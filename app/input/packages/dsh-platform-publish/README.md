@@ -1,0 +1,25 @@
+# 发布包 rc.2 普通源码候选
+
+基于 ROOT 选定的 P17 精确普通 ESM，适配 dsh 0.1.7-rc.2；原始输入、候选差异及资源 pins 位于交付根目录。历史复合修订作者链未由本轮补齐。此目录未安装、未启动真实 Host 或浏览器。
+
+本轮保留发布业务与四份指定 overlay，沿用已批准的 V4 session delta：接受 version 4，并对 V3/V4 强制原生 isSeeded 形状。Host 必须提供绝对路径 workspaceRoot；缺少该配置时初始化以 PUBLISH_CONFIG_WORKSPACE_ROOT_REQUIRED 拒绝。hostStateRoot 应由桌面产品模板显式绑定到当前配置目录，未提供时才使用用户目录下的默认值；显式无效路径均拒绝。升级保留同一 Host 的发布回执和跟进状态，隔离测试使用专有目录。
+
+发布包 cordis.patch.yml 已启用，独立使用时须设置 BAISHANG_PUBLISH_WORKSPACE_ROOT；桌面产品使用其 profile-cordis.patch.yml 中的显式路径配置，启动时由现有产品模板重绑定。已有 ACTIVE 跟进会在启动后安排只读查询，尚未送达的结束通知会在原会话可用时补发，因此有历史状态的启动不能称为零业务 I/O。自动跟进以原 root/child 回执及封存内容为准，绑定缺失时保留 READ_UNCERTAIN；卸载停止通知并等待已有发布读取退出。
+
+Host 保留 tools/agents/sessions/goals 注入；注册 platform_publish_direct、platform_publish_status_read、platform_publish_resume_compose、platform_publish_reconcile_deleted_draft。实际 Native Tools 注册和 SystemPrompt schemas、无 agent 拒绝、卸载清除已做有界检查。会话、任务/goal、用户 RPC initiator、取消及防重复发布判断未放宽。
+
+依赖精确 playwright-core 1.62.1。T5 的独立官包供应由 ROOT 核收，不得换用共享构建中的 1.61.1 或 alpha。metadata/lock 不是 install 或浏览器启动证明。产品保留相邻 reference-media、ROOT guard 及固定 media-runtime 的既有布局与供应约束。
+
+验证入口在 platform-native-review 与 platform-test-review。Native Loader/Tools 2/2、V4 原断言 11/11 通过；同一批旧普通测试在 P17/候选均 23 PASS / 30 FAIL，完整 TAP 仅路径和耗时不同。30 项失败原样保留，涉及的取消、分支继续与平台范围等安全语义不因基线相同被豁免。完整发布业务不能标 PASS。
+
+完整 Host/Client 装配、真实 guard/account admission、Chrome/provider/平台、真实草稿与旧 UNKNOWN、付费/结算/管理页发布证据均 NOT_RUN。不会据提交动作或本地测试推断平台公开状态。停止的旧 T6 direct-success/read 及派生不属于本候选任务。
+
+## 发布稳定性第 1 轮（dev-r1，2026-10-12，候选，未打包）
+
+本节记录 dev-r1 候选相对 0.8.150-hrc-a.1.rc2.1 的变化；上文为原交付说明，保留供对照。
+
+- **对话发布授权**：生产入口由 `publish-consent.js` 接收 Host 原生用户回复；首次展示作品预览，用户在对话中自然确认。授权通过现有 `credentials.readRecord/modifyRecord` 的插件独有非秘密 grant 记录按 accountOwner 保存，同用户跨会话、重新登录和重启可复用，其他用户不继承。SessionAccessScope 与 captureBusinessSession 在等待及写步骤前检查身份代次；明确撤销或以后每次确认清除记住设置，普通取消只停止当前任务。旧 HTTP 按钮接口返回 410，模型布尔值不能授权。每个真实任务仍经 publish-intent 的内存签名、作品摘要、平台子集、删除事实、可见范围、计划范围和幂等校验；保存的设置不会自行创建发布任务。源码单元结果不等于安装或真实平台验收。
+- **PB-03 失败包**：任一适配器步骤失败时写 `hostStateRoot/failure-bundles/<platform>/<id>/`（整页截图、当前弹窗/iframe DOM ≤2 MB 且清空输入值、步骤、选择器策略、步骤期间控制台错误、去掉 query/fragment 的 URL），回执以路径和 SHA-256 引用。
+- **PB-06 文案上限**：`platform-registry.js` 的 `copyLimits` 只登记有来源的上限。平台官方上限（产品负责人 2026-10-12 确认）超限即阻止：抖音标题 60 字符（中文按 2 计，即 30 个汉字）、作品描述 1000（按实际输入的“首句+换行+描述”计）；快手描述 2000、话题最多 4 个；视频号描述 2000。快手标题 50 已登记但不执行（适配器从不填写快手标题，确认卡也不显示）。视频号短标题不设上限也不提示（产品负责人 2026-10-13：创建页已不再写 6–16）。其余字段为 null（无来源，不执行）；Host 配置 `copyLimits` 可补充带来源的值。超限在打开任何页面前以 `{platform, field, length, limit}` 报告，从不截断。
+- **对话取消**：用户点「发布」后若在对话里说取消（如“取消”“先别发”），Host 撤销该确认（计划审批同理）：不再开始新的上传或提交，已在进行的一步不被打断，已可能提交的平台只做只读核对；之后需新的确认卡。措辞只用于停止，从不用于许可。
+- **测试**：`npm test`（node:test）运行 `test/` 下全部用例；`test/e2e/` 为录制页面 E2E 骨架（本轮只验证 Chromium 能驱动本地页面）。完整分诊见 dev-r1 的 `TEST-TRIAGE.md`。

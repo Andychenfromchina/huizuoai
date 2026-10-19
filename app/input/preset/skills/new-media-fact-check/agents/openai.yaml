@@ -1,0 +1,4 @@
+interface:
+  display_name: "新媒体事实核查"
+  short_description: "核验内容主张并区分事实、推断、传闻、不确定性与高风险阻断"
+  default_prompt: "使用 $new-media-fact-check 核验关键主张，建立证据矩阵并阻断高风险无依据内容。"

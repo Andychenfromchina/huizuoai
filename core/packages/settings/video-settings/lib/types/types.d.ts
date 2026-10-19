@@ -1,0 +1,1818 @@
+/** Browser-safe video settings contracts. No runtime, filesystem, or Node imports. */
+export declare const SUBTITLE_RATIOS: readonly ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"];
+export type SubtitleRatio = typeof SUBTITLE_RATIOS[number];
+export type AdditionalSubtitleRatio = Exclude<SubtitleRatio, '9:16'>;
+export type Orientation = 'vertical' | 'horizontal';
+export type Target = {
+    kind: 'subtitle';
+    ratio?: SubtitleRatio;
+} | {
+    kind: 'cover';
+    platform: string;
+    orientation: Orientation;
+} | {
+    kind: 'editing';
+} | {
+    kind: 'generation';
+};
+export type Scope = 'preview' | 'task' | 'defaults';
+export interface TaskRef {
+    sessionId: string;
+    taskId: string;
+}
+export interface DraftRef {
+    draftId: string;
+    version: number;
+}
+export interface Canvas {
+    width: number;
+    height: number;
+}
+export type Align = 'left' | 'center' | 'right';
+export type Overflow = 'warn' | 'wrap' | 'fit-font';
+export interface Stroke {
+    enabled: boolean;
+    color: string;
+    widthPx: number;
+}
+export interface FontFace {
+    fontId: string;
+    faceIndex: number;
+}
+export interface SubtitleStyle {
+    fontId: string;
+    enabled: boolean;
+    referenceCanvas: Canvas;
+    fontSizePx: number;
+    color: string;
+    stroke: Stroke;
+    x: number;
+    y: number;
+    align: Align;
+    maxLines: number;
+    maxCharsPerLine: number;
+    lineSpacingPx: number;
+    safeLeft: number;
+    safeRight: number;
+    overflow: Overflow;
+}
+export interface CoverText {
+    fontId: string;
+    sizeMode: 'classic-fit' | 'manual';
+    fontSizePx: number;
+    color: string;
+    stroke: Stroke;
+    align: Align;
+    x: number;
+    y: number;
+    maxLines: number;
+    lineSpacingPx: number;
+}
+export interface CoverSubtitle extends CoverText {
+    enabled: boolean;
+    positionMode: 'after-title' | 'absolute';
+    gapEm: number;
+}
+export interface CoverBackground {
+    fit: 'cover' | 'contain';
+    cropPolicy: 'classic' | 'full-source';
+    zoom: number;
+    focusX: number;
+    focusY: number;
+    autoBrightness: boolean;
+    brightness: number;
+    gradient: {
+        enabled: boolean;
+        start: number;
+        strength: number;
+    };
+}
+export interface CoverStyle {
+    canvas: Canvas;
+    background: CoverBackground;
+    title: CoverText;
+    subtitle: CoverSubtitle;
+    titleAnchor: 'classic-reference' | 'visible-center';
+    textMaxWidth: number;
+    safeInset: number;
+    overflow: Overflow;
+}
+export type Style = SubtitleStyle | CoverStyle | EditingPreferences | GenerationPlan;
+export interface Styles {
+    schemaVersion: 1;
+    editing?: EditingPreferences;
+    generation?: GenerationPlan;
+    /** The original 9:16 value stays authoritative; the other ratios have independent values. */
+    subtitle: SubtitleStyle;
+    subtitleRatios?: Partial<Record<AdditionalSubtitleRatio, SubtitleStyle>>;
+    covers: Record<string, {
+        vertical: CoverStyle;
+        horizontal: CoverStyle;
+    }>;
+}
+export type SubtitlePatch = Partial<Omit<SubtitleStyle, 'referenceCanvas' | 'stroke'>> & {
+    referenceCanvas?: Partial<Canvas>;
+    stroke?: Partial<Stroke>;
+};
+export type CoverTextPatch = Partial<Omit<CoverText, 'stroke'>> & {
+    stroke?: Partial<Stroke>;
+};
+export type CoverPatch = Partial<Omit<CoverStyle, 'canvas' | 'background' | 'title' | 'subtitle'>> & {
+    canvas?: Partial<Canvas>;
+    background?: Partial<Omit<CoverBackground, 'gradient'>> & {
+        gradient?: Partial<CoverBackground['gradient']>;
+    };
+    title?: CoverTextPatch;
+    subtitle?: CoverTextPatch & Partial<Pick<CoverSubtitle, 'enabled' | 'positionMode' | 'gapEm'>>;
+};
+/** One wire shape: optional-only union branches would strip another target's fields during decode. */
+export type StylePatch = Omit<SubtitlePatch, 'color'> & CoverPatch & Omit<EditingPatch, 'color'> & GenerationPatch & {
+    color?: SubtitleStyle['color'] | EditingPatch['color'];
+};
+export type JsonValue = null | boolean | number | string | JsonValue[] | {
+    [key: string]: JsonValue;
+};
+export interface Change {
+    path: string;
+    before: JsonValue;
+    after: JsonValue;
+}
+export interface FontInfo extends FontFace {
+    family: string;
+    style: string;
+    available: boolean;
+    label?: string;
+    chineseRecommended?: boolean;
+    glyphSample?: string;
+    glyphCheck?: 'SUPPORTED' | 'MISSING' | 'UNVERIFIED';
+    missingGlyphs?: string[];
+    reason?: string;
+}
+/** Resolved, pinned renderer input; never substitute an unavailable face. */
+export interface FontPin extends FontFace {
+    path: string;
+    sha256: string;
+    family: string;
+    style: string;
+}
+export interface RendererIdentity {
+    /** Current pinned producer receipt semantics; legacy snapshots omit this. */
+    receiptPolicy?: 'codec-peak-v1';
+    schemaVersion: 1;
+    files: {
+        path: string;
+        sha256: string;
+        bytes: number;
+    }[];
+}
+export interface PlatformInfo {
+    id: string;
+    label: string;
+    covers: Record<Orientation, {
+        production: boolean;
+        upload: boolean;
+        note?: string;
+        source?: string;
+    }>;
+}
+export interface SourceFile {
+    path: string;
+    sha256: string;
+}
+export type SourceRef = (SourceFile | {
+    sampleId: string;
+} | {
+    sourceId: string;
+}) & {
+    frameSeconds?: number;
+};
+export type Source = SourceRef;
+export interface BoundSource {
+    sourceId: string;
+    sha256: string;
+    kind: 'image' | 'video' | 'audio';
+    frameSeconds?: number;
+}
+export interface Content {
+    title?: string;
+    subtitle?: string;
+    subtitleText?: string;
+    /** Explicit authored timing in source seconds; not ASR evidence. */
+    subtitleCues?: {
+        text: string;
+        start: number;
+        end: number;
+        layers?: {
+            trackId: string;
+            text: string;
+            layout: {
+                x?: number;
+                y?: number;
+                fontSizePx?: number;
+                color?: string;
+                maxLines?: number;
+                maxCharsPerLine?: number;
+                lineSpacingPx?: number;
+                align?: 'left' | 'center' | 'right';
+            };
+        }[];
+    }[];
+    /** Pinned SRT/VTT input, parsed once into authored cues. */
+    subtitleFile?: SourceFile;
+    transcriptRefs?: SourceFile[];
+    wav?: SourceFile;
+}
+export interface SampleAvailability {
+    status: 'AVAILABLE' | 'UNAVAILABLE' | 'UNKNOWN';
+    code: string | null;
+}
+export interface SampleInfo {
+    sampleId: string;
+    label: string;
+    kind: 'image' | 'video';
+    provenance: string;
+}
+export interface ArtifactFile {
+    /** Relative to the Host-owned output root; not a browser URL. */
+    path: string;
+    sha256: string;
+    platform?: string;
+    orientation?: Orientation;
+    role?: string;
+    parentSha256?: string;
+    startSeconds?: number;
+    endSeconds?: number;
+    bytes?: number;
+    /** An authenticated Host projection, when the carrier supplies one. */
+    displayUrl?: string;
+}
+/** Nonvisual evidence retains its real type and never invents image dimensions. */
+export type Artifact = ArtifactFile & ({
+    kind: 'video' | 'cover' | 'preview' | 'master';
+    width: number;
+    height: number;
+} | {
+    kind: 'audio' | 'transcript' | 'receipt';
+    width?: never;
+    height?: never;
+});
+export interface PreviewArtifactRef {
+    artifactPath: string;
+    sha256: string;
+    sourceSha256: string;
+    parentSha256?: string;
+    clip?: Clip;
+}
+export interface Preview {
+    editing?: EditingEvidence;
+    comparison?: {
+        before: PreviewArtifactRef | null;
+        after: PreviewArtifactRef | null;
+        unavailableReason?: string;
+    };
+    previewId: string;
+    requestId: string;
+    inputSha256: string;
+    draftId: string;
+    draftVersion: number;
+    target: Target;
+    settingsSha256: string;
+    sourceSha256: string;
+    fontPins: FontPin[];
+    artifacts: Artifact[];
+    measurements: RendererResult['measurements'];
+    warnings: string[];
+    status: 'RENDERED_LOCAL';
+}
+export interface Draft extends DraftRef {
+    baseRevision: string;
+    target: Target;
+    scope: Scope;
+    task: TaskRef | null;
+    style: Style;
+    preview: Preview | null;
+    previewRequestId?: string;
+    dirty: boolean;
+    updatedAt: number;
+}
+export interface VideoSettingsContext {
+    kind: 'video-settings-context.v1';
+    draftId: string;
+    draftVersion: number;
+    target: Target;
+    scope: Scope;
+    task: TaskRef | null;
+    previewId: string | null;
+    ownerEpoch: string;
+}
+/** Host-probed original source. Absence on old snapshots is preserved. */
+/** Internal normalized media; the Host validates its exact receipt before use. */
+export interface SourcePlan {
+    mode: 'concat' | 'broll';
+    clips: {
+        source: SourceFile;
+        startSeconds: number;
+        endSeconds: number;
+        atSeconds?: number;
+        sourceTracks?: {
+            video?: number;
+            audio?: number;
+        };
+    }[];
+}
+export interface MediaComposition {
+    schemaVersion: 1;
+    source: MediaIngest['originalSource'];
+    input: {
+        mode: 'concat' | 'broll';
+        primary: {
+            source: MediaIngest['originalSource'];
+            ingest: MediaIngest;
+        };
+        clips: {
+            source: MediaIngest['originalSource'];
+            ingest: MediaIngest;
+            startSeconds: number;
+            endSeconds: number;
+            atSeconds?: number;
+        }[];
+    };
+    plan: {
+        frameCount: number;
+        durationSeconds: number;
+        [key: string]: unknown;
+    };
+    output: MediaIngest['originalSource'];
+    receipt: SourceFile & {
+        bytes: number;
+    };
+}
+export interface MediaIngest {
+    schemaVersion: 1;
+    originalSource: SourceFile & {
+        kind: 'video';
+    };
+    workingSource: SourceFile & {
+        kind: 'video';
+    };
+    clock: {
+        id: string;
+        videoStreamIndex: number;
+        audioStreamIndex: number;
+        frameRate: {
+            numerator: number;
+            denominator: number;
+        };
+        videoOriginSeconds: 0;
+        audioOriginSamples: 0;
+        nativeAudioRate: number;
+        analysisSampleRate: 16000;
+        frameCount: number;
+        durationSeconds: number;
+    };
+    normalization: {
+        mode: 'none' | 'vfr-cfr' | 'hdr-sdr-cfr' | 'timeline-cfr';
+        parameters: JsonValue;
+        implementationSha256: string;
+        cacheKey: string | null;
+        receipt: JsonValue;
+    };
+}
+export interface SourceInspection {
+    schemaVersion: 1;
+    sourceSha256: string;
+    ffprobeSha256: string;
+    streamIndex: number;
+    durationSeconds: number;
+    colorPrimaries: string | null;
+    colorTransfer: string | null;
+    colorSpace: string | null;
+    colorRange: string | null;
+    avgFrameRate: string | null;
+    rFrameRate: string | null;
+    timeBase: string | null;
+}
+export interface RenderSnapshot {
+    dialoguePlan?: SemanticSelectionPlan;
+    composition?: MediaComposition;
+    ingest?: MediaIngest;
+    sourceInspection?: SourceInspection;
+    /** Explicit user-selected run parent; absent in legacy/default snapshots. */
+    outputDirectory?: string;
+    /** Exact authority used for this source; the Host rechecks it before reuse. */
+    sourceBinding?: {
+        sourceId: string;
+    } | {
+        sampleId: string;
+    } | {
+        sessionId: string;
+    };
+    workId?: string;
+    displayId?: string;
+    operationId?: string;
+    reservationId?: string;
+    id: string;
+    sha256: string;
+    ownerKey: string;
+    sessionId: string;
+    taskId: string;
+    version: number;
+    defaultsRevision: string;
+    draftRefs: DraftRef[];
+    styles: Styles;
+    targets: Target[];
+    fonts: FontPin[];
+    rendererIdentity: RendererIdentity;
+}
+export interface RendererInput {
+    /** Host-only execution budget; excluded from stable operation intent. */
+    execution?: {
+        schemaVersion: 1;
+        scratchRoot: 'tmp';
+        budgetMs: number;
+        remainingTimeoutMs: number;
+        /** Native advancing frames/time or completed stages renew this bounded stall window. */
+        progressTimeoutMs?: number;
+    };
+    editing?: RendererEditing;
+    clip?: Clip;
+    subtitleRevision?: SubtitleRevision;
+    schemaVersion: 1;
+    mode: 'preview' | 'final';
+    snapshot: RenderSnapshot;
+    source: SourceFile & {
+        kind: 'image' | 'video';
+        frameSeconds?: number;
+    };
+    content: Omit<Content, 'transcriptRefs'> & {
+        transcripts?: SourceFile[];
+        wav?: SourceFile;
+    };
+    /** Newly allocated absolute output directory; only the Host sets it. */
+    outputRoot: string;
+    runtime: {
+        ffmpeg: SourceFile;
+        ffprobe: SourceFile;
+    };
+}
+export interface RendererResult {
+    /** Adapter-added pin; excluded from the renderer's on-disk result body. */
+    evidence?: SourceFile & {
+        bytes: number;
+    };
+    editing?: EditingEvidence;
+    schemaVersion: 1;
+    status: 'RENDERED_LOCAL';
+    snapshotId: string;
+    snapshotSha256: string;
+    sourceSha256: string;
+    requestSha256: string;
+    requestFileSha256: string;
+    artifacts: Artifact[];
+    measurements: {
+        [key: string]: JsonValue;
+    };
+    warnings: string[];
+}
+export interface RendererCapabilities {
+    fonts: (FontPin & Partial<FontInfo> & {
+        available: boolean;
+        reason?: string;
+    })[];
+    rendererIdentity: RendererIdentity;
+    limits: Record<string, number>;
+    sampleAvailability?: SampleAvailability;
+    samples: {
+        provenance?: string;
+        sampleId: string;
+        label: string;
+        source: RendererInput['source'];
+        wav?: SourceFile;
+        transcripts?: SourceFile[];
+    }[];
+}
+export interface RenderReceipt {
+    work_id?: string;
+    display_id?: string;
+    operation_id?: string;
+    reservation_id?: string;
+    editing?: EditingEvidence;
+    /** Scoped facts recorded only after the Host's existing file checks complete. */
+    facts?: RenderFacts;
+    schema_version: 'baishang-video-settings-render.v1';
+    task_id: string;
+    session_id: string;
+    version: number;
+    redo_of_version: number | null;
+    snapshot: {
+        id: string;
+        sha256: string;
+        path: string;
+        file_sha256: string;
+    };
+    request_sha256: string;
+    output_root: string;
+    artifacts: Artifact[];
+    manifest_path: string;
+    manifest_sha256: string;
+}
+export type RenderFactCheck = 'RENDER_BINDING_VERIFIED' | 'INPUT_FILES_VERIFIED' | 'RENDER_REQUEST_FILE_VERIFIED' | 'ARTIFACT_FILES_VERIFIED' | 'PREVIEW_PARENTS_VERIFIED' | 'SNAPSHOT_FILE_VERIFIED';
+export interface RenderWarning {
+    code: 'ASR_ACCURACY_UNVERIFIED' | 'BROWSER_PREVIEW_AUDIO_AAC_FORMAL_MASTER_PCM16' | 'PREVIEW_AUDIO_REENCODED_AAC_FORMAL_AUDIO_UNCHANGED' | 'SYNTHETIC_PREVIEW_NOT_ASR' | 'PRODUCIBLE_NOT_USED_BY_CURRENT_UPLOAD' | 'LOW_OR_MISSING_WORD_CONFIDENCE';
+    target?: Target;
+}
+export interface RenderFacts {
+    /** Original recognition remains review-required after editing or text correction. */
+    asr?: AsrReviewEvidence;
+    /** Present together on new receipts; absent on historical receipts. Path is output-root relative. */
+    rendererResult?: SourceFile & {
+        bytes: number;
+    };
+    rendererWarnings?: string[];
+    schemaVersion: 1;
+    stage: 'LOCAL_RENDER_COMPLETED';
+    /** Reservation intent digest, distinct from the renderer request digest. */
+    requestDigest: string;
+    requestFileSha256: string;
+    checks: RenderFactCheck[];
+    /** Bounded renderer measurements, not an ASR or visual-quality assessment. */
+    measurements: {
+        renderer?: RendererResult['measurements'];
+        targets?: {
+            target: Target;
+            canvas: Canvas;
+        }[];
+        editing?: {
+            beforeDurationSeconds: number;
+            afterDurationSeconds: number;
+            pauseReducedSeconds?: number;
+        };
+    };
+    warnings: RenderWarning[];
+}
+export interface DurationFailureDetails {
+    achievableMinSeconds: number;
+    achievableMaxSeconds: number;
+    requestedMinSeconds: number;
+    requestedMaxSeconds: number;
+    frameDurationSeconds: number;
+}
+/** Member preference only; never a paid-generation grant. Amounts are exact micro-CNY. */
+export interface GenerationCostPolicyInput {
+    mode: 'always' | 'threshold';
+    currency: 'CNY';
+    amount_scale: 1000000;
+    max_amount_units: string | null;
+}
+export interface GenerationCostPolicy extends GenerationCostPolicyInput {
+    ownerEpoch: string;
+    revision: string;
+}
+export interface GenerationReadinessCheck {
+    state: 'ready' | 'blocked' | 'unknown';
+    code: string | null;
+}
+export interface GenerationReadiness {
+    schemaVersion: 1;
+    localState: 'ready' | 'blocked';
+    provider: GenerationReadinessCheck;
+    credential: GenerationReadinessCheck;
+    /** Account directory advice; zero roles is valid. Only selected roles gate preparation. */
+    roles: GenerationReadinessCheck & {
+        readyCount: number;
+        totalCount: number;
+    };
+    policy: GenerationReadinessCheck;
+    catalog: GenerationReadinessCheck;
+    ffmpeg: GenerationReadinessCheck;
+    providerVerification: 'NOT_RUN';
+}
+export interface GenerationConcurrency {
+    ownerEpoch: string;
+    revision: string;
+    maxConcurrent: number;
+    effectiveMaxConcurrent: number;
+    verifiedProviderLimit: null;
+}
+export type VideoSettingsRequest = {
+    action: 'readIdentity';
+    traceId?: string;
+} | {
+    action: 'readGenerationConcurrency';
+    ownerEpoch: string;
+} | {
+    action: 'saveGenerationConcurrency';
+    ownerEpoch: string;
+    expectedRevision: string;
+    maxConcurrent: number;
+} | {
+    action: 'readCostPolicy';
+    ownerEpoch: string;
+} | {
+    action: 'saveCostPolicy';
+    ownerEpoch: string;
+    expectedRevision: string;
+    policy: GenerationCostPolicyInput;
+} | {
+    action: 'readPreparation';
+    selectionOffset?: number;
+    ownerEpoch: string;
+    task: TaskRef;
+    operationId: string;
+} | {
+    action: 'retryPreparation' | 'cancelPreparation';
+    ownerEpoch: string;
+    task: TaskRef;
+    operationId: string;
+    expectedAttemptId: string;
+} | {
+    action: 'read';
+    traceId?: string;
+    projection?: 'metadata' | 'fonts' | 'capabilities' | 'generation' | 'preparations';
+    draftId?: string;
+    sessionId?: string;
+    includePersistenceBinding?: true;
+} | {
+    action: 'ensureTask';
+    ownerEpoch: string;
+} | {
+    action: 'openDraft';
+    ownerEpoch: string;
+    target: Target;
+    scope?: Scope;
+    task?: TaskRef;
+    contextSessionId?: string;
+} | {
+    action: 'patchDraft';
+    ownerEpoch: string;
+    ref: DraftRef;
+    patch: StylePatch;
+} | {
+    action: 'resetDraft';
+    ownerEpoch: string;
+    ref: DraftRef;
+} | {
+    action: 'copyStyle';
+    ownerEpoch: string;
+    ref: DraftRef;
+    targets: Target[];
+} | {
+    action: 'preview';
+    ownerEpoch: string;
+    ref: DraftRef;
+    content: Content;
+    source?: Source;
+    clip?: Clip;
+} | {
+    action: 'saveDefault';
+    ownerEpoch: string;
+    ref: DraftRef;
+    expectedRevision: string;
+    previewId?: string;
+} | {
+    action: 'applyTask';
+    ownerEpoch: string;
+    ref: DraftRef;
+    task: TaskRef;
+    previewId?: string;
+} | {
+    action: 'render';
+    ownerEpoch: string;
+    operationId?: string;
+    task: TaskRef;
+    draftRefs?: DraftRef[];
+    targets: Target[];
+    content: Content;
+    source: Source;
+    asrLanguage?: string;
+    selectionGoal?: string;
+    dialogueReview?: true;
+    selectionPlan?: SemanticSelectionPlan;
+    sourceTracks?: {
+        video?: number;
+        audio?: number;
+    };
+    sourcePlan?: SourcePlan;
+    clip?: Clip;
+    redoOfVersion?: number;
+    outputDirectory?: string;
+} | {
+    action: 'artifact';
+    ownerEpoch: string;
+    previewId: string;
+    artifactPath: string;
+} | {
+    action: 'bindSource';
+    ownerEpoch: string;
+    sessionId: string;
+    receiptId: string;
+    frameSeconds?: number;
+} | {
+    action: 'bindAudioSource';
+    ownerEpoch: string;
+    sessionId: string;
+    receiptId?: string;
+    source?: SourceFile;
+} | {
+    action: 'inspectPlan';
+    ownerEpoch: string;
+    ref: DraftRef;
+    sessionId?: string;
+} | {
+    action: 'bindContext';
+    ownerEpoch: string;
+    ref: DraftRef | null;
+    sessionId: string;
+};
+export interface ResponseIdentity {
+    ownerKey: string;
+    ownerEpoch: string;
+    defaultsRevision: string;
+}
+/** Recognition evidence is independent of successful local media rendering. */
+export interface AsrReviewEvidence {
+    operationId: string;
+    attemptId: string;
+    status: 'TRANSCRIBED_NOT_QC';
+    semanticQC: 'UNVERIFIED';
+    warnings: JsonValue[];
+    emptyResult: false;
+}
+/** Text-free, original ASR input coordinates from a typed producer validation failure. */
+export interface AsrDiagnostic {
+    schemaVersion: 1;
+    reason: string;
+    stage: 'TRANSCRIPT_VALIDATING' | 'TIMESTAMP_NORMALIZATION';
+    segmentIndex: number | null;
+    wordIndex: number | null;
+    indexSpace: 'ORIGINAL_ASR_SEGMENT_WORDS';
+    field: 'result' | 'text' | 'segments' | 'segment' | 'words' | 'word' | 'start' | 'end' | 'probability' | 'timing_groups';
+    actual: null | boolean | number | {
+        type: 'number';
+        finite: boolean;
+    } | {
+        type: 'string' | 'array' | 'object';
+        length: number;
+    } | {
+        type: 'unsupported';
+    };
+    constraint: string;
+}
+/** Safe current-operation read; filesystem and runtime bindings stay on the Host. */
+export interface DialoguePlan {
+    task: TaskRef;
+    operationId: string;
+    sourceSha256: string;
+    wavSha256: string;
+    coordinateSystem: 'SOURCE_WAV_ABSOLUTE_SECONDS';
+    corrections: {
+        wordIndex: number;
+        originalText: string;
+        text: string;
+        evidence: {
+            kind: 'AUDIO_REVIEW' | 'USER_CONFIRMED' | 'CONTEXT_ONLY' | 'EXPLICIT_REVISION';
+            note: string;
+        };
+    }[];
+    sentences: {
+        firstWordIndex: number;
+        lastWordIndex: number;
+    }[];
+}
+export interface SemanticSelectionPlan {
+    dialogue?: DialoguePlan;
+    attemptId: string;
+    transcriptSha256: string;
+    ranges: {
+        startSeconds: number;
+        endSeconds: number;
+    }[];
+    reason: string;
+}
+export interface SemanticSelectionContext {
+    operationId: string;
+    task: TaskRef;
+    attemptId: string;
+    goal: string;
+    transcriptSha256: string;
+    sourceSha256: string;
+    wavSha256: string;
+    durationSeconds: number;
+    fps: number;
+    speed: number;
+    targetDuration: JsonValue;
+    words: WorkWord[];
+    offset: number;
+    nextOffset: number | null;
+    totalWords: number;
+    request: JsonValue;
+    semanticQC: 'UNVERIFIED';
+}
+export interface AsrPreparationView {
+    speechEvidence: 'NO_AUDIO_STREAM' | 'EMPTY_TRANSCRIPTION_UNEXPLAINED' | 'TRANSCRIBED' | 'UNKNOWN';
+    operationId: string;
+    requestedOperationId?: string;
+    processSettled: boolean;
+    attempts: {
+        attemptId: string;
+        operationId: string;
+        status: AsrPreparationView['status'];
+        stage: AsrPreparationView['stage'];
+        errorCode: string | null;
+        processSettled: boolean;
+    }[];
+    task: TaskRef;
+    attemptId: string;
+    status: 'PREPARING' | 'TRANSCRIBED_NOT_QC' | 'FAILED' | 'UNKNOWN';
+    stage: 'ANALYZING' | 'MODEL_LOADING' | 'TRANSCRIBING' | 'TRANSCRIPT_VALIDATING' | 'ADOPTED' | 'STOPPED' | null;
+    errorCode: string | null;
+    diagnostic: AsrDiagnostic | null;
+    normalizationRevision: 'WHISPER_SHARED_BOUNDARY_V2' | null;
+    semanticQC: 'UNVERIFIED';
+    warnings: JsonValue[];
+    emptyResult: boolean | null;
+    automaticRetry: false;
+    /** Generic retry middleware must never replay a media operation. */
+    retryable: false;
+    recovery: {
+        action: 'query' | 'reprocessRaw' | 'retryInference' | 'none';
+        reason: string;
+        willRunInference: boolean | null;
+    };
+    canRetry: boolean;
+    parentAttemptId: string | null;
+    processingRevision: string | null;
+    reusedInference: boolean;
+    hostAdopted: boolean;
+    cancelled: boolean;
+    render: {
+        workId: string;
+        version: number;
+    } | null;
+}
+export type VideoSettingsSuccess = ResponseIdentity & {
+    ok: true;
+} & ({
+    action: 'readGenerationConcurrency' | 'saveGenerationConcurrency';
+    generationConcurrency: GenerationConcurrency;
+} | {
+    action: 'readCostPolicy' | 'saveCostPolicy';
+    costPolicy: GenerationCostPolicy;
+} | {
+    action: 'ensureTask';
+    currentTask: TaskRef;
+    created: boolean;
+} | {
+    action: 'readPreparation' | 'cancelPreparation' | 'retryPreparation';
+    preparation: AsrPreparationView | null;
+    selection?: SemanticSelectionContext;
+    render?: RenderReceipt;
+} | {
+    action: 'read';
+    preparations?: AsrPreparationView[];
+    generationReadiness?: GenerationReadiness;
+    styles: Styles;
+    fonts: FontInfo[];
+    platforms: PlatformInfo[];
+    samples: SampleInfo[];
+    sampleAvailability: SampleAvailability;
+    limits: Record<string, number>;
+    draft?: Draft;
+    currentTask: TaskRef | null;
+    taskBaseline?: {
+        status: 'creation' | 'execution' | 'adoption' | 'migration-required';
+        revision?: string;
+    };
+    persistenceBinding?: {
+        root: string;
+    };
+} | {
+    action: 'openDraft';
+    draft: Draft;
+} | {
+    action: 'patchDraft';
+    draft: Draft;
+    changes: Change[];
+} | {
+    action: 'resetDraft';
+    draft: Draft;
+    changes: Change[];
+} | {
+    action: 'copyStyle';
+    drafts: Draft[];
+} | {
+    action: 'preview';
+    draft: Draft;
+    preview: Preview;
+} | {
+    action: 'saveDefault';
+    draft: Draft;
+    styles: Styles;
+    changes: Change[];
+} | {
+    action: 'applyTask';
+    draft: Draft;
+} | {
+    action: 'selectionPrepared';
+    selection: SemanticSelectionContext;
+} | {
+    action: 'render';
+    render: RenderReceipt;
+}
+/** Verified preview images are capped at 8 MiB; rendered MP4 clips at 32 MiB. */
+ | {
+    action: 'artifact';
+    mimeType: 'image/png' | 'image/jpeg' | 'image/webp' | 'video/mp4';
+    base64: string;
+} | {
+    action: 'bindSource';
+    source: BoundSource;
+} | {
+    action: 'bindAudioSource';
+    source: BoundSource;
+} | ({
+    action: 'inspectPlan';
+    draft: Draft;
+} & PlanInspection) | {
+    action: 'bindContext';
+    context: VideoSettingsContext | null;
+    draft?: Draft;
+});
+export interface VideoSettingsError {
+    details?: {
+        requiredBytes?: number;
+        availableBytes?: number;
+        stage?: string;
+    };
+    /** Dispatch facts only. UNKNOWN requires original-operation readback. */
+    execution?: {
+        state: 'NOT_STARTED' | 'UNKNOWN';
+    };
+    code: string;
+    message: string;
+    retryable: boolean;
+    field?: string;
+    expected?: string;
+    hint?: string;
+    diagnostics?: {
+        failureField?: string;
+        resourceFacts?: {
+            actualBytes?: number;
+            maxBytes?: number;
+            durationMilliseconds?: number;
+            maxDurationMilliseconds?: number;
+            frameCount?: number;
+            maxFrames?: number;
+            decodedAudioBytes?: number;
+            maxDecodedAudioBytes?: number;
+        };
+        clockFacts?: {
+            containerStartTime?: string | number | null;
+            videoStartTime?: string | number | null;
+            videoStartPts?: string | number | null;
+            videoTimeBase?: string | number | null;
+            audioStartTime?: string | number | null;
+            audioStartPts?: string | number | null;
+            audioTimeBase?: string | number | null;
+        };
+    };
+}
+export interface VideoSettingsFailure {
+    ok: false;
+    action: VideoSettingsRequest['action'];
+    error: VideoSettingsError;
+    ownerKey?: string;
+    ownerEpoch?: string;
+    defaultsRevision?: string;
+    current?: Styles;
+    draft?: Draft;
+}
+export type VideoSettingsResponse = VideoSettingsSuccess | VideoSettingsFailure | {
+    ok: true;
+    action: 'readIdentity';
+    ownerKey: string;
+    ownerEpoch: string;
+};
+/** Editing preferences keep uploaded music opaque until Host snapshot compilation. */
+export interface EditingPreferences {
+    /** Delivery encoding, with existing H264 8-bit default. Bitrate is a target, not a final file-size guarantee. */
+    /** Whole kept timeline speed, preserving pitch; source cut/cue coordinates stay unchanged. */
+    speed?: number;
+    outputEncoding?: {
+        codec: 'h264' | 'hevc' | 'source-copy';
+        bitDepth?: 8 | 10;
+        videoBitrateBps?: number;
+        maxFileBytes?: number;
+        audioCodec?: 'aac' | 'source-pcm';
+    };
+    /** Ordered, non-overlapping source-time intervals; explicit content selection before pause shortening. */
+    selection?: {
+        mode: 'keep' | 'remove' | 'keep-words';
+        ranges: {
+            startSeconds: number;
+            endSeconds: number;
+        }[];
+    };
+    /** Normalized rectangle in the oriented working picture; applied before output scaling. */
+    crop?: {
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+    };
+    /** Fit within this pixel box, preserving source aspect; absence preserves working dimensions. */
+    outputSize?: {
+        width: number;
+        height: number;
+    };
+    pace: 'soothing' | 'natural' | 'tight';
+    pause: 'preserve' | 'moderate' | 'tight';
+    targetDuration: {
+        mode: 'smart';
+    } | {
+        mode: 'range';
+        minSeconds: number;
+        maxSeconds: number;
+    };
+    color: {
+        mode: 'auto';
+    } | {
+        mode: 'original';
+    } | {
+        mode: 'custom';
+        brightness: number;
+        contrast: number;
+        saturation: number;
+    };
+    audio: {
+        loudness?: {
+            enabled: boolean;
+            integratedLufs: number;
+            truePeakDbtp: number;
+            lra: number;
+        };
+        originalEnabled: boolean;
+        originalVolume: number;
+        music: {
+            mode: 'none';
+        } | {
+            mode: 'selected';
+            sourceId: string;
+            volume: number;
+        };
+    };
+}
+export type EditingPatch = Partial<Omit<EditingPreferences, 'audio' | 'color' | 'targetDuration'>> & {
+    color?: {
+        mode: 'auto';
+    } | {
+        mode: 'original';
+    } | {
+        mode: 'custom';
+        brightness?: number;
+        contrast?: number;
+        saturation?: number;
+    };
+    targetDuration?: {
+        mode: 'smart';
+    } | {
+        mode: 'range';
+        minSeconds?: number;
+        maxSeconds?: number;
+    };
+    audio?: Partial<Omit<EditingPreferences['audio'], 'loudness'>> & {
+        loudness?: Partial<NonNullable<EditingPreferences['audio']['loudness']>>;
+    };
+};
+/** Safe selection: the Host resolves the private provider/credential binding. */
+export interface ProviderSelection {
+    configId: string;
+    revision: string;
+    model: string;
+    endpointId?: string | null;
+}
+export interface Shot {
+    id: string;
+    roleId: string | null;
+    voice: 'video' | 'doubao' | 'none';
+    text: string;
+    durationSeconds: number | null;
+    referenceSourceIds: string[];
+}
+export interface GenerationPresentation {
+    modelSubtitles?: boolean;
+    titleCards?: boolean;
+    localSubtitles?: boolean;
+    localCover?: boolean;
+}
+export interface GenerationPlan {
+    /** Sparse patch merges choices; an explicit empty object clears only these preferences. */
+    presentation?: GenerationPresentation;
+    taskType?: 'auto' | 'reference' | 'edit' | 'extend';
+    watermark?: boolean;
+    returnLastFrame?: boolean;
+    provider: ProviderSelection | null;
+    ratio: string;
+    resolution: string;
+    duration: {
+        mode: 'fixed';
+        seconds: number;
+    } | {
+        mode: 'auto';
+    };
+    generateAudio: boolean;
+    count: 1;
+    format: 'mp4' | 'mov';
+    roles: {
+        roleId: string;
+        roleRevision: string;
+    }[];
+    references: {
+        sourceId: string;
+        kind: 'image' | 'video' | 'audio';
+        role?: 'first_frame' | 'last_frame' | 'reference_image' | 'reference_video' | 'reference_audio';
+    }[];
+    shots: Shot[];
+}
+export type GenerationPatch = Partial<GenerationPlan>;
+export interface PlanReadiness {
+    filled: {
+        state: 'complete' | 'incomplete';
+        reasons: string[];
+    };
+    local: {
+        state: 'ready' | 'blocked';
+        reasons: string[];
+    };
+    verified: {
+        state: 'verified' | 'unverified';
+        checkedAt: string | null;
+        scope: string | null;
+        evidenceId: string | null;
+        reasons: string[];
+    };
+}
+export interface PlanInspection {
+    readiness: PlanReadiness;
+    providerOptions: {
+        configId: string;
+        revision: string;
+        label: string;
+        model: string;
+        endpointId?: string | null;
+        configured: boolean;
+    }[];
+    capabilities: {
+        ratios: string[];
+        resolutions: string[];
+        minDurationSeconds: number | null;
+        maxDurationSeconds: number | null;
+        autoDuration: boolean;
+        roleMode: string;
+        voices: string[];
+        reasons: string[];
+    };
+    affectedRoles: {
+        roleId: string;
+        reason: string;
+        name?: string | null;
+        locator?: {
+            section: 'character';
+            roleId: string;
+        };
+    }[];
+    affectedPlans: {
+        draftId: string | null;
+        reason: string;
+        name?: string | null;
+        locator?: {
+            section: 'video-generation';
+            draftId: string;
+        } | null;
+    }[];
+    impact?: {
+        scope: 'current-draft';
+        roles: {
+            state: 'complete' | 'unknown';
+            count: number | null;
+        };
+        plans: {
+            state: 'complete' | 'unknown';
+            count: number | null;
+        };
+    };
+    preview: {
+        kind: 'storyboard-illustration';
+        parameters: GenerationPlan;
+        shots: Shot[];
+        warnings: string[];
+    };
+}
+/** Music is resolved and pinned only when it is selected and authorized. */
+export interface RendererEditing extends Omit<EditingPreferences, 'audio'> {
+    audio: {
+        loudness?: NonNullable<EditingPreferences['audio']['loudness']>;
+        originalEnabled: boolean;
+        originalVolume: number;
+        music: {
+            mode: 'none';
+        } | {
+            mode: 'selected';
+            resource: SourceFile;
+            volume: number;
+        };
+    };
+}
+export interface Clip {
+    startSeconds: number;
+    endSeconds: number;
+}
+export interface SubtitleRevision {
+    originalMaster: SourceFile;
+    baseTranscriptRefs: SourceFile[];
+    replacements: {
+        wordIndex: number;
+        text: string;
+    }[];
+}
+export interface EditingEvidence {
+    pauseReducedSeconds?: number;
+    clip?: {
+        requested: Clip | null;
+        actualStartSeconds: number;
+        actualEndSeconds: number;
+    };
+    settings: RendererEditing;
+    source: SourceFile;
+    runtime: {
+        ffmpeg: SourceFile;
+        ffprobe: SourceFile;
+    };
+    before: {
+        durationSeconds: number;
+        audioSamples: number;
+        waveform: JsonValue;
+    };
+    after: {
+        durationSeconds: number;
+        audioSamples: number;
+        waveform: JsonValue;
+    };
+    cuts: {
+        sourceStartSeconds: number;
+        sourceEndSeconds: number;
+    }[];
+    segments: {
+        sourceStartSeconds: number;
+        sourceEndSeconds: number;
+        outputStartSeconds: number;
+        outputEndSeconds: number;
+    }[];
+    subtitleMap: JsonValue;
+    color: {
+        [key: string]: JsonValue;
+    };
+    audio: {
+        [key: string]: JsonValue;
+    };
+    artifacts: {
+        path: string;
+        sha256: string;
+        bytes: number;
+        kind: string;
+    }[];
+}
+/** Host internal invocation data; never accepted from a model-selected owner/root. */
+export interface ExecutionReservationInput {
+    task: TaskRef;
+    operationId: string;
+    kind: 'make' | 'repair' | 'generate';
+    baseVersion?: number;
+    title: string;
+    requestDigest: string;
+    identities?: {
+        [key: string]: JsonValue;
+    };
+    snapshot?: JsonValue;
+}
+export interface ExecutionReservation {
+    receipt?: RenderReceipt;
+    preparation?: JsonValue;
+    preparationRetryable?: boolean;
+    workId: string;
+    displayId: string;
+    version: number;
+    reservationId: string;
+    operationId: string;
+    replayed: boolean;
+    status: string;
+}
+/** Host-only input from the existing generation preparation tool, not a Remote action. */
+export interface GenerationPreparationRequest {
+    settingsDraft: DraftRef & {
+        ownerEpoch: string;
+    };
+    task: TaskRef;
+    operationId: string;
+    topic: string;
+    basePromptPath: string;
+    dialoguePath?: string;
+    rightsPath?: string;
+}
+export interface ExecutionEvent {
+    eventId: string;
+    operationId: string;
+    workId: string;
+    version: number;
+    kind: 'started' | 'progress' | 'media_completed' | 'failed' | 'submission_unknown' | 'publishing_observed' | 'diagnostic';
+    at: string;
+    requestDigest: string;
+    payload: {
+        [key: string]: JsonValue;
+    };
+}
+export interface WorkVersionSummary {
+    version: number | null;
+    status: string;
+    startedAt: string;
+    completedAt: string | null;
+}
+export interface WorkSummary {
+    /** Recorded cover only; its HTTP fetch performs current authority and content verification. */
+    thumbnail?: {
+        state: 'recorded' | 'none' | 'unavailable';
+        version: number | null;
+        sha256?: string;
+        downloadUrl?: string;
+    };
+    workId: string;
+    displayId: string;
+    title: string;
+    createdAt: string;
+    updatedAt: string | null;
+    localDate: string | null;
+    timezoneOffsetMinutes: number | null;
+    sourceSessionId: string;
+    sourceSessionAvailable: boolean;
+    currentVersion: number | null;
+    availableVersion: number | null;
+    status: string;
+    versions: WorkVersionSummary[];
+}
+/** Safe T1 durable status and trusted T3 display data; no native proof crosses Remote. */
+export interface GenerationStatusView {
+    schemaVersion: 1;
+    durableJobId: string;
+    revision: number;
+    phase: 'PREPARING' | 'WAITING_FOR_RIGHTS' | 'READY' | 'QUEUED' | 'NEEDS_CONFIRMATION' | 'SUBMITTING' | 'GENERATING' | 'DOWNLOADING' | 'QC' | 'DELIVERY_PENDING' | 'DELIVERED' | 'SUBMISSION_UNCERTAIN' | 'COLLECTION_STOPPED' | 'COLLECTION_DEADLINE_REACHED' | 'QC_FAILED' | 'FAILED' | 'CANCELLED';
+    code: string | null;
+    updatedAt: string;
+    elapsedMs: number;
+    queuePosition: number | null;
+    taskIdKnown: boolean;
+    canCancel: boolean;
+    providerOutcome: 'UNKNOWN' | 'REJECTED' | 'SUCCEEDED' | 'FAILED' | 'EXPIRED' | 'CANCELLED';
+    providerError?: {
+        code: 'InvalidParameter' | 'InvalidRequest' | 'AuthenticationError' | 'PermissionDenied' | 'InvalidApiKey';
+        field: 'submission' | 'model' | 'content' | 'resolution' | 'ratio' | 'duration' | 'generate_audio' | 'return_last_frame' | 'watermark' | 'output_format' | 'omni_reference_task_type';
+        retryable: false;
+        httpStatus: 400 | 401 | 403 | 422;
+    } | null;
+    usage?: {
+        completionTokens: number;
+        totalTokens: number | null;
+    } | null;
+    usageCost?: GenerationUsageCost | null;
+    providerBill: 'UNKNOWN';
+    memberCharge: 'UNKNOWN';
+    recovery?: {
+        schemaVersion: 1;
+        round: number;
+        roundStart: number;
+        failures: {
+            ordinal: number;
+            round: number;
+            phase: 'GENERATING' | 'DOWNLOADING' | 'QC' | 'DELIVERY_PENDING' | 'SUBMISSION_UNCERTAIN';
+            code: string;
+            field: 'collection';
+            at: string;
+            revision: number;
+            reason?: 'LITERAL_NON_PUBLIC' | 'DNS_EMPTY' | 'DNS_NON_PUBLIC' | 'DNS_FAMILY_MISMATCH' | 'UNKNOWN';
+            resourceId?: 'video' | 'last_frame' | 'UNKNOWN';
+        }[];
+        reason: 'TWO_FAILURES' | 'RECOVERY_PREREQUISITE_REQUIRED' | 'OUTCOME_UNKNOWN' | null;
+        providerTaskId: string | null;
+        localTaskId: string;
+        workId: string;
+        version: string;
+        sendFact: 'NOT_SENT' | 'UNKNOWN' | 'ACCEPTED' | 'REJECTED';
+    };
+}
+/** Host-calculated video-token reference cost at the original frozen catalog rate; not a provider bill. */
+export interface GenerationUsageCost {
+    schema_version: 'ark-usage-cost.v1';
+    catalog_revision: number;
+    catalog_sha256: string;
+    model: string;
+    resolution: '480p' | '720p' | '1080p' | '4k';
+    input_video_ms: number;
+    completion_tokens: string;
+    rate_micro_cny_per_million: string;
+    currency: 'CNY';
+    amount_scale: 1000000;
+    amount_units: string;
+    rounding: 'CEILING_MICRO_CNY';
+    basis: 'USAGE_AT_FROZEN_RATE';
+    scope: 'VIDEO_TOKENS_ONLY';
+    provider_bill: 'UNKNOWN';
+}
+export interface GenerationQuoteCard {
+    schemaVersion: 1;
+    kind: 'seedance_quote';
+    jobId: string;
+    jobVersion: string;
+    model: string;
+    provider: {
+        displayName: string;
+    };
+    spec: {
+        resolution: string;
+        ratio: string;
+        durationSeconds: number;
+        generateAudio: boolean;
+    };
+    characters: {
+        name: string;
+        usesVoice: boolean;
+    }[];
+    estimate: {
+        currency: 'CNY';
+        scale: 1000000;
+        minUnits: string | null;
+        maxUnits: string | null;
+        basis: 'ESTIMATE_ONLY' | 'UNKNOWN';
+    };
+    expiresAt: string | null;
+    requiresNativePaidConfirmation: false;
+    providerBill: 'UNKNOWN';
+    memberCharge: 'UNKNOWN';
+}
+/** Private Host binding. Never part of WorkGenerationView or a renderer request. */
+export interface GenerationConfirmationBinding {
+    schema_version: 'ark-native-paid-confirmation.v1';
+    domain: 'HUIZUO_SEEDANCE_PAID_GENERATION';
+    owner_id: string;
+    owner_generation: number;
+    job_id: string;
+    job_version: string;
+    job_digest: string;
+    preparation_sha256: string;
+    quote_sha256: string;
+    rights_sha256: string;
+    max_amount_units: string;
+    currency: 'CNY';
+    amount_scale: 1000000;
+    expires_at: string;
+    scope: 'PAID_VIDEO_GENERATION_ONLY';
+    consumption: 'SINGLE_USE';
+}
+export interface WorkGenerationView {
+    status: GenerationStatusView;
+    quoteCard?: GenerationQuoteCard;
+}
+export interface WorkDetail extends WorkSummary {
+    sections?: {
+        basic: 'ready';
+        readiness: 'unknown' | 'loading' | 'ready';
+        progress: 'unknown' | 'loading' | 'ready';
+        proofreading: 'unknown' | 'loading' | 'ready';
+        publishing: 'unknown' | 'loading' | 'ready';
+    };
+    generation?: WorkGenerationView;
+    selectedVersion: number | null;
+    outcome?: WorkOutcome;
+    snapshot: JsonValue;
+    identities: {
+        [key: string]: JsonValue;
+    };
+    readiness: {
+        state: 'known' | 'unknown' | 'unavailable';
+        checks: PlanReadiness | null;
+        reason: string | null;
+    };
+    progress: {
+        state: string;
+        stage: string | null;
+        providerTaskId: string | null;
+        actions: WorkAction[];
+    };
+    proofread: {
+        paging?: {
+            offset: number;
+            total: number;
+            nextOffset: number | null;
+        };
+        state: 'available' | 'unavailable';
+        master: WorkAsset | null;
+        transcripts: WorkAsset[];
+        checks: WorkCheck[];
+        reason: string | null;
+        sourceSha256: string | null;
+        transcriptSha256s: string[];
+        words: WorkWord[];
+    };
+    publishing: {
+        state: 'known' | 'unknown';
+        items: WorkPublication[];
+        reason: string | null;
+    };
+    delivery: {
+        state: 'available' | 'partial' | 'unavailable';
+        artifacts: WorkAsset[];
+        reason: string | null;
+    };
+    diagnostics: {
+        state: 'recorded' | 'unavailable';
+        items: WorkDiagnostic[];
+        reason: string | null;
+    };
+    record: JsonValue;
+}
+export interface WorkOutcome {
+    asr?: AsrReviewEvidence;
+    partialMedia?: {
+        status: 'FAILED_NOT_ACCEPTED';
+        failedStage: string;
+        completedTargets: Target[];
+    };
+    artifacts: (WorkAsset & {
+        platform?: string;
+        orientation?: Orientation;
+        artifactRole?: string;
+    })[];
+    verification: {
+        state: 'verified_scoped' | 'unknown';
+        stage: 'LOCAL_RENDER_COMPLETED' | null;
+        checks: {
+            code: RenderFactCheck;
+            state: 'passed';
+            reason: null;
+        }[];
+        reason: 'FACTS_NOT_RECORDED' | 'FACTS_INVALID' | 'RESULT_NOT_COMPLETED' | null;
+    };
+    measurements: RenderFacts['measurements'] | null;
+    warnings: RenderWarning[] | null;
+    retainedRecords: {
+        versions: number[];
+        fileBytes: 'NOT_RECHECKED';
+    };
+    advice: {
+        code: 'REVIEW_DURATION_RANGE';
+        details: DurationFailureDetails;
+    } | null;
+}
+/** Safe card metadata; download grants are only issued by the files operation. */
+export interface WorkAsset {
+    relativePath: string;
+    kind: string;
+    sha256: string;
+    bytes: number | null;
+    role: 'video' | 'master' | 'cover' | 'subtitle' | 'transcript' | 'audio' | 'receipt' | 'other';
+}
+export interface WorkCheck {
+    code: string;
+    state: 'passed' | 'failed' | 'unknown';
+    reason: string | null;
+}
+/** Index is the exact flat word order consumed by this version's subtitle revision. */
+export interface WorkWord {
+    wordIndex: number;
+    text: string;
+    startSeconds: number;
+    endSeconds: number;
+}
+export interface WorkAction {
+    action: 'files' | 'openSourceSession' | 'resumeGeneration' | 'readPublication' | 'reviseSubtitle' | 'repair';
+    enabled: boolean;
+    reason: string | null;
+}
+export interface WorkPublicationPreview {
+    state: 'available' | 'partial' | 'unavailable';
+    workId: string;
+    version: number | null;
+    platform: string | null;
+    account: string | null;
+    manifestSha256: string | null;
+    video: WorkPublicationMedia | null;
+    portraitCover: WorkPublicationMedia | null;
+    landscapeCover: WorkPublicationMedia | null;
+    copy: {
+        title: string | null;
+        text: string;
+        sha256: string;
+        source: 'package-manifest';
+    } | null;
+    adoption: {
+        state: 'unknown';
+        items: JsonValue[];
+        reason: string;
+    };
+    reason: string | null;
+    source?: 'package-manifest';
+}
+export interface WorkPublicationMedia {
+    relativePath: string;
+    kind: string;
+    sha256: string;
+    bytes: number;
+    downloadUrl: string | null;
+}
+export interface WorkPublication {
+    preview?: WorkPublicationPreview;
+    platform: string | null;
+    account: string | null;
+    status: string;
+    at: string | null;
+    evidenceId: string | null;
+    reason: string | null;
+}
+export interface WorkDiagnostic {
+    eventId: string | null;
+    at: string | null;
+    kind: string;
+    category?: 'environment' | 'regression' | 'execution' | 'unknown';
+    code: string;
+    message: string | null;
+}
+export interface WorkFile {
+    name: string;
+    kind: string;
+    relativePath: string;
+    sha256: string;
+    bytes: number;
+    mime: string;
+    token: string;
+    downloadUrl: string;
+}
+/** Recorded file that failed verification and has no file-action token. */
+export interface RejectedWorkFile {
+    relativePath: string;
+    kind: string;
+    sha256: string;
+    code: string;
+}
+/** Mutations select a stored version, never a caller-chosen filesystem or provider binding. */
+export type VideoWorkActionRequest = {
+    action: 'resumeGeneration';
+    ownerEpoch: string;
+    workId: string;
+    version: number;
+} | {
+    action: 'readPublication';
+    ownerEpoch: string;
+    workId: string;
+    version: number;
+    platform: string;
+    account: string;
+} | {
+    action: 'reviseSubtitle';
+    ownerEpoch: string;
+    workId: string;
+    version: number;
+    operationId: string;
+    outputDirectory?: string;
+    replacements: {
+        wordIndex: number;
+        text: string;
+    }[];
+} | {
+    action: 'repair';
+    ownerEpoch: string;
+    workId: string;
+    version: number;
+    operationId: string;
+    outputDirectory?: string;
+    draftRefs?: DraftRef[];
+    targets?: Target[];
+};
+/** UI control uses only the original work locator and revision; native proof stays in Host. */
+export type VideoWorkGenerationRequest = {
+    action: 'readGeneration';
+    ownerEpoch: string;
+    workId: string;
+    version: number;
+    durableJobId: string;
+} | {
+    action: 'confirmGeneration' | 'cancelGeneration';
+    ownerEpoch: string;
+    workId: string;
+    version: number;
+    durableJobId: string;
+    expectedRevision: number;
+};
+export interface VideoWorkGenerationResult {
+    workId: string;
+    version: number;
+    durableJobId: string;
+    generation: WorkGenerationView;
+}
+export type VideoWorksRequest = VideoWorkGenerationRequest | VideoWorkActionRequest | {
+    action: 'sourceConversation';
+    ownerEpoch: string;
+    workId: string;
+    version: number;
+} | {
+    action: 'list';
+    ownerEpoch: string;
+    traceId?: string;
+    sort?: 'newest' | 'oldest';
+    query?: string;
+    status?: string;
+    from?: string;
+    to?: string;
+    cursor?: string;
+    limit?: number;
+} | {
+    action: 'detail';
+    ownerEpoch: string;
+    traceId?: string;
+    projection?: 'basic' | 'readiness' | 'progress' | 'proofreading' | 'publishing';
+    proofreadOffset?: number;
+    proofreadLimit?: number;
+    workId: string;
+    version?: number;
+} | {
+    action: 'files';
+    ownerEpoch: string;
+    traceId?: string;
+    workId: string;
+    version: number;
+} | {
+    action: 'bindContext';
+    ownerEpoch: string;
+    sessionId: string;
+    workId: string | null;
+    version?: number;
+} | {
+    action: 'revokeGrant';
+    ownerEpoch: string;
+    workId: string;
+    sessionId: string;
+};
+export type VideoWorksResponse = ({
+    ok: true;
+    ownerKey: string;
+    ownerEpoch: string;
+} & ({
+    action: 'list';
+    items: WorkSummary[];
+    nextCursor: string | null;
+    history?: {
+        state: 'indexing' | 'limited' | 'complete';
+        indexedSessions: number;
+        totalSessions: number;
+    };
+} | {
+    action: 'detail';
+    work: WorkDetail;
+} | {
+    action: 'files';
+    files: WorkFile[];
+    rejected?: RejectedWorkFile[];
+} | {
+    action: 'sourceConversation';
+    workId: string;
+    version: number;
+    sourceConversation: SourceConversation;
+} | {
+    action: 'bindContext';
+    workId: string | null;
+    version: number | null;
+} | {
+    action: 'revokeGrant';
+    revoked: boolean;
+} | {
+    action: VideoWorkActionRequest['action'];
+    result: JsonValue;
+} | {
+    action: VideoWorkGenerationRequest['action'];
+    result: VideoWorkGenerationResult;
+})) | {
+    ok: false;
+    action: VideoWorksRequest['action'];
+    error: VideoSettingsError;
+};
+/** A current observation, not a grant to navigate after the selected owner or version changes. */
+export type SourceConversation = {
+    status: 'available';
+    reason: null;
+    sessionId: string;
+    workspace: {
+        workspaceId: string;
+        path: string;
+    };
+} | {
+    status: 'archived' | 'missing' | 'unbound' | 'unknown' | 'forbidden';
+    reason: string;
+};
+//# sourceMappingURL=types.d.ts.map

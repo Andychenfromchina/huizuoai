@@ -1,0 +1,11 @@
+{
+  "extensionName": {
+    "message": "汇作浏览器助手"
+  },
+  "extensionDescription": {
+    "message": "A Chrome side-panel extension that lets 汇作AI read and operate your browser directly without vision."
+  },
+  "actionTitle": {
+    "message": "Open 汇作浏览器助手"
+  }
+}

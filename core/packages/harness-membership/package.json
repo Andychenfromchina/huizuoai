@@ -1,0 +1,28 @@
+{
+  "name": "@horizon/harness-membership",
+  "version": "0.11.23-huizuo.nohold.1",
+  "private": true,
+  "files": ["dist", "src", "README.md"],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./file-store": {
+      "types": "./dist/file-store.d.ts",
+      "import": "./dist/file-store.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "tsx --test tests/*.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "24.13.3",
+    "tsx": "^4.20.5",
+    "typescript": "6.0.3"
+  }
+}

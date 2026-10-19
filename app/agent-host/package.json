@@ -1,0 +1,10 @@
+{
+  "name": "@huizuo/agent-host",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "chat C Host-boundary layer for the new-media employee: AG-02 error shape, AG-04 path placeholders, AG-05 local telemetry",
+  "main": "lib/index.mjs",
+  "files": ["lib"],
+  "license": "UNLICENSED"
+}

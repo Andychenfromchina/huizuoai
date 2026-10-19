@@ -1,0 +1,476 @@
+import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
+import { createHash, randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { MembershipApiError, type MembershipRequestState, type RequestStateStore, type UsageEventPayload, type UsageOutbox, type UsageReceiptArchive, type UsageReceiptStore } from './index.js';
+
+type Failure = { code: string; message: string };
+export type OneQuestionBinding = Readonly<{
+  controlId: string; ownerId: string; platformOrigin: string; route: 'direct_key:messages';
+  memberId: string; sessionId: string; generation: number;
+}>;
+export type OneQuestionAdmission = Readonly<{ messageId: string; rpcId: string }>;
+export type OneQuestionTurn = Readonly<{ sessionId: string; turn: number; turnStartSeq: number }>;
+export type OneQuestionSlot = Readonly<{
+  version: 1; binding: OneQuestionBinding;
+  admission?: OneQuestionAdmission; consumption?: OneQuestionTurn;
+}>;
+export type OneQuestionAllowance = Readonly<{
+  arm(binding: OneQuestionBinding): Promise<void>;
+  admit(binding: OneQuestionBinding, admission: OneQuestionAdmission): Promise<void>;
+  consume(binding: OneQuestionBinding, admission: OneQuestionAdmission, turn: OneQuestionTurn): Promise<void>;
+  read(): Promise<OneQuestionSlot | null>;
+}>;
+type Stored = {
+  version: 1;
+  requests: Record<string, MembershipRequestState>;
+  pending: Record<string, UsageEventPayload>;
+  deadLetters: Record<string, { event: UsageEventPayload; failure: Failure }>;
+  oneQuestionAllowance?: OneQuestionSlot;
+};
+const fileMembershipBindings = new WeakMap<UsageReceiptStore, { requestStore: RequestStateStore; usageOutbox: UsageOutbox }>();
+
+/** Read-only admission proof; only this module's FileMembershipStore can register. */
+export function isFileMembershipBinding(requestStore: RequestStateStore, usageOutbox: UsageOutbox, receipts: UsageReceiptStore): boolean {
+  const binding = fileMembershipBindings.get(receipts);
+  return binding?.requestStore === requestStore && binding?.usageOutbox === usageOutbox
+    && requestStore.usageReceipts === receipts;
+}
+
+/**
+ * Node/Host-only adapter. Create one owner per protected directory, not in the
+ * renderer or multiple Host processes. Tokens and provider keys are not stored.
+ * Every mutation is fsynced to a mode-0600 file and atomically renamed; parse or
+ * I/O failures propagate, never reset the only accounting evidence to empty.
+ */
+export class FileMembershipStore {
+  private tail: Promise<unknown> = Promise.resolve();
+  private readonly file: string;
+  private readonly receiptCapability: NonNullable<RequestStateStore['usageReceipts']>;
+  private directoriesSynced = false;
+  private oneQuestionArmAttempted = false;
+  private oneQuestionAdmitAttempted = false;
+  private oneQuestionConsumeAttempted = false;
+  private oneQuestionArmed = false;
+  private oneQuestionAdmitted = false;
+
+  constructor(private readonly directory: string) {
+    this.directory = resolve(directory);
+    this.file = join(this.directory, 'membership-recovery.json');
+    this.receiptCapability = this.requestStore.usageReceipts!;
+    fileMembershipBindings.set(this.receiptCapability, { requestStore: this.requestStore, usageOutbox: this.usageOutbox });
+  }
+
+  // Trusted composition only: never pass this capability to renderer/login code.
+  // One original FileStore owner is required, as for the recovery queue itself.
+  // Latches are spent before any await; a failed/uncertain write is not retryable.
+  readonly oneQuestionAllowance: OneQuestionAllowance = Object.freeze({
+    arm: async (binding: OneQuestionBinding) => {
+      if (this.oneQuestionArmAttempted) allowanceError('USED');
+      this.oneQuestionArmAttempted = true;
+      const captured = structuredClone(binding);
+      validateAllowanceBinding(captured);
+      await this.change(data => {
+        // Even an unknown or malformed old slot is evidence, never free capacity.
+        if (Object.hasOwn(data, 'oneQuestionAllowance')) allowanceError('USED');
+        data.oneQuestionAllowance = { version: 1, binding: captured };
+      });
+      this.oneQuestionArmed = true;
+    },
+    admit: async (binding: OneQuestionBinding, admission: OneQuestionAdmission) => {
+      if (this.oneQuestionAdmitAttempted) allowanceError('USED');
+      this.oneQuestionAdmitAttempted = true;
+      if (!this.oneQuestionArmed) allowanceError('UNAVAILABLE');
+      const capturedBinding = structuredClone(binding), capturedAdmission = structuredClone(admission);
+      validateAllowanceBinding(capturedBinding);
+      validateAllowanceAdmission(capturedAdmission);
+      await this.change(data => {
+        const slot = allowanceSlot(data);
+        if (!slot || !isDeepStrictEqual(slot.binding, capturedBinding)) allowanceError('CONFLICT');
+        if (slot.admission !== undefined || slot.consumption !== undefined) allowanceError('USED');
+        data.oneQuestionAllowance = { ...slot, admission: capturedAdmission };
+      });
+      this.oneQuestionAdmitted = true;
+    },
+    consume: async (binding: OneQuestionBinding, admission: OneQuestionAdmission, turn: OneQuestionTurn) => {
+      if (this.oneQuestionConsumeAttempted) allowanceError('USED');
+      this.oneQuestionConsumeAttempted = true;
+      if (!this.oneQuestionArmed || !this.oneQuestionAdmitted) allowanceError('UNAVAILABLE');
+      const capturedBinding = structuredClone(binding), capturedAdmission = structuredClone(admission), capturedTurn = structuredClone(turn);
+      validateAllowanceBinding(capturedBinding);
+      validateAllowanceAdmission(capturedAdmission);
+      validateAllowanceTurn(capturedTurn);
+      await this.change(data => {
+        const slot = allowanceSlot(data);
+        if (!slot || !isDeepStrictEqual(slot.binding, capturedBinding)
+          || !isDeepStrictEqual(slot.admission, capturedAdmission)
+          || capturedTurn.sessionId !== slot.binding.sessionId) allowanceError('CONFLICT');
+        if (slot.consumption !== undefined) allowanceError('USED');
+        data.oneQuestionAllowance = { ...slot, consumption: capturedTurn };
+      });
+    },
+    read: () => this.read(data => structuredClone(allowanceSlot(data)))
+  });
+
+  readonly requestStore: RequestStateStore = {
+    list: () => this.read(data => structuredClone(Object.values(data.requests))),
+    save: state => this.change(data => {
+      data.requests[state.requestId] = mergeRequest(data.requests[state.requestId], structuredClone(state));
+    }),
+    load: requestId => this.read(data => Object.hasOwn(data.requests, requestId) ? structuredClone(data.requests[requestId]) : null),
+    remove: requestId => this.change(data => {
+      const state = data.requests[requestId];
+      if (state?.usageReceipt !== undefined) {
+        validateReceipt(state);
+        const queues = relatedQueues(data, state);
+        if (queues.pending || queues.deadLetter || state.lifecycle !== undefined
+          || (state.messagesUsageEvidence?.length ?? 0) > 0 || state.usageReceipt.archive
+          || state.usageReceipt.firstAck || state.usageReceipt.replay || state.directResult) {
+          throw new MembershipApiError('USAGE_RECEIPT_REQUEST_RETAINED', 409);
+        }
+      }
+      delete data.requests[requestId];
+    }),
+    usageReceipts: Object.freeze({
+      isBoundTo: (requestStore: RequestStateStore, usageOutbox: UsageOutbox) =>
+        requestStore === this.requestStore && usageOutbox === this.usageOutbox
+          && this.requestStore.usageReceipts === this.receiptCapability,
+      archive: (event: UsageEventPayload, platformOrigin: string) => this.change(data => {
+        const state = receiptRequest(data, event.requestId, platformOrigin);
+        // This string is the wire body. Never stringify its parsed copy for a send.
+        const bodyText = JSON.stringify(event);
+        const normalized = JSON.parse(bodyText) as UsageEventPayload;
+        validateTuple(state, normalized);
+        const prior = validateReceipt(state);
+        if (prior) assertSameEvent(prior, normalized);
+        validateRelatedEvents(data, state, normalized);
+        if (terminal(data, state)) {
+          if (!prior) throw new MembershipApiError('USAGE_RECEIPT_CORRUPT', 500);
+          return structuredClone(state.usageReceipt!.archive!);
+        }
+        if (!prior) {
+          const bytes = new TextEncoder().encode(bodyText);
+          const archive: UsageReceiptArchive = { bodyText, bodySha256: sha256(bytes), bodyBytes: bytes.byteLength };
+          state.usageReceipt!.archive = archive;
+        }
+        return structuredClone(state.usageReceipt!.archive!);
+      }),
+      read: (requestId: string) => this.read(data => {
+        const state = data.requests[requestId];
+        if (!state) return null;
+        const event = validateReceipt(state);
+        if (state.usageReceipt !== undefined) validateRelatedEvents(data, state, event);
+        return { state: structuredClone(state), ...relatedQueues(data, state) };
+      }),
+      claim: (requestId: string, bodySha256: string, platformOrigin: string) => this.change(data => {
+        const state = receiptRequest(data, requestId, platformOrigin);
+        validateReceipt(state);
+        const receipt = state.usageReceipt!;
+        const queues = relatedQueues(data, state);
+        if (!receipt.archive || receipt.archive.bodySha256 !== bodySha256 || !receipt.firstAck
+          || queues.pending || queues.deadLetter || receipt.replay !== undefined) {
+          throw new MembershipApiError('USAGE_RECEIPT_NOT_REPLAYABLE', 409);
+        }
+        receipt.replay = { attempted: true };
+        return structuredClone(receipt.archive);
+      })
+    })
+  };
+
+  readonly usageOutbox: UsageOutbox = {
+    enqueue: event => this.change(data => {
+      if (guardOrdinaryEvent(data, event)) return;
+      const prior = data.pending[event.idempotencyKey] ?? data.deadLetters[event.idempotencyKey]?.event;
+      if (prior && !isDeepStrictEqual(prior, JSON.parse(JSON.stringify(event)))) {
+        throw new MembershipApiError('USAGE_IDEMPOTENCY_CONFLICT', 409);
+      }
+      if (!prior) data.pending[event.idempotencyKey] = structuredClone(event);
+    }),
+    list: () => this.read(data => structuredClone(Object.values(data.pending))),
+    remove: key => this.change(data => { delete data.pending[key]; }),
+    deadLetter: (event, failure) => this.change(data => {
+      if (guardOrdinaryEvent(data, event)) return;
+      const prior = data.pending[event.idempotencyKey] ?? data.deadLetters[event.idempotencyKey]?.event;
+      if (prior && !isDeepStrictEqual(prior, JSON.parse(JSON.stringify(event)))) throw new MembershipApiError('USAGE_IDEMPOTENCY_CONFLICT', 409);
+      data.deadLetters[event.idempotencyKey] = structuredClone({ event, failure });
+      // Moving to the archive and removing the active entry is one durable write.
+      delete data.pending[event.idempotencyKey];
+    })
+  };
+
+  listDeadLetters() { return this.read(data => structuredClone(Object.values(data.deadLetters))); }
+
+  private async load(): Promise<Stored> {
+    let text: string;
+    try { text = await readFile(this.file, 'utf8'); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { version: 1, requests: Object.create(null), pending: Object.create(null), deadLetters: Object.create(null) };
+      throw error;
+    }
+    const data = JSON.parse(text) as Stored;
+    if (data.version !== 1 || !isRecord(data.requests) || !isRecord(data.pending) || !isRecord(data.deadLetters)) {
+      throw new Error('MEMBERSHIP_STORE_CORRUPT');
+    }
+    for (const [key, state] of Object.entries(data.requests)) {
+      if (!isRecord(state) || state.requestId !== key || typeof state.requestDigest !== 'string') throw new Error('MEMBERSHIP_STORE_CORRUPT');
+    }
+    for (const [key, event] of Object.entries(data.pending)) validateEvent(key, event);
+    for (const [key, record] of Object.entries(data.deadLetters)) {
+      if (!isRecord(record) || !isRecord(record.failure)) throw new Error('MEMBERSHIP_STORE_CORRUPT');
+      validateEvent(key, record.event);
+    }
+    for (const records of [data.requests, data.pending, data.deadLetters]) Object.setPrototypeOf(records, null);
+    return data;
+  }
+
+  private read<T>(fn: (data: Stored) => T): Promise<T> {
+    const operation = this.tail.then(async () => fn(await this.load()));
+    this.tail = operation.catch(() => undefined);
+    return operation;
+  }
+
+  private change<T>(fn: (data: Stored) => T): Promise<T> {
+    const operation = this.tail.then(async () => {
+      const data = await this.load();
+      const result = fn(data);
+      const created = await mkdir(this.directory, { recursive: true, mode: 0o700 });
+      if (created) this.directoriesSynced = false;
+      const temporary = join(this.directory, `.membership-${randomUUID()}.tmp`);
+      const handle = await open(temporary, 'wx', 0o600);
+      try {
+        await handle.writeFile(JSON.stringify(data));
+        await handle.sync();
+      } finally { await handle.close(); }
+      try { await rename(temporary, this.file); }
+      catch (error) { await unlink(temporary).catch(() => undefined); throw error; }
+      const directory = await open(this.directory, 'r');
+      try { await directory.sync(); } finally { await directory.close(); }
+      // A previous process/failed write may have created entries without syncing
+      // their parents. Prove the whole chain once per instance, and after recreation.
+      if (!this.directoriesSynced) {
+        let parent = this.directory;
+        do {
+          parent = dirname(parent);
+          const handle = await open(parent, 'r');
+          try { await handle.sync(); } finally { await handle.close(); }
+        } while (parent !== dirname(parent));
+        this.directoriesSynced = true;
+      }
+      return result;
+    });
+    this.tail = operation.catch(() => undefined);
+    return operation;
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+function allowanceError(reason: 'INVALID' | 'UNAVAILABLE' | 'USED' | 'CONFLICT' | 'CORRUPT'): never {
+  throw new MembershipApiError(`ONE_QUESTION_ALLOWANCE_${reason}`, reason === 'INVALID' ? 400 : reason === 'CORRUPT' ? 500 : 409);
+}
+function allowanceShape(value: unknown, required: readonly string[], optional: readonly string[] = []): value is Record<string, unknown> {
+  return isRecord(value) && required.every(key => Object.hasOwn(value, key))
+    && Object.keys(value).every(key => required.includes(key) || optional.includes(key));
+}
+function allowanceString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+function validateAllowanceBinding(value: unknown): asserts value is OneQuestionBinding {
+  if (!allowanceShape(value, ['controlId', 'ownerId', 'platformOrigin', 'route', 'memberId', 'sessionId', 'generation'])
+    || !['controlId', 'ownerId', 'memberId', 'sessionId'].every(key => allowanceString(value[key]))
+    || value.route !== 'direct_key:messages' || !validOrigin(value.platformOrigin)
+    || !Number.isSafeInteger(value.generation) || (value.generation as number) < 0) allowanceError('INVALID');
+}
+function validateAllowanceAdmission(value: unknown): asserts value is OneQuestionAdmission {
+  if (!allowanceShape(value, ['messageId', 'rpcId']) || !allowanceString(value.messageId) || !allowanceString(value.rpcId)) allowanceError('INVALID');
+}
+function validateAllowanceTurn(value: unknown): asserts value is OneQuestionTurn {
+  if (!allowanceShape(value, ['sessionId', 'turn', 'turnStartSeq']) || !allowanceString(value.sessionId)
+    || !Number.isSafeInteger(value.turn) || (value.turn as number) < 0
+    || !Number.isSafeInteger(value.turnStartSeq) || (value.turnStartSeq as number) < 0) allowanceError('INVALID');
+}
+function allowanceSlot(data: Stored): OneQuestionSlot | null {
+  if (!Object.hasOwn(data, 'oneQuestionAllowance')) return null;
+  const slot = data.oneQuestionAllowance;
+  try {
+    if (!allowanceShape(slot, ['version', 'binding'], ['admission', 'consumption']) || slot.version !== 1) allowanceError('CORRUPT');
+    validateAllowanceBinding(slot.binding);
+    if (Object.hasOwn(slot, 'admission')) validateAllowanceAdmission(slot.admission);
+    if (Object.hasOwn(slot, 'consumption')) {
+      validateAllowanceTurn(slot.consumption);
+      if (!slot.admission || slot.consumption.sessionId !== slot.binding.sessionId) allowanceError('CORRUPT');
+    }
+    return slot as OneQuestionSlot;
+  } catch { allowanceError('CORRUPT'); }
+}
+function validateEvent(key: string, event: unknown): void {
+  if (!isRecord(event) || event.idempotencyKey !== key || typeof event.requestId !== 'string'
+    || typeof event.requestDigest !== 'string' || !isRecord(event.usage)) throw new Error('MEMBERSHIP_STORE_CORRUPT');
+}
+
+function sha256(bytes: Uint8Array): string {
+  return createHash('sha256').update(bytes).digest('hex');
+}
+function conflict(): never { throw new MembershipApiError('USAGE_RECEIPT_CONFLICT', 409); }
+function validOrigin(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  try { const url = new URL(value); return ['http:', 'https:'].includes(url.protocol) && url.origin === value; }
+  catch { return false; }
+}
+function validateTuple(state: MembershipRequestState, event: UsageEventPayload): void {
+  if (state.usageAuthority !== 'client_reported' || state.clientContractVersion !== 'messages-rc2'
+    || !(event.usageFormat === 'chat' || event.usageFormat === 'messages' && event.usageEvidenceStatus === 'pending') || !isRecord(event.usage) || typeof event.occurredAt !== 'string'
+    || !Number.isFinite(Date.parse(event.occurredAt))) conflict();
+  for (const key of ['requestId', 'requestDigest', 'finalRequestDigest', 'authorizationId', 'memberId',
+    'pricingVersion', 'attemptId', 'model', 'provider', 'endpoint', 'clientContractVersion'] as const) {
+    if (typeof state[key] !== 'string' || !state[key] || event[key] !== state[key]) conflict();
+  }
+  if (event.idempotencyKey !== state.usageIdempotencyKey || event.parentTaskId !== state.parentTaskId
+    || event.billingPolicyVersion !== state.billingPolicyVersion) conflict();
+}
+function assertSameEvent(prior: UsageEventPayload, event: UsageEventPayload): void {
+  if (!isDeepStrictEqual(prior, event)) throw new MembershipApiError('USAGE_IDEMPOTENCY_CONFLICT', 409);
+}
+function validateReceipt(state: MembershipRequestState): UsageEventPayload | undefined {
+  const receipt = state.usageReceipt;
+  if (receipt === undefined) return undefined;
+  if (!isRecord(receipt) || receipt.version !== 1 || !validOrigin(receipt.platformOrigin)) {
+    throw new MembershipApiError('USAGE_RECEIPT_CORRUPT', 500);
+  }
+  const archive = receipt.archive;
+  if (archive === undefined) {
+    if (receipt.firstAck !== undefined || receipt.pendingAck !== undefined || receipt.replay !== undefined || state.directResult !== undefined) conflict();
+    return undefined;
+  }
+  if (!isRecord(archive) || typeof archive.bodyText !== 'string' || !/^[a-f0-9]{64}$/.test(archive.bodySha256)
+    || !Number.isSafeInteger(archive.bodyBytes)) throw new MembershipApiError('USAGE_RECEIPT_CORRUPT', 500);
+  const bytes = new TextEncoder().encode(archive.bodyText);
+  if (archive.bodyBytes !== bytes.byteLength || archive.bodySha256 !== sha256(bytes)) {
+    throw new MembershipApiError('USAGE_RECEIPT_CORRUPT', 500);
+  }
+  let event: UsageEventPayload;
+  try { event = JSON.parse(archive.bodyText) as UsageEventPayload; validateEvent(state.usageIdempotencyKey, event); }
+  catch { throw new MembershipApiError('USAGE_RECEIPT_CORRUPT', 500); }
+  validateTuple(state, event);
+  if (receipt.pendingAck !== undefined && (!isRecord(receipt.pendingAck)
+    || ![200, 202].includes(receipt.pendingAck.httpStatus) || receipt.pendingAck.settlementStatus !== 'pending'
+    || receipt.pendingAck.bodySha256 !== archive.bodySha256)) conflict();
+  const ack = receipt.firstAck;
+  if (event.usageEvidenceStatus === 'pending' && (ack !== undefined || state.directResult !== undefined || receipt.replay !== undefined)) conflict();
+  if (ack !== undefined) {
+    if (!isRecord(ack) || ack.httpStatus !== 200 || ack.settlementStatus !== 'finalized'
+      || typeof ack.eventId !== 'string' || !/^[a-f0-9-]{36}$/i.test(ack.eventId)
+      || typeof ack.chargedCny !== 'string' || !/^\d+(?:\.\d{1,9})?$/.test(ack.chargedCny)
+      || ack.bodySha256 !== archive.bodySha256 || !isDeepStrictEqual(state.directResult,
+        { settlementStatus: 'finalized', eventId: ack.eventId, chargedCny: ack.chargedCny })) conflict();
+  } else {
+    // Existing 201/legacy-compatible settlements remain ordinary successes, but
+    // cannot become strong ACKs or admit a manual replay.
+    if (state.directResult !== undefined && (!isRecord(state.directResult)
+      || state.directResult.settlementStatus !== 'finalized' || typeof state.directResult.eventId !== 'string'
+      || !/^[a-f0-9-]{36}$/i.test(state.directResult.eventId) || typeof state.directResult.chargedCny !== 'string'
+      || !/^\d+(?:\.\d{1,9})?$/.test(state.directResult.chargedCny))) conflict();
+    if (receipt.replay !== undefined) conflict();
+  }
+  if (receipt.replay !== undefined) {
+    if (!isRecord(receipt.replay) || receipt.replay.attempted !== true || !ack) conflict();
+    const result = receipt.replay.result;
+    if (result !== undefined && (!isRecord(result) || result.requestId !== state.requestId
+      || result.bodySha256 !== archive.bodySha256 || !['unknown', 'finalized'].includes(result.outcome)
+      || (result.httpStatus !== undefined && (!Number.isInteger(result.httpStatus) || result.httpStatus < 100 || result.httpStatus > 599))
+      || (result.eventId !== undefined && result.eventId !== ack.eventId)
+      || (result.chargedCny !== undefined && result.chargedCny !== ack.chargedCny)
+      || (result.outcome === 'finalized' && (result.httpStatus !== 200 || result.eventId !== ack.eventId || result.chargedCny !== ack.chargedCny)))) conflict();
+  }
+  return event;
+}
+function receiptRequest(data: Stored, requestId: string, origin: string): MembershipRequestState {
+  const state = data.requests[requestId];
+  if (!state || state.usageReceipt === undefined) throw new MembershipApiError('USAGE_RECEIPT_UNAVAILABLE', 412);
+  validateReceipt(state);
+  if (state.usageReceipt.platformOrigin !== origin) conflict();
+  return state;
+}
+function relatedQueues(data: Stored, state: MembershipRequestState): { pending: boolean; deadLetter: boolean } {
+  const related = (event: UsageEventPayload) => event.requestId === state.requestId || event.idempotencyKey === state.usageIdempotencyKey;
+  return { pending: Object.values(data.pending).some(related), deadLetter: Object.values(data.deadLetters).some(item => related(item.event)) };
+}
+function validateRelatedEvents(data: Stored, state: MembershipRequestState, original?: UsageEventPayload): void {
+  for (const event of [...Object.values(data.pending), ...Object.values(data.deadLetters).map(item => item.event)]) {
+    if (event.requestId !== state.requestId && event.idempotencyKey !== state.usageIdempotencyKey) continue;
+    validateTuple(state, event);
+    if (original) assertSameEvent(original, event);
+  }
+}
+function terminal(data: Stored, state: MembershipRequestState): boolean {
+  const queues = relatedQueues(data, state);
+  return state.usageReceipt?.replay?.attempted === true
+    || (!!state.usageReceipt?.firstAck && !queues.pending && !queues.deadLetter);
+}
+function guardOrdinaryEvent(data: Stored, event: UsageEventPayload): boolean {
+  const state = data.requests[event.requestId];
+  if (state?.usageReceipt === undefined) {
+    // Do not route a changed requestId around the new-version association guard.
+    if (Object.values(data.requests).some(item => item.usageReceipt !== undefined && item.usageIdempotencyKey === event.idempotencyKey)) conflict();
+    return false;
+  }
+  const normalized = JSON.parse(JSON.stringify(event)) as UsageEventPayload;
+  validateTuple(state, normalized);
+  const archived = validateReceipt(state);
+  if (archived) assertSameEvent(archived, normalized);
+  validateRelatedEvents(data, state, normalized);
+  return terminal(data, state);
+}
+
+function mergeRequest(prior: MembershipRequestState | undefined, next: MembershipRequestState): MembershipRequestState {
+  if (!prior) {
+    validateReceipt(next);
+    if (next.usageReceipt?.archive || next.usageReceipt?.pendingAck || next.usageReceipt?.firstAck || next.usageReceipt?.replay) conflict();
+    return next;
+  }
+  // Missing legacy policy is part of the original tuple, not an upgrade opportunity.
+  if (next.billingPolicyVersion !== prior.billingPolicyVersion) conflict();
+  if (prior.usageReceipt === undefined) {
+    if (next.usageReceipt !== undefined) conflict(); // Never upgrade an old request after its first send.
+    return next;
+  }
+  validateReceipt(prior);
+  const merged = { ...prior, ...next };
+  const tupleKeys = ['requestId', 'requestDigest', 'authorizationIdempotencyKey', 'usageIdempotencyKey',
+    'model', 'inputTokensEstimate', 'maxOutputTokens', 'provider', 'endpoint', 'memberId', 'parentTaskId',
+    'clientContractVersion', 'inputKind', 'attemptId', 'billingMode', 'billingPolicyVersion', 'usageAuthority', 'nativeContext',
+    'authorizationId', 'finalRequestDigest', 'expectedFinalRequestDigest', 'pricingVersion', 'expiresAt'] as const;
+  for (const key of tupleKeys) {
+    if (prior[key] === undefined) continue;
+    if (next[key] !== undefined && !isDeepStrictEqual(prior[key], next[key])) conflict();
+    Object.assign(merged, { [key]: prior[key] });
+  }
+  const evidence = next.messagesUsageEvidence;
+  if (prior.messagesUsageEvidence !== undefined) {
+    const old = prior.messagesUsageEvidence;
+    if (evidence !== undefined && !isDeepStrictEqual(old.slice(0, evidence.length), evidence.slice(0, old.length))) conflict();
+    merged.messagesUsageEvidence = evidence && evidence.length > old.length ? evidence : old;
+  }
+  const rank = { sending: 1, unknown: 2, usage_received: 3 };
+  if (prior.lifecycle && (!next.lifecycle || rank[prior.lifecycle] > rank[next.lifecycle])) merged.lifecycle = prior.lifecycle;
+  const old = prior.usageReceipt!;
+  const incoming = next.usageReceipt;
+  if (incoming !== undefined && (incoming.version !== old.version || incoming.platformOrigin !== old.platformOrigin)) conflict();
+  for (const key of ['archive', 'pendingAck', 'firstAck'] as const) {
+    if (old[key] !== undefined && incoming?.[key] !== undefined && !isDeepStrictEqual(old[key], incoming[key])) conflict();
+  }
+  // Body creation and attempted claims are reserved to this instance's atomic methods.
+  if (!old.archive && incoming?.archive !== undefined || !old.replay && incoming?.replay !== undefined) conflict();
+  if (old.replay && incoming?.replay && incoming.replay.attempted !== true) conflict();
+  const oldResult = old.replay?.result, newResult = incoming?.replay?.result;
+  if (oldResult && newResult && !isDeepStrictEqual(oldResult, newResult)) conflict();
+  merged.usageReceipt = { ...old, ...(incoming ?? {}), archive: old.archive,
+    pendingAck: old.pendingAck ?? incoming?.pendingAck,
+    firstAck: old.firstAck ?? incoming?.firstAck,
+    replay: old.replay ? { attempted: true, ...(oldResult || newResult ? { result: oldResult ?? newResult } : {}) } : undefined };
+  if (prior.directResult && next.directResult && !isDeepStrictEqual(prior.directResult, next.directResult)) conflict();
+  merged.directResult = prior.directResult ?? next.directResult;
+  validateReceipt(merged); // ACK, body hash, original tuple and directResult commit together.
+  return merged;
+}

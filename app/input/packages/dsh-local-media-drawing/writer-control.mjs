@@ -1,0 +1,356 @@
+import { constants } from 'node:fs';
+import { open, mkdir, lstat, readdir } from 'node:fs/promises';
+import { join, dirname, relative, isAbsolute, normalize } from 'node:path';
+import { randomBytes, createHash } from 'node:crypto';
+import { physicalPath, verifyIngestPin } from './media-files.mjs';
+import { stableJson, sha256, parseProtocol, exact, equal, integer, hash, requireValue as need } from './ingest-contract.mjs';
+import { runMediaProcess } from './media-process.mjs';
+const INVALID='EDIT_WRITER_CONTROL_INVALID', UNKNOWN='EDIT_WRITER_UNKNOWN';
+const fail=(code=INVALID)=>{throw Object.assign(new Error(code),{code});};
+const node=info=>({dev:integer(info.dev),ino:integer(info.ino),mode:info.mode&0o777});
+function text(value){need(typeof value==='string'&&value.isWellFormed()&&[...value].length>0&&[...value].length<=256&&!/[\x00-\x1f]/.test(value),INVALID);}
+const encode=value=>Buffer.from(stableJson(value));
+const bindingSha=b=>sha256(Buffer.concat([Buffer.from('HUIZUO_WRITER_LOCK_V1\n'),encode(b)]));
+async function owned(path,directory,expected) {
+  const info=await physicalPath(path,directory);
+  need(info.uid===process.geteuid()&&(info.mode&0o777)===(directory?0o700:0o600)&& (directory||info.nlink===1),UNKNOWN);
+  const value=directory?node(info):{...node(info),nlink:info.nlink};
+  if(expected)need(equal(value,expected),UNKNOWN);return value;
+}
+async function syncDirectory(path){const fd=await open(path,constants.O_RDONLY|constants.O_DIRECTORY|constants.O_NOFOLLOW);try{await fd.sync();}finally{await fd.close();}}
+async function durable(path,value,limit=1048576) {
+  const bytes=encode(value);need(bytes.length<=limit,INVALID);
+  const fd=await open(path,constants.O_WRONLY|constants.O_CREAT|constants.O_EXCL|constants.O_NOFOLLOW,0o600);
+  try{await fd.writeFile(bytes);await fd.sync();}finally{await fd.close();}
+  await syncDirectory(dirname(path));return {path,bytes:bytes.length,sha256:sha256(bytes)};
+}
+async function read(path,check,limit=1048576) {
+  await check();await owned(path,false);const fd=await open(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
+  let bytes,first;
+  try{first=await fd.stat();need(first.size<=limit,UNKNOWN);bytes=await fd.readFile();const last=await fd.stat();need(['dev','ino','size','mtimeMs','ctimeMs'].every(k=>first[k]===last[k]),UNKNOWN);}finally{await fd.close();}
+  const after=await lstat(path);need(['dev','ino','size','mtimeMs','ctimeMs'].every(k=>first[k]===after[k])&&bytes.length===first.size,UNKNOWN);
+  const value=parseProtocol(new TextDecoder('utf-8',{fatal:true}).decode(bytes),limit);need(bytes.equals(encode(value)),UNKNOWN);await check();return {value,sha256:sha256(bytes)};
+}
+async function directory(path){try{await mkdir(path,{mode:0o700});await syncDirectory(dirname(path));}catch(error){if(error.code!=='EEXIST')throw error;}return await owned(path,true);}
+async function recheck(b,check){
+ await check();await owned(b.runRoot,true,b.root);await owned(join(b.runRoot,'tmp'),true,b.tmp);
+ await owned(join(b.runRoot,'.writer-control'),true,b.control);await owned(join(b.runRoot,'.writer-control/writer.lock'),false,b.lock);await check();
+}
+async function verifyImplementation(binding,check){
+ for(const file of binding.implementation.files)await verifyIngestPin(file,check);
+ for(const file of Object.values(binding.runtime))await verifyIngestPin(file,check);
+}
+const scope='COOPERATING_FD_CLOSURE_ONLY_NOT_ARBITRARY_WRITERS_OR_DISK_RESERVATION';
+// Cleanup eligibility is independent of the worker's primary result and survives restart.
+function knownClosure(control) {
+ return control?.schemaVersion===1 && control.directChildReaped===true && control.closeObserved===true
+  && Number.isSafeInteger(control.processGroup) && control.processGroup>0
+  && control.groupState==='ABSENT' && control.quiescence==='GROUP_STOPPED' && control.writerTree==='NOT_PROVEN'
+  && control.terminationGraceMs===2000 && control.drainGraceMs===3000
+  && Number.isFinite(control.elapsedMs) && control.elapsedMs>=0 && Array.isArray(control.secondary)
+  && control.secondary.every(row=>row && Object.keys(row).sort().join(',')==='code,stage'
+    && row.stage==='lifecycle' && typeof row.code==='string' && row.code.length>0 && row.code.length<=256);
+}
+
+const ARTIFACT_LIMIT=16*1024*1024;
+const artifactScope='COOPERATING_WRITER_ARTIFACT_SET_ONLY_NOT_SCRATCH_OR_ARBITRARY_WRITERS';
+const publicationKeys=['ownerKey','workId','sessionId','taskId','version','operationId','reservationId','requestDigest','snapshotId','snapshotSha256','requestSha256'];
+const identityKeys=['dev','ino','mode','uid','nlink','size','mtimeNs','ctimeNs'];
+const fileIdentity=info=>Object.fromEntries(identityKeys.map(key=>[key,String(info[key])]));
+const directoryIdentity=info=>Object.fromEntries(['dev','ino','mode','uid'].map(key=>[key,String(info[key])]));
+function artifactPath(value) {
+ need(typeof value==='string'&&value.isWellFormed()&&value.length>0&&value.length<=4096&&!isAbsolute(value)&&normalize(value)===value
+  &&!/[\\\x00-\x1f\x7f]/.test(value)&&value.split('/').every(part=>part!=='.'&&part!=='..'&&part!=='')
+  &&!['tmp','.writer-control'].includes(value.split('/')[0]),INVALID);return value;
+}
+function publication(value) {
+ exact(value,publicationKeys);for(const key of ['ownerKey','workId','sessionId','taskId','operationId','reservationId','snapshotId'])text(value[key]);
+ integer(value.version,1);for(const key of ['requestDigest','snapshotSha256','requestSha256'])hash(value[key]);return value;
+}
+function artifactRows(files) {
+ need(Array.isArray(files)&&files.length>=5&&files.length<=12000,INVALID);const seen=new Set();
+ for(const file of files){exact(file,['path','bytes','sha256','capability','identity','parents']);artifactPath(file.path);integer(file.bytes);hash(file.sha256);
+  exact(file.identity,identityKeys);need(Object.values(file.identity).every(value=>typeof value==='string'&&/^(0|[1-9][0-9]*)$/.test(value))
+   &&file.identity.size===String(file.bytes),INVALID);
+  const names=[];for(let at=dirname(file.path);at!=='.';at=dirname(at))names.unshift(at);
+  need(Array.isArray(file.parents)&&equal(file.parents.map(row=>row.path),names),INVALID);
+  for(const row of file.parents){exact(row,['path','identity']);exact(row.identity,['dev','ino','mode','uid']);
+   need(Object.values(row.identity).every(value=>typeof value==='string'&&/^(0|[1-9][0-9]*)$/.test(value)),INVALID);}
+  need(['delivery','evidence'].includes(file.capability)&&!seen.has(file.path),INVALID);seen.add(file.path);}
+ return [...files].sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);
+}
+async function checkOutputParents(rows,runRoot,check) {
+ const names=[];for(let at=dirname(runRoot);;at=dirname(at)){names.unshift(at);if(at===dirname(at))break;}
+ need(Array.isArray(rows)&&equal(rows.map(row=>row.path),names),INVALID);
+ for(const row of rows){exact(row,['path','identity']);exact(row.identity,['dev','ino','mode','uid']);await check();await physicalPath(row.path,true);
+  need(equal(directoryIdentity(await lstat(row.path,{bigint:true})),row.identity),UNKNOWN);}
+ await check();
+}
+// Read the same FD that is hashed. This is identity checking, not writer-closure proof.
+async function artifactPin(path,check,json=false) {
+ await check();await physicalPath(path);const before=await lstat(path,{bigint:true});
+ need(before.isFile()&&before.uid===BigInt(process.geteuid())&&before.nlink===1n&&(before.mode&0o022n)===0n,UNKNOWN);
+ const bytes=integer(Number(before.size));if(json)need(bytes<=ARTIFACT_LIMIT,UNKNOWN);
+ const expected=fileIdentity(before),fd=await open(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK),digest=createHash('sha256'),chunks=[];
+ try{need(equal(fileIdentity(await fd.stat({bigint:true})),expected),UNKNOWN);const buffer=Buffer.allocUnsafe(1024*1024);let offset=0;
+  while(true){await check();const {bytesRead}=await fd.read(buffer,0,buffer.length,offset);if(!bytesRead)break;digest.update(buffer.subarray(0,bytesRead));
+   if(json)chunks.push(Buffer.from(buffer.subarray(0,bytesRead)));offset+=bytesRead;need(offset<=bytes,UNKNOWN);}
+  need(offset===bytes&&equal(fileIdentity(await fd.stat({bigint:true})),expected),UNKNOWN);
+ }finally{await fd.close();}
+ await physicalPath(path);need(equal(fileIdentity(await lstat(path,{bigint:true})),expected),UNKNOWN);await check();
+ return {pin:{path,bytes,sha256:digest.digest('hex'),identity:expected},...(json?{value:parseProtocol(new TextDecoder('utf8',{fatal:true}).decode(Buffer.concat(chunks)),ARTIFACT_LIMIT)}:{})};
+}
+function artifactDeclarations(runRoot,result) {
+ need(result?.schemaVersion===1&&result.status==='RENDERED_LOCAL'&&Array.isArray(result.artifacts)&&result.artifacts.length>0&&result.artifacts.length<=48,INVALID);
+ need(result.artifacts.filter(a=>a.kind==='video').length<=1,INVALID);
+ const rows=new Map();
+ const add=(path,expected,capability,bytes)=>{artifactPath(path);if(expected!==undefined)hash(expected);if(bytes!==undefined)integer(bytes);
+  const prior=rows.get(path);if(prior){need((expected===undefined||prior.sha256===undefined||expected===prior.sha256)&&(bytes===undefined||prior.bytes===undefined||bytes===prior.bytes),INVALID);return;}
+  rows.set(path,{path,capability,...(expected?{sha256:expected}:{}),...(bytes!==undefined?{bytes}:{})});};
+ for(const name of ['snapshot.json','render-request.json','host-request.json','render-result.json'])add(name,undefined,'evidence');
+ for(const file of result.artifacts){need(!rows.has(file.path),INVALID);add(file.path,file.sha256,'delivery',file.bytes);}
+ const internal=pin=>{need(pin&&typeof pin.path==='string'&&isAbsolute(pin.path)&&normalize(pin.path)===pin.path,INVALID);add(relative(runRoot,pin.path),pin.sha256,'evidence',pin.bytes);};
+ const editing=result.editing;
+ const codec=editing?.audio?.loudness?.codecPeakCalibration;
+ if(codec){
+  const probe='editing/loudness-codec-probe.'+(editing?.settings?.outputEncoding?.audioCodec==='source-pcm'?'mov':'mp4');
+  need(codec.probePath===join(runRoot,probe)&&!rows.has(probe),INVALID);
+  internal({path:codec.probePath,sha256:codec.probeSha256});
+ }
+ if(editing?.singleFinal){internal(editing.singleFinal.graph);if(editing.singleFinal.subtitle)internal(editing.singleFinal.subtitle);}
+ if(editing?.integratedSubtitle){const sub=editing.integratedSubtitle;internal(sub.sequence);need(Array.isArray(sub.cues)&&sub.cues.length<=10000,INVALID);
+  for(const cue of sub.cues)internal({path:cue.png,sha256:cue.png_sha256});}
+ need(Array.isArray(result.commands)&&result.commands.length<=1000,INVALID);
+ for(let i=0;i<result.commands.length;i++)add('command-'+String(i+1).padStart(2,'0')+'.json',undefined,'evidence');
+ return [...rows.values()].sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);
+}
+/** Fixed result fields only; no recursive directory scan and no source/cache promotion. */
+export async function collectArtifactFiles(runRoot,result,check) {
+ await check();await physicalPath(runRoot,true);const saved=await artifactPin(join(runRoot,'render-result.json'),check,true);
+ need(equal(saved.value,result),UNKNOWN);const files=[];
+ for(const row of artifactDeclarations(runRoot,result)){
+  const names=[];for(let at=dirname(row.path);at!=='.';at=dirname(at))names.unshift(at);
+  const parents=[];for(const path of names){await check();await physicalPath(join(runRoot,path),true);parents.push({path,identity:directoryIdentity(await lstat(join(runRoot,path),{bigint:true}))});}
+  const {pin,value}=await artifactPin(join(runRoot,row.path),check,/^command-[0-9]+\.json$/.test(row.path));
+  need((row.sha256===undefined||pin.sha256===row.sha256)&&(row.bytes===undefined||pin.bytes===row.bytes),UNKNOWN);
+  if(value!==undefined)need(equal(value,result.commands[Number(row.path.slice(8,-5))-1]),UNKNOWN);
+  for(const parent of parents){await physicalPath(join(runRoot,parent.path),true);need(equal(directoryIdentity(await lstat(join(runRoot,parent.path),{bigint:true})),parent.identity),UNKNOWN);}
+  files.push({path:row.path,bytes:pin.bytes,sha256:pin.sha256,capability:row.capability,identity:pin.identity,parents});
+ }
+ await check();return artifactRows(files);
+}
+
+/** Caller supplies trusted owner/operation and its existing absolute deadline. No RPC accepts this binding. */
+export function createWriterControl(configuration,{runProcess=runMediaProcess}={}) {
+ const config=structuredClone(configuration);
+ async function launch({runRoot,kind,request,workerExecution,ownerKey,operationId,recordRoot,signal,check,remaining,onLifecycle,stdoutSink,stderrSink,stdoutLimit}) {
+  text(ownerKey);text(operationId);need(['settings','ingest'].includes(kind),INVALID);
+  need(dirname(request.path)===runRoot&&request.path!==join(runRoot,'tmp')&&request.path!==join(runRoot,'.writer-control'),INVALID);
+  integer(workerExecution.budgetMs,1,2700000);integer(workerExecution.remainingTimeoutMs,1,workerExecution.budgetMs);
+  await check();await verifyImplementation(config,check);await verifyIngestPin(request,check);
+  const root=await owned(runRoot,true),tmp=await owned(join(runRoot,'tmp'),true);
+  const controlPath=join(runRoot,'.writer-control');await mkdir(controlPath,{mode:0o700});await syncDirectory(runRoot);const control=await owned(controlPath,true);
+  const lockPath=join(controlPath,'writer.lock'),lockFd=await open(lockPath,constants.O_RDWR|constants.O_CREAT|constants.O_EXCL|constants.O_NOFOLLOW,0o600);
+  try{await lockFd.sync();}finally{await lockFd.close();}await syncDirectory(controlPath);const lock=await owned(lockPath,false);
+  const b={runNonce:randomBytes(32).toString('hex'),operationId,ownerKey,uid:process.geteuid(),runRoot,root,tmp,control,lock,worker:{kind,request},...config};
+  const digest=bindingSha(b);await durable(join(controlPath,'state.json'),{protocolVersion:1,bindingSha256:digest,phase:'PREPARED'});
+  await directory(recordRoot);
+  // One trusted operation/kind owns one launch. A retained record forbids automatic re-dispatch under a fresh nonce.
+  const recordId=sha256(encode({ownerKey,operationId,kind})),recordPath=join(recordRoot,recordId);
+  try{await mkdir(recordPath,{mode:0o700});}catch(error){if(error.code==='EEXIST')fail(UNKNOWN);throw error;}
+  await syncDirectory(recordRoot);await durable(join(recordPath,'prepared.json'),{protocolVersion:1,bindingSha256:digest,binding:b,workerExecution});
+  await check();await recheck(b,check);await verifyIngestPin(request,check);
+  const timeout=Math.min(remaining(),workerExecution.remainingTimeoutMs);
+  const controlRequest={schemaVersion:1,protocolVersion:1,action:'launch',binding:b,execution:{budgetMs:workerExecution.budgetMs,remainingTimeoutMs:timeout},readySha256:null};
+  const ref=await durable(join(controlPath,'launch-request.json'),controlRequest);await check();
+  const draw=config.implementation.files.find(f=>f.role==='draw-python');need(draw,INVALID);
+  const readyTimeoutMs=Math.min(60000,Math.max(10000,Math.floor(workerExecution.budgetMs/4)),timeout,remaining());
+  let accepted,acceptFailure;const readyDeadline=performance.now()+readyTimeoutMs;
+  let readySignalCurrent;
+  const readyCheck=async()=>{await check();need(!readySignalCurrent?.aborted&&performance.now()<readyDeadline,UNKNOWN);};
+  const run=await runProcess(config.runtime.bundledPython.path,['-I','-B',draw.path,'writer-control','--request',ref.path,'--request-sha256',ref.sha256,'--ready-fd','3'],{
+   signal,cwd:runRoot,timeoutMs:Math.min(timeout,remaining()),onLifecycle,stdoutSink,stderrSink,stdoutLimit,
+   ready:{timeoutMs:readyTimeoutMs,accept:async (bytes,readySignal)=>{
+    try{
+     readySignalCurrent=readySignal;await readyCheck();const raw=new TextDecoder('utf-8',{fatal:true}).decode(bytes);need(raw.endsWith('\n')&&!raw.slice(0,-1).includes('\n'),INVALID);
+     const message=parseProtocol(raw,1024);exact(message,['protocolVersion','status','bindingSha256','readySha256']);
+     need(raw===stableJson(message)+'\n'&&message.protocolVersion===1&&message.status==='WRITER_READY'&&message.bindingSha256===digest,INVALID);hash(message.readySha256);
+     await recheck(b,readyCheck);const saved=await read(join(controlPath,'ready.json'),readyCheck);
+     exact(saved.value,['protocolVersion','phase','bindingSha256','lock','pid']);
+     need(saved.sha256===message.readySha256&&saved.value.protocolVersion===1&&saved.value.phase==='READY'&&saved.value.bindingSha256===digest&&equal(saved.value.lock,b.lock),UNKNOWN);integer(saved.value.pid,1);
+     await readyCheck();
+     const proof={protocolVersion:1,bindingSha256:digest,readySha256:saved.sha256,recordId};
+     await durable(join(recordPath,'accepted.json'),proof);await readyCheck();accepted=proof;return proof;
+    }catch(error){acceptFailure=error;throw error;}
+   }}
+  });
+  const secondary=[];let primary,terminalAccepted=false;
+  try{await check();}catch(error){primary=error;}
+  if(!primary&&run.error)primary=Object.assign(new Error(run.error),{code:run.error});
+  try{
+   need(accepted&&run.ready?.completed&&!acceptFailure,UNKNOWN);await recheck(b,check);
+   const state=(await read(join(controlPath,'state.json'),check)).value;
+   exact(state,['protocolVersion','bindingSha256','phase']);need(state.protocolVersion===1&&state.bindingSha256===digest&&state.phase==='TERMINAL',UNKNOWN);
+   need(!(await readdir(controlPath)).includes('unknown.json'),UNKNOWN);
+   const terminal=(await read(join(controlPath,'terminal.json'),check)).value;
+   exact(terminal,['protocolVersion','bindingSha256','primaryType','primaryExitCode','scratchDisposition']);
+   need(terminal.protocolVersion===1&&terminal.bindingSha256===digest&&terminal.scratchDisposition==='REQUIRES_SEPARATE_EXCLUSIVE_CLAIM',UNKNOWN);
+   if(run.exitCode===0&&!run.signal)need(terminal.primaryType===null&&terminal.primaryExitCode===null,UNKNOWN);
+   terminalAccepted=true;
+  }catch(error){secondary.push({stage:'terminal-control',code:error.code??UNKNOWN});if(!primary&&run.exitCode===0&&!run.signal)primary=error;}
+  const processControl=run.processControl??null;
+  let cleanupEligible=Boolean(!primary&&terminalAccepted&&accepted&&run.ready?.completed&&!acceptFailure&&knownClosure(processControl));
+  try{await durable(join(recordPath,'outcome.json'),{protocolVersion:1,bindingSha256:digest,readyAccepted:Boolean(accepted),exitCode:run.exitCode,signal:run.signal,error:primary?.code??null,secondary,processControl,cleanupEligible});}catch(error){cleanupEligible=false;secondary.push({stage:'host-outcome',code:error.code??'WRITE_FAILED'});if(!primary&&run.exitCode===0&&!run.signal)primary=Object.assign(new Error(UNKNOWN),{code:UNKNOWN});}
+  try{await check();}catch(error){primary=error;cleanupEligible=false;}
+  return {...run,...(primary?{error:primary.code??UNKNOWN}:{}),writerControl:{recordId,bindingSha256:digest,readySha256:accepted?.readySha256??null,secondary,cleanupEligible,cleanup:'REQUIRES_SEPARATE_EXCLUSIVE_CLAIM',scope}};
+ }
+ async function claim(recordId,{recordRoot,ownerKey,signal,check,remaining,budgetMs}) {
+  hash(recordId);text(ownerKey);await check();await owned(recordRoot,true);const recordPath=join(recordRoot,recordId);await owned(recordPath,true);
+  const prepared=(await read(join(recordPath,'prepared.json'),check)).value,accepted=(await read(join(recordPath,'accepted.json'),check)).value;
+  exact(prepared,['protocolVersion','bindingSha256','binding','workerExecution']);exact(accepted,['protocolVersion','bindingSha256','readySha256','recordId']);
+  const b=prepared.binding,digest=bindingSha(b);
+  need(prepared.protocolVersion===1&&accepted.protocolVersion===1&&digest===prepared.bindingSha256&&digest===accepted.bindingSha256&&accepted.recordId===recordId&&b.ownerKey===ownerKey&&b.uid===process.geteuid(),UNKNOWN);
+  need(recordId===sha256(encode({ownerKey,operationId:b.operationId,kind:b.worker.kind}))&&equal(config.runtime,b.runtime)&&equal(config.implementation,b.implementation),UNKNOWN);
+  const outcome=(await read(join(recordPath,'outcome.json'),check)).value;
+  exact(outcome,['protocolVersion','bindingSha256','readyAccepted','exitCode','signal','error','secondary','processControl','cleanupEligible']);
+  need(outcome.protocolVersion===1&&outcome.bindingSha256===digest&&outcome.readyAccepted===true&&outcome.error===null
+   && outcome.cleanupEligible===true&&knownClosure(outcome.processControl)&&Array.isArray(outcome.secondary)&&outcome.secondary.length===0,UNKNOWN);
+  hash(accepted.readySha256);await verifyImplementation(config,check);await recheck(b,check);await verifyIngestPin(b.worker.request,check);
+  const controlPath=join(b.runRoot,'.writer-control'),ready=await read(join(controlPath,'ready.json'),check);need(ready.sha256===accepted.readySha256,UNKNOWN);
+  const names=await readdir(controlPath);need(!names.includes('unknown.json')&&!names.includes('cleanup.json'),UNKNOWN);
+  const state=(await read(join(controlPath,'state.json'),check)).value;need(['READY','TERMINAL'].includes(state.phase)&&state.bindingSha256===digest&&state.protocolVersion===1,UNKNOWN);
+  // Each record gets at most one claim attempt. BUSY or partial failure is retained, never auto-retried.
+  integer(budgetMs,1,2700000);const request={schemaVersion:1,protocolVersion:1,action:'claim',binding:b,execution:{budgetMs,remainingTimeoutMs:Math.min(budgetMs,remaining(),integer(prepared.workerExecution.remainingTimeoutMs,1,2700000))},readySha256:accepted.readySha256};
+  const ref=await durable(join(recordPath,'claim-request.json'),request);await check();const draw=config.implementation.files.find(f=>f.role==='draw-python');
+  const run=await runProcess(config.runtime.bundledPython.path,['-I','-B',draw.path,'writer-control','--request',ref.path,'--request-sha256',ref.sha256],{signal,cwd:b.runRoot,timeoutMs:Math.min(request.execution.remainingTimeoutMs,remaining())});
+  try{await durable(join(recordPath,'claim-process.json'),run);}catch(error){await check();if(run.error)throw Object.assign(new Error(run.error),{code:run.error,secondary:[{stage:'claim-process',code:error.code}]});throw error;}await check();
+  need(!run.error&&run.exitCode===0&&!run.signal,run.error??UNKNOWN);
+  const result=parseProtocol(run.stdout),saved=await read(join(controlPath,'cleanup.json'),check);
+  exact(result,['protocolVersion','status','bindingSha256','readySha256','root','tmp','lock','removedFiles','removedBytes','tmpRetainedEmpty','scope']);
+  need(equal(result,saved.value)&&result.protocolVersion===1&&result.status==='WRITER_SCRATCH_CLEANED'&&result.bindingSha256===digest&&result.readySha256===accepted.readySha256&&equal(result.root,b.root)&&equal(result.tmp,b.tmp)&&equal(result.lock,b.lock)&&result.tmpRetainedEmpty===true&&result.scope===scope,UNKNOWN);
+  need(result.removedFiles&&typeof result.removedFiles==='object'&&!Array.isArray(result.removedFiles)&&Object.keys(result.removedFiles).length<=3,UNKNOWN);
+  let bytes=0;for(const [name,size] of Object.entries(result.removedFiles)){need(/^editing-[a-z0-9_]{8}\/(?:source-analysis|source-audio|selected-music)\.wav$/.test(name),UNKNOWN);bytes+=integer(size);}need(integer(result.removedBytes)===bytes,UNKNOWN);
+  await recheck(b,check);need((await readdir(join(b.runRoot,'tmp'))).length===0,UNKNOWN);
+  const end=(await read(join(controlPath,'state.json'),check)).value;need(end.phase==='CLEANED'&&end.protocolVersion===1&&end.bindingSha256===digest,UNKNOWN);await check();
+  await durable(join(recordPath,'cleanup-accepted.json'),result);await check();return result;
+ }
+ async function publicationContext(recordId,options) {
+  const {recordRoot,ownerKey,signal,check,remaining}=options;
+  const current=async()=>{signal?.throwIfAborted();await check();signal?.throwIfAborted();if(remaining)integer(remaining(),1,2700000);};
+  hash(recordId);text(ownerKey);const pub=publication(structuredClone(options.publicationBinding)),files=artifactRows(structuredClone(options.files)),outputParents=structuredClone(options.outputParents);
+  await current();await owned(recordRoot,true);const recordPath=join(recordRoot,recordId);await owned(recordPath,true);
+  const records=[],values={};
+  for(const role of ['prepared','accepted','outcome']){const entry=await artifactPin(join(recordPath,role+'.json'),current,true);
+   need(entry.pin.sha256===sha256(encode(entry.value)),UNKNOWN);records.push({role,...entry.pin});values[role]=entry.value;}
+  const {prepared,accepted,outcome}=values;
+  exact(prepared,['protocolVersion','bindingSha256','binding','workerExecution']);exact(accepted,['protocolVersion','bindingSha256','readySha256','recordId']);
+  exact(outcome,['protocolVersion','bindingSha256','readyAccepted','exitCode','signal','error','secondary','processControl','cleanupEligible']);
+  const b=prepared.binding,digest=bindingSha(b);
+  need(prepared.protocolVersion===1&&accepted.protocolVersion===1&&outcome.protocolVersion===1&&prepared.bindingSha256===digest
+   &&accepted.bindingSha256===digest&&outcome.bindingSha256===digest&&accepted.recordId===recordId&&b.ownerKey===ownerKey&&pub.ownerKey===ownerKey
+   &&b.uid===process.geteuid()&&b.worker.kind==='settings'&&recordId===sha256(encode({ownerKey,operationId:b.operationId,kind:b.worker.kind}))
+   &&equal(config.runtime,b.runtime)&&equal(config.implementation,b.implementation)&&outcome.readyAccepted===true&&outcome.exitCode===0
+   &&outcome.signal===null&&outcome.error===null&&outcome.cleanupEligible===true&&knownClosure(outcome.processControl)
+   &&Array.isArray(outcome.secondary)&&outcome.secondary.length===0,UNKNOWN);
+  hash(accepted.readySha256);await checkOutputParents(outputParents,b.runRoot,current);await verifyImplementation(config,current);await recheck(b,current);await verifyIngestPin(b.worker.request,current);
+  const request=(await artifactPin(b.worker.request.path,current,true)).value,snapshot=request.snapshot;
+  need(request.mode==='final'&&request.outputRoot===b.runRoot&&b.worker.request.path===join(b.runRoot,'render-request.json')
+   &&request.requestSha256===pub.requestSha256&&snapshot?.id===pub.snapshotId&&snapshot.sha256===pub.snapshotSha256
+   &&['ownerKey','workId','sessionId','taskId','version','operationId','reservationId'].every(key=>snapshot[key]===pub[key])&&pub.operationId===b.operationId,UNKNOWN);
+  const {requestSha256:_requestSha,...requestBody}=request,{sha256:_snapshotSha,...snapshotBody}=snapshot;
+  need(sha256(encode(requestBody))===pub.requestSha256&&sha256(encode(snapshotBody))===pub.snapshotSha256,UNKNOWN);
+  const controlPath=join(b.runRoot,'.writer-control'),names=await readdir(controlPath);
+  need(!names.includes('unknown.json'),UNKNOWN);const ready=await read(join(controlPath,'ready.json'),current);
+  need(ready.sha256===accepted.readySha256,UNKNOWN);
+  const state=(await read(join(controlPath,'state.json'),current)).value,terminal=(await read(join(controlPath,'terminal.json'),current)).value;
+  exact(state,['protocolVersion','bindingSha256','phase']);exact(terminal,['protocolVersion','bindingSha256','primaryType','primaryExitCode','scratchDisposition']);
+  need(state.protocolVersion===1&&state.bindingSha256===digest&&['TERMINAL','CLEANED'].includes(state.phase)
+   &&terminal.protocolVersion===1&&terminal.bindingSha256===digest&&terminal.primaryType===null&&terminal.primaryExitCode===null
+   &&terminal.scratchDisposition==='REQUIRES_SEPARATE_EXCLUSIVE_CLAIM',UNKNOWN);
+  let cleanupAccepted=null;const recordNames=await readdir(recordPath);
+  if(state.phase==='CLEANED'||recordNames.includes('claim-request.json')){
+   need(state.phase==='CLEANED'&&recordNames.includes('cleanup-accepted.json'),UNKNOWN);
+   const cleanup=await read(join(controlPath,'cleanup.json'),current),host=await artifactPin(join(recordPath,'cleanup-accepted.json'),current,true);
+   need(equal(cleanup.value,host.value)&&host.value.protocolVersion===1&&host.value.status==='WRITER_SCRATCH_CLEANED'
+    &&host.value.bindingSha256===digest&&host.value.readySha256===accepted.readySha256&&equal(host.value.root,b.root)&&equal(host.value.tmp,b.tmp)
+    &&equal(host.value.lock,b.lock)&&host.value.tmpRetainedEmpty===true&&host.value.scope===scope,UNKNOWN);cleanupAccepted=host.pin;
+  }
+  await current();return {recordId,recordPath,controlPath,b,digest,prepared,accepted,records,cleanupAccepted,pub,files,outputParents,current};
+ }
+ async function verifiedConfirmation(context,acceptProof=false) {
+  const {recordId,recordPath,controlPath,b,digest,accepted,records,pub,files,current}=context;
+  const requestEntry=await artifactPin(join(recordPath,'artifacts-request.json'),current,true),request=requestEntry.value;
+  exact(request,['schemaVersion','protocolVersion','action','binding','execution','readySha256','publicationBinding','files','hostRecords','outputParents']);
+  need(request.schemaVersion===2&&request.protocolVersion===2&&request.action==='confirm-artifacts'&&equal(request.binding,b)
+   &&request.readySha256===accepted.readySha256&&equal(request.publicationBinding,pub)&&equal(request.files,files)&&equal(request.outputParents,context.outputParents),UNKNOWN);
+  exact(request.hostRecords,['prepared','accepted','outcome','cleanupAccepted']);
+  for(const row of records){const {role,...pin}=row;need(equal(request.hostRecords[role],pin),UNKNOWN);}
+  if(request.hostRecords.cleanupAccepted!==null)need(equal(request.hostRecords.cleanupAccepted,context.cleanupAccepted),UNKNOWN);
+  const proofEntry=await artifactPin(join(controlPath,'artifacts-confirmed.json'),current,true),result=proofEntry.value;
+  exact(result,['protocolVersion','status','bindingSha256','readySha256','confirmationRequestSha256','publicationBinding','root','tmp','control','lock','outputRoot','files','directories','contentDurable','writerTree','scratchDisposition','scope']);
+  need(result.protocolVersion===2&&result.status==='ARTIFACTS_CONFIRMED'&&result.bindingSha256===digest&&result.readySha256===accepted.readySha256
+   &&result.confirmationRequestSha256===requestEntry.pin.sha256&&equal(result.publicationBinding,pub)&&result.contentDurable===true
+   &&result.writerTree==='NOT_PROVEN'&&result.scratchDisposition==='RETAINED_NOT_PROVEN'&&result.scope===artifactScope,UNKNOWN);
+  for(const [key,path] of [['root',b.runRoot],['tmp',join(b.runRoot,'tmp')],['control',controlPath]]){
+   await physicalPath(path,true);need(equal(directoryIdentity(await lstat(path,{bigint:true})),result[key]),UNKNOWN);}
+  need(equal((await artifactPin(join(controlPath,'writer.lock'),current)).pin.identity,result.lock),UNKNOWN);
+  exact(result.outputRoot,['path','identity','parents']);need(result.outputRoot.path===b.runRoot&&equal(result.outputRoot.identity,result.root)
+   &&equal(result.outputRoot.parents,context.outputParents),UNKNOWN);
+  await checkOutputParents(context.outputParents,b.runRoot,current);
+  await physicalPath(result.outputRoot.path,true);need(equal(directoryIdentity(await lstat(result.outputRoot.path,{bigint:true})),result.outputRoot.identity),UNKNOWN);
+  const actual=(await artifactPin(join(b.runRoot,'render-result.json'),current,true)).value;
+  need(equal(await collectArtifactFiles(b.runRoot,actual,current),files),UNKNOWN);
+  need(Array.isArray(result.files)&&result.files.length===files.length&&Array.isArray(result.directories),UNKNOWN);
+  const parents=new Set();
+  for(let i=0;i<files.length;i++){const row=result.files[i];need(equal(row,files[i]),UNKNOWN);
+   need(equal((await artifactPin(join(b.runRoot,row.path),current)).pin.identity,row.identity),UNKNOWN);
+   for(let parent=dirname(row.path);parent!=='.';parent=dirname(parent))parents.add(parent);}
+  need(equal(result.directories.map(row=>row.path),[...parents].sort()),UNKNOWN);
+  for(const row of result.directories){exact(row,['path','identity']);artifactPath(row.path);await physicalPath(join(b.runRoot,row.path),true);
+   need(equal(directoryIdentity(await lstat(join(b.runRoot,row.path),{bigint:true})),row.identity),UNKNOWN);await current();}
+  if(acceptProof){await current();await durable(join(recordPath,'artifacts-accepted.json'),proofEntry.pin);await current();}
+  const receipt=await artifactPin(join(recordPath,'artifacts-accepted.json'),current,true);need(equal(receipt.value,proofEntry.pin),UNKNOWN);
+  await recheck(b,current);await current();
+  return {recordId,proof:proofEntry.pin,records:[...records,{role:'artifacts-request',...requestEntry.pin},{role:'artifacts-accepted',...receipt.pin}],result};
+ }
+ async function readArtifactConfirmation(recordId,options) {
+  return verifiedConfirmation(await publicationContext(recordId,options));
+ }
+ async function confirmArtifacts(recordId,options) {
+  options={...options};
+  const context=await publicationContext(recordId,options),{recordPath,controlPath,b,prepared,accepted,pub,files,current,records}=context;
+  const names=await readdir(recordPath);
+  if(names.includes('artifacts-request.json'))return verifiedConfirmation(context); // Completed proof only; never re-claim.
+  need(!names.includes('artifacts-accepted.json'),UNKNOWN);
+  const actual=(await artifactPin(join(b.runRoot,'render-result.json'),current,true)).value;
+  need(equal(await collectArtifactFiles(b.runRoot,actual,current),files),UNKNOWN);
+  integer(options.budgetMs,1,2700000);
+  const request={schemaVersion:2,protocolVersion:2,action:'confirm-artifacts',binding:b,
+   execution:{budgetMs:options.budgetMs,remainingTimeoutMs:Math.min(options.budgetMs,options.remaining(),integer(prepared.workerExecution.remainingTimeoutMs,1,2700000))},
+   readySha256:accepted.readySha256,publicationBinding:pub,files,outputParents:context.outputParents,
+   hostRecords:{...Object.fromEntries(records.map(({role,...pin})=>[role,pin])),cleanupAccepted:context.cleanupAccepted}};
+  await current();const ref=await durable(join(recordPath,'artifacts-request.json'),request,ARTIFACT_LIMIT);await current();
+  const draw=config.implementation.files.find(file=>file.role==='draw-python');need(draw,INVALID);
+  // The independent claimant can hash large media. Revocation must stop it before accepting its proof.
+  const cancellation=new AbortController();let authorityFailure,pendingCheck;
+  const timer=setInterval(()=>{if(pendingCheck)return;pendingCheck=current().catch(error=>{authorityFailure??=error;cancellation.abort(error);}).finally(()=>{pendingCheck=undefined;});},100);
+  let run,dispatchError;
+  try{run=await runProcess(config.runtime.bundledPython.path,['-I','-B',draw.path,'writer-control','--request',ref.path,'--request-sha256',ref.sha256],{
+   signal:options.signal?AbortSignal.any([options.signal,cancellation.signal]):cancellation.signal,cwd:b.runRoot,
+   timeoutMs:Math.min(request.execution.remainingTimeoutMs,options.remaining()),stdoutLimit:ARTIFACT_LIMIT});}
+  catch(error){dispatchError=error;}
+  finally{clearInterval(timer);await pendingCheck;}
+  if(authorityFailure)throw authorityFailure;
+  if(dispatchError){await current();throw dispatchError;}
+  // JSON quoting can almost double a bounded proof held in stdout.
+  let saveError;try{await durable(join(recordPath,'artifacts-process.json'),run,ARTIFACT_LIMIT*2+65536);}catch(error){saveError=error;}
+  await current();if(run.error||run.exitCode!==0||run.signal)throw Object.assign(new Error(run.error??UNKNOWN),{code:run.error??UNKNOWN,...(saveError?{secondary:[{stage:'artifacts-process',code:saveError.code??'WRITE_FAILED'}]}:{})});
+  if(saveError)throw saveError;need(knownClosure(run.processControl),UNKNOWN);
+  const proof=await artifactPin(join(controlPath,'artifacts-confirmed.json'),current,true);
+  need(equal(parseProtocol(run.stdout,ARTIFACT_LIMIT),proof.value),UNKNOWN);
+  // No cyclic pin: the accepted receipt contains only the verified durable Python proof pin.
+  return verifiedConfirmation(context,true);
+ }
+ return {launch,claim,confirmArtifacts,readArtifactConfirmation};
+}
+

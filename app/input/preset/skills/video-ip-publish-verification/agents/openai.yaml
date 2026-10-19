@@ -1,0 +1,4 @@
+interface:
+  display_name: "发布状态核验"
+  short_description: "按 creator-read 账号策略与平台管理页核验作品最终公开状态"
+  default_prompt: "使用 $video-ip-publish-verification 核验三平台作品与最终公开状态；默认不二次核对账号，显式模式只复用 creator-read 绑定，非最终状态不得称为已发布。"

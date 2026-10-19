@@ -1,0 +1,4 @@
+interface:
+  display_name: "视频IP数据复盘"
+  short_description: "按平台账号和成熟时间窗复盘指标，并选择一个受控变量进行下一轮实验"
+  default_prompt: "使用 $video-ip-performance-review 从规范化快照按平台、账号、完整度和时间窗复盘，并只选择一个下一轮变量。"

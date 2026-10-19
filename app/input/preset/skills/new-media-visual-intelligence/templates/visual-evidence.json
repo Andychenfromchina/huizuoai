@@ -1,0 +1,28 @@
+{
+  "schema_version": "baishang-visual-evidence.v1",
+  "report_id": "visual-example-v1",
+  "task_id": "example-v1",
+  "created_at": "2026-08-26T00:00:00+08:00",
+  "model": {
+    "provider": "deepseek-official",
+    "id": "deepseek-v4-flash-vision-exp",
+    "experimental": true
+  },
+  "review_scope": "MACHINE_VISUAL_REVIEW",
+  "authority": "ADVISORY_ONLY",
+  "status": "INSUFFICIENT_EVIDENCE",
+  "modes": ["MATERIAL_UNDERSTANDING"],
+  "inputs": [
+    {
+      "input_id": "image-1",
+      "attachment_id": null,
+      "role": "OTHER",
+      "request_dimensions": null,
+      "available": false
+    }
+  ],
+  "observations": [],
+  "issues": [],
+  "limitations": ["尚未绑定模型可见的图片 attachment。"],
+  "recommendations": ["重新附加图片后再执行机器视觉检查。"]
+}

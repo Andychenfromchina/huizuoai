@@ -1,0 +1,205 @@
+/** Host-local attribution only; billing identity and final charges remain server-owned. */
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { isAgentLoopRequest, getCompactionRequestOrigin, getAutoReviewRequestOrigin, assertAutoReviewRequestCurrent, getOneShotSubagentOrigin } from '@deepseek-ai/dsh-llm';
+
+const seq = value => Number.isSafeInteger(value) && value >= 0;
+
+export function createMembershipMainTurnScope(getSession, getSessionGeneration, acceptance, recovery) {
+  const storage = new AsyncLocalStorage();
+  const attempts = new WeakMap();
+  function current() {
+    const owner = getSession(), captured = storage.getStore();
+    if (captured && (owner !== captured.owner || owner?.accessToken !== captured.accessToken
+      || getSessionGeneration() !== captured.generation)) throw new Error('MEMBERSHIP_TURN_OWNER_CHANGED');
+    captured?.checkOrigin?.();
+    return owner;
+  }
+  return Object.freeze({
+    getSession: current,
+    recordMembershipPhase(event) {
+      const captured = storage.getStore();
+      if (!captured?.membership || !event.requestId) return;
+      const facts = captured.membership;
+      if (facts.requestId && facts.requestId !== event.requestId
+        || facts.billingAttemptId && event.billingAttemptId && facts.billingAttemptId !== event.billingAttemptId) {
+        facts.conflict = true;
+      } else {
+        facts.requestId = event.requestId;
+        if (event.billingAttemptId) facts.billingAttemptId = event.billingAttemptId;
+      }
+    },
+    getRecoveryRequest() {
+      current();
+      const captured = storage.getStore(), descriptor = captured?.membership?.recovery;
+      if (!descriptor) return undefined;
+      if (captured.membership.used) throw new Error('MEMBERSHIP_RECOVERY_ALREADY_USED');
+      captured.membership.used = true;
+      return descriptor;
+    },
+    getProviderSubject() {
+      current();
+      return storage.getStore();
+    },
+    getMainTurn() {
+      const captured = storage.getStore();
+      if (!captured) return undefined;
+      // Object identity detects logout/re-login to the same member as well as A→B.
+      current();
+      return captured.origin;
+    },
+    getAuxiliaryCompaction() {
+      const captured = storage.getStore();
+      if (!captured) return undefined;
+      current();
+      return captured.auxiliaryCompaction;
+    },
+    getAuxiliaryAutoReview() {
+      const captured = storage.getStore();
+      if (!captured) return undefined;
+      current();
+      return captured.auxiliaryAutoReview;
+    },
+    getParentOneShotTool() {
+      const captured = storage.getStore();
+      if (!captured) return undefined;
+      current();
+      return captured.parentOneShotTool;
+    },
+    install(ctx) {
+      const subject = (owner, generation, sessionId) => {
+        const currentAgent = ctx.get('agents')?.currentInitiator();
+        const session = sessionId === undefined ? currentAgent?.session : ctx.get('sessions')?.get(sessionId);
+        const agent = currentAgent?.session === session ? currentAgent : undefined;
+        return { owner, accessToken: owner?.accessToken, generation, agent, session,
+          sessionHeader: session?.header, agentRegistration: ctx.reflect._getImpl('agents'),
+          sessionRegistration: ctx.reflect._getImpl('sessions') };
+      };
+      const admissionDispose = ctx.on('subagent/one-shot-admission', () => {
+        const originalOwner = getSession(), originalGeneration = getSessionGeneration();
+        acceptance?.rejectAuxiliary(Object.freeze(subject(originalOwner, originalGeneration)));
+        return () => {
+          if (getSession() !== originalOwner || getSessionGeneration() !== originalGeneration) throw new Error('MEMBERSHIP_SUBAGENT_OWNER_CHANGED');
+        };
+      });
+      const streamDispose = ctx.on('llm/stream', (options, next) => {
+        const owner = getSession(), generation = getSessionGeneration();
+        let captured = Object.freeze({ ...subject(owner, generation), origin: undefined });
+        if (isAgentLoopRequest(options) && options.purpose === undefined) {
+          const agent = ctx.get('agents')?.currentInitiator();
+          const session = agent?.session;
+          const boundary = session && ctx.get('sessionProjections')?.stateOf(session, 'turnBoundary');
+          if (owner?.memberId && owner.accessToken && typeof options.sessionId === 'string' && options.sessionId
+            && session?.id === options.sessionId && boundary && seq(boundary.openTurnStartSeq)
+            && Number.isSafeInteger(boundary.lastTurn) && boundary.lastTurn > 0
+            && session.isOwnSeq(boundary.openTurnStartSeq)) {
+            const origin = { sessionId: session.id, turn: boundary.lastTurn, turnStartSeq: boundary.openTurnStartSeq };
+            if (seq(boundary.lastStepStartSeq) && boundary.lastStepStartSeq >= origin.turnStartSeq
+              && boundary.lastStepBoundary?.kind === 'start'
+              && boundary.lastStepBoundary.seq === boundary.lastStepStartSeq
+              && session.isOwnSeq(boundary.lastStepStartSeq)) origin.stepStartSeq = boundary.lastStepStartSeq;
+            captured = Object.freeze({ ...subject(owner, generation), origin: Object.freeze(origin) });
+            const terminalRetry = agent.terminalRetryAdmission?.();
+            if (terminalRetry) { terminalRetry(); captured = Object.freeze({ ...captured, checkOrigin: terminalRetry }); }
+            const admission = getOneShotSubagentOrigin(agent, origin.turnStartSeq);
+            if (admission && terminalRetry) throw new Error('MEMBERSHIP_RETRY_ORIGIN_CONFLICT');
+            if (admission) {
+              captured = Object.freeze({ ...captured, parentOneShotTool: admission.origin, checkOrigin: admission.assertCurrent });
+            }
+          }
+        }
+        const compaction = getCompactionRequestOrigin(options);
+        if (compaction && options.purpose === 'compaction' && options.sessionId === compaction.sessionId
+          && owner?.memberId && owner.accessToken) {
+          const auxiliaryCompaction = Object.freeze({
+            compactionId: compaction.compactionId, startSeq: compaction.startSeq,
+            ownerTurn: compaction.ownerTurn === null ? null : Object.freeze({ ...compaction.ownerTurn }),
+          });
+          const original = subject(owner, generation, compaction.sessionId);
+          captured = Object.freeze({ ...original, origin: undefined, auxiliaryCompaction,
+            compactionRequest: options, sessionHeader: original.session?.header,
+            sessionRegistration: ctx.reflect._getImpl('sessions'), sessionService: ctx.reflect._getImpl('sessions')?.value });
+        }
+        const review = getAutoReviewRequestOrigin(options);
+        if (review && options.purpose === undefined && options.sessionId === review.sessionId
+          && owner?.memberId && owner.accessToken) {
+          if (isAgentLoopRequest(options) || compaction) throw new Error('MEMBERSHIP_REVIEW_ORIGIN_CONFLICT');
+          const { sessionId, ...facts } = review;
+          const auxiliaryAutoReview = Object.freeze({ ...facts, ownerTurn: Object.freeze({ ...facts.ownerTurn }) });
+          captured = Object.freeze({ ...subject(owner, generation, review.sessionId), origin: undefined, auxiliaryAutoReview,
+            checkOrigin: () => assertAutoReviewRequestCurrent(options) });
+        }
+        // An auxiliary title refusal must not enter the main-turn failure/cancel path.
+        if (options.purpose === 'session-title') {
+          acceptance?.checkSessionTitle(Object.freeze({ ...captured, purpose: options.purpose }));
+        }
+        if (captured.agent && captured.origin && isAgentLoopRequest(options)) {
+          const prior = attempts.get(captured.agent);
+          let descriptor;
+          if (prior?.membership?.retry) {
+            if (prior.owner !== owner || prior.generation !== generation || prior.session !== captured.session
+              || prior.origin.turnStartSeq !== captured.origin.turnStartSeq
+              || prior.origin.stepStartSeq !== captured.origin.stepStartSeq) {
+              throw new Error('MEMBERSHIP_RECOVERY_CONTEXT_CHANGED');
+            }
+            descriptor = prior.membership.retry;
+            delete prior.membership.retry;
+          }
+          captured = Object.freeze({ ...captured, membership: { recovery: descriptor } });
+          attempts.set(captured.agent, captured);
+        }
+        // Unknown origin is deliberate; even auxiliary calls retain their original owner.
+        return {
+          [Symbol.asyncIterator]() {
+            let iterator;
+            try {
+              acceptance?.beginStream(captured);
+              iterator = storage.run(captured, () => next()[Symbol.asyncIterator]());
+            } catch (error) { acceptance?.fail(captured); throw error; }
+            const invoke = (method, args) => storage.run(captured, async () => {
+              try { return await iterator[method](...args); }
+              catch (error) { acceptance?.fail(captured); throw error; }
+            });
+            return {
+              [Symbol.asyncIterator]() { return this; },
+              next: (...args) => invoke('next', args),
+              ...(iterator.return ? { return: (...args) => { acceptance?.fail(captured); return invoke('return', args); } } : {}),
+              ...(iterator.throw ? { throw: (...args) => { acceptance?.fail(captured); return invoke('throw', args); } } : {}),
+            };
+          },
+        };
+      }, { prepend: true });
+      const errorDispose = ctx.on('agent/request-error', async (payload, next) => {
+        const captured = attempts.get(payload.agent);
+        if (!recovery || !captured?.membership?.requestId || captured.membership.conflict
+          || captured.membership.recovery || captured.membership.recoveryChecked || captured.origin?.turn !== payload.turn
+          || !seq(captured.origin.stepStartSeq) || payload.provider !== 'deepseek-official'
+          || payload.signal.aborted || ['ABORTED', 'TIMEOUT'].includes(payload.failure.code)) return next();
+        const assertCurrent = () => {
+          const boundary = ctx.get('sessionProjections')?.stateOf(captured.session, 'turnBoundary');
+          if (getSession() !== captured.owner || captured.owner?.accessToken !== captured.accessToken
+            || getSessionGeneration() !== captured.generation
+            || ctx.reflect._getImpl('agents') !== captured.agentRegistration
+            || ctx.reflect._getImpl('sessions') !== captured.sessionRegistration
+            || ctx.get('agents')?.get(payload.agent.id) !== payload.agent
+            || payload.agent.session !== captured.session || captured.session.header !== captured.sessionHeader
+            || attempts.get(payload.agent) !== captured
+            || boundary?.lastTurn !== payload.turn || boundary.lastStepStartSeq !== captured.origin.stepStartSeq
+            || boundary.lastStepBoundary?.kind !== 'start') throw new Error('MEMBERSHIP_RECOVERY_CONTEXT_CHANGED');
+          payload.signal.throwIfAborted();
+        };
+        captured.membership.recoveryChecked = true;
+        try {
+          assertCurrent();
+          const descriptor = await recovery(captured, payload, assertCurrent, ctx);
+          assertCurrent();
+          if (descriptor) {
+            captured.membership.retry = descriptor;
+            return { kind: 'retry' };
+          }
+        } catch { /* The original settled failure remains the request outcome. */ }
+        return next();
+      }, { prepend: true });
+      return () => { errorDispose(); streamDispose(); admissionDispose(); };
+    },
+  });
+}

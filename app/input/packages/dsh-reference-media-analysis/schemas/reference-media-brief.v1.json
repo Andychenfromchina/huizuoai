@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "reference-media-brief.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "reference-media-brief.v1"
+    },
+    "media_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "manifest_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "measured": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "duration": {
+          "type": "number",
+          "minimum": 0.001,
+          "maximum": 600
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        },
+        "video_codec": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "audio_streams": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "duration",
+        "width",
+        "height",
+        "video_codec",
+        "audio_streams"
+      ]
+    },
+    "transcript_status": {
+      "enum": [
+        "IMPORTED_NOT_VERIFIED",
+        "ASR_IMPORTED_NOT_VERIFIED",
+        "UNVERIFIED"
+      ]
+    },
+    "evidence_frame_sha256": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      },
+      "maxItems": 6
+    },
+    "model_inferences": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000
+      },
+      "maxItems": 0
+    },
+    "unknowns": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120
+      },
+      "maxItems": 20
+    },
+    "verification_scope": {
+      "const": "LOCAL_MEASUREMENTS_ONLY"
+    }
+  },
+  "required": [
+    "schema_version",
+    "media_sha256",
+    "manifest_sha256",
+    "measured",
+    "transcript_status",
+    "evidence_frame_sha256",
+    "model_inferences",
+    "unknowns",
+    "verification_scope"
+  ]
+}

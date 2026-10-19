@@ -1,0 +1,100 @@
+{
+  "schema": "baishang-portable-cover-dependencies.v1",
+  "status": "ED01_METADATA_TITLE_FONT_BUNDLED_OWNER_CHOSEN",
+  "style": "cover-default-reference-v2",
+  "fonts_shipped": 1,
+  "dependencies": [
+    {
+      "id": "canonical_renderer",
+      "source": "video-settings-r1 author candidate; classic algorithm retained from the frozen ordinary renderer",
+      "installed_path": "assets/render_covers.py",
+      "sha256": "fc53421cf963c9c3a086ac4605aa01546460274783e8499251c05cee32afc8f3",
+      "license": "WORKSPACE_SOURCE_NO_INDEPENDENT_OPEN_SOURCE_LICENSE_DECLARED",
+      "target_system_bundled": false,
+      "included": true
+    },
+    {
+      "id": "fixed_style",
+      "installed_path": "references/default-cover-style.json",
+      "source_sha256": "0e721ca927f905b06b5e3fec5f956391de76e54db6fb59f286cde7431511cc52",
+      "installed_sha256": "88bf6ca8e9daa56ceac17391930f062e14e0a1578385b37f831335927a8feb2e",
+      "license": "WORKSPACE_CONFIGURATION",
+      "included": true
+    },
+    {
+      "id": "title_font",
+      "installed_path": "assets/fonts/NotoSansCJKsc-Black.otf",
+      "sha256": "2267c4a0312d267dff8c0d1609948f7d949a3da8be3e126f5e2690cb9cc883b4",
+      "size": 17797908,
+      "index": 0,
+      "family_style": [
+        "Noto Sans CJK SC",
+        "Black"
+      ],
+      "version": "2.004",
+      "source": "notofonts/noto-cjk GitHub release Sans2.004, 08_NotoSansCJKsc.zip, unmodified file",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.",
+      "license_path": "assets/fonts/LICENSE-NotoSansCJK-OFL-1.1.txt",
+      "license_sha256": "dc004e97997fa13fb565c04b5fd883054ebf8973d16b39fe818cac55304aa8d2",
+      "included": true,
+      "target_system_bundled": false,
+      "owner_choice": "OWNER_CHOSEN 2026-10-14: Noto Sans CJK SC Black is the only title font shipped in this release",
+      "action": "Resolve only this package-relative path; verify exact bytes and face before drawing. No download, substitution or fallback."
+    },
+    {
+      "id": "subtitle_font",
+      "path": "/System/Library/Fonts/Hiragino Sans GB.ttc",
+      "sha256": "f887295caf2881cab9554b14c5ab4c9ee624c3895599da152ec37416b5aefae0",
+      "index": 2,
+      "family_style": [
+        "Hiragino Sans GB",
+        "W6"
+      ],
+      "license": "MACOS_SYSTEM_FONT_NOT_REDISTRIBUTED",
+      "included": false,
+      "target_system_bundled": "EXPECTED_BUT_EXACT_BYTES_MUST_BE_CHECKED_ON_TARGET"
+    },
+    {
+      "id": "pillow",
+      "version": "11.3.0",
+      "license": "BUNDLED_PILLOW_AND_THIRD_PARTY_LICENSE_TEXT",
+      "included": true,
+      "target_system_bundled": false,
+      "license_path": "../vendor/pillow-11.3.0.dist-info/licenses/LICENSE",
+      "license_sha256": "2c40a7d8894126ff7a993a752505b915694aafe7a620889ef368acbf54b87144",
+      "installed_path": "../vendor/PIL"
+    },
+    {
+      "id": "bundled_python",
+      "path_base": "packages_root",
+      "path": "dsh-asr-runtime-darwin-arm64/python/bin/python3.9",
+      "sha256": "9dc2566e636d2045153fcd456a745c2d1318ce94a0b3c6a0bb26884abb25cf9c",
+      "size": 68816,
+      "version": "3.9",
+      "implementation_version": "3.9.25",
+      "included": true,
+      "target_system_bundled": false,
+      "license": "Python-2.0 AND CNRI-Python",
+      "license_path_base": "packages_root",
+      "license_path": "dsh-asr-runtime-darwin-arm64/python/licenses/LICENSE.cpython.txt",
+      "license_sha256": "86e61415828a8b5b06ec8d024e6f086ce155a8b85fd0c419c0ba4dc004e74fdd",
+      "action": "Resolve only this fixed path from the parent of dsh-local-media-drawing; verify the actual packaged executable SHA before launch with -I -B. No PATH search, external interpreter fallback, install or download."
+    }
+  ],
+  "geometry_changed": false,
+  "geometry_scope": "Classic default only; explicit video-settings custom targets may change geometry.",
+  "configured_styles_supported": true,
+  "automatic_font_fallback": false,
+  "scope": "Bundled CPython 3.9, bundled CP39 Pillow and the bundled OFL title font. The subtitle and cover-subtitle fonts are still macOS system fonts checked by exact bytes. No clean-machine or full editing acceptance claim.",
+  "runtime_support": {
+    "target": "same-host macOS arm64",
+    "python": "Bundled CPython 3.9; packages_root is the parent of dsh-local-media-drawing, independent of cwd and manifest directory. Exact packaged bytes; isolated -I -B; no interpreter search.",
+    "pillow": "Bundled Pillow 11.3.0 CP39 arm64; import and package-origin preflight; rendererIdentity pins package bytes",
+    "fonts": "Only selected style font refs are consumed by configured rendering; exact bytes/face/glyph checks; no fallback or automatic scan",
+    "ASR": "NOT_READY until a trusted complete runtime dependency binding is supplied; model SHA alone does not bind user-site dependencies",
+    "formal_entry": "Existing Host snapshot -> video-settings.mjs -> draw.py settings --request; standalone classic utilities are preview/preparation only",
+    "environment": "PATH and LANG only; no whole environment inheritance or HOME injection",
+    "portability": "Interpreter, Pillow and the title font are included; the macOS system subtitle fonts (exact-byte pins) and clean-machine macOS target acceptance remain separate gates."
+  }
+}

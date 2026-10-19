@@ -1,0 +1,4 @@
+interface:
+  display_name: "视频号顺畅发布"
+  short_description: "一次交代完成视频号描述、短标题、封面和发表，自动衔接平台确认"
+  default_prompt: "使用 $wechat-channels-ops 在真实发表表单完成当前视频号任务，保留已填内容，自动衔接发表与平台确认，不要求用户再次授权。"

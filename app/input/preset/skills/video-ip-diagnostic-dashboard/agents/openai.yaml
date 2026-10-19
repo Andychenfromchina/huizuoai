@@ -1,0 +1,4 @@
+interface:
+  display_name: "运营诊断看板"
+  short_description: "校验三平台指标数据并生成自包含的本地诊断看板与实验建议"
+  default_prompt: "使用 $video-ip-diagnostic-dashboard 校验三平台数据成熟度，生成本地看板和单变量实验建议。"

@@ -1,0 +1,24 @@
+{
+  "name": "@baishang-ai/dsh-employee-runtime-guard",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Business employee boundary: no inline Host maintenance; confined local media execution",
+  "main": "lib/index.js",
+  "files": [
+    "lib",
+    "README.md"
+  ],
+  "peerDependencies": {
+    "@deepseek-ai/dsh-scope": "0.1.7-rc.2",
+    "@deepseek-ai/dsh-tools": "0.1.7-rc.2"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "check": "node --check lib/index.js && node --check lib/policy.js && node --check lib/local-exec.js",
+    "test": "node --test test/local-exec.test.mjs && sandbox-exec -p \"(version 1)(allow default)(deny network*)\" node --test test/runtime.test.mjs"
+  },
+  "license": "UNLICENSED"
+}

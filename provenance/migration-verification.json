@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "observedDate": "2026-10-19",
+  "scope": "Private-repository b84 migration draft only, not release acceptance",
+  "sourceFidelity": {"status":"PASS","files":3085,"fixedB84Files":3072,"canonicalR49QueryFiles":13,"byteOrHashMismatches":0},
+  "existingB84Resources": {"status":"PASS","meaning":"Read and hash fixed existing tree, not reconstructed output","sha256":"22f2b86b039010dd1e277b247d4a254746537b4542427dee61e1d82a4b342077","entriesIncludingSymlinks":37045,"regularFileBytes":1669687931},
+  "tests": {"command":"npm test","total":44,"passed":41,"failed":0,"skipped":3,"skipReason":"Original HARNESS_TEST_TREE-dependent checks; runtime not supplied"},
+  "javascriptSyntax": {"checked":1274,"failed":0},
+  "uploadPatternScan": {"status":"PASS","scope":"3130 imported and migration files at independent review; pattern scan is not a comprehensive secret audit","findings":0},
+  "developerHomePathCheck": {"status":"FAIL","reason":"Inherited source, templates and generated bundles retain machine-specific paths; not allowlisted"},
+  "fullSourceBuild": {"status":"NOT_READY","reason":"Exact canonical source, generator and artifact closure incomplete"},
+  "generatedFileConsistency": {"status":"NOT_RUN"},
+  "gate1": {"status":"NOT_RUN"},
+  "gate2": {"status":"NOT_RUN","paidCallsThisMigration":0},
+  "mainProtection": {"status":"NOT_ENABLED","observedHttpStatus":403,"reason":"GitHub private-repository plan restriction"},
+  "m4Runner": {"status":"NOT_CONFIGURED","registeredRunners":0},
+  "installation": {"status":"NOT_RUN"}
+}

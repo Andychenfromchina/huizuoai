@@ -1,0 +1,34 @@
+{
+  "name": "@baishang-ai/dsh-media-runtime-darwin-arm64",
+  "version": "0.1.7-ffmpeg8.0.3.audio-spec-candidate.1",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.mjs",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.mjs",
+    "binding.mjs",
+    "lib/*.mjs",
+    "runtime-manifest.json",
+    "bin/*",
+    "licenses/**",
+    "build/**",
+    "README.md"
+  ],
+  "os": [
+    "darwin"
+  ],
+  "cpu": [
+    "arm64"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "license": "LGPL-2.1-or-later",
+  "scripts": {
+    "check": "node --check index.mjs && node --check lib/resolve.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}

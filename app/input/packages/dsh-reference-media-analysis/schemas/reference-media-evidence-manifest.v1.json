@@ -1,0 +1,375 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "reference-media-evidence-manifest.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "reference-media-evidence-manifest.v1"
+    },
+    "media_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "measured": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "duration": {
+          "type": "number",
+          "minimum": 0.001,
+          "maximum": 600
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        },
+        "video_codec": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "audio_streams": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "duration",
+        "width",
+        "height",
+        "video_codec",
+        "audio_streams"
+      ]
+    },
+    "frames": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "requested_seconds": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 600
+          },
+          "observed_seconds": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 600
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "artifact_ref": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{48}$"
+          },
+          "mime": {
+            "const": "image/png"
+          }
+        },
+        "required": [
+          "requested_seconds",
+          "observed_seconds",
+          "sha256",
+          "artifact_ref",
+          "mime"
+        ]
+      },
+      "maxItems": 6
+    },
+    "shot_evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "from_seconds": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 600
+          },
+          "to_seconds": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 600
+          },
+          "left_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "right_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "classification": {
+            "const": "SAMPLED_INTERVAL_NOT_SCENE_BOUNDARY"
+          }
+        },
+        "required": [
+          "from_seconds",
+          "to_seconds",
+          "left_sha256",
+          "right_sha256",
+          "classification"
+        ]
+      },
+      "maxItems": 5
+    },
+    "transcript_status": {
+      "enum": [
+        "IMPORTED_NOT_VERIFIED",
+        "ASR_IMPORTED_NOT_VERIFIED",
+        "UNVERIFIED"
+      ]
+    },
+    "transcript_sha256": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "segments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "start": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 600
+          },
+          "end": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 600
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "text"
+        ]
+      },
+      "maxItems": 256
+    },
+    "toolchain": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ffmpeg_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "ffprobe_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "dependency_status": {
+          "const": "EMBEDDED_FIXED_RUNTIME"
+        }
+      },
+      "required": [
+        "ffmpeg_sha256",
+        "ffprobe_sha256",
+        "dependency_status"
+      ]
+    },
+    "automatic_scene_detection": {
+      "const": "UNVERIFIED"
+    },
+    "speech_recognition": {
+      "const": "UNVERIFIED"
+    },
+    "human_qc": {
+      "const": "UNVERIFIED"
+    },
+    "asr_provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "LOCAL_ASR_REPORTED_NOT_INDEPENDENTLY_VERIFIED"
+        },
+        "transcript_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "media_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "wav_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "pcm_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "wav_duration_seconds": {
+          "type": "number",
+          "minimum": 6.25e-05,
+          "maximum": 600
+        },
+        "engine": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "backend": {
+              "enum": [
+                "whisper",
+                "mlx"
+              ]
+            },
+            "version": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 120
+            },
+            "model_path": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          "required": [
+            "backend",
+            "version",
+            "model_path"
+          ]
+        },
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "language": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32
+            },
+            "word_timestamps": {
+              "const": true
+            },
+            "condition_on_previous_text": {
+              "const": false
+            }
+          },
+          "required": [
+            "language",
+            "word_timestamps",
+            "condition_on_previous_text"
+          ]
+        },
+        "time_mapping": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "CONTIGUOUS_1X_DECLARED_NOT_VERIFIED"
+            },
+            "media_offset_seconds": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 600
+            },
+            "wav_offset_seconds": {
+              "const": 0
+            },
+            "rate": {
+              "const": 1
+            },
+            "timestamp_tolerance_seconds": {
+              "const": 0.02
+            }
+          },
+          "required": [
+            "kind",
+            "media_offset_seconds",
+            "wav_offset_seconds",
+            "rate",
+            "timestamp_tolerance_seconds"
+          ]
+        },
+        "words": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "start": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 600
+              },
+              "end": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 600
+              },
+              "word": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              "probability": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "start",
+              "end",
+              "word"
+            ]
+          },
+          "maxItems": 10000
+        }
+      },
+      "required": [
+        "kind",
+        "transcript_sha256",
+        "media_sha256",
+        "wav_sha256",
+        "pcm_sha256",
+        "wav_duration_seconds",
+        "engine",
+        "parameters",
+        "time_mapping",
+        "words"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "media_sha256",
+    "measured",
+    "frames",
+    "shot_evidence",
+    "transcript_status",
+    "transcript_sha256",
+    "segments",
+    "toolchain",
+    "automatic_scene_detection",
+    "speech_recognition",
+    "human_qc"
+  ]
+}

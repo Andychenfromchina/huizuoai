@@ -1,0 +1,90 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "av-qc-report.v1"
+    },
+    "media_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "manifest_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "technical_status": {
+      "enum": [
+        "PASS",
+        "FAIL"
+      ]
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "enum": [
+              "full_decode",
+              "duration_limit",
+              "minimum_dimensions",
+              "audio_present"
+            ]
+          },
+          "status": {
+            "enum": [
+              "PASS",
+              "FAIL",
+              "UNVERIFIED"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "status"
+        ]
+      },
+      "maxItems": 4,
+      "minItems": 4
+    },
+    "machine_advice": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000
+      },
+      "maxItems": 20
+    },
+    "unknowns": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120
+      },
+      "maxItems": 20
+    },
+    "human_qc": {
+      "const": "UNVERIFIED"
+    },
+    "publication": {
+      "const": "NOT_CHECKED"
+    }
+  },
+  "required": [
+    "schema_version",
+    "media_sha256",
+    "manifest_sha256",
+    "technical_status",
+    "checks",
+    "machine_advice",
+    "unknowns",
+    "human_qc",
+    "publication"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "av-qc-report.v1"
+}

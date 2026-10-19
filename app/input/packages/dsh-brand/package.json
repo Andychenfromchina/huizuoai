@@ -1,0 +1,19 @@
+{
+  "name": "@baishang-ai/dsh-brand",
+  "version": "0.3.1-starsea.1",
+  "private": true,
+  "description": "Starsea wordmark and existing five-point star on three RC2 brand slots",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": { ".": "./lib/index.js", "./client": "./lib/client.js", "./package.json": "./package.json" },
+  "files": ["lib/**/*.js"],
+  "scripts": { "check": "node --check lib/index.js && node --check lib/client.js", "test": "node --test test/*.test.mjs" },
+  "dsh": {
+    "client": {
+      "platform": "web",
+      "inject": ["@deepseek-ai/dsh-client-ui-renderer", "@deepseek-ai/dsh-client-ui-conversation", "@deepseek-ai/dsh-client-ui-sidebar"]
+    }
+  },
+  "engines": { "node": ">=24" },
+  "license": "UNLICENSED"
+}

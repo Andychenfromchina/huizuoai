@@ -1,0 +1,53 @@
+{
+  "name": "@baishang-ai/dsh-ark-generation",
+  "version": "0.1.9-campaign.3-staged.2",
+  "private": true,
+  "description": "百商AI方舟 Seedance 单次付费提交与脱敏回执桥",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./executor": "./lib/executor.js",
+    "./exposure": "./lib/exposure.js",
+    "./tools": "./lib/tools.js",
+    "./campaign": "./lib/campaign.js",
+    "./package.json": "./package.json",
+    "./budget-summary-service": "./lib/budget-summary-service.js",
+    "./client": "./lib/client.js",
+    "./integrated-generation-entry": "./lib/integrated-generation-entry.mjs"
+  },
+  "files": [
+    "lib/**/*.js",
+    "lib/**/*.mjs",
+    "data/**/*.json",
+    "README.md"
+  ],
+  "scripts": {
+    "check": "node --check lib/index.js && node --check lib/executor.js && node --check lib/exposure.js && node --check lib/tools.js && node --check lib/campaign.js",
+    "test": "node --test"
+  },
+  "peerDependencies": {
+    "@baishang-ai/dsh-character-settings": "0.5.0",
+    "@deepseek-ai/dsh-llm": "0.1.7-rc.2",
+    "@deepseek-ai/cordis": "4.0.4"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.0.4",
+    "@deepseek-ai/dsh-llm": "0.1.7-rc.2",
+    "@deepseek-ai/dsh-client-ui-commands": "0.1.7-rc.2",
+    "@deepseek-ai/dsh-api-remotes": "0.1.7-rc.2"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "license": "UNLICENSED",
+  "dsh": {
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-commands",
+        "@deepseek-ai/dsh-api-remotes"
+      ]
+    }
+  }
+}

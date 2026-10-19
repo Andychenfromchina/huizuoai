@@ -1,0 +1,48 @@
+{
+  "name": "@baishang-ai/dsh-delivery-results",
+  "version": "0.2.11-hrc-ui.1.rc2.1",
+  "private": true,
+  "description": "百商AI员工显式交付结果工具与本地可点击交付卡",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./files": "./lib/files.js",
+    "./http": "./lib/http.js",
+    "./projection": "./lib/projection.js",
+    "./validator": "./lib/validator.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/**/*.js",
+    "README.md"
+  ],
+  "scripts": {
+    "check": "node --check lib/index.js && node --check lib/files.js && node --check lib/registry.js && node --check lib/http.js && node --check lib/validator.js && node --check lib/tool-definition.js && node --check lib/projection.js && node --check lib/video-identity.js && node --check lib/client.js",
+    "test": "node --test"
+  },
+  "dsh": {
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-chat",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "@deepseek-ai/dsh-client-file-upload",
+        "@deepseek-ai/dsh-client-store",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar-right",
+        "@deepseek-ai/dsh-api-session-controller"
+      ]
+    }
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "license": "UNLICENSED"
+}

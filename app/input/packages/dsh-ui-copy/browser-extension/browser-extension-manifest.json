@@ -1,0 +1,92 @@
+{
+  "schema_version": "baishang-browser-extension-bundle.v1",
+  "extension_version": "0.1.4",
+  "tree_sha256": "062acbc2ca4c792a0d16950d25667a6cba9759064ada2348ce9f614d694cda8b",
+  "files": [
+    {
+      "path": "LICENSE.upstream",
+      "size": 1068,
+      "sha256": "32322484ba682f6c61bbcd67323031d706fecbf9b84c8980b30205ecc3f84381"
+    },
+    {
+      "path": "_locales/en/messages.json",
+      "size": 290,
+      "sha256": "2ec8db9529fa5ca85585a4361909ffd26c17d4f40b13e28e97371af8e038cb8f"
+    },
+    {
+      "path": "_locales/zh_CN/messages.json",
+      "size": 282,
+      "sha256": "bb7438ad6c4a163a05079df329e6d72a6ef8dd3a5065b64c36b949e75472cab8"
+    },
+    {
+      "path": "_locales/zh_TW/messages.json",
+      "size": 288,
+      "sha256": "a34935de789049bc85e7e000be6eaf93646cf438464ed939c8122e541d0188c5"
+    },
+    {
+      "path": "assets/icons/deepseek-256.png",
+      "size": 5820,
+      "sha256": "fd28c42ef1a3c760d6dc501964831a7d21fb93743b33601fb5c04a1f2b05f057"
+    },
+    {
+      "path": "assets/icons/deepseek.ico",
+      "size": 8155,
+      "sha256": "50cf7da2ea3b0e4fb5a3bbf4fe8d5c08d3d8d3343b78eab992579416c7eca5c8"
+    },
+    {
+      "path": "assets/icons/icon128.png",
+      "size": 2891,
+      "sha256": "9fee429489c28c520ef0ab15167d9f8318cfc4228a2c9ffc3520dd8339718578"
+    },
+    {
+      "path": "assets/icons/icon16.png",
+      "size": 392,
+      "sha256": "ba084ba89eea0ccf6314e3ceaa30fa37a8f4d356f794e744562e225ad32aea4f"
+    },
+    {
+      "path": "assets/icons/icon32.png",
+      "size": 726,
+      "sha256": "3c2124818d584e1be50aeb47fcbcc3fa209648634bdbcbc2dfd69ff81d371766"
+    },
+    {
+      "path": "assets/icons/icon48.png",
+      "size": 1147,
+      "sha256": "863342d79ddcf35a3fa9bde3716f50f74ef111be26c300a38d271b5e56443da4"
+    },
+    {
+      "path": "background.js",
+      "size": 198645,
+      "sha256": "a98347942f6a0b942ebaf1955684a9171ab759290affd5207d9a3c6f46fcc1c1"
+    },
+    {
+      "path": "content.js",
+      "size": 25331,
+      "sha256": "0ca9ee6054e0e8ac0d80e3008b71ef0b5cb566a04f9f1d49b730b39fcda81da8"
+    },
+    {
+      "path": "manifest.json",
+      "size": 1414,
+      "sha256": "eb9449ea9f6835d3b3bdf0f1426e43188be1e396ac72c4b1af4528099c865c84"
+    },
+    {
+      "path": "panel/assets/deepseek-256.png",
+      "size": 5820,
+      "sha256": "fd28c42ef1a3c760d6dc501964831a7d21fb93743b33601fb5c04a1f2b05f057"
+    },
+    {
+      "path": "panel/assets/index.css",
+      "size": 44708,
+      "sha256": "d7daf0d8969244c087e45f1f7a65e0dfc5a538e3474156e6e2863e67e7e2af12"
+    },
+    {
+      "path": "panel/assets/index.js",
+      "size": 431660,
+      "sha256": "2088f29f8f22cd837aaf797fe1b2fb5d0813fca000f76dffb6f128398742d00d"
+    },
+    {
+      "path": "panel/index.html",
+      "size": 499,
+      "sha256": "4b40c177607edf5f01a213be1f3d0f910f2ffa9e7a065665e842e92352ada549"
+    }
+  ]
+}

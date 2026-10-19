@@ -1,0 +1,4 @@
+interface:
+  display_name: "短视频脚本创作"
+  short_description: "把核验通过的选题转为可拍摄、可剪辑、可追溯的三平台短视频脚本"
+  default_prompt: "使用 $new-media-short-video-script 把已核验选题转为带时间轴、镜头、字幕和证据编号的生产脚本。"

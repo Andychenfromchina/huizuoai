@@ -1,0 +1,81 @@
+{
+  "schema": "baishang-default-cover-style.v1",
+  "style_id": "cover-default-reference-v2",
+  "title_mode": "center",
+  "pad": false,
+  "horizontal_mode": "full-bleed",
+  "renderer": {
+    "path": "../assets/render_covers.py",
+    "sha256": "e619295f31e7b29842ddc2c54eb57a77a35daae9200b21b370591cc42b8447e3"
+  },
+  "fonts": {
+    "title": {
+      "path": "~/Library/Fonts/PangMenZhengDao-BiaoTiTi.ttf",
+      "sha256": "6ea2614bf6c4f422202f6e1b620117141837a28c79facdfcaaddec27ceac1293",
+      "index": 0,
+      "family_style": [
+        "PangMenZhengDao",
+        "Regular"
+      ]
+    },
+    "subtitle": {
+      "path": "/System/Library/Fonts/Hiragino Sans GB.ttc",
+      "sha256": "f887295caf2881cab9554b14c5ab4c9ee624c3895599da152ec37416b5aefae0",
+      "index": 2,
+      "family_style": [
+        "Hiragino Sans GB",
+        "W6"
+      ]
+    }
+  },
+  "outputs": [
+    {
+      "role": "vertical",
+      "name": "cover-vertical-3x4.png",
+      "size": [
+        1080,
+        1440
+      ]
+    },
+    {
+      "role": "horizontal",
+      "name": "cover-horizontal-4x3.png",
+      "size": [
+        1440,
+        1080
+      ]
+    },
+    {
+      "role": "poster",
+      "name": "poster-9x16.png",
+      "size": [
+        810,
+        1440
+      ]
+    }
+  ],
+  "nominal_title_width_fraction": 0.97,
+  "nominal_title_center_fraction": 0.44,
+  "title_fill": [
+    255,
+    255,
+    255
+  ],
+  "subtitle_fill": [
+    242,
+    198,
+    80
+  ],
+  "outline": [
+    18,
+    18,
+    18
+  ],
+  "notes": [
+    "默认复用用户选择的图一标题样式，不读取 LATEST_RUN。",
+    "使用原 renderer 的字体实测缩放和定位；实际 textbbox 中心在回执中独立记录。",
+    "只允许裁框调整底图；不创建灰/黑矩形横条；保留原 renderer 连续底部渐变。",
+    "外部字体依赖缺失或字节变化时明确失败，不自动下载、不回退字体。",
+    "用户明确改格式时另走自定义分支；此默认 wrapper 不增加审批。"
+  ]
+}

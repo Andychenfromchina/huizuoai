@@ -1,0 +1,725 @@
+"""ED05 cooperative writer lock. Legacy calls stay unproven; no lock inode removal."""
+from pathlib import Path
+from contextlib import contextmanager
+import argparse, fcntl, hashlib, json, os, re, runpy, selectors, stat, sys, tempfile, time, uuid
+import render_ingest as ingest
+
+VERSION = 1
+ACTIVE = None
+AUDIT_INSTALLED = False
+NAMES = {'state.json', 'ready.json', 'scratch.json', 'cleanup.json', 'terminal.json', 'unknown.json'}
+NAMES.update({'artifacts-attempt.json', 'artifacts-confirmed.json'})
+ARTIFACT_LIMIT = 16 * 1024 * 1024
+ARTIFACT_SCOPE = 'COOPERATING_WRITER_ARTIFACT_SET_ONLY_NOT_SCRATCH_OR_ARBITRARY_WRITERS'
+INVALID = 'EDIT_WRITER_CONTROL_INVALID'
+UNKNOWN = 'EDIT_WRITER_UNKNOWN'
+BUSY = 'EDIT_WRITER_BUSY'
+
+def need(value, code=INVALID):
+    if not value:
+        raise ValueError(code)
+
+def encode(value):
+    return json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=False, allow_nan=False).encode('utf8')
+
+def bound_hash(value):
+    return hashlib.sha256(b'HUIZUO_WRITER_LOCK_V1\n' + encode(value)).hexdigest()
+
+def node(info, ref, directory, uid):
+    expected = ('dev', 'ino', 'mode') if directory else ('dev', 'ino', 'mode', 'nlink')
+    ingest.exact(ref, ' '.join(expected))
+    for key in expected:
+        ingest.integer(ref[key], 0)
+    need((stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode))
+         and info.st_uid == uid and stat.S_IMODE(info.st_mode) == (0o700 if directory else 0o600))
+    need((info.st_dev, info.st_ino, stat.S_IMODE(info.st_mode)) == (ref['dev'], ref['ino'], ref['mode']))
+    if not directory:
+        need(info.st_nlink == ref['nlink'] == 1)
+
+def describe(info):
+    return {'dev': info.st_dev, 'ino': info.st_ino, 'mode': stat.S_IMODE(info.st_mode)}
+
+def recheck(ctx, tmp=True):
+    b = ctx['binding']; root = Path(b['runRoot'])
+    ingest.physical(str(root), directory=True)
+    node(root.lstat(), b['root'], True, b['uid'])
+    node(os.fstat(ctx['root']), b['root'], True, b['uid'])
+    for name, role in [('.writer-control', 'control')] + ([('tmp', 'tmp')] if tmp else []):
+        node(os.stat(name, dir_fd=ctx['root'], follow_symlinks=False), b[role], True, b['uid'])
+        node(os.fstat(ctx[role]), b[role], True, b['uid'])
+    node(os.stat('writer.lock', dir_fd=ctx['control'], follow_symlinks=False), b['lock'], False, b['uid'])
+    node(os.fstat(ctx['lock']), b['lock'], False, b['uid'])
+
+def read_leaf(ctx, name):
+    need(name in NAMES)
+    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=ctx['control'])
+    try:
+        before = os.fstat(fd)
+        need(stat.S_ISREG(before.st_mode) and before.st_uid == ctx['binding']['uid']
+             and before.st_nlink == 1 and stat.S_IMODE(before.st_mode) == 0o600 and before.st_size <= 1048576)
+        raw = b''
+        while len(raw) <= 1048576:
+            ingest.checkpoint(ctx['budget'], 'writer-control-read')
+            data = os.read(fd, 65536)
+            if not data:
+                break
+            raw += data
+        after = os.fstat(fd); current = os.stat(name, dir_fd=ctx['control'], follow_symlinks=False)
+        for key in ('st_dev', 'st_ino', 'st_size', 'st_mtime_ns', 'st_ctime_ns'):
+            need(getattr(before, key) == getattr(after, key) == getattr(current, key), UNKNOWN)
+        need(len(raw) == before.st_size <= 1048576, UNKNOWN)
+        value = ingest.strict_json(raw)
+        need(raw == encode(value), UNKNOWN)
+        return value, raw
+    finally:
+        os.close(fd)
+
+def write_leaf(ctx, name, value, replace=False):
+    need(name in NAMES); recheck(ctx)
+    raw = encode(value); need(len(raw) <= (ARTIFACT_LIMIT if name == 'artifacts-confirmed.json' else 1048576))
+    temporary = '.state-' + uuid.uuid4().hex if replace else name
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=ctx['control'])
+    try:
+        with os.fdopen(fd, 'wb', closefd=False) as stream:
+            stream.write(raw); stream.flush(); os.fsync(fd)
+    finally:
+        os.close(fd)
+    recheck(ctx)
+    if replace:
+        os.rename(temporary, name, src_dir_fd=ctx['control'], dst_dir_fd=ctx['control'])
+    os.fsync(ctx['control'])
+    return hashlib.sha256(raw).hexdigest()
+
+def state(ctx, phase, detail=None):
+    value = {'protocolVersion': VERSION, 'bindingSha256': ctx['bindingSha256'], 'phase': phase}
+    if detail is not None:
+        value['detail'] = detail
+    write_leaf(ctx, 'state.json', value, replace=True)
+    ctx['phase'] = phase
+
+def poison(ctx, reason):
+    """Sticky refusal survives a lost lock FD; it never authorizes cleanup."""
+    b = ctx['binding']
+    node(Path(b['runRoot']).lstat(), b['root'], True, b['uid'])
+    node(os.fstat(ctx['control']), b['control'], True, b['uid'])
+    node(os.stat('.writer-control', dir_fd=ctx['root'], follow_symlinks=False), b['control'], True, b['uid'])
+    try:
+        fd = os.open('unknown.json', os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=ctx['control'])
+    except FileExistsError:
+        ctx['phase'] = 'UNKNOWN'
+        return
+    try:
+        with os.fdopen(fd, 'wb', closefd=False) as stream:
+            stream.write(encode({'protocolVersion': VERSION, 'bindingSha256': ctx['bindingSha256'], 'reason': reason}))
+            stream.flush(); os.fsync(fd)
+    finally:
+        os.close(fd)
+    os.fsync(ctx['control']); ctx['phase'] = 'UNKNOWN'
+
+@contextmanager
+def opened(binding, budget):
+    ctx = {'binding': binding, 'bindingSha256': bound_hash(binding), 'budget': budget}
+    descriptors = []
+    try:
+        root = ingest.physical(binding['runRoot'], directory=True)
+        fd = os.open(str(root), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW); descriptors.append(fd); ctx['root'] = fd
+        for name, role in [('tmp', 'tmp'), ('.writer-control', 'control')]:
+            fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=ctx['root']); descriptors.append(fd); ctx[role] = fd
+        fd = os.open('writer.lock', os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=ctx['control']); descriptors.append(fd); ctx['lock'] = fd
+        recheck(ctx)
+        try:
+            fcntl.flock(ctx['lock'], fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError(BUSY)
+        recheck(ctx)
+        yield ctx
+    finally:
+        # Never LOCK_UN: inherited descriptors share this open-file-description lock.
+        primary = sys.exc_info()[1]
+        close_error = None
+        for fd in reversed(descriptors):
+            try:
+                os.close(fd)
+            except OSError as error:
+                close_error = close_error or error
+        if primary is None and close_error is not None:
+            raise close_error
+
+def active():
+    return ACTIVE is not None
+
+def clamp_budget(budget):
+    if ACTIVE is None:
+        return budget
+    need(budget is not None)
+    return {**budget, 'started': ACTIVE['budget']['started'],
+            'deadline': min(budget['deadline'], ACTIVE['budget']['deadline'])}
+
+def entry_started(fallback):
+    return ACTIVE['budget']['started'] if ACTIVE is not None else fallback
+
+def check_request(path, raw, kind, binding=None):
+    if binding is None:
+        if ACTIVE is None:
+            return
+        binding = ACTIVE['binding']
+    worker = binding['worker']; ref = worker['request']
+    need(kind == worker['kind'] and str(path) == ref['path']
+         and len(raw) == ref['bytes'] and hashlib.sha256(raw).hexdigest() == ref['sha256'])
+
+def audit(event, args):
+    if ACTIVE is None:
+        return
+    if event not in {'subprocess.Popen', 'os.fork', 'os.forkpty', 'os.posix_spawn', 'os.exec', 'os.system'}:
+        return
+    if event == 'subprocess.Popen' and ACTIVE.get('spawnPermit') == args[0]:
+        ACTIVE['spawnPermit'] = None
+        return
+    poison(ACTIVE, 'UNAUDITED_SPAWN:' + event)
+    raise ValueError(UNKNOWN + ': unaudited spawn')
+
+def writer_fds(argv):
+    if ACTIVE is None:
+        return ()
+    ctx = ACTIVE
+    try:
+        recheck(ctx); need(ctx['phase'] == 'READY', UNKNOWN)
+    except BaseException:
+        poison(ctx, 'LOCK_FD_OR_IDENTITY_UNPROVEN')
+        raise
+    executable = str(argv[0]); refs = ctx['binding']['runtime']
+    expected = next((refs[k] for k in ('ffmpeg', 'ffprobe') if refs[k]['path'] == executable), None)
+    if expected is None:
+        poison(ctx, 'UNREGISTERED_EXECUTABLE')
+        raise ValueError(UNKNOWN)
+    need(ingest.hash_file(executable, ctx['budget'], 'writer-executable') == expected, UNKNOWN)
+    state(ctx, 'SPAWNING')
+    ctx['spawnPermit'] = executable
+    return (ctx['lock'],)
+
+def spawned(pid):
+    if ACTIVE is not None:
+        need(type(pid) is int and pid > 0 and ACTIVE['spawnPermit'] is None, UNKNOWN)
+        recheck(ACTIVE)
+        state(ACTIVE, 'READY')
+
+def child_outcome(facts):
+    if ACTIVE is not None and facts.get('writerState') not in ('REAPED', 'NOT_SPAWNED'):
+        poison(ACTIVE, 'CHILD_DRAIN_UNPROVEN')
+
+@contextmanager
+def scratch(root, commands):
+    ctx = ACTIVE; need(ctx is not None and str(root) == ctx['binding']['runRoot'], UNKNOWN)
+    recheck(ctx); ingest.checkpoint(ctx['budget'], 'writer-scratch')
+    path = Path(tempfile.mkdtemp(prefix='editing-', dir=str(root / 'tmp')))
+    info = path.lstat()
+    need(info.st_uid == ctx['binding']['uid'] and stat.S_IMODE(info.st_mode) == 0o700)
+    record = {'protocolVersion': VERSION, 'bindingSha256': ctx['bindingSha256'],
+              'name': path.name, 'directory': describe(info),
+              'files': ['source-analysis.wav', 'source-audio.wav', 'selected-music.wav']}
+    write_leaf(ctx, 'scratch.json', record)
+    try:
+        yield path
+    except BaseException as error:
+        error.cleanup = {'status': 'NOT_PROVEN', 'reason': 'EXCLUSIVE_CLAIM_REQUIRED', 'scratch': path.name}
+        raise
+    # No parent cleanup: another cooperating inherited descriptor may still write.
+
+def ready(ctx, ready_fd):
+    need(type(ready_fd) is int and ready_fd >= 3 and ready_fd not in (ctx['root'], ctx['tmp'], ctx['control'], ctx['lock']))
+    mode = os.fstat(ready_fd).st_mode
+    need(stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode))
+    receipt = {'protocolVersion': VERSION, 'phase': 'READY', 'bindingSha256': ctx['bindingSha256'],
+               'lock': ctx['binding']['lock'], 'pid': os.getpid()}
+    digest = write_leaf(ctx, 'ready.json', receipt)
+    state(ctx, 'READY')
+    raw = encode({'protocolVersion': VERSION, 'status': 'WRITER_READY', 'bindingSha256': ctx['bindingSha256'], 'readySha256': digest}) + b'\n'
+    os.set_blocking(ready_fd, False)
+    with selectors.DefaultSelector() as selector:
+        selector.register(ready_fd, selectors.EVENT_WRITE)
+        while raw:
+            ingest.checkpoint(ctx['budget'], 'writer-ready')
+            need(selector.select(max(0, ctx['budget']['deadline'] - time.monotonic())), 'RENDER_TIMEOUT')
+            try:
+                raw = raw[os.write(ready_fd, raw):]
+            except BlockingIOError:
+                continue
+    os.close(ready_fd)
+    return digest
+
+def claim_cleanup(ctx, ready_sha):
+    recheck(ctx)
+    need('unknown.json' not in os.listdir(ctx['control']), UNKNOWN)
+    marker, _ = read_leaf(ctx, 'state.json')
+    need(set(marker) == {'protocolVersion', 'bindingSha256', 'phase'} and marker['protocolVersion'] == VERSION
+         and marker['bindingSha256'] == ctx['bindingSha256'] and marker['phase'] in ('READY', 'TERMINAL'), UNKNOWN)
+    receipt, raw = read_leaf(ctx, 'ready.json')
+    need(set(receipt) == {'protocolVersion', 'phase', 'bindingSha256', 'lock', 'pid'}
+         and receipt['protocolVersion'] == VERSION and type(receipt['protocolVersion']) is int
+         and type(receipt['pid']) is int and receipt['pid'] > 0
+         and hashlib.sha256(raw).hexdigest() == ready_sha and receipt['bindingSha256'] == ctx['bindingSha256']
+         and receipt['lock'] == ctx['binding']['lock'] and receipt['phase'] == 'READY', UNKNOWN)
+    names = os.listdir(ctx['tmp']); scratch_fd = None; removed = {}
+    if not names:
+        # A leftover/malformed scratch journal is not an empty, never-used tmp.
+        need('scratch.json' not in os.listdir(ctx['control']), UNKNOWN)
+    try:
+        if names:
+            record, _ = read_leaf(ctx, 'scratch.json')
+            need(set(record) == {'protocolVersion', 'bindingSha256', 'name', 'directory', 'files'}
+                 and record['protocolVersion'] == VERSION and record['bindingSha256'] == ctx['bindingSha256']
+                 and re.fullmatch(r'editing-[a-z0-9_]{8}', record['name'])
+                 and names == [record['name']]
+                 and record['files'] == ['source-analysis.wav', 'source-audio.wav', 'selected-music.wav'], UNKNOWN)
+            scratch_fd = os.open(record['name'], os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=ctx['tmp'])
+            node(os.fstat(scratch_fd), record['directory'], True, ctx['binding']['uid'])
+            files = os.listdir(scratch_fd)
+            need(not (set(files) - set(record['files'])), UNKNOWN)
+            saved = {}
+            for name in files:
+                info = os.stat(name, dir_fd=scratch_fd, follow_symlinks=False)
+                need(stat.S_ISREG(info.st_mode) and info.st_uid == ctx['binding']['uid'] and info.st_nlink == 1, UNKNOWN)
+                saved[name] = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+        state(ctx, 'RECOVERY_CLAIMED')
+        recheck(ctx)
+        if scratch_fd is not None:
+            node(os.stat(record['name'], dir_fd=ctx['tmp'], follow_symlinks=False), record['directory'], True, ctx['binding']['uid'])
+            node(os.fstat(scratch_fd), record['directory'], True, ctx['binding']['uid'])
+            for name in files:
+                ingest.checkpoint(ctx['budget'], 'writer-cleanup')
+                info = os.stat(name, dir_fd=scratch_fd, follow_symlinks=False)
+                need((info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns) == saved[name], UNKNOWN)
+            for name in files:
+                os.unlink(name, dir_fd=scratch_fd); removed[record['name'] + '/' + name] = saved[name][2]
+            node(os.stat(record['name'], dir_fd=ctx['tmp'], follow_symlinks=False), record['directory'], True, ctx['binding']['uid'])
+            os.rmdir(record['name'], dir_fd=ctx['tmp'])
+            os.fsync(ctx['tmp'])
+        recheck(ctx)
+        need(not os.listdir(ctx['tmp']), UNKNOWN)
+        # Keep the exact empty tmp inode. Host may later retire the run; we never
+        # recreate it or remove the control/lock/ledger/caches/final artifacts.
+        result = {'protocolVersion': VERSION, 'status': 'WRITER_SCRATCH_CLEANED',
+                  'bindingSha256': ctx['bindingSha256'], 'readySha256': ready_sha,
+                  'root': ctx['binding']['root'], 'tmp': ctx['binding']['tmp'], 'lock': ctx['binding']['lock'],
+                  'removedFiles': removed, 'removedBytes': sum(removed.values()), 'tmpRetainedEmpty': True,
+                  'scope': 'COOPERATING_FD_CLOSURE_ONLY_NOT_ARBITRARY_WRITERS_OR_DISK_RESERVATION'}
+        write_leaf(ctx, 'cleanup.json', result)
+        state(ctx, 'CLEANED')
+        return result
+    finally:
+        if scratch_fd is not None:
+            os.close(scratch_fd)
+
+def artifact_identity(info, directory=False):
+    value = {'dev': str(info.st_dev), 'ino': str(info.st_ino), 'mode': str(info.st_mode), 'uid': str(info.st_uid)}
+    if not directory:
+        value.update(nlink=str(info.st_nlink), size=str(info.st_size), mtimeNs=str(info.st_mtime_ns), ctimeNs=str(info.st_ctime_ns))
+    return value
+
+def artifact_path(value):
+    need(type(value) is str and 0 < len(value) <= 4096 and not value.startswith('/')
+         and '\\' not in value and all(ord(c) >= 32 and ord(c) != 127 for c in value)
+         and all(part not in ('', '.', '..') for part in value.split('/'))
+         and value.split('/')[0] not in ('tmp', '.writer-control'))
+    return value
+
+def artifact_sort(value):
+    return value.encode('utf-16be')
+
+def check_output_parents(ctx, rows, sync=False):
+    names = []; at = Path(ctx['binding']['runRoot']).parent
+    while True:
+        names.insert(0, str(at))
+        if at.parent == at:
+            break
+        at = at.parent
+    need(type(rows) is list and [row['path'] for row in rows] == names, UNKNOWN)
+    descriptors = []; parent = None
+    try:
+        for row in rows:
+            ingest.exact(row, 'path identity'); ingest.exact(row['identity'], 'dev ino mode uid')
+            ingest.checkpoint(ctx['budget'], 'artifact-output-parent')
+            path = ingest.physical(row['path'], directory=True)
+            fd = os.open(str(path) if parent is None else path.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
+                         **({} if parent is None else {'dir_fd': parent}))
+            descriptors.append(fd); parent = fd
+            need(artifact_identity(os.fstat(fd), True) == row['identity'] == artifact_identity(path.lstat(), True), UNKNOWN)
+            if sync and row is rows[-1]:
+                os.fsync(fd)
+        recheck(ctx)
+    finally:
+        primary = sys.exc_info()[1]; secondary = None
+        for fd in reversed(descriptors):
+            try:
+                os.close(fd)
+            except OSError as error:
+                secondary = secondary or error
+        if primary is None and secondary is not None:
+            raise secondary
+
+def publication_binding(value, binding, worker):
+    ingest.exact(value, 'ownerKey workId sessionId taskId version operationId reservationId requestDigest snapshotId snapshotSha256 requestSha256')
+    for key in ('ownerKey', 'workId', 'sessionId', 'taskId', 'operationId', 'reservationId', 'snapshotId'):
+        need(type(value[key]) is str and 0 < len(value[key]) <= 256 and all(ord(c) >= 32 for c in value[key]))
+    ingest.integer(value['version'], 1)
+    for key in ('requestDigest', 'snapshotSha256', 'requestSha256'):
+        ingest.digest(value[key])
+    snapshot = worker['snapshot']
+    need(binding['worker']['kind'] == 'settings' and worker['mode'] == 'final' and worker['outputRoot'] == binding['runRoot']
+         and binding['worker']['request']['path'] == str(Path(binding['runRoot']) / 'render-request.json')
+         and value['ownerKey'] == binding['ownerKey'] and value['operationId'] == binding['operationId']
+         and all(value[key] == snapshot[key] for key in ('ownerKey', 'workId', 'sessionId', 'taskId', 'version', 'operationId', 'reservationId'))
+         and value['snapshotId'] == snapshot['id'] and value['snapshotSha256'] == snapshot['sha256']
+         and value['requestSha256'] == worker['requestSha256'], UNKNOWN)
+
+def known_artifact_closure(control):
+    return (type(control) is dict and type(control.get('schemaVersion')) is int and control['schemaVersion'] == 1
+            and control.get('directChildReaped') is True and control.get('closeObserved') is True
+            and type(control.get('processGroup')) is int and control['processGroup'] > 0
+            and control.get('groupState') == 'ABSENT' and control.get('quiescence') == 'GROUP_STOPPED'
+            and control.get('writerTree') == 'NOT_PROVEN' and control.get('terminationGraceMs') == 2000
+            and control.get('drainGraceMs') == 3000 and type(control.get('elapsedMs')) in (int, float)
+            and 0 <= control['elapsedMs'] < float('inf') and type(control.get('secondary')) is list
+            and all(type(row) is dict and set(row) == {'code', 'stage'} and row['stage'] == 'lifecycle'
+                    and type(row['code']) is str and 0 < len(row['code']) <= 256 for row in control['secondary']))
+
+def host_record(pin, budget):
+    ingest.exact(pin, 'path bytes sha256 identity'); ingest.digest(pin['sha256']); ingest.integer(pin['bytes'], 1, ARTIFACT_LIMIT)
+    path = ingest.physical(pin['path']); before = path.lstat()
+    need(before.st_uid == os.geteuid() and before.st_nlink == 1 and stat.S_IMODE(before.st_mode) == 0o600
+         and artifact_identity(before) == pin['identity'], UNKNOWN)
+    fd = os.open(str(path), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        need(artifact_identity(os.fstat(fd)) == pin['identity'], UNKNOWN)
+        raw = b''
+        while len(raw) <= pin['bytes']:
+            ingest.checkpoint(budget, 'artifact-host-record'); chunk = os.read(fd, 65536)
+            if not chunk:
+                break
+            raw += chunk
+        need(len(raw) == pin['bytes'] and hashlib.sha256(raw).hexdigest() == pin['sha256']
+             and artifact_identity(os.fstat(fd)) == pin['identity'] == artifact_identity(path.lstat()), UNKNOWN)
+        value = ingest.strict_json(raw); need(raw == encode(value), UNKNOWN)
+        return value
+    finally:
+        os.close(fd)
+
+def artifact_host_records(ctx, request):
+    refs = request['hostRecords']; ingest.exact(refs, 'prepared accepted outcome cleanupAccepted')
+    b = ctx['binding']; record_id = hashlib.sha256(encode({'ownerKey': b['ownerKey'], 'operationId': b['operationId'], 'kind': b['worker']['kind']})).hexdigest()
+    record_root = Path(refs['prepared']['path']).parent
+    need(record_root.name == record_id, UNKNOWN)
+    for directory in (record_root, record_root.parent):
+        ingest.physical(str(directory), directory=True); info = directory.lstat()
+        need(info.st_uid == b['uid'] and stat.S_IMODE(info.st_mode) == 0o700, UNKNOWN)
+    values = {}
+    for role in ('prepared', 'accepted', 'outcome'):
+        need(refs[role]['path'] == str(record_root / (role + '.json')), UNKNOWN)
+        values[role] = host_record(refs[role], ctx['budget'])
+    prepared, accepted, outcome = (values[key] for key in ('prepared', 'accepted', 'outcome'))
+    ingest.exact(prepared, 'protocolVersion bindingSha256 binding workerExecution')
+    ingest.exact(accepted, 'protocolVersion bindingSha256 readySha256 recordId')
+    ingest.exact(outcome, 'protocolVersion bindingSha256 readyAccepted exitCode signal error secondary processControl cleanupEligible')
+    need(all(type(value['protocolVersion']) is int and value['protocolVersion'] == 1 and value['bindingSha256'] == ctx['bindingSha256']
+             for value in (prepared, accepted, outcome)) and prepared['binding'] == b
+         and accepted['recordId'] == record_id and accepted['readySha256'] == request['readySha256']
+         and outcome['readyAccepted'] is True and type(outcome['exitCode']) is int and outcome['exitCode'] == 0
+         and outcome['signal'] is None and outcome['error'] is None and outcome['secondary'] == []
+         and outcome['cleanupEligible'] is True and known_artifact_closure(outcome['processControl']), UNKNOWN)
+    if refs['cleanupAccepted'] is not None:
+        need(refs['cleanupAccepted']['path'] == str(record_root / 'cleanup-accepted.json'), UNKNOWN)
+        return host_record(refs['cleanupAccepted'], ctx['budget'])
+    need(not (record_root / 'claim-request.json').exists(), UNKNOWN)
+    return None
+
+@contextmanager
+def artifact_open(ctx, path, directories, writable=False):
+    parts = artifact_path(path).split('/'); descriptors = []; parent = ctx['root']; prefix = []
+    try:
+        for part in parts[:-1]:
+            prefix.append(part); info = os.stat(part, dir_fd=parent, follow_symlinks=False)
+            need(stat.S_ISDIR(info.st_mode) and info.st_uid == ctx['binding']['uid'] and stat.S_IMODE(info.st_mode) & 0o022 == 0, UNKNOWN)
+            identity = artifact_identity(info, True); key = '/'.join(prefix)
+            if key in directories:
+                need(directories[key] == identity, UNKNOWN)
+            else:
+                directories[key] = identity
+            fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent); descriptors.append(fd)
+            need(artifact_identity(os.fstat(fd), True) == identity, UNKNOWN); parent = fd
+        before = os.stat(parts[-1], dir_fd=parent, follow_symlinks=False)
+        need(stat.S_ISREG(before.st_mode) and before.st_uid == ctx['binding']['uid'] and before.st_nlink == 1
+             and stat.S_IMODE(before.st_mode) & 0o022 == 0, UNKNOWN)
+        fd = os.open(parts[-1], (os.O_RDWR if writable else os.O_RDONLY) | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent); descriptors.append(fd)
+        need(artifact_identity(os.fstat(fd)) == artifact_identity(before), UNKNOWN)
+        yield fd, before
+        need(artifact_identity(os.fstat(fd)) == artifact_identity(before)
+             == artifact_identity(os.stat(parts[-1], dir_fd=parent, follow_symlinks=False)), UNKNOWN)
+        recheck(ctx)
+        for key, identity in directories.items():
+            current = ingest.physical(str(Path(ctx['binding']['runRoot']) / key), directory=True)
+            need(artifact_identity(current.lstat(), True) == identity, UNKNOWN)
+    finally:
+        primary = sys.exc_info()[1]; secondary = None
+        for fd in reversed(descriptors):
+            try:
+                os.close(fd)
+            except OSError as error:
+                secondary = secondary or error
+        if primary is None and secondary is not None:
+            raise secondary
+
+def artifact_expected(root, result):
+    need(type(result) is dict and result.get('schemaVersion') == 1 and result.get('status') == 'RENDERED_LOCAL'
+         and type(result.get('artifacts')) is list and 0 < len(result['artifacts']) <= 48)
+    need(sum(item.get('kind') == 'video' for item in result['artifacts']) <= 1)
+    rows = {}
+    def add(path, sha=None, capability='evidence', size=None):
+        artifact_path(path)
+        if sha is not None:
+            ingest.digest(sha)
+        if size is not None:
+            ingest.integer(size, 0)
+        if path in rows:
+            old = rows[path]; need((sha is None or old.get('sha256') is None or old['sha256'] == sha)
+                                  and (size is None or old.get('bytes') is None or old['bytes'] == size))
+            return
+        rows[path] = {'capability': capability, 'sha256': sha, 'bytes': size}
+    for name in ('snapshot.json', 'render-request.json', 'host-request.json', 'render-result.json'):
+        add(name)
+    for item in result['artifacts']:
+        need(item['path'] not in rows); add(item['path'], item['sha256'], 'delivery', item.get('bytes'))
+    def internal(pin):
+        need(type(pin) is dict and type(pin.get('path')) is str and Path(pin['path']).is_absolute()
+             and str(Path(pin['path'])) == pin['path'])
+        add(str(Path(pin['path']).relative_to(root)), pin['sha256'], size=pin.get('bytes'))
+    editing = result.get('editing') or {}
+    codec = (editing.get('audio') or {}).get('loudness', {}).get('codecPeakCalibration')
+    if codec:
+        probe = 'editing/loudness-codec-probe.' + ('mov' if editing.get('settings', {}).get('outputEncoding', {}).get('audioCodec') == 'source-pcm' else 'mp4')
+        need(codec.get('probePath') == str(root / probe) and probe not in rows)
+        internal({'path': codec['probePath'], 'sha256': codec['probeSha256']})
+    if editing.get('singleFinal'):
+        internal(editing['singleFinal']['graph'])
+        if editing['singleFinal'].get('subtitle'):
+            internal(editing['singleFinal']['subtitle'])
+    if editing.get('integratedSubtitle'):
+        sub = editing['integratedSubtitle']; internal(sub['sequence'])
+        need(type(sub['cues']) is list and len(sub['cues']) <= 10000)
+        for cue in sub['cues']:
+            internal({'path': cue['png'], 'sha256': cue['png_sha256']})
+    need(type(result.get('commands')) is list and len(result['commands']) <= 1000)
+    for index in range(len(result['commands'])):
+        add('command-%02d.json' % (index + 1))
+    return rows
+
+def confirm_artifacts(ctx, request, request_sha):
+    recheck(ctx); names = os.listdir(ctx['control'])
+    check_output_parents(ctx, request['outputParents'])
+    need(not ({'unknown.json', 'artifacts-attempt.json', 'artifacts-confirmed.json'} & set(names)), UNKNOWN)
+    marker, _ = read_leaf(ctx, 'state.json'); terminal, _ = read_leaf(ctx, 'terminal.json'); ready_value, ready_raw = read_leaf(ctx, 'ready.json')
+    need(marker == {'protocolVersion': 1, 'bindingSha256': ctx['bindingSha256'], 'phase': marker.get('phase')}
+         and marker['phase'] in ('TERMINAL', 'CLEANED'), UNKNOWN)
+    need(terminal == {'protocolVersion': 1, 'bindingSha256': ctx['bindingSha256'], 'primaryType': None, 'primaryExitCode': None,
+                      'scratchDisposition': 'REQUIRES_SEPARATE_EXCLUSIVE_CLAIM'}, UNKNOWN)
+    need(hashlib.sha256(ready_raw).hexdigest() == request['readySha256'] and ready_value['bindingSha256'] == ctx['bindingSha256']
+         and ready_value['lock'] == ctx['binding']['lock'] and ready_value['phase'] == 'READY', UNKNOWN)
+    cleaned = artifact_host_records(ctx, request)
+    if marker['phase'] == 'CLEANED':
+        cleanup, _ = read_leaf(ctx, 'cleanup.json')
+        need(cleaned == cleanup and cleanup['status'] == 'WRITER_SCRATCH_CLEANED' and cleanup['bindingSha256'] == ctx['bindingSha256']
+             and cleanup['readySha256'] == request['readySha256'] and cleanup['root'] == ctx['binding']['root']
+             and cleanup['tmp'] == ctx['binding']['tmp'] and cleanup['lock'] == ctx['binding']['lock'], UNKNOWN)
+    else:
+        need(cleaned is None, UNKNOWN)
+    write_leaf(ctx, 'artifacts-attempt.json', {'protocolVersion': 2, 'bindingSha256': ctx['bindingSha256'], 'requestSha256': request_sha})
+    files = request['files']; need(type(files) is list and 5 <= len(files) <= 12000)
+    directories, observed, documents = {}, [], {}
+    for row in files:
+        ingest.exact(row, 'path bytes sha256 capability identity parents'); artifact_path(row['path']); ingest.integer(row['bytes'], 0); ingest.digest(row['sha256'])
+        ingest.exact(row['identity'], 'dev ino mode uid nlink size mtimeNs ctimeNs')
+        need(all(type(value) is str and re.fullmatch(r'0|[1-9][0-9]*', value) for value in row['identity'].values())
+             and row['identity']['size'] == str(row['bytes']))
+        parent_names = []; parent = Path(row['path']).parent
+        while str(parent) != '.':
+            parent_names.insert(0, str(parent)); parent = parent.parent
+        need(type(row['parents']) is list and [item['path'] for item in row['parents']] == parent_names)
+        for item in row['parents']:
+            ingest.exact(item, 'path identity'); ingest.exact(item['identity'], 'dev ino mode uid')
+            need(all(type(value) is str and re.fullmatch(r'0|[1-9][0-9]*', value) for value in item['identity'].values()))
+            if item['path'] in directories:
+                need(directories[item['path']] == item['identity'], UNKNOWN)
+            directories[item['path']] = item['identity']
+        need(row['capability'] in ('delivery', 'evidence'))
+        with artifact_open(ctx, row['path'], directories, writable=True) as (fd, before):
+            need(before.st_size == row['bytes'] and artifact_identity(before) == row['identity'], UNKNOWN); digest = hashlib.sha256(); chunks = []; count = 0
+            capture = row['path'] in ('snapshot.json', 'render-request.json', 'host-request.json', 'render-result.json') or re.fullmatch(r'command-[0-9]+\.json', row['path'])
+            if capture:
+                need(before.st_size <= ARTIFACT_LIMIT, UNKNOWN)
+            while True:
+                ingest.checkpoint(ctx['budget'], 'artifact-confirm-hash'); chunk = os.read(fd, 1024 * 1024)
+                if not chunk:
+                    break
+                digest.update(chunk); count += len(chunk); need(count <= row['bytes'], UNKNOWN)
+                if capture:
+                    chunks.append(chunk)
+            need(count == row['bytes'] and digest.hexdigest() == row['sha256'], UNKNOWN)
+            os.fsync(fd); ingest.checkpoint(ctx['budget'], 'artifact-content-fsync')
+            observed.append(row)
+            if capture:
+                documents[row['path']] = ingest.strict_json(b''.join(chunks))
+    paths = [row['path'] for row in files]
+    need(paths == sorted(set(paths), key=artifact_sort), UNKNOWN)
+    worker, snapshot, host, result = (documents[name] for name in ('render-request.json', 'snapshot.json', 'host-request.json', 'render-result.json'))
+    publication_binding(request['publicationBinding'], ctx['binding'], worker)
+    need(worker['snapshot'] == snapshot and {k: v for k, v in worker.items() if k != 'requestSha256'}
+         == {k: v for k, v in host.items() if k != 'requestSha256'}, UNKNOWN)
+    worker_pin = next(row for row in files if row['path'] == 'render-request.json')
+    need(worker_pin['sha256'] == ctx['binding']['worker']['request']['sha256'] and worker_pin['bytes'] == ctx['binding']['worker']['request']['bytes']
+         and result['snapshotId'] == snapshot['id'] and result['snapshotSha256'] == snapshot['sha256']
+         and result['requestSha256'] == worker['requestSha256'] and result['requestFileSha256'] == worker_pin['sha256']
+         and result['sourceSha256'] == worker['source']['sha256'], UNKNOWN)
+    expected = artifact_expected(Path(ctx['binding']['runRoot']), result); need(set(expected) == set(paths), UNKNOWN)
+    for row in files:
+        other = expected[row['path']]
+        need(row['capability'] == other['capability'] and (other['sha256'] is None or row['sha256'] == other['sha256'])
+             and (other['bytes'] is None or row['bytes'] == other['bytes']), UNKNOWN)
+    for index, command in enumerate(result['commands']):
+        need(documents['command-%02d.json' % (index + 1)] == command, UNKNOWN)
+    # Re-open exact paths under the still-held independent lock; no cleanup or new writer is dispatched.
+    for row in observed:
+        with artifact_open(ctx, row['path'], directories) as (fd, before):
+            need(artifact_identity(before) == row['identity'], UNKNOWN)
+    for name, identity in directories.items():
+        path = Path(ctx['binding']['runRoot']) / name; ingest.physical(str(path), directory=True)
+        fd = os.open(str(path), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            need(artifact_identity(os.fstat(fd), True) == identity == artifact_identity(path.lstat(), True), UNKNOWN); os.fsync(fd)
+        finally:
+            os.close(fd)
+    recheck(ctx); need('unknown.json' not in os.listdir(ctx['control']), UNKNOWN); os.fsync(ctx['root']); os.fsync(ctx['control'])
+    check_output_parents(ctx, request['outputParents'], sync=True)
+    result = {'protocolVersion': 2, 'status': 'ARTIFACTS_CONFIRMED', 'bindingSha256': ctx['bindingSha256'], 'readySha256': request['readySha256'],
+              'confirmationRequestSha256': request_sha, 'publicationBinding': request['publicationBinding'],
+              'root': artifact_identity(os.fstat(ctx['root']), True), 'tmp': artifact_identity(os.fstat(ctx['tmp']), True),
+              'control': artifact_identity(os.fstat(ctx['control']), True), 'lock': artifact_identity(os.fstat(ctx['lock'])),
+              'outputRoot': {'path': ctx['binding']['runRoot'], 'identity': artifact_identity(os.fstat(ctx['root']), True),
+                             'parents': request['outputParents']}, 'files': observed,
+              'directories': [{'path': name, 'identity': directories[name]} for name in sorted(directories, key=artifact_sort)],
+              'contentDurable': True, 'writerTree': 'NOT_PROVEN', 'scratchDisposition': 'RETAINED_NOT_PROVEN', 'scope': ARTIFACT_SCOPE}
+    ingest.checkpoint(ctx['budget'], 'artifact-proof'); write_leaf(ctx, 'artifacts-confirmed.json', result)
+    return result
+
+def validate(request, budget):
+    artifact_action = request.get('action') == 'confirm-artifacts'
+    ingest.exact(request, 'schemaVersion protocolVersion action binding execution readySha256'
+                 + (' publicationBinding files hostRecords outputParents' if artifact_action else ''))
+    need(request['schemaVersion'] == request['protocolVersion'] == (2 if artifact_action else VERSION)
+         and type(request['schemaVersion']) is int and type(request['protocolVersion']) is int
+         and request['action'] in ('launch', 'claim', 'confirm-artifacts'))
+    b = request['binding']
+    ingest.exact(b, 'runNonce operationId ownerKey uid runRoot root tmp control lock worker runtime implementation')
+    ingest.digest(b['runNonce']); need(type(b['uid']) is int and b['uid'] == os.geteuid())
+    for key in ('operationId', 'ownerKey'):
+        need(type(b[key]) is str and 0 < len(b[key]) <= 256 and all(ord(x) >= 32 for x in b[key]))
+    ingest.check_pins(b, budget)
+    worker = b['worker']; ingest.exact(worker, 'kind request')
+    need(worker['kind'] in ('settings', 'ingest'))
+    ref = worker['request']; ingest.exact(ref, 'path bytes sha256')
+    need(Path(ref['path']).parent == Path(b['runRoot']) and Path(ref['path']).name not in ('tmp', '.writer-control'))
+    need(ingest.hash_file(ref['path'], budget, 'writer-request') == ref)
+    raw = Path(ref['path']).read_bytes()
+    check_request(ref['path'], raw, worker['kind'], b)
+    data = ingest.strict_json(raw)
+    need(type(data.get('execution')) is dict and data['execution']['remainingTimeoutMs'] >= request['execution']['remainingTimeoutMs'])
+    if worker['kind'] == 'ingest':
+        need(data['implementation'] == b['implementation'] and data['runtime'] == b['runtime'])
+    else:
+        need(data['outputRoot'] == b['runRoot']
+             and data['snapshot']['ownerKey'] == b['ownerKey'] and data['snapshot']['operationId'] == b['operationId'])
+    if artifact_action:
+        publication_binding(request['publicationBinding'], b, data)
+    if request['action'] in ('claim', 'confirm-artifacts'):
+        ingest.digest(request['readySha256'])
+    else:
+        need(request['readySha256'] is None)
+    return b
+
+def main(argv, started):
+    global ACTIVE, AUDIT_INSTALLED
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    parser.add_argument('--request', required=True); parser.add_argument('--request-sha256', required=True)
+    parser.add_argument('--ready-fd', type=int)
+    args = parser.parse_args(argv); ran_worker = False; request_sha = None
+    try:
+        need(sys.version_info[:2] == (3, 9) and sys.flags.isolated and sys.dont_write_bytecode)
+        ingest.digest(args.request_sha256)
+        path = ingest.physical(args.request); need(path.stat().st_size <= ARTIFACT_LIMIT)
+        ref = ingest.hash_file(path, {'deadline': started + 120}, 'writer-bootstrap')
+        request_sha = ref['sha256']; need(request_sha == args.request_sha256)
+        raw = path.read_bytes(); need(hashlib.sha256(raw).hexdigest() == request_sha)
+        request = ingest.strict_json(raw); execution = request['execution']
+        need(len(raw) <= (ARTIFACT_LIMIT if request.get('action') == 'confirm-artifacts' else 1048576))
+        ingest.exact(execution, 'budgetMs remainingTimeoutMs')
+        ingest.integer(execution['budgetMs'], 1, 2700000); ingest.integer(execution['remainingTimeoutMs'], 1, execution['budgetMs'])
+        budget = {'started': started, 'deadline': started + execution['remainingTimeoutMs']/1000,
+                  'budgetMs': execution['budgetMs'], 'receivedRemainingTimeoutMs': execution['remainingTimeoutMs']}
+        b = validate(request, budget)
+        with opened(b, budget) as ctx:
+            if request['action'] == 'confirm-artifacts':
+                need(args.ready_fd is None)
+                result = confirm_artifacts(ctx, request, request_sha)
+                print(encode(result).decode('utf8')); return 0
+            if request['action'] == 'claim':
+                need(args.ready_fd is None)
+                result = claim_cleanup(ctx, request['readySha256'])
+                print(encode(result).decode('utf8')); return 0
+            marker, _ = read_leaf(ctx, 'state.json')
+            need('unknown.json' not in os.listdir(ctx['control']), UNKNOWN)
+            need(marker == {'protocolVersion': VERSION, 'bindingSha256': ctx['bindingSha256'], 'phase': 'PREPARED'}, UNKNOWN)
+            ready(ctx, args.ready_fd)
+            ACTIVE = ctx
+            if not AUDIT_INSTALLED:
+                sys.addaudithook(audit); AUDIT_INSTALLED = True
+            primary = None; secondary = None
+            try:
+                ingest.checkpoint(budget, 'writer-dispatch')
+                # In-process dispatch keeps the same FD through Python/Pillow writes.
+                sys.argv = [str(Path(__file__).with_name('draw.py')), b['worker']['kind'], '--request', b['worker']['request']['path']]
+                ran_worker = True
+                runpy.run_path(sys.argv[0], run_name='__main__')
+            except BaseException as error:
+                if not (isinstance(error, SystemExit) and (error.code is None
+                        or type(error.code) in (int, bool) and error.code == 0)):
+                    primary = error
+            finally:
+                try:
+                    phase, _ = read_leaf(ctx, 'state.json')
+                    if phase.get('phase') == 'READY' and 'unknown.json' not in os.listdir(ctx['control']):
+                        write_leaf(ctx, 'terminal.json', {'protocolVersion': VERSION, 'bindingSha256': ctx['bindingSha256'],
+                            'primaryType': type(primary).__name__ if primary else None,
+                            'primaryExitCode': primary.code if isinstance(primary, SystemExit) and type(primary.code) is int else None,
+                            'scratchDisposition': 'REQUIRES_SEPARATE_EXCLUSIVE_CLAIM'})
+                        state(ctx, 'TERMINAL')
+                    else:
+                        state(ctx, 'UNKNOWN', {'reason': 'SPAWN_OR_INHERITANCE_UNPROVEN'})
+                except BaseException as error:
+                    secondary = error
+                ACTIVE = None
+            if primary is not None:
+                if secondary is not None:
+                    primary.writerControlSecondary = type(secondary).__name__
+                raise primary
+            if secondary is not None:
+                raise secondary
+            return 0
+    except BaseException as error:
+        if ran_worker:
+            raise
+        code = str(error).split(':', 1)[0]
+        if code not in (INVALID, UNKNOWN, BUSY, 'RENDER_TIMEOUT'):
+            code = INVALID
+        print(encode({'protocolVersion': 2 if type(locals().get('request')) is dict and request.get('action') == 'confirm-artifacts' else VERSION, 'status': 'WRITER_CONTROL_FAILED',
+                      'requestSha256': request_sha, 'code': code, 'retryable': False,
+                      'scratchDisposition': 'RETAINED_NOT_PROVEN', 'failureType': type(error).__name__}).decode('utf8'))
+        return 2
+

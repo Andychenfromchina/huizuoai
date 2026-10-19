@@ -1,0 +1,104 @@
+{
+  "fixture_id": "20260826-dachen-ai-employee-delivery-s20-v1-incident",
+  "ocr": {
+    "status": "BLOCKED",
+    "sampling": {
+      "strategy": "incident_representative_frames_v1",
+      "required_frames": 5,
+      "sampled_frames": 5,
+      "coverage_complete": true
+    },
+    "samples": [
+      {
+        "sample_id": "f0.6",
+        "timestamp_ms": 600,
+        "frame_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "engine_results": [
+          {"engine_id": "fixture-ocr@1", "status": "PASS", "detections": [{"text": "AAI员工", "confidence": 0.95, "bbox": [120, 930, 260, 80]}]}
+        ]
+      },
+      {
+        "sample_id": "f4.6",
+        "timestamp_ms": 4600,
+        "frame_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+        "engine_results": [
+          {"engine_id": "fixture-ocr@1", "status": "PASS", "detections": [{"text": "接住任务", "confidence": 0.98, "bbox": [160, 930, 240, 80]}]}
+        ]
+      },
+      {
+        "sample_id": "f8.6",
+        "timestamp_ms": 8600,
+        "frame_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+        "engine_results": [
+          {"engine_id": "fixture-ocr@1", "status": "PASS", "detections": [{"text": "关键步骼有证据", "confidence": 0.9, "bbox": [80, 930, 420, 80]}]}
+        ]
+      },
+      {
+        "sample_id": "f10.6",
+        "timestamp_ms": 10600,
+        "frame_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+        "engine_results": [
+          {"engine_id": "fixture-ocr@1", "status": "PASS", "detections": [{"text": "能交售", "confidence": 0.96, "bbox": [180, 930, 220, 80]}]}
+        ]
+      },
+      {
+        "sample_id": "f12.6",
+        "timestamp_ms": 12600,
+        "frame_sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+        "engine_results": [
+          {"engine_id": "fixture-ocr@1", "status": "PASS", "detections": [{"text": "才叫AA员工", "confidence": 0.95, "bbox": [130, 930, 300, 80]}]}
+        ]
+      }
+    ],
+    "hits": [
+      {"sample_id": "f0.6", "timestamp_ms": 600, "text": "AAI员工", "confidence": 0.95, "classification": "READABLE_MODEL_TEXT"},
+      {"sample_id": "f4.6", "timestamp_ms": 4600, "text": "接住任务", "confidence": 0.98, "classification": "READABLE_MODEL_TEXT"},
+      {"sample_id": "f8.6", "timestamp_ms": 8600, "text": "关键步骼有证据", "confidence": 0.9, "classification": "READABLE_MODEL_TEXT"},
+      {"sample_id": "f10.6", "timestamp_ms": 10600, "text": "能交售", "confidence": 0.96, "classification": "READABLE_MODEL_TEXT"},
+      {"sample_id": "f12.6", "timestamp_ms": 12600, "text": "才叫AA员工", "confidence": 0.95, "classification": "READABLE_MODEL_TEXT"}
+    ],
+    "uncertainties": []
+  },
+  "asr": {
+    "status": "BLOCKED",
+    "coverage_complete": true,
+    "expected_line_count": 4,
+    "expected_lines_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "lines": [
+      {
+        "line_id": "L1",
+        "start_ms": 0,
+        "end_ms": 3000,
+        "expected_text": "AI员工，不是会聊天就够了。",
+        "engine_results": [{"engine_id": "fixture-asr-small@1", "status": "PASS", "transcript": "AI员工，不是会聊天就够了。", "confidence": 0.99}]
+      },
+      {
+        "line_id": "L2",
+        "start_ms": 3000,
+        "end_ms": 8000,
+        "expected_text": "它得懂你的规矩，接住任务，自己推进。",
+        "engine_results": [{"engine_id": "fixture-asr-small@1", "status": "PASS", "transcript": "它得懂你的规矩，接住任务，自己推进。", "confidence": 0.93}]
+      },
+      {
+        "line_id": "L3",
+        "start_ms": 8000,
+        "end_ms": 12000,
+        "expected_text": "关键步骤有证据，结果可以复核。",
+        "engine_results": [
+          {"engine_id": "fixture-asr-small@1", "status": "PASS", "transcript": "关键步骤有证据，结果可以负责。", "confidence": 0.85},
+          {"engine_id": "fixture-asr-medium@1", "status": "PASS", "transcript": "关键步骤有证据，结果可以负责。", "confidence": 0.85}
+        ]
+      },
+      {
+        "line_id": "L4",
+        "start_ms": 12000,
+        "end_ms": 15000,
+        "expected_text": "能交付，才叫AI员工。",
+        "engine_results": [{"engine_id": "fixture-asr-small@1", "status": "PASS", "transcript": "能交付，才叫AI员工。", "confidence": 0.99}]
+      }
+    ],
+    "ambiguities": [
+      {"line_id": "L3", "expected_text": "复核", "observed_text": "负责", "reason": "同音异义，ASR 无法消歧"}
+    ]
+  }
+}

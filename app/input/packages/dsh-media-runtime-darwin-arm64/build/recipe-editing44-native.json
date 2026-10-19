@@ -1,0 +1,185 @@
+{
+  "sourceArchive": {
+    "path": "/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/next-build-lgpl-runtime-skills-rollback-20261012-r1/sources/ffmpeg-8.0.3-huizuo-modified-source.tar.gz",
+    "bytes": 17477558,
+    "sha256": "96319c2706d19436f5d337f15c4f6981f35d10075a6fae65a425739559e0ff2b",
+    "mode": "0644"
+  },
+  "verifiedSourceFiles": 9893,
+  "sourceEdits": false,
+  "sourceInventory": {
+    "path": "/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/next-build-lgpl-runtime-skills-rollback-20261012-r1/inputs/SOURCE-PROVENANCE.json",
+    "bytes": 2151471,
+    "sha256": "7827dca36f25cbfe681c5943c8968cf914872ae4ec2b7b542ae34836c361d209",
+    "mode": "0444"
+  },
+  "configure": [
+    "--extra-version=huizuo.8-editing44-candidate",
+    "--prefix=/dsh-media-runtime",
+    "--arch=arm64",
+    "--target-os=darwin",
+    "--cc=/Library/Developer/CommandLineTools/usr/bin/clang",
+    "--cxx=/Library/Developer/CommandLineTools/usr/bin/clang++",
+    "--sysroot=/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk",
+    "--disable-everything",
+    "--disable-autodetect",
+    "--disable-doc",
+    "--disable-debug",
+    "--disable-shared",
+    "--enable-static",
+    "--disable-network",
+    "--disable-devices",
+    "--disable-avdevice",
+    "--disable-ffplay",
+    "--disable-gpl",
+    "--disable-nonfree",
+    "--disable-version3",
+    "--enable-ffmpeg",
+    "--enable-ffprobe",
+    "--enable-pthreads",
+    "--enable-zlib",
+    "--enable-videotoolbox",
+    "--enable-protocol=file,pipe,fd",
+    "--enable-demuxer=mov,wav,concat,image2,image2pipe,mp3,flac,ogg,matroska",
+    "--enable-decoder=h264,aac,pcm_s16le,png,mjpeg,mpeg4,hevc,mp3float,flac,opus,vorbis,vp8,vp9",
+    "--enable-parser=h264,aac,hevc,mpegaudio,flac,opus,vorbis,vp8,vp9",
+    "--enable-encoder=png,wrapped_avframe,pcm_s16le,aac,h264_videotoolbox,mpeg4,libopenh264,rawvideo,hevc_videotoolbox",
+    "--enable-muxer=image2,image2pipe,null,mov,mp4,wav,rawvideo,pcm_s16le",
+    "--enable-filter=select,scale,showinfo,format,aformat,aresample,null,anull,concat,setpts,asetpts,overlay,volume,amix,fade,afade,fps,trim,atrim,crop,transpose,hflip,vflip,rotate,colorlevels,curves,hue,colorchannelmixer,gblur,avgblur,loudnorm,ebur128,astats,alimiter,blackdetect,silencedetect,zscale,tonemap,colorspace,pad,ashowinfo,atempo",
+    "--extra-cflags=-mmacosx-version-min=13.0",
+    "--extra-ldflags=-mmacosx-version-min=13.0",
+    "--enable-bsf=h264_mp4toannexb",
+    "--enable-libopenh264",
+    "--pkg-config=../pkgconf",
+    "--pkg-config-flags=--static --dont-define-prefix",
+    "--enable-libzimg"
+  ],
+  "cwd": "/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T4-rc2-product-media-adoption-r1/editing44-native-signed65-20261015-r1/build/ffmpeg",
+  "source": "/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T4-rc2-product-media-adoption-r1/editing44-native-signed65-20261015-r1/build/ffmpeg-8.0.3-huizuo",
+  "environmentOverrides": {
+    "PKG_CONFIG_LIBDIR": "/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T4-rc2-product-media-adoption-r1/editing44-native-signed65-20261015-r1/build/stage/lib/pkgconfig",
+    "PKG_CONFIG_PATH": "",
+    "PKG_CONFIG_SYSROOT_DIR": "",
+    "SOURCE_DATE_EPOCH": "1781740800",
+    "MACOSX_DEPLOYMENT_TARGET": "13.0",
+    "SDKROOT": "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk",
+    "PYTHONDONTWRITEBYTECODE": "1"
+  },
+  "HOME": "/Users/andy",
+  "staticDependencyInputs": [
+    {
+      "path": "/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T4-rc2-product-media-adoption-r1/publishing-r2-build-20261013-r1/build/stage/OPENH264-LICENSE",
+      "bytes": 1295,
+      "sha256": "dd5c1c9668512530fa5a96e4c29ac4033d70a7eeb0eed7a42fddb6dd794ebdbb",
+      "mode": "0664"
+    },
+    {
+      "path": "/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T4-rc2-product-media-adoption-r1/publishing-r2-build-20261013-r1/build/stage/include/zimg.h",
+      "bytes": 26883,
+      "sha256": "a6ce51e4c3040e53b3ec7ad8511dec847ccccc0028e2ae3ab5273b735d2f3fde",
+      "mode": "0644"
+    },
+    {
+      "path": "/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T4-rc2-product-media-adoption-r1/publishing-r2-build-20261013-r1/build/stage/include/zimg++.hpp",
+      "bytes": 4895,
+      "sha256": "4703856efb7767cbb69fc70c5d441cd9f8e925a6197df890ac15788c30c45a6a",
+      "mode": "0644"
+    },
+    {
+      "path": "/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T4-rc2-product-media-adoption-r1/publishing-r2-build-20261013-r1/build/stage/include/wels/codec_ver.h",
+      "bytes": 420,
+      "sha256": "9a241e20b7c9221a5786cccd9eae3afed91afba3525b5b9b16c2101976516f94",
+      "mode": "0664"
+    },
+    {
+      "path": "/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T4-rc2-product-media-adoption-r1/publishing-r2-build-20261013-r1/build/stage/include/wels/codec_def.h",
+      "bytes": 7630,
+      "sha256": "f974d269b5935e8dc7265b8bfc02f60e5185b4d6165d30541d2758a4506f1979",
+      "mode": "0664"
+    },
+    {
+      "path": "/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T4-rc2-product-media-adoption-r1/publishing-r2-build-20261013-r1/build/stage/include/wels/codec_api.h",
+      "bytes": 21178,
+      "sha256": "21f29b20c24f7c7946f2e243d0bc2532fb3542f6c28af338209477e70d9036c9",
+      "mode": "0664"
+    },
+    {
+      "path": "/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T4-rc2-product-media-adoption-r1/publishing-r2-build-20261013-r1/build/stage/include/wels/codec_app_def.h",
+      "bytes": 33380,
+      "sha256": "a40581a24263866dca19911928f7bc4eb354ff78d9dd56dbf0f55fc4fd923726",
+      "mode": "0664"
+    },
+    {
+      "path": "/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T4-rc2-product-media-adoption-r1/publishing-r2-build-20261013-r1/build/stage/lib/libzimg.a",
+      "bytes": 602056,
+      "sha256": "dc6267cad8d126c2efa90bc9ee20fe118026cc22c0c6ec3518eb45c5acb8d1e5",
+      "mode": "0644"
+    },
+    {
+      "path": "/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T4-rc2-product-media-adoption-r1/publishing-r2-build-20261013-r1/build/stage/lib/libopenh264.a",
+      "bytes": 1593032,
+      "sha256": "48fa6051810359384d4c65a2225958a7e62498cad6baade01b0c3b6aa06ed4bc",
+      "mode": "0644"
+    },
+    {
+      "path": "/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T4-rc2-product-media-adoption-r1/publishing-r2-build-20261013-r1/build/stage/lib/pkgconfig/zimg.pc",
+      "bytes": 198,
+      "sha256": "0b788873693cad1d4f47acc1d772cb08ef30b34992a8b2afc6e877771d77095e",
+      "mode": "0644"
+    },
+    {
+      "path": "/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T4-rc2-product-media-adoption-r1/publishing-r2-build-20261013-r1/build/stage/lib/pkgconfig/openh264.pc",
+      "bytes": 320,
+      "sha256": "a64b476f9ef1d3eeeb81429804ad91ded5b709d1e9cba0efb03c7e5ed48fabff",
+      "mode": "0644"
+    }
+  ],
+  "buildTool": {
+    "path": "/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T4-rc2-product-media-adoption-r1/publishing-r2-build-20261013-r1/build/pkgconf",
+    "bytes": 182216,
+    "sha256": "01f1c6d240cfd9210f9d68bd79ce5272e607681b0d7e03d7ef112597017800c1",
+    "mode": "0755"
+  },
+  "newComponents": {
+    "--enable-demuxer=": [
+      "matroska"
+    ],
+    "--enable-decoder=": [
+      "vp8",
+      "vp9"
+    ],
+    "--enable-parser=": [
+      "vp8",
+      "vp9"
+    ],
+    "--enable-encoder=": [
+      "hevc_videotoolbox"
+    ],
+    "--enable-filter=": [
+      "atempo"
+    ]
+  },
+  "buildCommand": [
+    "make",
+    "-j4",
+    "ffmpeg",
+    "ffprobe"
+  ],
+  "buildEnvironmentOverrides": {
+    "SDKROOT": "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk",
+    "MACOSX_DEPLOYMENT_TARGET": "13.0"
+  },
+  "buildHistory": {
+    "configureExit": 0,
+    "firstMakeExit": 2,
+    "firstMakeCause": "SDKROOT was not carried into make; host bin2c could not find string.h",
+    "secondMakeExit": 0,
+    "sourceEdits": false
+  },
+  "sourceBuildCompanion": {
+    "path": "/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T4-rc2-product-media-adoption-r1/editing44-native-signed65-20261015-r1/native-source-build-materials.tar.gz",
+    "bytes": 79481286,
+    "sha256": "09f2f3cc290891cab9c71c74a39c320a66d2db4164ab6d74620dba53426bbaf1",
+    "mode": "0644"
+  }
+}

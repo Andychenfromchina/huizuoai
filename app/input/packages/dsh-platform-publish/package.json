@@ -1,0 +1,76 @@
+{
+  "name": "@baishang-ai/dsh-platform-publish",
+  "version": "0.8.150-hrc-a.1.rc2.1",
+  "private": true,
+  "description": "百商AI抖音、视频号、快手对话直发与单次执行适配器",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./contracts": "./lib/contracts.js",
+    "./publication-mode": "./lib/publication-mode.js",
+    "./executor": "./lib/executor.js",
+    "./gate": "./lib/gate.js",
+    "./ledger": "./lib/ledger.js",
+    "./publish-targets": "./lib/publish-targets.js",
+    "./local-edit-contracts": "./lib/local-edit-contracts.js",
+    "./local-edit-media-replay": "./lib/local-edit-media-replay.js",
+    "./local-edit-authority": "./lib/local-edit-authority.js",
+    "./local-edit-host-authority": "./lib/local-edit-host-authority.js",
+    "./local-edit-candidate-journal": "./lib/local-edit-candidate-journal.js",
+    "./local-edit-host-dispatch": "./lib/local-edit-host-dispatch.js",
+    "./local-edit-fixed-media-provider": "./lib/local-edit-fixed-media-provider.js",
+    "./local-edit-private-authority": "./lib/local-edit-private-authority.js",
+    "./local-edit-ready-registrar": "./lib/local-edit-ready-registrar.js",
+    "./local-edit-exact-two-platform-executor": "./lib/local-edit-exact-two-platform-executor.js",
+    "./local-edit-direct-target": "./lib/local-edit-direct-target.js",
+    "./local-edit-direct-two-platform-executor": "./lib/local-edit-direct-two-platform-executor.js",
+    "./local-edit-direct-execution-authority-port": "./lib/local-edit-direct-execution-authority-port.js",
+    "./direct-human-publisher": "./lib/direct-human-publisher.js",
+    "./compose-page-bindings": "./lib/compose-page-bindings.js",
+    "./tools": "./lib/tools.js",
+    "./adapters": "./lib/adapters/index.js",
+    "./package.json": "./package.json",
+    "./publish-intent": "./lib/publish-intent.js"
+  },
+  "files": [
+    "lib/**/*.js",
+    "selectors/**/*.json",
+    "README.md",
+    "cordis.patch.yml"
+  ],
+  "scripts": {
+    "check": "node --check lib/adapters/cdp-session.js && node --check lib/adapters/cover-dom-diagnostics.js && node --check lib/adapters/douyin.js && node --check lib/adapters/failure-bundle.js && node --check lib/adapters/file-selection-witness.js && node --check lib/adapters/index.js && node --check lib/adapters/kuaishou.js && node --check lib/adapters/preflight.js && node --check lib/adapters/selector-map.js && node --check lib/adapters/transcoded-source-proof.js && node --check lib/adapters/visibility.js && node --check lib/adapters/wechat-channels.js && node --check lib/adapters/wechat-mark-tag.js && node --check lib/adapters/wechat-schedule.js && node --check lib/chat-cancellation.js && node --check lib/compose-page-bindings.js && node --check lib/confirmation-route.js && node --check lib/contracts.js && node --check lib/deleted-draft-facts.js && node --check lib/deleted-published-reconciliation.js && node --check lib/direct-human-publisher.js && node --check lib/direct-identity-policy.js && node --check lib/executor.js && node --check lib/gate.js && node --check lib/index.js && node --check lib/intent-brand.js && node --check lib/ledger.js && node --check lib/local-edit-authority.js && node --check lib/local-edit-candidate-journal.js && node --check lib/local-edit-contracts.js && node --check lib/local-edit-direct-execution-authority-port.js && node --check lib/local-edit-direct-target.js && node --check lib/local-edit-direct-two-platform-executor.js && node --check lib/local-edit-exact-two-platform-executor.js && node --check lib/local-edit-fixed-binary-binding.js && node --check lib/local-edit-fixed-h264-worker.js && node --check lib/local-edit-fixed-media-provider.js && node --check lib/local-edit-fixed-process-runner.js && node --check lib/local-edit-host-authority.js && node --check lib/local-edit-host-dispatch.js && node --check lib/local-edit-media-replay.js && node --check lib/local-edit-private-authority.js && node --check lib/local-edit-ready-registrar.js && node --check lib/local-edit-secure-json.js && node --check lib/local-subtitle-revision.js && node --check lib/media-facts.js && node --check lib/media-runtime.js && node --check lib/platform-registry.js && node --check lib/publication-mode.js && node --check lib/publish-copy.js && node --check lib/publish-dialogue.js && node --check lib/publish-followup.js && node --check lib/publish-intent.js && node --check lib/publish-operation-lifecycle.js && node --check lib/publish-preflight.js && node --check lib/publish-session-authority.js && node --check lib/publish-targets.js && node --check lib/publish-task-dialogue-authority.js && node --check lib/real-footage-evidence.js && node --check lib/session-notify.js && node --check lib/tools.js && node --check lib/publish-consent.js && node --check lib/adapters/wechat-selectors.js && node --check lib/adapters/adapter-bundle.js && node --check lib/publish-task-state.js && node --check lib/adapters/adapter-steps.js && node --check lib/support-path.js",
+    "test": "node --test \"test/**/*.test.js\"",
+    "test:e2e": "node --test \"test/e2e/**/*.test.js\""
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "playwright-core": "1.62.1"
+  },
+  "optionalDependencies": {
+    "@baishang-ai/dsh-media-runtime-darwin-arm64": "0.1.4-ffmpeg8.0.3.publishing-candidate.1"
+  },
+  "license": "UNLICENSED",
+  "directories": {
+    "lib": "lib",
+    "test": "test"
+  },
+  "keywords": [],
+  "author": "",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.4",
+    "@deepseek-ai/dsh-agent": "0.1.7-rc.2",
+    "@deepseek-ai/dsh-session": "0.1.7-rc.2",
+    "@deepseek-ai/dsh-tools": "0.1.7-rc.2",
+    "@deepseek-ai/dsh-goal": "0.1.7-rc.2",
+    "@deepseek-ai/dsh-session-query": "0.1.7-rc.2"
+  }
+}

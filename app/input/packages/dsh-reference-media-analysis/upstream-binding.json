@@ -1,0 +1,64 @@
+{
+  "schema_version": "embedded-consumer-binding.v1",
+  "original": {
+    "status": "REUSED_FIXED_SOURCE_NOT_A_SECOND_RUNTIME",
+    "upstream_package": "@baishang-ai/dsh-platform-publish",
+    "observed_source_version": "0.8.83",
+    "files": [
+      {
+        "source": "extensions/baishang-platform-publish/lib/local-edit-fixed-process-runner.js",
+        "target": "lib/reused/local-edit-fixed-process-runner.js",
+        "sha256": "1dc387314bbf40fd7d565be25b02bf81d9ec90d674c2e658aa9fbdb3d89119ff"
+      },
+      {
+        "source": "extensions/baishang-platform-publish/lib/local-edit-fixed-binary-binding.js",
+        "target": "lib/reused/local-edit-fixed-binary-binding.js",
+        "sha256": "ae950eb7608b69542cf0d770ce965b2177d0492422ecbdbba1d73d5eef7fae9f"
+      }
+    ],
+    "reason": "Private upstream modules have no package exports. Exact byte reuse keeps this candidate independent of concurrent publish-package updates. Do not edit the reused modules; rebind a reviewed upstream source revision.",
+    "binary_distribution": false,
+    "production_eligibility": "UNVERIFIED",
+    "os_dependency": "Darwin private-copy cleanup and Apple /usr/bin/python3 FD rewind; existing pinned dependency, not FFmpeg M0-M6 acceptance."
+  },
+  "changes": "Candidate cancellation propagation and shared awaited process lifecycle; native helper/runtime binary bytes unchanged. Based on frozen T6 B2 source input; not an adopted upstream release. D2 Host integration adds a Host-selected canonical mode0700 private-copy root; existing defaults and lifecycle remain unchanged. Software runtime is a separately pinned candidate.",
+  "files": [
+    {
+      "target": "lib/reused/local-edit-fixed-binary-binding.js",
+      "sha256": "206dd4a63cbfbfb11767d6f25f2bdbad47938554e460659e0e60533cfc513aed"
+    },
+    {
+      "target": "lib/reused/local-edit-fixed-process-runner.js",
+      "sha256": "f659394bfbca167bc4a1b2a2ab13dba0d0717b641ab7cd78529c4f920c36828f"
+    },
+    {
+      "target": "lib/reused/local-edit-process-lifecycle.js",
+      "sha256": "e27ebf955fe252ee67d3b8a48d2a5c2802570a962933044a21f8757748d1c1bf"
+    }
+  ],
+  "priorEmbeddedFiles": [
+    {
+      "target": "lib/reused/local-edit-fixed-binary-binding.js",
+      "sha256": "b7e70d46f9bab80cb7eac9e30bd546da1280e035b4cf10d31f406b43752eda3e"
+    },
+    {
+      "target": "lib/reused/local-edit-fixed-process-runner.js",
+      "sha256": "09bd895a49347734462a5e87082f241885b06c4c2e37bcf110e6d2201862b054"
+    }
+  ],
+  "candidateStatus": "CANDIDATE_REVIEW_REQUIRED_NOT_INSTALLED",
+  "priorHostIntegrationFiles": [
+    {
+      "target": "lib/reused/local-edit-fixed-binary-binding.js",
+      "sha256": "39d6f2ef32cf594d7ff353280d895d86ef6d05aab7cf0cba6c16e8549042dda8"
+    },
+    {
+      "target": "lib/reused/local-edit-fixed-process-runner.js",
+      "sha256": "f659394bfbca167bc4a1b2a2ab13dba0d0717b641ab7cd78529c4f920c36828f"
+    },
+    {
+      "target": "lib/reused/local-edit-process-lifecycle.js",
+      "sha256": "e27ebf955fe252ee67d3b8a48d2a5c2802570a962933044a21f8757748d1c1bf"
+    }
+  ]
+}

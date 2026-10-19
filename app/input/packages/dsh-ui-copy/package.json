@@ -1,0 +1,57 @@
+{
+  "name": "@baishang-ai/dsh-ui-copy",
+  "version": "0.2.29-hrc-beta.2.chrome.1",
+  "private": true,
+  "description": "百商AI员工预设界面文案、本地素材设置与新媒体员工记忆桥",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json",
+    "./local-materials": "./lib/local-materials.js"
+  },
+  "files": [
+    "lib/**/*.js",
+    "browser-extension/**",
+    "README.md"
+  ],
+  "scripts": {
+    "check": "node --check lib/index.js && node --check lib/client.js && node --check lib/poststart-command.js && node --check lib/poststart-lock.js && node --check lib/poststart-scopes.js && node --check lib/browser-extension.js && node --check lib/extension-setup.js && node --check lib/poststart-auth.js && node --check lib/poststart-auth-cdp.js && node --check lib/local-materials.js",
+    "test": "node --experimental-vm-modules --test test/*.test.js test/*.test.mjs"
+  },
+  "dsh": {
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-agent-preset",
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "^3.18.1"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-settings": "0.1.7-rc.2",
+    "@deepseek-ai/dsh-subagent": "0.1.7-rc.2",
+    "ws": "8.21.0",
+    "@deepseek-ai/cordis": "4.0.4",
+    "@deepseek-ai/dsh-agent-preset-registry": "0.1.7-rc.2"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-subagent": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-agent-preset-registry": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "license": "UNLICENSED"
+}

@@ -1,0 +1,1006 @@
+{
+  "schema": "huizuo-selector-map.v1",
+  "platform": "douyin",
+  "version": "douyin.v1",
+  "updated": "2026-10-13",
+  "source": "recorded pages of 2026-10-13 (test/e2e/fixtures/douyin) and the round 1 adapter selectors",
+  "steps": {
+    "preflight": {
+      "landmarks": [
+        {
+          "any": [
+            "account_name",
+            "account_id",
+            "login_prompt"
+          ]
+        }
+      ],
+      "targets": {
+        "account_name": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"account-trigger-\"] [class*=\"name-\"]"
+            },
+            {
+              "kind": "hashed_class",
+              "css": ".account-trigger-aErEPn .name-_lSSDc"
+            }
+          ],
+          "description": "creator home header: the account's display name"
+        },
+        "account_id": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text_regex": "^抖音号\\s*[:：]"
+            },
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"unique_id-\"]"
+            }
+          ],
+          "description": "抖音号：<id> line"
+        },
+        "login_prompt": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text_regex": "^(扫码登录|验证码登录|手机号登录|密码登录|请登录)$"
+            }
+          ],
+          "description": "logged-out page"
+        },
+        "operator_block": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text_regex": "暂无发布权限|无发布权限|没有发布权限|不是该账号运营者|权限不足"
+            }
+          ],
+          "description": "account without publish permission"
+        },
+        "publish_entry": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text_regex": "^(发布高清视频|作品发布|发布视频)$"
+            }
+          ],
+          "description": "a publish entry shown to an account that may publish"
+        }
+      }
+    },
+    "upload": {
+      "landmarks": [
+        "video_input"
+      ],
+      "blockers": [
+        "login_prompt"
+      ],
+      "targets": {
+        "video_input": {
+          "strategies": [
+            {
+              "kind": "attr",
+              "css": "input[type=\"file\"][accept*=\"video\" i], input[type=\"file\"][accept*=\".mp4\" i], input[type=\"file\"][accept*=\".mov\" i], input[type=\"file\"][accept*=\".m4v\" i], input[type=\"file\"][accept*=\".avi\" i], input[type=\"file\"][accept*=\".webm\" i], input[type=\"file\"][accept*=\".mpeg\" i], input[type=\"file\"][accept*=\".mpg\" i]"
+            }
+          ],
+          "visible": false,
+          "description": "the video file input (hidden)"
+        },
+        "upload_button": {
+          "strategies": [
+            {
+              "kind": "role",
+              "role": "button",
+              "name": "上传视频"
+            },
+            {
+              "kind": "text",
+              "text": "上传视频"
+            }
+          ],
+          "description": "上传视频 button"
+        },
+        "draft_prompt": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text_regex": "^你还有上次未发布的视频，是否继续编辑[？?]$"
+            }
+          ],
+          "description": "old unpublished draft prompt"
+        },
+        "draft_continue": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text": "继续编辑"
+            }
+          ],
+          "description": "prompt: continue the old draft"
+        },
+        "draft_abandon": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text": "放弃"
+            }
+          ],
+          "description": "prompt: abandon the old draft"
+        },
+        "login_prompt": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text_regex": "^(扫码登录|验证码登录|手机号登录|请登录)$"
+            }
+          ]
+        }
+      }
+    },
+    "compose": {
+      "landmarks": [
+        "title_input",
+        "caption_editor"
+      ],
+      "blockers": [
+        "login_prompt"
+      ],
+      "targets": {
+        "title_input": {
+          "strategies": [
+            {
+              "kind": "role",
+              "role": "textbox",
+              "name": "填写作品标题，为作品获得更多流量"
+            },
+            {
+              "kind": "attr",
+              "css": "input[placeholder=\"填写作品标题，为作品获得更多流量\"]"
+            },
+            {
+              "kind": "attr",
+              "css": "input[placeholder*=\"作品标题\"]"
+            }
+          ],
+          "description": "作品标题 (now inside the 作品描述 box, x/30)"
+        },
+        "caption_editor": {
+          "strategies": [
+            {
+              "kind": "attr",
+              "css": "[data-slate-editor=\"true\"][contenteditable=\"true\"]"
+            },
+            {
+              "kind": "attr",
+              "css": "[contenteditable=\"true\"]"
+            }
+          ],
+          "description": "作品描述 rich-text editor"
+        },
+        "basic_info_heading": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text_regex": "^基[础本]信息$"
+            }
+          ],
+          "description": "static heading clicked to blur the caption"
+        },
+        "cover_tip": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text_regex": "^(竖封面\\s*3\\s*[:：]\\s*4|横封面\\s*4\\s*[:：]\\s*3)$"
+            },
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"cover-tip-\"]"
+            },
+            {
+              "kind": "hashed_class",
+              "css": ".cover-tip-YkBvmu"
+            }
+          ],
+          "visible": false,
+          "description": "the ratio label under each cover card"
+        },
+        "cover_tip_portrait": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text_regex": "^竖封面\\s*3\\s*[:：]\\s*4$"
+            },
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"cover-tip-\"]",
+              "filter_text": "^竖封面\\s*3\\s*[:：]\\s*4$"
+            }
+          ],
+          "description": "竖封面3:4 label"
+        },
+        "cover_card": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text_regex": "^(竖封面\\s*3\\s*[:：]\\s*4|横封面\\s*4\\s*[:：]\\s*3)$",
+              "closest": "[class*=\"coverControl-\"]"
+            },
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"coverControl-\"]"
+            }
+          ],
+          "visible": false,
+          "description": "a cover card (owner of label and preview)"
+        },
+        "cover_card_portrait": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text_regex": "^竖封面\\s*3\\s*[:：]\\s*4$",
+              "closest": "[class*=\"coverControl-\"]"
+            },
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"coverControl-\"]",
+              "filter_text": "竖封面"
+            }
+          ],
+          "description": "竖封面 card"
+        },
+        "cover_region": {
+          "strategies": [
+            {
+              "kind": "attr",
+              "css": "[data-e2e*=\"cover\"],[data-testid*=\"cover\"]"
+            },
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"cover\"],[data-e2e*=\"cover\"],[data-testid*=\"cover\"]"
+            }
+          ],
+          "visible": false,
+          "description": "cover preview candidates on the main form"
+        },
+        "choose_cover_label": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text": "选择封面"
+            }
+          ],
+          "description": "选择封面 on an empty cover card"
+        },
+        "cover_quality": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text_regex": "封面效果检测通过|封面检测通过|横\\/竖双封面缺失|横封面缺失|竖封面缺失|封面检测中"
+            }
+          ],
+          "description": "cover check result"
+        },
+        "visibility_title": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text": "谁可以看"
+            }
+          ],
+          "description": "谁可以看 row title"
+        },
+        "visibility_public": {
+          "strategies": [
+            {
+              "kind": "attr",
+              "css": "label[data-checked]",
+              "filter_text": "^公开$"
+            },
+            {
+              "kind": "text",
+              "text": "公开",
+              "tag": "label"
+            },
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"radio-\"]",
+              "filter_text": "^公开$"
+            }
+          ],
+          "description": "谁可以看: 公开"
+        },
+        "visibility_friends": {
+          "strategies": [
+            {
+              "kind": "attr",
+              "css": "label[data-checked]",
+              "filter_text": "^好友可见$"
+            },
+            {
+              "kind": "text",
+              "text": "好友可见",
+              "tag": "label"
+            },
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"radio-\"]",
+              "filter_text": "^好友可见$"
+            }
+          ],
+          "description": "谁可以看: 好友可见"
+        },
+        "visibility_only_self": {
+          "strategies": [
+            {
+              "kind": "attr",
+              "css": "label[data-checked]",
+              "filter_text": "^仅自己可见$"
+            },
+            {
+              "kind": "text",
+              "text": "仅自己可见",
+              "tag": "label"
+            },
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"radio-\"]",
+              "filter_text": "^仅自己可见$"
+            }
+          ],
+          "description": "谁可以看: 仅自己可见"
+        },
+        "ai_declaration_entry": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text": "请选择自主声明"
+            },
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"selectText-\"]",
+              "filter_text": "自主声明"
+            }
+          ],
+          "description": "自主声明 picker"
+        },
+        "publish_button": {
+          "strategies": [
+            {
+              "kind": "role",
+              "role": "button",
+              "name": "发布"
+            },
+            {
+              "kind": "text",
+              "text": "发布",
+              "tag": "button"
+            },
+            {
+              "kind": "partial_class",
+              "css": ".content-confirm-container button, [class*=\"content-confirm-container-\"] button, .content-confirm-container [role=\"button\"], .footer-actions button, .submit-actions button, button[type=\"submit\"], [class*=\"footer\"] button, [class*=\"submit\"] button",
+              "filter_text": "^\\s*发布\\s*$"
+            }
+          ],
+          "description": "发布 (the final submit control)"
+        },
+        "save_and_leave": {
+          "strategies": [
+            {
+              "kind": "role",
+              "role": "button",
+              "name": "暂存离开"
+            },
+            {
+              "kind": "text",
+              "text": "暂存离开"
+            }
+          ],
+          "description": "暂存离开"
+        },
+        "video_preview_tab": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text": "预览视频"
+            },
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"tabItem-\"]",
+              "filter_text": "^预览视频$"
+            }
+          ],
+          "description": "预览视频 tab"
+        },
+        "login_prompt": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text_regex": "^(扫码登录|验证码登录|手机号登录|请登录)$"
+            }
+          ]
+        },
+        "ai_declaration_value": {
+          "strategies": [
+            {
+              "kind": "label",
+              "label": "自主声明",
+              "control": "[class*=\"selectText-\"]"
+            },
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"selectBox-\"] [class*=\"selectText-\"]"
+            }
+          ],
+          "description": "自主声明 field: the chosen declaration shown after 确定 (e.g. 内容由AI生成)"
+        },
+        "cover_preview_candidates": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"cover\"],[data-e2e*=\"cover\"],[data-testid*=\"cover\"]"
+            }
+          ],
+          "visible": false,
+          "description": "cover preview census: every cover-classed or cover-marked node (round 5: was a literal in composeCoverPreviewSnapshot)"
+        },
+        "cover_tip_any": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"cover-tip-\"]"
+            }
+          ],
+          "visible": false,
+          "description": "every cover-tip ratio label by class prefix, unfiltered (round 5: in-page census in the cover card reads)"
+        },
+        "aigc_controls": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": "label, [role=\"checkbox\"], [role=\"radio\"], button, [class*=\"declaration\"], [class*=\"aigc\"]"
+            }
+          ],
+          "visible": false,
+          "description": "AIGC declaration click candidates (selectorCandidates) and the in-page disclosure census"
+        },
+        "dialog_confirm_buttons": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": "[role=\"dialog\"] button, [class*=\"dialog\"] button, [class*=\"modal\"] button"
+            }
+          ],
+          "visible": false,
+          "description": "确定 candidates inside a declaration dialog (selectorCandidates)"
+        },
+        "cover_dom_controls": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": "button,[role=\"button\"],[role=\"tab\"],[class*=\"tab\"],[class*=\"cover\"],[class*=\"publish\"],[class*=\"submit\"],span,div,a,input[type=\"button\"],input[type=\"submit\"]"
+            }
+          ],
+          "visible": false,
+          "description": "cover DOM diagnostics (read-only inventory): candidate controls; same CSS in the kuaishou map (cover-dom-diagnostics.js)"
+        }
+      }
+    },
+    "cover_editor": {
+      "landmarks": [
+        "dialog",
+        "upload_region"
+      ],
+      "targets": {
+        "dialog": {
+          "strategies": [
+            {
+              "kind": "role",
+              "role": "dialog"
+            },
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"modal\"],[class*=\"dialog\"]"
+            }
+          ],
+          "description": "cover editor modal"
+        },
+        "upload_region": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text": "上传封面",
+              "closest": "[class*=\"upload-\"]:has(> .semi-upload)"
+            },
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"selectArea-\"] [class*=\"upload-\"]:has(> .semi-upload)"
+            },
+            {
+              "kind": "hashed_class",
+              "css": ".selectArea-BCIYQD .upload-ZOJTUA"
+            }
+          ],
+          "description": "the 上传封面 region (one per active role)"
+        },
+        "upload_tile": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text": "上传封面",
+              "closest": "[class*=\"upload-tips-\"]"
+            },
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"selectArea-\"] [class*=\"upload-tips-\"]"
+            },
+            {
+              "kind": "hashed_class",
+              "css": ".selectArea-BCIYQD .upload-ZOJTUA .upload-tips-KomyJM"
+            }
+          ],
+          "description": "the 上传封面 tile inside the region"
+        },
+        "image_input": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": "input.semi-upload-hidden-input[type=\"file\"]",
+              "within": "upload_region"
+            },
+            {
+              "kind": "hashed_class",
+              "css": ".selectArea-BCIYQD .upload-ZOJTUA input.semi-upload-hidden-input[type=\"file\"]"
+            }
+          ],
+          "visible": false,
+          "description": "image input of the active role"
+        },
+        "editor_wrap": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"wrap-\"]:has([class*=\"selectArea-\"])"
+            },
+            {
+              "kind": "hashed_class",
+              "css": ".wrap-qrLdpF"
+            }
+          ],
+          "description": "editor canvas wrapper"
+        },
+        "tab_portrait": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text": "设置竖封面",
+              "closest": "[class*=\"step-\"]"
+            }
+          ],
+          "description": "top tab 设置竖封面"
+        },
+        "tab_landscape": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text": "设置横封面",
+              "closest": "[class*=\"step-\"]"
+            }
+          ],
+          "description": "top tab 设置横封面"
+        },
+        "role_tab_leaf": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text_regex": "^设置[竖横]封面$",
+              "tag": "div,span,button,[role=\"tab\"]"
+            }
+          ],
+          "description": "tab leaves (both roles, top and bottom)"
+        },
+        "next_role_button": {
+          "strategies": [
+            {
+              "kind": "role",
+              "role": "button",
+              "name_regex": "^设置[竖横]封面$"
+            }
+          ],
+          "description": "bottom 设置横封面 / 设置竖封面 button"
+        },
+        "done_button": {
+          "strategies": [
+            {
+              "kind": "role",
+              "role": "button",
+              "name": "完成"
+            },
+            {
+              "kind": "text",
+              "text": "完成",
+              "tag": "button"
+            }
+          ],
+          "description": "完成"
+        },
+        "close_button": {
+          "strategies": [
+            {
+              "kind": "attr",
+              "css": "button[aria-label=\"关闭\"],button[aria-label=\"Close\"]"
+            },
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"close\" i]"
+            }
+          ],
+          "description": "close X of the editor"
+        },
+        "cover_check": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text": "封面检测"
+            }
+          ],
+          "description": "封面检测 (opens a check, not a write)"
+        },
+        "cover_modal": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": "[role=\"dialog\"],[class*=\"modal\"],[class*=\"dialog\"]"
+            }
+          ],
+          "visible": false,
+          "description": "the cover modal an input belongs to (closest), for the sealed file binding"
+        },
+        "role_controls": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": "[role=\"tab\"],button,[aria-selected],[aria-current],[data-state],[class*=\"tab\"]"
+            }
+          ],
+          "visible": false,
+          "description": "tab-like controls inside the cover modal whose text names the active role"
+        },
+        "role_headers": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": "h1,h2,h3,[class*=\"modal-title\"],[class*=\"dialog-title\"],[class*=\"header-title\"]"
+            }
+          ],
+          "visible": false,
+          "description": "modal headers naming the active role when no tab is marked active"
+        },
+        "semi_upload_input": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": "input.semi-upload-hidden-input[type=\"file\"]"
+            }
+          ],
+          "visible": false,
+          "description": "the Semi upload hidden file input inside one 上传封面 region"
+        }
+      }
+    },
+    "management": {
+      "landmarks": [
+        {
+          "any": [
+            "list_root",
+            "row",
+            "empty_state",
+            "login_prompt"
+          ]
+        }
+      ],
+      "targets": {
+        "list_root": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"manage-v2-list-\"]"
+            }
+          ],
+          "description": "works list shell (v2)"
+        },
+        "list_body": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"content-body-\"]"
+            }
+          ],
+          "description": "works list body"
+        },
+        "row": {
+          "strategies": [
+            {
+              "kind": "attr",
+              "css": "[data-e2e*=\"content-item\"]"
+            },
+            {
+              "kind": "attr",
+              "css": "table tbody tr"
+            },
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"video-card-v2-\"]"
+            },
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"content-card\"], [class*=\"work-card\"], [class*=\"video-card\"], [class*=\"itemContainer\"]"
+            }
+          ],
+          "visible": false,
+          "description": "one work row"
+        },
+        "row_title": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": "[class^=\"info-title-text-\"], [class*=\" info-title-text-\"]"
+            },
+            {
+              "kind": "partial_class",
+              "css": "h1,h2,h3,h4,[class*=\"title\"],[class*=\"name\"]"
+            }
+          ],
+          "description": "row title"
+        },
+        "row_status": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": "[class^=\"info-status-\"], [class*=\" info-status-\"]"
+            }
+          ],
+          "description": "row status (已发布/审核中/仅自己可见…)"
+        },
+        "row_time": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": "[class^=\"info-time-\"], [class*=\" info-time-\"]"
+            }
+          ],
+          "description": "row time"
+        },
+        "row_permission_action": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text": "设置权限"
+            }
+          ],
+          "description": "设置权限 on a row"
+        },
+        "empty_state": {
+          "strategies": [
+            {
+              "kind": "attr",
+              "css": "[data-e2e*=\"empty\"],[data-testid*=\"empty\"]"
+            },
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"content-list\"] [class*=\"empty\"], [class*=\"work-list\"] [class*=\"empty\"], [class*=\"manage-list\"] [class*=\"empty\"], [class*=\"contentList\"] [class*=\"empty\"], [class*=\"workList\"] [class*=\"empty\"]"
+            }
+          ],
+          "description": "empty list"
+        },
+        "page_error": {
+          "strategies": [
+            {
+              "kind": "attr",
+              "css": "[data-e2e*=\"page-error\"],[data-testid*=\"page-error\"]"
+            },
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"page-error\"],[class*=\"error-page\"]"
+            }
+          ],
+          "description": "page error"
+        },
+        "login_prompt": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text_regex": "^(扫码登录|验证码登录|手机号登录|请登录)$"
+            }
+          ]
+        },
+        "row_privacy_mark": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"private-mark-\"]"
+            }
+          ],
+          "description": "the 私密 mark on an only-me row's cover (round 2, recorded 13 Oct 2026)"
+        },
+        "row_v1": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": "[data-e2e*=\"content-item\"], [class*=\"content-card\"], [class*=\"work-card\"], [class*=\"video-card\"], [class*=\"itemContainer\"], [class*=\"video-item\"], [class*=\"article-item\"], [class*=\"manage-item\"], table tbody tr, [role=\"row\"]",
+              "note": "older list layout; one list so the reader keeps round 1's order (each selector is tried in turn)"
+            }
+          ],
+          "visible": false,
+          "description": "one work row on the older (non-v2) list layout"
+        },
+        "row_description_v1": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"desc\"], [class*=\"description\"], [class*=\"content\"]"
+            }
+          ],
+          "description": "row description on the older list layout"
+        },
+        "row_delete_action": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text": "删除作品"
+            }
+          ],
+          "description": "删除作品 on a row (canary self-cleanup only, own test post)"
+        },
+        "delete_confirm_dialog": {
+          "strategies": [
+            {
+              "kind": "attr",
+              "css": "[role=\"dialog\"], [aria-modal=\"true\"]",
+              "filter_text": "删除|移除"
+            },
+            {
+              "kind": "partial_class",
+              "css": ".el-message-box, .el-dialog, .el-popover, .semi-modal-content, .semi-modal, .ant-modal-content, .ant-modal, .ant-popover, .cp-dialog, .weui-desktop-dialog",
+              "filter_text": "删除|移除"
+            }
+          ],
+          "description": "delete confirmation (canary self-cleanup; the innermost visible one that mentions 删除 or 移除)"
+        },
+        "delete_confirm_button": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text_regex": "^(确定|确认|删除)$"
+            }
+          ],
+          "description": "confirm in the delete dialog (canary self-cleanup)"
+        },
+        "search_input": {
+          "strategies": [
+            {
+              "kind": "attr",
+              "css": "input[placeholder=\"搜索作品\"]"
+            }
+          ],
+          "visible": false,
+          "description": "作品管理 search box"
+        },
+        "list_scroll": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"list-scroll-\"]"
+            }
+          ],
+          "visible": false,
+          "description": "the scroll container inside the v2 list shell"
+        },
+        "row_v2_card": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"video-card-v2-\"]"
+            }
+          ],
+          "visible": false,
+          "description": "v2 list rows (same CSS as row[2]; for in-page code that reads the target as written)"
+        },
+        "row_fallbacks": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": "[data-e2e*=\"content-item\"],[class*=\"content-card\"],[class*=\"work-card\"],[class*=\"video-card\"],[class*=\"itemContainer\"],table tbody tr"
+            }
+          ],
+          "visible": false,
+          "description": "older list layout: row selectors tried one by one, first with a visible match wins"
+        },
+        "row_title_fallback": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": "h1,h2,h3,h4,[class*=\"title\"],[class*=\"name\"]"
+            }
+          ],
+          "visible": false,
+          "description": "older list layout: a row's title node (same CSS as row_title[1])"
+        },
+        "row_description_fallback": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"desc\"],[class*=\"description\"],[class*=\"content\"]"
+            }
+          ],
+          "visible": false,
+          "description": "older list layout: a row's description node"
+        },
+        "row_private_mark_any": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"private-mark\"]"
+            }
+          ],
+          "visible": false,
+          "description": "a row's 私密 mark by class prefix (older reader)"
+        },
+        "row_cover_thumb": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"cover\"],[class*=\"thumb\"]"
+            }
+          ],
+          "visible": false,
+          "description": "a row's cover or thumbnail nodes (background-image source)"
+        },
+        "total_count": {
+          "strategies": [
+            {
+              "kind": "attr",
+              "css": "[data-e2e=\"all-work-count\"],[data-testid=\"all-work-count\"],[data-e2e=\"total-work-count\"],[data-testid=\"total-work-count\"]"
+            },
+            {
+              "kind": "partial_class",
+              "css": "[class^=\"manage-v2-content-tabs-\"] > button,[class*=\" manage-v2-content-tabs-\"] > button,[class^=\"manage-v2-title-\"], [class*=\" manage-v2-title-\"],[class^=\"manage-v2-header-\"] [class^=\"total-work-count-\"],[class^=\"manage-v2-header-\"] [class*=\" total-work-count-\"],[class*=\" manage-v2-header-\"] [class^=\"total-work-count-\"],[class*=\" manage-v2-header-\"] [class*=\" total-work-count-\"]"
+            }
+          ],
+          "visible": false,
+          "description": "the 全部作品 total-count candidates"
+        },
+        "empty_candidates": {
+          "strategies": [
+            {
+              "kind": "attr",
+              "css": "[data-e2e*=\"content-empty\"],[data-e2e*=\"work-empty\"],[data-e2e*=\"empty\"],[data-testid*=\"empty\"],[role=\"status\"]"
+            },
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"content-list\"] [class*=\"empty\"],[class*=\"work-list\"] [class*=\"empty\"],[class*=\"manage-list\"] [class*=\"empty\"],[class*=\"contentList\"] [class*=\"empty\"],[class*=\"workList\"] [class*=\"empty\"]"
+            }
+          ],
+          "visible": false,
+          "description": "empty-state candidates of the list (checked further for an exact empty marker)"
+        },
+        "list_containers": {
+          "strategies": [
+            {
+              "kind": "attr",
+              "css": "[data-e2e*=\"content-list\"],[data-e2e*=\"work-list\"],[data-e2e*=\"video-list\"],[data-e2e*=\"post-list\"],[data-e2e*=\"manage-list\"],[data-testid*=\"content-list\"],[data-testid*=\"work-list\"],[data-testid*=\"video-list\"],[data-testid*=\"post-list\"],[data-testid*=\"manage-list\"]"
+            },
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"content-list\"],[class*=\"work-list\"],[class*=\"video-list\"],[class*=\"post-list\"],[class*=\"manage-list\"],[class*=\"contentList\"],[class*=\"workList\"],[class*=\"manageList\"],table tbody,[role=\"rowgroup\"]"
+            }
+          ],
+          "visible": false,
+          "description": "list-container candidates of the older layout (checked further for an exact list marker)"
+        }
+      }
+    }
+  }
+}

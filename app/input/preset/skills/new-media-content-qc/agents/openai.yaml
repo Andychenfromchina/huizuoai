@@ -1,0 +1,4 @@
+interface:
+  display_name: "新媒体内容质检"
+  short_description: "核验事实、资产哈希、成片、封面、文案和交付完整性并给出阻断结论"
+  default_prompt: "使用 $new-media-content-qc 检查内容包事实、哈希、解码、音频、ASR、成片、封面、文案与视觉质量并给出通过或阻断。"

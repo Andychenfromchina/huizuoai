@@ -1,0 +1,41 @@
+{
+  "fixture_id": "20260826-dachen-ai-employee-delivery-s20-v1-two-engine-asr",
+  "locked_lines": [
+    {
+      "line_id": "L1",
+      "start_ms": 0,
+      "end_ms": 3000,
+      "expected_text": "AI员工，不是会聊天就够了。"
+    },
+    {
+      "line_id": "L2",
+      "start_ms": 3000,
+      "end_ms": 8000,
+      "expected_text": "它得懂你的规矩，接住任务，自己推进。"
+    },
+    {
+      "line_id": "L3",
+      "start_ms": 8000,
+      "end_ms": 12000,
+      "expected_text": "关键步骤有证据，结果可以复核。"
+    },
+    {
+      "line_id": "L4",
+      "start_ms": 12000,
+      "end_ms": 15000,
+      "expected_text": "能交付，才叫AI员工。"
+    }
+  ],
+  "small_transcripts": [
+    "AI員工，不是會聊天就夠了。",
+    "它得懂你的規矩，接住任務，自己推進。",
+    "關鍵步驟有證據，結果可以負責。",
+    "能交付，才叫AI員工。"
+  ],
+  "medium_transcripts": [
+    "AI员工，不是会聊天就够了。",
+    "它得懂你的规矩，接住任务，自己推进。",
+    "关键步骤有证据，结果可以负责。",
+    "能交付，才叫AI员工。"
+  ]
+}

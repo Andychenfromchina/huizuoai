@@ -1,0 +1,63 @@
+{
+  "schema": "baishang-portable-cover-dependencies.v1",
+  "status": "PENDING_USER_TITLE_FONT_LICENSE_AND_INSTALL",
+  "style": "cover-default-reference-v2",
+  "fonts_shipped": 0,
+  "dependencies": [
+    {
+      "id": "canonical_renderer",
+      "source": "/Users/andy/dachen-pipeline/scripts/render_covers.py",
+      "installed_path": "assets/render_covers.py",
+      "sha256": "e619295f31e7b29842ddc2c54eb57a77a35daae9200b21b370591cc42b8447e3",
+      "license": "WORKSPACE_SOURCE_NO_INDEPENDENT_OPEN_SOURCE_LICENSE_DECLARED",
+      "target_system_bundled": false,
+      "included": true
+    },
+    {
+      "id": "fixed_style",
+      "installed_path": "references/default-cover-style.json",
+      "source_sha256": "0e721ca927f905b06b5e3fec5f956391de76e54db6fb59f286cde7431511cc52",
+      "installed_sha256": "895208dbd907074b45e76c89923f41f31ee0559f8db05222ad43413075cd826a",
+      "license": "WORKSPACE_CONFIGURATION",
+      "included": true
+    },
+    {
+      "id": "title_font",
+      "path": "~/Library/Fonts/PangMenZhengDao-BiaoTiTi.ttf",
+      "sha256": "6ea2614bf6c4f422202f6e1b620117141837a28c79facdfcaaddec27ceac1293",
+      "index": 0,
+      "family_style": [
+        "PangMenZhengDao",
+        "Regular"
+      ],
+      "version": "3.12",
+      "license": "REDISTRIBUTION_PERMISSION_NOT_ESTABLISHED_FROM_EXISTING_ASSET",
+      "copyright": "(c) PangMenZhengDao HuXiaoBo 2016",
+      "included": false,
+      "target_system_bundled": false,
+      "action": "User must obtain an appropriately licensed exact font and install it at the declared target path. No download, replacement or fallback."
+    },
+    {
+      "id": "subtitle_font",
+      "path": "/System/Library/Fonts/Hiragino Sans GB.ttc",
+      "sha256": "f887295caf2881cab9554b14c5ab4c9ee624c3895599da152ec37416b5aefae0",
+      "index": 2,
+      "family_style": [
+        "Hiragino Sans GB",
+        "W6"
+      ],
+      "license": "MACOS_SYSTEM_FONT_NOT_REDISTRIBUTED",
+      "included": false,
+      "target_system_bundled": "EXPECTED_BUT_EXACT_BYTES_MUST_BE_CHECKED_ON_TARGET"
+    },
+    {
+      "id": "python_pillow",
+      "version": "target-local dependency",
+      "license": "PILLOW_LICENSE_NOT_BUNDLED_BY_THIS_OVERLAY",
+      "included": false,
+      "target_system_bundled": false
+    }
+  ],
+  "geometry_changed": false,
+  "automatic_font_fallback": false
+}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "视频IP连续性恢复"
+  short_description: "恢复视频IP项目上下文、版本和哈希，避免把过期平台状态当作事实"
+  default_prompt: "使用 $video-ip-continuity 在制作前恢复当前 run、版本、规范状态、路径、哈希和真实平台状态。"

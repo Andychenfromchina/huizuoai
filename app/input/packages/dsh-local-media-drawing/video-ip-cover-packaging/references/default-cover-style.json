@@ -1,0 +1,82 @@
+{
+  "schema": "baishang-default-cover-style.v1",
+  "style_id": "cover-default-reference-v2",
+  "title_mode": "center",
+  "pad": false,
+  "horizontal_mode": "full-bleed",
+  "renderer": {
+    "path": "../assets/render_covers.py",
+    "sha256": "fc53421cf963c9c3a086ac4605aa01546460274783e8499251c05cee32afc8f3"
+  },
+  "fonts": {
+    "title": {
+      "path": "../assets/fonts/NotoSansCJKsc-Black.otf",
+      "sha256": "2267c4a0312d267dff8c0d1609948f7d949a3da8be3e126f5e2690cb9cc883b4",
+      "index": 0,
+      "family_style": [
+        "Noto Sans CJK SC",
+        "Black"
+      ]
+    },
+    "subtitle": {
+      "path": "/System/Library/Fonts/Hiragino Sans GB.ttc",
+      "sha256": "f887295caf2881cab9554b14c5ab4c9ee624c3895599da152ec37416b5aefae0",
+      "index": 2,
+      "family_style": [
+        "Hiragino Sans GB",
+        "W6"
+      ]
+    }
+  },
+  "outputs": [
+    {
+      "role": "vertical",
+      "name": "cover-vertical-3x4.png",
+      "size": [
+        1080,
+        1440
+      ]
+    },
+    {
+      "role": "horizontal",
+      "name": "cover-horizontal-4x3.png",
+      "size": [
+        1440,
+        1080
+      ]
+    },
+    {
+      "role": "poster",
+      "name": "poster-9x16.png",
+      "size": [
+        810,
+        1440
+      ]
+    }
+  ],
+  "nominal_title_width_fraction": 0.97,
+  "nominal_title_center_fraction": 0.44,
+  "title_fill": [
+    255,
+    255,
+    255
+  ],
+  "subtitle_fill": [
+    242,
+    198,
+    80
+  ],
+  "outline": [
+    18,
+    18,
+    18
+  ],
+  "notes": [
+    "默认复用用户选择的图一标题样式，不读取 LATEST_RUN。",
+    "使用原 renderer 的字体实测缩放和定位；实际 textbbox 中心在回执中独立记录。",
+    "只允许裁框调整底图；不创建灰/黑矩形横条；保留原 renderer 连续底部渐变。",
+    "外部字体依赖缺失或字节变化时明确失败，不自动下载、不回退字体。",
+    "用户明确改格式时另走自定义分支；此默认 wrapper 不增加审批。",
+    "标题字体为随包分发的 Noto Sans CJK SC Black（SIL OFL 1.1，许可证随附），负责人已于 2026-10-14 确认为本版本唯一标题字体。"
+  ]
+}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "视频IP记忆收口"
+  short_description: "把已完成运行的版本、路径、哈希、审批和核验结果沉淀为可审计记忆"
+  default_prompt: "使用 $video-ip-memory-closeout 将已完成任务的版本、哈希、QC、审批、核验和教训收口。"

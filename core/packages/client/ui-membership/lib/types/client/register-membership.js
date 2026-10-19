@@ -1,0 +1,86 @@
+import { createMembershipViewStore } from "./membership.js";
+import { MemberAccess } from "./MemberLogin.js";
+import { MemberAccount } from "./MemberAccount.js";
+import { MemberFee } from "./MemberFee.js";
+import { MemberSurface, MemberBrandMark, MemberBrandName } from "./MemberSurface.js";
+const memberPanelId = 'membership';
+import { MembershipSessionDisplay } from "./session-display.js";
+import { MemberReads } from "./member-reads.js";
+/** Register member UI using the existing shell and account seats.
+ * @param ctx - Sidebar plugin's declared slots service context.
+ */
+export function registerMembershipSlots(ctx) {
+    // Share the root view-store between the account menu and member center.
+    const connection = ctx.get('connection');
+    const display = new MembershipSessionDisplay(ctx);
+    ctx.inject(['workspaces', 'sessions'], scoped => {
+        scoped.effect(() => {
+            const synchronize = () => {
+                const { allowed } = display.directoryAccess.getSnapshot();
+                scoped.workspaces.setReadAccess(allowed);
+                scoped.sessions.setReadAccess(allowed);
+            };
+            const unsubscribe = display.directoryAccess.subscribe(synchronize);
+            synchronize();
+            return () => { unsubscribe(); scoped.workspaces.setReadAccess(false); scoped.sessions.setReadAccess(false); };
+        }, 'membership: verified list access');
+    });
+    ctx.inject(['uiWorkspace'], scoped => {
+        scoped.effect(() => scoped.uiWorkspace.registerDirectoryAccess(display.directoryAccess), 'membership: directory access');
+    });
+    const reads = new MemberReads(ctx, display);
+    const readActions = { enter: reads.enter.bind(reads), loadLedger: reads.loadLedger.bind(reads), nextPage: reads.nextPage.bind(reads), selectDetail: reads.selectDetail.bind(reads), closeDetail: reads.closeDetail.bind(reads), loadNotifications: reads.loadNotifications.bind(reads), refreshTurn: reads.refreshTurn.bind(reads), loadTurnRequest: reads.loadTurnRequest.bind(reads), nextTurnPage: reads.nextTurnPage.bind(reads), closeTurn: reads.closeTurn.bind(reads) };
+    const memberActions = { recoverUsage: display.recoverUsage.bind(display), checkConnection: (memberId, revision) => ctx.remote.membership.checkConnection(memberId, revision), recheck: display.recheck.bind(display), cancelLogin: display.cancelLogin.bind(display), loginPassword: display.loginPassword.bind(display), requestSms: display.requestSms.bind(display), login: display.login.bind(display), refresh: display.refresh.bind(display), logout: display.logout.bind(display) };
+    ctx.effect(() => {
+        const disposeEvent = ctx.remote.$on('membership-session/display-updated', event => display.changed(event.revision));
+        const disposeReset = ctx.on('connection/reset', () => display.reset());
+        const disposeConnection = connection.state.subscribe(() => { if (connection.state.getSnapshot() !== 'connected')
+            display.disconnect(); });
+        void display.load();
+        return () => { disposeEvent(); disposeReset(); disposeConnection(); reads.dispose(); display.dispose(); };
+    }, 'membership: safe Host display');
+    const handle = createMembershipViewStore();
+    const instance = handle.create();
+    const store = { ...handle, create: () => instance };
+    ctx.slots.inject('conversation.chat.turnTail', () => ctx.slots.register({
+        name: 'conversation.chat.turnTail', id: 'membership.turn-requests', locale: 'membership',
+        inject: sessionId => ({
+            hooks: { membership: display.source }, closeTurn: readActions.closeTurn,
+            openTurn: (query, identity) => {
+                const current = display.source.getSnapshot().display;
+                if (query.sessionId !== sessionId || current.status !== 'authenticated'
+                    || current.identity?.memberId !== identity.memberId || current.revision !== identity.revision)
+                    return;
+                const navigation = ctx.layout.beginNavigation();
+                if (navigation === null)
+                    return;
+                // openTurn validates and captures the original query before its first await.
+                void reads.openTurn(query, identity);
+                const selected = reads.source.getSnapshot().turn;
+                if (selected.status !== 'loading' || selected.query?.sessionId !== sessionId
+                    || selected.query?.turnStartSeq !== query.turnStartSeq)
+                    return;
+                instance.actions.open('ledger', identity.memberId);
+                ctx.layout.selectPanel(memberPanelId, navigation);
+            },
+        }),
+    }, MemberFee));
+    ctx.slots.inject('shell.access', () => ctx.slots.register({
+        name: 'shell.access', locale: 'membership',
+        inject: () => ({ hooks: { membership: display.source }, memberActions }),
+    }, MemberAccess));
+    ctx.slots.inject('sidebar.account', () => ctx.slots.register({
+        name: 'sidebar.account', locale: 'membership', store,
+        // The framework binds one safe Host projection to both account and main entries.
+        inject: () => ({ hooks: { membership: display.source }, memberActions, openPanel: () => { const navigation = ctx.layout.beginNavigation(); if (navigation === null)
+                return; reads.closeTurn(); ctx.layout.selectPanel(memberPanelId, navigation); } }),
+    }, MemberAccount));
+    ctx.slots.inject('main', () => ctx.slots.register({
+        name: 'main', key: 'membership', locale: 'membership', store,
+        inject: () => ({ hooks: { membership: display.source, memberReads: reads.source }, memberActions, readActions, closePanel: () => { const navigation = ctx.layout.beginNavigation(); if (navigation === null)
+                return; reads.closeTurn(); instance.actions.close(); ctx.layout.selectPanel(null, navigation); } }),
+    }, MemberSurface));
+    ctx.slots.inject('sidebar.brand.mark', () => ctx.slots.register({ name: 'sidebar.brand.mark', priority: -10 }, MemberBrandMark));
+    ctx.slots.inject('sidebar.brand.name', () => ctx.slots.register({ name: 'sidebar.brand.name', priority: -10, locale: 'membership' }, MemberBrandName));
+}
+//# sourceMappingURL=register-membership.js.map

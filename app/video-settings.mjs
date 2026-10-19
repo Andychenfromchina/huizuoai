@@ -1,0 +1,1509 @@
+import {validateGenerationStatus} from './input/packages/dsh-delivery-results/lib/generation-status.js';
+/** App-owned bindings for the shared video settings engine. No caller-selected runtime modules. */
+import { createHash, randomUUID } from 'node:crypto';
+import { constants, mkdirSync, lstatSync, openSync, closeSync, fstatSync, readSync, realpathSync } from 'node:fs';
+import { readdir, lstat, mkdir, open, readFile, realpath, writeFile } from 'node:fs/promises';
+import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path';
+import { release } from 'node:os';
+import z from '@deepseek-ai/schemastery';
+import yaml from 'js-yaml';
+import { readPreparationFile } from './input/packages/dsh-ark-generation/lib/prepare.js';
+import { resolvePresentation } from './input/packages/dsh-ark-generation/lib/seedance-contract-v6.js';
+import { migrateGenerationGovernance } from './input/packages/dsh-ark-generation/lib/seedance-policy.js';
+import { symbols } from '@deepseek-ai/cordis';
+import { createUserMessage } from '@deepseek-ai/dsh-llm';
+import { getVideoSettingsCapabilities, getVideoSettingsFontCatalog, checkVideoFontCoverage, renderVideoSettings, renderRequestSha256, runVideoSettingsProcess, requiresVideoExecution, prepareVideoSettings } from './input/packages/dsh-local-media-drawing/video-settings.mjs';
+import { createLocalAsrAdapter } from './input/preset/skills/video-ip-editing/scripts/asr-adapter.mjs';
+import { DELIVERY_PROJECTION_KEY, validDeliveryProjectionRecord, deliveryProjectionRecordFromEvent } from './input/packages/dsh-delivery-results/lib/projection.js';
+import { createHostRuns } from './input/guard/lib/host-runs.js';
+import { fileProtection, selectedOutputRoot, assertUserPath } from './input/guard/lib/policy.js';
+import { createGenerationPlanBindings } from './input/packages/dsh-character-settings/lib/plan.js';
+
+import { validateIngestBinding } from './input/packages/dsh-local-media-drawing/ingest-closure.mjs';
+import { writePublicationManifest, publicationFileIdentity } from './input/packages/dsh-delivery-results/lib/artifact-publication.js';
+import { collectArtifactFiles, createWriterControl } from './input/packages/dsh-local-media-drawing/writer-control.mjs';
+import { createMediaComposition } from './input/packages/dsh-local-media-drawing/media-composition.mjs';
+import { createMediaIngest } from './input/packages/dsh-local-media-drawing/media-ingest.mjs';
+import { INPUT_OPTIONS, sourceIsHdr } from './input/packages/dsh-local-media-drawing/ingest-contract.mjs';
+import { estimateMediaDisk, checkMediaDisk, recheckMediaDisk, estimateRenderBudget } from './input/packages/dsh-local-media-drawing/media-disk.mjs';
+
+export const name = 'baishang-video-settings-bindings';
+export const inject = ['sessions', 'agents', 'attachments', 'fileUploads', 'sessionProjections'];
+const binary = () => z.object({ path: z.string().required(), sha256: z.string().pattern(/^[a-f0-9]{64}$/).required() }).required();
+export const Config = z.object({ root: z.string().required(), runtime: z.object({ ffmpeg: binary(), ffprobe: binary() }).required(),
+  ingest: z.any(),
+  asr: z.object({ runtimeManifest: binary(), worker: binary(), producer: binary() }),
+  pathProtection: z.object({ workspaceRoot: z.string().required(), appDataRoot: z.string(), readOnlyPaths: z.array(z.string()), readProtectedPaths: z.array(z.string()) }) });
+const error = code => Object.assign(new Error(code), { code });
+const fail = code => { throw error(code); };
+const absolute = value => typeof value === 'string' && isAbsolute(value) && resolve(value) === value && !value.includes('\0');
+const ownerMatches = (left, right) => left?.platformOrigin === right?.platformOrigin && left?.memberId === right?.memberId;
+const sorted = value => Array.isArray(value) ? value.map(sorted) : value && typeof value === 'object'
+  ? Object.fromEntries(Object.keys(value).sort().map(key => [key, sorted(value[key])])) : value;
+const digest = value => createHash('sha256').update(JSON.stringify(sorted(value))).digest('hex');
+const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+// Cordis returns a fresh scope proxy for Service instances; compare the provided implementation.
+const serviceIdentity = value => value?.[symbols.original] ?? value;
+const privateFree = value => Array.isArray(value) ? value.map(privateFree) : value && typeof value === 'object'
+  ? Object.fromEntries(Object.entries(value).filter(([key]) => !/(?:credential|provider_?binding|secret|password|authorization|cookie|base_?url)/i.test(key)).map(([key, item]) => [key, privateFree(item)])) : value;
+
+// A thrown tool error has no result value from which automatic delivery could derive a task ID.
+function defaultSessionFailure(record, session, events) {
+  if (record.task_id !== session.id || record.status !== 'PRODUCTION_FAILED' || record.work_ref || record.production?.render) return false;
+  const tool = record.production?.tool, callId = record.production?.call_id;
+  const calls = events.filter(event => event.seq < record.seq && event.data?.name === tool &&
+    (event.type === 'tool/call' && event.data.callId === callId || event.type === 'tool/ptc-dispatch-start' && event.data.subCallId === callId));
+  if (calls.length !== 1) return false;
+  const call = calls[0];
+  let args, failed;
+  if (call.type === 'tool/call') {
+    try { args = JSON.parse(call.data.arguments); } catch { return false; }
+    const results = events.filter(event => event.type === 'tool/result' && event.seq > call.seq &&
+      event.data?.message?.source?.callId === callId && event.data.turn === call.data.turn && event.data.step === call.data.step);
+    if (results.length !== 1) return false;
+    const message = results[0].data.message, block = message.content?.[0];
+    failed = message.role === 'user' && message.source.kind === 'tool' && block?.type === 'tool-result' && block.toolCallId === callId && block.isError === true;
+  } else {
+    if (!events.some(event => event.type === 'tool/call' && event.seq < call.seq && event.data?.name === 'run_code' && event.data.callId === call.data.rootCallId)) return false;
+    args = call.data.arguments;
+    const results = events.filter(event => event.type === 'tool/ptc-dispatch' && event.seq > call.seq &&
+      event.data?.subCallId === callId && event.data.name === tool && event.data.rootCallId === call.data.rootCallId);
+    failed = results.length === 1 && results[0].data.isError === true;
+  }
+  return failed && args && typeof args === 'object' && !Array.isArray(args) &&
+    !['taskId', 'jobPath', 'manifestPath'].some(key => Object.hasOwn(args, key)) && !args.request?.task;
+}
+
+/** The packaged ASR native runtime requires macOS 14; other video capabilities keep their existing gate. */
+export function assertAsrPlatform(platform, kernelRelease) {
+  if (platform !== 'darwin') fail('ASR_RUNTIME_PLATFORM_MISMATCH');
+  if (typeof kernelRelease !== 'string' || !/^[0-9]+\.[0-9]+\.[0-9]+$/.test(kernelRelease) || Number(kernelRelease.split('.')[0]) < 23) fail('ASR_MACOS_14_REQUIRED');
+}
+
+function mediaKind(name, bytes) {
+  const extension = extname(name).toLowerCase();
+  const named = ['.png', '.jpg', '.jpeg', '.webp'].includes(extension) ? 'image'
+    : ['.mp4', '.mov', '.m4v', '.webm', '.mkv', '.lrf'].includes(extension) ? 'video'
+    : ['.wav', '.mp3', '.m4a', '.aac', '.flac', '.ogg'].includes(extension) ? 'audio' : undefined;
+  const image = bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+    || (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255)
+    || (bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP');
+  const atom = bytes.toString('ascii', 4, 8), brand = bytes.toString('ascii', 8, 12);
+  const audio = (bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WAVE')
+    || bytes.toString('ascii', 0, 3) === 'ID3' || bytes.toString('ascii', 0, 4) === 'fLaC'
+    || (bytes[0] === 255 && (bytes[1] & 0xe0) === 0xe0)
+    || (atom === 'ftyp' && (brand.startsWith('M4A') || brand.startsWith('M4B')))
+    || (named === 'audio' && (bytes.toString('ascii', 0, 4) === 'OggS' || atom === 'ftyp'));
+  const video = bytes.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))
+    || (atom === 'ftyp' && !['avif', 'avis', 'heic', 'heix', 'hevc', 'hevx', 'mif1', 'msf1'].includes(brand))
+    || ['moov', 'mdat', 'wide'].includes(atom);
+  const detected = image ? 'image' : audio ? 'audio' : video ? 'video' : undefined;
+  if (named && detected && named !== detected) fail('INVALID_SOURCE');
+  // This classifies intake; the fixed renderer still validates and decodes the exact bytes.
+  return detected ?? named ?? fail('INVALID_SOURCE');
+}
+
+/** Called once by the member settings store using the trusted profile workspace. */
+export function captureLegacyGenerationGovernance(workspaceRoot, { signal, assertCurrent }) {
+  if (!absolute(workspaceRoot)) fail('GOVERNANCE_BLOCKED');
+  const path=join(workspaceRoot,'config','governance.yaml'),configRoot=dirname(path);
+  const generation=()=>{
+    assertCurrent();signal.throwIfAborted();
+    if(realpathSync(workspaceRoot)!==workspaceRoot)fail('GOVERNANCE_BLOCKED');
+    const values=[];
+    for(const current of [workspaceRoot,configRoot,path]) {
+      let stat;try{stat=lstatSync(current,{bigint:true});}catch(error){if(error.code!=='ENOENT')throw error;values.push([current,'MISSING']);break;}
+      if(stat.isSymbolicLink()||!(current===path?stat.isFile()&&stat.nlink===1n:stat.isDirectory()))fail('GOVERNANCE_BLOCKED');
+      values.push([current,publicationFileIdentity(stat)]);
+    }
+    return JSON.stringify(values);
+  };
+  const before=generation(),check=()=>{if(generation()!==before)fail('GOVERNANCE_BLOCKED');};
+  let legacyYaml;
+  try {
+    const stat=lstatSync(path,{bigint:true});check();
+    if(stat.size<=65536n) {
+      const fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
+      try {
+        if(digest(publicationFileIdentity(fstatSync(fd,{bigint:true})))!==digest(publicationFileIdentity(stat)))fail('GOVERNANCE_BLOCKED');
+        const bytes=Buffer.alloc(65537);let length=0;
+        while(length<bytes.length){const n=readSync(fd,bytes,length,bytes.length-length,length);if(!n)break;length+=n;}
+        check();if(BigInt(length)!==stat.size||digest(publicationFileIdentity(fstatSync(fd,{bigint:true})))!==digest(publicationFileIdentity(stat)))fail('GOVERNANCE_BLOCKED');
+        try {legacyYaml=new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,length));}catch {legacyYaml=undefined;}
+      }finally{closeSync(fd);}
+    }
+  }catch(error){if(error.code!=='ENOENT')throw error;}
+  check();const {settings}=migrateGenerationGovernance({legacyYaml,yaml});check();
+  return Object.freeze({settings,check});
+}
+
+/** Shared local readiness for settings and Agent. No credential values or provider calls. */
+export async function readGenerationReadiness(ctx, { captured, signal, assertCurrent, verifyFFmpeg }) {
+  const check = () => {
+    captured.assertCurrent(); signal?.throwIfAborted(); assertCurrent();
+  };
+  const wait = async fn => { check(); const value = await fn(); check(); return value; };
+  const ready = () => ({ state: 'ready', code: null });
+  const blocked = code => ({ state: 'blocked', code });
+  const unknown = code => ({ state: 'unknown', code });
+  const [providers, roles, generation] = ['arkProviderConfigs','characterSettings','arkGenerationSettings'].map(name=>ctx.get(name));
+  const result = { schemaVersion: 1, localState: 'blocked',
+    provider: unknown('PROVIDER_SERVICE_UNAVAILABLE'), credential: unknown('CREDENTIAL_PRESENCE_UNKNOWN'),
+    roles: { ...unknown('ROLE_SERVICE_UNAVAILABLE'), readyCount: 0, totalCount: 0 },
+    policy: unknown('GENERATION_POLICY_UNAVAILABLE'), catalog: unknown('GENERATION_CATALOG_UNAVAILABLE'),
+    ffmpeg: unknown('FFMPEG_UNAVAILABLE'), providerVerification: 'NOT_RUN' };
+  let binding;
+  if (typeof providers?.read === 'function') {
+    try {
+      const catalog = await wait(() => providers.read(captured));
+      const profile = Array.isArray(catalog?.providers) ? catalog.providers.find(item => item.id === catalog.defaultConfigId) : null;
+      result.provider = profile ? ready() : blocked('PROVIDER_REQUIRED');
+      result.credential = profile?.credential?.configured === true ? ready()
+        : profile?.credential?.configured === false ? blocked('CREDENTIAL_NOT_CONFIGURED') : unknown('CREDENTIAL_PRESENCE_UNKNOWN');
+      if (profile && result.credential.state === 'ready') {
+        if (typeof providers.resolveActiveSelection !== 'function') result.provider = blocked('PROVIDER_BINDING_UNAVAILABLE');
+        else binding = await wait(() => providers.resolveActiveSelection({
+          configId: profile.id, revision: profile.revision, model: profile.model, endpointId: profile.endpointId ?? null
+        }, captured));
+      }
+    } catch { check(); result.provider = blocked('PROVIDER_BINDING_UNAVAILABLE'); }
+  }
+  if (typeof roles?.read === 'function') {
+    try {
+      const catalog = await wait(() => roles.read(captured, binding));
+      if (!Array.isArray(catalog?.config?.characters)) fail('ROLE_SERVICE_UNAVAILABLE');
+      const totalCount = catalog.config.characters.length;
+      const readyCount = binding ? catalog.config.characters.filter(role => role.readiness ? role.readiness.local?.state === 'ready'
+        : role.videoReady === true && role.arkProviderConfigId === binding.configId && role.arkProviderCredentialRef === binding.credentialRef).length : 0;
+      result.roles = { ...(!totalCount || readyCount ? ready() : blocked('ROLE_ASSETS_INCOMPLETE')), readyCount, totalCount };
+    } catch { check(); result.roles = { ...blocked('ROLE_SERVICE_UNAVAILABLE'), readyCount: 0, totalCount: 0 }; }
+  }
+  if (typeof generation?.readReadiness === 'function') {
+    try {
+      const contracts = await wait(() => generation.readReadiness({ signal, assertCurrent: check }));
+      const codes = new Set(['CATALOG_EXPIRED', 'CATALOG_SIGNATURE_INVALID', 'CATALOG_ROLLBACK',
+        'MACHINE_POLICY_DIGEST_MISMATCH', 'DOC_SOURCE_DRIFT', 'SNAPSHOT_CLOCK_SKEW', 'GENERATION_PROFILE_UNTRUSTED']);
+      for (const key of ['policy', 'catalog']) {
+        const fallback = key === 'policy' ? 'GENERATION_POLICY_UNAVAILABLE' : 'GENERATION_CATALOG_UNAVAILABLE';
+        const value = contracts?.[key];
+        result[key] = value?.state === 'ready' && value.code === null ? ready()
+          : (value?.state === 'unknown' ? unknown : blocked)(codes.has(value?.code) ? value.code : fallback);
+      }
+    } catch { check(); result.policy = blocked('GENERATION_POLICY_UNAVAILABLE'); result.catalog = blocked('GENERATION_CATALOG_UNAVAILABLE'); }
+  }
+  try { await wait(verifyFFmpeg); result.ffmpeg = ready(); }
+  catch { check(); result.ffmpeg = blocked('FFMPEG_UNAVAILABLE'); }
+  check();
+  // Role readiness is informational here; preparation validates the roles actually selected.
+  result.localState = ['provider', 'credential', 'policy', 'catalog', 'ffmpeg'].every(key => result[key].state === 'ready') ? 'ready' : 'blocked';
+  return result;
+}
+
+export function apply(ctx, config) {
+  if (!config || Object.keys(config).some(key => !['root', 'runtime', 'asr', 'ingest', 'pathProtection'].includes(key)) || !absolute(config.root)
+    || !config.runtime || Object.keys(config.runtime).sort().join(',') !== 'ffmpeg,ffprobe') fail('VIDEO_SETTINGS_CONFIG_INVALID');
+  if (config.asr !== undefined && (!config.asr || Object.keys(config.asr).sort().join(',') !== 'producer,runtimeManifest,worker')) fail('VIDEO_SETTINGS_CONFIG_INVALID');
+  for (const file of [...Object.values(config.runtime), ...Object.values(config.asr ?? {})]) {
+    if (!file || Object.keys(file).sort().join(',') !== 'path,sha256' || !absolute(file.path)
+      || !/^[a-f0-9]{64}$/.test(file.sha256 ?? '')) fail('VIDEO_SETTINGS_CONFIG_INVALID');
+  }
+  const protection = config.pathProtection;
+  if (protection !== undefined && (!protection || Array.isArray(protection)
+    || Object.keys(protection).some(key => !['workspaceRoot', 'appDataRoot', 'readOnlyPaths', 'readProtectedPaths'].includes(key))
+    || !absolute(protection.workspaceRoot) || protection.appDataRoot !== undefined && !absolute(protection.appDataRoot)
+    || protection.readOnlyPaths !== undefined && (!Array.isArray(protection.readOnlyPaths) || protection.readOnlyPaths.some(path => !absolute(path)))
+    || protection.readProtectedPaths !== undefined && (!Array.isArray(protection.readProtectedPaths) || protection.readProtectedPaths.some(path => !absolute(path))))) fail('VIDEO_SETTINGS_CONFIG_INVALID');
+  const outputPolicy = protection === undefined ? undefined : Object.freeze({ workspace: protection.workspaceRoot,
+    ...fileProtection(protection, protection.workspaceRoot) });
+  const runtime = Object.freeze(Object.fromEntries(Object.entries(config.runtime).map(([key, value]) => [key, Object.freeze({ ...value })])));
+  const asrRuntime = config.asr === undefined ? undefined
+    : Object.freeze(Object.fromEntries(Object.entries(config.asr).map(([key, value]) => [key, Object.freeze({ ...value })])));
+  const roots = new Map(), runs = new Map(), writers = new Set(), controller = new AbortController();
+  const ingestBinding = config.ingest === undefined ? undefined : validateIngestBinding(config.ingest);
+  if (ingestBinding && ['ffmpeg','ffprobe'].some(key=>ingestBinding.runtime[key].path!==runtime[key].path||ingestBinding.runtime[key].sha256!==runtime[key].sha256)) fail('VIDEO_SETTINGS_CONFIG_INVALID');
+  const writerControl = ingestBinding ? createWriterControl(ingestBinding) : undefined;
+  const mediaIngest = createMediaIngest(ingestBinding,{writerControl});
+  const mediaComposition = createMediaComposition(runtime);
+  const asrOperations = new Map(), renderBudgets = new Map(), sourceDimensions = new WeakMap();
+  const plans = createGenerationPlanBindings(ctx);
+  let closed = false, sourceRegistration = 0, asrRegistration = 0, uploadRegistration = 0;
+  const uploadSessionEpochs = new WeakMap(), uploadAgentEpochs = new WeakMap();
+  ctx.on('internal/service', service => {
+    if (service === 'membershipSession') scheduleWriterRecovery();
+    if (service === 'sessionQuery' || service === 'workspaceRegistry') sourceRegistration++;
+    if (['videoWorks', 'sessions', 'agents'].includes(service)) asrRegistration++;
+    if (['agents', 'sessions', 'attachments', 'fileUploads'].includes(service)) uploadRegistration++;
+  });
+  ctx.on('session/disposed', session => {
+    uploadSessionEpochs.set(session, (uploadSessionEpochs.get(session) ?? 0) + 1);
+  });
+  ctx.on('agent/disposed', ({ agent }) => {
+    uploadAgentEpochs.set(agent, (uploadAgentEpochs.get(agent) ?? 0) + 1);
+  }, { global: true });
+  ctx.effect(() => async () => {
+    closed = true;
+    controller.abort();
+    await Promise.allSettled([...writers]);
+    renderBudgets.clear();
+  });
+
+  function captureOwner() { return captureGenerationOwner(); }
+  // Local editing and generation revalidate the current business account on every check.
+  // A same-account service/token refresh is not cancellation; logout and owner changes fail.
+  function captureGenerationOwner() {
+    const read = () => {
+      if (closed) fail('MEMBER_CHANGED');
+      const current = ctx.get('membershipSession')?.captureBusinessSession?.();
+      if (typeof current?.accountOwner?.memberId !== 'string' || !current.accountOwner.memberId || typeof current.accountOwner.platformOrigin !== 'string' || !current.accountOwner.platformOrigin || typeof current.assertCurrent !== 'function') fail('MEMBERSHIP_LOGIN_REQUIRED');
+      current.assertCurrent();
+      return { platformOrigin: current.accountOwner.platformOrigin, memberId: current.accountOwner.memberId };
+    };
+    const accountOwner = Object.freeze(read()), ownerEpoch = digest(accountOwner);
+    const assertCurrent = () => { if (!ownerMatches(read(), accountOwner)) fail('MEMBER_CHANGED'); };
+    return Object.freeze({ accountOwner, generation: ownerEpoch, ownerEpoch, assertCurrent });
+  }
+  const recoveryBoots = new Set();
+  async function recoverKnownWriterScratch() {
+    if (!writerControl || closed) return {status:'NOT_CONFIGURED'};
+    const captured=captureOwner(),ownerKey=digest(captured.accountOwner),recordRoot=join(config.root,'members',ownerKey,'writer-records');
+    if(recoveryBoots.has(captured.ownerEpoch)) return {status:'ALREADY_OBSERVED'};
+    recoveryBoots.add(captured.ownerEpoch);
+    const started=performance.now(),budgetMs=120000;
+    const check=async()=>{captured.assertCurrent();controller.signal.throwIfAborted();if(performance.now()-started>=budgetMs)throw Object.assign(error('RENDER_TIMEOUT'),{details:{stage:'asr'}});};
+    const remaining=()=>{captured.assertCurrent();controller.signal.throwIfAborted();const left=Math.floor(budgetMs-(performance.now()-started));if(left<=0)throw Object.assign(error('RENDER_TIMEOUT'),{details:{stage:'asr'}});return left;};
+    let names;try{names=await readdir(recordRoot);}catch(error){if(error.code==='ENOENT')return {status:'NO_TRUSTED_RECORDS'};throw error;}
+    await check();if(names.length>10000)fail('EDIT_WRITER_UNKNOWN');
+    const observations=[];
+    for(const recordId of names.filter(name=>/^[a-f0-9]{64}$/.test(name))) {
+      await check();const path=join(recordRoot,recordId),info=await lstat(path);await check();
+      if(!info.isDirectory()||info.isSymbolicLink()){observations.push({recordId,status:'UNKNOWN_RETAINED'});continue;}
+      const files=await readdir(path);await check();
+      if(!files.includes('accepted.json')||files.includes('artifacts-request.json')||files.includes('claim-request.json')||files.includes('cleanup-accepted.json')){observations.push({recordId,status:'RETAINED_NO_NEW_CLAIM'});continue;}
+      try{
+        // A settings worker's exit does not settle publication. Only ingest records may auto-clean.
+        const preparedPath=join(path,'prepared.json'),fd=await open(preparedPath,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
+        let prepared;
+        try{
+          const first=await fd.stat({bigint:true});
+          if(!first.isFile()||first.nlink!==1n||first.uid!==BigInt(process.geteuid())||(first.mode&0o777n)!==0o600n||first.size>1048576n)fail('EDIT_WRITER_UNKNOWN');
+          const bytes=Buffer.alloc(Number(first.size)+1);let offset=0;
+          while(offset<bytes.length){await check();const {bytesRead}=await fd.read(bytes,offset,bytes.length-offset,offset);if(!bytesRead)break;offset+=bytesRead;}
+          const last=await fd.stat({bigint:true}),after=await lstat(preparedPath,{bigint:true});
+          if(offset!==Number(first.size)||!['dev','ino','mode','uid','nlink','size','mtimeNs','ctimeNs'].every(key=>first[key]===last[key]&&first[key]===after[key]))fail('EDIT_WRITER_UNKNOWN');
+          prepared=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,offset)));
+        }finally{await fd.close();}
+        await check();const binding=prepared?.binding;
+        if(binding?.worker?.kind!=='ingest'||typeof binding.operationId!=='string'||recordId!==digest({ownerKey,operationId:binding.operationId,kind:'ingest'})){
+          observations.push({recordId,status:'RETAINED_NO_NEW_CLAIM'});continue;
+        }
+        const result=await writerControl.claim(recordId,{recordRoot,ownerKey,signal:controller.signal,check,remaining,budgetMs});observations.push({recordId,status:result.status,scope:result.scope});
+      }
+      catch(error){await check();observations.push({recordId,status:'UNKNOWN_RETAINED',code:error.code??'EDIT_WRITER_UNKNOWN'});}
+    }
+    return {status:'BOUNDED_RECOVERY_OBSERVED',observations,diskReservation:'NOT_RELEASED',writerTree:'NOT_PROVEN'};
+  }
+  async function outputParents(path,check){
+    const result=[];for(let at=dirname(path);;at=dirname(at)){await check();const info=await lstat(at,{bigint:true});
+      if(!info.isDirectory()||info.isSymbolicLink()||await realpath(at)!==at)fail('OUTPUT_UNAVAILABLE');
+      result.unshift({path:at,identity:Object.fromEntries(['dev','ino','mode','uid'].map(key=>[key,String(info[key])]))});if(at===dirname(at))break;}
+    await check();return result;
+  }
+  function scheduleWriterRecovery() {
+    const operation=Promise.resolve().then(recoverKnownWriterScratch).catch(error=>({status:'UNKNOWN_RETAINED',code:error.code??'EDIT_WRITER_UNKNOWN'}));
+    writers.add(operation);operation.finally(()=>writers.delete(operation));return operation;
+  }
+  ctx.provide('videoWriterRecovery',{recover:scheduleWriterRecovery});
+  scheduleWriterRecovery();
+
+  function subject(sessionId, captured) {
+    captured.assertCurrent();
+    const session = ctx.sessions.get(sessionId), header = session?.header;
+    if (!session || session.id !== sessionId || !header || !absolute(header.cwd)
+      || !ownerMatches(header.accountOwner, captured.accountOwner)) fail('TASK_NOT_OWNED');
+    return { session, check() {
+      captured.assertCurrent();
+      if (ctx.sessions.get(sessionId) !== session || session.header !== header
+        || !ownerMatches(header.accountOwner, captured.accountOwner)) fail('TASK_NOT_OWNED');
+    } };
+  }
+  function captureUploadAuthority(sessionId, receiptId, expected) {
+    if (typeof sessionId !== 'string' || !sessionId || typeof receiptId !== 'string' || !receiptId) fail('INVALID_SOURCE');
+    const captured = captureOwner();
+    try {
+      const epoch = uploadRegistration;
+      const watched = [['agents', 'get'], ['sessions', 'get'], ['attachments', 'fileHostPath'], ['fileUploads', 'resolve']].map(([name, methodName]) => {
+        const registration = ctx.reflect._getImpl(name), implementation = serviceIdentity(ctx.get(name));
+        if (!registration || !implementation || typeof implementation[methodName] !== 'function') fail('SOURCE_CHANGED');
+        return { name, methodName, registration, implementation, value: serviceIdentity(registration.value), method: implementation[methodName] };
+      });
+      const owned = subject(sessionId, captured), agent = ctx.agents.get(sessionId);
+      if (!agent || agent.session !== owned.session || owned.session.header.origin === 'subagent') fail('TASK_NOT_OWNED');
+      const sessionEpoch = uploadSessionEpochs.get(owned.session) ?? 0, agentEpoch = uploadAgentEpochs.get(agent) ?? 0;
+      const attachments = ctx.attachments, uploads = ctx.fileUploads, ref = uploads.resolve(agent, receiptId);
+      if (!ref || typeof ref !== 'object' || typeof ref.then === 'function' || typeof ref.attachmentId !== 'string'
+        || !/^sha256:[a-f0-9]{64}$/.test(ref.attachmentId) || typeof ref.name !== 'string' || !Number.isSafeInteger(ref.bytes) || ref.bytes < 1) fail('INVALID_SOURCE');
+      const path = attachments.fileHostPath(ref);
+      if (!absolute(path)) fail('SOURCE_CHANGED');
+      // The native upload API only mints receipt IDs; an absent receipt is never reconstructed from its file.
+      const binding = Object.freeze({ schemaVersion: 1, sessionId, receiptId, attachmentId: ref.attachmentId, name: ref.name, bytes: ref.bytes, path });
+      if (expected !== undefined && (!expected || typeof expected !== 'object' || Array.isArray(expected)
+        || Object.keys(expected).sort().join(',') !== Object.keys(binding).sort().join(',')
+        || Object.keys(binding).some(key => expected[key] !== binding[key]))) fail('SOURCE_CHANGED');
+      let failure;
+      const check = () => {
+        if (failure) throw failure;
+        try {
+          captured.assertCurrent();
+          if (epoch !== uploadRegistration || watched.some(pin => ctx.reflect._getImpl(pin.name) !== pin.registration
+            || serviceIdentity(pin.registration.value) !== pin.value || serviceIdentity(ctx.get(pin.name)) !== pin.implementation
+            || pin.implementation[pin.methodName] !== pin.method)) fail('SOURCE_CHANGED');
+          owned.check();
+          if ((uploadSessionEpochs.get(owned.session) ?? 0) !== sessionEpoch || (uploadAgentEpochs.get(agent) ?? 0) !== agentEpoch
+            || ctx.agents.get(sessionId) !== agent || agent.session !== owned.session || owned.session.header.origin === 'subagent') fail('TASK_NOT_OWNED');
+          if (uploads.resolve(agent, receiptId) !== ref || typeof ref.then === 'function' || ref.attachmentId !== binding.attachmentId || ref.name !== binding.name
+            || ref.bytes !== binding.bytes || attachments.fileHostPath(ref) !== binding.path) fail('SOURCE_CHANGED');
+        } catch (cause) {
+          failure = error(['MEMBER_CHANGED', 'TASK_NOT_OWNED', 'INVALID_SOURCE', 'SOURCE_CHANGED'].includes(cause?.code) ? cause.code : 'SOURCE_CHANGED');
+          throw failure;
+        }
+      };
+      check();
+      return Object.freeze({ binding, check });
+    } catch (failure) {
+      if (['MEMBER_CHANGED', 'TASK_NOT_OWNED', 'INVALID_SOURCE', 'SOURCE_CHANGED'].includes(failure?.code)) throw failure;
+      fail('SOURCE_CHANGED');
+    }
+  }
+  async function hostRuns(cwd, outputDirectory, check = () => { if (closed) fail('MEMBER_CHANGED'); }) {
+    check();
+    if (!absolute(cwd)) fail('TASK_NOT_OWNED');
+    const info = await lstat(cwd); check();
+    if (!info.isDirectory() || info.isSymbolicLink() || await realpath(cwd) !== cwd) fail('TASK_NOT_OWNED');
+    check();
+    const root = outputDirectory ?? join(cwd, 'media-output');
+    if (!absolute(root)) fail('OUTPUT_DIRECTORY_INVALID');
+    if (!outputPolicy) fail('OUTPUT_DIRECTORY_POLICY_UNAVAILABLE');
+    if (await realpath(outputPolicy.workspace) !== outputPolicy.workspace) fail('OUTPUT_DIRECTORY_POLICY_UNAVAILABLE');
+    check();
+    selectedOutputRoot(outputPolicy, root, { allowMissing: true });
+    const key = JSON.stringify([root, outputDirectory !== undefined]);
+    let pending = roots.get(key);
+    if (!pending) {
+      pending = (async () => {
+        const missing = [];
+        for (let parent = root; ; parent = dirname(parent)) {
+          try { selectedOutputRoot(outputPolicy, parent); break; }
+          catch (failure) {
+            if (failure?.code !== 'ENOENT') throw failure;
+            missing.unshift(parent);
+          }
+        }
+        // Validate the existing canonical ancestor before creating each missing component.
+        for (const directory of missing) {
+          check();
+          selectedOutputRoot(outputPolicy, dirname(directory));
+          try { mkdirSync(directory, { mode: 0o700 }); }
+          catch (failure) { if (failure?.code !== 'EEXIST') throw failure; }
+          selectedOutputRoot(outputPolicy, directory);
+        }
+        check();
+        selectedOutputRoot(outputPolicy, root);
+        return createHostRuns(root, { userSelectedRoot: outputDirectory !== undefined });
+      })();
+      roots.set(key, pending);
+      void pending.catch(() => { if (roots.get(key) === pending) roots.delete(key); });
+    }
+    const host = await pending; check();
+    return host;
+  }
+
+  const asrKey = (task, operationId, attemptId, captured) => digest([captured.accountOwner, task, operationId, attemptId]);
+  const asrBinding = scope => ({ ownerKey: digest(scope.captured.accountOwner), sessionId: scope.task.sessionId, taskId: scope.task.taskId, operationId: scope.operationId });
+  const fileRef = pin => ({ path: pin.path, sha256: pin.sha256 });
+  const analysisFailures = new Set(['ASR_ANALYSIS_PROCESS_FAILED', 'ASR_ANALYSIS_PROBE_INVALID', 'SUBTITLE_MEDIA_TIME_ORIGIN_UNSUPPORTED', 'ASR_ANALYSIS_WAV_INVALID', 'RENDER_TIMEOUT', 'RENDER_LOG_LIMIT']);
+  const processClosed = receipt => Number.isSafeInteger(receipt.pid) && receipt.pid > 0
+    && (Number.isSafeInteger(receipt.exitCode) && receipt.exitCode >= 0 && receipt.exitSignal === null
+      || receipt.exitCode === null && typeof receipt.exitSignal === 'string' && /^SIG[A-Z0-9]+$/.test(receipt.exitSignal));
+  function asrOperation(input, options, execute, tracked = true) {
+    if (!asrRuntime) fail('INSTALLED_ASR_DEPENDENCY_UNBOUND');
+    assertAsrPlatform(process.platform, release());
+    const frozen = structuredClone(input), { task, operationId, attemptId, selection, processing } = frozen;
+    const { captured, caller, assertCurrent } = options;
+    const failureOnly = !tracked && options.failureOnly === true;
+    captured.assertCurrent();
+    if (typeof assertCurrent !== 'function' || caller && caller.sessionId !== task.sessionId
+      || !failureOnly && (digest(tracked ? processing?.runtime ?? selection.asrRuntime : selection.asrRuntime.runtimeManifest)
+        !== digest(tracked ? asrRuntime : asrRuntime.runtimeManifest) || digest(selection.runtime) !== digest(runtime))
+      || digest(selection.request.task) !== digest(task) || selection.request.operationId !== operationId) fail('ASR_PREPARATION_BINDING_CHANGED');
+    const owned = subject(task.sessionId, captured), session = owned.session, agent = ctx.agents.get(task.sessionId);
+    const service = ctx.get('videoWorks'), registrations = ['videoWorks', 'sessions', 'agents'].map(name => [name, ctx.reflect._getImpl(name)]);
+    const currentCwd = session.header.cwd;
+    if (!failureOnly && selection.cwd !== currentCwd || caller && (!agent || agent.session !== session)) fail('TASK_NOT_OWNED');
+    const local = new AbortController(), signal = AbortSignal.any([controller.signal, local.signal, ...(options.signal ? [options.signal] : [])]);
+    const key = asrKey(task, operationId, attemptId, captured);
+    if (tracked && asrOperations.has(key)) fail('ASR_PREPARATION_BUSY');
+    const syncCheck = () => {
+      signal.throwIfAborted(); owned.check();
+      if (session.header.cwd !== currentCwd || ctx.agents.get(task.sessionId) !== agent
+        || registrations.some(([name, held]) => ctx.reflect._getImpl(name) !== held)
+        || serviceIdentity(ctx.get('videoWorks')) !== serviceIdentity(service)) fail('ASR_PREPARATION_BINDING_CHANGED');
+    };
+    const check = async () => { syncCheck(); await assertCurrent(); syncCheck(); };
+    const checked = async promise => { const value = await promise; await check(); return value; };
+    const invalidate = () => { try { syncCheck(); } catch (failure) { local.abort(failure); } };
+    const releases = [
+      ctx.on('membership-session/display-updated', invalidate),
+      ctx.on('internal/service', name => { if (['membershipSession', 'videoWorks', 'sessions', 'agents'].includes(name)) local.abort(error('ASR_PREPARATION_BINDING_CHANGED')); }),
+      ctx.on('session/disposed', value => { if (value === session) local.abort(error('TASK_NOT_OWNED')); }),
+      ctx.on('agent/disposed', event => { if (agent && event.agent === agent) local.abort(error('TASK_NOT_OWNED')); }),
+    ];
+    const active = { abort: reason => local.abort(reason), promise: undefined };
+    if (tracked) asrOperations.set(key, active);
+    const operation = (async () => {
+      try { await check(); const result = await execute({ ...frozen, captured, caller, signal, check, checked, checkRead: syncCheck, abort: active.abort }); await check(); return result; }
+      finally { for (const release of releases) release(); if (tracked && asrOperations.get(key) === active) asrOperations.delete(key); }
+    })();
+    active.promise = operation;
+    writers.add(operation);
+    void operation.finally(() => writers.delete(operation)).catch(() => {});
+    return operation;
+  }
+
+  async function pinAnalysisFile(ref, scope) {
+    if (!absolute(ref.path) || ref.sha256 !== undefined && !hash(ref.sha256)) fail('ASR_ANALYSIS_BINDING_INVALID');
+    if (await scope.checked(realpath(ref.path)) !== ref.path) fail('ASR_ANALYSIS_SOURCE_CHANGED');
+    const before = await scope.checked(lstat(ref.path));
+    if (!before.isFile() || before.isSymbolicLink() || before.size < 1) fail('ASR_ANALYSIS_SOURCE_CHANGED');
+    const handle = await open(ref.path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+      await scope.check();
+      const opened = await scope.checked(handle.stat());
+      if (opened.ino !== before.ino || opened.dev !== before.dev || opened.size !== before.size) fail('ASR_ANALYSIS_SOURCE_CHANGED');
+      const contentHash = createHash('sha256');
+      // Stream checks stay live; persisted grants are revalidated before opening and after the complete hash.
+      for await (const chunk of handle.createReadStream({ autoClose: false })) { await (scope.checkRead ?? scope.check)(); contentHash.update(chunk); }
+      const after = await scope.checked(lstat(ref.path));
+      if (after.ino !== before.ino || after.dev !== before.dev || after.size !== before.size || after.mtimeMs !== before.mtimeMs) fail('ASR_ANALYSIS_SOURCE_CHANGED');
+      const sha256 = contentHash.digest('hex');
+      if (ref.sha256 !== undefined && sha256 !== ref.sha256) fail('ASR_ANALYSIS_SOURCE_CHANGED');
+      return { path: ref.path, sha256, bytes: before.size };
+    } finally { await handle.close(); }
+  }
+
+  async function analysisPcm(wav, scope) {
+    const handle = await open(wav.path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+      await scope.check();
+      const read = async (size, position, streaming = false) => {
+        const bytes = Buffer.alloc(size), result = await handle.read(bytes, 0, size, position);
+        await (streaming ? scope.checkRead ?? scope.check : scope.check)();
+        if (result.bytesRead !== size) fail('ASR_ANALYSIS_WAV_INVALID');
+        return bytes;
+      };
+      const header = await read(12, 0);
+      if (header.toString('ascii', 0, 4) !== 'RIFF' || header.toString('ascii', 8) !== 'WAVE' || header.readUInt32LE(4) + 8 !== wav.bytes) fail('ASR_ANALYSIS_WAV_INVALID');
+      let offset = 12, format, pcm;
+      while (offset + 8 <= wav.bytes) {
+        const chunk = await read(8, offset), size = chunk.readUInt32LE(4), kind = chunk.toString('ascii', 0, 4);
+        offset += 8;
+        if (offset + size > wav.bytes) fail('ASR_ANALYSIS_WAV_INVALID');
+        if (kind === 'fmt ') {
+          if (format || size < 16) fail('ASR_ANALYSIS_WAV_INVALID');
+          format = await read(16, offset);
+          if (format.readUInt16LE(0) !== 1 || format.readUInt16LE(2) !== 1 || format.readUInt32LE(4) !== 16000
+            || format.readUInt32LE(8) !== 32000 || format.readUInt16LE(12) !== 2 || format.readUInt16LE(14) !== 16) fail('ASR_ANALYSIS_WAV_INVALID');
+        } else if (kind === 'data') {
+          if (pcm || !size || size % 2) fail('ASR_ANALYSIS_WAV_INVALID');
+          const pcmHash = createHash('sha256');
+          for (let index = 0; index < size; index += 65536) pcmHash.update(await read(Math.min(65536, size - index), offset + index, true));
+          pcm = { pcmSha256: pcmHash.digest('hex'), samples: size / 2, sampleRate: 16000, channels: 1, sampleWidth: 2 };
+        }
+        offset += size + size % 2;
+      }
+      if (!format || !pcm || offset !== wav.bytes) fail('ASR_ANALYSIS_WAV_INVALID');
+      await pinAnalysisFile(wav, scope);
+      return pcm;
+    } finally { await handle.close(); }
+  }
+
+  async function analyseAsr(scope) {
+    const { selection, checked, check, signal } = scope;
+    if (selection.selected.source.kind !== 'video') fail('ASR_ANALYSIS_VIDEO_REQUIRED');
+    const ingest = selection.selected.ingest;
+    if (ingest && digest(ingest.workingSource)!==digest({kind:selection.selected.source.kind,path:selection.selected.source.path,sha256:selection.selected.source.sha256})) fail('ASR_ANALYSIS_BINDING_MISMATCH');
+    const source = await pinAnalysisFile(selection.selected.source, scope);
+    for (const ref of Object.values(asrRuntime)) await pinAnalysisFile(ref, scope);
+    const host = await checked(hostRuns(selection.cwd)), outputRoot = host.allocate(), binding = asrBinding(scope);
+    let request, analysisClaimed = false;
+    const processes = [];
+    try {
+      const input = { schemaVersion: 1, binding, attemptId: scope.attemptId, intentDigest: digest(selection), source, ...(ingest ? {clockId:ingest.clock.id} : {}),
+        runtime: structuredClone(runtime), outputRoot };
+      const requestPath = join(outputRoot, 'analysis-request.json');
+      await checked(writeFile(requestPath, JSON.stringify(input, null, 2) + '\n', { flag: 'wx', mode: 0o600 }));
+      request = fileRef(await pinAnalysisFile({ path: requestPath }, scope));
+      await scope.update({ analysisRun: { outputRoot, request } });
+      analysisClaimed = true;
+      const run = async (kind, args, label) => {
+        await pinAnalysisFile(runtime[kind], scope); await check();
+        const receipt = await runVideoSettingsProcess(runtime[kind].path, args, { signal, cwd: outputRoot, timeoutMs: 600000 });
+        await check();
+        const processPath = join(outputRoot, `${label}-process.json`), closedReceipt = {
+          ...receipt, exitSignal: receipt.signal, requestSha256: request.sha256, attemptId: scope.attemptId };
+        await checked(writeFile(processPath, JSON.stringify(closedReceipt, null, 2) + '\n', { flag: 'wx', mode: 0o600 }));
+        if (!processClosed(closedReceipt)) fail('ASR_ANALYSIS_PROCESS_UNKNOWN');
+        processes.push(fileRef(await pinAnalysisFile({ path: processPath }, scope)));
+        await pinAnalysisFile(runtime[kind], scope); await pinAnalysisFile(source, scope);
+        if (receipt.error || receipt.exitCode !== 0 || receipt.signal !== null) fail(receipt.error || 'ASR_ANALYSIS_PROCESS_FAILED');
+        return receipt.stdout;
+      };
+      const probeText = await run('ffprobe', ['-v', 'error', ...INPUT_OPTIONS, '-show_entries',
+        'stream=index,codec_type,start_time,start_pts,time_base,duration:format=start_time,duration', '-of', 'json', source.path], 'probe');
+      let probe;
+      try { probe = JSON.parse(probeText); } catch { fail('ASR_ANALYSIS_PROBE_INVALID'); }
+      if (!Array.isArray(probe?.streams)) fail('ASR_ANALYSIS_PROBE_INVALID');
+      const video = probe.streams?.find(stream => stream.codec_type === 'video' && (!ingest || stream.index===ingest.clock.videoStreamIndex)), audio = probe.streams?.find(stream => stream.codec_type === 'audio' && (!ingest || stream.index===ingest.clock.audioStreamIndex));
+      const zero = value => (typeof value === 'number' || typeof value === 'string' && value.trim() !== '') && Number(value) === 0;
+      const timebase = value => typeof value === 'string' && /^[1-9][0-9]*\/[1-9][0-9]*$/.test(value);
+      const videoStart = typeof video?.start_time === 'number' || typeof video?.start_time === 'string' && video.start_time.trim() !== '' ? Number(video.start_time) : NaN;
+      if (video && !audio) throw Object.assign(error('SUBTITLE_MEDIA_TIME_ORIGIN_UNSUPPORTED'), { recoveryReason: 'ASR_NO_AUDIO_TRACK' });
+      if (!video || !audio || !Number.isSafeInteger(audio.index) || !zero(probe.format?.start_time)
+        || !Number.isFinite(videoStart) || videoStart < 0
+        || !zero(audio.start_time) || !zero(audio.start_pts) || !timebase(audio.time_base)) fail('SUBTITLE_MEDIA_TIME_ORIGIN_UNSUPPORTED');
+      if (ingest && videoStart!==0) fail('ASR_ANALYSIS_BINDING_MISMATCH');
+      const wavPath = join(outputRoot, 'source-analysis.wav');
+      await run('ffmpeg', ['-hide_banner', '-nostdin', '-v', 'error', '-n', ...INPUT_OPTIONS, '-i', source.path, '-map', ingest ? '0:'+ingest.clock.audioStreamIndex : '0:a:0',
+        '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', '-f', 'wav', wavPath], 'analysis');
+      const wav = await pinAnalysisFile({ path: wavPath }, scope), pcm = await analysisPcm(wav, scope);
+      await pinAnalysisFile(source, scope); await check();
+      return { schemaVersion: 1, source, wav, ...pcm, ...(ingest ? {clockId:ingest.clock.id} : {}), audioStreamIndex: audio.index,
+        mediaClock: { formatStartSeconds: 0, videoStartSeconds: videoStart, audioStartSeconds: 0, audioStartPts: 0,
+          audioTimeBase: audio.time_base }, runtime: structuredClone(runtime) };
+    } catch (failure) {
+      if (!analysisClaimed || !analysisFailures.has(failure?.code)) throw failure;
+      await check();
+      const failurePath = join(outputRoot, 'analysis-failure.json');
+      const detail = failure.code === 'SUBTITLE_MEDIA_TIME_ORIGIN_UNSUPPORTED' && failure.recoveryReason === 'ASR_NO_AUDIO_TRACK'
+        ? { recoveryReason: 'ASR_NO_AUDIO_TRACK' } : {};
+      await checked(writeFile(failurePath, JSON.stringify({ schemaVersion: 1, requestSha256: request.sha256, binding,
+        attemptId: scope.attemptId, code: failure.code, ...detail, inference: false, processes }, null, 2) + '\n', { flag: 'wx', mode: 0o600 }));
+      return { status: 'FAILED', code: failure.code, ...detail, automaticRetry: false, binding, inference: false, request,
+        analysisFailure: fileRef(await pinAnalysisFile({ path: failurePath }, scope)), processSettled: processes.length > 0 };
+    } finally { host.finish(outputRoot); }
+  }
+
+  async function recoverAnalysis(scope, analysisRun) {
+    const unknown = { status: 'UNKNOWN', code: 'ASR_PREPARATION_RECEIPT_UNAVAILABLE', automaticRetry: false };
+    if (!analysisRun) return unknown;
+    const { outputRoot, request } = analysisRun, binding = asrBinding(scope);
+    if (!absolute(outputRoot) || dirname(outputRoot) !== join(scope.selection.cwd, 'media-output') || !/^run-[A-Za-z0-9]+$/.test(basename(outputRoot))
+      || request.path !== join(outputRoot, 'analysis-request.json')) fail('ASR_PREPARATION_BINDING_CHANGED');
+    await pinAnalysisFile(request, scope);
+    const input = JSON.parse(await scope.checked(readFile(request.path, { encoding: 'utf8', flag: constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK })));
+    if (input.schemaVersion !== 1 || input.outputRoot !== outputRoot || digest(input.binding) !== digest(binding)
+      || input.attemptId !== scope.attemptId || input.intentDigest !== digest(scope.selection)
+      || input.clockId !== scope.selection.selected.ingest?.clock.id
+      || input.source?.path !== scope.selection.selected.source.path || input.source?.sha256 !== scope.selection.selected.source.sha256
+      || digest(input.runtime) !== digest(scope.selection.runtime)) fail('ASR_PREPARATION_BINDING_CHANGED');
+    const failurePath = join(outputRoot, 'analysis-failure.json');
+    let failurePin;
+    try { failurePin = await pinAnalysisFile({ path: failurePath }, scope); }
+    catch (failure) { if (failure.code === 'ENOENT') return unknown; throw failure; }
+    const failure = JSON.parse(await scope.checked(readFile(failurePath, { encoding: 'utf8', flag: constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK })));
+    if (failure.schemaVersion !== 1 || failure.requestSha256 !== request.sha256 || digest(failure.binding) !== digest(binding)
+      || failure.attemptId !== scope.attemptId || failure.inference !== false || !analysisFailures.has(failure.code)
+      || failure.recoveryReason !== undefined && (failure.code !== 'SUBTITLE_MEDIA_TIME_ORIGIN_UNSUPPORTED'
+        || failure.recoveryReason !== 'ASR_NO_AUDIO_TRACK')) fail('ASR_PREPARATION_BINDING_CHANGED');
+    let processSettled = Array.isArray(failure.processes) && failure.processes.length > 0 && failure.processes.length <= 2;
+    if (processSettled) {
+      const names = new Set();
+      for (const ref of failure.processes) {
+        if (!hash(ref?.sha256)) fail('ASR_PREPARATION_BINDING_CHANGED');
+        const name = basename(ref.path);
+        if (dirname(ref.path) !== outputRoot || !['probe-process.json', 'analysis-process.json'].includes(name) || names.has(name)) fail('ASR_PREPARATION_BINDING_CHANGED');
+        names.add(name); await pinAnalysisFile(ref, scope);
+        const process = JSON.parse(await scope.checked(readFile(ref.path, { encoding: 'utf8', flag: constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK })));
+        if (process.requestSha256 !== request.sha256 || process.attemptId !== scope.attemptId) fail('ASR_PREPARATION_BINDING_CHANGED');
+        processSettled = processSettled && processClosed(process);
+        await pinAnalysisFile(ref, scope);
+      }
+      processSettled = processSettled && names.has('probe-process.json');
+    }
+    await pinAnalysisFile(request, scope); await pinAnalysisFile(failurePin, scope);
+    return { status: 'FAILED', code: failure.code, automaticRetry: false, binding, inference: false, request,
+      ...(failure.recoveryReason ? { recoveryReason: failure.recoveryReason } : {}),
+      analysisFailure: fileRef(failurePin), processSettled };
+  }
+
+  /** Reuse only the original extraction record and its exact PCM; never run ffmpeg here. */
+  async function verifyAsrAnalysis(scope, attempt) {
+    const { analysis, analysisRun, parameters } = attempt, binding = asrBinding(scope);
+    if (!analysis || !analysisRun || !parameters || parameters.attemptId !== attempt.attemptId
+      || digest(parameters.binding) !== digest(binding) || digest(parameters.input) !== digest(fileRef(analysis.wav))
+      || analysis.clockId !== scope.selection.selected.ingest?.clock.id
+      || analysis.source.path !== scope.selection.selected.source.path || analysis.source.sha256 !== scope.selection.selected.source.sha256
+      || digest(analysis.runtime) !== digest(scope.selection.runtime)) fail('ASR_PREPARATION_BINDING_CHANGED');
+    const { outputRoot, request } = analysisRun;
+    if (!absolute(outputRoot) || dirname(outputRoot) !== join(scope.selection.cwd, 'media-output') || !/^run-[A-Za-z0-9]+$/.test(basename(outputRoot))
+      || request.path !== join(outputRoot, 'analysis-request.json') || analysis.wav.path !== join(outputRoot, 'source-analysis.wav')) fail('ASR_PREPARATION_BINDING_CHANGED');
+    await pinAnalysisFile(request, scope);
+    const input = JSON.parse(await scope.checked(readFile(request.path, { encoding: 'utf8', flag: constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK })));
+    if (input.schemaVersion !== 1 || input.outputRoot !== outputRoot || digest(input.binding) !== digest(binding)
+      || input.attemptId !== attempt.attemptId || input.intentDigest !== digest(scope.selection)
+      || input.clockId !== scope.selection.selected.ingest?.clock.id || input.clockId !== analysis.clockId
+      || digest(input.source) !== digest(analysis.source) || digest(input.runtime) !== digest(scope.selection.runtime)) fail('ASR_PREPARATION_BINDING_CHANGED');
+    await pinAnalysisFile(analysis.source, scope);
+    const wav = await pinAnalysisFile(analysis.wav, scope), pcm = await analysisPcm(wav, scope);
+    for (const [key, value] of Object.entries(pcm)) if (analysis[key] !== value) fail('ASR_ANALYSIS_BINDING_MISMATCH');
+    if (wav.bytes !== analysis.wav.bytes) fail('ASR_ANALYSIS_BINDING_MISMATCH');
+    await pinAnalysisFile(request, scope);
+    return structuredClone(analysis);
+  }
+
+  const bindings = Object.freeze({
+    root: config.root,
+    runtime,
+    asrRuntime,
+    captureOwner,
+    captureGenerationOwner,
+    async captureLegacyGenerationGovernance(captured, control) {
+      if (!outputPolicy) fail('GOVERNANCE_BLOCKED');
+      return captureLegacyGenerationGovernance(outputPolicy.workspace, { signal: control.signal, assertCurrent() {
+        if (closed) fail('MEMBER_CHANGED');captured.assertCurrent();control.assertCurrent();
+      } });
+    },
+    assertContentReadPath(path, options) {
+      if (closed) fail('MEMBER_CHANGED');
+      if (!outputPolicy) fail('SOURCE_NOT_AUTHORIZED');
+      assertUserPath(outputPolicy, path, options);
+    },
+    async asrPreparation(input, captured, caller, signal) {
+      const request = structuredClone(input), owned = subject(request.action === 'list' ? request.sessionId : request.task.sessionId, captured), service = ctx.get('videoWorks');
+      const registration = ctx.reflect._getImpl('videoWorks'), epoch = asrRegistration;
+      const check = () => {
+        owned.check(); signal?.throwIfAborted();
+        if (epoch !== asrRegistration || ctx.reflect._getImpl('videoWorks') !== registration || serviceIdentity(ctx.get('videoWorks')) !== serviceIdentity(service)) fail('VIDEO_WORKS_SERVICE_CHANGED');
+      };
+      check();
+      if (typeof service?.asrPreparation !== 'function') fail('ASR_PREPARATION_UNAVAILABLE');
+      const result = await service.asrPreparation(request, caller, signal); check();
+      return result;
+    },
+    prepareAsr(input, options) {
+      return asrOperation(input, options, async scope => {
+        const { task, operationId, attemptId, captured, caller, signal, checked, check, selection, processing } = scope;
+        const update = patch => checked(bindings.asrPreparation({ action: 'update', task, operationId, attemptId, ...patch }, captured, caller, signal));
+        const record = await checked(bindings.asrPreparation({ action: 'read', task, operationId }, captured, caller, signal));
+        const attemptIndex = record?.attempts.findIndex(item => item.attemptId === attemptId) ?? -1;
+        if (record?.currentAttemptId !== attemptId || attemptIndex < 0 || digest(record.selection) !== digest(selection)) fail('ASR_PREPARATION_BINDING_CHANGED');
+        // Preserve the first recorded language when retrying a legacy request without asrLanguage.
+        const priorLanguage = record.attempts.slice(0, attemptIndex).reverse().find(item => item.parameters)?.parameters.language;
+        let analysis, previous;
+        if (processing) {
+          const current = record?.attempts.find(item => item.attemptId === attemptId);
+          previous = record?.attempts.find(item => item.attemptId === processing.parentAttemptId);
+          if (record?.currentAttemptId !== attemptId || digest(record.selection) !== digest(selection) || !previous
+            || digest(current?.processing ?? null) !== digest(processing) || processing.parent.attemptId !== previous.attemptId
+            || processing.kind !== 'raw-reprocess' || processing.processingRevision !== asrRuntime.producer.sha256
+            || digest(processing.parent) !== digest(current.failureObservation?.result?.reprocess ?? null)) fail('ASR_REPROCESS_BINDING_MISMATCH');
+          await update({ stage: 'TRANSCRIPT_VALIDATING' });
+          analysis = await verifyAsrAnalysis(scope, previous);
+        } else {
+          await update({ stage: 'ANALYZING' });
+          analysis = await analyseAsr({ ...scope, update });
+        }
+        if (analysis.status === 'FAILED') return analysis;
+        const parameters = previous ? { ...structuredClone(previous.parameters), attemptId }
+          : { binding: asrBinding(scope), attemptId, input: fileRef(analysis.wav), language: priorLanguage ?? selection.request.asrLanguage ?? 'auto' };
+        const runsRoot = join(selection.cwd, 'media-output', 'asr-preparations');
+        await checked(mkdir(runsRoot, { recursive: true, mode: 0o700 }));
+        const rootInfo = await checked(lstat(runsRoot));
+        if (!rootInfo.isDirectory() || rootInfo.isSymbolicLink() || await checked(realpath(runsRoot)) !== runsRoot || rootInfo.mode & 0o077) fail('ASR_RUNS_ROOT_INVALID');
+        await update({ analysis, parameters });
+        const adapter = createLocalAsrAdapter({ ...asrRuntime, runsRoot, assertCurrent: async binding => {
+          if (digest(binding) !== digest(parameters.binding)) fail('ASR_PREPARATION_BINDING_CHANGED');
+          await check();
+        } });
+        let stages = Promise.resolve();
+        try {
+          const control = { signal, onStage(stage) {
+            stages = stages.then(() => update({ stage }));
+            void stages.catch(failure => scope.abort(failure));
+          } };
+          const result = processing ? await adapter.reprocess(parameters, { ...control, parent: processing.parent })
+            : await adapter.prepare(parameters, control);
+          await stages; await check();
+          return result;
+        } finally { await stages; }
+      });
+    },
+    recoverAsr(record, options) {
+      const saved = structuredClone(record), attempt = saved.attempts.find(item => item.attemptId === saved.currentAttemptId);
+      if (!attempt || saved.ownerKey !== digest(options.captured.accountOwner) || saved.cwd !== saved.selection.cwd) fail('ASR_PREPARATION_BINDING_CHANGED');
+      return asrOperation({ task: saved.task, operationId: saved.operationId, attemptId: attempt.attemptId, selection: saved.selection }, options, async scope => {
+        // Historical producer/worker pins bind receipts, while only the current runtime is executable.
+        for (const ref of [saved.selection.selected.source, ...(options.failureOnly ? [] : [...Object.values(saved.selection.runtime), saved.selection.asrRuntime.runtimeManifest])]) await pinAnalysisFile(ref, scope);
+        if (!attempt.parameters) return recoverAnalysis(scope, attempt.analysisRun);
+        const expected = { ownerKey: digest(scope.captured.accountOwner), sessionId: saved.task.sessionId, taskId: saved.task.taskId, operationId: saved.operationId };
+        if (saved.ownerKey !== expected.ownerKey || attempt.parameters.attemptId !== attempt.attemptId
+          || digest(attempt.parameters.binding) !== digest(expected) || !attempt.analysis
+          || digest(attempt.parameters.input) !== digest({ path: attempt.analysis.wav.path, sha256: attempt.analysis.wav.sha256 })
+          || attempt.analysis.clockId !== saved.selection.selected.ingest?.clock.id
+          || attempt.analysis.source.path !== saved.selection.selected.source.path
+          || attempt.analysis.source.sha256 !== saved.selection.selected.source.sha256) fail('ASR_PREPARATION_BINDING_CHANGED');
+        const analysisAttempt = attempt.processing ? saved.attempts.find(item => item.attemptId === attempt.processing.parentAttemptId) : attempt;
+        if (!analysisAttempt) fail('ASR_REPROCESS_BINDING_MISMATCH');
+        const analysis = await verifyAsrAnalysis(scope, analysisAttempt);
+        if (digest(analysis) !== digest(attempt.analysis)) fail('ASR_REPROCESS_BINDING_MISMATCH');
+        const adapter = createLocalAsrAdapter({ ...asrRuntime, runsRoot: join(saved.selection.cwd, 'media-output', 'asr-preparations'),
+          assertCurrent: async binding => { if (digest(binding) !== digest(expected)) fail('ASR_PREPARATION_BINDING_CHANGED'); await scope.check(); } });
+        return scope.checked(adapter.recover(attempt.parameters, { historicalRuntime: attempt.processing?.runtime ?? saved.selection.asrRuntime,
+          expectedRequest: attempt.result?.request, failureOnly: options.failureOnly === true, ...(attempt.processing ? { parent: attempt.processing.parent } : {}) }));
+      }, false);
+    },
+    async cancelAsr(input, captured) {
+      captured.assertCurrent();
+      const active = asrOperations.get(asrKey(input.task, input.operationId, input.attemptId, captured));
+      if (active) { active.abort(error('ASR_CANCELLED')); await Promise.allSettled([active.promise]); }
+      captured.assertCurrent();
+    },
+    async readSourceConversation({ sessionId, cwd }, captured, signal) {
+      const query = ctx.get('sessionQuery'), registry = ctx.get('workspaceRegistry'), epoch = sourceRegistration;
+      const check = () => {
+        captured.assertCurrent(); signal?.throwIfAborted();
+        if (closed || epoch !== sourceRegistration || serviceIdentity(ctx.get('sessionQuery')) !== serviceIdentity(query)
+          || serviceIdentity(ctx.get('workspaceRegistry')) !== serviceIdentity(registry)) fail('SOURCE_SERVICE_CHANGED');
+      };
+      check();
+      if (typeof query?.observeSession !== 'function' || typeof registry?.list !== 'function')
+        return { status: 'unknown', reason: 'SOURCE_STATE_UNAVAILABLE' };
+      let observation;
+      try {
+        observation = await query.observeSession(sessionId, { signal, projectionMode: 'none' });
+        check();
+        const header = observation.header;
+        if (header?.id !== sessionId || !ownerMatches(header.accountOwner, captured.accountOwner) || header.cwd !== cwd)
+          return { status: 'forbidden', reason: 'SOURCE_BINDING_MISMATCH' };
+        const archived = registry.archivedSessionIds;
+        if (!Array.isArray(archived)) return { status: 'unknown', reason: 'SOURCE_STATE_UNAVAILABLE' };
+        if (archived.includes(sessionId)) return { status: 'archived', reason: 'SOURCE_SESSION_ARCHIVED' };
+        const workspaces = registry.list().filter(item => item.path === cwd && item.sessionIds?.includes(sessionId));
+        check();
+        if (workspaces.length !== 1 || typeof workspaces[0].id !== 'string')
+          return { status: 'unknown', reason: 'SOURCE_WORKSPACE_UNAVAILABLE' };
+        return { status: 'available', reason: null, sessionId,
+          workspace: { workspaceId: workspaces[0].id, path: cwd } };
+      } catch (error) {
+        check();
+        if (error?.code === 'SESSION_QUERY_SESSION_NOT_FOUND') return { status: 'missing', reason: 'SOURCE_SESSION_MISSING' };
+        return { status: 'unknown', reason: 'SOURCE_STATE_UNAVAILABLE' };
+      } finally { observation?.[Symbol.dispose]?.(); }
+    },
+    async works(request, caller, signal) {
+      let generation=['readGeneration','confirmGeneration','cancelGeneration','resumeGeneration'].includes(request?.action);
+      const captured = captureGenerationOwner(), mediaOwner=generation?null:captureOwner(), service = ctx.get('videoWorks');
+      if (typeof service?.call !== 'function') fail('VIDEO_WORKS_UNAVAILABLE');
+      signal?.throwIfAborted(); captured.assertCurrent();
+      // This callback is private Host control. Only an account-owned ledger row can select generation scope.
+      const result = await service.call(request, caller, signal, {onGenerationScope(){generation=true;}});
+      captured.assertCurrent(); signal?.throwIfAborted();
+      if (!generation) {mediaOwner?.assertCurrent();if(ctx.get('videoWorks') !== service)fail('VIDEO_WORKS_SERVICE_CHANGED');}
+      return result;
+    },
+    async taskHistory(task, captured, caller, version, signal, inputs) {
+      captured.assertCurrent();
+      const owned=subject(task.sessionId,captured), service=ctx.get('videoWorks');
+      const registration=ctx.reflect._getImpl('videoWorks'), epoch=asrRegistration, cwd=owned.session.header.cwd;
+      const check=()=>{
+        owned.check();signal?.throwIfAborted();controller.signal.throwIfAborted();
+        if(owned.session.header.cwd!==cwd)fail('WORKSPACE_CHANGED');
+        if(epoch!==asrRegistration||ctx.reflect._getImpl('videoWorks')!==registration||serviceIdentity(ctx.get('videoWorks'))!==serviceIdentity(service))fail('VIDEO_WORKS_SERVICE_CHANGED');
+      };
+      check();
+      if(typeof service?.readTaskSettings!=='function')fail('TASK_HISTORY_UNAVAILABLE');
+      const result=await service.readTaskSettings(task,caller,signal?AbortSignal.any([controller.signal,signal]):controller.signal,version,inputs);
+      check();
+      return result;
+    },
+    async lookupExecution(input, captured, caller, signal) {
+      captured.assertCurrent();
+      const owned=subject(input.task.sessionId,captured),service=ctx.get('videoWorks');
+      const registration=ctx.reflect._getImpl('videoWorks'),epoch=asrRegistration,cwd=owned.session.header.cwd;
+      const check=()=>{
+        owned.check();signal?.throwIfAborted();controller.signal.throwIfAborted();
+        if(owned.session.header.cwd!==cwd)fail('WORKSPACE_CHANGED');
+        if(epoch!==asrRegistration||ctx.reflect._getImpl('videoWorks')!==registration||
+          serviceIdentity(ctx.get('videoWorks'))!==serviceIdentity(service))fail('VIDEO_WORKS_SERVICE_CHANGED');
+      };
+      check();
+      if(typeof service?.lookupExecution!=='function')fail('VIDEO_WORKS_UNAVAILABLE');
+      const result=await service.lookupExecution(input,caller,signal?AbortSignal.any([controller.signal,signal]):controller.signal);
+      check();
+      if(!result)return result;
+      if(typeof result.assertCurrent!=='function')fail('EXECUTION_BINDING_CHANGED');
+      return {...result,assertCurrent:async()=>{check();await result.assertCurrent();check();}};
+    },
+    async reserveExecution(input, captured, caller) {
+      captured.assertCurrent();
+      const service = ctx.get('videoWorks');
+      if (typeof service?.reserveExecution !== 'function') fail('VIDEO_WORKS_UNAVAILABLE');
+      const result = await service.reserveExecution(input, caller, controller.signal);
+      captured.assertCurrent();
+      if (ctx.get('videoWorks') !== service) fail('VIDEO_WORKS_SERVICE_CHANGED');
+      return result;
+    },
+    async ingestExecution(event, captured, signal, caller, commitAuthority) {
+      captured.assertCurrent();
+      const service = ctx.get('videoWorks');
+      if (typeof service?.ingestExecution !== 'function') fail('VIDEO_WORKS_UNAVAILABLE');
+      const result = await service.ingestExecution(event, caller, signal?AbortSignal.any([signal,controller.signal]):controller.signal, commitAuthority);
+      captured.assertCurrent();
+      if (ctx.get('videoWorks') !== service) fail('VIDEO_WORKS_SERVICE_CHANGED');
+      return result;
+    },
+    generationReadiness(captured, { signal }) {
+      const operationSignal = AbortSignal.any([signal, controller.signal]);
+      const check = () => { captured.assertCurrent(); operationSignal.throwIfAborted(); if (closed) fail('GENERATION_SERVICE_CHANGED'); };
+      const scope = { check, checked: async promise => { check(); const value = await promise; check(); return value; } };
+      return readGenerationReadiness(ctx, { captured, signal: operationSignal, assertCurrent: check,
+        verifyFFmpeg: () => pinAnalysisFile(runtime.ffmpeg, scope) });
+    },
+    inspectPlan(plan, options) { return plans.inspectPlan(plan, options); },
+    resolveGenerationSelection(selection, options) { return plans.resolveNamedPlan(selection, options); },
+    async assertReportSource(input, { captured, caller, signal, assertCurrent, verifyBytes, readSourceSession }) {
+      const service = ctx.get('videoSettings'), works = ctx.get('videoWorks');
+      if (typeof service?.assertReportSource !== 'function' || !works || typeof assertCurrent !== 'function') fail('RENDER_REPORT_SOURCE_AUTHORITY_REQUIRED');
+      const operationSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
+      const check = async () => {
+        captured.assertCurrent(); operationSignal.throwIfAborted();
+        if (serviceIdentity(ctx.get('videoSettings')) !== serviceIdentity(service) || ctx.get('videoWorks') !== works) fail('VIDEO_SETTINGS_SERVICE_CHANGED');
+        await assertCurrent(); captured.assertCurrent(); operationSignal.throwIfAborted();
+      };
+      await check();
+      const ingest = input.snapshot?.ingest, normalization = ingest?.normalization;
+      if (ingest && !['none','vfr-cfr','hdr-sdr-cfr','timeline-cfr'].includes(normalization?.mode)) fail('SOURCE_NOT_AUTHORIZED');
+      if (normalization && normalization.mode !== 'none' && (!hash(normalization.cacheKey) || input.source?.kind !== 'video'
+        || digest({kind:input.source.kind,path:input.source.path,sha256:input.source.sha256}) !== digest(ingest.workingSource)
+        || input.source.path !== join(config.root,'members',digest(captured.accountOwner),'media-ingest','entries',normalization.cacheKey,normalization.mode === 'timeline-cfr' ? 'working.mov' : 'working.mp4'))) fail('SOURCE_NOT_AUTHORIZED');
+      await service.assertReportSource(input, caller, {signal:operationSignal,assertCurrent:check,verifyBytes,readSourceSession});
+      await check();
+    },
+    async proofreadWork(bound, { captured, caller, signal, assertCurrent, readSourceSession }) {
+      const service = ctx.get('videoSettings'), works = ctx.get('videoWorks');
+      if (typeof service?.proofreadWork !== 'function' || !works || typeof assertCurrent !== 'function') fail('PROOFREAD_UNAVAILABLE');
+      const operationSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
+      const check = async () => {
+        captured.assertCurrent(); operationSignal.throwIfAborted();
+        if (serviceIdentity(ctx.get('videoSettings')) !== serviceIdentity(service) || ctx.get('videoWorks') !== works) fail('VIDEO_SETTINGS_SERVICE_CHANGED');
+        await assertCurrent(); captured.assertCurrent(); operationSignal.throwIfAborted();
+      };
+      await check();
+      const result = await service.proofreadWork(bound, caller, { signal: operationSignal, assertCurrent: check, readSourceSession });
+      await check();
+      return result;
+    },
+    workActionCapabilities(bound) {
+      const execution = bound.executionBinding, receipt = bound.receipt;
+      const durable = ctx.get('arkGenerationDurable');
+      const postprocess=bound.status==='COMPLETED'&&bound.record?.status==='PRODUCTION_FAILED'&&
+        bound.record.production?.tool==='host_generation_delivery'&&!bound.postprocessRecovery&&
+        typeof ctx.get('videoWorks')?.resumeGenerationPostprocess==='function'&&typeof bound.preparationBinding?.durableJobId==='string';
+      const resume = postprocess || bound.status !== 'COMPLETED' && typeof durable?.readOriginal === 'function' && typeof durable?.resumeOriginal === 'function' &&
+        (typeof bound.preparationBinding?.durableJobId === 'string' || typeof durable.adoptLegacyOriginal === 'function' &&
+          execution?.schemaVersion === 1 && execution.version === 'V' + bound.reservation.version &&
+          typeof execution.taskId === 'string' && execution.taskId !== 'UNKNOWN' &&
+          ['jobSha256', 'jobDigest', 'approvalSha256'].every(key => hash(execution[key])));
+      const publish = typeof ctx.get('platformPublishReadback')?.readOriginalPublicationStatus === 'function'
+        && Array.isArray(bound.identities?.publications) && bound.identities.publications.length > 0;
+      const local = typeof ctx.get('videoSettings')?.repairWork === 'function'
+        && receipt?.schema_version === 'baishang-video-settings-render.v1' && receipt.version === bound.reservation.version;
+      return [{ action: 'resumeGeneration', enabled: resume, reason: resume ? null : 'ORIGINAL_GENERATION_BINDING_UNAVAILABLE' },
+        { action: 'readPublication', enabled: publish, reason: publish ? null : 'ORIGINAL_PUBLICATION_BINDING_UNAVAILABLE' },
+        { action: 'reviseSubtitle', enabled: local, reason: local ? null : 'LOCAL_RENDER_BINDING_UNAVAILABLE' },
+        { action: 'repair', enabled: local, reason: local ? null : 'LOCAL_RENDER_BINDING_UNAVAILABLE' }];
+    },
+    async executeWorkAction(request, bound, { captured, caller, signal, assertCurrent }) {
+      if (request?.workId !== bound?.reservation?.workId || request?.version !== bound?.reservation?.version) fail('WORK_BINDING_MISMATCH');
+      if(request.action==='resumeGeneration')captured=captureGenerationOwner();
+      const service=request.action==='resumeGeneration'?new Proxy({}, {get(_target,key){const current=ctx.get('videoWorks'),value=current?.[key];return typeof value==='function'?value.bind(current):value;}}):ctx.get('videoWorks');
+      if (!service || typeof assertCurrent !== 'function') fail('WORK_AUTHORITY_REQUIRED');
+      const operationSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
+      const check = async () => {
+        captured.assertCurrent(); operationSignal.throwIfAborted();
+        if(request.action!=='resumeGeneration'&&ctx.get('videoWorks')!==service)fail('VIDEO_WORKS_SERVICE_CHANGED');
+        await assertCurrent(); captured.assertCurrent(); operationSignal.throwIfAborted();
+      };
+      const ingest = async (kind, payload, at = new Date().toISOString()) => {
+        await check();
+        await service.ingestExecution({ eventId: `work-action-${digest([bound.reservation.operationId, kind, payload])}`,
+          operationId: bound.reservation.operationId, workId: bound.reservation.workId, version: bound.reservation.version,
+          requestDigest: bound.requestDigest, kind, at, payload }, caller, operationSignal);
+        await check();
+      };
+      await check();
+      if (request.action === 'resumeGeneration') {
+        if(bound.status==='COMPLETED'&&bound.record?.status==='PRODUCTION_FAILED'&&bound.record.production?.tool==='host_generation_delivery') {
+          if(typeof service.resumeGenerationPostprocess!=='function')fail('GENERATION_POSTPROCESS_UNAVAILABLE');
+          const rendered=await service.resumeGenerationPostprocess(bound.reservation.workId,bound.reservation.version,caller,operationSignal);
+          await check();return rendered;
+        }
+        const adapter=new Proxy({}, {get(_target,key){const current=ctx.get('arkGenerationDurable'),value=current?.[key];return typeof value==='function'?value.bind(current):value;}});
+        if (typeof adapter?.readOriginal !== 'function' || typeof adapter?.resumeOriginal !== 'function')
+          fail('ORIGINAL_GENERATION_BINDING_UNAVAILABLE');
+        const original = await service.getBoundExecution(bound.task, bound.reservation.version, { sessionId: bound.task.sessionId }, operationSignal);
+        await check();
+        if (!original?.authority || digest(original.executionBinding) !== digest(bound.executionBinding) ||
+          digest(original.preparationBinding) !== digest(bound.preparationBinding) ||
+          digest(original.reservation) !== digest(bound.reservation)) fail('PREPARATION_BINDING_DRIFT');
+        const current = () => {
+          captured.assertCurrent(); operationSignal.throwIfAborted(); original.authority.check();
+          if(typeof adapter.readOriginal!=='function'||typeof adapter.resumeOriginal!=='function')fail('GENERATION_SERVICE_CHANGED');
+        };
+        const wait = async fn => { await check(); await original.authority.assertCurrent(); current(); const result = await fn(); current(); await check(); await original.authority.assertCurrent(); current(); return result; };
+        const locator = { workId: bound.reservation.workId, version: 'V' + bound.reservation.version };
+        const control = { signal: operationSignal, assertCurrent: current };
+        let result;
+        if (typeof bound.preparationBinding?.durableJobId === 'string')
+          result = await wait(() => adapter.readOriginal({ ...locator, durableJobId: bound.preparationBinding.durableJobId }, control));
+        else {
+          if (!bound.executionBinding || typeof adapter.adoptLegacyOriginal !== 'function') fail('ORIGINAL_GENERATION_BINDING_UNAVAILABLE');
+          result = await wait(() => adapter.adoptLegacyOriginal(locator, control));
+        }
+        const expectedId = bound.preparationBinding?.durableJobId ??
+          'legacy-' + digest({ approvalId: bound.executionBinding.approvalId, jobDigest: bound.executionBinding.jobDigest });
+        const validate = value => {
+          if (value?.workId !== locator.workId || value.version !== locator.version || value.durableJobId !== expectedId)
+            fail('PREPARATION_BINDING_DRIFT');
+          validateGenerationStatus(value.status, expectedId); return value;
+        };
+        validate(result);
+        if (['COLLECTION_STOPPED','COLLECTION_DEADLINE_REACHED'].includes(result.status.phase))
+          result = validate(await wait(() => adapter.resumeOriginal({ ...locator, durableJobId: expectedId, expectedRevision: result.status.revision }, control)));
+        await ingest('progress', { stage: result.status.phase, durableRevision: result.status.revision, durableJobId: expectedId });
+        current();
+        return { schema_version: 'huizuo-generation-resume.v1', generation_status: structuredClone(result.status),
+          durable_job_id: expectedId, work_id: bound.reservation.workId, display_id: bound.reservation.displayId,
+          operation_id: bound.reservation.operationId, reservation_id: bound.reservation.reservationId };
+      }
+      if (request.action === 'readPublication') {
+        const adapter = ctx.get('platformPublishReadback');
+        if (typeof adapter?.readOriginalPublicationStatus !== 'function' || !bound.publication) fail('ORIGINAL_PUBLICATION_BINDING_UNAVAILABLE');
+        const observation = await adapter.readOriginalPublicationStatus(structuredClone(bound.publication), { signal: operationSignal });
+        await check();
+        if (ctx.get('platformPublishReadback') !== adapter || digest(observation?.binding) !== digest(bound.publication)) fail('PUBLICATION_BINDING_CHANGED');
+        await ingest('publishing_observed', { platform: bound.publication.platform, accountId: bound.publication.account,
+          artifactSha256: bound.publication.videoSha256, status: observation.status,
+          reason: observation.reason_code ?? null, evidence: privateFree(observation.evidence ?? null) }, observation.observed_at);
+        return privateFree(observation);
+      }
+      if (request.action === 'reviseSubtitle' || request.action === 'repair') {
+        const adapter = ctx.get('videoSettings');
+        if (typeof adapter?.repairWork !== 'function') fail('LOCAL_REPAIR_UNAVAILABLE');
+        const result = await adapter.repairWork(request, bound, caller, { signal: operationSignal, assertCurrent: check });
+        await check();
+        if (serviceIdentity(ctx.get('videoSettings')) !== serviceIdentity(adapter)) fail('VIDEO_SETTINGS_SERVICE_CHANGED');
+        return result;
+      }
+      fail('INVALID_ACTION');
+    },
+    // Private pipeline preparation: the original ledger and frozen job choose postprocessing.
+    async prepareGenerationPostprocess(durableJobId, { sessionId, signal }) {
+      const captured=captureGenerationOwner(), works=ctx.get('videoWorks'), resume=ctx.get('arkGenerationResume');
+      const check=()=>{captured.assertCurrent();signal?.throwIfAborted();controller.signal.throwIfAborted();};
+      check();
+      if(typeof works?.getBoundExecution!=='function'||typeof resume?.captureDelivery!=='function'||!outputPolicy?.workspace)
+        fail('GENERATION_POSTPROCESS_UNAVAILABLE');
+      const delivery=await resume.captureDelivery(durableJobId,{signal,assertCurrent:check});check();
+      await delivery.assertCurrent();check();
+      const record=delivery.record,b=record?.binding;
+      if(record?.ownerKey!==digest(captured.accountOwner)||b?.sessionId!==sessionId)fail('TASK_NOT_OWNED');
+      const version=Number(String(b.version).slice(1));
+      const bound=await works.getBoundExecution(b.workId,version,{sessionId},signal);check();
+      if(!bound?.authority||bound.task.taskId!==b.taskId||bound.task.sessionId!==sessionId||
+        bound.reservation.workId!==b.workId||bound.reservation.operationId!==b.operationId||
+        bound.reservation.reservationId!==b.reservationId)fail('WORK_BINDING_MISMATCH');
+      await bound.authority.assertCurrent();check();
+      const frozen=readPreparationFile(outputPolicy.workspace,b.jobPath,{json:true});
+      if(frozen.sha256!==b.jobSha256||digest(frozen.value)!==record.jobDigest)fail('SOURCE_CHANGED');
+      const job=frozen.value, video=delivery.receipt.value.video;
+      if(job.schema_version!=='ark-human-video-job.v7')return {status:'NOT_REQUESTED',reason:'LEGACY_REQUEST',sourceVideo:resolve(outputPolicy.workspace,video.path)};
+      const presentation=resolvePresentation(job.presentation),dialogue=job.locked_dialogue
+        ?readPreparationFile(dirname(frozen.sourcePath),job.locked_dialogue.path,{json:true}):null;
+      if(dialogue&&dialogue.sha256!==job.locked_dialogue.sha256)fail('SOURCE_CHANGED');
+      const lines=(dialogue?.value?.lines??[]).filter(line=>typeof line.expected_text==='string'&&line.expected_text.trim());
+      const hasDialogue=lines.length>0;
+      let previous=0;
+      const timed=lines.length>0&&lines.every(line=>{
+        const valid=Number.isFinite(line.start_ms)&&Number.isFinite(line.end_ms)&&line.start_ms>=previous&&line.end_ms>line.start_ms
+          &&line.end_ms<=delivery.receipt.value.qc.duration_seconds*1000&&!/[\u0000-\u001f\u007f]/u.test(line.expected_text);
+        previous=line.end_ms;return valid;
+      });
+      const subtitleCues=timed?lines.map(line=>({text:line.expected_text,start:line.start_ms/1000,end:line.end_ms/1000})):undefined;
+      const subtitle=presentation.localSubtitles
+        ?hasDialogue?(job.settings.generate_audio?'REQUESTED':'NO_AUDIO_SOURCE'):'NO_DIALOGUE'
+        :'DISABLED';
+      const ratio=job.settings.ratio;
+      const targets=[...(subtitle==='REQUESTED'?[{kind:'subtitle',...(['16:9','9:16','1:1','4:3','3:4','21:9'].includes(ratio)?{ratio}:{})}]:[]),
+        ...(presentation.localCover?[{kind:'cover',platform:'douyin',orientation:'vertical'}]:[])];
+      const source={path:resolve(outputPolicy.workspace,video.path),sha256:video.sha256};
+      await delivery.assertFiles([{path:video.path,sha256:video.sha256,kind:'video'}]);check();
+      await bound.authority.assertCurrent();check();
+      const owner=captureOwner();owner.assertCurrent();
+      return {status:targets.length?'PENDING':'NOT_REQUESTED',presentation,subtitle,subtitleSource:subtitle==='REQUESTED'?(timed?'AUTHORED_TIMING_NOT_ASR':'LOCAL_ASR'):null,sourceVideo:source.path,
+        workId:b.workId,sourceVersion:version,
+        ...(targets.length?{request:{action:'render',ownerEpoch:owner.ownerEpoch,task:bound.task,
+          operationId:'generation-postprocess-'+digest([durableJobId,record.jobDigest]),targets,source,
+          content:{title:job.topic||'新作品',...(subtitle==='REQUESTED'&&subtitleCues?{subtitleCues}:{})}}}:{})};
+    },
+    async prepareGeneration(plan, input, reservation, { captured, signal, readHuman, sourceFiles, referenceBindings }) {
+      captured.assertCurrent(); signal?.throwIfAborted();
+      const pinnedSources = structuredClone(sourceFiles);
+      const owned={get session(){const session=ctx.sessions.get(input.task.sessionId);if(!session||!ownerMatches(session.header?.accountOwner,captured.accountOwner))fail('TASK_NOT_OWNED');return session;},check(){captured.assertCurrent();void this.session;}};
+      const currentService=name=>new Proxy({}, {get(_target,key){const current=ctx.get(name),value=current?.[key];return typeof value==='function'?value.bind(current):value;}});
+      const service=currentService('arkGenerationSettings'),roles=currentService('characterSettings'),works=currentService('videoWorks');
+      if(typeof service.prepare!=='function'||typeof roles.fingerprintPreparation!=='function'||typeof readHuman!=='function'||typeof works.getBoundExecution!=='function')fail('GENERATION_CONSUMER_UNAVAILABLE');
+      const frozenRoles = [];
+      let originalWork;
+      const assertPreparationAuthority = () => {
+        owned.check();
+        originalWork?.authority?.check?.();
+        for (const selected of frozenRoles)
+          if (roles.fingerprintPreparation(captured, { selected }) !== selected.selectedRoleFingerprint) fail('GENERATION_ROLE_DRIFT');
+      };
+      const check = () => { assertPreparationAuthority(); signal?.throwIfAborted(); };
+      check();
+      const resolved = await plans.resolvePlanBindings(plan, { captured, sessionId: input.task.sessionId, signal, draftId: input.settingsDraft.draftId });
+      check();
+      for (const { roleId, roleRevision, characterName, catalogRevision, personAssetId, voiceAssetId } of resolved.roleBindings) {
+        const selected = { roleId, roleRevision, characterName, catalogRevision, personAssetId, voiceAssetId };
+        const selectedRoleFingerprint = roles.fingerprintPreparation(captured, { selected });
+        if (!hash(selectedRoleFingerprint)) fail('GENERATION_ROLE_BINDING_INVALID');
+        frozenRoles.push({ ...selected, selectedRoleFingerprint });
+        check();
+      }
+      const preparationBinding = structuredClone({ providerBinding: resolved.providerBinding, roleBindings: frozenRoles });
+      const roleBindings = frozenRoles.map(({ roleId, roleRevision, characterName, catalogRevision }) => ({ roleId, roleRevision, characterName, catalogRevision }));
+      originalWork = await works.getBoundExecution(input.task, reservation.version, { sessionId: input.task.sessionId }, signal);
+      check();
+      if (!originalWork || typeof originalWork.authority?.check !== 'function' || typeof originalWork.authority?.assertCurrent !== 'function' ||
+          digest(originalWork.task) !== digest(input.task) ||
+          originalWork.reservation?.workId !== reservation.workId || originalWork.reservation.version !== reservation.version ||
+          originalWork.reservation.operationId !== reservation.operationId || originalWork.reservation.reservationId !== reservation.reservationId ||
+          !hash(originalWork.requestDigest) || digest(originalWork.snapshot) !== originalWork.requestDigest ||
+          digest(originalWork.snapshot?.draft?.plan) !== digest(plan)) fail('PREPARATION_BINDING_DRIFT');
+      await originalWork.authority.assertCurrent();check();
+      if(reservation.replayed) {
+        if(!originalWork.reservation.preparationRetryable)fail('EXECUTION_ALREADY_RESERVED');
+        const durable=ctx.get('arkGenerationDurable');
+        if(typeof durable?.locatePreparation!=='function')fail('PREPARATION_RECOVERY_UNAVAILABLE');
+        let absent=false;
+        try { durable.locatePreparation(input.task.taskId,reservation.version); }
+        catch(error) { if(error.code!=='PREPARATION_NOT_FOUND')throw error;absent=true; }
+        if(!absent)fail('ORIGINAL_PREPARATION_EXISTS');
+        check();
+      }
+      const originalBinding = { ...preparationBinding, task: structuredClone(originalWork.task), cwd: originalWork.cwd,
+        workId: reservation.workId, version: reservation.version, operationId: reservation.operationId,
+        reservationId: reservation.reservationId, requestDigest: originalWork.requestDigest };
+      const receipt = await service.prepare({ generation: plan, providerBinding: resolved.providerBinding, roleBindings,
+        taskId: input.task.taskId, version: `V${reservation.version}`, topic: input.topic,
+        // The Engine has resolved and checked both managed and session-relative inputs.
+        basePromptPath: pinnedSources.basePrompt.path, ...(input.dialoguePath===undefined?{}:{dialoguePath:pinnedSources.dialogue.path}),
+        ...(referenceBindings?.length?{referenceBindings:structuredClone(referenceBindings)}:{}),
+        ...(input.rightsPath === undefined ? {} : { rightsPath: input.rightsPath }) }, {
+        signal, readHuman: () => { check(); return readHuman(); }, sourceFiles: pinnedSources,
+        preparationBinding: structuredClone(originalBinding), assertPreparationAuthority,
+      });
+      check();await originalWork.authority.assertCurrent();check();
+      // Only the engine consumes this private envelope; its tool result remains the safe receipt.
+      return { preparation: { ...receipt, work_id: reservation.workId, display_id: reservation.displayId,
+        operation_id: reservation.operationId, reservation_id: reservation.reservationId }, preparationBinding };
+    },
+    session(sessionId, includeTaskContext = true) {
+      const captured = captureOwner();
+      if (!ctx.sessions.get(sessionId)) return undefined;
+      const owned = subject(sessionId, captured), session = owned.session;
+      if (includeTaskContext === false) {
+        owned.check();
+        return { id: sessionId, cwd: session.header.cwd, accountOwner: { ...session.header.accountOwner }, currentTask: null };
+      }
+      const projection = ctx.sessionProjections.stateOf(session, DELIVERY_PROJECTION_KEY);
+      const agent = ctx.agents.get(sessionId), activeGoal = agent && ctx.get('goals')?.get(agent)?.phase === 'active';
+      const events = !activeGoal && typeof session.snapshotEvents === 'function' && typeof session.isOwnSeq === 'function'
+        ? session.snapshotEvents().filter(event => session.isOwnSeq(event.seq)) : [];
+      const existingSessionTask = events.some(event => {
+        const record = deliveryProjectionRecordFromEvent(event);
+        return record?.task_id === sessionId && !defaultSessionFailure(record, session, events);
+      });
+      let newest, fallback;
+      for (const entry of projection?.turns ?? []) {
+        const record = entry?.record;
+        if (!validDeliveryProjectionRecord(record) || typeof record.task_id !== 'string' || !record.task_id || !Number.isSafeInteger(record.seq)) continue;
+        if (!newest || record.seq > newest.seq) newest = record;
+        if ((existingSessionTask || !defaultSessionFailure(record, session, events)) && (!fallback || record.seq > fallback.seq)) fallback = record;
+      }
+      owned.check();
+      return { id: sessionId, cwd: session.header.cwd, accountOwner: { ...session.header.accountOwner },
+        currentTask: newest ? { sessionId, taskId: newest.task_id } : null,
+        ...(newest && newest !== fallback ? { currentTaskFallback: fallback ? { sessionId, taskId: fallback.task_id } : null } : {}) };
+    },
+    captureUploadAuthority,
+    async resolveUpload(sessionId, receiptId, verifyBytes = true) {
+      const authority = captureUploadAuthority(sessionId, receiptId), { binding } = authority;
+      const { path, name, bytes } = binding, digest = binding.attachmentId.slice('sha256:'.length);
+      let handle;
+      try {
+        if (await realpath(path) !== path) fail('SOURCE_CHANGED');
+        authority.check();
+        const before = await lstat(path);
+        authority.check();
+        if (!before.isFile() || before.isSymbolicLink() || before.size !== bytes) fail('SOURCE_CHANGED');
+        handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+        authority.check();
+        const opened = await handle.stat();
+        authority.check();
+        if (opened.ino !== before.ino || opened.dev !== before.dev || opened.size !== before.size) fail('SOURCE_CHANGED');
+        const hash = verifyBytes ? createHash('sha256') : null;
+        let prefix = Buffer.alloc(0);
+        if (hash) for await (const chunk of handle.createReadStream({ autoClose: false })) {
+          authority.check();
+          hash.update(chunk);
+          if (prefix.length < 32) prefix = Buffer.concat([prefix, chunk]).subarray(0, 32);
+        }
+        else {const buffer=Buffer.alloc(32);const {bytesRead}=await handle.read(buffer,0,buffer.length,0);prefix=buffer.subarray(0,bytesRead);authority.check();}
+        const after = await lstat(path);
+        authority.check();
+        if (after.ino !== before.ino || after.dev !== before.dev
+          || after.size !== before.size || after.mtimeMs !== before.mtimeMs || after.ctimeMs !== before.ctimeMs || hash && hash.digest('hex') !== digest) fail('SOURCE_CHANGED');
+        return { path, sha256: digest, kind: mediaKind(name, prefix) };
+      } catch (failure) {
+        if (['MEMBER_CHANGED', 'TASK_NOT_OWNED', 'INVALID_SOURCE', 'SOURCE_CHANGED'].includes(failure?.code)) throw failure;
+        fail('SOURCE_CHANGED');
+      } finally { await handle?.close().catch(() => {}); }
+    },
+    async injectContext(sessionId, context) {
+      const captured = captureOwner(), owned = subject(sessionId, captured), agent = ctx.agents.get(sessionId);
+      if (!agent || agent.session !== owned.session || typeof agent.inject !== 'function') fail('TASK_NOT_OWNED');
+      const selected = context === null ? null : structuredClone({ kind: context.kind, draftId: context.draftId,
+        draftVersion: context.draftVersion, target: context.target, scope: context.scope, task: context.task,
+        previewId: context.previewId, ownerEpoch: context.ownerEpoch });
+      const message = createUserMessage({ source: { kind: 'video-settings-context', context: selected },
+        content: [{ type: 'text', text: selected === null
+          ? '当前视频设置编辑上下文已解除；此前的编辑对象不再是当前选择。'
+          : `当前视频设置编辑上下文（仅描述已选对象，不是新的制作或保存授权）：\n${JSON.stringify(selected)}` }] });
+      owned.check();
+      if (ctx.agents.get(sessionId) !== agent) fail('TASK_NOT_OWNED');
+      agent.inject(message);
+    },
+    async injectWorkContext(sessionId, context) {
+      const captured = captureOwner(), owned = subject(sessionId, captured), agent = ctx.agents.get(sessionId);
+      if (!agent || agent.session !== owned.session || typeof agent.inject !== 'function') fail('TASK_NOT_OWNED');
+      const selected = context === null ? null : structuredClone({ kind: context.kind, workId: context.workId,
+        displayId: context.displayId, version: context.version, sourceSessionId: context.sourceSessionId, ownerEpoch: context.ownerEpoch });
+      if (selected !== null && (selected.kind !== 'video-work-context.v1' || selected.ownerEpoch !== captured.ownerEpoch
+        || typeof selected.workId !== 'string' || !Number.isSafeInteger(selected.version) || selected.version < 1)) fail('INVALID_WORK_CONTEXT');
+      const source = selected === null ? null : subject(selected.sourceSessionId, captured);
+      if (source && source.session.header.cwd !== owned.session.header.cwd) fail('WORKSPACE_CHANGED');
+      const message = createUserMessage({ source: { kind: 'video-work-context', context: selected },
+        content: [{ type: 'text', text: selected === null
+          ? '当前视频作品选择已解除；此前作品不再是当前操作对象。'
+          : `当前视频作品上下文（仅描述已选作品和版本，不是新的制作、生成或发布授权）：\n${JSON.stringify(selected)}` }] });
+      owned.check();
+      if (ctx.agents.get(sessionId) !== agent) fail('TASK_NOT_OWNED');
+      agent.inject(message);
+      owned.check();
+      source?.check();
+    },
+    async prepareComposition(input, options) {
+      const captured=captureOwner(),signal=AbortSignal.any([options.signal,controller.signal]);
+      const check=async()=>{captured.assertCurrent();signal.throwIfAborted();await options.assertCurrent();captured.assertCurrent();signal.throwIfAborted();};
+      const operation=mediaComposition.prepare(input,{...options,signal,assertCurrent:check,ownerKey:digest(captured.accountOwner),memberRoot:join(config.root,'members',digest(captured.accountOwner))});
+      writers.add(operation);try{return await operation;}finally{writers.delete(operation);}
+    },
+    async verifyComposition(input, options) {
+      const captured=captureOwner(),signal=AbortSignal.any([options.signal,controller.signal]);
+      const check=async()=>{captured.assertCurrent();signal.throwIfAborted();await options.assertCurrent();captured.assertCurrent();signal.throwIfAborted();};
+      await mediaComposition.verify(input,{ownerKey:digest(captured.accountOwner),assertCurrent:check});
+    },
+    async prepareIngest(source, options) {
+      const captured = captureOwner(), signal = AbortSignal.any([options.signal,controller.signal]);
+      const check = async () => {captured.assertCurrent(); signal.throwIfAborted(); await options.assertCurrent(); captured.assertCurrent(); signal.throwIfAborted();};
+      const operation = mediaIngest.prepare(source,{...options,ownerKey:digest(captured.accountOwner),signal,assertCurrent:check,memberRoot:join(config.root,'members',digest(captured.accountOwner))});
+      writers.add(operation);try{return await operation;}finally{writers.delete(operation);}
+    },
+    async verifyIngest(ingest, options) {
+      const captured = captureOwner(), signal = AbortSignal.any([options.signal,controller.signal]);
+      const check = async () => {captured.assertCurrent(); signal.throwIfAborted(); await options.assertCurrent(); captured.assertCurrent(); signal.throwIfAborted();};
+      const operation = mediaIngest.verify(ingest,{...options,signal,assertCurrent:check,durationSeconds:ingest.clock.durationSeconds,memberRoot:join(config.root,'members',digest(captured.accountOwner))});
+      writers.add(operation);try{await operation;}finally{writers.delete(operation);}
+    },
+    async inspectSource(source, options) {
+      if (closed) fail('VIDEO_SETTINGS_CLOSED');
+      const captured = captureOwner();
+      const check = async () => { captured.assertCurrent(); options.signal.throwIfAborted(); await options.assertCurrent(); captured.assertCurrent(); };
+      await check();
+      if (source.kind !== 'video') return undefined;
+      const scope = { check, checkRead() { captured.assertCurrent(); options.signal.throwIfAborted(); controller.signal.throwIfAborted(); },
+        async checked(promise) { const result = await promise; await check(); return result; } }, probeRuntime = runtime.ffprobe;
+      const operation = (async () => {
+        await pinAnalysisFile(source, scope); await pinAnalysisFile(probeRuntime, scope); await check();
+        const result = await runVideoSettingsProcess(probeRuntime.path, ['-v', 'error', ...INPUT_OPTIONS, '-show_entries',
+          'stream=index,codec_type,width,height,duration,sample_rate,channels,color_transfer,color_primaries,color_space,color_range,avg_frame_rate,r_frame_rate,time_base:stream_disposition=attached_pic:format=duration',
+          '-of', 'json', source.path], { signal: AbortSignal.any([options.signal, controller.signal]), cwd: dirname(source.path), timeoutMs: 120000 });
+        await check(); await pinAnalysisFile(source, scope); await pinAnalysisFile(probeRuntime, scope);
+        if (result.error || result.exitCode !== 0 || result.signal) fail('EDIT_SOURCE_PROBE_FAILED');
+        let probe;
+        try { probe = JSON.parse(result.stdout); } catch { fail('EDIT_SOURCE_PROBE_FAILED'); }
+        const videos = Array.isArray(probe?.streams) ? probe.streams.filter(stream => stream.codec_type === 'video' && stream.disposition?.attached_pic !== 1) : [];
+        videos.sort((a,b)=>a.index-b.index);
+        const stream = videos[(options.sourceTracks?.video??1)-1];
+        if (!stream) fail('EDIT_SOURCE_TRACK_UNAVAILABLE');
+        const durationSeconds = Number(stream.duration ?? probe.format?.duration);
+        if (!Number.isFinite(durationSeconds) || durationSeconds <= 0 || !Number.isSafeInteger(stream.index) || stream.index < 0) fail('EDIT_SOURCE_PROBE_FAILED');
+        const tag = (name, rational = false) => {
+          const value = stream[name];
+          if (value === undefined || value === 'unknown' || value === 'unspecified' || value === 'N/A') return null;
+          if (typeof value !== 'string' || value.length > 64 || !(rational ? /^[0-9]+\/[0-9]+$/ : /^[a-z0-9_-]+$/).test(value)) fail('EDIT_SOURCE_PROBE_FAILED');
+          return value;
+        };
+        sourceIsHdr({primaries:tag('color_primaries'),transfer:tag('color_transfer'),matrix:tag('color_space'),range:tag('color_range')});
+        await check();
+        const inspection = { schemaVersion: 1, sourceSha256: source.sha256, ffprobeSha256: probeRuntime.sha256, streamIndex: stream.index, durationSeconds,
+          colorPrimaries: tag('color_primaries'), colorTransfer: tag('color_transfer'), colorSpace: tag('color_space'), colorRange: tag('color_range'),
+          avgFrameRate: tag('avg_frame_rate', true), rFrameRate: tag('r_frame_rate', true), timeBase: tag('time_base', true) };
+        const audios=probe.streams.filter(item=>item.codec_type==='audio').sort((a,b)=>a.index-b.index),audio=audios[(options.sourceTracks?.audio??1)-1];
+        if (!audio && (audios.length || options.sourceTracks?.audio !== undefined)) fail('EDIT_SOURCE_TRACK_UNAVAILABLE');
+        sourceDimensions.set(inspection, {width:stream.width,height:stream.height,sampleRate:audio?Number(audio.sample_rate):0,channels:audio?.channels??0});
+        return inspection;
+      })();
+      writers.add(operation);
+      try { return await operation; } finally { writers.delete(operation); }
+    },
+    async prepareExecution(input, { signal }) {
+      const captured = captureOwner(); captured.assertCurrent();
+      const started = performance.now();
+      const stable = input.snapshot.ingest;
+      if (stable && digest(stable.workingSource)!==digest({kind:input.source.kind,path:input.source.path,sha256:input.source.sha256})) fail('SOURCE_CHANGED');
+      const image = input.source.kind === 'image';
+      const inspection = image ? null : stable ? { sourceSha256:stable.workingSource.sha256,ffprobeSha256:runtime.ffprobe.sha256,durationSeconds:stable.clock?.durationSeconds } : input.snapshot.sourceInspection;
+      if (!image && (!inspection || inspection.sourceSha256 !== input.source.sha256 || inspection.ffprobeSha256 !== runtime.ffprobe.sha256
+        || !Number.isFinite(inspection.durationSeconds) || inspection.durationSeconds <= 0 || inspection.durationSeconds > Number.MAX_SAFE_INTEGER)) fail('EDIT_SOURCE_PROBE_FAILED');
+      const videoFacts = image ? null : { ...(stable ? {width:stable.normalization?.parameters?.width,height:stable.normalization?.parameters?.height,sampleRate:stable.normalization?.parameters?.nativeAudioRate,channels:stable.normalization?.parameters?.nativeAudioChannels}:sourceDimensions.get(inspection)),durationSeconds:inspection.durationSeconds };
+      if (renderBudgets.has(input.outputRoot)) fail('EXECUTION_ALREADY_RESERVED');
+      if (input.mode === 'final') { const run = runs.get(input.outputRoot); if (!run || run.finishing) fail('OUTPUT_UNAVAILABLE'); run.host.assertOwned(input.outputRoot); }
+      else if (input.outputRoot !== join(config.root, 'members', digest(captured.accountOwner), 'previews', input.snapshot.id)) fail('OUTPUT_UNAVAILABLE');
+      const rootInfo = await lstat(input.outputRoot); captured.assertCurrent();
+      if (!rootInfo.isDirectory() || rootInfo.isSymbolicLink() || await realpath(input.outputRoot) !== input.outputRoot) fail('OUTPUT_UNAVAILABLE');
+      captured.assertCurrent();
+      const budgetPlan = estimateRenderBudget(input, videoFacts);
+      const { budgetMs } = budgetPlan;
+      const deadline = started + budgetMs;
+      const check = () => { captured.assertCurrent(); signal.throwIfAborted(); if (performance.now() >= deadline) throw Object.assign(error('RENDER_TIMEOUT'), { stage: 'HOST_RENDER_PREFLIGHT', details:{stage:'probe'} }); };
+      const operation = prepareVideoSettings(input, { check }); writers.add(operation);
+      try {
+        const preparation = await operation; check();
+        const diskPlan=estimateMediaDisk(input,{...preparation.diskInputs,...videoFacts});
+        const otherPlans=[...renderBudgets.values()].map(value=>value.diskPlan);
+        const diskBefore=await checkMediaDisk([...otherPlans,diskPlan],check); check();
+        const remainingTimeoutMs = Math.floor(deadline - performance.now());
+        if (remainingTimeoutMs <= 0) throw Object.assign(error('RENDER_TIMEOUT'), { stage: 'HOST_RENDER_PREFLIGHT', details:{stage:'probe'} });
+        // The saved execution envelope is created only after final authorization and filesystem preflight.
+        if (renderBudgets.has(input.outputRoot)) fail('EXECUTION_ALREADY_RESERVED');
+        renderBudgets.set(input.outputRoot, { input, captured, ...budgetPlan, started, deadline, preparation, rootInfo, diskPlan, diskBefore, writerTree:'NOT_STARTED', snapshotSha256: input.snapshot.sha256 });
+        return;
+      } finally { writers.delete(operation); }
+    },
+    releaseExecution(input) {
+      const budget=renderBudgets.get(input.outputRoot);
+      if (budget?.input === input && budget.writerTree === 'NOT_STARTED') renderBudgets.delete(input.outputRoot);
+    },
+    async capabilities(options) { return getVideoSettingsCapabilities(options); },
+    async fontCatalog(options) { return getVideoSettingsFontCatalog(options); },
+    fontCoverage: checkVideoFontCoverage,
+    requestSha256: renderRequestSha256,
+    async allocateRun(cwd, outputDirectory) {
+      const captured = captureOwner();
+      try {
+        const host = await hostRuns(cwd, outputDirectory, captured.assertCurrent);
+        captured.assertCurrent();
+        const outputRoot = host.allocate();
+        runs.set(outputRoot, { cwd, host, outputParents:await outputParents(outputRoot,captured.assertCurrent), writers: new Set(), finishing: false, writerTree: 'NOT_STARTED' });
+        return outputRoot;
+      } catch (failure) { if (failure?.code === 'MEMBER_CHANGED') throw failure; fail('OUTPUT_UNAVAILABLE'); }
+    },
+    async render(input, { signal, beforeFreeze, freeze, requestDigest, assertCurrent }) {
+      if (typeof beforeFreeze !== 'function' || typeof freeze !== 'function') fail('INVALID_RENDER_EXECUTION');
+      if (closed) fail('MEMBER_CHANGED');
+      const run = runs.get(input.outputRoot);
+      if (input.mode === 'final' && !run) fail('OUTPUT_NOT_OWNED');
+      if (run?.finishing) fail('OUTPUT_NOT_OWNED');
+      run?.host.assertOwned(input.outputRoot);
+      const budget = renderBudgets.get(input.outputRoot);
+      if ((!budget || budget.input !== input || input.execution !== undefined || input.snapshot.sha256 !== budget.snapshotSha256)) fail('INVALID_RENDER_EXECUTION');
+      const remainingTimeoutMs = budget ? () => {
+        budget.captured.assertCurrent();
+        signal.throwIfAborted(); controller.signal.throwIfAborted();
+        const remaining = Math.floor(budget.deadline - performance.now());
+        if (remaining <= 0) throw Object.assign(error('RENDER_TIMEOUT'), { stage: 'HOST_RENDER_DEADLINE', details:{stage:'editing'} });
+        return remaining;
+      } : undefined;
+      const operation = Promise.resolve().then(async () => {
+        if (budget) {
+          remainingTimeoutMs();
+          const info = await lstat(input.outputRoot); budget.captured.assertCurrent();
+          if (info.dev !== budget.rootInfo.dev || info.ino !== budget.rootInfo.ino || info.isSymbolicLink() || await realpath(input.outputRoot) !== input.outputRoot) fail('OUTPUT_UNAVAILABLE');
+          remainingTimeoutMs();
+        }
+        let frozen = false;
+        const result = await renderVideoSettings(input, { writerControl,writerOptions:{recordRoot:join(config.root,'members',digest(budget.captured.accountOwner),'writer-records'),assertCurrent:budget.captured.assertCurrent,
+            confirmArtifacts:async({recordId,result,request})=>{
+              if(!run||typeof assertCurrent!=='function'||!/^[a-f0-9]{64}$/.test(requestDigest??''))fail('ARTIFACT_PUBLICATION_REQUIRED');
+              run.publicationStarted=true;
+              const check=async()=>{remainingTimeoutMs();await assertCurrent();remainingTimeoutMs();};
+              const snapshot=request.snapshot,publicationBinding={ownerKey:snapshot.ownerKey,workId:snapshot.workId,sessionId:snapshot.sessionId,taskId:snapshot.taskId,
+                version:snapshot.version,operationId:snapshot.operationId,reservationId:snapshot.reservationId,requestDigest,
+                snapshotId:snapshot.id,snapshotSha256:snapshot.sha256,requestSha256:request.requestSha256};
+              await check();if(digest(await outputParents(input.outputRoot,check))!==digest(run.outputParents))fail('OUTPUT_UNAVAILABLE');
+              const files=await collectArtifactFiles(input.outputRoot,result,check);
+              const confirmation=await writerControl.confirmArtifacts(recordId,{recordRoot:join(config.root,'members',digest(budget.captured.accountOwner),'writer-records'),
+                ownerKey:snapshot.ownerKey,signal:AbortSignal.any([signal,controller.signal]),check,remaining:remainingTimeoutMs,budgetMs:budget.budgetMs,publicationBinding,files,outputParents:run.outputParents});
+              await check();run.confirmation=confirmation;run.publicationBinding=publicationBinding;
+            }},signal: AbortSignal.any([signal, controller.signal]),
+          ...(remainingTimeoutMs ? { remainingTimeoutMs, preparation: budget.preparation } : {}),
+          diskReceipt: budget ? ()=>({plan:budget.diskPlan,before:budget.diskBefore,launch:budget.diskLaunch}) : undefined,
+          onProcess: event => {
+            const writerTree=event.phase === 'spawned' ? 'NOT_PROVEN' : event.processControl.writerTree;
+            if(run)run.writerTree=writerTree;
+            if(budget)budget.writerTree=writerTree;
+          },
+          freeze: async checkPrepared => {
+            if (frozen) fail('EXECUTION_ALREADY_RESERVED');
+            await beforeFreeze();
+            checkPrepared();
+            if (budget) {
+              const plans=[...renderBudgets.values()].map(value=>value.diskPlan);
+              budget.diskBefore=await checkMediaDisk(plans,remainingTimeoutMs);
+              checkPrepared();
+              const remaining = remainingTimeoutMs();
+              input.execution = Object.freeze({ schemaVersion: 1, scratchRoot: 'tmp', budgetMs: budget.budgetMs, remainingTimeoutMs: remaining, ...(budget.progressTimeoutMs ? {progressTimeoutMs:budget.progressTimeoutMs}: {}) });
+            } else { signal.throwIfAborted(); controller.signal.throwIfAborted(); }
+            frozen = true;
+            await freeze();
+            remainingTimeoutMs?.(); signal.throwIfAborted(); controller.signal.throwIfAborted();
+            // Only durable Engine FROZEN state can precede creation of the private scratch child.
+            if (budget) {
+              run?.host.assertOwned(input.outputRoot);const tmp=join(input.outputRoot,'tmp');mkdirSync(tmp,{mode:0o700});remainingTimeoutMs();
+              const info=lstatSync(tmp);if(!info.isDirectory()||info.isSymbolicLink()||info.dev!==budget.rootInfo.dev)fail('OUTPUT_UNAVAILABLE');
+              if(run)run.tmpIdentity={dev:info.dev,ino:info.ino};
+              const tmpPlan={destinations:[{role:'owned-tmp-volume-budgeted-on-same-device-parent',path:tmp,estimatedBytes:0}]};
+              const withTmp={...budget.diskBefore,identities:[...budget.diskBefore.identities,{path:tmp,device:String(info.dev),inode:String(info.ino)}]};
+              budget.diskLaunch=recheckMediaDisk([...renderBudgets.values()].map(value=>value.diskPlan).concat(tmpPlan),withTmp,remainingTimeoutMs);
+            }
+          },
+        });
+        if (!frozen) fail('INVALID_RENDER_EXECUTION');
+        remainingTimeoutMs?.();
+        return result;
+      });
+      writers.add(operation); run?.writers.add(operation);
+      try { return await operation; }
+      catch (failure) { if(run?.publicationStarted)throw Object.assign(error('RENDER_COMMIT_UNKNOWN'),{cause:failure});throw failure; }
+      finally { writers.delete(operation); run?.writers.delete(operation); if(budget?.writerTree==='NOT_STARTED')renderBudgets.delete(input.outputRoot); }
+    },
+    async finalizeArtifactPublication(input,{receipt,manifest,signal,assertCurrent}) {
+      const run=runs.get(input.outputRoot),budget=renderBudgets.get(input.outputRoot);
+      if(!run?.confirmation||!budget||budget.input!==input||typeof assertCurrent!=='function')fail('ARTIFACT_PUBLICATION_REQUIRED');
+      const check=async()=>{budget.captured.assertCurrent();signal.throwIfAborted();controller.signal.throwIfAborted();await assertCurrent();budget.captured.assertCurrent();signal.throwIfAborted();};
+      await check();const recordPath=dirname(run.confirmation.records[0].path);
+      const plan={schemaVersion:1,confirmation:run.confirmation,receipt,manifest,input};
+      await writePublicationManifest(join(recordPath,'manifest-plan.json'),JSON.stringify(plan),check);
+      const file=await writePublicationManifest(join(input.outputRoot,'manifest.json'),manifest,check);
+      const publication={schemaVersion:1,confirmation:run.confirmation,manifest:file};
+      await writePublicationManifest(join(recordPath,'manifest-completed.json'),JSON.stringify(publication),check);
+      await check();return publication;
+    },
+    async recoverArtifactPublication(reservation,{task,cwd,requestDigest,captured,signal,assertCurrent,prepare}) {
+      if(typeof prepare!=='function'||typeof assertCurrent!=='function')fail('ARTIFACT_PUBLICATION_REQUIRED');
+      const owned=subject(task.sessionId,captured);
+      const check=async()=>{owned.check();signal.throwIfAborted();controller.signal.throwIfAborted();await assertCurrent();owned.check();
+        if(owned.session.header.cwd!==cwd)fail('WORKSPACE_CHANGED');signal.throwIfAborted();controller.signal.throwIfAborted();};
+      await check();const ownerKey=digest(captured.accountOwner),recordId=digest({ownerKey,operationId:reservation.operationId,kind:'settings'});
+      const recordRoot=join(config.root,'members',ownerKey,'writer-records'),recordPath=join(recordRoot,recordId);
+      const readBytes=async(file,pin)=>{
+        await check();const info=await lstat(file,{bigint:true});
+        if(!info.isFile()||info.nlink!==1n||info.size>32n*1024n*1024n||await realpath(file)!==file)fail('ARTIFACT_PUBLICATION_INVALID');
+        const identity=publicationFileIdentity(info);
+        if(pin&&(pin.path!==file||pin.bytes!==Number(info.size)||digest(pin.identity)!==digest(identity)))fail('ARTIFACT_PUBLICATION_INVALID');
+        const fd=await open(file,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
+        try{
+          if(digest(publicationFileIdentity(await fd.stat({bigint:true})))!==digest(identity))fail('ARTIFACT_PUBLICATION_INVALID');
+          const buffer=Buffer.alloc(Number(info.size)+1);let offset=0;
+          while(offset<buffer.length){await check();const {bytesRead}=await fd.read(buffer,offset,Math.min(65536,buffer.length-offset),offset);if(!bytesRead)break;offset+=bytesRead;}
+          await check();
+          if(offset!==Number(info.size)||digest(publicationFileIdentity(await fd.stat({bigint:true})))!==digest(identity)||
+            digest(publicationFileIdentity(await lstat(file,{bigint:true})))!==digest(identity)||await realpath(file)!==file)fail('ARTIFACT_PUBLICATION_INVALID');
+          const bytes=buffer.subarray(0,offset);
+          if(pin&&createHash('sha256').update(bytes).digest('hex')!==pin.sha256)fail('ARTIFACT_PUBLICATION_INVALID');
+          return bytes;
+        }finally{await fd.close();}
+      };
+      const decode=bytes=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+      const read=async name=>decode(await readBytes(join(recordPath,name)));
+      const request=await read('artifacts-request.json'),b=request.publicationBinding;
+      if(!b||b.ownerKey!==ownerKey||b.workId!==reservation.workId||b.version!==reservation.version||b.reservationId!==reservation.reservationId||
+        b.operationId!==reservation.operationId||b.requestDigest!==requestDigest||b.sessionId!==task.sessionId||b.taskId!==task.taskId)fail('ARTIFACT_PUBLICATION_INVALID');
+      const options={recordRoot,ownerKey,signal:AbortSignal.any([signal,controller.signal]),check,publicationBinding:b,files:request.files,outputParents:request.outputParents};
+      const confirmation=await writerControl.readArtifactConfirmation(recordId,options),outputRoot=confirmation.result.outputRoot.path;
+      const evidence=name=>{
+        const pins=confirmation.result.files.filter(file=>file.path===name&&file.capability==='evidence');
+        if(pins.length!==1)fail('ARTIFACT_PUBLICATION_INVALID');return {...pins[0],path:join(outputRoot,name)};
+      };
+      const inputPin=evidence('host-request.json'),resultPin=evidence('render-result.json');
+      const input=decode(await readBytes(inputPin.path,inputPin)),raw=decode(await readBytes(resultPin.path,resultPin));
+      const snapshot=input.snapshot;
+      if(input.mode!=='final'||input.outputRoot!==outputRoot||!snapshot||snapshot.ownerKey!==ownerKey||snapshot.workId!==b.workId||
+        snapshot.sessionId!==b.sessionId||snapshot.taskId!==b.taskId||snapshot.operationId!==b.operationId||snapshot.version!==b.version||
+        snapshot.reservationId!==b.reservationId||snapshot.id!==b.snapshotId||snapshot.sha256!==b.snapshotSha256||
+        dirname(outputRoot)!==(snapshot.outputDirectory??join(cwd,'media-output'))||renderRequestSha256(input)!==b.requestSha256)fail('ARTIFACT_PUBLICATION_INVALID');
+      const sourceService=ctx.get('videoSettings');
+      if(typeof sourceService?.assertReportSource!=='function')fail('ARTIFACT_PUBLICATION_INVALID');
+      await sourceService.assertReportSource(input,undefined,{signal:options.signal,assertCurrent:check});
+      if(serviceIdentity(ctx.get('videoSettings'))!==serviceIdentity(sourceService))fail('SOURCE_SERVICE_CHANGED');
+      const result={...raw,evidence:{path:resultPin.path,bytes:resultPin.bytes,sha256:resultPin.sha256}};
+      const {receipt,manifest}=await prepare(input,result);
+      if(typeof manifest!=='string'||receipt?.output_root!==outputRoot||receipt.manifest_sha256!==createHash('sha256').update(manifest).digest('hex'))fail('ARTIFACT_PUBLICATION_INVALID');
+      if(serviceIdentity(ctx.get('videoSettings'))!==serviceIdentity(sourceService))fail('SOURCE_SERVICE_CHANGED');
+      await check();
+      if(digest(await writerControl.readArtifactConfirmation(recordId,options))!==digest(confirmation))fail('ARTIFACT_PUBLICATION_INVALID');
+      const plan={schemaVersion:1,confirmation,receipt,manifest,input};
+      let savedPlan;try{savedPlan=await read('manifest-plan.json');}catch(failure){if(failure.code!=='ENOENT')throw failure;
+        await writePublicationManifest(join(recordPath,'manifest-plan.json'),JSON.stringify(plan),check);savedPlan=plan;}
+      if(digest(savedPlan)!==digest(plan))fail('ARTIFACT_PUBLICATION_INVALID');
+      let publication;try{publication=await read('manifest-completed.json');}catch(failure){if(failure.code!=='ENOENT')throw failure;
+        // An existing manifest without its completion record is uncertain; wx must refuse it.
+        const file=await writePublicationManifest(join(outputRoot,'manifest.json'),manifest,check);
+        publication={schemaVersion:1,confirmation,manifest:file};await writePublicationManifest(join(recordPath,'manifest-completed.json'),JSON.stringify(publication),check);}
+      if(publication.schemaVersion!==1||digest(publication.confirmation)!==digest(confirmation)||
+        publication.manifest?.path!==join(outputRoot,'manifest.json')||publication.manifest.sha256!==receipt.manifest_sha256)fail('ARTIFACT_PUBLICATION_INVALID');
+      const manifestBytes=await readBytes(publication.manifest.path,publication.manifest);
+      if(!manifestBytes.equals(Buffer.from(manifest)))fail('ARTIFACT_PUBLICATION_INVALID');
+      await sourceService.assertReportSource(input,undefined,{signal:options.signal,assertCurrent:check,verifyBytes:false});
+      if(serviceIdentity(ctx.get('videoSettings'))!==serviceIdentity(sourceService))fail('SOURCE_SERVICE_CHANGED');
+      await check();return {receipt,artifactPublication:publication};
+    },
+    async finishRun(cwd, outputRoot) {
+      const run = runs.get(outputRoot);
+      if (!run || run.cwd !== cwd) fail('OUTPUT_NOT_OWNED');
+      run.finishing = true;
+      await Promise.allSettled([...run.writers]);
+      // Group-only evidence cannot publish the old all-writers-stopped marker or authorize deletion.
+      if (run.writerTree !== 'NOT_STARTED') {
+        await writeFile(join(outputRoot, 'host-writer-status.json'), JSON.stringify({ schemaVersion: 1, writerTree: run.writerTree, cleanup: 'NOT_PROVEN', tmp: 'RETAINED' })+'\n', {flag:'wx',mode:0o600});
+        return;
+      }
+      try { run.host.finish(outputRoot); }
+      catch { fail('OUTPUT_UNAVAILABLE'); }
+    },
+  });
+  ctx.provide('videoSettingsBindings', bindings);
+}

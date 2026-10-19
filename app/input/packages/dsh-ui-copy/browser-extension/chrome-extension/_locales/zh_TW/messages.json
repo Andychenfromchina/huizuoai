@@ -1,0 +1,11 @@
+{
+  "extensionName": {
+    "message": "汇作浏览器助手"
+  },
+  "extensionDescription": {
+    "message": "讓汇作AI無需視覺能力即可直接讀取並操作瀏覽器的 Chrome 側邊欄擴充功能。"
+  },
+  "actionTitle": {
+    "message": "開啟汇作浏览器助手"
+  }
+}

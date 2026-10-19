@@ -1,0 +1,4 @@
+interface:
+  display_name: "AI视频生成编排"
+  short_description: "把场景母图与视频提示词转成可审计的生成任务并执行付费前校验"
+  default_prompt: "使用 $video-ip-ai-generation 准备并校验场景母图与视频生成任务；未获明确授权不得提交付费任务。"

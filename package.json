@@ -1,0 +1,13 @@
+{
+  "name": "huizuo-repository",
+  "private": true,
+  "version": "0.0.0-b84-migration",
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "test": "node --test tests/migration/*.test.mjs tests/B/*.test.mjs",
+    "scan": "node tools/repository-check.mjs",
+    "scan:secrets": "node tools/repository-check.mjs --secrets-only",
+    "build": "bash tools/build.sh"
+  }
+}

@@ -1,0 +1,81 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "model-prompt-package.v1"
+    },
+    "brief_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "capability_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "model_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "constraints": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "goal": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "duration": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 600
+        },
+        "aspect_ratio": {
+          "enum": [
+            "16:9",
+            "9:16",
+            "1:1"
+          ]
+        }
+      },
+      "required": [
+        "goal",
+        "duration",
+        "aspect_ratio"
+      ]
+    },
+    "prompt": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 12000
+    },
+    "provenance": {
+      "const": "DETERMINISTIC_COMPOSITION_FROM_LOCAL_BRIEF_AND_OPERATOR_ATTESTATION"
+    },
+    "provider_capability_live_check": {
+      "const": "UNVERIFIED"
+    },
+    "paid_generation": {
+      "const": "NOT_CALLED"
+    },
+    "human_qc": {
+      "const": "UNVERIFIED"
+    }
+  },
+  "required": [
+    "schema_version",
+    "brief_sha256",
+    "capability_sha256",
+    "model_id",
+    "constraints",
+    "prompt",
+    "provenance",
+    "provider_capability_live_check",
+    "paid_generation",
+    "human_qc"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "model-prompt-package.v1"
+}

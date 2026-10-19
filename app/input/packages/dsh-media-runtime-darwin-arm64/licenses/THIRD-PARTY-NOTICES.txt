@@ -1,0 +1,159 @@
+Current native candidate: 8.0.3-huizuo.10-audio-spec-candidate.
+Adds only four native audio encoder/decoder pairs; no external dependency or source change.
+All prior notices below remain applicable.
+
+Current native candidate: 8.0.3-huizuo.9-color-metadata-candidate.
+Adds LGPL h264_metadata bitstream filter and existing CBS H264 dependency; no source edits.
+Prior licenses and corresponding source provenance below remain applicable.
+
+Current candidate: FFmpeg 8.0.3-huizuo.8-editing44-candidate.
+Adds Matroska/WebM demux, VP8/VP9 decoding and parsing, atempo, hevc_videotoolbox.
+All prior source/dependency license notices below are retained. No GPL/nonfree/libx264/eq enabled.
+Source/build companion: native-source-build-materials.tar.gz, pinned in build/recipe-editing44-native.json.
+An external existing GPL ffmpeg made synthetic VP8/VP9 test fixtures only; it is not linked, copied,
+or required by this runtime. No new source download or third-party dependency was added.
+
+Huizuo media runtime candidate: FFmpeg 8.0.3-huizuo.6-lgpl-editing-candidate
+Internal build candidate. Not product/golden/OS-matrix, signing, patent or public-distribution acceptance.
+FFmpeg: LGPL-2.1-or-later aggregate; --disable-gpl --disable-nonfree --disable-version3.
+Exact source archive: https://ffmpeg.org/releases/ffmpeg-8.0.3.tar.xz
+Upstream SHA256: 6136812ea6d4e68bdba27e33c2a94382711cdf4f8602ffef056ff792bd6f9818
+Existing mov-patched source archive SHA256: b8d274bc735cf97a9f86a4148abf3b714462378d7c078c88962a979c31948469
+This build reuses exact extracted modified source; only configure options changed.
+OpenH264 2.6.0 (652bdb7719f30b52b08e506645a7322ff1b2cc6f): BSD-2-Clause static archive.
+Its commercial patent coverage remains NOT_DETERMINED. No change in that decision.
+zimg 3.0.6 (f819b14e8f39d1282400b0d9543e8ef73c1b2bbd): WTFPL-2.0 static library.
+zimg uses a native make adaptation of upstream generic and ARM NEON source lists; source unchanged.
+System libz, libc++, VideoToolbox and Apple frameworks remain dynamically linked platform dependencies.
+pkgconf 3.0.7 is a build-only tool; no pkgconf dependency is shipped for execution.
+The license texts in this directory accompany this candidate. Corresponding source, configure argv,
+native zimg makefile and build captures are retained in the sibling candidate evidence directory.
+ROOT must package corresponding source/relink materials and review distribution obligations before release.
+Optional libass/FreeType/FriBidi/HarfBuzz are not linked; PNG single-overlay remains the chosen subtitle path.
+eq and boxblur remain disabled. colorlevels/curves/hue are LGPL source;
+gblur is BSD-2-Clause style and avgblur is MIT style, as reproduced below.
+Capability availability is distinct from implemented and accepted product behavior.
+
+--- FFmpeg vf_gblur.c ---
+/*
+ * Copyright (c) 2011 Pascal Getreuer
+ * Copyright (c) 2016 Paul B Mahol
+ *
+ * Redistribution and use in source and binary forms, with or without modification,
+ * are permitted provided that the following conditions are met:
+ *
+ *  * Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ *  * Redistributions in binary form must reproduce the above
+ *    copyright notice, this list of conditions and the following
+ *    disclaimer in the documentation and/or other materials provided
+ *    with the distribution.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+ * "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+ * LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+ * A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+ * HOLDER BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+ * EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+ * PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+ * PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+ * LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+ * NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+ * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+
+--- FFmpeg vf_avgblur.c ---
+/*
+ * Copyright (c) 2016 Paul B Mahol
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+--- FFmpeg ebur128.c ---
+/*
+ * Copyright (c) 2011 Jan Kokemüller
+ *
+ * This file is part of FFmpeg.
+ *
+ * FFmpeg is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * FFmpeg is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with FFmpeg; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
+ *
+ * This file is based on libebur128 which is available at
+ * https://github.com/jiixyj/libebur128/
+ *
+ * Libebur128 has the following copyright:
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+*/
+
+--- FFmpeg ebur128.h ---
+/*
+ * Copyright (c) 2011 Jan Kokemüller
+ *
+ * This file is part of FFmpeg.
+ *
+ * FFmpeg is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * FFmpeg is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with FFmpeg; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
+ *
+ * This file is based on libebur128 which is available at
+ * https://github.com/jiixyj/libebur128/
+ *
+*/
+
+Publishing r2 native delta: 8.0.3-huizuo.7-publishing-candidate.
+Adds native rawvideo encoder, rawvideo and s16le muxers (configure pcm_s16le), ashowinfo filter.
+All existing capabilities, dependency versions and patent/distribution uncertainty remain unchanged.

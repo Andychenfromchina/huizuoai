@@ -1,0 +1,788 @@
+{
+  "schema": "huizuo-selector-map.v1",
+  "platform": "wechat_channels",
+  "version": "wechat_channels.v1",
+  "updated": "2026-10-13",
+  "source": "recorded pages of 2026-10-13 (test/e2e/fixtures/wechat_channels) and the round 1 adapter selectors. The create and list pages render inside the wujie-app shadow root; the resolver searches open shadow roots.",
+  "steps": {
+    "preflight": {
+      "landmarks": [
+        {
+          "any": [
+            "account_name",
+            "login_prompt"
+          ]
+        }
+      ],
+      "targets": {
+        "account_name": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": ".finder-nickname"
+            },
+            {
+              "kind": "partial_class",
+              "css": ".account-info .name"
+            }
+          ],
+          "description": "home: the account's display name (header and card)"
+        },
+        "account_id": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text_regex": "^视频号ID\\s*[:：]"
+            },
+            {
+              "kind": "partial_class",
+              "css": ".finder-uniq-id"
+            }
+          ],
+          "description": "视频号ID line"
+        },
+        "login_prompt": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text_regex": "(微信扫码登录|请使用微信扫码|登录后使用|重新登录|登录视频号助手)"
+            }
+          ],
+          "description": "login page"
+        },
+        "operator_block": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text_regex": "你还不能发表视频|暂无发表权限|无发布权限|不是该视频号运营者|请联系管理员授权"
+            }
+          ],
+          "description": "no publish permission"
+        },
+        "publish_entry": {
+          "strategies": [
+            {
+              "kind": "role",
+              "role": "button",
+              "name": "发表视频"
+            },
+            {
+              "kind": "text",
+              "text": "发表视频"
+            }
+          ],
+          "description": "发表视频"
+        }
+      }
+    },
+    "compose": {
+      "landmarks": [
+        {
+          "any": [
+            "video_input",
+            "description_editor"
+          ]
+        }
+      ],
+      "blockers": [
+        "login_prompt"
+      ],
+      "targets": {
+        "video_input": {
+          "strategies": [
+            {
+              "kind": "attr",
+              "css": "input[type=\"file\"][accept*=\"video\"]"
+            },
+            {
+              "kind": "attr",
+              "css": "input[type=\"file\"]"
+            }
+          ],
+          "visible": false,
+          "description": "video file input"
+        },
+        "description_editor": {
+          "strategies": [
+            {
+              "kind": "attr",
+              "css": "[contenteditable][data-placeholder=\"添加描述\"]"
+            },
+            {
+              "kind": "partial_class",
+              "css": ".input-editor[contenteditable]"
+            }
+          ],
+          "description": "视频描述 editor"
+        },
+        "short_title_input": {
+          "strategies": [
+            {
+              "kind": "role",
+              "role": "textbox",
+              "name": "填写短标题有机会获得更多流量"
+            },
+            {
+              "kind": "label",
+              "label": "短标题",
+              "control": "input"
+            },
+            {
+              "kind": "attr",
+              "css": "input[placeholder=\"填写短标题有机会获得更多流量\"]"
+            },
+            {
+              "kind": "attr",
+              "css": "input[placeholder=\"概括视频主要内容，字数建议6-16个字符\"]"
+            }
+          ],
+          "description": "短标题 (placeholder changed by 2026-10-13)"
+        },
+        "cover_edit_entry": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text": "编辑",
+              "closest": ".edit-btn"
+            },
+            {
+              "kind": "partial_class",
+              "css": "img.cover-img-vertical"
+            },
+            {
+              "kind": "partial_class",
+              "css": ".edit-btn"
+            }
+          ],
+          "description": "封面预览: 编辑 (the image receives the click)"
+        },
+        "cover_preview_image": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": ".vertical-cover-wrap img"
+            },
+            {
+              "kind": "partial_class",
+              "css": ".vertical-container > img.vertical-preview-image"
+            },
+            {
+              "kind": "partial_class",
+              "css": "img.cover-img-vertical"
+            }
+          ],
+          "description": "cover preview image"
+        },
+        "schedule_none": {
+          "strategies": [
+            {
+              "kind": "role",
+              "role": "radio",
+              "name": "不定时"
+            },
+            {
+              "kind": "label",
+              "label": "不定时"
+            },
+            {
+              "kind": "text",
+              "text": "不定时"
+            }
+          ],
+          "description": "定时发表: 不定时"
+        },
+        "schedule_timed": {
+          "strategies": [
+            {
+              "kind": "role",
+              "role": "radio",
+              "name": "定时"
+            },
+            {
+              "kind": "label",
+              "label": "定时"
+            },
+            {
+              "kind": "text",
+              "text": "定时"
+            }
+          ],
+          "description": "定时发表: 定时"
+        },
+        "publish_button": {
+          "strategies": [
+            {
+              "kind": "role",
+              "role": "button",
+              "name": "发表"
+            },
+            {
+              "kind": "partial_class",
+              "css": "button.weui-desktop-btn.weui-desktop-btn_primary",
+              "filter_text": "^发表$"
+            }
+          ],
+          "description": "发表 (never clicked in this round)"
+        },
+        "save_draft_button": {
+          "strategies": [
+            {
+              "kind": "role",
+              "role": "button",
+              "name": "保存草稿"
+            }
+          ],
+          "description": "保存草稿"
+        },
+        "delete_video_button": {
+          "strategies": [
+            {
+              "kind": "role",
+              "role": "button",
+              "name": "删除"
+            }
+          ],
+          "description": "删除 uploaded video (never clicked)"
+        },
+        "login_prompt": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text_regex": "(微信扫码登录|请使用微信扫码|登录后使用|重新登录)"
+            }
+          ]
+        },
+        "publish_button_candidates": {
+          "strategies": [
+            {
+              "kind": "attr",
+              "css": "button, [role=\"button\"]",
+              "filter_text": "^发表$"
+            }
+          ],
+          "description": "candidate set for the one exact-text 发表 control (the click requires exactly one)"
+        },
+        "dialog_button_candidates": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": ".weui-desktop-dialog button, [role=\"dialog\"] button, .weui-desktop-dialog [role=\"button\"], [role=\"dialog\"] [role=\"button\"]"
+            }
+          ],
+          "description": "buttons inside a dialog (e.g. 直接发表)"
+        },
+        "description_field": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": ".input-editor"
+            }
+          ],
+          "visible": false,
+          "description": "描述 editor census by class (create snapshot, typing, field counts)"
+        },
+        "cover_edit_button": {
+          "strategies": [
+            {
+              "kind": "hashed_class",
+              "css": ".edit-btn.edit-btn-zIndex"
+            }
+          ],
+          "visible": false,
+          "description": "编辑 cover entry. edit-btn-zIndex is a fixed class name, but the validator reads its suffix as a build hash, so it is a hashed_class strategy"
+        },
+        "cover_edit_button_wrap": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": ".vertical-cover-wrap .edit-btn"
+            }
+          ],
+          "visible": false,
+          "description": "编辑 cover entry inside the applied vertical cover (tried after cover_edit_button)"
+        },
+        "cover_preview_sources": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": ".vertical-cover-wrap img,[class*=\"cover-preview\"] img,[class*=\"coverPreview\"] img,[class*=\"cover-wrap\"] img,[class*=\"coverWrap\"] img"
+            }
+          ],
+          "visible": false,
+          "description": "applied cover preview images on the form"
+        },
+        "vertical_cover_wrap": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": ".vertical-cover-wrap"
+            }
+          ],
+          "visible": false,
+          "description": "the applied vertical cover surface on the form"
+        },
+        "upload_regions": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": ".video-upload-wrap,.video-upload-container,.upload-video-wrap,.upload-video-container,[data-testid=\"video-upload\"]"
+            }
+          ],
+          "visible": false,
+          "description": "the video upload surface (only it may report progress)"
+        },
+        "aigc_controls": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": "label, [role=\"checkbox\"], [role=\"radio\"], button, [class*=\"declaration\"], [class*=\"aigc\"]"
+            }
+          ],
+          "visible": false,
+          "description": "AIGC declaration nodes (create snapshot) and click candidates (selectorCandidates)"
+        },
+        "mark_tag_display": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": ".mark-tag-select .select-display"
+            }
+          ],
+          "visible": false,
+          "description": "视频标注 select display"
+        },
+        "mark_tag_placeholder": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": ".select-placeholder"
+            }
+          ],
+          "visible": false,
+          "description": "视频标注 placeholder inside the select display (nothing chosen)"
+        },
+        "dialog_default_controls": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": "button, [role=\"button\"], a[href], input[type=\"button\"], input[type=\"submit\"], .weui-desktop-btn"
+            }
+          ],
+          "visible": false,
+          "description": "controls tried inside the one visible dialog when a click names no selectorCandidates"
+        },
+        "mark_tag_select": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": ".mark-tag-select"
+            }
+          ],
+          "visible": false,
+          "description": "视频标注 select (wechat-mark-tag.js; must be unique and visible)"
+        },
+        "mark_tag_select_display": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": ".select-display"
+            }
+          ],
+          "visible": false,
+          "description": "视频标注 display, looked up inside the select"
+        },
+        "mark_tag_option": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": ".mark-tag-option"
+            }
+          ],
+          "visible": false,
+          "description": "视频标注 option, inside the select"
+        },
+        "mark_tag_option_main": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": ".option-main"
+            }
+          ],
+          "visible": false,
+          "description": "视频标注 option label text, inside an option"
+        },
+        "schedule_wrap": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": ".post-time-wrap"
+            }
+          ],
+          "visible": false,
+          "description": "定时发表 field (wechat-schedule.js; must be unique and visible)"
+        },
+        "schedule_panel_labels": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": ".weui-desktop-picker__panel__hd .weui-desktop-picker__panel__label"
+            }
+          ],
+          "visible": false,
+          "description": "定时 date panel header labels (year, month), inside the date panel"
+        },
+        "schedule_panel_header_buttons": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": ".weui-desktop-picker__panel__hd button"
+            }
+          ],
+          "visible": false,
+          "description": "定时 date panel header buttons (next month is the __right one), inside the date panel"
+        },
+        "schedule_field_label": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": ".form-item > .label"
+            }
+          ],
+          "visible": false,
+          "description": "发表时间 field label (clicked to close the picker), inside the field"
+        }
+      }
+    },
+    "cover_editor": {
+      "landmarks": [
+        "dialog"
+      ],
+      "targets": {
+        "dialog": {
+          "strategies": [
+            {
+              "kind": "role",
+              "role": "dialog"
+            },
+            {
+              "kind": "partial_class",
+              "css": ".weui-desktop-dialog"
+            }
+          ],
+          "description": "编辑封面 dialog"
+        },
+        "dialog_title": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text": "编辑封面"
+            },
+            {
+              "kind": "partial_class",
+              "css": ".weui-desktop-dialog__title"
+            }
+          ],
+          "description": "编辑封面 title"
+        },
+        "image_input": {
+          "strategies": [
+            {
+              "kind": "attr",
+              "css": "input[type=\"file\"][accept*=\"image\"]"
+            },
+            {
+              "kind": "partial_class",
+              "css": ".single-cover-uploader-wrap input[type=\"file\"]"
+            }
+          ],
+          "visible": false,
+          "description": "cover image input"
+        },
+        "upload_label": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text": "上传封面"
+            }
+          ],
+          "description": "上传封面"
+        },
+        "confirm_button": {
+          "strategies": [
+            {
+              "kind": "role",
+              "role": "button",
+              "name": "确认"
+            },
+            {
+              "kind": "partial_class",
+              "css": ".weui-desktop-dialog button.weui-desktop-btn_primary",
+              "filter_text": "^确认$"
+            }
+          ],
+          "description": "确认"
+        },
+        "cancel_button": {
+          "strategies": [
+            {
+              "kind": "role",
+              "role": "button",
+              "name": "取消"
+            }
+          ],
+          "description": "取消"
+        },
+        "finish_image": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": ".finish-wrap > img.img-wrap"
+            }
+          ],
+          "description": "cropped result image"
+        },
+        "preview_cards": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": ".share-card, .preview-item"
+            }
+          ],
+          "visible": false,
+          "description": "个人主页卡片 / 分享卡片 previews: not selectable uploaded tiles"
+        },
+        "selectable_tile": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": "button, [role=\"button\"], label, li, [class*=\"cover\"], [class*=\"frame\"], [class*=\"item\"]"
+            }
+          ],
+          "visible": false,
+          "description": "the clickable owner of an uploaded cover thumbnail"
+        }
+      }
+    },
+    "management": {
+      "landmarks": [
+        {
+          "any": [
+            "list_body",
+            "row",
+            "login_prompt"
+          ]
+        }
+      ],
+      "targets": {
+        "list_body": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": ".post-list-body"
+            }
+          ],
+          "description": "post list body"
+        },
+        "row": {
+          "strategies": [
+            {
+              "kind": "attr",
+              "css": "tbody tr, [role=\"row\"]"
+            },
+            {
+              "kind": "partial_class",
+              "css": ".post-feed-item"
+            },
+            {
+              "kind": "partial_class",
+              "css": ".post-feed-item,.post-list-body,.post-list-item,.video-item,.manage-list-item,[class*=\"post-item\"],[class*=\"video-item\"],[class*=\"work-item\"]"
+            }
+          ],
+          "visible": false,
+          "description": "one post row"
+        },
+        "row_visibility_action": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text": "可见权限"
+            },
+            {
+              "kind": "partial_class",
+              "css": ".action-content",
+              "filter_text": "^可见权限$"
+            }
+          ],
+          "description": "可见权限 on a row"
+        },
+        "row_delete_action": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text": "删除"
+            }
+          ],
+          "description": "删除 on a row (canary self-cleanup only, own test post; the wrapper holds the click handler)"
+        },
+        "drafts_menu": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text": "草稿箱"
+            }
+          ],
+          "description": "草稿箱 menu"
+        },
+        "popover": {
+          "strategies": [
+            {
+              "kind": "role",
+              "role": "menu"
+            },
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"popover\"],[class*=\"popper\"],[class*=\"popup\"]"
+            }
+          ],
+          "description": "row action popover"
+        },
+        "login_prompt": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text_regex": "(微信扫码登录|请使用微信扫码|登录后使用|重新登录)"
+            }
+          ]
+        },
+        "delete_confirm_dialog": {
+          "strategies": [
+            {
+              "kind": "attr",
+              "css": "[role=\"dialog\"], [aria-modal=\"true\"]",
+              "filter_text": "删除|移除"
+            },
+            {
+              "kind": "partial_class",
+              "css": ".el-message-box, .el-dialog, .el-popover, .semi-modal-content, .semi-modal, .ant-modal-content, .ant-modal, .ant-popover, .cp-dialog, .weui-desktop-dialog",
+              "filter_text": "删除|移除"
+            }
+          ],
+          "description": "delete confirmation (canary self-cleanup; the innermost visible one that mentions 删除 or 移除)"
+        },
+        "delete_confirm_button": {
+          "strategies": [
+            {
+              "kind": "text",
+              "text_regex": "^(确定|确认|删除)$"
+            }
+          ],
+          "description": "confirm in the delete dialog (canary self-cleanup)"
+        },
+        "list_wrapper": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": ".list-wrapper"
+            }
+          ],
+          "visible": false,
+          "description": "the post list wrapper around list_body"
+        },
+        "row_exclusion": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": ".post-feed-item,.post-list-body,.post-list-item,.video-item,.manage-list-item,[class*=\"post-item\"],[class*=\"video-item\"],[class*=\"work-item\"],tbody tr,[role=\"row\"],.weui-desktop-dialog,[role=\"dialog\"],[class*=\"help\"],[class*=\"analytics\"]"
+            }
+          ],
+          "visible": false,
+          "description": "rows, row bodies, dialogs and help panels a publish entry must not sit in (closest)"
+        },
+        "legacy_rows": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": ".post-list-item,.video-item,.manage-list-item,[class*=\"post-item\"],[class*=\"video-item\"],[class*=\"work-item\"],tbody > tr"
+            }
+          ],
+          "visible": false,
+          "description": "older list layout: row selectors, each queried on its own"
+        },
+        "list_containers": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": ".post-list,.video-list,.manage-list,[class*=\"post-list\"],[class*=\"video-list\"],[class*=\"manage-list\"],[class*=\"postList\"],[class*=\"videoList\"],[class*=\"manageList\"],table tbody,[role=\"rowgroup\"]"
+            }
+          ],
+          "visible": false,
+          "description": "list-container candidates (checked further for an exact list marker)"
+        },
+        "empty_candidates": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": ".post-list [class*=\"empty\"],.video-list [class*=\"empty\"],.manage-list [class*=\"empty\"],[class*=\"post-list\"] [class*=\"empty\"],[class*=\"video-list\"] [class*=\"empty\"],[class*=\"manage-list\"] [class*=\"empty\"],[data-testid*=\"post-empty\"],[data-e2e*=\"post-empty\"],[data-e2e*=\"content-empty\"],[data-testid*=\"empty\"],[data-e2e*=\"empty\"],[role=\"status\"]"
+            }
+          ],
+          "visible": false,
+          "description": "empty-state candidates of the list (checked further for an exact empty marker)"
+        },
+        "row_visibility_control": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": ".opr-item-wrap > .action-content"
+            }
+          ],
+          "visible": false,
+          "description": "a row's 可见权限 control (operation bar)"
+        },
+        "popover_target": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": ".weui-desktop-popover__target"
+            }
+          ],
+          "visible": false,
+          "description": "a row's hover menu trigger"
+        },
+        "permission_popups": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"popover\"],[class*=\"popper\"],[class*=\"popup\"],[role=\"menu\"]"
+            }
+          ],
+          "visible": false,
+          "description": "popups that may hold the visibility panel"
+        },
+        "qr_markers": {
+          "strategies": [
+            {
+              "kind": "partial_class",
+              "css": "[class*=\"qrcode\"],[class*=\"qr-code\"],[id*=\"qrcode\"],canvas"
+            }
+          ],
+          "visible": false,
+          "description": "QR-code surfaces (a screenshot is not safe while one shows)"
+        },
+        "publish_entry_candidates": {
+          "strategies": [
+            {
+              "kind": "attr",
+              "css": "a[href=\"/platform/post/create\"], a[href=\"https://channels.weixin.qq.com/platform/post/create\"], [data-e2e=\"post-create-entry\"], [data-testid=\"post-create-entry\"]"
+            },
+            {
+              "kind": "partial_class",
+              "css": "button.weui-desktop-btn.weui-desktop-btn_primary"
+            }
+          ],
+          "visible": false,
+          "description": "LIST-page 发表 entry click candidates (selectorCandidates)"
+        }
+      }
+    }
+  }
+}

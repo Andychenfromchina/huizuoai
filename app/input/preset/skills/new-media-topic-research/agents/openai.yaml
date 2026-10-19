@@ -1,0 +1,4 @@
+interface:
+  display_name: "新媒体选题研究"
+  short_description: "研究、评分并排序有来源证据的三平台短视频选题与风险等级"
+  default_prompt: "使用 $new-media-topic-research 研究并评分三平台短视频选题，保留来源证据、风险与排序依据。"

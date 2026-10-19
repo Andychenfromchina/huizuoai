@@ -1,0 +1,275 @@
+{
+  "schema_version": "ark-model-catalog.v1",
+  "revision": 2026101501,
+  "verified_at": "2026-10-14T16:46:10.000Z",
+  "price_valid_until": "2026-10-15T16:46:10.000Z",
+  "price_source": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
+  "models": [
+    {
+      "id": "doubao-seedance-2-5-260628",
+      "payload_kind": "seedance-auto",
+      "duration_min": 4,
+      "duration_max": 30,
+      "fps": 24,
+      "dimensions": {
+        "480p": {
+          "16:9": [
+            854,
+            480
+          ],
+          "4:3": [
+            752,
+            560
+          ],
+          "1:1": [
+            640,
+            640
+          ],
+          "3:4": [
+            560,
+            752
+          ],
+          "9:16": [
+            480,
+            854
+          ],
+          "21:9": [
+            992,
+            432
+          ]
+        },
+        "720p": {
+          "16:9": [
+            1280,
+            720
+          ],
+          "4:3": [
+            1112,
+            834
+          ],
+          "1:1": [
+            960,
+            960
+          ],
+          "3:4": [
+            834,
+            1112
+          ],
+          "9:16": [
+            720,
+            1280
+          ],
+          "21:9": [
+            1470,
+            630
+          ]
+        },
+        "1080p": {
+          "16:9": [
+            1920,
+            1080
+          ],
+          "4:3": [
+            1664,
+            1248
+          ],
+          "1:1": [
+            1440,
+            1440
+          ],
+          "3:4": [
+            1248,
+            1664
+          ],
+          "9:16": [
+            1080,
+            1920
+          ],
+          "21:9": [
+            2206,
+            946
+          ]
+        }
+      },
+      "rates_micro_cny_per_million": {
+        "480p": {
+          "without_video": "70000000",
+          "with_video": "42000000"
+        },
+        "720p": {
+          "without_video": "70000000",
+          "with_video": "42000000"
+        },
+        "1080p": {
+          "without_video": "77000000",
+          "with_video": "46000000"
+        }
+      },
+      "video_input": {
+        "supported": true,
+        "minimum_tokens_status": "NOT_VERIFIED"
+      },
+      "source": "https://docs.volcengine.com/docs/ark/create-video-generation-task-api?lang=zh",
+      "payload_fixed": {
+        "omni_reference_task_type": "auto",
+        "image_role": "reference_image",
+        "audio_role": "reference_audio",
+        "watermark": false,
+        "output_format": "mp4"
+      },
+      "input_limits": {
+        "character_images_max": 30,
+        "voice_references_max": 10,
+        "video_inputs_max": 10
+      }
+    },
+    {
+      "id": "doubao-seedance-2-0-260128",
+      "payload_kind": "seedance-reference",
+      "duration_min": 4,
+      "duration_max": 15,
+      "fps": 24,
+      "dimensions": {
+        "480p": {
+          "16:9": [
+            864,
+            496
+          ],
+          "4:3": [
+            752,
+            560
+          ],
+          "1:1": [
+            640,
+            640
+          ],
+          "3:4": [
+            560,
+            752
+          ],
+          "9:16": [
+            496,
+            864
+          ],
+          "21:9": [
+            992,
+            432
+          ]
+        },
+        "720p": {
+          "16:9": [
+            1280,
+            720
+          ],
+          "4:3": [
+            1112,
+            834
+          ],
+          "1:1": [
+            960,
+            960
+          ],
+          "3:4": [
+            834,
+            1112
+          ],
+          "9:16": [
+            720,
+            1280
+          ],
+          "21:9": [
+            1470,
+            630
+          ]
+        },
+        "1080p": {
+          "16:9": [
+            1920,
+            1080
+          ],
+          "4:3": [
+            1664,
+            1248
+          ],
+          "1:1": [
+            1440,
+            1440
+          ],
+          "3:4": [
+            1248,
+            1664
+          ],
+          "9:16": [
+            1080,
+            1920
+          ],
+          "21:9": [
+            2206,
+            946
+          ]
+        },
+        "4k": {
+          "16:9": [
+            3840,
+            2160
+          ],
+          "4:3": [
+            3326,
+            2494
+          ],
+          "1:1": [
+            2880,
+            2880
+          ],
+          "3:4": [
+            2494,
+            3326
+          ],
+          "9:16": [
+            2160,
+            3840
+          ],
+          "21:9": [
+            4398,
+            1886
+          ]
+        }
+      },
+      "rates_micro_cny_per_million": {
+        "480p": {
+          "without_video": "46000000",
+          "with_video": "28000000"
+        },
+        "720p": {
+          "without_video": "46000000",
+          "with_video": "28000000"
+        },
+        "1080p": {
+          "without_video": "51000000",
+          "with_video": "31000000"
+        },
+        "4k": {
+          "without_video": "26000000",
+          "with_video": "16000000"
+        }
+      },
+      "video_input": {
+        "supported": true,
+        "minimum_tokens_status": "NOT_VERIFIED"
+      },
+      "source": "https://docs.volcengine.com/docs/ark/create-video-generation-task-api?lang=zh",
+      "payload_fixed": {
+        "omni_reference_task_type": null,
+        "image_role": "reference_image",
+        "audio_role": "reference_audio",
+        "watermark": false,
+        "output_format": "mp4"
+      },
+      "input_limits": {
+        "character_images_max": 9,
+        "voice_references_max": 3,
+        "video_inputs_max": 3
+      }
+    }
+  ]
+}

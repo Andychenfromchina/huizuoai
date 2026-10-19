@@ -1,0 +1,4 @@
+interface:
+  display_name: "视频增长闭环"
+  short_description: "编排视频生成、包装、审批、核验、看板诊断与下一轮实验"
+  default_prompt: "使用 $video-ip-growth-loop 编排从生成到发布核验、诊断看板和记忆收口的完整闭环。"

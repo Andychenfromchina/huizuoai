@@ -1,0 +1,4 @@
+interface:
+  display_name: "抖音顺畅发布"
+  short_description: "一次交代完成抖音双封面、填写和发布，保留进度并核验真实作品状态"
+  default_prompt: "使用 $douyin-ops 按当前任务完成抖音发布，保留已应用封面，向下滚动完成缺项并提交，不要求重复确认。"

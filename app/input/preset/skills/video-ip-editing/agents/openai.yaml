@@ -1,0 +1,4 @@
+interface:
+  display_name: "视频IP剪辑制作"
+  short_description: "把获批素材和脚本剪成版本化、可追溯、可交付的竖屏短视频内容包"
+  default_prompt: "使用 $video-ip-editing 预检源规格后，将获批素材和脚本制作成不覆盖旧版的可追溯成片。"

@@ -1,0 +1,4 @@
+interface:
+  display_name: "快手顺畅发布"
+  short_description: "一次交代完成快手上传封面、填写和发布，按已有任务进度自动续接"
+  default_prompt: "使用 $kuaishou-ops 完成当前快手发布任务，从封面弹窗左上上传封面入口补齐缺项，不重新上传已成功的视频，不要求重复确认。"

@@ -1,0 +1,24 @@
+name: Stage 1 - migration checks
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  migration-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.19.0'
+      - name: Repository scanner and B harness self-tests (not Gate 1)
+        run: npm test
+      - name: Syntax, secrets, and developer-home dependencies
+        if: ${{ !cancelled() }}
+        run: node tools/repository-check.mjs --syntax
+      - name: Complete build and generated-file verification
+        if: ${{ !cancelled() }}
+        run: bash tools/build.sh

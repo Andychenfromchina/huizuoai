@@ -1,0 +1,299 @@
+/** Safe user-input failures. Durable identity, reservation and result errors never become retry grants. */
+import { validateJsonSchemaValue } from '@deepseek-ai/dsh-tools'
+import type { JsonSchemaNode, ObjectJsonSchema } from '@deepseek-ai/dsh-tools'
+import type { VideoSettingsError, VideoSettingsRequest } from './types.ts'
+import { videoSettingsParameters, videoSettingsRenderParameters, videoSettingsUiParameters } from './tool-schema.ts'
+import { validateTarget } from './style.ts'
+import { isAbsolute, resolve } from 'node:path'
+import { VideoSettingsStoreError } from './store.ts'
+
+export class RequestValidationError extends Error {
+  readonly code = 'INVALID_REQUEST'
+  constructor(readonly field: string, readonly expected: string, readonly hint = '按 expected 修正该字段后，使用原操作标识重试。') { super('请求参数不符合要求。') }
+}
+export function invalidField(field: string, expected: string): never { throw new RequestValidationError(field, expected) }
+const branches = [
+  ...((videoSettingsParameters.properties!.request as {oneOf: ObjectJsonSchema[]}).oneOf),
+  videoSettingsRenderParameters.properties!.request as ObjectJsonSchema,
+  ...videoSettingsUiParameters,
+]
+export const requestActions = branches.map(branch => (branch.properties!.action as {const: string}).const)
+const branchFor = (action: unknown) => branches.find(branch => (branch.properties!.action as {const: string}).const === action)
+/** Reuse the public schema for field locations; never return input values. */
+function schemaPaths(node: JsonSchemaNode, path: string, result = new Set<string>()): Set<string> {
+  result.add(path)
+  if ('oneOf' in node && node.oneOf) for (const child of node.oneOf) schemaPaths(child, path, result)
+  if ('properties' in node && node.properties) for (const [key, child] of Object.entries(node.properties)) schemaPaths(child, path + '.' + key, result)
+  if ('items' in node && node.items) schemaPaths(node.items, path + '[]', result)
+  return result
+}
+export function validationField(action: unknown, field: string): string {
+  const branch = branchFor(action)
+  if (!branch || field.length > 240) return 'request'
+  const paths = schemaPaths(branch, 'request'), normalized = field.replace(/\[\d+\]/gu, '[]')
+  if (paths.has(normalized)) return field
+  const dot = field.lastIndexOf('.'), parent = field.slice(0, dot), key = field.slice(dot + 1)
+  if (paths.has(parent.replace(/\[\d+\]/gu, '[]'))) {
+    // A short ordinary unknown key is actionable; credential-like or arbitrary keys stay private.
+    return /^[A-Za-z][A-Za-z0-9_]{0,63}$/u.test(key) && !/secret|token|password|credential|authorization|api_?key/iu.test(key) ? field : parent
+  }
+  return 'request'
+}
+export function validateRequest(request: VideoSettingsRequest, tool?: {name: string; args: unknown}): void {
+  if (tool && (!tool.args || typeof tool.args !== 'object' || Array.isArray(tool.args) || Object.keys(tool.args).join() !== 'request'))
+    invalidField('request', '仅包含 request 对象的工具参数')
+  const branch = branchFor(request?.action)
+  if (!branch) invalidField('request.action', requestActions.join(' | '))
+  if (tool && (tool.name === 'video_settings_render' ? request.action !== 'render' : request.action === 'render'))
+    invalidField('request.action', tool.name === 'video_settings_render' ? 'render' : '使用 video_settings_render 执行 render')
+  const violation = validateJsonSchemaValue(branch, request, 'request')[0]
+  if (violation) {
+    const match = /"([^"]*)"/u.exec(violation)
+    const field = validationField(request.action, match?.[1] ?? 'request')
+    const expected = violation.startsWith('missing required property') ? '必填字段'
+      : violation.includes('not a declared property') ? '只包含该 action 声明的字段'
+      : violation.includes('oneOf branch') ? '恰好一种声明的结构，不能混用不同分支'
+      : violation.slice((match?.index ?? -1) + (match?.[0].length ?? 0)).trim()
+    invalidField(field, expected || '符合该 action 的参数结构')
+  }
+  const r = request as unknown as Record<string, any>
+  const text = (value: unknown, field: string, max = 512) => {
+    if (typeof value !== 'string' || !value.trim() || value.length > max || /[\u0000-\u001f\u007f]/u.test(value)) invalidField(field, '非空字符串，最多 ' + max + ' 字符且不含控制字符')
+  }
+  const positive = (value: unknown, field: string) => { if (!Number.isSafeInteger(value) || (value as number) < 1) invalidField(field, '正的安全整数') }
+  const file = (value: any, field: string) => {
+    if (typeof value.path !== 'string' || !isAbsolute(value.path) || resolve(value.path) !== value.path || value.path.includes('\0')) invalidField(field + '.path', '规范的绝对文件路径')
+    if (typeof value.sha256 !== 'string' || !/^[a-f0-9]{64}$/u.test(value.sha256)) invalidField(field + '.sha256', '实际文件的 64 位小写 SHA-256')
+  }
+  if (r.ref) { text(r.ref.draftId, 'request.ref.draftId'); positive(r.ref.version, 'request.ref.version') }
+  if (r.task) { text(r.task.sessionId, 'request.task.sessionId'); text(r.task.taskId, 'request.task.taskId') }
+  for (const key of ['operationId', 'expectedAttemptId', 'expectedRevision', 'previewId', 'receiptId', 'sessionId', 'contextSessionId', 'draftId'])
+    if (r[key] !== undefined) text(r[key], 'request.' + key)
+  if (r.draftRefs) for (let index = 0; index < r.draftRefs.length; index++) { text(r.draftRefs[index].draftId, 'request.draftRefs[' + index + '].draftId'); positive(r.draftRefs[index].version, 'request.draftRefs[' + index + '].version') }
+  if (r.redoOfVersion !== undefined) positive(r.redoOfVersion, 'request.redoOfVersion')
+  if (r.outputDirectory !== undefined) {
+    text(r.outputDirectory, 'request.outputDirectory')
+    if (!isAbsolute(r.outputDirectory) || resolve(r.outputDirectory) !== r.outputDirectory)
+      invalidField('request.outputDirectory', '规范的绝对目录路径')
+  }
+  const targets = r.targets ?? (r.target ? [r.target] : [])
+  if (r.targets && (r.targets.length < 1 || r.targets.length > 10)) invalidField('request.targets', '1 至 10 个目标')
+  targets.forEach((target: unknown, index: number) => {
+    try { validateTarget(target) } catch { invalidField(r.targets ? 'request.targets[' + index + ']' : 'request.target', '有效的字幕比例、剪辑、生成或平台封面目标') }
+  })
+  if (r.action === 'render' && targets.filter((target: {kind: string}) => target.kind === 'subtitle').length > 1) invalidField('request.targets', '一次制作最多一个字幕比例')
+  if (r.action === 'render' && targets.some((target: {kind: string}) => target.kind === 'generation')) invalidField('request.targets', '本地字幕、剪辑或封面；生成方案使用 inspectPlan')
+  if (r.source) {
+    if ('path' in r.source) file(r.source, 'request.source')
+    else if ('sourceId' in r.source) text(r.source.sourceId, 'request.source.sourceId')
+    else text(r.source.sampleId, 'request.source.sampleId')
+    if (r.source.frameSeconds !== undefined && (!Number.isFinite(r.source.frameSeconds) || r.source.frameSeconds < 0)) invalidField('request.source.frameSeconds', '大于或等于 0 的有限秒数')
+  }
+  if (r.sourceTracks && (!Object.keys(r.sourceTracks).length || Object.values(r.sourceTracks).some(value => !Number.isSafeInteger(value) || (value as number) < 1 || (value as number) > 1024))) invalidField('request.sourceTracks','video/audio为从1开始的轨道序号')
+  if (r.sourcePlan) {
+    let previous = 0
+    for (const [index,clip] of r.sourcePlan.clips.entries()) {
+      file(clip.source,'request.sourcePlan.clips['+index+'].source')
+      if (!Number.isFinite(clip.startSeconds)||!Number.isFinite(clip.endSeconds)||clip.startSeconds<0||clip.endSeconds<=clip.startSeconds)
+        invalidField('request.sourcePlan.clips['+index+']','0 <= startSeconds < endSeconds')
+      if (r.sourcePlan.mode==='broll') {
+        if(!Number.isFinite(clip.atSeconds)||clip.atSeconds<previous)invalidField('request.sourcePlan.clips['+index+'].atSeconds','按主素材时间顺序且不重叠的插入位置')
+        previous=clip.atSeconds+clip.endSeconds-clip.startSeconds
+      } else if(clip.atSeconds!==undefined)invalidField('request.sourcePlan.clips['+index+'].atSeconds','仅 B-roll 使用 atSeconds')
+      if(clip.sourceTracks&&(!Object.keys(clip.sourceTracks).length||Object.values(clip.sourceTracks).some(v=>!Number.isSafeInteger(v)||(v as number)<1||(v as number)>1024)))invalidField('request.sourcePlan.clips['+index+'].sourceTracks','video/audio为从1开始的轨道序号')
+    }
+  }
+  if (r.clip && (!Number.isFinite(r.clip.startSeconds) || !Number.isFinite(r.clip.endSeconds) || r.clip.startSeconds < 0 || r.clip.endSeconds <= r.clip.startSeconds))
+    invalidField('request.clip', '0 <= startSeconds < endSeconds，均为有限秒数且范围位于实际素材内')
+  if (r.content) {
+    for (const key of ['title', 'subtitle', 'subtitleText']) if (r.content[key] !== undefined && r.content[key].length > 10000) invalidField('request.content.' + key, '最多 10000 字符')
+    if (r.content.wav) file(r.content.wav, 'request.content.wav')
+    if (r.content.transcriptRefs) r.content.transcriptRefs.forEach((ref: unknown, i: number) => file(ref, 'request.content.transcriptRefs[' + i + ']'))
+  }
+}
+type IngestDiagnostics = { failureField?: string; clockFacts?: Record<string, string | number | null>; resourceFacts?: Record<string, number> }
+const ingestCodes = new Set(['EDIT_INGEST_CONTRACT_INVALID', 'EDIT_INGEST_CLOCK_INVALID', 'EDIT_INGEST_AUDIO_COPY_UNSUPPORTED', 'EDIT_INGEST_WORKER_FAILED', 'EDIT_DURATION_OR_FRAME_LIMIT', 'EDIT_AUDIO_RESOURCE_LIMIT'])
+const ingestFields = new Set(['ingest', 'ingest.originalSource', 'ingest.workingSource', 'ingest.normalization', 'ingest.normalization.parameters', 'ingest.normalization.implementationSha256', 'ingest.normalization.cacheKey', 'ingest.normalization.receipt', 'ingest.normalization.receipt.workingClock', 'ingest.normalization.receipt.sourceClockEvidence', 'ingest.normalization.receipt.workingClockEvidence', 'ingest.normalization.receipt.audioEvidence', 'ingest.normalization.receipt.commandTemplate', 'ingest.normalization.receipt.clockId', 'ingest.clock', 'ingest.identities', 'container.start_time', 'video.start_time', 'video.start_pts', 'video.time_base', 'audio.start_time', 'audio.start_pts', 'audio.time_base', 'video.geometry', 'video.first_pts', 'video.timestamps', 'probe.exitCode', 'pcm.exitCode', 'encode.exitCode', 'video.duration', 'video.frames', 'audio.decoded_bytes', 'file.bytes'])
+/** Public failure facts are bounded protocol values, never worker messages, paths or logs. */
+function ingestContext(error: unknown, code: string): { field?: string; diagnostics?: IngestDiagnostics } {
+  if (!ingestCodes.has(code) || !error || typeof error !== 'object') return {}
+  const e = error as { field?: unknown; diagnostics?: { failureField?: unknown; clockFacts?: Record<string, unknown>; resourceFacts?: Record<string, unknown> } }
+  const field = typeof e.field === 'string' && ingestFields.has(e.field) ? e.field : e.diagnostics?.failureField
+  const diagnostics: IngestDiagnostics = {}, facts: Record<string, string | number | null> = {}
+  for (const key of ['containerStartTime', 'videoStartTime', 'videoStartPts', 'videoTimeBase', 'audioStartTime', 'audioStartPts', 'audioTimeBase']) {
+    const value = e.diagnostics?.clockFacts?.[key]
+    if (value === null || typeof value === 'number' && Number.isSafeInteger(value)
+      || typeof value === 'string' && /^-?[0-9]{1,18}(?:\.[0-9]{1,18}|\/[0-9]{1,18})?$/.test(value)) facts[key] = value
+  }
+  const resources: Record<string, number> = {}
+  for (const key of ['actualBytes','maxBytes','durationMilliseconds','maxDurationMilliseconds','frameCount','maxFrames','decodedAudioBytes','maxDecodedAudioBytes']) {
+    const value = e.diagnostics?.resourceFacts?.[key]
+    if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) resources[key] = value
+  }
+  if (Object.keys(resources).length) diagnostics.resourceFacts = resources
+  if (Object.keys(facts).length) diagnostics.clockFacts = facts
+  if (typeof field === 'string' && ingestFields.has(field)) diagnostics.failureField = field
+  return { ...(diagnostics.failureField ? { field: diagnostics.failureField } : {}), ...(Object.keys(diagnostics).length ? { diagnostics } : {}) }
+}
+export function safeError(error: unknown, allowValidation = false): VideoSettingsError & { diagnostics?: IngestDiagnostics } {
+  if (allowValidation && error instanceof RequestValidationError) return { code: error.code, message: error.message, field: error.field, expected: error.expected, hint: error.hint, retryable: true }
+  if (error instanceof VideoSettingsStoreError && error.field && /^storage\.(?:read\.(?:metadata|changed|io)|state\.(?:envelope|costPolicy|generationConcurrency|generationGovernance|styles|drafts|draftBindings|draftGrants|tasks|sources)|decode|serialize)$/.test(error.field))
+    return {code:error.code,message:'当前任务的本地记录未通过校验，已保留原记录。',field:error.field,retryable:false,hint:'按原任务和错误分支检查；不清空设置，不更换任务编号重试。'}
+  const value = error instanceof Error && 'code' in error ? error.code : null
+  const code = typeof value === 'string' && /^[A-Z][A-Z0-9_]{0,99}$/u.test(value) ? value : 'VIDEO_SETTINGS_FAILED'
+  if (code === 'FONT_MISSING_GLYPHS') {
+    const details = (error as {details?: {fontField?: unknown; missingCodepoints?: unknown; fontChoice?: {fontId?: unknown; family?: unknown; style?: unknown}}}).details
+    const points = Array.isArray(details?.missingCodepoints) ? details.missingCodepoints.filter((p: unknown) => typeof p === 'string' && /^U\+[0-9A-F]{4,6}$/.test(p)).slice(0, 16) : []
+    const field = details?.fontField === 'fontId' ? 'fontId' : 'subtitleFontId'
+    const choice = details?.fontChoice
+    const available = choice && typeof choice.fontId === 'string' && /^[a-f0-9]{64}:[0-9]{1,3}$/.test(choice.fontId)
+      && [choice.family, choice.style].every(value => typeof value === 'string' && value.length > 0 && value.length <= 80 && !/[\u0000-\u001f\u007f]/.test(value))
+    return {code, message: '所选字体缺少字形' + (points.length ? '（' + points.join('、') + '）' : '') + '。'
+      + (available ? '可改用已检查完整字幕的 ' + choice!.family + ' ' + choice!.style + '。' : '当前未找到能显示完整字幕的本地字体。'),
+      field, expected: available ? field + '=' + choice!.fontId : '选择包含缺失字形的本地字体',
+      hint: '保留原文和失败记录；明确选择替代字体后再生成新版，不静默丢字或重放原失败操作。', retryable:false}
+  }
+  const details = safeMediaErrorDetails(error, code)
+  if (code === 'EDIT_COLOR_ORIGINAL_ONLY') return {code,message:errorMessages[code]!,field:'editing.color.mode',
+    expected:'color.mode = original（原色）',retryable:false,hint:'先告知用户本版本仅支持原色；经用户同意后再以 color.mode=original 重新提交，不得静默改为原色。'}
+  return { code, ...(details ? {details} : {}), message: errorMessages[code] ?? '操作未完成，请查看当前任务状态和错误码。', ...mediaExpectations[code], ...ingestContext(error, code), retryable: false,
+    hint: /UNKNOWN|RESERVED|IN_PROGRESS/u.test(code) ? '先查询原操作状态；不要更换操作标识或自动重试。' : '核对当前任务和素材；保留原操作标识及错误记录。' }
+}
+function safeMediaErrorDetails(error: unknown, code: string): {requiredBytes?: number; availableBytes?: number; stage?: string} | undefined {
+  const details = (error as {details?: {requiredBytes?: unknown; availableBytes?: unknown; stage?: unknown}} | null)?.details
+  if (code === 'EDIT_DISK_SPACE_LOW' && typeof details?.requiredBytes === 'number' && Number.isSafeInteger(details.requiredBytes) && details.requiredBytes >= 0
+    && typeof details.availableBytes === 'number' && Number.isSafeInteger(details.availableBytes) && details.availableBytes >= 0)
+    return {requiredBytes:details.requiredBytes,availableBytes:details.availableBytes}
+  if (code === 'RENDER_TIMEOUT' && typeof details?.stage === 'string' && /^(?:asr|probe|editing|ingest\.(?:initial|memo|input-pins|worker|response|media-pins|identity-before|inspect-original|inspect-working|compare-media|final-pins|identity-after))$/.test(details.stage)) return {stage:details.stage}
+}
+/** Fixed diagnostics for the existing ingest protocol; worker strings never become public hints. */
+const mediaExpectations: Record<string, { expected: string }> = {
+  EDIT_COLOR_ORIGINAL_ONLY: {expected:'color.mode = original（原色）'},
+  EDIT_INGEST_CONTRACT_INVALID: { expected: '请求、媒体运行组件、策略与校验记录一致' },
+  EDIT_INGEST_AUDIO_REQUIRED: { expected: '含可读取音轨的视频素材' },
+  EDIT_INGEST_FRAME_RATE_INVALID: { expected: '可验证的帧率与帧时间戳' },
+  EDIT_INGEST_CLOCK_INVALID: { expected: '源视频与工作副本具有一致、可验证的音视频时间轴' },
+  EDIT_INGEST_AUDIO_COPY_UNSUPPORTED: { expected: '工作副本音轨可原样复制，解码内容与时长校验通过' },
+  EDIT_INGEST_CACHE_INVALID: { expected: '缓存文件身份、内容哈希及当前导入请求完全匹配' },
+  EDIT_INGEST_WORKER_FAILED: { expected: '导入进程完成并返回与原请求绑定的有效结果' },
+  EDIT_HDR_SOURCE_UNSUPPORTED: { expected: '当前媒体运行组件支持的 SDR 视频素材' },
+  EDIT_DURATION_OR_FRAME_LIMIT: { expected: '源视频时长与帧数必须完整可测并能安全表示；音轨在实际磁盘空间及当前 RIFF 格式容量内，帧率须通过实际时间轴校验' },
+  EDIT_AUDIO_RESOURCE_LIMIT: { expected: '原生音轨解码不超过 RIFF 32位数据容量（为文件头预留64KiB），实际磁盘空间充足' },
+  EDIT_DISK_SPACE_LOW: { expected: '素材导入与制作所需的临时空间及输出空间充足' },
+  RENDER_TIMEOUT: { expected: '在原操作的总时间预算内完成本地媒体处理' },
+  RENDER_CANCELLED: { expected: '核验原操作取消及临时文件保留状态后，再决定后续操作' },
+}
+export const errorMessages: Record<string, string> = {
+  GENERATION_CONCURRENCY_CONFLICT: '并发设置已变化，请重新读取后保存。',
+  GENERATION_CONCURRENCY_UI_ONLY: '请在设置中修改生成并发数。',
+  COST_POLICY_CONFLICT: '费用偏好已变化，请重新读取后保存。',
+  COST_POLICY_UI_ONLY: '请在设置中修改费用偏好。',
+  EDIT_HDR_SOURCE_UNSUPPORTED: '该视频为 HDR 格式，请在相机中关闭 HDR 后重新拍摄，或导出 SDR 版本',
+  EDIT_INGEST_CONTRACT_INVALID: '素材导入请求或校验记录不一致，已停止采用。',
+  EDIT_INGEST_AUDIO_REQUIRED: '视频缺少可读取音轨，无法完成当前导入校验。',
+  EDIT_INGEST_FRAME_RATE_INVALID: '无法确认视频帧率和帧时间戳，已停止导入。',
+  EDIT_INGEST_CLOCK_INVALID: '素材时间轴校验未通过，工作副本尚未获确认。',
+  EDIT_INGEST_AUDIO_COPY_UNSUPPORTED: '工作副本音轨无法通过原样复制校验，已停止采用。',
+  EDIT_INGEST_CACHE_INVALID: '素材缓存校验未通过，已停止采用该缓存。',
+  EDIT_INGEST_WORKER_FAILED: '素材导入进程未返回有效结果，请查看原操作记录。',
+  EDIT_DURATION_OR_FRAME_LIMIT: '视频时长、帧率或帧数超出当前支持范围。',
+  EDIT_AUDIO_RESOURCE_LIMIT: '音轨解码数据超出当前资源限制，已停止处理。',
+  RENDER_CANCELLED: '本地媒体处理已收到取消请求，请查看原操作状态。',
+  EDIT_SOURCE_PROBE_FAILED: '无法确认视频流和时间信息，请检查源视频。',
+  EDIT_SPEED_AUDIO_CLOCK_MISMATCH: '变速音频未满足输出采样时长，未交付，请保留诊断信息。',
+  EDIT_FILE_SIZE_BUDGET_TOO_SMALL: '文件大小上限不足以容纳当前时长，请提高上限或缩短视频。',
+  EDIT_FILE_SIZE_LIMIT_EXCEEDED: '本次成片超过文件大小上限，未交付；请提高上限、降低分辨率或缩短视频后再试。',
+  SOURCE_COPY_KEYFRAME_BOUNDARY_REQUIRED: '无损截取需要从关键帧开始，并在下一个关键帧或原片末尾结束；当前边界不满足，未进行替代转码。',
+  SOURCE_COPY_INCOMPATIBLE_EDIT: '无损截取不能同时叠字、调色、裁剪、变速、混音或调整响度。',
+  SOURCE_COPY_INCOMPATIBLE_ENCODING: '原视频复制保留原编码，不能同时更改位深、码率、文件大小上限或使用有损音频。',
+  SOURCE_COPY_ORIGINAL_CLOCK_OR_GEOMETRY_UNSUPPORTED: '原片时间轴或画面几何与当前剪辑基准不同，无法直接无损截取；未进行替代转码。',
+  SOURCE_COPY_AUDIO_TAIL_ADJUSTMENT_UNSUPPORTED: '原音轨需要补齐尾部采样，不能作为精确原音频无损截取交付。',
+  SOURCE_COPY_DECODED_PIXELS_MISMATCH: '无损片段解码画面与原片不一致，已拒绝交付。',
+  SOURCE_COPY_PACKET_IDENTITY_MISMATCH: '无损片段编码数据与原片不一致，已拒绝交付。',
+  EDIT_WORD_CROSSES_CUT: '选段边界截断了字幕词句，请把切点移到完整词句之间后继续。',
+  EDIT_SOURCE_TRACK_UNAVAILABLE: '所选轨道不存在，请按素材中视频轨或音轨从1开始的顺序选择。',
+  EDIT_DISK_SPACE_LOW: '可用磁盘空间不足，请释放空间或选择其他输出目录。',
+  RENDER_TIMEOUT: '本地媒体处理超时，请查看原任务状态。',
+  EDIT_COLOR_ORIGINAL_ONLY: '本版本仅支持原色输出，调色功能将在后续版本提供。',
+  INVALID_REQUEST: '请求参数不符合要求。',
+  MEMBER_CHANGED: '当前会员身份已变化，请重新读取任务。',
+  VIDEO_SETTINGS_FAILED: '视频设置操作未完成，请查看错误记录。',
+}
+
+
+Object.assign(errorMessages, {
+  "INVALID_REQUEST": "请求格式不正确，请按字段提示修改。",
+  "TASK_NOT_OWNED": "当前会话无法使用这个任务，请读取当前会话的任务信息。",
+  "SOURCE_CHANGED": "素材内容或文件身份已变化，请重新选择并核验素材。",
+  "INVALID_SOURCE": "素材参数不符合要求，请检查路径、类型或取帧时间。",
+  "RENDER_EVIDENCE_TOO_LARGE": "制作校验记录超出大小限制，本次结果未获确认。",
+  "RENDER_EVIDENCE_REQUIRED": "缺少必要制作校验记录，暂不能确认成品。",
+  "INVALID_RENDER_FACTS": "制作校验记录不符合要求，暂不能确认成品。",
+  "DRAFT_NOT_FOUND": "找不到指定草稿，请重新读取可用草稿。",
+  "DRAFT_NOT_OWNED": "当前会话没有这个草稿的使用权限。",
+  "DRAFT_CONFLICT": "草稿版本已变化，请读取最新草稿后重新确认修改。",
+  "TASK_WORKSPACE_CHANGED": "任务工作目录已变化，请重新读取原任务状态。",
+  "TASK_BINDING_CONFLICT": "任务绑定已变化，请重新读取当前会话状态。",
+  "TASK_HISTORY_UNAVAILABLE": "暂时无法读取原任务记录，请保留原操作信息。",
+  "SNAPSHOT_CHANGED": "原制作设置快照发生变化，已停止继续处理。",
+  "TASK_BASELINE_MIGRATION_REQUIRED": "原任务缺少可用的设置基线，需要先恢复任务记录。",
+  "PLAN_IMPACT_UNAVAILABLE": "暂时无法检查生成方案的影响范围。",
+  "MEMBER_CHANGED": "会员会话已变化，请重新读取当前身份和任务。",
+  "FONT_UNAVAILABLE": "所选字体当前不可用，请从可用字体列表重新选择。",
+  "GENERATION_PREPARATION_UNAVAILABLE": "生成准备服务当前不可用，本次未完成准备。",
+  "SOURCE_NOT_AUTHORIZED": "当前会话无权读取所选素材，请使用已授权素材。",
+  "HUMAN_SOURCE_CHANGED": "用于授权的原始用户请求已变化，已停止本次准备。",
+  "INVALID_RESERVATION": "制作操作的预留记录不一致，请先查询原操作。",
+  "EXECUTION_ALREADY_RESERVED": "原制作操作已有记录，请先查询原操作，勿重复提交。",
+  "PREPARATION_BINDING_INVALID": "生成准备的绑定记录无效，已停止继续处理。",
+  "EXECUTION_BINDING_UNAVAILABLE": "原制作操作绑定不可用，请先查询原作品记录。",
+  "INVALID_STYLE": "样式参数不符合要求，请按字段提示修改。",
+  "RENDER_FAILED": "本次本地制作未完成，请查看原作品的失败记录。",
+  "RENDER_REQUEST_CHANGED": "制作请求与已记录请求不一致，已停止继续处理。",
+  "TRANSCRIPT_TOO_LARGE": "转写文件超出大小限制，无法继续读取。",
+  "MASTER_NOT_AVAILABLE": "原作品的干净母版当前不可用。",
+  "TRANSCRIPT_NOT_AVAILABLE": "原作品的转写文件当前不可用。",
+  "REVISION_ORIGINAL_MASTER_REQUIRED": "修改字幕需要原作品的干净母版，暂不能继续。",
+  "TRANSCRIPT_INVALID": "转写数据格式不符合要求，需要先核验转写文件。",
+  "TRANSCRIPT_REVISION_MISMATCH": "字幕修订与原转写记录不一致，已停止继续处理。",
+  "PERSISTENCE_BINDING_UI_ONLY": "此操作只能由设置界面读取。",
+  "TASK_CREATION_TOOL_REQUIRED": "请通过当前会话的任务创建工具获取真实任务。",
+  "ASR_PREPARATION_CORRUPT": "原识别准备记录不完整，暂不能继续制作。",
+  "SOURCE_UPLOAD_UI_ONLY": "请通过界面上传并绑定素材。",
+  "CONTEXT_UI_ONLY": "此上下文绑定操作只能由界面执行。",
+  "PLAN_INSPECTION_UNAVAILABLE": "生成方案检查服务当前不可用。",
+  "DEFAULTS_CONFLICT": "默认设置已变化，草稿已保留，请重新确认保存。",
+  "EDIT_VIDEO_REQUIRED": "当前剪辑设置需要视频素材。",
+  "INVALID_CONTENT": "标题、字幕或转写参数不符合要求，请按字段提示修改。",
+  "RENDERER_CHANGED": "制作组件已变化，请先核验原制作状态。",
+  "FONT_CHANGED": "所选字体文件已变化，已停止继续处理。",
+  "ARTIFACT_PARENT_MISMATCH": "制作产物与原输入的关联不一致，暂不能交付。",
+  "INVALID_RENDER_EVIDENCE": "制作校验记录无效，暂不能确认成品。",
+  "RENDER_EVIDENCE_CHANGED": "制作校验记录发生变化，暂不能确认成品。",
+  "RENDER_TARGET_INCOMPLETE": "制作目标未全部完成，请查看已保留的阶段产物。",
+  "SUBTITLE_RATIO_DIMENSIONS_MISMATCH": "字幕视频尺寸与所选比例不一致，暂不能交付。",
+  "GENERATION_INSPECT_ONLY": "生成方案应使用检查操作，不能通过本地渲染执行。",
+  "EDIT_WORD_TIMELINE_REQUIRED": "剪辑预览需要原视频及可用的词级时间轴。",
+  "SUBTITLE_SAMPLE_RATIO_MISMATCH": "预览样片与字幕比例不一致，请选择对应比例样片。",
+  "PREVIEW_STALE": "预览已过期，请基于当前草稿重新预览。",
+  "PREVIEW_NOT_FOUND": "找不到指定预览，请读取当前草稿的预览信息。",
+  "PREVIEW_TOO_LARGE": "预览文件超出展示大小限制。",
+  "ASR_PREPARATION_UNAVAILABLE": "本地识别准备服务当前不可用。",
+  "ASR_RUNTIME_CHANGED": "本地识别运行组件已变化，请先查询原识别操作。",
+  "ASR_RESULT_BINDING_MISMATCH": "识别结果与原任务绑定不一致，已停止采用。",
+  "ASR_PREPARATION_NOT_FOUND": "找不到原识别准备记录，请核对原操作编号。",
+  "ASR_ATTEMPT_CHANGED": "识别尝试已变化，请先查询原操作的当前状态。",
+  "ASR_CANCELLATION_COMMIT_UNKNOWN": "取消请求的记录结果尚未确认，请查询原操作，勿重复制作。",
+  "ASR_RETRY_NOT_ALLOWED": "当前识别状态不允许重试，请先查询原操作。",
+  "INSTALLED_ASR_DEPENDENCY_UNBOUND": "本地识别组件未正确绑定，请修复运行环境。",
+  "ASR_PREPARATION_QUERY_REQUIRED": "原制作已有识别准备记录，请查询原操作后再决定下一步。",
+  "ASR_ADOPTION_COMMIT_UNKNOWN": "识别结果的采用状态尚未确认，请查询原操作，勿重复识别。",
+  "ASR_PREPARATION_UNKNOWN": "识别准备结果尚未确认，请查询原操作，勿重复提交。",
+  "OPERATION_ID_REQUIRED": "缺少稳定的制作操作编号，请使用原操作编号。",
+  "OUTPUT_DIRECTORY_INVALID": "输出目录格式不正确，请使用规范的本机绝对目录。",
+  "EXECUTION_RESERVATION_UNAVAILABLE": "制作记录服务当前不可用，暂不能开始制作。",
+  "SAMPLE_PREVIEW_ONLY": "内置样片仅供预览，正式制作请选择已授权素材。",
+  "TASK_VERSION_NOT_FOUND": "找不到原任务的指定版本，请读取原作品版本列表。",
+  "ASR_EVIDENCE_CONFLICT": "原识别证据与本次任务记录不一致，已停止继续处理。",
+  "RENDER_COMMIT_UNKNOWN": "成品保存状态尚未确认，请查询原作品，勿重复制作。"
+})

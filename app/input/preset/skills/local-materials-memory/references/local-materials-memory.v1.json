@@ -1,0 +1,43 @@
+{
+  "schema_version": "baishang-local-materials-memory-contract.v1",
+  "settings": {
+    "namespace": "baishang-local-materials",
+    "field": "root",
+    "applies": "live",
+    "validation": [
+      "absolute_path",
+      "normalized_path",
+      "not_filesystem_root",
+      "no_control_characters",
+      "max_4096_characters"
+    ]
+  },
+  "consumers": {
+    "new_media_employee": {
+      "exposure": "FULL_PATH_ON_DEMAND",
+      "interface": "local_materials_memory"
+    },
+    "fixed_subagents": {
+      "exposure": "CONFIGURED_METADATA_ONLY",
+      "absolute_path_allowed": false,
+      "filesystem_access_allowed": false
+    },
+    "plugins": {
+      "exposure": "HOST_SETTINGS_NAMESPACE",
+      "must_not_copy_default": true
+    },
+    "skills": {
+      "exposure": "LOCAL_MATERIALS_MEMORY_SKILL",
+      "must_refresh_before_write": true
+    }
+  },
+  "side_effects": {
+    "create_directory": false,
+    "read_materials": false,
+    "write_materials": false,
+    "upload": false,
+    "submit": false,
+    "publish": false,
+    "paid_generation": false
+  }
+}

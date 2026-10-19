@@ -1,0 +1,11 @@
+# Enabled release candidate; Host must supply an absolute workspace root.
+- insert:
+    - id: baishang-platform-publish
+      name: '@baishang-ai/dsh-platform-publish'
+      disabled: false
+      config:
+        workspaceRoot: !!js process.env.BAISHANG_PUBLISH_WORKSPACE_ROOT
+        hostStateRoot: !!js process.env.BAISHANG_PUBLISH_HOST_STATE_ROOT
+        # Signed adapter bundles: <appDataRoot>/adapter-bundles/ (the app's data folder, never the app bundle). Unset: shipped adapters only.
+        appDataRoot: !!js process.env.BAISHANG_APP_DATA_ROOT
+        cdpEndpoint: http://127.0.0.1:9333

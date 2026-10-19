@@ -1,0 +1,369 @@
+export type MembershipStatus = 'unavailable' | 'verifying' | 'signed_out' | 'error' | 'authenticated';
+export type MembershipEffectiveStatus = 'active' | 'balance_paused' | 'service_opening' | 'manual_frozen' | 'disabled' | 'freeze_reason_unknown';
+export interface MembershipDisplay {
+    schemaVersion: 1;
+    revision: number;
+    status: MembershipStatus;
+    reason?: 'login_required' | 'session_expired';
+    /** Opaque qualification for a new operation, never a completion receipt. */
+    operationScope?: string;
+    /** Host-verified token-free prior logout may be archived only after explicit confirmation. */
+    priorLogoutRecoveryAvailable?: boolean;
+    identity: {
+        memberId: string;
+        maskedPhone: string;
+    } | null;
+    availableCny: string | null;
+    /** A billing read failure preserves the last confirmed wallet; it is not a model retry. */
+    billingRefreshStatus?: 'refreshing' | 'ready' | 'failed';
+    account?: {
+        effectiveStatus: MembershipEffectiveStatus;
+        canTopup: boolean;
+        canLogin: boolean;
+        reservedCny: string;
+        accessCode: string;
+        nextAction: string;
+        topupReason: string | null;
+    };
+}
+export interface MembershipSmsResult {
+    sent: true;
+    expiresAt: string;
+}
+export interface MembershipLogoutResult {
+    local: 'signed_out';
+    remote: 'revoked' | 'unconfirmed' | 'not_requested';
+}
+export type MembershipFailureReason = 'MEMBERSHIP_LOGIN_CANCELLED' | 'MEMBERSHIP_PASSWORD_LOGIN_UNAVAILABLE' | 'MEMBERSHIP_CREDENTIALS_UNAVAILABLE' | 'MEMBERSHIP_SESSION_CHANGED' | 'MEMBERSHIP_PHONE_INVALID' | 'MEMBERSHIP_LOGIN_INPUT_INVALID' | 'MEMBERSHIP_SMS_UNAVAILABLE' | 'MEMBERSHIP_SESSION_UNAVAILABLE' | 'MEMBERSHIP_LOGIN_DENIED' | 'MEMBERSHIP_LOGOUT_UNCONFIRMED' | 'MEMBERSHIP_SESSION_EXPIRED' | 'MEMBERSHIP_CREDENTIAL_INVALID' | 'MEMBERSHIP_LOGIN_REQUIRED' | 'MEMBERSHIP_READ_SESSION_CHANGED' | 'MEMBERSHIP_READ_ABORTED' | 'MEMBERSHIP_LEDGER_QUERY_INVALID' | 'MEMBERSHIP_LEDGER_CURSOR_INVALID' | 'MEMBERSHIP_LEDGER_ID_INVALID' | 'MEMBERSHIP_READ_CONTRACT_INVALID' | 'MEMBERSHIP_READ_FAILED' | 'LEDGER_ENTRY_NOT_FOUND' | 'MEMBERSHIP_USAGE_RECOVERY_UNAVAILABLE' | 'MEMBERSHIP_USAGE_RECOVERY_FAILED' | 'INVALID_LEDGER_CURSOR' | 'INVALID_LEDGER_QUERY' | 'INVALID_LEDGER_ID';
+/** Only new operations carry a caller-preserved reference; legacy unknowns have none. */
+export type MembershipOperationMethod = 'requestSms' | 'login' | 'loginPassword' | 'refresh' | 'logout';
+export interface MembershipOperationRef {
+    id: string;
+    scope: string;
+    method: MembershipOperationMethod;
+    expectedMemberId: string | null;
+}
+export type MembershipOperationOutcome = {
+    ref: MembershipOperationRef;
+    state: 'pending' | 'unknown';
+} | {
+    ref: MembershipOperationRef;
+    state: 'failed';
+    settledScope: string;
+    reason: MembershipFailureReason;
+} | {
+    ref: MembershipOperationRef;
+    state: 'succeeded';
+    settledScope: string;
+    value: {
+        kind: 'none';
+    } | {
+        kind: 'sms';
+        sent: true;
+        expiresAt: string;
+    } | {
+        kind: 'logout';
+        local: 'signed_out';
+        remote: 'revoked' | 'not_requested';
+    };
+};
+/** Cancellation is only a request; completion still requires the original operation receipt. */
+export type MembershipCancelResult = {
+    ref: MembershipOperationRef;
+    decision: 'requested' | 'settled' | 'unknown';
+} | {
+    ref: MembershipOperationRef;
+    decision: 'not_cancellable';
+    reason: 'cleanup_pending' | 'commit_started' | 'method_not_supported';
+};
+/** Concrete public read DTOs. Generated recursive codecs own the wire whitelist. */
+export type MemberLedgerType = 'topup' | 'manual_topup' | 'realtime_debit' | 'freeze' | 'freeze_release' | 'official_reconciliation_charge' | 'official_reconciliation_refund' | 'refund' | 'void' | 'other';
+export interface MemberLedgerQuery {
+    type?: 'all' | MemberLedgerType;
+    status?: 'all' | 'completed' | 'pending';
+    limit?: number;
+    from?: string;
+    to?: string;
+}
+export interface NormalizedMemberLedgerQuery {
+    type: 'all' | MemberLedgerType;
+    status: 'all' | 'completed' | 'pending';
+    limit: number;
+    from: string;
+    to: string;
+}
+export interface MemberLedgerItem {
+    id: string;
+    type: MemberLedgerType;
+    kind: string;
+    description: string;
+    amountCny: string;
+    direction: 'credit' | 'debit' | 'zero';
+    balanceAfterCny: string | null;
+    balanceAfterSource: 'recorded' | 'unknown';
+    status: 'completed' | 'pending';
+    occurredAt: string;
+    timezone: 'Asia/Shanghai';
+    referenceNo: string | null;
+    authorizationId: string | null;
+    requestId: string | null;
+    usageEventId: string | null;
+    parentTaskId: null;
+    parentTaskSource: 'not_recorded';
+    associationStatus: 'matched' | 'conflict' | 'unknown' | 'not_applicable';
+    settlementStatus: 'finalized' | 'pending' | 'unknown' | 'not_applicable';
+    chargedCny: string | null;
+}
+export interface MemberLedgerPage {
+    contractVersion: '2026-09-23.member-ledger.1';
+    items: MemberLedgerItem[];
+    nextCursor: string | null;
+    hasMore: boolean;
+}
+export interface MemberLedgerDetail {
+    contractVersion: '2026-09-23.member-ledger.1';
+    item: MemberLedgerItem;
+    request: {
+        authorizationId: string;
+        requestId: string | null;
+        parentTaskId: null;
+        parentTaskSource: 'not_recorded';
+        model: string;
+        provider: string;
+        usageAuthority: 'client_reported' | 'server_proxy' | 'unknown';
+        status: string;
+        createdAt: string | null;
+        sendingAt: string | null;
+        usageReceivedAt: string | null;
+        settledAt: string | null;
+        expiresAt: string | null;
+    } | null;
+    usage: {
+        source: 'usage_event' | 'trusted_receipt';
+        eventId: string | null;
+        requestId: string | null;
+        counters: {
+            prompt_tokens: number | null;
+            completion_tokens: number | null;
+            prompt_cache_hit_tokens: number | null;
+            prompt_cache_miss_tokens: number | null;
+        };
+        occurredAt: string | null;
+        settlementStatus: 'finalized' | 'pending';
+        reason: string | null;
+    } | null;
+    usageUnavailableReason: 'not_recorded' | 'invalid_receipt' | null;
+    pricing: {
+        source: 'stored_authorization_snapshot';
+        provenance: 'original_or_legacy_backfill';
+        pricingVersion: string | null;
+        multiplier: string | null;
+        currency: string | null;
+        unit: string | null;
+        snapshotHash: string | null;
+        pricingAt: string | null;
+        rates: {
+            inputCacheHitNanoyuanPerMillion: string | null;
+            inputCacheMissNanoyuanPerMillion: string | null;
+            outputNanoyuanPerMillion: string | null;
+        };
+    } | null;
+    reconciliation: {
+        id: string;
+        usageDate: string | null;
+        currentStatus: string | null;
+        scope: 'cumulative_current_record';
+    } | null;
+}
+export interface MemberNotificationSnapshot {
+    contractVersion: '1.0';
+    notifications: {
+        id: string;
+        code: string;
+        type: string;
+        payload: {
+            action: 'top_up';
+            scope?: 'request' | 'account';
+            message: string;
+            reason: string;
+            availableCnyAtStop?: string;
+            requiredCny?: string;
+            availableCnyAtRequest?: string;
+            model?: string;
+        };
+        createdAt: string;
+        acknowledgedAt: string | null;
+        resolvedAt: null;
+    }[];
+}
+export interface MemberReadIdentity {
+    memberId: string;
+    revision: number;
+}
+/** One explicit recovery attempt completed; settlement and queue completion are not implied. */
+export interface MembershipUsageRecoveryResult extends MemberReadIdentity {
+    outcome: 'attempted';
+}
+/** Exact archived usage body; available only through the protected request-scoped read. */
+export interface MembershipUsageReceipt {
+    requestId: string;
+    platformOrigin: string;
+    bodyText: string;
+    bodySha256: string;
+    bodyBytes: number;
+    firstAck?: {
+        httpStatus: 200;
+        settlementStatus: 'finalized';
+        eventId: string;
+        chargedCny: string;
+        bodySha256: string;
+    };
+    replay?: {
+        attempted: true;
+        result?: MembershipUsageReplay;
+    };
+}
+/** A replay's observed outcome; unknown never authorizes another attempt. */
+export interface MembershipUsageReplay {
+    requestId: string;
+    bodySha256: string;
+    outcome: 'finalized' | 'unknown';
+    httpStatus?: number;
+    eventId?: string;
+    chargedCny?: string;
+}
+export interface MembershipUsageReceiptResult extends MemberReadIdentity {
+    receipt: MembershipUsageReceipt;
+}
+export interface MembershipUsageReplayResult extends MemberReadIdentity {
+    replay: MembershipUsageReplay;
+}
+export interface MemberLedgerPageResult extends MemberReadIdentity {
+    filters: NormalizedMemberLedgerQuery;
+    page: MemberLedgerPage;
+}
+export interface MemberLedgerDetailResult extends MemberReadIdentity {
+    detail: MemberLedgerDetail;
+}
+export interface MemberNotificationsResult extends MemberReadIdentity {
+    snapshot: MemberNotificationSnapshot;
+}
+/** Original framework turn selectors; inherited ownership is not inferred. */
+export interface MemberTurnQuery {
+    sessionId: string;
+    turnStartSeq: number;
+}
+/** Recorded call category only; retries sharing a compaction ID remain separate requests. */
+export type MemberTurnAttempt = {
+    requestId: string;
+    turn: number;
+    stepStartSeq: number | null;
+    /** Original local observation; absent receipts do not imply zero cost or an empty queue. */
+    directUsage?: {
+        source: 'local_request';
+        lifecycle: 'sending' | 'unknown' | 'usage_received' | null;
+        receipt: {
+            settlementStatus: 'finalized';
+            eventId: string;
+            chargedCny: string;
+        } | null;
+    };
+} & ({
+    callKind: 'main';
+    compaction: null;
+} | {
+    callKind: 'auto_review';
+    compaction: null;
+} | {
+    callKind: 'subagent_one_shot';
+    compaction: null;
+} | {
+    callKind: 'web_search';
+    compaction: null;
+} | {
+    callKind: 'compaction';
+    compaction: {
+        compactionId: string;
+        startSeq: number;
+    };
+});
+/** Exact reported coverage stays distinct; earlier readers cannot advertise one-shot or web-search links. */
+export type MemberTurnRequestsResult = MemberReadIdentity & {
+    query: MemberTurnQuery;
+    totalCny: null;
+} & ({
+    coverage: 'known_main_compaction_and_auto_review_requests_only';
+    attempts: Exclude<MemberTurnAttempt, {
+        callKind: 'subagent_one_shot' | 'web_search';
+    }>[];
+} | {
+    coverage: 'known_main_compaction_auto_review_and_one_shot_requests_only';
+    attempts: Exclude<MemberTurnAttempt, {
+        callKind: 'web_search';
+    }>[];
+} | {
+    coverage: 'known_main_compaction_auto_review_one_shot_and_web_search_requests_only';
+    attempts: MemberTurnAttempt[];
+});
+export interface MemberTurnRequestLedgerPageResult extends MemberReadIdentity {
+    query: MemberTurnQuery;
+    requestId: string;
+    page: MemberLedgerPage;
+}
+export type MembershipConnectionCheckReason = 'MEMBERSHIP_LOGIN_REQUIRED' | 'MEMBERSHIP_LOGIN_DENIED' | 'MEMBERSHIP_READ_FAILED' | 'MEMBERSHIP_READ_CONTRACT_INVALID' | 'MEMBERSHIP_READ_TIMEOUT';
+export type MembershipConnectionCheckStep = {
+    status: 'verified';
+    reason: null;
+} | {
+    status: 'failed';
+    reason: MembershipConnectionCheckReason;
+} | {
+    status: 'not_run';
+    reason: null;
+};
+export interface MembershipConnectionCheckResult extends MemberReadIdentity {
+    checkedAt: string;
+    checks: {
+        identity: MembershipConnectionCheckStep;
+        wallet: MembershipConnectionCheckStep;
+        accountState: MembershipConnectionCheckStep;
+    };
+}
+/** The presenter consumes only this narrow part of ROOT's Host owner; credentials are absent. */
+export interface MembershipSessionOwner {
+    recoverUsage?(expectedMemberId: string, expectedRevision: number): Promise<unknown>;
+    readUsageReceipt?(requestId: string, expectedMemberId: string, expectedRevision: number): Promise<unknown>;
+    replayFinalizedUsage?(requestId: string, expectedBodySha: string, expectedMemberId: string, expectedRevision: number): Promise<unknown>;
+    checkConnection(expectedMemberId: string, expectedRevision: number): Promise<MembershipConnectionCheckResult>;
+    turnRequests(query: MemberTurnQuery, expectedMemberId: string, expectedRevision: number): Promise<unknown>;
+    turnRequestLedgerPage(query: MemberTurnQuery, requestId: string, cursor: string | undefined, expectedMemberId: string, expectedRevision: number): Promise<unknown>;
+    getDisplay(): unknown;
+    getOperation?(ref: MembershipOperationRef): unknown;
+    cancelOperation?(ref: MembershipOperationRef): unknown;
+    requestSms(phone: string, expectedMemberId: string | null, operation?: MembershipOperationRef): Promise<unknown>;
+    login(phone: string, code: string, expectedMemberId: string | null, operation?: MembershipOperationRef): Promise<void>;
+    loginPassword?(phone: string, password: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean): Promise<void>;
+    refresh(expectedMemberId: string | null, operation?: MembershipOperationRef): Promise<void>;
+    logout(expectedMemberId: string | null, operation?: MembershipOperationRef): Promise<unknown>;
+    ledgerPage(filters: MemberLedgerQuery, cursor: string | undefined, expectedMemberId: string, expectedRevision: number): Promise<unknown>;
+    ledgerDetail(id: string, expectedMemberId: string, expectedRevision: number): Promise<unknown>;
+    notifications(expectedMemberId: string, expectedRevision: number): Promise<unknown>;
+}
+declare module '@deepseek-ai/cordis' {
+    interface Context {
+        membershipSession: MembershipSessionOwner;
+    }
+    interface Events {
+        'membership-session/display-updated'(event: {
+            revision: number;
+        }): void;
+    }
+}
+declare module '@deepseek-ai/dsh-typert-protocol' {
+    interface RemoteErrorDetailsMap {
+        'membership/rejected': {
+            reason: MembershipFailureReason;
+        };
+    }
+}
+//# sourceMappingURL=types.d.ts.map

@@ -1,0 +1,25 @@
+{
+  "schema": "huizuo-gate-waivers.v1",
+  "notes": [
+    "Owner waivers. run-gate.mjs applies a waiver only to a tree whose baishang-entry/desktop-runtime.json execution.buildId names a build in `builds`; --no-waivers shows the raw verdict. Every waived check shows as WAIVED with the owner's words.",
+    "A waiver covers only the outcome it names. A check that fails another way still fails."
+  ],
+  "waivers": [
+    {
+      "id": "billing-retry",
+      "gates": [
+        "A6"
+      ],
+      "by": "owner",
+      "at": "2026-10-19 08:55 Beijing",
+      "decision": "ship 85 without this retry. The billing gate would then fail its two retry checks.",
+      "covers": "A6 long outage and empty reply: session/retryFailedTurn inspect answers, well formed, available:false for the billing-code failure (no 「重试原请求」). Exactly two checks: the long-outage retry and the empty-reply retry. The retried step and the second retries are then 'not reached' (NOT JUDGED).",
+      "doesNotCover": "An inspect that throws or answers malformed, and a retry that IS offered: it must still work exactly once (1 authorization, 1 usage record; a second retry consumed). All other A6 checks stay required, and so does G3.",
+      "builds": [
+        84,
+        85
+      ],
+      "buildsWhy": "Build 85 (the owner's decision) and its rehearsals on base 84 (an assembled candidate keeps 84's desktop-runtime.json buildId until T5 regenerates it). Not 82 (frozen reference) and not 86 or later: a later build needs a new owner decision."
+    }
+  ]
+}

@@ -1,0 +1,512 @@
+/** Host-only membership composition for the native DeepSeek Messages adapter. */
+import { lstatSync, mkdirSync, realpathSync } from 'node:fs';
+import { isAbsolute, join, normalize, relative } from 'node:path';
+import { beginRequestTransport, recordMembershipPhase, contentHasFile, LlmAdapter, LlmError, REQUEST_INPUT_BUDGET_EXCEEDED_CODE, } from '@deepseek-ai/dsh-llm';
+import { DeepSeekAdapter, PUBLIC_BASE_URL, deepSeekImageRequestPricing, } from '@deepseek-ai/dsh-llm-deepseek';
+import { beginMembershipPhase, copyMembershipApiDiagnostic, copyMembershipPhaseDiagnostic, getMembershipPhaseDiagnostic, observeMembershipPhase, createMembershipResolver, mapMessagesUsage, MembershipApiError, MembershipRequestBudgetError, MembershipClient, MEMBERSHIP_DEEPSEEK_MESSAGES_ENDPOINT, } from '@horizon/harness-membership';
+import { FileMembershipStore } from '@horizon/harness-membership/file-store';
+const noRetry = Object.freeze({
+    mode: 'normal',
+    maxRetries: 0,
+    retryableCodes: [],
+    initialDelayMs: 0,
+    maxDelayMs: 0,
+    jitterRatio: 0,
+});
+const credentialHeaders = new Set([
+    'authorization',
+    'proxy-authorization',
+    'x-api-key',
+    'x-deepseek-harness-user-id',
+]);
+function contains(root, target) {
+    const path = relative(root, target);
+    return path === '' || (path !== '..' && !path.startsWith('../') && !isAbsolute(path));
+}
+/**
+ * Construct one Messages membership SDK/store owner for a trusted Host.
+ * @param options - absolute Host paths and one atomic identity producer.
+ * @returns the SDK client and its private recovery directory.
+ */
+export function createMembershipHost(options) {
+    if (typeof options.getSession !== 'function' || typeof options.getSessionGeneration !== 'function') {
+        throw new Error('MEMBERSHIP_SESSION_PRODUCER_NOT_WIRED');
+    }
+    for (const path of [options.dshHome, options.workspaceRoot]) {
+        if (!isAbsolute(path) || normalize(path) !== path || path === '/') {
+            throw new Error('MEMBERSHIP_HOST_PATH_INVALID');
+        }
+    }
+    const home = realpathSync(options.dshHome);
+    const workspace = realpathSync(options.workspaceRoot);
+    if (contains(workspace, home) || contains(workspace, join(home, 'baishang-ai', 'horizon-membership'))) {
+        throw new Error('MEMBERSHIP_STORE_IN_WORKSPACE');
+    }
+    let directory = home;
+    for (const part of ['baishang-ai', 'horizon-membership']) {
+        directory = join(directory, part);
+        try {
+            mkdirSync(directory, { mode: 0o700 });
+        }
+        catch (error) {
+            if (error.code !== 'EEXIST')
+                throw error;
+        }
+        const stat = lstatSync(directory);
+        if (!stat.isDirectory() || stat.isSymbolicLink() || (stat.mode & 0o077) !== 0
+            || (process.getuid !== undefined && stat.uid !== process.getuid())) {
+            throw new Error('MEMBERSHIP_STORE_NOT_PRIVATE');
+        }
+    }
+    if (contains(workspace, directory))
+        throw new Error('MEMBERSHIP_STORE_IN_WORKSPACE');
+    const store = new FileMembershipStore(directory);
+    const client = new MembershipClient({
+        platformBaseUrl: options.platformBaseUrl,
+        callMode: 'direct_key',
+        directKeyProtocol: 'messages',
+        ...options.messagesAttributionContractVersion === undefined ? {} : { messagesAttributionContractVersion: options.messagesAttributionContractVersion },
+        ...options.billingPolicyVersion === undefined ? {} : { billingPolicyVersion: options.billingPolicyVersion },
+        ...options.onBillingStateChanged === undefined ? {} : { onBillingStateChanged: options.onBillingStateChanged },
+        getSession: options.getSession,
+        getSessionGeneration: options.getSessionGeneration,
+        getAccessToken: () => options.getSession()?.accessToken,
+        requestStore: store.requestStore,
+        usageOutbox: store.usageOutbox,
+    });
+    return { client, directory, oneQuestionAllowance: store.oneQuestionAllowance };
+}
+function nativeContext(options, callbacks) {
+    const mainTurn = callbacks.getMainTurn?.();
+    const auxiliaryCompaction = callbacks.getAuxiliaryCompaction?.();
+    const auxiliaryAutoReview = callbacks.getAuxiliaryAutoReview?.();
+    const parentOneShotTool = callbacks.getParentOneShotTool?.();
+    return Object.freeze({
+        ...options.sessionId === undefined ? {} : { sessionId: String(options.sessionId) },
+        ...options.purpose === undefined ? {} : { purpose: options.purpose },
+        ...mainTurn === undefined ? {} : { mainTurn },
+        ...auxiliaryCompaction === undefined ? {} : { auxiliaryCompaction },
+        ...auxiliaryAutoReview === undefined ? {} : { auxiliaryAutoReview },
+        ...parentOneShotTool === undefined ? {} : { parentOneShotTool },
+    });
+}
+function assertNoRawFiles(options) {
+    if (options.messages.some(message => contentHasFile(message.content))) {
+        throw new MembershipApiError('MEMBERSHIP_DIRECT_RAW_FILE_UNSUPPORTED', 400);
+    }
+}
+function retainedImages(options) {
+    return options.messages.flatMap(message => message.content.filter((block) => block.type === 'image' && block.offloaded !== true));
+}
+function asPayload(payload, request) {
+    let value;
+    try {
+        value = JSON.parse(payload);
+    }
+    catch {
+        throw new MembershipApiError('REQUEST_PAYLOAD_INVALID', 400);
+    }
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+        throw new MembershipApiError('REQUEST_PAYLOAD_INVALID', 400);
+    }
+    const body = value;
+    if (body.model !== request.options.model || body.stream !== true
+        || !Number.isSafeInteger(body.max_tokens) || body.max_tokens < 1
+        || !Array.isArray(body.messages) || body.messages.length === 0) {
+        throw new MembershipApiError('REQUEST_PAYLOAD_INVALID', 400);
+    }
+    if (['files', 'attachments'].some(field => Object.hasOwn(body, field))) {
+        throw new MembershipApiError('MEMBERSHIP_DIRECT_RAW_FILE_UNSUPPORTED', 400);
+    }
+    return Object.freeze(body);
+}
+function copiedHeaders(values) {
+    const headers = new Headers(values);
+    for (const name of credentialHeaders) {
+        if (headers.has(name))
+            throw new MembershipApiError('MEMBERSHIP_PROVIDER_HEADER_INVALID', 400);
+    }
+    return headers;
+}
+function findMembershipError(error) {
+    let current = error;
+    for (let depth = 0; depth < 5; depth++) {
+        if (current instanceof MembershipApiError)
+            return current;
+        if (!(current instanceof Error))
+            return undefined;
+        try {
+            const descriptor = Object.getOwnPropertyDescriptor(current, 'cause');
+            if (descriptor === undefined || !('value' in descriptor))
+                return undefined;
+            current = descriptor.value;
+        }
+        catch {
+            return undefined;
+        }
+    }
+    return undefined;
+}
+function sanitizedError(error) {
+    if (error instanceof LlmError && error.code === 'ABORTED') {
+        return new LlmError('Membership DeepSeek Messages request aborted', 'ABORTED');
+    }
+    if (error instanceof LlmError && error.code === 'TIMEOUT') {
+        return new LlmError('Membership DeepSeek Messages request timed out', 'TIMEOUT');
+    }
+    const membership = findMembershipError(error);
+    if (membership instanceof MembershipRequestBudgetError) {
+        return new LlmError('REQUEST_TOO_LARGE', REQUEST_INPUT_BUDGET_EXCEEDED_CODE);
+    }
+    if (membership?.code === 'MEMBERSHIP_PROVIDER_TRANSPORT_FAILED') {
+        return new LlmError('Membership DeepSeek Messages request failed', 'TRANSPORT');
+    }
+    if (membership !== undefined) {
+        return copyMembershipApiDiagnostic(new MembershipApiError(membership.code, membership.status, membership.details), membership);
+    }
+    if (error instanceof LlmError && error.code === 'CONTEXT_WINDOW_EXCEEDED') {
+        // Retain the diagnosis without triggering compaction's independent retry.
+        return new LlmError('Membership DeepSeek Messages context window exceeded', 'INVALID_REQUEST');
+    }
+    // Other recovery-triggering codes stay excluded: compaction can retry outside noRetry.
+    if (error instanceof LlmError && error.failure.code === error.code
+        && (['AUTH', 'QUOTA', 'RATE_LIMIT', 'INVALID_REQUEST', 'SERVER', 'MALFORMED_RESPONSE',
+            'STREAM_CLOSED', 'EMPTY_RESPONSE', 'TRANSPORT', 'UNSUPPORTED_CONTENT', 'REQUEST_EXTENSION',
+            'UNSUPPORTED_REASONING_EFFORT'].includes(error.code)
+            || /^HTTP_[1-5][0-9]{2}$/u.test(error.code) && error.failure.status === Number(error.code.slice(5)))) {
+        const { status, providerRetryAfterMs } = error.failure;
+        return new LlmError('Membership DeepSeek Messages request failed', error.code, {
+            ...status !== undefined && Number.isInteger(status) && status >= 100 && status <= 599 ? { status } : {},
+            // Match the membership SDK's existing seven-day retry-after evidence bound.
+            ...providerRetryAfterMs !== undefined && Number.isFinite(providerRetryAfterMs)
+                && providerRetryAfterMs > 0 && providerRetryAfterMs <= 604_800_000 ? { providerRetryAfterMs } : {},
+        });
+    }
+    return new MembershipApiError('MEMBERSHIP_DIRECT_STREAM_FAILED', 502);
+}
+function sanitized(error) {
+    const source = getMembershipPhaseDiagnostic(error) === undefined ? findMembershipError(error) ?? error : error;
+    return copyMembershipPhaseDiagnostic(sanitizedError(error), source);
+}
+function usageError(error, call, usage) {
+    const diagnosticSource = findMembershipError(error) ?? error;
+    if (error instanceof MembershipApiError) {
+        return copyMembershipApiDiagnostic(new MembershipApiError(error.code, error.status, {
+            requestId: call.requestId,
+            authorizationId: call.authorizationId,
+            idempotencyKey: call.idempotencyKey,
+            usage: structuredClone(usage),
+        }), diagnosticSource);
+    }
+    return copyMembershipApiDiagnostic(new MembershipApiError('MEMBERSHIP_USAGE_PERSISTENCE_FAILED', 500, {
+        requestId: call.requestId,
+        authorizationId: call.authorizationId,
+        idempotencyKey: call.idempotencyKey,
+        usage: structuredClone(usage),
+    }), diagnosticSource);
+}
+/** Membership lifecycle decorator around the native Messages adapter. */
+class MembershipMessagesAdapter extends LlmAdapter {
+    native;
+    binding;
+    metadata;
+    constructor(native, binding) {
+        super();
+        this.native = native;
+        this.binding = binding;
+        if (native.messagesFetch !== undefined)
+            throw new Error('MEMBERSHIP_NATIVE_TRANSPORT_CONFLICT');
+        if (binding.client.directKeyEndpoint !== MEMBERSHIP_DEEPSEEK_MESSAGES_ENDPOINT) {
+            throw new Error('MEMBERSHIP_MESSAGES_CLIENT_REQUIRED');
+        }
+        this.metadata = new DeepSeekAdapter({ ...native, imageTransport: 'inline-only' });
+    }
+    providerInfo(provider) { return this.metadata.providerInfo(provider); }
+    providerRetryPolicy() { return noRetry; }
+    imageRequestPricing(provider, model) { return this.metadata.imageRequestPricing(provider, model); }
+    listModels(provider) { return this.metadata.listModels(provider); }
+    async resolveModel(provider, model, signal) {
+        return this.metadata.resolveModel(provider, model, signal);
+    }
+    bind() {
+        const { client } = this.binding;
+        const session = client.resolveDirectSession();
+        const connection = {
+            ...this.native.options(),
+            baseURL: PUBLIC_BASE_URL,
+            retryPolicy: noRetry,
+        };
+        const resolve = createMembershipResolver(client);
+        const providerFetch = this.binding.providerFetch ?? globalThis.fetch;
+        let call;
+        let dispatched = false;
+        let usageObserved = false;
+        let usageDurable = false;
+        let settlementAttempted = false;
+        let rawUsage = {};
+        let rawUsageObserved = false;
+        let rawUsageConflict = false;
+        let assertProviderCurrent;
+        let onPhase;
+        let responseReceived = false;
+        let bodyPhase;
+        const phaseOptions = () => ({
+            onPhase,
+            ...call === undefined ? {} : { requestId: call.requestId, billingAttemptId: call.billingAttemptId },
+        });
+        const check = (signal) => {
+            client.assertDirectSession(session, signal);
+            assertProviderCurrent?.();
+        };
+        const adapter = new DeepSeekAdapter({
+            ...this.native,
+            options: () => connection,
+            resolveAuth: async () => { throw new Error('MEMBERSHIP_PROVIDER_AUTH_BYPASS'); },
+            onMessagesUsageEvidence: async (event) => {
+                // Native parsing awaits this callback: exclude durable usage I/O from body timing.
+                bodyPhase?.finish();
+                bodyPhase = undefined;
+                if (call === undefined)
+                    throw new MembershipApiError('REQUEST_STATE_CONFLICT', 409);
+                await call.recordMessagesUsageEvidence(event);
+                if (event.usagePresent && event.usage !== null && typeof event.usage === 'object' && !Array.isArray(event.usage)) {
+                    // Evidence has already passed the SDK's bounded plain-JSON validator.
+                    const merged = { ...rawUsage, ...structuredClone(event.usage) };
+                    const completeInputTotals = [rawUsage.input_tokens, rawUsage.cache_read_input_tokens,
+                        merged.input_tokens, merged.cache_read_input_tokens].every(value => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 1_000_000_000);
+                    // Complete miss/hit buckets may be reclassified without reducing their total.
+                    if (completeInputTotals && merged.input_tokens + merged.cache_read_input_tokens
+                        < rawUsage.input_tokens + rawUsage.cache_read_input_tokens)
+                        rawUsageConflict = true;
+                    for (const field of ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens', 'reasoning_tokens']) {
+                        if (!Object.hasOwn(event.usage, field))
+                            continue;
+                        const next = event.usage[field], prior = rawUsage[field];
+                        const compareInputTotal = completeInputTotals && (field === 'input_tokens' || field === 'cache_read_input_tokens');
+                        if (typeof next !== 'number' || !Number.isSafeInteger(next) || next < 0 || next > 1_000_000_000
+                            || prior !== undefined && next < prior && !compareInputTotal)
+                            rawUsageConflict = true;
+                    }
+                    rawUsage = merged;
+                    rawUsageObserved = true;
+                }
+                bodyPhase = beginMembershipPhase('response_body', phaseOptions());
+            },
+            requireCompleteUsage: true,
+            imageTransport: 'inline-only',
+            prepareExtensions: async (request) => {
+                check(request.signal);
+                const prepared = await this.native.prepareExtensions(request);
+                check(request.signal);
+                return prepared;
+            },
+            messagesFetch: async (request) => {
+                if (dispatched)
+                    throw new MembershipApiError('REQUEST_NOT_RESUMABLE', 409);
+                dispatched = true;
+                check(request.signal);
+                const context = nativeContext(request.options, this.binding);
+                const observer = this.binding.onMembershipPhase;
+                onPhase = event => {
+                    recordMembershipPhase(request.options, event);
+                    return observer?.(event, request.options, context);
+                };
+                const recovery = this.binding.getRecoveryRequest?.(request.options, context);
+                check(request.signal);
+                // Reserve durably before authorization/Key, including across new adapter binds.
+                if (this.binding.providerAdmission !== undefined) {
+                    assertProviderCurrent = await observeMembershipPhase('provider_admission', () => this.binding.providerAdmission.reserve(context, request.signal), phaseOptions());
+                    check(request.signal);
+                }
+                if (request.endpoint !== MEMBERSHIP_DEEPSEEK_MESSAGES_ENDPOINT
+                    || request.connection.baseURL !== PUBLIC_BASE_URL) {
+                    throw new MembershipApiError('MEMBERSHIP_MODEL_ORIGIN_INVALID', 400);
+                }
+                const body = asPayload(request.payload, request);
+                const images = retainedImages(request.options);
+                const prices = deepSeekImageRequestPricing(request.connection, request.options.model).priceImages(images);
+                if (prices.length !== images.length)
+                    throw new MembershipApiError('IMAGE_USAGE_ESTIMATE_REQUIRED', 422);
+                const trustedImageEstimate = {
+                    occurrences: images.length,
+                    visualTokens: prices.reduce((total, price) => total + price.visualTokens, 0),
+                };
+                call = await resolve({ maxTokens: body.max_tokens, baseURL: request.connection.baseURL }, {
+                    model: body.model,
+                    maxTokens: body.max_tokens,
+                    messages: body.messages,
+                    ...Array.isArray(body.tools) ? { tools: body.tools } : {},
+                }, { signal: request.signal, session, nativeContext: context, finalPayload: body, trustedImageEstimate,
+                    ...recovery === undefined ? {} : { recovery }, onPhase });
+                check(request.signal);
+                const requestPayload = call.requestPayload;
+                if (requestPayload === undefined)
+                    throw new MembershipApiError('MEMBERSHIP_MESSAGES_PAYLOAD_REQUIRED', 412);
+                const headers = copiedHeaders(request.headers);
+                headers.set('x-api-key', call.apiKey);
+                headers.set('x-deepseek-harness-user-id', call.userId);
+                call.apiKey = '';
+                await call.markSending();
+                check(request.signal);
+                const providerPhase = beginMembershipPhase('provider_fetch', phaseOptions());
+                try {
+                    const init = {
+                        method: 'POST',
+                        body: requestPayload,
+                        headers,
+                        signal: request.signal,
+                        credentials: 'omit',
+                        redirect: 'error',
+                    };
+                    request.signal.throwIfAborted();
+                    const received = beginRequestTransport(request.options, 'membership-fetch', requestPayload);
+                    const response = await providerFetch(MEMBERSHIP_DEEPSEEK_MESSAGES_ENDPOINT, init);
+                    received(response);
+                    providerPhase.finish(response.status);
+                    responseReceived = true;
+                    bodyPhase = beginMembershipPhase('response_body', phaseOptions());
+                    return response;
+                }
+                catch (error) {
+                    providerPhase.error(error);
+                    throw copyMembershipApiDiagnostic(new MembershipApiError('MEMBERSHIP_PROVIDER_TRANSPORT_FAILED', 502), error);
+                }
+            },
+        });
+        const readResponse = async function* (source) {
+            const iterator = source[Symbol.asyncIterator]();
+            let done = false;
+            try {
+                while (!done) {
+                    if (responseReceived)
+                        bodyPhase = beginMembershipPhase('response_body', phaseOptions());
+                    let next;
+                    try {
+                        next = await iterator.next();
+                        bodyPhase?.finish();
+                    }
+                    catch (error) {
+                        bodyPhase?.error(error);
+                        throw error;
+                    }
+                    finally {
+                        bodyPhase = undefined;
+                    }
+                    done = next.done === true;
+                    if (!next.done)
+                        yield next.value;
+                }
+            }
+            finally {
+                if (!done)
+                    await iterator.return?.();
+            }
+        };
+        const wrap = async function* (source) {
+            let stale;
+            try {
+                for await (const chunk of readResponse(source)) {
+                    try {
+                        check();
+                    }
+                    catch (error) {
+                        stale ??= error;
+                    }
+                    if (chunk.type === 'usage') {
+                        usageObserved = true;
+                        if (call === undefined)
+                            throw new MembershipApiError('REQUEST_STATE_CONFLICT', 409);
+                        const raw = structuredClone(chunk.usage);
+                        try {
+                            if (rawUsageConflict || rawUsage.reasoning_tokens !== undefined
+                                && (raw.outputTokens === undefined || rawUsage.reasoning_tokens > raw.outputTokens)) {
+                                throw new MembershipApiError('USAGE_EVIDENCE_CONFLICT', 422);
+                            }
+                            const mapped = mapMessagesUsage(raw);
+                            settlementAttempted = true;
+                            await call.settleUsage(mapped);
+                            usageDurable = true;
+                        }
+                        catch (error) {
+                            throw usageError(error, call, raw);
+                        }
+                    }
+                    if (chunk.type === 'finish' && !usageDurable) {
+                        throw new MembershipApiError('USAGE_EVIDENCE_INCOMPLETE', 422);
+                    }
+                    try {
+                        check();
+                    }
+                    catch (error) {
+                        stale ??= error;
+                    }
+                    if (stale === undefined)
+                        yield chunk;
+                }
+                if (stale !== undefined)
+                    throw stale;
+            }
+            catch (error) {
+                if (call !== undefined && !usageDurable && !settlementAttempted && rawUsageObserved) {
+                    try {
+                        await call.settleUsage({}, { rawMessagesUsage: rawUsage });
+                        usageDurable = true;
+                    }
+                    catch { /* Original failure and durable raw observations remain authoritative. */ }
+                }
+                throw sanitized(error);
+            }
+            finally {
+                const current = call;
+                if (current !== undefined && !usageDurable) {
+                    if (!usageObserved) {
+                        try {
+                            await current.cancel();
+                        }
+                        catch { /* Sending or stale calls retain their hold. */ }
+                    }
+                    try {
+                        await current.markUnknown();
+                    }
+                    catch { /* Preserve the original request failure. */ }
+                }
+                if (current !== undefined) {
+                    current.apiKey = '';
+                    current.dispose();
+                }
+                call = undefined;
+            }
+        };
+        return { adapter, wrap, assertCurrent: check };
+    }
+    async prepareCall(provider, model, signal) {
+        const bound = this.bind();
+        const prepared = await bound.adapter.prepareCall(provider, model, signal);
+        bound.assertCurrent(signal);
+        let used = false;
+        return {
+            model: prepared.model,
+            stream: options => {
+                if (used)
+                    throw new MembershipApiError('REQUEST_NOT_RESUMABLE', 409);
+                used = true;
+                assertNoRawFiles(options);
+                return bound.wrap(prepared.stream(options));
+            },
+        };
+    }
+    async *stream(options) {
+        assertNoRawFiles(options);
+        const bound = this.bind();
+        yield* bound.wrap(bound.adapter.stream(options));
+    }
+}
+/**
+ * Compose membership lifecycle handling around the native Messages adapter.
+ * @param native - unchanged native serializer, translator, tool and extension dependencies.
+ * @param binding - Host-owned membership client, attribution callbacks and optional provider fetch.
+ * @returns an inline-image adapter with one authorization and one final Messages POST per stream.
+ */
+export function createMembershipDeepSeekAdapter(native, binding) {
+    return new MembershipMessagesAdapter(native, binding);
+}

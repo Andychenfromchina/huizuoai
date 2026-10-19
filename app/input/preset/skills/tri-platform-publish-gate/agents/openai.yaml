@@ -1,0 +1,4 @@
+interface:
+  display_name: "三平台发布前闸门"
+  short_description: "校验三平台内容包、资产哈希、双封面、逐平台文案与一次性人工审批"
+  default_prompt: "使用 $tri-platform-publish-gate 在任何平台写操作前执行只读校验；失败或治理关闭时必须停止。"

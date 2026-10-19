@@ -1,0 +1,14 @@
+{
+  "name": "huizuo-gate-harness",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "End-to-end gate harness: boots a candidate's real Host with mocked model, billing server and Ark; runs PRD gates A1-A10 and addendum 11 G1-G6.",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "test": "node --test ../../tests/B/*.test.mjs",
+    "gate": "node bin/run-gate.mjs"
+  }
+}

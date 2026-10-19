@@ -1,0 +1,242 @@
+{
+  "schema_version": "baishang-media-runtime.v1",
+  "version": "0.1.7-ffmpeg8.0.3.audio-spec-candidate.1",
+  "target": "darwin-arm64",
+  "minimum_macos": "15.0",
+  "distribution": "LGPL_ONLY_NO_NONFREE",
+  "binaries": {
+    "ffmpeg": {
+      "path": "bin/ffmpeg",
+      "sha256": "5640ae6fc6f18dc95a871962e6c6c393daefa1fd83dbb42ab14a3248e4e3cafd",
+      "size": 9457376
+    },
+    "ffprobe": {
+      "path": "bin/ffprobe",
+      "sha256": "b6b159c07ffa6357d2d99c3f62c864c36a6395a5fe221657f9eba9b4af321311",
+      "size": 9249216
+    },
+    "helper": {
+      "path": "bin/baishang-media-helper",
+      "sha256": "20adccaa85c9c9a80ee336684a473a9f0214b7fe0f8f210b0633fd69ba6fc423",
+      "size": 52320
+    }
+  },
+  "ffmpeg_version": "8.0.3-huizuo.10-audio-spec-candidate",
+  "source": {
+    "url": "https://ffmpeg.org/releases/ffmpeg-8.0.3.tar.xz",
+    "sha256": "6136812ea6d4e68bdba27e33c2a94382711cdf4f8602ffef056ff792bd6f9818",
+    "signature_verified": false,
+    "key_fingerprint": "FCF986EA15E6E293A5644F10B4322F04D67658D8",
+    "modified": true,
+    "patch_sha256": "5dbd727cbcecb78212fe6e836d08519519fab7fb66f9c73f1c8cf46c6aea157d",
+    "compiled_source_sha256": "b8d274bc735cf97a9f86a4148abf3b714462378d7c078c88962a979c31948469",
+    "upstream_commit": "ecc7eb519ec8a6625eaec5bb6ba0607980d43c82",
+    "signature_basis": "All 9893 source leaves rechecked against fixed provenance before and after this build; source unchanged; no new download or GPG verification.",
+    "compiled_source_archive": {
+      "path": "/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/next-build-lgpl-runtime-skills-rollback-20261012-r1/sources/ffmpeg-8.0.3-huizuo-modified-source.tar.gz",
+      "bytes": 17477558,
+      "sha256": "96319c2706d19436f5d337f15c4f6981f35d10075a6fae65a425739559e0ff2b",
+      "mode": "0644"
+    }
+  },
+  "capabilities": {
+    "filters": [
+      "abuffer",
+      "abuffersink",
+      "afade",
+      "aformat",
+      "alimiter",
+      "amix",
+      "anull",
+      "aresample",
+      "asetpts",
+      "ashowinfo",
+      "astats",
+      "atempo",
+      "atrim",
+      "avgblur",
+      "blackdetect",
+      "buffer",
+      "buffersink",
+      "colorchannelmixer",
+      "colorlevels",
+      "colorspace",
+      "concat",
+      "crop",
+      "curves",
+      "ebur128",
+      "fade",
+      "format",
+      "fps",
+      "gblur",
+      "hflip",
+      "hue",
+      "loudnorm",
+      "null",
+      "overlay",
+      "pad",
+      "rotate",
+      "scale",
+      "select",
+      "setpts",
+      "showinfo",
+      "silencedetect",
+      "tonemap",
+      "transpose",
+      "trim",
+      "vflip",
+      "volume",
+      "zscale"
+    ],
+    "encoders": [
+      "aac",
+      "alac",
+      "h263",
+      "h264_videotoolbox",
+      "hevc_videotoolbox",
+      "libopenh264",
+      "mpeg4",
+      "pcm_f32le",
+      "pcm_s16le",
+      "pcm_s24le",
+      "pcm_s32le",
+      "png",
+      "rawvideo",
+      "wrapped_avframe"
+    ],
+    "decoders": [
+      "aac",
+      "alac",
+      "flac",
+      "h263",
+      "h264",
+      "hevc",
+      "mjpeg",
+      "mp3float",
+      "mpeg4",
+      "opus",
+      "pcm_f32le",
+      "pcm_s16le",
+      "pcm_s24le",
+      "pcm_s32le",
+      "png",
+      "vorbis",
+      "vp8",
+      "vp9"
+    ],
+    "demuxers": [
+      "concat",
+      "flac",
+      "image2",
+      "image2pipe",
+      "matroska,webm",
+      "mov,mp4,m4a,3gp,3g2,mj2",
+      "mp3",
+      "ogg",
+      "wav"
+    ],
+    "muxers": [
+      "image2",
+      "image2pipe",
+      "mov",
+      "mp4",
+      "null",
+      "rawvideo",
+      "s16le",
+      "wav"
+    ],
+    "protocols": {
+      "input": [
+        "fd",
+        "file",
+        "pipe"
+      ],
+      "output": [
+        "fd",
+        "file",
+        "pipe"
+      ]
+    },
+    "devices": [],
+    "bsfs": [
+      "aac_adtstoasc",
+      "h264_metadata",
+      "h264_mp4toannexb",
+      "vp9_superframe",
+      "vp9_superframe_split"
+    ]
+  },
+  "execution_dependencies": "STATIC_FFMPEG_OPENH264_ZIMG_PLUS_MACOS_SYSTEM_LIBRARIES_ONLY",
+  "python_required": false,
+  "network_protocols": false,
+  "build_minimum_macos": "13.0",
+  "build_sdk": "26.5",
+  "acceptance_scope": "NATIVE_AUDIO_REPRESENTATION_AND_REGRESSION_PASS_CONSUMER_ENGINE_CARD_INSTALL_NOT_RUN",
+  "dependency_sources": {
+    "openh264": {
+      "version": "2.6.0",
+      "commit": "652bdb7719f30b52b08e506645a7322ff1b2cc6f",
+      "url": "https://codeload.github.com/cisco/openh264/tar.gz/652bdb7719f30b52b08e506645a7322ff1b2cc6f",
+      "sha256": "7a060916a9fcb63ba51d83a4f2388660c0b58797be547c4fa5c52e8d65660a85",
+      "license": "BSD-2-Clause",
+      "linkage": "static",
+      "commercial_patent_coverage": "NOT_DETERMINED_INTERNAL_CANDIDATE_ONLY"
+    },
+    "zimg": {
+      "version": "3.0.6",
+      "commit": "f819b14e8f39d1282400b0d9543e8ef73c1b2bbd",
+      "url": "https://codeload.github.com/sekrit-twc/zimg/tar.gz/f819b14e8f39d1282400b0d9543e8ef73c1b2bbd",
+      "sha256": "4dc9faba466bce429226f0f5454cb7948ec2b70f6b5b6de383898227b38e51da",
+      "license": "WTFPL-2.0",
+      "linkage": "static",
+      "build": "Native make adaptation of upstream generic/ARMSIMD lists, C++14, arm64, target13.0; no source edits"
+    }
+  },
+  "capability_evidence": {
+    "filters": "3d67bc7af4aeb9cd6a834a55e7e1697eac5b049cf33707c45fc04d3f91f6f686",
+    "encoders": "acad71c7ca2b454d452d52e48c23cecebb95a38cb398dd379081971bff31ab4d",
+    "decoders": "9c8eb7577d76073e2ca692d0f873354fc240c3aa4924a33eddc019a2d1fa2cbf",
+    "demuxers": "8e56f8d8ca10b23dc09210a2a9f51bfd7a3162d66c840ffbc86aa00d24fa7ab5",
+    "muxers": "ed98452ca88882978b38d97e58f848ea2c33d9cf8cb1d34beb8eb12bec96df94",
+    "protocols": "3a88daf75abf92b7a99a836659eb95eacc8e46aad267143a50ad06a7f2f27e6c",
+    "buildconf": "1592374d29654f37816f6737f65f63daab42c9cf6d653f6158cfa0ccb0a669b2",
+    "L": "a0abd25510978f275a835fce3f90affce1d580efdc7b37edc17b7a57b2e9e9fd",
+    "bsfs": "6f6c19a514ae0c3598fa195a131a8ff132e24b8b49413841f73b96badd2e8782"
+  },
+  "product_implementation_status": "T4 native dependency only. T5 selects original-spec PCM vs supported integer ALAC and owns Engine/render/commit/card adoption; ROOT owns signing/install and later human acceptance.",
+  "build_delta": {
+    "from_ffmpeg_version": "8.0.3-huizuo.9-color-metadata-candidate",
+    "added": {
+      "encoders": [
+        "pcm_s24le",
+        "pcm_s32le",
+        "pcm_f32le",
+        "alac"
+      ],
+      "decoders": [
+        "pcm_s24le",
+        "pcm_s32le",
+        "pcm_f32le",
+        "alac"
+      ],
+      "sourceChanges": false
+    },
+    "source_change": false,
+    "recipe": "build/recipe-audio-spec.json"
+  },
+  "audio_representation_support": {
+    "pcm_wav_mov": [
+      "s16le",
+      "s24le",
+      "s32le",
+      "f32le"
+    ],
+    "alac_mp4_lossless_integer_bits": [
+      16,
+      24
+    ],
+    "alac_preserve_source_s32_or_float": false,
+    "alac_encoder_boundary": "S32P encoded as24-bit; float requires integer conversion. Verified limitation, not original-precision preservation.",
+    "sample_scope": "10001 frames/channel; PCM stereo48000; ALAC16 mono44100 and ALAC24 stereo48000; finite float32 including signed zero."
+  }
+}

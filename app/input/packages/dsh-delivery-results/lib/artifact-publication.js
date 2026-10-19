@@ -1,0 +1,140 @@
+import { constants, lstatSync, realpathSync } from 'node:fs';
+import { open, lstat } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { dirname, isAbsolute, join, normalize, relative } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+
+const fail=()=>{throw Object.assign(new Error('ARTIFACT_PUBLICATION_INVALID'),{code:'ARTIFACT_PUBLICATION_INVALID'});};
+const need=value=>{if(!value)fail();};
+const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+const exact=(value,keys)=>object(value)&&Object.keys(value).length===keys.length&&keys.every(key=>Object.hasOwn(value,key));
+const hash=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
+const absolute=value=>typeof value==='string'&&isAbsolute(value)&&normalize(value)===value&&!/[\x00-\x1f\x7f]/.test(value);
+const local=value=>typeof value==='string'&&value.length>0&&value.length<=4096&&!isAbsolute(value)&&normalize(value)===value&&!value.includes('\\')&&!value.split('/').some(p=>!p||p==='.'||p==='..');
+const ordered=value=>Array.isArray(value)?value.map(ordered):object(value)?Object.fromEntries(Object.keys(value).sort().map(k=>[k,ordered(value[k])])):value;
+const digest=value=>createHash('sha256').update(JSON.stringify(ordered(value))).digest('hex');
+const fileKeys=['dev','ino','mode','uid','nlink','size','mtimeNs','ctimeNs'];
+const dirKeys=['dev','ino','mode','uid'];
+const decimal=value=>typeof value==='string'&&/^(0|[1-9][0-9]*)$/.test(value);
+export const publicationFileIdentity=info=>Object.fromEntries(fileKeys.map(k=>[k,String(info[k])]));
+const directoryIdentity=info=>Object.fromEntries(dirKeys.map(k=>[k,String(info[k])]));
+function identity(value,keys){need(exact(value,keys)&&keys.every(k=>decimal(value[k])));}
+function file(value,capability=false){
+  need(exact(value,capability?['path','capability','bytes','sha256','identity','parents']:['path','bytes','sha256','identity']));
+  need((capability?local(value.path):absolute(value.path))&&Number.isSafeInteger(value.bytes)&&value.bytes>=0&&hash(value.sha256));
+  identity(value.identity,fileKeys);need(value.identity.size===String(value.bytes)&&value.identity.nlink==='1');
+  if(capability){need(['delivery','evidence'].includes(value.capability)&&Array.isArray(value.parents));
+    const expected=[];for(let at=dirname(value.path);at!=='.';at=dirname(at))expected.unshift(at);
+    need(isDeepStrictEqual(value.parents.map(p=>p.path),expected));
+    for(const p of value.parents){need(exact(p,['path','identity']));identity(p.identity,dirKeys);}
+  }
+}
+const scope='COOPERATING_WRITER_ARTIFACT_SET_ONLY_NOT_SCRATCH_OR_ARBITRARY_WRITERS';
+
+// This validates private ledger authority, never a caller supplied receipt or report.
+export function validateArtifactPublication(value,work,version,ownerKey,receipt=version.receipt){
+  need(exact(value,['schemaVersion','confirmation','manifest'])&&value.schemaVersion===1);
+  const c=value.confirmation,r=c?.result,b=r?.publicationBinding;
+  need(exact(c,['recordId','proof','records','result'])&&hash(c.recordId));file(c.proof);file(value.manifest);
+  need(exact(r,['protocolVersion','status','bindingSha256','readySha256','confirmationRequestSha256','publicationBinding',
+    'root','tmp','control','lock','outputRoot','files','directories','contentDurable','writerTree','scratchDisposition','scope']));
+  need(r.protocolVersion===2&&r.status==='ARTIFACTS_CONFIRMED'&&r.contentDurable===true&&r.writerTree==='NOT_PROVEN'&&
+    r.scratchDisposition==='RETAINED_NOT_PROVEN'&&r.scope===scope&&[r.bindingSha256,r.readySha256,r.confirmationRequestSha256].every(hash));
+  need(exact(b,['ownerKey','workId','sessionId','taskId','version','operationId','reservationId','requestDigest','snapshotId','snapshotSha256','requestSha256']));
+  need(b.ownerKey===ownerKey&&b.workId===work.workId&&b.sessionId===work.task.sessionId&&b.taskId===work.task.taskId&&
+    c.recordId===digest({ownerKey,operationId:b.operationId,kind:'settings'})&&b.version===version.version&&b.operationId===version.operationId&&b.reservationId===version.reservationId&&b.requestDigest===version.requestDigest);
+  need(receipt?.schema_version==='baishang-video-settings-render.v1'&&receipt.work_id===work.workId&&receipt.operation_id===b.operationId&&
+    receipt.reservation_id===b.reservationId&&receipt.session_id===b.sessionId&&receipt.task_id===b.taskId&&receipt.version===b.version&&
+    b.snapshotId===receipt.snapshot?.id&&b.snapshotSha256===receipt.snapshot?.sha256&&b.requestSha256===receipt.request_sha256);
+  need(exact(r.outputRoot,['path','identity','parents'])&&absolute(r.outputRoot.path)&&r.outputRoot.path===receipt.output_root);
+  identity(r.outputRoot.identity,dirKeys);
+  need(Array.isArray(r.outputRoot.parents));const ancestors=[];for(let at=dirname(r.outputRoot.path);;at=dirname(at)){ancestors.unshift(at);if(at===dirname(at))break;}
+  need(isDeepStrictEqual(r.outputRoot.parents.map(p=>p.path),ancestors));
+  for(const parent of r.outputRoot.parents){need(exact(parent,['path','identity']));identity(parent.identity,dirKeys);}
+  for(const key of ['root','tmp','control'])identity(r[key],dirKeys);identity(r.lock,fileKeys);
+  need(isDeepStrictEqual(r.root,r.outputRoot.identity));
+  need(dirname(receipt.output_root)===(version.snapshot?.outputDirectory??join(work.cwd,'media-output'))&&/^run-[A-Za-z0-9]+$/.test(relative(dirname(receipt.output_root),receipt.output_root)));
+  need(Array.isArray(r.files)&&r.files.length>0&&r.files.length<=12000&&Array.isArray(r.directories)&&r.directories.length<=12000);
+  const names=new Set();for(const item of r.files){file(item,true);need(!names.has(item.path)&&!['tmp','.writer-control','manifest.json'].includes(item.path.split('/')[0]));names.add(item.path);}
+  for(const name of ['snapshot.json','render-request.json','host-request.json','render-result.json'])need(r.files.some(f=>f.path===name&&f.capability==='evidence'));
+  need(Array.isArray(receipt.artifacts)&&receipt.artifacts.length>0);
+  const declared=receipt.artifacts.map(a=>a.path).sort();need(isDeepStrictEqual(r.files.filter(f=>f.capability==='delivery').map(f=>f.path).sort(),declared));
+  for(const a of receipt.artifacts)need(r.files.some(f=>f.path===a.path&&f.sha256===a.sha256&&(a.bytes===undefined||a.bytes===f.bytes)));
+  const dirs=new Map();for(const d of r.directories){need(exact(d,['path','identity'])&&local(d.path)&&!dirs.has(d.path));identity(d.identity,dirKeys);dirs.set(d.path,d.identity);}
+  const required=new Set();for(const f of r.files)for(const parent of f.parents){required.add(parent.path);need(isDeepStrictEqual(parent.identity,dirs.get(parent.path)));}
+  need(isDeepStrictEqual([...dirs.keys()].sort(),[...required].sort()));
+  need(value.manifest.path===join(receipt.output_root,'manifest.json')&&value.manifest.sha256===receipt.manifest_sha256);
+  need(c.proof.path===join(receipt.output_root,'.writer-control','artifacts-confirmed.json'));
+  need(Array.isArray(c.records)&&c.records.length===5);
+  const roles=['prepared','accepted','outcome','artifacts-request','artifacts-accepted'];
+  need(isDeepStrictEqual(c.records.map(p=>p.role).sort(),roles.sort()));
+  const recordRoot=dirname(c.records[0].path);need(absolute(recordRoot)&&recordRoot.endsWith('/writer-records/'+c.recordId));
+  for(const p of c.records){need(exact(p,['role','path','bytes','sha256','identity']));const {role,...pin}=p;file(pin);need(p.path===join(recordRoot,role+'.json'));}
+  return value;
+}
+
+function physical(path,expected,directory=false,parentsChecked=false){
+  if(!parentsChecked)need(realpathSync(path)===path);const info=lstatSync(path,{bigint:true});
+  need(directory?info.isDirectory():info.isFile()&&info.nlink===1n);
+  need(isDeepStrictEqual(directory?directoryIdentity(info):publicationFileIdentity(info),expected));
+}
+export function publicationAccess(value,work,version,ownerKey,receipt=version.receipt){
+  return publicationReadAccess(value,work,version,ownerKey,receipt,new Map());
+}
+function publicationReadAccess(value,work,version,ownerKey,receipt,verifiedIdentities){
+  validateArtifactPublication(value,work,version,ownerKey,receipt);
+  const r=value.confirmation.result,root=r.outputRoot.path;
+  const files=new Map(r.files.map(f=>[join(root,f.path),f]));
+  files.set(value.manifest.path,{...value.manifest,capability:'delivery'});
+  const check=()=>{
+    for(const parent of r.outputRoot.parents)physical(parent.path,parent.identity,true,true);
+    physical(root,r.outputRoot.identity,true,true);
+    physical(join(root,'tmp'),r.tmp,true);physical(join(root,'.writer-control'),r.control,true);physical(join(root,'.writer-control/writer.lock'),r.lock);
+    for(const d of r.directories)physical(join(root,d.path),d.identity,true);
+    for(const p of [...value.confirmation.records,value.confirmation.proof,value.manifest])physical(p.path,p.identity);
+  };
+  const assertFile=(path,sha256,capability='delivery')=>{
+    check();const pin=files.get(path);need(pin&&(pin.sha256===sha256||sha256===undefined&&capability==='evidence')&&(capability==='evidence'||pin.capability==='delivery'));
+    const identity=verifiedIdentities.get(path)??pin.identity;
+    physical(path,identity);return {...pin,path,identity};
+  };
+  return {check,assertFile,files};
+}
+
+export async function verifyPublicationFiles(value,work,version,ownerKey,check,receipt=version.receipt){
+  const verifiedIdentities=new Map(),access=publicationReadAccess(value,work,version,ownerKey,receipt,verifiedIdentities);await check();access.check();
+  for(const pin of [...value.confirmation.records,value.confirmation.proof,...access.files.values()]){
+    const path=isAbsolute(pin.path)?pin.path:join(receipt.output_root,pin.path);
+    let identity=pin.identity;
+    if(pin.capability==='delivery'&&!isAbsolute(pin.path)){
+      // ctime also records metadata operations. Only a declared delivery leaf
+      // may obtain a current read identity, after this full byte verification.
+      // Authority records, manifests and evidence keep their frozen identity.
+      need(realpathSync(path)===path);const info=lstatSync(path,{bigint:true}),observed=publicationFileIdentity(info);
+      need(info.isFile()&&info.nlink===1n&&isDeepStrictEqual({...observed,ctimeNs:pin.identity.ctimeNs},pin.identity));
+      identity=observed;
+    }
+    physical(path,identity);
+    const fd=await open(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);try{
+      const first=await fd.stat({bigint:true});need(isDeepStrictEqual(publicationFileIdentity(first),identity));
+      const hash=createHash('sha256'),buffer=Buffer.alloc(256*1024);let offset=0;
+      for(;;){await check();const {bytesRead}=await fd.read(buffer,0,buffer.length,offset);if(!bytesRead)break;hash.update(buffer.subarray(0,bytesRead));offset+=bytesRead;}
+      need(offset===pin.bytes&&hash.digest('hex')===pin.sha256&&isDeepStrictEqual(publicationFileIdentity(await fd.stat({bigint:true})),identity));physical(path,identity);
+      if(pin===value.confirmation.proof){const bytes=await fd.readFile({encoding:'utf8'});need(digest(JSON.parse(bytes))===digest(value.confirmation.result));}
+    }finally{await fd.close();}await check();
+    if(identity!==pin.identity)verifiedIdentities.set(path,identity);
+  }
+  // All file bytes and their before/after identities were checked above. Recheck
+  // the shared root and writer proof once at completion, not for every PCM/PNG chunk.
+  await check();access.check();return access;
+}
+
+// Host-only final write; a pre-existing uncertain file is never overwritten or adopted.
+export async function writePublicationManifest(path,bytes,check){
+  await check();const handle=await open(path,constants.O_WRONLY|constants.O_CREAT|constants.O_EXCL|constants.O_NOFOLLOW,0o600);
+  let first;try{await handle.writeFile(bytes);await check();await handle.sync();first=await handle.stat({bigint:true});need(first.isFile()&&first.nlink===1n&&first.size===BigInt(Buffer.byteLength(bytes)));}
+  finally{await handle.close();}
+  const dir=await open(dirname(path),constants.O_RDONLY|constants.O_DIRECTORY|constants.O_NOFOLLOW);try{await dir.sync();}finally{await dir.close();}
+  await check();need(isDeepStrictEqual(publicationFileIdentity(first),publicationFileIdentity(await lstat(path,{bigint:true}))));
+  return {path,bytes:Buffer.byteLength(bytes),sha256:createHash('sha256').update(bytes).digest('hex'),identity:publicationFileIdentity(first)};
+}
