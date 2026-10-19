@@ -2,13 +2,76 @@
   "schemaVersion": 1,
   "baseline": "b84",
   "digestAlgorithm": "gate-harness treeSha256: sorted relative path + NUL + file SHA256 or link:target + LF; modes excluded",
-  "status": "LOCAL_TREES_VERIFIED_REMOTE_ARTIFACTS_NOT_PUBLISHED",
+  "status": "FIVE_RUNTIME_ARCHIVES_PUBLISHED_PRIVATE_MAPPING_INCOMPLETE",
   "artifacts": [
-    {"id":"node-runtime","resourcePath":"runtime","treeSha256":"16eff6742957ad4d27ac7b0ceb70a3975fe53ce4ffe6929bc79f021ef0f126dc","entries":451,"bytes":139245550,"archiveSha256":null,"url":null},
-    {"id":"core-dependencies","resourcePath":"baishang-entry/core/node_modules","treeSha256":"668bd0ec0ca06bd5e8356720fd48e8f21c5f9eb8a59fea2adbbefe3d4385918f","entries":11752,"bytes":292598869,"archiveSha256":null,"url":null},
-    {"id":"asr-runtime","resourcePath":"baishang-entry/app/input/packages/dsh-asr-runtime-darwin-arm64","treeSha256":"72c7de9048577758bde278fedde0358c851fdcbb4c4fb81b412563e61c727877","entries":18580,"bytes":1033413555,"archiveSha256":null,"url":null},
-    {"id":"ffmpeg-ffprobe","resourcePath":"baishang-entry/app/input/packages/dsh-media-runtime-darwin-arm64/bin","treeSha256":"18dbb755c8c6534a11af0b0355cf765069dba258b6dbf50abfb1815370b0cc1e","entries":3,"bytes":18758912,"archiveSha256":null,"url":null},
-    {"id":"runtime-dependencies","resourcePath":"baishang-entry/runtime-dependencies","treeSha256":"1cf35ced8b4374d077481aacb4c678895726230c42c4f7f8fd96f005ace5b6d4","entries":107,"bytes":11504855,"archiveSha256":null,"url":null}
+    {
+      "id": "node-runtime",
+      "resourcePath": "runtime",
+      "treeSha256": "16eff6742957ad4d27ac7b0ceb70a3975fe53ce4ffe6929bc79f021ef0f126dc",
+      "entries": 451,
+      "bytes": 139245550,
+      "archiveSha256": "70ab70fb854120ff311b1167b8f8e3d68951c7db71d08118d67039530eef71e9",
+      "url": "https://github.com/Andychenfromchina/huizuo/releases/download/runtime-b84-20261019/b84-node-runtime.tar.gz",
+      "archiveBytes": 42897891,
+      "assetId": 655757638
+    },
+    {
+      "id": "core-dependencies",
+      "resourcePath": "baishang-entry/core/node_modules",
+      "treeSha256": "668bd0ec0ca06bd5e8356720fd48e8f21c5f9eb8a59fea2adbbefe3d4385918f",
+      "entries": 11752,
+      "bytes": 292598869,
+      "archiveSha256": "db7785267382b9dd5db3d944c8ca013533611b7f5c8ec4666b2011ece82d08b6",
+      "url": "https://github.com/Andychenfromchina/huizuo/releases/download/runtime-b84-20261019/b84-core-dependencies.tar.gz",
+      "archiveBytes": 102176880,
+      "assetId": 655757637
+    },
+    {
+      "id": "asr-runtime",
+      "resourcePath": "baishang-entry/app/input/packages/dsh-asr-runtime-darwin-arm64",
+      "treeSha256": "72c7de9048577758bde278fedde0358c851fdcbb4c4fb81b412563e61c727877",
+      "entries": 18580,
+      "bytes": 1033413555,
+      "archiveSha256": "6688d31e8d82ca3cc044fc6be2369af74f7970422dcebc011d3fef874dbdd322",
+      "url": "https://github.com/Andychenfromchina/huizuo/releases/download/runtime-b84-20261019/b84-asr-runtime.tar.gz",
+      "archiveBytes": 577967502,
+      "assetId": 655757650
+    },
+    {
+      "id": "ffmpeg-ffprobe",
+      "resourcePath": "baishang-entry/app/input/packages/dsh-media-runtime-darwin-arm64/bin",
+      "treeSha256": "18dbb755c8c6534a11af0b0355cf765069dba258b6dbf50abfb1815370b0cc1e",
+      "entries": 3,
+      "bytes": 18758912,
+      "archiveSha256": "ef3fc96f4541f111bbe66d7b8caa1feff973d72c7b1be81d9cd9dbc040e89224",
+      "url": "https://github.com/Andychenfromchina/huizuo/releases/download/runtime-b84-20261019/b84-ffmpeg-ffprobe.tar.gz",
+      "archiveBytes": 7929344,
+      "assetId": 655757652
+    },
+    {
+      "id": "runtime-dependencies",
+      "resourcePath": "baishang-entry/runtime-dependencies",
+      "treeSha256": "1cf35ced8b4374d077481aacb4c678895726230c42c4f7f8fd96f005ace5b6d4",
+      "entries": 107,
+      "bytes": 11504855,
+      "archiveSha256": "2f451d681608e3ef35bc50f1a65ab97856faa05994be2f60e0733cbd04a09e08",
+      "url": "https://github.com/Andychenfromchina/huizuo/releases/download/runtime-b84-20261019/b84-runtime-dependencies.tar.gz",
+      "archiveBytes": 2763678,
+      "assetId": 655757653
+    }
   ],
-  "unresolved": ["Nested package dependencies and safe relative links", "Generated UI and desktop shell provenance", "Licensed character assets and test fixtures must be separately reviewed; samples are not uploaded"]
+  "unresolved": [
+    "Nested package dependencies and safe relative links",
+    "Generated UI and desktop shell provenance",
+    "Licensed character assets and test fixtures must be separately reviewed; samples are not uploaded"
+  ],
+  "release": {
+    "id": 417088995,
+    "tag": "runtime-b84-20261019",
+    "url": "https://github.com/Andychenfromchina/huizuo/releases/tag/runtime-b84-20261019",
+    "targetCommit": "b564e222f96e0cf783a710ef636d34d5e5c5e855",
+    "prerelease": true,
+    "applicationRelease": false
+  },
+  "extraction": "Archives contain Resources-relative paths; do not extract or execute until assembler validates all dependencies and symlink targets. Tree digests exclude modes."
 }

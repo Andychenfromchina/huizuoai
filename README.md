@@ -14,7 +14,8 @@ source rebuild. It does not include unaccepted build 85/86 work.
 - `profile-templates/`: frozen b84 templates; generated pin extraction is pending.
 - `tools/`: repository checks and the existing B mock-gate harness.
 - `tests/B/`: B harness self-tests; `tests/migration/`: export safety checks.
-- `artifacts.lock.json`: verified runtime **tree** pins, not downloadable archives.
+- `artifacts.lock.json`: five private runtime archives with archive/tree SHA256,
+  byte sizes and GitHub asset IDs; the full assembler mapping is still incomplete.
 - `provenance/`: per-file baseline hashes, without local absolute source paths.
 
 The fixed b84 Resources tree was independently read and hashed:
@@ -36,3 +37,10 @@ canonical source, generator and artifact inputs are integrated. Do not replace
 these failures with blanket exclusions or use this branch as an installation.
 
 See [MIGRATION.md](MIGRATION.md) for the remaining PRD work and acceptance bounds.
+
+Runtime inputs are hosted in the private
+[runtime-b84-20261019 prerelease](https://github.com/Andychenfromchina/huizuo/releases/tag/runtime-b84-20261019).
+GitHub authentication is required to download them. This tag is **not** an
+application RC or installer and does not authorize installation. Verify the
+archive SHA against the lockfile; the tree hash alone excludes file modes and
+does not prove a complete, executable application.

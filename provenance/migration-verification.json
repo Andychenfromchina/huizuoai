@@ -10,6 +10,8 @@
   "developerHomePathCheck": {"status":"FAIL","reason":"Inherited source, templates and generated bundles retain machine-specific paths; not allowlisted"},
   "fullSourceBuild": {"status":"NOT_READY","reason":"Exact canonical source, generator and artifact closure incomplete"},
   "generatedFileConsistency": {"status":"NOT_RUN"},
+  "runtimeArtifacts": {"status":"FIVE_PRIVATE_UPLOADS_VERIFIED","releaseId":417088995,"archiveBytes":733735295,"remoteDigestsMatched":5,"authenticatedDownloadTestsPassed":1,"evidence":"runtime-artifacts-verification.json","fullAssembler":"NOT_RUN"},
+  "firstGitHubStage1": {"status":"FAIL","runId":39226379962,"commit":"b564e222f96e0cf783a710ef636d34d5e5c5e855","url":"https://github.com/Andychenfromchina/huizuo/actions/runs/39226379962","selfTests":"PASS","syntaxSecretsPathsStep":"FAIL","completeBuildStep":"FAIL"},
   "gate1": {"status":"NOT_RUN"},
   "gate2": {"status":"NOT_RUN","paidCallsThisMigration":0},
   "mainProtection": {"status":"NOT_ENABLED","observedHttpStatus":403,"reason":"GitHub private-repository plan restriction"},

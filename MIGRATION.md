@@ -4,7 +4,7 @@
 
 The owner selected the existing private `Andychenfromchina/huizuo` repository,
 preserving commit `be99a9cb5b6edc49548dcc0219b321c633dfc60a`. No history rewrite,
-public visibility change, release tag, install or paid operation is performed.
+public visibility change, application RC tag, install or paid operation is performed.
 The pasted 19 Oct Git/CI PRD is used; the linked full Claude document requires
 login and was not readable during this migration.
 
@@ -43,11 +43,19 @@ This is a transitional source seed. The following are **not yet fulfilled**:
    profile pins need explicit generator migration before this exception ends.
 3. Hard-coded developer-home dependencies. The scanner reports them; no blanket
    baseline allowlist makes them pass. Runtime path fixes require behavior tests.
-4. Artifacts: ASR, media binaries, Node and dependencies are not in Git. Their
-   unpacked-tree pins are real, but archive hashes and private download URLs are
-   unset. Nested dependencies, generated assets and safe symlinks also need a
+4. Artifacts: ASR, media binaries, Node and dependencies are not in Git. Five
+   fixed runtime archives are published under the private `runtime-b84-20261019`
+   prerelease (release ID 417088995), targeting the initial migration commit.
+   Their archive hashes, sizes, asset IDs and private URLs are in the lockfile;
+   all five GitHub digests match the locally verified archives. This is an input
+   artifact tag, not an application release or Gate result. Nested dependencies,
+   generated assets and safe symlinks still need a
    complete artifact/assembler mapping. Built-in character assets require their
    license/manifest mapping; sample/user portrait media is deliberately excluded.
+   One authenticated runtime-dependencies download was streamed and its size/SHA
+   verified without writing a duplicate file. The other four were checked via
+   GitHub asset digests, not re-downloaded. See the runtime verification receipt
+   in `provenance/`; no fresh full application assembly was performed.
 5. `tools/build.sh` must use the reconciled generators/assembler to reconstruct
    b84 and compare the complete Resources tree. At present it only offers an
    explicit read-only baseline verification; the actual build exits nonzero.
@@ -69,6 +77,12 @@ B harness self-tests, source syntax/secret/path checks, then the release build.
 Until baseline migration is complete, path/build checks must remain red. This
 is not evidence of completed A–E lane validation or generated-file verification.
 `--secrets-only` is an upload-safety check, never a replacement for the full job.
+
+The first actual GitHub run was
+[39226379962](https://github.com/Andychenfromchina/huizuo/actions/runs/39226379962)
+on commit `b564e222f96e0cf783a710ef636d34d5e5c5e855`: self-tests passed;
+the source/path step and complete-build step failed. This confirms the checks
+execute remotely, not that Stage 1 or a release gate passed.
 
 Stage 2/Gate 1 on main is **NOT_CONFIGURED/NOT_RUN**. First close the build and
 artifact mapping, port the remaining suites, then provision an authorized M4
