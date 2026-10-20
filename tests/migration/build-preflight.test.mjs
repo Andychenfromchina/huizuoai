@@ -83,37 +83,63 @@ test('known source/runtime conflicts remain blocking independently of missing ov
   assert.ok(auditBuildInputs(root).issues.some(row => row.code === 'SOURCE_RUNTIME_CONFLICT'));
 });
 
-test('test, upload and generated-only gaps are retained but not mistaken for compiler source', t => {
-  const rows = ['TEST_SUPPORT_ONLY', 'RELEASE_UPLOAD_ONLY', 'GENERATED_SOURCE_REQUIRES_SELECTION_CONTRACT']
+test('test and release labels cannot bypass source checks; generated outputs remain separately tracked', t => {
+  const rows = ['TEST_SUPPORT_ONLY', 'RELEASE_UPLOAD_ONLY', 'RELEASE_PACKAGING_ONLY', 'GENERATED_SOURCE_REQUIRES_SELECTION_CONTRACT']
     .map((buildRole, index) => ({ path: `core/gap${index}.ts`, buildRole }));
   const root = fixture(t, { unresolvedLocalOverlays: rows });
   const result = auditBuildInputs(root);
-  assert.ok(!result.issues.some(row => row.code === 'UNRESOLVED_LOCAL_SOURCE'));
-  assert.deepEqual(result.deferredInputGaps, rows);
+  assert.deepEqual(result.issues.filter(row => row.code === 'UNRESOLVED_LOCAL_SOURCE').map(row => row.path),
+    rows.slice(0, 3).map(row => row.path));
+  assert.deepEqual(result.deferredInputGaps, rows.slice(3));
 });
 
-test('desktop package tooling remains a release gap, not a prerequisite of build:desktop', t => {
+test('recorded aggregate source gaps remain blocking in both provenance views', () => {
+  const recorded = JSON.parse(readFileSync(new URL('../../provenance/core-source-origins.json', import.meta.url), 'utf8'));
+  const names = [
+    'core/apps/desktop/scripts/desktop-upload-plan.ts',
+    'core/packages/test-support/client-runtime/src/assembly/bundle-roster.ts',
+    'core/packages/test-support/client-runtime/src/assembly/remote-default-responses.ts',
+    'core/packages/test-support/client-runtime/src/sessions.ts',
+    'core/packages/test-support/client-runtime/src/workspaces.ts',
+  ];
+  for (const name of names) {
+    assert.equal(recorded.unresolvedLocalOverlays.find(row => row.path === name)?.buildRole, 'BUILD_INPUT_MISSING', name);
+    assert.equal(recorded.dependencyAudit.unresolvedRelativeImports.find(row => row.target === name)?.classification, 'BUILD_INPUT_MISSING', name);
+  }
+  assert.equal(recorded.dependencyAudit.unresolvedRelativeImports.find(row => row.target === 'core/website/docs.ts')?.classification, 'BUILD_INPUT_MISSING');
+  assert.match(readFileSync(new URL('../../core/tsconfig.client.json', import.meta.url), 'utf8'),
+    /"path": "\.\/packages\/test-support\/client-runtime"/);
+  assert.match(readFileSync(new URL('../../core/packages/test-support/client-runtime/tsconfig.json', import.meta.url), 'utf8'),
+    /"include"\s*:\s*\[\s*"src"/);
+});
+
+test('desktop package tooling is required by the root Host typecheck even when not executed', t => {
   const path = 'core/apps/desktop/scripts/package-target.ts';
-  const row = { path, buildRole: 'RELEASE_PACKAGING_ONLY' };
+  const row = { path, buildRole: 'BUILD_INPUT_MISSING' };
   const result = auditBuildInputs(fixture(t, { unresolvedLocalOverlays: [row] }));
-  assert.ok(!result.issues.some(row => row.code === 'MISSING_BUILD_INPUT' && row.path === path));
-  assert.ok(!result.issues.some(row => row.code === 'UNRESOLVED_LOCAL_SOURCE' && row.path === path));
-  assert.deepEqual(result.deferredInputGaps, [row]);
-  assert.ok(result.releasePackagingGaps.some(row => row.path === path));
+  assert.ok(result.issues.some(row => row.code === 'MISSING_BUILD_INPUT' && row.path === path));
+  assert.ok(result.issues.some(row => row.code === 'UNRESOLVED_LOCAL_SOURCE' && row.path === path));
+  assert.deepEqual(result.deferredInputGaps, []);
 });
 
-test('recorded package-target dependency evidence agrees with its release-only overlay role', t => {
+test('recorded package-target evidence accounts for the actual root compilation include', t => {
   const path = 'core/apps/desktop/scripts/package-target.ts';
   const recorded = JSON.parse(readFileSync(new URL('../../provenance/core-source-origins.json', import.meta.url), 'utf8'));
   const overlay = recorded.unresolvedLocalOverlays.find(row => row.path === path);
   const dependency = recorded.dependencyAudit.unresolvedRelativeImports.find(row => row.target === path);
   assert.ok(overlay && dependency, 'retain both original evidence records');
+  assert.match(readFileSync(new URL('../../core/tsconfig.host.json', import.meta.url), 'utf8'),
+    /"apps\/desktop\/scripts\/\*\*\/\*\.ts"/);
+  assert.equal(overlay.buildRole, 'BUILD_INPUT_MISSING');
+  assert.equal(dependency.classification, 'BUILD_INPUT_MISSING');
+  assert.equal(overlay.previousClassification.buildRole, 'RELEASE_PACKAGING_ONLY');
+  assert.equal(dependency.previousClassification.classification, 'RELEASE_PACKAGING_ONLY');
   const result = auditBuildInputs(fixture(t, {
     unresolvedLocalOverlays: [overlay],
     dependencyAudit: { unresolvedRelativeImports: [dependency] },
   }));
-  assert.ok(!result.issues.some(row => row.path === path), 'release-only tooling must not re-enter through dependencyAudit');
-  assert.ok(result.releasePackagingGaps.some(row => row.path === path));
+  assert.ok(result.issues.some(row => row.code === 'MISSING_DEPENDENCY_INPUT' && row.path === path));
+  assert.ok(result.issues.some(row => row.code === 'UNRESOLVED_LOCAL_SOURCE' && row.path === path));
 });
 
 function nativeMetadata(root, spec) {

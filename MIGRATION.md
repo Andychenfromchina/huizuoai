@@ -1,5 +1,49 @@
 # b84 repository migration
 
+## 21 Oct follow-up: second T5 intake is not yet accepted
+
+The second delivery (`T5-source-build-closure-20261020T113505Z`) has useful
+component evidence, but no final delivery manifest at this observation. Its
+session compiler reproduces the v5 base and its postcompile producer reproduces
+the selected terminal-retry runtime. The desktop cumulative source retains
+explicit ROOT configuration/default-off behavior. These inputs have **not**
+been imported: the delivery's compiler/resolver still reads historical build
+dependencies, and the desktop check adds `allowJs` while the canonical project
+does not. Removing that extra option reproduces two TS7016 diagnostics for the
+extension-setup and membership-native-channel JS imports. T5 has the exact
+review findings; its separate R65/R66 video-card work is not this delivery.
+
+Four additional, absent root configurations from the first sealed delivery
+were accepted as historical build inputs: workspace, Host aggregate, Client
+aggregate and tsdown configuration. Their hashes, original unresolved records
+and limited acceptance are retained in the existing provenance. No cumulative
+runtime file was overwritten or declared equivalent.
+
+Reading those actual aggregates corrected an earlier classification error:
+the root Host aggregate typechecks desktop scripts, repository scripts and
+website sources; the Client aggregate references test-support/client-runtime.
+Thus package-target, desktop-upload-plan, four test-support sources and
+website/docs remain compiler inputs even though no release, upload or docs
+operation is executed. Both provenance views now retain their superseded
+classification and make the missing input blocking. Do not repeat the prior
+"not executed means not compiled" inference.
+
+The complete driver now invokes the two single-level membership packages'
+existing builds in dependency order after the root build and before desktop
+and Resources assembly. They are deliberately excluded from the two-level
+tsdown workspace. `--fail-if-no-match` rejects an absent selection, and a
+compiler failure stops assembly. Driver tests prove dispatch/failure behavior,
+not successful membership compilation or equivalence to shipped dist.
+
+Current preflight: 3 missing entry inputs (desktop main, package-target and
+assembler), 117 unresolved local compiler-source entries, 65 missing relative
+dependencies, 1 session source/runtime conflict and 3 artifact-mapping gaps.
+These counts overlap. Further intake checks found missing membership package
+configuration/entry sources and two video-settings entry/declaration files;
+the known-overlay list is still not a complete missing-file census. The catalog
+generated source must be produced before compilation, not treated as an
+optional module. Full CI, M4 Runner, Gate 1 and Gate 2 remain unpassed.
+
 ## 20 Oct continuation: b85 install is not full source closure
 
 The installed application descriptor was re-read and matches the R63 installation
@@ -19,19 +63,21 @@ contains format v4 while the shipped host uses v5, exactly as recorded in
 imported into this b84 migration branch.
 
 The first continuation preflight reported 7 missing entry/configuration inputs
-and 116 unresolved compiler-source entries. A subsequent caller audit corrected
-one classification: `desktop/scripts/package-target.ts` is a release-packaging
-input, not part of the current `build` / `build:desktop` compilation. It remains
-an explicit release gap, not a resolved source. The actual first build step,
+and 116 unresolved compiler-source entries. An initial caller audit incorrectly
+excluded `desktop/scripts/package-target.ts` based on its release-only execution
+path. That conclusion is superseded by the actual aggregate typecheck evidence
+in the 21 Oct follow-up above; original receipts remain historical evidence,
+not the current classification. The actual first build step,
 `build:native-system --host-addon-only`, instead requires `flock.c` and a
 `prebuilds.json` matching the runner's OS, architecture and libc.
 
-Before receiving T5's new source delivery, the corrected preflight reports
+Before receiving T5's new source delivery, the then-recorded preflight reported
 7 missing inputs (including `flock.c`), 1 missing native-host declaration,
 115 unresolved compiler-source entries, 58 missing relative dependencies,
 1 source/runtime conflict and 3 incomplete artifact mappings. These categories
-overlap; they are not a unique missing-file total. The other 7 of the 122 known
-overlays are test/upload/release/generated-only gaps, retained in the report.
+overlap; they are not a unique missing-file total. It deferred 7 of the 122 known
+overlays as test/upload/release/generated-only gaps; six of those deferrals were
+subsequently corrected as described above.
 Required next inputs are the final-host-bound session v5 source and
 v4-to-v5 migration, desktop main cumulative source, compiler/package configuration
 and the portable generator/assembler mapping. Installing b85 does not supply

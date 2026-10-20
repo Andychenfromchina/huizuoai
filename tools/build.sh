@@ -11,6 +11,11 @@ fi
 node tools/build-preflight.mjs --report build/preflight.json
 pnpm --dir core install --frozen-lockfile
 pnpm --dir core run build
+# These single-level packages emit dist through their own tsc scripts; the
+# normal two-level tsdown workspace deliberately does not build them.
+# The adapter needs both Host/LLM declarations and the membership SDK output.
+pnpm --dir core --filter @horizon/harness-membership --fail-if-no-match run build
+pnpm --dir core --filter @baishang-ai/dsh-horizon-membership-rc2 --fail-if-no-match run build
 pnpm --dir core run build:desktop
 node tools/normalize-generated-paths.mjs --build-record
 node tools/assemble-resources.mjs

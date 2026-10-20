@@ -37276,6 +37276,126 @@
         "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
         "path": "vendor/timer/tsconfig.json"
       }
+    },
+    {
+      "path": "core/pnpm-workspace.yaml",
+      "bytes": 5258,
+      "sha256": "29ddf849061737e0a3ccfeab86e3664e6ab3c222908a342822bbad5b091de05d",
+      "origin": {
+        "kind": "t5-historical-build-configuration",
+        "delivery": "T5-source-build-inputs-20261020T095959Z",
+        "manifestSha256": "4ca32d2e767660b6d08dacc984ba8aba0cfd1d24c35abf47d65b5a83d89278e6",
+        "path": "sources/historical-inputs/core/pnpm-workspace.yaml",
+        "acceptance": "HISTORICAL_BUILD_INPUT_NOT_RUNTIME_EQUIVALENCE",
+        "consumer": "core/package.json build and build:desktop"
+      },
+      "previousUnresolved": {
+        "path": "core/pnpm-workspace.yaml",
+        "upstreamSha256": "39ab979fec4496d68219c6fb492fe828eb9035a33cf7d17478eac90d73cc691d",
+        "reason": "LOCAL_MODIFICATION_WITHOUT_FIXED_B84_SOURCE_BINDING",
+        "observed": [
+          {
+            "snapshot": "t5-desktop-candidate",
+            "sha256": "29ddf849061737e0a3ccfeab86e3664e6ab3c222908a342822bbad5b091de05d"
+          },
+          {
+            "snapshot": "login-fix-core",
+            "sha256": "29ddf849061737e0a3ccfeab86e3664e6ab3c222908a342822bbad5b091de05d"
+          }
+        ],
+        "package": "core-build",
+        "buildRole": "BUILD_INPUT_MISSING"
+      }
+    },
+    {
+      "path": "core/tsconfig.client.json",
+      "bytes": 7475,
+      "sha256": "87dbe7aa08563a720f6f12ae0d835cf5cb795ba57f7b01dd82f3daf3595be956",
+      "origin": {
+        "kind": "t5-historical-build-configuration",
+        "delivery": "T5-source-build-inputs-20261020T095959Z",
+        "manifestSha256": "4ca32d2e767660b6d08dacc984ba8aba0cfd1d24c35abf47d65b5a83d89278e6",
+        "path": "sources/historical-inputs/core/tsconfig.client.json",
+        "acceptance": "HISTORICAL_BUILD_INPUT_NOT_RUNTIME_EQUIVALENCE",
+        "consumer": "core/package.json build and build:desktop"
+      },
+      "previousUnresolved": {
+        "path": "core/tsconfig.client.json",
+        "upstreamSha256": "1afc01de1762a6a957d119591e1dc269a87f3c491691aabf546f154a040d83ee",
+        "reason": "LOCAL_MODIFICATION_WITHOUT_FIXED_B84_SOURCE_BINDING",
+        "observed": [
+          {
+            "snapshot": "t5-desktop-candidate",
+            "sha256": "87dbe7aa08563a720f6f12ae0d835cf5cb795ba57f7b01dd82f3daf3595be956"
+          },
+          {
+            "snapshot": "login-fix-core",
+            "sha256": "87dbe7aa08563a720f6f12ae0d835cf5cb795ba57f7b01dd82f3daf3595be956"
+          }
+        ],
+        "package": "core-build",
+        "buildRole": "BUILD_INPUT_MISSING"
+      }
+    },
+    {
+      "path": "core/tsconfig.host.json",
+      "bytes": 23596,
+      "sha256": "bc5486315e29640f42c402abedb5b762d1a0b0cd822ff59a123789fce7672138",
+      "origin": {
+        "kind": "t5-historical-build-configuration",
+        "delivery": "T5-source-build-inputs-20261020T095959Z",
+        "manifestSha256": "4ca32d2e767660b6d08dacc984ba8aba0cfd1d24c35abf47d65b5a83d89278e6",
+        "path": "sources/historical-inputs/core/tsconfig.host.json",
+        "acceptance": "HISTORICAL_BUILD_INPUT_NOT_RUNTIME_EQUIVALENCE",
+        "consumer": "core/package.json build and build:desktop"
+      },
+      "previousUnresolved": {
+        "path": "core/tsconfig.host.json",
+        "upstreamSha256": "c0cb623b4704661804214da63d0ffab1c5bb3e020dfe97baf4816d63379d74b8",
+        "reason": "LOCAL_MODIFICATION_WITHOUT_FIXED_B84_SOURCE_BINDING",
+        "observed": [
+          {
+            "snapshot": "t5-desktop-candidate",
+            "sha256": "bc5486315e29640f42c402abedb5b762d1a0b0cd822ff59a123789fce7672138"
+          },
+          {
+            "snapshot": "login-fix-core",
+            "sha256": "bc5486315e29640f42c402abedb5b762d1a0b0cd822ff59a123789fce7672138"
+          }
+        ],
+        "package": "core-build",
+        "buildRole": "BUILD_INPUT_MISSING"
+      }
+    },
+    {
+      "path": "core/tsdown.config.ts",
+      "bytes": 1800,
+      "sha256": "24e7a96ab9fb2bc1831cc007b53544fa585f69f89df4f604110a414067341427",
+      "origin": {
+        "kind": "t5-historical-build-configuration",
+        "delivery": "T5-source-build-inputs-20261020T095959Z",
+        "manifestSha256": "4ca32d2e767660b6d08dacc984ba8aba0cfd1d24c35abf47d65b5a83d89278e6",
+        "path": "sources/historical-inputs/core/tsdown.config.ts",
+        "acceptance": "HISTORICAL_BUILD_INPUT_NOT_RUNTIME_EQUIVALENCE",
+        "consumer": "core/package.json build and build:desktop"
+      },
+      "previousUnresolved": {
+        "path": "core/tsdown.config.ts",
+        "upstreamSha256": "af5cf6832716fce53f1443b9daa1f4434a8dd5ac90d9f8bf59aaae937b1904a4",
+        "reason": "LOCAL_MODIFICATION_WITHOUT_FIXED_B84_SOURCE_BINDING",
+        "observed": [
+          {
+            "snapshot": "t5-desktop-candidate",
+            "sha256": "24e7a96ab9fb2bc1831cc007b53544fa585f69f89df4f604110a414067341427"
+          },
+          {
+            "snapshot": "login-fix-core",
+            "sha256": "24e7a96ab9fb2bc1831cc007b53544fa585f69f89df4f604110a414067341427"
+          }
+        ],
+        "package": "core-build",
+        "buildRole": "BUILD_INPUT_MISSING"
+      }
     }
   ],
   "retainedExistingFrozenSources": [
@@ -37656,7 +37776,11 @@
         }
       ],
       "package": "apps/desktop",
-      "buildRole": "RELEASE_UPLOAD_ONLY"
+      "buildRole": "BUILD_INPUT_MISSING",
+      "classificationEvidence": "core/tsconfig.host.json includes apps/desktop/scripts/**/*.ts, scripts/**/*.ts and website/**/*.ts; build:lib:host typechecks this aggregate even when release/upload/docs are not executed.",
+      "previousClassification": {
+        "buildRole": "RELEASE_UPLOAD_ONLY"
+      }
     },
     {
       "path": "core/apps/desktop/scripts/electron-builder-config.mjs",
@@ -37707,8 +37831,12 @@
         }
       ],
       "package": "apps/desktop",
-      "buildRole": "RELEASE_PACKAGING_ONLY",
-      "classificationEvidence": "core/apps/desktop/package.json: build runs tsc -b and bundle; package-target.ts is consumed by prepare:package/package/check:package/upload, not tools/build.sh compilation"
+      "buildRole": "BUILD_INPUT_MISSING",
+      "classificationEvidence": "core/tsconfig.host.json includes apps/desktop/scripts/**/*.ts, scripts/**/*.ts and website/**/*.ts; build:lib:host typechecks this aggregate even when release/upload/docs are not executed.",
+      "previousClassification": {
+        "buildRole": "RELEASE_PACKAGING_ONLY",
+        "classificationEvidence": "core/apps/desktop/package.json: build runs tsc -b and bundle; package-target.ts is consumed by prepare:package/package/check:package/upload, not tools/build.sh compilation"
+      }
     },
     {
       "path": "core/apps/desktop/scripts/prepare-installed-update-runtime.ts",
@@ -39377,7 +39505,11 @@
         }
       ],
       "package": "packages/test-support/client-runtime",
-      "buildRole": "TEST_SUPPORT_ONLY"
+      "buildRole": "BUILD_INPUT_MISSING",
+      "classificationEvidence": "core/tsconfig.client.json references packages/test-support/client-runtime; its tsconfig includes src, whose assembly/index.ts and index.ts import these sources.",
+      "previousClassification": {
+        "buildRole": "TEST_SUPPORT_ONLY"
+      }
     },
     {
       "path": "core/packages/test-support/client-runtime/src/assembly/remote-default-responses.ts",
@@ -39394,7 +39526,11 @@
         }
       ],
       "package": "packages/test-support/client-runtime",
-      "buildRole": "TEST_SUPPORT_ONLY"
+      "buildRole": "BUILD_INPUT_MISSING",
+      "classificationEvidence": "core/tsconfig.client.json references packages/test-support/client-runtime; its tsconfig includes src, whose assembly/index.ts and index.ts import these sources.",
+      "previousClassification": {
+        "buildRole": "TEST_SUPPORT_ONLY"
+      }
     },
     {
       "path": "core/packages/test-support/client-runtime/src/sessions.ts",
@@ -39411,7 +39547,11 @@
         }
       ],
       "package": "packages/test-support/client-runtime",
-      "buildRole": "TEST_SUPPORT_ONLY"
+      "buildRole": "BUILD_INPUT_MISSING",
+      "classificationEvidence": "core/tsconfig.client.json references packages/test-support/client-runtime; its tsconfig includes src, whose assembly/index.ts and index.ts import these sources.",
+      "previousClassification": {
+        "buildRole": "TEST_SUPPORT_ONLY"
+      }
     },
     {
       "path": "core/packages/test-support/client-runtime/src/workspaces.ts",
@@ -39428,7 +39568,11 @@
         }
       ],
       "package": "packages/test-support/client-runtime",
-      "buildRole": "TEST_SUPPORT_ONLY"
+      "buildRole": "BUILD_INPUT_MISSING",
+      "classificationEvidence": "core/tsconfig.client.json references packages/test-support/client-runtime; its tsconfig includes src, whose assembly/index.ts and index.ts import these sources.",
+      "previousClassification": {
+        "buildRole": "TEST_SUPPORT_ONLY"
+      }
     },
     {
       "path": "core/packages/util/atomic-write/src/index.ts",
@@ -39513,74 +39657,6 @@
         }
       ],
       "package": "packages/web/web",
-      "buildRole": "BUILD_INPUT_MISSING"
-    },
-    {
-      "path": "core/pnpm-workspace.yaml",
-      "upstreamSha256": "39ab979fec4496d68219c6fb492fe828eb9035a33cf7d17478eac90d73cc691d",
-      "reason": "LOCAL_MODIFICATION_WITHOUT_FIXED_B84_SOURCE_BINDING",
-      "observed": [
-        {
-          "snapshot": "t5-desktop-candidate",
-          "sha256": "29ddf849061737e0a3ccfeab86e3664e6ab3c222908a342822bbad5b091de05d"
-        },
-        {
-          "snapshot": "login-fix-core",
-          "sha256": "29ddf849061737e0a3ccfeab86e3664e6ab3c222908a342822bbad5b091de05d"
-        }
-      ],
-      "package": "core-build",
-      "buildRole": "BUILD_INPUT_MISSING"
-    },
-    {
-      "path": "core/tsconfig.client.json",
-      "upstreamSha256": "1afc01de1762a6a957d119591e1dc269a87f3c491691aabf546f154a040d83ee",
-      "reason": "LOCAL_MODIFICATION_WITHOUT_FIXED_B84_SOURCE_BINDING",
-      "observed": [
-        {
-          "snapshot": "t5-desktop-candidate",
-          "sha256": "87dbe7aa08563a720f6f12ae0d835cf5cb795ba57f7b01dd82f3daf3595be956"
-        },
-        {
-          "snapshot": "login-fix-core",
-          "sha256": "87dbe7aa08563a720f6f12ae0d835cf5cb795ba57f7b01dd82f3daf3595be956"
-        }
-      ],
-      "package": "core-build",
-      "buildRole": "BUILD_INPUT_MISSING"
-    },
-    {
-      "path": "core/tsconfig.host.json",
-      "upstreamSha256": "c0cb623b4704661804214da63d0ffab1c5bb3e020dfe97baf4816d63379d74b8",
-      "reason": "LOCAL_MODIFICATION_WITHOUT_FIXED_B84_SOURCE_BINDING",
-      "observed": [
-        {
-          "snapshot": "t5-desktop-candidate",
-          "sha256": "bc5486315e29640f42c402abedb5b762d1a0b0cd822ff59a123789fce7672138"
-        },
-        {
-          "snapshot": "login-fix-core",
-          "sha256": "bc5486315e29640f42c402abedb5b762d1a0b0cd822ff59a123789fce7672138"
-        }
-      ],
-      "package": "core-build",
-      "buildRole": "BUILD_INPUT_MISSING"
-    },
-    {
-      "path": "core/tsdown.config.ts",
-      "upstreamSha256": "af5cf6832716fce53f1443b9daa1f4434a8dd5ac90d9f8bf59aaae937b1904a4",
-      "reason": "LOCAL_MODIFICATION_WITHOUT_FIXED_B84_SOURCE_BINDING",
-      "observed": [
-        {
-          "snapshot": "t5-desktop-candidate",
-          "sha256": "24e7a96ab9fb2bc1831cc007b53544fa585f69f89df4f604110a414067341427"
-        },
-        {
-          "snapshot": "login-fix-core",
-          "sha256": "24e7a96ab9fb2bc1831cc007b53544fa585f69f89df4f604110a414067341427"
-        }
-      ],
-      "package": "core-build",
       "buildRole": "BUILD_INPUT_MISSING"
     }
   ],
@@ -39800,11 +39876,15 @@
       },
       {
         "target": "core/apps/desktop/scripts/desktop-upload-plan.ts",
-        "classification": "RELEASE_UPLOAD_ONLY",
+        "classification": "BUILD_INPUT_MISSING",
         "importers": [
           "core/apps/desktop/scripts/desktop-upload-run.ts",
           "core/apps/desktop/scripts/upload-target.ts"
-        ]
+        ],
+        "classificationEvidence": "core/tsconfig.host.json includes apps/desktop/scripts/**/*.ts, scripts/**/*.ts and website/**/*.ts; build:lib:host typechecks this aggregate even when release/upload/docs are not executed.",
+        "previousClassification": {
+          "classification": "RELEASE_UPLOAD_ONLY"
+        }
       },
       {
         "target": "core/apps/desktop/scripts/electron-builder-config.mjs",
@@ -39816,11 +39896,15 @@
       },
       {
         "target": "core/apps/desktop/scripts/package-target.ts",
-        "classification": "RELEASE_PACKAGING_ONLY",
+        "classification": "BUILD_INPUT_MISSING",
         "importers": [
           "core/apps/desktop/scripts/installed-update-packaging.ts",
           "core/apps/desktop/scripts/upload-target.ts"
-        ]
+        ],
+        "classificationEvidence": "core/tsconfig.host.json includes apps/desktop/scripts/**/*.ts, scripts/**/*.ts and website/**/*.ts; build:lib:host typechecks this aggregate even when release/upload/docs are not executed.",
+        "previousClassification": {
+          "classification": "RELEASE_PACKAGING_ONLY"
+        }
       },
       {
         "target": "core/apps/desktop/scripts/prepare-installed-update-runtime.ts",
@@ -40317,39 +40401,59 @@
       },
       {
         "target": "core/packages/test-support/client-runtime/src/assembly/bundle-roster.ts",
-        "classification": "TEST_SUPPORT_ONLY",
+        "classification": "BUILD_INPUT_MISSING",
         "importers": [
           "core/packages/test-support/client-runtime/src/assembly/index.ts"
-        ]
+        ],
+        "classificationEvidence": "core/tsconfig.client.json references packages/test-support/client-runtime; its tsconfig includes src, whose assembly/index.ts and index.ts import these sources.",
+        "previousClassification": {
+          "classification": "TEST_SUPPORT_ONLY"
+        }
       },
       {
         "target": "core/packages/test-support/client-runtime/src/assembly/remote-default-responses.ts",
-        "classification": "TEST_SUPPORT_ONLY",
+        "classification": "BUILD_INPUT_MISSING",
         "importers": [
           "core/packages/test-support/client-runtime/src/assembly/index.ts",
           "core/packages/test-support/client-runtime/src/assembly/vitest.ts"
-        ]
+        ],
+        "classificationEvidence": "core/tsconfig.client.json references packages/test-support/client-runtime; its tsconfig includes src, whose assembly/index.ts and index.ts import these sources.",
+        "previousClassification": {
+          "classification": "TEST_SUPPORT_ONLY"
+        }
       },
       {
         "target": "core/packages/test-support/client-runtime/src/sessions.ts",
-        "classification": "TEST_SUPPORT_ONLY",
+        "classification": "BUILD_INPUT_MISSING",
         "importers": [
           "core/packages/test-support/client-runtime/src/index.ts"
-        ]
+        ],
+        "classificationEvidence": "core/tsconfig.client.json references packages/test-support/client-runtime; its tsconfig includes src, whose assembly/index.ts and index.ts import these sources.",
+        "previousClassification": {
+          "classification": "TEST_SUPPORT_ONLY"
+        }
       },
       {
         "target": "core/packages/test-support/client-runtime/src/workspaces.ts",
-        "classification": "TEST_SUPPORT_ONLY",
+        "classification": "BUILD_INPUT_MISSING",
         "importers": [
           "core/packages/test-support/client-runtime/src/index.ts"
-        ]
+        ],
+        "classificationEvidence": "core/tsconfig.client.json references packages/test-support/client-runtime; its tsconfig includes src, whose assembly/index.ts and index.ts import these sources.",
+        "previousClassification": {
+          "classification": "TEST_SUPPORT_ONLY"
+        }
       },
       {
         "target": "core/website/docs.ts",
-        "classification": "DOCUMENTATION_ONLY",
+        "classification": "BUILD_INPUT_MISSING",
         "importers": [
           "core/scripts/project-doc-site.ts"
-        ]
+        ],
+        "classificationEvidence": "core/tsconfig.host.json includes apps/desktop/scripts/**/*.ts, scripts/**/*.ts and website/**/*.ts; build:lib:host typechecks this aggregate even when release/upload/docs are not executed.",
+        "previousClassification": {
+          "classification": "DOCUMENTATION_ONLY"
+        }
       }
     ],
     "generatedCatalogProbe": {

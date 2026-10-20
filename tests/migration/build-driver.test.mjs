@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-function run(t, preflightExit) {
+function run(t, preflightExit, failCommand = '') {
   const root = mkdtempSync(join(tmpdir(), 'huizuo-build-driver-'));
   t.after(() => rmSync(root, { recursive: true }));
   mkdirSync(join(root, 'tools'));
@@ -15,12 +15,13 @@ function run(t, preflightExit) {
     writeFileSync(join(root, 'bin', command), `#!/bin/sh
 printf '%s %s\\n' '${command}' "$*" >> "$BUILD_TEST_LOG"
 if [ "$1" = 'tools/build-preflight.mjs' ]; then exit "$PREFLIGHT_TEST_EXIT"; fi
+if [ "$*" = "$FAIL_BUILD_COMMAND" ]; then exit 7; fi
 `, { mode: 0o755 });
   }
   const log = join(root, 'invocations');
   const result = spawnSync('/bin/bash', ['tools/build.sh'], {
     cwd: root, encoding: 'utf8',
-    env: { PATH: `${join(root, 'bin')}:/usr/bin:/bin`, BUILD_TEST_LOG: log, PREFLIGHT_TEST_EXIT: String(preflightExit) },
+    env: { PATH: `${join(root, 'bin')}:/usr/bin:/bin`, BUILD_TEST_LOG: log, PREFLIGHT_TEST_EXIT: String(preflightExit), FAIL_BUILD_COMMAND: failCommand },
   });
   return { result, calls: readFileSync(log, 'utf8').trim().split('\n') };
 }
@@ -38,8 +39,20 @@ test('driver includes desktop compilation before resource assembly (command disp
     'node tools/build-preflight.mjs --report build/preflight.json',
     'pnpm --dir core install --frozen-lockfile',
     'pnpm --dir core run build',
+    'pnpm --dir core --filter @horizon/harness-membership --fail-if-no-match run build',
+    'pnpm --dir core --filter @baishang-ai/dsh-horizon-membership-rc2 --fail-if-no-match run build',
     'pnpm --dir core run build:desktop',
     'node tools/normalize-generated-paths.mjs --build-record',
     'node tools/assemble-resources.mjs',
   ]);
 });
+
+for (const memberPackage of ['@horizon/harness-membership', '@baishang-ai/dsh-horizon-membership-rc2']) {
+  test(`failed ${memberPackage} compilation prevents desktop and assembly (command dispatch only)`, t => {
+    const command = `--dir core --filter ${memberPackage} --fail-if-no-match run build`;
+    const { result, calls } = run(t, 0, command);
+    assert.equal(result.status, 7);
+    assert.equal(calls.at(-1), `pnpm ${command}`);
+    assert.ok(!calls.some(call => call.includes('build:desktop') || call.includes('assemble-resources')));
+  });
+}

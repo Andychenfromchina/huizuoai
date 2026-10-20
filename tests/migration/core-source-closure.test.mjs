@@ -9,6 +9,31 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const ledger = path.join(root, 'provenance/core-source-origins.json');
 const sha256 = (body) => createHash('sha256').update(body).digest('hex');
 
+const reviewedBuildConfigs = {
+  'core/pnpm-workspace.yaml': '29ddf849061737e0a3ccfeab86e3664e6ab3c222908a342822bbad5b091de05d',
+  'core/tsconfig.host.json': 'bc5486315e29640f42c402abedb5b762d1a0b0cd822ff59a123789fce7672138',
+  'core/tsconfig.client.json': '87dbe7aa08563a720f6f12ae0d835cf5cb795ba57f7b01dd82f3daf3595be956',
+  'core/tsdown.config.ts': '24e7a96ab9fb2bc1831cc007b53544fa585f69f89df4f604110a414067341427',
+};
+
+test('reviewed build configurations retain their historical source evidence without claiming runtime equivalence', () => {
+  const manifest = JSON.parse(fs.readFileSync(ledger, 'utf8'));
+  for (const [name, digest] of Object.entries(reviewedBuildConfigs)) {
+    const row = manifest.files.find(row => row.path === name);
+    assert.ok(row, `missing reviewed build configuration: ${name}`);
+    assert.equal(sha256(fs.readFileSync(path.join(root, name))), digest);
+    assert.equal(row.origin.kind, 't5-historical-build-configuration');
+    assert.equal(row.origin.acceptance, 'HISTORICAL_BUILD_INPUT_NOT_RUNTIME_EQUIVALENCE');
+    assert.equal(row.origin.path, `sources/historical-inputs/${name}`);
+    assert.equal(row.previousUnresolved.path, name);
+    assert.equal(row.previousUnresolved.reason, 'LOCAL_MODIFICATION_WITHOUT_FIXED_B84_SOURCE_BINDING');
+    assert.ok(row.previousUnresolved.observed.some(item => item.sha256 === digest));
+    assert.ok(!manifest.unresolvedLocalOverlays.some(item => item.path === name));
+  }
+  assert.equal(manifest.fullBuildVerified, false);
+  assert.equal(manifest.exactB84RebuildVerified, false);
+});
+
 test('recovered core inputs have exact bytes and repository-relative evidence', () => {
   const manifest = JSON.parse(fs.readFileSync(ledger, 'utf8'));
   assert.equal(manifest.upstreamCommit, '477b4f420553e8a52c2fbccc464d7561b239c443');
@@ -55,6 +80,12 @@ test('recovered core inputs have exact bytes and repository-relative evidence', 
       assert.match(row.origin.outputSha256, /^[a-f0-9]{64}$/);
       assert.ok(row.origin.outputPath.startsWith('baishang-entry/core/'));
       assert.ok(typeof row.origin.sourceKey === 'string');
+    } else if (row.origin.kind === 't5-historical-build-configuration') {
+      assert.equal(row.origin.delivery, 'T5-source-build-inputs-20261020T095959Z');
+      assert.equal(row.origin.manifestSha256, '4ca32d2e767660b6d08dacc984ba8aba0cfd1d24c35abf47d65b5a83d89278e6');
+      assert.ok(Object.hasOwn(reviewedBuildConfigs, row.path), 'only four reviewed build configuration paths');
+      assert.equal(row.sha256, reviewedBuildConfigs[row.path]);
+      assert.equal(row.origin.consumer, 'core/package.json build and build:desktop');
     } else if (row.origin.kind === 't5-source-input-delivery') {
       assert.equal(row.origin.delivery, 'T5-source-build-inputs-20261020T095959Z');
       assert.equal(row.origin.manifestSha256, '4ca32d2e767660b6d08dacc984ba8aba0cfd1d24c35abf47d65b5a83d89278e6');

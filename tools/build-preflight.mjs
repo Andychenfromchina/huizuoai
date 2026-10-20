@@ -10,10 +10,9 @@ const required = [
   'core/scripts/build.ts', 'core/tsconfig.base.json', 'core/tsconfig.host.json',
   'core/tsconfig.client.json', 'core/tsdown.config.ts',
   'core/packages/client/tsdown.client.ts', 'core/native/system/scripts/build.ts',
-  'core/apps/desktop/src/main.ts',
+  'core/apps/desktop/src/main.ts', 'core/apps/desktop/scripts/package-target.ts',
   'profile-templates/profile-cordis.patch.yml', 'tools/assemble-resources.mjs',
 ];
-const releaseOnly = ['core/apps/desktop/scripts/package-target.ts'];
 const runtimeIds = ['node-runtime', 'core-dependencies', 'asr-runtime', 'ffmpeg-ffprobe', 'runtime-dependencies'];
 const sha = body => createHash('sha256').update(body).digest('hex');
 const regular = name => { try { return lstatSync(name).isFile() && !lstatSync(name).isSymbolicLink(); } catch { return false; } };
@@ -81,7 +80,9 @@ export function auditBuildInputs(root) {
     }
   }
   for (const row of overlays) {
-    if (['TEST_SUPPORT_ONLY', 'RELEASE_UPLOAD_ONLY', 'RELEASE_PACKAGING_ONLY', 'GENERATED_SOURCE_REQUIRES_SELECTION_CONTRACT'].includes(row?.buildRole)) {
+    // Root aggregates also typecheck script and test-support sources. A file's
+    // release/test purpose alone does not make it optional to compilation.
+    if (row?.buildRole === 'GENERATED_SOURCE_REQUIRES_SELECTION_CONTRACT') {
       deferredInputGaps.push(row);
       continue;
     }
@@ -118,8 +119,6 @@ export function auditBuildInputs(root) {
     recoveredSourcesChecked: files.length,
     remainingVerification: Array.isArray(sources.remaining) ? sources.remaining : [],
     deferredInputGaps,
-    releasePackagingGaps: releaseOnly.filter(path => !regular(resolve(root, path)))
-      .map(path => ({ path, buildRole: 'RELEASE_PACKAGING_ONLY' })),
     note: 'Unresolved local overlays are a known subset, not a complete missing-file census. No compiler, model, application, or platform was launched.',
     issues,
   };
