@@ -6,7 +6,7 @@
   "horizontal_mode": "full-bleed",
   "renderer": {
     "path": "../assets/render_covers.py",
-    "sha256": "e619295f31e7b29842ddc2c54eb57a77a35daae9200b21b370591cc42b8447e3"
+    "sha256": "42bd9edb1f934b3da8c0ac781ef3bc7e58f860f187624377a9aa44c22e846952"
   },
   "fonts": {
     "title": {

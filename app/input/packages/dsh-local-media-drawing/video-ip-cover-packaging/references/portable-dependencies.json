@@ -8,7 +8,7 @@
       "id": "canonical_renderer",
       "source": "video-settings-r1 author candidate; classic algorithm retained from the frozen ordinary renderer",
       "installed_path": "assets/render_covers.py",
-      "sha256": "fc53421cf963c9c3a086ac4605aa01546460274783e8499251c05cee32afc8f3",
+      "sha256": "a73aae2ed14c554f91307787e4fe0da5cca525d7258aad5bbda515277251f465",
       "license": "WORKSPACE_SOURCE_NO_INDEPENDENT_OPEN_SOURCE_LICENSE_DECLARED",
       "target_system_bundled": false,
       "included": true
@@ -17,7 +17,7 @@
       "id": "fixed_style",
       "installed_path": "references/default-cover-style.json",
       "source_sha256": "0e721ca927f905b06b5e3fec5f956391de76e54db6fb59f286cde7431511cc52",
-      "installed_sha256": "88bf6ca8e9daa56ceac17391930f062e14e0a1578385b37f831335927a8feb2e",
+      "installed_sha256": "c3b33872493453ded620c01e72cf5e2d69cf07308e236de967f0f2bd5709f1e8",
       "license": "WORKSPACE_CONFIGURATION",
       "included": true
     },

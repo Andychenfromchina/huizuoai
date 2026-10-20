@@ -1,5 +1,7 @@
 import hashlib
 import json
+import os
+import shutil
 import sqlite3
 import subprocess
 import tempfile
@@ -8,7 +10,7 @@ from pathlib import Path
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "inspect_publish_ledgers_readonly.mjs"
-NODE = Path("/Users/andy/.local/node-v24.19.0-npm12.0.2/bin/node")
+NODE = Path(os.environ.get("HUIZUO_LEGACY_NODE") or shutil.which("node") or "/missing-test-node")
 
 
 def digest(path: Path) -> str:

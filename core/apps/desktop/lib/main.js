@@ -14360,7 +14360,11 @@ async function main() {
 		},
 		{ type: "separator" }
 	] : [];
-	const rootAcceptance = createRootAcceptanceNativeActions(dialog, () => backend.host?.rootProcess, "/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/ROOT-fast-closure-intake-20260927-r1/P0-NORMAL-QA-20260930-r1/G4-CONTROLLED-QUESTION-ATTEMPT-r1.json", () => darwin && !strictLocalAcceptance && !quitting && !shuttingDown);
+	// Explicit deployment configuration must retain the original attempt receipt on recovery.
+	// No generated filename or user-data fallback may create fresh dispatch authority.
+	const rootAcceptanceAttemptPath = process.env.HUIZUO_ROOT_ACCEPTANCE_ATTEMPT_PATH;
+	const rootAcceptanceConfigured = trustedPath(rootAcceptanceAttemptPath);
+	const rootAcceptance = createRootAcceptanceNativeActions(dialog, () => backend.host?.rootProcess, rootAcceptanceAttemptPath, () => rootAcceptanceConfigured && darwin && !strictLocalAcceptance && !quitting && !shuttingDown);
 	const rootFailure = async (error) => {
 		await dialog.showMessageBox({
 			type: "error",
@@ -14370,7 +14374,7 @@ async function main() {
 			buttons: ["关闭"]
 		}).catch(() => void 0);
 	};
-	const rootAcceptanceItems = darwin && !strictLocalAcceptance ? [{
+	const rootAcceptanceItems = rootAcceptanceConfigured && darwin && !strictLocalAcceptance ? [{
 		label: "ROOT 受控问答",
 		submenu: [{
 			label: "装入本次受控问答意图",

@@ -55,21 +55,23 @@ Host 会在执行前后复核校验器和源 JSON 哈希，并逐项重新解析
 
 DSH `dsh-tools 0.1.1-rc.2` 的工具注册只接受其有限 JSON Schema 子集，不支持 `type` 数组、`anyOf`、`pattern` 或数值上下界关键词。可空字段改为互斥 `oneOf`；视频编号仅使用 `null`、精确四字段历史对象、精确六字段成片对象三支，避免分支重叠。日期有效性、64 位 SHA、时长上下界、序号上下界及编号与序号一致性继续由固定 Python 校验器和工具执行前的 `validVideoIdentity` 强制检查，不因声明兼容而放宽。新增测试使用已安装的真实 `ToolRuntime.register` 与 `validateJsonSchemaValue`，在隔离注册层验收，不操作生产 Host。本版本仅本地候选，不代表冷同步已完成。
 
-插件只位于本目录，不修改 DSH 全局 `node_modules`。安装到 web profile：
+以下为历史 web profile 手工装载说明，不是当前桌面包的自动升级入口。先明确仓库与实际 DSH 用户目录，不修改全局 `node_modules`：
 
 ```bash
-cd /Users/andy/.dsh/profiles/web
-npm install --save file:/Users/andy/Documents/AI新媒体员工-DSH/extensions/baishang-delivery-results
+: "${HUIZUO_REPO:?请指定本仓库的绝对路径}"
+: "${DSH_HOME:?请指定实际 DSH 用户目录}"
+cd "$DSH_HOME/profiles/web"
+npm install --save "file:$HUIZUO_REPO/app/input/packages/dsh-delivery-results"
 ```
 
-在 `/Users/andy/.dsh/profiles/web/cordis.patch.yml` 的 `insert` 列表加入以下配置。示例 SHA 对应 2026-08-18 当前工作区校验器；只要校验器内容变化，插件就会 fail closed，必须人工复核后更新 SHA：
+在该 profile 的 `cordis.patch.yml` 的 `insert` 列表加入配置。下面的校验器路径必须替换为实际工作区中的绝对路径；示例 SHA 仅对应 2026-08-18 的历史校验器，不代表当前发行。只要内容变化，插件就会 fail closed，必须复核后更新 SHA；不得仅更新 SHA 绕过验证：
 
 ```yaml
 - id: baishang-delivery-results
   name: '@baishang-ai/dsh-delivery-results'
   inject: [tools, webServer]
   config:
-    validatorPath: /Users/andy/Documents/AI新媒体员工-DSH/.dsh/skills/new-media-delivery-report/scripts/render_delivery_report.py
+    validatorPath: <absolute-workspace>/.dsh/skills/new-media-delivery-report/scripts/render_delivery_report.py
     validatorSha256: 560bee463950e4821fd90af16f579d5957cc81f335ba79acbcd51dc6f7e00ac7
     pythonPath: /usr/bin/python3
 ```
@@ -93,7 +95,7 @@ Host 在可用时通过 `sessionProjections` 注册 `baishangDeliveryResults` �
 ## 验证
 
 ```bash
-cd /Users/andy/Documents/AI新媒体员工-DSH/extensions/baishang-delivery-results
+cd "$HUIZUO_REPO/app/input/packages/dsh-delivery-results"
 npm run check
 npm test
 npm pack --dry-run

@@ -61,15 +61,15 @@ class ToolRegistryTest(unittest.TestCase):
             [
                 {
                     "path": "../../video-ip-continuity/scripts/build_fresh_ready_integrity.py",
-                    "sha256": "ce412795e0369fb225cdc14de2d6397995a6a26a331ec30404a5a5fa26770422",
+                    "sha256": "139b4be91f6b5935cd0b36bc22051d226272c0aca570444452c2d979c0c68fb9",
                 },
                 {
                     "path": "../../video-ip-continuity/scripts/validate_fresh_publish_target.py",
-                    "sha256": "8263644e7e449b112295315d98c582588ae2788bcfa5f7d22a7741fb5e6ae71f",
+                    "sha256": "265fe67c12cd9f5d00854315bc6a876af8be6cf823c790a2478600838d6c7b43",
                 },
                 {
                     "path": "../../video-ip-continuity/scripts/register_fresh_publish_target.py",
-                    "sha256": "c2a4295ae0dd898a0788137bd55932af9eba969ab560ca860208f3c185646ad9",
+                    "sha256": "b27b49fef2cbdc40e80d511d9956ffcec0eee51fa6142d1f5f68409bd7f606ac",
                 },
                 {
                     "path": "../../video-ip-continuity/scripts/register_publish_target.py",
@@ -85,8 +85,9 @@ class ToolRegistryTest(unittest.TestCase):
             result["python_user_site_runtime_lock"],
             {
                 "path": "../../video-ip-ai-generation/references/python-user-site-lock.v1.json",
-                "sha256": "da30b28189ee864849db8971b6f76cb2f0b74d22bf15e24bf2bbfa5e75ce74a1",
+                "sha256": "0ebeafdf3462c36d8dce7a55a4d2c4e683bf816586b014a5696ebb3ec02802d9",
                 "schema_version": "python-user-site-lock.v1",
+                "root": "~/Library/Python/3.9/lib/python/site-packages",
                 "tree_sha256": "4216b2f18dc8fd25100a194d9e7a20bd0a6fab2ea1fae459a3f7062ce1770c72",
                 "file_count": 21738,
                 "total_size_bytes": 841668534,
@@ -342,7 +343,10 @@ class ToolRegistryTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             data = json.loads(REGISTRY.read_text(encoding="utf-8"))
             changed = copy.deepcopy(data)
-            paid = next(tool for tool in changed["tools"] if tool["status"] == "approval_gated_paid" and not tool["id"].startswith("ark."))
+            paid = next(tool for tool in changed["tools"] if tool["id"] == "seedream.scene.generate")
+            self.assertEqual(paid["status"], "quarantined")
+            # Exercise the paid-exposure rejection even though the imported external adapter is quarantined.
+            paid["status"] = "approval_gated_paid"
             paid["direct_execution_exposed"] = True
             path = Path(temp) / "registry.json"
             path.write_text(json.dumps(changed), encoding="utf-8")

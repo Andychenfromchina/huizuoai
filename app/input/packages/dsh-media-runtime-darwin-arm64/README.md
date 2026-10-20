@@ -17,3 +17,12 @@ Native binaries are LINKER_ADHOC_ONLY. ROOT formal signing changes bytes; refres
 runtime-manifest, binding and cumulative descriptor after signing.
 Retain the fixed original native source/dependency archive and this native-audio-build-materials.tar.gz
 supplement as pinned in build/recipe-audio-spec.json. Independent reproducible rebuild NOT_RUN.
+
+Repository migration: `historical-builds/` and `historical-build-home` in the
+manifest, recipes and notices are relative labels for the original build inputs,
+not installed paths or a new executable recipe. The original owner-local prefix
+has been removed; archive names, source hashes, binary hashes and license text
+are unchanged. Rebuilding those native inputs still requires the referenced
+source companions. Do not resolve these labels against the current working
+directory or silently use another FFmpeg. The package resolver reads only its
+fixed package directory and verifies the migrated manifest with `binding.mjs`.

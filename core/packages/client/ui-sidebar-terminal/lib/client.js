@@ -7,7 +7,7 @@ window.__ModuleLoader__.load({
 		let _deepseek_ai_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
 		let react_jsx_runtime = require("react/jsx-runtime");
 		let react = require("react");
-		//#region \0dsh-css:/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-rc2-fixed-source-acquisition-r1/product-source-preparation-r1/unified-product-candidate-r1/core/packages/client/ui-sidebar-terminal/src/client/TerminalGuide.module.css.mjs
+		//#region \0dsh-css:packages/client/ui-sidebar-terminal/src/client/TerminalGuide.module.css.mjs
 		const css$1 = ".lH-6Wq_entry{box-sizing:border-box;border:.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsl-guide-entry-radius);background:var(--dsw-alias-bg-layer-1);align-items:center;gap:14px;width:100%;min-height:56px;padding:14px 20px;display:flex;position:relative;overflow:hidden}.lH-6Wq_main{border-radius:0;width:100%;height:100%;position:absolute;inset:0}.lH-6Wq_main:focus-visible{outline-offset:-2px}.lH-6Wq_icon{width:26px;height:26px;color:var(--dsw-alias-label-secondary);pointer-events:none;flex:none;justify-content:center;align-items:center;display:flex;position:relative}.lH-6Wq_text{pointer-events:none;flex-direction:column;flex:1;gap:3px;min-width:0;display:flex;position:relative}.lH-6Wq_titleRow{align-items:center;gap:4px;min-width:0;display:flex}.lH-6Wq_title{color:var(--dsw-alias-label-primary);white-space:nowrap;text-overflow:ellipsis;font-size:14px;line-height:1.4;overflow:hidden}.lH-6Wq_description{color:var(--dsw-alias-label-tertiary);white-space:nowrap;text-overflow:ellipsis;font-size:11px;line-height:1.4;overflow:hidden}.lH-6Wq_trigger{border-radius:4px;flex:none;width:20px;height:20px;padding:0}.lH-6Wq_trigger svg{width:14px;height:14px;color:var(--dsw-alias-label-tertiary)}.lH-6Wq_menu{pointer-events:auto;flex:none;display:flex}.lH-6Wq_shortcut{pointer-events:none;position:relative}";
 		const tagId$1 = "@deepseek-ai/dsh-client-ui-sidebar-terminal/TerminalGuide.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId$1) + "]") === null) {
@@ -199,7 +199,7 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region \0dsh-css:/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-rc2-fixed-source-acquisition-r1/product-source-preparation-r1/unified-product-candidate-r1/core/packages/client/ui-sidebar-terminal/src/client/TerminalTitle.module.css.mjs
+		//#region \0dsh-css:packages/client/ui-sidebar-terminal/src/client/TerminalTitle.module.css.mjs
 		const css = ".A1CGsa_title{text-overflow:ellipsis;white-space:nowrap;min-width:0;overflow:hidden}.A1CGsa_name{width:120px;min-width:48px;max-width:100%;color:inherit;font:inherit;background:var(--dsw-alias-bg-l1);border:.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-sm);outline:none;padding:0 4px}";
 		const tagId = "@deepseek-ai/dsh-client-ui-sidebar-terminal/TerminalTitle.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId) + "]") === null) {

@@ -91,20 +91,33 @@ POLICY_SHA256 = "6220cbbf4f901b573379e9e6a70758bee6a096830bab79da9fe02154d8b5f34
 SOURCE_MASTER_REPLAY_TIMEOUT_SECONDS = 16200
 PYTHON_PATH = Path("/usr/bin/python3")
 PYTHON_SHA256 = "b8763cf250e607a778bb4603cecb5b90338814d0a3dfcba0d57b1de242f610e9"
-FFMPEG_PATH = Path("/Users/andy/Documents/kimi/workspace/tools/ffmpeg")
+def configured_legacy_tool(name: str) -> Path | None:
+    value = os.environ.get(name)
+    if value is None:
+        return None
+    if not value or "\0" in value or not Path(value).is_absolute():
+        raise ValueError(f"{name} must be an explicit absolute path to the frozen legacy tool")
+    return Path(value)
+
+
+FFMPEG_PATH = configured_legacy_tool("HUIZUO_LEGACY_FFMPEG")
 FFMPEG_SHA256 = "77d2c853f431318d55ec02676d9b2f185ebfdddb9f7677a251fbe453affe025a"
-FFPROBE_PATH = Path("/Users/andy/Documents/kimi/workspace/tools/ffprobe")
+FFPROBE_PATH = configured_legacy_tool("HUIZUO_LEGACY_FFPROBE")
+NODE_PATH = configured_legacy_tool("HUIZUO_LEGACY_NODE")
+DSH_HOME = Path(os.environ.get("DSH_HOME", Path.home() / ".dsh"))
+if not DSH_HOME.is_absolute():
+    raise ValueError("DSH_HOME must be absolute")
 FFPROBE_SHA256 = "babf170e86bd6b0b2fefee5fa56f57721b0acb98ad2794b095d8030b02857dfe"
 AUDIO_PCM_LINEAGE_METHOD = "PCM_S16LE_MONO_16000_SHA256_V1"
 MEDIA_PROBE_TIMEOUT_SECONDS = 30
 MEDIA_PCM_TIMEOUT_SECONDS = 120
 VISUAL_VALIDATOR_SHA256 = "d8a86f7f49a3ce875a3138a74bc424fccb1e6d988770a09b660098bda1604346"
-PYTHON_SITE_LOCK_SHA256 = "da30b28189ee864849db8971b6f76cb2f0b74d22bf15e24bf2bbfa5e75ce74a1"
+PYTHON_SITE_LOCK_SHA256 = "0ebeafdf3462c36d8dce7a55a4d2c4e683bf816586b014a5696ebb3ec02802d9"
 SOURCE_MASTER_REPLAY_CLOSURE = (
     ("validate_source_master.py", "cb0eee4afdf90a8b008819df251ac85572f7b9c5dfc673ecaaefc365369c9130"),
     ("validate_source_evidence_bundle.py", "4003d240f491d38423bcf1cc5212a45bb44704a409621a7dca1d7623bc2c053e"),
-    ("collect_source_qc_evidence.py", "66531d3459b5f28eb762f6309e3e16c93c09954114d732cf732eb28a9b704cc3"),
-    ("source_qc_evidence_contract.py", "bff656cba05fd2023ad6984edcbef9b838dc142e31d12458b4b564ef4703fbb3"),
+    ("collect_source_qc_evidence.py", "5cd0b9a9a4e550d764f8a36f1ef76d2b4c6f2f615b3fb2881f4cd029cfcc1100"),
+    ("source_qc_evidence_contract.py", "4adf1662132fa55c62308e734b685cccf30cd0a3dbd95f67813f40ae72fea57b"),
     ("apple_vision_ocr.swift", "00a1fb87e9986bf92b780383498121bd6d1bb94cf4f6add374171e6bab889496"),
     ("compile_text_free_prompt.py", "5bb46e8b67f8ae2a6e4e8fe8086617926c0b1ad3450d9cb42270f00d17a7882f"),
 )
@@ -148,6 +161,9 @@ def pinned_regular_file(
     executable: bool = False,
 ) -> Path | None:
     """Pin one canonical regular file and its complete non-symlink parent chain."""
+    if path is None:
+        errors.append(f"{label}: configure HUIZUO_LEGACY_FFMPEG/HUIZUO_LEGACY_FFPROBE with the frozen tools; no runtime fallback")
+        return None
     try:
         absolute = path.absolute()
         canonical = path.resolve(strict=True)
@@ -228,6 +244,9 @@ def _minimal_subprocess_env() -> dict[str, str]:
         "LC_ALL": "en_US.UTF-8",
         "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
         "TMPDIR": str(canonical),
+        "DSH_HOME": str(DSH_HOME),
+        **{key: str(tool) for key, tool in (("HUIZUO_LEGACY_FFMPEG", FFMPEG_PATH),
+            ("HUIZUO_LEGACY_FFPROBE", FFPROBE_PATH), ("HUIZUO_LEGACY_NODE", NODE_PATH)) if tool is not None},
     }
 
 

@@ -169,7 +169,7 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region \0dsh-css:/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-rc2-fixed-source-acquisition-r1/product-source-preparation-r1/unified-product-candidate-r1/core/packages/session-query/session-log-export/src/client/HeaderAction.module.css.mjs
+		//#region \0dsh-css:packages/session-query/session-log-export/src/client/HeaderAction.module.css.mjs
 		const css = ".MpgYpW_moreButton{width:28px;color:var(--dsw-alias-label-secondary);flex:none;padding:0}.MpgYpW_moreButton svg{width:15px;height:15px}";
 		const tagId = "@deepseek-ai/dsh-session-log-export/HeaderAction.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId) + "]") === null) {

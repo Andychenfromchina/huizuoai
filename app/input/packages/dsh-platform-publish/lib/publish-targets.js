@@ -34,26 +34,25 @@ export const LOCAL_EDIT_READY_WIRE_PROOF_SCHEMA =
   "baishang-platform-local-edit-ready-proof.v1";
 export const FRESH_READY_REPLAY_TIMEOUT_MS = 16_200_000;
 export const FRESH_READY_AUTHORITY_CLOSURE = Object.freeze([
-  Object.freeze({ path: ".dsh/skills/video-ip-continuity/scripts/validate_fresh_publish_target.py", sha256: "685a012e197540a0e462b853d70f4fa3f87c393917f704f2a1c468cf2abd6d28" }),
+  Object.freeze({ path: ".dsh/skills/video-ip-continuity/scripts/validate_fresh_publish_target.py", sha256: "265fe67c12cd9f5d00854315bc6a876af8be6cf823c790a2478600838d6c7b43" }),
   Object.freeze({ path: ".dsh/skills/video-ip-continuity/scripts/register_publish_target.py", sha256: "feef0a578aa333fc65f8a01f0a1f65d57ef7f04a369d30343ea810429f74fa03" }),
   Object.freeze({ path: ".dsh/skills/video-ip-continuity/scripts/resolve_publish_target.py", sha256: "b5fc59b635e545101bdb8a0c9a1a4dcc92e67ff92704a6f103c50add31dd939d" }),
   Object.freeze({ path: ".dsh/skills/video-ip-continuity/scripts/inspect_publish_ledgers_readonly.mjs", sha256: "e4f5b3c31aeb2feb074a906c721f871fe14d294a285e5e3f3b66dd97b54ba0fe" }),
-  Object.freeze({ path: ".dsh/skills/new-media-content-qc/scripts/validate_manifest.py", sha256: "9cf25e909cb687666b84847ffb4aa298e1618626873970acfeed654c87b716bd" }),
+  Object.freeze({ path: ".dsh/skills/new-media-content-qc/scripts/validate_manifest.py", sha256: "289feaa7cfe77c992252d48e6d58feec1691f01a034d7d73018826cd163736f2" }),
   Object.freeze({ path: ".dsh/skills/new-media-visual-intelligence/scripts/validate_visual_evidence.py", sha256: "d8a86f7f49a3ce875a3138a74bc424fccb1e6d988770a09b660098bda1604346" }),
-  Object.freeze({ path: ".dsh/skills/tri-platform-publish-gate/scripts/tri_platform_preflight.py", sha256: "c7370b028d3c6a41b1c020435d54d887e624f559abecae8aea0213c65aba4512" }),
+  Object.freeze({ path: ".dsh/skills/tri-platform-publish-gate/scripts/tri_platform_preflight.py", sha256: "86c81d1f882dd97a666344a41aeca19dea7ba4a50789f0431923e49b2ab2ff34" }),
   Object.freeze({ path: ".dsh/skills/video-ip-ai-generation/scripts/validate_source_master.py", sha256: "cb0eee4afdf90a8b008819df251ac85572f7b9c5dfc673ecaaefc365369c9130" }),
   Object.freeze({ path: ".dsh/skills/video-ip-ai-generation/scripts/validate_source_evidence_bundle.py", sha256: "4003d240f491d38423bcf1cc5212a45bb44704a409621a7dca1d7623bc2c053e" }),
-  Object.freeze({ path: ".dsh/skills/video-ip-ai-generation/scripts/collect_source_qc_evidence.py", sha256: "66531d3459b5f28eb762f6309e3e16c93c09954114d732cf732eb28a9b704cc3" }),
-  Object.freeze({ path: ".dsh/skills/video-ip-ai-generation/scripts/source_qc_evidence_contract.py", sha256: "bff656cba05fd2023ad6984edcbef9b838dc142e31d12458b4b564ef4703fbb3" }),
+  Object.freeze({ path: ".dsh/skills/video-ip-ai-generation/scripts/collect_source_qc_evidence.py", sha256: "5cd0b9a9a4e550d764f8a36f1ef76d2b4c6f2f615b3fb2881f4cd029cfcc1100" }),
+  Object.freeze({ path: ".dsh/skills/video-ip-ai-generation/scripts/source_qc_evidence_contract.py", sha256: "4adf1662132fa55c62308e734b685cccf30cd0a3dbd95f67813f40ae72fea57b" }),
   Object.freeze({ path: ".dsh/skills/video-ip-ai-generation/scripts/apple_vision_ocr.swift", sha256: "00a1fb87e9986bf92b780383498121bd6d1bb94cf4f6add374171e6bab889496" }),
   Object.freeze({ path: ".dsh/skills/video-ip-ai-generation/scripts/compile_text_free_prompt.py", sha256: "5bb46e8b67f8ae2a6e4e8fe8086617926c0b1ad3450d9cb42270f00d17a7882f" }),
   Object.freeze({
     path: ".dsh/skills/video-ip-ai-generation/references/python-user-site-lock.v1.json",
-    sha256: "da30b28189ee864849db8971b6f76cb2f0b74d22bf15e24bf2bbfa5e75ce74a1",
+    sha256: "0ebeafdf3462c36d8dce7a55a4d2c4e683bf816586b014a5696ebb3ec02802d9",
     schema_version: "python-user-site-lock.v1",
-    // The user site-packages of the system Python 3.9, derived from the home folder
-    // (no developer path in the package). The tree pin below still decides.
-    root: join(homedir(), "Library", "Python", "3.9", "lib", "python", "site-packages"),
+    // Exact logical root in the portable lock; Python verifies the expanded tree.
+    root: "~/Library/Python/3.9/lib/python/site-packages",
     tree_sha256: "4216b2f18dc8fd25100a194d9e7a20bd0a6fab2ea1fae459a3f7062ce1770c72",
     file_count: 21738,
     total_size_bytes: 841668534
@@ -78,11 +77,18 @@ const SANDBOX_EXEC_SHA256 = FRESH_READY_SYSTEM_AUTHORITY[1].sha256;
 const REPLAY_TEMP_PREFIX = "baishang-platform-publish-replay-";
 const REPLAY_TEMP_PARENT = "/private/tmp";
 // Ledgers the read-only replay inspects. Set by the plugin at startup from Host
-// config (configurePublishTargetPaths); the defaults derive from the home folder.
-const DEFAULT_PUBLISH_HOST_STATE_ROOT = join(homedir(), ".dsh", "host-state", "baishang-platform-publish");
+// config (configurePublishTargetPaths). Legacy tools are explicitly provided by
+// the Host environment at module load, never a tool/request payload or PATH search.
+const LEGACY_REPLAY_HOST_PATHS = Object.freeze({
+  DSH_HOME: process.env.DSH_HOME ?? join(homedir(), ".dsh"),
+  HUIZUO_LEGACY_FFMPEG: process.env.HUIZUO_LEGACY_FFMPEG,
+  HUIZUO_LEGACY_FFPROBE: process.env.HUIZUO_LEGACY_FFPROBE,
+  HUIZUO_LEGACY_NODE: process.env.HUIZUO_LEGACY_NODE
+});
+const DEFAULT_PUBLISH_HOST_STATE_ROOT = join(LEGACY_REPLAY_HOST_PATHS.DSH_HOME, "host-state", "baishang-platform-publish");
 const LEDGER_FILE_NAME = ".baishang-platform-publish.sqlite";
 let PUBLISH_LEDGER_PATH = join(DEFAULT_PUBLISH_HOST_STATE_ROOT, LEDGER_FILE_NAME);
-let RIGHTS_AUTHORITY_LEDGER_PATH = join(homedir(), ".dsh", "host-state", "baishang-ark-generation", "rights-authority.sqlite");
+let RIGHTS_AUTHORITY_LEDGER_PATH = join(LEGACY_REPLAY_HOST_PATHS.DSH_HOME, "host-state", "baishang-ark-generation", "rights-authority.sqlite");
 
 /**
  * Bind the replay's ledger paths to this Host's configuration.
@@ -390,11 +396,26 @@ export function freshReadyReplayEnvironment(tempRoot) {
   // independently ignores PYTHON* variables; this exact allowlist removes
   // them before Python, Swift, ffmpeg, Whisper or a nested validator starts.
   freshReadySandboxProfile(tempRoot);
+  for (const [name, value] of Object.entries(LEGACY_REPLAY_HOST_PATHS)) {
+    if (typeof value !== "string" || value.includes("\0") || !isAbsolute(value) || resolve(value) !== value) {
+      throw new PlatformBridgeError("FRESH_READY_LEGACY_CONFIG_INVALID", `${name}必须显式绑定规范绝对路径`, 500);
+    }
+  }
+  const legacyState = join(LEGACY_REPLAY_HOST_PATHS.DSH_HOME, "host-state");
+  if (PUBLISH_LEDGER_PATH !== join(legacyState, "baishang-platform-publish", LEDGER_FILE_NAME) ||
+      RIGHTS_AUTHORITY_LEDGER_PATH !== join(legacyState, "baishang-ark-generation", "rights-authority.sqlite")) {
+    throw new PlatformBridgeError(
+      "FRESH_READY_LEGACY_STATE_LAYOUT_UNSUPPORTED",
+      "legacy fresh-ready账本布局与当前Host绑定不一致；拒绝读取另一组账本",
+      500
+    );
+  }
   return Object.freeze({
     LANG: "en_US.UTF-8",
     LC_ALL: "en_US.UTF-8",
     PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
-    TMPDIR: tempRoot
+    TMPDIR: tempRoot,
+    ...LEGACY_REPLAY_HOST_PATHS
   });
 }
 
@@ -540,7 +561,7 @@ async function verifyPinnedPythonSiteTree(authority, workspace, tempRoot) {
   }
   if (!isRecord(result) || Object.keys(result).length !== PYTHON_SITE_RESULT_KEYS.length ||
       PYTHON_SITE_RESULT_KEYS.some((key) => !Object.hasOwn(result, key)) ||
-      result.path !== PYTHON_SITE_LOCK_BINDING.root ||
+      result.path !== join(homedir(), "Library", "Python", "3.9", "lib", "python", "site-packages") ||
       result.tree_sha256 !== PYTHON_SITE_LOCK_BINDING.tree_sha256 ||
       result.file_count !== PYTHON_SITE_LOCK_BINDING.file_count ||
       result.total_size_bytes !== PYTHON_SITE_LOCK_BINDING.total_size_bytes ||

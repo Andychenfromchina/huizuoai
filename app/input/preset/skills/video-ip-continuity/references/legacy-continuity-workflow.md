@@ -4,7 +4,7 @@
 
 ## 历史包恢复步骤
 
-1. 读取 `/Users/andy/Documents/AI新媒体员工-DSH/memory/video-ip/INDEX.md` 和 `source-of-truth.json`，再按任务加载其中直接相关的 1–2 个记忆文件。
+1. 在当前任务明确绑定的工作区读取 `memory/video-ip/INDEX.md` 和同目录的 `source-of-truth.json`，再按任务加载其中直接相关的 1–2 个记忆文件。工作区未明确时停止，不搜索其他用户目录替代。
 2. 运行：
 
    `python3 .dsh/skills/video-ip-continuity/scripts/snapshot_pipeline_state.py --output memory/video-ip/current-state.json`

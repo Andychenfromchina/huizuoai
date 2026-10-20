@@ -1499,8 +1499,8 @@ class FreshIntegrityBuilderTest(unittest.TestCase):
     def test_real_held_registrar_hermetic_refusal_rolls_back_without_production_ledger_access(self):
         production_ledgers = [
             REPOSITORY / "approved" / ".ark-generation-consumption.sqlite",
-            Path("/Users/andy/.dsh/host-state/baishang-ark-generation/rights-authority.sqlite"),
-            Path("/Users/andy/.dsh/host-state/baishang-platform-publish/.baishang-platform-publish.sqlite"),
+            MODULE.FRESH.RIGHTS_AUTHORITY_LEDGER_PATH,
+            MODULE.FRESH.PUBLISH_LEDGER_PATH,
         ]
         protected = [
             Path(str(main) + suffix)
@@ -1565,8 +1565,8 @@ class FreshIntegrityBuilderTest(unittest.TestCase):
         real_index = REPOSITORY / "memory" / "video-ip" / "publish-targets" / "index.jsonl"
         ledger_mains = [
             REPOSITORY / "approved" / ".ark-generation-consumption.sqlite",
-            Path("/Users/andy/.dsh/host-state/baishang-ark-generation/rights-authority.sqlite"),
-            Path("/Users/andy/.dsh/host-state/baishang-platform-publish/.baishang-platform-publish.sqlite"),
+            MODULE.FRESH.RIGHTS_AUTHORITY_LEDGER_PATH,
+            MODULE.FRESH.PUBLISH_LEDGER_PATH,
         ]
         content_protected = [
             real_index,
@@ -1682,12 +1682,8 @@ class FreshIntegrityBuilderTest(unittest.TestCase):
         )
         source_index = REPOSITORY / "memory" / "video-ip" / "publish-targets" / "index.jsonl"
         generation_ledger = REPOSITORY / "approved" / ".ark-generation-consumption.sqlite"
-        rights_ledger = Path(
-            "/Users/andy/.dsh/host-state/baishang-ark-generation/rights-authority.sqlite"
-        )
-        publish_ledger = Path(
-            "/Users/andy/.dsh/host-state/baishang-platform-publish/.baishang-platform-publish.sqlite"
-        )
+        rights_ledger = MODULE.FRESH.RIGHTS_AUTHORITY_LEDGER_PATH
+        publish_ledger = MODULE.FRESH.PUBLISH_LEDGER_PATH
         ledger_mains = [generation_ledger, rights_ledger, publish_ledger]
         protected = [
             source_index,

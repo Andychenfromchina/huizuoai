@@ -41,18 +41,28 @@ R8_REASON = "UPLOAD_UNCERTAIN_TERMINAL"
 EXPECTED_MODEL = "doubao-seedance-2-0-260128"
 SEEDANCE20_UNIT_PRICE_CNY_PER_MILLION_TOKENS = 46
 SEEDANCE20_LOCAL_AUTHORIZATION_THRESHOLD_CNY = 16
-PUBLISH_LEDGER_PATH = Path(
-    "/Users/andy/.dsh/host-state/baishang-platform-publish/.baishang-platform-publish.sqlite"
-)
+DSH_HOME = Path(os.environ.get("DSH_HOME", Path.home() / ".dsh"))
+if not DSH_HOME.is_absolute():
+    raise ValueError("DSH_HOME must be absolute")
+PUBLISH_LEDGER_PATH = DSH_HOME / "host-state/baishang-platform-publish/.baishang-platform-publish.sqlite"
 GENERATION_LEDGER_RELATIVE = Path("approved/.ark-generation-consumption.sqlite")
-RIGHTS_AUTHORITY_LEDGER_PATH = Path(
-    "/Users/andy/.dsh/host-state/baishang-ark-generation/rights-authority.sqlite"
-)
-FFMPEG_PATH = Path("/Users/andy/Documents/kimi/workspace/tools/ffmpeg")
+RIGHTS_AUTHORITY_LEDGER_PATH = DSH_HOME / "host-state/baishang-ark-generation/rights-authority.sqlite"
+
+
+def configured_legacy_tool(name: str) -> Path | None:
+    value = os.environ.get(name)
+    if value is None:
+        return None
+    if not value or "\0" in value or not Path(value).is_absolute():
+        raise ValueError(f"{name} must be an explicit absolute path to the frozen legacy tool")
+    return Path(value)
+
+
+FFMPEG_PATH = configured_legacy_tool("HUIZUO_LEGACY_FFMPEG")
 FFMPEG_SHA256 = "77d2c853f431318d55ec02676d9b2f185ebfdddb9f7677a251fbe453affe025a"
-FFPROBE_PATH = Path("/Users/andy/Documents/kimi/workspace/tools/ffprobe")
+FFPROBE_PATH = configured_legacy_tool("HUIZUO_LEGACY_FFPROBE")
 FFPROBE_SHA256 = "babf170e86bd6b0b2fefee5fa56f57721b0acb98ad2794b095d8030b02857dfe"
-NODE_PATH = Path("/Users/andy/.local/node-v24.19.0-npm12.0.2/bin/node")
+NODE_PATH = configured_legacy_tool("HUIZUO_LEGACY_NODE")
 NODE_SHA256 = "27db838bb204ef7c21df2931f5656e4c8fb32e6e947f363a402b49714d32b5b1"
 LEDGER_HELPER_SHA256 = "e4f5b3c31aeb2feb074a906c721f871fe14d294a285e5e3f3b66dd97b54ba0fe"
 TERMINAL_HELPER_SHA256 = "feef0a578aa333fc65f8a01f0a1f65d57ef7f04a369d30343ea810429f74fa03"
@@ -123,12 +133,12 @@ VIDEO_POLICY_SCHEMA = "baishang-video-production-policy.v1"
 VIDEO_POLICY_VERSION = "1.0.0"
 AUDIO_PCM_LINEAGE_METHOD = "PCM_S16LE_MONO_16000_SHA256_V1"
 SOURCE_MASTER_REPLAY_TIMEOUT_SECONDS = 16200
-CONTENT_VALIDATOR_SHA256 = "9cf25e909cb687666b84847ffb4aa298e1618626873970acfeed654c87b716bd"
-TRI_GATE_VALIDATOR_SHA256 = "bdb81654df8260916afa4ea7495cd6a5387e8d8d1f783dd0943dac3e952d315b"
+CONTENT_VALIDATOR_SHA256 = "289feaa7cfe77c992252d48e6d58feec1691f01a034d7d73018826cd163736f2"
+TRI_GATE_VALIDATOR_SHA256 = "86c81d1f882dd97a666344a41aeca19dea7ba4a50789f0431923e49b2ab2ff34"
 SOURCE_MASTER_VALIDATOR_SHA256 = "cb0eee4afdf90a8b008819df251ac85572f7b9c5dfc673ecaaefc365369c9130"
 SOURCE_EVIDENCE_VALIDATOR_SHA256 = "4003d240f491d38423bcf1cc5212a45bb44704a409621a7dca1d7623bc2c053e"
-SOURCE_EVIDENCE_COLLECTOR_SHA256 = "66531d3459b5f28eb762f6309e3e16c93c09954114d732cf732eb28a9b704cc3"
-SOURCE_EVIDENCE_CONTRACT_SHA256 = "bff656cba05fd2023ad6984edcbef9b838dc142e31d12458b4b564ef4703fbb3"
+SOURCE_EVIDENCE_COLLECTOR_SHA256 = "5cd0b9a9a4e550d764f8a36f1ef76d2b4c6f2f615b3fb2881f4cd029cfcc1100"
+SOURCE_EVIDENCE_CONTRACT_SHA256 = "4adf1662132fa55c62308e734b685cccf30cd0a3dbd95f67813f40ae72fea57b"
 VISION_HELPER_PATH = (
     Path(__file__).resolve().parents[2]
     / "video-ip-ai-generation/scripts/apple_vision_ocr.swift"
@@ -2831,6 +2841,8 @@ def _assert_pinned_regular_fd_stable(
 
 def _assert_pinned_python_runtime(deadline: float | None = None) -> None:
     """Reject PATH/launcher/runtime drift before any candidate or ledger read."""
+    if any(tool is None for tool in (FFMPEG_PATH, FFPROBE_PATH, NODE_PATH)):
+        raise FreshTargetError("LEGACY_TOOLCHAIN_CONFIGURATION_REQUIRED: configure HUIZUO_LEGACY_FFMPEG, HUIZUO_LEGACY_FFPROBE and HUIZUO_LEGACY_NODE; frozen SHA pins still apply")
     if deadline is None:
         deadline = (
             float(_ACTIVE_TOOL_GUARDIAN["deadline"])
@@ -2925,6 +2937,9 @@ def _minimal_subprocess_env() -> dict[str, str]:
         "LC_ALL": "en_US.UTF-8",
         "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
         "TMPDIR": str(canonical),
+        "DSH_HOME": str(DSH_HOME),
+        **{key: str(tool) for key, tool in (("HUIZUO_LEGACY_FFMPEG", FFMPEG_PATH),
+            ("HUIZUO_LEGACY_FFPROBE", FFPROBE_PATH), ("HUIZUO_LEGACY_NODE", NODE_PATH)) if tool is not None},
     }
 
 
@@ -6678,8 +6693,11 @@ def _governed_child_environment(value: Any) -> dict[str, str]:
         raise FreshTargetError("authority subprocess locale drift")
     allowed_paths = {
         expected["PATH"],
-        f"{FFMPEG_PATH.parent}:/usr/bin:/bin:/usr/sbin:/sbin",
+        (f"{FFMPEG_PATH.parent}:" if FFMPEG_PATH is not None else "") + "/usr/bin:/bin:/usr/sbin:/sbin",
     }
+    for key in ("DSH_HOME", "HUIZUO_LEGACY_FFMPEG", "HUIZUO_LEGACY_FFPROBE", "HUIZUO_LEGACY_NODE"):
+        if value.get(key) != expected.get(key):
+            raise FreshTargetError("authority subprocess runtime location drift")
     if value.get("PATH") not in allowed_paths:
         raise FreshTargetError("authority subprocess PATH drift")
     raw_tmp = value.get("TMPDIR")

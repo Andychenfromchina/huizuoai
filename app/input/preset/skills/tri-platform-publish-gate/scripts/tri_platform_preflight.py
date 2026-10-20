@@ -127,8 +127,8 @@ LOCAL_MAX_STATE = "PACKAGED_WITH_WAIVER / PUBLISH_BLOCKED"
 KNOWN_DEFECTS_MAX_STATE = "PACKAGED_WITH_WAIVER / PUBLISH_APPROVAL_REQUIRED"
 PYTHON_PATH = Path("/usr/bin/python3")
 PYTHON_SHA256 = "b8763cf250e607a778bb4603cecb5b90338814d0a3dfcba0d57b1de242f610e9"
-PYTHON_SITE_CONTRACT_SHA256 = "bff656cba05fd2023ad6984edcbef9b838dc142e31d12458b4b564ef4703fbb3"
-PYTHON_SITE_LOCK_SHA256 = "da30b28189ee864849db8971b6f76cb2f0b74d22bf15e24bf2bbfa5e75ce74a1"
+PYTHON_SITE_CONTRACT_SHA256 = "4adf1662132fa55c62308e734b685cccf30cd0a3dbd95f67813f40ae72fea57b"
+PYTHON_SITE_LOCK_SHA256 = "0ebeafdf3462c36d8dce7a55a4d2c4e683bf816586b014a5696ebb3ec02802d9"
 # Resolved at run time from the home folder (no developer path ships); the pinned
 # site lock still has to name this exact root, so another layout fails closed.
 PYTHON_SITE_ROOT = str(Path.home() / "Library" / "Python" / "3.9" / "lib" / "python" / "site-packages")
@@ -1017,7 +1017,7 @@ def _yaml_package_lock(verifier, site_lock):
         raise RuntimeError("PYTHON_RUNTIME_AUTHORITY_DRIFT: pinned PyYAML files missing")
     return {
         "schema_version": "python-user-site-lock.v1",
-        "root": str(Path(site_lock["root"]) / "yaml"),
+        "root": str(Path(site_lock["root"]).expanduser() / "yaml"),
         "file_count": len(files),
         "total_size_bytes": sum(record["size_bytes"] for record in files),
         "tree_sha256": verifier.sha256_bytes(verifier.canonical_bytes(files)),
@@ -1046,7 +1046,10 @@ def _bootstrap_verified_yaml_runtime():
     verifier = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(verifier)
     site_lock = json.loads(lock.read_text(encoding="utf-8"), object_pairs_hook=reject_duplicate_keys)
-    if site_lock.get("root") != PYTHON_SITE_ROOT:
+    declared_root = site_lock.get("root")
+    if declared_root == "~/Library/Python/3.9/lib/python/site-packages":
+        declared_root = PYTHON_SITE_ROOT
+    if declared_root != PYTHON_SITE_ROOT:
         raise RuntimeError("PYTHON_RUNTIME_AUTHORITY_DRIFT: runtime root mismatch")
     yaml_lock = _yaml_package_lock(verifier, site_lock)
     yaml_root = Path(yaml_lock["root"])

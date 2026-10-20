@@ -30,6 +30,7 @@ if str(_PINNED_SCRIPT_DIR) not in sys.path:
 
 from compile_text_free_prompt import FIXED_POLICY_BLOCK, REQUIRED_MARKERS, contains_positive_text_intent
 from source_qc_evidence_contract import (
+    configured_legacy_tool,
     ALIGNMENT_METHOD,
     FFMPEG,
     FFMPEG_SHA256,
@@ -97,7 +98,11 @@ CONTRACT_SCRIPT = SCRIPT_DIR / "source_qc_evidence_contract.py"
 VISION_HELPER = SCRIPT_DIR / "apple_vision_ocr.swift"
 PYTHON_SITE_LOCK = SCRIPT_DIR.parent / "references" / PYTHON_SITE_LOCK_FILENAME
 TRUSTED_TEMP_PARENT = Path("/private/tmp")
-FIXED_SUBPROCESS_PATH = f"{FFMPEG.parent}:/usr/bin:/bin:/usr/sbin:/sbin"
+FIXED_SUBPROCESS_PATH = (f"{FFMPEG.parent}:" if FFMPEG is not None else "") + "/usr/bin:/bin:/usr/sbin:/sbin"
+NODE_PATH = configured_legacy_tool("HUIZUO_LEGACY_NODE")
+DSH_HOME = Path(os.environ.get("DSH_HOME", Path.home() / ".dsh"))
+if not DSH_HOME.is_absolute():
+    raise ValueError("DSH_HOME must be absolute")
 ACTIVE_OUTPUT_DIR: Path | None = None
 
 
@@ -178,6 +183,8 @@ def resolve_input(
 
 
 def verify_file(path: Path, expected_sha256: str, label: str, expected_size: int | None = None) -> None:
+    if path is None:
+        raise ProducerError("TOOLCHAIN_CONFIGURATION_REQUIRED", f"{label}: configure HUIZUO_LEGACY_FFMPEG/HUIZUO_LEGACY_FFPROBE with the frozen tools; no bundled-runtime substitution")
     try:
         resolved = path.resolve(strict=True)
     except OSError as exc:
@@ -218,7 +225,11 @@ def run_offline(
             "TMPDIR": str(runtime_temp),
             "LANG": "en_US.UTF-8",
             "LC_ALL": "en_US.UTF-8",
+            "DSH_HOME": str(DSH_HOME),
         }
+        for key, tool in (("HUIZUO_LEGACY_FFMPEG", FFMPEG), ("HUIZUO_LEGACY_FFPROBE", FFPROBE), ("HUIZUO_LEGACY_NODE", NODE_PATH)):
+            if tool is not None:
+                minimal_env[key] = str(tool)
         return subprocess.run(
             wrapped,
             cwd=str(cwd) if cwd else None,
@@ -258,6 +269,8 @@ def isolated_python_command(
 
 
 def verify_toolchain() -> dict[str, Any]:
+    if FFMPEG is None or FFPROBE is None:
+        raise ProducerError("TOOLCHAIN_CONFIGURATION_REQUIRED", "Set explicit HUIZUO_LEGACY_FFMPEG and HUIZUO_LEGACY_FFPROBE paths to the frozen legacy bytes; current runtime substitution is not accepted")
     verify_file(SANDBOX_EXEC, SANDBOX_EXEC_SHA256, "sandbox-exec")
     verify_file(FFMPEG, FFMPEG_SHA256, "ffmpeg")
     verify_file(FFPROBE, FFPROBE_SHA256, "ffprobe")

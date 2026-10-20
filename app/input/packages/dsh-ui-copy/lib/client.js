@@ -18,7 +18,7 @@ window.__ModuleLoader__.load({
       zh: Object.freeze({
         title: "本地素材",
         description: "设置新媒体员工保存和查找本地素材的根目录。不会自动创建、上传或发布文件。",
-        placeholder: "/Users/名称/Documents/百商本地素材",
+        placeholder: "请输入本地素材文件夹的绝对路径",
         save: "保存",
         modify: "修改",
         saving: "保存中…",
@@ -31,7 +31,7 @@ window.__ModuleLoader__.load({
       en: Object.freeze({
         title: "Local materials",
         description: "Set the root folder where the new-media employee saves and finds local materials. This never creates, uploads, or publishes files automatically.",
-        placeholder: "/Users/name/Documents/Baishang-Materials",
+        placeholder: "Enter the absolute path to your local materials folder",
         save: "Save",
         modify: "Modify",
         saving: "Saving…",

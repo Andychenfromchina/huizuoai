@@ -24,7 +24,9 @@ UI Copy 0.2.23。由员工统一发行生成，卡片、技能、子代理与插
 
 ## UI Copy 0.2.19-rc.1.main-auth：一次性 Host 内部本机认证交接
 
-保留 0.2.18 的前端与 Settings 扩展安装流程，员工角标仍为 0.8.143。本候选仅新增默认关闭的部署验收交接：非 memoryOnly、非 Agent 的全局 Host 同时配置原 `poststartAcceptance:{enabled:true,transactionId,exactSessionId}` 和 `poststartAuthHandoff:{enabled:true}` 后，在真实 Connection / WebServer 就绪、loader settled 后读取固定 `reports/main-auth-redeploy-20260908/auth/requests/<transactionId>.json`。普通使用不读请求、不打开 CDP、不改变浏览器认证。
+保留 0.2.18 的前端与 Settings 扩展安装流程，员工角标仍为 0.8.143。本候选仅新增默认关闭的部署验收交接：非 memoryOnly、非 Agent 的全局 Host 同时配置原 `poststartAcceptance:{enabled:true,transactionId,exactSessionId}` 和 `poststartAuthHandoff:{enabled:true}` 后，在真实 Connection / WebServer 就绪、loader settled 后读取固定 `<DSH_HOME>/host-state/poststart-auth/requests/<transactionId>.json`。`DSH_HOME` 未设置时使用当前用户的 `~/.dsh`；路径由 Host 的 `poststartPaths()` 决定，不能由请求 JSON 改写。普通使用不读请求、不打开 CDP、不改变浏览器认证。
+
+**仓库迁移边界：** 上述为本分支消费者的路径。旧版外部 `auth-root.mjs` 仍写入历史 `reports/main-auth-redeploy-20260908/auth/requests`，尚未纳入并迁移到本仓库；生产者必须与消费者绑定同一个 DSH 根目录后才能联调。本次不自动搬移或重放旧请求，不代表认证交接、安装升级或真实 Host 验收通过。
 
 Root 在原生产锁下、启动新 Host 前创建精确 blank target，将 compact JSON 请求以 0600/O_EXCL/fsync 写入上述 0700 私有目录。请求精确字段：`schema=baishang-main-auth-request.v1, transactionId, sessionId, candidateSha256, lockProof, browser:{webSocketUrl,processId,targetId,browserContextId,frameId}`。沿用原五分钟 lock proof；Host 前后重读固定锁与请求 CAS，验证 owner 存活。生产仅接受本机 Host 3080 和原 CDP 9333；browser WebSocket UUID、真实 browser PID、target/context、空白主 frame 均精确绑定，禁止候选查找或回退。
 
@@ -78,7 +80,7 @@ lock = {
 }
 ```
 
-nonce 与所有 SHA 为 64 位小写 hex；ownerPid/ownerUid 为安全整数。stat 九字段为真实 `{bigint:true}` 采样值的十进制字符串，不能经 Number 丢精度；mode 为 `33152`（常规 0600），nlink 为 `1`。锁文本为既有 native seam 的排序键、两空格 JSON 加末尾换行。Host 只读固定 `/Users/andy/.dsh/locks/baishang-production-cold-sync.lock`，以 O_NOFOLLOW/NONBLOCK + 有界读取及前后 fd/path stat/SHA/字段 CAS 交叉校验，校验父目录无符号链接。第一次有效锁与 candidate 关联在本次挂载内固定，后续不能换 nonce/文件/候选。
+nonce 与所有 SHA 为 64 位小写 hex；ownerPid/ownerUid 为安全整数。stat 九字段为真实 `{bigint:true}` 采样值的十进制字符串，不能经 Number 丢精度；mode 为 `33152`（常规 0600），nlink 为 `1`。锁文本为既有 native seam 的排序键、两空格 JSON 加末尾换行。Host 只读固定 `<DSH_HOME>/locks/baishang-production-cold-sync.lock`，以 O_NOFOLLOW/NONBLOCK + 有界读取及前后 fd/path stat/SHA/字段 CAS 交叉校验，校验父目录无符号链接。第一次有效锁与 candidate 关联在本次挂载内固定，后续不能换 nonce/文件/候选。
 
 总技术须在持有原实际 operational lock 时采样并传 proof，且在整个 handler/清理完全结束前持续持锁，前后调用原 `native.lifecycle.assertLock`。Host 的 `FILE_CAS_ONLY_NOT_SHARED_HANDLE` 看不到 root closure 中 retained/uncertain 状态，不冒称共享 handle 或 PID 生存证明。锁证明不是静态包/plan 内容，避免 plan 哈希自依赖。
 

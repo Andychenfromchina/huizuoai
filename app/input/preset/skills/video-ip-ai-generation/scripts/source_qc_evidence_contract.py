@@ -39,10 +39,20 @@ SANDBOX_EXEC = Path("/usr/bin/sandbox-exec")
 SANDBOX_EXEC_SHA256 = "abc5bb136d6b5cce8fa85d789f78e3326c51ca60cae637b2064adfb67a1dcd9a"
 SANDBOX_PROFILE = "(version 1)(allow default)(deny network*)"
 
-FFMPEG = Path("/Users/andy/Documents/kimi/workspace/tools/ffmpeg")
+def configured_legacy_tool(name: str) -> Path | None:
+    """Explicit Host/operator configuration, not PATH discovery; byte pins stay fixed."""
+    value = os.environ.get(name)
+    if value is None:
+        return None
+    if not value or "\0" in value or not Path(value).is_absolute():
+        raise ValueError(f"{name} must be an explicit absolute path to the frozen legacy tool")
+    return Path(value)
+
+
+FFMPEG = configured_legacy_tool("HUIZUO_LEGACY_FFMPEG")
 FFMPEG_SHA256 = "77d2c853f431318d55ec02676d9b2f185ebfdddb9f7677a251fbe453affe025a"
 FFMPEG_VERSION = "8.0"
-FFPROBE = Path("/Users/andy/Documents/kimi/workspace/tools/ffprobe")
+FFPROBE = configured_legacy_tool("HUIZUO_LEGACY_FFPROBE")
 FFPROBE_SHA256 = "babf170e86bd6b0b2fefee5fa56f57721b0acb98ad2794b095d8030b02857dfe"
 FFPROBE_VERSION = "8.0"
 
@@ -53,9 +63,9 @@ PYTHON = Path("/usr/bin/python3")
 PYTHON_SHA256 = "b8763cf250e607a778bb4603cecb5b90338814d0a3dfcba0d57b1de242f610e9"
 PYTHON_RUNTIME = Path("/Library/Developer/CommandLineTools/usr/bin/python3")
 PYTHON_RUNTIME_SHA256 = "4b42b1a117605cafc8607b67b0892a609c2cd125012dd56288abeed8c89cdfb1"
-PYTHON_SITE_ROOT = Path("/Users/andy/Library/Python/3.9/lib/python/site-packages")
+PYTHON_SITE_ROOT = Path.home() / "Library/Python/3.9/lib/python/site-packages"
 PYTHON_SITE_LOCK_FILENAME = "python-user-site-lock.v1.json"
-PYTHON_SITE_LOCK_SHA256 = "da30b28189ee864849db8971b6f76cb2f0b74d22bf15e24bf2bbfa5e75ce74a1"
+PYTHON_SITE_LOCK_SHA256 = "0ebeafdf3462c36d8dce7a55a4d2c4e683bf816586b014a5696ebb3ec02802d9"
 PYTHON_SITE_TREE_SHA256 = "4216b2f18dc8fd25100a194d9e7a20bd0a6fab2ea1fae459a3f7062ce1770c72"
 PYTHON_SITE_FILE_COUNT = 21738
 PYTHON_SITE_TOTAL_SIZE_BYTES = 841668534
@@ -78,14 +88,14 @@ WHISPER_BOOTSTRAP = (
     "runpy.run_path(cli,run_name='__main__')"
 )
 WHISPER_VERSION_BOOTSTRAP = ISOLATED_SITE_BOOTSTRAP + "import whisper;print(whisper.__version__)"
-WHISPER_CLI = Path("/Users/andy/Library/Python/3.9/bin/whisper")
+WHISPER_CLI = Path.home() / "Library/Python/3.9/bin/whisper"
 WHISPER_CLI_SHA256 = "aa4a441af265d9669bcf2c0f182edc08644516cf8968a8c8f0040c9a68c7f584"
-WHISPER_PACKAGE = Path("/Users/andy/Library/Python/3.9/lib/python/site-packages/whisper")
+WHISPER_PACKAGE = PYTHON_SITE_ROOT / "whisper"
 WHISPER_PACKAGE_TREE_SHA256 = "a5ee396a3c73fc544e62335b09f3d87c6fc8d5481064076a0ab51088be12b6eb"
 WHISPER_VERSION = "20240930"
 WHISPER_WORD_SEGMENT_END_MAX_SKEW_SECONDS = 0.01
 WHISPER_TIMESTAMP_FLOAT_EPSILON_SECONDS = 1e-12
-WHISPER_MODEL_DIR = Path("/Users/andy/.cache/whisper")
+WHISPER_MODEL_DIR = Path.home() / ".cache/whisper"
 WHISPER_MODELS = (
     {
         "engine_id": "openai-whisper-small@20240930",
@@ -313,7 +323,11 @@ def build_python_site_lock(root: Path) -> dict[str, Any]:
 def verify_python_site_lock_value(root: Path, lock: dict[str, Any]) -> dict[str, Any]:
     if set(lock) != PYTHON_SITE_LOCK_KEYS or lock.get("schema_version") != "python-user-site-lock.v1":
         raise ValueError("Python site lock schema drift")
-    if lock.get("root") != str(root):
+    declared_root = lock.get("root")
+    # Only this frozen logical home path is portable. Other paths keep exact binding.
+    if declared_root == "~/Library/Python/3.9/lib/python/site-packages":
+        declared_root = str(PYTHON_SITE_ROOT)
+    if declared_root != str(root):
         raise ValueError("Python site lock root drift")
     locked_files = lock.get("files")
     if not isinstance(locked_files, list):

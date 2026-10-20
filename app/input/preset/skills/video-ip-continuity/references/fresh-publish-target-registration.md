@@ -4,12 +4,14 @@
 
 ## 唯一入口与默认模式
 
+迁移说明：`DSH_HOME` 指本轮 Host 实际使用的绝对用户数据目录；未设置时，程序使用当前用户的 `~/.dsh`。运行以下 shell 示例前须明确设置 `DSH_HOME`，不得因账本缺失改指其他目录或创建空账本。`<task-workspace>` 必须替换为已绑定任务的工作区。旧 QC 的 FFmpeg/ffprobe/Node 需显式设置 `HUIZUO_LEGACY_FFMPEG`、`HUIZUO_LEGACY_FFPROBE`、`HUIZUO_LEGACY_NODE` 的绝对路径，且仍须匹配原固定 SHA；当前内置媒体运行时不自动替代它们。
+
 入口是 `scripts/register_fresh_publish_target.py`，默认只输出 `VALIDATED_PREVIEW`。调用必须显式传入：
 
 - 新 `tri-platform-package.v2` manifest、schema v3 `packages/<package_id>/content-package.json`、`packages/<package_id>/fresh-ready-integrity.json`；
-- 固定生产 publish ledger `/Users/andy/.dsh/host-state/baishang-platform-publish/.baishang-platform-publish.sqlite`；
-- 固定工作区 Ark ledger `/Users/andy/Documents/AI新媒体员工-DSH/approved/.ark-generation-consumption.sqlite`；
-- 固定 Host rights authority `/Users/andy/.dsh/host-state/baishang-ark-generation/rights-authority.sqlite`；
+- 固定生产 publish ledger `${DSH_HOME}/host-state/baishang-platform-publish/.baishang-platform-publish.sqlite`；
+- 固定工作区 Ark ledger `<task-workspace>/approved/.ark-generation-consumption.sqlite`；
+- 固定 Host rights authority `${DSH_HOME}/host-state/baishang-ark-generation/rights-authority.sqlite`；
 - 当前 24 小时窗口内的 timezone-aware `recorded_at`。
 
 任何替代 SQLite 路径、软链接、非 canonical 路径或缺失文件都在读取前拒绝。三个账本主文件必须是 `0600`、直接父目录必须是 canonical `0700`；Host rights authority 还必须精确匹配 `baishang-ark-rights-authority.v1` 的唯一 `STRICT` 表、exact columns/SQL、`PRIMARY KEY(rights_path)`、`UNIQUE(rights_sha256)` 和 `UNIQUE(task_id,version)`。三库只允许先建立下文所述的 WAL0 私有 exact snapshot，再由 Node 对 snapshot 执行 `DatabaseSync(...,{readOnly:true}) + PRAGMA query_only=ON`；helper 固定回报 `ledger_writes=0`，不得按生产 pathname 重开账本。
@@ -45,9 +47,9 @@ CAS 的协调权威仍是 canonical package directory 的 advisory `flock`，所
   --manifest packages/<package_id>/publish-manifest.json \
   --content-manifest packages/<package_id>/content-package.json \
   --expected-current-sha256 <preview-current-sha-or-ABSENT> \
-  --publish-ledger /Users/andy/.dsh/host-state/baishang-platform-publish/.baishang-platform-publish.sqlite \
+  --publish-ledger ${DSH_HOME}/host-state/baishang-platform-publish/.baishang-platform-publish.sqlite \
   --generation-ledger <workspace>/approved/.ark-generation-consumption.sqlite \
-  --rights-authority-ledger /Users/andy/.dsh/host-state/baishang-ark-generation/rights-authority.sqlite \
+  --rights-authority-ledger ${DSH_HOME}/host-state/baishang-ark-generation/rights-authority.sqlite \
   --apply
 ```
 

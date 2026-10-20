@@ -73,5 +73,5 @@
     "prerelease": true,
     "applicationRelease": false
   },
-  "extraction": "Archives contain Resources-relative paths; do not extract or execute until assembler validates all dependencies and symlink targets. Tree digests exclude modes."
+  "extraction": "Archives contain Resources-relative paths. tools/restore_artifacts.py may restore verified inputs into a new directory without executing them. Application execution still requires full assembler dependency and symlink-target closure. Tree digests exclude modes."
 }

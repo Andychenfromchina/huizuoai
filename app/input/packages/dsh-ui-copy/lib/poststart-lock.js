@@ -1,11 +1,13 @@
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import process from 'node:process';
+import { dirname } from 'node:path';
+import { poststartPaths } from './poststart-paths.js';
 
 // Fixed, read-only FILE_CAS_PROOF. This is not the controller's shared handle,
 // a kernel-held lease, session authorization, or a replay guard.
-const LOCK_PATH = '/Users/andy/.dsh/locks/baishang-production-cold-sync.lock';
-const LOCK_PARENT = '/Users/andy/.dsh/locks';
+const LOCK_PATH = poststartPaths().lockPath;
+const LOCK_PARENT = dirname(LOCK_PATH);
 const MAX_BYTES = 4096;
 const MAX_AGE_MS = 5 * 60 * 1000;
 const SHA = /^[a-f0-9]{64}$/;

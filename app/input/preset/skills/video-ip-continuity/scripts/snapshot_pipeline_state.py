@@ -89,7 +89,7 @@ def load_registered_runs(path: Path) -> list[dict[str, Any]]:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--pipeline", type=Path, default=Path("/Users/andy/dachen-pipeline"))
+    parser.add_argument("--pipeline", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--run-index", type=Path, default=Path("memory/video-ip/runs/index.jsonl"))
     args = parser.parse_args()

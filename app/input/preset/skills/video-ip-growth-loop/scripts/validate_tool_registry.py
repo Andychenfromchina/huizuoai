@@ -239,7 +239,7 @@ EXPECTED_LOCAL_SUPPLY_CHAIN_LOCK = {
         },
         "generation.source-evidence.collect": {
             "path": "../../video-ip-ai-generation/scripts/collect_source_qc_evidence.py",
-            "sha256": "92a96d3d3452af7d0ec275b67275b1bcc601a9d8e5a9256462c93119b653ab29",
+            "sha256": "5cd0b9a9a4e550d764f8a36f1ef76d2b4c6f2f615b3fb2881f4cd029cfcc1100",
             "authoritative_argv_prefix": ["/usr/bin/python3", "-I", "-S", "-B"],
         },
         "generation.source-master.validate": {
@@ -249,14 +249,15 @@ EXPECTED_LOCAL_SUPPLY_CHAIN_LOCK = {
         },
         "continuity.fresh-ready-integrity.build": {
             "path": "../../video-ip-continuity/scripts/build_fresh_ready_integrity.py",
-            "sha256": "ce412795e0369fb225cdc14de2d6397995a6a26a331ec30404a5a5fa26770422",
+            "sha256": "139b4be91f6b5935cd0b36bc22051d226272c0aca570444452c2d979c0c68fb9",
             "authoritative_argv_prefix": ["/usr/bin/python3", "-I", "-S", "-B"],
         },
     },
     "python_user_site_runtime_lock": {
         "path": "../../video-ip-ai-generation/references/python-user-site-lock.v1.json",
-        "sha256": "da30b28189ee864849db8971b6f76cb2f0b74d22bf15e24bf2bbfa5e75ce74a1",
+        "sha256": "0ebeafdf3462c36d8dce7a55a4d2c4e683bf816586b014a5696ebb3ec02802d9",
         "schema_version": "python-user-site-lock.v1",
+        "root": "~/Library/Python/3.9/lib/python/site-packages",
         "tree_sha256": "4216b2f18dc8fd25100a194d9e7a20bd0a6fab2ea1fae459a3f7062ce1770c72",
         "file_count": 21738,
         "total_size_bytes": 841668534,
@@ -272,11 +273,11 @@ EXPECTED_LOCAL_SUPPLY_CHAIN_LOCK = {
         },
         {
             "path": "../../video-ip-ai-generation/scripts/collect_source_qc_evidence.py",
-            "sha256": "92a96d3d3452af7d0ec275b67275b1bcc601a9d8e5a9256462c93119b653ab29",
+            "sha256": "5cd0b9a9a4e550d764f8a36f1ef76d2b4c6f2f615b3fb2881f4cd029cfcc1100",
         },
         {
             "path": "../../video-ip-ai-generation/scripts/source_qc_evidence_contract.py",
-            "sha256": "bff656cba05fd2023ad6984edcbef9b838dc142e31d12458b4b564ef4703fbb3",
+            "sha256": "4adf1662132fa55c62308e734b685cccf30cd0a3dbd95f67813f40ae72fea57b",
         },
         {
             "path": "../../video-ip-ai-generation/scripts/apple_vision_ocr.swift",
@@ -286,15 +287,15 @@ EXPECTED_LOCAL_SUPPLY_CHAIN_LOCK = {
     "fresh_ready_integrity_build_closure": [
         {
             "path": "../../video-ip-continuity/scripts/build_fresh_ready_integrity.py",
-            "sha256": "ce412795e0369fb225cdc14de2d6397995a6a26a331ec30404a5a5fa26770422",
+            "sha256": "139b4be91f6b5935cd0b36bc22051d226272c0aca570444452c2d979c0c68fb9",
         },
         {
             "path": "../../video-ip-continuity/scripts/validate_fresh_publish_target.py",
-            "sha256": "f016d05bbe565f8f519d462a328ea913a4d1d5406b2d92f6b2c18533ec174e43",
+            "sha256": "265fe67c12cd9f5d00854315bc6a876af8be6cf823c790a2478600838d6c7b43",
         },
         {
             "path": "../../video-ip-continuity/scripts/register_fresh_publish_target.py",
-            "sha256": "c2a4295ae0dd898a0788137bd55932af9eba969ab560ca860208f3c185646ad9",
+            "sha256": "b27b49fef2cbdc40e80d511d9956ffcec0eee51fa6142d1f5f68409bd7f606ac",
         },
         {
             "path": "../../video-ip-continuity/scripts/register_publish_target.py",
@@ -308,15 +309,15 @@ EXPECTED_LOCAL_SUPPLY_CHAIN_LOCK = {
     "production_publish_replay_closure": {
         "tri_platform_preflight": {
             "path": "../../tri-platform-publish-gate/scripts/tri_platform_preflight.py",
-            "sha256": "bdb81654df8260916afa4ea7495cd6a5387e8d8d1f783dd0943dac3e952d315b",
+            "sha256": "86c81d1f882dd97a666344a41aeca19dea7ba4a50789f0431923e49b2ab2ff34",
         },
         "content_manifest_validator": {
             "path": "../../new-media-content-qc/scripts/validate_manifest.py",
-            "sha256": "04fb6d4825e647567ceb77e37f669c4a68eb5f8668714e36df0634365e4d4ad3",
+            "sha256": "289feaa7cfe77c992252d48e6d58feec1691f01a034d7d73018826cd163736f2",
         },
         "fresh_publish_target_validator": {
             "path": "../../video-ip-continuity/scripts/validate_fresh_publish_target.py",
-            "sha256": "f016d05bbe565f8f519d462a328ea913a4d1d5406b2d92f6b2c18533ec174e43",
+            "sha256": "265fe67c12cd9f5d00854315bc6a876af8be6cf823c790a2478600838d6c7b43",
         },
         "host_authority_closure": {
             "workspace_regular_file_count": 14,
@@ -481,11 +482,11 @@ def main() -> int:
         else:
             expected_runtime_identity = {
                 key: runtime_lock_binding[key]
-                for key in ("schema_version", "tree_sha256", "file_count", "total_size_bytes")
+                for key in ("schema_version", "root", "tree_sha256", "file_count", "total_size_bytes")
             }
             actual_runtime_identity = {
                 key: runtime_lock.get(key)
-                for key in ("schema_version", "tree_sha256", "file_count", "total_size_bytes")
+                for key in ("schema_version", "root", "tree_sha256", "file_count", "total_size_bytes")
             }
             if actual_runtime_identity != expected_runtime_identity:
                 errors.append({

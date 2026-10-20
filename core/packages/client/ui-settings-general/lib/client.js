@@ -89,7 +89,7 @@ window.__ModuleLoader__.load({
 			return n;
 		}
 		//#endregion
-		//#region \0dsh-css:/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/candidate/core/packages/client/ui-settings-general/src/client/SettingsRoot.module.css.mjs
+		//#region \0dsh-css:packages/client/ui-settings-general/src/client/SettingsRoot.module.css.mjs
 		const css$7 = ".GkEzmG_triggerRow{flex:none;align-items:center;gap:8px;width:calc(100% + 4px);margin:4px -2px;display:flex;position:relative}.GkEzmG_triggerRow.GkEzmG_railRow{width:36px;margin:8px 0 10px}.GkEzmG_trigger{box-sizing:border-box;border-radius:var(--dsw-radius-md);cursor:pointer;width:auto;min-width:0;height:42px;color:var(--dsw-alias-label-primary);background:0 0;border:none;flex:1;align-items:center;gap:8px;margin:0;padding:0 10px 0 8px;font-family:inherit;font-size:14px;line-height:22px;display:flex;overflow:hidden}.GkEzmG_trigger:hover{background:var(--dsw-alias-interactive-bg-hover)}.GkEzmG_trigger.GkEzmG_rail{flex:none;justify-content:center;gap:0;width:36px;height:36px;margin:0;padding:0}.GkEzmG_triggerLabel{white-space:nowrap;overflow:hidden}.GkEzmG_overlay{z-index:1000;justify-content:center;align-items:center;display:flex;position:fixed;inset:0}.GkEzmG_mask{background:var(--dsw-alias-bg-mask-1);backdrop-filter:var(--dsw-mask-blur);position:absolute;inset:0}.GkEzmG_panel{z-index:1;width:800px;height:min(800px, calc(100vh - 2 * max(24px, var(--dsh-frame-top-clearance,24px))));border-radius:var(--dsw-radius-panel);background:var(--dsw-alias-bg-layer-2);max-width:calc(100vw - 48px);box-shadow:var(--dsw-elevation-prominent);--dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2);--dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l2);display:flex;position:relative;overflow:hidden}.GkEzmG_panel:focus{outline:none}.GkEzmG_nav{box-sizing:border-box;flex-direction:column;flex:none;gap:18px;width:188px;padding:22px 12px 0;display:flex}.GkEzmG_navTitle{color:var(--dsw-alias-label-primary);padding:0 12px;font-size:16px;font-weight:500;line-height:24px}.GkEzmG_navList{flex-direction:column;gap:4px;display:flex;overflow-y:auto}.GkEzmG_navCell{box-sizing:border-box;border-radius:var(--dsw-radius-md);cursor:pointer;height:40px;color:var(--dsw-alias-label-primary);text-align:left;background:0 0;border:none;align-items:center;gap:8px;padding:9px 16px 9px 12px;font-family:inherit;font-size:14px;font-weight:400;line-height:22px;display:flex}.GkEzmG_navCell:hover{background:var(--dsw-specific-sidebar-nav-item-hover)}.GkEzmG_navCell.GkEzmG_active{background:var(--dsw-specific-sidebar-nav-item-active)}.GkEzmG_navIcon{flex:none}.GkEzmG_navLabel{white-space:nowrap;text-overflow:ellipsis;flex:1;min-width:0;overflow:hidden}.GkEzmG_content{flex-direction:column;flex:1;min-width:0;display:flex}.GkEzmG_header{box-sizing:border-box;flex:none;justify-content:space-between;align-items:flex-start;gap:8px;height:54px;padding:20px 14px 8px 10px;display:flex}.GkEzmG_actions{justify-content:flex-end;align-items:center;gap:8px;min-width:0;margin-left:auto;display:flex}.GkEzmG_close{border-radius:var(--dsw-radius-sm);cursor:pointer;width:28px;height:28px;color:var(--dsw-alias-label-primary);background:0 0;border:none;justify-content:center;align-items:center;padding:0;display:inline-flex}.GkEzmG_close:hover{background:var(--dsw-alias-interactive-bg-hover)}.GkEzmG_options{flex:1;min-height:0;padding:0 24px 24px;overflow-y:auto}.GkEzmG_hiddenLabel{clip:rect(0 0 0 0);white-space:nowrap;width:1px;height:1px;position:absolute;overflow:hidden}";
 		const tagId$7 = "@deepseek-ai/dsh-client-ui-settings-general/SettingsRoot.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId$7) + "]") === null) {
@@ -123,7 +123,7 @@ window.__ModuleLoader__.load({
 			"triggerRow": "GkEzmG_triggerRow"
 		};
 		//#endregion
-		//#region \0dsh-css:/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/candidate/core/packages/client/ui-settings-general/src/client/DesktopUpdateIndicator.module.css.mjs
+		//#region \0dsh-css:packages/client/ui-settings-general/src/client/DesktopUpdateIndicator.module.css.mjs
 		const css$6 = "._1eiNhq_indicator{box-sizing:border-box;border:1px solid color-mix(in srgb, var(--dsw-alias-brand-primary-new-colorprimary-new-color) 20%, transparent);border-radius:var(--dsw-radius-sm);height:28px;color:var(--dsw-alias-brand-primary-new-colorprimary-new-color);background:color-mix(in srgb, var(--dsw-alias-brand-primary-new-colorprimary-new-color) 8%, transparent);text-align:left;white-space:nowrap;cursor:pointer;flex:none;grid-template-columns:14px max-content;align-items:center;column-gap:4px;padding:0 8px;font-family:inherit;font-size:12px;font-weight:500;line-height:18px;display:inline-grid}._1eiNhq_icon{place-items:center;width:14px;height:14px;display:grid}._1eiNhq_badge{inset-inline-end:2px;corner-shape:round;background:var(--dsw-alias-brand-primary-new-colorprimary-new-color);border-radius:50%;width:6px;height:6px;position:absolute;top:2px}._1eiNhq_errorDot{corner-shape:round;background:currentColor;border-radius:50%;width:6px;height:6px}._1eiNhq_spinner{animation:1s linear infinite _1eiNhq_spin}@keyframes _1eiNhq_spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){._1eiNhq_spinner{animation:none}}._1eiNhq_indicator[aria-disabled=true]{cursor:default}";
 		const tagId$6 = "@deepseek-ai/dsh-client-ui-settings-general/DesktopUpdateIndicator.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId$6) + "]") === null) {
@@ -604,7 +604,7 @@ window.__ModuleLoader__.load({
 			}
 		};
 		//#endregion
-		//#region \0dsh-css:/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/candidate/core/packages/client/ui-settings-general/src/client/chrome.module.css.mjs
+		//#region \0dsh-css:packages/client/ui-settings-general/src/client/chrome.module.css.mjs
 		const css$5 = ".kd-awa_triggerLabel{white-space:nowrap;overflow:hidden}";
 		const tagId$5 = "@deepseek-ai/dsh-client-ui-settings-general/chrome.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId$5) + "]") === null) {
@@ -651,7 +651,7 @@ window.__ModuleLoader__.load({
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(react_jsx_runtime.Fragment, { children: t("close") });
 		}
 		//#endregion
-		//#region \0dsh-css:/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/candidate/core/packages/client/ui-settings-general/src/client/GeneralSection.module.css.mjs
+		//#region \0dsh-css:packages/client/ui-settings-general/src/client/GeneralSection.module.css.mjs
 		const css$4 = ".zMS7kG_section{flex-direction:column;width:100%;display:flex}.zMS7kG_section>[data-slot=\"settings.general.item\"]>:last-child{border-bottom:none}";
 		const tagId$4 = "@deepseek-ai/dsh-client-ui-settings-general/GeneralSection.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId$4) + "]") === null) {
@@ -676,7 +676,7 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region \0dsh-css:/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/candidate/core/packages/client/ui-settings-general/src/client/ArchivedSessionsSection.module.css.mjs
+		//#region \0dsh-css:packages/client/ui-settings-general/src/client/ArchivedSessionsSection.module.css.mjs
 		const css$3 = ".oYvuXa_section{flex-direction:column;gap:12px;min-width:0;font-size:14px;line-height:22px;display:flex}.oYvuXa_title{font:inherit;margin:0;font-weight:600}.oYvuXa_tools{flex-wrap:wrap;align-items:center;gap:8px;display:flex}.oYvuXa_search{flex:180px;min-width:0}.oYvuXa_list{margin:0;padding:0;list-style:none}.oYvuXa_row{justify-content:space-between;align-items:center;gap:12px;padding:8px 0;display:flex}.oYvuXa_row+.oYvuXa_row{border-top:.5px solid var(--dsw-alias-border-l4)}.oYvuXa_detail{overflow-wrap:anywhere;min-width:0}.oYvuXa_rowTitle{color:var(--dsw-alias-label-primary)}.oYvuXa_shortId,.oYvuXa_metadata,.oYvuXa_status{color:var(--dsw-alias-label-secondary)}.oYvuXa_metadata{flex-wrap:wrap;column-gap:10px;font-size:12px;line-height:18px;display:flex}.oYvuXa_restore{color:var(--dsw-alias-link);flex-shrink:0}.oYvuXa_status{margin:0}";
 		const tagId$3 = "@deepseek-ai/dsh-client-ui-settings-general/ArchivedSessionsSection.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId$3) + "]") === null) {
@@ -889,7 +889,7 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region \0dsh-css:/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/candidate/core/packages/client/ui-settings-general/src/client/CurrentVersionRow.module.css.mjs
+		//#region \0dsh-css:packages/client/ui-settings-general/src/client/CurrentVersionRow.module.css.mjs
 		const css$2 = ".an3foq_row{color:var(--dsw-alias-label-primary);overflow-wrap:anywhere;padding:16px 0;font-size:14px;line-height:22px}";
 		const tagId$2 = "@deepseek-ai/dsh-client-ui-settings-general/CurrentVersionRow.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId$2) + "]") === null) {
@@ -914,7 +914,7 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region \0dsh-css:/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/candidate/core/packages/client/ui-settings-general/src/client/DeveloperToolsRow.module.css.mjs
+		//#region \0dsh-css:packages/client/ui-settings-general/src/client/DeveloperToolsRow.module.css.mjs
 		const css$1 = ".wnnD6G_row{border-bottom:.5px solid var(--dsw-alias-border-l2);justify-content:space-between;align-items:center;gap:24px;padding:16px 0;display:flex}.wnnD6G_title{font-size:14px;line-height:20px}.wnnD6G_description{color:var(--dsw-alias-label-secondary);margin-top:4px;font-size:12px;line-height:18px}";
 		const tagId$1 = "@deepseek-ai/dsh-client-ui-settings-general/DeveloperToolsRow.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId$1) + "]") === null) {
@@ -973,7 +973,7 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region \0dsh-css:/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/candidate/core/packages/client/ui-settings-general/src/client/SettingsDocumentAction.module.css.mjs
+		//#region \0dsh-css:packages/client/ui-settings-general/src/client/SettingsDocumentAction.module.css.mjs
 		const css = "._0vDnKa_action{align-items:center;gap:8px;min-width:0;display:flex}._0vDnKa_error{max-width:180px;color:var(--dsw-alias-state-error-primary);text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:18px;overflow:hidden}";
 		const tagId = "@deepseek-ai/dsh-client-ui-settings-general/SettingsDocumentAction.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId) + "]") === null) {

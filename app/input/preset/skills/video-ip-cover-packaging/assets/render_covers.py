@@ -1,32 +1,36 @@
 #!/usr/bin/env python3
 # render_covers.py — 本地双封面渲染器
-# 替代缺失的 generate_simple_video_covers.py(原脚本硬编码 /Users/z 且未随包提供)。
+# 本地渲染；字体由随包的 default-cover-style.json 明确声明并校验。
 # 从成片真实帧裁出 3:4 与 4:3,底部安全区压主标题(白粗体)+副标题(金色,无标点)。
 # 用法: python3 render_covers.py --frame <jpg> --title "换新不如用熟" --subtitle "先把一个用透" --out-dir <dir>
 import argparse
+import hashlib
+import io
+import json
+from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageEnhance, ImageStat
 
-HIRAGINO = "/System/Library/Fonts/Hiragino Sans GB.ttc"   # index0=W3, index2=W6(粗)
-STHEITI = "/System/Library/Fonts/STHeiti Medium.ttc"
-PMZD = "/Users/andy/dachen-pipeline/assets/fonts/PangMenZhengDao-BiaoTiTi.ttf"  # 庞门正道标题体:封面主标题专用艺术体(2026-07-26 用户规则)
 TITLE_MAX_CHARS = 6  # 封面主标题≤6字(2026-07-26 用户规则)
 GOLD = (242, 198, 80)
 HBIAS = 0.5  # 横向裁切偏置: 0.5=居中, >0.5 偏右(大陈固定在画面右侧时用,避免被裁掉)
 
 
 def load_font(size, bold=True, art=False):
-    """art=True 时用庞门正道标题体(封面主标题艺术体);否则黑体系。"""
-    if art:
-        try:
-            return ImageFont.truetype(PMZD, size)
-        except Exception:
-            pass
-    for path, idx in ((HIRAGINO, 2 if bold else 0), (STHEITI, 0)):
-        try:
-            return ImageFont.truetype(path, size, index=idx)
-        except Exception:
-            continue
-    return ImageFont.load_default()
+    """Use the declared exact face; a missing dependency never changes the design."""
+    profile = Path(__file__).resolve().parents[1] / "references/default-cover-style.json"
+    spec = json.loads(profile.read_text(encoding="utf-8"))["fonts"]["title" if art else "subtitle"]
+    path = Path(spec["path"]).expanduser()
+    if not path.is_absolute():
+        path = profile.parent / path
+    if not path.is_file():
+        raise ValueError(f"FONT_MISSING: {path}; install the declared font; no fallback")
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != spec["sha256"]:
+        raise ValueError(f"FONT_SHA_MISMATCH: {path}")
+    font = ImageFont.truetype(io.BytesIO(data), size, index=spec["index"])
+    if list(font.getname()) != spec["family_style"]:
+        raise ValueError(f"FONT_FACE_MISMATCH: {path}")
+    return font
 
 
 def crop_to_ratio(img, ratio):

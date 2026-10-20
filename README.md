@@ -3,10 +3,15 @@
 Private repository: **Andychenfromchina/huizuo**. The existing repository and
 initial commit are retained; the owner chose this name instead of `huizuo-app`.
 
-## Migration status (19 Oct 2026)
+## Migration status (20 Oct 2026)
 
 This branch contains a **b84 code seed**, not a completed release or a validated
 source rebuild. It does not include unaccepted build 85/86 work.
+
+The later R63 installation is now confirmed separately. Its frozen package
+selection still does not contain a complete source rebuild: the v4 source-map /
+v5 host-session conflict remains. See the [current gap summary](MIGRATION.md)
+before treating an installed b85 App as the missing compiler inputs.
 
 - `app/`: shipped b84 application/agent/plugin code, including authored JavaScript.
 - `core/`: shipped b84 Harness packages, available canonical source, notices and
@@ -31,10 +36,28 @@ npm run scan
 bash tools/build.sh --verify-b84 /path/to/Resources
 ```
 
-`npm run scan` is expected to expose existing developer-home dependencies.
-The release build deliberately returns `BUILD_NOT_READY` until the missing
-canonical source, generator and artifact inputs are integrated. Do not replace
-these failures with blanket exclusions or use this branch as an installation.
+The developer-home scan is now clean, with behavior tests for migrated runtime
+paths. 3,346 additional source/build inputs have recorded provenance; source-map
+content is not assumed to match every later cumulative runtime patch.
+The five pinned archives have been restored into a fresh directory and every
+archive and extracted tree digest verified. This is **input restoration**, not an
+application build or release acceptance.
+The restoration tool also rejects composed symbolic-link escapes and cycles;
+the five pinned archives' 602 existing links pass that read-only check.
+
+The release build now reports exact missing inputs in `build/preflight.json` and
+exits nonzero before compilation until canonical source, generators and resource
+assembly are closed. It does not replace missing inputs with the signed b84 App,
+silently rebuild stale TS over runtime fixes, or waive checks to make CI green.
+
+```sh
+# Restore already-downloaded private inputs; destination must not exist.
+# Set these to your explicit cache and a NEW destination, not a production App.
+python3 -B tools/restore_artifacts.py --cache "$HUIZUO_ARTIFACT_CACHE" \
+  --output "$HUIZUO_NEW_RESOURCES"
+# Actual full-build entry; currently blocked by the reported missing inputs.
+npm run build
+```
 
 See [MIGRATION.md](MIGRATION.md) for the remaining PRD work and acceptance bounds.
 

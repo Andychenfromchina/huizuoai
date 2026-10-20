@@ -1,5 +1,45 @@
 # b84 repository migration
 
+## 20 Oct continuation: b85 install is not full source closure
+
+The installed application descriptor was re-read and matches the R63 installation
+receipt (`ROOT-BUILD85-R217-INSTALLED-VERIFY.json`, SHA256
+`93304d15819975d23690c2d8ed135ac91b9e9812a9aa963daaf65e3be1f4a37a`).
+The descriptor SHA256 is
+`8c1a69968d13c95c075ddcc8fda899095a897832bff594df37dd69f9918b8f33`.
+This observation does not claim a new launch, conversation, media or Gate pass.
+
+R63's frozen `COMPLETE-SOURCE-SELECTION.json` contains 543 cumulative selected
+entries (SHA256 `468d9f8933e535c63e9b5271372501dd296c9b913d271e0b20f15e6b0c6489a3`).
+Its assembly script copies an already-compiled base App and applies exact
+overlays. Its `GENERATION.json` describes selected module, bundle and descriptor
+generation, not a full core rebuild. The R63 session client source map still
+contains format v4 while the shipped host uses v5, exactly as recorded in
+`provenance/core-source-origins.json`. No R63/R64 overlay has been silently
+imported into this b84 migration branch.
+
+Build input preflight currently reports 7 missing build entry/configuration
+inputs, 116 unresolved local compiler-source entries, 59 missing relative
+dependency inputs, 1 source/runtime conflict and 3 incomplete artifact mappings.
+These categories overlap; they are not a unique missing-file total. The other
+6 of the 122 known overlays are test/upload/generated-only gaps, retained in
+the report. Required next inputs are the final-host-bound session v5 source and
+v4-to-v5 migration, desktop main cumulative source, compiler/package configuration
+and the portable generator/assembler mapping. Installing b85 does not supply
+these missing sources.
+
+This continuation fixes composed symbolic-link escape in input restoration:
+all known link components are resolved before output creation, including links
+across artifact groups; cycles and escapes are rejected. The five original
+archives and all 602 links were rechecked read-only. Missing target packages
+are still an assembly obligation, not marked accepted.
+
+CI now pins Ubuntu 24.04 and installs the package manager declared by
+`core/package.json` (pnpm 11.7.0), with implicit install disabled. Actual
+dependency scripts remain behind the existing source preflight. There is no
+`continue-on-error` waiver for the build. This is a CI repair, not evidence
+that the complete job or Gate 1/2 passed.
+
 ## Decisions and actual state
 
 The owner selected the existing private `Andychenfromchina/huizuo` repository,
@@ -35,14 +75,22 @@ declared per-file hashes. Each imported file is recorded in the inventory.
 This is a transitional source seed. The following are **not yet fulfilled**:
 
 1. Complete canonical upstream/T5 TS/TSX, build scripts and configuration closure.
-   The installed core references absent `scripts/` and build configuration.
-   Do not copy a mutable development tree and label it exact b84.
+   This repair adds 3,346 source/build files (21,576,003 original bytes), with
+   per-file upstream commit, frozen source-map or fixed build-receipt origins.
+   `provenance/core-source-origins.json` retains 122 unresolved local overlays;
+   other local-only sources/configuration are separate gaps, not included in that
+   count. Some frozen maps predate cumulative shipped JS: recovered source is
+   not automatically a proven source-to-final-runtime relationship. Do not copy
+   a mutable development tree and label it exact b84.
 2. Canonical source-to-runtime relationships. Membership shipped `dist` JS is
    authoritative, while some present TS is stale. Authored JS and existing `lib`
    are retained rather than silently losing fixes. Generated bundles/remotes and
    profile pins need explicit generator migration before this exception ends.
-3. Hard-coded developer-home dependencies. The scanner reports them; no blanket
-   baseline allowlist makes them pass. Runtime path fixes require behavior tests.
+3. Developer-home dependencies have been removed from the migrated scan scope,
+   without blanket baseline exclusions. Runtime path changes have regressions;
+   historical paths in media build recipes are explicitly provenance labels,
+   not runnable portable build instructions. Full installed runtime acceptance
+   is still NOT_RUN; see the path compatibility boundaries below.
 4. Artifacts: ASR, media binaries, Node and dependencies are not in Git. Five
    fixed runtime archives are published under the private `runtime-b84-20261019`
    prerelease (release ID 417088995), targeting the initial migration commit.
@@ -50,15 +98,55 @@ This is a transitional source seed. The following are **not yet fulfilled**:
    all five GitHub digests match the locally verified archives. This is an input
    artifact tag, not an application release or Gate result. Nested dependencies,
    generated assets and safe symlinks still need a
-   complete artifact/assembler mapping. Built-in character assets require their
+   complete artifact/assembler mapping. The new `tools/restore_artifacts.py`
+   validates archive SHA/bytes, entry types, paths and link destinations before
+   extraction, then verifies all five restored tree digests. It refuses an
+   existing destination. The actual five-archive restoration passed in a new
+   directory; it neither launched binaries nor assembled an App. There are 602
+   safe relative links; 28 targets still require package assembly. Built-in
+   character assets require their
    license/manifest mapping; sample/user portrait media is deliberately excluded.
    One authenticated runtime-dependencies download was streamed and its size/SHA
    verified without writing a duplicate file. The other four were checked via
    GitHub asset digests, not re-downloaded. See the runtime verification receipt
    in `provenance/`; no fresh full application assembly was performed.
-5. `tools/build.sh` must use the reconciled generators/assembler to reconstruct
-   b84 and compare the complete Resources tree. At present it only offers an
-   explicit read-only baseline verification; the actual build exits nonzero.
+5. `tools/build.sh` now checks real input manifests/digests and missing imports
+   before dependency installation, core/desktop compilation and the resource
+   assembler. The assembler is still missing; preflight exits nonzero. It must
+   not require a completed build as a condition for starting that same build.
+   The original b84 hash remains a read-only baseline. Path-fixed output must
+   receive a new tree hash and a reviewed difference list, not claim equality to
+   the unchanged b84 tree.
+
+## Runtime path compatibility boundaries
+
+- Ark receives an explicit `workspaceRoot`; it does not search an old developer
+  workspace. Local cover rendering uses the packaged, hash-verified font.
+- Poststart locks/requests use the configured `DSH_HOME`, or the current user's
+  standard DSH home. The historical external `auth-root.mjs` producer is **not
+  part of this repository** and still uses its old request path. Producer/consumer
+  migration and installed updater acceptance remain NOT_RUN; changing the
+  consumer alone is not sufficient.
+- The desktop ROOT acceptance entry requires an explicit absolute
+  `HUIZUO_ROOT_ACCEPTANCE_ATTEMPT_PATH` at process startup. If absent/invalid it
+  is unavailable; existing confirmation, same-intent and once-only guards remain.
+  This is not permission to create a new authorization or replay an old action.
+- Legacy Python QC requires explicit `HUIZUO_LEGACY_FFMPEG`,
+  `HUIZUO_LEGACY_FFPROBE`, and `HUIZUO_LEGACY_NODE`, bound to the original tool
+  hashes. These are **not** satisfied by substituting the newer portable media
+  runtime. The 21,738-file Python site lock keeps its original file/tree hashes;
+  only its logical home-relative root is portable.
+- Existing legacy source-master/evidence/ledger-helper pins already differed
+  from the shipped bytes, and the OCR source was absent. Those unrelated old
+  mismatches are preserved as failures, not re-signed to claim QC compatibility.
+- Four unbundled external adapter registry entries have no implementation and
+  are quarantined. Their approval, cost, mutation and direct-exposure restrictions
+  remain. The actual governed Ark plugin is not replaced by those entries.
+- The media manifest's provenance path was normalized and its binding updated;
+  native FFmpeg/ffprobe/helper hashes are unchanged. Local-media ingest's three
+  changed cover-role hashes were synchronized. The assembler must derive the new
+  `config.ingest.implementation.files/sha256`; old desktop-runtime pins cannot be
+  copied unchanged.
 
 ## Lanes and CI
 
@@ -74,7 +162,7 @@ This is a transitional source seed. The following are **not yet fulfilled**:
 
 Stage 1 has a 20-minute job and read-only permissions. It runs scanner tests and
 B harness self-tests, source syntax/secret/path checks, then the release build.
-Until baseline migration is complete, path/build checks must remain red. This
+Path and syntax checks now pass locally; full build is still blocked. This
 is not evidence of completed A–E lane validation or generated-file verification.
 `--secrets-only` is an upload-safety check, never a replacement for the full job.
 
@@ -99,7 +187,8 @@ or passwords belong in Git. No paid call or publishing happens in this seed.
 ## Next integration order
 
 1. T5 closes exact canonical source + artifact + generator mapping and normalizes
-   runtime paths with the corresponding regressions; prove the b84 tree rebuild.
+   runtime paths with the corresponding regressions; prove the source rebuild
+   and explicitly account for its differences from the immutable b84 tree.
 2. Port each lane's source and existing suites through separate PRs, preserving
    all original assertions; do not copy 85 tests onto 84 and hide failures.
 3. Enable real main protection once the private-repository plan supports it and

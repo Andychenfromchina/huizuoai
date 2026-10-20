@@ -23,7 +23,6 @@ export const name = "baishang-ark-generation";
 export const inject = ["webServer", "credentials", "tools", "commands", "agents", "goals", "sessions"];
 export const ROUTE = "/api/baishang/ark-generation/execute";
 export const COMPLETE_ROUTE = "/api/baishang/ark-generation/complete";
-const DEFAULT_WORKSPACE = "/Users/andy/Documents/AI新媒体员工-DSH";
 const MAX_BODY_BYTES = 32 * 1024;
 const serviceIdentity = value => value?.[Symbol.for('cordis.original')] ?? value;
 const DEFAULT_HOST_STATE_ROOT = join(homedir(), ".dsh", "host-state", "baishang-ark-generation");
@@ -180,7 +179,7 @@ async function mount(ctx, config, hostBudgetController, closeCampaign = () => {}
   }
   if (config.hostBudgetRequired === true && hostBudgetController === undefined) throw new TypeError("Host-owned budget bootstrap is not ready; legacy paid fallback is disabled");
   const exposure = resolveExposureMode(ctx, config);
-  const workspaceRoot = absoluteSetting(config.workspaceRoot, DEFAULT_WORKSPACE, "workspaceRoot");
+  const workspaceRoot = absoluteSetting(config.workspaceRoot, undefined, "workspaceRoot");
   const recoveryScope = 'workspace-'+canonicalDigest(realpathSync(workspaceRoot));
   const hostStateRoot = absoluteSetting(config.hostStateRoot, DEFAULT_HOST_STATE_ROOT, "hostStateRoot");
   const rightsAuthorityPath = absoluteSetting(config.rightsAuthorityPath, join(hostStateRoot, "rights-authority.sqlite"), "rightsAuthorityPath");

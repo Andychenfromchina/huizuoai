@@ -3,6 +3,23 @@
 import { access, mkdir, open, readFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 
+// This renderer validates the historical frozen baseline, not the current Host.
+// Locations are operator supplied; versions and trusted byte pins below stay fixed.
+const locationFile = process.argv[4];
+if (!isAbsolute(locationFile ?? "")) {
+  throw new Error("LEGACY_ARCHITECTURE_LOCATIONS_REQUIRED: provide an absolute locations JSON as the third argument; no developer-machine fallback");
+}
+const locationBytes = await readFile(locationFile, "utf8");
+if (Buffer.byteLength(locationBytes) > 32768) throw new Error("LEGACY_ARCHITECTURE_LOCATIONS_TOO_LARGE");
+const locations = JSON.parse(locationBytes);
+function location(key) {
+  const value = locations?.[key];
+  if (typeof value !== "string" || !isAbsolute(value) || value.includes("\0")) {
+    throw new Error(`LEGACY_ARCHITECTURE_LOCATION_REQUIRED: ${key}`);
+  }
+  return value;
+}
+
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (character) => ({
     "&": "&amp;",
@@ -27,27 +44,27 @@ const DENIED_SUBAGENT_CAPABILITIES = [
   "SHELL_BROWSER_OR_DELEGATION"
 ];
 const FIXED_SCOPE_CONTRACT_SHA256 = "fa5f19510c16f088223052fc6461bd63d3d361c2275f69ff685182c5f1228e96";
-const FIXED_SCOPE_CONTRACT_PATH = "/Users/andy/Documents/AI新媒体员工-DSH/config/employee-architecture/fixed-subagent-skill-scope.v1.json";
+const FIXED_SCOPE_CONTRACT_PATH = location("scopeContract");
 const CAPABILITY_EVIDENCE = new Map([
   ["86724da67db76c325ff529a4ec594fbfbc463529e9465f47e7c54257ab722f9c", {
     package: "@deepseek-ai/dsh-tool-subagent",
-    path: "/Users/andy/.local/share/deepseek-harness/0.1.1-rc.2/node_modules/.pnpm/@deepseek-ai+dsh-tool-subagent@0.1.1-rc.2_fff99afb66eb5f78f92e1168a4be0359/node_modules/@deepseek-ai/dsh-tool-subagent/lib/types/index.d.ts"
+    path: location("toolSubagentTypes")
   }],
   ["926c0656efa687d22a8651fdd67c20a11b721f94826f2f2d02e03a07cce1b697", {
     package: "@deepseek-ai/dsh-tool-subagent",
-    path: "/Users/andy/.local/share/deepseek-harness/0.1.1-rc.2/node_modules/.pnpm/@deepseek-ai+dsh-tool-subagent@0.1.1-rc.2_fff99afb66eb5f78f92e1168a4be0359/node_modules/@deepseek-ai/dsh-tool-subagent/lib/index.js"
+    path: location("toolSubagentIndex")
   }],
   ["9b4b3a62c17cdd5aaa4d72400c8d63e594bb5965c7435d113750853ca419bab1", {
     package: "@deepseek-ai/dsh-subagent",
-    path: "/Users/andy/.local/share/deepseek-harness/0.1.1-rc.2/node_modules/.pnpm/@deepseek-ai+dsh-subagent@0.1.1-rc.2_41d5ff529e06289e51a68d84fe32d51b/node_modules/@deepseek-ai/dsh-subagent/lib/types/types.d.ts"
+    path: location("subagentTypes")
   }],
   ["fcc7921f541538029f3d2d1a3eff87a005c6730341ae29e96f0c87f3ecb1f64e", {
     package: "@deepseek-ai/dsh-subagent",
-    path: "/Users/andy/.local/share/deepseek-harness/0.1.1-rc.2/node_modules/.pnpm/@deepseek-ai+dsh-subagent@0.1.1-rc.2_41d5ff529e06289e51a68d84fe32d51b/node_modules/@deepseek-ai/dsh-subagent/lib/types/child-agent.d.ts"
+    path: location("subagentChildTypes")
   }],
   ["555ab9189cc4baa7cd2b527099b932497310a6a609798a4d5cff30fa89349c5a", {
     package: "@deepseek-ai/dsh-subagent",
-    path: "/Users/andy/.local/share/deepseek-harness/0.1.1-rc.2/node_modules/.pnpm/@deepseek-ai+dsh-subagent@0.1.1-rc.2_41d5ff529e06289e51a68d84fe32d51b/node_modules/@deepseek-ai/dsh-subagent/lib/index.js"
+    path: location("subagentIndex")
   }]
 ]);
 const EXACT_SUBAGENT_POLICIES = new Map([
@@ -56,12 +73,12 @@ const EXACT_SUBAGENT_POLICIES = new Map([
   ["platform_copy_agent", { allowed_tools: [], decision_mode: "EXPLICIT_NO_SKILL", basis: "ROLE_DOES_NOT_REQUIRE_SKILL", capability_status: "INTENTIONALLY_UNAVAILABLE" }]
 ]);
 const EXPECTED_BUNDLES = ["@deepseek-ai/dsh-base", "@deepseek-ai/dsh-web-app"];
-const EXPECTED_WORKSPACE_ROOT = "/Users/andy/Documents/AI新媒体员工-DSH";
-const EXPECTED_PROFILE_ROOT = "/Users/andy/.dsh/profiles/web";
-const EXPECTED_SOURCE_PRESET_ROOT = "/Users/andy/Documents/AI新媒体员工-DSH/config/agent-presets/new-media";
-const EXPECTED_SYSTEM_PRESET_ROOT = "/Users/andy/.local/share/deepseek-harness/0.1.1-rc.2/node_modules/.pnpm/@deepseek-ai+dsh@file+..+..+..+..+.dsh+downloads+deepseek-harness+0.1.1-rc.2+deepseek-a_df3fb4676e9b6c694408dd235d036130/node_modules/@deepseek-ai/dsh/config/agent-presets/new-media";
+const EXPECTED_WORKSPACE_ROOT = location("workspace");
+const EXPECTED_PROFILE_ROOT = location("profile");
+const EXPECTED_SOURCE_PRESET_ROOT = location("sourcePreset");
+const EXPECTED_SYSTEM_PRESET_ROOT = location("systemPreset");
 const EXPECTED_HOST_VERSION = "0.1.1-rc.2";
-const EXPECTED_HOST_PACKAGE_PATH = "/Users/andy/.local/share/deepseek-harness/0.1.1-rc.2/node_modules/@deepseek-ai/dsh/package.json";
+const EXPECTED_HOST_PACKAGE_PATH = location("hostPackage");
 const EXPECTED_PACKAGE_VERSIONS = new Map([
   ["@baishang-ai/dsh-ark-generation", "0.1.8"],
   ["@baishang-ai/dsh-brand", "0.2.0"],
@@ -86,38 +103,38 @@ const EXPECTED_PACKS = new Map([
 const EXPECTED_ARTIFACTS = new Map([
   ["@baishang-ai/dsh-architecture-audit", {
     version: "0.1.9",
-    path: "/Users/andy/Documents/AI新媒体员工-DSH/reports/architecture-automation/runs/20260830T114722Z-P0_TRUSTED_BASELINE/audit-release/baishang-ai-dsh-architecture-audit-0.1.9.tgz",
+    path: location("artifact:architecture-audit"),
     sha256: "fe2be561327f0f7c20ce2ee308dd7d9fc984fd83708020bd3c8170275fbc2a1f",
     size: 22547
   }],
   ["@baishang-ai/dsh-ark-generation", {
     version: "0.1.8",
-    path: "/Users/andy/Documents/AI新媒体员工-DSH/reports/architecture-automation/runs/20260829T083219Z-P0_TRUSTED_BASELINE/release/baishang-ai-dsh-ark-generation-0.1.8.tgz",
+    path: location("artifact:ark-generation"),
     sha256: "85ba5ad8609a0b7df453a949f3510cb79adfa8fc438678147365c090183559e4"
   }],
   ["@baishang-ai/dsh-brand", {
     version: "0.2.0",
-    path: "/Users/andy/Documents/AI新媒体员工-DSH/reports/architecture-automation/runs/20260829T083219Z-P0_TRUSTED_BASELINE/release/baishang-ai-dsh-brand-0.2.0.tgz",
+    path: location("artifact:brand"),
     sha256: "13bd7df7ee416a6e29a200bab39d33ec56a68b90b28b052d5018bb03e6db9ffe"
   }],
   ["@baishang-ai/dsh-character-settings", {
     version: "0.5.0",
-    path: "/Users/andy/Documents/AI新媒体员工-DSH/reports/architecture-automation/runs/20260829T083219Z-P0_TRUSTED_BASELINE/release/baishang-ai-dsh-character-settings-0.5.0.tgz",
+    path: location("artifact:character-settings"),
     sha256: "db7c956932ee9c59fef3a8ef938f4d3fccd4f8f2d102ffc817e2705cf44252a7"
   }],
   ["@baishang-ai/dsh-delivery-results", {
     version: "0.2.1",
-    path: "/Users/andy/Documents/AI新媒体员工-DSH/reports/architecture-automation/runs/20260829T083219Z-P0_TRUSTED_BASELINE/release/baishang-ai-dsh-delivery-results-0.2.1.tgz",
+    path: location("artifact:delivery-results"),
     sha256: "5f5fc89b9de16f5524d822ab99f90c15fbc51c98859c58b0c8682e11f6fafec1"
   }],
   ["@baishang-ai/dsh-platform-publish", {
     version: "0.6.1",
-    path: "/Users/andy/Documents/AI新媒体员工-DSH/reports/architecture-automation/runs/20260830T114722Z-P0_TRUSTED_BASELINE/release/baishang-ai-dsh-platform-publish-0.6.1.tgz",
+    path: location("artifact:platform-publish"),
     sha256: "8ca43e431729e82c14f91822c50f0b10beb033851c7824695aac29572a7675fe"
   }],
   ["@baishang-ai/dsh-ui-copy", {
     version: "0.2.1",
-    path: "/Users/andy/Documents/AI新媒体员工-DSH/reports/architecture-automation/runs/20260829T171032Z-P0_TRUSTED_BASELINE/release/baishang-ai-dsh-ui-copy-0.2.1.tgz",
+    path: location("artifact:ui-copy"),
     sha256: "16f8e10babb893bfff93505b40942523d1017ef6804f8e901aef7f4492c57d18"
   }]
 ]);
@@ -699,8 +716,8 @@ function renderHtml(report) {
 }
 
 const [inputPath, outputDirectory] = process.argv.slice(2);
-if (!isAbsolute(inputPath ?? "") || !isAbsolute(outputDirectory ?? "") || process.argv.length !== 4) {
-  console.error("Usage: node render_architecture_audit.mjs /absolute/audit.json /absolute/new-output-directory");
+if (!isAbsolute(inputPath ?? "") || !isAbsolute(outputDirectory ?? "") || process.argv.length !== 5) {
+  console.error("Usage: node render_architecture_audit.mjs /absolute/audit.json /absolute/new-output-directory /absolute/legacy-locations.json");
   process.exitCode = 2;
 } else {
   try {

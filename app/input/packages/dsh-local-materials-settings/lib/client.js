@@ -8,7 +8,7 @@ window.__ModuleLoader__.load({
     const dictionaries = {
       zh: {
         title: "本地素材", description: "设置新媒体员工保存和查找本地素材的根目录。不会自动创建、上传或发布文件。",
-        placeholder: "/Users/名称/Documents/百商本地素材", save: "保存", saving: "保存中…", saved: "设置已保存；目录可用性未验证。",
+        placeholder: "请输入本地素材文件夹的绝对路径", save: "保存", saving: "保存中…", saved: "设置已保存；目录可用性未验证。",
         unavailable: "设置当前不可用", readonly: "当前设置文件为只读", dirty: "有未保存的修改",
         invalid: "请输入规范的绝对文件夹路径，且不能直接使用文件系统根目录。",
         failed: "保存未确认，草稿已保留。可先核对保存结果。",
@@ -20,7 +20,7 @@ window.__ModuleLoader__.load({
       },
       en: {
         title: "Local materials", description: "Set the root folder where the new-media employee saves and finds local materials. This never creates, uploads, or publishes files automatically.",
-        placeholder: "/Users/name/Documents/Baishang-Materials", save: "Save", saving: "Saving…", saved: "Setting saved; folder availability has not been verified.",
+        placeholder: "Enter the absolute path to your local materials folder", save: "Save", saving: "Saving…", saved: "Setting saved; folder availability has not been verified.",
         unavailable: "Setting unavailable", readonly: "Settings document is read-only", dirty: "Unsaved changes",
         invalid: "Enter a normalized absolute folder path other than the filesystem root.",
         failed: "Save was not confirmed. Your draft is preserved. Check the saved setting first.",

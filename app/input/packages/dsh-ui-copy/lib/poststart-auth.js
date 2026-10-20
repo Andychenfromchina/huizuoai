@@ -5,8 +5,9 @@ import { createHash } from 'node:crypto';
 import { parseLockProof, assertLockProof, lockErrorCode } from './poststart-lock.js';
 import { openAuthCdp } from './poststart-auth-cdp.js';
 import { symbols } from '@deepseek-ai/cordis';
+import { poststartPaths } from './poststart-paths.js';
 
-export const AUTH_REQUEST_ROOT = '/Users/andy/Documents/AI新媒体员工-DSH/reports/main-auth-redeploy-20260908/auth/requests';
+export const AUTH_REQUEST_ROOT = poststartPaths().authRequestRoot;
 const TX = /^[A-Za-z0-9][A-Za-z0-9._-]{7,127}$/, HEX = /^[a-f0-9]{64}$/;
 const ID = /^[A-Fa-f0-9]{32}$/, SESSION = /^session-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const errors = new WeakMap(), started = new WeakSet();

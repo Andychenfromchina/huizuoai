@@ -107,11 +107,13 @@ bundle/source-qc 任一绑定、原始输出、actual window、anchor、帧引�
 
 ## Python 权威运行时闭包
 
+路径迁移不改变旧 QC 的运行时版本或信任范围。锁根 `~/Library/Python/3.9/lib/python/site-packages` 仅展开为当前用户标准目录，仍逐字节验证原锁；不允许用另一个 site-packages 或当前内置 ASR 替代。旧工具的绝对路径由 `HUIZUO_LEGACY_FFMPEG`、`HUIZUO_LEGACY_FFPROBE`、`HUIZUO_LEGACY_NODE` 显式提供，原 SHA、隔离与退出后复核不变，缺配置拒绝执行。
+
 Whisper 不继承 Host 的 Python 解释器、user-site 发现或环境变量。固定入口为 `/usr/bin/python3`，launcher bytes 和它解析到的 Command Line Tools Python 3.9 runtime bytes 分别钉 SHA。所有 Whisper 启动都只能是 `/usr/bin/python3 -I -S -B -c <frozen-bootstrap>`：先保持标准库路径，启动首句把环境二次清洗为 `PATH/TMPDIR/LANG/LC_ALL` 四键 allowlist，再设置 `sys.dont_write_bytecode=True` 和指向权限 `0700` 临时目录的 `sys.pycache_prefix`，最后才把已验证的固定 user-site root 追加到 `sys.path`。`PYTHONPATH/PYTHONHOME/PYTHONSTARTUP/PYTHONNOUSERSITE`、`sitecustomize`、当前目录 shadow package、`DYLD_*`、`LD_*` 及 Apple launcher 附加的编译环境都不能进入 Whisper import/runtime。每个子进程都从固定最小环境构建，不读取 `os.environ`；网络由同一固定 sandbox 拒绝。
 
 collector 和 source-master CLI 自身也在任何输入解析/重放前机械检查 `sys.executable` 与 `sys.flags`；缺少 `-I -S -B`、不是冻结 CLT runtime、允许 user-site/env 或允许 bytecode 写入均返回 `PYTHON_RUNTIME_NOT_ISOLATED`，普通 `python3 script.py` 没有权威性。bundle validator 只允许由上述 source-master CLI 嵌套调用，并再次执行同一 runtime flag 门；直接运行 bundle 模块固定 `DIRECT_ENTRY_NOT_SUPPORTED`。Host/registry/content/fresh/tri 的权威 argv 前缀必须逐字固定 `/usr/bin/python3,-I,-S,-B,<pinned script>`。
 
-固定 user-site root 为 `/Users/andy/Library/Python/3.9/lib/python/site-packages`。其锁文件是 skill 内 `references/python-user-site-lock.v1.json`，schema `python-user-site-lock.v1`，顶层 exact keys 为 `schema_version/root/file_count/total_size_bytes/tree_sha256/files`；每个 file exact keys 为 `path/size_bytes/sha256`。锁内包含全部普通文件（包括现有 pyc），不排除依赖；路径按 relative POSIX UTF-8 bytes 严格升序，拒绝 symlink、非普通文件、重复、缺失或额外文件。当前闭包固定为 21,738 files / 841,668,534 bytes；`tree_sha256` 是 `files` 数组 canonical JSON bytes 的 SHA-256。锁文件 bytes、本机全树和每个模型文件在执行前核验，Whisper 返回后再次完整核验；任一漂移固定 `PYTHON_SITE_TREE_DRIFT` 或 toolchain blocker，不能降级成手填 JSON/receipt PASS。
+固定 user-site root 为 `~/Library/Python/3.9/lib/python/site-packages`。其锁文件是 skill 内 `references/python-user-site-lock.v1.json`，schema `python-user-site-lock.v1`，顶层 exact keys 为 `schema_version/root/file_count/total_size_bytes/tree_sha256/files`；每个 file exact keys 为 `path/size_bytes/sha256`。锁内包含全部普通文件（包括现有 pyc），不排除依赖；路径按 relative POSIX UTF-8 bytes 严格升序，拒绝 symlink、非普通文件、重复、缺失或额外文件。当前闭包固定为 21,738 files / 841,668,534 bytes；`tree_sha256` 是 `files` 数组 canonical JSON bytes 的 SHA-256。锁文件 bytes、本机全树和每个模型文件在执行前核验，Whisper 返回后再次完整核验；任一漂移固定 `PYTHON_SITE_TREE_DRIFT` 或 toolchain blocker，不能降级成手填 JSON/receipt PASS。
 
 Host、content、fresh 和三平台门做 pre/post runtime authority 时必须复用同一 stdlib-only CLI，不能另写 hash 算法：
 
