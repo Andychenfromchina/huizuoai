@@ -26,9 +26,10 @@ test('actual JS replay launcher delivers only bound Host paths to the Python leg
   const code = String.raw`import assert from 'node:assert/strict'; import vm from 'node:vm';
 import {readFileSync,mkdtempSync,realpathSync,rmSync} from 'node:fs'; import {spawnSync} from 'node:child_process';
 import {EventEmitter} from 'node:events'; import {PassThrough} from 'node:stream';
+import {tmpdir} from 'node:os'; import {join} from 'node:path';
 const m=await import(${JSON.stringify(moduleURL)});
 m.configurePublishTargetPaths({hostStateRoot:process.env.DSH_HOME+'/host-state/baishang-platform-publish',rightsAuthorityLedgerPath:process.env.DSH_HOME+'/host-state/baishang-ark-generation/rights-authority.sqlite'});
-const temp=realpathSync(mkdtempSync('/private/tmp/fresh-env-unit-'));
+const temp=realpathSync(mkdtempSync(join(tmpdir(),'fresh-env-unit-')));
 try {
 const expected={LANG:'en_US.UTF-8',LC_ALL:'en_US.UTF-8',PATH:'/usr/bin:/bin:/usr/sbin:/sbin',TMPDIR:temp,...${JSON.stringify(host)}};
 // The bound Host settings cannot be changed by later caller/environment mutations.
