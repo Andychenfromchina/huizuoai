@@ -18,15 +18,57 @@ contains format v4 while the shipped host uses v5, exactly as recorded in
 `provenance/core-source-origins.json`. No R63/R64 overlay has been silently
 imported into this b84 migration branch.
 
-Build input preflight currently reports 7 missing build entry/configuration
-inputs, 116 unresolved local compiler-source entries, 59 missing relative
-dependency inputs, 1 source/runtime conflict and 3 incomplete artifact mappings.
-These categories overlap; they are not a unique missing-file total. The other
-6 of the 122 known overlays are test/upload/generated-only gaps, retained in
-the report. Required next inputs are the final-host-bound session v5 source and
+The first continuation preflight reported 7 missing entry/configuration inputs
+and 116 unresolved compiler-source entries. A subsequent caller audit corrected
+one classification: `desktop/scripts/package-target.ts` is a release-packaging
+input, not part of the current `build` / `build:desktop` compilation. It remains
+an explicit release gap, not a resolved source. The actual first build step,
+`build:native-system --host-addon-only`, instead requires `flock.c` and a
+`prebuilds.json` matching the runner's OS, architecture and libc.
+
+Before receiving T5's new source delivery, the corrected preflight reports
+7 missing inputs (including `flock.c`), 1 missing native-host declaration,
+115 unresolved compiler-source entries, 58 missing relative dependencies,
+1 source/runtime conflict and 3 incomplete artifact mappings. These categories
+overlap; they are not a unique missing-file total. The other 7 of the 122 known
+overlays are test/upload/release/generated-only gaps, retained in the report.
+Required next inputs are the final-host-bound session v5 source and
 v4-to-v5 migration, desktop main cumulative source, compiler/package configuration
 and the portable generator/assembler mapping. Installing b85 does not supply
 these missing sources.
+
+The same audit found that CSS comment normalization runs after the upstream
+client-build record is written. Normalization now verifies that original record
+before changing any artifact, then uses the original public environment and the
+existing producer/consumer to reseal and verify the changed bytes. A stale
+record is rejected; `--check` never writes. The complete build requires
+`--build-record`, while imported seed normalization without a producer record
+remains distinguishable from a complete source build. No upstream source or
+build-record validation was weakened. These targeted fixes do not close the
+missing-source preflight or establish a complete CI/Gate pass.
+
+T5 subsequently delivered `T5-source-build-inputs-20261020T095959Z`
+(manifest SHA256
+`4ca32d2e767660b6d08dacc984ba8aba0cfd1d24c35abf47d65b5a83d89278e6`).
+All 288 listed delivery files and 285 original-source pins passed byte/hash
+verification. Only 22 absent inputs were accepted into this branch: 19 native
+source/package/license/platform files and 3 package build configurations.
+Their individual hashes and consumers are recorded in the existing source
+provenance. No existing source or runtime was overwritten. The native
+host-addon producer compiled successfully on the local Darwin arm64 host;
+Linux compilation remains a separate CI component check, not a full build.
+
+After this limited import, preflight retains 6 missing entry/configuration
+inputs, 115 unresolved compiler-source entries, 58 missing relative
+dependencies, 1 session source/runtime conflict and 3 artifact-mapping gaps.
+The host-native metadata/source gaps are closed as inputs only. The historical
+desktop main still needs cumulative source integration and must not undo this
+branch's explicit ROOT configuration/default-off behavior. Session v5 source
+selection and terminal-retry postcompile changes are not yet a verified
+TS-to-runtime rebuild. Historical generated `lib/types` files are not used to
+fill missing source. T5 has a follow-up for those two cumulative source closures.
+The assembler and subtitle/cover retry service/harness binding remain open;
+neither a delivery hash nor a component compile establishes Gate 1/2.
 
 This continuation fixes composed symbolic-link escape in input restoration:
 all known link components are resolved before output creation, including links

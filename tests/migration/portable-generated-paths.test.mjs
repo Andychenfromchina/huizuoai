@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
+import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { normalizeGeneratedPaths } from '../../tools/normalize-generated-paths.mjs';
+import { readClientBuildRecord, writeClientBuildRecord, CLIENT_BUILD_RECORD_PATH } from '../../core/scripts/client-build-environment.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
@@ -127,4 +130,60 @@ test('native ROOT action rejects an unconfigured deployment before opening a fil
   }, () => { assert.fail('disabled operation must not contact Host'); }, undefined, () => false);
   await assert.rejects(actions.loadIntent(), /当前不可用/);
   await assert.rejects(actions.execute(), /当前不可用/);
+});
+
+function recordedBuild(t) {
+  const directory = fs.mkdtempSync(path.join(tmpdir(), 'huizuo-normalized-build-'));
+  t.after(() => fs.rmSync(directory, { recursive: true }));
+  const core = path.join(directory, 'core');
+  const client = path.join(core, 'packages/client/ui-build-fixture/lib/client.js');
+  fs.mkdirSync(path.dirname(client), { recursive: true });
+  fs.writeFileSync(client, '//#region \\0dsh-css:/builder/core/packages/client/ui-build-fixture/style.css.mjs\nconst css = "p{}";\n');
+  const environment = { DSH_CLIENT_COMMIT_HASH: 'abc1234', DSH_CLIENT_TITLE: 'frozen-title' };
+  const record = writeClientBuildRecord(core, environment);
+  const run = (...args) => spawnSync(process.execPath, [
+    path.join(root, 'tools/normalize-generated-paths.mjs'), ...args, directory,
+  ], { encoding: 'utf8', env: { ...process.env, DSH_CLIENT_TITLE: 'unrelated-shell-title' } });
+  return { core, client, record, environment, run };
+}
+
+test('CSS normalization preserves the verified build environment and reseals actual changed artifacts', t => {
+  const item = recordedBuild(t);
+  const result = item.run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(fs.readFileSync(item.client, 'utf8'), /css:packages\/client/);
+  const after = readClientBuildRecord(item.core, item.environment);
+  assert.notEqual(after.artifacts.sha256, item.record.artifacts.sha256);
+  assert.deepEqual(after.environment, item.record.environment);
+});
+
+test('normalization cannot bless a preexisting stale client build record', t => {
+  const item = recordedBuild(t);
+  fs.appendFileSync(item.client, 'const unrecordedChange = true;\n');
+  const before = fs.readFileSync(item.client, 'utf8');
+  const recordBefore = fs.readFileSync(path.join(item.core, CLIENT_BUILD_RECORD_PATH), 'utf8');
+  const result = item.run();
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /client artifacts differ/);
+  assert.equal(fs.readFileSync(item.client, 'utf8'), before);
+  assert.equal(fs.readFileSync(path.join(item.core, CLIENT_BUILD_RECORD_PATH), 'utf8'), recordBefore);
+});
+
+test('the complete build normalization requires its producer record before changing any file', t => {
+  const item = recordedBuild(t);
+  fs.unlinkSync(path.join(item.core, CLIENT_BUILD_RECORD_PATH));
+  const before = fs.readFileSync(item.client, 'utf8');
+  const result = item.run('--build-record');
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /client build record.*missing/);
+  assert.equal(fs.readFileSync(item.client, 'utf8'), before);
+});
+
+test('check mode never updates artifacts or the valid producer record', t => {
+  const item = recordedBuild(t);
+  const before = fs.readFileSync(item.client, 'utf8');
+  const result = item.run('--check');
+  assert.equal(result.status, 1);
+  assert.equal(fs.readFileSync(item.client, 'utf8'), before);
+  assert.deepEqual(readClientBuildRecord(item.core), item.record);
 });

@@ -23,6 +23,8 @@ jobs:
       - name: Syntax, secrets, and developer-home dependencies
         if: ${{ !cancelled() }}
         run: node tools/repository-check.mjs --syntax
+      - name: Compile recovered native host addon (component check, not full build)
+        run: node core/native/system/scripts/build.ts --host-addon-only
       - name: Complete build and generated-file verification
         if: ${{ !cancelled() }}
         run: bash tools/build.sh

@@ -23,3 +23,5 @@ __pycache__/
 /reports/
 tools/gate-harness/runs/
 tools/gate-harness/fixtures/
+core/native/system/packages/*/bin/
+core/native/system/.release/

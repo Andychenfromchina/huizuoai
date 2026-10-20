@@ -55,11 +55,25 @@ test('recovered core inputs have exact bytes and repository-relative evidence', 
       assert.match(row.origin.outputSha256, /^[a-f0-9]{64}$/);
       assert.ok(row.origin.outputPath.startsWith('baishang-entry/core/'));
       assert.ok(typeof row.origin.sourceKey === 'string');
+    } else if (row.origin.kind === 't5-source-input-delivery') {
+      assert.equal(row.origin.delivery, 'T5-source-build-inputs-20261020T095959Z');
+      assert.equal(row.origin.manifestSha256, '4ca32d2e767660b6d08dacc984ba8aba0cfd1d24c35abf47d65b5a83d89278e6');
+      assert.equal(row.origin.acceptance, 'FILE_INTEGRITY_ONLY_NOT_FULL_BUILD');
+      assert.ok(typeof row.origin.consumer === 'string' && row.origin.consumer.length > 0);
+      const native = row.path.startsWith('core/native/system/');
+      assert.equal(row.origin.path, `sources/${native ? 'build-producers' : 'config-closure'}/${row.path}`);
+      assert.ok(native || [
+        'core/packages/settings/video-settings/tsconfig.json',
+        'core/packages/client/ui-settings-video/tsconfig.json',
+        'core/packages/client/ui-settings-video/tsdown.config.ts',
+      ].includes(row.path), 'only the reviewed absent native/config inputs are imported');
+      assert.ok(!row.path.includes('/lib/') && !row.path.includes('/bin/'), 'do not import historical generated output as source');
     } else {
       assert.equal(row.origin.kind, 'upstream-git');
       assert.equal(row.origin.commit, manifest.upstreamCommit);
     }
   }
+  assert.equal(manifest.files.filter(row => row.origin.kind === 't5-source-input-delivery').length, 22);
 });
 
 test('source recovery keeps build readiness and unresolved local overlays explicit', () => {

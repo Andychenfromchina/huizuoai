@@ -12,5 +12,5 @@ node tools/build-preflight.mjs --report build/preflight.json
 pnpm --dir core install --frozen-lockfile
 pnpm --dir core run build
 pnpm --dir core run build:desktop
-node tools/normalize-generated-paths.mjs
+node tools/normalize-generated-paths.mjs --build-record
 node tools/assemble-resources.mjs

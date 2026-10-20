@@ -28,3 +28,11 @@ test('migration CI remains read-only, bounded, and cannot waive failed source as
   assert.equal(build['continue-on-error'], undefined);
   assert.equal(build.if, '${{ !cancelled() }}');
 });
+
+test('native producer verification is an additional component check, not a replacement for complete build', () => {
+  const native = job.steps.findIndex(step => step.run === 'node core/native/system/scripts/build.ts --host-addon-only');
+  const build = job.steps.findIndex(step => step.run === 'bash tools/build.sh');
+  assert.ok(native >= 0 && native < build);
+  assert.equal(job.steps[native]['continue-on-error'], undefined);
+  assert.match(job.steps[native].name, /not full build/);
+});

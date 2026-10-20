@@ -26,6 +26,292 @@
   ],
   "files": [
     {
+      "path": "core/native/system/package.json",
+      "bytes": 1498,
+      "sha256": "58c3e5f1753c27aa20197d38f0b20a8990a15b8160246ec0783e140df09237c0",
+      "origin": {
+        "kind": "t5-source-input-delivery",
+        "delivery": "T5-source-build-inputs-20261020T095959Z",
+        "manifestSha256": "4ca32d2e767660b6d08dacc984ba8aba0cfd1d24c35abf47d65b5a83d89278e6",
+        "path": "sources/build-producers/core/native/system/package.json",
+        "consumer": "core/native/system/scripts/build.ts and @deepseek-ai/node-addon-system workspace packages",
+        "acceptance": "FILE_INTEGRITY_ONLY_NOT_FULL_BUILD"
+      }
+    },
+    {
+      "path": "core/native/system/LICENSE",
+      "bytes": 1523,
+      "sha256": "fed2134d7f6af959ff9fbf2c0a35ea747db10e21d1b5d2d1ac58be88ce43ad90",
+      "origin": {
+        "kind": "t5-source-input-delivery",
+        "delivery": "T5-source-build-inputs-20261020T095959Z",
+        "manifestSha256": "4ca32d2e767660b6d08dacc984ba8aba0cfd1d24c35abf47d65b5a83d89278e6",
+        "path": "sources/build-producers/core/native/system/LICENSE",
+        "consumer": "core/native/system/scripts/build.ts and @deepseek-ai/node-addon-system workspace packages",
+        "acceptance": "FILE_INTEGRITY_ONLY_NOT_FULL_BUILD"
+      }
+    },
+    {
+      "path": "core/native/system/packages/entry/package.json",
+      "bytes": 1247,
+      "sha256": "d7d004595b5d66bdb7c75d4e7afc6ce7e25eebd0143ff7aaed7cf52b892ca156",
+      "origin": {
+        "kind": "t5-source-input-delivery",
+        "delivery": "T5-source-build-inputs-20261020T095959Z",
+        "manifestSha256": "4ca32d2e767660b6d08dacc984ba8aba0cfd1d24c35abf47d65b5a83d89278e6",
+        "path": "sources/build-producers/core/native/system/packages/entry/package.json",
+        "consumer": "core/native/system/scripts/build.ts and @deepseek-ai/node-addon-system workspace packages",
+        "acceptance": "FILE_INTEGRITY_ONLY_NOT_FULL_BUILD"
+      }
+    },
+    {
+      "path": "core/native/system/packages/entry/src/index.ts",
+      "bytes": 6093,
+      "sha256": "d0c67bea62d4922dd9285a6bacdda680ab7ff5a8e89289022841d8fe23ec6ff9",
+      "origin": {
+        "kind": "t5-source-input-delivery",
+        "delivery": "T5-source-build-inputs-20261020T095959Z",
+        "manifestSha256": "4ca32d2e767660b6d08dacc984ba8aba0cfd1d24c35abf47d65b5a83d89278e6",
+        "path": "sources/build-producers/core/native/system/packages/entry/src/index.ts",
+        "consumer": "core/native/system/scripts/build.ts and @deepseek-ai/node-addon-system workspace packages",
+        "acceptance": "FILE_INTEGRITY_ONLY_NOT_FULL_BUILD"
+      }
+    },
+    {
+      "path": "core/native/system/packages/entry/src/flock.ts",
+      "bytes": 2376,
+      "sha256": "1e13f45a3d627f434098e7b21bf211c051f26d4e019102bf3bfd9f4d1c7614b7",
+      "origin": {
+        "kind": "t5-source-input-delivery",
+        "delivery": "T5-source-build-inputs-20261020T095959Z",
+        "manifestSha256": "4ca32d2e767660b6d08dacc984ba8aba0cfd1d24c35abf47d65b5a83d89278e6",
+        "path": "sources/build-producers/core/native/system/packages/entry/src/flock.ts",
+        "consumer": "core/native/system/scripts/build.ts and @deepseek-ai/node-addon-system workspace packages",
+        "acceptance": "FILE_INTEGRITY_ONLY_NOT_FULL_BUILD"
+      }
+    },
+    {
+      "path": "core/native/system/packages/entry/src/main.c",
+      "bytes": 11757,
+      "sha256": "0b3f13a6d19b809ea5a895a4873fe94cdea02471f928f214266dfd0a22a949b5",
+      "origin": {
+        "kind": "t5-source-input-delivery",
+        "delivery": "T5-source-build-inputs-20261020T095959Z",
+        "manifestSha256": "4ca32d2e767660b6d08dacc984ba8aba0cfd1d24c35abf47d65b5a83d89278e6",
+        "path": "sources/build-producers/core/native/system/packages/entry/src/main.c",
+        "consumer": "core/native/system/scripts/build.ts and @deepseek-ai/node-addon-system workspace packages",
+        "acceptance": "FILE_INTEGRITY_ONLY_NOT_FULL_BUILD"
+      }
+    },
+    {
+      "path": "core/native/system/packages/entry/src/flock.c",
+      "bytes": 5744,
+      "sha256": "c1aa773c7a62b03ce3973156b928f41773fef9407afd79d71b2f625b5616421f",
+      "origin": {
+        "kind": "t5-source-input-delivery",
+        "delivery": "T5-source-build-inputs-20261020T095959Z",
+        "manifestSha256": "4ca32d2e767660b6d08dacc984ba8aba0cfd1d24c35abf47d65b5a83d89278e6",
+        "path": "sources/build-producers/core/native/system/packages/entry/src/flock.c",
+        "consumer": "core/native/system/scripts/build.ts and @deepseek-ai/node-addon-system workspace packages",
+        "acceptance": "FILE_INTEGRITY_ONLY_NOT_FULL_BUILD"
+      }
+    },
+    {
+      "path": "core/native/system/packages/darwin-arm64/package.json",
+      "bytes": 647,
+      "sha256": "28db4f9fbdcb258f4e243b64ab7f4b32efab690f7c84155e3b831ec589a53117",
+      "origin": {
+        "kind": "t5-source-input-delivery",
+        "delivery": "T5-source-build-inputs-20261020T095959Z",
+        "manifestSha256": "4ca32d2e767660b6d08dacc984ba8aba0cfd1d24c35abf47d65b5a83d89278e6",
+        "path": "sources/build-producers/core/native/system/packages/darwin-arm64/package.json",
+        "consumer": "core/native/system/scripts/build.ts and @deepseek-ai/node-addon-system workspace packages",
+        "acceptance": "FILE_INTEGRITY_ONLY_NOT_FULL_BUILD"
+      }
+    },
+    {
+      "path": "core/native/system/packages/darwin-arm64/prebuilds.json",
+      "bytes": 136,
+      "sha256": "4e0f7c22a1e3cb2ba5f573e1251aedc8d692bd92665f27d7153f85037d0cd392",
+      "origin": {
+        "kind": "t5-source-input-delivery",
+        "delivery": "T5-source-build-inputs-20261020T095959Z",
+        "manifestSha256": "4ca32d2e767660b6d08dacc984ba8aba0cfd1d24c35abf47d65b5a83d89278e6",
+        "path": "sources/build-producers/core/native/system/packages/darwin-arm64/prebuilds.json",
+        "consumer": "core/native/system/scripts/build.ts and @deepseek-ai/node-addon-system workspace packages",
+        "acceptance": "FILE_INTEGRITY_ONLY_NOT_FULL_BUILD"
+      }
+    },
+    {
+      "path": "core/native/system/packages/darwin-arm64/LICENSE",
+      "bytes": 1523,
+      "sha256": "fed2134d7f6af959ff9fbf2c0a35ea747db10e21d1b5d2d1ac58be88ce43ad90",
+      "origin": {
+        "kind": "t5-source-input-delivery",
+        "delivery": "T5-source-build-inputs-20261020T095959Z",
+        "manifestSha256": "4ca32d2e767660b6d08dacc984ba8aba0cfd1d24c35abf47d65b5a83d89278e6",
+        "path": "sources/build-producers/core/native/system/packages/darwin-arm64/LICENSE",
+        "consumer": "core/native/system/scripts/build.ts and @deepseek-ai/node-addon-system workspace packages",
+        "acceptance": "FILE_INTEGRITY_ONLY_NOT_FULL_BUILD"
+      }
+    },
+    {
+      "path": "core/native/system/packages/darwin-x64/package.json",
+      "bytes": 639,
+      "sha256": "f62e9115ad7bd045c220fe788587425d3adffd25ce54151eb7e4ef46741abf24",
+      "origin": {
+        "kind": "t5-source-input-delivery",
+        "delivery": "T5-source-build-inputs-20261020T095959Z",
+        "manifestSha256": "4ca32d2e767660b6d08dacc984ba8aba0cfd1d24c35abf47d65b5a83d89278e6",
+        "path": "sources/build-producers/core/native/system/packages/darwin-x64/package.json",
+        "consumer": "core/native/system/scripts/build.ts and @deepseek-ai/node-addon-system workspace packages",
+        "acceptance": "FILE_INTEGRITY_ONLY_NOT_FULL_BUILD"
+      }
+    },
+    {
+      "path": "core/native/system/packages/darwin-x64/prebuilds.json",
+      "bytes": 134,
+      "sha256": "b1e787a41df782fe7e5a1eed63cbba8c2fb71232f37f803f41f74d14b0e569f6",
+      "origin": {
+        "kind": "t5-source-input-delivery",
+        "delivery": "T5-source-build-inputs-20261020T095959Z",
+        "manifestSha256": "4ca32d2e767660b6d08dacc984ba8aba0cfd1d24c35abf47d65b5a83d89278e6",
+        "path": "sources/build-producers/core/native/system/packages/darwin-x64/prebuilds.json",
+        "consumer": "core/native/system/scripts/build.ts and @deepseek-ai/node-addon-system workspace packages",
+        "acceptance": "FILE_INTEGRITY_ONLY_NOT_FULL_BUILD"
+      }
+    },
+    {
+      "path": "core/native/system/packages/darwin-x64/LICENSE",
+      "bytes": 1523,
+      "sha256": "fed2134d7f6af959ff9fbf2c0a35ea747db10e21d1b5d2d1ac58be88ce43ad90",
+      "origin": {
+        "kind": "t5-source-input-delivery",
+        "delivery": "T5-source-build-inputs-20261020T095959Z",
+        "manifestSha256": "4ca32d2e767660b6d08dacc984ba8aba0cfd1d24c35abf47d65b5a83d89278e6",
+        "path": "sources/build-producers/core/native/system/packages/darwin-x64/LICENSE",
+        "consumer": "core/native/system/scripts/build.ts and @deepseek-ai/node-addon-system workspace packages",
+        "acceptance": "FILE_INTEGRITY_ONLY_NOT_FULL_BUILD"
+      }
+    },
+    {
+      "path": "core/native/system/packages/linux-arm64/package.json",
+      "bytes": 681,
+      "sha256": "f252b9cd58839fb7a0e826f331c7203e992f7dbc78fe8d402ef90b1ac57b90b9",
+      "origin": {
+        "kind": "t5-source-input-delivery",
+        "delivery": "T5-source-build-inputs-20261020T095959Z",
+        "manifestSha256": "4ca32d2e767660b6d08dacc984ba8aba0cfd1d24c35abf47d65b5a83d89278e6",
+        "path": "sources/build-producers/core/native/system/packages/linux-arm64/package.json",
+        "consumer": "core/native/system/scripts/build.ts and @deepseek-ai/node-addon-system workspace packages",
+        "acceptance": "FILE_INTEGRITY_ONLY_NOT_FULL_BUILD"
+      }
+    },
+    {
+      "path": "core/native/system/packages/linux-arm64/prebuilds.json",
+      "bytes": 435,
+      "sha256": "044e6c214ba528f49de8acc0f6eb59e9d761b932bd092ea9fc5f471211364a2f",
+      "origin": {
+        "kind": "t5-source-input-delivery",
+        "delivery": "T5-source-build-inputs-20261020T095959Z",
+        "manifestSha256": "4ca32d2e767660b6d08dacc984ba8aba0cfd1d24c35abf47d65b5a83d89278e6",
+        "path": "sources/build-producers/core/native/system/packages/linux-arm64/prebuilds.json",
+        "consumer": "core/native/system/scripts/build.ts and @deepseek-ai/node-addon-system workspace packages",
+        "acceptance": "FILE_INTEGRITY_ONLY_NOT_FULL_BUILD"
+      }
+    },
+    {
+      "path": "core/native/system/packages/linux-arm64/LICENSE",
+      "bytes": 1523,
+      "sha256": "fed2134d7f6af959ff9fbf2c0a35ea747db10e21d1b5d2d1ac58be88ce43ad90",
+      "origin": {
+        "kind": "t5-source-input-delivery",
+        "delivery": "T5-source-build-inputs-20261020T095959Z",
+        "manifestSha256": "4ca32d2e767660b6d08dacc984ba8aba0cfd1d24c35abf47d65b5a83d89278e6",
+        "path": "sources/build-producers/core/native/system/packages/linux-arm64/LICENSE",
+        "consumer": "core/native/system/scripts/build.ts and @deepseek-ai/node-addon-system workspace packages",
+        "acceptance": "FILE_INTEGRITY_ONLY_NOT_FULL_BUILD"
+      }
+    },
+    {
+      "path": "core/native/system/packages/linux-x64/package.json",
+      "bytes": 673,
+      "sha256": "94429032711a433193c98cd1369bdae5204d6d14c97557f8db4399be7ff8a384",
+      "origin": {
+        "kind": "t5-source-input-delivery",
+        "delivery": "T5-source-build-inputs-20261020T095959Z",
+        "manifestSha256": "4ca32d2e767660b6d08dacc984ba8aba0cfd1d24c35abf47d65b5a83d89278e6",
+        "path": "sources/build-producers/core/native/system/packages/linux-x64/package.json",
+        "consumer": "core/native/system/scripts/build.ts and @deepseek-ai/node-addon-system workspace packages",
+        "acceptance": "FILE_INTEGRITY_ONLY_NOT_FULL_BUILD"
+      }
+    },
+    {
+      "path": "core/native/system/packages/linux-x64/prebuilds.json",
+      "bytes": 433,
+      "sha256": "c43b9d8e9810162817d1536442d2459c5c5138c4e2ed9bfebca950aaf173cab7",
+      "origin": {
+        "kind": "t5-source-input-delivery",
+        "delivery": "T5-source-build-inputs-20261020T095959Z",
+        "manifestSha256": "4ca32d2e767660b6d08dacc984ba8aba0cfd1d24c35abf47d65b5a83d89278e6",
+        "path": "sources/build-producers/core/native/system/packages/linux-x64/prebuilds.json",
+        "consumer": "core/native/system/scripts/build.ts and @deepseek-ai/node-addon-system workspace packages",
+        "acceptance": "FILE_INTEGRITY_ONLY_NOT_FULL_BUILD"
+      }
+    },
+    {
+      "path": "core/native/system/packages/linux-x64/LICENSE",
+      "bytes": 1523,
+      "sha256": "fed2134d7f6af959ff9fbf2c0a35ea747db10e21d1b5d2d1ac58be88ce43ad90",
+      "origin": {
+        "kind": "t5-source-input-delivery",
+        "delivery": "T5-source-build-inputs-20261020T095959Z",
+        "manifestSha256": "4ca32d2e767660b6d08dacc984ba8aba0cfd1d24c35abf47d65b5a83d89278e6",
+        "path": "sources/build-producers/core/native/system/packages/linux-x64/LICENSE",
+        "consumer": "core/native/system/scripts/build.ts and @deepseek-ai/node-addon-system workspace packages",
+        "acceptance": "FILE_INTEGRITY_ONLY_NOT_FULL_BUILD"
+      }
+    },
+    {
+      "path": "core/packages/settings/video-settings/tsconfig.json",
+      "bytes": 377,
+      "sha256": "de9f853f5a3f95f28743f6fed6d7f9983b57e4ab7d0194d2a3ab289d2fbcc5fc",
+      "origin": {
+        "kind": "t5-source-input-delivery",
+        "delivery": "T5-source-build-inputs-20261020T095959Z",
+        "manifestSha256": "4ca32d2e767660b6d08dacc984ba8aba0cfd1d24c35abf47d65b5a83d89278e6",
+        "path": "sources/config-closure/core/packages/settings/video-settings/tsconfig.json",
+        "consumer": "Host/client TypeScript project references and client tsdown configuration",
+        "acceptance": "FILE_INTEGRITY_ONLY_NOT_FULL_BUILD"
+      }
+    },
+    {
+      "path": "core/packages/client/ui-settings-video/tsconfig.json",
+      "bytes": 1086,
+      "sha256": "d4bafb6fb460f6ff4e4c6ef64d1beb15b02b1d4f98f5151913b5716bed16643b",
+      "origin": {
+        "kind": "t5-source-input-delivery",
+        "delivery": "T5-source-build-inputs-20261020T095959Z",
+        "manifestSha256": "4ca32d2e767660b6d08dacc984ba8aba0cfd1d24c35abf47d65b5a83d89278e6",
+        "path": "sources/config-closure/core/packages/client/ui-settings-video/tsconfig.json",
+        "consumer": "Host/client TypeScript project references and client tsdown configuration",
+        "acceptance": "FILE_INTEGRITY_ONLY_NOT_FULL_BUILD"
+      }
+    },
+    {
+      "path": "core/packages/client/ui-settings-video/tsdown.config.ts",
+      "bytes": 149,
+      "sha256": "88309b55514059031b05a8d240b531ab1b6b74a3d5e2786501499bea720ae204",
+      "origin": {
+        "kind": "t5-source-input-delivery",
+        "delivery": "T5-source-build-inputs-20261020T095959Z",
+        "manifestSha256": "4ca32d2e767660b6d08dacc984ba8aba0cfd1d24c35abf47d65b5a83d89278e6",
+        "path": "sources/config-closure/core/packages/client/ui-settings-video/tsdown.config.ts",
+        "consumer": "Host/client TypeScript project references and client tsdown configuration",
+        "acceptance": "FILE_INTEGRITY_ONLY_NOT_FULL_BUILD"
+      }
+    },
+    {
       "path": "core/apps/cli/src/args.ts",
       "bytes": 10025,
       "sha256": "808ec74ed7818add74eed84fede3c771bac77cc9f2594f65607653786508b45b",
@@ -37421,7 +37707,8 @@
         }
       ],
       "package": "apps/desktop",
-      "buildRole": "BUILD_INPUT_MISSING"
+      "buildRole": "RELEASE_PACKAGING_ONLY",
+      "classificationEvidence": "core/apps/desktop/package.json: build runs tsc -b and bundle; package-target.ts is consumed by prepare:package/package/check:package/upload, not tools/build.sh compilation"
     },
     {
       "path": "core/apps/desktop/scripts/prepare-installed-update-runtime.ts",
@@ -39529,7 +39816,7 @@
       },
       {
         "target": "core/apps/desktop/scripts/package-target.ts",
-        "classification": "BUILD_INPUT_MISSING",
+        "classification": "RELEASE_PACKAGING_ONLY",
         "importers": [
           "core/apps/desktop/scripts/installed-update-packaging.ts",
           "core/apps/desktop/scripts/upload-target.ts"

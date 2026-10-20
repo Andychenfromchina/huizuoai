@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { CLIENT_BUILD_RECORD_PATH, readClientBuildRecord, writeClientBuildRecord } from '../core/scripts/client-build-environment.ts';
 
 const cssRegion = /^([\t ]*\/\/#region \\0dsh-(?:global-|inline-)?css:)(\/[^\r\n]+)(\.mjs)(\r?)$/gm;
 
@@ -44,11 +45,17 @@ export function generatedClientFiles(root) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const args = process.argv.slice(2);
-  const check = args[0] === '--check';
-  if (check) args.shift();
-  if (args.length > 1 || args[0]?.startsWith('--')) throw new Error('Usage: node tools/normalize-generated-paths.mjs [--check] [repository-root]');
+  const options = process.argv.slice(2);
+  const check = options.includes('--check');
+  const requireRecord = options.includes('--build-record');
+  const args = options.filter(arg => arg !== '--check' && arg !== '--build-record');
+  if (args.length > 1 || args[0]?.startsWith('--')) throw new Error('Usage: node tools/normalize-generated-paths.mjs [--check] [--build-record] [repository-root]');
   const root = path.resolve(args[0] ?? fileURLToPath(new URL('../', import.meta.url)));
+  const core = path.join(root, 'core');
+  // Verify the producer's original bytes before normalizing. An existing stale
+  // record must never fall back to the unrecorded, imported-seed mode.
+  const record = requireRecord || fs.existsSync(path.join(core, CLIENT_BUILD_RECORD_PATH))
+    ? readClientBuildRecord(core) : null;
   const changes = [];
   for (const file of generatedClientFiles(root)) {
     const original = fs.readFileSync(file, 'utf8');
@@ -58,8 +65,21 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     new vm.Script(normalized, { filename: file });
     changes.push({ file, normalized });
   }
-  // Validate every input before writing anything. This command changes only the CSS comment lines.
-  if (!check) for (const { file, normalized } of changes) fs.writeFileSync(file, normalized);
-  console.log(JSON.stringify({ mode: check ? 'check' : 'normalize', changedFiles: changes.length }));
+  // CI owns this checkout as a single writer. Recheck after preparing all
+  // changes; on any failure the build stops before resource assembly.
+  if (!check && changes.length) {
+    if (record && JSON.stringify(readClientBuildRecord(core, record.environment)) !== JSON.stringify(record)) {
+      throw new Error('Client build changed while preparing CSS normalization; rebuild before retrying');
+    }
+    for (const { file, normalized } of changes) fs.writeFileSync(file, normalized);
+    if (record) {
+      writeClientBuildRecord(core, record.environment);
+      readClientBuildRecord(core, record.environment);
+    }
+  }
+  console.log(JSON.stringify({
+    mode: check ? 'check' : 'normalize', changedFiles: changes.length,
+    buildRecordVerified: record !== null, buildRecordResealed: record !== null && !check && changes.length > 0,
+  }));
   if (check && changes.length) process.exitCode = 1;
 }

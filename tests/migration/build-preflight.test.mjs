@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -90,4 +90,78 @@ test('test, upload and generated-only gaps are retained but not mistaken for com
   const result = auditBuildInputs(root);
   assert.ok(!result.issues.some(row => row.code === 'UNRESOLVED_LOCAL_SOURCE'));
   assert.deepEqual(result.deferredInputGaps, rows);
+});
+
+test('desktop package tooling remains a release gap, not a prerequisite of build:desktop', t => {
+  const path = 'core/apps/desktop/scripts/package-target.ts';
+  const row = { path, buildRole: 'RELEASE_PACKAGING_ONLY' };
+  const result = auditBuildInputs(fixture(t, { unresolvedLocalOverlays: [row] }));
+  assert.ok(!result.issues.some(row => row.code === 'MISSING_BUILD_INPUT' && row.path === path));
+  assert.ok(!result.issues.some(row => row.code === 'UNRESOLVED_LOCAL_SOURCE' && row.path === path));
+  assert.deepEqual(result.deferredInputGaps, [row]);
+  assert.ok(result.releasePackagingGaps.some(row => row.path === path));
+});
+
+test('recorded package-target dependency evidence agrees with its release-only overlay role', t => {
+  const path = 'core/apps/desktop/scripts/package-target.ts';
+  const recorded = JSON.parse(readFileSync(new URL('../../provenance/core-source-origins.json', import.meta.url), 'utf8'));
+  const overlay = recorded.unresolvedLocalOverlays.find(row => row.path === path);
+  const dependency = recorded.dependencyAudit.unresolvedRelativeImports.find(row => row.target === path);
+  assert.ok(overlay && dependency, 'retain both original evidence records');
+  const result = auditBuildInputs(fixture(t, {
+    unresolvedLocalOverlays: [overlay],
+    dependencyAudit: { unresolvedRelativeImports: [dependency] },
+  }));
+  assert.ok(!result.issues.some(row => row.path === path), 'release-only tooling must not re-enter through dependencyAudit');
+  assert.ok(result.releasePackagingGaps.some(row => row.path === path));
+});
+
+function nativeMetadata(root, spec) {
+  const directory = join(root, 'core/native/system/packages/test-target');
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, 'prebuilds.json'), JSON.stringify(spec));
+}
+const nativeLibc = process.platform === 'linux'
+  ? (process.report.getReport().header.glibcVersionRuntime ? 'glibc' : 'musl')
+  : undefined;
+const nativeSpec = () => ({
+  platform: `${process.platform}-${process.arch}`,
+  binaries: [{ tool: 'flock', kind: 'node-api', napi: 8, path: 'flock.node', ...(nativeLibc ? { libc: nativeLibc } : {}) }],
+});
+
+test('the first actual build step requires native source and matching host metadata', t => {
+  const result = auditBuildInputs(fixture(t));
+  assert.ok(result.issues.some(row => row.code === 'MISSING_BUILD_INPUT'
+    && row.path === 'core/native/system/packages/entry/src/flock.c'));
+  assert.ok(result.issues.some(row => row.code === 'MISSING_NATIVE_BUILD_METADATA'
+    && row.host === `${process.platform}-${process.arch}`));
+});
+
+test('a foreign native target cannot satisfy this runner build', t => {
+  const root = fixture(t);
+  nativeMetadata(root, { ...nativeSpec(), platform: 'different-host' });
+  assert.ok(auditBuildInputs(root).issues.some(row => row.code === 'MISSING_NATIVE_BUILD_METADATA'));
+});
+
+test('matching Node-API metadata is an input, not a demand for an already compiled binary', t => {
+  const root = fixture(t);
+  nativeMetadata(root, nativeSpec());
+  assert.ok(!auditBuildInputs(root).issues.some(row => row.code === 'MISSING_NATIVE_BUILD_METADATA'));
+  assert.ok(!auditBuildInputs(root).issues.some(row => row.path?.endsWith('flock.node')));
+});
+
+test('malformed native metadata is reported without starting a compiler', t => {
+  const root = fixture(t);
+  nativeMetadata(root, null);
+  assert.ok(auditBuildInputs(root).issues.some(row => row.code === 'INVALID_NATIVE_BUILD_METADATA'));
+});
+
+test('wrong native tool or libc cannot stand in for the host flock addon', t => {
+  for (const change of [{ tool: 'landlock-run', kind: 'static-musl' }, { libc: 'not-the-host-libc' }]) {
+    const root = fixture(t);
+    const spec = nativeSpec();
+    spec.binaries[0] = { ...spec.binaries[0], ...change };
+    nativeMetadata(root, spec);
+    assert.ok(auditBuildInputs(root).issues.some(row => row.code === 'MISSING_NATIVE_BUILD_METADATA'));
+  }
 });

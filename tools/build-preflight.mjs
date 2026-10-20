@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { lstatSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { lstatSync, readFileSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -10,9 +10,10 @@ const required = [
   'core/scripts/build.ts', 'core/tsconfig.base.json', 'core/tsconfig.host.json',
   'core/tsconfig.client.json', 'core/tsdown.config.ts',
   'core/packages/client/tsdown.client.ts', 'core/native/system/scripts/build.ts',
-  'core/apps/desktop/src/main.ts', 'core/apps/desktop/scripts/package-target.ts',
+  'core/apps/desktop/src/main.ts',
   'profile-templates/profile-cordis.patch.yml', 'tools/assemble-resources.mjs',
 ];
+const releaseOnly = ['core/apps/desktop/scripts/package-target.ts'];
 const runtimeIds = ['node-runtime', 'core-dependencies', 'asr-runtime', 'ffmpeg-ffprobe', 'runtime-dependencies'];
 const sha = body => createHash('sha256').update(body).digest('hex');
 const regular = name => { try { return lstatSync(name).isFile() && !lstatSync(name).isSymbolicLink(); } catch { return false; } };
@@ -45,6 +46,31 @@ export function auditBuildInputs(root) {
     issues.push({ code: 'INVALID_ARTIFACT_MANIFEST', path: 'artifacts.lock.json' });
   }
   for (const path of required) if (!regular(resolve(root, path))) issues.push({ code: 'MISSING_BUILD_INPUT', path });
+  // core/scripts/build.ts first runs build:native-system --host-addon-only.
+  // Inspect the actual host target, not an already built addon or a foreign binary.
+  if (process.platform === 'linux' || process.platform === 'darwin') {
+    const source = 'core/native/system/packages/entry/src/flock.c';
+    if (!regular(resolve(root, source))) issues.push({ code: 'MISSING_BUILD_INPUT', path: source });
+    const packages = 'core/native/system/packages';
+    const host = `${process.platform}-${process.arch}`;
+    const libc = process.platform === 'linux'
+      ? (process.report.getReport().header.glibcVersionRuntime ? 'glibc' : 'musl') : undefined;
+    let entries = [];
+    try { entries = readdirSync(resolve(root, packages), { withFileTypes: true }); } catch {}
+    let matched = false;
+    for (const entry of entries.filter(entry => entry.isDirectory())) {
+      const path = `${packages}/${entry.name}/prebuilds.json`;
+      if (!regular(resolve(root, path))) continue;
+      try {
+        const spec = JSON.parse(readFileSync(resolve(root, path), 'utf8'));
+        if (typeof spec?.platform !== 'string' || !Array.isArray(spec.binaries)) throw new Error('invalid metadata');
+        matched ||= spec.platform === host && spec.binaries.some(binary => binary?.tool === 'flock'
+          && binary.kind === 'node-api' && binary.napi === 8 && binary.libc === libc
+          && relativeName(binary.path));
+      } catch { issues.push({ code: 'INVALID_NATIVE_BUILD_METADATA', path }); }
+    }
+    if (!matched) issues.push({ code: 'MISSING_NATIVE_BUILD_METADATA', path: packages, host, libc });
+  }
   for (const row of files) {
     if (!relativeName(row?.path)) { issues.push({ code: 'INVALID_SOURCE_PATH' }); continue; }
     const full = resolve(root, row.path);
@@ -55,7 +81,7 @@ export function auditBuildInputs(root) {
     }
   }
   for (const row of overlays) {
-    if (['TEST_SUPPORT_ONLY', 'RELEASE_UPLOAD_ONLY', 'GENERATED_SOURCE_REQUIRES_SELECTION_CONTRACT'].includes(row?.buildRole)) {
+    if (['TEST_SUPPORT_ONLY', 'RELEASE_UPLOAD_ONLY', 'RELEASE_PACKAGING_ONLY', 'GENERATED_SOURCE_REQUIRES_SELECTION_CONTRACT'].includes(row?.buildRole)) {
       deferredInputGaps.push(row);
       continue;
     }
@@ -92,6 +118,8 @@ export function auditBuildInputs(root) {
     recoveredSourcesChecked: files.length,
     remainingVerification: Array.isArray(sources.remaining) ? sources.remaining : [],
     deferredInputGaps,
+    releasePackagingGaps: releaseOnly.filter(path => !regular(resolve(root, path)))
+      .map(path => ({ path, buildRole: 'RELEASE_PACKAGING_ONLY' })),
     note: 'Unresolved local overlays are a known subset, not a complete missing-file census. No compiler, model, application, or platform was launched.',
     issues,
   };
