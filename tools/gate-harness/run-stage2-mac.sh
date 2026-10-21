@@ -14,7 +14,8 @@ OUT="$6"
 NODE="$TREE/runtime/node/bin/node"
 [ -x "$NODE" ] || { echo "missing bundled Node: $NODE" >&2; exit 2; }
 "$NODE" "$HERE/lib/stage2-inputs.mjs" "$SOURCE_SHA" "$TREE" "$TREE_SHA" "$FIXTURES" "$CACHE" "$OUT"
-export PATH="$TREE/runtime/node/bin:$REPOSITORY/core/node_modules/.bin:$PATH"
+# Source suites need development Node headers; candidate Node stays explicit above and in run-gate-mac.sh.
+export PATH="$REPOSITORY/core/node_modules/.bin:$PATH"
 cd "$REPOSITORY"
 # Do not pass the interactive shell's provider tokens or production profile selectors.
 # Tests retain their own existing mocks and temporary fixtures; no new profile is created here.

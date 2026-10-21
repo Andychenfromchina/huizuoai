@@ -79,6 +79,11 @@ stand in for this build. Copy the matching receipt alongside a clone; do not
 invent a new build record. The ordinary producer omits `DSH_CLIENT_GIT_DIRTY`
 for clean builds.
 
+Source suites keep the prepared development Node on PATH because the native
+build resolves headers beside that executable. The candidate's runtime Node
+has no development headers; it is used explicitly for input checks and Gate,
+and does not replace the development Node for source tests.
+
 The two extra ratio clips are existing B-harness **local ffmpeg/say synthetic
 fixtures**, not paid supplier generation. This entry reuses them or prepares
 missing clips through the original `arkClip` function, recording the actual
