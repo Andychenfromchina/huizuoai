@@ -39,3 +39,24 @@ test('private inputs precede full build and behavior tests consume its emitted o
   assert.equal(job.steps[inputs]['continue-on-error'], undefined);
   assert.match(readFileSync(new URL('../../core/scripts/build.ts', import.meta.url), 'utf8'), /build:native-system/);
 });
+
+test('Stage 2 is explicit, fixed-SHA, complete Tier 1 and cannot run on a pull request', () => {
+  const stage2 = yaml.load(readFileSync(new URL('../../.github/workflows/stage2.yml', import.meta.url), 'utf8'));
+  assert.equal(stage2.on.pull_request, undefined);
+  assert.deepEqual(stage2.on.push.branches, ['main']);
+  assert.equal(stage2.on.workflow_dispatch.inputs.source_sha.required, true);
+  assert.match(stage2.jobs.tier1.if, /HUIZUO_STAGE2_ON_MAIN == 'true'/);
+  assert.deepEqual(stage2.jobs.tier1['runs-on'], ['self-hosted', 'macOS', 'ARM64', 'huizuo-m4']);
+  assert.deepEqual(stage2.permissions, { contents: 'read' });
+  assert.equal(stage2.concurrency['cancel-in-progress'], false);
+  assert.equal(stage2.jobs.tier1['continue-on-error'], undefined);
+  const entry = readFileSync(new URL('../../tools/gate-harness/run-stage2-mac.sh', import.meta.url), 'utf8');
+  assert.match(entry, /--gates p1p2 --media quick/);
+  assert.match(entry, /--postprocess-retry videoSettings\/works/);
+  assert.match(entry, /HARNESS_TEST_TREE="\$TREE"/);
+  assert.match(entry, /env -i HOME="\$HOME"/);
+  assert.ok(entry.indexOf('npm test') < entry.indexOf('--gates p1p2'));
+  assert.match(entry, /pnpm --dir core test --maxWorkers 2/);
+  assert.doesNotMatch(entry, /--skip-tree-hash|--no-fixture-hash|--a6-modes|--linux-dev/);
+  assert.ok(job.steps.some(step => step.run === 'pnpm --dir core test --maxWorkers 2'));
+});

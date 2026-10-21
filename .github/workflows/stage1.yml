@@ -28,14 +28,8 @@ jobs:
         run: bash tools/build.sh
       - name: Repository and behavior tests plus B self-tests (not Gate 1)
         run: npm test
-      - name: Client retry, credential save, employee access, and JSONL provider regressions
-        run: >-
-          pnpm --dir core exec vitest run
-          packages/client/ui-chat/tests/terminal-retry.client.spec.tsx
-          packages/client/ui-settings-web-search/tests/credential-save.client.spec.ts
-          packages/mcp/mcp-resources/tests/employee-access.spec.ts
-          packages/session/session-persistence-jsonl/tests/ark-command-source-compat.spec.ts
-          --maxWorkers 2
+      - name: Default core source suites (includes the four focused regressions)
+        run: pnpm --dir core test --maxWorkers 2
       - name: Syntax, secrets, and developer-home dependencies
         if: ${{ !cancelled() }}
         run: node tools/repository-check.mjs --syntax

@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { openRun, waitFor } from './run.mjs';
 import { retryNotOffered } from './waivers.mjs';
+import { retryPostprocess, postprocessArtifacts } from './postprocess-retry.mjs';
 import { runSentence, userMessages } from './session.mjs';
 import { editScript, generationScript, textScript } from './agent-script.mjs';
 import { pipelines, probe, versionFiles, arkRows, worksLedgers } from './evidence.mjs';
@@ -610,7 +611,9 @@ export const GATES = {
       // The dynamic half needs a Mac without Command Line Tools; this machine cannot prove it.
       const why = machineHasClt === null ? 'not a Mac' : 'this Mac has Command Line Tools; run the harness on a Mac without them (e.g. the M4 Mac mini)';
       if (hits.length || !blockIds.has('baishang-employee-runtime-guard')) return verdict('A9', 'Clean Mac', checks, { stages: [] });
-      return { id: 'A9', title: 'Clean Mac', status: 'NOT_RUN', reason: `static check passed; ${why}`, checks: [...checks, check('A1 and A2 on a clean Mac', 'NA', why)], stages: [] };
+      return { id: 'A9', title: 'Clean Mac', status: 'NOT_RUN', reason: `static check passed; ${why}`,
+        staticCheckPassed: true, dynamicCheck: machineHasClt === true ? 'CLT_PRESENT' : 'NOT_MAC',
+        checks: [...checks, check('A1 and A2 on a clean Mac', 'NA', why)], stages: [] };
     }
     checks.push(check('A1 and A2 on this clean Mac', null, 'judge with A1 and A2 in this same run (this Mac has no Command Line Tools)'));
     return verdict('A9', 'Clean Mac', checks, { stages: [] });
@@ -723,19 +726,22 @@ async function postProcessFailureGate(ctx, id, title) {
     const g = generationJudgement(ctx, run, results, phases, t0, versionTimes);
     const injected = run.faultLog().length;
     const source = g.playable[0];
-    const retryEndpoint = ctx.postprocessRetry; // e.g. 'videoWorks/remakePostprocess' once chat C / D / T5 ship it
+    const retryEndpoint = ctx.postprocessRetry; // The card's videoSettings/works action, bound to its original work/version.
     let retry = null;
     if (retryEndpoint && g.versions.length) {
-      retry = await run.host.client.call(retryEndpoint, { sessionId: results[0].sessionId, version: g.versions[0].version }).catch((e) => ({ error: e.code ?? e.message }));
-      await waitFor(() => (run.taskRecord(results[0].sessionId).record?.versions?.length ?? 0) > g.versions.length, { timeoutMs: 5 * MIN });
+      retry = await retryPostprocess(run.host.client, retryEndpoint, g.versions[0]).catch((e) => ({ error: e.code ?? e.message }));
     }
     const createsAfter = run.mock.counts().ark_create_requests;
-    const versionsAfter = run.taskRecord(results[0].sessionId).record?.versions ?? [];
-    const newest = versionsAfter.length > g.versions.length ? versionsAfter.at(-1) : null;
+    // A card RPC does not fold a new agent-tool result into task-record.json. Use its bound
+    // render receipt, as the product card does, then inspect the actual output files.
+    let newest = null;
+    if (retry && !retry.error) {
+      try { newest = { version: retry.version, ...postprocessArtifacts(retry) }; }
+      catch (error) { retry = { error: error.code ?? error.message }; }
+    }
     const remade = newest ? probe(newest.video, ctx.ffprobe) : null;
     // "Succeeds" = the call itself succeeded AND the new version is playable with subtitles and a cover.
-    const manifestText = newest ? JSON.stringify(newest) : '';
-    const remadeOk = !!retry && !retry.error && !!remade?.ok && /subtitle|字幕/i.test(manifestText) && /cover|封面/i.test(manifestText);
+    const remadeOk = !!retry && !retry.error && !!remade?.ok && !!newest.subtitle && !!newest.cover;
     return verdict(id, title, [
       check('render timeout injected', injected > 0, `${injected} injection(s)`),
       check('source card stays playable', !!source?.ok, source ? source.reason ?? 'ok' : `no version (ledger ${g.finalPhase}; pipeline ${g.seedance?.status ?? '?'} ${g.seedance?.data?.lastError?.code ?? ''})`),

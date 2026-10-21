@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { GATES } from '../lib/gates.mjs';
 import { openedRuns, egressOf } from '../lib/run.mjs';
-import { treeSha256, writeReport } from '../lib/report.mjs';
+import { treeSha256, writeReport, gateRunSucceeded, TIER1_GATES } from '../lib/report.mjs';
 import { fullSet, arkClip, findFfmpeg, chatEFixturesDir, chatESet } from '../lib/fixtures.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -28,7 +28,7 @@ const SETS = {
   build82: ['A7', 'A8', 'A10'],
   addendum11: ['G1', 'G2', 'G3', 'G4', 'G5', 'G6'],
   // GATE-VERDICT-RULES.md: the gates the PRD build P1+P2 must pass in the macOS gate run.
-  p1p2: ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A9', 'G1', 'G2', 'G3', 'G5'],
+  p1p2: TIER1_GATES,
 };
 
 const treeArg = opt('tree');
@@ -163,4 +163,4 @@ const report = {
 writeReport(out, report);
 console.log(`REPORT ${join(out, 'GATE-REPORT.md')}`);
 console.log(`TOTALS ${JSON.stringify(report.totals)}`);
-process.exit(report.gates.every((g) => g.status === 'PASS') ? 0 : 1);
+process.exit(gateRunSucceeded(report) ? 0 : 1);

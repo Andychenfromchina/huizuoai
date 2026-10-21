@@ -3,6 +3,24 @@ import { createHash } from 'node:crypto';
 import { createReadStream, lstatSync, readdirSync, readlinkSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
+export const TIER1_GATES = Object.freeze(['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A9', 'G1', 'G2', 'G3', 'G5']);
+
+/** CLI success is not a release seal: the one Tier 1 A9 exception keeps Tier 2 pending. */
+export function gateRunSucceeded(report) {
+  const selected = report.options?.gates;
+  const gates = report.gates;
+  if (report.gateRun !== true || !Array.isArray(selected) || !selected.length || !Array.isArray(gates)
+    || new Set(selected).size !== selected.length || gates.length !== selected.length
+    || new Set(gates.map((gate) => gate.id)).size !== gates.length
+    || selected.some((id) => !gates.some((gate) => gate.id === id))) return false;
+  const tier1 = TIER1_GATES.every((id) => selected.includes(id));
+  return gates.every((gate) => gate.status === 'PASS' || (tier1 && gate.id === 'A9' && gate.status === 'NOT_RUN'
+    && gate.staticCheckPassed === true && gate.dynamicCheck === 'CLT_PRESENT'
+    && Array.isArray(gate.checks) && gate.checks.filter((check) => check.ok === true).length >= 2
+    && gate.checks.some((check) => check.name === 'A1 and A2 on a clean Mac' && check.ok === 'NA')
+    && gate.checks.every((check) => check.ok === true || check.ok === 'NA')));
+}
+
 /**
  * sha256 of a candidate tree: over the sorted list of "<relative path>\0<file sha256 | link:target>\n".
  * Every file is read; symlinks are hashed by target and not followed.
@@ -46,6 +64,8 @@ export function writeReport(out, report) {
     `- **Tree sha256:** \`${report.tree.sha256}\` (${report.tree.files} files); after the run: ${report.tree.unchanged ? 'unchanged' : `**changed** (\`${report.tree.sha256After}\`)`}`,
     `- **Harness:** ${report.harness.version} (code sha256 \`${report.harness.sha256 ?? '—'}\`), ${report.harness.platform}, Node ${report.harness.node}`,
     `- **Gate result:** ${report.gateRun ? '**yes**' : '**no** — ' + report.notAGateReason}`,
+    ...(gateRunSucceeded(report) && report.gates.some((gate) => gate.id === 'A9' && gate.status === 'NOT_RUN')
+      ? ['- **CLI gate verdict:** accepted with A9 static check passed; **A9 remains NOT_RUN**. Formal Tier 1 acceptance and Tier 2 clean-Mac evidence still require review; this is not a release seal.'] : []),
     `- **Media:** ${report.media.kind} (${Math.round(report.media.bytes / 1e6)} MB${report.media.speech === false ? ', no speech' : ''}; source ${report.media.source ?? '?'}; verified ${report.media.verified ?? 'no'})`,
     ...(report.waivers ? [`- **Owner waivers in force:** ${report.waivers.length ? report.waivers.map((w) => `${w.id} (${w.by}, ${w.at}: "${w.decision}")`).join('; ') : 'none (--no-waivers or none written)'}`] : []),
     ...(report.options ? [`- **Options:** gates ${report.options.gates.join(',')}; long outage ${report.options.billingLongS} s; A6 modes ${report.options.a6Modes ? report.options.a6Modes.join(',') : 'all'}; post-process retry ${report.options.postprocessRetry ?? 'not set'}; tree hash ${report.options.treeHashSkipped ? '**skipped**' : 'checked'}; fixture hash ${report.options.fixtureHash ? 'checked' : 'size only'}`] : []),
