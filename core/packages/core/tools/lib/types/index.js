@@ -185,8 +185,10 @@ class ToolLayer {
             && this.mode === undefined;
     }
     /** Whether every compiled restriction in this layer admits a global tool name. */
-    admits(name) {
+    admits(name, own = false) {
         for (const filter of this.restrictions.values()) {
+            if (own && !filter.includeOwn)
+                continue;
             if ((filter.allow !== undefined && !filter.allow.has(name))
                 || (filter.deny !== undefined && filter.deny.has(name)))
                 return false;
@@ -479,10 +481,10 @@ export class ToolRuntime extends Service {
         return this.layers.effect(this.ctx, layer => layer.tools.insert(name, definition), { label: 'tools.register()' });
     }
     /**
-     * Restrict global tools for the calling agent scope. Empty filters, unknown
-     * names, scope-local names, and reserved transport names fail. Restrictions
-     * intersect; scoped registrations remain visible.
-     * @param filter - global-tool mask: `allow` (keep only) and/or `deny` (remove).
+     * Restrict inherited tools for the calling agent scope. Empty filters,
+     * unknown names and reserved transport names fail. Scope-local names also
+     * fail unless includeOwn is true. Existing filters keep their native semantics.
+     * @param filter - `allow` (keep only), `deny` (remove), and optional includeOwn.
      * @returns the exact disposer that lifts this restriction.
      */
     restrict(filter) {
@@ -498,11 +500,13 @@ export class ToolRuntime extends Service {
         const compiled = {
             ...allow !== undefined ? { allow: new Set(allow) } : {},
             ...deny !== undefined ? { deny: new Set(deny) } : {},
+            ...filter.includeOwn === true ? { includeOwn: true } : {},
         };
         if ([...allow ?? [], ...deny ?? []].includes(RUN_CODE_NAME)) {
             throw new Error(`tools.restrict() cannot name reserved PTC mode presentation transport "${RUN_CODE_NAME}"; restrict end-capability tools instead`);
         }
-        const known = this.view(scope).restrictableNames;
+        const view = this.view(scope);
+        const known = filter.includeOwn === true ? view.knownNames : view.restrictableNames;
         const unknown = [...allow ?? [], ...deny ?? []].filter(name => !known.has(name));
         if (unknown.length > 0) {
             throw new Error(`tools.restrict() names unknown global tool${unknown.length > 1 ? 's' : ''} ${unknown.map(n => `"${n}"`).join(', ')}; known global tools: ${[...known].sort().join(', ') || '(none)'}`);
@@ -585,12 +589,13 @@ export class ToolRuntime extends Service {
             if (layers.every(layer => layer.admits(name)))
                 visible.set(name, definition);
         }
-        // The scope's own registrations last, shadowing an inherited name and
-        // outside the filter above.
+        // Own registrations shadow inherited names and keep native mask semantics,
+        // except for filters which explicitly include own capabilities.
         if (own !== undefined) {
             for (const [name, definition] of own.tools.entries()) {
                 knownNames.add(name);
-                visible.set(name, definition);
+                if (layers.every(layer => layer.admits(name, true)))
+                    visible.set(name, definition);
             }
         }
         // Presentation infrastructure is resolved last and outside capability
@@ -614,6 +619,14 @@ export class ToolRuntime extends Service {
      */
     get(name, scope) {
         return this.view(scope).visible.get(name);
+    }
+    /**
+     * Read current capability names before restrictions, including this scope's own.
+     * @param scope - viewing agent scope, or undefined for the global view.
+     * @returns a detached read-only set for precise live restriction reconciliation.
+     */
+    knownNames(scope) {
+        return this.view(scope).knownNames;
     }
     /**
      * Resolve the definition that MAY EXECUTE for a call, applying the mode

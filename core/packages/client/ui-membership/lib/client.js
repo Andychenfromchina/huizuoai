@@ -5,12 +5,12 @@ window.__ModuleLoader__.load({
 		var exports = module.exports;
 		Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
 		let _deepseek_ai_dsh_client_store = require("@deepseek-ai/dsh-client-store");
+		let react_jsx_runtime = require("react/jsx-runtime");
 		let react = require("react");
 		let _deepseek_ai_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
-		let react_jsx_runtime = require("react/jsx-runtime");
 		let _deepseek_ai_dsh_client_ui_sidebar_client = require("@deepseek-ai/dsh-client-ui-sidebar/client");
 		let react_dom = require("react-dom");
-		//#region src/client/membership.ts
+		//#region lib/types/client/membership.js
 		/** Viewing state only. Authoritative identity and ledger data are not retained here. */
 		function createMembershipViewStore() {
 			return (0, _deepseek_ai_dsh_client_store.defineStore)({
@@ -34,7 +34,7 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region src/client/MemberConnectionCheck.tsx
+		//#region lib/types/client/MemberConnectionCheck.js
 		/** Local read feedback only: never publish an identity or change a business task. */
 		function MemberConnectionCheck({ useMembership, memberActions, t }) {
 			const session = useMembership((s) => s);
@@ -119,16 +119,16 @@ window.__ModuleLoader__.load({
 					result: result.value
 				});
 			};
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+			return (0, react_jsx_runtime.jsxs)("section", {
 				"aria-label": t("member.connection.title"),
 				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+					(0, react_jsx_runtime.jsx)("button", {
 						type: "button",
 						disabled: !allowed || !memberActions.checkConnection || state.kind === "checking",
 						onClick: () => void check(),
 						children: t("member.connection.check")
 					}),
-					state.kind === "checking" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+					state.kind === "checking" && (0, react_jsx_runtime.jsx)("button", {
 						type: "button",
 						onClick: () => {
 							invalidate();
@@ -136,20 +136,20 @@ window.__ModuleLoader__.load({
 						},
 						children: t("member.connection.cancel")
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: t("member.connection.hint") }),
-					!allowed && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					(0, react_jsx_runtime.jsx)("p", { children: t("member.connection.hint") }),
+					!allowed && (0, react_jsx_runtime.jsx)("p", {
 						role: "status",
 						children: t("member.connection.loginRequired")
 					}),
-					state.kind !== "idle" && state.kind !== "done" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					state.kind !== "idle" && state.kind !== "done" && (0, react_jsx_runtime.jsx)("p", {
 						role: "status",
 						children: t(`member.connection.${state.kind}`)
 					}),
-					state.kind === "failed" && state.failure && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					state.kind === "failed" && state.failure && (0, react_jsx_runtime.jsx)("p", {
 						role: "status",
 						children: t(`member.connection.${state.failure}`)
 					}),
-					state.kind === "done" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("ul", {
+					state.kind === "done" && (0, react_jsx_runtime.jsx)("ul", {
 						"aria-label": t("member.connection.results"),
 						children: [
 							"identity",
@@ -157,7 +157,7 @@ window.__ModuleLoader__.load({
 							"accountState"
 						].map((key) => {
 							const item = state.result.checks[key];
-							return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("li", { children: [
+							return (0, react_jsx_runtime.jsxs)("li", { children: [
 								t(`member.connection.${key}`),
 								"：",
 								t(item.status === "failed" ? "member.connection.failedResult" : `member.connection.${item.status}`),
@@ -169,7 +169,7 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region src/client/MemberSessionPanel.tsx
+		//#region lib/types/client/MemberSessionPanel.js
 		/** Password form state is local to the mounted form; submission clears it immediately. */
 		/** Only the Host authenticates and validates account-state. */
 		function MemberSessionPanel({ useMembership, memberActions, t }) {
@@ -184,16 +184,16 @@ window.__ModuleLoader__.load({
 				session.display.status,
 				owner
 			]);
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+			return (0, react_jsx_runtime.jsxs)("section", {
 				className: "member-topup-panel",
 				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h2", { children: t("member.login") }),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(MemberSessionStatus, {
+					(0, react_jsx_runtime.jsx)("h2", { children: t("member.login") }),
+					(0, react_jsx_runtime.jsx)(MemberSessionStatus, {
 						useMembership,
 						memberActions,
 						t
 					}),
-					!owner && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("form", {
+					!owner && (0, react_jsx_runtime.jsxs)("form", {
 						className: "member-password-form",
 						onSubmit: (event) => {
 							event.preventDefault();
@@ -204,8 +204,8 @@ window.__ModuleLoader__.load({
 							}
 						},
 						children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: t("member.existingPasswordLogin") }),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", { children: [t("member.phone"), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+							(0, react_jsx_runtime.jsx)("p", { children: t("member.existingPasswordLogin") }),
+							(0, react_jsx_runtime.jsxs)("label", { children: [t("member.phone"), (0, react_jsx_runtime.jsx)("input", {
 								type: "tel",
 								inputMode: "numeric",
 								autoComplete: "username",
@@ -217,27 +217,27 @@ window.__ModuleLoader__.load({
 									setPassword("");
 								}
 							})] }),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", { children: [t("member.password"), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+							(0, react_jsx_runtime.jsxs)("label", { children: [t("member.password"), (0, react_jsx_runtime.jsx)("input", {
 								type: "password",
 								autoComplete: "current-password",
 								value: password,
 								disabled: !available || busy,
 								onChange: (event) => setPassword(event.target.value)
 							})] }),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+							(0, react_jsx_runtime.jsx)("button", {
 								type: "submit",
 								className: "primary-button",
 								disabled: !available || busy || !validPhone || !password.length || !memberActions.loginPassword,
 								children: session.busy ? t("member.busy") : t("member.login")
 							}),
-							!memberActions.loginPassword && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+							!memberActions.loginPassword && (0, react_jsx_runtime.jsx)("p", {
 								role: "status",
 								children: t("member.error.MEMBERSHIP_PASSWORD_LOGIN_UNAVAILABLE")
 							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: t("member.smsRecoveryUnavailable") })
+							(0, react_jsx_runtime.jsx)("p", { children: t("member.smsRecoveryUnavailable") })
 						]
 					}),
-					owner && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+					owner && (0, react_jsx_runtime.jsx)("button", {
 						type: "button",
 						disabled: busy || !memberActions.logout,
 						onClick: () => void memberActions.logout?.(owner),
@@ -251,45 +251,45 @@ window.__ModuleLoader__.load({
 			const session = useMembership((state) => state), display = session.display;
 			const account = display.status === "authenticated" && display.identity ? display.account : void 0;
 			const next = account?.nextAction;
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
-				/* @__PURE__ */ (0, react_jsx_runtime.jsx)(MemberConnectionCheck, {
+			return (0, react_jsx_runtime.jsxs)("div", { children: [
+				(0, react_jsx_runtime.jsx)(MemberConnectionCheck, {
 					useMembership,
 					memberActions,
 					t
 				}),
-				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+				(0, react_jsx_runtime.jsx)("p", {
 					role: "status",
 					children: t(display.status === "signed_out" && display.reason ? `member.sessionReason.${display.reason}` : `member.session.${display.status}`)
 				}),
-				account && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: t(`member.state.${account.effectiveStatus}`) }), !account.canLogin && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: t("member.memberAccessRestricted") })] }),
-				display.billingRefreshStatus === "refreshing" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+				account && (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsx)("p", { children: t(`member.state.${account.effectiveStatus}`) }), !account.canLogin && (0, react_jsx_runtime.jsx)("p", { children: t("member.memberAccessRestricted") })] }),
+				display.billingRefreshStatus === "refreshing" && (0, react_jsx_runtime.jsx)("p", {
 					role: "status",
 					children: t("member.billingRefresh.refreshing")
 				}),
-				display.billingRefreshStatus === "failed" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+				display.billingRefreshStatus === "failed" && (0, react_jsx_runtime.jsx)("p", {
 					role: "status",
 					children: t("member.billingRefresh.failed")
 				}),
-				account?.accessCode === "MEMBERSHIP_NOT_ACTIVE" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: t("member.membershipInactive") }),
-				(next === "top_up" || next === "contact_support" || next === "await_service" || next === "await_admin_key_binding") && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: t(`member.nextAction.${next}`) }),
-				session.error && session.error !== "MEMBERSHIP_LOGIN_CANCELLED" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+				account?.accessCode === "MEMBERSHIP_NOT_ACTIVE" && (0, react_jsx_runtime.jsx)("p", { children: t("member.membershipInactive") }),
+				(next === "top_up" || next === "contact_support" || next === "await_service" || next === "await_admin_key_binding") && (0, react_jsx_runtime.jsx)("p", { children: t(`member.nextAction.${next}`) }),
+				session.error && session.error !== "MEMBERSHIP_LOGIN_CANCELLED" && (0, react_jsx_runtime.jsx)("p", {
 					role: "alert",
 					children: t(`member.error.${session.error}`)
 				}),
-				/* @__PURE__ */ (0, react_jsx_runtime.jsx)(MemberLoginCancellation, {
+				(0, react_jsx_runtime.jsx)(MemberLoginCancellation, {
 					useMembership,
 					memberActions,
 					t
 				}),
-				session.logout && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+				session.logout && (0, react_jsx_runtime.jsx)("p", {
 					role: "status",
 					children: t(`member.logout.${session.logout.remote}`)
 				}),
-				session.recovery && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+				session.recovery && (0, react_jsx_runtime.jsx)("p", {
 					role: "status",
 					children: t(`member.recovery.${session.recovery}`)
 				}),
-				(session.recovery || display.status === "error" || display.status === "unavailable") && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+				(session.recovery || display.status === "error" || display.status === "unavailable") && (0, react_jsx_runtime.jsx)("button", {
 					type: "button",
 					disabled: session.recovery === "checking" || session.recovery === "operation_checking" || session.recovery === "operation_unrecoverable" || !memberActions.recheck,
 					onClick: () => void memberActions.recheck?.(),
@@ -302,33 +302,33 @@ window.__ModuleLoader__.load({
 			const session = useMembership((state) => state);
 			const cancelled = session.error === "MEMBERSHIP_LOGIN_CANCELLED";
 			if (!session.loginPending && !cancelled) return null;
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
-				session.loginPending && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+			return (0, react_jsx_runtime.jsxs)("div", { children: [
+				session.loginPending && (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsx)("button", {
 					type: "button",
 					disabled: session.cancelBusy || session.cancelStatus === "requested" || session.cancelStatus === "settled" || !memberActions.cancelLogin,
 					onClick: () => void memberActions.cancelLogin?.(),
 					children: t(session.cancelStatus === "requesting" ? "member.cancel.requesting" : "member.cancel.action")
-				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+				}), (0, react_jsx_runtime.jsx)("p", {
 					role: "status",
 					children: t("member.cancel.closeHint")
 				})] }),
-				cancelled && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+				cancelled && (0, react_jsx_runtime.jsx)("p", {
 					role: "status",
 					children: t("member.error.MEMBERSHIP_LOGIN_CANCELLED")
 				}),
-				session.cancelStatus && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+				session.cancelStatus && (0, react_jsx_runtime.jsx)("p", {
 					role: "status",
 					children: t(`member.cancel.${session.cancelStatus}`)
 				}),
-				session.loginPending && !memberActions.cancelLogin && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+				session.loginPending && !memberActions.cancelLogin && (0, react_jsx_runtime.jsx)("p", {
 					role: "status",
 					children: t("member.cancel.unsupported")
 				}),
-				(cancelled || session.cancelStatus === "requested") && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: t("member.cancel.remoteHint") })
+				(cancelled || session.cancelStatus === "requested") && (0, react_jsx_runtime.jsx)("p", { children: t("member.cancel.remoteHint") })
 			] });
 		}
 		//#endregion
-		//#region src/client/MemberUsageRecovery.tsx
+		//#region lib/types/client/MemberUsageRecovery.js
 		/** Explicit reporting feedback; unmount and identity changes discard both success and failure. */
 		function MemberUsageRecovery({ useMembership, memberActions, t }) {
 			const session = useMembership((value) => value), display = session.display;
@@ -376,34 +376,34 @@ window.__ModuleLoader__.load({
 			};
 			const kind = feedback?.display === display && allowed ? feedback.kind : null;
 			const pending = session.usageRecoveryPending || kind === "waiting";
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+			return (0, react_jsx_runtime.jsxs)("section", {
 				"aria-label": t("member.usageRecovery.action"),
 				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+					(0, react_jsx_runtime.jsx)("button", {
 						type: "button",
 						disabled: !allowed || !memberActions.recoverUsage || pending,
 						onClick: () => void recover(),
 						children: t("member.usageRecovery.action")
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: t("member.usageRecovery.hint") }),
-					!allowed && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					(0, react_jsx_runtime.jsx)("p", { children: t("member.usageRecovery.hint") }),
+					!allowed && (0, react_jsx_runtime.jsx)("p", {
 						role: "status",
 						children: t("member.usageRecovery.loginRequired")
 					}),
-					!memberActions.recoverUsage && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					!memberActions.recoverUsage && (0, react_jsx_runtime.jsx)("p", {
 						role: "status",
 						children: t("member.error.MEMBERSHIP_USAGE_RECOVERY_UNAVAILABLE")
 					}),
-					kind === "timeout" ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					kind === "timeout" ? (0, react_jsx_runtime.jsx)("p", {
 						role: "status",
 						children: t("member.usageRecovery.timeout")
-					}) : pending ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					}) : pending ? (0, react_jsx_runtime.jsx)("p", {
 						role: "status",
 						children: t("member.usageRecovery.pending")
-					}) : kind === "attempted" ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					}) : kind === "attempted" ? (0, react_jsx_runtime.jsx)("p", {
 						role: "status",
 						children: t("member.usageRecovery.attempted")
-					}) : kind === "unavailable" || kind === "failed" ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					}) : kind === "unavailable" || kind === "failed" ? (0, react_jsx_runtime.jsx)("p", {
 						role: "alert",
 						children: t(kind === "unavailable" ? "member.error.MEMBERSHIP_USAGE_RECOVERY_UNAVAILABLE" : "member.error.MEMBERSHIP_USAGE_RECOVERY_FAILED")
 					}) : null
@@ -412,7 +412,7 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region \0dsh-css:packages/client/ui-membership/src/client/MemberSurface.module.css.mjs
-		const css$2 = ".kXsZMq_brand{color:var(--dsw-alias-link);font-weight:650}.kXsZMq_surface{--dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2);--dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l2);background:var(--dsw-alias-bg-module-platform);min-width:0;color:var(--dsw-alias-label-primary);flex:1;padding:0 28px 32px;font-size:14px;line-height:1.6;overflow:auto}.kXsZMq_surface *{box-sizing:border-box}.kXsZMq_surface h2{margin:0;font-size:17px;font-weight:600}.kXsZMq_surface h3{margin:22px 0 8px;font-size:15px}.kXsZMq_surface p{margin:8px 0}.kXsZMq_surface button,.kXsZMq_surface input,.kXsZMq_surface select{font:inherit;color:inherit}.kXsZMq_surface button{background:var(--dsw-alias-bg-base);border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-sm);cursor:pointer;padding:8px 12px}.kXsZMq_surface button:disabled{opacity:.55;cursor:not-allowed}.kXsZMq_surface button:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}.kXsZMq_surface :is(button,input,select):focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}.kXsZMq_surface input,.kXsZMq_surface select{border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-bg-base);width:100%;min-width:0;padding:9px}.kXsZMq_surface label{gap:7px;display:grid}.kXsZMq_surface small,.kXsZMq_surface .field-hint,.kXsZMq_surface .muted{color:var(--dsw-alias-label-tertiary);font-size:12px}.kXsZMq_surface .link-button{color:var(--dsw-alias-link);white-space:nowrap;background:0 0;border:0;padding:0}.kXsZMq_surface .primary-button{background:var(--dsw-alias-button-info-fill);color:var(--dsw-alias-label-primary-inverted);border-color:#0000}.kXsZMq_surface .member-tabs{border-bottom:.5px solid var(--dsw-alias-border-l2);justify-content:space-between;align-items:center;gap:12px;min-height:82px;margin-bottom:24px;display:flex}.kXsZMq_surface .member-tabs nav{gap:8px;display:flex}.kXsZMq_surface .member-tabs nav button{background:0 0;border:0;border-bottom:2px solid #0000;border-radius:0;padding:23px 15px}.kXsZMq_surface .member-tabs [aria-current=page]{color:var(--dsw-alias-link);border-bottom-color:var(--dsw-alias-link)}.kXsZMq_surface .member-welcome{border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-base);align-items:center;gap:18px;margin-bottom:22px;padding:22px 25px;display:flex}.kXsZMq_surface .member-welcome>.link-button{margin-left:auto}.kXsZMq_surface .member-welcome p{margin:0 0 8px;font-size:18px}.kXsZMq_surface .member-avatar{color:var(--dsw-alias-label-tertiary);background:var(--dsw-alias-bg-module-platform);corner-shape:round;border-radius:50%;flex-shrink:0;place-items:center;width:62px;height:62px;display:grid}.kXsZMq_surface .member-state-line{flex-wrap:wrap;align-items:center;gap:12px;display:flex}.kXsZMq_surface .member-state-line>span{color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-module-platform);border-radius:4px;padding:2px 8px;font-size:12px}.kXsZMq_surface .member-overview-columns{grid-template-columns:minmax(0,1fr) 320px;gap:22px;display:grid}.kXsZMq_surface .member-overview-primary,.kXsZMq_surface .member-overview-secondary{align-content:start;gap:22px;min-width:0;display:grid}.kXsZMq_surface .member-wallet-tiles{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;display:grid}.kXsZMq_surface .member-wallet-tiles>div{border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-base);flex-direction:column;align-items:flex-start;padding:18px 15px;display:flex}.kXsZMq_surface .member-wallet-tiles strong{--dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l1);--dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l1);font-variant-numeric:tabular-nums;white-space:nowrap;max-width:100%;margin:16px 0 10px;font-size:clamp(14px,1.3vw,22px);line-height:1.25;overflow-x:auto}.kXsZMq_surface .member-wallet-tiles small{flex:1}.kXsZMq_surface .member-wallet-tiles .member-wallet-available{background:color-mix(in srgb,var(--dsw-alias-link) 8%,var(--dsw-alias-bg-base));border-color:color-mix(in srgb,var(--dsw-alias-link) 25%,var(--dsw-alias-bg-base))}.kXsZMq_surface .member-wallet-available strong{color:var(--dsw-alias-link)}.kXsZMq_surface .member-wallet-available button{border-color:var(--dsw-alias-link);color:var(--dsw-alias-link);background:0 0;margin-top:14px;padding:5px 15px}.kXsZMq_surface .member-recent-card,.kXsZMq_surface .member-fee-note,.kXsZMq_surface .member-recharge-card,.kXsZMq_surface .member-messages,.kXsZMq_surface .member-ledger-panel,.kXsZMq_surface .member-topup-panel{border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-base);min-width:0;padding:22px}.kXsZMq_surface .section-head{justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px;display:flex}.kXsZMq_surface .member-ledger-table{--dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l1);--dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l1);overflow-x:auto}.kXsZMq_surface table{border-collapse:collapse;text-align:left;width:100%;font-size:12px}.kXsZMq_surface th{color:var(--dsw-alias-label-tertiary);white-space:nowrap;font-weight:400}.kXsZMq_surface td,.kXsZMq_surface th{border-bottom:.5px solid var(--dsw-alias-border-l2);padding:14px 7px}.kXsZMq_surface td{font-variant-numeric:tabular-nums}.kXsZMq_surface td button{color:var(--dsw-alias-link);text-align:left;border:0;padding:0}.kXsZMq_surface .empty-state{color:var(--dsw-alias-label-tertiary);padding:24px 0;font-size:13px}.kXsZMq_surface .member-fee-note>p{color:var(--dsw-alias-label-secondary)}.kXsZMq_surface .member-reconciliation-grid{color:var(--dsw-alias-label-tertiary);grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:20px;font-size:12px;display:grid}.kXsZMq_surface .member-reconciliation-grid strong{color:var(--dsw-alias-label-primary);margin-top:9px;font-size:16px;display:block}.kXsZMq_surface .member-recharge-card form{gap:16px;margin-top:20px;display:grid}.kXsZMq_surface .member-amounts{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;display:grid}.kXsZMq_surface .member-amounts [aria-pressed=true]{color:var(--dsw-alias-link);border-color:var(--dsw-alias-link);background:color-mix(in srgb,var(--dsw-alias-link) 6%,var(--dsw-alias-bg-base))}.kXsZMq_surface .member-payment-method{border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-sm);flex-wrap:wrap;align-items:center;gap:9px;padding:12px 9px;display:flex}.kXsZMq_surface .member-payment-method input{width:auto;accent-color:var(--dsw-alias-link)}.kXsZMq_surface .member-payment-method span{color:var(--dsw-alias-label-tertiary);font-size:11px}.kXsZMq_surface .member-messages>div:not(.section-head){border-bottom:.5px solid var(--dsw-alias-border-l2);gap:8px;padding:14px 0;display:grid}.kXsZMq_surface .member-messages .link-button{text-align:left}.kXsZMq_surface .member-topup-layout{grid-template-columns:minmax(260px,380px) minmax(0,1fr);align-items:start;gap:22px;display:grid}.kXsZMq_surface .member-ledger-filters{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:20px 0;display:grid}.kXsZMq_surface .quiet-button{margin-top:20px}.kXsZMq_surface .member-account-details>div{border-bottom:.5px solid var(--dsw-alias-border-l2);grid-template-columns:140px minmax(0,1fr);column-gap:16px;padding:13px 0;display:grid}.kXsZMq_surface dd{overflow-wrap:anywhere;margin:0}.kXsZMq_surface dt{color:var(--dsw-alias-label-tertiary)}.kXsZMq_surface hr{border:0;border-top:.5px solid var(--dsw-alias-border-l2);margin:24px 0}.kXsZMq_surface .member-password-form{gap:16px;max-width:420px;display:grid}@media (width<=1250px){.kXsZMq_surface .member-wallet-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}@media (width<=1000px){.kXsZMq_surface .member-overview-columns{grid-template-columns:1fr}.kXsZMq_surface .member-overview-secondary{grid-template-columns:1fr 1fr}}@media (width<=700px){.kXsZMq_surface{padding:0 14px 24px}.kXsZMq_surface .member-tabs{flex-wrap:wrap;gap:4px;padding-bottom:12px}.kXsZMq_surface .member-tabs nav{justify-content:space-between;gap:0;width:100%}.kXsZMq_surface .member-tabs nav button{padding:18px 8px}.kXsZMq_surface .member-welcome{flex-wrap:wrap;padding:18px}.kXsZMq_surface .member-welcome>.link-button{margin-left:0}.kXsZMq_surface .member-overview-secondary,.kXsZMq_surface .member-topup-layout{grid-template-columns:1fr}.kXsZMq_surface .member-ledger-filters,.kXsZMq_surface .member-reconciliation-grid{grid-template-columns:1fr 1fr}.kXsZMq_surface .member-recent-card,.kXsZMq_surface .member-ledger-panel{padding:16px}}.kXsZMq_surface .member-amounts button{padding:9px 3px;font-size:12px}.kXsZMq_surface .member-ledger-table td small,.kXsZMq_surface .member-messages article>small{margin-top:4px;display:block}";
+		const css$2 = "._6DAiva_brand{color:var(--dsw-alias-link);font-weight:650}._6DAiva_surface{--dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2);--dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l2);background:var(--dsw-alias-bg-module-platform);min-width:0;color:var(--dsw-alias-label-primary);flex:1;padding:0 28px 32px;font-size:14px;line-height:1.6;overflow:auto}._6DAiva_surface *{box-sizing:border-box}._6DAiva_surface h2{margin:0;font-size:17px;font-weight:600}._6DAiva_surface h3{margin:22px 0 8px;font-size:15px}._6DAiva_surface p{margin:8px 0}._6DAiva_surface button,._6DAiva_surface input,._6DAiva_surface select{font:inherit;color:inherit}._6DAiva_surface button{background:var(--dsw-alias-bg-base);border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-sm);cursor:pointer;padding:8px 12px}._6DAiva_surface button:disabled{opacity:.55;cursor:not-allowed}._6DAiva_surface button:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}._6DAiva_surface :is(button,input,select):focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}._6DAiva_surface input,._6DAiva_surface select{border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-bg-base);width:100%;min-width:0;padding:9px}._6DAiva_surface label{gap:7px;display:grid}._6DAiva_surface small,._6DAiva_surface .field-hint,._6DAiva_surface .muted{color:var(--dsw-alias-label-tertiary);font-size:12px}._6DAiva_surface .link-button{color:var(--dsw-alias-link);white-space:nowrap;background:0 0;border:0;padding:0}._6DAiva_surface .primary-button{background:var(--dsw-alias-button-info-fill);color:var(--dsw-alias-label-primary-inverted);border-color:#0000}._6DAiva_surface .member-tabs{border-bottom:.5px solid var(--dsw-alias-border-l2);justify-content:space-between;align-items:center;gap:12px;min-height:82px;margin-bottom:24px;display:flex}._6DAiva_surface .member-tabs nav{gap:8px;display:flex}._6DAiva_surface .member-tabs nav button{background:0 0;border:0;border-bottom:2px solid #0000;border-radius:0;padding:23px 15px}._6DAiva_surface .member-tabs [aria-current=page]{color:var(--dsw-alias-link);border-bottom-color:var(--dsw-alias-link)}._6DAiva_surface .member-welcome{border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-base);align-items:center;gap:18px;margin-bottom:22px;padding:22px 25px;display:flex}._6DAiva_surface .member-welcome>.link-button{margin-left:auto}._6DAiva_surface .member-welcome p{margin:0 0 8px;font-size:18px}._6DAiva_surface .member-avatar{color:var(--dsw-alias-label-tertiary);background:var(--dsw-alias-bg-module-platform);corner-shape:round;border-radius:50%;flex-shrink:0;place-items:center;width:62px;height:62px;display:grid}._6DAiva_surface .member-state-line{flex-wrap:wrap;align-items:center;gap:12px;display:flex}._6DAiva_surface .member-state-line>span{color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-module-platform);border-radius:4px;padding:2px 8px;font-size:12px}._6DAiva_surface .member-overview-columns{grid-template-columns:minmax(0,1fr) 320px;gap:22px;display:grid}._6DAiva_surface .member-overview-primary,._6DAiva_surface .member-overview-secondary{align-content:start;gap:22px;min-width:0;display:grid}._6DAiva_surface .member-wallet-tiles{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;display:grid}._6DAiva_surface .member-wallet-tiles>div{border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-base);flex-direction:column;align-items:flex-start;padding:18px 15px;display:flex}._6DAiva_surface .member-wallet-tiles strong{--dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l1);--dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l1);font-variant-numeric:tabular-nums;white-space:nowrap;max-width:100%;margin:16px 0 10px;font-size:clamp(14px,1.3vw,22px);line-height:1.25;overflow-x:auto}._6DAiva_surface .member-wallet-tiles small{flex:1}._6DAiva_surface .member-wallet-tiles .member-wallet-available{background:color-mix(in srgb,var(--dsw-alias-link) 8%,var(--dsw-alias-bg-base));border-color:color-mix(in srgb,var(--dsw-alias-link) 25%,var(--dsw-alias-bg-base))}._6DAiva_surface .member-wallet-available strong{color:var(--dsw-alias-link)}._6DAiva_surface .member-wallet-available button{border-color:var(--dsw-alias-link);color:var(--dsw-alias-link);background:0 0;margin-top:14px;padding:5px 15px}._6DAiva_surface .member-recent-card,._6DAiva_surface .member-fee-note,._6DAiva_surface .member-recharge-card,._6DAiva_surface .member-messages,._6DAiva_surface .member-ledger-panel,._6DAiva_surface .member-topup-panel{border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-base);min-width:0;padding:22px}._6DAiva_surface .section-head{justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px;display:flex}._6DAiva_surface .member-ledger-table{--dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l1);--dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l1);overflow-x:auto}._6DAiva_surface table{border-collapse:collapse;text-align:left;width:100%;font-size:12px}._6DAiva_surface th{color:var(--dsw-alias-label-tertiary);white-space:nowrap;font-weight:400}._6DAiva_surface td,._6DAiva_surface th{border-bottom:.5px solid var(--dsw-alias-border-l2);padding:14px 7px}._6DAiva_surface td{font-variant-numeric:tabular-nums}._6DAiva_surface td button{color:var(--dsw-alias-link);text-align:left;border:0;padding:0}._6DAiva_surface .empty-state{color:var(--dsw-alias-label-tertiary);padding:24px 0;font-size:13px}._6DAiva_surface .member-fee-note>p{color:var(--dsw-alias-label-secondary)}._6DAiva_surface .member-reconciliation-grid{color:var(--dsw-alias-label-tertiary);grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:20px;font-size:12px;display:grid}._6DAiva_surface .member-reconciliation-grid strong{color:var(--dsw-alias-label-primary);margin-top:9px;font-size:16px;display:block}._6DAiva_surface .member-recharge-card form{gap:16px;margin-top:20px;display:grid}._6DAiva_surface .member-amounts{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;display:grid}._6DAiva_surface .member-amounts [aria-pressed=true]{color:var(--dsw-alias-link);border-color:var(--dsw-alias-link);background:color-mix(in srgb,var(--dsw-alias-link) 6%,var(--dsw-alias-bg-base))}._6DAiva_surface .member-payment-method{border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-sm);flex-wrap:wrap;align-items:center;gap:9px;padding:12px 9px;display:flex}._6DAiva_surface .member-payment-method input{width:auto;accent-color:var(--dsw-alias-link)}._6DAiva_surface .member-payment-method span{color:var(--dsw-alias-label-tertiary);font-size:11px}._6DAiva_surface .member-messages>div:not(.section-head){border-bottom:.5px solid var(--dsw-alias-border-l2);gap:8px;padding:14px 0;display:grid}._6DAiva_surface .member-messages .link-button{text-align:left}._6DAiva_surface .member-topup-layout{grid-template-columns:minmax(260px,380px) minmax(0,1fr);align-items:start;gap:22px;display:grid}._6DAiva_surface .member-ledger-filters{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:20px 0;display:grid}._6DAiva_surface .quiet-button{margin-top:20px}._6DAiva_surface .member-account-details>div{border-bottom:.5px solid var(--dsw-alias-border-l2);grid-template-columns:140px minmax(0,1fr);column-gap:16px;padding:13px 0;display:grid}._6DAiva_surface dd{overflow-wrap:anywhere;margin:0}._6DAiva_surface dt{color:var(--dsw-alias-label-tertiary)}._6DAiva_surface hr{border:0;border-top:.5px solid var(--dsw-alias-border-l2);margin:24px 0}._6DAiva_surface .member-password-form{gap:16px;max-width:420px;display:grid}@media (width<=1250px){._6DAiva_surface .member-wallet-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}@media (width<=1000px){._6DAiva_surface .member-overview-columns{grid-template-columns:1fr}._6DAiva_surface .member-overview-secondary{grid-template-columns:1fr 1fr}}@media (width<=700px){._6DAiva_surface{padding:0 14px 24px}._6DAiva_surface .member-tabs{flex-wrap:wrap;gap:4px;padding-bottom:12px}._6DAiva_surface .member-tabs nav{justify-content:space-between;gap:0;width:100%}._6DAiva_surface .member-tabs nav button{padding:18px 8px}._6DAiva_surface .member-welcome{flex-wrap:wrap;padding:18px}._6DAiva_surface .member-welcome>.link-button{margin-left:0}._6DAiva_surface .member-overview-secondary,._6DAiva_surface .member-topup-layout{grid-template-columns:1fr}._6DAiva_surface .member-ledger-filters,._6DAiva_surface .member-reconciliation-grid{grid-template-columns:1fr 1fr}._6DAiva_surface .member-recent-card,._6DAiva_surface .member-ledger-panel{padding:16px}}._6DAiva_surface .member-amounts button{padding:9px 3px;font-size:12px}._6DAiva_surface .member-ledger-table td small,._6DAiva_surface .member-messages article>small{margin-top:4px;display:block}";
 		const tagId$2 = "@deepseek-ai/dsh-client-ui-membership/MemberSurface.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId$2) + "]") === null) {
 			const tag = document.createElement("style");
@@ -422,11 +422,11 @@ window.__ModuleLoader__.load({
 			document.head.appendChild(tag);
 		}
 		var MemberSurface_module_css_default = {
-			"brand": "kXsZMq_brand",
-			"surface": "kXsZMq_surface"
+			"brand": "_6DAiva_brand",
+			"surface": "_6DAiva_surface"
 		};
 		//#endregion
-		//#region src/client/MemberLedgerRead.tsx
+		//#region lib/types/client/MemberLedgerRead.js
 		/** Native read-only ledger, detail and notification views over generated safe DTOs. */
 		const types = [
 			"all",
@@ -455,15 +455,15 @@ window.__ModuleLoader__.load({
 			return value === null ? t("member.unknown") : `¥${value}`;
 		}
 		function ReadState({ state, t }) {
-			if (state.status === "loading") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+			if (state.status === "loading") return (0, react_jsx_runtime.jsx)("p", {
 				role: "status",
 				children: t("member.readLoading")
 			});
-			if (state.status === "error") return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("p", {
+			if (state.status === "error") return (0, react_jsx_runtime.jsxs)("p", {
 				role: "alert",
-				children: [t(state.error ? `member.error.${state.error}` : "member.error.MEMBERSHIP_READ_FAILED"), state.localFailure && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("br", {}), t(`member.readFailure.${state.localFailure}`)] })]
+				children: [t(state.error ? `member.error.${state.error}` : "member.error.MEMBERSHIP_READ_FAILED"), state.localFailure && (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsx)("br", {}), t(`member.readFailure.${state.localFailure}`)] })]
 			});
-			if (state.status === "unavailable") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+			if (state.status === "unavailable") return (0, react_jsx_runtime.jsx)("p", {
 				className: "empty-state",
 				children: t("member.readUnavailable")
 			});
@@ -471,32 +471,32 @@ window.__ModuleLoader__.load({
 		}
 		/** Money movement and usage charge are deliberately separate columns. */
 		function LedgerRows({ state, onSelect, t }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(ReadState, {
+			return (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsx)(ReadState, {
 				state,
 				t
-			}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+			}), (0, react_jsx_runtime.jsx)("div", {
 				className: "member-ledger-table",
-				children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("table", { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("tr", { children: [
+				children: (0, react_jsx_runtime.jsxs)("table", { children: [(0, react_jsx_runtime.jsx)("thead", { children: (0, react_jsx_runtime.jsx)("tr", { children: [
 					"taskService",
 					"beijingTime",
 					"movement",
 					"charge",
 					"status"
-				].map((key) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("th", { children: t(`member.${key}`) }, key)) }) }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("tbody", { children: [state.items.map((item, index) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("tr", { children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("td", { children: [
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+				].map((key) => (0, react_jsx_runtime.jsx)("th", { children: t(`member.${key}`) }, key)) }) }), (0, react_jsx_runtime.jsxs)("tbody", { children: [state.items.map((item, index) => (0, react_jsx_runtime.jsxs)("tr", { children: [
+					(0, react_jsx_runtime.jsxs)("td", { children: [
+						(0, react_jsx_runtime.jsx)("button", {
 							type: "button",
 							onClick: () => onSelect(item.id),
 							children: item.description
 						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("small", { children: t(`member.ledgerType.${item.type}`) }),
-						item.associationStatus === "conflict" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: t("member.associationConflict") })
+						(0, react_jsx_runtime.jsx)("small", { children: t(`member.ledgerType.${item.type}`) }),
+						item.associationStatus === "conflict" && (0, react_jsx_runtime.jsx)("p", { children: t("member.associationConflict") })
 					] }),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("td", { children: time(item.occurredAt) }),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("td", { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: money(item.amountCny, t) }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("small", { children: t(`member.direction.${item.direction}`) })] }),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("td", { children: item.settlementStatus === "finalized" ? money(item.chargedCny, t) : t(`member.settlement.${item.settlementStatus}`) }),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("td", { children: t(item.status === "completed" ? "member.entryCompleted" : "member.entryPending") })
-				] }, `${item.id}:${index}`)), state.status === "ready" && state.items.length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("tr", { children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("td", {
+					(0, react_jsx_runtime.jsx)("td", { children: time(item.occurredAt) }),
+					(0, react_jsx_runtime.jsxs)("td", { children: [(0, react_jsx_runtime.jsx)("span", { children: money(item.amountCny, t) }), (0, react_jsx_runtime.jsx)("small", { children: t(`member.direction.${item.direction}`) })] }),
+					(0, react_jsx_runtime.jsx)("td", { children: item.settlementStatus === "finalized" ? money(item.chargedCny, t) : t(`member.settlement.${item.settlementStatus}`) }),
+					(0, react_jsx_runtime.jsx)("td", { children: t(item.status === "completed" ? "member.entryCompleted" : "member.entryPending") })
+				] }, `${item.id}:${index}`)), state.status === "ready" && state.items.length === 0 && (0, react_jsx_runtime.jsx)("tr", { children: (0, react_jsx_runtime.jsx)("td", {
 					colSpan: 5,
 					className: "empty-state",
 					children: t("member.noRecords")
@@ -510,29 +510,29 @@ window.__ModuleLoader__.load({
 				if (state.filters) setFilters(state.filters);
 			}, [state.filters]);
 			const loading = state.status === "loading" || state.loadingMore, disabled = state.status === "unavailable";
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+			return (0, react_jsx_runtime.jsxs)("section", {
 				className: "member-ledger-panel",
 				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					(0, react_jsx_runtime.jsxs)("div", {
 						className: "section-head",
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h2", { children: t("member.balanceDetails") }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						children: [(0, react_jsx_runtime.jsxs)("div", { children: [(0, react_jsx_runtime.jsx)("h2", { children: t("member.balanceDetails") }), (0, react_jsx_runtime.jsx)("p", {
 							className: "muted",
 							children: t("member.ledgerRange")
-						})] }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+						})] }), (0, react_jsx_runtime.jsx)("button", {
 							disabled: disabled || loading,
 							type: "button",
 							onClick: () => void actions.loadLedger(),
 							children: t("member.readRefresh")
 						})]
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("form", {
+					(0, react_jsx_runtime.jsxs)("form", {
 						className: "member-ledger-filters",
 						onSubmit: (event) => {
 							event.preventDefault();
 							actions.loadLedger(filters);
 						},
 						children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", { children: [t("member.startDate"), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+							(0, react_jsx_runtime.jsxs)("label", { children: [t("member.startDate"), (0, react_jsx_runtime.jsx)("input", {
 								type: "date",
 								disabled: disabled || loading,
 								value: filters.from ?? "",
@@ -543,7 +543,7 @@ window.__ModuleLoader__.load({
 									return next;
 								})
 							})] }),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", { children: [t("member.endDate"), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+							(0, react_jsx_runtime.jsxs)("label", { children: [t("member.endDate"), (0, react_jsx_runtime.jsx)("input", {
 								type: "date",
 								disabled: disabled || loading,
 								value: filters.to ?? "",
@@ -554,19 +554,19 @@ window.__ModuleLoader__.load({
 									return next;
 								})
 							})] }),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", { children: [t("member.type"), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("select", {
+							(0, react_jsx_runtime.jsxs)("label", { children: [t("member.type"), (0, react_jsx_runtime.jsx)("select", {
 								disabled: disabled || loading,
 								value: filters.type ?? "all",
 								onChange: (event) => setFilters({
 									...filters,
 									type: event.target.value
 								}),
-								children: types.map((type) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+								children: types.map((type) => (0, react_jsx_runtime.jsx)("option", {
 									value: type,
 									children: t(`member.ledgerType.${type}`)
 								}, type))
 							})] }),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", { children: [t("member.status"), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
+							(0, react_jsx_runtime.jsxs)("label", { children: [t("member.status"), (0, react_jsx_runtime.jsxs)("select", {
 								disabled: disabled || loading,
 								value: filters.status ?? "all",
 								onChange: (event) => setFilters({
@@ -574,39 +574,39 @@ window.__ModuleLoader__.load({
 									status: event.target.value
 								}),
 								children: [
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+									(0, react_jsx_runtime.jsx)("option", {
 										value: "all",
 										children: t("member.allStatus")
 									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+									(0, react_jsx_runtime.jsx)("option", {
 										value: "completed",
 										children: t("member.entryCompleted")
 									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+									(0, react_jsx_runtime.jsx)("option", {
 										value: "pending",
 										children: t("member.entryPending")
 									})
 								]
 							})] }),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+							(0, react_jsx_runtime.jsx)("button", {
 								type: "submit",
 								disabled: disabled || loading,
 								children: t("member.applyFilters")
 							})
 						]
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(LedgerRows, {
+					(0, react_jsx_runtime.jsx)(LedgerRows, {
 						state,
 						onSelect: (id) => void actions.selectDetail(id),
 						t
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+					(0, react_jsx_runtime.jsx)("button", {
 						type: "button",
 						disabled: disabled || loading || !state.hasMore || !state.nextCursor,
 						onClick: () => void actions.nextPage(),
 						children: state.loadingMore ? t("member.readLoading") : t("member.loadMore")
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					(0, react_jsx_runtime.jsx)("p", {
 						className: "field-hint",
 						children: t("member.pageSnapshotNote")
 					})
@@ -614,9 +614,9 @@ window.__ModuleLoader__.load({
 			});
 		}
 		function Fields({ rows, t }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("dl", {
+			return (0, react_jsx_runtime.jsx)("dl", {
 				className: "member-account-details",
-				children: rows.map(([label, value]) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dt", { children: label }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("dd", {
+				children: rows.map(([label, value]) => (0, react_jsx_runtime.jsxs)("div", { children: [(0, react_jsx_runtime.jsx)("dt", { children: label }), (0, react_jsx_runtime.jsx)("dd", {
 					style: { overflowWrap: "anywhere" },
 					children: value === null || value === void 0 ? t("member.unknown") : value
 				})] }, label))
@@ -626,29 +626,29 @@ window.__ModuleLoader__.load({
 		function MemberLedgerDetailRead({ state, actions, t }) {
 			if (!state.id) return null;
 			const d = state.value, r = d?.request, u = d?.usage, p = d?.pricing, c = d?.reconciliation;
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+			return (0, react_jsx_runtime.jsxs)("section", {
 				className: "member-recent-card",
 				"aria-label": t("member.ledgerDetail"),
 				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					(0, react_jsx_runtime.jsxs)("div", {
 						className: "section-head",
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h2", { children: t("member.ledgerDetail") }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+						children: [(0, react_jsx_runtime.jsx)("h2", { children: t("member.ledgerDetail") }), (0, react_jsx_runtime.jsx)("button", {
 							type: "button",
 							onClick: () => actions.closeDetail(),
 							children: t("member.closeDetail")
 						})]
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(ReadState, {
+					(0, react_jsx_runtime.jsx)(ReadState, {
 						state,
 						t
 					}),
-					state.status === "error" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+					state.status === "error" && (0, react_jsx_runtime.jsx)("button", {
 						type: "button",
 						onClick: () => void actions.selectDetail(state.id),
 						children: t("member.detailRetry")
 					}),
-					d && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Fields, {
+					d && (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+						(0, react_jsx_runtime.jsx)(Fields, {
 							t,
 							rows: [
 								[t("member.reference"), d.item.id],
@@ -660,8 +660,8 @@ window.__ModuleLoader__.load({
 								[t("member.association"), t(`member.association.${d.item.associationStatus}`)]
 							]
 						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h3", { children: t("member.requestEvidence") }),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Fields, {
+						(0, react_jsx_runtime.jsx)("h3", { children: t("member.requestEvidence") }),
+						(0, react_jsx_runtime.jsx)(Fields, {
 							t,
 							rows: [
 								[t("member.authorizationId"), r?.authorizationId ?? d.item.authorizationId],
@@ -678,8 +678,8 @@ window.__ModuleLoader__.load({
 								[t("member.expiresAt"), r ? time(r.expiresAt) : null]
 							]
 						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h3", { children: t("member.usageEvidence") }),
-						!u ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: t(d.usageUnavailableReason === "invalid_receipt" ? "member.invalidReceipt" : "member.notRecorded") }) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Fields, {
+						(0, react_jsx_runtime.jsx)("h3", { children: t("member.usageEvidence") }),
+						!u ? (0, react_jsx_runtime.jsx)("p", { children: t(d.usageUnavailableReason === "invalid_receipt" ? "member.invalidReceipt" : "member.notRecorded") }) : (0, react_jsx_runtime.jsx)(Fields, {
 							t,
 							rows: [
 								[t("member.source"), u.source === "usage_event" || u.source === "trusted_receipt" ? t(`member.usageSource.${u.source}`) : u.source],
@@ -694,8 +694,8 @@ window.__ModuleLoader__.load({
 								[t("member.reason"), u.reason]
 							]
 						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h3", { children: t("member.storedPricing") }),
-						!p ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: t(d.item.associationStatus === "conflict" ? "member.associationConflict" : "member.notRecorded") }) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: t("member.pricingProvenance") }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Fields, {
+						(0, react_jsx_runtime.jsx)("h3", { children: t("member.storedPricing") }),
+						!p ? (0, react_jsx_runtime.jsx)("p", { children: t(d.item.associationStatus === "conflict" ? "member.associationConflict" : "member.notRecorded") }) : (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsx)("p", { children: t("member.pricingProvenance") }), (0, react_jsx_runtime.jsx)(Fields, {
 							t,
 							rows: [
 								[t("member.pricingVersion"), p.pricingVersion],
@@ -709,8 +709,8 @@ window.__ModuleLoader__.load({
 								[t("member.outputRate"), p.rates.outputNanoyuanPerMillion]
 							]
 						})] }),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h3", { children: t("member.reconciliation") }),
-						!c ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: t("member.notRecorded") }) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: t("member.cumulativeReconciliation") }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Fields, {
+						(0, react_jsx_runtime.jsx)("h3", { children: t("member.reconciliation") }),
+						!c ? (0, react_jsx_runtime.jsx)("p", { children: t("member.notRecorded") }) : (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsx)("p", { children: t("member.cumulativeReconciliation") }), (0, react_jsx_runtime.jsx)(Fields, {
 							t,
 							rows: [
 								[t("member.reference"), c.id],
@@ -724,34 +724,34 @@ window.__ModuleLoader__.load({
 		}
 		/** Current server notifications only, without history/ack or fabricated ledger navigation. */
 		function MemberNotifications({ state, actions, t }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+			return (0, react_jsx_runtime.jsxs)("section", {
 				className: "member-messages",
 				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					(0, react_jsx_runtime.jsxs)("div", {
 						className: "section-head",
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h2", { children: t("member.messages") }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+						children: [(0, react_jsx_runtime.jsx)("h2", { children: t("member.messages") }), (0, react_jsx_runtime.jsx)("button", {
 							type: "button",
 							disabled: state.status === "loading" || state.status === "unavailable",
 							onClick: () => void actions.loadNotifications(),
 							children: t("member.readRefresh")
 						})]
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					(0, react_jsx_runtime.jsx)("p", {
 						className: "field-hint",
 						children: t("member.openNotificationsNote")
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(ReadState, {
+					(0, react_jsx_runtime.jsx)(ReadState, {
 						state,
 						t
 					}),
-					state.status === "ready" && state.value?.notifications.length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					state.status === "ready" && state.value?.notifications.length === 0 && (0, react_jsx_runtime.jsx)("p", {
 						className: "empty-state",
 						children: t("member.noMessages")
 					}),
-					state.value?.notifications.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("article", { children: [
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: item.payload.message }),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("small", { children: time(item.createdAt) }),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Fields, {
+					state.value?.notifications.map((item) => (0, react_jsx_runtime.jsxs)("article", { children: [
+						(0, react_jsx_runtime.jsx)("strong", { children: item.payload.message }),
+						(0, react_jsx_runtime.jsx)("small", { children: time(item.createdAt) }),
+						(0, react_jsx_runtime.jsx)(Fields, {
 							t,
 							rows: [
 								[t("member.reason"), item.payload.reason],
@@ -766,46 +766,46 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region src/client/MemberTurnRead.tsx
+		//#region lib/types/client/MemberTurnRead.js
 		/** Every original ledger row remains separately selectable by its real ID. */
 		function MemberTurnRead({ state, actions, t }) {
 			const ledger = state.ledger;
 			const debitCount = ledger.items.filter((item) => item.type === "realtime_debit" || item.type === "official_reconciliation_charge").length;
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+			return (0, react_jsx_runtime.jsxs)("section", {
 				className: "member-ledger-panel",
 				"aria-label": t("member.turnRequests"),
 				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					(0, react_jsx_runtime.jsxs)("div", {
 						className: "section-head",
 						children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h2", { children: t("member.turnRequests") }),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+							(0, react_jsx_runtime.jsx)("h2", { children: t("member.turnRequests") }),
+							(0, react_jsx_runtime.jsx)("button", {
 								type: "button",
 								disabled: state.status === "loading" || state.status === "unavailable",
 								onClick: () => void actions.refreshTurn(),
 								children: t("member.readRefresh")
 							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+							(0, react_jsx_runtime.jsx)("button", {
 								type: "button",
 								onClick: () => actions.closeTurn(),
 								children: t("member.allLedger")
 							})
 						]
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					(0, react_jsx_runtime.jsx)("p", {
 						className: "field-hint",
 						children: t(state.coverage === "known_main_compaction_auto_review_one_shot_and_web_search_requests_only" ? "member.turnCoverageWithWebSearch" : state.coverage === "known_main_compaction_auto_review_and_one_shot_requests_only" ? "member.turnCoverageWithOneShot" : "member.turnCoverage")
 					}),
-					state.status === "loading" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					state.status === "loading" && (0, react_jsx_runtime.jsx)("p", {
 						role: "status",
 						children: t("member.readLoading")
 					}),
-					state.status === "error" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					state.status === "error" && (0, react_jsx_runtime.jsx)("p", {
 						role: "alert",
 						children: t(state.error ? `member.error.${state.error}` : "member.error.MEMBERSHIP_READ_FAILED")
 					}),
-					state.status === "ready" && state.attempts.length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: t("member.noLinkedRequests") }),
-					state.status === "ready" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("ul", { children: state.attempts.map((attempt) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("li", { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+					state.status === "ready" && state.attempts.length === 0 && (0, react_jsx_runtime.jsx)("p", { children: t("member.noLinkedRequests") }),
+					state.status === "ready" && (0, react_jsx_runtime.jsx)("ul", { children: state.attempts.map((attempt) => (0, react_jsx_runtime.jsxs)("li", { children: [(0, react_jsx_runtime.jsxs)("button", {
 						type: "button",
 						"aria-pressed": state.requestId === attempt.requestId,
 						onClick: () => void actions.loadTurnRequest(attempt.requestId),
@@ -816,20 +816,20 @@ window.__ModuleLoader__.load({
 							" · ",
 							attempt.requestId
 						]
-					}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: attempt.directUsage?.receipt ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+					}), (0, react_jsx_runtime.jsx)("p", { children: attempt.directUsage?.receipt ? (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
 						t("member.directUsage.finalized"),
 						" · ¥",
 						attempt.directUsage.receipt.chargedCny
 					] }) : t(attempt.directUsage?.lifecycle === "usage_received" ? "member.directUsage.received" : attempt.directUsage?.lifecycle === "sending" ? "member.directUsage.sending" : "member.directUsage.unknown") })] }, attempt.requestId)) }),
-					state.requestId && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: t("member.requestRowsNote") }),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(LedgerRows, {
+					state.requestId && (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+						(0, react_jsx_runtime.jsx)("p", { children: t("member.requestRowsNote") }),
+						(0, react_jsx_runtime.jsx)(LedgerRows, {
 							state: ledger,
 							onSelect: (id) => void actions.selectDetail(id),
 							t
 						}),
-						ledger.status === "ready" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: t(ledger.hasMore ? "member.requestRowsPartial" : debitCount === 0 ? "member.requestDebitMissing" : debitCount > 1 ? "member.requestDebitAmbiguous" : "member.requestRowsCurrent") }),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+						ledger.status === "ready" && (0, react_jsx_runtime.jsx)("p", { children: t(ledger.hasMore ? "member.requestRowsPartial" : debitCount === 0 ? "member.requestDebitMissing" : debitCount > 1 ? "member.requestDebitAmbiguous" : "member.requestRowsCurrent") }),
+						(0, react_jsx_runtime.jsx)("button", {
 							type: "button",
 							disabled: ledger.status === "loading" || ledger.loadingMore || !ledger.hasMore || !ledger.nextCursor,
 							onClick: () => void actions.nextTurnPage(),
@@ -840,7 +840,7 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region src/client/MemberSurface.tsx
+		//#region lib/types/client/MemberSurface.js
 		/** Portal r2 member page structure adapted to native main slots and locale-owned copy. */
 		const pages = [
 			"overview",
@@ -854,11 +854,11 @@ window.__ModuleLoader__.load({
 		}
 		/** Shared approved logo for the sidebar fallback and all membership entry states. */
 		function MemberBrandMark({ size }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_sidebar_client.HuizuoLogo, { size });
+			return (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_sidebar_client.HuizuoLogo, { size });
 		}
 		/** Brand copy in the existing sidebar seat. @param props - Localized copy. @returns Brand name. */
 		function MemberBrandName({ t }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+			return (0, react_jsx_runtime.jsx)("span", {
 				className: MemberSurface_module_css_default.brand,
 				children: t("member.brand")
 			});
@@ -866,7 +866,7 @@ window.__ModuleLoader__.load({
 		/** Keep account-scoped form and selection state isolated. @param props - Safe display and view inputs. @returns Main surface. */
 		function MemberSurface(props) {
 			const session = props.useMembership((state) => state);
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(MemberPages, {
+			return (0, react_jsx_runtime.jsx)(MemberPages, {
 				...props,
 				display: session.display
 			}, session.display.identity?.memberId ?? "unavailable");
@@ -903,7 +903,7 @@ window.__ModuleLoader__.load({
 				readActions.closeDetail();
 				actions.open(next, owner);
 			};
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+			return (0, react_jsx_runtime.jsxs)("section", {
 				className: MemberSurface_module_css_default.surface,
 				"aria-label": t("member.center"),
 				onKeyDown: (event) => {
@@ -914,94 +914,94 @@ window.__ModuleLoader__.load({
 					}
 				},
 				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("header", {
+					(0, react_jsx_runtime.jsxs)("header", {
 						className: "member-tabs",
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("nav", {
+						children: [(0, react_jsx_runtime.jsx)("nav", {
 							ref: nav,
 							"aria-label": t("member.navigation"),
-							children: pages.map((id) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+							children: pages.map((id) => (0, react_jsx_runtime.jsx)("button", {
 								type: "button",
 								"aria-current": page === id ? "page" : void 0,
 								onClick: () => navigate(id),
 								children: t(`member.${id}`)
 							}, id))
-						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+						}), (0, react_jsx_runtime.jsx)("button", {
 							className: "link-button",
 							type: "button",
 							onClick: closePanel,
 							children: t("member.back")
 						})]
 					}),
-					page !== "account" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(MemberSessionStatus, {
+					page !== "account" && (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsx)(MemberSessionStatus, {
 						useMembership,
 						memberActions,
 						t
-					}), session.display.status === "signed_out" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+					}), session.display.status === "signed_out" && (0, react_jsx_runtime.jsx)("button", {
 						type: "button",
 						className: "link-button",
 						onClick: () => navigate("account"),
 						children: t("member.login")
 					})] }),
-					page === "overview" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(MemberOverview, {
+					page === "overview" && (0, react_jsx_runtime.jsx)(MemberOverview, {
 						display,
 						navigate,
 						reads,
 						readActions,
 						t
 					}),
-					page === "ledger" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(MemberUsageRecovery, {
+					page === "ledger" && (0, react_jsx_runtime.jsx)(MemberUsageRecovery, {
 						useMembership,
 						memberActions,
 						t
 					}),
-					page === "ledger" && (reads.turn.query ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(MemberTurnRead, {
+					page === "ledger" && (reads.turn.query ? (0, react_jsx_runtime.jsx)(MemberTurnRead, {
 						state: reads.turn,
 						actions: readActions,
 						t
-					}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(MemberLedgerRead, {
+					}) : (0, react_jsx_runtime.jsx)(MemberLedgerRead, {
 						state: reads.ledger,
 						actions: readActions,
 						t
 					})),
-					page === "topup" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					page === "topup" && (0, react_jsx_runtime.jsxs)("div", {
 						className: "member-topup-layout",
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(MemberRechargeForm, {
+						children: [(0, react_jsx_runtime.jsx)(MemberRechargeForm, {
 							display,
 							t
-						}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+						}), (0, react_jsx_runtime.jsxs)("section", {
 							className: "member-recent-card",
 							children: [
-								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								(0, react_jsx_runtime.jsxs)("div", {
 									className: "section-head",
-									children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h2", { children: t("member.topupHistory") }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+									children: [(0, react_jsx_runtime.jsx)("h2", { children: t("member.topupHistory") }), (0, react_jsx_runtime.jsx)("button", {
 										disabled: true,
 										type: "button",
 										children: t("member.refreshOrders")
 									})]
 								}),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h3", { children: t("member.orders") }),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+								(0, react_jsx_runtime.jsx)("h3", { children: t("member.orders") }),
+								(0, react_jsx_runtime.jsx)("p", {
 									className: "empty-state",
 									children: t("member.orderUnavailable")
 								}),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h3", { children: t("member.manualHistory") }),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+								(0, react_jsx_runtime.jsx)("h3", { children: t("member.manualHistory") }),
+								(0, react_jsx_runtime.jsx)("p", {
 									className: "empty-state",
 									children: t("member.orderUnavailable")
 								})
 							]
 						})]
 					}),
-					page === "account" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(MemberSessionPanel, {
+					page === "account" && (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsx)(MemberSessionPanel, {
 						useMembership,
 						memberActions,
 						t
-					}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(MemberAccountPage, {
+					}), (0, react_jsx_runtime.jsx)(MemberAccountPage, {
 						display,
 						t
 					})] }),
-					page === "help" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(MemberHelpPage, { t }),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(MemberLedgerDetailRead, {
+					page === "help" && (0, react_jsx_runtime.jsx)(MemberHelpPage, { t }),
+					(0, react_jsx_runtime.jsx)(MemberLedgerDetailRead, {
 						state: reads.detail,
 						actions: readActions,
 						t
@@ -1010,128 +1010,128 @@ window.__ModuleLoader__.load({
 			});
 		}
 		function MemberOverview({ display, navigate, reads, readActions, t }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+			return (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsxs)("section", {
 				className: "member-welcome",
 				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					(0, react_jsx_runtime.jsx)("div", {
 						className: "member-avatar",
 						"aria-hidden": "true",
-						children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
+						children: (0, react_jsx_runtime.jsxs)("svg", {
 							width: "42",
 							height: "42",
 							viewBox: "0 0 32 32",
 							fill: "currentColor",
-							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
+							children: [(0, react_jsx_runtime.jsx)("circle", {
 								cx: "16",
 								cy: "10",
 								r: "6"
-							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "M5 29v-3a11 11 0 0 1 22 0v3Z" })]
+							}), (0, react_jsx_runtime.jsx)("path", { d: "M5 29v-3a11 11 0 0 1 22 0v3Z" })]
 						})
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: display.identity?.maskedPhone ?? t("member.memberAccount") }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					(0, react_jsx_runtime.jsxs)("div", { children: [(0, react_jsx_runtime.jsx)("p", { children: display.identity?.maskedPhone ?? t("member.memberAccount") }), (0, react_jsx_runtime.jsxs)("div", {
 						className: "member-state-line",
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t(display.account ? `member.state.${display.account.effectiveStatus}` : "member.statusUnknown") }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("small", { children: t("member.billingPlanUnknown") })]
+						children: [(0, react_jsx_runtime.jsx)("span", { children: t(display.account ? `member.state.${display.account.effectiveStatus}` : "member.statusUnknown") }), (0, react_jsx_runtime.jsx)("small", { children: t("member.billingPlanUnknown") })]
 					})] }),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+					(0, react_jsx_runtime.jsx)("button", {
 						type: "button",
 						className: "link-button",
 						onClick: () => navigate("help"),
 						children: t("member.billingRules")
 					})
 				]
-			}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			}), (0, react_jsx_runtime.jsxs)("div", {
 				className: "member-overview-columns",
-				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				children: [(0, react_jsx_runtime.jsxs)("div", {
 					className: "member-overview-primary",
 					children: [
-						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+						(0, react_jsx_runtime.jsxs)("section", {
 							className: "member-wallet-tiles",
 							"aria-label": t("member.walletOverview"),
 							children: [
-								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								(0, react_jsx_runtime.jsxs)("div", {
 									className: "member-wallet-available",
 									children: [
-										/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("member.available") }),
-										/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: amount(display.identity ? display.availableCny : null) }),
-										/* @__PURE__ */ (0, react_jsx_runtime.jsx)("small", { children: t("member.availableNote") }),
-										/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+										(0, react_jsx_runtime.jsx)("span", { children: t("member.available") }),
+										(0, react_jsx_runtime.jsx)("strong", { children: amount(display.identity ? display.availableCny : null) }),
+										(0, react_jsx_runtime.jsx)("small", { children: t("member.availableNote") }),
+										(0, react_jsx_runtime.jsx)("button", {
 											type: "button",
 											onClick: () => navigate("topup"),
 											children: t("member.goTopup")
 										})
 									]
 								}),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("member.reserved") }),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: amount(display.account?.reservedCny) }),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("small", { children: t("member.reservedNote") })
+								(0, react_jsx_runtime.jsxs)("div", { children: [
+									(0, react_jsx_runtime.jsx)("span", { children: t("member.reserved") }),
+									(0, react_jsx_runtime.jsx)("strong", { children: amount(display.account?.reservedCny) }),
+									(0, react_jsx_runtime.jsx)("small", { children: t("member.reservedNote") })
 								] }),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("member.monthSettled") }),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: amount(null) }),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("small", { children: t("member.monthNote") })
+								(0, react_jsx_runtime.jsxs)("div", { children: [
+									(0, react_jsx_runtime.jsx)("span", { children: t("member.monthSettled") }),
+									(0, react_jsx_runtime.jsx)("strong", { children: amount(null) }),
+									(0, react_jsx_runtime.jsx)("small", { children: t("member.monthNote") })
 								] }),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("member.pendingFee") }),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: t("member.pendingUnknown") }),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("small", { children: t("member.pendingNote") })
+								(0, react_jsx_runtime.jsxs)("div", { children: [
+									(0, react_jsx_runtime.jsx)("span", { children: t("member.pendingFee") }),
+									(0, react_jsx_runtime.jsx)("strong", { children: t("member.pendingUnknown") }),
+									(0, react_jsx_runtime.jsx)("small", { children: t("member.pendingNote") })
 								] })
 							]
 						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+						(0, react_jsx_runtime.jsxs)("section", {
 							className: "member-recent-card",
 							children: [
-								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								(0, react_jsx_runtime.jsxs)("div", {
 									className: "section-head",
-									children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h2", { children: t("member.recentLedger") }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+									children: [(0, react_jsx_runtime.jsx)("h2", { children: t("member.recentLedger") }), (0, react_jsx_runtime.jsx)("button", {
 										type: "button",
 										className: "link-button",
 										onClick: () => navigate("ledger"),
 										children: t("member.allLedger")
 									})]
 								}),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)(LedgerRows, {
+								(0, react_jsx_runtime.jsx)(LedgerRows, {
 									state: reads.recent,
 									onSelect: (id) => void readActions.selectDetail(id),
 									t
 								}),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+								(0, react_jsx_runtime.jsx)("p", {
 									className: "field-hint",
 									children: t("member.reserveWarning")
 								})
 							]
 						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+						(0, react_jsx_runtime.jsxs)("section", {
 							className: "member-fee-note",
 							children: [
-								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								(0, react_jsx_runtime.jsxs)("div", {
 									className: "section-head",
-									children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h2", { children: t("member.feeNote") }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+									children: [(0, react_jsx_runtime.jsx)("h2", { children: t("member.feeNote") }), (0, react_jsx_runtime.jsx)("button", {
 										type: "button",
 										className: "link-button",
 										onClick: () => navigate("help"),
 										children: t("member.more")
 									})]
 								}),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: t("member.feeExplanation") }),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								(0, react_jsx_runtime.jsx)("p", { children: t("member.feeExplanation") }),
+								(0, react_jsx_runtime.jsx)("div", {
 									className: "member-reconciliation-grid",
 									children: [
 										"todayDebit",
 										"monthTopup",
 										"reconciliation",
 										"adjustment"
-									].map((key) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [t(`member.${key}`), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: "—" })] }, key))
+									].map((key) => (0, react_jsx_runtime.jsxs)("span", { children: [t(`member.${key}`), (0, react_jsx_runtime.jsx)("strong", { children: "—" })] }, key))
 								})
 							]
 						})
 					]
-				}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("aside", {
+				}), (0, react_jsx_runtime.jsxs)("aside", {
 					className: "member-overview-secondary",
-					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(MemberRechargeForm, {
+					children: [(0, react_jsx_runtime.jsx)(MemberRechargeForm, {
 						display,
 						t
-					}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(MemberNotifications, {
+					}), (0, react_jsx_runtime.jsx)(MemberNotifications, {
 						state: reads.notifications,
 						actions: readActions,
 						t
@@ -1144,21 +1144,21 @@ window.__ModuleLoader__.load({
 			const reason = account && !account.canTopup ? account.topupReason : null;
 			const [amountCny, setAmount] = (0, react.useState)("100");
 			const [custom, setCustom] = (0, react.useState)(false);
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+			return (0, react_jsx_runtime.jsxs)("section", {
 				className: "member-recharge-card",
 				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h2", { children: t("member.accountTopup") }),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("form", {
+					(0, react_jsx_runtime.jsx)("h2", { children: t("member.accountTopup") }),
+					(0, react_jsx_runtime.jsxs)("form", {
 						onSubmit: (event) => event.preventDefault(),
 						children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("label", { children: t("member.topupAmount") }),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							(0, react_jsx_runtime.jsx)("label", { children: t("member.topupAmount") }),
+							(0, react_jsx_runtime.jsxs)("div", {
 								className: "member-amounts",
 								children: [[
 									"50",
 									"100",
 									"300"
-								].map((value) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+								].map((value) => (0, react_jsx_runtime.jsxs)("button", {
 									type: "button",
 									"aria-pressed": !custom && amountCny === value,
 									onClick: () => {
@@ -1166,33 +1166,33 @@ window.__ModuleLoader__.load({
 										setAmount(value);
 									},
 									children: ["¥", value]
-								}, value)), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+								}, value)), (0, react_jsx_runtime.jsx)("button", {
 									type: "button",
 									"aria-pressed": custom,
 									onClick: () => setCustom(true),
 									children: t("member.custom")
 								})]
 							}),
-							custom && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", { children: [t("member.customAmount"), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+							custom && (0, react_jsx_runtime.jsxs)("label", { children: [t("member.customAmount"), (0, react_jsx_runtime.jsx)("input", {
 								inputMode: "decimal",
 								value: amountCny,
 								onChange: (event) => setAmount(event.target.value)
 							})] }),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("label", { children: t("member.paymentMethod") }),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							(0, react_jsx_runtime.jsx)("label", { children: t("member.paymentMethod") }),
+							(0, react_jsx_runtime.jsxs)("div", {
 								className: "member-payment-method",
 								children: [
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+									(0, react_jsx_runtime.jsx)("input", {
 										type: "radio",
 										checked: true,
 										readOnly: true,
 										"aria-label": t("member.alipay")
 									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: t("member.alipay") }),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("member.officialPayment") })
+									(0, react_jsx_runtime.jsx)("strong", { children: t("member.alipay") }),
+									(0, react_jsx_runtime.jsx)("span", { children: t("member.officialPayment") })
 								]
 							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+							(0, react_jsx_runtime.jsxs)("button", {
 								type: "submit",
 								className: "primary-button",
 								disabled: true,
@@ -1204,22 +1204,22 @@ window.__ModuleLoader__.load({
 							})
 						]
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					(0, react_jsx_runtime.jsx)("p", {
 						className: "field-hint",
 						children: t("member.paymentUnavailable")
 					}),
-					!account && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: t("member.topupEligibilityUnknown") }),
-					account && !account.canTopup && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: t(reason === "ACCOUNT_RESTRICTED" || reason === "SERVICE_NOT_READY" || reason === "PAYMENT_NOT_ENABLED" ? `member.topupReason.${reason}` : "member.topupNotAllowed") }),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("small", { children: t("member.paymentNote") })
+					!account && (0, react_jsx_runtime.jsx)("p", { children: t("member.topupEligibilityUnknown") }),
+					account && !account.canTopup && (0, react_jsx_runtime.jsx)("p", { children: t(reason === "ACCOUNT_RESTRICTED" || reason === "SERVICE_NOT_READY" || reason === "PAYMENT_NOT_ENABLED" ? `member.topupReason.${reason}` : "member.topupNotAllowed") }),
+					(0, react_jsx_runtime.jsx)("small", { children: t("member.paymentNote") })
 				]
 			});
 		}
 		function MemberAccountPage({ display, t }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+			return (0, react_jsx_runtime.jsxs)("section", {
 				className: "member-topup-panel",
 				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h2", { children: t("member.accountInfo") }),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dl", {
+					(0, react_jsx_runtime.jsx)("h2", { children: t("member.accountInfo") }),
+					(0, react_jsx_runtime.jsx)("dl", {
 						className: "member-account-details",
 						children: [
 							["memberId", display.identity?.memberId || null],
@@ -1228,23 +1228,23 @@ window.__ModuleLoader__.load({
 							["terms", null],
 							["privacy", null],
 							["device", null]
-						].map(([key, value]) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dt", { children: t(`member.${key}`) }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("dd", { children: value ?? t("member.unavailable") })] }, key))
+						].map(([key, value]) => (0, react_jsx_runtime.jsxs)("div", { children: [(0, react_jsx_runtime.jsx)("dt", { children: t(`member.${key}`) }), (0, react_jsx_runtime.jsx)("dd", { children: value ?? t("member.unavailable") })] }, key))
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("hr", {}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h3", { children: t("member.changePassword") }),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: t("member.passwordNote") }),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("form", {
+					(0, react_jsx_runtime.jsx)("hr", {}),
+					(0, react_jsx_runtime.jsx)("h3", { children: t("member.changePassword") }),
+					(0, react_jsx_runtime.jsx)("p", { children: t("member.passwordNote") }),
+					(0, react_jsx_runtime.jsxs)("form", {
 						className: "member-password-form",
 						onSubmit: (event) => event.preventDefault(),
 						children: [[
 							"currentPassword",
 							"newPassword",
 							"confirmPassword"
-						].map((key) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", { children: [t(`member.${key}`), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+						].map((key) => (0, react_jsx_runtime.jsxs)("label", { children: [t(`member.${key}`), (0, react_jsx_runtime.jsx)("input", {
 							type: "password",
 							autoComplete: key === "currentPassword" ? "current-password" : "new-password",
 							disabled: true
-						})] }, key)), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+						})] }, key)), (0, react_jsx_runtime.jsx)("button", {
 							type: "submit",
 							className: "primary-button",
 							disabled: true,
@@ -1255,10 +1255,10 @@ window.__ModuleLoader__.load({
 			});
 		}
 		function MemberHelpPage({ t }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+			return (0, react_jsx_runtime.jsxs)("section", {
 				className: "member-topup-panel",
 				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h2", { children: t("member.helpTitle") }),
+					(0, react_jsx_runtime.jsx)("h2", { children: t("member.helpTitle") }),
 					[
 						"authorization",
 						"usage",
@@ -1266,8 +1266,8 @@ window.__ModuleLoader__.load({
 						"lowBalance",
 						"serviceAccess",
 						"support"
-					].map((key) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h3", { children: t(`member.${key}`) }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: t(`member.${key}Text`) })] }, key)),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+					].map((key) => (0, react_jsx_runtime.jsxs)("section", { children: [(0, react_jsx_runtime.jsx)("h3", { children: t(`member.${key}`) }), (0, react_jsx_runtime.jsx)("p", { children: t(`member.${key}Text`) })] }, key)),
+					(0, react_jsx_runtime.jsx)("button", {
 						type: "button",
 						className: "quiet-button",
 						disabled: true,
@@ -1277,7 +1277,7 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region ../../util/crypto/src/index.ts
+		//#region ../../util/crypto/lib/index.js
 		/**
 		* Random v4 UUID, minted from `crypto.getRandomValues`.
 		* @returns the UUID string.
@@ -1290,7 +1290,7 @@ window.__ModuleLoader__.load({
 			return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 		}
 		//#endregion
-		//#region src/client/session-display.ts
+		//#region lib/types/client/session-display.js
 		const DISPLAY_WAIT_MS = 15e3;
 		const operationFailures = [
 			"MEMBERSHIP_LOGIN_CANCELLED",
@@ -1856,7 +1856,7 @@ window.__ModuleLoader__.load({
 		};
 		//#endregion
 		//#region \0dsh-css:packages/client/ui-membership/src/client/MemberLogin.module.css.mjs
-		const css$1 = ".EmdSiG_access,.EmdSiG_retained{width:100%;height:100%;min-height:0}.EmdSiG_retained[hidden]{display:none}.EmdSiG_switching{background:var(--dsw-alias-bg-base);height:100%;color:var(--dsw-alias-label-primary);flex-direction:column;justify-content:center;align-items:center;display:flex}.EmdSiG_workspace{height:100%;min-height:0;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-base);font:inherit;grid-template-columns:minmax(180px,20%) 1fr;display:grid}.EmdSiG_workspace button,.EmdSiG_dialog button{font:inherit;cursor:pointer}.EmdSiG_workspace button:disabled,.EmdSiG_dialog button:disabled{cursor:default;opacity:.4}.EmdSiG_sidebar{border-right:.5px solid var(--dsw-alias-border-l2);flex-direction:column;padding:28px 18px 40px;display:flex}.EmdSiG_brand{align-items:center;gap:14px;margin:0 10px 30px;font-size:28px;display:flex}.EmdSiG_newTask{border-radius:var(--dsw-radius-md);min-height:50px;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-layer-2);border:none}.EmdSiG_sidebar>p{color:var(--dsw-alias-label-tertiary);margin:40px 8px 20px}.EmdSiG_emptyWorkspace{color:var(--dsw-alias-label-tertiary);gap:22px;margin:8px 14px;display:flex}.EmdSiG_sidebar>.EmdSiG_primary{margin-top:auto}.EmdSiG_main{flex-direction:column;justify-content:center;align-items:center;min-width:0;padding:40px 7%;display:flex}.EmdSiG_welcome{align-items:center;gap:16px;min-width:0;max-width:100%;display:flex}.EmdSiG_welcome h1{overflow-wrap:anywhere;min-width:0;margin:0;font-size:clamp(24px,2.3vw,38px);font-weight:600}.EmdSiG_badge{border-radius:var(--dsw-radius-xl);color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-layer-2);margin:20px 0 56px;padding:5px 14px}.EmdSiG_composer{border-radius:var(--dsw-radius-panel);background:var(--dsw-alias-bg-layer-2);box-sizing:border-box;width:100%;min-height:146px;color:var(--dsw-alias-label-tertiary);padding:20px}.EmdSiG_composer p{margin:0;font-size:18px}.EmdSiG_composer>div{justify-content:space-between;margin-top:42px;display:flex}.EmdSiG_composer button{color:inherit;background:0 0;border:none;font-size:28px}.EmdSiG_composer button:last-child{corner-shape:round;background:var(--dsw-alias-interactive-bg-hover);border-radius:50%;width:42px;height:42px}.EmdSiG_hint{color:var(--dsw-alias-label-tertiary);text-align:center;font-size:14px}.EmdSiG_primary{border-radius:var(--dsw-radius-md);color:#fff;background:var(--dsw-alias-link,#287eff);border:none;width:100%;min-height:52px;transition:filter .12s}.EmdSiG_primary:hover:not(:disabled){filter:brightness(1.1)}.EmdSiG_modal.EmdSiG_modal{--dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2);--dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l2);border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-xl);width:min(652px,100vw - 32px);max-height:calc(100dvh - 32px);padding:0;overflow-y:auto}.EmdSiG_dialog{color:var(--dsw-alias-label-primary);padding:40px 48px;font-size:18px;animation:.14s ease-out EmdSiG_appear;position:relative}.EmdSiG_dialog header{text-align:center}.EmdSiG_dialog h2{margin:20px 0 10px;font-size:28px}.EmdSiG_dialog header p{color:var(--dsw-alias-label-secondary);margin:0}.EmdSiG_close{color:var(--dsw-alias-label-secondary);background:0 0;border:none;width:40px;height:40px;position:absolute;top:20px;right:22px;font-size:28px!important}.EmdSiG_tabs{border-bottom:.5px solid var(--dsw-alias-border-l2);margin:24px 0 30px;display:flex}.EmdSiG_tabs button{color:var(--dsw-alias-label-secondary);background:0 0;border:none;border-bottom:3px solid #0000;flex:1;padding:12px;position:relative}.EmdSiG_tabs [aria-selected=true]{color:var(--dsw-alias-label-primary)}.EmdSiG_tabs [aria-selected=true]:after{content:\"\";background:var(--dsw-alias-link);width:100px;height:3px;position:absolute;bottom:-3px;left:calc(50% - 50px)}.EmdSiG_label{margin:26px 0 12px;display:block}.EmdSiG_input{border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-module-platform);align-items:center;gap:18px;min-height:62px;padding:0 20px;display:flex}.EmdSiG_input>span{border-right:.5px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);padding-right:20px}.EmdSiG_input input{width:100%;min-width:0;color:inherit;font:inherit;outline-offset:3px;background:0 0;border:none;padding:12px 0}.EmdSiG_input button{color:var(--dsw-alias-label-secondary);background:0 0;border:none;padding:8px 0 8px 8px;display:flex}.EmdSiG_agreement{flex-wrap:wrap;align-items:center;gap:8px;margin:26px 0;font-size:16px;display:flex}.EmdSiG_agreement label{color:var(--dsw-alias-label-secondary);align-items:center;gap:10px;display:flex}.EmdSiG_agreement input{width:22px;height:22px;accent-color:var(--dsw-alias-link);margin:0}.EmdSiG_agreement button{color:var(--dsw-alias-link);background:0 0;border:none;padding:0}.EmdSiG_note{font-size:14px;line-height:1.5}.EmdSiG_register{flex-direction:column;justify-content:center;gap:24px;min-height:280px;line-height:1.6;display:flex}@keyframes EmdSiG_appear{0%{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}@media (prefers-reduced-motion:reduce){.EmdSiG_dialog{animation:none}.EmdSiG_primary{transition:none}}@media (width<=640px){.EmdSiG_workspace{grid-template-columns:150px 1fr}.EmdSiG_sidebar{padding:20px 10px}.EmdSiG_brand{gap:6px;margin-inline:0;font-size:20px}.EmdSiG_brand>span,.EmdSiG_brand img{max-width:28px;max-height:28px}.EmdSiG_main{padding:20px 5%}.EmdSiG_welcome{text-align:center;flex-direction:column}.EmdSiG_dialog{padding:32px 24px}.EmdSiG_dialog h2{font-size:24px}.EmdSiG_agreement{font-size:14px}}.EmdSiG_retry{color:var(--dsw-alias-link);background:0 0;border:none;padding:8px}.EmdSiG_composer p{align-items:center;gap:8px;display:flex}";
+		const css$1 = ".yyaYxW_access,.yyaYxW_retained{width:100%;height:100%;min-height:0}.yyaYxW_retained[hidden]{display:none}.yyaYxW_switching{background:var(--dsw-alias-bg-base);height:100%;color:var(--dsw-alias-label-primary);flex-direction:column;justify-content:center;align-items:center;display:flex}.yyaYxW_workspace{height:100%;min-height:0;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-base);font:inherit;grid-template-columns:minmax(180px,20%) 1fr;display:grid}.yyaYxW_workspace button,.yyaYxW_dialog button{font:inherit;cursor:pointer}.yyaYxW_workspace button:disabled,.yyaYxW_dialog button:disabled{cursor:default;opacity:.4}.yyaYxW_sidebar{border-right:.5px solid var(--dsw-alias-border-l2);flex-direction:column;padding:28px 18px 40px;display:flex}.yyaYxW_brand{align-items:center;gap:14px;margin:0 10px 30px;font-size:28px;display:flex}.yyaYxW_newTask{border-radius:var(--dsw-radius-md);min-height:50px;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-layer-2);border:none}.yyaYxW_sidebar>p{color:var(--dsw-alias-label-tertiary);margin:40px 8px 20px}.yyaYxW_emptyWorkspace{color:var(--dsw-alias-label-tertiary);gap:22px;margin:8px 14px;display:flex}.yyaYxW_sidebar>.yyaYxW_primary{margin-top:auto}.yyaYxW_main{flex-direction:column;justify-content:center;align-items:center;min-width:0;padding:40px 7%;display:flex}.yyaYxW_welcome{align-items:center;gap:16px;min-width:0;max-width:100%;display:flex}.yyaYxW_welcome h1{overflow-wrap:anywhere;min-width:0;margin:0;font-size:clamp(24px,2.3vw,38px);font-weight:600}.yyaYxW_badge{border-radius:var(--dsw-radius-xl);color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-layer-2);margin:20px 0 56px;padding:5px 14px}.yyaYxW_composer{border-radius:var(--dsw-radius-panel);background:var(--dsw-alias-bg-layer-2);box-sizing:border-box;width:100%;min-height:146px;color:var(--dsw-alias-label-tertiary);padding:20px}.yyaYxW_composer p{margin:0;font-size:18px}.yyaYxW_composer>div{justify-content:space-between;margin-top:42px;display:flex}.yyaYxW_composer button{color:inherit;background:0 0;border:none;font-size:28px}.yyaYxW_composer button:last-child{corner-shape:round;background:var(--dsw-alias-interactive-bg-hover);border-radius:50%;width:42px;height:42px}.yyaYxW_hint{color:var(--dsw-alias-label-tertiary);text-align:center;font-size:14px}.yyaYxW_primary{border-radius:var(--dsw-radius-md);color:#fff;background:var(--dsw-alias-link,#287eff);border:none;width:100%;min-height:52px;transition:filter .12s}.yyaYxW_primary:hover:not(:disabled){filter:brightness(1.1)}.yyaYxW_modal.yyaYxW_modal{--dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2);--dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l2);border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-xl);width:min(652px,100vw - 32px);max-height:calc(100dvh - 32px);padding:0;overflow-y:auto}.yyaYxW_dialog{color:var(--dsw-alias-label-primary);padding:40px 48px;font-size:18px;animation:.14s ease-out yyaYxW_appear;position:relative}.yyaYxW_dialog header{text-align:center}.yyaYxW_dialog h2{margin:20px 0 10px;font-size:28px}.yyaYxW_dialog header p{color:var(--dsw-alias-label-secondary);margin:0}.yyaYxW_close{color:var(--dsw-alias-label-secondary);background:0 0;border:none;width:40px;height:40px;position:absolute;top:20px;right:22px;font-size:28px!important}.yyaYxW_tabs{border-bottom:.5px solid var(--dsw-alias-border-l2);margin:24px 0 30px;display:flex}.yyaYxW_tabs button{color:var(--dsw-alias-label-secondary);background:0 0;border:none;border-bottom:3px solid #0000;flex:1;padding:12px;position:relative}.yyaYxW_tabs [aria-selected=true]{color:var(--dsw-alias-label-primary)}.yyaYxW_tabs [aria-selected=true]:after{content:\"\";background:var(--dsw-alias-link);width:100px;height:3px;position:absolute;bottom:-3px;left:calc(50% - 50px)}.yyaYxW_label{margin:26px 0 12px;display:block}.yyaYxW_input{border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-module-platform);align-items:center;gap:18px;min-height:62px;padding:0 20px;display:flex}.yyaYxW_input>span{border-right:.5px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);padding-right:20px}.yyaYxW_input input{width:100%;min-width:0;color:inherit;font:inherit;outline-offset:3px;background:0 0;border:none;padding:12px 0}.yyaYxW_input button{color:var(--dsw-alias-label-secondary);background:0 0;border:none;padding:8px 0 8px 8px;display:flex}.yyaYxW_agreement{flex-wrap:wrap;align-items:center;gap:8px;margin:26px 0;font-size:16px;display:flex}.yyaYxW_agreement label{color:var(--dsw-alias-label-secondary);align-items:center;gap:10px;display:flex}.yyaYxW_agreement input{width:22px;height:22px;accent-color:var(--dsw-alias-link);margin:0}.yyaYxW_agreement button{color:var(--dsw-alias-link);background:0 0;border:none;padding:0}.yyaYxW_note{font-size:14px;line-height:1.5}.yyaYxW_register{flex-direction:column;justify-content:center;gap:24px;min-height:280px;line-height:1.6;display:flex}@keyframes yyaYxW_appear{0%{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}@media (prefers-reduced-motion:reduce){.yyaYxW_dialog{animation:none}.yyaYxW_primary{transition:none}}@media (width<=640px){.yyaYxW_workspace{grid-template-columns:150px 1fr}.yyaYxW_sidebar{padding:20px 10px}.yyaYxW_brand{gap:6px;margin-inline:0;font-size:20px}.yyaYxW_brand>span,.yyaYxW_brand img{max-width:28px;max-height:28px}.yyaYxW_main{padding:20px 5%}.yyaYxW_welcome{text-align:center;flex-direction:column}.yyaYxW_dialog{padding:32px 24px}.yyaYxW_dialog h2{font-size:24px}.yyaYxW_agreement{font-size:14px}}.yyaYxW_retry{color:var(--dsw-alias-link);background:0 0;border:none;padding:8px}.yyaYxW_composer p{align-items:center;gap:8px;display:flex}";
 		const tagId$1 = "@deepseek-ai/dsh-client-ui-membership/MemberLogin.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId$1) + "]") === null) {
 			const tag = document.createElement("style");
@@ -1866,34 +1866,34 @@ window.__ModuleLoader__.load({
 			document.head.appendChild(tag);
 		}
 		var MemberLogin_module_css_default = {
-			"access": "EmdSiG_access",
-			"agreement": "EmdSiG_agreement",
-			"appear": "EmdSiG_appear",
-			"badge": "EmdSiG_badge",
-			"brand": "EmdSiG_brand",
-			"close": "EmdSiG_close",
-			"composer": "EmdSiG_composer",
-			"dialog": "EmdSiG_dialog",
-			"emptyWorkspace": "EmdSiG_emptyWorkspace",
-			"hint": "EmdSiG_hint",
-			"input": "EmdSiG_input",
-			"label": "EmdSiG_label",
-			"main": "EmdSiG_main",
-			"modal": "EmdSiG_modal",
-			"newTask": "EmdSiG_newTask",
-			"note": "EmdSiG_note",
-			"primary": "EmdSiG_primary",
-			"register": "EmdSiG_register",
-			"retained": "EmdSiG_retained",
-			"retry": "EmdSiG_retry",
-			"sidebar": "EmdSiG_sidebar",
-			"switching": "EmdSiG_switching",
-			"tabs": "EmdSiG_tabs",
-			"welcome": "EmdSiG_welcome",
-			"workspace": "EmdSiG_workspace"
+			"access": "yyaYxW_access",
+			"agreement": "yyaYxW_agreement",
+			"appear": "yyaYxW_appear",
+			"badge": "yyaYxW_badge",
+			"brand": "yyaYxW_brand",
+			"close": "yyaYxW_close",
+			"composer": "yyaYxW_composer",
+			"dialog": "yyaYxW_dialog",
+			"emptyWorkspace": "yyaYxW_emptyWorkspace",
+			"hint": "yyaYxW_hint",
+			"input": "yyaYxW_input",
+			"label": "yyaYxW_label",
+			"main": "yyaYxW_main",
+			"modal": "yyaYxW_modal",
+			"newTask": "yyaYxW_newTask",
+			"note": "yyaYxW_note",
+			"primary": "yyaYxW_primary",
+			"register": "yyaYxW_register",
+			"retained": "yyaYxW_retained",
+			"retry": "yyaYxW_retry",
+			"sidebar": "yyaYxW_sidebar",
+			"switching": "yyaYxW_switching",
+			"tabs": "yyaYxW_tabs",
+			"welcome": "yyaYxW_welcome",
+			"workspace": "yyaYxW_workspace"
 		};
 		//#endregion
-		//#region src/client/MemberLogin.tsx
+		//#region lib/types/client/MemberLogin.js
 		/** Guest presentation consumes only the existing Host-verified membership display. */
 		/** Keep same-owner drafts mounted; switch only after the shared mirror completed workspace rebinding. */
 		function MemberAccess(props) {
@@ -1914,19 +1914,19 @@ window.__ModuleLoader__.load({
 			(0, react.useLayoutEffect)(() => {
 				retained.current?.toggleAttribute("inert", !unlocked);
 			}, [unlocked, owner]);
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			return (0, react_jsx_runtime.jsxs)("div", {
 				className: MemberLogin_module_css_default.access,
-				children: [owner !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				children: [owner !== null && (0, react_jsx_runtime.jsx)("div", {
 					ref: retained,
 					hidden: !unlocked,
 					"aria-hidden": !unlocked || void 0,
 					className: MemberLogin_module_css_default.retained,
 					children: props.children
-				}, owner), !unlocked && (verifiedOwner !== null && owner !== null ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				}, owner), !unlocked && (verifiedOwner !== null && owner !== null ? (0, react_jsx_runtime.jsxs)("div", {
 					className: MemberLogin_module_css_default.switching,
 					role: "status",
-					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(MemberBrandMark, { size: 56 }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: props.t("member.entry.switchPending") })]
-				}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(MemberLoginWorkspace, { ...props }))]
+					children: [(0, react_jsx_runtime.jsx)(MemberBrandMark, { size: 56 }), (0, react_jsx_runtime.jsx)("p", { children: props.t("member.entry.switchPending") })]
+				}) : (0, react_jsx_runtime.jsx)(MemberLoginWorkspace, { ...props }))]
 			});
 		}
 		/** A guest workspace contains no business controls or prior account content. */
@@ -1943,29 +1943,29 @@ window.__ModuleLoader__.load({
 				setOpen(false);
 				queueMicrotask(() => trigger.current?.focus());
 			};
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			return (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsxs)("div", {
 				className: MemberLogin_module_css_default.workspace,
 				ref: guest,
 				"aria-hidden": open || void 0,
-				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("aside", {
+				children: [(0, react_jsx_runtime.jsxs)("aside", {
 					className: MemberLogin_module_css_default.sidebar,
 					children: [
-						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						(0, react_jsx_runtime.jsxs)("div", {
 							className: MemberLogin_module_css_default.brand,
-							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(MemberBrandMark, { size: 48 }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: t("member.brand") })]
+							children: [(0, react_jsx_runtime.jsx)(MemberBrandMark, { size: 48 }), (0, react_jsx_runtime.jsx)("strong", { children: t("member.brand") })]
 						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+						(0, react_jsx_runtime.jsxs)("button", {
 							type: "button",
 							disabled: true,
 							className: MemberLogin_module_css_default.newTask,
 							children: ["＋ ", t("member.entry.newTask")]
 						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: t("member.entry.workspaces") }),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						(0, react_jsx_runtime.jsx)("p", { children: t("member.entry.workspaces") }),
+						(0, react_jsx_runtime.jsxs)("div", {
 							className: MemberLogin_module_css_default.emptyWorkspace,
-							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconFolderOpenOutlineRegular, { size: 24 }), t("member.entry.workspaceAfterLogin")]
+							children: [(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconFolderOpenOutlineRegular, { size: 24 }), t("member.entry.workspaceAfterLogin")]
 						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+						(0, react_jsx_runtime.jsx)("button", {
 							ref: trigger,
 							type: "button",
 							className: MemberLogin_module_css_default.primary,
@@ -1973,22 +1973,22 @@ window.__ModuleLoader__.load({
 							children: t("member.entry.goLogin")
 						})
 					]
-				}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("main", {
+				}), (0, react_jsx_runtime.jsxs)("main", {
 					className: MemberLogin_module_css_default.main,
 					children: [
-						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						(0, react_jsx_runtime.jsxs)("div", {
 							className: MemberLogin_module_css_default.welcome,
-							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(MemberBrandMark, { size: 56 }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("h1", { children: t("member.entry.headline") })]
+							children: [(0, react_jsx_runtime.jsx)(MemberBrandMark, { size: 56 }), (0, react_jsx_runtime.jsx)("h1", { children: t("member.entry.headline") })]
 						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						(0, react_jsx_runtime.jsx)("span", {
 							className: MemberLogin_module_css_default.badge,
 							children: t("member.entry.workbench")
 						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						(0, react_jsx_runtime.jsxs)("div", {
 							className: MemberLogin_module_css_default.composer,
 							"aria-disabled": "true",
-							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("p", { children: [
-								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
+							children: [(0, react_jsx_runtime.jsxs)("p", { children: [
+								(0, react_jsx_runtime.jsxs)("svg", {
 									width: "18",
 									height: "20",
 									viewBox: "0 0 24 24",
@@ -1996,54 +1996,54 @@ window.__ModuleLoader__.load({
 									stroke: "currentColor",
 									strokeWidth: "1.7",
 									"aria-hidden": "true",
-									children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("rect", {
+									children: [(0, react_jsx_runtime.jsx)("rect", {
 										x: "5",
 										y: "10",
 										width: "14",
 										height: "11",
 										rx: "2"
-									}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "M8 10V6a4 4 0 0 1 8 0v4" })]
+									}), (0, react_jsx_runtime.jsx)("path", { d: "M8 10V6a4 4 0 0 1 8 0v4" })]
 								}),
 								" ",
 								t("member.entry.composer")
-							] }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+							] }), (0, react_jsx_runtime.jsxs)("div", { children: [(0, react_jsx_runtime.jsx)("button", {
 								type: "button",
 								disabled: true,
 								"aria-label": t("member.entry.attachment"),
 								children: "＋"
-							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+							}), (0, react_jsx_runtime.jsx)("button", {
 								type: "button",
 								disabled: true,
 								"aria-label": t("member.entry.send"),
 								children: "↑"
 							})] })]
 						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						(0, react_jsx_runtime.jsx)("p", {
 							className: MemberLogin_module_css_default.hint,
 							role: "status",
 							children: t(session.display.status === "signed_out" ? "member.entry.loginHint" : session.display.status === "verifying" ? "member.entry.restoring" : "member.entry.connectionUnknown")
 						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(MemberLoginCancellation, { ...props }),
-						session.recovery && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						(0, react_jsx_runtime.jsx)(MemberLoginCancellation, { ...props }),
+						session.recovery && (0, react_jsx_runtime.jsx)("p", {
 							className: MemberLogin_module_css_default.hint,
 							role: "status",
 							children: t(`member.recovery.${session.recovery}`)
 						}),
-						(session.recovery || session.display.status === "error" || session.display.status === "unavailable") && props.memberActions.recheck && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+						(session.recovery || session.display.status === "error" || session.display.status === "unavailable") && props.memberActions.recheck && (0, react_jsx_runtime.jsx)("button", {
 							type: "button",
 							className: MemberLogin_module_css_default.retry,
 							disabled: session.recovery === "checking" || session.recovery === "operation_checking" || session.recovery === "operation_unrecoverable",
 							onClick: () => void props.memberActions.recheck?.(),
 							children: t(session.recovery === "operation_pending" || session.recovery === "operation_unconfirmed" || session.recovery === "operation_checking" ? "member.checkOperation" : "member.recheckIdentity")
 						}),
-						(session.display.status === "error" || session.display.status === "unavailable") && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(MemberConnectionCheck, { ...props }),
-						session.display.status === "signed_out" && session.display.reason && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						(session.display.status === "error" || session.display.status === "unavailable") && (0, react_jsx_runtime.jsx)(MemberConnectionCheck, { ...props }),
+						session.display.status === "signed_out" && session.display.reason && (0, react_jsx_runtime.jsx)("p", {
 							className: MemberLogin_module_css_default.hint,
 							children: t(`member.sessionReason.${session.display.reason}`)
 						})
 					]
 				})]
-			}), open && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(MemberLoginDialog, {
+			}), open && (0, react_jsx_runtime.jsx)(MemberLoginDialog, {
 				...props,
 				onClose: close
 			})] });
@@ -2108,33 +2108,33 @@ window.__ModuleLoader__.load({
 				setLegal(null);
 				setAcknowledgedSnapshot(void 0);
 			};
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Modal, {
+			return (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Modal, {
 				open: true,
 				headless: true,
 				title: t("member.entry.welcome"),
 				onClose,
 				className: MemberLogin_module_css_default.modal,
-				children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				children: (0, react_jsx_runtime.jsxs)("div", {
 					ref: body,
 					className: MemberLogin_module_css_default.dialog,
 					children: [
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+						(0, react_jsx_runtime.jsx)("button", {
 							type: "button",
 							className: MemberLogin_module_css_default.close,
 							"aria-label": t("member.entry.close"),
 							onClick: onClose,
 							children: "×"
 						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("header", { children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(MemberBrandMark, { size: 64 }),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h2", { children: t("member.entry.welcome") }),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: t("member.entry.subtitle") })
+						(0, react_jsx_runtime.jsxs)("header", { children: [
+							(0, react_jsx_runtime.jsx)(MemberBrandMark, { size: 64 }),
+							(0, react_jsx_runtime.jsx)("h2", { children: t("member.entry.welcome") }),
+							(0, react_jsx_runtime.jsx)("p", { children: t("member.entry.subtitle") })
 						] }),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						(0, react_jsx_runtime.jsx)("div", {
 							role: "tablist",
 							"aria-label": t("member.entry.accountAccess"),
 							className: MemberLogin_module_css_default.tabs,
-							children: ["login", "register"].map((id) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+							children: ["login", "register"].map((id) => (0, react_jsx_runtime.jsx)("button", {
 								type: "button",
 								id: `member-${id}-tab`,
 								role: "tab",
@@ -2153,27 +2153,27 @@ window.__ModuleLoader__.load({
 								children: t(`member.entry.${id}`)
 							}, id))
 						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(MemberLoginCancellation, {
+						(0, react_jsx_runtime.jsx)(MemberLoginCancellation, {
 							useMembership,
 							memberActions,
 							t
 						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						(0, react_jsx_runtime.jsx)("div", {
 							role: "tabpanel",
 							id: "member-login-panel",
 							"aria-labelledby": `member-${tab}-tab`,
-							children: tab === "register" ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							children: tab === "register" ? (0, react_jsx_runtime.jsxs)("div", {
 								className: MemberLogin_module_css_default.register,
-								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+								children: [(0, react_jsx_runtime.jsx)("p", {
 									role: "status",
 									children: t("member.entry.registrationUnavailable")
-								}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+								}), (0, react_jsx_runtime.jsx)("button", {
 									type: "button",
 									className: MemberLogin_module_css_default.primary,
 									onClick: () => select("login"),
 									children: t("member.entry.existingLogin")
 								})]
-							}) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("form", {
+							}) : (0, react_jsx_runtime.jsxs)("form", {
 								onSubmit: (event) => {
 									event.preventDefault();
 									if (!available || busy || submitted.current || !/^1\d{10}$/.test(phone) || !password || !agreed || !memberActions.loginPassword) return;
@@ -2190,10 +2190,10 @@ window.__ModuleLoader__.load({
 									});
 								},
 								children: [
-									recoveryScope !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+									recoveryScope !== void 0 && (0, react_jsx_runtime.jsxs)("div", {
 										className: MemberLogin_module_css_default.note,
 										role: "status",
-										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: t("member.priorLogout.explanation") }), confirmationRequired ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+										children: [(0, react_jsx_runtime.jsx)("p", { children: t("member.priorLogout.explanation") }), confirmationRequired ? (0, react_jsx_runtime.jsx)("button", {
 											type: "button",
 											className: MemberLogin_module_css_default.primary,
 											onClick: () => {
@@ -2202,19 +2202,19 @@ window.__ModuleLoader__.load({
 												setShown(false);
 											},
 											children: t("member.priorLogout.confirm")
-										}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: t("member.priorLogout.ready") })]
+										}) : (0, react_jsx_runtime.jsx)("p", { children: t("member.priorLogout.ready") })]
 									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("label", {
+									(0, react_jsx_runtime.jsx)("label", {
 										className: MemberLogin_module_css_default.label,
 										htmlFor: "member-login-phone",
 										children: t("member.phone")
 									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+									(0, react_jsx_runtime.jsxs)("div", {
 										className: MemberLogin_module_css_default.input,
-										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+										children: [(0, react_jsx_runtime.jsx)("span", {
 											"aria-label": t("member.entry.phoneRegion"),
 											children: "+86"
-										}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+										}), (0, react_jsx_runtime.jsx)("input", {
 											id: "member-login-phone",
 											type: "tel",
 											inputMode: "numeric",
@@ -2229,14 +2229,14 @@ window.__ModuleLoader__.load({
 											}
 										})]
 									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("label", {
+									(0, react_jsx_runtime.jsx)("label", {
 										className: MemberLogin_module_css_default.label,
 										htmlFor: "member-login-password",
 										children: t("member.password")
 									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+									(0, react_jsx_runtime.jsxs)("div", {
 										className: MemberLogin_module_css_default.input,
-										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+										children: [(0, react_jsx_runtime.jsx)("input", {
 											id: "member-login-password",
 											type: shown ? "text" : "password",
 											autoComplete: "current-password",
@@ -2244,13 +2244,13 @@ window.__ModuleLoader__.load({
 											value: password,
 											disabled: !available || busy,
 											onChange: (event) => setPassword(event.target.value)
-										}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+										}), (0, react_jsx_runtime.jsx)("button", {
 											type: "button",
 											"aria-label": t(shown ? "member.entry.hidePassword" : "member.entry.showPassword"),
 											"aria-pressed": shown,
 											disabled: busy,
 											onClick: () => setShown(!shown),
-											children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
+											children: (0, react_jsx_runtime.jsxs)("svg", {
 												width: "24",
 												height: "24",
 												viewBox: "0 0 24 24",
@@ -2258,7 +2258,7 @@ window.__ModuleLoader__.load({
 												stroke: "currentColor",
 												strokeWidth: "1.7",
 												"aria-hidden": "true",
-												children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
+												children: [(0, react_jsx_runtime.jsx)("path", { d: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z" }), (0, react_jsx_runtime.jsx)("circle", {
 													cx: "12",
 													cy: "12",
 													r: "3"
@@ -2266,58 +2266,58 @@ window.__ModuleLoader__.load({
 											})
 										})]
 									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+									(0, react_jsx_runtime.jsxs)("div", {
 										className: MemberLogin_module_css_default.agreement,
 										children: [
-											/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+											(0, react_jsx_runtime.jsxs)("label", { children: [(0, react_jsx_runtime.jsx)("input", {
 												type: "checkbox",
 												checked: agreed,
 												disabled: busy,
 												onChange: (event) => setAgreed(event.target.checked)
 											}), t("member.entry.agreement")] }),
-											/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+											(0, react_jsx_runtime.jsx)("button", {
 												type: "button",
 												onClick: () => setLegal("terms"),
 												children: t("member.entry.terms")
 											}),
-											/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+											(0, react_jsx_runtime.jsx)("button", {
 												type: "button",
 												onClick: () => setLegal("privacy"),
 												children: t("member.privacy")
 											})
 										]
 									}),
-									legal && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+									legal && (0, react_jsx_runtime.jsx)("p", {
 										role: "status",
 										className: MemberLogin_module_css_default.note,
 										children: t("member.entry.legalUnavailable")
 									}),
-									unexpectedFailure && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+									unexpectedFailure && (0, react_jsx_runtime.jsx)("p", {
 										role: "alert",
 										className: MemberLogin_module_css_default.note,
 										children: t("member.error.MEMBERSHIP_SESSION_UNAVAILABLE")
 									}),
-									session.recovery && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+									session.recovery && (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsx)("p", {
 										role: "status",
 										className: MemberLogin_module_css_default.note,
 										children: t(`member.recovery.${session.recovery}`)
-									}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+									}), (0, react_jsx_runtime.jsx)("button", {
 										type: "button",
 										disabled: session.recovery === "checking" || session.recovery === "operation_checking" || session.recovery === "operation_unrecoverable" || !memberActions.recheck,
 										onClick: () => void memberActions.recheck?.(),
 										children: t(session.recovery === "operation_pending" || session.recovery === "operation_unconfirmed" || session.recovery === "operation_checking" ? "member.checkOperation" : "member.recheckIdentity")
 									})] }),
-									session.error && session.error !== "MEMBERSHIP_LOGIN_CANCELLED" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+									session.error && session.error !== "MEMBERSHIP_LOGIN_CANCELLED" && (0, react_jsx_runtime.jsx)("p", {
 										role: "alert",
 										className: MemberLogin_module_css_default.note,
 										children: t(`member.error.${session.error}`)
 									}),
-									(!available || !memberActions.loginPassword) && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+									(!available || !memberActions.loginPassword) && (0, react_jsx_runtime.jsx)("p", {
 										role: "status",
 										className: MemberLogin_module_css_default.note,
 										children: t(session.busy ? "member.entry.restoring" : "member.entry.connectionUnknown")
 									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+									(0, react_jsx_runtime.jsx)("button", {
 										type: "submit",
 										className: MemberLogin_module_css_default.primary,
 										disabled: !available || busy || !/^1\d{10}$/.test(phone) || !password || !agreed || !memberActions.loginPassword,
@@ -2332,7 +2332,7 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region \0dsh-css:packages/client/ui-membership/src/client/MemberAccount.module.css.mjs
-		const css = ".eY7x_G_trigger,.eY7x_G_popup button,.eY7x_G_fee{font:inherit;color:var(--dsw-alias-label-primary);border-radius:var(--dsw-radius-sm);cursor:pointer;background:0 0;border:0;padding:10px}.eY7x_G_trigger{align-items:center;gap:10px;width:100%;display:flex}.eY7x_G_trigger,.eY7x_G_popup{font-size:14px;line-height:normal}.eY7x_G_popup{--dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2);--dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l2);z-index:100;box-sizing:border-box;border-radius:var(--dsw-radius-md);width:max-content;min-width:min(246px,100vw - 24px);max-width:calc(100vw - 24px);box-shadow:var(--dsw-elevation-panel);color:var(--dsw-alias-label-primary);border:0;padding:6px;position:fixed;overflow-x:auto}.eY7x_G_popupClosed{box-shadow:none;pointer-events:none;padding:0;top:auto;bottom:56px;left:12px}.eY7x_G_popupClosed>p,.eY7x_G_popupClosed>button,.eY7x_G_popupClosed>.eY7x_G_balanceRow{display:none}.eY7x_G_nativeActions{pointer-events:auto}.eY7x_G_popup p{margin:8px 10px}.eY7x_G_popup>button,.eY7x_G_nativeActions{text-align:left;width:100%}.eY7x_G_popup .eY7x_G_row,.eY7x_G_popup .eY7x_G_nativeActions button[aria-haspopup=dialog]{box-sizing:border-box;width:100%;height:auto;min-height:32px;font:inherit;text-align:left;white-space:nowrap;align-items:center;gap:8px;margin:0;padding:6px 8px;display:flex}.eY7x_G_row>svg,.eY7x_G_trigger>svg{flex:none}.eY7x_G_label{text-align:left;flex:1}.eY7x_G_amount{font-weight:inherit;white-space:nowrap;font-variant-numeric:tabular-nums;flex:none}.eY7x_G_balanceRow{align-items:center;display:flex}.eY7x_G_balanceRow button:first-child{text-align:left;flex:1}.eY7x_G_trigger:hover,.eY7x_G_popup button:hover{background:var(--dsw-alias-interactive-bg-hover)}.eY7x_G_popup button:disabled{opacity:.5;cursor:not-allowed}.eY7x_G_trigger:focus-visible,.eY7x_G_popup button:focus-visible,.eY7x_G_fee:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}.eY7x_G_fee{color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px}.eY7x_G_trigger svg{color:var(--dsw-alias-link)}.eY7x_G_popupClosed{border:0}.eY7x_G_trigger{color:var(--dsw-alias-link);background:color-mix(in srgb,var(--dsw-alias-link) 8%,var(--dsw-alias-bg-base));font-weight:600}.eY7x_G_triggerLabel{text-align:left;flex:1}.eY7x_G_identity{white-space:nowrap;align-items:center;gap:8px;padding:6px 8px;display:flex}.eY7x_G_balanceRow{border-block:.5px solid var(--dsw-alias-border-l2);background:color-mix(in srgb,var(--dsw-alias-link) 6%,var(--dsw-alias-bg-base))}.eY7x_G_nativeActions{padding:0}.eY7x_G_nativeActions>div{width:100%;margin:0}.eY7x_G_nativeActions button[aria-haspopup=dialog]:after{content:\"\";border-top:1px solid;border-right:1px solid;flex:none;width:5px;height:5px;margin-left:auto;transform:rotate(45deg)}.eY7x_G_logoutRow{border-top:.5px solid var(--dsw-alias-border-l2);margin-top:4px;padding-top:4px}.eY7x_G_nativeActions>button{text-align:left;width:100%;display:flex}.eY7x_G_popupClosed .eY7x_G_nativeActions{border:0;padding:0}.eY7x_G_statusNote{color:var(--dsw-alias-label-secondary);padding:0 8px;font-size:12px;display:block}.eY7x_G_statusNote:empty{display:none}";
+		const css = ".U27L-W_trigger,.U27L-W_popup button,.U27L-W_fee{font:inherit;color:var(--dsw-alias-label-primary);border-radius:var(--dsw-radius-sm);cursor:pointer;background:0 0;border:0;padding:10px}.U27L-W_trigger{align-items:center;gap:10px;width:100%;display:flex}.U27L-W_trigger,.U27L-W_popup{font-size:14px;line-height:normal}.U27L-W_popup{--dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2);--dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l2);z-index:100;box-sizing:border-box;border-radius:var(--dsw-radius-md);width:max-content;min-width:min(246px,100vw - 24px);max-width:calc(100vw - 24px);box-shadow:var(--dsw-elevation-panel);color:var(--dsw-alias-label-primary);border:0;padding:6px;position:fixed;overflow-x:auto}.U27L-W_popupClosed{box-shadow:none;pointer-events:none;padding:0;top:auto;bottom:56px;left:12px}.U27L-W_popupClosed>p,.U27L-W_popupClosed>button,.U27L-W_popupClosed>.U27L-W_balanceRow{display:none}.U27L-W_nativeActions{pointer-events:auto}.U27L-W_popup p{margin:8px 10px}.U27L-W_popup>button,.U27L-W_nativeActions{text-align:left;width:100%}.U27L-W_popup .U27L-W_row,.U27L-W_popup .U27L-W_nativeActions button[aria-haspopup=dialog]{box-sizing:border-box;width:100%;height:auto;min-height:32px;font:inherit;text-align:left;white-space:nowrap;align-items:center;gap:8px;margin:0;padding:6px 8px;display:flex}.U27L-W_row>svg,.U27L-W_trigger>svg{flex:none}.U27L-W_label{text-align:left;flex:1}.U27L-W_amount{font-weight:inherit;white-space:nowrap;font-variant-numeric:tabular-nums;flex:none}.U27L-W_balanceRow{align-items:center;display:flex}.U27L-W_balanceRow button:first-child{text-align:left;flex:1}.U27L-W_trigger:hover,.U27L-W_popup button:hover{background:var(--dsw-alias-interactive-bg-hover)}.U27L-W_popup button:disabled{opacity:.5;cursor:not-allowed}.U27L-W_trigger:focus-visible,.U27L-W_popup button:focus-visible,.U27L-W_fee:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}.U27L-W_fee{color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px}.U27L-W_trigger svg{color:var(--dsw-alias-link)}.U27L-W_popupClosed{border:0}.U27L-W_trigger{color:var(--dsw-alias-link);background:color-mix(in srgb,var(--dsw-alias-link) 8%,var(--dsw-alias-bg-base));font-weight:600}.U27L-W_triggerLabel{text-align:left;flex:1}.U27L-W_identity{white-space:nowrap;align-items:center;gap:8px;padding:6px 8px;display:flex}.U27L-W_balanceRow{border-block:.5px solid var(--dsw-alias-border-l2);background:color-mix(in srgb,var(--dsw-alias-link) 6%,var(--dsw-alias-bg-base))}.U27L-W_nativeActions{padding:0}.U27L-W_nativeActions>div{width:100%;margin:0}.U27L-W_nativeActions button[aria-haspopup=dialog]:after{content:\"\";border-top:1px solid;border-right:1px solid;flex:none;width:5px;height:5px;margin-left:auto;transform:rotate(45deg)}.U27L-W_logoutRow{border-top:.5px solid var(--dsw-alias-border-l2);margin-top:4px;padding-top:4px}.U27L-W_nativeActions>button{text-align:left;width:100%;display:flex}.U27L-W_popupClosed .U27L-W_nativeActions{border:0;padding:0}.U27L-W_statusNote{color:var(--dsw-alias-label-secondary);padding:0 8px;font-size:12px;display:block}.U27L-W_statusNote:empty{display:none}";
 		const tagId = "@deepseek-ai/dsh-client-ui-membership/MemberAccount.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId) + "]") === null) {
 			const tag = document.createElement("style");
@@ -2342,22 +2342,22 @@ window.__ModuleLoader__.load({
 			document.head.appendChild(tag);
 		}
 		var MemberAccount_module_css_default = {
-			"amount": "eY7x_G_amount",
-			"balanceRow": "eY7x_G_balanceRow",
-			"fee": "eY7x_G_fee",
-			"identity": "eY7x_G_identity",
-			"label": "eY7x_G_label",
-			"logoutRow": "eY7x_G_logoutRow",
-			"nativeActions": "eY7x_G_nativeActions",
-			"popup": "eY7x_G_popup",
-			"popupClosed": "eY7x_G_popupClosed",
-			"row": "eY7x_G_row",
-			"statusNote": "eY7x_G_statusNote",
-			"trigger": "eY7x_G_trigger",
-			"triggerLabel": "eY7x_G_triggerLabel"
+			"amount": "U27L-W_amount",
+			"balanceRow": "U27L-W_balanceRow",
+			"fee": "U27L-W_fee",
+			"identity": "U27L-W_identity",
+			"label": "U27L-W_label",
+			"logoutRow": "U27L-W_logoutRow",
+			"nativeActions": "U27L-W_nativeActions",
+			"popup": "U27L-W_popup",
+			"popupClosed": "U27L-W_popupClosed",
+			"row": "U27L-W_row",
+			"statusNote": "U27L-W_statusNote",
+			"trigger": "U27L-W_trigger",
+			"triggerLabel": "U27L-W_triggerLabel"
 		};
 		//#endregion
-		//#region src/client/MemberAccount.tsx
+		//#region lib/types/client/MemberAccount.js
 		/** Native account popup and five-page member surface, retaining the chat workspace. */
 		/** Reset private interaction state on an authoritative member change.
 		* @param props - Safe display fields and callbacks.
@@ -2365,11 +2365,11 @@ window.__ModuleLoader__.load({
 		*/
 		function MemberAccount(props) {
 			const session = props.useMembership((state) => state);
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(AccountBody, {
+			return (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsx)(AccountBody, {
 				...props,
 				display: session.display,
 				status: session.display.status
-			}, session.display.identity?.memberId ?? "unavailable"), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+			}, session.display.identity?.memberId ?? "unavailable"), (0, react_jsx_runtime.jsx)("span", {
 				className: MemberAccount_module_css_default.statusNote,
 				role: "status",
 				children: session.logout?.remote === "unconfirmed" ? props.t("member.logoutUnconfirmed") : session.error ? props.t(`member.error.${session.error}`) : ""
@@ -2460,18 +2460,18 @@ window.__ModuleLoader__.load({
 					}
 				}
 			}
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+			return (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsxs)("button", {
 				ref: trigger,
 				type: "button",
 				className: MemberAccount_module_css_default.trigger,
 				"aria-label": t("member.accountMenu"),
 				"aria-expanded": open,
 				onClick: () => setOpen((value) => !value),
-				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_sidebar_client.HuizuoLogo, { size: 24 }), wide && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+				children: [(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_sidebar_client.HuizuoLogo, { size: 24 }), wide && (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsx)("span", {
 					className: MemberAccount_module_css_default.triggerLabel,
 					children: phoneSuffix ?? t("member.accountBrand")
-				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconChevronUpOutlineRegular, {})] })]
-			}), (0, react_dom.createPortal)(/* @__PURE__ */ (0, react_jsx_runtime.jsxs)(_deepseek_ai_dsh_client_ui_primitives.MenuSurface, {
+				}), (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconChevronUpOutlineRegular, {})] })]
+			}), (0, react_dom.createPortal)((0, react_jsx_runtime.jsxs)(_deepseek_ai_dsh_client_ui_primitives.MenuSurface, {
 				ref: popup,
 				className: `${MemberAccount_module_css_default.popup} ${!open ? MemberAccount_module_css_default.popupClosed : ""}`,
 				style: {
@@ -2484,18 +2484,18 @@ window.__ModuleLoader__.load({
 					if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget) && event.relatedTarget !== trigger.current) setOpen(false);
 				},
 				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					(0, react_jsx_runtime.jsxs)("div", {
 						className: MemberAccount_module_css_default.identity,
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_sidebar_client.HuizuoLogo, { size: 24 }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: identity?.maskedPhone ?? t("member.unknownIdentity") })]
+						children: [(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_sidebar_client.HuizuoLogo, { size: 24 }), (0, react_jsx_runtime.jsx)("span", { children: identity?.maskedPhone ?? t("member.unknownIdentity") })]
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					(0, react_jsx_runtime.jsx)("div", {
 						className: MemberAccount_module_css_default.balanceRow,
-						children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+						children: (0, react_jsx_runtime.jsxs)("button", {
 							type: "button",
 							className: MemberAccount_module_css_default.row,
 							onClick: () => navigate("overview"),
 							children: [
-								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
+								(0, react_jsx_runtime.jsxs)("svg", {
 									width: "16",
 									height: "16",
 									viewBox: "0 0 24 24",
@@ -2503,21 +2503,21 @@ window.__ModuleLoader__.load({
 									stroke: "currentColor",
 									strokeWidth: "1.5",
 									"aria-hidden": "true",
-									children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "M4 6V4l14-2v4M4 6h15a2 2 0 0 1 2 2v12H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "M21 11h-5a2 2 0 0 0 0 4h5" })]
+									children: [(0, react_jsx_runtime.jsx)("path", { d: "M4 6V4l14-2v4M4 6h15a2 2 0 0 1 2 2v12H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z" }), (0, react_jsx_runtime.jsx)("path", { d: "M21 11h-5a2 2 0 0 0 0 4h5" })]
 								}),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								(0, react_jsx_runtime.jsx)("span", {
 									className: MemberAccount_module_css_default.label,
 									children: t("member.balanceAndLedger")
 								}),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", {
+								(0, react_jsx_runtime.jsx)("strong", {
 									className: MemberAccount_module_css_default.amount,
 									children: identity && availableCny !== null ? `¥${availableCny}` : t("member.unavailable")
 								}),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconChevronRightOutlineRegular, {})
+								(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconChevronRightOutlineRegular, {})
 							]
 						})
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					(0, react_jsx_runtime.jsx)("div", {
 						className: MemberAccount_module_css_default.nativeActions,
 						"aria-label": t("member.nativeActions"),
 						onClick: () => setOpen(false),
@@ -2527,7 +2527,7 @@ window.__ModuleLoader__.load({
 						"video",
 						"characters",
 						"video-cards"
-					].map((id) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+					].map((id) => (0, react_jsx_runtime.jsxs)("button", {
 						type: "button",
 						className: MemberAccount_module_css_default.row,
 						onClick: () => {
@@ -2537,23 +2537,23 @@ window.__ModuleLoader__.load({
 							}
 						},
 						children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(BusinessIcon, { id }),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							(0, react_jsx_runtime.jsx)(BusinessIcon, { id }),
+							(0, react_jsx_runtime.jsx)("span", {
 								className: MemberAccount_module_css_default.label,
 								children: t(`member.business.${id}`)
 							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconChevronRightOutlineRegular, {})
+							(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconChevronRightOutlineRegular, {})
 						]
 					}, id)),
-					identity && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					identity && (0, react_jsx_runtime.jsx)("div", {
 						className: MemberAccount_module_css_default.logoutRow,
-						children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+						children: (0, react_jsx_runtime.jsxs)("button", {
 							type: "button",
 							className: MemberAccount_module_css_default.row,
 							disabled: !memberActions.logout || busy,
 							"aria-busy": busy,
 							onClick: () => void logout(),
-							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("svg", {
+							children: [(0, react_jsx_runtime.jsx)("svg", {
 								width: "16",
 								height: "16",
 								viewBox: "0 0 24 24",
@@ -2561,11 +2561,11 @@ window.__ModuleLoader__.load({
 								stroke: "currentColor",
 								strokeWidth: "1.5",
 								"aria-hidden": "true",
-								children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "M10 4H4v16h6m4-13 5 5-5 5m-6-5h13" })
-							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("member.logout") })]
+								children: (0, react_jsx_runtime.jsx)("path", { d: "M10 4H4v16h6m4-13 5 5-5 5m-6-5h13" })
+							}), (0, react_jsx_runtime.jsx)("span", { children: t("member.logout") })]
 						})
 					}),
-					error && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					error && (0, react_jsx_runtime.jsx)("p", {
 						role: "alert",
 						children: t("member.failed")
 					})
@@ -2573,8 +2573,8 @@ window.__ModuleLoader__.load({
 			}), document.body)] });
 		}
 		function BusinessIcon({ id }) {
-			if (id === "characters") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconUserOutlineRegular, {});
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("svg", {
+			if (id === "characters") return (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconUserOutlineRegular, {});
+			return (0, react_jsx_runtime.jsx)("svg", {
 				width: "16",
 				height: "16",
 				viewBox: "0 0 24 24",
@@ -2582,29 +2582,29 @@ window.__ModuleLoader__.load({
 				stroke: "currentColor",
 				strokeWidth: "1.5",
 				"aria-hidden": "true",
-				children: id === "video" ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
+				children: id === "video" ? (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+					(0, react_jsx_runtime.jsx)("circle", {
 						cx: "6",
 						cy: "18",
 						r: "3"
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
+					(0, react_jsx_runtime.jsx)("circle", {
 						cx: "18",
 						cy: "18",
 						r: "3"
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "m4 3 12 12M20 3 8 15" })
-				] }) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("rect", {
+					(0, react_jsx_runtime.jsx)("path", { d: "m4 3 12 12M20 3 8 15" })
+				] }) : (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsx)("rect", {
 					x: "3",
 					y: "6",
 					width: "18",
 					height: "15",
 					rx: "2"
-				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "M6 3h12m-8 8 6 3-6 3Z" })] })
+				}), (0, react_jsx_runtime.jsx)("path", { d: "M6 3h12m-8 8 6 3-6 3Z" })] })
 			});
 		}
 		//#endregion
-		//#region src/client/MemberFee.tsx
+		//#region lib/types/client/MemberFee.js
 		/** Read-only entry at the actual completed-turn slot; never a fabricated fee total. */
 		/** The framework supplies viewed session and original turn-start; missing anchors stay unavailable. */
 		function MemberFee({ sessionId, turn, useMembership, openTurn, closeTurn, t }) {
@@ -2620,7 +2620,7 @@ window.__ModuleLoader__.load({
 				seq,
 				closeTurn
 			]);
-			if (display.status !== "authenticated" || !display.identity || seq === void 0) return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+			if (display.status !== "authenticated" || !display.identity || seq === void 0) return (0, react_jsx_runtime.jsx)("span", {
 				className: MemberAccount_module_css_default.fee,
 				children: t("member.feeUnavailable")
 			});
@@ -2628,7 +2628,7 @@ window.__ModuleLoader__.load({
 				memberId: display.identity.memberId,
 				revision: display.revision
 			};
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+			return (0, react_jsx_runtime.jsx)("button", {
 				className: MemberAccount_module_css_default.fee,
 				type: "button",
 				onClick: () => openTurn({
@@ -2639,7 +2639,7 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region src/client/member-reads.ts
+		//#region lib/types/client/member-reads.js
 		function emptyMemberReads(status = "unavailable") {
 			return {
 				turn: {
@@ -3080,7 +3080,7 @@ window.__ModuleLoader__.load({
 			}
 		};
 		//#endregion
-		//#region src/client/register-membership.ts
+		//#region lib/types/client/register-membership.js
 		const memberPanelId = "membership";
 		/** Register member UI using the existing shell and account seats.
 		* @param ctx - Sidebar plugin's declared slots service context.
@@ -3248,7 +3248,7 @@ window.__ModuleLoader__.load({
 			}, MemberBrandName));
 		}
 		//#endregion
-		//#region src/client/locales.ts
+		//#region lib/types/client/locales.js
 		/** `membership` namespace dictionaries for shell controls and global panels. */
 		/** Simplified Chinese dictionary (the key-set source of truth). */
 		const zh = {
@@ -4015,7 +4015,7 @@ window.__ModuleLoader__.load({
 			"member.error.MEMBERSHIP_CREDENTIAL_INVALID": "Saved sign-in credential is invalid. Sign in again."
 		};
 		//#endregion
-		//#region src/client/index.ts
+		//#region lib/types/client/index.js
 		/** Services consumed by the plugin. */
 		const inject = [
 			"slots",

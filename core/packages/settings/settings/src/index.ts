@@ -2,6 +2,7 @@
 import { existsSync } from 'node:fs'
 import { readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { parse } from 'yaml'
 import { Context, FiberState, Service, resolveConfig, type Fiber } from '@deepseek-ai/cordis'
 import type z from '@deepseek-ai/schemastery'
@@ -11,10 +12,12 @@ import type {} from '@deepseek-ai/dsh-app-boot'
 import { redactSecrets, type RedactedSecret } from './redact.ts'
 import { isVolatilePath, plainConfig, projectForm, volatileForm } from './schema.ts'
 import type { SettingsNamespace } from './types.ts'
+import { ProviderSaves } from './provider-save.ts'
+import type { ProviderSaveRequest, ProviderSaveView } from './types.ts'
 
 export { redactSecrets } from './redact.ts'
 export type { RedactedSecret, RedactedValue } from './redact.ts'
-export type { SettingsNamespace } from './types.ts'
+export type { SettingsNamespace, ProviderSaveRequest, ProviderSaveView } from './types.ts'
 
 /** One Loader entry's live Config fields. */
 export interface SettingsDescriptor {
@@ -68,6 +71,43 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
   const proto: unknown = Object.getPrototypeOf(value)
   return proto === Object.prototype || proto === null
+}
+
+/** A plain settings edit cannot install a managed pending or historical ref as the active credential. */
+function refuseManagedRefChange(current: unknown, next: unknown): void {
+  if (!isPlainObject(next)) return
+  for (const [key, value] of Object.entries(next)) {
+    const prior = isPlainObject(current) ? current[key] : undefined
+    if (key === 'apiKeyEnv' && typeof value === 'string' && value.startsWith('BAISHANG_MODEL_') && value !== prior) {
+      throw Object.assign(new Error('PROVIDER_SAVE_REQUIRED'), { code: 'PROVIDER_SAVE_REQUIRED' })
+    }
+    refuseManagedRefChange(prior, value)
+  }
+}
+
+/** A newly supplied expression at a credential or its ancestor must use the provider-save path.
+ * Ordinary fields and unchanged existing credential expressions keep their existing Loader semantics.
+ */
+function refuseCredentialExpressions(name: string, current: unknown, next: unknown): void {
+  const check = (before: unknown, after: unknown): void => {
+    if (isPlainObject(after) && Object.hasOwn(after, '__jsExpr') && !isDeepStrictEqual(before, after)) {
+      throw Object.assign(new Error('PROVIDER_SAVE_REQUIRED'), { code: 'PROVIDER_SAVE_REQUIRED' })
+    }
+  }
+  const field = (value: unknown, key: string): unknown => isPlainObject(value) ? value[key] : undefined
+  if (name === '@deepseek-ai/dsh-llm-deepseek-api-key') {
+    check(current, next)
+    check(field(current, 'apiKeyEnv'), field(next, 'apiKeyEnv'))
+  } else if (name === '@deepseek-ai/dsh-llm-pi-ai') {
+    check(current, next)
+    const before = field(current, 'providers'), after = field(next, 'providers')
+    check(before, after)
+    if (isPlainObject(after)) for (const key of Object.keys(after)) {
+      const oldProfile = field(before, key), profile = after[key]
+      check(oldProfile, profile)
+      check(field(oldProfile, 'apiKeyEnv'), field(profile, 'apiKeyEnv'))
+    }
+  }
 }
 
 /**
@@ -226,10 +266,12 @@ export class SettingsForms extends Service {
   private closed = false
   private scheduled = false
   private readonly presentations = new Map<Fiber, { auto?: boolean }>()
+  private readonly providerSaves: ProviderSaves
 
   constructor(private readonly ownerContext: Context) {
     super(ownerContext, 'settings')
     const ctx = ownerContext
+    this.providerSaves = new ProviderSaves(ctx, this, (ns, ops, revision, guard) => this.mutateConfig(ns, ops, revision, guard, true))
     ctx.effect(() => () => { this.closed = true })
     ctx.on('app-boot/config-reload', () => { this.invalidate() })
     void ctx.root.loader.await().then(() => this.importLegacyDocument()).catch((error: unknown) => { ctx.logger.error(error) })
@@ -363,22 +405,48 @@ export class SettingsForms extends Service {
    * @param ns Profile entry id.
    * @param ops Ordered form edits.
    * @param expectedRevision Revision returned by describe.
+   * @param assertCurrent Trusted Host operation lifetime checked through the profile commit; never a wire argument.
+   * @param commitReceipt Trusted original operation receipt; profile rollback contains receipt failure.
+   * @param assertBaseline Trusted persistent CAS, checked with locked post-reload name/raw/inherited before deriving any edit; never a wire argument.
    */
-  async mutate(ns: string, ops: readonly SettingsPathOp[], expectedRevision?: number): Promise<void> {
+  async mutate(ns: string, ops: readonly SettingsPathOp[], expectedRevision?: number, assertCurrent?: () => void, commitReceipt?: () => Promise<void>,
+    assertBaseline?: (name: string, raw: object, inherited: object) => void): Promise<void> {
+    return this.mutateConfig(ns, ops, expectedRevision, assertCurrent, false, commitReceipt, assertBaseline)
+  }
+
+  private async mutateConfig(ns: string, ops: readonly SettingsPathOp[], expectedRevision: number | undefined,
+    assertCurrent: (() => void) | undefined, validateOnly: boolean, commitReceipt?: () => Promise<void>,
+    assertBaseline?: (name: string, raw: object, inherited: object) => void): Promise<void> {
     await this.write(ns, (current, base, schema) => ops.reduce((value, op) => {
       if (op.op === 'set') return applyPathOp(value, op, schema)
       const parent = op.path.slice(0, -1).reduce<unknown>((node, key) => member(node, key), value)
       if (Array.isArray(parent)) return applyPathOp(value, op, schema)
       const inherited = op.path.reduce<unknown>((node, key) => member(node, key, true), base)
       return applyPathOp(value, inherited === undefined ? op : { op: 'set', path: op.path, value: inherited }, schema)
-    }, current), expectedRevision, ops.map(op => op.path))
+    }, current), expectedRevision, ops.map(op => op.path), assertCurrent, validateOnly, commitReceipt, assertBaseline)
+  }
+
+  /** Prepare non-secret model edits under the current Host member; never changes active config or writes a Key. */
+  prepareProviderSave(request: ProviderSaveRequest): Promise<ProviderSaveView> { return this.providerSaves.prepare(request) }
+  /** Read the original operation only; never retries an uncertain write or activation. */
+  readProviderSave(operationId: string): Promise<ProviderSaveView> { return this.providerSaves.read(operationId) }
+  /** Activate the original prepared edit only after trusted write confirmation and original config CAS. */
+  activateProviderSave(operationId: string): Promise<ProviderSaveView> { return this.providerSaves.activate(operationId) }
+  /** LocalCredentialProvider uses this in-process authority for managed model references. */
+  authorizeCredentialRef(ref: string, mode: string, supplied: import('./provider-save.ts').ProviderAccess, operationId?: string): Promise<void> {
+    return this.providerSaves.authorize(ref, mode, supplied, operationId)
   }
 
   private async write(
     ns: string,
     change: (current: Record<string, unknown>, base: Record<string, unknown>, schema: z) => Record<string, unknown>,
     expected?: number, paths: readonly (readonly string[])[] = [],
+    assertCurrent?: () => void,
+    validateOnly = false,
+    commitReceipt?: () => Promise<void>,
+    assertBaseline?: (name: string, raw: object, inherited: object) => void,
   ): Promise<void> {
+    assertCurrent?.()
     const entry = this.ownerContext.configEditor.entries().find(row => row.options.id === ns)
     const schema = entry === undefined ? undefined : this.schema(entry)
     if (entry === undefined || schema === undefined) throw new Error(`No configurable plugin entry "${ns}"`)
@@ -387,7 +455,11 @@ export class SettingsForms extends Service {
     for (const path of paths) {
       if (path.length && !isVolatilePath(schema, path)) throw new Error(`Config field "${path.join('.')}" is not volatile`)
     }
-    await this.ownerContext.configEditor.edit(entry, (raw, inherited) => {
+    const edit = validateOnly ? this.ownerContext.configEditor.validate.bind(this.ownerContext.configEditor) : this.ownerContext.configEditor.edit.bind(this.ownerContext.configEditor)
+    await edit(entry, (raw, inherited) => {
+      // ConfigEditor has acquired its existing lock and reloaded before invoking this callback.
+      assertCurrent?.()
+      assertBaseline?.(entry.options.name, raw, inherited)
       const descriptor = this.describe().find(row => row.ns === ns)
       if (descriptor === undefined) throw new Error(`Plugin entry "${ns}" is no longer configurable`)
       if (expected !== undefined && descriptor.revision !== expected) {
@@ -396,6 +468,8 @@ export class SettingsForms extends Service {
       const current = projectForm(form, raw) as Record<string, unknown>
       const base = projectForm(form, inherited) as Record<string, unknown>
       const next = cloneJsonShaped(change(current, base, schema))
+      refuseCredentialExpressions(entry.options.name, current, next)
+      if (!assertCurrent) refuseManagedRefChange(current, next)
       const validatePaths = (value: Record<string, unknown>, node: z, path: string[] = []): void => {
         for (const [key, child] of Object.entries(value)) {
           const target = [...path, key]
@@ -418,7 +492,8 @@ export class SettingsForms extends Service {
         return result
       }
       return mergeLayers(strip(raw, form), next) as Record<string, unknown>
-    })
+    }, assertCurrent ?? (() => {}), commitReceipt)
+    assertCurrent?.()
     this.describe()
   }
 

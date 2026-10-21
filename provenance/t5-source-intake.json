@@ -1,0 +1,1956 @@
+{
+  "changes": [
+    {
+      "target": "core/apps/cli/src/bin.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/apps/cli/src/bin.ts",
+      "bytes": 2420,
+      "sha256": "d901286be1bca79dd86aac0f91e4b35a39b93363277989465c30e9a43ec78f5d",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/apps/cli/src/process-shutdown.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/apps/cli/src/process-shutdown.ts",
+      "bytes": 2916,
+      "sha256": "bed9614a988585018c9c901003c99d801ecce066f607cf510733e580dfa0b42d",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/apps/cli/src/profile-boot.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/apps/cli/src/profile-boot.ts",
+      "bytes": 15902,
+      "sha256": "6381f9358eeeb5067dfcc9fe8195796c23e4bc0a8d1eb292a104d3c4e3b818d1",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/apps/desktop-host/src/index.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/apps/desktop-host/src/index.ts",
+      "bytes": 6877,
+      "sha256": "ffeca3915ad54441bb2f6c8f6010b75cdf36770be5fa4ac9b2ec8fd84124d698",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/apps/desktop/scripts/desktop-build-version-discovery.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/apps/desktop/scripts/desktop-build-version-discovery.ts",
+      "bytes": 8190,
+      "sha256": "3763e8147b2a8b60a48385b07ac9b20dd13842568bb77af398170cfe06316ab8",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/apps/desktop/scripts/desktop-upload-plan.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/apps/desktop/scripts/desktop-upload-plan.ts",
+      "bytes": 11619,
+      "sha256": "75ace8a87f723e757b0b3454c96db67d4be738981ae97464afe1c4a4825befc2",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/apps/desktop/scripts/electron-builder-config.mjs",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/apps/desktop/scripts/electron-builder-config.mjs",
+      "bytes": 13646,
+      "sha256": "d8feacc077ec668fe56d92a6fa04861a065d67574606475aa1b7468a90962a24",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/apps/desktop/scripts/package-macos.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/apps/desktop/scripts/package-macos.ts",
+      "bytes": 6350,
+      "sha256": "8b5e13a40f25609450aabca9a30a777c71a27537fa31f293b4d7e688608c6b6f",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/apps/desktop/scripts/package-target.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/apps/desktop/scripts/package-target.ts",
+      "bytes": 24741,
+      "sha256": "960b1845c8595251f8677f2b44f67ec2f17e0806d77dd716c900d2d12282d4ad",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/apps/desktop/scripts/prepare-installed-update-runtime.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/apps/desktop/scripts/prepare-installed-update-runtime.ts",
+      "bytes": 4495,
+      "sha256": "d0bb6f641fed1ce000307947bafe172ecd665994a6d24ce952fc8c7c889f9c8d",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/apps/desktop/scripts/sign-primary-runtime.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/apps/desktop/scripts/sign-primary-runtime.ts",
+      "bytes": 5828,
+      "sha256": "7d66ad0f0b1798f06f0e050c18f24ac5d089573e60ddf04b0d3c5d1d3ebc7810",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/apps/desktop/scripts/smoke-packaged-runtime.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/apps/desktop/scripts/smoke-packaged-runtime.ts",
+      "bytes": 1635,
+      "sha256": "b39a0781f43f0389539bfa39ca2764e1b9e87c5d944b0fd0525835193eef924f",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/apps/desktop/scripts/verify-runtime-archive.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/apps/desktop/scripts/verify-runtime-archive.ts",
+      "bytes": 3305,
+      "sha256": "94f322b174199a5a04f3aabc140fdf12e06c7e3fd65a71f9cddf52912a245813",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/api/gateway/src/index.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/api/gateway/src/index.ts",
+      "bytes": 69113,
+      "sha256": "f482f091131e5933cab89ff949f5792e0c57e6af863f62274da6bab456a8adea",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/api/gateway/src/types.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/api/gateway/src/types.ts",
+      "bytes": 8745,
+      "sha256": "fd750c24aca25342c63a66115fe95936e0b143760a5be934205c58819b8a2d07",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/api/remotes/src/client/index.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/api/remotes/src/client/index.ts",
+      "bytes": 10289,
+      "sha256": "8379540e2382dbbbdc70be4efcc928518a914a71b3a272d756eff3e5fa96cb70",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/api/remotes/src/index.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/api/remotes/src/index.ts",
+      "bytes": 7330,
+      "sha256": "cef821b5c5e79e87c596597e5486befbe74f68090a295ea028f89a0d9ce63739",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/api/remotes/src/remote-events.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/api/remotes/src/remote-events.ts",
+      "bytes": 2357,
+      "sha256": "981c02199f690cd446f3b9291f1b796a2863373adbcfc71e00ba12147c3f2aa6",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/api/remotes/tsconfig.client.json",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/api/remotes/tsconfig.client.json",
+      "bytes": 2365,
+      "sha256": "faee1f0b79043e8f35e50605abecc25aa4495721127a3234708e5afdc4b6bd1c",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/api/remotes/tsconfig.host.json",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/api/remotes/tsconfig.host.json",
+      "bytes": 1846,
+      "sha256": "4756f259c57e0a91be4abf576712903a85dae415bcb67dc2d8bab0ea1d150f43",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/api/session-controller/src/agent.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/api/session-controller/src/agent.ts",
+      "bytes": 25375,
+      "sha256": "4b82696f0b8bfae80de37ec94f0b0feeb287c1e812afd3222e609cf67de8b2dd",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/api/session-controller/src/commands.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/api/session-controller/src/commands.ts",
+      "bytes": 32290,
+      "sha256": "f64c443e8862dee0f5ecd4397258bb73dd0886a76126693d8a73568586954fb2",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/api/session-controller/src/control.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/api/session-controller/src/control.ts",
+      "bytes": 4628,
+      "sha256": "43b53667f31689db9ef61de48e6dd14dff1823ae91d929f719c7644309360774",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/api/session-controller/src/history.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/api/session-controller/src/history.ts",
+      "bytes": 16629,
+      "sha256": "e8a82e5d80717ecea57bf66935ce3c14acdf03a397ff10274d594dbe0b2bd62b",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/api/session-controller/src/index.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/api/session-controller/src/index.ts",
+      "bytes": 23491,
+      "sha256": "b918e53e6a003f485dd72b1067f157f21f34d9f233b072bdac911ffc2e1b92d6",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/api/session-controller/src/list.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/api/session-controller/src/list.ts",
+      "bytes": 14294,
+      "sha256": "af2d84229831d18616914f35b032915f596d614045a4785a91a94604870942d0",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/api/session-controller/src/remote-events.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/api/session-controller/src/remote-events.ts",
+      "bytes": 109,
+      "sha256": "24b6b812bad1dbbe7428f90297cb6ea1a5d787eb6899ffdbacec9259377dd0f1",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/api/workspace-controller/src/client/index.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/api/workspace-controller/src/client/index.ts",
+      "bytes": 6077,
+      "sha256": "29b5bb94674fd4352486a5eebd8aa3778f54002812c4157a322ca4b831696ccb",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/api/workspace-controller/src/client/model.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/api/workspace-controller/src/client/model.ts",
+      "bytes": 20006,
+      "sha256": "cfee76fd203dfe8e5a120075a9849cd0212cb8ef404faa2a1b8ac8db6dbf230f",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/api/workspace-controller/src/client/service.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/api/workspace-controller/src/client/service.ts",
+      "bytes": 7666,
+      "sha256": "e650ef80cd580337bc9c8b7fdfefd9706c9a56d493a5053d80930dba7d7f7002",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/api/workspace-controller/src/default-directory.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/api/workspace-controller/src/default-directory.ts",
+      "bytes": 4030,
+      "sha256": "572284cfe56c92388ec14d3bfd2069f2e9fe3c8e548a843fa84b1c79f26a928b",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/api/workspace-controller/src/index.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/api/workspace-controller/src/index.ts",
+      "bytes": 10281,
+      "sha256": "73eb4d39cfbd297037f69c12e4ccd978b1ec3fd7c04cdd248b414fa61d67e512",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/api/workspace-controller/tsconfig.host.json",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/api/workspace-controller/tsconfig.host.json",
+      "bytes": 865,
+      "sha256": "752c01ef51bba9e91326d3104851669430fe9763d6672dac4afa6a100f1660ed",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/boot/app-boot/src/index.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/boot/app-boot/src/index.ts",
+      "bytes": 50864,
+      "sha256": "e1ac6e65f2edcf99634dcc517216fda67585174aa349a1110c9d6055197abf81",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/boot/config-editor/src/index.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/boot/config-editor/src/index.ts",
+      "bytes": 7926,
+      "sha256": "ee330e0beda778900d9daef5892b7e4792490b19818539c1e5868e20c288085c",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/boot/plugin-manager/src/index.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/boot/plugin-manager/src/index.ts",
+      "bytes": 46400,
+      "sha256": "46d12f9fb6534747ec663d701b7bf57ef606966a72ecc7eb42a82171d60d82a8",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/boot/plugin-manager/tsconfig.json",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/boot/plugin-manager/tsconfig.json",
+      "bytes": 1203,
+      "sha256": "b0e692d549e9b85460f20b096eb2d8d432642063d487d94abecaab1634d71912",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-brand-official/src/client/Brand.tsx",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-brand-official/src/client/Brand.tsx",
+      "bytes": 652,
+      "sha256": "f023763b46e23b87c7cb7b7078e2b9645e2aae752b15256bb0b473d8c7698869",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-chat/src/client/chat/MessageItem.tsx",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-chat/src/client/chat/MessageItem.tsx",
+      "bytes": 14948,
+      "sha256": "bf0650434f620d6ca476f558fa45b5a3311d3ceae7c456bf9e9ffa328ce751a7",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-chat/src/client/locale.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-chat/src/client/locale.ts",
+      "bytes": 25228,
+      "sha256": "9ab6c15c9c0c483c9b55523c3774d9cafa746959b197e602231ecabaeadc99b3",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-conversation/src/client/locales.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-conversation/src/client/locales.ts",
+      "bytes": 34587,
+      "sha256": "a89d0ccc9ebe9b3284085ba8647f6d43ec4dce75a508c9e1c1540bf1532fe9de",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-directory-picker-browse/src/client/flow.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-directory-picker-browse/src/client/flow.ts",
+      "bytes": 3099,
+      "sha256": "07f48dbc7427c1a9cd7ce241935d40669e7a8429d58278c6afea9c10bd536cd7",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-layout/src/client/AppFrame.module.css",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-layout/src/client/AppFrame.module.css",
+      "bytes": 9690,
+      "sha256": "d6822b506f1aa143c23eb119e73d12a8746bf068faafa437f732728660901163",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-model-selection/src/client/catalog.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-model-selection/src/client/catalog.ts",
+      "bytes": 5010,
+      "sha256": "2cab5e5bd2ada3b11906c7c18d819be45460483fa9c50c7fe12dad4f74a63850",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-model-selection/src/client/service.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-model-selection/src/client/service.ts",
+      "bytes": 5132,
+      "sha256": "5328727ba1764b697925405e0a4cd99fe8aef35d410675a923b2b76d5fcc4b12",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-primitives/src/Modal.tsx",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-primitives/src/Modal.tsx",
+      "bytes": 4687,
+      "sha256": "f12b6698c4ee1d243e89c3b160097973117c9e60be9020634d1df96bae0d72eb",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-session/src/client/index.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-session/src/client/index.ts",
+      "bytes": 26287,
+      "sha256": "6c4b74df76eb0d0ef18144c4cb6ef272b0020d2285daa8daa87bf60003a568e4",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-settings-general/src/client/shell-contract.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-settings-general/src/client/shell-contract.ts",
+      "bytes": 3732,
+      "sha256": "b1edc4631b4e60607a4bad93b6076f6ebec18c6a0156c78623b1da409439c148",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-settings-general/tsconfig.client.json",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-settings-general/tsconfig.client.json",
+      "bytes": 985,
+      "sha256": "916aad46f8bb98eaf4c33729332b0d7abe9ddcd7571e2a71d041f5e11690616c",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-settings-models/src/client/slot-contract.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-settings-models/src/client/slot-contract.ts",
+      "bytes": 2954,
+      "sha256": "51a0a2973b135d494242b43b6d7965715749360463b6f596d86dfd24cc86d45c",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-settings-plugin-inventory/src/client/PluginInventorySettingsTab.module.css",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-settings-plugin-inventory/src/client/PluginInventorySettingsTab.module.css",
+      "bytes": 9216,
+      "sha256": "ecad931b0c67a73dea76ec8ec15fc5e56f9bd12737f6d3d5ba4f8ec650efa868",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-settings/src/client/contract/slots.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-settings/src/client/contract/slots.ts",
+      "bytes": 8857,
+      "sha256": "661259394ac67829e0cb17039c6ce50202f9f982475fe5353403f874f7d50cce",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-sidebar-right/src/client/contract/slots.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-sidebar-right/src/client/contract/slots.ts",
+      "bytes": 9904,
+      "sha256": "0d02559897acc8fbe26b0250a309305f22fe5e78414e21f95fdaf033b4e8f2bc",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-sidebar-right/src/client/shell/SidebarRight.module.css",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-sidebar-right/src/client/shell/SidebarRight.module.css",
+      "bytes": 6806,
+      "sha256": "b87647a83384a231160b57563adfe01003328a85445f658161c91a9ccfb1dd39",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-sidebar/src/client/SidebarRoot.module.css",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-sidebar/src/client/SidebarRoot.module.css",
+      "bytes": 15795,
+      "sha256": "f55e564c7647bc5190cc1739f30a6f087ac42591929a672716c56d95ff6c2138",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-sidebar/src/client/contract/slots.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-sidebar/src/client/contract/slots.ts",
+      "bytes": 6985,
+      "sha256": "7f9bdb514f503891d2504e555b0d91a58b7e25c42cee079ebbcbc5fcdc5ffc00",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/compaction/compaction-basic/src/index.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/compaction/compaction-basic/src/index.ts",
+      "bytes": 19541,
+      "sha256": "df68321c1f55e21de9672f3865a913dcb6f3e930603b02709d15d6486e8b5d97",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/compaction/compaction-basic/src/region.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/compaction/compaction-basic/src/region.ts",
+      "bytes": 24497,
+      "sha256": "53f743024ce4f2da22bbfefb823cd6eb215d61fac441687136ea7a53de009c83",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/compaction/compaction-basic/src/summarizer.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/compaction/compaction-basic/src/summarizer.ts",
+      "bytes": 9928,
+      "sha256": "9659f549b544a3400a0a45f6990050938b02add4901752f98ab10b1a7f68db8e",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/core/agent-loop/src/agent.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/core/agent-loop/src/agent.ts",
+      "bytes": 30211,
+      "sha256": "3d2f6a0638667482eb7827074ea1e9981a37389d91928fee64b985ebd9db32ed",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/core/agent-loop/src/index.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/core/agent-loop/src/index.ts",
+      "bytes": 46177,
+      "sha256": "dd784828e2664f6446e8633d5743f4d6b7cc199f8dd8aba82e8bedb58984ead8",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/core/agent/src/index.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/core/agent/src/index.ts",
+      "bytes": 31395,
+      "sha256": "0d284cce365a438a2564af8c4e5983cd2b3a8dcfbe9b267a494bc83207af7f65",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/experimental/auto-review/src/index.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/experimental/auto-review/src/index.ts",
+      "bytes": 32773,
+      "sha256": "3abf5d50cfc9064fbc6a52ebe4ad58fe539f2a8473d13b89791b414f70b62512",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/extensions/cordis-host-runner/src/index.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/extensions/cordis-host-runner/src/index.ts",
+      "bytes": 56096,
+      "sha256": "133bea4ad179a724b79238a920ae5e97c8f0ae8b991be51e69597b13af8a8505",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/extensions/cordis-host-runner/src/inspect-registry.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/extensions/cordis-host-runner/src/inspect-registry.ts",
+      "bytes": 11438,
+      "sha256": "f925fd62b1c83858df4b093e4cbe8f41705f8858dec4d33a6a515f6e4ccc7fb2",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/extensions/cordis-host-runner/src/registry.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/extensions/cordis-host-runner/src/registry.ts",
+      "bytes": 9659,
+      "sha256": "bdd93f624fe3e319508f44e9c788e8d64185254cf41123dc96eb4aea86026a70",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/extensions/cordis-host-runner/tsconfig.json",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/extensions/cordis-host-runner/tsconfig.json",
+      "bytes": 781,
+      "sha256": "1b8510fb6ca6d8b86f92639d5da70d363934d9c07e7c77f6c60d4fd9eebe44b8",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/extensions/ui-cordis/src/client/CordisPanel.tsx",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/extensions/ui-cordis/src/client/CordisPanel.tsx",
+      "bytes": 21008,
+      "sha256": "dca696b584f4f56368854fd5ac7ef43e76ef484999b2d77832ca43038e9e4599",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/goal/goal/src/index.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/goal/goal/src/index.ts",
+      "bytes": 23916,
+      "sha256": "ee187fded206a12d593e06ff34417024880d2aadb006ebe5be4dda5b5fded7ce",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/host/plugin-inventory/tsconfig.json",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/host/plugin-inventory/tsconfig.json",
+      "bytes": 645,
+      "sha256": "e6625f02b6da379e83891048e7fc70aadd92a97f79e3dc6ad6c83da7112bafd6",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/llm/llm-deepseek/src/adapter.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/llm/llm-deepseek/src/adapter.ts",
+      "bytes": 9091,
+      "sha256": "993b87f9164a1690fdcdd87ecbe450e87dbc8644804b8bc1ef1cb52d4334db7c",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/llm/llm-deepseek/src/host.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/llm/llm-deepseek/src/host.ts",
+      "bytes": 3172,
+      "sha256": "e4776d60939d8847cb74c8a3371f5d9c6af4b49466502eaf2a75a822d2872bd3",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/llm/llm-deepseek/src/index.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/llm/llm-deepseek/src/index.ts",
+      "bytes": 2193,
+      "sha256": "bec9d27c2b54c852996515ab9875b2e11b6fedc06fdb36e7abd04f10ce6d382a",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/llm/llm-deepseek/src/translate.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/llm/llm-deepseek/src/translate.ts",
+      "bytes": 9596,
+      "sha256": "523e6c6e8cde6277fa99ce3258067753926d4f55a3fa3fd699e1ab9a286615d5",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/llm/llm-deepseek/src/types.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/llm/llm-deepseek/src/types.ts",
+      "bytes": 8800,
+      "sha256": "0eaca98e9634f418797b91e69b024c72d58c8cb2fea43e3aa6be71db4430db49",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/preset/agent-preset-registry/src/index.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/preset/agent-preset-registry/src/index.ts",
+      "bytes": 16769,
+      "sha256": "8a4cdef708eca10433bd5ff8531c9c5e8830f5e9499cfc8f2e6d3bd4efc9130e",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/preset/agent-preset-registry/tsconfig.json",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/preset/agent-preset-registry/tsconfig.json",
+      "bytes": 1297,
+      "sha256": "bbd417f4dc81cc99b84a9883576bc7989ae99c40b21494d54ccc01876ec07eda",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/session/session-format-v3-to-v4/src/codec.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/session/session-format-v3-to-v4/src/codec.ts",
+      "bytes": 4089,
+      "sha256": "026112959a372a29845b14fe96f2bb4e55a640892a007f2207d017712e54ef34",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/session/session-format-v3-to-v4/src/validation.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/session/session-format-v3-to-v4/src/validation.ts",
+      "bytes": 8416,
+      "sha256": "6f39603fef905465c5b7db8ccddfe2daf73b5946ffc1af36ccc1eb5f6383d8b9",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/session/session-persistence-jsonl/src/format.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/session/session-persistence-jsonl/src/format.ts",
+      "bytes": 22428,
+      "sha256": "1ce219005b0701ba891f0b8231dad8c13de007c8849d26ec2d8a79029ded7e4d",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/session/session-persistence-jsonl/src/generation.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/session/session-persistence-jsonl/src/generation.ts",
+      "bytes": 42594,
+      "sha256": "3322ca28f736a672e0ec42a8c61a6d283f9c1e848523a8324c3c04204e98c78b",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/session/session-persistence-jsonl/src/index.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/session/session-persistence-jsonl/src/index.ts",
+      "bytes": 80474,
+      "sha256": "23a7c359bb339e09848546b51e0a3e9da3d55e26709abb0b0255a65d0d6edfa6",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/session/session-persistence-jsonl/src/lease.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/session/session-persistence-jsonl/src/lease.ts",
+      "bytes": 6541,
+      "sha256": "1eeed518bd3396237f387ee2dbbd5501cd5e038b2cf7be2306eedb546f7371a7",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/session/session-persistence-jsonl/src/migration-verifier.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/session/session-persistence-jsonl/src/migration-verifier.ts",
+      "bytes": 7347,
+      "sha256": "467b64317a9f38b6cc94d5b93d7b5c17abcbea4b33bb0ebde87e32e88c6dd766",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/session/session-persistence-jsonl/src/storage.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/session/session-persistence-jsonl/src/storage.ts",
+      "bytes": 30161,
+      "sha256": "66b2196c39c5a0ee58ca66f8f8592e2294e3c877b3afa0748a48a2f78d918216",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/session/session-persistence-jsonl/src/win32.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/session/session-persistence-jsonl/src/win32.ts",
+      "bytes": 8821,
+      "sha256": "44e32bc8df1b309207ee35b785254e1f85d29af4d28dd683edbe5b62a1fad439",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/session/session-persistence-jsonl/src/worker.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/session/session-persistence-jsonl/src/worker.ts",
+      "bytes": 2419,
+      "sha256": "2dde925c208e0a08b1a1d86f36a60fccf251f8e1881bb3c28987925cb5284e4a",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/session/session-persistence/src/errors.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/session/session-persistence/src/errors.ts",
+      "bytes": 6330,
+      "sha256": "6c97ac23e8b8d1de0318dc0229f4d6ae69a2d431800f2ef6910389514713b58d",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/session/session-persistence/src/index.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/session/session-persistence/src/index.ts",
+      "bytes": 12937,
+      "sha256": "75dc3927753578fa5ebc421ca2b31b3ec6b1fc3b19889c36fadb462fcecba8ad",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/subagent/subagent-in-process-driver/src/index.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/subagent/subagent-in-process-driver/src/index.ts",
+      "bytes": 9622,
+      "sha256": "c0c8abd87ea205b952c97f70c89a0c9ac2ff1b8d15d48f2482938b43bc65d083",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/subagent/subagent-in-process-driver/tsconfig.json",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/subagent/subagent-in-process-driver/tsconfig.json",
+      "bytes": 621,
+      "sha256": "e2c7a97215e9db4139ce8d157b56714f7c5d9241378a98bb768a95daaaabe8b1",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/subagent/subagent/src/child-agent.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/subagent/subagent/src/child-agent.ts",
+      "bytes": 13752,
+      "sha256": "935f1c3c29fd12d818129cac6571b2daec81283916e05ef25c700879dc3d59d3",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/subagent/subagent/src/types.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/subagent/subagent/src/types.ts",
+      "bytes": 17729,
+      "sha256": "66f7fddc53473aedf1f3ff955ee82d7408f48b174ad74214db88ac7284b22bc7",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/subagent/tool-subagent/src/index.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/subagent/tool-subagent/src/index.ts",
+      "bytes": 33685,
+      "sha256": "0b0eb5ce8269c1c8a02502ddafcfc367a8290c288bf7e5eb2306576b690e4ae7",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/subagent/tool-subagent/tsconfig.json",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/subagent/tool-subagent/tsconfig.json",
+      "bytes": 898,
+      "sha256": "d55f71348404948e3b7277394c4251b63b652035e0ecf48254c71c217290c6b5",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/test-support/client-runtime/src/assembly/bundle-roster.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/test-support/client-runtime/src/assembly/bundle-roster.ts",
+      "bytes": 8015,
+      "sha256": "550b05a3583f1ae2c1450c7210267b3146f6a2cfb9db9fa43b6e6124a0a7905e",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/test-support/client-runtime/src/assembly/remote-default-responses.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/test-support/client-runtime/src/assembly/remote-default-responses.ts",
+      "bytes": 3542,
+      "sha256": "0c9fbcab0cac6a8d135abc26ce07e3a60c762781dcbab329065767932be8085d",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/test-support/client-runtime/src/sessions.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/test-support/client-runtime/src/sessions.ts",
+      "bytes": 33066,
+      "sha256": "83ba387aede6c826531163089bfc303b6e5e4685fa121b9038beb561d1ad4903",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/test-support/client-runtime/src/workspaces.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/test-support/client-runtime/src/workspaces.ts",
+      "bytes": 8760,
+      "sha256": "a0cc5f504dee91cfd69783f9714fdf2e27131fa900d5bdffade42288d4382df1",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/web/web-search-deepseek/src/index.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/web/web-search-deepseek/src/index.ts",
+      "bytes": 5612,
+      "sha256": "14460af06c6da4144fb3cb3a1013c66ca0763aaa0c754b7325ad761d3732b5a5",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/web/web-search-deepseek/src/provider.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/web/web-search-deepseek/src/provider.ts",
+      "bytes": 16041,
+      "sha256": "23d316f4f59369e8fd67b8ab13a5cadb1ea541d7d62de788e57793ae673b069d",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/web/web-search-deepseek/src/types.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/web/web-search-deepseek/src/types.ts",
+      "bytes": 1683,
+      "sha256": "62304ddfe1375ed2289224bcc1ec8fdfd5365bbf1e0814f04cada92179f6a3b4",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/web/web/src/index.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/web/web/src/index.ts",
+      "bytes": 11203,
+      "sha256": "f35e4ee857a6287f8be083972af15dbf6ef744d92c54196f1f303865a2dae686",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-membership/src/client/MemberAccount.module.css",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-membership/src/client/MemberAccount.module.css",
+      "bytes": 3553,
+      "sha256": "acb5d42bafeb56aafce94b18ae33184aaa75e2464adb4f1acdc3d27c926a3832",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-membership/src/client/MemberLogin.module.css",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-membership/src/client/MemberLogin.module.css",
+      "bytes": 6098,
+      "sha256": "7d4024771b6259f73716918b21da16bc38e56fcba758dd67accca1f0dddf54e9",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-membership/src/client/MemberSurface.module.css",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-membership/src/client/MemberSurface.module.css",
+      "bytes": 9833,
+      "sha256": "c7de140e8a1f2bb078b498172824d468aad52ef72634546db9d4e1cd7a618dcc",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-membership/src/types.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-membership/src/types.ts",
+      "bytes": 12861,
+      "sha256": "39579151df59bbc5027f829a23f3216868af1c28ab374fab38f32eff25bc1aa6",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-settings-account/src/client/assets/onboarding-recharge-dark.png",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-settings-account/src/client/assets/onboarding-recharge-dark.png",
+      "bytes": 382985,
+      "sha256": "4911e0598dcce52542308ad466606eea1c7023f264cd2ed23994b46961eb7b79",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-settings-account/src/client/assets/onboarding-recharge-zh-dark.png",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-settings-account/src/client/assets/onboarding-recharge-zh-dark.png",
+      "bytes": 427134,
+      "sha256": "442d361e4c44c0e0d387e3b4cddad9a869fcc2a097943e0d4a65af7bb16a8e71",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-settings-account/src/client/assets/onboarding-recharge-zh.png",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-settings-account/src/client/assets/onboarding-recharge-zh.png",
+      "bytes": 340715,
+      "sha256": "d903f6d2cbf0569122bb7012fe3e313293eb6d100d20efdabb893ee26d7cff2c",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-settings-account/src/client/assets/onboarding-recharge.png",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-settings-account/src/client/assets/onboarding-recharge.png",
+      "bytes": 345930,
+      "sha256": "019cdf08456bd7b9e535838970665e5bad32ad07b545bba9bba33bd7ea74440b",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-settings-account/src/client/assets/onboarding-welcome-dark.png",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-settings-account/src/client/assets/onboarding-welcome-dark.png",
+      "bytes": 588729,
+      "sha256": "09eeea3d19c00a109a55a5a961f22e5f4a7349f3c3d5d73de219646f3c8612e1",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-settings-account/src/client/assets/onboarding-welcome-zh-dark.png",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-settings-account/src/client/assets/onboarding-welcome-zh-dark.png",
+      "bytes": 559659,
+      "sha256": "06e69ce3a3cce38ce2f5fb84cb5deb752ae81c88b538d2b8c7b1eba9b7d36f50",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-settings-account/src/client/assets/onboarding-welcome-zh.png",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-settings-account/src/client/assets/onboarding-welcome-zh.png",
+      "bytes": 563824,
+      "sha256": "a04416e5636f4b54cc229c8ea1362b0b3bf177df913d97b13d8c08f3b0884dff",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-settings-account/src/client/assets/onboarding-welcome.png",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-settings-account/src/client/assets/onboarding-welcome.png",
+      "bytes": 595262,
+      "sha256": "e32334c2d3bc79a11503f0827386d806158025a04a8bfca163cb0962a81c13f4",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-settings-general/src/client/ArchivedSessionsSection.module.css",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-settings-general/src/client/ArchivedSessionsSection.module.css",
+      "bytes": 868,
+      "sha256": "aac8d4d07633473ce82a287b28a7c7aacafb23af1b131fff6cd9eaa3cb5f102f",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-sidebar/src/client/HuizuoLogo.module.css",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-sidebar/src/client/HuizuoLogo.module.css",
+      "bytes": 216,
+      "sha256": "21675f460dc8a86ad454765071ffab35e7545774d92cf6ef5737dc043aec22e1",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/settings/video-settings/src/style.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/settings/video-settings/src/style.ts",
+      "bytes": 20245,
+      "sha256": "c32fbe2bb760b23c7cf71639558b729c3344828cf0b074b011bc15696ea7fb4f",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/settings/video-settings/src/tool-schema.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/settings/video-settings/src/tool-schema.ts",
+      "bytes": 16943,
+      "sha256": "eb86c8f66cc5e9105ed07b48f0f1a0808aba00d8d5ea905a2105cf1df8084d5d",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-membership/tsconfig.host.json",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-membership/tsconfig.host.json",
+      "bytes": 412,
+      "sha256": "88e5fe1d2930cc3dce09220d649d24354157159081cfb18a5b6fa7405ac4fdbb",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-membership/tsconfig.client.json",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-membership/tsconfig.client.json",
+      "bytes": 1240,
+      "sha256": "6ddcdc20c77c2eb04e53e08227166843bfc34c34dcc73a5b775ddcac61db4da7",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/tsconfig.desktop-keyboard-tests.json",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/tsconfig.desktop-keyboard-tests.json",
+      "bytes": 768,
+      "sha256": "eaab6d1f71a85bb579670a034a4bf0aa24fbbd55277294dbff9490ae911ad0f8",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/client/ui-chat/src/client/chat/membership-failure.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/client/ui-chat/src/client/chat/membership-failure.ts",
+      "bytes": 4503,
+      "sha256": "c31f4a8ef789d1b588bf57d9901c2301721ffc3b1bb7be8f0fc5ff7885b2a7db",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/session/session-persistence-jsonl/src/admitted-snapshot.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/session/session-persistence-jsonl/src/admitted-snapshot.ts",
+      "bytes": 6635,
+      "sha256": "9587d88873c4bd2eb4421552c52041587bc430eec4862dcf36c488dac2fa02d8",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/session/session-persistence/src/admission.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/session/session-persistence/src/admission.ts",
+      "bytes": 775,
+      "sha256": "301a2bd923c940f8f57602611a6280c5789d3b080b40c85fecf6d422970cde26",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/settings/video-settings/src/editing.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/settings/video-settings/src/editing.ts",
+      "bytes": 8484,
+      "sha256": "3fbdec13b67443c03e3efdf4a12dc965953f8da5ce573f069b74ed2bfdb23604",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/subagent/tool-subagent/src/one-shot-origin.ts",
+      "source": "T5-source-build-inputs-20261020T095959Z/sources/historical-inputs/core/packages/subagent/tool-subagent/src/one-shot-origin.ts",
+      "bytes": 5476,
+      "sha256": "1013abeb9a33d5794c9f8398d183ced52a7907a23b89d9978304089b4fe52854",
+      "operation": "ADD",
+      "batch": "T5-source-build-inputs-20261020T095959Z",
+      "previous": null,
+      "runtimeEquivalence": "UNVERIFIED_HISTORICAL_INPUT"
+    },
+    {
+      "target": "core/packages/core/session/src/account-owner.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/session/workspace/core/packages/core/session/src/account-owner.ts",
+      "bytes": 1552,
+      "sha256": "2cfc95850b0e0422b964fa3e1642110ead8820bde7c061608250cc2033dc0c9d",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/packages/core/session/src/index.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/session/workspace/core/packages/core/session/src/index.ts",
+      "bytes": 61685,
+      "sha256": "2a85c26a8629bbfd1f91756422ccf790a450f6381655a486934723118f3585f4",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/packages/core/session/src/known-event-types.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/session/workspace/core/packages/core/session/src/known-event-types.ts",
+      "bytes": 2769,
+      "sha256": "c70dae317101f98e5d427038105b43c0551f6caab0c3da17d8320f795e3eedf0",
+      "operation": "REPLACE",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": {
+        "path": "core/packages/core/session/src/known-event-types.ts",
+        "bytes": 2727,
+        "sha256": "f70489f767e4996c482cc7624edbbc93bf71a7d84a1bce94b587016dfa8d073c",
+        "mode": "0644"
+      },
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/packages/core/session/src/surface.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/session/workspace/core/packages/core/session/src/surface.ts",
+      "bytes": 41333,
+      "sha256": "7933d356f8558c3f158d2c48ac37e92ee8b6de5bc35831e73561bacbb6beec11",
+      "operation": "REPLACE",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": {
+        "path": "core/packages/core/session/src/surface.ts",
+        "bytes": 30481,
+        "sha256": "6a1b31cb29227acc6e8f0806c691e3393eef6ce6c8b2eded963c0d6eb4780de8",
+        "mode": "0644"
+      },
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/packages/core/session/src/types.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/session/workspace/core/packages/core/session/src/types.ts",
+      "bytes": 24701,
+      "sha256": "0d6541497972b865543218b1d88e4c11a5d1b816e7321727f9e31c85ae5671b0",
+      "operation": "REPLACE",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": {
+        "path": "core/packages/core/session/src/types.ts",
+        "bytes": 23481,
+        "sha256": "22d6d7e8aa7620487d396ce9b62db1da7d2548174516be74d973502c9439dc1d",
+        "mode": "0644"
+      },
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/packages/llm/llm/src/call-config.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/session/workspace/core/packages/llm/llm/src/call-config.ts",
+      "bytes": 8716,
+      "sha256": "0bfde1d767ee70dd286bfccfcfb830b70271839e1fcc2d0c1dee4a354a30a6a2",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/packages/llm/llm/src/error.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/session/workspace/core/packages/llm/llm/src/error.ts",
+      "bytes": 8522,
+      "sha256": "f043b26ecb04f1544dd2c91ef13e8fa5cafbd6f3b7dd631b06a7debef29002f5",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/packages/llm/llm/src/index.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/session/workspace/core/packages/llm/llm/src/index.ts",
+      "bytes": 52883,
+      "sha256": "e4410cd9a0fdf0bc5b7b45bddccb530da9f3fecf94938ab5dc5462da0e1eb79f",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/packages/llm/llm/src/request-trace.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/session/workspace/core/packages/llm/llm/src/request-trace.ts",
+      "bytes": 12824,
+      "sha256": "bc08401ee9573a51d1495db099c8f283d41ee30cf95f97f954ad6ae8d1e45ff9",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/packages/session/session-format-v4-to-v5/src/index.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/session/workspace/core/packages/session/session-format-v4-to-v5/src/index.ts",
+      "bytes": 7295,
+      "sha256": "1b49998083137c3b01310c433ae4723be297047fdd8a2345f3cdeee1170e26d4",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/packages/session/session-format-v4-to-v5/src/source-event-types.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/session/workspace/core/packages/session/session-format-v4-to-v5/src/source-event-types.ts",
+      "bytes": 1673,
+      "sha256": "09c43483737beba549b20f8501b49dac07d2ec61561da3aa8c4d8195f7854254",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/packages/session/session-format-v4-to-v5/tsconfig.json",
+      "source": "T5-source-build-closure-20261020T113505Z/session/workspace/core/packages/session/session-format-v4-to-v5/tsconfig.json",
+      "bytes": 330,
+      "sha256": "43d96992ba943a7454e2eb834620d4d221bcf08f07119b8bc69efd8d9b5e6d59",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/packages/session/session-format-v4-to-v5/tsdown.config.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/session/workspace/core/packages/session/session-format-v4-to-v5/tsdown.config.ts",
+      "bytes": 296,
+      "sha256": "2afeb95260a4e86af686c1376e80645c2b0e2eea18f7de4924ca6786d33ce152",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/apps/desktop/src/data-root-bootstrap.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/desktop/src/data-root-bootstrap.ts",
+      "bytes": 3253,
+      "sha256": "89e6215a5956e275692d394f19f4db8c800346518e14efb0757885444d857956",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/apps/desktop/src/extension-setup.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/desktop/src/extension-setup.ts",
+      "bytes": 2089,
+      "sha256": "2e9bdc0d405117113fb68c5df2179c321ca538a0c7d5e7998a42c6c37be510b0",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/apps/desktop/src/host-process.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/desktop/src/host-process.ts",
+      "bytes": 27056,
+      "sha256": "0fe8feee24edd35f4d8ef7775d7a3f001e12e43fff802359cdc3fdbc9c6fc8da",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/apps/desktop/src/ipc.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/desktop/src/ipc.ts",
+      "bytes": 4786,
+      "sha256": "1dee52938cdf063703a0995ba2705108c0b6728c9182da5e4b29aeeecb2a8354",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/apps/desktop/src/locale.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/desktop/src/locale.ts",
+      "bytes": 18262,
+      "sha256": "5e1cc252ab680d5e6d2743613a74f89c77e55809ec7218b5f5366fa03178bcc1",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/apps/desktop/src/main.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/desktop/src/main.ts",
+      "bytes": 62994,
+      "sha256": "6de603cc4d9316c8510abb8ba26191a024cba20342d8083a7f583e2ed22a0f36",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/apps/desktop/src/membership-root-attempt.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/desktop/src/membership-root-attempt.ts",
+      "bytes": 6482,
+      "sha256": "0676ed506e1ab18fe102b1458426e9103b328e718b7b30f026b397a990806aab",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/apps/desktop/src/membership-root-native.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/desktop/src/membership-root-native.ts",
+      "bytes": 5864,
+      "sha256": "d97d2b38329e9c9dc730eb3846de1b82e91d96a625c9c1e7d5f0286126cc13de",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/apps/desktop/src/node-environment.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/desktop/src/node-environment.ts",
+      "bytes": 1093,
+      "sha256": "77d9ba2940c827c4f8a4cec0d51167028609b50c3db2a8815a60a22357b33bae",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/apps/desktop/src/preload-app.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/desktop/src/preload-app.ts",
+      "bytes": 5369,
+      "sha256": "b74aedc52e73496d0c3a404276eb9199d94fc10a38c089877511cbdbca9b037f",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/apps/desktop/src/product-profile.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/desktop/src/product-profile.ts",
+      "bytes": 20095,
+      "sha256": "851b0795c445a37b213c500528abfe42097ec7b01b132e052e7230fc5b4ca826",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/apps/desktop/src/project-manager.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/desktop/src/project-manager.ts",
+      "bytes": 8218,
+      "sha256": "a1394a1f154b59ba2fb6052b32e66a980ca1bddc33746b4eceacdd4af88ca914",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/apps/desktop/src/runtime-execution.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/desktop/src/runtime-execution.ts",
+      "bytes": 10427,
+      "sha256": "98053929b9dc98252e9588245d8d6968690328b6289d854629e32f30e7dc5aad",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/apps/desktop/src/runtime-identity.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/desktop/src/runtime-identity.ts",
+      "bytes": 2507,
+      "sha256": "27f78dd4da30c6b739d70edd2239d504b39efd3b89c40e2f38fccd045b04972c",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/apps/desktop/src/runtime-tree.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/desktop/src/runtime-tree.ts",
+      "bytes": 14494,
+      "sha256": "683cd43fcb6a2cff1e52f326446b7db35a216bfd72aca8ebe2f1c2238af54d6a",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/apps/desktop/src/web-document.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/desktop/src/web-document.ts",
+      "bytes": 5696,
+      "sha256": "14a57828689e362b8ff64f12d065c48079e7cffa12ad64aac1dd6e532e6dcf28",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/packages/util/atomic-write/src/index.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/shared/source-additions/core/packages/util/atomic-write/src/index.ts",
+      "bytes": 12240,
+      "sha256": "e4502f345624615b095184a032d8fbd3bc8d44d88b193012c01a2d257441b039",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/packages/client/ui-membership/src/css-modules.d.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/shared/source-additions/core/packages/client/ui-membership/src/css-modules.d.ts",
+      "bytes": 123,
+      "sha256": "e28410d74a0d763364c04fa690c2ca2202ad3019c74f8f5205e8dc6cba69c02f",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/packages/client/ui-membership/src/host.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/shared/source-additions/core/packages/client/ui-membership/src/host.ts",
+      "bytes": 23083,
+      "sha256": "a5d563684584653dcfeb20ed8b05452ad02ab216190e980c7edfc4ce425dbba0",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/packages/client/ui-membership/src/index.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/shared/source-additions/core/packages/client/ui-membership/src/index.ts",
+      "bytes": 129,
+      "sha256": "4567cfe223845d5886cf72addab4866858213ee25c3577b0df035d4a53647e05",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/packages/client/ui-membership/tsconfig.json",
+      "source": "T5-source-build-closure-20261020T113505Z/shared/source-additions/core/packages/client/ui-membership/tsconfig.json",
+      "bytes": 142,
+      "sha256": "ad1b25d36ea100440140e543e2a2af188178934da74eadce1b27ef14e91b335e",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/packages/client/ui-membership/tsconfig.shared.json",
+      "source": "T5-source-build-closure-20261020T113505Z/shared/source-additions/core/packages/client/ui-membership/tsconfig.shared.json",
+      "bytes": 343,
+      "sha256": "20a5d4e621543ab4b42b51497195f898a8a4635e947b000efb7b8f2847e5282b",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/packages/client/ui-membership/tsdown.config.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/shared/source-additions/core/packages/client/ui-membership/tsdown.config.ts",
+      "bytes": 175,
+      "sha256": "5d74afa977c91a7f393f6857bef7de9c3026e4bb980869c2458731fa020e528a",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/packages/client/ui-settings-video/src/css-modules.d.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/shared/source-additions/core/packages/client/ui-settings-video/src/css-modules.d.ts",
+      "bytes": 123,
+      "sha256": "e28410d74a0d763364c04fa690c2ca2202ad3019c74f8f5205e8dc6cba69c02f",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/packages/client/ui-settings-video/src/index.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/shared/source-additions/core/packages/client/ui-settings-video/src/index.ts",
+      "bytes": 110,
+      "sha256": "824ef5bc5922606fc0d0c1ed8d8534b8614ce924fc8b7115ad2dcbd5f4cbf240",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/website/docs.ts",
+      "source": "T5-source-build-closure-20261020T113505Z/shared/source-additions/core/website/docs.ts",
+      "bytes": 22969,
+      "sha256": "0fba43eb32aae7f526f625a91fd295a0ee3f14188f0cd8b9d36995855e09c460",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/apps/desktop/resources/BaishangAI.icns",
+      "source": "T5-source-build-closure-20261020T113505Z/shared/shell-inputs/core/apps/desktop/resources/BaishangAI.icns",
+      "bytes": 652878,
+      "sha256": "d27fc563febfd53ee5bfa6de3b72cc3e48092fa4083d1b19a6256c8a9f1f5ef1",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    },
+    {
+      "target": "core/apps/desktop/resources/BaishangAI.png",
+      "source": "T5-source-build-closure-20261020T113505Z/shared/shell-inputs/core/apps/desktop/resources/BaishangAI.png",
+      "bytes": 352090,
+      "sha256": "7d3ef406eadb0ab6ff2ff543c89764a61d5f824950b2194f4e73694686347ceb",
+      "operation": "ADD",
+      "batch": "T5-source-build-closure-20261020T113505Z",
+      "previous": null,
+      "runtimeEquivalence": "COMPONENT_ONLY_NOT_FULL_BUILD"
+    }
+  ],
+  "producer": {
+    "target": "tools/apply-terminal-retry.py",
+    "sha256": "8c8549ba89dd1c92169a8d65e5de010ffda6146de6baf38b6170a5db36182858"
+  },
+  "sealedInputs": {
+    "firstManifestSha256": "4ca32d2e767660b6d08dacc984ba8aba0cfd1d24c35abf47d65b5a83d89278e6",
+    "secondManifestSha256": "9e7d663e24b25924f09ef12e8e56d3c1efd706390f5f3c0e65a0955b0b43dc1c",
+    "selectionSha256": "b42c7b02e5510eeb5e4b5a72fb553fc79570310d76833c1259315d309feafc15"
+  },
+  "excludedHistoricalCompiledInputs": [
+    {
+      "path": "core/apps/desktop/lib/types/mandatory-update-policy.js",
+      "sha256": "1e64863e855ed3da3cb4c2221f0ac5ea523059acef54155763b71f1625f74d82",
+      "reason": "Compiler output; must be emitted from canonical source, never adopted as source input"
+    },
+    {
+      "path": "core/apps/desktop/lib/types/runtime-tree.js",
+      "sha256": "5afcad2b4360ae13c11272e79c578421efdbdbcc8cae1be3da04a8386e5efdae",
+      "reason": "Compiler output; must be emitted from canonical source, never adopted as source input"
+    },
+    {
+      "path": "core/packages/typert/generator/lib/types/tsdown-plugin.js",
+      "sha256": "580e74861ea1ff5b1c5d8dd56812de5d4a7af9e671a68e4f0ff220e81203d9b5",
+      "reason": "Compiler output; must be emitted from canonical source, never adopted as source input"
+    },
+    {
+      "path": "core/apps/desktop/lib/types/core-package-set.js",
+      "sha256": "3911f3c2e4283e24ccb61d97bfd810ccf88ef520de398c799650dc89d54090c9",
+      "reason": "Compiler output; must be emitted from canonical source, never adopted as source input"
+    },
+    {
+      "path": "core/apps/desktop/lib/types/release.js",
+      "sha256": "a913edbe68eba6fbafd1319f55f43672e5fc4b99a374e01a6aed73647287ee5d",
+      "reason": "Compiler output; must be emitted from canonical source, never adopted as source input"
+    },
+    {
+      "path": "core/packages/typert/generator/lib/types/workspace.js",
+      "sha256": "e645c2baebfa2c8f19d0bd8e33489efdd0ea0e94ab36705b71ed12a2226af3d5",
+      "reason": "Compiler output; must be emitted from canonical source, never adopted as source input"
+    },
+    {
+      "path": "core/apps/desktop/lib/types/host-protocol.js",
+      "sha256": "39d906e6aae5a2d494631b85b4e0b9477b190e349cc034cad693a703ca301675",
+      "reason": "Compiler output; must be emitted from canonical source, never adopted as source input"
+    },
+    {
+      "path": "core/packages/typert/generator/lib/types/analyzer.js",
+      "sha256": "b6be6d30d8a7a359ac56e87558a485641f320e9ed022d5b041217f4f5bb3d137",
+      "reason": "Compiler output; must be emitted from canonical source, never adopted as source input"
+    },
+    {
+      "path": "core/packages/typert/generator/lib/types/emitter.js",
+      "sha256": "b607b1cdabba24b64a7cd0cbcff3f281093bb99df6a60cad30ca8707c6b6114d",
+      "reason": "Compiler output; must be emitted from canonical source, never adopted as source input"
+    },
+    {
+      "path": "core/packages/typert/generator/lib/types/renderer.js",
+      "sha256": "1f8263549493958f88638786681b19ce6225988d46d3e4fa760e19f87f44e612",
+      "reason": "Compiler output; must be emitted from canonical source, never adopted as source input"
+    },
+    {
+      "path": "core/packages/typert/generator/lib/types/model.js",
+      "sha256": "e279fb8c505127ab1ead2bb27afbb78b46eaf73be2db7166ba4c28d03d3d305b",
+      "reason": "Compiler output; must be emitted from canonical source, never adopted as source input"
+    }
+  ],
+  "migrationRevisions": [
+    {
+      "target": "core/packages/settings/video-settings/src/style.ts",
+      "bytes": 20245,
+      "sha256": "355150da70c8f4f4c0b7244c599c58bf67cd7db694c2993389027bf06d36196d",
+      "origin": {
+        "kind": "t7-b84-video-type-closure",
+        "originalSourceSha256": "c32fbe2bb760b23c7cf71639558b729c3344828cf0b074b011bc15696ea7fb4f"
+      },
+      "reason": "Restore existing B84 renderer fields, validated control-flow narrowing and authored-JS imports; no R51/R63/R66 runtime delta."
+    },
+    {
+      "target": "core/packages/boot/config-editor/src/index.ts",
+      "bytes": 9352,
+      "sha256": "eac6f7eb7547f63fb7ba743fd606d17d4b157a7ae6c6ca27e495fc3577fec882",
+      "origin": {
+        "kind": "t7-b84-cumulative-source",
+        "originalSourceSha256": "ee330e0beda778900d9daef5892b7e4792490b19818539c1e5868e20c288085c",
+        "selection": "provenance/client-source-closure.json"
+      },
+      "reason": "Superseded historical source by the verified cumulative B84 source chain."
+    },
+    {
+      "target": "core/packages/client/ui-membership/src/types.ts",
+      "bytes": 13500,
+      "sha256": "9103af96de9ee2f1b5a849d79b1be5752d3ff14c0b5845dcccaac2b0ab529153",
+      "origin": {
+        "kind": "t7-b84-cumulative-source",
+        "originalSourceSha256": "39579151df59bbc5027f829a23f3216868af1c28ab374fab38f32eff25bc1aa6",
+        "selection": "provenance/client-source-closure.json"
+      },
+      "reason": "Superseded historical source by the verified cumulative B84 source chain."
+    },
+    {
+      "target": "core/packages/util/atomic-write/src/index.ts",
+      "bytes": 12217,
+      "sha256": "08fe87121280370705d39021d48e17ccbab1620caf9543eb45883c93bdc6c620",
+      "origin": {
+        "kind": "t7-b84-cumulative-source",
+        "originalSourceSha256": "e4502f345624615b095184a032d8fbd3bc8d44d88b193012c01a2d257441b039",
+        "selection": "provenance/client-source-closure.json"
+      },
+      "reason": "Superseded historical source by the verified cumulative B84 source chain."
+    },
+    {
+      "target": "core/packages/client/ui-membership/src/host.ts",
+      "bytes": 29343,
+      "sha256": "58dbf1f7b9aa520e141505bcaab82f47d16a69f2959046c812255be91d151aaf",
+      "origin": {
+        "kind": "t7-b84-cumulative-source",
+        "originalSourceSha256": "a5d563684584653dcfeb20ed8b05452ad02ab216190e980c7edfc4ce425dbba0",
+        "selection": "provenance/client-source-closure.json"
+      },
+      "reason": "Superseded historical source by the verified cumulative B84 source chain."
+    },
+    {
+      "target": "core/packages/boot/app-boot/src/index.ts",
+      "sha256": "2b856aab6c0b2ef369496d2d18af5614f5e5c7d57fa8f944b00c22159eec1a6a",
+      "bytes": 51885,
+      "origin": {
+        "kind": "t7-b84-cumulative-source",
+        "selection": "provenance/client-source-closure.json",
+        "sourcePath": "core/packages/boot/app-boot/src/index.ts",
+        "originalSourceSha256": "e1ac6e65f2edcf99634dcc517216fda67585174aa349a1110c9d6055197abf81"
+      }
+    },
+    {
+      "target": "core/packages/session/session-format-v3-to-v4/src/validation.ts",
+      "sha256": "1b7ef5f7e76af1cd7ff4f1433758a185229a44b2e2b275fb5f35c66a73f18398",
+      "bytes": 10906,
+      "origin": {
+        "kind": "t7-b84-cumulative-source",
+        "selection": "provenance/client-source-closure.json",
+        "sourcePath": "core/packages/session/session-format-v3-to-v4/src/validation.ts",
+        "originalSourceSha256": "6f39603fef905465c5b7db8ccddfe2daf73b5946ffc1af36ccc1eb5f6383d8b9"
+      }
+    },
+    {
+      "target": "core/packages/compaction/compaction-basic/src/region.ts",
+      "sha256": "206b65146b332564384e132932ac155799443c671bb65074e0089ba35e1d650e",
+      "bytes": 25605,
+      "origin": {
+        "kind": "t7-b84-cumulative-source",
+        "selection": "provenance/client-source-closure.json",
+        "sourcePath": "core/packages/compaction/compaction-basic/src/region.ts",
+        "originalSourceSha256": "53f743024ce4f2da22bbfefb823cd6eb215d61fac441687136ea7a53de009c83"
+      }
+    },
+    {
+      "target": "core/packages/llm/llm-deepseek/src/adapter.ts",
+      "sha256": "d97c65ce0f9805eb0fc7ae1154788dc45a49e0d2542d1abb493ad9c2ec694794",
+      "bytes": 9461,
+      "origin": {
+        "kind": "t7-b84-cumulative-source",
+        "selection": "provenance/client-source-closure.json",
+        "sourcePath": "core/packages/llm/llm-deepseek/src/adapter.ts",
+        "originalSourceSha256": "993b87f9164a1690fdcdd87ecbe450e87dbc8644804b8bc1ef1cb52d4334db7c"
+      }
+    },
+    {
+      "target": "core/packages/api/session-controller/src/index.ts",
+      "sha256": "0490f0870e918df22bc81b3f074f6cb4ea7d1e314d4923a00d621eb00d043a31",
+      "bytes": 23793,
+      "reason": "Restore one Remote registration and abort-checked retry delegation.",
+      "origin": {
+        "kind": "t7-cumulative-source-repair",
+        "selection": "provenance/t7-cumulative-repairs.json",
+        "originalSourceSha256": "b918e53e6a003f485dd72b1067f157f21f34d9f233b072bdac911ffc2e1b92d6"
+      }
+    },
+    {
+      "target": "core/packages/api/session-controller/src/commands.ts",
+      "sha256": "6837cfca4837ed81619f4c3b1f4e11aa847b01dc7e418b277ec55b8409e9202e",
+      "bytes": 32579,
+      "reason": "Declare the command method emitted by the sealed cumulative producer; generated commands must equal B84.",
+      "origin": {
+        "kind": "t7-cumulative-source-repair",
+        "selection": "provenance/t7-cumulative-repairs.json",
+        "originalSourceSha256": "f64c443e8862dee0f5ecd4397258bb73dd0886a76126693d8a73568586954fb2"
+      }
+    },
+    {
+      "target": "core/apps/desktop-host/src/index.ts",
+      "sha256": "5e607e68a382995c778aa6536372b230259b4641ef1cbc6c5708fa4f1faed58a",
+      "bytes": 10042,
+      "reason": "Restore cumulative launch identity and control, with B84 native confirmation IPC and disposal.",
+      "origin": {
+        "kind": "t7-cumulative-source-repair",
+        "selection": "provenance/t7-cumulative-repairs.json",
+        "originalSourceSha256": "ffeca3915ad54441bb2f6c8f6010b75cdf36770be5fa4ac9b2ec8fd84124d698"
+      }
+    },
+    {
+      "target": "core/packages/client/ui-chat/src/client/chat/MessageItem.tsx",
+      "sha256": "757c199986bb4c455a1e4a303a318b2fe617f2f407dd655d086a5748d4bc94c2",
+      "bytes": 18047,
+      "reason": "Restore R8.1 retry UI and R81 bounded inspect failure feedback.",
+      "origin": {
+        "kind": "t7-cumulative-source-repair",
+        "selection": "provenance/t7-cumulative-repairs.json",
+        "originalSourceSha256": "bf0650434f620d6ca476f558fa45b5a3311d3ceae7c456bf9e9ffa328ce751a7"
+      }
+    },
+    {
+      "target": "core/packages/client/ui-chat/src/client/locale.ts",
+      "sha256": "016a92bf0548ffe5b818559c8b66a093d83060f088a68047933182a7c0dcbdc3",
+      "bytes": 28872,
+      "reason": "Keep cumulative membership translations and add B84 retry inspection feedback.",
+      "origin": {
+        "kind": "t7-cumulative-source-repair",
+        "selection": "provenance/t7-cumulative-repairs.json",
+        "originalSourceSha256": "9ab6c15c9c0c483c9b55523c3774d9cafa746959b197e602231ecabaeadc99b3"
+      }
+    },
+    {
+      "target": "core/packages/client/ui-conversation/src/client/locales.ts",
+      "sha256": "459568961f121dfc83cde16114b156520fc49f01f5e24070a4cb5ac25d24f895",
+      "bytes": 34599,
+      "reason": "Restore fixed B84 Chinese hero text.",
+      "origin": {
+        "kind": "t7-cumulative-source-repair",
+        "selection": "provenance/t7-cumulative-repairs.json",
+        "originalSourceSha256": "a89d0ccc9ebe9b3284085ba8647f6d43ec4dce75a508c9e1c1540bf1532fe9de"
+      }
+    },
+    {
+      "target": "core/packages/client/ui-chat/src/client/chat/membership-failure.ts",
+      "sha256": "e95928bf944c858b4705bfe453a3d9d941096e45e68cfca7f3d4695b1ba239ad",
+      "bytes": 7851,
+      "reason": "Restore fixed cumulative source selected in provenance/client-source-closure.json.",
+      "origin": {
+        "kind": "t7-b84-cumulative-source",
+        "selection": "provenance/client-source-closure.json",
+        "originalSourceSha256": "c31f4a8ef789d1b588bf57d9901c2301721ffc3b1bb7be8f0fc5ff7885b2a7db"
+      }
+    }
+  ],
+  "rejectedInputs": [
+    {
+      "rejected": "core/packages/settings/video-settings/src/tool-schema.ts",
+      "retainedAs": "provenance/rejected-inputs/video-settings/tool-schema.ts",
+      "sha256": "eb86c8f66cc5e9105ed07b48f0f1a0808aba00d8d5ea905a2105cf1df8084d5d",
+      "reason": "Historical TS shadows the maintained cumulative B84 JS; rejected after export/behavior mismatch."
+    },
+    {
+      "rejected": "core/packages/settings/video-settings/src/editing.ts",
+      "retainedAs": "provenance/rejected-inputs/video-settings/editing.ts",
+      "sha256": "3fbdec13b67443c03e3efdf4a12dc965953f8da5ce573f069b74ed2bfdb23604",
+      "reason": "Historical TS shadows the maintained cumulative B84 JS; rejected after export/behavior mismatch."
+    }
+  ]
+}

@@ -825,6 +825,32 @@ const _deepseek_ai_dsh_api_session_controller_session_rename_result$schema = () 
   'title': z.string().readonly(),
   'seq': z.number().readonly(),
 }))
+let _deepseek_ai_dsh_api_session_controller_session_retryFailedTurn_parameter_0$schema$value
+const _deepseek_ai_dsh_api_session_controller_session_retryFailedTurn_parameter_0$schema = () => (_deepseek_ai_dsh_api_session_controller_session_retryFailedTurn_parameter_0$schema$value ??= z.union([z.intersection(z.object({
+  'sessionId': z.intersection(z.string(), z.unknown()).readonly(),
+  'failedEndSeq': z.number().readonly(),
+}), z.object({
+  'action': z.literal("inspect").readonly(),
+})), z.intersection(z.object({
+  'sessionId': z.intersection(z.string(), z.unknown()).readonly(),
+  'failedEndSeq': z.number().readonly(),
+}), z.object({
+  'action': z.literal("retry").readonly(),
+  'offerId': z.string().readonly(),
+  'requestId': z.string().readonly(),
+  'userMessageId': z.string().readonly(),
+}))]))
+let _deepseek_ai_dsh_api_session_controller_session_retryFailedTurn_result$schema$value
+const _deepseek_ai_dsh_api_session_controller_session_retryFailedTurn_result$schema = () => (_deepseek_ai_dsh_api_session_controller_session_retryFailedTurn_result$schema$value ??= z.object({
+  'available': z.boolean().readonly(),
+  'consumed': z.boolean().readonly(),
+  'reason': z.string().readonly().optional(),
+  'offerId': z.string().readonly().optional(),
+  'failedEndSeq': z.number().readonly().optional(),
+  'requestId': z.string().readonly().optional(),
+  'userMessageId': z.string().readonly().optional(),
+  'newTurn': z.number().readonly().optional(),
+}))
 let _deepseek_ai_dsh_api_session_controller_session_search_parameter_0$schema$value
 const _deepseek_ai_dsh_api_session_controller_session_search_parameter_0$schema = () => (_deepseek_ai_dsh_api_session_controller_session_search_parameter_0$schema$value ??= z.object({
   'query': z.string().readonly(),
@@ -965,7 +991,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionAttachmentValue',
         create: _deepseek_ai_dsh_api_session_controller_session_attachment_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":466,"column":3},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":473,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/cancel',
@@ -990,7 +1016,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionCancelValue',
         create: _deepseek_ai_dsh_api_session_controller_session_cancel_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":486,"column":3},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":493,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/canOpenWorkspacePath',
@@ -1005,7 +1031,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller#session/canOpenWorkspacePath:result',
         create: _deepseek_ai_dsh_api_session_controller_session_canOpenWorkspacePath_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":348,"column":3},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":355,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/control',
@@ -1022,7 +1048,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionControlFrame',
         create: _deepseek_ai_dsh_api_session_controller_session_control_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":549,"column":3},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":556,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/create',
@@ -1047,7 +1073,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionCreateValue',
         create: _deepseek_ai_dsh_api_session_controller_session_create_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":302,"column":3},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":309,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/follow',
@@ -1074,7 +1100,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionFollowFrame',
         create: _deepseek_ai_dsh_api_session_controller_session_follow_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":509,"column":3},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":516,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/fork',
@@ -1099,7 +1125,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionForkValue',
         create: _deepseek_ai_dsh_api_session_controller_session_fork_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":444,"column":3},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":451,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/initializeDefaultModel',
@@ -1114,7 +1140,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller#session/initializeDefaultModel:result',
         create: _deepseek_ai_dsh_api_session_controller_session_initializeDefaultModel_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":321,"column":9},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":328,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/list',
@@ -1140,7 +1166,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionListValue',
         create: _deepseek_ai_dsh_api_session_controller_session_list_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":278,"column":9},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":285,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/modelCatalog',
@@ -1155,7 +1181,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#ModelCatalog',
         create: _deepseek_ai_dsh_api_session_controller_session_modelCatalog_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":339,"column":3},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":346,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/openWorkspacePath',
@@ -1181,7 +1207,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionOpenWorkspacePathValue',
         create: _deepseek_ai_dsh_api_session_controller_session_openWorkspacePath_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":369,"column":9},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":376,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/page',
@@ -1207,7 +1233,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionPage',
         create: _deepseek_ai_dsh_api_session_controller_session_page_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":497,"column":3},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":504,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/projections',
@@ -1233,7 +1259,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionProjectionsValue',
         create: _deepseek_ai_dsh_api_session_controller_session_projections_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":520,"column":9},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":527,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/prompt',
@@ -1259,7 +1285,32 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionPromptValue',
         create: _deepseek_ai_dsh_api_session_controller_session_prompt_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":455,"column":3},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":462,"column":3},
+    },
+    {
+      id: '@deepseek-ai/dsh-api-session-controller#session/rename',
+      service: 'sessionController',
+      namespace: 'session',
+      method: 'rename',
+      invocation: { kind: 'direct' },
+      parameters: [
+        {
+          name: 'request',
+          wire: 'request',
+          source: 'json',
+          codec: {
+            mode: 'strict',
+            typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionRenameRequest',
+            create: _deepseek_ai_dsh_api_session_controller_session_rename_parameter_0$schema,
+          },
+        },
+      ],
+      result: {
+        mode: 'strict',
+        typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionRenameValue',
+        create: _deepseek_ai_dsh_api_session_controller_session_rename_result$schema,
+      },
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":439,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/retryFailedTurn',
@@ -1285,32 +1336,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionRetryFailedTurnValue',
         create: terminalRetryResultSchema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":455,"column":3},
-    },
-    {
-      id: '@deepseek-ai/dsh-api-session-controller#session/rename',
-      service: 'sessionController',
-      namespace: 'session',
-      method: 'rename',
-      invocation: { kind: 'direct' },
-      parameters: [
-        {
-          name: 'request',
-          wire: 'request',
-          source: 'json',
-          codec: {
-            mode: 'strict',
-            typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionRenameRequest',
-            create: _deepseek_ai_dsh_api_session_controller_session_rename_parameter_0$schema,
-          },
-        },
-      ],
-      result: {
-        mode: 'strict',
-        typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionRenameValue',
-        create: _deepseek_ai_dsh_api_session_controller_session_rename_result$schema,
-      },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":432,"column":3},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":103,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/search',
@@ -1336,7 +1362,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionSearchValue',
         create: _deepseek_ai_dsh_api_session_controller_session_search_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":292,"column":3},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":299,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/selectModel',
@@ -1361,7 +1387,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionSelectModelValue',
         create: _deepseek_ai_dsh_api_session_controller_session_selectModel_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":312,"column":3},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":319,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/updateQueue',
@@ -1386,7 +1412,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionUpdateQueueValue',
         create: _deepseek_ai_dsh_api_session_controller_session_updateQueue_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":476,"column":3},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":483,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/workspacePathApplications',
@@ -1412,7 +1438,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller#session/workspacePathApplications:result',
         create: _deepseek_ai_dsh_api_session_controller_session_workspacePathApplications_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":399,"column":9},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":406,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#skills/list',

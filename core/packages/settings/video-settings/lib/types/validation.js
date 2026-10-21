@@ -1,6 +1,6 @@
 /** Safe user-input failures. Durable identity, reservation and result errors never become retry grants. */
 import { validateJsonSchemaValue } from '@deepseek-ai/dsh-tools';
-import { videoSettingsParameters, videoSettingsRenderParameters, videoSettingsUiParameters } from "./tool-schema.js";
+import { videoSettingsParameters, videoSettingsRenderParameters, videoSettingsUiParameters } from './tool-schema.js';
 import { validateTarget } from "./style.js";
 import { isAbsolute, resolve } from 'node:path';
 import { VideoSettingsStoreError } from "./store.js";

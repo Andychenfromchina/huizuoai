@@ -594,9 +594,22 @@ export declare class MembershipClient {
         trustedImageEstimate?: MembershipImageInputEstimate;
     }): Promise<MembershipMessagesPayload>;
     /** Current member's selected-protocol direct records; no tokens, keys or arbitrary store fields. */
-    readDirectRequest(requestId: string, options?: {signal?: AbortSignal}): Promise<Readonly<{
-        requestId: string; nativeContext: MembershipNativeCallContext | undefined;
-        lifecycle: 'sending' | 'unknown' | 'usage_received' | undefined; hasDirectResult: boolean;
+    /** Exact local origin for an explicit terminal retry; never enumerate other requests. */
+    readDirectRequest(requestId: string, options?: {
+        signal?: AbortSignal;
+    }): Promise<Readonly<{
+        requestId: string;
+        nativeContext: Readonly<{
+            sessionId?: string;
+            purpose?: "compaction" | "session-title";
+            mainTurn?: MembershipMainTurn;
+            auxiliaryCompaction?: MembershipAuxiliaryCompaction;
+            auxiliaryAutoReview?: MembershipAuxiliaryAutoReview;
+            auxiliaryWebSearch?: MembershipAuxiliaryWebSearch;
+            parentOneShotTool?: MembershipParentOneShotTool;
+        }> | undefined;
+        lifecycle: "unknown" | "sending" | "usage_received" | undefined;
+        hasDirectResult: boolean;
     }>>;
     listDirectRequests(options?: {
         signal?: AbortSignal;

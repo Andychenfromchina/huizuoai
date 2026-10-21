@@ -23,7 +23,7 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region \0dsh-css:packages/client/ui-theme/src/client/AppearanceRow.module.css.mjs
-		const css$1 = "._1ite1a_group{border-bottom:.5px solid var(--dsw-alias-border-l2);flex-direction:column;gap:8px;padding:16px 0;display:flex}._1ite1a_title{color:var(--dsw-alias-label-primary);font-size:14px;font-weight:400;line-height:22px}._1ite1a_cubeRow{flex-wrap:wrap;align-items:stretch;gap:8px;display:flex}._1ite1a_themeCube{box-sizing:border-box;border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-xl);font:inherit;color:var(--dsw-alias-label-primary);cursor:pointer;background:0 0;flex-direction:column;flex:180px;justify-content:center;align-items:center;gap:4px;padding:20px 32px;font-size:14px;line-height:22px;display:flex}._1ite1a_themeCube:hover:not(._1ite1a_selected){background:var(--dsw-alias-interactive-bg-hover)}._1ite1a_selected{background:var(--dsw-alias-bg-module-platform);border-color:var(--dsw-static-neutral-bluish-400)}";
+		const css$1 = ".sFgvcW_group{border-bottom:.5px solid var(--dsw-alias-border-l2);flex-direction:column;gap:8px;padding:16px 0;display:flex}.sFgvcW_title{color:var(--dsw-alias-label-primary);font-size:14px;font-weight:400;line-height:22px}.sFgvcW_cubeRow{flex-wrap:wrap;align-items:stretch;gap:8px;display:flex}.sFgvcW_themeCube{box-sizing:border-box;border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-xl);font:inherit;color:var(--dsw-alias-label-primary);cursor:pointer;background:0 0;flex-direction:column;flex:180px;justify-content:center;align-items:center;gap:4px;padding:20px 32px;font-size:14px;line-height:22px;display:flex}.sFgvcW_themeCube:hover:not(.sFgvcW_selected){background:var(--dsw-alias-interactive-bg-hover)}.sFgvcW_selected{background:var(--dsw-alias-bg-module-platform);border-color:var(--dsw-static-neutral-bluish-400)}";
 		const tagId$1 = "@deepseek-ai/dsh-client-ui-theme/AppearanceRow.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId$1) + "]") === null) {
 			const tag = document.createElement("style");
@@ -33,11 +33,11 @@ window.__ModuleLoader__.load({
 			document.head.appendChild(tag);
 		}
 		var AppearanceRow_module_css_default = {
-			"cubeRow": "_1ite1a_cubeRow",
-			"group": "_1ite1a_group",
-			"selected": "_1ite1a_selected",
-			"themeCube": "_1ite1a_themeCube",
-			"title": "_1ite1a_title"
+			"cubeRow": "sFgvcW_cubeRow",
+			"group": "sFgvcW_group",
+			"selected": "sFgvcW_selected",
+			"themeCube": "sFgvcW_themeCube",
+			"title": "sFgvcW_title"
 		};
 		//#endregion
 		//#region lib/types/client/AppearanceRow.js
@@ -1010,7 +1010,7 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region \0dsh-css:packages/client/ui-theme/src/client/FontSizeRow.module.css.mjs
-		const css = ".nBE72a_row{border-bottom:.5px solid var(--dsw-alias-border-l2);align-items:center;gap:8px;padding:16px 0;display:flex}.nBE72a_rowText{flex-direction:column;flex:1;gap:4px;min-width:0;padding-right:48px;display:flex}.nBE72a_title{color:var(--dsw-alias-label-primary);font-size:14px;font-weight:400;line-height:22px}.nBE72a_desc{color:var(--dsw-alias-label-tertiary);font-size:12px;font-weight:400;line-height:18px}.nBE72a_control{align-items:center;gap:8px;display:inline-flex}.nBE72a_stepper{border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-module-platform);justify-content:center;align-items:center;min-width:72px;height:36px;display:inline-flex;position:relative}.nBE72a_value{text-align:center;font-variant-numeric:tabular-nums;min-width:18px;color:var(--dsw-alias-label-primary);font-size:14px;line-height:22px}.nBE72a_unit{color:var(--dsw-alias-label-secondary);font-size:14px;line-height:22px}.nBE72a_arrows{opacity:0;flex-direction:column;gap:2px;display:flex;position:absolute;right:8px}.nBE72a_stepper:hover .nBE72a_arrows,.nBE72a_stepper:focus-within .nBE72a_arrows{opacity:1}.nBE72a_arrow{border-radius:var(--dsw-radius-xs);background:color-mix(in srgb, var(--dsw-alias-bg-layer-1) 75%, transparent);width:17px;height:12px;color:var(--dsw-alias-label-primary);cursor:pointer;border:none;justify-content:center;align-items:center;padding:0;display:inline-flex}.nBE72a_arrow:hover:not(:disabled){background:var(--dsw-alias-bg-layer-1)}.nBE72a_arrow:disabled{color:var(--dsw-alias-label-caption);cursor:default}";
+		const css = ".uFocRG_row{border-bottom:.5px solid var(--dsw-alias-border-l2);align-items:center;gap:8px;padding:16px 0;display:flex}.uFocRG_rowText{flex-direction:column;flex:1;gap:4px;min-width:0;padding-right:48px;display:flex}.uFocRG_title{color:var(--dsw-alias-label-primary);font-size:14px;font-weight:400;line-height:22px}.uFocRG_desc{color:var(--dsw-alias-label-tertiary);font-size:12px;font-weight:400;line-height:18px}.uFocRG_control{align-items:center;gap:8px;display:inline-flex}.uFocRG_stepper{border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-module-platform);justify-content:center;align-items:center;min-width:72px;height:36px;display:inline-flex;position:relative}.uFocRG_value{text-align:center;font-variant-numeric:tabular-nums;min-width:18px;color:var(--dsw-alias-label-primary);font-size:14px;line-height:22px}.uFocRG_unit{color:var(--dsw-alias-label-secondary);font-size:14px;line-height:22px}.uFocRG_arrows{opacity:0;flex-direction:column;gap:2px;display:flex;position:absolute;right:8px}.uFocRG_stepper:hover .uFocRG_arrows,.uFocRG_stepper:focus-within .uFocRG_arrows{opacity:1}.uFocRG_arrow{border-radius:var(--dsw-radius-xs);background:color-mix(in srgb, var(--dsw-alias-bg-layer-1) 75%, transparent);width:17px;height:12px;color:var(--dsw-alias-label-primary);cursor:pointer;border:none;justify-content:center;align-items:center;padding:0;display:inline-flex}.uFocRG_arrow:hover:not(:disabled){background:var(--dsw-alias-bg-layer-1)}.uFocRG_arrow:disabled{color:var(--dsw-alias-label-caption);cursor:default}";
 		const tagId = "@deepseek-ai/dsh-client-ui-theme/FontSizeRow.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId) + "]") === null) {
 			const tag = document.createElement("style");
@@ -1020,16 +1020,16 @@ window.__ModuleLoader__.load({
 			document.head.appendChild(tag);
 		}
 		var FontSizeRow_module_css_default = {
-			"arrow": "nBE72a_arrow",
-			"arrows": "nBE72a_arrows",
-			"control": "nBE72a_control",
-			"desc": "nBE72a_desc",
-			"row": "nBE72a_row",
-			"rowText": "nBE72a_rowText",
-			"stepper": "nBE72a_stepper",
-			"title": "nBE72a_title",
-			"unit": "nBE72a_unit",
-			"value": "nBE72a_value"
+			"arrow": "uFocRG_arrow",
+			"arrows": "uFocRG_arrows",
+			"control": "uFocRG_control",
+			"desc": "uFocRG_desc",
+			"row": "uFocRG_row",
+			"rowText": "uFocRG_rowText",
+			"stepper": "uFocRG_stepper",
+			"title": "uFocRG_title",
+			"unit": "uFocRG_unit",
+			"value": "uFocRG_value"
 		};
 		//#endregion
 		//#region lib/types/client/FontSizeRow.js

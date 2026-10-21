@@ -1,5 +1,5 @@
 let electron = require("electron");
-//#region ../../../../candidate/core/apps/desktop/lib/types/platform-ipc.js
+//#region lib/types/platform-ipc.js
 /** Shared names for the desktop Platform bridge. */
 /** Private desktop channels; the Platform renderer receives bootstrap and locale updates. */
 const PLATFORM_IPC = {
@@ -10,7 +10,7 @@ const PLATFORM_IPC = {
 	close: "dsh-platform:close"
 };
 //#endregion
-//#region ../../../../candidate/core/apps/desktop/lib/types/preload-platform-account.js
+//#region lib/types/preload-platform-account.js
 /** Platform initialization copies credentials once; token getters never perform IPC. */
 const originArgument = "--dsh-platform-origin=";
 const allowedOrigin = process.argv.find((argument) => argument.startsWith(originArgument))?.slice(22);

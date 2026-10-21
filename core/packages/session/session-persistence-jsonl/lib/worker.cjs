@@ -1,37 +1,3 @@
-//#region \0rolldown/runtime.js
-var __create = Object.create;
-var __defProp = Object.defineProperty;
-var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
-var __getOwnPropNames = Object.getOwnPropertyNames;
-var __getProtoOf = Object.getPrototypeOf;
-var __hasOwnProp = Object.prototype.hasOwnProperty;
-var __esmMin = (fn, res) => () => (fn && (res = fn(fn = 0)), res);
-var __commonJSMin = (cb, mod) => () => (mod || (cb((mod = { exports: {} }).exports, mod), cb = null), mod.exports);
-var __exportAll = (all, no_symbols) => {
-	let target = {};
-	for (var name in all) __defProp(target, name, {
-		get: all[name],
-		enumerable: true
-	});
-	if (!no_symbols) __defProp(target, Symbol.toStringTag, { value: "Module" });
-	return target;
-};
-var __copyProps = (to, from, except, desc) => {
-	if (from && typeof from === "object" || typeof from === "function") for (var keys = __getOwnPropNames(from), i = 0, n = keys.length, key; i < n; i++) {
-		key = keys[i];
-		if (!__hasOwnProp.call(to, key) && key !== except) __defProp(to, key, {
-			get: ((k) => from[k]).bind(null, key),
-			enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable
-		});
-	}
-	return to;
-};
-var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", {
-	value: mod,
-	enumerable: true
-}) : target, mod));
-var __toCommonJS = (mod) => __hasOwnProp.call(mod, "module.exports") ? mod["module.exports"] : __copyProps(__defProp({}, "__esModule", { value: true }), mod);
-//#endregion
 let node_worker_threads = require("node:worker_threads");
 let node_path = require("node:path");
 let node_module = require("node:module");
@@ -43,58 +9,10 @@ let node_timers_promises = require("node:timers/promises");
 let node_util = require("node:util");
 let node_zlib = require("node:zlib");
 let node_buffer = require("node:buffer");
-//#region ../../../../../../../../../../../../HUIZUO-BILLING-ZERO-HOLD-20261008T003926Z/development-20261008010506Z/candidate/desktop/core/vendor/cosmokit/lib/index.js
-var lib_exports = /* @__PURE__ */ __exportAll({
-	Binary: () => Binary,
-	Time: () => Time,
-	arrayBufferToBase64: () => arrayBufferToBase64,
-	arrayBufferToHex: () => arrayBufferToHex,
-	base64ToArrayBuffer: () => base64ToArrayBuffer,
-	camelCase: () => camelCase,
-	camelize: () => camelize,
-	capitalize: () => capitalize,
-	clone: () => clone,
-	contain: () => contain,
-	createVolatile: () => createVolatile,
-	deduplicate: () => deduplicate,
-	deepEqual: () => deepEqual,
-	defineProperty: () => defineProperty,
-	difference: () => difference,
-	filterKeys: () => filterKeys,
-	formatProperty: () => formatProperty,
-	hexToArrayBuffer: () => hexToArrayBuffer,
-	hyphenate: () => hyphenate,
-	intersection: () => intersection,
-	is: () => is,
-	isNonNullable: () => isNonNullable,
-	isNullable: () => isNullable,
-	isPlainObject: () => isPlainObject,
-	isVolatile: () => isVolatile,
-	makeArray: () => makeArray,
-	mapValues: () => mapValues,
-	noop: () => noop,
-	omit: () => omit,
-	paramCase: () => paramCase,
-	pick: () => pick,
-	remove: () => remove,
-	sanitize: () => sanitize,
-	snakeCase: () => snakeCase,
-	trimSlash: () => trimSlash,
-	uncapitalize: () => uncapitalize,
-	union: () => union,
-	updateVolatile: () => updateVolatile,
-	valueMap: () => mapValues,
-	volatileEntries: () => volatileEntries
-});
-/** No-op callback returning `undefined` at runtime and `any` at type level. */
-function noop() {}
+//#region ../../../vendor/cosmokit/src/misc.ts
 /** Return true when a value is `null` or `undefined`. */
 function isNullable(value) {
 	return value === null || value === void 0;
-}
-/** Return true when a value is neither `null` nor `undefined`. */
-function isNonNullable(value) {
-	return !isNullable(value);
 }
 /** Return true for non-array object values. */
 function isPlainObject(data) {
@@ -115,13 +33,6 @@ function pick(source, keys, forced) {
 	for (const key of keys) if (forced || source[key] !== void 0) result[key] = source[key];
 	return result;
 }
-/** Omit selected keys from a shallow object copy. */
-function omit(source, keys) {
-	if (!keys) return { ...source };
-	const result = { ...source };
-	for (const key of keys) Reflect.deleteProperty(result, key);
-	return result;
-}
 /** Define a non-enumerable writable property and return the object. */
 function defineProperty(object, key, value) {
 	return Object.defineProperty(object, key, {
@@ -130,38 +41,10 @@ function defineProperty(object, key, value) {
 		enumerable: false
 	});
 }
-/** Return true when every item in `array2` is present in `array1`. */
-function contain(array1, array2) {
-	return array2.every((item) => array1.includes(item));
-}
-/** Return items that appear in both arrays. */
-function intersection(array1, array2) {
-	return array1.filter((item) => array2.includes(item));
-}
-/** Return items from `array1` that do not appear in `array2`. */
-function difference(array1, array2) {
-	return array1.filter((item) => !array2.includes(item));
-}
-/** Return the set-union of two arrays while preserving first occurrence order. */
-function union(array1, array2) {
-	return Array.from(new Set([...array1, ...array2]));
-}
-/** Remove duplicate values while preserving first occurrence order. */
-function deduplicate(array) {
-	return [...new Set(array)];
-}
-/** Remove one item from an array and report whether it was found. */
-function remove(list, item) {
-	const index = list?.indexOf(item);
-	if (index >= 0) {
-		list.splice(index, 1);
-		return true;
-	} else return false;
-}
-/** Normalize nullish, scalar, or array input to an array. */
-function makeArray(source) {
-	return Array.isArray(source) ? source : isNullable(source) ? [] : [source];
-}
+//#endregion
+//#region ../../../vendor/cosmokit/src/volatile.ts
+/** Shared config references used by schema validators and plugin runtimes. */
+const write = Symbol.for("cosmokit.volatile.write");
 function snapshot(value, ancestors = /* @__PURE__ */ new Set()) {
 	if (typeof value === "function") throw new TypeError("volatile config cannot contain functions");
 	if (value === null || typeof value !== "object") return value;
@@ -197,39 +80,8 @@ function createVolatile(value) {
 function isVolatile(value) {
 	return typeof value === "object" && value !== null && write in value;
 }
-/**
-* Collect config references without descending into their snapshots or opaque objects.
-* @internal
-* @param value - parsed config; cyclic ordinary fields are visited once per path.
-* @returns references and their object-key paths, including an empty path for a root reference.
-*/
-function volatileEntries(value) {
-	const ancestors = /* @__PURE__ */ new Set();
-	function visit(value, path) {
-		if (isVolatile(value)) return [{
-			path,
-			ref: value
-		}];
-		if (!value || typeof value !== "object" || ancestors.has(value)) return [];
-		if (!Array.isArray(value) && Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) return [];
-		ancestors.add(value);
-		try {
-			return Object.entries(value).flatMap(([key, child]) => visit(child, [...path, key]));
-		} finally {
-			ancestors.delete(value);
-		}
-	}
-	return visit(value, []);
-}
-/**
-* Commit an already validated immutable snapshot from another reference.
-* @internal
-* @param target - the owning plugin's stable reference.
-* @param source - a newly parsed candidate reference.
-*/
-function updateVolatile(target, source) {
-	target[write](source.get());
-}
+//#endregion
+//#region ../../../vendor/cosmokit/src/types.ts
 /** Test values using `instanceof` with a `toStringTag` fallback. */
 function is(type, value) {
 	if (arguments.length === 1) return (value) => is(type, value);
@@ -241,6 +93,48 @@ function isArrayBufferLike(value) {
 function isArrayBufferSource(value) {
 	return isArrayBufferLike(value) || ArrayBuffer.isView(value);
 }
+let Binary;
+(function(_Binary) {
+	_Binary.is = isArrayBufferLike;
+	_Binary.isSource = isArrayBufferSource;
+	function fromSource(source) {
+		if (ArrayBuffer.isView(source)) return source.buffer.slice(source.byteOffset, source.byteOffset + source.byteLength);
+		else return source;
+	}
+	_Binary.fromSource = fromSource;
+	function toBase64(source) {
+		source = fromSource(source);
+		if (typeof Buffer !== "undefined") return Buffer.from(source).toString("base64");
+		let binary = "";
+		const bytes = new Uint8Array(source);
+		for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+		return btoa(binary);
+	}
+	_Binary.toBase64 = toBase64;
+	function fromBase64(source) {
+		if (typeof Buffer !== "undefined") return fromSource(Buffer.from(source, "base64"));
+		return Uint8Array.from(atob(source), (c) => c.charCodeAt(0));
+	}
+	_Binary.fromBase64 = fromBase64;
+	function toHex(source) {
+		source = fromSource(source);
+		if (typeof Buffer !== "undefined") return Buffer.from(source).toString("hex");
+		return Array.from(new Uint8Array(source), (byte) => byte.toString(16).padStart(2, "0")).join("");
+	}
+	_Binary.toHex = toHex;
+	function fromHex(source) {
+		if (typeof Buffer !== "undefined") return fromSource(Buffer.from(source, "hex"));
+		const hex = source.length % 2 === 0 ? source : source.slice(0, source.length - 1);
+		const buffer = [];
+		for (let i = 0; i < hex.length; i += 2) buffer.push(parseInt(`${hex[i]}${hex[i + 1]}`, 16));
+		return Uint8Array.from(buffer).buffer;
+	}
+	_Binary.fromHex = fromHex;
+})(Binary || (Binary = {}));
+Binary.fromBase64;
+Binary.toBase64;
+Binary.fromHex;
+Binary.toHex;
 /** Deep-clone common JavaScript values while preserving prototypes and cycles. */
 function clone(source, refs = /* @__PURE__ */ new Map()) {
 	if (!source || typeof source !== "object") return source;
@@ -309,18 +203,8 @@ function deepEqual(a, b, strict) {
 	}
 	return compare(a, b);
 }
-/** Uppercase the first character of a string. */
-function capitalize(source) {
-	return source.charAt(0).toUpperCase() + source.slice(1);
-}
-/** Lowercase the first character of a string. */
-function uncapitalize(source) {
-	return source.charAt(0).toLowerCase() + source.slice(1);
-}
-/** Convert dash or underscore delimited text to camelCase. */
-function camelCase(source) {
-	return source.replace(/[_-][a-z]/g, (str) => str.slice(1).toUpperCase());
-}
+//#endregion
+//#region ../../../vendor/cosmokit/src/string.ts
 function tokenize(source, delimiters, delimiter) {
 	const output = [];
 	let state = 0;
@@ -350,142 +234,81 @@ function tokenize(source, delimiters, delimiter) {
 function paramCase(source) {
 	return tokenize(source, [45, 95], 45);
 }
-/** Convert text to underscore-delimited snake case. */
-function snakeCase(source) {
-	return tokenize(source, [45, 95], 95);
-}
-/** Format a property key as a JavaScript member access suffix. */
-function formatProperty(key) {
-	if (typeof key !== "string") return `[${key.toString()}]`;
-	return /^[a-z_$][\w$]*$/i.test(key) ? `.${key}` : `[${JSON.stringify(key)}]`;
-}
-/** Remove one trailing slash from a path string. */
-function trimSlash(source) {
-	return source.replace(/\/$/, "");
-}
-/** Ensure a path starts with `/` and has no trailing slash. */
-function sanitize(source) {
-	if (!source.startsWith("/")) source = "/" + source;
-	return trimSlash(source);
-}
-var write, Binary, base64ToArrayBuffer, arrayBufferToBase64, hexToArrayBuffer, arrayBufferToHex, camelize, hyphenate, Time;
-var init_lib = __esmMin((() => {
-	write = Symbol.for("cosmokit.volatile.write");
-	(function(Binary) {
-		Binary.is = isArrayBufferLike;
-		Binary.isSource = isArrayBufferSource;
-		function fromSource(source) {
-			if (ArrayBuffer.isView(source)) return source.buffer.slice(source.byteOffset, source.byteOffset + source.byteLength);
-			else return source;
-		}
-		Binary.fromSource = fromSource;
-		function toBase64(source) {
-			source = fromSource(source);
-			if (typeof Buffer !== "undefined") return Buffer.from(source).toString("base64");
-			let binary = "";
-			const bytes = new Uint8Array(source);
-			for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
-			return btoa(binary);
-		}
-		Binary.toBase64 = toBase64;
-		function fromBase64(source) {
-			if (typeof Buffer !== "undefined") return fromSource(Buffer.from(source, "base64"));
-			return Uint8Array.from(atob(source), (c) => c.charCodeAt(0));
-		}
-		Binary.fromBase64 = fromBase64;
-		function toHex(source) {
-			source = fromSource(source);
-			if (typeof Buffer !== "undefined") return Buffer.from(source).toString("hex");
-			return Array.from(new Uint8Array(source), (byte) => byte.toString(16).padStart(2, "0")).join("");
-		}
-		Binary.toHex = toHex;
-		function fromHex(source) {
-			if (typeof Buffer !== "undefined") return fromSource(Buffer.from(source, "hex"));
-			const hex = source.length % 2 === 0 ? source : source.slice(0, source.length - 1);
-			const buffer = [];
-			for (let i = 0; i < hex.length; i += 2) buffer.push(parseInt(`${hex[i]}${hex[i + 1]}`, 16));
-			return Uint8Array.from(buffer).buffer;
-		}
-		Binary.fromHex = fromHex;
-	})(Binary || (Binary = {}));
-	base64ToArrayBuffer = Binary.fromBase64;
-	arrayBufferToBase64 = Binary.toBase64;
-	hexToArrayBuffer = Binary.fromHex;
-	arrayBufferToHex = Binary.toHex;
-	camelize = camelCase;
-	hyphenate = paramCase;
-	(function(Time) {
-		Time.millisecond = 1;
-		Time.second = 1e3;
-		Time.minute = Time.second * 60;
-		Time.hour = Time.minute * 60;
-		Time.day = Time.hour * 24;
-		Time.week = Time.day * 7;
-		let timezoneOffset = (/* @__PURE__ */ new Date()).getTimezoneOffset();
-		function setTimezoneOffset(offset) {
-			timezoneOffset = offset;
-		}
-		Time.setTimezoneOffset = setTimezoneOffset;
-		function getTimezoneOffset() {
-			return timezoneOffset;
-		}
-		Time.getTimezoneOffset = getTimezoneOffset;
-		function getDateNumber(date = /* @__PURE__ */ new Date(), offset) {
-			if (typeof date === "number") date = new Date(date);
-			if (offset === void 0) offset = timezoneOffset;
-			return Math.floor((date.valueOf() / Time.minute - offset) / 1440);
-		}
-		Time.getDateNumber = getDateNumber;
-		function fromDateNumber(value, offset) {
-			const date = new Date(value * Time.day);
-			if (offset === void 0) offset = timezoneOffset;
-			return new Date(+date + offset * Time.minute);
-		}
-		Time.fromDateNumber = fromDateNumber;
-		const numeric = /\d+(?:\.\d+)?/.source;
-		const timeRegExp = new RegExp(`^${[
-			"w(?:eek(?:s)?)?",
-			"d(?:ay(?:s)?)?",
-			"h(?:our(?:s)?)?",
-			"m(?:in(?:ute)?(?:s)?)?",
-			"s(?:ec(?:ond)?(?:s)?)?"
-		].map((unit) => `(${numeric}${unit})?`).join("")}$`);
-		function parseTime(source) {
-			const capture = timeRegExp.exec(source);
-			if (!capture) return 0;
-			return (parseFloat(capture[1]) * Time.week || 0) + (parseFloat(capture[2]) * Time.day || 0) + (parseFloat(capture[3]) * Time.hour || 0) + (parseFloat(capture[4]) * Time.minute || 0) + (parseFloat(capture[5]) * Time.second || 0);
-		}
-		Time.parseTime = parseTime;
-		function parseDate(date) {
-			const parsed = parseTime(date);
-			if (parsed) date = Date.now() + parsed;
-			else if (/^\d{1,2}(:\d{1,2}){1,2}$/.test(date)) date = `${(/* @__PURE__ */ new Date()).toLocaleDateString()}-${date}`;
-			else if (/^\d{1,2}-\d{1,2}-\d{1,2}(:\d{1,2}){1,2}$/.test(date)) date = `${(/* @__PURE__ */ new Date()).getFullYear()}-${date}`;
-			return date ? new Date(date) : /* @__PURE__ */ new Date();
-		}
-		Time.parseDate = parseDate;
-		function format(ms) {
-			const abs = Math.abs(ms);
-			if (abs >= Time.day - Time.hour / 2) return Math.round(ms / Time.day) + "d";
-			else if (abs >= Time.hour - Time.minute / 2) return Math.round(ms / Time.hour) + "h";
-			else if (abs >= Time.minute - Time.second / 2) return Math.round(ms / Time.minute) + "m";
-			else if (abs >= Time.second) return Math.round(ms / Time.second) + "s";
-			return ms + "ms";
-		}
-		Time.format = format;
-		function toDigits(source, length = 2) {
-			return source.toString().padStart(length, "0");
-		}
-		Time.toDigits = toDigits;
-		function template(template, time = /* @__PURE__ */ new Date()) {
-			return template.replace("yyyy", time.getFullYear().toString()).replace("yy", time.getFullYear().toString().slice(2)).replace("MM", toDigits(time.getMonth() + 1)).replace("dd", toDigits(time.getDate())).replace("hh", toDigits(time.getHours())).replace("mm", toDigits(time.getMinutes())).replace("ss", toDigits(time.getSeconds())).replace("SSS", toDigits(time.getMilliseconds(), 3));
-		}
-		Time.template = template;
-	})(Time || (Time = {}));
-}));
+/** Runtime alias for `paramCase`. */
+const hyphenate = paramCase;
 //#endregion
-//#region ../../../../../../../../../../../../HUIZUO-BILLING-ZERO-HOLD-20261008T003926Z/development-20261008010506Z/candidate/desktop/core/vendor/cordis/lib/index.js
-init_lib();
+//#region ../../../vendor/cosmokit/src/time.ts
+let Time;
+(function(_Time) {
+	_Time.millisecond = 1;
+	const second = _Time.second = 1e3;
+	const minute = _Time.minute = second * 60;
+	const hour = _Time.hour = minute * 60;
+	const day = _Time.day = hour * 24;
+	const week = _Time.week = day * 7;
+	let timezoneOffset = (/* @__PURE__ */ new Date()).getTimezoneOffset();
+	function setTimezoneOffset(offset) {
+		timezoneOffset = offset;
+	}
+	_Time.setTimezoneOffset = setTimezoneOffset;
+	function getTimezoneOffset() {
+		return timezoneOffset;
+	}
+	_Time.getTimezoneOffset = getTimezoneOffset;
+	function getDateNumber(date = /* @__PURE__ */ new Date(), offset) {
+		if (typeof date === "number") date = new Date(date);
+		if (offset === void 0) offset = timezoneOffset;
+		return Math.floor((date.valueOf() / minute - offset) / 1440);
+	}
+	_Time.getDateNumber = getDateNumber;
+	function fromDateNumber(value, offset) {
+		const date = new Date(value * day);
+		if (offset === void 0) offset = timezoneOffset;
+		return new Date(+date + offset * minute);
+	}
+	_Time.fromDateNumber = fromDateNumber;
+	const numeric = /\d+(?:\.\d+)?/.source;
+	const timeRegExp = new RegExp(`^${[
+		"w(?:eek(?:s)?)?",
+		"d(?:ay(?:s)?)?",
+		"h(?:our(?:s)?)?",
+		"m(?:in(?:ute)?(?:s)?)?",
+		"s(?:ec(?:ond)?(?:s)?)?"
+	].map((unit) => `(${numeric}${unit})?`).join("")}$`);
+	function parseTime(source) {
+		const capture = timeRegExp.exec(source);
+		if (!capture) return 0;
+		return (parseFloat(capture[1]) * week || 0) + (parseFloat(capture[2]) * day || 0) + (parseFloat(capture[3]) * hour || 0) + (parseFloat(capture[4]) * minute || 0) + (parseFloat(capture[5]) * second || 0);
+	}
+	_Time.parseTime = parseTime;
+	function parseDate(date) {
+		const parsed = parseTime(date);
+		if (parsed) date = Date.now() + parsed;
+		else if (/^\d{1,2}(:\d{1,2}){1,2}$/.test(date)) date = `${(/* @__PURE__ */ new Date()).toLocaleDateString()}-${date}`;
+		else if (/^\d{1,2}-\d{1,2}-\d{1,2}(:\d{1,2}){1,2}$/.test(date)) date = `${(/* @__PURE__ */ new Date()).getFullYear()}-${date}`;
+		return date ? new Date(date) : /* @__PURE__ */ new Date();
+	}
+	_Time.parseDate = parseDate;
+	function format(ms) {
+		const abs = Math.abs(ms);
+		if (abs >= day - hour / 2) return Math.round(ms / day) + "d";
+		else if (abs >= hour - minute / 2) return Math.round(ms / hour) + "h";
+		else if (abs >= minute - second / 2) return Math.round(ms / minute) + "m";
+		else if (abs >= second) return Math.round(ms / second) + "s";
+		return ms + "ms";
+	}
+	_Time.format = format;
+	function toDigits(source, length = 2) {
+		return source.toString().padStart(length, "0");
+	}
+	_Time.toDigits = toDigits;
+	function template(template, time = /* @__PURE__ */ new Date()) {
+		return template.replace("yyyy", time.getFullYear().toString()).replace("yy", time.getFullYear().toString().slice(2)).replace("MM", toDigits(time.getMonth() + 1)).replace("dd", toDigits(time.getDate())).replace("hh", toDigits(time.getHours())).replace("mm", toDigits(time.getMinutes())).replace("ss", toDigits(time.getSeconds())).replace("SSS", toDigits(time.getMilliseconds(), 3));
+	}
+	_Time.template = template;
+})(Time || (Time = {}));
+//#endregion
+//#region ../../../vendor/cordis/src/utils.ts
 /** Ordered collection of disposable values with O(1) deletion by value. */
 var DisposableList = class {
 	sn = 0;
@@ -694,6 +517,8 @@ function buildOuterStack(offset = 0) {
 	const outerError = /* @__PURE__ */ new Error();
 	return () => outerError.stack.split("\n").slice(3 + offset);
 }
+//#endregion
+//#region ../../../vendor/cordis/src/events.ts
 /**
 * Return whether an event result should stop a bail-style dispatch.
 *
@@ -878,6 +703,8 @@ var EventsService = class {
 		return dispose;
 	}
 };
+//#endregion
+//#region ../../../vendor/cordis/src/logger.ts
 /** Built-in placeholder formatters used by `Logger.format()`. */
 const defaultFormatters = {
 	s: (value) => String(value),
@@ -1130,285 +957,11 @@ var LoggerService = class LoggerService {
 		};
 	}
 };
-function enhanceError(error) {
-	const lines = error.stack.split("\n");
-	lines.splice(0, 2, `Error: ${error.message}`);
-	error.stack = lines.join("\n");
-	return error;
-}
-const RESERVED_WORDS = ["prototype", "then"];
-function isSpecialProperty(prop) {
-	return typeof prop === "symbol" || RESERVED_WORDS.includes(prop) || parseInt(prop).toString() === prop || prop.startsWith("_");
-}
-/**
-* Reflection and service-resolution layer installed as `ctx.reflect`.
-*
-* This service powers the context proxy, service registration, accessors, and
-* the mixins that expose core service methods directly on `ctx`.
-*/
-var ReflectService = class {
-	ctx;
-	/** Proxy traps implementing service resolution for every context object. */
-	static handler = {
-		get: (target, prop, ctx) => {
-			if (isSpecialProperty(prop)) return Reflect.get(target, prop, ctx);
-			if (Reflect.has(target, prop)) return getTraceable(ctx, Reflect.get(target, prop, ctx));
-			const error = /* @__PURE__ */ new Error(`cannot get property "${prop}" without inject`);
-			try {
-				const def = target.reflect.props[prop];
-				if (def?.type === "accessor") return def.get.call(ctx, ctx[symbols.receiver], error);
-				if (!ctx.fiber.runtime) return ctx.reflect.get(prop, false);
-				return ctx.events.waterfall("internal/get", ctx, prop, error, () => {
-					const key = target[symbols.isolate][prop];
-					let fiber = (ctx[symbols.shadow] ?? ctx).fiber;
-					while (true) {
-						const impl = fiber.store?.[prop];
-						if (impl) return getTraceable(ctx, impl.value);
-						if (prop in fiber.inject) {
-							error.message = `cannot get required service "${prop}" in inactive context`;
-							throw error;
-						}
-						if (!fiber.runtime) throw error;
-						if (fiber.parent[symbols.isolate][prop] !== key) throw error;
-						fiber = fiber.parent.fiber;
-					}
-				});
-			} catch (e) {
-				throw e === error ? enhanceError(e) : e;
-			}
-		},
-		set: (target, prop, value, ctx) => {
-			if (isSpecialProperty(prop)) return Reflect.set(target, prop, value, ctx);
-			const error = /* @__PURE__ */ new Error(`cannot set property "${prop}" without provide`);
-			const def = target.reflect.props[prop];
-			if (!def) {
-				if (!ctx.fiber.runtime) return Reflect.set(target, prop, value, ctx);
-				throw enhanceError(error);
-			}
-			try {
-				if (def.type === "accessor") {
-					if (!def.set) return false;
-					return def.set.call(ctx, value, ctx[symbols.receiver], error);
-				}
-				return ctx.events.waterfall("internal/set", ctx, prop, value, error, () => {
-					return ctx.reflect.set(prop, value, error);
-				});
-			} catch (e) {
-				throw e === error ? enhanceError(e) : e;
-			}
-		},
-		has: (target, prop) => {
-			if (isSpecialProperty(prop)) return Reflect.has(target, prop);
-			if (Reflect.has(target, prop)) return true;
-			return !!target.reflect.props[prop];
-		}
-	};
-	/** Service implementations, keyed by isolation label. */
-	store = Object.create(null);
-	/** Declared context properties (services and accessors), by name. */
-	props = Object.create(null);
-	constructor(ctx) {
-		this.ctx = ctx;
-		defineProperty(this, symbols.tracker, {
-			property: "ctx",
-			noShadow: true
-		});
-		this.mixin("reflect", [
-			"get",
-			"set",
-			"provide",
-			"accessor",
-			"mixin"
-		]);
-		this.mixin("fiber", ["runtime", "effect"]);
-		this.mixin("registry", ["inject", "plugin"]);
-		this.mixin("events", [
-			"on",
-			"once",
-			"parallel",
-			"emit",
-			"serial",
-			"bail",
-			"waterfall"
-		]);
-	}
-	/**
-	* Read a service from the store without the inject requirement.
-	*
-	* @param name — the service name.
-	* @param strict — when `true`, only return implementations whose providing
-	* fiber is currently active.
-	* @returns the service value, or `undefined` when not (yet) provided.
-	*/
-	get(name, strict = true) {
-		return getTraceable(this.ctx, this._getImpl(name, strict)?.value);
-	}
-	_getImpl(name, strict = true) {
-		const key = this.ctx[symbols.isolate][name];
-		const impl = key && this.store[key];
-		if (!impl) return;
-		if (strict && impl.fiber.state !== 2) return;
-		return impl;
-	}
-	/**
-	* Overwrite a provided service's value.
-	*
-	* @param name — the service name.
-	* @param value — the new service value.
-	* @param error — carrier for the caller stack in diagnostics.
-	* @returns `true` on success.
-	* @throws when `name` was never provided, or was provided by another fiber.
-	*/
-	set(name, value, error) {
-		const key = this.ctx[symbols.isolate][name];
-		const impl = this.store[key];
-		if (!impl) throw new Error(`cannot set property "${name}" without provide`);
-		if (impl.fiber !== this.ctx.fiber) throw new Error(`cannot set property "${name}" in multiple fibers`);
-		impl.value = value;
-		return true;
-	}
-	/**
-	* Register a service implementation owned by the current fiber.
-	*
-	* See the `ctx.provide()` overload above for the full contract.
-	*
-	* @param name — the service name.
-	* @param value — the service value.
-	* @param check — optional availability predicate for dependents.
-	* @returns a disposer that unregisters the service.
-	*/
-	provide(name, value, check) {
-		return this.ctx.fiber.effect(() => {
-			if (!this.props[name]) this.props[name] ??= { type: "service" };
-			else if (this.props[name].type !== "service") throw new Error(`property "${name}" is already declared as ${this.props[name].type}`);
-			this.props[name] = { type: "service" };
-			this.ctx.root[symbols.isolate][name] ??= Symbol(name);
-			const key = this.ctx[symbols.isolate][name];
-			const impl = {
-				name,
-				value,
-				fiber: this.ctx.fiber,
-				check
-			};
-			if (this.store[key]) throw new Error(`service "${name}" has been registered at <${this.store[key].fiber.name}>`);
-			this.store[key] = impl;
-			this.ctx.fiber.store[name] = impl;
-			if (this.ctx.fiber.state === 2) this.notify([name]);
-			return async () => {
-				delete this.store[key];
-				const fibers = this.notify([name]);
-				await Promise.allSettled(fibers.map((fiber) => fiber.await()));
-				delete this.ctx.fiber.store[name];
-			};
-		}, `ctx.provide(${JSON.stringify(name)})`);
-	}
-	/**
-	* Re-evaluate every fiber that requires one of the given services.
-	*
-	* @param names — the service names that changed.
-	* @param filter — restricts notification to matching isolation scopes.
-	* @returns the fibers whose dependency state was refreshed.
-	*/
-	notify(names, filter = (ctx, name) => ctx[symbols.isolate][name] === this.ctx[symbols.isolate][name]) {
-		const fibers = [];
-		for (const runtime of this.ctx.registry.values()) for (const fiber of runtime.fibers) {
-			let hasUpdate = false;
-			for (const name of names) {
-				if (!(name in fiber.inject)) continue;
-				if (!filter(fiber.ctx, name)) continue;
-				hasUpdate = true;
-				fiber._checkImpl(name);
-			}
-			if (!hasUpdate) continue;
-			fiber._refresh();
-			fibers.push(fiber);
-		}
-		for (const name of names) {
-			const self = Object.create(this.ctx);
-			self[symbols.filter] = (target) => filter(target, name);
-			this.ctx.events.emit(self, "internal/service", name, this._getImpl(name, false)?.value);
-		}
-		return fibers;
-	}
-	/**
-	* Define a computed context property backed by get/set hooks.
-	*
-	* @param name — the context property name.
-	* @param options — the `get` hook and optional `set` hook.
-	* @returns a disposer that removes the accessor.
-	*/
-	accessor(name, options) {
-		return this.ctx.fiber.effect(() => {
-			if (name in this.props) throw new Error(`property "${name}" is already declared as ${this.props[name].type}`);
-			this.props[name] = {
-				type: "accessor",
-				...options
-			};
-			return () => delete this.props[name];
-		}, `ctx.accessor(${JSON.stringify(name)})`);
-	}
-	/**
-	* Expose selected members of a service directly on `ctx`.
-	*
-	* See the `ctx.mixin()` overload above for the full contract.
-	*
-	* @param source — a context property name or a source object.
-	* @param mixins — keys to forward, or a source-key → ctx-key map.
-	* @returns a disposer that removes all created accessors.
-	*/
-	mixin(source, mixins) {
-		const self = this;
-		return this.ctx.fiber.effect(function* () {
-			const entries = Array.isArray(mixins) ? mixins.map((key) => [key, key]) : Object.entries(mixins);
-			const getTarget = (ctx, error) => {
-				return ctx[source];
-			};
-			for (const [key, value] of entries) yield self.accessor(value, {
-				get(receiver, error) {
-					const service = getTarget(this, error);
-					if (isNullable(service)) return service;
-					const mixin = receiver ? withProps(receiver, service) : service;
-					const value = Reflect.get(service, key, mixin);
-					if (typeof value !== "function") return value;
-					return value.bind(mixin ?? service);
-				},
-				set(value, receiver, error) {
-					const service = getTarget(this, error);
-					const mixin = receiver ? withProps(receiver, service) : service;
-					return Reflect.set(service, key, value, mixin);
-				}
-			});
-		}, `ctx.mixin(${JSON.stringify(source)})`);
-	}
-	/**
-	* Attach this context's tracing wrapper to a value.
-	*
-	* @param value — the value to wrap.
-	* @returns the traceable wrapper (or the value itself when not applicable).
-	*/
-	trace(value) {
-		return getTraceable(this.ctx, value);
-	}
-	/**
-	* Wrap a callback so calls trace `this` and arguments to this context.
-	*
-	* @param callback — the function to wrap.
-	* @returns a proxy delegating to `callback` with traced values.
-	*/
-	bind(callback) {
-		return new Proxy(callback, {
-			apply: (target, thisArg, args) => {
-				return Reflect.apply(target, this.trace(thisArg), args.map((arg) => this.trace(arg)));
-			},
-			construct: (target, args, newTarget) => {
-				return Reflect.construct(target, args.map((arg) => this.trace(arg)), newTarget);
-			}
-		});
-	}
-};
-const kValidationError = Symbol.for("ValidationError");
+//#endregion
+//#region ../../../vendor/cordis/src/fiber.ts
+const kValidationError$1 = Symbol.for("ValidationError");
 /** Error raised when plugin configuration fails standard-schema validation. */
-var ValidationError = class extends TypeError {
+var ValidationError$1 = class extends TypeError {
 	name = "ValidationError";
 	/**
 	* Build the aggregated message from schema issues.
@@ -1422,7 +975,7 @@ var ValidationError = class extends TypeError {
 		}).join("\n"));
 	}
 };
-Object.defineProperty(ValidationError.prototype, kValidationError, { value: true });
+Object.defineProperty(ValidationError$1.prototype, kValidationError$1, { value: true });
 /**
 * Validate and normalize config for a plugin runtime before it starts.
 *
@@ -1435,7 +988,7 @@ function resolveConfig(runtime, config) {
 	if (!runtime.Config) return config;
 	const result = runtime.Config["~standard"].validate(config);
 	if ("then" in result) throw new TypeError("Async config validation is not supported");
-	if (result.issues) throw new ValidationError(result.issues);
+	if (result.issues) throw new ValidationError$1(result.issues);
 	else return result.value;
 }
 const effectInertia = /* @__PURE__ */ new WeakMap();
@@ -1472,9 +1025,8 @@ var CordisError = class CordisError extends Error {
 		this.code = code;
 	}
 };
-/** Cordis error code definitions. */
-(function(CordisError) {
-	CordisError.Code = { INACTIVE_EFFECT: "cannot create effect on inactive context" };
+(function(_CordisError) {
+	_CordisError.Code = { INACTIVE_EFFECT: "cannot create effect on inactive context" };
 })(CordisError || (CordisError = {}));
 const INACTIVE = "__INACTIVE__";
 /**
@@ -1919,6 +1471,286 @@ var Fiber = class {
 		});
 	}
 };
+//#endregion
+//#region ../../../vendor/cordis/src/reflect.ts
+function enhanceError(error) {
+	const lines = error.stack.split("\n");
+	lines.splice(0, 2, `Error: ${error.message}`);
+	error.stack = lines.join("\n");
+	return error;
+}
+const RESERVED_WORDS = ["prototype", "then"];
+function isSpecialProperty(prop) {
+	return typeof prop === "symbol" || RESERVED_WORDS.includes(prop) || parseInt(prop).toString() === prop || prop.startsWith("_");
+}
+/**
+* Reflection and service-resolution layer installed as `ctx.reflect`.
+*
+* This service powers the context proxy, service registration, accessors, and
+* the mixins that expose core service methods directly on `ctx`.
+*/
+var ReflectService = class {
+	ctx;
+	/** Proxy traps implementing service resolution for every context object. */
+	static handler = {
+		get: (target, prop, ctx) => {
+			if (isSpecialProperty(prop)) return Reflect.get(target, prop, ctx);
+			if (Reflect.has(target, prop)) return getTraceable(ctx, Reflect.get(target, prop, ctx));
+			const error = /* @__PURE__ */ new Error(`cannot get property "${prop}" without inject`);
+			try {
+				const def = target.reflect.props[prop];
+				if (def?.type === "accessor") return def.get.call(ctx, ctx[symbols.receiver], error);
+				if (!ctx.fiber.runtime) return ctx.reflect.get(prop, false);
+				return ctx.events.waterfall("internal/get", ctx, prop, error, () => {
+					const key = target[symbols.isolate][prop];
+					let fiber = (ctx[symbols.shadow] ?? ctx).fiber;
+					while (true) {
+						const impl = fiber.store?.[prop];
+						if (impl) return getTraceable(ctx, impl.value);
+						if (prop in fiber.inject) {
+							error.message = `cannot get required service "${prop}" in inactive context`;
+							throw error;
+						}
+						if (!fiber.runtime) throw error;
+						if (fiber.parent[symbols.isolate][prop] !== key) throw error;
+						fiber = fiber.parent.fiber;
+					}
+				});
+			} catch (e) {
+				throw e === error ? enhanceError(e) : e;
+			}
+		},
+		set: (target, prop, value, ctx) => {
+			if (isSpecialProperty(prop)) return Reflect.set(target, prop, value, ctx);
+			const error = /* @__PURE__ */ new Error(`cannot set property "${prop}" without provide`);
+			const def = target.reflect.props[prop];
+			if (!def) {
+				if (!ctx.fiber.runtime) return Reflect.set(target, prop, value, ctx);
+				throw enhanceError(error);
+			}
+			try {
+				if (def.type === "accessor") {
+					if (!def.set) return false;
+					return def.set.call(ctx, value, ctx[symbols.receiver], error);
+				}
+				return ctx.events.waterfall("internal/set", ctx, prop, value, error, () => {
+					return ctx.reflect.set(prop, value, error);
+				});
+			} catch (e) {
+				throw e === error ? enhanceError(e) : e;
+			}
+		},
+		has: (target, prop) => {
+			if (isSpecialProperty(prop)) return Reflect.has(target, prop);
+			if (Reflect.has(target, prop)) return true;
+			return !!target.reflect.props[prop];
+		}
+	};
+	/** Service implementations, keyed by isolation label. */
+	store = Object.create(null);
+	/** Declared context properties (services and accessors), by name. */
+	props = Object.create(null);
+	constructor(ctx) {
+		this.ctx = ctx;
+		defineProperty(this, symbols.tracker, {
+			property: "ctx",
+			noShadow: true
+		});
+		this.mixin("reflect", [
+			"get",
+			"set",
+			"provide",
+			"accessor",
+			"mixin"
+		]);
+		this.mixin("fiber", ["runtime", "effect"]);
+		this.mixin("registry", ["inject", "plugin"]);
+		this.mixin("events", [
+			"on",
+			"once",
+			"parallel",
+			"emit",
+			"serial",
+			"bail",
+			"waterfall"
+		]);
+	}
+	/**
+	* Read a service from the store without the inject requirement.
+	*
+	* @param name — the service name.
+	* @param strict — when `true`, only return implementations whose providing
+	* fiber is currently active.
+	* @returns the service value, or `undefined` when not (yet) provided.
+	*/
+	get(name, strict = true) {
+		return getTraceable(this.ctx, this._getImpl(name, strict)?.value);
+	}
+	_getImpl(name, strict = true) {
+		const key = this.ctx[symbols.isolate][name];
+		const impl = key && this.store[key];
+		if (!impl) return;
+		if (strict && impl.fiber.state !== 2) return;
+		return impl;
+	}
+	/**
+	* Overwrite a provided service's value.
+	*
+	* @param name — the service name.
+	* @param value — the new service value.
+	* @param error — carrier for the caller stack in diagnostics.
+	* @returns `true` on success.
+	* @throws when `name` was never provided, or was provided by another fiber.
+	*/
+	set(name, value, error) {
+		const key = this.ctx[symbols.isolate][name];
+		const impl = this.store[key];
+		if (!impl) throw new Error(`cannot set property "${name}" without provide`);
+		if (impl.fiber !== this.ctx.fiber) throw new Error(`cannot set property "${name}" in multiple fibers`);
+		impl.value = value;
+		return true;
+	}
+	/**
+	* Register a service implementation owned by the current fiber.
+	*
+	* See the `ctx.provide()` overload above for the full contract.
+	*
+	* @param name — the service name.
+	* @param value — the service value.
+	* @param check — optional availability predicate for dependents.
+	* @returns a disposer that unregisters the service.
+	*/
+	provide(name, value, check) {
+		return this.ctx.fiber.effect(() => {
+			if (!this.props[name]) this.props[name] ??= { type: "service" };
+			else if (this.props[name].type !== "service") throw new Error(`property "${name}" is already declared as ${this.props[name].type}`);
+			this.props[name] = { type: "service" };
+			this.ctx.root[symbols.isolate][name] ??= Symbol(name);
+			const key = this.ctx[symbols.isolate][name];
+			const impl = {
+				name,
+				value,
+				fiber: this.ctx.fiber,
+				check
+			};
+			if (this.store[key]) throw new Error(`service "${name}" has been registered at <${this.store[key].fiber.name}>`);
+			this.store[key] = impl;
+			this.ctx.fiber.store[name] = impl;
+			if (this.ctx.fiber.state === 2) this.notify([name]);
+			return async () => {
+				delete this.store[key];
+				const fibers = this.notify([name]);
+				await Promise.allSettled(fibers.map((fiber) => fiber.await()));
+				delete this.ctx.fiber.store[name];
+			};
+		}, `ctx.provide(${JSON.stringify(name)})`);
+	}
+	/**
+	* Re-evaluate every fiber that requires one of the given services.
+	*
+	* @param names — the service names that changed.
+	* @param filter — restricts notification to matching isolation scopes.
+	* @returns the fibers whose dependency state was refreshed.
+	*/
+	notify(names, filter = (ctx, name) => ctx[symbols.isolate][name] === this.ctx[symbols.isolate][name]) {
+		const fibers = [];
+		for (const runtime of this.ctx.registry.values()) for (const fiber of runtime.fibers) {
+			let hasUpdate = false;
+			for (const name of names) {
+				if (!(name in fiber.inject)) continue;
+				if (!filter(fiber.ctx, name)) continue;
+				hasUpdate = true;
+				fiber._checkImpl(name);
+			}
+			if (!hasUpdate) continue;
+			fiber._refresh();
+			fibers.push(fiber);
+		}
+		for (const name of names) {
+			const self = Object.create(this.ctx);
+			self[symbols.filter] = (target) => filter(target, name);
+			this.ctx.events.emit(self, "internal/service", name, this._getImpl(name, false)?.value);
+		}
+		return fibers;
+	}
+	/**
+	* Define a computed context property backed by get/set hooks.
+	*
+	* @param name — the context property name.
+	* @param options — the `get` hook and optional `set` hook.
+	* @returns a disposer that removes the accessor.
+	*/
+	accessor(name, options) {
+		return this.ctx.fiber.effect(() => {
+			if (name in this.props) throw new Error(`property "${name}" is already declared as ${this.props[name].type}`);
+			this.props[name] = {
+				type: "accessor",
+				...options
+			};
+			return () => delete this.props[name];
+		}, `ctx.accessor(${JSON.stringify(name)})`);
+	}
+	/**
+	* Expose selected members of a service directly on `ctx`.
+	*
+	* See the `ctx.mixin()` overload above for the full contract.
+	*
+	* @param source — a context property name or a source object.
+	* @param mixins — keys to forward, or a source-key → ctx-key map.
+	* @returns a disposer that removes all created accessors.
+	*/
+	mixin(source, mixins) {
+		const self = this;
+		return this.ctx.fiber.effect(function* () {
+			const entries = Array.isArray(mixins) ? mixins.map((key) => [key, key]) : Object.entries(mixins);
+			const getTarget = (ctx, error) => {
+				return ctx[source];
+			};
+			for (const [key, value] of entries) yield self.accessor(value, {
+				get(receiver, error) {
+					const service = getTarget(this, error);
+					if (isNullable(service)) return service;
+					const mixin = receiver ? withProps(receiver, service) : service;
+					const value = Reflect.get(service, key, mixin);
+					if (typeof value !== "function") return value;
+					return value.bind(mixin ?? service);
+				},
+				set(value, receiver, error) {
+					const service = getTarget(this, error);
+					const mixin = receiver ? withProps(receiver, service) : service;
+					return Reflect.set(service, key, value, mixin);
+				}
+			});
+		}, `ctx.mixin(${JSON.stringify(source)})`);
+	}
+	/**
+	* Attach this context's tracing wrapper to a value.
+	*
+	* @param value — the value to wrap.
+	* @returns the traceable wrapper (or the value itself when not applicable).
+	*/
+	trace(value) {
+		return getTraceable(this.ctx, value);
+	}
+	/**
+	* Wrap a callback so calls trace `this` and arguments to this context.
+	*
+	* @param callback — the function to wrap.
+	* @returns a proxy delegating to `callback` with traced values.
+	*/
+	bind(callback) {
+		return new Proxy(callback, {
+			apply: (target, thisArg, args) => {
+				return Reflect.apply(target, this.trace(thisArg), args.map((arg) => this.trace(arg)));
+			},
+			construct: (target, args, newTarget) => {
+				return Reflect.construct(target, args.map((arg) => this.trace(arg)), newTarget);
+			}
+		});
+	}
+};
+//#endregion
+//#region ../../../vendor/cordis/src/registry.ts
 function isApplicable(object) {
 	return object && typeof object === "object" && typeof object.apply === "function";
 }
@@ -1955,15 +1787,7 @@ function Inject(name, config) {
 		} else throw new Error("@Inject() can only be used on class or class methods");
 	};
 }
-/** Utilities for normalizing plugin dependency declarations. */
-(function(Inject) {
-	/**
-	* Convert array/object/class-inherited inject metadata into a plain map.
-	*
-	* @param inject — the declaration to normalize; `null`/`undefined` add nothing.
-	* @param result — the map to fill (service name → intercept config or `null`).
-	* @returns `result`.
-	*/
+(function(_Inject) {
 	function resolve(inject, result = Object.create(null)) {
 		if (!inject) return result;
 		if (Array.isArray(inject)) for (const name of inject) result[name] = null;
@@ -1973,7 +1797,7 @@ function Inject(name, config) {
 		} else for (const name of Object.keys(inject)) result[name] = inject[name] ?? null;
 		return result;
 	}
-	Inject.resolve = resolve;
+	_Inject.resolve = resolve;
 })(Inject || (Inject = {}));
 /**
 * Plugin registry installed as `ctx.registry` and mixed into every context.
@@ -2116,6 +1940,8 @@ var RegistryService = class {
 		return wrapped;
 	}
 };
+//#endregion
+//#region ../../../vendor/cordis/src/context.ts
 /**
 * Root and child dependency containers for Cordis plugins.
 *
@@ -2205,6 +2031,8 @@ var Context = class Context {
 		return this.extend({ [symbols.intercept]: intercept });
 	}
 };
+//#endregion
+//#region ../../../vendor/cordis/src/service.ts
 /**
 * Base class for services that expose a named API on `ctx`.
 *
@@ -2298,20 +2126,7 @@ var Service = class Service {
 	}
 };
 //#endregion
-//#region ../../../../../../../../../../../../HUIZUO-BILLING-ZERO-HOLD-20261008T003926Z/development-20261008010506Z/candidate/desktop/core/packages/util/brand/lib/index.js
-/**
-* Duplicate-install-safe nominal primitive helpers.
-*
-* A brand makes structurally identical strings or numbers non-interchangeable
-* at the type level: a `SessionId` cannot be passed where a `ToolCallId` is
-* expected, and an event sequence cannot be passed as a log offset. Comparison,
-* logging, and serialization retain the underlying primitive behavior.
-*
-* This package owns no concrete domain value and keeps no runtime identity or mutable
-* state, so independently installed copies produce interchangeable values.
-*
-* @module @deepseek-ai/dsh-brand
-*/
+//#region ../../util/brand/src/index.ts
 /**
 * Apply a compile-time string brand without changing the value.
 * @param value - string admitted by the domain that owns the target brand.
@@ -2329,8 +2144,7 @@ function brandNumber(value) {
 	return value;
 }
 //#endregion
-//#region ../../../../../../../../../../../../HUIZUO-BILLING-ZERO-HOLD-20261008T003926Z/development-20261008010506Z/candidate/desktop/core/packages/util/values/lib/index.js
-/** Duplicate-install-safe JSON and immutable-value helpers. @module @deepseek-ai/dsh-util-values */
+//#region ../../util/values/src/index.ts
 /**
 * Mark an unreachable closed-union branch.
 * @param value - impossible value; an unhandled typed variant fails at the call site.
@@ -2560,8 +2374,739 @@ function deepFreeze(value) {
 	return value;
 }
 //#endregion
-//#region ../../../../../../../../../../../../HUIZUO-BILLING-ZERO-HOLD-20261008T003926Z/development-20261008010506Z/candidate/desktop/core/packages/typert/protocol/lib/index.js
-/** The one Remote failure class shared by owners, the Gateway, and consumers. */
+//#region ../../core/session/src/types.ts
+/**
+* Brand a string as a {@link SessionId}.
+* @param id - the raw session id string.
+* @returns the same string with the session-id brand.
+*/
+function SessionId(id) {
+	return brandString(id);
+}
+/**
+* Admit a numeric value as an existing Session event position.
+* @param value - non-negative safe integer admitted by the owning log operation.
+* @returns the same number with the Session-sequence brand.
+*/
+function SessionSeq(value) {
+	if (!Number.isSafeInteger(value) || value < 0 || Object.is(value, -0)) throw new TypeError(`SessionSeq must be a non-negative safe integer, got ${String(value)}`);
+	return brandNumber(value);
+}
+/**
+* Admit a numeric value as a Session log offset.
+* @param value - non-negative safe integer used as a gap or prefix length.
+* @returns the same number with the Session-log-offset brand.
+*/
+function SessionLogOffset(value) {
+	if (!Number.isSafeInteger(value) || value < 0 || Object.is(value, -0)) throw new TypeError(`SessionLogOffset must be a non-negative safe integer, got ${String(value)}`);
+	return brandNumber(value);
+}
+//#endregion
+//#region ../../core/session/src/known-event-types.ts
+/**
+* GENERATED by `scripts/gen-persistence-catalog.ts` — do not edit by hand; run
+* `pnpm run gen-persistence-catalog` to regenerate (verified fresh by
+* `pnpm run verify-persistence-catalog`, part of `doc-sync`).
+* @module @deepseek-ai/dsh-session/known-event-types
+*/
+/**
+* Every `SessionEventMap` member declared in this repository — the event
+* vocabulary this build understands. The persistence read path refuses to
+* interpret a log containing a type outside this set unless the event
+* carries the envelope's `ignorable` marker (see `SessionEvent.ignorable`
+* in `./types.ts`): such a log was likely written by a newer harness, and
+* silently skipping a required event would reconstruct a wrong session.
+* Downstream (out-of-repo) plugin events are outside this list by
+* construction. The persisted `SessionEvent.ignorable` marker is the
+* compatibility mechanism; event-name registration was rejected because
+* it does not classify omission safety and would make reads
+* composition-dependent. The rationale is in
+* `.agents/notes/implemented/architecture/2026-08-30-retain-ignorable-external-session-events.md`.
+*/
+const KNOWN_SESSION_EVENT_TYPES = new Set([
+	"agent-preset/selected",
+	"agent/inbox/spliced",
+	"approval/asked",
+	"approval/decided",
+	"approval/policy",
+	"assistant/attempt",
+	"assistant/message",
+	"command/done",
+	"command/run",
+	"compaction/end",
+	"compaction/prune",
+	"compaction/start",
+	"compaction/summary",
+	"deliverables/presented",
+	"developer/message",
+	"feedback/message-delete",
+	"feedback/message-put",
+	"feedback/record",
+	"goal/change",
+	"hook/invoked",
+	"hook/result",
+	"image/offload",
+	"llm/retry",
+	"llm/retry-started",
+	"model/selection",
+	"permission/preset",
+	"plan/mode",
+	"request/context",
+	"request/header",
+	"request/phases",
+	"request/recovery",
+	"sandbox/mode",
+	"schedule/change",
+	"session-log-deepseek/delivery-accepted",
+	"session/end-seed",
+	"session/title",
+	"session/title-llm-request",
+	"step/end",
+	"step/start",
+	"subagent/catalog",
+	"subagent/descriptor",
+	"subagent/model-selection-policy",
+	"system/message",
+	"team/member",
+	"team/message/delivered",
+	"team/message/queued",
+	"team/task",
+	"todo/write",
+	"tool-workflow/agent-end",
+	"tool-workflow/agent-start",
+	"tool-workflow/run-end",
+	"tool-workflow/run-start",
+	"tool/call",
+	"tool/ptc-dispatch",
+	"tool/ptc-dispatch-start",
+	"tool/result",
+	"turn/end",
+	"turn/start",
+	"user/message",
+	"web/deepseek-search-llm-request",
+	"workspace/changes"
+]);
+/** Event types whose model-visible effects require an explicit pure interpreter. */
+const MESSAGE_PROJECTION_EVENT_TYPES = new Set(["image/offload"]);
+//#endregion
+//#region ../../core/session/src/surface.ts
+/** Runtime counterpart of the message-producing event union. */
+const SURFACE_EVENT_TYPES = new Set([
+	"system/message",
+	"developer/message",
+	"user/message",
+	"assistant/message",
+	"tool/result"
+]);
+/**
+* Whether an event type can join the model-visible surface.
+* @param type - event type to test.
+* @returns true for one of the message-producing event types.
+*/
+function isSurfaceEligibleType(type) {
+	return SURFACE_EVENT_TYPES.has(type);
+}
+/**
+* Project a single event into the LLM message it derives to, or null when it
+* produces none — a non-surface event (attempt, boundary, log-only record) or an
+* empty-content system, developer, or assistant message. A caller
+* reconstructing model input supplies the same prefix's `projectedMessages`
+* from {@link foldSurface}; without that map this function reads original
+* event content. Session instance methods apply the live projection. Messages
+* are immutable and unchanged content retains its durable identity.
+* @param event - the event to project.
+* @param projectedMessages - message projections from the same log prefix's surface fold.
+* @returns the derived message, or null when the event produces none.
+*/
+function deriveEventMessage(event, projectedMessages) {
+	const projected = projectedMessages?.get(event.seq);
+	if (projected !== void 0) return projected;
+	switch (event.type) {
+		case "user/message": return event.data;
+		case "system/message":
+		case "developer/message":
+		case "assistant/message":
+			if (event.data.message.content.length === 0) return null;
+			return event.data.message;
+		case "tool/result": return event.data.message;
+		default: return null;
+	}
+}
+/** Whether a payload field is a JSON object rather than an array or scalar. */
+function isRecord$1(value) {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+/** Validate bounded local phase facts without admitting upstream text or credentials. */
+function validateMembershipPhases(value, subject) {
+	const fail = () => {
+		throw new Error(`${subject} invalid membershipPhases`);
+	};
+	if (!Array.isArray(value) || value.length > 128) fail();
+	const phases = [
+		"provider_admission",
+		"verify_session",
+		"account_state",
+		"request_prepare",
+		"authorize",
+		"key",
+		"mark_sending",
+		"provider_fetch",
+		"response_body",
+		"usage_persistence",
+		"settlement",
+		"request_recovery",
+		"cancel",
+		"unknown"
+	];
+	const kinds = [
+		"dns",
+		"connection",
+		"tls",
+		"proxy",
+		"timeout",
+		"aborted",
+		"io_permission",
+		"io_capacity",
+		"io_readonly",
+		"io_missing",
+		"io_failure",
+		"membership_api",
+		"type_error",
+		"syntax_error",
+		"unknown"
+	];
+	const identities = /* @__PURE__ */ new Map();
+	for (const item of value) {
+		if (!isRecord$1(item) || Object.keys(item).some((key) => ![
+			"phase",
+			"scope",
+			"event",
+			"time",
+			"elapsedMs",
+			"httpStatus",
+			"kind",
+			"requestId",
+			"billingAttemptId"
+		].includes(key))) fail();
+		const observation = item;
+		if (typeof observation["phase"] !== "string" || !phases.includes(observation["phase"]) || observation["scope"] !== "request" && observation["scope"] !== "cleanup" || observation["event"] !== "start" && observation["event"] !== "finish" && observation["event"] !== "error" || !isEventSeq(observation["time"])) fail();
+		if (observation["event"] === "start") {
+			if ([
+				"elapsedMs",
+				"httpStatus",
+				"kind"
+			].some((key) => Object.hasOwn(observation, key))) fail();
+		} else if (!isEventSeq(observation["elapsedMs"])) fail();
+		if (Object.hasOwn(observation, "kind") && (observation["event"] !== "error" || typeof observation["kind"] !== "string" || !kinds.includes(observation["kind"]))) fail();
+		if (Object.hasOwn(observation, "httpStatus") && (!isEventSeq(observation["httpStatus"]) || observation["httpStatus"] < 100 || observation["httpStatus"] > 599)) fail();
+		for (const key of ["requestId", "billingAttemptId"]) {
+			if (!Object.hasOwn(observation, key)) continue;
+			const identity = observation[key];
+			if (!safeMembershipId(identity)) fail();
+			if (identities.has(key) && identities.get(key) !== identity) fail();
+			identities.set(key, identity);
+		}
+	}
+}
+/** SDK identities are bounded opaque tokens, never free-form upstream strings. */
+function safeMembershipId(value) {
+	return typeof value === "string" && /^[a-zA-Z0-9:_-]{1,128}$/u.test(value);
+}
+/** Check the closed trace shape without treating stored observations as producer authentication. */
+function validateRequestTrace(value, data, subject) {
+	const fail = (path) => {
+		throw new Error(`${subject} invalid requestTrace at ${path}`);
+	};
+	const object = (value, keys, path) => {
+		if (!isRecord$1(value) || Object.keys(value).some((key) => !keys.includes(key))) return fail(path);
+		return value;
+	};
+	const integer = (value, path) => {
+		if (!isEventSeq(value)) return fail(path);
+		return value;
+	};
+	const string = (value, path, empty = false) => {
+		if (typeof value !== "string" || !empty && value.length === 0) fail(path);
+	};
+	const array = (value, path) => {
+		if (!Array.isArray(value)) return fail(path);
+		return value;
+	};
+	const textRefs = (value, wire, path) => {
+		const refKey = wire ? "inputIndex" : "messageId";
+		for (const [index, valueRef] of array(value, path).entries()) {
+			const refPath = `${path}[${index}]`;
+			const ref = object(valueRef, [refKey, "text"], refPath);
+			if (Object.keys(ref).length !== 1) fail(refPath);
+			if (Object.hasOwn(ref, "text")) string(ref["text"], refPath, true);
+			else if (wire) integer(ref[refKey], refPath);
+			else string(ref[refKey], refPath);
+		}
+	};
+	const route = (value, keys, path) => {
+		const result = object(value, keys, path);
+		integer(result["time"], `${path}.time`);
+		string(result["provider"], `${path}.provider`);
+		string(result["model"], `${path}.model`);
+		return result;
+	};
+	const trace = object(value, [
+		"version",
+		"sessionId",
+		"turn",
+		"step",
+		"attemptId",
+		"canonicalPrefixLength",
+		"adapterDispatch",
+		"adapterInput",
+		"transports"
+	], "trace");
+	if (trace["version"] !== 1) fail("version");
+	string(trace["sessionId"], "sessionId");
+	string(trace["attemptId"], "attemptId");
+	for (const key of ["turn", "step"]) if (integer(trace[key], key) !== data[key]) fail(key);
+	integer(trace["canonicalPrefixLength"], "canonicalPrefixLength");
+	if (Object.hasOwn(trace, "adapterDispatch")) route(trace["adapterDispatch"], [
+		"time",
+		"provider",
+		"model"
+	], "adapterDispatch");
+	if (Object.hasOwn(trace, "adapterInput")) {
+		const input = route(trace["adapterInput"], [
+			"time",
+			"provider",
+			"model",
+			"system",
+			"runtimeContext",
+			"tools"
+		], "adapterInput");
+		textRefs(input["system"], false, "adapterInput.system");
+		textRefs(input["runtimeContext"], false, "adapterInput.runtimeContext");
+		const tools = object(input["tools"], ["source", "value"], "adapterInput.tools");
+		if (tools["source"] === "canonical-header") {
+			if (Object.hasOwn(tools, "value")) fail("adapterInput.tools.value");
+		} else if (tools["source"] === "snapshot") for (const [index, valueTool] of array(tools["value"], "adapterInput.tools.value").entries()) {
+			const path = `adapterInput.tools.value[${index}]`;
+			const tool = object(valueTool, [
+				"name",
+				"description",
+				"parameters",
+				"deferLoading"
+			], path);
+			string(tool["name"], `${path}.name`);
+			string(tool["description"], `${path}.description`, true);
+			if (!isRecord$1(tool["parameters"])) fail(`${path}.parameters`);
+			if (Object.hasOwn(tool, "deferLoading") && tool["deferLoading"] !== true) fail(`${path}.deferLoading`);
+		}
+		else fail("adapterInput.tools.source");
+	}
+	for (const [index, valueTransport] of array(trace["transports"], "transports").entries()) {
+		const path = `transports[${index}]`;
+		const transport = object(valueTransport, [
+			"ordinal",
+			"time",
+			"kind",
+			"system",
+			"runtimeContextMatches",
+			"toolNames",
+			"model",
+			"response"
+		], path);
+		if (transport["ordinal"] !== index + 1) fail(`${path}.ordinal`);
+		integer(transport["time"], `${path}.time`);
+		if (transport["kind"] !== "native-fetch" && transport["kind"] !== "membership-fetch") fail(`${path}.kind`);
+		textRefs(transport["system"], true, `${path}.system`);
+		for (const [matchIndex, valueMatch] of array(transport["runtimeContextMatches"], `${path}.runtimeContextMatches`).entries()) {
+			const matchPath = `${path}.runtimeContextMatches[${matchIndex}]`;
+			const match = object(valueMatch, ["inputIndex", "messageIndexes"], matchPath);
+			integer(match["inputIndex"], `${matchPath}.inputIndex`);
+			for (const messageIndex of array(match["messageIndexes"], `${matchPath}.messageIndexes`)) integer(messageIndex, `${matchPath}.messageIndexes`);
+		}
+		for (const name of array(transport["toolNames"], `${path}.toolNames`)) string(name, `${path}.toolNames`);
+		if (Object.hasOwn(transport, "model")) string(transport["model"], `${path}.model`);
+		if (Object.hasOwn(transport, "response")) {
+			const response = object(transport["response"], [
+				"time",
+				"status",
+				"ok"
+			], `${path}.response`);
+			integer(response["time"], `${path}.response.time`);
+			const status = integer(response["status"], `${path}.response.status`);
+			if (status !== 0 && (status < 100 || status > 599)) fail(`${path}.response.status`);
+			if (typeof response["ok"] !== "boolean") fail(`${path}.response.ok`);
+		}
+	}
+}
+/**
+* Reject noncanonical request headers, roles/content, tool failures, and request-trace payloads.
+* This does not validate complete event payloads or embedded provider streams.
+* @param event - event whose locally related payload fields are inspected.
+* @param subject - event location to include in validation errors.
+* @throws when the inspected payload fields are invalid.
+*/
+function validateSessionEventData(event, subject) {
+	const data = event.data;
+	if (event.type === "request/phases") {
+		if (!isRecord$1(data) || Object.keys(data).some((key) => ![
+			"sessionId",
+			"turn",
+			"step",
+			"attemptId",
+			"attemptSeq",
+			"membershipPhases"
+		].includes(key)) || typeof data["sessionId"] !== "string" || data["sessionId"].length === 0 || typeof data["attemptId"] !== "string" || data["attemptId"].length === 0 || !isEventSeq(data["turn"]) || !isEventSeq(data["step"]) || !isEventSeq(data["attemptSeq"])) throw new Error(`${subject} invalid request/phases`);
+		validateMembershipPhases(data["membershipPhases"], subject);
+		if (data["membershipPhases"].length === 0) throw new Error(`${subject} empty request/phases`);
+	}
+	if (event.type === "request/recovery") {
+		if (!isRecord$1(data) || Object.keys(data).some((key) => ![
+			"sessionId",
+			"turn",
+			"step",
+			"requestId",
+			"billingAttemptId",
+			"membershipPhases"
+		].includes(key)) || typeof data["sessionId"] !== "string" || data["sessionId"].length === 0 || !isEventSeq(data["turn"]) || !isEventSeq(data["step"]) || !safeMembershipId(data["requestId"]) || Object.hasOwn(data, "billingAttemptId") && !safeMembershipId(data["billingAttemptId"])) throw new Error(`${subject} invalid request/recovery`);
+		validateMembershipPhases(data["membershipPhases"], subject);
+		for (const phase of data["membershipPhases"]) if (phase["scope"] === "request" && phase["phase"] !== "request_recovery" || phase["requestId"] !== data["requestId"] || phase["billingAttemptId"] !== data["billingAttemptId"]) throw new Error(`${subject} invalid recovery identity or scope`);
+	}
+	if ((event.type === "assistant/message" || event.type === "assistant/attempt") && isRecord$1(data) && Object.hasOwn(data, "requestTrace")) validateRequestTrace(data["requestTrace"], data, subject);
+	if (SURFACE_EVENT_TYPES.has(event.type) && isRecord$1(data)) {
+		const message = event.type === "user/message" ? data : data["message"];
+		if (isRecord$1(message)) {
+			if (event.type === "developer/message" !== (message["role"] === "developer")) throw new Error(`${subject} developer/message and developer role must occur together`);
+			if (message["role"] !== "developer" && Array.isArray(message["content"]) && message["content"].some((block) => isRecord$1(block) && (block["type"] === "tool-addition" || block["type"] === "tool-removal"))) throw new Error(`${subject} tool-change blocks require developer role`);
+			if (event.type === "developer/message" && Array.isArray(message["content"])) {
+				let hasAdditions = false;
+				for (const block of message["content"]) {
+					if (!isRecord$1(block) || block["type"] !== "tool-addition" && block["type"] !== "tool-removal") continue;
+					if (typeof block["toolName"] !== "string" || block["toolName"].length === 0) throw new Error(`${subject} ${block["type"]} requires a nonempty toolName`);
+					if (block["type"] === "tool-addition") {
+						hasAdditions = true;
+						if (Object.hasOwn(block, "tool")) throw new Error(`${subject} tool-addition must omit inline tool definitions`);
+					}
+				}
+				if (hasAdditions ? !isEventSeq(data["headerSeq"]) : Object.hasOwn(data, "headerSeq")) throw new Error(`${subject} requires headerSeq exactly when tool additions are present`);
+			}
+		}
+	}
+	if (event.type === "request/header") {
+		if (!isRecord$1(data)) throw new Error(`${subject} data must be an object`);
+		const header = data["header"];
+		if (!isRecord$1(header)) throw new Error(`${subject} header must be an object`);
+		if (Object.hasOwn(header, "system")) throw new Error(`${subject} must omit header.system; use system/message`);
+		if (Array.isArray(header["tools"]) && header["tools"].length === 0) throw new Error(`${subject} must omit empty tools`);
+		const defaults = header["adapterDefaults"];
+		if (isRecord$1(defaults) && Object.keys(defaults).length === 0) throw new Error(`${subject} must omit empty adapterDefaults`);
+	} else if (event.type === "tool/result") {
+		if (!isRecord$1(data)) throw new Error(`${subject} data must be an object`);
+		if (data["error"] === void 0) return;
+		const message = data["message"];
+		if (!isRecord$1(message) || message["isError"] !== true) throw new Error(`${subject} error requires message.isError === true`);
+	}
+}
+/** Create an empty surface fold state. */
+function createFoldState() {
+	return {
+		nodes: [],
+		replaceGeneration: 0,
+		contentGeneration: 0,
+		projectedMessages: /* @__PURE__ */ new Map(),
+		projections: /* @__PURE__ */ new Set()
+	};
+}
+/** Whether a runtime value is a non-negative safe event sequence. */
+function isEventSeq(value) {
+	return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && !Object.is(value, -0);
+}
+/** Whether a runtime value is the exact positional-replacement shape. */
+function isReplaceOp(value) {
+	const op = value;
+	return Object.keys(op).length === 3 && Object.hasOwn(op, "op") && Object.hasOwn(op, "startSeq") && Object.hasOwn(op, "endSeq") && op["op"] === "replace" && isEventSeq(op["startSeq"]) && isEventSeq(op["endSeq"]);
+}
+/** Validate event-local surface eligibility and return its operation. */
+function surfaceOpOf(event) {
+	const raw = event;
+	if (!isSurfaceEligibleType(event.type)) {
+		if (!KNOWN_SESSION_EVENT_TYPES.has(event.type) && event.ignorable === true) return;
+		if (raw.surfaceOp !== void 0) throw new Error(`session event "${event.type}" is not surface-eligible and cannot carry surfaceOp`);
+		if (raw.sourceEventSeqs !== void 0) throw new Error(`session event "${event.type}" is not surface-eligible and cannot carry sourceEventSeqs`);
+		return;
+	}
+	const op = raw.surfaceOp;
+	if (op === void 0) throw new Error(`session event "${event.type}" is surface-eligible and requires a surfaceOp marker`);
+	if (op === "append") return op;
+	if (op === null || typeof op !== "object" || Array.isArray(op)) throw new Error(`session event "${event.type}" carries an invalid surfaceOp`);
+	if (!isReplaceOp(op)) throw new Error(`session event "${event.type}" carries an invalid replace surfaceOp`);
+	return op;
+}
+/** Validate cited source-event seqs against prior log entries and the replacement range. */
+function assertSourceEventReferences(event, shadowedSeqs) {
+	const raw = event.sourceEventSeqs;
+	if (event.type === "assistant/message" && raw !== void 0) throw new Error("assistant/message embeds its source stream and cannot carry sourceEventSeqs");
+	const sources = /* @__PURE__ */ new Set();
+	if (raw !== void 0) {
+		if (!Array.isArray(raw)) throw new Error(`sourceEventSeqs on event at seq ${event.seq} must be an array when present`);
+		if (raw.length === 0) throw new Error("sourceEventSeqs must not be empty");
+		let nonEarlierSource;
+		for (const source of raw) {
+			if (!isEventSeq(source)) throw new Error(`session event "${event.type}" sourceEventSeqs must densely contain non-negative safe integers`);
+			sources.add(source);
+			if (nonEarlierSource === void 0 && source >= event.seq) nonEarlierSource = source;
+		}
+		if (sources.size !== raw.length) throw new Error("sourceEventSeqs must not contain duplicates");
+		if (nonEarlierSource !== void 0) throw new Error(`sourceEventSeqs must reference earlier events: ${nonEarlierSource} >= current seq ${event.seq}`);
+	}
+	const missing = shadowedSeqs.filter((seq) => !sources.has(seq));
+	if (missing.length > 0) throw new Error(`surface replace: sourceEventSeqs must include every shadowed surface node; missing ${missing.join(", ")}`);
+}
+/** Resolve tool additions against their immutable historical request header. */
+function assertDeveloperHeader(event, events, baseSeq) {
+	if (event.type !== "developer/message") return;
+	validateSessionEventData(event, `developer/message at seq ${event.seq}`);
+	if (event.data.headerSeq === void 0) return;
+	const headerSeq = event.data.headerSeq;
+	const headerEvent = events[headerSeq - baseSeq];
+	if (headerSeq >= event.seq || headerEvent?.type !== "request/header") throw new Error("developer/message headerSeq must reference an earlier request/header");
+	for (const block of event.data.message.content) {
+		if (block.type !== "tool-addition") continue;
+		const definitions = headerEvent.data.header.tools?.filter((tool) => tool.name === block.toolName) ?? [];
+		if (definitions.length !== 1) throw new Error(`developer/message tool-addition "${block.toolName}" must name exactly one tool in headerSeq ${headerSeq}`);
+		const definition = definitions[0];
+		if (typeof definition.description !== "string" || !isRecord$1(definition.parameters)) throw new Error(`developer/message tool-addition "${block.toolName}" requires a complete tool definition in headerSeq ${headerSeq}`);
+		if (Object.hasOwn(definition, "deferLoading") && definition.deferLoading !== true) throw new Error("developer/message referenced tool deferLoading must be true when present");
+	}
+}
+/**
+* Validate one event's surface metadata without checking membership in a log or surface.
+* @param event - event whose marker and source sequence values are inspected.
+* Unknown ignorable records retain opaque metadata and never change the surface.
+* @returns the validated operation, or undefined for a log-only or unknown ignorable event.
+* @throws when metadata violates event-local eligibility, marker, or source-sequence rules.
+*/
+function validateSurfaceMetadata(event) {
+	const op = surfaceOpOf(event);
+	if (op !== void 0 && op !== "append" && (op.startSeq >= event.seq || op.endSeq >= event.seq)) throw new Error(`surface replace at seq ${event.seq}: startSeq and endSeq must reference earlier events`);
+	if (op !== void 0) assertSourceEventReferences(event, []);
+	return op;
+}
+/** Locate one replacement range without mutating the current fold state. */
+function replacementRange(state, op) {
+	const startIdx = state.nodes.indexOf(op.startSeq);
+	if (startIdx === -1) throw new Error(`surface replace: start seq ${op.startSeq} not found in surface`);
+	const endIdx = state.nodes.indexOf(op.endSeq);
+	if (endIdx === -1) throw new Error(`surface replace: end seq ${op.endSeq} not found in surface`);
+	if (startIdx > endIdx) throw new Error(`surface replace: start seq ${op.startSeq} (index ${startIdx}) is after end seq ${op.endSeq} (index ${endIdx})`);
+	return {
+		startIdx,
+		endIdx,
+		shadowedSeqs: state.nodes.slice(startIdx, endIdx + 1)
+	};
+}
+/**
+* Deep structural equality over the session-event JSON value domain
+* (null/boolean/number/string, arrays, plain objects). Replaces
+* `node:util`'s isDeepStrictEqual to keep this module browser-safe.
+*/
+function isDeepEqualJson(a, b) {
+	if (a === b) return true;
+	if (Array.isArray(a) || Array.isArray(b)) {
+		if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+		return a.every((item, i) => isDeepEqualJson(item, b[i]));
+	}
+	if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+	const aKeys = Object.keys(a);
+	const bRecord = b;
+	if (aKeys.length !== Object.keys(b).length) return false;
+	return aKeys.every((key) => Object.hasOwn(b, key) && isDeepEqualJson(a[key], bRecord[key]));
+}
+/** Restrict a tool-result replacement to one current result's content. */
+function assertToolResultRewrite(event, shadowedSeqs, events, baseSeq) {
+	if (event.type !== "tool/result") return;
+	if (shadowedSeqs.length !== 1) throw new Error("tool/result surface replacement must rewrite exactly one current node");
+	for (const originalSeq of shadowedSeqs) {
+		const original = events[originalSeq - baseSeq];
+		if (original?.type !== "tool/result") throw new Error("tool/result surface replacement must target a current tool/result");
+		const originalRest = { ...original.data };
+		const replacementRest = { ...event.data };
+		originalRest["message"] = {
+			...original.data.message,
+			content: null
+		};
+		replacementRest["message"] = {
+			...event.data.message,
+			content: null
+		};
+		if (!isDeepEqualJson(originalRest, replacementRest)) throw new Error("tool/result surface replacement may change only content");
+	}
+}
+/**
+* Protect the system prompt at surface node 0. A replacement covering node 0
+* while that node is a `system/message` must itself be a `system/message` over
+* exactly that node; later system nodes carry no protection and a compaction
+* range may shadow them.
+*/
+function assertSystemHeadRewrite(event, state, startIdx, shadowedSeqs, events, baseSeq) {
+	if (startIdx !== 0) return;
+	if (events[state.nodes[0] - baseSeq]?.type !== "system/message") return;
+	if (event.type !== "system/message" || shadowedSeqs.length !== 1) throw new Error("surface replace: node 0 holds the system prompt and may be rewritten only by a system/message over exactly that node");
+}
+/** Validate one event at its replay boundary and prepare its atomic fold transition. */
+function planSurfaceEvent(state, event, expectedSeq, events, baseSeq, projections) {
+	if (event.seq !== expectedSeq) throw new Error(`session event seq ${event.seq} is not contiguous; expected ${expectedSeq}`);
+	const surfaceOp = validateSurfaceMetadata(event);
+	assertDeveloperHeader(event, events, baseSeq);
+	if (event.type === "request/phases" || event.type === "request/recovery") {
+		validateSessionEventData(event, `session event at seq ${event.seq}`);
+		if (event.ignorable !== true) throw new Error("membership diagnostics must be ignorable");
+	}
+	if (event.type === "request/phases") {
+		const data = event.data;
+		const origin = events[data.attemptSeq - baseSeq];
+		const trace = origin?.type === "assistant/attempt" || origin?.type === "assistant/message" ? origin.data.requestTrace : void 0;
+		if (data.attemptSeq >= event.seq || trace === void 0 || trace.sessionId !== data.sessionId || trace.turn !== data.turn || trace.step !== data.step || trace.attemptId !== data.attemptId || trace.canonicalPrefixLength > data.attemptSeq) throw new Error("request/phases must reference its exact earlier native attempt");
+		if (events.some((prior) => prior.seq < event.seq && prior.type === "request/phases" && prior.data.attemptSeq === data.attemptSeq)) throw new Error("duplicate request/phases for native attempt");
+	}
+	const projection = projections.find((item) => item.type === event.type);
+	if (projection !== void 0) return {
+		kind: "project",
+		projection,
+		messages: projection.project(event, {
+			nodes: state.nodes,
+			events,
+			baseSeq,
+			messages: state.projectedMessages
+		})
+	};
+	if (MESSAGE_PROJECTION_EVENT_TYPES.has(event.type)) throw new Error(`session event "${event.type}" requires a message projection; load its owning plugin or supply its projection definition`);
+	if (surfaceOp === void 0) return;
+	if (surfaceOp === "append") return {
+		kind: "append",
+		seq: event.seq
+	};
+	const range = replacementRange(state, surfaceOp);
+	assertSourceEventReferences(event, range.shadowedSeqs);
+	assertToolResultRewrite(event, range.shadowedSeqs, events, baseSeq);
+	assertSystemHeadRewrite(event, state, range.startIdx, range.shadowedSeqs, events, baseSeq);
+	return {
+		kind: "replace",
+		seq: event.seq,
+		start: surfaceOp.startSeq,
+		end: surfaceOp.endSeq,
+		...range
+	};
+}
+/** Apply one event and return replacement metadata only when one occurred. */
+function applySurfaceEvent(state, event, expectedSeq, events, baseSeq, projections) {
+	return applySurfacePlan(state, planSurfaceEvent(state, event, expectedSeq, events, baseSeq, projections));
+}
+/** Commit one previously validated surface transition. */
+function applySurfacePlan(state, plan) {
+	if (plan?.kind === "append") state.nodes.push(plan.seq);
+	else if (plan?.kind === "replace") {
+		state.nodes.splice(plan.startIdx, plan.endIdx - plan.startIdx + 1, plan.seq);
+		state.replaceGeneration += 1;
+		state.contentGeneration += 1;
+	} else if (plan?.kind === "project") {
+		for (const [seq, message] of plan.messages) state.projectedMessages.set(seq, message);
+		state.projections.add(plan.projection);
+		state.contentGeneration += 1;
+	}
+	if (plan?.kind !== "replace") return;
+	return {
+		seq: plan.seq,
+		start: plan.start,
+		end: plan.end,
+		shadowedSeqs: plan.shadowedSeqs
+	};
+}
+/** Incremental ordered surface view and append-boundary validator. */
+var SurfaceManager = class {
+	log;
+	baseSeq;
+	projections;
+	/** Shared transition state; replacement history is not retained. */
+	_state = createFoldState();
+	/** Last processed absolute seq. */
+	_lastProcessedSeq;
+	/** Candidate already validated by `validateNext`, pending exact log admission. */
+	_pendingPlan;
+	/**
+	* @param log - Contiguous complete log or loaded event window.
+	* @param baseSeq - Absolute sequence of the window's first event.
+	* @param projections - live borrowed definitions; removing a used definition invalidates further reads.
+	*/
+	constructor(log, baseSeq = SessionLogOffset(0), projections = []) {
+		this.log = log;
+		this.baseSeq = baseSeq;
+		this.projections = projections;
+		this._lastProcessedSeq = baseSeq === 0 ? -1 : SessionSeq(baseSeq - 1);
+	}
+	/**
+	* Validate the next candidate without mutating the committed surface.
+	* @param event - candidate event that has not entered the log yet.
+	*/
+	validateNext(event) {
+		this._assertProjections();
+		if (this._lastProcessedSeq < this.baseSeq + this.log.length - 1) this._processDelta();
+		const expectedSeq = SessionSeq(this.baseSeq + this.log.length);
+		this._pendingPlan = {
+			event,
+			expectedSeq,
+			plan: planSurfaceEvent(this._state, event, expectedSeq, this.log, this.baseSeq, this.projections)
+		};
+	}
+	/** Monotonic count of folded positional replacements. */
+	get replaceGeneration() {
+		this._assertProjections();
+		if (this._lastProcessedSeq < this.baseSeq + this.log.length - 1) this._processDelta();
+		return this._state.replaceGeneration;
+	}
+	/** Monotonic count of committed changes to existing model-visible content. */
+	get contentGeneration() {
+		this._assertProjections();
+		if (this._lastProcessedSeq < this.baseSeq + this.log.length - 1) this._processDelta();
+		return this._state.contentGeneration;
+	}
+	/**
+	* Project one message with every committed message projection applied.
+	* @param event - message-producing or log-only event.
+	* @returns its immutable projected message, or null when it produces none.
+	*/
+	deriveEventMessage(event) {
+		this._assertProjections();
+		if (this._lastProcessedSeq < this.baseSeq + this.log.length - 1) this._processDelta();
+		return deriveEventMessage(event, this._state.projectedMessages);
+	}
+	/** Surface event sequences in model-visible order. */
+	get nodes() {
+		this._assertProjections();
+		if (this._lastProcessedSeq < this.baseSeq + this.log.length - 1) this._processDelta();
+		return this._state.nodes;
+	}
+	/** Fold events appended since the previous access. */
+	_processDelta() {
+		const tailSeq = this.baseSeq + this.log.length - 1;
+		for (let seq = this._lastProcessedSeq + 1; seq <= tailSeq; seq++) {
+			const index = seq - this.baseSeq;
+			const event = this.log[index];
+			const pending = this._pendingPlan;
+			if (pending?.event === event && pending.expectedSeq === seq) applySurfacePlan(this._state, pending.plan);
+			else applySurfaceEvent(this._state, event, SessionSeq(seq), this.log, this.baseSeq, this.projections);
+			if (pending !== void 0 && pending.expectedSeq <= seq) this._pendingPlan = void 0;
+			this._lastProcessedSeq = SessionSeq(seq);
+		}
+	}
+	/** Cached messages cannot outlive the definitions that interpreted their log. */
+	_assertProjections() {
+		const candidate = this._pendingPlan;
+		const pending = candidate !== void 0 && this.log[candidate.expectedSeq - this.baseSeq] === candidate.event ? candidate.plan : void 0;
+		const required = pending?.kind === "project" ? [...this._state.projections, pending.projection] : this._state.projections;
+		for (const projection of required) if (!this.projections.includes(projection)) throw new Error(`session message projection "${projection.type}" was removed or replaced; restore the session with its owning plugin`);
+	}
+};
+//#endregion
+//#region ../../typert/protocol/src/remote-error.ts
 /**
 * One Remote call failure: a real Error carrying its stable code and typed
 * details. Owners throw it at the failure point; the Host Gateway encodes it
@@ -2587,6 +3132,8 @@ var RemoteError = class extends Error {
 		this.name = "RemoteError";
 	}
 };
+//#endregion
+//#region ../../typert/protocol/src/index.ts
 /**
 * Remote decorators and explicit Gateway bindings backed by versioned
 * descriptors carried on decorated class prototypes. Strict reflection
@@ -2720,7 +3267,7 @@ function validateName(subject, value) {
 	if (!isTypertRemoteSegment(value)) throw new TypeError(`typert-protocol: ${subject} must contain only RPC endpoint segment characters`);
 }
 //#endregion
-//#region ../../../../../../../../../../../../HUIZUO-BILLING-ZERO-HOLD-20261008T003926Z/development-20261008010506Z/candidate/desktop/core/packages/util/crypto/lib/index.js
+//#region ../../util/crypto/src/index.ts
 /**
 * Random v4 UUID, minted from `crypto.getRandomValues`.
 * @returns the UUID string.
@@ -2733,646 +3280,8 @@ function randomUUID() {
 	return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 //#endregion
-//#region ../../../../../../../../../../../../HUIZUO-BILLING-ZERO-HOLD-20261008T003926Z/development-20261008010506Z/candidate/desktop/core/packages/util/timeout/lib/index.js
-var import_lib = /* @__PURE__ */ __toESM((/* @__PURE__ */ __commonJSMin(((exports, module) => {
-	let _deepseek_ai_cosmokit = (init_lib(), __toCommonJS(lib_exports));
-	const kSchema = Symbol.for("schemastery");
-	const kValidationError = Symbol.for("ValidationError");
-	globalThis.__schemastery_index__ ??= 0;
-	globalThis.__schemastery_refs__ = void 0;
-	var ValidationError = class extends TypeError {
-		options;
-		name = "ValidationError";
-		constructor(message, options) {
-			let prefix = "$";
-			for (const segment of options.path || []) if (typeof segment === "string") prefix += "." + segment;
-			else if (typeof segment === "number") prefix += "[" + segment + "]";
-			else if (typeof segment === "symbol") prefix += `[Symbol(${segment.toString()})]`;
-			if (prefix.startsWith(".")) prefix = prefix.slice(1);
-			super((prefix === "$" ? "" : `${prefix} `) + message);
-			this.options = options;
-		}
-		static is(error) {
-			return !!error?.[kValidationError];
-		}
-	};
-	Object.defineProperty(ValidationError.prototype, kValidationError, { value: true });
-	const Schema = function(options) {
-		const schema = function(data, options = {}) {
-			return Schema.resolve(data, schema, options)[0];
-		};
-		if (options.refs) {
-			const refs = (0, _deepseek_ai_cosmokit.valueMap)(options.refs, (options) => new Schema(options));
-			const getRef = (uid) => refs[uid];
-			for (const key in refs) {
-				const options = refs[key];
-				options.sKey = getRef(options.sKey);
-				options.inner = getRef(options.inner);
-				options.list = options.list && options.list.map(getRef);
-				options.dict = options.dict && (0, _deepseek_ai_cosmokit.valueMap)(options.dict, getRef);
-			}
-			return refs[options.uid];
-		}
-		Object.assign(schema, options);
-		if (typeof schema.callback === "string") try {
-			schema.callback = new Function("return " + schema.callback)();
-		} catch {}
-		Object.defineProperty(schema, "uid", { value: globalThis.__schemastery_index__++ });
-		Object.setPrototypeOf(schema, Schema.prototype);
-		schema.meta ||= {};
-		schema.toString = schema.toString.bind(schema);
-		return schema;
-	};
-	Schema.prototype = Object.create(Function.prototype);
-	Schema.prototype[kSchema] = true;
-	Object.defineProperty(Schema.prototype, "~standard", { get() {
-		return {
-			version: 1,
-			vendor: "schemastery",
-			validate: (value) => {
-				try {
-					return { value: Schema.resolve(value, this, {})[0] };
-				} catch (error) {
-					if (ValidationError.is(error)) return { issues: [{
-						message: error.message,
-						path: error.options.path
-					}] };
-					throw error;
-				}
-			}
-		};
-	} });
-	Schema.ValidationError = ValidationError;
-	Schema.prototype.toJSON = function toJSON() {
-		if (globalThis.__schemastery_refs__) {
-			globalThis.__schemastery_refs__[this.uid] ??= JSON.parse(JSON.stringify({ ...this }));
-			return this.uid;
-		}
-		globalThis.__schemastery_refs__ = { [this.uid]: { ...this } };
-		globalThis.__schemastery_refs__[this.uid] = JSON.parse(JSON.stringify({ ...this }));
-		const result = {
-			uid: this.uid,
-			refs: globalThis.__schemastery_refs__
-		};
-		globalThis.__schemastery_refs__ = void 0;
-		return result;
-	};
-	Schema.prototype.set = function set(key, value) {
-		this.dict[key] = value;
-		return this;
-	};
-	Schema.prototype.push = function push(value) {
-		this.list.push(value);
-		return this;
-	};
-	function mergeDesc(original, messages) {
-		const result = typeof original === "string" ? { "": original } : { ...original };
-		for (const locale in messages) {
-			const value = messages[locale];
-			if (value?.$description || value?.$desc) result[locale] = value.$description || value.$desc;
-			else if (typeof value === "string") result[locale] = value;
-		}
-		return result;
-	}
-	function getInner(value) {
-		return value?.$value ?? value?.$inner;
-	}
-	function extractKeys(data) {
-		return (0, _deepseek_ai_cosmokit.filterKeys)(data ?? {}, (key) => !key.startsWith("$"));
-	}
-	Schema.prototype.i18n = function i18n(messages) {
-		const schema = Schema(this);
-		const desc = mergeDesc(schema.meta.description, messages);
-		if (Object.keys(desc).length) schema.meta.description = desc;
-		if (schema.dict) schema.dict = (0, _deepseek_ai_cosmokit.valueMap)(schema.dict, (inner, key) => {
-			return inner.i18n((0, _deepseek_ai_cosmokit.valueMap)(messages, (data) => getInner(data)?.[key] ?? data?.[key]));
-		});
-		if (schema.list) schema.list = schema.list.map((inner, index) => {
-			return inner.i18n((0, _deepseek_ai_cosmokit.valueMap)(messages, (data = {}) => {
-				if (Array.isArray(getInner(data))) return getInner(data)[index];
-				if (Array.isArray(data)) return data[index];
-				return extractKeys(data);
-			}));
-		});
-		if (schema.inner) schema.inner = schema.inner.i18n((0, _deepseek_ai_cosmokit.valueMap)(messages, (data) => {
-			if (getInner(data)) return getInner(data);
-			return extractKeys(data);
-		}));
-		if (schema.sKey) schema.sKey = schema.sKey.i18n((0, _deepseek_ai_cosmokit.valueMap)(messages, (data) => data?.$key));
-		return schema;
-	};
-	Schema.prototype.extra = function extra(key, value) {
-		const schema = Schema(this);
-		schema.meta = {
-			...schema.meta,
-			[key]: value
-		};
-		return schema;
-	};
-	for (const key of [
-		"required",
-		"disabled",
-		"collapse",
-		"hidden",
-		"loose"
-	]) Object.assign(Schema.prototype, { [key](value = true) {
-		const schema = Schema(this);
-		schema.meta = {
-			...schema.meta,
-			[key]: value
-		};
-		return schema;
-	} });
-	Schema.prototype.deprecated = function deprecated() {
-		const schema = Schema(this);
-		schema.meta.badges ||= [];
-		schema.meta.badges.push({
-			text: "deprecated",
-			type: "danger"
-		});
-		return schema;
-	};
-	Schema.prototype.experimental = function experimental() {
-		const schema = Schema(this);
-		schema.meta.badges ||= [];
-		schema.meta.badges.push({
-			text: "experimental",
-			type: "warning"
-		});
-		return schema;
-	};
-	Schema.prototype.pattern = function pattern(regexp) {
-		const schema = Schema(this);
-		const pattern = (0, _deepseek_ai_cosmokit.pick)(regexp, ["source", "flags"]);
-		schema.meta = {
-			...schema.meta,
-			pattern
-		};
-		return schema;
-	};
-	Schema.prototype.simplify = function simplify(value) {
-		if ((0, _deepseek_ai_cosmokit.isVolatile)(value)) value = value.get();
-		if ((0, _deepseek_ai_cosmokit.deepEqual)(value, this.meta.default, this.type === "dict")) return null;
-		if ((0, _deepseek_ai_cosmokit.isNullable)(value)) return value;
-		if (this.type === "object" || this.type === "dict") {
-			const result = {};
-			for (const key in value) {
-				const item = (this.type === "object" ? this.dict[key] : this.inner)?.simplify(value[key]);
-				if (this.type === "dict" || !(0, _deepseek_ai_cosmokit.isNullable)(item)) result[key] = item;
-			}
-			if ((0, _deepseek_ai_cosmokit.deepEqual)(result, this.meta.default, this.type === "dict")) return null;
-			return result;
-		} else if (this.type === "array" || this.type === "tuple") {
-			const result = [];
-			value.forEach((value, index) => {
-				const schema = this.type === "array" ? this.inner : this.list[index];
-				const item = schema ? schema.simplify(value) : value;
-				result.push(item);
-			});
-			return result;
-		} else if (this.type === "intersect") {
-			const result = {};
-			for (const item of this.list) Object.assign(result, item.simplify(value));
-			return result;
-		} else if (this.type === "union") for (const schema of this.list) try {
-			Schema.resolve(value, schema, {});
-			return schema.simplify(value);
-		} catch {}
-		return value;
-	};
-	Schema.prototype.toString = function toString(inline) {
-		return formatters[this.type]?.(this, inline) ?? `Schema<${this.type}>`;
-	};
-	Schema.prototype.role = function role(role, extra) {
-		const schema = Schema(this);
-		schema.meta = {
-			...schema.meta,
-			role,
-			extra
-		};
-		return schema;
-	};
-	for (const key of [
-		"default",
-		"link",
-		"comment",
-		"description",
-		"max",
-		"min",
-		"step"
-	]) Object.assign(Schema.prototype, { [key](value) {
-		const schema = Schema(this);
-		schema.meta = {
-			...schema.meta,
-			[key]: value
-		};
-		return schema;
-	} });
-	Schema.prototype.volatile = function volatile() {
-		if (this.meta.volatile) throw new TypeError("volatile schema is already wrapped");
-		return this.extra("volatile", true);
-	};
-	const resolvers = {};
-	const checkedVolatile = Symbol("checked-volatile-schema");
-	function validateVolatileSchema(schema, path = [], blocked = false, seen = /* @__PURE__ */ new Map()) {
-		const states = seen.get(schema) ?? /* @__PURE__ */ new Set();
-		if (states.has(blocked)) return;
-		states.add(blocked);
-		seen.set(schema, states);
-		if (schema.meta?.volatile && blocked) throw new ValidationError("volatile fields require a fixed object path without an enclosing volatile field", { path });
-		const nested = blocked || !!schema.meta?.volatile;
-		if (schema.dict) for (const [key, child] of Object.entries(schema.dict)) validateVolatileSchema(child, [...path, key], nested, seen);
-		if (schema.sKey) validateVolatileSchema(schema.sKey, [...path, "<key>"], true, seen);
-		if (schema.inner && (schema.type !== "lazy" || schema.inner[kSchema])) validateVolatileSchema(schema.inner, [...path, "*"], true, seen);
-		if (schema.list) for (let index = 0; index < schema.list.length; index++) validateVolatileSchema(schema.list[index], [...path, String(index)], true, seen);
-	}
-	Schema.extend = function extend(type, resolve) {
-		resolvers[type] = resolve;
-	};
-	Schema.resolve = function resolve(data, schema, options = {}, strict = false) {
-		if (!schema) return [data];
-		if (!options[checkedVolatile]) {
-			validateVolatileSchema(schema, options.path);
-			options = {
-				...options,
-				[checkedVolatile]: true
-			};
-		}
-		if (schema.meta?.volatile) {
-			const inner = Schema(schema);
-			inner.meta = {
-				...schema.meta,
-				volatile: false
-			};
-			const [value, adapted] = Schema.resolve(data, inner, options, strict);
-			try {
-				return [(0, _deepseek_ai_cosmokit.createVolatile)(value), adapted];
-			} catch (error) {
-				throw new ValidationError(error instanceof Error ? error.message : String(error), options);
-			}
-		}
-		if (options.ignore?.(data, schema)) return [data];
-		if ((0, _deepseek_ai_cosmokit.isNullable)(data) && schema.type !== "lazy") {
-			if (schema.meta.required) throw new ValidationError(`missing required value`, options);
-			let current = schema;
-			let fallback = schema.meta.default;
-			while (current?.type === "intersect" && (0, _deepseek_ai_cosmokit.isNullable)(fallback)) {
-				current = current.list[0];
-				fallback = current?.meta.default;
-			}
-			if ((0, _deepseek_ai_cosmokit.isNullable)(fallback)) return [data];
-			data = (0, _deepseek_ai_cosmokit.clone)(fallback);
-		}
-		const callback = resolvers[schema.type];
-		if (!callback) throw new ValidationError(`unsupported type "${schema.type}"`, options);
-		try {
-			return callback(data, schema, options, strict);
-		} catch (error) {
-			if (!schema.meta.loose) throw error;
-			return [schema.meta.default];
-		}
-	};
-	Schema.from = function from(source) {
-		if ((0, _deepseek_ai_cosmokit.isNullable)(source)) return Schema.any();
-		else if ([
-			"string",
-			"number",
-			"boolean"
-		].includes(typeof source)) return Schema.const(source).required();
-		else if (source[kSchema]) return source;
-		else if (typeof source === "function") switch (source) {
-			case String: return Schema.string().required();
-			case Number: return Schema.number().required();
-			case Boolean: return Schema.boolean().required();
-			case Function: return Schema.function().required();
-			default: return Schema.is(source).required();
-		}
-		else throw new TypeError(`cannot infer schema from ${source}`);
-	};
-	Schema.lazy = function lazy(builder) {
-		const toJSON = () => {
-			if (!schema.inner[kSchema]) {
-				schema.inner = schema.builder();
-				schema.inner.meta = {
-					...schema.meta,
-					...schema.inner.meta
-				};
-			}
-			return schema.inner.toJSON();
-		};
-		const schema = new Schema({
-			type: "lazy",
-			builder,
-			inner: { toJSON }
-		});
-		return schema;
-	};
-	Schema.natural = function natural() {
-		return Schema.number().step(1).min(0);
-	};
-	Schema.percent = function percent() {
-		return Schema.number().step(.01).min(0).max(1).role("slider");
-	};
-	Schema.date = function date() {
-		return Schema.union([Schema.is(Date), Schema.transform(Schema.string().role("datetime"), (value, options) => {
-			const date = new Date(value);
-			if (isNaN(+date)) throw new ValidationError(`invalid date "${value}"`, options);
-			return date;
-		}, true)]);
-	};
-	Schema.regExp = function regExp(flag = "") {
-		return Schema.union([Schema.is(RegExp), Schema.transform(Schema.string().role("regexp", { flag }), (value, options) => {
-			try {
-				return new RegExp(value, flag);
-			} catch (e) {
-				throw new ValidationError(e.message, options);
-			}
-		}, true)]);
-	};
-	Schema.arrayBuffer = function arrayBuffer(encoding) {
-		return Schema.union([
-			Schema.is(ArrayBuffer),
-			Schema.is(SharedArrayBuffer),
-			Schema.transform(Schema.any(), (value, options) => {
-				if (_deepseek_ai_cosmokit.Binary.isSource(value)) return _deepseek_ai_cosmokit.Binary.fromSource(value);
-				throw new ValidationError(`expected ArrayBufferSource but got ${value}`, options);
-			}, true),
-			...encoding ? [Schema.transform(Schema.string(), (value, options) => {
-				try {
-					return encoding === "base64" ? _deepseek_ai_cosmokit.Binary.fromBase64(value) : _deepseek_ai_cosmokit.Binary.fromHex(value);
-				} catch (e) {
-					throw new ValidationError(e.message, options);
-				}
-			}, true)] : []
-		]);
-	};
-	Schema.extend("lazy", (data, schema, options, strict) => {
-		if (!schema.inner[kSchema]) {
-			schema.inner = schema.builder();
-			schema.inner.meta = {
-				...schema.meta,
-				...schema.inner.meta
-			};
-			validateVolatileSchema(schema.inner, options.path, true);
-		}
-		return Schema.resolve(data, schema.inner, options, strict);
-	});
-	Schema.extend("any", (data) => {
-		return [data];
-	});
-	Schema.extend("never", (data, _, options) => {
-		throw new ValidationError(`expected nullable but got ${data}`, options);
-	});
-	Schema.extend("const", (data, { value }, options) => {
-		if ((0, _deepseek_ai_cosmokit.deepEqual)(data, value)) return [value];
-		throw new ValidationError(`expected ${value} but got ${data}`, options);
-	});
-	function checkWithinRange(data, meta, description, options, skipMin = false) {
-		const { max = Infinity, min = -Infinity } = meta;
-		if (data > max) throw new ValidationError(`expected ${description} <= ${max} but got ${data}`, options);
-		if (data < min && !skipMin) throw new ValidationError(`expected ${description} >= ${min} but got ${data}`, options);
-	}
-	Schema.extend("string", (data, { meta }, options) => {
-		if (typeof data !== "string") throw new ValidationError(`expected string but got ${data}`, options);
-		if (meta.pattern) {
-			const regexp = new RegExp(meta.pattern.source, meta.pattern.flags);
-			if (!regexp.test(data)) throw new ValidationError(`expect string to match regexp ${regexp}`, options);
-		}
-		checkWithinRange(data.length, meta, "string length", options);
-		return [data];
-	});
-	function decimalShift(data, digits) {
-		const str = data.toString();
-		if (str.includes("e")) return data * Math.pow(10, digits);
-		const index = str.indexOf(".");
-		if (index === -1) return data * Math.pow(10, digits);
-		const frac = str.slice(index + 1);
-		const integer = str.slice(0, index);
-		if (frac.length <= digits) return +(integer + frac.padEnd(digits, "0"));
-		return +(integer + frac.slice(0, digits) + "." + frac.slice(digits));
-	}
-	function isMultipleOf(data, min, step) {
-		step = Math.abs(step);
-		if (!/^\d+\.\d+$/.test(step.toString())) return (data - min) % step === 0;
-		const index = step.toString().indexOf(".");
-		const digits = step.toString().slice(index + 1).length;
-		return Math.abs(decimalShift(data, digits) - decimalShift(min, digits)) % decimalShift(step, digits) === 0;
-	}
-	Schema.extend("number", (data, { meta }, options) => {
-		if (typeof data !== "number") throw new ValidationError(`expected number but got ${data}`, options);
-		checkWithinRange(data, meta, "number", options);
-		const { step } = meta;
-		if (step && !isMultipleOf(data, meta.min ?? 0, step)) throw new ValidationError(`expected number multiple of ${step} but got ${data}`, options);
-		return [data];
-	});
-	Schema.extend("boolean", (data, _, options) => {
-		if (typeof data === "boolean") return [data];
-		throw new ValidationError(`expected boolean but got ${data}`, options);
-	});
-	Schema.extend("bitset", (data, { bits, meta }, options) => {
-		let value = 0, keys = [];
-		if (typeof data === "number") {
-			value = data;
-			for (const key in bits) if (data & bits[key]) keys.push(key);
-		} else if (Array.isArray(data)) {
-			keys = data;
-			for (const key of keys) {
-				if (typeof key !== "string") throw new ValidationError(`expected string but got ${key}`, options);
-				if (key in bits) value |= bits[key];
-			}
-		} else throw new ValidationError(`expected number or array but got ${data}`, options);
-		if (value === meta.default) return [value];
-		return [value, keys];
-	});
-	Schema.extend("function", (data, _, options) => {
-		if (typeof data === "function") return [data];
-		throw new ValidationError(`expected function but got ${data}`, options);
-	});
-	Schema.extend("is", (data, { constructor }, options) => {
-		if (typeof constructor === "function") {
-			if (data instanceof constructor) return [data];
-			throw new ValidationError(`expected ${constructor.name} but got ${data}`, options);
-		} else {
-			if ((0, _deepseek_ai_cosmokit.isNullable)(data)) throw new ValidationError(`expected ${constructor} but got ${data}`, options);
-			let prototype = Object.getPrototypeOf(data);
-			while (prototype) {
-				if (prototype.constructor?.name === constructor) return [data];
-				prototype = Object.getPrototypeOf(prototype);
-			}
-			throw new ValidationError(`expected ${constructor} but got ${data}`, options);
-		}
-	});
-	function property(data, key, schema, options) {
-		try {
-			const [value, adapted] = Schema.resolve(data[key], schema, {
-				...options,
-				path: [...options.path || [], key]
-			});
-			if (adapted !== void 0) data[key] = adapted;
-			return value;
-		} catch (e) {
-			if (!options?.autofix) throw e;
-			delete data[key];
-			return schema.meta.volatile ? (0, _deepseek_ai_cosmokit.createVolatile)(schema.meta.default) : schema.meta.default;
-		}
-	}
-	Schema.extend("array", (data, { inner, meta }, options) => {
-		if (!Array.isArray(data)) throw new ValidationError(`expected array but got ${data}`, options);
-		checkWithinRange(data.length, meta, "array length", options, !(0, _deepseek_ai_cosmokit.isNullable)(inner.meta.default));
-		return [data.map((_, index) => property(data, index, inner, options))];
-	});
-	Schema.extend("dict", (data, { inner, sKey }, options, strict) => {
-		if (!(0, _deepseek_ai_cosmokit.isPlainObject)(data)) throw new ValidationError(`expected object but got ${data}`, options);
-		const result = {};
-		for (const key in data) {
-			let rKey;
-			try {
-				rKey = Schema.resolve(key, sKey, options)[0];
-			} catch (error) {
-				if (strict) continue;
-				throw error;
-			}
-			result[rKey] = property(data, key, inner, options);
-			data[rKey] = data[key];
-			if (key !== rKey) delete data[key];
-		}
-		return [result];
-	});
-	Schema.extend("tuple", (data, { list }, options, strict) => {
-		if (!Array.isArray(data)) throw new ValidationError(`expected array but got ${data}`, options);
-		const result = list.map((inner, index) => property(data, index, inner, options));
-		if (strict) return [result];
-		result.push(...data.slice(list.length));
-		return [result];
-	});
-	function merge(result, data) {
-		for (const key in data) {
-			if (key in result) continue;
-			result[key] = data[key];
-		}
-	}
-	Schema.extend("object", (data, { dict }, options, strict) => {
-		if (!(0, _deepseek_ai_cosmokit.isPlainObject)(data)) throw new ValidationError(`expected object but got ${data}`, options);
-		const result = {};
-		for (const key in dict) {
-			const value = property(data, key, dict[key], options);
-			if (!(0, _deepseek_ai_cosmokit.isNullable)(value) || key in data) result[key] = value;
-		}
-		if (!strict) merge(result, data);
-		return [result];
-	});
-	Schema.extend("union", (data, { list, toString }, options, strict) => {
-		const messages = [];
-		for (const inner of list) try {
-			return Schema.resolve(data, inner, options, strict);
-		} catch (error) {
-			messages.push(error);
-		}
-		throw new ValidationError(`expected ${toString()} but got ${JSON.stringify(data)}`, options);
-	});
-	Schema.extend("intersect", (data, { list, toString }, options, strict) => {
-		if (!list.length) return [data];
-		let result;
-		for (const inner of list) {
-			const value = Schema.resolve(data, inner, options, true)[0];
-			if ((0, _deepseek_ai_cosmokit.isNullable)(value)) continue;
-			if ((0, _deepseek_ai_cosmokit.isNullable)(result)) result = value;
-			else if (typeof result !== typeof value) throw new ValidationError(`expected ${toString()} but got ${JSON.stringify(data)}`, options);
-			else if (typeof value === "object") merge(result ??= {}, value);
-			else if (result !== value) throw new ValidationError(`expected ${toString()} but got ${JSON.stringify(data)}`, options);
-		}
-		if (!strict && (0, _deepseek_ai_cosmokit.isPlainObject)(data)) merge(result, data);
-		return [result];
-	});
-	Schema.extend("transform", (data, { inner, callback, preserve }, options) => {
-		const [result, adapted = data] = Schema.resolve(data, inner, options, true);
-		if (preserve) return [callback(result)];
-		else return [callback(result), callback(adapted)];
-	});
-	const formatters = {};
-	function defineMethod(name, keys, format) {
-		formatters[name] = format;
-		Object.assign(Schema, { [name](...args) {
-			const schema = new Schema({ type: name });
-			keys.forEach((key, index) => {
-				switch (key) {
-					case "sKey":
-						schema.sKey = args[index] ?? Schema.string();
-						break;
-					case "inner":
-						schema.inner = Schema.from(args[index]);
-						break;
-					case "list":
-						schema.list = args[index].map(Schema.from);
-						break;
-					case "dict":
-						schema.dict = (0, _deepseek_ai_cosmokit.valueMap)(args[index], Schema.from);
-						break;
-					case "bits":
-						schema.bits = {};
-						for (const key in args[index]) {
-							if (typeof args[index][key] !== "number") continue;
-							schema.bits[key] = args[index][key];
-						}
-						break;
-					case "callback": {
-						const callback = schema.callback = args[index];
-						callback["toJSON"] ||= () => callback.toString();
-						break;
-					}
-					case "constructor": {
-						const constructor = schema.constructor = args[index];
-						if (typeof constructor === "function") constructor["toJSON"] ||= () => constructor["name"];
-						break;
-					}
-					default: schema[key] = args[index];
-				}
-			});
-			if (name === "object" || name === "dict") schema.meta.default = {};
-			else if (name === "array" || name === "tuple") schema.meta.default = [];
-			else if (name === "bitset") schema.meta.default = 0;
-			return schema;
-		} });
-	}
-	defineMethod("is", ["constructor"], ({ constructor }) => {
-		if (typeof constructor === "function") return constructor.name;
-		else return constructor;
-	});
-	defineMethod("any", [], () => "any");
-	defineMethod("never", [], () => "never");
-	defineMethod("const", ["value"], ({ value }) => typeof value === "string" ? JSON.stringify(value) : value);
-	defineMethod("string", [], () => "string");
-	defineMethod("number", [], () => "number");
-	defineMethod("boolean", [], () => "boolean");
-	defineMethod("bitset", ["bits"], () => "bitset");
-	defineMethod("function", [], () => "function");
-	defineMethod("array", ["inner"], ({ inner }) => `${inner.toString(true)}[]`);
-	defineMethod("dict", ["inner", "sKey"], ({ inner, sKey }) => `{ [key: ${sKey.toString()}]: ${inner.toString()} }`);
-	defineMethod("tuple", ["list"], ({ list }) => `[${list.map((inner) => inner.toString()).join(", ")}]`);
-	defineMethod("object", ["dict"], ({ dict }) => {
-		if (Object.keys(dict).length === 0) return "{}";
-		return `{ ${Object.entries(dict).map(([key, inner]) => {
-			return `${key}${inner.meta.required ? "" : "?"}: ${inner.toString()}`;
-		}).join(", ")} }`;
-	});
-	defineMethod("union", ["list"], ({ list }, inline) => {
-		const result = list.map(({ toString: format }) => format()).join(" | ");
-		return inline ? `(${result})` : result;
-	});
-	defineMethod("intersect", ["list"], ({ list }) => {
-		return `${list.map((inner) => inner.toString(true)).join(" & ")}`;
-	});
-	defineMethod("transform", [
-		"inner",
-		"callback",
-		"preserve"
-	], ({ inner }, isInner) => inner.toString(isInner));
-	module.exports = Schema;
-})))());
-/** Largest delay Node schedules without clamping it to one millisecond. */
-const MAX_TIMER_DELAY_MS = 2147483647;
-//#endregion
-//#region ../../../../../../candidate/core/packages/llm/llm/lib/index.js
+//#region ../../llm/llm/src/message.ts
+/** Message value types, identity, and immutable construction helpers. */
 /**
 * Detach and deep-freeze a message whose identity already exists.
 * @param message - complete message, including its stable identity.
@@ -3407,6 +3316,645 @@ function createAssistantMessage(input) {
 		}
 	});
 }
+//#endregion
+//#region ../../../vendor/schemastery/src/index.ts
+const kSchema = Symbol.for("schemastery");
+const kValidationError = Symbol.for("ValidationError");
+globalThis.__schemastery_index__ ??= 0;
+globalThis.__schemastery_refs__ = void 0;
+var ValidationError = class extends TypeError {
+	options;
+	name = "ValidationError";
+	constructor(message, options) {
+		let prefix = "$";
+		for (const segment of options.path || []) if (typeof segment === "string") prefix += "." + segment;
+		else if (typeof segment === "number") prefix += "[" + segment + "]";
+		else if (typeof segment === "symbol") prefix += `[Symbol(${segment.toString()})]`;
+		if (prefix.startsWith(".")) prefix = prefix.slice(1);
+		super((prefix === "$" ? "" : `${prefix} `) + message);
+		this.options = options;
+	}
+	static is(error) {
+		return !!error?.[kValidationError];
+	}
+};
+Object.defineProperty(ValidationError.prototype, kValidationError, { value: true });
+const Schema = function(options) {
+	const schema = function(data, options = {}) {
+		return Schema.resolve(data, schema, options)[0];
+	};
+	if (options.refs) {
+		const refs = mapValues(options.refs, (options) => new Schema(options));
+		const getRef = (uid) => refs[uid];
+		for (const key in refs) {
+			const options = refs[key];
+			options.sKey = getRef(options.sKey);
+			options.inner = getRef(options.inner);
+			options.list = options.list && options.list.map(getRef);
+			options.dict = options.dict && mapValues(options.dict, getRef);
+		}
+		return refs[options.uid];
+	}
+	Object.assign(schema, options);
+	if (typeof schema.callback === "string") try {
+		schema.callback = new Function("return " + schema.callback)();
+	} catch {}
+	Object.defineProperty(schema, "uid", { value: globalThis.__schemastery_index__++ });
+	Object.setPrototypeOf(schema, Schema.prototype);
+	schema.meta ||= {};
+	schema.toString = schema.toString.bind(schema);
+	return schema;
+};
+Schema.prototype = Object.create(Function.prototype);
+Schema.prototype[kSchema] = true;
+Object.defineProperty(Schema.prototype, "~standard", { get() {
+	return {
+		version: 1,
+		vendor: "schemastery",
+		validate: (value) => {
+			try {
+				return { value: Schema.resolve(value, this, {})[0] };
+			} catch (error) {
+				if (ValidationError.is(error)) return { issues: [{
+					message: error.message,
+					path: error.options.path
+				}] };
+				throw error;
+			}
+		}
+	};
+} });
+Schema.ValidationError = ValidationError;
+Schema.prototype.toJSON = function toJSON() {
+	if (globalThis.__schemastery_refs__) {
+		globalThis.__schemastery_refs__[this.uid] ??= JSON.parse(JSON.stringify({ ...this }));
+		return this.uid;
+	}
+	globalThis.__schemastery_refs__ = { [this.uid]: { ...this } };
+	globalThis.__schemastery_refs__[this.uid] = JSON.parse(JSON.stringify({ ...this }));
+	const result = {
+		uid: this.uid,
+		refs: globalThis.__schemastery_refs__
+	};
+	globalThis.__schemastery_refs__ = void 0;
+	return result;
+};
+Schema.prototype.set = function set(key, value) {
+	this.dict[key] = value;
+	return this;
+};
+Schema.prototype.push = function push(value) {
+	this.list.push(value);
+	return this;
+};
+function mergeDesc(original, messages) {
+	const result = typeof original === "string" ? { "": original } : { ...original };
+	for (const locale in messages) {
+		const value = messages[locale];
+		if (value?.$description || value?.$desc) result[locale] = value.$description || value.$desc;
+		else if (typeof value === "string") result[locale] = value;
+	}
+	return result;
+}
+function getInner(value) {
+	return value?.$value ?? value?.$inner;
+}
+function extractKeys(data) {
+	return filterKeys(data ?? {}, (key) => !key.startsWith("$"));
+}
+Schema.prototype.i18n = function i18n(messages) {
+	const schema = Schema(this);
+	const desc = mergeDesc(schema.meta.description, messages);
+	if (Object.keys(desc).length) schema.meta.description = desc;
+	if (schema.dict) schema.dict = mapValues(schema.dict, (inner, key) => {
+		return inner.i18n(mapValues(messages, (data) => getInner(data)?.[key] ?? data?.[key]));
+	});
+	if (schema.list) schema.list = schema.list.map((inner, index) => {
+		return inner.i18n(mapValues(messages, (data = {}) => {
+			if (Array.isArray(getInner(data))) return getInner(data)[index];
+			if (Array.isArray(data)) return data[index];
+			return extractKeys(data);
+		}));
+	});
+	if (schema.inner) schema.inner = schema.inner.i18n(mapValues(messages, (data) => {
+		if (getInner(data)) return getInner(data);
+		return extractKeys(data);
+	}));
+	if (schema.sKey) schema.sKey = schema.sKey.i18n(mapValues(messages, (data) => data?.$key));
+	return schema;
+};
+Schema.prototype.extra = function extra(key, value) {
+	const schema = Schema(this);
+	schema.meta = {
+		...schema.meta,
+		[key]: value
+	};
+	return schema;
+};
+for (const key of [
+	"required",
+	"disabled",
+	"collapse",
+	"hidden",
+	"loose"
+]) Object.assign(Schema.prototype, { [key](value = true) {
+	const schema = Schema(this);
+	schema.meta = {
+		...schema.meta,
+		[key]: value
+	};
+	return schema;
+} });
+Schema.prototype.deprecated = function deprecated() {
+	const schema = Schema(this);
+	schema.meta.badges ||= [];
+	schema.meta.badges.push({
+		text: "deprecated",
+		type: "danger"
+	});
+	return schema;
+};
+Schema.prototype.experimental = function experimental() {
+	const schema = Schema(this);
+	schema.meta.badges ||= [];
+	schema.meta.badges.push({
+		text: "experimental",
+		type: "warning"
+	});
+	return schema;
+};
+Schema.prototype.pattern = function pattern(regexp) {
+	const schema = Schema(this);
+	const pattern = pick(regexp, ["source", "flags"]);
+	schema.meta = {
+		...schema.meta,
+		pattern
+	};
+	return schema;
+};
+Schema.prototype.simplify = function simplify(value) {
+	if (isVolatile(value)) value = value.get();
+	if (deepEqual(value, this.meta.default, this.type === "dict")) return null;
+	if (isNullable(value)) return value;
+	if (this.type === "object" || this.type === "dict") {
+		const result = {};
+		for (const key in value) {
+			const item = (this.type === "object" ? this.dict[key] : this.inner)?.simplify(value[key]);
+			if (this.type === "dict" || !isNullable(item)) result[key] = item;
+		}
+		if (deepEqual(result, this.meta.default, this.type === "dict")) return null;
+		return result;
+	} else if (this.type === "array" || this.type === "tuple") {
+		const result = [];
+		value.forEach((value, index) => {
+			const schema = this.type === "array" ? this.inner : this.list[index];
+			const item = schema ? schema.simplify(value) : value;
+			result.push(item);
+		});
+		return result;
+	} else if (this.type === "intersect") {
+		const result = {};
+		for (const item of this.list) Object.assign(result, item.simplify(value));
+		return result;
+	} else if (this.type === "union") for (const schema of this.list) try {
+		Schema.resolve(value, schema, {});
+		return schema.simplify(value);
+	} catch {}
+	return value;
+};
+Schema.prototype.toString = function toString(inline) {
+	return formatters[this.type]?.(this, inline) ?? `Schema<${this.type}>`;
+};
+Schema.prototype.role = function role(role, extra) {
+	const schema = Schema(this);
+	schema.meta = {
+		...schema.meta,
+		role,
+		extra
+	};
+	return schema;
+};
+for (const key of [
+	"default",
+	"link",
+	"comment",
+	"description",
+	"max",
+	"min",
+	"step"
+]) Object.assign(Schema.prototype, { [key](value) {
+	const schema = Schema(this);
+	schema.meta = {
+		...schema.meta,
+		[key]: value
+	};
+	return schema;
+} });
+Schema.prototype.volatile = function volatile() {
+	if (this.meta.volatile) throw new TypeError("volatile schema is already wrapped");
+	return this.extra("volatile", true);
+};
+const resolvers = {};
+const checkedVolatile = Symbol("checked-volatile-schema");
+function validateVolatileSchema(schema, path = [], blocked = false, seen = /* @__PURE__ */ new Map()) {
+	const states = seen.get(schema) ?? /* @__PURE__ */ new Set();
+	if (states.has(blocked)) return;
+	states.add(blocked);
+	seen.set(schema, states);
+	if (schema.meta?.volatile && blocked) throw new ValidationError("volatile fields require a fixed object path without an enclosing volatile field", { path });
+	const nested = blocked || !!schema.meta?.volatile;
+	if (schema.dict) for (const [key, child] of Object.entries(schema.dict)) validateVolatileSchema(child, [...path, key], nested, seen);
+	if (schema.sKey) validateVolatileSchema(schema.sKey, [...path, "<key>"], true, seen);
+	if (schema.inner && (schema.type !== "lazy" || schema.inner[kSchema])) validateVolatileSchema(schema.inner, [...path, "*"], true, seen);
+	if (schema.list) for (let index = 0; index < schema.list.length; index++) validateVolatileSchema(schema.list[index], [...path, String(index)], true, seen);
+}
+Schema.extend = function extend(type, resolve) {
+	resolvers[type] = resolve;
+};
+Schema.resolve = function resolve(data, schema, options = {}, strict = false) {
+	if (!schema) return [data];
+	if (!options[checkedVolatile]) {
+		validateVolatileSchema(schema, options.path);
+		options = {
+			...options,
+			[checkedVolatile]: true
+		};
+	}
+	if (schema.meta?.volatile) {
+		const inner = Schema(schema);
+		inner.meta = {
+			...schema.meta,
+			volatile: false
+		};
+		const [value, adapted] = Schema.resolve(data, inner, options, strict);
+		try {
+			return [createVolatile(value), adapted];
+		} catch (error) {
+			throw new ValidationError(error instanceof Error ? error.message : String(error), options);
+		}
+	}
+	if (options.ignore?.(data, schema)) return [data];
+	if (isNullable(data) && schema.type !== "lazy") {
+		if (schema.meta.required) throw new ValidationError(`missing required value`, options);
+		let current = schema;
+		let fallback = schema.meta.default;
+		while (current?.type === "intersect" && isNullable(fallback)) {
+			current = current.list[0];
+			fallback = current?.meta.default;
+		}
+		if (isNullable(fallback)) return [data];
+		data = clone(fallback);
+	}
+	const callback = resolvers[schema.type];
+	if (!callback) throw new ValidationError(`unsupported type "${schema.type}"`, options);
+	try {
+		return callback(data, schema, options, strict);
+	} catch (error) {
+		if (!schema.meta.loose) throw error;
+		return [schema.meta.default];
+	}
+};
+Schema.from = function from(source) {
+	if (isNullable(source)) return Schema.any();
+	else if ([
+		"string",
+		"number",
+		"boolean"
+	].includes(typeof source)) return Schema.const(source).required();
+	else if (source[kSchema]) return source;
+	else if (typeof source === "function") switch (source) {
+		case String: return Schema.string().required();
+		case Number: return Schema.number().required();
+		case Boolean: return Schema.boolean().required();
+		case Function: return Schema.function().required();
+		default: return Schema.is(source).required();
+	}
+	else throw new TypeError(`cannot infer schema from ${source}`);
+};
+Schema.lazy = function lazy(builder) {
+	const toJSON = () => {
+		if (!schema.inner[kSchema]) {
+			schema.inner = schema.builder();
+			schema.inner.meta = {
+				...schema.meta,
+				...schema.inner.meta
+			};
+		}
+		return schema.inner.toJSON();
+	};
+	const schema = new Schema({
+		type: "lazy",
+		builder,
+		inner: { toJSON }
+	});
+	return schema;
+};
+Schema.natural = function natural() {
+	return Schema.number().step(1).min(0);
+};
+Schema.percent = function percent() {
+	return Schema.number().step(.01).min(0).max(1).role("slider");
+};
+Schema.date = function date() {
+	return Schema.union([Schema.is(Date), Schema.transform(Schema.string().role("datetime"), (value, options) => {
+		const date = new Date(value);
+		if (isNaN(+date)) throw new ValidationError(`invalid date "${value}"`, options);
+		return date;
+	}, true)]);
+};
+Schema.regExp = function regExp(flag = "") {
+	return Schema.union([Schema.is(RegExp), Schema.transform(Schema.string().role("regexp", { flag }), (value, options) => {
+		try {
+			return new RegExp(value, flag);
+		} catch (e) {
+			throw new ValidationError(e.message, options);
+		}
+	}, true)]);
+};
+Schema.arrayBuffer = function arrayBuffer(encoding) {
+	return Schema.union([
+		Schema.is(ArrayBuffer),
+		Schema.is(SharedArrayBuffer),
+		Schema.transform(Schema.any(), (value, options) => {
+			if (Binary.isSource(value)) return Binary.fromSource(value);
+			throw new ValidationError(`expected ArrayBufferSource but got ${value}`, options);
+		}, true),
+		...encoding ? [Schema.transform(Schema.string(), (value, options) => {
+			try {
+				return encoding === "base64" ? Binary.fromBase64(value) : Binary.fromHex(value);
+			} catch (e) {
+				throw new ValidationError(e.message, options);
+			}
+		}, true)] : []
+	]);
+};
+Schema.extend("lazy", (data, schema, options, strict) => {
+	if (!schema.inner[kSchema]) {
+		schema.inner = schema.builder();
+		schema.inner.meta = {
+			...schema.meta,
+			...schema.inner.meta
+		};
+		validateVolatileSchema(schema.inner, options.path, true);
+	}
+	return Schema.resolve(data, schema.inner, options, strict);
+});
+Schema.extend("any", (data) => {
+	return [data];
+});
+Schema.extend("never", (data, _, options) => {
+	throw new ValidationError(`expected nullable but got ${data}`, options);
+});
+Schema.extend("const", (data, { value }, options) => {
+	if (deepEqual(data, value)) return [value];
+	throw new ValidationError(`expected ${value} but got ${data}`, options);
+});
+function checkWithinRange(data, meta, description, options, skipMin = false) {
+	const { max = Infinity, min = -Infinity } = meta;
+	if (data > max) throw new ValidationError(`expected ${description} <= ${max} but got ${data}`, options);
+	if (data < min && !skipMin) throw new ValidationError(`expected ${description} >= ${min} but got ${data}`, options);
+}
+Schema.extend("string", (data, { meta }, options) => {
+	if (typeof data !== "string") throw new ValidationError(`expected string but got ${data}`, options);
+	if (meta.pattern) {
+		const regexp = new RegExp(meta.pattern.source, meta.pattern.flags);
+		if (!regexp.test(data)) throw new ValidationError(`expect string to match regexp ${regexp}`, options);
+	}
+	checkWithinRange(data.length, meta, "string length", options);
+	return [data];
+});
+function decimalShift(data, digits) {
+	const str = data.toString();
+	if (str.includes("e")) return data * Math.pow(10, digits);
+	const index = str.indexOf(".");
+	if (index === -1) return data * Math.pow(10, digits);
+	const frac = str.slice(index + 1);
+	const integer = str.slice(0, index);
+	if (frac.length <= digits) return +(integer + frac.padEnd(digits, "0"));
+	return +(integer + frac.slice(0, digits) + "." + frac.slice(digits));
+}
+function isMultipleOf(data, min, step) {
+	step = Math.abs(step);
+	if (!/^\d+\.\d+$/.test(step.toString())) return (data - min) % step === 0;
+	const index = step.toString().indexOf(".");
+	const digits = step.toString().slice(index + 1).length;
+	return Math.abs(decimalShift(data, digits) - decimalShift(min, digits)) % decimalShift(step, digits) === 0;
+}
+Schema.extend("number", (data, { meta }, options) => {
+	if (typeof data !== "number") throw new ValidationError(`expected number but got ${data}`, options);
+	checkWithinRange(data, meta, "number", options);
+	const { step } = meta;
+	if (step && !isMultipleOf(data, meta.min ?? 0, step)) throw new ValidationError(`expected number multiple of ${step} but got ${data}`, options);
+	return [data];
+});
+Schema.extend("boolean", (data, _, options) => {
+	if (typeof data === "boolean") return [data];
+	throw new ValidationError(`expected boolean but got ${data}`, options);
+});
+Schema.extend("bitset", (data, { bits, meta }, options) => {
+	let value = 0, keys = [];
+	if (typeof data === "number") {
+		value = data;
+		for (const key in bits) if (data & bits[key]) keys.push(key);
+	} else if (Array.isArray(data)) {
+		keys = data;
+		for (const key of keys) {
+			if (typeof key !== "string") throw new ValidationError(`expected string but got ${key}`, options);
+			if (key in bits) value |= bits[key];
+		}
+	} else throw new ValidationError(`expected number or array but got ${data}`, options);
+	if (value === meta.default) return [value];
+	return [value, keys];
+});
+Schema.extend("function", (data, _, options) => {
+	if (typeof data === "function") return [data];
+	throw new ValidationError(`expected function but got ${data}`, options);
+});
+Schema.extend("is", (data, { constructor }, options) => {
+	if (typeof constructor === "function") {
+		if (data instanceof constructor) return [data];
+		throw new ValidationError(`expected ${constructor.name} but got ${data}`, options);
+	} else {
+		if (isNullable(data)) throw new ValidationError(`expected ${constructor} but got ${data}`, options);
+		let prototype = Object.getPrototypeOf(data);
+		while (prototype) {
+			if (prototype.constructor?.name === constructor) return [data];
+			prototype = Object.getPrototypeOf(prototype);
+		}
+		throw new ValidationError(`expected ${constructor} but got ${data}`, options);
+	}
+});
+function property(data, key, schema, options) {
+	try {
+		const [value, adapted] = Schema.resolve(data[key], schema, {
+			...options,
+			path: [...options.path || [], key]
+		});
+		if (adapted !== void 0) data[key] = adapted;
+		return value;
+	} catch (e) {
+		if (!options?.autofix) throw e;
+		delete data[key];
+		return schema.meta.volatile ? createVolatile(schema.meta.default) : schema.meta.default;
+	}
+}
+Schema.extend("array", (data, { inner, meta }, options) => {
+	if (!Array.isArray(data)) throw new ValidationError(`expected array but got ${data}`, options);
+	checkWithinRange(data.length, meta, "array length", options, !isNullable(inner.meta.default));
+	return [data.map((_, index) => property(data, index, inner, options))];
+});
+Schema.extend("dict", (data, { inner, sKey }, options, strict) => {
+	if (!isPlainObject(data)) throw new ValidationError(`expected object but got ${data}`, options);
+	const result = {};
+	for (const key in data) {
+		let rKey;
+		try {
+			rKey = Schema.resolve(key, sKey, options)[0];
+		} catch (error) {
+			if (strict) continue;
+			throw error;
+		}
+		result[rKey] = property(data, key, inner, options);
+		data[rKey] = data[key];
+		if (key !== rKey) delete data[key];
+	}
+	return [result];
+});
+Schema.extend("tuple", (data, { list }, options, strict) => {
+	if (!Array.isArray(data)) throw new ValidationError(`expected array but got ${data}`, options);
+	const result = list.map((inner, index) => property(data, index, inner, options));
+	if (strict) return [result];
+	result.push(...data.slice(list.length));
+	return [result];
+});
+function merge(result, data) {
+	for (const key in data) {
+		if (key in result) continue;
+		result[key] = data[key];
+	}
+}
+Schema.extend("object", (data, { dict }, options, strict) => {
+	if (!isPlainObject(data)) throw new ValidationError(`expected object but got ${data}`, options);
+	const result = {};
+	for (const key in dict) {
+		const value = property(data, key, dict[key], options);
+		if (!isNullable(value) || key in data) result[key] = value;
+	}
+	if (!strict) merge(result, data);
+	return [result];
+});
+Schema.extend("union", (data, { list, toString }, options, strict) => {
+	const messages = [];
+	for (const inner of list) try {
+		return Schema.resolve(data, inner, options, strict);
+	} catch (error) {
+		messages.push(error);
+	}
+	throw new ValidationError(`expected ${toString()} but got ${JSON.stringify(data)}`, options);
+});
+Schema.extend("intersect", (data, { list, toString }, options, strict) => {
+	if (!list.length) return [data];
+	let result;
+	for (const inner of list) {
+		const value = Schema.resolve(data, inner, options, true)[0];
+		if (isNullable(value)) continue;
+		if (isNullable(result)) result = value;
+		else if (typeof result !== typeof value) throw new ValidationError(`expected ${toString()} but got ${JSON.stringify(data)}`, options);
+		else if (typeof value === "object") merge(result ??= {}, value);
+		else if (result !== value) throw new ValidationError(`expected ${toString()} but got ${JSON.stringify(data)}`, options);
+	}
+	if (!strict && isPlainObject(data)) merge(result, data);
+	return [result];
+});
+Schema.extend("transform", (data, { inner, callback, preserve }, options) => {
+	const [result, adapted = data] = Schema.resolve(data, inner, options, true);
+	if (preserve) return [callback(result)];
+	else return [callback(result), callback(adapted)];
+});
+const formatters = {};
+function defineMethod(name, keys, format) {
+	formatters[name] = format;
+	Object.assign(Schema, { [name](...args) {
+		const schema = new Schema({ type: name });
+		keys.forEach((key, index) => {
+			switch (key) {
+				case "sKey":
+					schema.sKey = args[index] ?? Schema.string();
+					break;
+				case "inner":
+					schema.inner = Schema.from(args[index]);
+					break;
+				case "list":
+					schema.list = args[index].map(Schema.from);
+					break;
+				case "dict":
+					schema.dict = mapValues(args[index], Schema.from);
+					break;
+				case "bits":
+					schema.bits = {};
+					for (const key in args[index]) {
+						if (typeof args[index][key] !== "number") continue;
+						schema.bits[key] = args[index][key];
+					}
+					break;
+				case "callback": {
+					const callback = schema.callback = args[index];
+					callback["toJSON"] ||= () => callback.toString();
+					break;
+				}
+				case "constructor": {
+					const constructor = schema.constructor = args[index];
+					if (typeof constructor === "function") constructor["toJSON"] ||= () => constructor["name"];
+					break;
+				}
+				default: schema[key] = args[index];
+			}
+		});
+		if (name === "object" || name === "dict") schema.meta.default = {};
+		else if (name === "array" || name === "tuple") schema.meta.default = [];
+		else if (name === "bitset") schema.meta.default = 0;
+		return schema;
+	} });
+}
+defineMethod("is", ["constructor"], ({ constructor }) => {
+	if (typeof constructor === "function") return constructor.name;
+	else return constructor;
+});
+defineMethod("any", [], () => "any");
+defineMethod("never", [], () => "never");
+defineMethod("const", ["value"], ({ value }) => typeof value === "string" ? JSON.stringify(value) : value);
+defineMethod("string", [], () => "string");
+defineMethod("number", [], () => "number");
+defineMethod("boolean", [], () => "boolean");
+defineMethod("bitset", ["bits"], () => "bitset");
+defineMethod("function", [], () => "function");
+defineMethod("array", ["inner"], ({ inner }) => `${inner.toString(true)}[]`);
+defineMethod("dict", ["inner", "sKey"], ({ inner, sKey }) => `{ [key: ${sKey.toString()}]: ${inner.toString()} }`);
+defineMethod("tuple", ["list"], ({ list }) => `[${list.map((inner) => inner.toString()).join(", ")}]`);
+defineMethod("object", ["dict"], ({ dict }) => {
+	if (Object.keys(dict).length === 0) return "{}";
+	return `{ ${Object.entries(dict).map(([key, inner]) => {
+		return `${key}${inner.meta.required ? "" : "?"}: ${inner.toString()}`;
+	}).join(", ")} }`;
+});
+defineMethod("union", ["list"], ({ list }, inline) => {
+	const result = list.map(({ toString: format }) => format()).join(" | ");
+	return inline ? `(${result})` : result;
+});
+defineMethod("intersect", ["list"], ({ list }) => {
+	return `${list.map((inner) => inner.toString(true)).join(" & ")}`;
+});
+defineMethod("transform", [
+	"inner",
+	"callback",
+	"preserve"
+], ({ inner }, isInner) => inner.toString(isInner));
+//#endregion
+//#region ../../util/timeout/src/index.ts
+/** Largest delay Node schedules without clamping it to one millisecond. */
+const MAX_TIMER_DELAY_MS = 2147483647;
+//#endregion
+//#region ../../llm/llm/src/error.ts
 /**
 * Harness error base with a stable machine-routable code and chained cause.
 * Package errors extend it so tool results and replay can retain failure class.
@@ -3440,6 +3988,8 @@ const EMPTY_RESPONSE_CODE = "EMPTY_RESPONSE";
 new RegExp(String.raw`(?:^|[^a-z0-9])context[\s_-](?:length|window)[\s_-]` + String.raw`(?:exceed(?:ed|s)?|overflow(?:ed)?|limit[\s_-]exceeded)(?:$|[^a-z0-9])`, "i");
 new RegExp(String.raw`\b(?:request|prompt|input|messages?)\s+(?:is\s+|are\s+)?` + String.raw`too\s+(?:large|long)\s+for\s+(?:(?:this|the)\s+)?` + String.raw`(?:model(?:'s)?\s+)?context(?:\s+window)?\b`, "i");
 new RegExp(String.raw`\b(?:input|prompt|request|messages?)\b.{0,40}` + String.raw`\b(?:exceed(?:s|ed)?|overflows?|is\s+larger\s+than)\b.{0,40}` + String.raw`\b(?:the\s+)?(?:model(?:'s)?\s+)?context(?:\s+(?:length|window))?\b`, "i");
+//#endregion
+//#region ../../llm/llm/src/retry-policy.ts
 /**
 * Provider-owned request-retry policy configuration and resolution.
 *
@@ -3459,22 +4009,22 @@ const DEFAULT_RETRYABLE_CODES = Object.freeze([
 	"TIMEOUT",
 	"TRANSPORT"
 ]);
-const backoffSchema = import_lib.default.object({
-	initialDelayMs: import_lib.default.number().max(MAX_TIMER_DELAY_MS).default(DEFAULT_INITIAL_DELAY_MS),
-	maxDelayMs: import_lib.default.number().max(MAX_TIMER_DELAY_MS).default(DEFAULT_MAX_DELAY_MS),
-	jitterRatio: import_lib.default.number().min(0).max(1).default(DEFAULT_JITTER_RATIO)
+const backoffSchema = Schema.object({
+	initialDelayMs: Schema.number().max(MAX_TIMER_DELAY_MS).default(DEFAULT_INITIAL_DELAY_MS),
+	maxDelayMs: Schema.number().max(MAX_TIMER_DELAY_MS).default(DEFAULT_MAX_DELAY_MS),
+	jitterRatio: Schema.number().min(0).max(1).default(DEFAULT_JITTER_RATIO)
 });
-const normalPolicySchema = import_lib.default.object({
-	mode: import_lib.default.const("normal").required(),
-	maxRetries: import_lib.default.number().step(1).min(0).max(Number.MAX_SAFE_INTEGER).default(DEFAULT_MAX_RETRIES),
-	retryableCodes: import_lib.default.array(import_lib.default.string()).default([...DEFAULT_RETRYABLE_CODES]),
+const normalPolicySchema = Schema.object({
+	mode: Schema.const("normal").required(),
+	maxRetries: Schema.number().step(1).min(0).max(Number.MAX_SAFE_INTEGER).default(DEFAULT_MAX_RETRIES),
+	retryableCodes: Schema.array(Schema.string()).default([...DEFAULT_RETRYABLE_CODES]),
 	backoff: backoffSchema
 });
-const alwaysPolicySchema = import_lib.default.object({
-	mode: import_lib.default.const("always").required(),
+const alwaysPolicySchema = Schema.object({
+	mode: Schema.const("always").required(),
 	backoff: backoffSchema
 });
-import_lib.default.union([normalPolicySchema, alwaysPolicySchema]);
+Schema.union([normalPolicySchema, alwaysPolicySchema]);
 const NORMAL_POLICY_KEYS = new Set([
 	"mode",
 	"maxRetries",
@@ -3548,6 +4098,8 @@ function resolveRetryPolicy(config, path) {
 		default: throw new Error(`${path}.mode must be "normal" or "always"`);
 	}
 }
+//#endregion
+//#region ../../llm/llm/src/call-config.ts
 /**
 * Field-wise equality over {@link LlmCallConfig} — the comparison a caller
 * runs to decide whether a proposed configuration is a real change (worth a
@@ -3561,6 +4113,8 @@ function callConfigEquals(a, b) {
 	if (a.stop === void 0 || b.stop === void 0) return a.stop === b.stop;
 	return a.stop.length === b.stop.length && a.stop.every((s, i) => s === b.stop?.[i]);
 }
+//#endregion
+//#region ../../llm/llm/src/adapter-failure.ts
 /**
 * Normalization for values thrown by a final LLM adapter boundary.
 *
@@ -3644,7 +4198,8 @@ function errorMessage(error) {
 function harnessErrorCode(error) {
 	return error instanceof HarnessError ? error.code : "UNKNOWN";
 }
-/** Whitelisted local request observations, bound only to exact request objects. */
+//#endregion
+//#region ../../llm/llm/src/request-trace.ts
 const collectors = /* @__PURE__ */ new WeakMap();
 function current(options) {
 	const collector = collectors.get(options);
@@ -3673,6 +4228,8 @@ function recordAdapterDispatch(options) {
 		model: options.model
 	};
 }
+//#endregion
+//#region ../../llm/llm/src/content.ts
 function quoted(value) {
 	return JSON.stringify(value);
 }
@@ -3853,6 +4410,8 @@ function projectToolUpdates(messages, tools, toolUpdate, history) {
 		tools: [...declarations.values()]
 	};
 }
+//#endregion
+//#region ../../llm/llm/src/attribution.ts
 /**
 * Centralize the non-secret product identity every provider request sends as `User-Agent`, keeping
 * adapters from drifting. See
@@ -3862,6 +4421,8 @@ function projectToolUpdates(messages, tools, toolUpdate, history) {
 * @module @deepseek-ai/dsh-llm/attribution
 */
 const { version } = (0, node_module.createRequire)(require("url").pathToFileURL(__filename).href)("../package.json");
+//#endregion
+//#region ../../llm/llm/src/assembler.ts
 /**
 * Incremental chunk-to-message assembler. This is the single canonical assembly
 * algorithm used by the agent loop to build an assistant message from a chunk
@@ -4051,6 +4612,8 @@ var BlockAssembler = class {
 		});
 	}
 };
+//#endregion
+//#region ../../llm/llm/src/assistant-stream.ts
 /**
 * Lossless compact representation of one model-stream attempt, plus record-level
 * readers that answer common consumer questions without materializing members.
@@ -4306,6 +4869,8 @@ function stringArray(value, label) {
 function exactKeys$1(record, keys, label) {
 	if (Object.keys(record).length !== keys.length || !keys.every((key) => Object.hasOwn(record, key))) throw new TypeError(`${label} Assistant stream record must contain exactly ${keys.join(", ")}`);
 }
+//#endregion
+//#region ../../llm/llm/src/index.ts
 /**
 * LLM service: adapter registry with a waterfall-interceptable streaming call
 * API. Exports the `LlmRuntime` default, the abstract `LlmAdapter` for
@@ -5029,750 +5594,7 @@ function adapterFailureChunk(error, signal) {
 	};
 }
 //#endregion
-//#region ../../../../../../candidate/core/packages/core/session/lib/index.js
-/**
-* Brand a string as a {@link SessionId}.
-* @param id - the raw session id string.
-* @returns the same string with the session-id brand.
-*/
-function SessionId(id) {
-	return brandString(id);
-}
-/**
-* Admit a numeric value as an existing Session event position.
-* @param value - non-negative safe integer admitted by the owning log operation.
-* @returns the same number with the Session-sequence brand.
-*/
-function SessionSeq(value) {
-	if (!Number.isSafeInteger(value) || value < 0 || Object.is(value, -0)) throw new TypeError(`SessionSeq must be a non-negative safe integer, got ${String(value)}`);
-	return brandNumber(value);
-}
-/**
-* Admit a numeric value as a Session log offset.
-* @param value - non-negative safe integer used as a gap or prefix length.
-* @returns the same number with the Session-log-offset brand.
-*/
-function SessionLogOffset(value) {
-	if (!Number.isSafeInteger(value) || value < 0 || Object.is(value, -0)) throw new TypeError(`SessionLogOffset must be a non-negative safe integer, got ${String(value)}`);
-	return brandNumber(value);
-}
-/**
-* GENERATED by `scripts/gen-persistence-catalog.ts` — do not edit by hand; run
-* `pnpm run gen-persistence-catalog` to regenerate (verified fresh by
-* `pnpm run verify-persistence-catalog`, part of `doc-sync`).
-* @module @deepseek-ai/dsh-session/known-event-types
-*/
-/**
-* Every `SessionEventMap` member declared in this repository — the event
-* vocabulary this build understands. The persistence read path refuses to
-* interpret a log containing a type outside this set unless the event
-* carries the envelope's `ignorable` marker (see `SessionEvent.ignorable`
-* in `./types.ts`): such a log was likely written by a newer harness, and
-* silently skipping a required event would reconstruct a wrong session.
-* Downstream (out-of-repo) plugin events are outside this list by
-* construction. The persisted `SessionEvent.ignorable` marker is the
-* compatibility mechanism; event-name registration was rejected because
-* it does not classify omission safety and would make reads
-* composition-dependent. The rationale is in
-* `.agents/notes/implemented/architecture/2026-08-30-retain-ignorable-external-session-events.md`.
-*/
-const KNOWN_SESSION_EVENT_TYPES = new Set([
-	"agent-preset/selected",
-	"agent/inbox/spliced",
-	"approval/asked",
-	"approval/decided",
-	"approval/policy",
-	"assistant/attempt",
-	"assistant/message",
-	"command/done",
-	"command/run",
-	"compaction/end",
-	"compaction/prune",
-	"compaction/start",
-	"compaction/summary",
-	"deliverables/presented",
-	"developer/message",
-	"feedback/message-delete",
-	"feedback/message-put",
-	"feedback/record",
-	"goal/change",
-	"hook/invoked",
-	"hook/result",
-	"image/offload",
-	"llm/retry",
-	"llm/retry-started",
-	"model/selection",
-	"permission/preset",
-	"plan/mode",
-	"request/context",
-	"request/header",
-	"request/phases",
-	"request/recovery",
-	"sandbox/mode",
-	"schedule/change",
-	"session-log-deepseek/delivery-accepted",
-	"session/end-seed",
-	"session/title",
-	"session/title-llm-request",
-	"step/end",
-	"step/start",
-	"subagent/catalog",
-	"subagent/descriptor",
-	"subagent/model-selection-policy",
-	"system/message",
-	"team/member",
-	"team/message/delivered",
-	"team/message/queued",
-	"team/task",
-	"todo/write",
-	"tool-workflow/agent-end",
-	"tool-workflow/agent-start",
-	"tool-workflow/run-end",
-	"tool-workflow/run-start",
-	"tool/call",
-	"tool/ptc-dispatch",
-	"tool/ptc-dispatch-start",
-	"tool/result",
-	"turn/end",
-	"turn/start",
-	"user/message",
-	"web/deepseek-search-llm-request",
-	"workspace/changes"
-]);
-/** Event types whose model-visible effects require an explicit pure interpreter. */
-const MESSAGE_PROJECTION_EVENT_TYPES = new Set(["image/offload"]);
-/**
-* Surface layer on top of the session event log: an ordered view of events
-* that produce LLM messages. The append-only log remains the source of truth.
-*
-* Browser-safe: web clients consume this subpath export, so it must stay free
-* of `node:` imports (they break the vite bundle).
-*
-* @module @deepseek-ai/dsh-session/surface
-*/
-/** Runtime counterpart of the message-producing event union. */
-const SURFACE_EVENT_TYPES = new Set([
-	"system/message",
-	"developer/message",
-	"user/message",
-	"assistant/message",
-	"tool/result"
-]);
-/**
-* Whether an event type can join the model-visible surface.
-* @param type - event type to test.
-* @returns true for one of the message-producing event types.
-*/
-function isSurfaceEligibleType(type) {
-	return SURFACE_EVENT_TYPES.has(type);
-}
-/**
-* Project a single event into the LLM message it derives to, or null when it
-* produces none — a non-surface event (attempt, boundary, log-only record) or an
-* empty-content system, developer, or assistant message. A caller
-* reconstructing model input supplies the same prefix's `projectedMessages`
-* from {@link foldSurface}; without that map this function reads original
-* event content. Session instance methods apply the live projection. Messages
-* are immutable and unchanged content retains its durable identity.
-* @param event - the event to project.
-* @param projectedMessages - message projections from the same log prefix's surface fold.
-* @returns the derived message, or null when the event produces none.
-*/
-function deriveEventMessage(event, projectedMessages) {
-	const projected = projectedMessages?.get(event.seq);
-	if (projected !== void 0) return projected;
-	switch (event.type) {
-		case "user/message": return event.data;
-		case "system/message":
-		case "developer/message":
-		case "assistant/message":
-			if (event.data.message.content.length === 0) return null;
-			return event.data.message;
-		case "tool/result": return event.data.message;
-		default: return null;
-	}
-}
-/** Whether a payload field is a JSON object rather than an array or scalar. */
-function isRecord$1(value) {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-/** Validate bounded local phase facts without admitting upstream text or credentials. */
-function validateMembershipPhases(value, subject) {
-	const fail = () => {
-		throw new Error(`${subject} invalid membershipPhases`);
-	};
-	if (!Array.isArray(value) || value.length > 128) fail();
-	const phases = [
-		"provider_admission",
-		"verify_session",
-		"account_state",
-		"request_prepare",
-		"authorize",
-		"key",
-		"mark_sending",
-		"provider_fetch",
-		"response_body",
-		"usage_persistence",
-		"settlement",
-		"request_recovery",
-		"cancel",
-		"unknown"
-	];
-	const kinds = [
-		"dns",
-		"connection",
-		"tls",
-		"proxy",
-		"timeout",
-		"aborted",
-		"io_permission",
-		"io_capacity",
-		"io_readonly",
-		"io_missing",
-		"io_failure",
-		"membership_api",
-		"type_error",
-		"syntax_error",
-		"unknown"
-	];
-	const identities = /* @__PURE__ */ new Map();
-	for (const item of value) {
-		if (!isRecord$1(item) || Object.keys(item).some((key) => ![
-			"phase",
-			"scope",
-			"event",
-			"time",
-			"elapsedMs",
-			"httpStatus",
-			"kind",
-			"requestId",
-			"billingAttemptId"
-		].includes(key))) fail();
-		const observation = item;
-		if (typeof observation["phase"] !== "string" || !phases.includes(observation["phase"]) || observation["scope"] !== "request" && observation["scope"] !== "cleanup" || observation["event"] !== "start" && observation["event"] !== "finish" && observation["event"] !== "error" || !isEventSeq(observation["time"])) fail();
-		if (observation["event"] === "start") {
-			if ([
-				"elapsedMs",
-				"httpStatus",
-				"kind"
-			].some((key) => Object.hasOwn(observation, key))) fail();
-		} else if (!isEventSeq(observation["elapsedMs"])) fail();
-		if (Object.hasOwn(observation, "kind") && (observation["event"] !== "error" || typeof observation["kind"] !== "string" || !kinds.includes(observation["kind"]))) fail();
-		if (Object.hasOwn(observation, "httpStatus") && (!isEventSeq(observation["httpStatus"]) || observation["httpStatus"] < 100 || observation["httpStatus"] > 599)) fail();
-		for (const key of ["requestId", "billingAttemptId"]) {
-			if (!Object.hasOwn(observation, key)) continue;
-			const identity = observation[key];
-			if (!safeMembershipId(identity)) fail();
-			if (identities.has(key) && identities.get(key) !== identity) fail();
-			identities.set(key, identity);
-		}
-	}
-}
-/** SDK identities are bounded opaque tokens, never free-form upstream strings. */
-function safeMembershipId(value) {
-	return typeof value === "string" && /^[a-zA-Z0-9:_-]{1,128}$/u.test(value);
-}
-/** Check the closed trace shape without treating stored observations as producer authentication. */
-function validateRequestTrace(value, data, subject) {
-	const fail = (path) => {
-		throw new Error(`${subject} invalid requestTrace at ${path}`);
-	};
-	const object = (value, keys, path) => {
-		if (!isRecord$1(value) || Object.keys(value).some((key) => !keys.includes(key))) return fail(path);
-		return value;
-	};
-	const integer = (value, path) => {
-		if (!isEventSeq(value)) return fail(path);
-		return value;
-	};
-	const string = (value, path, empty = false) => {
-		if (typeof value !== "string" || !empty && value.length === 0) fail(path);
-	};
-	const array = (value, path) => {
-		if (!Array.isArray(value)) return fail(path);
-		return value;
-	};
-	const textRefs = (value, wire, path) => {
-		const refKey = wire ? "inputIndex" : "messageId";
-		for (const [index, valueRef] of array(value, path).entries()) {
-			const refPath = `${path}[${index}]`;
-			const ref = object(valueRef, [refKey, "text"], refPath);
-			if (Object.keys(ref).length !== 1) fail(refPath);
-			if (Object.hasOwn(ref, "text")) string(ref["text"], refPath, true);
-			else if (wire) integer(ref[refKey], refPath);
-			else string(ref[refKey], refPath);
-		}
-	};
-	const route = (value, keys, path) => {
-		const result = object(value, keys, path);
-		integer(result["time"], `${path}.time`);
-		string(result["provider"], `${path}.provider`);
-		string(result["model"], `${path}.model`);
-		return result;
-	};
-	const trace = object(value, [
-		"version",
-		"sessionId",
-		"turn",
-		"step",
-		"attemptId",
-		"canonicalPrefixLength",
-		"adapterDispatch",
-		"adapterInput",
-		"transports"
-	], "trace");
-	if (trace["version"] !== 1) fail("version");
-	string(trace["sessionId"], "sessionId");
-	string(trace["attemptId"], "attemptId");
-	for (const key of ["turn", "step"]) if (integer(trace[key], key) !== data[key]) fail(key);
-	integer(trace["canonicalPrefixLength"], "canonicalPrefixLength");
-	if (Object.hasOwn(trace, "adapterDispatch")) route(trace["adapterDispatch"], [
-		"time",
-		"provider",
-		"model"
-	], "adapterDispatch");
-	if (Object.hasOwn(trace, "adapterInput")) {
-		const input = route(trace["adapterInput"], [
-			"time",
-			"provider",
-			"model",
-			"system",
-			"runtimeContext",
-			"tools"
-		], "adapterInput");
-		textRefs(input["system"], false, "adapterInput.system");
-		textRefs(input["runtimeContext"], false, "adapterInput.runtimeContext");
-		const tools = object(input["tools"], ["source", "value"], "adapterInput.tools");
-		if (tools["source"] === "canonical-header") {
-			if (Object.hasOwn(tools, "value")) fail("adapterInput.tools.value");
-		} else if (tools["source"] === "snapshot") for (const [index, valueTool] of array(tools["value"], "adapterInput.tools.value").entries()) {
-			const path = `adapterInput.tools.value[${index}]`;
-			const tool = object(valueTool, [
-				"name",
-				"description",
-				"parameters",
-				"deferLoading"
-			], path);
-			string(tool["name"], `${path}.name`);
-			string(tool["description"], `${path}.description`, true);
-			if (!isRecord$1(tool["parameters"])) fail(`${path}.parameters`);
-			if (Object.hasOwn(tool, "deferLoading") && tool["deferLoading"] !== true) fail(`${path}.deferLoading`);
-		}
-		else fail("adapterInput.tools.source");
-	}
-	for (const [index, valueTransport] of array(trace["transports"], "transports").entries()) {
-		const path = `transports[${index}]`;
-		const transport = object(valueTransport, [
-			"ordinal",
-			"time",
-			"kind",
-			"system",
-			"runtimeContextMatches",
-			"toolNames",
-			"model",
-			"response"
-		], path);
-		if (transport["ordinal"] !== index + 1) fail(`${path}.ordinal`);
-		integer(transport["time"], `${path}.time`);
-		if (transport["kind"] !== "native-fetch" && transport["kind"] !== "membership-fetch") fail(`${path}.kind`);
-		textRefs(transport["system"], true, `${path}.system`);
-		for (const [matchIndex, valueMatch] of array(transport["runtimeContextMatches"], `${path}.runtimeContextMatches`).entries()) {
-			const matchPath = `${path}.runtimeContextMatches[${matchIndex}]`;
-			const match = object(valueMatch, ["inputIndex", "messageIndexes"], matchPath);
-			integer(match["inputIndex"], `${matchPath}.inputIndex`);
-			for (const messageIndex of array(match["messageIndexes"], `${matchPath}.messageIndexes`)) integer(messageIndex, `${matchPath}.messageIndexes`);
-		}
-		for (const name of array(transport["toolNames"], `${path}.toolNames`)) string(name, `${path}.toolNames`);
-		if (Object.hasOwn(transport, "model")) string(transport["model"], `${path}.model`);
-		if (Object.hasOwn(transport, "response")) {
-			const response = object(transport["response"], [
-				"time",
-				"status",
-				"ok"
-			], `${path}.response`);
-			integer(response["time"], `${path}.response.time`);
-			const status = integer(response["status"], `${path}.response.status`);
-			if (status !== 0 && (status < 100 || status > 599)) fail(`${path}.response.status`);
-			if (typeof response["ok"] !== "boolean") fail(`${path}.response.ok`);
-		}
-	}
-}
-/**
-* Reject noncanonical request headers, roles/content, tool failures, and request-trace payloads.
-* This does not validate complete event payloads or embedded provider streams.
-* @param event - event whose locally related payload fields are inspected.
-* @param subject - event location to include in validation errors.
-* @throws when the inspected payload fields are invalid.
-*/
-function validateSessionEventData(event, subject) {
-	const data = event.data;
-	if (event.type === "request/phases") {
-		if (!isRecord$1(data) || Object.keys(data).some((key) => ![
-			"sessionId",
-			"turn",
-			"step",
-			"attemptId",
-			"attemptSeq",
-			"membershipPhases"
-		].includes(key)) || typeof data["sessionId"] !== "string" || data["sessionId"].length === 0 || typeof data["attemptId"] !== "string" || data["attemptId"].length === 0 || !isEventSeq(data["turn"]) || !isEventSeq(data["step"]) || !isEventSeq(data["attemptSeq"])) throw new Error(`${subject} invalid request/phases`);
-		validateMembershipPhases(data["membershipPhases"], subject);
-		if (data["membershipPhases"].length === 0) throw new Error(`${subject} empty request/phases`);
-	}
-	if (event.type === "request/recovery") {
-		if (!isRecord$1(data) || Object.keys(data).some((key) => ![
-			"sessionId",
-			"turn",
-			"step",
-			"requestId",
-			"billingAttemptId",
-			"membershipPhases"
-		].includes(key)) || typeof data["sessionId"] !== "string" || data["sessionId"].length === 0 || !isEventSeq(data["turn"]) || !isEventSeq(data["step"]) || !safeMembershipId(data["requestId"]) || Object.hasOwn(data, "billingAttemptId") && !safeMembershipId(data["billingAttemptId"])) throw new Error(`${subject} invalid request/recovery`);
-		validateMembershipPhases(data["membershipPhases"], subject);
-		for (const phase of data["membershipPhases"]) if (phase["scope"] === "request" && phase["phase"] !== "request_recovery" || phase["requestId"] !== data["requestId"] || phase["billingAttemptId"] !== data["billingAttemptId"]) throw new Error(`${subject} invalid recovery identity or scope`);
-	}
-	if ((event.type === "assistant/message" || event.type === "assistant/attempt") && isRecord$1(data) && Object.hasOwn(data, "requestTrace")) validateRequestTrace(data["requestTrace"], data, subject);
-	if (SURFACE_EVENT_TYPES.has(event.type) && isRecord$1(data)) {
-		const message = event.type === "user/message" ? data : data["message"];
-		if (isRecord$1(message)) {
-			if (event.type === "developer/message" !== (message["role"] === "developer")) throw new Error(`${subject} developer/message and developer role must occur together`);
-			if (message["role"] !== "developer" && Array.isArray(message["content"]) && message["content"].some((block) => isRecord$1(block) && (block["type"] === "tool-addition" || block["type"] === "tool-removal"))) throw new Error(`${subject} tool-change blocks require developer role`);
-			if (event.type === "developer/message" && Array.isArray(message["content"])) {
-				let hasAdditions = false;
-				for (const block of message["content"]) {
-					if (!isRecord$1(block) || block["type"] !== "tool-addition" && block["type"] !== "tool-removal") continue;
-					if (typeof block["toolName"] !== "string" || block["toolName"].length === 0) throw new Error(`${subject} ${block["type"]} requires a nonempty toolName`);
-					if (block["type"] === "tool-addition") {
-						hasAdditions = true;
-						if (Object.hasOwn(block, "tool")) throw new Error(`${subject} tool-addition must omit inline tool definitions`);
-					}
-				}
-				if (hasAdditions ? !isEventSeq(data["headerSeq"]) : Object.hasOwn(data, "headerSeq")) throw new Error(`${subject} requires headerSeq exactly when tool additions are present`);
-			}
-		}
-	}
-	if (event.type === "request/header") {
-		if (!isRecord$1(data)) throw new Error(`${subject} data must be an object`);
-		const header = data["header"];
-		if (!isRecord$1(header)) throw new Error(`${subject} header must be an object`);
-		if (Object.hasOwn(header, "system")) throw new Error(`${subject} must omit header.system; use system/message`);
-		if (Array.isArray(header["tools"]) && header["tools"].length === 0) throw new Error(`${subject} must omit empty tools`);
-		const defaults = header["adapterDefaults"];
-		if (isRecord$1(defaults) && Object.keys(defaults).length === 0) throw new Error(`${subject} must omit empty adapterDefaults`);
-	} else if (event.type === "tool/result") {
-		if (!isRecord$1(data)) throw new Error(`${subject} data must be an object`);
-		if (data["error"] === void 0) return;
-		const message = data["message"];
-		if (!isRecord$1(message) || message["isError"] !== true) throw new Error(`${subject} error requires message.isError === true`);
-	}
-}
-/** Create an empty surface fold state. */
-function createFoldState() {
-	return {
-		nodes: [],
-		replaceGeneration: 0,
-		contentGeneration: 0,
-		projectedMessages: /* @__PURE__ */ new Map(),
-		projections: /* @__PURE__ */ new Set()
-	};
-}
-/** Whether a runtime value is a non-negative safe event sequence. */
-function isEventSeq(value) {
-	return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && !Object.is(value, -0);
-}
-/** Whether a runtime value is the exact positional-replacement shape. */
-function isReplaceOp(value) {
-	const op = value;
-	return Object.keys(op).length === 3 && Object.hasOwn(op, "op") && Object.hasOwn(op, "startSeq") && Object.hasOwn(op, "endSeq") && op["op"] === "replace" && isEventSeq(op["startSeq"]) && isEventSeq(op["endSeq"]);
-}
-/** Validate event-local surface eligibility and return its operation. */
-function surfaceOpOf(event) {
-	const raw = event;
-	if (!isSurfaceEligibleType(event.type)) {
-		if (!KNOWN_SESSION_EVENT_TYPES.has(event.type) && event.ignorable === true) return;
-		if (raw.surfaceOp !== void 0) throw new Error(`session event "${event.type}" is not surface-eligible and cannot carry surfaceOp`);
-		if (raw.sourceEventSeqs !== void 0) throw new Error(`session event "${event.type}" is not surface-eligible and cannot carry sourceEventSeqs`);
-		return;
-	}
-	const op = raw.surfaceOp;
-	if (op === void 0) throw new Error(`session event "${event.type}" is surface-eligible and requires a surfaceOp marker`);
-	if (op === "append") return op;
-	if (op === null || typeof op !== "object" || Array.isArray(op)) throw new Error(`session event "${event.type}" carries an invalid surfaceOp`);
-	if (!isReplaceOp(op)) throw new Error(`session event "${event.type}" carries an invalid replace surfaceOp`);
-	return op;
-}
-/** Validate cited source-event seqs against prior log entries and the replacement range. */
-function assertSourceEventReferences(event, shadowedSeqs) {
-	const raw = event.sourceEventSeqs;
-	if (event.type === "assistant/message" && raw !== void 0) throw new Error("assistant/message embeds its source stream and cannot carry sourceEventSeqs");
-	const sources = /* @__PURE__ */ new Set();
-	if (raw !== void 0) {
-		if (!Array.isArray(raw)) throw new Error(`sourceEventSeqs on event at seq ${event.seq} must be an array when present`);
-		if (raw.length === 0) throw new Error("sourceEventSeqs must not be empty");
-		let nonEarlierSource;
-		for (const source of raw) {
-			if (!isEventSeq(source)) throw new Error(`session event "${event.type}" sourceEventSeqs must densely contain non-negative safe integers`);
-			sources.add(source);
-			if (nonEarlierSource === void 0 && source >= event.seq) nonEarlierSource = source;
-		}
-		if (sources.size !== raw.length) throw new Error("sourceEventSeqs must not contain duplicates");
-		if (nonEarlierSource !== void 0) throw new Error(`sourceEventSeqs must reference earlier events: ${nonEarlierSource} >= current seq ${event.seq}`);
-	}
-	const missing = shadowedSeqs.filter((seq) => !sources.has(seq));
-	if (missing.length > 0) throw new Error(`surface replace: sourceEventSeqs must include every shadowed surface node; missing ${missing.join(", ")}`);
-}
-/** Resolve tool additions against their immutable historical request header. */
-function assertDeveloperHeader(event, events, baseSeq) {
-	if (event.type !== "developer/message") return;
-	validateSessionEventData(event, `developer/message at seq ${event.seq}`);
-	if (event.data.headerSeq === void 0) return;
-	const headerSeq = event.data.headerSeq;
-	const headerEvent = events[headerSeq - baseSeq];
-	if (headerSeq >= event.seq || headerEvent?.type !== "request/header") throw new Error("developer/message headerSeq must reference an earlier request/header");
-	for (const block of event.data.message.content) {
-		if (block.type !== "tool-addition") continue;
-		const definitions = headerEvent.data.header.tools?.filter((tool) => tool.name === block.toolName) ?? [];
-		if (definitions.length !== 1) throw new Error(`developer/message tool-addition "${block.toolName}" must name exactly one tool in headerSeq ${headerSeq}`);
-		const definition = definitions[0];
-		if (typeof definition.description !== "string" || !isRecord$1(definition.parameters)) throw new Error(`developer/message tool-addition "${block.toolName}" requires a complete tool definition in headerSeq ${headerSeq}`);
-		if (Object.hasOwn(definition, "deferLoading") && definition.deferLoading !== true) throw new Error("developer/message referenced tool deferLoading must be true when present");
-	}
-}
-/**
-* Validate one event's surface metadata without checking membership in a log or surface.
-* @param event - event whose marker and source sequence values are inspected.
-* Unknown ignorable records retain opaque metadata and never change the surface.
-* @returns the validated operation, or undefined for a log-only or unknown ignorable event.
-* @throws when metadata violates event-local eligibility, marker, or source-sequence rules.
-*/
-function validateSurfaceMetadata(event) {
-	const op = surfaceOpOf(event);
-	if (op !== void 0 && op !== "append" && (op.startSeq >= event.seq || op.endSeq >= event.seq)) throw new Error(`surface replace at seq ${event.seq}: startSeq and endSeq must reference earlier events`);
-	if (op !== void 0) assertSourceEventReferences(event, []);
-	return op;
-}
-/** Locate one replacement range without mutating the current fold state. */
-function replacementRange(state, op) {
-	const startIdx = state.nodes.indexOf(op.startSeq);
-	if (startIdx === -1) throw new Error(`surface replace: start seq ${op.startSeq} not found in surface`);
-	const endIdx = state.nodes.indexOf(op.endSeq);
-	if (endIdx === -1) throw new Error(`surface replace: end seq ${op.endSeq} not found in surface`);
-	if (startIdx > endIdx) throw new Error(`surface replace: start seq ${op.startSeq} (index ${startIdx}) is after end seq ${op.endSeq} (index ${endIdx})`);
-	return {
-		startIdx,
-		endIdx,
-		shadowedSeqs: state.nodes.slice(startIdx, endIdx + 1)
-	};
-}
-/**
-* Deep structural equality over the session-event JSON value domain
-* (null/boolean/number/string, arrays, plain objects). Replaces
-* `node:util`'s isDeepStrictEqual to keep this module browser-safe.
-*/
-function isDeepEqualJson(a, b) {
-	if (a === b) return true;
-	if (Array.isArray(a) || Array.isArray(b)) {
-		if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
-		return a.every((item, i) => isDeepEqualJson(item, b[i]));
-	}
-	if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
-	const aKeys = Object.keys(a);
-	const bRecord = b;
-	if (aKeys.length !== Object.keys(b).length) return false;
-	return aKeys.every((key) => Object.hasOwn(b, key) && isDeepEqualJson(a[key], bRecord[key]));
-}
-/** Restrict a tool-result replacement to one current result's content. */
-function assertToolResultRewrite(event, shadowedSeqs, events, baseSeq) {
-	if (event.type !== "tool/result") return;
-	if (shadowedSeqs.length !== 1) throw new Error("tool/result surface replacement must rewrite exactly one current node");
-	for (const originalSeq of shadowedSeqs) {
-		const original = events[originalSeq - baseSeq];
-		if (original?.type !== "tool/result") throw new Error("tool/result surface replacement must target a current tool/result");
-		const originalRest = { ...original.data };
-		const replacementRest = { ...event.data };
-		originalRest["message"] = {
-			...original.data.message,
-			content: null
-		};
-		replacementRest["message"] = {
-			...event.data.message,
-			content: null
-		};
-		if (!isDeepEqualJson(originalRest, replacementRest)) throw new Error("tool/result surface replacement may change only content");
-	}
-}
-/**
-* Protect the system prompt at surface node 0. A replacement covering node 0
-* while that node is a `system/message` must itself be a `system/message` over
-* exactly that node; later system nodes carry no protection and a compaction
-* range may shadow them.
-*/
-function assertSystemHeadRewrite(event, state, startIdx, shadowedSeqs, events, baseSeq) {
-	if (startIdx !== 0) return;
-	if (events[state.nodes[0] - baseSeq]?.type !== "system/message") return;
-	if (event.type !== "system/message" || shadowedSeqs.length !== 1) throw new Error("surface replace: node 0 holds the system prompt and may be rewritten only by a system/message over exactly that node");
-}
-/** Validate one event at its replay boundary and prepare its atomic fold transition. */
-function planSurfaceEvent(state, event, expectedSeq, events, baseSeq, projections) {
-	if (event.seq !== expectedSeq) throw new Error(`session event seq ${event.seq} is not contiguous; expected ${expectedSeq}`);
-	const surfaceOp = validateSurfaceMetadata(event);
-	assertDeveloperHeader(event, events, baseSeq);
-	if (event.type === "request/phases" || event.type === "request/recovery") {
-		validateSessionEventData(event, `session event at seq ${event.seq}`);
-		if (event.ignorable !== true) throw new Error("membership diagnostics must be ignorable");
-	}
-	if (event.type === "request/phases") {
-		const data = event.data;
-		const origin = events[data.attemptSeq - baseSeq];
-		const trace = origin?.type === "assistant/attempt" || origin?.type === "assistant/message" ? origin.data.requestTrace : void 0;
-		if (data.attemptSeq >= event.seq || trace === void 0 || trace.sessionId !== data.sessionId || trace.turn !== data.turn || trace.step !== data.step || trace.attemptId !== data.attemptId || trace.canonicalPrefixLength > data.attemptSeq) throw new Error("request/phases must reference its exact earlier native attempt");
-		if (events.some((prior) => prior.seq < event.seq && prior.type === "request/phases" && prior.data.attemptSeq === data.attemptSeq)) throw new Error("duplicate request/phases for native attempt");
-	}
-	const projection = projections.find((item) => item.type === event.type);
-	if (projection !== void 0) return {
-		kind: "project",
-		projection,
-		messages: projection.project(event, {
-			nodes: state.nodes,
-			events,
-			baseSeq,
-			messages: state.projectedMessages
-		})
-	};
-	if (MESSAGE_PROJECTION_EVENT_TYPES.has(event.type)) throw new Error(`session event "${event.type}" requires a message projection; load its owning plugin or supply its projection definition`);
-	if (surfaceOp === void 0) return;
-	if (surfaceOp === "append") return {
-		kind: "append",
-		seq: event.seq
-	};
-	const range = replacementRange(state, surfaceOp);
-	assertSourceEventReferences(event, range.shadowedSeqs);
-	assertToolResultRewrite(event, range.shadowedSeqs, events, baseSeq);
-	assertSystemHeadRewrite(event, state, range.startIdx, range.shadowedSeqs, events, baseSeq);
-	return {
-		kind: "replace",
-		seq: event.seq,
-		start: surfaceOp.startSeq,
-		end: surfaceOp.endSeq,
-		...range
-	};
-}
-/** Apply one event and return replacement metadata only when one occurred. */
-function applySurfaceEvent(state, event, expectedSeq, events, baseSeq, projections) {
-	return applySurfacePlan(state, planSurfaceEvent(state, event, expectedSeq, events, baseSeq, projections));
-}
-/** Commit one previously validated surface transition. */
-function applySurfacePlan(state, plan) {
-	if (plan?.kind === "append") state.nodes.push(plan.seq);
-	else if (plan?.kind === "replace") {
-		state.nodes.splice(plan.startIdx, plan.endIdx - plan.startIdx + 1, plan.seq);
-		state.replaceGeneration += 1;
-		state.contentGeneration += 1;
-	} else if (plan?.kind === "project") {
-		for (const [seq, message] of plan.messages) state.projectedMessages.set(seq, message);
-		state.projections.add(plan.projection);
-		state.contentGeneration += 1;
-	}
-	if (plan?.kind !== "replace") return;
-	return {
-		seq: plan.seq,
-		start: plan.start,
-		end: plan.end,
-		shadowedSeqs: plan.shadowedSeqs
-	};
-}
-/** Incremental ordered surface view and append-boundary validator. */
-var SurfaceManager = class {
-	log;
-	baseSeq;
-	projections;
-	/** Shared transition state; replacement history is not retained. */
-	_state = createFoldState();
-	/** Last processed absolute seq. */
-	_lastProcessedSeq;
-	/** Candidate already validated by `validateNext`, pending exact log admission. */
-	_pendingPlan;
-	/**
-	* @param log - Contiguous complete log or loaded event window.
-	* @param baseSeq - Absolute sequence of the window's first event.
-	* @param projections - live borrowed definitions; removing a used definition invalidates further reads.
-	*/
-	constructor(log, baseSeq = SessionLogOffset(0), projections = []) {
-		this.log = log;
-		this.baseSeq = baseSeq;
-		this.projections = projections;
-		this._lastProcessedSeq = baseSeq === 0 ? -1 : SessionSeq(baseSeq - 1);
-	}
-	/**
-	* Validate the next candidate without mutating the committed surface.
-	* @param event - candidate event that has not entered the log yet.
-	*/
-	validateNext(event) {
-		this._assertProjections();
-		if (this._lastProcessedSeq < this.baseSeq + this.log.length - 1) this._processDelta();
-		const expectedSeq = SessionSeq(this.baseSeq + this.log.length);
-		this._pendingPlan = {
-			event,
-			expectedSeq,
-			plan: planSurfaceEvent(this._state, event, expectedSeq, this.log, this.baseSeq, this.projections)
-		};
-	}
-	/** Monotonic count of folded positional replacements. */
-	get replaceGeneration() {
-		this._assertProjections();
-		if (this._lastProcessedSeq < this.baseSeq + this.log.length - 1) this._processDelta();
-		return this._state.replaceGeneration;
-	}
-	/** Monotonic count of committed changes to existing model-visible content. */
-	get contentGeneration() {
-		this._assertProjections();
-		if (this._lastProcessedSeq < this.baseSeq + this.log.length - 1) this._processDelta();
-		return this._state.contentGeneration;
-	}
-	/**
-	* Project one message with every committed message projection applied.
-	* @param event - message-producing or log-only event.
-	* @returns its immutable projected message, or null when it produces none.
-	*/
-	deriveEventMessage(event) {
-		this._assertProjections();
-		if (this._lastProcessedSeq < this.baseSeq + this.log.length - 1) this._processDelta();
-		return deriveEventMessage(event, this._state.projectedMessages);
-	}
-	/** Surface event sequences in model-visible order. */
-	get nodes() {
-		this._assertProjections();
-		if (this._lastProcessedSeq < this.baseSeq + this.log.length - 1) this._processDelta();
-		return this._state.nodes;
-	}
-	/** Fold events appended since the previous access. */
-	_processDelta() {
-		const tailSeq = this.baseSeq + this.log.length - 1;
-		for (let seq = this._lastProcessedSeq + 1; seq <= tailSeq; seq++) {
-			const index = seq - this.baseSeq;
-			const event = this.log[index];
-			const pending = this._pendingPlan;
-			if (pending?.event === event && pending.expectedSeq === seq) applySurfacePlan(this._state, pending.plan);
-			else applySurfaceEvent(this._state, event, SessionSeq(seq), this.log, this.baseSeq, this.projections);
-			if (pending !== void 0 && pending.expectedSeq <= seq) this._pendingPlan = void 0;
-			this._lastProcessedSeq = SessionSeq(seq);
-		}
-	}
-	/** Cached messages cannot outlive the definitions that interpreted their log. */
-	_assertProjections() {
-		const candidate = this._pendingPlan;
-		const pending = candidate !== void 0 && this.log[candidate.expectedSeq - this.baseSeq] === candidate.event ? candidate.plan : void 0;
-		const required = pending?.kind === "project" ? [...this._state.projections, pending.projection] : this._state.projections;
-		for (const projection of required) if (!this.projections.includes(projection)) throw new Error(`session message projection "${projection.type}" was removed or replaced; restore the session with its owning plugin`);
-	}
-};
-/**
-* Request-header reconstruction utilities over full `request/header` session
-* events. Anyone holding a session log reconstructs the {@link EpochHeader}
-* any request was built under by taking the latest canonical snapshot; the
-* loop uses the same equality helper to avoid logging unchanged headers.
-*
-* @module dsh-session/request-header
-*/
+//#region ../../core/session/src/request-header.ts
 /**
 * Normalize a header to canonical form: an empty tool list becomes an absent
 * field, matching how requests are built. Logging, folding, and comparison use
@@ -5802,7 +5624,8 @@ function foldRequestHeader(events, from) {
 	for (const event of events) if (event.type === "request/header") state = canonicalHeader(event.data.header);
 	return state;
 }
-/** Stateful reconstruction of historical tool definitions for request projection. */
+//#endregion
+//#region ../../core/session/src/tool-history.ts
 /** Folds committed headers and developer messages independently of model capability. */
 var ToolHistoryProjection = class {
 	/** Historical declarations indexed by the header sequence referenced by additions. */
@@ -5875,6 +5698,8 @@ var ToolHistoryProjection = class {
 		return this.history;
 	}
 };
+//#endregion
+//#region ../../core/session/src/account-owner.ts
 /** Persistent membership identity shared by Session and workspace records. */
 /**
 * Snapshot a persisted owner without assigning an owner to historical records.
@@ -5897,13 +5722,8 @@ function snapshotAccountOwner(value) {
 		memberId: owner.memberId
 	});
 }
-/**
-* Event-sourced session service: append-only session log, in-memory store, and
-* the derived LLM message history. Persistence is a plugin concern (subscribe
-* to `session/event`, drain on `session/flush`).
-*
-* @module @deepseek-ai/dsh-session
-*/
+//#endregion
+//#region ../../core/session/src/index.ts
 /** Validate and freeze one detached creation header in place. */
 function validateSessionHeader(id, input) {
 	if (input === null || typeof input !== "object" || Array.isArray(input)) throw new Error("session header is not a plain JSON record");
@@ -6111,6 +5931,20 @@ const attachments = /* @__PURE__ */ new WeakMap();
 */
 var Session = class Session {
 	log = [];
+	appendAcceptor;
+	/**
+	* Bind the single synchronous persistence acceptor of this live lifecycle.
+	* It runs after all dispatch vetoes and immediately before log.push. It must
+	* either throw without accepting the event, or accept it without yielding.
+	* Post-commit observers remain observe-only and cannot veto this decision.
+	*/
+	bindAppendAcceptor(accept) {
+		if (this.appendAcceptor !== void 0) throw new Error("session already has an append acceptor");
+		this.appendAcceptor = accept;
+		return () => {
+			if (this.appendAcceptor === accept) this.appendAcceptor = void 0;
+		};
+	}
 	/** Single incremental owner of surface acceptance and projection state. */
 	surfaceManager;
 	/** The ordered surface over this session's event log. */
@@ -6333,6 +6167,7 @@ var Session = class Session {
 				"session/event",
 				...callbackArgs
 			]);
+			if (entry !== void 0) this.appendAcceptor?.(event);
 			this.log.push(event);
 			this.eventsSnapshot = void 0;
 			if (callbacks !== void 0 && entry !== void 0) invokeContainedSessionObservers(entry.emitCtx, "session/event", entry.id, callbackArgs, callbacks);
@@ -6443,8 +6278,7 @@ var Session = class Session {
 	}
 };
 //#endregion
-//#region ../../../../../../../../../../../../HUIZUO-BILLING-ZERO-HOLD-20261008T003926Z/development-20261008010506Z/candidate/desktop/core/packages/compaction/compaction-image-offload/lib/types/project-message.js
-/** Immutable application of the image occurrences recorded by image/offload. */
+//#region ../../compaction/compaction-image-offload/src/project-message.ts
 /**
 * Project selected image occurrences to immutable offloaded blocks.
 * @param message - message projected before this decision.
@@ -6483,8 +6317,7 @@ function offloadMessageImages(message, indexes) {
 	});
 }
 //#endregion
-//#region ../../../../../../../../../../../../HUIZUO-BILLING-ZERO-HOLD-20261008T003926Z/development-20261008010506Z/candidate/desktop/core/packages/compaction/compaction-image-offload/lib/types/projection.js
-/** Browser-safe durable image selection declaration and pure replay definition. */
+//#region ../../compaction/compaction-image-offload/src/projection.ts
 /** Whether a durable value is a JSON object. */
 function isRecord(value) {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -6493,8 +6326,11 @@ function isRecord(value) {
 function isIndex(value) {
 	return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && !Object.is(value, -0);
 }
-/** Atomic validation and reconstruction shared by live sessions and detached replay. */
-const imageOffloadProjection = {
+//#endregion
+//#region ../session-format-catalog/src/message-projections.ts
+/** Pure first-party message interpreters for detached current-format replay, including browser readers. */
+/** Installed interpretation definitions; recovery listeners are mounted separately by their owning plugins. */
+const currentSessionMessageProjections = [{
 	type: "image/offload",
 	project(event, context) {
 		const data = event.data;
@@ -6518,14 +6354,9 @@ const imageOffloadProjection = {
 		}
 		return messages;
 	}
-};
+}];
 //#endregion
-//#region ../../../../../../../../../../../../HUIZUO-BILLING-ZERO-HOLD-20261008T003926Z/development-20261008010506Z/candidate/desktop/core/packages/session/session-format-catalog/lib/types/message-projections.js
-/** Pure first-party message interpreters for detached current-format replay, including browser readers. */
-/** Installed interpretation definitions; recovery listeners are mounted separately by their owning plugins. */
-const currentSessionMessageProjections$1 = [imageOffloadProjection];
-//#endregion
-//#region ../../../../../../../../../../../../HUIZUO-BILLING-ZERO-HOLD-20261008T003926Z/development-20261008010506Z/candidate/desktop/core/packages/session/session-format/lib/index.js
+//#region ../session-format/src/error.ts
 /** Error raised when a durable Session artifact cannot be restored or migrated losslessly. */
 var SessionFormatError = class extends Error {
 	name = "SessionFormatError";
@@ -6534,6 +6365,8 @@ var SessionFormatError = class extends Error {
 var SessionFormatUnsupportedMigrationError = class extends SessionFormatError {
 	name = "SessionFormatUnsupportedMigrationError";
 };
+//#endregion
+//#region ../session-format/src/json.ts
 /**
 * Test whether a value is a non-null, non-array object.
 * @param value - candidate value.
@@ -6607,6 +6440,8 @@ function snapshotSessionFormatHeader(header, label = "Session header") {
 	sessionFormatCount(snapshot["delegationDepth"], `${label} delegationDepth`);
 	return snapshot;
 }
+//#endregion
+//#region ../session-format/src/chain.ts
 /**
 * Validate and freeze one adjacent migration declaration.
 * @param migration - named exact adjacent conversion.
@@ -6775,6 +6610,8 @@ function throwUnsupportedRefusal(migration, error, subject = "Session") {
 	const detail = error instanceof Error ? error.message : String(error);
 	throw new SessionFormatUnsupportedMigrationError(`${migration.name} refuses this format v${migration.fromVersion} ${subject}: ${detail}`, { cause: error });
 }
+//#endregion
+//#region ../session-format/src/context.ts
 /** Migration output context that expands compact runs into retained events. */
 var SessionFormatEventCollector = class {
 	/** Events retained by this collector in source order. */
@@ -6794,6 +6631,8 @@ var SessionFormatEventCollector = class {
 		for (const event of run.expand()) this.values.push(event);
 	}
 };
+//#endregion
+//#region ../session-format/src/catalog.ts
 /**
 * Compile a build-static physical codec and adjacent migration catalog.
 * @param options - complete codecs, migrations, current version, and restorer.
@@ -6976,6 +6815,9 @@ function malformed(targetVersion, error, storedVersion) {
 		reason: error instanceof Error ? error.message : String(error)
 	});
 }
+//#endregion
+//#region ../session-format/src/filename.ts
+/** Canonical raw log basename shared by every generation-addressed Session artifact. */
 /**
 * Name the raw JSONL log of one immutable Session format generation. Version
 * zero keeps the original `session.jsonl`; every later generation carries a
@@ -6988,7 +6830,14 @@ function sessionFormatLogFilename(version) {
 	return generation === 0 ? "session.jsonl" : `session.v${generation}.jsonl`;
 }
 //#endregion
-//#region ../../../../../../../../../../../../HUIZUO-BILLING-ZERO-HOLD-20261008T003926Z/development-20261008010506Z/candidate/desktop/core/packages/session/session-persistence/lib/index.js
+//#region ../session-persistence/src/errors.ts
+/**
+* Stable failures exposed by the session-persistence service and its handles,
+* including the format refusals shared by every backend: a stored log this
+* build cannot faithfully interpret is refused, never misread, and the
+* refusal points at the raw artifact when the backend keeps one per session.
+* @module @deepseek-ai/dsh-session-persistence/errors
+*/
 /** Durable session contents failed validation after a successful backend read. */
 var SessionPersistenceCorruptionError = class extends Error {
 	/**
@@ -7033,6 +6882,8 @@ var SessionFormatUnsupportedError = class extends Error {
 function sessionFormatVersionRefusal(id, version) {
 	return version > 5 ? `session "${id}" uses log format v${version}, but this harness reads only v5: the log was written by a newer harness — upgrade the harness to open it` : `session "${id}" uses log format v${version}, older than the supported v5, and this build ships no upgrade path for it`;
 }
+//#endregion
+//#region ../session-persistence/src/storage-contract.ts
 /**
 * Backend-shared storage validation: the version gate, the fail-closed event
 * vocabulary, append-batch materialization, and contiguity — one place so
@@ -7074,7 +6925,7 @@ function validateStoredEvents(meta, events, location) {
 	return events;
 }
 //#endregion
-//#region ../../../../../../../../../../../../HUIZUO-BILLING-ZERO-HOLD-20261008T003926Z/development-20261008010506Z/candidate/desktop/core/packages/session/session-format-v0-to-v1/lib/index.js
+//#region ../session-format-v0-to-v1/src/dispositions.ts
 /**
 * Freeze one exact released payload-member disposition for adjacent format validators.
 * @param required - members that must be present.
@@ -7307,6 +7158,8 @@ const RELEASED_V0_EVENT_DISPOSITIONS = Object.freeze({
 	])
 });
 Object.freeze(Object.keys(RELEASED_V0_EVENT_DISPOSITIONS).sort((left, right) => left.localeCompare(right, "en")));
+//#endregion
+//#region ../session-format-v0-to-v1/src/validation-helpers.ts
 /**
 * Require one plain JSON object.
 * @param value - candidate JSON value.
@@ -7331,6 +7184,8 @@ function assertReleasedV0Keys(record, required, optional = [], label) {
 	const missing = required.find((key) => !Object.hasOwn(record, key));
 	if (missing !== void 0) throw new SessionFormatError(`${label} lacks required member ${JSON.stringify(missing)}`);
 }
+//#endregion
+//#region ../session-format-v0-to-v1/src/payload-validation.ts
 /**
 * Validate nested released payload semantics for one known event.
 * @param event - known event with exact top-level members.
@@ -8493,6 +8348,8 @@ function deepSeekSearchBodyValue(value, label) {
 		positiveIntegerValue(tool["max_uses"], `${memberLabel} max_uses`);
 	}).length !== 1) throw new SessionFormatError(`${label} tools must contain one web search tool`);
 }
+//#endregion
+//#region ../session-format-v0-to-v1/src/validation.ts
 const HEADER_REQUIRED$2 = [
 	"version",
 	"id",
@@ -8587,6 +8444,8 @@ function assertReleasedEventPayload(event, version) {
 	for (const key of disposition.opaque) if (Object.hasOwn(data, key) && !isJsonValue(data[key])) throw new SessionFormatError(`${event.type} ${event.seq} opaque ${key} is not lossless JSON`);
 	assertReleasedPayloadSemantics(event, version);
 }
+//#endregion
+//#region ../session-format-v0-to-v1/src/codec.ts
 const PHYSICAL_HEADER_REQUIRED = [
 	"type",
 	"version",
@@ -8855,6 +8714,8 @@ function decodeSeqRanges$1(value, maxEntries) {
 	if (hasRange && output.some((member, index) => index > 0 && member <= output[index - 1])) throw new SessionFormatError("sourceEventSeqs ranges must be strictly increasing");
 	return output;
 }
+//#endregion
+//#region ../session-format-v0-to-v1/src/migration.ts
 const LEGACY_ASSISTANT_SOURCE_KEY = ["pro", "venance"].join("");
 /** Identity format edge that promotes released v0 into released v1. */
 const sessionFormatV0ToV1 = defineSessionFormatMigration({
@@ -9251,6 +9112,8 @@ function legacyMessageId(sessionId, seq) {
 function malformedLegacy(sessionId, type, seq) {
 	return new SessionFormatError(`session ${JSON.stringify(sessionId)} contains malformed pre-react-loop ${type} at seq ${seq}`);
 }
+//#endregion
+//#region ../session-format-v0-to-v1/src/relationships.ts
 const SURFACE_TYPES$3 = new Set([
 	"user/message",
 	"assistant/message",
@@ -9496,7 +9359,7 @@ function assertRetryChain(retries, data) {
 		const value = candidate.data;
 		return value["turn"] === data["turn"] && value["step"] === data["step"] && value["provider"] === data["provider"] && value["policyKey"] === data["policyKey"];
 	});
-	const expected = (prior?.data?.["retry"] ?? 0) + 1;
+	const expected = ((prior?.data)?.["retry"] ?? 0) + 1;
 	if (data["retry"] !== expected) throw new SessionFormatError(`llm/retry must use retry ${expected}`);
 	if (prior !== void 0 && prior.data["retryId"] !== data["retryId"]) throw new SessionFormatError("llm/retry must preserve retryId across one policy chain");
 	if (prior === void 0 && retries.some((candidate) => candidate.data["retryId"] === data["retryId"])) throw new SessionFormatError(`llm/retry reuses retryId ${JSON.stringify(data["retryId"])} across policy chains`);
@@ -9576,7 +9439,7 @@ function assertCurrentSurfaceSpan(surface, data, type) {
 	if (expected.length !== seqs.length || expected.some((seq, index) => seq !== seqs[index])) throw new SessionFormatError(`${type} shadowedSeqs do not name an exact current surface span`);
 }
 //#endregion
-//#region ../../../../../../../../../../../../HUIZUO-BILLING-ZERO-HOLD-20261008T003926Z/development-20261008010506Z/candidate/desktop/core/packages/session/session-format-v1-to-v2/lib/index.js
+//#region ../session-format-v1-to-v2/src/dispositions.ts
 const retained = Object.fromEntries(Object.entries(RELEASED_V0_EVENT_DISPOSITIONS).filter(([type]) => type !== "assistant/chunk" && type !== "assistant/message" && type !== "session-log-deepseek/delivery-accepted" && type !== "session/end-seed"));
 /** Exact top-level event and payload-member inventory frozen for released v2. */
 const RELEASED_V2_EVENT_DISPOSITIONS = Object.freeze({
@@ -9596,6 +9459,8 @@ const RELEASED_V2_EVENT_DISPOSITIONS = Object.freeze({
 	"session/end-seed": defineReleasedPayloadDisposition([], ["inherited"])
 });
 Object.freeze(Object.keys(RELEASED_V2_EVENT_DISPOSITIONS).sort((left, right) => left.localeCompare(right, "en")));
+//#endregion
+//#region ../session-format-v1-to-v2/src/validation.ts
 const HEADER_REQUIRED$1 = [
 	"version",
 	"id",
@@ -9715,6 +9580,8 @@ function restoreReleasedV2Artifact(artifact, knownEventTypes, relationshipHeader
 	validateReleasedV2Artifact(artifact, "current", knownEventTypes, relationshipHeaderVersion);
 	return artifact;
 }
+//#endregion
+//#region ../session-format-v1-to-v2/src/codec.ts
 const HEADER_REQUIRED = [
 	"type",
 	"version",
@@ -9920,6 +9787,8 @@ function exactKeys(record, required, optional, label) {
 	const unexpected = Object.keys(record).find((key) => !allowed.has(key));
 	if (unexpected !== void 0) throw new SessionFormatError(`${label} has unexpected field ${unexpected}`);
 }
+//#endregion
+//#region ../session-format-v1-to-v2/src/migration.ts
 const CHUNK_EVENT_REQUIRED = [
 	"type",
 	"seq",
@@ -10400,7 +10269,7 @@ function refusal(message) {
 	return new SessionFormatUnsupportedMigrationError(message);
 }
 //#endregion
-//#region ../../../../../../../../../../../../HUIZUO-BILLING-ZERO-HOLD-20261008T003926Z/development-20261008010506Z/candidate/desktop/core/packages/session/session-format-v2-to-v3/lib/index.js
+//#region ../session-format-v2-to-v3/src/payload.ts
 /** Audited V2 migration admission and V3 payload validation, independent of installed core Session types. */
 /** Audited surface event names; all other admitted events are log-only. */
 const SURFACE_TYPES$1 = new Set([
@@ -10786,6 +10655,8 @@ function canonicalizeTransformedEvent(event) {
 	assertV3Event(target);
 	return target;
 }
+//#endregion
+//#region ../session-format-v2-to-v3/src/validation.ts
 /** Native V3 system-head validation with a private view for frozen non-system relationships. */
 /**
 * Validate v3 logical metadata with the released-v2 fields.
@@ -10922,6 +10793,8 @@ function relationshipEvent(event) {
 		}
 	};
 }
+//#endregion
+//#region ../session-format-v2-to-v3/src/codec.ts
 /** V3 framing with hard structural admission and recoverable canonical event validation. */
 /** V3 codec validates structural rows before recovery and logical envelopes after source-event range decoding. */
 const releasedV3SessionFormatCodec = Object.freeze({
@@ -11004,6 +10877,8 @@ function v2PhysicalHeader(value) {
 		version: 2
 	};
 }
+//#endregion
+//#region ../session-format-v2-to-v3/src/references.ts
 /** Explicit local-coordinate remapping; captured generations and owner-local counters remain opaque. */
 /**
 * Remap only audited same-artifact references, preserving IDs and embedded model input.
@@ -11063,6 +10938,8 @@ function remapEvent(event, seq, mapping) {
 		...event["surfaceOp"] === void 0 || event["surfaceOp"] === "append" ? {} : { surfaceOp: range(event["surfaceOp"]) }
 	};
 }
+//#endregion
+//#region ../session-format-v2-to-v3/src/migration.ts
 /** Streaming system-prompt promotion followed by canonical V3 envelope conversion. */
 /** Promote system prompts, remap audited references, and canonicalize envelopes and PTC vocabulary. */
 const sessionFormatV2ToV3 = defineSessionFormatMigration({
@@ -11257,7 +11134,7 @@ function renameMessageSource(message) {
 	};
 }
 //#endregion
-//#region ../../../../../../../../../../../../HUIZUO-BILLING-ZERO-HOLD-20261008T003926Z/development-20261008010506Z/candidate/desktop/core/packages/session/session-format-v3-to-v4/lib/index.js
+//#region ../session-format-v3-to-v4/src/sources.ts
 /** Released V3 plugin-source conversion and declared message traversal. */
 /**
 * Visit only messages carried by first-party event payloads.
@@ -11309,6 +11186,8 @@ Object.freeze({
 	"dsh-compaction-basic": "compact-basic",
 	"@deepseek-ai/dsh-system-prompt": "runtime-context"
 });
+//#endregion
+//#region ../session-format-v3-to-v4/src/message-sources.ts
 /** Native source admission preserves unknown attribution and refuses retired plugin wrappers. */
 function source(message) {
 	const value = message["source"];
@@ -11339,6 +11218,8 @@ function assertV4SourceRowAdmission(row) {
 		if (isSessionFormatJsonObject(value) && value["kind"] === "plugin") source(message);
 	}
 }
+//#endregion
+//#region ../session-format-v3-to-v4/src/retired-syntax.ts
 /** Retired native syntax remains a hard refusal even after a recoverable physical-row failure. */
 function assertBlock(block, subject) {
 	if (isSessionFormatJsonObject(block) && block["type"] === "tool-result") throw new SessionFormatError(`${subject} must not contain a released tool-result wrapper`);
@@ -11400,6 +11281,8 @@ function assertV4RetiredSyntax(row) {
 		if (chunk["type"] === "block-start" && chunk["blockType"] === "tool-result") throw new SessionFormatError(`${subject} must not contain a released tool-result wrapper`);
 	}
 }
+//#endregion
+//#region ../session-format-v3-to-v4/src/system-message.ts
 /** Native system-message fields checked before physical recovery can discard a row. */
 function record$1(value, subject) {
 	if (!isSessionFormatJsonObject(value)) throw new SessionFormatError(`format v4 ${subject} requires an object`);
@@ -11465,6 +11348,8 @@ function assertV4SystemMessageFields(row) {
 		}
 	}
 }
+//#endregion
+//#region ../session-format-v3-to-v4/src/developer.ts
 /** Native V4 developer-message and deferred-tool-schema validation. */
 function assertToolChange(block, developer) {
 	if (!isSessionFormatJsonObject(block) || block["type"] !== "tool-addition" && block["type"] !== "tool-removal") return;
@@ -11542,6 +11427,8 @@ function assertV4DeveloperData(event) {
 		}
 	}
 }
+//#endregion
+//#region ../session-format-v3-to-v4/src/fork-result.ts
 /** Native V4 fork-result identity and not-started error validation. */
 /**
 * Validate fork-generated not-started results without changing their identity or text.
@@ -11567,6 +11454,9 @@ function assertV4ForkResult(row) {
 	const sourceEventSeqs = row["sourceEventSeqs"];
 	if (typeof callId !== "string" || !message["id"].startsWith(prefix) || !/^(0|[1-9]\d*)$/.test(suffix) || !Number.isSafeInteger(sequence) || (replacement ? typeof row["seq"] !== "number" || sequence >= row["seq"] : sequence !== row["seq"]) || error["name"] !== "ToolNotStartedError" || !replacement && (sourceEventSeqs !== void 0 || operation !== "append") || replacement && (!Array.isArray(sourceEventSeqs) || sourceEventSeqs.length !== 1 || sourceEventSeqs[0] !== sequence) || message["role"] !== "tool" || message["isError"] !== true || message["toolCallId"] !== callId || !isSessionFormatJsonObject(source) || source["kind"] !== "tool" || !isSessionFormatJsonObject(text) || text["type"] !== "text" || typeof text["text"] !== "string") throw new SessionFormatError("invalid V4 not-started fork result");
 }
+//#endregion
+//#region ../session-format-v3-to-v4/src/tool-role.ts
+/** First-class tool-role messages in the V4 representation. */
 /**
 * Validate the native V4 first-class tool-role message of one tool/result row.
 * @param event - canonical V4 event.
@@ -11595,6 +11485,8 @@ function assertV4ToolResultMessage(event) {
 	if (isError !== void 0 && typeof isError !== "boolean") throw new SessionFormatError(`${subject} isError must be boolean when present`);
 	if (data["error"] !== void 0 && isError !== true) throw new SessionFormatError(`${subject} carries error metadata for a non-error tool result`);
 }
+//#endregion
+//#region ../session-format-v3-to-v4/src/relationships.ts
 /** Mandatory native V4 relationships; incomplete tails retain their open transactions. */
 const SURFACE_TYPES = new Set([
 	"system/message",
@@ -11973,6 +11865,9 @@ function assertV4LifecycleRelationships(artifact, knownEventTypes) {
 	const state = new Relationships(artifact, knownEventTypes);
 	for (const event of artifact.events) state.accept(event);
 }
+//#endregion
+//#region ../session-format-v3-to-v4/src/facts.ts
+/** Historical child identity reduced to the fields required by a parent's catalog. */
 /**
 * Validate the historical fields used for catalog membership without interpreting extensions.
 * @param value - catalog payload or prepared historical discovery fact.
@@ -11984,6 +11879,8 @@ function catalogFact(value, subject = "subagent/catalog") {
 	sessionFormatCount(value["childCreatedAt"], "catalog child creation time");
 	return value;
 }
+//#endregion
+//#region ../session-format-v3-to-v4/src/validation.ts
 /** Native V4 metadata and generation-owned relationship validation. */
 /**
 * Validate the exact native V4 logical header.
@@ -12138,6 +12035,8 @@ function assertReleasedV4Relationships(artifact, knownEventTypes) {
 	}
 	assertV4LifecycleRelationships(artifact, knownEventTypes);
 }
+//#endregion
+//#region ../session-format-v3-to-v4/src/codec.ts
 /** V4 framing with native tool-role admission and released physical rows. */
 function physicalV2(value) {
 	if (!isSessionFormatJsonObject(value) || value["version"] !== 4) throw new SessionFormatError("expected format v4 physical header");
@@ -12223,7 +12122,8 @@ function assertV4RowAdmission(row, knownEventTypes) {
 	assertV4ToolResultMessage(event);
 	assertV4ForkResult(event);
 }
-/** Fixed V3 event vocabulary and namespaced historical opaque events. */
+//#endregion
+//#region ../session-format-v3-to-v4/src/extension-identities.ts
 /** First-party event names understood by the released V3 reader, independent of the installed writer. */
 const RELEASED_V3_EVENT_TYPES = new Set([
 	"agent-preset/selected",
@@ -12285,6 +12185,8 @@ const RELEASED_V3_EVENT_TYPES = new Set([
 	"web/deepseek-search-llm-request",
 	"workspace/changes"
 ]);
+//#endregion
+//#region ../session-format-v3-to-v4/src/migration.ts
 /** Append historical child facts after converting V3 source events to V4. */
 /** Header-only migration declaration; body restoration requires explicit child evidence. */
 const sessionFormatV3ToV4 = defineSessionFormatMigration({
@@ -12304,7 +12206,7 @@ const sessionFormatV3ToV4 = defineSessionFormatMigration({
 	validateTargetHeader: assertReleasedV4Header
 });
 //#endregion
-//#region ../../../../../../candidate/core/packages/session/session-format-v4-to-v5/lib/index.js
+//#region ../session-format-v4-to-v5/src/source-event-types.ts
 /** Fixed V4 source vocabulary from the pinned PR09 source; future required events are refused. */
 const SOURCE_V4_EVENT_TYPES = new Set([
 	"agent-preset/selected",
@@ -12367,6 +12269,8 @@ const SOURCE_V4_EVENT_TYPES = new Set([
 	"web/deepseek-search-llm-request",
 	"workspace/changes"
 ]);
+//#endregion
+//#region ../session-format-v4-to-v5/src/index.ts
 /** V4→V5 owner-header successor; no event coordinate or payload rewriting. */
 /** Reuse unchanged physical framing and header fields, with an explicit adjacent version. */
 function asV4(header) {
@@ -12899,10 +12803,7 @@ async function readAdmittedJsonlFile(path, compression, validateHeader, assertCu
 	return result;
 }
 //#endregion
-//#region ../../../../../../candidate/core/packages/session/session-format-catalog/lib/index.js
-/** Pure first-party message interpreters for detached current-format replay, including browser readers. */
-/** Installed interpretation definitions; recovery listeners are mounted separately by their owning plugins. */
-const currentSessionMessageProjections = [imageOffloadProjection];
+//#region ../session-format-catalog/src/current.ts
 /** Current installed Session validation used after vocabulary-aware format restoration. */
 /**
 * Validate current logical metadata through the installed Session package.
@@ -13241,6 +13142,7 @@ var SessionLogScanner = class {
 * @module dsh-session-persistence-jsonl/win32
 */
 const MOVEFILE_WRITE_THROUGH = 8;
+const MOVEFILE_REPLACE_EXISTING = 1;
 const ERROR_FILE_NOT_FOUND = 2;
 const ERROR_PATH_NOT_FOUND = 3;
 const ERROR_ACCESS_DENIED = 5;
@@ -13303,14 +13205,16 @@ function win32Error(syscall, win32Code, path, dest) {
 }
 /**
 * Publish `existing` at `replacement` with Windows write-through rename
-* semantics. The destination must not already exist; the move must stay within
-* the volume (no copy fallback flag is set).
+* semantics. New publication refuses an existing destination; only the explicit
+* historical-repair option replaces it. Moves stay within the volume.
 * @param existing - the synced staging path to move.
-* @param replacement - the final path, which must not already exist.
+* @param replacement - the final path.
+* @param replaceExisting - only for an already-owned log's atomic historical repair.
 */
-async function publishNewFileWin32(existing, replacement) {
+async function publishNewFileWin32(existing, replacement, replaceExisting = false) {
 	const api = await win32();
-	if (api.moveFileExW((0, node_path.toNamespacedPath)(existing), (0, node_path.toNamespacedPath)(replacement), MOVEFILE_WRITE_THROUGH) === 0) throw win32Error("MoveFileExW", api.getLastError(), existing, replacement);
+	const flags = MOVEFILE_WRITE_THROUGH | (replaceExisting ? MOVEFILE_REPLACE_EXISTING : 0);
+	if (api.moveFileExW((0, node_path.toNamespacedPath)(existing), (0, node_path.toNamespacedPath)(replacement), flags) === 0) throw win32Error("MoveFileExW", api.getLastError(), existing, replacement);
 }
 //#endregion
 //#region lib/types/generation.js
@@ -13619,7 +13523,7 @@ async function verifyCurrentGeneration(path, compression, expectedId, expectedEv
 	});
 	if (generation.meta.id !== expectedId) throw new Error(`current session generation contains id "${generation.meta.id}", expected "${expectedId}"`);
 	if (generation.events.length !== expectedEventCount) throw new Error(`current session generation contains ${generation.events.length} events, expected ${expectedEventCount}`);
-	Session.fromRestore(generation.meta.id, generation.events, generation.meta, generation.inheritedEventCount, "detached", currentSessionMessageProjections$1);
+	Session.fromRestore(generation.meta.id, generation.events, generation.meta, generation.inheritedEventCount, "detached", currentSessionMessageProjections);
 	assertCurrentAssistantStreams(generation.events);
 	return {
 		identity: snapshot.identity,

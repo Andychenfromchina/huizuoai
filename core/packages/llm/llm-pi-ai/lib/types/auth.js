@@ -7,7 +7,11 @@
  *
  * @module dsh-llm-pi-ai/auth
  */
+import { homedir } from 'node:os';
+import { access } from 'node:fs/promises';
+import { resolve as resolvePath } from 'node:path';
 import { credentialKey, credentialKeyId, credentialKeyScope, credentialRef, isCredentialKeySegment, isCredentialRefName, } from '@deepseek-ai/dsh-credentials';
+import { launchEnvironmentOf } from '@deepseek-ai/dsh-launch-environment';
 import { LlmError } from '@deepseek-ai/dsh-llm';
 /**
  * The record scope every credential this adapter family stores is written
@@ -195,11 +199,22 @@ export function authContextFrom(ctx) {
                 if (hit !== undefined)
                     return hit.value;
             }
-            return undefined;
+            return launchEnvironmentOf(ctx).get(name)?.value;
         },
-        async fileExists(_path) {
-            // Provider-native credential files have no trusted member ownership.
-            return false;
+        async fileExists(path) {
+            const expanded = path.startsWith('~/') || path === '~'
+                ? resolvePath(homedir(), path.slice(1).replace(/^\//, ''))
+                : path;
+            try {
+                await access(expanded);
+                return true;
+            }
+            catch {
+                // Absent, unreadable, or a broken symlink — every one of which means
+                // this ambient credential source cannot be used, which is the only
+                // distinction the caller makes.
+                return false;
+            }
         },
     };
 }

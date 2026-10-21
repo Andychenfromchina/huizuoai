@@ -9,11 +9,6 @@ window.__ModuleLoader__.load({
 		let react = require("react");
 		let _deepseek_ai_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
 		//#region lib/types/client/contract/slots.js
-		/** Exact existing Host question contract; it grants no authority without its live carrier. */
-		function membershipRecoveryOf(questions) {
-			const q = questions.length === 1 ? questions[0] : void 0;
-			return q !== void 0 && /^membership-recover-[a-zA-Z0-9:_-]{1,128}$/u.test(q.id) && q.multiSelect !== true && q.intent === void 0 && q.options?.length === 2 && q.options[0]?.label === "停止并保留结果" && q.options[1]?.label === "继续原请求" ? q : void 0;
-		}
 		function settlePendingComposer(settle, failureMessage) {
 			try {
 				settle();
@@ -65,7 +60,6 @@ window.__ModuleLoader__.load({
 		/** One answerable Client presentation of a pending Host waterfall. */
 		var PendingQuestion = class {
 			sessionId;
-			isCurrent;
 			/** Presentation discriminator used by Session pending-interaction consumers. */
 			kind;
 			/** Opaque render identity and request key for the Session-scoped draft store. */
@@ -85,9 +79,8 @@ window.__ModuleLoader__.load({
 			* @param questions - complete question batch.
 			* @param signal - Host request and delivery lifetime.
 			*/
-			constructor(sessionId, questions, signal, isCurrent) {
+			constructor(sessionId, questions, signal) {
 				this.sessionId = sessionId;
-				this.isCurrent = isCurrent;
 				nextQuestionKey += 1;
 				this.key = `question:${String(nextQuestionKey)}`;
 				this.questions = questions;
@@ -114,13 +107,6 @@ window.__ModuleLoader__.load({
 			*/
 			answer(answer) {
 				return settlePendingComposer(() => {
-					const recovery = membershipRecoveryOf(this.questions);
-					if (recovery !== void 0 && this.isCurrent?.() === false) {
-						const error = questionError("membership recovery question expired", "ASK_ABORTED");
-						this.abort(error);
-						throw error;
-					}
-					if (recovery !== void 0 && (answer.answers.length !== 1 || answer.answers[0]?.id !== recovery.id || answer.answers[0].custom !== void 0 || answer.answers[0].selected.length !== 1 || !recovery.options?.some((option) => option.label === answer.answers[0]?.selected[0]))) throw questionError("invalid membership recovery selection", "ASK_CANCELLED");
 					this.finish(() => {
 						this.#resolve(answer);
 					});
@@ -198,7 +184,7 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region ../../../../../../../../MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/candidate/core/node_modules/.pnpm/clsx@2.1.1/node_modules/clsx/dist/clsx.mjs
+		//#region ../../../node_modules/.pnpm/clsx@2.1.1/node_modules/clsx/dist/clsx.mjs
 		function r(e) {
 			var t, f, n = "";
 			if ("string" == typeof e || "number" == typeof e) n += e;
@@ -214,7 +200,7 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region \0dsh-css:packages/client/ui-user-questions/src/client/PlanReviewPanel.module.css.mjs
-		const css$1 = ".J0qf5q_frame{padding:6px calc(var(--dsh-composer-side-clearance) + 16px) 10px;justify-content:center;display:flex}.J0qf5q_card{width:100%;max-width:var(--dsh-chat-content-width);--dsw-elevation-stroke-color:var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-xl);background:var(--dsw-specific-input-major);box-shadow:var(--dsw-elevation-panel);color:var(--dsw-alias-label-primary);border:0;flex-direction:column;display:flex;overflow:hidden}.J0qf5q_card,.J0qf5q_card *{box-sizing:border-box}.J0qf5q_strip{background:var(--dsw-alias-state-warn-tertiary);color:var(--dsw-alias-state-warn-primary);flex-shrink:0;align-items:center;gap:8px;padding:12px 16px;font-size:14px;line-height:20px;display:flex}.J0qf5q_footer{flex-shrink:0;justify-content:space-between;align-items:center;gap:12px;padding:8px 16px 12px;display:flex}.J0qf5q_feedback{min-height:16px;color:var(--dsw-alias-state-error-primary);font-size:11px;line-height:16px}.J0qf5q_actions{flex-shrink:0;align-items:center;gap:8px;display:flex}.J0qf5q_summary{min-width:0;padding:14px 16px 12px}.J0qf5q_title{text-overflow:ellipsis;white-space:nowrap;margin:0;font-size:15px;font-weight:500;line-height:22px;overflow:hidden}.J0qf5q_description{-webkit-line-clamp:2;color:var(--dsw-alias-label-secondary);-webkit-box-orient:vertical;margin:8px 0 0;font-size:14px;line-height:24px;display:-webkit-box;overflow:hidden}.J0qf5q_discuss{gap:6px}@media (width<=720px){.J0qf5q_card{border-radius:var(--dsw-radius-xl)}.J0qf5q_footer{align-items:flex-end;padding:8px 12px 10px}}.J0qf5q_previewActions{align-items:center;margin-left:auto;display:flex}";
+		const css$1 = ".mObcKq_frame{padding:6px calc(var(--dsh-composer-side-clearance) + 16px) 10px;justify-content:center;display:flex}.mObcKq_card{width:100%;max-width:var(--dsh-chat-content-width);--dsw-elevation-stroke-color:var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-xl);background:var(--dsw-specific-input-major);box-shadow:var(--dsw-elevation-panel);color:var(--dsw-alias-label-primary);border:0;flex-direction:column;display:flex;overflow:hidden}.mObcKq_card,.mObcKq_card *{box-sizing:border-box}.mObcKq_strip{background:var(--dsw-alias-state-warn-tertiary);color:var(--dsw-alias-state-warn-primary);flex-shrink:0;align-items:center;gap:8px;padding:12px 16px;font-size:14px;line-height:20px;display:flex}.mObcKq_footer{flex-shrink:0;justify-content:space-between;align-items:center;gap:12px;padding:8px 16px 12px;display:flex}.mObcKq_feedback{min-height:16px;color:var(--dsw-alias-state-error-primary);font-size:11px;line-height:16px}.mObcKq_actions{flex-shrink:0;align-items:center;gap:8px;display:flex}.mObcKq_summary{min-width:0;padding:14px 16px 12px}.mObcKq_title{text-overflow:ellipsis;white-space:nowrap;margin:0;font-size:15px;font-weight:500;line-height:22px;overflow:hidden}.mObcKq_description{-webkit-line-clamp:2;color:var(--dsw-alias-label-secondary);-webkit-box-orient:vertical;margin:8px 0 0;font-size:14px;line-height:24px;display:-webkit-box;overflow:hidden}.mObcKq_discuss{gap:6px}@media (width<=720px){.mObcKq_card{border-radius:var(--dsw-radius-xl)}.mObcKq_footer{align-items:flex-end;padding:8px 12px 10px}}.mObcKq_previewActions{align-items:center;margin-left:auto;display:flex}";
 		const tagId$1 = "@deepseek-ai/dsh-client-ui-user-questions/PlanReviewPanel.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId$1) + "]") === null) {
 			const tag = document.createElement("style");
@@ -224,17 +210,17 @@ window.__ModuleLoader__.load({
 			document.head.appendChild(tag);
 		}
 		var PlanReviewPanel_module_css_default = {
-			"actions": "J0qf5q_actions",
-			"card": "J0qf5q_card",
-			"description": "J0qf5q_description",
-			"discuss": "J0qf5q_discuss",
-			"feedback": "J0qf5q_feedback",
-			"footer": "J0qf5q_footer",
-			"frame": "J0qf5q_frame",
-			"previewActions": "J0qf5q_previewActions",
-			"strip": "J0qf5q_strip",
-			"summary": "J0qf5q_summary",
-			"title": "J0qf5q_title"
+			"actions": "mObcKq_actions",
+			"card": "mObcKq_card",
+			"description": "mObcKq_description",
+			"discuss": "mObcKq_discuss",
+			"feedback": "mObcKq_feedback",
+			"footer": "mObcKq_footer",
+			"frame": "mObcKq_frame",
+			"previewActions": "mObcKq_previewActions",
+			"strip": "mObcKq_strip",
+			"summary": "mObcKq_summary",
+			"title": "mObcKq_title"
 		};
 		//#endregion
 		//#region lib/types/client/PlanReviewPanel.js
@@ -345,7 +331,7 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region \0dsh-css:packages/client/ui-user-questions/src/client/QuestionComposer.module.css.mjs
-		const css = ".NpsLMW_frame{padding:6px calc(var(--dsh-composer-side-clearance) + 16px) 10px;justify-content:center;display:flex}.NpsLMW_card{width:100%;max-width:var(--dsh-chat-content-width);--dsw-elevation-stroke-color:var(--dsw-alias-border-l2-darkmode-thin);border-radius:var(--dsw-radius-xl);background:var(--dsw-specific-input-major);max-height:min(60vh,520px);box-shadow:var(--dsw-elevation-panel);color:var(--dsw-alias-label-primary);--dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2);--dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l2);border:0;flex-direction:column;padding:0 0 10px;display:flex;overflow:hidden}.NpsLMW_card,.NpsLMW_card *{box-sizing:border-box}.NpsLMW_cardMinimized{max-height:none}.NpsLMW_cardMinimized .NpsLMW_header{padding-bottom:14px}.NpsLMW_headerActions{flex-shrink:0;align-items:center;gap:4px;display:flex}.NpsLMW_header{flex-shrink:0;justify-content:space-between;align-items:flex-start;gap:16px;padding:20px 16px 0 24px;display:flex}.NpsLMW_headingBlock{min-width:0}.NpsLMW_eyebrow{color:var(--dsw-alias-label-tertiary);margin-bottom:5px;font-size:11px;line-height:16px}.NpsLMW_title{margin:0;font-size:16px;font-weight:500;line-height:22px}.NpsLMW_detail{margin:0 2px 8px}.NpsLMW_footerActions{flex-shrink:0;align-items:center;gap:12px;display:flex}.NpsLMW_pager{flex-shrink:0;align-items:center;gap:6px;display:flex}.NpsLMW_progress{color:var(--dsw-alias-label-secondary);white-space:nowrap;word-spacing:-2px;padding:0 4px;font-size:14px;font-weight:500;line-height:24px}.NpsLMW_iconButton{corner-shape:round;width:24px;height:24px;color:var(--dsw-alias-label-tertiary);cursor:pointer;background:0 0;border:none;border-radius:999px;place-items:center;padding:0;display:grid}.NpsLMW_iconButton:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}.NpsLMW_iconButton:disabled{color:var(--dsw-alias-label-dimmed);cursor:default}.NpsLMW_body{overscroll-behavior:contain;flex-direction:column;flex:auto;min-height:0;display:flex;overflow-y:auto}.NpsLMW_options{flex-direction:column;gap:1px;margin:8px 0 0;padding:4px 12px;display:flex}.NpsLMW_option{border-radius:var(--dsw-radius-md);width:100%;min-height:40px;color:inherit;text-align:left;cursor:pointer;background:0 0;border:1px solid #0000;flex-shrink:0;align-items:flex-start;gap:8px;padding:8px 12px 8px 8px;transition:background-color .12s,border-color .12s;display:flex}.NpsLMW_option:hover:not(:disabled),.NpsLMW_optionSelected{background:var(--dsw-alias-interactive-bg-hover)}.NpsLMW_optionSelected{border-color:var(--dsw-alias-border-l2)}.NpsLMW_option:disabled{cursor:default}.NpsLMW_number{border-radius:var(--dsw-radius-xs);background:var(--dsw-alias-bg-overlay);width:20px;height:20px;color:var(--dsw-alias-label-secondary);flex:0 0 20px;place-items:center;margin-top:2px;font-size:12px;font-weight:500;line-height:18px;display:grid}.NpsLMW_checkbox{flex:0 0 20px;place-items:center;width:20px;height:20px;margin-top:2px;display:grid}.NpsLMW_checkbox:before{content:\"\";border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-xs);grid-area:1/1;width:14px;height:14px;transition:background-color .12s,border-color .12s}.NpsLMW_checkbox>svg{grid-area:1/1}.NpsLMW_checkboxChecked{color:var(--dsw-alias-label-primary-foreground)}.NpsLMW_checkboxChecked:before{border-color:var(--dsw-alias-label-primary);background:var(--dsw-alias-label-primary)}.NpsLMW_optionCopy{flex:1;min-width:0}.NpsLMW_optionLine{flex-wrap:wrap;align-items:baseline;gap:2px 6px;display:flex}.NpsLMW_optionLabel{font-size:14px;font-weight:500;line-height:24px}.NpsLMW_badge{border-radius:var(--dsw-radius-xs);background:var(--dsw-specific-sidebar-nav-item-active-accent);color:var(--dsw-alias-button-info-fill);padding:0 4px;font-size:11px;font-weight:600;line-height:18px}.NpsLMW_description{color:var(--dsw-alias-label-tertiary);font-size:14px;font-weight:400;line-height:24px}.NpsLMW_customRow{border-radius:var(--dsw-radius-md);border:1px solid #0000;flex-shrink:0;align-items:flex-start;gap:8px;width:100%;min-height:40px;padding:8px 12px 8px 8px;transition:background-color .12s,border-color .12s;display:flex}.NpsLMW_customRow:hover,.NpsLMW_customRow:focus-within,.NpsLMW_customRowActive{background:var(--dsw-alias-interactive-bg-hover)}.NpsLMW_customRow:focus-within,.NpsLMW_customRowActive{border-color:var(--dsw-alias-border-l2)}.NpsLMW_field{--dsh-answer-field-padding:0;min-width:0;display:grid}.NpsLMW_field>*{min-width:0;padding:var(--dsh-answer-field-padding);font:inherit;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere;grid-area:1/1;font-size:14px;line-height:24px}.NpsLMW_fieldMirror{box-sizing:content-box;visibility:hidden;max-height:144px;overflow:hidden}.NpsLMW_fieldInput{resize:none;color:var(--dsw-alias-label-primary);caret-color:var(--dsw-alias-state-business-primary);background:0 0;border:none;outline:none;overflow-y:auto}.NpsLMW_fieldInput::placeholder{color:var(--dsw-alias-label-caption)}.NpsLMW_customInline{flex:1}.NpsLMW_customBlock{border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-lg);background:var(--dsw-alias-bg-module-platform);--dsh-answer-field-padding:8px 12px;flex-shrink:0;min-height:64px;margin:0 12px}.NpsLMW_customBlock:focus-within{border-color:var(--dsw-alias-state-business-primary)}.NpsLMW_footer{flex-shrink:0;justify-content:space-between;align-items:center;gap:12px;margin-top:12px;padding:0 10px 0 18px;display:flex}.NpsLMW_feedback{min-height:16px;color:var(--dsw-alias-state-error-primary);text-align:right;flex:1;font-size:11px;line-height:16px}@media (width<=720px){.NpsLMW_card{border-radius:var(--dsw-radius-xl)}.NpsLMW_header{padding:10px 12px 0 18px}.NpsLMW_options{padding:4px 8px}.NpsLMW_title{font-size:15px;line-height:21px}.NpsLMW_option,.NpsLMW_customRow{padding:8px 6px}.NpsLMW_footer{align-items:flex-end;padding:0 10px}.NpsLMW_footerActions{flex-shrink:0}}@media (prefers-reduced-motion:reduce){.NpsLMW_option,.NpsLMW_customRow{transition:none}}";
+		const css = ".RCWfeW_frame{padding:6px calc(var(--dsh-composer-side-clearance) + 16px) 10px;justify-content:center;display:flex}.RCWfeW_card{width:100%;max-width:var(--dsh-chat-content-width);--dsw-elevation-stroke-color:var(--dsw-alias-border-l2-darkmode-thin);border-radius:var(--dsw-radius-xl);background:var(--dsw-specific-input-major);max-height:min(60vh,520px);box-shadow:var(--dsw-elevation-panel);color:var(--dsw-alias-label-primary);--dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2);--dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l2);border:0;flex-direction:column;padding:0 0 10px;display:flex;overflow:hidden}.RCWfeW_card,.RCWfeW_card *{box-sizing:border-box}.RCWfeW_cardMinimized{max-height:none}.RCWfeW_cardMinimized .RCWfeW_header{padding-bottom:14px}.RCWfeW_headerActions{flex-shrink:0;align-items:center;gap:4px;display:flex}.RCWfeW_header{flex-shrink:0;justify-content:space-between;align-items:flex-start;gap:16px;padding:20px 16px 0 24px;display:flex}.RCWfeW_headingBlock{min-width:0}.RCWfeW_eyebrow{color:var(--dsw-alias-label-tertiary);margin-bottom:5px;font-size:11px;line-height:16px}.RCWfeW_title{margin:0;font-size:16px;font-weight:500;line-height:22px}.RCWfeW_detail{margin:0 2px 8px}.RCWfeW_footerActions{flex-shrink:0;align-items:center;gap:12px;display:flex}.RCWfeW_pager{flex-shrink:0;align-items:center;gap:6px;display:flex}.RCWfeW_progress{color:var(--dsw-alias-label-secondary);white-space:nowrap;word-spacing:-2px;padding:0 4px;font-size:14px;font-weight:500;line-height:24px}.RCWfeW_iconButton{corner-shape:round;width:24px;height:24px;color:var(--dsw-alias-label-tertiary);cursor:pointer;background:0 0;border:none;border-radius:999px;place-items:center;padding:0;display:grid}.RCWfeW_iconButton:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}.RCWfeW_iconButton:disabled{color:var(--dsw-alias-label-dimmed);cursor:default}.RCWfeW_body{overscroll-behavior:contain;flex-direction:column;flex:auto;min-height:0;display:flex;overflow-y:auto}.RCWfeW_options{flex-direction:column;gap:1px;margin:8px 0 0;padding:4px 12px;display:flex}.RCWfeW_option{border-radius:var(--dsw-radius-md);width:100%;min-height:40px;color:inherit;text-align:left;cursor:pointer;background:0 0;border:1px solid #0000;flex-shrink:0;align-items:flex-start;gap:8px;padding:8px 12px 8px 8px;transition:background-color .12s,border-color .12s;display:flex}.RCWfeW_option:hover:not(:disabled),.RCWfeW_optionSelected{background:var(--dsw-alias-interactive-bg-hover)}.RCWfeW_optionSelected{border-color:var(--dsw-alias-border-l2)}.RCWfeW_option:disabled{cursor:default}.RCWfeW_number{border-radius:var(--dsw-radius-xs);background:var(--dsw-alias-bg-overlay);width:20px;height:20px;color:var(--dsw-alias-label-secondary);flex:0 0 20px;place-items:center;margin-top:2px;font-size:12px;font-weight:500;line-height:18px;display:grid}.RCWfeW_checkbox{flex:0 0 20px;place-items:center;width:20px;height:20px;margin-top:2px;display:grid}.RCWfeW_checkbox:before{content:\"\";border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-xs);grid-area:1/1;width:14px;height:14px;transition:background-color .12s,border-color .12s}.RCWfeW_checkbox>svg{grid-area:1/1}.RCWfeW_checkboxChecked{color:var(--dsw-alias-label-primary-foreground)}.RCWfeW_checkboxChecked:before{border-color:var(--dsw-alias-label-primary);background:var(--dsw-alias-label-primary)}.RCWfeW_optionCopy{flex:1;min-width:0}.RCWfeW_optionLine{flex-wrap:wrap;align-items:baseline;gap:2px 6px;display:flex}.RCWfeW_optionLabel{font-size:14px;font-weight:500;line-height:24px}.RCWfeW_badge{border-radius:var(--dsw-radius-xs);background:var(--dsw-specific-sidebar-nav-item-active-accent);color:var(--dsw-alias-button-info-fill);padding:0 4px;font-size:11px;font-weight:600;line-height:18px}.RCWfeW_description{color:var(--dsw-alias-label-tertiary);font-size:14px;font-weight:400;line-height:24px}.RCWfeW_customRow{border-radius:var(--dsw-radius-md);border:1px solid #0000;flex-shrink:0;align-items:flex-start;gap:8px;width:100%;min-height:40px;padding:8px 12px 8px 8px;transition:background-color .12s,border-color .12s;display:flex}.RCWfeW_customRow:hover,.RCWfeW_customRow:focus-within,.RCWfeW_customRowActive{background:var(--dsw-alias-interactive-bg-hover)}.RCWfeW_customRow:focus-within,.RCWfeW_customRowActive{border-color:var(--dsw-alias-border-l2)}.RCWfeW_field{--dsh-answer-field-padding:0;min-width:0;display:grid}.RCWfeW_field>*{min-width:0;padding:var(--dsh-answer-field-padding);font:inherit;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere;grid-area:1/1;font-size:14px;line-height:24px}.RCWfeW_fieldMirror{box-sizing:content-box;visibility:hidden;max-height:144px;overflow:hidden}.RCWfeW_fieldInput{resize:none;color:var(--dsw-alias-label-primary);caret-color:var(--dsw-alias-state-business-primary);background:0 0;border:none;outline:none;overflow-y:auto}.RCWfeW_fieldInput::placeholder{color:var(--dsw-alias-label-caption)}.RCWfeW_customInline{flex:1}.RCWfeW_customBlock{border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-lg);background:var(--dsw-alias-bg-module-platform);--dsh-answer-field-padding:8px 12px;flex-shrink:0;min-height:64px;margin:0 12px}.RCWfeW_customBlock:focus-within{border-color:var(--dsw-alias-state-business-primary)}.RCWfeW_footer{flex-shrink:0;justify-content:space-between;align-items:center;gap:12px;margin-top:12px;padding:0 10px 0 18px;display:flex}.RCWfeW_feedback{min-height:16px;color:var(--dsw-alias-state-error-primary);text-align:right;flex:1;font-size:11px;line-height:16px}@media (width<=720px){.RCWfeW_card{border-radius:var(--dsw-radius-xl)}.RCWfeW_header{padding:10px 12px 0 18px}.RCWfeW_options{padding:4px 8px}.RCWfeW_title{font-size:15px;line-height:21px}.RCWfeW_option,.RCWfeW_customRow{padding:8px 6px}.RCWfeW_footer{align-items:flex-end;padding:0 10px}.RCWfeW_footerActions{flex-shrink:0}}@media (prefers-reduced-motion:reduce){.RCWfeW_option,.RCWfeW_customRow{transition:none}}";
 		const tagId = "@deepseek-ai/dsh-client-ui-user-questions/QuestionComposer.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId) + "]") === null) {
 			const tag = document.createElement("style");
@@ -355,40 +341,40 @@ window.__ModuleLoader__.load({
 			document.head.appendChild(tag);
 		}
 		var QuestionComposer_module_css_default = {
-			"badge": "NpsLMW_badge",
-			"body": "NpsLMW_body",
-			"card": "NpsLMW_card",
-			"cardMinimized": "NpsLMW_cardMinimized",
-			"checkbox": "NpsLMW_checkbox",
-			"checkboxChecked": "NpsLMW_checkboxChecked",
-			"customBlock": "NpsLMW_customBlock",
-			"customInline": "NpsLMW_customInline",
-			"customRow": "NpsLMW_customRow",
-			"customRowActive": "NpsLMW_customRowActive",
-			"description": "NpsLMW_description",
-			"detail": "NpsLMW_detail",
-			"eyebrow": "NpsLMW_eyebrow",
-			"feedback": "NpsLMW_feedback",
-			"field": "NpsLMW_field",
-			"fieldInput": "NpsLMW_fieldInput",
-			"fieldMirror": "NpsLMW_fieldMirror",
-			"footer": "NpsLMW_footer",
-			"footerActions": "NpsLMW_footerActions",
-			"frame": "NpsLMW_frame",
-			"header": "NpsLMW_header",
-			"headerActions": "NpsLMW_headerActions",
-			"headingBlock": "NpsLMW_headingBlock",
-			"iconButton": "NpsLMW_iconButton",
-			"number": "NpsLMW_number",
-			"option": "NpsLMW_option",
-			"optionCopy": "NpsLMW_optionCopy",
-			"optionLabel": "NpsLMW_optionLabel",
-			"optionLine": "NpsLMW_optionLine",
-			"optionSelected": "NpsLMW_optionSelected",
-			"options": "NpsLMW_options",
-			"pager": "NpsLMW_pager",
-			"progress": "NpsLMW_progress",
-			"title": "NpsLMW_title"
+			"badge": "RCWfeW_badge",
+			"body": "RCWfeW_body",
+			"card": "RCWfeW_card",
+			"cardMinimized": "RCWfeW_cardMinimized",
+			"checkbox": "RCWfeW_checkbox",
+			"checkboxChecked": "RCWfeW_checkboxChecked",
+			"customBlock": "RCWfeW_customBlock",
+			"customInline": "RCWfeW_customInline",
+			"customRow": "RCWfeW_customRow",
+			"customRowActive": "RCWfeW_customRowActive",
+			"description": "RCWfeW_description",
+			"detail": "RCWfeW_detail",
+			"eyebrow": "RCWfeW_eyebrow",
+			"feedback": "RCWfeW_feedback",
+			"field": "RCWfeW_field",
+			"fieldInput": "RCWfeW_fieldInput",
+			"fieldMirror": "RCWfeW_fieldMirror",
+			"footer": "RCWfeW_footer",
+			"footerActions": "RCWfeW_footerActions",
+			"frame": "RCWfeW_frame",
+			"header": "RCWfeW_header",
+			"headerActions": "RCWfeW_headerActions",
+			"headingBlock": "RCWfeW_headingBlock",
+			"iconButton": "RCWfeW_iconButton",
+			"number": "RCWfeW_number",
+			"option": "RCWfeW_option",
+			"optionCopy": "RCWfeW_optionCopy",
+			"optionLabel": "RCWfeW_optionLabel",
+			"optionLine": "RCWfeW_optionLine",
+			"optionSelected": "RCWfeW_optionSelected",
+			"options": "RCWfeW_options",
+			"pager": "RCWfeW_pager",
+			"progress": "RCWfeW_progress",
+			"title": "RCWfeW_title"
 		};
 		//#endregion
 		//#region lib/types/client/QuestionComposer.js
@@ -464,10 +450,6 @@ window.__ModuleLoader__.load({
 		function QuestionComposer(props) {
 			const question = props.matched;
 			const review = (0, react.useMemo)(() => planReviewOf(question.questions), [question]);
-			if (membershipRecoveryOf(question.questions) !== void 0) return (0, react_jsx_runtime.jsx)(MembershipRecovery, {
-				pending: question,
-				t: props.t
-			}, question.key);
 			return review === void 0 ? (0, react_jsx_runtime.jsx)(QuestionFlow, {
 				pending: question,
 				t: props.t,
@@ -479,75 +461,6 @@ window.__ModuleLoader__.load({
 				t: props.t,
 				renderSlot: props.renderSlot
 			}, question.key);
-		}
-		/** Answer the existing live question once. No prompt, query RPC or resubmission is created here. */
-		function MembershipRecovery({ pending, t }) {
-			const question = membershipRecoveryOf(pending.questions);
-			const submitted = (0, react.useRef)(false);
-			const [state, setState] = (0, react.useState)("waiting");
-			(0, react.useEffect)(() => {
-				let active = true;
-				pending.result.then(() => {
-					if (active) setState("answered");
-				}, () => {
-					if (active) setState("closed");
-				});
-				return () => {
-					active = false;
-					pending.abort(/* @__PURE__ */ new Error("membership recovery presentation closed"));
-				};
-			}, [pending]);
-			const choose = (index) => {
-				if (submitted.current || state !== "waiting") return;
-				submitted.current = true;
-				(index === "cancel" ? pending.cancel() : pending.answer({ answers: [{
-					id: question.id,
-					selected: [question.options[index].label]
-				}] })).catch(() => {});
-			};
-			return (0, react_jsx_runtime.jsx)("div", {
-				className: QuestionComposer_module_css_default.frame,
-				children: (0, react_jsx_runtime.jsxs)("section", {
-					className: QuestionComposer_module_css_default.card,
-					"aria-label": t("recovery.title"),
-					children: [
-						(0, react_jsx_runtime.jsxs)("header", {
-							className: QuestionComposer_module_css_default.header,
-							children: [(0, react_jsx_runtime.jsx)("strong", { children: t("recovery.title") }), (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
-								disabled: state !== "waiting",
-								onClick: () => {
-									choose("cancel");
-								},
-								children: t("recovery.close")
-							})]
-						}),
-						(0, react_jsx_runtime.jsxs)("div", {
-							className: QuestionComposer_module_css_default.body,
-							children: [(0, react_jsx_runtime.jsx)("p", {
-								role: "status",
-								children: t(`recovery.${state}`)
-							}), (0, react_jsx_runtime.jsx)("p", { children: t("recovery.scope") })]
-						}),
-						(0, react_jsx_runtime.jsxs)("footer", {
-							className: QuestionComposer_module_css_default.footer,
-							children: [(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
-								disabled: state !== "waiting",
-								onClick: () => {
-									choose(0);
-								},
-								children: t("recovery.stop")
-							}), (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
-								variant: "primary",
-								disabled: state !== "waiting",
-								onClick: () => {
-									choose(1);
-								},
-								children: t("recovery.continue")
-							})]
-						})
-					]
-				})
-			});
 		}
 		function QuestionFlow({ pending, t, useStore, actions }) {
 			const questions = pending.questions;
@@ -881,14 +794,6 @@ window.__ModuleLoader__.load({
 		/** `question` namespace dictionaries. */
 		/** Simplified Chinese dictionary (the key-set source of truth). */
 		const zh = {
-			"recovery.title": "原会员请求等待确认",
-			"recovery.waiting": "等待你明确选择是否继续原请求。",
-			"recovery.answered": "已提交本次选择；后续处理结果尚未确认。",
-			"recovery.closed": "此确认已关闭，不能再继续；原请求与失败记录仍保留。",
-			"recovery.scope": "继续前会重新核对原账户、会话、当前步骤及授权。此选择不代表请求已发送、供应商已受理或已结算。",
-			"recovery.stop": "停止并保留结果",
-			"recovery.continue": "继续原请求",
-			"recovery.close": "关闭确认",
 			"error.incomplete": "请先完成这道问题。",
 			"error.unanswered": "请选择一个选项或填写自定义答案。",
 			"nav.prev": "上一题",
@@ -907,14 +812,6 @@ window.__ModuleLoader__.load({
 		};
 		/** English dictionary, checked complete against the zh key set. */
 		const en = {
-			"recovery.title": "Original membership request needs confirmation",
-			"recovery.waiting": "Choose explicitly whether to continue the original request.",
-			"recovery.answered": "This choice was submitted; the subsequent outcome is not confirmed.",
-			"recovery.closed": "This confirmation is closed and cannot continue. The original request and failure record remain.",
-			"recovery.scope": "Before continuing, the original account, session, open step and authorization will be rechecked. This choice does not establish dispatch, provider receipt or settlement.",
-			"recovery.stop": "Stop and keep results",
-			"recovery.continue": "Continue original request",
-			"recovery.close": "Close confirmation",
 			"error.incomplete": "Please complete this question first.",
 			"error.unanswered": "Please select an option or enter a custom answer.",
 			"nav.prev": "Previous question",
@@ -941,34 +838,16 @@ window.__ModuleLoader__.load({
 			"remote",
 			"uiSession",
 			"slots",
-			"locale",
-			"uiWorkspace"
+			"locale"
 		];
 		/** Present one request until the user answers, cancels, or its lifetime ends. */
 		async function answerQuestion(ctx, owner, request, next, registerPendingInteraction) {
 			const sessionId = ctx.sessions.scopeOf(owner);
 			if (sessionId === void 0) return next();
-			let current = () => true;
-			const pending = new PendingQuestion(sessionId, request.questions, request.signal, () => current());
-			const disposers = [];
-			if (request.questions.some((q) => q.id.startsWith("membership-recover-"))) {
-				const access = ctx.uiWorkspace.directoryAccess.getSnapshot();
-				const binding = ctx.sessions.binding(sessionId);
-				const retained = ctx.sessions.retainInfo(sessionId);
-				current = () => {
-					const next = ctx.uiWorkspace.directoryAccess.getSnapshot();
-					return access.allowed && access.ownerKey !== null && next.allowed && access.ownerKey === next.ownerKey && access.generation === next.generation && binding !== void 0 && binding === ctx.sessions.binding(sessionId) && (retained.getSnapshot().retainedBy.mainView ?? 0) > 0;
-				};
-				const invalidate = () => {
-					if (!current()) pending.abort(/* @__PURE__ */ new Error("membership recovery question expired"));
-				};
-				disposers.push(ctx.uiWorkspace.directoryAccess.subscribe(invalidate), ctx.sessions.list.subscribe(invalidate), retained.subscribe(invalidate));
-				if (membershipRecoveryOf(request.questions) === void 0 || request.signal === void 0 || !current()) pending.abort(/* @__PURE__ */ new Error("membership recovery question unavailable"));
-			}
+			const pending = new PendingQuestion(sessionId, request.questions, request.signal);
 			const completed = Promise.withResolvers();
 			const remove = registerPendingInteraction(pending, async () => {
-				if (request.questions.some((q) => q.id.startsWith("membership-recover-"))) pending.abort(/* @__PURE__ */ new Error("membership recovery presentation closed"));
-				else pending.delegate();
+				pending.delegate();
 				await completed.promise;
 			});
 			try {
@@ -979,7 +858,6 @@ window.__ModuleLoader__.load({
 					throw error;
 				}
 			} finally {
-				for (const dispose of disposers) dispose();
 				remove();
 				completed.resolve();
 			}

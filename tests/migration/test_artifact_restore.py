@@ -6,11 +6,17 @@ import pathlib
 import tarfile
 import tempfile
 import unittest
+import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location('restore', ROOT / 'tools/restore_artifacts.py')
 restore = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(restore)
+sys.path.insert(0, str(ROOT / 'tools'))
+download_spec = importlib.util.spec_from_file_location('download', ROOT / 'tools/download-artifacts.py')
+download = importlib.util.module_from_spec(download_spec)
+download_spec.loader.exec_module(download)
+verify_download = download.verify
 
 
 class RestoreTests(unittest.TestCase):
@@ -62,6 +68,17 @@ class RestoreTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'archive identity'):
             restore.restore_archives([(self.archive, pin)], self.output)
         self.assertFalse(self.output.exists())
+
+    def test_download_cache_requires_exact_regular_archive(self):
+        pin = self.make([('runtime/a', b'a', None)])
+        verify_download(self.archive, pin)
+        linked = self.root / 'linked.tar.gz'
+        linked.symlink_to(self.archive)
+        with self.assertRaisesRegex(ValueError, 'regular file'):
+            verify_download(linked, pin)
+        self.archive.write_bytes(b'corrupted archive')
+        with self.assertRaisesRegex(ValueError, 'digest or size mismatch'):
+            verify_download(self.archive, pin)
 
     def test_bad_tree_pin_rejected_before_output_creation(self):
         pin = self.make([('runtime/a', b'a', None)])

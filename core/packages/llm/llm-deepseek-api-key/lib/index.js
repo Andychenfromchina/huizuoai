@@ -43,8 +43,11 @@ function apply(ctx, config) {
 		if (credentials !== void 0) {
 			const hit = await credentials.resolve(ref);
 			if (hit !== void 0) return assertUsableApiKey(hit.value, "llm-deepseek", ref);
+		} else {
+			const ambient = launchEnvironmentOf(ctx).get(ref);
+			if (ambient !== void 0 && ambient.value.length > 0) return assertUsableApiKey(ambient.value, "llm-deepseek", ref);
 		}
-		throw new LlmError(`llm-deepseek: no API key for provider route "${PROVIDER}"; store ${ref} through the credentials service with member-authorized secure storage`, "MISSING_CREDENTIAL");
+		throw new LlmError(`llm-deepseek: no API key for provider route "${PROVIDER}"; store ${ref} through the credentials service (the web Models page writes it), or export ${ref} in the launching environment`, "MISSING_CREDENTIAL");
 	};
 	ctx.llm.registerConfigurableProviders([{
 		provider: PROVIDER,

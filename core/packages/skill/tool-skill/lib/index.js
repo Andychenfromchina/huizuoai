@@ -1,10 +1,9 @@
 import { createHash } from "node:crypto";
 import z from "@deepseek-ai/schemastery";
-import { z as z$1 } from "zod";
 import { defineTool } from "@deepseek-ai/dsh-tools";
 import { createUserMessage } from "@deepseek-ai/dsh-llm";
 import "@deepseek-ai/cordis";
-import { escapeText, isModelInvocable, isSkillName, isSkillRevision, isUserInvocable, renderSkillContent } from "@deepseek-ai/dsh-skill";
+import { escapeText, isModelInvocable, isSkillName, isUserInvocable, renderSkillContent } from "@deepseek-ai/dsh-skill";
 //#region ../../util/brand/src/index.ts
 /**
 * Apply a compile-time number brand without changing the value.
@@ -36,32 +35,16 @@ const name = "tool-skill";
 const inject = [
 	"agents",
 	"tools",
-	"skills",
-	"sessionProjections"
+	"skills"
 ];
 const DEFAULT_CATALOG_DESCRIPTION_MAX_LENGTH = 500;
 /** Durable entry list mirroring the rendered catalog lines, for non-model consumers. */
 function catalogSourceEntries(skills, descriptionMaxLength) {
 	return skills.map((skill) => ({
 		name: skill.name,
-		description: catalogDescription(skill.description, descriptionMaxLength),
-		...skill.revision === void 0 ? {} : {
-			revision: skill.revision,
-			provider: skill.provider,
-			source: skill.source,
-			...skill.path === void 0 ? {} : { path: skill.path }
-		}
+		description: catalogDescription(skill.description, descriptionMaxLength)
 	}));
 }
-/** Minimal resume state; message bodies remain owned by the Session surface. */
-const skillSnapshotStateSchema = z$1.object({
-	latest: z$1.record(z$1.string(), z$1.object({
-		seq: z$1.number().int().nonnegative(),
-		source: z$1.custom(invocationSource)
-	})),
-	messageSeqs: z$1.record(z$1.string(), z$1.number().int().nonnegative()),
-	catalogPublished: z$1.boolean()
-});
 /** Validate and default the model-facing skill catalog configuration. */
 const Config = z.object({ catalogDescriptionMaxLength: z.number().default(DEFAULT_CATALOG_DESCRIPTION_MAX_LENGTH) });
 /**
@@ -73,48 +56,6 @@ const Config = z.object({ catalogDescriptionMaxLength: z.number().default(DEFAUL
 function apply(ctx, config = {}) {
 	const catalogDescriptionMaxLength = config.catalogDescriptionMaxLength ?? DEFAULT_CATALOG_DESCRIPTION_MAX_LENGTH;
 	assertPositiveInteger("catalogDescriptionMaxLength", catalogDescriptionMaxLength, 3);
-	ctx.sessionProjections.register({
-		key: "skillSnapshots",
-		stateVersion: 1,
-		stateSchema: skillSnapshotStateSchema,
-		init: () => ({
-			latest: {},
-			messageSeqs: {},
-			catalogPublished: false
-		}),
-		apply: (state, event) => {
-			if (event.type !== "user/message") return state;
-			const source = event.data.source;
-			const catalog = source.kind === "skill-catalog" && readCatalogEntries(source) !== void 0;
-			const invocation = invocationSource(source);
-			if (!catalog && !invocation) return state;
-			return {
-				latest: invocation ? {
-					...state.latest,
-					[source.name]: {
-						seq: event.seq,
-						source
-					}
-				} : state.latest,
-				messageSeqs: {
-					...state.messageSeqs,
-					[event.data.id]: event.seq
-				},
-				catalogPublished: state.catalogPublished || catalog
-			};
-		}
-	});
-	const pending = /* @__PURE__ */ new WeakMap();
-	ctx.on("agent/pre-step", async ({ agent, turn, step }, next) => {
-		const decision = await next();
-		pending.delete(agent);
-		if (decision.kind === "enter") pending.set(agent, {
-			turn,
-			step,
-			messages: decision.messages.filter((message) => message.source.kind === "skill-catalog" || invocationSource(message.source))
-		});
-		return decision;
-	});
 	const skillTool = defineTool({
 		name: "skill",
 		description: "Load the full instructions for a skill. Call it before acting on a task that names or clearly matches a skill in the session skill catalog.",
@@ -186,34 +127,12 @@ function apply(ctx, config = {}) {
 					content: {
 						type: "string",
 						required: true
-					},
-					revision: {
-						type: "object",
-						additionalProperties: false,
-						properties: {
-							bodySha256: {
-								type: "string",
-								required: true
-							},
-							referenceSetSha256: {
-								type: "string",
-								required: true
-							},
-							buildId: {
-								type: "string",
-								required: true
-							},
-							interfaceVersion: {
-								type: "string",
-								required: true
-							}
-						}
 					}
 				}
 			},
 			render: (_args, value) => [{
 				type: "text",
-				text: value.revision === void 0 ? renderSkillContent(value) : `Loaded product skill "${value.name}" (${revisionLabel(value.revision)}). Its instructions follow in a separate skill snapshot; this result records the load, not a new authorization.`
+				text: renderSkillContent(value)
 			}]
 		},
 		async execute(args, exec) {
@@ -229,10 +148,8 @@ function apply(ctx, config = {}) {
 			const skill = await ctx.skills.get(args.name, lookup);
 			if (!skill) throw new Error(`skill "${args.name}" is unknown or no longer available`);
 			if (!isModelInvocable(skill)) throw new Error(`skill "${args.name}" is not available for model invocation`);
-			if (skill.revision !== void 0) exec.deferContext(skillContext(skill, "tool"));
 			return {
 				name: skill.name,
-				...skill.revision === void 0 ? {} : { revision: skill.revision },
 				provider: skill.provider,
 				...skill.resourceBase !== void 0 ? { resourceBase: { ...skill.resourceBase } } : {},
 				content: skill.content
@@ -264,40 +181,24 @@ function apply(ctx, config = {}) {
 			const skill = await ctx.skills.get(name, lookup);
 			signal.throwIfAborted();
 			if (skill === void 0 || !isUserInvocable(skill)) continue;
-			injections.push(skillContext(skill, "user"));
+			const source = {
+				kind: "skill-invocation",
+				name,
+				form: "instructions"
+			};
+			injections.push(createUserMessage({
+				content: [{
+					type: "text",
+					text: renderSkillContent(skill)
+				}],
+				source
+			}));
 		}
 		if (injections.length === 0) return decision;
 		return {
 			...decision,
 			messages: [...decision.messages, ...injections]
 		};
-	});
-	ctx.on("agent/request", async ({ agent, turn, step, signal }, next) => {
-		const request = await next();
-		signal.throwIfAborted();
-		const admitted = pending.get(agent);
-		if (admitted !== void 0 && (admitted.turn !== turn || admitted.step !== step)) pending.delete(agent);
-		const state = ctx.sessionProjections.stateOf(agent.session, "skillSnapshots");
-		const uncommitted = admitted?.turn === turn && admitted.step === step ? admitted.messages.filter((message) => state.messageSeqs[message.id] === void 0) : [];
-		if (uncommitted.length === 0) pending.delete(agent);
-		await reconcileSkills(ctx, agent, signal, uncommitted, ctx.tools.get(skillTool.name, agent) === skillTool);
-		const history = catalogHistory(ctx, agent);
-		if (history.published && catalogMessage(uncommitted) === void 0) {
-			const snapshot = ctx.tools.get(skillTool.name, agent) === skillTool ? await ctx.skills.snapshot({
-				cwd: agent.session.header.cwd,
-				signal,
-				scope: agent
-			}) : {
-				skills: [],
-				complete: true
-			};
-			signal.throwIfAborted();
-			if (snapshot.complete) {
-				const entries = catalogSourceEntries(snapshot.skills.filter(isModelInvocable), catalogDescriptionMaxLength);
-				if (history.visibleDigest !== digestCatalogEntries(entries)) agent.session.append("user/message", renderCatalogUpdate(entries), { surfaceOp: "append" });
-			}
-		}
-		return request;
 	});
 	ctx.on("agent/pre-step", async ({ agent, signal }, next) => {
 		const decision = await next();
@@ -316,7 +217,7 @@ function apply(ctx, config = {}) {
 		const skills = snapshot.skills.filter(isModelInvocable);
 		const entries = catalogSourceEntries(skills, catalogDescriptionMaxLength);
 		const digest = digestCatalogEntries(entries);
-		const history = catalogHistory(ctx, agent);
+		const history = catalogHistory(agent);
 		const existing = catalogMessage(decision.messages);
 		if (history.visibleDigest === digest) return existing === void 0 ? decision : {
 			...decision,
@@ -332,116 +233,6 @@ function apply(ctx, config = {}) {
 			...decision,
 			messages: existing === void 0 ? [...decision.messages, catalog] : decision.messages.map((message) => message.id === existing.message.id ? catalog : message)
 		};
-	});
-}
-function isSkillSource(value) {
-	return typeof value === "string" && value.length > 0;
-}
-/** Shape checks accept old records; only a current provider can attest revision. */
-function invocationSource(source) {
-	if (typeof source !== "object" || source === null) return false;
-	const value = source;
-	if (value.kind !== "skill-invocation" || value.form !== "instructions" || typeof value.name !== "string" || !isSkillName(value.name)) return false;
-	if (value.snapshot === void 0) return true;
-	if (typeof value.snapshot !== "object" || value.snapshot === null) return false;
-	const snapshot = value.snapshot;
-	return isSkillRevision(snapshot.revision) && typeof snapshot.provider === "string" && isSkillSource(snapshot.source) && (snapshot.path === void 0 || typeof snapshot.path === "string") && (snapshot.trigger === "user" || snapshot.trigger === "tool");
-}
-function revisionLabel(revision) {
-	return `body ${revision.bodySha256}, refs ${revision.referenceSetSha256}, build ${revision.buildId}, interface ${revision.interfaceVersion}`;
-}
-function skillContext(skill, trigger) {
-	const source = {
-		kind: "skill-invocation",
-		name: skill.name,
-		form: "instructions",
-		...skill.revision === void 0 ? {} : { snapshot: {
-			revision: skill.revision,
-			provider: skill.provider,
-			source: skill.source,
-			trigger,
-			...skill.path === void 0 ? {} : { path: skill.path },
-			...skill.resourceBase === void 0 ? {} : { resourceBase: skill.resourceBase }
-		} }
-	};
-	return createUserMessage({
-		content: [{
-			type: "text",
-			text: skill.revision === void 0 ? renderSkillContent(skill) : [`Current product skill snapshot (${revisionLabel(skill.revision)}). Earlier tool results and summaries are historical context, not the current skill contract. This snapshot grants no task authorization.`, renderSkillContent(skill)].join("\n")
-		}],
-		source
-	});
-}
-function retiredContext(message, available) {
-	return createUserMessage({
-		content: [{
-			type: "text",
-			text: available ? "Historical product skill snapshot; use the current skill snapshot. Original messages and authorization remain in the session history." : "Historical product skill snapshot; no trusted current product skill is available in this agent scope. This historical body is not an active skill contract. Original messages and authorization remain in the session history."
-		}],
-		source: message.source
-	});
-}
-function sameContext(left, right) {
-	return JSON.stringify([left.source, left.content]) === JSON.stringify([right.source, right.content]);
-}
-async function reconcileSkills(ctx, agent, signal, uncommitted, toolVisible) {
-	const state = ctx.sessionProjections.stateOf(agent.session, "skillSnapshots");
-	const groups = new Map(Object.entries(state.latest).map(([name, latest]) => [name, {
-		latest,
-		visible: []
-	}]));
-	for (const message of agent.session.deriveMessages()) {
-		if (message.role !== "user" || !invocationSource(message.source)) continue;
-		const group = groups.get(message.source.name);
-		const seq = state.messageSeqs[message.id];
-		if (group !== void 0 && seq !== void 0) group.visible.push({
-			seq: SessionSeq(seq),
-			data: message
-		});
-	}
-	const incoming = uncommitted.filter((message) => invocationSource(message.source));
-	const names = new Set([...groups.keys(), ...incoming.map((message) => message.source.name)]);
-	const replacements = [];
-	const additions = [];
-	for (const name of names) {
-		const group = groups.get(name);
-		const pending = incoming.findLast((message) => message.source.name === name);
-		const source = pending?.source ?? group?.latest.source;
-		const skill = await ctx.skills.get(name, {
-			cwd: agent.session.header.cwd,
-			signal,
-			scope: agent
-		});
-		signal.throwIfAborted();
-		const current = skill?.revision !== void 0 && (source.snapshot?.trigger === "tool" ? toolVisible && isModelInvocable(skill) : isUserInvocable(skill)) ? skillContext(skill, source.snapshot?.trigger ?? "user") : void 0;
-		if (pending !== void 0 && pending.source.snapshot !== void 0 && (current === void 0 || !sameContext(pending, current))) throw new Error(`product skill "${name}" changed after step admission; start a new step to reload its current snapshot`);
-		if (group === void 0) continue;
-		const proven = group.visible.filter((event) => event.data.source.snapshot !== void 0);
-		const anchor = pending === void 0 ? proven.at(-1) : void 0;
-		for (const event of proven) {
-			const message = event === anchor && current !== void 0 ? current : retiredContext(event.data, current !== void 0);
-			if (!sameContext(event.data, message)) replacements.push({
-				event,
-				message
-			});
-		}
-		if (current !== void 0 && pending === void 0 && anchor === void 0) additions.push({
-			message: current,
-			source: SessionSeq(group.latest.seq)
-		});
-	}
-	signal.throwIfAborted();
-	for (const { event, message } of replacements) agent.session.append("user/message", message, {
-		surfaceOp: {
-			op: "replace",
-			startSeq: event.seq,
-			endSeq: event.seq
-		},
-		sourceEventSeqs: [event.seq]
-	});
-	for (const { message, source } of additions) agent.session.append("user/message", message, {
-		surfaceOp: "append",
-		sourceEventSeqs: [source]
 	});
 }
 function renderCatalogMessage(entries) {
@@ -500,7 +291,7 @@ function renderCatalogUpdate(entries) {
 * no escapable character.
 */
 function renderCatalogEntries(entries) {
-	return entries.map((entry) => `- \`${entry.name}\`: ${escapeText(entry.description)}${entry.revision === void 0 ? "" : ` [${escapeText(revisionLabel(entry.revision))}]`}`);
+	return entries.map((entry) => `- \`${entry.name}\`: ${escapeText(entry.description)}`);
 }
 /**
 * Catalog identity over the durable entry list rather than the rendered prose.
@@ -508,16 +299,7 @@ function renderCatalogEntries(entries) {
 * written for the model and must not decide whether a republish is needed.
 */
 function digestCatalogEntries(entries) {
-	const canonical = entries.map((entry) => JSON.stringify([
-		entry.name,
-		entry.description,
-		...entry.revision === void 0 ? [] : [
-			entry.provider,
-			entry.source,
-			entry.path,
-			entry.revision
-		]
-	])).join("\n");
+	const canonical = entries.map((entry) => JSON.stringify([entry.name, entry.description])).join("\n");
 	return createHash("sha256").update(canonical).digest("hex");
 }
 /**
@@ -539,35 +321,30 @@ function readCatalogEntries(source) {
 		if (typeof entry !== "object" || entry === null) return void 0;
 		const { name, description } = entry;
 		if (typeof name !== "string" || name === "" || typeof description !== "string") return void 0;
-		const identity = entry;
-		if (identity.revision !== void 0) {
-			if (!isSkillRevision(identity.revision) || typeof identity.provider !== "string" || !isSkillSource(identity.source) || identity.path !== void 0 && typeof identity.path !== "string") return void 0;
-			readable.push({
-				name,
-				description,
-				revision: identity.revision,
-				provider: identity.provider,
-				source: identity.source,
-				...identity.path === void 0 ? {} : { path: identity.path }
-			});
-		} else readable.push({
+		readable.push({
 			name,
 			description
 		});
 	}
 	return readable;
 }
-function catalogHistory(ctx, agent) {
-	const state = ctx.sessionProjections.stateOf(agent.session, "skillSnapshots");
-	for (const message of agent.session.deriveMessages().toReversed()) {
-		if (message.role !== "user" || message.source.kind !== "skill-catalog") continue;
-		const entries = readCatalogEntries(message.source);
-		if (entries !== void 0) return {
-			visibleDigest: digestCatalogEntries(entries),
-			published: state.catalogPublished
+function catalogHistory(agent) {
+	const visible = new Set(agent.session.surface.nodes);
+	let published = false;
+	for (let index = agent.session.seq - 1; index >= 0; index -= 1) {
+		const event = agent.session.eventAt(SessionSeq(index));
+		if (event === void 0) throw new Error(`skill catalog cannot read seq ${String(index)} below the current Session length`);
+		if (event.type !== "user/message" || event.data.source.kind !== "skill-catalog") continue;
+		const entries = readCatalogEntries(event.data.source);
+		if (entries === void 0) continue;
+		const digest = digestCatalogEntries(entries);
+		published = true;
+		if (visible.has(event.seq)) return {
+			visibleDigest: digest,
+			published
 		};
 	}
-	return { published: state.catalogPublished };
+	return { published };
 }
 function catalogMessage(messages) {
 	for (const message of messages) {

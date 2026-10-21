@@ -13,7 +13,7 @@ const required = [
   'core/apps/desktop/src/main.ts', 'core/apps/desktop/scripts/package-target.ts',
   'profile-templates/profile-cordis.patch.yml', 'tools/assemble-resources.mjs',
 ];
-const runtimeIds = ['node-runtime', 'core-dependencies', 'asr-runtime', 'ffmpeg-ffprobe', 'runtime-dependencies'];
+const runtimeIds = ['node-runtime', 'core-dependencies', 'asr-runtime', 'ffmpeg-ffprobe', 'runtime-dependencies', 'character-assets', 'pillow-runtime', 'cover-fonts'];
 const sha = body => createHash('sha256').update(body).digest('hex');
 const regular = name => { try { return lstatSync(name).isFile() && !lstatSync(name).isSymbolicLink(); } catch { return false; } };
 const relativeName = name => typeof name === 'string' && name.length > 0 && !isAbsolute(name)

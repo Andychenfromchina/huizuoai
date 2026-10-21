@@ -24,7 +24,6 @@ const _deepseek_ai_dsh_llm_llm_listConfigurableProviders_result$schema = () => (
   'displayName': z.string(),
   'settingsNs': z.string(),
   'settingsPath': z.array(z.string()),
-  'configurationMode': z.literal("managed").optional(),
   'declared': z.boolean().optional(),
   'error': z.string().optional(),
 })))
@@ -72,7 +71,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-llm#llm/discoverModels:result',
         create: _deepseek_ai_dsh_llm_llm_discoverModels_result$schema,
       },
-      sourceLocation: {"file":"packages/llm/llm/src/index.ts","line":638,"column":9},
+      sourceLocation: {"file":"packages/llm/llm/src/index.ts","line":641,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-llm#llm/listConfigurableProviders',
@@ -87,7 +86,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-llm#llm/listConfigurableProviders:result',
         create: _deepseek_ai_dsh_llm_llm_listConfigurableProviders_result$schema,
       },
-      sourceLocation: {"file":"packages/llm/llm/src/index.ts","line":550,"column":3},
+      sourceLocation: {"file":"packages/llm/llm/src/index.ts","line":553,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-llm#llm/listProviders',
@@ -102,7 +101,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-llm#llm/listProviders:result',
         create: _deepseek_ai_dsh_llm_llm_listProviders_result$schema,
       },
-      sourceLocation: {"file":"packages/llm/llm/src/index.ts","line":478,"column":3},
+      sourceLocation: {"file":"packages/llm/llm/src/index.ts","line":481,"column":3},
     },
   ],
 }

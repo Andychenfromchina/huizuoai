@@ -1,5 +1,5 @@
 let electron = require("electron");
-//#region ../../../../candidate/core/apps/desktop/lib/types/update-dialog.js
+//#region lib/types/update-dialog.js
 /** Main-owned update confirmations; closing or replacing a dialog never grants installation permission. */
 /** Channels available only to the isolated update-dialog document. */
 const UPDATE_DIALOG_IPC = {
@@ -8,7 +8,7 @@ const UPDATE_DIALOG_IPC = {
 	respond: "dsh-update-dialog:respond"
 };
 //#endregion
-//#region ../../../../candidate/core/apps/desktop/lib/types/preload-update-dialog.js
+//#region lib/types/preload-update-dialog.js
 /** Isolated response-only bridge for shell-owned update dialogs. */
 const api = {
 	status: () => electron.ipcRenderer.invoke(UPDATE_DIALOG_IPC.status),

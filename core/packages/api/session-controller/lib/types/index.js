@@ -110,6 +110,7 @@ export { SessionSkillCatalog } from "./skill-catalog.js";
 let SessionController = (() => {
     let _classSuper = TypertRemoteService;
     let _instanceExtraInitializers = [];
+    let _retryFailedTurn_decorators;
     let _list_decorators;
     let _search_decorators;
     let _create_decorators;
@@ -121,7 +122,6 @@ let SessionController = (() => {
     let _workspacePathApplications_decorators;
     let _rename_decorators;
     let _fork_decorators;
-    let _retryFailedTurn_decorators;
     let _prompt_decorators;
     let _attachment_decorators;
     let _updateQueue_decorators;
@@ -133,6 +133,7 @@ let SessionController = (() => {
     return class SessionController extends _classSuper {
         static {
             const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(_classSuper[Symbol.metadata] ?? null) : void 0;
+            _retryFailedTurn_decorators = [Remote('retryFailedTurn')];
             _list_decorators = [Remote('list')];
             _search_decorators = [Remote('search')];
             _create_decorators = [Remote('create')];
@@ -145,7 +146,6 @@ let SessionController = (() => {
             _rename_decorators = [Remote('rename')];
             _fork_decorators = [Remote('fork')];
             _prompt_decorators = [Remote('prompt')];
-            _retryFailedTurn_decorators = [Remote("retryFailedTurn")];
             _attachment_decorators = [Remote('attachment')];
             _updateQueue_decorators = [Remote('updateQueue')];
             _cancel_decorators = [Remote('cancel')];
@@ -153,6 +153,7 @@ let SessionController = (() => {
             _follow_decorators = [Remote({ mode: 'stream' })];
             _projections_decorators = [Remote('projections')];
             _control_decorators = [Remote({ mode: 'stream' })];
+            __esDecorate(this, null, _retryFailedTurn_decorators, { kind: "method", name: "retryFailedTurn", static: false, private: false, access: { has: obj => "retryFailedTurn" in obj, get: obj => obj.retryFailedTurn }, metadata: _metadata }, null, _instanceExtraInitializers);
             __esDecorate(this, null, _list_decorators, { kind: "method", name: "list", static: false, private: false, access: { has: obj => "list" in obj, get: obj => obj.list }, metadata: _metadata }, null, _instanceExtraInitializers);
             __esDecorate(this, null, _search_decorators, { kind: "method", name: "search", static: false, private: false, access: { has: obj => "search" in obj, get: obj => obj.search }, metadata: _metadata }, null, _instanceExtraInitializers);
             __esDecorate(this, null, _create_decorators, { kind: "method", name: "create", static: false, private: false, access: { has: obj => "create" in obj, get: obj => obj.create }, metadata: _metadata }, null, _instanceExtraInitializers);
@@ -165,7 +166,6 @@ let SessionController = (() => {
             __esDecorate(this, null, _rename_decorators, { kind: "method", name: "rename", static: false, private: false, access: { has: obj => "rename" in obj, get: obj => obj.rename }, metadata: _metadata }, null, _instanceExtraInitializers);
             __esDecorate(this, null, _fork_decorators, { kind: "method", name: "fork", static: false, private: false, access: { has: obj => "fork" in obj, get: obj => obj.fork }, metadata: _metadata }, null, _instanceExtraInitializers);
             __esDecorate(this, null, _prompt_decorators, { kind: "method", name: "prompt", static: false, private: false, access: { has: obj => "prompt" in obj, get: obj => obj.prompt }, metadata: _metadata }, null, _instanceExtraInitializers);
-__esDecorate(this, null, _retryFailedTurn_decorators, { kind: "method", name: "retryFailedTurn", static: false, private: false, access: { has: obj => "retryFailedTurn" in obj, get: obj => obj.retryFailedTurn }, metadata: _metadata }, null, _instanceExtraInitializers);
             __esDecorate(this, null, _attachment_decorators, { kind: "method", name: "attachment", static: false, private: false, access: { has: obj => "attachment" in obj, get: obj => obj.attachment }, metadata: _metadata }, null, _instanceExtraInitializers);
             __esDecorate(this, null, _updateQueue_decorators, { kind: "method", name: "updateQueue", static: false, private: false, access: { has: obj => "updateQueue" in obj, get: obj => obj.updateQueue }, metadata: _metadata }, null, _instanceExtraInitializers);
             __esDecorate(this, null, _cancel_decorators, { kind: "method", name: "cancel", static: false, private: false, access: { has: obj => "cancel" in obj, get: obj => obj.cancel }, metadata: _metadata }, null, _instanceExtraInitializers);
@@ -174,6 +174,10 @@ __esDecorate(this, null, _retryFailedTurn_decorators, { kind: "method", name: "r
             __esDecorate(this, null, _projections_decorators, { kind: "method", name: "projections", static: false, private: false, access: { has: obj => "projections" in obj, get: obj => obj.projections }, metadata: _metadata }, null, _instanceExtraInitializers);
             __esDecorate(this, null, _control_decorators, { kind: "method", name: "control", static: false, private: false, access: { has: obj => "control" in obj, get: obj => obj.control }, metadata: _metadata }, null, _instanceExtraInitializers);
             if (_metadata) Object.defineProperty(this, Symbol.metadata, { enumerable: true, configurable: true, writable: true, value: _metadata });
+        }
+        retryFailedTurn(request, signal) {
+            signal.throwIfAborted();
+            return this.commands.retryFailedTurn(request, signal);
         }
         static inject = [
             'agentDefaultModel',
@@ -504,10 +508,6 @@ __esDecorate(this, null, _retryFailedTurn_decorators, { kind: "method", name: "r
          * @param signal - caller cancellation before prompt admission begins.
          * @returns acknowledgement that the Agent accepted the prompt.
          */
-        retryFailedTurn(request, signal) {
-            signal.throwIfAborted();
-            return this.commands.retryFailedTurn(request, signal);
-        }
         prompt(request, signal) {
             signal.throwIfAborted();
             return this.commands.prompt(request);

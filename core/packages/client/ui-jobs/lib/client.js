@@ -8,7 +8,7 @@ window.__ModuleLoader__.load({
 		let react = require("react");
 		let _deepseek_ai_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
 		//#region \0dsh-css:packages/client/ui-jobs/src/client/JobListAction.module.css.mjs
-		const css = ".XbTDdW_root{position:relative}.XbTDdW_trigger{border-radius:var(--dsw-radius-sm);min-height:28px;color:var(--dsw-alias-label-tertiary);cursor:pointer;background:0 0;border:0;align-items:center;gap:3px;padding:3px 2px;font-size:12px;line-height:18px;display:inline-flex}.XbTDdW_trigger:hover,.XbTDdW_trigger:focus-visible{color:var(--dsw-alias-label-secondary)}.XbTDdW_trigger svg{transition:transform .12s}.XbTDdW_triggerOpen{transform:rotate(180deg)}.XbTDdW_triggerDot{flex:none}.XbTDdW_count{margin:0 5px}.XbTDdW_menu{z-index:100;box-sizing:border-box;border-radius:var(--dsw-radius-lg);background:var(--dsw-specific-menu);width:500px;max-width:min(560px,100vw - 32px);max-height:min(480px,100vh - 140px);backdrop-filter:var(--dsw-menu-backdrop-filter);--dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2);--dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l2);--dsw-elevation-stroke-color:var(--dsw-alias-border-l1);box-shadow:var(--dsw-elevation-prominent);border:0;flex-direction:column;gap:1px;margin:0;padding:3px;list-style:none;display:flex;position:absolute;top:calc(100% + 5px);left:0;overflow:auto}.XbTDdW_sectionHeader{border-top:.5px solid var(--dsw-alias-border-l1);color:var(--dsw-alias-label-tertiary);justify-content:space-between;align-items:center;margin:4px 4px 1px;padding:4px 0 3px;font-size:11px;line-height:16px;display:flex}.XbTDdW_sectionHeader:first-child{border-top:0;margin-top:0}.XbTDdW_sectionToggle,.XbTDdW_sectionClear{border-radius:var(--dsw-radius-sm);color:var(--dsw-alias-label-tertiary);cursor:pointer;background:0 0;border:0;align-items:center;gap:3px;padding:2px 4px;font-size:11px;line-height:16px;display:inline-flex}.XbTDdW_sectionToggle:hover,.XbTDdW_sectionToggle:focus-visible,.XbTDdW_sectionClear:hover,.XbTDdW_sectionClear:focus-visible{background:var(--dsw-alias-fill-l1);color:var(--dsw-alias-label-secondary)}.XbTDdW_sectionChevron{transition:transform .12s;transform:rotate(-90deg)}.XbTDdW_sectionChevronOpen{transform:none}.XbTDdW_item{flex-direction:column;display:flex}.XbTDdW_rowLine{align-items:stretch;gap:6px;display:flex}.XbTDdW_rowLineLive{border-radius:var(--dsw-radius-md);background:var(--dsw-alias-fill-l2);padding:4px 8px 4px 2px}.XbTDdW_rowLineLive:hover{background:color-mix(in srgb, var(--dsw-alias-label-primary) 9%, transparent)}.XbTDdW_rowLineLive .XbTDdW_kind{background:var(--dsw-specific-menu)}.XbTDdW_rowLine .XbTDdW_row{flex:1;min-width:0}.XbTDdW_rowLineLive .XbTDdW_row:hover{background:0 0}.XbTDdW_rowLineLive .XbTDdW_row:focus-visible{background:color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent)}.XbTDdW_chevronBox{border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-sm);background:var(--dsw-specific-menu);flex:none;justify-content:center;align-self:center;align-items:center;width:20px;height:20px;display:inline-flex}.XbTDdW_stop{border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-sm);background:var(--dsw-specific-menu);width:20px;height:20px;color:var(--dsw-alias-label-secondary);cursor:pointer;flex:none;justify-content:center;align-self:center;align-items:center;padding:0;display:inline-flex}.XbTDdW_stop:hover,.XbTDdW_stop:focus-visible{border-color:color-mix(in srgb, var(--dsw-alias-state-error-primary) 45%, transparent);color:var(--dsw-alias-state-error-primary)}.XbTDdW_stopArmed,.XbTDdW_stopArmed:hover,.XbTDdW_stopArmed:focus-visible{border-color:color-mix(in srgb, var(--dsw-alias-state-error-primary) 45%, transparent);background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 12%, transparent);width:auto;color:var(--dsw-alias-state-error-primary);gap:4px;padding:0 7px}.XbTDdW_stopLabel{white-space:nowrap;font-size:11px;line-height:18px}.XbTDdW_stopFailed{color:var(--dsw-alias-state-error-primary)}.XbTDdW_row{box-sizing:border-box;border-radius:var(--dsw-radius-sm);width:100%;min-height:28px;color:var(--dsw-alias-label-primary);text-align:left;cursor:pointer;background:0 0;border:0;align-items:center;gap:6px;padding:4px 7px;font-size:12px;line-height:17px;display:flex}.XbTDdW_row:hover,.XbTDdW_row:focus-visible{background:var(--dsw-alias-fill-l1)}.XbTDdW_rowStatic{cursor:default}.XbTDdW_rowStatic:hover{background:0 0}.XbTDdW_rowSettled{color:var(--dsw-alias-label-tertiary)}.XbTDdW_row .XbTDdW_rowDot{flex:none}.XbTDdW_main{flex-direction:column;flex:1;gap:2px;min-width:0;display:flex}.XbTDdW_primary{align-items:baseline;gap:8px;min-width:0;display:flex}.XbTDdW_secondary{align-items:center;gap:6px;min-width:0;display:flex}.XbTDdW_kind{border-radius:var(--dsw-radius-xs);background:var(--dsw-alias-fill-l2);color:var(--dsw-alias-label-secondary);flex:none;padding:0 5px;font-size:10px;line-height:16px}.XbTDdW_label{min-width:0;font-family:var(--dsw-font-mono);white-space:nowrap;text-overflow:ellipsis;flex:1;overflow:hidden}.XbTDdW_status{max-width:60%;color:var(--dsw-alias-label-tertiary);white-space:nowrap;text-overflow:ellipsis;flex:none;font-size:10px;line-height:16px;overflow:hidden}.XbTDdW_duration{color:var(--dsw-alias-label-tertiary);font-variant-numeric:tabular-nums;flex:none;font-size:11px;line-height:18px}.XbTDdW_chevron{color:var(--dsw-alias-label-tertiary);flex:none}.XbTDdW_chevronOpen{transform:rotate(180deg)}.XbTDdW_panel{--dsl-terminal-command-whitespace:pre-wrap;--dsl-terminal-line-whitespace:pre-wrap;--dsl-terminal-output-max-height:288px;margin:0 8px 8px}.XbTDdW_panel [data-terminal]{--dsl-terminal-gutter:12px}.XbTDdW_notice{color:var(--dsw-alias-label-tertiary);margin:0 8px 6px;font-size:11px;line-height:16px}.XbTDdW_noticeError{color:var(--dsw-alias-state-error-primary)}";
+		const css = ".qmrMDq_root{position:relative}.qmrMDq_trigger{border-radius:var(--dsw-radius-sm);min-height:28px;color:var(--dsw-alias-label-tertiary);cursor:pointer;background:0 0;border:0;align-items:center;gap:3px;padding:3px 2px;font-size:12px;line-height:18px;display:inline-flex}.qmrMDq_trigger:hover,.qmrMDq_trigger:focus-visible{color:var(--dsw-alias-label-secondary)}.qmrMDq_trigger svg{transition:transform .12s}.qmrMDq_triggerOpen{transform:rotate(180deg)}.qmrMDq_triggerDot{flex:none}.qmrMDq_count{margin:0 5px}.qmrMDq_menu{z-index:100;box-sizing:border-box;border-radius:var(--dsw-radius-lg);background:var(--dsw-specific-menu);width:500px;max-width:min(560px,100vw - 32px);max-height:min(480px,100vh - 140px);backdrop-filter:var(--dsw-menu-backdrop-filter);--dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2);--dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l2);--dsw-elevation-stroke-color:var(--dsw-alias-border-l1);box-shadow:var(--dsw-elevation-prominent);border:0;flex-direction:column;gap:1px;margin:0;padding:3px;list-style:none;display:flex;position:absolute;top:calc(100% + 5px);left:0;overflow:auto}.qmrMDq_sectionHeader{border-top:.5px solid var(--dsw-alias-border-l1);color:var(--dsw-alias-label-tertiary);justify-content:space-between;align-items:center;margin:4px 4px 1px;padding:4px 0 3px;font-size:11px;line-height:16px;display:flex}.qmrMDq_sectionHeader:first-child{border-top:0;margin-top:0}.qmrMDq_sectionToggle,.qmrMDq_sectionClear{border-radius:var(--dsw-radius-sm);color:var(--dsw-alias-label-tertiary);cursor:pointer;background:0 0;border:0;align-items:center;gap:3px;padding:2px 4px;font-size:11px;line-height:16px;display:inline-flex}.qmrMDq_sectionToggle:hover,.qmrMDq_sectionToggle:focus-visible,.qmrMDq_sectionClear:hover,.qmrMDq_sectionClear:focus-visible{background:var(--dsw-alias-fill-l1);color:var(--dsw-alias-label-secondary)}.qmrMDq_sectionChevron{transition:transform .12s;transform:rotate(-90deg)}.qmrMDq_sectionChevronOpen{transform:none}.qmrMDq_item{flex-direction:column;display:flex}.qmrMDq_rowLine{align-items:stretch;gap:6px;display:flex}.qmrMDq_rowLineLive{border-radius:var(--dsw-radius-md);background:var(--dsw-alias-fill-l2);padding:4px 8px 4px 2px}.qmrMDq_rowLineLive:hover{background:color-mix(in srgb, var(--dsw-alias-label-primary) 9%, transparent)}.qmrMDq_rowLineLive .qmrMDq_kind{background:var(--dsw-specific-menu)}.qmrMDq_rowLine .qmrMDq_row{flex:1;min-width:0}.qmrMDq_rowLineLive .qmrMDq_row:hover{background:0 0}.qmrMDq_rowLineLive .qmrMDq_row:focus-visible{background:color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent)}.qmrMDq_chevronBox{border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-sm);background:var(--dsw-specific-menu);flex:none;justify-content:center;align-self:center;align-items:center;width:20px;height:20px;display:inline-flex}.qmrMDq_stop{border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-sm);background:var(--dsw-specific-menu);width:20px;height:20px;color:var(--dsw-alias-label-secondary);cursor:pointer;flex:none;justify-content:center;align-self:center;align-items:center;padding:0;display:inline-flex}.qmrMDq_stop:hover,.qmrMDq_stop:focus-visible{border-color:color-mix(in srgb, var(--dsw-alias-state-error-primary) 45%, transparent);color:var(--dsw-alias-state-error-primary)}.qmrMDq_stopArmed,.qmrMDq_stopArmed:hover,.qmrMDq_stopArmed:focus-visible{border-color:color-mix(in srgb, var(--dsw-alias-state-error-primary) 45%, transparent);background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 12%, transparent);width:auto;color:var(--dsw-alias-state-error-primary);gap:4px;padding:0 7px}.qmrMDq_stopLabel{white-space:nowrap;font-size:11px;line-height:18px}.qmrMDq_stopFailed{color:var(--dsw-alias-state-error-primary)}.qmrMDq_row{box-sizing:border-box;border-radius:var(--dsw-radius-sm);width:100%;min-height:28px;color:var(--dsw-alias-label-primary);text-align:left;cursor:pointer;background:0 0;border:0;align-items:center;gap:6px;padding:4px 7px;font-size:12px;line-height:17px;display:flex}.qmrMDq_row:hover,.qmrMDq_row:focus-visible{background:var(--dsw-alias-fill-l1)}.qmrMDq_rowStatic{cursor:default}.qmrMDq_rowStatic:hover{background:0 0}.qmrMDq_rowSettled{color:var(--dsw-alias-label-tertiary)}.qmrMDq_row .qmrMDq_rowDot{flex:none}.qmrMDq_main{flex-direction:column;flex:1;gap:2px;min-width:0;display:flex}.qmrMDq_primary{align-items:baseline;gap:8px;min-width:0;display:flex}.qmrMDq_secondary{align-items:center;gap:6px;min-width:0;display:flex}.qmrMDq_kind{border-radius:var(--dsw-radius-xs);background:var(--dsw-alias-fill-l2);color:var(--dsw-alias-label-secondary);flex:none;padding:0 5px;font-size:10px;line-height:16px}.qmrMDq_label{min-width:0;font-family:var(--dsw-font-mono);white-space:nowrap;text-overflow:ellipsis;flex:1;overflow:hidden}.qmrMDq_status{max-width:60%;color:var(--dsw-alias-label-tertiary);white-space:nowrap;text-overflow:ellipsis;flex:none;font-size:10px;line-height:16px;overflow:hidden}.qmrMDq_duration{color:var(--dsw-alias-label-tertiary);font-variant-numeric:tabular-nums;flex:none;font-size:11px;line-height:18px}.qmrMDq_chevron{color:var(--dsw-alias-label-tertiary);flex:none}.qmrMDq_chevronOpen{transform:rotate(180deg)}.qmrMDq_panel{--dsl-terminal-command-whitespace:pre-wrap;--dsl-terminal-line-whitespace:pre-wrap;--dsl-terminal-output-max-height:288px;margin:0 8px 8px}.qmrMDq_panel [data-terminal]{--dsl-terminal-gutter:12px}.qmrMDq_notice{color:var(--dsw-alias-label-tertiary);margin:0 8px 6px;font-size:11px;line-height:16px}.qmrMDq_noticeError{color:var(--dsw-alias-state-error-primary)}";
 		const tagId = "@deepseek-ai/dsh-client-ui-jobs/JobListAction.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId) + "]") === null) {
 			const tag = document.createElement("style");
@@ -18,41 +18,41 @@ window.__ModuleLoader__.load({
 			document.head.appendChild(tag);
 		}
 		var JobListAction_module_css_default = {
-			"chevron": "XbTDdW_chevron",
-			"chevronBox": "XbTDdW_chevronBox",
-			"chevronOpen": "XbTDdW_chevronOpen",
-			"count": "XbTDdW_count",
-			"duration": "XbTDdW_duration",
-			"item": "XbTDdW_item",
-			"kind": "XbTDdW_kind",
-			"label": "XbTDdW_label",
-			"main": "XbTDdW_main",
-			"menu": "XbTDdW_menu",
-			"notice": "XbTDdW_notice",
-			"noticeError": "XbTDdW_noticeError",
-			"panel": "XbTDdW_panel",
-			"primary": "XbTDdW_primary",
-			"root": "XbTDdW_root",
-			"row": "XbTDdW_row",
-			"rowDot": "XbTDdW_rowDot",
-			"rowLine": "XbTDdW_rowLine",
-			"rowLineLive": "XbTDdW_rowLineLive",
-			"rowSettled": "XbTDdW_rowSettled",
-			"rowStatic": "XbTDdW_rowStatic",
-			"secondary": "XbTDdW_secondary",
-			"sectionChevron": "XbTDdW_sectionChevron",
-			"sectionChevronOpen": "XbTDdW_sectionChevronOpen",
-			"sectionClear": "XbTDdW_sectionClear",
-			"sectionHeader": "XbTDdW_sectionHeader",
-			"sectionToggle": "XbTDdW_sectionToggle",
-			"status": "XbTDdW_status",
-			"stop": "XbTDdW_stop",
-			"stopArmed": "XbTDdW_stopArmed",
-			"stopFailed": "XbTDdW_stopFailed",
-			"stopLabel": "XbTDdW_stopLabel",
-			"trigger": "XbTDdW_trigger",
-			"triggerDot": "XbTDdW_triggerDot",
-			"triggerOpen": "XbTDdW_triggerOpen"
+			"chevron": "qmrMDq_chevron",
+			"chevronBox": "qmrMDq_chevronBox",
+			"chevronOpen": "qmrMDq_chevronOpen",
+			"count": "qmrMDq_count",
+			"duration": "qmrMDq_duration",
+			"item": "qmrMDq_item",
+			"kind": "qmrMDq_kind",
+			"label": "qmrMDq_label",
+			"main": "qmrMDq_main",
+			"menu": "qmrMDq_menu",
+			"notice": "qmrMDq_notice",
+			"noticeError": "qmrMDq_noticeError",
+			"panel": "qmrMDq_panel",
+			"primary": "qmrMDq_primary",
+			"root": "qmrMDq_root",
+			"row": "qmrMDq_row",
+			"rowDot": "qmrMDq_rowDot",
+			"rowLine": "qmrMDq_rowLine",
+			"rowLineLive": "qmrMDq_rowLineLive",
+			"rowSettled": "qmrMDq_rowSettled",
+			"rowStatic": "qmrMDq_rowStatic",
+			"secondary": "qmrMDq_secondary",
+			"sectionChevron": "qmrMDq_sectionChevron",
+			"sectionChevronOpen": "qmrMDq_sectionChevronOpen",
+			"sectionClear": "qmrMDq_sectionClear",
+			"sectionHeader": "qmrMDq_sectionHeader",
+			"sectionToggle": "qmrMDq_sectionToggle",
+			"status": "qmrMDq_status",
+			"stop": "qmrMDq_stop",
+			"stopArmed": "qmrMDq_stopArmed",
+			"stopFailed": "qmrMDq_stopFailed",
+			"stopLabel": "qmrMDq_stopLabel",
+			"trigger": "qmrMDq_trigger",
+			"triggerDot": "qmrMDq_triggerDot",
+			"triggerOpen": "qmrMDq_triggerOpen"
 		};
 		//#endregion
 		//#region lib/types/client/JobListAction.js

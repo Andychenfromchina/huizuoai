@@ -23,6 +23,15 @@ import type { ToolDefinition, ToolExecution, ToolExecutionResult } from '@deepse
 import { assertSupportedJsonSchema } from '@deepseek-ai/dsh-tools'
 import type { JsonSchemaNode } from '@deepseek-ai/dsh-tools'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
+import type { McpConnectionStatus } from '@deepseek-ai/dsh-mcp-resources'
+
+type CallErrorCode = NonNullable<McpConnectionStatus['lastCall']>['errorCode']
+
+/** Exact upstream identities retained at discovery; public names are never parsed. */
+export interface McpToolIdentity {
+  readonly publicName: string
+  readonly toolName: string
+}
 
 /** Resolved options relevant to tool bridging. */
 export interface ToolBridgeOptions {
@@ -30,6 +39,13 @@ export interface ToolBridgeOptions {
   registrationFailure: 'contain' | 'throw'
   serverName: string
   toolCallTimeoutMs: number
+  /** Null distinguishes a contained registration failure from a successful empty list. */
+  syncCompleted?(tools: readonly McpToolIdentity[] | null): void
+  /** Observations only; ToolRuntime's final result remains authoritative. */
+  callStarted?(execution: ToolExecution): void
+  callFailed?(execution: ToolExecution, code: CallErrorCode): void
+  /** Connection-owned policy reference survives service removal for queued calls. */
+  callAllowed?(execution: ToolExecution, toolName: string): boolean
 }
 
 /** State for one sync generation: the current set of disposers keyed by public name. */
@@ -118,6 +134,7 @@ export async function syncTools(
 ): Promise<ToolDisposers> {
   // Phase 1: fetch and build the next generation without touching the registry.
   const definitions = new Map<string, ToolDefinition>()
+  const identities: McpToolIdentity[] = []
   const response = client.getServerCapabilities()?.tools === undefined
     ? { tools: [] }
     : await client.listTools(undefined, { cacheMode: 'refresh' })
@@ -128,6 +145,7 @@ export async function syncTools(
         `mcp-client(${opts.serverName}): server listed tool "${tool.name}" more than once — invalid tool list`,
       )
     }
+    identities.push({ publicName, toolName: tool.name })
     definitions.set(publicName, createMcpToolDefinition(ctx, {
       name: publicName,
       rawName: tool.name,
@@ -135,10 +153,31 @@ export async function syncTools(
       inputSchema: tool.inputSchema,
       outputSchema: tool.outputSchema,
       taskRequired: tool.execution?.taskSupport === 'required',
-      call: (args, execution) => client.callTool(
-        { name: tool.name, arguments: args },
-        { signal: execution.signal, timeout: opts.toolCallTimeoutMs, toolDefinition: tool },
-      ),
+      ...opts.callFailed === undefined ? {} : { callFailed: opts.callFailed },
+      async call(args, execution) {
+        const allowed = opts.callAllowed?.(execution, tool.name)
+          ?? ctx.get('mcpResources')?.canCall(execution.agent, opts.serverName, tool.name)
+        if (allowed === false) {
+          throw new Error('MCP tool call is not permitted')
+        }
+        opts.callStarted?.(execution)
+        try {
+          return await client.callTool(
+            { name: tool.name, arguments: args },
+            { signal: execution.signal, timeout: opts.toolCallTimeoutMs, toolDefinition: tool },
+          )
+        } catch (error) {
+          // SDK cancellation can share REQUEST_TIMEOUT with a real deadline.
+          // Read the fused dispatch signal now, before ToolRuntime restores it.
+          const code: unknown = error !== null && typeof error === 'object'
+            ? Object.getOwnPropertyDescriptor(error, 'code')?.value : undefined
+          opts.callFailed?.(execution, execution.signal.aborted ? 'CANCELLED'
+            : code === 'REQUEST_TIMEOUT' ? 'TIMEOUT'
+              : code === 'CONNECTION_CLOSED' ? 'CONNECTION_CLOSED'
+                : code === 'INVALID_RESULT' ? 'INVALID_RESULT' : 'CALL_FAILED')
+          throw error
+        }
+      },
     }))
   }
 
@@ -155,9 +194,11 @@ export async function syncTools(
     // sees either the full generation or none of it — never a partial set.
     for (const dispose of disposers.values()) dispose()
     ctx.logger.error(`mcp-client(${opts.serverName}): tool registration failed, no tools registered: ${String(error)}`)
+    opts.syncCompleted?.(null)
     if (opts.registrationFailure === 'throw') throw error
     return new Map()
   }
+  opts.syncCompleted?.(identities)
   return disposers
 }
 
@@ -206,6 +247,8 @@ export interface McpToolDefinitionOptions {
   outputSchema?: unknown
   /** Whether the upstream tool requires the unsupported task execution extension. */
   taskRequired?: boolean
+  /** Classify a rejected MCP result without exposing its contents to status consumers. */
+  callFailed?(execution: ToolExecution, code: CallErrorCode): void
   /**
    * Obtain one raw MCP result from the provider.
    * @param args - model arguments admitted by the ToolRuntime.
@@ -286,6 +329,7 @@ function createExecutor(
     const argsObj = (typeof args === 'object' && args !== null ? args : {}) as Record<string, unknown>
     const parsed = specTypeSchemas.CallToolResult['~standard'].validate(await options.call(argsObj, exec))
     if (parsed.issues !== undefined) {
+      options.callFailed?.(exec, 'INVALID_RESULT')
       throw new Error(`Tool "${rawName}" returned an invalid MCP result: ${parsed.issues.map(issue => issue.message).join('; ')}`)
     }
     const result = parsed.value
@@ -295,6 +339,7 @@ function createExecutor(
 
     // MCP isError → throw so ToolRuntime produces an isError result for the model.
     if (result.isError === true) {
+      options.callFailed?.(exec, 'TOOL_ERROR')
       throw new Error(text)
     }
 

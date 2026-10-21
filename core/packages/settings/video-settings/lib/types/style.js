@@ -1,6 +1,6 @@
 /** Shared Host style validation, classic defaults, immutable edits, and content hashes. */
 import { createHash } from 'node:crypto';
-import { classicEditing, classicGeneration, validateEditing, validateGeneration, patchPreferences } from "./editing.js";
+import { classicEditing, classicGeneration, validateEditing, validateGeneration, patchPreferences } from './editing.js';
 import { SUBTITLE_RATIOS } from "./types.js";
 export const SUBTITLE_CANVASES = Object.freeze({
     '21:9': { width: 2520, height: 1080 }, '16:9': { width: 1920, height: 1080 },
@@ -11,7 +11,7 @@ export const DEFAULT_PLATFORMS = ['wechat_channels', 'douyin', 'kuaishou'];
 /** Shared bounds of the current local renderer, not platform format requirements. */
 export const STYLE_LIMITS = Object.freeze({ canvasMinWidth: 160, canvasMinHeight: 120, canvasSide: 4096, canvasPixels: 16_777_216, fontSizePx: 4096, strokePx: 128, lines: 8, subtitleChars: 120, lineSpacingPx: 1024 });
 function invalid(path, reason) {
-    throw Object.assign(new Error(`${path}: ${reason}`), { code: 'INVALID_STYLE', field: path, expected: reason });
+    throw Object.assign(new Error(`${path}: ${reason}`), { code: 'INVALID_STYLE' });
 }
 function record(value, path) {
     if (value === null || typeof value !== 'object' || Array.isArray(value)
@@ -55,7 +55,7 @@ const textShape = {
 const subtitleShape = {
     enabled: boolean, referenceCanvas: canvasShape, fontId: font, fontSizePx: number(1, STYLE_LIMITS.fontSizePx),
     color, stroke: strokeShape, x: fraction, y: fraction, align: choice('left', 'center', 'right'),
-    maxLines: number(1, STYLE_LIMITS.lines, true), maxCharsPerLine: number(1, STYLE_LIMITS.subtitleChars, true), lineSpacingPx: number(0, STYLE_LIMITS.lineSpacingPx),
+    maxLines: number(1, 2, true), maxCharsPerLine: number(1, STYLE_LIMITS.subtitleChars, true), lineSpacingPx: number(0, STYLE_LIMITS.lineSpacingPx),
     safeLeft: fraction, safeRight: fraction, overflow: choice('warn', 'wrap', 'fit-font'),
 };
 const coverShape = {

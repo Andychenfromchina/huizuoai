@@ -510,7 +510,7 @@ export function GenerationSettings(props: Props) {
       {state.error !== undefined && <p role="alert" className={css.error}>{videoErrorText(state.error)}
         <Button variant="ghost" onClick={() => { void props.refresh() }}>{t('refresh')}</Button></p>}
       {(roleError || uploadError) && <p role="alert" className={css.error}>{t(uploadError ? 'uploadError' : 'rolesUnavailable')}</p>}
-      {plan === undefined ? <p role="status">{t('working')}</p> : <div key={draft!.draftId + ':' + reset}><div className={css.generationWorkspace}>
+      {plan === undefined || draft === undefined ? <p role="status">{t('working')}</p> : <div key={draft.draftId + ':' + reset}><div className={css.generationWorkspace}>
         {view === 'plan' ? <div className={css.card}>
           <ChoiceField label={t('videoModel')} value={plan.provider ? providerKey(plan.provider) : ''} disabled={busy || !inspection}
             options={[{ value: '', label: t('chooseModel'), disabled: true },

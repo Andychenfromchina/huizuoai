@@ -347,7 +347,7 @@ function renderFacts(result: RendererResult, input: RendererInput, artifacts: Ar
       if (target.kind !== 'cover' || target.orientation !== 'horizontal' || !['wechat_channels', 'kuaishou'].includes(target.platform)) fail('INVALID_RENDER_FACTS')
       warning = { code: 'PRODUCIBLE_NOT_USED_BY_CURRENT_UPLOAD', target }
     }
-    if (!warnings.some(item => canonicalJson(item) === canonicalJson(warning))) warnings.push(warning)
+    if (warning && !warnings.some(item => canonicalJson(item) === canonicalJson(warning))) warnings.push(warning)
   }
   // Called only after verifyResult and the persisted snapshot comparison succeed.
   const checks: RenderFacts['checks'] = ['RENDER_BINDING_VERIFIED', 'INPUT_FILES_VERIFIED', 'RENDER_REQUEST_FILE_VERIFIED', 'ARTIFACT_FILES_VERIFIED']
@@ -1992,8 +1992,10 @@ export class VideoSettingsEngine {
       expectedIndices = expectedIndices.filter(index => (originalWords[index]!.start as number) >= start && (originalWords[index]!.end as number) <= end)
     }
     if (input.editing?.selection) {
-      const frames = input.snapshot.ingest?.normalization.receipt.workingClockEvidence.frameCount
-      if (!Number.isSafeInteger(frames) || !frames) fail('INVALID_RENDER_FACTS')
+      const receipt = input.snapshot.ingest?.normalization.receipt
+      const clockEvidence = object(receipt) ? receipt.workingClockEvidence : undefined
+      const frames = object(clockEvidence) ? clockEvidence.frameCount : undefined
+      if (typeof frames !== 'number' || !Number.isSafeInteger(frames) || frames <= 0) fail('INVALID_RENDER_FACTS')
       const selected = editingSelectionFrames(input.editing.selection, fps, input.clip ? Math.ceil(input.clip.startSeconds * fps - 1e-8) : 0, input.clip ? Math.floor(input.clip.endSeconds * fps + 1e-8) : frames)
       const speech = input.editing.selection.mode === 'keep-words' ? input.editing.selection.ranges.map(r => [r.startSeconds,r.endSeconds]) : selected.map(([a,b]) => [a!/fps,b!/fps])
       if(input.editing.selection.mode === 'keep-words' && originalWords.some(w => speech.some(([a,b]) => [a!,b!].some(time => (w.start as number) < time && time < (w.end as number)))))fail('INVALID_RENDER_FACTS')
@@ -2796,6 +2798,7 @@ export class VideoSettingsEngine {
     if (request.targets.some(target => target.kind === 'generation')) fail('GENERATION_INSPECT_ONLY')
     if (!this.bindings.reserveExecution || !this.bindings.ingestExecution) fail('EXECUTION_RESERVATION_UNAVAILABLE')
     if (!safeText(request.operationId)) fail('OPERATION_ID_REQUIRED')
+    const operationId = request.operationId
     if(request.dialogueReview!==undefined&&(request.dialogueReview!==true||!request.selectionGoal||!request.targets.some(t=>t.kind==='subtitle')))fail('DIALOGUE_REVIEW_REQUIRED')
     if(request.selectionGoal!==undefined&&(!safeText(request.selectionGoal,4096)||!request.selectionGoal.trim()))fail('INVALID_REQUEST')
     const renderSource = request.source ?? (trusted?.source ? { path: trusted.source.path, sha256: trusted.source.sha256 } : undefined)
@@ -2803,7 +2806,7 @@ export class VideoSettingsEngine {
     const {ownerEpoch: _requestOwnerEpoch, ...originalRenderRequest} = request
     const renderRequestDigest = styleSha256({request: originalRenderRequest, workActionRequest: trusted?.workActionRequest ?? null})
     // Query the already reserved operation before ingest or ASR can start again.
-    const previousExecution = await this.bindings.lookupExecution?.({task: request.task, operationId: request.operationId, renderRequestDigest}, id.captured, caller, signal)
+    const previousExecution = await this.bindings.lookupExecution?.({task: request.task, operationId: operationId, renderRequestDigest}, id.captured, caller, signal)
     id.check(); signal.throwIfAborted()
     if (previousExecution) {
       if (typeof previousExecution.assertCurrent !== 'function') fail('EXECUTION_BINDING_CHANGED')
@@ -2820,7 +2823,7 @@ export class VideoSettingsEngine {
     if (executionCwd !== undefined && request.outputDirectory === undefined)
       request = { ...request, outputDirectory: join(executionCwd, 'media-output') }
     if (!trusted && !retry && this.bindings.asrPreparation) {
-      const previous = await this.asrRecord({ action: 'read', task: request.task, operationId: request.operationId }, id, caller, signal)
+      const previous = await this.asrRecord({ action: 'read', task: request.task, operationId: operationId }, id, caller, signal)
       if(previous){
         const {ownerEpoch:_owner,...original}=request
         if(request.selectionGoal&&canonicalJson(original)===canonicalJson(previous.selection.request)){
@@ -2835,7 +2838,7 @@ export class VideoSettingsEngine {
     const commitAuthority = authority.guard
     id = authority.id
     if (trusted?.retainInputs) { await trusted.retainInputs(id); id.check() }
-    const migration = !!retry && request.operationId !== retry.operationId
+    const migration = !!retry && operationId !== retry.operationId
     const selected: RenderSelection = retry ? clone(retry.selection.selected) : await this.store.update(id.ownerKey, id.check, async current => {
       const task = trusted ? current.tasks[taskKey(request.task)] ??= { task: clone(request.task), overrides: {}, versions: [] } : await this.task(current, id, request.task, caller)
       if (!this.bindings.reserveExecution && request.redoOfVersion !== undefined && !task.versions.some(item => item.version === request.redoOfVersion)) fail('TASK_VERSION_NOT_FOUND')
@@ -2866,7 +2869,7 @@ export class VideoSettingsEngine {
       selected.content={...selected.content,transcripts:clone(retry.attempts.at(-1)!.result!.content!.transcriptRefs),wav:clone(retry.attempts.at(-1)!.result!.content!.wav)}
       if(retry.selectionPlan.dialogue){
         const {words}=await this.readTranscriptWords(selected.content.transcripts!,selected.content.wav!,path=>readFile(path,{flag:readFlags}),async()=>{id.check();signal.throwIfAborted()})
-        const replacements=compileDialoguePlan(retry.selectionPlan.dialogue,{task:request.task,operationId:request.operationId!,sourceSha256:selected.source.sha256,wavSha256:selected.content.wav!.sha256},words)
+        const replacements=compileDialoguePlan(retry.selectionPlan.dialogue,{task:request.task,operationId:operationId,sourceSha256:selected.source.sha256,wavSha256:selected.content.wav!.sha256},words)
         if(replacements.length)dialogueRevision={originalMaster:{path:selected.source.path,sha256:selected.source.sha256},baseTranscriptRefs:clone(selected.content.transcripts!),replacements}
       }
     }
@@ -2881,8 +2884,10 @@ export class VideoSettingsEngine {
       selected.source = clone(selected.composition?.source ?? selected.ingest?.originalSource ?? selected.source)
       delete selected.ingest; delete selected.composition
       executionAudio(selected.styles)
-      if(selected.editing && !Object.hasOwn(selected.editing.audio,'loudness'))
+      if(selected.editing && !Object.hasOwn(selected.editing.audio,'loudness')) {
+        if (!selected.styles.editing) fail('INVALID_STYLE')
         selected.editing.audio.loudness=clone(selected.styles.editing.audio.loudness!)
+      }
       validateStyles(selected.styles)
       selected.fonts=await this.fonts(selected.styles,request.targets,caps)
     }
@@ -2914,7 +2919,7 @@ export class VideoSettingsEngine {
       if (retry && !migration || trusted || selected.source.kind !== 'video') fail('EDIT_COMPOSITION_INVALID')
       const primarySource = {kind:'video' as const,path:selected.source.path,sha256:selected.source.sha256}
       const primaryInfo = await this.bindings.inspectSource(primarySource,{signal,assertCurrent:checkIngestAccess,...(request.sourceTracks?{sourceTracks:request.sourceTracks}:{})})
-      const primary = await this.bindings.prepareIngest(primarySource,{signal,assertCurrent:checkIngestAccess,operationId:request.operationId+':composition-primary',durationSeconds:primaryInfo!.durationSeconds,...(request.sourceTracks?{sourceTracks:request.sourceTracks}:{})})
+      const primary = await this.bindings.prepareIngest(primarySource,{signal,assertCurrent:checkIngestAccess,operationId:operationId+':composition-primary',durationSeconds:primaryInfo!.durationSeconds,...(request.sourceTracks?{sourceTracks:request.sourceTracks}:{})})
       const clips: MediaComposition['input']['clips'] = []
       for (const clip of request.sourcePlan.clips) {
         const state = await this.store.read(id.ownerKey,id.check)
@@ -2923,18 +2928,18 @@ export class VideoSettingsEngine {
         const pin = {kind:'video' as const,path:source.path,sha256:source.sha256}
         const same = canonicalJson(pin)===canonicalJson(primarySource) && canonicalJson(clip.sourceTracks??null)===canonicalJson(request.sourceTracks??null)
         const info = same ? primaryInfo : await this.bindings.inspectSource(pin,{signal,assertCurrent:checkIngestAccess,...(clip.sourceTracks?{sourceTracks:clip.sourceTracks}:{})})
-        const ingest = same ? primary : await this.bindings.prepareIngest(pin,{signal,assertCurrent:checkIngestAccess,operationId:request.operationId+':composition-clip-'+clips.length,durationSeconds:info!.durationSeconds,...(clip.sourceTracks?{sourceTracks:clip.sourceTracks}:{})})
+        const ingest = same ? primary : await this.bindings.prepareIngest(pin,{signal,assertCurrent:checkIngestAccess,operationId:operationId+':composition-clip-'+clips.length,durationSeconds:info!.durationSeconds,...(clip.sourceTracks?{sourceTracks:clip.sourceTracks}:{})})
         clips.push({source:pin,ingest,startSeconds:clip.startSeconds,endSeconds:clip.endSeconds,...(clip.atSeconds===undefined?{}:{atSeconds:clip.atSeconds})})
       }
       if(request.sourcePlan.mode==='concat'&&canonicalJson(clips[0]?.source)!==canonicalJson(primarySource))fail('EDIT_COMPOSITION_INVALID')
-      selected.composition = await this.bindings.prepareComposition({mode:request.sourcePlan.mode,primary:{source:primarySource,ingest:primary},clips},{signal,assertCurrent:checkIngestAccess,operationId:request.operationId})
+      selected.composition = await this.bindings.prepareComposition({mode:request.sourcePlan.mode,primary:{source:primarySource,ingest:primary},clips},{signal,assertCurrent:checkIngestAccess,operationId:operationId})
       selected.source = clone(selected.composition.output)
     }
     if (selected.composition) await this.bindings.verifyComposition(selected.composition,{signal,assertCurrent:checkIngestAccess})
     const sourceInspection = selected.ingest ? undefined : await this.bindings.inspectSource(selected.source, { signal, assertCurrent: checkIngestAccess, ...(!selected.composition && request.sourceTracks ? {sourceTracks:request.sourceTracks} : {}) })
     if (selected.source.kind === 'video' && request.targets.some(target => target.kind === 'editing' || target.kind === 'subtitle')) {
       if (selected.ingest) await this.bindings.verifyIngest(selected.ingest, { signal, assertCurrent: checkIngestAccess })
-      else selected.ingest = await this.bindings.prepareIngest({kind:'video',path:selected.source.path,sha256:selected.source.sha256}, { signal, assertCurrent: checkIngestAccess, durationSeconds: sourceInspection!.durationSeconds, operationId: selected.composition ? request.operationId+':composition-output' : request.operationId, ...(!selected.composition && request.sourceTracks ? {sourceTracks:request.sourceTracks} : {}) })
+      else selected.ingest = await this.bindings.prepareIngest({kind:'video',path:selected.source.path,sha256:selected.source.sha256}, { signal, assertCurrent: checkIngestAccess, durationSeconds: sourceInspection!.durationSeconds, operationId: selected.composition ? operationId+':composition-output' : operationId, ...(!selected.composition && request.sourceTracks ? {sourceTracks:request.sourceTracks} : {}) })
       selected.source = { ...clone(selected.ingest.workingSource), ...(selected.source.frameSeconds === undefined ? {} : {frameSeconds:selected.source.frameSeconds}) }
       if(selected.composition&&(selected.ingest.clock.frameCount!==selected.composition.plan.frameCount||Math.abs(selected.ingest.clock.durationSeconds-selected.composition.plan.durationSeconds)>.001))fail('EDIT_COMPOSITION_CLOCK_MISMATCH')
     }
@@ -2965,7 +2970,7 @@ export class VideoSettingsEngine {
       const prepared = await this.prepareRenderAsr(request, selection, id, caller, signal, retry, failureObservation)
       selected.content = prepared.content; asr = prepared.review
       if(request.selectionGoal){
-        const record=await this.asrRecord({action:'read',task:request.task,operationId:request.operationId},id,caller,signal)
+        const record=await this.asrRecord({action:'read',task:request.task,operationId:operationId},id,caller,signal)
         if(!record)fail('SELECTION_PREPARATION_UNAVAILABLE')
         const {context}=await this.selectionEvidence(record,id,caller,signal)
         return {action:'selectionPrepared',selection:context}
@@ -3013,7 +3018,7 @@ export class VideoSettingsEngine {
       if (trusted) await trusted.assertCurrent()
       await assertInheritance()
       reservation = await this.bindings.reserveExecution({
-        task: request.task, operationId: request.operationId, kind: request.redoOfVersion === undefined ? 'make' : 'repair',
+        task: request.task, operationId: operationId, kind: request.redoOfVersion === undefined ? 'make' : 'repair',
         ...(request.redoOfVersion === undefined ? {} : { baseVersion: request.redoOfVersion }),
         title: request.content.title || request.task.taskId, requestDigest,
         identities: { ...(selected.fontFallbacks?{fontFallbacks:clone(selected.fontFallbacks)}:{}), ...(executionCwd === undefined ? {} : { executionCwd }), rendererIdentity: clone(caps.rendererIdentity) as unknown as import('./types.ts').JsonValue, renderRequestDigest, inputAuthorityRevision: commitAuthority.revision, inputUploadBindings: commitAuthority.uploadBindings, inputAuthorityDependencies: commitAuthority.dependencies,
@@ -3022,7 +3027,7 @@ export class VideoSettingsEngine {
       if (trusted) await trusted.assertCurrent()
       await assertInheritance()
       if (reservation.replayed) {
-        const previous = await this.bindings.lookupExecution?.({task: request.task, operationId: request.operationId, renderRequestDigest}, id.captured, caller, signal)
+        const previous = await this.bindings.lookupExecution?.({task: request.task, operationId: operationId, renderRequestDigest}, id.captured, caller, signal)
         if (!previous || typeof previous.assertCurrent !== 'function' || previous.requestDigest !== requestDigest || previous.reservation.workId !== reservation.workId
           || previous.reservation.version !== reservation.version || previous.reservation.operationId !== reservation.operationId
           || previous.reservation.reservationId !== reservation.reservationId) fail('EXECUTION_BINDING_CHANGED')
@@ -3030,7 +3035,7 @@ export class VideoSettingsEngine {
         return await this.recoverPublication(request, previous.reservation, requestDigest, asr, id, caller, signal, trusted, check, previous.inputAuthorityRevision, previous.inputUploadBindings, previous.inputAuthorityDependencies)
       }
       version = reservation.version
-      if (!Number.isSafeInteger(version) || version < 1 || reservation.operationId !== request.operationId) fail('INVALID_RESERVATION')
+      if (!Number.isSafeInteger(version) || version < 1 || reservation.operationId !== operationId) fail('INVALID_RESERVATION')
       await ingest('started', {})
       id.check(); signal.throwIfAborted()
       if (this.owned(id, request.task.sessionId).cwd !== session.cwd) fail('TASK_NOT_OWNED')

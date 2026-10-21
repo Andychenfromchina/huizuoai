@@ -1,3 +1,4 @@
+import { launchEnvironmentOf } from '@deepseek-ai/dsh-launch-environment';
 import { assertUsableApiKey, LlmError, resolveImageAttachmentAccess } from '@deepseek-ai/dsh-llm';
 import { deepEqualJson } from '@deepseek-ai/dsh-util-values';
 import { PiAiAdapter } from "./adapter.js";
@@ -105,12 +106,13 @@ export function apply(ctx, config) {
         const credentials = ctx.get('credentials');
         const hit = credentials !== undefined
             ? (await credentials.resolve(ref))?.value
-            : undefined;
+            // Without the seam the environment is the whole credential plane.
+            : launchEnvironmentOf(ctx).get(ref)?.value;
         if (hit !== undefined && hit.length > 0)
             return assertUsableApiKey(hit, 'llm-pi-ai', ref);
         throw new LlmError(`llm-pi-ai: no credential for provider route "${provider}"; its profile resolves ${ref}, which is not`
-            + ` set — store ${ref} through the member-authorized secure credentials service,`
-            + ' then query the original credential write operation', 'MISSING_CREDENTIAL');
+            + ` set — store ${ref} through the credentials service (the web Models page writes it) or export it,`
+            + ' and remove apiKeyEnv only if this provider should authenticate from pi-ai\'s own environment discovery', 'MISSING_CREDENTIAL');
     };
     // One store and one ambient context for the whole plugin instance: both read
     // through `ctx` per call, so they stay correct across the collection rebuilds

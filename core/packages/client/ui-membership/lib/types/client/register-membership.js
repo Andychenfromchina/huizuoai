@@ -12,7 +12,13 @@ import { MemberReads } from "./member-reads.js";
 export function registerMembershipSlots(ctx) {
     // Share the root view-store between the account menu and member center.
     const connection = ctx.get('connection');
-    const display = new MembershipSessionDisplay(ctx);
+    const display = new MembershipSessionDisplay(ctx, (previousOwner, nextOwner) => {
+        const workspace = ctx.get('uiWorkspace');
+        if (!workspace)
+            return false;
+        return workspace.rebindOwner(previousOwner, nextOwner);
+    });
+    ctx.provide('modelDirectoryAccess', display.directoryAccess);
     ctx.inject(['workspaces', 'sessions'], scoped => {
         scoped.effect(() => {
             const synchronize = () => {
@@ -28,11 +34,22 @@ export function registerMembershipSlots(ctx) {
     ctx.inject(['uiWorkspace'], scoped => {
         scoped.effect(() => scoped.uiWorkspace.registerDirectoryAccess(display.directoryAccess), 'membership: directory access');
     });
+    ctx.inject(['modelDirectories'], scoped => {
+        scoped.effect(() => {
+            const synchronize = () => {
+                const { allowed, ownerKey, generation } = display.directoryAccess.getSnapshot();
+                scoped.modelDirectories.setReadAccess(allowed, ownerKey, generation);
+            };
+            const unsubscribe = display.directoryAccess.subscribe(synchronize);
+            synchronize();
+            return () => { unsubscribe(); scoped.modelDirectories.setReadAccess(false, null, 'disposed'); };
+        }, 'membership: verified model access');
+    });
     const reads = new MemberReads(ctx, display);
     const readActions = { enter: reads.enter.bind(reads), loadLedger: reads.loadLedger.bind(reads), nextPage: reads.nextPage.bind(reads), selectDetail: reads.selectDetail.bind(reads), closeDetail: reads.closeDetail.bind(reads), loadNotifications: reads.loadNotifications.bind(reads), refreshTurn: reads.refreshTurn.bind(reads), loadTurnRequest: reads.loadTurnRequest.bind(reads), nextTurnPage: reads.nextTurnPage.bind(reads), closeTurn: reads.closeTurn.bind(reads) };
     const memberActions = { recoverUsage: display.recoverUsage.bind(display), checkConnection: (memberId, revision) => ctx.remote.membership.checkConnection(memberId, revision), recheck: display.recheck.bind(display), cancelLogin: display.cancelLogin.bind(display), loginPassword: display.loginPassword.bind(display), requestSms: display.requestSms.bind(display), login: display.login.bind(display), refresh: display.refresh.bind(display), logout: display.logout.bind(display) };
     ctx.effect(() => {
-        const disposeEvent = ctx.remote.$on('membership-session/display-updated', event => display.changed(event.revision));
+        const disposeEvent = ctx.remote.$on('membership-session/display-updated', event => display.changed(event.revision, event));
         const disposeReset = ctx.on('connection/reset', () => display.reset());
         const disposeConnection = connection.state.subscribe(() => { if (connection.state.getSnapshot() !== 'connected')
             display.disconnect(); });
@@ -72,8 +89,18 @@ export function registerMembershipSlots(ctx) {
     ctx.slots.inject('sidebar.account', () => ctx.slots.register({
         name: 'sidebar.account', locale: 'membership', store,
         // The framework binds one safe Host projection to both account and main entries.
-        inject: () => ({ hooks: { membership: display.source }, memberActions, openPanel: () => { const navigation = ctx.layout.beginNavigation(); if (navigation === null)
-                return; reads.closeTurn(); ctx.layout.selectPanel(memberPanelId, navigation); } }),
+        inject: () => ({
+            hooks: { membership: display.source }, memberActions,
+            openPanel: page => {
+                const navigation = ctx.layout.beginNavigation();
+                if (navigation === null)
+                    return false;
+                reads.closeTurn();
+                instance.actions.open(page, display.source.getSnapshot().display.identity?.memberId ?? null);
+                return ctx.layout.selectPanel(memberPanelId, navigation);
+            },
+            openBusinessPanel: id => ctx.layout.selectPanel(id),
+        }),
     }, MemberAccount));
     ctx.slots.inject('main', () => ctx.slots.register({
         name: 'main', key: 'membership', locale: 'membership', store,

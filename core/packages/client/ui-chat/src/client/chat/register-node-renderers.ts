@@ -56,7 +56,21 @@ export function registerChatNodeRenderers(
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
     { name: 'conversation.chat.node', key: 'model-retry', locale: NS }, RetryNodeView))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
-    { name: 'conversation.chat.node', key: 'turn-error', locale: NS }, TurnErrorNodeView))
+    { name: 'conversation.chat.node', key: 'turn-error', locale: NS,
+      inject: sessionId => {
+        const binding = ctx.sessions.binding(sessionId)
+        if (!binding) throw new Error('TERMINAL_RETRY_CONTEXT_CHANGED')
+        const source = binding.eventSource
+        return {
+          retryEvents: { subscribe: (listener: () => void) => source.subscribe(listener), getSnapshot: () => source.getSnapshot() },
+          retryFailedTurn: async request => {
+            const result = await ctx.remote.session.retryFailedTurn({ sessionId, ...request })
+            if (!result.ok) throw result.error
+            return result.value
+          },
+        }
+      },
+    }, TurnErrorNodeView))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
     { name: 'conversation.chat.node', key: 'turn-max-tokens', locale: NS }, TurnMaxTokensNodeView))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(

@@ -15,7 +15,7 @@
  * permission decision stays visible at every call site.
  */
 export interface WriteFileAtomicOptions {
-    /** Synchronously throw to stop replacement; checked before every rename attempt, including retries. */
+    /** Trusted caller lifetime, checked immediately before every rename attempt. */
     assertCurrent?: () => void;
     /**
      * Permission bits stamped on the fresh temp inode and carried through the

@@ -1,0 +1,1 @@
+{"version":3,"file":"index.d.ts","sourceRoot":"","sources":["../../../src/client/index.ts"],"names":[],"mappings":"AAAA,uFAAuF;AACvF,OAAO,KAAK,EAAE,OAAO,EAAE,MAAM,qBAAqB,CAAA;AAqBlD,OAAO,QAAQ,gDAAgD,CAAC;IAC9D,UAAU,yBAAyB;QAAG,aAAa,EAAE,OAAO,CAAA;KAAE;CAC/D;AAED,wFAAwF;AACxF,eAAO,MAAM,MAAM,UAA2G,CAAA;AAE9H,yFAAyF;AACzF,wBAAgB,KAAK,CAAC,GAAG,EAAE,OAAO,GAAG,IAAI,CAkaxC"}

@@ -215,6 +215,8 @@ export interface SampleInfo {
     provenance: string;
 }
 export interface ArtifactFile {
+    /** Existing single-final renderer contract. */
+    renderGraphVersion?: 1;
     /** Relative to the Host-owned output root; not a browser URL. */
     path: string;
     sha256: string;
@@ -472,7 +474,8 @@ export interface RenderReceipt {
 }
 export type RenderFactCheck = 'RENDER_BINDING_VERIFIED' | 'INPUT_FILES_VERIFIED' | 'RENDER_REQUEST_FILE_VERIFIED' | 'ARTIFACT_FILES_VERIFIED' | 'PREVIEW_PARENTS_VERIFIED' | 'SNAPSHOT_FILE_VERIFIED';
 export interface RenderWarning {
-    code: 'ASR_ACCURACY_UNVERIFIED' | 'BROWSER_PREVIEW_AUDIO_AAC_FORMAL_MASTER_PCM16' | 'PREVIEW_AUDIO_REENCODED_AAC_FORMAL_AUDIO_UNCHANGED' | 'SYNTHETIC_PREVIEW_NOT_ASR' | 'PRODUCIBLE_NOT_USED_BY_CURRENT_UPLOAD' | 'LOW_OR_MISSING_WORD_CONFIDENCE';
+    code: 'ASR_ACCURACY_UNVERIFIED' | 'BROWSER_PREVIEW_AUDIO_AAC_FORMAL_MASTER_PCM16' | 'PREVIEW_AUDIO_REENCODED_AAC_FORMAL_AUDIO_UNCHANGED' | 'SYNTHETIC_PREVIEW_NOT_ASR' | 'PRODUCIBLE_NOT_USED_BY_CURRENT_UPLOAD' | 'LOW_OR_MISSING_WORD_CONFIDENCE' | 'BLACK_SPAN' | 'FIRST_FRAME_BLACK' | 'SILENCE_SPAN' | 'CLIPPED_PCM_SAMPLES' | 'LOUDNESS_TARGET_MISSED';
+    message?: string;
     target?: Target;
 }
 export interface RenderFacts {
@@ -1111,6 +1114,8 @@ export interface SubtitleRevision {
     }[];
 }
 export interface EditingEvidence {
+    /** Worker evidence is checked before being projected into render facts. */
+    qc?: JsonValue;
     pauseReducedSeconds?: number;
     clip?: {
         requested: Clip | null;

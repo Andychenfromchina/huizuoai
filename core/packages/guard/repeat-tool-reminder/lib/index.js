@@ -521,6 +521,36 @@ function harnessErrorCode(error) {
 	return error instanceof HarnessError ? error.code : "UNKNOWN";
 }
 //#endregion
+//#region ../../llm/llm/src/request-trace.ts
+const collectors = /* @__PURE__ */ new WeakMap();
+function current(options) {
+	const collector = collectors.get(options);
+	return collector?.active ? collector : void 0;
+}
+/**
+* Carry identity only across an LlmRuntime-owned projection, never arbitrary middleware copies.
+* @param from - exact originating request.
+* @param to - exact projected request passed to the bound adapter.
+*/
+function carryRequestTrace(from, to) {
+	const collector = current(from);
+	if (collector === void 0 || from === to) return;
+	if (current(to) !== void 0 && current(to) !== collector) throw new Error("request trace projection identity conflict");
+	collectors.set(to, collector);
+}
+/** Record an actual adapter invocation; this does not imply generator consumption or network I/O.
+* @param options - exact post-projection request being dispatched.
+*/
+function recordAdapterDispatch(options) {
+	const collector = current(options);
+	if (collector === void 0) return;
+	collector.trace.adapterDispatch ??= {
+		time: Date.now(),
+		provider: options.provider,
+		model: options.model
+	};
+}
+//#endregion
 //#region ../../llm/llm/src/content.ts
 function quoted(value) {
 	return JSON.stringify(value);
@@ -1368,7 +1398,10 @@ var LlmError = class extends HarnessError {
 					};
 					if (Object.isFrozen(resolvedOptions)) deepFreeze(projectedOptions);
 				}
-				iterator = dispatch(this.forAdapter(projectedOptions, adapter))[Symbol.asyncIterator]();
+				const adapterOptions = this.forAdapter(projectedOptions, adapter);
+				carryRequestTrace(options, adapterOptions);
+				recordAdapterDispatch(adapterOptions);
+				iterator = dispatch(adapterOptions)[Symbol.asyncIterator]();
 			} catch (error) {
 				yield adapterFailureChunk(error, options.signal);
 				return;

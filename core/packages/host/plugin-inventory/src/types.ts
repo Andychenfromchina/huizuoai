@@ -1,5 +1,6 @@
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type { PluginLocalizedMeta } from '@deepseek-ai/dsh-package-manifest'
+import type { McpConnectionStatus } from '@deepseek-ai/dsh-mcp-resources/status'
 
 /** Stable Loader-tree identity of one configured plugin entry. */
 export type PluginEntryId = Branded<'PluginEntryId'>
@@ -62,11 +63,38 @@ export interface AgentPresetPluginGroup {
   readonly rows: readonly AgentPresetPluginRow[]
 }
 
+/** One official MCP client entry configured in the current Host Loader. */
+export interface McpServerInventoryEntry {
+  readonly entryId: PluginEntryId
+  /** Null when the raw configuration does not contain a valid literal name. */
+  readonly serverName: string | null
+  /** Null when the raw configuration does not select a known literal transport. */
+  readonly transport: 'stdio' | 'streamable-http' | null
+  readonly enabled: boolean
+  readonly fiberPhase: PluginFiberPhase
+  /** Null unless active with a status provider in this entry's exact scope. */
+  readonly status: McpConnectionStatus | null
+}
+
+/** Read-time MCP observations; an empty server list is an observed empty Host Loader. */
+export interface McpInventorySnapshot {
+  readonly supported: true
+  /** Uninstantiated agent-preset compositions are outside this enumeration. */
+  readonly scope: 'host-loader'
+  /** Epoch milliseconds when this inventory read began, not a configuration timestamp. */
+  readonly observedAt: number
+  /** Service presence alone does not establish a connection to any server. */
+  readonly resourceServiceAvailable: boolean
+  readonly servers: readonly McpServerInventoryEntry[]
+}
+
 /** Point-in-time inventory returned by the plugin inventory Remote. */
 export interface PluginInventorySnapshot {
   /** Whether this Host exposes persistent current-profile management. */
   readonly managementAvailable?: boolean
   readonly entries: readonly PluginInventoryEntry[]
+  /** Absent on Hosts that do not provide MCP observations, rather than an empty list. */
+  readonly mcp?: McpInventorySnapshot
   /**
    * Per-preset compositions, present only when an agent-preset roster is
    * composed in this deployment.

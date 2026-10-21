@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "baseline": "b84",
   "digestAlgorithm": "gate-harness treeSha256: sorted relative path + NUL + file SHA256 or link:target + LF; modes excluded",
-  "status": "FIVE_RUNTIME_ARCHIVES_PUBLISHED_PRIVATE_MAPPING_INCOMPLETE",
+  "status": "EIGHT_PRIVATE_ARTIFACTS_VERIFIED_LOCAL_ASSEMBLY_PASS",
   "artifacts": [
     {
       "id": "node-runtime",
@@ -13,7 +13,8 @@
       "archiveSha256": "70ab70fb854120ff311b1167b8f8e3d68951c7db71d08118d67039530eef71e9",
       "url": "https://github.com/Andychenfromchina/huizuo/releases/download/runtime-b84-20261019/b84-node-runtime.tar.gz",
       "archiveBytes": 42897891,
-      "assetId": 655757638
+      "assetId": 655757638,
+      "publicationStatus": "PUBLISHED_PRIVATE_VERIFIED"
     },
     {
       "id": "core-dependencies",
@@ -24,7 +25,8 @@
       "archiveSha256": "db7785267382b9dd5db3d944c8ca013533611b7f5c8ec4666b2011ece82d08b6",
       "url": "https://github.com/Andychenfromchina/huizuo/releases/download/runtime-b84-20261019/b84-core-dependencies.tar.gz",
       "archiveBytes": 102176880,
-      "assetId": 655757637
+      "assetId": 655757637,
+      "publicationStatus": "PUBLISHED_PRIVATE_VERIFIED"
     },
     {
       "id": "asr-runtime",
@@ -35,7 +37,8 @@
       "archiveSha256": "6688d31e8d82ca3cc044fc6be2369af74f7970422dcebc011d3fef874dbdd322",
       "url": "https://github.com/Andychenfromchina/huizuo/releases/download/runtime-b84-20261019/b84-asr-runtime.tar.gz",
       "archiveBytes": 577967502,
-      "assetId": 655757650
+      "assetId": 655757650,
+      "publicationStatus": "PUBLISHED_PRIVATE_VERIFIED"
     },
     {
       "id": "ffmpeg-ffprobe",
@@ -46,7 +49,8 @@
       "archiveSha256": "ef3fc96f4541f111bbe66d7b8caa1feff973d72c7b1be81d9cd9dbc040e89224",
       "url": "https://github.com/Andychenfromchina/huizuo/releases/download/runtime-b84-20261019/b84-ffmpeg-ffprobe.tar.gz",
       "archiveBytes": 7929344,
-      "assetId": 655757652
+      "assetId": 655757652,
+      "publicationStatus": "PUBLISHED_PRIVATE_VERIFIED"
     },
     {
       "id": "runtime-dependencies",
@@ -57,14 +61,47 @@
       "archiveSha256": "2f451d681608e3ef35bc50f1a65ab97856faa05994be2f60e0733cbd04a09e08",
       "url": "https://github.com/Andychenfromchina/huizuo/releases/download/runtime-b84-20261019/b84-runtime-dependencies.tar.gz",
       "archiveBytes": 2763678,
-      "assetId": 655757653
+      "assetId": 655757653,
+      "publicationStatus": "PUBLISHED_PRIVATE_VERIFIED"
+    },
+    {
+      "id": "character-assets",
+      "resourcePath": "baishang-entry/app/input/packages/dsh-character-settings/assets",
+      "treeSha256": "90847ec53505d84c4b801e8dde3a22f57bdb202b6787ce6c73fe346ef7f3f0cd",
+      "entries": 362,
+      "bytes": 32587375,
+      "archiveSha256": "24b960a7ee3877fa02e9cd4fc74cc95d21156088199b75e24ef49dabd8a4d879",
+      "archiveBytes": 27966320,
+      "url": "https://github.com/Andychenfromchina/huizuo/releases/download/runtime-b84-20261019/b84-character-assets.tar.gz",
+      "publicationStatus": "PUBLISHED_PRIVATE_VERIFIED",
+      "assetId": 661112963
+    },
+    {
+      "id": "pillow-runtime",
+      "resourcePath": "baishang-entry/app/input/packages/dsh-local-media-drawing/vendor",
+      "treeSha256": "1644f0dfe620f45d744039a3e6b1f02756b32d8d7619ae71a74187286736b8cc",
+      "entries": 139,
+      "bytes": 13323477,
+      "archiveSha256": "91bd05d3a3ea9bccee47c23e1ecca8afbf5b185411f1938862322dd72a255c38",
+      "archiveBytes": 4711950,
+      "url": "https://github.com/Andychenfromchina/huizuo/releases/download/runtime-b84-20261019/b84-pillow-runtime.tar.gz",
+      "publicationStatus": "PUBLISHED_PRIVATE_VERIFIED",
+      "assetId": 661112980
+    },
+    {
+      "id": "cover-fonts",
+      "resourcePath": "baishang-entry/app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/fonts",
+      "treeSha256": "81e85ca90e522cafbe4629dcb96ad2b4d4ab6121a686bdb185b61458febe806a",
+      "entries": 2,
+      "bytes": 17802409,
+      "archiveSha256": "270785b219835515c2b9d63ccd2c037ec466b8d311331eced6d610cf53b813da",
+      "archiveBytes": 14467873,
+      "url": "https://github.com/Andychenfromchina/huizuo/releases/download/runtime-b84-20261019/b84-cover-fonts.tar.gz",
+      "publicationStatus": "PUBLISHED_PRIVATE_VERIFIED",
+      "assetId": 661112964
     }
   ],
-  "unresolved": [
-    "Nested package dependencies and safe relative links",
-    "Generated UI and desktop shell provenance",
-    "Licensed character assets and test fixtures must be separately reviewed; samples are not uploaded"
-  ],
+  "unresolved": [],
   "release": {
     "id": 417088995,
     "tag": "runtime-b84-20261019",
@@ -73,5 +110,41 @@
     "prerelease": true,
     "applicationRelease": false
   },
-  "extraction": "Archives contain Resources-relative paths. tools/restore_artifacts.py may restore verified inputs into a new directory without executing them. Application execution still requires full assembler dependency and symlink-target closure. Tree digests exclude modes."
+  "extraction": "Archives contain Resources-relative paths. tools/restore_artifacts.py may restore verified inputs into a new directory without executing them. Application execution still requires full assembler dependency and symlink-target closure. Tree digests exclude modes.",
+  "resolvedMappings": [
+    {
+      "previousDetail": "Nested package dependencies and safe relative links",
+      "status": "PASS_INPUT_MAPPING_AND_LOCAL_ASSEMBLY",
+      "evidence": {
+        "mapping": "provenance/resource-layout.json",
+        "sha256": "f26602b77d992138851c642c7bd1cc2af294e15a8f61fa2c92ab1806f1c9a39a",
+        "relativeLinks": 2798,
+        "producer": "tools/assemble-resources.mjs",
+        "tests": "tests/migration/resource-assembly.test.mjs"
+      }
+    },
+    {
+      "previousDetail": "Generated UI and desktop shell provenance",
+      "status": "PASS_INPUT_MAPPING_AND_LOCAL_ASSEMBLY",
+      "evidence": {
+        "shellProducer": "core/apps/desktop/tsdown.config.ts",
+        "clientBuildRecordProducer": "core/scripts/build.ts",
+        "authoredRendererInputs": "provenance/resource-layout.json",
+        "staticInputs": "provenance/static-resource-inputs.json"
+      }
+    },
+    {
+      "previousDetail": "Licensed character assets and test fixtures must be separately reviewed; samples are not uploaded",
+      "status": "PASS_INPUT_MAPPING_AND_LOCAL_ASSEMBLY",
+      "evidence": {
+        "characterAuthorization": "baishang-entry/app/input/packages/dsh-character-settings/assets/builtin/authorization.json",
+        "characterScope": "Existing 200 portraits, 80 audio and 80 paired images only; fixed B84 private runtime input",
+        "pillowLicense": "app/input/packages/dsh-local-media-drawing/vendor/pillow-11.3.0.dist-info/licenses/LICENSE",
+        "fontLicense": "app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/fonts/LICENSE-NotoSansCJK-OFL-1.1.txt",
+        "testFixtures": "Exact repository test inputs excluded by assembler; no samples uploaded",
+        "archiveInputs": "Eight SHA-pinned archives actually restored and tree-verified locally"
+      }
+    }
+  ],
+  "localAssemblyVerification": "provenance/source-build-verification.json"
 }

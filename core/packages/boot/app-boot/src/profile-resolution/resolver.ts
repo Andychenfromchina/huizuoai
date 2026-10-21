@@ -704,10 +704,12 @@ function throwWithoutCjsAnchor(error: unknown, anchor: string): never {
 /**
  * Install one runtime resolution as the interception on Node's default ESM and CommonJS resolvers.
  * @param resolution - complete package table and profile scope.
+ * @param observed - optional observer of successful native ESM resolutions; it does not establish import completion.
  * @returns an interception that publishes a successor or restores the native methods.
  */
 export function installRuntimeInterception(
   resolution: RuntimeResolution,
+  observed?: (specifier: string, parentURL: string | undefined, url: string) => void,
 ): RuntimeInterception {
   const { esm, esmDefaultResolve, esmConditions, cjs, cjsConditions, modern } = internalModules()
   const router = new ResolutionRouter(resolution, directory => cjs._nodeModulePaths(directory))
@@ -765,7 +767,20 @@ export function installRuntimeInterception(
         delegatedEsm = previous
       }
     }
-    return adapted
+    return (request, parent, attributes) => {
+      const result = adapted(request, parent, attributes)
+      if (observed === undefined) return result
+      const publish = (resolved: ResolveResult): ResolveResult => {
+        try {
+          observed(request, parent, resolved.url)
+        } catch (error) {
+          // Diagnostics must not change native module resolution or expose module errors.
+          void error
+        }
+        return resolved
+      }
+      return result instanceof Promise ? result.then(publish) : publish(result)
+    }
   }
 
   let restoreEsm: () => void

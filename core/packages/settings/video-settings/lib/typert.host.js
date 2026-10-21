@@ -7337,7 +7337,7 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-video-settings/types#VideoSettingsResponse',
         create: _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema,
       },
-      sourceLocation: {"file":"packages/settings/video-settings/src/index.ts","line":69,"column":3},
+      sourceLocation: {"file":"packages/settings/video-settings/src/index.ts","line":81,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-video-settings#videoSettings/works',
@@ -7363,1205 +7363,1870 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-video-settings/types#VideoWorksResponse',
         create: _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema,
       },
-      sourceLocation: {"file":"packages/settings/video-settings/src/index.ts","line":112,"column":3},
+      sourceLocation: {"file":"packages/settings/video-settings/src/index.ts","line":135,"column":3},
     },
   ],
   model: {
-  "services": [
-    {
-      "description": "A single member-bound implementation backs settings UI and existing conversations.",
-      "summary": "A single member-bound implementation backs settings UI and existing conversations.",
-      "tags": [],
-      "jsDoc": "/** A single member-bound implementation backs settings UI and existing conversations. */",
-      "key": "videoSettings",
-      "exportName": "VideoSettingsService",
-      "members": [
-        {
-          "kind": "method",
-          "name": "readGenerationPlanImpact",
-          "signature": "readGenerationPlanImpact(configId: string, captured: { accountOwner: unknown; assertCurrent(): void }): ReturnType<VideoSettingsEngine['readGenerationPlanImpact']>",
-          "summary": "Host-only current-member draft impact; no Remote method.",
-          "jsDoc": "/** Host-only current-member draft impact; no Remote method. */"
-        },
-        {
-          "kind": "method",
-          "name": "call",
-          "signature": "@Remote call(request: VideoSettingsRequest, signal: AbortSignal): Promise<VideoSettingsResponse>",
-          "summary": "Execute one current-member operation through the generated Remote namespace.",
-          "jsDoc": "/** Execute one current-member operation through the generated Remote namespace. */"
-        },
-        {
-          "kind": "method",
-          "name": "prepareGeneration",
-          "signature": "prepareGeneration(args: Omit<GenerationPreparationRequest, 'task' | 'operationId'>, exec: ToolExecution, control: { readHuman: () => unknown; rightsRoot?: string }): Promise<JsonValue>",
-          "summary": "Existing Ark tool only: its real execution supplies the human source and call identity.",
-          "jsDoc": "/** Existing Ark tool only: its real execution supplies the human source and call identity. */"
-        },
-        {
-          "kind": "method",
-          "name": "repairWork",
-          "signature": "repairWork(request: Extract<VideoWorkActionRequest, { action: 'repair' | 'reviseSubtitle' }>, bound: BoundVideoExecution, caller: { sessionId: string } | undefined, control: { signal?: AbortSignal; assertCurrent(): Promise<void> }): Promise<RenderReceipt>",
-          "summary": "Work service supplies the stored version and its live grant lease.",
-          "jsDoc": "/** Work service supplies the stored version and its live grant lease. */"
-        },
-        {
-          "kind": "method",
-          "name": "proofreadWork",
-          "signature": "proofreadWork(bound: BoundVideoExecution, caller: { sessionId: string } | undefined, control: { signal?: AbortSignal; assertCurrent(): Promise<void> }): Promise<{ sourceSha256: string; transcriptSha256s: string[]; words: WorkWord[] }>",
-          "summary": "Safe word indices are read from the same stored inputs used by subtitle revision.",
-          "jsDoc": "/** Safe word indices are read from the same stored inputs used by subtitle revision. */"
-        },
-        {
-          "kind": "method",
-          "name": "assertReportSource",
-          "signature": "assertReportSource(...args: Parameters<VideoSettingsEngine['assertReportSource']>): Promise<void>",
-          "summary": "Host-only exact working-source authority; deliberately not a Remote method.",
-          "jsDoc": "/** Host-only exact working-source authority; deliberately not a Remote method. */"
-        },
-        {
-          "kind": "method",
-          "name": "works",
-          "signature": "@Remote works(request: VideoWorksRequest, signal: AbortSignal): Promise<VideoWorksResponse>",
-          "summary": "Library and conversation consumers share the same ledger and authority checks.",
-          "jsDoc": "/** Library and conversation consumers share the same ledger and authority checks. */"
-        }
-      ],
-      "types": [
-        {
-          "name": "AdditionalSubtitleRatio",
-          "declaration": "export type AdditionalSubtitleRatio = Exclude<SubtitleRatio, '9:16'>;"
-        },
-        {
-          "name": "Align",
-          "declaration": "export type Align = 'left' | 'center' | 'right';"
-        },
-        {
-          "name": "Artifact",
-          "declaration": "export type Artifact = ArtifactFile & ({ kind: 'video' | 'cover' | 'preview' | 'master'; width: number; height: number; } | { kind: 'audio' | 'transcript' | 'receipt'; width?: never; height?: never; });"
-        },
-        {
-          "name": "ArtifactFile",
-          "declaration": "export interface ArtifactFile {\n    path: string;\n    sha256: string;\n    platform?: string;\n    orientation?: Orientation;\n    role?: string;\n    parentSha256?: string;\n    renderGraphVersion?: 1;\n    startSeconds?: number;\n    endSeconds?: number;\n    bytes?: number;\n    displayUrl?: string;\n}"
-        },
-        {
-          "name": "AsrDiagnostic",
-          "declaration": "export interface AsrDiagnostic {\n    schemaVersion: 1;\n    reason: string;\n    stage: 'TRANSCRIPT_VALIDATING' | 'TIMESTAMP_NORMALIZATION';\n    segmentIndex: number | null;\n    wordIndex: number | null;\n    indexSpace: 'ORIGINAL_ASR_SEGMENT_WORDS';\n    field: 'result' | 'text' | 'segments' | 'segment' | 'words' | 'word' | 'start' | 'end' | 'probability' | 'timing_groups';\n    actual: null | boolean | number | { type: 'number'; finite: boolean; } | { type: 'string' | 'array' | 'object'; length: number; } | { type: 'unsupported'; };\n    constraint: string;\n}"
-        },
-        {
-          "name": "SemanticSelectionPlan",
-          "declaration": "export interface SemanticSelectionPlan {\n    dialogue?: DialoguePlan;\n    attemptId: string;\n    transcriptSha256: string;\n    ranges: {\n        startSeconds: number;\n        endSeconds: number;\n    }[];\n    reason: string;\n}"
-        },
-        {
-          "name": "SemanticSelectionContext",
-          "declaration": "export interface SemanticSelectionContext {\n    operationId: string;\n    task: TaskRef;\n    attemptId: string;\n    goal: string;\n    transcriptSha256: string;\n    sourceSha256: string;\n    wavSha256: string;\n    durationSeconds: number;\n    fps: number;\n    speed: number;\n    targetDuration: JsonValue;\n    words: WorkWord[];\n    offset: number;\n    nextOffset: number | null;\n    totalWords: number;\n    request: JsonValue;\n    semanticQC: 'UNVERIFIED';\n}"
-        },
-        {
-          "name": "AsrPreparationView",
-          "declaration": "export interface AsrPreparationView {\n    operationId: string;\n    task: TaskRef;\n    attemptId: string;\n    status: 'PREPARING' | 'TRANSCRIBED_NOT_QC' | 'FAILED' | 'UNKNOWN';\n    stage: 'ANALYZING' | 'MODEL_LOADING' | 'TRANSCRIBING' | 'TRANSCRIPT_VALIDATING' | 'ADOPTED' | 'STOPPED' | null;\n    errorCode: string | null;\n    diagnostic: AsrDiagnostic | null;\n    normalizationRevision: 'WHISPER_SHARED_BOUNDARY_V2' | null;\n    semanticQC: 'UNVERIFIED';\n    warnings: JsonValue[];\n    emptyResult: boolean | null;\n    automaticRetry: false;\n    retryable: false;\n    recovery: { action: 'query' | 'reprocessRaw' | 'retryInference' | 'none'; reason: string; willRunInference: boolean | null; };\n    canRetry: boolean;\n    parentAttemptId: string | null;\n    processingRevision: string | null;\n    reusedInference: boolean;\n    hostAdopted: boolean;\n    cancelled: boolean;\n    render: { workId: string; version: number; } | null;\n}"
-        },
-        {
-          "name": "AsrReviewEvidence",
-          "declaration": "export interface AsrReviewEvidence {\n    operationId: string;\n    attemptId: string;\n    status: 'TRANSCRIBED_NOT_QC';\n    semanticQC: 'UNVERIFIED';\n    warnings: JsonValue[];\n    emptyResult: false;\n}"
-        },
-        {
-          "name": "AssertCurrent",
-          "declaration": "export type AssertCurrent = () => void;"
-        },
-        {
-          "name": "AudioLoudness",
-          "declaration": "export interface AudioLoudness {\n    enabled: boolean;\n    integratedLufs: number;\n    truePeakDbtp: number;\n    lra: number;\n}"
-        },
-        {
-          "name": "BoundSource",
-          "declaration": "export interface BoundSource {\n    sourceId: string;\n    sha256: string;\n    kind: 'image' | 'video' | 'audio';\n    frameSeconds?: number;\n}"
-        },
-        {
-          "name": "BoundVideoExecution",
-          "declaration": "export interface BoundVideoExecution {\n    task: TaskRef;\n    cwd: string;\n    receipt: RenderReceipt | null;\n    reservation: ExecutionReservation;\n    artifacts: { path: string; sha256: string; kind: string; }[];\n    requestDigest: string;\n    snapshot?: unknown;\n    preparationBinding?: JsonValue | null;\n}"
-        },
-        {
-          "name": "Caller",
-          "declaration": "export type Caller = { sessionId: string; callId?: string; tool?: { name: string; args: unknown; }; };"
-        },
-        {
-          "name": "Canvas",
-          "declaration": "export interface Canvas {\n    width: number;\n    height: number;\n}"
-        },
-        {
-          "name": "Change",
-          "declaration": "export interface Change {\n    path: string;\n    before: JsonValue;\n    after: JsonValue;\n}"
-        },
-        {
-          "name": "Clip",
-          "declaration": "export interface Clip {\n    startSeconds: number;\n    endSeconds: number;\n}"
-        },
-        {
-          "name": "Content",
-          "declaration": "export interface Content {\n    title?: string;\n    subtitle?: string;\n    subtitleText?: string;\n    /** Explicit authored timing in source seconds; not ASR evidence. */\n    subtitleCues?: {\n        text: string;\n        start: number;\n        end: number;\n    }[];\n    /** Pinned SRT/VTT input, parsed once into authored cues. */\n    subtitleFile?: SourceFile;\n    transcriptRefs?: SourceFile[];\n    wav?: SourceFile;\n}"
-        },
-        {
-          "name": "CoverBackground",
-          "declaration": "export interface CoverBackground {\n    fit: 'cover' | 'contain';\n    cropPolicy: 'classic' | 'full-source';\n    zoom: number;\n    focusX: number;\n    focusY: number;\n    autoBrightness: boolean;\n    brightness: number;\n    gradient: { enabled: boolean; start: number; strength: number; };\n}"
-        },
-        {
-          "name": "CoverPatch",
-          "declaration": "export type CoverPatch = Partial<Omit<CoverStyle, 'canvas' | 'background' | 'title' | 'subtitle'>> & { canvas?: Partial<Canvas>; background?: Partial<Omit<CoverBackground, 'gradient'>> & { gradient?: Partial<CoverBackground['gradient']>; }; title?: CoverTextPatch; subtitle?: CoverTextPatch & Partial<Pick<CoverSubtitle, 'enabled' | 'positionMode' | 'gapEm'>>; };"
-        },
-        {
-          "name": "CoverStyle",
-          "declaration": "export interface CoverStyle {\n    canvas: Canvas;\n    background: CoverBackground;\n    title: CoverText;\n    subtitle: CoverSubtitle;\n    titleAnchor: 'classic-reference' | 'visible-center';\n    textMaxWidth: number;\n    safeInset: number;\n    overflow: Overflow;\n}"
-        },
-        {
-          "name": "CoverSubtitle",
-          "declaration": "export interface CoverSubtitle extends CoverText {\n    enabled: boolean;\n    positionMode: 'after-title' | 'absolute';\n    gapEm: number;\n}"
-        },
-        {
-          "name": "CoverText",
-          "declaration": "export interface CoverText {\n    fontId: string;\n    sizeMode: 'classic-fit' | 'manual';\n    fontSizePx: number;\n    color: string;\n    stroke: Stroke;\n    align: Align;\n    x: number;\n    y: number;\n    maxLines: number;\n    lineSpacingPx: number;\n}"
-        },
-        {
-          "name": "CoverTextPatch",
-          "declaration": "export type CoverTextPatch = Partial<Omit<CoverText, 'stroke'>> & { stroke?: Partial<Stroke>; };"
-        },
-        {
-          "name": "DependencyScope",
-          "declaration": "export type DependencyScope = { expected?: JsonValue; };"
-        },
-        {
-          "name": "Draft",
-          "declaration": "export interface Draft extends DraftRef {\n    baseRevision: string;\n    target: Target;\n    scope: Scope;\n    task: TaskRef | null;\n    style: Style;\n    preview: Preview | null;\n    previewRequestId?: string;\n    dirty: boolean;\n    updatedAt: number;\n}"
-        },
-        {
-          "name": "DraftRef",
-          "declaration": "export interface DraftRef {\n    draftId: string;\n    version: number;\n}"
-        },
-        {
-          "name": "DurationFailureDetails",
-          "declaration": "export interface DurationFailureDetails {\n    achievableMinSeconds: number;\n    achievableMaxSeconds: number;\n    requestedMinSeconds: number;\n    requestedMaxSeconds: number;\n    frameDurationSeconds: number;\n}"
-        },
-        {
-          "name": "EditingEvidence",
-          "declaration": "export interface EditingEvidence {\n    singleFinal?: JsonValue;\n    integratedSubtitle?: JsonValue;\n    reeditSource?: JsonValue;\n    qc?: JsonValue;\n    encoding?: JsonValue;\n    pauseReducedSeconds?: number;\n    clip?: { requested: Clip | null; actualStartSeconds: number; actualEndSeconds: number; };\n    settings: RendererEditing;\n    source: SourceFile;\n    runtime: { ffmpeg: SourceFile; ffprobe: SourceFile; };\n    before: { durationSeconds: number; audioSamples: number; waveform: JsonValue; };\n    after: { durationSeconds: number; audioSamples: number; waveform: JsonValue; };\n    cuts: { sourceStartSeconds: number; sourceEndSeconds: number; }[];\n    segments: { sourceStartSeconds: number; sourceEndSeconds: number; outputStartSeconds: number; outputEndSeconds: number; }[];\n    subtitleMap: JsonValue;\n    color: { [key: string]: JsonValue; };\n    audio: { [key: string]: JsonValue; };\n    artifacts: { path: string; sha256: string; bytes: number; kind: string; }[];\n}"
-        },
-        {
-          "name": "EditingPatch",
-          "declaration": "export type EditingPatch = Partial<Omit<EditingPreferences, 'audio' | 'color' | 'targetDuration'>> & {\n    color?: {\n        mode: 'auto';\n    } | {\n        mode: 'original';\n    } | {\n        mode: 'custom';\n        brightness?: number;\n        contrast?: number;\n        saturation?: number;\n    };\n    targetDuration?: {\n        mode: 'smart';\n    } | {\n        mode: 'range';\n        minSeconds?: number;\n        maxSeconds?: number;\n    };\n    audio?: Partial<Omit<EditingPreferences['audio'], 'loudness'>> & { loudness?: Partial<NonNullable<EditingPreferences['audio']['loudness']>> };\n};\n/** Safe selection: the Host resolves the private provider/credential binding. */"
-        },
-        {
-          "name": "EditingPreferences",
-          "declaration": "export interface EditingPreferences {\n    /** Delivery encoding, with existing H264 8-bit default. Bitrate is a target, not a final file-size guarantee. */\n    /** Whole kept timeline speed, preserving pitch; source cut/cue coordinates stay unchanged. */\n    speed?: number;\n    outputEncoding?: { codec: 'h264' | 'hevc' | 'source-copy'; bitDepth?: 8 | 10; videoBitrateBps?: number; maxFileBytes?: number; audioCodec?: 'aac' | 'source-pcm' };\n    /** Ordered, non-overlapping source-time intervals; explicit content selection before pause shortening. */\n    selection?: { mode: 'keep' | 'remove' | 'keep-words'; ranges: { startSeconds: number; endSeconds: number }[] };\n    /** Normalized rectangle in the oriented working picture; applied before output scaling. */\n    crop?: { x: number; y: number; width: number; height: number };\n    /** Fit within this pixel box, preserving source aspect; absence preserves working dimensions. */\n    outputSize?: { width: number; height: number };\n    pace: 'soothing' | 'natural' | 'tight';\n    pause: 'preserve' | 'moderate' | 'tight';\n    targetDuration: {\n        mode: 'smart';\n    } | {\n        mode: 'range';\n        minSeconds: number;\n        maxSeconds: number;\n    };\n    color: {\n        mode: 'auto';\n    } | {\n        mode: 'original';\n    } | {\n        mode: 'custom';\n        brightness: number;\n        contrast: number;\n        saturation: number;\n    };\n    audio: {\n        loudness?: { enabled: boolean; integratedLufs: number; truePeakDbtp: number; lra: number };\n        originalEnabled: boolean;\n        originalVolume: number;\n        music: {\n            mode: 'none';\n        } | {\n            mode: 'selected';\n            sourceId: string;\n            volume: number;\n        };\n    };\n}"
-        },
-        {
-          "name": "ExecutionReservation",
-          "declaration": "export interface ExecutionReservation {\n    receipt?: RenderReceipt;\n    preparation?: JsonValue;\n    workId: string;\n    displayId: string;\n    version: number;\n    reservationId: string;\n    operationId: string;\n    replayed: boolean;\n    status: string;\n}"
-        },
-        {
-          "name": "FontFace",
-          "declaration": "export interface FontFace {\n    fontId: string;\n    faceIndex: number;\n}"
-        },
-        {
-          "name": "FontInfo",
-          "declaration": "export interface FontInfo extends FontFace {\n    family: string;\n    style: string;\n    available: boolean;\n    label?: string;\n    chineseRecommended?: boolean;\n    glyphSample?: string;\n    glyphCheck?: 'SUPPORTED' | 'MISSING' | 'UNVERIFIED';\n    missingGlyphs?: string[];\n    reason?: string;\n}"
-        },
-        {
-          "name": "FontPin",
-          "declaration": "export interface FontPin extends FontFace {\n    path: string;\n    sha256: string;\n    family: string;\n    style: string;\n}"
-        },
-        {
-          "name": "GenerationPatch",
-          "declaration": "export type GenerationPatch = Partial<GenerationPlan>;"
-        },
-        {
-          "name": "GenerationPresentation",
-          "declaration": "export interface GenerationPresentation {\n    modelSubtitles?: boolean;\n    titleCards?: boolean;\n    localSubtitles?: boolean;\n    localCover?: boolean;\n}"
-        },
-        {
-          "name": "GenerationPlan",
-          "declaration": "export interface GenerationPlan {\n    presentation?: GenerationPresentation;\n    taskType?: 'auto' | 'reference' | 'edit' | 'extend';\n    watermark?: boolean;\n    returnLastFrame?: boolean;\n    provider: ProviderSelection | null;\n    ratio: string;\n    resolution: string;\n    duration: {\n        mode: 'fixed';\n        seconds: number;\n    } | {\n        mode: 'auto';\n    };\n    generateAudio: boolean;\n    count: 1;\n    format: 'mp4' | 'mov';\n    roles: {\n        roleId: string;\n        roleRevision: string;\n    }[];\n    references: {\n        sourceId: string;\n        kind: 'image' | 'video' | 'audio';\n        role?: 'first_frame' | 'last_frame' | 'reference_image' | 'reference_video' | 'reference_audio';\n    }[];\n    shots: Shot[];\n}"
-        },
-        {
-          "name": "GenerationPreparationRequest",
-          "declaration": "export interface GenerationPreparationRequest {\n    settingsDraft: DraftRef & {\n        ownerEpoch: string;\n    };\n    task: TaskRef;\n    operationId: string;\n    topic: string;\n    basePromptPath: string;\n    dialoguePath?: string;\n    rightsPath?: string;\n}"
-        },
-        {
-          "name": "JsonValue",
-          "declaration": "export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue; };"
-        },
-        {
-          "name": "MediaIngest",
-          "declaration": "export interface MediaIngest {\n    schemaVersion: 1;\n    originalSource: SourceFile & { kind: 'video'; };\n    workingSource: SourceFile & { kind: 'video'; };\n    clock: { id: string; videoStreamIndex: number; audioStreamIndex: number; frameRate: { numerator: number; denominator: number; }; videoOriginSeconds: 0; audioOriginSamples: 0; nativeAudioRate: number; analysisSampleRate: 16000; frameCount: number; durationSeconds: number; };\n    normalization: { mode: 'none' | 'vfr-cfr' | 'hdr-sdr-cfr' | 'timeline-cfr'; parameters: JsonValue; implementationSha256: string; cacheKey: string | null; receipt: JsonValue; };\n}"
-        },
-        {
-          "name": "Orientation",
-          "declaration": "export type Orientation = 'vertical' | 'horizontal';"
-        },
-        {
-          "name": "Overflow",
-          "declaration": "export type Overflow = 'warn' | 'wrap' | 'fit-font';"
-        },
-        {
-          "name": "PlanInspection",
-          "declaration": "export interface PlanInspection {\n    readiness: PlanReadiness;\n    providerOptions: { configId: string; revision: string; label: string; model: string; endpointId?: string | null; configured: boolean; }[];\n    capabilities: { ratios: string[]; resolutions: string[]; minDurationSeconds: number | null; maxDurationSeconds: number | null; autoDuration: boolean; roleMode: string; voices: string[]; reasons: string[]; };\n    affectedRoles: { roleId: string; reason: string; name?: string | null; locator?: { section: 'character'; roleId: string; }; }[];\n    affectedPlans: { draftId: string | null; reason: string; name?: string | null; locator?: { section: 'video-generation'; draftId: string; } | null; }[];\n    impact?: { scope: 'current-draft'; roles: { state: 'complete' | 'unknown'; count: number | null; }; plans: { state: 'complete' | 'unknown'; count: number | null; }; };\n    preview: { kind: 'storyboard-illustration'; parameters: GenerationPlan; shots: Shot[]; warnings: string[]; };\n}"
-        },
-        {
-          "name": "PlanReadiness",
-          "declaration": "export interface PlanReadiness {\n    filled: { state: 'complete' | 'incomplete'; reasons: string[]; };\n    local: { state: 'ready' | 'blocked'; reasons: string[]; };\n    verified: { state: 'verified' | 'unverified'; checkedAt: string | null; scope: string | null; evidenceId: string | null; reasons: string[]; };\n}"
-        },
-        {
-          "name": "PlatformInfo",
-          "declaration": "export interface PlatformInfo {\n    id: string;\n    label: string;\n    covers: Record<Orientation, { production: boolean; upload: boolean; note?: string; source?: string; }>;\n}"
-        },
-        {
-          "name": "Preview",
-          "declaration": "export interface Preview {\n    editing?: EditingEvidence;\n    comparison?: { before: PreviewArtifactRef | null; after: PreviewArtifactRef | null; unavailableReason?: string; };\n    previewId: string;\n    requestId: string;\n    inputSha256: string;\n    draftId: string;\n    draftVersion: number;\n    target: Target;\n    settingsSha256: string;\n    sourceSha256: string;\n    fontPins: FontPin[];\n    artifacts: Artifact[];\n    measurements: RendererResult['measurements'];\n    warnings: string[];\n    status: 'RENDERED_LOCAL';\n}"
-        },
-        {
-          "name": "PreviewArtifactRef",
-          "declaration": "export interface PreviewArtifactRef {\n    artifactPath: string;\n    sha256: string;\n    sourceSha256: string;\n    parentSha256?: string;\n    clip?: Clip;\n}"
-        },
-        {
-          "name": "ProviderSelection",
-          "declaration": "export interface ProviderSelection {\n    configId: string;\n    revision: string;\n    model: string;\n    endpointId?: string | null;\n}"
-        },
-        {
-          "name": "RejectedWorkFile",
-          "declaration": "export interface RejectedWorkFile {\n    relativePath: string;\n    kind: string;\n    sha256: string;\n    code: string;\n}"
-        },
-        {
-          "name": "RendererEditing",
-          "declaration": "export interface RendererEditing extends Omit<EditingPreferences, 'audio'> {\n    audio: {\n        loudness?: NonNullable<EditingPreferences['audio']['loudness']>;\n        originalEnabled: boolean;\n        originalVolume: number;\n        music: {\n            mode: 'none';\n        } | {\n            mode: 'selected';\n            resource: SourceFile;\n            volume: number;\n        };\n    };\n}"
-        },
-        {
-          "name": "RendererIdentity",
-          "declaration": "export interface RendererIdentity {\n    schemaVersion: 1;\n    files: { path: string; sha256: string; bytes: number; }[];\n}"
-        },
-        {
-          "name": "RendererInput",
-          "declaration": "export interface RendererInput {\n    execution?: { schemaVersion: 1; scratchRoot: 'tmp'; budgetMs: number; remainingTimeoutMs: number; };\n    editing?: RendererEditing;\n    clip?: Clip;\n    subtitleRevision?: SubtitleRevision;\n    schemaVersion: 1;\n    mode: 'preview' | 'final';\n    snapshot: RenderSnapshot;\n    source: SourceFile & { kind: 'image' | 'video'; frameSeconds?: number; };\n    content: Omit<Content, 'transcriptRefs'> & { transcripts?: SourceFile[]; wav?: SourceFile; };\n    outputRoot: string;\n    runtime: { ffmpeg: SourceFile; ffprobe: SourceFile; };\n}"
-        },
-        {
-          "name": "RendererResult",
-          "declaration": "export interface RendererResult {\n    evidence?: SourceFile & { bytes: number; };\n    editing?: EditingEvidence;\n    schemaVersion: 1;\n    status: 'RENDERED_LOCAL';\n    snapshotId: string;\n    snapshotSha256: string;\n    sourceSha256: string;\n    requestSha256: string;\n    requestFileSha256: string;\n    artifacts: Artifact[];\n    measurements: { [key: string]: JsonValue; };\n    warnings: string[];\n}"
-        },
-        {
-          "name": "RenderFactCheck",
-          "declaration": "export type RenderFactCheck = 'RENDER_BINDING_VERIFIED' | 'INPUT_FILES_VERIFIED' | 'RENDER_REQUEST_FILE_VERIFIED' | 'ARTIFACT_FILES_VERIFIED' | 'PREVIEW_PARENTS_VERIFIED' | 'SNAPSHOT_FILE_VERIFIED';"
-        },
-        {
-          "name": "RenderFacts",
-          "declaration": "export interface RenderFacts {\n    asr?: AsrReviewEvidence;\n    rendererResult?: SourceFile & { bytes: number; };\n    rendererWarnings?: string[];\n    schemaVersion: 1;\n    stage: 'LOCAL_RENDER_COMPLETED';\n    requestDigest: string;\n    requestFileSha256: string;\n    checks: RenderFactCheck[];\n    measurements: { renderer?: RendererResult['measurements']; targets?: { target: Target; canvas: Canvas; }[]; editing?: { beforeDurationSeconds: number; afterDurationSeconds: number; pauseReducedSeconds?: number; }; };\n    warnings: RenderWarning[];\n}"
-        },
-        {
-          "name": "RenderReceipt",
-          "declaration": "export interface RenderReceipt {\n    work_id?: string;\n    display_id?: string;\n    operation_id?: string;\n    reservation_id?: string;\n    editing?: EditingEvidence;\n    facts?: RenderFacts;\n    schema_version: 'baishang-video-settings-render.v1';\n    task_id: string;\n    session_id: string;\n    version: number;\n    redo_of_version: number | null;\n    snapshot: { id: string; sha256: string; path: string; file_sha256: string; };\n    request_sha256: string;\n    output_root: string;\n    artifacts: Artifact[];\n    manifest_path: string;\n    manifest_sha256: string;\n}"
-        },
-        {
-          "name": "RenderSnapshot",
-          "declaration": "export interface RenderSnapshot {\n    dialoguePlan?: SemanticSelectionPlan;\n    composition?: MediaComposition;\n    ingest?: MediaIngest;\n    sourceInspection?: SourceInspection;\n    outputDirectory?: string;\n    sourceBinding?: {\n        sourceId: string;\n    } | {\n        sampleId: string;\n    } | {\n        sessionId: string;\n    };\n    workId?: string;\n    displayId?: string;\n    operationId?: string;\n    reservationId?: string;\n    id: string;\n    sha256: string;\n    ownerKey: string;\n    sessionId: string;\n    taskId: string;\n    version: number;\n    defaultsRevision: string;\n    draftRefs: DraftRef[];\n    styles: Styles;\n    targets: Target[];\n    fonts: FontPin[];\n    rendererIdentity: RendererIdentity;\n}"
-        },
-        {
-          "name": "RenderWarning",
-          "declaration": "export interface RenderWarning {\n    code: 'ASR_ACCURACY_UNVERIFIED' | 'BROWSER_PREVIEW_AUDIO_AAC_FORMAL_MASTER_PCM16' | 'PREVIEW_AUDIO_REENCODED_AAC_FORMAL_AUDIO_UNCHANGED' | 'SYNTHETIC_PREVIEW_NOT_ASR' | 'PRODUCIBLE_NOT_USED_BY_CURRENT_UPLOAD' | 'LOW_OR_MISSING_WORD_CONFIDENCE' | 'BLACK_SPAN' | 'FIRST_FRAME_BLACK' | 'SILENCE_SPAN' | 'CLIPPED_PCM_SAMPLES' | 'LOUDNESS_TARGET_MISSED';\n    message?: string;\n    target?: Target;\n}"
-        },
-        {
-          "name": "ResponseIdentity",
-          "declaration": "export interface ResponseIdentity {\n    ownerKey: string;\n    ownerEpoch: string;\n    defaultsRevision: string;\n}"
-        },
-        {
-          "name": "SampleAvailability",
-          "declaration": "export interface SampleAvailability {\n    status: 'AVAILABLE' | 'UNAVAILABLE' | 'UNKNOWN';\n    code: string | null;\n}"
-        },
-        {
-          "name": "SampleInfo",
-          "declaration": "export interface SampleInfo {\n    sampleId: string;\n    label: string;\n    kind: 'image' | 'video';\n    provenance: string;\n}"
-        },
-        {
-          "name": "Scope",
-          "declaration": "export type Scope = 'preview' | 'task' | 'defaults';"
-        },
-        {
-          "name": "Shot",
-          "declaration": "export interface Shot {\n    id: string;\n    roleId: string | null;\n    voice: 'video' | 'doubao' | 'none';\n    text: string;\n    durationSeconds: number | null;\n    referenceSourceIds: string[];\n}"
-        },
-        {
-          "name": "Source",
-          "declaration": "export type Source = SourceRef;"
-        },
-        {
-          "name": "SourceConversation",
-          "declaration": "export type SourceConversation = { status: 'available'; reason: null; sessionId: string; workspace: { workspaceId: string; path: string; }; } | { status: 'archived' | 'missing' | 'unbound' | 'unknown' | 'forbidden'; reason: string; };"
-        },
-        {
-          "name": "SourceFile",
-          "declaration": "export interface SourceFile {\n    path: string;\n    sha256: string;\n}"
-        },
-        {
-          "name": "SourceInspection",
-          "declaration": "export interface SourceInspection {\n    schemaVersion: 1;\n    sourceSha256: string;\n    ffprobeSha256: string;\n    streamIndex: number;\n    durationSeconds: number;\n    colorPrimaries: string | null;\n    colorTransfer: string | null;\n    colorSpace: string | null;\n    colorRange: string | null;\n    avgFrameRate: string | null;\n    rFrameRate: string | null;\n    timeBase: string | null;\n}"
-        },
-        {
-          "name": "SourceRef",
-          "declaration": "export type SourceRef = (SourceFile | { sampleId: string; } | { sourceId: string; }) & { frameSeconds?: number; };"
-        },
-        {
-          "name": "StoredSource",
-          "declaration": "export interface StoredSource {\n    sessionId: string;\n    path: string;\n    sha256: string;\n    kind: 'image' | 'video' | 'audio';\n    receiptId?: string;\n    scope?: 'session' | 'member-default-audio';\n}"
-        },
-        {
-          "name": "Stroke",
-          "declaration": "export interface Stroke {\n    enabled: boolean;\n    color: string;\n    widthPx: number;\n}"
-        },
-        {
-          "name": "Style",
-          "declaration": "export type Style = SubtitleStyle | CoverStyle | EditingPreferences | GenerationPlan;"
-        },
-        {
-          "name": "StylePatch",
-          "declaration": "export type StylePatch = Omit<SubtitlePatch, 'color'> & CoverPatch & Omit<EditingPatch, 'color'> & GenerationPatch & { color?: SubtitleStyle['color'] | EditingPatch['color']; };"
-        },
-        {
-          "name": "Styles",
-          "declaration": "export interface Styles {\n    schemaVersion: 1;\n    editing?: EditingPreferences;\n    generation?: GenerationPlan;\n    subtitle: SubtitleStyle;\n    subtitleRatios?: Partial<Record<AdditionalSubtitleRatio, SubtitleStyle>>;\n    covers: Record<string, { vertical: CoverStyle; horizontal: CoverStyle; }>;\n}"
-        },
-        {
-          "name": "SubtitlePatch",
-          "declaration": "export type SubtitlePatch = Partial<Omit<SubtitleStyle, 'referenceCanvas' | 'stroke'>> & { referenceCanvas?: Partial<Canvas>; stroke?: Partial<Stroke>; };"
-        },
-        {
-          "name": "SubtitleRatio",
-          "declaration": "export type SubtitleRatio = typeof SUBTITLE_RATIOS[number];"
-        },
-        {
-          "name": "SubtitleRevision",
-          "declaration": "export interface SubtitleRevision {\n    originalMaster: SourceFile;\n    baseTranscriptRefs: SourceFile[];\n    replacements: { wordIndex: number; text: string; }[];\n}"
-        },
-        {
-          "name": "SubtitleStyle",
-          "declaration": "export interface SubtitleStyle {\n    fontId: string;\n    enabled: boolean;\n    referenceCanvas: Canvas;\n    fontSizePx: number;\n    color: string;\n    stroke: Stroke;\n    x: number;\n    y: number;\n    align: Align;\n    maxLines: number;\n    maxCharsPerLine: number;\n    lineSpacingPx: number;\n    safeLeft: number;\n    safeRight: number;\n    overflow: Overflow;\n}"
-        },
-        {
-          "name": "Target",
-          "declaration": "export type Target = { kind: 'subtitle'; ratio?: SubtitleRatio; } | { kind: 'cover'; platform: string; orientation: Orientation; } | { kind: 'editing'; } | { kind: 'generation'; };"
-        },
-        {
-          "name": "TaskRef",
-          "declaration": "export interface TaskRef {\n    sessionId: string;\n    taskId: string;\n}"
-        },
-        {
-          "name": "TaskState",
-          "declaration": "export interface TaskState {\n    task: TaskRef;\n    overrides: Record<string, Style>;\n    versions: TaskVersion[];\n    createdDefaults?: { revision: string; styles: Styles; };\n    issued?: { callId: string; cwd: string; };\n}"
-        },
-        {
-          "name": "TaskVersion",
-          "declaration": "export interface TaskVersion {\n    operationId?: string;\n    reservationId?: string;\n    workId?: string;\n    requestDigest?: string;\n    inputAuthorityRevision?: number;\n    inputUploadBindings?: JsonValue;\n    inputAuthorityDependencies?: JsonValue;\n    version: number;\n    snapshotId: string;\n    snapshotSha256: string;\n    requestSha256: string;\n    outputRoot: string;\n    status: 'FROZEN' | 'RENDERED' | 'FAILED';\n    receipt?: RenderReceipt;\n}"
-        },
-        {
-          "name": "VideoSettingsContext",
-          "declaration": "export interface VideoSettingsContext {\n    kind: 'video-settings-context.v1';\n    draftId: string;\n    draftVersion: number;\n    target: Target;\n    scope: Scope;\n    task: TaskRef | null;\n    previewId: string | null;\n    ownerEpoch: string;\n}"
-        },
-        {
-          "name": "VideoSettingsEngine",
-          "declaration": "export class VideoSettingsEngine {\n    readonly store: VideoSettingsStore;\n    close(): Promise<void>;\n    readGenerationPlanImpact(configId: string, captured: { accountOwner: unknown; assertCurrent(): void; }): Promise<{ state: 'complete'; count: number; items: { draftId: string; name: string; reason: string; locator: { section: string; draftId: string; }; }[]; scope: string; }>;\n    call(request: VideoSettingsRequest, caller?: Caller, signal?: AbortSignal): Promise<VideoSettingsResponse>;\n    prepareGeneration(input: GenerationPreparationRequest, caller: Caller, control: { readHuman: () => unknown; signal?: AbortSignal; rightsRoot?: string; }): Promise<JsonValue>;\n    repairWork(request: Extract<VideoWorkActionRequest, { action: 'repair' | 'reviseSubtitle'; }>, bound: BoundVideoExecution, caller: Caller | undefined, control: { signal?: AbortSignal; assertCurrent(): Promise<void>; }): Promise<RenderReceipt>;\n    proofreadWork(bound: BoundVideoExecution, caller: Caller | undefined, control: WorkControl): Promise<WorkProofread>;\n    assertReportSource(input: RendererInput, caller: Caller | undefined, control: WorkControl & { verifyBytes?: boolean; }): Promise<void>;\n}"
-        },
-        {
-          "name": "VideoSettingsError",
-          "declaration": "export interface VideoSettingsError {\n    code: string;\n    message: string;\n    retryable: boolean;\n    field?: string;\n    expected?: string;\n    hint?: string;\n    diagnostics?: {\n        failureField?: string;\n        resourceFacts?: {\n            actualBytes?: number;\n            maxBytes?: number;\n            durationMilliseconds?: number;\n            maxDurationMilliseconds?: number;\n            frameCount?: number;\n            maxFrames?: number;\n            decodedAudioBytes?: number;\n            maxDecodedAudioBytes?: number;\n        };\n        clockFacts?: {\n            containerStartTime?: string | number | null;\n            videoStartTime?: string | number | null;\n            videoStartPts?: string | number | null;\n            videoTimeBase?: string | number | null;\n            audioStartTime?: string | number | null;\n            audioStartPts?: string | number | null;\n            audioTimeBase?: string | number | null;\n        };\n    };\n}"
-        },
-        {
-          "name": "VideoSettingsFailure",
-          "declaration": "export interface VideoSettingsFailure {\n    ok: false;\n    action: VideoSettingsRequest['action'];\n    error: VideoSettingsError;\n    ownerKey?: string;\n    ownerEpoch?: string;\n    defaultsRevision?: string;\n    current?: Styles;\n    draft?: Draft;\n}"
-        },
-        {
-          "name": "GenerationCostPolicyInput",
-          "declaration": "export interface GenerationCostPolicyInput {\n    mode: 'always' | 'threshold';\n    currency: 'CNY';\n    amount_scale: 1000000;\n    max_amount_units: string | null;\n}"
-        },
-        {
-          "name": "GenerationCostPolicy",
-          "declaration": "export interface GenerationCostPolicy extends GenerationCostPolicyInput {\n    ownerEpoch: string;\n    revision: string;\n}"
-        },
-        {
-          "name": "GenerationConcurrency",
-          "declaration": "export interface GenerationConcurrency {\n    ownerEpoch: string;\n    revision: string;\n    maxConcurrent: number;\n    effectiveMaxConcurrent: number;\n    verifiedProviderLimit: null;\n}"
-        },
-        {
-          "name": "GenerationReadinessCheck",
-          "declaration": "export interface GenerationReadinessCheck {\n    state: 'ready' | 'blocked' | 'unknown';\n    code: string | null;\n}"
-        },
-        {
-          "name": "GenerationReadiness",
-          "declaration": "export interface GenerationReadiness {\n    schemaVersion: 1;\n    localState: 'ready' | 'blocked';\n    provider: GenerationReadinessCheck;\n    credential: GenerationReadinessCheck;\n    /** Account directory advice; zero roles is valid. Only selected roles gate preparation. */\n    roles: GenerationReadinessCheck & {\n        readyCount: number;\n        totalCount: number;\n    };\n    policy: GenerationReadinessCheck;\n    catalog: GenerationReadinessCheck;\n    ffmpeg: GenerationReadinessCheck;\n    providerVerification: 'NOT_RUN';\n}"
-        },
-        {
-          "name": "VideoSettingsRequest",
-          "declaration": "export type VideoSettingsRequest = {\n    action: 'readIdentity';\n    traceId?: string;\n} | {\n    action: 'readGenerationConcurrency';\n    ownerEpoch: string;\n} | {\n    action: 'saveGenerationConcurrency';\n    ownerEpoch: string;\n    expectedRevision: string;\n    maxConcurrent: number;\n} | {\n    action: 'readCostPolicy';\n    ownerEpoch: string;\n} | {\n    action: 'saveCostPolicy';\n    ownerEpoch: string;\n    expectedRevision: string;\n    policy: GenerationCostPolicyInput;\n} | {\n    action: 'readPreparation';\n    selectionOffset?: number;\n    ownerEpoch: string;\n    task: TaskRef;\n    operationId: string;\n} | {\n    action: 'retryPreparation' | 'cancelPreparation';\n    ownerEpoch: string;\n    task: TaskRef;\n    operationId: string;\n    expectedAttemptId: string;\n} | {\n    action: 'read';\n    traceId?: string;\n    projection?: 'metadata' | 'fonts' | 'capabilities' | 'generation' | 'preparations';\n    draftId?: string;\n    sessionId?: string;\n    includePersistenceBinding?: true;\n} | {\n    action: 'ensureTask';\n    ownerEpoch: string;\n} | {\n    action: 'openDraft';\n    ownerEpoch: string;\n    target: Target;\n    scope?: Scope;\n    task?: TaskRef;\n    contextSessionId?: string;\n} | {\n    action: 'patchDraft';\n    ownerEpoch: string;\n    ref: DraftRef;\n    patch: StylePatch;\n} | {\n    action: 'resetDraft';\n    ownerEpoch: string;\n    ref: DraftRef;\n} | {\n    action: 'copyStyle';\n    ownerEpoch: string;\n    ref: DraftRef;\n    targets: Target[];\n} | {\n    action: 'preview';\n    ownerEpoch: string;\n    ref: DraftRef;\n    content: Content;\n    source?: Source;\n    clip?: Clip;\n} | {\n    action: 'saveDefault';\n    ownerEpoch: string;\n    ref: DraftRef;\n    expectedRevision: string;\n    previewId?: string;\n} | {\n    action: 'applyTask';\n    ownerEpoch: string;\n    ref: DraftRef;\n    task: TaskRef;\n    previewId?: string;\n} | {\n    action: 'render';\n    ownerEpoch: string;\n    operationId?: string;\n    task: TaskRef;\n    draftRefs?: DraftRef[];\n    targets: Target[];\n    content: Content;\n    source: Source;\n    asrLanguage?: string;\n    selectionGoal?: string;\n    dialogueReview?: true;\n    selectionPlan?: SemanticSelectionPlan;\n    sourceTracks?: {\n        video?: number;\n        audio?: number;\n    };\n    sourcePlan?: SourcePlan;\n    clip?: Clip;\n    redoOfVersion?: number;\n    outputDirectory?: string;\n} | {\n    action: 'artifact';\n    ownerEpoch: string;\n    previewId: string;\n    artifactPath: string;\n} | {\n    action: 'bindSource';\n    ownerEpoch: string;\n    sessionId: string;\n    receiptId: string;\n    frameSeconds?: number;\n} | {\n    action: 'bindAudioSource';\n    ownerEpoch: string;\n    sessionId: string;\n    receiptId?: string;\n    source?: SourceFile;\n} | {\n    action: 'inspectPlan';\n    ownerEpoch: string;\n    ref: DraftRef;\n    sessionId?: string;\n} | {\n    action: 'bindContext';\n    ownerEpoch: string;\n    ref: DraftRef | null;\n    sessionId: string;\n};"
-        },
-        {
-          "name": "VideoSettingsResponse",
-          "declaration": "export type VideoSettingsResponse = VideoSettingsSuccess | VideoSettingsFailure | {\n    ok: true;\n    action: 'readIdentity';\n    ownerKey: string;\n    ownerEpoch: string;\n};"
-        },
-        {
-          "name": "VideoSettingsState",
-          "declaration": "export interface VideoSettingsState {\n    schemaVersion: 1;\n    /** Absent in legacy documents; an execution must retain its original revision. */\n    authorityRevision?: number;\n    /** Per-dependency stamps survive deletion, so an old execution cannot regain authority through ABA. */\n    authorityGenerations?: Record<string, number>;\n    /** Optional in legacy state; the default is always-confirm without a write. */\n    costPolicy?: GenerationCostPolicyInput & {\n        revision: string;\n    };\n    /** Private Host migration in the same member document; never Remote-configurable. */\n    generationGovernance?: GenerationGovernance;\n    /** Member queue preference; unknown provider capacity still limits execution to one. */\n    generationConcurrency?: {\n        maxConcurrent: number;\n        revision: string;\n    };\n    defaultsRevision: string;\n    styles: Styles;\n    drafts: Record<string, Draft>;\n    draftBindings: Record<string, string>;\n    /** Session authorization outlives the current selection; absent only in older v1 documents. */\n    draftGrants?: Record<string, string[]>;\n    tasks: Record<string, TaskState>;\n    sources: Record<string, StoredSource>;\n}"
-        },
-        {
-          "name": "VideoSettingsStore",
-          "declaration": "export class VideoSettingsStore {\n    readonly root: string;\n    memberRoot(ownerKey: string): string;\n    captureAuthority(ownerKey: string, assertCurrent: AssertCurrent, expectedRevision?: number, dependencyScope?: DependencyScope): Promise<{ revision: number; check: AssertCurrent; retainDependency(key: string): void; readonly dependencies: JsonValue; }>;\n    read(ownerKey: string, assertCurrent: AssertCurrent): Promise<VideoSettingsState>;\n    update<T>(ownerKey: string, assertCurrent: AssertCurrent, change: (state: VideoSettingsState) => T | Promise<T>): Promise<T>;\n    readSnapshot(ownerKey: string, assertCurrent: AssertCurrent, entry: TaskVersion, task: TaskRef): Promise<RenderSnapshot | undefined>;\n    writeSnapshot(ownerKey: string, assertCurrent: AssertCurrent, id: string, snapshot: RenderSnapshot): Promise<{ path: string; sha256: string; }>;\n}"
-        },
-        {
-          "name": "VideoSettingsSuccess",
-          "declaration": "export type VideoSettingsSuccess = ResponseIdentity & {\n    ok: true;\n} & ({\n    action: 'readGenerationConcurrency' | 'saveGenerationConcurrency';\n    generationConcurrency: GenerationConcurrency;\n} | {\n    action: 'readCostPolicy' | 'saveCostPolicy';\n    costPolicy: GenerationCostPolicy;\n} | {\n    action: 'ensureTask';\n    currentTask: TaskRef;\n    created: boolean;\n} | {\n    action: 'readPreparation' | 'cancelPreparation' | 'retryPreparation';\n    preparation: AsrPreparationView | null;\n    selection?: SemanticSelectionContext;\n    render?: RenderReceipt;\n} | {\n    action: 'read';\n    preparations?: AsrPreparationView[];\n    generationReadiness?: GenerationReadiness;\n    styles: Styles;\n    fonts: FontInfo[];\n    platforms: PlatformInfo[];\n    samples: SampleInfo[];\n    sampleAvailability: SampleAvailability;\n    limits: Record<string, number>;\n    draft?: Draft;\n    currentTask: TaskRef | null;\n    taskBaseline?: {\n        status: 'creation' | 'execution' | 'adoption' | 'migration-required';\n        revision?: string;\n    };\n    persistenceBinding?: {\n        root: string;\n    };\n} | {\n    action: 'openDraft';\n    draft: Draft;\n} | {\n    action: 'patchDraft';\n    draft: Draft;\n    changes: Change[];\n} | {\n    action: 'resetDraft';\n    draft: Draft;\n    changes: Change[];\n} | {\n    action: 'copyStyle';\n    drafts: Draft[];\n} | {\n    action: 'preview';\n    draft: Draft;\n    preview: Preview;\n} | {\n    action: 'saveDefault';\n    draft: Draft;\n    styles: Styles;\n    changes: Change[];\n} | {\n    action: 'applyTask';\n    draft: Draft;\n} | {\n    action: 'selectionPrepared';\n    selection: SemanticSelectionContext;\n} | {\n    action: 'render';\n    render: RenderReceipt;\n}\n/** Verified preview images are capped at 8 MiB; rendered MP4 clips at 32 MiB. */\n | {\n    action: 'artifact';\n    mimeType: 'image/png' | 'image/jpeg' | 'image/webp' | 'video/mp4';\n    base64: string;\n} | {\n    action: 'bindSource';\n    source: BoundSource;\n} | {\n    action: 'bindAudioSource';\n    source: BoundSource;\n} | ({\n    action: 'inspectPlan';\n    draft: Draft;\n} & PlanInspection) | {\n    action: 'bindContext';\n    context: VideoSettingsContext | null;\n    draft?: Draft;\n});"
-        },
-        {
-          "name": "VideoWorkActionRequest",
-          "declaration": "export type VideoWorkActionRequest = { action: 'resumeGeneration'; ownerEpoch: string; workId: string; version: number; } | { action: 'readPublication'; ownerEpoch: string; workId: string; version: number; platform: string; account: string; } | { action: 'reviseSubtitle'; ownerEpoch: string; workId: string; version: number; operationId: string; outputDirectory?: string; replacements: { wordIndex: number; text: string; }[]; } | { action: 'repair'; ownerEpoch: string; workId: string; version: number; operationId: string; outputDirectory?: string; draftRefs?: DraftRef[]; targets?: Target[]; };"
-        },
-        {
-          "name": "VideoWorkGenerationRequest",
-          "declaration": "export type VideoWorkGenerationRequest = {\n    action: 'readGeneration';\n    ownerEpoch: string;\n    workId: string;\n    version: number;\n    durableJobId: string;\n} | {\n    action: 'confirmGeneration' | 'cancelGeneration';\n    ownerEpoch: string;\n    workId: string;\n    version: number;\n    durableJobId: string;\n    expectedRevision: number;\n};"
-        },
-        {
-          "name": "VideoWorkGenerationResult",
-          "declaration": "export interface VideoWorkGenerationResult {\n    workId: string;\n    version: number;\n    durableJobId: string;\n    generation: WorkGenerationView;\n}"
-        },
-        {
-          "name": "VideoWorksRequest",
-          "declaration": "export type VideoWorksRequest = VideoWorkGenerationRequest | VideoWorkActionRequest | {\n    action: 'sourceConversation';\n    ownerEpoch: string;\n    workId: string;\n    version: number;\n} | {\n    action: 'list';\n    ownerEpoch: string;\n    traceId?: string;\n    sort?: 'newest' | 'oldest';\n    query?: string;\n    status?: string;\n    from?: string;\n    to?: string;\n    cursor?: string;\n    limit?: number;\n} | {\n    action: 'detail';\n    ownerEpoch: string;\n    traceId?: string;\n    projection?: 'basic' | 'readiness' | 'progress' | 'proofreading' | 'publishing';\n    proofreadOffset?: number;\n    proofreadLimit?: number;\n    workId: string;\n    version?: number;\n} | {\n    action: 'files';\n    ownerEpoch: string;\n    traceId?: string;\n    workId: string;\n    version: number;\n} | {\n    action: 'bindContext';\n    ownerEpoch: string;\n    sessionId: string;\n    workId: string | null;\n    version?: number;\n} | {\n    action: 'revokeGrant';\n    ownerEpoch: string;\n    workId: string;\n    sessionId: string;\n};"
-        },
-        {
-          "name": "VideoWorksResponse",
-          "declaration": "export type VideoWorksResponse = ({\n    ok: true;\n    ownerKey: string;\n    ownerEpoch: string;\n} & ({\n    action: 'list';\n    items: WorkSummary[];\n    nextCursor: string | null;\n    history?: {\n        state: 'indexing' | 'limited' | 'complete';\n        indexedSessions: number;\n        totalSessions: number;\n    };\n} | {\n    action: 'detail';\n    work: WorkDetail;\n} | {\n    action: 'files';\n    files: WorkFile[];\n    rejected?: RejectedWorkFile[];\n} | {\n    action: 'sourceConversation';\n    workId: string;\n    version: number;\n    sourceConversation: SourceConversation;\n} | {\n    action: 'bindContext';\n    workId: string | null;\n    version: number | null;\n} | {\n    action: 'revokeGrant';\n    revoked: boolean;\n} | {\n    action: VideoWorkActionRequest['action'];\n    result: JsonValue;\n} | {\n    action: VideoWorkGenerationRequest['action'];\n    result: VideoWorkGenerationResult;\n})) | {\n    ok: false;\n    action: VideoWorksRequest['action'];\n    error: VideoSettingsError;\n};"
-        },
-        {
-          "name": "WorkAction",
-          "declaration": "export interface WorkAction {\n    action: 'files' | 'openSourceSession' | 'resumeGeneration' | 'readPublication' | 'reviseSubtitle' | 'repair';\n    enabled: boolean;\n    reason: string | null;\n}"
-        },
-        {
-          "name": "WorkAsset",
-          "declaration": "export interface WorkAsset {\n    relativePath: string;\n    kind: string;\n    sha256: string;\n    bytes: number | null;\n    role: 'video' | 'master' | 'cover' | 'subtitle' | 'transcript' | 'audio' | 'receipt' | 'other';\n}"
-        },
-        {
-          "name": "WorkCheck",
-          "declaration": "export interface WorkCheck {\n    code: string;\n    state: 'passed' | 'failed' | 'unknown';\n    reason: string | null;\n}"
-        },
-        {
-          "name": "WorkControl",
-          "declaration": "export type WorkControl = { signal?: AbortSignal; assertCurrent(): Promise<void>; };"
-        },
-        {
-          "name": "GenerationUsageCost",
-          "declaration": "export interface GenerationUsageCost {\n    schema_version: 'ark-usage-cost.v1';\n    catalog_revision: number;\n    catalog_sha256: string;\n    model: string;\n    resolution: '480p' | '720p' | '1080p' | '4k';\n    input_video_ms: number;\n    completion_tokens: string;\n    rate_micro_cny_per_million: string;\n    currency: 'CNY';\n    amount_scale: 1000000;\n    amount_units: string;\n    rounding: 'CEILING_MICRO_CNY';\n    basis: 'USAGE_AT_FROZEN_RATE';\n    scope: 'VIDEO_TOKENS_ONLY';\n    provider_bill: 'UNKNOWN';\n}"
-        },
-        {
-          "name": "GenerationStatusView",
-          "declaration": "export interface GenerationStatusView {\n    schemaVersion: 1;\n    durableJobId: string;\n    revision: number;\n    phase: 'PREPARING' | 'WAITING_FOR_RIGHTS' | 'READY' | 'QUEUED' | 'NEEDS_CONFIRMATION' | 'SUBMITTING' | 'GENERATING' | 'DOWNLOADING' | 'QC' | 'DELIVERY_PENDING' | 'DELIVERED' | 'SUBMISSION_UNCERTAIN' | 'COLLECTION_STOPPED' | 'COLLECTION_DEADLINE_REACHED' | 'QC_FAILED' | 'FAILED' | 'CANCELLED';\n    code: string | null;\n    updatedAt: string;\n    elapsedMs: number;\n    queuePosition: number | null;\n    taskIdKnown: boolean;\n    canCancel: boolean;\n    providerOutcome: 'UNKNOWN' | 'REJECTED' | 'SUCCEEDED' | 'FAILED' | 'EXPIRED' | 'CANCELLED';\n    providerError?: {\n        code: 'InvalidParameter' | 'InvalidRequest' | 'AuthenticationError' | 'PermissionDenied' | 'InvalidApiKey';\n        field: 'submission' | 'model' | 'content' | 'resolution' | 'ratio' | 'duration' | 'generate_audio' | 'return_last_frame' | 'watermark' | 'output_format' | 'omni_reference_task_type';\n        retryable: false;\n        httpStatus: 400 | 401 | 403 | 422;\n    } | null;\n    usage?: {\n        completionTokens: number;\n        totalTokens: number | null;\n    } | null;\n    usageCost?: GenerationUsageCost | null;\n    providerBill: 'UNKNOWN';\n    memberCharge: 'UNKNOWN';\n    recovery?: {\n        schemaVersion: 1;\n        round: number;\n        roundStart: number;\n        failures: {\n            ordinal: number;\n            round: number;\n            phase: 'GENERATING' | 'DOWNLOADING' | 'QC' | 'DELIVERY_PENDING' | 'SUBMISSION_UNCERTAIN';\n            code: string;\n            field: 'collection';\n            at: string;\n            revision: number;\n            reason?: 'LITERAL_NON_PUBLIC' | 'DNS_EMPTY' | 'DNS_NON_PUBLIC' | 'DNS_FAMILY_MISMATCH' | 'UNKNOWN';\n            resourceId?: 'video' | 'last_frame' | 'UNKNOWN';\n        }[];\n        reason: 'TWO_FAILURES' | 'RECOVERY_PREREQUISITE_REQUIRED' | 'OUTCOME_UNKNOWN' | null;\n        providerTaskId: string | null;\n        localTaskId: string;\n        workId: string;\n        version: string;\n        sendFact: 'NOT_SENT' | 'UNKNOWN' | 'ACCEPTED' | 'REJECTED';\n    };\n}"
-        },
-        {
-          "name": "GenerationQuoteCard",
-          "declaration": "export interface GenerationQuoteCard {\n    schemaVersion: 1;\n    kind: 'seedance_quote';\n    jobId: string;\n    jobVersion: string;\n    model: string;\n    provider: {\n        displayName: string;\n    };\n    spec: {\n        resolution: string;\n        ratio: string;\n        durationSeconds: number;\n        generateAudio: boolean;\n    };\n    characters: {\n        name: string;\n        usesVoice: boolean;\n    }[];\n    estimate: {\n        currency: 'CNY';\n        scale: 1000000;\n        minUnits: string | null;\n        maxUnits: string | null;\n        basis: 'ESTIMATE_ONLY' | 'UNKNOWN';\n    };\n    expiresAt: string | null;\n    requiresNativePaidConfirmation: false;\n    providerBill: 'UNKNOWN';\n    memberCharge: 'UNKNOWN';\n}"
-        },
-        {
-          "name": "GenerationConfirmationBinding",
-          "declaration": "export interface GenerationConfirmationBinding {\n    schema_version: 'ark-native-paid-confirmation.v1';\n    domain: 'HUIZUO_SEEDANCE_PAID_GENERATION';\n    owner_id: string;\n    owner_generation: number;\n    job_id: string;\n    job_version: string;\n    job_digest: string;\n    preparation_sha256: string;\n    quote_sha256: string;\n    rights_sha256: string;\n    max_amount_units: string;\n    currency: 'CNY';\n    amount_scale: 1000000;\n    expires_at: string;\n    scope: 'PAID_VIDEO_GENERATION_ONLY';\n    consumption: 'SINGLE_USE';\n}"
-        },
-        {
-          "name": "WorkGenerationView",
-          "declaration": "export interface WorkGenerationView {\n    status: GenerationStatusView;\n    quoteCard?: GenerationQuoteCard;\n}"
-        },
-        {
-          "name": "WorkDetail",
-          "declaration": "export interface WorkDetail extends WorkSummary {\n    sections?: {\n        basic: 'ready';\n        readiness: 'unknown' | 'loading' | 'ready';\n        progress: 'unknown' | 'loading' | 'ready';\n        proofreading: 'unknown' | 'loading' | 'ready';\n        publishing: 'unknown' | 'loading' | 'ready';\n    };\n    generation?: WorkGenerationView;\n    selectedVersion: number | null;\n    outcome?: WorkOutcome;\n    snapshot: JsonValue;\n    identities: {\n        [key: string]: JsonValue;\n    };\n    readiness: {\n        state: 'known' | 'unknown' | 'unavailable';\n        checks: PlanReadiness | null;\n        reason: string | null;\n    };\n    progress: {\n        state: string;\n        stage: string | null;\n        providerTaskId: string | null;\n        actions: WorkAction[];\n    };\n    proofread: {\n        paging?: {\n            offset: number;\n            total: number;\n            nextOffset: number | null;\n        };\n        state: 'available' | 'unavailable';\n        master: WorkAsset | null;\n        transcripts: WorkAsset[];\n        checks: WorkCheck[];\n        reason: string | null;\n        sourceSha256: string | null;\n        transcriptSha256s: string[];\n        words: WorkWord[];\n    };\n    publishing: {\n        state: 'known' | 'unknown';\n        items: WorkPublication[];\n        reason: string | null;\n    };\n    delivery: {\n        state: 'available' | 'partial' | 'unavailable';\n        artifacts: WorkAsset[];\n        reason: string | null;\n    };\n    diagnostics: {\n        state: 'recorded' | 'unavailable';\n        items: WorkDiagnostic[];\n        reason: string | null;\n    };\n    record: JsonValue;\n}"
-        },
-        {
-          "name": "WorkDiagnostic",
-          "declaration": "export interface WorkDiagnostic {\n    eventId: string | null;\n    at: string | null;\n    kind: string;\n    category?: 'environment' | 'regression' | 'execution' | 'unknown';\n    code: string;\n    message: string | null;\n}"
-        },
-        {
-          "name": "WorkFile",
-          "declaration": "export interface WorkFile {\n    name: string;\n    kind: string;\n    relativePath: string;\n    sha256: string;\n    bytes: number;\n    mime: string;\n    token: string;\n    downloadUrl: string;\n}"
-        },
-        {
-          "name": "WorkOutcome",
-          "declaration": "export interface WorkOutcome {\n    asr?: AsrReviewEvidence;\n    partialMedia?: { status: 'FAILED_NOT_ACCEPTED'; failedStage: string; completedTargets: Target[]; };\n    artifacts: (WorkAsset & { platform?: string; orientation?: Orientation; artifactRole?: string; })[];\n    verification: { state: 'verified_scoped' | 'unknown'; stage: 'LOCAL_RENDER_COMPLETED' | null; checks: { code: RenderFactCheck; state: 'passed'; reason: null; }[]; reason: 'FACTS_NOT_RECORDED' | 'FACTS_INVALID' | 'RESULT_NOT_COMPLETED' | null; };\n    measurements: RenderFacts['measurements'] | null;\n    warnings: RenderWarning[] | null;\n    retainedRecords: { versions: number[]; fileBytes: 'NOT_RECHECKED'; };\n    advice: { code: 'REVIEW_DURATION_RANGE'; details: DurationFailureDetails; } | null;\n}"
-        },
-        {
-          "name": "WorkProofread",
-          "declaration": "export type WorkProofread = { sourceSha256: string; transcriptSha256s: string[]; words: WorkWord[]; };"
-        },
-        {
-          "name": "WorkPublication",
-          "declaration": "export interface WorkPublication {\n    preview?: WorkPublicationPreview;\n    platform: string | null;\n    account: string | null;\n    status: string;\n    at: string | null;\n    evidenceId: string | null;\n    reason: string | null;\n}"
-        },
-        {
-          "name": "WorkPublicationMedia",
-          "declaration": "export interface WorkPublicationMedia {\n    relativePath: string;\n    kind: string;\n    sha256: string;\n    bytes: number;\n    downloadUrl: string | null;\n}"
-        },
-        {
-          "name": "WorkPublicationPreview",
-          "declaration": "export interface WorkPublicationPreview {\n    state: 'available' | 'partial' | 'unavailable';\n    workId: string;\n    version: number | null;\n    platform: string | null;\n    account: string | null;\n    manifestSha256: string | null;\n    video: WorkPublicationMedia | null;\n    portraitCover: WorkPublicationMedia | null;\n    landscapeCover: WorkPublicationMedia | null;\n    copy: { title: string | null; text: string; sha256: string; source: 'package-manifest'; } | null;\n    adoption: { state: 'unknown'; items: JsonValue[]; reason: string; };\n    reason: string | null;\n    source?: 'package-manifest';\n}"
-        },
-        {
-          "name": "WorkSummary",
-          "declaration": "export interface WorkSummary {\n    thumbnail?: {\n        state: 'recorded' | 'none' | 'unavailable';\n        version: number | null;\n        sha256?: string;\n        downloadUrl?: string;\n    };\n    workId: string;\n    displayId: string;\n    title: string;\n    createdAt: string;\n    updatedAt: string | null;\n    localDate: string | null;\n    timezoneOffsetMinutes: number | null;\n    sourceSessionId: string;\n    sourceSessionAvailable: boolean;\n    currentVersion: number | null;\n    availableVersion: number | null;\n    status: string;\n    versions: WorkVersionSummary[];\n}"
-        },
-        {
-          "name": "WorkVersionSummary",
-          "declaration": "export interface WorkVersionSummary {\n    version: number | null;\n    status: string;\n    startedAt: string;\n    completedAt: string | null;\n}"
-        },
-        {
-          "name": "WorkWord",
-          "declaration": "export interface WorkWord {\n    wordIndex: number;\n    text: string;\n    startSeconds: number;\n    endSeconds: number;\n}"
-        },
-        {
-          "name": "DialoguePlan",
-          "declaration": "export interface DialoguePlan {\n    task: TaskRef;\n    operationId: string;\n    sourceSha256: string;\n    wavSha256: string;\n    coordinateSystem: 'SOURCE_WAV_ABSOLUTE_SECONDS';\n    corrections: {\n        wordIndex: number;\n        originalText: string;\n        text: string;\n        evidence: {\n            kind: 'AUDIO_REVIEW' | 'USER_CONFIRMED' | 'CONTEXT_ONLY' | 'EXPLICIT_REVISION';\n            note: string;\n        };\n    }[];\n    sentences: {\n        firstWordIndex: number;\n        lastWordIndex: number;\n    }[];\n}"
-        }
-      ]
-    },
-    {
-      "description": "App-owned adapters use the existing membership, upload, renderer and Host-run owners.",
-      "summary": "App-owned adapters use the existing membership, upload, renderer and Host-run owners.",
-      "tags": [],
-      "jsDoc": "/** App-owned adapters use the existing membership, upload, renderer and Host-run owners. */",
-      "key": "videoSettingsBindings",
-      "exportName": "VideoSettingsBindings",
-      "members": [
-        {
-          "kind": "property",
-          "name": "root",
-          "signature": "root: string"
-        },
-        {
-          "kind": "property",
-          "name": "asrRuntime",
-          "signature": "asrRuntime?: AsrRuntime"
-        },
-        {
-          "kind": "method",
-          "name": "asrPreparation",
-          "signature": "asrPreparation?(input: JsonValue, captured: CapturedOwner, caller?: Caller, signal?: AbortSignal): Promise<AsrPreparationRecord | AsrPreparationRecord[] | null>"
-        },
-        {
-          "kind": "method",
-          "name": "prepareAsr",
-          "signature": "prepareAsr?(input: { task: TaskRef; operationId: string; attemptId: string; selection: AsrSelection; processing?: AsrProcessing }, options: AsrControl): Promise<AsrResult>"
-        },
-        {
-          "kind": "method",
-          "name": "recoverAsr",
-          "signature": "recoverAsr?(record: AsrPreparationRecord, options: AsrControl): Promise<AsrResult>"
-        },
-        {
-          "kind": "method",
-          "name": "cancelAsr",
-          "signature": "cancelAsr?(input: { task: TaskRef; operationId: string; attemptId: string }, captured: CapturedOwner): Promise<void>"
-        },
-        {
-          "kind": "method",
-          "name": "works",
-          "signature": "works?(request: VideoWorksRequest, caller?: { sessionId: string }, signal?: AbortSignal): Promise<VideoWorksResponse>"
-        },
-        {
-          "kind": "method",
-          "name": "captureOwner",
-          "signature": "captureOwner(): CapturedOwner"
-        },
-        {
-          "kind": "method",
-          "name": "assertContentReadPath",
-          "signature": "assertContentReadPath(path: string): void",
-          "summary": "Host policy for transcript/WAV bytes, separate from trusted runtime/font pins.",
-          "jsDoc": "/** Host policy for transcript/WAV bytes, separate from trusted runtime/font pins. */"
-        },
-        {
-          "kind": "method",
-          "name": "session",
-          "signature": "session(id: string, includeTaskContext?: boolean): OwnedSession | undefined"
-        },
-        {
-          "kind": "method",
-          "name": "resolveUpload",
-          "signature": "resolveUpload(sessionId: string, receiptId: string, verifyBytes?: boolean): Promise<{ path: string; sha256: string; kind: 'image' | 'video' | 'audio' }>"
-        },
-        {
-          "kind": "method",
-          "name": "captureUploadAuthority",
-          "signature": "captureUploadAuthority?(sessionId: string, receiptId: string, expected?: JsonValue): { binding: JsonValue; check(): void }"
-        },
-        {
-          "kind": "method",
-          "name": "prepareGeneration",
-          "signature": "prepareGeneration?(plan: GenerationPlan, input: GenerationPreparationRequest, reservation: ExecutionReservation, options: { captured: CapturedOwner; signal?: AbortSignal; readHuman: () => unknown; sourceFiles: { basePrompt: SourceFile; dialogue: SourceFile; rights?: SourceFile } }): Promise<GenerationPreparationResult>"
-        },
-        {
-          "kind": "method",
-          "name": "reserveExecution",
-          "signature": "reserveExecution?(input: ExecutionReservationInput, captured: CapturedOwner, caller?: Caller): Promise<ExecutionReservation>"
-        },
-        {
-          "kind": "method",
-          "name": "lookupExecution",
-          "signature": "lookupExecution?(input: {task: TaskRef; operationId: string; renderRequestDigest: string}, captured: CapturedOwner, caller?: Caller, signal?: AbortSignal): Promise<{reservation: ExecutionReservation; requestDigest: string; snapshot: JsonValue; inputAuthorityRevision?: number; inputUploadBindings?: JsonValue; inputAuthorityDependencies?: JsonValue; assertCurrent(): Promise<void>} | undefined>"
-        },
-        {
-          "kind": "method",
-          "name": "ingestExecution",
-          "signature": "ingestExecution?(event: ExecutionEvent, captured: CapturedOwner, signal?: AbortSignal, caller?: Caller, commitAuthority?: {revision: number; uploadBindings: JsonValue; dependencies: JsonValue; check(): void}): Promise<unknown>"
-        },
-        {
-          "kind": "method",
-          "name": "inspectPlan",
-          "signature": "inspectPlan?(plan: GenerationPlan, options: { captured: CapturedOwner; draftId: string; sessionId?: string; signal?: AbortSignal }): Promise<PlanInspection>"
-        },
-        {
-          "kind": "method",
-          "name": "taskHistory",
-          "signature": "taskHistory?(task: TaskRef, captured: CapturedOwner, caller?: Caller, version?: number, signal?: AbortSignal, inputs?: Pick<RendererInput, 'source' | 'content'> & { ingest?: MediaIngest }): Promise<{ exists: boolean; frozen?: { styles: Styles; revision: string; version: number; asr?: InheritedAsr } }>"
-        },
-        {
-          "kind": "method",
-          "name": "prepareIngest",
-          "signature": "prepareIngest(source: MediaIngest['originalSource'], options: { signal: AbortSignal; assertCurrent(): Promise<void>; durationSeconds: number; operationId: string }): Promise<MediaIngest>"
-        },
-        {
-          "kind": "method",
-          "name": "verifyIngest",
-          "signature": "verifyIngest(ingest: MediaIngest, options: { signal: AbortSignal; assertCurrent(): Promise<void> }): Promise<void>"
-        },
-        {
-          "kind": "method",
-          "name": "inspectSource",
-          "signature": "inspectSource(source: RendererInput['source'], options: { signal: AbortSignal; assertCurrent(): Promise<void> }): Promise<RenderSnapshot['sourceInspection']>"
-        },
-        {
-          "kind": "method",
-          "name": "capabilities",
-          "signature": "capabilities(options?: {\n    signal?: AbortSignal;\n}): Promise<RendererCapabilities>;"
-        },
-        {
-          "kind": "method",
-          "name": "prepareExecution",
-          "signature": "prepareExecution(input: RendererInput, control: { signal: AbortSignal }): Promise<void>"
-        },
-        {
-          "kind": "method",
-          "name": "releaseExecution",
-          "signature": "releaseExecution(input: RendererInput): void"
-        },
-        {
-          "kind": "method",
-          "name": "render",
-          "signature": "render(input: RendererInput, options: { signal: AbortSignal; beforeFreeze(): Promise<void>; freeze(): Promise<void>; requestDigest?: string; assertCurrent?(): Promise<void> }): Promise<RendererResult>"
-        },
-        {
-          "kind": "method",
-          "name": "finalizeArtifactPublication",
-          "signature": "finalizeArtifactPublication?(input: RendererInput, options: {receipt: RenderReceipt; manifest: string; signal: AbortSignal; assertCurrent(): Promise<void>}): Promise<JsonValue>"
-        },
-        {
-          "kind": "method",
-          "name": "recoverArtifactPublication",
-          "signature": "recoverArtifactPublication?(reservation: ExecutionReservation, options: {task: TaskRef; cwd: string; requestDigest: string; captured: CapturedOwner; signal: AbortSignal; assertCurrent(): Promise<void>; prepare(input: RendererInput, result: RendererResult): Promise<{receipt: RenderReceipt; manifest: string}>}): Promise<{receipt: RenderReceipt; artifactPublication: JsonValue}>"
-        },
-        {
-          "kind": "method",
-          "name": "injectContext",
-          "signature": "injectContext(sessionId: string, context: VideoSettingsContext | null): Promise<void>"
-        },
-        {
-          "kind": "method",
-          "name": "requestSha256",
-          "signature": "requestSha256(input: RendererInput): string"
-        },
-        {
-          "kind": "property",
-          "name": "runtime",
-          "signature": "runtime: RendererInput['runtime']"
-        },
-        {
-          "kind": "method",
-          "name": "allocateRun",
-          "signature": "allocateRun(cwd: string, outputDirectory?: string): Promise<string>"
-        },
-        {
-          "kind": "method",
-          "name": "finishRun",
-          "signature": "finishRun(cwd: string, outputRoot: string): Promise<void>"
-        },
-        {
-          "kind": "method",
-          "name": "fontCatalog",
-          "signature": "fontCatalog?(options: {\n    signal: AbortSignal;\n}): Promise<Pick<RendererCapabilities, 'fonts' | 'limits'>>;"
-        }
-      ],
-      "types": [
-        {
-          "name": "AdditionalSubtitleRatio",
-          "declaration": "export type AdditionalSubtitleRatio = Exclude<SubtitleRatio, '9:16'>;"
-        },
-        {
-          "name": "Align",
-          "declaration": "export type Align = 'left' | 'center' | 'right';"
-        },
-        {
-          "name": "Artifact",
-          "declaration": "export type Artifact = ArtifactFile & ({ kind: 'video' | 'cover' | 'preview' | 'master'; width: number; height: number; } | { kind: 'audio' | 'transcript' | 'receipt'; width?: never; height?: never; });"
-        },
-        {
-          "name": "ArtifactFile",
-          "declaration": "export interface ArtifactFile {\n    path: string;\n    sha256: string;\n    platform?: string;\n    orientation?: Orientation;\n    role?: string;\n    parentSha256?: string;\n    renderGraphVersion?: 1;\n    startSeconds?: number;\n    endSeconds?: number;\n    bytes?: number;\n    displayUrl?: string;\n}"
-        },
-        {
-          "name": "AsrAttempt",
-          "declaration": "export interface AsrAttempt {\n    writer?: { pid: number; instanceId: string; };\n    processing?: AsrProcessing;\n    attemptId: string;\n    status: AsrPreparationView['status'];\n    stage: AsrPreparationView['stage'];\n    errorCode: string | null;\n    analysisRun?: JsonValue;\n    analysis?: JsonValue;\n    parameters?: JsonValue;\n    result?: AsrResult;\n    evidence?: AsrReviewEvidence;\n    hostAdopted: boolean;\n}"
-        },
-        {
-          "name": "AsrControl",
-          "declaration": "export type AsrControl = { captured: CapturedOwner; caller?: Caller | undefined; signal: AbortSignal; assertCurrent(): Promise<void>; };"
-        },
-        {
-          "name": "AsrDiagnostic",
-          "declaration": "export interface AsrDiagnostic {\n    schemaVersion: 1;\n    reason: string;\n    stage: 'TRANSCRIPT_VALIDATING' | 'TIMESTAMP_NORMALIZATION';\n    segmentIndex: number | null;\n    wordIndex: number | null;\n    indexSpace: 'ORIGINAL_ASR_SEGMENT_WORDS';\n    field: 'result' | 'text' | 'segments' | 'segment' | 'words' | 'word' | 'start' | 'end' | 'probability' | 'timing_groups';\n    actual: null | boolean | number | { type: 'number'; finite: boolean; } | { type: 'string' | 'array' | 'object'; length: number; } | { type: 'unsupported'; };\n    constraint: string;\n}"
-        },
-        {
-          "name": "AsrPreparationRecord",
-          "declaration": "export interface AsrPreparationRecord {\n    ownerKey: string;\n    task: TaskRef;\n    cwd: string;\n    operationId: string;\n    intentDigest: string;\n    selection: AsrSelection;\n    currentAttemptId: string;\n    attempts: AsrAttempt[];\n    cancelled: boolean;\n    render: { workId: string; version: number; reservationId: string; } | null;\n}"
-        },
-        {
-          "name": "SemanticSelectionPlan",
-          "declaration": "export interface SemanticSelectionPlan {\n    dialogue?: DialoguePlan;\n    attemptId: string;\n    transcriptSha256: string;\n    ranges: {\n        startSeconds: number;\n        endSeconds: number;\n    }[];\n    reason: string;\n}"
-        },
-        {
-          "name": "SemanticSelectionContext",
-          "declaration": "export interface SemanticSelectionContext {\n    operationId: string;\n    task: TaskRef;\n    attemptId: string;\n    goal: string;\n    transcriptSha256: string;\n    sourceSha256: string;\n    wavSha256: string;\n    durationSeconds: number;\n    fps: number;\n    speed: number;\n    targetDuration: JsonValue;\n    words: WorkWord[];\n    offset: number;\n    nextOffset: number | null;\n    totalWords: number;\n    request: JsonValue;\n    semanticQC: 'UNVERIFIED';\n}"
-        },
-        {
-          "name": "AsrPreparationView",
-          "declaration": "export interface AsrPreparationView {\n    operationId: string;\n    task: TaskRef;\n    attemptId: string;\n    status: 'PREPARING' | 'TRANSCRIBED_NOT_QC' | 'FAILED' | 'UNKNOWN';\n    stage: 'ANALYZING' | 'MODEL_LOADING' | 'TRANSCRIBING' | 'TRANSCRIPT_VALIDATING' | 'ADOPTED' | 'STOPPED' | null;\n    errorCode: string | null;\n    diagnostic: AsrDiagnostic | null;\n    normalizationRevision: 'WHISPER_SHARED_BOUNDARY_V2' | null;\n    semanticQC: 'UNVERIFIED';\n    warnings: JsonValue[];\n    emptyResult: boolean | null;\n    automaticRetry: false;\n    retryable: false;\n    recovery: { action: 'query' | 'reprocessRaw' | 'retryInference' | 'none'; reason: string; willRunInference: boolean | null; };\n    canRetry: boolean;\n    parentAttemptId: string | null;\n    processingRevision: string | null;\n    reusedInference: boolean;\n    hostAdopted: boolean;\n    cancelled: boolean;\n    render: { workId: string; version: number; } | null;\n}"
-        },
-        {
-          "name": "AsrProcessing",
-          "declaration": "export interface AsrProcessing {\n    kind: 'raw-reprocess';\n    parentAttemptId: string;\n    processingRevision: string;\n    runtime: AsrRuntime;\n    parent: AsrReprocessParent;\n}"
-        },
-        {
-          "name": "AsrReprocessParent",
-          "declaration": "export interface AsrReprocessParent {\n    attemptId: string;\n    request: SourceFile;\n    process: SourceFile;\n    failure: SourceFile;\n    rawResult: SourceFile;\n    runtimeManifest: SourceFile;\n    worker: SourceFile;\n    producer: SourceFile;\n    model: JsonValue;\n}"
-        },
-        {
-          "name": "AsrResult",
-          "declaration": "export interface AsrResult {\n    processSettled?: boolean;\n    binding?: { ownerKey: string; sessionId: string; taskId: string; operationId: string; };\n    inference?: boolean;\n    status: 'TRANSCRIBED_NOT_QC' | 'FAILED' | 'UNKNOWN';\n    code?: string;\n    semanticQC?: 'UNVERIFIED';\n    warnings?: JsonValue[];\n    emptyResult?: boolean;\n    content?: { transcriptRefs: SourceFile[]; wav: SourceFile; };\n    request?: SourceFile;\n    analysisFailure?: SourceFile;\n    recognition?: JsonValue;\n    reprocess?: AsrReprocessParent;\n    reusedInference?: boolean;\n    parentAttemptId?: string;\n    processingRevision?: string;\n    recoveryReason?: string;\n    diagnostic?: AsrDiagnostic;\n    normalizationRevision?: string;\n}"
-        },
-        {
-          "name": "AsrReviewEvidence",
-          "declaration": "export interface AsrReviewEvidence {\n    operationId: string;\n    attemptId: string;\n    status: 'TRANSCRIBED_NOT_QC';\n    semanticQC: 'UNVERIFIED';\n    warnings: JsonValue[];\n    emptyResult: false;\n}"
-        },
-        {
-          "name": "AsrRuntime",
-          "declaration": "export interface AsrRuntime {\n    runtimeManifest: SourceFile;\n    worker: SourceFile;\n    producer: SourceFile;\n}"
-        },
-        {
-          "name": "AsrSelection",
-          "declaration": "export interface AsrSelection {\n    request: Omit<RenderRequest, 'ownerEpoch'>;\n    selected: RenderSelection;\n    sourceBinding: RenderSnapshot['sourceBinding'];\n    cwd: string;\n    rendererIdentity: RendererCapabilities['rendererIdentity'];\n    runtime: RendererInput['runtime'];\n    asrRuntime: AsrRuntime;\n}"
-        },
-        {
-          "name": "AudioLoudness",
-          "declaration": "export interface AudioLoudness {\n    enabled: boolean;\n    integratedLufs: number;\n    truePeakDbtp: number;\n    lra: number;\n}"
-        },
-        {
-          "name": "Caller",
-          "declaration": "export type Caller = { sessionId: string; callId?: string; tool?: { name: string; args: unknown; }; };"
-        },
-        {
-          "name": "Canvas",
-          "declaration": "export interface Canvas {\n    width: number;\n    height: number;\n}"
-        },
-        {
-          "name": "CapturedOwner",
-          "declaration": "export interface CapturedOwner {\n    accountOwner: { platformOrigin: string; memberId: string; };\n    generation: string;\n    ownerEpoch?: string;\n    assertCurrent(): void;\n}"
-        },
-        {
-          "name": "Clip",
-          "declaration": "export interface Clip {\n    startSeconds: number;\n    endSeconds: number;\n}"
-        },
-        {
-          "name": "Content",
-          "declaration": "export interface Content {\n    title?: string;\n    subtitle?: string;\n    subtitleText?: string;\n    /** Explicit authored timing in source seconds; not ASR evidence. */\n    subtitleCues?: {\n        text: string;\n        start: number;\n        end: number;\n    }[];\n    /** Pinned SRT/VTT input, parsed once into authored cues. */\n    subtitleFile?: SourceFile;\n    transcriptRefs?: SourceFile[];\n    wav?: SourceFile;\n}"
-        },
-        {
-          "name": "CoverBackground",
-          "declaration": "export interface CoverBackground {\n    fit: 'cover' | 'contain';\n    cropPolicy: 'classic' | 'full-source';\n    zoom: number;\n    focusX: number;\n    focusY: number;\n    autoBrightness: boolean;\n    brightness: number;\n    gradient: { enabled: boolean; start: number; strength: number; };\n}"
-        },
-        {
-          "name": "CoverPatch",
-          "declaration": "export type CoverPatch = Partial<Omit<CoverStyle, 'canvas' | 'background' | 'title' | 'subtitle'>> & { canvas?: Partial<Canvas>; background?: Partial<Omit<CoverBackground, 'gradient'>> & { gradient?: Partial<CoverBackground['gradient']>; }; title?: CoverTextPatch; subtitle?: CoverTextPatch & Partial<Pick<CoverSubtitle, 'enabled' | 'positionMode' | 'gapEm'>>; };"
-        },
-        {
-          "name": "CoverStyle",
-          "declaration": "export interface CoverStyle {\n    canvas: Canvas;\n    background: CoverBackground;\n    title: CoverText;\n    subtitle: CoverSubtitle;\n    titleAnchor: 'classic-reference' | 'visible-center';\n    textMaxWidth: number;\n    safeInset: number;\n    overflow: Overflow;\n}"
-        },
-        {
-          "name": "CoverSubtitle",
-          "declaration": "export interface CoverSubtitle extends CoverText {\n    enabled: boolean;\n    positionMode: 'after-title' | 'absolute';\n    gapEm: number;\n}"
-        },
-        {
-          "name": "CoverText",
-          "declaration": "export interface CoverText {\n    fontId: string;\n    sizeMode: 'classic-fit' | 'manual';\n    fontSizePx: number;\n    color: string;\n    stroke: Stroke;\n    align: Align;\n    x: number;\n    y: number;\n    maxLines: number;\n    lineSpacingPx: number;\n}"
-        },
-        {
-          "name": "CoverTextPatch",
-          "declaration": "export type CoverTextPatch = Partial<Omit<CoverText, 'stroke'>> & { stroke?: Partial<Stroke>; };"
-        },
-        {
-          "name": "DraftRef",
-          "declaration": "export interface DraftRef {\n    draftId: string;\n    version: number;\n}"
-        },
-        {
-          "name": "DurationFailureDetails",
-          "declaration": "export interface DurationFailureDetails {\n    achievableMinSeconds: number;\n    achievableMaxSeconds: number;\n    requestedMinSeconds: number;\n    requestedMaxSeconds: number;\n    frameDurationSeconds: number;\n}"
-        },
-        {
-          "name": "EditingEvidence",
-          "declaration": "export interface EditingEvidence {\n    singleFinal?: JsonValue;\n    integratedSubtitle?: JsonValue;\n    reeditSource?: JsonValue;\n    qc?: JsonValue;\n    encoding?: JsonValue;\n    pauseReducedSeconds?: number;\n    clip?: { requested: Clip | null; actualStartSeconds: number; actualEndSeconds: number; };\n    settings: RendererEditing;\n    source: SourceFile;\n    runtime: { ffmpeg: SourceFile; ffprobe: SourceFile; };\n    before: { durationSeconds: number; audioSamples: number; waveform: JsonValue; };\n    after: { durationSeconds: number; audioSamples: number; waveform: JsonValue; };\n    cuts: { sourceStartSeconds: number; sourceEndSeconds: number; }[];\n    segments: { sourceStartSeconds: number; sourceEndSeconds: number; outputStartSeconds: number; outputEndSeconds: number; }[];\n    subtitleMap: JsonValue;\n    color: { [key: string]: JsonValue; };\n    audio: { [key: string]: JsonValue; };\n    artifacts: { path: string; sha256: string; bytes: number; kind: string; }[];\n}"
-        },
-        {
-          "name": "EditingPatch",
-          "declaration": "export type EditingPatch = Partial<Omit<EditingPreferences, 'audio' | 'color' | 'targetDuration'>> & {\n    color?: {\n        mode: 'auto';\n    } | {\n        mode: 'original';\n    } | {\n        mode: 'custom';\n        brightness?: number;\n        contrast?: number;\n        saturation?: number;\n    };\n    targetDuration?: {\n        mode: 'smart';\n    } | {\n        mode: 'range';\n        minSeconds?: number;\n        maxSeconds?: number;\n    };\n    audio?: Partial<Omit<EditingPreferences['audio'], 'loudness'>> & { loudness?: Partial<NonNullable<EditingPreferences['audio']['loudness']>> };\n};\n/** Safe selection: the Host resolves the private provider/credential binding. */"
-        },
-        {
-          "name": "EditingPreferences",
-          "declaration": "export interface EditingPreferences {\n    /** Delivery encoding, with existing H264 8-bit default. Bitrate is a target, not a final file-size guarantee. */\n    /** Whole kept timeline speed, preserving pitch; source cut/cue coordinates stay unchanged. */\n    speed?: number;\n    outputEncoding?: { codec: 'h264' | 'hevc' | 'source-copy'; bitDepth?: 8 | 10; videoBitrateBps?: number; maxFileBytes?: number; audioCodec?: 'aac' | 'source-pcm' };\n    /** Ordered, non-overlapping source-time intervals; explicit content selection before pause shortening. */\n    selection?: { mode: 'keep' | 'remove' | 'keep-words'; ranges: { startSeconds: number; endSeconds: number }[] };\n    /** Normalized rectangle in the oriented working picture; applied before output scaling. */\n    crop?: { x: number; y: number; width: number; height: number };\n    /** Fit within this pixel box, preserving source aspect; absence preserves working dimensions. */\n    outputSize?: { width: number; height: number };\n    pace: 'soothing' | 'natural' | 'tight';\n    pause: 'preserve' | 'moderate' | 'tight';\n    targetDuration: {\n        mode: 'smart';\n    } | {\n        mode: 'range';\n        minSeconds: number;\n        maxSeconds: number;\n    };\n    color: {\n        mode: 'auto';\n    } | {\n        mode: 'original';\n    } | {\n        mode: 'custom';\n        brightness: number;\n        contrast: number;\n        saturation: number;\n    };\n    audio: {\n        loudness?: { enabled: boolean; integratedLufs: number; truePeakDbtp: number; lra: number };\n        originalEnabled: boolean;\n        originalVolume: number;\n        music: {\n            mode: 'none';\n        } | {\n            mode: 'selected';\n            sourceId: string;\n            volume: number;\n        };\n    };\n}"
-        },
-        {
-          "name": "ExecutionEvent",
-          "declaration": "export interface ExecutionEvent {\n    eventId: string;\n    operationId: string;\n    workId: string;\n    version: number;\n    kind: 'started' | 'progress' | 'media_completed' | 'failed' | 'submission_unknown' | 'publishing_observed' | 'diagnostic';\n    at: string;\n    requestDigest: string;\n    payload: { [key: string]: JsonValue; };\n}"
-        },
-        {
-          "name": "ExecutionReservation",
-          "declaration": "export interface ExecutionReservation {\n    receipt?: RenderReceipt;\n    preparation?: JsonValue;\n    workId: string;\n    displayId: string;\n    version: number;\n    reservationId: string;\n    operationId: string;\n    replayed: boolean;\n    status: string;\n}"
-        },
-        {
-          "name": "ExecutionReservationInput",
-          "declaration": "export interface ExecutionReservationInput {\n    task: TaskRef;\n    operationId: string;\n    kind: 'make' | 'repair' | 'generate';\n    baseVersion?: number;\n    title: string;\n    requestDigest: string;\n    identities?: { [key: string]: JsonValue; };\n    snapshot?: JsonValue;\n}"
-        },
-        {
-          "name": "FontFace",
-          "declaration": "export interface FontFace {\n    fontId: string;\n    faceIndex: number;\n}"
-        },
-        {
-          "name": "FontInfo",
-          "declaration": "export interface FontInfo extends FontFace {\n    family: string;\n    style: string;\n    available: boolean;\n    label?: string;\n    chineseRecommended?: boolean;\n    glyphSample?: string;\n    glyphCheck?: 'SUPPORTED' | 'MISSING' | 'UNVERIFIED';\n    missingGlyphs?: string[];\n    reason?: string;\n}"
-        },
-        {
-          "name": "FontPin",
-          "declaration": "export interface FontPin extends FontFace {\n    path: string;\n    sha256: string;\n    family: string;\n    style: string;\n}"
-        },
-        {
-          "name": "GenerationPatch",
-          "declaration": "export type GenerationPatch = Partial<GenerationPlan>;"
-        },
-        {
-          "name": "GenerationPresentation",
-          "declaration": "export interface GenerationPresentation {\n    modelSubtitles?: boolean;\n    titleCards?: boolean;\n    localSubtitles?: boolean;\n    localCover?: boolean;\n}"
-        },
-        {
-          "name": "GenerationPlan",
-          "declaration": "export interface GenerationPlan {\n    presentation?: GenerationPresentation;\n    taskType?: 'auto' | 'reference' | 'edit' | 'extend';\n    watermark?: boolean;\n    returnLastFrame?: boolean;\n    provider: ProviderSelection | null;\n    ratio: string;\n    resolution: string;\n    duration: {\n        mode: 'fixed';\n        seconds: number;\n    } | {\n        mode: 'auto';\n    };\n    generateAudio: boolean;\n    count: 1;\n    format: 'mp4' | 'mov';\n    roles: {\n        roleId: string;\n        roleRevision: string;\n    }[];\n    references: {\n        sourceId: string;\n        kind: 'image' | 'video' | 'audio';\n        role?: 'first_frame' | 'last_frame' | 'reference_image' | 'reference_video' | 'reference_audio';\n    }[];\n    shots: Shot[];\n}"
-        },
-        {
-          "name": "GenerationPreparationRequest",
-          "declaration": "export interface GenerationPreparationRequest {\n    settingsDraft: DraftRef & {\n        ownerEpoch: string;\n    };\n    task: TaskRef;\n    operationId: string;\n    topic: string;\n    basePromptPath: string;\n    dialoguePath?: string;\n    rightsPath?: string;\n}"
-        },
-        {
-          "name": "GenerationPreparationResult",
-          "declaration": "export interface GenerationPreparationResult {\n    preparation: JsonValue;\n    preparationBinding: { providerBinding: JsonValue; roleBindings: JsonValue[]; };\n}"
-        },
-        {
-          "name": "InheritedAsr",
-          "declaration": "export interface InheritedAsr {\n    ingest?: MediaIngest;\n    evidence: AsrReviewEvidence;\n    source: RendererInput['source'];\n    content: RendererInput['content'];\n    sourceBinding: RenderSnapshot['sourceBinding'];\n}"
-        },
-        {
-          "name": "JsonValue",
-          "declaration": "export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue; };"
-        },
-        {
-          "name": "MediaIngest",
-          "declaration": "export interface MediaIngest {\n    schemaVersion: 1;\n    originalSource: SourceFile & { kind: 'video'; };\n    workingSource: SourceFile & { kind: 'video'; };\n    clock: { id: string; videoStreamIndex: number; audioStreamIndex: number; frameRate: { numerator: number; denominator: number; }; videoOriginSeconds: 0; audioOriginSamples: 0; nativeAudioRate: number; analysisSampleRate: 16000; frameCount: number; durationSeconds: number; };\n    normalization: { mode: 'none' | 'vfr-cfr' | 'hdr-sdr-cfr' | 'timeline-cfr'; parameters: JsonValue; implementationSha256: string; cacheKey: string | null; receipt: JsonValue; };\n}"
-        },
-        {
-          "name": "Orientation",
-          "declaration": "export type Orientation = 'vertical' | 'horizontal';"
-        },
-        {
-          "name": "Overflow",
-          "declaration": "export type Overflow = 'warn' | 'wrap' | 'fit-font';"
-        },
-        {
-          "name": "OwnedSession",
-          "declaration": "export interface OwnedSession {\n    id: string;\n    cwd: string;\n    accountOwner: CapturedOwner['accountOwner'];\n    currentTask: TaskRef | null;\n    currentTaskFallback?: TaskRef | null;\n}"
-        },
-        {
-          "name": "PlanInspection",
-          "declaration": "export interface PlanInspection {\n    readiness: PlanReadiness;\n    providerOptions: { configId: string; revision: string; label: string; model: string; endpointId?: string | null; configured: boolean; }[];\n    capabilities: { ratios: string[]; resolutions: string[]; minDurationSeconds: number | null; maxDurationSeconds: number | null; autoDuration: boolean; roleMode: string; voices: string[]; reasons: string[]; };\n    affectedRoles: { roleId: string; reason: string; name?: string | null; locator?: { section: 'character'; roleId: string; }; }[];\n    affectedPlans: { draftId: string | null; reason: string; name?: string | null; locator?: { section: 'video-generation'; draftId: string; } | null; }[];\n    impact?: { scope: 'current-draft'; roles: { state: 'complete' | 'unknown'; count: number | null; }; plans: { state: 'complete' | 'unknown'; count: number | null; }; };\n    preview: { kind: 'storyboard-illustration'; parameters: GenerationPlan; shots: Shot[]; warnings: string[]; };\n}"
-        },
-        {
-          "name": "PlanReadiness",
-          "declaration": "export interface PlanReadiness {\n    filled: { state: 'complete' | 'incomplete'; reasons: string[]; };\n    local: { state: 'ready' | 'blocked'; reasons: string[]; };\n    verified: { state: 'verified' | 'unverified'; checkedAt: string | null; scope: string | null; evidenceId: string | null; reasons: string[]; };\n}"
-        },
-        {
-          "name": "ProviderSelection",
-          "declaration": "export interface ProviderSelection {\n    configId: string;\n    revision: string;\n    model: string;\n    endpointId?: string | null;\n}"
-        },
-        {
-          "name": "RejectedWorkFile",
-          "declaration": "export interface RejectedWorkFile {\n    relativePath: string;\n    kind: string;\n    sha256: string;\n    code: string;\n}"
-        },
-        {
-          "name": "RendererCapabilities",
-          "declaration": "export interface RendererCapabilities {\n    fonts: (FontPin & Partial<FontInfo> & { available: boolean; reason?: string; })[];\n    rendererIdentity: RendererIdentity;\n    limits: Record<string, number>;\n    sampleAvailability?: SampleAvailability;\n    samples: { provenance?: string; sampleId: string; label: string; source: RendererInput['source']; wav?: SourceFile; transcripts?: SourceFile[]; }[];\n}"
-        },
-        {
-          "name": "RendererEditing",
-          "declaration": "export interface RendererEditing extends Omit<EditingPreferences, 'audio'> {\n    audio: {\n        loudness?: NonNullable<EditingPreferences['audio']['loudness']>;\n        originalEnabled: boolean;\n        originalVolume: number;\n        music: {\n            mode: 'none';\n        } | {\n            mode: 'selected';\n            resource: SourceFile;\n            volume: number;\n        };\n    };\n}"
-        },
-        {
-          "name": "RendererIdentity",
-          "declaration": "export interface RendererIdentity {\n    schemaVersion: 1;\n    files: { path: string; sha256: string; bytes: number; }[];\n}"
-        },
-        {
-          "name": "RendererInput",
-          "declaration": "export interface RendererInput {\n    execution?: { schemaVersion: 1; scratchRoot: 'tmp'; budgetMs: number; remainingTimeoutMs: number; };\n    editing?: RendererEditing;\n    clip?: Clip;\n    subtitleRevision?: SubtitleRevision;\n    schemaVersion: 1;\n    mode: 'preview' | 'final';\n    snapshot: RenderSnapshot;\n    source: SourceFile & { kind: 'image' | 'video'; frameSeconds?: number; };\n    content: Omit<Content, 'transcriptRefs'> & { transcripts?: SourceFile[]; wav?: SourceFile; };\n    outputRoot: string;\n    runtime: { ffmpeg: SourceFile; ffprobe: SourceFile; };\n}"
-        },
-        {
-          "name": "RendererResult",
-          "declaration": "export interface RendererResult {\n    evidence?: SourceFile & { bytes: number; };\n    editing?: EditingEvidence;\n    schemaVersion: 1;\n    status: 'RENDERED_LOCAL';\n    snapshotId: string;\n    snapshotSha256: string;\n    sourceSha256: string;\n    requestSha256: string;\n    requestFileSha256: string;\n    artifacts: Artifact[];\n    measurements: { [key: string]: JsonValue; };\n    warnings: string[];\n}"
-        },
-        {
-          "name": "RenderFactCheck",
-          "declaration": "export type RenderFactCheck = 'RENDER_BINDING_VERIFIED' | 'INPUT_FILES_VERIFIED' | 'RENDER_REQUEST_FILE_VERIFIED' | 'ARTIFACT_FILES_VERIFIED' | 'PREVIEW_PARENTS_VERIFIED' | 'SNAPSHOT_FILE_VERIFIED';"
-        },
-        {
-          "name": "RenderFacts",
-          "declaration": "export interface RenderFacts {\n    asr?: AsrReviewEvidence;\n    rendererResult?: SourceFile & { bytes: number; };\n    rendererWarnings?: string[];\n    schemaVersion: 1;\n    stage: 'LOCAL_RENDER_COMPLETED';\n    requestDigest: string;\n    requestFileSha256: string;\n    checks: RenderFactCheck[];\n    measurements: { renderer?: RendererResult['measurements']; targets?: { target: Target; canvas: Canvas; }[]; editing?: { beforeDurationSeconds: number; afterDurationSeconds: number; pauseReducedSeconds?: number; }; };\n    warnings: RenderWarning[];\n}"
-        },
-        {
-          "name": "RenderReceipt",
-          "declaration": "export interface RenderReceipt {\n    work_id?: string;\n    display_id?: string;\n    operation_id?: string;\n    reservation_id?: string;\n    editing?: EditingEvidence;\n    facts?: RenderFacts;\n    schema_version: 'baishang-video-settings-render.v1';\n    task_id: string;\n    session_id: string;\n    version: number;\n    redo_of_version: number | null;\n    snapshot: { id: string; sha256: string; path: string; file_sha256: string; };\n    request_sha256: string;\n    output_root: string;\n    artifacts: Artifact[];\n    manifest_path: string;\n    manifest_sha256: string;\n}"
-        },
-        {
-          "name": "RenderRequest",
-          "declaration": "export type RenderRequest = Extract<VideoSettingsRequest, { action: 'render'; }>;"
-        },
-        {
-          "name": "RenderSelection",
-          "declaration": "export interface RenderSelection {\n    styles: Styles;\n    fonts: FontPin[];\n    ingest?: MediaIngest;\n    source: RendererInput['source'];\n    content: RendererInput['content'];\n    editing?: RendererEditing;\n    defaultsRevision: string;\n}"
-        },
-        {
-          "name": "RenderSnapshot",
-          "declaration": "export interface RenderSnapshot {\n    dialoguePlan?: SemanticSelectionPlan;\n    composition?: MediaComposition;\n    ingest?: MediaIngest;\n    sourceInspection?: SourceInspection;\n    outputDirectory?: string;\n    sourceBinding?: {\n        sourceId: string;\n    } | {\n        sampleId: string;\n    } | {\n        sessionId: string;\n    };\n    workId?: string;\n    displayId?: string;\n    operationId?: string;\n    reservationId?: string;\n    id: string;\n    sha256: string;\n    ownerKey: string;\n    sessionId: string;\n    taskId: string;\n    version: number;\n    defaultsRevision: string;\n    draftRefs: DraftRef[];\n    styles: Styles;\n    targets: Target[];\n    fonts: FontPin[];\n    rendererIdentity: RendererIdentity;\n}"
-        },
-        {
-          "name": "RenderWarning",
-          "declaration": "export interface RenderWarning {\n    code: 'ASR_ACCURACY_UNVERIFIED' | 'BROWSER_PREVIEW_AUDIO_AAC_FORMAL_MASTER_PCM16' | 'PREVIEW_AUDIO_REENCODED_AAC_FORMAL_AUDIO_UNCHANGED' | 'SYNTHETIC_PREVIEW_NOT_ASR' | 'PRODUCIBLE_NOT_USED_BY_CURRENT_UPLOAD' | 'LOW_OR_MISSING_WORD_CONFIDENCE' | 'BLACK_SPAN' | 'FIRST_FRAME_BLACK' | 'SILENCE_SPAN' | 'CLIPPED_PCM_SAMPLES' | 'LOUDNESS_TARGET_MISSED';\n    message?: string;\n    target?: Target;\n}"
-        },
-        {
-          "name": "SampleAvailability",
-          "declaration": "export interface SampleAvailability {\n    status: 'AVAILABLE' | 'UNAVAILABLE' | 'UNKNOWN';\n    code: string | null;\n}"
-        },
-        {
-          "name": "Scope",
-          "declaration": "export type Scope = 'preview' | 'task' | 'defaults';"
-        },
-        {
-          "name": "Shot",
-          "declaration": "export interface Shot {\n    id: string;\n    roleId: string | null;\n    voice: 'video' | 'doubao' | 'none';\n    text: string;\n    durationSeconds: number | null;\n    referenceSourceIds: string[];\n}"
-        },
-        {
-          "name": "Source",
-          "declaration": "export type Source = SourceRef;"
-        },
-        {
-          "name": "SourceConversation",
-          "declaration": "export type SourceConversation = { status: 'available'; reason: null; sessionId: string; workspace: { workspaceId: string; path: string; }; } | { status: 'archived' | 'missing' | 'unbound' | 'unknown' | 'forbidden'; reason: string; };"
-        },
-        {
-          "name": "SourceFile",
-          "declaration": "export interface SourceFile {\n    path: string;\n    sha256: string;\n}"
-        },
-        {
-          "name": "SourceInspection",
-          "declaration": "export interface SourceInspection {\n    schemaVersion: 1;\n    sourceSha256: string;\n    ffprobeSha256: string;\n    streamIndex: number;\n    durationSeconds: number;\n    colorPrimaries: string | null;\n    colorTransfer: string | null;\n    colorSpace: string | null;\n    colorRange: string | null;\n    avgFrameRate: string | null;\n    rFrameRate: string | null;\n    timeBase: string | null;\n}"
-        },
-        {
-          "name": "SourceRef",
-          "declaration": "export type SourceRef = (SourceFile | { sampleId: string; } | { sourceId: string; }) & { frameSeconds?: number; };"
-        },
-        {
-          "name": "Stroke",
-          "declaration": "export interface Stroke {\n    enabled: boolean;\n    color: string;\n    widthPx: number;\n}"
-        },
-        {
-          "name": "StylePatch",
-          "declaration": "export type StylePatch = Omit<SubtitlePatch, 'color'> & CoverPatch & Omit<EditingPatch, 'color'> & GenerationPatch & { color?: SubtitleStyle['color'] | EditingPatch['color']; };"
-        },
-        {
-          "name": "Styles",
-          "declaration": "export interface Styles {\n    schemaVersion: 1;\n    editing?: EditingPreferences;\n    generation?: GenerationPlan;\n    subtitle: SubtitleStyle;\n    subtitleRatios?: Partial<Record<AdditionalSubtitleRatio, SubtitleStyle>>;\n    covers: Record<string, { vertical: CoverStyle; horizontal: CoverStyle; }>;\n}"
-        },
-        {
-          "name": "SubtitlePatch",
-          "declaration": "export type SubtitlePatch = Partial<Omit<SubtitleStyle, 'referenceCanvas' | 'stroke'>> & { referenceCanvas?: Partial<Canvas>; stroke?: Partial<Stroke>; };"
-        },
-        {
-          "name": "SubtitleRatio",
-          "declaration": "export type SubtitleRatio = typeof SUBTITLE_RATIOS[number];"
-        },
-        {
-          "name": "SubtitleRevision",
-          "declaration": "export interface SubtitleRevision {\n    originalMaster: SourceFile;\n    baseTranscriptRefs: SourceFile[];\n    replacements: { wordIndex: number; text: string; }[];\n}"
-        },
-        {
-          "name": "SubtitleStyle",
-          "declaration": "export interface SubtitleStyle {\n    fontId: string;\n    enabled: boolean;\n    referenceCanvas: Canvas;\n    fontSizePx: number;\n    color: string;\n    stroke: Stroke;\n    x: number;\n    y: number;\n    align: Align;\n    maxLines: number;\n    maxCharsPerLine: number;\n    lineSpacingPx: number;\n    safeLeft: number;\n    safeRight: number;\n    overflow: Overflow;\n}"
-        },
-        {
-          "name": "Target",
-          "declaration": "export type Target = { kind: 'subtitle'; ratio?: SubtitleRatio; } | { kind: 'cover'; platform: string; orientation: Orientation; } | { kind: 'editing'; } | { kind: 'generation'; };"
-        },
-        {
-          "name": "TaskRef",
-          "declaration": "export interface TaskRef {\n    sessionId: string;\n    taskId: string;\n}"
-        },
-        {
-          "name": "VideoSettingsContext",
-          "declaration": "export interface VideoSettingsContext {\n    kind: 'video-settings-context.v1';\n    draftId: string;\n    draftVersion: number;\n    target: Target;\n    scope: Scope;\n    task: TaskRef | null;\n    previewId: string | null;\n    ownerEpoch: string;\n}"
-        },
-        {
-          "name": "VideoSettingsError",
-          "declaration": "export interface VideoSettingsError {\n    code: string;\n    message: string;\n    retryable: boolean;\n    field?: string;\n    expected?: string;\n    hint?: string;\n    diagnostics?: {\n        failureField?: string;\n        resourceFacts?: {\n            actualBytes?: number;\n            maxBytes?: number;\n            durationMilliseconds?: number;\n            maxDurationMilliseconds?: number;\n            frameCount?: number;\n            maxFrames?: number;\n            decodedAudioBytes?: number;\n            maxDecodedAudioBytes?: number;\n        };\n        clockFacts?: {\n            containerStartTime?: string | number | null;\n            videoStartTime?: string | number | null;\n            videoStartPts?: string | number | null;\n            videoTimeBase?: string | number | null;\n            audioStartTime?: string | number | null;\n            audioStartPts?: string | number | null;\n            audioTimeBase?: string | number | null;\n        };\n    };\n}"
-        },
-        {
-          "name": "GenerationCostPolicyInput",
-          "declaration": "export interface GenerationCostPolicyInput {\n    mode: 'always' | 'threshold';\n    currency: 'CNY';\n    amount_scale: 1000000;\n    max_amount_units: string | null;\n}"
-        },
-        {
-          "name": "GenerationCostPolicy",
-          "declaration": "export interface GenerationCostPolicy extends GenerationCostPolicyInput {\n    ownerEpoch: string;\n    revision: string;\n}"
-        },
-        {
-          "name": "GenerationConcurrency",
-          "declaration": "export interface GenerationConcurrency {\n    ownerEpoch: string;\n    revision: string;\n    maxConcurrent: number;\n    effectiveMaxConcurrent: number;\n    verifiedProviderLimit: null;\n}"
-        },
-        {
-          "name": "GenerationReadinessCheck",
-          "declaration": "export interface GenerationReadinessCheck {\n    state: 'ready' | 'blocked' | 'unknown';\n    code: string | null;\n}"
-        },
-        {
-          "name": "GenerationReadiness",
-          "declaration": "export interface GenerationReadiness {\n    schemaVersion: 1;\n    localState: 'ready' | 'blocked';\n    provider: GenerationReadinessCheck;\n    credential: GenerationReadinessCheck;\n    /** Account directory advice; zero roles is valid. Only selected roles gate preparation. */\n    roles: GenerationReadinessCheck & {\n        readyCount: number;\n        totalCount: number;\n    };\n    policy: GenerationReadinessCheck;\n    catalog: GenerationReadinessCheck;\n    ffmpeg: GenerationReadinessCheck;\n    providerVerification: 'NOT_RUN';\n}"
-        },
-        {
-          "name": "VideoSettingsRequest",
-          "declaration": "export type VideoSettingsRequest = {\n    action: 'readIdentity';\n    traceId?: string;\n} | {\n    action: 'readGenerationConcurrency';\n    ownerEpoch: string;\n} | {\n    action: 'saveGenerationConcurrency';\n    ownerEpoch: string;\n    expectedRevision: string;\n    maxConcurrent: number;\n} | {\n    action: 'readCostPolicy';\n    ownerEpoch: string;\n} | {\n    action: 'saveCostPolicy';\n    ownerEpoch: string;\n    expectedRevision: string;\n    policy: GenerationCostPolicyInput;\n} | {\n    action: 'readPreparation';\n    selectionOffset?: number;\n    ownerEpoch: string;\n    task: TaskRef;\n    operationId: string;\n} | {\n    action: 'retryPreparation' | 'cancelPreparation';\n    ownerEpoch: string;\n    task: TaskRef;\n    operationId: string;\n    expectedAttemptId: string;\n} | {\n    action: 'read';\n    traceId?: string;\n    projection?: 'metadata' | 'fonts' | 'capabilities' | 'generation' | 'preparations';\n    draftId?: string;\n    sessionId?: string;\n    includePersistenceBinding?: true;\n} | {\n    action: 'ensureTask';\n    ownerEpoch: string;\n} | {\n    action: 'openDraft';\n    ownerEpoch: string;\n    target: Target;\n    scope?: Scope;\n    task?: TaskRef;\n    contextSessionId?: string;\n} | {\n    action: 'patchDraft';\n    ownerEpoch: string;\n    ref: DraftRef;\n    patch: StylePatch;\n} | {\n    action: 'resetDraft';\n    ownerEpoch: string;\n    ref: DraftRef;\n} | {\n    action: 'copyStyle';\n    ownerEpoch: string;\n    ref: DraftRef;\n    targets: Target[];\n} | {\n    action: 'preview';\n    ownerEpoch: string;\n    ref: DraftRef;\n    content: Content;\n    source?: Source;\n    clip?: Clip;\n} | {\n    action: 'saveDefault';\n    ownerEpoch: string;\n    ref: DraftRef;\n    expectedRevision: string;\n    previewId?: string;\n} | {\n    action: 'applyTask';\n    ownerEpoch: string;\n    ref: DraftRef;\n    task: TaskRef;\n    previewId?: string;\n} | {\n    action: 'render';\n    ownerEpoch: string;\n    operationId?: string;\n    task: TaskRef;\n    draftRefs?: DraftRef[];\n    targets: Target[];\n    content: Content;\n    source: Source;\n    asrLanguage?: string;\n    selectionGoal?: string;\n    dialogueReview?: true;\n    selectionPlan?: SemanticSelectionPlan;\n    sourceTracks?: {\n        video?: number;\n        audio?: number;\n    };\n    sourcePlan?: SourcePlan;\n    clip?: Clip;\n    redoOfVersion?: number;\n    outputDirectory?: string;\n} | {\n    action: 'artifact';\n    ownerEpoch: string;\n    previewId: string;\n    artifactPath: string;\n} | {\n    action: 'bindSource';\n    ownerEpoch: string;\n    sessionId: string;\n    receiptId: string;\n    frameSeconds?: number;\n} | {\n    action: 'bindAudioSource';\n    ownerEpoch: string;\n    sessionId: string;\n    receiptId?: string;\n    source?: SourceFile;\n} | {\n    action: 'inspectPlan';\n    ownerEpoch: string;\n    ref: DraftRef;\n    sessionId?: string;\n} | {\n    action: 'bindContext';\n    ownerEpoch: string;\n    ref: DraftRef | null;\n    sessionId: string;\n};"
-        },
-        {
-          "name": "VideoWorkActionRequest",
-          "declaration": "export type VideoWorkActionRequest = { action: 'resumeGeneration'; ownerEpoch: string; workId: string; version: number; } | { action: 'readPublication'; ownerEpoch: string; workId: string; version: number; platform: string; account: string; } | { action: 'reviseSubtitle'; ownerEpoch: string; workId: string; version: number; operationId: string; outputDirectory?: string; replacements: { wordIndex: number; text: string; }[]; } | { action: 'repair'; ownerEpoch: string; workId: string; version: number; operationId: string; outputDirectory?: string; draftRefs?: DraftRef[]; targets?: Target[]; };"
-        },
-        {
-          "name": "VideoWorkGenerationRequest",
-          "declaration": "export type VideoWorkGenerationRequest = {\n    action: 'readGeneration';\n    ownerEpoch: string;\n    workId: string;\n    version: number;\n    durableJobId: string;\n} | {\n    action: 'confirmGeneration' | 'cancelGeneration';\n    ownerEpoch: string;\n    workId: string;\n    version: number;\n    durableJobId: string;\n    expectedRevision: number;\n};"
-        },
-        {
-          "name": "VideoWorkGenerationResult",
-          "declaration": "export interface VideoWorkGenerationResult {\n    workId: string;\n    version: number;\n    durableJobId: string;\n    generation: WorkGenerationView;\n}"
-        },
-        {
-          "name": "VideoWorksRequest",
-          "declaration": "export type VideoWorksRequest = VideoWorkGenerationRequest | VideoWorkActionRequest | {\n    action: 'sourceConversation';\n    ownerEpoch: string;\n    workId: string;\n    version: number;\n} | {\n    action: 'list';\n    ownerEpoch: string;\n    traceId?: string;\n    sort?: 'newest' | 'oldest';\n    query?: string;\n    status?: string;\n    from?: string;\n    to?: string;\n    cursor?: string;\n    limit?: number;\n} | {\n    action: 'detail';\n    ownerEpoch: string;\n    traceId?: string;\n    projection?: 'basic' | 'readiness' | 'progress' | 'proofreading' | 'publishing';\n    proofreadOffset?: number;\n    proofreadLimit?: number;\n    workId: string;\n    version?: number;\n} | {\n    action: 'files';\n    ownerEpoch: string;\n    traceId?: string;\n    workId: string;\n    version: number;\n} | {\n    action: 'bindContext';\n    ownerEpoch: string;\n    sessionId: string;\n    workId: string | null;\n    version?: number;\n} | {\n    action: 'revokeGrant';\n    ownerEpoch: string;\n    workId: string;\n    sessionId: string;\n};"
-        },
-        {
-          "name": "VideoWorksResponse",
-          "declaration": "export type VideoWorksResponse = ({\n    ok: true;\n    ownerKey: string;\n    ownerEpoch: string;\n} & ({\n    action: 'list';\n    items: WorkSummary[];\n    nextCursor: string | null;\n    history?: {\n        state: 'indexing' | 'limited' | 'complete';\n        indexedSessions: number;\n        totalSessions: number;\n    };\n} | {\n    action: 'detail';\n    work: WorkDetail;\n} | {\n    action: 'files';\n    files: WorkFile[];\n    rejected?: RejectedWorkFile[];\n} | {\n    action: 'sourceConversation';\n    workId: string;\n    version: number;\n    sourceConversation: SourceConversation;\n} | {\n    action: 'bindContext';\n    workId: string | null;\n    version: number | null;\n} | {\n    action: 'revokeGrant';\n    revoked: boolean;\n} | {\n    action: VideoWorkActionRequest['action'];\n    result: JsonValue;\n} | {\n    action: VideoWorkGenerationRequest['action'];\n    result: VideoWorkGenerationResult;\n})) | {\n    ok: false;\n    action: VideoWorksRequest['action'];\n    error: VideoSettingsError;\n};"
-        },
-        {
-          "name": "WorkAction",
-          "declaration": "export interface WorkAction {\n    action: 'files' | 'openSourceSession' | 'resumeGeneration' | 'readPublication' | 'reviseSubtitle' | 'repair';\n    enabled: boolean;\n    reason: string | null;\n}"
-        },
-        {
-          "name": "WorkAsset",
-          "declaration": "export interface WorkAsset {\n    relativePath: string;\n    kind: string;\n    sha256: string;\n    bytes: number | null;\n    role: 'video' | 'master' | 'cover' | 'subtitle' | 'transcript' | 'audio' | 'receipt' | 'other';\n}"
-        },
-        {
-          "name": "WorkCheck",
-          "declaration": "export interface WorkCheck {\n    code: string;\n    state: 'passed' | 'failed' | 'unknown';\n    reason: string | null;\n}"
-        },
-        {
-          "name": "GenerationUsageCost",
-          "declaration": "export interface GenerationUsageCost {\n    schema_version: 'ark-usage-cost.v1';\n    catalog_revision: number;\n    catalog_sha256: string;\n    model: string;\n    resolution: '480p' | '720p' | '1080p' | '4k';\n    input_video_ms: number;\n    completion_tokens: string;\n    rate_micro_cny_per_million: string;\n    currency: 'CNY';\n    amount_scale: 1000000;\n    amount_units: string;\n    rounding: 'CEILING_MICRO_CNY';\n    basis: 'USAGE_AT_FROZEN_RATE';\n    scope: 'VIDEO_TOKENS_ONLY';\n    provider_bill: 'UNKNOWN';\n}"
-        },
-        {
-          "name": "GenerationStatusView",
-          "declaration": "export interface GenerationStatusView {\n    schemaVersion: 1;\n    durableJobId: string;\n    revision: number;\n    phase: 'PREPARING' | 'WAITING_FOR_RIGHTS' | 'READY' | 'QUEUED' | 'NEEDS_CONFIRMATION' | 'SUBMITTING' | 'GENERATING' | 'DOWNLOADING' | 'QC' | 'DELIVERY_PENDING' | 'DELIVERED' | 'SUBMISSION_UNCERTAIN' | 'COLLECTION_STOPPED' | 'COLLECTION_DEADLINE_REACHED' | 'QC_FAILED' | 'FAILED' | 'CANCELLED';\n    code: string | null;\n    updatedAt: string;\n    elapsedMs: number;\n    queuePosition: number | null;\n    taskIdKnown: boolean;\n    canCancel: boolean;\n    providerOutcome: 'UNKNOWN' | 'REJECTED' | 'SUCCEEDED' | 'FAILED' | 'EXPIRED' | 'CANCELLED';\n    providerError?: {\n        code: 'InvalidParameter' | 'InvalidRequest' | 'AuthenticationError' | 'PermissionDenied' | 'InvalidApiKey';\n        field: 'submission' | 'model' | 'content' | 'resolution' | 'ratio' | 'duration' | 'generate_audio' | 'return_last_frame' | 'watermark' | 'output_format' | 'omni_reference_task_type';\n        retryable: false;\n        httpStatus: 400 | 401 | 403 | 422;\n    } | null;\n    usage?: {\n        completionTokens: number;\n        totalTokens: number | null;\n    } | null;\n    usageCost?: GenerationUsageCost | null;\n    providerBill: 'UNKNOWN';\n    memberCharge: 'UNKNOWN';\n    recovery?: {\n        schemaVersion: 1;\n        round: number;\n        roundStart: number;\n        failures: {\n            ordinal: number;\n            round: number;\n            phase: 'GENERATING' | 'DOWNLOADING' | 'QC' | 'DELIVERY_PENDING' | 'SUBMISSION_UNCERTAIN';\n            code: string;\n            field: 'collection';\n            at: string;\n            revision: number;\n            reason?: 'LITERAL_NON_PUBLIC' | 'DNS_EMPTY' | 'DNS_NON_PUBLIC' | 'DNS_FAMILY_MISMATCH' | 'UNKNOWN';\n            resourceId?: 'video' | 'last_frame' | 'UNKNOWN';\n        }[];\n        reason: 'TWO_FAILURES' | 'RECOVERY_PREREQUISITE_REQUIRED' | 'OUTCOME_UNKNOWN' | null;\n        providerTaskId: string | null;\n        localTaskId: string;\n        workId: string;\n        version: string;\n        sendFact: 'NOT_SENT' | 'UNKNOWN' | 'ACCEPTED' | 'REJECTED';\n    };\n}"
-        },
-        {
-          "name": "GenerationQuoteCard",
-          "declaration": "export interface GenerationQuoteCard {\n    schemaVersion: 1;\n    kind: 'seedance_quote';\n    jobId: string;\n    jobVersion: string;\n    model: string;\n    provider: {\n        displayName: string;\n    };\n    spec: {\n        resolution: string;\n        ratio: string;\n        durationSeconds: number;\n        generateAudio: boolean;\n    };\n    characters: {\n        name: string;\n        usesVoice: boolean;\n    }[];\n    estimate: {\n        currency: 'CNY';\n        scale: 1000000;\n        minUnits: string | null;\n        maxUnits: string | null;\n        basis: 'ESTIMATE_ONLY' | 'UNKNOWN';\n    };\n    expiresAt: string | null;\n    requiresNativePaidConfirmation: false;\n    providerBill: 'UNKNOWN';\n    memberCharge: 'UNKNOWN';\n}"
-        },
-        {
-          "name": "GenerationConfirmationBinding",
-          "declaration": "export interface GenerationConfirmationBinding {\n    schema_version: 'ark-native-paid-confirmation.v1';\n    domain: 'HUIZUO_SEEDANCE_PAID_GENERATION';\n    owner_id: string;\n    owner_generation: number;\n    job_id: string;\n    job_version: string;\n    job_digest: string;\n    preparation_sha256: string;\n    quote_sha256: string;\n    rights_sha256: string;\n    max_amount_units: string;\n    currency: 'CNY';\n    amount_scale: 1000000;\n    expires_at: string;\n    scope: 'PAID_VIDEO_GENERATION_ONLY';\n    consumption: 'SINGLE_USE';\n}"
-        },
-        {
-          "name": "WorkGenerationView",
-          "declaration": "export interface WorkGenerationView {\n    status: GenerationStatusView;\n    quoteCard?: GenerationQuoteCard;\n}"
-        },
-        {
-          "name": "WorkDetail",
-          "declaration": "export interface WorkDetail extends WorkSummary {\n    sections?: {\n        basic: 'ready';\n        readiness: 'unknown' | 'loading' | 'ready';\n        progress: 'unknown' | 'loading' | 'ready';\n        proofreading: 'unknown' | 'loading' | 'ready';\n        publishing: 'unknown' | 'loading' | 'ready';\n    };\n    generation?: WorkGenerationView;\n    selectedVersion: number | null;\n    outcome?: WorkOutcome;\n    snapshot: JsonValue;\n    identities: {\n        [key: string]: JsonValue;\n    };\n    readiness: {\n        state: 'known' | 'unknown' | 'unavailable';\n        checks: PlanReadiness | null;\n        reason: string | null;\n    };\n    progress: {\n        state: string;\n        stage: string | null;\n        providerTaskId: string | null;\n        actions: WorkAction[];\n    };\n    proofread: {\n        paging?: {\n            offset: number;\n            total: number;\n            nextOffset: number | null;\n        };\n        state: 'available' | 'unavailable';\n        master: WorkAsset | null;\n        transcripts: WorkAsset[];\n        checks: WorkCheck[];\n        reason: string | null;\n        sourceSha256: string | null;\n        transcriptSha256s: string[];\n        words: WorkWord[];\n    };\n    publishing: {\n        state: 'known' | 'unknown';\n        items: WorkPublication[];\n        reason: string | null;\n    };\n    delivery: {\n        state: 'available' | 'partial' | 'unavailable';\n        artifacts: WorkAsset[];\n        reason: string | null;\n    };\n    diagnostics: {\n        state: 'recorded' | 'unavailable';\n        items: WorkDiagnostic[];\n        reason: string | null;\n    };\n    record: JsonValue;\n}"
-        },
-        {
-          "name": "WorkDiagnostic",
-          "declaration": "export interface WorkDiagnostic {\n    eventId: string | null;\n    at: string | null;\n    kind: string;\n    category?: 'environment' | 'regression' | 'execution' | 'unknown';\n    code: string;\n    message: string | null;\n}"
-        },
-        {
-          "name": "WorkFile",
-          "declaration": "export interface WorkFile {\n    name: string;\n    kind: string;\n    relativePath: string;\n    sha256: string;\n    bytes: number;\n    mime: string;\n    token: string;\n    downloadUrl: string;\n}"
-        },
-        {
-          "name": "WorkOutcome",
-          "declaration": "export interface WorkOutcome {\n    asr?: AsrReviewEvidence;\n    partialMedia?: { status: 'FAILED_NOT_ACCEPTED'; failedStage: string; completedTargets: Target[]; };\n    artifacts: (WorkAsset & { platform?: string; orientation?: Orientation; artifactRole?: string; })[];\n    verification: { state: 'verified_scoped' | 'unknown'; stage: 'LOCAL_RENDER_COMPLETED' | null; checks: { code: RenderFactCheck; state: 'passed'; reason: null; }[]; reason: 'FACTS_NOT_RECORDED' | 'FACTS_INVALID' | 'RESULT_NOT_COMPLETED' | null; };\n    measurements: RenderFacts['measurements'] | null;\n    warnings: RenderWarning[] | null;\n    retainedRecords: { versions: number[]; fileBytes: 'NOT_RECHECKED'; };\n    advice: { code: 'REVIEW_DURATION_RANGE'; details: DurationFailureDetails; } | null;\n}"
-        },
-        {
-          "name": "WorkPublication",
-          "declaration": "export interface WorkPublication {\n    preview?: WorkPublicationPreview;\n    platform: string | null;\n    account: string | null;\n    status: string;\n    at: string | null;\n    evidenceId: string | null;\n    reason: string | null;\n}"
-        },
-        {
-          "name": "WorkPublicationMedia",
-          "declaration": "export interface WorkPublicationMedia {\n    relativePath: string;\n    kind: string;\n    sha256: string;\n    bytes: number;\n    downloadUrl: string | null;\n}"
-        },
-        {
-          "name": "WorkPublicationPreview",
-          "declaration": "export interface WorkPublicationPreview {\n    state: 'available' | 'partial' | 'unavailable';\n    workId: string;\n    version: number | null;\n    platform: string | null;\n    account: string | null;\n    manifestSha256: string | null;\n    video: WorkPublicationMedia | null;\n    portraitCover: WorkPublicationMedia | null;\n    landscapeCover: WorkPublicationMedia | null;\n    copy: { title: string | null; text: string; sha256: string; source: 'package-manifest'; } | null;\n    adoption: { state: 'unknown'; items: JsonValue[]; reason: string; };\n    reason: string | null;\n    source?: 'package-manifest';\n}"
-        },
-        {
-          "name": "WorkSummary",
-          "declaration": "export interface WorkSummary {\n    thumbnail?: {\n        state: 'recorded' | 'none' | 'unavailable';\n        version: number | null;\n        sha256?: string;\n        downloadUrl?: string;\n    };\n    workId: string;\n    displayId: string;\n    title: string;\n    createdAt: string;\n    updatedAt: string | null;\n    localDate: string | null;\n    timezoneOffsetMinutes: number | null;\n    sourceSessionId: string;\n    sourceSessionAvailable: boolean;\n    currentVersion: number | null;\n    availableVersion: number | null;\n    status: string;\n    versions: WorkVersionSummary[];\n}"
-        },
-        {
-          "name": "WorkVersionSummary",
-          "declaration": "export interface WorkVersionSummary {\n    version: number | null;\n    status: string;\n    startedAt: string;\n    completedAt: string | null;\n}"
-        },
-        {
-          "name": "WorkWord",
-          "declaration": "export interface WorkWord {\n    wordIndex: number;\n    text: string;\n    startSeconds: number;\n    endSeconds: number;\n}"
-        },
-        {
-          "name": "DialoguePlan",
-          "declaration": "export interface DialoguePlan {\n    task: TaskRef;\n    operationId: string;\n    sourceSha256: string;\n    wavSha256: string;\n    coordinateSystem: 'SOURCE_WAV_ABSOLUTE_SECONDS';\n    corrections: {\n        wordIndex: number;\n        originalText: string;\n        text: string;\n        evidence: {\n            kind: 'AUDIO_REVIEW' | 'USER_CONFIRMED' | 'CONTEXT_ONLY' | 'EXPLICIT_REVISION';\n            note: string;\n        };\n    }[];\n    sentences: {\n        firstWordIndex: number;\n        lastWordIndex: number;\n    }[];\n}"
-        }
-      ]
-    }
-  ],
-  "events": [],
-  "objects": []
-},
+    "services": [
+      {
+        "description": "A single member-bound implementation backs settings UI and existing conversations.",
+        "summary": "A single member-bound implementation backs settings UI and existing conversations.",
+        "tags": [],
+        "jsDoc": "/** A single member-bound implementation backs settings UI and existing conversations. */",
+        "key": "videoSettings",
+        "exportName": "VideoSettingsService",
+        "members": [
+          {
+            "kind": "method",
+            "name": "captureGenerationQueuePolicy",
+            "signature": "captureGenerationQueuePolicy(...args: Parameters<VideoSettingsEngine['captureGenerationQueuePolicy']>): ReturnType<VideoSettingsEngine['captureGenerationQueuePolicy']>",
+            "summary": "Queue capture retains the current member and settings revision; never Remote-configurable.",
+            "jsDoc": "/** Queue capture retains the current member and settings revision; never Remote-configurable. */"
+          },
+          {
+            "kind": "method",
+            "name": "readGenerationConcurrency",
+            "signature": "readGenerationConcurrency(): ReturnType<VideoSettingsEngine['readGenerationConcurrency']>",
+            "summary": "Fresh current-member queue preference; private Host method, never a Remote endpoint.",
+            "jsDoc": "/** Fresh current-member queue preference; private Host method, never a Remote endpoint. */"
+          },
+          {
+            "kind": "method",
+            "name": "readGenerationGovernance",
+            "signature": "readGenerationGovernance(): ReturnType<VideoSettingsEngine['readGenerationGovernance']>",
+            "summary": "Private member governance for the trusted generation Host; no Remote decorator.",
+            "jsDoc": "/** Private member governance for the trusted generation Host; no Remote decorator. */"
+          },
+          {
+            "kind": "method",
+            "name": "readGenerationPlanImpact",
+            "signature": "readGenerationPlanImpact(configId: string, captured: { accountOwner: unknown; assertCurrent(): void }): ReturnType<VideoSettingsEngine['readGenerationPlanImpact']>",
+            "summary": "Host-only current-member draft impact; no Remote method.",
+            "jsDoc": "/** Host-only current-member draft impact; no Remote method. */"
+          },
+          {
+            "kind": "method",
+            "name": "call",
+            "signature": "@Remote call(request: VideoSettingsRequest, signal: AbortSignal): Promise<VideoSettingsResponse>",
+            "summary": "Execute one current-member operation through the generated Remote namespace.",
+            "jsDoc": "/** Execute one current-member operation through the generated Remote namespace. */"
+          },
+          {
+            "kind": "method",
+            "name": "renderGenerationPostprocess",
+            "signature": "async renderGenerationPostprocess(request: Extract<VideoSettingsRequest, { action: 'render' }>, caller: { sessionId: string }, control: { signal?: AbortSignal; assertCurrent(): Promise<void> }): Promise<VideoSettingsResponse>",
+            "summary": "Private Host completion retains the original session and live work authority.",
+            "jsDoc": "/** Private Host completion retains the original session and live work authority. */"
+          },
+          {
+            "kind": "method",
+            "name": "prepareGeneration",
+            "signature": "prepareGeneration(args: Omit<GenerationPreparationRequest, 'task' | 'operationId'> | Omit<NamedGenerationPreparation, 'task' | 'operationId'>, exec: ToolExecution, control: { readHuman: () => unknown; rightsRoot?: string }): Promise<JsonValue>",
+            "summary": "Existing Ark tool only: its real execution supplies the human source and call identity.",
+            "jsDoc": "/** Existing Ark tool only: its real execution supplies the human source and call identity. */"
+          },
+          {
+            "kind": "method",
+            "name": "repairWork",
+            "signature": "repairWork(request: Extract<VideoWorkActionRequest, { action: 'repair' | 'reviseSubtitle' }>, bound: BoundVideoExecution, caller: { sessionId: string } | undefined, control: { signal?: AbortSignal; assertCurrent(): Promise<void> }): Promise<RenderReceipt>",
+            "summary": "Work service supplies the stored version and its live grant lease.",
+            "jsDoc": "/** Work service supplies the stored version and its live grant lease. */"
+          },
+          {
+            "kind": "method",
+            "name": "proofreadWork",
+            "signature": "proofreadWork(bound: BoundVideoExecution, caller: { sessionId: string } | undefined, control: { signal?: AbortSignal; assertCurrent(): Promise<void> }): Promise<{ sourceSha256: string; transcriptSha256s: string[]; words: WorkWord[] }>",
+            "summary": "Safe word indices are read from the same stored inputs used by subtitle revision.",
+            "jsDoc": "/** Safe word indices are read from the same stored inputs used by subtitle revision. */"
+          },
+          {
+            "kind": "method",
+            "name": "assertReportSource",
+            "signature": "assertReportSource(...args: Parameters<VideoSettingsEngine['assertReportSource']>): ReturnType<VideoSettingsEngine['assertReportSource']>",
+            "summary": "Host-only exact working-source authority; deliberately not a Remote method.",
+            "jsDoc": "/** Host-only exact working-source authority; deliberately not a Remote method. */"
+          },
+          {
+            "kind": "method",
+            "name": "works",
+            "signature": "@Remote works(request: VideoWorksRequest, signal: AbortSignal): Promise<VideoWorksResponse>",
+            "summary": "Library and conversation consumers share the same ledger and authority checks.",
+            "jsDoc": "/** Library and conversation consumers share the same ledger and authority checks. */"
+          }
+        ],
+        "types": [
+          {
+            "name": "AccountOwner",
+            "declaration": "export type AccountOwner = { readonly platformOrigin: string; readonly memberId: string; };"
+          },
+          {
+            "name": "AdditionalSubtitleRatio",
+            "declaration": "export type AdditionalSubtitleRatio = Exclude<SubtitleRatio, '9:16'>;"
+          },
+          {
+            "name": "AfterScheduleRecord",
+            "declaration": "export interface AfterScheduleRecord {\n    readonly id: ScheduleId;\n    readonly kind: 'after';\n    readonly title: string;\n    readonly prompt: string;\n    readonly afterSeconds: number;\n    readonly scheduledAt: string;\n}"
+          },
+          {
+            "name": "Agent",
+            "declaration": "export interface Agent {\n    readonly id: SessionId;\n    readonly options: AgentOptions;\n    readonly session: Session;\n    readonly inbox: Inbox;\n    readonly status: AgentStatus;\n    readonly ctx: Context;\n    cancel(cause: AgentCancelCause, options?: CancelOptions): void;\n    whenIdle(): Promise<void>;\n    runMaintenance<T>(task: (signal: AbortSignal) => Promise<T>): Promise<T>;\n    send(message: UserMessage, target: InboxTarget, wakeup: boolean): void;\n    followup(message: UserMessage): void;\n    steer(message: UserMessage): void;\n    inject(message: UserMessage): void;\n}"
+          },
+          {
+            "name": "AgentCancelCause",
+            "declaration": "export type AgentCancelCause = { readonly kind: 'user'; } | { readonly kind: 'parent'; } | { readonly kind: 'hook'; readonly reason: string; } | { readonly kind: 'disposed'; };"
+          },
+          {
+            "name": "AgentMessageSource",
+            "declaration": "export interface AgentMessageSource {\n    readonly kind: 'agent-message';\n    readonly form: 'relay';\n    readonly senderSessionId: SessionId;\n}"
+          },
+          {
+            "name": "AgentOptions",
+            "declaration": "export interface AgentOptions {\n    provider?: string;\n    model?: string;\n    reasoningEffort?: ReasoningEffortId;\n    maxTokens?: number;\n    subagentDepth?: number;\n}"
+          },
+          {
+            "name": "AgentStatus",
+            "declaration": "export type AgentStatus = 'idle' | 'running';"
+          },
+          {
+            "name": "Align",
+            "declaration": "export type Align = 'left' | 'center' | 'right';"
+          },
+          {
+            "name": "ApprovalOutcome",
+            "declaration": "export type ApprovalOutcome = 'allowed-once' | 'rejected' | 'cancelled' | 'unavailable';"
+          },
+          {
+            "name": "ApprovalPolicy",
+            "declaration": "export type ApprovalPolicy = 'ask' | 'never';"
+          },
+          {
+            "name": "ApprovalRequestId",
+            "declaration": "export type ApprovalRequestId = Branded<'ApprovalRequestId'>;"
+          },
+          {
+            "name": "Artifact",
+            "declaration": "export type Artifact = ArtifactFile & ({ kind: 'video' | 'cover' | 'preview' | 'master'; width: number; height: number; } | { kind: 'audio' | 'transcript' | 'receipt'; width?: never; height?: never; });"
+          },
+          {
+            "name": "ArtifactFile",
+            "declaration": "export interface ArtifactFile {\n    renderGraphVersion?: 1;\n    path: string;\n    sha256: string;\n    platform?: string;\n    orientation?: Orientation;\n    role?: string;\n    parentSha256?: string;\n    startSeconds?: number;\n    endSeconds?: number;\n    bytes?: number;\n    displayUrl?: string;\n}"
+          },
+          {
+            "name": "AsrDiagnostic",
+            "declaration": "export interface AsrDiagnostic {\n    schemaVersion: 1;\n    reason: string;\n    stage: 'TRANSCRIPT_VALIDATING' | 'TIMESTAMP_NORMALIZATION';\n    segmentIndex: number | null;\n    wordIndex: number | null;\n    indexSpace: 'ORIGINAL_ASR_SEGMENT_WORDS';\n    field: 'result' | 'text' | 'segments' | 'segment' | 'words' | 'word' | 'start' | 'end' | 'probability' | 'timing_groups';\n    actual: null | boolean | number | { type: 'number'; finite: boolean; } | { type: 'string' | 'array' | 'object'; length: number; } | { type: 'unsupported'; };\n    constraint: string;\n}"
+          },
+          {
+            "name": "AsrPreparationView",
+            "declaration": "export interface AsrPreparationView {\n    speechEvidence: 'NO_AUDIO_STREAM' | 'EMPTY_TRANSCRIPTION_UNEXPLAINED' | 'TRANSCRIBED' | 'UNKNOWN';\n    operationId: string;\n    requestedOperationId?: string;\n    processSettled: boolean;\n    attempts: { attemptId: string; operationId: string; status: AsrPreparationView['status']; stage: AsrPreparationView['stage']; errorCode: string | null; processSettled: boolean; }[];\n    task: TaskRef;\n    attemptId: string;\n    status: 'PREPARING' | 'TRANSCRIBED_NOT_QC' | 'FAILED' | 'UNKNOWN';\n    stage: 'ANALYZING' | 'MODEL_LOADING' | 'TRANSCRIBING' | 'TRANSCRIPT_VALIDATING' | 'ADOPTED' | 'STOPPED' | null;\n    errorCode: string | null;\n    diagnostic: AsrDiagnostic | null;\n    normalizationRevision: 'WHISPER_SHARED_BOUNDARY_V2' | null;\n    semanticQC: 'UNVERIFIED';\n    warnings: JsonValue[];\n    emptyResult: boolean | null;\n    automaticRetry: false;\n    retryable: false;\n    recovery: { action: 'query' | 'reprocessRaw' | 'retryInference' | 'none'; reason: string; willRunInference: boolean | null; };\n    canRetry: boolean;\n    parentAttemptId: string | null;\n    processingRevision: string | null;\n    reusedInference: boolean;\n    hostAdopted: boolean;\n    cancelled: boolean;\n    render: { workId: string; version: number; } | null;\n}"
+          },
+          {
+            "name": "AsrReviewEvidence",
+            "declaration": "export interface AsrReviewEvidence {\n    operationId: string;\n    attemptId: string;\n    status: 'TRANSCRIBED_NOT_QC';\n    semanticQC: 'UNVERIFIED';\n    warnings: JsonValue[];\n    emptyResult: false;\n}"
+          },
+          {
+            "name": "AssertCurrent",
+            "declaration": "export type AssertCurrent = () => void;"
+          },
+          {
+            "name": "AssistantMessage",
+            "declaration": "export interface AssistantMessage extends MessageBase {\n    readonly role: 'assistant';\n    readonly source: ModelMessageSource;\n}"
+          },
+          {
+            "name": "AssistantProviderMetadata",
+            "declaration": "export interface AssistantProviderMetadata {\n    provider: string;\n    model: string;\n    replayState?: unknown;\n}"
+          },
+          {
+            "name": "AssistantStreamRecord",
+            "declaration": "export type AssistantStreamRecord = { readonly type: 'text-chunks'; readonly time0: number; readonly index: number; readonly dt: readonly number[]; readonly texts: readonly string[]; } | { readonly type: 'reasoning-chunks'; readonly time0: number; readonly index: number; readonly dt: readonly number[]; readonly texts: readonly string[]; } | { readonly type: 'tool-call-chunks'; readonly time0: number; readonly index: number; readonly dt: readonly number[]; readonly id: ToolCallId; readonly name?: string; readonly args: readonly string[]; } | { readonly type: 'chunk'; readonly time: number; readonly chunk: StreamChunk; };"
+          },
+          {
+            "name": "AtScheduleRecord",
+            "declaration": "export interface AtScheduleRecord {\n    readonly id: ScheduleId;\n    readonly kind: 'at';\n    readonly title: string;\n    readonly prompt: string;\n    readonly scheduledAt: string;\n}"
+          },
+          {
+            "name": "AttachmentId",
+            "declaration": "export type AttachmentId = Branded<'AttachmentId'>;"
+          },
+          {
+            "name": "BoundSource",
+            "declaration": "export interface BoundSource {\n    sourceId: string;\n    sha256: string;\n    kind: 'image' | 'video' | 'audio';\n    frameSeconds?: number;\n}"
+          },
+          {
+            "name": "BoundVideoExecution",
+            "declaration": "export interface BoundVideoExecution {\n    task: TaskRef;\n    cwd: string;\n    receipt: RenderReceipt | null;\n    reservation: ExecutionReservation;\n    artifacts: { path: string; sha256: string; kind: string; }[];\n    requestDigest: string;\n    snapshot?: unknown;\n    preparationBinding?: JsonValue | null;\n}"
+          },
+          {
+            "name": "Branded",
+            "declaration": "export type Branded<B extends string> = string & { readonly [BRAND]: B; };"
+          },
+          {
+            "name": "BrandedNumber",
+            "declaration": "export type BrandedNumber<B extends string> = number & { readonly [BRAND]: B; };"
+          },
+          {
+            "name": "Caller",
+            "declaration": "export type Caller = { sessionId: string; callId?: string; tool?: { name: string; args: unknown; }; };"
+          },
+          {
+            "name": "CancelOptions",
+            "declaration": "export interface CancelOptions {\n    keepInbox?: boolean | undefined;\n}"
+          },
+          {
+            "name": "Canvas",
+            "declaration": "export interface Canvas {\n    width: number;\n    height: number;\n}"
+          },
+          {
+            "name": "CapturedOwner",
+            "declaration": "export interface CapturedOwner {\n    accountOwner: { platformOrigin: string; memberId: string; };\n    generation: string;\n    ownerEpoch?: string;\n    assertCurrent(): void;\n}"
+          },
+          {
+            "name": "Change",
+            "declaration": "export interface Change {\n    path: string;\n    before: JsonValue;\n    after: JsonValue;\n}"
+          },
+          {
+            "name": "Clip",
+            "declaration": "export interface Clip {\n    startSeconds: number;\n    endSeconds: number;\n}"
+          },
+          {
+            "name": "CommandId",
+            "declaration": "export type CommandId = Branded<'CommandId'>;"
+          },
+          {
+            "name": "CommandSource",
+            "declaration": "export type CommandSource = CommandSourceMap[keyof CommandSourceMap];"
+          },
+          {
+            "name": "CommandSourceMap",
+            "declaration": "export interface CommandSourceMap {\n    user: { kind: 'user'; };\n}"
+          },
+          {
+            "name": "CompactionCheckpointSource",
+            "declaration": "export type CompactionCheckpointSource = typeof COMPACT_CHECKPOINT_MARKER & { readonly compactionId: CompactionId; readonly sourceCommandId?: CommandId; };"
+          },
+          {
+            "name": "CompactionId",
+            "declaration": "export type CompactionId = Branded<'CompactionId'>;"
+          },
+          {
+            "name": "Content",
+            "declaration": "export interface Content {\n    title?: string;\n    subtitle?: string;\n    subtitleText?: string;\n    subtitleCues?: { text: string; start: number; end: number; layers?: { trackId: string; text: string; layout: { x?: number; y?: number; fontSizePx?: number; color?: string; maxLines?: number; maxCharsPerLine?: number; lineSpacingPx?: number; align?: 'left' | 'center' | 'right'; }; }[]; }[];\n    subtitleFile?: SourceFile;\n    transcriptRefs?: SourceFile[];\n    wav?: SourceFile;\n}"
+          },
+          {
+            "name": "ContentBlock",
+            "declaration": "export type ContentBlock = ContentBlockMap[ContentBlockType];"
+          },
+          {
+            "name": "ContentBlockMap",
+            "declaration": "export interface ContentBlockMap {\n    text: TextBlock;\n    reasoning: ReasoningBlock;\n    image: ImageBlock;\n    file: FileBlock;\n    'tool-call': ToolCallBlock;\n    'tool-addition': ToolAdditionBlock;\n    'tool-removal': ToolRemovalBlock;\n}"
+          },
+          {
+            "name": "ContentBlockType",
+            "declaration": "export type ContentBlockType = keyof ContentBlockMap;"
+          },
+          {
+            "name": "ContextFormed",
+            "declaration": "export type ContextFormed = { readonly form?: never; } | { readonly form: 'instructions'; } | { readonly form: 'catalog'; } | { readonly form: 'snapshot'; readonly sections: readonly ContextSnapshotSection[]; } | { readonly form: 'notice'; readonly summary: string; } | { readonly form: 'relay'; } | { readonly form: 'recall'; };"
+          },
+          {
+            "name": "ContextSnapshotSection",
+            "declaration": "export interface ContextSnapshotSection {\n    readonly name: string;\n    readonly text: string;\n}"
+          },
+          {
+            "name": "ContinuableSubagentDescriptorData",
+            "declaration": "export interface ContinuableSubagentDescriptorData extends SubagentDescriptorBase {\n    readonly mode: 'continuable';\n    readonly label: string;\n    readonly agentProvider?: string;\n    readonly agentModel?: string;\n    readonly agentReasoningEffort?: ReasoningEffortId;\n    readonly persona?: string;\n    readonly toolFilter?: ToolRestriction;\n}"
+          },
+          {
+            "name": "CoverBackground",
+            "declaration": "export interface CoverBackground {\n    fit: 'cover' | 'contain';\n    cropPolicy: 'classic' | 'full-source';\n    zoom: number;\n    focusX: number;\n    focusY: number;\n    autoBrightness: boolean;\n    brightness: number;\n    gradient: { enabled: boolean; start: number; strength: number; };\n}"
+          },
+          {
+            "name": "CoverPatch",
+            "declaration": "export type CoverPatch = Partial<Omit<CoverStyle, 'canvas' | 'background' | 'title' | 'subtitle'>> & { canvas?: Partial<Canvas>; background?: Partial<Omit<CoverBackground, 'gradient'>> & { gradient?: Partial<CoverBackground['gradient']>; }; title?: CoverTextPatch; subtitle?: CoverTextPatch & Partial<Pick<CoverSubtitle, 'enabled' | 'positionMode' | 'gapEm'>>; };"
+          },
+          {
+            "name": "CoverStyle",
+            "declaration": "export interface CoverStyle {\n    canvas: Canvas;\n    background: CoverBackground;\n    title: CoverText;\n    subtitle: CoverSubtitle;\n    titleAnchor: 'classic-reference' | 'visible-center';\n    textMaxWidth: number;\n    safeInset: number;\n    overflow: Overflow;\n}"
+          },
+          {
+            "name": "CoverSubtitle",
+            "declaration": "export interface CoverSubtitle extends CoverText {\n    enabled: boolean;\n    positionMode: 'after-title' | 'absolute';\n    gapEm: number;\n}"
+          },
+          {
+            "name": "CoverText",
+            "declaration": "export interface CoverText {\n    fontId: string;\n    sizeMode: 'classic-fit' | 'manual';\n    fontSizePx: number;\n    color: string;\n    stroke: Stroke;\n    align: Align;\n    x: number;\n    y: number;\n    maxLines: number;\n    lineSpacingPx: number;\n}"
+          },
+          {
+            "name": "CoverTextPatch",
+            "declaration": "export type CoverTextPatch = Partial<Omit<CoverText, 'stroke'>> & { stroke?: Partial<Stroke>; };"
+          },
+          {
+            "name": "DependencyScope",
+            "declaration": "export type DependencyScope = { expected?: JsonValue; };"
+          },
+          {
+            "name": "DeveloperMessage",
+            "declaration": "export interface DeveloperMessage extends MessageBase {\n    readonly role: 'developer';\n}"
+          },
+          {
+            "name": "DialoguePlan",
+            "declaration": "export interface DialoguePlan {\n    task: TaskRef;\n    operationId: string;\n    sourceSha256: string;\n    wavSha256: string;\n    coordinateSystem: 'SOURCE_WAV_ABSOLUTE_SECONDS';\n    corrections: { wordIndex: number; originalText: string; text: string; evidence: { kind: 'AUDIO_REVIEW' | 'USER_CONFIRMED' | 'CONTEXT_ONLY' | 'EXPLICIT_REVISION'; note: string; }; }[];\n    sentences: { firstWordIndex: number; lastWordIndex: number; }[];\n}"
+          },
+          {
+            "name": "Draft",
+            "declaration": "export interface Draft extends DraftRef {\n    baseRevision: string;\n    target: Target;\n    scope: Scope;\n    task: TaskRef | null;\n    style: Style;\n    preview: Preview | null;\n    previewRequestId?: string;\n    dirty: boolean;\n    updatedAt: number;\n}"
+          },
+          {
+            "name": "DraftRef",
+            "declaration": "export interface DraftRef {\n    draftId: string;\n    version: number;\n}"
+          },
+          {
+            "name": "DurationFailureDetails",
+            "declaration": "export interface DurationFailureDetails {\n    achievableMinSeconds: number;\n    achievableMaxSeconds: number;\n    requestedMinSeconds: number;\n    requestedMaxSeconds: number;\n    frameDurationSeconds: number;\n}"
+          },
+          {
+            "name": "EditingEvidence",
+            "declaration": "export interface EditingEvidence {\n    qc?: JsonValue;\n    pauseReducedSeconds?: number;\n    clip?: { requested: Clip | null; actualStartSeconds: number; actualEndSeconds: number; };\n    settings: RendererEditing;\n    source: SourceFile;\n    runtime: { ffmpeg: SourceFile; ffprobe: SourceFile; };\n    before: { durationSeconds: number; audioSamples: number; waveform: JsonValue; };\n    after: { durationSeconds: number; audioSamples: number; waveform: JsonValue; };\n    cuts: { sourceStartSeconds: number; sourceEndSeconds: number; }[];\n    segments: { sourceStartSeconds: number; sourceEndSeconds: number; outputStartSeconds: number; outputEndSeconds: number; }[];\n    subtitleMap: JsonValue;\n    color: { [key: string]: JsonValue; };\n    audio: { [key: string]: JsonValue; };\n    artifacts: { path: string; sha256: string; bytes: number; kind: string; }[];\n}"
+          },
+          {
+            "name": "EditingPatch",
+            "declaration": "export type EditingPatch = Partial<Omit<EditingPreferences, 'audio' | 'color' | 'targetDuration'>> & { color?: { mode: 'auto'; } | { mode: 'original'; } | { mode: 'custom'; brightness?: number; contrast?: number; saturation?: number; }; targetDuration?: { mode: 'smart'; } | { mode: 'range'; minSeconds?: number; maxSeconds?: number; }; audio?: Partial<Omit<EditingPreferences['audio'], 'loudness'>> & { loudness?: Partial<NonNullable<EditingPreferences['audio']['loudness']>>; }; };"
+          },
+          {
+            "name": "EditingPreferences",
+            "declaration": "export interface EditingPreferences {\n    speed?: number;\n    outputEncoding?: { codec: 'h264' | 'hevc' | 'source-copy'; bitDepth?: 8 | 10; videoBitrateBps?: number; maxFileBytes?: number; audioCodec?: 'aac' | 'source-pcm'; };\n    selection?: { mode: 'keep' | 'remove' | 'keep-words'; ranges: { startSeconds: number; endSeconds: number; }[]; };\n    crop?: { x: number; y: number; width: number; height: number; };\n    outputSize?: { width: number; height: number; };\n    pace: 'soothing' | 'natural' | 'tight';\n    pause: 'preserve' | 'moderate' | 'tight';\n    targetDuration: { mode: 'smart'; } | { mode: 'range'; minSeconds: number; maxSeconds: number; };\n    color: { mode: 'auto'; } | { mode: 'original'; } | { mode: 'custom'; brightness: number; contrast: number; saturation: number; };\n    audio: { loudness?: { enabled: boolean; integratedLufs: number; truePeakDbtp: number; lra: number; }; originalEnabled: boolean; originalVolume: number; music: { mode: 'none'; } | { mode: 'selected'; sourceId: string; volume: number; }; };\n}"
+          },
+          {
+            "name": "EpochHeader",
+            "declaration": "export interface EpochHeader {\n    config: LlmCallConfig;\n    adapterDefaults?: LlmCallConfigAdapterDefaults;\n    tools?: ToolSchema[];\n    system?: never;\n}"
+          },
+          {
+            "name": "EveryScheduleDispatchChange",
+            "declaration": "export interface EveryScheduleDispatchChange {\n    readonly version: 1;\n    readonly operation: 'dispatch';\n    readonly id: ScheduleId;\n    readonly acceptedAt: string;\n}"
+          },
+          {
+            "name": "EveryScheduleRecord",
+            "declaration": "export interface EveryScheduleRecord {\n    readonly id: ScheduleId;\n    readonly kind: 'every';\n    readonly title: string;\n    readonly prompt: string;\n    readonly everySeconds: number;\n    readonly scheduledAt: string;\n}"
+          },
+          {
+            "name": "ExecutionReservation",
+            "declaration": "export interface ExecutionReservation {\n    receipt?: RenderReceipt;\n    preparation?: JsonValue;\n    preparationRetryable?: boolean;\n    workId: string;\n    displayId: string;\n    version: number;\n    reservationId: string;\n    operationId: string;\n    replayed: boolean;\n    status: string;\n}"
+          },
+          {
+            "name": "FeedbackCategory",
+            "declaration": "export type FeedbackCategory = 'task-result' | 'instruction-following' | 'product-interaction' | 'service-stability' | 'resource-cost' | 'security-privacy-permission' | 'other';"
+          },
+          {
+            "name": "FeedbackRecord",
+            "declaration": "export interface FeedbackRecord {\n    readonly text?: string;\n    readonly category?: FeedbackCategory;\n}"
+          },
+          {
+            "name": "FileAttachmentRef",
+            "declaration": "export interface FileAttachmentRef {\n    attachmentId: AttachmentId;\n    name: string;\n    bytes: number;\n}"
+          },
+          {
+            "name": "FileBlock",
+            "declaration": "export interface FileBlock {\n    type: 'file';\n    attachment: FileAttachmentRef;\n}"
+          },
+          {
+            "name": "FinishReason",
+            "declaration": "export type FinishReason = FinishReasonMap[keyof FinishReasonMap];"
+          },
+          {
+            "name": "FinishReasonMap",
+            "declaration": "export interface FinishReasonMap {\n    stop: { kind: 'stop'; };\n    'tool-calls': { kind: 'tool-calls'; };\n    'max-tokens': { kind: 'max-tokens'; };\n    aborted: { kind: 'aborted'; failure: LlmFailure; };\n    error: { kind: 'error'; failure: LlmFailure; };\n}"
+          },
+          {
+            "name": "FontFace",
+            "declaration": "export interface FontFace {\n    fontId: string;\n    faceIndex: number;\n}"
+          },
+          {
+            "name": "FontInfo",
+            "declaration": "export interface FontInfo extends FontFace {\n    family: string;\n    style: string;\n    available: boolean;\n    label?: string;\n    chineseRecommended?: boolean;\n    glyphSample?: string;\n    glyphCheck?: 'SUPPORTED' | 'MISSING' | 'UNVERIFIED';\n    missingGlyphs?: string[];\n    reason?: string;\n}"
+          },
+          {
+            "name": "FontPin",
+            "declaration": "export interface FontPin extends FontFace {\n    path: string;\n    sha256: string;\n    family: string;\n    style: string;\n}"
+          },
+          {
+            "name": "GenerationConcurrency",
+            "declaration": "export interface GenerationConcurrency {\n    ownerEpoch: string;\n    revision: string;\n    maxConcurrent: number;\n    effectiveMaxConcurrent: number;\n    verifiedProviderLimit: null;\n}"
+          },
+          {
+            "name": "GenerationCostPolicy",
+            "declaration": "export interface GenerationCostPolicy extends GenerationCostPolicyInput {\n    ownerEpoch: string;\n    revision: string;\n}"
+          },
+          {
+            "name": "GenerationCostPolicyInput",
+            "declaration": "export interface GenerationCostPolicyInput {\n    mode: 'always' | 'threshold';\n    currency: 'CNY';\n    amount_scale: 1000000;\n    max_amount_units: string | null;\n}"
+          },
+          {
+            "name": "GenerationGovernance",
+            "declaration": "export interface GenerationGovernance {\n    schema_version: 'ark-generation-governance.v1';\n    migration_complete: true;\n    external_paid_generation_enabled: boolean;\n    require_explicit_paid_generation_approval: true;\n    allow_automatic_paid_retry: false;\n}"
+          },
+          {
+            "name": "GenerationPatch",
+            "declaration": "export type GenerationPatch = Partial<GenerationPlan>;"
+          },
+          {
+            "name": "GenerationPlan",
+            "declaration": "export interface GenerationPlan {\n    presentation?: GenerationPresentation;\n    taskType?: 'auto' | 'reference' | 'edit' | 'extend';\n    watermark?: boolean;\n    returnLastFrame?: boolean;\n    provider: ProviderSelection | null;\n    ratio: string;\n    resolution: string;\n    duration: { mode: 'fixed'; seconds: number; } | { mode: 'auto'; };\n    generateAudio: boolean;\n    count: 1;\n    format: 'mp4' | 'mov';\n    roles: { roleId: string; roleRevision: string; }[];\n    references: { sourceId: string; kind: 'image' | 'video' | 'audio'; role?: 'first_frame' | 'last_frame' | 'reference_image' | 'reference_video' | 'reference_audio'; }[];\n    shots: Shot[];\n}"
+          },
+          {
+            "name": "GenerationPreparationRequest",
+            "declaration": "export interface GenerationPreparationRequest {\n    settingsDraft: DraftRef & { ownerEpoch: string; };\n    task: TaskRef;\n    operationId: string;\n    topic: string;\n    basePromptPath: string;\n    dialoguePath?: string;\n    rightsPath?: string;\n}"
+          },
+          {
+            "name": "GenerationPresentation",
+            "declaration": "export interface GenerationPresentation {\n    modelSubtitles?: boolean;\n    titleCards?: boolean;\n    localSubtitles?: boolean;\n    localCover?: boolean;\n}"
+          },
+          {
+            "name": "GenerationQuoteCard",
+            "declaration": "export interface GenerationQuoteCard {\n    schemaVersion: 1;\n    kind: 'seedance_quote';\n    jobId: string;\n    jobVersion: string;\n    model: string;\n    provider: { displayName: string; };\n    spec: { resolution: string; ratio: string; durationSeconds: number; generateAudio: boolean; };\n    characters: { name: string; usesVoice: boolean; }[];\n    estimate: { currency: 'CNY'; scale: 1000000; minUnits: string | null; maxUnits: string | null; basis: 'ESTIMATE_ONLY' | 'UNKNOWN'; };\n    expiresAt: string | null;\n    requiresNativePaidConfirmation: false;\n    providerBill: 'UNKNOWN';\n    memberCharge: 'UNKNOWN';\n}"
+          },
+          {
+            "name": "GenerationReadiness",
+            "declaration": "export interface GenerationReadiness {\n    schemaVersion: 1;\n    localState: 'ready' | 'blocked';\n    provider: GenerationReadinessCheck;\n    credential: GenerationReadinessCheck;\n    roles: GenerationReadinessCheck & { readyCount: number; totalCount: number; };\n    policy: GenerationReadinessCheck;\n    catalog: GenerationReadinessCheck;\n    ffmpeg: GenerationReadinessCheck;\n    providerVerification: 'NOT_RUN';\n}"
+          },
+          {
+            "name": "GenerationReadinessCheck",
+            "declaration": "export interface GenerationReadinessCheck {\n    state: 'ready' | 'blocked' | 'unknown';\n    code: string | null;\n}"
+          },
+          {
+            "name": "GenerationStatusView",
+            "declaration": "export interface GenerationStatusView {\n    schemaVersion: 1;\n    durableJobId: string;\n    revision: number;\n    phase: 'PREPARING' | 'WAITING_FOR_RIGHTS' | 'READY' | 'QUEUED' | 'NEEDS_CONFIRMATION' | 'SUBMITTING' | 'GENERATING' | 'DOWNLOADING' | 'QC' | 'DELIVERY_PENDING' | 'DELIVERED' | 'SUBMISSION_UNCERTAIN' | 'COLLECTION_STOPPED' | 'COLLECTION_DEADLINE_REACHED' | 'QC_FAILED' | 'FAILED' | 'CANCELLED';\n    code: string | null;\n    updatedAt: string;\n    elapsedMs: number;\n    queuePosition: number | null;\n    taskIdKnown: boolean;\n    canCancel: boolean;\n    providerOutcome: 'UNKNOWN' | 'REJECTED' | 'SUCCEEDED' | 'FAILED' | 'EXPIRED' | 'CANCELLED';\n    providerError?: { code: 'InvalidParameter' | 'InvalidRequest' | 'AuthenticationError' | 'PermissionDenied' | 'InvalidApiKey'; field: 'submission' | 'model' | 'content' | 'resolution' | 'ratio' | 'duration' | 'generate_audio' | 'return_last_frame' | 'watermark' | 'output_format' | 'omni_reference_task_type'; retryable: false; httpStatus: 400 | 401 | 403 | 422; } | null;\n    usage?: { completionTokens: number; totalTokens: number | null; } | null;\n    usageCost?: GenerationUsageCost | null;\n    providerBill: 'UNKNOWN';\n    memberCharge: 'UNKNOWN';\n    recovery?: { schemaVersion: 1; round: number; roundStart: number; failures: { ordinal: number; round: number; phase: 'GENERATING' | 'DOWNLOADING' | 'QC' | 'DELIVERY_PENDING' | 'SUBMISSION_UNCERTAIN'; code: string; field: 'collection'; at: string; revision: number; reason?: 'LITERAL_NON_PUBLIC' | 'DNS_EMPTY' | 'DNS_NON_PUBLIC' | 'DNS_FAMILY_MISMATCH' | 'UNKNOWN'; resourceId?: 'video' | 'last_frame' | 'UNKNOWN'; }[]; reason: 'TWO_FAILURES' | 'RECOVERY_PREREQUISITE_REQUIRED' | 'OUTCOME_UNKNOWN' | null; providerTaskId: string | null; localTaskId: string; workId: string; version: string; sendFact: 'NOT_SENT' | 'UNKNOWN' | 'ACCEPTED' | 'REJECTED'; };\n}"
+          },
+          {
+            "name": "GenerationUsageCost",
+            "declaration": "export interface GenerationUsageCost {\n    schema_version: 'ark-usage-cost.v1';\n    catalog_revision: number;\n    catalog_sha256: string;\n    model: string;\n    resolution: '480p' | '720p' | '1080p' | '4k';\n    input_video_ms: number;\n    completion_tokens: string;\n    rate_micro_cny_per_million: string;\n    currency: 'CNY';\n    amount_scale: 1000000;\n    amount_units: string;\n    rounding: 'CEILING_MICRO_CNY';\n    basis: 'USAGE_AT_FROZEN_RATE';\n    scope: 'VIDEO_TOKENS_ONLY';\n    provider_bill: 'UNKNOWN';\n}"
+          },
+          {
+            "name": "GoalBlockReason",
+            "declaration": "export interface GoalBlockReason {\n    readonly code: string;\n    readonly message: string;\n}"
+          },
+          {
+            "name": "GoalChangeMeta",
+            "declaration": "export type GoalChangeMeta = GoalSnapshotChangeMeta | GoalClearChangeMeta;"
+          },
+          {
+            "name": "GoalClearChangeMeta",
+            "declaration": "export interface GoalClearChangeMeta {\n    readonly kind: 'goal/change';\n    readonly version: 1;\n    readonly operation: 'clear';\n    readonly cleared: GoalRef;\n    readonly clearedAt: number;\n}"
+          },
+          {
+            "name": "GoalId",
+            "declaration": "export type GoalId = Branded<'GoalId'>;"
+          },
+          {
+            "name": "GoalMessageSource",
+            "declaration": "export interface GoalMessageSource {\n    readonly kind: 'goal';\n    readonly goalId: GoalId;\n    readonly revision: number;\n    readonly round: number;\n}"
+          },
+          {
+            "name": "GoalOperation",
+            "declaration": "export type GoalOperation = 'create' | 'edit' | 'pause' | 'resume' | 'complete' | 'block' | 'clear';"
+          },
+          {
+            "name": "GoalPhase",
+            "declaration": "export type GoalPhase = 'active' | 'paused' | 'blocked' | 'complete';"
+          },
+          {
+            "name": "GoalRef",
+            "declaration": "export interface GoalRef {\n    readonly id: GoalId;\n    readonly revision: number;\n}"
+          },
+          {
+            "name": "GoalSnapshot",
+            "declaration": "export interface GoalSnapshot extends GoalRef {\n    readonly objective: string;\n    readonly phase: GoalPhase;\n    readonly blockedReason?: GoalBlockReason;\n    readonly maxGoalRounds: number;\n}"
+          },
+          {
+            "name": "GoalSnapshotChangeMeta",
+            "declaration": "export interface GoalSnapshotChangeMeta {\n    readonly kind: 'goal/change';\n    readonly version: 1;\n    readonly operation: Exclude<GoalOperation, 'clear'>;\n    readonly goal: GoalSnapshot;\n    readonly roundsStarted: number;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n}"
+          },
+          {
+            "name": "ImageAttachmentRef",
+            "declaration": "export interface ImageAttachmentRef {\n    attachmentId: AttachmentId;\n    mediaType: ImageMediaType;\n    bytes: number;\n    width: number;\n    height: number;\n    name?: string;\n    originalDimensions?: { width: number; height: number; };\n}"
+          },
+          {
+            "name": "ImageBlock",
+            "declaration": "export interface ImageBlock {\n    type: 'image';\n    attachment: ImageAttachmentRef;\n    offloaded?: true;\n}"
+          },
+          {
+            "name": "ImageMediaType",
+            "declaration": "export type ImageMediaType = 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';"
+          },
+          {
+            "name": "ImageOffloadTarget",
+            "declaration": "export interface ImageOffloadTarget {\n    seq: SessionSeq;\n    imageIndexes: number[];\n}"
+          },
+          {
+            "name": "Inbox",
+            "declaration": "export interface Inbox {\n    readonly nextTurn: readonly UserMessage[];\n    readonly nextStep: readonly UserMessage[];\n    clear(): void;\n    append(target: InboxTarget, message: UserMessage): void;\n    prepend(target: InboxTarget, message: UserMessage): void;\n    replace(messageId: MessageId, newMessage: UserMessage): boolean;\n    remove(messageId: MessageId): boolean;\n    splice(target: InboxTarget, start: number, deleteCount: number, inserted: UserMessage[]): UserMessage[];\n}"
+          },
+          {
+            "name": "InboxTarget",
+            "declaration": "export type InboxTarget = 'next-turn' | 'next-step';"
+          },
+          {
+            "name": "JsonValue",
+            "declaration": "export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue; };"
+          },
+          {
+            "name": "JsonValue",
+            "declaration": "export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue; };"
+          },
+          {
+            "name": "KnownCatalogMode",
+            "declaration": "export type KnownCatalogMode = { readonly mode: 'one-shot'; readonly label?: string; } | { readonly mode: 'continuable'; readonly label: string; };"
+          },
+          {
+            "name": "LegacyAfterScheduleRecord",
+            "declaration": "export interface LegacyAfterScheduleRecord extends Omit<AfterScheduleRecord, 'title'> {\n    readonly title?: string;\n}"
+          },
+          {
+            "name": "LegacyAtScheduleRecord",
+            "declaration": "export interface LegacyAtScheduleRecord extends Omit<AtScheduleRecord, 'title'> {\n    readonly title?: string;\n}"
+          },
+          {
+            "name": "LegacyEveryScheduleRecord",
+            "declaration": "export interface LegacyEveryScheduleRecord extends Omit<EveryScheduleRecord, 'title'> {\n    readonly title?: string;\n}"
+          },
+          {
+            "name": "LegacyScheduleRecord",
+            "declaration": "export type LegacyScheduleRecord = LegacyAfterScheduleRecord | LegacyAtScheduleRecord | LegacyEveryScheduleRecord;"
+          },
+          {
+            "name": "LlmCallConfig",
+            "declaration": "export interface LlmCallConfig {\n    provider: string;\n    model: string;\n    reasoningEffort?: ReasoningEffortId;\n    temperature?: number;\n    maxTokens?: number;\n    stop?: string[];\n}"
+          },
+          {
+            "name": "LlmCallConfigAdapterDefaults",
+            "declaration": "export interface LlmCallConfigAdapterDefaults {\n    reasoningEffort?: true;\n    maxTokens?: true;\n}"
+          },
+          {
+            "name": "LlmFailure",
+            "declaration": "export interface LlmFailure {\n    readonly message: string;\n    readonly code: string;\n    readonly status?: number;\n    readonly providerRetryAfterMs?: number;\n    readonly requestId?: ProviderRequestId;\n    readonly offloadImages?: number;\n}"
+          },
+          {
+            "name": "MediaComposition",
+            "declaration": "export interface MediaComposition {\n    schemaVersion: 1;\n    source: MediaIngest['originalSource'];\n    input: { mode: 'concat' | 'broll'; primary: { source: MediaIngest['originalSource']; ingest: MediaIngest; }; clips: { source: MediaIngest['originalSource']; ingest: MediaIngest; startSeconds: number; endSeconds: number; atSeconds?: number; }[]; };\n    plan: { frameCount: number; durationSeconds: number; [key: string]: unknown; };\n    output: MediaIngest['originalSource'];\n    receipt: SourceFile & { bytes: number; };\n}"
+          },
+          {
+            "name": "MediaIngest",
+            "declaration": "export interface MediaIngest {\n    schemaVersion: 1;\n    originalSource: SourceFile & { kind: 'video'; };\n    workingSource: SourceFile & { kind: 'video'; };\n    clock: { id: string; videoStreamIndex: number; audioStreamIndex: number; frameRate: { numerator: number; denominator: number; }; videoOriginSeconds: 0; audioOriginSamples: 0; nativeAudioRate: number; analysisSampleRate: 16000; frameCount: number; durationSeconds: number; };\n    normalization: { mode: 'none' | 'vfr-cfr' | 'hdr-sdr-cfr' | 'timeline-cfr'; parameters: JsonValue; implementationSha256: string; cacheKey: string | null; receipt: JsonValue; };\n}"
+          },
+          {
+            "name": "Message",
+            "declaration": "export type Message = MessageRoleMap[keyof MessageRoleMap];"
+          },
+          {
+            "name": "MessageBase",
+            "declaration": "export interface MessageBase {\n    readonly id: MessageId;\n    readonly content: readonly ContentBlock[];\n    readonly source: MessageSource;\n}"
+          },
+          {
+            "name": "MessageFeedbackDelete",
+            "declaration": "export interface MessageFeedbackDelete {\n    readonly sessionId: SessionId;\n    readonly messageId: MessageId;\n}"
+          },
+          {
+            "name": "MessageFeedbackItem",
+            "declaration": "export interface MessageFeedbackItem {\n    readonly messageId: MessageId;\n    readonly rating: MessageFeedbackRating;\n    readonly note?: string;\n    readonly category?: FeedbackCategory;\n    readonly version: MessageFeedbackVersion;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n}"
+          },
+          {
+            "name": "MessageFeedbackPut",
+            "declaration": "export interface MessageFeedbackPut {\n    readonly sessionId: SessionId;\n    readonly item: MessageFeedbackItem;\n}"
+          },
+          {
+            "name": "MessageFeedbackRating",
+            "declaration": "export type MessageFeedbackRating = 'positive' | 'negative';"
+          },
+          {
+            "name": "MessageFeedbackVersion",
+            "declaration": "export type MessageFeedbackVersion = Branded<'MessageFeedbackVersion'>;"
+          },
+          {
+            "name": "MessageId",
+            "declaration": "export type MessageId = Branded<'MessageId'>;"
+          },
+          {
+            "name": "MessageRoleMap",
+            "declaration": "export interface MessageRoleMap {\n    system: SystemMessage;\n    developer: DeveloperMessage;\n    user: UserMessage;\n    assistant: AssistantMessage;\n    tool: ToolResultMessage;\n}"
+          },
+          {
+            "name": "MessageSource",
+            "declaration": "export type MessageSource = MessageSourceMap[keyof MessageSourceMap];"
+          },
+          {
+            "name": "MessageSourceMap",
+            "declaration": "export interface MessageSourceMap {\n    user: { kind: 'user'; };\n    model: ModelMessageSource;\n    tool: ToolMessageSource;\n    'system-prompt': SystemPromptMessageSource;\n    'model-selection': { kind: 'model-selection'; } & ContextFormed;\n    'user-approval': { kind: 'user-approval'; } & ContextFormed;\n    'ptc-mode': { kind: 'ptc-mode'; };\n    'tool-registry': { kind: 'tool-registry'; };\n    'user-rpc': { kind: 'user'; rpcId: SessionRequestId; clientTimeZone?: string; };\n    'agent-message': AgentMessageSource;\n    'subagent-settled': SubagentSettledMessageSource;\n    'skill-invocation': SkillInvocationSource;\n    'cordis-host-runner': { kind: 'cordis-host-runner'; };\n    goal: GoalMessageSource;\n    schedule: { kind: 'schedule'; } & ContextFormed;\n    'compact-checkpoint': CompactionCheckpointSource;\n    'session-reference': SessionReferenceSource;\n}"
+          },
+          {
+            "name": "ModelMessageSource",
+            "declaration": "export interface ModelMessageSource extends AssistantProviderMetadata {\n    kind: 'model';\n}"
+          },
+          {
+            "name": "ModelSelection",
+            "declaration": "export interface ModelSelection {\n    readonly provider: string;\n    readonly model: string;\n    readonly reasoningEffort?: string;\n}"
+          },
+          {
+            "name": "NamedGenerationPreparation",
+            "declaration": "export type NamedGenerationPreparation = Omit<GenerationPreparationRequest, 'settingsDraft'> & { selection: { characterNames?: string[]; durationSeconds?: number; model?: string; resolution?: string; ratio?: string; generateAudio?: boolean; presentation?: GenerationPlan['presentation']; taskType?: GenerationPlan['taskType']; format?: GenerationPlan['format']; watermark?: boolean; returnLastFrame?: boolean; references?: GenerationPlan['references']; }; };"
+          },
+          {
+            "name": "OneShotScheduleDispatchChange",
+            "declaration": "export interface OneShotScheduleDispatchChange {\n    readonly version: 1;\n    readonly operation: 'dispatch';\n    readonly id: ScheduleId;\n}"
+          },
+          {
+            "name": "OneShotSubagentDescriptorData",
+            "declaration": "export interface OneShotSubagentDescriptorData extends SubagentDescriptorBase {\n    readonly mode: 'one-shot';\n    readonly label?: string;\n}"
+          },
+          {
+            "name": "OptionalSessionSeq",
+            "declaration": "export type OptionalSessionSeq = SessionSeq | null;"
+          },
+          {
+            "name": "Orientation",
+            "declaration": "export type Orientation = 'vertical' | 'horizontal';"
+          },
+          {
+            "name": "Overflow",
+            "declaration": "export type Overflow = 'warn' | 'wrap' | 'fit-font';"
+          },
+          {
+            "name": "OwnedSession",
+            "declaration": "export interface OwnedSession {\n    id: string;\n    cwd: string;\n    accountOwner: CapturedOwner['accountOwner'];\n    currentTask: TaskRef | null;\n    currentTaskFallback?: TaskRef | null;\n}"
+          },
+          {
+            "name": "PlanInspection",
+            "declaration": "export interface PlanInspection {\n    readiness: PlanReadiness;\n    providerOptions: { configId: string; revision: string; label: string; model: string; endpointId?: string | null; configured: boolean; }[];\n    capabilities: { ratios: string[]; resolutions: string[]; minDurationSeconds: number | null; maxDurationSeconds: number | null; autoDuration: boolean; roleMode: string; voices: string[]; reasons: string[]; };\n    affectedRoles: { roleId: string; reason: string; name?: string | null; locator?: { section: 'character'; roleId: string; }; }[];\n    affectedPlans: { draftId: string | null; reason: string; name?: string | null; locator?: { section: 'video-generation'; draftId: string; } | null; }[];\n    impact?: { scope: 'current-draft'; roles: { state: 'complete' | 'unknown'; count: number | null; }; plans: { state: 'complete' | 'unknown'; count: number | null; }; };\n    preview: { kind: 'storyboard-illustration'; parameters: GenerationPlan; shots: Shot[]; warnings: string[]; };\n}"
+          },
+          {
+            "name": "PlanReadiness",
+            "declaration": "export interface PlanReadiness {\n    filled: { state: 'complete' | 'incomplete'; reasons: string[]; };\n    local: { state: 'ready' | 'blocked'; reasons: string[]; };\n    verified: { state: 'verified' | 'unverified'; checkedAt: string | null; scope: string | null; evidenceId: string | null; reasons: string[]; };\n}"
+          },
+          {
+            "name": "PlatformInfo",
+            "declaration": "export interface PlatformInfo {\n    id: string;\n    label: string;\n    covers: Record<Orientation, { production: boolean; upload: boolean; note?: string; source?: string; }>;\n}"
+          },
+          {
+            "name": "Preview",
+            "declaration": "export interface Preview {\n    editing?: EditingEvidence;\n    comparison?: { before: PreviewArtifactRef | null; after: PreviewArtifactRef | null; unavailableReason?: string; };\n    previewId: string;\n    requestId: string;\n    inputSha256: string;\n    draftId: string;\n    draftVersion: number;\n    target: Target;\n    settingsSha256: string;\n    sourceSha256: string;\n    fontPins: FontPin[];\n    artifacts: Artifact[];\n    measurements: RendererResult['measurements'];\n    warnings: string[];\n    status: 'RENDERED_LOCAL';\n}"
+          },
+          {
+            "name": "PreviewArtifactRef",
+            "declaration": "export interface PreviewArtifactRef {\n    artifactPath: string;\n    sha256: string;\n    sourceSha256: string;\n    parentSha256?: string;\n    clip?: Clip;\n}"
+          },
+          {
+            "name": "ProviderRequestId",
+            "declaration": "export type ProviderRequestId = Branded<'ProviderRequestId'>;"
+          },
+          {
+            "name": "ProviderSelection",
+            "declaration": "export interface ProviderSelection {\n    configId: string;\n    revision: string;\n    model: string;\n    endpointId?: string | null;\n}"
+          },
+          {
+            "name": "PtcDispatchEventData",
+            "declaration": "export interface PtcDispatchEventData extends PtcDispatchStartEventData {\n    isError: boolean;\n    content: ContentBlock[];\n    error?: { name: string; code: string; reason?: string; };\n}"
+          },
+          {
+            "name": "PtcDispatchStartEventData",
+            "declaration": "export interface PtcDispatchStartEventData {\n    rootCallId: ToolCallId;\n    parentCallId: ToolCallId;\n    subCallId: ToolCallId;\n    name: string;\n    arguments: unknown;\n}"
+          },
+          {
+            "name": "ReasoningBlock",
+            "declaration": "export interface ReasoningBlock {\n    type: 'reasoning';\n    text: string;\n}"
+          },
+          {
+            "name": "ReasoningEffortId",
+            "declaration": "export type ReasoningEffortId = Branded<'ReasoningEffortId'>;"
+          },
+          {
+            "name": "RejectedWorkFile",
+            "declaration": "export interface RejectedWorkFile {\n    relativePath: string;\n    kind: string;\n    sha256: string;\n    code: string;\n}"
+          },
+          {
+            "name": "RendererEditing",
+            "declaration": "export interface RendererEditing extends Omit<EditingPreferences, 'audio'> {\n    audio: { loudness?: NonNullable<EditingPreferences['audio']['loudness']>; originalEnabled: boolean; originalVolume: number; music: { mode: 'none'; } | { mode: 'selected'; resource: SourceFile; volume: number; }; };\n}"
+          },
+          {
+            "name": "RendererIdentity",
+            "declaration": "export interface RendererIdentity {\n    receiptPolicy?: 'codec-peak-v1';\n    schemaVersion: 1;\n    files: { path: string; sha256: string; bytes: number; }[];\n}"
+          },
+          {
+            "name": "RendererInput",
+            "declaration": "export interface RendererInput {\n    execution?: { schemaVersion: 1; scratchRoot: 'tmp'; budgetMs: number; remainingTimeoutMs: number; progressTimeoutMs?: number; };\n    editing?: RendererEditing;\n    clip?: Clip;\n    subtitleRevision?: SubtitleRevision;\n    schemaVersion: 1;\n    mode: 'preview' | 'final';\n    snapshot: RenderSnapshot;\n    source: SourceFile & { kind: 'image' | 'video'; frameSeconds?: number; };\n    content: Omit<Content, 'transcriptRefs'> & { transcripts?: SourceFile[]; wav?: SourceFile; };\n    outputRoot: string;\n    runtime: { ffmpeg: SourceFile; ffprobe: SourceFile; };\n}"
+          },
+          {
+            "name": "RendererResult",
+            "declaration": "export interface RendererResult {\n    evidence?: SourceFile & { bytes: number; };\n    editing?: EditingEvidence;\n    schemaVersion: 1;\n    status: 'RENDERED_LOCAL';\n    snapshotId: string;\n    snapshotSha256: string;\n    sourceSha256: string;\n    requestSha256: string;\n    requestFileSha256: string;\n    artifacts: Artifact[];\n    measurements: { [key: string]: JsonValue; };\n    warnings: string[];\n}"
+          },
+          {
+            "name": "RenderFactCheck",
+            "declaration": "export type RenderFactCheck = 'RENDER_BINDING_VERIFIED' | 'INPUT_FILES_VERIFIED' | 'RENDER_REQUEST_FILE_VERIFIED' | 'ARTIFACT_FILES_VERIFIED' | 'PREVIEW_PARENTS_VERIFIED' | 'SNAPSHOT_FILE_VERIFIED';"
+          },
+          {
+            "name": "RenderFacts",
+            "declaration": "export interface RenderFacts {\n    asr?: AsrReviewEvidence;\n    rendererResult?: SourceFile & { bytes: number; };\n    rendererWarnings?: string[];\n    schemaVersion: 1;\n    stage: 'LOCAL_RENDER_COMPLETED';\n    requestDigest: string;\n    requestFileSha256: string;\n    checks: RenderFactCheck[];\n    measurements: { renderer?: RendererResult['measurements']; targets?: { target: Target; canvas: Canvas; }[]; editing?: { beforeDurationSeconds: number; afterDurationSeconds: number; pauseReducedSeconds?: number; }; };\n    warnings: RenderWarning[];\n}"
+          },
+          {
+            "name": "RenderReceipt",
+            "declaration": "export interface RenderReceipt {\n    work_id?: string;\n    display_id?: string;\n    operation_id?: string;\n    reservation_id?: string;\n    editing?: EditingEvidence;\n    facts?: RenderFacts;\n    schema_version: 'baishang-video-settings-render.v1';\n    task_id: string;\n    session_id: string;\n    version: number;\n    redo_of_version: number | null;\n    snapshot: { id: string; sha256: string; path: string; file_sha256: string; };\n    request_sha256: string;\n    output_root: string;\n    artifacts: Artifact[];\n    manifest_path: string;\n    manifest_sha256: string;\n}"
+          },
+          {
+            "name": "RenderSnapshot",
+            "declaration": "export interface RenderSnapshot {\n    dialoguePlan?: SemanticSelectionPlan;\n    composition?: MediaComposition;\n    ingest?: MediaIngest;\n    sourceInspection?: SourceInspection;\n    outputDirectory?: string;\n    sourceBinding?: { sourceId: string; } | { sampleId: string; } | { sessionId: string; };\n    workId?: string;\n    displayId?: string;\n    operationId?: string;\n    reservationId?: string;\n    id: string;\n    sha256: string;\n    ownerKey: string;\n    sessionId: string;\n    taskId: string;\n    version: number;\n    defaultsRevision: string;\n    draftRefs: DraftRef[];\n    styles: Styles;\n    targets: Target[];\n    fonts: FontPin[];\n    rendererIdentity: RendererIdentity;\n}"
+          },
+          {
+            "name": "RenderWarning",
+            "declaration": "export interface RenderWarning {\n    code: 'ASR_ACCURACY_UNVERIFIED' | 'BROWSER_PREVIEW_AUDIO_AAC_FORMAL_MASTER_PCM16' | 'PREVIEW_AUDIO_REENCODED_AAC_FORMAL_AUDIO_UNCHANGED' | 'SYNTHETIC_PREVIEW_NOT_ASR' | 'PRODUCIBLE_NOT_USED_BY_CURRENT_UPLOAD' | 'LOW_OR_MISSING_WORD_CONFIDENCE' | 'BLACK_SPAN' | 'FIRST_FRAME_BLACK' | 'SILENCE_SPAN' | 'CLIPPED_PCM_SAMPLES' | 'LOUDNESS_TARGET_MISSED';\n    message?: string;\n    target?: Target;\n}"
+          },
+          {
+            "name": "ReplayEnvelope",
+            "declaration": "export interface ReplayEnvelope {\n    response: unknown;\n    blocks?: readonly unknown[];\n}"
+          },
+          {
+            "name": "RequestContext",
+            "declaration": "export interface RequestContext {\n    provider: string;\n    model: string;\n    contextWindow?: number;\n    systemPromptUpdate?: SystemPromptUpdate;\n}"
+          },
+          {
+            "name": "RequestHeaderReason",
+            "declaration": "export type RequestHeaderReason = 'initial' | 'resume' | 'change' | 'series';"
+          },
+          {
+            "name": "RequestTrace",
+            "declaration": "export interface RequestTrace {\n    version: 1;\n    sessionId: string;\n    turn: number;\n    step: number;\n    attemptId: string;\n    canonicalPrefixLength: number;\n    adapterDispatch?: { time: number; provider: string; model: string; };\n    adapterInput?: { time: number; provider: string; model: string; system: RequestTraceTextRef[]; runtimeContext: RequestTraceTextRef[]; tools: { source: 'canonical-header'; } | { source: 'snapshot'; value: ToolSchema[]; }; };\n    transports: RequestTraceTransport[];\n}"
+          },
+          {
+            "name": "RequestTraceMembershipPhase",
+            "declaration": "export interface RequestTraceMembershipPhase {\n    phase: 'provider_admission' | 'verify_session' | 'account_state' | 'request_prepare' | 'authorize' | 'key' | 'mark_sending' | 'provider_fetch' | 'response_body' | 'usage_persistence' | 'settlement' | 'request_recovery' | 'cancel' | 'unknown';\n    scope: 'request' | 'cleanup';\n    event: 'start' | 'finish' | 'error';\n    time: number;\n    elapsedMs?: number;\n    httpStatus?: number;\n    kind?: 'dns' | 'connection' | 'tls' | 'proxy' | 'timeout' | 'aborted' | 'io_permission' | 'io_capacity' | 'io_readonly' | 'io_missing' | 'io_failure' | 'membership_api' | 'type_error' | 'syntax_error' | 'unknown';\n    requestId?: string;\n    billingAttemptId?: string;\n}"
+          },
+          {
+            "name": "RequestTraceTextRef",
+            "declaration": "export type RequestTraceTextRef = { messageId: string; } | { text: string; };"
+          },
+          {
+            "name": "RequestTraceTransport",
+            "declaration": "export interface RequestTraceTransport {\n    ordinal: number;\n    time: number;\n    kind: 'native-fetch' | 'membership-fetch';\n    system: RequestTraceWireTextRef[];\n    runtimeContextMatches: { inputIndex: number; messageIndexes: number[]; }[];\n    toolNames: string[];\n    model?: string;\n    response?: { time: number; status: number; ok: boolean; };\n}"
+          },
+          {
+            "name": "RequestTraceWireTextRef",
+            "declaration": "export type RequestTraceWireTextRef = { inputIndex: number; } | { text: string; };"
+          },
+          {
+            "name": "ResponseIdentity",
+            "declaration": "export interface ResponseIdentity {\n    ownerKey: string;\n    ownerEpoch: string;\n    defaultsRevision: string;\n}"
+          },
+          {
+            "name": "SampleAvailability",
+            "declaration": "export interface SampleAvailability {\n    status: 'AVAILABLE' | 'UNAVAILABLE' | 'UNKNOWN';\n    code: string | null;\n}"
+          },
+          {
+            "name": "SampleInfo",
+            "declaration": "export interface SampleInfo {\n    sampleId: string;\n    label: string;\n    kind: 'image' | 'video';\n    provenance: string;\n}"
+          },
+          {
+            "name": "SandboxMode",
+            "declaration": "export type SandboxMode = 'read-only' | 'workspace-write' | 'danger-full-access';"
+          },
+          {
+            "name": "ScheduleChange",
+            "declaration": "export type ScheduleChange = ScheduleCreateChange | ScheduleDeleteChange | ScheduleDispatchChange;"
+          },
+          {
+            "name": "ScheduleCreateChange",
+            "declaration": "export interface ScheduleCreateChange {\n    readonly version: 1;\n    readonly operation: 'create';\n    readonly schedule: LegacyScheduleRecord;\n}"
+          },
+          {
+            "name": "ScheduleDeleteChange",
+            "declaration": "export interface ScheduleDeleteChange {\n    readonly version: 1;\n    readonly operation: 'delete';\n    readonly id: ScheduleId;\n}"
+          },
+          {
+            "name": "ScheduleDispatchChange",
+            "declaration": "export type ScheduleDispatchChange = OneShotScheduleDispatchChange | EveryScheduleDispatchChange;"
+          },
+          {
+            "name": "ScheduleId",
+            "declaration": "export type ScheduleId = Branded<'ScheduleId'>;"
+          },
+          {
+            "name": "Scope",
+            "declaration": "export type Scope = 'preview' | 'task' | 'defaults';"
+          },
+          {
+            "name": "SemanticSelectionContext",
+            "declaration": "export interface SemanticSelectionContext {\n    operationId: string;\n    task: TaskRef;\n    attemptId: string;\n    goal: string;\n    transcriptSha256: string;\n    sourceSha256: string;\n    wavSha256: string;\n    durationSeconds: number;\n    fps: number;\n    speed: number;\n    targetDuration: JsonValue;\n    words: WorkWord[];\n    offset: number;\n    nextOffset: number | null;\n    totalWords: number;\n    request: JsonValue;\n    semanticQC: 'UNVERIFIED';\n}"
+          },
+          {
+            "name": "SemanticSelectionPlan",
+            "declaration": "export interface SemanticSelectionPlan {\n    dialogue?: DialoguePlan;\n    attemptId: string;\n    transcriptSha256: string;\n    ranges: { startSeconds: number; endSeconds: number; }[];\n    reason: string;\n}"
+          },
+          {
+            "name": "Session",
+            "declaration": "export class Session {\n    bindAppendAcceptor(accept: (event: SessionEvent) => void): () => void;\n    get surface(): SessionSurface;\n    readonly header: SessionHeader;\n    readonly inheritedEventCount: SessionLogOffset;\n    get id(): SessionId;\n    readonly firstLiveSeq: SessionLogOffset;\n    readonly firstLifecycleSeq: SessionLogOffset;\n    eventAt(seq: SessionSeq): SessionEvent | undefined;\n    snapshotEvents(fromSeq: SessionLogOffset = SessionLogOffset(0), toSeqExclusive: SessionLogOffset = this.seq): readonly SessionEvent[];\n    ownEvents(): readonly SessionEvent[];\n    isOwnSeq(seq: SessionSeq): boolean;\n    get seq(): SessionLogOffset;\n    append<T extends SessionEventType>(type: T, data: SessionEventMap[T], ...opts: T extends SurfaceEventType ? [opts: SurfaceIntent<T>] : []): SessionEvent<T>;\n    requestHeader(): EpochHeader | undefined;\n    requestContext(): RequestContext | undefined;\n    toolHistory(): ToolHistory;\n    deriveMessages(): Message[];\n    deriveEventMessage(event: SessionEvent): Message | null;\n}"
+          },
+          {
+            "name": "SessionEvent",
+            "declaration": "export type SessionEvent<T extends SessionEventType = SessionEventType> = { [K in SessionEventType]: { type: K; seq: SessionSeq; time: number; data: SessionEventMap[K]; ignorable?: true; } & (K extends SurfaceEventType ? SurfaceIntent<K> : { surfaceOp?: never; sourceEventSeqs?: never; }) }[T];"
+          },
+          {
+            "name": "SessionEventMap",
+            "declaration": "export interface SessionEventMap {\n    'turn/start': { turn: number; };\n    'turn/end': { turn: number; reason: TurnEndReason; };\n    'step/start': { turn: number; step: number; };\n    'step/end': { turn: number; step: number; };\n    'user/message': UserMessage;\n    'developer/message': { turn: number; step: number; message: DeveloperMessage; headerSeq?: SessionSeq; };\n    'system/message': { turn: number; step: number; message: SystemMessage; };\n    'assistant/message': { turn: number; step: number; message: AssistantMessage; stream: AssistantStreamRecord[]; usage?: TokenUsage; interrupted?: true; requestTrace?: RequestTrace; };\n    'assistant/attempt': { turn: number; step: number; stream: AssistantStreamRecord[]; requestTrace?: RequestTrace; };\n    'tool/call': { turn: number; step: number; callId: ToolCallId; name: string; arguments: string; };\n    'tool/result': { turn: number; step: number; message: ToolResultMessage; error?: { name: string; code: string; reason?: string; }; meta?: JsonValue; };\n    'request/header': { header: EpochHeader; reason: RequestHeaderReason; startsSeries?: true; };\n    'request/context': RequestContext;\n    'request/phases': { sessionId: string; turn: number; step: number; attemptId: string; attemptSeq: SessionSeq; membershipPhases: RequestTraceMembershipPhase[]; };\n    'request/recovery': { sessionId: string; turn: number; step: number; requestId: string; billingAttemptId?: string; membershipPhases: RequestTraceMembershipPhase[]; terminalRetry?: { version: 1; intentId: string; failedEndSeq: number; userMessageId: string; userMessageSeq: number; nextTurn: number; oldAuthorizationStatus: 'authorized' | 'unknown' | 'expired' | 'cancelled'; oldFees: 'UNKNOWN'; }; };\n    'session/end-seed': { inherited?: true; };\n    'agent/inbox/spliced': { target: InboxTarget; start: number; removedCount?: number; inserted: UserMessage[]; outcome?: 'canceled'; };\n    'sandbox/mode': { mode: SandboxMode; source?: 'delegation'; };\n    'approval/asked': { id: ApprovalRequestId; toolName: string; callId?: ToolCallId; reason?: string; };\n    'approval/decided': { id: ApprovalRequestId; outcome: ApprovalOutcome; };\n    'approval/policy': { policy: ApprovalPolicy; source?: 'delegation'; };\n    'tool/ptc-dispatch-start': PtcDispatchStartEventData;\n    'tool/ptc-dispatch': PtcDispatchEventData;\n    'agent-preset/selected': { agentPreset: string; };\n    'command/run': { commandId: CommandId; name: string; args?: string; source: CommandSource; };\n    'command/done': { commandId: CommandId; kind: 'success' | 'error'; text?: string; sourceEventSeq?: import('@deepseek-ai/dsh-session/types').SessionSeq; };\n    'image/offload': { targets: ImageOffloadTarget[]; };\n    'session/title': SessionTitleEventData;\n    'todo/write': { todos: TodoItem[]; };\n    'model/selection': ModelSelection;\n    'subagent/descriptor': SubagentDescriptorData;\n    'permission/preset': { preset: string; };\n    'subagent/catalog': SubagentCatalogEvent;\n    'feedback/record': FeedbackRecord;\n    'goal/change': GoalChangeMeta;\n    'feedback/message-put': MessageFeedbackPut;\n    'feedback/message-delete': MessageFeedbackDelete;\n    'schedule/change': ScheduleChange;\n    'compaction/start': { compactionId: CompactionId; sourceCommandId?: CommandId; turn: number | null; };\n    'compaction/summary': { compactionId: CompactionId; sourceCommandId?: CommandId; summary: ContentBlock[]; shadowedRange: { start: SessionSeq; end: SessionSeq; }; shadowedSeqs: SessionSeq[]; shadowedTokenCount: number; provider: string; model: string; maxTokens?: number; usage?: TokenUsage; } & ({ rawOutput: ContentBlock[]; llmStreamCall: true; } | { rawOutput?: ContentBlock[]; llmStreamCall?: never; });\n    'compaction/end': { compactionId: CompactionId; sourceCommandId?: CommandId; turn: number | null; error?: string; };\n    'compaction/prune': { shadowedRange: { start: SessionSeq; end: SessionSeq; }; shadowedSeqs: SessionSeq[]; shadowedTokenCount: number; };\n}"
+          },
+          {
+            "name": "SessionEventType",
+            "declaration": "export type SessionEventType = keyof SessionEventMap;"
+          },
+          {
+            "name": "SessionHeader",
+            "declaration": "export interface SessionHeader {\n    readonly accountOwner?: AccountOwner;\n    readonly version: typeof SESSION_FORMAT_VERSION;\n    readonly id: SessionId;\n    readonly createdAt: number;\n    readonly cwd?: string;\n    readonly parentSession?: SessionId;\n    readonly isSeeded: boolean;\n    readonly origin?: 'subagent';\n    readonly delegationDepth?: number;\n    readonly agentPreset?: string;\n}"
+          },
+          {
+            "name": "SessionId",
+            "declaration": "export type SessionId = Branded<'SessionId'>;"
+          },
+          {
+            "name": "SessionLogOffset",
+            "declaration": "export type SessionLogOffset = BrandedNumber<'SessionLogOffset'>;"
+          },
+          {
+            "name": "SessionReferenceSource",
+            "declaration": "export interface SessionReferenceSource {\n    kind: 'session-reference';\n    form: 'recall';\n    version: 1;\n    references: { sessionId: string; label: string; capturedFormatVersion?: number; capturedThroughSeq: OptionalSessionSeq; compacted: boolean; originalMessages: number; retainedMessages: number; omittedMessages: number; omittedBytes: number; truncated: boolean; inputIndex: number; }[];\n}"
+          },
+          {
+            "name": "SessionRequestId",
+            "declaration": "export type SessionRequestId = Branded<'session-request-id'>;"
+          },
+          {
+            "name": "SessionSeq",
+            "declaration": "export type SessionSeq = BrandedNumber<'SessionSeq'>;"
+          },
+          {
+            "name": "SessionSurface",
+            "declaration": "export interface SessionSurface {\n    readonly nodes: readonly SessionSeq[];\n    readonly replaceGeneration: number;\n    readonly contentGeneration: number;\n}"
+          },
+          {
+            "name": "SessionTitleEventData",
+            "declaration": "export interface SessionTitleEventData {\n    readonly title: string;\n    readonly messageSeqs: SessionSeq[];\n    readonly source: SessionTitleSource;\n}"
+          },
+          {
+            "name": "SessionTitleModelIdentity",
+            "declaration": "export interface SessionTitleModelIdentity {\n    readonly provider: string;\n    readonly model: string;\n}"
+          },
+          {
+            "name": "SessionTitleProviderId",
+            "declaration": "export type SessionTitleProviderId = Branded<'SessionTitleProviderId'>;"
+          },
+          {
+            "name": "SessionTitleSource",
+            "declaration": "export type SessionTitleSource = { readonly kind: 'fallback'; } | { readonly kind: 'provider'; readonly provider: SessionTitleProviderId; readonly model?: SessionTitleModelIdentity; } | { readonly kind: 'user'; };"
+          },
+          {
+            "name": "Shot",
+            "declaration": "export interface Shot {\n    id: string;\n    roleId: string | null;\n    voice: 'video' | 'doubao' | 'none';\n    text: string;\n    durationSeconds: number | null;\n    referenceSourceIds: string[];\n}"
+          },
+          {
+            "name": "SkillInvocationSource",
+            "declaration": "export interface SkillInvocationSource {\n    readonly kind: 'skill-invocation';\n    readonly name: string;\n    readonly form: 'instructions';\n}"
+          },
+          {
+            "name": "Source",
+            "declaration": "export type Source = SourceRef;"
+          },
+          {
+            "name": "SourceConversation",
+            "declaration": "export type SourceConversation = { status: 'available'; reason: null; sessionId: string; workspace: { workspaceId: string; path: string; }; } | { status: 'archived' | 'missing' | 'unbound' | 'unknown' | 'forbidden'; reason: string; };"
+          },
+          {
+            "name": "SourceFile",
+            "declaration": "export interface SourceFile {\n    path: string;\n    sha256: string;\n}"
+          },
+          {
+            "name": "SourceInspection",
+            "declaration": "export interface SourceInspection {\n    schemaVersion: 1;\n    sourceSha256: string;\n    ffprobeSha256: string;\n    streamIndex: number;\n    durationSeconds: number;\n    colorPrimaries: string | null;\n    colorTransfer: string | null;\n    colorSpace: string | null;\n    colorRange: string | null;\n    avgFrameRate: string | null;\n    rFrameRate: string | null;\n    timeBase: string | null;\n}"
+          },
+          {
+            "name": "SourcePlan",
+            "declaration": "export interface SourcePlan {\n    mode: 'concat' | 'broll';\n    clips: { source: SourceFile; startSeconds: number; endSeconds: number; atSeconds?: number; sourceTracks?: { video?: number; audio?: number; }; }[];\n}"
+          },
+          {
+            "name": "SourceRef",
+            "declaration": "export type SourceRef = (SourceFile | { sampleId: string; } | { sourceId: string; }) & { frameSeconds?: number; };"
+          },
+          {
+            "name": "StoredSource",
+            "declaration": "export interface StoredSource {\n    sessionId: string;\n    path: string;\n    sha256: string;\n    kind: 'image' | 'video' | 'audio';\n    receiptId?: string;\n    scope?: 'session' | 'member-default-audio';\n}"
+          },
+          {
+            "name": "StreamChunk",
+            "declaration": "export type StreamChunk = { type: 'block-start'; index: number; blockType: ContentBlockType; } | { type: 'text-delta'; index: number; text: string; } | { type: 'reasoning-delta'; index: number; text: string; } | { type: 'tool-call-delta'; index: number; id: ToolCallId; name?: string; argumentsDelta: string; } | { type: 'block-end'; index: number; block: ContentBlock; } | { type: 'usage'; usage: TokenUsage; } | { type: 'finish'; reason: FinishReason; replayState?: ReplayEnvelope; };"
+          },
+          {
+            "name": "Stroke",
+            "declaration": "export interface Stroke {\n    enabled: boolean;\n    color: string;\n    widthPx: number;\n}"
+          },
+          {
+            "name": "Style",
+            "declaration": "export type Style = SubtitleStyle | CoverStyle | EditingPreferences | GenerationPlan;"
+          },
+          {
+            "name": "StylePatch",
+            "declaration": "export type StylePatch = Omit<SubtitlePatch, 'color'> & CoverPatch & Omit<EditingPatch, 'color'> & GenerationPatch & { color?: SubtitleStyle['color'] | EditingPatch['color']; };"
+          },
+          {
+            "name": "Styles",
+            "declaration": "export interface Styles {\n    schemaVersion: 1;\n    editing?: EditingPreferences;\n    generation?: GenerationPlan;\n    subtitle: SubtitleStyle;\n    subtitleRatios?: Partial<Record<AdditionalSubtitleRatio, SubtitleStyle>>;\n    covers: Record<string, { vertical: CoverStyle; horizontal: CoverStyle; }>;\n}"
+          },
+          {
+            "name": "SubagentCatalogEvent",
+            "declaration": "export type SubagentCatalogEvent = { readonly childId: SessionId; readonly childCreatedAt: number; } & (({ readonly version: 0; } & KnownCatalogMode) | ({ readonly version: 1; } & (KnownCatalogMode | { readonly mode: 'unknown'; readonly label?: string; })));"
+          },
+          {
+            "name": "SubagentDescriptorBase",
+            "declaration": "export interface SubagentDescriptorBase {\n    readonly version: number;\n    readonly mode: 'one-shot' | 'continuable';\n    readonly provider: string;\n}"
+          },
+          {
+            "name": "SubagentDescriptorData",
+            "declaration": "export type SubagentDescriptorData = OneShotSubagentDescriptorData | ContinuableSubagentDescriptorData;"
+          },
+          {
+            "name": "SubagentSettledMessageSource",
+            "declaration": "export interface SubagentSettledMessageSource {\n    readonly kind: 'subagent-settled';\n    readonly form: 'notice';\n    readonly summary: string;\n    readonly senderSessionId: SessionId;\n}"
+          },
+          {
+            "name": "SubtitlePatch",
+            "declaration": "export type SubtitlePatch = Partial<Omit<SubtitleStyle, 'referenceCanvas' | 'stroke'>> & { referenceCanvas?: Partial<Canvas>; stroke?: Partial<Stroke>; };"
+          },
+          {
+            "name": "SubtitleRatio",
+            "declaration": "export type SubtitleRatio = typeof SUBTITLE_RATIOS[number];"
+          },
+          {
+            "name": "SubtitleRevision",
+            "declaration": "export interface SubtitleRevision {\n    originalMaster: SourceFile;\n    baseTranscriptRefs: SourceFile[];\n    replacements: { wordIndex: number; text: string; }[];\n}"
+          },
+          {
+            "name": "SubtitleStyle",
+            "declaration": "export interface SubtitleStyle {\n    fontId: string;\n    enabled: boolean;\n    referenceCanvas: Canvas;\n    fontSizePx: number;\n    color: string;\n    stroke: Stroke;\n    x: number;\n    y: number;\n    align: Align;\n    maxLines: number;\n    maxCharsPerLine: number;\n    lineSpacingPx: number;\n    safeLeft: number;\n    safeRight: number;\n    overflow: Overflow;\n}"
+          },
+          {
+            "name": "SurfaceEventType",
+            "declaration": "export type SurfaceEventType = 'system/message' | 'developer/message' | 'user/message' | 'assistant/message' | 'tool/result';"
+          },
+          {
+            "name": "SurfaceIntent",
+            "declaration": "export type SurfaceIntent<T extends SurfaceEventType = SurfaceEventType> = { surfaceOp: SurfaceOp; } & (T extends 'assistant/message' ? { sourceEventSeqs?: never; } : { sourceEventSeqs?: SessionSeq[]; });"
+          },
+          {
+            "name": "SurfaceOp",
+            "declaration": "export type SurfaceOp = 'append' | { op: 'replace'; startSeq: SessionSeq; endSeq: SessionSeq; };"
+          },
+          {
+            "name": "SystemMessage",
+            "declaration": "export interface SystemMessage extends MessageBase {\n    readonly role: 'system';\n    readonly source: MessageSourceMap['system-prompt'];\n}"
+          },
+          {
+            "name": "SystemPromptMessageSource",
+            "declaration": "export interface SystemPromptMessageSource {\n    kind: 'system-prompt';\n}"
+          },
+          {
+            "name": "SystemPromptUpdate",
+            "declaration": "export type SystemPromptUpdate = 'in-history';"
+          },
+          {
+            "name": "Target",
+            "declaration": "export type Target = { kind: 'subtitle'; ratio?: SubtitleRatio; } | { kind: 'cover'; platform: string; orientation: Orientation; } | { kind: 'editing'; } | { kind: 'generation'; };"
+          },
+          {
+            "name": "TaskRef",
+            "declaration": "export interface TaskRef {\n    sessionId: string;\n    taskId: string;\n}"
+          },
+          {
+            "name": "TaskState",
+            "declaration": "export interface TaskState {\n    task: TaskRef;\n    overrides: Record<string, Style>;\n    versions: TaskVersion[];\n    createdDefaults?: { revision: string; styles: Styles; unselectedFontTargets?: string[]; };\n    adoptedDefaults?: { revision: string; styles: Styles; adoptedAt: number; };\n    issued?: { callId: string; cwd: string; };\n}"
+          },
+          {
+            "name": "TaskVersion",
+            "declaration": "export interface TaskVersion {\n    operationId?: string;\n    reservationId?: string;\n    workId?: string;\n    requestDigest?: string;\n    inputAuthorityRevision?: number;\n    inputUploadBindings?: JsonValue;\n    inputAuthorityDependencies?: JsonValue;\n    version: number;\n    snapshotId: string;\n    snapshotSha256: string;\n    requestSha256: string;\n    outputRoot: string;\n    status: 'FROZEN' | 'RENDERED' | 'FAILED';\n    receipt?: RenderReceipt;\n}"
+          },
+          {
+            "name": "TextBlock",
+            "declaration": "export interface TextBlock {\n    type: 'text';\n    text: string;\n}"
+          },
+          {
+            "name": "TodoItem",
+            "declaration": "export interface TodoItem {\n    content: string;\n    status: 'pending' | 'in_progress' | 'completed';\n}"
+          },
+          {
+            "name": "TokenUsage",
+            "declaration": "export interface TokenUsage {\n    inputTokens: number;\n    outputTokens: number;\n    totalTokens?: number;\n    cacheReadTokens?: number;\n    cacheWriteTokens?: number;\n    reasoningTokens?: number;\n}"
+          },
+          {
+            "name": "ToolAdditionBlock",
+            "declaration": "export interface ToolAdditionBlock {\n    type: 'tool-addition';\n    toolName: string;\n    tool?: never;\n}"
+          },
+          {
+            "name": "ToolCallBlock",
+            "declaration": "export interface ToolCallBlock {\n    type: 'tool-call';\n    id: ToolCallId;\n    name: string;\n    arguments: string;\n}"
+          },
+          {
+            "name": "ToolCallId",
+            "declaration": "export type ToolCallId = Branded<'ToolCallId'>;"
+          },
+          {
+            "name": "ToolExecution",
+            "declaration": "export interface ToolExecution extends ToolExecutionInput {\n    readonly rootCallId: ToolCallId;\n    readonly token: ToolExecutionToken;\n}"
+          },
+          {
+            "name": "ToolExecutionInput",
+            "declaration": "export interface ToolExecutionInput {\n    readonly callId: ToolCallId;\n    readonly rootCallId?: ToolCallId;\n    readonly name: string;\n    readonly schema?: ToolSchema;\n    readonly arguments: unknown;\n    readonly agent?: Agent;\n    readonly parent?: ToolExecutionToken;\n    readonly signal: AbortSignal;\n}"
+          },
+          {
+            "name": "ToolExecutionToken",
+            "declaration": "export type ToolExecutionToken = symbol & { readonly [toolExecutionTokenBrand]: true; };"
+          },
+          {
+            "name": "ToolHistory",
+            "declaration": "export interface ToolHistory {\n    readonly tools: readonly ToolSchema[];\n    readonly updates: readonly { readonly messageId: MessageId; readonly additions: readonly ToolSchema[]; }[];\n}"
+          },
+          {
+            "name": "ToolMessageSource",
+            "declaration": "export interface ToolMessageSource {\n    kind: 'tool';\n    callId: ToolCallId;\n}"
+          },
+          {
+            "name": "ToolRemovalBlock",
+            "declaration": "export interface ToolRemovalBlock {\n    type: 'tool-removal';\n    toolName: string;\n}"
+          },
+          {
+            "name": "ToolRestriction",
+            "declaration": "export interface ToolRestriction {\n    readonly allow?: readonly string[];\n    readonly deny?: readonly string[];\n    readonly includeOwn?: boolean;\n}"
+          },
+          {
+            "name": "ToolResultMessage",
+            "declaration": "export interface ToolResultMessage extends MessageBase {\n    readonly role: 'tool';\n    readonly source: ToolMessageSource;\n    readonly toolCallId: ToolCallId;\n    readonly isError?: boolean;\n}"
+          },
+          {
+            "name": "ToolSchema",
+            "declaration": "export interface ToolSchema {\n    deferLoading?: true;\n    name: string;\n    description: string;\n    parameters: Record<string, unknown>;\n}"
+          },
+          {
+            "name": "TurnEndCancelCause",
+            "declaration": "export type TurnEndCancelCause = AgentCancelCause | { readonly kind: 'legacy'; };"
+          },
+          {
+            "name": "TurnEndReason",
+            "declaration": "export type TurnEndReason = TurnEndReasonMap[keyof TurnEndReasonMap];"
+          },
+          {
+            "name": "TurnEndReasonMap",
+            "declaration": "export interface TurnEndReasonMap {\n    completed: { kind: 'completed'; };\n    aborted: { kind: 'aborted'; reason: TurnEndCancelCause; };\n    blocked: { kind: 'blocked'; };\n    error: { kind: 'error'; error: LlmFailure; };\n    'max-tokens': { kind: 'max-tokens'; };\n    interrupted: { kind: 'interrupted'; };\n    forked: { kind: 'forked'; };\n}"
+          },
+          {
+            "name": "UserMessage",
+            "declaration": "export interface UserMessage extends MessageBase {\n    readonly role: 'user';\n}"
+          },
+          {
+            "name": "VideoSettingsContext",
+            "declaration": "export interface VideoSettingsContext {\n    kind: 'video-settings-context.v1';\n    draftId: string;\n    draftVersion: number;\n    target: Target;\n    scope: Scope;\n    task: TaskRef | null;\n    previewId: string | null;\n    ownerEpoch: string;\n}"
+          },
+          {
+            "name": "VideoSettingsEngine",
+            "declaration": "export class VideoSettingsEngine {\n    readonly store: VideoSettingsStore;\n    close(): Promise<void>;\n    captureGenerationQueuePolicy(scope: { ownerKey: string; }, control: { signal?: AbortSignal; assertCurrent(): void; }): Promise<{ configured: number; verifiedLimit: null; check(): void; assertCurrent(): Promise<void>; }>;\n    readGenerationConcurrency(): Promise<{ configured: number; verifiedLimit: null; }>;\n    readGenerationGovernance(): Promise<GenerationGovernance>;\n    readGenerationPlanImpact(configId: string, captured: { accountOwner: unknown; assertCurrent(): void; }): Promise<{ state: 'complete'; count: number; items: { draftId: string; name: string; reason: string; locator: { section: string; draftId: string; }; }[]; scope: string; }>;\n    call(request: VideoSettingsRequest, caller?: Caller, signal?: AbortSignal): Promise<VideoSettingsResponse>;\n    prepareGeneration(input: GenerationPreparationRequest | NamedGenerationPreparation, caller: Caller, control: { readHuman: () => unknown; signal?: AbortSignal; rightsRoot?: string; }): Promise<JsonValue>;\n    repairWork(request: Extract<VideoWorkActionRequest, { action: 'repair' | 'reviseSubtitle'; }>, bound: BoundVideoExecution, caller: Caller | undefined, control: { signal?: AbortSignal; assertCurrent(): Promise<void>; }): Promise<RenderReceipt>;\n    proofreadWork(bound: BoundVideoExecution, caller: Caller | undefined, control: WorkReadControl): Promise<WorkProofread>;\n    assertReportSource(input: RendererInput, caller: Caller | undefined, control: WorkReadControl & { verifyBytes?: boolean; }): Promise<void>;\n}"
+          },
+          {
+            "name": "VideoSettingsError",
+            "declaration": "export interface VideoSettingsError {\n    details?: { requiredBytes?: number; availableBytes?: number; stage?: string; };\n    execution?: { state: 'NOT_STARTED' | 'UNKNOWN'; };\n    code: string;\n    message: string;\n    retryable: boolean;\n    field?: string;\n    expected?: string;\n    hint?: string;\n    diagnostics?: { failureField?: string; resourceFacts?: { actualBytes?: number; maxBytes?: number; durationMilliseconds?: number; maxDurationMilliseconds?: number; frameCount?: number; maxFrames?: number; decodedAudioBytes?: number; maxDecodedAudioBytes?: number; }; clockFacts?: { containerStartTime?: string | number | null; videoStartTime?: string | number | null; videoStartPts?: string | number | null; videoTimeBase?: string | number | null; audioStartTime?: string | number | null; audioStartPts?: string | number | null; audioTimeBase?: string | number | null; }; };\n}"
+          },
+          {
+            "name": "VideoSettingsFailure",
+            "declaration": "export interface VideoSettingsFailure {\n    ok: false;\n    action: VideoSettingsRequest['action'];\n    error: VideoSettingsError;\n    ownerKey?: string;\n    ownerEpoch?: string;\n    defaultsRevision?: string;\n    current?: Styles;\n    draft?: Draft;\n}"
+          },
+          {
+            "name": "VideoSettingsRequest",
+            "declaration": "export type VideoSettingsRequest = { action: 'readIdentity'; traceId?: string; } | { action: 'readGenerationConcurrency'; ownerEpoch: string; } | { action: 'saveGenerationConcurrency'; ownerEpoch: string; expectedRevision: string; maxConcurrent: number; } | { action: 'readCostPolicy'; ownerEpoch: string; } | { action: 'saveCostPolicy'; ownerEpoch: string; expectedRevision: string; policy: GenerationCostPolicyInput; } | { action: 'readPreparation'; selectionOffset?: number; ownerEpoch: string; task: TaskRef; operationId: string; } | { action: 'retryPreparation' | 'cancelPreparation'; ownerEpoch: string; task: TaskRef; operationId: string; expectedAttemptId: string; } | { action: 'read'; traceId?: string; projection?: 'metadata' | 'fonts' | 'capabilities' | 'generation' | 'preparations'; draftId?: string; sessionId?: string; includePersistenceBinding?: true; } | { action: 'ensureTask'; ownerEpoch: string; } | { action: 'openDraft'; ownerEpoch: string; target: Target; scope?: Scope; task?: TaskRef; contextSessionId?: string; } | { action: 'patchDraft'; ownerEpoch: string; ref: DraftRef; patch: StylePatch; } | { action: 'resetDraft'; ownerEpoch: string; ref: DraftRef; } | { action: 'copyStyle'; ownerEpoch: string; ref: DraftRef; targets: Target[]; } | { action: 'preview'; ownerEpoch: string; ref: DraftRef; content: Content; source?: Source; clip?: Clip; } | { action: 'saveDefault'; ownerEpoch: string; ref: DraftRef; expectedRevision: string; previewId?: string; } | { action: 'applyTask'; ownerEpoch: string; ref: DraftRef; task: TaskRef; previewId?: string; } | { action: 'render'; ownerEpoch: string; operationId?: string; task: TaskRef; draftRefs?: DraftRef[]; targets: Target[]; content: Content; source: Source; asrLanguage?: string; selectionGoal?: string; dialogueReview?: true; selectionPlan?: SemanticSelectionPlan; sourceTracks?: { video?: number; audio?: number; }; sourcePlan?: SourcePlan; clip?: Clip; redoOfVersion?: number; outputDirectory?: string; } | { action: 'artifact'; ownerEpoch: string; previewId: string; artifactPath: string; } | { action: 'bindSource'; ownerEpoch: string; sessionId: string; receiptId: string; frameSeconds?: number; } | { action: 'bindAudioSource'; ownerEpoch: string; sessionId: string; receiptId?: string; source?: SourceFile; } | { action: 'inspectPlan'; ownerEpoch: string; ref: DraftRef; sessionId?: string; } | { action: 'bindContext'; ownerEpoch: string; ref: DraftRef | null; sessionId: string; };"
+          },
+          {
+            "name": "VideoSettingsResponse",
+            "declaration": "export type VideoSettingsResponse = VideoSettingsSuccess | VideoSettingsFailure | { ok: true; action: 'readIdentity'; ownerKey: string; ownerEpoch: string; };"
+          },
+          {
+            "name": "VideoSettingsState",
+            "declaration": "export interface VideoSettingsState {\n    schemaVersion: 1;\n    authorityRevision?: number;\n    authorityGenerations?: Record<string, number>;\n    costPolicy?: GenerationCostPolicyInput & { revision: string; };\n    generationGovernance?: GenerationGovernance;\n    generationConcurrency?: { maxConcurrent: number; revision: string; };\n    defaultsRevision: string;\n    styles: Styles;\n    unselectedFontTargets?: string[];\n    drafts: Record<string, Draft>;\n    draftBindings: Record<string, string>;\n    draftGrants?: Record<string, string[]>;\n    tasks: Record<string, TaskState>;\n    sources: Record<string, StoredSource>;\n}"
+          },
+          {
+            "name": "VideoSettingsStore",
+            "declaration": "export class VideoSettingsStore {\n    readonly root: string;\n    memberRoot(ownerKey: string): string;\n    captureAuthority(ownerKey: string, assertCurrent: AssertCurrent, expectedRevision?: number, dependencyScope?: DependencyScope): Promise<{ revision: number; check: AssertCurrent; retainDependency(key: string): void; readonly dependencies: JsonValue; }>;\n    read(ownerKey: string, assertCurrent: AssertCurrent): Promise<VideoSettingsState>;\n    update<T>(ownerKey: string, assertCurrent: AssertCurrent, change: (state: VideoSettingsState) => T | Promise<T>): Promise<T>;\n    readSnapshot(ownerKey: string, assertCurrent: AssertCurrent, entry: TaskVersion, task: TaskRef): Promise<RenderSnapshot | undefined>;\n    writeSnapshot(ownerKey: string, assertCurrent: AssertCurrent, id: string, snapshot: RenderSnapshot): Promise<{ path: string; sha256: string; }>;\n}"
+          },
+          {
+            "name": "VideoSettingsSuccess",
+            "declaration": "export type VideoSettingsSuccess = ResponseIdentity & { ok: true; } & ({ action: 'readGenerationConcurrency' | 'saveGenerationConcurrency'; generationConcurrency: GenerationConcurrency; } | { action: 'readCostPolicy' | 'saveCostPolicy'; costPolicy: GenerationCostPolicy; } | { action: 'ensureTask'; currentTask: TaskRef; created: boolean; } | { action: 'readPreparation' | 'cancelPreparation' | 'retryPreparation'; preparation: AsrPreparationView | null; selection?: SemanticSelectionContext; render?: RenderReceipt; } | { action: 'read'; preparations?: AsrPreparationView[]; generationReadiness?: GenerationReadiness; styles: Styles; fonts: FontInfo[]; platforms: PlatformInfo[]; samples: SampleInfo[]; sampleAvailability: SampleAvailability; limits: Record<string, number>; draft?: Draft; currentTask: TaskRef | null; taskBaseline?: { status: 'creation' | 'execution' | 'adoption' | 'migration-required'; revision?: string; }; persistenceBinding?: { root: string; }; } | { action: 'openDraft'; draft: Draft; } | { action: 'patchDraft'; draft: Draft; changes: Change[]; } | { action: 'resetDraft'; draft: Draft; changes: Change[]; } | { action: 'copyStyle'; drafts: Draft[]; } | { action: 'preview'; draft: Draft; preview: Preview; } | { action: 'saveDefault'; draft: Draft; styles: Styles; changes: Change[]; } | { action: 'applyTask'; draft: Draft; } | { action: 'selectionPrepared'; selection: SemanticSelectionContext; } | { action: 'render'; render: RenderReceipt; } | { action: 'artifact'; mimeType: 'image/png' | 'image/jpeg' | 'image/webp' | 'video/mp4'; base64: string; } | { action: 'bindSource'; source: BoundSource; } | { action: 'bindAudioSource'; source: BoundSource; } | ({ action: 'inspectPlan'; draft: Draft; } & PlanInspection) | { action: 'bindContext'; context: VideoSettingsContext | null; draft?: Draft; });"
+          },
+          {
+            "name": "VideoWorkActionRequest",
+            "declaration": "export type VideoWorkActionRequest = { action: 'resumeGeneration'; ownerEpoch: string; workId: string; version: number; } | { action: 'readPublication'; ownerEpoch: string; workId: string; version: number; platform: string; account: string; } | { action: 'reviseSubtitle'; ownerEpoch: string; workId: string; version: number; operationId: string; outputDirectory?: string; replacements: { wordIndex: number; text: string; }[]; } | { action: 'repair'; ownerEpoch: string; workId: string; version: number; operationId: string; outputDirectory?: string; draftRefs?: DraftRef[]; targets?: Target[]; };"
+          },
+          {
+            "name": "VideoWorkGenerationRequest",
+            "declaration": "export type VideoWorkGenerationRequest = { action: 'readGeneration'; ownerEpoch: string; workId: string; version: number; durableJobId: string; } | { action: 'confirmGeneration' | 'cancelGeneration'; ownerEpoch: string; workId: string; version: number; durableJobId: string; expectedRevision: number; };"
+          },
+          {
+            "name": "VideoWorkGenerationResult",
+            "declaration": "export interface VideoWorkGenerationResult {\n    workId: string;\n    version: number;\n    durableJobId: string;\n    generation: WorkGenerationView;\n}"
+          },
+          {
+            "name": "VideoWorksRequest",
+            "declaration": "export type VideoWorksRequest = VideoWorkGenerationRequest | VideoWorkActionRequest | { action: 'sourceConversation'; ownerEpoch: string; workId: string; version: number; } | { action: 'list'; ownerEpoch: string; traceId?: string; sort?: 'newest' | 'oldest'; query?: string; status?: string; from?: string; to?: string; cursor?: string; limit?: number; } | { action: 'detail'; ownerEpoch: string; traceId?: string; projection?: 'basic' | 'readiness' | 'progress' | 'proofreading' | 'publishing'; proofreadOffset?: number; proofreadLimit?: number; workId: string; version?: number; } | { action: 'files'; ownerEpoch: string; traceId?: string; workId: string; version: number; } | { action: 'bindContext'; ownerEpoch: string; sessionId: string; workId: string | null; version?: number; } | { action: 'revokeGrant'; ownerEpoch: string; workId: string; sessionId: string; };"
+          },
+          {
+            "name": "VideoWorksResponse",
+            "declaration": "export type VideoWorksResponse = ({ ok: true; ownerKey: string; ownerEpoch: string; } & ({ action: 'list'; items: WorkSummary[]; nextCursor: string | null; history?: { state: 'indexing' | 'limited' | 'complete'; indexedSessions: number; totalSessions: number; }; } | { action: 'detail'; work: WorkDetail; } | { action: 'files'; files: WorkFile[]; rejected?: RejectedWorkFile[]; } | { action: 'sourceConversation'; workId: string; version: number; sourceConversation: SourceConversation; } | { action: 'bindContext'; workId: string | null; version: number | null; } | { action: 'revokeGrant'; revoked: boolean; } | { action: VideoWorkActionRequest['action']; result: JsonValue; } | { action: VideoWorkGenerationRequest['action']; result: VideoWorkGenerationResult; })) | { ok: false; action: VideoWorksRequest['action']; error: VideoSettingsError; };"
+          },
+          {
+            "name": "WorkAction",
+            "declaration": "export interface WorkAction {\n    action: 'files' | 'openSourceSession' | 'resumeGeneration' | 'readPublication' | 'reviseSubtitle' | 'repair';\n    enabled: boolean;\n    reason: string | null;\n}"
+          },
+          {
+            "name": "WorkAsset",
+            "declaration": "export interface WorkAsset {\n    relativePath: string;\n    kind: string;\n    sha256: string;\n    bytes: number | null;\n    role: 'video' | 'master' | 'cover' | 'subtitle' | 'transcript' | 'audio' | 'receipt' | 'other';\n}"
+          },
+          {
+            "name": "WorkCheck",
+            "declaration": "export interface WorkCheck {\n    code: string;\n    state: 'passed' | 'failed' | 'unknown';\n    reason: string | null;\n}"
+          },
+          {
+            "name": "WorkControl",
+            "declaration": "export type WorkControl = { signal?: AbortSignal; assertCurrent(): Promise<void>; };"
+          },
+          {
+            "name": "WorkDetail",
+            "declaration": "export interface WorkDetail extends WorkSummary {\n    sections?: { basic: 'ready'; readiness: 'unknown' | 'loading' | 'ready'; progress: 'unknown' | 'loading' | 'ready'; proofreading: 'unknown' | 'loading' | 'ready'; publishing: 'unknown' | 'loading' | 'ready'; };\n    generation?: WorkGenerationView;\n    selectedVersion: number | null;\n    outcome?: WorkOutcome;\n    snapshot: JsonValue;\n    identities: { [key: string]: JsonValue; };\n    readiness: { state: 'known' | 'unknown' | 'unavailable'; checks: PlanReadiness | null; reason: string | null; };\n    progress: { state: string; stage: string | null; providerTaskId: string | null; actions: WorkAction[]; };\n    proofread: { paging?: { offset: number; total: number; nextOffset: number | null; }; state: 'available' | 'unavailable'; master: WorkAsset | null; transcripts: WorkAsset[]; checks: WorkCheck[]; reason: string | null; sourceSha256: string | null; transcriptSha256s: string[]; words: WorkWord[]; };\n    publishing: { state: 'known' | 'unknown'; items: WorkPublication[]; reason: string | null; };\n    delivery: { state: 'available' | 'partial' | 'unavailable'; artifacts: WorkAsset[]; reason: string | null; };\n    diagnostics: { state: 'recorded' | 'unavailable'; items: WorkDiagnostic[]; reason: string | null; };\n    record: JsonValue;\n}"
+          },
+          {
+            "name": "WorkDiagnostic",
+            "declaration": "export interface WorkDiagnostic {\n    eventId: string | null;\n    at: string | null;\n    kind: string;\n    category?: 'environment' | 'regression' | 'execution' | 'unknown';\n    code: string;\n    message: string | null;\n}"
+          },
+          {
+            "name": "WorkFile",
+            "declaration": "export interface WorkFile {\n    name: string;\n    kind: string;\n    relativePath: string;\n    sha256: string;\n    bytes: number;\n    mime: string;\n    token: string;\n    downloadUrl: string;\n}"
+          },
+          {
+            "name": "WorkGenerationView",
+            "declaration": "export interface WorkGenerationView {\n    status: GenerationStatusView;\n    quoteCard?: GenerationQuoteCard;\n}"
+          },
+          {
+            "name": "WorkOutcome",
+            "declaration": "export interface WorkOutcome {\n    asr?: AsrReviewEvidence;\n    partialMedia?: { status: 'FAILED_NOT_ACCEPTED'; failedStage: string; completedTargets: Target[]; };\n    artifacts: (WorkAsset & { platform?: string; orientation?: Orientation; artifactRole?: string; })[];\n    verification: { state: 'verified_scoped' | 'unknown'; stage: 'LOCAL_RENDER_COMPLETED' | null; checks: { code: RenderFactCheck; state: 'passed'; reason: null; }[]; reason: 'FACTS_NOT_RECORDED' | 'FACTS_INVALID' | 'RESULT_NOT_COMPLETED' | null; };\n    measurements: RenderFacts['measurements'] | null;\n    warnings: RenderWarning[] | null;\n    retainedRecords: { versions: number[]; fileBytes: 'NOT_RECHECKED'; };\n    advice: { code: 'REVIEW_DURATION_RANGE'; details: DurationFailureDetails; } | null;\n}"
+          },
+          {
+            "name": "WorkProofread",
+            "declaration": "export type WorkProofread = { sourceSha256: string; transcriptSha256s: string[]; words: WorkWord[]; };"
+          },
+          {
+            "name": "WorkPublication",
+            "declaration": "export interface WorkPublication {\n    preview?: WorkPublicationPreview;\n    platform: string | null;\n    account: string | null;\n    status: string;\n    at: string | null;\n    evidenceId: string | null;\n    reason: string | null;\n}"
+          },
+          {
+            "name": "WorkPublicationMedia",
+            "declaration": "export interface WorkPublicationMedia {\n    relativePath: string;\n    kind: string;\n    sha256: string;\n    bytes: number;\n    downloadUrl: string | null;\n}"
+          },
+          {
+            "name": "WorkPublicationPreview",
+            "declaration": "export interface WorkPublicationPreview {\n    state: 'available' | 'partial' | 'unavailable';\n    workId: string;\n    version: number | null;\n    platform: string | null;\n    account: string | null;\n    manifestSha256: string | null;\n    video: WorkPublicationMedia | null;\n    portraitCover: WorkPublicationMedia | null;\n    landscapeCover: WorkPublicationMedia | null;\n    copy: { title: string | null; text: string; sha256: string; source: 'package-manifest'; } | null;\n    adoption: { state: 'unknown'; items: JsonValue[]; reason: string; };\n    reason: string | null;\n    source?: 'package-manifest';\n}"
+          },
+          {
+            "name": "WorkReadControl",
+            "declaration": "export type WorkReadControl = WorkControl & { readSourceSession?(): OwnedSession; };"
+          },
+          {
+            "name": "WorkSummary",
+            "declaration": "export interface WorkSummary {\n    thumbnail?: { state: 'recorded' | 'none' | 'unavailable'; version: number | null; sha256?: string; downloadUrl?: string; };\n    workId: string;\n    displayId: string;\n    title: string;\n    createdAt: string;\n    updatedAt: string | null;\n    localDate: string | null;\n    timezoneOffsetMinutes: number | null;\n    sourceSessionId: string;\n    sourceSessionAvailable: boolean;\n    currentVersion: number | null;\n    availableVersion: number | null;\n    status: string;\n    versions: WorkVersionSummary[];\n}"
+          },
+          {
+            "name": "WorkVersionSummary",
+            "declaration": "export interface WorkVersionSummary {\n    version: number | null;\n    status: string;\n    startedAt: string;\n    completedAt: string | null;\n}"
+          },
+          {
+            "name": "WorkWord",
+            "declaration": "export interface WorkWord {\n    wordIndex: number;\n    text: string;\n    startSeconds: number;\n    endSeconds: number;\n}"
+          }
+        ]
+      },
+      {
+        "description": "App-owned adapters use the existing membership, upload, renderer and Host-run owners.",
+        "summary": "App-owned adapters use the existing membership, upload, renderer and Host-run owners.",
+        "tags": [],
+        "jsDoc": "/** App-owned adapters use the existing membership, upload, renderer and Host-run owners. */",
+        "key": "videoSettingsBindings",
+        "exportName": "VideoSettingsBindings",
+        "members": [
+          {
+            "kind": "property",
+            "name": "root",
+            "signature": "root: string"
+          },
+          {
+            "kind": "property",
+            "name": "asrRuntime",
+            "signature": "asrRuntime?: AsrRuntime"
+          },
+          {
+            "kind": "method",
+            "name": "asrPreparation",
+            "signature": "asrPreparation?(input: JsonValue, captured: CapturedOwner, caller?: Caller, signal?: AbortSignal): Promise<AsrPreparationRecord | AsrPreparationRecord[] | null>"
+          },
+          {
+            "kind": "method",
+            "name": "prepareAsr",
+            "signature": "prepareAsr?(input: { task: TaskRef; operationId: string; attemptId: string; selection: AsrSelection; processing?: AsrProcessing }, options: AsrControl): Promise<AsrResult>"
+          },
+          {
+            "kind": "method",
+            "name": "recoverAsr",
+            "signature": "recoverAsr?(record: AsrPreparationRecord, options: AsrControl & { failureOnly?: boolean }): Promise<AsrResult>"
+          },
+          {
+            "kind": "method",
+            "name": "cancelAsr",
+            "signature": "cancelAsr?(input: { task: TaskRef; operationId: string; attemptId: string }, captured: CapturedOwner): Promise<void>"
+          },
+          {
+            "kind": "method",
+            "name": "works",
+            "signature": "works?(request: VideoWorksRequest, caller?: { sessionId: string }, signal?: AbortSignal): Promise<VideoWorksResponse>"
+          },
+          {
+            "kind": "method",
+            "name": "captureLegacyGenerationGovernance",
+            "signature": "captureLegacyGenerationGovernance?(captured: CapturedOwner, control: { signal: AbortSignal; assertCurrent(): void }): Promise<{ settings: GenerationGovernance; check(): void }>",
+            "summary": "One-time private migration from the App's fixed workspace configuration.",
+            "jsDoc": "/** One-time private migration from the App's fixed workspace configuration. */"
+          },
+          {
+            "kind": "method",
+            "name": "generationReadiness",
+            "signature": "generationReadiness?(captured: CapturedOwner, control: { signal: AbortSignal }): Promise<GenerationReadiness>"
+          },
+          {
+            "kind": "method",
+            "name": "captureOwner",
+            "signature": "captureOwner(): CapturedOwner"
+          },
+          {
+            "kind": "method",
+            "name": "captureGenerationOwner",
+            "signature": "captureGenerationOwner?(): CapturedOwner"
+          },
+          {
+            "kind": "method",
+            "name": "assertContentReadPath",
+            "signature": "assertContentReadPath(path: string): void",
+            "summary": "Host policy for transcript/WAV bytes, separate from trusted runtime/font pins.",
+            "jsDoc": "/** Host policy for transcript/WAV bytes, separate from trusted runtime/font pins. */"
+          },
+          {
+            "kind": "method",
+            "name": "session",
+            "signature": "session(id: string, includeTaskContext?: boolean): OwnedSession | undefined"
+          },
+          {
+            "kind": "method",
+            "name": "resolveUpload",
+            "signature": "resolveUpload(sessionId: string, receiptId: string, verifyBytes?: boolean): Promise<{ path: string; sha256: string; kind: 'image' | 'video' | 'audio' }>"
+          },
+          {
+            "kind": "method",
+            "name": "captureUploadAuthority",
+            "signature": "captureUploadAuthority?(sessionId: string, receiptId: string, expected?: JsonValue): { binding: JsonValue; check(): void }"
+          },
+          {
+            "kind": "method",
+            "name": "prepareGeneration",
+            "signature": "prepareGeneration?(plan: GenerationPlan, input: GenerationPreparationRequest, reservation: ExecutionReservation, options: { captured: CapturedOwner; signal?: AbortSignal; readHuman: () => unknown; sourceFiles: { basePrompt: SourceFile; dialogue?: SourceFile; rights?: SourceFile }; referenceBindings?: {sourceId:string;kind:string;path:string;role?:string}[] }): Promise<GenerationPreparationResult>"
+          },
+          {
+            "kind": "method",
+            "name": "resolveGenerationSelection",
+            "signature": "resolveGenerationSelection?(selection: NamedGenerationPreparation['selection'], options: { captured: CapturedOwner; sessionId: string; signal: AbortSignal; defaults: GenerationPlan; readHuman: () => unknown }): Promise<{ plan: GenerationPlan; check(): void; assertCurrent(): Promise<void> }>"
+          },
+          {
+            "kind": "method",
+            "name": "reserveExecution",
+            "signature": "reserveExecution?(input: ExecutionReservationInput, captured: CapturedOwner, caller?: Caller): Promise<ExecutionReservation>"
+          },
+          {
+            "kind": "method",
+            "name": "lookupExecution",
+            "signature": "lookupExecution?(input: {task: TaskRef; operationId: string; renderRequestDigest: string}, captured: CapturedOwner, caller?: Caller, signal?: AbortSignal): Promise<{reservation: ExecutionReservation; requestDigest: string; snapshot: JsonValue; inputAuthorityRevision?: number; inputUploadBindings?: JsonValue; inputAuthorityDependencies?: JsonValue; assertCurrent(): Promise<void>} | undefined>"
+          },
+          {
+            "kind": "method",
+            "name": "ingestExecution",
+            "signature": "ingestExecution?(event: ExecutionEvent, captured: CapturedOwner, signal?: AbortSignal, caller?: Caller, commitAuthority?: {revision: number; uploadBindings: JsonValue; dependencies: JsonValue; check(): void}): Promise<unknown>"
+          },
+          {
+            "kind": "method",
+            "name": "inspectPlan",
+            "signature": "inspectPlan?(plan: GenerationPlan, options: { captured: CapturedOwner; draftId: string; sessionId?: string; signal?: AbortSignal }): Promise<PlanInspection>"
+          },
+          {
+            "kind": "method",
+            "name": "taskHistory",
+            "signature": "taskHistory?(task: TaskRef, captured: CapturedOwner, caller?: Caller, version?: number, signal?: AbortSignal, inputs?: Pick<RendererInput, 'source' | 'content'> & { composition?: MediaComposition; ingest?: MediaIngest }): Promise<{ exists: boolean; canInitializeDefaults?: boolean; canAdoptDefaults?: boolean; frozen?: { styles: Styles; revision: string; version: number; asr?: InheritedAsr } }>"
+          },
+          {
+            "kind": "method",
+            "name": "prepareComposition",
+            "signature": "prepareComposition(input: MediaComposition['input'], options: { signal: AbortSignal; assertCurrent(): Promise<void>; operationId: string }): Promise<MediaComposition>"
+          },
+          {
+            "kind": "method",
+            "name": "verifyComposition",
+            "signature": "verifyComposition(input: MediaComposition, options: { signal: AbortSignal; assertCurrent(): Promise<void> }): Promise<void>"
+          },
+          {
+            "kind": "method",
+            "name": "prepareIngest",
+            "signature": "prepareIngest(source: MediaIngest['originalSource'], options: { signal: AbortSignal; assertCurrent(): Promise<void>; durationSeconds: number; operationId: string; sourceTracks?: {video?: number; audio?: number} }): Promise<MediaIngest>"
+          },
+          {
+            "kind": "method",
+            "name": "verifyIngest",
+            "signature": "verifyIngest(ingest: MediaIngest, options: { signal: AbortSignal; assertCurrent(): Promise<void> }): Promise<void>"
+          },
+          {
+            "kind": "method",
+            "name": "inspectSource",
+            "signature": "inspectSource(source: RendererInput['source'], options: { signal: AbortSignal; assertCurrent(): Promise<void>; sourceTracks?: {video?: number; audio?: number} }): Promise<RenderSnapshot['sourceInspection']>"
+          },
+          {
+            "kind": "method",
+            "name": "capabilities",
+            "signature": "capabilities(options?: { signal?: AbortSignal }): Promise<RendererCapabilities>"
+          },
+          {
+            "kind": "method",
+            "name": "fontCatalog",
+            "signature": "fontCatalog?(options: {signal:AbortSignal}): Promise<Pick<RendererCapabilities,'fonts'|'limits'>>"
+          },
+          {
+            "kind": "method",
+            "name": "fontCoverage",
+            "signature": "fontCoverage?(fonts:FontPin[],text:string,control:{signal:AbortSignal;assertCurrent():Promise<void>}):Promise<{fontId:string;sha256:string;faceIndex:number;state:'SUPPORTED'|'MISSING'|'UNAVAILABLE'}[]>"
+          },
+          {
+            "kind": "method",
+            "name": "prepareExecution",
+            "signature": "prepareExecution(input: RendererInput, control: { signal: AbortSignal }): Promise<void>"
+          },
+          {
+            "kind": "method",
+            "name": "releaseExecution",
+            "signature": "releaseExecution(input: RendererInput): void"
+          },
+          {
+            "kind": "method",
+            "name": "render",
+            "signature": "render(input: RendererInput, options: { signal: AbortSignal; beforeFreeze(): Promise<void>; freeze(): Promise<void>; requestDigest?: string; assertCurrent?(): Promise<void> }): Promise<RendererResult>"
+          },
+          {
+            "kind": "method",
+            "name": "finalizeArtifactPublication",
+            "signature": "finalizeArtifactPublication?(input: RendererInput, options: {receipt: RenderReceipt; manifest: string; signal: AbortSignal; assertCurrent(): Promise<void>}): Promise<JsonValue>"
+          },
+          {
+            "kind": "method",
+            "name": "recoverArtifactPublication",
+            "signature": "recoverArtifactPublication?(reservation: ExecutionReservation, options: {task: TaskRef; cwd: string; requestDigest: string; captured: CapturedOwner; signal: AbortSignal; assertCurrent(): Promise<void>; prepare(input: RendererInput, result: RendererResult): Promise<{receipt: RenderReceipt; manifest: string}>}): Promise<{receipt: RenderReceipt; artifactPublication: JsonValue}>"
+          },
+          {
+            "kind": "method",
+            "name": "injectContext",
+            "signature": "injectContext(sessionId: string, context: VideoSettingsContext | null): Promise<void>"
+          },
+          {
+            "kind": "method",
+            "name": "requestSha256",
+            "signature": "requestSha256(input: RendererInput): string"
+          },
+          {
+            "kind": "property",
+            "name": "runtime",
+            "signature": "runtime: RendererInput['runtime']"
+          },
+          {
+            "kind": "method",
+            "name": "allocateRun",
+            "signature": "allocateRun(cwd: string, outputDirectory?: string): Promise<string>"
+          },
+          {
+            "kind": "method",
+            "name": "finishRun",
+            "signature": "finishRun(cwd: string, outputRoot: string): Promise<void>"
+          }
+        ],
+        "types": [
+          {
+            "name": "AdditionalSubtitleRatio",
+            "declaration": "export type AdditionalSubtitleRatio = Exclude<SubtitleRatio, '9:16'>;"
+          },
+          {
+            "name": "Align",
+            "declaration": "export type Align = 'left' | 'center' | 'right';"
+          },
+          {
+            "name": "Artifact",
+            "declaration": "export type Artifact = ArtifactFile & ({ kind: 'video' | 'cover' | 'preview' | 'master'; width: number; height: number; } | { kind: 'audio' | 'transcript' | 'receipt'; width?: never; height?: never; });"
+          },
+          {
+            "name": "ArtifactFile",
+            "declaration": "export interface ArtifactFile {\n    renderGraphVersion?: 1;\n    path: string;\n    sha256: string;\n    platform?: string;\n    orientation?: Orientation;\n    role?: string;\n    parentSha256?: string;\n    startSeconds?: number;\n    endSeconds?: number;\n    bytes?: number;\n    displayUrl?: string;\n}"
+          },
+          {
+            "name": "AsrAttempt",
+            "declaration": "export interface AsrAttempt {\n    writer?: { pid: number; instanceId: string; };\n    processing?: AsrProcessing;\n    attemptId: string;\n    status: AsrPreparationView['status'];\n    stage: AsrPreparationView['stage'];\n    errorCode: string | null;\n    analysisRun?: JsonValue;\n    analysis?: JsonValue;\n    parameters?: JsonValue;\n    result?: AsrResult;\n    evidence?: AsrReviewEvidence;\n    hostAdopted: boolean;\n}"
+          },
+          {
+            "name": "AsrControl",
+            "declaration": "export type AsrControl = { captured: CapturedOwner; caller?: Caller | undefined; signal: AbortSignal; assertCurrent(): Promise<void>; };"
+          },
+          {
+            "name": "AsrDiagnostic",
+            "declaration": "export interface AsrDiagnostic {\n    schemaVersion: 1;\n    reason: string;\n    stage: 'TRANSCRIPT_VALIDATING' | 'TIMESTAMP_NORMALIZATION';\n    segmentIndex: number | null;\n    wordIndex: number | null;\n    indexSpace: 'ORIGINAL_ASR_SEGMENT_WORDS';\n    field: 'result' | 'text' | 'segments' | 'segment' | 'words' | 'word' | 'start' | 'end' | 'probability' | 'timing_groups';\n    actual: null | boolean | number | { type: 'number'; finite: boolean; } | { type: 'string' | 'array' | 'object'; length: number; } | { type: 'unsupported'; };\n    constraint: string;\n}"
+          },
+          {
+            "name": "AsrFailureObservation",
+            "declaration": "export interface AsrFailureObservation {\n    result: AsrResult;\n    writer: { pid: number; instanceId: string; };\n    writerQuiescent: true;\n}"
+          },
+          {
+            "name": "AsrPreparationRecord",
+            "declaration": "export interface AsrPreparationRecord {\n    ownerKey: string;\n    task: TaskRef;\n    cwd: string;\n    operationId: string;\n    intentDigest: string;\n    selection: AsrSelection;\n    selectionPlan?: SemanticSelectionPlan;\n    recoveryHistory?: AsrPreparationView['attempts'];\n    migrationFrom?: { operationId: string; attemptId: string; intentDigest: string; failureObservation: AsrFailureObservation; };\n    migratedTo?: string;\n    currentAttemptId: string;\n    attempts: AsrAttempt[];\n    cancelled: boolean;\n    render: { workId: string; version: number; reservationId: string; } | null;\n}"
+          },
+          {
+            "name": "AsrPreparationView",
+            "declaration": "export interface AsrPreparationView {\n    speechEvidence: 'NO_AUDIO_STREAM' | 'EMPTY_TRANSCRIPTION_UNEXPLAINED' | 'TRANSCRIBED' | 'UNKNOWN';\n    operationId: string;\n    requestedOperationId?: string;\n    processSettled: boolean;\n    attempts: { attemptId: string; operationId: string; status: AsrPreparationView['status']; stage: AsrPreparationView['stage']; errorCode: string | null; processSettled: boolean; }[];\n    task: TaskRef;\n    attemptId: string;\n    status: 'PREPARING' | 'TRANSCRIBED_NOT_QC' | 'FAILED' | 'UNKNOWN';\n    stage: 'ANALYZING' | 'MODEL_LOADING' | 'TRANSCRIBING' | 'TRANSCRIPT_VALIDATING' | 'ADOPTED' | 'STOPPED' | null;\n    errorCode: string | null;\n    diagnostic: AsrDiagnostic | null;\n    normalizationRevision: 'WHISPER_SHARED_BOUNDARY_V2' | null;\n    semanticQC: 'UNVERIFIED';\n    warnings: JsonValue[];\n    emptyResult: boolean | null;\n    automaticRetry: false;\n    retryable: false;\n    recovery: { action: 'query' | 'reprocessRaw' | 'retryInference' | 'none'; reason: string; willRunInference: boolean | null; };\n    canRetry: boolean;\n    parentAttemptId: string | null;\n    processingRevision: string | null;\n    reusedInference: boolean;\n    hostAdopted: boolean;\n    cancelled: boolean;\n    render: { workId: string; version: number; } | null;\n}"
+          },
+          {
+            "name": "AsrProcessing",
+            "declaration": "export interface AsrProcessing {\n    kind: 'raw-reprocess';\n    parentAttemptId: string;\n    processingRevision: string;\n    runtime: AsrRuntime;\n    parent: AsrReprocessParent;\n}"
+          },
+          {
+            "name": "AsrReprocessParent",
+            "declaration": "export interface AsrReprocessParent {\n    attemptId: string;\n    request: SourceFile;\n    process: SourceFile;\n    failure: SourceFile;\n    rawResult: SourceFile;\n    runtimeManifest: SourceFile;\n    worker: SourceFile;\n    producer: SourceFile;\n    model: JsonValue;\n}"
+          },
+          {
+            "name": "AsrResult",
+            "declaration": "export interface AsrResult {\n    processSettled?: boolean;\n    binding?: { ownerKey: string; sessionId: string; taskId: string; operationId: string; };\n    inference?: boolean;\n    status: 'TRANSCRIBED_NOT_QC' | 'FAILED' | 'UNKNOWN';\n    code?: string;\n    semanticQC?: 'UNVERIFIED';\n    warnings?: JsonValue[];\n    emptyResult?: boolean;\n    content?: { transcriptRefs: SourceFile[]; wav: SourceFile; };\n    request?: SourceFile;\n    analysisFailure?: SourceFile;\n    recognition?: JsonValue;\n    reprocess?: AsrReprocessParent;\n    reusedInference?: boolean;\n    parentAttemptId?: string;\n    processingRevision?: string;\n    recoveryReason?: string;\n    diagnostic?: AsrDiagnostic;\n    normalizationRevision?: string;\n}"
+          },
+          {
+            "name": "AsrReviewEvidence",
+            "declaration": "export interface AsrReviewEvidence {\n    operationId: string;\n    attemptId: string;\n    status: 'TRANSCRIBED_NOT_QC';\n    semanticQC: 'UNVERIFIED';\n    warnings: JsonValue[];\n    emptyResult: false;\n}"
+          },
+          {
+            "name": "AsrRuntime",
+            "declaration": "export interface AsrRuntime {\n    runtimeManifest: SourceFile;\n    worker: SourceFile;\n    producer: SourceFile;\n}"
+          },
+          {
+            "name": "AsrSelection",
+            "declaration": "export interface AsrSelection {\n    request: Omit<RenderRequest, 'ownerEpoch'>;\n    selected: RenderSelection;\n    sourceBinding: RenderSnapshot['sourceBinding'];\n    cwd: string;\n    rendererIdentity: RendererCapabilities['rendererIdentity'];\n    runtime: RendererInput['runtime'];\n    asrRuntime: AsrRuntime;\n}"
+          },
+          {
+            "name": "Caller",
+            "declaration": "export type Caller = { sessionId: string; callId?: string; tool?: { name: string; args: unknown; }; };"
+          },
+          {
+            "name": "Canvas",
+            "declaration": "export interface Canvas {\n    width: number;\n    height: number;\n}"
+          },
+          {
+            "name": "CapturedOwner",
+            "declaration": "export interface CapturedOwner {\n    accountOwner: { platformOrigin: string; memberId: string; };\n    generation: string;\n    ownerEpoch?: string;\n    assertCurrent(): void;\n}"
+          },
+          {
+            "name": "Clip",
+            "declaration": "export interface Clip {\n    startSeconds: number;\n    endSeconds: number;\n}"
+          },
+          {
+            "name": "Content",
+            "declaration": "export interface Content {\n    title?: string;\n    subtitle?: string;\n    subtitleText?: string;\n    subtitleCues?: { text: string; start: number; end: number; layers?: { trackId: string; text: string; layout: { x?: number; y?: number; fontSizePx?: number; color?: string; maxLines?: number; maxCharsPerLine?: number; lineSpacingPx?: number; align?: 'left' | 'center' | 'right'; }; }[]; }[];\n    subtitleFile?: SourceFile;\n    transcriptRefs?: SourceFile[];\n    wav?: SourceFile;\n}"
+          },
+          {
+            "name": "CoverBackground",
+            "declaration": "export interface CoverBackground {\n    fit: 'cover' | 'contain';\n    cropPolicy: 'classic' | 'full-source';\n    zoom: number;\n    focusX: number;\n    focusY: number;\n    autoBrightness: boolean;\n    brightness: number;\n    gradient: { enabled: boolean; start: number; strength: number; };\n}"
+          },
+          {
+            "name": "CoverPatch",
+            "declaration": "export type CoverPatch = Partial<Omit<CoverStyle, 'canvas' | 'background' | 'title' | 'subtitle'>> & { canvas?: Partial<Canvas>; background?: Partial<Omit<CoverBackground, 'gradient'>> & { gradient?: Partial<CoverBackground['gradient']>; }; title?: CoverTextPatch; subtitle?: CoverTextPatch & Partial<Pick<CoverSubtitle, 'enabled' | 'positionMode' | 'gapEm'>>; };"
+          },
+          {
+            "name": "CoverStyle",
+            "declaration": "export interface CoverStyle {\n    canvas: Canvas;\n    background: CoverBackground;\n    title: CoverText;\n    subtitle: CoverSubtitle;\n    titleAnchor: 'classic-reference' | 'visible-center';\n    textMaxWidth: number;\n    safeInset: number;\n    overflow: Overflow;\n}"
+          },
+          {
+            "name": "CoverSubtitle",
+            "declaration": "export interface CoverSubtitle extends CoverText {\n    enabled: boolean;\n    positionMode: 'after-title' | 'absolute';\n    gapEm: number;\n}"
+          },
+          {
+            "name": "CoverText",
+            "declaration": "export interface CoverText {\n    fontId: string;\n    sizeMode: 'classic-fit' | 'manual';\n    fontSizePx: number;\n    color: string;\n    stroke: Stroke;\n    align: Align;\n    x: number;\n    y: number;\n    maxLines: number;\n    lineSpacingPx: number;\n}"
+          },
+          {
+            "name": "CoverTextPatch",
+            "declaration": "export type CoverTextPatch = Partial<Omit<CoverText, 'stroke'>> & { stroke?: Partial<Stroke>; };"
+          },
+          {
+            "name": "DialoguePlan",
+            "declaration": "export interface DialoguePlan {\n    task: TaskRef;\n    operationId: string;\n    sourceSha256: string;\n    wavSha256: string;\n    coordinateSystem: 'SOURCE_WAV_ABSOLUTE_SECONDS';\n    corrections: { wordIndex: number; originalText: string; text: string; evidence: { kind: 'AUDIO_REVIEW' | 'USER_CONFIRMED' | 'CONTEXT_ONLY' | 'EXPLICIT_REVISION'; note: string; }; }[];\n    sentences: { firstWordIndex: number; lastWordIndex: number; }[];\n}"
+          },
+          {
+            "name": "DraftRef",
+            "declaration": "export interface DraftRef {\n    draftId: string;\n    version: number;\n}"
+          },
+          {
+            "name": "DurationFailureDetails",
+            "declaration": "export interface DurationFailureDetails {\n    achievableMinSeconds: number;\n    achievableMaxSeconds: number;\n    requestedMinSeconds: number;\n    requestedMaxSeconds: number;\n    frameDurationSeconds: number;\n}"
+          },
+          {
+            "name": "EditingEvidence",
+            "declaration": "export interface EditingEvidence {\n    qc?: JsonValue;\n    pauseReducedSeconds?: number;\n    clip?: { requested: Clip | null; actualStartSeconds: number; actualEndSeconds: number; };\n    settings: RendererEditing;\n    source: SourceFile;\n    runtime: { ffmpeg: SourceFile; ffprobe: SourceFile; };\n    before: { durationSeconds: number; audioSamples: number; waveform: JsonValue; };\n    after: { durationSeconds: number; audioSamples: number; waveform: JsonValue; };\n    cuts: { sourceStartSeconds: number; sourceEndSeconds: number; }[];\n    segments: { sourceStartSeconds: number; sourceEndSeconds: number; outputStartSeconds: number; outputEndSeconds: number; }[];\n    subtitleMap: JsonValue;\n    color: { [key: string]: JsonValue; };\n    audio: { [key: string]: JsonValue; };\n    artifacts: { path: string; sha256: string; bytes: number; kind: string; }[];\n}"
+          },
+          {
+            "name": "EditingPatch",
+            "declaration": "export type EditingPatch = Partial<Omit<EditingPreferences, 'audio' | 'color' | 'targetDuration'>> & { color?: { mode: 'auto'; } | { mode: 'original'; } | { mode: 'custom'; brightness?: number; contrast?: number; saturation?: number; }; targetDuration?: { mode: 'smart'; } | { mode: 'range'; minSeconds?: number; maxSeconds?: number; }; audio?: Partial<Omit<EditingPreferences['audio'], 'loudness'>> & { loudness?: Partial<NonNullable<EditingPreferences['audio']['loudness']>>; }; };"
+          },
+          {
+            "name": "EditingPreferences",
+            "declaration": "export interface EditingPreferences {\n    speed?: number;\n    outputEncoding?: { codec: 'h264' | 'hevc' | 'source-copy'; bitDepth?: 8 | 10; videoBitrateBps?: number; maxFileBytes?: number; audioCodec?: 'aac' | 'source-pcm'; };\n    selection?: { mode: 'keep' | 'remove' | 'keep-words'; ranges: { startSeconds: number; endSeconds: number; }[]; };\n    crop?: { x: number; y: number; width: number; height: number; };\n    outputSize?: { width: number; height: number; };\n    pace: 'soothing' | 'natural' | 'tight';\n    pause: 'preserve' | 'moderate' | 'tight';\n    targetDuration: { mode: 'smart'; } | { mode: 'range'; minSeconds: number; maxSeconds: number; };\n    color: { mode: 'auto'; } | { mode: 'original'; } | { mode: 'custom'; brightness: number; contrast: number; saturation: number; };\n    audio: { loudness?: { enabled: boolean; integratedLufs: number; truePeakDbtp: number; lra: number; }; originalEnabled: boolean; originalVolume: number; music: { mode: 'none'; } | { mode: 'selected'; sourceId: string; volume: number; }; };\n}"
+          },
+          {
+            "name": "ExecutionEvent",
+            "declaration": "export interface ExecutionEvent {\n    eventId: string;\n    operationId: string;\n    workId: string;\n    version: number;\n    kind: 'started' | 'progress' | 'media_completed' | 'failed' | 'submission_unknown' | 'publishing_observed' | 'diagnostic';\n    at: string;\n    requestDigest: string;\n    payload: { [key: string]: JsonValue; };\n}"
+          },
+          {
+            "name": "ExecutionReservation",
+            "declaration": "export interface ExecutionReservation {\n    receipt?: RenderReceipt;\n    preparation?: JsonValue;\n    preparationRetryable?: boolean;\n    workId: string;\n    displayId: string;\n    version: number;\n    reservationId: string;\n    operationId: string;\n    replayed: boolean;\n    status: string;\n}"
+          },
+          {
+            "name": "ExecutionReservationInput",
+            "declaration": "export interface ExecutionReservationInput {\n    task: TaskRef;\n    operationId: string;\n    kind: 'make' | 'repair' | 'generate';\n    baseVersion?: number;\n    title: string;\n    requestDigest: string;\n    identities?: { [key: string]: JsonValue; };\n    snapshot?: JsonValue;\n}"
+          },
+          {
+            "name": "FontFace",
+            "declaration": "export interface FontFace {\n    fontId: string;\n    faceIndex: number;\n}"
+          },
+          {
+            "name": "FontInfo",
+            "declaration": "export interface FontInfo extends FontFace {\n    family: string;\n    style: string;\n    available: boolean;\n    label?: string;\n    chineseRecommended?: boolean;\n    glyphSample?: string;\n    glyphCheck?: 'SUPPORTED' | 'MISSING' | 'UNVERIFIED';\n    missingGlyphs?: string[];\n    reason?: string;\n}"
+          },
+          {
+            "name": "FontPin",
+            "declaration": "export interface FontPin extends FontFace {\n    path: string;\n    sha256: string;\n    family: string;\n    style: string;\n}"
+          },
+          {
+            "name": "GenerationCostPolicyInput",
+            "declaration": "export interface GenerationCostPolicyInput {\n    mode: 'always' | 'threshold';\n    currency: 'CNY';\n    amount_scale: 1000000;\n    max_amount_units: string | null;\n}"
+          },
+          {
+            "name": "GenerationGovernance",
+            "declaration": "export interface GenerationGovernance {\n    schema_version: 'ark-generation-governance.v1';\n    migration_complete: true;\n    external_paid_generation_enabled: boolean;\n    require_explicit_paid_generation_approval: true;\n    allow_automatic_paid_retry: false;\n}"
+          },
+          {
+            "name": "GenerationPatch",
+            "declaration": "export type GenerationPatch = Partial<GenerationPlan>;"
+          },
+          {
+            "name": "GenerationPlan",
+            "declaration": "export interface GenerationPlan {\n    presentation?: GenerationPresentation;\n    taskType?: 'auto' | 'reference' | 'edit' | 'extend';\n    watermark?: boolean;\n    returnLastFrame?: boolean;\n    provider: ProviderSelection | null;\n    ratio: string;\n    resolution: string;\n    duration: { mode: 'fixed'; seconds: number; } | { mode: 'auto'; };\n    generateAudio: boolean;\n    count: 1;\n    format: 'mp4' | 'mov';\n    roles: { roleId: string; roleRevision: string; }[];\n    references: { sourceId: string; kind: 'image' | 'video' | 'audio'; role?: 'first_frame' | 'last_frame' | 'reference_image' | 'reference_video' | 'reference_audio'; }[];\n    shots: Shot[];\n}"
+          },
+          {
+            "name": "GenerationPreparationRequest",
+            "declaration": "export interface GenerationPreparationRequest {\n    settingsDraft: DraftRef & { ownerEpoch: string; };\n    task: TaskRef;\n    operationId: string;\n    topic: string;\n    basePromptPath: string;\n    dialoguePath?: string;\n    rightsPath?: string;\n}"
+          },
+          {
+            "name": "GenerationPreparationResult",
+            "declaration": "export interface GenerationPreparationResult {\n    preparation: JsonValue;\n    preparationBinding: { providerBinding: JsonValue; roleBindings: JsonValue[]; };\n}"
+          },
+          {
+            "name": "GenerationPresentation",
+            "declaration": "export interface GenerationPresentation {\n    modelSubtitles?: boolean;\n    titleCards?: boolean;\n    localSubtitles?: boolean;\n    localCover?: boolean;\n}"
+          },
+          {
+            "name": "GenerationQuoteCard",
+            "declaration": "export interface GenerationQuoteCard {\n    schemaVersion: 1;\n    kind: 'seedance_quote';\n    jobId: string;\n    jobVersion: string;\n    model: string;\n    provider: { displayName: string; };\n    spec: { resolution: string; ratio: string; durationSeconds: number; generateAudio: boolean; };\n    characters: { name: string; usesVoice: boolean; }[];\n    estimate: { currency: 'CNY'; scale: 1000000; minUnits: string | null; maxUnits: string | null; basis: 'ESTIMATE_ONLY' | 'UNKNOWN'; };\n    expiresAt: string | null;\n    requiresNativePaidConfirmation: false;\n    providerBill: 'UNKNOWN';\n    memberCharge: 'UNKNOWN';\n}"
+          },
+          {
+            "name": "GenerationReadiness",
+            "declaration": "export interface GenerationReadiness {\n    schemaVersion: 1;\n    localState: 'ready' | 'blocked';\n    provider: GenerationReadinessCheck;\n    credential: GenerationReadinessCheck;\n    roles: GenerationReadinessCheck & { readyCount: number; totalCount: number; };\n    policy: GenerationReadinessCheck;\n    catalog: GenerationReadinessCheck;\n    ffmpeg: GenerationReadinessCheck;\n    providerVerification: 'NOT_RUN';\n}"
+          },
+          {
+            "name": "GenerationReadinessCheck",
+            "declaration": "export interface GenerationReadinessCheck {\n    state: 'ready' | 'blocked' | 'unknown';\n    code: string | null;\n}"
+          },
+          {
+            "name": "GenerationStatusView",
+            "declaration": "export interface GenerationStatusView {\n    schemaVersion: 1;\n    durableJobId: string;\n    revision: number;\n    phase: 'PREPARING' | 'WAITING_FOR_RIGHTS' | 'READY' | 'QUEUED' | 'NEEDS_CONFIRMATION' | 'SUBMITTING' | 'GENERATING' | 'DOWNLOADING' | 'QC' | 'DELIVERY_PENDING' | 'DELIVERED' | 'SUBMISSION_UNCERTAIN' | 'COLLECTION_STOPPED' | 'COLLECTION_DEADLINE_REACHED' | 'QC_FAILED' | 'FAILED' | 'CANCELLED';\n    code: string | null;\n    updatedAt: string;\n    elapsedMs: number;\n    queuePosition: number | null;\n    taskIdKnown: boolean;\n    canCancel: boolean;\n    providerOutcome: 'UNKNOWN' | 'REJECTED' | 'SUCCEEDED' | 'FAILED' | 'EXPIRED' | 'CANCELLED';\n    providerError?: { code: 'InvalidParameter' | 'InvalidRequest' | 'AuthenticationError' | 'PermissionDenied' | 'InvalidApiKey'; field: 'submission' | 'model' | 'content' | 'resolution' | 'ratio' | 'duration' | 'generate_audio' | 'return_last_frame' | 'watermark' | 'output_format' | 'omni_reference_task_type'; retryable: false; httpStatus: 400 | 401 | 403 | 422; } | null;\n    usage?: { completionTokens: number; totalTokens: number | null; } | null;\n    usageCost?: GenerationUsageCost | null;\n    providerBill: 'UNKNOWN';\n    memberCharge: 'UNKNOWN';\n    recovery?: { schemaVersion: 1; round: number; roundStart: number; failures: { ordinal: number; round: number; phase: 'GENERATING' | 'DOWNLOADING' | 'QC' | 'DELIVERY_PENDING' | 'SUBMISSION_UNCERTAIN'; code: string; field: 'collection'; at: string; revision: number; reason?: 'LITERAL_NON_PUBLIC' | 'DNS_EMPTY' | 'DNS_NON_PUBLIC' | 'DNS_FAMILY_MISMATCH' | 'UNKNOWN'; resourceId?: 'video' | 'last_frame' | 'UNKNOWN'; }[]; reason: 'TWO_FAILURES' | 'RECOVERY_PREREQUISITE_REQUIRED' | 'OUTCOME_UNKNOWN' | null; providerTaskId: string | null; localTaskId: string; workId: string; version: string; sendFact: 'NOT_SENT' | 'UNKNOWN' | 'ACCEPTED' | 'REJECTED'; };\n}"
+          },
+          {
+            "name": "GenerationUsageCost",
+            "declaration": "export interface GenerationUsageCost {\n    schema_version: 'ark-usage-cost.v1';\n    catalog_revision: number;\n    catalog_sha256: string;\n    model: string;\n    resolution: '480p' | '720p' | '1080p' | '4k';\n    input_video_ms: number;\n    completion_tokens: string;\n    rate_micro_cny_per_million: string;\n    currency: 'CNY';\n    amount_scale: 1000000;\n    amount_units: string;\n    rounding: 'CEILING_MICRO_CNY';\n    basis: 'USAGE_AT_FROZEN_RATE';\n    scope: 'VIDEO_TOKENS_ONLY';\n    provider_bill: 'UNKNOWN';\n}"
+          },
+          {
+            "name": "InheritedAsr",
+            "declaration": "export interface InheritedAsr {\n    composition?: MediaComposition;\n    ingest?: MediaIngest;\n    evidence: AsrReviewEvidence;\n    source: RendererInput['source'];\n    content: RendererInput['content'];\n    sourceBinding: RenderSnapshot['sourceBinding'];\n}"
+          },
+          {
+            "name": "JsonValue",
+            "declaration": "export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue; };"
+          },
+          {
+            "name": "MediaComposition",
+            "declaration": "export interface MediaComposition {\n    schemaVersion: 1;\n    source: MediaIngest['originalSource'];\n    input: { mode: 'concat' | 'broll'; primary: { source: MediaIngest['originalSource']; ingest: MediaIngest; }; clips: { source: MediaIngest['originalSource']; ingest: MediaIngest; startSeconds: number; endSeconds: number; atSeconds?: number; }[]; };\n    plan: { frameCount: number; durationSeconds: number; [key: string]: unknown; };\n    output: MediaIngest['originalSource'];\n    receipt: SourceFile & { bytes: number; };\n}"
+          },
+          {
+            "name": "MediaIngest",
+            "declaration": "export interface MediaIngest {\n    schemaVersion: 1;\n    originalSource: SourceFile & { kind: 'video'; };\n    workingSource: SourceFile & { kind: 'video'; };\n    clock: { id: string; videoStreamIndex: number; audioStreamIndex: number; frameRate: { numerator: number; denominator: number; }; videoOriginSeconds: 0; audioOriginSamples: 0; nativeAudioRate: number; analysisSampleRate: 16000; frameCount: number; durationSeconds: number; };\n    normalization: { mode: 'none' | 'vfr-cfr' | 'hdr-sdr-cfr' | 'timeline-cfr'; parameters: JsonValue; implementationSha256: string; cacheKey: string | null; receipt: JsonValue; };\n}"
+          },
+          {
+            "name": "NamedGenerationPreparation",
+            "declaration": "export type NamedGenerationPreparation = Omit<GenerationPreparationRequest, 'settingsDraft'> & { selection: { characterNames?: string[]; durationSeconds?: number; model?: string; resolution?: string; ratio?: string; generateAudio?: boolean; presentation?: GenerationPlan['presentation']; taskType?: GenerationPlan['taskType']; format?: GenerationPlan['format']; watermark?: boolean; returnLastFrame?: boolean; references?: GenerationPlan['references']; }; };"
+          },
+          {
+            "name": "Orientation",
+            "declaration": "export type Orientation = 'vertical' | 'horizontal';"
+          },
+          {
+            "name": "Overflow",
+            "declaration": "export type Overflow = 'warn' | 'wrap' | 'fit-font';"
+          },
+          {
+            "name": "OwnedSession",
+            "declaration": "export interface OwnedSession {\n    id: string;\n    cwd: string;\n    accountOwner: CapturedOwner['accountOwner'];\n    currentTask: TaskRef | null;\n    currentTaskFallback?: TaskRef | null;\n}"
+          },
+          {
+            "name": "PlanInspection",
+            "declaration": "export interface PlanInspection {\n    readiness: PlanReadiness;\n    providerOptions: { configId: string; revision: string; label: string; model: string; endpointId?: string | null; configured: boolean; }[];\n    capabilities: { ratios: string[]; resolutions: string[]; minDurationSeconds: number | null; maxDurationSeconds: number | null; autoDuration: boolean; roleMode: string; voices: string[]; reasons: string[]; };\n    affectedRoles: { roleId: string; reason: string; name?: string | null; locator?: { section: 'character'; roleId: string; }; }[];\n    affectedPlans: { draftId: string | null; reason: string; name?: string | null; locator?: { section: 'video-generation'; draftId: string; } | null; }[];\n    impact?: { scope: 'current-draft'; roles: { state: 'complete' | 'unknown'; count: number | null; }; plans: { state: 'complete' | 'unknown'; count: number | null; }; };\n    preview: { kind: 'storyboard-illustration'; parameters: GenerationPlan; shots: Shot[]; warnings: string[]; };\n}"
+          },
+          {
+            "name": "PlanReadiness",
+            "declaration": "export interface PlanReadiness {\n    filled: { state: 'complete' | 'incomplete'; reasons: string[]; };\n    local: { state: 'ready' | 'blocked'; reasons: string[]; };\n    verified: { state: 'verified' | 'unverified'; checkedAt: string | null; scope: string | null; evidenceId: string | null; reasons: string[]; };\n}"
+          },
+          {
+            "name": "ProviderSelection",
+            "declaration": "export interface ProviderSelection {\n    configId: string;\n    revision: string;\n    model: string;\n    endpointId?: string | null;\n}"
+          },
+          {
+            "name": "RejectedWorkFile",
+            "declaration": "export interface RejectedWorkFile {\n    relativePath: string;\n    kind: string;\n    sha256: string;\n    code: string;\n}"
+          },
+          {
+            "name": "RendererCapabilities",
+            "declaration": "export interface RendererCapabilities {\n    fonts: (FontPin & Partial<FontInfo> & { available: boolean; reason?: string; })[];\n    rendererIdentity: RendererIdentity;\n    limits: Record<string, number>;\n    sampleAvailability?: SampleAvailability;\n    samples: { provenance?: string; sampleId: string; label: string; source: RendererInput['source']; wav?: SourceFile; transcripts?: SourceFile[]; }[];\n}"
+          },
+          {
+            "name": "RendererEditing",
+            "declaration": "export interface RendererEditing extends Omit<EditingPreferences, 'audio'> {\n    audio: { loudness?: NonNullable<EditingPreferences['audio']['loudness']>; originalEnabled: boolean; originalVolume: number; music: { mode: 'none'; } | { mode: 'selected'; resource: SourceFile; volume: number; }; };\n}"
+          },
+          {
+            "name": "RendererIdentity",
+            "declaration": "export interface RendererIdentity {\n    receiptPolicy?: 'codec-peak-v1';\n    schemaVersion: 1;\n    files: { path: string; sha256: string; bytes: number; }[];\n}"
+          },
+          {
+            "name": "RendererInput",
+            "declaration": "export interface RendererInput {\n    execution?: { schemaVersion: 1; scratchRoot: 'tmp'; budgetMs: number; remainingTimeoutMs: number; progressTimeoutMs?: number; };\n    editing?: RendererEditing;\n    clip?: Clip;\n    subtitleRevision?: SubtitleRevision;\n    schemaVersion: 1;\n    mode: 'preview' | 'final';\n    snapshot: RenderSnapshot;\n    source: SourceFile & { kind: 'image' | 'video'; frameSeconds?: number; };\n    content: Omit<Content, 'transcriptRefs'> & { transcripts?: SourceFile[]; wav?: SourceFile; };\n    outputRoot: string;\n    runtime: { ffmpeg: SourceFile; ffprobe: SourceFile; };\n}"
+          },
+          {
+            "name": "RendererResult",
+            "declaration": "export interface RendererResult {\n    evidence?: SourceFile & { bytes: number; };\n    editing?: EditingEvidence;\n    schemaVersion: 1;\n    status: 'RENDERED_LOCAL';\n    snapshotId: string;\n    snapshotSha256: string;\n    sourceSha256: string;\n    requestSha256: string;\n    requestFileSha256: string;\n    artifacts: Artifact[];\n    measurements: { [key: string]: JsonValue; };\n    warnings: string[];\n}"
+          },
+          {
+            "name": "RenderFactCheck",
+            "declaration": "export type RenderFactCheck = 'RENDER_BINDING_VERIFIED' | 'INPUT_FILES_VERIFIED' | 'RENDER_REQUEST_FILE_VERIFIED' | 'ARTIFACT_FILES_VERIFIED' | 'PREVIEW_PARENTS_VERIFIED' | 'SNAPSHOT_FILE_VERIFIED';"
+          },
+          {
+            "name": "RenderFacts",
+            "declaration": "export interface RenderFacts {\n    asr?: AsrReviewEvidence;\n    rendererResult?: SourceFile & { bytes: number; };\n    rendererWarnings?: string[];\n    schemaVersion: 1;\n    stage: 'LOCAL_RENDER_COMPLETED';\n    requestDigest: string;\n    requestFileSha256: string;\n    checks: RenderFactCheck[];\n    measurements: { renderer?: RendererResult['measurements']; targets?: { target: Target; canvas: Canvas; }[]; editing?: { beforeDurationSeconds: number; afterDurationSeconds: number; pauseReducedSeconds?: number; }; };\n    warnings: RenderWarning[];\n}"
+          },
+          {
+            "name": "RenderReceipt",
+            "declaration": "export interface RenderReceipt {\n    work_id?: string;\n    display_id?: string;\n    operation_id?: string;\n    reservation_id?: string;\n    editing?: EditingEvidence;\n    facts?: RenderFacts;\n    schema_version: 'baishang-video-settings-render.v1';\n    task_id: string;\n    session_id: string;\n    version: number;\n    redo_of_version: number | null;\n    snapshot: { id: string; sha256: string; path: string; file_sha256: string; };\n    request_sha256: string;\n    output_root: string;\n    artifacts: Artifact[];\n    manifest_path: string;\n    manifest_sha256: string;\n}"
+          },
+          {
+            "name": "RenderRequest",
+            "declaration": "export type RenderRequest = Extract<VideoSettingsRequest, { action: 'render'; }>;"
+          },
+          {
+            "name": "RenderSelection",
+            "declaration": "export interface RenderSelection {\n    styles: Styles;\n    fonts: FontPin[];\n    composition?: MediaComposition;\n    ingest?: MediaIngest;\n    source: RendererInput['source'];\n    content: RendererInput['content'];\n    editing?: RendererEditing;\n    defaultsRevision: string;\n    fontFallbacks?: { originalFontId: string; replacementFontId: string; reason: 'MISSING_GLYPHS'; sha256: string; }[];\n}"
+          },
+          {
+            "name": "RenderSnapshot",
+            "declaration": "export interface RenderSnapshot {\n    dialoguePlan?: SemanticSelectionPlan;\n    composition?: MediaComposition;\n    ingest?: MediaIngest;\n    sourceInspection?: SourceInspection;\n    outputDirectory?: string;\n    sourceBinding?: { sourceId: string; } | { sampleId: string; } | { sessionId: string; };\n    workId?: string;\n    displayId?: string;\n    operationId?: string;\n    reservationId?: string;\n    id: string;\n    sha256: string;\n    ownerKey: string;\n    sessionId: string;\n    taskId: string;\n    version: number;\n    defaultsRevision: string;\n    draftRefs: DraftRef[];\n    styles: Styles;\n    targets: Target[];\n    fonts: FontPin[];\n    rendererIdentity: RendererIdentity;\n}"
+          },
+          {
+            "name": "RenderWarning",
+            "declaration": "export interface RenderWarning {\n    code: 'ASR_ACCURACY_UNVERIFIED' | 'BROWSER_PREVIEW_AUDIO_AAC_FORMAL_MASTER_PCM16' | 'PREVIEW_AUDIO_REENCODED_AAC_FORMAL_AUDIO_UNCHANGED' | 'SYNTHETIC_PREVIEW_NOT_ASR' | 'PRODUCIBLE_NOT_USED_BY_CURRENT_UPLOAD' | 'LOW_OR_MISSING_WORD_CONFIDENCE' | 'BLACK_SPAN' | 'FIRST_FRAME_BLACK' | 'SILENCE_SPAN' | 'CLIPPED_PCM_SAMPLES' | 'LOUDNESS_TARGET_MISSED';\n    message?: string;\n    target?: Target;\n}"
+          },
+          {
+            "name": "SampleAvailability",
+            "declaration": "export interface SampleAvailability {\n    status: 'AVAILABLE' | 'UNAVAILABLE' | 'UNKNOWN';\n    code: string | null;\n}"
+          },
+          {
+            "name": "Scope",
+            "declaration": "export type Scope = 'preview' | 'task' | 'defaults';"
+          },
+          {
+            "name": "SemanticSelectionPlan",
+            "declaration": "export interface SemanticSelectionPlan {\n    dialogue?: DialoguePlan;\n    attemptId: string;\n    transcriptSha256: string;\n    ranges: { startSeconds: number; endSeconds: number; }[];\n    reason: string;\n}"
+          },
+          {
+            "name": "Shot",
+            "declaration": "export interface Shot {\n    id: string;\n    roleId: string | null;\n    voice: 'video' | 'doubao' | 'none';\n    text: string;\n    durationSeconds: number | null;\n    referenceSourceIds: string[];\n}"
+          },
+          {
+            "name": "Source",
+            "declaration": "export type Source = SourceRef;"
+          },
+          {
+            "name": "SourceConversation",
+            "declaration": "export type SourceConversation = { status: 'available'; reason: null; sessionId: string; workspace: { workspaceId: string; path: string; }; } | { status: 'archived' | 'missing' | 'unbound' | 'unknown' | 'forbidden'; reason: string; };"
+          },
+          {
+            "name": "SourceFile",
+            "declaration": "export interface SourceFile {\n    path: string;\n    sha256: string;\n}"
+          },
+          {
+            "name": "SourceInspection",
+            "declaration": "export interface SourceInspection {\n    schemaVersion: 1;\n    sourceSha256: string;\n    ffprobeSha256: string;\n    streamIndex: number;\n    durationSeconds: number;\n    colorPrimaries: string | null;\n    colorTransfer: string | null;\n    colorSpace: string | null;\n    colorRange: string | null;\n    avgFrameRate: string | null;\n    rFrameRate: string | null;\n    timeBase: string | null;\n}"
+          },
+          {
+            "name": "SourcePlan",
+            "declaration": "export interface SourcePlan {\n    mode: 'concat' | 'broll';\n    clips: { source: SourceFile; startSeconds: number; endSeconds: number; atSeconds?: number; sourceTracks?: { video?: number; audio?: number; }; }[];\n}"
+          },
+          {
+            "name": "SourceRef",
+            "declaration": "export type SourceRef = (SourceFile | { sampleId: string; } | { sourceId: string; }) & { frameSeconds?: number; };"
+          },
+          {
+            "name": "Stroke",
+            "declaration": "export interface Stroke {\n    enabled: boolean;\n    color: string;\n    widthPx: number;\n}"
+          },
+          {
+            "name": "StylePatch",
+            "declaration": "export type StylePatch = Omit<SubtitlePatch, 'color'> & CoverPatch & Omit<EditingPatch, 'color'> & GenerationPatch & { color?: SubtitleStyle['color'] | EditingPatch['color']; };"
+          },
+          {
+            "name": "Styles",
+            "declaration": "export interface Styles {\n    schemaVersion: 1;\n    editing?: EditingPreferences;\n    generation?: GenerationPlan;\n    subtitle: SubtitleStyle;\n    subtitleRatios?: Partial<Record<AdditionalSubtitleRatio, SubtitleStyle>>;\n    covers: Record<string, { vertical: CoverStyle; horizontal: CoverStyle; }>;\n}"
+          },
+          {
+            "name": "SubtitlePatch",
+            "declaration": "export type SubtitlePatch = Partial<Omit<SubtitleStyle, 'referenceCanvas' | 'stroke'>> & { referenceCanvas?: Partial<Canvas>; stroke?: Partial<Stroke>; };"
+          },
+          {
+            "name": "SubtitleRatio",
+            "declaration": "export type SubtitleRatio = typeof SUBTITLE_RATIOS[number];"
+          },
+          {
+            "name": "SubtitleRevision",
+            "declaration": "export interface SubtitleRevision {\n    originalMaster: SourceFile;\n    baseTranscriptRefs: SourceFile[];\n    replacements: { wordIndex: number; text: string; }[];\n}"
+          },
+          {
+            "name": "SubtitleStyle",
+            "declaration": "export interface SubtitleStyle {\n    fontId: string;\n    enabled: boolean;\n    referenceCanvas: Canvas;\n    fontSizePx: number;\n    color: string;\n    stroke: Stroke;\n    x: number;\n    y: number;\n    align: Align;\n    maxLines: number;\n    maxCharsPerLine: number;\n    lineSpacingPx: number;\n    safeLeft: number;\n    safeRight: number;\n    overflow: Overflow;\n}"
+          },
+          {
+            "name": "Target",
+            "declaration": "export type Target = { kind: 'subtitle'; ratio?: SubtitleRatio; } | { kind: 'cover'; platform: string; orientation: Orientation; } | { kind: 'editing'; } | { kind: 'generation'; };"
+          },
+          {
+            "name": "TaskRef",
+            "declaration": "export interface TaskRef {\n    sessionId: string;\n    taskId: string;\n}"
+          },
+          {
+            "name": "VideoSettingsContext",
+            "declaration": "export interface VideoSettingsContext {\n    kind: 'video-settings-context.v1';\n    draftId: string;\n    draftVersion: number;\n    target: Target;\n    scope: Scope;\n    task: TaskRef | null;\n    previewId: string | null;\n    ownerEpoch: string;\n}"
+          },
+          {
+            "name": "VideoSettingsError",
+            "declaration": "export interface VideoSettingsError {\n    details?: { requiredBytes?: number; availableBytes?: number; stage?: string; };\n    execution?: { state: 'NOT_STARTED' | 'UNKNOWN'; };\n    code: string;\n    message: string;\n    retryable: boolean;\n    field?: string;\n    expected?: string;\n    hint?: string;\n    diagnostics?: { failureField?: string; resourceFacts?: { actualBytes?: number; maxBytes?: number; durationMilliseconds?: number; maxDurationMilliseconds?: number; frameCount?: number; maxFrames?: number; decodedAudioBytes?: number; maxDecodedAudioBytes?: number; }; clockFacts?: { containerStartTime?: string | number | null; videoStartTime?: string | number | null; videoStartPts?: string | number | null; videoTimeBase?: string | number | null; audioStartTime?: string | number | null; audioStartPts?: string | number | null; audioTimeBase?: string | number | null; }; };\n}"
+          },
+          {
+            "name": "VideoSettingsRequest",
+            "declaration": "export type VideoSettingsRequest = { action: 'readIdentity'; traceId?: string; } | { action: 'readGenerationConcurrency'; ownerEpoch: string; } | { action: 'saveGenerationConcurrency'; ownerEpoch: string; expectedRevision: string; maxConcurrent: number; } | { action: 'readCostPolicy'; ownerEpoch: string; } | { action: 'saveCostPolicy'; ownerEpoch: string; expectedRevision: string; policy: GenerationCostPolicyInput; } | { action: 'readPreparation'; selectionOffset?: number; ownerEpoch: string; task: TaskRef; operationId: string; } | { action: 'retryPreparation' | 'cancelPreparation'; ownerEpoch: string; task: TaskRef; operationId: string; expectedAttemptId: string; } | { action: 'read'; traceId?: string; projection?: 'metadata' | 'fonts' | 'capabilities' | 'generation' | 'preparations'; draftId?: string; sessionId?: string; includePersistenceBinding?: true; } | { action: 'ensureTask'; ownerEpoch: string; } | { action: 'openDraft'; ownerEpoch: string; target: Target; scope?: Scope; task?: TaskRef; contextSessionId?: string; } | { action: 'patchDraft'; ownerEpoch: string; ref: DraftRef; patch: StylePatch; } | { action: 'resetDraft'; ownerEpoch: string; ref: DraftRef; } | { action: 'copyStyle'; ownerEpoch: string; ref: DraftRef; targets: Target[]; } | { action: 'preview'; ownerEpoch: string; ref: DraftRef; content: Content; source?: Source; clip?: Clip; } | { action: 'saveDefault'; ownerEpoch: string; ref: DraftRef; expectedRevision: string; previewId?: string; } | { action: 'applyTask'; ownerEpoch: string; ref: DraftRef; task: TaskRef; previewId?: string; } | { action: 'render'; ownerEpoch: string; operationId?: string; task: TaskRef; draftRefs?: DraftRef[]; targets: Target[]; content: Content; source: Source; asrLanguage?: string; selectionGoal?: string; dialogueReview?: true; selectionPlan?: SemanticSelectionPlan; sourceTracks?: { video?: number; audio?: number; }; sourcePlan?: SourcePlan; clip?: Clip; redoOfVersion?: number; outputDirectory?: string; } | { action: 'artifact'; ownerEpoch: string; previewId: string; artifactPath: string; } | { action: 'bindSource'; ownerEpoch: string; sessionId: string; receiptId: string; frameSeconds?: number; } | { action: 'bindAudioSource'; ownerEpoch: string; sessionId: string; receiptId?: string; source?: SourceFile; } | { action: 'inspectPlan'; ownerEpoch: string; ref: DraftRef; sessionId?: string; } | { action: 'bindContext'; ownerEpoch: string; ref: DraftRef | null; sessionId: string; };"
+          },
+          {
+            "name": "VideoWorkActionRequest",
+            "declaration": "export type VideoWorkActionRequest = { action: 'resumeGeneration'; ownerEpoch: string; workId: string; version: number; } | { action: 'readPublication'; ownerEpoch: string; workId: string; version: number; platform: string; account: string; } | { action: 'reviseSubtitle'; ownerEpoch: string; workId: string; version: number; operationId: string; outputDirectory?: string; replacements: { wordIndex: number; text: string; }[]; } | { action: 'repair'; ownerEpoch: string; workId: string; version: number; operationId: string; outputDirectory?: string; draftRefs?: DraftRef[]; targets?: Target[]; };"
+          },
+          {
+            "name": "VideoWorkGenerationRequest",
+            "declaration": "export type VideoWorkGenerationRequest = { action: 'readGeneration'; ownerEpoch: string; workId: string; version: number; durableJobId: string; } | { action: 'confirmGeneration' | 'cancelGeneration'; ownerEpoch: string; workId: string; version: number; durableJobId: string; expectedRevision: number; };"
+          },
+          {
+            "name": "VideoWorkGenerationResult",
+            "declaration": "export interface VideoWorkGenerationResult {\n    workId: string;\n    version: number;\n    durableJobId: string;\n    generation: WorkGenerationView;\n}"
+          },
+          {
+            "name": "VideoWorksRequest",
+            "declaration": "export type VideoWorksRequest = VideoWorkGenerationRequest | VideoWorkActionRequest | { action: 'sourceConversation'; ownerEpoch: string; workId: string; version: number; } | { action: 'list'; ownerEpoch: string; traceId?: string; sort?: 'newest' | 'oldest'; query?: string; status?: string; from?: string; to?: string; cursor?: string; limit?: number; } | { action: 'detail'; ownerEpoch: string; traceId?: string; projection?: 'basic' | 'readiness' | 'progress' | 'proofreading' | 'publishing'; proofreadOffset?: number; proofreadLimit?: number; workId: string; version?: number; } | { action: 'files'; ownerEpoch: string; traceId?: string; workId: string; version: number; } | { action: 'bindContext'; ownerEpoch: string; sessionId: string; workId: string | null; version?: number; } | { action: 'revokeGrant'; ownerEpoch: string; workId: string; sessionId: string; };"
+          },
+          {
+            "name": "VideoWorksResponse",
+            "declaration": "export type VideoWorksResponse = ({ ok: true; ownerKey: string; ownerEpoch: string; } & ({ action: 'list'; items: WorkSummary[]; nextCursor: string | null; history?: { state: 'indexing' | 'limited' | 'complete'; indexedSessions: number; totalSessions: number; }; } | { action: 'detail'; work: WorkDetail; } | { action: 'files'; files: WorkFile[]; rejected?: RejectedWorkFile[]; } | { action: 'sourceConversation'; workId: string; version: number; sourceConversation: SourceConversation; } | { action: 'bindContext'; workId: string | null; version: number | null; } | { action: 'revokeGrant'; revoked: boolean; } | { action: VideoWorkActionRequest['action']; result: JsonValue; } | { action: VideoWorkGenerationRequest['action']; result: VideoWorkGenerationResult; })) | { ok: false; action: VideoWorksRequest['action']; error: VideoSettingsError; };"
+          },
+          {
+            "name": "WorkAction",
+            "declaration": "export interface WorkAction {\n    action: 'files' | 'openSourceSession' | 'resumeGeneration' | 'readPublication' | 'reviseSubtitle' | 'repair';\n    enabled: boolean;\n    reason: string | null;\n}"
+          },
+          {
+            "name": "WorkAsset",
+            "declaration": "export interface WorkAsset {\n    relativePath: string;\n    kind: string;\n    sha256: string;\n    bytes: number | null;\n    role: 'video' | 'master' | 'cover' | 'subtitle' | 'transcript' | 'audio' | 'receipt' | 'other';\n}"
+          },
+          {
+            "name": "WorkCheck",
+            "declaration": "export interface WorkCheck {\n    code: string;\n    state: 'passed' | 'failed' | 'unknown';\n    reason: string | null;\n}"
+          },
+          {
+            "name": "WorkDetail",
+            "declaration": "export interface WorkDetail extends WorkSummary {\n    sections?: { basic: 'ready'; readiness: 'unknown' | 'loading' | 'ready'; progress: 'unknown' | 'loading' | 'ready'; proofreading: 'unknown' | 'loading' | 'ready'; publishing: 'unknown' | 'loading' | 'ready'; };\n    generation?: WorkGenerationView;\n    selectedVersion: number | null;\n    outcome?: WorkOutcome;\n    snapshot: JsonValue;\n    identities: { [key: string]: JsonValue; };\n    readiness: { state: 'known' | 'unknown' | 'unavailable'; checks: PlanReadiness | null; reason: string | null; };\n    progress: { state: string; stage: string | null; providerTaskId: string | null; actions: WorkAction[]; };\n    proofread: { paging?: { offset: number; total: number; nextOffset: number | null; }; state: 'available' | 'unavailable'; master: WorkAsset | null; transcripts: WorkAsset[]; checks: WorkCheck[]; reason: string | null; sourceSha256: string | null; transcriptSha256s: string[]; words: WorkWord[]; };\n    publishing: { state: 'known' | 'unknown'; items: WorkPublication[]; reason: string | null; };\n    delivery: { state: 'available' | 'partial' | 'unavailable'; artifacts: WorkAsset[]; reason: string | null; };\n    diagnostics: { state: 'recorded' | 'unavailable'; items: WorkDiagnostic[]; reason: string | null; };\n    record: JsonValue;\n}"
+          },
+          {
+            "name": "WorkDiagnostic",
+            "declaration": "export interface WorkDiagnostic {\n    eventId: string | null;\n    at: string | null;\n    kind: string;\n    category?: 'environment' | 'regression' | 'execution' | 'unknown';\n    code: string;\n    message: string | null;\n}"
+          },
+          {
+            "name": "WorkFile",
+            "declaration": "export interface WorkFile {\n    name: string;\n    kind: string;\n    relativePath: string;\n    sha256: string;\n    bytes: number;\n    mime: string;\n    token: string;\n    downloadUrl: string;\n}"
+          },
+          {
+            "name": "WorkGenerationView",
+            "declaration": "export interface WorkGenerationView {\n    status: GenerationStatusView;\n    quoteCard?: GenerationQuoteCard;\n}"
+          },
+          {
+            "name": "WorkOutcome",
+            "declaration": "export interface WorkOutcome {\n    asr?: AsrReviewEvidence;\n    partialMedia?: { status: 'FAILED_NOT_ACCEPTED'; failedStage: string; completedTargets: Target[]; };\n    artifacts: (WorkAsset & { platform?: string; orientation?: Orientation; artifactRole?: string; })[];\n    verification: { state: 'verified_scoped' | 'unknown'; stage: 'LOCAL_RENDER_COMPLETED' | null; checks: { code: RenderFactCheck; state: 'passed'; reason: null; }[]; reason: 'FACTS_NOT_RECORDED' | 'FACTS_INVALID' | 'RESULT_NOT_COMPLETED' | null; };\n    measurements: RenderFacts['measurements'] | null;\n    warnings: RenderWarning[] | null;\n    retainedRecords: { versions: number[]; fileBytes: 'NOT_RECHECKED'; };\n    advice: { code: 'REVIEW_DURATION_RANGE'; details: DurationFailureDetails; } | null;\n}"
+          },
+          {
+            "name": "WorkPublication",
+            "declaration": "export interface WorkPublication {\n    preview?: WorkPublicationPreview;\n    platform: string | null;\n    account: string | null;\n    status: string;\n    at: string | null;\n    evidenceId: string | null;\n    reason: string | null;\n}"
+          },
+          {
+            "name": "WorkPublicationMedia",
+            "declaration": "export interface WorkPublicationMedia {\n    relativePath: string;\n    kind: string;\n    sha256: string;\n    bytes: number;\n    downloadUrl: string | null;\n}"
+          },
+          {
+            "name": "WorkPublicationPreview",
+            "declaration": "export interface WorkPublicationPreview {\n    state: 'available' | 'partial' | 'unavailable';\n    workId: string;\n    version: number | null;\n    platform: string | null;\n    account: string | null;\n    manifestSha256: string | null;\n    video: WorkPublicationMedia | null;\n    portraitCover: WorkPublicationMedia | null;\n    landscapeCover: WorkPublicationMedia | null;\n    copy: { title: string | null; text: string; sha256: string; source: 'package-manifest'; } | null;\n    adoption: { state: 'unknown'; items: JsonValue[]; reason: string; };\n    reason: string | null;\n    source?: 'package-manifest';\n}"
+          },
+          {
+            "name": "WorkSummary",
+            "declaration": "export interface WorkSummary {\n    thumbnail?: { state: 'recorded' | 'none' | 'unavailable'; version: number | null; sha256?: string; downloadUrl?: string; };\n    workId: string;\n    displayId: string;\n    title: string;\n    createdAt: string;\n    updatedAt: string | null;\n    localDate: string | null;\n    timezoneOffsetMinutes: number | null;\n    sourceSessionId: string;\n    sourceSessionAvailable: boolean;\n    currentVersion: number | null;\n    availableVersion: number | null;\n    status: string;\n    versions: WorkVersionSummary[];\n}"
+          },
+          {
+            "name": "WorkVersionSummary",
+            "declaration": "export interface WorkVersionSummary {\n    version: number | null;\n    status: string;\n    startedAt: string;\n    completedAt: string | null;\n}"
+          },
+          {
+            "name": "WorkWord",
+            "declaration": "export interface WorkWord {\n    wordIndex: number;\n    text: string;\n    startSeconds: number;\n    endSeconds: number;\n}"
+          }
+        ]
+      }
+    ],
+    "events": [],
+    "objects": []
+  },
 }

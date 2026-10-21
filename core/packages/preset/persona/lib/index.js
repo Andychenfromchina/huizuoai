@@ -24,14 +24,13 @@ const Config = z.object({
 	prefix: z.string().required(),
 	suffix: z.string().default(""),
 	complete: z.boolean().default(false),
-	includeRuntimeContext: z.boolean().default(true),
-	runtimeContext: z.string()
+	includeRuntimeContext: z.boolean().default(true)
 });
 /**
-* Register persona sections and optional runtime facts for the mounting context's scope.
+* Register the persona prefix and suffix sections for the mounting context's scope.
 * @param ctx - an agent scope context; an unscoped context collides with the
 * prompt registry's own persona registration and rejects.
-* @param config - the persona templates, runtime facts, and prompt/context policies.
+* @param config - the prefix, suffix, and complete-prompt policy.
 */
 function apply(ctx, config) {
 	ctx.effect(() => ctx.systemPrompt.section({
@@ -45,14 +44,6 @@ function apply(ctx, config) {
 		order: ctx.systemPrompt.getSectionOrder("DEPLOYMENT_PERSONA_SUFFIX"),
 		text: config.suffix ?? ""
 	}), "persona.suffix()");
-	if (config.runtimeContext !== void 0) {
-		ctx.systemPrompt.variable("deployment_runtime", () => config.runtimeContext);
-		ctx.systemPrompt.context({
-			name: "deployment:runtime-context",
-			order: ctx.systemPrompt.getContextOrder("DEPLOYMENT_RUNTIME"),
-			text: "{{deployment_runtime}}"
-		});
-	}
 	if (!(config.includeRuntimeContext ?? true)) ctx.systemPrompt.suppressRuntimeContext();
 }
 //#endregion

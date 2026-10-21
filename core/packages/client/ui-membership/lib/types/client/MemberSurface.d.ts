@@ -1,6 +1,6 @@
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots';
 import type { MemberSurfaceProps } from './membership.ts';
-/** Brand mark in the existing sidebar seat. @param props - Shell geometry. @returns Outline star. */
+/** Shared approved logo for the sidebar fallback and all membership entry states. */
 export declare function MemberBrandMark({ size }: Pick<PropsRuntime<'sidebar.brand.mark'>, 'size'>): import("react").JSX.Element;
 /** Brand copy in the existing sidebar seat. @param props - Localized copy. @returns Brand name. */
 export declare function MemberBrandName({ t }: PropsLocale<'membership'>): import("react").JSX.Element;

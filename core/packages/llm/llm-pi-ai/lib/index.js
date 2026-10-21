@@ -1,3 +1,4 @@
+import { launchEnvironmentOf } from "@deepseek-ai/dsh-launch-environment";
 import { CONTEXT_WINDOW_EXCEEDED_CODE, EMPTY_RESPONSE_CODE, IMAGE_OFFLOAD_REQUIRED_CODE, INVALID_CREDENTIAL_CODE, LlmAdapter, LlmError, QUOTA_EXCEEDED_CODE, ReasoningEffortId, RetryPolicySchema, assertUsableApiKey, attributionHeaders, contentHasImage, isContextWindowExceededError, isQuotaExceededError, normalizeApiKey, offloadedImageText, projectOffloadedImages, requestImageHandleText, requiredImageOffload, resolveImageAttachmentAccess, resolveRetryPolicy } from "@deepseek-ai/dsh-llm";
 import { deepEqualJson } from "@deepseek-ai/dsh-util-values";
 import { MAX_TIMER_DELAY_MS, idleWatchdog, timeoutOf } from "@deepseek-ai/dsh-timeout";
@@ -10,6 +11,9 @@ import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messag
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
 import { isContextOverflow } from "@earendil-works/pi-ai/utils/overflow";
+import { homedir } from "node:os";
+import { access } from "node:fs/promises";
+import { resolve } from "node:path";
 //#region lib/types/replay.js
 /**
 * Durable pi-ai replay metadata and assistant-history reconstruction.
@@ -2082,9 +2086,16 @@ function authContextFrom(ctx) {
 				const hit = await ctx.get("credentials")?.resolve(credentialRef(name));
 				if (hit !== void 0) return hit.value;
 			}
+			return launchEnvironmentOf(ctx).get(name)?.value;
 		},
-		async fileExists(_path) {
-			return false;
+		async fileExists(path) {
+			const expanded = path.startsWith("~/") || path === "~" ? resolve(homedir(), path.slice(1).replace(/^\//, "")) : path;
+			try {
+				await access(expanded);
+				return true;
+			} catch {
+				return false;
+			}
 		}
 	};
 }
@@ -2549,9 +2560,9 @@ function apply(ctx, config) {
 		const ref = profile.apiKeyEnv;
 		if (ref === void 0) return void 0;
 		const credentials = ctx.get("credentials");
-		const hit = credentials !== void 0 ? (await credentials.resolve(ref))?.value : void 0;
+		const hit = credentials !== void 0 ? (await credentials.resolve(ref))?.value : launchEnvironmentOf(ctx).get(ref)?.value;
 		if (hit !== void 0 && hit.length > 0) return assertUsableApiKey(hit, "llm-pi-ai", ref);
-		throw new LlmError(`llm-pi-ai: no credential for provider route "${provider}"; its profile resolves ${ref}, which is not set — store ${ref} through the member-authorized secure credentials service, then query the original credential write operation`, "MISSING_CREDENTIAL");
+		throw new LlmError(`llm-pi-ai: no credential for provider route "${provider}"; its profile resolves ${ref}, which is not set — store ${ref} through the credentials service (the web Models page writes it) or export it, and remove apiKeyEnv only if this provider should authenticate from pi-ai's own environment discovery`, "MISSING_CREDENTIAL");
 	};
 	const auth = {
 		credentials: credentialStoreFrom(ctx),

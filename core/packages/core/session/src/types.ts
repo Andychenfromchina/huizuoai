@@ -7,6 +7,8 @@ import type {
   LlmCallConfig,
   LlmCallConfigAdapterDefaults,
   LlmFailure,
+  RequestTrace,
+  RequestTraceMembershipPhase,
   SystemMessage,
   SystemPromptUpdate,
   TokenUsage,
@@ -86,7 +88,7 @@ export type OptionalSessionSeq = SessionSeq | null
  * immutable prior-generation, and current fast-path rules are recorded in
  * `.agents/notes/implemented/architecture/2026-08-31-released-session-format-migrations.md`.
  */
-export const SESSION_FORMAT_VERSION = 4
+export const SESSION_FORMAT_VERSION = 5
 
 /** Persistent membership identity; credentials and login epochs are never stored. */
 export type AccountOwner = {
@@ -355,13 +357,21 @@ export interface SessionEventMap {
     stream: AssistantStreamRecord[]
     usage?: TokenUsage
     interrupted?: true
+    /** Optional send-stage observations; absent means not recorded, never not sent. */
+    requestTrace?: RequestTrace
   }
   /**
    * One model attempt that committed no surface message. The embedded stream
    * preserves a failed, retried, cancelled, or stream-error attempt that
    * reached settlement without fabricating model-visible history.
    */
-  'assistant/attempt': { turn: number; step: number; stream: AssistantStreamRecord[] }
+  'assistant/attempt': {
+    turn: number
+    step: number
+    stream: AssistantStreamRecord[]
+    /** Optional send-stage observations; retained even when no message commits. */
+    requestTrace?: RequestTrace
+  }
   /**
    * The model requested one tool invocation: `name` with the raw `arguments`
    * JSON string exactly as the model produced it (unparsed). `callId` pairs the
@@ -409,6 +419,35 @@ export interface SessionEventMap {
    * call's capability, not this snapshot from an earlier request.
    */
   'request/context': RequestContext
+  /** Local attempt diagnostics. Old readers retain this ignorable, log-only event. */
+  'request/phases': {
+    sessionId: string
+    turn: number
+    step: number
+    attemptId: string
+    attemptSeq: SessionSeq
+    membershipPhases: RequestTraceMembershipPhase[]
+  }
+  /** Independent Host recovery query after an attempt settled; log-only and safely ignorable. */
+  'request/recovery': {
+    sessionId: string
+    turn: number
+    step: number
+    requestId: string
+    billingAttemptId?: string
+    membershipPhases: RequestTraceMembershipPhase[]
+    /** Validated by the terminal-retry postcompile producer; old fees stay unknown. */
+    terminalRetry?: {
+      version: 1
+      intentId: string
+      failedEndSeq: number
+      userMessageId: string
+      userMessageSeq: number
+      nextTurn: number
+      oldAuthorizationStatus: 'authorized' | 'unknown' | 'expired' | 'cancelled'
+      oldFees: 'UNKNOWN'
+    }
+  }
   /**
    * Separates inherited or restored history from later lifecycle-owned work.
    * This log-only marker need not be at {@link Session.firstLiveSeq}: a fork

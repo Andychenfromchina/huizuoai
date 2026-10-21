@@ -1,0 +1,2072 @@
+{
+  "schemaVersion": 1,
+  "kind": "CHECKED_CUMULATIVE_POST_GENERATION_DELTA",
+  "baseBodySha256": "afd26f575dc661662e92a0056b272138c88f381f4746ed7d1da7a23d40e869ec",
+  "finalBodySha256": "832f16bb403f087b1b17962c10cd0e4c50570b7b0367025cd5a6c899dbdcd633",
+  "files": {
+    "typert.host.js": {
+      "referenceSha256": "dd76e70ec526c93319cfff4de480e58d8006f9bbb17eb93c77a14538f5e5e652"
+    },
+    "typert.remote-client.js": {
+      "referenceSha256": "6d03f042b54dec1c7bae1162a4f208801dd3fdba821c6bd40470255e814babb3"
+    }
+  },
+  "edits": [
+    {
+      "start": 0,
+      "end": 0,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "const generationHash=z.string().regex(/^[a-f0-9]{64}$/),generationUnits=z.string().regex(/^(0|[1-9][0-9]{0,29})$/),generationVersion=z.string().regex(/^V[1-9][0-9]{0,3}$/);\nconst generationText=(max=128)=>z.string().min(1).max(max).regex(/^[^\\u0000-\\u001f\\u007f]+$/);\nconst generationInteger=z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);\nconst generationTime=z.string().refine(v=>Number.isFinite(Date.parse(v)));\nconst generationRecovery=z.strictObject({\n  schemaVersion:z.literal(1),round:generationInteger.min(1),roundStart:generationInteger,\n  failures:z.array(z.strictObject({\n    ordinal:generationInteger.min(1),round:generationInteger.min(1),\n    phase:z.enum(['GENERATING','DOWNLOADING','QC','DELIVERY_PENDING','SUBMISSION_UNCERTAIN']),\n    code:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/),field:z.literal('collection'),at:generationTime,revision:generationInteger.min(1),\n    reason:z.enum(['LITERAL_NON_PUBLIC','DNS_EMPTY','DNS_NON_PUBLIC','DNS_FAMILY_MISMATCH','UNKNOWN']).optional(),\n    resourceId:z.enum(['video','last_frame','UNKNOWN']).optional()\n  }).refine(f=>(f.reason===undefined&&f.resourceId===undefined)||f.code==='UNTRUSTED_MEDIA_DESTINATION')),\n  reason:z.enum(['TWO_FAILURES','RECOVERY_PREREQUISITE_REQUIRED','OUTCOME_UNKNOWN']).nullable(),\n  providerTaskId:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/).nullable(),\n  localTaskId:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/),\n  workId:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/),version:generationVersion,\n  sendFact:z.enum(['NOT_SENT','UNKNOWN','ACCEPTED','REJECTED'])\n}).refine(r=>r.roundStart<=r.failures.length&&r.failures.every((f,i)=>f.ordinal===i+1&&f.round<=r.round));\nconst WorkGenerationViewWire=z.strictObject({\n status:z.strictObject({schemaVersion:z.literal(1),durableJobId:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/),revision:generationInteger.min(1),phase:z.enum([\"PREPARING\",\"WAITING_FOR_RIGHTS\",\"READY\",\"QUEUED\",\"NEEDS_CONFIRMATION\",\"SUBMITTING\",\"GENERATING\",\"DOWNLOADING\",\"QC\",\"DELIVERY_PENDING\",\"DELIVERED\",\"SUBMISSION_UNCERTAIN\",\"COLLECTION_STOPPED\",\"COLLECTION_DEADLINE_REACHED\",\"QC_FAILED\",\"FAILED\",\"CANCELLED\"]),code:z.union([z.string().regex(/^[A-Z][A-Z0-9_]{0,99}$/),z.null()]),updatedAt:generationTime,elapsedMs:generationInteger,queuePosition:z.union([generationInteger.min(1),z.null()]),taskIdKnown:z.boolean(),canCancel:z.boolean(),providerOutcome:z.enum(['UNKNOWN','REJECTED','SUCCEEDED','FAILED','EXPIRED','CANCELLED']),providerError:z.union([z.strictObject({code:z.enum([\"InvalidParameter\", \"InvalidRequest\", \"AuthenticationError\", \"PermissionDenied\", \"InvalidApiKey\"]),field:z.enum([\"submission\", \"model\", \"content\", \"resolution\", \"ratio\", \"duration\", \"generate_audio\", \"return_last_frame\", \"watermark\", \"output_format\", \"omni_reference_task_type\"]),retryable:z.literal(false),httpStatus:z.union([z.literal(400),z.literal(401),z.literal(403),z.literal(422)])}),z.null()]).optional(),usage:z.union([z.strictObject({completionTokens:generationInteger,totalTokens:z.union([generationInteger,z.null()])}).refine(v=>v.totalTokens===null||v.totalTokens>=v.completionTokens),z.null()]).optional(),usageCost:z.union([z.strictObject({schema_version:z.literal('ark-usage-cost.v1'),catalog_revision:generationInteger.min(1),catalog_sha256:generationHash,model:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/),resolution:z.enum(['480p','720p','1080p','4k']),input_video_ms:z.number().finite().min(0),completion_tokens:z.string().max(128).regex(/^(0|[1-9][0-9]*)$/),rate_micro_cny_per_million:z.string().max(128).regex(/^(0|[1-9][0-9]*)$/),currency:z.literal('CNY'),amount_scale:z.literal(1000000),amount_units:z.string().max(128).regex(/^(0|[1-9][0-9]*)$/),rounding:z.literal('CEILING_MICRO_CNY'),basis:z.literal('USAGE_AT_FROZEN_RATE'),scope:z.literal('VIDEO_TOKENS_ONLY'),provider_bill:z.literal('UNKNOWN')}),z.null()]).optional(),recovery:generationRecovery.optional(),providerBill:z.literal('UNKNOWN'),memberCharge:z.literal('UNKNOWN')}).refine(v=>v.providerError==null||v.providerOutcome==='REJECTED'&&v.taskIdKnown===false).refine(v=>v.usageCost==null||v.usage!=null&&v.usageCost.completion_tokens===String(v.usage.completionTokens)&&/^(0|[1-9][0-9]*)$/.test(v.usageCost.completion_tokens)&&/^(0|[1-9][0-9]*)$/.test(v.usageCost.rate_micro_cny_per_million)&&v.usageCost.amount_units===((BigInt(v.usageCost.completion_tokens)*BigInt(v.usageCost.rate_micro_cny_per_million)+999999n)/1000000n).toString()),\n quoteCard:z.strictObject({schemaVersion:z.literal(1),kind:z.literal('seedance_quote'),jobId:generationText(),jobVersion:generationVersion,model:generationText(),provider:z.strictObject({displayName:generationText(64)}),spec:z.strictObject({resolution:generationText(),ratio:generationText(),durationSeconds:z.union([generationInteger.min(1),z.literal(-1)]),generateAudio:z.boolean()}),characters:z.array(z.strictObject({name:generationText(64),usesVoice:z.boolean()})),estimate:z.strictObject({currency:z.literal('CNY'),scale:z.literal(1000000),minUnits:generationUnits.nullable(),maxUnits:generationUnits.nullable(),basis:z.enum(['ESTIMATE_ONLY','UNKNOWN'])}).refine(v=>v.basis==='UNKNOWN'?v.minUnits===null&&v.maxUnits===null:v.minUnits!==null&&v.maxUnits!==null&&BigInt(v.minUnits)<=BigInt(v.maxUnits)),expiresAt:generationTime.nullable(),requiresNativePaidConfirmation:z.literal(false),providerBill:z.literal('UNKNOWN'),memberCharge:z.literal('UNKNOWN')}).optional(),\n});\n\n"
+    },
+    {
+      "start": 660,
+      "end": 660,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "const DialoguePlanWire=z.strictObject({\n task:z.strictObject({sessionId:generationText(512),taskId:generationText(512)}),operationId:generationText(512),\n sourceSha256:generationHash,wavSha256:generationHash,coordinateSystem:z.literal('SOURCE_WAV_ABSOLUTE_SECONDS'),\n corrections:z.array(z.strictObject({wordIndex:generationInteger.max(19999),originalText:generationText(4096),text:generationText(120),\n evidence:z.strictObject({kind:z.enum(['AUDIO_REVIEW','USER_CONFIRMED','CONTEXT_ONLY']),note:generationText(1024)})})).max(1000),\n sentences:z.array(z.strictObject({firstWordIndex:generationInteger.max(19999),lastWordIndex:generationInteger.max(19999)})).min(1).max(20000)\n}).refine(p=>p.sentences.every((s,i)=>s.lastWordIndex>=s.firstWordIndex&&s.firstWordIndex===(i?p.sentences[i-1].lastWordIndex+1:0))\n &&new Set(p.corrections.map(c=>c.wordIndex)).size===p.corrections.length);\nconst SemanticSelectionPlanWire=z.strictObject({attemptId:z.string().min(1).max(64),transcriptSha256:generationHash,ranges:z.array(z.strictObject({startSeconds:z.number().finite().min(0),endSeconds:z.number().finite().positive()})).min(1).max(1000),reason:generationText(4096),dialogue:DialoguePlanWire.optional()});\nconst SemanticSelectionContextWire=z.strictObject({operationId:z.string(),task:z.strictObject({sessionId:z.string(),taskId:z.string()}),attemptId:z.string(),goal:generationText(4096),transcriptSha256:generationHash,sourceSha256:generationHash,wavSha256:generationHash,durationSeconds:z.number().positive(),fps:z.number().positive(),speed:z.number().min(.25).max(4),targetDuration:z.lazy(()=>JsonValueRemoteCodec$schema2()),words:z.array(z.strictObject({wordIndex:z.number().int().min(0),text:z.string(),startSeconds:z.number().min(0),endSeconds:z.number().positive()})).max(1000),offset:z.number().int().min(0),nextOffset:z.number().int().min(0).nullable(),totalWords:z.number().int().min(1).max(20000),request:z.lazy(()=>JsonValueRemoteCodec$schema2()),semanticQC:z.literal('UNVERIFIED')});\n"
+    },
+    {
+      "start": 740,
+      "end": 1697,
+      "beforeSha256": "31014a88d61e5726ef65a20de919191e8cc8f14828bc422340a6e4a6e0eb0cab",
+      "replacement": "const _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema$value ??= z.union([z.strictObject({action:z.literal('readIdentity'),traceId:z.string().regex(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/).optional()}),z.strictObject({action:z.literal('readGenerationConcurrency'),ownerEpoch:z.string()}),z.strictObject({action:z.literal('saveGenerationConcurrency'),ownerEpoch:z.string(),expectedRevision:z.string().regex(/^[a-f0-9]{64}$/),maxConcurrent:generationInteger.min(1)}),z.strictObject({action:z.literal('readCostPolicy'),ownerEpoch:z.string()}),z.strictObject({action:z.literal('saveCostPolicy'),ownerEpoch:z.string(),expectedRevision:z.string().regex(/^[a-f0-9]{64}$/),policy:z.strictObject({mode:z.enum(['always','threshold']),currency:z.literal('CNY'),amount_scale:z.literal(1000000),max_amount_units:z.union([z.string().regex(/^(0|[1-9][0-9]{0,38})$/),z.null()])}).refine(p=>p.mode==='always'?p.max_amount_units===null:p.max_amount_units!==null)}),z.object({\n"
+    },
+    {
+      "start": 1739,
+      "end": 1783,
+      "beforeSha256": "84f7cf364361c2628c2052fcfeb94ce2021c53ef39dbed5002da8891cee31d4b",
+      "replacement": "  'selectionOffset':z.number().int().min(0).max(20000).optional(),\n"
+    },
+    {
+      "start": 2231,
+      "end": 2427,
+      "beforeSha256": "5e9e29991fa7372f4205b8535515e9b9e0a2f2bd5737b7a67af0d4b57103fed2",
+      "replacement": "  'traceId': z.string().regex(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/).optional(),\n  'projection': z.enum(['metadata','fonts','capabilities','generation','preparations']).optional(),\n"
+    },
+    {
+      "start": 4183,
+      "end": 4220,
+      "beforeSha256": "f3d499f106528bdac85f3021373a169fb8dc2f42ec00b1e7f9ab04d94464ff8d",
+      "replacement": "  'maxLines': z.number().int().min(1).max(8).optional(),\n"
+    },
+    {
+      "start": 6940,
+      "end": 6977,
+      "beforeSha256": "7ff4f4d09ae1cc225e20ff39ad3ed162137d6893c9abc382fa64204c24719c3f",
+      "replacement": "  'audio': z.object({\n"
+    },
+    {
+      "start": 7240,
+      "end": 7280,
+      "beforeSha256": "673b152f14ade64c6595dd3c3a153ebf009200c6a6a3b235e35fef6ea7da45ea",
+      "replacement": "  'loudness': z.strictObject({\n"
+    },
+    {
+      "start": 7448,
+      "end": 7464,
+      "beforeSha256": "e66b1902a106226a36a7293e3091cf864c9958b67d29d015f2bb19a02392364a",
+      "replacement": "}).optional(),\n"
+    },
+    {
+      "start": 7674,
+      "end": 8502,
+      "beforeSha256": "7732bb51aca9f0d2de942716b87fe2911c5ae3d11d4641bdffc9b4ab1260ea73",
+      "replacement": "  'speed': z.number().min(.25).max(4).optional(),\n  'outputEncoding': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['codec','bitDepth','videoBitrateBps','maxFileBytes','audioCodec'].includes(k))).pipe(z.strictObject({codec:z.enum(['h264','hevc','source-copy']),bitDepth:z.union([z.literal(8),z.literal(10)]).optional(),videoBitrateBps:z.number().int().min(100000).max(200000000).optional(),maxFileBytes:z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),audioCodec:z.enum(['aac','source-pcm']).optional()}).refine(r=>r.codec!=='h264'||r.bitDepth===undefined||r.bitDepth===8).refine(r=>r.maxFileBytes===undefined||r.videoBitrateBps===undefined).refine(r=>r.codec!=='source-copy'||r.bitDepth===undefined&&r.videoBitrateBps===undefined&&r.maxFileBytes===undefined&&(r.audioCodec===undefined||r.audioCodec==='source-pcm'))).optional(),\n  'selection': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['mode','ranges'].includes(k))&&Array.isArray(r.ranges)&&r.ranges.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>['startSeconds','endSeconds'].includes(k)))).pipe(z.strictObject({mode:z.enum(['keep','remove','keep-words']),ranges:z.array(z.strictObject({startSeconds:z.number().min(0).max(Number.MAX_SAFE_INTEGER),endSeconds:z.number().gt(0).max(Number.MAX_SAFE_INTEGER)})).min(1).max(10000)}).refine(r=>r.ranges.every((x,i)=>x.endSeconds>x.startSeconds&&(i===0||x.startSeconds>=r.ranges[i-1].endSeconds)))).optional(),\n  'crop': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['x','y','width','height'].includes(k))).pipe(z.strictObject({x:z.number().min(0).max(1),y:z.number().min(0).max(1),width:z.number().gt(0).max(1),height:z.number().gt(0).max(1)}).refine(r=>r.x+r.width<=1&&r.y+r.height<=1)).optional(),\n  'outputSize': z.strictObject({width:z.number().int().min(160).max(4096).multipleOf(2),height:z.number().int().min(120).max(4096).multipleOf(2)}).optional(),\n"
+    },
+    {
+      "start": 8714,
+      "end": 9129,
+      "beforeSha256": "4b8698c2f6242ef1230da3df99250e12a78fa4eec73e0a2fe3c32d4aa645fcd2",
+      "replacement": ""
+    },
+    {
+      "start": 9562,
+      "end": 9562,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'presentation': z.strictObject({modelSubtitles:z.boolean().optional(),titleCards:z.boolean().optional(),localSubtitles:z.boolean().optional(),localCover:z.boolean().optional()}).optional(),\n  'taskType': z.enum(['auto','reference','edit','extend']).optional(),\n  'watermark': z.boolean().optional(),\n  'returnLastFrame': z.boolean().optional(),\n"
+    },
+    {
+      "start": 9641,
+      "end": 9711,
+      "beforeSha256": "6dbe61a5c09ed968b1c298ccd4fa09990e6eac741c67029ae485a78bfb1d6a5f",
+      "replacement": "  'format': z.enum(['mp4','mov']).optional(),\n"
+    },
+    {
+      "start": 9872,
+      "end": 10126,
+      "beforeSha256": "68aa19c25579ebbbe08534d3c973a192ee008b567a1b8c8c0e5af960e04a018a",
+      "replacement": "  'kind': z.union([z.literal(\"audio\"), z.literal(\"image\"), z.literal(\"video\")]),\n  'role': z.enum(['first_frame','last_frame','reference_image','reference_video','reference_audio']).optional(),\n"
+    },
+    {
+      "start": 11867,
+      "end": 12546,
+      "beforeSha256": "abb0ae35be4f62369acc3ba100941886c8e3d4967be220f53a24e0827bd69d29",
+      "replacement": "  'subtitleCues': z.array(z.strictObject({text:z.string(),start:z.number(),end:z.number(),layers:z.array(z.strictObject({trackId:z.string().min(1).max(64),text:z.string(),layout:z.strictObject({x:z.number().min(0).max(1).optional(),y:z.number().min(0).max(1).optional(),fontSizePx:z.number().min(1).max(4096).optional(),color:z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(),maxLines:z.number().int().min(1).max(8).optional(),maxCharsPerLine:z.number().int().min(1).max(120).optional(),lineSpacingPx:z.number().min(0).max(1024).optional(),align:z.enum(['left','center','right']).optional()})})).min(1).max(8).optional()})).optional(),\n  'subtitleFile': z.strictObject({path:z.string(),sha256:z.string()}).optional(),\n"
+    },
+    {
+      "start": 14610,
+      "end": 15289,
+      "beforeSha256": "abb0ae35be4f62369acc3ba100941886c8e3d4967be220f53a24e0827bd69d29",
+      "replacement": "  'subtitleCues': z.array(z.strictObject({text:z.string(),start:z.number(),end:z.number(),layers:z.array(z.strictObject({trackId:z.string().min(1).max(64),text:z.string(),layout:z.strictObject({x:z.number().min(0).max(1).optional(),y:z.number().min(0).max(1).optional(),fontSizePx:z.number().min(1).max(4096).optional(),color:z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(),maxLines:z.number().int().min(1).max(8).optional(),maxCharsPerLine:z.number().int().min(1).max(120).optional(),lineSpacingPx:z.number().min(0).max(1024).optional(),align:z.enum(['left','center','right']).optional()})})).min(1).max(8).optional()})).optional(),\n  'subtitleFile': z.strictObject({path:z.string(),sha256:z.string()}).optional(),\n"
+    },
+    {
+      "start": 15857,
+      "end": 15939,
+      "beforeSha256": "ce6ad6093538d5fa3f8822cd8f2f88543f7a8f00211f36d0fb9f95475a5ce9eb",
+      "replacement": "  'redoOfVersion': z.number().optional(),\n  'clip': z.strictObject({startSeconds:z.number(),endSeconds:z.number()}).optional(),\n  'sourcePlan': z.strictObject({mode:z.enum(['concat','broll']),clips:z.array(z.strictObject({source:z.strictObject({path:z.string(),sha256:z.string()}),startSeconds:z.number().min(0),endSeconds:z.number().positive(),atSeconds:z.number().min(0).optional(),sourceTracks:z.strictObject({video:z.number().int().min(1).max(1024).optional(),audio:z.number().int().min(1).max(1024).optional()}).optional()})).min(1).max(128)}).optional(),\n  'sourceTracks': z.strictObject({video:z.number().int().min(1).max(1024).optional(),audio:z.number().int().min(1).max(1024).optional()}).refine(x=>x.video!==undefined||x.audio!==undefined).optional(),\n  'clip': z.strictObject({startSeconds:z.number(),endSeconds:z.number()}).optional(),\n  'asrLanguage': z.string().regex(/^(auto|[a-z]{2,3})$/).optional(),\n  'selectionGoal':generationText(4096).optional(),\n  'selectionPlan':SemanticSelectionPlanWire.optional(),\n"
+    },
+    {
+      "start": 15987,
+      "end": 17554,
+      "beforeSha256": "97daf71adfbd36d8384bf479b4125fdac5c3aedcf18dcb522c82c81e3b46cc2e",
+      "replacement": ""
+    },
+    {
+      "start": 18058,
+      "end": 18142,
+      "beforeSha256": "44dba3ef7f97b4f9ff610e8fff14ede9dc4818f01ba4074602de85567110038a",
+      "replacement": "  'source': z.strictObject({path:z.string(),sha256:z.string()}).optional(),\n"
+    },
+    {
+      "start": 18626,
+      "end": 19889,
+      "beforeSha256": "741ab792f497eb418bff66cc9e78f65a0372a0c4edf5d1ec326a4e2d7b4aeff4",
+      "replacement": "const _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_call_result$schema$value ??= z.union([z.strictObject({ok:z.literal(true),action:z.literal('readIdentity'),ownerKey:z.string(),ownerEpoch:z.string()}),z.strictObject({ok:z.literal(true),ownerKey:z.string(),ownerEpoch:z.string(),defaultsRevision:z.string(),action:z.literal('selectionPrepared'),selection:SemanticSelectionContextWire}),z.strictObject({ok:z.literal(true),ownerKey:z.string(),ownerEpoch:z.string(),defaultsRevision:z.string(),action:z.enum(['readGenerationConcurrency','saveGenerationConcurrency']),generationConcurrency:z.strictObject({ownerEpoch:z.string(),revision:z.string().regex(/^[a-f0-9]{64}$/),maxConcurrent:generationInteger.min(1),effectiveMaxConcurrent:generationInteger.min(1),verifiedProviderLimit:z.null()})}),z.strictObject({ok:z.literal(true),ownerKey:z.string(),ownerEpoch:z.string(),defaultsRevision:z.string(),action:z.enum(['readCostPolicy','saveCostPolicy']),costPolicy:z.strictObject({mode:z.enum(['always','threshold']),currency:z.literal('CNY'),amount_scale:z.literal(1000000),max_amount_units:z.union([z.string().regex(/^(0|[1-9][0-9]{0,38})$/),z.null()]),ownerEpoch:z.string(),revision:z.string().regex(/^[a-f0-9]{64}$/)}).refine(p=>p.mode==='always'?p.max_amount_units===null:p.max_amount_units!==null)}),z.intersection(z.intersection(z.object({\n"
+    },
+    {
+      "start": 20485,
+      "end": 20485,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'selection':SemanticSelectionContextWire.optional(),\n"
+    },
+    {
+      "start": 20539,
+      "end": 20694,
+      "beforeSha256": "6bf2759e9f14900fcf6236e8659bdb362663090597f8e9f474c7a92d75578d37",
+      "replacement": ""
+    },
+    {
+      "start": 20723,
+      "end": 21308,
+      "beforeSha256": "21d84363ddb5558c86b874942732e47f0063380051b79c82e3946f288b04dc10",
+      "replacement": ""
+    },
+    {
+      "start": 21411,
+      "end": 21534,
+      "beforeSha256": "f388db04c4bcda194f1a389736d169e963cc13c17fcc3da8efedbdebad5c58d9",
+      "replacement": "  'status': z.union([z.literal(\"PREPARING\"), z.literal(\"TRANSCRIBED_NOT_QC\"), z.literal(\"FAILED\"), z.literal(\"UNKNOWN\")]),\n"
+    },
+    {
+      "start": 22163,
+      "end": 22401,
+      "beforeSha256": "062e462155131a3903a928589ce59d9e408808f12f30376b6984bbf22e4ba5fc",
+      "replacement": "  'field': z.union([z.literal(\"start\"), z.literal(\"result\"), z.literal(\"text\"), z.literal(\"segments\"), z.literal(\"segment\"), z.literal(\"words\"), z.literal(\"word\"), z.literal(\"end\"), z.literal(\"probability\"), z.literal(\"timing_groups\")]),\n"
+    },
+    {
+      "start": 23897,
+      "end": 25004,
+      "beforeSha256": "f4b9e731f22e84b291842dc2269d3de723d2f8bb2111e514c3375b6bc301c37b",
+      "replacement": ""
+    },
+    {
+      "start": 25210,
+      "end": 25210,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'singleFinal': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n  'integratedSubtitle': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n  'reeditSource': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n"
+    },
+    {
+      "start": 25439,
+      "end": 25439,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'encoding': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n"
+    },
+    {
+      "start": 25756,
+      "end": 25905,
+      "beforeSha256": "a620eba6f3d9e551b767e1c1679a186d3069662e14e540f218c550dfb9fabf7e",
+      "replacement": ""
+    },
+    {
+      "start": 26184,
+      "end": 26184,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'loudness': z.object({\n  'enabled': z.boolean(),\n  'integratedLufs': z.number(),\n  'truePeakDbtp': z.number(),\n  'lra': z.number(),\n}).optional(),\n"
+    },
+    {
+      "start": 26607,
+      "end": 27435,
+      "beforeSha256": "7732bb51aca9f0d2de942716b87fe2911c5ae3d11d4641bdffc9b4ab1260ea73",
+      "replacement": "  'speed': z.number().min(.25).max(4).optional(),\n  'outputEncoding': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['codec','bitDepth','videoBitrateBps','maxFileBytes','audioCodec'].includes(k))).pipe(z.strictObject({codec:z.enum(['h264','hevc','source-copy']),bitDepth:z.union([z.literal(8),z.literal(10)]).optional(),videoBitrateBps:z.number().int().min(100000).max(200000000).optional(),maxFileBytes:z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),audioCodec:z.enum(['aac','source-pcm']).optional()}).refine(r=>r.codec!=='h264'||r.bitDepth===undefined||r.bitDepth===8).refine(r=>r.maxFileBytes===undefined||r.videoBitrateBps===undefined).refine(r=>r.codec!=='source-copy'||r.bitDepth===undefined&&r.videoBitrateBps===undefined&&r.maxFileBytes===undefined&&(r.audioCodec===undefined||r.audioCodec==='source-pcm'))).optional(),\n  'selection': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['mode','ranges'].includes(k))&&Array.isArray(r.ranges)&&r.ranges.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>['startSeconds','endSeconds'].includes(k)))).pipe(z.strictObject({mode:z.enum(['keep','remove','keep-words']),ranges:z.array(z.strictObject({startSeconds:z.number().min(0).max(Number.MAX_SAFE_INTEGER),endSeconds:z.number().gt(0).max(Number.MAX_SAFE_INTEGER)})).min(1).max(10000)}).refine(r=>r.ranges.every((x,i)=>x.endSeconds>x.startSeconds&&(i===0||x.startSeconds>=r.ranges[i-1].endSeconds)))).optional(),\n  'crop': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['x','y','width','height'].includes(k))).pipe(z.strictObject({x:z.number().min(0).max(1),y:z.number().min(0).max(1),width:z.number().gt(0).max(1),height:z.number().gt(0).max(1)}).refine(r=>r.x+r.width<=1&&r.y+r.height<=1)).optional(),\n  'outputSize': z.strictObject({width:z.number().int().min(160).max(4096).multipleOf(2),height:z.number().int().min(120).max(4096).multipleOf(2)}).optional(),\n"
+    },
+    {
+      "start": 33224,
+      "end": 33273,
+      "beforeSha256": "f320524032e5f7a7b8a237c0bf40b027e8da29cf68d273a132145fc4e9f5f18d",
+      "replacement": ""
+    },
+    {
+      "start": 33517,
+      "end": 33517,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'renderGraphVersion': z.literal(1).optional(),\n"
+    },
+    {
+      "start": 33867,
+      "end": 33916,
+      "beforeSha256": "f320524032e5f7a7b8a237c0bf40b027e8da29cf68d273a132145fc4e9f5f18d",
+      "replacement": ""
+    },
+    {
+      "start": 34160,
+      "end": 34160,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'renderGraphVersion': z.literal(1).optional(),\n"
+    },
+    {
+      "start": 34570,
+      "end": 34744,
+      "beforeSha256": "60688b3f08a2f4313f06c06ccc704e8b2c11df5857dfe2017f98a4e9d7f0f322",
+      "replacement": ""
+    },
+    {
+      "start": 34760,
+      "end": 34983,
+      "beforeSha256": "b8f8acd13edb105c56bbd174aff00775dcac6c52c5312100088f538edc1d76c8",
+      "replacement": "'ownerKey': z.string(),\n'ownerEpoch': z.string(),\n'defaultsRevision': z.string(),\n'ok': z.literal(true),\n'action': z.literal(\"read\"),\n'generationReadiness': z.strictObject({schemaVersion:z.literal(1),localState:z.enum(['ready','blocked']),provider:z.strictObject({state:z.enum(['ready','blocked','unknown']),code:z.union([z.null(),z.enum([\"PROVIDER_REQUIRED\",\"PROVIDER_SERVICE_UNAVAILABLE\",\"PROVIDER_BINDING_UNAVAILABLE\",\"CREDENTIAL_NOT_CONFIGURED\",\"CREDENTIAL_PRESENCE_UNKNOWN\",\"ROLE_REQUIRED\",\"ROLE_ASSETS_INCOMPLETE\",\"ROLE_SERVICE_UNAVAILABLE\",\"GENERATION_POLICY_UNAVAILABLE\",\"GENERATION_CATALOG_UNAVAILABLE\",\"CATALOG_EXPIRED\",\"CATALOG_SIGNATURE_INVALID\",\"CATALOG_ROLLBACK\",\"MACHINE_POLICY_DIGEST_MISMATCH\",\"DOC_SOURCE_DRIFT\",\"SNAPSHOT_CLOCK_SKEW\",\"GENERATION_PROFILE_UNTRUSTED\",\"FFMPEG_UNAVAILABLE\"])])}).refine(v=>(v.state==='ready')===(v.code===null)),credential:z.strictObject({state:z.enum(['ready','blocked','unknown']),code:z.union([z.null(),z.enum([\"PROVIDER_REQUIRED\",\"PROVIDER_SERVICE_UNAVAILABLE\",\"PROVIDER_BINDING_UNAVAILABLE\",\"CREDENTIAL_NOT_CONFIGURED\",\"CREDENTIAL_PRESENCE_UNKNOWN\",\"ROLE_REQUIRED\",\"ROLE_ASSETS_INCOMPLETE\",\"ROLE_SERVICE_UNAVAILABLE\",\"GENERATION_POLICY_UNAVAILABLE\",\"GENERATION_CATALOG_UNAVAILABLE\",\"CATALOG_EXPIRED\",\"CATALOG_SIGNATURE_INVALID\",\"CATALOG_ROLLBACK\",\"MACHINE_POLICY_DIGEST_MISMATCH\",\"DOC_SOURCE_DRIFT\",\"SNAPSHOT_CLOCK_SKEW\",\"GENERATION_PROFILE_UNTRUSTED\",\"FFMPEG_UNAVAILABLE\"])])}).refine(v=>(v.state==='ready')===(v.code===null)),roles:z.strictObject({state:z.enum(['ready','blocked','unknown']),code:z.union([z.null(),z.enum([\"PROVIDER_REQUIRED\",\"PROVIDER_SERVICE_UNAVAILABLE\",\"PROVIDER_BINDING_UNAVAILABLE\",\"CREDENTIAL_NOT_CONFIGURED\",\"CREDENTIAL_PRESENCE_UNKNOWN\",\"ROLE_REQUIRED\",\"ROLE_ASSETS_INCOMPLETE\",\"ROLE_SERVICE_UNAVAILABLE\",\"GENERATION_POLICY_UNAVAILABLE\",\"GENERATION_CATALOG_UNAVAILABLE\",\"CATALOG_EXPIRED\",\"CATALOG_SIGNATURE_INVALID\",\"CATALOG_ROLLBACK\",\"MACHINE_POLICY_DIGEST_MISMATCH\",\"DOC_SOURCE_DRIFT\",\"SNAPSHOT_CLOCK_SKEW\",\"GENERATION_PROFILE_UNTRUSTED\",\"FFMPEG_UNAVAILABLE\"])]),readyCount:z.number().int().nonnegative().max(10000),totalCount:z.number().int().nonnegative().max(10000)}).refine(v=>v.readyCount<=v.totalCount&&(v.state==='ready')===(v.code===null)&&(v.state==='ready'?(v.totalCount===0||v.readyCount>0):v.readyCount===0)),policy:z.strictObject({state:z.enum(['ready','blocked','unknown']),code:z.union([z.null(),z.enum([\"PROVIDER_REQUIRED\",\"PROVIDER_SERVICE_UNAVAILABLE\",\"PROVIDER_BINDING_UNAVAILABLE\",\"CREDENTIAL_NOT_CONFIGURED\",\"CREDENTIAL_PRESENCE_UNKNOWN\",\"ROLE_REQUIRED\",\"ROLE_ASSETS_INCOMPLETE\",\"ROLE_SERVICE_UNAVAILABLE\",\"GENERATION_POLICY_UNAVAILABLE\",\"GENERATION_CATALOG_UNAVAILABLE\",\"CATALOG_EXPIRED\",\"CATALOG_SIGNATURE_INVALID\",\"CATALOG_ROLLBACK\",\"MACHINE_POLICY_DIGEST_MISMATCH\",\"DOC_SOURCE_DRIFT\",\"SNAPSHOT_CLOCK_SKEW\",\"GENERATION_PROFILE_UNTRUSTED\",\"FFMPEG_UNAVAILABLE\"])])}).refine(v=>(v.state==='ready')===(v.code===null)),catalog:z.strictObject({state:z.enum(['ready','blocked','unknown']),code:z.union([z.null(),z.enum([\"PROVIDER_REQUIRED\",\"PROVIDER_SERVICE_UNAVAILABLE\",\"PROVIDER_BINDING_UNAVAILABLE\",\"CREDENTIAL_NOT_CONFIGURED\",\"CREDENTIAL_PRESENCE_UNKNOWN\",\"ROLE_REQUIRED\",\"ROLE_ASSETS_INCOMPLETE\",\"ROLE_SERVICE_UNAVAILABLE\",\"GENERATION_POLICY_UNAVAILABLE\",\"GENERATION_CATALOG_UNAVAILABLE\",\"CATALOG_EXPIRED\",\"CATALOG_SIGNATURE_INVALID\",\"CATALOG_ROLLBACK\",\"MACHINE_POLICY_DIGEST_MISMATCH\",\"DOC_SOURCE_DRIFT\",\"SNAPSHOT_CLOCK_SKEW\",\"GENERATION_PROFILE_UNTRUSTED\",\"FFMPEG_UNAVAILABLE\"])])}).refine(v=>(v.state==='ready')===(v.code===null)),ffmpeg:z.strictObject({state:z.enum(['ready','blocked','unknown']),code:z.union([z.null(),z.enum([\"PROVIDER_REQUIRED\",\"PROVIDER_SERVICE_UNAVAILABLE\",\"PROVIDER_BINDING_UNAVAILABLE\",\"CREDENTIAL_NOT_CONFIGURED\",\"CREDENTIAL_PRESENCE_UNKNOWN\",\"ROLE_REQUIRED\",\"ROLE_ASSETS_INCOMPLETE\",\"ROLE_SERVICE_UNAVAILABLE\",\"GENERATION_POLICY_UNAVAILABLE\",\"GENERATION_CATALOG_UNAVAILABLE\",\"CATALOG_EXPIRED\",\"CATALOG_SIGNATURE_INVALID\",\"CATALOG_ROLLBACK\",\"MACHINE_POLICY_DIGEST_MISMATCH\",\"DOC_SOURCE_DRIFT\",\"SNAPSHOT_CLOCK_SKEW\",\"GENERATION_PROFILE_UNTRUSTED\",\"FFMPEG_UNAVAILABLE\"])])}).refine(v=>(v.state==='ready')===(v.code===null)),providerVerification:z.literal('NOT_RUN')}).refine(v=>(v.localState==='ready')===['provider','credential','policy','catalog','ffmpeg'].every(k=>v[k].state==='ready')).optional(),\n'preparations': z.array(z.object({\n"
+    },
+    {
+      "start": 35012,
+      "end": 35597,
+      "beforeSha256": "21d84363ddb5558c86b874942732e47f0063380051b79c82e3946f288b04dc10",
+      "replacement": ""
+    },
+    {
+      "start": 35700,
+      "end": 35823,
+      "beforeSha256": "f388db04c4bcda194f1a389736d169e963cc13c17fcc3da8efedbdebad5c58d9",
+      "replacement": "  'status': z.union([z.literal(\"PREPARING\"), z.literal(\"TRANSCRIBED_NOT_QC\"), z.literal(\"FAILED\"), z.literal(\"UNKNOWN\")]),\n"
+    },
+    {
+      "start": 36452,
+      "end": 36690,
+      "beforeSha256": "062e462155131a3903a928589ce59d9e408808f12f30376b6984bbf22e4ba5fc",
+      "replacement": "  'field': z.union([z.literal(\"start\"), z.literal(\"result\"), z.literal(\"text\"), z.literal(\"segments\"), z.literal(\"segment\"), z.literal(\"words\"), z.literal(\"word\"), z.literal(\"end\"), z.literal(\"probability\"), z.literal(\"timing_groups\")]),\n"
+    },
+    {
+      "start": 38196,
+      "end": 39491,
+      "beforeSha256": "757f6614b8e011137e04c0f364a183e0ca3b5ee14af864585b890663b7a6fbd3",
+      "replacement": "'styles': z.object({\n"
+    },
+    {
+      "start": 39548,
+      "end": 40376,
+      "beforeSha256": "7732bb51aca9f0d2de942716b87fe2911c5ae3d11d4641bdffc9b4ab1260ea73",
+      "replacement": "  'speed': z.number().min(.25).max(4).optional(),\n  'outputEncoding': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['codec','bitDepth','videoBitrateBps','maxFileBytes','audioCodec'].includes(k))).pipe(z.strictObject({codec:z.enum(['h264','hevc','source-copy']),bitDepth:z.union([z.literal(8),z.literal(10)]).optional(),videoBitrateBps:z.number().int().min(100000).max(200000000).optional(),maxFileBytes:z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),audioCodec:z.enum(['aac','source-pcm']).optional()}).refine(r=>r.codec!=='h264'||r.bitDepth===undefined||r.bitDepth===8).refine(r=>r.maxFileBytes===undefined||r.videoBitrateBps===undefined).refine(r=>r.codec!=='source-copy'||r.bitDepth===undefined&&r.videoBitrateBps===undefined&&r.maxFileBytes===undefined&&(r.audioCodec===undefined||r.audioCodec==='source-pcm'))).optional(),\n  'selection': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['mode','ranges'].includes(k))&&Array.isArray(r.ranges)&&r.ranges.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>['startSeconds','endSeconds'].includes(k)))).pipe(z.strictObject({mode:z.enum(['keep','remove','keep-words']),ranges:z.array(z.strictObject({startSeconds:z.number().min(0).max(Number.MAX_SAFE_INTEGER),endSeconds:z.number().gt(0).max(Number.MAX_SAFE_INTEGER)})).min(1).max(10000)}).refine(r=>r.ranges.every((x,i)=>x.endSeconds>x.startSeconds&&(i===0||x.startSeconds>=r.ranges[i-1].endSeconds)))).optional(),\n  'crop': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['x','y','width','height'].includes(k))).pipe(z.strictObject({x:z.number().min(0).max(1),y:z.number().min(0).max(1),width:z.number().gt(0).max(1),height:z.number().gt(0).max(1)}).refine(r=>r.x+r.width<=1&&r.y+r.height<=1)).optional(),\n  'outputSize': z.strictObject({width:z.number().int().min(160).max(4096).multipleOf(2),height:z.number().int().min(120).max(4096).multipleOf(2)}).optional(),\n"
+    },
+    {
+      "start": 40991,
+      "end": 41140,
+      "beforeSha256": "a620eba6f3d9e551b767e1c1679a186d3069662e14e540f218c550dfb9fabf7e",
+      "replacement": ""
+    },
+    {
+      "start": 41370,
+      "end": 41370,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'loudness': z.object({\n  'enabled': z.boolean(),\n  'integratedLufs': z.number(),\n  'truePeakDbtp': z.number(),\n  'lra': z.number(),\n}).optional(),\n"
+    },
+    {
+      "start": 41416,
+      "end": 41831,
+      "beforeSha256": "4b8698c2f6242ef1230da3df99250e12a78fa4eec73e0a2fe3c32d4aa645fcd2",
+      "replacement": ""
+    },
+    {
+      "start": 42220,
+      "end": 42220,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'presentation': z.strictObject({modelSubtitles:z.boolean().optional(),titleCards:z.boolean().optional(),localSubtitles:z.boolean().optional(),localCover:z.boolean().optional()}).optional(),\n  'taskType': z.enum(['auto','reference','edit','extend']).optional(),\n  'watermark': z.boolean().optional(),\n  'returnLastFrame': z.boolean().optional(),\n"
+    },
+    {
+      "start": 42277,
+      "end": 42336,
+      "beforeSha256": "852773b2ecea2697fd7f7d7b9c3431acb81705631c94fc21dcdaf6edff7ac806",
+      "replacement": "  'format': z.enum(['mp4','mov']),\n"
+    },
+    {
+      "start": 42486,
+      "end": 42740,
+      "beforeSha256": "68aa19c25579ebbbe08534d3c973a192ee008b567a1b8c8c0e5af960e04a018a",
+      "replacement": "  'kind': z.union([z.literal(\"audio\"), z.literal(\"image\"), z.literal(\"video\")]),\n  'role': z.enum(['first_frame','last_frame','reference_image','reference_video','reference_audio']).optional(),\n"
+    },
+    {
+      "start": 43507,
+      "end": 43533,
+      "beforeSha256": "2327474919f9aa87ab1b9d47e565827d5e34f50c95b6b77a35f293c32cfd2504",
+      "replacement": "  'maxLines': z.number().int().min(1).max(8),\n"
+    },
+    {
+      "start": 44197,
+      "end": 44223,
+      "beforeSha256": "2327474919f9aa87ab1b9d47e565827d5e34f50c95b6b77a35f293c32cfd2504",
+      "replacement": "  'maxLines': z.number().int().min(1).max(8),\n"
+    },
+    {
+      "start": 44867,
+      "end": 44893,
+      "beforeSha256": "2327474919f9aa87ab1b9d47e565827d5e34f50c95b6b77a35f293c32cfd2504",
+      "replacement": "  'maxLines': z.number().int().min(1).max(8),\n"
+    },
+    {
+      "start": 45536,
+      "end": 45562,
+      "beforeSha256": "2327474919f9aa87ab1b9d47e565827d5e34f50c95b6b77a35f293c32cfd2504",
+      "replacement": "  'maxLines': z.number().int().min(1).max(8),\n"
+    },
+    {
+      "start": 46205,
+      "end": 46231,
+      "beforeSha256": "2327474919f9aa87ab1b9d47e565827d5e34f50c95b6b77a35f293c32cfd2504",
+      "replacement": "  'maxLines': z.number().int().min(1).max(8),\n"
+    },
+    {
+      "start": 46874,
+      "end": 46900,
+      "beforeSha256": "2327474919f9aa87ab1b9d47e565827d5e34f50c95b6b77a35f293c32cfd2504",
+      "replacement": "  'maxLines': z.number().int().min(1).max(8),\n"
+    },
+    {
+      "start": 50728,
+      "end": 50758,
+      "beforeSha256": "63eefbaab0ce3a0db0b4ae7736716c2a7b4d741a0db2de3dd7dd18adebd52aa9",
+      "replacement": "'fonts': z.array(z.object({\n"
+    },
+    {
+      "start": 51206,
+      "end": 51240,
+      "beforeSha256": "11416d54577cb3cfc5ec476ab7b1adce7ed873c48477382aec308edc5f485b15",
+      "replacement": "'platforms': z.array(z.object({\n"
+    },
+    {
+      "start": 51619,
+      "end": 51651,
+      "beforeSha256": "48d3bb37f9a85d5ec5b062aa1a36ed011ffd715355b9afb8e8749d450be73ac7",
+      "replacement": "'samples': z.array(z.object({\n"
+    },
+    {
+      "start": 51794,
+      "end": 51924,
+      "beforeSha256": "ba150f73e9a9c10d6ba32b9a9a686a5f5d86a83d260c6ba67225da5214137c97",
+      "replacement": "'sampleAvailability': z.object({\n  'status': z.union([z.literal(\"AVAILABLE\"), z.literal(\"UNAVAILABLE\"), z.literal(\"UNKNOWN\")]),\n"
+    },
+    {
+      "start": 51978,
+      "end": 52046,
+      "beforeSha256": "e3278b2fe7e6eb5476549ea675c7ee92348ca5d8e380752a9837cf18ce97cf37",
+      "replacement": "'limits': z.record(z.string(), z.number()),\n'draft': z.object({\n"
+    },
+    {
+      "start": 53161,
+      "end": 53187,
+      "beforeSha256": "2327474919f9aa87ab1b9d47e565827d5e34f50c95b6b77a35f293c32cfd2504",
+      "replacement": "  'maxLines': z.number().int().min(1).max(8),\n"
+    },
+    {
+      "start": 55161,
+      "end": 55989,
+      "beforeSha256": "7732bb51aca9f0d2de942716b87fe2911c5ae3d11d4641bdffc9b4ab1260ea73",
+      "replacement": "  'speed': z.number().min(.25).max(4).optional(),\n  'outputEncoding': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['codec','bitDepth','videoBitrateBps','maxFileBytes','audioCodec'].includes(k))).pipe(z.strictObject({codec:z.enum(['h264','hevc','source-copy']),bitDepth:z.union([z.literal(8),z.literal(10)]).optional(),videoBitrateBps:z.number().int().min(100000).max(200000000).optional(),maxFileBytes:z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),audioCodec:z.enum(['aac','source-pcm']).optional()}).refine(r=>r.codec!=='h264'||r.bitDepth===undefined||r.bitDepth===8).refine(r=>r.maxFileBytes===undefined||r.videoBitrateBps===undefined).refine(r=>r.codec!=='source-copy'||r.bitDepth===undefined&&r.videoBitrateBps===undefined&&r.maxFileBytes===undefined&&(r.audioCodec===undefined||r.audioCodec==='source-pcm'))).optional(),\n  'selection': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['mode','ranges'].includes(k))&&Array.isArray(r.ranges)&&r.ranges.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>['startSeconds','endSeconds'].includes(k)))).pipe(z.strictObject({mode:z.enum(['keep','remove','keep-words']),ranges:z.array(z.strictObject({startSeconds:z.number().min(0).max(Number.MAX_SAFE_INTEGER),endSeconds:z.number().gt(0).max(Number.MAX_SAFE_INTEGER)})).min(1).max(10000)}).refine(r=>r.ranges.every((x,i)=>x.endSeconds>x.startSeconds&&(i===0||x.startSeconds>=r.ranges[i-1].endSeconds)))).optional(),\n  'crop': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['x','y','width','height'].includes(k))).pipe(z.strictObject({x:z.number().min(0).max(1),y:z.number().min(0).max(1),width:z.number().gt(0).max(1),height:z.number().gt(0).max(1)}).refine(r=>r.x+r.width<=1&&r.y+r.height<=1)).optional(),\n  'outputSize': z.strictObject({width:z.number().int().min(160).max(4096).multipleOf(2),height:z.number().int().min(120).max(4096).multipleOf(2)}).optional(),\n"
+    },
+    {
+      "start": 56604,
+      "end": 56753,
+      "beforeSha256": "a620eba6f3d9e551b767e1c1679a186d3069662e14e540f218c550dfb9fabf7e",
+      "replacement": ""
+    },
+    {
+      "start": 56983,
+      "end": 56983,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'loudness': z.object({\n  'enabled': z.boolean(),\n  'integratedLufs': z.number(),\n  'truePeakDbtp': z.number(),\n  'lra': z.number(),\n}).optional(),\n"
+    },
+    {
+      "start": 57002,
+      "end": 57417,
+      "beforeSha256": "4b8698c2f6242ef1230da3df99250e12a78fa4eec73e0a2fe3c32d4aa645fcd2",
+      "replacement": ""
+    },
+    {
+      "start": 57806,
+      "end": 57806,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'presentation': z.strictObject({modelSubtitles:z.boolean().optional(),titleCards:z.boolean().optional(),localSubtitles:z.boolean().optional(),localCover:z.boolean().optional()}).optional(),\n  'taskType': z.enum(['auto','reference','edit','extend']).optional(),\n  'watermark': z.boolean().optional(),\n  'returnLastFrame': z.boolean().optional(),\n"
+    },
+    {
+      "start": 57863,
+      "end": 57922,
+      "beforeSha256": "852773b2ecea2697fd7f7d7b9c3431acb81705631c94fc21dcdaf6edff7ac806",
+      "replacement": "  'format': z.enum(['mp4','mov']),\n"
+    },
+    {
+      "start": 58072,
+      "end": 58326,
+      "beforeSha256": "68aa19c25579ebbbe08534d3c973a192ee008b567a1b8c8c0e5af960e04a018a",
+      "replacement": "  'kind': z.union([z.literal(\"audio\"), z.literal(\"image\"), z.literal(\"video\")]),\n  'role': z.enum(['first_frame','last_frame','reference_image','reference_video','reference_audio']).optional(),\n"
+    },
+    {
+      "start": 58728,
+      "end": 58728,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'singleFinal': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n  'integratedSubtitle': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n  'reeditSource': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n"
+    },
+    {
+      "start": 58957,
+      "end": 58957,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'encoding': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n"
+    },
+    {
+      "start": 59274,
+      "end": 59423,
+      "beforeSha256": "a620eba6f3d9e551b767e1c1679a186d3069662e14e540f218c550dfb9fabf7e",
+      "replacement": ""
+    },
+    {
+      "start": 59702,
+      "end": 59702,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'loudness': z.object({\n  'enabled': z.boolean(),\n  'integratedLufs': z.number(),\n  'truePeakDbtp': z.number(),\n  'lra': z.number(),\n}).optional(),\n"
+    },
+    {
+      "start": 60125,
+      "end": 60953,
+      "beforeSha256": "7732bb51aca9f0d2de942716b87fe2911c5ae3d11d4641bdffc9b4ab1260ea73",
+      "replacement": "  'speed': z.number().min(.25).max(4).optional(),\n  'outputEncoding': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['codec','bitDepth','videoBitrateBps','maxFileBytes','audioCodec'].includes(k))).pipe(z.strictObject({codec:z.enum(['h264','hevc','source-copy']),bitDepth:z.union([z.literal(8),z.literal(10)]).optional(),videoBitrateBps:z.number().int().min(100000).max(200000000).optional(),maxFileBytes:z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),audioCodec:z.enum(['aac','source-pcm']).optional()}).refine(r=>r.codec!=='h264'||r.bitDepth===undefined||r.bitDepth===8).refine(r=>r.maxFileBytes===undefined||r.videoBitrateBps===undefined).refine(r=>r.codec!=='source-copy'||r.bitDepth===undefined&&r.videoBitrateBps===undefined&&r.maxFileBytes===undefined&&(r.audioCodec===undefined||r.audioCodec==='source-pcm'))).optional(),\n  'selection': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['mode','ranges'].includes(k))&&Array.isArray(r.ranges)&&r.ranges.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>['startSeconds','endSeconds'].includes(k)))).pipe(z.strictObject({mode:z.enum(['keep','remove','keep-words']),ranges:z.array(z.strictObject({startSeconds:z.number().min(0).max(Number.MAX_SAFE_INTEGER),endSeconds:z.number().gt(0).max(Number.MAX_SAFE_INTEGER)})).min(1).max(10000)}).refine(r=>r.ranges.every((x,i)=>x.endSeconds>x.startSeconds&&(i===0||x.startSeconds>=r.ranges[i-1].endSeconds)))).optional(),\n  'crop': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['x','y','width','height'].includes(k))).pipe(z.strictObject({x:z.number().min(0).max(1),y:z.number().min(0).max(1),width:z.number().gt(0).max(1),height:z.number().gt(0).max(1)}).refine(r=>r.x+r.width<=1&&r.y+r.height<=1)).optional(),\n  'outputSize': z.strictObject({width:z.number().int().min(160).max(4096).multipleOf(2),height:z.number().int().min(120).max(4096).multipleOf(2)}).optional(),\n"
+    },
+    {
+      "start": 64680,
+      "end": 64729,
+      "beforeSha256": "f320524032e5f7a7b8a237c0bf40b027e8da29cf68d273a132145fc4e9f5f18d",
+      "replacement": ""
+    },
+    {
+      "start": 64973,
+      "end": 64973,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'renderGraphVersion': z.literal(1).optional(),\n"
+    },
+    {
+      "start": 65323,
+      "end": 65372,
+      "beforeSha256": "f320524032e5f7a7b8a237c0bf40b027e8da29cf68d273a132145fc4e9f5f18d",
+      "replacement": ""
+    },
+    {
+      "start": 65616,
+      "end": 65616,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'renderGraphVersion': z.literal(1).optional(),\n"
+    },
+    {
+      "start": 66440,
+      "end": 66494,
+      "beforeSha256": "9900fe25695284ab42c7cbd174d45bd332266407573a242db6d4ba2215a62105",
+      "replacement": "'currentTask': z.union([z.literal(null), z.object({\n"
+    },
+    {
+      "start": 66551,
+      "end": 66580,
+      "beforeSha256": "b2eb7280d83fbd0ffcfb79fe30f50a1115f5f7bda5ae11117ca26a42ba54a7f4",
+      "replacement": "'taskBaseline': z.object({\n"
+    },
+    {
+      "start": 66758,
+      "end": 66793,
+      "beforeSha256": "d75619641585aa1939604bab5b5e3655696c78c615f3d70a351cf7ca729fa50a",
+      "replacement": "'persistenceBinding': z.object({\n"
+    },
+    {
+      "start": 66815,
+      "end": 66876,
+      "beforeSha256": "cabae304b12d96f9563694422928efead88ee3a5c27664e27fb44a7486ef7b66",
+      "replacement": "}).optional()\n}), z.intersection(z.intersection(z.object({\n"
+    },
+    {
+      "start": 68193,
+      "end": 68219,
+      "beforeSha256": "2327474919f9aa87ab1b9d47e565827d5e34f50c95b6b77a35f293c32cfd2504",
+      "replacement": "  'maxLines': z.number().int().min(1).max(8),\n"
+    },
+    {
+      "start": 70193,
+      "end": 71021,
+      "beforeSha256": "7732bb51aca9f0d2de942716b87fe2911c5ae3d11d4641bdffc9b4ab1260ea73",
+      "replacement": "  'speed': z.number().min(.25).max(4).optional(),\n  'outputEncoding': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['codec','bitDepth','videoBitrateBps','maxFileBytes','audioCodec'].includes(k))).pipe(z.strictObject({codec:z.enum(['h264','hevc','source-copy']),bitDepth:z.union([z.literal(8),z.literal(10)]).optional(),videoBitrateBps:z.number().int().min(100000).max(200000000).optional(),maxFileBytes:z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),audioCodec:z.enum(['aac','source-pcm']).optional()}).refine(r=>r.codec!=='h264'||r.bitDepth===undefined||r.bitDepth===8).refine(r=>r.maxFileBytes===undefined||r.videoBitrateBps===undefined).refine(r=>r.codec!=='source-copy'||r.bitDepth===undefined&&r.videoBitrateBps===undefined&&r.maxFileBytes===undefined&&(r.audioCodec===undefined||r.audioCodec==='source-pcm'))).optional(),\n  'selection': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['mode','ranges'].includes(k))&&Array.isArray(r.ranges)&&r.ranges.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>['startSeconds','endSeconds'].includes(k)))).pipe(z.strictObject({mode:z.enum(['keep','remove','keep-words']),ranges:z.array(z.strictObject({startSeconds:z.number().min(0).max(Number.MAX_SAFE_INTEGER),endSeconds:z.number().gt(0).max(Number.MAX_SAFE_INTEGER)})).min(1).max(10000)}).refine(r=>r.ranges.every((x,i)=>x.endSeconds>x.startSeconds&&(i===0||x.startSeconds>=r.ranges[i-1].endSeconds)))).optional(),\n  'crop': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['x','y','width','height'].includes(k))).pipe(z.strictObject({x:z.number().min(0).max(1),y:z.number().min(0).max(1),width:z.number().gt(0).max(1),height:z.number().gt(0).max(1)}).refine(r=>r.x+r.width<=1&&r.y+r.height<=1)).optional(),\n  'outputSize': z.strictObject({width:z.number().int().min(160).max(4096).multipleOf(2),height:z.number().int().min(120).max(4096).multipleOf(2)}).optional(),\n"
+    },
+    {
+      "start": 71636,
+      "end": 71785,
+      "beforeSha256": "a620eba6f3d9e551b767e1c1679a186d3069662e14e540f218c550dfb9fabf7e",
+      "replacement": ""
+    },
+    {
+      "start": 72015,
+      "end": 72015,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'loudness': z.object({\n  'enabled': z.boolean(),\n  'integratedLufs': z.number(),\n  'truePeakDbtp': z.number(),\n  'lra': z.number(),\n}).optional(),\n"
+    },
+    {
+      "start": 72034,
+      "end": 72449,
+      "beforeSha256": "4b8698c2f6242ef1230da3df99250e12a78fa4eec73e0a2fe3c32d4aa645fcd2",
+      "replacement": ""
+    },
+    {
+      "start": 72838,
+      "end": 72838,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'presentation': z.strictObject({modelSubtitles:z.boolean().optional(),titleCards:z.boolean().optional(),localSubtitles:z.boolean().optional(),localCover:z.boolean().optional()}).optional(),\n  'taskType': z.enum(['auto','reference','edit','extend']).optional(),\n  'watermark': z.boolean().optional(),\n  'returnLastFrame': z.boolean().optional(),\n"
+    },
+    {
+      "start": 72895,
+      "end": 72954,
+      "beforeSha256": "852773b2ecea2697fd7f7d7b9c3431acb81705631c94fc21dcdaf6edff7ac806",
+      "replacement": "  'format': z.enum(['mp4','mov']),\n"
+    },
+    {
+      "start": 73104,
+      "end": 73358,
+      "beforeSha256": "68aa19c25579ebbbe08534d3c973a192ee008b567a1b8c8c0e5af960e04a018a",
+      "replacement": "  'kind': z.union([z.literal(\"audio\"), z.literal(\"image\"), z.literal(\"video\")]),\n  'role': z.enum(['first_frame','last_frame','reference_image','reference_video','reference_audio']).optional(),\n"
+    },
+    {
+      "start": 73760,
+      "end": 73760,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'singleFinal': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n  'integratedSubtitle': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n  'reeditSource': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n"
+    },
+    {
+      "start": 73989,
+      "end": 73989,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'encoding': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n"
+    },
+    {
+      "start": 74306,
+      "end": 74455,
+      "beforeSha256": "a620eba6f3d9e551b767e1c1679a186d3069662e14e540f218c550dfb9fabf7e",
+      "replacement": ""
+    },
+    {
+      "start": 74734,
+      "end": 74734,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'loudness': z.object({\n  'enabled': z.boolean(),\n  'integratedLufs': z.number(),\n  'truePeakDbtp': z.number(),\n  'lra': z.number(),\n}).optional(),\n"
+    },
+    {
+      "start": 75157,
+      "end": 75985,
+      "beforeSha256": "7732bb51aca9f0d2de942716b87fe2911c5ae3d11d4641bdffc9b4ab1260ea73",
+      "replacement": "  'speed': z.number().min(.25).max(4).optional(),\n  'outputEncoding': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['codec','bitDepth','videoBitrateBps','maxFileBytes','audioCodec'].includes(k))).pipe(z.strictObject({codec:z.enum(['h264','hevc','source-copy']),bitDepth:z.union([z.literal(8),z.literal(10)]).optional(),videoBitrateBps:z.number().int().min(100000).max(200000000).optional(),maxFileBytes:z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),audioCodec:z.enum(['aac','source-pcm']).optional()}).refine(r=>r.codec!=='h264'||r.bitDepth===undefined||r.bitDepth===8).refine(r=>r.maxFileBytes===undefined||r.videoBitrateBps===undefined).refine(r=>r.codec!=='source-copy'||r.bitDepth===undefined&&r.videoBitrateBps===undefined&&r.maxFileBytes===undefined&&(r.audioCodec===undefined||r.audioCodec==='source-pcm'))).optional(),\n  'selection': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['mode','ranges'].includes(k))&&Array.isArray(r.ranges)&&r.ranges.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>['startSeconds','endSeconds'].includes(k)))).pipe(z.strictObject({mode:z.enum(['keep','remove','keep-words']),ranges:z.array(z.strictObject({startSeconds:z.number().min(0).max(Number.MAX_SAFE_INTEGER),endSeconds:z.number().gt(0).max(Number.MAX_SAFE_INTEGER)})).min(1).max(10000)}).refine(r=>r.ranges.every((x,i)=>x.endSeconds>x.startSeconds&&(i===0||x.startSeconds>=r.ranges[i-1].endSeconds)))).optional(),\n  'crop': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['x','y','width','height'].includes(k))).pipe(z.strictObject({x:z.number().min(0).max(1),y:z.number().min(0).max(1),width:z.number().gt(0).max(1),height:z.number().gt(0).max(1)}).refine(r=>r.x+r.width<=1&&r.y+r.height<=1)).optional(),\n  'outputSize': z.strictObject({width:z.number().int().min(160).max(4096).multipleOf(2),height:z.number().int().min(120).max(4096).multipleOf(2)}).optional(),\n"
+    },
+    {
+      "start": 79712,
+      "end": 79761,
+      "beforeSha256": "f320524032e5f7a7b8a237c0bf40b027e8da29cf68d273a132145fc4e9f5f18d",
+      "replacement": ""
+    },
+    {
+      "start": 80005,
+      "end": 80005,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'renderGraphVersion': z.literal(1).optional(),\n"
+    },
+    {
+      "start": 80355,
+      "end": 80404,
+      "beforeSha256": "f320524032e5f7a7b8a237c0bf40b027e8da29cf68d273a132145fc4e9f5f18d",
+      "replacement": ""
+    },
+    {
+      "start": 80648,
+      "end": 80648,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'renderGraphVersion': z.literal(1).optional(),\n"
+    },
+    {
+      "start": 82825,
+      "end": 82851,
+      "beforeSha256": "2327474919f9aa87ab1b9d47e565827d5e34f50c95b6b77a35f293c32cfd2504",
+      "replacement": "  'maxLines': z.number().int().min(1).max(8),\n"
+    },
+    {
+      "start": 84825,
+      "end": 85653,
+      "beforeSha256": "7732bb51aca9f0d2de942716b87fe2911c5ae3d11d4641bdffc9b4ab1260ea73",
+      "replacement": "  'speed': z.number().min(.25).max(4).optional(),\n  'outputEncoding': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['codec','bitDepth','videoBitrateBps','maxFileBytes','audioCodec'].includes(k))).pipe(z.strictObject({codec:z.enum(['h264','hevc','source-copy']),bitDepth:z.union([z.literal(8),z.literal(10)]).optional(),videoBitrateBps:z.number().int().min(100000).max(200000000).optional(),maxFileBytes:z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),audioCodec:z.enum(['aac','source-pcm']).optional()}).refine(r=>r.codec!=='h264'||r.bitDepth===undefined||r.bitDepth===8).refine(r=>r.maxFileBytes===undefined||r.videoBitrateBps===undefined).refine(r=>r.codec!=='source-copy'||r.bitDepth===undefined&&r.videoBitrateBps===undefined&&r.maxFileBytes===undefined&&(r.audioCodec===undefined||r.audioCodec==='source-pcm'))).optional(),\n  'selection': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['mode','ranges'].includes(k))&&Array.isArray(r.ranges)&&r.ranges.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>['startSeconds','endSeconds'].includes(k)))).pipe(z.strictObject({mode:z.enum(['keep','remove','keep-words']),ranges:z.array(z.strictObject({startSeconds:z.number().min(0).max(Number.MAX_SAFE_INTEGER),endSeconds:z.number().gt(0).max(Number.MAX_SAFE_INTEGER)})).min(1).max(10000)}).refine(r=>r.ranges.every((x,i)=>x.endSeconds>x.startSeconds&&(i===0||x.startSeconds>=r.ranges[i-1].endSeconds)))).optional(),\n  'crop': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['x','y','width','height'].includes(k))).pipe(z.strictObject({x:z.number().min(0).max(1),y:z.number().min(0).max(1),width:z.number().gt(0).max(1),height:z.number().gt(0).max(1)}).refine(r=>r.x+r.width<=1&&r.y+r.height<=1)).optional(),\n  'outputSize': z.strictObject({width:z.number().int().min(160).max(4096).multipleOf(2),height:z.number().int().min(120).max(4096).multipleOf(2)}).optional(),\n"
+    },
+    {
+      "start": 86268,
+      "end": 86417,
+      "beforeSha256": "a620eba6f3d9e551b767e1c1679a186d3069662e14e540f218c550dfb9fabf7e",
+      "replacement": ""
+    },
+    {
+      "start": 86647,
+      "end": 86647,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'loudness': z.object({\n  'enabled': z.boolean(),\n  'integratedLufs': z.number(),\n  'truePeakDbtp': z.number(),\n  'lra': z.number(),\n}).optional(),\n"
+    },
+    {
+      "start": 86666,
+      "end": 87081,
+      "beforeSha256": "4b8698c2f6242ef1230da3df99250e12a78fa4eec73e0a2fe3c32d4aa645fcd2",
+      "replacement": ""
+    },
+    {
+      "start": 87470,
+      "end": 87470,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'presentation': z.strictObject({modelSubtitles:z.boolean().optional(),titleCards:z.boolean().optional(),localSubtitles:z.boolean().optional(),localCover:z.boolean().optional()}).optional(),\n  'taskType': z.enum(['auto','reference','edit','extend']).optional(),\n  'watermark': z.boolean().optional(),\n  'returnLastFrame': z.boolean().optional(),\n"
+    },
+    {
+      "start": 87527,
+      "end": 87586,
+      "beforeSha256": "852773b2ecea2697fd7f7d7b9c3431acb81705631c94fc21dcdaf6edff7ac806",
+      "replacement": "  'format': z.enum(['mp4','mov']),\n"
+    },
+    {
+      "start": 87736,
+      "end": 87990,
+      "beforeSha256": "68aa19c25579ebbbe08534d3c973a192ee008b567a1b8c8c0e5af960e04a018a",
+      "replacement": "  'kind': z.union([z.literal(\"audio\"), z.literal(\"image\"), z.literal(\"video\")]),\n  'role': z.enum(['first_frame','last_frame','reference_image','reference_video','reference_audio']).optional(),\n"
+    },
+    {
+      "start": 88392,
+      "end": 88392,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'singleFinal': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n  'integratedSubtitle': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n  'reeditSource': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n"
+    },
+    {
+      "start": 88621,
+      "end": 88621,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'encoding': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n"
+    },
+    {
+      "start": 88938,
+      "end": 89087,
+      "beforeSha256": "a620eba6f3d9e551b767e1c1679a186d3069662e14e540f218c550dfb9fabf7e",
+      "replacement": ""
+    },
+    {
+      "start": 89366,
+      "end": 89366,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'loudness': z.object({\n  'enabled': z.boolean(),\n  'integratedLufs': z.number(),\n  'truePeakDbtp': z.number(),\n  'lra': z.number(),\n}).optional(),\n"
+    },
+    {
+      "start": 89789,
+      "end": 90617,
+      "beforeSha256": "7732bb51aca9f0d2de942716b87fe2911c5ae3d11d4641bdffc9b4ab1260ea73",
+      "replacement": "  'speed': z.number().min(.25).max(4).optional(),\n  'outputEncoding': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['codec','bitDepth','videoBitrateBps','maxFileBytes','audioCodec'].includes(k))).pipe(z.strictObject({codec:z.enum(['h264','hevc','source-copy']),bitDepth:z.union([z.literal(8),z.literal(10)]).optional(),videoBitrateBps:z.number().int().min(100000).max(200000000).optional(),maxFileBytes:z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),audioCodec:z.enum(['aac','source-pcm']).optional()}).refine(r=>r.codec!=='h264'||r.bitDepth===undefined||r.bitDepth===8).refine(r=>r.maxFileBytes===undefined||r.videoBitrateBps===undefined).refine(r=>r.codec!=='source-copy'||r.bitDepth===undefined&&r.videoBitrateBps===undefined&&r.maxFileBytes===undefined&&(r.audioCodec===undefined||r.audioCodec==='source-pcm'))).optional(),\n  'selection': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['mode','ranges'].includes(k))&&Array.isArray(r.ranges)&&r.ranges.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>['startSeconds','endSeconds'].includes(k)))).pipe(z.strictObject({mode:z.enum(['keep','remove','keep-words']),ranges:z.array(z.strictObject({startSeconds:z.number().min(0).max(Number.MAX_SAFE_INTEGER),endSeconds:z.number().gt(0).max(Number.MAX_SAFE_INTEGER)})).min(1).max(10000)}).refine(r=>r.ranges.every((x,i)=>x.endSeconds>x.startSeconds&&(i===0||x.startSeconds>=r.ranges[i-1].endSeconds)))).optional(),\n  'crop': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['x','y','width','height'].includes(k))).pipe(z.strictObject({x:z.number().min(0).max(1),y:z.number().min(0).max(1),width:z.number().gt(0).max(1),height:z.number().gt(0).max(1)}).refine(r=>r.x+r.width<=1&&r.y+r.height<=1)).optional(),\n  'outputSize': z.strictObject({width:z.number().int().min(160).max(4096).multipleOf(2),height:z.number().int().min(120).max(4096).multipleOf(2)}).optional(),\n"
+    },
+    {
+      "start": 94344,
+      "end": 94393,
+      "beforeSha256": "f320524032e5f7a7b8a237c0bf40b027e8da29cf68d273a132145fc4e9f5f18d",
+      "replacement": ""
+    },
+    {
+      "start": 94637,
+      "end": 94637,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'renderGraphVersion': z.literal(1).optional(),\n"
+    },
+    {
+      "start": 94987,
+      "end": 95036,
+      "beforeSha256": "f320524032e5f7a7b8a237c0bf40b027e8da29cf68d273a132145fc4e9f5f18d",
+      "replacement": ""
+    },
+    {
+      "start": 95280,
+      "end": 95280,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'renderGraphVersion': z.literal(1).optional(),\n"
+    },
+    {
+      "start": 97959,
+      "end": 97985,
+      "beforeSha256": "2327474919f9aa87ab1b9d47e565827d5e34f50c95b6b77a35f293c32cfd2504",
+      "replacement": "  'maxLines': z.number().int().min(1).max(8),\n"
+    },
+    {
+      "start": 99959,
+      "end": 100787,
+      "beforeSha256": "7732bb51aca9f0d2de942716b87fe2911c5ae3d11d4641bdffc9b4ab1260ea73",
+      "replacement": "  'speed': z.number().min(.25).max(4).optional(),\n  'outputEncoding': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['codec','bitDepth','videoBitrateBps','maxFileBytes','audioCodec'].includes(k))).pipe(z.strictObject({codec:z.enum(['h264','hevc','source-copy']),bitDepth:z.union([z.literal(8),z.literal(10)]).optional(),videoBitrateBps:z.number().int().min(100000).max(200000000).optional(),maxFileBytes:z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),audioCodec:z.enum(['aac','source-pcm']).optional()}).refine(r=>r.codec!=='h264'||r.bitDepth===undefined||r.bitDepth===8).refine(r=>r.maxFileBytes===undefined||r.videoBitrateBps===undefined).refine(r=>r.codec!=='source-copy'||r.bitDepth===undefined&&r.videoBitrateBps===undefined&&r.maxFileBytes===undefined&&(r.audioCodec===undefined||r.audioCodec==='source-pcm'))).optional(),\n  'selection': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['mode','ranges'].includes(k))&&Array.isArray(r.ranges)&&r.ranges.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>['startSeconds','endSeconds'].includes(k)))).pipe(z.strictObject({mode:z.enum(['keep','remove','keep-words']),ranges:z.array(z.strictObject({startSeconds:z.number().min(0).max(Number.MAX_SAFE_INTEGER),endSeconds:z.number().gt(0).max(Number.MAX_SAFE_INTEGER)})).min(1).max(10000)}).refine(r=>r.ranges.every((x,i)=>x.endSeconds>x.startSeconds&&(i===0||x.startSeconds>=r.ranges[i-1].endSeconds)))).optional(),\n  'crop': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['x','y','width','height'].includes(k))).pipe(z.strictObject({x:z.number().min(0).max(1),y:z.number().min(0).max(1),width:z.number().gt(0).max(1),height:z.number().gt(0).max(1)}).refine(r=>r.x+r.width<=1&&r.y+r.height<=1)).optional(),\n  'outputSize': z.strictObject({width:z.number().int().min(160).max(4096).multipleOf(2),height:z.number().int().min(120).max(4096).multipleOf(2)}).optional(),\n"
+    },
+    {
+      "start": 101402,
+      "end": 101551,
+      "beforeSha256": "a620eba6f3d9e551b767e1c1679a186d3069662e14e540f218c550dfb9fabf7e",
+      "replacement": ""
+    },
+    {
+      "start": 101781,
+      "end": 101781,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'loudness': z.object({\n  'enabled': z.boolean(),\n  'integratedLufs': z.number(),\n  'truePeakDbtp': z.number(),\n  'lra': z.number(),\n}).optional(),\n"
+    },
+    {
+      "start": 101800,
+      "end": 102215,
+      "beforeSha256": "4b8698c2f6242ef1230da3df99250e12a78fa4eec73e0a2fe3c32d4aa645fcd2",
+      "replacement": ""
+    },
+    {
+      "start": 102604,
+      "end": 102604,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'presentation': z.strictObject({modelSubtitles:z.boolean().optional(),titleCards:z.boolean().optional(),localSubtitles:z.boolean().optional(),localCover:z.boolean().optional()}).optional(),\n  'taskType': z.enum(['auto','reference','edit','extend']).optional(),\n  'watermark': z.boolean().optional(),\n  'returnLastFrame': z.boolean().optional(),\n"
+    },
+    {
+      "start": 102661,
+      "end": 102720,
+      "beforeSha256": "852773b2ecea2697fd7f7d7b9c3431acb81705631c94fc21dcdaf6edff7ac806",
+      "replacement": "  'format': z.enum(['mp4','mov']),\n"
+    },
+    {
+      "start": 102870,
+      "end": 103124,
+      "beforeSha256": "68aa19c25579ebbbe08534d3c973a192ee008b567a1b8c8c0e5af960e04a018a",
+      "replacement": "  'kind': z.union([z.literal(\"audio\"), z.literal(\"image\"), z.literal(\"video\")]),\n  'role': z.enum(['first_frame','last_frame','reference_image','reference_video','reference_audio']).optional(),\n"
+    },
+    {
+      "start": 103526,
+      "end": 103526,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'singleFinal': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n  'integratedSubtitle': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n  'reeditSource': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n"
+    },
+    {
+      "start": 103755,
+      "end": 103755,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'encoding': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n"
+    },
+    {
+      "start": 104072,
+      "end": 104221,
+      "beforeSha256": "a620eba6f3d9e551b767e1c1679a186d3069662e14e540f218c550dfb9fabf7e",
+      "replacement": ""
+    },
+    {
+      "start": 104500,
+      "end": 104500,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'loudness': z.object({\n  'enabled': z.boolean(),\n  'integratedLufs': z.number(),\n  'truePeakDbtp': z.number(),\n  'lra': z.number(),\n}).optional(),\n"
+    },
+    {
+      "start": 104923,
+      "end": 105751,
+      "beforeSha256": "7732bb51aca9f0d2de942716b87fe2911c5ae3d11d4641bdffc9b4ab1260ea73",
+      "replacement": "  'speed': z.number().min(.25).max(4).optional(),\n  'outputEncoding': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['codec','bitDepth','videoBitrateBps','maxFileBytes','audioCodec'].includes(k))).pipe(z.strictObject({codec:z.enum(['h264','hevc','source-copy']),bitDepth:z.union([z.literal(8),z.literal(10)]).optional(),videoBitrateBps:z.number().int().min(100000).max(200000000).optional(),maxFileBytes:z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),audioCodec:z.enum(['aac','source-pcm']).optional()}).refine(r=>r.codec!=='h264'||r.bitDepth===undefined||r.bitDepth===8).refine(r=>r.maxFileBytes===undefined||r.videoBitrateBps===undefined).refine(r=>r.codec!=='source-copy'||r.bitDepth===undefined&&r.videoBitrateBps===undefined&&r.maxFileBytes===undefined&&(r.audioCodec===undefined||r.audioCodec==='source-pcm'))).optional(),\n  'selection': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['mode','ranges'].includes(k))&&Array.isArray(r.ranges)&&r.ranges.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>['startSeconds','endSeconds'].includes(k)))).pipe(z.strictObject({mode:z.enum(['keep','remove','keep-words']),ranges:z.array(z.strictObject({startSeconds:z.number().min(0).max(Number.MAX_SAFE_INTEGER),endSeconds:z.number().gt(0).max(Number.MAX_SAFE_INTEGER)})).min(1).max(10000)}).refine(r=>r.ranges.every((x,i)=>x.endSeconds>x.startSeconds&&(i===0||x.startSeconds>=r.ranges[i-1].endSeconds)))).optional(),\n  'crop': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['x','y','width','height'].includes(k))).pipe(z.strictObject({x:z.number().min(0).max(1),y:z.number().min(0).max(1),width:z.number().gt(0).max(1),height:z.number().gt(0).max(1)}).refine(r=>r.x+r.width<=1&&r.y+r.height<=1)).optional(),\n  'outputSize': z.strictObject({width:z.number().int().min(160).max(4096).multipleOf(2),height:z.number().int().min(120).max(4096).multipleOf(2)}).optional(),\n"
+    },
+    {
+      "start": 109478,
+      "end": 109527,
+      "beforeSha256": "f320524032e5f7a7b8a237c0bf40b027e8da29cf68d273a132145fc4e9f5f18d",
+      "replacement": ""
+    },
+    {
+      "start": 109771,
+      "end": 109771,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'renderGraphVersion': z.literal(1).optional(),\n"
+    },
+    {
+      "start": 110121,
+      "end": 110170,
+      "beforeSha256": "f320524032e5f7a7b8a237c0bf40b027e8da29cf68d273a132145fc4e9f5f18d",
+      "replacement": ""
+    },
+    {
+      "start": 110414,
+      "end": 110414,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'renderGraphVersion': z.literal(1).optional(),\n"
+    },
+    {
+      "start": 113101,
+      "end": 113127,
+      "beforeSha256": "2327474919f9aa87ab1b9d47e565827d5e34f50c95b6b77a35f293c32cfd2504",
+      "replacement": "  'maxLines': z.number().int().min(1).max(8),\n"
+    },
+    {
+      "start": 115101,
+      "end": 115929,
+      "beforeSha256": "7732bb51aca9f0d2de942716b87fe2911c5ae3d11d4641bdffc9b4ab1260ea73",
+      "replacement": "  'speed': z.number().min(.25).max(4).optional(),\n  'outputEncoding': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['codec','bitDepth','videoBitrateBps','maxFileBytes','audioCodec'].includes(k))).pipe(z.strictObject({codec:z.enum(['h264','hevc','source-copy']),bitDepth:z.union([z.literal(8),z.literal(10)]).optional(),videoBitrateBps:z.number().int().min(100000).max(200000000).optional(),maxFileBytes:z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),audioCodec:z.enum(['aac','source-pcm']).optional()}).refine(r=>r.codec!=='h264'||r.bitDepth===undefined||r.bitDepth===8).refine(r=>r.maxFileBytes===undefined||r.videoBitrateBps===undefined).refine(r=>r.codec!=='source-copy'||r.bitDepth===undefined&&r.videoBitrateBps===undefined&&r.maxFileBytes===undefined&&(r.audioCodec===undefined||r.audioCodec==='source-pcm'))).optional(),\n  'selection': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['mode','ranges'].includes(k))&&Array.isArray(r.ranges)&&r.ranges.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>['startSeconds','endSeconds'].includes(k)))).pipe(z.strictObject({mode:z.enum(['keep','remove','keep-words']),ranges:z.array(z.strictObject({startSeconds:z.number().min(0).max(Number.MAX_SAFE_INTEGER),endSeconds:z.number().gt(0).max(Number.MAX_SAFE_INTEGER)})).min(1).max(10000)}).refine(r=>r.ranges.every((x,i)=>x.endSeconds>x.startSeconds&&(i===0||x.startSeconds>=r.ranges[i-1].endSeconds)))).optional(),\n  'crop': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['x','y','width','height'].includes(k))).pipe(z.strictObject({x:z.number().min(0).max(1),y:z.number().min(0).max(1),width:z.number().gt(0).max(1),height:z.number().gt(0).max(1)}).refine(r=>r.x+r.width<=1&&r.y+r.height<=1)).optional(),\n  'outputSize': z.strictObject({width:z.number().int().min(160).max(4096).multipleOf(2),height:z.number().int().min(120).max(4096).multipleOf(2)}).optional(),\n"
+    },
+    {
+      "start": 116544,
+      "end": 116693,
+      "beforeSha256": "a620eba6f3d9e551b767e1c1679a186d3069662e14e540f218c550dfb9fabf7e",
+      "replacement": ""
+    },
+    {
+      "start": 116923,
+      "end": 116923,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'loudness': z.object({\n  'enabled': z.boolean(),\n  'integratedLufs': z.number(),\n  'truePeakDbtp': z.number(),\n  'lra': z.number(),\n}).optional(),\n"
+    },
+    {
+      "start": 116942,
+      "end": 117357,
+      "beforeSha256": "4b8698c2f6242ef1230da3df99250e12a78fa4eec73e0a2fe3c32d4aa645fcd2",
+      "replacement": ""
+    },
+    {
+      "start": 117746,
+      "end": 117746,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'presentation': z.strictObject({modelSubtitles:z.boolean().optional(),titleCards:z.boolean().optional(),localSubtitles:z.boolean().optional(),localCover:z.boolean().optional()}).optional(),\n  'taskType': z.enum(['auto','reference','edit','extend']).optional(),\n  'watermark': z.boolean().optional(),\n  'returnLastFrame': z.boolean().optional(),\n"
+    },
+    {
+      "start": 117803,
+      "end": 117862,
+      "beforeSha256": "852773b2ecea2697fd7f7d7b9c3431acb81705631c94fc21dcdaf6edff7ac806",
+      "replacement": "  'format': z.enum(['mp4','mov']),\n"
+    },
+    {
+      "start": 118012,
+      "end": 118266,
+      "beforeSha256": "68aa19c25579ebbbe08534d3c973a192ee008b567a1b8c8c0e5af960e04a018a",
+      "replacement": "  'kind': z.union([z.literal(\"audio\"), z.literal(\"image\"), z.literal(\"video\")]),\n  'role': z.enum(['first_frame','last_frame','reference_image','reference_video','reference_audio']).optional(),\n"
+    },
+    {
+      "start": 118668,
+      "end": 118668,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'singleFinal': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n  'integratedSubtitle': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n  'reeditSource': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n"
+    },
+    {
+      "start": 118897,
+      "end": 118897,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'encoding': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n"
+    },
+    {
+      "start": 119214,
+      "end": 119363,
+      "beforeSha256": "a620eba6f3d9e551b767e1c1679a186d3069662e14e540f218c550dfb9fabf7e",
+      "replacement": ""
+    },
+    {
+      "start": 119642,
+      "end": 119642,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'loudness': z.object({\n  'enabled': z.boolean(),\n  'integratedLufs': z.number(),\n  'truePeakDbtp': z.number(),\n  'lra': z.number(),\n}).optional(),\n"
+    },
+    {
+      "start": 120065,
+      "end": 120893,
+      "beforeSha256": "7732bb51aca9f0d2de942716b87fe2911c5ae3d11d4641bdffc9b4ab1260ea73",
+      "replacement": "  'speed': z.number().min(.25).max(4).optional(),\n  'outputEncoding': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['codec','bitDepth','videoBitrateBps','maxFileBytes','audioCodec'].includes(k))).pipe(z.strictObject({codec:z.enum(['h264','hevc','source-copy']),bitDepth:z.union([z.literal(8),z.literal(10)]).optional(),videoBitrateBps:z.number().int().min(100000).max(200000000).optional(),maxFileBytes:z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),audioCodec:z.enum(['aac','source-pcm']).optional()}).refine(r=>r.codec!=='h264'||r.bitDepth===undefined||r.bitDepth===8).refine(r=>r.maxFileBytes===undefined||r.videoBitrateBps===undefined).refine(r=>r.codec!=='source-copy'||r.bitDepth===undefined&&r.videoBitrateBps===undefined&&r.maxFileBytes===undefined&&(r.audioCodec===undefined||r.audioCodec==='source-pcm'))).optional(),\n  'selection': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['mode','ranges'].includes(k))&&Array.isArray(r.ranges)&&r.ranges.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>['startSeconds','endSeconds'].includes(k)))).pipe(z.strictObject({mode:z.enum(['keep','remove','keep-words']),ranges:z.array(z.strictObject({startSeconds:z.number().min(0).max(Number.MAX_SAFE_INTEGER),endSeconds:z.number().gt(0).max(Number.MAX_SAFE_INTEGER)})).min(1).max(10000)}).refine(r=>r.ranges.every((x,i)=>x.endSeconds>x.startSeconds&&(i===0||x.startSeconds>=r.ranges[i-1].endSeconds)))).optional(),\n  'crop': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['x','y','width','height'].includes(k))).pipe(z.strictObject({x:z.number().min(0).max(1),y:z.number().min(0).max(1),width:z.number().gt(0).max(1),height:z.number().gt(0).max(1)}).refine(r=>r.x+r.width<=1&&r.y+r.height<=1)).optional(),\n  'outputSize': z.strictObject({width:z.number().int().min(160).max(4096).multipleOf(2),height:z.number().int().min(120).max(4096).multipleOf(2)}).optional(),\n"
+    },
+    {
+      "start": 124620,
+      "end": 124669,
+      "beforeSha256": "f320524032e5f7a7b8a237c0bf40b027e8da29cf68d273a132145fc4e9f5f18d",
+      "replacement": ""
+    },
+    {
+      "start": 124913,
+      "end": 124913,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'renderGraphVersion': z.literal(1).optional(),\n"
+    },
+    {
+      "start": 125263,
+      "end": 125312,
+      "beforeSha256": "f320524032e5f7a7b8a237c0bf40b027e8da29cf68d273a132145fc4e9f5f18d",
+      "replacement": ""
+    },
+    {
+      "start": 125556,
+      "end": 125556,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'renderGraphVersion': z.literal(1).optional(),\n"
+    },
+    {
+      "start": 127731,
+      "end": 127757,
+      "beforeSha256": "2327474919f9aa87ab1b9d47e565827d5e34f50c95b6b77a35f293c32cfd2504",
+      "replacement": "  'maxLines': z.number().int().min(1).max(8),\n"
+    },
+    {
+      "start": 129731,
+      "end": 130559,
+      "beforeSha256": "7732bb51aca9f0d2de942716b87fe2911c5ae3d11d4641bdffc9b4ab1260ea73",
+      "replacement": "  'speed': z.number().min(.25).max(4).optional(),\n  'outputEncoding': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['codec','bitDepth','videoBitrateBps','maxFileBytes','audioCodec'].includes(k))).pipe(z.strictObject({codec:z.enum(['h264','hevc','source-copy']),bitDepth:z.union([z.literal(8),z.literal(10)]).optional(),videoBitrateBps:z.number().int().min(100000).max(200000000).optional(),maxFileBytes:z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),audioCodec:z.enum(['aac','source-pcm']).optional()}).refine(r=>r.codec!=='h264'||r.bitDepth===undefined||r.bitDepth===8).refine(r=>r.maxFileBytes===undefined||r.videoBitrateBps===undefined).refine(r=>r.codec!=='source-copy'||r.bitDepth===undefined&&r.videoBitrateBps===undefined&&r.maxFileBytes===undefined&&(r.audioCodec===undefined||r.audioCodec==='source-pcm'))).optional(),\n  'selection': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['mode','ranges'].includes(k))&&Array.isArray(r.ranges)&&r.ranges.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>['startSeconds','endSeconds'].includes(k)))).pipe(z.strictObject({mode:z.enum(['keep','remove','keep-words']),ranges:z.array(z.strictObject({startSeconds:z.number().min(0).max(Number.MAX_SAFE_INTEGER),endSeconds:z.number().gt(0).max(Number.MAX_SAFE_INTEGER)})).min(1).max(10000)}).refine(r=>r.ranges.every((x,i)=>x.endSeconds>x.startSeconds&&(i===0||x.startSeconds>=r.ranges[i-1].endSeconds)))).optional(),\n  'crop': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['x','y','width','height'].includes(k))).pipe(z.strictObject({x:z.number().min(0).max(1),y:z.number().min(0).max(1),width:z.number().gt(0).max(1),height:z.number().gt(0).max(1)}).refine(r=>r.x+r.width<=1&&r.y+r.height<=1)).optional(),\n  'outputSize': z.strictObject({width:z.number().int().min(160).max(4096).multipleOf(2),height:z.number().int().min(120).max(4096).multipleOf(2)}).optional(),\n"
+    },
+    {
+      "start": 131174,
+      "end": 131323,
+      "beforeSha256": "a620eba6f3d9e551b767e1c1679a186d3069662e14e540f218c550dfb9fabf7e",
+      "replacement": ""
+    },
+    {
+      "start": 131553,
+      "end": 131553,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'loudness': z.object({\n  'enabled': z.boolean(),\n  'integratedLufs': z.number(),\n  'truePeakDbtp': z.number(),\n  'lra': z.number(),\n}).optional(),\n"
+    },
+    {
+      "start": 131572,
+      "end": 131987,
+      "beforeSha256": "4b8698c2f6242ef1230da3df99250e12a78fa4eec73e0a2fe3c32d4aa645fcd2",
+      "replacement": ""
+    },
+    {
+      "start": 132376,
+      "end": 132376,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'presentation': z.strictObject({modelSubtitles:z.boolean().optional(),titleCards:z.boolean().optional(),localSubtitles:z.boolean().optional(),localCover:z.boolean().optional()}).optional(),\n  'taskType': z.enum(['auto','reference','edit','extend']).optional(),\n  'watermark': z.boolean().optional(),\n  'returnLastFrame': z.boolean().optional(),\n"
+    },
+    {
+      "start": 132433,
+      "end": 132492,
+      "beforeSha256": "852773b2ecea2697fd7f7d7b9c3431acb81705631c94fc21dcdaf6edff7ac806",
+      "replacement": "  'format': z.enum(['mp4','mov']),\n"
+    },
+    {
+      "start": 132642,
+      "end": 132896,
+      "beforeSha256": "68aa19c25579ebbbe08534d3c973a192ee008b567a1b8c8c0e5af960e04a018a",
+      "replacement": "  'kind': z.union([z.literal(\"audio\"), z.literal(\"image\"), z.literal(\"video\")]),\n  'role': z.enum(['first_frame','last_frame','reference_image','reference_video','reference_audio']).optional(),\n"
+    },
+    {
+      "start": 133298,
+      "end": 133298,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'singleFinal': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n  'integratedSubtitle': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n  'reeditSource': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n"
+    },
+    {
+      "start": 133527,
+      "end": 133527,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'encoding': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n"
+    },
+    {
+      "start": 133844,
+      "end": 133993,
+      "beforeSha256": "a620eba6f3d9e551b767e1c1679a186d3069662e14e540f218c550dfb9fabf7e",
+      "replacement": ""
+    },
+    {
+      "start": 134272,
+      "end": 134272,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'loudness': z.object({\n  'enabled': z.boolean(),\n  'integratedLufs': z.number(),\n  'truePeakDbtp': z.number(),\n  'lra': z.number(),\n}).optional(),\n"
+    },
+    {
+      "start": 134695,
+      "end": 135523,
+      "beforeSha256": "7732bb51aca9f0d2de942716b87fe2911c5ae3d11d4641bdffc9b4ab1260ea73",
+      "replacement": "  'speed': z.number().min(.25).max(4).optional(),\n  'outputEncoding': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['codec','bitDepth','videoBitrateBps','maxFileBytes','audioCodec'].includes(k))).pipe(z.strictObject({codec:z.enum(['h264','hevc','source-copy']),bitDepth:z.union([z.literal(8),z.literal(10)]).optional(),videoBitrateBps:z.number().int().min(100000).max(200000000).optional(),maxFileBytes:z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),audioCodec:z.enum(['aac','source-pcm']).optional()}).refine(r=>r.codec!=='h264'||r.bitDepth===undefined||r.bitDepth===8).refine(r=>r.maxFileBytes===undefined||r.videoBitrateBps===undefined).refine(r=>r.codec!=='source-copy'||r.bitDepth===undefined&&r.videoBitrateBps===undefined&&r.maxFileBytes===undefined&&(r.audioCodec===undefined||r.audioCodec==='source-pcm'))).optional(),\n  'selection': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['mode','ranges'].includes(k))&&Array.isArray(r.ranges)&&r.ranges.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>['startSeconds','endSeconds'].includes(k)))).pipe(z.strictObject({mode:z.enum(['keep','remove','keep-words']),ranges:z.array(z.strictObject({startSeconds:z.number().min(0).max(Number.MAX_SAFE_INTEGER),endSeconds:z.number().gt(0).max(Number.MAX_SAFE_INTEGER)})).min(1).max(10000)}).refine(r=>r.ranges.every((x,i)=>x.endSeconds>x.startSeconds&&(i===0||x.startSeconds>=r.ranges[i-1].endSeconds)))).optional(),\n  'crop': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['x','y','width','height'].includes(k))).pipe(z.strictObject({x:z.number().min(0).max(1),y:z.number().min(0).max(1),width:z.number().gt(0).max(1),height:z.number().gt(0).max(1)}).refine(r=>r.x+r.width<=1&&r.y+r.height<=1)).optional(),\n  'outputSize': z.strictObject({width:z.number().int().min(160).max(4096).multipleOf(2),height:z.number().int().min(120).max(4096).multipleOf(2)}).optional(),\n"
+    },
+    {
+      "start": 139250,
+      "end": 139299,
+      "beforeSha256": "f320524032e5f7a7b8a237c0bf40b027e8da29cf68d273a132145fc4e9f5f18d",
+      "replacement": ""
+    },
+    {
+      "start": 139543,
+      "end": 139543,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'renderGraphVersion': z.literal(1).optional(),\n"
+    },
+    {
+      "start": 139893,
+      "end": 139942,
+      "beforeSha256": "f320524032e5f7a7b8a237c0bf40b027e8da29cf68d273a132145fc4e9f5f18d",
+      "replacement": ""
+    },
+    {
+      "start": 140186,
+      "end": 140186,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'renderGraphVersion': z.literal(1).optional(),\n"
+    },
+    {
+      "start": 141047,
+      "end": 141047,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'singleFinal': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n  'integratedSubtitle': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n  'reeditSource': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n"
+    },
+    {
+      "start": 141276,
+      "end": 141276,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'encoding': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n"
+    },
+    {
+      "start": 141593,
+      "end": 141742,
+      "beforeSha256": "a620eba6f3d9e551b767e1c1679a186d3069662e14e540f218c550dfb9fabf7e",
+      "replacement": ""
+    },
+    {
+      "start": 142021,
+      "end": 142021,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'loudness': z.object({\n  'enabled': z.boolean(),\n  'integratedLufs': z.number(),\n  'truePeakDbtp': z.number(),\n  'lra': z.number(),\n}).optional(),\n"
+    },
+    {
+      "start": 142444,
+      "end": 143272,
+      "beforeSha256": "7732bb51aca9f0d2de942716b87fe2911c5ae3d11d4641bdffc9b4ab1260ea73",
+      "replacement": "  'speed': z.number().min(.25).max(4).optional(),\n  'outputEncoding': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['codec','bitDepth','videoBitrateBps','maxFileBytes','audioCodec'].includes(k))).pipe(z.strictObject({codec:z.enum(['h264','hevc','source-copy']),bitDepth:z.union([z.literal(8),z.literal(10)]).optional(),videoBitrateBps:z.number().int().min(100000).max(200000000).optional(),maxFileBytes:z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),audioCodec:z.enum(['aac','source-pcm']).optional()}).refine(r=>r.codec!=='h264'||r.bitDepth===undefined||r.bitDepth===8).refine(r=>r.maxFileBytes===undefined||r.videoBitrateBps===undefined).refine(r=>r.codec!=='source-copy'||r.bitDepth===undefined&&r.videoBitrateBps===undefined&&r.maxFileBytes===undefined&&(r.audioCodec===undefined||r.audioCodec==='source-pcm'))).optional(),\n  'selection': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['mode','ranges'].includes(k))&&Array.isArray(r.ranges)&&r.ranges.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>['startSeconds','endSeconds'].includes(k)))).pipe(z.strictObject({mode:z.enum(['keep','remove','keep-words']),ranges:z.array(z.strictObject({startSeconds:z.number().min(0).max(Number.MAX_SAFE_INTEGER),endSeconds:z.number().gt(0).max(Number.MAX_SAFE_INTEGER)})).min(1).max(10000)}).refine(r=>r.ranges.every((x,i)=>x.endSeconds>x.startSeconds&&(i===0||x.startSeconds>=r.ranges[i-1].endSeconds)))).optional(),\n  'crop': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['x','y','width','height'].includes(k))).pipe(z.strictObject({x:z.number().min(0).max(1),y:z.number().min(0).max(1),width:z.number().gt(0).max(1),height:z.number().gt(0).max(1)}).refine(r=>r.x+r.width<=1&&r.y+r.height<=1)).optional(),\n  'outputSize': z.strictObject({width:z.number().int().min(160).max(4096).multipleOf(2),height:z.number().int().min(120).max(4096).multipleOf(2)}).optional(),\n"
+    },
+    {
+      "start": 146999,
+      "end": 147048,
+      "beforeSha256": "f320524032e5f7a7b8a237c0bf40b027e8da29cf68d273a132145fc4e9f5f18d",
+      "replacement": ""
+    },
+    {
+      "start": 147292,
+      "end": 147292,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'renderGraphVersion': z.literal(1).optional(),\n"
+    },
+    {
+      "start": 147642,
+      "end": 147691,
+      "beforeSha256": "f320524032e5f7a7b8a237c0bf40b027e8da29cf68d273a132145fc4e9f5f18d",
+      "replacement": ""
+    },
+    {
+      "start": 147935,
+      "end": 147935,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'renderGraphVersion': z.literal(1).optional(),\n"
+    },
+    {
+      "start": 149961,
+      "end": 149987,
+      "beforeSha256": "2327474919f9aa87ab1b9d47e565827d5e34f50c95b6b77a35f293c32cfd2504",
+      "replacement": "  'maxLines': z.number().int().min(1).max(8),\n"
+    },
+    {
+      "start": 151961,
+      "end": 152789,
+      "beforeSha256": "7732bb51aca9f0d2de942716b87fe2911c5ae3d11d4641bdffc9b4ab1260ea73",
+      "replacement": "  'speed': z.number().min(.25).max(4).optional(),\n  'outputEncoding': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['codec','bitDepth','videoBitrateBps','maxFileBytes','audioCodec'].includes(k))).pipe(z.strictObject({codec:z.enum(['h264','hevc','source-copy']),bitDepth:z.union([z.literal(8),z.literal(10)]).optional(),videoBitrateBps:z.number().int().min(100000).max(200000000).optional(),maxFileBytes:z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),audioCodec:z.enum(['aac','source-pcm']).optional()}).refine(r=>r.codec!=='h264'||r.bitDepth===undefined||r.bitDepth===8).refine(r=>r.maxFileBytes===undefined||r.videoBitrateBps===undefined).refine(r=>r.codec!=='source-copy'||r.bitDepth===undefined&&r.videoBitrateBps===undefined&&r.maxFileBytes===undefined&&(r.audioCodec===undefined||r.audioCodec==='source-pcm'))).optional(),\n  'selection': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['mode','ranges'].includes(k))&&Array.isArray(r.ranges)&&r.ranges.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>['startSeconds','endSeconds'].includes(k)))).pipe(z.strictObject({mode:z.enum(['keep','remove','keep-words']),ranges:z.array(z.strictObject({startSeconds:z.number().min(0).max(Number.MAX_SAFE_INTEGER),endSeconds:z.number().gt(0).max(Number.MAX_SAFE_INTEGER)})).min(1).max(10000)}).refine(r=>r.ranges.every((x,i)=>x.endSeconds>x.startSeconds&&(i===0||x.startSeconds>=r.ranges[i-1].endSeconds)))).optional(),\n  'crop': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['x','y','width','height'].includes(k))).pipe(z.strictObject({x:z.number().min(0).max(1),y:z.number().min(0).max(1),width:z.number().gt(0).max(1),height:z.number().gt(0).max(1)}).refine(r=>r.x+r.width<=1&&r.y+r.height<=1)).optional(),\n  'outputSize': z.strictObject({width:z.number().int().min(160).max(4096).multipleOf(2),height:z.number().int().min(120).max(4096).multipleOf(2)}).optional(),\n"
+    },
+    {
+      "start": 153404,
+      "end": 153553,
+      "beforeSha256": "a620eba6f3d9e551b767e1c1679a186d3069662e14e540f218c550dfb9fabf7e",
+      "replacement": ""
+    },
+    {
+      "start": 153783,
+      "end": 153783,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'loudness': z.object({\n  'enabled': z.boolean(),\n  'integratedLufs': z.number(),\n  'truePeakDbtp': z.number(),\n  'lra': z.number(),\n}).optional(),\n"
+    },
+    {
+      "start": 153802,
+      "end": 154217,
+      "beforeSha256": "4b8698c2f6242ef1230da3df99250e12a78fa4eec73e0a2fe3c32d4aa645fcd2",
+      "replacement": ""
+    },
+    {
+      "start": 154606,
+      "end": 154606,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'presentation': z.strictObject({modelSubtitles:z.boolean().optional(),titleCards:z.boolean().optional(),localSubtitles:z.boolean().optional(),localCover:z.boolean().optional()}).optional(),\n  'taskType': z.enum(['auto','reference','edit','extend']).optional(),\n  'watermark': z.boolean().optional(),\n  'returnLastFrame': z.boolean().optional(),\n"
+    },
+    {
+      "start": 154663,
+      "end": 154722,
+      "beforeSha256": "852773b2ecea2697fd7f7d7b9c3431acb81705631c94fc21dcdaf6edff7ac806",
+      "replacement": "  'format': z.enum(['mp4','mov']),\n"
+    },
+    {
+      "start": 154872,
+      "end": 155126,
+      "beforeSha256": "68aa19c25579ebbbe08534d3c973a192ee008b567a1b8c8c0e5af960e04a018a",
+      "replacement": "  'kind': z.union([z.literal(\"audio\"), z.literal(\"image\"), z.literal(\"video\")]),\n  'role': z.enum(['first_frame','last_frame','reference_image','reference_video','reference_audio']).optional(),\n"
+    },
+    {
+      "start": 155528,
+      "end": 155528,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'singleFinal': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n  'integratedSubtitle': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n  'reeditSource': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n"
+    },
+    {
+      "start": 155757,
+      "end": 155757,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'encoding': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n"
+    },
+    {
+      "start": 156074,
+      "end": 156223,
+      "beforeSha256": "a620eba6f3d9e551b767e1c1679a186d3069662e14e540f218c550dfb9fabf7e",
+      "replacement": ""
+    },
+    {
+      "start": 156502,
+      "end": 156502,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'loudness': z.object({\n  'enabled': z.boolean(),\n  'integratedLufs': z.number(),\n  'truePeakDbtp': z.number(),\n  'lra': z.number(),\n}).optional(),\n"
+    },
+    {
+      "start": 156925,
+      "end": 157753,
+      "beforeSha256": "7732bb51aca9f0d2de942716b87fe2911c5ae3d11d4641bdffc9b4ab1260ea73",
+      "replacement": "  'speed': z.number().min(.25).max(4).optional(),\n  'outputEncoding': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['codec','bitDepth','videoBitrateBps','maxFileBytes','audioCodec'].includes(k))).pipe(z.strictObject({codec:z.enum(['h264','hevc','source-copy']),bitDepth:z.union([z.literal(8),z.literal(10)]).optional(),videoBitrateBps:z.number().int().min(100000).max(200000000).optional(),maxFileBytes:z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),audioCodec:z.enum(['aac','source-pcm']).optional()}).refine(r=>r.codec!=='h264'||r.bitDepth===undefined||r.bitDepth===8).refine(r=>r.maxFileBytes===undefined||r.videoBitrateBps===undefined).refine(r=>r.codec!=='source-copy'||r.bitDepth===undefined&&r.videoBitrateBps===undefined&&r.maxFileBytes===undefined&&(r.audioCodec===undefined||r.audioCodec==='source-pcm'))).optional(),\n  'selection': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['mode','ranges'].includes(k))&&Array.isArray(r.ranges)&&r.ranges.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>['startSeconds','endSeconds'].includes(k)))).pipe(z.strictObject({mode:z.enum(['keep','remove','keep-words']),ranges:z.array(z.strictObject({startSeconds:z.number().min(0).max(Number.MAX_SAFE_INTEGER),endSeconds:z.number().gt(0).max(Number.MAX_SAFE_INTEGER)})).min(1).max(10000)}).refine(r=>r.ranges.every((x,i)=>x.endSeconds>x.startSeconds&&(i===0||x.startSeconds>=r.ranges[i-1].endSeconds)))).optional(),\n  'crop': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['x','y','width','height'].includes(k))).pipe(z.strictObject({x:z.number().min(0).max(1),y:z.number().min(0).max(1),width:z.number().gt(0).max(1),height:z.number().gt(0).max(1)}).refine(r=>r.x+r.width<=1&&r.y+r.height<=1)).optional(),\n  'outputSize': z.strictObject({width:z.number().int().min(160).max(4096).multipleOf(2),height:z.number().int().min(120).max(4096).multipleOf(2)}).optional(),\n"
+    },
+    {
+      "start": 161480,
+      "end": 161529,
+      "beforeSha256": "f320524032e5f7a7b8a237c0bf40b027e8da29cf68d273a132145fc4e9f5f18d",
+      "replacement": ""
+    },
+    {
+      "start": 161773,
+      "end": 161773,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'renderGraphVersion': z.literal(1).optional(),\n"
+    },
+    {
+      "start": 162123,
+      "end": 162172,
+      "beforeSha256": "f320524032e5f7a7b8a237c0bf40b027e8da29cf68d273a132145fc4e9f5f18d",
+      "replacement": ""
+    },
+    {
+      "start": 162416,
+      "end": 162416,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'renderGraphVersion': z.literal(1).optional(),\n"
+    },
+    {
+      "start": 163309,
+      "end": 164137,
+      "beforeSha256": "7732bb51aca9f0d2de942716b87fe2911c5ae3d11d4641bdffc9b4ab1260ea73",
+      "replacement": "  'speed': z.number().min(.25).max(4).optional(),\n  'outputEncoding': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['codec','bitDepth','videoBitrateBps','maxFileBytes','audioCodec'].includes(k))).pipe(z.strictObject({codec:z.enum(['h264','hevc','source-copy']),bitDepth:z.union([z.literal(8),z.literal(10)]).optional(),videoBitrateBps:z.number().int().min(100000).max(200000000).optional(),maxFileBytes:z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),audioCodec:z.enum(['aac','source-pcm']).optional()}).refine(r=>r.codec!=='h264'||r.bitDepth===undefined||r.bitDepth===8).refine(r=>r.maxFileBytes===undefined||r.videoBitrateBps===undefined).refine(r=>r.codec!=='source-copy'||r.bitDepth===undefined&&r.videoBitrateBps===undefined&&r.maxFileBytes===undefined&&(r.audioCodec===undefined||r.audioCodec==='source-pcm'))).optional(),\n  'selection': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['mode','ranges'].includes(k))&&Array.isArray(r.ranges)&&r.ranges.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>['startSeconds','endSeconds'].includes(k)))).pipe(z.strictObject({mode:z.enum(['keep','remove','keep-words']),ranges:z.array(z.strictObject({startSeconds:z.number().min(0).max(Number.MAX_SAFE_INTEGER),endSeconds:z.number().gt(0).max(Number.MAX_SAFE_INTEGER)})).min(1).max(10000)}).refine(r=>r.ranges.every((x,i)=>x.endSeconds>x.startSeconds&&(i===0||x.startSeconds>=r.ranges[i-1].endSeconds)))).optional(),\n  'crop': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['x','y','width','height'].includes(k))).pipe(z.strictObject({x:z.number().min(0).max(1),y:z.number().min(0).max(1),width:z.number().gt(0).max(1),height:z.number().gt(0).max(1)}).refine(r=>r.x+r.width<=1&&r.y+r.height<=1)).optional(),\n  'outputSize': z.strictObject({width:z.number().int().min(160).max(4096).multipleOf(2),height:z.number().int().min(120).max(4096).multipleOf(2)}).optional(),\n"
+    },
+    {
+      "start": 164752,
+      "end": 164901,
+      "beforeSha256": "a620eba6f3d9e551b767e1c1679a186d3069662e14e540f218c550dfb9fabf7e",
+      "replacement": ""
+    },
+    {
+      "start": 165131,
+      "end": 165131,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'loudness': z.object({\n  'enabled': z.boolean(),\n  'integratedLufs': z.number(),\n  'truePeakDbtp': z.number(),\n  'lra': z.number(),\n}).optional(),\n"
+    },
+    {
+      "start": 165177,
+      "end": 165592,
+      "beforeSha256": "4b8698c2f6242ef1230da3df99250e12a78fa4eec73e0a2fe3c32d4aa645fcd2",
+      "replacement": ""
+    },
+    {
+      "start": 165981,
+      "end": 165981,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'presentation': z.strictObject({modelSubtitles:z.boolean().optional(),titleCards:z.boolean().optional(),localSubtitles:z.boolean().optional(),localCover:z.boolean().optional()}).optional(),\n  'taskType': z.enum(['auto','reference','edit','extend']).optional(),\n  'watermark': z.boolean().optional(),\n  'returnLastFrame': z.boolean().optional(),\n"
+    },
+    {
+      "start": 166038,
+      "end": 166097,
+      "beforeSha256": "852773b2ecea2697fd7f7d7b9c3431acb81705631c94fc21dcdaf6edff7ac806",
+      "replacement": "  'format': z.enum(['mp4','mov']),\n"
+    },
+    {
+      "start": 166247,
+      "end": 166501,
+      "beforeSha256": "68aa19c25579ebbbe08534d3c973a192ee008b567a1b8c8c0e5af960e04a018a",
+      "replacement": "  'kind': z.union([z.literal(\"audio\"), z.literal(\"image\"), z.literal(\"video\")]),\n  'role': z.enum(['first_frame','last_frame','reference_image','reference_video','reference_audio']).optional(),\n"
+    },
+    {
+      "start": 167268,
+      "end": 167294,
+      "beforeSha256": "2327474919f9aa87ab1b9d47e565827d5e34f50c95b6b77a35f293c32cfd2504",
+      "replacement": "  'maxLines': z.number().int().min(1).max(8),\n"
+    },
+    {
+      "start": 167958,
+      "end": 167984,
+      "beforeSha256": "2327474919f9aa87ab1b9d47e565827d5e34f50c95b6b77a35f293c32cfd2504",
+      "replacement": "  'maxLines': z.number().int().min(1).max(8),\n"
+    },
+    {
+      "start": 168628,
+      "end": 168654,
+      "beforeSha256": "2327474919f9aa87ab1b9d47e565827d5e34f50c95b6b77a35f293c32cfd2504",
+      "replacement": "  'maxLines': z.number().int().min(1).max(8),\n"
+    },
+    {
+      "start": 169297,
+      "end": 169323,
+      "beforeSha256": "2327474919f9aa87ab1b9d47e565827d5e34f50c95b6b77a35f293c32cfd2504",
+      "replacement": "  'maxLines': z.number().int().min(1).max(8),\n"
+    },
+    {
+      "start": 169966,
+      "end": 169992,
+      "beforeSha256": "2327474919f9aa87ab1b9d47e565827d5e34f50c95b6b77a35f293c32cfd2504",
+      "replacement": "  'maxLines': z.number().int().min(1).max(8),\n"
+    },
+    {
+      "start": 170635,
+      "end": 170661,
+      "beforeSha256": "2327474919f9aa87ab1b9d47e565827d5e34f50c95b6b77a35f293c32cfd2504",
+      "replacement": "  'maxLines': z.number().int().min(1).max(8),\n"
+    },
+    {
+      "start": 176354,
+      "end": 176380,
+      "beforeSha256": "2327474919f9aa87ab1b9d47e565827d5e34f50c95b6b77a35f293c32cfd2504",
+      "replacement": "  'maxLines': z.number().int().min(1).max(8),\n"
+    },
+    {
+      "start": 178354,
+      "end": 179182,
+      "beforeSha256": "7732bb51aca9f0d2de942716b87fe2911c5ae3d11d4641bdffc9b4ab1260ea73",
+      "replacement": "  'speed': z.number().min(.25).max(4).optional(),\n  'outputEncoding': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['codec','bitDepth','videoBitrateBps','maxFileBytes','audioCodec'].includes(k))).pipe(z.strictObject({codec:z.enum(['h264','hevc','source-copy']),bitDepth:z.union([z.literal(8),z.literal(10)]).optional(),videoBitrateBps:z.number().int().min(100000).max(200000000).optional(),maxFileBytes:z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),audioCodec:z.enum(['aac','source-pcm']).optional()}).refine(r=>r.codec!=='h264'||r.bitDepth===undefined||r.bitDepth===8).refine(r=>r.maxFileBytes===undefined||r.videoBitrateBps===undefined).refine(r=>r.codec!=='source-copy'||r.bitDepth===undefined&&r.videoBitrateBps===undefined&&r.maxFileBytes===undefined&&(r.audioCodec===undefined||r.audioCodec==='source-pcm'))).optional(),\n  'selection': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['mode','ranges'].includes(k))&&Array.isArray(r.ranges)&&r.ranges.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>['startSeconds','endSeconds'].includes(k)))).pipe(z.strictObject({mode:z.enum(['keep','remove','keep-words']),ranges:z.array(z.strictObject({startSeconds:z.number().min(0).max(Number.MAX_SAFE_INTEGER),endSeconds:z.number().gt(0).max(Number.MAX_SAFE_INTEGER)})).min(1).max(10000)}).refine(r=>r.ranges.every((x,i)=>x.endSeconds>x.startSeconds&&(i===0||x.startSeconds>=r.ranges[i-1].endSeconds)))).optional(),\n  'crop': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['x','y','width','height'].includes(k))).pipe(z.strictObject({x:z.number().min(0).max(1),y:z.number().min(0).max(1),width:z.number().gt(0).max(1),height:z.number().gt(0).max(1)}).refine(r=>r.x+r.width<=1&&r.y+r.height<=1)).optional(),\n  'outputSize': z.strictObject({width:z.number().int().min(160).max(4096).multipleOf(2),height:z.number().int().min(120).max(4096).multipleOf(2)}).optional(),\n"
+    },
+    {
+      "start": 179797,
+      "end": 179946,
+      "beforeSha256": "a620eba6f3d9e551b767e1c1679a186d3069662e14e540f218c550dfb9fabf7e",
+      "replacement": ""
+    },
+    {
+      "start": 180176,
+      "end": 180176,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'loudness': z.object({\n  'enabled': z.boolean(),\n  'integratedLufs': z.number(),\n  'truePeakDbtp': z.number(),\n  'lra': z.number(),\n}).optional(),\n"
+    },
+    {
+      "start": 180195,
+      "end": 180610,
+      "beforeSha256": "4b8698c2f6242ef1230da3df99250e12a78fa4eec73e0a2fe3c32d4aa645fcd2",
+      "replacement": ""
+    },
+    {
+      "start": 180999,
+      "end": 180999,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'presentation': z.strictObject({modelSubtitles:z.boolean().optional(),titleCards:z.boolean().optional(),localSubtitles:z.boolean().optional(),localCover:z.boolean().optional()}).optional(),\n  'taskType': z.enum(['auto','reference','edit','extend']).optional(),\n  'watermark': z.boolean().optional(),\n  'returnLastFrame': z.boolean().optional(),\n"
+    },
+    {
+      "start": 181056,
+      "end": 181115,
+      "beforeSha256": "852773b2ecea2697fd7f7d7b9c3431acb81705631c94fc21dcdaf6edff7ac806",
+      "replacement": "  'format': z.enum(['mp4','mov']),\n"
+    },
+    {
+      "start": 181265,
+      "end": 181519,
+      "beforeSha256": "68aa19c25579ebbbe08534d3c973a192ee008b567a1b8c8c0e5af960e04a018a",
+      "replacement": "  'kind': z.union([z.literal(\"audio\"), z.literal(\"image\"), z.literal(\"video\")]),\n  'role': z.enum(['first_frame','last_frame','reference_image','reference_video','reference_audio']).optional(),\n"
+    },
+    {
+      "start": 181921,
+      "end": 181921,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'singleFinal': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n  'integratedSubtitle': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n  'reeditSource': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n"
+    },
+    {
+      "start": 182150,
+      "end": 182150,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'encoding': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n"
+    },
+    {
+      "start": 182467,
+      "end": 182616,
+      "beforeSha256": "a620eba6f3d9e551b767e1c1679a186d3069662e14e540f218c550dfb9fabf7e",
+      "replacement": ""
+    },
+    {
+      "start": 182895,
+      "end": 182895,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'loudness': z.object({\n  'enabled': z.boolean(),\n  'integratedLufs': z.number(),\n  'truePeakDbtp': z.number(),\n  'lra': z.number(),\n}).optional(),\n"
+    },
+    {
+      "start": 183318,
+      "end": 184146,
+      "beforeSha256": "7732bb51aca9f0d2de942716b87fe2911c5ae3d11d4641bdffc9b4ab1260ea73",
+      "replacement": "  'speed': z.number().min(.25).max(4).optional(),\n  'outputEncoding': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['codec','bitDepth','videoBitrateBps','maxFileBytes','audioCodec'].includes(k))).pipe(z.strictObject({codec:z.enum(['h264','hevc','source-copy']),bitDepth:z.union([z.literal(8),z.literal(10)]).optional(),videoBitrateBps:z.number().int().min(100000).max(200000000).optional(),maxFileBytes:z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),audioCodec:z.enum(['aac','source-pcm']).optional()}).refine(r=>r.codec!=='h264'||r.bitDepth===undefined||r.bitDepth===8).refine(r=>r.maxFileBytes===undefined||r.videoBitrateBps===undefined).refine(r=>r.codec!=='source-copy'||r.bitDepth===undefined&&r.videoBitrateBps===undefined&&r.maxFileBytes===undefined&&(r.audioCodec===undefined||r.audioCodec==='source-pcm'))).optional(),\n  'selection': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['mode','ranges'].includes(k))&&Array.isArray(r.ranges)&&r.ranges.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>['startSeconds','endSeconds'].includes(k)))).pipe(z.strictObject({mode:z.enum(['keep','remove','keep-words']),ranges:z.array(z.strictObject({startSeconds:z.number().min(0).max(Number.MAX_SAFE_INTEGER),endSeconds:z.number().gt(0).max(Number.MAX_SAFE_INTEGER)})).min(1).max(10000)}).refine(r=>r.ranges.every((x,i)=>x.endSeconds>x.startSeconds&&(i===0||x.startSeconds>=r.ranges[i-1].endSeconds)))).optional(),\n  'crop': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['x','y','width','height'].includes(k))).pipe(z.strictObject({x:z.number().min(0).max(1),y:z.number().min(0).max(1),width:z.number().gt(0).max(1),height:z.number().gt(0).max(1)}).refine(r=>r.x+r.width<=1&&r.y+r.height<=1)).optional(),\n  'outputSize': z.strictObject({width:z.number().int().min(160).max(4096).multipleOf(2),height:z.number().int().min(120).max(4096).multipleOf(2)}).optional(),\n"
+    },
+    {
+      "start": 187873,
+      "end": 187922,
+      "beforeSha256": "f320524032e5f7a7b8a237c0bf40b027e8da29cf68d273a132145fc4e9f5f18d",
+      "replacement": ""
+    },
+    {
+      "start": 188166,
+      "end": 188166,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'renderGraphVersion': z.literal(1).optional(),\n"
+    },
+    {
+      "start": 188516,
+      "end": 188565,
+      "beforeSha256": "f320524032e5f7a7b8a237c0bf40b027e8da29cf68d273a132145fc4e9f5f18d",
+      "replacement": ""
+    },
+    {
+      "start": 188809,
+      "end": 188809,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'renderGraphVersion': z.literal(1).optional(),\n"
+    },
+    {
+      "start": 189812,
+      "end": 191142,
+      "beforeSha256": "68e9075e56a92ab5a1827d88a92efdeda2e3c5cbc372b951a4dc50cbd7b59e9a",
+      "replacement": ""
+    },
+    {
+      "start": 191381,
+      "end": 191381,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'singleFinal': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n  'integratedSubtitle': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n  'reeditSource': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n"
+    },
+    {
+      "start": 191610,
+      "end": 191610,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'encoding': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n"
+    },
+    {
+      "start": 191927,
+      "end": 192076,
+      "beforeSha256": "a620eba6f3d9e551b767e1c1679a186d3069662e14e540f218c550dfb9fabf7e",
+      "replacement": ""
+    },
+    {
+      "start": 192355,
+      "end": 192355,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'loudness': z.object({\n  'enabled': z.boolean(),\n  'integratedLufs': z.number(),\n  'truePeakDbtp': z.number(),\n  'lra': z.number(),\n}).optional(),\n"
+    },
+    {
+      "start": 192778,
+      "end": 193606,
+      "beforeSha256": "7732bb51aca9f0d2de942716b87fe2911c5ae3d11d4641bdffc9b4ab1260ea73",
+      "replacement": "  'speed': z.number().min(.25).max(4).optional(),\n  'outputEncoding': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['codec','bitDepth','videoBitrateBps','maxFileBytes','audioCodec'].includes(k))).pipe(z.strictObject({codec:z.enum(['h264','hevc','source-copy']),bitDepth:z.union([z.literal(8),z.literal(10)]).optional(),videoBitrateBps:z.number().int().min(100000).max(200000000).optional(),maxFileBytes:z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),audioCodec:z.enum(['aac','source-pcm']).optional()}).refine(r=>r.codec!=='h264'||r.bitDepth===undefined||r.bitDepth===8).refine(r=>r.maxFileBytes===undefined||r.videoBitrateBps===undefined).refine(r=>r.codec!=='source-copy'||r.bitDepth===undefined&&r.videoBitrateBps===undefined&&r.maxFileBytes===undefined&&(r.audioCodec===undefined||r.audioCodec==='source-pcm'))).optional(),\n  'selection': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['mode','ranges'].includes(k))&&Array.isArray(r.ranges)&&r.ranges.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>['startSeconds','endSeconds'].includes(k)))).pipe(z.strictObject({mode:z.enum(['keep','remove','keep-words']),ranges:z.array(z.strictObject({startSeconds:z.number().min(0).max(Number.MAX_SAFE_INTEGER),endSeconds:z.number().gt(0).max(Number.MAX_SAFE_INTEGER)})).min(1).max(10000)}).refine(r=>r.ranges.every((x,i)=>x.endSeconds>x.startSeconds&&(i===0||x.startSeconds>=r.ranges[i-1].endSeconds)))).optional(),\n  'crop': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['x','y','width','height'].includes(k))).pipe(z.strictObject({x:z.number().min(0).max(1),y:z.number().min(0).max(1),width:z.number().gt(0).max(1),height:z.number().gt(0).max(1)}).refine(r=>r.x+r.width<=1&&r.y+r.height<=1)).optional(),\n  'outputSize': z.strictObject({width:z.number().int().min(160).max(4096).multipleOf(2),height:z.number().int().min(120).max(4096).multipleOf(2)}).optional(),\n"
+    },
+    {
+      "start": 199395,
+      "end": 199444,
+      "beforeSha256": "f320524032e5f7a7b8a237c0bf40b027e8da29cf68d273a132145fc4e9f5f18d",
+      "replacement": ""
+    },
+    {
+      "start": 199688,
+      "end": 199688,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'renderGraphVersion': z.literal(1).optional(),\n"
+    },
+    {
+      "start": 200038,
+      "end": 200087,
+      "beforeSha256": "f320524032e5f7a7b8a237c0bf40b027e8da29cf68d273a132145fc4e9f5f18d",
+      "replacement": ""
+    },
+    {
+      "start": 200331,
+      "end": 200331,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'renderGraphVersion': z.literal(1).optional(),\n"
+    },
+    {
+      "start": 201402,
+      "end": 201483,
+      "beforeSha256": "40567ab6c2f7d067be6639049afae8e0656530579a9d349483ebf456659799eb",
+      "replacement": "  'kind': z.union([z.literal(\"audio\"), z.literal(\"image\"), z.literal(\"video\")]),\n"
+    },
+    {
+      "start": 201833,
+      "end": 201914,
+      "beforeSha256": "40567ab6c2f7d067be6639049afae8e0656530579a9d349483ebf456659799eb",
+      "replacement": "  'kind': z.union([z.literal(\"audio\"), z.literal(\"image\"), z.literal(\"video\")]),\n"
+    },
+    {
+      "start": 203339,
+      "end": 203365,
+      "beforeSha256": "2327474919f9aa87ab1b9d47e565827d5e34f50c95b6b77a35f293c32cfd2504",
+      "replacement": "  'maxLines': z.number().int().min(1).max(8),\n"
+    },
+    {
+      "start": 205339,
+      "end": 206167,
+      "beforeSha256": "7732bb51aca9f0d2de942716b87fe2911c5ae3d11d4641bdffc9b4ab1260ea73",
+      "replacement": "  'speed': z.number().min(.25).max(4).optional(),\n  'outputEncoding': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['codec','bitDepth','videoBitrateBps','maxFileBytes','audioCodec'].includes(k))).pipe(z.strictObject({codec:z.enum(['h264','hevc','source-copy']),bitDepth:z.union([z.literal(8),z.literal(10)]).optional(),videoBitrateBps:z.number().int().min(100000).max(200000000).optional(),maxFileBytes:z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),audioCodec:z.enum(['aac','source-pcm']).optional()}).refine(r=>r.codec!=='h264'||r.bitDepth===undefined||r.bitDepth===8).refine(r=>r.maxFileBytes===undefined||r.videoBitrateBps===undefined).refine(r=>r.codec!=='source-copy'||r.bitDepth===undefined&&r.videoBitrateBps===undefined&&r.maxFileBytes===undefined&&(r.audioCodec===undefined||r.audioCodec==='source-pcm'))).optional(),\n  'selection': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['mode','ranges'].includes(k))&&Array.isArray(r.ranges)&&r.ranges.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>['startSeconds','endSeconds'].includes(k)))).pipe(z.strictObject({mode:z.enum(['keep','remove','keep-words']),ranges:z.array(z.strictObject({startSeconds:z.number().min(0).max(Number.MAX_SAFE_INTEGER),endSeconds:z.number().gt(0).max(Number.MAX_SAFE_INTEGER)})).min(1).max(10000)}).refine(r=>r.ranges.every((x,i)=>x.endSeconds>x.startSeconds&&(i===0||x.startSeconds>=r.ranges[i-1].endSeconds)))).optional(),\n  'crop': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['x','y','width','height'].includes(k))).pipe(z.strictObject({x:z.number().min(0).max(1),y:z.number().min(0).max(1),width:z.number().gt(0).max(1),height:z.number().gt(0).max(1)}).refine(r=>r.x+r.width<=1&&r.y+r.height<=1)).optional(),\n  'outputSize': z.strictObject({width:z.number().int().min(160).max(4096).multipleOf(2),height:z.number().int().min(120).max(4096).multipleOf(2)}).optional(),\n"
+    },
+    {
+      "start": 206782,
+      "end": 206931,
+      "beforeSha256": "a620eba6f3d9e551b767e1c1679a186d3069662e14e540f218c550dfb9fabf7e",
+      "replacement": ""
+    },
+    {
+      "start": 207161,
+      "end": 207161,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'loudness': z.object({\n  'enabled': z.boolean(),\n  'integratedLufs': z.number(),\n  'truePeakDbtp': z.number(),\n  'lra': z.number(),\n}).optional(),\n"
+    },
+    {
+      "start": 207180,
+      "end": 207595,
+      "beforeSha256": "4b8698c2f6242ef1230da3df99250e12a78fa4eec73e0a2fe3c32d4aa645fcd2",
+      "replacement": ""
+    },
+    {
+      "start": 207984,
+      "end": 207984,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'presentation': z.strictObject({modelSubtitles:z.boolean().optional(),titleCards:z.boolean().optional(),localSubtitles:z.boolean().optional(),localCover:z.boolean().optional()}).optional(),\n  'taskType': z.enum(['auto','reference','edit','extend']).optional(),\n  'watermark': z.boolean().optional(),\n  'returnLastFrame': z.boolean().optional(),\n"
+    },
+    {
+      "start": 208041,
+      "end": 208100,
+      "beforeSha256": "852773b2ecea2697fd7f7d7b9c3431acb81705631c94fc21dcdaf6edff7ac806",
+      "replacement": "  'format': z.enum(['mp4','mov']),\n"
+    },
+    {
+      "start": 208250,
+      "end": 208504,
+      "beforeSha256": "68aa19c25579ebbbe08534d3c973a192ee008b567a1b8c8c0e5af960e04a018a",
+      "replacement": "  'kind': z.union([z.literal(\"audio\"), z.literal(\"image\"), z.literal(\"video\")]),\n  'role': z.enum(['first_frame','last_frame','reference_image','reference_video','reference_audio']).optional(),\n"
+    },
+    {
+      "start": 208906,
+      "end": 208906,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'singleFinal': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n  'integratedSubtitle': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n  'reeditSource': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n"
+    },
+    {
+      "start": 209135,
+      "end": 209135,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'encoding': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n"
+    },
+    {
+      "start": 209452,
+      "end": 209601,
+      "beforeSha256": "a620eba6f3d9e551b767e1c1679a186d3069662e14e540f218c550dfb9fabf7e",
+      "replacement": ""
+    },
+    {
+      "start": 209880,
+      "end": 209880,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'loudness': z.object({\n  'enabled': z.boolean(),\n  'integratedLufs': z.number(),\n  'truePeakDbtp': z.number(),\n  'lra': z.number(),\n}).optional(),\n"
+    },
+    {
+      "start": 210303,
+      "end": 211131,
+      "beforeSha256": "7732bb51aca9f0d2de942716b87fe2911c5ae3d11d4641bdffc9b4ab1260ea73",
+      "replacement": "  'speed': z.number().min(.25).max(4).optional(),\n  'outputEncoding': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['codec','bitDepth','videoBitrateBps','maxFileBytes','audioCodec'].includes(k))).pipe(z.strictObject({codec:z.enum(['h264','hevc','source-copy']),bitDepth:z.union([z.literal(8),z.literal(10)]).optional(),videoBitrateBps:z.number().int().min(100000).max(200000000).optional(),maxFileBytes:z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),audioCodec:z.enum(['aac','source-pcm']).optional()}).refine(r=>r.codec!=='h264'||r.bitDepth===undefined||r.bitDepth===8).refine(r=>r.maxFileBytes===undefined||r.videoBitrateBps===undefined).refine(r=>r.codec!=='source-copy'||r.bitDepth===undefined&&r.videoBitrateBps===undefined&&r.maxFileBytes===undefined&&(r.audioCodec===undefined||r.audioCodec==='source-pcm'))).optional(),\n  'selection': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['mode','ranges'].includes(k))&&Array.isArray(r.ranges)&&r.ranges.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>['startSeconds','endSeconds'].includes(k)))).pipe(z.strictObject({mode:z.enum(['keep','remove','keep-words']),ranges:z.array(z.strictObject({startSeconds:z.number().min(0).max(Number.MAX_SAFE_INTEGER),endSeconds:z.number().gt(0).max(Number.MAX_SAFE_INTEGER)})).min(1).max(10000)}).refine(r=>r.ranges.every((x,i)=>x.endSeconds>x.startSeconds&&(i===0||x.startSeconds>=r.ranges[i-1].endSeconds)))).optional(),\n  'crop': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['x','y','width','height'].includes(k))).pipe(z.strictObject({x:z.number().min(0).max(1),y:z.number().min(0).max(1),width:z.number().gt(0).max(1),height:z.number().gt(0).max(1)}).refine(r=>r.x+r.width<=1&&r.y+r.height<=1)).optional(),\n  'outputSize': z.strictObject({width:z.number().int().min(160).max(4096).multipleOf(2),height:z.number().int().min(120).max(4096).multipleOf(2)}).optional(),\n"
+    },
+    {
+      "start": 214858,
+      "end": 214907,
+      "beforeSha256": "f320524032e5f7a7b8a237c0bf40b027e8da29cf68d273a132145fc4e9f5f18d",
+      "replacement": ""
+    },
+    {
+      "start": 215151,
+      "end": 215151,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'renderGraphVersion': z.literal(1).optional(),\n"
+    },
+    {
+      "start": 215501,
+      "end": 215550,
+      "beforeSha256": "f320524032e5f7a7b8a237c0bf40b027e8da29cf68d273a132145fc4e9f5f18d",
+      "replacement": ""
+    },
+    {
+      "start": 215794,
+      "end": 215794,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'renderGraphVersion': z.literal(1).optional(),\n"
+    },
+    {
+      "start": 218451,
+      "end": 218518,
+      "beforeSha256": "a374bae1f1e1f0f9afff1cacfc62b57de6169467702946b9f67b51001910c5e2",
+      "replacement": "  'state': z.union([z.literal(\"complete\"), z.literal(\"unknown\")]),\n"
+    },
+    {
+      "start": 218595,
+      "end": 218662,
+      "beforeSha256": "a374bae1f1e1f0f9afff1cacfc62b57de6169467702946b9f67b51001910c5e2",
+      "replacement": "  'state': z.union([z.literal(\"complete\"), z.literal(\"unknown\")]),\n"
+    },
+    {
+      "start": 218831,
+      "end": 219246,
+      "beforeSha256": "4b8698c2f6242ef1230da3df99250e12a78fa4eec73e0a2fe3c32d4aa645fcd2",
+      "replacement": ""
+    },
+    {
+      "start": 219635,
+      "end": 219635,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'presentation': z.strictObject({modelSubtitles:z.boolean().optional(),titleCards:z.boolean().optional(),localSubtitles:z.boolean().optional(),localCover:z.boolean().optional()}).optional(),\n  'taskType': z.enum(['auto','reference','edit','extend']).optional(),\n  'watermark': z.boolean().optional(),\n  'returnLastFrame': z.boolean().optional(),\n"
+    },
+    {
+      "start": 219692,
+      "end": 219751,
+      "beforeSha256": "852773b2ecea2697fd7f7d7b9c3431acb81705631c94fc21dcdaf6edff7ac806",
+      "replacement": "  'format': z.enum(['mp4','mov']),\n"
+    },
+    {
+      "start": 219901,
+      "end": 220155,
+      "beforeSha256": "68aa19c25579ebbbe08534d3c973a192ee008b567a1b8c8c0e5af960e04a018a",
+      "replacement": "  'kind': z.union([z.literal(\"audio\"), z.literal(\"image\"), z.literal(\"video\")]),\n  'role': z.enum(['first_frame','last_frame','reference_image','reference_video','reference_audio']).optional(),\n"
+    },
+    {
+      "start": 223095,
+      "end": 223121,
+      "beforeSha256": "2327474919f9aa87ab1b9d47e565827d5e34f50c95b6b77a35f293c32cfd2504",
+      "replacement": "  'maxLines': z.number().int().min(1).max(8),\n"
+    },
+    {
+      "start": 225095,
+      "end": 225923,
+      "beforeSha256": "7732bb51aca9f0d2de942716b87fe2911c5ae3d11d4641bdffc9b4ab1260ea73",
+      "replacement": "  'speed': z.number().min(.25).max(4).optional(),\n  'outputEncoding': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['codec','bitDepth','videoBitrateBps','maxFileBytes','audioCodec'].includes(k))).pipe(z.strictObject({codec:z.enum(['h264','hevc','source-copy']),bitDepth:z.union([z.literal(8),z.literal(10)]).optional(),videoBitrateBps:z.number().int().min(100000).max(200000000).optional(),maxFileBytes:z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),audioCodec:z.enum(['aac','source-pcm']).optional()}).refine(r=>r.codec!=='h264'||r.bitDepth===undefined||r.bitDepth===8).refine(r=>r.maxFileBytes===undefined||r.videoBitrateBps===undefined).refine(r=>r.codec!=='source-copy'||r.bitDepth===undefined&&r.videoBitrateBps===undefined&&r.maxFileBytes===undefined&&(r.audioCodec===undefined||r.audioCodec==='source-pcm'))).optional(),\n  'selection': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['mode','ranges'].includes(k))&&Array.isArray(r.ranges)&&r.ranges.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>['startSeconds','endSeconds'].includes(k)))).pipe(z.strictObject({mode:z.enum(['keep','remove','keep-words']),ranges:z.array(z.strictObject({startSeconds:z.number().min(0).max(Number.MAX_SAFE_INTEGER),endSeconds:z.number().gt(0).max(Number.MAX_SAFE_INTEGER)})).min(1).max(10000)}).refine(r=>r.ranges.every((x,i)=>x.endSeconds>x.startSeconds&&(i===0||x.startSeconds>=r.ranges[i-1].endSeconds)))).optional(),\n  'crop': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['x','y','width','height'].includes(k))).pipe(z.strictObject({x:z.number().min(0).max(1),y:z.number().min(0).max(1),width:z.number().gt(0).max(1),height:z.number().gt(0).max(1)}).refine(r=>r.x+r.width<=1&&r.y+r.height<=1)).optional(),\n  'outputSize': z.strictObject({width:z.number().int().min(160).max(4096).multipleOf(2),height:z.number().int().min(120).max(4096).multipleOf(2)}).optional(),\n"
+    },
+    {
+      "start": 226538,
+      "end": 226687,
+      "beforeSha256": "a620eba6f3d9e551b767e1c1679a186d3069662e14e540f218c550dfb9fabf7e",
+      "replacement": ""
+    },
+    {
+      "start": 226917,
+      "end": 226917,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'loudness': z.object({\n  'enabled': z.boolean(),\n  'integratedLufs': z.number(),\n  'truePeakDbtp': z.number(),\n  'lra': z.number(),\n}).optional(),\n"
+    },
+    {
+      "start": 226936,
+      "end": 227351,
+      "beforeSha256": "4b8698c2f6242ef1230da3df99250e12a78fa4eec73e0a2fe3c32d4aa645fcd2",
+      "replacement": ""
+    },
+    {
+      "start": 227740,
+      "end": 227740,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'presentation': z.strictObject({modelSubtitles:z.boolean().optional(),titleCards:z.boolean().optional(),localSubtitles:z.boolean().optional(),localCover:z.boolean().optional()}).optional(),\n  'taskType': z.enum(['auto','reference','edit','extend']).optional(),\n  'watermark': z.boolean().optional(),\n  'returnLastFrame': z.boolean().optional(),\n"
+    },
+    {
+      "start": 227797,
+      "end": 227856,
+      "beforeSha256": "852773b2ecea2697fd7f7d7b9c3431acb81705631c94fc21dcdaf6edff7ac806",
+      "replacement": "  'format': z.enum(['mp4','mov']),\n"
+    },
+    {
+      "start": 228006,
+      "end": 228260,
+      "beforeSha256": "68aa19c25579ebbbe08534d3c973a192ee008b567a1b8c8c0e5af960e04a018a",
+      "replacement": "  'kind': z.union([z.literal(\"audio\"), z.literal(\"image\"), z.literal(\"video\")]),\n  'role': z.enum(['first_frame','last_frame','reference_image','reference_video','reference_audio']).optional(),\n"
+    },
+    {
+      "start": 228662,
+      "end": 228662,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'singleFinal': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n  'integratedSubtitle': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n  'reeditSource': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n"
+    },
+    {
+      "start": 228891,
+      "end": 228891,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'encoding': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n"
+    },
+    {
+      "start": 229208,
+      "end": 229357,
+      "beforeSha256": "a620eba6f3d9e551b767e1c1679a186d3069662e14e540f218c550dfb9fabf7e",
+      "replacement": ""
+    },
+    {
+      "start": 229636,
+      "end": 229636,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'loudness': z.object({\n  'enabled': z.boolean(),\n  'integratedLufs': z.number(),\n  'truePeakDbtp': z.number(),\n  'lra': z.number(),\n}).optional(),\n"
+    },
+    {
+      "start": 230059,
+      "end": 230887,
+      "beforeSha256": "7732bb51aca9f0d2de942716b87fe2911c5ae3d11d4641bdffc9b4ab1260ea73",
+      "replacement": "  'speed': z.number().min(.25).max(4).optional(),\n  'outputEncoding': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['codec','bitDepth','videoBitrateBps','maxFileBytes','audioCodec'].includes(k))).pipe(z.strictObject({codec:z.enum(['h264','hevc','source-copy']),bitDepth:z.union([z.literal(8),z.literal(10)]).optional(),videoBitrateBps:z.number().int().min(100000).max(200000000).optional(),maxFileBytes:z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),audioCodec:z.enum(['aac','source-pcm']).optional()}).refine(r=>r.codec!=='h264'||r.bitDepth===undefined||r.bitDepth===8).refine(r=>r.maxFileBytes===undefined||r.videoBitrateBps===undefined).refine(r=>r.codec!=='source-copy'||r.bitDepth===undefined&&r.videoBitrateBps===undefined&&r.maxFileBytes===undefined&&(r.audioCodec===undefined||r.audioCodec==='source-pcm'))).optional(),\n  'selection': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['mode','ranges'].includes(k))&&Array.isArray(r.ranges)&&r.ranges.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>['startSeconds','endSeconds'].includes(k)))).pipe(z.strictObject({mode:z.enum(['keep','remove','keep-words']),ranges:z.array(z.strictObject({startSeconds:z.number().min(0).max(Number.MAX_SAFE_INTEGER),endSeconds:z.number().gt(0).max(Number.MAX_SAFE_INTEGER)})).min(1).max(10000)}).refine(r=>r.ranges.every((x,i)=>x.endSeconds>x.startSeconds&&(i===0||x.startSeconds>=r.ranges[i-1].endSeconds)))).optional(),\n  'crop': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['x','y','width','height'].includes(k))).pipe(z.strictObject({x:z.number().min(0).max(1),y:z.number().min(0).max(1),width:z.number().gt(0).max(1),height:z.number().gt(0).max(1)}).refine(r=>r.x+r.width<=1&&r.y+r.height<=1)).optional(),\n  'outputSize': z.strictObject({width:z.number().int().min(160).max(4096).multipleOf(2),height:z.number().int().min(120).max(4096).multipleOf(2)}).optional(),\n"
+    },
+    {
+      "start": 234614,
+      "end": 234663,
+      "beforeSha256": "f320524032e5f7a7b8a237c0bf40b027e8da29cf68d273a132145fc4e9f5f18d",
+      "replacement": ""
+    },
+    {
+      "start": 234907,
+      "end": 234907,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'renderGraphVersion': z.literal(1).optional(),\n"
+    },
+    {
+      "start": 235257,
+      "end": 235306,
+      "beforeSha256": "f320524032e5f7a7b8a237c0bf40b027e8da29cf68d273a132145fc4e9f5f18d",
+      "replacement": ""
+    },
+    {
+      "start": 235550,
+      "end": 235550,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'renderGraphVersion': z.literal(1).optional(),\n"
+    },
+    {
+      "start": 236416,
+      "end": 237062,
+      "beforeSha256": "0b2703924d842e56b3c7ae8fa07682251e27fd81dd0403f9106550ede021ea69",
+      "replacement": "  'action': z.union([z.literal('readIdentity'),z.literal('readGenerationConcurrency'), z.literal('saveGenerationConcurrency'), z.literal('readCostPolicy'), z.literal('saveCostPolicy'), z.literal(\"readPreparation\"), z.literal(\"retryPreparation\"), z.literal(\"cancelPreparation\"), z.literal(\"read\"), z.literal(\"ensureTask\"), z.literal(\"openDraft\"), z.literal(\"preview\"), z.literal(\"patchDraft\"), z.literal(\"resetDraft\"), z.literal(\"copyStyle\"), z.literal(\"saveDefault\"), z.literal(\"applyTask\"), z.literal(\"render\"), z.literal(\"artifact\"), z.literal(\"bindSource\"), z.literal(\"bindAudioSource\"), z.literal(\"inspectPlan\"), z.literal(\"bindContext\")]),\n"
+    },
+    {
+      "start": 237084,
+      "end": 237353,
+      "beforeSha256": "1be9ffbc25cd0bf9be89ee8dee75d3c9858edf03883a1d410238e7f31ec223d5",
+      "replacement": ""
+    },
+    {
+      "start": 237560,
+      "end": 238634,
+      "beforeSha256": "77d8a7ec4f098cb918f9beb954b0015289694e014d314b1e95436e3cfc0a71dd",
+      "replacement": "    'failureField': z.enum([\"container.start_time\",\"video.start_time\",\"video.start_pts\",\"video.time_base\",\"audio.start_time\",\"audio.start_pts\",\"audio.time_base\",\"video.geometry\",\"video.first_pts\",\"video.timestamps\",\"probe.exitCode\",\"pcm.exitCode\",\"encode.exitCode\",\"video.duration\",\"video.frames\",\"audio.decoded_bytes\",\"file.bytes\"]).optional(),\n    'resourceFacts': z.strictObject({actualBytes:z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),maxBytes:z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),durationMilliseconds:z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),maxDurationMilliseconds:z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),frameCount:z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),maxFrames:z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),decodedAudioBytes:z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),maxDecodedAudioBytes:z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional()}).optional(),\n    'clockFacts': z.object({\n      'containerStartTime': z.union([z.literal(null), z.number().int().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER), z.string().regex(/^-?[0-9]{1,18}(?:\\.[0-9]{1,18}|\\/[0-9]{1,18})?$/)]).optional(),\n      'videoStartTime': z.union([z.literal(null), z.number().int().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER), z.string().regex(/^-?[0-9]{1,18}(?:\\.[0-9]{1,18}|\\/[0-9]{1,18})?$/)]).optional(),\n      'videoStartPts': z.union([z.literal(null), z.number().int().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER), z.string().regex(/^-?[0-9]{1,18}(?:\\.[0-9]{1,18}|\\/[0-9]{1,18})?$/)]).optional(),\n      'videoTimeBase': z.union([z.literal(null), z.number().int().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER), z.string().regex(/^-?[0-9]{1,18}(?:\\.[0-9]{1,18}|\\/[0-9]{1,18})?$/)]).optional(),\n      'audioStartTime': z.union([z.literal(null), z.number().int().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER), z.string().regex(/^-?[0-9]{1,18}(?:\\.[0-9]{1,18}|\\/[0-9]{1,18})?$/)]).optional(),\n      'audioStartPts': z.union([z.literal(null), z.number().int().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER), z.string().regex(/^-?[0-9]{1,18}(?:\\.[0-9]{1,18}|\\/[0-9]{1,18})?$/)]).optional(),\n      'audioTimeBase': z.union([z.literal(null), z.number().int().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER), z.string().regex(/^-?[0-9]{1,18}(?:\\.[0-9]{1,18}|\\/[0-9]{1,18})?$/)]).optional(),\n    }).optional(),\n  }).optional(),\n"
+    },
+    {
+      "start": 238840,
+      "end": 239668,
+      "beforeSha256": "7732bb51aca9f0d2de942716b87fe2911c5ae3d11d4641bdffc9b4ab1260ea73",
+      "replacement": "  'speed': z.number().min(.25).max(4).optional(),\n  'outputEncoding': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['codec','bitDepth','videoBitrateBps','maxFileBytes','audioCodec'].includes(k))).pipe(z.strictObject({codec:z.enum(['h264','hevc','source-copy']),bitDepth:z.union([z.literal(8),z.literal(10)]).optional(),videoBitrateBps:z.number().int().min(100000).max(200000000).optional(),maxFileBytes:z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),audioCodec:z.enum(['aac','source-pcm']).optional()}).refine(r=>r.codec!=='h264'||r.bitDepth===undefined||r.bitDepth===8).refine(r=>r.maxFileBytes===undefined||r.videoBitrateBps===undefined).refine(r=>r.codec!=='source-copy'||r.bitDepth===undefined&&r.videoBitrateBps===undefined&&r.maxFileBytes===undefined&&(r.audioCodec===undefined||r.audioCodec==='source-pcm'))).optional(),\n  'selection': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['mode','ranges'].includes(k))&&Array.isArray(r.ranges)&&r.ranges.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>['startSeconds','endSeconds'].includes(k)))).pipe(z.strictObject({mode:z.enum(['keep','remove','keep-words']),ranges:z.array(z.strictObject({startSeconds:z.number().min(0).max(Number.MAX_SAFE_INTEGER),endSeconds:z.number().gt(0).max(Number.MAX_SAFE_INTEGER)})).min(1).max(10000)}).refine(r=>r.ranges.every((x,i)=>x.endSeconds>x.startSeconds&&(i===0||x.startSeconds>=r.ranges[i-1].endSeconds)))).optional(),\n  'crop': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['x','y','width','height'].includes(k))).pipe(z.strictObject({x:z.number().min(0).max(1),y:z.number().min(0).max(1),width:z.number().gt(0).max(1),height:z.number().gt(0).max(1)}).refine(r=>r.x+r.width<=1&&r.y+r.height<=1)).optional(),\n  'outputSize': z.strictObject({width:z.number().int().min(160).max(4096).multipleOf(2),height:z.number().int().min(120).max(4096).multipleOf(2)}).optional(),\n"
+    },
+    {
+      "start": 240283,
+      "end": 240432,
+      "beforeSha256": "a620eba6f3d9e551b767e1c1679a186d3069662e14e540f218c550dfb9fabf7e",
+      "replacement": ""
+    },
+    {
+      "start": 240662,
+      "end": 240662,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'loudness': z.object({\n  'enabled': z.boolean(),\n  'integratedLufs': z.number(),\n  'truePeakDbtp': z.number(),\n  'lra': z.number(),\n}).optional(),\n"
+    },
+    {
+      "start": 240708,
+      "end": 241123,
+      "beforeSha256": "4b8698c2f6242ef1230da3df99250e12a78fa4eec73e0a2fe3c32d4aa645fcd2",
+      "replacement": ""
+    },
+    {
+      "start": 241512,
+      "end": 241512,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'presentation': z.strictObject({modelSubtitles:z.boolean().optional(),titleCards:z.boolean().optional(),localSubtitles:z.boolean().optional(),localCover:z.boolean().optional()}).optional(),\n  'taskType': z.enum(['auto','reference','edit','extend']).optional(),\n  'watermark': z.boolean().optional(),\n  'returnLastFrame': z.boolean().optional(),\n"
+    },
+    {
+      "start": 241569,
+      "end": 241628,
+      "beforeSha256": "852773b2ecea2697fd7f7d7b9c3431acb81705631c94fc21dcdaf6edff7ac806",
+      "replacement": "  'format': z.enum(['mp4','mov']),\n"
+    },
+    {
+      "start": 241778,
+      "end": 242032,
+      "beforeSha256": "68aa19c25579ebbbe08534d3c973a192ee008b567a1b8c8c0e5af960e04a018a",
+      "replacement": "  'kind': z.union([z.literal(\"audio\"), z.literal(\"image\"), z.literal(\"video\")]),\n  'role': z.enum(['first_frame','last_frame','reference_image','reference_video','reference_audio']).optional(),\n"
+    },
+    {
+      "start": 242799,
+      "end": 242825,
+      "beforeSha256": "2327474919f9aa87ab1b9d47e565827d5e34f50c95b6b77a35f293c32cfd2504",
+      "replacement": "  'maxLines': z.number().int().min(1).max(8),\n"
+    },
+    {
+      "start": 243489,
+      "end": 243515,
+      "beforeSha256": "2327474919f9aa87ab1b9d47e565827d5e34f50c95b6b77a35f293c32cfd2504",
+      "replacement": "  'maxLines': z.number().int().min(1).max(8),\n"
+    },
+    {
+      "start": 244159,
+      "end": 244185,
+      "beforeSha256": "2327474919f9aa87ab1b9d47e565827d5e34f50c95b6b77a35f293c32cfd2504",
+      "replacement": "  'maxLines': z.number().int().min(1).max(8),\n"
+    },
+    {
+      "start": 244828,
+      "end": 244854,
+      "beforeSha256": "2327474919f9aa87ab1b9d47e565827d5e34f50c95b6b77a35f293c32cfd2504",
+      "replacement": "  'maxLines': z.number().int().min(1).max(8),\n"
+    },
+    {
+      "start": 245497,
+      "end": 245523,
+      "beforeSha256": "2327474919f9aa87ab1b9d47e565827d5e34f50c95b6b77a35f293c32cfd2504",
+      "replacement": "  'maxLines': z.number().int().min(1).max(8),\n"
+    },
+    {
+      "start": 246166,
+      "end": 246192,
+      "beforeSha256": "2327474919f9aa87ab1b9d47e565827d5e34f50c95b6b77a35f293c32cfd2504",
+      "replacement": "  'maxLines': z.number().int().min(1).max(8),\n"
+    },
+    {
+      "start": 251168,
+      "end": 251194,
+      "beforeSha256": "2327474919f9aa87ab1b9d47e565827d5e34f50c95b6b77a35f293c32cfd2504",
+      "replacement": "  'maxLines': z.number().int().min(1).max(8),\n"
+    },
+    {
+      "start": 253168,
+      "end": 253996,
+      "beforeSha256": "7732bb51aca9f0d2de942716b87fe2911c5ae3d11d4641bdffc9b4ab1260ea73",
+      "replacement": "  'speed': z.number().min(.25).max(4).optional(),\n  'outputEncoding': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['codec','bitDepth','videoBitrateBps','maxFileBytes','audioCodec'].includes(k))).pipe(z.strictObject({codec:z.enum(['h264','hevc','source-copy']),bitDepth:z.union([z.literal(8),z.literal(10)]).optional(),videoBitrateBps:z.number().int().min(100000).max(200000000).optional(),maxFileBytes:z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),audioCodec:z.enum(['aac','source-pcm']).optional()}).refine(r=>r.codec!=='h264'||r.bitDepth===undefined||r.bitDepth===8).refine(r=>r.maxFileBytes===undefined||r.videoBitrateBps===undefined).refine(r=>r.codec!=='source-copy'||r.bitDepth===undefined&&r.videoBitrateBps===undefined&&r.maxFileBytes===undefined&&(r.audioCodec===undefined||r.audioCodec==='source-pcm'))).optional(),\n  'selection': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['mode','ranges'].includes(k))&&Array.isArray(r.ranges)&&r.ranges.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>['startSeconds','endSeconds'].includes(k)))).pipe(z.strictObject({mode:z.enum(['keep','remove','keep-words']),ranges:z.array(z.strictObject({startSeconds:z.number().min(0).max(Number.MAX_SAFE_INTEGER),endSeconds:z.number().gt(0).max(Number.MAX_SAFE_INTEGER)})).min(1).max(10000)}).refine(r=>r.ranges.every((x,i)=>x.endSeconds>x.startSeconds&&(i===0||x.startSeconds>=r.ranges[i-1].endSeconds)))).optional(),\n  'crop': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['x','y','width','height'].includes(k))).pipe(z.strictObject({x:z.number().min(0).max(1),y:z.number().min(0).max(1),width:z.number().gt(0).max(1),height:z.number().gt(0).max(1)}).refine(r=>r.x+r.width<=1&&r.y+r.height<=1)).optional(),\n  'outputSize': z.strictObject({width:z.number().int().min(160).max(4096).multipleOf(2),height:z.number().int().min(120).max(4096).multipleOf(2)}).optional(),\n"
+    },
+    {
+      "start": 254611,
+      "end": 254760,
+      "beforeSha256": "a620eba6f3d9e551b767e1c1679a186d3069662e14e540f218c550dfb9fabf7e",
+      "replacement": ""
+    },
+    {
+      "start": 254990,
+      "end": 254990,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'loudness': z.object({\n  'enabled': z.boolean(),\n  'integratedLufs': z.number(),\n  'truePeakDbtp': z.number(),\n  'lra': z.number(),\n}).optional(),\n"
+    },
+    {
+      "start": 255009,
+      "end": 255424,
+      "beforeSha256": "4b8698c2f6242ef1230da3df99250e12a78fa4eec73e0a2fe3c32d4aa645fcd2",
+      "replacement": ""
+    },
+    {
+      "start": 255813,
+      "end": 255813,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'presentation': z.strictObject({modelSubtitles:z.boolean().optional(),titleCards:z.boolean().optional(),localSubtitles:z.boolean().optional(),localCover:z.boolean().optional()}).optional(),\n  'taskType': z.enum(['auto','reference','edit','extend']).optional(),\n  'watermark': z.boolean().optional(),\n  'returnLastFrame': z.boolean().optional(),\n"
+    },
+    {
+      "start": 255870,
+      "end": 255929,
+      "beforeSha256": "852773b2ecea2697fd7f7d7b9c3431acb81705631c94fc21dcdaf6edff7ac806",
+      "replacement": "  'format': z.enum(['mp4','mov']),\n"
+    },
+    {
+      "start": 256079,
+      "end": 256333,
+      "beforeSha256": "68aa19c25579ebbbe08534d3c973a192ee008b567a1b8c8c0e5af960e04a018a",
+      "replacement": "  'kind': z.union([z.literal(\"audio\"), z.literal(\"image\"), z.literal(\"video\")]),\n  'role': z.enum(['first_frame','last_frame','reference_image','reference_video','reference_audio']).optional(),\n"
+    },
+    {
+      "start": 256735,
+      "end": 256735,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'singleFinal': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n  'integratedSubtitle': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n  'reeditSource': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n"
+    },
+    {
+      "start": 256964,
+      "end": 256964,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'encoding': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]).optional(),\n"
+    },
+    {
+      "start": 257281,
+      "end": 257430,
+      "beforeSha256": "a620eba6f3d9e551b767e1c1679a186d3069662e14e540f218c550dfb9fabf7e",
+      "replacement": ""
+    },
+    {
+      "start": 257709,
+      "end": 257709,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'loudness': z.object({\n  'enabled': z.boolean(),\n  'integratedLufs': z.number(),\n  'truePeakDbtp': z.number(),\n  'lra': z.number(),\n}).optional(),\n"
+    },
+    {
+      "start": 258132,
+      "end": 258960,
+      "beforeSha256": "7732bb51aca9f0d2de942716b87fe2911c5ae3d11d4641bdffc9b4ab1260ea73",
+      "replacement": "  'speed': z.number().min(.25).max(4).optional(),\n  'outputEncoding': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['codec','bitDepth','videoBitrateBps','maxFileBytes','audioCodec'].includes(k))).pipe(z.strictObject({codec:z.enum(['h264','hevc','source-copy']),bitDepth:z.union([z.literal(8),z.literal(10)]).optional(),videoBitrateBps:z.number().int().min(100000).max(200000000).optional(),maxFileBytes:z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),audioCodec:z.enum(['aac','source-pcm']).optional()}).refine(r=>r.codec!=='h264'||r.bitDepth===undefined||r.bitDepth===8).refine(r=>r.maxFileBytes===undefined||r.videoBitrateBps===undefined).refine(r=>r.codec!=='source-copy'||r.bitDepth===undefined&&r.videoBitrateBps===undefined&&r.maxFileBytes===undefined&&(r.audioCodec===undefined||r.audioCodec==='source-pcm'))).optional(),\n  'selection': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['mode','ranges'].includes(k))&&Array.isArray(r.ranges)&&r.ranges.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>['startSeconds','endSeconds'].includes(k)))).pipe(z.strictObject({mode:z.enum(['keep','remove','keep-words']),ranges:z.array(z.strictObject({startSeconds:z.number().min(0).max(Number.MAX_SAFE_INTEGER),endSeconds:z.number().gt(0).max(Number.MAX_SAFE_INTEGER)})).min(1).max(10000)}).refine(r=>r.ranges.every((x,i)=>x.endSeconds>x.startSeconds&&(i===0||x.startSeconds>=r.ranges[i-1].endSeconds)))).optional(),\n  'crop': z.custom(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['x','y','width','height'].includes(k))).pipe(z.strictObject({x:z.number().min(0).max(1),y:z.number().min(0).max(1),width:z.number().gt(0).max(1),height:z.number().gt(0).max(1)}).refine(r=>r.x+r.width<=1&&r.y+r.height<=1)).optional(),\n  'outputSize': z.strictObject({width:z.number().int().min(160).max(4096).multipleOf(2),height:z.number().int().min(120).max(4096).multipleOf(2)}).optional(),\n"
+    },
+    {
+      "start": 262687,
+      "end": 262736,
+      "beforeSha256": "f320524032e5f7a7b8a237c0bf40b027e8da29cf68d273a132145fc4e9f5f18d",
+      "replacement": ""
+    },
+    {
+      "start": 262980,
+      "end": 262980,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'renderGraphVersion': z.literal(1).optional(),\n"
+    },
+    {
+      "start": 263330,
+      "end": 263379,
+      "beforeSha256": "f320524032e5f7a7b8a237c0bf40b027e8da29cf68d273a132145fc4e9f5f18d",
+      "replacement": ""
+    },
+    {
+      "start": 263623,
+      "end": 263623,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'renderGraphVersion': z.literal(1).optional(),\n"
+    },
+    {
+      "start": 264447,
+      "end": 264580,
+      "beforeSha256": "497c56e001621017c70015ae75193d529a86473210af888e5c3a7aff4ed992c8",
+      "replacement": ""
+    },
+    {
+      "start": 264667,
+      "end": 265259,
+      "beforeSha256": "d4e92f4974ad1ccd32fe74cb00a8fe6eeb9287390b06c5a81329f4c892c2401b",
+      "replacement": "const _deepseek_ai_dsh_video_settings_videoSettings_works_parameter_0$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_works_parameter_0$schema$value ??= z.union([z.strictObject({action:z.literal('readGeneration'),ownerEpoch:z.string(),workId:z.string().min(1).max(512),version:z.number().int().min(1).max(9999),durableJobId:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/)}),z.strictObject({action:z.enum(['confirmGeneration','cancelGeneration']),ownerEpoch:z.string(),workId:z.string().min(1).max(512),version:z.number().int().min(1).max(9999),durableJobId:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/),expectedRevision:z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)}),z.object({\n"
+    },
+    {
+      "start": 266776,
+      "end": 266791,
+      "beforeSha256": "bc96a86d2dfc5d7a58d6307d2762a47d73eff413efbda26b09e3e053c194119e",
+      "replacement": "}), z.strictObject({\n"
+    },
+    {
+      "start": 266822,
+      "end": 266822,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'sort': z.enum(['newest','oldest']).optional(),\n  'traceId': z.string().regex(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/).optional(),\n"
+    },
+    {
+      "start": 266850,
+      "end": 266960,
+      "beforeSha256": "bfb15dc5cbd7f9f5713878b68d2ea0fd2eddd9e8971058639adc271a75077cb8",
+      "replacement": ""
+    },
+    {
+      "start": 267162,
+      "end": 267177,
+      "beforeSha256": "bc96a86d2dfc5d7a58d6307d2762a47d73eff413efbda26b09e3e053c194119e",
+      "replacement": "}), z.strictObject({\n"
+    },
+    {
+      "start": 267210,
+      "end": 267210,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'projection': z.enum(['basic','readiness','progress','proofreading','publishing']).optional(),\n  'proofreadOffset':z.number().int().min(0).optional(),\n  'proofreadLimit':z.number().int().min(1).max(200).optional(),\n  'traceId': z.string().regex(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/).optional(),\n"
+    },
+    {
+      "start": 267238,
+      "end": 267518,
+      "beforeSha256": "790d86c3d6189b6a3985657e62cab78fa7e547e3820b4f81f4f491727e428705",
+      "replacement": ""
+    },
+    {
+      "start": 267578,
+      "end": 267593,
+      "beforeSha256": "bc96a86d2dfc5d7a58d6307d2762a47d73eff413efbda26b09e3e053c194119e",
+      "replacement": "}), z.strictObject({\n"
+    },
+    {
+      "start": 267625,
+      "end": 267625,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'traceId': z.string().regex(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/).optional(),\n"
+    },
+    {
+      "start": 267653,
+      "end": 267689,
+      "beforeSha256": "e184686564c2eefd20c046cd78a0a38623fd30c7a369ecad6c3374f35cb0ebfb",
+      "replacement": ""
+    },
+    {
+      "start": 268148,
+      "end": 268340,
+      "beforeSha256": "6afd600b293a0e93947c1e862ba9e9d47a882ae62b9ba4f314e86e4a817fc19b",
+      "replacement": "const _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_works_result$schema$value ??= z.union([z.strictObject({ok:z.literal(true),ownerKey:z.string(),ownerEpoch:z.string(),action:z.enum(['readGeneration','confirmGeneration','cancelGeneration']),result:z.strictObject({workId:z.string().min(1).max(512),version:z.number().int().min(1).max(9999),durableJobId:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/),generation:WorkGenerationViewWire})}),z.intersection(z.object({\n"
+    },
+    {
+      "start": 268495,
+      "end": 268754,
+      "beforeSha256": "ca5d7c6aa91d8f472fc11d2b7a68e13e93e51d7bf76c538e1540a21383594403",
+      "replacement": ""
+    },
+    {
+      "start": 269106,
+      "end": 269106,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'thumbnail':z.strictObject({state:z.enum(['recorded','none','unavailable']),version:z.number().int().positive().nullable(),sha256:generationHash.optional(),downloadUrl:z.string().regex(/^\\/api\\/baishang\\/delivery-results\\/download\\/[A-Za-z0-9_-]{32,128}$/).optional()}).optional(),\n"
+    },
+    {
+      "start": 269512,
+      "end": 269705,
+      "beforeSha256": "75779b2eb4d2994474adb271d9a908ece2eb48800465397719e84d70020ef387",
+      "replacement": "  'history':z.strictObject({state:z.enum(['indexing','limited','complete']),indexedSessions:z.number().int().min(0),totalSessions:z.number().int().min(0)}).optional(),\n"
+    },
+    {
+      "start": 269884,
+      "end": 275044,
+      "beforeSha256": "61f3b2f1e3eb50d722dae2a27f5cf6b1f57263aca6694f85b4c982151bfd38a3",
+      "replacement": "  'sections': z.strictObject({basic:z.literal('ready'),readiness:z.enum(['unknown','loading','ready']),progress:z.enum(['unknown','loading','ready']),proofreading:z.enum(['unknown','loading','ready']),publishing:z.enum(['unknown','loading','ready'])}).optional(),\n"
+    },
+    {
+      "start": 275105,
+      "end": 275105,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'generation': WorkGenerationViewWire.optional(),\n"
+    },
+    {
+      "start": 276345,
+      "end": 276537,
+      "beforeSha256": "eeed1a7f5dfabfecc43a6c6095dc4fce2a05ed7683041a1ab6bf2dfcdd716942",
+      "replacement": "  'role': z.union([z.literal(\"subtitle\"), z.literal(\"cover\"), z.literal(\"audio\"), z.literal(\"video\"), z.literal(\"master\"), z.literal(\"transcript\"), z.literal(\"receipt\"), z.literal(\"other\")]),\n"
+    },
+    {
+      "start": 280439,
+      "end": 280529,
+      "beforeSha256": "6dde9c1eeb9ebaa10acdb5203270751e516dad8ec60d41f1067f2576beade4d5",
+      "replacement": "  'state': z.union([z.literal(\"unknown\"), z.literal(\"known\"), z.literal(\"unavailable\")]),\n"
+    },
+    {
+      "start": 281680,
+      "end": 281821,
+      "beforeSha256": "c6c756af7d4e01ac10e62511e695675a883870fd850974bbac4130d89950b730",
+      "replacement": "  'paging':z.strictObject({offset:z.number().int().min(0),total:z.number().int().min(0),nextOffset:z.number().int().min(0).nullable()}).optional(),\n"
+    },
+    {
+      "start": 282069,
+      "end": 282261,
+      "beforeSha256": "eeed1a7f5dfabfecc43a6c6095dc4fce2a05ed7683041a1ab6bf2dfcdd716942",
+      "replacement": "  'role': z.union([z.literal(\"subtitle\"), z.literal(\"cover\"), z.literal(\"audio\"), z.literal(\"video\"), z.literal(\"master\"), z.literal(\"transcript\"), z.literal(\"receipt\"), z.literal(\"other\")]),\n"
+    },
+    {
+      "start": 282430,
+      "end": 282622,
+      "beforeSha256": "eeed1a7f5dfabfecc43a6c6095dc4fce2a05ed7683041a1ab6bf2dfcdd716942",
+      "replacement": "  'role': z.union([z.literal(\"subtitle\"), z.literal(\"cover\"), z.literal(\"audio\"), z.literal(\"video\"), z.literal(\"master\"), z.literal(\"transcript\"), z.literal(\"receipt\"), z.literal(\"other\")]),\n"
+    },
+    {
+      "start": 282680,
+      "end": 282766,
+      "beforeSha256": "d50a4a50a92a803af7153ae5d688635d9f077b1c3c3f5ebea709e3c10a5babc6",
+      "replacement": "  'state': z.union([z.literal(\"unknown\"), z.literal(\"passed\"), z.literal(\"failed\")]),\n"
+    },
+    {
+      "start": 285509,
+      "end": 285701,
+      "beforeSha256": "eeed1a7f5dfabfecc43a6c6095dc4fce2a05ed7683041a1ab6bf2dfcdd716942",
+      "replacement": "  'role': z.union([z.literal(\"subtitle\"), z.literal(\"cover\"), z.literal(\"audio\"), z.literal(\"video\"), z.literal(\"master\"), z.literal(\"transcript\"), z.literal(\"receipt\"), z.literal(\"other\")]),\n"
+    },
+    {
+      "start": 286014,
+      "end": 286147,
+      "beforeSha256": "812c1e308a514c28046147d1d66114811e3ab9f47d941f9244dabb3721fc1a07",
+      "replacement": "  'category': z.union([z.literal(\"execution\"), z.literal(\"unknown\"), z.literal(\"environment\"), z.literal(\"regression\")]).optional(),\n"
+    },
+    {
+      "start": 286503,
+      "end": 286762,
+      "beforeSha256": "ca5d7c6aa91d8f472fc11d2b7a68e13e93e51d7bf76c538e1540a21383594403",
+      "replacement": ""
+    },
+    {
+      "start": 287114,
+      "end": 287114,
+      "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacement": "  'thumbnail':z.strictObject({state:z.enum(['recorded','none','unavailable']),version:z.number().int().positive().nullable(),sha256:generationHash.optional(),downloadUrl:z.string().regex(/^\\/api\\/baishang\\/delivery-results\\/download\\/[A-Za-z0-9_-]{32,128}$/).optional()}).optional(),\n"
+    },
+    {
+      "start": 289550,
+      "end": 294611,
+      "beforeSha256": "cef6cc49a734c7fe6add4a89e00737c0c2e0283a0ed38e8e685ddda05dcef563",
+      "replacement": ""
+    },
+    {
+      "start": 294653,
+      "end": 295024,
+      "beforeSha256": "7285aa1adedeb71d8b313354d521dc3b4da6171f3597ee0728b504af92a9e4e6",
+      "replacement": "  'action': z.union([z.literal('readGeneration'), z.literal('confirmGeneration'), z.literal('cancelGeneration'), z.literal(\"bindContext\"), z.literal(\"resumeGeneration\"), z.literal(\"readPublication\"), z.literal(\"reviseSubtitle\"), z.literal(\"repair\"), z.literal(\"sourceConversation\"), z.literal(\"list\"), z.literal(\"detail\"), z.literal(\"files\"), z.literal(\"revokeGrant\")]),\n"
+    },
+    {
+      "start": 295046,
+      "end": 295315,
+      "beforeSha256": "1be9ffbc25cd0bf9be89ee8dee75d3c9858edf03883a1d410238e7f31ec223d5",
+      "replacement": ""
+    },
+    {
+      "start": 295522,
+      "end": 296596,
+      "beforeSha256": "77d8a7ec4f098cb918f9beb954b0015289694e014d314b1e95436e3cfc0a71dd",
+      "replacement": "    'failureField': z.enum([\"container.start_time\",\"video.start_time\",\"video.start_pts\",\"video.time_base\",\"audio.start_time\",\"audio.start_pts\",\"audio.time_base\",\"video.geometry\",\"video.first_pts\",\"video.timestamps\",\"probe.exitCode\",\"pcm.exitCode\",\"encode.exitCode\",\"video.duration\",\"video.frames\",\"audio.decoded_bytes\",\"file.bytes\"]).optional(),\n    'resourceFacts': z.strictObject({actualBytes:z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),maxBytes:z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),durationMilliseconds:z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),maxDurationMilliseconds:z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),frameCount:z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),maxFrames:z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),decodedAudioBytes:z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),maxDecodedAudioBytes:z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional()}).optional(),\n    'clockFacts': z.object({\n      'containerStartTime': z.union([z.literal(null), z.number().int().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER), z.string().regex(/^-?[0-9]{1,18}(?:\\.[0-9]{1,18}|\\/[0-9]{1,18})?$/)]).optional(),\n      'videoStartTime': z.union([z.literal(null), z.number().int().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER), z.string().regex(/^-?[0-9]{1,18}(?:\\.[0-9]{1,18}|\\/[0-9]{1,18})?$/)]).optional(),\n      'videoStartPts': z.union([z.literal(null), z.number().int().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER), z.string().regex(/^-?[0-9]{1,18}(?:\\.[0-9]{1,18}|\\/[0-9]{1,18})?$/)]).optional(),\n      'videoTimeBase': z.union([z.literal(null), z.number().int().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER), z.string().regex(/^-?[0-9]{1,18}(?:\\.[0-9]{1,18}|\\/[0-9]{1,18})?$/)]).optional(),\n      'audioStartTime': z.union([z.literal(null), z.number().int().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER), z.string().regex(/^-?[0-9]{1,18}(?:\\.[0-9]{1,18}|\\/[0-9]{1,18})?$/)]).optional(),\n      'audioStartPts': z.union([z.literal(null), z.number().int().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER), z.string().regex(/^-?[0-9]{1,18}(?:\\.[0-9]{1,18}|\\/[0-9]{1,18})?$/)]).optional(),\n      'audioTimeBase': z.union([z.literal(null), z.number().int().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER), z.string().regex(/^-?[0-9]{1,18}(?:\\.[0-9]{1,18}|\\/[0-9]{1,18})?$/)]).optional(),\n    }).optional(),\n  }).optional(),\n"
+    }
+  ],
+  "note": "Restores the frozen B84 cumulative wire constraints after normal Typert generation. Exported metadata stays freshly generated; requires exact base and patched body hashes. This is a compatibility producer, not a claim that TS alone reproduces hand-maintained constraints.",
+  "previousBaseBodySha256": "f498493b1745dafe821086933d40a49efe01850667d259e67101f828b2d187b7",
+  "historicalProducerInputs": [
+    {
+      "deliveryRelativePath": "three-fixes-signed59-r22-review-repair-20261015-r1/build-generation-carrier.mjs",
+      "sha256": "9afb2b2f8021f758d949de3dda27563d540de10f755d875bba7a8a44c54861b3",
+      "bytes": 6244
+    },
+    {
+      "deliveryRelativePath": "three-fixes-signed59-r22-review-repair-20261015-r1/build-generation-work-control.mjs",
+      "sha256": "c798316507002bbf0c63e4ff56d973a2e409b9d1d65da62c5b02fa542e821c45",
+      "bytes": 6106
+    },
+    {
+      "deliveryRelativePath": "seedance-prd-completion-signed62-20261015-r1/update-generation-usage-codecs.mjs",
+      "sha256": "f8cdd4b2faecb4ce9e2f2d020482f4e02e850a7f497770b4724e35992ebfb6d4",
+      "bytes": 3211
+    },
+    {
+      "deliveryRelativePath": "generation-defaults-gates-signed63-20261015-r1/update-generation-codecs-r2.mjs",
+      "sha256": "c673b5e00561aa01cf7661265a5fdf8db87f11db195400c12b5b8f37bcb1a8f5",
+      "bytes": 3271
+    },
+    {
+      "deliveryRelativePath": "generation-defaults-gates-signed63-20261015-r1/update-generation-codecs-r3.mjs",
+      "sha256": "aef13bf76effce7ce285e3949aaa37e42f912239cb7b9c467842dbb39d9b39af",
+      "bytes": 2270
+    },
+    {
+      "deliveryRelativePath": "build82-performance-dialogue-r118-r2/update-contracts.py",
+      "sha256": "ddcbb5f07d2543743d1ff57711a78ccefe7d33d7761d1e5e269c3618c2a91a4b",
+      "bytes": 7875
+    }
+  ]
+}

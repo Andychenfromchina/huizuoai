@@ -14,6 +14,7 @@ import {
 import type { SettingsDescriptor, SettingsPathOp, SettingsForms } from '@deepseek-ai/dsh-settings'
 import type {
   SettingsDescribeValue, SettingsNamespaceView, SettingsPathOpView,
+  ProviderSaveRequest, ProviderSaveView,
 } from '@deepseek-ai/dsh-settings/types'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
@@ -157,6 +158,27 @@ export class SettingsController extends TypertRemoteService {
     return this.write(ns, 'mutate', ops, expectedRevision)
   }
 
+  /** Prepare an owner-bound ordinary-model save without changing active config or writing a credential. */
+  @Remote
+  async prepareProviderSave(request: ProviderSaveRequest): Promise<ProviderSaveView> {
+    try { return await this.provider().prepareProviderSave(request) }
+    catch (error) { throw providerSaveRejected(error) }
+  }
+
+  /** Recover the original non-secret operation; never allocates another op/ref or retries activation. */
+  @Remote
+  async readProviderSave(operationId: string): Promise<ProviderSaveView> {
+    try { return await this.provider().readProviderSave(operationId) }
+    catch (error) { throw providerSaveRejected(error) }
+  }
+
+  /** Confirm the original OS write and CAS the prepared profile edit. No provider/model verification occurs here. */
+  @Remote
+  async activateProviderSave(operationId: string): Promise<ProviderSaveView> {
+    try { return await this.provider().activateProviderSave(operationId) }
+    catch (error) { throw providerSaveRejected(error) }
+  }
+
   /**
    * Materialize the provider-owned settings document and open it in a native text editor.
    * @param signal - caller lifetime; abort terminates preparation or the native command.
@@ -228,6 +250,15 @@ export class SettingsController extends TypertRemoteService {
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
+}
+
+/** Bound failure projection avoids leaking profile paths, parameters or underlying native errors. */
+function providerSaveRejected(error: unknown): RemoteError {
+  const raw = (error as { code?: unknown } | null)?.code
+  const code = typeof raw === 'string' && /^[A-Z_]{1,80}$/.test(raw) ? raw : 'PROVIDER_SAVE_REJECTED'
+  const conflict = settingsConflictOf(error)
+  if (conflict) return new RemoteError('settings/conflict', code, { ns: 'model-provider-save', expected: conflict.expected, actual: conflict.actual })
+  return new RemoteError('settings/rejected', code, { ns: 'model-provider-save' })
 }
 
 interface SettingsConflict {

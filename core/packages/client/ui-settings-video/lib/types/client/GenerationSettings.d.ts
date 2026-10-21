@@ -146,9 +146,9 @@ export declare function generationReadinessRows(value: PlanInspection['readiness
 /** Display projection of the fixed optional read field; it never grants access or generation. */
 export declare function generationEnvironmentView(value: unknown): {
     localState: "ready" | "blocked" | "unknown";
-    providerVerification: "NOT_RUN" | "UNKNOWN";
+    providerVerification: "UNKNOWN" | "NOT_RUN";
     rows: {
-        key: "provider" | "roles" | "credential" | "ffmpeg";
+        key: "roles" | "provider" | "credential" | "ffmpeg";
         state: "ready" | "blocked" | "unknown";
         reason: "environmentProviderUnavailable" | "environmentCredentialUnknown" | "environmentRoleRequired" | "environmentRoleIncomplete" | "environmentRoleUnavailable" | "environmentPolicyUnavailable" | "environmentCatalogUnavailable" | "environmentCatalogExpired" | "environmentCatalogUntrusted" | "environmentClockSkew" | "environmentFFmpegUnavailable" | "readinessProviderRequired" | "readinessCredentialMissing" | "readinessProviderUnavailable" | undefined;
         counts: {

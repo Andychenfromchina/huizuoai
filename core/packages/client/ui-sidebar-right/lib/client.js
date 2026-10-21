@@ -33,7 +33,7 @@ window.__ModuleLoader__.load({
 		let _deepseek_ai_dsh_client_ui_dockkit = require("@deepseek-ai/dsh-client-ui-dockkit");
 		let _deepseek_ai_dsh_client_store = require("@deepseek-ai/dsh-client-store");
 		let react_dom = require("react-dom");
-		//#region src/client/focus.ts
+		//#region lib/types/client/focus.js
 		/**
 		* Read pane and tab identity from live owner markup, including an embedding iframe.
 		* @param element - focused or pointer-activated element in the product document.
@@ -159,7 +159,7 @@ window.__ModuleLoader__.load({
 			};
 		}
 		//#endregion
-		//#region src/client/shortcuts.ts
+		//#region lib/types/client/shortcuts.js
 		/**
 		* Register the sidebar commands over the controller used by its visible controls.
 		* @param shortcuts - effective-binding registry for this window.
@@ -383,7 +383,7 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region \0dsh-css:packages/client/ui-sidebar-right/src/client/tabs/guide/GuideBody.module.css.mjs
-		const css$2 = ".qyno5q_guide{--dsl-guide-entry-radius:var(--dsw-radius-xl);box-sizing:border-box;flex-direction:column;justify-content:center;align-items:center;gap:14px;min-height:100%;padding:0 24px;display:flex}.qyno5q_guide:after{content:\"\";flex:0 10%}.qyno5q_hero{color:var(--dsw-static-neutral-200);margin-bottom:16px;display:flex}body[data-ds-dark-theme] .qyno5q_hero{color:var(--dsw-static-neutral-700)}.qyno5q_entry{box-sizing:border-box;width:380px;max-width:100%;min-height:56px;color:var(--dsw-alias-label-primary);font:inherit;text-align:left;background:var(--dsw-alias-bg-layer-1);border:.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsl-guide-entry-radius);cursor:pointer;align-items:center;gap:14px;padding:14px 20px;display:flex}.qyno5q_entry:hover{background:var(--dsw-alias-interactive-bg-hover)}.qyno5q_entryIcon{width:26px;height:26px;color:var(--dsw-alias-label-secondary);flex:none;justify-content:center;align-items:center;display:flex}.qyno5q_placeholderInk{color:var(--dsw-alias-label-tertiary)}.qyno5q_entryText{flex-direction:column;flex:1;gap:3px;min-width:0;display:flex}.qyno5q_entryTitle{white-space:nowrap;text-overflow:ellipsis;font-size:14px;line-height:1.4;overflow:hidden}.qyno5q_entryDescription{color:var(--dsw-alias-label-tertiary);white-space:nowrap;text-overflow:ellipsis;font-size:11px;line-height:1.4;overflow:hidden}.qyno5q_titleIcon{color:var(--dsw-alias-label-tertiary);flex:none}.qyno5q_entryCell{width:380px;max-width:100%}";
+		const css$2 = ".EWFNoq_guide{--dsl-guide-entry-radius:var(--dsw-radius-xl);box-sizing:border-box;flex-direction:column;justify-content:center;align-items:center;gap:14px;min-height:100%;padding:0 24px;display:flex}.EWFNoq_guide:after{content:\"\";flex:0 10%}.EWFNoq_hero{color:var(--dsw-static-neutral-200);margin-bottom:16px;display:flex}body[data-ds-dark-theme] .EWFNoq_hero{color:var(--dsw-static-neutral-700)}.EWFNoq_entry{box-sizing:border-box;width:380px;max-width:100%;min-height:56px;color:var(--dsw-alias-label-primary);font:inherit;text-align:left;background:var(--dsw-alias-bg-layer-1);border:.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsl-guide-entry-radius);cursor:pointer;align-items:center;gap:14px;padding:14px 20px;display:flex}.EWFNoq_entry:hover{background:var(--dsw-alias-interactive-bg-hover)}.EWFNoq_entryIcon{width:26px;height:26px;color:var(--dsw-alias-label-secondary);flex:none;justify-content:center;align-items:center;display:flex}.EWFNoq_placeholderInk{color:var(--dsw-alias-label-tertiary)}.EWFNoq_entryText{flex-direction:column;flex:1;gap:3px;min-width:0;display:flex}.EWFNoq_entryTitle{white-space:nowrap;text-overflow:ellipsis;font-size:14px;line-height:1.4;overflow:hidden}.EWFNoq_entryDescription{color:var(--dsw-alias-label-tertiary);white-space:nowrap;text-overflow:ellipsis;font-size:11px;line-height:1.4;overflow:hidden}.EWFNoq_titleIcon{color:var(--dsw-alias-label-tertiary);flex:none}.EWFNoq_entryCell{width:380px;max-width:100%}";
 		const tagId$2 = "@deepseek-ai/dsh-client-ui-sidebar-right/GuideBody.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId$2) + "]") === null) {
 			const tag = document.createElement("style");
@@ -393,19 +393,19 @@ window.__ModuleLoader__.load({
 			document.head.appendChild(tag);
 		}
 		var GuideBody_module_css_default = {
-			"entry": "qyno5q_entry",
-			"entryCell": "qyno5q_entryCell",
-			"entryDescription": "qyno5q_entryDescription",
-			"entryIcon": "qyno5q_entryIcon",
-			"entryText": "qyno5q_entryText",
-			"entryTitle": "qyno5q_entryTitle",
-			"guide": "qyno5q_guide",
-			"hero": "qyno5q_hero",
-			"placeholderInk": "qyno5q_placeholderInk",
-			"titleIcon": "qyno5q_titleIcon"
+			"entry": "EWFNoq_entry",
+			"entryCell": "EWFNoq_entryCell",
+			"entryDescription": "EWFNoq_entryDescription",
+			"entryIcon": "EWFNoq_entryIcon",
+			"entryText": "EWFNoq_entryText",
+			"entryTitle": "EWFNoq_entryTitle",
+			"guide": "EWFNoq_guide",
+			"hero": "EWFNoq_hero",
+			"placeholderInk": "EWFNoq_placeholderInk",
+			"titleIcon": "EWFNoq_titleIcon"
 		};
 		//#endregion
-		//#region src/client/tabs/guide/GuideTitle.tsx
+		//#region lib/types/client/tabs/guide/GuideTitle.js
 		/**
 		* The compass: a ring with the needle's rhombus pointing north-east, on
 		* `currentColor` so each rendering picks its own ink.
@@ -413,17 +413,17 @@ window.__ModuleLoader__.load({
 		* @returns the compass glyph.
 		*/
 		function CompassGlyph({ size = 16, className }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
+			return (0, react_jsx_runtime.jsxs)("svg", {
 				width: size,
 				height: size,
 				viewBox: "0 0 16 16",
 				fill: "none",
 				"aria-hidden": "true",
 				className,
-				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", {
+				children: [(0, react_jsx_runtime.jsx)("path", {
 					d: "M8 14C11.3137 14 14 11.3137 14 8C14 4.68629 11.3137 2 8 2C4.68629 2 2 4.68629 2 8C2 11.3137 4.68629 14 8 14Z",
 					stroke: "currentColor"
-				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", {
+				}), (0, react_jsx_runtime.jsx)("path", {
 					d: "M10.6101 5.39014L8.99014 8.99014L5.39014 10.6101L7.01014 7.01014L10.6101 5.39014Z",
 					fill: "currentColor"
 				})]
@@ -438,18 +438,18 @@ window.__ModuleLoader__.load({
 		* @returns the cube glyph.
 		*/
 		function CubeGlyph({ size = 16, className }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
+			return (0, react_jsx_runtime.jsxs)("svg", {
 				width: size,
 				height: size,
 				viewBox: "0 0 16 16",
 				fill: "none",
 				"aria-hidden": "true",
 				className,
-				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", {
+				children: [(0, react_jsx_runtime.jsx)("path", {
 					d: "M7.99998 2.5L12.9 5.2V10.8L7.99998 13.5L3.09998 10.8V5.2L7.99998 2.5Z",
 					stroke: "currentColor",
 					strokeLinejoin: "round"
-				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", {
+				}), (0, react_jsx_runtime.jsx)("path", {
 					d: "M3.09998 5.19995L7.99998 7.89995M7.99998 7.89995L12.9 5.19995M7.99998 7.89995V13.5",
 					stroke: "currentColor",
 					strokeLinecap: "round",
@@ -464,10 +464,10 @@ window.__ModuleLoader__.load({
 		*/
 		function GuideTitle({ useTabInfo }) {
 			const { tab } = useTabInfo();
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(CompassGlyph, { className: GuideBody_module_css_default.titleIcon }), tab.title] });
+			return (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsx)(CompassGlyph, { className: GuideBody_module_css_default.titleIcon }), tab.title] });
 		}
 		//#endregion
-		//#region src/client/tabs/guide/GuideBody.tsx
+		//#region lib/types/client/tabs/guide/GuideBody.js
 		/**
 		* The guide tab's body: a chain host, and the guide it falls back to.
 		*
@@ -493,7 +493,7 @@ window.__ModuleLoader__.load({
 		function EntryBox({ entry, described, onPick, shortcut }) {
 			const Icon = entry.icon ?? CubeGlyph;
 			const description = described ? entry.description?.() : void 0;
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+			return (0, react_jsx_runtime.jsxs)("button", {
 				type: "button",
 				className: GuideBody_module_css_default.entry,
 				"data-sidebar-right-guide-entry": entry.kind,
@@ -502,36 +502,36 @@ window.__ModuleLoader__.load({
 					onPick(entry);
 				},
 				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+					(0, react_jsx_runtime.jsx)("span", {
 						className: GuideBody_module_css_default.entryIcon,
-						children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Icon, {
+						children: (0, react_jsx_runtime.jsx)(Icon, {
 							size: description === void 0 ? 22 : 26,
 							className: entry.icon === void 0 ? GuideBody_module_css_default.placeholderInk : void 0
 						})
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+					(0, react_jsx_runtime.jsxs)("span", {
 						className: GuideBody_module_css_default.entryText,
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						children: [(0, react_jsx_runtime.jsx)("span", {
 							className: GuideBody_module_css_default.entryTitle,
 							children: entry.title()
-						}), description !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						}), description !== void 0 && (0, react_jsx_runtime.jsx)("span", {
 							className: GuideBody_module_css_default.entryDescription,
 							children: description
 						})]
 					}),
-					shortcut !== void 0 && shortcut.keys.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.ShortcutKeys, { keys: shortcut.keys })
+					shortcut !== void 0 && shortcut.keys.length > 0 && (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.ShortcutKeys, { keys: shortcut.keys })
 				]
 			});
 		}
 		/** The shipped guide: the tab's own compass over the doors out of the column. */
 		function ShippedGuide({ children }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			return (0, react_jsx_runtime.jsxs)("div", {
 				className: GuideBody_module_css_default.guide,
 				"data-sidebar-right-guide": true,
-				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+				children: [(0, react_jsx_runtime.jsx)("span", {
 					className: GuideBody_module_css_default.hero,
 					"aria-hidden": "true",
-					children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(CompassGlyph, { size: 56 })
+					children: (0, react_jsx_runtime.jsx)(CompassGlyph, { size: 56 })
 				}), children]
 			});
 		}
@@ -542,10 +542,10 @@ window.__ModuleLoader__.load({
 			const entries = useGuideEntries((entries) => entries);
 			return renderSlotChain("sidebar.right.tab.guide", {}, {
 				hookContext: useTabInfo,
-				fallback: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ShippedGuide, { children: entries.map((entry) => {
+				fallback: (0, react_jsx_runtime.jsx)(ShippedGuide, { children: entries.map((entry) => {
 					const described = entries.length <= MAX_DESCRIBED_ENTRIES;
 					const description = described ? entry.description?.() : void 0;
-					return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					return (0, react_jsx_runtime.jsx)("div", {
 						className: GuideBody_module_css_default.entryCell,
 						children: renderSlot("sidebar.right.tab.guide.entry", {
 							entryId: entry.id,
@@ -555,7 +555,7 @@ window.__ModuleLoader__.load({
 						}, {
 							entryKey: entry.providerId,
 							hookContext: useTabInfo,
-							fallback: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(EntryBox, {
+							fallback: (0, react_jsx_runtime.jsx)(EntryBox, {
 								entry,
 								described,
 								shortcut: shortcuts.find((shortcut) => shortcut.id === entry.commandId),
@@ -570,7 +570,7 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region \0dsh-css:packages/client/ui-sidebar-right/src/client/shell/ExpandButton.module.css.mjs
-		const css$1 = ".cXqE8a_button{width:28px;color:var(--dsw-alias-label-secondary);flex:none;padding:0}.cXqE8a_button svg{width:15px;height:15px}.cXqE8a_icon{transform:scaleX(-1)}";
+		const css$1 = ".YfHlZq_button{width:28px;color:var(--dsw-alias-label-secondary);flex:none;padding:0}.YfHlZq_button svg{width:15px;height:15px}.YfHlZq_icon{transform:scaleX(-1)}";
 		const tagId$1 = "@deepseek-ai/dsh-client-ui-sidebar-right/ExpandButton.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId$1) + "]") === null) {
 			const tag = document.createElement("style");
@@ -580,21 +580,21 @@ window.__ModuleLoader__.load({
 			document.head.appendChild(tag);
 		}
 		var ExpandButton_module_css_default = {
-			"button": "cXqE8a_button",
-			"icon": "cXqE8a_icon"
+			"button": "YfHlZq_button",
+			"icon": "YfHlZq_icon"
 		};
 		//#endregion
-		//#region src/client/shell/ExpandButton.tsx
+		//#region lib/types/client/shell/ExpandButton.js
 		/** The expand control while the panel is collapsed; nothing while it is shown. */
 		function ExpandButton({ sessionId, useStore, actions, t, useShortcuts }) {
 			const shortcut = useShortcuts((entries) => entries.find((entry) => entry.id === "sidebar.right.toggle"));
 			if (useStore((state) => state.bySession[sessionId]?.layout.expanded ?? false)) return null;
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Tooltip, {
+			return (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Tooltip, {
 				label: t("chrome.expand"),
 				shortcutKeys: shortcut?.keys,
 				side: "bottom",
 				delayMs: 500,
-				children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
+				children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
 					size: "sm",
 					className: ExpandButton_module_css_default.button,
 					"aria-label": t("chrome.expandAria"),
@@ -603,12 +603,12 @@ window.__ModuleLoader__.load({
 					onClick: () => {
 						actions.setExpanded(sessionId, true);
 					},
-					children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconPanelLeftOutlineRegular, { className: ExpandButton_module_css_default.icon })
+					children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconPanelLeftOutlineRegular, { className: ExpandButton_module_css_default.icon })
 				})
 			});
 		}
 		//#endregion
-		//#region src/client/contract/seed.ts
+		//#region lib/types/client/contract/seed.js
 		/**
 		* Resolve the default page from the registered entry count.
 		* @param tabs - current tab registry.
@@ -637,7 +637,7 @@ window.__ModuleLoader__.load({
 			return `sidebar://${kind}`;
 		}
 		//#endregion
-		//#region src/client/labels.ts
+		//#region lib/types/client/labels.js
 		/**
 		* Project the dictionary into the kit's label contract.
 		*
@@ -4941,7 +4941,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			return /* @__PURE__ */ _superRefine(fn, params);
 		}
 		//#endregion
-		//#region src/client/persistence.ts
+		//#region lib/types/client/persistence.js
 		/** Validated current-layout snapshots; undo history belongs to the live window. */
 		/** Persistence namespace shared by scoped stores and startup discovery. */
 		const sidebarPersistence = "dsh.sidebar-right.v1";
@@ -5079,7 +5079,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			} catch (_storageUnavailable) {}
 		}
 		//#endregion
-		//#region src/client/stores.ts
+		//#region lib/types/client/stores.js
 		/**
 		* The store shell over the docking kit: one surface per session, held as plain
 		* data so the kit's pure functions are the only thing that ever computes a
@@ -5439,7 +5439,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		}
 		//#endregion
 		//#region \0dsh-css:packages/client/ui-sidebar-right/src/client/shell/SidebarRight.module.css.mjs
-		const css = "._2Pnykq_session{display:contents}._2Pnykq_session[hidden]{display:none}._2Pnykq_panel{--dsh-dockkit-dock-layer:10;--dsh-dockkit-float-layer:60;pointer-events:none;flex-direction:column;min-width:0;display:flex;position:absolute;top:0;bottom:0;right:0}._2Pnykq_panel [data-dockkit-host=dock],._2Pnykq_panel [data-dockkit-empty],._2Pnykq_panel [data-dockkit-divider]{transform:translateX(var(--dsh-sidebar-width));visibility:hidden;transition:transform var(--ds-transition-duration-slow) var(--ds-ease-in-out), visibility 0s linear var(--ds-transition-duration-slow)}._2Pnykq_panel[data-sidebar-right-open] [data-dockkit-host=dock],._2Pnykq_panel[data-sidebar-right-open] [data-dockkit-empty],._2Pnykq_panel[data-sidebar-right-open] [data-dockkit-divider]{visibility:visible;transition:transform var(--ds-transition-duration-slow) var(--ds-ease-in-out);transform:none}._2Pnykq_panel[data-sidebar-right-panel=fullscreen]{--dsh-dockkit-dock-layer:40}[data-windows-titlebar] ._2Pnykq_panel[data-sidebar-right-panel=fullscreen]{max-width:calc(100vw - var(--dsh-windows-sidebar-width))}[data-windows-titlebar] ._2Pnykq_panel[data-sidebar-right-panel=fullscreen] [data-dockkit-column=\"0\"][data-dockkit-pane]{border-radius:var(--dsh-windows-content-radius) 0 0 0;corner-shape:round}[data-platform=darwin] ._2Pnykq_panel[data-sidebar-right-panel=fullscreen] [data-dockkit-host=dock][data-dockkit-column=\"0\"]{--dsh-dockkit-strip-inline-start:88px}[data-platform=darwin] ._2Pnykq_panel[data-sidebar-right-panel=fullscreen] [data-dockkit-host=dock][data-dockkit-column=\"1\"]{--dsh-dockkit-strip-inline-start:10px}[data-platform=darwin][data-fullscreen] ._2Pnykq_panel[data-sidebar-right-panel=fullscreen] [data-dockkit-host=dock][data-dockkit-column=\"0\"]{--dsh-dockkit-strip-inline-start:10px}@media (prefers-reduced-motion:reduce){._2Pnykq_panel [data-dockkit-host=dock],._2Pnykq_panel [data-dockkit-empty],._2Pnykq_panel [data-dockkit-divider]{transition:none}}._2Pnykq_iconButton{width:28px;height:28px;color:var(--dsw-alias-label-secondary);border-radius:var(--dsw-radius-sm);cursor:pointer;background:0 0;border:none;flex:none;justify-content:center;align-items:center;padding:6px;line-height:1;display:inline-flex}._2Pnykq_iconButton svg{width:15px;height:15px}._2Pnykq_iconButton:hover{background:var(--dsw-alias-interactive-bg-hover)}._2Pnykq_collapseGlyph{transform:scaleX(-1)}._2Pnykq_panelBody{flex:auto;min-height:0;display:flex}._2Pnykq_unavailable{color:var(--dsw-alias-label-tertiary);font-size:var(--dsh-content-font-size-secondary,13px);margin:0;padding:12px}._2Pnykq_tabTitle{display:contents}._2Pnykq_tabBody{flex-direction:column;min-width:0;height:100%;min-height:0;display:flex;overflow:hidden}._2Pnykq_globalPanel{z-index:10;pointer-events:auto;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);border-left:.5px solid var(--dsw-alias-border-l2);box-sizing:border-box;overflow:hidden}._2Pnykq_globalPanel[data-sidebar-right-panel=fullscreen]{z-index:40}._2Pnykq_globalHeader{border-bottom:.5px solid var(--dsw-alias-border-l2);flex:none;align-items:center;gap:6px;min-height:40px;padding:4px 8px;display:flex}._2Pnykq_globalTitle{text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0;font-size:14px;overflow:hidden}._2Pnykq_globalBody{flex-direction:column;flex:1;min-width:0;min-height:0;display:flex;overflow:hidden}[data-platform=darwin] ._2Pnykq_globalPanel[data-sidebar-right-panel=fullscreen] ._2Pnykq_globalHeader{padding-left:88px}[data-platform=darwin][data-fullscreen] ._2Pnykq_globalPanel[data-sidebar-right-panel=fullscreen] ._2Pnykq_globalHeader{padding-left:8px}";
+		const css = "._0Undlq_session{display:contents}._0Undlq_session[hidden]{display:none}._0Undlq_panel{--dsh-dockkit-dock-layer:10;--dsh-dockkit-float-layer:60;pointer-events:none;flex-direction:column;min-width:0;display:flex;position:absolute;top:0;bottom:0;right:0}._0Undlq_panel [data-dockkit-host=dock],._0Undlq_panel [data-dockkit-empty],._0Undlq_panel [data-dockkit-divider]{transform:translateX(var(--dsh-sidebar-width));visibility:hidden;transition:transform var(--ds-transition-duration-slow) var(--ds-ease-in-out), visibility 0s linear var(--ds-transition-duration-slow)}._0Undlq_panel[data-sidebar-right-open] [data-dockkit-host=dock],._0Undlq_panel[data-sidebar-right-open] [data-dockkit-empty],._0Undlq_panel[data-sidebar-right-open] [data-dockkit-divider]{visibility:visible;transition:transform var(--ds-transition-duration-slow) var(--ds-ease-in-out);transform:none}._0Undlq_panel[data-sidebar-right-panel=fullscreen]{--dsh-dockkit-dock-layer:40}[data-windows-titlebar] ._0Undlq_panel[data-sidebar-right-panel=fullscreen]{max-width:calc(100vw - var(--dsh-windows-sidebar-width))}[data-windows-titlebar] ._0Undlq_panel[data-sidebar-right-panel=fullscreen] [data-dockkit-column=\"0\"][data-dockkit-pane]{border-radius:var(--dsh-windows-content-radius) 0 0 0;corner-shape:round}[data-platform=darwin] ._0Undlq_panel[data-sidebar-right-panel=fullscreen] [data-dockkit-host=dock][data-dockkit-column=\"0\"]{--dsh-dockkit-strip-inline-start:88px}[data-platform=darwin] ._0Undlq_panel[data-sidebar-right-panel=fullscreen] [data-dockkit-host=dock][data-dockkit-column=\"1\"]{--dsh-dockkit-strip-inline-start:10px}[data-platform=darwin][data-fullscreen] ._0Undlq_panel[data-sidebar-right-panel=fullscreen] [data-dockkit-host=dock][data-dockkit-column=\"0\"]{--dsh-dockkit-strip-inline-start:10px}@media (prefers-reduced-motion:reduce){._0Undlq_panel [data-dockkit-host=dock],._0Undlq_panel [data-dockkit-empty],._0Undlq_panel [data-dockkit-divider]{transition:none}}._0Undlq_iconButton{width:28px;height:28px;color:var(--dsw-alias-label-secondary);border-radius:var(--dsw-radius-sm);cursor:pointer;background:0 0;border:none;flex:none;justify-content:center;align-items:center;padding:6px;line-height:1;display:inline-flex}._0Undlq_iconButton svg{width:15px;height:15px}._0Undlq_iconButton:hover{background:var(--dsw-alias-interactive-bg-hover)}._0Undlq_collapseGlyph{transform:scaleX(-1)}._0Undlq_panelBody{flex:auto;min-height:0;display:flex}._0Undlq_unavailable{color:var(--dsw-alias-label-tertiary);font-size:var(--dsh-content-font-size-secondary,13px);margin:0;padding:12px}._0Undlq_tabTitle{display:contents}._0Undlq_tabBody{flex-direction:column;min-width:0;height:100%;min-height:0;display:flex;overflow:hidden}._0Undlq_globalPanel{z-index:10;pointer-events:auto;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);border-left:.5px solid var(--dsw-alias-border-l2);box-sizing:border-box;overflow:hidden}._0Undlq_globalPanel[data-sidebar-right-panel=fullscreen]{z-index:40}._0Undlq_globalHeader{border-bottom:.5px solid var(--dsw-alias-border-l2);flex:none;align-items:center;gap:6px;min-height:40px;padding:4px 8px;display:flex}._0Undlq_globalTitle{text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0;font-size:14px;overflow:hidden}._0Undlq_globalBody{flex-direction:column;flex:1;min-width:0;min-height:0;display:flex;overflow:hidden}[data-platform=darwin] ._0Undlq_globalPanel[data-sidebar-right-panel=fullscreen] ._0Undlq_globalHeader{padding-left:88px}[data-platform=darwin][data-fullscreen] ._0Undlq_globalPanel[data-sidebar-right-panel=fullscreen] ._0Undlq_globalHeader{padding-left:8px}";
 		const tagId = "@deepseek-ai/dsh-client-ui-sidebar-right/SidebarRight.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId) + "]") === null) {
 			const tag = document.createElement("style");
@@ -5449,21 +5449,21 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			document.head.appendChild(tag);
 		}
 		var SidebarRight_module_css_default = {
-			"collapseGlyph": "_2Pnykq_collapseGlyph",
-			"globalBody": "_2Pnykq_globalBody",
-			"globalHeader": "_2Pnykq_globalHeader",
-			"globalPanel": "_2Pnykq_globalPanel",
-			"globalTitle": "_2Pnykq_globalTitle",
-			"iconButton": "_2Pnykq_iconButton",
-			"panel": "_2Pnykq_panel",
-			"panelBody": "_2Pnykq_panelBody",
-			"session": "_2Pnykq_session",
-			"tabBody": "_2Pnykq_tabBody",
-			"tabTitle": "_2Pnykq_tabTitle",
-			"unavailable": "_2Pnykq_unavailable"
+			"collapseGlyph": "_0Undlq_collapseGlyph",
+			"globalBody": "_0Undlq_globalBody",
+			"globalHeader": "_0Undlq_globalHeader",
+			"globalPanel": "_0Undlq_globalPanel",
+			"globalTitle": "_0Undlq_globalTitle",
+			"iconButton": "_0Undlq_iconButton",
+			"panel": "_0Undlq_panel",
+			"panelBody": "_0Undlq_panelBody",
+			"session": "_0Undlq_session",
+			"tabBody": "_0Undlq_tabBody",
+			"tabTitle": "_0Undlq_tabTitle",
+			"unavailable": "_0Undlq_unavailable"
 		};
 		//#endregion
-		//#region src/client/shell/close-focus.ts
+		//#region lib/types/client/shell/close-focus.js
 		/** Focus continuity after page operations replace docked or floating pane elements. */
 		/**
 		* Focus the page selected by an open or split after its DOM has committed.
@@ -5495,7 +5495,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			visibleSidebarPane(document, sessionId, paneId)?.focus({ preventScroll: true });
 		}
 		//#endregion
-		//#region src/client/shell/SidebarRight.tsx
+		//#region lib/types/client/shell/SidebarRight.js
 		/**
 		* The Sidebar's seat in the frame, and the panel it draws.
 		*
@@ -5621,12 +5621,12 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				fallback,
 				hookContext
 			});
-			return seat === "sidebar.right.pane.tab.title" ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+			return seat === "sidebar.right.pane.tab.title" ? (0, react_jsx_runtime.jsx)("span", {
 				className: SidebarRight_module_css_default.tabTitle,
 				"data-sidebar-right-tab": tab.id,
 				"data-sidebar-right-occurrence": id,
 				children: content
-			}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+			}) : (0, react_jsx_runtime.jsx)("div", {
 				className: SidebarRight_module_css_default.tabBody,
 				"data-sidebar-right-tab": tab.id,
 				"data-sidebar-right-occurrence": id,
@@ -5642,11 +5642,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		*/
 		function bodiesFor(panel) {
 			const { t, ...rest } = panel;
-			return (tab) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(TabSlot, {
+			return (tab) => (0, react_jsx_runtime.jsx)(TabSlot, {
 				...rest,
 				tab,
 				seat: "sidebar.right.pane.tab",
-				fallback: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+				fallback: (0, react_jsx_runtime.jsx)("p", {
 					className: SidebarRight_module_css_default.unavailable,
 					"data-sidebar-right-unavailable": true,
 					children: t("tab.unavailable")
@@ -5655,7 +5655,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		}
 		/** Dispatch a tab's title to its registered type; without one the chip shows the title captured at open time. */
 		function titlesFor(panel) {
-			return (tab) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(TabSlot, {
+			return (tab) => (0, react_jsx_runtime.jsx)(TabSlot, {
 				...panel,
 				tab,
 				seat: "sidebar.right.pane.tab.title",
@@ -5664,13 +5664,13 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		}
 		/** Expand-to-viewport glyph from the shared product artwork. */
 		function FullscreenGlyph() {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("svg", {
+			return (0, react_jsx_runtime.jsx)("svg", {
 				width: "16",
 				height: "16",
 				viewBox: "0 0 16 16",
 				fill: "none",
 				"aria-hidden": "true",
-				children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", {
+				children: (0, react_jsx_runtime.jsx)("path", {
 					d: "M2.33203 10.4054V13.1681C2.33229 13.444 2.55605 13.6681 2.83203 13.6681H5.49512V14.6681H2.83203C2.00376 14.6681 1.33229 13.9963 1.33203 13.1681V10.4054H2.33203ZM14.6689 13.1681C14.6687 13.996 13.9968 14.6676 13.1689 14.6681H10.4951V13.6681H13.1689C13.4445 13.6676 13.6687 13.4437 13.6689 13.1681V10.4054H14.6689V13.1681ZM13.1689 1.33118C13.9969 1.33163 14.6688 2.00315 14.6689 2.83118V5.4054H13.6689V2.83118C13.6688 2.55544 13.4446 2.33162 13.1689 2.33118H10.4951V1.33118H13.1689ZM5.49512 2.33118H2.83203C2.55598 2.33118 2.33218 2.55516 2.33203 2.83118V5.4054H1.33203V2.83118C1.33218 2.00288 2.00369 1.33118 2.83203 1.33118H5.49512V2.33118Z",
 					fill: "currentColor"
 				})
@@ -5678,16 +5678,16 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		}
 		/** Restore-from-fullscreen glyph from the shared product artwork. */
 		function ExitFullscreenGlyph() {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
+			return (0, react_jsx_runtime.jsxs)("svg", {
 				width: "16",
 				height: "16",
 				viewBox: "0 0 16 16",
 				fill: "none",
 				"aria-hidden": "true",
-				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", {
+				children: [(0, react_jsx_runtime.jsx)("path", {
 					d: "M9 2.5V6C9 6.26522 9.10536 6.51957 9.29289 6.70711C9.48043 6.89464 9.73478 7 10 7H13.5",
 					stroke: "currentColor"
-				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", {
+				}), (0, react_jsx_runtime.jsx)("path", {
 					d: "M7 13.5V10C7 9.73478 6.89464 9.48043 6.70711 9.29289C6.51957 9.10536 6.26522 9 6 9H2.5",
 					stroke: "currentColor"
 				})]
@@ -5699,26 +5699,26 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			const modeLabel = fullscreen ? t("chrome.exitFullscreen") : t("chrome.toFullscreen");
 			const mode = shortcuts.find((entry) => entry.id === "pane.fullscreen.toggle");
 			const toggle = shortcuts.find((entry) => entry.id === "sidebar.right.toggle");
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Tooltip, {
+			return (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Tooltip, {
 				label: modeLabel,
 				shortcutKeys: mode?.keys,
 				side: "bottom",
 				delayMs: 500,
-				children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+				children: (0, react_jsx_runtime.jsx)("button", {
 					type: "button",
 					className: SidebarRight_module_css_default.iconButton,
 					"aria-label": modeLabel,
 					"aria-keyshortcuts": mode?.aria,
 					"data-sidebar-right-mode": next,
 					onClick: toggleFullscreen,
-					children: fullscreen ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ExitFullscreenGlyph, {}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(FullscreenGlyph, {})
+					children: fullscreen ? (0, react_jsx_runtime.jsx)(ExitFullscreenGlyph, {}) : (0, react_jsx_runtime.jsx)(FullscreenGlyph, {})
 				})
-			}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Tooltip, {
+			}), (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Tooltip, {
 				label: t("chrome.collapse"),
 				shortcutKeys: toggle?.keys,
 				side: "bottom",
 				delayMs: 500,
-				children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+				children: (0, react_jsx_runtime.jsx)("button", {
 					type: "button",
 					className: SidebarRight_module_css_default.iconButton,
 					"aria-label": t("chrome.collapseAria"),
@@ -5727,7 +5727,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					onClick: () => {
 						actions.toggleExpanded(sessionId);
 					},
-					children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconPanelLeftOutlineRegular, { className: SidebarRight_module_css_default.collapseGlyph })
+					children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconPanelLeftOutlineRegular, { className: SidebarRight_module_css_default.collapseGlyph })
 				})
 			})] });
 		}
@@ -5739,7 +5739,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			const { sessionId, surface, actions, t, renderSlot, openTab, width, reportRoom, fullscreen, panelRef } = panel;
 			const { expanded } = surface.layout;
 			const types = panel.useTabTypes((value) => value);
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+			return (0, react_jsx_runtime.jsx)("div", {
 				ref: panelRef,
 				className: SidebarRight_module_css_default.panel,
 				style: {
@@ -5750,9 +5750,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				"data-sidebar-right-panel": fullscreen ? "fullscreen" : "push",
 				"data-sidebar-right-open": expanded || void 0,
 				"aria-hidden": !expanded || void 0,
-				children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				children: (0, react_jsx_runtime.jsx)("div", {
 					className: SidebarRight_module_css_default.panelBody,
-					children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_dockkit.DockLayout, {
+					children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_dockkit.DockLayout, {
 						state: surface.layout,
 						canSplit: (0, _deepseek_ai_dsh_client_ui_dockkit.canSplit)(surface.layout) && (0, _deepseek_ai_dsh_client_ui_dockkit.dockPaneIds)(surface.layout).length < 2,
 						dropZones: "horizontal",
@@ -5769,7 +5769,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							tab,
 							dismiss
 						}),
-						chrome: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(PanelChrome, {
+						chrome: (0, react_jsx_runtime.jsx)(PanelChrome, {
 							sessionId,
 							fullscreen,
 							actions,
@@ -5874,7 +5874,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				active
 			]);
 			if (surface === void 0) return null;
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SidebarPanel, {
+			return (0, react_jsx_runtime.jsx)(SidebarPanel, {
 				sessionId,
 				actions,
 				t,
@@ -5899,7 +5899,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			});
 		}
 		//#endregion
-		//#region src/client/shell/GlobalPanel.tsx
+		//#region lib/types/client/shell/GlobalPanel.js
 		/** Native right-column chrome for one root-scoped business panel. */
 		/** Render native geometry without adopting, creating or selecting a Session. */
 		function GlobalPanel({ panel, fullscreen: manualFullscreen, width, viewportWidth, canShow, panelRef, closePanel, togglePanelFullscreen, syncPresentation, renderSlot, t }) {
@@ -5923,7 +5923,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					fullscreen: false
 				});
 			}, [syncPresentation]);
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+			return (0, react_jsx_runtime.jsxs)("section", {
 				ref: panelRef,
 				className: `${SidebarRight_module_css_default.panel} ${SidebarRight_module_css_default.globalPanel}`,
 				tabIndex: -1,
@@ -5931,14 +5931,14 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				"aria-label": panel.title,
 				"data-sidebar-right-global-panel": panel.key,
 				"data-sidebar-right-panel": fullscreen ? "fullscreen" : "push",
-				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("header", {
+				children: [(0, react_jsx_runtime.jsxs)("header", {
 					className: SidebarRight_module_css_default.globalHeader,
 					children: [
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						(0, react_jsx_runtime.jsx)("span", {
 							className: SidebarRight_module_css_default.globalTitle,
 							children: panel.title
 						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+						(0, react_jsx_runtime.jsx)("button", {
 							type: "button",
 							className: SidebarRight_module_css_default.iconButton,
 							disabled: automatic,
@@ -5946,19 +5946,19 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							onClick: () => {
 								togglePanelFullscreen(panel);
 							},
-							children: fullscreen ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ExitFullscreenGlyph, {}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(FullscreenGlyph, {})
+							children: fullscreen ? (0, react_jsx_runtime.jsx)(ExitFullscreenGlyph, {}) : (0, react_jsx_runtime.jsx)(FullscreenGlyph, {})
 						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+						(0, react_jsx_runtime.jsx)("button", {
 							type: "button",
 							className: SidebarRight_module_css_default.iconButton,
 							"aria-label": t("dock.closeTab"),
 							onClick: () => {
 								closePanel(panel.key);
 							},
-							children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("svg", {
+							children: (0, react_jsx_runtime.jsx)("svg", {
 								viewBox: "0 0 16 16",
 								"aria-hidden": "true",
-								children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", {
+								children: (0, react_jsx_runtime.jsx)("path", {
 									d: "m4 4 8 8m0-8-8 8",
 									fill: "none",
 									stroke: "currentColor",
@@ -5967,23 +5967,23 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							})
 						})
 					]
-				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				}), (0, react_jsx_runtime.jsx)("div", {
 					className: SidebarRight_module_css_default.globalBody,
 					children: renderSlot("rightbar.panel", {}, { entryKey: panel.key })
 				})]
 			});
 		}
 		//#endregion
-		//#region src/client/shell/RightbarRoot.tsx
+		//#region lib/types/client/shell/RightbarRoot.js
 		/** Root-scoped controller for the right Sidebar's Session content. */
 		function SessionView({ view, visible, SessionProvider, renderSlot, mountView, width, viewportWidth, canShow }) {
 			(0, react.useLayoutEffect)(() => mountView(view.reference), [mountView, view.reference]);
 			const active = visible && view.selected;
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+			return (0, react_jsx_runtime.jsx)("div", {
 				className: SidebarRight_module_css_default.session,
 				hidden: !active,
 				"data-sidebar-right-session": view.sessionId,
-				children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SessionProvider, {
+				children: (0, react_jsx_runtime.jsx)(SessionProvider, {
 					session: view.reference,
 					children: renderSlot("rightbar.session", {
 						width,
@@ -6026,11 +6026,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				conversationVisible,
 				views
 			]);
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [views.map((view) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SessionView, {
+			return (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [views.map((view) => (0, react_jsx_runtime.jsx)(SessionView, {
 				...props,
 				view,
 				visible: conversationVisible && panel === null
-			}, view.sessionId)), panel && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(GlobalPanel, {
+			}, view.sessionId)), panel && (0, react_jsx_runtime.jsx)(GlobalPanel, {
 				...props,
 				panel,
 				fullscreen,
@@ -6038,7 +6038,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			})] });
 		}
 		//#endregion
-		//#region src/client/session-view.ts
+		//#region lib/types/client/session-view.js
 		/** Owns its reference until retirement finishes or the Sidebar plugin shuts down. */
 		var SidebarSessionView = class {
 			sessionId;
@@ -6117,7 +6117,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}
 		};
 		//#endregion
-		//#region src/client/session-views.ts
+		//#region lib/types/client/session-views.js
 		/** Selects and retires views; the Sidebar plugin's injected dependencies own global teardown. */
 		var SidebarSessionViews = class {
 			sessions;
@@ -6198,7 +6198,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 		}
 		//#endregion
-		//#region src/client/tab-domain.ts
+		//#region lib/types/client/tab-domain.js
 		/** Every session's occurrences. */
 		var TabDomain = class {
 			navigator;
@@ -6340,7 +6340,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}
 		};
 		//#endregion
-		//#region src/client/tab-inventory.ts
+		//#region lib/types/client/tab-inventory.js
 		/** Metadata inventory of saved and adopted layouts without mounting their content. */
 		/** Derived membership only; layout stores remain the persisted authority. */
 		var SidebarTabInventory = class {
@@ -6395,7 +6395,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}
 		};
 		//#endregion
-		//#region src/client/service.ts
+		//#region lib/types/client/service.js
 		/**
 		* `ctx.sidebarRight`: what other plugins may ask of this column.
 		*
@@ -8849,7 +8849,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			module.exports = picomatch;
 		}));
 		//#endregion
-		//#region src/client/tab-registry.ts
+		//#region lib/types/client/tab-registry.js
 		var import_posix = /* @__PURE__ */ __toESM((/* @__PURE__ */ __commonJSMin(((exports, module) => {
 			module.exports = require_picomatch();
 		})))(), 1);
@@ -9088,7 +9088,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}
 		};
 		//#endregion
-		//#region src/client/panel-store.ts
+		//#region lib/types/client/panel-store.js
 		/** Root-owned presentation state for a business panel without a Session. */
 		/** Create the root registration's panel store; no Session or persistence is involved. */
 		function createSidebarRightPanelStore() {
@@ -9117,7 +9117,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			});
 		}
 		//#endregion
-		//#region src/client/locales.ts
+		//#region lib/types/client/locales.js
 		/**
 		* `sidebarRight` namespace dictionaries.
 		*
@@ -9202,7 +9202,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			"tab.unavailable": "Nothing here can view this kind of content yet."
 		};
 		//#endregion
-		//#region src/client/tabs/guide/definition.ts
+		//#region lib/types/client/tabs/guide/definition.js
 		/** The shipped guide implementation's identity: the key its body registers under. */
 		const GUIDE_ID = "@deepseek-ai/dsh-client-ui-sidebar-right/guide";
 		/**
@@ -9223,7 +9223,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			};
 		}
 		//#endregion
-		//#region src/client/tab-info.ts
+		//#region lib/types/client/tab-info.js
 		/**
 		* Bind a tab occurrence without subscribing or creating records during factory evaluation.
 		* @param standard - framework session identity.
@@ -9276,7 +9276,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		*/
 		const guideTabInfoFactory = (_standard, useTabInfo) => useTabInfo;
 		//#endregion
-		//#region src/client/index.ts
+		//#region lib/types/client/index.js
 		/** This package's copy namespace. */
 		const NS = "sidebarRight";
 		/** Required browser services: the slot registry, the frame's panel actions, copy, and the resource model. */

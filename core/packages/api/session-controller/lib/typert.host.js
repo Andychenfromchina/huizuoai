@@ -825,6 +825,32 @@ const _deepseek_ai_dsh_api_session_controller_session_rename_result$schema = () 
   'title': z.string().readonly(),
   'seq': z.number().readonly(),
 }))
+let _deepseek_ai_dsh_api_session_controller_session_retryFailedTurn_parameter_0$schema$value
+const _deepseek_ai_dsh_api_session_controller_session_retryFailedTurn_parameter_0$schema = () => (_deepseek_ai_dsh_api_session_controller_session_retryFailedTurn_parameter_0$schema$value ??= z.union([z.intersection(z.object({
+  'sessionId': z.intersection(z.string(), z.unknown()).readonly(),
+  'failedEndSeq': z.number().readonly(),
+}), z.object({
+  'action': z.literal("inspect").readonly(),
+})), z.intersection(z.object({
+  'sessionId': z.intersection(z.string(), z.unknown()).readonly(),
+  'failedEndSeq': z.number().readonly(),
+}), z.object({
+  'action': z.literal("retry").readonly(),
+  'offerId': z.string().readonly(),
+  'requestId': z.string().readonly(),
+  'userMessageId': z.string().readonly(),
+}))]))
+let _deepseek_ai_dsh_api_session_controller_session_retryFailedTurn_result$schema$value
+const _deepseek_ai_dsh_api_session_controller_session_retryFailedTurn_result$schema = () => (_deepseek_ai_dsh_api_session_controller_session_retryFailedTurn_result$schema$value ??= z.object({
+  'available': z.boolean().readonly(),
+  'consumed': z.boolean().readonly(),
+  'reason': z.string().readonly().optional(),
+  'offerId': z.string().readonly().optional(),
+  'failedEndSeq': z.number().readonly().optional(),
+  'requestId': z.string().readonly().optional(),
+  'userMessageId': z.string().readonly().optional(),
+  'newTurn': z.number().readonly().optional(),
+}))
 let _deepseek_ai_dsh_api_session_controller_session_search_parameter_0$schema$value
 const _deepseek_ai_dsh_api_session_controller_session_search_parameter_0$schema = () => (_deepseek_ai_dsh_api_session_controller_session_search_parameter_0$schema$value ??= z.object({
   'query': z.string().readonly(),
@@ -968,7 +994,7 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionAttachmentValue',
         create: _deepseek_ai_dsh_api_session_controller_session_attachment_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":466,"column":3},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":473,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/cancel',
@@ -993,7 +1019,7 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionCancelValue',
         create: _deepseek_ai_dsh_api_session_controller_session_cancel_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":486,"column":3},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":493,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/canOpenWorkspacePath',
@@ -1008,7 +1034,7 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller#session/canOpenWorkspacePath:result',
         create: _deepseek_ai_dsh_api_session_controller_session_canOpenWorkspacePath_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":348,"column":3},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":355,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/control',
@@ -1025,7 +1051,7 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionControlFrame',
         create: _deepseek_ai_dsh_api_session_controller_session_control_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":549,"column":3},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":556,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/create',
@@ -1050,7 +1076,7 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionCreateValue',
         create: _deepseek_ai_dsh_api_session_controller_session_create_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":302,"column":3},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":309,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/follow',
@@ -1077,7 +1103,7 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionFollowFrame',
         create: _deepseek_ai_dsh_api_session_controller_session_follow_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":509,"column":3},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":516,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/fork',
@@ -1102,7 +1128,7 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionForkValue',
         create: _deepseek_ai_dsh_api_session_controller_session_fork_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":444,"column":3},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":451,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/initializeDefaultModel',
@@ -1117,7 +1143,7 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller#session/initializeDefaultModel:result',
         create: _deepseek_ai_dsh_api_session_controller_session_initializeDefaultModel_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":321,"column":9},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":328,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/list',
@@ -1143,7 +1169,7 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionListValue',
         create: _deepseek_ai_dsh_api_session_controller_session_list_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":278,"column":9},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":285,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/modelCatalog',
@@ -1158,7 +1184,7 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#ModelCatalog',
         create: _deepseek_ai_dsh_api_session_controller_session_modelCatalog_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":339,"column":3},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":346,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/openWorkspacePath',
@@ -1184,7 +1210,7 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionOpenWorkspacePathValue',
         create: _deepseek_ai_dsh_api_session_controller_session_openWorkspacePath_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":369,"column":9},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":376,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/page',
@@ -1210,7 +1236,7 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionPage',
         create: _deepseek_ai_dsh_api_session_controller_session_page_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":497,"column":3},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":504,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/projections',
@@ -1236,7 +1262,7 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionProjectionsValue',
         create: _deepseek_ai_dsh_api_session_controller_session_projections_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":520,"column":9},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":527,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/prompt',
@@ -1262,7 +1288,32 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionPromptValue',
         create: _deepseek_ai_dsh_api_session_controller_session_prompt_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":455,"column":3},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":462,"column":3},
+    },
+    {
+      id: '@deepseek-ai/dsh-api-session-controller#session/rename',
+      service: 'sessionController',
+      namespace: 'session',
+      method: 'rename',
+      invocation: { kind: 'direct' },
+      parameters: [
+        {
+          name: 'request',
+          wire: 'request',
+          source: 'json',
+          codec: {
+            mode: 'strict',
+            typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionRenameRequest',
+            create: _deepseek_ai_dsh_api_session_controller_session_rename_parameter_0$schema,
+          },
+        },
+      ],
+      result: {
+        mode: 'strict',
+        typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionRenameValue',
+        create: _deepseek_ai_dsh_api_session_controller_session_rename_result$schema,
+      },
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":439,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/retryFailedTurn',
@@ -1288,32 +1339,7 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionRetryFailedTurnValue',
         create: terminalRetryResultSchema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":455,"column":3},
-    },
-    {
-      id: '@deepseek-ai/dsh-api-session-controller#session/rename',
-      service: 'sessionController',
-      namespace: 'session',
-      method: 'rename',
-      invocation: { kind: 'direct' },
-      parameters: [
-        {
-          name: 'request',
-          wire: 'request',
-          source: 'json',
-          codec: {
-            mode: 'strict',
-            typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionRenameRequest',
-            create: _deepseek_ai_dsh_api_session_controller_session_rename_parameter_0$schema,
-          },
-        },
-      ],
-      result: {
-        mode: 'strict',
-        typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionRenameValue',
-        create: _deepseek_ai_dsh_api_session_controller_session_rename_result$schema,
-      },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":432,"column":3},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":103,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/search',
@@ -1339,7 +1365,7 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionSearchValue',
         create: _deepseek_ai_dsh_api_session_controller_session_search_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":292,"column":3},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":299,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/selectModel',
@@ -1364,7 +1390,7 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionSelectModelValue',
         create: _deepseek_ai_dsh_api_session_controller_session_selectModel_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":312,"column":3},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":319,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/updateQueue',
@@ -1389,7 +1415,7 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller/types#SessionUpdateQueueValue',
         create: _deepseek_ai_dsh_api_session_controller_session_updateQueue_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":476,"column":3},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":483,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#session/workspacePathApplications',
@@ -1415,7 +1441,7 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-api-session-controller#session/workspacePathApplications:result',
         create: _deepseek_ai_dsh_api_session_controller_session_workspacePathApplications_result$schema,
       },
-      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":399,"column":9},
+      sourceLocation: {"file":"packages/api/session-controller/src/index.ts","line":406,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-api-session-controller#skills/list',
@@ -1454,6 +1480,11 @@ export const TYPERT = {
         "key": "sessionController",
         "exportName": "SessionController",
         "members": [
+          {
+            "kind": "method",
+            "name": "retryFailedTurn",
+            "signature": "@Remote('retryFailedTurn') retryFailedTurn(request: SessionRetryFailedTurnRequest, signal: AbortSignal): Promise<SessionRetryFailedTurnValue>"
+          },
           {
             "kind": "method",
             "name": "resolveAgent",
@@ -1552,12 +1583,6 @@ export const TYPERT = {
             "summary": "Fork one cold-readable exact event prefix into a new Session.",
             "jsDoc": "/**\n * Fork one cold-readable exact event prefix into a new Session. An omitted\n * boundary selects the latest completed-turn prefix; an open cut receives\n * synthetic fork closers.\n * @param request - source Session and optional exact inclusive event boundary.\n * @returns the new Session identity.\n */"
           },
-{
-  "kind": "method",
-  "name": "retryFailedTurn",
-  "signature": "@Remote('retryFailedTurn') retryFailedTurn(request: SessionRetryFailedTurnRequest, signal: AbortSignal): Promise<SessionRetryFailedTurnValue>",
-  "summary": "Inspect or consume one terminal tool-free TRANSPORT failure without adding a user message."
-},
           {
             "kind": "method",
             "name": "prompt",
@@ -1902,7 +1927,7 @@ export const TYPERT = {
           },
           {
             "name": "MembershipFailureReason",
-            "declaration": "export type MembershipFailureReason = 'MEMBERSHIP_PASSWORD_LOGIN_UNAVAILABLE' | 'MEMBERSHIP_CREDENTIALS_UNAVAILABLE' | 'MEMBERSHIP_SESSION_CHANGED' | 'MEMBERSHIP_PHONE_INVALID' | 'MEMBERSHIP_LOGIN_INPUT_INVALID' | 'MEMBERSHIP_SMS_UNAVAILABLE' | 'MEMBERSHIP_SESSION_UNAVAILABLE' | 'MEMBERSHIP_LOGIN_DENIED' | 'MEMBERSHIP_LOGOUT_UNCONFIRMED' | 'MEMBERSHIP_SESSION_EXPIRED' | 'MEMBERSHIP_CREDENTIAL_INVALID' | 'MEMBERSHIP_LOGIN_REQUIRED' | 'MEMBERSHIP_READ_SESSION_CHANGED' | 'MEMBERSHIP_READ_ABORTED' | 'MEMBERSHIP_LEDGER_QUERY_INVALID' | 'MEMBERSHIP_LEDGER_CURSOR_INVALID' | 'MEMBERSHIP_LEDGER_ID_INVALID' | 'MEMBERSHIP_READ_CONTRACT_INVALID' | 'MEMBERSHIP_READ_FAILED' | 'LEDGER_ENTRY_NOT_FOUND' | 'INVALID_LEDGER_CURSOR' | 'INVALID_LEDGER_QUERY' | 'INVALID_LEDGER_ID';"
+            "declaration": "export type MembershipFailureReason = 'MEMBERSHIP_LOGIN_CANCELLED' | 'MEMBERSHIP_PASSWORD_LOGIN_UNAVAILABLE' | 'MEMBERSHIP_CREDENTIALS_UNAVAILABLE' | 'MEMBERSHIP_SESSION_CHANGED' | 'MEMBERSHIP_PHONE_INVALID' | 'MEMBERSHIP_LOGIN_INPUT_INVALID' | 'MEMBERSHIP_SMS_UNAVAILABLE' | 'MEMBERSHIP_SESSION_UNAVAILABLE' | 'MEMBERSHIP_LOGIN_CREDENTIALS_INVALID' | 'MEMBERSHIP_PASSWORD_SETUP_REQUIRED' | 'MEMBERSHIP_LOGIN_DENIED' | 'MEMBERSHIP_LOGOUT_UNCONFIRMED' | 'MEMBERSHIP_SESSION_EXPIRED' | 'MEMBERSHIP_CREDENTIAL_INVALID' | 'MEMBERSHIP_LOGIN_REQUIRED' | 'MEMBERSHIP_READ_SESSION_CHANGED' | 'MEMBERSHIP_READ_ABORTED' | 'MEMBERSHIP_LEDGER_QUERY_INVALID' | 'MEMBERSHIP_LEDGER_CURSOR_INVALID' | 'MEMBERSHIP_LEDGER_ID_INVALID' | 'MEMBERSHIP_READ_CONTRACT_INVALID' | 'MEMBERSHIP_READ_FAILED' | 'LEDGER_ENTRY_NOT_FOUND' | 'MEMBERSHIP_USAGE_RECOVERY_UNAVAILABLE' | 'MEMBERSHIP_USAGE_RECOVERY_FAILED' | 'INVALID_LEDGER_CURSOR' | 'INVALID_LEDGER_QUERY' | 'INVALID_LEDGER_ID';"
           },
           {
             "name": "Message",
@@ -2061,6 +2086,26 @@ export const TYPERT = {
             "declaration": "export type RequestHeaderReason = 'initial' | 'resume' | 'change' | 'series';"
           },
           {
+            "name": "RequestTrace",
+            "declaration": "export interface RequestTrace {\n    version: 1;\n    sessionId: string;\n    turn: number;\n    step: number;\n    attemptId: string;\n    canonicalPrefixLength: number;\n    adapterDispatch?: { time: number; provider: string; model: string; };\n    adapterInput?: { time: number; provider: string; model: string; system: RequestTraceTextRef[]; runtimeContext: RequestTraceTextRef[]; tools: { source: 'canonical-header'; } | { source: 'snapshot'; value: ToolSchema[]; }; };\n    transports: RequestTraceTransport[];\n}"
+          },
+          {
+            "name": "RequestTraceMembershipPhase",
+            "declaration": "export interface RequestTraceMembershipPhase {\n    phase: 'provider_admission' | 'verify_session' | 'account_state' | 'request_prepare' | 'authorize' | 'key' | 'mark_sending' | 'provider_fetch' | 'response_body' | 'usage_persistence' | 'settlement' | 'request_recovery' | 'cancel' | 'unknown';\n    scope: 'request' | 'cleanup';\n    event: 'start' | 'finish' | 'error';\n    time: number;\n    elapsedMs?: number;\n    httpStatus?: number;\n    kind?: 'dns' | 'connection' | 'tls' | 'proxy' | 'timeout' | 'aborted' | 'io_permission' | 'io_capacity' | 'io_readonly' | 'io_missing' | 'io_failure' | 'membership_api' | 'type_error' | 'syntax_error' | 'unknown';\n    requestId?: string;\n    billingAttemptId?: string;\n}"
+          },
+          {
+            "name": "RequestTraceTextRef",
+            "declaration": "export type RequestTraceTextRef = { messageId: string; } | { text: string; };"
+          },
+          {
+            "name": "RequestTraceTransport",
+            "declaration": "export interface RequestTraceTransport {\n    ordinal: number;\n    time: number;\n    kind: 'native-fetch' | 'membership-fetch';\n    system: RequestTraceWireTextRef[];\n    runtimeContextMatches: { inputIndex: number; messageIndexes: number[]; }[];\n    toolNames: string[];\n    model?: string;\n    response?: { time: number; status: number; ok: boolean; };\n}"
+          },
+          {
+            "name": "RequestTraceWireTextRef",
+            "declaration": "export type RequestTraceWireTextRef = { inputIndex: number; } | { text: string; };"
+          },
+          {
             "name": "SandboxMode",
             "declaration": "export type SandboxMode = 'read-only' | 'workspace-write' | 'danger-full-access';"
           },
@@ -2086,7 +2131,7 @@ export const TYPERT = {
           },
           {
             "name": "Session",
-            "declaration": "export class Session {\n    get surface(): SessionSurface;\n    readonly header: SessionHeader;\n    readonly inheritedEventCount: SessionLogOffset;\n    get id(): SessionId;\n    readonly firstLiveSeq: SessionLogOffset;\n    readonly firstLifecycleSeq: SessionLogOffset;\n    eventAt(seq: SessionSeq): SessionEvent | undefined;\n    snapshotEvents(fromSeq: SessionLogOffset = SessionLogOffset(0), toSeqExclusive: SessionLogOffset = this.seq): readonly SessionEvent[];\n    ownEvents(): readonly SessionEvent[];\n    isOwnSeq(seq: SessionSeq): boolean;\n    get seq(): SessionLogOffset;\n    append<T extends SessionEventType>(type: T, data: SessionEventMap[T], ...opts: T extends SurfaceEventType ? [opts: SurfaceIntent<T>] : []): SessionEvent<T>;\n    requestHeader(): EpochHeader | undefined;\n    requestContext(): RequestContext | undefined;\n    toolHistory(): ToolHistory;\n    deriveMessages(): Message[];\n    deriveEventMessage(event: SessionEvent): Message | null;\n}"
+            "declaration": "export class Session {\n    bindAppendAcceptor(accept: (event: SessionEvent) => void): () => void;\n    get surface(): SessionSurface;\n    readonly header: SessionHeader;\n    readonly inheritedEventCount: SessionLogOffset;\n    get id(): SessionId;\n    readonly firstLiveSeq: SessionLogOffset;\n    readonly firstLifecycleSeq: SessionLogOffset;\n    eventAt(seq: SessionSeq): SessionEvent | undefined;\n    snapshotEvents(fromSeq: SessionLogOffset = SessionLogOffset(0), toSeqExclusive: SessionLogOffset = this.seq): readonly SessionEvent[];\n    ownEvents(): readonly SessionEvent[];\n    isOwnSeq(seq: SessionSeq): boolean;\n    get seq(): SessionLogOffset;\n    append<T extends SessionEventType>(type: T, data: SessionEventMap[T], ...opts: T extends SurfaceEventType ? [opts: SurfaceIntent<T>] : []): SessionEvent<T>;\n    requestHeader(): EpochHeader | undefined;\n    requestContext(): RequestContext | undefined;\n    toolHistory(): ToolHistory;\n    deriveMessages(): Message[];\n    deriveEventMessage(event: SessionEvent): Message | null;\n}"
           },
           {
             "name": "SessionActivity",
@@ -2162,7 +2207,7 @@ export const TYPERT = {
           },
           {
             "name": "SessionEventMap",
-            "declaration": "export interface SessionEventMap {\n    'turn/start': { turn: number; };\n    'turn/end': { turn: number; reason: TurnEndReason; };\n    'step/start': { turn: number; step: number; };\n    'step/end': { turn: number; step: number; };\n    'user/message': UserMessage;\n    'developer/message': { turn: number; step: number; message: DeveloperMessage; headerSeq?: SessionSeq; };\n    'system/message': { turn: number; step: number; message: SystemMessage; };\n    'assistant/message': { turn: number; step: number; message: AssistantMessage; stream: AssistantStreamRecord[]; usage?: TokenUsage; interrupted?: true; };\n    'assistant/attempt': { turn: number; step: number; stream: AssistantStreamRecord[]; };\n    'tool/call': { turn: number; step: number; callId: ToolCallId; name: string; arguments: string; };\n    'tool/result': { turn: number; step: number; message: ToolResultMessage; error?: { name: string; code: string; reason?: string; }; meta?: JsonValue; };\n    'request/header': { header: EpochHeader; reason: RequestHeaderReason; startsSeries?: true; };\n    'request/context': RequestContext;\n    'session/end-seed': { inherited?: true; };\n    'agent/inbox/spliced': { target: InboxTarget; start: number; removedCount?: number; inserted: UserMessage[]; outcome?: 'canceled'; };\n    'sandbox/mode': { mode: SandboxMode; source?: 'delegation'; };\n    'approval/asked': { id: ApprovalRequestId; toolName: string; callId?: ToolCallId; reason?: string; };\n    'approval/decided': { id: ApprovalRequestId; outcome: ApprovalOutcome; };\n    'approval/policy': { policy: ApprovalPolicy; source?: 'delegation'; };\n    'tool/ptc-dispatch-start': PtcDispatchStartEventData;\n    'tool/ptc-dispatch': PtcDispatchEventData;\n    'agent-preset/selected': { agentPreset: string; };\n    'command/run': { commandId: CommandId; name: string; args?: string; source: CommandSource; };\n    'command/done': { commandId: CommandId; kind: 'success' | 'error'; text?: string; sourceEventSeq?: import('@deepseek-ai/dsh-session/types').SessionSeq; };\n    'image/offload': { targets: ImageOffloadTarget[]; };\n    'session/title': SessionTitleEventData;\n    'todo/write': { todos: TodoItem[]; };\n    'model/selection': ModelSelection;\n    'subagent/descriptor': SubagentDescriptorData;\n    'permission/preset': { preset: string; };\n    'subagent/catalog': SubagentCatalogEvent;\n    'feedback/record': FeedbackRecord;\n    'goal/change': GoalChangeMeta;\n    'feedback/message-put': MessageFeedbackPut;\n    'feedback/message-delete': MessageFeedbackDelete;\n    'schedule/change': ScheduleChange;\n    'compaction/start': { compactionId: CompactionId; sourceCommandId?: CommandId; turn: number | null; };\n    'compaction/summary': { compactionId: CompactionId; sourceCommandId?: CommandId; summary: ContentBlock[]; shadowedRange: { start: SessionSeq; end: SessionSeq; }; shadowedSeqs: SessionSeq[]; shadowedTokenCount: number; provider: string; model: string; maxTokens?: number; usage?: TokenUsage; } & ({ rawOutput: ContentBlock[]; llmStreamCall: true; } | { rawOutput?: ContentBlock[]; llmStreamCall?: never; });\n    'compaction/end': { compactionId: CompactionId; sourceCommandId?: CommandId; turn: number | null; error?: string; };\n    'compaction/prune': { shadowedRange: { start: SessionSeq; end: SessionSeq; }; shadowedSeqs: SessionSeq[]; shadowedTokenCount: number; };\n}"
+            "declaration": "export interface SessionEventMap {\n    'turn/start': { turn: number; };\n    'turn/end': { turn: number; reason: TurnEndReason; };\n    'step/start': { turn: number; step: number; };\n    'step/end': { turn: number; step: number; };\n    'user/message': UserMessage;\n    'developer/message': { turn: number; step: number; message: DeveloperMessage; headerSeq?: SessionSeq; };\n    'system/message': { turn: number; step: number; message: SystemMessage; };\n    'assistant/message': { turn: number; step: number; message: AssistantMessage; stream: AssistantStreamRecord[]; usage?: TokenUsage; interrupted?: true; requestTrace?: RequestTrace; };\n    'assistant/attempt': { turn: number; step: number; stream: AssistantStreamRecord[]; requestTrace?: RequestTrace; };\n    'tool/call': { turn: number; step: number; callId: ToolCallId; name: string; arguments: string; };\n    'tool/result': { turn: number; step: number; message: ToolResultMessage; error?: { name: string; code: string; reason?: string; }; meta?: JsonValue; };\n    'request/header': { header: EpochHeader; reason: RequestHeaderReason; startsSeries?: true; };\n    'request/context': RequestContext;\n    'request/phases': { sessionId: string; turn: number; step: number; attemptId: string; attemptSeq: SessionSeq; membershipPhases: RequestTraceMembershipPhase[]; };\n    'request/recovery': { sessionId: string; turn: number; step: number; requestId: string; billingAttemptId?: string; membershipPhases: RequestTraceMembershipPhase[]; terminalRetry?: { version: 1; intentId: string; failedEndSeq: number; userMessageId: string; userMessageSeq: number; nextTurn: number; oldAuthorizationStatus: 'authorized' | 'unknown' | 'expired' | 'cancelled'; oldFees: 'UNKNOWN'; }; };\n    'session/end-seed': { inherited?: true; };\n    'agent/inbox/spliced': { target: InboxTarget; start: number; removedCount?: number; inserted: UserMessage[]; outcome?: 'canceled'; };\n    'sandbox/mode': { mode: SandboxMode; source?: 'delegation'; };\n    'approval/asked': { id: ApprovalRequestId; toolName: string; callId?: ToolCallId; reason?: string; };\n    'approval/decided': { id: ApprovalRequestId; outcome: ApprovalOutcome; };\n    'approval/policy': { policy: ApprovalPolicy; source?: 'delegation'; };\n    'tool/ptc-dispatch-start': PtcDispatchStartEventData;\n    'tool/ptc-dispatch': PtcDispatchEventData;\n    'agent-preset/selected': { agentPreset: string; };\n    'command/run': { commandId: CommandId; name: string; args?: string; source: CommandSource; };\n    'command/done': { commandId: CommandId; kind: 'success' | 'error'; text?: string; sourceEventSeq?: import('@deepseek-ai/dsh-session/types').SessionSeq; };\n    'image/offload': { targets: ImageOffloadTarget[]; };\n    'session/title': SessionTitleEventData;\n    'todo/write': { todos: TodoItem[]; };\n    'model/selection': ModelSelection;\n    'subagent/descriptor': SubagentDescriptorData;\n    'permission/preset': { preset: string; };\n    'subagent/catalog': SubagentCatalogEvent;\n    'feedback/record': FeedbackRecord;\n    'goal/change': GoalChangeMeta;\n    'feedback/message-put': MessageFeedbackPut;\n    'feedback/message-delete': MessageFeedbackDelete;\n    'schedule/change': ScheduleChange;\n    'compaction/start': { compactionId: CompactionId; sourceCommandId?: CommandId; turn: number | null; };\n    'compaction/summary': { compactionId: CompactionId; sourceCommandId?: CommandId; summary: ContentBlock[]; shadowedRange: { start: SessionSeq; end: SessionSeq; }; shadowedSeqs: SessionSeq[]; shadowedTokenCount: number; provider: string; model: string; maxTokens?: number; usage?: TokenUsage; } & ({ rawOutput: ContentBlock[]; llmStreamCall: true; } | { rawOutput?: ContentBlock[]; llmStreamCall?: never; });\n    'compaction/end': { compactionId: CompactionId; sourceCommandId?: CommandId; turn: number | null; error?: string; };\n    'compaction/prune': { shadowedRange: { start: SessionSeq; end: SessionSeq; }; shadowedSeqs: SessionSeq[]; shadowedTokenCount: number; };\n}"
           },
           {
             "name": "SessionEventType",
@@ -2264,14 +2309,6 @@ export const TYPERT = {
             "name": "SessionProjectionValues",
             "declaration": "export type SessionProjectionValues = Partial<SessionProjectionMap> & Readonly<Record<string, SessionProjectionValue>>;"
           },
-{
-  "name": "SessionRetryFailedTurnRequest",
-  "declaration": "export type SessionRetryFailedTurnRequest = { readonly sessionId: SessionId; readonly failedEndSeq: number } & ({ readonly action: 'inspect' } | { readonly action: 'retry'; readonly offerId: string; readonly requestId: string; readonly userMessageId: string });"
-},
-{
-  "name": "SessionRetryFailedTurnValue",
-  "declaration": "export interface SessionRetryFailedTurnValue { readonly available: boolean; readonly consumed: boolean; readonly reason?: string; readonly offerId?: string; readonly failedEndSeq?: number; readonly requestId?: string; readonly userMessageId?: string; readonly newTurn?: number; }"
-},
           {
             "name": "SessionPromptRequest",
             "declaration": "export interface SessionPromptRequest {\n    readonly requestId: SessionRequestId;\n    readonly sessionId: SessionId;\n    readonly mode: 'queue' | 'steer';\n    readonly content: readonly PromptContentPart[];\n    readonly clientTimeZone?: string;\n}"
@@ -2295,6 +2332,14 @@ export const TYPERT = {
           {
             "name": "SessionRequestId",
             "declaration": "export type SessionRequestId = Branded<'session-request-id'>;"
+          },
+          {
+            "name": "SessionRetryFailedTurnRequest",
+            "declaration": "export type SessionRetryFailedTurnRequest = { readonly sessionId: SessionId; readonly failedEndSeq: number; } & ({ readonly action: 'inspect'; } | { readonly action: 'retry'; readonly offerId: string; readonly requestId: string; readonly userMessageId: string; });"
+          },
+          {
+            "name": "SessionRetryFailedTurnValue",
+            "declaration": "export interface SessionRetryFailedTurnValue {\n    readonly available: boolean;\n    readonly consumed: boolean;\n    readonly reason?: string;\n    readonly offerId?: string;\n    readonly failedEndSeq?: number;\n    readonly requestId?: string;\n    readonly userMessageId?: string;\n    readonly newTurn?: number;\n}"
           },
           {
             "name": "SessionSearchItem",
@@ -2470,7 +2515,7 @@ export const TYPERT = {
           },
           {
             "name": "ToolRestriction",
-            "declaration": "export interface ToolRestriction {\n    readonly allow?: readonly string[];\n    readonly deny?: readonly string[];\n}"
+            "declaration": "export interface ToolRestriction {\n    readonly allow?: readonly string[];\n    readonly deny?: readonly string[];\n    readonly includeOwn?: boolean;\n}"
           },
           {
             "name": "ToolResultMessage",
@@ -2876,6 +2921,26 @@ export const TYPERT = {
             "declaration": "export type RequestHeaderReason = 'initial' | 'resume' | 'change' | 'series';"
           },
           {
+            "name": "RequestTrace",
+            "declaration": "export interface RequestTrace {\n    version: 1;\n    sessionId: string;\n    turn: number;\n    step: number;\n    attemptId: string;\n    canonicalPrefixLength: number;\n    adapterDispatch?: { time: number; provider: string; model: string; };\n    adapterInput?: { time: number; provider: string; model: string; system: RequestTraceTextRef[]; runtimeContext: RequestTraceTextRef[]; tools: { source: 'canonical-header'; } | { source: 'snapshot'; value: ToolSchema[]; }; };\n    transports: RequestTraceTransport[];\n}"
+          },
+          {
+            "name": "RequestTraceMembershipPhase",
+            "declaration": "export interface RequestTraceMembershipPhase {\n    phase: 'provider_admission' | 'verify_session' | 'account_state' | 'request_prepare' | 'authorize' | 'key' | 'mark_sending' | 'provider_fetch' | 'response_body' | 'usage_persistence' | 'settlement' | 'request_recovery' | 'cancel' | 'unknown';\n    scope: 'request' | 'cleanup';\n    event: 'start' | 'finish' | 'error';\n    time: number;\n    elapsedMs?: number;\n    httpStatus?: number;\n    kind?: 'dns' | 'connection' | 'tls' | 'proxy' | 'timeout' | 'aborted' | 'io_permission' | 'io_capacity' | 'io_readonly' | 'io_missing' | 'io_failure' | 'membership_api' | 'type_error' | 'syntax_error' | 'unknown';\n    requestId?: string;\n    billingAttemptId?: string;\n}"
+          },
+          {
+            "name": "RequestTraceTextRef",
+            "declaration": "export type RequestTraceTextRef = { messageId: string; } | { text: string; };"
+          },
+          {
+            "name": "RequestTraceTransport",
+            "declaration": "export interface RequestTraceTransport {\n    ordinal: number;\n    time: number;\n    kind: 'native-fetch' | 'membership-fetch';\n    system: RequestTraceWireTextRef[];\n    runtimeContextMatches: { inputIndex: number; messageIndexes: number[]; }[];\n    toolNames: string[];\n    model?: string;\n    response?: { time: number; status: number; ok: boolean; };\n}"
+          },
+          {
+            "name": "RequestTraceWireTextRef",
+            "declaration": "export type RequestTraceWireTextRef = { inputIndex: number; } | { text: string; };"
+          },
+          {
             "name": "SandboxMode",
             "declaration": "export type SandboxMode = 'read-only' | 'workspace-write' | 'danger-full-access';"
           },
@@ -2901,7 +2966,7 @@ export const TYPERT = {
           },
           {
             "name": "Session",
-            "declaration": "export class Session {\n    get surface(): SessionSurface;\n    readonly header: SessionHeader;\n    readonly inheritedEventCount: SessionLogOffset;\n    get id(): SessionId;\n    readonly firstLiveSeq: SessionLogOffset;\n    readonly firstLifecycleSeq: SessionLogOffset;\n    eventAt(seq: SessionSeq): SessionEvent | undefined;\n    snapshotEvents(fromSeq: SessionLogOffset = SessionLogOffset(0), toSeqExclusive: SessionLogOffset = this.seq): readonly SessionEvent[];\n    ownEvents(): readonly SessionEvent[];\n    isOwnSeq(seq: SessionSeq): boolean;\n    get seq(): SessionLogOffset;\n    append<T extends SessionEventType>(type: T, data: SessionEventMap[T], ...opts: T extends SurfaceEventType ? [opts: SurfaceIntent<T>] : []): SessionEvent<T>;\n    requestHeader(): EpochHeader | undefined;\n    requestContext(): RequestContext | undefined;\n    toolHistory(): ToolHistory;\n    deriveMessages(): Message[];\n    deriveEventMessage(event: SessionEvent): Message | null;\n}"
+            "declaration": "export class Session {\n    bindAppendAcceptor(accept: (event: SessionEvent) => void): () => void;\n    get surface(): SessionSurface;\n    readonly header: SessionHeader;\n    readonly inheritedEventCount: SessionLogOffset;\n    get id(): SessionId;\n    readonly firstLiveSeq: SessionLogOffset;\n    readonly firstLifecycleSeq: SessionLogOffset;\n    eventAt(seq: SessionSeq): SessionEvent | undefined;\n    snapshotEvents(fromSeq: SessionLogOffset = SessionLogOffset(0), toSeqExclusive: SessionLogOffset = this.seq): readonly SessionEvent[];\n    ownEvents(): readonly SessionEvent[];\n    isOwnSeq(seq: SessionSeq): boolean;\n    get seq(): SessionLogOffset;\n    append<T extends SessionEventType>(type: T, data: SessionEventMap[T], ...opts: T extends SurfaceEventType ? [opts: SurfaceIntent<T>] : []): SessionEvent<T>;\n    requestHeader(): EpochHeader | undefined;\n    requestContext(): RequestContext | undefined;\n    toolHistory(): ToolHistory;\n    deriveMessages(): Message[];\n    deriveEventMessage(event: SessionEvent): Message | null;\n}"
           },
           {
             "name": "SessionEvent",
@@ -2909,7 +2974,7 @@ export const TYPERT = {
           },
           {
             "name": "SessionEventMap",
-            "declaration": "export interface SessionEventMap {\n    'turn/start': { turn: number; };\n    'turn/end': { turn: number; reason: TurnEndReason; };\n    'step/start': { turn: number; step: number; };\n    'step/end': { turn: number; step: number; };\n    'user/message': UserMessage;\n    'developer/message': { turn: number; step: number; message: DeveloperMessage; headerSeq?: SessionSeq; };\n    'system/message': { turn: number; step: number; message: SystemMessage; };\n    'assistant/message': { turn: number; step: number; message: AssistantMessage; stream: AssistantStreamRecord[]; usage?: TokenUsage; interrupted?: true; };\n    'assistant/attempt': { turn: number; step: number; stream: AssistantStreamRecord[]; };\n    'tool/call': { turn: number; step: number; callId: ToolCallId; name: string; arguments: string; };\n    'tool/result': { turn: number; step: number; message: ToolResultMessage; error?: { name: string; code: string; reason?: string; }; meta?: JsonValue; };\n    'request/header': { header: EpochHeader; reason: RequestHeaderReason; startsSeries?: true; };\n    'request/context': RequestContext;\n    'session/end-seed': { inherited?: true; };\n    'agent/inbox/spliced': { target: InboxTarget; start: number; removedCount?: number; inserted: UserMessage[]; outcome?: 'canceled'; };\n    'sandbox/mode': { mode: SandboxMode; source?: 'delegation'; };\n    'approval/asked': { id: ApprovalRequestId; toolName: string; callId?: ToolCallId; reason?: string; };\n    'approval/decided': { id: ApprovalRequestId; outcome: ApprovalOutcome; };\n    'approval/policy': { policy: ApprovalPolicy; source?: 'delegation'; };\n    'tool/ptc-dispatch-start': PtcDispatchStartEventData;\n    'tool/ptc-dispatch': PtcDispatchEventData;\n    'agent-preset/selected': { agentPreset: string; };\n    'command/run': { commandId: CommandId; name: string; args?: string; source: CommandSource; };\n    'command/done': { commandId: CommandId; kind: 'success' | 'error'; text?: string; sourceEventSeq?: import('@deepseek-ai/dsh-session/types').SessionSeq; };\n    'image/offload': { targets: ImageOffloadTarget[]; };\n    'session/title': SessionTitleEventData;\n    'todo/write': { todos: TodoItem[]; };\n    'model/selection': ModelSelection;\n    'subagent/descriptor': SubagentDescriptorData;\n    'permission/preset': { preset: string; };\n    'subagent/catalog': SubagentCatalogEvent;\n    'feedback/record': FeedbackRecord;\n    'goal/change': GoalChangeMeta;\n    'feedback/message-put': MessageFeedbackPut;\n    'feedback/message-delete': MessageFeedbackDelete;\n    'schedule/change': ScheduleChange;\n    'compaction/start': { compactionId: CompactionId; sourceCommandId?: CommandId; turn: number | null; };\n    'compaction/summary': { compactionId: CompactionId; sourceCommandId?: CommandId; summary: ContentBlock[]; shadowedRange: { start: SessionSeq; end: SessionSeq; }; shadowedSeqs: SessionSeq[]; shadowedTokenCount: number; provider: string; model: string; maxTokens?: number; usage?: TokenUsage; } & ({ rawOutput: ContentBlock[]; llmStreamCall: true; } | { rawOutput?: ContentBlock[]; llmStreamCall?: never; });\n    'compaction/end': { compactionId: CompactionId; sourceCommandId?: CommandId; turn: number | null; error?: string; };\n    'compaction/prune': { shadowedRange: { start: SessionSeq; end: SessionSeq; }; shadowedSeqs: SessionSeq[]; shadowedTokenCount: number; };\n}"
+            "declaration": "export interface SessionEventMap {\n    'turn/start': { turn: number; };\n    'turn/end': { turn: number; reason: TurnEndReason; };\n    'step/start': { turn: number; step: number; };\n    'step/end': { turn: number; step: number; };\n    'user/message': UserMessage;\n    'developer/message': { turn: number; step: number; message: DeveloperMessage; headerSeq?: SessionSeq; };\n    'system/message': { turn: number; step: number; message: SystemMessage; };\n    'assistant/message': { turn: number; step: number; message: AssistantMessage; stream: AssistantStreamRecord[]; usage?: TokenUsage; interrupted?: true; requestTrace?: RequestTrace; };\n    'assistant/attempt': { turn: number; step: number; stream: AssistantStreamRecord[]; requestTrace?: RequestTrace; };\n    'tool/call': { turn: number; step: number; callId: ToolCallId; name: string; arguments: string; };\n    'tool/result': { turn: number; step: number; message: ToolResultMessage; error?: { name: string; code: string; reason?: string; }; meta?: JsonValue; };\n    'request/header': { header: EpochHeader; reason: RequestHeaderReason; startsSeries?: true; };\n    'request/context': RequestContext;\n    'request/phases': { sessionId: string; turn: number; step: number; attemptId: string; attemptSeq: SessionSeq; membershipPhases: RequestTraceMembershipPhase[]; };\n    'request/recovery': { sessionId: string; turn: number; step: number; requestId: string; billingAttemptId?: string; membershipPhases: RequestTraceMembershipPhase[]; terminalRetry?: { version: 1; intentId: string; failedEndSeq: number; userMessageId: string; userMessageSeq: number; nextTurn: number; oldAuthorizationStatus: 'authorized' | 'unknown' | 'expired' | 'cancelled'; oldFees: 'UNKNOWN'; }; };\n    'session/end-seed': { inherited?: true; };\n    'agent/inbox/spliced': { target: InboxTarget; start: number; removedCount?: number; inserted: UserMessage[]; outcome?: 'canceled'; };\n    'sandbox/mode': { mode: SandboxMode; source?: 'delegation'; };\n    'approval/asked': { id: ApprovalRequestId; toolName: string; callId?: ToolCallId; reason?: string; };\n    'approval/decided': { id: ApprovalRequestId; outcome: ApprovalOutcome; };\n    'approval/policy': { policy: ApprovalPolicy; source?: 'delegation'; };\n    'tool/ptc-dispatch-start': PtcDispatchStartEventData;\n    'tool/ptc-dispatch': PtcDispatchEventData;\n    'agent-preset/selected': { agentPreset: string; };\n    'command/run': { commandId: CommandId; name: string; args?: string; source: CommandSource; };\n    'command/done': { commandId: CommandId; kind: 'success' | 'error'; text?: string; sourceEventSeq?: import('@deepseek-ai/dsh-session/types').SessionSeq; };\n    'image/offload': { targets: ImageOffloadTarget[]; };\n    'session/title': SessionTitleEventData;\n    'todo/write': { todos: TodoItem[]; };\n    'model/selection': ModelSelection;\n    'subagent/descriptor': SubagentDescriptorData;\n    'permission/preset': { preset: string; };\n    'subagent/catalog': SubagentCatalogEvent;\n    'feedback/record': FeedbackRecord;\n    'goal/change': GoalChangeMeta;\n    'feedback/message-put': MessageFeedbackPut;\n    'feedback/message-delete': MessageFeedbackDelete;\n    'schedule/change': ScheduleChange;\n    'compaction/start': { compactionId: CompactionId; sourceCommandId?: CommandId; turn: number | null; };\n    'compaction/summary': { compactionId: CompactionId; sourceCommandId?: CommandId; summary: ContentBlock[]; shadowedRange: { start: SessionSeq; end: SessionSeq; }; shadowedSeqs: SessionSeq[]; shadowedTokenCount: number; provider: string; model: string; maxTokens?: number; usage?: TokenUsage; } & ({ rawOutput: ContentBlock[]; llmStreamCall: true; } | { rawOutput?: ContentBlock[]; llmStreamCall?: never; });\n    'compaction/end': { compactionId: CompactionId; sourceCommandId?: CommandId; turn: number | null; error?: string; };\n    'compaction/prune': { shadowedRange: { start: SessionSeq; end: SessionSeq; }; shadowedSeqs: SessionSeq[]; shadowedTokenCount: number; };\n}"
           },
           {
             "name": "SessionEventType",
@@ -3045,7 +3110,7 @@ export const TYPERT = {
           },
           {
             "name": "ToolRestriction",
-            "declaration": "export interface ToolRestriction {\n    readonly allow?: readonly string[];\n    readonly deny?: readonly string[];\n}"
+            "declaration": "export interface ToolRestriction {\n    readonly allow?: readonly string[];\n    readonly deny?: readonly string[];\n    readonly includeOwn?: boolean;\n}"
           },
           {
             "name": "ToolResultMessage",

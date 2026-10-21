@@ -2,7 +2,7 @@
 import { validateJsonSchemaValue } from '@deepseek-ai/dsh-tools'
 import type { JsonSchemaNode, ObjectJsonSchema } from '@deepseek-ai/dsh-tools'
 import type { VideoSettingsError, VideoSettingsRequest } from './types.ts'
-import { videoSettingsParameters, videoSettingsRenderParameters, videoSettingsUiParameters } from './tool-schema.ts'
+import { videoSettingsParameters, videoSettingsRenderParameters, videoSettingsUiParameters } from './tool-schema.js'
 import { validateTarget } from './style.ts'
 import { isAbsolute, resolve } from 'node:path'
 import { VideoSettingsStoreError } from './store.ts'

@@ -36,7 +36,7 @@ import { createHash } from 'node:crypto';
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol';
 import { safeError, RequestValidationError } from "./validation.js";
 import { VideoSettingsEngine } from "./engine.js";
-import { videoSettingsParameters, videoSettingsRenderParameters, videoCardsParameters } from "./tool-schema.js";
+import { videoSettingsParameters, videoSettingsRenderParameters, videoCardsParameters } from './tool-schema.js';
 export { profileVideoRequest, recordPerformance, videoCorrelationId, validVideoTrace } from "./performance.js";
 /** A single member-bound implementation backs settings UI and existing conversations. */
 let VideoSettingsService = (() => {

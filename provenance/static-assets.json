@@ -1,0 +1,276 @@
+{
+  "schemaVersion": 1,
+  "assets": [
+    {
+      "path": "core/packages/client/ui-settings-account/src/client/assets/onboarding-recharge-dark.png",
+      "bytes": 382985,
+      "sha256": "4911e0598dcce52542308ad466606eea1c7023f264cd2ed23994b46961eb7b79",
+      "format": "png",
+      "source": {
+        "kind": "upstream-git",
+        "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
+        "license": "core/LICENSE"
+      }
+    },
+    {
+      "path": "core/packages/client/ui-settings-account/src/client/assets/onboarding-recharge-zh-dark.png",
+      "bytes": 427134,
+      "sha256": "442d361e4c44c0e0d387e3b4cddad9a869fcc2a097943e0d4a65af7bb16a8e71",
+      "format": "png",
+      "source": {
+        "kind": "upstream-git",
+        "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
+        "license": "core/LICENSE"
+      }
+    },
+    {
+      "path": "core/packages/client/ui-settings-account/src/client/assets/onboarding-recharge-zh.png",
+      "bytes": 340715,
+      "sha256": "d903f6d2cbf0569122bb7012fe3e313293eb6d100d20efdabb893ee26d7cff2c",
+      "format": "png",
+      "source": {
+        "kind": "upstream-git",
+        "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
+        "license": "core/LICENSE"
+      }
+    },
+    {
+      "path": "core/packages/client/ui-settings-account/src/client/assets/onboarding-recharge.png",
+      "bytes": 345930,
+      "sha256": "019cdf08456bd7b9e535838970665e5bad32ad07b545bba9bba33bd7ea74440b",
+      "format": "png",
+      "source": {
+        "kind": "upstream-git",
+        "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
+        "license": "core/LICENSE"
+      }
+    },
+    {
+      "path": "core/packages/client/ui-settings-account/src/client/assets/onboarding-welcome-dark.png",
+      "bytes": 588729,
+      "sha256": "09eeea3d19c00a109a55a5a961f22e5f4a7349f3c3d5d73de219646f3c8612e1",
+      "format": "png",
+      "source": {
+        "kind": "upstream-git",
+        "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
+        "license": "core/LICENSE"
+      }
+    },
+    {
+      "path": "core/packages/client/ui-settings-account/src/client/assets/onboarding-welcome-zh-dark.png",
+      "bytes": 559659,
+      "sha256": "06e69ce3a3cce38ce2f5fb84cb5deb752ae81c88b538d2b8c7b1eba9b7d36f50",
+      "format": "png",
+      "source": {
+        "kind": "upstream-git",
+        "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
+        "license": "core/LICENSE"
+      }
+    },
+    {
+      "path": "core/packages/client/ui-settings-account/src/client/assets/onboarding-welcome-zh.png",
+      "bytes": 563824,
+      "sha256": "a04416e5636f4b54cc229c8ea1362b0b3bf177df913d97b13d8c08f3b0884dff",
+      "format": "png",
+      "source": {
+        "kind": "upstream-git",
+        "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
+        "license": "core/LICENSE"
+      }
+    },
+    {
+      "path": "core/packages/client/ui-settings-account/src/client/assets/onboarding-welcome.png",
+      "bytes": 595262,
+      "sha256": "e32334c2d3bc79a11503f0827386d806158025a04a8bfca163cb0962a81c13f4",
+      "format": "png",
+      "source": {
+        "kind": "upstream-git",
+        "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
+        "license": "core/LICENSE"
+      }
+    },
+    {
+      "path": "core/apps/desktop/resources/BaishangAI.icns",
+      "bytes": 652878,
+      "sha256": "d27fc563febfd53ee5bfa6de3b72cc3e48092fa4083d1b19a6256c8a9f1f5ef1",
+      "format": "icns",
+      "source": {
+        "kind": "t5-sealed-product-icon",
+        "selectionSha256": "b42c7b02e5510eeb5e4b5a72fb553fc79570310d76833c1259315d309feafc15"
+      }
+    },
+    {
+      "path": "core/apps/desktop/resources/BaishangAI.png",
+      "bytes": 352090,
+      "sha256": "7d3ef406eadb0ab6ff2ff543c89764a61d5f824950b2194f4e73694686347ceb",
+      "format": "png",
+      "source": {
+        "kind": "t5-sealed-product-icon",
+        "selectionSha256": "b42c7b02e5510eeb5e4b5a72fb553fc79570310d76833c1259315d309feafc15"
+      }
+    },
+    {
+      "path": "core/packages/client/ui-theme/src/styles/montserrat-light.woff2",
+      "bytes": 61548,
+      "sha256": "da25f1327eb1dcc70c193897b5d7e00d31821d9518c0a49e073ff50d97a3f10a",
+      "format": "woff2",
+      "source": {
+        "kind": "upstream-git",
+        "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
+        "path": "packages/client/ui-theme/src/styles/montserrat-light.woff2",
+        "license": "core/packages/client/ui-theme/src/styles/Montserrat-OFL.txt",
+        "archiveSha256": "8a130a2fdcb231c1ea7a33c6e8b7ad5d71aa666720369ddd90875f2ceb49282f"
+      }
+    },
+    {
+      "path": "core/apps/desktop/lib/welcome/montserrat-light.woff2",
+      "bytes": 61548,
+      "sha256": "da25f1327eb1dcc70c193897b5d7e00d31821d9518c0a49e073ff50d97a3f10a",
+      "format": "woff2",
+      "source": {
+        "kind": "canonical-copy",
+        "path": "core/packages/client/ui-theme/src/styles/montserrat-light.woff2",
+        "license": "core/packages/client/ui-theme/src/styles/Montserrat-OFL.txt",
+        "producer": "core/apps/desktop/tsdown.config.ts"
+      }
+    },
+    {
+      "path": "core/packages/client/ui-theme/src/styles/montserrat-medium.woff2",
+      "bytes": 62148,
+      "sha256": "8a81ca6f05cb6831d5487e4b287ce5a625a718c39226b736f155900adc394166",
+      "format": "woff2",
+      "source": {
+        "kind": "upstream-git",
+        "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
+        "path": "packages/client/ui-theme/src/styles/montserrat-medium.woff2",
+        "license": "core/packages/client/ui-theme/src/styles/Montserrat-OFL.txt",
+        "archiveSha256": "8a130a2fdcb231c1ea7a33c6e8b7ad5d71aa666720369ddd90875f2ceb49282f"
+      }
+    },
+    {
+      "path": "core/apps/desktop/lib/welcome/montserrat-medium.woff2",
+      "bytes": 62148,
+      "sha256": "8a81ca6f05cb6831d5487e4b287ce5a625a718c39226b736f155900adc394166",
+      "format": "woff2",
+      "source": {
+        "kind": "canonical-copy",
+        "path": "core/packages/client/ui-theme/src/styles/montserrat-medium.woff2",
+        "license": "core/packages/client/ui-theme/src/styles/Montserrat-OFL.txt",
+        "producer": "core/apps/desktop/tsdown.config.ts"
+      }
+    },
+    {
+      "path": "core/packages/client/ui-theme/src/styles/montserrat-regular.woff2",
+      "bytes": 62008,
+      "sha256": "0f4a15e29a9535af580a64db967929a8d6b202fad9a467be390619a591d2c4c5",
+      "format": "woff2",
+      "source": {
+        "kind": "upstream-git",
+        "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
+        "path": "packages/client/ui-theme/src/styles/montserrat-regular.woff2",
+        "license": "core/packages/client/ui-theme/src/styles/Montserrat-OFL.txt",
+        "archiveSha256": "8a130a2fdcb231c1ea7a33c6e8b7ad5d71aa666720369ddd90875f2ceb49282f"
+      }
+    },
+    {
+      "path": "core/apps/desktop/lib/welcome/montserrat-regular.woff2",
+      "bytes": 62008,
+      "sha256": "0f4a15e29a9535af580a64db967929a8d6b202fad9a467be390619a591d2c4c5",
+      "format": "woff2",
+      "source": {
+        "kind": "canonical-copy",
+        "path": "core/packages/client/ui-theme/src/styles/montserrat-regular.woff2",
+        "license": "core/packages/client/ui-theme/src/styles/Montserrat-OFL.txt",
+        "producer": "core/apps/desktop/tsdown.config.ts"
+      }
+    },
+    {
+      "path": "app/input/packages/dsh-ui-copy/browser-extension/chrome-extension/assets/icons/deepseek-256.png",
+      "sha256": "fd28c42ef1a3c760d6dc501964831a7d21fb93743b33601fb5c04a1f2b05f057",
+      "bytes": 5820,
+      "format": "png",
+      "source": {
+        "kind": "fixed-b84-authored-static-resource",
+        "selection": "provenance/static-resource-inputs.json",
+        "reference": "app/input/packages/dsh-ui-copy/browser-extension/chrome-extension/assets/icons/deepseek-256.png"
+      }
+    },
+    {
+      "path": "app/input/packages/dsh-ui-copy/browser-extension/chrome-extension/assets/icons/icon128.png",
+      "sha256": "9fee429489c28c520ef0ab15167d9f8318cfc4228a2c9ffc3520dd8339718578",
+      "bytes": 2891,
+      "format": "png",
+      "source": {
+        "kind": "fixed-b84-authored-static-resource",
+        "selection": "provenance/static-resource-inputs.json",
+        "reference": "app/input/packages/dsh-ui-copy/browser-extension/chrome-extension/assets/icons/icon128.png"
+      }
+    },
+    {
+      "path": "app/input/packages/dsh-ui-copy/browser-extension/chrome-extension/assets/icons/icon16.png",
+      "sha256": "ba084ba89eea0ccf6314e3ceaa30fa37a8f4d356f794e744562e225ad32aea4f",
+      "bytes": 392,
+      "format": "png",
+      "source": {
+        "kind": "fixed-b84-authored-static-resource",
+        "selection": "provenance/static-resource-inputs.json",
+        "reference": "app/input/packages/dsh-ui-copy/browser-extension/chrome-extension/assets/icons/icon16.png"
+      }
+    },
+    {
+      "path": "app/input/packages/dsh-ui-copy/browser-extension/chrome-extension/assets/icons/icon32.png",
+      "sha256": "3c2124818d584e1be50aeb47fcbcc3fa209648634bdbcbc2dfd69ff81d371766",
+      "bytes": 726,
+      "format": "png",
+      "source": {
+        "kind": "fixed-b84-authored-static-resource",
+        "selection": "provenance/static-resource-inputs.json",
+        "reference": "app/input/packages/dsh-ui-copy/browser-extension/chrome-extension/assets/icons/icon32.png"
+      }
+    },
+    {
+      "path": "app/input/packages/dsh-ui-copy/browser-extension/chrome-extension/assets/icons/icon48.png",
+      "sha256": "863342d79ddcf35a3fa9bde3716f50f74ef111be26c300a38d271b5e56443da4",
+      "bytes": 1147,
+      "format": "png",
+      "source": {
+        "kind": "fixed-b84-authored-static-resource",
+        "selection": "provenance/static-resource-inputs.json",
+        "reference": "app/input/packages/dsh-ui-copy/browser-extension/chrome-extension/assets/icons/icon48.png"
+      }
+    },
+    {
+      "path": "app/input/packages/dsh-ui-copy/browser-extension/chrome-extension/panel/assets/deepseek-256.png",
+      "sha256": "fd28c42ef1a3c760d6dc501964831a7d21fb93743b33601fb5c04a1f2b05f057",
+      "bytes": 5820,
+      "format": "png",
+      "source": {
+        "kind": "fixed-b84-authored-static-resource",
+        "selection": "provenance/static-resource-inputs.json",
+        "reference": "app/input/packages/dsh-ui-copy/browser-extension/chrome-extension/panel/assets/deepseek-256.png"
+      }
+    },
+    {
+      "path": "core/packages/skill/skill-badge/assets/dsh-badge.png",
+      "sha256": "f2c4f5ec9cbe847c0c763545c4d839efa8485bc74203733d0a0e8259f233c653",
+      "bytes": 12339,
+      "format": "png",
+      "source": {
+        "kind": "fixed-b84-authored-static-resource",
+        "selection": "provenance/static-resource-inputs.json",
+        "reference": "core/packages/skill/skill-badge/assets/dsh-badge.png"
+      }
+    },
+    {
+      "path": "app/input/packages/dsh-ui-copy/browser-extension/chrome-extension/assets/icons/deepseek.ico",
+      "bytes": 8155,
+      "sha256": "50cf7da2ea3b0e4fb5a3bbf4fe8d5c08d3d8d3343b78eab992579416c7eca5c8",
+      "format": "ico",
+      "source": {
+        "kind": "fixed-b84-authored-static-resource",
+        "selection": "provenance/static-resource-inputs.json",
+        "reference": "app/input/packages/dsh-ui-copy/browser-extension/chrome-extension/assets/icons/deepseek.ico"
+      }
+    }
+  ]
+}

@@ -338,6 +338,22 @@ const attachments = new WeakMap();
  */
 export class Session {
     log = [];
+    appendAcceptor;
+    /**
+     * Bind the single synchronous persistence acceptor of this live lifecycle.
+     * It runs after all dispatch vetoes and immediately before log.push. It must
+     * either throw without accepting the event, or accept it without yielding.
+     * Post-commit observers remain observe-only and cannot veto this decision.
+     */
+    bindAppendAcceptor(accept) {
+        if (this.appendAcceptor !== undefined)
+            throw new Error('session already has an append acceptor');
+        this.appendAcceptor = accept;
+        return () => {
+            if (this.appendAcceptor === accept)
+                this.appendAcceptor = undefined;
+        };
+    }
     /** Single incremental owner of surface acceptance and projection state. */
     surfaceManager;
     /** The ordered surface over this session's event log. */
@@ -591,6 +607,7 @@ export class Session {
             seq: SessionSeq(this.log.length),
             time: Date.now(),
             data: dataSnapshot,
+            ...(type === 'request/recovery' || type === 'request/phases') ? { ignorable: true } : {},
             ...surfaceMetadataSnapshot,
         });
         validateSessionEventData(event, `session event "${type}" at seq ${event.seq}`);
@@ -603,6 +620,8 @@ export class Session {
             if (entry !== undefined) {
                 callbacks = collectSessionCallbacks(entry.emitCtx, [entry.carrier, 'session/event', ...callbackArgs]);
             }
+            if (entry !== undefined)
+                this.appendAcceptor?.(event);
             this.log.push(event);
             this.eventsSnapshot = undefined;
             if (callbacks !== undefined && entry !== undefined) {

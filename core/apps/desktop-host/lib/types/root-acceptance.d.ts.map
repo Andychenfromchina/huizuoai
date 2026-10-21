@@ -1,0 +1,1 @@
+{"version":3,"file":"root-acceptance.d.ts","sourceRoot":"","sources":["../../src/root-acceptance.ts"],"names":[],"mappings":"AAEA,OAAO,KAAK,EAAE,uBAAuB,EAAwB,qBAAqB,EAAE,MAAM,uBAAuB,CAAA;AA2BjH,0FAA0F;AAC1F,wBAAgB,2BAA2B,CAAC,QAAQ,EAAE,uBAAuB,EAAE,SAAS,EAAE,MAAM,OAAO,GACvG,CAAC,OAAO,EAAE,OAAO,KAAK,OAAO,CAAC;IAAE,QAAQ,CAAC,KAAK,EAAE,OAAO,CAAA;CAAE,GAAG,qBAAqB,CAAC,CA+BjF"}

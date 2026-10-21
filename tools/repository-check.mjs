@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, lstatSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -11,12 +12,19 @@ const patterns = [
   ['password-url', /[a-z][a-z0-9+.-]*:\/\/[^\s/:]+:[^\s/@]+@/gi],
   ['developer-home', /\/Users\/[\w.-]+\//g],
 ];
-export function inspectFile(name, bytes) {
+export function inspectFile(name, bytes, asset) {
   const findings = [];
   if (/(^|\/)(?:\.env(?:\..*)?|id_rsa|id_ed25519|cookies\.txt)$|\.(?:p12|pfx|key|pem|db(?:-wal|-shm)?|sqlite(?:3|-wal|-shm)?|jsonl)$/i.test(name))
     findings.push({path:name,rule:'forbidden-file'});
   if (bytes.length > 8 * 1024 * 1024) findings.push({path:name,rule:'large-file'});
-  if (bytes.includes(0)) findings.push({path:name,rule:'unclassified-binary'});
+  const classified = asset?.path === name && asset.bytes === bytes.length
+    && asset.sha256 === createHash('sha256').update(bytes).digest('hex')
+    && ((asset.format === 'png' && name.endsWith('.png') && bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10])))
+      || (asset.format === 'icns' && name.endsWith('.icns') && bytes.subarray(0, 4).toString() === 'icns')
+      || (asset.format === 'ico' && name.endsWith('.ico') && bytes.length >= 6
+        && bytes.subarray(0, 4).equals(Buffer.from([0, 0, 1, 0])) && bytes.readUInt16LE(4) > 0)
+      || (asset.format === 'woff2' && name.endsWith('.woff2') && bytes.subarray(0, 4).toString() === 'wOF2'));
+  if (bytes.includes(0) && !classified) findings.push({path:name,rule:'unclassified-binary'});
   const text=bytes.toString('utf8');
   for (const [rule, pattern] of patterns) {
     pattern.lastIndex=0;
@@ -25,11 +33,14 @@ export function inspectFile(name, bytes) {
   return findings;
 }
 if (process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
-  const names=[...new Set(execFileSync('git',['ls-files','-z','--cached','--others','--exclude-standard'],{encoding:'utf8'}).split('\0').filter(Boolean))].sort();
+  const names=[...new Set(execFileSync('git',['ls-files','-z','--cached','--others','--exclude-standard'],{encoding:'utf8',maxBuffer:32*1024*1024}).split('\0').filter(Boolean))].sort();
+  const { assets } = JSON.parse(readFileSync(new URL('../provenance/static-assets.json', import.meta.url), 'utf8'));
+  if (!Array.isArray(assets) || new Set(assets.map(row => row.path)).size !== assets.length) throw new Error('Invalid static asset inventory');
+  const assetsByPath = new Map(assets.map(row => [row.path, row]));
   const findings=[];
   for(const name of names) {
     if(lstatSync(name).isSymbolicLink()) findings.push({path:name,rule:'symlink-requires-review'});
-    else findings.push(...inspectFile(name,readFileSync(name)));
+    else findings.push(...inspectFile(name,readFileSync(name),assetsByPath.get(name)));
   }
   const relevant=process.argv.includes('--secrets-only')?findings.filter(x=>x.rule!=='developer-home'):findings;
   console.log(JSON.stringify({files:names.length,findings:relevant},null,2));

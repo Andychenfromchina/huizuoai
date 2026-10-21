@@ -3,6 +3,30 @@
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 
+/** Non-secret ordinary-model edit. Host allocates the immutable reference; UI supplies only its original operation id. */
+export interface ProviderSaveRequest {
+  operationId: string
+  ns: string
+  settingsPath: string[]
+  ops: SettingsPathOpView[]
+  expectedRevision: number
+  rotateCredential: boolean
+}
+/** Original operation status, separate from OS write status and actual model validation. */
+export interface ProviderSaveView {
+  operationId: string
+  ns: string
+  settingsPath: string[]
+  expectedRevision: number
+  credentialRef: string | null
+  requiresWrite: boolean
+  status: 'prepared' | 'activation-unknown' | 'active'
+  parameters: 'pending' | 'unknown' | 'saved'
+  credential: 'not-requested' | 'unconfirmed' | 'confirmed'
+  verification: 'not-run'
+}
+
+
 /** Nominal id of one profile plugin entry. */
 export type SettingsNamespace = Branded<'SettingsNamespace'>
 

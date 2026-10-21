@@ -262,7 +262,7 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region \0dsh-css:packages/client/ui-permission-presets/src/client/PermissionSelect.module.css.mjs
-		const css$1 = ".mhMpeG_trigger{border-radius:var(--dsw-radius-sm);min-width:0;max-width:220px;height:28px;color:var(--dsw-alias-label-secondary);cursor:pointer;background:0 0;border:none;outline:none;align-items:center;gap:4px;padding:0 4px 0 8px;font-size:13px;font-weight:500;line-height:20px;display:inline-flex}.mhMpeG_trigger:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}.mhMpeG_trigger:focus-visible{box-shadow:0 0 0 2px var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary))}.mhMpeG_trigger:disabled{color:var(--dsw-alias-label-dimmed);cursor:default}.mhMpeG_triggerIcon{flex:none;display:inline-flex}.mhMpeG_triggerIcon svg{width:14px;height:14px}.mhMpeG_triggerLabel{text-overflow:ellipsis;white-space:nowrap;min-width:0;overflow:hidden}.mhMpeG_optionLabel{align-items:baseline;gap:4px;min-width:0;max-width:100%;display:inline-flex}.mhMpeG_optionLabelText{text-overflow:ellipsis;white-space:nowrap;min-width:0;overflow:hidden}.mhMpeG_badge{color:var(--dsw-alias-label-tertiary);letter-spacing:.2px;flex:none;align-self:flex-start;margin-top:-1px;font-size:8px;font-weight:600;line-height:10px}.mhMpeG_chevron{color:var(--dsw-alias-label-caption);flex:none;transition:transform .12s;display:inline-flex}@container (width<=460px){.mhMpeG_trigger:has(.mhMpeG_triggerIcon) .mhMpeG_triggerLabel{display:none}}.mhMpeG_chevronOpen{transform:rotate(180deg)}";
+		const css$1 = ".kfKZwq_trigger{border-radius:var(--dsw-radius-sm);min-width:0;max-width:220px;height:28px;color:var(--dsw-alias-label-secondary);cursor:pointer;background:0 0;border:none;outline:none;align-items:center;gap:4px;padding:0 4px 0 8px;font-size:13px;font-weight:500;line-height:20px;display:inline-flex}.kfKZwq_trigger:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}.kfKZwq_trigger:focus-visible{box-shadow:0 0 0 2px var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary))}.kfKZwq_trigger:disabled{color:var(--dsw-alias-label-dimmed);cursor:default}.kfKZwq_triggerIcon{flex:none;display:inline-flex}.kfKZwq_triggerIcon svg{width:14px;height:14px}.kfKZwq_triggerLabel{text-overflow:ellipsis;white-space:nowrap;min-width:0;overflow:hidden}.kfKZwq_optionLabel{align-items:baseline;gap:4px;min-width:0;max-width:100%;display:inline-flex}.kfKZwq_optionLabelText{text-overflow:ellipsis;white-space:nowrap;min-width:0;overflow:hidden}.kfKZwq_badge{color:var(--dsw-alias-label-tertiary);letter-spacing:.2px;flex:none;align-self:flex-start;margin-top:-1px;font-size:8px;font-weight:600;line-height:10px}.kfKZwq_chevron{color:var(--dsw-alias-label-caption);flex:none;transition:transform .12s;display:inline-flex}@container (width<=460px){.kfKZwq_trigger:has(.kfKZwq_triggerIcon) .kfKZwq_triggerLabel{display:none}}.kfKZwq_chevronOpen{transform:rotate(180deg)}";
 		const tagId$1 = "@deepseek-ai/dsh-client-ui-permission-presets/PermissionSelect.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId$1) + "]") === null) {
 			const tag = document.createElement("style");
@@ -272,14 +272,14 @@ window.__ModuleLoader__.load({
 			document.head.appendChild(tag);
 		}
 		var PermissionSelect_module_css_default = {
-			"badge": "mhMpeG_badge",
-			"chevron": "mhMpeG_chevron",
-			"chevronOpen": "mhMpeG_chevronOpen",
-			"optionLabel": "mhMpeG_optionLabel",
-			"optionLabelText": "mhMpeG_optionLabelText",
-			"trigger": "mhMpeG_trigger",
-			"triggerIcon": "mhMpeG_triggerIcon",
-			"triggerLabel": "mhMpeG_triggerLabel"
+			"badge": "kfKZwq_badge",
+			"chevron": "kfKZwq_chevron",
+			"chevronOpen": "kfKZwq_chevronOpen",
+			"optionLabel": "kfKZwq_optionLabel",
+			"optionLabelText": "kfKZwq_optionLabelText",
+			"trigger": "kfKZwq_trigger",
+			"triggerIcon": "kfKZwq_triggerIcon",
+			"triggerLabel": "kfKZwq_triggerLabel"
 		};
 		//#endregion
 		//#region lib/types/client/PermissionSelect.js
@@ -435,7 +435,7 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region \0dsh-css:packages/client/ui-permission-presets/src/client/PermissionRow.module.css.mjs
-		const css = ".LbWT4q_row{border-bottom:.5px solid var(--dsw-alias-border-l2);align-items:center;gap:8px;padding:16px 0;display:flex}.LbWT4q_rowText{flex-direction:column;flex:1;gap:4px;min-width:0;padding-right:48px;display:flex}.LbWT4q_title{color:var(--dsw-alias-label-primary);font-size:14px;font-weight:400;line-height:22px}.LbWT4q_desc{color:var(--dsw-alias-label-tertiary);font-size:12px;font-weight:400;line-height:18px}.LbWT4q_selector{border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-module-platform);height:36px;font:inherit;color:var(--dsw-alias-label-primary);cursor:pointer;border:none;align-items:center;gap:12px;padding:0 14px;font-size:14px;line-height:22px;display:inline-flex}.LbWT4q_selector:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}.LbWT4q_selector:disabled{cursor:default}.LbWT4q_chevron{flex:none}";
+		const css = "._kgc3a_row{border-bottom:.5px solid var(--dsw-alias-border-l2);align-items:center;gap:8px;padding:16px 0;display:flex}._kgc3a_rowText{flex-direction:column;flex:1;gap:4px;min-width:0;padding-right:48px;display:flex}._kgc3a_title{color:var(--dsw-alias-label-primary);font-size:14px;font-weight:400;line-height:22px}._kgc3a_desc{color:var(--dsw-alias-label-tertiary);font-size:12px;font-weight:400;line-height:18px}._kgc3a_selector{border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-module-platform);height:36px;font:inherit;color:var(--dsw-alias-label-primary);cursor:pointer;border:none;align-items:center;gap:12px;padding:0 14px;font-size:14px;line-height:22px;display:inline-flex}._kgc3a_selector:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}._kgc3a_selector:disabled{cursor:default}._kgc3a_chevron{flex:none}";
 		const tagId = "@deepseek-ai/dsh-client-ui-permission-presets/PermissionRow.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId) + "]") === null) {
 			const tag = document.createElement("style");
@@ -445,12 +445,12 @@ window.__ModuleLoader__.load({
 			document.head.appendChild(tag);
 		}
 		var PermissionRow_module_css_default = {
-			"chevron": "LbWT4q_chevron",
-			"desc": "LbWT4q_desc",
-			"row": "LbWT4q_row",
-			"rowText": "LbWT4q_rowText",
-			"selector": "LbWT4q_selector",
-			"title": "LbWT4q_title"
+			"chevron": "_kgc3a_chevron",
+			"desc": "_kgc3a_desc",
+			"row": "_kgc3a_row",
+			"rowText": "_kgc3a_rowText",
+			"selector": "_kgc3a_selector",
+			"title": "_kgc3a_title"
 		};
 		//#endregion
 		//#region lib/types/client/PermissionRow.js

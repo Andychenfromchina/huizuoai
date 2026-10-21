@@ -11,7 +11,7 @@ export type UsageRecoveryFeedback = 'attempted' | 'unavailable' | 'failed' | 'ti
 export interface MembershipSessionView {
     /** In-flight explicit reporting attempt; timeout does not release this fence. */
     usageRecoveryPending: boolean;
-    /** Monotonic for this mirror lifetime; only real workspace rebinding may replace the mirror. */
+    /** Unexpected identity changes stay locked; an attributable login may rebind the workspace. */
     observedIdentityChange: boolean;
     display: MembershipDisplay;
     loginPending: boolean;
@@ -28,12 +28,15 @@ export declare function priorLogoutRecoveryScope(view: MembershipSessionView): s
 /** A single mirror shared by account and main slots, guarded by connection epoch and Host revision. */
 export declare class MembershipSessionDisplay {
     private readonly ctx;
+    private readonly rebindWorkspace?;
     readonly source: import("@deepseek-ai/dsh-client-store").SnapshotStore<MembershipSessionView>;
     private usageFlight;
     private firstVerifiedMemberId;
     private epoch;
     private readId;
     private revision;
+    private revisionScope;
+    private accessVersion;
     private closed;
     private operationId;
     private operation;
@@ -41,20 +44,22 @@ export declare class MembershipSessionDisplay {
     private directorySnapshot;
     /** Read the same first-owner mirror without exposing account or credential data. */
     readonly directoryAccess: HostObservable<DirectoryAccess>;
-    constructor(ctx: Context);
+    constructor(ctx: Context, rebindWorkspace?: ((previousOwner: string, nextOwner: string) => boolean) | undefined);
     /** Clear before reading a new transport generation; old read and command answers cannot republish. */
     reset(): void;
     /** Drop observations as soon as the transport disconnects. */
     disconnect(): void;
-    /** A newer owner revision invalidates visible identity immediately, before the asynchronous read. */
-    changed(revision: number): void;
+    /** Only an exact Host identity notification can preserve access during a display refresh. */
+    changed(revision: number, event?: unknown): void;
+    /** A background read preserves only a previously verified current identity lifecycle. */
+    private canRefreshDisplay;
     /** Explicit recovery reads only the original operation evidence and current display. */
     recheck(): Promise<void>;
     private isLoginPending;
     /** Request a decision on the original ref. Only load(true) may release its fence. */
     cancelLogin(): Promise<void>;
     /** Events and reconnection read display only; they never poll operation evidence. */
-    load(checkOperation?: boolean): Promise<void>;
+    load(checkOperation?: boolean, expectedScope?: string): Promise<void>;
     private readUnavailable;
     /** Bound presentation waits without cancelling or declaring the underlying operation complete. */
     private wait;

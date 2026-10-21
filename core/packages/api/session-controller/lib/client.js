@@ -164,6 +164,8 @@ window.__ModuleLoader__.load({
 			"plan/mode",
 			"request/context",
 			"request/header",
+			"request/phases",
+			"request/recovery",
 			"sandbox/mode",
 			"schedule/change",
 			"session-log-deepseek/delivery-accepted",
@@ -217,15 +219,260 @@ window.__ModuleLoader__.load({
 		function isRecord(value) {
 			return typeof value === "object" && value !== null && !Array.isArray(value);
 		}
+		/** Validate bounded local phase facts without admitting upstream text or credentials. */
+		function validateMembershipPhases(value, subject) {
+			const fail = () => {
+				throw new Error(`${subject} invalid membershipPhases`);
+			};
+			if (!Array.isArray(value) || value.length > 128) fail();
+			const phases = [
+				"provider_admission",
+				"verify_session",
+				"account_state",
+				"request_prepare",
+				"authorize",
+				"key",
+				"mark_sending",
+				"provider_fetch",
+				"response_body",
+				"usage_persistence",
+				"settlement",
+				"request_recovery",
+				"cancel",
+				"unknown"
+			];
+			const kinds = [
+				"dns",
+				"connection",
+				"tls",
+				"proxy",
+				"timeout",
+				"aborted",
+				"io_permission",
+				"io_capacity",
+				"io_readonly",
+				"io_missing",
+				"io_failure",
+				"membership_api",
+				"type_error",
+				"syntax_error",
+				"unknown"
+			];
+			const identities = /* @__PURE__ */ new Map();
+			for (const item of value) {
+				if (!isRecord(item) || Object.keys(item).some((key) => ![
+					"phase",
+					"scope",
+					"event",
+					"time",
+					"elapsedMs",
+					"httpStatus",
+					"kind",
+					"requestId",
+					"billingAttemptId"
+				].includes(key))) fail();
+				const observation = item;
+				if (typeof observation["phase"] !== "string" || !phases.includes(observation["phase"]) || observation["scope"] !== "request" && observation["scope"] !== "cleanup" || observation["event"] !== "start" && observation["event"] !== "finish" && observation["event"] !== "error" || !isEventSeq(observation["time"])) fail();
+				if (observation["event"] === "start") {
+					if ([
+						"elapsedMs",
+						"httpStatus",
+						"kind"
+					].some((key) => Object.hasOwn(observation, key))) fail();
+				} else if (!isEventSeq(observation["elapsedMs"])) fail();
+				if (Object.hasOwn(observation, "kind") && (observation["event"] !== "error" || typeof observation["kind"] !== "string" || !kinds.includes(observation["kind"]))) fail();
+				if (Object.hasOwn(observation, "httpStatus") && (!isEventSeq(observation["httpStatus"]) || observation["httpStatus"] < 100 || observation["httpStatus"] > 599)) fail();
+				for (const key of ["requestId", "billingAttemptId"]) {
+					if (!Object.hasOwn(observation, key)) continue;
+					const identity = observation[key];
+					if (!safeMembershipId(identity)) fail();
+					if (identities.has(key) && identities.get(key) !== identity) fail();
+					identities.set(key, identity);
+				}
+			}
+		}
+		/** SDK identities are bounded opaque tokens, never free-form upstream strings. */
+		function safeMembershipId(value) {
+			return typeof value === "string" && /^[a-zA-Z0-9:_-]{1,128}$/u.test(value);
+		}
+		/** Check the closed trace shape without treating stored observations as producer authentication. */
+		function validateRequestTrace(value, data, subject) {
+			const fail = (path) => {
+				throw new Error(`${subject} invalid requestTrace at ${path}`);
+			};
+			const object = (value, keys, path) => {
+				if (!isRecord(value) || Object.keys(value).some((key) => !keys.includes(key))) return fail(path);
+				return value;
+			};
+			const integer = (value, path) => {
+				if (!isEventSeq(value)) return fail(path);
+				return value;
+			};
+			const string = (value, path, empty = false) => {
+				if (typeof value !== "string" || !empty && value.length === 0) fail(path);
+			};
+			const array = (value, path) => {
+				if (!Array.isArray(value)) return fail(path);
+				return value;
+			};
+			const textRefs = (value, wire, path) => {
+				const refKey = wire ? "inputIndex" : "messageId";
+				for (const [index, valueRef] of array(value, path).entries()) {
+					const refPath = `${path}[${index}]`;
+					const ref = object(valueRef, [refKey, "text"], refPath);
+					if (Object.keys(ref).length !== 1) fail(refPath);
+					if (Object.hasOwn(ref, "text")) string(ref["text"], refPath, true);
+					else if (wire) integer(ref[refKey], refPath);
+					else string(ref[refKey], refPath);
+				}
+			};
+			const route = (value, keys, path) => {
+				const result = object(value, keys, path);
+				integer(result["time"], `${path}.time`);
+				string(result["provider"], `${path}.provider`);
+				string(result["model"], `${path}.model`);
+				return result;
+			};
+			const trace = object(value, [
+				"version",
+				"sessionId",
+				"turn",
+				"step",
+				"attemptId",
+				"canonicalPrefixLength",
+				"adapterDispatch",
+				"adapterInput",
+				"transports"
+			], "trace");
+			if (trace["version"] !== 1) fail("version");
+			string(trace["sessionId"], "sessionId");
+			string(trace["attemptId"], "attemptId");
+			for (const key of ["turn", "step"]) if (integer(trace[key], key) !== data[key]) fail(key);
+			integer(trace["canonicalPrefixLength"], "canonicalPrefixLength");
+			if (Object.hasOwn(trace, "adapterDispatch")) route(trace["adapterDispatch"], [
+				"time",
+				"provider",
+				"model"
+			], "adapterDispatch");
+			if (Object.hasOwn(trace, "adapterInput")) {
+				const input = route(trace["adapterInput"], [
+					"time",
+					"provider",
+					"model",
+					"system",
+					"runtimeContext",
+					"tools"
+				], "adapterInput");
+				textRefs(input["system"], false, "adapterInput.system");
+				textRefs(input["runtimeContext"], false, "adapterInput.runtimeContext");
+				const tools = object(input["tools"], ["source", "value"], "adapterInput.tools");
+				if (tools["source"] === "canonical-header") {
+					if (Object.hasOwn(tools, "value")) fail("adapterInput.tools.value");
+				} else if (tools["source"] === "snapshot") for (const [index, valueTool] of array(tools["value"], "adapterInput.tools.value").entries()) {
+					const path = `adapterInput.tools.value[${index}]`;
+					const tool = object(valueTool, [
+						"name",
+						"description",
+						"parameters",
+						"deferLoading"
+					], path);
+					string(tool["name"], `${path}.name`);
+					string(tool["description"], `${path}.description`, true);
+					if (!isRecord(tool["parameters"])) fail(`${path}.parameters`);
+					if (Object.hasOwn(tool, "deferLoading") && tool["deferLoading"] !== true) fail(`${path}.deferLoading`);
+				}
+				else fail("adapterInput.tools.source");
+			}
+			for (const [index, valueTransport] of array(trace["transports"], "transports").entries()) {
+				const path = `transports[${index}]`;
+				const transport = object(valueTransport, [
+					"ordinal",
+					"time",
+					"kind",
+					"system",
+					"runtimeContextMatches",
+					"toolNames",
+					"model",
+					"response"
+				], path);
+				if (transport["ordinal"] !== index + 1) fail(`${path}.ordinal`);
+				integer(transport["time"], `${path}.time`);
+				if (transport["kind"] !== "native-fetch" && transport["kind"] !== "membership-fetch") fail(`${path}.kind`);
+				textRefs(transport["system"], true, `${path}.system`);
+				for (const [matchIndex, valueMatch] of array(transport["runtimeContextMatches"], `${path}.runtimeContextMatches`).entries()) {
+					const matchPath = `${path}.runtimeContextMatches[${matchIndex}]`;
+					const match = object(valueMatch, ["inputIndex", "messageIndexes"], matchPath);
+					integer(match["inputIndex"], `${matchPath}.inputIndex`);
+					for (const messageIndex of array(match["messageIndexes"], `${matchPath}.messageIndexes`)) integer(messageIndex, `${matchPath}.messageIndexes`);
+				}
+				for (const name of array(transport["toolNames"], `${path}.toolNames`)) string(name, `${path}.toolNames`);
+				if (Object.hasOwn(transport, "model")) string(transport["model"], `${path}.model`);
+				if (Object.hasOwn(transport, "response")) {
+					const response = object(transport["response"], [
+						"time",
+						"status",
+						"ok"
+					], `${path}.response`);
+					integer(response["time"], `${path}.response.time`);
+					const status = integer(response["status"], `${path}.response.status`);
+					if (status !== 0 && (status < 100 || status > 599)) fail(`${path}.response.status`);
+					if (typeof response["ok"] !== "boolean") fail(`${path}.response.ok`);
+				}
+			}
+		}
 		/**
-		* Reject noncanonical request-header fields, developer roles/content, and contradictory tool failure metadata.
+		* Reject noncanonical request headers, roles/content, tool failures, and request-trace payloads.
 		* This does not validate complete event payloads or embedded provider streams.
 		* @param event - event whose locally related payload fields are inspected.
 		* @param subject - event location to include in validation errors.
-		* @throws when request-header fields, developer roles/content, or tool failure metadata are invalid.
+		* @throws when the inspected payload fields are invalid.
 		*/
 		function validateSessionEventData(event, subject) {
 			const data = event.data;
+			if (event.type === "request/recovery" && Object.hasOwn(data, "terminalRetry")) {
+				const r = data.terminalRetry;
+				if (!isRecord(r) || Object.keys(r).length !== 8 || Object.keys(r).some((k) => ![
+					"version",
+					"intentId",
+					"failedEndSeq",
+					"userMessageId",
+					"userMessageSeq",
+					"nextTurn",
+					"oldAuthorizationStatus",
+					"oldFees"
+				].includes(k)) || r.version !== 1 || !safeMembershipId(r.intentId) || !safeMembershipId(r.userMessageId) || !isEventSeq(r.failedEndSeq) || !isEventSeq(r.userMessageSeq) || !isEventSeq(r.nextTurn) || r.nextTurn !== data.turn + 1 || data.step !== 1 || r.oldFees !== "UNKNOWN" || ![
+					"authorized",
+					"unknown",
+					"expired",
+					"cancelled"
+				].includes(r.oldAuthorizationStatus)) throw new Error("invalid terminal retry intent");
+			}
+			if (event.type === "request/phases") {
+				if (!isRecord(data) || Object.keys(data).some((key) => ![
+					"sessionId",
+					"turn",
+					"step",
+					"attemptId",
+					"attemptSeq",
+					"membershipPhases"
+				].includes(key)) || typeof data["sessionId"] !== "string" || data["sessionId"].length === 0 || typeof data["attemptId"] !== "string" || data["attemptId"].length === 0 || !isEventSeq(data["turn"]) || !isEventSeq(data["step"]) || !isEventSeq(data["attemptSeq"])) throw new Error(`${subject} invalid request/phases`);
+				validateMembershipPhases(data["membershipPhases"], subject);
+				if (data["membershipPhases"].length === 0) throw new Error(`${subject} empty request/phases`);
+			}
+			if (event.type === "request/recovery") {
+				if (!isRecord(data) || Object.keys(data).some((key) => ![
+					"sessionId",
+					"turn",
+					"step",
+					"requestId",
+					"billingAttemptId",
+					"terminalRetry",
+					"membershipPhases"
+				].includes(key)) || typeof data["sessionId"] !== "string" || data["sessionId"].length === 0 || !isEventSeq(data["turn"]) || !isEventSeq(data["step"]) || !safeMembershipId(data["requestId"]) || Object.hasOwn(data, "billingAttemptId") && !safeMembershipId(data["billingAttemptId"])) throw new Error(`${subject} invalid request/recovery`);
+				validateMembershipPhases(data["membershipPhases"], subject);
+				for (const phase of data["membershipPhases"]) if (phase["scope"] === "request" && phase["phase"] !== "request_recovery" || phase["requestId"] !== data["requestId"] || phase["billingAttemptId"] !== data["billingAttemptId"]) throw new Error(`${subject} invalid recovery identity or scope`);
+			}
+			if ((event.type === "assistant/message" || event.type === "assistant/attempt") && isRecord(data) && Object.hasOwn(data, "requestTrace")) validateRequestTrace(data["requestTrace"], data, subject);
 			if (SURFACE_EVENT_TYPES.has(event.type) && isRecord(data)) {
 				const message = event.type === "user/message" ? data : data["message"];
 				if (isRecord(message)) {

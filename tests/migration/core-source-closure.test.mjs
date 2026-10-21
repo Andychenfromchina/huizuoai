@@ -21,7 +21,15 @@ test('reviewed build configurations retain their historical source evidence with
   for (const [name, digest] of Object.entries(reviewedBuildConfigs)) {
     const row = manifest.files.find(row => row.path === name);
     assert.ok(row, `missing reviewed build configuration: ${name}`);
-    assert.equal(sha256(fs.readFileSync(path.join(root, name))), digest);
+    const expected = row.migrationRevision ?? row;
+    assert.equal(sha256(fs.readFileSync(path.join(root, name))), expected.sha256);
+    assert.equal(row.sha256, digest);
+    if (row.migrationRevision) {
+      assert.equal(name, 'core/tsdown.config.ts');
+      assert.equal(expected.origin.kind, 't7-cumulative-source-repair');
+      assert.equal(expected.origin.originalSourceSha256, digest);
+      assert.equal(expected.sha256, '76e26cae23d5f4598b6aea46ed6ec140a2ebfce1e7d12331d65c3de733f787fa');
+    }
     assert.equal(row.origin.kind, 't5-historical-build-configuration');
     assert.equal(row.origin.acceptance, 'HISTORICAL_BUILD_INPUT_NOT_RUNTIME_EQUIVALENCE');
     assert.equal(row.origin.path, `sources/historical-inputs/${name}`);
@@ -30,7 +38,7 @@ test('reviewed build configurations retain their historical source evidence with
     assert.ok(row.previousUnresolved.observed.some(item => item.sha256 === digest));
     assert.ok(!manifest.unresolvedLocalOverlays.some(item => item.path === name));
   }
-  assert.equal(manifest.fullBuildVerified, false);
+  assert.equal(manifest.fullBuildVerified, true);
   assert.equal(manifest.exactB84RebuildVerified, false);
 });
 
@@ -51,7 +59,58 @@ test('recovered core inputs have exact bytes and repository-relative evidence', 
     assert.match(row.sha256, /^[a-f0-9]{64}$/);
     assert.ok(Number.isSafeInteger(row.bytes) && row.bytes >= 0);
     const expected = row.migrationRevision ?? row;
-    if (row.migrationRevision) {
+    if (row.migrationRevision?.origin?.kind === 't7-verified-t5-source-input') {
+      const intake = JSON.parse(fs.readFileSync(path.join(root, 'provenance/t5-source-intake.json'), 'utf8'));
+      const selected = intake.changes.find(item => item.target === row.path);
+      assert.ok(selected && selected.operation === 'REPLACE');
+      assert.equal(selected.previous.sha256, row.sha256);
+      assert.equal(selected.sha256, expected.sha256);
+      assert.equal(selected.bytes, expected.bytes);
+      assert.equal(row.origin.kind, 'b84-sourcemap-content');
+      assert.ok(expected.reason.length > 0);
+      assert.notEqual(expected.sha256, row.sha256);
+    } else if (row.migrationRevision?.origin?.kind === 't7-session-build-order') {
+      assert.equal(row.path, 'core/tsdown.config.ts');
+      assert.equal(expected.origin.originalSourceSha256, reviewedBuildConfigs[row.path]);
+      assert.equal(expected.sha256, '4d25827bafc4c904ed588afcb8fd4b713fc9075f5a1362a630d5243881c6c2b0');
+      assert.ok(expected.reason.length > 0);
+    } else if (row.migrationRevision?.origin?.kind === 't7-canonical-type-closure') {
+      assert.equal(row.path, 'core/apps/desktop-host/src/index.ts');
+      assert.equal(row.sha256, 'ffeca3915ad54441bb2f6c8f6010b75cdf36770be5fa4ac9b2ec8fd84124d698');
+      assert.equal(expected.sha256, 'd6b98eae802c0da6b4f9cc74e94d5604d85aef243e8f112bae0a33ab336510a0');
+      assert.equal(expected.origin.originalSourceSha256, row.sha256);
+      assert.equal(row.origin.kind, 't7-verified-t5-source-input');
+      assert.ok(expected.reason.length > 0);
+    } else if (row.migrationRevision?.origin?.kind === 't7-b84-video-type-closure') {
+      const video = JSON.parse(fs.readFileSync(path.join(root, 'provenance/video-source-closure.json'), 'utf8'));
+      const selected = video.records.find(item => item.path === row.path);
+      assert.ok(selected, row.path);
+      assert.equal(row.sha256, selected.originalSha256);
+      assert.equal(expected.origin.originalSourceSha256, row.sha256);
+      assert.equal(expected.sha256, selected.sha256);
+      assert.equal(expected.bytes, selected.bytes);
+      assert.ok(expected.reason.length > 0);
+    } else if (row.migrationRevision?.origin?.kind === 't7-b84-cumulative-source') {
+      const closure = JSON.parse(fs.readFileSync(path.join(root, 'provenance/client-source-closure.json'), 'utf8'));
+      const selected = closure.records.find(item => item.path === row.path);
+      assert.ok(selected, row.path);
+      assert.equal(expected.origin.originalSourceSha256, row.sha256);
+      assert.equal(expected.sha256, (selected.migrationRevision ?? selected).sha256);
+      assert.equal(expected.bytes, (selected.migrationRevision ?? selected).bytes);
+    } else if (row.migrationRevision?.origin?.kind === 't7-test-fixture-resolution') {
+      assert.equal(row.path, 'core/vitest.config.ts');
+      assert.equal(row.sha256, 'd8ccc373d1ab9d837664814794017794551257a630a100534aac8bae7f56314f');
+      assert.equal(expected.origin.originalSourceSha256, row.sha256);
+    } else if (row.migrationRevision?.origin?.kind === 't7-cumulative-source-repair') {
+      const repairs = JSON.parse(fs.readFileSync(path.join(root, 'provenance/t7-cumulative-repairs.json'), 'utf8'));
+      const selected = repairs.records.find(item => item.path === row.path);
+      assert.ok(selected, row.path);
+      assert.equal(expected.origin.originalSourceSha256, row.sha256);
+      assert.equal(expected.sha256, selected.sha256);
+      assert.equal(expected.bytes, selected.bytes);
+      assert.ok(selected.reason.length > 0);
+      assert.ok(selected.previousRevision, 'retain original source or previous migration evidence');
+    } else if (row.migrationRevision) {
       assert.equal(row.path, 'core/packages/client/ui-plugin-manager/src/client/locales.ts');
       assert.equal(row.sha256, 'd76af74c40b8402efa7e34e6b647243ed8b55cf83929b93fefd32340ed852d25');
       assert.equal(row.bytes, 22364);
@@ -99,6 +158,34 @@ test('recovered core inputs have exact bytes and repository-relative evidence', 
         'core/packages/client/ui-settings-video/tsdown.config.ts',
       ].includes(row.path), 'only the reviewed absent native/config inputs are imported');
       assert.ok(!row.path.includes('/lib/') && !row.path.includes('/bin/'), 'do not import historical generated output as source');
+    } else if (row.origin.kind === 't7-verified-t5-source-input') {
+      const intake = JSON.parse(fs.readFileSync(path.join(root, 'provenance/t5-source-intake.json'), 'utf8'));
+      const selected = intake.changes.find(item => item.target === row.path);
+      assert.ok(selected && selected.operation === 'ADD');
+      assert.equal(row.sha256, selected.sha256);
+      assert.equal(row.bytes, selected.bytes);
+      assert.equal(row.origin.delivery, selected.batch);
+      assert.ok(!row.path.includes('/lib/') && !row.path.includes('/bin/'));
+    } else if (row.origin.kind === 'b84-canonical-video-input') {
+      const video = JSON.parse(fs.readFileSync(path.join(root, 'provenance/video-source-closure.json'), 'utf8'));
+      const selected = video.records.find(item => item.path === row.path);
+      assert.ok(selected, row.path);
+      assert.equal(row.sha256, selected.originalSha256);
+      assert.equal(row.origin.baseline, video.baseline);
+      assert.equal(row.origin.referencePath, selected.baselineReference);
+    } else if (row.origin.kind === 't7-b84-cumulative-source') {
+      const closure = JSON.parse(fs.readFileSync(path.join(root, 'provenance/client-source-closure.json'), 'utf8'));
+      const selected = closure.records.find(item => item.path === row.path);
+      assert.ok(selected, row.path);
+      assert.equal(row.sha256, selected.sha256);
+      assert.equal(row.bytes, selected.bytes);
+    } else if (row.origin.kind === 't7-cumulative-source-repair') {
+      const repairs = JSON.parse(fs.readFileSync(path.join(root, 'provenance/t7-cumulative-repairs.json'), 'utf8'));
+      const selected = repairs.records.find(item => item.path === row.path);
+      assert.ok(selected, row.path);
+      assert.equal(row.sha256, selected.sha256);
+      assert.equal(row.bytes, selected.bytes);
+      assert.equal(row.origin.selection, 'provenance/t7-cumulative-repairs.json');
     } else {
       assert.equal(row.origin.kind, 'upstream-git');
       assert.equal(row.origin.commit, manifest.upstreamCommit);
@@ -107,29 +194,43 @@ test('recovered core inputs have exact bytes and repository-relative evidence', 
   assert.equal(manifest.files.filter(row => row.origin.kind === 't5-source-input-delivery').length, 22);
 });
 
-test('source recovery keeps build readiness and unresolved local overlays explicit', () => {
+test('reconciled inputs retain original gap history and exact selected source bytes', () => {
   const manifest = JSON.parse(fs.readFileSync(ledger, 'utf8'));
-  assert.equal(manifest.status, 'PARTIAL_SOURCE_RECOVERY_NOT_BUILD_READY');
-  assert.equal(manifest.fullBuildVerified, false);
+  assert.equal(manifest.status, 'LOCAL_SOURCE_BUILD_AND_RESOURCES_VERIFIED');
+  assert.equal(manifest.fullBuildVerified, true);
   assert.equal(manifest.exactB84RebuildVerified, false);
-  assert.ok(manifest.unresolvedLocalOverlays.length > 0);
-  for (const row of manifest.unresolvedLocalOverlays) {
-    assert.ok(!manifest.files.some((item) => item.path === row.path));
-    assert.equal(fs.existsSync(path.join(root, row.path)), false, row.path);
+  assert.deepEqual(manifest.unresolvedLocalOverlays, []);
+  assert.equal(manifest.reconciledLocalOverlays.length, 118);
+  for (const row of manifest.reconciledLocalOverlays) {
+    assert.ok(row.reason && row.observed.length, row.path);
+    const selected = manifest.files.find(item => item.path === row.path)
+      ?? manifest.t7SourceIntake.generatedOutputs.find(item => item.path === row.path);
+    assert.ok(selected, row.path);
+    const expected = selected.migrationRevision ?? selected;
+    assert.equal(row.resolution.status, 'INPUT_RECONCILED_CORE_BUILD_PASSED');
+    assert.equal(row.resolution.sha256, expected.sha256);
+    assert.equal(row.resolution.bytes, expected.bytes);
+    assert.equal(sha256(fs.readFileSync(path.join(root, row.path))), expected.sha256);
   }
 });
 
 test('the recovered client map is not mistaken for the final host session format', () => {
   const manifest = JSON.parse(fs.readFileSync(ledger, 'utf8'));
   assert.ok(Array.isArray(manifest.sourceRuntimeConflicts));
-  const conflict = manifest.sourceRuntimeConflicts.find(row => row.path === 'core/packages/core/session/src/types.ts');
+  assert.deepEqual(manifest.sourceRuntimeConflicts, []);
+  const conflict = manifest.resolvedSourceRuntimeConflicts.find(row => row.path === 'core/packages/core/session/src/types.ts');
   assert.ok(conflict, 'The v4 client-map source versus v5 host runtime must remain explicit');
-  assert.equal(conflict.resolved, false);
+  assert.equal(conflict.resolved, true);
+  assert.equal(conflict.resolution.producer, 'tools/finalize-session.mjs');
+  assert.equal(conflict.resolution.sourceSha256, '0d6541497972b865543218b1d88e4c11a5d1b816e7321727f9e31c85ae5671b0');
   assert.equal(conflict.sourceValue, 4);
   assert.equal(conflict.runtimeValue, 5);
   const original = manifest.files.find(row => row.path === conflict.path);
   assert.equal(conflict.sourceSha256, original.sha256);
-  assert.match(fs.readFileSync(path.join(root, conflict.path), 'utf8'), /SESSION_FORMAT_VERSION = 4\b/);
+  assert.equal(original.migrationRevision.sha256, '0d6541497972b865543218b1d88e4c11a5d1b816e7321727f9e31c85ae5671b0');
+  assert.equal(sha256(fs.readFileSync(path.join(root, conflict.path))), original.migrationRevision.sha256);
+  assert.match(fs.readFileSync(path.join(root, conflict.path), 'utf8'), /SESSION_FORMAT_VERSION = 5\b/);
+  assert.equal(manifest.fullBuildVerified, true, 'canonical build evidence is separate from installation acceptance');
   assert.equal(conflict.runtimePath, 'core/packages/core/session/lib/index.js');
   assert.equal(conflict.runtimeSha256, '4cf4c1ae4fd4a5fff43a0310a608bd666392a8ac763fc999d9e5515465d5b824');
   assert.equal(sha256(fs.readFileSync(path.join(root, conflict.runtimePath))), conflict.runtimeSha256);
@@ -139,4 +240,51 @@ test('the recovered client map is not mistaken for the final host session format
   assert.equal(sha256(fs.readFileSync(path.join(root, conflict.catalogPath))), conflict.catalogSha256);
   assert.match(fs.readFileSync(path.join(root, conflict.catalogPath), 'utf8'), /currentVersion: 5\b/);
   assert.ok(conflict.requiredEvidence.length > 0);
+});
+
+
+test('T5 source intake retains exact sealed selection and original replacement history', () => {
+  const intake = JSON.parse(fs.readFileSync(path.join(root, 'provenance/t5-source-intake.json'), 'utf8'));
+  assert.equal(intake.sealedInputs.selectionSha256, 'b42c7b02e5510eeb5e4b5a72fb553fc79570310d76833c1259315d309feafc15');
+  assert.equal(intake.sealedInputs.secondManifestSha256, '9e7d663e24b25924f09ef12e8e56d3c1efd706390f5f3c0e65a0955b0b43dc1c');
+  assert.equal(intake.changes.length, 168);
+  assert.equal(new Set(intake.changes.map(row => row.target)).size, 168);
+  assert.equal(intake.changes.filter(row => row.operation === 'REPLACE').length, 3);
+  assert.ok(intake.migrationRevisions.length >= 2);
+  assert.ok(intake.migrationRevisions.some(row => row.target === 'core/packages/settings/video-settings/src/style.ts'));
+  const cumulative = JSON.parse(fs.readFileSync(path.join(root, 'provenance/client-source-closure.json'), 'utf8'));
+  for (const row of intake.migrationRevisions.filter(row => row.origin.kind === 't7-b84-cumulative-source')) {
+    const selected = cumulative.records.find(item => item.path === row.target);
+    assert.ok(selected, row.target);
+    assert.equal(row.sha256, (selected.migrationRevision ?? selected).sha256);
+  }
+  assert.deepEqual(intake.rejectedInputs.map(row => row.rejected), ['tool-schema', 'editing'].map(name => `core/packages/settings/video-settings/src/${name}.ts`));
+  assert.ok(intake.migrationRevisions.some(row => row.target === 'core/apps/desktop-host/src/index.ts'));
+  assert.equal(new Set(intake.migrationRevisions.map(row => row.target)).size, intake.migrationRevisions.length);
+  for (const row of intake.changes) {
+    const revision = intake.migrationRevisions.find(item => item.target === row.target);
+    if (revision) assert.equal(revision.origin.originalSourceSha256, row.sha256);
+    const rejected = intake.rejectedInputs.find(item => item.rejected === row.target);
+    if (rejected) {
+      assert.equal(fs.existsSync(path.join(root, row.target)), false);
+      assert.equal(rejected.sha256, row.sha256);
+      assert.equal(sha256(fs.readFileSync(path.join(root, rejected.retainedAs))), row.sha256);
+    } else assert.equal(sha256(fs.readFileSync(path.join(root, row.target))), (revision ?? row).sha256, row.target);
+    assert.ok(!path.isAbsolute(row.source));
+  }
+  assert.equal(sha256(fs.readFileSync(path.join(root, intake.producer.target))), '8c8549ba89dd1c92169a8d65e5de010ffda6146de6baf38b6170a5db36182858');
+});
+
+
+test('local build claims bind the successful frozen-input root build receipt', () => {
+  const manifest = JSON.parse(fs.readFileSync(ledger, 'utf8'));
+  const body = fs.readFileSync(path.join(root, manifest.fullBuildEvidence.path));
+  assert.equal(sha256(body), manifest.fullBuildEvidence.sha256);
+  const result = JSON.parse(body);
+  assert.equal(result.status, 'PASS_LOCAL_BUILD_AND_SCOPED_CHECKS');
+  assert.equal(result.build.exitCode, 0);
+  assert.deepEqual(result.build.inputsBefore, result.build.inputsAfter);
+  assert.equal(result.resources.status, 'ASSEMBLED_RESOURCES_NOT_INSTALLED');
+  assert.equal(result.resources.installationVerified, false);
+  assert.equal(result.exactB84RebuildVerified, false);
 });

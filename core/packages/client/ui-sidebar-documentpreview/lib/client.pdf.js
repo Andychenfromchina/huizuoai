@@ -32376,7 +32376,7 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
 		}
 		//#endregion
 		//#region \0dsh-css:packages/client/ui-sidebar-documentpreview/src/client/pdf/PdfBody.module.css.mjs
-		const css = ".R4IrYG_body{box-sizing:border-box;background:var(--dsw-alias-bg-document-preview);width:100%;min-width:100%;min-height:100%;font-family:var(--dsw-font,sans-serif);white-space:normal;flex-direction:column;gap:12px;padding:12px;display:flex;overflow:visible}[data-document-zoom-mode=fixed] .R4IrYG_body{width:max-content}.R4IrYG_page{box-sizing:border-box;width:100%;min-width:0;overflow-x:visible}.R4IrYG_placeholder{aspect-ratio:3/4;background:var(--dsw-alias-bg-skeleton);width:100%}.R4IrYG_canvas{width:100%;max-width:none;height:auto;margin-inline:auto;display:block}.R4IrYG_surface{max-width:none;box-shadow:var(--dsw-elevation-prominent);margin-inline:auto;position:relative}.R4IrYG_surface[hidden]{display:none}.R4IrYG_text{position:absolute;inset:0;overflow:clip}.R4IrYG_text .textLayer{text-align:initial;letter-spacing:normal;word-spacing:normal;text-size-adjust:none;forced-color-adjust:none;transform-origin:0 0;caret-color:canvastext;z-index:0;--text-scale-factor:calc(var(--total-scale-factor) * var(--min-font-size));--min-font-size-inv:calc(1 / var(--min-font-size));line-height:1;position:absolute;inset:0;overflow:clip}.R4IrYG_text .textLayer[data-main-rotation=\"90\"]{transform:rotate(90deg)translateY(-100%)}.R4IrYG_text .textLayer[data-main-rotation=\"180\"]{transform:rotate(180deg)translate(-100%,-100%)}.R4IrYG_text .textLayer[data-main-rotation=\"270\"]{transform:rotate(270deg)translate(-100%)}.R4IrYG_text :is(span,br){color:#0000;white-space:pre;cursor:text;transform-origin:0 0;user-select:text;position:absolute}.R4IrYG_text .textLayer>:not(.markedContent),.R4IrYG_text .markedContent span:not(.markedContent){z-index:1;--font-height:0;--scale-x:1;--rotate:0deg;font-size:calc(var(--text-scale-factor) * var(--font-height));transform:rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv))}.R4IrYG_text .markedContent{display:contents}.R4IrYG_text ::selection{background:var(--dsw-alias-interactive-bg-hover-accent);color:#0000}.R4IrYG_text br::selection{background:0 0}.R4IrYG_text .textLayer .endOfContent{z-index:0;cursor:default;user-select:none;display:block;position:absolute;inset:100% 0 0}.R4IrYG_text .selecting .endOfContent{top:0}.R4IrYG_status{color:var(--dsw-alias-label-secondary);align-items:center;gap:8px;padding:10px;font-size:13px;line-height:1.5;display:flex}.R4IrYG_body .R4IrYG_status{color:var(--dsw-alias-label-document-preview)}";
+		const css = ".JsasGW_body{box-sizing:border-box;background:var(--dsw-alias-bg-document-preview);width:100%;min-width:100%;min-height:100%;font-family:var(--dsw-font,sans-serif);white-space:normal;flex-direction:column;gap:12px;padding:12px;display:flex;overflow:visible}[data-document-zoom-mode=fixed] .JsasGW_body{width:max-content}.JsasGW_page{box-sizing:border-box;width:100%;min-width:0;overflow-x:visible}.JsasGW_placeholder{aspect-ratio:3/4;background:var(--dsw-alias-bg-skeleton);width:100%}.JsasGW_canvas{width:100%;max-width:none;height:auto;margin-inline:auto;display:block}.JsasGW_surface{max-width:none;box-shadow:var(--dsw-elevation-prominent);margin-inline:auto;position:relative}.JsasGW_surface[hidden]{display:none}.JsasGW_text{position:absolute;inset:0;overflow:clip}.JsasGW_text .textLayer{text-align:initial;letter-spacing:normal;word-spacing:normal;text-size-adjust:none;forced-color-adjust:none;transform-origin:0 0;caret-color:canvastext;z-index:0;--text-scale-factor:calc(var(--total-scale-factor) * var(--min-font-size));--min-font-size-inv:calc(1 / var(--min-font-size));line-height:1;position:absolute;inset:0;overflow:clip}.JsasGW_text .textLayer[data-main-rotation=\"90\"]{transform:rotate(90deg)translateY(-100%)}.JsasGW_text .textLayer[data-main-rotation=\"180\"]{transform:rotate(180deg)translate(-100%,-100%)}.JsasGW_text .textLayer[data-main-rotation=\"270\"]{transform:rotate(270deg)translate(-100%)}.JsasGW_text :is(span,br){color:#0000;white-space:pre;cursor:text;transform-origin:0 0;user-select:text;position:absolute}.JsasGW_text .textLayer>:not(.markedContent),.JsasGW_text .markedContent span:not(.markedContent){z-index:1;--font-height:0;--scale-x:1;--rotate:0deg;font-size:calc(var(--text-scale-factor) * var(--font-height));transform:rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv))}.JsasGW_text .markedContent{display:contents}.JsasGW_text ::selection{background:var(--dsw-alias-interactive-bg-hover-accent);color:#0000}.JsasGW_text br::selection{background:0 0}.JsasGW_text .textLayer .endOfContent{z-index:0;cursor:default;user-select:none;display:block;position:absolute;inset:100% 0 0}.JsasGW_text .selecting .endOfContent{top:0}.JsasGW_status{color:var(--dsw-alias-label-secondary);align-items:center;gap:8px;padding:10px;font-size:13px;line-height:1.5;display:flex}.JsasGW_body .JsasGW_status{color:var(--dsw-alias-label-document-preview)}";
 		const tagId = "@deepseek-ai/dsh-client-ui-sidebar-documentpreview/PdfBody.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId) + "]") === null) {
 			const tag = document.createElement("style");
@@ -32386,13 +32386,13 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
 			document.head.appendChild(tag);
 		}
 		var PdfBody_module_css_default = {
-			"body": "R4IrYG_body",
-			"canvas": "R4IrYG_canvas",
-			"page": "R4IrYG_page",
-			"placeholder": "R4IrYG_placeholder",
-			"status": "R4IrYG_status",
-			"surface": "R4IrYG_surface",
-			"text": "R4IrYG_text"
+			"body": "JsasGW_body",
+			"canvas": "JsasGW_canvas",
+			"page": "JsasGW_page",
+			"placeholder": "JsasGW_placeholder",
+			"status": "JsasGW_status",
+			"surface": "JsasGW_surface",
+			"text": "JsasGW_text"
 		};
 		//#endregion
 		//#region lib/types/client/pdf/pdf.js

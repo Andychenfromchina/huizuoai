@@ -10,10 +10,10 @@
 
 import { Context, Service } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { CredentialInfo, CredentialKey, CredentialRecord, CredentialRef } from './types.ts'
+import type { CredentialInfo, CredentialKey, CredentialRecord, CredentialRef, CredentialAccess, CredentialWriteStatus } from './types.ts'
 
 export type {
-  ApiKeyRecord, CredentialInfo, CredentialKey, CredentialRecord, CredentialRef, GrantRecord,
+  CredentialAccess, CredentialWriteStatus, ApiKeyRecord, CredentialInfo, CredentialKey, CredentialRecord, CredentialRef, GrantRecord,
 } from './types.ts'
 
 const REF_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/
@@ -180,7 +180,7 @@ export abstract class CredentialProvider extends Service {
    * @param ref - the reference to resolve.
    * @returns the value and its source, or `undefined` while unconfigured.
    */
-  abstract resolve(ref: CredentialRef): Promise<ResolvedCredential | undefined>
+  abstract resolve(ref: CredentialRef, captured?: CredentialAccess): Promise<ResolvedCredential | undefined>
 
   /**
    * Describe one reference for configuration surfaces without exposing the
@@ -188,7 +188,7 @@ export abstract class CredentialProvider extends Service {
    * @param ref - the reference to describe.
    * @returns configured state, supplying source, and writability.
    */
-  abstract describe(ref: CredentialRef): Promise<CredentialInfo>
+  abstract describe(ref: CredentialRef, captured?: CredentialAccess): Promise<CredentialInfo>
 
   /**
    * Durably store one value in the provider-managed writable source. Rejects
@@ -198,7 +198,7 @@ export abstract class CredentialProvider extends Service {
    * @param ref - the reference to store.
    * @param value - the non-empty secret value.
    */
-  abstract set(ref: CredentialRef, value: string): Promise<void>
+  abstract set(ref: CredentialRef, value: string, captured?: CredentialAccess, operationId?: string): Promise<void>
 
   /**
    * Remove one reference from the provider-managed writable source; removing
@@ -206,7 +206,12 @@ export abstract class CredentialProvider extends Service {
    * the reference, like {@link set}.
    * @param ref - the reference to remove.
    */
-  abstract unset(ref: CredentialRef): Promise<void>
+  abstract unset(ref: CredentialRef, captured?: CredentialAccess): Promise<void>
+
+  /** Query the original write, without probing by rewriting its immutable reference. */
+  queryWrite(_ref: CredentialRef, _operationId: string, _captured?: CredentialAccess): Promise<CredentialWriteStatus> {
+    return Promise.reject(Object.assign(new Error('SECURE_STORAGE_UNAVAILABLE'), { code: 'SECURE_STORAGE_UNAVAILABLE' }))
+  }
 
   /**
    * Read one stored record. The value is returned as its owner wrote it; a

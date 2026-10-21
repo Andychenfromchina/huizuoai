@@ -7,7 +7,7 @@
 
 import { Context } from '@deepseek-ai/cordis'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
-import type { CredentialProvider } from '@deepseek-ai/dsh-credentials'
+import type { CredentialProvider, CredentialWriteStatus } from '@deepseek-ai/dsh-credentials'
 import type { CredentialInfo } from '@deepseek-ai/dsh-credentials/types'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { z } from 'zod'
@@ -23,7 +23,8 @@ const credentialRefSchema = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/)
 const describeRequestSchema = z.object({
   refs: z.array(credentialRefSchema).max(MAX_DESCRIBE_REFS),
 })
-const setRequestSchema = z.object({ ref: credentialRefSchema, value: z.string().min(1) })
+const operationSchema = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/)
+const setRequestSchema = z.object({ ref: credentialRefSchema, value: z.string().min(1).max(65536), operationId: operationSchema })
 const unsetRequestSchema = z.object({ ref: credentialRefSchema })
 
 /** Parse the domain constraints that are more specific than generated TypeScript codecs. */
@@ -97,11 +98,11 @@ export class CredentialsController extends TypertRemoteService {
    * @throws RemoteError when the request is invalid, no provider is mounted, or the provider refuses the write.
    */
   @Remote
-  async set(ref: string, value: string): Promise<void> {
-    const request = parseRequest('credentials.set', setRequestSchema, { ref, value })
+  async set(ref: string, value: string, operationId: string): Promise<void> {
+    const request = parseRequest('credentials.set', setRequestSchema, { ref, value, operationId })
     const branded = credentialRef(request.ref)
     const credentials = this.provider()
-    await this.write(request.ref, () => credentials.set(branded, request.value))
+    await this.write(request.ref, () => credentials.set(branded, request.value, undefined, request.operationId))
   }
 
   /**
@@ -115,6 +116,14 @@ export class CredentialsController extends TypertRemoteService {
     const branded = credentialRef(request.ref)
     const credentials = this.provider()
     await this.write(request.ref, () => credentials.unset(branded))
+  }
+
+  /** Query the original OS write; never retries it or returns the secret. */
+  @Remote
+  async queryWrite(ref: string, operationId: string): Promise<{ ref: string; operationId: string; status: CredentialWriteStatus['status'] }> {
+    const request = parseRequest('credentials.queryWrite', z.object({ ref: credentialRefSchema, operationId: operationSchema }), { ref, operationId })
+    const result = await this.provider().queryWrite(credentialRef(request.ref), request.operationId)
+    return { ref: result.ref, operationId: result.operationId, status: result.status }
   }
 
   /** Resolve the optional provider or report how to supply it. */
@@ -144,9 +153,8 @@ export class CredentialsController extends TypertRemoteService {
     } catch (error: unknown) {
       throw new RemoteError(
         'credential/rejected',
-        error instanceof Error ? error.message : String(error),
+        typeof (error as { code?: unknown })?.code === 'string' && /^[A-Z_]{1,80}$/.test(String((error as { code?: unknown }).code)) ? String((error as { code?: unknown }).code) : 'CREDENTIAL_REJECTED',
         { ref },
-        { cause: error },
       )
     }
   }

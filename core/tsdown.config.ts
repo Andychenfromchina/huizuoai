@@ -1,10 +1,10 @@
 import { defineConfig } from 'tsdown'
 import { typertPlugin } from './packages/typert/generator/lib/types/tsdown-plugin.js'
 
-function isBuildFaceClient(value: unknown): boolean {
-  if (value === undefined || value === 'host') return false
-  if (value === 'client') return true
-  throw new Error(`tsdown: --env.DSH_BUILD_FACE must be host or client, received ${String(value)}`)
+function resolveBuildFace(value: unknown): 'host' | 'client' | 'session' {
+  if (value === undefined) return 'host'
+  if (value === 'host' || value === 'client' || value === 'session') return value
+  throw new Error(`tsdown: --env.DSH_BUILD_FACE must be host, client or session, received ${String(value)}`)
 }
 
 /**
@@ -17,13 +17,18 @@ function isBuildFaceClient(value: unknown): boolean {
  * workspace members concurrently without ordering them.
  */
 export default defineConfig(({ env }) => {
-  const client = isBuildFaceClient(env?.DSH_BUILD_FACE)
+  const face = resolveBuildFace(env?.DSH_BUILD_FACE)
+  const client = face === 'client'
   return {
     workspace: {
-      include: client
+      include: face === 'session' ? ['packages/core/session'] : client
         ? ['vendor/*', 'packages/*/*', 'apps/cli']
         : ['vendor/*', 'packages/*/*', 'apps/cli', 'apps/desktop-host'],
       exclude: [
+        // Session is compiled and finalized before any consumer may inline its validators.
+        ...(face === 'session' ? [] : ['packages/core/session']),
+        // Host finalization applies the sealed terminal-retry producer to this package.
+        ...(client ? ['packages/core/agent-loop'] : []),
         '**/node_modules/**',
         '**/dist/**',
         '**/test?(s)/**',
@@ -41,6 +46,6 @@ export default defineConfig(({ env }) => {
     fixedExtension: false,
     dts: false,
     clean: false,
-    plugins: client ? [] : [typertPlugin({ mode: 'workspace', faces: ['host'] })],
+    plugins: client ? [] : [typertPlugin({ mode: face === 'session' ? 'package' : 'workspace', faces: ['host'] })],
   }
 })

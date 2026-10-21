@@ -1,40 +1,12 @@
 /**
- * File-backed credentials provider over `$DSH_HOME/.credentials.yaml`, layered
- * against the environment by how much each layer is trusted:
- *
- * ```text
- * inherited process environment      (read-only, wins)
- * > $DSH_HOME/.credentials.yaml      (provider-managed, writable)
- * > <invocation cwd>/.env            (read-only fallback)
- * > $DSH_HOME/.env                   (read-only fallback)
- * ```
- *
- * The inherited environment wins because `DEEPSEEK_API_KEY=… dsh`, a CI
- * secret, or a container `-e` is this run's explicit intent; it cannot be
- * edited from inside, so it must be *visibly* read-only rather than silently
- * shadow writes. Everything below it loses to the managed store, so a key the
- * Models page writes takes effect immediately even when an older key sits in
- * the user's `.env`.
- *
- * The invoking project may supply a key, because the product trusts the
- * project it is launched in. It ranks below the managed store, so a key stored
- * through the Models page is never displaced by one a checkout happens to carry.
- *
- * The file is the provider-managed writable source: every write re-reads the
- * document under a cross-process writer lock before patching only its own key
- * — comments and the formatting of every untouched entry survive — external
- * edits hot-publish through the seam, and each reload replaces the snapshot
- * wholesale so a deleted entry never lingers in memory.
- *
- * The document holds nothing but credentials, which is why it is a strict
- * `CredentialRef`-to-string mapping rather than a dotenv file: a store the
- * Harness owns and never materializes into the environment cannot also serve
- * as the user's environment layer; a store that doubled as the environment
- * layer would shadow non-secret entries behind its precedence, making them
- * silently unreachable.
+ * Existing credential service: model references use trusted member-bound OS storage.
+ * Environment and plaintext reference fallbacks are disabled. Legacy reference bytes
+ * remain in place; explicit migration and native adapter acceptance are separate.
+ * Grant records retain their existing record store, locks and login identifiers.
  * @module @deepseek-ai/dsh-credentials-local
  */
 
+import { createSecureReferenceAccess } from './secure-references.ts'
 import { Context, Service } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { watch as chokidarWatch } from 'chokidar'
@@ -43,10 +15,10 @@ import { dirname, join, resolve } from 'node:path'
 import { Document, isMap, isScalar, parseDocument, type YAMLError } from 'yaml'
 import { withFileLock, writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { canonicalizeWatchPath, resolveDshHome } from '@deepseek-ai/dsh-home-paths'
-import { launchEnvironmentOf } from '@deepseek-ai/dsh-launch-environment'
 import { CredentialProvider, credentialRef, parseCredentialKey } from '@deepseek-ai/dsh-credentials'
 import type {
-  ApiKeyRecord,
+  CredentialAccess,
+  CredentialWriteStatus,
   CredentialInfo,
   CredentialKey,
   CredentialRecord,
@@ -55,7 +27,6 @@ import type {
   CredentialRef,
   ResolvedCredential,
 } from '@deepseek-ai/dsh-credentials'
-import type { LaunchEnvironmentEntry } from '@deepseek-ai/dsh-launch-environment'
 
 /** Basename of the credentials document inside the harness home. */
 export const CREDENTIALS_FILENAME = '.credentials.yaml'
@@ -296,26 +267,6 @@ function parseRecords(section: unknown, filename: string): Map<string, Credentia
   return entries
 }
 
-/**
- * Refuse an api-key record the read path could not admit, before it is
- * rendered: an empty key, an env name outside the reference grammar, or an
- * empty env value would persist a document `parseRecord` rejects at the next
- * boot — a durable-boundary write is validated where it is written.
- * @param key - the record's credential key, for the failure message.
- * @param record - the api-key record a mutation returned.
- */
-function assertStorableApiKey(key: CredentialKey, record: ApiKeyRecord): void {
-  if (record.key !== undefined && record.key.length === 0) {
-    throw new TypeError(`credentials-local: record "${key}" has an empty key; omit the field instead`)
-  }
-  for (const [name, value] of Object.entries(record.env ?? {})) {
-    credentialRef(name)
-    if (value.length === 0) {
-      throw new TypeError(`credentials-local: record "${key}" env "${name}" must be a non-empty string`)
-    }
-  }
-}
-
 /** One section of the document as a plain mapping; absent and null both mean empty. */
 function asSection(section: unknown, name: string, filename: string): Record<string, unknown> {
   if (section === undefined || section === null) return {}
@@ -434,20 +385,6 @@ function mutableDocument(text: string | undefined): Document {
 }
 
 /**
- * Render the next document text with one reference set or deleted.
- * @param text - the current document text, `undefined` while the file is absent.
- * @param ref - the reference to write.
- * @param value - the new value, or `undefined` to delete the key.
- * @returns the text to persist.
- */
-function renderRef(text: string | undefined, ref: CredentialRef, value: string | undefined): string {
-  const document = mutableDocument(text)
-  if (value === undefined) deleteSectionEntry(document, 'refs', ref)
-  else document.setIn(['refs', ref], value)
-  return document.toString()
-}
-
-/**
  * Render the next document text with one record written or deleted. The record
  * node is replaced wholesale rather than edited field by field: records are
  * machine-written, so there is no hand formatting inside one to preserve.
@@ -543,27 +480,14 @@ export class LocalCredentialProvider extends CredentialProvider {
     return this.closed
   }
 
+  private readonly secureReferences: ReturnType<typeof createSecureReferenceAccess>
+
   constructor(ctx: Context, public config: Config) {
     super(ctx)
     // Programmatic construction may bypass Schemastery normalization; resolve
     // the same defaults in one explicit step either way.
     this.spec = resolveSpec(config)
-  }
-
-  /** The inherited-environment value for a reference, or `undefined` when empty or unset. */
-  private inherited(ref: CredentialRef): string | undefined {
-    const entry = launchEnvironmentOf(this.ctx).getFrom(ref, ['process'])
-    return entry !== undefined && entry.value.length > 0 ? entry.value : undefined
-  }
-
-  /**
-   * The `.env` fallback for a reference — below the managed store, never above
-   * it. The invoking project ranks over the user's home file, matching the
-   * environment layering: the more specific location wins.
-   */
-  private dotenvFallback(ref: CredentialRef): LaunchEnvironmentEntry | undefined {
-    const entry = launchEnvironmentOf(this.ctx).getFrom(ref, ['project-env', 'user-env'])
-    return entry !== undefined && entry.value.length > 0 ? entry : undefined
+    this.secureReferences = createSecureReferenceAccess(ctx, ref => this.values.has(ref), () => this.isClosed())
   }
 
   async* [Service.init](): AsyncGenerator<() => Promise<void> | void, void, void> {
@@ -606,47 +530,48 @@ export class LocalCredentialProvider extends CredentialProvider {
     }
   }
 
-  override resolve(ref: CredentialRef): Promise<ResolvedCredential | undefined> {
-    const inherited = this.inherited(ref)
-    if (inherited !== undefined) return Promise.resolve({ value: inherited, source: 'env' })
-    const stored = this.values.get(ref)
-    if (stored !== undefined) return Promise.resolve({ value: stored, source: 'file' })
-    const fallback = this.dotenvFallback(ref)
-    if (fallback !== undefined) return Promise.resolve({ value: fallback.value, source: fallback.source })
-    return Promise.resolve(undefined)
+  /** Resolve exclusively through the current member and trusted OS storage. */
+  override async resolve(ref: CredentialRef, captured?: CredentialAccess): Promise<ResolvedCredential | undefined> {
+    const auth = this.secureReferences.capture(captured)
+    const result = await this.secureReferences.resolve(ref, auth)
+    auth.assertCurrent()
+    return result
   }
 
-  override describe(ref: CredentialRef): Promise<CredentialInfo> {
-    // Only the inherited environment is unwritable: it is the one layer this
-    // process cannot edit. A user `.env` value is writable in the sense that
-    // matters — storing a key replaces it as the effective one.
-    if (this.inherited(ref) !== undefined) {
-      return Promise.resolve({ configured: true, source: 'env', writable: false })
-    }
-    const stored = this.values.get(ref)
-    if (stored !== undefined) return Promise.resolve({ configured: true, source: 'file', writable: true })
-    const fallback = this.dotenvFallback(ref)
-    if (fallback !== undefined) return Promise.resolve({ configured: true, source: fallback.source, writable: true })
-    return Promise.resolve({ configured: false, writable: true })
+  override async describe(ref: CredentialRef, captured?: CredentialAccess): Promise<CredentialInfo> {
+    const auth = this.secureReferences.capture(captured)
+    const result = await this.secureReferences.describe(ref, auth)
+    auth.assertCurrent()
+    return result
   }
 
-  override async set(ref: CredentialRef, value: string): Promise<void> {
-    if (value.length === 0) {
-      throw new Error(`credentials-local: an empty value cannot be stored for "${ref}"; use unset`)
-    }
-    await this.write(ref, value)
+  override async set(ref: CredentialRef, value: string, captured?: CredentialAccess, operationId?: string): Promise<void> {
+    const auth = this.secureReferences.capture(captured)
+    await this.secureReferences.set(ref, value, auth, operationId)
+    auth.assertCurrent()
+    this.notifyUpdated(ref)
   }
 
-  override async unset(ref: CredentialRef): Promise<void> {
-    await this.write(ref, undefined)
+  override unset(ref: CredentialRef, captured?: CredentialAccess): Promise<void> {
+    return this.secureReferences.unset(ref, captured)
+  }
+
+  override async queryWrite(ref: CredentialRef, operationId: string, captured?: CredentialAccess): Promise<CredentialWriteStatus> {
+    const auth = this.secureReferences.capture(captured)
+    const result = await this.secureReferences.queryWrite(ref, operationId, auth)
+    auth.assertCurrent()
+    return result
   }
 
   override readRecord(key: CredentialKey): Promise<CredentialRecord | undefined> {
-    return Promise.resolve(this.records.get(key))
+    const record = this.records.get(key)
+    if (record?.kind === 'api-key') return Promise.reject(new Error('SECURE_RECORD_MIGRATION_REQUIRED'))
+    return Promise.resolve(record)
   }
 
   override describeRecord(key: CredentialKey): Promise<CredentialRecordInfo> {
     const stored = this.records.get(key)
+    if (stored?.kind === 'api-key') return Promise.reject(new Error('SECURE_RECORD_MIGRATION_REQUIRED'))
     // Presence is the whole fact here: no layer ranks above this document for
     // a record, so nothing can shadow one, and an api-key record carrying
     // neither a key nor environment values is a deliberate statement rather
@@ -656,7 +581,7 @@ export class LocalCredentialProvider extends CredentialProvider {
   }
 
   override listRecords(): Promise<readonly CredentialRecordEntry[]> {
-    return Promise.resolve([...this.records].map(([key, record]) => ({
+    return Promise.resolve([...this.records].filter(([, record]) => record.kind !== 'api-key').map(([key, record]) => ({
       // The parser has already proven every stored key addressable.
       key: parseCredentialKey(key),
       kind: record.kind,
@@ -679,13 +604,14 @@ export class LocalCredentialProvider extends CredentialProvider {
         // have rotated it since.
         await this.reconcileFromDisk()
         const current = this.records.get(key)
+        if (current?.kind === 'api-key') throw new Error('SECURE_RECORD_MIGRATION_REQUIRED')
         const next = await mutate(current)
         if (next === undefined) return current
+        if (next.kind === 'api-key') throw new Error('SECURE_RECORD_STORAGE_UNAVAILABLE')
         // Admitted before it is rendered: what the read path would refuse is
         // refused here first, so a caller can never persist a document the
         // next boot rejects, and a value refused here has not been stored.
         if (next.kind === 'grant') assertJsonValue(`record "${key}" payload`, next.payload, new Set())
-        else assertStorableApiKey(key, next)
         const nextText = renderRecord(this.text, key, next)
         // 0600: a document holding secrets is never world-readable.
         await writeFileAtomic(this.spec.filename, nextText, { mode: 0o600, dirMode: 0o700 })
@@ -708,6 +634,7 @@ export class LocalCredentialProvider extends CredentialProvider {
       await withFileLock(this.spec.filename, async () => {
         await this.reconcileFromDisk()
         if (!this.records.has(key)) return
+        if (this.records.get(key)?.kind === 'api-key') throw new Error('SECURE_RECORD_MIGRATION_REQUIRED')
         const nextText = renderRecord(this.text, key, undefined)
         await writeFileAtomic(this.spec.filename, nextText, { mode: 0o600, dirMode: 0o700 })
         this.text = nextText
@@ -735,64 +662,11 @@ export class LocalCredentialProvider extends CredentialProvider {
     })
   }
 
-  /** Queue one line edit; entry checks reject early, the queue re-judges them at run time. */
-  private async write(ref: CredentialRef, value: string | undefined): Promise<void> {
-    const verb = value === undefined ? 'unset' : 'set'
-    if (this.isClosed()) {
-      throw new Error(`credentials-local is disposed: cannot ${verb} "${ref}"`)
-    }
-    this.assertUnshadowed(ref, verb)
-    return this.enqueue(async () => {
-      if (this.isClosed()) {
-        throw new Error(`credentials-local was disposed before the queued "${ref}" ${verb} ran`)
-      }
-      // Re-judged at run time: the environment may have changed while queued.
-      this.assertUnshadowed(ref, verb)
-      // The writer lock's exclusive create needs the parent to exist; 0700
-      // because the harness home holds user-private data.
-      await mkdir(dirname(this.spec.filename), { recursive: true, mode: 0o700 })
-      await withFileLock(this.spec.filename, async () => {
-        // Read-modify-write: fold in any on-disk state this process has not
-        // observed yet — an external edit still inside the watcher debounce
-        // window, a change the watcher missed, or another process's write —
-        // so the line edit below can never resurrect a stale document.
-        await this.reconcileFromDisk()
-        const existing = this.values.get(ref)
-        if (value === undefined && existing === undefined) return
-        const nextText = renderRef(this.text, ref, value)
-        // 0600: a document holding secrets is never world-readable.
-        await writeFileAtomic(this.spec.filename, nextText, { mode: 0o600, dirMode: 0o700 })
-        this.text = nextText
-        if (value === undefined) this.values.delete(ref)
-        else this.values.set(ref, value)
-        // After the commit: a broken observer must never make the durable
-        // write look failed (an INVARIANT failure still rethrows).
-        this.notifyUpdated(ref)
-      }, { waitMs: DOCUMENT_LOCK_WAIT_MS })
-    })
-  }
-
-  /**
-   * Reject a write the inherited environment would shadow into apparent
-   * no-effect. Only that layer can shadow a write: everything else this
-   * provider resolves ranks below the document being written.
-   */
-  private assertUnshadowed(ref: CredentialRef, verb: 'set' | 'unset'): void {
-    if (this.inherited(ref) !== undefined) {
-      throw new Error(
-        `credentials-local: "${ref}" is supplied read-only by the launching environment, so ${verb} would be`
-        + ' shadowed; unset it in the shell you start dsh from instead',
-      )
-    }
-  }
-
   /**
    * Boot read: an absent file is an empty store; an invalid one fails the
    * plugin's activation, because a credentials document that exists but
    * cannot be trusted must never be treated as "no credentials stored". The
-   * one exception is the recognized pre-release flat layout, which is
-   * upgraded in place first — a key stored by an earlier build must survive
-   * the layout change without a hand edit.
+   * legacy flat layout is refused in place; migration requires separate authority.
    */
   private async loadInitial(): Promise<void> {
     await assertOwnerOnly(this.spec.filename)
@@ -803,42 +677,11 @@ export class LocalCredentialProvider extends CredentialProvider {
       if (!isENOENT(error)) throw error
       return
     }
-    if (renderFlatLayoutMigration(text) !== undefined) text = await this.migrateFlatDocument()
+    if (renderFlatLayoutMigration(text) !== undefined) throw Object.assign(new Error('CREDENTIAL_LEGACY_MIGRATION_REQUIRED'), { code: 'CREDENTIAL_LEGACY_MIGRATION_REQUIRED' })
     const document = parseCredentialsDocument(text, this.spec.filename)
     this.values = document.refs
     this.records = document.records
     this.text = text
-  }
-
-  /**
-   * One-shot upgrade of the recognized pre-release flat layout, before the
-   * watcher exists. The rewrite runs under the document's writer lock and
-   * re-reads first — a concurrent boot may have migrated already — and
-   * whatever the re-read finds that is not the flat layout is returned
-   * untouched for the ordinary parse. Values are carried verbatim; only the
-   * enclosing layout changes. Remove with the pre-release stance at the
-   * first tagged release.
-   * @returns the document text this boot should parse.
-   */
-  private async migrateFlatDocument(): Promise<string> {
-    return withFileLock(this.spec.filename, async () => {
-      const current = await readFile(this.spec.filename, 'utf8')
-      const migrated = renderFlatLayoutMigration(current)
-      /* v8 ignore next 2 -- the losing side of the cross-process migration race:
-         another boot rewrote the document between the unlocked recognize and
-         this lock. That interleaving cannot be scheduled deterministically
-         through a whole boot (migration.spec drives it best-effort); the
-         decision itself is the recognizer's covered versioned-document decline. */
-      if (migrated === undefined) return current
-      // 0600: a document holding secrets is never world-readable.
-      await writeFileAtomic(this.spec.filename, migrated, { mode: 0o600, dirMode: 0o700 })
-      this.ctx.logger.info(
-        'credentials-local: migrated %s to the version %d layout; values are unchanged',
-        this.spec.filename,
-        DOCUMENT_VERSION,
-      )
-      return migrated
-    }, { waitMs: DOCUMENT_LOCK_WAIT_MS })
   }
 
   /**

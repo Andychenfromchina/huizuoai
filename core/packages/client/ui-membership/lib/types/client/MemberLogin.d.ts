@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { MemberSurfaceProps } from './membership.ts';
 type LoginProps = Pick<MemberSurfaceProps, 'useMembership' | 'memberActions' | 't'>;
-/** Retain a mounted workspace only for its first verified owner; ROOT must rebind before another owner can enter. */
+/** Keep same-owner drafts mounted; switch only after the shared mirror completed workspace rebinding. */
 export declare function MemberAccess(props: LoginProps & {
     children: ReactNode;
 }): import("react").JSX.Element;

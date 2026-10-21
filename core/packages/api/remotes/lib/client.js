@@ -4,7 +4,7 @@ window.__ModuleLoader__.load({
 		var module = { exports: {} };
 		var exports = module.exports;
 		Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
-		//#region ../../../../../../candidate/core/node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/core/core.js
+		//#region ../../../node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/core/core.js
 		var _a$1;
 		function $constructor(name, initializer, params) {
 			function init(inst, def) {
@@ -63,7 +63,7 @@ window.__ModuleLoader__.load({
 			return globalConfig;
 		}
 		//#endregion
-		//#region ../../../../../../candidate/core/node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/core/util.js
+		//#region ../../../node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/core/util.js
 		function getEnumValues(entries) {
 			const numericValues = Object.values(entries).filter((v) => typeof v === "number");
 			return Object.entries(entries).filter(([k, _]) => numericValues.indexOf(+k) === -1).map(([_, v]) => v);
@@ -375,7 +375,7 @@ window.__ModuleLoader__.load({
 			return { ...iss };
 		}
 		//#endregion
-		//#region ../../../../../../candidate/core/node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/core/errors.js
+		//#region ../../../node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/core/errors.js
 		const initializer$1 = (inst, def) => {
 			inst.name = "$ZodError";
 			Object.defineProperty(inst, "_zod", {
@@ -435,7 +435,7 @@ window.__ModuleLoader__.load({
 			return fieldErrors;
 		}
 		//#endregion
-		//#region ../../../../../../candidate/core/node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/core/parse.js
+		//#region ../../../node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/core/parse.js
 		const _parse = (_Err) => (schema, value, _ctx, _params) => {
 			const ctx = _ctx ? {
 				..._ctx,
@@ -549,7 +549,7 @@ window.__ModuleLoader__.load({
 			return _safeParseAsync(_Err)(schema, value, _ctx);
 		};
 		//#endregion
-		//#region ../../../../../../candidate/core/node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/core/regexes.js
+		//#region ../../../node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/core/regexes.js
 		/**
 		* @deprecated CUID v1 is deprecated by its authors due to information leakage
 		* (timestamps embedded in the id). Use {@link cuid2} instead.
@@ -615,7 +615,7 @@ window.__ModuleLoader__.load({
 		const lowercase = /^[^A-Z]*$/;
 		const uppercase = /^[^a-z]*$/;
 		//#endregion
-		//#region ../../../../../../candidate/core/node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/core/checks.js
+		//#region ../../../node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/core/checks.js
 		const $ZodCheck = /*@__PURE__*/ $constructor("$ZodCheck", (inst, def) => {
 			var _a;
 			inst._zod ?? (inst._zod = {});
@@ -973,7 +973,7 @@ window.__ModuleLoader__.load({
 			};
 		});
 		//#endregion
-		//#region ../../../../../../candidate/core/node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/core/doc.js
+		//#region ../../../node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/core/doc.js
 		var Doc = class {
 			constructor(args = []) {
 				this.content = [];
@@ -1004,14 +1004,14 @@ window.__ModuleLoader__.load({
 			}
 		};
 		//#endregion
-		//#region ../../../../../../candidate/core/node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/core/versions.js
+		//#region ../../../node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/core/versions.js
 		const version = {
 			major: 4,
 			minor: 4,
 			patch: 3
 		};
 		//#endregion
-		//#region ../../../../../../candidate/core/node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/core/schemas.js
+		//#region ../../../node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/core/schemas.js
 		const $ZodType = /*@__PURE__*/ $constructor("$ZodType", (inst, def) => {
 			var _a;
 			inst ?? (inst = {});
@@ -2358,7 +2358,7 @@ window.__ModuleLoader__.load({
 			}
 		}
 		//#endregion
-		//#region ../../../../../../candidate/core/node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/core/registries.js
+		//#region ../../../node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/core/registries.js
 		var _a;
 		var $ZodRegistry = class {
 			constructor() {
@@ -2405,7 +2405,7 @@ window.__ModuleLoader__.load({
 		(_a = globalThis).__zod_globalRegistry ?? (_a.__zod_globalRegistry = registry());
 		const globalRegistry = globalThis.__zod_globalRegistry;
 		//#endregion
-		//#region ../../../../../../candidate/core/node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/core/api.js
+		//#region ../../../node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/core/api.js
 		// @__NO_SIDE_EFFECTS__
 		function _string(Class, params) {
 			return new Class({
@@ -2942,7 +2942,7 @@ window.__ModuleLoader__.load({
 			return ch;
 		}
 		//#endregion
-		//#region ../../../../../../candidate/core/node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/core/to-json-schema.js
+		//#region ../../../node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/core/to-json-schema.js
 		function initializeContext(params) {
 			let target = params?.target ?? "draft-2020-12";
 			if (target === "draft-4") target = "draft-04";
@@ -3235,7 +3235,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			return finalize(ctx, schema);
 		};
 		//#endregion
-		//#region ../../../../../../candidate/core/node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/core/json-schema-processors.js
+		//#region ../../../node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/core/json-schema-processors.js
 		const formatMap = {
 			guid: "uuid",
 			url: "uri",
@@ -3516,7 +3516,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			seen.ref = innerType;
 		};
 		//#endregion
-		//#region ../../../../../../candidate/core/node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/classic/iso.js
+		//#region ../../../node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/classic/iso.js
 		const ZodISODateTime = /*@__PURE__*/ $constructor("ZodISODateTime", (inst, def) => {
 			$ZodISODateTime.init(inst, def);
 			ZodStringFormat.init(inst, def);
@@ -3546,7 +3546,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			return /* @__PURE__ */ _isoDuration(ZodISODuration, params);
 		}
 		//#endregion
-		//#region ../../../../../../candidate/core/node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/classic/errors.js
+		//#region ../../../node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/classic/errors.js
 		const initializer = (inst, issues) => {
 			$ZodError.init(inst, issues);
 			inst.name = "ZodError";
@@ -3568,7 +3568,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		};
 		const ZodRealError = /*@__PURE__*/ $constructor("ZodError", initializer, { Parent: Error });
 		//#endregion
-		//#region ../../../../../../candidate/core/node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/classic/parse.js
+		//#region ../../../node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/classic/parse.js
 		const parse = /* @__PURE__ */ _parse(ZodRealError);
 		const parseAsync = /* @__PURE__ */ _parseAsync(ZodRealError);
 		const safeParse = /* @__PURE__ */ _safeParse(ZodRealError);
@@ -3582,7 +3582,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		const safeEncodeAsync = /* @__PURE__ */ _safeEncodeAsync(ZodRealError);
 		const safeDecodeAsync = /* @__PURE__ */ _safeDecodeAsync(ZodRealError);
 		//#endregion
-		//#region ../../../../../../candidate/core/node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/classic/schemas.js
+		//#region ../../../node_modules/.pnpm/zod@4.4.3/node_modules/zod/v4/classic/schemas.js
 		const _installedGroups = /* @__PURE__ */ new WeakMap();
 		function _installLazyMethods(inst, group, methods) {
 			const proto = Object.getPrototypeOf(inst);
@@ -4454,7 +4454,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			return inst;
 		}
 		//#endregion
-		//#region ../../../../../build-inputs/remotes/dsh-client-ui-membership/typert.remote-client.js
+		//#region ../../client/ui-membership/lib/typert.remote-client.js
 		let _deepseek_ai_dsh_client_ui_membership_membership_cancelOperation_parameter_0$schema$value;
 		const _deepseek_ai_dsh_client_ui_membership_membership_cancelOperation_parameter_0$schema = () => _deepseek_ai_dsh_client_ui_membership_membership_cancelOperation_parameter_0$schema$value ??= object({
 			"id": string(),
@@ -4483,8 +4483,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				"expectedMemberId": union([literal(null), string()])
 			}),
 			"decision": union([
-				literal("unknown"),
 				literal("requested"),
+				literal("unknown"),
 				literal("settled")
 			])
 		}), object({
@@ -4584,10 +4584,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			"schemaVersion": literal(1),
 			"revision": number(),
 			"status": union([
+				literal("error"),
 				literal("unavailable"),
 				literal("verifying"),
 				literal("signed_out"),
-				literal("error"),
 				literal("authenticated")
 			]),
 			"reason": union([literal("login_required"), literal("session_expired")]).optional(),
@@ -4601,9 +4601,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			})]),
 			"availableCny": union([literal(null), string()]),
 			"billingRefreshStatus": union([
-				literal("refreshing"),
+				literal("failed"),
 				literal("ready"),
-				literal("failed")
+				literal("refreshing")
 			]).optional(),
 			"account": object({
 				"effectiveStatus": union([
@@ -4741,6 +4741,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				"item": object({
 					"id": string(),
 					"type": union([
+						literal("other"),
 						literal("topup"),
 						literal("manual_topup"),
 						literal("realtime_debit"),
@@ -4749,8 +4750,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						literal("official_reconciliation_charge"),
 						literal("official_reconciliation_refund"),
 						literal("refund"),
-						literal("void"),
-						literal("other")
+						literal("void")
 					]),
 					"kind": string(),
 					"description": string(),
@@ -4762,7 +4762,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					]),
 					"balanceAfterCny": union([literal(null), string()]),
 					"balanceAfterSource": union([literal("unknown"), literal("recorded")]),
-					"status": union([literal("pending"), literal("completed")]),
+					"status": union([literal("completed"), literal("pending")]),
 					"occurredAt": string(),
 					"timezone": literal("Asia/Shanghai"),
 					"referenceNo": union([literal(null), string()]),
@@ -4851,6 +4851,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		let _deepseek_ai_dsh_client_ui_membership_membership_ledgerPage_parameter_0$schema$value;
 		const _deepseek_ai_dsh_client_ui_membership_membership_ledgerPage_parameter_0$schema = () => _deepseek_ai_dsh_client_ui_membership_membership_ledgerPage_parameter_0$schema$value ??= object({
 			"type": union([
+				literal("other"),
 				literal("all"),
 				literal("topup"),
 				literal("manual_topup"),
@@ -4860,13 +4861,12 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				literal("official_reconciliation_charge"),
 				literal("official_reconciliation_refund"),
 				literal("refund"),
-				literal("void"),
-				literal("other")
+				literal("void")
 			]).optional(),
 			"status": union([
+				literal("completed"),
 				literal("pending"),
-				literal("all"),
-				literal("completed")
+				literal("all")
 			]).optional(),
 			"limit": number().optional(),
 			"from": string().optional(),
@@ -4882,6 +4882,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		const _deepseek_ai_dsh_client_ui_membership_membership_ledgerPage_result$schema = () => _deepseek_ai_dsh_client_ui_membership_membership_ledgerPage_result$schema$value ??= object({
 			"filters": object({
 				"type": union([
+					literal("other"),
 					literal("all"),
 					literal("topup"),
 					literal("manual_topup"),
@@ -4891,13 +4892,12 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					literal("official_reconciliation_charge"),
 					literal("official_reconciliation_refund"),
 					literal("refund"),
-					literal("void"),
-					literal("other")
+					literal("void")
 				]),
 				"status": union([
+					literal("completed"),
 					literal("pending"),
-					literal("all"),
-					literal("completed")
+					literal("all")
 				]),
 				"limit": number(),
 				"from": string(),
@@ -4908,6 +4908,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				"items": array(object({
 					"id": string(),
 					"type": union([
+						literal("other"),
 						literal("topup"),
 						literal("manual_topup"),
 						literal("realtime_debit"),
@@ -4916,8 +4917,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						literal("official_reconciliation_charge"),
 						literal("official_reconciliation_refund"),
 						literal("refund"),
-						literal("void"),
-						literal("other")
+						literal("void")
 					]),
 					"kind": string(),
 					"description": string(),
@@ -4929,7 +4929,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					]),
 					"balanceAfterCny": union([literal(null), string()]),
 					"balanceAfterSource": union([literal("unknown"), literal("recorded")]),
-					"status": union([literal("pending"), literal("completed")]),
+					"status": union([literal("completed"), literal("pending")]),
 					"occurredAt": string(),
 					"timezone": literal("Asia/Shanghai"),
 					"referenceNo": union([literal(null), string()]),
@@ -5025,9 +5025,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		const _deepseek_ai_dsh_client_ui_membership_membership_logout_result$schema = () => _deepseek_ai_dsh_client_ui_membership_membership_logout_result$schema$value ??= object({
 			"local": literal("signed_out"),
 			"remote": union([
+				literal("unconfirmed"),
 				literal("revoked"),
-				literal("not_requested"),
-				literal("unconfirmed")
+				literal("not_requested")
 			])
 		});
 		let _deepseek_ai_dsh_client_ui_membership_membership_notifications_parameter_0$schema$value;
@@ -5191,6 +5191,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				"items": array(object({
 					"id": string(),
 					"type": union([
+						literal("other"),
 						literal("topup"),
 						literal("manual_topup"),
 						literal("realtime_debit"),
@@ -5199,8 +5200,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						literal("official_reconciliation_charge"),
 						literal("official_reconciliation_refund"),
 						literal("refund"),
-						literal("void"),
-						literal("other")
+						literal("void")
 					]),
 					"kind": string(),
 					"description": string(),
@@ -5212,7 +5212,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					]),
 					"balanceAfterCny": union([literal(null), string()]),
 					"balanceAfterSource": union([literal("unknown"), literal("recorded")]),
-					"status": union([literal("pending"), literal("completed")]),
+					"status": union([literal("completed"), literal("pending")]),
 					"occurredAt": string(),
 					"timezone": literal("Asia/Shanghai"),
 					"referenceNo": union([literal(null), string()]),
@@ -6343,7 +6343,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			]
 		};
 		//#endregion
-		//#region ../../../../../build-inputs/remotes/dsh-agent-preset-registry/typert.remote-client.js
+		//#region ../../preset/agent-preset-registry/lib/typert.remote-client.js
 		let _deepseek_ai_dsh_agent_preset_registry_agentPresets_list_result$schema$value;
 		const _deepseek_ai_dsh_agent_preset_registry_agentPresets_list_result$schema = () => _deepseek_ai_dsh_agent_preset_registry_agentPresets_list_result$schema$value ??= object({ "presets": array(object({
 			"id": string().readonly(),
@@ -6461,7 +6461,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			]
 		};
 		//#endregion
-		//#region ../../../../../build-inputs/remotes/dsh-commands/typert.remote-client.js
+		//#region ../../interaction/commands/lib/typert.remote-client.js
 		let _deepseek_ai_dsh_commands_commands_execute_parameter_0$schema$value;
 		const _deepseek_ai_dsh_commands_commands_execute_parameter_0$schema = () => _deepseek_ai_dsh_commands_commands_execute_parameter_0$schema$value ??= intersection(string(), unknown());
 		let _deepseek_ai_dsh_commands_commands_execute_parameter_1$schema$value;
@@ -6594,7 +6594,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}]
 		};
 		//#endregion
-		//#region ../../../../../build-inputs/remotes/dsh-api-account-controller/typert.remote-client.js
+		//#region ../account-controller/lib/typert.remote-client.js
 		let _deepseek_ai_dsh_api_account_controller_account_ackBonusNotified_parameter_0$schema$value;
 		const _deepseek_ai_dsh_api_account_controller_account_ackBonusNotified_parameter_0$schema = () => _deepseek_ai_dsh_api_account_controller_account_ackBonusNotified_parameter_0$schema$value ??= intersection(string(), unknown());
 		let _deepseek_ai_dsh_api_account_controller_account_ackBonusNotified_parameter_1$schema$value;
@@ -7150,7 +7150,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			]
 		};
 		//#endregion
-		//#region ../../../../../build-inputs/remotes/dsh-api-settings-controller/typert.remote-client.js
+		//#region ../settings-controller/lib/typert.remote-client.js
 		let JsonValueRemoteCodec$schema$value$3;
 		const JsonValueRemoteCodec$schema$3 = () => JsonValueRemoteCodec$schema$value$3 ??= union([
 			literal(null),
@@ -7248,12 +7248,12 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			"ref": string(),
 			"operationId": string(),
 			"status": union([
+				literal("cancelled"),
+				literal("unknown"),
 				literal("confirmed"),
 				literal("not-attempted"),
-				literal("unknown"),
 				literal("denied"),
-				literal("locked"),
-				literal("cancelled")
+				literal("locked")
 			])
 		});
 		let _deepseek_ai_dsh_api_settings_controller_credentials_set_parameter_0$schema$value;
@@ -7279,13 +7279,13 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			"credentialRef": union([literal(null), string()]),
 			"requiresWrite": boolean(),
 			"status": union([
+				literal("active"),
 				literal("prepared"),
-				literal("activation-unknown"),
-				literal("active")
+				literal("activation-unknown")
 			]),
 			"parameters": union([
-				literal("unknown"),
 				literal("pending"),
+				literal("unknown"),
 				literal("saved")
 			]),
 			"credential": union([
@@ -7449,13 +7449,13 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			"credentialRef": union([literal(null), string()]),
 			"requiresWrite": boolean(),
 			"status": union([
+				literal("active"),
 				literal("prepared"),
-				literal("activation-unknown"),
-				literal("active")
+				literal("activation-unknown")
 			]),
 			"parameters": union([
-				literal("unknown"),
 				literal("pending"),
+				literal("unknown"),
 				literal("saved")
 			]),
 			"credential": union([
@@ -7476,13 +7476,13 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			"credentialRef": union([literal(null), string()]),
 			"requiresWrite": boolean(),
 			"status": union([
+				literal("active"),
 				literal("prepared"),
-				literal("activation-unknown"),
-				literal("active")
+				literal("activation-unknown")
 			]),
 			"parameters": union([
-				literal("unknown"),
 				literal("pending"),
+				literal("unknown"),
 				literal("saved")
 			]),
 			"credential": union([
@@ -20352,7 +20352,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				},
 				sourceLocation: {
 					"file": "packages/settings/video-settings/src/index.ts",
-					"line": 69,
+					"line": 81,
 					"column": 3
 				}
 			}, {
@@ -20379,13 +20379,13 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				},
 				sourceLocation: {
 					"file": "packages/settings/video-settings/src/index.ts",
-					"line": 112,
+					"line": 135,
 					"column": 3
 				}
 			}]
 		};
 		//#endregion
-		//#region ../../../../../build-inputs/remotes/dsh-office-to-pdf/typert.remote-client.js
+		//#region ../../document/office-to-pdf/lib/typert.remote-client.js
 		let _deepseek_ai_dsh_office_to_pdf_officeToPdf_generation_result$schema$value;
 		const _deepseek_ai_dsh_office_to_pdf_officeToPdf_generation_result$schema = () => _deepseek_ai_dsh_office_to_pdf_officeToPdf_generation_result$schema$value ??= intersection(string(), unknown());
 		let _deepseek_ai_dsh_office_to_pdf_officeToPdf_render_parameter_0$schema$value;
@@ -20525,7 +20525,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}]
 		};
 		//#endregion
-		//#region ../../../../../build-inputs/remotes/dsh-goal/typert.remote-client.js
+		//#region ../../goal/goal/lib/typert.remote-client.js
 		let _deepseek_ai_dsh_goal_goals_clear_parameter_0$schema$value;
 		const _deepseek_ai_dsh_goal_goals_clear_parameter_0$schema = () => _deepseek_ai_dsh_goal_goals_clear_parameter_0$schema$value ??= intersection(string(), unknown());
 		let _deepseek_ai_dsh_goal_goals_clear_parameter_1$schema$value;
@@ -20988,7 +20988,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			]
 		};
 		//#endregion
-		//#region ../../../../../build-inputs/remotes/dsh-schedule/typert.remote-client.js
+		//#region ../../schedule/schedule/lib/typert.remote-client.js
 		let _deepseek_ai_dsh_schedule_schedule_catalog_result$schema$value;
 		const _deepseek_ai_dsh_schedule_schedule_catalog_result$schema = () => _deepseek_ai_dsh_schedule_schedule_catalog_result$schema$value ??= array(union([
 			intersection(object({
@@ -21519,7 +21519,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			]
 		};
 		//#endregion
-		//#region ../../../../../build-inputs/remotes/dsh-llm/typert.remote-client.js
+		//#region ../../llm/llm/lib/typert.remote-client.js
 		let _deepseek_ai_dsh_llm_llm_discoverModels_parameter_0$schema$value;
 		const _deepseek_ai_dsh_llm_llm_discoverModels_parameter_0$schema = () => _deepseek_ai_dsh_llm_llm_discoverModels_parameter_0$schema$value ??= string();
 		let _deepseek_ai_dsh_llm_llm_discoverModels_parameter_1$schema$value;
@@ -21543,7 +21543,6 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			"displayName": string(),
 			"settingsNs": string(),
 			"settingsPath": array(string()),
-			"configurationMode": literal("managed").optional(),
 			"declared": boolean().optional(),
 			"error": string().optional()
 		}));
@@ -21589,7 +21588,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/llm/llm/src/index.ts",
-						"line": 638,
+						"line": 641,
 						"column": 9
 					}
 				},
@@ -21607,7 +21606,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/llm/llm/src/index.ts",
-						"line": 550,
+						"line": 553,
 						"column": 3
 					}
 				},
@@ -21625,14 +21624,14 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/llm/llm/src/index.ts",
-						"line": 478,
+						"line": 481,
 						"column": 3
 					}
 				}
 			]
 		};
 		//#endregion
-		//#region ../../../../../build-inputs/remotes/dsh-cordis-host-runner/typert.remote-client.js
+		//#region ../../extensions/cordis-host-runner/lib/typert.remote-client.js
 		let JsonValueRemoteCodec$schema$value$1;
 		const JsonValueRemoteCodec$schema$1 = () => JsonValueRemoteCodec$schema$value$1 ??= union([
 			literal(null),
@@ -22611,7 +22610,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			]
 		};
 		//#endregion
-		//#region ../../../../../build-inputs/remotes/dsh-plugin-manager/typert.remote-client.js
+		//#region ../../boot/plugin-manager/lib/typert.remote-client.js
 		let _deepseek_ai_dsh_plugin_manager_pluginManager_cancelInstall_parameter_0$schema$value;
 		const _deepseek_ai_dsh_plugin_manager_pluginManager_cancelInstall_parameter_0$schema = () => _deepseek_ai_dsh_plugin_manager_pluginManager_cancelInstall_parameter_0$schema$value ??= intersection(string(), unknown());
 		let _deepseek_ai_dsh_plugin_manager_pluginManager_cancelInstall_result$schema$value;
@@ -23595,7 +23594,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			]
 		};
 		//#endregion
-		//#region ../../../../../build-inputs/remotes/dsh-client-ui-plugin-manager/typert.remote-client.js
+		//#region ../../client/ui-plugin-manager/lib/typert.remote-client.js
 		let _deepseek_ai_dsh_client_ui_plugin_manager_pluginRegistryProbe_fastest_result$schema$value;
 		const _deepseek_ai_dsh_client_ui_plugin_manager_pluginRegistryProbe_fastest_result$schema = () => _deepseek_ai_dsh_client_ui_plugin_manager_pluginRegistryProbe_fastest_result$schema$value ??= union([literal(null), string()]);
 		const TYPERT_REMOTE$12 = {
@@ -23620,7 +23619,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}]
 		};
 		//#endregion
-		//#region ../../../../../build-inputs/remotes/dsh-host-plugin-inventory/typert.remote-client.js
+		//#region ../../host/plugin-inventory/lib/typert.remote-client.js
 		let _deepseek_ai_dsh_host_plugin_inventory_pluginInventory_list_result$schema$value;
 		const _deepseek_ai_dsh_host_plugin_inventory_pluginInventory_list_result$schema = () => _deepseek_ai_dsh_host_plugin_inventory_pluginInventory_list_result$schema$value ??= object({
 			"managementAvailable": boolean().readonly().optional(),
@@ -23636,10 +23635,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				"enabled": boolean().readonly(),
 				"fiberPhase": union([
 					literal(null),
-					literal("pending"),
-					literal("loading"),
-					literal("active"),
 					literal("failed"),
+					literal("pending"),
+					literal("active"),
+					literal("loading"),
 					literal("unloading")
 				]).readonly()
 			})).readonly(),
@@ -23659,10 +23658,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					"enabled": boolean().readonly(),
 					"fiberPhase": union([
 						literal(null),
-						literal("pending"),
-						literal("loading"),
-						literal("active"),
 						literal("failed"),
+						literal("pending"),
+						literal("active"),
+						literal("loading"),
 						literal("unloading")
 					]).readonly(),
 					"status": union([literal(null), object({
@@ -23696,11 +23695,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						"lastCall": union([literal(null), object({
 							"generation": number().readonly(),
 							"outcome": union([
-								literal("running"),
 								literal("succeeded"),
+								literal("cancelled"),
+								literal("running"),
 								literal("error"),
-								literal("timeout"),
-								literal("cancelled")
+								literal("timeout")
 							]).readonly(),
 							"startedAt": number().readonly(),
 							"completedAt": union([literal(null), number()]).readonly(),
@@ -23739,10 +23738,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					"condition": string().readonly().optional(),
 					"fiberPhase": union([
 						literal(null),
-						literal("pending"),
-						literal("loading"),
-						literal("active"),
 						literal("failed"),
+						literal("pending"),
+						literal("active"),
+						literal("loading"),
 						literal("unloading")
 					]).readonly()
 				})).readonly()
@@ -23770,7 +23769,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}]
 		};
 		//#endregion
-		//#region ../../../../../build-inputs/remotes/dsh-message-feedback/typert.remote-client.js
+		//#region ../../feedback/message-feedback/lib/typert.remote-client.js
 		let _deepseek_ai_dsh_message_feedback_messageFeedback_delete_parameter_0$schema$value;
 		const _deepseek_ai_dsh_message_feedback_messageFeedback_delete_parameter_0$schema = () => _deepseek_ai_dsh_message_feedback_messageFeedback_delete_parameter_0$schema$value ??= object({
 			"sessionId": intersection(string(), unknown()).readonly(),
@@ -24000,7 +23999,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			]
 		};
 		//#endregion
-		//#region ../../../../../build-inputs/remotes/dsh-permission-presets/typert.remote-client.js
+		//#region ../../interaction/permission-presets/lib/typert.remote-client.js
 		let _deepseek_ai_dsh_permission_presets_permissionPresets_catalog_result$schema$value;
 		const _deepseek_ai_dsh_permission_presets_permissionPresets_catalog_result$schema = () => _deepseek_ai_dsh_permission_presets_permissionPresets_catalog_result$schema$value ??= object({
 			"options": array(object({
@@ -24037,7 +24036,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}]
 		};
 		//#endregion
-		//#region ../../../../../build-inputs/remotes/dsh-command-feedback/typert.remote-client.js
+		//#region ../../feedback/command-feedback/lib/typert.remote-client.js
 		let _deepseek_ai_dsh_command_feedback_sessionFeedback_record_parameter_0$schema$value;
 		const _deepseek_ai_dsh_command_feedback_sessionFeedback_record_parameter_0$schema = () => _deepseek_ai_dsh_command_feedback_sessionFeedback_record_parameter_0$schema$value ??= object({
 			"sessionId": intersection(string(), unknown()).readonly(),
@@ -24094,7 +24093,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}]
 		};
 		//#endregion
-		//#region ../../../../../build-inputs/remotes/dsh-client-file-upload/typert.remote-client.js
+		//#region ../../client/file-upload/lib/typert.remote-client.js
 		let _deepseek_ai_dsh_client_file_upload_fileUploads_upload_parameter_0$schema$value;
 		const _deepseek_ai_dsh_client_file_upload_fileUploads_upload_parameter_0$schema = () => _deepseek_ai_dsh_client_file_upload_fileUploads_upload_parameter_0$schema$value ??= intersection(string(), unknown());
 		let _deepseek_ai_dsh_client_file_upload_fileUploads_upload_parameter_1$schema$value;
@@ -24157,7 +24156,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}]
 		};
 		//#endregion
-		//#region ../../../../../build-inputs/remotes/dsh-session-reference/typert.remote-client.js
+		//#region ../../context/session-reference/lib/typert.remote-client.js
 		let _deepseek_ai_dsh_session_reference_sessionReferenceResolver_candidates_parameter_0$schema$value;
 		const _deepseek_ai_dsh_session_reference_sessionReferenceResolver_candidates_parameter_0$schema = () => _deepseek_ai_dsh_session_reference_sessionReferenceResolver_candidates_parameter_0$schema$value ??= intersection(string(), unknown());
 		let _deepseek_ai_dsh_session_reference_sessionReferenceResolver_candidates_parameter_1$schema$value;
@@ -24219,7 +24218,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}]
 		};
 		//#endregion
-		//#region ../../../../../build-inputs/remotes/dsh-subagent/typert.remote-client.js
+		//#region ../../subagent/subagent/lib/typert.remote-client.js
 		let _deepseek_ai_dsh_subagent_subagents_interruptByParent_parameter_0$schema$value;
 		const _deepseek_ai_dsh_subagent_subagents_interruptByParent_parameter_0$schema = () => _deepseek_ai_dsh_subagent_subagents_interruptByParent_parameter_0$schema$value ??= intersection(string(), unknown());
 		let _deepseek_ai_dsh_subagent_subagents_interruptByParent_parameter_1$schema$value;
@@ -24333,7 +24332,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}]
 		};
 		//#endregion
-		//#region ../../../../../build-inputs/remotes/dsh-api-session-controller/typert.remote-client.js
+		//#region ../session-controller/lib/typert.remote-client.js
 		const terminalRetryRequestSchema = () => discriminatedUnion("action", [object({
 			sessionId: string().min(1),
 			failedEndSeq: number().int().nonnegative(),
@@ -25670,7 +25669,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/api/session-controller/src/index.ts",
-						"line": 466,
+						"line": 473,
 						"column": 3
 					}
 				},
@@ -25697,7 +25696,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/api/session-controller/src/index.ts",
-						"line": 486,
+						"line": 493,
 						"column": 3
 					}
 				},
@@ -25715,7 +25714,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/api/session-controller/src/index.ts",
-						"line": 348,
+						"line": 355,
 						"column": 3
 					}
 				},
@@ -25735,7 +25734,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/api/session-controller/src/index.ts",
-						"line": 549,
+						"line": 556,
 						"column": 3
 					}
 				},
@@ -25762,7 +25761,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/api/session-controller/src/index.ts",
-						"line": 302,
+						"line": 309,
 						"column": 3
 					}
 				},
@@ -25791,7 +25790,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/api/session-controller/src/index.ts",
-						"line": 509,
+						"line": 516,
 						"column": 3
 					}
 				},
@@ -25818,7 +25817,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/api/session-controller/src/index.ts",
-						"line": 444,
+						"line": 451,
 						"column": 3
 					}
 				},
@@ -25836,7 +25835,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/api/session-controller/src/index.ts",
-						"line": 321,
+						"line": 328,
 						"column": 9
 					}
 				},
@@ -25864,7 +25863,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/api/session-controller/src/index.ts",
-						"line": 278,
+						"line": 285,
 						"column": 9
 					}
 				},
@@ -25882,7 +25881,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/api/session-controller/src/index.ts",
-						"line": 339,
+						"line": 346,
 						"column": 3
 					}
 				},
@@ -25910,7 +25909,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/api/session-controller/src/index.ts",
-						"line": 369,
+						"line": 376,
 						"column": 9
 					}
 				},
@@ -25938,7 +25937,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/api/session-controller/src/index.ts",
-						"line": 497,
+						"line": 504,
 						"column": 3
 					}
 				},
@@ -25966,7 +25965,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/api/session-controller/src/index.ts",
-						"line": 520,
+						"line": 527,
 						"column": 9
 					}
 				},
@@ -25994,7 +25993,34 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/api/session-controller/src/index.ts",
-						"line": 455,
+						"line": 462,
+						"column": 3
+					}
+				},
+				{
+					id: "@deepseek-ai/dsh-api-session-controller#session/rename",
+					service: "sessionController",
+					namespace: "session",
+					method: "rename",
+					invocation: { kind: "direct" },
+					parameters: [{
+						name: "request",
+						wire: "request",
+						source: "json",
+						codec: {
+							mode: "strict",
+							typeSymbol: "@deepseek-ai/dsh-api-session-controller/types#SessionRenameRequest",
+							create: _deepseek_ai_dsh_api_session_controller_session_rename_parameter_0$schema
+						}
+					}],
+					result: {
+						mode: "strict",
+						typeSymbol: "@deepseek-ai/dsh-api-session-controller/types#SessionRenameValue",
+						create: _deepseek_ai_dsh_api_session_controller_session_rename_result$schema
+					},
+					sourceLocation: {
+						"file": "packages/api/session-controller/src/index.ts",
+						"line": 439,
 						"column": 3
 					}
 				},
@@ -26022,34 +26048,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/api/session-controller/src/index.ts",
-						"line": 455,
-						"column": 3
-					}
-				},
-				{
-					id: "@deepseek-ai/dsh-api-session-controller#session/rename",
-					service: "sessionController",
-					namespace: "session",
-					method: "rename",
-					invocation: { kind: "direct" },
-					parameters: [{
-						name: "request",
-						wire: "request",
-						source: "json",
-						codec: {
-							mode: "strict",
-							typeSymbol: "@deepseek-ai/dsh-api-session-controller/types#SessionRenameRequest",
-							create: _deepseek_ai_dsh_api_session_controller_session_rename_parameter_0$schema
-						}
-					}],
-					result: {
-						mode: "strict",
-						typeSymbol: "@deepseek-ai/dsh-api-session-controller/types#SessionRenameValue",
-						create: _deepseek_ai_dsh_api_session_controller_session_rename_result$schema
-					},
-					sourceLocation: {
-						"file": "packages/api/session-controller/src/index.ts",
-						"line": 432,
+						"line": 103,
 						"column": 3
 					}
 				},
@@ -26077,7 +26076,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/api/session-controller/src/index.ts",
-						"line": 292,
+						"line": 299,
 						"column": 3
 					}
 				},
@@ -26104,7 +26103,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/api/session-controller/src/index.ts",
-						"line": 312,
+						"line": 319,
 						"column": 3
 					}
 				},
@@ -26131,7 +26130,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/api/session-controller/src/index.ts",
-						"line": 476,
+						"line": 483,
 						"column": 3
 					}
 				},
@@ -26159,7 +26158,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/api/session-controller/src/index.ts",
-						"line": 399,
+						"line": 406,
 						"column": 9
 					}
 				},
@@ -26194,7 +26193,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			]
 		};
 		//#endregion
-		//#region ../../../../../build-inputs/remotes/dsh-api-job-controller/typert.remote-client.js
+		//#region ../job-controller/lib/typert.remote-client.js
 		let _deepseek_ai_dsh_api_job_controller_job_follow_parameter_0$schema$value;
 		const _deepseek_ai_dsh_api_job_controller_job_follow_parameter_0$schema = () => _deepseek_ai_dsh_api_job_controller_job_follow_parameter_0$schema$value ??= object({
 			"sessionId": intersection(string(), unknown()).readonly().optional(),
@@ -26399,7 +26398,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			]
 		};
 		//#endregion
-		//#region ../../../../../build-inputs/remotes/dsh-api-workspace-controller/typert.remote-client.js
+		//#region ../workspace-controller/lib/typert.remote-client.js
 		let _deepseek_ai_dsh_api_workspace_controller_directoryPicker_createDirectory_parameter_0$schema$value;
 		const _deepseek_ai_dsh_api_workspace_controller_directoryPicker_createDirectory_parameter_0$schema = () => _deepseek_ai_dsh_api_workspace_controller_directoryPicker_createDirectory_parameter_0$schema$value ??= string();
 		let _deepseek_ai_dsh_api_workspace_controller_directoryPicker_createDirectory_parameter_1$schema$value;
@@ -26663,8 +26662,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/api/workspace-controller/src/index.ts",
-						"line": 162,
-						"column": 3
+						"line": 176,
+						"column": 9
 					}
 				},
 				{
@@ -26690,8 +26689,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/api/workspace-controller/src/index.ts",
-						"line": 92,
-						"column": 3
+						"line": 95,
+						"column": 9
 					}
 				},
 				{
@@ -26717,7 +26716,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/api/workspace-controller/src/index.ts",
-						"line": 132,
+						"line": 141,
 						"column": 3
 					}
 				},
@@ -26737,7 +26736,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/api/workspace-controller/src/index.ts",
-						"line": 202,
+						"line": 232,
 						"column": 3
 					}
 				},
@@ -26756,7 +26755,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/api/workspace-controller/src/index.ts",
-						"line": 104,
+						"line": 109,
 						"column": 9
 					}
 				},
@@ -26783,7 +26782,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/api/workspace-controller/src/index.ts",
-						"line": 142,
+						"line": 151,
 						"column": 3
 					}
 				},
@@ -26810,8 +26809,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/api/workspace-controller/src/index.ts",
-						"line": 152,
-						"column": 3
+						"line": 161,
+						"column": 9
 					}
 				},
 				{
@@ -26837,8 +26836,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/api/workspace-controller/src/index.ts",
-						"line": 182,
-						"column": 3
+						"line": 204,
+						"column": 9
 					}
 				},
 				{
@@ -26864,8 +26863,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/api/workspace-controller/src/index.ts",
-						"line": 122,
-						"column": 3
+						"line": 129,
+						"column": 9
 					}
 				},
 				{
@@ -26891,8 +26890,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/api/workspace-controller/src/index.ts",
-						"line": 172,
-						"column": 3
+						"line": 190,
+						"column": 9
 					}
 				},
 				{
@@ -26918,14 +26917,14 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/api/workspace-controller/src/index.ts",
-						"line": 192,
-						"column": 3
+						"line": 218,
+						"column": 9
 					}
 				}
 			]
 		};
 		//#endregion
-		//#region ../../../../../build-inputs/remotes/dsh-api-terminal-controller/typert.remote-client.js
+		//#region ../terminal-controller/lib/typert.remote-client.js
 		let _deepseek_ai_dsh_api_terminal_controller_terminal_close_parameter_0$schema$value;
 		const _deepseek_ai_dsh_api_terminal_controller_terminal_close_parameter_0$schema = () => _deepseek_ai_dsh_api_terminal_controller_terminal_close_parameter_0$schema$value ??= intersection(string(), unknown());
 		let _deepseek_ai_dsh_api_terminal_controller_terminal_close_parameter_1$schema$value;
@@ -27569,7 +27568,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			]
 		};
 		//#endregion
-		//#region ../../../../../build-inputs/remotes/dsh-api-workspace-files/typert.remote-client.js
+		//#region ../workspace-files/lib/typert.remote-client.js
 		let _deepseek_ai_dsh_api_workspace_files_workspaceFiles_changes_parameter_0$schema$value;
 		const _deepseek_ai_dsh_api_workspace_files_workspaceFiles_changes_parameter_0$schema = () => _deepseek_ai_dsh_api_workspace_files_workspaceFiles_changes_parameter_0$schema$value ??= intersection(string(), unknown());
 		let _deepseek_ai_dsh_api_workspace_files_workspaceFiles_changes_parameter_1$schema$value;
@@ -27922,7 +27921,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			]
 		};
 		//#endregion
-		//#region ../../../../../build-inputs/remotes/index.ts
+		//#region lib/types/client/index.js
+		/** Platform-neutral assembly of generated Host Remote contributions. */
 		/** Required service: the typed Client Remote contribution mount. */
 		const inject = ["remote"];
 		/**

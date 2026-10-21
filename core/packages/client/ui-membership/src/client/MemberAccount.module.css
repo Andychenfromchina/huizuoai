@@ -1,0 +1,84 @@
+.trigger, .popup button, .fee {
+  font: inherit;
+  color: var(--dsw-alias-label-primary);
+  background: transparent;
+  border: 0;
+  border-radius: var(--dsw-radius-sm);
+  padding: 10px;
+  cursor: pointer;
+}
+.trigger { display: flex; align-items: center; gap: 10px; width: 100%; }
+/* The sidebar account label inherits 14px / normal; portals need the same values explicitly. */
+.trigger, .popup { font-size: 14px; line-height: normal; }
+.popup {
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+  position: fixed;
+  z-index: 100;
+  width: max-content;
+  min-width: min(246px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  box-sizing: border-box;
+  overflow-x: auto;
+  padding: 6px;
+  border: 0;
+  border-radius: var(--dsw-radius-md);
+  box-shadow: var(--dsw-elevation-panel);
+  color: var(--dsw-alias-label-primary);
+}
+.popupClosed { bottom: 56px; left: 12px; top: auto; box-shadow: none; padding: 0; pointer-events: none; }
+.popupClosed > p, .popupClosed > button, .popupClosed > .balanceRow { display: none; }
+.nativeActions { pointer-events: auto; }
+.popup p { margin: 8px 10px; }
+.popup > button, .nativeActions { width: 100%; text-align: left; }
+.popup .row, .popup .nativeActions button[aria-haspopup='dialog'] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  height: auto;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 6px 8px;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+}
+.row > svg, .trigger > svg { flex: none; }
+.label { flex: 1; text-align: left; }
+.amount { flex: none; font-weight: inherit; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.balanceRow { display: flex; align-items: center; }
+.balanceRow button:first-child { flex: 1; text-align: left; }
+.trigger:hover, .popup button:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.popup button:disabled { opacity: .5; cursor: not-allowed; }
+.trigger:focus-visible, .popup button:focus-visible, .fee:focus-visible { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; }
+.fee { font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-tertiary); }
+
+.trigger svg { color: var(--dsw-alias-link); }
+.popupClosed { border: 0; }
+
+.trigger { color: var(--dsw-alias-link); background: color-mix(in srgb,var(--dsw-alias-link) 8%,var(--dsw-alias-bg-base)); font-weight: 600; }
+.triggerLabel { flex: 1; text-align: left; }
+.identity { display: flex; gap: 8px; align-items: center; padding: 6px 8px; white-space: nowrap; }
+.balanceRow { border-block: 0.5px solid var(--dsw-alias-border-l2); background: color-mix(in srgb,var(--dsw-alias-link) 6%,var(--dsw-alias-bg-base)); }
+.nativeActions { padding: 0; }
+.nativeActions > div { width: 100%; margin: 0; }
+/* Keep the existing settings launcher and its handlers, including its dialog state. */
+.nativeActions button[aria-haspopup='dialog']::after {
+  content: '';
+  flex: none;
+  width: 5px;
+  height: 5px;
+  margin-left: auto;
+  border-top: 1px solid currentColor;
+  border-right: 1px solid currentColor;
+  transform: rotate(45deg);
+}
+.logoutRow { border-top: 0.5px solid var(--dsw-alias-border-l2); margin-top: 4px; padding-top: 4px; }
+
+.nativeActions > button { display: flex; width: 100%; text-align: left; }
+.popupClosed .nativeActions { padding: 0; border: 0; }
+
+.statusNote { display: block; font-size: 12px; color: var(--dsw-alias-label-secondary); padding: 0 8px; }
+.statusNote:empty { display: none; }

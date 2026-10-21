@@ -9,6 +9,8 @@ fi
 # Keep missing source/assembler/artifact mappings blocking, with exact paths in
 # the report. Do not recompile stale TS over cumulative runtime fixes.
 node tools/build-preflight.mjs --report build/preflight.json
+expected_pnpm="$(node -p "require('./core/package.json').packageManager.replace(/^pnpm@/, '')")"
+[[ "$(pnpm --version)" == "$expected_pnpm" ]] || { echo "build requires pnpm $expected_pnpm" >&2; exit 2; }
 pnpm --dir core install --frozen-lockfile
 pnpm --dir core run build
 # These single-level packages emit dist through their own tsc scripts; the

@@ -2665,8 +2665,6 @@ function resolveMaxParallelSubCalls(value) {
 */
 var ToolRuntime = class extends Service {
 	static inject = ["systemPrompt"];
-	/** Allows callers to require final denial support before registering sensitive tools. */
-	supportsResultGuard = true;
 	static Config = z.object({
 		mode: z.union([
 			"native",
@@ -2690,8 +2688,6 @@ var ToolRuntime = class extends Service {
 	cancellationStates = /* @__PURE__ */ new WeakMap();
 	/** Definition-owned final content transform snapshotted before policy begins. */
 	contentFinalizers = /* @__PURE__ */ new WeakMap();
-	/** Definition-owned denial checked at the common Native/PTC publication boundary. */
-	resultGuards = /* @__PURE__ */ new WeakMap();
 	/** Execution-prepared content installed before post-execute policy. */
 	contentProjectors = /* @__PURE__ */ new WeakMap();
 	layers = new ScopedLayers((scope) => new ToolLayer(scope), () => {
@@ -3175,7 +3171,6 @@ var ToolRuntime = class extends Service {
 		};
 		const capturedFinalizer = visible?.finalizeContent?.bind(visible);
 		const capturedProjector = visible?.projectContent?.bind(visible);
-		const capturedResultGuard = visible?.guardResult?.bind(visible);
 		const finalizerFor = () => collapsed && !signal.aborted ? void 0 : capturedFinalizer;
 		try {
 			const detached = snapshotJsonValue(exec.arguments);
@@ -3186,7 +3181,6 @@ var ToolRuntime = class extends Service {
 			};
 			this.deferredContexts.set(execution, deferredContexts);
 			this.contentFinalizers.set(execution, finalizerFor());
-			this.resultGuards.set(execution, collapsed && !signal.aborted ? void 0 : capturedResultGuard);
 			if (!collapsed) this.contentProjectors.set(execution, capturedProjector);
 			this.cancellationStates.set(execution, {
 				callerSignal: signal,
@@ -3214,7 +3208,6 @@ var ToolRuntime = class extends Service {
 				arguments: void 0
 			};
 			this.contentFinalizers.set(execution, finalizerFor());
-			this.resultGuards.set(execution, collapsed && !signal.aborted ? void 0 : capturedResultGuard);
 			return {
 				kind: "final-result",
 				exec: execution,
@@ -3411,21 +3404,6 @@ var ToolRuntime = class extends Service {
 			finalResult = this.materializeFinalResult(this.applyFinalContent(exec, materializedResult));
 		} catch (error) {
 			finalResult = this.materializeFinalResult(toolErrorResult(error));
-		}
-		try {
-			const failure = this.resultGuards.get(exec)?.(exec, finalResult);
-			if (failure !== void 0) finalResult = this.materializeFinalResult({
-				isError: true,
-				error: failure,
-				content: [{
-					type: "text",
-					text: `Error: ${failure.message}`
-				}]
-			});
-		} catch (error) {
-			finalResult = this.materializeFinalResult(toolErrorResult(error));
-		} finally {
-			this.resultGuards.delete(exec);
 		}
 		this.notifyResult(exec, finalResult);
 		return finalResult;

@@ -3,7 +3,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-workspace'
 import type {} from '@deepseek-ai/dsh-schedule'
-import { hasDesktopActiveTasks } from './update-tasks.ts'
+import { hasDesktopActiveTasks, captureDesktopArkActivity } from './update-tasks.ts'
 
 /** What quitting the Host now would affect. */
 export interface DesktopQuitInspection {
@@ -25,16 +25,20 @@ export function installDesktopQuitInspection(ctx: Context): () => Promise<Deskto
   ctx.effect(() => () => { stopped = true })
   return async () => {
     if (stopped) throw new Error('desktop quit: Host is stopping')
+    const arkActivity = captureDesktopArkActivity(ctx)
     const agents = ctx.get('agents')
     const jobs = ctx.get('jobs')
     if (agents === undefined || jobs === undefined) throw new Error('desktop quit: task services are unavailable')
     const liveAgents = agents.list()
-    const activeTasks = hasDesktopActiveTasks(liveAgents, jobs)
+    const initialArkActive = arkActivity()
+    const activeTasks = hasDesktopActiveTasks(liveAgents, jobs) || initialArkActive
     let scheduledTasks = false
     for (const agent of liveAgents) {
       const activity = await ctx.waterfall('workspace/session-activity', { sessionId: agent.id }, () => Promise.resolve([]))
       if (activity.some(entry => entry.kind === 'schedule')) { scheduledTasks = true; break }
     }
-    return { activeTasks, scheduledTasks }
+    if (stopped) throw new Error('desktop quit: Host is stopping')
+    const currentArkActive = arkActivity()
+    return { activeTasks: activeTasks || hasDesktopActiveTasks(agents.list(), jobs) || currentArkActive, scheduledTasks }
   }
 }

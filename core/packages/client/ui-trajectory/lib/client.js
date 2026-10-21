@@ -56,96 +56,6 @@ window.__ModuleLoader__.load({
 		const NS = "trajectory";
 		/** Simplified Chinese dictionary (the key-set source of truth). */
 		const zh = {
-			"membership.title": "会员请求安全阶段",
-			"membership.limits": "仅显示本地阶段观测。开始、HTTP 200 和耗时不证明供应商已受理、生成成功、零费用或已结算；未记录不等于未发送。",
-			"membership.recoveryLimit": "查询记录只说明原请求曾被查询。只有当前会话收到的有效确认问题可以继续；没有待答问题时，不能从历史记录恢复。步骤已关闭或重启后缺少原请求内容时，保留原查询与失败记录。",
-			"membership.query": "原请求独立查询记录",
-			"membership.attempt": "原尝试的会员阶段记录",
-			"membership.attemptSeq": "精确关联的原尝试序号",
-			"membership.time": "观测时间（毫秒时间戳）",
-			"membership.elapsed": "阶段耗时（毫秒）",
-			"membership.http": "HTTP 状态观测",
-			"membership.kind": "已记录的错误类别",
-			"membership.scope.request": "原请求",
-			"membership.scope.cleanup": "清理",
-			"membership.event.start": "开始观测",
-			"membership.event.finish": "阶段结束观测",
-			"membership.event.error": "阶段错误观测",
-			"membership.phase.provider_admission": "供应商入口检查",
-			"membership.phase.verify_session": "会话身份核验",
-			"membership.phase.account_state": "账户状态查询",
-			"membership.phase.request_prepare": "请求准备",
-			"membership.phase.authorize": "授权阶段",
-			"membership.phase.key": "凭据阶段",
-			"membership.phase.mark_sending": "发送标记",
-			"membership.phase.provider_fetch": "供应商调用",
-			"membership.phase.response_body": "响应体读取",
-			"membership.phase.usage_persistence": "用量持久化",
-			"membership.phase.settlement": "结算阶段",
-			"membership.phase.request_recovery": "原请求查询",
-			"membership.phase.cancel": "取消阶段",
-			"membership.phase.unknown": "未知阶段",
-			"tab.requestPrompt": "提示词与上下文",
-			"trace.title": "本地请求阶段记录",
-			"trace.limits": "以下是本地记录，不是网络抓包或供应商业务回执。适配器调用不等于消费输入；输入不等于最终 wire；transport 只记录调用尝试；HTTP 响应不等于生成成功。缺失记录不能证明未发送。",
-			"trace.localStages": "已记录的本地阶段见上方；供应商实际接收仍未确认",
-			"trace.attempt": "结算事件 #{seq} 的请求尝试",
-			"trace.missing": "未记录（NOT_RECORDED）；无法据此判断是否发送",
-			"trace.unknown": "未确认（UNKNOWN）",
-			"trace.omitted": "已省略",
-			"trace.empty": "已记录为空",
-			"trace.own": "当前会话身份匹配；本地前缀已解析",
-			"trace.prefixUnknown": "请求前缀无法完整重建；引用关联未确认",
-			"trace.lineageUnknown": "来源会话关联未确认（lineage unverified）；不能视为当前会话的新发送",
-			"trace.historical": "已观察到继承边界：这是历史记录；具体祖先关联未确认（lineage unverified）",
-			"trace.ambiguous": "相同完整请求身份出现在不同结算事件；关联存在歧义（UNKNOWN），各记录分别保留",
-			"trace.identity": "Turn {turn} / Step {step}；原始事件前缀 [0, {prefix})",
-			"trace.dispatch": "适配器调用尝试（adapter-dispatch-attempt）",
-			"trace.input": "适配器消费输入（adapter-input）",
-			"trace.stageRecorded": "已记录：{provider} / {model}；时间 {time}",
-			"trace.inputSystem": "适配器消费的系统文字",
-			"trace.inputRuntime": "适配器消费的运行上下文",
-			"trace.inputTools": "适配器消费的工具 schema",
-			"trace.reference": "已解析精确引用",
-			"trace.override": "已记录的覆盖文字；来源事实未经独立核验",
-			"trace.runtimeOmitted": "运行上下文原文已省略；仅显示允许的装配字段，其内容属于本地观察。",
-			"trace.transport": "传输调用尝试 #{ordinal}（transport-call-attempt）",
-			"trace.transportMissing": "传输调用观察未记录（NOT_RECORDED）；不代表未发送",
-			"trace.callRecorded": "已记录调用尝试：{kind}；模型 {model}；时间 {time}",
-			"trace.wireSystem": "该次调用记录的系统文字",
-			"trace.wireRuntime": "该次调用的运行上下文候选匹配",
-			"trace.wireTools": "该次调用记录的工具名称",
-			"trace.boundsUnverified": "下列索引由 producer 观察；最终 payload 未保存，上界及消息内容未经独立核验。",
-			"trace.match": "运行输入 #{index} → payload 候选索引：{indexes}",
-			"trace.noMatch": "未记录匹配；不能证明所有转换均排除了该上下文",
-			"trace.response": "该次调用的 HTTP 响应观察",
-			"trace.responseRecorded": "本地收到 HTTP 状态 {status}；ok={ok}；时间 {time}（不代表业务接受）",
-			"inspection.latestRequest": "最近请求记录",
-			"inspection.request": "请求记录",
-			"inspection.sentNotRecorded": "实际发送内容未记录（NOT_RECORDED）",
-			"inspection.evidence": "现有证据",
-			"inspection.outputRecorded": "已记录输出",
-			"inspection.settledNoOutput": "已记录结算，未确认输出",
-			"inspection.runtime": "运行上下文装配记录",
-			"inspection.runtimeRecorded": "历史事件 #{seq}：{count} 个上下文区段；内容已省略，原始记录保持不变",
-			"inspection.runtimeEmpty": "历史事件 #{seq}：已记录清空",
-			"inspection.deployment": "构建与规则元数据",
-			"inspection.deploymentPresent": "已定位 deployment:runtime-context 来源；白名单字段未记录",
-			"inspection.deploymentKnown": "已识别 deployment:runtime-context 桌面装配字段；这不是发送回执",
-			"inspection.productVersion": "产品版本（release-info.json.employee_version）",
-			"inspection.harnessVersion": "底座版本（desktop-runtime.json.release.version）",
-			"inspection.buildId": "构建标识（desktop-runtime.json.execution.buildId）",
-			"inspection.sourceRevision": "源码修订（desktop-runtime.json.execution.sourceRevision）",
-			"inspection.rulesRevision": "规则修订（desktop-runtime.json.execution.rulesRevision）",
-			"inspection.skillSetSha256": "技能集合摘要（desktop-runtime.json.execution.skillSetSha256）",
-			"inspection.interfaceVersions": "工具契约版本（desktop-runtime.json.execution.toolInterfaceVersions）",
-			"inspection.interfaceVersionCount": "已记录 {count} 项；名称和值已省略，当前能力以工具 schema 为准",
-			"inspection.valueNotRecorded": "未记录（NOT_RECORDED）",
-			"inspection.valueUnavailable": "不可用（UNAVAILABLE）",
-			"inspection.fieldsOmitted": "部分字段因展示长度、字符或隐私限制已省略；不代表运行契约无效或不兼容。",
-			"inspection.wireUnavailable": "现有记录不能确认供应商最终收到的内容；开始、配置更新和结算均不单独证明已发送。",
-			"inspection.assemblyUnconfirmed": "以下为事件 #{seq} 之前的装配记录，与实际发送内容的关联未确认。",
-			"inspection.canonicalTools": "Harness 装配工具目录；供应商最终 wire schema 未记录。",
 			"view.trajectory": "轨迹",
 			"toolbar.aria": "轨迹工具栏",
 			"toolbar.duration": "时长",
@@ -325,7 +235,7 @@ window.__ModuleLoader__.load({
 			"attachment.imageName": "图片 {index}",
 			"layout.imageCount": "图片 ×{count}",
 			"layout.fileAttachments": "文件 ×{count}",
-			"layout.initialSystemPrompt": "历史初始系统提示词",
+			"layout.initialSystemPrompt": "初始系统提示词",
 			"layout.systemPromptUpdated": "系统提示词已更新",
 			"layout.toolsUpdated": "工具已更新",
 			"layout.toolAdded": "已添加工具：{name}",
@@ -341,96 +251,6 @@ window.__ModuleLoader__.load({
 		};
 		/** English dictionary, checked complete against the Chinese source of truth. */
 		const en = {
-			"membership.title": "Membership request safety stages",
-			"membership.limits": "Local observations only. A start, HTTP 200 or elapsed time does not establish provider receipt, generation success, zero cost or settlement. Missing records do not establish that nothing was sent.",
-			"membership.recoveryLimit": "A query record only shows that the original request was queried. Continuation requires a current live confirmation question. History cannot resume a closed step or a restarted request whose original body is unavailable.",
-			"membership.query": "Independent original-request query",
-			"membership.attempt": "Membership stages for the original attempt",
-			"membership.attemptSeq": "Exact original attempt sequence",
-			"membership.time": "Observed time (epoch milliseconds)",
-			"membership.elapsed": "Stage elapsed milliseconds",
-			"membership.http": "Observed HTTP status",
-			"membership.kind": "Recorded error category",
-			"membership.scope.request": "Request",
-			"membership.scope.cleanup": "Cleanup",
-			"membership.event.start": "Start observed",
-			"membership.event.finish": "Stage finish observed",
-			"membership.event.error": "Stage error observed",
-			"membership.phase.provider_admission": "Provider admission",
-			"membership.phase.verify_session": "Session verification",
-			"membership.phase.account_state": "Account state",
-			"membership.phase.request_prepare": "Request preparation",
-			"membership.phase.authorize": "Authorization",
-			"membership.phase.key": "Credential stage",
-			"membership.phase.mark_sending": "Sending marker",
-			"membership.phase.provider_fetch": "Provider call",
-			"membership.phase.response_body": "Response body",
-			"membership.phase.usage_persistence": "Usage persistence",
-			"membership.phase.settlement": "Settlement stage",
-			"membership.phase.request_recovery": "Original request query",
-			"membership.phase.cancel": "Cancellation",
-			"membership.phase.unknown": "Unknown stage",
-			"tab.requestPrompt": "Prompt and Context",
-			"trace.title": "Local Request Stage Records",
-			"trace.limits": "Local observations, not a network capture or provider business receipt. Adapter dispatch is not input consumption; input is not final wire; transport records a call attempt; an HTTP response is not completed generation. Missing records do not prove no send.",
-			"trace.localStages": "Recorded local stages appear above; provider receipt remains unconfirmed",
-			"trace.attempt": "Request attempt settled at event #{seq}",
-			"trace.missing": "Not recorded (NOT_RECORDED); sending cannot be determined",
-			"trace.unknown": "Unconfirmed (UNKNOWN)",
-			"trace.omitted": "Omitted",
-			"trace.empty": "Recorded empty",
-			"trace.own": "Containing session identity matches; local prefix reconstructed",
-			"trace.prefixUnknown": "The request prefix cannot be fully reconstructed; references remain unconfirmed",
-			"trace.lineageUnknown": "Source session lineage unverified; not evidence of a new send by this session",
-			"trace.historical": "Inherited boundary observed: historical record; exact ancestor lineage unverified",
-			"trace.ambiguous": "The full request identity occurs in different settlements; association is ambiguous (UNKNOWN). Records remain separate.",
-			"trace.identity": "Turn {turn} / Step {step}; original event prefix [0, {prefix})",
-			"trace.dispatch": "Adapter dispatch attempt (adapter-dispatch-attempt)",
-			"trace.input": "Adapter input consumption (adapter-input)",
-			"trace.stageRecorded": "Recorded: {provider} / {model}; time {time}",
-			"trace.inputSystem": "System text consumed by the adapter",
-			"trace.inputRuntime": "Runtime context consumed by the adapter",
-			"trace.inputTools": "Tool schemas consumed by the adapter",
-			"trace.reference": "Exact reference resolved",
-			"trace.override": "Recorded override text; source facts not independently verified",
-			"trace.runtimeOmitted": "Raw runtime context omitted; only allowlisted assembly fields are shown as local observations.",
-			"trace.transport": "Transport call attempt #{ordinal} (transport-call-attempt)",
-			"trace.transportMissing": "Transport observation not recorded (NOT_RECORDED); this does not prove no send",
-			"trace.callRecorded": "Call attempt recorded: {kind}; model {model}; time {time}",
-			"trace.wireSystem": "System text recorded for this call",
-			"trace.wireRuntime": "Runtime-context candidate matches for this call",
-			"trace.wireTools": "Tool names recorded for this call",
-			"trace.boundsUnverified": "Producer-observed indexes; final payload is not stored, so bounds and message content are not independently verified.",
-			"trace.match": "Runtime input #{index} → candidate payload indexes: {indexes}",
-			"trace.noMatch": "No match recorded; this does not prove all translations excluded the context",
-			"trace.response": "HTTP response observed for this call",
-			"trace.responseRecorded": "Locally received HTTP status {status}; ok={ok}; time {time} (not business acceptance)",
-			"inspection.latestRequest": "Latest Request Record",
-			"inspection.request": "Request Record",
-			"inspection.sentNotRecorded": "Actual sent content not recorded (NOT_RECORDED)",
-			"inspection.evidence": "Available Evidence",
-			"inspection.outputRecorded": "Output recorded",
-			"inspection.settledNoOutput": "Settlement recorded; output unconfirmed",
-			"inspection.runtime": "Runtime Context Assembly Record",
-			"inspection.runtimeRecorded": "History event #{seq}: {count} context sections; content omitted, original record unchanged",
-			"inspection.runtimeEmpty": "History event #{seq}: clear recorded",
-			"inspection.deployment": "Build and Rules Metadata",
-			"inspection.deploymentPresent": "deployment:runtime-context source located; allowlisted fields not recorded",
-			"inspection.deploymentKnown": "deployment:runtime-context desktop assembly fields recognized; this is not a send receipt",
-			"inspection.productVersion": "Product version (release-info.json.employee_version)",
-			"inspection.harnessVersion": "Harness version (desktop-runtime.json.release.version)",
-			"inspection.buildId": "Build ID (desktop-runtime.json.execution.buildId)",
-			"inspection.sourceRevision": "Source revision (desktop-runtime.json.execution.sourceRevision)",
-			"inspection.rulesRevision": "Rules revision (desktop-runtime.json.execution.rulesRevision)",
-			"inspection.skillSetSha256": "Skill set digest (desktop-runtime.json.execution.skillSetSha256)",
-			"inspection.interfaceVersions": "Tool contract versions (desktop-runtime.json.execution.toolInterfaceVersions)",
-			"inspection.interfaceVersionCount": "{count} entries recorded; names and values omitted. Current capabilities follow the tool schema.",
-			"inspection.valueNotRecorded": "Not recorded (NOT_RECORDED)",
-			"inspection.valueUnavailable": "Unavailable (UNAVAILABLE)",
-			"inspection.fieldsOmitted": "Some fields were omitted by display length, character, or privacy limits; this does not imply an invalid or incompatible runtime contract.",
-			"inspection.wireUnavailable": "Existing records do not confirm what the provider ultimately received. Start, configuration changes, and settlement alone do not prove sending.",
-			"inspection.assemblyUnconfirmed": "Assembly records before event #{seq}; their association with the actual sent content is unconfirmed.",
-			"inspection.canonicalTools": "Harness assembly tool catalog; final provider wire schema not recorded.",
 			"view.trajectory": "Trajectory",
 			"toolbar.aria": "Trajectory toolbar",
 			"toolbar.duration": "Duration",
@@ -610,7 +430,7 @@ window.__ModuleLoader__.load({
 			"attachment.imageName": "Image {index}",
 			"layout.imageCount": "Images ×{count}",
 			"layout.fileAttachments": "Files ×{count}",
-			"layout.initialSystemPrompt": "Historical Initial System Prompt",
+			"layout.initialSystemPrompt": "Initial System Prompt",
 			"layout.systemPromptUpdated": "System Prompt Updated",
 			"layout.toolsUpdated": "Tools Updated",
 			"layout.toolAdded": "Tool added: {name}",
@@ -625,17 +445,7 @@ window.__ModuleLoader__.load({
 			"layout.compactionInterrupted": "Compaction was interrupted before completion."
 		};
 		//#endregion
-		//#region ../../util/brand/src/index.ts
-		/**
-		* Apply a compile-time number brand without changing the value.
-		* @param value - number admitted by the domain that owns the target brand.
-		* @returns the same number with the requested compile-time brand.
-		*/
-		function brandNumber(value) {
-			return value;
-		}
-		//#endregion
-		//#region ../../../../../../../../MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/package/huizuo-builtin-prompt-sync-20261009-r1/mac-arm64/汇作AI.app/Contents/Resources/baishang-entry/core/packages/llm/llm/lib/types/assistant-stream.js
+		//#region ../../llm/llm/src/assistant-stream.ts
 		/**
 		* Whether one chunk carries the model's first output token for latency measurement.
 		* @param chunk - any stream chunk.
@@ -1602,1108 +1412,6 @@ window.__ModuleLoader__.load({
 			ctx.uiConversation.events.register(trajectoryRequestHeaderDefinition((previous, event, system) => ctx.uiConversation.inspectRequestPrompt(previous, event, system)));
 		}
 		//#endregion
-		//#region ../../../../../../../../MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/package/huizuo-builtin-prompt-sync-20261009-r1/mac-arm64/汇作AI.app/Contents/Resources/baishang-entry/core/packages/core/session/lib/types/types.js
-		/**
-		* Admit a numeric value as an existing Session event position.
-		* @param value - non-negative safe integer admitted by the owning log operation.
-		* @returns the same number with the Session-sequence brand.
-		*/
-		function SessionSeq(value) {
-			if (!Number.isSafeInteger(value) || value < 0 || Object.is(value, -0)) throw new TypeError(`SessionSeq must be a non-negative safe integer, got ${String(value)}`);
-			return brandNumber(value);
-		}
-		/**
-		* Admit a numeric value as a Session log offset.
-		* @param value - non-negative safe integer used as a gap or prefix length.
-		* @returns the same number with the Session-log-offset brand.
-		*/
-		function SessionLogOffset(value) {
-			if (!Number.isSafeInteger(value) || value < 0 || Object.is(value, -0)) throw new TypeError(`SessionLogOffset must be a non-negative safe integer, got ${String(value)}`);
-			return brandNumber(value);
-		}
-		//#endregion
-		//#region ../../../../../../../../MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/package/huizuo-builtin-prompt-sync-20261009-r1/mac-arm64/汇作AI.app/Contents/Resources/baishang-entry/core/packages/core/session/lib/types/known-event-types.js
-		/**
-		* GENERATED by `scripts/gen-persistence-catalog.ts` — do not edit by hand; run
-		* `pnpm run gen-persistence-catalog` to regenerate (verified fresh by
-		* `pnpm run verify-persistence-catalog`, part of `doc-sync`).
-		* @module @deepseek-ai/dsh-session/known-event-types
-		*/
-		/**
-		* Every `SessionEventMap` member declared in this repository — the event
-		* vocabulary this build understands. The persistence read path refuses to
-		* interpret a log containing a type outside this set unless the event
-		* carries the envelope's `ignorable` marker (see `SessionEvent.ignorable`
-		* in `./types.ts`): such a log was likely written by a newer harness, and
-		* silently skipping a required event would reconstruct a wrong session.
-		* Downstream (out-of-repo) plugin events are outside this list by
-		* construction. The persisted `SessionEvent.ignorable` marker is the
-		* compatibility mechanism; event-name registration was rejected because
-		* it does not classify omission safety and would make reads
-		* composition-dependent. The rationale is in
-		* `.agents/notes/implemented/architecture/2026-08-30-retain-ignorable-external-session-events.md`.
-		*/
-		const KNOWN_SESSION_EVENT_TYPES = new Set([
-			"agent-preset/selected",
-			"agent/inbox/spliced",
-			"approval/asked",
-			"approval/decided",
-			"approval/policy",
-			"assistant/attempt",
-			"assistant/message",
-			"command/done",
-			"command/run",
-			"compaction/end",
-			"compaction/prune",
-			"compaction/start",
-			"compaction/summary",
-			"deliverables/presented",
-			"developer/message",
-			"feedback/message-delete",
-			"feedback/message-put",
-			"feedback/record",
-			"goal/change",
-			"hook/invoked",
-			"hook/result",
-			"image/offload",
-			"llm/retry",
-			"llm/retry-started",
-			"model/selection",
-			"permission/preset",
-			"plan/mode",
-			"request/context",
-			"request/header",
-			"sandbox/mode",
-			"schedule/change",
-			"session-log-deepseek/delivery-accepted",
-			"session/end-seed",
-			"session/title",
-			"session/title-llm-request",
-			"step/end",
-			"step/start",
-			"subagent/catalog",
-			"subagent/descriptor",
-			"subagent/model-selection-policy",
-			"system/message",
-			"team/member",
-			"team/message/delivered",
-			"team/message/queued",
-			"team/task",
-			"todo/write",
-			"tool-workflow/agent-end",
-			"tool-workflow/agent-start",
-			"tool-workflow/run-end",
-			"tool-workflow/run-start",
-			"tool/call",
-			"tool/ptc-dispatch",
-			"tool/ptc-dispatch-start",
-			"tool/result",
-			"turn/end",
-			"turn/start",
-			"user/message",
-			"web/deepseek-search-llm-request",
-			"workspace/changes"
-		]);
-		/** Event types whose model-visible effects require an explicit pure interpreter. */
-		const MESSAGE_PROJECTION_EVENT_TYPES = new Set(["image/offload"]);
-		//#endregion
-		//#region ../../../../../../../../MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/package/huizuo-builtin-prompt-sync-20261009-r1/mac-arm64/汇作AI.app/Contents/Resources/baishang-entry/core/packages/core/session/lib/types/surface.js
-		/**
-		* Surface layer on top of the session event log: an ordered view of events
-		* that produce LLM messages. The append-only log remains the source of truth.
-		*
-		* Browser-safe: web clients consume this subpath export, so it must stay free
-		* of `node:` imports (they break the vite bundle).
-		*
-		* @module @deepseek-ai/dsh-session/surface
-		*/
-		/** Runtime counterpart of the message-producing event union. */
-		const SURFACE_EVENT_TYPES = new Set([
-			"system/message",
-			"developer/message",
-			"user/message",
-			"assistant/message",
-			"tool/result"
-		]);
-		/**
-		* Whether an event type can join the model-visible surface.
-		* @param type - event type to test.
-		* @returns true for one of the message-producing event types.
-		*/
-		function isSurfaceEligibleType(type) {
-			return SURFACE_EVENT_TYPES.has(type);
-		}
-		/**
-		* Project a single event into the LLM message it derives to, or null when it
-		* produces none — a non-surface event (attempt, boundary, log-only record) or an
-		* empty-content system, developer, or assistant message. A caller
-		* reconstructing model input supplies the same prefix's `projectedMessages`
-		* from {@link foldSurface}; without that map this function reads original
-		* event content. Session instance methods apply the live projection. Messages
-		* are immutable and unchanged content retains its durable identity.
-		* @param event - the event to project.
-		* @param projectedMessages - message projections from the same log prefix's surface fold.
-		* @returns the derived message, or null when the event produces none.
-		*/
-		function deriveEventMessage(event, projectedMessages) {
-			const projected = projectedMessages?.get(event.seq);
-			if (projected !== void 0) return projected;
-			switch (event.type) {
-				case "user/message": return event.data;
-				case "system/message":
-				case "developer/message":
-				case "assistant/message":
-					if (event.data.message.content.length === 0) return null;
-					return event.data.message;
-				case "tool/result": return event.data.message;
-				default: return null;
-			}
-		}
-		/** Whether a payload field is a JSON object rather than an array or scalar. */
-		function isRecord$1(value) {
-			return typeof value === "object" && value !== null && !Array.isArray(value);
-		}
-		/**
-		* Reject noncanonical request-header fields, developer roles/content, and contradictory tool failure metadata.
-		* This does not validate complete event payloads or embedded provider streams.
-		* @param event - event whose locally related payload fields are inspected.
-		* @param subject - event location to include in validation errors.
-		* @throws when request-header fields, developer roles/content, or tool failure metadata are invalid.
-		*/
-		function validateSessionEventData(event, subject) {
-			const data = event.data;
-			if (SURFACE_EVENT_TYPES.has(event.type) && isRecord$1(data)) {
-				const message = event.type === "user/message" ? data : data["message"];
-				if (isRecord$1(message)) {
-					if (event.type === "developer/message" !== (message["role"] === "developer")) throw new Error(`${subject} developer/message and developer role must occur together`);
-					if (message["role"] !== "developer" && Array.isArray(message["content"]) && message["content"].some((block) => isRecord$1(block) && (block["type"] === "tool-addition" || block["type"] === "tool-removal"))) throw new Error(`${subject} tool-change blocks require developer role`);
-					if (event.type === "developer/message" && Array.isArray(message["content"])) {
-						let hasAdditions = false;
-						for (const block of message["content"]) {
-							if (!isRecord$1(block) || block["type"] !== "tool-addition" && block["type"] !== "tool-removal") continue;
-							if (typeof block["toolName"] !== "string" || block["toolName"].length === 0) throw new Error(`${subject} ${block["type"]} requires a nonempty toolName`);
-							if (block["type"] === "tool-addition") {
-								hasAdditions = true;
-								if (Object.hasOwn(block, "tool")) throw new Error(`${subject} tool-addition must omit inline tool definitions`);
-							}
-						}
-						if (hasAdditions ? !isEventSeq(data["headerSeq"]) : Object.hasOwn(data, "headerSeq")) throw new Error(`${subject} requires headerSeq exactly when tool additions are present`);
-					}
-				}
-			}
-			if (event.type === "request/header") {
-				if (!isRecord$1(data)) throw new Error(`${subject} data must be an object`);
-				const header = data["header"];
-				if (!isRecord$1(header)) throw new Error(`${subject} header must be an object`);
-				if (Object.hasOwn(header, "system")) throw new Error(`${subject} must omit header.system; use system/message`);
-				if (Array.isArray(header["tools"]) && header["tools"].length === 0) throw new Error(`${subject} must omit empty tools`);
-				const defaults = header["adapterDefaults"];
-				if (isRecord$1(defaults) && Object.keys(defaults).length === 0) throw new Error(`${subject} must omit empty adapterDefaults`);
-			} else if (event.type === "tool/result") {
-				if (!isRecord$1(data)) throw new Error(`${subject} data must be an object`);
-				if (data["error"] === void 0) return;
-				const message = data["message"];
-				if (!isRecord$1(message) || message["isError"] !== true) throw new Error(`${subject} error requires message.isError === true`);
-			}
-		}
-		/** Create an empty surface fold state. */
-		function createFoldState() {
-			return {
-				nodes: [],
-				replaceGeneration: 0,
-				contentGeneration: 0,
-				projectedMessages: /* @__PURE__ */ new Map(),
-				projections: /* @__PURE__ */ new Set()
-			};
-		}
-		/** Whether a runtime value is a non-negative safe event sequence. */
-		function isEventSeq(value) {
-			return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && !Object.is(value, -0);
-		}
-		/** Whether a runtime value is the exact positional-replacement shape. */
-		function isReplaceOp(value) {
-			const op = value;
-			return Object.keys(op).length === 3 && Object.hasOwn(op, "op") && Object.hasOwn(op, "startSeq") && Object.hasOwn(op, "endSeq") && op["op"] === "replace" && isEventSeq(op["startSeq"]) && isEventSeq(op["endSeq"]);
-		}
-		/** Validate event-local surface eligibility and return its operation. */
-		function surfaceOpOf(event) {
-			const raw = event;
-			if (!isSurfaceEligibleType(event.type)) {
-				if (!KNOWN_SESSION_EVENT_TYPES.has(event.type) && event.ignorable === true) return;
-				if (raw.surfaceOp !== void 0) throw new Error(`session event "${event.type}" is not surface-eligible and cannot carry surfaceOp`);
-				if (raw.sourceEventSeqs !== void 0) throw new Error(`session event "${event.type}" is not surface-eligible and cannot carry sourceEventSeqs`);
-				return;
-			}
-			const op = raw.surfaceOp;
-			if (op === void 0) throw new Error(`session event "${event.type}" is surface-eligible and requires a surfaceOp marker`);
-			if (op === "append") return op;
-			if (op === null || typeof op !== "object" || Array.isArray(op)) throw new Error(`session event "${event.type}" carries an invalid surfaceOp`);
-			if (!isReplaceOp(op)) throw new Error(`session event "${event.type}" carries an invalid replace surfaceOp`);
-			return op;
-		}
-		/** Validate cited source-event seqs against prior log entries and the replacement range. */
-		function assertSourceEventReferences(event, shadowedSeqs) {
-			const raw = event.sourceEventSeqs;
-			if (event.type === "assistant/message" && raw !== void 0) throw new Error("assistant/message embeds its source stream and cannot carry sourceEventSeqs");
-			const sources = /* @__PURE__ */ new Set();
-			if (raw !== void 0) {
-				if (!Array.isArray(raw)) throw new Error(`sourceEventSeqs on event at seq ${event.seq} must be an array when present`);
-				if (raw.length === 0) throw new Error("sourceEventSeqs must not be empty");
-				let nonEarlierSource;
-				for (const source of raw) {
-					if (!isEventSeq(source)) throw new Error(`session event "${event.type}" sourceEventSeqs must densely contain non-negative safe integers`);
-					sources.add(source);
-					if (nonEarlierSource === void 0 && source >= event.seq) nonEarlierSource = source;
-				}
-				if (sources.size !== raw.length) throw new Error("sourceEventSeqs must not contain duplicates");
-				if (nonEarlierSource !== void 0) throw new Error(`sourceEventSeqs must reference earlier events: ${nonEarlierSource} >= current seq ${event.seq}`);
-			}
-			const missing = shadowedSeqs.filter((seq) => !sources.has(seq));
-			if (missing.length > 0) throw new Error(`surface replace: sourceEventSeqs must include every shadowed surface node; missing ${missing.join(", ")}`);
-		}
-		/** Resolve tool additions against their immutable historical request header. */
-		function assertDeveloperHeader(event, events, baseSeq) {
-			if (event.type !== "developer/message") return;
-			validateSessionEventData(event, `developer/message at seq ${event.seq}`);
-			if (event.data.headerSeq === void 0) return;
-			const headerSeq = event.data.headerSeq;
-			const headerEvent = events[headerSeq - baseSeq];
-			if (headerSeq >= event.seq || headerEvent?.type !== "request/header") throw new Error("developer/message headerSeq must reference an earlier request/header");
-			for (const block of event.data.message.content) {
-				if (block.type !== "tool-addition") continue;
-				const definitions = headerEvent.data.header.tools?.filter((tool) => tool.name === block.toolName) ?? [];
-				if (definitions.length !== 1) throw new Error(`developer/message tool-addition "${block.toolName}" must name exactly one tool in headerSeq ${headerSeq}`);
-				const definition = definitions[0];
-				if (typeof definition.description !== "string" || !isRecord$1(definition.parameters)) throw new Error(`developer/message tool-addition "${block.toolName}" requires a complete tool definition in headerSeq ${headerSeq}`);
-				if (Object.hasOwn(definition, "deferLoading") && definition.deferLoading !== true) throw new Error("developer/message referenced tool deferLoading must be true when present");
-			}
-		}
-		/**
-		* Validate one event's surface metadata without checking membership in a log or surface.
-		* @param event - event whose marker and source sequence values are inspected.
-		* Unknown ignorable records retain opaque metadata and never change the surface.
-		* @returns the validated operation, or undefined for a log-only or unknown ignorable event.
-		* @throws when metadata violates event-local eligibility, marker, or source-sequence rules.
-		*/
-		function validateSurfaceMetadata(event) {
-			const op = surfaceOpOf(event);
-			if (op !== void 0 && op !== "append" && (op.startSeq >= event.seq || op.endSeq >= event.seq)) throw new Error(`surface replace at seq ${event.seq}: startSeq and endSeq must reference earlier events`);
-			if (op !== void 0) assertSourceEventReferences(event, []);
-			return op;
-		}
-		/** Locate one replacement range without mutating the current fold state. */
-		function replacementRange(state, op) {
-			const startIdx = state.nodes.indexOf(op.startSeq);
-			if (startIdx === -1) throw new Error(`surface replace: start seq ${op.startSeq} not found in surface`);
-			const endIdx = state.nodes.indexOf(op.endSeq);
-			if (endIdx === -1) throw new Error(`surface replace: end seq ${op.endSeq} not found in surface`);
-			if (startIdx > endIdx) throw new Error(`surface replace: start seq ${op.startSeq} (index ${startIdx}) is after end seq ${op.endSeq} (index ${endIdx})`);
-			return {
-				startIdx,
-				endIdx,
-				shadowedSeqs: state.nodes.slice(startIdx, endIdx + 1)
-			};
-		}
-		/**
-		* Deep structural equality over the session-event JSON value domain
-		* (null/boolean/number/string, arrays, plain objects). Replaces
-		* `node:util`'s isDeepStrictEqual to keep this module browser-safe.
-		*/
-		function isDeepEqualJson(a, b) {
-			if (a === b) return true;
-			if (Array.isArray(a) || Array.isArray(b)) {
-				if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
-				return a.every((item, i) => isDeepEqualJson(item, b[i]));
-			}
-			if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
-			const aKeys = Object.keys(a);
-			const bRecord = b;
-			if (aKeys.length !== Object.keys(b).length) return false;
-			return aKeys.every((key) => Object.hasOwn(b, key) && isDeepEqualJson(a[key], bRecord[key]));
-		}
-		/** Restrict a tool-result replacement to one current result's content. */
-		function assertToolResultRewrite(event, shadowedSeqs, events, baseSeq) {
-			if (event.type !== "tool/result") return;
-			if (shadowedSeqs.length !== 1) throw new Error("tool/result surface replacement must rewrite exactly one current node");
-			for (const originalSeq of shadowedSeqs) {
-				const original = events[originalSeq - baseSeq];
-				if (original?.type !== "tool/result") throw new Error("tool/result surface replacement must target a current tool/result");
-				const originalRest = { ...original.data };
-				const replacementRest = { ...event.data };
-				originalRest["message"] = {
-					...original.data.message,
-					content: null
-				};
-				replacementRest["message"] = {
-					...event.data.message,
-					content: null
-				};
-				if (!isDeepEqualJson(originalRest, replacementRest)) throw new Error("tool/result surface replacement may change only content");
-			}
-		}
-		/**
-		* Protect the system prompt at surface node 0. A replacement covering node 0
-		* while that node is a `system/message` must itself be a `system/message` over
-		* exactly that node; later system nodes carry no protection and a compaction
-		* range may shadow them.
-		*/
-		function assertSystemHeadRewrite(event, state, startIdx, shadowedSeqs, events, baseSeq) {
-			if (startIdx !== 0) return;
-			if (events[state.nodes[0] - baseSeq]?.type !== "system/message") return;
-			if (event.type !== "system/message" || shadowedSeqs.length !== 1) throw new Error("surface replace: node 0 holds the system prompt and may be rewritten only by a system/message over exactly that node");
-		}
-		/** Validate one event at its replay boundary and prepare its atomic fold transition. */
-		function planSurfaceEvent(state, event, expectedSeq, events, baseSeq, projections) {
-			if (event.seq !== expectedSeq) throw new Error(`session event seq ${event.seq} is not contiguous; expected ${expectedSeq}`);
-			const surfaceOp = validateSurfaceMetadata(event);
-			assertDeveloperHeader(event, events, baseSeq);
-			const projection = projections.find((item) => item.type === event.type);
-			if (projection !== void 0) return {
-				kind: "project",
-				projection,
-				messages: projection.project(event, {
-					nodes: state.nodes,
-					events,
-					baseSeq,
-					messages: state.projectedMessages
-				})
-			};
-			if (MESSAGE_PROJECTION_EVENT_TYPES.has(event.type)) throw new Error(`session event "${event.type}" requires a message projection; load its owning plugin or supply its projection definition`);
-			if (surfaceOp === void 0) return;
-			if (surfaceOp === "append") return {
-				kind: "append",
-				seq: event.seq
-			};
-			const range = replacementRange(state, surfaceOp);
-			assertSourceEventReferences(event, range.shadowedSeqs);
-			assertToolResultRewrite(event, range.shadowedSeqs, events, baseSeq);
-			assertSystemHeadRewrite(event, state, range.startIdx, range.shadowedSeqs, events, baseSeq);
-			return {
-				kind: "replace",
-				seq: event.seq,
-				start: surfaceOp.startSeq,
-				end: surfaceOp.endSeq,
-				...range
-			};
-		}
-		/** Apply one event and return replacement metadata only when one occurred. */
-		function applySurfaceEvent(state, event, expectedSeq, events, baseSeq, projections) {
-			return applySurfacePlan(state, planSurfaceEvent(state, event, expectedSeq, events, baseSeq, projections));
-		}
-		/** Commit one previously validated surface transition. */
-		function applySurfacePlan(state, plan) {
-			if (plan?.kind === "append") state.nodes.push(plan.seq);
-			else if (plan?.kind === "replace") {
-				state.nodes.splice(plan.startIdx, plan.endIdx - plan.startIdx + 1, plan.seq);
-				state.replaceGeneration += 1;
-				state.contentGeneration += 1;
-			} else if (plan?.kind === "project") {
-				for (const [seq, message] of plan.messages) state.projectedMessages.set(seq, message);
-				state.projections.add(plan.projection);
-				state.contentGeneration += 1;
-			}
-			if (plan?.kind !== "replace") return;
-			return {
-				seq: plan.seq,
-				start: plan.start,
-				end: plan.end,
-				shadowedSeqs: plan.shadowedSeqs
-			};
-		}
-		/** Incremental ordered surface view and append-boundary validator. */
-		var SurfaceManager = class {
-			log;
-			baseSeq;
-			projections;
-			/** Shared transition state; replacement history is not retained. */
-			_state = createFoldState();
-			/** Last processed absolute seq. */
-			_lastProcessedSeq;
-			/** Candidate already validated by `validateNext`, pending exact log admission. */
-			_pendingPlan;
-			/**
-			* @param log - Contiguous complete log or loaded event window.
-			* @param baseSeq - Absolute sequence of the window's first event.
-			* @param projections - live borrowed definitions; removing a used definition invalidates further reads.
-			*/
-			constructor(log, baseSeq = SessionLogOffset(0), projections = []) {
-				this.log = log;
-				this.baseSeq = baseSeq;
-				this.projections = projections;
-				this._lastProcessedSeq = baseSeq === 0 ? -1 : SessionSeq(baseSeq - 1);
-			}
-			/**
-			* Validate the next candidate without mutating the committed surface.
-			* @param event - candidate event that has not entered the log yet.
-			*/
-			validateNext(event) {
-				this._assertProjections();
-				if (this._lastProcessedSeq < this.baseSeq + this.log.length - 1) this._processDelta();
-				const expectedSeq = SessionSeq(this.baseSeq + this.log.length);
-				this._pendingPlan = {
-					event,
-					expectedSeq,
-					plan: planSurfaceEvent(this._state, event, expectedSeq, this.log, this.baseSeq, this.projections)
-				};
-			}
-			/** Monotonic count of folded positional replacements. */
-			get replaceGeneration() {
-				this._assertProjections();
-				if (this._lastProcessedSeq < this.baseSeq + this.log.length - 1) this._processDelta();
-				return this._state.replaceGeneration;
-			}
-			/** Monotonic count of committed changes to existing model-visible content. */
-			get contentGeneration() {
-				this._assertProjections();
-				if (this._lastProcessedSeq < this.baseSeq + this.log.length - 1) this._processDelta();
-				return this._state.contentGeneration;
-			}
-			/**
-			* Project one message with every committed message projection applied.
-			* @param event - message-producing or log-only event.
-			* @returns its immutable projected message, or null when it produces none.
-			*/
-			deriveEventMessage(event) {
-				this._assertProjections();
-				if (this._lastProcessedSeq < this.baseSeq + this.log.length - 1) this._processDelta();
-				return deriveEventMessage(event, this._state.projectedMessages);
-			}
-			/** Surface event sequences in model-visible order. */
-			get nodes() {
-				this._assertProjections();
-				if (this._lastProcessedSeq < this.baseSeq + this.log.length - 1) this._processDelta();
-				return this._state.nodes;
-			}
-			/** Fold events appended since the previous access. */
-			_processDelta() {
-				const tailSeq = this.baseSeq + this.log.length - 1;
-				for (let seq = this._lastProcessedSeq + 1; seq <= tailSeq; seq++) {
-					const index = seq - this.baseSeq;
-					const event = this.log[index];
-					const pending = this._pendingPlan;
-					if (pending?.event === event && pending.expectedSeq === seq) applySurfacePlan(this._state, pending.plan);
-					else applySurfaceEvent(this._state, event, SessionSeq(seq), this.log, this.baseSeq, this.projections);
-					if (pending !== void 0 && pending.expectedSeq <= seq) this._pendingPlan = void 0;
-					this._lastProcessedSeq = SessionSeq(seq);
-				}
-			}
-			/** Cached messages cannot outlive the definitions that interpreted their log. */
-			_assertProjections() {
-				const candidate = this._pendingPlan;
-				const pending = candidate !== void 0 && this.log[candidate.expectedSeq - this.baseSeq] === candidate.event ? candidate.plan : void 0;
-				const required = pending?.kind === "project" ? [...this._state.projections, pending.projection] : this._state.projections;
-				for (const projection of required) if (!this.projections.includes(projection)) throw new Error(`session message projection "${projection.type}" was removed or replaced; restore the session with its owning plugin`);
-			}
-		};
-		//#endregion
-		//#region lib/types/client/membership-diagnostics.js
-		const MEMBERSHIP_PHASES = [
-			"provider_admission",
-			"verify_session",
-			"account_state",
-			"request_prepare",
-			"authorize",
-			"key",
-			"mark_sending",
-			"provider_fetch",
-			"response_body",
-			"usage_persistence",
-			"settlement",
-			"request_recovery",
-			"cancel",
-			"unknown"
-		];
-		const KINDS = [
-			"dns",
-			"connection",
-			"tls",
-			"proxy",
-			"timeout",
-			"aborted",
-			"io_permission",
-			"io_capacity",
-			"io_readonly",
-			"io_missing",
-			"io_failure",
-			"membership_api",
-			"type_error",
-			"syntax_error",
-			"unknown"
-		];
-		const object$1 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
-		const integer$1 = (value) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && !Object.is(value, -0);
-		const id = (value) => typeof value === "string" && /^[a-zA-Z0-9:_-]{1,128}$/u.test(value);
-		const closed$1 = (value, keys) => object$1(value) && Object.keys(value).every((key) => keys.includes(key));
-		/** This diagnostic decoder owns no requestTrace fields and never retains unknown data. */
-		function phases(value) {
-			if (!Array.isArray(value) || value.length > 128) return void 0;
-			const identities = /* @__PURE__ */ new Map();
-			const result = [];
-			for (const item of value) {
-				if (!closed$1(item, [
-					"phase",
-					"scope",
-					"event",
-					"time",
-					"elapsedMs",
-					"httpStatus",
-					"kind",
-					"requestId",
-					"billingAttemptId"
-				]) || !MEMBERSHIP_PHASES.includes(item.phase) || !["request", "cleanup"].includes(item.scope) || ![
-					"start",
-					"finish",
-					"error"
-				].includes(item.event) || !integer$1(item.time)) return void 0;
-				if (item.event === "start" ? [
-					"elapsedMs",
-					"httpStatus",
-					"kind"
-				].some((key) => Object.hasOwn(item, key)) : !integer$1(item.elapsedMs)) return void 0;
-				if (Object.hasOwn(item, "kind") && (item.event !== "error" || !KINDS.includes(item.kind))) return void 0;
-				if (Object.hasOwn(item, "httpStatus") && (!integer$1(item.httpStatus) || item.httpStatus < 100 || item.httpStatus > 599)) return void 0;
-				for (const key of ["requestId", "billingAttemptId"]) {
-					if (!Object.hasOwn(item, key)) continue;
-					const identity = item[key];
-					if (!id(identity) || identities.has(key) && identities.get(key) !== identity) return void 0;
-					identities.set(key, identity);
-				}
-				result.push({ ...item });
-			}
-			return result;
-		}
-		/** One pass over the resident prefix. Pagination rebuilds through the normal assembler. */
-		var MembershipDiagnostics = class {
-			rows = [];
-			attempts = /* @__PURE__ */ new Map();
-			attached = /* @__PURE__ */ new Map();
-			append(event, attempt) {
-				if (attempt !== void 0 && attempt.status === "recorded") this.attempts.set(event.seq, attempt);
-				const type = event.type;
-				if (type !== "request/phases" && type !== "request/recovery") return;
-				const kind = type === "request/phases" ? "attempt" : "query";
-				const unresolved = {
-					seq: event.seq,
-					kind,
-					status: "unresolved",
-					phases: []
-				};
-				const data = event.data;
-				const allowed = kind === "attempt" ? [
-					"sessionId",
-					"turn",
-					"step",
-					"attemptId",
-					"attemptSeq",
-					"membershipPhases"
-				] : [
-					"sessionId",
-					"turn",
-					"step",
-					"requestId",
-					"billingAttemptId",
-					"membershipPhases"
-				];
-				if (!("ignorable" in event) || event.ignorable !== true || !closed$1(data, allowed) || typeof data.sessionId !== "string" || data.sessionId.length === 0 || !integer$1(data.turn) || !integer$1(data.step)) {
-					this.rows = [...this.rows, unresolved];
-					return;
-				}
-				const observed = phases(data.membershipPhases);
-				if (observed === void 0) {
-					this.rows = [...this.rows, unresolved];
-					return;
-				}
-				if (kind === "query") {
-					if (!id(data.requestId) || Object.hasOwn(data, "billingAttemptId") && !id(data.billingAttemptId) || observed.some((p) => p.scope === "request" && p.phase !== "request_recovery" || p.requestId !== data.requestId || p.billingAttemptId !== data.billingAttemptId)) {
-						this.rows = [...this.rows, unresolved];
-						return;
-					}
-					this.rows = [...this.rows, {
-						seq: event.seq,
-						kind,
-						status: "recorded",
-						requestId: data.requestId,
-						...data.billingAttemptId === void 0 ? {} : { billingAttemptId: data.billingAttemptId },
-						phases: observed
-					}];
-					return;
-				}
-				const origin = integer$1(data.attemptSeq) && data.attemptSeq < event.seq ? this.attempts.get(data.attemptSeq) : void 0;
-				const trace = origin?.identity;
-				if (observed.length === 0 || trace === void 0 || trace.sessionId !== data.sessionId || trace.turn !== data.turn || trace.step !== data.step || trace.attemptId !== data.attemptId || trace.canonicalPrefixLength > origin.seq) {
-					this.rows = [...this.rows, unresolved];
-					return;
-				}
-				const previous = this.attached.get(origin.seq);
-				if (previous !== void 0) {
-					this.rows = this.rows.map((row, index) => index === previous ? {
-						seq: row.seq,
-						kind: row.kind,
-						status: "unresolved",
-						phases: []
-					} : row);
-					this.rows = [...this.rows, unresolved];
-					return;
-				}
-				this.attached.set(origin.seq, this.rows.length);
-				this.rows = [...this.rows, {
-					seq: event.seq,
-					kind,
-					status: "recorded",
-					attemptSeq: origin.seq,
-					phases: observed
-				}];
-			}
-		};
-		//#endregion
-		//#region lib/types/client/trajectory-request-trace.js
-		const object = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-		const integer = (value) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && !Object.is(value, -0);
-		const string = (value) => typeof value === "string" && value.length > 0;
-		const closed = (value, keys) => object(value) && Object.keys(value).every((key) => keys.includes(key));
-		function identifier(value) {
-			return typeof value === "string" && value.length <= 160 && /^[A-Za-z0-9][A-Za-z0-9._+-]*$/u.test(value) && !/(?:api[-_]?key|cookie|secret|credential|private|asset|bearer|token|password|^sk[-_]|^AKIA)/iu.test(value) ? value : void 0;
-		}
-		function stage(value) {
-			return object(value) && integer(value.time) && string(value.provider) && string(value.model) ? {
-				time: value.time,
-				provider: identifier(value.provider),
-				model: identifier(value.model)
-			} : void 0;
-		}
-		function textOf(message) {
-			return message.content.flatMap((block) => block.type === "text" ? [block.text] : []).join("");
-		}
-		function tools(value) {
-			if (!Array.isArray(value) || !value.every((tool) => object(tool) && typeof tool.name === "string" && typeof tool.description === "string" && object(tool.parameters) && (tool.deferLoading === void 0 || typeof tool.deferLoading === "boolean"))) return void 0;
-			return value.map((tool) => ({
-				name: tool.name,
-				description: tool.description,
-				parameters: tool.parameters,
-				...tool.deferLoading === true ? { deferLoading: true } : {}
-			}));
-		}
-		/** Per-assembler prefix cache. Raw events never enter the published trace rows. */
-		var Prefixes = class {
-			events = [];
-			buffer = [];
-			surface = new SurfaceManager(this.buffer);
-			current;
-			headerTools;
-			contiguousLength = 0;
-			append(event) {
-				if (event.seq === this.events.length && this.contiguousLength === this.events.length) this.contiguousLength++;
-				this.events.push(event);
-			}
-			resolve(length) {
-				if (this.current?.length === length) return this.current.result;
-				if (length > this.contiguousLength) return void 0;
-				if (length < this.buffer.length) {
-					this.buffer = [];
-					this.surface = new SurfaceManager(this.buffer);
-					this.headerTools = void 0;
-				}
-				while (this.buffer.length < length) {
-					const event = this.events[this.buffer.length];
-					this.buffer.push(event);
-					if (event.type === "request/header") {
-						const header = event.data.header;
-						this.headerTools = object(header) ? tools(header.tools === void 0 ? [] : header.tools) : void 0;
-					}
-				}
-				let result = {};
-				try {
-					const messages = /* @__PURE__ */ new Map();
-					for (const seq of this.surface.nodes) {
-						const event = this.buffer[seq];
-						if (event === void 0) throw new Error("incomplete canonical prefix");
-						const message = this.surface.deriveEventMessage(event);
-						if (message === null) continue;
-						const previous = messages.get(message.id) ?? [];
-						messages.set(message.id, [...previous, message]);
-					}
-					result = { messages };
-				} catch {}
-				if (this.headerTools !== void 0) result = {
-					...result,
-					tools: this.headerTools
-				};
-				this.current = {
-					length,
-					result
-				};
-				return result;
-			}
-		};
-		function textRef(value, prefix, runtime, metadata) {
-			if (!object(value) || Object.keys(value).length !== 1) return { source: "unknown" };
-			let text;
-			let source;
-			let origin = "unknown";
-			if (typeof value.text === "string") {
-				text = value.text;
-				origin = "override";
-			} else if (string(value.messageId)) {
-				const messages = prefix?.messages?.get(value.messageId);
-				const message = messages?.length === 1 ? messages[0] : void 0;
-				const messageSource = message?.source;
-				if (message !== void 0 && (runtime ? message.role === "user" && object(messageSource) && messageSource.kind === "runtime-context" : message.role === "system")) {
-					text = textOf(message);
-					source = message.source;
-					origin = "reference";
-				}
-			}
-			if (text === void 0) return { source: "unknown" };
-			return runtime ? {
-				source: origin,
-				metadata: metadata(text, source)
-			} : {
-				source: origin,
-				text
-			};
-		}
-		function wireRef(value, input) {
-			if (!object(value) || Object.keys(value).length !== 1) return { source: "unknown" };
-			if (typeof value.text === "string") return {
-				source: "override",
-				text: value.text
-			};
-			if (integer(value.inputIndex) && input !== void 0 && value.inputIndex < input.length) {
-				const text = input[value.inputIndex]?.text;
-				return text === void 0 ? { source: "unknown" } : {
-					source: "reference",
-					text,
-					canonical: input[value.inputIndex]?.source !== "override"
-				};
-			}
-			return { source: "unknown" };
-		}
-		function transport(value, index, input) {
-			const base = { ordinal: index + 1 };
-			if (!object(value) || value.ordinal !== index + 1 || !integer(value.ordinal) || !integer(value.time) || value.kind !== "native-fetch" && value.kind !== "membership-fetch") return base;
-			const counts = /* @__PURE__ */ new Map();
-			if (Array.isArray(value.runtimeContextMatches)) {
-				for (const match of value.runtimeContextMatches) if (object(match) && integer(match.inputIndex)) counts.set(match.inputIndex, (counts.get(match.inputIndex) ?? 0) + 1);
-			}
-			const runtimeMatches = Array.isArray(value.runtimeContextMatches) ? value.runtimeContextMatches.map((match) => {
-				if (!object(match) || !integer(match.inputIndex) || input?.runtimeContext === void 0 || match.inputIndex >= input.runtimeContext.length || counts.get(match.inputIndex) !== 1) return {};
-				const indexes = match.messageIndexes;
-				const valid = Array.isArray(indexes) && indexes.every((item, position) => integer(item) && (position === 0 || item > indexes[position - 1]));
-				return {
-					inputIndex: match.inputIndex,
-					...valid ? { messageIndexes: indexes } : {}
-				};
-			}) : void 0;
-			const response = value.response;
-			const recordedResponse = object(response) && integer(response.time) && integer(response.status) && (response.status === 0 || response.status >= 100 && response.status <= 599) && typeof response.ok === "boolean" && response.ok === (response.status >= 200 && response.status <= 299) ? {
-				time: response.time,
-				status: response.status,
-				ok: response.ok
-			} : void 0;
-			return {
-				...base,
-				stage: {
-					time: value.time,
-					kind: value.kind,
-					model: identifier(value.model)
-				},
-				...Array.isArray(value.system) ? { system: value.system.map((ref) => wireRef(ref, input?.system)) } : {},
-				...runtimeMatches === void 0 ? {} : { runtimeMatches },
-				...Array.isArray(value.toolNames) && value.toolNames.every((name) => identifier(name) !== void 0) ? { toolNames: value.toolNames } : {},
-				...recordedResponse !== void 0 ? { response: recordedResponse } : response === void 0 ? {} : { responseUnknown: true }
-			};
-		}
-		function observe(event, prefix, metadata) {
-			const base = {
-				seq: event.seq,
-				turn: event.data.turn,
-				step: event.data.step
-			};
-			const trace = event.data.requestTrace;
-			if (trace === void 0) return {
-				...base,
-				status: "missing"
-			};
-			if (!closed(trace, [
-				"version",
-				"sessionId",
-				"turn",
-				"step",
-				"attemptId",
-				"canonicalPrefixLength",
-				"adapterDispatch",
-				"adapterInput",
-				"transports"
-			]) || trace.version !== 1 || !string(trace.sessionId) || !string(trace.attemptId) || !integer(trace.turn) || trace.turn !== event.data.turn || !integer(trace.step) || trace.step !== event.data.step || !integer(trace.canonicalPrefixLength) || trace.canonicalPrefixLength > event.seq) return {
-				...base,
-				status: "invalid"
-			};
-			const canonical = prefix.resolve(trace.canonicalPrefixLength);
-			const identity = {
-				sessionId: trace.sessionId,
-				turn: trace.turn,
-				step: trace.step,
-				attemptId: trace.attemptId,
-				canonicalPrefixLength: trace.canonicalPrefixLength
-			};
-			const dispatch = stage(trace.adapterDispatch);
-			const adapter = trace.adapterInput;
-			const inputStage = stage(adapter);
-			let input;
-			if (inputStage !== void 0 && object(adapter)) {
-				const inputTools = object(adapter.tools) ? adapter.tools.source === "canonical-header" && Object.keys(adapter.tools).length === 1 ? canonical?.tools : adapter.tools.source === "snapshot" && Object.keys(adapter.tools).length === 2 ? tools(adapter.tools.value) : void 0 : void 0;
-				input = {
-					...inputStage,
-					...Array.isArray(adapter.system) ? { system: adapter.system.map((ref) => textRef(ref, canonical, false, metadata)) } : {},
-					...Array.isArray(adapter.runtimeContext) ? { runtimeContext: adapter.runtimeContext.map((ref) => textRef(ref, canonical, true, metadata)) } : {},
-					...inputTools === void 0 ? {} : {
-						tools: inputTools,
-						toolsSource: object(adapter.tools) && adapter.tools.source === "snapshot" ? "snapshot" : "canonical-header"
-					}
-				};
-			}
-			return {
-				...base,
-				status: "recorded",
-				identity,
-				prefixKnown: canonical?.messages !== void 0,
-				...dispatch === void 0 ? {} : { dispatch },
-				...input === void 0 ? {} : { input },
-				...Array.isArray(trace.transports) ? { transports: trace.transports.map((value, index) => transport(value, index, input)) } : {}
-			};
-		}
-		var TraceHistory = class {
-			metadata;
-			prefixes = new Prefixes();
-			membership = new MembershipDiagnostics();
-			rows = [];
-			identities = /* @__PURE__ */ new Map();
-			constructor(metadata) {
-				this.metadata = metadata;
-			}
-			append(event) {
-				this.prefixes.append(event);
-				if (event.type === "session/end-seed" && event.data.inherited === true) this.rows = this.rows.map((row) => row.seq < event.seq ? {
-					...row,
-					inheritedBoundaryObserved: true
-				} : row);
-				if (event.type !== "assistant/message" && event.type !== "assistant/attempt") {
-					this.membership.append(event);
-					return this;
-				}
-				let row = observe(event, this.prefixes, this.metadata);
-				this.membership.append(event, row);
-				if (row.identity !== void 0) {
-					const key = JSON.stringify(row.identity);
-					const previous = this.identities.get(key);
-					if (previous !== void 0) {
-						this.rows = this.rows.map((value, index) => index === previous ? {
-							...value,
-							ambiguous: true
-						} : value);
-						row = {
-							...row,
-							ambiguous: true
-						};
-					} else this.identities.set(key, this.rows.length);
-				}
-				this.rows = [...this.rows, row];
-				return this;
-			}
-		};
-		/** Bind candidate canonical reconstructions to the actual displayed session before any detail is shown. */
-		function projectTrajectoryTrace(attempt, containingSessionId) {
-			if (containingSessionId !== void 0 && attempt.identity?.sessionId === containingSessionId && attempt.ambiguous !== true && attempt.inheritedBoundaryObserved !== true) return attempt;
-			const mask = (value) => value.source === "reference" ? { source: "unknown" } : value;
-			let input = attempt.input;
-			if (input !== void 0) {
-				const { tools: _tools, ...withoutTools } = input;
-				input = {
-					...input.toolsSource === "snapshot" ? input : withoutTools,
-					...input.system === void 0 ? {} : { system: input.system.map(mask) },
-					...input.runtimeContext === void 0 ? {} : { runtimeContext: input.runtimeContext.map(mask) }
-				};
-			}
-			return {
-				...attempt,
-				prefixKnown: false,
-				...input === void 0 ? {} : { input },
-				...attempt.transports === void 0 ? {} : { transports: attempt.transports.map((call) => ({
-					...call,
-					...call.system === void 0 ? {} : { system: call.system.map((value) => value.canonical === false ? value : mask(value)) }
-				})) }
-			};
-		}
-		/** Register durable trace consumption; live events cannot synthesize a send stage. */
-		function registerTrajectoryRequestTraces(ctx, metadata) {
-			ctx.uiConversation.events.register({
-				kind: "trajectory-request-traces",
-				target: "trajectory",
-				match: (event) => event.type === "assistant/live-chunk" ? null : {
-					id: "history",
-					role: "start"
-				},
-				start: (_context, match) => {
-					if (match.event.type === "assistant/live-chunk") throw new Error("trace history requires durable events");
-					const history = new TraceHistory(metadata).append(match.event);
-					return {
-						history,
-						rows: history.rows,
-						diagnostics: history.membership.rows
-					};
-				},
-				update: (context, match) => {
-					if (match.event.type === "assistant/live-chunk") return context.state;
-					const history = context.state.history.append(match.event);
-					return history.rows === context.state.rows && history.membership.rows === context.state.diagnostics ? context.state : {
-						history,
-						rows: history.rows,
-						diagnostics: history.membership.rows
-					};
-				},
-				buildViewNode: (context) => context.state === void 0 ? null : trajectoryNode(context, context.start?.event.seq ?? 0, {
-					kind: "request-traces",
-					attempts: context.state.rows,
-					diagnostics: context.state.diagnostics
-				})
-			});
-		}
-		//#endregion
-		//#region lib/types/client/trajectory-request-inspection.js
-		const UNAVAILABLE = { status: "unavailable" };
-		function isRecord(value) {
-			return typeof value === "object" && value !== null && !Array.isArray(value);
-		}
-		function runtimeSource(value) {
-			return isRecord(value) && value.kind === "runtime-context" ? value : void 0;
-		}
-		const DEPLOYMENT_HEADER = "当前桌面装配记录（产品版本来自 release-info.json；底座版本来自 desktop-runtime.json.release；规则和技能修订来自 execution）：\n";
-		const DEPLOYMENT_FOOTER = "\n插件版本以对应插件 package.json 为来源，不能替代契约版本。toolInterfaceVersions 为空表示未记录，不表示工具不可用。本次可调用能力和参数以实际请求附带的工具 schema 为准；ASR 等动作是否可用以当前受控检查或调用结果为准，装配记录不证明 READY、付费或发布授权。";
-		function deploymentMetadata(text) {
-			if (text.length > 16384 || !text.startsWith(DEPLOYMENT_HEADER) || !text.endsWith(DEPLOYMENT_FOOTER)) return void 0;
-			const json = text.slice(92, -155);
-			let facts;
-			try {
-				facts = JSON.parse(json);
-			} catch {
-				return;
-			}
-			if (!isRecord(facts) || JSON.stringify(facts) !== json || facts.productVersionSource !== "release-info.json.employee_version" || facts.runtimeSource !== "desktop-runtime.json") return void 0;
-			let fieldsOmitted = false;
-			const safeValue = (value, pattern = /^[A-Za-z0-9][A-Za-z0-9._+-]*$/u) => {
-				if (value === void 0 || value === "NOT_RECORDED" || value === "UNAVAILABLE") return value;
-				if (typeof value === "string" && value.length <= 160 && pattern.test(value) && !/(?:api[-_]?key|cookie|secret|credential|private|asset|bearer|token|password|^sk[-_]|^AKIA)/iu.test(value)) return value;
-				fieldsOmitted = true;
-			};
-			const execution = isRecord(facts.execution) ? facts.execution : void 0;
-			const executionState = facts.execution === "NOT_RECORDED" || facts.execution === "UNAVAILABLE" ? facts.execution : void 0;
-			if (facts.execution !== void 0 && execution === void 0 && executionState === void 0) fieldsOmitted = true;
-			return {
-				values: {
-					productVersion: safeValue(facts.productVersion),
-					harnessVersion: safeValue(facts.harnessVersion),
-					buildId: safeValue(execution?.buildId ?? executionState),
-					sourceRevision: safeValue(execution?.sourceRevision ?? executionState, /^(?:[A-Za-z0-9][A-Za-z0-9._+-]*|sha256:[a-f0-9]{64})$/u),
-					rulesRevision: safeValue(execution?.rulesRevision ?? executionState, /^(?:[A-Za-z0-9][A-Za-z0-9._+-]*|R1\.1-sha256:[a-f0-9]{64})$/u),
-					skillSetSha256: safeValue(execution?.skillSetSha256 ?? executionState, /^[a-f0-9]{64}$/u)
-				},
-				toolInterfaceVersionCount: isRecord(execution?.toolInterfaceVersions) ? Object.keys(execution.toolInterfaceVersions).length : void 0,
-				fieldsOmitted
-			};
-		}
-		/** Retain snapshot identity and bounded public deployment fields, never raw runtime text. */
-		function inspectTrajectoryRuntimeContext(previous, event) {
-			const source = event.type === "user/message" ? runtimeSource(event.data.source) : void 0;
-			if (event.type === "user/message" && source !== void 0) {
-				const sections = source.sections;
-				if (source.form === "snapshot" && Array.isArray(sections) && sections.every((section) => isRecord(section) && typeof section.name === "string" && typeof section.text === "string")) {
-					const deployment = sections.filter((section) => isRecord(section) && section.name === "deployment:runtime-context");
-					const text = deployment.length === 1 && isRecord(deployment[0]) ? deployment[0].text : void 0;
-					const metadata = typeof text === "string" ? deploymentMetadata(text) : void 0;
-					return {
-						status: "recorded",
-						seq: event.seq,
-						sectionCount: sections.length,
-						deploymentSectionPresent: deployment.length > 0,
-						...metadata === void 0 ? {} : { deploymentMetadata: metadata }
-					};
-				}
-				if (source.form === void 0 && sections === void 0 && event.data.content.every((block) => block.type === "text" && block.text === "")) return {
-					status: "empty",
-					seq: event.seq
-				};
-				return {
-					status: "unavailable",
-					seq: event.seq
-				};
-			}
-			if ("surfaceOp" in event && typeof event.surfaceOp === "object" && event.surfaceOp !== null && previous?.seq !== void 0 && event.surfaceOp.startSeq <= previous.seq && previous.seq <= event.surfaceOp.endSeq) return {
-				status: "unavailable",
-				seq: event.seq
-			};
-			return previous ?? UNAVAILABLE;
-		}
-		const runtimeDefinition = {
-			kind: "trajectory-runtime-context",
-			match: (event) => event.type === "user/message" && runtimeSource(event.data.source) !== void 0 || "surfaceOp" in event && event.surfaceOp !== "append" ? {
-				id: String(event.seq),
-				role: "start"
-			} : null,
-			start: (_context, match, reader) => {
-				if (match.event.type === "assistant/live-chunk") throw new Error("runtime context requires a durable event");
-				return inspectTrajectoryRuntimeContext(reader.previous("trajectory-runtime-context")?.state, match.event);
-			},
-			update: (context) => context.state
-		};
-		const inspectionDefinition = {
-			kind: "trajectory-request-inspection",
-			target: "trajectory",
-			match: (event) => event.type === "assistant/message" || event.type === "assistant/attempt" ? {
-				id: String(event.seq),
-				role: "start"
-			} : null,
-			start: (_context, match, reader) => {
-				const event = match.event;
-				if (event.type !== "assistant/message" && event.type !== "assistant/attempt") throw new Error("request inspection requires a durable assistant settlement");
-				const header = reader.previous("trajectory-request-header")?.state;
-				const system = reader.previous("trajectory-system-message")?.state;
-				const systemHeader = system?.header;
-				const latest = systemHeader !== void 0 && (header === void 0 || systemHeader.seq > header.seq) ? systemHeader : header;
-				const prompt = system?.uncertain === true ? void 0 : latest?.prompt;
-				const systemText = system?.uncertain === true ? void 0 : system?.effective?.text ?? (system?.introduced?.text === "" ? "" : void 0);
-				const outputRecorded = assistantStreamFirstTokenTime(event.data.stream) !== void 0 || event.type === "assistant/message" && toAssistantBlocks(event.data.message.content).some((block) => block.kind === "text" || block.kind === "reasoning" ? block.text.trim() !== "" : true);
-				return {
-					seq: event.seq,
-					time: event.time,
-					turn: event.data.turn,
-					step: event.data.step,
-					evidence: outputRecorded ? "output-recorded" : "settled-no-output",
-					association: "unconfirmed",
-					...prompt === void 0 ? {} : { assemblyPrompt: prompt },
-					...systemText === void 0 ? {} : { assemblySystem: systemText },
-					runtimeContext: reader.previous("trajectory-runtime-context")?.state ?? UNAVAILABLE
-				};
-			},
-			update: (context) => context.state,
-			buildViewNode: (context) => context.state === void 0 ? null : trajectoryNode(context, context.state.seq, {
-				kind: "request-inspection",
-				inspection: context.state
-			})
-		};
-		/** Add prefix assembly inspection without changing producer events or request admission. */
-		function registerTrajectoryRequestInspection(ctx) {
-			registerTrajectoryRequestTraces(ctx, (text, source) => {
-				if (isRecord(source) && source.kind === "runtime-context" && source.form === "snapshot" && Array.isArray(source.sections)) {
-					const sections = source.sections.filter((section) => isRecord(section) && section.name === "deployment:runtime-context");
-					const section = sections.length === 1 ? sections[0] : void 0;
-					if (isRecord(section) && typeof section.text === "string" && text.includes(section.text)) return deploymentMetadata(section.text);
-				}
-				return deploymentMetadata(text);
-			});
-			ctx.uiConversation.events.register(runtimeDefinition);
-			ctx.uiConversation.events.register(inspectionDefinition);
-		}
-		//#endregion
 		//#region lib/types/client/copy-codes.js
 		/** Stable non-display markers for client-synthesized trajectory copy. */
 		/** Error marker localized only when the trajectory renders it. */
@@ -2842,7 +1550,6 @@ window.__ModuleLoader__.load({
 				const finalized = [];
 				const eventLocations = /* @__PURE__ */ new Map();
 				const requests = [];
-				const requestInspections = /* @__PURE__ */ new Map();
 				const boundaries = [];
 				const turnEndings = [];
 				const callSchemas = /* @__PURE__ */ new Map();
@@ -2853,11 +1560,6 @@ window.__ModuleLoader__.load({
 				const runningCalls = [];
 				for (const contribution of this.contributions) {
 					const data = contribution.data;
-					if (data.kind === "request-traces") continue;
-					if (data.kind === "request-inspection") {
-						requestInspections.set(`${data.inspection.turn}:${data.inspection.step}`, data.inspection);
-						continue;
-					}
 					if (data.kind === "system-prompt") {
 						if (!representedPrompts.has(data.prompt.seq)) systemPrompts.push(data.prompt);
 						continue;
@@ -2909,25 +1611,6 @@ window.__ModuleLoader__.load({
 					});
 				}
 				requests.sort((left, right) => left.startSeq - right.startSeq);
-				let membershipDiagnostics;
-				for (const contribution of this.contributions) {
-					if (contribution.data.kind !== "request-traces") continue;
-					membershipDiagnostics = contribution.data.diagnostics;
-					const byStep = /* @__PURE__ */ new Map();
-					for (const attempt of contribution.data.attempts) {
-						const key = `${attempt.turn}:${attempt.step}`;
-						const rows = byStep.get(key) ?? [];
-						rows.push(attempt);
-						byStep.set(key, rows);
-					}
-					for (const [key, attempts] of byStep) {
-						const inspection = requestInspections.get(key);
-						if (inspection !== void 0) requestInspections.set(key, {
-							...inspection,
-							attempts
-						});
-					}
-				}
 				interruptCompactions(requests, boundaries);
 				applyTurnErrors(requests, turnEndings);
 				finalized.sort((left, right) => left.seq - right.seq);
@@ -2936,8 +1619,6 @@ window.__ModuleLoader__.load({
 					...systemPrompts.length > 0 ? { systemPrompts } : {},
 					eventLocations,
 					requests,
-					...membershipDiagnostics === void 0 ? {} : { membershipDiagnostics },
-					...requestInspections.size === 0 ? {} : { requestInspections },
 					callSchemas,
 					partial,
 					runningCalls
@@ -3209,7 +1890,7 @@ window.__ModuleLoader__.load({
 			ctx.uiConversation.events.register(trajectoryToolDefinition);
 		}
 		//#endregion
-		//#region ../../../../../../../../MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/candidate/core/node_modules/.pnpm/@tanstack+virtual-core@3.17.7/node_modules/@tanstack/virtual-core/dist/esm/lazy-measurements.js
+		//#region ../../../node_modules/.pnpm/@tanstack+virtual-core@3.17.7/node_modules/@tanstack/virtual-core/dist/esm/lazy-measurements.js
 		function createLazyMeasurementsView(count, flat, getItemKey) {
 			const cache = new Array(count);
 			return new Proxy(cache, { get(target, prop, receiver) {
@@ -3239,7 +1920,7 @@ window.__ModuleLoader__.load({
 			} });
 		}
 		//#endregion
-		//#region ../../../../../../../../MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/candidate/core/node_modules/.pnpm/@tanstack+virtual-core@3.17.7/node_modules/@tanstack/virtual-core/dist/esm/utils.js
+		//#region ../../../node_modules/.pnpm/@tanstack+virtual-core@3.17.7/node_modules/@tanstack/virtual-core/dist/esm/utils.js
 		function memo$1(getDeps, fn, opts) {
 			let deps = opts.initialDeps ?? [];
 			let result;
@@ -3271,7 +1952,7 @@ window.__ModuleLoader__.load({
 			};
 		};
 		//#endregion
-		//#region ../../../../../../../../MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/candidate/core/node_modules/.pnpm/@tanstack+virtual-core@3.17.7/node_modules/@tanstack/virtual-core/dist/esm/index.js
+		//#region ../../../node_modules/.pnpm/@tanstack+virtual-core@3.17.7/node_modules/@tanstack/virtual-core/dist/esm/index.js
 		let _isIOSResult;
 		const isIOSWebKit = () => {
 			if (_isIOSResult !== void 0) return _isIOSResult;
@@ -4285,7 +2966,7 @@ window.__ModuleLoader__.load({
 			};
 		}
 		//#endregion
-		//#region ../../../../../../../../MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/candidate/core/node_modules/.pnpm/@tanstack+react-virtual@3.14.9_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@tanstack/react-virtual/dist/esm/index.js
+		//#region ../../../node_modules/.pnpm/@tanstack+react-virtual@3.14.9_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@tanstack/react-virtual/dist/esm/index.js
 		const useIsomorphicLayoutEffect = typeof document !== "undefined" ? react.useLayoutEffect : react.useEffect;
 		function useVirtualizerBase({ useFlushSync = true, directDomUpdates = false, directDomUpdatesMode = "transform", ...options }) {
 			const rerender = react.useReducer((x) => x + 1, 0)[1];
@@ -4386,7 +3067,7 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region ../../../../../../../../MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/candidate/core/node_modules/.pnpm/diff@9.0.0/node_modules/diff/libesm/diff/base.js
+		//#region ../../../node_modules/.pnpm/diff@9.0.0/node_modules/diff/libesm/diff/base.js
 		var Diff = class {
 			diff(oldStr, newStr, options = {}) {
 				let callback;
@@ -4564,11 +3245,11 @@ window.__ModuleLoader__.load({
 			}
 		};
 		//#endregion
-		//#region ../../../../../../../../MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/candidate/core/node_modules/.pnpm/diff@9.0.0/node_modules/diff/libesm/diff/character.js
+		//#region ../../../node_modules/.pnpm/diff@9.0.0/node_modules/diff/libesm/diff/character.js
 		var CharacterDiff = class extends Diff {};
 		new CharacterDiff();
 		//#endregion
-		//#region ../../../../../../../../MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/candidate/core/node_modules/.pnpm/diff@9.0.0/node_modules/diff/libesm/util/string.js
+		//#region ../../../node_modules/.pnpm/diff@9.0.0/node_modules/diff/libesm/util/string.js
 		function longestCommonPrefix(str1, str2) {
 			let i;
 			for (i = 0; i < str1.length && i < str2.length; i++) if (str1[i] != str2[i]) return str1.slice(0, i);
@@ -4658,7 +3339,7 @@ window.__ModuleLoader__.load({
 			return [/\s/.test(firstSeg) ? firstSeg : "", /\s/.test(lastSeg) ? lastSeg : ""];
 		}
 		//#endregion
-		//#region ../../../../../../../../MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/candidate/core/node_modules/.pnpm/diff@9.0.0/node_modules/diff/libesm/diff/word.js
+		//#region ../../../node_modules/.pnpm/diff@9.0.0/node_modules/diff/libesm/diff/word.js
 		const extendedWordChars = "a-zA-Z0-9_\\u{AD}\\u{C0}-\\u{D6}\\u{D8}-\\u{F6}\\u{F8}-\\u{2C6}\\u{2C8}-\\u{2D7}\\u{2DE}-\\u{2FF}\\u{1E00}-\\u{1EFF}";
 		const tokenizeIncludingWhitespace = new RegExp(`[${extendedWordChars}]+|\\s+|[^${extendedWordChars}]`, "ug");
 		var WordDiff = class extends Diff {
@@ -4764,7 +3445,7 @@ window.__ModuleLoader__.load({
 		};
 		new WordsWithSpaceDiff();
 		//#endregion
-		//#region ../../../../../../../../MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/candidate/core/node_modules/.pnpm/diff@9.0.0/node_modules/diff/libesm/diff/line.js
+		//#region ../../../node_modules/.pnpm/diff@9.0.0/node_modules/diff/libesm/diff/line.js
 		var LineDiff = class extends Diff {
 			constructor() {
 				super(...arguments);
@@ -4797,7 +3478,7 @@ window.__ModuleLoader__.load({
 			return retLines;
 		}
 		//#endregion
-		//#region ../../../../../../../../MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/candidate/core/node_modules/.pnpm/diff@9.0.0/node_modules/diff/libesm/diff/sentence.js
+		//#region ../../../node_modules/.pnpm/diff@9.0.0/node_modules/diff/libesm/diff/sentence.js
 		function isSentenceEndPunct(char) {
 			return char == "." || char == "!" || char == "?";
 		}
@@ -4824,7 +3505,7 @@ window.__ModuleLoader__.load({
 		};
 		new SentenceDiff();
 		//#endregion
-		//#region ../../../../../../../../MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/candidate/core/node_modules/.pnpm/diff@9.0.0/node_modules/diff/libesm/diff/css.js
+		//#region ../../../node_modules/.pnpm/diff@9.0.0/node_modules/diff/libesm/diff/css.js
 		var CssDiff = class extends Diff {
 			tokenize(value) {
 				return value.split(/([{}:;,]|\s+)/);
@@ -4832,7 +3513,7 @@ window.__ModuleLoader__.load({
 		};
 		new CssDiff();
 		//#endregion
-		//#region ../../../../../../../../MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/candidate/core/node_modules/.pnpm/diff@9.0.0/node_modules/diff/libesm/diff/json.js
+		//#region ../../../node_modules/.pnpm/diff@9.0.0/node_modules/diff/libesm/diff/json.js
 		var JsonDiff = class extends Diff {
 			constructor() {
 				super(...arguments);
@@ -4887,7 +3568,7 @@ window.__ModuleLoader__.load({
 			return canonicalizedObj;
 		}
 		//#endregion
-		//#region ../../../../../../../../MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/candidate/core/node_modules/.pnpm/diff@9.0.0/node_modules/diff/libesm/diff/array.js
+		//#region ../../../node_modules/.pnpm/diff@9.0.0/node_modules/diff/libesm/diff/array.js
 		var ArrayDiff = class extends Diff {
 			tokenize(value) {
 				return value.slice();
@@ -4901,7 +3582,7 @@ window.__ModuleLoader__.load({
 		};
 		new ArrayDiff();
 		//#endregion
-		//#region ../../../../../../../../MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/candidate/core/node_modules/.pnpm/diff@9.0.0/node_modules/diff/libesm/patch/create.js
+		//#region ../../../node_modules/.pnpm/diff@9.0.0/node_modules/diff/libesm/patch/create.js
 		function structuredPatch(oldFileName, newFileName, oldStr, newStr, oldHeader, newHeader, options) {
 			let optionsObj;
 			if (!options) optionsObj = {};
@@ -5134,7 +3815,7 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region \0dsh-css:packages/client/ui-trajectory/src/client/TrajectoryTable.module.css.mjs
-		const css$3 = ".iU2fdq_split{--dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2);--dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l2);background:var(--dsw-alias-bg-layer-1);flex:1;width:100%;min-height:0;display:flex;position:relative;overflow:hidden;container-type:inline-size}.iU2fdq_tablePane{min-width:0;padding-bottom:var(--dsh-trajectory-bottom-clearance,0px);flex:1;position:relative;overflow:hidden auto;container:iU2fdq_trajectory-table/inline-size}.iU2fdq_historyLoading{z-index:5;pointer-events:none;height:0;position:sticky;top:0;overflow:visible}.iU2fdq_historyLoadingBar{box-sizing:border-box;border-bottom:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);width:100%;height:30px;color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12);justify-content:center;align-items:center;gap:6px;display:flex}.iU2fdq_table tbody .iU2fdq_historyLoadRow td{height:30px;padding:0}.iU2fdq_table tbody .iU2fdq_historyLoadRow+tr[data-turn-start=true] td:before{content:none}.iU2fdq_historyLoadButton{background:var(--dsw-alias-bg-layer-1);width:100%;height:29px;color:var(--dsw-alias-label-secondary);cursor:pointer;font:var(--dsw-font-xxs-12);border:0;justify-content:center;align-items:center;gap:6px;display:flex}.iU2fdq_historyLoadButton:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}.iU2fdq_historyLoadButton:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-2px}.iU2fdq_historyLoadButton:disabled{cursor:default}.iU2fdq_visuallyHidden{clip:rect(0 0 0 0);white-space:nowrap;width:1px;height:1px;position:absolute;overflow:hidden}.iU2fdq_table:not([data-scroll-ready=true]){visibility:hidden}.iU2fdq_table{--trajectory-turn-accent:color-mix(in srgb, var(--dsw-static-blue-500) 22%, var(--dsw-alias-bg-layer-1));border-spacing:0;table-layout:fixed;width:100%;min-width:0;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1);font:var(--dsw-font-xxs-12)}.iU2fdq_eventColumn{width:122px}.iU2fdq_eventColumn:where(:lang(zh)){width:84px}.iU2fdq_contentColumn{width:auto}.iU2fdq_table th{z-index:3;box-sizing:border-box;border-bottom:.5px solid var(--dsw-alias-border-l2);height:30px;color:var(--dsw-alias-label-tertiary);background:var(--dsw-specific-sidebar-fill);font:var(--dsw-font-xxs-12);text-align:left;text-overflow:ellipsis;user-select:none;white-space:nowrap;padding:0 8px;font-weight:500;position:sticky;top:0;overflow:hidden}.iU2fdq_eventHeader{text-align:right!important;padding-right:4px!important}.iU2fdq_table td{box-sizing:border-box;border-bottom:.5px solid var(--dsw-alias-border-l1);text-overflow:ellipsis;white-space:nowrap;height:30px;padding:0 8px;overflow:hidden}.iU2fdq_table tbody .iU2fdq_virtualSpacer{pointer-events:none}.iU2fdq_table tbody .iU2fdq_virtualSpacer td{height:var(--trajectory-virtual-spacer-height);border:0;padding:0}.iU2fdq_table tbody tr:not([data-collapsed-summary]):not([data-virtual-spacer]):not([data-history-load]){cursor:default;transition:background-color .12s var(--ds-ease-in-out), opacity .12s var(--ds-ease-in-out);outline:none}.iU2fdq_table tbody tr[data-timeline-focus=outside]{opacity:.24}.iU2fdq_table tbody tr:not([data-collapsed-summary]):not([data-virtual-spacer]):not([data-history-load]):not([data-selected=true]):hover{background:var(--dsw-alias-interactive-bg-hover)}.iU2fdq_table tbody tr[data-request-only=true]:hover{background:0 0}.iU2fdq_table tbody tr[data-request-only=true] td{border-bottom:0;height:0;padding-top:0;padding-bottom:0}.iU2fdq_table tbody tr[data-terminal-request-boundary=true] td{height:9px}.iU2fdq_table tbody tr[data-request-only=true] .iU2fdq_turnRail{top:-15px;bottom:0}.iU2fdq_table tbody tr:not([data-collapsed-summary]):focus-visible{box-shadow:inset 0 0 0 1px var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary))}.iU2fdq_table tbody tr[data-selected=true]{background:var(--dsw-alias-interactive-bg-active)}.iU2fdq_requestBoundaryControl{--request-boundary-base-left:12px;z-index:6;top:-8px;left:calc(var(--request-boundary-base-left) + var(--request-boundary-offset,0px));cursor:pointer;background:0 0;border:0;width:16px;height:16px;padding:0;position:absolute}.iU2fdq_requestBoundaryControl:before{corner-shape:round;background:var(--dsw-alias-label-caption);width:5px;height:5px;box-shadow:0 0 0 2px var(--dsw-alias-bg-layer-1), 0 0 0 3px transparent;content:\"\";transition:background .12s var(--ds-ease-in-out), box-shadow .12s var(--ds-ease-in-out);border-radius:50%;position:absolute;top:5.5px;left:5.5px}.iU2fdq_requestBoundaryControl:after{border:.5px solid var(--dsw-alias-border-l1);width:max-content;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-layer-1);content:attr(data-label);font:9px/12px var(--ds-font-family-code);opacity:0;pointer-events:none;transition:opacity .12s var(--ds-ease-in-out), transform .12s var(--ds-ease-in-out);user-select:none;white-space:nowrap;border-radius:2px;padding:0 4px;position:absolute;top:2px;left:17px;transform:translate(-2px);box-shadow:0 2px 6px #0000001f}.iU2fdq_requestBoundaryControl:hover:before,.iU2fdq_requestBoundaryControl:focus-visible:before{background:var(--dsw-alias-brand-primary-new-colorprimary-new-color)}.iU2fdq_requestBoundaryControlActive:before,.iU2fdq_requestBoundaryControlActive:hover:before,.iU2fdq_requestBoundaryControlActive:focus-visible:before{background:color-mix(in srgb, var(--dsw-alias-brand-primary-new-colorprimary-new-color) 18%, var(--dsw-alias-bg-layer-1));box-shadow:0 0 0 1.5px var(--dsw-alias-state-business-primary)}.iU2fdq_requestBoundaryControl[data-request-status=error]:before,.iU2fdq_requestBoundaryControl[data-request-status=error]:hover:before,.iU2fdq_requestBoundaryControl[data-request-status=error]:focus-visible:before{background:var(--dsw-alias-state-error-primary)}.iU2fdq_requestBoundaryControl:hover:after,.iU2fdq_requestBoundaryControl:focus-visible:after{opacity:1;transform:translate(0)}.iU2fdq_requestBoundaryControl:focus-visible{outline:none}.iU2fdq_table tbody tr:has(.iU2fdq_requestBoundaryControl:hover):not([data-selected=true]){background:0 0}.iU2fdq_event{position:relative}.iU2fdq_turnRail,.iU2fdq_selectionRail{background:var(--dsw-alias-brand-primary-new-colorprimary-new-color);pointer-events:none;position:absolute;left:0}.iU2fdq_turnRail{z-index:4;background:var(--trajectory-turn-accent);width:2px;top:-1px;bottom:-1px}.iU2fdq_table tbody tr[data-turn-end=true] .iU2fdq_turnRail{bottom:0}.iU2fdq_selectionRail{z-index:5;width:3px;top:0;bottom:0}.iU2fdq_table tbody tr[data-error=true] .iU2fdq_turnRail{background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 22%, var(--dsw-alias-bg-layer-1))}.iU2fdq_table tbody tr[data-error=true] .iU2fdq_selectionRail{background:var(--dsw-alias-state-error-primary)}.iU2fdq_table tbody tr[data-turn-start=true] td{position:relative;overflow:visible}.iU2fdq_table tbody tr[data-turn-start=true]:not(:first-child) td:before{z-index:1;background:var(--dsw-alias-border-l1);content:\"\";pointer-events:none;height:2px;position:absolute;top:0;left:0;right:0;transform:translateY(-50%)}.iU2fdq_event{padding-left:36px!important;padding-right:4px!important;overflow:visible!important}.iU2fdq_turnLabel{z-index:3;box-sizing:border-box;width:max-content;color:var(--dsw-alias-label-tertiary);background:var(--dsw-alias-bg-module-platform);font:8px/10px var(--ds-font-family-code);font-variant-numeric:tabular-nums;user-select:none;white-space:nowrap;border-radius:0 0 2px;flex:none;align-items:center;padding:1px 5px;display:inline-grid;position:absolute;top:0;left:0}.iU2fdq_turnLabelFull,.iU2fdq_turnLabelCompact{opacity:1;white-space:nowrap;grid-area:1/1;max-width:64px;overflow:hidden}.iU2fdq_turnLabelCompact{opacity:0;max-width:0}.iU2fdq_turnLabelActive{color:color-mix(in srgb, var(--dsw-static-blue-500) 55%, var(--dsw-alias-label-tertiary));background:var(--trajectory-turn-accent)}.iU2fdq_eventInner{justify-content:flex-start;align-items:center;min-width:0;height:100%;display:flex}.iU2fdq_kindSlot{flex:none;justify-content:flex-end;align-items:flex-end;width:76px;display:flex}.iU2fdq_kindSlot:where(:lang(zh)){width:44px}.iU2fdq_kindSlot [role=tooltip]{background:var(--dsw-alias-bg-layer-2);box-shadow:var(--dsw-elevation-panel);color:var(--dsw-alias-label-primary);border:0}.iU2fdq_content{color:var(--dsw-alias-label-primary);padding-left:4px!important}.iU2fdq_kindTag{box-sizing:border-box;border-radius:var(--dsw-radius-xs);letter-spacing:.035em;user-select:none;border:1px solid #0000;flex:none;align-items:center;height:19px;padding:0 5px;font-size:10px;font-weight:650;line-height:16px;display:inline-flex}.iU2fdq_kindTagIcon{opacity:0;flex:none;justify-content:center;align-items:center;width:0;height:13px;display:inline-flex;overflow:hidden;transform:scale(.8)}.iU2fdq_kindTagLabel{opacity:1;white-space:nowrap;max-width:72px;display:inline-block;overflow:hidden}.iU2fdq_table .iU2fdq_kindSlot .iU2fdq_message{justify-content:center;width:100%}@container iU2fdq_trajectory-table (width<=620px){.iU2fdq_eventColumn{width:50px}.iU2fdq_event{padding-left:28px!important;padding-right:3px!important}.iU2fdq_requestBoundaryControl{--request-boundary-base-left:6px}.iU2fdq_kindSlot{width:19px}.iU2fdq_kindTag,.iU2fdq_table .iU2fdq_kindSlot .iU2fdq_message{justify-content:center;width:19px;padding-left:0;padding-right:0}.iU2fdq_kindTagIcon{opacity:1;width:13px;transform:scale(1)}.iU2fdq_kindTagLabel,.iU2fdq_turnLabelFull{opacity:0;max-width:0}.iU2fdq_turnLabelCompact{opacity:1;max-width:64px}}@media (prefers-reduced-motion:no-preference){.iU2fdq_eventColumn,.iU2fdq_event,.iU2fdq_requestBoundaryControl,.iU2fdq_kindSlot,.iU2fdq_kindTag,.iU2fdq_kindTagIcon,.iU2fdq_kindTagLabel,.iU2fdq_turnLabelFull,.iU2fdq_turnLabelCompact{transition-duration:.18s;transition-timing-function:var(--ds-ease-in-out)}.iU2fdq_eventColumn,.iU2fdq_kindSlot{transition-property:width}.iU2fdq_event{transition-property:padding-right,padding-left}.iU2fdq_requestBoundaryControl{transition-property:left}.iU2fdq_kindTag{transition-property:padding-right,padding-left}.iU2fdq_kindTagIcon{transition-property:width,opacity,transform}.iU2fdq_kindTagLabel,.iU2fdq_turnLabelFull,.iU2fdq_turnLabelCompact{transition-property:max-width,opacity}}.iU2fdq_user{color:var(--dsw-alias-state-business-primary);background:var(--dsw-alias-state-business-tertiary)}.iU2fdq_systemNeutral{color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-module-platform)}.iU2fdq_contextGreen{color:color-mix(in srgb, var(--dsw-alias-state-success-primary) 68%, var(--dsw-alias-label-secondary));background:var(--dsw-alias-state-success-tertiary)}.iU2fdq_compacted{color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-module-platform)}.iU2fdq_compactedSummary{font:var(--dsw-font-xs-13);margin-top:12px;padding:0 0 14px}.iU2fdq_promptDiffSections{flex-direction:column;gap:14px;max-height:100%;padding:10px 14px 14px;display:flex;overflow:auto}.iU2fdq_promptDiffSection{min-width:0}.iU2fdq_promptDiffTitle{color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xs-strong-13);user-select:none;margin:0 0 6px}.iU2fdq_promptDiff{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1);font:11px/17px var(--ds-font-family-code);white-space:pre;margin:0;overflow:auto}.iU2fdq_promptDiff span{min-width:max-content;padding:0 6px;display:block}.iU2fdq_promptDiffLinemeta{color:var(--dsw-alias-label-caption);background:var(--dsw-alias-bg-module-platform);user-select:none}.iU2fdq_promptDiffLinecontext{color:var(--dsw-alias-label-secondary)}.iU2fdq_promptDiffLineadded{color:color-mix(in srgb, var(--dsw-alias-state-success-primary) 72%, var(--dsw-alias-label-primary));background:var(--dsw-alias-state-success-tertiary)}.iU2fdq_promptDiffLineremoved{color:var(--dsw-alias-state-error-primary);background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 12%, var(--dsw-alias-bg-layer-1))}.iU2fdq_assistantVioletBright{color:color-mix(in srgb, var(--dsw-alias-brand-primary-new-colorprimary-new-color) 60%, var(--dsw-alias-state-error-secondary));background:color-mix(in srgb, color-mix(in srgb, var(--dsw-alias-brand-primary-new-colorprimary-new-color) 55%, var(--dsw-alias-state-error-secondary)) 15%, var(--dsw-alias-bg-layer-1))}.iU2fdq_toolAmber{color:var(--dsw-alias-state-warn-label);background:var(--dsw-alias-state-warn-tertiary)}.iU2fdq_subtoolAmber{color:color-mix(in srgb, var(--dsw-alias-state-warn-label) 62%, var(--dsw-alias-label-tertiary));background:color-mix(in srgb, var(--dsw-alias-state-warn-tertiary) 58%, var(--dsw-alias-bg-layer-1))}.iU2fdq_contentText{text-overflow:ellipsis;white-space:nowrap;min-width:0;display:block;overflow:hidden}.iU2fdq_toolCallOnly{color:var(--dsw-alias-label-tertiary)}.iU2fdq_table tbody tr[data-collapsed-summary=turn] td,.iU2fdq_table tbody tr[data-collapsed-summary=assistant] td{height:20px}.iU2fdq_table tbody tr[data-collapsed-summary]{cursor:pointer;transition:background-color .12s var(--ds-ease-in-out);outline:none}.iU2fdq_table tbody tr[data-collapsed-summary]:hover{background:var(--dsw-alias-interactive-bg-hover)}.iU2fdq_table tbody tr[data-collapsed-summary]:focus-visible{box-shadow:inset 0 0 0 1px var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary))}.iU2fdq_collapsedTurnContent{min-width:0;color:var(--dsw-alias-label-secondary);align-items:center;font-size:12px;line-height:16px;display:flex}.iU2fdq_collapsedTurnEllipsis{color:var(--dsw-alias-label-tertiary);user-select:none;flex:none;margin-right:6px;font-weight:600}.iU2fdq_collapsedTurnText{text-overflow:ellipsis;white-space:nowrap;min-width:0;overflow:hidden}.iU2fdq_resultPreview{grid-template-columns:clamp(180px, var(--trajectory-tool-request-width,calc(36cqw - 56px)), 480px) minmax(0, 1fr);align-items:center;gap:8px;min-width:0;display:grid}.iU2fdq_resultRequest,.iU2fdq_inlineResultText{text-overflow:ellipsis;white-space:nowrap;min-width:0;overflow:hidden}.iU2fdq_toolCallNameTypeface{color:var(--dsw-alias-label-primary);font:400 12px/18px Menlo,Consolas,Liberation Mono,PingFang SC,Microsoft YaHei}.iU2fdq_toolCallPayload{color:var(--dsw-alias-label-secondary);font:400 12px/18px var(--ds-font-family-code);margin-left:7px}.iU2fdq_table tbody tr[data-kind=tool] .iU2fdq_contentText,.iU2fdq_table tbody tr[data-kind=subtool] .iU2fdq_contentText,.iU2fdq_table tbody tr[data-kind=tool] .iU2fdq_resultPreview,.iU2fdq_table tbody tr[data-kind=subtool] .iU2fdq_resultPreview{font-family:var(--ds-font-family-code);font-size:12px}.iU2fdq_table tbody tr[data-kind=subtool] .iU2fdq_content{padding-left:26px}.iU2fdq_inlineResult{min-width:0;color:var(--dsw-alias-label-secondary);align-items:center;display:flex}.iU2fdq_noOutputText{color:var(--dsw-alias-label-caption)}.iU2fdq_arrow{color:var(--dsw-alias-label-caption);flex:none;margin-right:8px}.iU2fdq_error,.iU2fdq_overview dd.iU2fdq_error,.iU2fdq_details .iU2fdq_errorPayload{color:var(--dsw-alias-state-error-primary)}.iU2fdq_details .iU2fdq_errorPayload .iU2fdq_resultBlockText{color:inherit}.iU2fdq_details .iU2fdq_jsonPayload.iU2fdq_errorPayload,.iU2fdq_details .iU2fdq_jsonPreview.iU2fdq_errorPayload{--json-tree-property:var(--dsw-alias-state-error-primary);--json-tree-string:var(--dsw-alias-state-error-primary);--json-tree-number:var(--dsw-alias-state-error-primary);--json-tree-keyword:var(--dsw-alias-state-error-primary);--json-tree-punctuation:var(--dsw-alias-state-error-primary);--json-tree-icon:var(--dsw-alias-state-error-primary)}.iU2fdq_details{border-left:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);flex-direction:column;flex:none;width:clamp(320px,38%,440px);min-width:0;max-width:calc(100% - 280px);min-height:0;display:flex;position:relative}.iU2fdq_detailsResizeHandle{z-index:6;cursor:col-resize;touch-action:none;user-select:none;background:0 0;border:0;width:8px;padding:0;position:absolute;top:0;bottom:0;left:-4px}.iU2fdq_detailsResizeHandle:focus-visible{outline:none}.iU2fdq_detailsHeader{box-sizing:border-box;border-bottom:.5px solid var(--dsw-alias-border-l2);flex:none;justify-content:space-between;align-items:center;height:42px;padding:0 8px 0 12px;display:flex}.iU2fdq_detailsTitle{min-width:0;color:var(--dsw-alias-label-primary);align-items:center;gap:8px;display:flex}.iU2fdq_requestDetailsDot{corner-shape:round;background:var(--dsw-alias-label-secondary);border-radius:50%;flex:none;width:5px;height:5px}.iU2fdq_requestDetailsName{font:500 12px/16px var(--ds-font-family-code);flex:none}.iU2fdq_detailsLocation{min-width:0;color:var(--dsw-alias-label-tertiary);font:11px/16px var(--ds-font-family-code);text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.iU2fdq_close{border-radius:var(--dsw-radius-sm);width:28px;height:28px;color:var(--dsw-alias-label-secondary);cursor:pointer;background:0 0;border:0;flex:none;justify-content:center;align-items:center;padding:0;font-size:18px;line-height:18px;display:inline-flex}.iU2fdq_close:hover{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-hover)}.iU2fdq_detailTabs{box-sizing:border-box;border-bottom:.5px solid var(--dsw-alias-border-l2);overscroll-behavior-x:contain;scrollbar-width:none;white-space:nowrap;flex:none;gap:1px;width:100%;min-width:0;max-width:100%;height:34px;padding:0 8px;display:flex;overflow:auto hidden}.iU2fdq_detailTabs::-webkit-scrollbar{display:none}.iU2fdq_detailTab{color:var(--dsw-alias-label-tertiary);cursor:pointer;font:var(--dsw-font-xs-13);background:0 0;border:0;flex:none;padding:0 9px;position:relative}.iU2fdq_detailTab:hover{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-hover)}.iU2fdq_detailTabActive{color:var(--dsw-alias-state-business-primary)}.iU2fdq_detailTabActive:after{background:var(--dsw-alias-state-business-primary);content:\"\";border-radius:1px 1px 0 0;height:2px;position:absolute;bottom:0;left:9px;right:9px}.iU2fdq_close:focus-visible,.iU2fdq_detailTab:focus-visible{outline:1px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-1px}.iU2fdq_detailBody{min-height:0;padding-bottom:var(--dsh-trajectory-bottom-clearance,0px);scrollbar-gutter:stable;flex:1;overflow:hidden auto}.iU2fdq_detailBodySummary{box-sizing:border-box;padding-bottom:calc(12px + var(--dsh-trajectory-bottom-clearance,0px));flex-direction:column;display:flex;overflow:hidden}.iU2fdq_detailBodySummary>.iU2fdq_overview{overscroll-behavior:contain;flex:0 auto;min-height:0;padding-bottom:0;overflow:auto}.iU2fdq_detailBodySummary>.iU2fdq_compactedSummary{flex:1;min-height:0;overflow:auto}.iU2fdq_summaryScrollRegion{--dsh-scrollbar-thumb:transparent;--dsh-scrollbar-thumb-hover:transparent}.iU2fdq_summaryScrollRegion:hover,.iU2fdq_summaryScrollRegion:focus-within{--dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2);--dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l2)}.iU2fdq_compactedSummary .iU2fdq_markdownPayload{padding-right:18px}.iU2fdq_overview{font:var(--dsw-font-xs-13);margin:0;padding:8px 0}.iU2fdq_overviewParentLinks{gap:14px;display:flex}.iU2fdq_overviewHierarchyNavLink{all:unset;color:var(--dsw-alias-label-secondary);cursor:pointer;font:inherit;opacity:1;align-items:center;gap:1px;display:inline-flex}.iU2fdq_overviewHierarchyNavLink:hover{color:var(--dsw-alias-label-primary)}.iU2fdq_overviewHierarchyJumpIconTight{color:var(--dsw-alias-label-caption);flex:none}.iU2fdq_overviewHierarchyNavLink:hover .iU2fdq_overviewHierarchyJumpIconTight,.iU2fdq_overviewHierarchyNavLink:focus-visible .iU2fdq_overviewHierarchyJumpIconTight{color:var(--dsw-alias-label-primary)}.iU2fdq_overviewHierarchyNavLink:focus-visible{color:var(--dsw-alias-label-primary);outline:1px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}.iU2fdq_overview>div{grid-template-columns:94px minmax(0,1fr);align-items:center;min-height:22px;padding:0 14px;display:grid}.iU2fdq_overview>.iU2fdq_requestTokenDetail dt{padding-left:12px}.iU2fdq_usagePanel{padding:4px 0 10px}.iU2fdq_usageGroup+.iU2fdq_usageGroup{margin-top:8px}.iU2fdq_usageHeading{color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xs-strong-13);user-select:none;margin:0;padding:4px 14px 1px}.iU2fdq_usageGroup .iU2fdq_overview{padding:0}.iU2fdq_overview dt{color:var(--dsw-alias-label-tertiary)}.iU2fdq_overview dd{min-width:0;color:var(--dsw-alias-label-primary);text-overflow:ellipsis;white-space:nowrap;margin:0;overflow:hidden}.iU2fdq_timestampToggle{all:unset;color:inherit;cursor:pointer;font:inherit;user-select:text}.iU2fdq_timestampToggle:focus-visible{outline:1px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}.iU2fdq_overviewSections{border-top:0;flex-direction:column;flex:1;min-height:min-content;display:flex;overflow:hidden}.iU2fdq_overviewSection{flex-direction:column;flex:1 1 0;min-height:24px;max-height:max-content;display:flex;overflow:hidden}.iU2fdq_overviewSection+.iU2fdq_overviewSection{padding-top:2px}.iU2fdq_overviewHeading{box-sizing:border-box;width:100%;height:24px;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-layer-1);font:var(--dsw-font-xs-strong-13);user-select:none;flex:none;align-items:flex-end;margin:0;padding:0 0 3px 14px;display:flex}.iU2fdq_overviewTitle{width:max-content;height:auto;color:inherit;cursor:pointer;font:inherit;user-select:none;background:0 0;border:0;flex:none;align-items:center;gap:3px;padding:0;line-height:1;display:inline-flex}.iU2fdq_overviewTitleIcon{color:var(--dsw-alias-label-caption);flex:none}.iU2fdq_overviewTitle:hover .iU2fdq_overviewTitleIcon{color:var(--dsw-alias-label-primary)}.iU2fdq_overviewTitle:focus-visible{outline:1px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}.iU2fdq_overviewTitle:focus-visible .iU2fdq_overviewTitleIcon{color:var(--dsw-alias-state-business-primary)}.iU2fdq_overviewPreview{overscroll-behavior:contain;background:var(--dsw-alias-bg-layer-1);flex:1;min-height:0;overflow:auto}.iU2fdq_overviewPreview[data-scroll-more]{mask-image:linear-gradient(#000 calc(100% - 12px),#0000)}.iU2fdq_overviewPreview>:last-child{margin-bottom:0;padding-bottom:0}.iU2fdq_programDescription{color:var(--dsw-alias-label-primary);font:var(--dsw-font-xs-13);white-space:pre-wrap;overflow-wrap:anywhere;flex:none;margin:0;padding:8px 14px 2px}.iU2fdq_programIcon{vertical-align:-2px;margin-right:4px}.iU2fdq_programSummary{font-family:var(--dsw-font-family);margin-left:5px}.iU2fdq_detailBodyProgram,.iU2fdq_programPanel{flex-direction:column;min-height:0;display:flex;overflow:hidden}.iU2fdq_programPanel{background:var(--dsw-alias-bg-layer-1);flex:1}.iU2fdq_programActions{flex:none;align-items:center;gap:4px;height:16px;margin-left:auto;padding-right:14px;display:inline-flex}.iU2fdq_programLanguage{color:var(--dsw-alias-label-tertiary);font:11px/16px var(--ds-font-family-code);padding-right:4px}.iU2fdq_programAction{box-sizing:border-box;width:20px;height:16px;color:var(--dsw-alias-label-secondary);cursor:pointer;background:0 0;border:0;justify-content:center;align-items:center;padding:0;display:inline-flex}.iU2fdq_programAction:hover{color:var(--dsw-alias-label-primary)}.iU2fdq_programAction[aria-pressed=true]{color:var(--dsw-alias-state-business-primary)}.iU2fdq_programAction[data-state=failed]{color:var(--dsw-alias-state-error-primary)}.iU2fdq_programAction:focus-visible{outline:1px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-1px}.iU2fdq_programContent{min-width:0;min-height:0}.iU2fdq_programPanel>.iU2fdq_programContent{overscroll-behavior:contain;flex:1;overflow:auto}.iU2fdq_programSource{background:var(--dsw-alias-bg-layer-1);--dsl-code-block-line-white-space:pre;border-radius:0;margin:0!important}.iU2fdq_programSource :where(pre){font:12px/16px var(--ds-font-family-code);overflow-wrap:normal;word-break:normal;tab-size:2;border-radius:0;padding:2px 14px 8px;overflow:visible;background:var(--dsw-alias-bg-layer-1)!important}.iU2fdq_programSource pre code>.line{box-sizing:border-box;width:max-content;min-width:100%}.iU2fdq_programContent[data-wrap=true] .iU2fdq_programSource{--dsl-code-block-line-white-space:pre-wrap}.iU2fdq_programContent[data-wrap=true] .iU2fdq_programSource pre code>.line{overflow-wrap:anywhere;word-break:break-all;width:auto}.iU2fdq_programOutput{color:var(--dsw-alias-label-primary);font:12px/16px var(--ds-font-family-code);white-space:pre-wrap;overflow-wrap:anywhere;margin:0;padding:2px 14px 8px}.iU2fdq_programError:first-line{color:var(--dsw-alias-state-error-primary);font-weight:600}.iU2fdq_overviewPreview .iU2fdq_jsonPreview>:first-child,.iU2fdq_overviewPreview .iU2fdq_schemaTree>:first-child{padding-top:2px;padding-bottom:0}.iU2fdq_overviewPreview .iU2fdq_schemaTree{margin-bottom:0}.iU2fdq_overviewPreview .iU2fdq_overview{padding:2px 0 0}.iU2fdq_overviewPreview .iU2fdq_overview>div{min-height:22px}.iU2fdq_markdownPreview,.iU2fdq_markdownPayload{color:var(--dsw-alias-label-primary)}.iU2fdq_markdownPreview>div:not([data-markdown-variant=compact]),.iU2fdq_markdownPayload>div:not([data-markdown-variant=compact]){font:var(--dsw-font-xs-13);gap:8px}.iU2fdq_markdownPreview>div:not([data-markdown-variant=compact]) h1,.iU2fdq_markdownPayload>div:not([data-markdown-variant=compact]) h1{font:600 16px/22px var(--dsw-font-family)}.iU2fdq_markdownPreview>div:not([data-markdown-variant=compact]) h2,.iU2fdq_markdownPayload>div:not([data-markdown-variant=compact]) h2{font:600 15px/22px var(--dsw-font-family)}.iU2fdq_markdownPreview>div:not([data-markdown-variant=compact]) :where(h3,h4,h5,h6),.iU2fdq_markdownPayload>div:not([data-markdown-variant=compact]) :where(h3,h4,h5,h6){font:600 14px/20px var(--dsw-font-family)}.iU2fdq_markdownPreview>div:not([data-markdown-variant=compact]) :not(pre)>code,.iU2fdq_markdownPayload>div:not([data-markdown-variant=compact]) :not(pre)>code{font:12px/18px var(--ds-font-family-code)}.iU2fdq_markdownPreview>div:not([data-markdown-variant=compact]) table,.iU2fdq_markdownPayload>div:not([data-markdown-variant=compact]) table{font:var(--dsw-font-xs-13)}.iU2fdq_markdownPreview>div:not([data-markdown-variant=compact])>:first-child{margin-top:0}.iU2fdq_markdownPreview>div:not([data-markdown-variant=compact])>:last-child{margin-bottom:0}.iU2fdq_markdownPreview>div:not([data-markdown-variant=compact]) :where(h1,h2,h3){margin:12px 0 6px}.iU2fdq_markdownPreview>div:not([data-markdown-variant=compact]) :where(h4,h5,h6){margin:10px 0 5px}.iU2fdq_markdownPreview>div:not([data-markdown-variant=compact]) :where(p,ul,ol){margin:8px 0}.iU2fdq_markdownPreview>div:not([data-markdown-variant=compact]) li:not(:first-child){margin-top:3px}.iU2fdq_markdownPreview>div:not([data-markdown-variant=compact]) blockquote{margin-top:8px}.iU2fdq_markdownPreview>div:not([data-markdown-variant=compact]) hr{margin:14px 0}.iU2fdq_markdownPreview>div:not([data-markdown-variant=compact])>.md-code-block{margin:10px 0}.iU2fdq_assistantContent .iU2fdq_markdownPayload,.iU2fdq_assistantContent .iU2fdq_payload{min-height:0}.iU2fdq_thinkingQuote{--dsh-content-font-size-secondary:13px;--dsh-content-font-delta-secondary:0px;border-left:2px solid var(--dsw-alias-markdown-citation);color:var(--dsw-alias-label-secondary);background:0 0;margin:6px 14px 0 12px;padding-left:6px}.iU2fdq_thinkingQuoteOnlyPreview{margin-bottom:8px}.iU2fdq_detailBody>.iU2fdq_assistantContentRendered .iU2fdq_thinkingQuote{margin-top:14px}.iU2fdq_thinkingToggle{width:max-content;height:18px;color:var(--dsw-alias-label-tertiary);cursor:pointer;font:600 12px/18px var(--dsw-font-family);user-select:none;background:0 0;border:0;align-items:center;gap:2px;padding:0;display:flex}.iU2fdq_thinkingChevron{transition:transform .12s var(--ds-ease-in-out);flex:none}.iU2fdq_thinkingToggle[aria-expanded=true] .iU2fdq_thinkingChevron{transform:rotate(90deg)}.iU2fdq_thinkingToggle:hover{color:var(--dsw-alias-label-secondary)}.iU2fdq_thinkingToggle:focus-visible{outline:1px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}.iU2fdq_thinkingQuote .iU2fdq_markdownPreview,.iU2fdq_thinkingQuote .iU2fdq_markdownPayload,.iU2fdq_thinkingQuote .iU2fdq_payload{min-height:0;color:var(--dsw-alias-label-secondary);background:0 0;padding:2px 0}.iU2fdq_assistantOutput{background:var(--dsw-alias-bg-layer-1)}.iU2fdq_markdownPreview{padding:2px 14px 8px}.iU2fdq_markdownPayload{min-height:100%;padding:14px}.iU2fdq_jsonPayload{min-height:100%}.iU2fdq_jsonPreview{min-height:0}.iU2fdq_schema{background:var(--dsw-alias-bg-layer-1);min-height:100%}.iU2fdq_schemaPreview{min-height:0}.iU2fdq_schemaIntro{padding:12px 14px 6px}.iU2fdq_schemaPreview .iU2fdq_schemaIntro{padding-top:2px}.iU2fdq_schemaName{color:var(--dsw-alias-label-primary);font:600 12px/18px var(--ds-font-family-code);margin:0}.iU2fdq_schemaDescription{color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xs-13);white-space:pre-wrap;margin:2px 0 0}.iU2fdq_schemaParameters{min-width:0}.iU2fdq_schemaParametersTitle{color:var(--dsw-alias-label-tertiary);font:600 11px/16px var(--dsw-font-family);user-select:none;margin:0;padding:4px 14px 2px}.iU2fdq_schemaTree{margin:0 6px 8px 0}.iU2fdq_payload{box-sizing:border-box;overflow-wrap:anywhere;min-height:100%;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-markdown-code-block);font:12px/19px var(--ds-font-family-code);tab-size:2;white-space:pre-wrap;margin:0;padding:14px}.iU2fdq_payloadPreview{min-height:0;padding:2px 14px 8px}.iU2fdq_sourceBlocks{box-sizing:border-box;min-height:100%;padding:12px 14px}.iU2fdq_sourceBlock+.iU2fdq_sourceBlock{margin-top:14px}.iU2fdq_sourceBlockHeader,.iU2fdq_sourceBlockJumpTarget{user-select:none;align-items:center;gap:3px;width:max-content;margin-bottom:3px;display:flex}.iU2fdq_sourceBlockJumpTarget{all:unset;cursor:pointer;user-select:none;align-items:center;gap:3px;width:max-content;margin-bottom:3px;display:flex}.iU2fdq_sourceBlockLabel{color:var(--dsw-alias-label-tertiary);font:11px/16px var(--ds-font-family-code)}.iU2fdq_sourceBlockJumpIcon{color:var(--dsw-alias-label-caption);flex:none}.iU2fdq_sourceBlockJumpTarget:hover .iU2fdq_sourceBlockJumpIcon{color:var(--dsw-alias-label-primary)}.iU2fdq_sourceBlockJumpTarget:focus-visible{outline:none}.iU2fdq_sourceBlockJumpTarget:focus-visible .iU2fdq_sourceBlockJumpIcon{color:var(--dsw-alias-state-business-primary)}.iU2fdq_sourceBlockContent{overflow-wrap:anywhere;color:var(--dsw-alias-label-primary);font:12px/19px var(--ds-font-family-code);tab-size:2;white-space:pre-wrap;background:0 0;margin:0}.iU2fdq_messageImages{flex-direction:column;gap:8px;margin:8px 14px 14px;display:flex}.iU2fdq_attachments{flex-direction:column;gap:8px;margin:8px 14px 14px;padding:0;list-style:none;display:flex}.iU2fdq_attachmentsPreview{gap:6px;margin-block:6px 8px}.iU2fdq_attachmentRow{border:.5px solid var(--dsw-alias-border-l2-darkmode-thin);border-radius:var(--dsw-radius-lg);align-items:center;gap:10px;min-width:0;padding:8px;display:flex}.iU2fdq_attachmentIcon{flex:0 0 48px;place-items:center;width:48px;height:48px;display:grid}.iU2fdq_attachmentInfo{flex-direction:column;flex:1;gap:3px;min-width:0;display:flex}.iU2fdq_attachmentName{color:var(--dsw-alias-label-primary);text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:18px;overflow:hidden}.iU2fdq_attachmentMetadata{color:var(--dsw-alias-label-tertiary);text-overflow:ellipsis;white-space:nowrap;font-size:11px;line-height:16px;overflow:hidden}.iU2fdq_attachmentDisclosure{border:.5px solid var(--dsw-alias-border-l2-darkmode-thin);border-radius:var(--dsw-radius-md);margin-block:8px}.iU2fdq_attachmentDisclosure>summary{cursor:pointer;padding:8px}.iU2fdq_attachmentDisclosure>summary .iU2fdq_attachmentName{display:block}.iU2fdq_attachmentDisclosure>summary:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}.iU2fdq_attachmentDisclosure>pre{padding:0 8px 8px}.iU2fdq_assistantToolCalls{box-sizing:border-box;max-width:100%;color:var(--dsw-alias-label-secondary);font:11px/17px var(--ds-font-family-code);margin:2px 14px 12px;padding:0;list-style:none}.iU2fdq_assistantToolCallsPreview{margin-top:2px;margin-bottom:8px}.iU2fdq_assistantToolCalls li{min-width:0}.iU2fdq_assistantToolCallButton{all:unset;box-sizing:border-box;border-radius:var(--dsw-radius-xs);cursor:pointer;align-items:center;width:calc(100% + 4px);min-width:0;height:19px;margin-left:-4px;padding:0 4px;display:flex}.iU2fdq_assistantToolCallButton:hover{background:var(--dsw-alias-interactive-bg-hover)}.iU2fdq_assistantToolCallButton:focus-visible{background:var(--dsw-alias-interactive-bg-hover);outline:1px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-1px}.iU2fdq_assistantToolCallIcon{color:var(--dsw-alias-label-caption);flex:none;margin-right:5px}.iU2fdq_assistantToolCallButton:hover .iU2fdq_assistantToolCallIcon,.iU2fdq_assistantToolCallButton:focus-visible .iU2fdq_assistantToolCallIcon{color:var(--dsw-alias-label-secondary)}.iU2fdq_assistantToolCallText{white-space:nowrap;flex:1;min-width:0;display:flex;overflow:hidden}.iU2fdq_assistantToolCallName{color:var(--dsw-alias-label-secondary);flex:none;margin-right:5px;font-weight:500}.iU2fdq_assistantToolCallArgs{min-width:0;color:var(--dsw-alias-label-tertiary);text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.iU2fdq_systemPrompt{box-sizing:border-box}.iU2fdq_toolCatalog{min-height:100%;padding:8px 0 16px}.iU2fdq_toolCatalogItem{border-bottom:.5px solid var(--dsw-alias-border-l1)}.iU2fdq_toolCatalogSummary{box-sizing:border-box;cursor:pointer;user-select:none;grid-template-columns:12px 12px max-content minmax(0,1fr);align-items:center;gap:5px;min-height:30px;padding:4px 12px;list-style:none;display:grid}.iU2fdq_toolCatalogSummary::-webkit-details-marker{display:none}.iU2fdq_toolCatalogSummary:hover{background:var(--dsw-alias-interactive-bg-hover)}.iU2fdq_toolCatalogSummary:focus-visible{background:var(--dsw-alias-interactive-bg-hover);outline:1px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-1px}.iU2fdq_toolCatalogChevron,.iU2fdq_toolCatalogIcon{color:var(--dsw-alias-label-caption)}.iU2fdq_toolCatalogChevron{transition:transform .1s var(--ds-ease-in-out)}.iU2fdq_toolCatalogItem[open] .iU2fdq_toolCatalogChevron{transform:rotate(90deg)}.iU2fdq_toolCatalogName{color:var(--dsw-alias-label-primary);font:500 12px/18px var(--ds-font-family-code)}.iU2fdq_toolCatalogDescription{min-width:0;color:var(--dsw-alias-label-tertiary);font:var(--dsw-font-xs-13);text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.iU2fdq_toolCatalogDefinition{background:var(--dsw-alias-bg-base);padding:0 0 8px 29px}.iU2fdq_toolCatalogFullDescription{color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xs-13);white-space:pre-wrap;margin:0;padding:7px 14px 4px 0}.iU2fdq_toolCatalogTree{margin-left:-14px;margin-right:6px}.iU2fdq_resultBlocks{box-sizing:border-box;flex-direction:column;gap:10px;min-height:100%;padding:14px;display:flex}.iU2fdq_resultBlocksPreview{gap:6px;min-height:0;padding:2px 14px 8px}.iU2fdq_resultBlockText{overflow-wrap:anywhere;color:var(--dsw-alias-label-primary);font:12px/19px var(--ds-font-family-code);tab-size:2;white-space:pre-wrap;background:0 0;margin:0}.iU2fdq_overviewPreview .iU2fdq_noPayload{padding:2px 14px 0}.iU2fdq_noPayload{color:var(--dsw-alias-label-tertiary);font:var(--dsw-font-xs-13);margin:0;padding:18px 14px}@media (width<=760px){.iU2fdq_details{z-index:5;border-left-color:var(--dsw-alias-border-l3);width:min(92%,420px);max-width:92%;position:absolute;top:0;bottom:0;right:0;box-shadow:-12px 0 32px #00000024}}.iU2fdq_toolUpdatePayload{white-space:pre;overflow-x:auto}";
+		const css$3 = ".Vwl9hG_split{--dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2);--dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l2);background:var(--dsw-alias-bg-layer-1);flex:1;width:100%;min-height:0;display:flex;position:relative;overflow:hidden;container-type:inline-size}.Vwl9hG_tablePane{min-width:0;padding-bottom:var(--dsh-trajectory-bottom-clearance,0px);flex:1;position:relative;overflow:hidden auto;container:Vwl9hG_trajectory-table/inline-size}.Vwl9hG_historyLoading{z-index:5;pointer-events:none;height:0;position:sticky;top:0;overflow:visible}.Vwl9hG_historyLoadingBar{box-sizing:border-box;border-bottom:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);width:100%;height:30px;color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12);justify-content:center;align-items:center;gap:6px;display:flex}.Vwl9hG_table tbody .Vwl9hG_historyLoadRow td{height:30px;padding:0}.Vwl9hG_table tbody .Vwl9hG_historyLoadRow+tr[data-turn-start=true] td:before{content:none}.Vwl9hG_historyLoadButton{background:var(--dsw-alias-bg-layer-1);width:100%;height:29px;color:var(--dsw-alias-label-secondary);cursor:pointer;font:var(--dsw-font-xxs-12);border:0;justify-content:center;align-items:center;gap:6px;display:flex}.Vwl9hG_historyLoadButton:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}.Vwl9hG_historyLoadButton:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-2px}.Vwl9hG_historyLoadButton:disabled{cursor:default}.Vwl9hG_visuallyHidden{clip:rect(0 0 0 0);white-space:nowrap;width:1px;height:1px;position:absolute;overflow:hidden}.Vwl9hG_table:not([data-scroll-ready=true]){visibility:hidden}.Vwl9hG_table{--trajectory-turn-accent:color-mix(in srgb, var(--dsw-static-blue-500) 22%, var(--dsw-alias-bg-layer-1));border-spacing:0;table-layout:fixed;width:100%;min-width:0;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1);font:var(--dsw-font-xxs-12)}.Vwl9hG_eventColumn{width:122px}.Vwl9hG_eventColumn:where(:lang(zh)){width:84px}.Vwl9hG_contentColumn{width:auto}.Vwl9hG_table th{z-index:3;box-sizing:border-box;border-bottom:.5px solid var(--dsw-alias-border-l2);height:30px;color:var(--dsw-alias-label-tertiary);background:var(--dsw-specific-sidebar-fill);font:var(--dsw-font-xxs-12);text-align:left;text-overflow:ellipsis;user-select:none;white-space:nowrap;padding:0 8px;font-weight:500;position:sticky;top:0;overflow:hidden}.Vwl9hG_eventHeader{text-align:right!important;padding-right:4px!important}.Vwl9hG_table td{box-sizing:border-box;border-bottom:.5px solid var(--dsw-alias-border-l1);text-overflow:ellipsis;white-space:nowrap;height:30px;padding:0 8px;overflow:hidden}.Vwl9hG_table tbody .Vwl9hG_virtualSpacer{pointer-events:none}.Vwl9hG_table tbody .Vwl9hG_virtualSpacer td{height:var(--trajectory-virtual-spacer-height);border:0;padding:0}.Vwl9hG_table tbody tr:not([data-collapsed-summary]):not([data-virtual-spacer]):not([data-history-load]){cursor:default;transition:background-color .12s var(--ds-ease-in-out), opacity .12s var(--ds-ease-in-out);outline:none}.Vwl9hG_table tbody tr[data-timeline-focus=outside]{opacity:.24}.Vwl9hG_table tbody tr:not([data-collapsed-summary]):not([data-virtual-spacer]):not([data-history-load]):not([data-selected=true]):hover{background:var(--dsw-alias-interactive-bg-hover)}.Vwl9hG_table tbody tr[data-request-only=true]:hover{background:0 0}.Vwl9hG_table tbody tr[data-request-only=true] td{border-bottom:0;height:0;padding-top:0;padding-bottom:0}.Vwl9hG_table tbody tr[data-terminal-request-boundary=true] td{height:9px}.Vwl9hG_table tbody tr[data-request-only=true] .Vwl9hG_turnRail{top:-15px;bottom:0}.Vwl9hG_table tbody tr:not([data-collapsed-summary]):focus-visible{box-shadow:inset 0 0 0 1px var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary))}.Vwl9hG_table tbody tr[data-selected=true]{background:var(--dsw-alias-interactive-bg-active)}.Vwl9hG_requestBoundaryControl{--request-boundary-base-left:12px;z-index:6;top:-8px;left:calc(var(--request-boundary-base-left) + var(--request-boundary-offset,0px));cursor:pointer;background:0 0;border:0;width:16px;height:16px;padding:0;position:absolute}.Vwl9hG_requestBoundaryControl:before{corner-shape:round;background:var(--dsw-alias-label-caption);width:5px;height:5px;box-shadow:0 0 0 2px var(--dsw-alias-bg-layer-1), 0 0 0 3px transparent;content:\"\";transition:background .12s var(--ds-ease-in-out), box-shadow .12s var(--ds-ease-in-out);border-radius:50%;position:absolute;top:5.5px;left:5.5px}.Vwl9hG_requestBoundaryControl:after{border:.5px solid var(--dsw-alias-border-l1);width:max-content;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-layer-1);content:attr(data-label);font:9px/12px var(--ds-font-family-code);opacity:0;pointer-events:none;transition:opacity .12s var(--ds-ease-in-out), transform .12s var(--ds-ease-in-out);user-select:none;white-space:nowrap;border-radius:2px;padding:0 4px;position:absolute;top:2px;left:17px;transform:translate(-2px);box-shadow:0 2px 6px #0000001f}.Vwl9hG_requestBoundaryControl:hover:before,.Vwl9hG_requestBoundaryControl:focus-visible:before{background:var(--dsw-alias-brand-primary-new-colorprimary-new-color)}.Vwl9hG_requestBoundaryControlActive:before,.Vwl9hG_requestBoundaryControlActive:hover:before,.Vwl9hG_requestBoundaryControlActive:focus-visible:before{background:color-mix(in srgb, var(--dsw-alias-brand-primary-new-colorprimary-new-color) 18%, var(--dsw-alias-bg-layer-1));box-shadow:0 0 0 1.5px var(--dsw-alias-state-business-primary)}.Vwl9hG_requestBoundaryControl[data-request-status=error]:before,.Vwl9hG_requestBoundaryControl[data-request-status=error]:hover:before,.Vwl9hG_requestBoundaryControl[data-request-status=error]:focus-visible:before{background:var(--dsw-alias-state-error-primary)}.Vwl9hG_requestBoundaryControl:hover:after,.Vwl9hG_requestBoundaryControl:focus-visible:after{opacity:1;transform:translate(0)}.Vwl9hG_requestBoundaryControl:focus-visible{outline:none}.Vwl9hG_table tbody tr:has(.Vwl9hG_requestBoundaryControl:hover):not([data-selected=true]){background:0 0}.Vwl9hG_event{position:relative}.Vwl9hG_turnRail,.Vwl9hG_selectionRail{background:var(--dsw-alias-brand-primary-new-colorprimary-new-color);pointer-events:none;position:absolute;left:0}.Vwl9hG_turnRail{z-index:4;background:var(--trajectory-turn-accent);width:2px;top:-1px;bottom:-1px}.Vwl9hG_table tbody tr[data-turn-end=true] .Vwl9hG_turnRail{bottom:0}.Vwl9hG_selectionRail{z-index:5;width:3px;top:0;bottom:0}.Vwl9hG_table tbody tr[data-error=true] .Vwl9hG_turnRail{background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 22%, var(--dsw-alias-bg-layer-1))}.Vwl9hG_table tbody tr[data-error=true] .Vwl9hG_selectionRail{background:var(--dsw-alias-state-error-primary)}.Vwl9hG_table tbody tr[data-turn-start=true] td{position:relative;overflow:visible}.Vwl9hG_table tbody tr[data-turn-start=true]:not(:first-child) td:before{z-index:1;background:var(--dsw-alias-border-l1);content:\"\";pointer-events:none;height:2px;position:absolute;top:0;left:0;right:0;transform:translateY(-50%)}.Vwl9hG_event{padding-left:36px!important;padding-right:4px!important;overflow:visible!important}.Vwl9hG_turnLabel{z-index:3;box-sizing:border-box;width:max-content;color:var(--dsw-alias-label-tertiary);background:var(--dsw-alias-bg-module-platform);font:8px/10px var(--ds-font-family-code);font-variant-numeric:tabular-nums;user-select:none;white-space:nowrap;border-radius:0 0 2px;flex:none;align-items:center;padding:1px 5px;display:inline-grid;position:absolute;top:0;left:0}.Vwl9hG_turnLabelFull,.Vwl9hG_turnLabelCompact{opacity:1;white-space:nowrap;grid-area:1/1;max-width:64px;overflow:hidden}.Vwl9hG_turnLabelCompact{opacity:0;max-width:0}.Vwl9hG_turnLabelActive{color:color-mix(in srgb, var(--dsw-static-blue-500) 55%, var(--dsw-alias-label-tertiary));background:var(--trajectory-turn-accent)}.Vwl9hG_eventInner{justify-content:flex-start;align-items:center;min-width:0;height:100%;display:flex}.Vwl9hG_kindSlot{flex:none;justify-content:flex-end;align-items:flex-end;width:76px;display:flex}.Vwl9hG_kindSlot:where(:lang(zh)){width:44px}.Vwl9hG_kindSlot [role=tooltip]{background:var(--dsw-alias-bg-layer-2);box-shadow:var(--dsw-elevation-panel);color:var(--dsw-alias-label-primary);border:0}.Vwl9hG_content{color:var(--dsw-alias-label-primary);padding-left:4px!important}.Vwl9hG_kindTag{box-sizing:border-box;border-radius:var(--dsw-radius-xs);letter-spacing:.035em;user-select:none;border:1px solid #0000;flex:none;align-items:center;height:19px;padding:0 5px;font-size:10px;font-weight:650;line-height:16px;display:inline-flex}.Vwl9hG_kindTagIcon{opacity:0;flex:none;justify-content:center;align-items:center;width:0;height:13px;display:inline-flex;overflow:hidden;transform:scale(.8)}.Vwl9hG_kindTagLabel{opacity:1;white-space:nowrap;max-width:72px;display:inline-block;overflow:hidden}.Vwl9hG_table .Vwl9hG_kindSlot .Vwl9hG_message{justify-content:center;width:100%}@container Vwl9hG_trajectory-table (width<=620px){.Vwl9hG_eventColumn{width:50px}.Vwl9hG_event{padding-left:28px!important;padding-right:3px!important}.Vwl9hG_requestBoundaryControl{--request-boundary-base-left:6px}.Vwl9hG_kindSlot{width:19px}.Vwl9hG_kindTag,.Vwl9hG_table .Vwl9hG_kindSlot .Vwl9hG_message{justify-content:center;width:19px;padding-left:0;padding-right:0}.Vwl9hG_kindTagIcon{opacity:1;width:13px;transform:scale(1)}.Vwl9hG_kindTagLabel,.Vwl9hG_turnLabelFull{opacity:0;max-width:0}.Vwl9hG_turnLabelCompact{opacity:1;max-width:64px}}@media (prefers-reduced-motion:no-preference){.Vwl9hG_eventColumn,.Vwl9hG_event,.Vwl9hG_requestBoundaryControl,.Vwl9hG_kindSlot,.Vwl9hG_kindTag,.Vwl9hG_kindTagIcon,.Vwl9hG_kindTagLabel,.Vwl9hG_turnLabelFull,.Vwl9hG_turnLabelCompact{transition-duration:.18s;transition-timing-function:var(--ds-ease-in-out)}.Vwl9hG_eventColumn,.Vwl9hG_kindSlot{transition-property:width}.Vwl9hG_event{transition-property:padding-right,padding-left}.Vwl9hG_requestBoundaryControl{transition-property:left}.Vwl9hG_kindTag{transition-property:padding-right,padding-left}.Vwl9hG_kindTagIcon{transition-property:width,opacity,transform}.Vwl9hG_kindTagLabel,.Vwl9hG_turnLabelFull,.Vwl9hG_turnLabelCompact{transition-property:max-width,opacity}}.Vwl9hG_user{color:var(--dsw-alias-state-business-primary);background:var(--dsw-alias-state-business-tertiary)}.Vwl9hG_systemNeutral{color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-module-platform)}.Vwl9hG_contextGreen{color:color-mix(in srgb, var(--dsw-alias-state-success-primary) 68%, var(--dsw-alias-label-secondary));background:var(--dsw-alias-state-success-tertiary)}.Vwl9hG_compacted{color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-module-platform)}.Vwl9hG_compactedSummary{font:var(--dsw-font-xs-13);margin-top:12px;padding:0 0 14px}.Vwl9hG_promptDiffSections{flex-direction:column;gap:14px;max-height:100%;padding:10px 14px 14px;display:flex;overflow:auto}.Vwl9hG_promptDiffSection{min-width:0}.Vwl9hG_promptDiffTitle{color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xs-strong-13);user-select:none;margin:0 0 6px}.Vwl9hG_promptDiff{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1);font:11px/17px var(--ds-font-family-code);white-space:pre;margin:0;overflow:auto}.Vwl9hG_promptDiff span{min-width:max-content;padding:0 6px;display:block}.Vwl9hG_promptDiffLinemeta{color:var(--dsw-alias-label-caption);background:var(--dsw-alias-bg-module-platform);user-select:none}.Vwl9hG_promptDiffLinecontext{color:var(--dsw-alias-label-secondary)}.Vwl9hG_promptDiffLineadded{color:color-mix(in srgb, var(--dsw-alias-state-success-primary) 72%, var(--dsw-alias-label-primary));background:var(--dsw-alias-state-success-tertiary)}.Vwl9hG_promptDiffLineremoved{color:var(--dsw-alias-state-error-primary);background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 12%, var(--dsw-alias-bg-layer-1))}.Vwl9hG_assistantVioletBright{color:color-mix(in srgb, var(--dsw-alias-brand-primary-new-colorprimary-new-color) 60%, var(--dsw-alias-state-error-secondary));background:color-mix(in srgb, color-mix(in srgb, var(--dsw-alias-brand-primary-new-colorprimary-new-color) 55%, var(--dsw-alias-state-error-secondary)) 15%, var(--dsw-alias-bg-layer-1))}.Vwl9hG_toolAmber{color:var(--dsw-alias-state-warn-label);background:var(--dsw-alias-state-warn-tertiary)}.Vwl9hG_subtoolAmber{color:color-mix(in srgb, var(--dsw-alias-state-warn-label) 62%, var(--dsw-alias-label-tertiary));background:color-mix(in srgb, var(--dsw-alias-state-warn-tertiary) 58%, var(--dsw-alias-bg-layer-1))}.Vwl9hG_contentText{text-overflow:ellipsis;white-space:nowrap;min-width:0;display:block;overflow:hidden}.Vwl9hG_toolCallOnly{color:var(--dsw-alias-label-tertiary)}.Vwl9hG_table tbody tr[data-collapsed-summary=turn] td,.Vwl9hG_table tbody tr[data-collapsed-summary=assistant] td{height:20px}.Vwl9hG_table tbody tr[data-collapsed-summary]{cursor:pointer;transition:background-color .12s var(--ds-ease-in-out);outline:none}.Vwl9hG_table tbody tr[data-collapsed-summary]:hover{background:var(--dsw-alias-interactive-bg-hover)}.Vwl9hG_table tbody tr[data-collapsed-summary]:focus-visible{box-shadow:inset 0 0 0 1px var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary))}.Vwl9hG_collapsedTurnContent{min-width:0;color:var(--dsw-alias-label-secondary);align-items:center;font-size:12px;line-height:16px;display:flex}.Vwl9hG_collapsedTurnEllipsis{color:var(--dsw-alias-label-tertiary);user-select:none;flex:none;margin-right:6px;font-weight:600}.Vwl9hG_collapsedTurnText{text-overflow:ellipsis;white-space:nowrap;min-width:0;overflow:hidden}.Vwl9hG_resultPreview{grid-template-columns:clamp(180px, var(--trajectory-tool-request-width,calc(36cqw - 56px)), 480px) minmax(0, 1fr);align-items:center;gap:8px;min-width:0;display:grid}.Vwl9hG_resultRequest,.Vwl9hG_inlineResultText{text-overflow:ellipsis;white-space:nowrap;min-width:0;overflow:hidden}.Vwl9hG_toolCallNameTypeface{color:var(--dsw-alias-label-primary);font:400 12px/18px Menlo,Consolas,Liberation Mono,PingFang SC,Microsoft YaHei}.Vwl9hG_toolCallPayload{color:var(--dsw-alias-label-secondary);font:400 12px/18px var(--ds-font-family-code);margin-left:7px}.Vwl9hG_table tbody tr[data-kind=tool] .Vwl9hG_contentText,.Vwl9hG_table tbody tr[data-kind=subtool] .Vwl9hG_contentText,.Vwl9hG_table tbody tr[data-kind=tool] .Vwl9hG_resultPreview,.Vwl9hG_table tbody tr[data-kind=subtool] .Vwl9hG_resultPreview{font-family:var(--ds-font-family-code);font-size:12px}.Vwl9hG_table tbody tr[data-kind=subtool] .Vwl9hG_content{padding-left:26px}.Vwl9hG_inlineResult{min-width:0;color:var(--dsw-alias-label-secondary);align-items:center;display:flex}.Vwl9hG_noOutputText{color:var(--dsw-alias-label-caption)}.Vwl9hG_arrow{color:var(--dsw-alias-label-caption);flex:none;margin-right:8px}.Vwl9hG_error,.Vwl9hG_overview dd.Vwl9hG_error,.Vwl9hG_details .Vwl9hG_errorPayload{color:var(--dsw-alias-state-error-primary)}.Vwl9hG_details .Vwl9hG_errorPayload .Vwl9hG_resultBlockText{color:inherit}.Vwl9hG_details .Vwl9hG_jsonPayload.Vwl9hG_errorPayload,.Vwl9hG_details .Vwl9hG_jsonPreview.Vwl9hG_errorPayload{--json-tree-property:var(--dsw-alias-state-error-primary);--json-tree-string:var(--dsw-alias-state-error-primary);--json-tree-number:var(--dsw-alias-state-error-primary);--json-tree-keyword:var(--dsw-alias-state-error-primary);--json-tree-punctuation:var(--dsw-alias-state-error-primary);--json-tree-icon:var(--dsw-alias-state-error-primary)}.Vwl9hG_details{border-left:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);flex-direction:column;flex:none;width:clamp(320px,38%,440px);min-width:0;max-width:calc(100% - 280px);min-height:0;display:flex;position:relative}.Vwl9hG_detailsResizeHandle{z-index:6;cursor:col-resize;touch-action:none;user-select:none;background:0 0;border:0;width:8px;padding:0;position:absolute;top:0;bottom:0;left:-4px}.Vwl9hG_detailsResizeHandle:focus-visible{outline:none}.Vwl9hG_detailsHeader{box-sizing:border-box;border-bottom:.5px solid var(--dsw-alias-border-l2);flex:none;justify-content:space-between;align-items:center;height:42px;padding:0 8px 0 12px;display:flex}.Vwl9hG_detailsTitle{min-width:0;color:var(--dsw-alias-label-primary);align-items:center;gap:8px;display:flex}.Vwl9hG_requestDetailsDot{corner-shape:round;background:var(--dsw-alias-label-secondary);border-radius:50%;flex:none;width:5px;height:5px}.Vwl9hG_requestDetailsName{font:500 12px/16px var(--ds-font-family-code);flex:none}.Vwl9hG_detailsLocation{min-width:0;color:var(--dsw-alias-label-tertiary);font:11px/16px var(--ds-font-family-code);text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.Vwl9hG_close{border-radius:var(--dsw-radius-sm);width:28px;height:28px;color:var(--dsw-alias-label-secondary);cursor:pointer;background:0 0;border:0;flex:none;justify-content:center;align-items:center;padding:0;font-size:18px;line-height:18px;display:inline-flex}.Vwl9hG_close:hover{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-hover)}.Vwl9hG_detailTabs{box-sizing:border-box;border-bottom:.5px solid var(--dsw-alias-border-l2);overscroll-behavior-x:contain;scrollbar-width:none;white-space:nowrap;flex:none;gap:1px;width:100%;min-width:0;max-width:100%;height:34px;padding:0 8px;display:flex;overflow:auto hidden}.Vwl9hG_detailTabs::-webkit-scrollbar{display:none}.Vwl9hG_detailTab{color:var(--dsw-alias-label-tertiary);cursor:pointer;font:var(--dsw-font-xs-13);background:0 0;border:0;flex:none;padding:0 9px;position:relative}.Vwl9hG_detailTab:hover{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-hover)}.Vwl9hG_detailTabActive{color:var(--dsw-alias-state-business-primary)}.Vwl9hG_detailTabActive:after{background:var(--dsw-alias-state-business-primary);content:\"\";border-radius:1px 1px 0 0;height:2px;position:absolute;bottom:0;left:9px;right:9px}.Vwl9hG_close:focus-visible,.Vwl9hG_detailTab:focus-visible{outline:1px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-1px}.Vwl9hG_detailBody{min-height:0;padding-bottom:var(--dsh-trajectory-bottom-clearance,0px);scrollbar-gutter:stable;flex:1;overflow:hidden auto}.Vwl9hG_detailBodySummary{box-sizing:border-box;padding-bottom:calc(12px + var(--dsh-trajectory-bottom-clearance,0px));flex-direction:column;display:flex;overflow:hidden}.Vwl9hG_detailBodySummary>.Vwl9hG_overview{overscroll-behavior:contain;flex:0 auto;min-height:0;padding-bottom:0;overflow:auto}.Vwl9hG_detailBodySummary>.Vwl9hG_compactedSummary{flex:1;min-height:0;overflow:auto}.Vwl9hG_summaryScrollRegion{--dsh-scrollbar-thumb:transparent;--dsh-scrollbar-thumb-hover:transparent}.Vwl9hG_summaryScrollRegion:hover,.Vwl9hG_summaryScrollRegion:focus-within{--dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2);--dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l2)}.Vwl9hG_compactedSummary .Vwl9hG_markdownPayload{padding-right:18px}.Vwl9hG_overview{font:var(--dsw-font-xs-13);margin:0;padding:8px 0}.Vwl9hG_overviewParentLinks{gap:14px;display:flex}.Vwl9hG_overviewHierarchyNavLink{all:unset;color:var(--dsw-alias-label-secondary);cursor:pointer;font:inherit;opacity:1;align-items:center;gap:1px;display:inline-flex}.Vwl9hG_overviewHierarchyNavLink:hover{color:var(--dsw-alias-label-primary)}.Vwl9hG_overviewHierarchyJumpIconTight{color:var(--dsw-alias-label-caption);flex:none}.Vwl9hG_overviewHierarchyNavLink:hover .Vwl9hG_overviewHierarchyJumpIconTight,.Vwl9hG_overviewHierarchyNavLink:focus-visible .Vwl9hG_overviewHierarchyJumpIconTight{color:var(--dsw-alias-label-primary)}.Vwl9hG_overviewHierarchyNavLink:focus-visible{color:var(--dsw-alias-label-primary);outline:1px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}.Vwl9hG_overview>div{grid-template-columns:94px minmax(0,1fr);align-items:center;min-height:22px;padding:0 14px;display:grid}.Vwl9hG_overview>.Vwl9hG_requestTokenDetail dt{padding-left:12px}.Vwl9hG_usagePanel{padding:4px 0 10px}.Vwl9hG_usageGroup+.Vwl9hG_usageGroup{margin-top:8px}.Vwl9hG_usageHeading{color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xs-strong-13);user-select:none;margin:0;padding:4px 14px 1px}.Vwl9hG_usageGroup .Vwl9hG_overview{padding:0}.Vwl9hG_overview dt{color:var(--dsw-alias-label-tertiary)}.Vwl9hG_overview dd{min-width:0;color:var(--dsw-alias-label-primary);text-overflow:ellipsis;white-space:nowrap;margin:0;overflow:hidden}.Vwl9hG_timestampToggle{all:unset;color:inherit;cursor:pointer;font:inherit;user-select:text}.Vwl9hG_timestampToggle:focus-visible{outline:1px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}.Vwl9hG_overviewSections{border-top:0;flex-direction:column;flex:1;min-height:min-content;display:flex;overflow:hidden}.Vwl9hG_overviewSection{flex-direction:column;flex:1 1 0;min-height:24px;max-height:max-content;display:flex;overflow:hidden}.Vwl9hG_overviewSection+.Vwl9hG_overviewSection{padding-top:2px}.Vwl9hG_overviewHeading{box-sizing:border-box;width:100%;height:24px;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-layer-1);font:var(--dsw-font-xs-strong-13);user-select:none;flex:none;align-items:flex-end;margin:0;padding:0 0 3px 14px;display:flex}.Vwl9hG_overviewTitle{width:max-content;height:auto;color:inherit;cursor:pointer;font:inherit;user-select:none;background:0 0;border:0;flex:none;align-items:center;gap:3px;padding:0;line-height:1;display:inline-flex}.Vwl9hG_overviewTitleIcon{color:var(--dsw-alias-label-caption);flex:none}.Vwl9hG_overviewTitle:hover .Vwl9hG_overviewTitleIcon{color:var(--dsw-alias-label-primary)}.Vwl9hG_overviewTitle:focus-visible{outline:1px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}.Vwl9hG_overviewTitle:focus-visible .Vwl9hG_overviewTitleIcon{color:var(--dsw-alias-state-business-primary)}.Vwl9hG_overviewPreview{overscroll-behavior:contain;background:var(--dsw-alias-bg-layer-1);flex:1;min-height:0;overflow:auto}.Vwl9hG_overviewPreview[data-scroll-more]{mask-image:linear-gradient(#000 calc(100% - 12px),#0000)}.Vwl9hG_overviewPreview>:last-child{margin-bottom:0;padding-bottom:0}.Vwl9hG_programDescription{color:var(--dsw-alias-label-primary);font:var(--dsw-font-xs-13);white-space:pre-wrap;overflow-wrap:anywhere;flex:none;margin:0;padding:8px 14px 2px}.Vwl9hG_programIcon{vertical-align:-2px;margin-right:4px}.Vwl9hG_programSummary{font-family:var(--dsw-font-family);margin-left:5px}.Vwl9hG_detailBodyProgram,.Vwl9hG_programPanel{flex-direction:column;min-height:0;display:flex;overflow:hidden}.Vwl9hG_programPanel{background:var(--dsw-alias-bg-layer-1);flex:1}.Vwl9hG_programActions{flex:none;align-items:center;gap:4px;height:16px;margin-left:auto;padding-right:14px;display:inline-flex}.Vwl9hG_programLanguage{color:var(--dsw-alias-label-tertiary);font:11px/16px var(--ds-font-family-code);padding-right:4px}.Vwl9hG_programAction{box-sizing:border-box;width:20px;height:16px;color:var(--dsw-alias-label-secondary);cursor:pointer;background:0 0;border:0;justify-content:center;align-items:center;padding:0;display:inline-flex}.Vwl9hG_programAction:hover{color:var(--dsw-alias-label-primary)}.Vwl9hG_programAction[aria-pressed=true]{color:var(--dsw-alias-state-business-primary)}.Vwl9hG_programAction[data-state=failed]{color:var(--dsw-alias-state-error-primary)}.Vwl9hG_programAction:focus-visible{outline:1px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-1px}.Vwl9hG_programContent{min-width:0;min-height:0}.Vwl9hG_programPanel>.Vwl9hG_programContent{overscroll-behavior:contain;flex:1;overflow:auto}.Vwl9hG_programSource{background:var(--dsw-alias-bg-layer-1);--dsl-code-block-line-white-space:pre;border-radius:0;margin:0!important}.Vwl9hG_programSource :where(pre){font:12px/16px var(--ds-font-family-code);overflow-wrap:normal;word-break:normal;tab-size:2;border-radius:0;padding:2px 14px 8px;overflow:visible;background:var(--dsw-alias-bg-layer-1)!important}.Vwl9hG_programSource pre code>.line{box-sizing:border-box;width:max-content;min-width:100%}.Vwl9hG_programContent[data-wrap=true] .Vwl9hG_programSource{--dsl-code-block-line-white-space:pre-wrap}.Vwl9hG_programContent[data-wrap=true] .Vwl9hG_programSource pre code>.line{overflow-wrap:anywhere;word-break:break-all;width:auto}.Vwl9hG_programOutput{color:var(--dsw-alias-label-primary);font:12px/16px var(--ds-font-family-code);white-space:pre-wrap;overflow-wrap:anywhere;margin:0;padding:2px 14px 8px}.Vwl9hG_programError:first-line{color:var(--dsw-alias-state-error-primary);font-weight:600}.Vwl9hG_overviewPreview .Vwl9hG_jsonPreview>:first-child,.Vwl9hG_overviewPreview .Vwl9hG_schemaTree>:first-child{padding-top:2px;padding-bottom:0}.Vwl9hG_overviewPreview .Vwl9hG_schemaTree{margin-bottom:0}.Vwl9hG_overviewPreview .Vwl9hG_overview{padding:2px 0 0}.Vwl9hG_overviewPreview .Vwl9hG_overview>div{min-height:22px}.Vwl9hG_markdownPreview,.Vwl9hG_markdownPayload{color:var(--dsw-alias-label-primary)}.Vwl9hG_markdownPreview>div:not([data-markdown-variant=compact]),.Vwl9hG_markdownPayload>div:not([data-markdown-variant=compact]){font:var(--dsw-font-xs-13);gap:8px}.Vwl9hG_markdownPreview>div:not([data-markdown-variant=compact]) h1,.Vwl9hG_markdownPayload>div:not([data-markdown-variant=compact]) h1{font:600 16px/22px var(--dsw-font-family)}.Vwl9hG_markdownPreview>div:not([data-markdown-variant=compact]) h2,.Vwl9hG_markdownPayload>div:not([data-markdown-variant=compact]) h2{font:600 15px/22px var(--dsw-font-family)}.Vwl9hG_markdownPreview>div:not([data-markdown-variant=compact]) :where(h3,h4,h5,h6),.Vwl9hG_markdownPayload>div:not([data-markdown-variant=compact]) :where(h3,h4,h5,h6){font:600 14px/20px var(--dsw-font-family)}.Vwl9hG_markdownPreview>div:not([data-markdown-variant=compact]) :not(pre)>code,.Vwl9hG_markdownPayload>div:not([data-markdown-variant=compact]) :not(pre)>code{font:12px/18px var(--ds-font-family-code)}.Vwl9hG_markdownPreview>div:not([data-markdown-variant=compact]) table,.Vwl9hG_markdownPayload>div:not([data-markdown-variant=compact]) table{font:var(--dsw-font-xs-13)}.Vwl9hG_markdownPreview>div:not([data-markdown-variant=compact])>:first-child{margin-top:0}.Vwl9hG_markdownPreview>div:not([data-markdown-variant=compact])>:last-child{margin-bottom:0}.Vwl9hG_markdownPreview>div:not([data-markdown-variant=compact]) :where(h1,h2,h3){margin:12px 0 6px}.Vwl9hG_markdownPreview>div:not([data-markdown-variant=compact]) :where(h4,h5,h6){margin:10px 0 5px}.Vwl9hG_markdownPreview>div:not([data-markdown-variant=compact]) :where(p,ul,ol){margin:8px 0}.Vwl9hG_markdownPreview>div:not([data-markdown-variant=compact]) li:not(:first-child){margin-top:3px}.Vwl9hG_markdownPreview>div:not([data-markdown-variant=compact]) blockquote{margin-top:8px}.Vwl9hG_markdownPreview>div:not([data-markdown-variant=compact]) hr{margin:14px 0}.Vwl9hG_markdownPreview>div:not([data-markdown-variant=compact])>.md-code-block{margin:10px 0}.Vwl9hG_assistantContent .Vwl9hG_markdownPayload,.Vwl9hG_assistantContent .Vwl9hG_payload{min-height:0}.Vwl9hG_thinkingQuote{--dsh-content-font-size-secondary:13px;--dsh-content-font-delta-secondary:0px;border-left:2px solid var(--dsw-alias-markdown-citation);color:var(--dsw-alias-label-secondary);background:0 0;margin:6px 14px 0 12px;padding-left:6px}.Vwl9hG_thinkingQuoteOnlyPreview{margin-bottom:8px}.Vwl9hG_detailBody>.Vwl9hG_assistantContentRendered .Vwl9hG_thinkingQuote{margin-top:14px}.Vwl9hG_thinkingToggle{width:max-content;height:18px;color:var(--dsw-alias-label-tertiary);cursor:pointer;font:600 12px/18px var(--dsw-font-family);user-select:none;background:0 0;border:0;align-items:center;gap:2px;padding:0;display:flex}.Vwl9hG_thinkingChevron{transition:transform .12s var(--ds-ease-in-out);flex:none}.Vwl9hG_thinkingToggle[aria-expanded=true] .Vwl9hG_thinkingChevron{transform:rotate(90deg)}.Vwl9hG_thinkingToggle:hover{color:var(--dsw-alias-label-secondary)}.Vwl9hG_thinkingToggle:focus-visible{outline:1px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}.Vwl9hG_thinkingQuote .Vwl9hG_markdownPreview,.Vwl9hG_thinkingQuote .Vwl9hG_markdownPayload,.Vwl9hG_thinkingQuote .Vwl9hG_payload{min-height:0;color:var(--dsw-alias-label-secondary);background:0 0;padding:2px 0}.Vwl9hG_assistantOutput{background:var(--dsw-alias-bg-layer-1)}.Vwl9hG_markdownPreview{padding:2px 14px 8px}.Vwl9hG_markdownPayload{min-height:100%;padding:14px}.Vwl9hG_jsonPayload{min-height:100%}.Vwl9hG_jsonPreview{min-height:0}.Vwl9hG_schema{background:var(--dsw-alias-bg-layer-1);min-height:100%}.Vwl9hG_schemaPreview{min-height:0}.Vwl9hG_schemaIntro{padding:12px 14px 6px}.Vwl9hG_schemaPreview .Vwl9hG_schemaIntro{padding-top:2px}.Vwl9hG_schemaName{color:var(--dsw-alias-label-primary);font:600 12px/18px var(--ds-font-family-code);margin:0}.Vwl9hG_schemaDescription{color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xs-13);white-space:pre-wrap;margin:2px 0 0}.Vwl9hG_schemaParameters{min-width:0}.Vwl9hG_schemaParametersTitle{color:var(--dsw-alias-label-tertiary);font:600 11px/16px var(--dsw-font-family);user-select:none;margin:0;padding:4px 14px 2px}.Vwl9hG_schemaTree{margin:0 6px 8px 0}.Vwl9hG_payload{box-sizing:border-box;overflow-wrap:anywhere;min-height:100%;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-markdown-code-block);font:12px/19px var(--ds-font-family-code);tab-size:2;white-space:pre-wrap;margin:0;padding:14px}.Vwl9hG_payloadPreview{min-height:0;padding:2px 14px 8px}.Vwl9hG_sourceBlocks{box-sizing:border-box;min-height:100%;padding:12px 14px}.Vwl9hG_sourceBlock+.Vwl9hG_sourceBlock{margin-top:14px}.Vwl9hG_sourceBlockHeader,.Vwl9hG_sourceBlockJumpTarget{user-select:none;align-items:center;gap:3px;width:max-content;margin-bottom:3px;display:flex}.Vwl9hG_sourceBlockJumpTarget{all:unset;cursor:pointer;user-select:none;align-items:center;gap:3px;width:max-content;margin-bottom:3px;display:flex}.Vwl9hG_sourceBlockLabel{color:var(--dsw-alias-label-tertiary);font:11px/16px var(--ds-font-family-code)}.Vwl9hG_sourceBlockJumpIcon{color:var(--dsw-alias-label-caption);flex:none}.Vwl9hG_sourceBlockJumpTarget:hover .Vwl9hG_sourceBlockJumpIcon{color:var(--dsw-alias-label-primary)}.Vwl9hG_sourceBlockJumpTarget:focus-visible{outline:none}.Vwl9hG_sourceBlockJumpTarget:focus-visible .Vwl9hG_sourceBlockJumpIcon{color:var(--dsw-alias-state-business-primary)}.Vwl9hG_sourceBlockContent{overflow-wrap:anywhere;color:var(--dsw-alias-label-primary);font:12px/19px var(--ds-font-family-code);tab-size:2;white-space:pre-wrap;background:0 0;margin:0}.Vwl9hG_messageImages{flex-direction:column;gap:8px;margin:8px 14px 14px;display:flex}.Vwl9hG_attachments{flex-direction:column;gap:8px;margin:8px 14px 14px;padding:0;list-style:none;display:flex}.Vwl9hG_attachmentsPreview{gap:6px;margin-block:6px 8px}.Vwl9hG_attachmentRow{border:.5px solid var(--dsw-alias-border-l2-darkmode-thin);border-radius:var(--dsw-radius-lg);align-items:center;gap:10px;min-width:0;padding:8px;display:flex}.Vwl9hG_attachmentIcon{flex:0 0 48px;place-items:center;width:48px;height:48px;display:grid}.Vwl9hG_attachmentInfo{flex-direction:column;flex:1;gap:3px;min-width:0;display:flex}.Vwl9hG_attachmentName{color:var(--dsw-alias-label-primary);text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:18px;overflow:hidden}.Vwl9hG_attachmentMetadata{color:var(--dsw-alias-label-tertiary);text-overflow:ellipsis;white-space:nowrap;font-size:11px;line-height:16px;overflow:hidden}.Vwl9hG_attachmentDisclosure{border:.5px solid var(--dsw-alias-border-l2-darkmode-thin);border-radius:var(--dsw-radius-md);margin-block:8px}.Vwl9hG_attachmentDisclosure>summary{cursor:pointer;padding:8px}.Vwl9hG_attachmentDisclosure>summary .Vwl9hG_attachmentName{display:block}.Vwl9hG_attachmentDisclosure>summary:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}.Vwl9hG_attachmentDisclosure>pre{padding:0 8px 8px}.Vwl9hG_assistantToolCalls{box-sizing:border-box;max-width:100%;color:var(--dsw-alias-label-secondary);font:11px/17px var(--ds-font-family-code);margin:2px 14px 12px;padding:0;list-style:none}.Vwl9hG_assistantToolCallsPreview{margin-top:2px;margin-bottom:8px}.Vwl9hG_assistantToolCalls li{min-width:0}.Vwl9hG_assistantToolCallButton{all:unset;box-sizing:border-box;border-radius:var(--dsw-radius-xs);cursor:pointer;align-items:center;width:calc(100% + 4px);min-width:0;height:19px;margin-left:-4px;padding:0 4px;display:flex}.Vwl9hG_assistantToolCallButton:hover{background:var(--dsw-alias-interactive-bg-hover)}.Vwl9hG_assistantToolCallButton:focus-visible{background:var(--dsw-alias-interactive-bg-hover);outline:1px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-1px}.Vwl9hG_assistantToolCallIcon{color:var(--dsw-alias-label-caption);flex:none;margin-right:5px}.Vwl9hG_assistantToolCallButton:hover .Vwl9hG_assistantToolCallIcon,.Vwl9hG_assistantToolCallButton:focus-visible .Vwl9hG_assistantToolCallIcon{color:var(--dsw-alias-label-secondary)}.Vwl9hG_assistantToolCallText{white-space:nowrap;flex:1;min-width:0;display:flex;overflow:hidden}.Vwl9hG_assistantToolCallName{color:var(--dsw-alias-label-secondary);flex:none;margin-right:5px;font-weight:500}.Vwl9hG_assistantToolCallArgs{min-width:0;color:var(--dsw-alias-label-tertiary);text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.Vwl9hG_systemPrompt{box-sizing:border-box}.Vwl9hG_toolCatalog{min-height:100%;padding:8px 0 16px}.Vwl9hG_toolCatalogItem{border-bottom:.5px solid var(--dsw-alias-border-l1)}.Vwl9hG_toolCatalogSummary{box-sizing:border-box;cursor:pointer;user-select:none;grid-template-columns:12px 12px max-content minmax(0,1fr);align-items:center;gap:5px;min-height:30px;padding:4px 12px;list-style:none;display:grid}.Vwl9hG_toolCatalogSummary::-webkit-details-marker{display:none}.Vwl9hG_toolCatalogSummary:hover{background:var(--dsw-alias-interactive-bg-hover)}.Vwl9hG_toolCatalogSummary:focus-visible{background:var(--dsw-alias-interactive-bg-hover);outline:1px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-1px}.Vwl9hG_toolCatalogChevron,.Vwl9hG_toolCatalogIcon{color:var(--dsw-alias-label-caption)}.Vwl9hG_toolCatalogChevron{transition:transform .1s var(--ds-ease-in-out)}.Vwl9hG_toolCatalogItem[open] .Vwl9hG_toolCatalogChevron{transform:rotate(90deg)}.Vwl9hG_toolCatalogName{color:var(--dsw-alias-label-primary);font:500 12px/18px var(--ds-font-family-code)}.Vwl9hG_toolCatalogDescription{min-width:0;color:var(--dsw-alias-label-tertiary);font:var(--dsw-font-xs-13);text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.Vwl9hG_toolCatalogDefinition{background:var(--dsw-alias-bg-base);padding:0 0 8px 29px}.Vwl9hG_toolCatalogFullDescription{color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xs-13);white-space:pre-wrap;margin:0;padding:7px 14px 4px 0}.Vwl9hG_toolCatalogTree{margin-left:-14px;margin-right:6px}.Vwl9hG_resultBlocks{box-sizing:border-box;flex-direction:column;gap:10px;min-height:100%;padding:14px;display:flex}.Vwl9hG_resultBlocksPreview{gap:6px;min-height:0;padding:2px 14px 8px}.Vwl9hG_resultBlockText{overflow-wrap:anywhere;color:var(--dsw-alias-label-primary);font:12px/19px var(--ds-font-family-code);tab-size:2;white-space:pre-wrap;background:0 0;margin:0}.Vwl9hG_overviewPreview .Vwl9hG_noPayload{padding:2px 14px 0}.Vwl9hG_noPayload{color:var(--dsw-alias-label-tertiary);font:var(--dsw-font-xs-13);margin:0;padding:18px 14px}@media (width<=760px){.Vwl9hG_details{z-index:5;border-left-color:var(--dsw-alias-border-l3);width:min(92%,420px);max-width:92%;position:absolute;top:0;bottom:0;right:0;box-shadow:-12px 0 32px #00000024}}.Vwl9hG_toolUpdatePayload{white-space:pre;overflow-x:auto}";
 		const tagId$3 = "@deepseek-ai/dsh-client-ui-trajectory/TrajectoryTable.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId$3) + "]") === null) {
 			const tag = document.createElement("style");
@@ -5144,167 +3825,167 @@ window.__ModuleLoader__.load({
 			document.head.appendChild(tag);
 		}
 		var TrajectoryTable_module_css_default = {
-			"arrow": "iU2fdq_arrow",
-			"assistantContent": "iU2fdq_assistantContent",
-			"assistantContentRendered": "iU2fdq_assistantContentRendered",
-			"assistantOutput": "iU2fdq_assistantOutput",
-			"assistantToolCallArgs": "iU2fdq_assistantToolCallArgs",
-			"assistantToolCallButton": "iU2fdq_assistantToolCallButton",
-			"assistantToolCallIcon": "iU2fdq_assistantToolCallIcon",
-			"assistantToolCallName": "iU2fdq_assistantToolCallName",
-			"assistantToolCallText": "iU2fdq_assistantToolCallText",
-			"assistantToolCalls": "iU2fdq_assistantToolCalls",
-			"assistantToolCallsPreview": "iU2fdq_assistantToolCallsPreview",
-			"assistantVioletBright": "iU2fdq_assistantVioletBright",
-			"attachmentDisclosure": "iU2fdq_attachmentDisclosure",
-			"attachmentIcon": "iU2fdq_attachmentIcon",
-			"attachmentInfo": "iU2fdq_attachmentInfo",
-			"attachmentMetadata": "iU2fdq_attachmentMetadata",
-			"attachmentName": "iU2fdq_attachmentName",
-			"attachmentRow": "iU2fdq_attachmentRow",
-			"attachments": "iU2fdq_attachments",
-			"attachmentsPreview": "iU2fdq_attachmentsPreview",
-			"close": "iU2fdq_close",
-			"collapsedTurnContent": "iU2fdq_collapsedTurnContent",
-			"collapsedTurnEllipsis": "iU2fdq_collapsedTurnEllipsis",
-			"collapsedTurnText": "iU2fdq_collapsedTurnText",
-			"compacted": "iU2fdq_compacted",
-			"compactedSummary": "iU2fdq_compactedSummary",
-			"content": "iU2fdq_content",
-			"contentColumn": "iU2fdq_contentColumn",
-			"contentText": "iU2fdq_contentText",
-			"contextGreen": "iU2fdq_contextGreen",
-			"detailBody": "iU2fdq_detailBody",
-			"detailBodyProgram": "iU2fdq_detailBodyProgram",
-			"detailBodySummary": "iU2fdq_detailBodySummary",
-			"detailTab": "iU2fdq_detailTab",
-			"detailTabActive": "iU2fdq_detailTabActive",
-			"detailTabs": "iU2fdq_detailTabs",
-			"details": "iU2fdq_details",
-			"detailsHeader": "iU2fdq_detailsHeader",
-			"detailsLocation": "iU2fdq_detailsLocation",
-			"detailsResizeHandle": "iU2fdq_detailsResizeHandle",
-			"detailsTitle": "iU2fdq_detailsTitle",
-			"error": "iU2fdq_error",
-			"errorPayload": "iU2fdq_errorPayload",
-			"event": "iU2fdq_event",
-			"eventColumn": "iU2fdq_eventColumn",
-			"eventHeader": "iU2fdq_eventHeader",
-			"eventInner": "iU2fdq_eventInner",
-			"historyLoadButton": "iU2fdq_historyLoadButton",
-			"historyLoadRow": "iU2fdq_historyLoadRow",
-			"historyLoading": "iU2fdq_historyLoading",
-			"historyLoadingBar": "iU2fdq_historyLoadingBar",
-			"inlineResult": "iU2fdq_inlineResult",
-			"inlineResultText": "iU2fdq_inlineResultText",
-			"jsonPayload": "iU2fdq_jsonPayload",
-			"jsonPreview": "iU2fdq_jsonPreview",
-			"kindSlot": "iU2fdq_kindSlot",
-			"kindTag": "iU2fdq_kindTag",
-			"kindTagIcon": "iU2fdq_kindTagIcon",
-			"kindTagLabel": "iU2fdq_kindTagLabel",
-			"markdownPayload": "iU2fdq_markdownPayload",
-			"markdownPreview": "iU2fdq_markdownPreview",
-			"message": "iU2fdq_message",
-			"messageImages": "iU2fdq_messageImages",
-			"noOutputText": "iU2fdq_noOutputText",
-			"noPayload": "iU2fdq_noPayload",
-			"overview": "iU2fdq_overview",
-			"overviewHeading": "iU2fdq_overviewHeading",
-			"overviewHierarchyJumpIconTight": "iU2fdq_overviewHierarchyJumpIconTight",
-			"overviewHierarchyNavLink": "iU2fdq_overviewHierarchyNavLink",
-			"overviewParentLinks": "iU2fdq_overviewParentLinks",
-			"overviewPreview": "iU2fdq_overviewPreview",
-			"overviewSection": "iU2fdq_overviewSection",
-			"overviewSections": "iU2fdq_overviewSections",
-			"overviewTitle": "iU2fdq_overviewTitle",
-			"overviewTitleIcon": "iU2fdq_overviewTitleIcon",
-			"payload": "iU2fdq_payload",
-			"payloadPreview": "iU2fdq_payloadPreview",
-			"programAction": "iU2fdq_programAction",
-			"programActions": "iU2fdq_programActions",
-			"programContent": "iU2fdq_programContent",
-			"programDescription": "iU2fdq_programDescription",
-			"programError": "iU2fdq_programError",
-			"programIcon": "iU2fdq_programIcon",
-			"programLanguage": "iU2fdq_programLanguage",
-			"programOutput": "iU2fdq_programOutput",
-			"programPanel": "iU2fdq_programPanel",
-			"programSource": "iU2fdq_programSource",
-			"programSummary": "iU2fdq_programSummary",
-			"promptDiff": "iU2fdq_promptDiff",
-			"promptDiffLineadded": "iU2fdq_promptDiffLineadded",
-			"promptDiffLinecontext": "iU2fdq_promptDiffLinecontext",
-			"promptDiffLinemeta": "iU2fdq_promptDiffLinemeta",
-			"promptDiffLineremoved": "iU2fdq_promptDiffLineremoved",
-			"promptDiffSection": "iU2fdq_promptDiffSection",
-			"promptDiffSections": "iU2fdq_promptDiffSections",
-			"promptDiffTitle": "iU2fdq_promptDiffTitle",
-			"requestBoundaryControl": "iU2fdq_requestBoundaryControl",
-			"requestBoundaryControlActive": "iU2fdq_requestBoundaryControlActive",
-			"requestDetailsDot": "iU2fdq_requestDetailsDot",
-			"requestDetailsName": "iU2fdq_requestDetailsName",
-			"requestTokenDetail": "iU2fdq_requestTokenDetail",
-			"resultBlockText": "iU2fdq_resultBlockText",
-			"resultBlocks": "iU2fdq_resultBlocks",
-			"resultBlocksPreview": "iU2fdq_resultBlocksPreview",
-			"resultPreview": "iU2fdq_resultPreview",
-			"resultRequest": "iU2fdq_resultRequest",
-			"schema": "iU2fdq_schema",
-			"schemaDescription": "iU2fdq_schemaDescription",
-			"schemaIntro": "iU2fdq_schemaIntro",
-			"schemaName": "iU2fdq_schemaName",
-			"schemaParameters": "iU2fdq_schemaParameters",
-			"schemaParametersTitle": "iU2fdq_schemaParametersTitle",
-			"schemaPreview": "iU2fdq_schemaPreview",
-			"schemaTree": "iU2fdq_schemaTree",
-			"selectionRail": "iU2fdq_selectionRail",
-			"sourceBlock": "iU2fdq_sourceBlock",
-			"sourceBlockContent": "iU2fdq_sourceBlockContent",
-			"sourceBlockHeader": "iU2fdq_sourceBlockHeader",
-			"sourceBlockJumpIcon": "iU2fdq_sourceBlockJumpIcon",
-			"sourceBlockJumpTarget": "iU2fdq_sourceBlockJumpTarget",
-			"sourceBlockLabel": "iU2fdq_sourceBlockLabel",
-			"sourceBlocks": "iU2fdq_sourceBlocks",
-			"split": "iU2fdq_split",
-			"subtoolAmber": "iU2fdq_subtoolAmber",
-			"summaryScrollRegion": "iU2fdq_summaryScrollRegion",
-			"systemNeutral": "iU2fdq_systemNeutral",
-			"systemPrompt": "iU2fdq_systemPrompt",
-			"table": "iU2fdq_table",
-			"tablePane": "iU2fdq_tablePane",
-			"thinkingChevron": "iU2fdq_thinkingChevron",
-			"thinkingQuote": "iU2fdq_thinkingQuote",
-			"thinkingQuoteOnlyPreview": "iU2fdq_thinkingQuoteOnlyPreview",
-			"thinkingToggle": "iU2fdq_thinkingToggle",
-			"timestampToggle": "iU2fdq_timestampToggle",
-			"toolAmber": "iU2fdq_toolAmber",
-			"toolCallNameTypeface": "iU2fdq_toolCallNameTypeface",
-			"toolCallOnly": "iU2fdq_toolCallOnly",
-			"toolCallPayload": "iU2fdq_toolCallPayload",
-			"toolCatalog": "iU2fdq_toolCatalog",
-			"toolCatalogChevron": "iU2fdq_toolCatalogChevron",
-			"toolCatalogDefinition": "iU2fdq_toolCatalogDefinition",
-			"toolCatalogDescription": "iU2fdq_toolCatalogDescription",
-			"toolCatalogFullDescription": "iU2fdq_toolCatalogFullDescription",
-			"toolCatalogIcon": "iU2fdq_toolCatalogIcon",
-			"toolCatalogItem": "iU2fdq_toolCatalogItem",
-			"toolCatalogName": "iU2fdq_toolCatalogName",
-			"toolCatalogSummary": "iU2fdq_toolCatalogSummary",
-			"toolCatalogTree": "iU2fdq_toolCatalogTree",
-			"toolUpdatePayload": "iU2fdq_toolUpdatePayload",
-			"trajectory-table": "iU2fdq_trajectory-table",
-			"turnLabel": "iU2fdq_turnLabel",
-			"turnLabelActive": "iU2fdq_turnLabelActive",
-			"turnLabelCompact": "iU2fdq_turnLabelCompact",
-			"turnLabelFull": "iU2fdq_turnLabelFull",
-			"turnRail": "iU2fdq_turnRail",
-			"usageGroup": "iU2fdq_usageGroup",
-			"usageHeading": "iU2fdq_usageHeading",
-			"usagePanel": "iU2fdq_usagePanel",
-			"user": "iU2fdq_user",
-			"virtualSpacer": "iU2fdq_virtualSpacer",
-			"visuallyHidden": "iU2fdq_visuallyHidden"
+			"arrow": "Vwl9hG_arrow",
+			"assistantContent": "Vwl9hG_assistantContent",
+			"assistantContentRendered": "Vwl9hG_assistantContentRendered",
+			"assistantOutput": "Vwl9hG_assistantOutput",
+			"assistantToolCallArgs": "Vwl9hG_assistantToolCallArgs",
+			"assistantToolCallButton": "Vwl9hG_assistantToolCallButton",
+			"assistantToolCallIcon": "Vwl9hG_assistantToolCallIcon",
+			"assistantToolCallName": "Vwl9hG_assistantToolCallName",
+			"assistantToolCallText": "Vwl9hG_assistantToolCallText",
+			"assistantToolCalls": "Vwl9hG_assistantToolCalls",
+			"assistantToolCallsPreview": "Vwl9hG_assistantToolCallsPreview",
+			"assistantVioletBright": "Vwl9hG_assistantVioletBright",
+			"attachmentDisclosure": "Vwl9hG_attachmentDisclosure",
+			"attachmentIcon": "Vwl9hG_attachmentIcon",
+			"attachmentInfo": "Vwl9hG_attachmentInfo",
+			"attachmentMetadata": "Vwl9hG_attachmentMetadata",
+			"attachmentName": "Vwl9hG_attachmentName",
+			"attachmentRow": "Vwl9hG_attachmentRow",
+			"attachments": "Vwl9hG_attachments",
+			"attachmentsPreview": "Vwl9hG_attachmentsPreview",
+			"close": "Vwl9hG_close",
+			"collapsedTurnContent": "Vwl9hG_collapsedTurnContent",
+			"collapsedTurnEllipsis": "Vwl9hG_collapsedTurnEllipsis",
+			"collapsedTurnText": "Vwl9hG_collapsedTurnText",
+			"compacted": "Vwl9hG_compacted",
+			"compactedSummary": "Vwl9hG_compactedSummary",
+			"content": "Vwl9hG_content",
+			"contentColumn": "Vwl9hG_contentColumn",
+			"contentText": "Vwl9hG_contentText",
+			"contextGreen": "Vwl9hG_contextGreen",
+			"detailBody": "Vwl9hG_detailBody",
+			"detailBodyProgram": "Vwl9hG_detailBodyProgram",
+			"detailBodySummary": "Vwl9hG_detailBodySummary",
+			"detailTab": "Vwl9hG_detailTab",
+			"detailTabActive": "Vwl9hG_detailTabActive",
+			"detailTabs": "Vwl9hG_detailTabs",
+			"details": "Vwl9hG_details",
+			"detailsHeader": "Vwl9hG_detailsHeader",
+			"detailsLocation": "Vwl9hG_detailsLocation",
+			"detailsResizeHandle": "Vwl9hG_detailsResizeHandle",
+			"detailsTitle": "Vwl9hG_detailsTitle",
+			"error": "Vwl9hG_error",
+			"errorPayload": "Vwl9hG_errorPayload",
+			"event": "Vwl9hG_event",
+			"eventColumn": "Vwl9hG_eventColumn",
+			"eventHeader": "Vwl9hG_eventHeader",
+			"eventInner": "Vwl9hG_eventInner",
+			"historyLoadButton": "Vwl9hG_historyLoadButton",
+			"historyLoadRow": "Vwl9hG_historyLoadRow",
+			"historyLoading": "Vwl9hG_historyLoading",
+			"historyLoadingBar": "Vwl9hG_historyLoadingBar",
+			"inlineResult": "Vwl9hG_inlineResult",
+			"inlineResultText": "Vwl9hG_inlineResultText",
+			"jsonPayload": "Vwl9hG_jsonPayload",
+			"jsonPreview": "Vwl9hG_jsonPreview",
+			"kindSlot": "Vwl9hG_kindSlot",
+			"kindTag": "Vwl9hG_kindTag",
+			"kindTagIcon": "Vwl9hG_kindTagIcon",
+			"kindTagLabel": "Vwl9hG_kindTagLabel",
+			"markdownPayload": "Vwl9hG_markdownPayload",
+			"markdownPreview": "Vwl9hG_markdownPreview",
+			"message": "Vwl9hG_message",
+			"messageImages": "Vwl9hG_messageImages",
+			"noOutputText": "Vwl9hG_noOutputText",
+			"noPayload": "Vwl9hG_noPayload",
+			"overview": "Vwl9hG_overview",
+			"overviewHeading": "Vwl9hG_overviewHeading",
+			"overviewHierarchyJumpIconTight": "Vwl9hG_overviewHierarchyJumpIconTight",
+			"overviewHierarchyNavLink": "Vwl9hG_overviewHierarchyNavLink",
+			"overviewParentLinks": "Vwl9hG_overviewParentLinks",
+			"overviewPreview": "Vwl9hG_overviewPreview",
+			"overviewSection": "Vwl9hG_overviewSection",
+			"overviewSections": "Vwl9hG_overviewSections",
+			"overviewTitle": "Vwl9hG_overviewTitle",
+			"overviewTitleIcon": "Vwl9hG_overviewTitleIcon",
+			"payload": "Vwl9hG_payload",
+			"payloadPreview": "Vwl9hG_payloadPreview",
+			"programAction": "Vwl9hG_programAction",
+			"programActions": "Vwl9hG_programActions",
+			"programContent": "Vwl9hG_programContent",
+			"programDescription": "Vwl9hG_programDescription",
+			"programError": "Vwl9hG_programError",
+			"programIcon": "Vwl9hG_programIcon",
+			"programLanguage": "Vwl9hG_programLanguage",
+			"programOutput": "Vwl9hG_programOutput",
+			"programPanel": "Vwl9hG_programPanel",
+			"programSource": "Vwl9hG_programSource",
+			"programSummary": "Vwl9hG_programSummary",
+			"promptDiff": "Vwl9hG_promptDiff",
+			"promptDiffLineadded": "Vwl9hG_promptDiffLineadded",
+			"promptDiffLinecontext": "Vwl9hG_promptDiffLinecontext",
+			"promptDiffLinemeta": "Vwl9hG_promptDiffLinemeta",
+			"promptDiffLineremoved": "Vwl9hG_promptDiffLineremoved",
+			"promptDiffSection": "Vwl9hG_promptDiffSection",
+			"promptDiffSections": "Vwl9hG_promptDiffSections",
+			"promptDiffTitle": "Vwl9hG_promptDiffTitle",
+			"requestBoundaryControl": "Vwl9hG_requestBoundaryControl",
+			"requestBoundaryControlActive": "Vwl9hG_requestBoundaryControlActive",
+			"requestDetailsDot": "Vwl9hG_requestDetailsDot",
+			"requestDetailsName": "Vwl9hG_requestDetailsName",
+			"requestTokenDetail": "Vwl9hG_requestTokenDetail",
+			"resultBlockText": "Vwl9hG_resultBlockText",
+			"resultBlocks": "Vwl9hG_resultBlocks",
+			"resultBlocksPreview": "Vwl9hG_resultBlocksPreview",
+			"resultPreview": "Vwl9hG_resultPreview",
+			"resultRequest": "Vwl9hG_resultRequest",
+			"schema": "Vwl9hG_schema",
+			"schemaDescription": "Vwl9hG_schemaDescription",
+			"schemaIntro": "Vwl9hG_schemaIntro",
+			"schemaName": "Vwl9hG_schemaName",
+			"schemaParameters": "Vwl9hG_schemaParameters",
+			"schemaParametersTitle": "Vwl9hG_schemaParametersTitle",
+			"schemaPreview": "Vwl9hG_schemaPreview",
+			"schemaTree": "Vwl9hG_schemaTree",
+			"selectionRail": "Vwl9hG_selectionRail",
+			"sourceBlock": "Vwl9hG_sourceBlock",
+			"sourceBlockContent": "Vwl9hG_sourceBlockContent",
+			"sourceBlockHeader": "Vwl9hG_sourceBlockHeader",
+			"sourceBlockJumpIcon": "Vwl9hG_sourceBlockJumpIcon",
+			"sourceBlockJumpTarget": "Vwl9hG_sourceBlockJumpTarget",
+			"sourceBlockLabel": "Vwl9hG_sourceBlockLabel",
+			"sourceBlocks": "Vwl9hG_sourceBlocks",
+			"split": "Vwl9hG_split",
+			"subtoolAmber": "Vwl9hG_subtoolAmber",
+			"summaryScrollRegion": "Vwl9hG_summaryScrollRegion",
+			"systemNeutral": "Vwl9hG_systemNeutral",
+			"systemPrompt": "Vwl9hG_systemPrompt",
+			"table": "Vwl9hG_table",
+			"tablePane": "Vwl9hG_tablePane",
+			"thinkingChevron": "Vwl9hG_thinkingChevron",
+			"thinkingQuote": "Vwl9hG_thinkingQuote",
+			"thinkingQuoteOnlyPreview": "Vwl9hG_thinkingQuoteOnlyPreview",
+			"thinkingToggle": "Vwl9hG_thinkingToggle",
+			"timestampToggle": "Vwl9hG_timestampToggle",
+			"toolAmber": "Vwl9hG_toolAmber",
+			"toolCallNameTypeface": "Vwl9hG_toolCallNameTypeface",
+			"toolCallOnly": "Vwl9hG_toolCallOnly",
+			"toolCallPayload": "Vwl9hG_toolCallPayload",
+			"toolCatalog": "Vwl9hG_toolCatalog",
+			"toolCatalogChevron": "Vwl9hG_toolCatalogChevron",
+			"toolCatalogDefinition": "Vwl9hG_toolCatalogDefinition",
+			"toolCatalogDescription": "Vwl9hG_toolCatalogDescription",
+			"toolCatalogFullDescription": "Vwl9hG_toolCatalogFullDescription",
+			"toolCatalogIcon": "Vwl9hG_toolCatalogIcon",
+			"toolCatalogItem": "Vwl9hG_toolCatalogItem",
+			"toolCatalogName": "Vwl9hG_toolCatalogName",
+			"toolCatalogSummary": "Vwl9hG_toolCatalogSummary",
+			"toolCatalogTree": "Vwl9hG_toolCatalogTree",
+			"toolUpdatePayload": "Vwl9hG_toolUpdatePayload",
+			"trajectory-table": "Vwl9hG_trajectory-table",
+			"turnLabel": "Vwl9hG_turnLabel",
+			"turnLabelActive": "Vwl9hG_turnLabelActive",
+			"turnLabelCompact": "Vwl9hG_turnLabelCompact",
+			"turnLabelFull": "Vwl9hG_turnLabelFull",
+			"turnRail": "Vwl9hG_turnRail",
+			"usageGroup": "Vwl9hG_usageGroup",
+			"usageHeading": "Vwl9hG_usageHeading",
+			"usagePanel": "Vwl9hG_usagePanel",
+			"user": "Vwl9hG_user",
+			"virtualSpacer": "Vwl9hG_virtualSpacer",
+			"visuallyHidden": "Vwl9hG_visuallyHidden"
 		};
 		//#endregion
 		//#region lib/types/client/TrajectoryTable.js
@@ -5442,10 +4123,6 @@ window.__ModuleLoader__.load({
 			{
 				id: "overview",
 				labelKey: "tab.summary"
-			},
-			{
-				id: "request-prompt",
-				labelKey: "tab.requestPrompt"
 			},
 			{
 				id: "options",
@@ -5859,249 +4536,6 @@ window.__ModuleLoader__.load({
 				labels: jsonTreeLabels(t),
 				className: TrajectoryTable_module_css_default.jsonPayload
 			});
-		}
-		function TraceTexts({ values, runtime = false, t }) {
-			if (values === void 0) return (0, react_jsx_runtime.jsx)("p", {
-				className: TrajectoryTable_module_css_default.noPayload,
-				children: t("trace.unknown")
-			});
-			if (values.length === 0) return (0, react_jsx_runtime.jsx)("p", {
-				className: TrajectoryTable_module_css_default.noPayload,
-				children: t("trace.empty")
-			});
-			return (0, react_jsx_runtime.jsx)(react_jsx_runtime.Fragment, { children: values.map((value, index) => (0, react_jsx_runtime.jsxs)("div", { children: [(0, react_jsx_runtime.jsx)("p", {
-				className: TrajectoryTable_module_css_default.noPayload,
-				children: t(value.source === "reference" ? "trace.reference" : value.source === "override" ? "trace.override" : "trace.unknown")
-			}), runtime ? (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
-				(0, react_jsx_runtime.jsx)("p", {
-					className: TrajectoryTable_module_css_default.noPayload,
-					children: t("trace.runtimeOmitted")
-				}),
-				value.metadata === void 0 ? (0, react_jsx_runtime.jsx)("p", {
-					className: TrajectoryTable_module_css_default.noPayload,
-					children: t("inspection.valueNotRecorded")
-				}) : (0, react_jsx_runtime.jsxs)("dl", {
-					className: TrajectoryTable_module_css_default.overview,
-					children: [[
-						"productVersion",
-						"harnessVersion",
-						"buildId",
-						"sourceRevision",
-						"rulesRevision",
-						"skillSetSha256"
-					].map((field) => (0, react_jsx_runtime.jsxs)("div", { children: [(0, react_jsx_runtime.jsx)("dt", { children: t(`inspection.${field}`) }), (0, react_jsx_runtime.jsx)("dd", { children: value.metadata?.values[field] ?? t("inspection.valueNotRecorded") })] }, field)), (0, react_jsx_runtime.jsxs)("div", { children: [(0, react_jsx_runtime.jsx)("dt", { children: t("inspection.interfaceVersions") }), (0, react_jsx_runtime.jsx)("dd", { children: value.metadata.toolInterfaceVersionCount === void 0 || value.metadata.toolInterfaceVersionCount === 0 ? t("inspection.valueNotRecorded") : t("inspection.interfaceVersionCount", { count: value.metadata.toolInterfaceVersionCount }) })] })]
-				}),
-				value.metadata?.fieldsOmitted === true && (0, react_jsx_runtime.jsx)("p", {
-					className: TrajectoryTable_module_css_default.noPayload,
-					children: t("inspection.fieldsOmitted")
-				})
-			] }) : value.text !== void 0 && (value.text === "" ? (0, react_jsx_runtime.jsx)("p", {
-				className: TrajectoryTable_module_css_default.noPayload,
-				children: t("trace.empty")
-			}) : (0, react_jsx_runtime.jsx)("div", {
-				className: TrajectoryTable_module_css_default.markdownPayload,
-				children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.MarkdownText, {
-					text: value.text,
-					labels: markdownLabels(t)
-				})
-			}))] }, index)) });
-		}
-		function RecordedAttempt({ attempt: unboundAttempt, containingSessionId, t, stringWrapping }) {
-			const attempt = projectTrajectoryTrace(unboundAttempt, containingSessionId);
-			const identity = attempt.identity;
-			const association = attempt.ambiguous ? "trace.ambiguous" : attempt.inheritedBoundaryObserved ? "trace.historical" : identity === void 0 || containingSessionId === void 0 || identity.sessionId !== containingSessionId ? "trace.lineageUnknown" : attempt.prefixKnown ? "trace.own" : "trace.prefixUnknown";
-			const dispatch = attempt.dispatch;
-			const input = attempt.input;
-			return (0, react_jsx_runtime.jsxs)("details", {
-				open: true,
-				children: [(0, react_jsx_runtime.jsx)("summary", { children: t("trace.attempt", { seq: attempt.seq }) }), attempt.status !== "recorded" ? (0, react_jsx_runtime.jsx)("p", {
-					className: TrajectoryTable_module_css_default.noPayload,
-					children: t(attempt.status === "missing" ? "trace.missing" : "trace.unknown")
-				}) : (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
-					(0, react_jsx_runtime.jsx)("p", {
-						className: TrajectoryTable_module_css_default.noPayload,
-						children: t(association)
-					}),
-					identity !== void 0 && (0, react_jsx_runtime.jsx)("p", {
-						className: TrajectoryTable_module_css_default.noPayload,
-						children: t("trace.identity", {
-							turn: identity.turn,
-							step: identity.step,
-							prefix: identity.canonicalPrefixLength
-						})
-					}),
-					(0, react_jsx_runtime.jsxs)("dl", {
-						className: TrajectoryTable_module_css_default.overview,
-						children: [(0, react_jsx_runtime.jsxs)("div", { children: [(0, react_jsx_runtime.jsx)("dt", { children: t("trace.dispatch") }), (0, react_jsx_runtime.jsx)("dd", { children: dispatch === void 0 ? t("inspection.valueNotRecorded") : t("trace.stageRecorded", {
-							time: dispatch.time,
-							provider: dispatch.provider ?? t("trace.omitted"),
-							model: dispatch.model ?? t("trace.omitted")
-						}) })] }), (0, react_jsx_runtime.jsxs)("div", { children: [(0, react_jsx_runtime.jsx)("dt", { children: t("trace.input") }), (0, react_jsx_runtime.jsx)("dd", { children: input === void 0 ? t("inspection.valueNotRecorded") : t("trace.stageRecorded", {
-							time: input.time,
-							provider: input.provider ?? t("trace.omitted"),
-							model: input.model ?? t("trace.omitted")
-						}) })] })]
-					}),
-					input !== void 0 && (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
-						(0, react_jsx_runtime.jsx)("h3", { children: t("trace.inputSystem") }),
-						(0, react_jsx_runtime.jsx)(TraceTexts, {
-							values: input.system,
-							t
-						}),
-						(0, react_jsx_runtime.jsx)("h3", { children: t("trace.inputRuntime") }),
-						(0, react_jsx_runtime.jsx)(TraceTexts, {
-							values: input.runtimeContext,
-							runtime: true,
-							t
-						}),
-						(0, react_jsx_runtime.jsx)("h3", { children: t("trace.inputTools") }),
-						input.tools === void 0 ? (0, react_jsx_runtime.jsx)("p", {
-							className: TrajectoryTable_module_css_default.noPayload,
-							children: t("trace.unknown")
-						}) : (0, react_jsx_runtime.jsx)(ToolCatalog, {
-							tools: input.tools,
-							stringWrapping,
-							t
-						})
-					] }),
-					attempt.transports === void 0 ? (0, react_jsx_runtime.jsx)("p", {
-						className: TrajectoryTable_module_css_default.noPayload,
-						children: t("trace.unknown")
-					}) : attempt.transports.length === 0 ? (0, react_jsx_runtime.jsx)("p", {
-						className: TrajectoryTable_module_css_default.noPayload,
-						children: t("trace.transportMissing")
-					}) : attempt.transports.map((call) => (0, react_jsx_runtime.jsxs)("section", { children: [
-						(0, react_jsx_runtime.jsx)("h3", { children: t("trace.transport", { ordinal: call.ordinal }) }),
-						(0, react_jsx_runtime.jsx)("p", {
-							className: TrajectoryTable_module_css_default.noPayload,
-							children: call.stage === void 0 ? t("trace.unknown") : t("trace.callRecorded", {
-								kind: call.stage.kind,
-								time: call.stage.time,
-								model: call.stage.model ?? t("trace.omitted")
-							})
-						}),
-						call.stage !== void 0 && (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
-							(0, react_jsx_runtime.jsx)("h3", { children: t("trace.wireSystem") }),
-							(0, react_jsx_runtime.jsx)(TraceTexts, {
-								values: call.system,
-								t
-							}),
-							(0, react_jsx_runtime.jsx)("h3", { children: t("trace.wireRuntime") }),
-							(0, react_jsx_runtime.jsx)("p", {
-								className: TrajectoryTable_module_css_default.noPayload,
-								children: t("trace.boundsUnverified")
-							}),
-							call.runtimeMatches === void 0 ? (0, react_jsx_runtime.jsx)("p", {
-								className: TrajectoryTable_module_css_default.noPayload,
-								children: t("trace.unknown")
-							}) : call.runtimeMatches.map((match, index) => (0, react_jsx_runtime.jsx)("p", {
-								className: TrajectoryTable_module_css_default.noPayload,
-								children: match.inputIndex === void 0 ? t("trace.unknown") : t("trace.match", {
-									index: match.inputIndex,
-									indexes: match.messageIndexes === void 0 ? t("trace.unknown") : match.messageIndexes.length === 0 ? t("trace.noMatch") : match.messageIndexes.join(", ")
-								})
-							}, index)),
-							(0, react_jsx_runtime.jsx)("h3", { children: t("trace.wireTools") }),
-							(0, react_jsx_runtime.jsx)("p", {
-								className: TrajectoryTable_module_css_default.noPayload,
-								children: call.toolNames === void 0 ? t("trace.unknown") : call.toolNames.length === 0 ? t("trace.empty") : call.toolNames.join(", ")
-							}),
-							(0, react_jsx_runtime.jsx)("h3", { children: t("trace.response") }),
-							(0, react_jsx_runtime.jsx)("p", {
-								className: TrajectoryTable_module_css_default.noPayload,
-								children: call.response !== void 0 ? t("trace.responseRecorded", {
-									time: call.response.time,
-									status: call.response.status,
-									ok: String(call.response.ok)
-								}) : call.responseUnknown ? t("trace.unknown") : t("inspection.valueNotRecorded")
-							})
-						] })
-					] }, call.ordinal))
-				] })]
-			});
-		}
-		function RequestPromptInspection({ inspection, latest, containingSessionId, t, stringWrapping }) {
-			const runtime = inspection?.runtimeContext;
-			const metadata = runtime?.status === "recorded" ? runtime.deploymentMetadata : void 0;
-			const system = inspection?.assemblySystem;
-			return (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
-				inspection?.attempts !== void 0 && (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
-					(0, react_jsx_runtime.jsx)("h3", { children: t("trace.title") }),
-					(0, react_jsx_runtime.jsx)("p", {
-						className: TrajectoryTable_module_css_default.noPayload,
-						children: t("trace.limits")
-					}),
-					inspection.attempts.map((attempt) => (0, react_jsx_runtime.jsx)(RecordedAttempt, {
-						attempt,
-						containingSessionId,
-						t,
-						stringWrapping
-					}, attempt.seq))
-				] }),
-				inspection !== void 0 && (0, react_jsx_runtime.jsx)("p", {
-					className: TrajectoryTable_module_css_default.noPayload,
-					children: t("inspection.assemblyUnconfirmed", { seq: inspection.seq })
-				}),
-				(0, react_jsx_runtime.jsxs)("dl", {
-					className: TrajectoryTable_module_css_default.overview,
-					children: [
-						(0, react_jsx_runtime.jsxs)("div", { children: [(0, react_jsx_runtime.jsx)("dt", { children: t(latest ? "inspection.latestRequest" : "inspection.request") }), (0, react_jsx_runtime.jsx)("dd", { children: t(inspection?.attempts?.some((attempt) => attempt.status === "recorded") ? "trace.localStages" : "inspection.sentNotRecorded") })] }),
-						(0, react_jsx_runtime.jsxs)("div", { children: [(0, react_jsx_runtime.jsx)("dt", { children: t("inspection.evidence") }), (0, react_jsx_runtime.jsx)("dd", { children: t(inspection === void 0 ? "source.notRecorded" : inspection.evidence === "output-recorded" ? "inspection.outputRecorded" : "inspection.settledNoOutput") })] }),
-						(0, react_jsx_runtime.jsxs)("div", { children: [(0, react_jsx_runtime.jsx)("dt", { children: t("inspection.runtime") }), (0, react_jsx_runtime.jsx)("dd", { children: runtime?.status === "recorded" ? t("inspection.runtimeRecorded", {
-							seq: runtime.seq,
-							count: runtime.sectionCount
-						}) : runtime?.status === "empty" ? t("inspection.runtimeEmpty", { seq: runtime.seq }) : t("source.notRecorded") })] }),
-						(0, react_jsx_runtime.jsxs)("div", { children: [(0, react_jsx_runtime.jsx)("dt", { children: t("inspection.deployment") }), (0, react_jsx_runtime.jsx)("dd", { children: t(metadata !== void 0 ? "inspection.deploymentKnown" : runtime?.status === "recorded" && runtime.deploymentSectionPresent ? "inspection.deploymentPresent" : "source.notRecorded") })] })
-					]
-				}),
-				metadata !== void 0 && (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsxs)("dl", {
-					className: TrajectoryTable_module_css_default.overview,
-					children: [[
-						"productVersion",
-						"harnessVersion",
-						"buildId",
-						"sourceRevision",
-						"rulesRevision",
-						"skillSetSha256"
-					].map((field) => (0, react_jsx_runtime.jsxs)("div", { children: [(0, react_jsx_runtime.jsx)("dt", { children: t(`inspection.${field}`) }), (0, react_jsx_runtime.jsx)("dd", { children: metadata.values[field] === void 0 || metadata.values[field] === "NOT_RECORDED" ? t("inspection.valueNotRecorded") : metadata.values[field] === "UNAVAILABLE" ? t("inspection.valueUnavailable") : metadata.values[field] })] }, field)), (0, react_jsx_runtime.jsxs)("div", { children: [(0, react_jsx_runtime.jsx)("dt", { children: t("inspection.interfaceVersions") }), (0, react_jsx_runtime.jsx)("dd", { children: metadata.toolInterfaceVersionCount === void 0 || metadata.toolInterfaceVersionCount === 0 ? t("inspection.valueNotRecorded") : t("inspection.interfaceVersionCount", { count: metadata.toolInterfaceVersionCount }) })] })]
-				}), metadata.fieldsOmitted && (0, react_jsx_runtime.jsx)("p", {
-					className: TrajectoryTable_module_css_default.noPayload,
-					children: t("inspection.fieldsOmitted")
-				})] }),
-				(0, react_jsx_runtime.jsx)("p", {
-					className: TrajectoryTable_module_css_default.noPayload,
-					children: t("inspection.wireUnavailable")
-				}),
-				inspection !== void 0 && (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
-					(0, react_jsx_runtime.jsx)("h3", { children: t("tab.systemPrompt") }),
-					system === void 0 ? (0, react_jsx_runtime.jsx)("p", {
-						className: TrajectoryTable_module_css_default.noPayload,
-						children: t("source.notRecorded")
-					}) : system === "" ? (0, react_jsx_runtime.jsx)("p", {
-						className: TrajectoryTable_module_css_default.noPayload,
-						children: t("record.systemPromptMissing")
-					}) : (0, react_jsx_runtime.jsx)("div", {
-						className: `${TrajectoryTable_module_css_default.markdownPayload} ${TrajectoryTable_module_css_default.systemPrompt}`,
-						children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.MarkdownText, {
-							text: system,
-							labels: markdownLabels(t)
-						})
-					}),
-					(0, react_jsx_runtime.jsx)("h3", { children: t("tab.tools") }),
-					(0, react_jsx_runtime.jsx)("p", {
-						className: TrajectoryTable_module_css_default.noPayload,
-						children: t("inspection.canonicalTools")
-					}),
-					inspection.assemblyPrompt === void 0 ? (0, react_jsx_runtime.jsx)("p", {
-						className: TrajectoryTable_module_css_default.noPayload,
-						children: t("source.notRecorded")
-					}) : (0, react_jsx_runtime.jsx)(ToolCatalog, {
-						tools: inspection.assemblyPrompt.tools,
-						stringWrapping,
-						t
-					})
-				] })
-			] });
 		}
 		function isMarkdownRecord(record) {
 			return record.cell.kind === "user" || record.cell.kind === "context" || record.cell.kind === "message";
@@ -7021,7 +5455,7 @@ window.__ModuleLoader__.load({
 		* @param props - Grouped trajectory data and whole-ledger fold state.
 		* @returns The ledger and an optional local record inspector.
 		*/
-		function TrajectoryTable({ containingSessionId, t, stringWrapping, renderImages, requestNumbers: sessionRequestNumbers, turns, streamingCells = [], timelineFocusIndexes = null, searchMatchIndexes = null, onSelectedIndexChange, onRecordSelect, recordSelection = null, recordFocus = null, historyLoading = false, olderHistoryLoading = false, historyStartSeq, hasOlderRecords = false, onLoadOlder, onClearSelection, collapsedTurns, onToggleTurn, collapsedAssistants, onToggleAssistant, inspectCallId = null, onInspectApplied }) {
+		function TrajectoryTable({ t, stringWrapping, renderImages, requestNumbers: sessionRequestNumbers, turns, streamingCells = [], timelineFocusIndexes = null, searchMatchIndexes = null, onSelectedIndexChange, onRecordSelect, recordSelection = null, recordFocus = null, historyLoading = false, olderHistoryLoading = false, historyStartSeq, hasOlderRecords = false, onLoadOlder, onClearSelection, collapsedTurns, onToggleTurn, collapsedAssistants, onToggleAssistant, inspectCallId = null, onInspectApplied }) {
 			const [selectedRecordId, setSelectedRecordId] = (0, react.useState)(null);
 			const [selectedRequest, setSelectedRequest] = (0, react.useState)(null);
 			const [activeTab, setActiveTab] = (0, react.useState)("overview");
@@ -7851,13 +6285,6 @@ window.__ModuleLoader__.load({
 									stringWrapping,
 									t
 								}),
-								selectedRequestInfo !== void 0 && activeTab === "request-prompt" && (0, react_jsx_runtime.jsx)(RequestPromptInspection, {
-									containingSessionId,
-									inspection: selectedRequestInfo.inspection,
-									latest: selectedRequestInfo === sessionRequestNumbers?.at(-1),
-									t,
-									stringWrapping
-								}),
 								selectedRequestInfo !== void 0 && activeTab === "usage" && (0, react_jsx_runtime.jsx)(RequestUsagePanel, {
 									usage: selectedRequestUsage,
 									cumulative: selectedRequestCumulativeUsage,
@@ -8148,7 +6575,7 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region \0dsh-css:packages/client/ui-trajectory/src/client/TrajectoryToolbar.module.css.mjs
-		const css$2 = ".woXoLW_root{z-index:4;box-sizing:border-box;width:100%;height:var(--dsh-trajectory-toolbar-height);border-bottom:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);position:sticky;top:0}.woXoLW_inner{box-sizing:border-box;align-items:center;gap:8px;width:100%;height:100%;padding:0 6px;display:flex}.woXoLW_actions{flex:none;align-items:center;gap:2px;display:flex}.woXoLW_toggle{border-radius:var(--dsw-radius-sm);height:20px;color:var(--dsw-alias-label-tertiary);cursor:pointer;font:var(--dsw-font-xxs-12);background:0 0;border:0;flex:none;align-items:center;gap:4px;padding:0 7px;display:inline-flex}.woXoLW_toggle:hover,.woXoLW_toggle[aria-pressed=true]{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-hover)}.woXoLW_toggle:focus-visible{outline:1px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px}.woXoLW_toggleIcon{stroke:currentColor;stroke-width:1.25px;stroke-linecap:round;stroke-linejoin:round;flex:none;width:12px;height:12px}.woXoLW_control{box-sizing:border-box;width:88px;height:20px;color:var(--dsw-alias-label-tertiary);cursor:pointer;font:var(--dsw-font-xxs-12);background:0 0;border:0;border-radius:0;flex:none;justify-content:center;align-items:center;gap:4px;padding:0 5px;display:inline-flex}.woXoLW_control[hidden]{display:none}.woXoLW_control:hover:not(:disabled),.woXoLW_control[aria-checked=true],.woXoLW_control[aria-pressed=true]{color:var(--dsw-alias-label-primary)}.woXoLW_control:focus-visible{outline:1px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px}.woXoLW_control:disabled{color:var(--dsw-alias-label-dimmed);cursor:not-allowed}.woXoLW_controlTrack{background:var(--dsw-alias-border-l2);width:20px;height:10px;transition:background-color .12s var(--ds-ease-in-out);border-radius:5px;flex:none;display:inline-block;position:relative}.woXoLW_controlThumb{corner-shape:round;background:var(--dsw-alias-bg-layer-1);width:6px;height:6px;transition:transform .12s var(--ds-ease-in-out);border-radius:50%;position:absolute;top:2px;left:2px}.woXoLW_controlTrack[data-on=true]{background:var(--dsw-alias-state-business-primary)}.woXoLW_controlTrack[data-on=true] .woXoLW_controlThumb{transform:translate(10px)}.woXoLW_action{border-radius:var(--dsw-radius-sm);height:20px;color:var(--dsw-alias-label-tertiary);cursor:pointer;font:var(--dsw-font-xxs-12);background:0 0;border:0;flex:none;align-items:center;gap:4px;padding:0 5px;display:inline-flex}.woXoLW_action:hover{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-hover)}.woXoLW_action:focus-visible{outline:1px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px}.woXoLW_actionIcon{color:var(--dsw-alias-label-tertiary);font:14px/14px var(--ds-font-family-code)}.woXoLW_search{border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-sm);min-width:84px;height:22px;color:var(--dsw-alias-label-caption);background:var(--dsw-alias-bg-layer-2);flex:0 164px;align-items:center;gap:4px;margin-left:auto;padding:0 6px;display:flex}.woXoLW_search:hover{border-color:var(--dsw-alias-label-caption)}.woXoLW_search:focus-within{border-color:var(--dsw-alias-state-business-primary);background:var(--dsw-alias-bg-layer-1)}.woXoLW_searchIcon{flex:none}.woXoLW_searchInput{width:100%;min-width:0;color:var(--dsw-alias-label-primary);font:var(--dsw-font-xxs-12);background:0 0;border:0;outline:0;padding:0}.woXoLW_searchInput::placeholder{color:var(--dsw-alias-label-caption)}.woXoLW_searchInput::-webkit-search-cancel-button{cursor:pointer;width:12px;height:12px}";
+		const css$2 = ".N21KDG_root{z-index:4;box-sizing:border-box;width:100%;height:var(--dsh-trajectory-toolbar-height);border-bottom:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);position:sticky;top:0}.N21KDG_inner{box-sizing:border-box;align-items:center;gap:8px;width:100%;height:100%;padding:0 6px;display:flex}.N21KDG_actions{flex:none;align-items:center;gap:2px;display:flex}.N21KDG_toggle{border-radius:var(--dsw-radius-sm);height:20px;color:var(--dsw-alias-label-tertiary);cursor:pointer;font:var(--dsw-font-xxs-12);background:0 0;border:0;flex:none;align-items:center;gap:4px;padding:0 7px;display:inline-flex}.N21KDG_toggle:hover,.N21KDG_toggle[aria-pressed=true]{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-hover)}.N21KDG_toggle:focus-visible{outline:1px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px}.N21KDG_toggleIcon{stroke:currentColor;stroke-width:1.25px;stroke-linecap:round;stroke-linejoin:round;flex:none;width:12px;height:12px}.N21KDG_control{box-sizing:border-box;width:88px;height:20px;color:var(--dsw-alias-label-tertiary);cursor:pointer;font:var(--dsw-font-xxs-12);background:0 0;border:0;border-radius:0;flex:none;justify-content:center;align-items:center;gap:4px;padding:0 5px;display:inline-flex}.N21KDG_control[hidden]{display:none}.N21KDG_control:hover:not(:disabled),.N21KDG_control[aria-checked=true],.N21KDG_control[aria-pressed=true]{color:var(--dsw-alias-label-primary)}.N21KDG_control:focus-visible{outline:1px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px}.N21KDG_control:disabled{color:var(--dsw-alias-label-dimmed);cursor:not-allowed}.N21KDG_controlTrack{background:var(--dsw-alias-border-l2);width:20px;height:10px;transition:background-color .12s var(--ds-ease-in-out);border-radius:5px;flex:none;display:inline-block;position:relative}.N21KDG_controlThumb{corner-shape:round;background:var(--dsw-alias-bg-layer-1);width:6px;height:6px;transition:transform .12s var(--ds-ease-in-out);border-radius:50%;position:absolute;top:2px;left:2px}.N21KDG_controlTrack[data-on=true]{background:var(--dsw-alias-state-business-primary)}.N21KDG_controlTrack[data-on=true] .N21KDG_controlThumb{transform:translate(10px)}.N21KDG_action{border-radius:var(--dsw-radius-sm);height:20px;color:var(--dsw-alias-label-tertiary);cursor:pointer;font:var(--dsw-font-xxs-12);background:0 0;border:0;flex:none;align-items:center;gap:4px;padding:0 5px;display:inline-flex}.N21KDG_action:hover{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-hover)}.N21KDG_action:focus-visible{outline:1px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px}.N21KDG_actionIcon{color:var(--dsw-alias-label-tertiary);font:14px/14px var(--ds-font-family-code)}.N21KDG_search{border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-sm);min-width:84px;height:22px;color:var(--dsw-alias-label-caption);background:var(--dsw-alias-bg-layer-2);flex:0 164px;align-items:center;gap:4px;margin-left:auto;padding:0 6px;display:flex}.N21KDG_search:hover{border-color:var(--dsw-alias-label-caption)}.N21KDG_search:focus-within{border-color:var(--dsw-alias-state-business-primary);background:var(--dsw-alias-bg-layer-1)}.N21KDG_searchIcon{flex:none}.N21KDG_searchInput{width:100%;min-width:0;color:var(--dsw-alias-label-primary);font:var(--dsw-font-xxs-12);background:0 0;border:0;outline:0;padding:0}.N21KDG_searchInput::placeholder{color:var(--dsw-alias-label-caption)}.N21KDG_searchInput::-webkit-search-cancel-button{cursor:pointer;width:12px;height:12px}";
 		const tagId$2 = "@deepseek-ai/dsh-client-ui-trajectory/TrajectoryToolbar.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId$2) + "]") === null) {
 			const tag = document.createElement("style");
@@ -8158,19 +6585,19 @@ window.__ModuleLoader__.load({
 			document.head.appendChild(tag);
 		}
 		var TrajectoryToolbar_module_css_default = {
-			"action": "woXoLW_action",
-			"actionIcon": "woXoLW_actionIcon",
-			"actions": "woXoLW_actions",
-			"control": "woXoLW_control",
-			"controlThumb": "woXoLW_controlThumb",
-			"controlTrack": "woXoLW_controlTrack",
-			"inner": "woXoLW_inner",
-			"root": "woXoLW_root",
-			"search": "woXoLW_search",
-			"searchIcon": "woXoLW_searchIcon",
-			"searchInput": "woXoLW_searchInput",
-			"toggle": "woXoLW_toggle",
-			"toggleIcon": "woXoLW_toggleIcon"
+			"action": "N21KDG_action",
+			"actionIcon": "N21KDG_actionIcon",
+			"actions": "N21KDG_actions",
+			"control": "N21KDG_control",
+			"controlThumb": "N21KDG_controlThumb",
+			"controlTrack": "N21KDG_controlTrack",
+			"inner": "N21KDG_inner",
+			"root": "N21KDG_root",
+			"search": "N21KDG_search",
+			"searchIcon": "N21KDG_searchIcon",
+			"searchInput": "N21KDG_searchInput",
+			"toggle": "N21KDG_toggle",
+			"toggleIcon": "N21KDG_toggleIcon"
 		};
 		//#endregion
 		//#region lib/types/client/TrajectoryToolbar.js
@@ -8401,7 +6828,7 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region \0dsh-css:packages/client/ui-trajectory/src/client/TrajectoryTimeline.module.css.mjs
-		const css$1 = ".PKCobW_root{z-index:1;isolation:isolate;border-bottom:.5px solid var(--dsw-alias-border-l2);user-select:none;flex:none;position:relative}.PKCobW_root [role=tooltip]{font:var(--dsw-font-xxxs-11)}.PKCobW_plot{background:var(--dsw-alias-bg-layer-2);grid-template-columns:44px minmax(0,1fr);height:50px;display:grid;overflow:hidden}.PKCobW_labels{border-right:.5px solid var(--dsw-alias-border-l1);color:var(--dsw-alias-label-caption);font:var(--dsw-font-xs-13);font-size:10px;line-height:1;position:relative}.PKCobW_labels span{text-align:right;justify-content:flex-end;align-items:center;height:8px;display:flex;position:absolute;right:3px}.PKCobW_labels span:first-child{top:7px}.PKCobW_labels span:nth-child(2){top:21px}.PKCobW_labels span:nth-child(3){top:35px}.PKCobW_track{cursor:crosshair;touch-action:none;position:relative;overflow:hidden}.PKCobW_track[data-panning=true]{cursor:grabbing}.PKCobW_earlierHistory{z-index:5;appearance:none;box-sizing:border-box;background:linear-gradient(to right, var(--dsw-alias-bg-layer-2) 0, var(--dsw-alias-bg-layer-2) 38%, transparent 100%);width:28px;color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xs-13);opacity:.72;cursor:pointer;border:0;outline:none;justify-content:flex-start;align-items:center;padding-left:3px;line-height:1;display:flex;position:absolute;top:0;bottom:0;left:0}.PKCobW_earlierHistory:hover{opacity:1}.PKCobW_earlierHistory[aria-disabled=true]{cursor:default}.PKCobW_earlierHistory:focus-visible{box-shadow:inset 0 0 0 1px var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary))}.PKCobW_empty{color:var(--dsw-alias-label-caption);font:var(--dsw-font-xs-13);position:absolute;top:50%;left:50%;transform:translate(-50%,-50%)}.PKCobW_track:focus-visible{outline:1px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-1px}.PKCobW_lanes{z-index:2;top:7px;bottom:7px;left:var(--trajectory-domain-left);width:var(--trajectory-domain-width);position:absolute}.PKCobW_turnBoundaries{z-index:3;top:0;bottom:0;left:var(--trajectory-domain-left);width:var(--trajectory-domain-width);pointer-events:none;position:absolute}@media (prefers-reduced-motion:no-preference){.PKCobW_lanes[data-animate-viewport=true],.PKCobW_turnBoundaries[data-animate-viewport=true]{transition:left .18s ease-out}}.PKCobW_turnBoundary{top:0;bottom:0;left:var(--trajectory-turn-left);background:var(--dsw-alias-border-l2);width:.5px;position:absolute}.PKCobW_span{top:calc(var(--trajectory-span-lane) * 14px);left:calc(var(--trajectory-span-left) + var(--trajectory-span-gap));width:max(2px, calc(var(--trajectory-span-width) - var(--trajectory-span-gap) - var(--trajectory-span-gap)));background:var(--dsw-alias-label-secondary);opacity:.78;border-radius:1px;min-width:2px;height:8px;position:absolute}.PKCobW_span[data-timeline-span=user]{background:var(--dsw-alias-state-business-primary)}.PKCobW_span[data-timeline-span=context]{background:color-mix(in srgb, var(--dsw-alias-state-success-primary) 68%, var(--dsw-alias-label-secondary))}.PKCobW_span[data-timeline-span=message]{--trajectory-assistant-decoding-color:color-mix(in srgb, var(--dsw-alias-brand-primary-new-colorprimary-new-color) 60%, var(--dsw-alias-state-error-secondary));--trajectory-assistant-ttft-color:color-mix(in srgb, var(--trajectory-assistant-decoding-color) 54%, var(--dsw-alias-bg-layer-2));background:var(--trajectory-assistant-decoding-color);opacity:1}.PKCobW_span[data-timeline-span=message][data-assistant-timing=true]{background:linear-gradient(to right, var(--trajectory-assistant-ttft-color) 0, var(--trajectory-assistant-ttft-color) var(--trajectory-assistant-ttft), var(--trajectory-assistant-decoding-color) var(--trajectory-assistant-ttft), var(--trajectory-assistant-decoding-color) 100%)}.PKCobW_span[data-timeline-span=tool],.PKCobW_span[data-timeline-span=subtool]{background:var(--dsw-alias-state-warn-label);opacity:1}.PKCobW_span[data-error=true]{background:var(--dsw-alias-state-error-primary)}.PKCobW_span[data-equal-duration=true]{width:8px;min-width:8px}.PKCobW_span[data-selected=false]{opacity:.2}.PKCobW_span[data-hovered=true]:not([data-current=true]){z-index:1;opacity:1;box-shadow:0 0 0 1px var(--dsw-alias-bg-layer-2), 0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-business-primary) 80%, transparent)}.PKCobW_span[data-current=true]{z-index:1;opacity:1;box-shadow:0 0 0 1px var(--dsw-alias-bg-layer-2), 0 0 0 2px var(--dsw-alias-state-business-primary)}.PKCobW_span[data-search-match=false]{opacity:.14}.PKCobW_selection{z-index:1;top:0;bottom:0;left:var(--trajectory-selection-left);width:var(--trajectory-selection-width);background:color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);min-width:1px;box-shadow:-100vw 0 0 100vw color-mix(in srgb, var(--dsw-alias-bg-layer-1) 58%, transparent), 100vw 0 0 100vw color-mix(in srgb, var(--dsw-alias-bg-layer-1) 58%, transparent);pointer-events:none;position:absolute}.PKCobW_selectionEdges{z-index:4;top:0;bottom:0;left:var(--trajectory-selection-left);width:var(--trajectory-selection-width);pointer-events:none;min-width:1px;position:absolute}.PKCobW_hoverLine{z-index:4;top:0;bottom:0;left:clamp(0px, calc(var(--trajectory-hover-left) - 1px), calc(100% - 2px));background:var(--dsw-alias-state-business-primary);pointer-events:none;width:2px;position:absolute}.PKCobW_selectionEdges:before,.PKCobW_selectionEdges:after{background:var(--dsw-alias-state-business-primary);content:\"\";width:3px;position:absolute;top:0;bottom:0}.PKCobW_selectionEdges:before{left:0}.PKCobW_selectionEdges:after{right:0}.PKCobW_selectionEdges[data-dragging=true]:before,.PKCobW_selectionEdges[data-dragging=true]:after{width:2px}.PKCobW_selection[data-dragging=true]{background:color-mix(in srgb, var(--dsw-alias-state-business-primary) 18%, transparent)}";
+		const css$1 = ".c41puW_root{z-index:1;isolation:isolate;border-bottom:.5px solid var(--dsw-alias-border-l2);user-select:none;flex:none;position:relative}.c41puW_root [role=tooltip]{font:var(--dsw-font-xxxs-11)}.c41puW_plot{background:var(--dsw-alias-bg-layer-2);grid-template-columns:44px minmax(0,1fr);height:50px;display:grid;overflow:hidden}.c41puW_labels{border-right:.5px solid var(--dsw-alias-border-l1);color:var(--dsw-alias-label-caption);font:var(--dsw-font-xs-13);font-size:10px;line-height:1;position:relative}.c41puW_labels span{text-align:right;justify-content:flex-end;align-items:center;height:8px;display:flex;position:absolute;right:3px}.c41puW_labels span:first-child{top:7px}.c41puW_labels span:nth-child(2){top:21px}.c41puW_labels span:nth-child(3){top:35px}.c41puW_track{cursor:crosshair;touch-action:none;position:relative;overflow:hidden}.c41puW_track[data-panning=true]{cursor:grabbing}.c41puW_earlierHistory{z-index:5;appearance:none;box-sizing:border-box;background:linear-gradient(to right, var(--dsw-alias-bg-layer-2) 0, var(--dsw-alias-bg-layer-2) 38%, transparent 100%);width:28px;color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xs-13);opacity:.72;cursor:pointer;border:0;outline:none;justify-content:flex-start;align-items:center;padding-left:3px;line-height:1;display:flex;position:absolute;top:0;bottom:0;left:0}.c41puW_earlierHistory:hover{opacity:1}.c41puW_earlierHistory[aria-disabled=true]{cursor:default}.c41puW_earlierHistory:focus-visible{box-shadow:inset 0 0 0 1px var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary))}.c41puW_empty{color:var(--dsw-alias-label-caption);font:var(--dsw-font-xs-13);position:absolute;top:50%;left:50%;transform:translate(-50%,-50%)}.c41puW_track:focus-visible{outline:1px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-1px}.c41puW_lanes{z-index:2;top:7px;bottom:7px;left:var(--trajectory-domain-left);width:var(--trajectory-domain-width);position:absolute}.c41puW_turnBoundaries{z-index:3;top:0;bottom:0;left:var(--trajectory-domain-left);width:var(--trajectory-domain-width);pointer-events:none;position:absolute}@media (prefers-reduced-motion:no-preference){.c41puW_lanes[data-animate-viewport=true],.c41puW_turnBoundaries[data-animate-viewport=true]{transition:left .18s ease-out}}.c41puW_turnBoundary{top:0;bottom:0;left:var(--trajectory-turn-left);background:var(--dsw-alias-border-l2);width:.5px;position:absolute}.c41puW_span{top:calc(var(--trajectory-span-lane) * 14px);left:calc(var(--trajectory-span-left) + var(--trajectory-span-gap));width:max(2px, calc(var(--trajectory-span-width) - var(--trajectory-span-gap) - var(--trajectory-span-gap)));background:var(--dsw-alias-label-secondary);opacity:.78;border-radius:1px;min-width:2px;height:8px;position:absolute}.c41puW_span[data-timeline-span=user]{background:var(--dsw-alias-state-business-primary)}.c41puW_span[data-timeline-span=context]{background:color-mix(in srgb, var(--dsw-alias-state-success-primary) 68%, var(--dsw-alias-label-secondary))}.c41puW_span[data-timeline-span=message]{--trajectory-assistant-decoding-color:color-mix(in srgb, var(--dsw-alias-brand-primary-new-colorprimary-new-color) 60%, var(--dsw-alias-state-error-secondary));--trajectory-assistant-ttft-color:color-mix(in srgb, var(--trajectory-assistant-decoding-color) 54%, var(--dsw-alias-bg-layer-2));background:var(--trajectory-assistant-decoding-color);opacity:1}.c41puW_span[data-timeline-span=message][data-assistant-timing=true]{background:linear-gradient(to right, var(--trajectory-assistant-ttft-color) 0, var(--trajectory-assistant-ttft-color) var(--trajectory-assistant-ttft), var(--trajectory-assistant-decoding-color) var(--trajectory-assistant-ttft), var(--trajectory-assistant-decoding-color) 100%)}.c41puW_span[data-timeline-span=tool],.c41puW_span[data-timeline-span=subtool]{background:var(--dsw-alias-state-warn-label);opacity:1}.c41puW_span[data-error=true]{background:var(--dsw-alias-state-error-primary)}.c41puW_span[data-equal-duration=true]{width:8px;min-width:8px}.c41puW_span[data-selected=false]{opacity:.2}.c41puW_span[data-hovered=true]:not([data-current=true]){z-index:1;opacity:1;box-shadow:0 0 0 1px var(--dsw-alias-bg-layer-2), 0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-business-primary) 80%, transparent)}.c41puW_span[data-current=true]{z-index:1;opacity:1;box-shadow:0 0 0 1px var(--dsw-alias-bg-layer-2), 0 0 0 2px var(--dsw-alias-state-business-primary)}.c41puW_span[data-search-match=false]{opacity:.14}.c41puW_selection{z-index:1;top:0;bottom:0;left:var(--trajectory-selection-left);width:var(--trajectory-selection-width);background:color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);min-width:1px;box-shadow:-100vw 0 0 100vw color-mix(in srgb, var(--dsw-alias-bg-layer-1) 58%, transparent), 100vw 0 0 100vw color-mix(in srgb, var(--dsw-alias-bg-layer-1) 58%, transparent);pointer-events:none;position:absolute}.c41puW_selectionEdges{z-index:4;top:0;bottom:0;left:var(--trajectory-selection-left);width:var(--trajectory-selection-width);pointer-events:none;min-width:1px;position:absolute}.c41puW_hoverLine{z-index:4;top:0;bottom:0;left:clamp(0px, calc(var(--trajectory-hover-left) - 1px), calc(100% - 2px));background:var(--dsw-alias-state-business-primary);pointer-events:none;width:2px;position:absolute}.c41puW_selectionEdges:before,.c41puW_selectionEdges:after{background:var(--dsw-alias-state-business-primary);content:\"\";width:3px;position:absolute;top:0;bottom:0}.c41puW_selectionEdges:before{left:0}.c41puW_selectionEdges:after{right:0}.c41puW_selectionEdges[data-dragging=true]:before,.c41puW_selectionEdges[data-dragging=true]:after{width:2px}.c41puW_selection[data-dragging=true]{background:color-mix(in srgb, var(--dsw-alias-state-business-primary) 18%, transparent)}";
 		const tagId$1 = "@deepseek-ai/dsh-client-ui-trajectory/TrajectoryTimeline.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId$1) + "]") === null) {
 			const tag = document.createElement("style");
@@ -8411,19 +6838,19 @@ window.__ModuleLoader__.load({
 			document.head.appendChild(tag);
 		}
 		var TrajectoryTimeline_module_css_default = {
-			"earlierHistory": "PKCobW_earlierHistory",
-			"empty": "PKCobW_empty",
-			"hoverLine": "PKCobW_hoverLine",
-			"labels": "PKCobW_labels",
-			"lanes": "PKCobW_lanes",
-			"plot": "PKCobW_plot",
-			"root": "PKCobW_root",
-			"selection": "PKCobW_selection",
-			"selectionEdges": "PKCobW_selectionEdges",
-			"span": "PKCobW_span",
-			"track": "PKCobW_track",
-			"turnBoundaries": "PKCobW_turnBoundaries",
-			"turnBoundary": "PKCobW_turnBoundary"
+			"earlierHistory": "c41puW_earlierHistory",
+			"empty": "c41puW_empty",
+			"hoverLine": "c41puW_hoverLine",
+			"labels": "c41puW_labels",
+			"lanes": "c41puW_lanes",
+			"plot": "c41puW_plot",
+			"root": "c41puW_root",
+			"selection": "c41puW_selection",
+			"selectionEdges": "c41puW_selectionEdges",
+			"span": "c41puW_span",
+			"track": "c41puW_track",
+			"turnBoundaries": "c41puW_turnBoundaries",
+			"turnBoundary": "c41puW_turnBoundary"
 		};
 		//#endregion
 		//#region lib/types/client/TrajectoryTimeline.js
@@ -9815,7 +8242,7 @@ window.__ModuleLoader__.load({
 		};
 		//#endregion
 		//#region \0dsh-css:packages/client/ui-trajectory/src/client/views.module.css.mjs
-		const css = ".s4iloG_root{--dsh-trajectory-toolbar-height:32px;box-sizing:border-box;width:100%;height:100%;min-height:0;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1);flex-direction:column;display:flex;overflow:hidden}.s4iloG_ledger{z-index:0;isolation:isolate;--dsh-trajectory-bottom-clearance:calc(var(--dsh-composer-height,152px) + 16px);flex:1;min-width:0;min-height:0;display:flex;position:relative;overflow:hidden}.s4iloG_membership{overflow-wrap:anywhere;flex:0 auto;min-height:0;max-height:30vh;padding:8px 12px;overflow:auto}";
+		const css = "._8EiJwW_root{--dsh-trajectory-toolbar-height:32px;box-sizing:border-box;width:100%;height:100%;min-height:0;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1);flex-direction:column;display:flex;overflow:hidden}._8EiJwW_ledger{z-index:0;isolation:isolate;--dsh-trajectory-bottom-clearance:calc(var(--dsh-composer-height,152px) + 16px);flex:1;min-width:0;min-height:0;display:flex;position:relative;overflow:hidden}";
 		const tagId = "@deepseek-ai/dsh-client-ui-trajectory/views.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId) + "]") === null) {
 			const tag = document.createElement("style");
@@ -9825,47 +8252,9 @@ window.__ModuleLoader__.load({
 			document.head.appendChild(tag);
 		}
 		var views_module_css_default = {
-			"ledger": "s4iloG_ledger",
-			"membership": "s4iloG_membership",
-			"root": "s4iloG_root"
+			"ledger": "_8EiJwW_ledger",
+			"root": "_8EiJwW_root"
 		};
-		//#endregion
-		//#region lib/types/client/MembershipDiagnosticsView.js
-		/** Read-only log observations. Only the separately delivered pending question can offer recovery. */
-		function MembershipDiagnosticsView({ rows, t }) {
-			return (0, react_jsx_runtime.jsxs)("details", { children: [
-				(0, react_jsx_runtime.jsx)("summary", { children: t("membership.title") }),
-				(0, react_jsx_runtime.jsx)("p", { children: t("membership.limits") }),
-				(0, react_jsx_runtime.jsx)("p", { children: t("membership.recoveryLimit") }),
-				!rows?.length ? (0, react_jsx_runtime.jsx)("p", { children: t("trace.missing") }) : rows.map((row) => (0, react_jsx_runtime.jsxs)("details", { children: [(0, react_jsx_runtime.jsxs)("summary", { children: [
-					t(row.kind === "query" ? "membership.query" : "membership.attempt"),
-					" #",
-					row.seq
-				] }), row.status !== "recorded" ? (0, react_jsx_runtime.jsx)("p", { children: t("trace.missing") }) : (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
-					row.attemptSeq === void 0 ? null : (0, react_jsx_runtime.jsxs)("p", { children: [
-						t("membership.attemptSeq"),
-						": ",
-						row.attemptSeq
-					] }),
-					row.requestId === void 0 ? null : (0, react_jsx_runtime.jsxs)("p", { children: ["requestId: ", row.requestId] }),
-					row.billingAttemptId === void 0 ? null : (0, react_jsx_runtime.jsxs)("p", { children: ["billingAttemptId: ", row.billingAttemptId] }),
-					!row.phases.length ? (0, react_jsx_runtime.jsx)("p", { children: t("trace.missing") }) : (0, react_jsx_runtime.jsx)("ol", { children: row.phases.map((phase, index) => (0, react_jsx_runtime.jsxs)("li", { children: [
-						t(`membership.phase.${phase.phase}`),
-						" · ",
-						t(`membership.scope.${phase.scope}`),
-						" · ",
-						t(`membership.event.${phase.event}`),
-						(0, react_jsx_runtime.jsxs)("dl", { children: [
-							(0, react_jsx_runtime.jsx)("dt", { children: t("membership.time") }),
-							(0, react_jsx_runtime.jsx)("dd", { children: phase.time }),
-							phase.elapsedMs === void 0 ? null : (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsx)("dt", { children: t("membership.elapsed") }), (0, react_jsx_runtime.jsx)("dd", { children: phase.elapsedMs })] }),
-							phase.httpStatus === void 0 ? null : (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsx)("dt", { children: t("membership.http") }), (0, react_jsx_runtime.jsx)("dd", { children: phase.httpStatus })] }),
-							phase.kind === void 0 ? null : (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsx)("dt", { children: t("membership.kind") }), (0, react_jsx_runtime.jsx)("dd", { children: phase.kind })] })
-						] })
-					] }, index)) })
-				] })] }, row.seq))
-			] });
-		}
 		//#endregion
 		//#region lib/types/client/TrajectoryView.js
 		/** Trajectory view: compact summary over a turn-aware event ledger. */
@@ -9974,7 +8363,6 @@ window.__ModuleLoader__.load({
 				};
 			}, [completeInspection, historyStartIndex]);
 			const historyLoading = useSession((snapshot) => snapshot.openState === "loading");
-			const containingSessionId = useSession((snapshot) => snapshot.sessionId);
 			const olderHistoryLoading = useSession((snapshot) => snapshot.loadingOlder);
 			const sessionHasOlderHistory = useSession((snapshot) => snapshot.hasMore);
 			const hasResidentOlderHistory = historyStartIndex > 0;
@@ -10022,7 +8410,6 @@ window.__ModuleLoader__.load({
 						const provider = request?.providerMetadata?.provider ?? node?.providerMetadata?.provider;
 						const model = request?.providerMetadata?.model ?? node?.providerMetadata?.model;
 						const requestConfig = request?.requestConfig ?? node?.requestConfig;
-						const inspection = completeInspection.requestInspections?.get(`${turn}:${step}`);
 						numbered.push({
 							seq: entry.seq,
 							turn,
@@ -10041,7 +8428,6 @@ window.__ModuleLoader__.load({
 							...provider === void 0 ? {} : { provider },
 							...model === void 0 ? {} : { model },
 							...requestConfig === void 0 ? {} : { requestConfig },
-							...inspection === void 0 ? {} : { inspection },
 							...usage === void 0 ? {} : { usage },
 							...cumulativeUsage === void 0 ? {} : { cumulativeUsage }
 						});
@@ -10072,7 +8458,6 @@ window.__ModuleLoader__.load({
 			}, [
 				completeInspection.eventNodes,
 				completeInspection.requests,
-				completeInspection.requestInspections,
 				t
 			]);
 			const partialTurn = partial?.turn ?? null;
@@ -10252,13 +8637,6 @@ window.__ModuleLoader__.load({
 						onSearchQueryChange: setSearchQuery,
 						t
 					}),
-					(0, react_jsx_runtime.jsx)("div", {
-						className: views_module_css_default.membership,
-						children: (0, react_jsx_runtime.jsx)(MembershipDiagnosticsView, {
-							rows: completeInspection.membershipDiagnostics,
-							t
-						})
-					}),
 					(0, react_jsx_runtime.jsx)(TrajectoryTimeline, {
 						t,
 						turns: timelineTurns,
@@ -10275,7 +8653,6 @@ window.__ModuleLoader__.load({
 					(0, react_jsx_runtime.jsx)("div", {
 						className: views_module_css_default.ledger,
 						children: (0, react_jsx_runtime.jsx)(TrajectoryTable, {
-							containingSessionId,
 							t,
 							stringWrapping: jsonStringWrapping === void 0 ? void 0 : {
 								...jsonStringWrapping,
@@ -10348,7 +8725,6 @@ window.__ModuleLoader__.load({
 			const stringWrapping = createTrajectoryStringWrappingStore();
 			registerTrajectoryMessageDefinitions(ctx);
 			registerTrajectoryRequestHeaderDefinition(ctx);
-			registerTrajectoryRequestInspection(ctx);
 			registerTrajectoryAssistantDefinition(ctx);
 			registerTrajectoryToolDefinition(ctx);
 			registerTrajectoryCompactionDefinitions(ctx);

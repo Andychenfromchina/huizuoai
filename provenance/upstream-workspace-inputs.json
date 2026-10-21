@@ -1,0 +1,357 @@
+{
+  "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
+  "archiveSha256": "8a130a2fdcb231c1ea7a33c6e8b7ad5d71aa666720369ddd90875f2ceb49282f",
+  "rows": [
+    {
+      "path": "core/vendor/logger-console/LICENSE",
+      "bytes": 1071,
+      "sha256": "034fb52b1d57360ecbae6cb1632a88f86fd7c3d3f5631a5f082710203dda0be7",
+      "upstreamMember": "vendor/logger-console/LICENSE",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/vendor/logger-console/package.json",
+      "bytes": 1043,
+      "sha256": "9b84b5b25d05b162f889271dbc147776c49618600e734e8196dedb2033c8efcc",
+      "upstreamMember": "vendor/logger-console/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/test-support/loader-smoke/package.json",
+      "bytes": 1365,
+      "sha256": "4a178dbaaa6989fa0d1d664a11b30d1af6fbc57f14fba8acf37a9b6e1287772c",
+      "upstreamMember": "packages/test-support/loader-smoke/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/test-support/llm-mock-server/package.json",
+      "bytes": 861,
+      "sha256": "f226286983c80cc6dc388b26c44e6492444cbfa84070f723ac1af3e2d71a5260",
+      "upstreamMember": "packages/test-support/llm-mock-server/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/test-support/agent-loop-testkit/package.json",
+      "bytes": 1585,
+      "sha256": "e79cf020b3fa3cf7a6dd946fa57a07ff6badce075dc0a243fe3056aa9169c6ac",
+      "upstreamMember": "packages/test-support/agent-loop-testkit/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/test-support/client-runtime/package.json",
+      "bytes": 3957,
+      "sha256": "3afc82d584467e44a1447178867b5e25c0adadd16c4996ac2d8192d5d4ad866a",
+      "upstreamMember": "packages/test-support/client-runtime/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/client/web/package.json",
+      "bytes": 1645,
+      "sha256": "30762e4f7d4c2dac0c5d1cccab1dc85d123106bb265ba1dd7b0809b5ddea569f",
+      "upstreamMember": "packages/client/web/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/test-support/remote-mock/package.json",
+      "bytes": 1292,
+      "sha256": "0d75f0424eec827835cbc64bacef68da16700352f952ec7587ff64a58d1c6db6",
+      "upstreamMember": "packages/test-support/remote-mock/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/client/ui-dockkit/package.json",
+      "bytes": 1223,
+      "sha256": "74143ecf134bf0005cf2b379f9b0b225c000a145aa10c4d0ce2d10d0d49eed8f",
+      "upstreamMember": "packages/client/ui-dockkit/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/session-query/tool-session-query/package.json",
+      "bytes": 2138,
+      "sha256": "fe44be9fdcfc6828abac9747094d54e9e6f75b413f398b4288b69c3a443bf7c3",
+      "upstreamMember": "packages/session-query/tool-session-query/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/terminal/tool-terminal/package.json",
+      "bytes": 2210,
+      "sha256": "098bf9fb187cb210f4c8c3a47814bba278ac2a384aa2bf18a6d6a1bf90d48dd8",
+      "upstreamMember": "packages/terminal/tool-terminal/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/web/web-search-exa/package.json",
+      "bytes": 1190,
+      "sha256": "a88c5545ece8949630b4bde1642a4dbdbe7a53f320aab614aae59a1514b67e90",
+      "upstreamMember": "packages/web/web-search-exa/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/experimental/ptc-runtime-python/package.json",
+      "bytes": 1253,
+      "sha256": "0300f104bae903e625731c156fcaed7a8eea4b714387209f6c0432e8f151c3d9",
+      "upstreamMember": "packages/experimental/ptc-runtime-python/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/test-support/llm-replay/package.json",
+      "bytes": 1585,
+      "sha256": "c7d9a96ea453d42f3f9616927567780aa0d63e4bc22ba1d1893a047fad212f73",
+      "upstreamMember": "packages/test-support/llm-replay/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/sdk/client/package.json",
+      "bytes": 1262,
+      "sha256": "d065f5bb8266367745e1fff87c8b63371e3b04eb0fb267953e8d1222916d9512",
+      "upstreamMember": "packages/sdk/client/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/experimental/webworker-packer/package.json",
+      "bytes": 1514,
+      "sha256": "6e2bb7853a488b81009d7c09abfa9868e85eaccc85c7d4ef82723e4b4520376b",
+      "upstreamMember": "packages/experimental/webworker-packer/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/experimental/webworker-runtime/package.json",
+      "bytes": 2687,
+      "sha256": "2ef94851b0736fad6eea2dd589f4a3ffb4ce50f965a76502747c6b3aebf9d18b",
+      "upstreamMember": "packages/experimental/webworker-runtime/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/experimental/browser-use-runtime/package.json",
+      "bytes": 2273,
+      "sha256": "5fd03def48fb3c07cdd531ca8d2c113cf93de74950a8264d198685d73fc07e3b",
+      "upstreamMember": "packages/experimental/browser-use-runtime/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/experimental/browser-use-playwright-mcp/package.json",
+      "bytes": 1794,
+      "sha256": "783d59629434d8dc0b8410a68940dd26f873dab28cc8a0f80eeb220c63a8bc37",
+      "upstreamMember": "packages/experimental/browser-use-playwright-mcp/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/experimental/browser-use-chrome-devtools-mcp/package.json",
+      "bytes": 1811,
+      "sha256": "3d6edaca8d7e7f947062c6196c6531b7d14108d004e1e5530895f7e132be2a9f",
+      "upstreamMember": "packages/experimental/browser-use-chrome-devtools-mcp/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/experimental/browser-use-stagehand-native/package.json",
+      "bytes": 2313,
+      "sha256": "8e312bdbf3ff881b404eccd3118c255538845ae28fd9b99d4fddde508bf6013a",
+      "upstreamMember": "packages/experimental/browser-use-stagehand-native/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/computer-use/computer-use/package.json",
+      "bytes": 1061,
+      "sha256": "841919cf9e17510723af5277d904488976c3880c0fad797f463faa239c5aa0bd",
+      "upstreamMember": "packages/computer-use/computer-use/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/experimental/computer-use-cua-driver-mcp/package.json",
+      "bytes": 1704,
+      "sha256": "2fa55e3ee2ad66435c89661111e660a6ae9ac7dc9d30bd0ed4fcbac4e676846a",
+      "upstreamMember": "packages/experimental/computer-use-cua-driver-mcp/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/experimental/computer-use-cua-driver-native/package.json",
+      "bytes": 1975,
+      "sha256": "ae3716fd89d6cb2c411700242b13b2e5ab50f9c798b1f84210f95b448e06392c",
+      "upstreamMember": "packages/experimental/computer-use-cua-driver-native/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/website/package.json",
+      "bytes": 624,
+      "sha256": "6f60dcea413aebb0e6855fd672b32defa4b7d241bb347f6b1d98814d9cbcae8a",
+      "upstreamMember": "website/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/experimental/inspector/package.json",
+      "bytes": 2018,
+      "sha256": "8ed04e38d5a70f54ca48b37016875a88a05dd8328a5e058afba801b309b20787",
+      "upstreamMember": "packages/experimental/inspector/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/host/product-telemetry-otel/package.json",
+      "bytes": 1409,
+      "sha256": "db252ea8f6bbe5e20d659e96c5c41520add353750b744b24f5f10048a67e15a4",
+      "upstreamMember": "packages/host/product-telemetry-otel/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/lsp/lsp/package.json",
+      "bytes": 1225,
+      "sha256": "173a21bdd2ef9f31664cb2f1b0da578cb5de8fafd36a6b87fa88b3ee3606af48",
+      "upstreamMember": "packages/lsp/lsp/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/lsp/lsp-stdio/package.json",
+      "bytes": 1881,
+      "sha256": "060980d8b398c9ad26d5eeb9dd94aa6efcd35b6d192cc2d1f2669f44564081a9",
+      "upstreamMember": "packages/lsp/lsp-stdio/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/lsp/tool-lsp/package.json",
+      "bytes": 1928,
+      "sha256": "631112039065fa312d126135a1f042fcf52f193c7fc9e55d72f9747c3aa66303",
+      "upstreamMember": "packages/lsp/tool-lsp/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/session/session-title-all-prompts-llm/package.json",
+      "bytes": 1434,
+      "sha256": "5533135eab339b3fbe2d7f8af9e1f1dbbad287329215cbbd376380ebf8d3d232",
+      "upstreamMember": "packages/session/session-title-all-prompts-llm/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/ssh/fs-ssh/package.json",
+      "bytes": 1286,
+      "sha256": "e2e360692a7aa37255092f255e07293df33eeeff5d7305bdc45fbbb33a97573c",
+      "upstreamMember": "packages/ssh/fs-ssh/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/ssh/sandbox-ssh/package.json",
+      "bytes": 1113,
+      "sha256": "c8451b5611cbbb8a0cb5e38588987915dbea7e12544d327ff3a07b3a39fa3297",
+      "upstreamMember": "packages/ssh/sandbox-ssh/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/ssh/ssh/package.json",
+      "bytes": 2688,
+      "sha256": "5ca31b938340785e573ab93ffea9c4a957ab3038458a126ef3d3bf81b65fbc09",
+      "upstreamMember": "packages/ssh/ssh/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/ssh/subprocess-ssh/package.json",
+      "bytes": 1241,
+      "sha256": "be7b5dad8a9602e9ddd6f8dff2ddeff3362cfde9a94b091110b3dfe5fdcbd56f",
+      "upstreamMember": "packages/ssh/subprocess-ssh/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/storage/storage-sqlite/package.json",
+      "bytes": 1025,
+      "sha256": "c904ae50adafaebbe54c4ecd959ef7e1446c9da599ff6912a514b51f6efb78df",
+      "upstreamMember": "packages/storage/storage-sqlite/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/subagent/subagent-acp/package.json",
+      "bytes": 2069,
+      "sha256": "592cadad6ff8008e60dc465a141f24b5e28578e09b0bae39ba7d1a7b94bb0122",
+      "upstreamMember": "packages/subagent/subagent-acp/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/subagent/subagent-claude-code/package.json",
+      "bytes": 2292,
+      "sha256": "784b75d57d180151a3e0120a14f0e370883d8f7abb28bb3ac1d87f18e7c3caa8",
+      "upstreamMember": "packages/subagent/subagent-claude-code/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/subagent/subagent-codex/package.json",
+      "bytes": 2221,
+      "sha256": "c788d2b5a5c0164d0b46adcad067ee3a827e16c7020637839ae397c1c889cc97",
+      "upstreamMember": "packages/subagent/subagent-codex/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/subagent/subagent-dsh-sdk/package.json",
+      "bytes": 2346,
+      "sha256": "afb067b013c0b6393e9398e40da83b37fbba539405e08b2c261d8aba9811f8af",
+      "upstreamMember": "packages/subagent/subagent-dsh-sdk/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/test-support/session-snapshot/package.json",
+      "bytes": 1897,
+      "sha256": "922dcfd4c64aa7f2d27a4a4f41ce50604f1405048cc29171f03ceaf90e2e1de7",
+      "upstreamMember": "packages/test-support/session-snapshot/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/typert/generator/package.json",
+      "bytes": 1224,
+      "sha256": "4b67dbba685c48f9f1998f8a285480d12ac49db87cf925d8400e9a314bcfa0b6",
+      "upstreamMember": "packages/typert/generator/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/web/web-search-perplexity/package.json",
+      "bytes": 1211,
+      "sha256": "75fe6e1b4bf95deea9ff690ec83e999c5b887a0b3377ac770384f2ce1d293035",
+      "upstreamMember": "packages/web/web-search-perplexity/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/vendor/hmr/package.json",
+      "bytes": 1408,
+      "sha256": "7527dff14c596160e11f80dbd7f56e16762d712145dc12669acba3929f9ecfad",
+      "upstreamMember": "vendor/hmr/package.json",
+      "matchesHistorical": true
+    },
+    {
+      "path": "core/packages/client/ui-theme/src/styles/montserrat-light.woff2",
+      "bytes": 61548,
+      "sha256": "da25f1327eb1dcc70c193897b5d7e00d31821d9518c0a49e073ff50d97a3f10a",
+      "upstreamMember": "packages/client/ui-theme/src/styles/montserrat-light.woff2",
+      "license": "core/packages/client/ui-theme/src/styles/Montserrat-OFL.txt"
+    },
+    {
+      "path": "core/packages/client/ui-theme/src/styles/montserrat-medium.woff2",
+      "bytes": 62148,
+      "sha256": "8a81ca6f05cb6831d5487e4b287ce5a625a718c39226b736f155900adc394166",
+      "upstreamMember": "packages/client/ui-theme/src/styles/montserrat-medium.woff2",
+      "license": "core/packages/client/ui-theme/src/styles/Montserrat-OFL.txt"
+    },
+    {
+      "path": "core/packages/client/ui-theme/src/styles/montserrat-regular.woff2",
+      "bytes": 62008,
+      "sha256": "0f4a15e29a9535af580a64db967929a8d6b202fad9a467be390619a591d2c4c5",
+      "upstreamMember": "packages/client/ui-theme/src/styles/montserrat-regular.woff2",
+      "license": "core/packages/client/ui-theme/src/styles/Montserrat-OFL.txt"
+    },
+    {
+      "path": "core/apps/desktop/tests/keyboard.spec.ts",
+      "bytes": 48699,
+      "sha256": "70a75efaef39150eedda101de16f1dd3641e63d87221a3331cb6b9a7f67769cf",
+      "upstreamMember": "apps/desktop/tests/keyboard.spec.ts",
+      "matchesHistorical": null
+    },
+    {
+      "path": "core/vitest.shared.ts",
+      "bytes": 1482,
+      "sha256": "3e8900b7471bffab582974b3a0a6413140d8143d41f62f19a348c41ad3a316a0",
+      "upstreamMember": "vitest.shared.ts",
+      "matchesHistorical": null
+    },
+    {
+      "path": "core/vitest.config.ts",
+      "bytes": 21057,
+      "sha256": "d8ccc373d1ab9d837664814794017794551257a630a100534aac8bae7f56314f",
+      "upstreamMember": "vitest.config.ts",
+      "matchesHistorical": null
+    }
+  ],
+  "conflicts": []
+}

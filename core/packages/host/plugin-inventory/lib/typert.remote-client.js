@@ -18,7 +18,7 @@ const _deepseek_ai_dsh_host_plugin_inventory_pluginInventory_list_result$schema 
   'error': z.string().readonly().optional(),
 }).readonly().optional(),
   'enabled': z.boolean().readonly(),
-  'fiberPhase': z.union([z.literal(null), z.literal("pending"), z.literal("loading"), z.literal("active"), z.literal("failed"), z.literal("unloading")]).readonly(),
+  'fiberPhase': z.union([z.literal(null), z.literal("failed"), z.literal("pending"), z.literal("active"), z.literal("loading"), z.literal("unloading")]).readonly(),
 })).readonly(),
   'mcp': z.object({
   'supported': z.literal(true).readonly(),
@@ -30,7 +30,7 @@ const _deepseek_ai_dsh_host_plugin_inventory_pluginInventory_list_result$schema 
   'serverName': z.union([z.literal(null), z.string()]).readonly(),
   'transport': z.union([z.literal(null), z.literal("stdio"), z.literal("streamable-http")]).readonly(),
   'enabled': z.boolean().readonly(),
-  'fiberPhase': z.union([z.literal(null), z.literal("pending"), z.literal("loading"), z.literal("active"), z.literal("failed"), z.literal("unloading")]).readonly(),
+  'fiberPhase': z.union([z.literal(null), z.literal("failed"), z.literal("pending"), z.literal("active"), z.literal("loading"), z.literal("unloading")]).readonly(),
   'status': z.union([z.literal(null), z.object({
   'ownerId': z.string().readonly(),
   'state': z.union([z.literal("failed"), z.literal("connecting"), z.literal("connected"), z.literal("reconnecting"), z.literal("disconnected"), z.literal("disposed")]).readonly(),
@@ -42,7 +42,7 @@ const _deepseek_ai_dsh_host_plugin_inventory_pluginInventory_list_result$schema 
   'lastErrorCode': z.union([z.literal(null), z.literal("CONNECT_FAILED"), z.literal("DISCOVERY_FAILED"), z.literal("REGISTRATION_FAILED"), z.literal("CONNECTION_CLOSED"), z.literal("RETRY_EXHAUSTED"), z.literal("CLEANUP_UNCONFIRMED")]).readonly(),
   'lastCall': z.union([z.literal(null), z.object({
   'generation': z.number().readonly(),
-  'outcome': z.union([z.literal("running"), z.literal("succeeded"), z.literal("error"), z.literal("timeout"), z.literal("cancelled")]).readonly(),
+  'outcome': z.union([z.literal("succeeded"), z.literal("cancelled"), z.literal("running"), z.literal("error"), z.literal("timeout")]).readonly(),
   'startedAt': z.number().readonly(),
   'completedAt': z.union([z.literal(null), z.number()]).readonly(),
   'errorCode': z.union([z.literal(null), z.literal("CONNECTION_CLOSED"), z.literal("TOOL_ERROR"), z.literal("INVALID_RESULT"), z.literal("CALL_FAILED"), z.literal("TIMEOUT"), z.literal("CANCELLED")]).readonly(),
@@ -70,7 +70,7 @@ const _deepseek_ai_dsh_host_plugin_inventory_pluginInventory_list_result$schema 
 }).readonly().optional(),
   'enabled': z.union([z.literal(false), z.literal(true), z.literal("conditional")]).readonly(),
   'condition': z.string().readonly().optional(),
-  'fiberPhase': z.union([z.literal(null), z.literal("pending"), z.literal("loading"), z.literal("active"), z.literal("failed"), z.literal("unloading")]).readonly(),
+  'fiberPhase': z.union([z.literal(null), z.literal("failed"), z.literal("pending"), z.literal("active"), z.literal("loading"), z.literal("unloading")]).readonly(),
 })).readonly(),
 })).readonly().optional(),
 }))

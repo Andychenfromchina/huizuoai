@@ -102,7 +102,7 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region \0dsh-css:packages/client/ui-settings-subagent/src/client/SubagentLimitsFields.module.css.mjs
-		const css$2 = ".TdIy7G_limits{grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:16px;display:grid}.TdIy7G_limit{min-width:0}.TdIy7G_limit input{font-variant-numeric:tabular-nums;min-width:0}.TdIy7G_depthTable{border-collapse:collapse;border-block:.5px solid var(--dsw-alias-border-l2);width:100%;font:inherit;text-align:left;margin:8px 0}.TdIy7G_depthTable th,.TdIy7G_depthTable td{vertical-align:top;padding:6px 0}.TdIy7G_depthTable th{font-variant-numeric:tabular-nums;width:24px;color:var(--dsw-alias-label-primary);padding-right:8px;font-weight:500}.TdIy7G_depthTable tr+tr{border-top:.5px solid var(--dsw-alias-border-l2)}";
+		const css$2 = "._5_q0FW_limits{grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:16px;display:grid}._5_q0FW_limit{min-width:0}._5_q0FW_limit input{font-variant-numeric:tabular-nums;min-width:0}._5_q0FW_depthTable{border-collapse:collapse;border-block:.5px solid var(--dsw-alias-border-l2);width:100%;font:inherit;text-align:left;margin:8px 0}._5_q0FW_depthTable th,._5_q0FW_depthTable td{vertical-align:top;padding:6px 0}._5_q0FW_depthTable th{font-variant-numeric:tabular-nums;width:24px;color:var(--dsw-alias-label-primary);padding-right:8px;font-weight:500}._5_q0FW_depthTable tr+tr{border-top:.5px solid var(--dsw-alias-border-l2)}";
 		const tagId$2 = "@deepseek-ai/dsh-client-ui-settings-subagent/SubagentLimitsFields.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId$2) + "]") === null) {
 			const tag = document.createElement("style");
@@ -112,9 +112,9 @@ window.__ModuleLoader__.load({
 			document.head.appendChild(tag);
 		}
 		var SubagentLimitsFields_module_css_default = {
-			"depthTable": "TdIy7G_depthTable",
-			"limit": "TdIy7G_limit",
-			"limits": "TdIy7G_limits"
+			"depthTable": "_5_q0FW_depthTable",
+			"limit": "_5_q0FW_limit",
+			"limits": "_5_q0FW_limits"
 		};
 		//#endregion
 		//#region lib/types/client/SubagentLimitsFields.js
@@ -190,7 +190,7 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region \0dsh-css:packages/client/ui-settings-subagent/src/client/SubagentModelSelectionFields.module.css.mjs
-		const css$1 = ".SH3wdG_permission{gap:6px;padding:12px 0;display:grid}.SH3wdG_toggleRow{color:var(--dsw-alias-label-primary);justify-content:space-between;align-items:flex-start;gap:16px;font-size:13px;line-height:1.5;display:flex}.SH3wdG_toggleLabel{flex:1;min-width:0}.SH3wdG_selection{gap:10px;display:grid}.SH3wdG_hint,.SH3wdG_notice,.SH3wdG_invalid,.SH3wdG_conflict{margin:0;font-size:12px;line-height:1.5}.SH3wdG_hint,.SH3wdG_notice{color:var(--dsw-alias-label-tertiary)}.SH3wdG_invalid,.SH3wdG_conflict{color:var(--dsw-alias-state-error-primary)}.SH3wdG_catalogError{color:var(--dsw-alias-state-error-primary);justify-content:space-between;align-items:center;gap:12px;font-size:12px;display:flex}.SH3wdG_catalogError button{color:var(--dsw-alias-brand-primary);cursor:pointer;background:0 0;border:0;padding:0}.SH3wdG_models{border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-lg);gap:6px;min-width:0;max-height:280px;margin:0;padding:10px;display:grid;overflow:auto}.SH3wdG_models legend{color:var(--dsw-alias-label-secondary);padding:0 4px;font-size:12px}.SH3wdG_modelGroup{gap:6px;display:grid}.SH3wdG_modelGroup+.SH3wdG_modelGroup{border-top:.5px solid var(--dsw-alias-border-l3);margin-top:4px;padding-top:10px}.SH3wdG_providerName{color:var(--dsw-alias-label-tertiary);padding:0 6px;font-size:11px;font-weight:500}.SH3wdG_model{border-radius:var(--dsw-radius-md);cursor:pointer;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;min-width:0;padding:6px;display:grid}.SH3wdG_model:hover{background:var(--dsw-alias-bg-layer-4)}.SH3wdG_modelName,.SH3wdG_route{text-overflow:ellipsis;white-space:nowrap;display:block;overflow:hidden}.SH3wdG_modelName{color:var(--dsw-alias-label-primary);font-size:13px}.SH3wdG_route{color:var(--dsw-alias-label-tertiary);margin-top:2px;font-size:11px}.SH3wdG_unavailable{color:var(--dsw-alias-label-tertiary);font-size:11px}";
+		const css$1 = ".Ix1Nyq_permission{gap:6px;padding:12px 0;display:grid}.Ix1Nyq_toggleRow{color:var(--dsw-alias-label-primary);justify-content:space-between;align-items:flex-start;gap:16px;font-size:13px;line-height:1.5;display:flex}.Ix1Nyq_toggleLabel{flex:1;min-width:0}.Ix1Nyq_selection{gap:10px;display:grid}.Ix1Nyq_hint,.Ix1Nyq_notice,.Ix1Nyq_invalid,.Ix1Nyq_conflict{margin:0;font-size:12px;line-height:1.5}.Ix1Nyq_hint,.Ix1Nyq_notice{color:var(--dsw-alias-label-tertiary)}.Ix1Nyq_invalid,.Ix1Nyq_conflict{color:var(--dsw-alias-state-error-primary)}.Ix1Nyq_catalogError{color:var(--dsw-alias-state-error-primary);justify-content:space-between;align-items:center;gap:12px;font-size:12px;display:flex}.Ix1Nyq_catalogError button{color:var(--dsw-alias-brand-primary);cursor:pointer;background:0 0;border:0;padding:0}.Ix1Nyq_models{border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-lg);gap:6px;min-width:0;max-height:280px;margin:0;padding:10px;display:grid;overflow:auto}.Ix1Nyq_models legend{color:var(--dsw-alias-label-secondary);padding:0 4px;font-size:12px}.Ix1Nyq_modelGroup{gap:6px;display:grid}.Ix1Nyq_modelGroup+.Ix1Nyq_modelGroup{border-top:.5px solid var(--dsw-alias-border-l3);margin-top:4px;padding-top:10px}.Ix1Nyq_providerName{color:var(--dsw-alias-label-tertiary);padding:0 6px;font-size:11px;font-weight:500}.Ix1Nyq_model{border-radius:var(--dsw-radius-md);cursor:pointer;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;min-width:0;padding:6px;display:grid}.Ix1Nyq_model:hover{background:var(--dsw-alias-bg-layer-4)}.Ix1Nyq_modelName,.Ix1Nyq_route{text-overflow:ellipsis;white-space:nowrap;display:block;overflow:hidden}.Ix1Nyq_modelName{color:var(--dsw-alias-label-primary);font-size:13px}.Ix1Nyq_route{color:var(--dsw-alias-label-tertiary);margin-top:2px;font-size:11px}.Ix1Nyq_unavailable{color:var(--dsw-alias-label-tertiary);font-size:11px}";
 		const tagId$1 = "@deepseek-ai/dsh-client-ui-settings-subagent/SubagentModelSelectionFields.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId$1) + "]") === null) {
 			const tag = document.createElement("style");
@@ -200,22 +200,22 @@ window.__ModuleLoader__.load({
 			document.head.appendChild(tag);
 		}
 		var SubagentModelSelectionFields_module_css_default = {
-			"catalogError": "SH3wdG_catalogError",
-			"conflict": "SH3wdG_conflict",
-			"hint": "SH3wdG_hint",
-			"invalid": "SH3wdG_invalid",
-			"model": "SH3wdG_model",
-			"modelGroup": "SH3wdG_modelGroup",
-			"modelName": "SH3wdG_modelName",
-			"models": "SH3wdG_models",
-			"notice": "SH3wdG_notice",
-			"permission": "SH3wdG_permission",
-			"providerName": "SH3wdG_providerName",
-			"route": "SH3wdG_route",
-			"selection": "SH3wdG_selection",
-			"toggleLabel": "SH3wdG_toggleLabel",
-			"toggleRow": "SH3wdG_toggleRow",
-			"unavailable": "SH3wdG_unavailable"
+			"catalogError": "Ix1Nyq_catalogError",
+			"conflict": "Ix1Nyq_conflict",
+			"hint": "Ix1Nyq_hint",
+			"invalid": "Ix1Nyq_invalid",
+			"model": "Ix1Nyq_model",
+			"modelGroup": "Ix1Nyq_modelGroup",
+			"modelName": "Ix1Nyq_modelName",
+			"models": "Ix1Nyq_models",
+			"notice": "Ix1Nyq_notice",
+			"permission": "Ix1Nyq_permission",
+			"providerName": "Ix1Nyq_providerName",
+			"route": "Ix1Nyq_route",
+			"selection": "Ix1Nyq_selection",
+			"toggleLabel": "Ix1Nyq_toggleLabel",
+			"toggleRow": "Ix1Nyq_toggleRow",
+			"unavailable": "Ix1Nyq_unavailable"
 		};
 		//#endregion
 		//#region lib/types/client/SubagentModelSelectionFields.js
@@ -396,7 +396,7 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region \0dsh-css:packages/client/ui-settings-subagent/src/client/SubagentCard.module.css.mjs
-		const css = ".f9c0hW_section{min-width:0;padding:16px 0}.f9c0hW_heading{color:var(--dsw-alias-label-primary);margin:0;font-size:13px;font-weight:600;line-height:1.5}";
+		const css = ".x7ZclW_section{min-width:0;padding:16px 0}.x7ZclW_heading{color:var(--dsw-alias-label-primary);margin:0;font-size:13px;font-weight:600;line-height:1.5}";
 		const tagId = "@deepseek-ai/dsh-client-ui-settings-subagent/SubagentCard.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId) + "]") === null) {
 			const tag = document.createElement("style");
@@ -406,8 +406,8 @@ window.__ModuleLoader__.load({
 			document.head.appendChild(tag);
 		}
 		var SubagentCard_module_css_default = {
-			"heading": "f9c0hW_heading",
-			"section": "f9c0hW_section"
+			"heading": "x7ZclW_heading",
+			"section": "x7ZclW_section"
 		};
 		//#endregion
 		//#region lib/types/client/SubagentCard.js

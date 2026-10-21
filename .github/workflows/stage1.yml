@@ -5,7 +5,7 @@ permissions:
   contents: read
 jobs:
   migration-checks:
-    runs-on: ubuntu-24.04
+    runs-on: macos-15
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -18,13 +18,24 @@ jobs:
         with:
           package_json_file: core/package.json
           run_install: false
-      - name: Repository scanner and B harness self-tests (not Gate 1)
+      - name: Verify build target and download pinned private inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(uname -m)" = arm64
+          python3 tools/download-artifacts.py
+      - name: Complete build and generated-file verification
+        run: bash tools/build.sh
+      - name: Repository and behavior tests plus B self-tests (not Gate 1)
         run: npm test
+      - name: Client retry, credential save, employee access, and JSONL provider regressions
+        run: >-
+          pnpm --dir core exec vitest run
+          packages/client/ui-chat/tests/terminal-retry.client.spec.tsx
+          packages/client/ui-settings-web-search/tests/credential-save.client.spec.ts
+          packages/mcp/mcp-resources/tests/employee-access.spec.ts
+          packages/session/session-persistence-jsonl/tests/ark-command-source-compat.spec.ts
+          --maxWorkers 2
       - name: Syntax, secrets, and developer-home dependencies
         if: ${{ !cancelled() }}
         run: node tools/repository-check.mjs --syntax
-      - name: Compile recovered native host addon (component check, not full build)
-        run: node core/native/system/scripts/build.ts --host-addon-only
-      - name: Complete build and generated-file verification
-        if: ${{ !cancelled() }}
-        run: bash tools/build.sh

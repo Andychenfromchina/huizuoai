@@ -46,13 +46,16 @@ export declare function createMembershipViewStore(): import("@deepseek-ai/dsh-cl
     }) => void;
 }>;
 export type MemberViewProps = PropsStore<ReturnType<typeof createMembershipViewStore>> & PropsLocale<'membership'>;
-export type MemberAccountProps = PropsRuntime<'sidebar.account'> & MemberViewProps & InjectFace<{
+/** Account entry callbacks supplied by the membership registration. */
+export type MemberAccountInjected = {
     hooks: {
         membership: HostObservable<MembershipSessionView>;
     };
     memberActions: MemberActions;
-    openPanel: () => void;
-}>;
+    openPanel: (page: MemberPage) => boolean;
+    openBusinessPanel: (id: 'video' | 'characters' | 'video-cards') => boolean;
+};
+export type MemberAccountProps = PropsRuntime<'sidebar.account'> & MemberViewProps & InjectFace<MemberAccountInjected>;
 export type MemberFeeProps = PropsRuntime<'conversation.chat.turnTail'> & PropsLocale<'membership'> & InjectFace<{
     hooks: {
         membership: HostObservable<MembershipSessionView>;

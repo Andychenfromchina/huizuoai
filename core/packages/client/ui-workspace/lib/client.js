@@ -6,10 +6,10 @@ window.__ModuleLoader__.load({
 		Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
 		let _deepseek_ai_dsh_client_store = require("@deepseek-ai/dsh-client-store");
 		let _deepseek_ai_cordis = require("@deepseek-ai/cordis");
+		let react_jsx_runtime = require("react/jsx-runtime");
 		let react = require("react");
 		let _deepseek_ai_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
-		let react_jsx_runtime = require("react/jsx-runtime");
-		//#region src/client/contract/slots.ts
+		//#region lib/types/client/contract/slots.js
 		/**
 		* Bind the row's render occurrence into the entries' `useMenuOpenState` hook:
 		* the owner supplies its open-state pair as the occurrence's `hookContext`,
@@ -20,7 +20,7 @@ window.__ModuleLoader__.load({
 		*/
 		const menuOpenStateFactory = (_standard, state) => () => state;
 		//#endregion
-		//#region src/client/shortcuts.ts
+		//#region lib/types/client/shortcuts.js
 		/**
 		* Create the private browser request source shared by commands and controls.
 		* @returns observable state and its complete mutation callbacks.
@@ -635,7 +635,7 @@ window.__ModuleLoader__.load({
 			return owner;
 		}
 		//#endregion
-		//#region src/client/stores.ts
+		//#region lib/types/client/stores.js
 		/**
 		* The workspace browser's viewing store: the session-list grouping mode,
 		* persisted across reloads. Module level exports the factory only (a
@@ -705,7 +705,7 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region src/client/pin-order.ts
+		//#region lib/types/client/pin-order.js
 		/**
 		* Every account's complete membership: each Workspace, Ungrouped, and the flat list.
 		* @param workspaces - current Host Workspaces.
@@ -735,7 +735,7 @@ window.__ModuleLoader__.load({
 			return [owningGroupKey(workspaces, sessionId), FLAT_SESSION_ORDER_KEY];
 		}
 		//#endregion
-		//#region src/client/navigation.ts
+		//#region lib/types/client/navigation.js
 		/** Workspace archive and directory UI capability. */
 		/** Structured directory failure exposed to directory UI consumers. */
 		var DirectoryBrowseError = class extends Error {
@@ -1182,7 +1182,7 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region \0dsh-css:packages/client/ui-workspace/src/client/rows/Rows.module.css.mjs
-		const css$3 = ".kAxQEq_projectRow,.kAxQEq_sessionRow{border-radius:var(--dsw-radius-md);padding:0 8px;cursor:pointer;user-select:none;color:var(--dsw-alias-label-primary);align-items:center;gap:6px;padding-inline-start:calc(8px + var(--dsh-workspace-indent,0px));display:flex}.kAxQEq_projectRow:hover,.kAxQEq_sessionRow:hover,.kAxQEq_sessionRow.kAxQEq_selected{background:var(--dsw-alias-interactive-bg-hover)}.kAxQEq_searchResultRow{box-sizing:border-box;border-radius:var(--dsw-radius-lg);cursor:pointer;text-align:left;width:100%;min-height:48px;color:var(--dsw-alias-label-primary);background:0 0;border:none;flex-direction:column;align-items:stretch;padding:4px 8px;display:flex}.kAxQEq_searchResultRow:hover,.kAxQEq_searchResultRow.kAxQEq_selected{background:var(--dsw-alias-interactive-bg-hover)}.kAxQEq_searchResultHeading{align-items:center;min-width:0;display:flex}.kAxQEq_searchResultTitle{text-overflow:ellipsis;white-space:nowrap;flex:0 auto;min-width:0;margin-left:4px;font-size:14px;line-height:20px;overflow:hidden}.kAxQEq_searchResultMeta{align-items:center;gap:6px;min-width:0;margin-left:20px;display:flex}.kAxQEq_searchResultWorkspace,.kAxQEq_searchResultSnippet{text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:17px;overflow:hidden}.kAxQEq_searchResultWorkspace{max-width:40%;color:var(--dsw-alias-label-tertiary);flex:none}.kAxQEq_searchResultWorkspace:only-child{max-width:100%}.kAxQEq_searchResultSnippet{min-width:0;color:var(--dsw-alias-label-secondary);flex:1}.kAxQEq_projectRow{box-sizing:border-box;align-items:center;height:34px}.kAxQEq_projectRow .kAxQEq_rowActions{height:20px}.kAxQEq_sessionRow{gap:0;height:32px}.kAxQEq_sessionRow .kAxQEq_title{margin:0 6px 0 4px}.kAxQEq_slot{width:16px;height:20px;color:var(--dsw-alias-label-tertiary);flex:none;justify-content:center;align-items:center;display:inline-flex}.kAxQEq_visuallyHidden{clip:rect(0 0 0 0);white-space:nowrap;width:1px;height:1px;position:absolute;overflow:hidden}.kAxQEq_folderActive{color:var(--dsw-alias-state-business-primary)}.kAxQEq_projectRow .kAxQEq_chevron{display:none}.kAxQEq_projectRow:hover .kAxQEq_chevron{display:inline-flex}.kAxQEq_projectRow:hover .kAxQEq_folder{display:none}.kAxQEq_arrow{transition:transform .15s var(--ds-ease-in-out)}.kAxQEq_arrowOpen{transform:rotate(90deg)}.kAxQEq_projectText{flex-direction:column;flex:1;gap:2px;min-width:0;display:flex}.kAxQEq_title{text-overflow:ellipsis;white-space:nowrap;min-width:0;font-size:14px;line-height:20px;overflow:hidden}.kAxQEq_renameInput{border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-button-elevated-fill);min-width:0;color:inherit;outline:none;padding:0 2px;font-size:14px;line-height:20px}.kAxQEq_sessionRow .kAxQEq_title{flex:1}.kAxQEq_sessionRow .kAxQEq_title[data-scrolled]{mask-image:linear-gradient(90deg,#0000,#000 12px)}.kAxQEq_sessionRow .kAxQEq_title[data-clipped]{mask-image:linear-gradient(270deg,#0000,#000 12px)}.kAxQEq_sessionRow .kAxQEq_title[data-scrolled][data-clipped]{mask-image:linear-gradient(90deg,#0000,#000 12px calc(100% - 12px),#0000)}.kAxQEq_meta{text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:20px;overflow:hidden}.kAxQEq_time{color:var(--dsw-alias-label-tertiary);flex:none;font-size:10px;line-height:16px}.kAxQEq_pinIndicator{width:16px;height:20px;color:var(--dsw-alias-label-caption);flex:none;justify-content:center;align-items:center;margin-left:6px;display:inline-flex}.kAxQEq_sessionRow.kAxQEq_archived .kAxQEq_title,.kAxQEq_searchResultRow.kAxQEq_archived .kAxQEq_searchResultTitle,.kAxQEq_searchResultRow.kAxQEq_archived .kAxQEq_searchResultWorkspace,.kAxQEq_searchResultRow.kAxQEq_archived .kAxQEq_searchResultSnippet{color:var(--dsw-alias-label-caption)}.kAxQEq_dot{flex:none}.kAxQEq_rowActions{flex:none;align-items:center;gap:10px;display:none}.kAxQEq_projectRow:hover .kAxQEq_rowActions,.kAxQEq_sessionRow:hover .kAxQEq_rowActions,.kAxQEq_searchResultRow:hover .kAxQEq_rowActions,.kAxQEq_projectRow.kAxQEq_menuOpen .kAxQEq_rowActions,.kAxQEq_sessionRow.kAxQEq_menuOpen .kAxQEq_rowActions{display:inline-flex}.kAxQEq_searchResultHeading .kAxQEq_rowActions{margin-left:auto}.kAxQEq_sessionRow:hover .kAxQEq_time,.kAxQEq_sessionRow.kAxQEq_menuOpen .kAxQEq_time,.kAxQEq_sessionRow:hover .kAxQEq_pinIndicator,.kAxQEq_sessionRow.kAxQEq_menuOpen .kAxQEq_pinIndicator{display:none}@media (hover:hover){.kAxQEq_sessionRow:hover .kAxQEq_title,.kAxQEq_sessionRow.kAxQEq_menuOpen .kAxQEq_title{text-overflow:clip}}.kAxQEq_projectRow.kAxQEq_menuOpen,.kAxQEq_sessionRow.kAxQEq_menuOpen{background:var(--dsw-alias-interactive-bg-hover)}.kAxQEq_sessionRow.kAxQEq_dropBefore,.kAxQEq_sessionRow.kAxQEq_dropAfter{position:relative}.kAxQEq_sessionRow.kAxQEq_dropBefore:before,.kAxQEq_sessionRow.kAxQEq_dropAfter:after{content:\"\";z-index:1;background:linear-gradient(55deg, transparent calc(50% - 1px), var(--dsw-alias-state-business-primary) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) 0 0 / 5px 7px no-repeat, linear-gradient(125deg, transparent calc(50% - 1px), var(--dsw-alias-state-business-primary) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) 0 5px / 5px 7px no-repeat, linear-gradient(var(--dsw-alias-state-business-primary) 0 0) 4px 5px / calc(100% - 4px) 2px no-repeat;pointer-events:none;height:12px;position:absolute;left:0;right:4px}.kAxQEq_sessionRow.kAxQEq_dropBefore:before{top:-7px}.kAxQEq_sessionRow.kAxQEq_dropAfter:after{bottom:-7px}.kAxQEq_hoverContent{flex-direction:column;gap:8px;display:flex}.kAxQEq_hoverTitle{color:#fff;overflow-wrap:break-word;font-size:14px;line-height:20px}.kAxQEq_hoverPath{color:#cfd3d6;word-break:break-all;font-size:12px;line-height:16px}.kAxQEq_hoverTime{color:#cfd3d6;font-size:12px;line-height:16px}.kAxQEq_hoverStatus{color:#adb2b8;align-items:center;gap:8px;font-size:12px;line-height:20px;display:flex}.kAxQEq_hoverArchived svg{flex-shrink:0;margin:0 -4px}.kAxQEq_iconButton{border-radius:var(--dsw-radius-xs);cursor:pointer;width:16px;height:16px;color:var(--dsw-alias-label-tertiary);background:0 0;border:none;flex:none;justify-content:center;align-items:center;padding:0;display:inline-flex}.kAxQEq_iconButton:hover{color:var(--dsw-alias-label-primary)}.kAxQEq_chevron{color:var(--dsw-alias-label-caption)}@media (prefers-reduced-motion:reduce){.kAxQEq_arrow{transition:none;animation:none}}";
+		const css$3 = "._9luNNG_projectRow,._9luNNG_sessionRow{border-radius:var(--dsw-radius-md);padding:0 8px;cursor:pointer;user-select:none;color:var(--dsw-alias-label-primary);align-items:center;gap:6px;padding-inline-start:calc(8px + var(--dsh-workspace-indent,0px));display:flex}._9luNNG_projectRow:hover,._9luNNG_sessionRow:hover,._9luNNG_sessionRow._9luNNG_selected{background:var(--dsw-alias-interactive-bg-hover)}._9luNNG_searchResultRow{box-sizing:border-box;border-radius:var(--dsw-radius-lg);cursor:pointer;text-align:left;width:100%;min-height:48px;color:var(--dsw-alias-label-primary);background:0 0;border:none;flex-direction:column;align-items:stretch;padding:4px 8px;display:flex}._9luNNG_searchResultRow:hover,._9luNNG_searchResultRow._9luNNG_selected{background:var(--dsw-alias-interactive-bg-hover)}._9luNNG_searchResultHeading{align-items:center;min-width:0;display:flex}._9luNNG_searchResultTitle{text-overflow:ellipsis;white-space:nowrap;flex:0 auto;min-width:0;margin-left:4px;font-size:14px;line-height:20px;overflow:hidden}._9luNNG_searchResultMeta{align-items:center;gap:6px;min-width:0;margin-left:20px;display:flex}._9luNNG_searchResultWorkspace,._9luNNG_searchResultSnippet{text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:17px;overflow:hidden}._9luNNG_searchResultWorkspace{max-width:40%;color:var(--dsw-alias-label-tertiary);flex:none}._9luNNG_searchResultWorkspace:only-child{max-width:100%}._9luNNG_searchResultSnippet{min-width:0;color:var(--dsw-alias-label-secondary);flex:1}._9luNNG_projectRow{box-sizing:border-box;align-items:center;height:34px}._9luNNG_projectRow ._9luNNG_rowActions{height:20px}._9luNNG_sessionRow{gap:0;height:32px}._9luNNG_sessionRow ._9luNNG_title{margin:0 6px 0 4px}._9luNNG_slot{width:16px;height:20px;color:var(--dsw-alias-label-tertiary);flex:none;justify-content:center;align-items:center;display:inline-flex}._9luNNG_visuallyHidden{clip:rect(0 0 0 0);white-space:nowrap;width:1px;height:1px;position:absolute;overflow:hidden}._9luNNG_folderActive{color:var(--dsw-alias-state-business-primary)}._9luNNG_projectRow ._9luNNG_chevron{display:none}._9luNNG_projectRow:hover ._9luNNG_chevron{display:inline-flex}._9luNNG_projectRow:hover ._9luNNG_folder{display:none}._9luNNG_arrow{transition:transform .15s var(--ds-ease-in-out)}._9luNNG_arrowOpen{transform:rotate(90deg)}._9luNNG_projectText{flex-direction:column;flex:1;gap:2px;min-width:0;display:flex}._9luNNG_title{text-overflow:ellipsis;white-space:nowrap;min-width:0;font-size:14px;line-height:20px;overflow:hidden}._9luNNG_renameInput{border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-button-elevated-fill);min-width:0;color:inherit;outline:none;padding:0 2px;font-size:14px;line-height:20px}._9luNNG_sessionRow ._9luNNG_title{flex:1}._9luNNG_sessionRow ._9luNNG_title[data-scrolled]{mask-image:linear-gradient(90deg,#0000,#000 12px)}._9luNNG_sessionRow ._9luNNG_title[data-clipped]{mask-image:linear-gradient(270deg,#0000,#000 12px)}._9luNNG_sessionRow ._9luNNG_title[data-scrolled][data-clipped]{mask-image:linear-gradient(90deg,#0000,#000 12px calc(100% - 12px),#0000)}._9luNNG_meta{text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:20px;overflow:hidden}._9luNNG_time{color:var(--dsw-alias-label-tertiary);flex:none;font-size:10px;line-height:16px}._9luNNG_pinIndicator{width:16px;height:20px;color:var(--dsw-alias-label-caption);flex:none;justify-content:center;align-items:center;margin-left:6px;display:inline-flex}._9luNNG_sessionRow._9luNNG_archived ._9luNNG_title,._9luNNG_searchResultRow._9luNNG_archived ._9luNNG_searchResultTitle,._9luNNG_searchResultRow._9luNNG_archived ._9luNNG_searchResultWorkspace,._9luNNG_searchResultRow._9luNNG_archived ._9luNNG_searchResultSnippet{color:var(--dsw-alias-label-caption)}._9luNNG_dot{flex:none}._9luNNG_rowActions{flex:none;align-items:center;gap:10px;display:none}._9luNNG_projectRow:hover ._9luNNG_rowActions,._9luNNG_sessionRow:hover ._9luNNG_rowActions,._9luNNG_searchResultRow:hover ._9luNNG_rowActions,._9luNNG_projectRow._9luNNG_menuOpen ._9luNNG_rowActions,._9luNNG_sessionRow._9luNNG_menuOpen ._9luNNG_rowActions{display:inline-flex}._9luNNG_searchResultHeading ._9luNNG_rowActions{margin-left:auto}._9luNNG_sessionRow:hover ._9luNNG_time,._9luNNG_sessionRow._9luNNG_menuOpen ._9luNNG_time,._9luNNG_sessionRow:hover ._9luNNG_pinIndicator,._9luNNG_sessionRow._9luNNG_menuOpen ._9luNNG_pinIndicator{display:none}@media (hover:hover){._9luNNG_sessionRow:hover ._9luNNG_title,._9luNNG_sessionRow._9luNNG_menuOpen ._9luNNG_title{text-overflow:clip}}._9luNNG_projectRow._9luNNG_menuOpen,._9luNNG_sessionRow._9luNNG_menuOpen{background:var(--dsw-alias-interactive-bg-hover)}._9luNNG_sessionRow._9luNNG_dropBefore,._9luNNG_sessionRow._9luNNG_dropAfter{position:relative}._9luNNG_sessionRow._9luNNG_dropBefore:before,._9luNNG_sessionRow._9luNNG_dropAfter:after{content:\"\";z-index:1;background:linear-gradient(55deg, transparent calc(50% - 1px), var(--dsw-alias-state-business-primary) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) 0 0 / 5px 7px no-repeat, linear-gradient(125deg, transparent calc(50% - 1px), var(--dsw-alias-state-business-primary) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) 0 5px / 5px 7px no-repeat, linear-gradient(var(--dsw-alias-state-business-primary) 0 0) 4px 5px / calc(100% - 4px) 2px no-repeat;pointer-events:none;height:12px;position:absolute;left:0;right:4px}._9luNNG_sessionRow._9luNNG_dropBefore:before{top:-7px}._9luNNG_sessionRow._9luNNG_dropAfter:after{bottom:-7px}._9luNNG_hoverContent{flex-direction:column;gap:8px;display:flex}._9luNNG_hoverTitle{color:#fff;overflow-wrap:break-word;font-size:14px;line-height:20px}._9luNNG_hoverPath{color:#cfd3d6;word-break:break-all;font-size:12px;line-height:16px}._9luNNG_hoverTime{color:#cfd3d6;font-size:12px;line-height:16px}._9luNNG_hoverStatus{color:#adb2b8;align-items:center;gap:8px;font-size:12px;line-height:20px;display:flex}._9luNNG_hoverArchived svg{flex-shrink:0;margin:0 -4px}._9luNNG_iconButton{border-radius:var(--dsw-radius-xs);cursor:pointer;width:16px;height:16px;color:var(--dsw-alias-label-tertiary);background:0 0;border:none;flex:none;justify-content:center;align-items:center;padding:0;display:inline-flex}._9luNNG_iconButton:hover{color:var(--dsw-alias-label-primary)}._9luNNG_chevron{color:var(--dsw-alias-label-caption)}@media (prefers-reduced-motion:reduce){._9luNNG_arrow{transition:none;animation:none}}";
 		const tagId$3 = "@deepseek-ai/dsh-client-ui-workspace/Rows.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId$3) + "]") === null) {
 			const tag = document.createElement("style");
@@ -1192,44 +1192,44 @@ window.__ModuleLoader__.load({
 			document.head.appendChild(tag);
 		}
 		var Rows_module_css_default = {
-			"archived": "kAxQEq_archived",
-			"arrow": "kAxQEq_arrow",
-			"arrowOpen": "kAxQEq_arrowOpen",
-			"chevron": "kAxQEq_chevron",
-			"dot": "kAxQEq_dot",
-			"dropAfter": "kAxQEq_dropAfter",
-			"dropBefore": "kAxQEq_dropBefore",
-			"folder": "kAxQEq_folder",
-			"folderActive": "kAxQEq_folderActive",
-			"hoverArchived": "kAxQEq_hoverArchived",
-			"hoverContent": "kAxQEq_hoverContent",
-			"hoverPath": "kAxQEq_hoverPath",
-			"hoverStatus": "kAxQEq_hoverStatus",
-			"hoverTime": "kAxQEq_hoverTime",
-			"hoverTitle": "kAxQEq_hoverTitle",
-			"iconButton": "kAxQEq_iconButton",
-			"menuOpen": "kAxQEq_menuOpen",
-			"meta": "kAxQEq_meta",
-			"pinIndicator": "kAxQEq_pinIndicator",
-			"projectRow": "kAxQEq_projectRow",
-			"projectText": "kAxQEq_projectText",
-			"renameInput": "kAxQEq_renameInput",
-			"rowActions": "kAxQEq_rowActions",
-			"searchResultHeading": "kAxQEq_searchResultHeading",
-			"searchResultMeta": "kAxQEq_searchResultMeta",
-			"searchResultRow": "kAxQEq_searchResultRow",
-			"searchResultSnippet": "kAxQEq_searchResultSnippet",
-			"searchResultTitle": "kAxQEq_searchResultTitle",
-			"searchResultWorkspace": "kAxQEq_searchResultWorkspace",
-			"selected": "kAxQEq_selected",
-			"sessionRow": "kAxQEq_sessionRow",
-			"slot": "kAxQEq_slot",
-			"time": "kAxQEq_time",
-			"title": "kAxQEq_title",
-			"visuallyHidden": "kAxQEq_visuallyHidden"
+			"archived": "_9luNNG_archived",
+			"arrow": "_9luNNG_arrow",
+			"arrowOpen": "_9luNNG_arrowOpen",
+			"chevron": "_9luNNG_chevron",
+			"dot": "_9luNNG_dot",
+			"dropAfter": "_9luNNG_dropAfter",
+			"dropBefore": "_9luNNG_dropBefore",
+			"folder": "_9luNNG_folder",
+			"folderActive": "_9luNNG_folderActive",
+			"hoverArchived": "_9luNNG_hoverArchived",
+			"hoverContent": "_9luNNG_hoverContent",
+			"hoverPath": "_9luNNG_hoverPath",
+			"hoverStatus": "_9luNNG_hoverStatus",
+			"hoverTime": "_9luNNG_hoverTime",
+			"hoverTitle": "_9luNNG_hoverTitle",
+			"iconButton": "_9luNNG_iconButton",
+			"menuOpen": "_9luNNG_menuOpen",
+			"meta": "_9luNNG_meta",
+			"pinIndicator": "_9luNNG_pinIndicator",
+			"projectRow": "_9luNNG_projectRow",
+			"projectText": "_9luNNG_projectText",
+			"renameInput": "_9luNNG_renameInput",
+			"rowActions": "_9luNNG_rowActions",
+			"searchResultHeading": "_9luNNG_searchResultHeading",
+			"searchResultMeta": "_9luNNG_searchResultMeta",
+			"searchResultRow": "_9luNNG_searchResultRow",
+			"searchResultSnippet": "_9luNNG_searchResultSnippet",
+			"searchResultTitle": "_9luNNG_searchResultTitle",
+			"searchResultWorkspace": "_9luNNG_searchResultWorkspace",
+			"selected": "_9luNNG_selected",
+			"sessionRow": "_9luNNG_sessionRow",
+			"slot": "_9luNNG_slot",
+			"time": "_9luNNG_time",
+			"title": "_9luNNG_title",
+			"visuallyHidden": "_9luNNG_visuallyHidden"
 		};
 		//#endregion
-		//#region src/client/rows/Rows.tsx
+		//#region lib/types/client/rows/Rows.js
 		/**
 		* Workspace browser tree row components (figma Cell set 14:3080): pure presentational —
 		* all data and callbacks arrive via props. Hover swaps (folder->chevron,
@@ -1354,18 +1354,18 @@ window.__ModuleLoader__.load({
 		}
 		/** Hover-card body: workspace title, display directory path, absolute creation time. */
 		function WorkspaceHoverContent({ label, cwd, createdAt, t }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			return (0, react_jsx_runtime.jsxs)("div", {
 				className: Rows_module_css_default.hoverContent,
 				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					(0, react_jsx_runtime.jsx)("div", {
 						className: Rows_module_css_default.hoverTitle,
 						children: label
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					(0, react_jsx_runtime.jsx)("div", {
 						className: Rows_module_css_default.hoverPath,
 						children: cwd
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					(0, react_jsx_runtime.jsx)("div", {
 						className: Rows_module_css_default.hoverTime,
 						children: createdLabel(createdAt, t)
 					})
@@ -1399,14 +1399,14 @@ window.__ModuleLoader__.load({
 			const workspaceMenuItems = [{
 				id: "rename",
 				label: t("rename"),
-				icon: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconEditOutlineRegular, {})
+				icon: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconEditOutlineRegular, {})
 			}, {
 				id: "delete",
 				label: t("delete.workspace"),
-				icon: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconTrashOutlineRegular, {}),
+				icon: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconTrashOutlineRegular, {}),
 				danger: true
 			}];
-			const ownRow = /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			const ownRow = (0, react_jsx_runtime.jsxs)("div", {
 				className: clsx(Rows_module_css_default.projectRow, menuOpen && Rows_module_css_default.menuOpen),
 				"data-row-key": `workspace:${group.key}`,
 				role: "treeitem",
@@ -1420,24 +1420,24 @@ window.__ModuleLoader__.load({
 				},
 				onDragEnd: drag?.end,
 				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+					(0, react_jsx_runtime.jsx)("span", {
 						className: clsx(Rows_module_css_default.slot, Rows_module_css_default.folder, active && Rows_module_css_default.folderActive),
-						children: row.expanded ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconFolderOpenRegular, {}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconFolderCloseRegular, {})
+						children: row.expanded ? (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconFolderOpenRegular, {}) : (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconFolderCloseRegular, {})
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+					(0, react_jsx_runtime.jsx)("span", {
 						className: clsx(Rows_module_css_default.slot, Rows_module_css_default.chevron),
-						children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconTriangleRightFillRegular, { className: clsx(Rows_module_css_default.arrow, row.expanded && Rows_module_css_default.arrowOpen) })
+						children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconTriangleRightFillRegular, { className: clsx(Rows_module_css_default.arrow, row.expanded && Rows_module_css_default.arrowOpen) })
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+					(0, react_jsx_runtime.jsx)("span", {
 						className: Rows_module_css_default.projectText,
-						children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						children: (0, react_jsx_runtime.jsx)("span", {
 							className: Rows_module_css_default.title,
 							children: label
 						})
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+					(0, react_jsx_runtime.jsxs)("span", {
 						className: Rows_module_css_default.rowActions,
-						children: [actions !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Menu, {
+						children: [actions !== void 0 && (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Menu, {
 							open: menuOpen,
 							onClose: () => {
 								setMenuOpen(false);
@@ -1452,7 +1452,7 @@ window.__ModuleLoader__.load({
 							},
 							portal: true,
 							closeOnPointerLeave: true,
-							anchor: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+							anchor: (0, react_jsx_runtime.jsx)("button", {
 								type: "button",
 								className: Rows_module_css_default.iconButton,
 								"aria-label": t("actions.workspace.aria", { name: label }),
@@ -1460,15 +1460,15 @@ window.__ModuleLoader__.load({
 									e.stopPropagation();
 									setMenuOpen((v) => !v);
 								},
-								children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconEllipsisOutlineRegular, {})
+								children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconEllipsisOutlineRegular, {})
 							})
-						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Tooltip, {
+						}), (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Tooltip, {
 							label: t("actions.newSession"),
 							shortcutKeys: newShortcut?.keys,
 							side: "bottom",
 							align: "end",
 							delayMs: 500,
-							children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+							children: (0, react_jsx_runtime.jsx)("button", {
 								type: "button",
 								className: Rows_module_css_default.iconButton,
 								"aria-keyshortcuts": newShortcut?.aria,
@@ -1477,16 +1477,16 @@ window.__ModuleLoader__.load({
 									e.stopPropagation();
 									onCreate();
 								},
-								children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconNewChatOutlineRegular, {})
+								children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconNewChatOutlineRegular, {})
 							})
 						})]
 					})
 				]
 			});
 			if (row.createdAt === void 0) return ownRow;
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.HoverCard, {
+			return (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.HoverCard, {
 				anchor: ownRow,
-				content: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(WorkspaceHoverContent, {
+				content: (0, react_jsx_runtime.jsx)(WorkspaceHoverContent, {
 					label: row.label,
 					cwd: row.cwd === void 0 ? void 0 : abbreviateHomePath(row.cwd, home),
 					createdAt: row.createdAt,
@@ -1559,7 +1559,7 @@ window.__ModuleLoader__.load({
 		}
 		/** Primary status dot plus every status's screen-reader label, shared by the search and session rows. */
 		function SessionStatusDots({ statuses }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.StateDot, { state: statuses[0].state }), statuses.map((status) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+			return (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.StateDot, { state: statuses[0].state }), statuses.map((status) => (0, react_jsx_runtime.jsx)("span", {
 				className: Rows_module_css_default.visuallyHidden,
 				children: status.label
 			}, status.label))] });
@@ -1567,12 +1567,12 @@ window.__ModuleLoader__.load({
 		/** Non-interactive pinned-row marker; the enclosing row remains the only action. */
 		function PinnedIndicator({ t }) {
 			const label = t("row.pinned");
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+			return (0, react_jsx_runtime.jsx)("span", {
 				className: Rows_module_css_default.pinIndicator,
 				role: "img",
 				"aria-label": label,
 				title: label,
-				children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconPinFillRegular, { size: 14 })
+				children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconPinFillRegular, { size: 14 })
 			});
 		}
 		/**
@@ -1582,25 +1582,25 @@ window.__ModuleLoader__.load({
 		*/
 		function SessionHoverContent({ node, now, renderSlot, t }) {
 			const statuses = sessionStatuses(node, t).filter((status) => !(node.archived && (status.state === "done" || status.state === "idle")));
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			return (0, react_jsx_runtime.jsxs)("div", {
 				className: Rows_module_css_default.hoverContent,
 				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					(0, react_jsx_runtime.jsx)("div", {
 						className: Rows_module_css_default.hoverTitle,
 						children: displayTitle(node, t)
 					}),
-					!node.blank && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					!node.blank && (0, react_jsx_runtime.jsx)("div", {
 						className: Rows_module_css_default.hoverTime,
 						children: hoverTimeLabel(node.updatedAt, now, t)
 					}),
 					renderSlot("sidebar.session.row.hover", { sessionId: node.id }),
-					statuses.map((status) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					statuses.map((status) => (0, react_jsx_runtime.jsxs)("div", {
 						className: Rows_module_css_default.hoverStatus,
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.StateDot, { state: status.state }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: status.label })]
+						children: [(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.StateDot, { state: status.state }), (0, react_jsx_runtime.jsx)("span", { children: status.label })]
 					}, status.label)),
-					node.archived && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					node.archived && (0, react_jsx_runtime.jsxs)("div", {
 						className: clsx(Rows_module_css_default.hoverStatus, Rows_module_css_default.hoverArchived),
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconArchiveOutlineRegular, { size: 14 }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("row.archived") })]
+						children: [(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconArchiveOutlineRegular, { size: 14 }), (0, react_jsx_runtime.jsx)("span", { children: t("row.archived") })]
 					})
 				]
 			});
@@ -1621,7 +1621,7 @@ window.__ModuleLoader__.load({
 			const selected = result.id === currentId;
 			const statuses = sessionStatuses(result, t);
 			const primaryStatus = statuses[0];
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			return (0, react_jsx_runtime.jsxs)("div", {
 				className: clsx(Rows_module_css_default.searchResultRow, selected && Rows_module_css_default.selected, result.archived && Rows_module_css_default.archived),
 				role: "treeitem",
 				"aria-selected": selected,
@@ -1629,25 +1629,25 @@ window.__ModuleLoader__.load({
 				onClick: () => {
 					onOpen(result.id);
 				},
-				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+				children: [(0, react_jsx_runtime.jsxs)("span", {
 					className: Rows_module_css_default.searchResultHeading,
 					children: [
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						(0, react_jsx_runtime.jsx)("span", {
 							className: Rows_module_css_default.slot,
-							children: !result.archived && primaryStatus.state !== "idle" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SessionStatusDots, { statuses })
+							children: !result.archived && primaryStatus.state !== "idle" && (0, react_jsx_runtime.jsx)(SessionStatusDots, { statuses })
 						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						(0, react_jsx_runtime.jsx)("span", {
 							className: Rows_module_css_default.searchResultTitle,
 							children: result.title
 						}),
-						result.archived && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						result.archived && (0, react_jsx_runtime.jsx)("span", {
 							className: Rows_module_css_default.rowActions,
-							children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Tooltip, {
+							children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Tooltip, {
 								label: t("actions.unarchive"),
 								side: "bottom",
 								align: "end",
 								delayMs: 500,
-								children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+								children: (0, react_jsx_runtime.jsx)("button", {
 									type: "button",
 									className: Rows_module_css_default.iconButton,
 									"aria-label": t("menu.unarchiveSession"),
@@ -1655,17 +1655,17 @@ window.__ModuleLoader__.load({
 										e.stopPropagation();
 										onUnarchive(result.id);
 									},
-									children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconUnarchiveOutlineRegular, { size: 14 })
+									children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconUnarchiveOutlineRegular, { size: 14 })
 								})
 							})
 						})
 					]
-				}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+				}), (0, react_jsx_runtime.jsxs)("span", {
 					className: Rows_module_css_default.searchResultMeta,
-					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+					children: [(0, react_jsx_runtime.jsx)("span", {
 						className: Rows_module_css_default.searchResultWorkspace,
 						children: result.workspace || t("group.ungrouped")
-					}), result.snippet !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+					}), result.snippet !== void 0 && (0, react_jsx_runtime.jsx)("span", {
 						className: Rows_module_css_default.searchResultSnippet,
 						children: result.snippet
 					})]
@@ -1710,8 +1710,8 @@ window.__ModuleLoader__.load({
 				rowRef.current?.scrollIntoView({ block: "nearest" });
 				onReveal();
 			}, [onReveal]);
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.HoverCard, {
-				anchor: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			return (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.HoverCard, {
+				anchor: (0, react_jsx_runtime.jsxs)("div", {
 					ref: rowRef,
 					"data-row-key": `session:${node.id}`,
 					className: clsx(Rows_module_css_default.sessionRow, selected && Rows_module_css_default.selected, menuOpen && Rows_module_css_default.menuOpen, row.archived && Rows_module_css_default.archived, drag?.marker === "before" && Rows_module_css_default.dropBefore, drag?.marker === "after" && Rows_module_css_default.dropAfter),
@@ -1742,11 +1742,11 @@ window.__ModuleLoader__.load({
 						drag.drop(rowHalf(e));
 					},
 					children: [
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						(0, react_jsx_runtime.jsx)("span", {
 							className: Rows_module_css_default.slot,
-							children: !row.archived && !row.blank && (showStatus ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SessionStatusDots, { statuses }) : renderSlot("sidebar.session.row.leading", { sessionId: node.id }))
+							children: !row.archived && !row.blank && (showStatus ? (0, react_jsx_runtime.jsx)(SessionStatusDots, { statuses }) : renderSlot("sidebar.session.row.leading", { sessionId: node.id }))
 						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						(0, react_jsx_runtime.jsx)("span", {
 							ref: titleRef,
 							className: Rows_module_css_default.title,
 							onDoubleClick: row.blank ? void 0 : (e) => {
@@ -1755,32 +1755,32 @@ window.__ModuleLoader__.load({
 							},
 							children: title
 						}),
-						!row.blank && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						!row.blank && (0, react_jsx_runtime.jsx)("span", {
 							className: Rows_module_css_default.time,
 							"aria-hidden": primaryStatus.trailingLabel === void 0 ? void 0 : true,
 							children: primaryStatus.trailingLabel ?? timeLabel(row.updatedAt, now, t)
 						}),
-						row.pinned && !row.archived && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(PinnedIndicator, { t }),
-						!row.blank && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+						row.pinned && !row.archived && (0, react_jsx_runtime.jsx)(PinnedIndicator, { t }),
+						!row.blank && (0, react_jsx_runtime.jsxs)("span", {
 							className: Rows_module_css_default.rowActions,
 							onClick: (e) => {
 								e.stopPropagation();
 							},
-							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Menu, {
+							children: [(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Menu, {
 								open: menuOpen,
 								onClose: () => {
 									setMenuOpen(false);
 								},
 								portal: true,
 								closeOnPointerLeave: true,
-								anchor: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+								anchor: (0, react_jsx_runtime.jsx)("button", {
 									type: "button",
 									className: Rows_module_css_default.iconButton,
 									"aria-label": t("actions.session.aria", { name: title }),
 									onClick: () => {
 										setMenuOpen((v) => !v);
 									},
-									children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconEllipsisOutlineRegular, {})
+									children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconEllipsisOutlineRegular, {})
 								}),
 								children: renderSlot("sidebar.workspaces.session.menu.item", {
 									sessionId: node.id,
@@ -1793,7 +1793,7 @@ window.__ModuleLoader__.load({
 						})
 					]
 				}),
-				content: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SessionHoverContent, {
+				content: (0, react_jsx_runtime.jsx)(SessionHoverContent, {
 					node,
 					now,
 					renderSlot,
@@ -1808,7 +1808,7 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region \0dsh-css:packages/client/ui-workspace/src/client/rows/AnimatedRows.module.css.mjs
-		const css$2 = "._7leHxG_exits{contain:strict;pointer-events:none;position:absolute;inset:0;overflow:clip}";
+		const css$2 = ".PPk3NW_exits{contain:strict;pointer-events:none;position:absolute;inset:0;overflow:clip}";
 		const tagId$2 = "@deepseek-ai/dsh-client-ui-workspace/AnimatedRows.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId$2) + "]") === null) {
 			const tag = document.createElement("style");
@@ -1817,9 +1817,9 @@ window.__ModuleLoader__.load({
 			tag.textContent = css$2;
 			document.head.appendChild(tag);
 		}
-		var AnimatedRows_module_css_default = { "exits": "_7leHxG_exits" };
+		var AnimatedRows_module_css_default = { "exits": "PPk3NW_exits" };
 		//#endregion
-		//#region src/client/rows/AnimatedRows.tsx
+		//#region lib/types/client/rows/AnimatedRows.js
 		/** React-commit-driven movement and entry/exit fades for the sidebar's keyed rows. */
 		const ROW_FADE_MS = 100;
 		const ROW_GLIDE_MS = 200;
@@ -1963,7 +1963,7 @@ window.__ModuleLoader__.load({
 				for (const key of this.exits.keys()) this.removeExit(key);
 			}
 			render() {
-				return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				return (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsx)("div", {
 					ref: this.list,
 					className: this.props.className,
 					role: "tree",
@@ -1975,7 +1975,7 @@ window.__ModuleLoader__.load({
 						this.armed = true;
 					},
 					children: this.props.children
-				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				}), (0, react_jsx_runtime.jsx)("div", {
 					ref: this.overlay,
 					className: AnimatedRows_module_css_default.exits,
 					"aria-hidden": "true"
@@ -1984,7 +1984,7 @@ window.__ModuleLoader__.load({
 		};
 		//#endregion
 		//#region \0dsh-css:packages/client/ui-workspace/src/client/WorkspacePicker.module.css.mjs
-		const css$1 = ".AcQJYa_modalAction{min-width:72px}.AcQJYa_modalError,.AcQJYa_menuStatus{margin-top:8px;font-size:12px;line-height:18px}.AcQJYa_modalError{color:var(--dsw-alias-state-error-primary)}.AcQJYa_menuStatus{color:var(--dsw-alias-label-secondary)}";
+		const css$1 = ".uc3E4G_modalAction{min-width:72px}.uc3E4G_modalError,.uc3E4G_menuStatus{margin-top:8px;font-size:12px;line-height:18px}.uc3E4G_modalError{color:var(--dsw-alias-state-error-primary)}.uc3E4G_menuStatus{color:var(--dsw-alias-label-secondary)}";
 		const tagId$1 = "@deepseek-ai/dsh-client-ui-workspace/WorkspacePicker.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId$1) + "]") === null) {
 			const tag = document.createElement("style");
@@ -1994,12 +1994,12 @@ window.__ModuleLoader__.load({
 			document.head.appendChild(tag);
 		}
 		var WorkspacePicker_module_css_default = {
-			"menuStatus": "AcQJYa_menuStatus",
-			"modalAction": "AcQJYa_modalAction",
-			"modalError": "AcQJYa_modalError"
+			"menuStatus": "uc3E4G_menuStatus",
+			"modalAction": "uc3E4G_modalAction",
+			"modalError": "uc3E4G_modalError"
 		};
 		//#endregion
-		//#region src/client/WorkspacePicker.tsx
+		//#region lib/types/client/WorkspacePicker.js
 		const ADD_WORKSPACE = "::add-workspace";
 		/**
 		* Render the pick menu plus the adoption error dialog.
@@ -2019,7 +2019,7 @@ window.__ModuleLoader__.load({
 				open,
 				props.onClose
 			]);
-			return access.allowed ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(WorkspacePickInteraction, {
+			return access.allowed ? (0, react_jsx_runtime.jsx)(WorkspacePickInteraction, {
 				...props,
 				open,
 				access
@@ -2073,14 +2073,14 @@ window.__ModuleLoader__.load({
 			const addEntries = flowAvailable ? [{
 				id: ADD_WORKSPACE,
 				label: t("menu.addWorkspace"),
-				icon: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconPlusOutlineRegular, { size: 16 }),
+				icon: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconPlusOutlineRegular, { size: 16 }),
 				disabled: flowBusy
 			}] : [];
 			const pinAdd = !addOnly && workspaces.length > 0;
 			const items = pinAdd ? workspaces.map((workspace) => ({
 				id: workspace.workspaceId,
 				label: workspaceDisplayTitle(workspace.title, t("workspace.defaultName")),
-				icon: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconFolderCloseRegular, { size: 16 }),
+				icon: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconFolderCloseRegular, { size: 16 }),
 				disabled: flowBusy
 			})) : addEntries;
 			const menuIsEmpty = items.length === 0;
@@ -2172,8 +2172,8 @@ window.__ModuleLoader__.load({
 				}
 				onPick(id);
 			};
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
-				/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Menu, {
+			return (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+				(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Menu, {
 					open: open && !addIsTheOnlyEntry && !menuIsEmpty,
 					anchor: null,
 					items,
@@ -2185,30 +2185,30 @@ window.__ModuleLoader__.load({
 					portal: true,
 					getAnchorRect
 				}),
-				open && !addOnly && readStatus !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				open && !addOnly && readStatus !== null && (0, react_jsx_runtime.jsx)("div", {
 					className: WorkspacePicker_module_css_default.menuStatus,
 					role: "status",
 					children: t(readStatus)
 				}),
 				renderDirectoryFlow(flowOwner),
-				/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Modal, {
+				(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Modal, {
 					open: errorOpen,
 					onClose: closeModal,
 					closeLabel: t("close"),
 					title: t("folderError.title"),
-					footer: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
+					footer: (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
 						variant: "outline",
 						className: WorkspacePicker_module_css_default.modalAction,
 						onClick: closeModal,
 						children: t("cancel")
-					}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
+					}), (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
 						variant: "primary",
 						className: WorkspacePicker_module_css_default.modalAction,
 						disabled: !flowAvailable,
 						onClick: openDirectoryFlow,
 						children: t("folderError.retry")
 					})] }),
-					children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					children: (0, react_jsx_runtime.jsx)("div", {
 						className: WorkspacePicker_module_css_default.modalError,
 						role: "alert",
 						children: modalError
@@ -2223,7 +2223,7 @@ window.__ModuleLoader__.load({
 		* @returns the flow element.
 		*/
 		function WorkspacePicker({ open, anchorRef, useWorkspaces, selectedId, onPick, onClose, createWorkspace, useDirectoryFlow, useDirectoryAccess, getDirectoryAccess, renderSlot, t }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(WorkspacePickFlow, {
+			return (0, react_jsx_runtime.jsx)(WorkspacePickFlow, {
 				t,
 				open,
 				anchorRef,
@@ -2240,7 +2240,7 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region \0dsh-css:packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.module.css.mjs
-		const css = "._2yqpUa_root{--dsh-session-list-edge-inset:var(--dsh-sidebar-inline-padding);--dsh-session-list-scrollbar-width:5px;--dsh-session-list-scrollbar-offset:2px;box-sizing:border-box;min-height:0;padding-right:var(--dsh-session-list-edge-inset);flex-direction:column;flex:1;display:flex}._2yqpUa_root._2yqpUa_rail{padding-right:0}._2yqpUa_iconButton{border-radius:var(--dsw-radius-sm);cursor:pointer;width:28px;height:28px;color:var(--dsw-alias-label-secondary);background:0 0;border:none;flex:none;justify-content:center;align-items:center;padding:0;display:inline-flex}._2yqpUa_iconButton:focus-visible,._2yqpUa_searchButton:focus-visible,._2yqpUa_clearButton:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-2px}._2yqpUa_iconButton:hover{background:var(--dsw-alias-interactive-bg-hover)}._2yqpUa_viewOptionsMenu{min-width:200px}._2yqpUa_sectionHeader{box-sizing:border-box;border-radius:var(--dsw-radius-md);height:36px;color:var(--dsw-alias-label-tertiary);flex:none;justify-content:flex-end;align-items:center;gap:4px;margin-bottom:4px;padding-left:4px;display:flex;overflow:hidden}._2yqpUa_root:not(._2yqpUa_rail) ._2yqpUa_sectionHeader{margin-top:2px;margin-right:-4px}._2yqpUa_sectionLabel{white-space:nowrap;opacity:1;visibility:visible;min-width:0;max-width:45%;transition:max-width .18s var(--ds-ease-in-out), margin-right .18s var(--ds-ease-in-out), opacity .12s var(--ds-ease-in-out), transform .18s var(--ds-ease-in-out), visibility 0s linear;flex:none;line-height:20px;overflow:hidden}._2yqpUa_sectionLabelHidden{opacity:0;visibility:hidden;max-width:0;margin-right:-4px;transition-delay:0s,0s,0s,0s,.18s;transform:translate(-4px)}._2yqpUa_searchSlot{box-sizing:border-box;min-width:0;max-width:28px;transition:max-width .18s var(--ds-ease-in-out), padding-left .18s var(--ds-ease-in-out);flex:1;align-items:center;margin-left:auto;padding-left:0;display:flex}._2yqpUa_searchSlotExpanded{max-width:100%;padding-left:0}._2yqpUa_headerActions{opacity:1;visibility:visible;max-width:60px;transition:max-width .18s var(--ds-ease-in-out), opacity .12s var(--ds-ease-in-out), transform .18s var(--ds-ease-in-out), visibility 0s linear;flex:none;align-items:center;gap:4px;display:flex;overflow:hidden}._2yqpUa_headerActionsHidden{opacity:0;visibility:hidden;pointer-events:none;max-width:0;transition-delay:0s,0s,0s,.18s;transform:translate(4px)}._2yqpUa_search{box-sizing:border-box;border-radius:var(--dsw-radius-sm);cursor:text;width:100%;height:28px;color:var(--dsw-alias-label-secondary);transition:width .18s var(--ds-ease-in-out), padding .18s var(--ds-ease-in-out), border-color .18s var(--ds-ease-in-out), background-color .18s var(--ds-ease-in-out);background:0 0;border:none;flex:none;align-items:center;gap:0;margin:0;padding:0;display:flex;overflow:hidden}._2yqpUa_searchExpanded{border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-md);width:calc(100% + 4px);height:30px;color:var(--dsw-alias-label-caption);background:0 0;margin-inline:-2px;padding:0 4px 0 0}._2yqpUa_searchButton{border-radius:var(--dsw-radius-sm);cursor:pointer;width:28px;height:28px;color:inherit;background:0 0;border:none;flex:none;justify-content:center;align-items:center;padding:0;display:inline-flex}._2yqpUa_searchExpanded ._2yqpUa_searchButton{width:28px;height:30px}._2yqpUa_searchButton:hover{background:var(--dsw-alias-interactive-bg-hover)}._2yqpUa_searchExpanded ._2yqpUa_searchButton:hover{background:0 0}._2yqpUa_searchInput{opacity:0;pointer-events:none;width:0;min-width:0;color:var(--dsw-alias-label-primary);transition:opacity .12s var(--ds-ease-in-out);background:0 0;border:none;outline:none;flex:1;font-size:13px;line-height:18px}._2yqpUa_searchExpanded ._2yqpUa_searchInput{opacity:1;pointer-events:auto;margin-left:-2px}._2yqpUa_searchInput::placeholder{color:var(--dsw-alias-label-tertiary)}._2yqpUa_clearButton{border-radius:var(--dsw-radius-sm);cursor:pointer;width:24px;height:24px;color:var(--dsw-alias-label-secondary);background:0 0;border:none;flex:none;justify-content:center;align-items:center;padding:0;display:inline-flex}._2yqpUa_clearButton:hover{background:var(--dsw-alias-interactive-bg-hover)}._2yqpUa_rail ._2yqpUa_sectionHeader{justify-content:flex-start;gap:0;margin-bottom:12px;padding-left:0}._2yqpUa_rail ._2yqpUa_headerActions{max-width:none}._2yqpUa_rail ._2yqpUa_iconButton{border-radius:var(--dsw-radius-md);width:36px;height:36px;color:var(--dsw-alias-label-primary)}._2yqpUa_rail ._2yqpUa_search{border-radius:var(--dsw-radius-md);background:0 0;border-color:#0000;gap:0;width:36px;height:36px;margin:0 0 12px;padding:0}._2yqpUa_rail ._2yqpUa_searchButton{border-radius:var(--dsw-radius-md);width:36px;height:36px;color:var(--dsw-alias-label-primary)}._2yqpUa_rail ._2yqpUa_searchButton:hover{background:var(--dsw-alias-interactive-bg-hover)}._2yqpUa_listArea{min-height:0;margin-left:-4px;margin-right:calc(-1 * var(--dsh-session-list-edge-inset));flex-direction:column;flex:1;padding-left:4px;display:flex;overflow:visible}._2yqpUa_rail ._2yqpUa_listArea{margin-left:0;margin-right:0;padding-left:0}._2yqpUa_treeBody{flex-direction:column;flex:1;min-height:0;display:flex;position:relative}._2yqpUa_fade{left:0;right:var(--dsh-session-list-edge-inset);background:linear-gradient(to bottom, transparent, var(--dsw-specific-sidebar-fill));pointer-events:none;height:24px;position:absolute;bottom:0}[data-platform=darwin] ._2yqpUa_fade{display:none}._2yqpUa_wide{animation:_2yqpUa_wide-in .2s var(--ds-ease-in-out)}@keyframes _2yqpUa_wide-in{0%{opacity:0}}._2yqpUa_list{min-height:0;margin-left:-4px;margin-right:var(--dsh-session-list-scrollbar-offset);padding-left:4px;padding-right:calc(var(--dsh-session-list-edge-inset) - var(--dsh-session-list-scrollbar-width) - var(--dsh-session-list-scrollbar-offset));scrollbar-gutter:stable;flex:1;padding-bottom:16px;overflow-y:auto}._2yqpUa_flatList>*+*,._2yqpUa_searchTree>[role=treeitem]+[role=treeitem],._2yqpUa_groupSection>*+*{margin-top:2px}._2yqpUa_searchStatus{color:var(--dsw-alias-label-tertiary);padding:10px 12px;font-size:12px;line-height:18px}._2yqpUa_skeletonRow{box-sizing:border-box;align-items:flex-start;gap:8px;min-height:48px;padding:6px 8px 7px;display:flex}._2yqpUa_skeletonDot{corner-shape:round;border-radius:50%;flex:none;width:16px;height:16px}._2yqpUa_skeletonBars{flex-direction:column;flex:1;gap:6px;min-width:0;display:flex}._2yqpUa_skeletonDot,._2yqpUa_skeletonBar{background:var(--dsw-alias-bg-skeleton);animation:2s cubic-bezier(.36,0,.64,1) infinite _2yqpUa_search-skeleton}._2yqpUa_skeletonBar{border-radius:var(--dsw-radius-xs);width:65%;height:16px}._2yqpUa_skeletonBarWide{width:90%;height:13px}@keyframes _2yqpUa_search-skeleton{0%{opacity:1}40%{opacity:.6}80%,to{opacity:1}}._2yqpUa_groupSection{position:relative}._2yqpUa_groupSection+._2yqpUa_groupSection{margin-top:4px}._2yqpUa_listTopDropIndicator,._2yqpUa_workspaceDropBefore:before,._2yqpUa_workspaceDropAfter:after{content:\"\";z-index:1;background:linear-gradient(55deg, transparent calc(50% - 1px), var(--dsw-alias-state-business-primary) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) 0 0 / 5px 7px no-repeat, linear-gradient(125deg, transparent calc(50% - 1px), var(--dsw-alias-state-business-primary) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) 0 5px / 5px 7px no-repeat, linear-gradient(var(--dsw-alias-state-business-primary) 0 0) 4px 5px / calc(100% - 4px) 2px no-repeat;pointer-events:none;height:12px;position:absolute;left:0;right:0}._2yqpUa_listTopDropIndicator{top:-8px;left:0;right:var(--dsh-session-list-edge-inset)}._2yqpUa_listTopDropActive>._2yqpUa_workspaceDropBefore:first-child:before{display:none}._2yqpUa_workspaceDropBefore:before{top:-8px}._2yqpUa_workspaceDropAfter:after{bottom:-8px}._2yqpUa_sessionOverflowButton{border-radius:var(--dsw-radius-sm);width:100%;height:28px;padding:0 12px 0 calc(28px + var(--dsh-workspace-indent,0px));cursor:pointer;text-align:left;color:var(--dsw-alias-label-tertiary);background:0 0;border:none;font-size:12px}._2yqpUa_groupSection>._2yqpUa_sessionOverflowButton{margin-top:0}._2yqpUa_sessionOverflowButton:hover{color:var(--dsw-alias-label-secondary);background:0 0}._2yqpUa_empty{color:var(--dsw-alias-label-tertiary);padding:16px 12px;font-size:13px}._2yqpUa_emptyState{color:var(--dsw-alias-label-tertiary);flex-direction:column;align-items:center;gap:8px;margin-top:80px;padding:0 12px;font-size:13px;line-height:20px;display:flex}._2yqpUa_emptyState>svg{color:var(--dsw-alias-label-caption);margin-bottom:4px}._2yqpUa_emptyAction{cursor:pointer;color:var(--dsw-alias-link);background:0 0;border:none;padding:0;font-size:13px;line-height:20px}._2yqpUa_renameInput{box-sizing:border-box;border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-lg);width:100%;height:44px;color:var(--dsw-alias-label-primary);background:0 0;outline:none;padding:7px 14px;font-size:14px;font-weight:400;line-height:22px}._2yqpUa_renameInput:disabled{color:var(--dsw-alias-label-dimmed)}._2yqpUa_renameError{color:var(--dsw-alias-state-error-primary);margin-top:8px;font-size:12px;line-height:18px}._2yqpUa_deleteAction:not(:disabled){color:var(--dsw-alias-state-error-primary)}._2yqpUa_deleteStatus{color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}._2yqpUa_archiveActivity{color:var(--dsw-alias-label-primary);margin:0 0 8px;padding-left:18px;font-size:13px;line-height:20px}._2yqpUa_archiveActivity li{overflow-wrap:anywhere}@media (prefers-reduced-motion:reduce){._2yqpUa_wide,._2yqpUa_skeletonDot,._2yqpUa_skeletonBar{animation:none}._2yqpUa_search,._2yqpUa_sectionLabel,._2yqpUa_searchSlot,._2yqpUa_searchInput,._2yqpUa_headerActions{transition:none}}";
+		const css = ".h27PLW_root{--dsh-session-list-edge-inset:var(--dsh-sidebar-inline-padding);--dsh-session-list-scrollbar-width:5px;--dsh-session-list-scrollbar-offset:2px;box-sizing:border-box;min-height:0;padding-right:var(--dsh-session-list-edge-inset);flex-direction:column;flex:1;display:flex}.h27PLW_root.h27PLW_rail{padding-right:0}.h27PLW_iconButton{border-radius:var(--dsw-radius-sm);cursor:pointer;width:28px;height:28px;color:var(--dsw-alias-label-secondary);background:0 0;border:none;flex:none;justify-content:center;align-items:center;padding:0;display:inline-flex}.h27PLW_iconButton:focus-visible,.h27PLW_searchButton:focus-visible,.h27PLW_clearButton:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-2px}.h27PLW_iconButton:hover{background:var(--dsw-alias-interactive-bg-hover)}.h27PLW_viewOptionsMenu{min-width:200px}.h27PLW_sectionHeader{box-sizing:border-box;border-radius:var(--dsw-radius-md);height:36px;color:var(--dsw-alias-label-tertiary);flex:none;justify-content:flex-end;align-items:center;gap:4px;margin-bottom:4px;padding-left:4px;display:flex;overflow:hidden}.h27PLW_root:not(.h27PLW_rail) .h27PLW_sectionHeader{margin-top:2px;margin-right:-4px}.h27PLW_sectionLabel{white-space:nowrap;opacity:1;visibility:visible;min-width:0;max-width:45%;transition:max-width .18s var(--ds-ease-in-out), margin-right .18s var(--ds-ease-in-out), opacity .12s var(--ds-ease-in-out), transform .18s var(--ds-ease-in-out), visibility 0s linear;flex:none;line-height:20px;overflow:hidden}.h27PLW_sectionLabelHidden{opacity:0;visibility:hidden;max-width:0;margin-right:-4px;transition-delay:0s,0s,0s,0s,.18s;transform:translate(-4px)}.h27PLW_searchSlot{box-sizing:border-box;min-width:0;max-width:28px;transition:max-width .18s var(--ds-ease-in-out), padding-left .18s var(--ds-ease-in-out);flex:1;align-items:center;margin-left:auto;padding-left:0;display:flex}.h27PLW_searchSlotExpanded{max-width:100%;padding-left:0}.h27PLW_headerActions{opacity:1;visibility:visible;max-width:60px;transition:max-width .18s var(--ds-ease-in-out), opacity .12s var(--ds-ease-in-out), transform .18s var(--ds-ease-in-out), visibility 0s linear;flex:none;align-items:center;gap:4px;display:flex;overflow:hidden}.h27PLW_headerActionsHidden{opacity:0;visibility:hidden;pointer-events:none;max-width:0;transition-delay:0s,0s,0s,.18s;transform:translate(4px)}.h27PLW_search{box-sizing:border-box;border-radius:var(--dsw-radius-sm);cursor:text;width:100%;height:28px;color:var(--dsw-alias-label-secondary);transition:width .18s var(--ds-ease-in-out), padding .18s var(--ds-ease-in-out), border-color .18s var(--ds-ease-in-out), background-color .18s var(--ds-ease-in-out);background:0 0;border:none;flex:none;align-items:center;gap:0;margin:0;padding:0;display:flex;overflow:hidden}.h27PLW_searchExpanded{border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-md);width:calc(100% + 4px);height:30px;color:var(--dsw-alias-label-caption);background:0 0;margin-inline:-2px;padding:0 4px 0 0}.h27PLW_searchButton{border-radius:var(--dsw-radius-sm);cursor:pointer;width:28px;height:28px;color:inherit;background:0 0;border:none;flex:none;justify-content:center;align-items:center;padding:0;display:inline-flex}.h27PLW_searchExpanded .h27PLW_searchButton{width:28px;height:30px}.h27PLW_searchButton:hover{background:var(--dsw-alias-interactive-bg-hover)}.h27PLW_searchExpanded .h27PLW_searchButton:hover{background:0 0}.h27PLW_searchInput{opacity:0;pointer-events:none;width:0;min-width:0;color:var(--dsw-alias-label-primary);transition:opacity .12s var(--ds-ease-in-out);background:0 0;border:none;outline:none;flex:1;font-size:13px;line-height:18px}.h27PLW_searchExpanded .h27PLW_searchInput{opacity:1;pointer-events:auto;margin-left:-2px}.h27PLW_searchInput::placeholder{color:var(--dsw-alias-label-tertiary)}.h27PLW_clearButton{border-radius:var(--dsw-radius-sm);cursor:pointer;width:24px;height:24px;color:var(--dsw-alias-label-secondary);background:0 0;border:none;flex:none;justify-content:center;align-items:center;padding:0;display:inline-flex}.h27PLW_clearButton:hover{background:var(--dsw-alias-interactive-bg-hover)}.h27PLW_rail .h27PLW_sectionHeader{justify-content:flex-start;gap:0;margin-bottom:12px;padding-left:0}.h27PLW_rail .h27PLW_headerActions{max-width:none}.h27PLW_rail .h27PLW_iconButton{border-radius:var(--dsw-radius-md);width:36px;height:36px;color:var(--dsw-alias-label-primary)}.h27PLW_rail .h27PLW_search{border-radius:var(--dsw-radius-md);background:0 0;border-color:#0000;gap:0;width:36px;height:36px;margin:0 0 12px;padding:0}.h27PLW_rail .h27PLW_searchButton{border-radius:var(--dsw-radius-md);width:36px;height:36px;color:var(--dsw-alias-label-primary)}.h27PLW_rail .h27PLW_searchButton:hover{background:var(--dsw-alias-interactive-bg-hover)}.h27PLW_listArea{min-height:0;margin-left:-4px;margin-right:calc(-1 * var(--dsh-session-list-edge-inset));flex-direction:column;flex:1;padding-left:4px;display:flex;overflow:visible}.h27PLW_rail .h27PLW_listArea{margin-left:0;margin-right:0;padding-left:0}.h27PLW_treeBody{flex-direction:column;flex:1;min-height:0;display:flex;position:relative}.h27PLW_fade{left:0;right:var(--dsh-session-list-edge-inset);background:linear-gradient(to bottom, transparent, var(--dsw-specific-sidebar-fill));pointer-events:none;height:24px;position:absolute;bottom:0}[data-platform=darwin] .h27PLW_fade{display:none}.h27PLW_wide{animation:h27PLW_wide-in .2s var(--ds-ease-in-out)}@keyframes h27PLW_wide-in{0%{opacity:0}}.h27PLW_list{min-height:0;margin-left:-4px;margin-right:var(--dsh-session-list-scrollbar-offset);padding-left:4px;padding-right:calc(var(--dsh-session-list-edge-inset) - var(--dsh-session-list-scrollbar-width) - var(--dsh-session-list-scrollbar-offset));scrollbar-gutter:stable;flex:1;padding-bottom:16px;overflow-y:auto}.h27PLW_flatList>*+*,.h27PLW_searchTree>[role=treeitem]+[role=treeitem],.h27PLW_groupSection>*+*{margin-top:2px}.h27PLW_searchStatus{color:var(--dsw-alias-label-tertiary);padding:10px 12px;font-size:12px;line-height:18px}.h27PLW_skeletonRow{box-sizing:border-box;align-items:flex-start;gap:8px;min-height:48px;padding:6px 8px 7px;display:flex}.h27PLW_skeletonDot{corner-shape:round;border-radius:50%;flex:none;width:16px;height:16px}.h27PLW_skeletonBars{flex-direction:column;flex:1;gap:6px;min-width:0;display:flex}.h27PLW_skeletonDot,.h27PLW_skeletonBar{background:var(--dsw-alias-bg-skeleton);animation:2s cubic-bezier(.36,0,.64,1) infinite h27PLW_search-skeleton}.h27PLW_skeletonBar{border-radius:var(--dsw-radius-xs);width:65%;height:16px}.h27PLW_skeletonBarWide{width:90%;height:13px}@keyframes h27PLW_search-skeleton{0%{opacity:1}40%{opacity:.6}80%,to{opacity:1}}.h27PLW_groupSection{position:relative}.h27PLW_groupSection+.h27PLW_groupSection{margin-top:4px}.h27PLW_listTopDropIndicator,.h27PLW_workspaceDropBefore:before,.h27PLW_workspaceDropAfter:after{content:\"\";z-index:1;background:linear-gradient(55deg, transparent calc(50% - 1px), var(--dsw-alias-state-business-primary) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) 0 0 / 5px 7px no-repeat, linear-gradient(125deg, transparent calc(50% - 1px), var(--dsw-alias-state-business-primary) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) 0 5px / 5px 7px no-repeat, linear-gradient(var(--dsw-alias-state-business-primary) 0 0) 4px 5px / calc(100% - 4px) 2px no-repeat;pointer-events:none;height:12px;position:absolute;left:0;right:0}.h27PLW_listTopDropIndicator{top:-8px;left:0;right:var(--dsh-session-list-edge-inset)}.h27PLW_listTopDropActive>.h27PLW_workspaceDropBefore:first-child:before{display:none}.h27PLW_workspaceDropBefore:before{top:-8px}.h27PLW_workspaceDropAfter:after{bottom:-8px}.h27PLW_sessionOverflowButton{border-radius:var(--dsw-radius-sm);width:100%;height:28px;padding:0 12px 0 calc(28px + var(--dsh-workspace-indent,0px));cursor:pointer;text-align:left;color:var(--dsw-alias-label-tertiary);background:0 0;border:none;font-size:12px}.h27PLW_groupSection>.h27PLW_sessionOverflowButton{margin-top:0}.h27PLW_sessionOverflowButton:hover{color:var(--dsw-alias-label-secondary);background:0 0}.h27PLW_empty{color:var(--dsw-alias-label-tertiary);padding:16px 12px;font-size:13px}.h27PLW_emptyState{color:var(--dsw-alias-label-tertiary);flex-direction:column;align-items:center;gap:8px;margin-top:80px;padding:0 12px;font-size:13px;line-height:20px;display:flex}.h27PLW_emptyState>svg{color:var(--dsw-alias-label-caption);margin-bottom:4px}.h27PLW_emptyAction{cursor:pointer;color:var(--dsw-alias-link);background:0 0;border:none;padding:0;font-size:13px;line-height:20px}.h27PLW_renameInput{box-sizing:border-box;border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-lg);width:100%;height:44px;color:var(--dsw-alias-label-primary);background:0 0;outline:none;padding:7px 14px;font-size:14px;font-weight:400;line-height:22px}.h27PLW_renameInput:disabled{color:var(--dsw-alias-label-dimmed)}.h27PLW_renameError{color:var(--dsw-alias-state-error-primary);margin-top:8px;font-size:12px;line-height:18px}.h27PLW_deleteAction:not(:disabled){color:var(--dsw-alias-state-error-primary)}.h27PLW_deleteStatus{color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}.h27PLW_archiveActivity{color:var(--dsw-alias-label-primary);margin:0 0 8px;padding-left:18px;font-size:13px;line-height:20px}.h27PLW_archiveActivity li{overflow-wrap:anywhere}@media (prefers-reduced-motion:reduce){.h27PLW_wide,.h27PLW_skeletonDot,.h27PLW_skeletonBar{animation:none}.h27PLW_search,.h27PLW_sectionLabel,.h27PLW_searchSlot,.h27PLW_searchInput,.h27PLW_headerActions{transition:none}}";
 		const tagId = "@deepseek-ai/dsh-client-ui-workspace/WorkspaceBrowser.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId) + "]") === null) {
 			const tag = document.createElement("style");
@@ -2250,54 +2250,54 @@ window.__ModuleLoader__.load({
 			document.head.appendChild(tag);
 		}
 		var WorkspaceBrowser_module_css_default = {
-			"archiveActivity": "_2yqpUa_archiveActivity",
-			"clearButton": "_2yqpUa_clearButton",
-			"deleteAction": "_2yqpUa_deleteAction",
-			"deleteStatus": "_2yqpUa_deleteStatus",
-			"empty": "_2yqpUa_empty",
-			"emptyAction": "_2yqpUa_emptyAction",
-			"emptyState": "_2yqpUa_emptyState",
-			"fade": "_2yqpUa_fade",
-			"flatList": "_2yqpUa_flatList",
-			"groupSection": "_2yqpUa_groupSection",
-			"headerActions": "_2yqpUa_headerActions",
-			"headerActionsHidden": "_2yqpUa_headerActionsHidden",
-			"iconButton": "_2yqpUa_iconButton",
-			"list": "_2yqpUa_list",
-			"listArea": "_2yqpUa_listArea",
-			"listTopDropActive": "_2yqpUa_listTopDropActive",
-			"listTopDropIndicator": "_2yqpUa_listTopDropIndicator",
-			"rail": "_2yqpUa_rail",
-			"renameError": "_2yqpUa_renameError",
-			"renameInput": "_2yqpUa_renameInput",
-			"root": "_2yqpUa_root",
-			"search": "_2yqpUa_search",
-			"search-skeleton": "_2yqpUa_search-skeleton",
-			"searchButton": "_2yqpUa_searchButton",
-			"searchExpanded": "_2yqpUa_searchExpanded",
-			"searchInput": "_2yqpUa_searchInput",
-			"searchSlot": "_2yqpUa_searchSlot",
-			"searchSlotExpanded": "_2yqpUa_searchSlotExpanded",
-			"searchStatus": "_2yqpUa_searchStatus",
-			"searchTree": "_2yqpUa_searchTree",
-			"sectionHeader": "_2yqpUa_sectionHeader",
-			"sectionLabel": "_2yqpUa_sectionLabel",
-			"sectionLabelHidden": "_2yqpUa_sectionLabelHidden",
-			"sessionOverflowButton": "_2yqpUa_sessionOverflowButton",
-			"skeletonBar": "_2yqpUa_skeletonBar",
-			"skeletonBarWide": "_2yqpUa_skeletonBarWide",
-			"skeletonBars": "_2yqpUa_skeletonBars",
-			"skeletonDot": "_2yqpUa_skeletonDot",
-			"skeletonRow": "_2yqpUa_skeletonRow",
-			"treeBody": "_2yqpUa_treeBody",
-			"viewOptionsMenu": "_2yqpUa_viewOptionsMenu",
-			"wide": "_2yqpUa_wide",
-			"wide-in": "_2yqpUa_wide-in",
-			"workspaceDropAfter": "_2yqpUa_workspaceDropAfter",
-			"workspaceDropBefore": "_2yqpUa_workspaceDropBefore"
+			"archiveActivity": "h27PLW_archiveActivity",
+			"clearButton": "h27PLW_clearButton",
+			"deleteAction": "h27PLW_deleteAction",
+			"deleteStatus": "h27PLW_deleteStatus",
+			"empty": "h27PLW_empty",
+			"emptyAction": "h27PLW_emptyAction",
+			"emptyState": "h27PLW_emptyState",
+			"fade": "h27PLW_fade",
+			"flatList": "h27PLW_flatList",
+			"groupSection": "h27PLW_groupSection",
+			"headerActions": "h27PLW_headerActions",
+			"headerActionsHidden": "h27PLW_headerActionsHidden",
+			"iconButton": "h27PLW_iconButton",
+			"list": "h27PLW_list",
+			"listArea": "h27PLW_listArea",
+			"listTopDropActive": "h27PLW_listTopDropActive",
+			"listTopDropIndicator": "h27PLW_listTopDropIndicator",
+			"rail": "h27PLW_rail",
+			"renameError": "h27PLW_renameError",
+			"renameInput": "h27PLW_renameInput",
+			"root": "h27PLW_root",
+			"search": "h27PLW_search",
+			"search-skeleton": "h27PLW_search-skeleton",
+			"searchButton": "h27PLW_searchButton",
+			"searchExpanded": "h27PLW_searchExpanded",
+			"searchInput": "h27PLW_searchInput",
+			"searchSlot": "h27PLW_searchSlot",
+			"searchSlotExpanded": "h27PLW_searchSlotExpanded",
+			"searchStatus": "h27PLW_searchStatus",
+			"searchTree": "h27PLW_searchTree",
+			"sectionHeader": "h27PLW_sectionHeader",
+			"sectionLabel": "h27PLW_sectionLabel",
+			"sectionLabelHidden": "h27PLW_sectionLabelHidden",
+			"sessionOverflowButton": "h27PLW_sessionOverflowButton",
+			"skeletonBar": "h27PLW_skeletonBar",
+			"skeletonBarWide": "h27PLW_skeletonBarWide",
+			"skeletonBars": "h27PLW_skeletonBars",
+			"skeletonDot": "h27PLW_skeletonDot",
+			"skeletonRow": "h27PLW_skeletonRow",
+			"treeBody": "h27PLW_treeBody",
+			"viewOptionsMenu": "h27PLW_viewOptionsMenu",
+			"wide": "h27PLW_wide",
+			"wide-in": "h27PLW_wide-in",
+			"workspaceDropAfter": "h27PLW_workspaceDropAfter",
+			"workspaceDropBefore": "h27PLW_workspaceDropBefore"
 		};
 		//#endregion
-		//#region src/client/rows/WorkspaceBrowser.tsx
+		//#region lib/types/client/rows/WorkspaceBrowser.js
 		/**
 		* The workspace/session browsing region filling the sidebar shell's
 		* `sidebar.workspaces` hole: section header (title + view options + add
@@ -2375,7 +2375,7 @@ window.__ModuleLoader__.load({
 		/** Grouping, ordering, and archived-filter menu; own open state so it resets with the wide chrome. */
 		function ViewOptionsMenu({ groupBy, orderBy, archivedFilter, onGroupPick, onOrderPick, onArchivedFilterPick, t }) {
 			const [open, setOpen] = (0, react.useState)(false);
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Menu, {
+			return (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Menu, {
 				open,
 				onClose: () => {
 					setOpen(false);
@@ -2389,17 +2389,17 @@ window.__ModuleLoader__.load({
 					{
 						id: "workspace",
 						label: t("groupBy.workspace"),
-						icon: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconFolderCloseRegular, {})
+						icon: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconFolderCloseRegular, {})
 					},
 					{
 						id: "workspace-tree",
 						label: t("groupBy.workspaceTree"),
-						icon: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconWorkspaceTreeOutlineRegular, {})
+						icon: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconWorkspaceTreeOutlineRegular, {})
 					},
 					{
 						id: "flat",
 						label: t("groupBy.flat"),
-						icon: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconFlatListOutlineRegular, {})
+						icon: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconFlatListOutlineRegular, {})
 					},
 					{
 						type: "separator",
@@ -2413,12 +2413,12 @@ window.__ModuleLoader__.load({
 					{
 						id: "manual",
 						label: t("orderBy.manual"),
-						icon: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconChevronsUpDownOutlineRegular, {})
+						icon: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconChevronsUpDownOutlineRegular, {})
 					},
 					{
 						id: "updated",
 						label: t("orderBy.updated"),
-						icon: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconClockOutlineRegular, {})
+						icon: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconClockOutlineRegular, {})
 					},
 					{
 						type: "separator",
@@ -2432,17 +2432,17 @@ window.__ModuleLoader__.load({
 					{
 						id: "hide-archived",
 						label: t("viewOptions.hideArchived"),
-						icon: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconArchiveOffOutlineRegular, {})
+						icon: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconArchiveOffOutlineRegular, {})
 					},
 					{
 						id: "show-archived",
 						label: t("viewOptions.showArchived"),
-						icon: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconQueueOutlineRegular, {})
+						icon: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconQueueOutlineRegular, {})
 					},
 					{
 						id: "only-archived",
 						label: t("viewOptions.onlyArchived"),
-						icon: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconArchiveCheckOutlineRegular, {})
+						icon: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconArchiveCheckOutlineRegular, {})
 					}
 				],
 				selectedIds: [
@@ -2466,18 +2466,18 @@ window.__ModuleLoader__.load({
 				dense: true,
 				listClassName: WorkspaceBrowser_module_css_default.viewOptionsMenu,
 				portal: true,
-				anchor: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Tooltip, {
+				anchor: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Tooltip, {
 					label: t("viewOptions.label"),
 					side: "bottom",
 					delayMs: 500,
-					children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+					children: (0, react_jsx_runtime.jsx)("button", {
 						type: "button",
 						className: clsx(WorkspaceBrowser_module_css_default.iconButton, WorkspaceBrowser_module_css_default.wide),
 						"aria-label": t("viewOptions.label"),
 						onClick: () => {
 							setOpen((v) => !v);
 						},
-						children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconSlidersTwoOutlineRegular, {})
+						children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconSlidersTwoOutlineRegular, {})
 					})
 				})
 			});
@@ -2504,13 +2504,13 @@ window.__ModuleLoader__.load({
 		/** The list-empty placeholder — a glyph over the text; the archived-only view names its filter and offers the way back. */
 		function EmptySessions({ rowState, onLeaveArchivedOnly, t }) {
 			const archivedOnly = rowState.archivedFilter === "only";
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			return (0, react_jsx_runtime.jsxs)("div", {
 				className: WorkspaceBrowser_module_css_default.emptyState,
 				"data-row-key": "empty",
 				children: [
-					archivedOnly ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconArchiveOutlineRegular, { size: 24 }) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconQueueOutlineRegular, { size: 24 }),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", { children: archivedOnly ? t("empty.noneArchived") : t("empty.none") }),
-					archivedOnly && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+					archivedOnly ? (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconArchiveOutlineRegular, { size: 24 }) : (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconQueueOutlineRegular, { size: 24 }),
+					(0, react_jsx_runtime.jsx)("div", { children: archivedOnly ? t("empty.noneArchived") : t("empty.none") }),
+					archivedOnly && (0, react_jsx_runtime.jsx)("button", {
 						type: "button",
 						className: WorkspaceBrowser_module_css_default.emptyAction,
 						onClick: onLeaveArchivedOnly,
@@ -2685,7 +2685,7 @@ window.__ModuleLoader__.load({
 						half
 					});
 				};
-				return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				return (0, react_jsx_runtime.jsxs)("div", {
 					style: { "--dsh-workspace-indent": `${depth * 12}px` },
 					className: clsx(WorkspaceBrowser_module_css_default.groupSection, workspaceMarker === "before" && WorkspaceBrowser_module_css_default.workspaceDropBefore, workspaceMarker === "after" && WorkspaceBrowser_module_css_default.workspaceDropAfter),
 					onDragOver: workspaceDrag === null ? void 0 : (e) => {
@@ -2713,7 +2713,7 @@ window.__ModuleLoader__.load({
 						} else dropWorkspace(workspaceGroupHalf(e));
 					},
 					children: [
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(ProjectRowItem, {
+						(0, react_jsx_runtime.jsx)(ProjectRowItem, {
 							newShortcut: shortcuts.find((row) => row.id === "session.new"),
 							group,
 							containsCurrentDescendant: currentAncestors.has(group.key),
@@ -2744,7 +2744,7 @@ window.__ModuleLoader__.load({
 								}
 							}
 						}),
-						childRows.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						childRows.length > 0 && (0, react_jsx_runtime.jsx)("div", {
 							role: "group",
 							children: childRows
 						}),
@@ -2788,7 +2788,7 @@ window.__ModuleLoader__.load({
 									sessionDropCommitted.current = false;
 								}
 							};
-							return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SessionNodeItem, {
+							return (0, react_jsx_runtime.jsx)(SessionNodeItem, {
 								node,
 								currentId: current,
 								now,
@@ -2802,7 +2802,7 @@ window.__ModuleLoader__.load({
 								t
 							}, node.id);
 						}),
-						collapsed.hiddenCount > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+						collapsed.hiddenCount > 0 && (0, react_jsx_runtime.jsx)("button", {
 							type: "button",
 							className: WorkspaceBrowser_module_css_default.sessionOverflowButton,
 							"data-row-key": `overflow:${group.key}`,
@@ -2819,26 +2819,26 @@ window.__ModuleLoader__.load({
 				}, group.key);
 			};
 			const groupRows = rootGroups.map((group) => renderGroup(group, 0));
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			return (0, react_jsx_runtime.jsxs)("div", {
 				className: clsx(WorkspaceBrowser_module_css_default.treeBody, WorkspaceBrowser_module_css_default.wide),
 				children: [
-					workspaceDropAtListStart && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+					workspaceDropAtListStart && (0, react_jsx_runtime.jsx)("span", {
 						className: WorkspaceBrowser_module_css_default.listTopDropIndicator,
 						"aria-hidden": "true"
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)(AnimatedRows, {
+					(0, react_jsx_runtime.jsxs)(AnimatedRows, {
 						className: clsx(WorkspaceBrowser_module_css_default.list, workspaceDropAtListStart && WorkspaceBrowser_module_css_default.listTopDropActive),
 						label: t("section.sessions"),
 						rowKeys,
 						ready: list.phase === "ready" && workspaceReady && !nativeDragActive,
 						resetKey: JSON.stringify([animationResetKey, sessionLimits]),
-						children: [showEmpty && groups.length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(EmptySessions, {
+						children: [showEmpty && groups.length === 0 && (0, react_jsx_runtime.jsx)(EmptySessions, {
 							rowState,
 							onLeaveArchivedOnly,
 							t
 						}), groupRows]
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { className: WorkspaceBrowser_module_css_default.fade })
+					(0, react_jsx_runtime.jsx)("span", { className: WorkspaceBrowser_module_css_default.fade })
 				]
 			});
 		}
@@ -2864,22 +2864,22 @@ window.__ModuleLoader__.load({
 				if (nextOrder !== void 0) setSessionOrder(FLAT_SESSION_ORDER_KEY, nextOrder);
 			};
 			const now = Date.now();
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			return (0, react_jsx_runtime.jsxs)("div", {
 				className: clsx(WorkspaceBrowser_module_css_default.treeBody, WorkspaceBrowser_module_css_default.wide),
-				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)(AnimatedRows, {
+				children: [(0, react_jsx_runtime.jsxs)(AnimatedRows, {
 					className: clsx(WorkspaceBrowser_module_css_default.list, WorkspaceBrowser_module_css_default.flatList),
 					label: t("section.sessions"),
 					rowKeys: rows.length === 0 ? ["empty"] : rows.map((row) => `session:${row.id}`),
 					ready: list.phase === "ready" && workspaceReady && drag === null,
 					resetKey: animationResetKey,
-					children: [showEmpty && rows.length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(EmptySessions, {
+					children: [showEmpty && rows.length === 0 && (0, react_jsx_runtime.jsx)(EmptySessions, {
 						rowState,
 						onLeaveArchivedOnly,
 						t
 					}), rows.map((node) => {
 						const active = drag !== null && drag.pinned === node.pinned;
 						const normalizeHalf = (half) => node.blank ? "after" : half;
-						return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SessionNodeItem, {
+						return (0, react_jsx_runtime.jsx)(SessionNodeItem, {
 							node,
 							currentId,
 							now,
@@ -2925,7 +2925,7 @@ window.__ModuleLoader__.load({
 							t
 						}, node.id);
 					})]
-				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { className: WorkspaceBrowser_module_css_default.fade })]
+				}), (0, react_jsx_runtime.jsx)("span", { className: WorkspaceBrowser_module_css_default.fade })]
 			});
 		}
 		/** Flat search body: local metadata matches plus the current Host result page. */
@@ -2951,16 +2951,16 @@ window.__ModuleLoader__.load({
 			]);
 			const pending = currentRemote.status === "loading";
 			const currentId = panelActive ? void 0 : Object.values(list.byId).find((session) => (session.retainedBy.mainView ?? 0) > 0)?.id;
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			return (0, react_jsx_runtime.jsxs)("div", {
 				className: clsx(WorkspaceBrowser_module_css_default.treeBody, WorkspaceBrowser_module_css_default.wide),
-				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				children: [(0, react_jsx_runtime.jsxs)("div", {
 					className: WorkspaceBrowser_module_css_default.list,
 					children: [
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						(0, react_jsx_runtime.jsx)("div", {
 							className: WorkspaceBrowser_module_css_default.searchTree,
 							role: "tree",
 							"aria-label": t("search.results.aria"),
-							children: results.items.map((result) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SearchResultItem, {
+							children: results.items.map((result) => (0, react_jsx_runtime.jsx)(SearchResultItem, {
 								result,
 								currentId,
 								onOpen: open,
@@ -2968,28 +2968,28 @@ window.__ModuleLoader__.load({
 								t
 							}, result.id))
 						}),
-						pending && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						pending && (0, react_jsx_runtime.jsx)("div", {
 							role: "status",
 							"aria-label": t("search.pending"),
-							children: (results.items.length === 0 ? [0, 1] : [0]).map((i) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							children: (results.items.length === 0 ? [0, 1] : [0]).map((i) => (0, react_jsx_runtime.jsxs)("div", {
 								className: WorkspaceBrowser_module_css_default.skeletonRow,
 								"aria-hidden": "true",
-								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { className: WorkspaceBrowser_module_css_default.skeletonDot }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+								children: [(0, react_jsx_runtime.jsx)("span", { className: WorkspaceBrowser_module_css_default.skeletonDot }), (0, react_jsx_runtime.jsxs)("span", {
 									className: WorkspaceBrowser_module_css_default.skeletonBars,
-									children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { className: WorkspaceBrowser_module_css_default.skeletonBar }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { className: clsx(WorkspaceBrowser_module_css_default.skeletonBar, WorkspaceBrowser_module_css_default.skeletonBarWide) })]
+									children: [(0, react_jsx_runtime.jsx)("span", { className: WorkspaceBrowser_module_css_default.skeletonBar }), (0, react_jsx_runtime.jsx)("span", { className: clsx(WorkspaceBrowser_module_css_default.skeletonBar, WorkspaceBrowser_module_css_default.skeletonBarWide) })]
 								})]
 							}, i))
 						}),
-						!pending && results.items.length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						!pending && results.items.length === 0 && (0, react_jsx_runtime.jsx)("div", {
 							className: WorkspaceBrowser_module_css_default.empty,
 							children: t("search.noMatches")
 						}),
-						results.hasMore && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						results.hasMore && (0, react_jsx_runtime.jsx)("div", {
 							className: WorkspaceBrowser_module_css_default.searchStatus,
 							children: t("search.hasMore", { n: resultLimit })
 						})
 					]
-				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { className: WorkspaceBrowser_module_css_default.fade })]
+				}), (0, react_jsx_runtime.jsx)("span", { className: WorkspaceBrowser_module_css_default.fade })]
 			});
 		}
 		/**
@@ -3316,19 +3316,19 @@ window.__ModuleLoader__.load({
 					setDeleteError(reason instanceof Error ? reason.message : String(reason));
 				});
 			};
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			return (0, react_jsx_runtime.jsxs)("div", {
 				className: clsx(WorkspaceBrowser_module_css_default.root, !wide && WorkspaceBrowser_module_css_default.rail),
 				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					(0, react_jsx_runtime.jsxs)("div", {
 						className: WorkspaceBrowser_module_css_default.sectionHeader,
 						children: [
-							wide && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							wide && (0, react_jsx_runtime.jsx)("span", {
 								className: clsx(WorkspaceBrowser_module_css_default.sectionLabel, WorkspaceBrowser_module_css_default.wide, searchExpanded && WorkspaceBrowser_module_css_default.sectionLabelHidden),
 								children: groupBy === "flat" ? t("section.sessions") : t("section.workspaces")
 							}),
-							wide && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+							wide && (0, react_jsx_runtime.jsx)("div", {
 								className: clsx(WorkspaceBrowser_module_css_default.searchSlot, searchExpanded && WorkspaceBrowser_module_css_default.searchSlotExpanded),
-								children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								children: (0, react_jsx_runtime.jsxs)("div", {
 									ref: searchRoot,
 									className: clsx(WorkspaceBrowser_module_css_default.search, searchExpanded && WorkspaceBrowser_module_css_default.searchExpanded),
 									onClick: () => {
@@ -3337,13 +3337,13 @@ window.__ModuleLoader__.load({
 										searchInput.current?.focus();
 									},
 									children: [
-										/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Tooltip, {
+										(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Tooltip, {
 											label: t("search"),
 											shortcutKeys: searchShortcut?.keys,
 											side: "bottom",
 											delayMs: 500,
 											disabled: searchExpanded,
-											children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+											children: (0, react_jsx_runtime.jsx)("button", {
 												type: "button",
 												className: WorkspaceBrowser_module_css_default.searchButton,
 												"aria-label": t("search.sessions.aria"),
@@ -3352,10 +3352,10 @@ window.__ModuleLoader__.load({
 												onClick: () => {
 													requestSearch();
 												},
-												children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconSearchOutlineRegular, { size: searchExpanded ? 11 : 14 })
+												children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconSearchOutlineRegular, { size: searchExpanded ? 11 : 14 })
 											})
 										}),
-										/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+										(0, react_jsx_runtime.jsx)("input", {
 											ref: searchInput,
 											className: WorkspaceBrowser_module_css_default.searchInput,
 											type: "text",
@@ -3372,7 +3372,7 @@ window.__ModuleLoader__.load({
 												setSearchExpanded(false);
 											}
 										}),
-										searchExpanded && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+										searchExpanded && (0, react_jsx_runtime.jsx)("button", {
 											type: "button",
 											className: WorkspaceBrowser_module_css_default.clearButton,
 											"aria-label": t("search.clear"),
@@ -3381,14 +3381,14 @@ window.__ModuleLoader__.load({
 												setQuery("");
 												setSearchExpanded(false);
 											},
-											children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconCloseFillRegular, {})
+											children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconCloseFillRegular, {})
 										})
 									]
 								})
 							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							(0, react_jsx_runtime.jsxs)("div", {
 								className: clsx(WorkspaceBrowser_module_css_default.headerActions, wide && searchExpanded && WorkspaceBrowser_module_css_default.headerActionsHidden),
-								children: [wide && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ViewOptionsMenu, {
+								children: [wide && (0, react_jsx_runtime.jsx)(ViewOptionsMenu, {
 									groupBy,
 									orderBy,
 									archivedFilter,
@@ -3398,12 +3398,12 @@ window.__ModuleLoader__.load({
 									},
 									onArchivedFilterPick: actions.setArchivedFilter,
 									t
-								}), directoryFlowAvailable && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Tooltip, {
+								}), directoryFlowAvailable && (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Tooltip, {
 									label: t("workspace.add"),
 									shortcutKeys: addShortcut?.keys,
 									side: "bottom",
 									delayMs: 500,
-									children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+									children: (0, react_jsx_runtime.jsx)("button", {
 										ref: wsPlusRef,
 										type: "button",
 										className: WorkspaceBrowser_module_css_default.iconButton,
@@ -3412,11 +3412,11 @@ window.__ModuleLoader__.load({
 										onClick: () => {
 											requestAddWorkspace();
 										},
-										children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconProjectAddOutlineRegular, { size: wide ? 16 : 18 })
+										children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconProjectAddOutlineRegular, { size: wide ? 16 : 18 })
 									})
 								})]
 							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(WorkspacePickFlow, {
+							(0, react_jsx_runtime.jsx)(WorkspacePickFlow, {
 								t,
 								open: wsPickerOpen,
 								anchorRef: wsPlusRef,
@@ -3439,12 +3439,12 @@ window.__ModuleLoader__.load({
 							})
 						]
 					}),
-					!wide && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					!wide && (0, react_jsx_runtime.jsx)("div", {
 						className: WorkspaceBrowser_module_css_default.search,
-						children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Tooltip, {
+						children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Tooltip, {
 							label: t("search"),
 							shortcutKeys: searchShortcut?.keys,
-							children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+							children: (0, react_jsx_runtime.jsx)("button", {
 								type: "button",
 								className: WorkspaceBrowser_module_css_default.searchButton,
 								"aria-label": t("search.sessions.aria"),
@@ -3452,24 +3452,24 @@ window.__ModuleLoader__.load({
 								onClick: () => {
 									requestSearch();
 								},
-								children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconSearchOutlineRegular, { size: 18 })
+								children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconSearchOutlineRegular, { size: 18 })
 							})
 						})
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					(0, react_jsx_runtime.jsxs)("div", {
 						className: WorkspaceBrowser_module_css_default.listArea,
 						children: [
-							wide && sessionReadStatus !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+							wide && sessionReadStatus !== null && (0, react_jsx_runtime.jsx)("div", {
 								className: WorkspaceBrowser_module_css_default.empty,
 								role: "status",
 								children: t(sessionReadStatus)
 							}),
-							wide && workspaceReadStatus !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+							wide && workspaceReadStatus !== null && (0, react_jsx_runtime.jsx)("div", {
 								className: WorkspaceBrowser_module_css_default.empty,
 								role: "status",
 								children: t(workspaceReadStatus)
 							}),
-							wide && (normalizedQuery !== "" ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SearchResults, {
+							wide && (normalizedQuery !== "" ? (0, react_jsx_runtime.jsx)(SearchResults, {
 								usePanelInfo,
 								useSessions,
 								useSessionStatus,
@@ -3482,7 +3482,7 @@ window.__ModuleLoader__.load({
 								remote: remoteSearch,
 								resultLimit: searchResultLimit,
 								t
-							}) : groupBy === "flat" ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(FlatList, {
+							}) : groupBy === "flat" ? (0, react_jsx_runtime.jsx)(FlatList, {
 								showEmpty,
 								usePanelInfo,
 								list,
@@ -3499,7 +3499,7 @@ window.__ModuleLoader__.load({
 								revealSessionId,
 								onSessionRevealed: acknowledgeSessionReveal,
 								t
-							}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SessionTree, {
+							}) : (0, react_jsx_runtime.jsx)(SessionTree, {
 								showEmpty,
 								usePanelInfo,
 								list,
@@ -3542,24 +3542,24 @@ window.__ModuleLoader__.load({
 							}))
 						]
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)(_deepseek_ai_dsh_client_ui_primitives.Modal, {
+					(0, react_jsx_runtime.jsxs)(_deepseek_ai_dsh_client_ui_primitives.Modal, {
 						open: renameTarget !== null,
 						onClose: closeRename,
 						closeLabel: t("close"),
 						title: t("rename.workspace.title"),
-						footer: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
+						footer: (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
 							variant: "outline",
 							disabled: renaming,
 							onClick: closeRename,
 							children: t("cancel")
-						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
+						}), (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
 							variant: "primary",
 							disabled: renameBlocked,
 							onClick: confirmRename,
 							children: t("rename")
 						})] }),
 						children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+							(0, react_jsx_runtime.jsx)("input", {
 								className: WorkspaceBrowser_module_css_default.renameInput,
 								value: renameDraft,
 								"aria-label": t("field.workspaceName"),
@@ -3585,47 +3585,47 @@ window.__ModuleLoader__.load({
 									}
 								}
 							}),
-							renameDuplicate && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+							renameDuplicate && (0, react_jsx_runtime.jsx)("div", {
 								className: WorkspaceBrowser_module_css_default.renameError,
 								role: "alert",
 								children: t("conflict.named", { name: renameTrimmed })
 							}),
-							renameError !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+							renameError !== null && (0, react_jsx_runtime.jsx)("div", {
 								className: WorkspaceBrowser_module_css_default.renameError,
 								role: "alert",
 								children: renameError
 							})
 						]
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)(_deepseek_ai_dsh_client_ui_primitives.Modal, {
+					(0, react_jsx_runtime.jsxs)(_deepseek_ai_dsh_client_ui_primitives.Modal, {
 						open: deleteTarget !== null,
 						onClose: closeDelete,
 						closeLabel: t("close"),
 						title: t("delete.workspace"),
 						...deleteTarget === null ? {} : { description: t("delete.desc", { name: deleteTarget.title }) },
-						footer: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
+						footer: (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
 							variant: "outline",
 							disabled: deleting,
 							onClick: closeDelete,
 							children: t("cancel")
-						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
+						}), (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
 							variant: "outline",
 							className: WorkspaceBrowser_module_css_default.deleteAction,
 							disabled: deleting,
 							onClick: confirmDelete,
 							children: t("delete.workspace")
 						})] }),
-						children: [deleting && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						children: [deleting && (0, react_jsx_runtime.jsx)("div", {
 							className: WorkspaceBrowser_module_css_default.deleteStatus,
 							role: "status",
 							children: t("delete.pending")
-						}), deleteError !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						}), deleteError !== null && (0, react_jsx_runtime.jsx)("div", {
 							className: WorkspaceBrowser_module_css_default.renameError,
 							role: "alert",
 							children: deleteError
 						})]
 					}),
-					shortcutState.forkError !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Toast, {
+					shortcutState.forkError !== null && (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Toast, {
 						text: t(shortcutState.forkError.reason === "unavailable" ? "shortcut.noCompletedTurn" : "shortcut.forkFailed"),
 						onDone: dismissForkError
 					}, shortcutState.forkError.seq)
@@ -3633,7 +3633,7 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region src/client/session-actions/ArchiveSession.tsx
+		//#region lib/types/client/session-actions/ArchiveSession.js
 		/**
 		* The archive action: a `sidebar.workspaces.session.menu.item` row and a
 		* `sidebar.workspaces.session.row.action` button over one injected behavior,
@@ -3651,9 +3651,9 @@ window.__ModuleLoader__.load({
 			const [, setMenuOpen] = useMenuOpenState();
 			const shortcut = useShortcuts((rows) => rows.find((row) => row.id === "session.archive"));
 			const archived = useArchived((set) => set.has(sessionId));
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.MenuItemButton, {
+			return (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.MenuItemButton, {
 				shortcut: archived ? void 0 : shortcut,
-				icon: archived ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconUnarchiveOutlineRegular, { size: 14 }) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconArchiveOutlineRegular, { size: 14 }),
+				icon: archived ? (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconUnarchiveOutlineRegular, { size: 14 }) : (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconArchiveOutlineRegular, { size: 14 }),
 				onSelect: () => {
 					setMenuOpen(false);
 					(archived ? unarchiveSession : archiveSession)(sessionId);
@@ -3668,19 +3668,19 @@ window.__ModuleLoader__.load({
 		*/
 		function ArchiveSessionRowButton({ sessionId, useArchived, archiveSession, unarchiveSession, t }) {
 			const archived = useArchived((set) => set.has(sessionId));
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Tooltip, {
+			return (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Tooltip, {
 				label: t(archived ? "actions.unarchive" : "actions.archive"),
 				side: "bottom",
 				align: "end",
 				delayMs: 500,
-				children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+				children: (0, react_jsx_runtime.jsx)("button", {
 					type: "button",
 					className: Rows_module_css_default.iconButton,
 					"aria-label": t(archived ? "menu.unarchiveSession" : "menu.archiveSession"),
 					onClick: () => {
 						(archived ? unarchiveSession : archiveSession)(sessionId);
 					},
-					children: archived ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconUnarchiveOutlineRegular, { size: 14 }) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconArchiveOutlineRegular, { size: 14 })
+					children: archived ? (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconUnarchiveOutlineRegular, { size: 14 }) : (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconArchiveOutlineRegular, { size: 14 })
 				})
 			});
 		}
@@ -3695,7 +3695,7 @@ window.__ModuleLoader__.load({
 		function SessionArchiveConfirmDialog({ useArchiveRequest, settleSessionArchive, stopAndArchiveSession, t }) {
 			const request = useArchiveRequest((pending) => pending);
 			if (request === null) return null;
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ArchiveConfirmForm, {
+			return (0, react_jsx_runtime.jsx)(ArchiveConfirmForm, {
 				request,
 				stopAndArchiveSession,
 				onSettle: settleSessionArchive,
@@ -3721,18 +3721,18 @@ window.__ModuleLoader__.load({
 					setError(reason instanceof Error ? reason.message : String(reason));
 				});
 			};
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(_deepseek_ai_dsh_client_ui_primitives.Modal, {
+			return (0, react_jsx_runtime.jsxs)(_deepseek_ai_dsh_client_ui_primitives.Modal, {
 				open: true,
 				onClose: close,
 				closeLabel: t("close"),
 				title: t("archive.confirm.title"),
 				description: t("archive.confirm.desc", { title: request.displayTitle }),
-				footer: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
+				footer: (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
 					variant: "outline",
 					disabled: archiving,
 					onClick: close,
 					children: t("cancel")
-				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
+				}), (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
 					variant: "outline",
 					className: WorkspaceBrowser_module_css_default.deleteAction,
 					disabled: archiving,
@@ -3740,17 +3740,17 @@ window.__ModuleLoader__.load({
 					children: t("archive.confirm.action")
 				})] }),
 				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("ul", {
+					(0, react_jsx_runtime.jsx)("ul", {
 						className: WorkspaceBrowser_module_css_default.archiveActivity,
 						"aria-label": t("archive.confirm.activity"),
-						children: request.activity.map((entry, index) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("li", { children: activityLine(entry, t) }, `${entry.kind}-${String(index)}`))
+						children: request.activity.map((entry, index) => (0, react_jsx_runtime.jsx)("li", { children: activityLine(entry, t) }, `${entry.kind}-${String(index)}`))
 					}),
-					archiving && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					archiving && (0, react_jsx_runtime.jsx)("div", {
 						className: WorkspaceBrowser_module_css_default.deleteStatus,
 						role: "status",
 						children: t("archive.confirm.pending")
 					}),
-					error !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					error !== null && (0, react_jsx_runtime.jsx)("div", {
 						className: WorkspaceBrowser_module_css_default.renameError,
 						role: "alert",
 						children: error
@@ -3789,7 +3789,7 @@ window.__ModuleLoader__.load({
 			}
 		}
 		//#endregion
-		//#region src/client/session-actions/derived.ts
+		//#region lib/types/client/session-actions/derived.js
 		/**
 		* Project one observable into another, recomputing only when the source
 		* snapshot changes identity, so consumers that select from the projection
@@ -3814,7 +3814,7 @@ window.__ModuleLoader__.load({
 			};
 		}
 		//#endregion
-		//#region src/client/session-actions/ForkSession.tsx
+		//#region lib/types/client/session-actions/ForkSession.js
 		/** The fork action: one `sidebar.workspaces.session.menu.item` row. */
 		/**
 		* Menu row (order 300): fork at the Session's last completed turn; the child
@@ -3824,9 +3824,9 @@ window.__ModuleLoader__.load({
 		*/
 		function ForkSessionMenuItem({ sessionId, useMenuOpenState, useShortcuts, forkSession, t }) {
 			const [, setMenuOpen] = useMenuOpenState();
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.MenuItemButton, {
+			return (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.MenuItemButton, {
 				shortcut: useShortcuts((rows) => rows.find((row) => row.id === "session.fork")),
-				icon: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconBranchOutlineRegular, {}),
+				icon: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconBranchOutlineRegular, {}),
 				onSelect: () => {
 					setMenuOpen(false);
 					forkSession(sessionId);
@@ -3835,7 +3835,7 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region src/client/session-actions/PinSession.tsx
+		//#region lib/types/client/session-actions/PinSession.js
 		/**
 		* The pin action: a `sidebar.workspaces.session.menu.item` row and a
 		* `sidebar.workspaces.session.row.action` button over one injected behavior.
@@ -3861,8 +3861,8 @@ window.__ModuleLoader__.load({
 			const [, setMenuOpen] = useMenuOpenState();
 			const { pinned, archived } = usePinState(props);
 			if (archived) return null;
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.MenuItemButton, {
-				icon: pinned ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconPinFillRegular, {}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconPinOutlineRegular, {}),
+			return (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.MenuItemButton, {
+				icon: pinned ? (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconPinFillRegular, {}) : (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconPinOutlineRegular, {}),
 				onSelect: () => {
 					setMenuOpen(false);
 					(pinned ? unpinSession : pinSession)(sessionId);
@@ -3879,24 +3879,24 @@ window.__ModuleLoader__.load({
 			const { sessionId, pinSession, unpinSession, t } = props;
 			const { pinned, archived } = usePinState(props);
 			if (archived) return null;
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Tooltip, {
+			return (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Tooltip, {
 				label: t(pinned ? "actions.unpin" : "actions.pin"),
 				side: "bottom",
 				align: "end",
 				delayMs: 500,
-				children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+				children: (0, react_jsx_runtime.jsx)("button", {
 					type: "button",
 					className: Rows_module_css_default.iconButton,
 					"aria-label": t(pinned ? "menu.unpinSession" : "menu.pinSession"),
 					onClick: () => {
 						(pinned ? unpinSession : pinSession)(sessionId);
 					},
-					children: pinned ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconPinFillRegular, { size: 14 }) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconPinOutlineRegular, { size: 14 })
+					children: pinned ? (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconPinFillRegular, { size: 14 }) : (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconPinOutlineRegular, { size: 14 })
 				})
 			});
 		}
 		//#endregion
-		//#region src/client/session-actions/RenameSession.tsx
+		//#region lib/types/client/session-actions/RenameSession.js
 		/**
 		* The rename action: a `sidebar.workspaces.session.menu.item` row that raises
 		* the rename request, and the `shell.overlay` dialog entry that answers it.
@@ -3910,9 +3910,9 @@ window.__ModuleLoader__.load({
 		*/
 		function RenameSessionMenuItem({ sessionId, displayTitle, useMenuOpenState, useShortcuts, requestSessionRename, t }) {
 			const [, setMenuOpen] = useMenuOpenState();
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.MenuItemButton, {
+			return (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.MenuItemButton, {
 				shortcut: useShortcuts((rows) => rows.find((row) => row.id === "session.rename")),
-				icon: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconEditOutlineRegular, {}),
+				icon: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconEditOutlineRegular, {}),
 				onSelect: () => {
 					setMenuOpen(false);
 					requestSessionRename(sessionId, displayTitle);
@@ -3932,7 +3932,7 @@ window.__ModuleLoader__.load({
 		function SessionRenameDialog({ useRenameRequest, settleSessionRename, renameSession, t }) {
 			const request = useRenameRequest((pending) => pending);
 			if (request === null) return null;
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(RenameForm, {
+			return (0, react_jsx_runtime.jsx)(RenameForm, {
 				request,
 				renameSession,
 				onSettle: settleSessionRename,
@@ -3963,23 +3963,23 @@ window.__ModuleLoader__.load({
 					setError(reason instanceof Error ? reason.message : String(reason));
 				});
 			};
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(_deepseek_ai_dsh_client_ui_primitives.Modal, {
+			return (0, react_jsx_runtime.jsxs)(_deepseek_ai_dsh_client_ui_primitives.Modal, {
 				open: true,
 				onClose: close,
 				closeLabel: t("close"),
 				title: t("rename.session.title"),
-				footer: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
+				footer: (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
 					variant: "outline",
 					disabled: renaming,
 					onClick: close,
 					children: t("cancel")
-				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
+				}), (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
 					variant: "primary",
 					disabled: blocked,
 					onClick: confirm,
 					children: t("rename")
 				})] }),
-				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+				children: [(0, react_jsx_runtime.jsx)("input", {
 					className: WorkspaceBrowser_module_css_default.renameInput,
 					value: draft,
 					"aria-label": t("field.sessionName"),
@@ -4004,7 +4004,7 @@ window.__ModuleLoader__.load({
 							confirm();
 						}
 					}
-				}), error !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				}), error !== null && (0, react_jsx_runtime.jsx)("div", {
 					className: WorkspaceBrowser_module_css_default.renameError,
 					role: "alert",
 					children: error
@@ -4012,7 +4012,7 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region src/client/session-actions/RowActionToast.tsx
+		//#region lib/types/client/session-actions/RowActionToast.js
 		/**
 		* The `shell.overlay` entry for Workspace and Session notices.
 		* One notice is visible at a time; a parent rerender does not extend its hold.
@@ -4038,7 +4038,7 @@ window.__ModuleLoader__.load({
 			if (toast === null) return null;
 			if (toast.kind === "archived" || toast.kind === "stoppedAndArchived") {
 				const { sessionId } = toast;
-				return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Toast, {
+				return (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Toast, {
 					text: t(toast.kind === "archived" ? "toast.archived" : "toast.stoppedAndArchived"),
 					tone: "success",
 					holdMs: LONG_TOAST_HOLD_MS,
@@ -4059,15 +4059,15 @@ window.__ModuleLoader__.load({
 					onDone: dismissToast
 				}, `toast-${String(toast.seq)}`);
 			}
-			if (toast.kind === "createFailed") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Toast, {
+			if (toast.kind === "createFailed") return (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Toast, {
 				text: t("toast.createFailed", { message: toast.message }),
-				icon: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconWarningOutlineRegular, {}),
+				icon: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconWarningOutlineRegular, {}),
 				holdMs: LONG_TOAST_HOLD_MS,
 				onDone: dismissToast
 			}, `toast-${String(toast.seq)}`);
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Toast, {
+			return (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Toast, {
 				text: plainNoticeText(toast, t),
-				icon: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconWarningOutlineRegular, {}),
+				icon: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconWarningOutlineRegular, {}),
 				onDone: dismissToast
 			}, `toast-${String(toast.seq)}`);
 		}
@@ -4083,7 +4083,7 @@ window.__ModuleLoader__.load({
 			}
 		}
 		//#endregion
-		//#region src/client/locales.ts
+		//#region lib/types/client/locales.js
 		/**
 		* `workspace` namespace dictionaries: the browsing region (section header,
 		* search, tree rows, dialogs) and the pick/add flow. List reads use fixed status text;
@@ -4328,7 +4328,7 @@ window.__ModuleLoader__.load({
 			"time.ago": "{t} ago"
 		};
 		//#endregion
-		//#region src/client/index.ts
+		//#region lib/types/client/index.js
 		/** Dictionary namespace owned by this plugin. */
 		const NS = "workspace";
 		/**

@@ -7334,7 +7334,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-video-settings/types#VideoSettingsResponse',
         create: _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema,
       },
-      sourceLocation: {"file":"packages/settings/video-settings/src/index.ts","line":69,"column":3},
+      sourceLocation: {"file":"packages/settings/video-settings/src/index.ts","line":81,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-video-settings#videoSettings/works',
@@ -7360,7 +7360,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-video-settings/types#VideoWorksResponse',
         create: _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema,
       },
-      sourceLocation: {"file":"packages/settings/video-settings/src/index.ts","line":112,"column":3},
+      sourceLocation: {"file":"packages/settings/video-settings/src/index.ts","line":135,"column":3},
     },
   ],
 }

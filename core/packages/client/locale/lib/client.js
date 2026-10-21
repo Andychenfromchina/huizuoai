@@ -1024,7 +1024,7 @@ window.__ModuleLoader__.load({
 		const en = { "language.title": "Language" };
 		//#endregion
 		//#region \0dsh-css:packages/client/locale/src/client/LanguageRow.module.css.mjs
-		const css = ".W4tijG_row{border-bottom:.5px solid var(--dsw-alias-border-l2);align-items:center;gap:8px;padding:16px 0;display:flex}.W4tijG_rowText{flex-direction:column;flex:1;gap:4px;min-width:0;padding-right:48px;display:flex}.W4tijG_title{color:var(--dsw-alias-label-primary);font-size:14px;font-weight:400;line-height:22px}.W4tijG_selector{border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-module-platform);height:36px;font:inherit;color:var(--dsw-alias-label-primary);cursor:pointer;border:none;align-items:center;gap:12px;padding:0 14px;font-size:14px;line-height:22px;display:inline-flex}.W4tijG_selector:hover{background:var(--dsw-alias-interactive-bg-hover)}.W4tijG_chevron{flex:none}";
+		const css = ".n1EnVq_row{border-bottom:.5px solid var(--dsw-alias-border-l2);align-items:center;gap:8px;padding:16px 0;display:flex}.n1EnVq_rowText{flex-direction:column;flex:1;gap:4px;min-width:0;padding-right:48px;display:flex}.n1EnVq_title{color:var(--dsw-alias-label-primary);font-size:14px;font-weight:400;line-height:22px}.n1EnVq_selector{border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-module-platform);height:36px;font:inherit;color:var(--dsw-alias-label-primary);cursor:pointer;border:none;align-items:center;gap:12px;padding:0 14px;font-size:14px;line-height:22px;display:inline-flex}.n1EnVq_selector:hover{background:var(--dsw-alias-interactive-bg-hover)}.n1EnVq_chevron{flex:none}";
 		const tagId = "@deepseek-ai/dsh-client-locale/LanguageRow.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId) + "]") === null) {
 			const tag = document.createElement("style");
@@ -1034,11 +1034,11 @@ window.__ModuleLoader__.load({
 			document.head.appendChild(tag);
 		}
 		var LanguageRow_module_css_default = {
-			"chevron": "W4tijG_chevron",
-			"row": "W4tijG_row",
-			"rowText": "W4tijG_rowText",
-			"selector": "W4tijG_selector",
-			"title": "W4tijG_title"
+			"chevron": "n1EnVq_chevron",
+			"row": "n1EnVq_row",
+			"rowText": "n1EnVq_rowText",
+			"selector": "n1EnVq_selector",
+			"title": "n1EnVq_title"
 		};
 		//#endregion
 		//#region lib/types/client/LanguageRow.js

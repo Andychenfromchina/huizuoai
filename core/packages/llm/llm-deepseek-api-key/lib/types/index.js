@@ -17,8 +17,13 @@ export function apply(ctx, config) {
             if (hit !== undefined)
                 return assertUsableApiKey(hit.value, 'llm-deepseek', ref);
         }
+        else {
+            const ambient = launchEnvironmentOf(ctx).get(ref);
+            if (ambient !== undefined && ambient.value.length > 0)
+                return assertUsableApiKey(ambient.value, 'llm-deepseek', ref);
+        }
         throw new LlmError(`llm-deepseek: no API key for provider route "${PROVIDER}"; store ${ref} through the credentials`
-            + ` service with member-authorized secure storage`, 'MISSING_CREDENTIAL');
+            + ` service (the web Models page writes it), or export ${ref} in the launching environment`, 'MISSING_CREDENTIAL');
     };
     ctx.llm.registerConfigurableProviders([
         { provider: PROVIDER, displayName: 'DeepSeek', settingsNs: ctx.fiber.entry?.options.id ?? name, settingsPath: [] },

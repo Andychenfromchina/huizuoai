@@ -12,6 +12,21 @@ import type { SessionProjectionMap } from '@deepseek-ai/dsh-session-projection/t
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 
+/** Inspect or consume the one retry belonging to an existing terminal failure. */
+export type SessionRetryFailedTurnRequest = { readonly sessionId: SessionId; readonly failedEndSeq: number }
+  & ({ readonly action: 'inspect' } | { readonly action: 'retry'; readonly offerId: string; readonly requestId: string; readonly userMessageId: string })
+
+export interface SessionRetryFailedTurnValue {
+  readonly available: boolean
+  readonly consumed: boolean
+  readonly reason?: string
+  readonly offerId?: string
+  readonly failedEndSeq?: number
+  readonly requestId?: string
+  readonly userMessageId?: string
+  readonly newTurn?: number
+}
+
 declare module '@deepseek-ai/dsh-session-projection/types' {
   interface SessionProjectionStateMap {
     /** Host state persisted for cold Session list summaries. */

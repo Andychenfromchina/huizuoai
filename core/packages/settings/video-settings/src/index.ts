@@ -8,7 +8,7 @@ import { safeError, RequestValidationError } from './validation.ts'
 import { VideoSettingsEngine } from './engine.ts'
 import type { VideoSettingsBindings, BoundVideoExecution, NamedGenerationPreparation } from './engine.ts'
 import type { VideoSettingsRequest, VideoSettingsResponse, VideoWorksRequest, VideoWorksResponse, VideoWorkActionRequest, RenderReceipt, GenerationPreparationRequest, JsonValue, WorkWord } from './types.ts'
-import { videoSettingsParameters, videoSettingsRenderParameters, videoCardsParameters } from './tool-schema.ts'
+import { videoSettingsParameters, videoSettingsRenderParameters, videoCardsParameters } from './tool-schema.js'
 
 export type * from './types.ts'
 export { profileVideoRequest, recordPerformance, videoCorrelationId, validVideoTrace } from './performance.ts'

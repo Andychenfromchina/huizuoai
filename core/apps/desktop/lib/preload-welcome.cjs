@@ -1,21 +1,21 @@
 let electron = require("electron");
-//#region ../../../../candidate/core/apps/desktop/lib/types/locale.js
+//#region lib/types/locale.js
 /** Typed English and Chinese copy owned by the Electron shell. */
 const en = {
 	application: "Application",
 	fileMenu: "File",
 	closePage: "Close Page or Window",
-	aboutMenu: "About 百商AI",
-	aboutProduct: "百商AI",
+	aboutMenu: "About 汇作AI",
+	aboutProduct: "汇作AI",
 	aboutVersion: "Version V{version}",
-	hideApplication: "Hide 百商AI",
+	hideApplication: "Hide 汇作AI",
 	hideOtherApplications: "Hide Others",
 	showAllApplications: "Show All",
-	quitApplication: "Quit 百商AI",
-	openApplication: "Open 百商AI",
+	quitApplication: "Quit 汇作AI",
+	openApplication: "Open 汇作AI",
 	quit: "Quit",
 	cancel: "Cancel",
-	quitTitle: "Quit 百商AI?",
+	quitTitle: "Quit 汇作AI?",
 	quitActiveTasks: "Running tasks will be interrupted.",
 	quitScheduledTasks: "Scheduled tasks will not run while the app is closed.",
 	quitActiveAndScheduledTasks: "Running tasks will be interrupted, and scheduled tasks will not run while the app is closed.",
@@ -30,7 +30,7 @@ const en = {
 	copy: "Copy",
 	paste: "Paste",
 	selectAll: "Select All",
-	startupFailed: "百商AI is unavailable",
+	startupFailed: "汇作AI is unavailable",
 	fatalSummary: "The application could not start or stopped unexpectedly.",
 	startupAddressInUse: "Another DSH instance (such as dsh web or the desktop app) is running. They cannot start at the same time. Quit the other running DSH instance, then restart.",
 	diagnosticTruncated: "… Error details shortened.",
@@ -40,10 +40,10 @@ const en = {
 	restartApplication: "Restart",
 	recoveryOperationFailed: "The recovery operation failed",
 	disableThirdPartyPlugins: "Disable third-party plugins, back up profile patch, and restart",
-	welcomeTitle: "百商AI",
-	welcomeBrand: "百商AI",
+	welcomeTitle: "汇作AI",
+	welcomeBrand: "汇作AI",
 	welcomeTaglineBefore: "Welcome to ",
-	welcomeTaglineBrand: "百商AI",
+	welcomeTaglineBrand: "汇作AI",
 	welcomeTaglineAfter: "",
 	welcomeDescription: "Build potential. Explore intelligence.",
 	welcomeAuthStarting: "Opening sign in…",
@@ -86,7 +86,7 @@ const en = {
 	updateCurrent: "No updates available. Current version: V{version}",
 	updateChecking: "Checking for updates…",
 	updateDownload: "Download update",
-	updateDownloadedTitle: "百商AI v{version} downloaded",
+	updateDownloadedTitle: "汇作AI v{version} downloaded",
 	updateDownloadedDetail: "The update package has downloaded. Select “Install and Restart” to restart the app and begin installation.",
 	updateDownloadedTitleWindows: "New version v{version} is ready",
 	updateDownloadedDetailWindows: "The app will close temporarily during the update and reopen automatically when it is complete.\n\nThe update may take some time. Please wait and do not launch the app again during installation.",
@@ -104,9 +104,9 @@ const en = {
 	updateTasksUnavailable: "Task status is unavailable. Try updating again when the workspace is ready.",
 	updateStopFailed: "Tasks could not be stopped safely. The update was not installed. Please try again later.",
 	updateTechnicalDetails: "View technical details",
-	updateTitle: "百商AI Update",
+	updateTitle: "汇作AI Update",
 	updateAvailable: "An update is available",
-	updateDetail: "百商AI {version}\n\n百商AI will restart to complete the update.",
+	updateDetail: "汇作AI {version}\n\n汇作AI will restart to complete the update.",
 	installAndRestart: "Install and Restart",
 	later: "Later",
 	updateFailedTitle: "Update Failed",
@@ -145,17 +145,17 @@ const zh = {
 	application: "应用",
 	fileMenu: "文件",
 	closePage: "关闭页面或窗口",
-	aboutMenu: "关于 百商AI",
-	aboutProduct: "百商AI",
+	aboutMenu: "关于 汇作AI",
+	aboutProduct: "汇作AI",
 	aboutVersion: "版本 V{version}",
-	hideApplication: "隐藏 百商AI",
+	hideApplication: "隐藏 汇作AI",
 	hideOtherApplications: "隐藏其他",
 	showAllApplications: "显示全部",
-	quitApplication: "退出 百商AI",
-	openApplication: "打开 百商AI",
+	quitApplication: "退出 汇作AI",
+	openApplication: "打开 汇作AI",
 	quit: "退出",
 	cancel: "取消",
-	quitTitle: "退出 百商AI？",
+	quitTitle: "退出 汇作AI？",
 	quitActiveTasks: "当前正在运行的任务将会中断",
 	quitScheduledTasks: "应用关闭期间，定时任务不会运行",
 	quitActiveAndScheduledTasks: "当前正在运行的任务将会中断，且应用关闭期间，定时任务不会运行",
@@ -170,7 +170,7 @@ const zh = {
 	copy: "复制",
 	paste: "粘贴",
 	selectAll: "全选",
-	startupFailed: "百商AI 无法使用",
+	startupFailed: "汇作AI 无法使用",
 	fatalSummary: "应用无法启动或已意外停止。",
 	startupAddressInUse: "有其他正在运行的 DSH（如其他 dsh web、桌面端），无法同时启动，请退出其他正在运行的 DSH 后重启。",
 	diagnosticTruncated: "… 错误详情已截短。",
@@ -180,10 +180,10 @@ const zh = {
 	restartApplication: "重启",
 	recoveryOperationFailed: "恢复操作失败",
 	disableThirdPartyPlugins: "禁用第三方插件、备份 profile patch 并重启",
-	welcomeTitle: "百商AI",
-	welcomeBrand: "百商AI",
+	welcomeTitle: "汇作AI",
+	welcomeBrand: "汇作AI",
 	welcomeTaglineBefore: "欢迎使用 ",
-	welcomeTaglineBrand: "百商AI",
+	welcomeTaglineBrand: "汇作AI",
 	welcomeTaglineAfter: "",
 	welcomeDescription: "组装无限可能，共探智能上限",
 	welcomeAuthStarting: "正在打开登录…",
@@ -226,7 +226,7 @@ const zh = {
 	updateCurrent: "当前暂无可用更新。当前版本：V{version}",
 	updateChecking: "正在检查更新…",
 	updateDownload: "下载更新",
-	updateDownloadedTitle: "百商AI v{version} 下载完成",
+	updateDownloadedTitle: "汇作AI v{version} 下载完成",
 	updateDownloadedDetail: "安装包已下载完毕，点击“安装并重启”，即刻重启客户端，开始部署。",
 	updateDownloadedTitleWindows: "新版本 v{version} 已准备就绪",
 	updateDownloadedDetailWindows: "更新期间应用将暂时关闭，完成后会自动打开。\n\n更新可能需要一些时间，请耐心等待，期间请勿重复启动应用。",
@@ -244,9 +244,9 @@ const zh = {
 	updateTasksUnavailable: "无法确认任务状态，请在工作区就绪后重试更新。",
 	updateStopFailed: "未能安全停止任务，更新未安装。请稍后重试。",
 	updateTechnicalDetails: "查看技术详情",
-	updateTitle: "百商AI 更新",
+	updateTitle: "汇作AI 更新",
 	updateAvailable: "发现可用更新",
-	updateDetail: "百商AI {version}\n\n百商AI 将重启以完成更新。",
+	updateDetail: "汇作AI {version}\n\n汇作AI 将重启以完成更新。",
 	installAndRestart: "安装并重启",
 	later: "稍后",
 	updateFailedTitle: "更新失败",
@@ -292,7 +292,7 @@ function resolveDesktopLocale(locale) {
 	};
 }
 //#endregion
-//#region ../../../../candidate/core/apps/desktop/lib/types/welcome-api.js
+//#region lib/types/welcome-api.js
 /** Operations available to the isolated native welcome renderer. */
 /** Private native welcome channels, installed only while its window exists. */
 const WELCOME_IPC = {
@@ -305,7 +305,7 @@ const WELCOME_IPC = {
 	takeNotice: "dsh-welcome:take-notice"
 };
 //#endregion
-//#region ../../../../candidate/core/apps/desktop/lib/types/preload-welcome.js
+//#region lib/types/preload-welcome.js
 /** Localized welcome copy and write-only credential actions. */
 const prefix = "--dsh-welcome-locale=";
 const locale = process.argv.find((argument) => argument.startsWith(prefix))?.slice(21);

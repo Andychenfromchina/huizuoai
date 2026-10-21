@@ -47,6 +47,7 @@ import { callConfigEquals } from "./call-config.js";
 import { HarnessError, INVALID_CREDENTIAL_CODE } from "./error.js";
 import { normalizeLlmFailure } from "./adapter-failure.js";
 import { normalizeApiKey } from "./api-key.js";
+import { carryRequestTrace, recordAdapterDispatch } from "./request-trace.js";
 import { contentHasFile, contentHasImage, fileHandleText, projectFilesToText, projectImagesForTextModel, projectToolUpdates, } from "./content.js";
 export * from "./attribution.js";
 export * from "./brand.js";
@@ -57,6 +58,7 @@ export * from "./content.js";
 export * from "./assistant-stream.js";
 export * from "./message.js";
 export * from "./retry-policy.js";
+export { getRequestMembershipPhases, recordMembershipPhase, attachRequestTrace, recordAdapterDispatch, recordAdapterInput, beginRequestTransport } from "./request-trace.js";
 export { BlockAssembler } from "./assembler.js";
 export { callConfigEquals, isAgentLoopRequest, markAgentLoopRequest, markCompactionRequest, getCompactionRequestOrigin, markAutoReviewRequest, getAutoReviewRequestOrigin, assertAutoReviewRequestCurrent, createOneShotSubagentAdmission, bindOneShotSubagentTurn, getOneShotSubagentOrigin } from "./call-config.js";
 /**
@@ -875,7 +877,10 @@ let LlmRuntime = (() => {
                     if (Object.isFrozen(resolvedOptions))
                         deepFreeze(projectedOptions);
                 }
-                const stream = dispatch(this.forAdapter(projectedOptions, adapter));
+                const adapterOptions = this.forAdapter(projectedOptions, adapter);
+                carryRequestTrace(options, adapterOptions);
+                recordAdapterDispatch(adapterOptions);
+                const stream = dispatch(adapterOptions);
                 iterator = stream[Symbol.asyncIterator]();
             }
             catch (error) {

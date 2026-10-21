@@ -5,6 +5,8 @@ import type {} from '@deepseek-ai/cordis-plugin-loader'
 // Type-only: the optional agent-preset roster resolved through `ctx.get`.
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
 import type {} from '@deepseek-ai/dsh-app-boot'
+import type { McpConnectionStatus } from '@deepseek-ai/dsh-mcp-resources'
+import { scopeOf } from '@deepseek-ai/dsh-scope'
 import { TypertRemoteService, Remote } from '@deepseek-ai/dsh-typert-protocol'
 // Typert-generated ./typert and ./remote artifacts import Zod at runtime.
 import type {} from 'zod'
@@ -14,6 +16,8 @@ import type {
   PluginFiberPhase,
   PluginInventoryEntry,
   PluginInventorySnapshot,
+  McpInventorySnapshot,
+  McpServerInventoryEntry,
 } from './types.ts'
 
 export type * from './types.ts'
@@ -65,7 +69,7 @@ export class PluginInventoryGateway extends TypertRemoteService {
    * entries — are where a deployment that mounts the roster runs its
    * model-facing plugins.
    * @returns Current non-group Loader entries in Loader order, with optional display metadata
-   * and per-preset compositions when a roster is composed.
+   * and MCP observations, plus per-preset compositions when a roster is composed.
    */
   @Remote('list')
   async list(): Promise<PluginInventorySnapshot> {
@@ -75,28 +79,80 @@ export class PluginInventoryGateway extends TypertRemoteService {
 
 export default PluginInventoryGateway
 
-/** Read current Loader entries and optional preset compositions.
+/** Retain only literal public connection identifiers; never evaluate configuration expressions. */
+function mcpIdentifiers(config: unknown): Pick<McpServerInventoryEntry, 'serverName' | 'transport'> {
+  const object = config !== null && typeof config === 'object' && !Array.isArray(config) ? config : undefined
+  const name: unknown = object !== undefined && Object.hasOwn(object, 'serverName') ? Reflect.get(object, 'serverName') : undefined
+  const transport: unknown = object !== undefined && Object.hasOwn(object, 'transport') ? Reflect.get(object, 'transport') : undefined
+  return {
+    serverName: typeof name === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(name) ? name : null,
+    transport: transport === 'stdio' || transport === 'streamable-http' ? transport : null,
+  }
+}
+
+/** Project the connection owner's public fields without carrying provider-added properties. */
+function statusView(status: McpConnectionStatus | undefined): McpConnectionStatus | null {
+  if (status === undefined) return null
+  return {
+    ownerId: status.ownerId,
+    state: status.state,
+    generation: status.generation,
+    toolCount: status.toolCount,
+    resourcesSupported: status.resourcesSupported,
+    connectedAt: status.connectedAt,
+    disconnectedAt: status.disconnectedAt,
+    lastErrorCode: status.lastErrorCode,
+    lastCall: status.lastCall === null ? null : {
+      generation: status.lastCall.generation,
+      outcome: status.lastCall.outcome,
+      startedAt: status.lastCall.startedAt,
+      completedAt: status.lastCall.completedAt,
+      errorCode: status.lastCall.errorCode,
+    },
+  }
+}
+
+/** Read current Loader entries, exact-scope MCP observations, and optional preset compositions.
  * @param ctx Context with the Loader service.
  * @returns Current inventory with optional display metadata and no separate runtime cache.
  */
 export async function readPluginInventory(ctx: Context): Promise<PluginInventorySnapshot> {
+  const observedAt = Date.now()
   const entries: PluginInventoryEntry[] = []
+  const servers: McpServerInventoryEntry[] = []
+  const resources = ctx.get('mcpResources')
   const packages = ctx.get('pluginPackages')
   for (const entry of ctx.loader.entries()) {
     if (entry.options.group) continue
     const base = entry.parent.tree.ctx.baseUrl
     const meta = base === undefined ? undefined : packages?.metaOf(entry.options.name, base)
-    entries.push({
+    const row: PluginInventoryEntry = {
       entryId: pluginEntryId(entry.id),
       moduleName: entry.options.name,
       enabled: !entry.disabled,
       fiberPhase: entry.fiber === undefined ? null : FIBER_PHASE[entry.fiber.state],
       ...meta === undefined ? {} : { meta },
-    })
+    }
+    entries.push(row)
+    if (entry.options.name === '@deepseek-ai/dsh-mcp-client') {
+      const identifiers = mcpIdentifiers(entry.options.config)
+      // A pending or failed duplicate name must not borrow the active entry's provider.
+      const status = row.enabled && row.fiberPhase === 'active' && entry.fiber !== undefined && identifiers.serverName !== null
+        ? resources?.readStatus(identifiers.serverName, scopeOf(entry.fiber.ctx))
+        : undefined
+      servers.push({
+        entryId: row.entryId, ...identifiers, enabled: row.enabled, fiberPhase: row.fiberPhase,
+        status: statusView(status),
+      })
+    }
+  }
+  const mcp: McpInventorySnapshot = {
+    supported: true, scope: 'host-loader', observedAt,
+    resourceServiceAvailable: resources !== undefined, servers,
   }
   const presets = ctx.get('agentPresets')
   const management = ctx.get('pluginManager') === undefined ? {} : { managementAvailable: true }
-  if (presets === undefined) return { entries, ...management }
+  if (presets === undefined) return { entries, mcp, ...management }
   const agentPresets: AgentPresetPluginGroup[] = (await presets.compositionInventory()).map(
     composition => ({
       ...composition,
@@ -110,5 +166,5 @@ export async function readPluginInventory(ctx: Context): Promise<PluginInventory
       }),
     }),
   )
-  return { entries, agentPresets, ...management }
+  return { entries, agentPresets, mcp, ...management }
 }

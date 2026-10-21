@@ -1,0 +1,55 @@
+/** Host-only membership composition for the native DeepSeek Messages adapter. */
+import { LlmAdapter } from '@deepseek-ai/dsh-llm';
+import { type DeepSeekAdapterOptions, type DeepSeekConnectionOptions } from '@deepseek-ai/dsh-llm-deepseek';
+import { MembershipClient, type MembershipAuxiliaryAutoReview, type MembershipAuxiliaryCompaction, type MembershipMainTurn, type MembershipNativeCallContext, type MembershipParentOneShotTool, type MembershipSession, type MembershipClientOptions } from '@horizon/harness-membership';
+/** Atomic Host identity and private-storage paths for one membership runtime. */
+export interface MembershipMessagesHostOptions {
+    platformBaseUrl: string;
+    dshHome: string;
+    workspaceRoot: string;
+    getSession: () => MembershipSession | undefined;
+    getSessionGeneration: () => number;
+    /** Explicit trusted deployment mapping; absent keeps Messages dispatch disabled. */
+    messagesAttributionContractVersion?: string;
+    billingPolicyVersion?: MembershipClientOptions['billingPolicyVersion'];
+    onBillingStateChanged?: MembershipClientOptions['onBillingStateChanged'];
+}
+/** Host-owned request attribution that the provider-neutral request cannot prove. */
+export interface MembershipMessagesCallbacks {
+    getMainTurn?: () => MembershipMainTurn | undefined;
+    getAuxiliaryCompaction?: () => MembershipAuxiliaryCompaction | undefined;
+    getAuxiliaryAutoReview?: () => MembershipAuxiliaryAutoReview | undefined;
+    getParentOneShotTool?: () => MembershipParentOneShotTool | undefined;
+}
+/** Trusted composition inputs for the membership Messages route. */
+export interface MembershipMessagesBinding extends MembershipMessagesCallbacks {
+    client: MembershipClient;
+    /** Private Host capability shared by both controlled provider exits. */
+    providerAdmission?: {
+        reserve(context: MembershipNativeCallContext, signal?: AbortSignal): Promise<() => void>;
+    };
+    /** Injectable final provider transport; omission uses the process fetch implementation. */
+    providerFetch?: typeof globalThis.fetch;
+}
+/**
+ * Construct one Messages membership SDK/store owner for a trusted Host.
+ * @param options - absolute Host paths and one atomic identity producer.
+ * @returns the SDK client and its private recovery directory.
+ */
+export declare function createMembershipHost(options: MembershipMessagesHostOptions): {
+    client: MembershipClient;
+    directory: string;
+    oneQuestionAllowance: Readonly<{
+        arm(binding: import("@horizon/harness-membership/file-store").OneQuestionBinding): Promise<void>;
+        admit(binding: import("@horizon/harness-membership/file-store").OneQuestionBinding, admission: import("@horizon/harness-membership/file-store").OneQuestionAdmission): Promise<void>;
+        consume(binding: import("@horizon/harness-membership/file-store").OneQuestionBinding, admission: import("@horizon/harness-membership/file-store").OneQuestionAdmission, turn: import("@horizon/harness-membership/file-store").OneQuestionTurn): Promise<void>;
+        read(): Promise<import("@horizon/harness-membership/file-store").OneQuestionSlot | null>;
+    }>;
+};
+/**
+ * Compose membership lifecycle handling around the native Messages adapter.
+ * @param native - unchanged native serializer, translator, tool and extension dependencies.
+ * @param binding - Host-owned membership client, attribution callbacks and optional provider fetch.
+ * @returns an inline-image adapter with one authorization and one final Messages POST per stream.
+ */
+export declare function createMembershipDeepSeekAdapter<C extends DeepSeekConnectionOptions>(native: DeepSeekAdapterOptions<C>, binding: MembershipMessagesBinding): LlmAdapter;

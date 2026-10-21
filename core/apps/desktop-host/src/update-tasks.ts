@@ -5,6 +5,31 @@ import type {} from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-jobs'
 import type {} from '@deepseek-ai/dsh-client-connection'
 
+interface GenerationActivity { hasActiveWork(): boolean }
+declare module '@deepseek-ai/cordis' {
+  interface Context { arkGenerationResume: GenerationActivity }
+}
+
+/** Capture the durable collection service; a missing or replaced service cannot prove idle. */
+export function captureDesktopArkActivity(ctx: Context): () => boolean {
+  const service = ctx.get('arkGenerationResume')
+  const registration = ctx.reflect._getImpl('arkGenerationResume')
+  const identity = (value: unknown): unknown => (value as Record<symbol, unknown> | null | undefined)?.[Symbol.for('cordis.original')] ?? value
+  const original = identity(service)
+  return () => {
+    const check = () => {
+      if (ctx.reflect._getImpl('arkGenerationResume') !== registration || identity(ctx.get('arkGenerationResume')) !== original
+        || registration && identity(registration.value) !== original) throw new Error('desktop: generation activity changed')
+    }
+    check()
+    if (!service || !registration || typeof service.hasActiveWork !== 'function') throw new Error('desktop: generation activity unavailable')
+    const active = service.hasActiveWork()
+    check()
+    if (typeof active !== 'boolean') throw new Error('desktop: generation activity changed')
+    return active
+  }
+}
+
 /**
  * Whether stopping the Host now would interrupt work: a generating or tool-running
  * agent (including subagents and turns waiting for approval), queued inbox
@@ -44,6 +69,7 @@ export function installDesktopUpdateTaskControl(ctx: Context): (action: 'inspect
   })
   return async (action) => {
     if (stopped) throw new Error('desktop update: Host is stopping')
+    const arkActivity = captureDesktopArkActivity(ctx)
     if (action === 'unlock') { locked = false; lockGeneration++ }
     const agents = ctx.get('agents')
     const jobs = ctx.get('jobs')
@@ -57,6 +83,7 @@ export function installDesktopUpdateTaskControl(ctx: Context): (action: 'inspect
       if (stopped) throw new Error('desktop update: Host is stopping')
       if (generation !== lockGeneration) throw new Error('desktop update: admission lock was superseded')
     }
-    return hasDesktopActiveTasks(agents.list(), jobs)
+    const arkActive = arkActivity()
+    return hasDesktopActiveTasks(agents.list(), jobs) || arkActive
   }
 }

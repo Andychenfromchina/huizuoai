@@ -169,7 +169,7 @@ export class WebSearchCardController {
   private async writeKey(value: string): Promise<boolean> {
     // Refusals surface through the re-read below: the Host is the only
     // authority on whether the key now exists.
-    await this.ctx.remote.credentials.set(refOf(this.scope.getSnapshot()), value)
+    await this.ctx.remote.credentials.set(refOf(this.scope.getSnapshot()), value, crypto.randomUUID())
     await this.readCredential()
     return this.credential.configured
   }

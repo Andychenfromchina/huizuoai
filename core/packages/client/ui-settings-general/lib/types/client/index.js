@@ -6,6 +6,7 @@ import { DesktopUpdateBadge } from "./DesktopUpdateIndicator.js";
 import { DesktopUpdateSource } from "./desktop-update-source.js";
 import { CloseLabel, HeaderContent, TriggerContent } from "./chrome.js";
 import { GeneralSection } from "./GeneralSection.js";
+import { ArchivedSessionsSection } from "./ArchivedSessionsSection.js";
 import { CurrentVersionRow } from "./CurrentVersionRow.js";
 import { DeveloperToolsRow } from "./DeveloperToolsRow.js";
 import { SettingsDocumentAction } from "./SettingsDocumentAction.js";
@@ -19,7 +20,7 @@ const NS = 'settings';
  * ui-settings' apply, whose activation order relative to this one is NOT
  * constrained; registrations depend on their slots through `slots.inject()`.
  */
-export const inject = ['slots', 'locale', 'connection', 'remote', 'remote.settings', 'configForms', 'shortcuts', 'layout', 'uiWorkspace'];
+export const inject = ['slots', 'locale', 'connection', 'remote', 'remote.settings', 'configForms', 'shortcuts', 'layout', 'uiWorkspace', 'sessions'];
 /**
  * Register the `settings` dictionaries, the chrome content, and the General
  * section, each once its slot declaration is on the ledger.
@@ -129,9 +130,26 @@ export function apply(ctx) {
         const shellHandle = createSettingsShellStore();
         const shellInstance = shellHandle.create();
         const shellStore = { ...shellHandle, create: () => shellInstance };
-        const permitted = () => ctx.uiWorkspace.directoryAccess.getSnapshot().allowed
-            && ctx.layout.beginNavigation() !== null;
-        const navigation = createSettingsNavigation(shellInstance, permitted, id => ctx.slots.entries('settings.section').some(entry => entry.options.id === id));
+        const navigation = createSettingsNavigation(shellInstance, transition => ctx.uiWorkspace.directoryAccess.getSnapshot().allowed
+            && (transition === 'close' || transition === 'select' || ctx.layout.beginNavigation() !== null), id => ctx.slots.entries('settings.section').some(entry => entry.options.id === id));
+        const requestOpenSection = (id, target) => {
+            if (id !== 'characters')
+                return navigation.requestOpenSection(id, target);
+            let accepted = false;
+            ctx.emit('settings/open-section', id, target, () => {
+                accepted = true;
+                shellInstance.actions.close();
+            });
+            return accepted;
+        };
+        let activePanel = ctx.layout.panelInfo.getSnapshot().activePanelId;
+        const disposePanel = ctx.layout.panelInfo.subscribe(() => {
+            const next = ctx.layout.panelInfo.getSnapshot().activePanelId;
+            // Geometry changes do not dismiss settings; accepted main navigation does.
+            if (next !== activePanel)
+                shellInstance.actions.close();
+            activePanel = next;
+        });
         let access = ctx.uiWorkspace.directoryAccess.getSnapshot();
         const disposeAccess = ctx.uiWorkspace.directoryAccess.subscribe(() => {
             const next = ctx.uiWorkspace.directoryAccess.getSnapshot();
@@ -184,10 +202,22 @@ export function apply(ctx) {
                 'settings.section': { kind: 'list', scope: 'root' },
                 'settings.onboarding': { kind: 'list', scope: 'root' },
             },
-            inject: () => shellInjected(navigation),
+            inject: () => shellInjected({ ...navigation, requestOpenSection }),
         }, SettingsRoot);
-        return () => { disposeOpenSection(); disposeAccess(); disposeCommand(); disposeSlot(); };
+        return () => { disposePanel(); disposeOpenSection(); disposeAccess(); disposeCommand(); disposeSlot(); };
     });
+    ctx.slots.inject('settings.section', () => ctx.slots.register({
+        name: 'settings.section', id: 'archived-sessions', order: 40,
+        label: () => t('archived.nav'), locale: NS,
+        inject: () => ({
+            unarchive: id => ctx.uiWorkspace.unarchiveSession(id),
+            refreshMetadata: async () => {
+                if (!ctx.uiWorkspace.directoryAccess.getSnapshot().allowed)
+                    throw new Error('Session access is unavailable');
+                await ctx.sessions.refresh();
+            },
+        }),
+    }, ArchivedSessionsSection));
     ctx.slots.inject('settings.trigger', () => ctx.slots.register({ name: 'settings.trigger', locale: NS }, TriggerContent));
     ctx.slots.inject('settings.header', () => ctx.slots.register({ name: 'settings.header', locale: NS }, HeaderContent));
     if (documentInjected !== undefined) {

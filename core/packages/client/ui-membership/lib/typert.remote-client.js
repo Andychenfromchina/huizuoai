@@ -16,7 +16,7 @@ const _deepseek_ai_dsh_client_ui_membership_membership_cancelOperation_result$sc
   'method': z.union([z.literal("requestSms"), z.literal("login"), z.literal("loginPassword"), z.literal("refresh"), z.literal("logout")]),
   'expectedMemberId': z.union([z.literal(null), z.string()]),
 }),
-  'decision': z.union([z.literal("unknown"), z.literal("requested"), z.literal("settled")]),
+  'decision': z.union([z.literal("requested"), z.literal("unknown"), z.literal("settled")]),
 }), z.object({
   'ref': z.object({
   'id': z.string(),
@@ -73,7 +73,7 @@ let _deepseek_ai_dsh_client_ui_membership_membership_getDisplay_result$schema$va
 const _deepseek_ai_dsh_client_ui_membership_membership_getDisplay_result$schema = () => (_deepseek_ai_dsh_client_ui_membership_membership_getDisplay_result$schema$value ??= z.object({
   'schemaVersion': z.literal(1),
   'revision': z.number(),
-  'status': z.union([z.literal("unavailable"), z.literal("verifying"), z.literal("signed_out"), z.literal("error"), z.literal("authenticated")]),
+  'status': z.union([z.literal("error"), z.literal("unavailable"), z.literal("verifying"), z.literal("signed_out"), z.literal("authenticated")]),
   'reason': z.union([z.literal("login_required"), z.literal("session_expired")]).optional(),
   'operationScope': z.string().optional(),
   'notificationVersion': z.literal(1).optional(),
@@ -84,7 +84,7 @@ const _deepseek_ai_dsh_client_ui_membership_membership_getDisplay_result$schema 
   'maskedPhone': z.string(),
 })]),
   'availableCny': z.union([z.literal(null), z.string()]),
-  'billingRefreshStatus': z.union([z.literal("refreshing"), z.literal("ready"), z.literal("failed")]).optional(),
+  'billingRefreshStatus': z.union([z.literal("failed"), z.literal("ready"), z.literal("refreshing")]).optional(),
   'account': z.object({
   'effectiveStatus': z.union([z.literal("active"), z.literal("balance_paused"), z.literal("service_opening"), z.literal("manual_frozen"), z.literal("disabled"), z.literal("freeze_reason_unknown")]),
   'canTopup': z.boolean(),
@@ -154,14 +154,14 @@ const _deepseek_ai_dsh_client_ui_membership_membership_ledgerDetail_result$schem
   'contractVersion': z.literal("2026-09-23.member-ledger.1"),
   'item': z.object({
   'id': z.string(),
-  'type': z.union([z.literal("topup"), z.literal("manual_topup"), z.literal("realtime_debit"), z.literal("freeze"), z.literal("freeze_release"), z.literal("official_reconciliation_charge"), z.literal("official_reconciliation_refund"), z.literal("refund"), z.literal("void"), z.literal("other")]),
+  'type': z.union([z.literal("other"), z.literal("topup"), z.literal("manual_topup"), z.literal("realtime_debit"), z.literal("freeze"), z.literal("freeze_release"), z.literal("official_reconciliation_charge"), z.literal("official_reconciliation_refund"), z.literal("refund"), z.literal("void")]),
   'kind': z.string(),
   'description': z.string(),
   'amountCny': z.string(),
   'direction': z.union([z.literal("credit"), z.literal("debit"), z.literal("zero")]),
   'balanceAfterCny': z.union([z.literal(null), z.string()]),
   'balanceAfterSource': z.union([z.literal("unknown"), z.literal("recorded")]),
-  'status': z.union([z.literal("pending"), z.literal("completed")]),
+  'status': z.union([z.literal("completed"), z.literal("pending")]),
   'occurredAt': z.string(),
   'timezone': z.literal("Asia/Shanghai"),
   'referenceNo': z.union([z.literal(null), z.string()]),
@@ -231,8 +231,8 @@ const _deepseek_ai_dsh_client_ui_membership_membership_ledgerDetail_result$schem
 }))
 let _deepseek_ai_dsh_client_ui_membership_membership_ledgerPage_parameter_0$schema$value
 const _deepseek_ai_dsh_client_ui_membership_membership_ledgerPage_parameter_0$schema = () => (_deepseek_ai_dsh_client_ui_membership_membership_ledgerPage_parameter_0$schema$value ??= z.object({
-  'type': z.union([z.literal("all"), z.literal("topup"), z.literal("manual_topup"), z.literal("realtime_debit"), z.literal("freeze"), z.literal("freeze_release"), z.literal("official_reconciliation_charge"), z.literal("official_reconciliation_refund"), z.literal("refund"), z.literal("void"), z.literal("other")]).optional(),
-  'status': z.union([z.literal("pending"), z.literal("all"), z.literal("completed")]).optional(),
+  'type': z.union([z.literal("other"), z.literal("all"), z.literal("topup"), z.literal("manual_topup"), z.literal("realtime_debit"), z.literal("freeze"), z.literal("freeze_release"), z.literal("official_reconciliation_charge"), z.literal("official_reconciliation_refund"), z.literal("refund"), z.literal("void")]).optional(),
+  'status': z.union([z.literal("completed"), z.literal("pending"), z.literal("all")]).optional(),
   'limit': z.number().optional(),
   'from': z.string().optional(),
   'to': z.string().optional(),
@@ -246,8 +246,8 @@ const _deepseek_ai_dsh_client_ui_membership_membership_ledgerPage_parameter_3$sc
 let _deepseek_ai_dsh_client_ui_membership_membership_ledgerPage_result$schema$value
 const _deepseek_ai_dsh_client_ui_membership_membership_ledgerPage_result$schema = () => (_deepseek_ai_dsh_client_ui_membership_membership_ledgerPage_result$schema$value ??= z.object({
   'filters': z.object({
-  'type': z.union([z.literal("all"), z.literal("topup"), z.literal("manual_topup"), z.literal("realtime_debit"), z.literal("freeze"), z.literal("freeze_release"), z.literal("official_reconciliation_charge"), z.literal("official_reconciliation_refund"), z.literal("refund"), z.literal("void"), z.literal("other")]),
-  'status': z.union([z.literal("pending"), z.literal("all"), z.literal("completed")]),
+  'type': z.union([z.literal("other"), z.literal("all"), z.literal("topup"), z.literal("manual_topup"), z.literal("realtime_debit"), z.literal("freeze"), z.literal("freeze_release"), z.literal("official_reconciliation_charge"), z.literal("official_reconciliation_refund"), z.literal("refund"), z.literal("void")]),
+  'status': z.union([z.literal("completed"), z.literal("pending"), z.literal("all")]),
   'limit': z.number(),
   'from': z.string(),
   'to': z.string(),
@@ -256,14 +256,14 @@ const _deepseek_ai_dsh_client_ui_membership_membership_ledgerPage_result$schema 
   'contractVersion': z.literal("2026-09-23.member-ledger.1"),
   'items': z.array(z.object({
   'id': z.string(),
-  'type': z.union([z.literal("topup"), z.literal("manual_topup"), z.literal("realtime_debit"), z.literal("freeze"), z.literal("freeze_release"), z.literal("official_reconciliation_charge"), z.literal("official_reconciliation_refund"), z.literal("refund"), z.literal("void"), z.literal("other")]),
+  'type': z.union([z.literal("other"), z.literal("topup"), z.literal("manual_topup"), z.literal("realtime_debit"), z.literal("freeze"), z.literal("freeze_release"), z.literal("official_reconciliation_charge"), z.literal("official_reconciliation_refund"), z.literal("refund"), z.literal("void")]),
   'kind': z.string(),
   'description': z.string(),
   'amountCny': z.string(),
   'direction': z.union([z.literal("credit"), z.literal("debit"), z.literal("zero")]),
   'balanceAfterCny': z.union([z.literal(null), z.string()]),
   'balanceAfterSource': z.union([z.literal("unknown"), z.literal("recorded")]),
-  'status': z.union([z.literal("pending"), z.literal("completed")]),
+  'status': z.union([z.literal("completed"), z.literal("pending")]),
   'occurredAt': z.string(),
   'timezone': z.literal("Asia/Shanghai"),
   'referenceNo': z.union([z.literal(null), z.string()]),
@@ -326,7 +326,7 @@ const _deepseek_ai_dsh_client_ui_membership_membership_logout_parameter_1$schema
 let _deepseek_ai_dsh_client_ui_membership_membership_logout_result$schema$value
 const _deepseek_ai_dsh_client_ui_membership_membership_logout_result$schema = () => (_deepseek_ai_dsh_client_ui_membership_membership_logout_result$schema$value ??= z.object({
   'local': z.literal("signed_out"),
-  'remote': z.union([z.literal("revoked"), z.literal("not_requested"), z.literal("unconfirmed")]),
+  'remote': z.union([z.literal("unconfirmed"), z.literal("revoked"), z.literal("not_requested")]),
 }))
 let _deepseek_ai_dsh_client_ui_membership_membership_notifications_parameter_0$schema$value
 const _deepseek_ai_dsh_client_ui_membership_membership_notifications_parameter_0$schema = () => (_deepseek_ai_dsh_client_ui_membership_membership_notifications_parameter_0$schema$value ??= z.string())
@@ -476,14 +476,14 @@ const _deepseek_ai_dsh_client_ui_membership_membership_turnRequestLedgerPage_res
   'contractVersion': z.literal("2026-09-23.member-ledger.1"),
   'items': z.array(z.object({
   'id': z.string(),
-  'type': z.union([z.literal("topup"), z.literal("manual_topup"), z.literal("realtime_debit"), z.literal("freeze"), z.literal("freeze_release"), z.literal("official_reconciliation_charge"), z.literal("official_reconciliation_refund"), z.literal("refund"), z.literal("void"), z.literal("other")]),
+  'type': z.union([z.literal("other"), z.literal("topup"), z.literal("manual_topup"), z.literal("realtime_debit"), z.literal("freeze"), z.literal("freeze_release"), z.literal("official_reconciliation_charge"), z.literal("official_reconciliation_refund"), z.literal("refund"), z.literal("void")]),
   'kind': z.string(),
   'description': z.string(),
   'amountCny': z.string(),
   'direction': z.union([z.literal("credit"), z.literal("debit"), z.literal("zero")]),
   'balanceAfterCny': z.union([z.literal(null), z.string()]),
   'balanceAfterSource': z.union([z.literal("unknown"), z.literal("recorded")]),
-  'status': z.union([z.literal("pending"), z.literal("completed")]),
+  'status': z.union([z.literal("completed"), z.literal("pending")]),
   'occurredAt': z.string(),
   'timezone': z.literal("Asia/Shanghai"),
   'referenceNo': z.union([z.literal(null), z.string()]),

@@ -1,5 +1,5 @@
 let electron = require("electron");
-//#region ../../../../candidate/core/apps/desktop/lib/types/mandatory-update-ipc.js
+//#region lib/types/mandatory-update-ipc.js
 /** Dependency-free IPC names shared with the sandboxed mandatory-update preload. */
 const MANDATORY_IPC = {
 	status: "dsh-desktop:mandatory-status",
@@ -7,7 +7,7 @@ const MANDATORY_IPC = {
 	action: "dsh-desktop:mandatory-action"
 };
 //#endregion
-//#region ../../../../candidate/core/apps/desktop/lib/types/preload-mandatory.js
+//#region lib/types/preload-mandatory.js
 /** Isolated bridge for the shell-owned mandatory-update modal only. */
 const api = {
 	status: () => electron.ipcRenderer.invoke(MANDATORY_IPC.status),

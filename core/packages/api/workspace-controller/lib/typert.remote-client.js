@@ -280,7 +280,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceArchiveValue',
         create: _deepseek_ai_dsh_api_workspace_controller_workspace_archiveSession_result$schema,
       },
-      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":162,"column":3},
+      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":176,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-api-workspace-controller#workspace/create',
@@ -305,7 +305,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceCreateValue',
         create: _deepseek_ai_dsh_api_workspace_controller_workspace_create_result$schema,
       },
-      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":92,"column":3},
+      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":95,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-api-workspace-controller#workspace/delete',
@@ -330,7 +330,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceDeleteValue',
         create: _deepseek_ai_dsh_api_workspace_controller_workspace_delete_result$schema,
       },
-      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":132,"column":3},
+      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":141,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-workspace-controller#workspace/follow',
@@ -347,7 +347,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceFollowFrame',
         create: _deepseek_ai_dsh_api_workspace_controller_workspace_follow_result$schema,
       },
-      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":202,"column":3},
+      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":232,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-workspace-controller#workspace/initializeDefault',
@@ -363,7 +363,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-api-workspace-controller#workspace/initializeDefault:result',
         create: _deepseek_ai_dsh_api_workspace_controller_workspace_initializeDefault_result$schema,
       },
-      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":104,"column":9},
+      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":109,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-api-workspace-controller#workspace/insertBefore',
@@ -388,7 +388,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceOrderValue',
         create: _deepseek_ai_dsh_api_workspace_controller_workspace_insertBefore_result$schema,
       },
-      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":142,"column":3},
+      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":151,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-workspace-controller#workspace/insertSessionBefore',
@@ -413,7 +413,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceValue',
         create: _deepseek_ai_dsh_api_workspace_controller_workspace_insertSessionBefore_result$schema,
       },
-      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":152,"column":3},
+      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":161,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-api-workspace-controller#workspace/pinSession',
@@ -438,7 +438,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspacePinValue',
         create: _deepseek_ai_dsh_api_workspace_controller_workspace_pinSession_result$schema,
       },
-      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":182,"column":3},
+      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":204,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-api-workspace-controller#workspace/rename',
@@ -463,7 +463,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceValue',
         create: _deepseek_ai_dsh_api_workspace_controller_workspace_rename_result$schema,
       },
-      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":122,"column":3},
+      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":129,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-api-workspace-controller#workspace/unarchiveSession',
@@ -488,7 +488,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceArchiveValue',
         create: _deepseek_ai_dsh_api_workspace_controller_workspace_unarchiveSession_result$schema,
       },
-      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":172,"column":3},
+      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":190,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-api-workspace-controller#workspace/unpinSession',
@@ -513,7 +513,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspacePinValue',
         create: _deepseek_ai_dsh_api_workspace_controller_workspace_unpinSession_result$schema,
       },
-      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":192,"column":3},
+      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":218,"column":9},
     },
   ],
 }

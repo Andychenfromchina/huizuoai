@@ -33,7 +33,7 @@ let _deepseek_ai_dsh_api_settings_controller_credentials_queryWrite_result$schem
 const _deepseek_ai_dsh_api_settings_controller_credentials_queryWrite_result$schema = () => (_deepseek_ai_dsh_api_settings_controller_credentials_queryWrite_result$schema$value ??= z.object({
   'ref': z.string(),
   'operationId': z.string(),
-  'status': z.union([z.literal("confirmed"), z.literal("not-attempted"), z.literal("unknown"), z.literal("denied"), z.literal("locked"), z.literal("cancelled")]),
+  'status': z.union([z.literal("cancelled"), z.literal("unknown"), z.literal("confirmed"), z.literal("not-attempted"), z.literal("denied"), z.literal("locked")]),
 }))
 let _deepseek_ai_dsh_api_settings_controller_credentials_set_parameter_0$schema$value
 const _deepseek_ai_dsh_api_settings_controller_credentials_set_parameter_0$schema = () => (_deepseek_ai_dsh_api_settings_controller_credentials_set_parameter_0$schema$value ??= z.string())
@@ -57,8 +57,8 @@ const _deepseek_ai_dsh_api_settings_controller_settings_activateProviderSave_res
   'expectedRevision': z.number(),
   'credentialRef': z.union([z.literal(null), z.string()]),
   'requiresWrite': z.boolean(),
-  'status': z.union([z.literal("prepared"), z.literal("activation-unknown"), z.literal("active")]),
-  'parameters': z.union([z.literal("unknown"), z.literal("pending"), z.literal("saved")]),
+  'status': z.union([z.literal("active"), z.literal("prepared"), z.literal("activation-unknown")]),
+  'parameters': z.union([z.literal("pending"), z.literal("unknown"), z.literal("saved")]),
   'credential': z.union([z.literal("confirmed"), z.literal("not-requested"), z.literal("unconfirmed")]),
   'verification': z.literal("not-run"),
 }))
@@ -137,8 +137,8 @@ const _deepseek_ai_dsh_api_settings_controller_settings_prepareProviderSave_resu
   'expectedRevision': z.number(),
   'credentialRef': z.union([z.literal(null), z.string()]),
   'requiresWrite': z.boolean(),
-  'status': z.union([z.literal("prepared"), z.literal("activation-unknown"), z.literal("active")]),
-  'parameters': z.union([z.literal("unknown"), z.literal("pending"), z.literal("saved")]),
+  'status': z.union([z.literal("active"), z.literal("prepared"), z.literal("activation-unknown")]),
+  'parameters': z.union([z.literal("pending"), z.literal("unknown"), z.literal("saved")]),
   'credential': z.union([z.literal("confirmed"), z.literal("not-requested"), z.literal("unconfirmed")]),
   'verification': z.literal("not-run"),
 }))
@@ -152,8 +152,8 @@ const _deepseek_ai_dsh_api_settings_controller_settings_readProviderSave_result$
   'expectedRevision': z.number(),
   'credentialRef': z.union([z.literal(null), z.string()]),
   'requiresWrite': z.boolean(),
-  'status': z.union([z.literal("prepared"), z.literal("activation-unknown"), z.literal("active")]),
-  'parameters': z.union([z.literal("unknown"), z.literal("pending"), z.literal("saved")]),
+  'status': z.union([z.literal("active"), z.literal("prepared"), z.literal("activation-unknown")]),
+  'parameters': z.union([z.literal("pending"), z.literal("unknown"), z.literal("saved")]),
   'credential': z.union([z.literal("confirmed"), z.literal("not-requested"), z.literal("unconfirmed")]),
   'verification': z.literal("not-run"),
 }))

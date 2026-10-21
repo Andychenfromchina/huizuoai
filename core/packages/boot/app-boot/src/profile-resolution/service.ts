@@ -56,8 +56,26 @@ function readPackage(dir: string, fallbackName: string): PluginPackage | undefin
   }
 }
 
+type ResolutionObserver = (specifier: string, parentURL: string | undefined, url: string) => void
+const resolutionObserver = Symbol('startup resolution observer')
+
+/**
+ * Observe actual ESM resolutions during one startup audit without performing additional resolution.
+ * @param packages - the runtime package service prepared for this boot.
+ * @param observe - diagnostic collector; module imports remain independent of its failures.
+ * @returns a disposer ending observation without uninstalling runtime routing.
+ */
+export function observePluginResolutions(packages: PluginPackages, observe: ResolutionObserver): () => void {
+  const observer = packages[resolutionObserver]
+  observer.current = observe
+  return () => {
+    if (observer.current === observe) observer.current = undefined
+  }
+}
+
 /** Package lookup shared by metadata consumers in one profile process. */
 export class PluginPackages extends Service {
+  readonly [resolutionObserver]: { current: ResolutionObserver | undefined } = { current: undefined }
   private packages = new Map<string, PluginPackage | undefined>()
   private readonly interception: RuntimeInterception | undefined
   private disposeWorkerResolution: (() => void) | undefined
@@ -65,7 +83,9 @@ export class PluginPackages extends Service {
   constructor(ctx: Context, config: PluginPackagesConfig = {}) {
     super(ctx, 'pluginPackages')
     if (config.resolution === undefined) return
-    const interception = installRuntimeInterception(config.resolution)
+    const interception = installRuntimeInterception(config.resolution, (specifier, parentURL, url) => {
+      this[resolutionObserver].current?.(specifier, parentURL, url)
+    })
     this.disposeWorkerResolution = registerWorkerResolution(config.resolution)
     this.interception = interception
     ctx.effect(() => () => {

@@ -13,6 +13,7 @@ function run(t, preflightExit, failCommand = '') {
   copyFileSync(new URL('../../tools/build.sh', import.meta.url), join(root, 'tools/build.sh'));
   for (const command of ['node', 'pnpm']) {
     writeFileSync(join(root, 'bin', command), `#!/bin/sh
+if [ "$1" = '--version' ] || [ "$1" = '-p' ]; then printf '%s\\n' '11.7.0'; exit 0; fi
 printf '%s %s\\n' '${command}' "$*" >> "$BUILD_TEST_LOG"
 if [ "$1" = 'tools/build-preflight.mjs' ]; then exit "$PREFLIGHT_TEST_EXIT"; fi
 if [ "$*" = "$FAIL_BUILD_COMMAND" ]; then exit 7; fi

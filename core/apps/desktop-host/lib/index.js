@@ -6,58 +6,29 @@ import { inspect } from "node:util";
 import { loadLayeredEnv, loadProfileDirectory, reportSkippedBundles } from "@deepseek-ai/dsh-app-boot";
 import { runProfile } from "@deepseek-ai/dsh/profile-boot";
 import { resolveDshHome } from "@deepseek-ai/dsh-home-paths";
+import { createLaunchEnvironmentSnapshot } from "@deepseek-ai/dsh-launch-environment";
 import { createHash } from "node:crypto";
 import { readFileSync, realpathSync } from "node:fs";
-//#region ../../packages/util/launch-environment/src/index.ts
-/** Layer order, most trusted first. */
-const SOURCE_ORDER = [
-	"process",
-	"project-env",
-	"user-env"
-];
-/**
-* The map key one variable name resolves under. Windows treats environment
-* names case-insensitively; every other platform does not.
-* @param name - the variable name as written.
-* @returns the key to store and look up by.
-*/
-function lookupKey(name) {
-	/* v8 ignore next -- native Windows coverage exercises the folding arm; POSIX covers the exact one */
-	return process.platform === "win32" ? name.toUpperCase() : name;
-}
-/**
-* Build the snapshot from each layer's contents.
-* @param layers - the layers in any order; the result searches them by canonical trust order.
-* @returns the immutable snapshot.
-*/
-function createLaunchEnvironmentSnapshot(layers) {
-	const bySource = /* @__PURE__ */ new Map();
-	for (const layer of layers) bySource.set(layer.source, {
-		...layer.path === void 0 ? {} : { path: layer.path },
-		values: new Map(Object.entries(layer.values).map(([name, value]) => [lookupKey(name), value]))
-	});
-	const getFrom = (name, sources) => {
-		const key = lookupKey(name);
-		for (const source of SOURCE_ORDER) {
-			if (!sources.includes(source)) continue;
-			const layer = bySource.get(source);
-			const value = layer?.values.get(key);
-			if (value === void 0) continue;
-			return {
-				value,
-				source,
-				...layer?.path === void 0 ? {} : { path: layer.path }
-			};
-		}
-	};
-	return {
-		get: (name) => getFrom(name, SOURCE_ORDER),
-		getFrom
-	};
-}
-//#endregion
 //#region lib/types/update-tasks.js
 /** Desktop installation admission and task inspection for the shared Web Host. */
+/** Capture the durable collection service; a missing or replaced service cannot prove idle. */
+function captureDesktopArkActivity(ctx) {
+	const service = ctx.get("arkGenerationResume");
+	const registration = ctx.reflect._getImpl("arkGenerationResume");
+	const identity = (value) => value?.[Symbol.for("cordis.original")] ?? value;
+	const original = identity(service);
+	return () => {
+		const check = () => {
+			if (ctx.reflect._getImpl("arkGenerationResume") !== registration || identity(ctx.get("arkGenerationResume")) !== original || registration && identity(registration.value) !== original) throw new Error("desktop: generation activity changed");
+		};
+		check();
+		if (!service || !registration || typeof service.hasActiveWork !== "function") throw new Error("desktop: generation activity unavailable");
+		const active = service.hasActiveWork();
+		check();
+		if (typeof active !== "boolean") throw new Error("desktop: generation activity changed");
+		return active;
+	};
+}
 /**
 * Whether stopping the Host now would interrupt work: a generating or tool-running
 * agent (including subagents and turns waiting for approval), queued inbox
@@ -68,24 +39,6 @@ function createLaunchEnvironmentSnapshot(layers) {
 */
 function hasDesktopActiveTasks(liveAgents, jobs) {
 	return liveAgents.some((agent) => agent.status === "running" || agent.inbox.nextTurn.length > 0 || agent.inbox.nextStep.length > 0) || [void 0, ...liveAgents].some((agent) => jobs.list(agent?.id).some((job) => job.status === "running" || job.status === "stopping"));
-}
-// Durable video collection belongs to the Host, so agent/job rosters alone
-// cannot prove that stopping or replacing this Host would leave it idle.
-function captureDesktopArkActivity(ctx) {
-	const service=ctx.get("arkGenerationResume");
-	const registration=ctx.reflect._getImpl("arkGenerationResume");
-	const identity=value=>value?.[Symbol.for("cordis.original")]??value,original=identity(service);
-	const check=()=>{
-		if(ctx.reflect._getImpl("arkGenerationResume")!==registration||identity(ctx.get("arkGenerationResume"))!==original||
-			registration&&identity(registration.value)!==original)throw new Error("desktop: generation activity changed");
-	};
-	return ()=>{
-		check();
-		if(!service||!registration||typeof service.hasActiveWork!=="function")throw new Error("desktop: generation activity unavailable");
-		const active=service.hasActiveWork();check();
-		if(typeof active!=="boolean")throw new Error("desktop: generation activity changed");
-		return active;
-	};
 }
 /**
 * Register update admission on the owning Host context.
@@ -117,7 +70,7 @@ function installDesktopUpdateTaskControl(ctx) {
 	});
 	return async (action) => {
 		if (stopped) throw new Error("desktop update: Host is stopping");
-		const arkActivity=captureDesktopArkActivity(ctx);
+		const arkActivity = captureDesktopArkActivity(ctx);
 		if (action === "unlock") {
 			locked = false;
 			lockGeneration++;
@@ -132,8 +85,8 @@ function installDesktopUpdateTaskControl(ctx) {
 			if (stopped) throw new Error("desktop update: Host is stopping");
 			if (generation !== lockGeneration) throw new Error("desktop update: admission lock was superseded");
 		}
-		const arkActive=arkActivity();
-		return hasDesktopActiveTasks(agents.list(), jobs)||arkActive;
+		const arkActive = arkActivity();
+		return hasDesktopActiveTasks(agents.list(), jobs) || arkActive;
 	};
 }
 //#endregion
@@ -271,22 +224,22 @@ function installDesktopQuitInspection(ctx) {
 	});
 	return async () => {
 		if (stopped) throw new Error("desktop quit: Host is stopping");
-		const arkActivity=captureDesktopArkActivity(ctx);
+		const arkActivity = captureDesktopArkActivity(ctx);
 		const agents = ctx.get("agents");
 		const jobs = ctx.get("jobs");
 		if (agents === void 0 || jobs === void 0) throw new Error("desktop quit: task services are unavailable");
 		const liveAgents = agents.list();
-		const initialArkActive=arkActivity();
-		const activeTasks = hasDesktopActiveTasks(liveAgents, jobs)||initialArkActive;
+		const initialArkActive = arkActivity();
+		const activeTasks = hasDesktopActiveTasks(liveAgents, jobs) || initialArkActive;
 		let scheduledTasks = false;
 		for (const agent of liveAgents) if ((await ctx.waterfall("workspace/session-activity", { sessionId: agent.id }, () => Promise.resolve([]))).some((entry) => entry.kind === "schedule")) {
 			scheduledTasks = true;
 			break;
 		}
-		if(stopped)throw new Error("desktop quit: Host is stopping");
-		const currentArkActive=arkActivity();
+		if (stopped) throw new Error("desktop quit: Host is stopping");
+		const currentArkActive = arkActivity();
 		return {
-			activeTasks:activeTasks||hasDesktopActiveTasks(agents.list(),jobs)||currentArkActive,
+			activeTasks: activeTasks || hasDesktopActiveTasks(agents.list(), jobs) || currentArkActive,
 			scheduledTasks
 		};
 	};
@@ -410,12 +363,14 @@ async function main() {
 	const resourcesRoot = launchPath(process.argv[8]);
 	const workspaceRoot = launchPath(process.argv[9]);
 	let stopping;
-	const paidModule = await import(pathToFileURL(join(entryRoot, "app", "seedance-native-confirmation.mjs")).href);
-	const nativePaidConfirmation = localAcceptanceMode === "strict-local" ? undefined : paidModule.createNativePaidConfirmationHost({
-		send: message => send(message),
-		assertCurrent: () => { if(stopping!==undefined||!process.connected)throw new Error("PAID_CONFIRMATION_STALE"); }
+	const paidModule = await import(__rewriteRelativeImportExtension(pathToFileURL(join(entryRoot, "app", "seedance-native-confirmation.mjs")).href));
+	const nativePaidConfirmation = localAcceptanceMode === "strict-local" ? void 0 : paidModule.createNativePaidConfirmationHost({
+		send: (message) => send(message),
+		assertCurrent: () => {
+			if (stopping !== void 0 || !process.connected) throw new Error("PAID_CONFIRMATION_STALE");
+		}
 	});
-	const prepareHost = (await import(__rewriteRelativeImportExtension(pathToFileURL(join(entryRoot, "app", "electron-membership-startup.mjs")).href))).createElectronMembershipStartup(resourcesRoot, dshHome, workspaceRoot, localAcceptanceMode === "strict-local" ? { localAcceptanceMode } : {nativePaidConfirmation});
+	const prepareHost = (await import(__rewriteRelativeImportExtension(pathToFileURL(join(entryRoot, "app", "electron-membership-startup.mjs")).href))).createElectronMembershipStartup(resourcesRoot, dshHome, workspaceRoot, localAcceptanceMode === "strict-local" ? { localAcceptanceMode } : { nativePaidConfirmation });
 	const application = runProfile({
 		environment: localAcceptanceMode === "strict-local" ? createLaunchEnvironmentSnapshot([]) : loadLayeredEnv("dsh"),
 		profile: "desktop",
@@ -461,7 +416,7 @@ async function main() {
 	})();
 	process.on("message", (message) => {
 		if (typeof message !== "object" || message === null || !("type" in message)) return;
-		if(nativePaidConfirmation?.handle(message))return;
+		if (nativePaidConfirmation?.handle(message)) return;
 		if (message.type === "shutdown") {
 			stop();
 			return;

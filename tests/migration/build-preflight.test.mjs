@@ -93,7 +93,7 @@ test('test and release labels cannot bypass source checks; generated outputs rem
   assert.deepEqual(result.deferredInputGaps, rows.slice(3));
 });
 
-test('recorded aggregate source gaps remain blocking in both provenance views', () => {
+test('reconciled aggregate inputs retain original missing-source evidence in both views', () => {
   const recorded = JSON.parse(readFileSync(new URL('../../provenance/core-source-origins.json', import.meta.url), 'utf8'));
   const names = [
     'core/apps/desktop/scripts/desktop-upload-plan.ts',
@@ -103,7 +103,7 @@ test('recorded aggregate source gaps remain blocking in both provenance views', 
     'core/packages/test-support/client-runtime/src/workspaces.ts',
   ];
   for (const name of names) {
-    assert.equal(recorded.unresolvedLocalOverlays.find(row => row.path === name)?.buildRole, 'BUILD_INPUT_MISSING', name);
+    assert.equal(recorded.reconciledLocalOverlays.find(row => row.path === name)?.buildRole, 'BUILD_INPUT_MISSING', name);
     assert.equal(recorded.dependencyAudit.unresolvedRelativeImports.find(row => row.target === name)?.classification, 'BUILD_INPUT_MISSING', name);
   }
   assert.equal(recorded.dependencyAudit.unresolvedRelativeImports.find(row => row.target === 'core/website/docs.ts')?.classification, 'BUILD_INPUT_MISSING');
@@ -125,7 +125,7 @@ test('desktop package tooling is required by the root Host typecheck even when n
 test('recorded package-target evidence accounts for the actual root compilation include', t => {
   const path = 'core/apps/desktop/scripts/package-target.ts';
   const recorded = JSON.parse(readFileSync(new URL('../../provenance/core-source-origins.json', import.meta.url), 'utf8'));
-  const overlay = recorded.unresolvedLocalOverlays.find(row => row.path === path);
+  const overlay = recorded.reconciledLocalOverlays.find(row => row.path === path);
   const dependency = recorded.dependencyAudit.unresolvedRelativeImports.find(row => row.target === path);
   assert.ok(overlay && dependency, 'retain both original evidence records');
   assert.match(readFileSync(new URL('../../core/tsconfig.host.json', import.meta.url), 'utf8'),

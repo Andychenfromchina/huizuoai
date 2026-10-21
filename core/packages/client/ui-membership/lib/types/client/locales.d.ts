@@ -374,6 +374,8 @@ export declare const zh: {
     "member.recovery.owner_verifying": string;
     "member.recovery.component_unavailable": string;
     "member.error.MEMBERSHIP_SESSION_UNAVAILABLE": string;
+    "member.error.MEMBERSHIP_LOGIN_CREDENTIALS_INVALID": string;
+    "member.error.MEMBERSHIP_PASSWORD_SETUP_REQUIRED": string;
     "member.error.MEMBERSHIP_LOGIN_DENIED": string;
     "member.error.MEMBERSHIP_LOGOUT_UNCONFIRMED": string;
     "member.error.MEMBERSHIP_SESSION_EXPIRED": string;
@@ -756,6 +758,8 @@ export declare const en: {
     "member.recovery.owner_verifying": string;
     "member.recovery.component_unavailable": string;
     "member.error.MEMBERSHIP_SESSION_UNAVAILABLE": string;
+    "member.error.MEMBERSHIP_LOGIN_CREDENTIALS_INVALID": string;
+    "member.error.MEMBERSHIP_PASSWORD_SETUP_REQUIRED": string;
     "member.error.MEMBERSHIP_LOGIN_DENIED": string;
     "member.error.MEMBERSHIP_LOGOUT_UNCONFIRMED": string;
     "member.error.MEMBERSHIP_SESSION_EXPIRED": string;

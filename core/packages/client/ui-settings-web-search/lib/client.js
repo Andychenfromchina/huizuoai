@@ -249,7 +249,7 @@ window.__ModuleLoader__.load({
 			* @returns whether the Host reports a configured credential afterwards.
 			*/
 			async writeKey(value) {
-				await this.ctx.remote.credentials.set(refOf(this.scope.getSnapshot()), value);
+				await this.ctx.remote.credentials.set(refOf(this.scope.getSnapshot()), value, crypto.randomUUID());
 				await this.readCredential();
 				return this.credential.configured;
 			}

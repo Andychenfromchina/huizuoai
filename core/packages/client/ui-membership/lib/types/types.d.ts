@@ -7,6 +7,9 @@ export interface MembershipDisplay {
     reason?: 'login_required' | 'session_expired';
     /** Opaque qualification for a new operation, never a completion receipt. */
     operationScope?: string;
+    /** Host-attested identity lifecycle; absent on legacy producers. */
+    notificationVersion?: 1;
+    identityScope?: string;
     /** Host-verified token-free prior logout may be archived only after explicit confirmation. */
     priorLogoutRecoveryAvailable?: boolean;
     identity: {
@@ -34,7 +37,7 @@ export interface MembershipLogoutResult {
     local: 'signed_out';
     remote: 'revoked' | 'unconfirmed' | 'not_requested';
 }
-export type MembershipFailureReason = 'MEMBERSHIP_LOGIN_CANCELLED' | 'MEMBERSHIP_PASSWORD_LOGIN_UNAVAILABLE' | 'MEMBERSHIP_CREDENTIALS_UNAVAILABLE' | 'MEMBERSHIP_SESSION_CHANGED' | 'MEMBERSHIP_PHONE_INVALID' | 'MEMBERSHIP_LOGIN_INPUT_INVALID' | 'MEMBERSHIP_SMS_UNAVAILABLE' | 'MEMBERSHIP_SESSION_UNAVAILABLE' | 'MEMBERSHIP_LOGIN_DENIED' | 'MEMBERSHIP_LOGOUT_UNCONFIRMED' | 'MEMBERSHIP_SESSION_EXPIRED' | 'MEMBERSHIP_CREDENTIAL_INVALID' | 'MEMBERSHIP_LOGIN_REQUIRED' | 'MEMBERSHIP_READ_SESSION_CHANGED' | 'MEMBERSHIP_READ_ABORTED' | 'MEMBERSHIP_LEDGER_QUERY_INVALID' | 'MEMBERSHIP_LEDGER_CURSOR_INVALID' | 'MEMBERSHIP_LEDGER_ID_INVALID' | 'MEMBERSHIP_READ_CONTRACT_INVALID' | 'MEMBERSHIP_READ_FAILED' | 'LEDGER_ENTRY_NOT_FOUND' | 'MEMBERSHIP_USAGE_RECOVERY_UNAVAILABLE' | 'MEMBERSHIP_USAGE_RECOVERY_FAILED' | 'INVALID_LEDGER_CURSOR' | 'INVALID_LEDGER_QUERY' | 'INVALID_LEDGER_ID';
+export type MembershipFailureReason = 'MEMBERSHIP_LOGIN_CANCELLED' | 'MEMBERSHIP_PASSWORD_LOGIN_UNAVAILABLE' | 'MEMBERSHIP_CREDENTIALS_UNAVAILABLE' | 'MEMBERSHIP_SESSION_CHANGED' | 'MEMBERSHIP_PHONE_INVALID' | 'MEMBERSHIP_LOGIN_INPUT_INVALID' | 'MEMBERSHIP_SMS_UNAVAILABLE' | 'MEMBERSHIP_SESSION_UNAVAILABLE' | 'MEMBERSHIP_LOGIN_CREDENTIALS_INVALID' | 'MEMBERSHIP_PASSWORD_SETUP_REQUIRED' | 'MEMBERSHIP_LOGIN_DENIED' | 'MEMBERSHIP_LOGOUT_UNCONFIRMED' | 'MEMBERSHIP_SESSION_EXPIRED' | 'MEMBERSHIP_CREDENTIAL_INVALID' | 'MEMBERSHIP_LOGIN_REQUIRED' | 'MEMBERSHIP_READ_SESSION_CHANGED' | 'MEMBERSHIP_READ_ABORTED' | 'MEMBERSHIP_LEDGER_QUERY_INVALID' | 'MEMBERSHIP_LEDGER_CURSOR_INVALID' | 'MEMBERSHIP_LEDGER_ID_INVALID' | 'MEMBERSHIP_READ_CONTRACT_INVALID' | 'MEMBERSHIP_READ_FAILED' | 'LEDGER_ENTRY_NOT_FOUND' | 'MEMBERSHIP_USAGE_RECOVERY_UNAVAILABLE' | 'MEMBERSHIP_USAGE_RECOVERY_FAILED' | 'INVALID_LEDGER_CURSOR' | 'INVALID_LEDGER_QUERY' | 'INVALID_LEDGER_ID';
 /** Only new operations carry a caller-preserved reference; legacy unknowns have none. */
 export type MembershipOperationMethod = 'requestSms' | 'login' | 'loginPassword' | 'refresh' | 'logout';
 export interface MembershipOperationRef {
@@ -349,12 +352,19 @@ export interface MembershipSessionOwner {
     ledgerDetail(id: string, expectedMemberId: string, expectedRevision: number): Promise<unknown>;
     notifications(expectedMemberId: string, expectedRevision: number): Promise<unknown>;
 }
+export interface MembershipDisplayNotification {
+    revision: number;
+    notificationVersion: 1;
+    identityScope: string;
+    status: MembershipStatus;
+}
 declare module '@deepseek-ai/cordis' {
     interface Context {
         membershipSession: MembershipSessionOwner;
     }
     interface Events {
-        'membership-session/display-updated'(event: {
+        /** Optional exact current Host scope; absence or mismatch requires immediate invalidation. */
+        'membership-session/display-updated'(event: MembershipDisplayNotification | {
             revision: number;
         }): void;
     }

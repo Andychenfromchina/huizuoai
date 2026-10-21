@@ -4,11 +4,11 @@ window.__ModuleLoader__.load({
 		var module = { exports: {} };
 		var exports = module.exports;
 		Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
+		let react_jsx_runtime = require("react/jsx-runtime");
 		let react = require("react");
 		let _deepseek_ai_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
-		let react_jsx_runtime = require("react/jsx-runtime");
 		let _deepseek_ai_dsh_client_store = require("@deepseek-ai/dsh-client-store");
-		//#region src/client/apiKey.ts
+		//#region lib/types/client/apiKey.js
 		/**
 		* Browser-side judgement of a typed API key.
 		* @module @deepseek-ai/dsh-client-ui-settings-models/apiKey
@@ -55,7 +55,7 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region \0dsh-css:packages/client/ui-settings-models/src/client/ModelsSection.module.css.mjs
-		const css$2 = ".nLCC-q_section{max-width:720px;color:var(--dsw-alias-label-primary);flex-direction:column;gap:12px;display:flex}.nLCC-q_title{color:var(--dsw-alias-label-primary);margin:0;font-size:16px;font-weight:500;line-height:24px}.nLCC-q_intro{color:var(--dsw-alias-label-tertiary);margin:0;font-size:14px;line-height:22px}.nLCC-q_notice{color:var(--dsw-alias-state-warn-label);margin:0;font-size:12px;line-height:18px}.nLCC-q_savedNotice{color:var(--dsw-alias-state-success-primary);margin:0;font-size:12px;line-height:18px}.nLCC-q_rows{flex-direction:column;gap:8px;margin:12px 0 0;padding:0;list-style:none;display:flex}.nLCC-q_rowCard{border:.5px solid var(--dsw-alias-settings-card-stroke);background:var(--dsw-alias-settings-card-fill);border-radius:var(--dsw-radius-xl);flex-direction:column;gap:12px;padding:12px 14px;display:flex}.nLCC-q_rowHead{align-items:center;gap:10px;display:flex}.nLCC-q_rowIdentity{align-items:center;gap:6px;min-width:0;display:inline-flex}.nLCC-q_rowName{color:var(--dsw-alias-label-primary);font-size:14px;font-weight:500;line-height:22px}.nLCC-q_rowTag{border:.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-xs);color:var(--dsw-alias-label-secondary);flex:none;padding:1px 6px;font-size:11px;line-height:16px}.nLCC-q_credentialDot{box-sizing:border-box;corner-shape:round;border-radius:50%;flex:none;width:8px;height:8px;display:inline-block}.nLCC-q_credentialDotConfigured{background:var(--dsw-alias-state-success-primary)}.nLCC-q_credentialDotMissing{background:var(--dsw-alias-state-error-primary)}.nLCC-q_rowActions{align-items:center;gap:4px;margin-left:auto;display:inline-flex}.nLCC-q_primaryButton,.nLCC-q_secondaryButton,.nLCC-q_addButton{box-sizing:border-box;border-radius:var(--dsw-radius-md);height:36px;font:inherit;cursor:pointer;border:none;justify-content:center;align-items:center;gap:4px;padding:0 14px;font-size:14px;line-height:22px;display:inline-flex}.nLCC-q_primaryButton{background:var(--dsw-alias-button-primary-fill);color:var(--dsw-alias-label-primary-foreground)}.nLCC-q_primaryButton:hover:not(:disabled){background:var(--dsw-alias-button-primary-hover)}.nLCC-q_secondaryButton,.nLCC-q_addButton{border:.5px solid var(--dsw-alias-border-l3);color:var(--dsw-alias-label-primary);background:0 0}.nLCC-q_secondaryButton:hover:not(:disabled),.nLCC-q_addButton:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}.nLCC-q_secondaryButton:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover-solid)}.nLCC-q_dangerButton{box-sizing:border-box;border-radius:var(--dsw-radius-md);height:36px;color:var(--dsw-alias-state-error-primary);font:inherit;cursor:pointer;background:0 0;border:none;justify-content:center;align-items:center;padding:0 14px;font-size:14px;line-height:22px;display:inline-flex}.nLCC-q_dangerButton:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover-danger)}.nLCC-q_rowActions .nLCC-q_secondaryButton,.nLCC-q_rowActions .nLCC-q_dangerButton{border-radius:var(--dsw-radius-sm);height:28px;padding:0 10px;font-size:12px;line-height:18px}.nLCC-q_primaryButton:disabled,.nLCC-q_secondaryButton:disabled,.nLCC-q_dangerButton:disabled,.nLCC-q_addButton:disabled,.nLCC-q_linkButton:disabled,.nLCC-q_addModelButton:disabled{opacity:.4;cursor:default}.nLCC-q_primaryButton:focus-visible,.nLCC-q_secondaryButton:focus-visible,.nLCC-q_dangerButton:focus-visible,.nLCC-q_addButton:focus-visible,.nLCC-q_linkButton:focus-visible,.nLCC-q_addModelButton:focus-visible,.nLCC-q_iconButton:focus-visible,.nLCC-q_customizedSummary:focus-visible{box-shadow:0 0 0 2px var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline:none}.nLCC-q_editor{border-radius:var(--dsw-radius-lg);background:var(--dsw-alias-bg-module-platform);flex-direction:column;gap:14px;padding:14px 16px;display:flex}.nLCC-q_editorHeader{align-items:baseline;gap:8px;display:flex}.nLCC-q_editorTitle{color:var(--dsw-alias-label-primary);font-size:14px;font-weight:500;line-height:22px}.nLCC-q_editorRoute{color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px}.nLCC-q_field{flex-direction:column;gap:6px;display:flex}.nLCC-q_fieldLabel{color:var(--dsw-alias-label-secondary);align-items:center;gap:10px;font-size:12px;font-weight:500;line-height:18px;display:inline-flex}.nLCC-q_linkButton{box-sizing:border-box;border-radius:var(--dsw-radius-sm);height:28px;color:var(--dsw-alias-label-tertiary);font:inherit;cursor:pointer;background:0 0;border:none;align-items:center;padding:0 10px;font-size:12px;line-height:18px;display:inline-flex}.nLCC-q_linkButton:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary)}.nLCC-q_advancedHint{color:var(--dsw-alias-label-tertiary);margin:0;font-size:12px;line-height:18px}.nLCC-q_editorActions{justify-content:flex-end;gap:8px;display:flex}.nLCC-q_addBlock{flex-direction:column;gap:12px;display:flex}.nLCC-q_addActions{display:flex}.nLCC-q_addButton{border:1px dashed var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-lg);flex:1 1 0;gap:6px;min-width:180px;height:44px}.nLCC-q_addModes{flex-direction:column;align-items:flex-start;gap:8px;display:flex}.nLCC-q_addPanel{flex-direction:column;gap:14px;display:flex}.nLCC-q_addPanel[hidden]{display:none}.nLCC-q_addCard,.nLCC-q_setupCard{border-radius:var(--dsw-radius-lg);background:var(--dsw-alias-bg-module-platform);flex-direction:column;gap:14px;padding:14px 16px;list-style:none;display:flex}.nLCC-q_addCard .nLCC-q_editor,.nLCC-q_setupCard .nLCC-q_editor{background:0 0;padding:0}.nLCC-q_customized{border-top:.5px solid var(--dsw-alias-border-l2);padding-top:10px}.nLCC-q_customizedSummary{border-radius:var(--dsw-radius-sm);cursor:pointer;width:fit-content;color:var(--dsw-alias-label-secondary);align-items:center;gap:6px;margin-left:-4px;padding:2px 4px;font-size:12px;font-weight:500;line-height:18px;list-style:none;display:flex}.nLCC-q_customizedSummary::-webkit-details-marker{display:none}.nLCC-q_customizedSummary:before{content:\"\";border-bottom:1.5px solid;border-right:1.5px solid;width:5px;height:5px;transition:transform .12s;transform:rotate(-45deg)translate(-1px,-1px)}.nLCC-q_customized[open]>.nLCC-q_customizedSummary:before{transform:rotate(45deg)translate(-1px,-1px)}.nLCC-q_customizedSummary:hover{color:var(--dsw-alias-label-primary)}.nLCC-q_customizedBody{flex-direction:column;gap:12px;padding-top:12px;display:flex}.nLCC-q_modelCatalog{border-top:.5px solid var(--dsw-alias-border-l2);flex-direction:column;gap:10px;padding-top:12px;display:flex}.nLCC-q_modelCatalogHeading{flex-direction:column;gap:2px;display:flex}.nLCC-q_modelCatalogTitle{color:var(--dsw-alias-label-secondary);font-size:12px;font-weight:500;line-height:18px}.nLCC-q_modelCatalogMeta,.nLCC-q_modelEmpty{color:var(--dsw-alias-label-tertiary);margin:0;font-size:12px;line-height:18px}.nLCC-q_modelList{flex-direction:column;gap:8px;display:flex}.nLCC-q_modelListHead{justify-content:space-between;align-items:flex-start;gap:12px;display:flex}.nLCC-q_modelEntry{border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-lg);padding:6px}.nLCC-q_modelRow{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto auto;align-items:center;gap:6px;display:grid}.nLCC-q_iconButton{box-sizing:border-box;border-radius:var(--dsw-radius-sm);width:28px;height:28px;color:var(--dsw-alias-label-tertiary);cursor:pointer;background:0 0;border:none;justify-content:center;align-items:center;display:inline-flex}.nLCC-q_iconButton:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}.nLCC-q_iconButton:disabled{cursor:default;opacity:.4}.nLCC-q_iconButtonDanger:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover-danger);color:var(--dsw-alias-state-error-primary)}.nLCC-q_modelAdvanced{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:8px 4px 2px;display:grid}.nLCC-q_modelField{flex-direction:column;gap:4px;min-width:0;display:flex}.nLCC-q_modelInputTypes{border:none;grid-column:1/-1;min-width:0;margin:0;padding:0}.nLCC-q_modelInputTypes legend{margin-bottom:4px;padding:0}.nLCC-q_modelInputChoices{flex-wrap:wrap;align-items:center;gap:16px;min-height:32px;display:flex}.nLCC-q_modelFieldLabel{color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px}.nLCC-q_modelEmpty{border:1px dashed var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-lg);text-align:center;padding:12px}.nLCC-q_addModelButton{box-sizing:border-box;border:.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-sm);height:28px;color:var(--dsw-alias-label-primary);font:inherit;cursor:pointer;background:0 0;align-self:flex-start;align-items:center;gap:4px;padding:0 10px;font-size:12px;line-height:18px;display:inline-flex}.nLCC-q_addModelButton:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}.nLCC-q_input{box-sizing:border-box;border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-md);width:100%;height:32px;font:inherit;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);padding:0 10px;font-size:14px;line-height:22px}select.nLCC-q_input{cursor:pointer;max-width:240px}.nLCC-q_input:focus{border-color:var(--dsw-alias-state-business-primary);outline:none}.nLCC-q_input::placeholder{color:var(--dsw-alias-label-dimmed)}.nLCC-q_input:disabled{opacity:.6;cursor:default}.nLCC-q_selectInput{appearance:none;background-image:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5' stroke='%2381858C' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\");background-position:right 12px center;background-repeat:no-repeat;background-size:12px 12px;padding-right:32px}.nLCC-q_error{color:var(--dsw-alias-state-error-primary);margin:0;font-size:12px;line-height:18px}.nLCC-q_deleteDialog{width:min(480px,100%)}.nLCC-q_deleteConfirm:not(:disabled){border-color:var(--dsw-alias-state-error-primary);color:var(--dsw-alias-state-error-primary)}.nLCC-q_deleteConfirm:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover-danger)}.nLCC-q_hiddenLabel{clip:rect(0 0 0 0);white-space:nowrap;width:1px;height:1px;position:absolute;overflow:hidden}@media (prefers-reduced-motion:reduce){.nLCC-q_customizedSummary:before,.nLCC-q_switchThumb{transition:none}}.nLCC-q_fetchDialog{--dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2);--dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l2);max-width:520px}.nLCC-q_candidateToolbar{align-items:center;gap:8px;margin-bottom:6px;display:flex}.nLCC-q_candidateSearch{flex:240px;min-width:0}.nLCC-q_candidateList{flex-direction:column;gap:2px;max-height:320px;margin:0;padding:0;list-style:none;display:flex;overflow-y:auto}.nLCC-q_candidate{border-radius:var(--dsw-radius-md)}.nLCC-q_candidateLabel{cursor:pointer;align-items:center;gap:8px;padding:6px 8px;display:flex}.nLCC-q_candidateId{min-width:0;font-family:var(--ds-font-family-code);text-overflow:ellipsis;white-space:nowrap;flex:auto;font-size:13px;overflow:hidden}.nLCC-q_candidateEmpty{color:var(--dsw-alias-label-secondary);text-align:center;margin:24px 0;font-size:13px;line-height:20px}";
+		const css$2 = ".iMPEJa_section{max-width:720px;color:var(--dsw-alias-label-primary);flex-direction:column;gap:12px;display:flex}.iMPEJa_title{color:var(--dsw-alias-label-primary);margin:0;font-size:16px;font-weight:500;line-height:24px}.iMPEJa_intro{color:var(--dsw-alias-label-tertiary);margin:0;font-size:14px;line-height:22px}.iMPEJa_notice{color:var(--dsw-alias-state-warn-label);margin:0;font-size:12px;line-height:18px}.iMPEJa_savedNotice{color:var(--dsw-alias-state-success-primary);margin:0;font-size:12px;line-height:18px}.iMPEJa_rows{flex-direction:column;gap:8px;margin:12px 0 0;padding:0;list-style:none;display:flex}.iMPEJa_rowCard{border:.5px solid var(--dsw-alias-settings-card-stroke);background:var(--dsw-alias-settings-card-fill);border-radius:var(--dsw-radius-xl);flex-direction:column;gap:12px;padding:12px 14px;display:flex}.iMPEJa_rowHead{align-items:center;gap:10px;display:flex}.iMPEJa_rowIdentity{align-items:center;gap:6px;min-width:0;display:inline-flex}.iMPEJa_rowName{color:var(--dsw-alias-label-primary);font-size:14px;font-weight:500;line-height:22px}.iMPEJa_rowTag{border:.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-xs);color:var(--dsw-alias-label-secondary);flex:none;padding:1px 6px;font-size:11px;line-height:16px}.iMPEJa_credentialDot{box-sizing:border-box;corner-shape:round;border-radius:50%;flex:none;width:8px;height:8px;display:inline-block}.iMPEJa_credentialDotConfigured{background:var(--dsw-alias-state-success-primary)}.iMPEJa_credentialDotMissing{background:var(--dsw-alias-state-error-primary)}.iMPEJa_rowActions{align-items:center;gap:4px;margin-left:auto;display:inline-flex}.iMPEJa_primaryButton,.iMPEJa_secondaryButton,.iMPEJa_addButton{box-sizing:border-box;border-radius:var(--dsw-radius-md);height:36px;font:inherit;cursor:pointer;border:none;justify-content:center;align-items:center;gap:4px;padding:0 14px;font-size:14px;line-height:22px;display:inline-flex}.iMPEJa_primaryButton{background:var(--dsw-alias-button-primary-fill);color:var(--dsw-alias-label-primary-foreground)}.iMPEJa_primaryButton:hover:not(:disabled){background:var(--dsw-alias-button-primary-hover)}.iMPEJa_secondaryButton,.iMPEJa_addButton{border:.5px solid var(--dsw-alias-border-l3);color:var(--dsw-alias-label-primary);background:0 0}.iMPEJa_secondaryButton:hover:not(:disabled),.iMPEJa_addButton:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}.iMPEJa_secondaryButton:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover-solid)}.iMPEJa_dangerButton{box-sizing:border-box;border-radius:var(--dsw-radius-md);height:36px;color:var(--dsw-alias-state-error-primary);font:inherit;cursor:pointer;background:0 0;border:none;justify-content:center;align-items:center;padding:0 14px;font-size:14px;line-height:22px;display:inline-flex}.iMPEJa_dangerButton:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover-danger)}.iMPEJa_rowActions .iMPEJa_secondaryButton,.iMPEJa_rowActions .iMPEJa_dangerButton{border-radius:var(--dsw-radius-sm);height:28px;padding:0 10px;font-size:12px;line-height:18px}.iMPEJa_primaryButton:disabled,.iMPEJa_secondaryButton:disabled,.iMPEJa_dangerButton:disabled,.iMPEJa_addButton:disabled,.iMPEJa_linkButton:disabled,.iMPEJa_addModelButton:disabled{opacity:.4;cursor:default}.iMPEJa_primaryButton:focus-visible,.iMPEJa_secondaryButton:focus-visible,.iMPEJa_dangerButton:focus-visible,.iMPEJa_addButton:focus-visible,.iMPEJa_linkButton:focus-visible,.iMPEJa_addModelButton:focus-visible,.iMPEJa_iconButton:focus-visible,.iMPEJa_customizedSummary:focus-visible{box-shadow:0 0 0 2px var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline:none}.iMPEJa_editor{border-radius:var(--dsw-radius-lg);background:var(--dsw-alias-bg-module-platform);flex-direction:column;gap:14px;padding:14px 16px;display:flex}.iMPEJa_editorHeader{align-items:baseline;gap:8px;display:flex}.iMPEJa_editorTitle{color:var(--dsw-alias-label-primary);font-size:14px;font-weight:500;line-height:22px}.iMPEJa_editorRoute{color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px}.iMPEJa_field{flex-direction:column;gap:6px;display:flex}.iMPEJa_fieldLabel{color:var(--dsw-alias-label-secondary);align-items:center;gap:10px;font-size:12px;font-weight:500;line-height:18px;display:inline-flex}.iMPEJa_linkButton{box-sizing:border-box;border-radius:var(--dsw-radius-sm);height:28px;color:var(--dsw-alias-label-tertiary);font:inherit;cursor:pointer;background:0 0;border:none;align-items:center;padding:0 10px;font-size:12px;line-height:18px;display:inline-flex}.iMPEJa_linkButton:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary)}.iMPEJa_advancedHint{color:var(--dsw-alias-label-tertiary);margin:0;font-size:12px;line-height:18px}.iMPEJa_editorActions{justify-content:flex-end;gap:8px;display:flex}.iMPEJa_addBlock{flex-direction:column;gap:12px;display:flex}.iMPEJa_addActions{display:flex}.iMPEJa_addButton{border:1px dashed var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-lg);flex:1 1 0;gap:6px;min-width:180px;height:44px}.iMPEJa_addModes{flex-direction:column;align-items:flex-start;gap:8px;display:flex}.iMPEJa_addPanel{flex-direction:column;gap:14px;display:flex}.iMPEJa_addPanel[hidden]{display:none}.iMPEJa_addCard,.iMPEJa_setupCard{border-radius:var(--dsw-radius-lg);background:var(--dsw-alias-bg-module-platform);flex-direction:column;gap:14px;padding:14px 16px;list-style:none;display:flex}.iMPEJa_addCard .iMPEJa_editor,.iMPEJa_setupCard .iMPEJa_editor{background:0 0;padding:0}.iMPEJa_customized{border-top:.5px solid var(--dsw-alias-border-l2);padding-top:10px}.iMPEJa_customizedSummary{border-radius:var(--dsw-radius-sm);cursor:pointer;width:fit-content;color:var(--dsw-alias-label-secondary);align-items:center;gap:6px;margin-left:-4px;padding:2px 4px;font-size:12px;font-weight:500;line-height:18px;list-style:none;display:flex}.iMPEJa_customizedSummary::-webkit-details-marker{display:none}.iMPEJa_customizedSummary:before{content:\"\";border-bottom:1.5px solid;border-right:1.5px solid;width:5px;height:5px;transition:transform .12s;transform:rotate(-45deg)translate(-1px,-1px)}.iMPEJa_customized[open]>.iMPEJa_customizedSummary:before{transform:rotate(45deg)translate(-1px,-1px)}.iMPEJa_customizedSummary:hover{color:var(--dsw-alias-label-primary)}.iMPEJa_customizedBody{flex-direction:column;gap:12px;padding-top:12px;display:flex}.iMPEJa_modelCatalog{border-top:.5px solid var(--dsw-alias-border-l2);flex-direction:column;gap:10px;padding-top:12px;display:flex}.iMPEJa_modelCatalogHeading{flex-direction:column;gap:2px;display:flex}.iMPEJa_modelCatalogTitle{color:var(--dsw-alias-label-secondary);font-size:12px;font-weight:500;line-height:18px}.iMPEJa_modelCatalogMeta,.iMPEJa_modelEmpty{color:var(--dsw-alias-label-tertiary);margin:0;font-size:12px;line-height:18px}.iMPEJa_modelList{flex-direction:column;gap:8px;display:flex}.iMPEJa_modelListHead{justify-content:space-between;align-items:flex-start;gap:12px;display:flex}.iMPEJa_modelEntry{border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-lg);padding:6px}.iMPEJa_modelRow{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto auto;align-items:center;gap:6px;display:grid}.iMPEJa_iconButton{box-sizing:border-box;border-radius:var(--dsw-radius-sm);width:28px;height:28px;color:var(--dsw-alias-label-tertiary);cursor:pointer;background:0 0;border:none;justify-content:center;align-items:center;display:inline-flex}.iMPEJa_iconButton:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}.iMPEJa_iconButton:disabled{cursor:default;opacity:.4}.iMPEJa_iconButtonDanger:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover-danger);color:var(--dsw-alias-state-error-primary)}.iMPEJa_modelAdvanced{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:8px 4px 2px;display:grid}.iMPEJa_modelField{flex-direction:column;gap:4px;min-width:0;display:flex}.iMPEJa_modelInputTypes{border:none;grid-column:1/-1;min-width:0;margin:0;padding:0}.iMPEJa_modelInputTypes legend{margin-bottom:4px;padding:0}.iMPEJa_modelInputChoices{flex-wrap:wrap;align-items:center;gap:16px;min-height:32px;display:flex}.iMPEJa_modelFieldLabel{color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px}.iMPEJa_modelEmpty{border:1px dashed var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-lg);text-align:center;padding:12px}.iMPEJa_addModelButton{box-sizing:border-box;border:.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-sm);height:28px;color:var(--dsw-alias-label-primary);font:inherit;cursor:pointer;background:0 0;align-self:flex-start;align-items:center;gap:4px;padding:0 10px;font-size:12px;line-height:18px;display:inline-flex}.iMPEJa_addModelButton:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}.iMPEJa_input{box-sizing:border-box;border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-md);width:100%;height:32px;font:inherit;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);padding:0 10px;font-size:14px;line-height:22px}select.iMPEJa_input{cursor:pointer;max-width:240px}.iMPEJa_input:focus{border-color:var(--dsw-alias-state-business-primary);outline:none}.iMPEJa_input::placeholder{color:var(--dsw-alias-label-dimmed)}.iMPEJa_input:disabled{opacity:.6;cursor:default}.iMPEJa_selectInput{appearance:none;background-image:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5' stroke='%2381858C' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\");background-position:right 12px center;background-repeat:no-repeat;background-size:12px 12px;padding-right:32px}.iMPEJa_error{color:var(--dsw-alias-state-error-primary);margin:0;font-size:12px;line-height:18px}.iMPEJa_deleteDialog{width:min(480px,100%)}.iMPEJa_deleteConfirm:not(:disabled){border-color:var(--dsw-alias-state-error-primary);color:var(--dsw-alias-state-error-primary)}.iMPEJa_deleteConfirm:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover-danger)}.iMPEJa_hiddenLabel{clip:rect(0 0 0 0);white-space:nowrap;width:1px;height:1px;position:absolute;overflow:hidden}@media (prefers-reduced-motion:reduce){.iMPEJa_customizedSummary:before,.iMPEJa_switchThumb{transition:none}}.iMPEJa_fetchDialog{--dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2);--dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l2);max-width:520px}.iMPEJa_candidateToolbar{align-items:center;gap:8px;margin-bottom:6px;display:flex}.iMPEJa_candidateSearch{flex:240px;min-width:0}.iMPEJa_candidateList{flex-direction:column;gap:2px;max-height:320px;margin:0;padding:0;list-style:none;display:flex;overflow-y:auto}.iMPEJa_candidate{border-radius:var(--dsw-radius-md)}.iMPEJa_candidateLabel{cursor:pointer;align-items:center;gap:8px;padding:6px 8px;display:flex}.iMPEJa_candidateId{min-width:0;font-family:var(--ds-font-family-code);text-overflow:ellipsis;white-space:nowrap;flex:auto;font-size:13px;overflow:hidden}.iMPEJa_candidateEmpty{color:var(--dsw-alias-label-secondary);text-align:center;margin:24px 0;font-size:13px;line-height:20px}";
 		const tagId$2 = "@deepseek-ai/dsh-client-ui-settings-models/ModelsSection.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId$2) + "]") === null) {
 			const tag = document.createElement("style");
@@ -65,78 +65,78 @@ window.__ModuleLoader__.load({
 			document.head.appendChild(tag);
 		}
 		var ModelsSection_module_css_default = {
-			"addActions": "nLCC-q_addActions",
-			"addBlock": "nLCC-q_addBlock",
-			"addButton": "nLCC-q_addButton",
-			"addCard": "nLCC-q_addCard",
-			"addModelButton": "nLCC-q_addModelButton",
-			"addModes": "nLCC-q_addModes",
-			"addPanel": "nLCC-q_addPanel",
-			"advancedHint": "nLCC-q_advancedHint",
-			"candidate": "nLCC-q_candidate",
-			"candidateEmpty": "nLCC-q_candidateEmpty",
-			"candidateId": "nLCC-q_candidateId",
-			"candidateLabel": "nLCC-q_candidateLabel",
-			"candidateList": "nLCC-q_candidateList",
-			"candidateSearch": "nLCC-q_candidateSearch",
-			"candidateToolbar": "nLCC-q_candidateToolbar",
-			"credentialDot": "nLCC-q_credentialDot",
-			"credentialDotConfigured": "nLCC-q_credentialDotConfigured",
-			"credentialDotMissing": "nLCC-q_credentialDotMissing",
-			"customized": "nLCC-q_customized",
-			"customizedBody": "nLCC-q_customizedBody",
-			"customizedSummary": "nLCC-q_customizedSummary",
-			"dangerButton": "nLCC-q_dangerButton",
-			"deleteConfirm": "nLCC-q_deleteConfirm",
-			"deleteDialog": "nLCC-q_deleteDialog",
-			"editor": "nLCC-q_editor",
-			"editorActions": "nLCC-q_editorActions",
-			"editorHeader": "nLCC-q_editorHeader",
-			"editorRoute": "nLCC-q_editorRoute",
-			"editorTitle": "nLCC-q_editorTitle",
-			"error": "nLCC-q_error",
-			"fetchDialog": "nLCC-q_fetchDialog",
-			"field": "nLCC-q_field",
-			"fieldLabel": "nLCC-q_fieldLabel",
-			"hiddenLabel": "nLCC-q_hiddenLabel",
-			"iconButton": "nLCC-q_iconButton",
-			"iconButtonDanger": "nLCC-q_iconButtonDanger",
-			"input": "nLCC-q_input",
-			"intro": "nLCC-q_intro",
-			"linkButton": "nLCC-q_linkButton",
-			"modelAdvanced": "nLCC-q_modelAdvanced",
-			"modelCatalog": "nLCC-q_modelCatalog",
-			"modelCatalogHeading": "nLCC-q_modelCatalogHeading",
-			"modelCatalogMeta": "nLCC-q_modelCatalogMeta",
-			"modelCatalogTitle": "nLCC-q_modelCatalogTitle",
-			"modelEmpty": "nLCC-q_modelEmpty",
-			"modelEntry": "nLCC-q_modelEntry",
-			"modelField": "nLCC-q_modelField",
-			"modelFieldLabel": "nLCC-q_modelFieldLabel",
-			"modelInputChoices": "nLCC-q_modelInputChoices",
-			"modelInputTypes": "nLCC-q_modelInputTypes",
-			"modelList": "nLCC-q_modelList",
-			"modelListHead": "nLCC-q_modelListHead",
-			"modelRow": "nLCC-q_modelRow",
-			"notice": "nLCC-q_notice",
-			"primaryButton": "nLCC-q_primaryButton",
-			"rowActions": "nLCC-q_rowActions",
-			"rowCard": "nLCC-q_rowCard",
-			"rowHead": "nLCC-q_rowHead",
-			"rowIdentity": "nLCC-q_rowIdentity",
-			"rowName": "nLCC-q_rowName",
-			"rowTag": "nLCC-q_rowTag",
-			"rows": "nLCC-q_rows",
-			"savedNotice": "nLCC-q_savedNotice",
-			"secondaryButton": "nLCC-q_secondaryButton",
-			"section": "nLCC-q_section",
-			"selectInput": "nLCC-q_selectInput",
-			"setupCard": "nLCC-q_setupCard",
-			"switchThumb": "nLCC-q_switchThumb",
-			"title": "nLCC-q_title"
+			"addActions": "iMPEJa_addActions",
+			"addBlock": "iMPEJa_addBlock",
+			"addButton": "iMPEJa_addButton",
+			"addCard": "iMPEJa_addCard",
+			"addModelButton": "iMPEJa_addModelButton",
+			"addModes": "iMPEJa_addModes",
+			"addPanel": "iMPEJa_addPanel",
+			"advancedHint": "iMPEJa_advancedHint",
+			"candidate": "iMPEJa_candidate",
+			"candidateEmpty": "iMPEJa_candidateEmpty",
+			"candidateId": "iMPEJa_candidateId",
+			"candidateLabel": "iMPEJa_candidateLabel",
+			"candidateList": "iMPEJa_candidateList",
+			"candidateSearch": "iMPEJa_candidateSearch",
+			"candidateToolbar": "iMPEJa_candidateToolbar",
+			"credentialDot": "iMPEJa_credentialDot",
+			"credentialDotConfigured": "iMPEJa_credentialDotConfigured",
+			"credentialDotMissing": "iMPEJa_credentialDotMissing",
+			"customized": "iMPEJa_customized",
+			"customizedBody": "iMPEJa_customizedBody",
+			"customizedSummary": "iMPEJa_customizedSummary",
+			"dangerButton": "iMPEJa_dangerButton",
+			"deleteConfirm": "iMPEJa_deleteConfirm",
+			"deleteDialog": "iMPEJa_deleteDialog",
+			"editor": "iMPEJa_editor",
+			"editorActions": "iMPEJa_editorActions",
+			"editorHeader": "iMPEJa_editorHeader",
+			"editorRoute": "iMPEJa_editorRoute",
+			"editorTitle": "iMPEJa_editorTitle",
+			"error": "iMPEJa_error",
+			"fetchDialog": "iMPEJa_fetchDialog",
+			"field": "iMPEJa_field",
+			"fieldLabel": "iMPEJa_fieldLabel",
+			"hiddenLabel": "iMPEJa_hiddenLabel",
+			"iconButton": "iMPEJa_iconButton",
+			"iconButtonDanger": "iMPEJa_iconButtonDanger",
+			"input": "iMPEJa_input",
+			"intro": "iMPEJa_intro",
+			"linkButton": "iMPEJa_linkButton",
+			"modelAdvanced": "iMPEJa_modelAdvanced",
+			"modelCatalog": "iMPEJa_modelCatalog",
+			"modelCatalogHeading": "iMPEJa_modelCatalogHeading",
+			"modelCatalogMeta": "iMPEJa_modelCatalogMeta",
+			"modelCatalogTitle": "iMPEJa_modelCatalogTitle",
+			"modelEmpty": "iMPEJa_modelEmpty",
+			"modelEntry": "iMPEJa_modelEntry",
+			"modelField": "iMPEJa_modelField",
+			"modelFieldLabel": "iMPEJa_modelFieldLabel",
+			"modelInputChoices": "iMPEJa_modelInputChoices",
+			"modelInputTypes": "iMPEJa_modelInputTypes",
+			"modelList": "iMPEJa_modelList",
+			"modelListHead": "iMPEJa_modelListHead",
+			"modelRow": "iMPEJa_modelRow",
+			"notice": "iMPEJa_notice",
+			"primaryButton": "iMPEJa_primaryButton",
+			"rowActions": "iMPEJa_rowActions",
+			"rowCard": "iMPEJa_rowCard",
+			"rowHead": "iMPEJa_rowHead",
+			"rowIdentity": "iMPEJa_rowIdentity",
+			"rowName": "iMPEJa_rowName",
+			"rowTag": "iMPEJa_rowTag",
+			"rows": "iMPEJa_rows",
+			"savedNotice": "iMPEJa_savedNotice",
+			"secondaryButton": "iMPEJa_secondaryButton",
+			"section": "iMPEJa_section",
+			"selectInput": "iMPEJa_selectInput",
+			"setupCard": "iMPEJa_setupCard",
+			"switchThumb": "iMPEJa_switchThumb",
+			"title": "iMPEJa_title"
 		};
 		//#endregion
-		//#region src/client/EditorFooter.tsx
+		//#region lib/types/client/EditorFooter.js
 		/**
 		* Render one provider card's action row.
 		* @param props - the labels, commit gating, and handlers the owning card supplies.
@@ -144,15 +144,15 @@ window.__ModuleLoader__.load({
 		*/
 		function EditorFooter(props) {
 			const { t } = props;
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			return (0, react_jsx_runtime.jsxs)("div", {
 				className: ModelsSection_module_css_default["editorActions"],
-				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+				children: [(0, react_jsx_runtime.jsx)("button", {
 					type: "button",
 					className: ModelsSection_module_css_default["secondaryButton"],
 					disabled: props.busy,
 					onClick: props.onCancel,
 					children: t(props.cancelLabelKey ?? "cancel")
-				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+				}), (0, react_jsx_runtime.jsx)("button", {
 					type: "button",
 					className: ModelsSection_module_css_default["primaryButton"],
 					disabled: props.submitDisabled,
@@ -162,7 +162,7 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region src/client/ModelInputTypes.tsx
+		//#region lib/types/client/ModelInputTypes.js
 		/**
 		* Edit a nonempty set of input types, displaying inherited types before an override exists.
 		* @param props - model declaration and row replacement action.
@@ -171,15 +171,15 @@ window.__ModuleLoader__.load({
 		function ModelInputTypes({ model, field, position, disabled, fallback, t, onChange }) {
 			const modalities = model[field];
 			const selected = Array.isArray(modalities) && modalities.length > 0 ? modalities : fallback ?? ["text"];
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("fieldset", {
+			return (0, react_jsx_runtime.jsxs)("fieldset", {
 				className: ModelsSection_module_css_default["modelInputTypes"],
 				"aria-label": `${t("modelInputTypes")} ${String(position)}`,
-				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("legend", {
+				children: [(0, react_jsx_runtime.jsx)("legend", {
 					className: ModelsSection_module_css_default["modelFieldLabel"],
 					children: t("modelInputTypes")
-				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				}), (0, react_jsx_runtime.jsx)("div", {
 					className: ModelsSection_module_css_default["modelInputChoices"],
-					children: ["text", "image"].map((modality) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Checkbox, {
+					children: ["text", "image"].map((modality) => (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Checkbox, {
 						label: t(modality === "text" ? "modelInputText" : "modelInputImage"),
 						checked: selected.includes(modality),
 						disabled: disabled || selected.length === 1 && selected.includes(modality),
@@ -200,7 +200,7 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region src/client/ModelRow.tsx
+		//#region lib/types/client/ModelRow.js
 		/**
 		* Render consistent model identity, capacity, and input-type controls.
 		* @param props - drafted fields and their owning editor's actions.
@@ -208,12 +208,12 @@ window.__ModuleLoader__.load({
 		*/
 		function ModelRow(props) {
 			const { model, position, t, disabled } = props;
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			return (0, react_jsx_runtime.jsxs)("div", {
 				className: ModelsSection_module_css_default["modelEntry"],
-				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				children: [(0, react_jsx_runtime.jsxs)("div", {
 					className: ModelsSection_module_css_default["modelRow"],
 					children: [
-						["id", "name"].map((field) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+						["id", "name"].map((field) => (0, react_jsx_runtime.jsx)("input", {
 							className: ModelsSection_module_css_default["input"],
 							type: "text",
 							value: typeof model[field] === "string" ? model[field] : "",
@@ -226,33 +226,33 @@ window.__ModuleLoader__.load({
 							},
 							onBlur: field === "id" ? (event) => props.onIdBlur?.(event.target.value) : void 0
 						}, field)),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+						(0, react_jsx_runtime.jsx)("button", {
 							type: "button",
 							className: ModelsSection_module_css_default["iconButton"],
 							"aria-label": `${t("modelAdvanced")} ${String(position)}`,
 							"aria-expanded": props.expanded,
 							title: t("modelAdvanced"),
 							onClick: props.onToggle,
-							children: props.expanded ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconChevronDownOutlineRegular, {}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconChevronRightOutlineRegular, {})
+							children: props.expanded ? (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconChevronDownOutlineRegular, {}) : (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconChevronRightOutlineRegular, {})
 						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+						(0, react_jsx_runtime.jsx)("button", {
 							type: "button",
 							className: `${ModelsSection_module_css_default["iconButton"]} ${ModelsSection_module_css_default["iconButtonDanger"]}`,
 							"aria-label": `${t("removeModel")} ${String(position)}`,
 							title: t("removeModel"),
 							disabled,
 							onClick: props.onRemove,
-							children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconTrashOutlineRegular, { size: 14 })
+							children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconTrashOutlineRegular, { size: 14 })
 						})
 					]
-				}), props.expanded ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				}), props.expanded ? (0, react_jsx_runtime.jsxs)("div", {
 					className: ModelsSection_module_css_default["modelAdvanced"],
-					children: [["contextWindow", "maxTokens"].map((field) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+					children: [["contextWindow", "maxTokens"].map((field) => (0, react_jsx_runtime.jsxs)("label", {
 						className: ModelsSection_module_css_default["modelField"],
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						children: [(0, react_jsx_runtime.jsx)("span", {
 							className: ModelsSection_module_css_default["modelFieldLabel"],
 							children: t(field)
-						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+						}), (0, react_jsx_runtime.jsx)("input", {
 							className: ModelsSection_module_css_default["input"],
 							type: "text",
 							inputMode: "numeric",
@@ -265,7 +265,7 @@ window.__ModuleLoader__.load({
 							},
 							onBlur: props[field].onBlur
 						})]
-					}, field)), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ModelInputTypes, {
+					}, field)), (0, react_jsx_runtime.jsx)(ModelInputTypes, {
 						model,
 						field: props.inputField,
 						position,
@@ -278,7 +278,7 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region src/client/DeepSeekModelsEditor.tsx
+		//#region lib/types/client/DeepSeekModelsEditor.js
 		/**
 		* Curated editor for the direct DeepSeek adapter's advisory model catalog.
 		* The settings layer replaces `models` as one array, so the parent supplies
@@ -451,22 +451,22 @@ window.__ModuleLoader__.load({
 					settleCapacity(index, field);
 				}
 			});
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+			return (0, react_jsx_runtime.jsxs)("section", {
 				className: ModelsSection_module_css_default["modelCatalog"],
 				"aria-label": props.t("models"),
 				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					(0, react_jsx_runtime.jsxs)("div", {
 						className: ModelsSection_module_css_default["modelListHead"],
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						children: [(0, react_jsx_runtime.jsxs)("div", {
 							className: ModelsSection_module_css_default["modelCatalogHeading"],
-							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							children: [(0, react_jsx_runtime.jsx)("span", {
 								className: ModelsSection_module_css_default["modelCatalogTitle"],
 								children: props.t("models")
-							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							}), (0, react_jsx_runtime.jsx)("span", {
 								className: ModelsSection_module_css_default["modelCatalogMeta"],
 								children: props.overridden ? props.t("modelsCustomized") : props.t("modelsInherited")
 							})]
-						}), props.overridden ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+						}), props.overridden ? (0, react_jsx_runtime.jsx)("button", {
 							type: "button",
 							className: ModelsSection_module_css_default["linkButton"],
 							disabled: props.disabled,
@@ -474,12 +474,12 @@ window.__ModuleLoader__.load({
 							children: props.t("resetModels")
 						}) : null]
 					}),
-					props.models.length === 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					props.models.length === 0 ? (0, react_jsx_runtime.jsx)("p", {
 						className: ModelsSection_module_css_default["modelEmpty"],
 						children: props.t("modelsEmpty")
-					}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					}) : (0, react_jsx_runtime.jsx)("div", {
 						className: ModelsSection_module_css_default["modelList"],
-						children: props.models.map((model, index) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ModelRow, {
+						children: props.models.map((model, index) => (0, react_jsx_runtime.jsx)(ModelRow, {
 							model,
 							position: index + 1,
 							inputField: "inputModalities",
@@ -506,20 +506,20 @@ window.__ModuleLoader__.load({
 							}
 						}, index))
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+					(0, react_jsx_runtime.jsxs)("button", {
 						type: "button",
 						className: ModelsSection_module_css_default["addModelButton"],
 						disabled: props.disabled,
 						onClick: () => {
 							props.onChange([...props.models.map((model) => ({ ...model })), { id: "" }]);
 						},
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconPlusOutlineRegular, { size: 14 }), props.t("addModel")]
+						children: [(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconPlusOutlineRegular, { size: 14 }), props.t("addModel")]
 					})
 				]
 			});
 		}
 		//#endregion
-		//#region src/client/ModelListEditor.tsx
+		//#region lib/types/client/ModelListEditor.js
 		/**
 		* The model list of one pi-ai provider profile, plus the action that asks the
 		* provider what it serves.
@@ -789,31 +789,31 @@ window.__ModuleLoader__.load({
 				});
 			};
 			const askable = probe.provider !== void 0 || probe.baseURL !== void 0 && probe.baseURL.length > 0;
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+			return (0, react_jsx_runtime.jsxs)("section", {
 				className: ModelsSection_module_css_default["modelCatalog"],
 				"aria-label": t("models"),
 				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					(0, react_jsx_runtime.jsxs)("div", {
 						className: ModelsSection_module_css_default["modelListHead"],
 						children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							(0, react_jsx_runtime.jsxs)("div", {
 								className: ModelsSection_module_css_default["modelCatalogHeading"],
-								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								children: [(0, react_jsx_runtime.jsx)("span", {
 									className: ModelsSection_module_css_default["modelCatalogTitle"],
 									children: t("models")
-								}), props.overridden === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								}), props.overridden === void 0 ? null : (0, react_jsx_runtime.jsx)("span", {
 									className: ModelsSection_module_css_default["modelCatalogMeta"],
 									children: props.overridden ? t("modelsCustomized") : t("modelsInherited")
 								})]
 							}),
-							props.overridden === true && props.onReset !== void 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+							props.overridden === true && props.onReset !== void 0 ? (0, react_jsx_runtime.jsx)("button", {
 								type: "button",
 								className: ModelsSection_module_css_default["linkButton"],
 								disabled,
 								onClick: props.onReset,
 								children: t("resetModels")
 							}) : null,
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+							(0, react_jsx_runtime.jsx)("button", {
 								type: "button",
 								className: ModelsSection_module_css_default["linkButton"],
 								disabled: disabled || busy || !askable || props.probeBlocked !== void 0,
@@ -825,13 +825,13 @@ window.__ModuleLoader__.load({
 							})
 						]
 					}),
-					models.length === 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					models.length === 0 ? (0, react_jsx_runtime.jsx)("p", {
 						className: ModelsSection_module_css_default["modelEmpty"],
 						children: t("modelsEmpty")
 					}) : null,
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					(0, react_jsx_runtime.jsx)("div", {
 						className: ModelsSection_module_css_default["modelList"],
-						children: models.map((model, index) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ModelRow, {
+						children: models.map((model, index) => (0, react_jsx_runtime.jsx)(ModelRow, {
 							model,
 							position: index + 1,
 							inputField: "input",
@@ -875,38 +875,38 @@ window.__ModuleLoader__.load({
 							}
 						}, index))
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+					(0, react_jsx_runtime.jsxs)("button", {
 						type: "button",
 						className: ModelsSection_module_css_default["addModelButton"],
 						disabled,
 						onClick: () => {
 							onChange([...models, { id: "" }]);
 						},
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconPlusOutlineRegular, { size: 14 }), t("addModel")]
+						children: [(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconPlusOutlineRegular, { size: 14 }), t("addModel")]
 					}),
-					failure !== void 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					failure !== void 0 ? (0, react_jsx_runtime.jsx)("p", {
 						className: ModelsSection_module_css_default["error"],
 						children: failure
 					}) : null,
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)(_deepseek_ai_dsh_client_ui_primitives.Modal, {
+					(0, react_jsx_runtime.jsxs)(_deepseek_ai_dsh_client_ui_primitives.Modal, {
 						open: !disabled && candidates !== void 0,
 						onClose: closePicker,
 						title: t("fetchTitle"),
 						closeLabel: t("close"),
 						description: t("fetchDescription"),
 						className: ModelsSection_module_css_default["fetchDialog"],
-						footer: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
+						footer: (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
 							variant: "outline",
 							onClick: closePicker,
 							children: t("cancel")
-						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
+						}), (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
 							variant: "outline",
 							onClick: adoptPicked,
 							children: t("fetchAdopt")
 						})] }),
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						children: [(0, react_jsx_runtime.jsxs)("div", {
 							className: ModelsSection_module_css_default["candidateToolbar"],
-							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+							children: [(0, react_jsx_runtime.jsx)("input", {
 								className: `${ModelsSection_module_css_default["input"]} ${ModelsSection_module_css_default["candidateSearch"]}`,
 								type: "search",
 								value: candidateQuery,
@@ -915,30 +915,30 @@ window.__ModuleLoader__.load({
 								onChange: (event) => {
 									setCandidateQuery(event.target.value);
 								}
-							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
+							}), (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
 								variant: "ghost",
 								size: "sm",
 								disabled: visibleCandidates.length === 0,
 								onClick: toggleVisibleCandidates,
 								children: t(allVisibleCandidatesPicked ? "fetchDeselectAll" : "fetchSelectAll")
 							})]
-						}), visibleCandidates.length === 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						}), visibleCandidates.length === 0 ? (0, react_jsx_runtime.jsx)("p", {
 							className: ModelsSection_module_css_default["candidateEmpty"],
 							role: "status",
 							children: t("fetchNoMatches")
-						}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("ul", {
+						}) : (0, react_jsx_runtime.jsx)("ul", {
 							className: ModelsSection_module_css_default["candidateList"],
-							children: visibleCandidates.map((candidate) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("li", {
+							children: visibleCandidates.map((candidate) => (0, react_jsx_runtime.jsx)("li", {
 								className: ModelsSection_module_css_default["candidate"],
-								children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+								children: (0, react_jsx_runtime.jsxs)("label", {
 									className: ModelsSection_module_css_default["candidateLabel"],
-									children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+									children: [(0, react_jsx_runtime.jsx)("input", {
 										type: "checkbox",
 										checked: picked.has(candidate.id),
 										onChange: () => {
 											toggle(candidate.id);
 										}
-									}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+									}), (0, react_jsx_runtime.jsx)("span", {
 										className: ModelsSection_module_css_default["candidateId"],
 										title: candidate.name ?? candidate.id,
 										children: candidate.id
@@ -951,7 +951,7 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region src/client/useProviderSave.tsx
+		//#region lib/types/client/useProviderSave.js
 		/** Local editor state follows access events; only the original non-secret journal is recovered. */
 		const released = (row) => !row || row.phase === "complete" || row.phase === "rejectedClosed";
 		const failureKey = (reason) => {
@@ -1156,16 +1156,16 @@ window.__ModuleLoader__.load({
 						confirm: onConfirmed
 					} : null;
 				}, (row) => confirmed(who, id, row))),
-				controls: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
-					error ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+				controls: (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+					error ? (0, react_jsx_runtime.jsx)("p", {
 						role: "alert",
 						children: error
 					}) : null,
-					record ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					record ? (0, react_jsx_runtime.jsx)("p", {
 						role: "status",
 						children: t(record.phase === "prepareRejected" ? "savePrepareRejected" : record.phase === "rejectedClosed" ? "saveRejectedClosed" : record.phase === "complete" ? record.pending?.requiresWrite ? "saveReceiptComplete" : "saveParametersComplete" : record.phase === "credentialSaved" ? record.pending?.requiresWrite ? "saveCredentialConfirmed" : "saveParametersPrepared" : "saveUnknown")
 					}) : null,
-					!accessReady && !closed.current && save?.access()?.allowed ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+					!accessReady && !closed.current && save?.access()?.allowed ? (0, react_jsx_runtime.jsx)("button", {
 						type: "button",
 						disabled: busy,
 						onClick: () => {
@@ -1173,7 +1173,7 @@ window.__ModuleLoader__.load({
 						},
 						children: t("saveQuery")
 					}) : null,
-					record && accessReady && !["prepareRejected", "rejectedClosed"].includes(record.phase) ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+					record && accessReady && !["prepareRejected", "rejectedClosed"].includes(record.phase) ? (0, react_jsx_runtime.jsx)("button", {
 						type: "button",
 						disabled: busy,
 						onClick: () => {
@@ -1181,7 +1181,7 @@ window.__ModuleLoader__.load({
 						},
 						children: t("saveQuery")
 					}) : null,
-					record?.phase === "prepareRejected" ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+					record?.phase === "prepareRejected" ? (0, react_jsx_runtime.jsx)("button", {
 						type: "button",
 						disabled: busy || !accessReady,
 						onClick: () => {
@@ -1193,7 +1193,7 @@ window.__ModuleLoader__.load({
 						},
 						children: t("saveRecoverRejected")
 					}) : null,
-					record?.phase === "credentialSaved" ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+					record?.phase === "credentialSaved" ? (0, react_jsx_runtime.jsx)("button", {
 						type: "button",
 						disabled: busy || !accessReady,
 						onClick: () => {
@@ -1205,7 +1205,12 @@ window.__ModuleLoader__.load({
 			};
 		}
 		//#endregion
-		//#region src/client/protocol-label.ts
+		//#region lib/types/client/protocol-label.js
+		/**
+		* Product names for the wire protocols a pi-ai route may speak. The pickers
+		* show these instead of the schema identifiers (`openai-completions`), which
+		* are what `settings.yaml` carries and what the option values stay.
+		*/
 		/** The protocols this page names, keyed by their schema identifier. */
 		const PROTOCOL_LABEL_KEYS = {
 			"openai-completions": "protocolOpenAiCompletions",
@@ -1225,7 +1230,7 @@ window.__ModuleLoader__.load({
 			return key === void 0 ? protocol : t(key);
 		}
 		//#endregion
-		//#region src/client/CustomProviderCard.tsx
+		//#region lib/types/client/CustomProviderCard.js
 		/** Creates a hand-declared pi-ai provider through the Host prepare/write/activate contract. */
 		/** The settings namespace a hand-declared provider is written into. */
 		const NS$1 = "llm-pi-ai";
@@ -1333,15 +1338,15 @@ window.__ModuleLoader__.load({
 					if (keyDraftVersion.current === submittedVersion) changeKeyDraft("");
 				});
 			};
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			return (0, react_jsx_runtime.jsxs)("div", {
 				className: ModelsSection_module_css_default["editor"],
 				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					(0, react_jsx_runtime.jsxs)("div", {
 						className: ModelsSection_module_css_default["field"],
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						children: [(0, react_jsx_runtime.jsx)("span", {
 							className: ModelsSection_module_css_default["fieldLabel"],
 							children: t("customRoute")
-						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+						}), (0, react_jsx_runtime.jsx)("input", {
 							className: ModelsSection_module_css_default["input"],
 							type: "text",
 							value: route,
@@ -1353,19 +1358,19 @@ window.__ModuleLoader__.load({
 							}
 						})]
 					}),
-					routeInvalid || routeTaken ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					routeInvalid || routeTaken ? (0, react_jsx_runtime.jsx)("p", {
 						className: ModelsSection_module_css_default["error"],
 						children: t(routeInvalid ? "customRouteInvalid" : "customRouteTaken")
-					}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					}) : (0, react_jsx_runtime.jsx)("p", {
 						className: ModelsSection_module_css_default["advancedHint"],
 						children: t("customRouteHint")
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					(0, react_jsx_runtime.jsxs)("div", {
 						className: ModelsSection_module_css_default["field"],
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						children: [(0, react_jsx_runtime.jsx)("span", {
 							className: ModelsSection_module_css_default["fieldLabel"],
 							children: t("customDisplayName")
-						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+						}), (0, react_jsx_runtime.jsx)("input", {
 							className: ModelsSection_module_css_default["input"],
 							type: "text",
 							value: displayName,
@@ -1377,12 +1382,12 @@ window.__ModuleLoader__.load({
 							}
 						})]
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					(0, react_jsx_runtime.jsxs)("div", {
 						className: ModelsSection_module_css_default["field"],
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						children: [(0, react_jsx_runtime.jsx)("span", {
 							className: ModelsSection_module_css_default["fieldLabel"],
 							children: t("baseUrl")
-						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+						}), (0, react_jsx_runtime.jsx)("input", {
 							className: ModelsSection_module_css_default["input"],
 							type: "text",
 							value: baseURL,
@@ -1395,16 +1400,16 @@ window.__ModuleLoader__.load({
 							}
 						})]
 					}),
-					baseUrlInvalid ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					baseUrlInvalid ? (0, react_jsx_runtime.jsx)("p", {
 						className: ModelsSection_module_css_default["error"],
 						children: t("customBaseUrlInvalid")
 					}) : null,
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					(0, react_jsx_runtime.jsxs)("div", {
 						className: ModelsSection_module_css_default["field"],
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						children: [(0, react_jsx_runtime.jsx)("span", {
 							className: ModelsSection_module_css_default["fieldLabel"],
 							children: t("customApi")
-						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("select", {
+						}), (0, react_jsx_runtime.jsx)("select", {
 							className: `${ModelsSection_module_css_default["input"]} ${ModelsSection_module_css_default["selectInput"]}`,
 							value: protocol,
 							"aria-label": t("customApi"),
@@ -1412,20 +1417,20 @@ window.__ModuleLoader__.load({
 							onChange: (event) => {
 								setProtocol(event.target.value);
 							},
-							children: protocols.map((choice) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+							children: protocols.map((choice) => (0, react_jsx_runtime.jsx)("option", {
 								value: choice,
 								children: protocolLabel(t, choice)
 							}, choice))
 						})]
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					(0, react_jsx_runtime.jsxs)("div", {
 						className: ModelsSection_module_css_default["field"],
 						children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							(0, react_jsx_runtime.jsx)("span", {
 								className: ModelsSection_module_css_default["fieldLabel"],
 								children: t("keyInput")
 							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+							(0, react_jsx_runtime.jsx)("input", {
 								className: ModelsSection_module_css_default["input"],
 								type: "password",
 								autoComplete: "new-password",
@@ -1437,13 +1442,13 @@ window.__ModuleLoader__.load({
 									changeKeyDraft(event.target.value);
 								}
 							}),
-							keyFailure === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+							keyFailure === void 0 ? null : (0, react_jsx_runtime.jsx)("p", {
 								className: ModelsSection_module_css_default["error"],
 								children: t(keyFailure === "keyBlank" ? "keyBlankNew" : keyFailure)
 							})
 						]
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(ModelListEditor, {
+					(0, react_jsx_runtime.jsx)(ModelListEditor, {
 						models,
 						onChange: setModels,
 						probe: {
@@ -1458,20 +1463,20 @@ window.__ModuleLoader__.load({
 						disabled: profileDisabled,
 						onBusyChange: setListBusy
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					(0, react_jsx_runtime.jsx)("p", {
 						className: ModelsSection_module_css_default["advancedHint"],
 						children: t("saveNoVerification")
 					}),
 					save.controls,
-					failure !== void 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					failure !== void 0 ? (0, react_jsx_runtime.jsx)("p", {
 						className: ModelsSection_module_css_default["error"],
 						children: failure
 					}) : null,
-					hint === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					hint === void 0 ? null : (0, react_jsx_runtime.jsx)("p", {
 						className: ModelsSection_module_css_default["advancedHint"],
 						children: hint
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(EditorFooter, {
+					(0, react_jsx_runtime.jsx)(EditorFooter, {
 						t,
 						busy,
 						submitDisabled: disabled || !ready,
@@ -1490,7 +1495,15 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region src/client/store.ts
+		//#region lib/types/client/store.js
+		/**
+		* Models settings page store: one snapshot joining the configurable-provider
+		* directory (`llm/listProviders` joined with `llm/listConfigurableProviders`),
+		* the settings namespaces (shared settings mirror),
+		* and the referenced credentials (`credentials/describe`). The host stays the
+		* single fact source — every mutation writes through the wire and the page
+		* re-renders from the next describe, pushed or refetched.
+		*/
 		/**
 		* Any route key walks a dict schema to the same profile node, so the lookup
 		* names one that cannot collide with a configured route.
@@ -1799,7 +1812,7 @@ window.__ModuleLoader__.load({
 			return { kind: "credential-missing" };
 		}
 		//#endregion
-		//#region src/client/ProviderEditor.tsx
+		//#region lib/types/client/ProviderEditor.js
 		/** Existing provider editor over the original-operation settings save contract. */
 		/** A user-section subtree as a plain draft object (absent → empty). */
 		function draftAt(schema, namespace, path) {
@@ -1868,25 +1881,25 @@ window.__ModuleLoader__.load({
 		function ProviderEditor(props) {
 			if (isManagedProvider(props)) {
 				const rows = modelDrafts(props.schema.getPath(props.namespace.value, [...props.settingsPath, "models"]));
-				return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				return (0, react_jsx_runtime.jsxs)("div", {
 					className: ModelsSection_module_css_default["editor"],
 					children: [
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						(0, react_jsx_runtime.jsx)("div", {
 							className: ModelsSection_module_css_default["editorHeader"],
-							children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							children: (0, react_jsx_runtime.jsx)("span", {
 								className: ModelsSection_module_css_default["editorTitle"],
 								children: props.displayName
 							})
 						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						(0, react_jsx_runtime.jsx)("p", {
 							className: ModelsSection_module_css_default["advancedHint"],
 							children: props.t("managedDescription")
 						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dl", { children: rows.map((model, index) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						(0, react_jsx_runtime.jsx)("dl", { children: rows.map((model, index) => (0, react_jsx_runtime.jsxs)("div", {
 							className: ModelsSection_module_css_default["field"],
-							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dt", { children: typeof model.name === "string" ? model.name : props.t("model") }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("dd", { children: typeof model.id === "string" ? model.id : "" })]
+							children: [(0, react_jsx_runtime.jsx)("dt", { children: typeof model.name === "string" ? model.name : props.t("model") }), (0, react_jsx_runtime.jsx)("dd", { children: typeof model.id === "string" ? model.id : "" })]
 						}, index)) }),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+						(0, react_jsx_runtime.jsx)("button", {
 							type: "button",
 							className: ModelsSection_module_css_default["secondaryButton"],
 							onClick: () => props.onClose(false),
@@ -1895,7 +1908,7 @@ window.__ModuleLoader__.load({
 					]
 				});
 			}
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(EditableProviderEditor, { ...props });
+			return (0, react_jsx_runtime.jsx)(EditableProviderEditor, { ...props });
 		}
 		function EditableProviderEditor(props) {
 			const { schema, settingsPath, operations, t } = props;
@@ -2049,7 +2062,7 @@ window.__ModuleLoader__.load({
 				const failure = await applyOnce();
 				if (failure !== void 0) setFailure(failure);
 			};
-			if (node === void 0) return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("p", {
+			if (node === void 0) return (0, react_jsx_runtime.jsxs)("p", {
 				className: ModelsSection_module_css_default["error"],
 				children: [
 					props.provider,
@@ -2094,14 +2107,14 @@ window.__ModuleLoader__.load({
 						setDraft((current) => schema.deletePath(current, ["models"]));
 					}
 				};
-				return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				return (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsxs)("div", {
 					className: ModelsSection_module_css_default["field"],
 					children: [
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						(0, react_jsx_runtime.jsx)("span", {
 							className: ModelsSection_module_css_default["fieldLabel"],
 							children: t("keyInput")
 						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+						(0, react_jsx_runtime.jsx)("input", {
 							className: ModelsSection_module_css_default["input"],
 							type: "password",
 							autoComplete: "new-password",
@@ -2116,25 +2129,25 @@ window.__ModuleLoader__.load({
 								changeKeyDraft(event.target.value);
 							}
 						}),
-						shownKeyFailure === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						shownKeyFailure === void 0 ? null : (0, react_jsx_runtime.jsx)("p", {
 							className: ModelsSection_module_css_default["error"],
 							children: t(shownKeyFailure)
 						})
 					]
-				}), props.credentialOnly === true ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("details", {
+				}), props.credentialOnly === true ? null : (0, react_jsx_runtime.jsxs)("details", {
 					className: ModelsSection_module_css_default["customized"],
-					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("summary", {
+					children: [(0, react_jsx_runtime.jsx)("summary", {
 						className: ModelsSection_module_css_default["customizedSummary"],
 						children: t("customized")
-					}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					}), (0, react_jsx_runtime.jsxs)("div", {
 						className: ModelsSection_module_css_default["customizedBody"],
 						children: [
-							ownsIdentity ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							ownsIdentity ? (0, react_jsx_runtime.jsxs)("div", {
 								className: ModelsSection_module_css_default["field"],
-								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								children: [(0, react_jsx_runtime.jsx)("span", {
 									className: ModelsSection_module_css_default["fieldLabel"],
 									children: t("customDisplayName")
-								}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+								}), (0, react_jsx_runtime.jsx)("input", {
 									className: ModelsSection_module_css_default["input"],
 									type: "text",
 									value: stringAt(draft, "displayName") ?? "",
@@ -2146,14 +2159,14 @@ window.__ModuleLoader__.load({
 									}
 								})]
 							}) : null,
-							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							(0, react_jsx_runtime.jsxs)("div", {
 								className: ModelsSection_module_css_default["field"],
 								children: [
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+									(0, react_jsx_runtime.jsx)("span", {
 										className: ModelsSection_module_css_default["fieldLabel"],
 										children: t("baseUrl")
 									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+									(0, react_jsx_runtime.jsx)("input", {
 										className: ModelsSection_module_css_default["input"],
 										type: "text",
 										value: stringAt(draft, "baseURL") ?? "",
@@ -2165,19 +2178,19 @@ window.__ModuleLoader__.load({
 											setField("baseURL", event.target.value === "" ? void 0 : event.target.value);
 										}
 									}),
-									family === "deepseek" ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+									family === "deepseek" ? (0, react_jsx_runtime.jsx)("span", {
 										id: `${props.provider}-endpoint-hint`,
 										className: ModelsSection_module_css_default["advancedHint"],
 										children: t("deepSeekEndpointHint")
 									}) : null
 								]
 							}),
-							ownsIdentity ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							ownsIdentity ? (0, react_jsx_runtime.jsxs)("div", {
 								className: ModelsSection_module_css_default["field"],
-								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								children: [(0, react_jsx_runtime.jsx)("span", {
 									className: ModelsSection_module_css_default["fieldLabel"],
 									children: t("customApi")
-								}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
+								}), (0, react_jsx_runtime.jsxs)("select", {
 									className: `${ModelsSection_module_css_default["input"]} ${ModelsSection_module_css_default["selectInput"]}`,
 									value: probeApi ?? "",
 									"aria-label": t("customApi"),
@@ -2185,20 +2198,20 @@ window.__ModuleLoader__.load({
 									onChange: (event) => {
 										setField("api", event.target.value);
 									},
-									children: [probeApi === void 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+									children: [probeApi === void 0 ? (0, react_jsx_runtime.jsx)("option", {
 										value: "",
 										children: t("customApiUnset")
-									}) : null, protocols.map((choice) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+									}) : null, protocols.map((choice) => (0, react_jsx_runtime.jsx)("option", {
 										value: choice,
 										children: protocolLabel(t, choice)
 									}, choice))]
 								})]
 							}) : null,
-							family === "deepseek" ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(DeepSeekModelsEditor, {
+							family === "deepseek" ? (0, react_jsx_runtime.jsx)(DeepSeekModelsEditor, {
 								...catalogProps,
 								defaultContextWindow: typeof defaultContextWindow === "number" ? defaultContextWindow : void 0,
 								defaultMaxTokens: typeof defaultMaxTokens === "number" ? defaultMaxTokens : void 0
-							}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ModelListEditor, {
+							}) : (0, react_jsx_runtime.jsx)(ModelListEditor, {
 								...catalogProps,
 								catalogProvider: props.declared === true ? void 0 : props.provider,
 								defaultInput: Array.isArray(defaultInput) ? defaultInput : void 0,
@@ -2211,37 +2224,37 @@ window.__ModuleLoader__.load({
 					})]
 				})] });
 			};
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			return (0, react_jsx_runtime.jsxs)("div", {
 				className: props.credentialOnly === true ? ModelsSection_module_css_default["addBlock"] : ModelsSection_module_css_default["editor"],
 				children: [
-					props.hideTitle === true ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					props.hideTitle === true ? null : (0, react_jsx_runtime.jsxs)("div", {
 						className: ModelsSection_module_css_default["editorHeader"],
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						children: [(0, react_jsx_runtime.jsx)("span", {
 							className: ModelsSection_module_css_default["editorTitle"],
 							children: props.displayName
-						}), props.provider !== props.displayName ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						}), props.provider !== props.displayName ? (0, react_jsx_runtime.jsx)("span", {
 							className: ModelsSection_module_css_default["editorRoute"],
 							children: props.provider
 						}) : null]
 					}),
-					layout === "unknown" ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					layout === "unknown" ? (0, react_jsx_runtime.jsx)("p", {
 						className: ModelsSection_module_css_default["advancedHint"],
 						children: `${t("advancedHint")} (${namespace.ns})`
 					}) : curatedFields(layout),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					(0, react_jsx_runtime.jsx)("p", {
 						className: ModelsSection_module_css_default["advancedHint"],
 						children: t("saveNoVerification")
 					}),
 					save.controls,
-					failure !== void 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					failure !== void 0 ? (0, react_jsx_runtime.jsx)("p", {
 						className: ModelsSection_module_css_default["error"],
 						children: failure
 					}) : null,
-					props.credentialOnly === true || modelFailure === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					props.credentialOnly === true || modelFailure === void 0 ? null : (0, react_jsx_runtime.jsx)("p", {
 						className: ModelsSection_module_css_default["advancedHint"],
 						children: `${t("model")} ${String(modelFailure.index + 1)}: ${t(modelFailure.key)}`
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(EditorFooter, {
+					(0, react_jsx_runtime.jsx)(EditorFooter, {
 						t,
 						busy,
 						submitDisabled: disabled || layout === "unknown" || props.credentialOnly !== true && modelFailure !== void 0 || shownKeyFailure !== void 0 || props.credentialRequired === true && keyValue.length === 0,
@@ -2261,7 +2274,7 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region src/client/ModelsSection.tsx
+		//#region lib/types/client/ModelsSection.js
 		/**
 		* Models settings section: the provider rows joined from the configurable
 		* directory, settings namespaces, and credential states, with one editor
@@ -2286,7 +2299,7 @@ window.__ModuleLoader__.load({
 		*/
 		/** Render an editor for either the setup posture or an expanded provider row. */
 		function renderProviderEditor({ target, ...props }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ProviderEditor, {
+			return (0, react_jsx_runtime.jsx)(ProviderEditor, {
 				provider: target.provider,
 				...target.configurationMode === void 0 ? {} : { configurationMode: target.configurationMode },
 				displayName: target.displayName,
@@ -2372,7 +2385,7 @@ window.__ModuleLoader__.load({
 		function ModelsSection(props) {
 			const { controller, useSnapshot, operations, schema, t, renderSlot, openSection } = props;
 			if (controller === void 0 || useSnapshot === void 0 || operations === void 0 || schema === void 0 || t === void 0) return null;
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Owned, {
+			return (0, react_jsx_runtime.jsx)(Owned, {
 				injected: {
 					controller,
 					useSnapshot,
@@ -2386,7 +2399,7 @@ window.__ModuleLoader__.load({
 		}
 		function Owned(props) {
 			const ownerKey = props.injected.useSnapshot((state) => state.ownerKey);
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Loaded, { ...props }, ownerKey ?? "");
+			return (0, react_jsx_runtime.jsx)(Loaded, { ...props }, ownerKey ?? "");
 		}
 		function Loaded({ injected, renderSlot, openSection }) {
 			const { controller, operations, schema, t } = injected;
@@ -2473,12 +2486,12 @@ window.__ModuleLoader__.load({
 			if (state.status === "error" && !suspended) {
 				/* v8 ignore next -- an error status always carries text; the fallback satisfies the nullable type */
 				const errorText = state.error ?? "";
-				return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				return (0, react_jsx_runtime.jsxs)("div", {
 					className: ModelsSection_module_css_default["section"],
-					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					children: [(0, react_jsx_runtime.jsx)("p", {
 						className: ModelsSection_module_css_default["error"],
 						children: errorText ? `${t("loadFailed")}: ${errorText}` : t("loadFailed")
-					}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+					}), (0, react_jsx_runtime.jsx)("button", {
 						type: "button",
 						className: ModelsSection_module_css_default["secondaryButton"],
 						onClick: () => {
@@ -2527,59 +2540,59 @@ window.__ModuleLoader__.load({
 				};
 			})();
 			const addRow = draft === void 0 ? void 0 : state.rows.find((row) => row.entry.provider === draft.target.provider);
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [suspended && snapshot.status === "error" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			return (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [suspended && snapshot.status === "error" && (0, react_jsx_runtime.jsxs)("div", {
 				role: "alert",
-				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: snapshot.error ? `${t("loadFailed")}: ${snapshot.error}` : t("loadFailed") }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+				children: [(0, react_jsx_runtime.jsx)("p", { children: snapshot.error ? `${t("loadFailed")}: ${snapshot.error}` : t("loadFailed") }), (0, react_jsx_runtime.jsx)("button", {
 					type: "button",
 					onClick: () => {
 						controller.load();
 					},
 					children: t("retry")
 				})]
-			}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			}), (0, react_jsx_runtime.jsxs)("div", {
 				className: ModelsSection_module_css_default["section"],
 				hidden: suspended,
 				style: suspended ? { display: "none" } : void 0,
 				"aria-hidden": suspended || void 0,
 				...suspended ? { inert: "" } : {},
 				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h2", {
+					(0, react_jsx_runtime.jsx)("h2", {
 						className: ModelsSection_module_css_default["title"],
 						children: t("title")
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					(0, react_jsx_runtime.jsx)("p", {
 						className: ModelsSection_module_css_default["intro"],
 						children: t(managedAccount ? "managedIntro" : "intro")
 					}),
-					!state.writable && state.status === "ready" ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					!state.writable && state.status === "ready" ? (0, react_jsx_runtime.jsx)("p", {
 						className: ModelsSection_module_css_default["notice"],
 						children: t("readOnly")
 					}) : null,
-					savedIdentity === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					savedIdentity === void 0 ? null : (0, react_jsx_runtime.jsx)("p", {
 						className: ModelsSection_module_css_default["savedNotice"],
 						role: "status",
 						"aria-live": "polite",
 						children: providerCopy(t("savedProvider"), savedIdentity)
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("ul", {
+					(0, react_jsx_runtime.jsx)("ul", {
 						className: ModelsSection_module_css_default["rows"],
 						children: configured.map((row) => {
 							const target = targetOf(row);
 							const namespace = state.namespaces.get(target.settingsNs);
 							/* v8 ignore next -- the join marks a row configured only when its namespace resolved */
-							if (namespace === void 0) return isManagedProvider(row.entry) ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("li", {
+							if (namespace === void 0) return isManagedProvider(row.entry) ? (0, react_jsx_runtime.jsxs)("li", {
 								className: ModelsSection_module_css_default["rowCard"],
-								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: row.entry.displayName }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+								children: [(0, react_jsx_runtime.jsx)("strong", { children: row.entry.displayName }), (0, react_jsx_runtime.jsx)("p", {
 									role: "status",
 									children: t("managedCatalogUnavailable")
 								})]
 							}, row.entry.provider) : null;
-							const error = row.entry.error === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+							const error = row.entry.error === void 0 ? null : (0, react_jsx_runtime.jsx)("p", {
 								role: "alert",
 								className: ModelsSection_module_css_default["error"],
 								children: row.entry.error
 							});
-							if (needsSetup(row, anyUsable) && !dismissedSetup.has(row.entry.provider)) return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("li", {
+							if (needsSetup(row, anyUsable) && !dismissedSetup.has(row.entry.provider)) return (0, react_jsx_runtime.jsxs)("li", {
 								className: ModelsSection_module_css_default["setupCard"],
 								children: [
 									error,
@@ -2604,37 +2617,37 @@ window.__ModuleLoader__.load({
 							const open = !addOpen && editing?.provider === row.entry.provider;
 							const credentialConfigured = row.credential?.configured === true;
 							const credentialMissing = !credentialConfigured && row.apiKeyEnv !== void 0 && row.credential?.configured === false;
-							return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("li", {
+							return (0, react_jsx_runtime.jsxs)("li", {
 								className: ModelsSection_module_css_default["rowCard"],
 								children: [
-									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+									(0, react_jsx_runtime.jsxs)("div", {
 										className: ModelsSection_module_css_default["rowHead"],
-										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+										children: [(0, react_jsx_runtime.jsxs)("span", {
 											className: ModelsSection_module_css_default["rowIdentity"],
 											children: [
-												/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+												(0, react_jsx_runtime.jsx)("span", {
 													className: ModelsSection_module_css_default["rowName"],
 													children: row.entry.displayName
 												}),
-												row.entry.declared === true ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+												row.entry.declared === true ? (0, react_jsx_runtime.jsx)("span", {
 													className: ModelsSection_module_css_default["rowTag"],
 													children: t("customTag")
 												}) : null,
-												credentialConfigured ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+												credentialConfigured ? (0, react_jsx_runtime.jsx)("span", {
 													className: `${ModelsSection_module_css_default["credentialDot"]} ${ModelsSection_module_css_default["credentialDotConfigured"]}`,
 													role: "img",
 													"aria-label": t("credentialConfigured"),
 													title: t("credentialConfigured")
-												}) : credentialMissing ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+												}) : credentialMissing ? (0, react_jsx_runtime.jsx)("span", {
 													className: `${ModelsSection_module_css_default["credentialDot"]} ${ModelsSection_module_css_default["credentialDotMissing"]}`,
 													role: "img",
 													"aria-label": t("credentialMissing"),
 													title: t("credentialMissing")
 												}) : null
 											]
-										}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+										}), (0, react_jsx_runtime.jsxs)("span", {
 											className: ModelsSection_module_css_default["rowActions"],
-											children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+											children: [(0, react_jsx_runtime.jsx)("button", {
 												type: "button",
 												className: ModelsSection_module_css_default["secondaryButton"],
 												"aria-label": providerCopy(t(isManagedProvider(row.entry) ? "viewProvider" : "editProvider"), target),
@@ -2644,7 +2657,7 @@ window.__ModuleLoader__.load({
 													setEditing(open ? void 0 : target);
 												},
 												children: t(isManagedProvider(row.entry) ? "view" : "edit")
-											}), row.removable && !isManagedProvider(row.entry) ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+											}), row.removable && !isManagedProvider(row.entry) ? (0, react_jsx_runtime.jsx)("button", {
 												type: "button",
 												className: ModelsSection_module_css_default["dangerButton"],
 												"aria-label": providerCopy(t("removeProvider"), target),
@@ -2659,7 +2672,7 @@ window.__ModuleLoader__.load({
 										})]
 									}),
 									error,
-									isManagedProvider(row.entry) && row.accountAvailable !== true && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+									isManagedProvider(row.entry) && row.accountAvailable !== true && (0, react_jsx_runtime.jsx)("p", {
 										role: "status",
 										className: ModelsSection_module_css_default["notice"],
 										children: t("managedCatalogUnavailable")
@@ -2684,14 +2697,14 @@ window.__ModuleLoader__.load({
 							}, row.entry.provider);
 						})
 					}),
-					!managedAccount && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					!managedAccount && (0, react_jsx_runtime.jsx)("div", {
 						className: ModelsSection_module_css_default["addBlock"],
-						children: addOpen ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						children: addOpen ? (0, react_jsx_runtime.jsxs)("div", {
 							className: ModelsSection_module_css_default["addCard"],
 							children: [
-								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								(0, react_jsx_runtime.jsxs)("div", {
 									className: ModelsSection_module_css_default["addModes"],
-									children: [bothOffered ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.SegmentedControl, {
+									children: [bothOffered ? (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.SegmentedControl, {
 										id: addId,
 										label: t("addMode"),
 										value: mode,
@@ -2711,18 +2724,18 @@ window.__ModuleLoader__.load({
 											setAddMode(next);
 											setVisited((previous) => new Set([...previous, next]));
 										}
-									}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+									}) : (0, react_jsx_runtime.jsx)("div", {
 										className: ModelsSection_module_css_default["editorHeader"],
-										children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+										children: (0, react_jsx_runtime.jsx)("span", {
 											className: ModelsSection_module_css_default["editorTitle"],
 											children: t(mode === "catalog" ? "addCatalog" : "addCustom")
 										})
-									}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+									}), (0, react_jsx_runtime.jsx)("p", {
 										className: ModelsSection_module_css_default["advancedHint"],
 										children: t(mode === "catalog" ? "addCatalogHint" : "addCustomHint")
 									})]
 								}),
-								mounted("catalog") && draft !== void 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								mounted("catalog") && draft !== void 0 ? (0, react_jsx_runtime.jsxs)("div", {
 									id: `${addId}-catalog-panel`,
 									...bothOffered ? {
 										role: "tabpanel",
@@ -2731,12 +2744,12 @@ window.__ModuleLoader__.load({
 									hidden: mode !== "catalog",
 									className: ModelsSection_module_css_default["addPanel"],
 									children: [
-										/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+										(0, react_jsx_runtime.jsxs)("div", {
 											className: ModelsSection_module_css_default["field"],
-											children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+											children: [(0, react_jsx_runtime.jsx)("span", {
 												className: ModelsSection_module_css_default["fieldLabel"],
 												children: t("provider")
-											}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("select", {
+											}), (0, react_jsx_runtime.jsx)("select", {
 												className: `${ModelsSection_module_css_default["input"]} ${ModelsSection_module_css_default["selectInput"]}`,
 												value: draft.target.provider,
 												"aria-label": t("provider"),
@@ -2747,13 +2760,13 @@ window.__ModuleLoader__.load({
 													if (picked === void 0) return;
 													setEditing(targetOf(picked.row));
 												},
-												children: addable.map(({ row }) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+												children: addable.map(({ row }) => (0, react_jsx_runtime.jsx)("option", {
 													value: row.entry.provider,
 													children: row.entry.displayName
 												}, row.entry.provider))
 											})]
 										}),
-										/* @__PURE__ */ (0, react_jsx_runtime.jsx)(ProviderEditor, {
+										(0, react_jsx_runtime.jsx)(ProviderEditor, {
 											provider: draft.target.provider,
 											displayName: draft.target.displayName,
 											hideTitle: true,
@@ -2775,7 +2788,7 @@ window.__ModuleLoader__.load({
 										}, { entryKey: addRow.entry.settingsNs })
 									]
 								}) : null,
-								mounted("custom") && piAi !== void 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								mounted("custom") && piAi !== void 0 ? (0, react_jsx_runtime.jsx)("div", {
 									id: `${addId}-custom-panel`,
 									...bothOffered ? {
 										role: "tabpanel",
@@ -2783,7 +2796,7 @@ window.__ModuleLoader__.load({
 									} : {},
 									hidden: mode !== "custom",
 									className: ModelsSection_module_css_default["addPanel"],
-									children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(CustomProviderCard, {
+									children: (0, react_jsx_runtime.jsx)(CustomProviderCard, {
 										taken: state.rows.map((row) => row.entry.provider),
 										protocols,
 										revision: piAi.revision,
@@ -2798,9 +2811,9 @@ window.__ModuleLoader__.load({
 									})
 								}) : null
 							]
-						}) : catalogOffered || customOffered ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						}) : catalogOffered || customOffered ? (0, react_jsx_runtime.jsx)("div", {
 							className: ModelsSection_module_css_default["addActions"],
-							children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+							children: (0, react_jsx_runtime.jsxs)("button", {
 								type: "button",
 								className: ModelsSection_module_css_default["addButton"],
 								disabled: !state.writable || !catalogEnabled && !customEnabled,
@@ -2813,32 +2826,32 @@ window.__ModuleLoader__.load({
 									setVisited(new Set([initial]));
 									setAddOpen(true);
 								},
-								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconPlusOutlineRegular, { size: 14 }), t("add")]
+								children: [(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconPlusOutlineRegular, { size: 14 }), t("add")]
 							})
 						}) : null
 					}),
 					renderSlot("settings.models.footer", openSection ? { openSection } : {}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Modal, {
+					(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Modal, {
 						open: !suspended && deleteTarget !== void 0,
 						onClose: closeDelete,
 						title: deleteTarget === void 0 ? "" : providerCopy(t("deleteTitle"), deleteTarget),
 						closeLabel: t("close"),
 						description: deleteTarget === void 0 ? "" : providerCopy(deleteTarget.credentialRef === void 0 ? t("deleteDescription") : t("deleteDescriptionWithCredential"), deleteTarget),
 						className: ModelsSection_module_css_default["deleteDialog"],
-						footer: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
+						footer: (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
 							variant: "outline",
 							"data-modal-autofocus": true,
 							disabled: deleting,
 							onClick: closeDelete,
 							children: t("cancel")
-						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
+						}), (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
 							variant: "outline",
 							className: ModelsSection_module_css_default["deleteConfirm"],
 							disabled: deleting,
 							onClick: confirmDelete,
 							children: deleteTarget === void 0 ? "" : providerCopy(deleting ? t("deleting") : t("deleteConfirm"), deleteTarget)
 						})] }),
-						children: deleteFailure === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						children: deleteFailure === void 0 ? null : (0, react_jsx_runtime.jsx)("p", {
 							className: ModelsSection_module_css_default["error"],
 							children: deleteFailure
 						})
@@ -2848,7 +2861,7 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region \0dsh-css:packages/client/ui-settings-models/src/client/OnboardingModal.module.css.mjs
-		const css$1 = "._5y99hW_dialog{width:min(600px,100%);max-height:100%;padding:0}._5y99hW_content{box-sizing:border-box;flex-direction:column;min-height:0;padding:28px;display:flex;overflow-y:auto}._5y99hW_title{color:var(--dsw-alias-label-primary);outline:none;margin:0;font-size:20px;font-weight:500;line-height:28px}._5y99hW_body{margin-top:20px}@media (width<=560px){._5y99hW_content{padding:24px}}";
+		const css$1 = "._1Ds3TG_dialog{width:min(600px,100%);max-height:100%;padding:0}._1Ds3TG_content{box-sizing:border-box;flex-direction:column;min-height:0;padding:28px;display:flex;overflow-y:auto}._1Ds3TG_title{color:var(--dsw-alias-label-primary);outline:none;margin:0;font-size:20px;font-weight:500;line-height:28px}._1Ds3TG_body{margin-top:20px}@media (width<=560px){._1Ds3TG_content{padding:24px}}";
 		const tagId$1 = "@deepseek-ai/dsh-client-ui-settings-models/OnboardingModal.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId$1) + "]") === null) {
 			const tag = document.createElement("style");
@@ -2858,13 +2871,13 @@ window.__ModuleLoader__.load({
 			document.head.appendChild(tag);
 		}
 		var OnboardingModal_module_css_default = {
-			"body": "_5y99hW_body",
-			"content": "_5y99hW_content",
-			"dialog": "_5y99hW_dialog",
-			"title": "_5y99hW_title"
+			"body": "_1Ds3TG_body",
+			"content": "_1Ds3TG_content",
+			"dialog": "_1Ds3TG_dialog",
+			"title": "_1Ds3TG_title"
 		};
 		//#endregion
-		//#region src/client/OnboardingModal.tsx
+		//#region lib/types/client/OnboardingModal.js
 		/** Shared modal chrome for every step registered by this onboarding plugin. */
 		const ignoreImplicitDismiss = () => {};
 		/**
@@ -2890,21 +2903,21 @@ window.__ModuleLoader__.load({
 			(0, react.useEffect)(() => {
 				if (focusTitle && !suspended) titleRef.current?.focus();
 			}, [focusTitle, suspended]);
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Modal, {
+			return (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Modal, {
 				open: !suspended,
 				keepMounted: true,
 				title,
 				onClose: ignoreImplicitDismiss,
 				headless: true,
 				className: OnboardingModal_module_css_default.dialog,
-				children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				children: (0, react_jsx_runtime.jsxs)("div", {
 					className: OnboardingModal_module_css_default.content,
-					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h2", {
+					children: [(0, react_jsx_runtime.jsx)("h2", {
 						ref: titleRef,
 						className: OnboardingModal_module_css_default.title,
 						tabIndex: focusTitle ? -1 : void 0,
 						children: title
-					}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					}), (0, react_jsx_runtime.jsx)("div", {
 						className: OnboardingModal_module_css_default.body,
 						children
 					})]
@@ -2913,7 +2926,7 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region \0dsh-css:packages/client/ui-settings-models/src/client/DeepSeekOnboardingDialog.module.css.mjs
-		const css = ".lj14SG_description{color:var(--dsw-alias-label-secondary);margin:0;font-size:14px;line-height:24px}.lj14SG_editor{margin-top:24px}@media (width<=560px){.lj14SG_editor{margin-top:20px}}";
+		const css = "._63adnG_description{color:var(--dsw-alias-label-secondary);margin:0;font-size:14px;line-height:24px}._63adnG_editor{margin-top:24px}@media (width<=560px){._63adnG_editor{margin-top:20px}}";
 		const tagId = "@deepseek-ai/dsh-client-ui-settings-models/DeepSeekOnboardingDialog.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId) + "]") === null) {
 			const tag = document.createElement("style");
@@ -2923,11 +2936,11 @@ window.__ModuleLoader__.load({
 			document.head.appendChild(tag);
 		}
 		var DeepSeekOnboardingDialog_module_css_default = {
-			"description": "lj14SG_description",
-			"editor": "lj14SG_editor"
+			"description": "_63adnG_description",
+			"editor": "_63adnG_editor"
 		};
 		//#endregion
-		//#region src/client/DeepSeekOnboardingDialog.tsx
+		//#region lib/types/client/DeepSeekOnboardingDialog.js
 		/**
 		* Official-DeepSeek first-run step. Readiness comes from the same
 		* provider/settings/credential join as the Models page: any provider the user
@@ -2947,7 +2960,7 @@ window.__ModuleLoader__.load({
 		*/
 		function DeepSeekOnboardingDialog(props) {
 			const ownerKey = props.useModels((state) => state.ownerKey);
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(OwnedOnboarding, { ...props }, ownerKey ?? "");
+			return (0, react_jsx_runtime.jsx)(OwnedOnboarding, { ...props }, ownerKey ?? "");
 		}
 		function OwnedOnboarding(props) {
 			const { complete, controller, useModels, operations, schema, t, renderSlot, automatic, explicit = false } = props;
@@ -2999,15 +3012,15 @@ window.__ModuleLoader__.load({
 				}
 				controller.load();
 			};
-			const editor = /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(OnboardingModal, {
+			const editor = (0, react_jsx_runtime.jsxs)(OnboardingModal, {
 				title: t("onboardingTitle"),
 				suspended,
-				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+				children: [(0, react_jsx_runtime.jsx)("p", {
 					className: DeepSeekOnboardingDialog_module_css_default.description,
 					children: t("onboardingDescription")
-				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				}), (0, react_jsx_runtime.jsx)("div", {
 					className: DeepSeekOnboardingDialog_module_css_default.editor,
-					children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ProviderEditor, {
+					children: (0, react_jsx_runtime.jsx)(ProviderEditor, {
 						provider: row.entry.provider,
 						displayName: row.entry.displayName,
 						namespace,
@@ -3035,7 +3048,7 @@ window.__ModuleLoader__.load({
 			}, { fallback: editor });
 		}
 		//#endregion
-		//#region src/client/provider-save.ts
+		//#region lib/types/client/provider-save.js
 		const fail = (code) => {
 			throw new Error(code);
 		};
@@ -3362,7 +3375,7 @@ window.__ModuleLoader__.load({
 			};
 		}
 		//#endregion
-		//#region src/client/operations.ts
+		//#region lib/types/client/operations.js
 		/**
 		* The Host reads and writes the Models cards perform, as callbacks built in the
 		* plugin body. Cards receive these instead of a context: the outcomes name what
@@ -3415,7 +3428,7 @@ window.__ModuleLoader__.load({
 			};
 		}
 		//#endregion
-		//#region src/client/schema-operations.ts
+		//#region lib/types/client/schema-operations.js
 		/**
 		* Hide the Cordis service identity behind bound schema callbacks.
 		* @param service - settings-owned schema service available in the apply context.
@@ -3433,7 +3446,7 @@ window.__ModuleLoader__.load({
 			};
 		}
 		//#endregion
-		//#region src/client/locales.ts
+		//#region lib/types/client/locales.js
 		/** Copy dictionaries for the Models settings section. */
 		/** English strings (the key-set source of truth for this pair). */
 		const en = {
@@ -4601,14 +4614,14 @@ window.__ModuleLoader__.load({
 			"preserve"
 		], ({ inner }, isInner) => inner.toString(isInner));
 		//#endregion
-		//#region src/onboarding-config.ts
+		//#region lib/types/onboarding-config.js
 		/** Public page-bootstrap options shared by the Host and Client halves. */
 		/** Validate Host configuration and its public page-bootstrap payload. */
 		const Config = Schema.object({ credentialOnboarding: Schema.boolean().default(true) });
 		/** Page-global key carrying only the public onboarding options. */
 		const ONBOARDING_CONFIG_GLOBAL = "__DSH_MODELS_ONBOARDING__";
 		//#endregion
-		//#region src/client/index.ts
+		//#region lib/types/client/index.js
 		/** Dictionary namespace owned by this plugin. */
 		const NS = "settings.models";
 		/**

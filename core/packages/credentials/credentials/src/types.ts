@@ -102,3 +102,16 @@ declare module '@deepseek-ai/cordis' {
     'credentials/record-updated'(key: CredentialKey): void
   }
 }
+
+/** Trusted Host capture; never accepted as renderer-supplied authorization. */
+export interface CredentialAccess {
+  accountOwner: { platformOrigin: string; memberId: string }
+  assertCurrent(): void
+}
+/** Non-secret result bound to the original immutable reference write. */
+export interface CredentialWriteStatus {
+  accountOwner: CredentialAccess['accountOwner']
+  ref: string
+  operationId: string
+  status: 'confirmed' | 'not-attempted' | 'unknown' | 'denied' | 'locked' | 'cancelled'
+}

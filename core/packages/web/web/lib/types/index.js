@@ -1,0 +1,203 @@
+/**
+ * Service Definition for the web access capability seam (`ctx.web`): registries and provider-selecting execution for search and
+ * fetch. Duplicate ids are rejected. At execution time, a configured provider must exist and
+ * be usable; without one, exactly one usable provider is required, so selection never depends
+ * on registration order.
+ * @module @deepseek-ai/dsh-web
+ */
+import { Service } from '@deepseek-ai/cordis';
+import z from '@deepseek-ai/schemastery';
+import { WebError } from "./types.js";
+export { WebError, } from "./types.js";
+/**
+ * The web access service. Registered as `ctx.web` (one instance per context).
+ *
+ * Selection semantics (resolved at execution time, never order-dependent):
+ * - A configured id that is registered and `available()` → that provider.
+ * - A configured id not registered → `WEB_PROVIDER_CONFIGURED_MISSING`.
+ * - A configured id registered but unavailable →
+ *   `WEB_PROVIDER_CONFIGURED_UNAVAILABLE`.
+ * - No id configured, exactly one registered usable provider → that provider.
+ * - No id configured, multiple usable providers → `WEB_PROVIDER_AMBIGUOUS`.
+ * - No id configured, no usable provider → `WEB_PROVIDER_UNAVAILABLE`.
+ */
+export class WebRuntime extends Service {
+    /**
+     * Provider selection config. Operational env overrides feed the SAME fields:
+     * `$DSH_WEB_SEARCH_PROVIDER` / `$DSH_WEB_FETCH_PROVIDER` are equivalent to
+     * `searchProvider` / `fetchProvider` and are NOT a hidden priority chain.
+     */
+    static Config = z.object({
+        searchProvider: z.string(),
+        fetchProvider: z.string(),
+    });
+    searchProviders = new Map();
+    searchProviderRegistrations = new WeakMap();
+    fetchProviders = new Map();
+    searchAdmissionRequired = false;
+    searchAdmission;
+    searchProviderId;
+    fetchProviderId;
+    constructor(ctx, config = {}) {
+        super(ctx, 'web');
+        this.searchProviderId = config.searchProvider ?? process.env.DSH_WEB_SEARCH_PROVIDER;
+        this.fetchProviderId = config.fetchProvider ?? process.env.DSH_WEB_FETCH_PROVIDER;
+    }
+    /**
+     * Register a search provider. Throws {@link WebError} `WEB_DUPLICATE_PROVIDER`
+     * if its id is already registered for search. Returns a disposer; disposed
+     * with the calling fiber.
+     * @param provider - the provider; its `id` is the registry key.
+     * @returns the disposer that unregisters the provider.
+     */
+    registerSearchProvider(provider) {
+        const dispose = this.registerProvider(this.searchProviders, provider);
+        this.searchProviderRegistrations.set(provider, {});
+        return dispose;
+    }
+    /**
+     * Install the trusted Host's synchronous search admission check.
+     * Withdrawal keeps search closed; provider selection and credentials are never consulted first.
+     * @param assertAllowed - captures one operation; may return an original-owner/provider guard.
+     * @returns disposer for this registration.
+     */
+    registerSearchAdmission(assertAllowed) {
+        this.searchAdmissionRequired = true;
+        return this.ctx.effect(() => {
+            if (this.searchAdmission !== undefined)
+                throw new Error('web search admission already registered');
+            const registration = { assertAllowed };
+            this.searchAdmission = registration;
+            return () => { if (this.searchAdmission === registration)
+                this.searchAdmission = undefined; };
+        });
+    }
+    /**
+     * Capture the original trusted admission and exact provider registration.
+     * Transports recheck this guard after asynchronous authorization, before sending.
+     * @param provider - the original selected provider object.
+     * @returns a synchronous guard that also rejects withdrawal and re-registration.
+     */
+    captureSearchRegistration(provider) {
+        const admission = this.searchAdmission;
+        const registration = this.searchProviderRegistrations.get(provider);
+        const assertCurrent = () => {
+            if (admission === undefined || this.searchAdmission !== admission || this.searchProviders.get(provider.id) !== provider
+                || this.searchProviderRegistrations.get(provider) !== registration) {
+                throw new WebError('Web search admission or provider changed.', 'WEB_SEARCH_ADMISSION_CHANGED');
+            }
+        };
+        assertCurrent();
+        return assertCurrent;
+    }
+    /** Whether the trusted Host search policy is currently registered. */
+    get hasSearchAdmission() {
+        return this.searchAdmission !== undefined;
+    }
+    /**
+     * Register a fetch provider. Throws {@link WebError} `WEB_DUPLICATE_PROVIDER`
+     * if its id is already registered for fetch. Returns a disposer; disposed
+     * with the calling fiber.
+     * @param provider - the provider; its `id` is the registry key.
+     * @returns the disposer that unregisters the provider.
+     */
+    registerFetchProvider(provider) {
+        return this.registerProvider(this.fetchProviders, provider);
+    }
+    registerProvider(store, provider) {
+        if (store.has(provider.id)) {
+            throw new WebError(`a web provider with id "${provider.id}" is already registered`, 'WEB_DUPLICATE_PROVIDER');
+        }
+        const dispose = this.ctx.effect(function* () {
+            store.set(provider.id, provider);
+            yield () => store.delete(provider.id);
+        }, 'web.registerProvider()');
+        // ctx.effect's disposer returns Promise<void>; our disposer API is
+        // synchronous fire-and-forget — discard the (always-resolved) promise.
+        return () => void dispose();
+    }
+    /**
+     * Run one search through the selected provider. Resolves the provider at call
+     * time with the selection rules above; throws {@link WebError} when the
+     * capability cannot run. The seam enforces `request.maxResults` on the result:
+     * if the provider over-returns, `sources[]` is truncated and `truncated` set.
+     * @param request - the query and optional result limit.
+     * @param signal - optional cancellation signal forwarded to the provider.
+     * @returns the provider's results, capped to `request.maxResults`.
+     */
+    async search(request, signal) {
+        if (this.searchAdmissionRequired && this.searchAdmission === undefined) {
+            throw new WebError('Web search admission is unavailable.', 'WEB_SEARCH_ADMISSION_REQUIRED');
+        }
+        const admission = this.searchAdmission;
+        const guard = admission?.assertAllowed();
+        const provider = resolveProvider({
+            providers: this.searchProviders,
+            ...this.searchProviderId !== undefined ? { configuredId: this.searchProviderId } : {},
+        });
+        const assertRegistration = admission === undefined ? undefined : this.captureSearchRegistration(provider);
+        const assertCurrent = () => {
+            assertRegistration?.();
+            if (this.searchAdmission !== admission) {
+                throw new WebError('Web search admission or provider changed.', 'WEB_SEARCH_ADMISSION_CHANGED');
+            }
+            if (typeof guard === 'function')
+                guard(provider);
+        };
+        assertCurrent();
+        try {
+            const result = await provider.search(request, signal);
+            return capSources(result, request.maxResults);
+        }
+        finally {
+            assertCurrent();
+        }
+    }
+    /**
+     * Retrieve one URL through the selected provider. Resolves the provider at
+     * call time with the selection rules above; throws {@link WebError} when the
+     * capability cannot run. A non-2xx response is a result, not a throw.
+     * @param request - the URL plus retrieval options.
+     * @param signal - optional cancellation signal forwarded to the provider.
+     * @returns the retrieval outcome; non-2xx responses resolve descriptively.
+     */
+    async fetch(request, signal) {
+        const provider = resolveProvider({
+            providers: this.fetchProviders,
+            ...this.fetchProviderId !== undefined ? { configuredId: this.fetchProviderId } : {},
+        });
+        return provider.fetch(request, signal);
+    }
+}
+/** Resolve the selected provider or throw the matching {@link WebError}. */
+function resolveProvider(selection) {
+    const { configuredId, providers } = selection;
+    if (configuredId !== undefined) {
+        const provider = providers.get(configuredId);
+        if (!provider) {
+            throw new WebError(`configured web provider "${configuredId}" is not registered`, 'WEB_PROVIDER_CONFIGURED_MISSING');
+        }
+        if (!provider.available()) {
+            throw new WebError(`configured web provider "${configuredId}" is registered but unavailable`, 'WEB_PROVIDER_CONFIGURED_UNAVAILABLE');
+        }
+        return provider;
+    }
+    const usable = [...providers.values()].filter(provider => provider.available());
+    const [single] = usable;
+    if (single === undefined) {
+        throw new WebError('no usable web provider is registered', 'WEB_PROVIDER_UNAVAILABLE');
+    }
+    if (usable.length > 1) {
+        const ids = usable.map(provider => provider.id).join(', ');
+        throw new WebError(`multiple usable web providers are registered (${ids}); configure one explicitly`, 'WEB_PROVIDER_AMBIGUOUS');
+    }
+    return single;
+}
+/** Enforce `maxResults` on a search result: truncate `sources[]` and flag it. */
+function capSources(result, maxResults) {
+    if (maxResults === undefined || result.sources.length <= maxResults)
+        return result;
+    return { ...result, sources: result.sources.slice(0, maxResults), truncated: true };
+}
+export default WebRuntime;
+//# sourceMappingURL=index.js.map

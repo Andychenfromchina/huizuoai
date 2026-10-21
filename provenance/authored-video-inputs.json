@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "baseline": "huizuo-consolidated-build84-20261019-r50-startup-dependency-r1",
+  "reason": "B84 maintained JavaScript sources with exact declaration companions; historical TypeScript is retained as rejected input.",
+  "files": [
+    {
+      "source": "core/packages/settings/video-settings/src/tool-schema.js",
+      "target": "core/packages/settings/video-settings/lib/types/tool-schema.js",
+      "bytes": 32961,
+      "sha256": "a3962c4382d8ed7fe0a4d66e52f7cede1bb2e5a4821dd982f5b3a8f8ba76eb12",
+      "baselineReference": "core/packages/settings/video-settings/lib/types/tool-schema.js"
+    },
+    {
+      "source": "core/packages/settings/video-settings/src/tool-schema.d.ts",
+      "target": "core/packages/settings/video-settings/lib/types/tool-schema.d.ts",
+      "bytes": 6127,
+      "sha256": "207c5f8dbf03b0c226cf2096e4d5155a715e3c44c9eb62648b4f7b1243ef9d73",
+      "baselineReference": "core/packages/settings/video-settings/lib/types/tool-schema.d.ts"
+    },
+    {
+      "source": "core/packages/settings/video-settings/src/editing.js",
+      "target": "core/packages/settings/video-settings/lib/types/editing.js",
+      "bytes": 14615,
+      "sha256": "bc2d1debdae10499a53ce8a7e81ee57757b3b9a71115e390ce6cf3c7bef45f42",
+      "baselineReference": "core/packages/settings/video-settings/lib/types/editing.js"
+    },
+    {
+      "source": "core/packages/settings/video-settings/src/editing.d.ts",
+      "target": "core/packages/settings/video-settings/lib/types/editing.d.ts",
+      "bytes": 743,
+      "sha256": "d3a113d9fb164ed4a5c1e8b471690aa1a11a6286cede21e126fe4e38309583a4",
+      "baselineReference": "core/packages/settings/video-settings/lib/types/editing.d.ts"
+    }
+  ]
+}

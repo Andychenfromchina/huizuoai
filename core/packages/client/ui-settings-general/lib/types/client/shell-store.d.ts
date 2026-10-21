@@ -18,7 +18,7 @@ type Actions = {
  */
 export declare function createSettingsShellStore(): EngineStoreHandle<State, Actions>;
 /** User-facing shell transitions; lifecycle cleanup uses the raw store actions. */
-export declare function createSettingsNavigation(shell: ReturnType<ReturnType<typeof createSettingsShellStore>['create']>, beforeNavigation: () => boolean, hasSection: (id: string) => boolean): {
+export declare function createSettingsNavigation(shell: ReturnType<ReturnType<typeof createSettingsShellStore>['create']>, beforeNavigation: (transition: 'open' | 'close' | 'select' | 'open-section') => boolean, hasSection: (id: string) => boolean): {
     requestOpen: () => boolean;
     requestClose: () => boolean;
     requestSelect: (id: string) => boolean;

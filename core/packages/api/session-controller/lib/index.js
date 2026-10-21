@@ -727,37 +727,43 @@ var __disposeResources$3 = (function(SuppressedError) {
 	var e = new Error(message);
 	return e.name = "SuppressedError", e.error = error, e.suppressed = suppressed, e;
 });
-
-// A terminal retry is deliberately limited to a single direct-human, tool-free failure.
 function terminalRetryFailure(agent, failedEndSeq) {
-    const events = agent.session.snapshotEvents();
-    const end = events[failedEndSeq];
-    if (end?.type !== 'turn/end' || end.data.reason?.kind !== 'error'
-        || end.data.reason.error?.code !== 'TRANSPORT' || !agent.session.isOwnSeq(end.seq)) return;
-    const start = events.findLast(e => e.seq < end.seq && e.type === 'turn/start');
-    if (!start || start.data.turn !== end.data.turn) return;
-    const slice = events.slice(start.seq, end.seq + 1);
-    const users = slice.filter(e => e.type === 'user/message' && e.data.source?.kind === 'user');
-    const attempts = slice.filter(e => e.type === 'assistant/attempt');
-    const steps = slice.filter(e => e.type === 'step/start');
-    const phases = slice.filter(e => e.type === 'request/phases');
-    if (users.length !== 1 || attempts.length !== 1 || steps.length !== 1 || steps[0].data.step !== 1
-        || phases.length !== 1 || phases[0].data.attemptSeq !== attempts[0].seq
-        || !users[0].data.source.rpcId || !users[0].data.id
-        || attempts[0].data.requestTrace?.adapterDispatch?.provider !== 'deepseek-official'
-        || slice.some(e => e.type.startsWith('tool/') || e.type === 'assistant/message'
-            || typeof e.surfaceOp === 'object' || e.type === 'developer/message')) return;
-    if (agent.options.provider !== 'deepseek-official' || agent.options.model !== attempts[0].data.requestTrace.adapterDispatch.model) return;
-    const ids = [...new Set(phases[0].data.membershipPhases.map(p => p.requestId).filter(Boolean))];
-    if (ids.length !== 1 || !agent.session.deriveMessages().some(m => m.id === users[0].data.id)) return;
-    const reservation = events.find(e => e.type === 'request/recovery'
-        && e.data.terminalRetry?.userMessageId === users[0].data.id);
-    if (reservation) return { consumed: true, newTurn: reservation.data.terminalRetry.nextTurn };
-    if (events.slice(end.seq + 1).some(e => e.type !== 'request/recovery' && e.type !== 'session/end-seed')) return;
-    if (agent.inbox.hasPending || agent.status !== 'idle') return;
-    return { consumed: false, message: users[0].data, userMessageSeq: users[0].seq,
-        failedEndSeq, requestId: ids[0], turn: end.data.turn, seq: agent.session.seq,
-        origin: { sessionId: agent.session.id, turn: end.data.turn, turnStartSeq: start.seq, stepStartSeq: steps[0].seq } };
+	const events = agent.session.snapshotEvents();
+	const end = events[failedEndSeq];
+	if (end?.type !== "turn/end" || end.data.reason?.kind !== "error" || end.data.reason.error?.code !== "TRANSPORT" || !agent.session.isOwnSeq(end.seq)) return;
+	const start = events.findLast((e) => e.seq < end.seq && e.type === "turn/start");
+	if (!start || start.data.turn !== end.data.turn) return;
+	const slice = events.slice(start.seq, end.seq + 1);
+	const users = slice.filter((e) => e.type === "user/message" && e.data.source?.kind === "user");
+	const attempts = slice.filter((e) => e.type === "assistant/attempt");
+	const steps = slice.filter((e) => e.type === "step/start");
+	const phases = slice.filter((e) => e.type === "request/phases");
+	if (users.length !== 1 || attempts.length !== 1 || steps.length !== 1 || steps[0].data.step !== 1 || phases.length !== 1 || phases[0].data.attemptSeq !== attempts[0].seq || !users[0].data.source.rpcId || !users[0].data.id || attempts[0].data.requestTrace?.adapterDispatch?.provider !== "deepseek-official" || slice.some((e) => e.type.startsWith("tool/") || e.type === "assistant/message" || typeof e.surfaceOp === "object" || e.type === "developer/message")) return;
+	if (agent.options.provider !== "deepseek-official" || agent.options.model !== attempts[0].data.requestTrace.adapterDispatch.model) return;
+	const ids = [...new Set(phases[0].data.membershipPhases.map((p) => p.requestId).filter(Boolean))];
+	if (ids.length !== 1 || !agent.session.deriveMessages().some((m) => m.id === users[0].data.id)) return;
+	const reservation = events.find((e) => e.type === "request/recovery" && e.data.terminalRetry?.userMessageId === users[0].data.id);
+	if (reservation) return {
+		consumed: true,
+		newTurn: reservation.data.terminalRetry.nextTurn
+	};
+	if (events.slice(end.seq + 1).some((e) => e.type !== "request/recovery" && e.type !== "session/end-seed")) return;
+	if (agent.inbox.hasPending || agent.status !== "idle") return;
+	return {
+		consumed: false,
+		message: users[0].data,
+		userMessageSeq: users[0].seq,
+		failedEndSeq,
+		requestId: ids[0],
+		turn: end.data.turn,
+		seq: agent.session.seq,
+		origin: {
+			sessionId: agent.session.id,
+			turn: end.data.turn,
+			turnStartSeq: start.seq,
+			stepStartSeq: steps[0].seq
+		}
+	};
 }
 function hasPromptContent(content) {
 	return content.some((part) => part.type !== "text" || part.text.trim().length > 0);
@@ -981,95 +987,176 @@ var SessionCommandController = class {
 	* @param request - Session identity, prompt content, source metadata, and delivery mode.
 	* @returns acknowledgement that the Agent accepted the prompt.
 	*/
-
-    terminalRetryOffers = new Map();
-    async retryFailedTurn(request, signal) {
-        signal?.throwIfAborted();
-        if (request.action === 'inspect') {
-            const access = this.accessScope.capture();
-            const agent = await this.resolveAgent(request.sessionId);
-            access.assertCurrent(agent.session.header);
-            const failure = terminalRetryFailure(agent, request.failedEndSeq);
-            if (!failure) return { available: false, consumed: false, reason: 'CURRENT_FAILURE_NOT_RETRYABLE' };
-            if (failure.consumed) return { available: false, consumed: true, newTurn: failure.newTurn };
-            const service = this.ctx.get('membershipFailedTurnRecovery');
-            const guard = this.promptAdmission();
-            if (!service || !guard || typeof agent.retryFailedTurn !== 'function')
-                return { available: false, consumed: false, reason: 'RECOVERY_UNAVAILABLE' };
-            const previous = this.terminalRetryOffers.get(request.sessionId);
-            if (previous?.busy) return { available: false, consumed: false, reason: 'RETRY_IN_PROGRESS' };
-            if (previous?.failure.failedEndSeq === request.failedEndSeq) {
-                try { previous.identity(); return previous.result; } catch { /* A fresh inspect may capture the current owner. */ }
-            }
-            const session = agent.session, header = session.header;
-            const selectedModel = agent.options.model;
-            const registrations = ['agents', 'sessions', 'membershipFailedTurnRecovery'].map(n => this.ctx.reflect._getImpl(n));
-            const reader = service.capture(session);
-            const identity = () => {
-                access.assertCurrent(header); reader.assertCurrent();
-                if (agent.options.provider !== 'deepseek-official' || agent.options.model !== selectedModel
-                    || agent.session !== session || session.header !== header || this.ctx.agents.get(agent.id) !== agent
-                    || this.ctx.get('membershipFailedTurnRecovery') !== service || this.promptAdmission() !== guard
-                    || registrations.some((r,i) => r !== this.ctx.reflect._getImpl(['agents','sessions','membershipFailedTurnRecovery'][i])))
-                    throw new Error('TERMINAL_RETRY_IDENTITY_CHANGED');
-            };
-            identity();
-            const result = { available: true, consumed: false, offerId: randomUUID(),
-                failedEndSeq: failure.failedEndSeq, requestId: failure.requestId, userMessageId: failure.message.id };
-            this.terminalRetryOffers.set(request.sessionId, { agent, session, failure, identity, reader, guard, result, busy: false });
-            return result;
-        }
-        const offer = this.terminalRetryOffers.get(request.sessionId);
-        if (request.action !== 'retry' || !offer || ['offerId','failedEndSeq','requestId','userMessageId'].some(k => request[k] !== offer.result[k]))
-            throw new Error('TERMINAL_RETRY_OFFER_CHANGED');
-        offer.identity();
-        if (offer.busy) return { available: false, consumed: false, reason: 'RETRY_IN_PROGRESS' };
-        const current = terminalRetryFailure(offer.agent, request.failedEndSeq);
-        if (current?.consumed) return { available: false, consumed: true, newTurn: current.newTurn };
-        if (!current) throw new Error('TERMINAL_RETRY_CONTEXT_CHANGED');
-        offer.busy = true;
-        let ticket;
-        try {
-            ticket = offer.guard.enterPrompt(request.sessionId);
-            const {agent, session, failure, identity} = offer;
-            const originalSeq = session.seq;
-            const unchanged = () => {
-                identity(); ticket.assertCurrent(); signal?.throwIfAborted();
-                if (agent.inbox.hasPending || session.seq !== originalSeq) throw new Error('TERMINAL_RETRY_CONTEXT_CHANGED');
-            };
-            let intent, reservedSeq;
-            await agent.runMaintenance(async maintenanceSignal => {
-                unchanged(); maintenanceSignal.throwIfAborted();
-                let admitted = false;
-                await offer.guard.admitPrompt({agent, session, mode:'queue', requestId:failure.message.source.rpcId,
-                    message:failure.message, ticket}, () => { unchanged(); admitted = true; });
-                unchanged();
-                if (!admitted) throw new Error('TERMINAL_RETRY_NOT_ADMITTED');
-                const querySignal = signal ? AbortSignal.any([signal, maintenanceSignal]) : maintenanceSignal;
-                const state = await offer.reader.read(failure, querySignal);
-                unchanged(); maintenanceSignal.throwIfAborted();
-                intent = { version:1, intentId:randomUUID(), failedEndSeq:failure.failedEndSeq,
-                    userMessageId:failure.message.id, userMessageSeq:failure.userMessageSeq, nextTurn:failure.turn + 1,
-                    oldAuthorizationStatus:state.authorizationStatus, oldFees:'UNKNOWN' };
-                session.append('request/recovery', { sessionId:session.id, turn:failure.turn, step:1,
-                    requestId:failure.requestId, membershipPhases:[], terminalRetry:intent });
-                reservedSeq = session.seq;
-                if (await this.ctx.sessions.flush(session) !== true) throw new Error('TERMINAL_RETRY_DURABILITY_REQUIRED');
-                identity(); ticket.assertCurrent(); signal?.throwIfAborted(); maintenanceSignal.throwIfAborted();
-                if (session.seq !== reservedSeq || agent.inbox.hasPending) throw new Error('TERMINAL_RETRY_CONTEXT_CHANGED');
-            }, offer.identity);
-            const admission = () => {
-                identity();
-                if (agent.inbox.hasPending || session.snapshotEvents(reservedSeq).some(e => e.type === 'agent/inbox/spliced'
-                    || e.type === 'user/message' || typeof e.surfaceOp === 'object' && e.type !== 'system/message'))
-                    throw new Error('TERMINAL_RETRY_INPUT_QUEUED');
-            };
-            admission(); signal?.throwIfAborted();
-            agent.retryFailedTurn(intent, admission);
-            return { available:false, consumed:true, newTurn:intent.nextTurn };
-        } finally { ticket?.release(); offer.busy = false; }
-    }
-
+	terminalRetryOffers = /* @__PURE__ */ new Map();
+	async retryFailedTurn(request, signal) {
+		signal?.throwIfAborted();
+		if (request.action === "inspect") {
+			const access = this.accessScope.capture();
+			const agent = await this.resolveAgent(request.sessionId);
+			access.assertCurrent(agent.session.header);
+			const failure = terminalRetryFailure(agent, request.failedEndSeq);
+			if (!failure) return {
+				available: false,
+				consumed: false,
+				reason: "CURRENT_FAILURE_NOT_RETRYABLE"
+			};
+			if (failure.consumed) return {
+				available: false,
+				consumed: true,
+				newTurn: failure.newTurn
+			};
+			const service = this.ctx.get("membershipFailedTurnRecovery");
+			const guard = this.promptAdmission();
+			if (!service || !guard || typeof agent.retryFailedTurn !== "function") return {
+				available: false,
+				consumed: false,
+				reason: "RECOVERY_UNAVAILABLE"
+			};
+			const previous = this.terminalRetryOffers.get(request.sessionId);
+			if (previous?.busy) return {
+				available: false,
+				consumed: false,
+				reason: "RETRY_IN_PROGRESS"
+			};
+			if (previous?.failure.failedEndSeq === request.failedEndSeq) try {
+				previous.identity();
+				return previous.result;
+			} catch {}
+			const session = agent.session, header = session.header;
+			const selectedModel = agent.options.model;
+			const registrations = [
+				"agents",
+				"sessions",
+				"membershipFailedTurnRecovery"
+			].map((n) => this.ctx.reflect._getImpl(n));
+			const reader = service.capture(session);
+			const identity = () => {
+				access.assertCurrent(header);
+				reader.assertCurrent();
+				if (agent.options.provider !== "deepseek-official" || agent.options.model !== selectedModel || agent.session !== session || session.header !== header || this.ctx.agents.get(agent.id) !== agent || this.ctx.get("membershipFailedTurnRecovery") !== service || this.promptAdmission() !== guard || registrations.some((r, i) => r !== this.ctx.reflect._getImpl([
+					"agents",
+					"sessions",
+					"membershipFailedTurnRecovery"
+				][i]))) throw new Error("TERMINAL_RETRY_IDENTITY_CHANGED");
+			};
+			identity();
+			const result = {
+				available: true,
+				consumed: false,
+				offerId: randomUUID(),
+				failedEndSeq: failure.failedEndSeq,
+				requestId: failure.requestId,
+				userMessageId: failure.message.id
+			};
+			this.terminalRetryOffers.set(request.sessionId, {
+				agent,
+				session,
+				failure,
+				identity,
+				reader,
+				guard,
+				result,
+				busy: false
+			});
+			return result;
+		}
+		const offer = this.terminalRetryOffers.get(request.sessionId);
+		if (request.action !== "retry" || !offer || [
+			"offerId",
+			"failedEndSeq",
+			"requestId",
+			"userMessageId"
+		].some((k) => request[k] !== offer.result[k])) throw new Error("TERMINAL_RETRY_OFFER_CHANGED");
+		offer.identity();
+		if (offer.busy) return {
+			available: false,
+			consumed: false,
+			reason: "RETRY_IN_PROGRESS"
+		};
+		const current = terminalRetryFailure(offer.agent, request.failedEndSeq);
+		if (current?.consumed) return {
+			available: false,
+			consumed: true,
+			newTurn: current.newTurn
+		};
+		if (!current) throw new Error("TERMINAL_RETRY_CONTEXT_CHANGED");
+		offer.busy = true;
+		let ticket;
+		try {
+			ticket = offer.guard.enterPrompt(request.sessionId);
+			const { agent, session, failure, identity } = offer;
+			const originalSeq = session.seq;
+			const unchanged = () => {
+				identity();
+				ticket.assertCurrent();
+				signal?.throwIfAborted();
+				if (agent.inbox.hasPending || session.seq !== originalSeq) throw new Error("TERMINAL_RETRY_CONTEXT_CHANGED");
+			};
+			let intent, reservedSeq;
+			await agent.runMaintenance(async (maintenanceSignal) => {
+				unchanged();
+				maintenanceSignal.throwIfAborted();
+				let admitted = false;
+				await offer.guard.admitPrompt({
+					agent,
+					session,
+					mode: "queue",
+					requestId: failure.message.source.rpcId,
+					message: failure.message,
+					ticket
+				}, () => {
+					unchanged();
+					admitted = true;
+				});
+				unchanged();
+				if (!admitted) throw new Error("TERMINAL_RETRY_NOT_ADMITTED");
+				const querySignal = signal ? AbortSignal.any([signal, maintenanceSignal]) : maintenanceSignal;
+				const state = await offer.reader.read(failure, querySignal);
+				unchanged();
+				maintenanceSignal.throwIfAborted();
+				intent = {
+					version: 1,
+					intentId: randomUUID(),
+					failedEndSeq: failure.failedEndSeq,
+					userMessageId: failure.message.id,
+					userMessageSeq: failure.userMessageSeq,
+					nextTurn: failure.turn + 1,
+					oldAuthorizationStatus: state.authorizationStatus,
+					oldFees: "UNKNOWN"
+				};
+				session.append("request/recovery", {
+					sessionId: session.id,
+					turn: failure.turn,
+					step: 1,
+					requestId: failure.requestId,
+					membershipPhases: [],
+					terminalRetry: intent
+				});
+				reservedSeq = session.seq;
+				if (await this.ctx.sessions.flush(session) !== true) throw new Error("TERMINAL_RETRY_DURABILITY_REQUIRED");
+				identity();
+				ticket.assertCurrent();
+				signal?.throwIfAborted();
+				maintenanceSignal.throwIfAborted();
+				if (session.seq !== reservedSeq || agent.inbox.hasPending) throw new Error("TERMINAL_RETRY_CONTEXT_CHANGED");
+			}, offer.identity);
+			const admission = () => {
+				identity();
+				if (agent.inbox.hasPending || session.snapshotEvents(reservedSeq).some((e) => e.type === "agent/inbox/spliced" || e.type === "user/message" || typeof e.surfaceOp === "object" && e.type !== "system/message")) throw new Error("TERMINAL_RETRY_INPUT_QUEUED");
+			};
+			admission();
+			signal?.throwIfAborted();
+			agent.retryFailedTurn(intent, admission);
+			return {
+				available: false,
+				consumed: true,
+				newTurn: intent.nextTurn
+			};
+		} finally {
+			ticket?.release();
+			offer.busy = false;
+		}
+	}
 	async prompt(request) {
 		const access = this.accessScope.capture();
 		const ticket = this.promptAdmission()?.enterPrompt(request.sessionId);
@@ -2857,6 +2944,7 @@ var __disposeResources = (function(SuppressedError) {
 let SessionController = (() => {
 	let _classSuper = TypertRemoteService;
 	let _instanceExtraInitializers = [];
+	let _retryFailedTurn_decorators;
 	let _list_decorators;
 	let _search_decorators;
 	let _create_decorators;
@@ -2868,8 +2956,7 @@ let SessionController = (() => {
 	let _workspacePathApplications_decorators;
 	let _rename_decorators;
 	let _fork_decorators;
-	let _retryFailedTurn_decorators;
-    let _prompt_decorators;
+	let _prompt_decorators;
 	let _attachment_decorators;
 	let _updateQueue_decorators;
 	let _cancel_decorators;
@@ -2880,6 +2967,7 @@ let SessionController = (() => {
 	return class SessionController extends _classSuper {
 		static {
 			const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(_classSuper[Symbol.metadata] ?? null) : void 0;
+			_retryFailedTurn_decorators = [Remote("retryFailedTurn")];
 			_list_decorators = [Remote("list")];
 			_search_decorators = [Remote("search")];
 			_create_decorators = [Remote("create")];
@@ -2892,7 +2980,6 @@ let SessionController = (() => {
 			_rename_decorators = [Remote("rename")];
 			_fork_decorators = [Remote("fork")];
 			_prompt_decorators = [Remote("prompt")];
-            _retryFailedTurn_decorators = [Remote("retryFailedTurn")];
 			_attachment_decorators = [Remote("attachment")];
 			_updateQueue_decorators = [Remote("updateQueue")];
 			_cancel_decorators = [Remote("cancel")];
@@ -2900,6 +2987,17 @@ let SessionController = (() => {
 			_follow_decorators = [Remote({ mode: "stream" })];
 			_projections_decorators = [Remote("projections")];
 			_control_decorators = [Remote({ mode: "stream" })];
+			__esDecorate(this, null, _retryFailedTurn_decorators, {
+				kind: "method",
+				name: "retryFailedTurn",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "retryFailedTurn" in obj,
+					get: (obj) => obj.retryFailedTurn
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
 			__esDecorate(this, null, _list_decorators, {
 				kind: "method",
 				name: "list",
@@ -3032,17 +3130,6 @@ let SessionController = (() => {
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
-__esDecorate(this, null, _retryFailedTurn_decorators, {
-				kind: "method",
-				name: "retryFailedTurn",
-				static: false,
-				private: false,
-				access: {
-					has: (obj) => "retryFailedTurn" in obj,
-					get: (obj) => obj.retryFailedTurn
-				},
-				metadata: _metadata
-			}, null, _instanceExtraInitializers);
 			__esDecorate(this, null, _attachment_decorators, {
 				kind: "method",
 				name: "attachment",
@@ -3126,6 +3213,10 @@ __esDecorate(this, null, _retryFailedTurn_decorators, {
 				writable: true,
 				value: _metadata
 			});
+		}
+		retryFailedTurn(request, signal) {
+			signal.throwIfAborted();
+			return this.commands.retryFailedTurn(request, signal);
 		}
 		static inject = [
 			"agentDefaultModel",
@@ -3459,11 +3550,7 @@ __esDecorate(this, null, _retryFailedTurn_decorators, {
 		* @param signal - caller cancellation before prompt admission begins.
 		* @returns acknowledgement that the Agent accepted the prompt.
 		*/
-		retryFailedTurn(request, signal) {
-            signal.throwIfAborted();
-            return this.commands.retryFailedTurn(request, signal);
-        }
-        prompt(request, signal) {
+		prompt(request, signal) {
 			signal.throwIfAborted();
 			return this.commands.prompt(request);
 		}

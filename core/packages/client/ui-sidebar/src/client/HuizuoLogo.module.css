@@ -1,0 +1,5 @@
+.logo { display: inline-flex; flex: none; }
+.light { display: block; }
+.dark { display: none; }
+:global(body[data-ds-dark-theme]) .light { display: none; }
+:global(body[data-ds-dark-theme]) .dark { display: block; }

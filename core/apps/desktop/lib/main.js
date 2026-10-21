@@ -134,7 +134,7 @@ function resolveDesktopPaths(dshHome = resolveDshHome()) {
 /** Private package installed beside dsh to boot the Desktop Host process. */
 const DESKTOP_HOST_PACKAGE = "@deepseek-ai/dsh-desktop-host";
 //#endregion
-//#region ../../../../../../../MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/candidate/core/node_modules/.pnpm/js-yaml@4.3.1/node_modules/js-yaml/dist/js-yaml.mjs
+//#region ../../node_modules/.pnpm/js-yaml@4.3.1/node_modules/js-yaml/dist/js-yaml.mjs
 function getDefaultExportFromCjs(x) {
 	return x && x.__esModule && Object.prototype.hasOwnProperty.call(x, "default") ? x["default"] : x;
 }
@@ -3140,7 +3140,7 @@ async function prepareDesktopProductProfile(profileDir, paths, localAcceptanceMo
 	});
 }
 //#endregion
-//#region ../../../../../../../MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/candidate/core/node_modules/.pnpm/js-yaml@4.2.0/node_modules/js-yaml/dist/js-yaml.mjs
+//#region ../../node_modules/.pnpm/js-yaml@4.2.0/node_modules/js-yaml/dist/js-yaml.mjs
 /*! js-yaml 4.2.0 https://github.com/nodeca/js-yaml @license MIT */
 var __create = Object.create;
 var __defProp = Object.defineProperty;
@@ -6802,6 +6802,7 @@ var DesktopHostProcess = class {
 	onPlatformSession;
 	membership;
 	strictLocalAcceptance;
+	getGenerationWindow;
 	child;
 	readyChild;
 	readyGeneration = 0;
@@ -6809,6 +6810,7 @@ var DesktopHostProcess = class {
 	native;
 	nativeExit;
 	membershipRelay;
+	nativePaidConfirmation;
 	launching;
 	stoppingPromise;
 	uncleanExit;
@@ -6825,8 +6827,6 @@ var DesktopHostProcess = class {
 	shutdownCompleted = false;
 	nextControlId = 1;
 	controlRequests = /* @__PURE__ */ new Map();
-	nativePaidConfirmation;
-	getGenerationWindow;
 	/**
 	* @param node - Absolute Electron executable in Node mode.
 	* @param runtimeDir - Immutable packages carried by the current application.
@@ -6868,7 +6868,7 @@ var DesktopHostProcess = class {
 		const membership = this.membership;
 		if (this.strictLocalAcceptance && membership === void 0) throw new Error("desktop strict-local acceptance requires product membership resources");
 		const relayModule = membership === void 0 || this.strictLocalAcceptance ? void 0 : await import(__rewriteRelativeImportExtension$1(pathToFileURL(join(membership.entryRoot, "app", "membership-native-channel.mjs")).href));
-		const paidModule = membership === void 0 || this.strictLocalAcceptance ? undefined : await import(pathToFileURL(join(membership.entryRoot,"app","seedance-native-confirmation.mjs")).href);
+		const paidModule = membership === void 0 || this.strictLocalAcceptance ? void 0 : await import(__rewriteRelativeImportExtension$1(pathToFileURL(join(membership.entryRoot, "app", "seedance-native-confirmation.mjs")).href));
 		if (this.stopping) throw new Error("desktop host startup was cancelled");
 		if (membership !== void 0 && !this.strictLocalAcceptance) {
 			const native = spawn(membership.helper, [], {
@@ -6924,13 +6924,12 @@ var DesktopHostProcess = class {
 		});
 		this.child = child;
 		this.nativePaidConfirmation = paidModule?.createNativePaidConfirmationMain({
-			show: (window,options) => dialog.showMessageBox(window,options),
+			show: (window, options) => dialog.showMessageBox(window, options),
 			getWindow: () => this.getGenerationWindow?.(),
 			assertCurrent: () => {
-				if(this.child!==child||this.readyChild!==child||!child.connected||this.failureReported||this.stopping)
-					throw new Error("PAID_CONFIRMATION_STALE");
+				if (this.child !== child || this.readyChild !== child || !child.connected || this.failureReported || this.stopping) throw new Error("PAID_CONFIRMATION_STALE");
 			},
-			send: message => new Promise((resolve,reject) => child.send(message,error=>error===null?resolve():reject(error)))
+			send: (message) => new Promise((resolve, reject) => child.send(message, (error) => error === null ? resolve() : reject(error)))
 		});
 		try {
 			process.stdout.write(`${JSON.stringify(desktopLaunchIdentity(fileURLToPath(import.meta.url), entry, membership?.entryRoot ?? this.runtimeDir, child.pid, membership === void 0 ? "node_modules" : "runtime"))}\n`);
@@ -6941,14 +6940,14 @@ var DesktopHostProcess = class {
 		});
 		child.stdout?.pipe(process.stdout);
 		child.on("message", (message) => {
-			if(this.nativePaidConfirmation?.handle(message))return;
+			if (this.nativePaidConfirmation?.handle(message)) return;
 			if (!isDesktopHostEvent(message)) {
 				this.fail(/* @__PURE__ */ new Error("dsh desktop host sent an invalid IPC event"));
 				child.kill("SIGTERM");
 				return;
 			}
 			if (message.type === "ready") {
-				if(this.readyChild===child)this.nativePaidConfirmation?.close();
+				if (this.readyChild === child) this.nativePaidConfirmation?.close();
 				this.readyChild = child;
 				this.readyGeneration += 1;
 				this.readyResolve({
@@ -8411,6 +8410,35 @@ function errorMessage(error) {
 function harnessErrorCode(error) {
 	return error instanceof HarnessError ? error.code : "UNKNOWN";
 }
+/** Whitelisted local request observations, bound only to exact request objects. */
+const collectors = /* @__PURE__ */ new WeakMap();
+function current(options) {
+	const collector = collectors.get(options);
+	return collector?.active ? collector : void 0;
+}
+/**
+* Carry identity only across an LlmRuntime-owned projection, never arbitrary middleware copies.
+* @param from - exact originating request.
+* @param to - exact projected request passed to the bound adapter.
+*/
+function carryRequestTrace(from, to) {
+	const collector = current(from);
+	if (collector === void 0 || from === to) return;
+	if (current(to) !== void 0 && current(to) !== collector) throw new Error("request trace projection identity conflict");
+	collectors.set(to, collector);
+}
+/** Record an actual adapter invocation; this does not imply generator consumption or network I/O.
+* @param options - exact post-projection request being dispatched.
+*/
+function recordAdapterDispatch(options) {
+	const collector = current(options);
+	if (collector === void 0) return;
+	collector.trace.adapterDispatch ??= {
+		time: Date.now(),
+		provider: options.provider,
+		model: options.model
+	};
+}
 function quoted(value) {
 	return JSON.stringify(value);
 }
@@ -9253,7 +9281,10 @@ var LlmError = class extends HarnessError {
 					};
 					if (Object.isFrozen(resolvedOptions)) deepFreeze(projectedOptions);
 				}
-				iterator = dispatch(this.forAdapter(projectedOptions, adapter))[Symbol.asyncIterator]();
+				const adapterOptions = this.forAdapter(projectedOptions, adapter);
+				carryRequestTrace(options, adapterOptions);
+				recordAdapterDispatch(adapterOptions);
+				iterator = dispatch(adapterOptions)[Symbol.asyncIterator]();
 			} catch (error) {
 				yield adapterFailureChunk(error, options.signal);
 				return;
@@ -14360,8 +14391,6 @@ async function main() {
 		},
 		{ type: "separator" }
 	] : [];
-	// Explicit deployment configuration must retain the original attempt receipt on recovery.
-	// No generated filename or user-data fallback may create fresh dispatch authority.
 	const rootAcceptanceAttemptPath = process.env.HUIZUO_ROOT_ACCEPTANCE_ATTEMPT_PATH;
 	const rootAcceptanceConfigured = trustedPath(rootAcceptanceAttemptPath);
 	const rootAcceptance = createRootAcceptanceNativeActions(dialog, () => backend.host?.rootProcess, rootAcceptanceAttemptPath, () => rootAcceptanceConfigured && darwin && !strictLocalAcceptance && !quitting && !shuttingDown);

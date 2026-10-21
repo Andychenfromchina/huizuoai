@@ -1,0 +1,33 @@
+import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "react/jsx-runtime";
+/** Password form state is local to the mounted form; submission clears it immediately. */
+import { useEffect, useState } from 'react';
+import { MemberConnectionCheck } from "./MemberConnectionCheck.js";
+/** Only the Host authenticates and validates account-state. */
+export function MemberSessionPanel({ useMembership, memberActions, t }) {
+    const session = useMembership(state => state), owner = session.display.identity?.memberId ?? null;
+    const [phone, setPhone] = useState(''), [password, setPassword] = useState('');
+    const available = session.display.status === 'signed_out' || session.display.status === 'error', busy = !!session.busy || !!session.recovery || session.display.status === 'verifying';
+    const validPhone = /^1\d{10}$/.test(phone);
+    useEffect(() => { setPassword(''); }, [session.display.revision, session.display.status, owner]);
+    return _jsxs("section", { className: "member-topup-panel", children: [_jsx("h2", { children: t('member.login') }), _jsx(MemberSessionStatus, { useMembership: useMembership, memberActions: memberActions, t: t }), !owner && _jsxs("form", { className: "member-password-form", onSubmit: event => { event.preventDefault(); if (validPhone && password.length && !busy && available && memberActions.loginPassword) {
+                    const entered = password;
+                    setPassword('');
+                    void memberActions.loginPassword(phone, entered, owner);
+                } }, children: [_jsx("p", { children: t('member.existingPasswordLogin') }), _jsxs("label", { children: [t('member.phone'), _jsx("input", { type: "tel", inputMode: "numeric", autoComplete: "username", maxLength: 11, value: phone, disabled: !available || busy, onChange: event => { setPhone(event.target.value); setPassword(''); } })] }), _jsxs("label", { children: [t('member.password'), _jsx("input", { type: "password", autoComplete: "current-password", value: password, disabled: !available || busy, onChange: event => setPassword(event.target.value) })] }), _jsx("button", { type: "submit", className: "primary-button", disabled: !available || busy || !validPhone || !password.length || !memberActions.loginPassword, children: session.busy ? t('member.busy') : t('member.login') }), !memberActions.loginPassword && _jsx("p", { role: "status", children: t('member.error.MEMBERSHIP_PASSWORD_LOGIN_UNAVAILABLE') }), _jsx("p", { children: t('member.smsRecoveryUnavailable') })] }), owner && _jsx("button", { type: "button", disabled: busy || !memberActions.logout, onClick: () => void memberActions.logout?.(owner), children: t('member.logout') })] });
+}
+/** Show only Host-confirmed reasons; general failures do not diagnose a remote network or service. */
+export function MemberSessionStatus({ useMembership, memberActions, t }) {
+    const session = useMembership(state => state), display = session.display;
+    const account = display.status === 'authenticated' && display.identity ? display.account : undefined;
+    const next = account?.nextAction;
+    return _jsxs("div", { children: [_jsx(MemberConnectionCheck, { useMembership: useMembership, memberActions: memberActions, t: t }), _jsx("p", { role: "status", children: t(display.status === 'signed_out' && display.reason ? `member.sessionReason.${display.reason}` : `member.session.${display.status}`) }), account && _jsxs(_Fragment, { children: [_jsx("p", { children: t(`member.state.${account.effectiveStatus}`) }), !account.canLogin && _jsx("p", { children: t('member.memberAccessRestricted') })] }), display.billingRefreshStatus === 'refreshing' && _jsx("p", { role: "status", children: t('member.billingRefresh.refreshing') }), display.billingRefreshStatus === 'failed' && _jsx("p", { role: "status", children: t('member.billingRefresh.failed') }), account?.accessCode === 'MEMBERSHIP_NOT_ACTIVE' && _jsx("p", { children: t('member.membershipInactive') }), (next === 'top_up' || next === 'contact_support' || next === 'await_service' || next === 'await_admin_key_binding') && _jsx("p", { children: t(`member.nextAction.${next}`) }), session.error && session.error !== 'MEMBERSHIP_LOGIN_CANCELLED' && _jsx("p", { role: "alert", children: t(`member.error.${session.error}`) }), _jsx(MemberLoginCancellation, { useMembership: useMembership, memberActions: memberActions, t: t }), session.logout && _jsx("p", { role: "status", children: t(`member.logout.${session.logout.remote}`) }), session.recovery && _jsx("p", { role: "status", children: t(`member.recovery.${session.recovery}`) }), (session.recovery || display.status === 'error' || display.status === 'unavailable') && _jsx("button", { type: "button", disabled: (session.recovery === 'checking' || session.recovery === 'operation_checking' || session.recovery === 'operation_unrecoverable') || !memberActions.recheck, onClick: () => void memberActions.recheck?.(), children: t(session.recovery === 'operation_pending' || session.recovery === 'operation_unconfirmed' || session.recovery === 'operation_checking' ? 'member.checkOperation' : 'member.recheckIdentity') })] });
+}
+/** All login surfaces consume the same cancellation presentation; no ref enters React. */
+export function MemberLoginCancellation({ useMembership, memberActions, t }) {
+    const session = useMembership(state => state);
+    const cancelled = session.error === 'MEMBERSHIP_LOGIN_CANCELLED';
+    if (!session.loginPending && !cancelled)
+        return null;
+    return _jsxs("div", { children: [session.loginPending && _jsxs(_Fragment, { children: [_jsx("button", { type: "button", disabled: session.cancelBusy || session.cancelStatus === 'requested' || session.cancelStatus === 'settled' || !memberActions.cancelLogin, onClick: () => void memberActions.cancelLogin?.(), children: t(session.cancelStatus === 'requesting' ? 'member.cancel.requesting' : 'member.cancel.action') }), _jsx("p", { role: "status", children: t('member.cancel.closeHint') })] }), cancelled && _jsx("p", { role: "status", children: t('member.error.MEMBERSHIP_LOGIN_CANCELLED') }), session.cancelStatus && _jsx("p", { role: "status", children: t(`member.cancel.${session.cancelStatus}`) }), session.loginPending && !memberActions.cancelLogin && _jsx("p", { role: "status", children: t('member.cancel.unsupported') }), (cancelled || session.cancelStatus === 'requested') && _jsx("p", { children: t('member.cancel.remoteHint') })] });
+}
+//# sourceMappingURL=MemberSessionPanel.js.map

@@ -283,7 +283,7 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceArchiveValue',
         create: _deepseek_ai_dsh_api_workspace_controller_workspace_archiveSession_result$schema,
       },
-      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":162,"column":3},
+      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":176,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-api-workspace-controller#workspace/create',
@@ -308,7 +308,7 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceCreateValue',
         create: _deepseek_ai_dsh_api_workspace_controller_workspace_create_result$schema,
       },
-      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":92,"column":3},
+      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":95,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-api-workspace-controller#workspace/delete',
@@ -333,7 +333,7 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceDeleteValue',
         create: _deepseek_ai_dsh_api_workspace_controller_workspace_delete_result$schema,
       },
-      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":132,"column":3},
+      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":141,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-workspace-controller#workspace/follow',
@@ -350,7 +350,7 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceFollowFrame',
         create: _deepseek_ai_dsh_api_workspace_controller_workspace_follow_result$schema,
       },
-      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":202,"column":3},
+      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":232,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-workspace-controller#workspace/initializeDefault',
@@ -366,7 +366,7 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-api-workspace-controller#workspace/initializeDefault:result',
         create: _deepseek_ai_dsh_api_workspace_controller_workspace_initializeDefault_result$schema,
       },
-      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":104,"column":9},
+      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":109,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-api-workspace-controller#workspace/insertBefore',
@@ -391,7 +391,7 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceOrderValue',
         create: _deepseek_ai_dsh_api_workspace_controller_workspace_insertBefore_result$schema,
       },
-      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":142,"column":3},
+      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":151,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-api-workspace-controller#workspace/insertSessionBefore',
@@ -416,7 +416,7 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceValue',
         create: _deepseek_ai_dsh_api_workspace_controller_workspace_insertSessionBefore_result$schema,
       },
-      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":152,"column":3},
+      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":161,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-api-workspace-controller#workspace/pinSession',
@@ -441,7 +441,7 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspacePinValue',
         create: _deepseek_ai_dsh_api_workspace_controller_workspace_pinSession_result$schema,
       },
-      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":182,"column":3},
+      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":204,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-api-workspace-controller#workspace/rename',
@@ -466,7 +466,7 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceValue',
         create: _deepseek_ai_dsh_api_workspace_controller_workspace_rename_result$schema,
       },
-      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":122,"column":3},
+      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":129,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-api-workspace-controller#workspace/unarchiveSession',
@@ -491,7 +491,7 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceArchiveValue',
         create: _deepseek_ai_dsh_api_workspace_controller_workspace_unarchiveSession_result$schema,
       },
-      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":172,"column":3},
+      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":190,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-api-workspace-controller#workspace/unpinSession',
@@ -516,7 +516,7 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspacePinValue',
         create: _deepseek_ai_dsh_api_workspace_controller_workspace_unpinSession_result$schema,
       },
-      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":192,"column":3},
+      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":218,"column":9},
     },
   ],
   model: {
@@ -573,7 +573,7 @@ export const TYPERT = {
           {
             "kind": "method",
             "name": "create",
-            "signature": "@Remote('create') create(request: WorkspaceCreateRequest): Promise<WorkspaceCreateValue>",
+            "signature": "@Remote('create') async create(request: WorkspaceCreateRequest): Promise<WorkspaceCreateValue>",
             "summary": "Create or idempotently resolve one Workspace over an existing directory.",
             "jsDoc": "/**\n * Create or idempotently resolve one Workspace over an existing directory.\n * @param request - directory path to register.\n * @returns the Workspace and whether this call created it.\n */"
           },
@@ -587,7 +587,7 @@ export const TYPERT = {
           {
             "kind": "method",
             "name": "rename",
-            "signature": "@Remote('rename') rename(request: WorkspaceRenameRequest): Promise<WorkspaceValue>",
+            "signature": "@Remote('rename') async rename(request: WorkspaceRenameRequest): Promise<WorkspaceValue>",
             "summary": "Rename one Workspace to a unique non-blank title.",
             "jsDoc": "/**\n * Rename one Workspace to a unique non-blank title.\n * @param request - Workspace identity and proposed title.\n * @returns the updated Workspace projection.\n */"
           },
@@ -608,35 +608,35 @@ export const TYPERT = {
           {
             "kind": "method",
             "name": "insertSessionBefore",
-            "signature": "@Remote('insertSessionBefore') insertSessionBefore(request: WorkspaceInsertSessionBeforeRequest): Promise<WorkspaceValue>",
+            "signature": "@Remote('insertSessionBefore') async insertSessionBefore(request: WorkspaceInsertSessionBeforeRequest): Promise<WorkspaceValue>",
             "summary": "Move one accounted Session within a Workspace.",
             "jsDoc": "/**\n * Move one accounted Session within a Workspace.\n * @param request - Workspace, Session, and optional anchor identities.\n * @returns the updated Workspace projection.\n */"
           },
           {
             "kind": "method",
             "name": "archiveSession",
-            "signature": "@Remote('archiveSession') archiveSession(request: WorkspaceArchiveSessionRequest): Promise<WorkspaceArchiveValue>",
+            "signature": "@Remote('archiveSession') async archiveSession(request: WorkspaceArchiveSessionRequest): Promise<WorkspaceArchiveValue>",
             "summary": "Hide one known Session from Workspace grouping surfaces.",
             "jsDoc": "/**\n * Hide one known Session from Workspace grouping surfaces.\n * @param request - Session identity to archive.\n * @returns the complete resulting archive set.\n */"
           },
           {
             "kind": "method",
             "name": "unarchiveSession",
-            "signature": "@Remote('unarchiveSession') unarchiveSession(request: WorkspaceUnarchiveSessionRequest): Promise<WorkspaceArchiveValue>",
+            "signature": "@Remote('unarchiveSession') async unarchiveSession(request: WorkspaceUnarchiveSessionRequest): Promise<WorkspaceArchiveValue>",
             "summary": "Restore one archived Session to Workspace grouping surfaces.",
             "jsDoc": "/**\n * Restore one archived Session to Workspace grouping surfaces.\n * @param request - Session identity to unarchive.\n * @returns the complete resulting archive set.\n */"
           },
           {
             "kind": "method",
             "name": "pinSession",
-            "signature": "@Remote('pinSession') pinSession(request: WorkspacePinSessionRequest): Promise<WorkspacePinValue>",
+            "signature": "@Remote('pinSession') async pinSession(request: WorkspacePinSessionRequest): Promise<WorkspacePinValue>",
             "summary": "Surface one known unarchived Session ahead of unpinned Sessions.",
             "jsDoc": "/**\n * Surface one known unarchived Session ahead of unpinned Sessions.\n * @param request - Session identity to pin.\n * @returns the complete resulting pin set, most recently pinned first.\n */"
           },
           {
             "kind": "method",
             "name": "unpinSession",
-            "signature": "@Remote('unpinSession') unpinSession(request: WorkspaceUnpinSessionRequest): Promise<WorkspacePinValue>",
+            "signature": "@Remote('unpinSession') async unpinSession(request: WorkspaceUnpinSessionRequest): Promise<WorkspacePinValue>",
             "summary": "Remove one Session's pin without changing its saved Session order.",
             "jsDoc": "/**\n * Remove one Session's pin without changing its saved Session order.\n * @param request - Session identity to unpin.\n * @returns the complete resulting pin set, most recently pinned first.\n */"
           },

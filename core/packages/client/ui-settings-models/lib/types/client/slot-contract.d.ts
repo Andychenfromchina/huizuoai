@@ -16,6 +16,7 @@
  * and a plugin registering an extension already depends on this package for
  * the declaration. The types therefore live with their declarer.
  */
+import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots';
 import type { ProviderDirectoryEntry } from './store.ts';
 declare module '@deepseek-ai/dsh-client-ui-slots' {
     interface SlotMap {
@@ -61,9 +62,9 @@ export interface ProviderCardExtrasOwnerProps {
     /** Whether the row's referenced api-key credential is confirmed configured (the page's credential join). */
     keyConfigured: boolean;
 }
-/** Owner share of the footer area (the section supplies nothing). */
-export interface ModelsFooterOwnerProps {
-    /** Marker field: footer owner props are intentionally empty. */
+/** Settings-owned navigation forwarded to footer contributions. */
+export interface ModelsFooterOwnerProps extends Partial<Pick<PropsRuntime<'settings.section'>, 'openSection'>> {
+    /** Footer contributions own their body. */
     children?: never;
 }
 //# sourceMappingURL=slot-contract.d.ts.map

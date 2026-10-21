@@ -1,0 +1,344 @@
+{
+  "schemaVersion": 1,
+  "status": "PASS_CANONICAL_BUILD_AND_SCOPED_REGRESSION",
+  "records": [
+    {
+      "path": "core/package.json",
+      "sha256": "8e23fe9126fb4d1c2664416cea5226dc54a4dfb15d59649c4a2f582a8ffc3731",
+      "bytes": 17314,
+      "reason": "Run the sealed command producer after tsc and the agent/wire producer after Host generation before consumers.",
+      "origin": {
+        "kind": "t7-cumulative-source-repair",
+        "selection": "provenance/t7-cumulative-repairs.json",
+        "baselineGitCommit": "fbb8fc35c0244e5ff1ca83af434f119eef5beaed",
+        "baselineGitSha256": "613e990eea23dd79a20c262d714392c63623d8bc1f42e5cb8a9a1c2e271b4852"
+      }
+    },
+    {
+      "path": "core/tsdown.config.ts",
+      "sha256": "76e26cae23d5f4598b6aea46ed6ec140a2ebfce1e7d12331d65c3de733f787fa",
+      "bytes": 2273,
+      "reason": "Keep Session Typert package-scoped and exclude finalized agent-loop from the later Client bundle pass.",
+      "origin": {
+        "kind": "t7-cumulative-source-repair",
+        "selection": "provenance/t7-cumulative-repairs.json",
+        "originalSourceSha256": "24e7a96ab9fb2bc1831cc007b53544fa585f69f89df4f604110a414067341427"
+      },
+      "previousRevision": {
+        "sha256": "3b844b987ab2c80566f5fba189d2f7f3fe4bb011174da9a6ab1d8d4f9e232af9",
+        "bytes": 2127,
+        "reason": "Restrict Session Typert emission to its package so Client cannot overwrite finalized video codecs.",
+        "origin": {
+          "kind": "t7-build-contract-repair",
+          "originalSourceSha256": "24e7a96ab9fb2bc1831cc007b53544fa585f69f89df4f604110a414067341427"
+        },
+        "previousRevision": {
+          "sha256": "4d25827bafc4c904ed588afcb8fd4b713fc9075f5a1362a630d5243881c6c2b0",
+          "bytes": 2094,
+          "reason": "Build and finalize Session before Host or Client consumers inline its validators; exclude Session from later consumer bundle passes.",
+          "origin": {
+            "kind": "t7-session-build-order",
+            "originalSourceSha256": "24e7a96ab9fb2bc1831cc007b53544fa585f69f89df4f604110a414067341427"
+          }
+        }
+      }
+    },
+    {
+      "path": "core/packages/client/ui-settings-web-search/src/client/web-search-card-controller.ts",
+      "sha256": "7445fd506e845d80e0036ea20bf9d8f5cc76239fab06bdd6bbb506bc1c711dc3",
+      "bytes": 7576,
+      "reason": "Supply the SAV08 operation ID per explicit credential save.",
+      "origin": {
+        "kind": "t7-cumulative-source-repair",
+        "selection": "provenance/t7-cumulative-repairs.json",
+        "originalSourceSha256": "aab18f3b475d442d981097490744cdf50c4a436f88f6f8d0723bea728a9bd02c"
+      },
+      "previousRevision": {
+        "sha256": "7445fd506e845d80e0036ea20bf9d8f5cc76239fab06bdd6bbb506bc1c711dc3",
+        "bytes": 7576,
+        "reason": "Supply a unique operation ID for each explicit web-search credential save using the SAV08 required wire contract.",
+        "origin": {
+          "kind": "t7-build-contract-repair",
+          "originalSourceSha256": "aab18f3b475d442d981097490744cdf50c4a436f88f6f8d0723bea728a9bd02c"
+        }
+      }
+    },
+    {
+      "path": "core/packages/api/session-controller/src/types.ts",
+      "sha256": "987945075895a9df30a2c8ce905928ba347bd25ceafd988b1fca89c32c609bfc",
+      "bytes": 23033,
+      "reason": "Restore R8.1 terminal retry request and response types.",
+      "origin": {
+        "kind": "t7-cumulative-source-repair",
+        "selection": "provenance/t7-cumulative-repairs.json",
+        "originalSourceSha256": "fd20accfe30dd7864550993ef2a749d3c5c3a4a607d2153042a16c8ce65171dc"
+      },
+      "previousRevision": {
+        "path": "core/packages/api/session-controller/src/types.ts",
+        "bytes": 22397,
+        "sha256": "fd20accfe30dd7864550993ef2a749d3c5c3a4a607d2153042a16c8ce65171dc",
+        "origin": {
+          "kind": "b84-sourcemap-content",
+          "map": "baishang-entry/core/packages/api/session-controller/lib/client.js.map",
+          "mapSha256": "0700feecf2745eea7a2a119d1fc55638c3d466a7c47a06a5ef15b34d3716e489",
+          "sourceIndex": 7,
+          "sourcePath": "packages/api/session-controller/src/types.ts"
+        }
+      }
+    },
+    {
+      "path": "core/packages/api/session-controller/src/index.ts",
+      "sha256": "0490f0870e918df22bc81b3f074f6cb4ea7d1e314d4923a00d621eb00d043a31",
+      "bytes": 23793,
+      "reason": "Restore one Remote registration and abort-checked retry delegation.",
+      "origin": {
+        "kind": "t7-cumulative-source-repair",
+        "selection": "provenance/t7-cumulative-repairs.json",
+        "originalSourceSha256": "b918e53e6a003f485dd72b1067f157f21f34d9f233b072bdac911ffc2e1b92d6"
+      },
+      "previousRevision": {
+        "path": "core/packages/api/session-controller/src/index.ts",
+        "bytes": 23491,
+        "sha256": "b918e53e6a003f485dd72b1067f157f21f34d9f233b072bdac911ffc2e1b92d6",
+        "origin": {
+          "kind": "t7-verified-t5-source-input",
+          "delivery": "T5-source-build-inputs-20261020T095959Z",
+          "path": "sources/historical-inputs/core/packages/api/session-controller/src/index.ts",
+          "acceptance": "UNVERIFIED_HISTORICAL_INPUT"
+        }
+      }
+    },
+    {
+      "path": "core/packages/api/session-controller/src/commands.ts",
+      "sha256": "6837cfca4837ed81619f4c3b1f4e11aa847b01dc7e418b277ec55b8409e9202e",
+      "bytes": 32579,
+      "reason": "Declare the command method emitted by the sealed cumulative producer; generated commands must equal B84.",
+      "origin": {
+        "kind": "t7-cumulative-source-repair",
+        "selection": "provenance/t7-cumulative-repairs.json",
+        "originalSourceSha256": "f64c443e8862dee0f5ecd4397258bb73dd0886a76126693d8a73568586954fb2"
+      },
+      "previousRevision": {
+        "path": "core/packages/api/session-controller/src/commands.ts",
+        "bytes": 32290,
+        "sha256": "f64c443e8862dee0f5ecd4397258bb73dd0886a76126693d8a73568586954fb2",
+        "origin": {
+          "kind": "t7-verified-t5-source-input",
+          "delivery": "T5-source-build-inputs-20261020T095959Z",
+          "path": "sources/historical-inputs/core/packages/api/session-controller/src/commands.ts",
+          "acceptance": "UNVERIFIED_HISTORICAL_INPUT"
+        }
+      }
+    },
+    {
+      "path": "core/apps/desktop-host/src/index.ts",
+      "sha256": "5e607e68a382995c778aa6536372b230259b4641ef1cbc6c5708fa4f1faed58a",
+      "bytes": 10042,
+      "reason": "Restore cumulative launch identity and control, with B84 native confirmation IPC and disposal.",
+      "origin": {
+        "kind": "t7-cumulative-source-repair",
+        "selection": "provenance/t7-cumulative-repairs.json",
+        "originalSourceSha256": "ffeca3915ad54441bb2f6c8f6010b75cdf36770be5fa4ac9b2ec8fd84124d698"
+      },
+      "previousRevision": {
+        "sha256": "d77b795aeea95bdbaa2ca1d677e2029d659d8e476b3a52a89e0d1afb3ceae8d2",
+        "bytes": 9312,
+        "origin": {
+          "kind": "t7-b84-cumulative-source",
+          "selection": "provenance/client-source-closure.json",
+          "sourcePath": "core/apps/desktop-host/src/index.ts",
+          "originalSourceSha256": "ffeca3915ad54441bb2f6c8f6010b75cdf36770be5fa4ac9b2ec8fd84124d698"
+        }
+      }
+    },
+    {
+      "path": "core/apps/desktop-host/src/root-acceptance.ts",
+      "sha256": "939c0b24b0c5a7ad3db4dcaa49827fd7e9256e09e884576f49c324e612035bdc",
+      "bytes": 4195,
+      "reason": "Keep existing guards and use the local type-only dynamic startup contract.",
+      "origin": {
+        "kind": "t7-cumulative-source-repair",
+        "selection": "provenance/t7-cumulative-repairs.json",
+        "originalSourceSha256": "2ea4b1834b439016e1783aa71419534beb3df6f3290c4413e8a3bc2e3d7f5179"
+      },
+      "previousRevision": {
+        "path": "core/apps/desktop-host/src/root-acceptance.ts",
+        "sha256": "2ea4b1834b439016e1783aa71419534beb3df6f3290c4413e8a3bc2e3d7f5179",
+        "bytes": 4221,
+        "origin": {
+          "kind": "t7-b84-cumulative-source",
+          "selection": "provenance/client-source-closure.json",
+          "sourcePath": "core/apps/desktop-host/src/root-acceptance.ts"
+        }
+      }
+    },
+    {
+      "path": "core/apps/desktop-host/src/update-tasks.ts",
+      "sha256": "8044e0df4b9a6f713045b792939541d07e894d5ed66cd0a92efd2f80192383ab",
+      "bytes": 4316,
+      "reason": "Port fixed B84 durable generation activity identity guards into source.",
+      "origin": {
+        "kind": "t7-cumulative-source-repair",
+        "selection": "provenance/t7-cumulative-repairs.json",
+        "originalSourceSha256": "ace98160f307323fd04055dc990ab1d52faeb848a0a03ec9cf43c475fad9972b"
+      },
+      "previousRevision": {
+        "path": "core/apps/desktop-host/src/update-tasks.ts",
+        "bytes": 2952,
+        "sha256": "ace98160f307323fd04055dc990ab1d52faeb848a0a03ec9cf43c475fad9972b",
+        "origin": {
+          "kind": "upstream-git",
+          "repository": "deepseek-ai/deepseek-harness",
+          "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
+          "path": "apps/desktop-host/src/update-tasks.ts"
+        }
+      }
+    },
+    {
+      "path": "core/apps/desktop-host/src/quit-inspection.ts",
+      "sha256": "1a96fd0db1da18507552851acf0787bc844dbc8f28dc03486cd51c8854dfa646",
+      "bytes": 2295,
+      "reason": "Preserve durable activity through awaited quit inspection and recheck ownership.",
+      "origin": {
+        "kind": "t7-cumulative-source-repair",
+        "selection": "provenance/t7-cumulative-repairs.json",
+        "originalSourceSha256": "d732d8706a6fe5eb993c4dfd90fdec7203889507b0b13b957cfebebd80cd16e2"
+      },
+      "previousRevision": {
+        "path": "core/apps/desktop-host/src/quit-inspection.ts",
+        "bytes": 1961,
+        "sha256": "d732d8706a6fe5eb993c4dfd90fdec7203889507b0b13b957cfebebd80cd16e2",
+        "origin": {
+          "kind": "upstream-git",
+          "repository": "deepseek-ai/deepseek-harness",
+          "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
+          "path": "apps/desktop-host/src/quit-inspection.ts"
+        }
+      }
+    },
+    {
+      "path": "core/packages/client/ui-chat/src/client/chat/MessageItem.tsx",
+      "sha256": "757c199986bb4c455a1e4a303a318b2fe617f2f407dd655d086a5748d4bc94c2",
+      "bytes": 18047,
+      "reason": "Restore R8.1 retry UI and R81 bounded inspect failure feedback.",
+      "origin": {
+        "kind": "t7-cumulative-source-repair",
+        "selection": "provenance/t7-cumulative-repairs.json",
+        "originalSourceSha256": "bf0650434f620d6ca476f558fa45b5a3311d3ceae7c456bf9e9ffa328ce751a7"
+      },
+      "previousRevision": {
+        "path": "core/packages/client/ui-chat/src/client/chat/MessageItem.tsx",
+        "bytes": 14948,
+        "sha256": "bf0650434f620d6ca476f558fa45b5a3311d3ceae7c456bf9e9ffa328ce751a7",
+        "origin": {
+          "kind": "t7-verified-t5-source-input",
+          "delivery": "T5-source-build-inputs-20261020T095959Z",
+          "path": "sources/historical-inputs/core/packages/client/ui-chat/src/client/chat/MessageItem.tsx",
+          "acceptance": "UNVERIFIED_HISTORICAL_INPUT"
+        }
+      }
+    },
+    {
+      "path": "core/packages/client/ui-chat/src/client/chat/register-node-renderers.ts",
+      "sha256": "27180db4dee0a21209389a638627c6fa1b71a0b106271502db0e7c6d5e1aef7c",
+      "bytes": 4920,
+      "reason": "Bind retries to the current session event source and unwrap RemoteResult.",
+      "origin": {
+        "kind": "t7-cumulative-source-repair",
+        "selection": "provenance/t7-cumulative-repairs.json",
+        "originalSourceSha256": "641d1215b345f1d794b6c49008bac50d582fc6c4bef64fffa5d87b7fa4c94679"
+      },
+      "previousRevision": {
+        "path": "core/packages/client/ui-chat/src/client/chat/register-node-renderers.ts",
+        "bytes": 4313,
+        "sha256": "641d1215b345f1d794b6c49008bac50d582fc6c4bef64fffa5d87b7fa4c94679",
+        "origin": {
+          "kind": "upstream-git",
+          "repository": "deepseek-ai/deepseek-harness",
+          "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
+          "path": "packages/client/ui-chat/src/client/chat/register-node-renderers.ts"
+        }
+      }
+    },
+    {
+      "path": "core/packages/client/ui-chat/src/client/locale.ts",
+      "sha256": "016a92bf0548ffe5b818559c8b66a093d83060f088a68047933182a7c0dcbdc3",
+      "bytes": 28872,
+      "reason": "Keep cumulative membership translations and add B84 retry inspection feedback.",
+      "origin": {
+        "kind": "t7-cumulative-source-repair",
+        "selection": "provenance/t7-cumulative-repairs.json",
+        "originalSourceSha256": "9ab6c15c9c0c483c9b55523c3774d9cafa746959b197e602231ecabaeadc99b3"
+      },
+      "previousRevision": {
+        "sha256": "57cf0bb864551f79da749c9c8384cca8f5c5edde6f4de34aed032dbdef497152",
+        "bytes": 28613,
+        "origin": {
+          "kind": "t7-b84-cumulative-source",
+          "selection": "provenance/client-source-closure.json",
+          "sourcePath": "core/packages/client/ui-chat/src/client/locale.ts",
+          "originalSourceSha256": "9ab6c15c9c0c483c9b55523c3774d9cafa746959b197e602231ecabaeadc99b3"
+        }
+      }
+    },
+    {
+      "path": "core/packages/client/ui-conversation/src/client/locales.ts",
+      "sha256": "459568961f121dfc83cde16114b156520fc49f01f5e24070a4cb5ac25d24f895",
+      "bytes": 34599,
+      "reason": "Restore fixed B84 Chinese hero text.",
+      "origin": {
+        "kind": "t7-cumulative-source-repair",
+        "selection": "provenance/t7-cumulative-repairs.json",
+        "originalSourceSha256": "a89d0ccc9ebe9b3284085ba8647f6d43ec4dce75a508c9e1c1540bf1532fe9de"
+      },
+      "previousRevision": {
+        "path": "core/packages/client/ui-conversation/src/client/locales.ts",
+        "bytes": 34587,
+        "sha256": "a89d0ccc9ebe9b3284085ba8647f6d43ec4dce75a508c9e1c1540bf1532fe9de",
+        "origin": {
+          "kind": "t7-verified-t5-source-input",
+          "delivery": "T5-source-build-inputs-20261020T095959Z",
+          "path": "sources/historical-inputs/core/packages/client/ui-conversation/src/client/locales.ts",
+          "acceptance": "UNVERIFIED_HISTORICAL_INPUT"
+        }
+      }
+    },
+    {
+      "path": "core/apps/desktop-host/src/startup-contract.ts",
+      "sha256": "f26d0a72f11443cc6fcb16d106b76d0c42a3ea1784fc232cb5fca5c92a051c09",
+      "bytes": 1089,
+      "reason": "Type-only contract for existing dynamic JS startup and native confirmation modules.",
+      "origin": {
+        "kind": "t7-cumulative-source-repair",
+        "selection": "provenance/t7-cumulative-repairs.json"
+      }
+    },
+    {
+      "path": "core/packages/mcp/mcp-resources/tests/fixtures/employee-app/input/guard/lib/index.d.ts",
+      "sha256": "a5d8eb371cf6e8dcca9efd59d1a21dff955faa6584ebfeca6337de3e16fd1970",
+      "bytes": 403,
+      "reason": "Type-only boundary for unchanged exact historical JavaScript fixtures.",
+      "origin": {
+        "kind": "t7-cumulative-source-repair",
+        "selection": "provenance/t7-cumulative-repairs.json"
+      }
+    },
+    {
+      "path": "core/packages/mcp/mcp-resources/tests/fixtures/employee-app/preset-tools.d.mts",
+      "sha256": "325b9da1c12029a2d3e5cb0c97f7f982fbe8fdfd07cbd43f7a6f3d0f88ffaf72",
+      "bytes": 294,
+      "reason": "Type-only boundary for unchanged exact historical JavaScript fixtures.",
+      "origin": {
+        "kind": "t7-cumulative-source-repair",
+        "selection": "provenance/t7-cumulative-repairs.json"
+      }
+    }
+  ],
+  "producer": "provenance/terminal-retry-producer.json",
+  "runtimeVerification": "PASS_COMPONENT_BEHAVIOR_NOT_INSTALLED_BUSINESS",
+  "installationVerified": false,
+  "verification": {
+    "path": "provenance/source-build-verification.json",
+    "sha256": "e8061b59dedb21ffbd66fa49c70b3d16be3fdc3dc7f8666e457c315842e3d521"
+  }
+}
