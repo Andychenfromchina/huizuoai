@@ -32,7 +32,7 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
-          import { appendFileSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
+          import { appendFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
           import { createHash } from 'node:crypto';
           import { execFileSync } from 'node:child_process';
           import { dirname, join, resolve } from 'node:path';
@@ -59,6 +59,337 @@ jobs:
           const titleBytes = readFileSync(join(media, 'video-ip-cover-packaging', title.installed_path));
           assert.equal(titleBytes.length, title.size, 'Bundled Noto font size mismatch');
           assert.equal(createHash('sha256').update(titleBytes).digest('hex'), title.sha256, 'Bundled Noto font SHA mismatch');
+          const policyAProbe = String.raw`#!/usr/bin/env python3
+          # coding: utf-8
+          """Bounded font evidence, not runtime admission. Reads only declared fonts or one exact CoreText lookup."""
+          import argparse, copy, ctypes, hashlib, importlib.util, io, json, platform, struct, subprocess, sys
+          from pathlib import Path
+          PINNED = {
+           "font_resources.py":"23426e3c54b2f5fc990df86eadc6b775b6c294e56e40d5ab77bcf8dafee6f2a6",
+           "render_subtitle_png.py":"37409e6e136d3657290723d0a8698c121a6e5793afef4b7165403a42490aafcb",
+           "video-ip-cover-packaging/assets/render_covers.py":"83131f4822f83d507f4be66fbb6f9d618913a39672ab77cbf0b67cc4e3e1be7c",
+           "video-ip-cover-packaging/references/default-cover-style.json":"0f3d7c1d5e841ad9b43924f3741832a501ec51719b2d93733c4e4ab3e5638f38",
+           "video-ip-cover-packaging/references/portable-dependencies.json":"8baea1de3e6f2f7ea1c19b9175c8480e1f1e950f03d4a9a34a44babe1682c875",
+          }
+          PYTHON_SHA="9dc2566e636d2045153fcd456a745c2d1318ce94a0b3c6a0bb26884abb25cf9c"
+          TARGETS=(("26.6.2","25G83","arm64"),("15.7.9","24G830","arm64"))
+          ORIGINAL="视频AI，。"
+          LONG="智能同事如何协作2026\n中文数字123，。！？Aa"
+          def sha(data):return hashlib.sha256(data).hexdigest()
+          def file_record(path):
+           data=path.read_bytes()
+           return {"path":str(path),"bytes":len(data),"sha256":sha(data)}
+          def error(exc):
+           return {"errorType":type(exc).__name__,"message":str(exc)[:512],
+                   **({"cause":{"errorType":type(exc.__cause__).__name__,"message":str(exc.__cause__)[:512]}} if exc.__cause__ else {})}
+          def load(name,path):
+           spec=importlib.util.spec_from_file_location(name,str(path))
+           module=importlib.util.module_from_spec(spec);sys.modules[name]=module;spec.loader.exec_module(module)
+           return module
+
+          def exact_coretext_urls(family,style):
+           """Mandatory exact family AND style descriptors. Never request download or enumerate all fonts."""
+           cf=ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+           ct=ctypes.CDLL("/System/Library/Frameworks/CoreText.framework/CoreText")
+           ptr,integer=ctypes.c_void_p,ctypes.c_long
+           def api(lib,name,result,args):
+            fn=getattr(lib,name);fn.restype=result;fn.argtypes=args;return fn
+           release=api(cf,"CFRelease",None,[ptr]);held=[]
+           def keep(v):
+            if not v:raise ValueError("CORETEXT_EXACT_QUERY_EMPTY")
+            held.append(v);return v
+           create_string=api(cf,"CFStringCreateWithCString",ptr,[ptr,ctypes.c_char_p,ctypes.c_uint32])
+           get_string=api(cf,"CFStringGetCString",ctypes.c_bool,[ptr,ptr,integer,ctypes.c_uint32])
+           def string(v):
+            b=ctypes.create_string_buffer(8192)
+            if not get_string(keep(v),b,len(b),0x08000100):raise ValueError("CORETEXT_STRING_UNAVAILABLE")
+            return b.value.decode("utf-8")
+           create_dict=api(cf,"CFDictionaryCreateMutable",ptr,[ptr,integer,ptr,ptr])
+           put=api(cf,"CFDictionarySetValue",None,[ptr,ptr,ptr])
+           create_set=api(cf,"CFSetCreate",ptr,[ptr,ptr,integer,ptr])
+           descriptor=api(ct,"CTFontDescriptorCreateWithAttributes",ptr,[ptr])
+           matching=api(ct,"CTFontDescriptorCreateMatchingFontDescriptors",ptr,[ptr,ptr])
+           count=api(cf,"CFArrayGetCount",integer,[ptr])
+           at=api(cf,"CFArrayGetValueAtIndex",ptr,[ptr,integer])
+           font_from=api(ct,"CTFontCreateWithFontDescriptor",ptr,[ptr,ctypes.c_double,ptr])
+           copy_family=api(ct,"CTFontCopyFamilyName",ptr,[ptr])
+           copy_name=api(ct,"CTFontCopyName",ptr,[ptr,ptr])
+           copy_postscript=api(ct,"CTFontCopyPostScriptName",ptr,[ptr])
+           attribute=api(ct,"CTFontDescriptorCopyAttribute",ptr,[ptr,ptr])
+           url_path=api(cf,"CFURLCopyFileSystemPath",ptr,[ptr,ctypes.c_int])
+           family_key=ptr.in_dll(ct,"kCTFontFamilyNameAttribute")
+           style_key=ptr.in_dll(ct,"kCTFontStyleNameAttribute")
+           style_name_key=ptr.in_dll(ct,"kCTFontStyleNameKey")
+           url_key=ptr.in_dll(ct,"kCTFontURLAttribute")
+           try:
+            attrs=keep(create_dict(None,2,None,None))
+            put(attrs,family_key,keep(create_string(None,family.encode(),0x08000100)))
+            put(attrs,style_key,keep(create_string(None,style.encode(),0x08000100)))
+            keys=(ptr*2)(family_key.value,style_key.value)
+            mandatory=keep(create_set(None,keys,2,None))
+            descriptors=keep(matching(keep(descriptor(attrs)),mandatory))
+            n=count(descriptors)
+            if not 1<=n<=16:raise ValueError("CORETEXT_EXACT_QUERY_COUNT")
+            rows=[]
+            for i in range(n):
+             desc=at(descriptors,i);font=keep(font_from(desc,32,None))
+             actual=(string(copy_family(font)),string(copy_name(font,style_name_key)))
+             if actual!=(family,style):raise ValueError("CORETEXT_EXACT_QUERY_IDENTITY_MISMATCH")
+             url=keep(attribute(desc,url_key))
+             path=Path(string(url_path(url,0)))
+             if not path.is_absolute():raise ValueError("CORETEXT_NONLOCAL_FONT_URL")
+             rows.append({"path":str(path),"family":actual[0],"style":actual[1],"postScriptName":string(copy_postscript(font))})
+            return rows
+           finally:
+            for value in reversed(held):release(value)
+
+          def main():
+           parser=argparse.ArgumentParser(allow_abbrev=False)
+           parser.add_argument("--media-root",required=True)
+           parser.add_argument("--dependency-media-root",help="Local source-only observation with an existing exact dependency bundle; omit on CI.")
+           parser.add_argument("--output-dir",required=True)
+           args=parser.parse_args()
+           media=Path(args.media_root).resolve(strict=True)
+           dep=Path(args.dependency_media_root).resolve(strict=True) if args.dependency_media_root else media
+           out=Path(args.output_dir).absolute()
+           if out.exists():raise ValueError("OUTPUT_ALREADY_EXISTS")
+           if out.parent.resolve(strict=True)!=out.parent:raise ValueError("OUTPUT_PARENT_ALIAS")
+           if sys.version_info[:2]!=(3,9) or not sys.flags.isolated or not sys.dont_write_bytecode:raise ValueError("PINNED_PYTHON_I_B_REQUIRED")
+           expected_python=(dep.parent/"dsh-asr-runtime-darwin-arm64/python/bin/python3.9").resolve(strict=True)
+           python=Path(sys.executable).resolve(strict=True)
+           if python!=expected_python or sha(python.read_bytes())!=PYTHON_SHA:raise ValueError("PYTHON_BINDING_MISMATCH")
+           module_pins=[]
+           for name,expected in PINNED.items():
+            rec=file_record(media/name)
+            if rec["sha256"]!=expected:raise ValueError("PROBE_INPUT_CHANGED: "+name)
+            module_pins.append(rec)
+           sys.path.insert(0,str(media));sys.path.insert(0,str(dep/"vendor"))
+           import PIL
+           from PIL import Image,ImageDraw,ImageFont
+           if PIL.__version__!="11.3.0" or Path(PIL.__file__).resolve().parent!=(dep/"vendor/PIL").resolve():raise ValueError("PILLOW_BINDING_MISMATCH")
+           fonts=load("font_resources",media/"font_resources.py")
+           version=subprocess.check_output(["/usr/bin/sw_vers","-productVersion"],text=True,timeout=5).strip()
+           build=subprocess.check_output(["/usr/bin/sw_vers","-buildVersion"],text=True,timeout=5).strip()
+           host=(version,build,platform.machine())
+           result={"schemaVersion":1,"kind":"FONT_OBSERVATION_ONLY_NOT_RUNTIME_ALLOWLIST","system":{"productVersion":version,"buildVersion":build,"arch":host[2]},
+            "tupleState":"TARGET_PENDING_REVIEW" if host in TARGETS else "UNKNOWN",
+            "sourceBoundary":"CURRENT_SOURCE_WITH_EXISTING_PINNED_DEPENDENCIES" if dep!=media else "SINGLE_BUILD_RESOURCES",
+            "inputs":{"python":file_record(python),"pillow":{"version":PIL.__version__,"package":str(Path(PIL.__file__).resolve()),
+              "imageFont":file_record(dep/"vendor/PIL/ImageFont.py"),"native":file_record(dep/"vendor/PIL/_imagingft.cpython-39-darwin.so")},
+              "source":module_pins},"fonts":[],"visuals":[],"runtimeApproval":False}
+           profile=json.loads((media/"video-ip-cover-packaging/references/default-cover-style.json").read_text())
+           requests=[{"fontId":name,**fonts.PINGFANG} for name in ("classic-subtitle","pingfang-sc-semibold")]
+           for role,font_id in (("title","classic-cover-title"),("subtitle","classic-cover-subtitle")):
+            p=profile["fonts"][role];path=Path(p["path"])
+            if not path.is_absolute():path=(dep/"video-ip-cover-packaging/references"/path).resolve(strict=True)
+            requests.append({"fontId":font_id,"path":str(path),"sha256":p["sha256"],"faceIndex":p["index"],"family":p["family_style"][0],"style":p["family_style"][1]})
+           texts={"originalRequest":ORIGINAL,"originalGlyphSample":fonts.GLYPH_SAMPLE,"layoutText":LONG+"先完成一个真实任务"}
+           cache={};face_data={}
+           for request in requests:
+            row={"fontId":request["fontId"],"declared":request,"observationState":"UNAVAILABLE","stages":[]}
+            result["fonts"].append(row)
+            try:
+             p=Path(request["path"])
+             if request["family"]=="PingFang SC" and not p.exists():
+              if "nativeLookup" not in cache:cache["nativeLookup"]=exact_coretext_urls(request["family"],request["style"])
+              row["nativeLookup"]=cache["nativeLookup"]
+              candidates={entry["path"] for entry in row["nativeLookup"]}
+              if len(candidates)!=1:raise ValueError("CORETEXT_EXACT_FONT_PATH_AMBIGUOUS")
+              p=Path(next(iter(candidates)))
+             key=str(p.resolve(strict=True))
+             if key not in cache:
+              resolved,data=fonts.font_bytes(p);cache[key]=(resolved,data)
+             resolved,data=cache[key]
+             count=struct.unpack(">I",data[8:12])[0] if data[:4]==b"ttcf" and len(data)>=12 else 1
+             if not 1<=count<=256:raise ValueError("FONT_FACE_COUNT_INVALID")
+             row["read"]={"path":str(resolved),"bytes":len(data),"sha256":sha(data),"faceCount":count,"evidence":"Same read bytes feed hash, Pillow and existing CoreText checker."}
+             row["originalShaMatches"]=sha(data)==request["sha256"]
+             row["stages"].append({"stage":"FONT_SHA256","state":"MATCH" if row["originalShaMatches"] else "MISMATCH"})
+             try:
+              declared=ImageFont.truetype(io.BytesIO(data),size=32,index=request["faceIndex"])
+              row["declaredFace"]={"index":request["faceIndex"],"familyStyle":list(declared.getname()),"matches":declared.getname()==(request["family"],request["style"])}
+             except (OSError,ValueError) as exc:row["declaredFace"]={"index":request["faceIndex"],**error(exc)}
+             if row["declaredFace"].get("matches"):
+              indexes=[request["faceIndex"]]
+             else:
+              indexes=[i for i in range(count) if ImageFont.truetype(io.BytesIO(data),size=32,index=i).getname()==(request["family"],request["style"])]
+             row["exactMatchingFaceIndexes"]=indexes
+             if len(indexes)!=1:raise ValueError("EXACT_FONT_FACE_NOT_UNIQUE")
+             index=indexes[0];face=ImageFont.truetype(io.BytesIO(data),size=32,index=index)
+             row["observedFace"]={"faceIndex":index,"family":face.getname()[0],"style":face.getname()[1]}
+             row["glyphs"]={}
+             for name,text in texts.items():
+              try:
+               missing=fonts.missing_glyphs(data,index,request["family"],request["style"],text)
+               row["glyphs"][name]={"text":text,"state":"MISSING" if missing else "SUPPORTED","missingCodepoints":["U+%04X"%ord(c) for c in missing]}
+              except (OSError,ValueError,TypeError) as exc:row["glyphs"][name]={"text":text,"state":"UNAVAILABLE",**error(exc)}
+             row["observationState"]="SUPPORTED" if all(x["state"]=="SUPPORTED" for x in row["glyphs"].values()) else "GLYPH_CHECK_FAILED"
+             row["originalBindingState"]="SUPPORTED" if row["observationState"]=="SUPPORTED" and row["originalShaMatches"] and index==request["faceIndex"] else "UNAVAILABLE"
+             if row["observationState"]=="SUPPORTED":face_data[request["fontId"]]=(face,{**request,"path":str(resolved),"sha256":sha(data),"faceIndex":index})
+            except (OSError,ValueError,TypeError,KeyError,struct.error) as exc:row["failure"]=error(exc)
+           out.mkdir()
+           if host in TARGETS:
+            # The existing renderers consume the observed in-memory faces only in this diagnostic.
+            # These refs are never persisted into a runtime manifest, Host task or preference.
+            renderer=load("t4_cover_observation",media/"video-ip-cover-packaging/assets/render_covers.py")
+            subtitle=load("t4_subtitle_observation",media/"render_subtitle_png.py")
+            background=io.BytesIO();Image.new("RGB",(1440,1920),(80,96,112)).save(background,format="PNG");background=background.getvalue()
+            title_style={"fontId":"classic-cover-title","sizeMode":"classic-fit","fontSizePx":128,"color":"#FFFFFF","stroke":{"enabled":True,"color":"#121212","widthPx":5},"align":"center","x":.5,"y":.44,"maxLines":1,"lineSpacingPx":0}
+            sub_style={**copy.deepcopy(title_style),"fontId":"classic-cover-subtitle","fontSizePx":64,"color":"#F2C650","stroke":{"enabled":True,"color":"#121212","widthPx":3},"enabled":True,"positionMode":"after-title","gapEm":1.25,"y":.6}
+            style={"canvas":{"width":1080,"height":1440},"title":title_style,"subtitle":sub_style,"background":{"fit":"cover","cropPolicy":"classic","zoom":1,"focusX":.5,"focusY":.5,"autoBrightness":True,"brightness":1,"gradient":{"enabled":True,"start":.5,"strength":165}},"titleAnchor":"classic-reference","textMaxWidth":.97,"safeInset":0,"overflow":"warn"}
+            for name,text in (("short","视频AI，。"),("long-multiline",LONG)):
+             row={"name":"cover-"+name,"text":text,"style":copy.deepcopy(style),"state":"NOT_RENDERED"}
+             result["visuals"].append(row)
+             try:
+              for alias in ("classic-cover-title","classic-cover-subtitle"):
+               if alias not in face_data:raise ValueError("FONT_OBSERVATION_NOT_SUPPORTED: "+alias)
+              renderer.load_font=lambda size,bold=True,art=False:face_data["classic-cover-title" if art else "classic-cover-subtitle"][0].font_variant(size=size)
+              path=out/(row["name"]+".png")
+              row["measurement"]=renderer.render_configured(io.BytesIO(background),text,"先完成一个真实任务",str(path),1080,1440,style,require_quality=True)
+              row.update(state="RENDERED_PENDING_VISUAL_REVIEW",output=file_record(path))
+             except (OSError,ValueError,KeyError) as exc:row["failure"]=error(exc)
+            for name,text in (("short",ORIGINAL),("long-multiline",LONG)):
+             # Exact current formal 9:16 classicStyle geometry; no saved settings are read or changed.
+             style={"enabled":True,"referenceCanvas":{"width":1080,"height":1920},"fontId":"classic-subtitle","fontSizePx":90,"color":"#FFFFFF","stroke":{"enabled":True,"color":"#121212","widthPx":30},"x":.5,"y":.8,"align":"center","maxLines":1,"maxCharsPerLine":12,"lineSpacingPx":0,"safeLeft":.04,"safeRight":.04,"overflow":"fit-font"}
+             row={"name":"subtitle-"+name,"text":text,"style":style,"state":"NOT_RENDERED"};result["visuals"].append(row)
+             try:
+              face,ref=face_data["classic-subtitle"];path=out/(row["name"]+".png")
+              row["measurement"]=subtitle.render_subtitle_png(text,1080,1920,path,settings=style,fonts=[ref],_verified_font=face)
+              row.update(state="RENDERED_PENDING_VISUAL_REVIEW",output=file_record(path))
+             except (OSError,ValueError,KeyError) as exc:row["failure"]=error(exc)
+           else:result["visualsReason"]="UNKNOWN_OS_TUPLE_NO_SUPPORT_CLAIM"
+           result["status"]="OBSERVATIONS_COMPLETE_NOT_RUNTIME_APPROVED"
+           with (out/"FONT-PROBE.json").open("x",encoding="utf8") as stream:json.dump(result,stream,ensure_ascii=False,indent=2);stream.write("\n")
+           print(json.dumps(result,ensure_ascii=False))
+           return 0
+          if __name__=="__main__":
+           try:raise SystemExit(main())
+           except Exception as exc:
+            print(json.dumps({"schemaVersion":1,"kind":"FONT_OBSERVATION_ONLY_NOT_RUNTIME_ALLOWLIST","status":"PROBE_SETUP_FAILED","failure":error(exc)},ensure_ascii=False))
+            raise SystemExit(2)
+
+          `;
+          // Observation only: the exact T4 probe cannot approve fonts or replace the original gate.
+          let probeProblem = null;
+          let probeArtifact = null;
+          const probeExecution = {
+            kind: 'FONT_OBSERVATION_ONLY_NOT_RUNTIME_ALLOWLIST', buildId: receipt.buildId,
+            probeSha256: 'e5f23859eec63cefbec3e2bffc3142f560971d080809181e64a45399de200409',
+            exitCode: null, runtimeApproval: false, validationErrors: [], retainedFiles: []
+          };
+          try {
+            const probeBytes = Buffer.from(policyAProbe, 'utf8');
+            assert.equal(probeBytes.length, 14710);
+            assert.equal(createHash('sha256').update(probeBytes).digest('hex'), probeExecution.probeSha256);
+            const probeRoot = mkdtempSync(join(realpathSync(process.env.RUNNER_TEMP), 'r68-font-observation-'));
+            const probePath = join(probeRoot, 'font-probe-r1.py');
+            const probeOutput = join(probeRoot, 'observations');
+            probeArtifact = join(probeRoot, 'artifact');
+            mkdirSync(probeArtifact);
+            appendFileSync(process.env.GITHUB_OUTPUT, 'font-probe-artifact=' + probeArtifact + '\n');
+            writeFileSync(probePath, probeBytes, { flag: 'wx', mode: 0o600 });
+            // Verify exact source/runtime bytes before any new Python process imports them.
+            const boundInputs = [
+              [python, spec.size, '9dc2566e636d2045153fcd456a745c2d1318ce94a0b3c6a0bb26884abb25cf9c'],
+              [join(media, "font_resources.py"), 12588, '23426e3c54b2f5fc990df86eadc6b775b6c294e56e40d5ab77bcf8dafee6f2a6'],
+              [join(media, "render_subtitle_png.py"), 90756, '37409e6e136d3657290723d0a8698c121a6e5793afef4b7165403a42490aafcb'],
+              [join(media, "video-ip-cover-packaging/assets/render_covers.py"), 25555, '83131f4822f83d507f4be66fbb6f9d618913a39672ab77cbf0b67cc4e3e1be7c'],
+              [join(media, "video-ip-cover-packaging/references/default-cover-style.json"), 2148, '0f3d7c1d5e841ad9b43924f3741832a501ec51719b2d93733c4e4ab3e5638f38'],
+              [join(media, "video-ip-cover-packaging/references/portable-dependencies.json"), 5353, '8baea1de3e6f2f7ea1c19b9175c8480e1f1e950f03d4a9a34a44babe1682c875'],
+              [join(media, 'vendor/PIL/ImageFont.py'), 64292, 'ad5426df3c274c56751d2a7839e0394c72a34dece113c1ccae73a11f39aa7c43'],
+              [join(media, 'vendor/PIL/_imagingft.cpython-39-darwin.so'), 116400, 'e273a4dccf677c36d65326c1a222918b618074fcbfbb44b19f3e72dbb29e6817']
+            ];
+            probeExecution.boundInputs = [];
+            for (const [path, bytes, sha256] of boundInputs) {
+              const data = readFileSync(path);
+              const observed = { path: realpathSync(path), bytes: data.length, sha256: createHash('sha256').update(data).digest('hex') };
+              probeExecution.boundInputs.push(observed);
+              assert.equal(observed.bytes, bytes, 'FONT_PROBE_INPUT_SIZE_CHANGED');
+              assert.equal(observed.sha256, sha256, 'FONT_PROBE_INPUT_SHA_CHANGED');
+            }
+            const runtimeCheck = String.raw`import hashlib,json,sys
+          from pathlib import Path
+          media=Path(sys.argv[1]).resolve(strict=True)
+          sys.path.insert(0,str(media/'vendor'))
+          import PIL
+          from PIL import ImageFont
+          def pin(path):
+           p=Path(path).resolve(strict=True);b=p.read_bytes()
+           return dict(path=str(p),bytes=len(b),sha256=hashlib.sha256(b).hexdigest())
+          print(json.dumps(dict(python=pin(sys.executable),pythonVersion=list(sys.version_info[:2]),isolated=bool(sys.flags.isolated),noBytecode=sys.dont_write_bytecode,pillowVersion=PIL.__version__,pillowPackage=str(Path(PIL.__file__).resolve()),imageFont=pin(ImageFont.__file__),native=pin(ImageFont.core.__file__))))
+          `;
+            const loaded = JSON.parse(execFileSync(python, ['-I', '-B', '-c', runtimeCheck, media],
+              { encoding: 'utf8', timeout: 30000, maxBuffer: 64 * 1024,
+                env: { PATH: '/usr/bin:/bin:/usr/sbin:/sbin', LANG: 'en_US.UTF-8' } }));
+            probeExecution.loadedRuntime = loaded;
+            assert.deepEqual(loaded.pythonVersion, [3, 9]);
+            assert.equal(loaded.isolated, true);
+            assert.equal(loaded.noBytecode, true);
+            assert.equal(loaded.pillowVersion, '11.3.0');
+            assert.equal(loaded.pillowPackage, realpathSync(join(media, 'vendor/PIL/__init__.py')));
+            for (const [actual, expected] of [[loaded.python, 0], [loaded.imageFont, 6], [loaded.native, 7]])
+              assert.deepEqual(actual, probeExecution.boundInputs[expected], 'FONT_PROBE_ACTUAL_LOADED_RUNTIME_CHANGED');
+            let stdout;
+            try {
+              stdout = execFileSync(python, ['-I', '-B', probePath, '--media-root', media, '--output-dir', probeOutput],
+                { encoding: 'utf8', timeout: 90000, maxBuffer: 2 * 1024 * 1024,
+                  env: { PATH: '/usr/bin:/bin:/usr/sbin:/sbin', LANG: 'en_US.UTF-8' } });
+              probeExecution.exitCode = 0;
+            } catch (error) {
+              probeExecution.exitCode = error.status ?? null;
+              probeExecution.processFailure = diagnosticError(error);
+              stdout = error.stdout?.toString('utf8') || '';
+            }
+            const observation = JSON.parse(stdout);
+            assert.equal(observation.kind, 'FONT_OBSERVATION_ONLY_NOT_RUNTIME_ALLOWLIST');
+            writeFileSync(join(probeArtifact, 'FONT-PROBE.json'), JSON.stringify(observation, null, 2) + '\n', { flag: 'wx' });
+            probeExecution.retainedFiles.push('FONT-PROBE.json');
+            console.log(JSON.stringify({ fontPolicyAObservation: observation }));
+            assert.equal(probeExecution.exitCode, 0, 'FONT_PROBE_SETUP_OR_PROCESS_FAILED');
+            assert.equal(observation.status, 'OBSERVATIONS_COMPLETE_NOT_RUNTIME_APPROVED');
+            assert.equal(observation.runtimeApproval, false);
+            assert.equal(observation.sourceBoundary, 'SINGLE_BUILD_RESOURCES');
+            assert.equal(observation.tupleState, 'TARGET_PENDING_REVIEW', 'UNKNOWN_OS_TUPLE_NOT_ACCEPTED');
+            const tuple = observation.system;
+            assert([['26.6.2', '25G83', 'arm64'], ['15.7.9', '24G830', 'arm64']].some(
+              ([version, build, arch]) => tuple.productVersion === version && tuple.buildVersion === build && tuple.arch === arch),
+              'UNKNOWN_OS_TUPLE_NOT_ACCEPTED');
+            assert.equal(observation.inputs.python.sha256, '9dc2566e636d2045153fcd456a745c2d1318ce94a0b3c6a0bb26884abb25cf9c');
+            assert.equal(observation.inputs.pillow.version, '11.3.0');
+            assert.equal(observation.inputs.pillow.imageFont.sha256, 'ad5426df3c274c56751d2a7839e0394c72a34dece113c1ccae73a11f39aa7c43');
+            assert.equal(observation.inputs.pillow.native.sha256, 'e273a4dccf677c36d65326c1a222918b618074fcbfbb44b19f3e72dbb29e6817');
+            const names = ['cover-short', 'cover-long-multiline', 'subtitle-short', 'subtitle-long-multiline'];
+            for (const name of names) {
+              const visual = observation.visuals.find(row => row.name === name);
+              if (!visual?.output) continue; // A recorded original renderer failure is evidence, not a fabricated PNG.
+              try {
+                const filename = name + '.png';
+                const source = join(probeOutput, filename);
+                assert.equal(visual.output.path, source);
+                const metadata = lstatSync(source);
+                assert(metadata.isFile() && metadata.nlink === 1 && metadata.size <= 16 * 1024 * 1024,
+                  'FONT_PROBE_PNG_NOT_BOUNDED_REGULAR_FILE');
+                const png = readFileSync(source);
+                assert(png.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')), 'FONT_PROBE_PNG_SIGNATURE');
+                assert.equal(png.length, visual.output.bytes);
+                assert.equal(createHash('sha256').update(png).digest('hex'), visual.output.sha256);
+                writeFileSync(join(probeArtifact, filename), png, { flag: 'wx' });
+                probeExecution.retainedFiles.push(filename);
+              } catch (error) {
+                probeExecution.validationErrors.push({ file: name, ...diagnosticError(error) });
+              }
+            }
+          } catch (error) {
+            probeExecution.validationErrors.push(diagnosticError(error));
+          }
+          try {
+            if (probeArtifact) writeFileSync(join(probeArtifact, 'PROBE-EXECUTION.json'),
+              JSON.stringify(probeExecution, null, 2) + '\n', { flag: 'wx' });
+          } catch (error) {
+            probeExecution.validationErrors.push(diagnosticError(error));
+          }
+          if (probeExecution.validationErrors.length) probeProblem = probeExecution.validationErrors;
+          console.log(JSON.stringify({ fontPolicyAProbeExecution: probeExecution }));
           const font = manifest.dependencies.find(row => row.id === 'subtitle_font');
           const request = { fonts: [{ fontId: 'ci-r67-t4', path: font.path, sha256: font.sha256,
             faceIndex: font.index, family: font.family_style[0], style: font.family_style[1] }], text: '视频AI，。' };
@@ -135,6 +466,7 @@ jobs:
             assert.equal(row.glyphCheck, 'SUPPORTED', `FONT_GLYPH_CHECK_FAILED: ${JSON.stringify(row)}`);
             assert.deepEqual(row.missingGlyphs, [], `FONT_MISSING_GLYPHS: ${id}`);
           }
+          assert.equal(probeProblem, null, 'FONT_OBSERVATION_EVIDENCE_INVALID');
           console.log(JSON.stringify({ python, pythonSha256: spec.sha256, font: checked, buildId: receipt.buildId }));
           appendFileSync(process.env.GITHUB_OUTPUT, `path=${dirname(python)}:${process.env.PATH}\nvendor=${join(media, 'vendor')}\nfont-root=${media}\n`);
           NODE
@@ -150,3 +482,19 @@ jobs:
       - name: Syntax, secrets, and developer-home dependencies
         if: ${{ !cancelled() }}
         run: node tools/repository-check.mjs --syntax
+      - name: Retain bounded font observation JSON and fixed sample PNGs (not approval)
+        if: ${{ !cancelled() && steps.test-runtime.outputs.font-probe-artifact != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r68-font-observation-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ steps.test-runtime.outputs.font-probe-artifact }}/FONT-PROBE.json
+            ${{ steps.test-runtime.outputs.font-probe-artifact }}/PROBE-EXECUTION.json
+            ${{ steps.test-runtime.outputs.font-probe-artifact }}/cover-short.png
+            ${{ steps.test-runtime.outputs.font-probe-artifact }}/cover-long-multiline.png
+            ${{ steps.test-runtime.outputs.font-probe-artifact }}/subtitle-short.png
+            ${{ steps.test-runtime.outputs.font-probe-artifact }}/subtitle-long-multiline.png
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: false
+          include-hidden-files: false
