@@ -61,9 +61,9 @@ jobs:
             [python, spec.size, '9dc2566e636d2045153fcd456a745c2d1318ce94a0b3c6a0bb26884abb25cf9c'],
             [join(media, "font_resources.py"), 14046, '6238cdcd2f9ebb891db3420b615b59021d8bdbde6247819b3acdafe6147e6854'],
             [join(media, "render_subtitle_png.py"), 101798, '3b6f3347665cf84f489def4cb1a2ddfcc94855831fdd7c11af774a973ae8cd6e'],
-            [join(media, "video-ip-cover-packaging/assets/render_covers.py"), 27293, 'e6b994097a51e6f4f4874ab398ada825322a224efd23818916108ce6c2abbc3a'],
-            [join(media, "video-ip-cover-packaging/references/default-cover-style.json"), 2536, 'd72a9dd9e936fae2a0961752a73dcc9a11506e2ffafe81e394b47267216e3213'],
-            [join(media, "video-ip-cover-packaging/references/portable-dependencies.json"), 6611, '1b168c31cffc5b84a361f1c843c02d1d53aa0b152aad8af77cdf4c8e9246447d'],
+            [join(media, "video-ip-cover-packaging/assets/render_covers.py"), 27650, '6449255925ac68440ebb0951b64445014636ed5b2617cccca8f6718cb1eb973b'],
+            [join(media, "video-ip-cover-packaging/references/default-cover-style.json"), 2536, 'fafc4355c26909ab39ecf7dcc8bf4ac4cc94ce0d0d79045de61569b31e114568'],
+            [join(media, "video-ip-cover-packaging/references/portable-dependencies.json"), 6611, '07ad2b7c3b3bde02e06ae529e5eb22bdc59b7133d0c304d18c58cc3cc50e5a4b'],
             [join(media, 'vendor/PIL/ImageFont.py'), 64292, 'ad5426df3c274c56751d2a7839e0394c72a34dece113c1ccae73a11f39aa7c43'],
             [join(media, 'vendor/PIL/_imagingft.cpython-39-darwin.so'), 116400, 'e273a4dccf677c36d65326c1a222918b618074fcbfbb44b19f3e72dbb29e6817']
           ];

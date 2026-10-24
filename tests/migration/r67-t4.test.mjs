@@ -1133,3 +1133,105 @@ with patch.object(renderer,'_ink_bbox',timed_ink_bbox):
  else:raise AssertionError('unfittable title admitted')
 stage('complete')
 `,true));
+
+// Independent pixel oracle: the pre-optimization measurement with the unchanged
+// original draw_outlined alias, using the exact verified bundled font bytes.
+const outlinedInkPixelReference=String.raw`
+from PIL import Image, ImageDraw
+
+def reference_ink_bbox(text, font, radius):
+ box=font.getbbox(text)
+ padding=radius+4
+ width,height=max(1,box[2]-box[0]+padding*2),max(1,box[3]-box[1]+padding*2)
+ if width*height>16777216 or max(width,height)>32768:
+  raise ValueError('TEXT_MASK_RESOURCE_LIMIT')
+ mask=Image.new('L',(width,height),0)
+ offset=(padding-box[0],padding-box[1])
+ renderer._draw_ink_outlined(ImageDraw.Draw(mask),offset,text,font,255,255,radius)
+ visible=mask.getbbox()
+ if visible is None:
+  return None
+ if min(visible[:2])==0 or visible[2]==width or visible[3]==height:
+  raise ValueError('TEXT_MASK_CLIPPED')
+ return (visible[0]-offset[0],visible[1]-offset[1],visible[2]-offset[0],visible[3]-offset[1])
+
+def ink_outcome(fn, text, font, radius):
+ try:return ('bbox',fn(text,font,radius))
+ except ValueError as exc:return ('error',str(exc))
+`;
+
+test('T4 ink bounds equal original outlined pixels for bundled faces and resource limits',()=>bundledFontProbe(bundledLayoutSetup+outlinedInkPixelReference+String.raw`
+renderer,*_=wrapper.configured_renderer('视频AI，。','先完成一个真实任务',style,refs)
+samples=[('视频AI，。！？',32,5),(' jÁgyp（中） ',19,3),('A\u0301j\u0327',24,1),
+ ('\u0301Aj',24,3),('，。！？',9,0),('一',1,5),('一',4,3),('一',10,5),
+ ('一',24,15),('',32,5),('   ',32,5)]
+seen=set();compared=0
+for ref in refs:
+ identity=(ref['sha256'],ref['faceIndex'])
+ if identity in seen:continue
+ seen.add(identity)
+ base=fonts.verified_font(ref['path'],ref['sha256'],ref['faceIndex'],ref['family'],ref['style'],32)
+ for text,size,radius in samples:
+  font=base.font_variant(size=size)
+  expected=ink_outcome(reference_ink_bbox,text,font,radius)
+  actual=ink_outcome(renderer._ink_bbox,text,font,radius)
+  assert actual==expected,(ref['fontId'],repr(text),size,radius,expected,actual)
+  if not text.strip():assert actual==('bbox',None),(text,actual)
+  elif size>1:assert actual[0]=='bbox' and actual[1] is not None,(text,actual)
+  compared+=1
+ for text,size in [('一'*1100,32),('国国国国',4096)]:
+  font=base.font_variant(size=size)
+  expected=ink_outcome(reference_ink_bbox,text,font,5)
+  assert expected==('error','TEXT_MASK_RESOURCE_LIMIT'),expected
+  assert ink_outcome(renderer._ink_bbox,text,font,5)==expected
+  compared+=1
+assert len(seen)==3,seen
+# The largest supported radius is deliberately checked once, with real pixels.
+font=base.font_variant(size=8)
+expected=ink_outcome(reference_ink_bbox,'一',font,128)
+assert expected[0]=='bbox' and expected[1] is not None,expected
+assert ink_outcome(renderer._ink_bbox,'一',font,128)==expected
+compared+=1
+print('T4_INK_REFERENCE '+json.dumps({'comparisons':compared,'uniqueFontFaces':len(seen),'equal':True}),file=sys.stderr,flush=True)
+`,true));
+
+test('T4 ink optimization preserves configured cover pixels and clipped-output rejection',()=>bundledFontProbe(bundledLayoutSetup+outlinedInkPixelReference+String.raw`
+settings=copy.deepcopy(style)
+settings['background']={'fit':'cover','cropPolicy':'classic','zoom':1,'focusX':.5,'focusY':.5,
+ 'autoBrightness':True,'brightness':1,'gradient':{'enabled':True,'start':.5,'strength':165}}
+with tempfile.TemporaryDirectory() as tmp:
+ tmp=Path(tmp);frame=tmp/'frame.png';Image.new('RGB',(1440,1920),(100,110,120)).save(frame)
+ for index,text in enumerate(['视频AI，。','智能同事如何协作2026\n中文数字123，。！？Aa']):
+  renderer,*_=wrapper.configured_renderer(text,'先完成一个真实任务',settings,refs)
+  expected_path=tmp/('original-'+str(index)+'.png');actual_path=tmp/('candidate-'+str(index)+'.png')
+  with patch.object(renderer,'_ink_bbox',reference_ink_bbox):
+   expected=renderer.render_configured(frame,text,'先完成一个真实任务',expected_path,1080,1440,settings,True)
+  actual=renderer.render_configured(frame,text,'先完成一个真实任务',actual_path,1080,1440,settings,True)
+  assert actual==expected,(expected,actual)
+  with Image.open(expected_path) as original,Image.open(actual_path) as candidate:
+   assert original.size==candidate.size==(1080,1440)
+   original_pixels=original.convert('RGBA').tobytes();candidate_pixels=candidate.convert('RGBA').tobytes()
+   assert candidate_pixels==original_pixels,('final pixels changed',index)
+  title_lines=[r['text'] for r in actual['text'] if r['role']=='title']
+  assert '\n'.join(title_lines)==text,title_lines
+  title_box,sub_box=[r['visibleBbox'] for r in actual['roles']]
+  title_size=next(r['fontSize'] for r in actual['text'] if r['role']=='title')
+  assert sub_box[1]-title_box[3]>=math.ceil(title_size*1.25),actual
+  print('T4_INK_RENDER_REFERENCE '+json.dumps({'case':index,'measurementsEqual':True,
+   'pixelsEqual':True,'rgbaSha256':hashlib.sha256(candidate_pixels).hexdigest()}),file=sys.stderr,flush=True)
+ # Place real outlined glyphs across a valid canvas edge; both implementations
+ # must reject before creating an output, rather than trim or move the title.
+ edge=copy.deepcopy(settings);edge['title'].update(sizeMode='manual',fontSizePx=32,x=0,align='right')
+ edge['subtitle']['enabled']=False
+ renderer,*_=wrapper.configured_renderer('国','',edge,refs)
+ errors=[]
+ for label,fn in [('original',reference_ink_bbox),('candidate',renderer._ink_bbox)]:
+  out=tmp/(label+'-must-not-exist.png')
+  with patch.object(renderer,'_ink_bbox',fn):
+   try:renderer.render_configured(frame,'国','',out,160,120,edge,True)
+   except ValueError as exc:errors.append(str(exc))
+   else:raise AssertionError('clipped glyph was accepted')
+  assert not out.exists(),out
+ assert errors[0]==errors[1] and errors[0].startswith('TEXT_OVERFLOW: title'),errors
+ print('T4_INK_EDGE_REFERENCE '+json.dumps({'error':errors[0],'noOutputs':True}),file=sys.stderr,flush=True)
+`,true));

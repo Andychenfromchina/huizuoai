@@ -223,11 +223,17 @@ def _ink_bbox(text, font, radius):
         raise ValueError("TEXT_MASK_RESOURCE_LIMIT")
     mask = Image.new("L", (width, height), 0)
     offset = (padding - box[0], padding - box[1])
-    _draw_ink_outlined(ImageDraw.Draw(mask), offset, text, font, 255, 255, radius)
+    ImageDraw.Draw(mask).text(offset, text, font=font, fill=255)
     visible = mask.getbbox()
     if visible is None:
         return None
-    if min(visible[:2]) == 0 or visible[2] == width or visible[3] == height:
+    # draw_outlined translates this same glyph by integer offsets. Its offset
+    # set reaches both +/-radius extremes on each axis, so the union's bbox
+    # is the real glyph bbox expanded by radius; final drawing stays unchanged.
+    if radius > 0:
+        visible = (visible[0] - radius, visible[1] - radius,
+                   visible[2] + radius, visible[3] + radius)
+    if min(visible[:2]) <= 0 or visible[2] >= width or visible[3] >= height:
         raise ValueError("TEXT_MASK_CLIPPED")
     return (visible[0] - offset[0], visible[1] - offset[1], visible[2] - offset[0], visible[3] - offset[1])
 
