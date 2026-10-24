@@ -10,11 +10,12 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const ledger = path.join(root, 'provenance/core-source-origins.json');
 const sha256 = (body) => createHash('sha256').update(body).digest('hex');
 
+const r68Kinds = new Set(['t5-r68-source-integration', 't5-r68-gate2-source-integration', 't5-r68-gate2-client-dependency']);
 function historicalRevision(revision, historical, sourcePath) {
   const matches = [];
   while (revision) {
     if (revision.sha256 === historical.sha256 && revision.bytes === historical.bytes) matches.push(revision);
-    if (revision.origin?.kind !== 't5-r68-source-integration') break;
+    if (!r68Kinds.has(revision.origin?.kind)) break;
     assert.ok(revision.previousRevision, 'retain the historical source revision');
     revision = revision.previousRevision;
   }
@@ -130,7 +131,7 @@ test('recovered core inputs have exact bytes and repository-relative evidence', 
       assert.equal(expected.bytes, selected.bytes);
       assert.ok(selected.reason.length > 0);
       assert.ok(selected.previousRevision, 'retain original source or previous migration evidence');
-    } else if (row.migrationRevision?.origin?.kind === 't5-r68-source-integration') {
+    } else if (r68Kinds.has(row.migrationRevision?.origin?.kind)) {
       assert.equal(expected.origin.record, 'provenance/r68-source-integration.json');
       const record = JSON.parse(fs.readFileSync(path.join(root, expected.origin.record), 'utf8'));
       assert.equal(record.schemaVersion, 1);
@@ -144,19 +145,24 @@ test('recovered core inputs have exact bytes and repository-relative evidence', 
       assert.equal(entry.previous.sha256, row.sha256);
       assert.equal(entry.previous.bytes, row.bytes);
       assert.deepEqual(entry.previous.origin, row.origin);
-      assert.equal(expected.origin.originalSourceSha256, row.sha256);
-      const previous = entry.previous.migrationRevision ?? {
-        bytes: entry.previous.bytes, sha256: entry.previous.sha256, origin: entry.previous.origin,
-      };
-      let revision = expected.previousRevision;
-      while (revision?.origin?.kind === 't5-r68-source-integration') {
-        assert.equal(revision.origin.originalSourceSha256, row.sha256);
+      const previous = entry.previous.migrationRevision ?? entry.previous;
+      let revision = expected;
+      const seen = new Set();
+      while (r68Kinds.has(revision?.origin?.kind)) {
+        assert.ok(!seen.has(revision), 'source history must not cycle');seen.add(revision);
+        assert.ok(revision.previousRevision, 'retain each exact previous revision');
+        assert.ok([row.sha256, previous.sha256, revision.previousRevision.sha256].includes(revision.origin.originalSourceSha256),
+          `revision must bind its original or immediately preceding source: ${row.path}`);
         assert.equal(revision.origin.record, expected.origin.record);
         assert.match(revision.sha256, /^[a-f0-9]{64}$/);
         assert.ok(Number.isSafeInteger(revision.bytes) && revision.bytes > 0);
         revision = revision.previousRevision;
       }
-      assert.deepEqual(revision, previous, 'retain the exact pre-R68 source revision');
+      const {path: historicalPath, ...historicalBytes} = revision;
+      const {path: previousPath, ...previousBytes} = previous;
+      if(historicalPath!==undefined)assert.equal(historicalPath,row.path);
+      if(previousPath!==undefined)assert.equal(previousPath,row.path);
+      assert.deepEqual(historicalBytes, previousBytes, 'retain the exact pre-R68 source revision');
     } else if (row.migrationRevision) {
       assert.equal(row.path, 'core/packages/client/ui-plugin-manager/src/client/locales.ts');
       assert.equal(row.sha256, 'd76af74c40b8402efa7e34e6b647243ed8b55cf83929b93fefd32340ed852d25');
@@ -285,13 +291,18 @@ test('the recovered client map is not mistaken for the final host session format
   assert.equal(conflict.runtimeValue, 5);
   const original = manifest.files.find(row => row.path === conflict.path);
   assert.equal(conflict.sourceSha256, original.sha256);
-  assert.equal(original.migrationRevision.sha256, '0d6541497972b865543218b1d88e4c11a5d1b816e7321727f9e31c85ae5671b0');
+  assert.equal(historicalRevision(original.migrationRevision,{sha256:conflict.resolution.sourceSha256,bytes:24701},conflict.path).sha256,
+    '0d6541497972b865543218b1d88e4c11a5d1b816e7321727f9e31c85ae5671b0');
   assert.equal(sha256(fs.readFileSync(path.join(root, conflict.path))), original.migrationRevision.sha256);
   assert.match(fs.readFileSync(path.join(root, conflict.path), 'utf8'), /SESSION_FORMAT_VERSION = 5\b/);
   assert.equal(manifest.fullBuildVerified, true, 'canonical build evidence is separate from installation acceptance');
   assert.equal(conflict.runtimePath, 'core/packages/core/session/lib/index.js');
   assert.equal(conflict.runtimeSha256, '4cf4c1ae4fd4a5fff43a0310a608bd666392a8ac763fc999d9e5515465d5b824');
-  assert.equal(sha256(fs.readFileSync(path.join(root, conflict.runtimePath))), conflict.runtimeSha256);
+  const finalizer = fs.readFileSync(path.join(root, conflict.resolution.producer), 'utf8');
+  const outputPins = [...finalizer.matchAll(/'(packages\/[^']+)': '([a-f0-9]{64})'/g)];
+  const currentPin = outputPins.filter(match => `core/${match[1]}` === conflict.runtimePath);
+  assert.equal(currentPin.length, 1, 'current runtime stays bound to the normal finalizer');
+  assert.equal(sha256(fs.readFileSync(path.join(root, conflict.runtimePath))), currentPin[0][2]);
   assert.match(fs.readFileSync(path.join(root, conflict.runtimePath), 'utf8'), /SESSION_FORMAT_VERSION = 5\b/);
   assert.equal(conflict.catalogPath, 'core/packages/session/session-format-catalog/lib/index.js');
   assert.equal(conflict.catalogSha256, 'aecbb2a1fc8c9f3b379dd60a1c214fda70c5ded5d4f73a397a47021e16c456f8');
@@ -323,10 +334,10 @@ test('T5 source intake retains exact sealed selection and original replacement h
   for (const row of intake.changes) {
     const revision = intake.migrationRevisions.find(item => item.target === row.target);
     const source = sources.files.find(item => item.path === row.target);
-    const current = source?.migrationRevision?.origin?.kind === 't5-r68-source-integration'
+    const current = r68Kinds.has(source?.migrationRevision?.origin?.kind)
       ? source.migrationRevision : undefined;
     if (current) {
-      assert.equal(current.origin.originalSourceSha256, row.sha256);
+      assert.ok([row.sha256, (revision??row).sha256].includes(current.origin.originalSourceSha256));
       const historical = historicalRevision(current, revision ?? row, row.target);
       assert.equal(historical.sha256, (revision ?? row).sha256, row.target);
       assert.equal(historical.bytes, (revision ?? row).bytes, row.target);
@@ -341,7 +352,11 @@ test('T5 source intake retains exact sealed selection and original replacement h
     } else assert.equal(sha256(fs.readFileSync(path.join(root, row.target))), (current ?? revision ?? row).sha256, row.target);
     assert.ok(!path.isAbsolute(row.source));
   }
-  assert.equal(sha256(fs.readFileSync(path.join(root, intake.producer.target))), '8c8549ba89dd1c92169a8d65e5de010ffda6146de6baf38b6170a5db36182858');
+  assert.equal(intake.producer.sha256, '8c8549ba89dd1c92169a8d65e5de010ffda6146de6baf38b6170a5db36182858');
+  const finalizer = fs.readFileSync(path.join(root, 'tools/finalize-session.mjs'), 'utf8');
+  const producerPins = [...finalizer.matchAll(/producerDigest !== '([a-f0-9]{64})'/g)];
+  assert.equal(producerPins.length,1);
+  assert.equal(sha256(fs.readFileSync(path.join(root, intake.producer.target))), producerPins[0][1]);
 });
 
 

@@ -58,8 +58,14 @@ test('context-only suggestions stay unapplied under selected coverage',()=>{
  assert.deepEqual(compileDialoguePlan(p,context,words,ranges),[]);
 });
 test('both public render entry schemas advertise and accept the same explicit coverage',()=>{
- const schemas=[TOOL_DEFS.produce_video.parameters.properties.selectionPlan.properties.dialogue,
-  videoSettingsRenderParameters.properties.request.properties.selectionPlan.properties.dialogue];
+ const schemas=[TOOL_DEFS.produce_video.parameters.properties.selectionPlan,
+  videoSettingsRenderParameters.properties.request.properties.selectionPlan].map(plan=>{
+   const branches=plan.oneOf??[plan];
+   const speech=branches.filter(branch=>branch.properties.dialogue);
+   assert.equal(speech.length,1,'exactly one speech branch carries dialogue coverage');
+   if(plan.oneOf)assert.ok(branches.some(branch=>branch.properties.basis?.const==='VISUAL_FRAMES'&&!branch.properties.dialogue));
+   return speech[0].properties.dialogue;
+  });
  for(const schema of schemas){
   assert.deepEqual(validate(schema,selected()),[]);
   assert.notEqual(validate(schema,{...selected(),coverage:'partial'}).length,0);
@@ -70,7 +76,7 @@ test('both public render entry schemas advertise and accept the same explicit co
 test('the durable selection ledger accepts compiled selected coverage and retains its original binding',()=>{
  const content={wav:{sha256:context.wavSha256}};
  const record={task:context.task,operationId:context.operationId,currentAttemptId:'attempt-1',
-  attempts:[{result:{status:'TRANSCRIBED_NOT_QC',processSettled:true,emptyResult:false,content}}],
+  attempts:[{attemptId:'attempt-1',result:{status:'TRANSCRIBED_NOT_QC',processSettled:true,emptyResult:false,content}}],
   selection:{request:{selectionGoal:'保留指定片段',dialogueReview:true},selected:{source:{sha256:context.sourceSha256},ingest:{clock:{durationSeconds:6}}}}};
  const plan={attemptId:'attempt-1',transcriptSha256:digest(content),reason:'保留已核对片段',ranges,dialogue:selected()};
  plan.dialogue.corrections=[correction(4)];

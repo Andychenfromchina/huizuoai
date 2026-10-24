@@ -26,7 +26,7 @@ test('portable renderer record binds shipped source rather than an external chec
   const base = new URL('video-ip-cover-packaging/', skill);
   const manifest = JSON.parse(readFileSync(new URL('references/portable-dependencies.json', base)));
   const renderer = manifest.dependencies.find(item => item.id === 'canonical_renderer');
-  assert.equal(renderer.source, 'historical:dachen-pipeline/scripts/render_covers.py');
+  assert.equal(renderer.source, 'R67 classic-fit outlined text bounds; previous renderer lineage retained in source history');
   assert.equal(renderer.included, true);
   assert.equal(createHash('sha256').update(readFileSync(new URL(renderer.installed_path, base))).digest('hex'), renderer.sha256);
   assert.equal(manifest.automatic_font_fallback, false);

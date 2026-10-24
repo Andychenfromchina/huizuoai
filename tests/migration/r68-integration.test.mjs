@@ -521,7 +521,7 @@ test('shared runtime: durable status rejects mismatched, ambiguous and malformed
 test('shared runtime: unknown durable outcome remains unknown and preserves prior output and failures',()=>{
  const f=originalGenerationStatusRecord();f.rec.ark[f.jobPath].video='/original/source.mp4';
  f.status={...f.status,phase:'SUBMISSION_UNCERTAIN',providerOutcome:'UNKNOWN',taskIdKnown:false,code:'OUTCOME_UNKNOWN'};
- const pipelines=structuredClone(f.rec.pipelines);f.fold();
+ const pipelines=structuredClone(f.rec.pipelines);f.fold(f.status);
  assert.equal(f.rec.ark[f.jobPath].state,'SUBMISSION_UNCERTAIN');assert.equal(f.rec.ark[f.jobPath].video,'/original/source.mp4');
  assert.equal(f.rec.ark[f.jobPath].providerOutcome,'UNKNOWN');assert.equal(f.rec.ark[f.jobPath].providerBill,'UNKNOWN');
  assert.deepEqual(f.rec.pipelines,pipelines);assert.deepEqual(f.rec.writes,[]);

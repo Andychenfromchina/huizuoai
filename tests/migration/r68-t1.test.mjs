@@ -107,7 +107,7 @@ test('R68: failures in another family cannot be erased by unrelated progress',()
  assert.equal(g.check('s','publish',{}),null);
 });
 
-import * as taskRecord from '../../app/agent-host/lib/task-record.mjs';
+
 const originalTask={sessionId:'s',taskId:'t'};
 const preparation=(count=1)=>({task:originalTask,operationId:'op',attemptId:'a'+count,status:'FAILED',processSettled:true,canRetry:true,
  recovery:{action:'retryInference'},attempts:Array.from({length:count},(_,i)=>({attemptId:'a'+(i+1),operationId:'op',status:'FAILED',processSettled:true}))});
@@ -178,6 +178,7 @@ registerHooks({resolve(specifier,context,next){
  if(specifier==='@deepseek-ai/dsh-atomic-write')return {url:new URL('../../core/packages/util/atomic-write/lib/index.js',import.meta.url).href,shortCircuit:true};
  return next(specifier,context);
 }});
+const taskRecord = await import('../../app/agent-host/lib/task-record.mjs');
 async function nativeHost(t,{tamper=false}={}) {
  const {loadHost,createWorld,createHost,SESSION,OWNER}=await import('./helpers/pipeline-fake-host.mjs');
  const {sessionHandle}=await import('../../app/agent-host/lib/telemetry.mjs');

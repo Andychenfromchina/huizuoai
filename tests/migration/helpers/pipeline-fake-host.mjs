@@ -70,8 +70,11 @@ export function stepTools(world) {
     if (world.engine.dropNextOffset) return { operationId: request.operationId, attemptId: 'attempt-' + request.operationId.split('-').pop(), task: request.task, transcriptSha256: sha('t:' + request.source.path), offset, segments: [] };
     return { operationId: request.operationId, attemptId: 'attempt-' + request.operationId.split('-').pop(), task: request.task, transcriptSha256: sha('t:' + request.source.path),
       offset, nextOffset: offset + 1 < pages ? offset + 1 : null, segments: [{ start: offset, end: offset + 1, text: request.source.path.split('/').pop() + ' 段' + offset }] }; };
-  const selection = (request, offset = 0) => ({ operationId: request.operationId, attemptId: 'attempt-1', task: request.task, request: { ...request, selectionGoal: undefined },
-    transcriptSha256: 'f'.repeat(64), offset, nextOffset: offset + 1 < world.pages ? offset + 1 : null, segments: [{ start: offset, end: offset + 1, text: '段' + offset }] });
+  const selection = (request, offset = 0) => {
+    const {selectionGoal, ...originalRequest}=request;
+    return { operationId: request.operationId, attemptId: 'attempt-1', task: request.task, request: originalRequest,
+      transcriptSha256: 'f'.repeat(64), offset, nextOffset: offset + 1 < world.pages ? offset + 1 : null, segments: [{ start: offset, end: offset + 1, text: '段' + offset }] };
+  };
   return {
     video_settings(args) {
       const r = args.request ?? {};

@@ -4939,7 +4939,7 @@
     "final": "bbf3aca36533489637717f40054bf5a3844f7907d9ec9672e40d061a17e185e3"
   },
   "gate2PreviousDelta": {
-    "path": "/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/root-local-install-r335-r1/r68-priority-execution-r384/t5/r67-feedback-r1/shared-runtime-candidate-r1/gate2-normal-producer-r1/video-wire-successor-r1/before/provenance/video-wire-delta.json",
+    "path": "t5/r67-feedback-r1/shared-runtime-candidate-r1/gate2-normal-producer-r1/video-wire-successor-r1/before/provenance/video-wire-delta.json",
     "sha256": "5caf022cd02a297aeef781a0a9209ac2c8c1ef06c8c7ebb9d9bb0cc863394afd"
   },
   "gate2Rebase": {

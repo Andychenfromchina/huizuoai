@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import vm from 'node:vm';
 import { createHash } from 'node:crypto';
@@ -354,8 +354,11 @@ if(!process.argv.includes('--list')) test('T5 shared compiler agrees on original
 // Real local font verification and the emitted Engine consumer; no App/profile,
 // media command, provider request, font copying or persistent settings mutation.
 const FONT_COMPAT_ID='noto-sans-cjk-sc-bold';
+// Match fontCompatibilityRead's explicit assembled-root choice, independently of catalog output.
+const FONT_COMPAT_ROOT=realpathSync(process.env.HUIZUO_FONT_CATALOG_RESOURCE_ROOT
+ || resolve(source,'app/input/packages/dsh-local-media-drawing'));
 const FONT_COMPAT_PIN={
- path:resolve(source,'app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Bold.otf'),
+ path:resolve(FONT_COMPAT_ROOT,'video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Bold.otf'),
  sha256:'b5f0d1a190a7f9b43c310a8850630af12553df32c4c050543f9059732d9b4c0a',
  faceIndex:0,family:'Noto Sans CJK SC',style:'Bold',
 };
@@ -948,7 +951,7 @@ else:raise AssertionError('private display silently ignored without subtitle tar
 r.pop('subtitleDisplay');settings.validate_request(r)
 `));
 
-function bundledFontProbe(body) {
+function bundledFontProbe(body, diagnostics=false) {
  const candidate=process.env.T4_BUNDLE_SOURCE || source;
  const code=String.raw`
 import importlib.util,sys,json,hashlib,copy
@@ -959,7 +962,9 @@ spec=importlib.util.spec_from_file_location('fonts_under_test',media/'font_resou
 fonts=importlib.util.module_from_spec(spec);spec.loader.exec_module(fonts)
 `;
  const result=spawnSync('python3',['-B','-c',code+'\n'+body,candidate],{encoding:'utf8',env:{...process.env,PYTHONDONTWRITEBYTECODE:'1'},timeout:30000,maxBuffer:1024*1024});
- assert.equal(result.status,0,result.error?.message||result.stderr||result.stdout);
+ if(diagnostics && result.status===0 && result.stderr) process.stderr.write(result.stderr);
+ // A spawn timeout must retain already-flushed stage evidence, not hide it behind error.message.
+ assert.equal(result.status,0,[result.error?.message,result.stderr,result.stdout].filter(Boolean).join('\n'));
 }
 test('T4 bundled fonts defaults use package Noto faces without system font reads',()=>bundledFontProbe(String.raw`
 refs=fonts.default_fonts()
@@ -1091,13 +1096,40 @@ with tempfile.TemporaryDirectory() as tmp:
  assert not out.exists()
 `));
 
-test('T4 bundled layout classic subtitle reports preserved lines and oversized titles fail after bounded fitting',()=>bundledFontProbe(bundledLayoutSetup+String.raw`
+test('T4 bundled layout classic subtitle reports preserved lines and oversized titles fail after bounded fitting',()=>bundledFontProbe(String.raw`
+import time
+layout_started=time.perf_counter()
+layout_cpu_started=time.process_time()
+def stage(name, **details):
+ print('T4_LAYOUT_STAGE '+json.dumps({'stage':name,
+  'wallMs':round((time.perf_counter()-layout_started)*1000,3),
+  'cpuMs':round((time.process_time()-layout_cpu_started)*1000,3),**details}),file=sys.stderr,flush=True)
+stage('setup.start',python=sys.executable,sourceRoot=str(root))
+`+bundledLayoutSetup+String.raw`
+stage('setup.end')
+stage('subtitle.start')
 with tempfile.TemporaryDirectory() as tmp:
  m=subtitle.render_subtitle_png('你好\nHello',1080,1920,Path(tmp)/'classic.png',settings=subtitle.CLASSIC,fonts=refs)
  assert m['lines']==['你好','Hello'],m
+stage('subtitle.end')
 text='一'*3000
+stage('cover.configure.start',characters=len(text))
 renderer,*_=wrapper.configured_renderer(text,'先完成一个真实任务',style,refs)
-try:renderer.measure_configured(text,'先完成一个真实任务',1080,1440,style,True)
-except ValueError as e:assert str(e)=='TEXT_CANNOT_FIT: title',e
-else:raise AssertionError('unfittable title admitted')
-`));
+stage('cover.configure.end')
+# Observe the real ink function; preserve arguments, result and exceptions.
+original_ink_bbox=renderer._ink_bbox
+def timed_ink_bbox(text,font,radius):
+ stage('cover.ink.start',characters=len(text),fontSize=font.size,radius=radius)
+ try:
+  return original_ink_bbox(text,font,radius)
+ finally:
+  stage('cover.ink.end',fontSize=font.size)
+with patch.object(renderer,'_ink_bbox',timed_ink_bbox):
+ stage('cover.measure.start')
+ try:renderer.measure_configured(text,'先完成一个真实任务',1080,1440,style,True)
+ except ValueError as e:
+  stage('cover.measure.rejected',code=str(e))
+  assert str(e)=='TEXT_CANNOT_FIT: title',e
+ else:raise AssertionError('unfittable title admitted')
+stage('complete')
+`,true));

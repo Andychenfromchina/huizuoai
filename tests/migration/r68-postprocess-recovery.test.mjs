@@ -210,11 +210,12 @@ test('prepareSelectionFrames binds the same quiescent visual attempt and never r
   await control.assertCurrent();assert.deepEqual(input.selection,f.record.selection);
   const evidence={clockId:f.record.selection.selected.ingest.clock.id,coverRequirements:{title:true,subtitle:true,frame:true},frames};
   f.record.attempts[0].frameEvidence=evidence;
+  await control.assertFrameCommit(structuredClone(f.record));
   return structuredClone(evidence);
  };
  const result=await f.engine.preparationAction({action:'prepareSelectionFrames',task:f.record.task,operationId:f.record.operationId,
   expectedAttemptId:f.record.currentAttemptId,timestamps:[1]},f.id,undefined,f.controller.signal);
- assert.equal(result.action,'prepareSelectionFrames');assert.equal(result.selectionFrames.speechEvidence,'UNKNOWN');
+ assert.equal(result.action,'selectionFramesPrepared');assert.equal(result.selectionFrames.speechEvidence,'UNKNOWN');
  assert.equal(result.selectionFrames.coordinateSystem,'WORKING_SOURCE_SECONDS');
  assert.equal(result.selectionFrames.operationId,f.record.operationId);assert.deepEqual(result.selectionFrames.frames,frames);
  assert.equal(Object.hasOwn(result.selectionFrames,'transcriptSha256'),false);

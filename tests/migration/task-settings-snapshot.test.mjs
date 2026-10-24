@@ -166,7 +166,7 @@ async function framePersistenceFixture(t) {
     clockId:begun.selection.selected.ingest.clock.id,requestedSeconds:frame.requestedSeconds,
     observedFrameIndex:frame.observedFrameIndex,observedSeconds:frame.observedSeconds,png:frame.png});
   const evidence={clockId:begun.selection.selected.ingest.clock.id,coverRequirements:{title:true,subtitle:true,frame:true},frames:[frame]};
-  return {service,begun,evidence,identity,caller,revoke(){active=false;},
+  return {service,bindings,begun,evidence,identity,caller,revoke(){active=false;},
     update:(value,extra={},signal)=>service.asrPreparation({action:'update',...identity,attemptId:begun.currentAttemptId,frameEvidence:value,...extra},caller,signal),
     read:()=>service.asrPreparation({action:'read',...identity},caller)};
 }
@@ -253,6 +253,12 @@ test('old preparations without a plan retain an independent unchanged input clon
 
 async function derivedReservationFixture(t,{speech=true}={}) {
   const f=await framePersistenceFixture(t),{join}=await import('node:path');
+  // This original reservation fixture has no bound execution/human source.
+  // Model the App reader's legacy null result without asserting display authority.
+  f.bindings.readTaskDisplayInputs=async(input,captured,options)=>{
+    assert.deepEqual(input.targets,[]);assert.deepEqual(input.task,f.identity.task);
+    await options.assertCurrent();return null;
+  };
   const record=structuredClone(f.begun),base=derivedSelectionFixture({speech});
   record.selection.selected.editing=structuredClone(base.record.selection.selected.editing);
   record.selection.selected.styles=structuredClone(base.record.selection.selected.styles);

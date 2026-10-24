@@ -8,7 +8,8 @@ const source=readFileSync(root+'/core/packages/settings/video-settings/src/engin
 const start=source.indexOf('    if (request.sourcePlan && !selected.composition) {');
 const end=source.indexOf('    await checkIngestAccess()',start);
 assert.ok(start>0&&end>start);
-const validationStart=source.indexOf('export function validateCoverIntent('),validationEnd=source.indexOf('\nfunction verifyCoverMeasurement(',validationStart);
+const validationStart=source.indexOf('export function validateCoverIntent('),validationEnd=source.indexOf('\nfunction verifySubtitleDisplay(',validationStart);
+assert.ok(validationStart >= 0 && validationEnd > validationStart);
 const globals={clone:structuredClone,canonicalJson:JSON.stringify,fail:code=>{throw Error(code)},
  finiteRange:(v,a,b)=>typeof v==='number'&&Number.isFinite(v)&&v>=a&&v<=b,
  getStyle:()=>({subtitle:{enabled:true}})};

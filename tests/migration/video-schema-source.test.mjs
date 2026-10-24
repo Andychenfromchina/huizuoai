@@ -6,8 +6,13 @@ import * as schema from '../../core/packages/settings/video-settings/lib/types/t
 
 const referencePath = new URL('../../core/packages/settings/video-settings/src/tool-schema.js', import.meta.url);
 const referenceSource = readFileSync(referencePath, 'utf8');
-assert.equal(createHash('sha256').update(referenceSource).digest('hex'),
-  'b077b0fedf7b255720e8dc18c6539b2342024c679c4e5e2fad8888a410d49bba');
+const authored = JSON.parse(readFileSync(new URL('../../provenance/authored-video-inputs.json', import.meta.url)));
+const schemaRows=authored.files.filter(row=>row.source==='core/packages/settings/video-settings/src/tool-schema.js');
+assert.equal(schemaRows.length,1);
+const schemaRow=schemaRows[0];
+assert.equal(schemaRow.previousRevision.sha256, 'b077b0fedf7b255720e8dc18c6539b2342024c679c4e5e2fad8888a410d49bba');
+assert.equal(Buffer.byteLength(referenceSource),schemaRow.bytes);
+assert.equal(createHash('sha256').update(referenceSource).digest('hex'),schemaRow.sha256);
 // Only schema definitions are evaluated; the frozen JS reference imports this constant.
 const types = new URL('../../core/packages/settings/video-settings/src/types.ts', import.meta.url).href;
 assert.equal(referenceSource.split('"./types.js"').length, 2);

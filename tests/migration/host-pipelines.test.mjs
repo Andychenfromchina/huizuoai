@@ -156,7 +156,7 @@ async function nativeResumeFixture(t,{mode='native',fullHost=false,recover=false
   assert.notEqual(mod.index.apply(agent.ctx,pipelineConfig).pipelines,'off');
  }else mod.pipelines.registerPipelines({ctx:agent.ctx,records:f.h.records,sidOf:()=>handle,
   config:{...pipelineConfig,preset:{resultLimit:20000,loopLimit:3,stepBudget:60,effortRouting:{plan:'max',relay:'low'}}}});
- const signal=lifetime.signal,args=generation?{characters:['大陈'],prompt:'fixture',duration_seconds:5}:{source:'/materials/a.mp4',title:'fixture',subtitles:false};
+ const signal=lifetime.signal,args=generation?{characters:['大陈'],prompt:'fixture',duration_seconds:5}:{source:'/materials/a.mp4',title:'fixture',coverSubtitle:'原素材副标题',coverFrameSeconds:0,subtitles:false};
  const execute=(overrides={})=>ctx.tools.execute({name:generation?'seedance_generate':'produce_video',arguments:args,callId:'native-original',agent,signal,...overrides});
  const source=()=>({header:agent.session.header,human:readArkTaskSource({agent},createArkSessionAuthority(ctx,'/ws')),ownerKey:Object.values(f.h.readRecord().taskRuns)[0].ownerKey,sessionHandle:handle});
  const src=readFileSync(new URL('../../app/video-settings.mjs',import.meta.url),'utf8'),start=src.indexOf('  function resumeOriginalRuns('),end=src.indexOf('  async function taskControlAccess(',start);
@@ -497,7 +497,7 @@ test('R68 automatic original verification ends at five minutes without changing 
 async function controlledHost(t) {
  let control;
  const {w,h}=setupHost(t,'剪辑此素材，先不发布');
- await h.produce({source:'/materials/a.mp4',title:'fixture',subtitles:false});
+ await h.produce({source:'/materials/a.mp4',title:'fixture',coverSubtitle:'原素材副标题',coverFrameSeconds:0,subtitles:false});
  const base=h.services.get('videoSettingsBindings');
  h.services.set('videoSettingsBindings',{...base,registerTaskControl(value){control=value;return()=>{control=null;};}});
  const execute=h.ctx.tools.execute;let entered,finish;
@@ -693,7 +693,7 @@ test('R68 native P01 only-edit overrides publishing defaults before dispatch',as
 });
 test('R68 native P19 quoted title is data and does not cancel explicit publishing',async t=>{
  const {h}=setupHost(t,'标题用《不发布的三种误区》，把素材甲剪好发到抖音。');
- await h.produce({source:'/materials/a.mp4',title:'不发布的三种误区',subtitles:false,platforms:['douyin']});
+ await h.produce({source:'/materials/a.mp4',title:'不发布的三种误区',coverSubtitle:'原素材副标题',coverFrameSeconds:0,subtitles:false,platforms:['douyin']});
  const p=Object.values(h.readRecord().pipelines).find(p=>p.kind==='produce');
  assert.deepEqual(p.data.publicationPlan.platforms,['douyin']);assert.equal(h.hostCalls('platform_publish_direct').length,1);
 });
@@ -711,7 +711,7 @@ test('R68 E publish flow saves its exact original run link before any publicatio
   }
   return execute(input);
  };
- await h.produce({source:'/materials/a.mp4',title:'fixture',subtitles:false,platforms:['douyin']});
+ await h.produce({source:'/materials/a.mp4',title:'fixture',coverSubtitle:'原素材副标题',coverFrameSeconds:0,subtitles:false,platforms:['douyin']});
  assert.equal(checked,true);const report=(await h.call('task_status')).taskReport;
  assert.equal(report.run.id,Object.values(h.readRecord().taskRuns)[0].id);
  assert.equal(report.run.plan.items.filter(p=>p.kind==='publish').length,1);
@@ -1000,12 +1000,12 @@ test('R68 retry receipt consumers keep own call result authority and ordinary Ho
 
 // R67 feedback: real Host/ToolRuntime consumers with the existing controlled step services.
 // Candidate tests are prepared before the source candidate; execution requires ROOT adoption authority.
-test('R67 cover-title rejection is durable and reaches ordinary Host telemetry, guard and report',async t=>{
+test('R67 cover-only title rejection is durable and reaches ordinary Host telemetry, guard and report',async t=>{
  const {readFileSync,readdirSync}=await import('node:fs');
  const oldTelemetry=process.env.HUIZUO_TELEMETRY;delete process.env.HUIZUO_TELEMETRY;
  t.after(()=>{if(oldTelemetry===undefined)delete process.env.HUIZUO_TELEMETRY;else process.env.HUIZUO_TELEMETRY=oldTelemetry;});
  const f=await nativeResumeFixture(t,{fullHost:true,telemetryEnabled:true});
- const args={source:'/materials/a.mp4',selectionGoal:'依据当前素材选段',subtitles:true};
+ const args={source:'/materials/a.mp4',coverOnly:true,subtitles:false};
  const observed=[];f.agent.ctx.on('tools/result',(exec,result)=>{
   if(exec.name==='produce_video'&&exec.parent===undefined)observed.push({callId:exec.callId,result});
  });
@@ -1099,9 +1099,9 @@ test('R67 ordinary Host keeps selection pagination and correctable input open',a
  assert.notEqual(completed.ok,false);assert.equal(f.w.published??0,0);
 });
 
-test('R67 missing or blank cover titles stop before hash without substituting a title',async t=>{
+test('R67 missing or blank cover-only titles stop before hash without substituting a title',async t=>{
  for(const title of [undefined,'','  '])await t.test(String(title),async t=>{
-  const {h}=setupHost(t),args={source:'/materials/a.mp4',...(title===undefined?{}:{title})};
+  const {h}=setupHost(t),args={source:'/materials/a.mp4',coverOnly:true,...(title===undefined?{}:{title})};
   const result=await h.call('produce_video',args);assert.equal(result.ok,false);assert.equal(result.error.code,'COVER_TITLE_REQUIRED');
   const p=h.readRecord().pipelines[result.pipeline];assert.equal(p.status,'NEEDS_ATTENTION');assert.deepEqual(p.data.args,{...args,platforms:[],publicationModes:{},outputDirectory:'/chosen-output'});
   assert.equal(p.steps.some(s=>['hash','render'].includes(s.stage)),false);assert.equal(p.data.title,undefined);
@@ -1134,7 +1134,7 @@ test('R67 a rejected journal save cannot claim a durable cover-title failure rec
   if(Object.values(rec.pipelines??{}).some(p=>p.data.lastError?.code==='COVER_TITLE_REQUIRED')){rejected=true;return false;}
   return save(sid,rec);
  };
- const result=await h.call('produce_video',{source:'/materials/a.mp4'});
+ const result=await h.call('produce_video',{source:'/materials/a.mp4',coverOnly:true});
  assert.equal(rejected,true);assert.equal(result.error.code,'TASK_RECORD_UNAVAILABLE');assert.equal(result.pipeline,undefined);
  const persisted=Object.values(h.readRecord().pipelines)[0];assert.notEqual(persisted.data.lastError?.code,'COVER_TITLE_REQUIRED');
  assert.equal(h.hostCalls('baishang_local_exec').length,0);assert.equal(h.hostCalls('video_settings_render').length,0);
@@ -1166,7 +1166,7 @@ test('R67 journal save failure reaches ordinary native Host normalization teleme
   if(oldTelemetry===undefined)delete process.env.HUIZUO_TELEMETRY;else process.env.HUIZUO_TELEMETRY=oldTelemetry;});
  const f=await nativeResumeFixture(t,{fullHost:true,telemetryEnabled:true});
  recordFile=f.h.userData+'/agent-host/task-records/'+sessionHandle(SESSION)+'.json';
- const args={source:'/materials/a.mp4',selectionGoal:'依据当前素材选段',subtitles:true},observed=[];
+ const args={source:'/materials/a.mp4',coverOnly:true,subtitles:false},observed=[];
  f.agent.ctx.on('tools/result',(exec,result)=>{
   if(exec.name==='produce_video'&&exec.parent===undefined)observed.push({callId:exec.callId,result});
  });

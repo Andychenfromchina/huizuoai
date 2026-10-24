@@ -7,12 +7,13 @@ import {createHash} from 'node:crypto';
 import vm from 'node:vm';
 import { registerHooks } from 'node:module';
 import { createLoopGuard } from '../../app/agent-host/lib/loop-guard.mjs';
-import { taskProgressFacts, markTaskStopped } from '../../app/agent-host/lib/task-record.mjs';
 registerHooks({resolve(specifier,context,next){
  if(specifier==='@baishang-ai/dsh-media-runtime-darwin-arm64')return {url:new URL('../../app/input/packages/dsh-media-runtime-darwin-arm64/index.mjs',import.meta.url).href,shortCircuit:true};
  if(specifier==='@deepseek-ai/dsh-atomic-write')return {url:new URL('../../core/packages/util/atomic-write/lib/index.js',import.meta.url).href,shortCircuit:true};
  return next(specifier,context);
 }});
+const { taskProgressFacts, markTaskStopped } = await import('../../app/agent-host/lib/task-record.mjs');
+
 const {createArkSessionAuthority,readArkTaskSource}=await import('../../app/input/packages/dsh-ark-generation/lib/tools.js');
 const {taskExecutionFor,sha256:settingsHash}=await import('../../app/agent-host/lib/task-settings.mjs');
 

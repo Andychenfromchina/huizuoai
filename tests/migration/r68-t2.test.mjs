@@ -5,12 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire, registerHooks } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { emptyRecord, taskExecutionReport, captureTaskRun, taskRunReport, createTaskRecords, markTaskStopped } from '../../app/agent-host/lib/task-record.mjs';
 // Match the existing source-test loader; use the normal built atomic-write implementation.
 registerHooks({resolve(specifier, context, next) {
  if(specifier==='@deepseek-ai/dsh-atomic-write')return {url:new URL('../../core/packages/util/atomic-write/lib/index.js',import.meta.url).href,shortCircuit:true};
  return next(specifier,context);
 }});
+const { emptyRecord, taskExecutionReport, captureTaskRun, taskRunReport, createTaskRecords, markTaskStopped } = await import('../../app/agent-host/lib/task-record.mjs');
+
 const { buildTaskSettingsSnapshot, taskExecutionFor, sha256 } = await import('../../app/agent-host/lib/task-settings.mjs');
 const root=new URL('../../',import.meta.url);
 const clientPath=new URL('app/input/packages/dsh-delivery-results/lib/client.js',root);
