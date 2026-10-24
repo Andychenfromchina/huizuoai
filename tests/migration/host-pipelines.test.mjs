@@ -102,7 +102,7 @@ test('UR06 saved-step entry uses the original pipeline and aborts when source ch
  await f.control.resume(f.selected,f.options);
  assert.equal(f.retries(),before);assert.deepEqual(Object.keys(f.h.readRecord().pipelines),ids);
 });
-async function nativeResumeFixture(t,{mode='native',fullHost=false,recover=false,generation=false}={}) {
+async function nativeResumeFixture(t,{mode='native',fullHost=false,recover=false,generation=false,telemetryEnabled=false,interruptRender=true}={}) {
  const {createRequire}=await import('node:module'),{readFileSync}=await import('node:fs'),{default:vm}=await import('node:vm');
  const requireCore=createRequire(new URL('../../core/packages/core/tools/lib/index.js',import.meta.url));
  const {Context,symbols}=await import(requireCore.resolve('@deepseek-ai/cordis'));
@@ -130,7 +130,7 @@ async function nativeResumeFixture(t,{mode='native',fullHost=false,recover=false
   output:{schema:{},render:(_a,v)=>[{type:'text',text:JSON.stringify(v)}]},
   async execute(args,exec){
    if(block&&name==='video_settings'&&(!generation||f.w.postprocessPrepared>0)){entered();await new Promise(r=>{release=r;});exec.signal.throwIfAborted();}
-   if(!generation&&name==='video_settings_render'&&rendered++===0){originalRequest=structuredClone(args.request);throw Object.assign(Error('fixture interrupted render'),{code:'RENDER_TIMEOUT'});}
+   if(!generation&&interruptRender&&name==='video_settings_render'&&rendered++===0){originalRequest=structuredClone(args.request);throw Object.assign(Error('fixture interrupted render'),{code:'RENDER_TIMEOUT'});}
    if(recover&&name==='video_settings'&&args.request?.action==='readPreparation')return {ok:true,preparation:{
     task:originalRequest.task,operationId:originalRequest.operationId,attemptId:'attempt-'+(retries+1),status:'FAILED',processSettled:true,canRetry:true,
     recovery:{action:'retryInference'},attempts:Array.from({length:retries+1},(_,i)=>({attemptId:'attempt-'+(i+1),status:'FAILED',processSettled:true,operationId:originalRequest.operationId}))}};
@@ -148,7 +148,7 @@ async function nativeResumeFixture(t,{mode='native',fullHost=false,recover=false
    return result.value;
   }});
  agent.ctx.on('tools/execute',async(exec,next)=>{tokens.push(exec);return next();});
- const pipelineConfig={workspace:'/ws',userData:f.h.userData,telemetry:{enabled:false},resultLimit:20000,loopLimit:3,stepBudget:60,
+ const pipelineConfig={workspace:'/ws',userData:f.h.userData,telemetry:{enabled:telemetryEnabled},resultLimit:20000,loopLimit:3,stepBudget:60,
   effortRouting:{plan:'max',relay:'low'},readFile:()=> '{}',writeFile:async(path,text)=>{
    if(!generation)throw Error('unexpected write');(f.w.written??=[]).push({path,text});}};
  if(fullHost){
@@ -995,4 +995,224 @@ test('R68 retry receipt consumers keep own call result authority and ordinary Ho
   assert.equal(after.writes.filter(w=>w.kind==='render').length,accepted?1:0);
   assert.equal(f.renders.length,1);assert.equal(f.w.published??0,0);
  });
+});
+
+
+// R67 feedback: real Host/ToolRuntime consumers with the existing controlled step services.
+// Candidate tests are prepared before the source candidate; execution requires ROOT adoption authority.
+test('R67 cover-title rejection is durable and reaches ordinary Host telemetry, guard and report',async t=>{
+ const {readFileSync,readdirSync}=await import('node:fs');
+ const oldTelemetry=process.env.HUIZUO_TELEMETRY;delete process.env.HUIZUO_TELEMETRY;
+ t.after(()=>{if(oldTelemetry===undefined)delete process.env.HUIZUO_TELEMETRY;else process.env.HUIZUO_TELEMETRY=oldTelemetry;});
+ const f=await nativeResumeFixture(t,{fullHost:true,telemetryEnabled:true});
+ const args={source:'/materials/a.mp4',selectionGoal:'依据当前素材选段',subtitles:true};
+ const observed=[];f.agent.ctx.on('tools/result',(exec,result)=>{
+  if(exec.name==='produce_video'&&exec.parent===undefined)observed.push({callId:exec.callId,result});
+ });
+ let original,runId;
+ const variants=[args,{...args,covers:[]},{source:args.source,subtitleOnly:true}];
+ for(const [i,arguments_]of variants.entries()){
+  const callId='cover-title-'+i;
+  const call=f.agent.session.append('tool/call',{turn:1,step:i+1,callId,name:'produce_video',arguments:arguments_});
+  const result=await f.execute({arguments:arguments_,callId});
+  assert.equal(result.isError,false,'A returned explicit failure retains native Result semantics');
+  const value=JSON.parse(result.content.find(c=>c.type==='text').text);
+  const event=f.agent.session.append('tool/result',{turn:1,step:i+1,message:{role:'tool',toolCallId:callId,
+   isError:result.isError,content:result.content}},{surfaceOp:'append',sourceEventSeqs:[call.seq]});
+  assert.deepEqual(event.sourceEventSeqs,[call.seq]);assert.equal(event.data.message.toolCallId,callId);
+  assert.equal(f.agent.session.isOwnSeq(call.seq),true);assert.equal(f.agent.session.isOwnSeq(event.seq),true);
+  assert.equal(value.ok,false,JSON.stringify(value));assert.equal(value.status,'NEEDS_ATTENTION');
+  assert.equal(value.stage,'cover-title');assert.equal(value.error.code,'COVER_TITLE_REQUIRED');
+  assert.equal(value.error.retryable,false);assert.equal(value.error.field,'title');
+  assert.deepEqual(value.error.execution,{state:'NOT_STARTED'});
+  assert.match(value.error.hint,/当前素材/);assert.match(value.error.hint,/不要求用户补标题/);
+  const rec=f.h.readRecord(),p=rec.pipelines[value.pipeline];
+  assert.equal(Object.keys(rec.pipelines).length,1);assert.equal(Object.keys(rec.taskRuns).length,1);
+  assert.equal(p.status,'NEEDS_ATTENTION');assert.equal(p.stage,value.stage);
+  assert.equal(p.data.lastError.code,value.error.code);assert.deepEqual(p.data.lastError.execution,value.error.execution);
+  assert.equal(p.data.lastError.retryable,false);assert.deepEqual(p.data.args,{...args,platforms:[],publicationModes:{},outputDirectory:'/chosen-output'});
+  assert.deepEqual(p.data.covers,[{platform:'douyin',orientation:'vertical'}]);
+  assert.equal(p.data.title,undefined);assert.equal(p.data.selectionContext,undefined);
+  assert.equal(p.data.version,undefined);assert.equal(p.data.manifestPath,undefined);assert.equal(p.data.video,undefined);
+  assert.equal(p.steps.some(s=>['hash','render','source-prepare','selection-read','publish'].includes(s.stage)),false);
+  assert.equal(rec.versions.length,0);assert.equal(rec.writes.filter(w=>w.kind==='render').length,0);
+  if(!original){original=structuredClone(p);runId=Object.keys(rec.taskRuns)[0];}
+  else{assert.equal(p.id,original.id);assert.deepEqual(p.data.task,original.data.task);assert.deepEqual(p.steps,original.steps);
+   assert.deepEqual(p.data.settingsSnapshot,original.data.settingsSnapshot);assert.deepEqual(Object.keys(rec.taskRuns),[runId]);}
+  assert.equal(rec.taskRuns[runId].ownerKey,rec.settingsSnapshots[p.id].ownerKey);
+  assert.equal(rec.taskRuns[runId].sessionId,SESSION);
+  assert.equal(rec.taskRuns[runId].failureReasons.some(row=>row.pipelineId===p.id&&row.code==='COVER_TITLE_REQUIRED'),true);
+ }
+ assert.deepEqual(observed.map(x=>x.callId),['cover-title-0','cover-title-1','cover-title-2']);
+ const bodyCalls=f.w.calls.length;
+ const blocked=await f.execute({arguments:{...args,covers:[],subtitleOnly:true},callId:'cover-title-blocked'});
+ assert.equal(blocked.isError,true,JSON.stringify(blocked));assert.match(JSON.stringify(blocked),/LOOP_STOPPED/);
+ assert.equal(f.w.calls.length,bodyCalls);
+ const statusResult=await f.ctx.tools.execute({name:'task_status',arguments:{},callId:'cover-title-status',agent:f.agent,signal:f.signal});
+ const status=JSON.parse(statusResult.content.find(c=>c.type==='text').text);
+ assert.equal(status.taskReport.items.find(x=>x.id===original.id).state,'FAILED');
+ assert.equal(status.taskReport.items.find(x=>x.id===original.id).reasonCode,'COVER_TITLE_REQUIRED');
+ assert.ok(status.taskReport.run.time.finishedAt);assert.equal(status.taskReport.run.cost.amountUnits,null);
+ assert.equal(f.h.readRecord().pipelines[original.id].status,'NEEDS_ATTENTION');
+ const events=readdirSync(f.h.userData+'/telemetry').filter(name=>/^agent-events-.*\.jsonl$/.test(name))
+  .flatMap(name=>readFileSync(f.h.userData+'/telemetry/'+name,'utf8').trim().split('\n').filter(Boolean).map(line=>JSON.parse(line)));
+ const failures=events.filter(e=>e.kind==='tool_call'&&e.tool==='produce_video'&&e.errorCode==='COVER_TITLE_REQUIRED');
+ assert.equal(failures.length,3);assert.equal(failures.every(e=>e.ok===false),true);
+ assert.equal(events.some(e=>e.kind==='loop_stop'&&e.guardStop?.code==='COVER_TITLE_REQUIRED'&&e.guardStop.count===3),true);
+ assert.equal(f.w.calls.some(c=>c.name==='baishang_local_exec'||c.name==='video_settings_render'||c.name==='platform_publish_direct'),false);
+ assert.equal(f.w.executed??0,0);assert.equal(f.w.published??0,0);
+ // Reload the saved journal through the original reader, with no replay of the failed task.
+ // The persisted handle is authoritative; native session IDs are not task-record filenames.
+ const {sessionHandle}=await import('../../app/agent-host/lib/telemetry.mjs');
+ const saved=mod.records.createTaskRecords({userDataRoot:f.h.userData}).get(sessionHandle(SESSION));
+ assert.equal(saved.pipelines[original.id].data.lastError.code,'COVER_TITLE_REQUIRED');
+ assert.equal(saved.taskRuns[runId].result.items.find(x=>x.id===original.id).state,'FAILED');
+});
+
+test('R67 ordinary Host keeps selection pagination and correctable input open',async t=>{
+ const f=await nativeResumeFixture(t,{fullHost:true,interruptRender:false});
+ // The controlled selection helper uses an undefined request property; native tool outputs require JSON values.
+ const steps=f.h.ctx.tools.execute;
+ f.h.ctx.tools.execute=async input=>{const result=await steps(input);
+  if(result.value?.selection){result.value=JSON.parse(JSON.stringify(result.value));result.content=[{type:'text',text:JSON.stringify(result.value)}];}
+  return result;};
+ const call=async arguments_=>{
+  const result=await f.execute({arguments:arguments_,callId:'selection-'+f.tokens.length});
+  assert.equal(result.isError,false,JSON.stringify(result));return JSON.parse(result.content.find(c=>c.type==='text').text);
+ };
+ let page=await call({source:'/materials/a.mp4',title:'已分析的测试素材标题',selectionGoal:'开场完整句',subtitles:true});
+ assert.equal(page.action,'selectionPrepared',JSON.stringify(page));assert.equal(page.status,'RUNNING');assert.notEqual(page.ok,false);
+ const pipeline=page.pipeline,first=page.selection,plan={operationId:first.operationId,attemptId:first.attemptId,
+  transcriptSha256:first.transcriptSha256,ranges:[{startSeconds:0,endSeconds:1}],reason:'开场完整句'};
+ for(let i=0;i<3;i++){
+  const unread=await call({selectionPlan:plan});
+  assert.equal(unread.status,'NEEDS_INPUT');assert.equal(unread.error.code,'SELECTION_PAGES_UNREAD');assert.equal(unread.error.retryable,true);
+  assert.notEqual(unread.ok,false);assert.equal(f.h.readRecord().pipelines[pipeline].status,'RUNNING');
+  assert.equal(f.h.readRecord().pipelines[pipeline].data.lastError,undefined);
+ }
+ assert.equal(f.h.readRecord().taskRuns[Object.keys(f.h.readRecord().taskRuns)[0]].result.items[0].state,'RUNNING');
+ while(page.selection.nextOffset!==null){
+  page=await call({selectionPage:{operationId:first.operationId,offset:page.selection.nextOffset}});
+  assert.equal(page.pipeline,pipeline);assert.equal(page.action,'selectionPrepared');assert.notEqual(page.ok,false);
+ }
+ const completed=await call({selectionPlan:plan});assert.equal(completed.pipeline,pipeline);assert.equal(completed.status,'DONE');
+ assert.notEqual(completed.ok,false);assert.equal(f.w.published??0,0);
+});
+
+test('R67 missing or blank cover titles stop before hash without substituting a title',async t=>{
+ for(const title of [undefined,'','  '])await t.test(String(title),async t=>{
+  const {h}=setupHost(t),args={source:'/materials/a.mp4',...(title===undefined?{}:{title})};
+  const result=await h.call('produce_video',args);assert.equal(result.ok,false);assert.equal(result.error.code,'COVER_TITLE_REQUIRED');
+  const p=h.readRecord().pipelines[result.pipeline];assert.equal(p.status,'NEEDS_ATTENTION');assert.deepEqual(p.data.args,{...args,platforms:[],publicationModes:{},outputDirectory:'/chosen-output'});
+  assert.equal(p.steps.some(s=>['hash','render'].includes(s.stage)),false);assert.equal(p.data.title,undefined);
+ });
+});
+
+test('R67 existing explicit failure normalization retains identity and does not infer failures from error fields',async()=>{
+ const {normalizeToolResult}=await import('../../app/agent-host/lib/tool-errors.mjs');
+ const normalize=value=>normalizeToolResult({tool:'produce_video',args:{},result:{isError:false,text:JSON.stringify(value),value}});
+ const value={ok:false,pipeline:'produce:original',status:'NEEDS_ATTENTION',stage:'cover-title',
+  error:{code:'COVER_TITLE_REQUIRED',message:'原素材标题缺失',field:'title',retryable:false,execution:{state:'NOT_STARTED'}}};
+ const result=normalize(value),after=JSON.parse(result.text);
+ assert.equal(result.isError,false);assert.equal(after.ok,false);assert.equal(after.pipeline,value.pipeline);assert.equal(after.stage,value.stage);
+ assert.equal(after.error.field,'title');assert.deepEqual(after.error.execution,{state:'NOT_STARTED'});assert.equal(after.error.retryable,false);
+ for(const sample of [{ok:true,error:{code:'HISTORICAL_NOTE'}},{status:'RUNNING',action:'selectionPrepared'},
+  {status:'NEEDS_INPUT',error:{code:'SELECTION_PAGES_UNREAD',retryable:true}},
+  {status:'NEEDS_ATTENTION',error:{code:'PIPELINE_BUSY',retryable:false}}]){
+  const result={isError:false,text:JSON.stringify(sample),value:sample};
+  assert.strictEqual(normalizeToolResult({tool:'produce_video',args:{},result}),result);
+ }
+ const unknown=JSON.parse(normalize({ok:false,error:{code:'OUTCOME_UNKNOWN',message:'原结果未知',retryable:false,execution:{state:'UNKNOWN'}}}).text);
+ assert.equal(unknown.error.code,'OUTCOME_UNKNOWN');assert.deepEqual(unknown.error.execution,{state:'UNKNOWN'});assert.equal(unknown.error.retryable,false);
+ const native=normalizeToolResult({tool:'produce_video',args:{},result:{isError:true,text:'Error: TASK_STOPPED',error:{info:{code:'TASK_STOPPED'}}}});
+ assert.equal(native.isError,true);assert.equal(JSON.parse(native.text).error.code,'TASK_STOPPED');
+});
+
+test('R67 a rejected journal save cannot claim a durable cover-title failure receipt',async t=>{
+ const {h}=setupHost(t),save=h.records.save;let rejected=false;
+ h.records.save=(sid,rec)=>{
+  if(Object.values(rec.pipelines??{}).some(p=>p.data.lastError?.code==='COVER_TITLE_REQUIRED')){rejected=true;return false;}
+  return save(sid,rec);
+ };
+ const result=await h.call('produce_video',{source:'/materials/a.mp4'});
+ assert.equal(rejected,true);assert.equal(result.error.code,'TASK_RECORD_UNAVAILABLE');assert.equal(result.pipeline,undefined);
+ const persisted=Object.values(h.readRecord().pipelines)[0];assert.notEqual(persisted.data.lastError?.code,'COVER_TITLE_REQUIRED');
+ assert.equal(h.hostCalls('baishang_local_exec').length,0);assert.equal(h.hostCalls('video_settings_render').length,0);
+});
+
+
+// PF-R1-F1: reject only the actual journal write after cover-title failure.
+// Original createTaskRecords.save must convert this filesystem error to false.
+test('R67 journal save failure reaches ordinary native Host normalization telemetry and guard',async t=>{
+ const {default:fs}=await import('node:fs');
+ const {syncBuiltinESMExports}=await import('node:module');
+ const {sessionHandle}=await import('../../app/agent-host/lib/telemetry.mjs');
+ const originalWrite=fs.writeFileSync,oldTelemetry=process.env.HUIZUO_TELEMETRY;
+ delete process.env.HUIZUO_TELEMETRY;
+ let recordFile,lastSaved;const rejected=[];
+ const write=t.mock.method(fs,'writeFileSync',function(path,data,...options){
+  if(recordFile&&String(path)===recordFile+'.tmp'){
+   const rec=JSON.parse(String(data));
+   const p=Object.values(rec.pipelines??{}).find(p=>p.kind==='produce'&&p.stage==='cover-title'&&p.data.lastError?.code==='COVER_TITLE_REQUIRED');
+   if(p){
+    lastSaved??=fs.readFileSync(recordFile,'utf8');rejected.push(structuredClone(p));
+    throw Object.assign(Error('fixture journal write rejected'),{code:'EIO'});
+   }
+  }
+  return Reflect.apply(originalWrite,this,[path,data,...options]);
+ });
+ syncBuiltinESMExports();
+ t.after(()=>{write.mock.restore();syncBuiltinESMExports();
+  if(oldTelemetry===undefined)delete process.env.HUIZUO_TELEMETRY;else process.env.HUIZUO_TELEMETRY=oldTelemetry;});
+ const f=await nativeResumeFixture(t,{fullHost:true,telemetryEnabled:true});
+ recordFile=f.h.userData+'/agent-host/task-records/'+sessionHandle(SESSION)+'.json';
+ const args={source:'/materials/a.mp4',selectionGoal:'依据当前素材选段',subtitles:true},observed=[];
+ f.agent.ctx.on('tools/result',(exec,result)=>{
+  if(exec.name==='produce_video'&&exec.parent===undefined)observed.push({callId:exec.callId,result});
+ });
+ for(let i=0;i<3;i++){
+  const callId='save-rejected-'+i;
+  const call=f.agent.session.append('tool/call',{turn:1,step:i+1,callId,name:'produce_video',arguments:args});
+  const result=await f.execute({arguments:args,callId});
+  assert.equal(result.isError,false,'The original native Result remains returned explicit failure');
+  const value=JSON.parse(result.content.find(c=>c.type==='text').text);
+  const event=f.agent.session.append('tool/result',{turn:1,step:i+1,message:{role:'tool',toolCallId:callId,
+   isError:result.isError,content:result.content}},{surfaceOp:'append',sourceEventSeqs:[call.seq]});
+  assert.deepEqual(event.sourceEventSeqs,[call.seq]);assert.equal(f.agent.session.isOwnSeq(event.seq),true);
+  assert.ok(rejected.length>0,'The first attempt must reach the actual cover-title finish/save');
+  assert.equal(value.ok,false,JSON.stringify(value));assert.equal(value.status,'NEEDS_ATTENTION');
+  assert.equal(value.error.code,'TASK_RECORD_UNAVAILABLE');assert.equal(value.error.retryable,false);
+  assert.match(value.error.message,/任务记录未能保存/);
+  // These fields are filled by the ordinary Host normalizer, not by the pipeline catch.
+  assert.equal(value.error.field,null);assert.equal(value.error.expected,null);assert.equal(value.error.received_type,null);
+  assert.equal(typeof value.error.hint,'string');assert.ok(value.error.hint.length);
+  assert.equal(value.pipeline,undefined);assert.equal(value.stage,undefined);assert.equal(value.error.execution,undefined);
+  assert.equal(fs.readFileSync(recordFile,'utf8'),lastSaved,'A rejected save must not be reported as a durable failure receipt');
+ }
+ assert.deepEqual(observed.map(x=>x.callId),['save-rejected-0','save-rejected-1','save-rejected-2']);
+ for(const {result}of observed){const value=JSON.parse(result.content.find(c=>c.type==='text').text);
+  assert.equal(value.ok,false);assert.equal(value.error.code,'TASK_RECORD_UNAVAILABLE');}
+ const first=rejected[0],saved=JSON.parse(lastSaved);
+ assert.deepEqual(Object.keys(saved.pipelines),[first.id]);assert.equal(Object.keys(saved.taskRuns).length,1);
+ assert.deepEqual(first.data.args,saved.pipelines[first.id].data.args);
+ for(const key of Object.keys(args))assert.deepEqual(first.data.args[key],args[key]);
+ assert.deepEqual(first.data.covers,[{platform:'douyin',orientation:'vertical'}]);
+ assert.deepEqual(first.data.task,f.w.task);assert.equal(first.data.task.taskId,saved.identity.taskId);assert.equal(first.data.task.sessionId,saved.identity.sessionId);
+ assert.deepEqual(first.data.settingsSnapshot,saved.pipelines[first.id].data.settingsSnapshot);
+ assert.notEqual(saved.pipelines[first.id].data.lastError?.code,'COVER_TITLE_REQUIRED');
+ assert.equal(saved.versions.length,0);assert.equal(saved.writes.filter(w=>w.kind==='render').length,0);
+ assert.equal(Object.values(saved.taskRuns)[0].cost.amountUnits,null);assert.equal(Object.values(saved.taskRuns)[0].cost.evidence,'UNKNOWN');
+ const beforeCalls=f.w.calls.length;
+ const blocked=await f.execute({arguments:args,callId:'save-rejected-blocked'});
+ assert.equal(blocked.isError,true,JSON.stringify(blocked));assert.match(JSON.stringify(blocked),/LOOP_STOPPED/);
+ assert.equal(f.w.calls.length,beforeCalls);
+ assert.equal(fs.readFileSync(recordFile,'utf8'),lastSaved);
+ const events=fs.readdirSync(f.h.userData+'/telemetry').filter(name=>/^agent-events-.*\.jsonl$/.test(name))
+  .flatMap(name=>fs.readFileSync(f.h.userData+'/telemetry/'+name,'utf8').trim().split('\n').filter(Boolean).map(line=>JSON.parse(line)));
+ const failures=events.filter(e=>e.kind==='tool_call'&&e.tool==='produce_video'&&e.errorCode==='TASK_RECORD_UNAVAILABLE');
+ assert.equal(failures.length,3);assert.equal(failures.every(e=>e.ok===false),true);
+ assert.equal(events.some(e=>e.kind==='tool_call'&&e.tool==='produce_video'&&e.ok===true),false);
+ assert.equal(events.some(e=>e.kind==='loop_stop'&&e.guardStop?.code==='TASK_RECORD_UNAVAILABLE'&&e.guardStop.count===3),true);
+ assert.equal(f.w.calls.some(c=>['baishang_local_exec','video_settings_render','platform_publish_direct'].includes(c.name)),false);
+ assert.equal(f.w.executed??0,0);assert.equal(f.w.published??0,0);
 });

@@ -1,5 +1,6 @@
 /** Host-local attribution only; billing identity and final charges remain server-owned. */
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { isDeepStrictEqual } from 'node:util';
 import { isAgentLoopRequest, getCompactionRequestOrigin, getAutoReviewRequestOrigin, assertAutoReviewRequestCurrent, getOneShotSubagentOrigin } from '@deepseek-ai/dsh-llm';
 
 const seq = value => Number.isSafeInteger(value) && value >= 0;
@@ -72,14 +73,28 @@ export function createMembershipMainTurnScope(getSession, getSessionGeneration, 
         const agent = currentAgent?.session === session ? currentAgent : undefined;
         return { owner, accessToken: owner?.accessToken, generation, agent, session,
           sessionHeader: session?.header, agentRegistration: ctx.reflect._getImpl('agents'),
-          sessionRegistration: ctx.reflect._getImpl('sessions') };
+          sessionRegistration: ctx.reflect._getImpl('sessions'), toolRegistration: ctx.reflect._getImpl('tools'), projectionRegistration: ctx.reflect._getImpl('sessionProjections'),
+          toolService: ctx.reflect._getImpl('tools')?.value, agentService: ctx.reflect._getImpl('agents')?.value, sessionService: ctx.reflect._getImpl('sessions')?.value,
+          projectionService: ctx.reflect._getImpl('sessionProjections')?.value };
       };
-      const admissionDispose = ctx.on('subagent/one-shot-admission', () => {
-        const originalOwner = getSession(), originalGeneration = getSessionGeneration();
-        acceptance?.rejectAuxiliary(Object.freeze(subject(originalOwner, originalGeneration)));
-        return () => {
-          if (getSession() !== originalOwner || getSessionGeneration() !== originalGeneration) throw new Error('MEMBERSHIP_SUBAGENT_OWNER_CHANGED');
-        };
+      // The original ToolRuntime owns this execution, before OneShot's asynchronous observation.
+      // Keep its owner and opaque execution in the existing private scope, never in request JSON.
+      const toolDispose = ctx.on('tools/execute', (toolExecution, next) => {
+        const captured = Object.freeze({ ...subject(getSession(), getSessionGeneration()), toolExecution });
+        return storage.run(captured, next);
+      });
+      const admissionDispose = ctx.on('subagent/one-shot-admission', oneShotAdmission => {
+        const parent = storage.getStore();
+        if (!parent?.toolExecution || parent.toolExecution.agent !== parent.agent || !parent.agent) {
+          throw new Error('MEMBERSHIP_SUBAGENT_ORIGIN_REQUIRED');
+        }
+        const captured = Object.freeze({ ...parent, oneShotAdmission });
+        const check = () => storage.run(captured, () => {
+          current();
+          acceptance?.rejectAuxiliary(captured);
+        });
+        check();
+        return check; // Original native capability rechecks this same parent across child/provider awaits.
       });
       const streamDispose = ctx.on('llm/stream', (options, next) => {
         const owner = getSession(), generation = getSessionGeneration();
@@ -125,8 +140,23 @@ export function createMembershipMainTurnScope(getSession, getSessionGeneration, 
           if (isAgentLoopRequest(options) || compaction) throw new Error('MEMBERSHIP_REVIEW_ORIGIN_CONFLICT');
           const { sessionId, ...facts } = review;
           const auxiliaryAutoReview = Object.freeze({ ...facts, ownerTurn: Object.freeze({ ...facts.ownerTurn }) });
-          captured = Object.freeze({ ...subject(owner, generation, review.sessionId), origin: undefined, auxiliaryAutoReview,
+          captured = Object.freeze({ ...subject(owner, generation, review.sessionId), origin: undefined, auxiliaryAutoReview, autoReviewRequest: options,
             checkOrigin: () => assertAutoReviewRequestCurrent(options) });
+          const reviewed = captured;
+          ctx.get('tools').bindBodyFence(execution => storage.run(reviewed, () => {
+            current();
+            execution.signal.throwIfAborted();
+            const now = subject(getSession(), getSessionGeneration());
+            const call = reviewed.session?.eventAt(review.callSeq);
+            if (['agent', 'session', 'sessionHeader', 'agentRegistration', 'sessionRegistration', 'projectionRegistration',
+              'toolRegistration', 'agentService', 'sessionService', 'projectionService', 'toolService'].some(key => now[key] !== reviewed[key])
+              || execution.agent !== reviewed.agent || execution.callId !== review.callId || execution.rootCallId !== review.rootCallId
+              || !call || execution.name !== call.data.name || (execution.parent === undefined) !== (call.type === 'tool/call')
+              || !isDeepStrictEqual(execution.arguments, call.type === 'tool/call' ? JSON.parse(call.data.arguments) : call.data.arguments)) {
+              throw new Error('MEMBERSHIP_REVIEW_CONTEXT_CHANGED');
+            }
+            acceptance?.rejectAuxiliary(reviewed);
+          }));
         }
         // An auxiliary title refusal must not enter the main-turn failure/cancel path.
         if (options.purpose === 'session-title') {
@@ -152,8 +182,10 @@ export function createMembershipMainTurnScope(getSession, getSessionGeneration, 
           [Symbol.asyncIterator]() {
             let iterator;
             try {
-              acceptance?.beginStream(captured);
-              iterator = storage.run(captured, () => next()[Symbol.asyncIterator]());
+              iterator = storage.run(captured, () => {
+                acceptance?.beginStream(captured);
+                return next()[Symbol.asyncIterator]();
+              });
             } catch (error) { acceptance?.fail(captured); throw error; }
             const invoke = (method, args) => storage.run(captured, async () => {
               try { return await iterator[method](...args); }
@@ -199,7 +231,7 @@ export function createMembershipMainTurnScope(getSession, getSessionGeneration, 
         } catch { /* The original settled failure remains the request outcome. */ }
         return next();
       }, { prepend: true });
-      return () => { errorDispose(); streamDispose(); admissionDispose(); };
+      return () => { errorDispose(); streamDispose(); admissionDispose(); toolDispose(); };
     },
   });
 }

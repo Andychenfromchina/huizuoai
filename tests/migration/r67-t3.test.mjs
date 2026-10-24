@@ -9,6 +9,7 @@ import { registerHooks } from 'node:module';
 import { createLoopGuard } from '../../app/agent-host/lib/loop-guard.mjs';
 import { taskProgressFacts, markTaskStopped } from '../../app/agent-host/lib/task-record.mjs';
 registerHooks({resolve(specifier,context,next){
+ if(specifier==='@baishang-ai/dsh-media-runtime-darwin-arm64')return {url:new URL('../../app/input/packages/dsh-media-runtime-darwin-arm64/index.mjs',import.meta.url).href,shortCircuit:true};
  if(specifier==='@deepseek-ai/dsh-atomic-write')return {url:new URL('../../core/packages/util/atomic-write/lib/index.js',import.meta.url).href,shortCircuit:true};
  return next(specifier,context);
 }});
@@ -204,3 +205,171 @@ test('ordinary document artifact creates a new receipt with honest text-only acc
  assert.equal(r.artifacts[0].path,'inputs/report.md');assert.equal(files.size,2);assert(files.has(path.join(r.outputRoot,'RESULT.json')));
 });
 
+
+
+// T4: real registry/nested dispatch/normalizer with tiny local byte fixtures.
+// No App, model, media process, profile or real user material is started here.
+async function mediaEvidenceNative(t, hooks={}) {
+ const {createRequire}=await import('node:module'),{tmpdir}=await import('node:os');
+ const requireCore=createRequire(new URL('../../core/packages/core/tools/lib/index.js',import.meta.url));
+ const {Context}=await import(requireCore.resolve('@deepseek-ai/cordis'));
+ const {default:ToolRuntime}=await import('../../core/packages/core/tools/lib/index.js');
+ const {default:SystemPrompt}=await import('../../core/packages/core/system-prompt/lib/index.js');
+ const {registerArtifacts}=await import('../../app/agent-host/lib/artifacts.mjs');
+ const {normalizeToolResult}=await import('../../app/agent-host/lib/tool-errors.mjs');
+ const {registerPlanningTools}=await import('../../app/input/packages/dsh-reference-media-analysis/lib/index.js');
+ const {localExec}=await import('../../app/input/guard/lib/local-exec.js');
+ const {fileProtection}=await import('../../app/input/guard/lib/policy.js');
+ const workspace=fs.realpathSync(fs.mkdtempSync(path.join(tmpdir(),'t4-media-evidence-'))),cwd=path.join(workspace,'session');
+ fs.mkdirSync(cwd);const file=path.join(cwd,'片段 1.MP4'),bytes=Buffer.from('T4 original path-only registration: all bytes, no codec claim.\n');
+ fs.writeFileSync(file,bytes,{flag:'wx'});
+ const ctx=new Context(),controller=new AbortController(),calls=[],caught=[],settled=[];
+ let planning;
+ t.after(async()=>{controller.abort();planning?.close();await ctx.fiber.dispose();fs.rmSync(workspace,{recursive:true,force:true});});
+ await ctx.plugin(SystemPrompt,{});await ctx.plugin(ToolRuntime);
+ const header={id:'t4-media-session',cwd},session={id:header.id,header};
+ const agent={id:header.id,ctx,session},current={id:header.id,cwd,accountOwner:{id:'t4-owner'}};
+ const bindings={captureOwner:()=>({ownerEpoch:'t4-epoch',accountOwner:current.accountOwner,assertCurrent(){}}),session:()=>current};
+ ctx.provide('videoSettingsBindings',bindings);ctx.provide('sessions',{get:()=>session});
+ const policy={workspace,...fileProtection({},workspace)};
+ ctx.tools.register({name:'baishang_local_exec',description:'real source_hash producer; never a shell fixture',
+  parameters:{type:'object',additionalProperties:false,required:['source_hash'],properties:{source_hash:{type:'object',additionalProperties:false,required:['path'],properties:{path:{type:'string'}}}}},
+  output:{schema:{type:'object'},render:(_args,value)=>[{type:'text',text:JSON.stringify(value)}]},
+  async execute(args,exec){
+   assert.deepEqual(Object.keys(args),['source_hash']);const value=await localExec(policy,args,exec.signal);
+   return hooks.hashReceipt?hooks.hashReceipt(value):value;
+  }});
+ planning=registerPlanningTools(ctx,{workspaceRoot:workspace,getRoot:()=>workspace,mediaProcessesAllowed:false,pathProtection:{workspaceRoot:workspace}});
+ registerArtifacts(ctx,{workspace});
+ // Reuse the actual Host guard captured by the existing registration fixture.
+ ctx.tools.guard(setup().guards.at(-1));
+ ctx.on('tools/execute',async(exec,next)=>{
+  calls.push({name:exec.name,arguments:exec.arguments,callId:exec.callId,rootCallId:exec.rootCallId,parent:exec.parent,token:exec.token,agent:exec.agent,signal:exec.signal});
+  const result=await next();
+  if(exec.name==='baishang_local_exec')await hooks.afterHash?.({controller,current,session,agent,policy,file,ctx});
+  if(exec.name==='baishang_media_prepare')await hooks.afterPrepare?.({controller,current,session,agent,policy,file,ctx});
+  return result;
+ });
+ ctx.on('tools/post-execute',async(exec,result,next)=>{
+  const decision=await next();if(decision?.kind==='block')return decision;
+  const text=(decision?.content??result.content).filter(b=>b.type==='text').map(b=>b.text).join('');
+  const normalized=normalizeToolResult({tool:exec.name,args:exec.arguments,parameters:ctx.tools.get(exec.name,exec.agent)?.parameters,
+   result:{isError:result.isError,text,error:result.error,value:result.isError?undefined:result.value}});
+  return normalized.text===text?decision:{...decision,kind:'accept',content:[{type:'text',text:normalized.text}]};
+ });
+ ctx.on('tools/result',(exec,result)=>{settled.push({name:exec.name,result});});
+ const definition=ctx.tools.get('media_evidence'),execute=definition.execute;
+ definition.execute=async(args,exec)=>{try{return await execute(args,exec);}catch(error){caught.push(error);throw error;}};
+ const run=(input,overrides={})=>ctx.tools.execute({name:'media_evidence',arguments:{action:'prepare',input},callId:'t4-original-call',rootCallId:'t4-root-call',agent,signal:controller.signal,...overrides});
+ const errorCode=result=>JSON.parse(result.content.find(b=>b.type==='text').text).error.code;
+ return {ctx,controller,current,session,agent,policy,file,bytes,cwd,workspace,calls,caught,settled,run,errorCode,
+  childCalls:()=>calls.filter(c=>c.name!=='media_evidence')};
+}
+
+test('T4 media evidence path-only input hashes actual bytes before the real prepare registration',async t=>{
+ for(const relative of [false,true])await t.test(relative?'session-relative':'absolute',async t=>{
+  const h=await mediaEvidenceNative(t),media_path=relative?path.basename(h.file):h.file;
+  const result=await h.run({media_path});
+  assert.equal(result.isError,false,JSON.stringify(result));assert.equal(result.value.status,'LOCAL_INPUTS_BOUND');
+  assert.equal(result.value.media_sha256,sha(h.bytes));assert.match(result.value.asset_ref,/^[a-f0-9]{48}$/);
+  const outer=h.calls.find(c=>c.name==='media_evidence'),children=h.childCalls();
+  assert.deepEqual(children.map(c=>c.name),['baishang_local_exec','baishang_media_prepare']);
+  assert.deepEqual(children[0].arguments,{source_hash:{path:h.file}});
+  assert.deepEqual(children[1].arguments,{media_path,media_sha256:sha(h.bytes)});
+  assert.notEqual(children[0].callId,children[1].callId);
+  for(const child of children){assert.equal(child.rootCallId,'t4-root-call');assert.equal(child.parent,outer.token);assert.equal(child.agent,h.agent);assert.equal(child.signal,outer.signal);}
+  assert.equal(fs.readFileSync(h.file).equals(h.bytes),true);assert.deepEqual(fs.readdirSync(h.cwd),[path.basename(h.file)]);
+ });
+});
+
+test('T4 media evidence keeps explicit hashes and real drift failures without hashing them again',async t=>{
+ for(const correct of [true,false])await t.test(correct?'matching':'incorrect',async t=>{
+  const h=await mediaEvidenceNative(t),digest=correct?sha(h.bytes):'0'.repeat(64);
+  const result=await h.run({media_path:h.file,media_sha256:digest});
+  assert.deepEqual(h.childCalls().map(c=>c.name),['baishang_media_prepare']);
+  assert.equal(h.childCalls()[0].arguments.media_sha256,digest);
+  assert.equal(result.isError,!correct);
+  if(correct)assert.equal(result.value.media_sha256,digest);else assert.equal(h.errorCode(result),'MEDIA_INPUT_DRIFT');
+ });
+});
+
+test('T4 media evidence never repairs malformed explicit hashes',async t=>{
+ const h=await mediaEvidenceNative(t);
+ for(const media_sha256 of ['',null,'short','A'.repeat(64)]){
+  const result=await h.run({media_path:h.file,media_sha256});assert.equal(result.isError,true);
+ }
+ assert.equal(h.childCalls().length,0);
+});
+
+test('T4 media evidence rejects incomplete or mismatched actual source-hash receipts before prepare',async t=>{
+ const changes={
+  status:v=>({...v,status:'FAILED'}),exit:v=>({...v,exit_code:1}),truncated:v=>({...v,truncated:true}),
+  missingTruncated:v=>{const {truncated,...rest}=v;return rest;},schema:v=>({...v,schema_version:'other'}),
+  shortHash:v=>({...v,stdout:v.stdout.slice(1)}),upperHash:v=>({...v,stdout:v.stdout.slice(0,64).toUpperCase()+v.stdout.slice(64)}),
+  wrongPath:v=>({...v,stdout:v.stdout.replace('片段 1.MP4','different.MP4')}),extraLine:v=>({...v,stdout:v.stdout+'unexpected\n'}),
+  stderr:v=>({...v,stderr:'unverified producer output'}),signal:v=>({...v,signal:'SIGTERM'}),missingStdout:v=>{const {stdout,...rest}=v;return rest;}
+ };
+ for(const [name,hashReceipt] of Object.entries(changes))await t.test(name,async t=>{
+  const h=await mediaEvidenceNative(t,{hashReceipt}),result=await h.run({media_path:h.file});
+  assert.equal(result.isError,true);assert.deepEqual(h.childCalls().map(c=>c.name),['baishang_local_exec']);
+  assert.equal(result.value,undefined);assert.equal(h.errorCode(result),'SOURCE_HASH_UNAVAILABLE');
+ });
+});
+
+test('T4 media evidence rejects traversal and mixed bindings before starting a hash',async t=>{
+ const h=await mediaEvidenceNative(t);
+ const inputs=['../x.mp4','./x.mp4','x//y.mp4','x/../y.mp4','x\\y.mp4','x:y.mp4','x\0y.mp4','x.txt']
+  .map(media_path=>({media_path}));
+ inputs.push({media_path:h.file,attachment_id:'sha256:'+'a'.repeat(64)},
+  {media_path:h.file,local_exec_call_id:'call-owned',local_exec_media_path:'x.mp4'});
+ for(const input of inputs){const result=await h.run(input);assert.equal(result.isError,true);}
+ assert.equal(h.childCalls().length,0);
+});
+
+test('T4 media evidence preserves attachment and local-exec scope checks without synthesizing their hashes',async t=>{
+ for(const input of [{attachment_id:'sha256:'+'a'.repeat(64)},
+  {local_exec_call_id:'call-not-owned',local_exec_media_path:'x.mp4',media_sha256:'a'.repeat(64)}])await t.test(Object.keys(input)[0],async t=>{
+  const h=await mediaEvidenceNative(t),result=await h.run(input);
+  assert.equal(result.isError,true);assert.deepEqual(h.childCalls().map(c=>c.name),['baishang_media_prepare']);
+  assert.deepEqual(h.childCalls()[0].arguments,input);assert.match(h.errorCode(result),/^MEDIA_(ATTACHMENT|LOCAL_EXEC)_/);
+ });
+});
+
+test('T4 media evidence rechecks cancellation, owner, session and cwd across both nested awaits',async t=>{
+ const mutations={
+  cancelled:h=>h.controller.abort(),owner:h=>{h.current.accountOwner={id:'other-owner'};},
+  cwd:h=>{h.current.cwd=path.dirname(h.current.cwd);},header:h=>{h.session.header.cwd=path.dirname(h.session.header.cwd);},
+  session:h=>{h.agent.session={...h.session,header:{...h.session.header}};}
+ };
+ for(const phase of ['afterHash','afterPrepare'])for(const [name,mutate] of Object.entries(mutations))await t.test(phase+'/'+name,async t=>{
+  const h=await mediaEvidenceNative(t,{[phase]:mutate}),result=await h.run({media_path:h.file});
+  assert.equal(result.isError,true);assert.equal(result.value,undefined);
+  assert.equal(h.childCalls().filter(c=>c.name==='baishang_media_prepare').length,phase==='afterHash'?0:1);
+ });
+});
+
+test('T4 media evidence rejects real source mutation between hashing and prepare',async t=>{
+ const h=await mediaEvidenceNative(t,{afterHash:({file})=>fs.appendFileSync(file,'changed after full hash')});
+ const result=await h.run({media_path:h.file});assert.equal(result.isError,true);assert.equal(h.errorCode(result),'MEDIA_INPUT_DRIFT');
+ assert.deepEqual(h.childCalls().map(c=>c.name),['baishang_local_exec','baishang_media_prepare']);
+});
+
+test('T4 media evidence preserves native nested failure identity and cause through the normalizer',async t=>{
+ const h=await mediaEvidenceNative(t),result=await h.run({media_path:path.join(h.cwd,'missing.mp4'),media_sha256:'a'.repeat(64)});
+ assert.equal(result.isError,true);assert.equal(h.errorCode(result),'MEDIA_PATH_INVALID');
+ const inner=h.settled.find(row=>row.name==='baishang_media_prepare').result;
+ assert.equal(inner.isError,true);assert.equal(h.errorCode(inner),'MEDIA_PATH_INVALID');
+ assert.equal(h.caught.length,1);assert.equal(h.caught[0].cause,inner);
+ assert.equal(h.caught[0].code,'MEDIA_PATH_INVALID');
+});
+
+test('T4 media evidence preserves typed nested denials and does not expose source_hash directly',async t=>{
+ const h=await mediaEvidenceNative(t);
+ const direct=await h.ctx.tools.execute({name:'baishang_local_exec',arguments:{source_hash:{path:h.file}},callId:'direct-model-call',agent:h.agent,signal:h.controller.signal});
+ assert.equal(direct.isError,true);assert.equal(h.childCalls().length,0);
+ h.ctx.on('tools/pre-execute',async(exec,next)=>exec.name==='baishang_local_exec'
+  ?{kind:'deny',reason:'nested permission was revoked',info:{name:'HarnessError',code:'MEDIA_SCOPE_DENIED'}}:next());
+ const result=await h.run({media_path:h.file});
+ assert.equal(result.isError,true);assert.equal(h.errorCode(result),'MEDIA_SCOPE_DENIED');assert.equal(h.childCalls().length,0);
+ assert.equal(h.caught.at(-1).cause.error.info.code,'MEDIA_SCOPE_DENIED');
+});

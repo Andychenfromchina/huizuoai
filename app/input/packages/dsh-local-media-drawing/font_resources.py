@@ -44,7 +44,9 @@ def verified_font(path, sha256, face_index, family, style, size, text=None):
 
 def default_fonts():
     profile = json.loads((ROOT / "video-ip-cover-packaging/references/default-cover-style.json").read_text())
-    records = [{"fontId": "classic-subtitle", **PINGFANG}]
+    # Exact forward-compatible ID; both records retain the same verified face pins.
+    records = [{"fontId": alias, **PINGFANG}
+               for alias in ("classic-subtitle", "pingfang-sc-semibold")]
     references = ROOT / "video-ip-cover-packaging/references"
     for role, alias in (("title", "classic-cover-title"), ("subtitle", "classic-cover-subtitle")):
         spec = profile["fonts"][role]

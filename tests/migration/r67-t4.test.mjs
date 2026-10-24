@@ -347,3 +347,125 @@ if(!process.argv.includes('--list')) test('T5 shared compiler agrees on original
  assert.throws(()=>scope.compileDialoguePlan(plan,context,words,[{startSeconds:.3001,endSeconds:.4},ranges[1]]),{code:'DIALOGUE_PLAN_INVALID'});
 });
 
+
+// Exact forward compatibility for the frozen pingfang-sc-semibold ID.
+// Real local font verification and the emitted Engine consumer; no App/profile,
+// media command, provider request, font copying or persistent settings mutation.
+const FONT_COMPAT_ID='pingfang-sc-semibold';
+const FONT_COMPAT_PIN={
+ path:'/System/Library/AssetsV2/com_apple_MobileAsset_Font8/86ba2c91f017a3749571a82f2c6d890ac7ffb2fb.asset/AssetData/PingFang.ttc',
+ sha256:'9ff3ce9439fe285cdabb46f9ceb46b1ac58f1ca07e6f4a764e8286db621a0af9',
+ faceIndex:11,family:'PingFang SC',style:'Semibold',
+};
+function fontCompatibilityRead(body, manifestFault={}) {
+ const script=String.raw`
+import sys, json
+from pathlib import Path
+sys.dont_write_bytecode=True
+root=Path(sys.argv[1])
+sys.path.insert(0,str(root/'app/input/packages/dsh-local-media-drawing'))
+import font_resources as fonts
+# Source checkouts omit archived font assets. Use an explicitly supplied assembled
+# resource root only when its original profile bytes match the source exactly.
+import os
+resource_root=os.environ.get("HUIZUO_FONT_CATALOG_RESOURCE_ROOT")
+if resource_root:
+ source_profile=fonts.ROOT/"video-ip-cover-packaging/references/default-cover-style.json"
+ resource_root=Path(resource_root).resolve(strict=True)
+ assert (resource_root/"video-ip-cover-packaging/references/default-cover-style.json").read_bytes()==source_profile.read_bytes(), "FONT_FIXTURE_PROFILE_CHANGED"
+ fonts.ROOT=resource_root
+# Fault input only: actual default_fonts/catalog/verified_font remain in use.
+fonts.PINGFANG.update(json.loads(sys.argv[2]))
+`;
+ const result=spawnSync('python3',['-B','-c',script+'\n'+body,source,JSON.stringify(manifestFault)],
+  {encoding:'utf8',env:{...process.env,PYTHONDONTWRITEBYTECODE:'1'},timeout:30000,maxBuffer:1024*1024});
+ assert.equal(result.status,0,'Font probe did not complete; classify Python/Pillow/import/environment failures separately from behavioral RED.\n'+(result.error?.message||result.stderr||result.stdout));
+ return JSON.parse(result.stdout);
+}
+const fontCompatibilityCatalog=fault=>fontCompatibilityRead('print(json.dumps(fonts.font_catalog()))',fault);
+function requireOriginalClassicFont(catalog) {
+ const classic=catalog.fonts.find(font=>font.fontId==='classic-subtitle');
+ assert.equal(classic?.available,true,'Original exact classic PingFang prerequisite is unavailable; this is not compatibility behavioral RED. '+JSON.stringify(classic));
+ return classic;
+}
+async function fontCompatibilityEngine(t) {
+ const {pathToFileURL}=await import('node:url');
+ const base=resolve(source,'core/packages/settings/video-settings/lib/types');
+ const {VideoSettingsEngine}=await import(pathToFileURL(resolve(base,'engine.js')));
+ const {createDefaultStyles}=await import(pathToFileURL(resolve(base,'style.js')));
+ const engine=new VideoSettingsEngine({root:source});
+ t.after(()=>engine.close());
+ assert.equal(typeof engine.fonts,'function','Existing emitted Engine.fonts consumer is required; no stub fallback.');
+ const styles=createDefaultStyles();styles.subtitle.fontId=FONT_COMPAT_ID;
+ return {engine,styles,targets:[{kind:'subtitle',ratio:'9:16'}]};
+}
+
+if(!process.argv.includes('--list')) test('T4 font compatibility catalog exposes the precise verified identity under both IDs',()=>{
+ const catalog=fontCompatibilityCatalog(),classic=requireOriginalClassicFont(catalog);
+ const matches=catalog.fonts.filter(font=>font.fontId===FONT_COMPAT_ID);
+ assert.equal(matches.length,1,'Original selected ID must have exactly one explicit catalog binding');
+ const alias=matches[0];assert.equal(alias.available,true);assert.equal(alias.redistributed,false);
+ for(const [key,value] of Object.entries(FONT_COMPAT_PIN)){
+  assert.equal(classic[key],value);assert.equal(alias[key],value);
+ }
+ assert.equal(alias.glyphCheck,'SUPPORTED');assert.deepEqual(alias.missingGlyphs,[]);
+ assert.equal(catalog.fonts.filter(font=>font.fontId==='classic-subtitle').length,1);
+});
+
+if(!process.argv.includes('--list')) test('T4 font compatibility still loads exact bytes face names and actual Chinese glyphs',()=>{
+ const catalog=fontCompatibilityCatalog();requireOriginalClassicFont(catalog);
+ assert.equal(catalog.fonts.some(font=>font.fontId===FONT_COMPAT_ID),true);
+ const result=fontCompatibilityRead(String.raw`
+ref=next(row for row in fonts.font_catalog()["fonts"] if row["fontId"]=="pingfang-sc-semibold")
+font=fonts.verified_font(ref["path"],ref["sha256"],ref["faceIndex"],ref["family"],ref["style"],32,text="大陈和苏菲，15秒。")
+print(json.dumps({"name":font.getname(),"fontId":ref["fontId"]}))
+`);
+ assert.deepEqual(result,{name:['PingFang SC','Semibold'],fontId:FONT_COMPAT_ID});
+});
+
+if(!process.argv.includes('--list')) test('T4 font compatibility catalog feeds fresh exact pins to the real Engine without rewriting selections',async t=>{
+ const catalog=fontCompatibilityCatalog();requireOriginalClassicFont(catalog);
+ const h=await fontCompatibilityEngine(t),before=JSON.stringify({styles:h.styles,catalog});
+ const pins=await h.engine.fonts(h.styles,h.targets,catalog);
+ assert.deepEqual(pins,[{fontId:FONT_COMPAT_ID,...FONT_COMPAT_PIN}]);
+ assert.notEqual(pins[0],catalog.fonts.find(font=>font.fontId===FONT_COMPAT_ID));
+ assert.equal(JSON.stringify({styles:h.styles,catalog}),before);
+ pins[0].family='changed-return-value';
+ assert.equal(JSON.stringify({styles:h.styles,catalog}),before,'Fresh FontPin is detached from the catalog and frozen selections');
+});
+
+if(!process.argv.includes('--list')) test('T4 font compatibility missing or wrong manifest pins remain unavailable through the actual catalog and Engine',async t=>{
+ requireOriginalClassicFont(fontCompatibilityCatalog());
+ const h=await fontCompatibilityEngine(t);
+ const cases=[
+  ['missing-file',{path:resolve(source,'__missing_font_compatibility__.ttc')},'FONT_UNAVAILABLE'],
+  ['wrong-sha',{sha256:'0'.repeat(64)},'FONT_SHA_MISMATCH'],
+  ['invalid-face',{faceIndex:256},'FONT_FACE_INVALID'],
+  ['wrong-family',{family:'Not PingFang SC'},'FONT_FACE_MISMATCH'],
+  ['wrong-style',{style:'Not Semibold'},'FONT_FACE_MISMATCH'],
+ ];
+ for(const [name,fault,code] of cases)await t.test(name,async()=>{
+  const catalog=fontCompatibilityCatalog(fault);
+  for(const id of ['classic-subtitle',FONT_COMPAT_ID]){
+   const row=catalog.fonts.find(font=>font.fontId===id);
+   assert.ok(row,'Both explicit records must remain present when unavailable');
+   assert.equal(row.available,false);assert.match(row.error,new RegExp('^'+code+'(?:$|:)'));
+  }
+  await assert.rejects(()=>h.engine.fonts(h.styles,h.targets,catalog),{code:'FONT_UNAVAILABLE'});
+ });
+});
+
+if(!process.argv.includes('--list')) test('T4 font compatibility never guesses unknown IDs or trusts a stale catalog hash',async t=>{
+ const catalog=fontCompatibilityCatalog();requireOriginalClassicFont(catalog);
+ const h=await fontCompatibilityEngine(t);
+ for(const id of ['pingfang-sc-semibold-extra','PingFang SC Semibold','unregistered-face']){
+  const styles=structuredClone(h.styles);styles.subtitle.fontId=id;
+  await assert.rejects(()=>h.engine.fonts(styles,h.targets,catalog),{code:'FONT_UNAVAILABLE'});
+ }
+ const stale=structuredClone(catalog),alias=stale.fonts.find(font=>font.fontId===FONT_COMPAT_ID);
+ assert.ok(alias,'An explicit compatible record is required before testing fresh hash verification');
+ alias.sha256='0'.repeat(64);
+ await assert.rejects(()=>h.engine.fonts(h.styles,h.targets,stale),{code:'SOURCE_CHANGED'});
+ const unavailable=structuredClone(catalog);unavailable.fonts.find(font=>font.fontId===FONT_COMPAT_ID).available=false;
+ await assert.rejects(()=>h.engine.fonts(h.styles,h.targets,unavailable),{code:'FONT_UNAVAILABLE'});
+});

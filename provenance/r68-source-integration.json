@@ -650,23 +650,33 @@
         }
       },
       "current": {
-        "bytes": 94339,
-        "sha256": "f0a9c88a4a456028493a4210c2c17b8a3dd340aef998d1c40c4a2ce0933f8a28",
-        "reason": "R68 R384 exact T1 source-r12 native ToolRuntime opt-in body observer; original dispatch/guard/result semantics retained; normal development core build r10 passed, no live acceptance.",
+        "bytes": 99717,
+        "sha256": "a7f9388b8efdd9397df762d4e3d04c0966a4b425158155de464598219dbec4a1",
+        "reason": "R68 R384 exact T1 membership HANDOFF-R2 adoption; evidence r67-feedback-repair-r1/membership-portable-intake-r1/snapshots/27/HANDOFF-R2.json and t5/r67-feedback-r1/membership-adoption-r1/RESULT-R1.json, EMITTER-OUTPUTS-R1.json, green-core-scoped-r1.execution.json, green-membership-r1.execution.json. Original tools-only tsc/tsdown and scoped/membership offline checks passed; no full build, successor freeze, CI or live acceptance.",
         "origin": {
           "kind": "t5-r68-source-integration",
           "record": "provenance/r68-source-integration.json",
           "originalSourceSha256": "9107a2b6447b10c2ecb90429d7c1b80b956759e96d35230af16f5a88f5d3eccd"
         },
         "previousRevision": {
-          "bytes": 91504,
-          "sha256": "7e23e8a8961bde692b3111c3ee0467e0411ce4d7fe500f624f3031ebb3b91d91",
-          "reason": "Restore the cumulative source chain whose original generated runtime was bound to fixed B84.",
+          "bytes": 94339,
+          "sha256": "f0a9c88a4a456028493a4210c2c17b8a3dd340aef998d1c40c4a2ce0933f8a28",
+          "reason": "R68 R384 exact T1 source-r12 native ToolRuntime opt-in body observer; original dispatch/guard/result semantics retained; normal development core build r10 passed, no live acceptance.",
           "origin": {
-            "kind": "t7-b84-cumulative-source",
-            "selection": "provenance/client-source-closure.json",
-            "delivery": "mcp-local-readiness-r1",
+            "kind": "t5-r68-source-integration",
+            "record": "provenance/r68-source-integration.json",
             "originalSourceSha256": "9107a2b6447b10c2ecb90429d7c1b80b956759e96d35230af16f5a88f5d3eccd"
+          },
+          "previousRevision": {
+            "bytes": 91504,
+            "sha256": "7e23e8a8961bde692b3111c3ee0467e0411ce4d7fe500f624f3031ebb3b91d91",
+            "reason": "Restore the cumulative source chain whose original generated runtime was bound to fixed B84.",
+            "origin": {
+              "kind": "t7-b84-cumulative-source",
+              "selection": "provenance/client-source-closure.json",
+              "delivery": "mcp-local-readiness-r1",
+              "originalSourceSha256": "9107a2b6447b10c2ecb90429d7c1b80b956759e96d35230af16f5a88f5d3eccd"
+            }
           }
         }
       }
@@ -704,18 +714,50 @@
           }
         }
       }
+    },
+    {
+      "path": "core/packages/core/tools/tests/scoped.spec.ts",
+      "previous": {
+        "path": "core/packages/core/tools/tests/scoped.spec.ts",
+        "bytes": 29476,
+        "sha256": "f68cfa14eda73007a8fdb2f7bb9d671bf8f96aa4c4ccee0d82834460803307ac",
+        "origin": {
+          "kind": "t7-b84-cumulative-source",
+          "selection": "provenance/client-source-closure.json",
+          "delivery": "mcp-local-readiness-r1"
+        }
+      },
+      "current": {
+        "bytes": 52564,
+        "sha256": "f8305f604cdcd7f6dbd8955b251ae82dda549bace020e7585106b4e661b343e6",
+        "reason": "R68 R384 exact T1 membership HANDOFF-R2 adoption; evidence r67-feedback-repair-r1/membership-portable-intake-r1/snapshots/27/HANDOFF-R2.json and t5/r67-feedback-r1/membership-adoption-r1/RESULT-R1.json, EMITTER-OUTPUTS-R1.json, green-core-scoped-r1.execution.json, green-membership-r1.execution.json. Original tools-only tsc/tsdown and scoped/membership offline checks passed; no full build, successor freeze, CI or live acceptance.",
+        "origin": {
+          "kind": "t5-r68-source-integration",
+          "record": "provenance/r68-source-integration.json",
+          "originalSourceSha256": "f68cfa14eda73007a8fdb2f7bb9d671bf8f96aa4c4ccee0d82834460803307ac"
+        },
+        "previousRevision": {
+          "bytes": 29476,
+          "sha256": "f68cfa14eda73007a8fdb2f7bb9d671bf8f96aa4c4ccee0d82834460803307ac",
+          "origin": {
+            "kind": "t7-b84-cumulative-source",
+            "selection": "provenance/client-source-closure.json",
+            "delivery": "mcp-local-readiness-r1"
+          }
+        }
+      }
     }
   ],
   "baselineManifestSha256": "202dc6cef6e77fd18f5781dd5aa7f36780ce34e516cfafc02dccd0c2c98b2caa",
   "previousBuildStatus": "NORMAL_CORE_R7_PASS_SOURCE_R6_WIRE_403_WORKING_TREE_ONLY",
   "buildEvidence": {
-    "log": "/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/root-local-install-r335-r1/r68-priority-execution-r384/t5/normal-core-build-r3.log",
+    "log": "t5/normal-core-build-r3.log",
     "exitCode": 0,
     "bytes": 373363,
     "sha256": "bb6676efc47da369f3d176ab5de994ed7f166bf3bb5885ecaf315618ddae79ed",
     "limits": "No R68 Resources or candidate acceptance; E implementations pending; release must be freshly built from confirmed commit."
   },
-  "latestBuildEvidence": "/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/root-local-install-r335-r1/r68-priority-execution-r384/t5/SOURCE-ADOPTION-PLANNER-R11-UR06-FOUNDATION-R1.json",
+  "latestBuildEvidence": "t5/SOURCE-ADOPTION-PLANNER-R11-UR06-FOUNDATION-R1.json",
   "updatedAt": "2026-10-23T20:53:02.306556+00:00",
   "previousBuildStatusObserverR12": "NORMAL_CORE_R8_DESKTOP_R8_PASS_WORKING_TREE_ONLY_UR06_FOUNDATION"
 }

@@ -4,6 +4,7 @@
  * @module @deepseek-ai/dsh-tools
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { Context, Service } from '@deepseek-ai/cordis'
@@ -812,6 +813,24 @@ interface ToolAskResolution {
 interface ToolCancellationState {
   readonly callerSignal: AbortSignal
   bodyInvoked: boolean
+  fenceRegistrationOpen: boolean
+  settled: boolean
+  bodyFence?: {
+    readonly check: (execution: Readonly<ToolExecution>) => undefined
+    checking: boolean
+    failed: boolean
+  }
+}
+
+// Capture the native accessor before middleware can shadow an individual signal's property.
+const nativeAbortGetter = Object.getOwnPropertyDescriptor(AbortSignal.prototype, 'aborted')?.get
+
+/** Reading cancellation after a fence must not invoke a wrapper-owned getter. */
+function nativeSignalAborted(signal: AbortSignal): boolean {
+  if (nativeAbortGetter === undefined) throw new Error('TOOL_BODY_FENCE_NATIVE_SIGNAL_REQUIRED')
+  const aborted: unknown = Reflect.apply(nativeAbortGetter, signal, [])
+  if (typeof aborted !== 'boolean') throw new Error('TOOL_BODY_FENCE_NATIVE_SIGNAL_REQUIRED')
+  return aborted
 }
 
 /** One dispatch-scoped fused signal plus listener cleanup after the body settles. */
@@ -855,6 +874,8 @@ export class ToolRuntime extends Service {
   private concludingExecutions = new WeakSet<ToolExecution>()
   /** Original caller cancellation, kept outside the wrapper-mutable execution object. */
   private cancellationStates = new WeakMap<ToolRunContext, ToolCancellationState>()
+  /** Exact registry execution while its original pre-execute policy is active. */
+  private readonly executionScope = new AsyncLocalStorage<ToolRunContext>()
   /** Definition-owned final content transform snapshotted before policy begins. */
   private contentFinalizers = new WeakMap<ToolRunContext, ToolDefinition['finalizeContent']>()
   /** Execution-prepared content installed before post-execute policy. */
@@ -1172,6 +1193,50 @@ export class ToolRuntime extends Service {
     )
   }
 
+  /**
+   * Bind one synchronous, deny-only fence to this registry's current pre-execute call.
+   * The callback receives the original execution, never a caller-supplied lookalike.
+   * Duplicate, reentrant, asynchronous or throwing checks permanently invalidate this
+   * execution. Ordinary guards retain their existing one-pass iteration semantics.
+   */
+  bindBodyFence(check: (execution: Readonly<ToolExecution>) => undefined): void {
+    const exec = this.executionScope.getStore()
+    const state = exec === undefined ? undefined : this.cancellationStates.get(exec)
+    if (exec === undefined || state === undefined) throw new Error('TOOL_BODY_FENCE_EXECUTION_REQUIRED')
+    if (!state.fenceRegistrationOpen || state.settled || state.bodyInvoked || state.bodyFence !== undefined) {
+      if (state.bodyFence !== undefined) state.bodyFence.failed = true
+      throw new Error('TOOL_BODY_FENCE_BINDING_INVALID')
+    }
+    state.bodyFence = { check, checking: false, failed: false }
+    this.assertBodyFence(exec, state)
+  }
+
+  /** Recheck the immutable execution association after every callback, including reentry. */
+  private assertBodyFence(exec: ToolRunContext, state: ToolCancellationState): void {
+    const fence = state.bodyFence
+    if (fence === undefined) return
+    if (fence.failed || fence.checking || state.settled || state.bodyInvoked) {
+      fence.failed = true
+      throw new Error('TOOL_BODY_FENCE_INVALID')
+    }
+    fence.checking = true
+    try {
+      const result: unknown = this.executionScope.run(exec, () => fence.check(exec))
+      if (result !== undefined) {
+        fence.failed = true
+        void Promise.resolve(result).catch(() => {})
+        throw new Error('TOOL_BODY_FENCE_MUST_BE_SYNCHRONOUS')
+      }
+      if (fence.failed || state.settled || state.bodyInvoked || state.bodyFence !== fence
+        || this.cancellationStates.get(exec) !== state) throw new Error('TOOL_BODY_FENCE_INVALID')
+    } catch (error: unknown) {
+      fence.failed = true
+      throw error
+    } finally {
+      fence.checking = false
+    }
+  }
+
   /** Register on the actual body boundary, using the same scope lifetime as tool guards. */
   observeBody(observe: (event: Readonly<ToolBodyObservation>) => void): ToolBodyObserverHandle {
     const moduleSha256 = createHash('sha256').update(readFileSync(new URL(import.meta.url))).digest('hex')
@@ -1206,6 +1271,28 @@ export class ToolRuntime extends Service {
           void Promise.resolve(result).catch(() => {})
         }
       } catch { observer.failed = true }
+    }
+  }
+
+  /** Fenced calls cannot invoke an observer between their final check and the real body. */
+  private captureBodyNotification(exec: ToolRunContext): () => void {
+    const sessionId = exec.agent?.session?.id
+    const identity = { name: exec.name, callId: exec.callId, rootCallId: exec.rootCallId, token: exec.token,
+      ...exec.parent === undefined ? {} : { parent: exec.parent },
+      ...sessionId === undefined ? {} : { sessionId } }
+    const layers = [this.layers.global, ...exec.agent === undefined ? [] : this.layers.chainLayers(exec.agent)]
+    const observers = layers.flatMap(layer => [...layer.bodyObservers.values()])
+    return () => {
+      for (const observer of observers) {
+        observer.sequence++
+        try {
+          const result: unknown = observer.observe(Object.freeze({ ...identity, sequence: observer.sequence }))
+          if (result !== undefined) {
+            observer.failed = true
+            void Promise.resolve(result).catch(() => {})
+          }
+        } catch { observer.failed = true }
+      }
     }
   }
 
@@ -1526,6 +1613,8 @@ export class ToolRuntime extends Service {
       this.cancellationStates.set(execution, {
         callerSignal: signal,
         bodyInvoked: false,
+        fenceRegistrationOpen: true,
+        settled: false,
       })
       if (collapsed) {
         // The collapse denies the call before the policy pipeline, but a
@@ -1579,10 +1668,16 @@ export class ToolRuntime extends Service {
     }
     try {
       const carrier = scopeTarget(this, exec.agent)
-      const gate = await this.ctx.waterfall(
-        carrier, 'tools/pre-execute', exec,
-        () => Promise.resolve<PreToolDecision>({ kind: 'allow' }),
-      )
+      let gate: PreToolDecision
+      const state = this.cancellationStates.get(exec)!
+      try {
+        gate = await this.executionScope.run(exec, () => this.ctx.waterfall(
+          carrier, 'tools/pre-execute', exec,
+          () => Promise.resolve<PreToolDecision>({ kind: 'allow' }),
+        ))
+      } finally {
+        state.fenceRegistrationOpen = false
+      }
       const askResolution = gate.kind === 'ask'
         ? await this.serviceAsk(exec, gate)
         : { decision: gate, approvalCancelled: false }
@@ -1654,9 +1749,28 @@ export class ToolRuntime extends Service {
     try {
       const tool = this.resolveExecution(exec.name, exec.agent, exec.parent !== undefined)
       if (!tool) throw new ToolNotFoundError(exec.name)
-      state.bodyInvoked = true
-      this.observeBodyInvocation(exec)
-      const returned = await tool.execute(exec.arguments, exec)
+      let pending: ReturnType<ToolDefinition['execute']>
+      if (state.bodyFence !== undefined) {
+        // Resolve callback-bearing properties and observation scope BEFORE the last check.
+        const invoke = tool.execute
+        const args = exec.arguments
+        const notify = this.captureBodyNotification(exec)
+        this.assertBodyFence(exec, state)
+        if (nativeSignalAborted(signal)) return toolAbortedBeforeDispatchResult()
+        Object.defineProperty(exec, 'signal', { value: signal, writable: true })
+        state.bodyInvoked = true
+        try {
+          pending = Reflect.apply(invoke, tool, [args, exec])
+        } finally {
+          // A rejected fence has no body observation; a synchronous body throw still has one.
+          notify()
+        }
+      } else {
+        state.bodyInvoked = true
+        this.observeBodyInvocation(exec)
+        pending = tool.execute(exec.arguments, exec)
+      }
+      const returned = await pending
       const result = this.createSuccessResult(exec, tool, returned)
       return isAborted(signal)
         ? toolAbortedResult(result)
@@ -1745,6 +1859,8 @@ export class ToolRuntime extends Service {
    * @internal
    */
   private finishScheduledExecution(exec: ToolRunContext, result: ToolExecutionResult): ToolExecutionResult {
+    const state = this.cancellationStates.get(exec)
+    if (state !== undefined) { state.settled = true; state.fenceRegistrationOpen = false }
     let materializedResult: ToolExecutionResult
     try {
       materializedResult = this.materializeFinalResult(result)

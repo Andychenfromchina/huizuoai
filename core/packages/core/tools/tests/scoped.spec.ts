@@ -734,3 +734,618 @@ describe('scoped execution dispatch', () => {
     ]))
   })
 })
+
+
+// R67 feedback: original registry-minted body fences. Candidate only; T5 is the sole runner.
+// A missing API is an explicit fixture prerequisite failure, not evidence of a behavior RED.
+describe('execution-bound body fences', () => {
+  it('binds the actual registry execution across a pre-execute await and checks it before the body', async () => {
+    const ctx = await mount()
+    try {
+      expect(typeof ctx.tools.bindBodyFence).toBe('function')
+      let prepared: Readonly<ToolExecution> | undefined
+      let dispatched: Readonly<ToolExecution> | undefined
+      const checked: Readonly<ToolExecution>[] = []
+      const order: string[] = []
+      let guards = 0
+      ctx.tools.register({
+        ...tool('fenced'),
+        execute: (_args, exec) => {
+          dispatched = exec
+          order.push('body')
+          return Promise.resolve('ran:fenced')
+        },
+      })
+      ctx.tools.guard(() => { guards++; return undefined })
+      ctx.tools.observeBody(() => { order.push('observed') })
+      ctx.on('tools/pre-execute', async (exec, next) => {
+        prepared = exec
+        await Promise.resolve()
+        ctx.tools.bindBodyFence(actual => {
+          expect(actual).toBe(exec)
+          expect(actual.token).toBe(exec.token)
+          expect(actual.arguments).toBe(exec.arguments)
+          checked.push(actual)
+          order.push('fence')
+        })
+        return next()
+      })
+      ctx.on('tools/execute', async (_exec, next) => {
+        await Promise.resolve()
+        order.push('around')
+        return next()
+      })
+      expect(await run(ctx, 'fenced')).toBe('ran:fenced')
+      expect(prepared).toBeDefined()
+      expect(dispatched).toBe(prepared)
+      expect(checked.length).toBeGreaterThanOrEqual(2)
+      expect(checked.every(exec => exec === prepared)).toBe(true)
+      expect(order.indexOf('around')).toBeLessThan(order.lastIndexOf('fence'))
+      expect(order.lastIndexOf('fence')).toBeLessThan(order.indexOf('body'))
+      expect(order.indexOf('body')).toBeLessThan(order.indexOf('observed'))
+      expect(guards).toBe(1)
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  for (const stage of ['pre-execute', 'execute'] as const) {
+    it('refuses a bound authorization changed during a downstream ' + stage + ' await without a body observation', async () => {
+      const ctx = await mount()
+      try {
+        expect(typeof ctx.tools.bindBodyFence).toBe('function')
+        let current = true
+        let bodies = 0
+        let boundChecks = 0
+        let downstream = false
+        const observed: unknown[] = []
+        ctx.tools.register({ ...tool('fenced'), execute: () => { bodies++; return Promise.resolve('ran:fenced') } })
+        ctx.tools.observeBody(event => { observed.push(event) })
+        ctx.on('tools/pre-execute', async (_exec, next) => {
+          ctx.tools.bindBodyFence(() => {
+            boundChecks++
+            if (!current) throw new Error('original authority changed')
+          })
+          return next()
+        })
+        const change = async () => {
+          expect(boundChecks).toBeGreaterThanOrEqual(1)
+          downstream = true
+          await Promise.resolve()
+          current = false
+        }
+        if (stage === 'pre-execute') {
+          ctx.on('tools/pre-execute', async (_exec, next) => { await change(); return next() })
+        } else {
+          ctx.on('tools/execute', async (_exec, next) => { await change(); return next() })
+        }
+        const result = await ctx.tools.execute({
+          signal: testToolSignal, callId: ToolCallId('fenced'), name: 'fenced', arguments: {},
+        })
+        expect(downstream).toBe(true)
+        expect(result.isError).toBe(true)
+        expect(bodies).toBe(0)
+        expect(observed).toEqual([])
+      } finally {
+        await ctx.fiber.dispose()
+      }
+    })
+  }
+
+  it('rejects outside and foreign-registry binding without attaching a fence to an unrelated execution', async () => {
+    const ctx = await mount()
+    const foreign = await mount()
+    try {
+      expect(typeof ctx.tools.bindBodyFence).toBe('function')
+      expect(typeof foreign.tools.bindBodyFence).toBe('function')
+      const foreignCheck = vi.fn(() => undefined)
+      expect(() => ctx.tools.bindBodyFence(() => {})).toThrow()
+      ctx.tools.register(tool('fenced'))
+      ctx.on('tools/pre-execute', async (_exec, next) => {
+        expect(() => foreign.tools.bindBodyFence(foreignCheck)).toThrow()
+        ctx.tools.bindBodyFence(() => {})
+        return next()
+      })
+      expect(await run(ctx, 'fenced')).toBe('ran:fenced')
+      expect(foreignCheck).not.toHaveBeenCalled()
+      expect(() => ctx.tools.bindBodyFence(() => {})).toThrow()
+    } finally {
+      await ctx.fiber.dispose()
+      await foreign.fiber.dispose()
+    }
+  })
+
+  it('closes binding after pre-execute and rejects a detached callback retaining a settled execution scope', async () => {
+    const ctx = await mount()
+    const release = Promise.withResolvers<void>()
+    let delayed: Promise<void> | undefined
+    try {
+      expect(typeof ctx.tools.bindBodyFence).toBe('function')
+      let checked = 0
+      let bodyAttempts = 0
+      let resultAttempts = 0
+      ctx.tools.register({
+        ...tool('fenced'),
+        execute: () => {
+          bodyAttempts++
+          expect(() => ctx.tools.bindBodyFence(() => {})).toThrow()
+          return Promise.resolve('ran:fenced')
+        },
+      })
+      ctx.on('tools/pre-execute', async (_exec, next) => {
+        ctx.tools.bindBodyFence(() => { checked++ })
+        delayed = release.promise.then(() => {
+          expect(() => ctx.tools.bindBodyFence(() => {})).toThrow()
+        })
+        return next()
+      })
+      ctx.on('tools/result', () => {
+        resultAttempts++
+        expect(() => ctx.tools.bindBodyFence(() => {})).toThrow()
+      })
+      expect(await run(ctx, 'fenced')).toBe('ran:fenced')
+      expect(bodyAttempts).toBe(1)
+      expect(resultAttempts).toBe(1)
+      expect(checked).toBeGreaterThanOrEqual(2)
+      release.resolve()
+      await delayed
+    } finally {
+      release.resolve()
+      await Promise.allSettled([delayed])
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('poisons the original execution on a caught duplicate binding instead of replacing its fence', async () => {
+    const ctx = await mount()
+    try {
+      expect(typeof ctx.tools.bindBodyFence).toBe('function')
+      let bodies = 0
+      let attempted = false
+      const replacement = vi.fn(() => undefined)
+      ctx.tools.register({ ...tool('fenced'), execute: () => { bodies++; return Promise.resolve('ran:fenced') } })
+      ctx.on('tools/pre-execute', async (_exec, next) => {
+        ctx.tools.bindBodyFence(() => {})
+        expect(() => ctx.tools.bindBodyFence(replacement)).toThrow()
+        attempted = true
+        return next()
+      })
+      const result = await ctx.tools.execute({
+        signal: testToolSignal, callId: ToolCallId('duplicate'), name: 'fenced', arguments: {},
+      })
+      expect(attempted).toBe(true)
+      expect(result.isError).toBe(true)
+      expect(bodies).toBe(0)
+      expect(replacement).not.toHaveBeenCalled()
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  for (const fault of ['throw', 'value', 'promise', 'rejected-promise'] as const) {
+    it('rejects a ' + fault + ' returned by a fence and cannot recover by catching the binding failure', async () => {
+      const ctx = await mount()
+      try {
+        expect(typeof ctx.tools.bindBodyFence).toBe('function')
+        let bodies = 0
+        let entered = false
+        const observed: unknown[] = []
+        ctx.tools.register({ ...tool('fenced'), execute: () => { bodies++; return Promise.resolve('ran:fenced') } })
+        ctx.tools.observeBody(event => { observed.push(event) })
+        ctx.on('tools/pre-execute', async (_exec, next) => {
+          const invalid = () => {
+            entered = true
+            if (fault === 'throw') throw new Error('fence rejected')
+            if (fault === 'value') return 'not an authorization'
+            if (fault === 'promise') return Promise.resolve()
+            return Promise.reject(new Error('async fence rejected'))
+          }
+          expect(() => ctx.tools.bindBodyFence(invalid as never)).toThrow()
+          return next()
+        })
+        const result = await ctx.tools.execute({
+          signal: testToolSignal, callId: ToolCallId('invalid-fence'), name: 'fenced', arguments: {},
+        })
+        await Promise.resolve()
+        expect(entered).toBe(true)
+        expect(result.isError).toBe(true)
+        expect(bodies).toBe(0)
+        expect(observed).toEqual([])
+      } finally {
+        await ctx.fiber.dispose()
+      }
+    })
+  }
+
+  it('keeps a synchronous duplicate-binding reentry poisoned even when the fence catches it', async () => {
+    const ctx = await mount()
+    try {
+      expect(typeof ctx.tools.bindBodyFence).toBe('function')
+      let bodies = 0
+      let reentered = false
+      const replacement = vi.fn(() => undefined)
+      ctx.tools.register({ ...tool('fenced'), execute: () => { bodies++; return Promise.resolve('ran:fenced') } })
+      ctx.on('tools/pre-execute', async (_exec, next) => {
+        try {
+          ctx.tools.bindBodyFence(() => {
+            expect(() => ctx.tools.bindBodyFence(replacement)).toThrow()
+            reentered = true
+          })
+        } catch {
+          // Catching a caller-visible error must not undo the registry's denial.
+        }
+        return next()
+      })
+      const result = await ctx.tools.execute({
+        signal: testToolSignal, callId: ToolCallId('reentrant'), name: 'fenced', arguments: {},
+      })
+      expect(reentered).toBe(true)
+      expect(result.isError).toBe(true)
+      expect(bodies).toBe(0)
+      expect(replacement).not.toHaveBeenCalled()
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('rechecks the fused abort signal after a final synchronous fence aborts it', async () => {
+    const ctx = await mount()
+    const controller = new AbortController()
+    try {
+      expect(typeof ctx.tools.bindBodyFence).toBe('function')
+      let finalStage = false
+      let bodies = 0
+      let finalChecks = 0
+      const observed: unknown[] = []
+      ctx.tools.register({ ...tool('fenced'), execute: () => { bodies++; return Promise.resolve('ran:fenced') } })
+      ctx.tools.observeBody(event => { observed.push(event) })
+      ctx.on('tools/pre-execute', async (_exec, next) => {
+        ctx.tools.bindBodyFence(() => {
+          if (finalStage) { finalChecks++; controller.abort() }
+        })
+        return next()
+      })
+      ctx.on('tools/execute', async (_exec, next) => {
+        await Promise.resolve()
+        finalStage = true
+        return next()
+      })
+      const result = await ctx.tools.execute({
+        signal: controller.signal, callId: ToolCallId('abort-in-fence'), name: 'fenced', arguments: {},
+      })
+      expect(finalChecks).toBe(1)
+      expect(result.isError).toBe(true)
+      expect(bodies).toBe(0)
+      expect(observed).toEqual([])
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('keeps two concurrent executions with the same callId separate by their original registry objects', async () => {
+    const ctx = await mount()
+    const bothEntered = Promise.withResolvers<void>()
+    const releases = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+    const authority = [true, true]
+    const prepared: Readonly<ToolExecution>[] = []
+    const executed: ToolExecutionToken[] = []
+    let first: Promise<unknown> | undefined
+    let second: Promise<unknown> | undefined
+    try {
+      expect(typeof ctx.tools.bindBodyFence).toBe('function')
+      ctx.tools.register({
+        ...tool('fenced'),
+        execute: (_args, exec) => { executed.push(exec.token); return Promise.resolve('ran:fenced') },
+      })
+      ctx.on('tools/pre-execute', async (exec, next) => {
+        const index = prepared.push(exec) - 1
+        if (prepared.length === 2) bothEntered.resolve()
+        ctx.tools.bindBodyFence(actual => {
+          expect(actual).toBe(exec)
+          if (!authority[index]) throw new Error('this original execution lost authority')
+        })
+        await releases[index]!.promise
+        return next()
+      })
+      const execute = () => ctx.tools.execute({
+        signal: testToolSignal, callId: ToolCallId('same-call'), name: 'fenced', arguments: {},
+      })
+      const one = execute()
+      const two = execute()
+      first = one
+      second = two
+      await Promise.race([bothEntered.promise, Promise.race([one, two]).then(() => {
+        throw new Error('an execution settled before both original pre-execute scopes were reached')
+      })])
+      expect(prepared).toHaveLength(2)
+      expect(prepared[0]).not.toBe(prepared[1])
+      expect(prepared[0]!.token).not.toBe(prepared[1]!.token)
+      authority[0] = false
+      releases[0]!.resolve()
+      releases[1]!.resolve()
+      const [denied, allowed] = await Promise.all([one, two])
+      expect(denied.isError).toBe(true)
+      expect(allowed.isError).toBe(false)
+      expect(executed).toEqual([prepared[1]!.token])
+    } finally {
+      releases[0]!.resolve()
+      releases[1]!.resolve()
+      await Promise.allSettled([first, second])
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('preserves a self-replacing scoped ordinary guard while the execution also owns a body fence', async () => {
+    const ctx = await mount()
+    try {
+      expect(typeof ctx.tools.bindBodyFence).toBe('function')
+      const { scope, key } = await mintAgentScope(ctx, 'fenced-guard')
+      const calls: string[] = []
+      ctx.tools.register(tool('fenced'))
+      scope.ctx.tools.register(tool('scope_sibling'))
+      ctx.on('tools/pre-execute', async (_exec, next) => {
+        ctx.tools.bindBodyFence(() => {})
+        return next()
+      })
+      const lift = scope.ctx.tools.guard(() => {
+        calls.push('first')
+        lift()
+        scope.ctx.tools.guard(() => {
+          calls.push('replacement')
+          return 'replacement denial'
+        })
+        return undefined
+      })
+      expect(await run(ctx, 'fenced', key)).toBe('ran:fenced')
+      expect(calls).toEqual(['first'])
+      expect(await run(ctx, 'fenced', key)).toBe('Error: replacement denial')
+      expect(calls).toEqual(['first', 'replacement'])
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('observes a synchronously thrown body once and contains observer exceptions', async () => {
+    const ctx = await mount()
+    try {
+      expect(typeof ctx.tools.bindBodyFence).toBe('function')
+      let bodies = 0
+      const order: string[] = []
+      ctx.tools.register({
+        ...tool('fenced'),
+        execute: () => { bodies++; order.push('body'); throw new Error('synchronous body failure') },
+      })
+      const observer = ctx.tools.observeBody(() => {
+        order.push('observed')
+        throw new Error('observer receipt failed')
+      })
+      ctx.on('tools/pre-execute', async (_exec, next) => {
+        ctx.tools.bindBodyFence(() => {})
+        return next()
+      })
+      const result = await ctx.tools.execute({
+        signal: testToolSignal, callId: ToolCallId('throws'), name: 'fenced', arguments: {},
+      })
+      expect(result.isError).toBe(true)
+      expect(result.content).toEqual([{ type: 'text', text: 'Error: synchronous body failure' }])
+      expect(bodies).toBe(1)
+      expect(order).toEqual(['body', 'observed'])
+      expect(observer.read().sequence).toBe(1)
+      expect(observer.read().failed).toBe(true)
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('notifies the invocation-time observer and identity snapshot before awaiting the body promise', async () => {
+    const ctx = await mount()
+    const pending = Promise.withResolvers<string>()
+    let result: Promise<unknown> | undefined
+    try {
+      expect(typeof ctx.tools.bindBodyFence).toBe('function')
+      const { key } = await mintAgentScope(ctx, 'observer-owner')
+      Object.assign(key, { session: { id: 'before-body' as SessionId } })
+      const bodyEntered = Promise.withResolvers<void>()
+      const oldEvents: string[] = []
+      let newEvents = 0
+      let bodies = 0
+      const original = ctx.tools.observeBody(event => {
+        expect(bodies).toBe(1)
+        oldEvents.push(String(event.sessionId))
+      })
+      ctx.tools.register({
+        ...tool('fenced'),
+        execute: () => {
+          bodies++
+          original.dispose()
+          ctx.tools.observeBody(() => { newEvents++ })
+          Object.assign(key, { session: { id: 'changed-in-body' as SessionId } })
+          bodyEntered.resolve()
+          return pending.promise
+        },
+      })
+      ctx.on('tools/pre-execute', async (_exec, next) => {
+        ctx.tools.bindBodyFence(() => {})
+        return next()
+      })
+      const executing = ctx.tools.execute({
+        signal: testToolSignal, callId: ToolCallId('observer-snapshot'), name: 'fenced', arguments: {}, agent: key,
+      })
+      result = executing
+      await Promise.race([bodyEntered.promise, executing.then(() => {
+        throw new Error('the execution settled before entering its registered body')
+      })])
+      expect(oldEvents).toEqual(['before-body'])
+      expect(original.read().failed).toBe(false)
+      expect(original.read().active).toBe(false)
+      expect(original.read().sequence).toBe(1)
+      expect(newEvents).toBe(0)
+      pending.resolve('ran:fenced')
+      expect((await executing).isError).toBe(false)
+    } finally {
+      pending.resolve('ran:fenced')
+      await Promise.allSettled([result])
+      await ctx.fiber.dispose()
+    }
+  })
+})
+
+
+it('poisons a caught duplicate binding attempted from the final body fence', async () => {
+  const ctx = await mount()
+  try {
+    expect(typeof ctx.tools.bindBodyFence).toBe('function')
+    let finalStage = false
+    let reentered = false
+    let bodies = 0
+    const replacement = vi.fn(() => undefined)
+    const observed: unknown[] = []
+    ctx.tools.register({ ...tool('fenced'), execute: () => { bodies++; return Promise.resolve('ran:fenced') } })
+    ctx.tools.observeBody(event => { observed.push(event) })
+    ctx.on('tools/pre-execute', async (_exec, next) => {
+      ctx.tools.bindBodyFence(() => {
+        if (!finalStage) return
+        expect(() => ctx.tools.bindBodyFence(replacement)).toThrow()
+        reentered = true
+      })
+      return next()
+    })
+    ctx.on('tools/execute', async (_exec, next) => {
+      await Promise.resolve()
+      finalStage = true
+      return next()
+    })
+    const result = await ctx.tools.execute({
+      signal: testToolSignal, callId: ToolCallId('final-reentrant'), name: 'fenced', arguments: {},
+    })
+    expect(reentered).toBe(true)
+    expect(result.isError).toBe(true)
+    expect(bodies).toBe(0)
+    expect(observed).toEqual([])
+    expect(replacement).not.toHaveBeenCalled()
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+
+it('does not call an own AbortSignal aborted getter between the final fence and the body', async () => {
+  const ctx = await mount()
+  const controller = new AbortController()
+  const nativeAborted = Object.getOwnPropertyDescriptor(AbortSignal.prototype, 'aborted')?.get
+  try {
+    expect(typeof ctx.tools.bindBodyFence).toBe('function')
+    expect(typeof nativeAborted).toBe('function')
+    const originalOwner = { id: 'original-owner' }
+    let owner = originalOwner
+    let checks = 0
+    let injected = 0
+    let reads = 0
+    let bodies = 0
+    let bodyOwner: typeof owner | undefined
+    Object.defineProperty(controller.signal, 'aborted', {
+      configurable: true,
+      get() {
+        reads++
+        if (checks === 2) {
+          injected++
+          owner = { id: 'changed-after-final-fence' }
+        }
+        return Reflect.apply(nativeAborted!, this, [])
+      },
+    })
+    expect(controller.signal.aborted).toBe(false) // Prove the own getter is active before the protected window.
+    ctx.tools.register({
+      ...tool('fenced'),
+      execute: () => {
+        bodyOwner = owner
+        bodies++
+        // End the injection window at actual entry; post-body cancellation reads are unrelated.
+        Reflect.deleteProperty(controller.signal, 'aborted')
+        return Promise.resolve('ran:fenced')
+      },
+    })
+    ctx.on('tools/pre-execute', async (_exec, next) => {
+      ctx.tools.bindBodyFence(() => {
+        checks++
+        if (owner !== originalOwner) throw new Error('original owner changed')
+      })
+      return next()
+    })
+    const result = await ctx.tools.execute({
+      signal: controller.signal, callId: ToolCallId('own-aborted-getter'), name: 'fenced', arguments: {},
+    })
+    expect(reads).toBeGreaterThan(0)
+    expect(checks).toBe(2)
+    expect(injected).toBe(0)
+    expect(owner).toBe(originalOwner)
+    expect(bodyOwner).toBe(originalOwner)
+    expect(bodies).toBe(1)
+    expect(result.isError).toBe(false)
+  } finally {
+    Reflect.deleteProperty(controller.signal, 'aborted')
+    await ctx.fiber.dispose()
+  }
+})
+
+it('does not invoke a wrapper signal setter after the final fence and before the body', async () => {
+  const ctx = await mount()
+  try {
+    expect(typeof ctx.tools.bindBodyFence).toBe('function')
+    const originalOwner = { id: 'original-owner' }
+    let owner = originalOwner
+    let checks = 0
+    let injected = 0
+    let assignments = 0
+    let bodies = 0
+    let bodyOwner: typeof owner | undefined
+    ctx.tools.register({
+      ...tool('fenced'),
+      execute: (_args, exec) => {
+        bodyOwner = owner
+        bodies++
+        // Preserve the real signal but end this accessor's injection window at actual entry.
+        Object.defineProperty(exec, 'signal', { value: exec.signal, writable: true, configurable: true, enumerable: true })
+        return Promise.resolve('ran:fenced')
+      },
+    })
+    ctx.on('tools/pre-execute', async (_exec, next) => {
+      ctx.tools.bindBodyFence(() => {
+        checks++
+        if (owner !== originalOwner) throw new Error('original owner changed')
+      })
+      return next()
+    })
+    ctx.on('tools/execute', async (exec, next) => {
+      let visible = exec.signal
+      Object.defineProperty(exec, 'signal', {
+        configurable: true,
+        enumerable: true,
+        get() { return visible },
+        set(value: AbortSignal) {
+          assignments++
+          if (checks === 2) {
+            injected++
+            owner = { id: 'changed-after-final-fence' }
+          }
+          visible = value
+        },
+      })
+      exec.signal = visible // Prove the wrapper setter is active while only the initial fence has run.
+      await Promise.resolve()
+      return next()
+    })
+    const result = await ctx.tools.execute({
+      signal: testToolSignal, callId: ToolCallId('wrapper-signal-setter'), name: 'fenced', arguments: {},
+    })
+    expect(assignments).toBeGreaterThan(0)
+    expect(checks).toBe(2)
+    expect(injected).toBe(0)
+    expect(owner).toBe(originalOwner)
+    expect(bodyOwner).toBe(originalOwner)
+    expect(bodies).toBe(1)
+    expect(result.isError).toBe(false)
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})

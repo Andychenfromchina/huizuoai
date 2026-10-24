@@ -1559,8 +1559,12 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
         : previousCover?.data.covers ?? previousCover?.data.args?.covers ?? [{platform:'douyin', orientation:'vertical'}]);
       const covers = p.data.covers;
       const title = p.data.title ?? a.title ?? previous?.data.title ?? previous?.data.args?.title;
-      if (covers.length && (typeof title !== 'string' || !title.trim()))
-        return fail('COVER_TITLE_REQUIRED', '请依据本片内容提供封面主标题，不能自动使用通用占位标题。原视频保留，本次未开始制作。', 'title');
+      if (covers.length && (typeof title !== 'string' || !title.trim())) {
+        p.stage = 'cover-title';
+        return attention(sid, rec, p, { code: 'COVER_TITLE_REQUIRED',
+          message: '当前素材尚未提供可用封面主标题；原任务和封面要求已保留，本次制作未进入素材哈希或渲染。',
+          execution: { state: 'NOT_STARTED' } });
+      }
       // Preserve the effective title across partial revisions without rewriting recorded arguments.
       p.data.title = title ?? '';
       for (const field of ['coverSubtitle', 'coverFrameSeconds']) if (!Object.hasOwn(p.data, field))
@@ -2830,8 +2834,14 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       finish(sid,rec,p,'NEEDS_INPUT',{lastError:error});
       return {pipeline:p.id,status:'NEEDS_INPUT',stage:p.stage,error,next:context.hint};
     }
+    // This pre-hash producer rejection uses the existing explicit failure contract.
+    // A returned error field alone still does not make pagination or waits terminal.
+    const missingCoverTitle = p.kind === 'produce' && p.stage === 'cover-title'
+      && r.code === 'COVER_TITLE_REQUIRED' && context.execution?.state === 'NOT_STARTED';
     const ingestHint = Object.hasOwn(INGEST_HINTS, r.code) ? INGEST_HINTS[r.code] : undefined;
-    const next = ingestHint
+    const next = missingCoverTitle
+      ? '当前素材分析尚未提供可用封面主标题。保留原素材、原任务和已保存封面格式，由原分析流程产生标题后再按受支持的原任务恢复方式处理；不要求用户补标题，不关闭封面或换参盲重试。'
+      : ingestHint
       ? ingestHint
       : r.code === 'MEMBERSHIP_INSUFFICIENT_BALANCE' ? '会员余额不足：如实告诉用户充值后再继续；本轮不要再提交其他付费生成。'
       : r.code === 'OUTCOME_UNKNOWN' || /UNCERTAIN|UNKNOWN/.test(String(r.code)) ? '结果未知：只读核对，不要重复执行或付费；如实告诉用户。'
@@ -2843,11 +2853,11 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       : r.code === 'GENERATION_PLAN_NOT_READY' && diagnostics?.reasons?.includes('CHARACTER_CREDENTIAL_CHANGED') ? '角色仍绑定此配置的另一凭据版本；已保留角色和素材。先核实当前凭据账户与原素材归属，再由用户明确选择如何更新绑定；不能自动改写、删建角色或把目录已配置当成可生成。不要反复报价或改规格。'
       : r.code === 'GENERATION_PLAN_NOT_READY' ? '保留原角色、规格和创意，核对首次请求的实际解析结果与能力契约；不把本地 ready 当作供应商验证，不让用户改需求、重建或重复授权来绕过。未核验的供应商结果、账单和会员扣费保持未知。'
       : '把原因如实告诉用户；仅在明确原因和受支持的恢复方式后沿原任务继续，不盲重试。';
-    const mustStop = ingestHint || r.code === 'MEMBERSHIP_INSUFFICIENT_BALANCE' || /UNCERTAIN|UNKNOWN/.test(String(r.code));
-    const error = { ...(p.kind.startsWith('seedance') && SEEDANCE_ERROR_FIELDS[r.code] ? {field:r.field??SEEDANCE_ERROR_FIELDS[r.code],...(Number.isSafeInteger(r.line)?{line:r.line}:{})} : {}), code: r.code ?? 'UNKNOWN', message: String(r.message ?? '').slice(0, 300), ...context,
+    const mustStop = missingCoverTitle || ingestHint || r.code === 'MEMBERSHIP_INSUFFICIENT_BALANCE' || /UNCERTAIN|UNKNOWN/.test(String(r.code));
+    const error = { ...(missingCoverTitle ? { field: 'title', expected: '来自当前素材分析的非空封面主标题' } : {}), ...(p.kind.startsWith('seedance') && SEEDANCE_ERROR_FIELDS[r.code] ? {field:r.field??SEEDANCE_ERROR_FIELDS[r.code],...(Number.isSafeInteger(r.line)?{line:r.line}:{})} : {}), code: r.code ?? 'UNKNOWN', message: String(r.message ?? '').slice(0, 300), ...context,
       hint: next, retryable: mustStop ? false : (retryable ?? false) };
     finish(sid, rec, p, 'NEEDS_ATTENTION', { lastError: { ...error, ...(diagnostics ? { diagnostics } : {}) } });
-    return { pipeline: p.id, status: 'NEEDS_ATTENTION', stage: p.stage, error, ...(p.data.problemReceipt?{problemReceipt:structuredClone(p.data.problemReceipt)}:{}), ...(p.kind==='seedance'&&p.data.durableJobId?{jobId:p.data.durableJobId,...(p.data.taskId?{localJobId:p.data.taskId}:{})}:{}), ...(diagnostics ? { diagnostics } : {}), ...(note ? { note } : {}), next };
+    return { ...(missingCoverTitle ? { ok: false } : {}), pipeline: p.id, status: 'NEEDS_ATTENTION', stage: p.stage, error, ...(p.data.problemReceipt?{problemReceipt:structuredClone(p.data.problemReceipt)}:{}), ...(p.kind==='seedance'&&p.data.durableJobId?{jobId:p.data.durableJobId,...(p.data.taskId?{localJobId:p.data.taskId}:{})}:{}), ...(diagnostics ? { diagnostics } : {}), ...(note ? { note } : {}), next };
   }
   function attentionUnknown(sid, rec, p, stage) {
     return attention(sid, rec, p, { code: 'OUTCOME_UNKNOWN', message: `上次${stage}在返回前中断，结果未知；已只读核对，未重复执行。` }, { retryable: false });
@@ -2883,7 +2893,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
             result.message=`原${name==='produce_video'?'剪辑':'生成'}在${result.stage??'处理'}阶段停止（${result.error.code}）。${result.error.hint??'保留原任务，需技术核对已有证据。'}`;
           }
           return result;
-        } catch (e) { return { status: 'NEEDS_ATTENTION', error: { code: e?.code ?? 'PIPELINE_INTERNAL', ...(SEEDANCE_ERROR_FIELDS[e?.code] ? {field:e.field??SEEDANCE_ERROR_FIELDS[e.code],...(Number.isSafeInteger(e.line)?{line:e.line}:{}),...(e.field ? {stage:'prepare-input'} : {})} : {}), message: String(e?.message ?? e).slice(0, 200), ...(typeof e?.expected==='string'?{expected:e.expected,hint:e.hint}:{}), retryable: e?.retryable===true && typeof e?.expected==='string' } }; }
+        } catch (e) { return { ...(e?.code === 'TASK_RECORD_UNAVAILABLE' ? { ok: false } : {}), status: 'NEEDS_ATTENTION', error: { code: e?.code ?? 'PIPELINE_INTERNAL', ...(SEEDANCE_ERROR_FIELDS[e?.code] ? {field:e.field??SEEDANCE_ERROR_FIELDS[e.code],...(Number.isSafeInteger(e.line)?{line:e.line}:{}),...(e.field ? {stage:'prepare-input'} : {})} : {}), message: String(e?.message ?? e).slice(0, 200), ...(typeof e?.expected==='string'?{expected:e.expected,hint:e.hint}:{}), retryable: e?.retryable===true && typeof e?.expected==='string' } }; }
         finally { if(!readOnly){active.delete(sid);activeCalls.delete(sid);} }
       } };
     definitions.set(name,definition);ctx.tools.register(definition);

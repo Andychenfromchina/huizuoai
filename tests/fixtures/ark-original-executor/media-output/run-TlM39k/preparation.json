@@ -10,7 +10,7 @@
     "provider": "volcengine-ark",
     "docs_snapshot": {
       "index_path": "task-docs.json",
-      "index_sha256": "f9d00cbf65caae6de4047a65a66c9d1e4446b74e7f363efea08387b5ed348fa7",
+      "index_sha256": "16cda721bd69c8a64fa8301b824c36f7a0c8d2ea1b576455941e197c9101f886",
       "captured_at": "2026-10-14T19:50:40.831Z",
       "runtime_verification_required": true
     },
@@ -133,7 +133,7 @@
     },
     {
       "path": "media-output/run-RhNwaw/task-docs.json",
-      "sha256": "f9d00cbf65caae6de4047a65a66c9d1e4446b74e7f363efea08387b5ed348fa7",
+      "sha256": "16cda721bd69c8a64fa8301b824c36f7a0c8d2ea1b576455941e197c9101f886",
       "json": true
     }
   ]

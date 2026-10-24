@@ -11,6 +11,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24.19.0'
@@ -26,7 +27,65 @@ jobs:
           python3 tools/download-artifacts.py
       - name: Complete build and generated-file verification
         run: bash tools/build.sh
+      - name: Bind tests to the just-built pinned Python, Pillow and font assets
+        id: test-runtime
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { appendFileSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+          import { createHash } from 'node:crypto';
+          import { execFileSync } from 'node:child_process';
+          import { dirname, join, resolve } from 'node:path';
+          const receipts = readdirSync('build').filter(name => /^Resources-\d+\.receipt\.json$/.test(name));
+          assert.equal(receipts.length, 1, 'Expected the sole Resources receipt from this fresh CI build');
+          const receiptPath = resolve('build', receipts[0]);
+          const receipt = JSON.parse(readFileSync(receiptPath));
+          assert.equal(receipt.status, 'ASSEMBLED_RESOURCES_NOT_INSTALLED');
+          assert.equal(resolve(receipt.output) + '.receipt.json', receiptPath);
+          const packages = join(receipt.output, 'baishang-entry/app/input/packages');
+          const media = join(packages, 'dsh-local-media-drawing');
+          const manifest = JSON.parse(readFileSync(join(media, 'video-ip-cover-packaging/references/portable-dependencies.json')));
+          const spec = manifest.dependencies.find(row => row.id === 'bundled_python');
+          assert.equal(spec.path, 'dsh-asr-runtime-darwin-arm64/python/bin/python3.9');
+          const python = join(packages, spec.path);
+          const body = readFileSync(python);
+          assert.equal(body.length, spec.size);
+          assert.equal(createHash('sha256').update(body).digest('hex'), spec.sha256);
+          assert.equal(realpathSync(join(dirname(python), 'python3')), realpathSync(python));
+          const profile = 'video-ip-cover-packaging/references/default-cover-style.json';
+          assert(readFileSync(join(media, profile)).equals(readFileSync(join('app/input/packages/dsh-local-media-drawing', profile))),
+            'FONT_FIXTURE_PROFILE_CHANGED: assembled and source default-cover-style must match byte for byte');
+          const title = manifest.dependencies.find(row => row.id === 'title_font');
+          const titleBytes = readFileSync(join(media, 'video-ip-cover-packaging', title.installed_path));
+          assert.equal(titleBytes.length, title.size, 'Bundled Noto font size mismatch');
+          assert.equal(createHash('sha256').update(titleBytes).digest('hex'), title.sha256, 'Bundled Noto font SHA mismatch');
+          const font = manifest.dependencies.find(row => row.id === 'subtitle_font');
+          const request = { fonts: [{ fontId: 'ci-r67-t4', path: font.path, sha256: font.sha256,
+            faceIndex: font.index, family: font.family_style[0], style: font.family_style[1] }], text: '视频AI，。' };
+          const checked = JSON.parse(execFileSync(python, ['-I', '-B', join(media, 'draw.py'), 'fonts',
+            '--coverage-json', JSON.stringify(request)], { encoding: 'utf8', timeout: 30000,
+            env: { PATH: process.env.PATH, LANG: process.env.LANG || 'en_US.UTF-8' } }));
+          assert.equal(checked.fonts[0].state, 'SUPPORTED', 'Pinned font face and glyphs are required; no fallback');
+          const catalog = JSON.parse(execFileSync(python, ['-I', '-B', join(media, 'draw.py'), 'fonts'],
+            { encoding: 'utf8', timeout: 30000, env: { PATH: process.env.PATH, LANG: process.env.LANG || 'en_US.UTF-8' } }));
+          for (const id of ['classic-subtitle', 'pingfang-sc-semibold', 'classic-cover-title', 'classic-cover-subtitle']) {
+            const matches = catalog.fonts.filter(row => row.fontId === id);
+            assert.equal(matches.length, 1, `Required font ID must bind exactly once: ${id}`);
+            const row = matches[0];
+            assert.equal(row.available, true, `FONT_UNAVAILABLE: ${JSON.stringify(row)}`);
+            assert.equal(row.glyphCheck, 'SUPPORTED', `FONT_GLYPH_CHECK_FAILED: ${JSON.stringify(row)}`);
+            assert.deepEqual(row.missingGlyphs, [], `FONT_MISSING_GLYPHS: ${id}`);
+          }
+          console.log(JSON.stringify({ fontCatalog: catalog, resourceRoot: media }));
+          console.log(JSON.stringify({ python, pythonSha256: spec.sha256, font: checked, buildId: receipt.buildId }));
+          appendFileSync(process.env.GITHUB_OUTPUT, `path=${dirname(python)}:${process.env.PATH}\nvendor=${join(media, 'vendor')}\nfont-root=${media}\n`);
+          NODE
       - name: Repository and behavior tests plus B self-tests (not Gate 1)
+        env:
+          PATH: ${{ steps.test-runtime.outputs.path }}
+          PYTHONPATH: ${{ steps.test-runtime.outputs.vendor }}
+          PYTHONDONTWRITEBYTECODE: '1'
+          HUIZUO_FONT_CATALOG_RESOURCE_ROOT: ${{ steps.test-runtime.outputs.font-root }}
         run: npm test
       - name: Default core source suites (includes the four focused regressions)
         run: pnpm --dir core test --maxWorkers 2

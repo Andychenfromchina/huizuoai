@@ -1,7 +1,7 @@
 {
   "schema_version": "ark-task-doc-snapshot.v1",
   "captured_at": "2026-10-14T19:50:40.831Z",
-  "source_skill_index_path": "/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/three-fixes-signed59-r22-review-repair-20261015-r1/capture/seedance-dual-consumer-r2/files/case-2/.dsh/skills/ark-seedance-video-generation/references/official-doc-index.json",
+  "source_skill_index_path": ".dsh/skills/ark-seedance-video-generation/references/official-doc-index.json",
   "source_skill_index_sha256": "cc568747fcc29d3bcb4c0cfd3742f264dab2259ea6b82c23592500aea586f956",
   "runtime_verification_required": true,
   "user_doc_ids": [

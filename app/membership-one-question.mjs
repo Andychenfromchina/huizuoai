@@ -1,7 +1,7 @@
 /** Stable Host-private gate; the original FileStore and agent queue own the one controlled turn. */
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { getCompactionRequestOrigin } from '@deepseek-ai/dsh-llm';
+import { getCompactionRequestOrigin, getAutoReviewRequestOrigin, assertAutoReviewRequestCurrent, getOneShotSubagentOrigin } from '@deepseek-ai/dsh-llm';
 
 const nonempty = value => typeof value === 'string' && value.trim().length > 0;
 const sequence = value => Number.isSafeInteger(value) && value >= 0;
@@ -41,7 +41,8 @@ export function createMembershipOneQuestion(options, allowance, getProviderSubje
     return { ...context, owner: options.getSession(), generation: options.getSessionGeneration(),
       agent, session: agent?.session, origin: context.mainTurn,
       compactionRequest: undefined, sessionHeader: undefined,
-      sessionRegistration: undefined, sessionService: undefined };
+      sessionRegistration: undefined, sessionService: undefined, toolExecution: undefined,
+      oneShotAdmission: undefined, autoReviewRequest: undefined };
   }
   function provenSession(captured) {
     const session = captured?.session, owner = captured?.owner;
@@ -53,13 +54,22 @@ export function createMembershipOneQuestion(options, allowance, getProviderSubje
   }
   function related(captured, binding) {
     if (!binding) return false;
-    const causes = [captured?.origin, captured?.mainTurn, captured?.parentOneShotTool?.parentTurn,
+    const causes = [captured?.origin, captured?.mainTurn, captured?.parentOneShotTool?.parentTurn, captured?.oneShotAdmission?.parentTurn,
       captured?.auxiliaryCompaction?.ownerTurn, captured?.auxiliaryAutoReview?.ownerTurn, captured?.auxiliaryWebSearch?.ownerTurn];
     if (causes.some(turn => turn?.sessionId === binding.sessionId)) return true;
-    const session = provenSession(captured);
-    if (session) return session.id === binding.sessionId;
     if (captured?.owner?.memberId && captured.owner.memberId !== binding.memberId) return false;
-    return true; // Same-owner unknown attribution never falls back to ordinary.
+    let session = provenSession(captured);
+    const seen = new Set();
+    while (session && !seen.has(session)) {
+      if (session.id === binding.sessionId) return true;
+      seen.add(session);
+      const parent = session.header.parentSession;
+      if (!parent) return session.header.origin === 'subagent' || (session.header.delegationDepth ?? 0) > 0;
+      session = ctx.get('sessions')?.get(parent);
+      if (session?.header.accountOwner?.memberId !== binding.memberId
+        || session.header.accountOwner.platformOrigin !== binding.platformOrigin) return true;
+    }
+    return true; // Same-owner missing/cyclic native ancestry never falls back to ordinary.
   }
   function stopTarget() {
     if (!target) return;
@@ -98,14 +108,105 @@ export function createMembershipOneQuestion(options, allowance, getProviderSubje
     }
     return true;
   }
+  function liveNativeTurn(captured, turn) {
+    const session = provenSession(captured);
+    if (!session || !captured.agent || captured.owner !== options.getSession()
+      || captured.owner.accessToken !== captured.accessToken || captured.generation !== options.getSessionGeneration()
+      || session.header !== captured.sessionHeader
+      || ctx.reflect._getImpl('tools') !== captured.toolRegistration || captured.toolRegistration?.value !== captured.toolService
+      || ctx.reflect._getImpl('agents') !== captured.agentRegistration || captured.agentRegistration?.value !== captured.agentService
+      || ctx.reflect._getImpl('sessions') !== captured.sessionRegistration || captured.sessionRegistration?.value !== captured.sessionService
+      || ctx.reflect._getImpl('sessionProjections') !== captured.projectionRegistration
+      || captured.projectionRegistration?.value !== captured.projectionService
+      || turn?.sessionId !== session.id || !sequence(turn.turnStartSeq) || !sequence(turn.stepStartSeq)
+      || turn.stepStartSeq < turn.turnStartSeq || !session.isOwnSeq(turn.turnStartSeq) || !session.isOwnSeq(turn.stepStartSeq)) return false;
+    const boundary = ctx.get('sessionProjections').stateOf(session, 'turnBoundary');
+    const start = session.eventAt(turn.turnStartSeq), step = session.eventAt(turn.stepStartSeq);
+    return boundary?.openTurnStartSeq === turn.turnStartSeq && boundary.lastTurn === turn.turn
+      && boundary.lastStepBoundary?.kind === 'start' && boundary.lastStepBoundary.seq === turn.stepStartSeq
+      && start?.type === 'turn/start' && start.data.turn === turn.turn
+      && step?.type === 'step/start' && step.data.turn === turn.turn;
+  }
+  function pendingNativeTool(captured, cause, turn, execution) {
+    if (!liveNativeTurn(captured, turn) || !nonempty(cause?.callId) || !nonempty(cause.rootCallId)
+      || !sequence(cause.rootCallSeq) || !sequence(cause.callSeq) || cause.rootCallSeq <= turn.stepStartSeq
+      || cause.callSeq < cause.rootCallSeq) return false;
+    const session = captured.session, root = session.eventAt(cause.rootCallSeq), step = session.eventAt(turn.stepStartSeq);
+    if (root?.type !== 'tool/call' || !session.isOwnSeq(root.seq) || root.data.callId !== cause.rootCallId
+      || root.data.turn !== turn.turn || root.data.step !== cause.step || step.data.step !== cause.step) return false;
+    const roots = [], starts = [], settled = new Set();
+    for (let seq = turn.stepStartSeq + 1; seq < session.seq; seq++) {
+      const event = session.eventAt(seq);
+      if (event?.type === 'tool/call' && event.data.callId === cause.rootCallId) roots.push(event);
+      if (event?.type === 'tool/ptc-dispatch-start' && seq > root.seq) starts.push(event);
+      if (event?.type === 'tool/ptc-dispatch' && seq > root.seq) settled.add(event.data.subCallId);
+      if (event?.type === 'tool/result' && event.data.message.toolCallId === cause.rootCallId) return false;
+    }
+    if (roots.length !== 1 || roots[0] !== root) return false;
+    let call = root, id = cause.callId, before = Infinity;
+    const seen = new Set();
+    while (id !== cause.rootCallId) {
+      if (seen.has(id)) return false;
+      seen.add(id);
+      const matches = starts.filter(event => event.data.subCallId === id);
+      const current = matches[0];
+      if (matches.length !== 1 || settled.has(id) || !session.isOwnSeq(current.seq) || current.seq >= before
+        || current.data.rootCallId !== cause.rootCallId) return false;
+      if (id === cause.callId) call = current;
+      before = current.seq; id = current.data.parentCallId;
+    }
+    if (call.seq !== cause.callSeq) return false;
+    if (execution) {
+      execution.signal.throwIfAborted();
+      if (execution.agent !== captured.agent || execution.callId !== cause.callId || execution.rootCallId !== cause.rootCallId
+        || execution.name !== call.data.name || (execution.parent === undefined) !== (call === root)) return false;
+      const args = call === root ? JSON.parse(call.data.arguments) : call.data.arguments;
+      if (!isDeepStrictEqual(execution.arguments, args)) return false;
+    }
+    return true;
+  }
+  function independentNativeTool(captured) {
+    // Only the existing private waterfall scope can supply these objects. JSON fields or
+    // a caller-provided function cannot replace the native request/execution association.
+    const original = getProviderSubject?.();
+    if (!original || captured.owner !== original.owner || captured.session !== original.session
+      || captured.agent !== original.agent || captured.generation !== original.generation
+      || captured.oneShotAdmission !== original.oneShotAdmission || captured.toolExecution !== original.toolExecution
+      || captured.autoReviewRequest !== original.autoReviewRequest || captured.parentOneShotTool !== original.parentOneShotTool
+      || captured.auxiliaryAutoReview !== original.auxiliaryAutoReview
+      || captured.purpose !== undefined || captured.auxiliaryCompaction || captured.auxiliaryWebSearch) return false;
+    assertInstalled();
+    if (original.oneShotAdmission) {
+      if (captured !== original || !original.toolExecution || original.parentOneShotTool || original.auxiliaryAutoReview
+        || original.autoReviewRequest || original.origin || original.mainTurn) return false;
+      return pendingNativeTool(original, original.oneShotAdmission, original.oneShotAdmission.parentTurn, original.toolExecution);
+    }
+    if (original.parentOneShotTool) {
+      if (original.auxiliaryAutoReview || original.autoReviewRequest || original.toolExecution) return false;
+      const admission = getOneShotSubagentOrigin(original.agent, original.origin?.turnStartSeq);
+      if (!admission || admission.origin !== original.parentOneShotTool || original.checkOrigin !== admission.assertCurrent) return false;
+      admission.assertCurrent();
+      return liveNativeTurn(original, original.origin);
+    }
+    const request = original.autoReviewRequest, origin = getAutoReviewRequestOrigin(request);
+    if (!origin || request.purpose !== undefined || request.sessionId !== original.session?.id
+      || original.origin || original.mainTurn || original.toolExecution || !original.auxiliaryAutoReview) return false;
+    const { sessionId, ...facts } = origin;
+    if (sessionId !== original.session.id || !isDeepStrictEqual(original.auxiliaryAutoReview, facts)) return false;
+    assertAutoReviewRequestCurrent(request);
+    return pendingNativeTool(original, origin, origin.ownerTurn);
+  }
   function checkRetained(captured) {
     if (!loaded) throw error('NOT_READY');
     if (!retained || captured?.owner?.memberId !== retained.binding.memberId
       || platformOrigin !== retained.binding.platformOrigin) return;
-    if (independentManualCompaction(captured)) return;
+    if (related(captured, retained.binding)) throw error('RETAINED');
+    if (independentManualCompaction(captured) || independentNativeTool(captured)) return;
     const origin = captured.origin ?? captured.mainTurn;
     if (captured.purpose !== undefined || captured.auxiliaryCompaction || captured.auxiliaryAutoReview
-      || captured.auxiliaryWebSearch || captured.parentOneShotTool || !nonempty(origin?.sessionId)
+      || captured.auxiliaryWebSearch || captured.parentOneShotTool || captured.oneShotAdmission
+      || captured.session?.header?.origin === 'subagent' || (captured.session?.header?.delegationDepth ?? 0) > 0
+      || !nonempty(origin?.sessionId)
       || origin.sessionId === retained.binding.sessionId) throw error('RETAINED');
   }
   function assertInstalled(context = ctx) {

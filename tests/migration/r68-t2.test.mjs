@@ -129,7 +129,7 @@ async function setupSettings(overrides={}){
  const props={ownerEpoch:'epoch',readTaskDefaults:async(options,signal)=>{calls.push({action:'read',options,signal});return {taskDefaults:saved};},
  saveTaskDefaults:async(settings,expectedRevision,signal)=>{calls.push({action:'save',settings,expectedRevision,signal});saved={...settings,revision:'e'.repeat(64),revocationRevision:1};return {taskDefaults:saved};},
  revokeTaskDefaults:async(expectedRevision,signal)=>{calls.push({action:'revoke',expectedRevision,signal});saved={...saved,enabled:false,revision:'f'.repeat(64),revocationRevision:2};return {taskDefaults:saved};},
- pickTaskDirectory:async()=>'/Users/member/Media',...overrides};
+ pickTaskDirectory:async()=>fileURLToPath(new URL('tests/fixtures/',root)),...overrides};
  h.render(()=>m.TaskDefaultsSettings(props));await tick();h.render();return {h,m,props,calls};
 }
 test('one-time settings have blank budgets and save explicit decimal amounts with exact CAS',async()=>{
@@ -301,7 +301,7 @@ function settingsTransport(uploadResult,remoteResult) {
  let access={allowed:true,ownerKey:'member',generation:1};
  const ctx={effect(fn,name){if(name==='generation role media invalidations')fn();},on,locale:{bind:()=>key=>key},slots:{inject(_name,fn){fn();},register(spec){slots.push(spec);}},
  remote:{$on:on,videoSettings:{call:async(request,signal)=>{rpc.push(request);return {ok:true,value:remoteResult?await remoteResult(request,signal):{ok:true,action:request.action,ownerKey:'owner-digest',ownerEpoch:'epoch',source:{sourceId:'bound',kind:'video'}}};}}},
- uiWorkspace:{directoryAccess:{getSnapshot:()=>access},pickDirectory:async()=>'/Users/member/Media'},
+ uiWorkspace:{directoryAccess:{getSnapshot:()=>access},pickDirectory:async()=>fileURLToPath(new URL('tests/fixtures/',root))},
  sessions:{list:{getSnapshot:()=>({ids:['session']})},retainInfo:()=>({getSnapshot:()=>({retainedBy:{mainView:1}})}),retain:()=>({ready:Promise.resolve(),release(){}})},
  fileUpload:{upload:async(...args)=>{uploads.push(args);return uploadResult?uploadResult(state):{ok:true,value:{receiptId:'receipt'}};}}};
  exports.apply(ctx);

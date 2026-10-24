@@ -4924,7 +4924,7 @@
     "sourceR6Contract": "t3/RUN-RECORD-CONTRACT-R1.json and WIRE-CONTRACT-R2.json",
     "detailCompositionCorrection": {
       "reason": "Installed Zod 4.4.3 intersection drops nested unrecognized_keys reported by one side. Compose the two known detail object shapes with extend to retain nested strict validation. No dependency modification.",
-      "priorDelta": "/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/root-local-install-r335-r1/r68-priority-execution-r384/t5/wire-source-r6-proposed-delta-r1.json",
+      "priorDelta": "t5/wire-source-r6-proposed-delta-r1.json",
       "priorDeltaSha256": "1030fa4f4f188fa2b03823e5567881d0cb78203a85e2d226eda788e6303a914f",
       "addedRanges": 2,
       "prior401RetainedExceptDetailClosingSyntax": true,
@@ -4933,7 +4933,7 @@
     }
   },
   "previousIntegrationDelta": {
-    "path": "/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/root-local-install-r335-r1/r68-priority-execution-r384/t5/intake-e-run-r1/before-source/provenance/video-wire-delta.json",
+    "path": "t5/intake-e-run-r1/before-source/provenance/video-wire-delta.json",
     "sha256": "4af97c4cbeb75906c9489adb8d3007da9b7b0d8a8276a99745aee38cd50d3caf",
     "base": "cdd0c6d89734cb5c393518699cec42846c25e392962af1cc296fdf29a2ae4176",
     "final": "bbf3aca36533489637717f40054bf5a3844f7907d9ec9672e40d061a17e185e3"

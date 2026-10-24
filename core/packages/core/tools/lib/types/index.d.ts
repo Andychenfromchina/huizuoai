@@ -558,6 +558,8 @@ export declare class ToolRuntime extends Service {
     private concludingExecutions;
     /** Original caller cancellation, kept outside the wrapper-mutable execution object. */
     private cancellationStates;
+    /** Exact registry execution while its original pre-execute policy is active. */
+    private readonly executionScope;
     /** Definition-owned final content transform snapshotted before policy begins. */
     private contentFinalizers;
     /** Execution-prepared content installed before post-execute policy. */
@@ -676,10 +678,21 @@ export declare class ToolRuntime extends Service {
      * @returns the exact disposer that unregisters the guard.
      */
     guard(guard: ToolGuard): () => void;
+    /**
+     * Bind one synchronous, deny-only fence to this registry's current pre-execute call.
+     * The callback receives the original execution, never a caller-supplied lookalike.
+     * Duplicate, reentrant, asynchronous or throwing checks permanently invalidate this
+     * execution. Ordinary guards retain their existing one-pass iteration semantics.
+     */
+    bindBodyFence(check: (execution: Readonly<ToolExecution>) => undefined): void;
+    /** Recheck the immutable execution association after every callback, including reentry. */
+    private assertBodyFence;
     /** Register on the actual body boundary, using the same scope lifetime as tool guards. */
     observeBody(observe: (event: Readonly<ToolBodyObservation>) => void): ToolBodyObserverHandle;
     /** Observer failure is evidence loss, never permission to skip/change a registered body. */
     private observeBodyInvocation;
+    /** Fenced calls cannot invoke an observer between their final check and the real body. */
+    private captureBodyNotification;
     /** First monotonic denial from the global then the scope chain's guard layers, farthest first. */
     private guardReason;
     /**

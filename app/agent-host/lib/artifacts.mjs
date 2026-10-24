@@ -122,13 +122,45 @@ export function registerArtifacts(ctx,{workspace,catalog=[]}){
   }
  });
  ctx.tools.register({
-  name:'media_evidence',description:'主员工为固定参考分析、提示词编排、音画QC代理准备本会话素材引用，或读取其成果。action=prepare使用既有媒体绑定字段，action=export只填artifact_ref；不上传、不生成、不发布。子代理仅消费对应ref。',
-  parameters:{type:'object',additionalProperties:false,required:['action','input'],properties:{action:{type:'string',enum:['prepare','export']},input:{type:'object',properties:{...inputSchemas.prepare.properties,...inputSchemas.export.properties},additionalProperties:false,description:'prepare: choose the existing attachment_id or same-workspace media_path/media_sha256 binding (or exact completed local_exec_call_id/media path); optional transcript/capability retain their exact hashes. export: artifact_ref required, optional taskId. Action-specific validation remains strict.'}}},output,
+  name:'media_evidence',description:'主员工为固定参考分析、提示词编排、音画QC代理准备本会话素材引用，或读取其成果。action=prepare普通media_path缺少SHA时由Host读取完整哈希后严格登记；其他来源保留既有绑定字段。action=export只填artifact_ref；不上传、不生成、不发布。子代理仅消费对应ref。',
+  parameters:{type:'object',additionalProperties:false,required:['action','input'],properties:{action:{type:'string',enum:['prepare','export']},input:{type:'object',properties:{...inputSchemas.prepare.properties,...inputSchemas.export.properties},additionalProperties:false,description:'prepare: ordinary media_path may omit media_sha256 for Host hashing; an explicit hash is never replaced. Otherwise choose the existing attachment_id or exact completed local_exec_call_id/media path binding; optional transcript/capability retain their exact hashes. export: artifact_ref required, optional taskId. Action-specific validation remains strict.'}}},output,
   async execute(args,exec){
    if(!args||!['prepare','export'].includes(args.action)||Object.keys(args).some(k=>!['action','input'].includes(k)))fail('MEDIA_INPUT_INVALID');
-   validateSchema(inputSchemas[args.action],args.input);const bound=ownerScope(ctx,exec,workspace);
-   const result=await ctx.tools.execute({name:args.action==='prepare'?'baishang_media_prepare':'baishang_media_export',arguments:args.input,callId:exec.callId+':media',rootCallId:exec.rootCallId??exec.callId,parent:exec.token,agent:exec.agent,signal:exec.signal});
-   bound.check();if(result.isError)throw Object.assign(new Error(result.content?.filter(v=>v.type==='text').map(v=>v.text).join('')||'MEDIA_OPERATION_FAILED'),{code:result.error?.code??'MEDIA_OPERATION_FAILED'});
+   validateSchema(inputSchemas[args.action],args.input);const bound=ownerScope(ctx,exec,workspace),input=structuredClone(args.input);
+   const call=async(name,arguments_,suffix)=>{
+    bound.check();let result;
+    try{result=await ctx.tools.execute({name,arguments:arguments_,callId:exec.callId+suffix,rootCallId:exec.rootCallId??exec.callId,parent:exec.token,agent:exec.agent,signal:exec.signal});}
+    finally{bound.check();}
+    if(result?.isError||result?.value?.ok===false){
+     let failure=result.error?.info??result.value?.error;
+     if(!failure&&result.content?.length===1&&result.content[0].type==='text'){
+      try{const body=JSON.parse(result.content[0].text);if(body?.ok===false)failure=body.error;}catch{}
+     }
+     // Only this fixed nested tool's failure is read; a code never grants authority.
+     const code=typeof failure?.code==='string'&&failure.code.length<=128&&/^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/.test(failure.code)?failure.code:'MEDIA_OPERATION_FAILED';
+     const detail=typeof failure?.message==='string'?failure.message:result.error?.message;
+     throw Object.assign(new Error(code+(typeof detail==='string'?': '+detail:''),{cause:result}),{code});
+    }
+    if(!result||typeof result!=='object')fail('MEDIA_OPERATION_FAILED');
+    return result;
+   };
+   if(args.action==='prepare'&&input.media_path!==undefined&&input.media_sha256===undefined){
+    if(['attachment_id','local_exec_call_id','local_exec_media_path'].some(key=>input[key]!==undefined))fail('MEDIA_INPUT_INVALID');
+    const path=input.media_path,cwd=exec.agent.session.header.cwd;
+    // Preserve prepare's spelling rules before join can erase traversal components.
+    if((isAbsolute(path)?path.slice(1):path).split('/').some(part=>!part||part==='.'||part==='..')
+      ||/[\\:\u0000-\u001f]/.test(path)||!/\.(mp4|mov)$/i.test(path))fail('MEDIA_PATH_INVALID');
+    if(typeof cwd!=='string'||!isAbsolute(cwd)||resolve(cwd)!==cwd)fail('MEDIA_ROOT_INVALID');
+    const full=isAbsolute(path)?path:join(cwd,path);
+    const result=await call('baishang_local_exec',{source_hash:{path:full}},':hash'),receipt=result.value;
+    const match=typeof receipt?.stdout==='string'?receipt.stdout.match(/^([a-f0-9]{64})  (.+)\n$/):null;
+    if(result.isError!==false||receipt?.schema_version!=='baishang-local-exec.v1'||receipt.status!=='COMPLETED'
+      ||receipt.exit_code!==0||receipt.truncated!==false||receipt.stderr!==''||!match||match[2]!==full
+      ||receipt.stdout!==match[1]+'  '+full+'\n'||receipt.signal!=null)
+      throw Object.assign(new Error('SOURCE_HASH_UNAVAILABLE',{cause:result}),{code:'SOURCE_HASH_UNAVAILABLE'});
+    input.media_sha256=match[1];
+   }
+   const result=await call(args.action==='prepare'?'baishang_media_prepare':'baishang_media_export',input,':media');
    return result.value;
   }
  });

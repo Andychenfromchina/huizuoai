@@ -1890,3 +1890,288 @@ test('R68 retry receipt record: ordinary render and video_cards receipt forms ke
   assert.deepEqual(rec.versions[0],f.before.versions[0]);assert.equal(rec.writes.at(-1).kind,'render');
  }
 });
+
+
+// R67 feedback: original emitted tool/admission/LLM seams; no Host, profile or supplier call.
+// T5 runs these appended cases first against BEFORE, then against the candidate.
+registerHooks({resolve(specifier,context,next){
+ if(specifier==='@deepseek-ai/dsh-llm' && ['membership-main-turn.mjs','membership-one-question.mjs']
+  .some(name=>context.parentURL===new URL('../../app/'+name,import.meta.url).href))
+  return {url:new URL('../../core/packages/llm/llm/lib/index.js',import.meta.url).href,shortCircuit:true};
+ return next(specifier,context);
+}});
+async function nativeMemberFeedback(t,{retained=true,retainedId='retained-root',parentSession,review=false,decision='allow',child=true}={}){
+ const f=await emittedPlannerTools(t),ctx=f.ctx;
+ const {default:Sessions}=await import('../../core/packages/core/session/lib/index.js');
+ const {default:Agents}=await import('../../core/packages/core/agent/lib/index.js');
+ const {default:Projections}=await import('../../core/packages/session/session-projection/lib/index.js');
+ const {turnBoundaryProjectionDefinition}=await import('../../core/packages/core/agent-loop/lib/index.js');
+ const llm=await import('../../core/packages/llm/llm/lib/index.js');
+ const subagentTool=await import('../../core/packages/subagent/tool-subagent/lib/index.js');
+ const autoReview=await import('../../core/packages/experimental/auto-review/lib/index.js');
+ const {createMembershipMainTurnScope}=await import('../../app/membership-main-turn.mjs');
+ const {createMembershipOneQuestion}=await import('../../app/membership-one-question.mjs');
+ for(const name of ['markAgentLoopRequest','getOneShotSubagentOrigin','bindOneShotSubagentTurn','getAutoReviewRequestOrigin'])
+  assert.equal(typeof llm[name],'function','fixture export '+name+' must exist before any behavior assertion');
+ await ctx.plugin(Sessions);await ctx.plugin(Agents);await ctx.plugin(Projections);
+ ctx.sessionProjections.register(turnBoundaryProjectionDefinition);
+ const account={memberId:'r67-feedback-member',platformOrigin:'https://membership.invalid'};
+ let owner={memberId:account.memberId,accessToken:'fixture-only'},generation=1,gate;
+ const ownerService={},trace={observations:0,admissions:0,starts:0,dispatches:0,reviews:0,bodies:0,asks:0,contexts:[]};
+ const hooks={};let sequence=0;
+ const makeSession=(id,parent)=>ctx.sessions.create(id,{meta:{cwd:'/unused-member-feedback',accountOwner:account,
+  ...(parent?{parentSession:parent,origin:'subagent',delegationDepth:1}:{})}});
+ f.agent.session=makeSession(f.agent.id,parentSession);f.agent.ctx=f.scope.ctx;f.agent.options={};
+ f.agent.status='idle';f.agent.inbox={nextTurn:[],nextStep:[]};f.agent.cancel=()=>{};
+ f.agent.runMaintenance=async(fn,check)=>{check();const value=await fn(new AbortController().signal);check();return value;};
+ const detachParent=ctx.agents.enter(f.agent,undefined);t.after(detachParent);
+ const initialSlot=retained?{version:1,binding:{controlId:'retained-control',ownerId:'retained-owner',platformOrigin:account.platformOrigin,
+  route:'direct_key:messages',memberId:account.memberId,sessionId:retainedId,generation:0},admission:{messageId:'original-message',rpcId:'original-rpc'}}:null;
+ let slotBytes=JSON.stringify(initialSlot);const writes={arm:0,admit:0,consume:0};
+ const allowance={async read(){return JSON.parse(slotBytes);},async arm(binding){writes.arm++;slotBytes=JSON.stringify({version:1,binding});},
+  async admit(){writes.admit++;throw Error('unexpected admit');},async consume(){writes.consume++;throw Error('unexpected consume');}};
+ const beforeSlot=slotBytes;
+ t.after(()=>{if(retained)assert.equal(slotBytes,beforeSlot,'old allowance bytes preserved');assert.equal(writes.admit,0);assert.equal(writes.consume,0);if(retained)assert.equal(writes.arm,0);});
+ ctx.provide('membershipSession',ownerService);
+ ctx.provide('sessionQuery',{async observeSession(id){
+  trace.observations++;await hooks.observation?.();const session=ctx.sessions.get(id);
+  return {source:'live',header:session.header,events:session.snapshotEvents(),[Symbol.dispose](){}};
+ }});
+ // Counts only the genuine event emitted by tool-subagent's capture path; no substituted admission callback.
+ ctx.on('subagent/one-shot-admission',()=>{trace.admissions++;});
+ const main=createMembershipMainTurnScope(()=>owner,()=>generation,{
+  rejectAuxiliary:c=>gate.rejectAuxiliary(c),beginStream:c=>gate.beginStream(c),fail:c=>gate.fail(c),checkSessionTitle:c=>gate.checkSessionTitle(c)});
+ gate=createMembershipOneQuestion({platformBaseUrl:account.platformOrigin,getSession:()=>owner,getSessionGeneration:()=>generation,
+  sessionOwner:ownerService,captureBusinessSession:()=>({memberId:account.memberId,accountOwner:account,assertCurrent(){}})},allowance,main.getProviderSubject);
+ await ctx.plugin(inner=>{gate.install(inner);inner.effect(()=>main.install(inner));});await gate.ready;
+ const open=(session,turn=1)=>{
+  const start=session.append('turn/start',{turn}).seq;
+  session.append('step/start',{turn,step:1});return start;
+ };
+ const terminal=options=>({async *[Symbol.asyncIterator](){
+  const context={sessionId:options.sessionId,mainTurn:main.getMainTurn(),auxiliaryAutoReview:main.getAuxiliaryAutoReview(),parentOneShotTool:main.getParentOneShotTool()};
+  await hooks.request?.(options);
+  const fence=await gate.providerAdmission.reserve(context,options.signal);
+  await hooks.authorization?.();fence();trace.dispatches++;trace.contexts.push(context);
+  if(llm.getAutoReviewRequestOrigin(options)){
+   trace.reviews++;const text=JSON.stringify(decision==='allow'?{risk:'low',decision:'allow'}:{risk:'high',decision:'deny',reason:'fixture denial'});
+   yield {type:'block-start',index:0,blockType:'text'};yield {type:'text-delta',index:0,text};
+   yield {type:'block-end',index:0,block:{type:'text',text}};yield {type:'finish',reason:{kind:'stop'}};
+  }else yield {type:'finish',reason:{kind:'stop'}};
+ }});
+ ctx.provide('llm',{stream:options=>ctx.waterfall('llm/stream',options,()=>terminal(options))});
+ const runStream=(agent,options)=>ctx.agents.withInitiator(agent,async()=>{
+  for await(const chunk of ctx.llm.stream(options))void chunk;
+ });
+ const provider={name:'member-feedback',capabilities:{depthLimit:true},inheritsParentContext:false};
+ ctx.provide('subagents',{getProvider:name=>name===provider.name?provider:undefined,resolveMaxDepth:()=>1,
+  async start(_name,request){
+   trace.starts++;assert.ok(request.oneShotOrigin,'native capture must supply its opaque token');
+   const result=(async()=>{
+    if(!child)return {stopReason:'completed',output:[{type:'text',text:'analysis admitted'}]};
+    const session=makeSession('member-child-'+(++sequence),request.parent.session.id),start=open(session);
+    const agent={id:session.id,session,options:{},ctx:f.scope.ctx};const detach=ctx.agents.enter(agent,request.parent);
+    const release=llm.bindOneShotSubagentTurn(agent,request.oneShotOrigin,start,()=>{
+     if(ctx.sessionProjections.stateOf(session,'turnBoundary').openTurnStartSeq!==start)throw Error('child turn changed');
+    });
+    try{
+     assert.ok(llm.getOneShotSubagentOrigin(agent,start),'fixture must reach original first-own-turn binding');
+     await hooks.child?.(agent,request);
+     await runStream(agent,llm.markAgentLoopRequest({sessionId:session.id,signal:request.signal}));
+     return {stopReason:'completed',output:[{type:'text',text:'analysis attributed'}]};
+    }finally{release();detach();}
+   })();
+   return {id:'member-run-'+sequence,result,dispose(){}};
+  }});
+ for(const toolName of ['reference_analysis_agent','av_qc_agent']){
+  await ctx.plugin(Object.assign(inner=>subagentTool.apply(inner,{provider:provider.name,toolName,enableRunInBackground:false,maxDepth:1}),{inject:subagentTool.inject}));
+  assert.ok(ctx.tools.get(toolName,f.agent),'fixture must register '+toolName);
+ }
+ f.register('member_read',async()=>{trace.bodies++;return 'read';});
+ ctx.provide('approval',{overrideOf:()=> 'ask',async request(){trace.asks++;return 'rejected';}});
+ ctx.provide('permissionPresets',{current:()=>review?'auto':'danger-full-access',registerAuto:()=>()=>{},set(){}});
+ if(review)await ctx.plugin(autoReview);
+ ctx.on('tools/pre-execute',async(_exec,next)=>{await hooks.afterReview?.();return next();});
+ ctx.on('tools/execute',async(_exec,next)=>{await hooks.beforeBody?.();return next();});
+ const prepare=(name='reference_analysis_agent',args={description:'actual original admission',prompt:'read-only fixture'},turn=1)=>{
+  const session=f.agent.session;open(session,turn);
+  session.append('user/message',llm.createUserMessage({content:[{type:'text',text:'Analyze this test material.'}],source:{kind:'user',rpcId:'member-human-fixture'}}),{surfaceOp:'append'});
+  session.append('request/header',{header:{config:{provider:'fixture',model:'fixture'},tools:[{name,description:'fixture tool',parameters:{type:'object'}}]},reason:'initial'});
+  const callId='member-call-'+(++sequence),message=llm.createAssistantMessage({source:{provider:'fixture',model:'fixture'},content:[{type:'tool-call',id:callId,name,arguments:JSON.stringify(args)}]});
+  session.append('assistant/message',{turn,step:1,message,stream:[]},{surfaceOp:'append'});
+  const call=session.append('tool/call',{turn,step:1,callId,name,arguments:JSON.stringify(args)});
+  return {name,arguments:args,callId,call,agent:f.agent,signal:new AbortController().signal};
+ };
+ const execute=exec=>ctx.agents.withInitiator(f.agent,()=>ctx.tools.execute(exec));
+ return {...f,main,gate,llm,trace,hooks,writes,prepare,execute,open,runStream,
+  changeOwner:()=>{owner={...owner};},changeToken:()=>{owner.accessToken='changed-fixture';},changeGeneration:()=>{generation++;},
+  async activate(){return gate.activateRootAcceptanceOnce({releaseRef:{path:'/unused-frozen-receipt',bytes:1,sha256:'a'.repeat(64)},controlId:'control',
+   platformOrigin:account.platformOrigin,route:'direct_key:messages',memberId:account.memberId,sessionId:f.agent.id});},
+  replaceService(name){
+   const impl=ctx.reflect._getImpl(name),original=ctx.get(name),before=impl.value;
+   const replacement=name==='sessions'?{get:id=>original.get(id),list:()=>original.list()}:
+    name==='agents'?{get:id=>original.get(id),currentInitiator:()=>original.currentInitiator()}:
+    name==='tools'?{bindBodyFence:(...args)=>original.bindBodyFence(...args)}:
+    {stateOf:(...args)=>original.stateOf(...args)};
+   impl.fiber.ctx.set(name,replacement);assert.notEqual(ctx.reflect._getImpl(name).value,before,'real providing fiber changed its service value');
+  },
+  retainedBytes:()=>slotBytes};
+}
+for(const name of ['reference_analysis_agent','av_qc_agent'])test('R67 membership feedback: retained other session permits native '+name+' and its first own child request',async t=>{
+ const f=await nativeMemberFeedback(t),result=await f.execute(f.prepare(name));
+ assert.equal(f.trace.observations,1,'must reach original live observation, not a setup failure');
+ assert.equal(f.trace.admissions,1,'must reach original OneShot admission callback');
+ assert.equal(result.isError,false,JSON.stringify(result));assert.equal(f.trace.starts,1);assert.equal(f.trace.dispatches,1);
+ const context=f.trace.contexts[0];assert.equal(context.parentOneShotTool.parentTurn.sessionId,f.agent.id);
+ assert.equal(context.mainTurn.sessionId,context.sessionId);assert.notEqual(context.sessionId,f.agent.id);
+ assert.equal(context.mainTurn.turnStartSeq,0);assert.equal(context.parentOneShotTool.rootCallId,context.parentOneShotTool.callId);
+});
+test('R67 membership feedback: native auto reviewer evaluates independent ask-mode tool and real denial still blocks body',async t=>{
+ for(const decision of ['allow','deny'])await t.test(decision,async t=>{
+  const f=await nativeMemberFeedback(t,{review:true,decision}),result=await f.execute(f.prepare('member_read',{}));
+  assert.equal(f.trace.reviews,1,'original auto-review marker must reach the member provider boundary');
+  assert.equal(f.trace.contexts[0].auxiliaryAutoReview.ownerTurn.sessionId,f.agent.id);
+  assert.equal(result.isError,decision==='deny',JSON.stringify(result));assert.equal(f.trace.bodies,decision==='allow'?1:0);
+  assert.equal(f.trace.asks,decision==='deny'?1:0,'ask mode remains ask; denied human approval cannot be forced to allow');
+ });
+});
+test('R67 membership feedback: retained root and its recorded descendant cannot delegate',async t=>{
+ for(const config of [{retainedId:'observed-session'},{parentSession:'retained-root'}])await t.test(JSON.stringify(config),async t=>{
+  const f=await nativeMemberFeedback(t,config),result=await f.execute(f.prepare());
+  assert.equal(f.trace.admissions,1);assert.equal(result.isError,true);assert.equal(f.trace.starts,0);assert.equal(f.trace.dispatches,0);
+ });
+});
+test('R67 membership feedback: current controlled target still rejects original native delegation',async t=>{
+ const f=await nativeMemberFeedback(t,{retained:false});await f.activate();
+ const result=await f.execute(f.prepare());assert.equal(f.writes.arm,1);assert.equal(result.isError,true);
+ assert.equal(f.trace.starts,0);assert.equal(f.trace.dispatches,0);
+});
+for(const change of ['owner','token','generation'])test('R67 membership feedback: '+change+' changing during native parent observation cannot adopt a new owner',async t=>{
+ const f=await nativeMemberFeedback(t);f.hooks.observation=async()=>{await Promise.resolve();f['change'+change[0].toUpperCase()+change.slice(1)]();};
+ const result=await f.execute(f.prepare());assert.equal(f.trace.observations,1);assert.equal(result.isError,true);
+ assert.equal(f.trace.starts,0);assert.equal(f.trace.dispatches,0);
+});
+for(const change of ['owner','generation','parent-step','parent-session','child-session','sessions-service','agents-service','projections-service','abort'])test('R67 membership feedback: '+change+' invalidates child authorization fence',async t=>{
+ const f=await nativeMemberFeedback(t),controller=new AbortController();
+ f.hooks.authorization=async()=>{
+  await Promise.resolve();
+  if(change==='owner')f.changeOwner();
+  if(change==='generation')f.changeGeneration();
+  if(change==='parent-step')f.agent.session.append('step/end',{turn:1,step:1});
+  if(change==='parent-session')f.ctx.agents.get(f.agent.id).session={...f.agent.session};
+  if(change==='child-session')f.ctx.agents.currentInitiator().session={...f.ctx.agents.currentInitiator().session};
+  if(change==='sessions-service')f.replaceService('sessions');
+  if(change==='agents-service')f.replaceService('agents');
+  if(change==='projections-service')f.replaceService('sessionProjections');
+  if(change==='abort')controller.abort();
+ };
+ const result=await f.execute({...f.prepare(),signal:controller.signal});assert.equal(f.trace.starts,1,'must reach admitted child before injected change');
+ assert.equal(result.isError,true);assert.equal(f.trace.dispatches,0);
+});
+test('R67 membership feedback: copied descriptors and guard-shaped JSON do not obtain native admission',async t=>{
+ const f=await nativeMemberFeedback(t),exec=f.prepare(),turn={sessionId:f.agent.id,turn:1,turnStartSeq:0,stepStartSeq:1};
+ const cause={callId:exec.callId,rootCallId:exec.callId,callSeq:exec.call.seq,rootCallSeq:exec.call.seq,step:1,parentTurn:turn};
+ await assert.rejects(f.ctx.agents.withInitiator(f.agent,()=>f.gate.providerAdmission.reserve({sessionId:f.agent.id,
+  mainTurn:turn,parentOneShotTool:structuredClone(cause),checkOrigin(){}})),/RETAINED/);
+ assert.throws(()=>f.gate.rejectAuxiliary({owner:f.main.getSession(),generation:1,agent:f.agent,session:f.agent.session,
+  oneShotAdmission:structuredClone(cause),origin:turn}),/RETAINED|ORIGIN/);
+ assert.equal(f.trace.dispatches,0);assert.equal(f.trace.starts,0);
+});
+test('R67 membership feedback: later child turn cannot reuse first-turn native association',async t=>{
+ const f=await nativeMemberFeedback(t);f.hooks.child=async agent=>{
+  agent.session.append('step/end',{turn:1,step:1});agent.session.append('turn/end',{turn:1,reason:{kind:'completed'}});f.open(agent.session,2);
+ };
+ const result=await f.execute(f.prepare());assert.equal(result.isError,true);assert.equal(f.trace.starts,1);assert.equal(f.trace.dispatches,0);
+});
+test('R67 membership feedback: copied token does not admit a registered new child',async t=>{
+ const f=await nativeMemberFeedback(t);f.hooks.child=async(_agent,request)=>{
+  const session=f.ctx.sessions.create('unknown-token-child',{meta:{cwd:'/unused-member-feedback',accountOwner:f.agent.session.header.accountOwner,
+   origin:'subagent',delegationDepth:1,parentSession:f.agent.id}});const start=f.open(session);
+  const agent={id:session.id,session,options:{},ctx:f.scope.ctx};const detach=f.ctx.agents.enter(agent,f.agent);t.after(detach);
+  const release=f.llm.bindOneShotSubagentTurn(agent,structuredClone(request.oneShotOrigin),start,()=>{});t.after(release);
+  assert.equal(f.llm.getOneShotSubagentOrigin(agent,start),undefined);
+  await assert.rejects(f.runStream(agent,f.llm.markAgentLoopRequest({sessionId:session.id,signal:new AbortController().signal})),/RETAINED/);
+ };
+ const result=await f.execute(f.prepare());assert.equal(result.isError,false,JSON.stringify(result));assert.equal(f.trace.dispatches,1,'only the genuine child dispatched');
+});
+for(const fault of [null,'duplicate-start','cyclic-parent','settled-inner'])test('R67 membership feedback: original pending PTC chain '+(fault??'succeeds'),async t=>{
+ const f=await nativeMemberFeedback(t);
+ f.register('member_transport',async(_args,exec)=>{
+  const args={description:'native nested analysis',prompt:'read-only fixture'},subCallId=exec.callId+':ptc:1';
+  const data={rootCallId:exec.rootCallId,parentCallId:fault==='cyclic-parent'?subCallId:exec.callId,
+   subCallId,name:'reference_analysis_agent',arguments:args};
+  f.agent.session.append('tool/ptc-dispatch-start',data);
+  if(fault==='duplicate-start')f.agent.session.append('tool/ptc-dispatch-start',data);
+  if(fault==='settled-inner')f.hooks.authorization=async()=>{f.agent.session.append('tool/ptc-dispatch',{...data,isError:false,content:[]});};
+  const result=await f.ctx.tools.execute({name:data.name,arguments:args,callId:subCallId,rootCallId:exec.rootCallId,
+   parent:exec.token,agent:exec.agent,signal:exec.signal});
+  if(result.isError)throw Error(JSON.stringify(result));return 'nested result';
+ });
+ const result=await f.execute(f.prepare('member_transport',{}));assert.equal(result.isError,fault!==null,JSON.stringify(result));
+ assert.equal(f.trace.dispatches,fault===null?1:0);
+ if(fault===null){const origin=f.trace.contexts[0].parentOneShotTool;assert.notEqual(origin.callId,origin.rootCallId);assert.ok(origin.callSeq>origin.rootCallSeq);}
+ if(fault==='settled-inner')assert.equal(f.trace.starts,1,'settlement injected after original child admission');
+});
+test('R67 membership feedback: ordinary independent main request remains allowed',async t=>{
+ const f=await nativeMemberFeedback(t);f.open(f.agent.session);
+ await f.runStream(f.agent,f.llm.markAgentLoopRequest({sessionId:f.agent.id,signal:new AbortController().signal}));
+ assert.equal(f.trace.dispatches,1);assert.equal(f.trace.contexts[0].mainTurn.sessionId,f.agent.id);assert.equal(f.trace.starts,0);
+});
+test('R67 membership feedback: copied auto-review request has no native authority',async t=>{
+ const f=await nativeMemberFeedback(t,{review:true});let original;
+ f.hooks.request=options=>{original=options;};
+ assert.equal((await f.execute(f.prepare('member_read',{}))).isError,false);
+ assert.ok(f.llm.getAutoReviewRequestOrigin(original),'fixture reached exact original reviewer request');
+ const copy={...original};assert.equal(f.llm.getAutoReviewRequestOrigin(copy),undefined);
+ await assert.rejects(f.runStream(f.agent,copy),/RETAINED/);assert.equal(f.trace.dispatches,1);
+});
+for(const fault of ['generation','step-ended','service-replaced'])test('R67 membership feedback: native review '+fault+' across authorization denies body',async t=>{
+ const f=await nativeMemberFeedback(t,{review:true});let nativeRequests=0;
+ f.hooks.request=options=>{assert.ok(f.llm.getAutoReviewRequestOrigin(options));nativeRequests++;};
+ f.hooks.authorization=async()=>{
+  await Promise.resolve();
+  if(fault==='generation')f.changeGeneration();
+  if(fault==='step-ended')f.agent.session.append('step/end',{turn:1,step:1});
+  if(fault==='service-replaced')f.replaceService('sessions');
+ };
+ const result=await f.execute(f.prepare('member_read',{}));assert.equal(nativeRequests,1,'native reviewer entered the real provider seam');
+ assert.equal(result.isError,true);assert.equal(f.trace.dispatches,0);assert.equal(f.trace.bodies,0);
+});
+for(const purpose of ['session-title','compaction','web-search'])test('R67 membership feedback: unmarked '+purpose+' gains no auxiliary exception',async t=>{
+ const f=await nativeMemberFeedback(t);f.open(f.agent.session);
+ await assert.rejects(f.runStream(f.agent,{sessionId:f.agent.id,purpose,signal:new AbortController().signal}),/RETAINED/);
+ assert.equal(f.trace.dispatches,0);
+});
+
+for(const fault of ['owner','token','generation','step-ended','sessions','agents','sessionProjections','tools'])
+test('R67 membership feedback: completed native review '+fault+' before dispatch denies body',async t=>{
+ const f=await nativeMemberFeedback(t,{review:true});
+ f.hooks.afterReview=async()=>{
+  assert.equal(f.trace.reviews,1,'real native reviewer completed before the injected downstream wait');
+  await Promise.resolve();
+  if(fault==='owner')f.changeOwner();
+  else if(fault==='token')f.changeToken();
+  else if(fault==='generation')f.changeGeneration();
+  else if(fault==='step-ended')f.agent.session.append('step/end',{turn:1,step:1});
+  else f.replaceService(fault);
+ };
+ const result=await f.execute(f.prepare('member_read',{}));
+ assert.equal(f.trace.reviews,1);assert.equal(result.isError,true);assert.equal(f.trace.bodies,0);
+ assert.equal(f.trace.asks,0,'an allowed review does not silently switch to ask or never');
+});
+
+for(const fault of ['owner','token','generation','step-ended','sessions','agents','sessionProjections','tools'])
+test('R67 membership feedback: completed native review '+fault+' inside execute wrapper denies body',async t=>{
+ const f=await nativeMemberFeedback(t,{review:true});
+ f.hooks.beforeBody=async()=>{
+  assert.equal(f.trace.reviews,1,'original native reviewer completed before the around-dispatch wait');
+  await Promise.resolve();
+  if(fault==='owner')f.changeOwner();
+  else if(fault==='token')f.changeToken();
+  else if(fault==='generation')f.changeGeneration();
+  else if(fault==='step-ended')f.agent.session.append('step/end',{turn:1,step:1});
+  else f.replaceService(fault);
+ };
+ const result=await f.execute(f.prepare('member_read',{}));
+ assert.equal(f.trace.reviews,1);assert.equal(result.isError,true);assert.equal(f.trace.bodies,0);
+});

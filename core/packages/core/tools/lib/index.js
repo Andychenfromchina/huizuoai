@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Service } from "@deepseek-ai/cordis";
@@ -2656,6 +2657,14 @@ var ToolLayer = class {
 		}
 	}
 };
+const nativeAbortGetter = Object.getOwnPropertyDescriptor(AbortSignal.prototype, "aborted")?.get;
+/** Reading cancellation after a fence must not invoke a wrapper-owned getter. */
+function nativeSignalAborted(signal) {
+	if (nativeAbortGetter === void 0) throw new Error("TOOL_BODY_FENCE_NATIVE_SIGNAL_REQUIRED");
+	const aborted = Reflect.apply(nativeAbortGetter, signal, []);
+	if (typeof aborted !== "boolean") throw new Error("TOOL_BODY_FENCE_NATIVE_SIGNAL_REQUIRED");
+	return aborted;
+}
 /** Resolve the run_code overlap cap at the owning config boundary (direct construction bypasses the Loader schema). */
 function resolveMaxParallelSubCalls(value) {
 	const maxParallelSubCalls = value ?? 10;
@@ -2689,6 +2698,8 @@ var ToolRuntime = class extends Service {
 	concludingExecutions = /* @__PURE__ */ new WeakSet();
 	/** Original caller cancellation, kept outside the wrapper-mutable execution object. */
 	cancellationStates = /* @__PURE__ */ new WeakMap();
+	/** Exact registry execution while its original pre-execute policy is active. */
+	executionScope = new AsyncLocalStorage();
 	/** Definition-owned final content transform snapshotted before policy begins. */
 	contentFinalizers = /* @__PURE__ */ new WeakMap();
 	/** Execution-prepared content installed before post-execute policy. */
@@ -2932,6 +2943,51 @@ var ToolRuntime = class extends Service {
 			notify: false
 		});
 	}
+	/**
+	* Bind one synchronous, deny-only fence to this registry's current pre-execute call.
+	* The callback receives the original execution, never a caller-supplied lookalike.
+	* Duplicate, reentrant, asynchronous or throwing checks permanently invalidate this
+	* execution. Ordinary guards retain their existing one-pass iteration semantics.
+	*/
+	bindBodyFence(check) {
+		const exec = this.executionScope.getStore();
+		const state = exec === void 0 ? void 0 : this.cancellationStates.get(exec);
+		if (exec === void 0 || state === void 0) throw new Error("TOOL_BODY_FENCE_EXECUTION_REQUIRED");
+		if (!state.fenceRegistrationOpen || state.settled || state.bodyInvoked || state.bodyFence !== void 0) {
+			if (state.bodyFence !== void 0) state.bodyFence.failed = true;
+			throw new Error("TOOL_BODY_FENCE_BINDING_INVALID");
+		}
+		state.bodyFence = {
+			check,
+			checking: false,
+			failed: false
+		};
+		this.assertBodyFence(exec, state);
+	}
+	/** Recheck the immutable execution association after every callback, including reentry. */
+	assertBodyFence(exec, state) {
+		const fence = state.bodyFence;
+		if (fence === void 0) return;
+		if (fence.failed || fence.checking || state.settled || state.bodyInvoked) {
+			fence.failed = true;
+			throw new Error("TOOL_BODY_FENCE_INVALID");
+		}
+		fence.checking = true;
+		try {
+			const result = this.executionScope.run(exec, () => fence.check(exec));
+			if (result !== void 0) {
+				fence.failed = true;
+				Promise.resolve(result).catch(() => {});
+				throw new Error("TOOL_BODY_FENCE_MUST_BE_SYNCHRONOUS");
+			}
+			if (fence.failed || state.settled || state.bodyInvoked || state.bodyFence !== fence || this.cancellationStates.get(exec) !== state) throw new Error("TOOL_BODY_FENCE_INVALID");
+		} catch (error) {
+			fence.failed = true;
+			throw error;
+		} finally {
+			fence.checking = false;
+		}
+	}
 	/** Register on the actual body boundary, using the same scope lifetime as tool guards. */
 	observeBody(observe) {
 		const moduleSha256 = createHash("sha256").update(readFileSync(new URL(import.meta.url))).digest("hex");
@@ -2988,6 +3044,36 @@ var ToolRuntime = class extends Service {
 				observer.failed = true;
 			}
 		}
+	}
+	/** Fenced calls cannot invoke an observer between their final check and the real body. */
+	captureBodyNotification(exec) {
+		const sessionId = exec.agent?.session?.id;
+		const identity = {
+			name: exec.name,
+			callId: exec.callId,
+			rootCallId: exec.rootCallId,
+			token: exec.token,
+			...exec.parent === void 0 ? {} : { parent: exec.parent },
+			...sessionId === void 0 ? {} : { sessionId }
+		};
+		const observers = [this.layers.global, ...exec.agent === void 0 ? [] : this.layers.chainLayers(exec.agent)].flatMap((layer) => [...layer.bodyObservers.values()]);
+		return () => {
+			for (const observer of observers) {
+				observer.sequence++;
+				try {
+					const result = observer.observe(Object.freeze({
+						...identity,
+						sequence: observer.sequence
+					}));
+					if (result !== void 0) {
+						observer.failed = true;
+						Promise.resolve(result).catch(() => {});
+					}
+				} catch {
+					observer.failed = true;
+				}
+			}
+		};
 	}
 	/** First monotonic denial from the global then the scope chain's guard layers, farthest first. */
 	guardReason(exec) {
@@ -3244,7 +3330,9 @@ var ToolRuntime = class extends Service {
 			if (!collapsed) this.contentProjectors.set(execution, capturedProjector);
 			this.cancellationStates.set(execution, {
 				callerSignal: signal,
-				bodyInvoked: false
+				bodyInvoked: false,
+				fenceRegistrationOpen: true,
+				settled: false
 			});
 			if (collapsed) {
 				if (signal.aborted) return {
@@ -3295,7 +3383,13 @@ var ToolRuntime = class extends Service {
 		});
 		try {
 			const carrier = scopeTarget(this, exec.agent);
-			const gate = await this.ctx.waterfall(carrier, "tools/pre-execute", exec, () => Promise.resolve({ kind: "allow" }));
+			let gate;
+			const state = this.cancellationStates.get(exec);
+			try {
+				gate = await this.executionScope.run(exec, () => this.ctx.waterfall(carrier, "tools/pre-execute", exec, () => Promise.resolve({ kind: "allow" })));
+			} finally {
+				state.fenceRegistrationOpen = false;
+			}
 			const askResolution = gate.kind === "ask" ? await this.serviceAsk(exec, gate) : {
 				decision: gate,
 				approvalCancelled: false
@@ -3379,9 +3473,29 @@ var ToolRuntime = class extends Service {
 		try {
 			const tool = this.resolveExecution(exec.name, exec.agent, exec.parent !== void 0);
 			if (!tool) throw new ToolNotFoundError(exec.name);
-			state.bodyInvoked = true;
-			this.observeBodyInvocation(exec);
-			const returned = await tool.execute(exec.arguments, exec);
+			let pending;
+			if (state.bodyFence !== void 0) {
+				const invoke = tool.execute;
+				const args = exec.arguments;
+				const notify = this.captureBodyNotification(exec);
+				this.assertBodyFence(exec, state);
+				if (nativeSignalAborted(signal)) return toolAbortedBeforeDispatchResult();
+				Object.defineProperty(exec, "signal", {
+					value: signal,
+					writable: true
+				});
+				state.bodyInvoked = true;
+				try {
+					pending = Reflect.apply(invoke, tool, [args, exec]);
+				} finally {
+					notify();
+				}
+			} else {
+				state.bodyInvoked = true;
+				this.observeBodyInvocation(exec);
+				pending = tool.execute(exec.arguments, exec);
+			}
+			const returned = await pending;
 			const result = this.createSuccessResult(exec, tool, returned);
 			return isAborted(signal) ? toolAbortedResult(result) : result;
 		} catch (error) {
@@ -3454,6 +3568,11 @@ var ToolRuntime = class extends Service {
 	* @internal
 	*/
 	finishScheduledExecution(exec, result) {
+		const state = this.cancellationStates.get(exec);
+		if (state !== void 0) {
+			state.settled = true;
+			state.fenceRegistrationOpen = false;
+		}
 		let materializedResult;
 		try {
 			materializedResult = this.materializeFinalResult(result);
