@@ -205,14 +205,22 @@ jobs:
              row["read"]={"path":str(resolved),"bytes":len(data),"sha256":sha(data),"faceCount":count,"evidence":"Same read bytes feed hash, Pillow and existing CoreText checker."}
              row["originalShaMatches"]=sha(data)==request["sha256"]
              row["stages"].append({"stage":"FONT_SHA256","state":"MATCH" if row["originalShaMatches"] else "MISMATCH"})
-             try:
-              declared=ImageFont.truetype(io.BytesIO(data),size=32,index=request["faceIndex"])
-              row["declaredFace"]={"index":request["faceIndex"],"familyStyle":list(declared.getname()),"matches":declared.getname()==(request["family"],request["style"])}
-             except (OSError,ValueError) as exc:row["declaredFace"]={"index":request["faceIndex"],**error(exc)}
-             if row["declaredFace"].get("matches"):
-              indexes=[request["faceIndex"]]
-             else:
-              indexes=[i for i in range(count) if ImageFont.truetype(io.BytesIO(data),size=32,index=i).getname()==(request["family"],request["style"])]
+             row["faceObservations"]=[]
+             indexes=[]
+             for i in range(count):
+              observed={"index":i}
+              try:
+               name=ImageFont.truetype(io.BytesIO(data),size=32,index=i).getname()
+               if not isinstance(name,(tuple,list)) or len(name)!=2 or any(not isinstance(v,str) or len(v)>256 for v in name):
+                raise ValueError("FONT_FACE_NAME_INVALID")
+               matches=tuple(name)==(request["family"],request["style"])
+               observed.update(familyStyle=list(name),matches=matches)
+               if matches:indexes.append(i)
+              except (OSError,ValueError,TypeError) as exc:observed.update(error(exc))
+              row["faceObservations"].append(observed)
+             declared_index=request["faceIndex"]
+             row["declaredFace"]=dict(row["faceObservations"][declared_index]) if type(declared_index) is int and 0<=declared_index<count else {
+              "index":declared_index,"errorType":"ValueError","message":"FONT_DECLARED_FACE_INDEX_OUT_OF_RANGE"}
              row["exactMatchingFaceIndexes"]=indexes
              if len(indexes)!=1:raise ValueError("EXACT_FONT_FACE_NOT_UNIQUE")
              index=indexes[0];face=ImageFont.truetype(io.BytesIO(data),size=32,index=index)
@@ -274,15 +282,15 @@ jobs:
           let probeArtifact = null;
           const probeExecution = {
             kind: 'FONT_OBSERVATION_ONLY_NOT_RUNTIME_ALLOWLIST', buildId: receipt.buildId,
-            probeSha256: 'e5f23859eec63cefbec3e2bffc3142f560971d080809181e64a45399de200409',
+            probeSha256: 'ee5e0ed8cd581b6346d96eed4cca78fffd844c83bc32fa6bc14baa2546216663',
             exitCode: null, runtimeApproval: false, validationErrors: [], retainedFiles: []
           };
           try {
             const probeBytes = Buffer.from(policyAProbe, 'utf8');
-            assert.equal(probeBytes.length, 14710);
+            assert.equal(probeBytes.length, 15026);
             assert.equal(createHash('sha256').update(probeBytes).digest('hex'), probeExecution.probeSha256);
             const probeRoot = mkdtempSync(join(realpathSync(process.env.RUNNER_TEMP), 'r68-font-observation-'));
-            const probePath = join(probeRoot, 'font-probe-r1.py');
+            const probePath = join(probeRoot, 'font-probe-r2.py');
             const probeOutput = join(probeRoot, 'observations');
             probeArtifact = join(probeRoot, 'artifact');
             mkdirSync(probeArtifact);
