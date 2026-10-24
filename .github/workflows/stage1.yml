@@ -32,7 +32,7 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
-          import { appendFileSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+          import { appendFileSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
           import { createHash } from 'node:crypto';
           import { execFileSync } from 'node:child_process';
           import { dirname, join, resolve } from 'node:path';
@@ -65,9 +65,68 @@ jobs:
           const checked = JSON.parse(execFileSync(python, ['-I', '-B', join(media, 'draw.py'), 'fonts',
             '--coverage-json', JSON.stringify(request)], { encoding: 'utf8', timeout: 30000,
             env: { PATH: process.env.PATH, LANG: process.env.LANG || 'en_US.UTF-8' } }));
+          // Emit the original result before any auxiliary diagnostic observation can fail.
+          console.log(JSON.stringify({ fontCoverageResult: { buildId: receipt.buildId, resourceRoot: media, request, checked } }));
+          const pillow = manifest.dependencies.find(row => row.id === 'pillow');
+          function diagnosticError(error) {
+            return { errorType: error.name, code: error.code ?? null, message: String(error.message).slice(0, 512) };
+          }
+          function observeCommand(command, args) {
+            try {
+              return { value: execFileSync(command, args, { encoding: 'utf8', timeout: 5000, maxBuffer: 1024 }).trim() };
+            } catch (error) {
+              return { value: null, ...diagnosticError(error) };
+            }
+          }
+          let prHeadSha = null;
+          let prHeadShaError = null;
+          try {
+            if (!process.env.GITHUB_EVENT_PATH) throw new Error('GITHUB_EVENT_PATH is not set');
+            const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
+            prHeadSha = event.pull_request?.head?.sha ?? null;
+            if (prHeadSha === null) throw new Error('pull_request.head.sha is absent from the event');
+          } catch (error) {
+            prHeadShaError = diagnosticError(error);
+          }
+          const runner = {
+            platform: process.platform, arch: process.arch,
+            macOSProductVersion: observeCommand('/usr/bin/sw_vers', ['-productVersion']),
+            macOSBuildVersion: observeCommand('/usr/bin/sw_vers', ['-buildVersion'])
+          };
+          const ci = {
+            runId: process.env.GITHUB_RUN_ID ?? null, attempt: process.env.GITHUB_RUN_ATTEMPT ?? null,
+            eventName: process.env.GITHUB_EVENT_NAME ?? null, ref: process.env.GITHUB_REF ?? null,
+            headRef: process.env.GITHUB_HEAD_REF ?? null, githubSha: process.env.GITHUB_SHA ?? null,
+            prHeadSha, prHeadShaError, actualCheckout: observeCommand('git', ['rev-parse', '--verify', 'HEAD'])
+          };
+          const observedFont = {
+            sha256: null, sha256UnavailableReason: null,
+            evidence: 'Independent post-coverage file observation; not an atomic proof of the bytes consumed by Python'
+          };
+          try {
+            const metadata = statSync(font.path);
+            observedFont.isFile = metadata.isFile();
+            observedFont.bytes = metadata.size;
+            if (!metadata.isFile()) observedFont.sha256UnavailableReason = 'NOT_REGULAR_FILE';
+            else if (metadata.size > 128 * 1024 * 1024) observedFont.sha256UnavailableReason = 'SIZE_EXCEEDS_128_MIB';
+            else observedFont.sha256 = createHash('sha256').update(readFileSync(font.path)).digest('hex');
+          } catch (error) {
+            observedFont.sha256UnavailableReason = error.code ?? error.name;
+            Object.assign(observedFont, diagnosticError(error));
+          }
+          // Keep the original result, including optional T4 diagnostics, visible before failing closed.
+          console.log(JSON.stringify({ fontBindingDiagnostics: {
+            buildId: receipt.buildId, resourceRoot: media, runner, ci, request, checked, observedFont,
+            python: { path: python, realPath: realpathSync(python), sha256: spec.sha256 },
+            pillow: { validatedPackageRoot: join(media, 'vendor/PIL'), validatedVersion: pillow.version,
+              originEvidence: 'Existing draw.py preflight completed before returning checked; no separate host probe' },
+            fontModuleSha256: createHash('sha256').update(readFileSync(join(media, 'font_resources.py'))).digest('hex'),
+            drawSha256: createHash('sha256').update(readFileSync(join(media, 'draw.py'))).digest('hex')
+          } }));
           assert.equal(checked.fonts[0].state, 'SUPPORTED', 'Pinned font face and glyphs are required; no fallback');
           const catalog = JSON.parse(execFileSync(python, ['-I', '-B', join(media, 'draw.py'), 'fonts'],
             { encoding: 'utf8', timeout: 30000, env: { PATH: process.env.PATH, LANG: process.env.LANG || 'en_US.UTF-8' } }));
+          console.log(JSON.stringify({ fontCatalog: catalog, resourceRoot: media }));
           for (const id of ['classic-subtitle', 'pingfang-sc-semibold', 'classic-cover-title', 'classic-cover-subtitle']) {
             const matches = catalog.fonts.filter(row => row.fontId === id);
             assert.equal(matches.length, 1, `Required font ID must bind exactly once: ${id}`);
@@ -76,7 +135,6 @@ jobs:
             assert.equal(row.glyphCheck, 'SUPPORTED', `FONT_GLYPH_CHECK_FAILED: ${JSON.stringify(row)}`);
             assert.deepEqual(row.missingGlyphs, [], `FONT_MISSING_GLYPHS: ${id}`);
           }
-          console.log(JSON.stringify({ fontCatalog: catalog, resourceRoot: media }));
           console.log(JSON.stringify({ python, pythonSha256: spec.sha256, font: checked, buildId: receipt.buildId }));
           appendFileSync(process.env.GITHUB_OUTPUT, `path=${dirname(python)}:${process.env.PATH}\nvendor=${join(media, 'vendor')}\nfont-root=${media}\n`);
           NODE

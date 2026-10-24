@@ -20,6 +20,7 @@ import { join, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { assembledModelSelection } from '../../../core/packages/core/agent/lib/index.js';
 import { normalizeToolResult, localExecutionFailure, ERROR_SHAPE_VERSION } from './tool-errors.mjs';
 import { createTelemetry, sessionHandle } from './telemetry.mjs';
 import { shapeResultText, RESULT_LIMIT } from './result-shaper.mjs';
@@ -285,15 +286,20 @@ export function apply(ctx, config = {}) {
       return HOST_ONLY_REASON(exec.name);
     });
   }
-  // AG-09 effort routing: outermost listener, explicit value on every step (effort is otherwise sticky).
+  // AG-09: keep an explicit same-route choice captured by native prompt assembly;
+  // otherwise retain D4 routing. Model defaults and request headers are not user intent.
   const effort = config.effortRouting && typeof config.effortRouting === 'object' ? config.effortRouting : null;
   if (effort) {
     try {
       ctx.on('agent/request', async (payload, next) => {
+        const selected = payload?.agent?.ctx ? assembledModelSelection(payload.agent.ctx) : undefined;
         const resolved = await next();
         try {
           const sid = sessionHandle(payload?.agent?.session?.id);
-          return { ...resolved, reasoningEffort: pickEffort(effort, { step: payload?.step ?? lastStep.get(sid), lastFailed: lastToolFailed.get(sid) }) };
+          const manual = selected?.reasoningEffortSource === 'user' && selected.provider === resolved.provider
+            && selected.model === resolved.model && typeof selected.reasoningEffort === 'string' && selected.reasoningEffort.length > 0;
+          return { ...resolved, reasoningEffort: manual ? selected.reasoningEffort
+            : pickEffort(effort, { step: payload?.step ?? lastStep.get(sid), lastFailed: lastToolFailed.get(sid) }) };
         } catch { return resolved; }
       }, { prepend: true });
     } catch { /* fail open */ }

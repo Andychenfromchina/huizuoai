@@ -14,11 +14,13 @@ const modelSelectionSchema = z.object({
   provider: z.string().min(1),
   model: z.string().min(1),
   reasoningEffort: z.string().min(1).optional(),
+  reasoningEffortSource: z.literal('user').optional(),
 }) as unknown as z.ZodType<ModelSelection>
 
 const modelSelectionProjectionStateSchema = z.object({
   lastUsed: modelSelectionSchema.nullable(),
   pending: modelSelectionSchema.nullable(),
+  explicit: modelSelectionSchema.nullable(),
 }) as z.ZodType<ModelSelectionProjectionState>
 
 const modelSelectionProjectionSchema = z.object({
@@ -37,9 +39,12 @@ function applyModelSelectionProjection(
   event: SessionEvent,
 ): ModelSelectionProjectionState {
   if (event.type === 'model/selection') {
+    const explicit = event.data.reasoningEffortSource === 'user'
+      && event.data.reasoningEffort !== undefined ? event.data : null
     return sameSelection(state.pending, event.data)
+      && state.pending?.reasoningEffortSource === event.data.reasoningEffortSource
       ? state
-      : { lastUsed: state.lastUsed, pending: event.data }
+      : { lastUsed: state.lastUsed, pending: event.data, explicit }
   }
   if (event.type !== 'request/header') return state
   const lastUsed: ModelSelection = {
@@ -50,21 +55,25 @@ function applyModelSelectionProjection(
       : { reasoningEffort: String(event.data.header.config.reasoningEffort) }),
   }
   const pending = sameSelection(state.pending, lastUsed) ? null : state.pending
-  return sameSelection(state.lastUsed, lastUsed) && pending === state.pending
+  // A header from an in-flight step must not erase a newer pending choice.
+  const explicit = state.explicit !== null && pending === null
+    && (state.explicit.provider !== lastUsed.provider || state.explicit.model !== lastUsed.model)
+    ? null : state.explicit
+  return sameSelection(state.lastUsed, lastUsed) && pending === state.pending && explicit === state.explicit
     ? state
-    : { lastUsed, pending }
+    : { lastUsed, pending, explicit }
 }
 
 const modelSelectionProjection = {
   key: 'modelSelection',
   stateSchema: modelSelectionProjectionStateSchema,
-  init: () => ({ lastUsed: null, pending: null }),
+  init: () => ({ lastUsed: null, pending: null, explicit: null }),
   apply: applyModelSelectionProjection,
   wire: {
     viewSchema: modelSelectionProjectionSchema,
-    view: state => ({ lastUsed: state.lastUsed, next: state.pending ?? state.lastUsed }),
+    view: state => ({ lastUsed: state.lastUsed, next: state.pending ?? state.explicit ?? state.lastUsed }),
   },
-  stateVersion: 2,
+  stateVersion: 3,
 } satisfies ProjectionDefinition<'modelSelection', ModelSelectionProjectionState>
 
 function sameSelection(left: ModelSelection | null, right: ModelSelection | null): boolean {

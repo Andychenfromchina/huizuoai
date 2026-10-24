@@ -20,6 +20,8 @@ export interface ModelSelection {
     model: string;
     /** Adapter-owned reasoning effort, or provider/default behavior when absent. */
     reasoningEffort?: ReasoningEffortId;
+    /** Explicit user effort choice; never part of provider request configuration. */
+    reasoningEffortSource?: 'user';
 }
 /** Mutable model selection plus the value captured for the current step. */
 export interface ModelSelectionRef {
@@ -28,6 +30,13 @@ export interface ModelSelectionRef {
     /** Selection captured when the current step entered prompt assembly. */
     assembled: ModelSelection | undefined;
 }
+/**
+ * Read the selection captured for this Agent's current prompt assembly.
+ * The view owns no state and never inherits another Agent's selection.
+ * @param agentCtx - exact scoped Context of the requesting Agent.
+ * @returns the assembled selection, or undefined before assembly/after disposal.
+ */
+export declare function assembledModelSelection(agentCtx: Context): ModelSelection | undefined;
 /**
  * Couple one mutable selection to Agent-scoped prompt assembly and request routing.
  * Prompt assembly snapshots the selected model before delegating, then applies

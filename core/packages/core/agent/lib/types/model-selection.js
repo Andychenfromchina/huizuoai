@@ -3,6 +3,16 @@
  * @module @deepseek-ai/dsh-agent/model-selection
  */
 import { boundContextSummary, createUserMessage, } from '@deepseek-ai/dsh-llm';
+const modelSelectionView = Symbol('agent.model-selection');
+/**
+ * Read the selection captured for this Agent's current prompt assembly.
+ * The view owns no state and never inherits another Agent's selection.
+ * @param agentCtx - exact scoped Context of the requesting Agent.
+ * @returns the assembled selection, or undefined before assembly/after disposal.
+ */
+export function assembledModelSelection(agentCtx) {
+    return Object.getOwnPropertyDescriptor(agentCtx, modelSelectionView)?.value.assembled;
+}
 function sameRoute(left, right) {
     return left.provider === right.provider && left.model === right.model;
 }
@@ -43,6 +53,15 @@ function modelSwitchNotice(previous, selected) {
  * @returns Disposer for all scoped waterfall listeners.
  */
 export function installModelSelection(agentCtx, selection) {
+    const disposeView = agentCtx.effect(() => {
+        if (Object.hasOwn(agentCtx, modelSelectionView))
+            throw new Error('model selection is already installed');
+        Object.defineProperty(agentCtx, modelSelectionView, {
+            configurable: true,
+            value: { get assembled() { return selection.assembled; } },
+        });
+        return () => { Reflect.deleteProperty(agentCtx, modelSelectionView); };
+    }, 'agent.model-selection');
     const disposeAssembly = agentCtx.on('system-prompt/assemble', async (_assembly, _context, next) => {
         const selected = selection.current;
         const assembled = await next();
@@ -90,6 +109,7 @@ export function installModelSelection(agentCtx, selection) {
         disposeAssembly();
         disposeRequest();
         disposeNotice();
+        disposeView();
     };
 }
 //# sourceMappingURL=model-selection.js.map

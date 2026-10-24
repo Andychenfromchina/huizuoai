@@ -114,6 +114,8 @@ export interface ModelSelection {
     readonly provider: string;
     readonly model: string;
     readonly reasoningEffort?: string;
+    /** Present only when the user explicitly chose an effort for this route. */
+    readonly reasoningEffortSource?: 'user';
 }
 /** Host fold state for durable model selection. */
 export interface ModelSelectionProjectionState {
@@ -121,6 +123,8 @@ export interface ModelSelectionProjectionState {
     readonly lastUsed: ModelSelection | null;
     /** Later user selection not yet consumed by a matching model request. */
     readonly pending: ModelSelection | null;
+    /** Proven effort choice retained after a matching request consumes pending. */
+    readonly explicit: ModelSelection | null;
 }
 /** Client view of the durable model-selection fold. */
 export interface ModelSelectionProjection {

@@ -195,6 +195,10 @@ export class SessionCommandController {
         const agent = await this.resolveAgent(request.sessionId);
         return this.agents.serializeImageAdmission(agent, async () => {
             try {
+                if (request.reasoningEffortSource !== undefined
+                    && (request.reasoningEffortSource !== 'user' || request.reasoningEffort === undefined)) {
+                    throw new Error('explicit reasoning effort requires a user choice and an effort');
+                }
                 await this.requireModel(request);
                 const resolved = await this.ctx.llm.resolveCallConfig({
                     provider: request.provider,
@@ -209,6 +213,7 @@ export class SessionCommandController {
                     ...(resolved.reasoningEffort === undefined
                         ? {}
                         : { reasoningEffort: resolved.reasoningEffort }),
+                    ...(request.reasoningEffortSource === 'user' ? { reasoningEffortSource: 'user' } : {}),
                 };
                 access.assertCurrent(agent.session.header);
                 this.agents.selectForNextRequest(agent, selected);

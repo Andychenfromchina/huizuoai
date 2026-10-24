@@ -65,6 +65,10 @@ function selectionOf(state, id) {
                 provider: group.id,
                 model: model.id,
                 ...reasoningEffort === undefined ? {} : { reasoningEffort },
+                ...sameRoute && state.current?.reasoningEffortSource === 'user'
+                    && state.current.reasoningEffort === reasoningEffort
+                    ? { reasoningEffortSource: 'user' }
+                    : {},
             };
         }
     }

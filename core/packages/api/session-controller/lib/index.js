@@ -311,12 +311,15 @@ var ApiSessionAgentController = class {
 		if (projectionState === void 0) throw new Error("api-session: required modelSelection projection is not registered");
 		let picked = projectionState.pending === null ? void 0 : agentModelSelection(projectionState.pending);
 		const defaultModel = this.ctx.agentDefaultModel;
+		const projections = this.ctx.sessionProjections;
 		const selection = {
 			get current() {
 				if (picked !== void 0) return picked;
 				const loggedHeader = agent.session.requestHeader();
 				if (loggedHeader === void 0) return defaultModel.currentSelection();
 				const logged = loggedHeader.config;
+				const explicit = projections.stateOf(agent.session, "modelSelection")?.explicit;
+				if (explicit != null && explicit.provider === logged.provider && explicit.model === logged.model) return agentModelSelection(explicit);
 				return {
 					provider: logged.provider,
 					model: logged.model,
@@ -566,7 +569,8 @@ function agentModelSelection(selection) {
 	return {
 		provider: selection.provider,
 		model: selection.model,
-		...selection.reasoningEffort === void 0 ? {} : { reasoningEffort: ReasoningEffortId(selection.reasoningEffort) }
+		...selection.reasoningEffort === void 0 ? {} : { reasoningEffort: ReasoningEffortId(selection.reasoningEffort) },
+		...selection.reasoningEffortSource === "user" ? { reasoningEffortSource: "user" } : {}
 	};
 }
 //#endregion
@@ -856,6 +860,7 @@ var SessionCommandController = class {
 		const agent = await this.resolveAgent(request.sessionId);
 		return this.agents.serializeImageAdmission(agent, async () => {
 			try {
+				if (request.reasoningEffortSource !== void 0 && (request.reasoningEffortSource !== "user" || request.reasoningEffort === void 0)) throw new Error("explicit reasoning effort requires a user choice and an effort");
 				await this.requireModel(request);
 				const resolved = await this.ctx.llm.resolveCallConfig({
 					provider: request.provider,
@@ -865,7 +870,8 @@ var SessionCommandController = class {
 				const selected = {
 					provider: resolved.provider,
 					model: resolved.model,
-					...resolved.reasoningEffort === void 0 ? {} : { reasoningEffort: resolved.reasoningEffort }
+					...resolved.reasoningEffort === void 0 ? {} : { reasoningEffort: resolved.reasoningEffort },
+					...request.reasoningEffortSource === "user" ? { reasoningEffortSource: "user" } : {}
 				};
 				access.assertCurrent(agent.session.header);
 				this.agents.selectForNextRequest(agent, selected);
@@ -2441,11 +2447,13 @@ function listFields(header) {
 const modelSelectionSchema = z$1.object({
 	provider: z$1.string().min(1),
 	model: z$1.string().min(1),
-	reasoningEffort: z$1.string().min(1).optional()
+	reasoningEffort: z$1.string().min(1).optional(),
+	reasoningEffortSource: z$1.literal("user").optional()
 });
 const modelSelectionProjectionStateSchema = z$1.object({
 	lastUsed: modelSelectionSchema.nullable(),
-	pending: modelSelectionSchema.nullable()
+	pending: modelSelectionSchema.nullable(),
+	explicit: modelSelectionSchema.nullable()
 });
 const modelSelectionProjectionSchema = z$1.object({
 	lastUsed: modelSelectionSchema.nullable(),
@@ -2458,10 +2466,14 @@ const modelSelectionProjectionSchema = z$1.object({
 * @returns the original or advanced selection state.
 */
 function applyModelSelectionProjection(state, event) {
-	if (event.type === "model/selection") return sameSelection(state.pending, event.data) ? state : {
-		lastUsed: state.lastUsed,
-		pending: event.data
-	};
+	if (event.type === "model/selection") {
+		const explicit = event.data.reasoningEffortSource === "user" && event.data.reasoningEffort !== void 0 ? event.data : null;
+		return sameSelection(state.pending, event.data) && state.pending?.reasoningEffortSource === event.data.reasoningEffortSource ? state : {
+			lastUsed: state.lastUsed,
+			pending: event.data,
+			explicit
+		};
+	}
 	if (event.type !== "request/header") return state;
 	const lastUsed = {
 		provider: event.data.header.config.provider,
@@ -2469,9 +2481,11 @@ function applyModelSelectionProjection(state, event) {
 		...event.data.header.config.reasoningEffort === void 0 ? {} : { reasoningEffort: String(event.data.header.config.reasoningEffort) }
 	};
 	const pending = sameSelection(state.pending, lastUsed) ? null : state.pending;
-	return sameSelection(state.lastUsed, lastUsed) && pending === state.pending ? state : {
+	const explicit = state.explicit !== null && pending === null && (state.explicit.provider !== lastUsed.provider || state.explicit.model !== lastUsed.model) ? null : state.explicit;
+	return sameSelection(state.lastUsed, lastUsed) && pending === state.pending && explicit === state.explicit ? state : {
 		lastUsed,
-		pending
+		pending,
+		explicit
 	};
 }
 const modelSelectionProjection = {
@@ -2479,17 +2493,18 @@ const modelSelectionProjection = {
 	stateSchema: modelSelectionProjectionStateSchema,
 	init: () => ({
 		lastUsed: null,
-		pending: null
+		pending: null,
+		explicit: null
 	}),
 	apply: applyModelSelectionProjection,
 	wire: {
 		viewSchema: modelSelectionProjectionSchema,
 		view: (state) => ({
 			lastUsed: state.lastUsed,
-			next: state.pending ?? state.lastUsed
+			next: state.pending ?? state.explicit ?? state.lastUsed
 		})
 	},
-	stateVersion: 2
+	stateVersion: 3
 };
 function sameSelection(left, right) {
 	return left === right || left !== null && right !== null && left.provider === right.provider && left.model === right.model && left.reasoningEffort === right.reasoningEffort;

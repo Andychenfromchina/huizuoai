@@ -262,7 +262,8 @@ window.__ModuleLoader__.load({
 					sessionId: this.sessionId,
 					provider: selection.provider,
 					model: selection.model,
-					...selection.reasoningEffort === void 0 ? {} : { reasoningEffort: selection.reasoningEffort }
+					...selection.reasoningEffort === void 0 ? {} : { reasoningEffort: selection.reasoningEffort },
+					...selection.reasoningEffortSource === void 0 ? {} : { reasoningEffortSource: selection.reasoningEffortSource }
 				});
 				if (this.disposed || generation !== this.generation) return result.ok ? {
 					ok: true,
@@ -712,14 +713,13 @@ window.__ModuleLoader__.load({
 			};
 			const chooseEffort = (effort) => {
 				if (state.current === null) return;
-				if (effectiveEffort === effort) {
-					close(true);
-					return;
-				}
 				submit({
 					provider: state.current.provider,
 					model: state.current.model,
-					...effort === void 0 ? {} : { reasoningEffort: effort }
+					...effort === void 0 ? {} : {
+						reasoningEffort: effort,
+						reasoningEffortSource: "user"
+					}
 				});
 			};
 			const waiting = state.current === null && state.status === "loading";
@@ -1053,11 +1053,13 @@ window.__ModuleLoader__.load({
 		function selectionOf(state, id) {
 			for (const group of state.groups) for (const model of group.models) {
 				if (rowId(group.id, model.id) !== id) continue;
-				const reasoningEffort = state.current?.provider === group.id && state.current.model === model.id ? state.current?.reasoningEffort ?? model.reasoning?.defaultEffort : model.reasoning?.defaultEffort;
+				const sameRoute = state.current?.provider === group.id && state.current.model === model.id;
+				const reasoningEffort = sameRoute ? state.current?.reasoningEffort ?? model.reasoning?.defaultEffort : model.reasoning?.defaultEffort;
 				return {
 					provider: group.id,
 					model: model.id,
-					...reasoningEffort === void 0 ? {} : { reasoningEffort }
+					...reasoningEffort === void 0 ? {} : { reasoningEffort },
+					...sameRoute && state.current?.reasoningEffortSource === "user" && state.current.reasoningEffort === reasoningEffort ? { reasoningEffortSource: "user" } : {}
 				};
 			}
 		}

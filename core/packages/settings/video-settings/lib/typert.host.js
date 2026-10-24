@@ -8133,7 +8133,7 @@ export const TYPERT = {
           },
           {
             "name": "ModelSelection",
-            "declaration": "export interface ModelSelection {\n    readonly provider: string;\n    readonly model: string;\n    readonly reasoningEffort?: string;\n}"
+            "declaration": "export interface ModelSelection {\n    readonly provider: string;\n    readonly model: string;\n    readonly reasoningEffort?: string;\n    readonly reasoningEffortSource?: 'user';\n}"
           },
           {
             "name": "NamedGenerationPreparation",

@@ -3670,6 +3670,26 @@
         "delivery": "T5-source-build-inputs-20261020T095959Z",
         "path": "sources/historical-inputs/core/packages/api/session-controller/src/agent.ts",
         "acceptance": "UNVERIFIED_HISTORICAL_INPUT"
+      },
+      "migrationRevision": {
+        "bytes": 25774,
+        "sha256": "884bc82e59ba6aa253d8f3ae34c60cafbd2aaef0b83088a7c2bc0d10975ee066",
+        "reason": "R68 R384 ROOT-fixed original T4 effort provenance eight-source adoption, exact account-effort-implementation-intake-r1/INTAKE.json and t5/r67-feedback-r1/effort-adoption-r1/SOURCE-ADOPTION-R1.json. Normal Host tsc emitted new input; downstream terminal producer pin successor pending. No independent R8 GREEN, complete build/freeze/CI or installed acceptance claimed.",
+        "origin": {
+          "kind": "t5-r68-source-integration",
+          "record": "provenance/r68-source-integration.json",
+          "originalSourceSha256": "4b82696f0b8bfae80de37ec94f0b0feeb287c1e812afd3222e609cf67de8b2dd"
+        },
+        "previousRevision": {
+          "bytes": 25375,
+          "sha256": "4b82696f0b8bfae80de37ec94f0b0feeb287c1e812afd3222e609cf67de8b2dd",
+          "origin": {
+            "kind": "t7-verified-t5-source-input",
+            "delivery": "T5-source-build-inputs-20261020T095959Z",
+            "path": "sources/historical-inputs/core/packages/api/session-controller/src/agent.ts",
+            "acceptance": "UNVERIFIED_HISTORICAL_INPUT"
+          }
+        }
       }
     },
     {
@@ -3943,13 +3963,23 @@
         "acceptance": "UNVERIFIED_HISTORICAL_INPUT"
       },
       "migrationRevision": {
-        "sha256": "6837cfca4837ed81619f4c3b1f4e11aa847b01dc7e418b277ec55b8409e9202e",
-        "bytes": 32579,
-        "reason": "Declare the command method emitted by the sealed cumulative producer; generated commands must equal B84.",
+        "bytes": 32935,
+        "sha256": "acfe90142671f66df181249dc790f1ad95d6b37ff45d754aa93a5b9a560d6ed7",
+        "reason": "R68 R384 ROOT-fixed original T4 effort provenance eight-source adoption, exact account-effort-implementation-intake-r1/INTAKE.json and t5/r67-feedback-r1/effort-adoption-r1/SOURCE-ADOPTION-R1.json. Normal Host tsc emitted new input; downstream terminal producer pin successor pending. No independent R8 GREEN, complete build/freeze/CI or installed acceptance claimed.",
         "origin": {
-          "kind": "t7-cumulative-source-repair",
-          "selection": "provenance/t7-cumulative-repairs.json",
+          "kind": "t5-r68-source-integration",
+          "record": "provenance/r68-source-integration.json",
           "originalSourceSha256": "f64c443e8862dee0f5ecd4397258bb73dd0886a76126693d8a73568586954fb2"
+        },
+        "previousRevision": {
+          "sha256": "6837cfca4837ed81619f4c3b1f4e11aa847b01dc7e418b277ec55b8409e9202e",
+          "bytes": 32579,
+          "reason": "Declare the command method emitted by the sealed cumulative producer; generated commands must equal B84.",
+          "origin": {
+            "kind": "t7-cumulative-source-repair",
+            "selection": "provenance/t7-cumulative-repairs.json",
+            "originalSourceSha256": "f64c443e8862dee0f5ecd4397258bb73dd0886a76126693d8a73568586954fb2"
+          }
         }
       }
     },
@@ -4038,6 +4068,26 @@
         "repository": "deepseek-ai/deepseek-harness",
         "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
         "path": "packages/api/session-controller/src/model-selection-projection.ts"
+      },
+      "migrationRevision": {
+        "bytes": 3709,
+        "sha256": "3dd30f84d0ed916074f3f29f69c1f2126de8c097064f651039a6805b39ea0cda",
+        "reason": "R68 R384 ROOT-fixed original T4 effort provenance eight-source adoption, exact account-effort-implementation-intake-r1/INTAKE.json and t5/r67-feedback-r1/effort-adoption-r1/SOURCE-ADOPTION-R1.json. Normal Host tsc emitted new input; downstream terminal producer pin successor pending. No independent R8 GREEN, complete build/freeze/CI or installed acceptance claimed.",
+        "origin": {
+          "kind": "t5-r68-source-integration",
+          "record": "provenance/r68-source-integration.json",
+          "originalSourceSha256": "a45bdb4bf86025c62e45e83a582301ff649fea50c94f82eedd81b37ba6ef7f9f"
+        },
+        "previousRevision": {
+          "bytes": 3041,
+          "sha256": "a45bdb4bf86025c62e45e83a582301ff649fea50c94f82eedd81b37ba6ef7f9f",
+          "origin": {
+            "kind": "upstream-git",
+            "repository": "deepseek-ai/deepseek-harness",
+            "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
+            "path": "packages/api/session-controller/src/model-selection-projection.ts"
+          }
+        }
       }
     },
     {
@@ -4074,13 +4124,23 @@
         "sourcePath": "packages/api/session-controller/src/types.ts"
       },
       "migrationRevision": {
-        "sha256": "987945075895a9df30a2c8ce905928ba347bd25ceafd988b1fca89c32c609bfc",
-        "bytes": 23033,
-        "reason": "Restore R8.1 terminal retry request and response types.",
+        "bytes": 23279,
+        "sha256": "3dd8bdac1ccc97eb580b17586355df43447feb16c87c2958c9e56c30327d4ca7",
+        "reason": "R68 R384 ROOT-fixed original T4 effort provenance eight-source adoption, exact account-effort-implementation-intake-r1/INTAKE.json and t5/r67-feedback-r1/effort-adoption-r1/SOURCE-ADOPTION-R1.json. Normal Host tsc emitted new input; downstream terminal producer pin successor pending. No independent R8 GREEN, complete build/freeze/CI or installed acceptance claimed.",
         "origin": {
-          "kind": "t7-cumulative-source-repair",
-          "selection": "provenance/t7-cumulative-repairs.json",
+          "kind": "t5-r68-source-integration",
+          "record": "provenance/r68-source-integration.json",
           "originalSourceSha256": "fd20accfe30dd7864550993ef2a749d3c5c3a4a607d2153042a16c8ce65171dc"
+        },
+        "previousRevision": {
+          "sha256": "987945075895a9df30a2c8ce905928ba347bd25ceafd988b1fca89c32c609bfc",
+          "bytes": 23033,
+          "reason": "Restore R8.1 terminal retry request and response types.",
+          "origin": {
+            "kind": "t7-cumulative-source-repair",
+            "selection": "provenance/t7-cumulative-repairs.json",
+            "originalSourceSha256": "fd20accfe30dd7864550993ef2a749d3c5c3a4a607d2153042a16c8ce65171dc"
+          }
         }
       }
     },
@@ -11492,6 +11552,26 @@
         "repository": "deepseek-ai/deepseek-harness",
         "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
         "path": "packages/client/ui-model-selection/src/client/ModelSelect.tsx"
+      },
+      "migrationRevision": {
+        "bytes": 22497,
+        "sha256": "5756cb07bf85e3ef15f5817810443dc35e239340cf0416d2e1b115a69a21cd19",
+        "reason": "R68 R384 ROOT-fixed original T4 effort provenance eight-source adoption, exact account-effort-implementation-intake-r1/INTAKE.json and t5/r67-feedback-r1/effort-adoption-r1/SOURCE-ADOPTION-R1.json. Normal Host tsc emitted new input; downstream terminal producer pin successor pending. No independent R8 GREEN, complete build/freeze/CI or installed acceptance claimed.",
+        "origin": {
+          "kind": "t5-r68-source-integration",
+          "record": "provenance/r68-source-integration.json",
+          "originalSourceSha256": "60eb0495369c9c24956e1e68e77672d145c82ee63bb61b3869899feaf41a209a"
+        },
+        "previousRevision": {
+          "bytes": 22541,
+          "sha256": "60eb0495369c9c24956e1e68e77672d145c82ee63bb61b3869899feaf41a209a",
+          "origin": {
+            "kind": "upstream-git",
+            "repository": "deepseek-ai/deepseek-harness",
+            "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
+            "path": "packages/client/ui-model-selection/src/client/ModelSelect.tsx"
+          }
+        }
       }
     },
     {
@@ -11514,6 +11594,26 @@
         "repository": "deepseek-ai/deepseek-harness",
         "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
         "path": "packages/client/ui-model-selection/src/client/directory.ts"
+      },
+      "migrationRevision": {
+        "bytes": 7792,
+        "sha256": "ff09447455f4418379918cb086dc4f50dfe955b18bd74740e3f8073b60f42629",
+        "reason": "R68 R384 ROOT-fixed original T4 effort provenance eight-source adoption, exact account-effort-implementation-intake-r1/INTAKE.json and t5/r67-feedback-r1/effort-adoption-r1/SOURCE-ADOPTION-R1.json. Normal Host tsc emitted new input; downstream terminal producer pin successor pending. No independent R8 GREEN, complete build/freeze/CI or installed acceptance claimed.",
+        "origin": {
+          "kind": "t5-r68-source-integration",
+          "record": "provenance/r68-source-integration.json",
+          "originalSourceSha256": "3851992c8997eee5f64b3b3a35a5a9622d1c2ce2c8aca2b9b561dba6ab4f2e61"
+        },
+        "previousRevision": {
+          "bytes": 7654,
+          "sha256": "3851992c8997eee5f64b3b3a35a5a9622d1c2ce2c8aca2b9b561dba6ab4f2e61",
+          "origin": {
+            "kind": "upstream-git",
+            "repository": "deepseek-ai/deepseek-harness",
+            "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
+            "path": "packages/client/ui-model-selection/src/client/directory.ts"
+          }
+        }
       }
     },
     {
@@ -11525,6 +11625,26 @@
         "repository": "deepseek-ai/deepseek-harness",
         "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
         "path": "packages/client/ui-model-selection/src/client/index.ts"
+      },
+      "migrationRevision": {
+        "bytes": 9213,
+        "sha256": "aea6967d6fd52521888220f77da0c68b911add6347d3eb19295fde6aebc41f82",
+        "reason": "R68 R384 ROOT-fixed original T4 effort provenance eight-source adoption, exact account-effort-implementation-intake-r1/INTAKE.json and t5/r67-feedback-r1/effort-adoption-r1/SOURCE-ADOPTION-R1.json. Normal Host tsc emitted new input; downstream terminal producer pin successor pending. No independent R8 GREEN, complete build/freeze/CI or installed acceptance claimed.",
+        "origin": {
+          "kind": "t5-r68-source-integration",
+          "record": "provenance/r68-source-integration.json",
+          "originalSourceSha256": "7bb191b8772037d3adb0a5f62445837dbedcac1e4dbdc102211703536947af7c"
+        },
+        "previousRevision": {
+          "bytes": 9007,
+          "sha256": "7bb191b8772037d3adb0a5f62445837dbedcac1e4dbdc102211703536947af7c",
+          "origin": {
+            "kind": "upstream-git",
+            "repository": "deepseek-ai/deepseek-harness",
+            "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
+            "path": "packages/client/ui-model-selection/src/client/index.ts"
+          }
+        }
       }
     },
     {
@@ -22355,6 +22475,26 @@
         "repository": "deepseek-ai/deepseek-harness",
         "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
         "path": "packages/core/agent/src/model-selection.ts"
+      },
+      "migrationRevision": {
+        "bytes": 6133,
+        "sha256": "8cf6355570dad60b9159a68e243efea055aa6b893832393d18db33f2ff568068",
+        "reason": "R68 R384 ROOT-fixed original T4 effort provenance eight-source adoption, exact account-effort-implementation-intake-r1/INTAKE.json and t5/r67-feedback-r1/effort-adoption-r1/SOURCE-ADOPTION-R1.json. Normal Host tsc emitted new input; downstream terminal producer pin successor pending. No independent R8 GREEN, complete build/freeze/CI or installed acceptance claimed.",
+        "origin": {
+          "kind": "t5-r68-source-integration",
+          "record": "provenance/r68-source-integration.json",
+          "originalSourceSha256": "8e54dfda2e4a110148f384e0866ce0c6b213096d314aa84c222fa14155498571"
+        },
+        "previousRevision": {
+          "bytes": 5041,
+          "sha256": "8e54dfda2e4a110148f384e0866ce0c6b213096d314aa84c222fa14155498571",
+          "origin": {
+            "kind": "upstream-git",
+            "repository": "deepseek-ai/deepseek-harness",
+            "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
+            "path": "packages/core/agent/src/model-selection.ts"
+          }
+        }
       }
     },
     {

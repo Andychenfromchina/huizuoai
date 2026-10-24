@@ -469,3 +469,130 @@ if(!process.argv.includes('--list')) test('T4 font compatibility never guesses u
  const unavailable=structuredClone(catalog);unavailable.fonts.find(font=>font.fontId===FONT_COMPAT_ID).available=false;
  await assert.rejects(()=>h.engine.fonts(h.styles,h.targets,unavailable),{code:'FONT_UNAVAILABLE'});
 });
+
+const ciFontPin = {
+  fontId: 'ci-r67-t4', path: '/System/Library/Fonts/Hiragino Sans GB.ttc',
+  sha256: 'f887295caf2881cab9554b14c5ab4c9ee624c3895599da152ec37416b5aefae0',
+  faceIndex: 2, family: 'Hiragino Sans GB', style: 'W6',
+};
+function ciFontCoverageProbe({ ref = {}, text = '视频AI，。', request, mode = 'normal' } = {}) {
+  const input = request ?? { fonts: [{ ...ciFontPin, ...ref }], text };
+  const script = String.raw`
+import sys,json,copy,errno,importlib.util
+from contextlib import nullcontext
+from unittest.mock import patch
+sys.dont_write_bytecode=True
+spec=importlib.util.spec_from_file_location("font_resources",sys.argv[1])
+fonts=importlib.util.module_from_spec(spec);spec.loader.exec_module(fonts)
+request=json.loads(sys.argv[2]);before=copy.deepcopy(request);mode=sys.argv[3]
+context=nullcontext()
+if mode=="permission":
+ context=patch.object(fonts.Path,"is_file",side_effect=PermissionError(errno.EACCES,"fixture font read denied"))
+elif mode=="coretext":
+ original=fonts.ctypes.CDLL
+ def load(path,*args,**kwargs):
+  if str(path).endswith("/CoreText"):raise OSError("fixture CoreText load denied")
+  return original(path,*args,**kwargs)
+ context=patch.object(fonts.ctypes,"CDLL",side_effect=load)
+with context:
+ try: result={"value":fonts.font_coverage(request)}
+ except (ValueError,TypeError) as exc:
+  result={"thrown":{"errorType":type(exc).__name__,"message":str(exc)}}
+assert request==before
+print(json.dumps(result))
+`;
+  const module = process.env.T4_FONT_RESOURCES_CANDIDATE
+    || resolve(source, 'app/input/packages/dsh-local-media-drawing/font_resources.py');
+  const run = spawnSync('python3', ['-B', '-c', script, module, JSON.stringify(input), mode],
+    { encoding: 'utf8', env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } });
+  assert.equal(run.status, 0, 'Real font module subprocess failed: ' + run.stderr);
+  assert.equal(run.signal, null);
+  return JSON.parse(run.stdout);
+}
+function ciUnavailable(options, stage, errorType, message) {
+  const actual = ciFontCoverageProbe(options);
+  assert.equal(actual.thrown, undefined);
+  const [row] = actual.value.fonts;
+  const ref = { ...ciFontPin, ...options.ref };
+  const { diagnostic, ...identity } = row;
+  assert.deepEqual(identity, {
+    fontId: ref.fontId, sha256: ref.sha256, faceIndex: ref.faceIndex, state: 'UNAVAILABLE',
+  });
+  assert.ok(diagnostic, 'UNAVAILABLE must retain its failure diagnostic');
+  assert.equal(diagnostic.stage, stage);
+  assert.equal(diagnostic.errorType, errorType);
+  assert.match(diagnostic.message, message);
+  assert.ok(diagnostic.message.length <= 512);
+  return diagnostic;
+}
+
+test('T4 CI font coverage keeps supported missing and invalid-input behavior unchanged', () => {
+  const expected = (state) => ({ value: { schemaVersion: 1, fonts: [{
+    fontId: ciFontPin.fontId, sha256: ciFontPin.sha256, faceIndex: 2, state,
+  }] } });
+  assert.deepEqual(ciFontCoverageProbe(), expected('SUPPORTED'));
+  assert.deepEqual(ciFontCoverageProbe({ text: '\u{10FFFF}' }), expected('MISSING'));
+  assert.deepEqual(ciFontCoverageProbe({ request: { fonts: [], text: '' } }),
+    { value: { schemaVersion: 1, fonts: [] } });
+  for (const request of [
+    { fonts: [ciFontPin], text: '', extra: true },
+    { fonts: [{ ...ciFontPin, extra: true }], text: '' },
+    { fonts: [ciFontPin], text: 42 },
+  ]) assert.deepEqual(ciFontCoverageProbe({ request }),
+    { thrown: { errorType: 'ValueError', message: 'FONT_COVERAGE_INVALID' } });
+});
+
+test('T4 CI font coverage distinguishes missing or unreadable files before SHA and face work', () => {
+  for (const path of [
+    resolve(source, '__t4_ci_font_missing__.ttc'), 'relative-font.ttf',
+  ]) {
+    const d = ciUnavailable({ ref: { path } }, 'FONT_FILE', 'ValueError', /^FONT_UNAVAILABLE:/);
+    assert.equal(d.observedSha256, undefined);
+  }
+  const d = ciUnavailable({ mode: 'permission' }, 'FONT_FILE', 'PermissionError', /fixture font read denied/);
+  assert.equal(d.observedSha256, undefined);
+});
+
+test('T4 CI font coverage distinguishes SHA Pillow face loading and face-name failures', () => {
+  const badSha = ciUnavailable({ ref: { sha256: '0'.repeat(64) } },
+    'FONT_SHA256', 'ValueError', /^FONT_SHA_MISMATCH$/);
+  assert.equal(badSha.observedSha256, ciFontPin.sha256);
+  for (const [faceIndex, errorType] of [[256, 'OSError'], ['bad-face', 'TypeError']]) {
+    const d = ciUnavailable({ ref: { faceIndex } }, 'PILLOW_FACE', errorType, /./);
+    assert.equal(d.observedSha256, ciFontPin.sha256);
+  }
+  for (const ref of [{ family: 'Wrong family' }, { style: 'Wrong style' }]) {
+    const d = ciUnavailable({ ref }, 'FONT_FACE_NAME', 'ValueError', /^FONT_FACE_MISMATCH$/);
+    assert.equal(d.observedSha256, ciFontPin.sha256);
+  }
+});
+
+test('T4 CI font coverage keeps the CoreText inner cause and does not classify it as a file failure', () => {
+  const d = ciUnavailable({ mode: 'coretext' },
+    'CORETEXT_GLYPHS', 'ValueError', /^FONT_GLYPH_CHECK_UNAVAILABLE$/);
+  assert.equal(d.observedSha256, ciFontPin.sha256);
+  assert.deepEqual(d.cause, { errorType: 'OSError', message: 'fixture CoreText load denied' });
+  const unicode = ciUnavailable({ text: '\ud800' },
+    'CORETEXT_GLYPHS', 'ValueError', /^FONT_GLYPH_CHECK_UNAVAILABLE$/);
+  assert.equal(unicode.cause.errorType, 'UnicodeEncodeError');
+  assert.match(unicode.cause.message, /surrogate/);
+  assert.ok(unicode.cause.message.length <= 512);
+});
+
+test('T4 CI font coverage diagnostics do not leak between batch entries or replace pinned identities', () => {
+  const refs = [
+    { ...ciFontPin, fontId: 'first', sha256: '0'.repeat(64) },
+    { ...ciFontPin, fontId: 'middle' },
+    { ...ciFontPin, fontId: 'last', sha256: '0'.repeat(64) },
+  ];
+  const actual = ciFontCoverageProbe({ request: { fonts: refs, text: '视频AI，。' } });
+  assert.equal(actual.thrown, undefined);
+  assert.deepEqual(actual.value.fonts.map(({ diagnostic, ...identity }) => identity),
+    refs.map((ref, i) => ({
+      fontId: ref.fontId, sha256: ref.sha256, faceIndex: ref.faceIndex,
+      state: i === 1 ? 'SUPPORTED' : 'UNAVAILABLE',
+    })));
+  assert.equal(actual.value.fonts[0].diagnostic?.stage, 'FONT_SHA256');
+  assert.equal(actual.value.fonts[1].diagnostic, undefined);
+  assert.deepEqual(actual.value.fonts[2].diagnostic, actual.value.fonts[0].diagnostic);
+});

@@ -317,14 +317,10 @@ export function ModelSelect(
 
   const chooseEffort = (effort: string | undefined): void => {
     if (state.current === null) return
-    if (effectiveEffort === effort) {
-      close(true)
-      return
-    }
     const selection: ModelSelection = {
       provider: state.current.provider,
       model: state.current.model,
-      ...effort === undefined ? {} : { reasoningEffort: effort },
+      ...effort === undefined ? {} : { reasoningEffort: effort, reasoningEffortSource: 'user' },
     }
     submit(selection)
   }

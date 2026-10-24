@@ -203,15 +203,31 @@ def font_coverage(request):
         if not isinstance(ref, dict) or set(ref) != {"fontId", "path", "sha256", "faceIndex", "family", "style"}:
             raise ValueError("FONT_COVERAGE_INVALID")
         state = "UNAVAILABLE"
+        diagnostic = None
+        observed_sha256 = None
+        stage = "FONT_FILE"
         try:
             _, data = font_bytes(ref["path"])
-            if hashlib.sha256(data).hexdigest() != ref["sha256"]:
+            stage = "FONT_SHA256"
+            observed_sha256 = hashlib.sha256(data).hexdigest()
+            if observed_sha256 != ref["sha256"]:
                 raise ValueError("FONT_SHA_MISMATCH")
+            stage = "PILLOW_FACE"
             face = ImageFont.truetype(io.BytesIO(data), size=16, index=ref["faceIndex"])
+            stage = "FONT_FACE_NAME"
             if face.getname() != (ref["family"], ref["style"]) or "lastresort" in ref["family"].lower():
                 raise ValueError("FONT_FACE_MISMATCH")
+            stage = "CORETEXT_GLYPHS"
             state = "MISSING" if missing_glyphs(data, ref["faceIndex"], ref["family"], ref["style"], text) else "SUPPORTED"
-        except (OSError, ValueError, TypeError, KeyError):
-            pass
-        result.append({"fontId": ref["fontId"], "sha256": ref["sha256"], "faceIndex": ref["faceIndex"], "state": state})
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            diagnostic = {"stage": stage, "errorType": type(exc).__name__, "message": str(exc)[:512]}
+            if observed_sha256 is not None:
+                diagnostic["observedSha256"] = observed_sha256
+            if exc.__cause__ is not None:
+                diagnostic["cause"] = {"errorType": type(exc.__cause__).__name__,
+                                       "message": str(exc.__cause__)[:512]}
+        row = {"fontId": ref["fontId"], "sha256": ref["sha256"], "faceIndex": ref["faceIndex"], "state": state}
+        if diagnostic is not None:
+            row["diagnostic"] = diagnostic
+        result.append(row)
     return {"schemaVersion": 1, "fonts": result}

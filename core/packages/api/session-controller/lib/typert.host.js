@@ -95,11 +95,13 @@ const _deepseek_ai_dsh_api_session_controller_session_control_result$schema = ()
   'provider': z.string().readonly(),
   'model': z.string().readonly(),
   'reasoningEffort': z.string().readonly().optional(),
+  'reasoningEffortSource': z.literal("user").readonly().optional(),
 })]).readonly(),
   'next': z.union([z.literal(null), z.object({
   'provider': z.string().readonly(),
   'model': z.string().readonly(),
   'reasoningEffort': z.string().readonly().optional(),
+  'reasoningEffortSource': z.literal("user").readonly().optional(),
 })]).readonly(),
 }).optional(),
   'permissions': z.object({
@@ -209,11 +211,13 @@ const _deepseek_ai_dsh_api_session_controller_session_control_result$schema = ()
   'provider': z.string().readonly(),
   'model': z.string().readonly(),
   'reasoningEffort': z.string().readonly().optional(),
+  'reasoningEffortSource': z.literal("user").readonly().optional(),
 })]).readonly(),
   'next': z.union([z.literal(null), z.object({
   'provider': z.string().readonly(),
   'model': z.string().readonly(),
   'reasoningEffort': z.string().readonly().optional(),
+  'reasoningEffortSource': z.literal("user").readonly().optional(),
 })]).readonly(),
 }).optional(),
   'permissions': z.object({
@@ -389,11 +393,13 @@ const _deepseek_ai_dsh_api_session_controller_session_follow_result$schema = () 
   'provider': z.string().readonly(),
   'model': z.string().readonly(),
   'reasoningEffort': z.string().readonly().optional(),
+  'reasoningEffortSource': z.literal("user").readonly().optional(),
 })]).readonly(),
   'next': z.union([z.literal(null), z.object({
   'provider': z.string().readonly(),
   'model': z.string().readonly(),
   'reasoningEffort': z.string().readonly().optional(),
+  'reasoningEffortSource': z.literal("user").readonly().optional(),
 })]).readonly(),
 }).optional(),
   'permissions': z.object({
@@ -551,11 +557,13 @@ const _deepseek_ai_dsh_api_session_controller_session_list_result$schema = () =>
   'provider': z.string().readonly(),
   'model': z.string().readonly(),
   'reasoningEffort': z.string().readonly().optional(),
+  'reasoningEffortSource': z.literal("user").readonly().optional(),
 })]).readonly(),
   'next': z.union([z.literal(null), z.object({
   'provider': z.string().readonly(),
   'model': z.string().readonly(),
   'reasoningEffort': z.string().readonly().optional(),
+  'reasoningEffortSource': z.literal("user").readonly().optional(),
 })]).readonly(),
 }).optional(),
   'permissions': z.object({
@@ -623,6 +631,7 @@ const _deepseek_ai_dsh_api_session_controller_session_modelCatalog_result$schema
   'provider': z.string().readonly(),
   'model': z.string().readonly(),
   'reasoningEffort': z.string().readonly().optional(),
+  'reasoningEffortSource': z.literal("user").readonly().optional(),
 }).readonly(),
   'routableProviders': z.array(z.string()).readonly(),
   'groups': z.array(z.object({
@@ -728,11 +737,13 @@ const _deepseek_ai_dsh_api_session_controller_session_projections_result$schema 
   'provider': z.string().readonly(),
   'model': z.string().readonly(),
   'reasoningEffort': z.string().readonly().optional(),
+  'reasoningEffortSource': z.literal("user").readonly().optional(),
 })]).readonly(),
   'next': z.union([z.literal(null), z.object({
   'provider': z.string().readonly(),
   'model': z.string().readonly(),
   'reasoningEffort': z.string().readonly().optional(),
+  'reasoningEffortSource': z.literal("user").readonly().optional(),
 })]).readonly(),
 }).optional(),
   'permissions': z.object({
@@ -869,6 +880,7 @@ const _deepseek_ai_dsh_api_session_controller_session_selectModel_parameter_0$sc
   'provider': z.string().readonly(),
   'model': z.string().readonly(),
   'reasoningEffort': z.string().readonly().optional(),
+  'reasoningEffortSource': z.literal("user").readonly().optional(),
 }))
 let _deepseek_ai_dsh_api_session_controller_session_selectModel_result$schema$value
 const _deepseek_ai_dsh_api_session_controller_session_selectModel_result$schema = () => (_deepseek_ai_dsh_api_session_controller_session_selectModel_result$schema$value ??= z.object({
@@ -876,6 +888,7 @@ const _deepseek_ai_dsh_api_session_controller_session_selectModel_result$schema 
   'provider': z.string().readonly(),
   'model': z.string().readonly(),
   'reasoningEffort': z.string().readonly().optional(),
+  'reasoningEffortSource': z.literal("user").readonly().optional(),
 }).readonly(),
 }))
 let _deepseek_ai_dsh_api_session_controller_session_updateQueue_parameter_0$schema$value
@@ -2003,7 +2016,7 @@ export const TYPERT = {
           },
           {
             "name": "ModelSelection",
-            "declaration": "export interface ModelSelection {\n    readonly provider: string;\n    readonly model: string;\n    readonly reasoningEffort?: string;\n}"
+            "declaration": "export interface ModelSelection {\n    readonly provider: string;\n    readonly model: string;\n    readonly reasoningEffort?: string;\n    readonly reasoningEffortSource?: 'user';\n}"
           },
           {
             "name": "ModelSelectionProjection",
@@ -2882,7 +2895,7 @@ export const TYPERT = {
           },
           {
             "name": "ModelSelection",
-            "declaration": "export interface ModelSelection {\n    readonly provider: string;\n    readonly model: string;\n    readonly reasoningEffort?: string;\n}"
+            "declaration": "export interface ModelSelection {\n    readonly provider: string;\n    readonly model: string;\n    readonly reasoningEffort?: string;\n    readonly reasoningEffortSource?: 'user';\n}"
           },
           {
             "name": "OneShotScheduleDispatchChange",

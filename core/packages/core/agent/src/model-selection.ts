@@ -26,6 +26,8 @@ export interface ModelSelection {
   model: string
   /** Adapter-owned reasoning effort, or provider/default behavior when absent. */
   reasoningEffort?: ReasoningEffortId
+  /** Explicit user effort choice; never part of provider request configuration. */
+  reasoningEffortSource?: 'user'
 }
 
 /** Mutable model selection plus the value captured for the current step. */
@@ -34,6 +36,18 @@ export interface ModelSelectionRef {
   current: ModelSelection | undefined
   /** Selection captured when the current step entered prompt assembly. */
   assembled: ModelSelection | undefined
+}
+
+const modelSelectionView = Symbol('agent.model-selection')
+
+/**
+ * Read the selection captured for this Agent's current prompt assembly.
+ * The view owns no state and never inherits another Agent's selection.
+ * @param agentCtx - exact scoped Context of the requesting Agent.
+ * @returns the assembled selection, or undefined before assembly/after disposal.
+ */
+export function assembledModelSelection(agentCtx: Context): ModelSelection | undefined {
+  return Object.getOwnPropertyDescriptor(agentCtx, modelSelectionView)?.value.assembled
 }
 
 function sameRoute(left: ModelSelection, right: ModelSelection): boolean {
@@ -79,6 +93,14 @@ function modelSwitchNotice(previous: ModelSelection, selected: ModelSelection) {
  * @returns Disposer for all scoped waterfall listeners.
  */
 export function installModelSelection(agentCtx: Context, selection: ModelSelectionRef): () => void {
+  const disposeView = agentCtx.effect(() => {
+    if (Object.hasOwn(agentCtx, modelSelectionView)) throw new Error('model selection is already installed')
+    Object.defineProperty(agentCtx, modelSelectionView, {
+      configurable: true,
+      value: { get assembled() { return selection.assembled } },
+    })
+    return () => { Reflect.deleteProperty(agentCtx, modelSelectionView) }
+  }, 'agent.model-selection')
   const disposeAssembly = agentCtx.on('system-prompt/assemble', async (_assembly, _context, next) => {
     const selected = selection.current
     const assembled = await next()
@@ -128,5 +150,6 @@ export function installModelSelection(agentCtx: Context, selection: ModelSelecti
     disposeAssembly()
     disposeRequest()
     disposeNotice()
+    disposeView()
   }
 }

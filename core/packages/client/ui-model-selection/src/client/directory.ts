@@ -94,6 +94,9 @@ export class ModelDirectory {
       ...selection.reasoningEffort === undefined
         ? {}
         : { reasoningEffort: selection.reasoningEffort },
+      ...selection.reasoningEffortSource === undefined
+        ? {}
+        : { reasoningEffortSource: selection.reasoningEffortSource },
     })
     if (this.disposed || generation !== this.generation) {
       return result.ok ? { ok: true, value: undefined } : result

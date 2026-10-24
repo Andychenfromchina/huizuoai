@@ -25186,12 +25186,14 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							"lastUsed": union([literal(null), object({
 								"provider": string().readonly(),
 								"model": string().readonly(),
-								"reasoningEffort": string().readonly().optional()
+								"reasoningEffort": string().readonly().optional(),
+								"reasoningEffortSource": literal("user").readonly().optional()
 							})]).readonly(),
 							"next": union([literal(null), object({
 								"provider": string().readonly(),
 								"model": string().readonly(),
-								"reasoningEffort": string().readonly().optional()
+								"reasoningEffort": string().readonly().optional(),
+								"reasoningEffortSource": literal("user").readonly().optional()
 							})]).readonly()
 						}).optional(),
 						"permissions": object({ "currentValue": string() }).optional(),
@@ -25351,12 +25353,14 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 								"lastUsed": union([literal(null), object({
 									"provider": string().readonly(),
 									"model": string().readonly(),
-									"reasoningEffort": string().readonly().optional()
+									"reasoningEffort": string().readonly().optional(),
+									"reasoningEffortSource": literal("user").readonly().optional()
 								})]).readonly(),
 								"next": union([literal(null), object({
 									"provider": string().readonly(),
 									"model": string().readonly(),
-									"reasoningEffort": string().readonly().optional()
+									"reasoningEffort": string().readonly().optional(),
+									"reasoningEffortSource": literal("user").readonly().optional()
 								})]).readonly()
 							}).optional(),
 							"permissions": object({ "currentValue": string() }).optional(),
@@ -25634,12 +25638,14 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							"lastUsed": union([literal(null), object({
 								"provider": string().readonly(),
 								"model": string().readonly(),
-								"reasoningEffort": string().readonly().optional()
+								"reasoningEffort": string().readonly().optional(),
+								"reasoningEffortSource": literal("user").readonly().optional()
 							})]).readonly(),
 							"next": union([literal(null), object({
 								"provider": string().readonly(),
 								"model": string().readonly(),
-								"reasoningEffort": string().readonly().optional()
+								"reasoningEffort": string().readonly().optional(),
+								"reasoningEffortSource": literal("user").readonly().optional()
 							})]).readonly()
 						}).optional(),
 						"permissions": object({ "currentValue": string() }).optional(),
@@ -25855,12 +25861,14 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						"lastUsed": union([literal(null), object({
 							"provider": string().readonly(),
 							"model": string().readonly(),
-							"reasoningEffort": string().readonly().optional()
+							"reasoningEffort": string().readonly().optional(),
+							"reasoningEffortSource": literal("user").readonly().optional()
 						})]).readonly(),
 						"next": union([literal(null), object({
 							"provider": string().readonly(),
 							"model": string().readonly(),
-							"reasoningEffort": string().readonly().optional()
+							"reasoningEffort": string().readonly().optional(),
+							"reasoningEffortSource": literal("user").readonly().optional()
 						})]).readonly()
 					}).optional(),
 					"permissions": object({ "currentValue": string() }).optional(),
@@ -25945,7 +25953,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			"default": object({
 				"provider": string().readonly(),
 				"model": string().readonly(),
-				"reasoningEffort": string().readonly().optional()
+				"reasoningEffort": string().readonly().optional(),
+				"reasoningEffortSource": literal("user").readonly().optional()
 			}).readonly(),
 			"routableProviders": array(string()).readonly(),
 			"groups": array(object({
@@ -26099,12 +26108,14 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					"lastUsed": union([literal(null), object({
 						"provider": string().readonly(),
 						"model": string().readonly(),
-						"reasoningEffort": string().readonly().optional()
+						"reasoningEffort": string().readonly().optional(),
+						"reasoningEffortSource": literal("user").readonly().optional()
 					})]).readonly(),
 					"next": union([literal(null), object({
 						"provider": string().readonly(),
 						"model": string().readonly(),
-						"reasoningEffort": string().readonly().optional()
+						"reasoningEffort": string().readonly().optional(),
+						"reasoningEffortSource": literal("user").readonly().optional()
 					})]).readonly()
 				}).optional(),
 				"permissions": object({ "currentValue": string() }).optional(),
@@ -26238,13 +26249,15 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			"sessionId": intersection(string(), unknown()).readonly(),
 			"provider": string().readonly(),
 			"model": string().readonly(),
-			"reasoningEffort": string().readonly().optional()
+			"reasoningEffort": string().readonly().optional(),
+			"reasoningEffortSource": literal("user").readonly().optional()
 		});
 		let _deepseek_ai_dsh_api_session_controller_session_selectModel_result$schema$value;
 		const _deepseek_ai_dsh_api_session_controller_session_selectModel_result$schema = () => _deepseek_ai_dsh_api_session_controller_session_selectModel_result$schema$value ??= object({ "selected": object({
 			"provider": string().readonly(),
 			"model": string().readonly(),
-			"reasoningEffort": string().readonly().optional()
+			"reasoningEffort": string().readonly().optional(),
+			"reasoningEffortSource": literal("user").readonly().optional()
 		}).readonly() });
 		let _deepseek_ai_dsh_api_session_controller_session_updateQueue_parameter_0$schema$value;
 		const _deepseek_ai_dsh_api_session_controller_session_updateQueue_parameter_0$schema = () => _deepseek_ai_dsh_api_session_controller_session_updateQueue_parameter_0$schema$value ??= object({

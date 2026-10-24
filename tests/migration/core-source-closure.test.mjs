@@ -10,6 +10,18 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const ledger = path.join(root, 'provenance/core-source-origins.json');
 const sha256 = (body) => createHash('sha256').update(body).digest('hex');
 
+function historicalRevision(revision, historical, sourcePath) {
+  const matches = [];
+  while (revision) {
+    if (revision.sha256 === historical.sha256 && revision.bytes === historical.bytes) matches.push(revision);
+    if (revision.origin?.kind !== 't5-r68-source-integration') break;
+    assert.ok(revision.previousRevision, 'retain the historical source revision');
+    revision = revision.previousRevision;
+  }
+  assert.equal(matches.length, 1, `exact historical revision: ${sourcePath}`);
+  return matches[0];
+}
+
 const reviewedBuildConfigs = {
   'core/pnpm-workspace.yaml': '29ddf849061737e0a3ccfeab86e3664e6ab3c222908a342822bbad5b091de05d',
   'core/tsconfig.host.json': 'bc5486315e29640f42c402abedb5b762d1a0b0cd822ff59a123789fce7672138',
@@ -253,8 +265,9 @@ test('reconciled inputs retain original gap history and exact selected source by
     assert.ok(selected, row.path);
     const expected = selected.migrationRevision ?? selected;
     assert.equal(row.resolution.status, 'INPUT_RECONCILED_CORE_BUILD_PASSED');
-    assert.equal(row.resolution.sha256, expected.sha256);
-    assert.equal(row.resolution.bytes, expected.bytes);
+    const historical = historicalRevision(expected, row.resolution, row.path);
+    assert.equal(row.resolution.sha256, historical.sha256);
+    assert.equal(row.resolution.bytes, historical.bytes);
     assert.equal(sha256(fs.readFileSync(path.join(root, row.path))), expected.sha256);
   }
 });
@@ -306,15 +319,26 @@ test('T5 source intake retains exact sealed selection and original replacement h
   assert.deepEqual(intake.rejectedInputs.map(row => row.rejected), ['tool-schema', 'editing'].map(name => `core/packages/settings/video-settings/src/${name}.ts`));
   assert.ok(intake.migrationRevisions.some(row => row.target === 'core/apps/desktop-host/src/index.ts'));
   assert.equal(new Set(intake.migrationRevisions.map(row => row.target)).size, intake.migrationRevisions.length);
+  const sources = JSON.parse(fs.readFileSync(ledger, 'utf8'));
   for (const row of intake.changes) {
     const revision = intake.migrationRevisions.find(item => item.target === row.target);
+    const source = sources.files.find(item => item.path === row.target);
+    const current = source?.migrationRevision?.origin?.kind === 't5-r68-source-integration'
+      ? source.migrationRevision : undefined;
+    if (current) {
+      assert.equal(current.origin.originalSourceSha256, row.sha256);
+      const historical = historicalRevision(current, revision ?? row, row.target);
+      assert.equal(historical.sha256, (revision ?? row).sha256, row.target);
+      assert.equal(historical.bytes, (revision ?? row).bytes, row.target);
+      assert.equal(fs.readFileSync(path.join(root, row.target)).length, current.bytes, row.target);
+    }
     if (revision) assert.equal(revision.origin.originalSourceSha256, row.sha256);
     const rejected = intake.rejectedInputs.find(item => item.rejected === row.target);
     if (rejected) {
       assert.equal(fs.existsSync(path.join(root, row.target)), false);
       assert.equal(rejected.sha256, row.sha256);
       assert.equal(sha256(fs.readFileSync(path.join(root, rejected.retainedAs))), row.sha256);
-    } else assert.equal(sha256(fs.readFileSync(path.join(root, row.target))), (revision ?? row).sha256, row.target);
+    } else assert.equal(sha256(fs.readFileSync(path.join(root, row.target))), (current ?? revision ?? row).sha256, row.target);
     assert.ok(!path.isAbsolute(row.source));
   }
   assert.equal(sha256(fs.readFileSync(path.join(root, intake.producer.target))), '8c8549ba89dd1c92169a8d65e5de010ffda6146de6baf38b6170a5db36182858');

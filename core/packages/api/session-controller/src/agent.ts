@@ -321,12 +321,17 @@ export class ApiSessionAgentController {
       ? undefined
       : agentModelSelection(projectionState.pending)
     const defaultModel = this.ctx.agentDefaultModel
+    const projections = this.ctx.sessionProjections
     const selection: InstalledSelection = {
       get current(): AgentModelSelection {
         if (picked !== undefined) return picked
         const loggedHeader = agent.session.requestHeader()
         if (loggedHeader === undefined) return defaultModel.currentSelection()
         const logged = loggedHeader.config
+        const explicit = projections.stateOf(agent.session, 'modelSelection')?.explicit
+        if (explicit != null && explicit.provider === logged.provider && explicit.model === logged.model) {
+          return agentModelSelection(explicit)
+        }
         return {
           provider: logged.provider,
           model: logged.model,
@@ -624,5 +629,6 @@ function agentModelSelection(selection: ModelSelection): AgentModelSelection {
     ...(selection.reasoningEffort === undefined
       ? {}
       : { reasoningEffort: ReasoningEffortId(selection.reasoningEffort) }),
+    ...(selection.reasoningEffortSource === 'user' ? { reasoningEffortSource: 'user' } : {}),
   }
 }

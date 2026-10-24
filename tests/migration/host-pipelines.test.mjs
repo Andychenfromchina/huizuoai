@@ -1216,3 +1216,413 @@ test('R67 journal save failure reaches ordinary native Host normalization teleme
  assert.equal(f.w.calls.some(c=>['baishang_local_exec','video_settings_render','platform_publish_direct'].includes(c.name)),false);
  assert.equal(f.w.executed??0,0);assert.equal(f.w.published??0,0);
 });
+
+// T4: offline reasoning-selection diagnostics using existing native services.
+// No Host process, profile, credentials, model stream, media or transport is started.
+async function effortNative(t, { host = true, seed, sessionHeader, version = 'current' } = {}) {
+ const { createRequire } = await import('node:module');
+ const req = createRequire(new URL('../../core/packages/core/agent/lib/index.js', import.meta.url));
+ const { Context } = await import(req.resolve('@deepseek-ai/cordis'));
+ const { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } = await import('../../core/packages/test-support/agent-loop-testkit/lib/index.js');
+ const { ApiSessionAgentController } = await import('../../core/packages/api/session-controller/lib/types/agent.js');
+ const { SessionCommandController } = await import('../../core/packages/api/session-controller/lib/types/commands.js');
+ const { TYPERT } = await import('../../core/packages/api/session-controller/lib/typert.host.js');
+ const { default: remote } = await import('../../core/packages/api/session-controller/lib/typert.remote-client.js');
+ const hostSelection = TYPERT.invocations.find(row => row.method === 'selectModel');
+ const clientSelection = remote.descriptors.find(row => row.method === 'selectModel');
+ const rpcTrace = [];
+ const jsonWire = value => JSON.parse(JSON.stringify(value));
+ const { installModelSelectionProjection } = await import('../../core/packages/api/session-controller/lib/types/model-selection-projection.js');
+ const { ModelDirectory } = await import('../../core/packages/client/ui-model-selection/lib/types/client/directory.js');
+ const { ModelCatalogDirectory } = await import('../../core/packages/client/ui-model-selection/lib/types/client/catalog.js');
+ const { createSnapshotStore } = await import('../../core/packages/client/store/lib/index.js');
+ const { DeepSeekAdapter, resolveAdapterOptions } = await import('../../core/packages/llm/llm-deepseek/lib/index.js');
+ const { modelInfo, catalogModelInfo } = await import('../../core/packages/llm/llm-deepseek/lib/types/model-info.js');
+ const { serialize } = await import('../../core/packages/llm/llm-deepseek/lib/types/serialize.js');
+ const { assembleContextFor, agentEvents, assembledModelSelection } = await import('../../core/packages/core/agent/lib/index.js');
+ const currentHost = await import('../../app/agent-host/lib/index.mjs');
+ const { SessionObservationReader } = await import('../../core/packages/session-query/session-query/lib/types/observation.js');
+ const ctx = new Context(), saved = [], trace = [], callbacks = [];
+ const reader = new SessionObservationReader(ctx);
+ let networkCalls = 0;
+ const denied = () => { networkCalls++; throw Error('NO_TRANSPORT_IN_EFFORT_DIAGNOSTIC'); };
+ t.mock.method(globalThis, 'fetch', denied);
+ t.after(async () => { await ctx.fiber.dispose(); assert.equal(networkCalls, 0); });
+ await mountAgentLoopTestDependencies(ctx);
+ installModelSelectionProjection(ctx);
+ const route = { provider: 'effort-fixture', model: 'deepseek-flash' };
+ const alternateRoute = { ...route, provider: 'effort-fixture-alt' };
+ const alternateModel = { ...route, model: 'deepseek-pro' };
+ const connection = resolveAdapterOptions({ baseURL: 'https://offline.invalid', models: [{ id: route.model, name: 'DeepSeek-V41-Flash' }, { id: alternateModel.model, name: 'DeepSeek-V41-Pro' }], reasoningEffort: 'high' });
+ ctx.llm.registerAdapter([route.provider, alternateRoute.provider], new DeepSeekAdapter({
+  options: () => connection, discoverModels: async provider => connection.models.map(m => catalogModelInfo(provider, m)),
+  resolveAuth: denied, resolveUserId: denied, messagesFetch: denied, imageTransport: 'inline-only',
+ }));
+ ctx.provide('agentDefaultModel', {
+  currentSelection: () => ({ ...route, reasoningEffort: 'high' }),
+  saveSelection: async selected => { saved.push(structuredClone(selected)); },
+ });
+ ctx.provide('typert', { lookups: { configure() {} }, contexts: { configureHost() {} } });
+ await mountAgentLoopTestHarness(ctx);
+ const handle = await ctx.agents.create({
+  sessionId: 't4-effort-offline-fixture',
+  agentOptions: route,
+  ...(seed ? { seed, meta: { cwd: sessionHeader.cwd } } : { meta: { cwd: '/offline-effort-fixture' } }),
+ });
+ const agent = handle.agent, session = agent.session;
+ const controller = new ApiSessionAgentController(ctx);
+ controller.selectionFor(agent);
+ const commands = new SessionCommandController(ctx, controller, '/offline-effort-fixture');
+ let hostModule = currentHost;
+ if (version === 'R370') {
+  assert.ok(process.env.T4_EFFORT_R370_ENTRY);
+  hostModule = await import(new URL('app/agent-host/lib/index.mjs', process.env.T4_EFFORT_R370_ENTRY).href);
+ }
+ const observedContext = new Proxy(agent.ctx, { get(target, key) {
+  if (key !== 'on') return Reflect.get(target, key, target);
+  return (name, fn, options) => target.on(name, name !== 'agent/request' ? fn : async (payload, next) => {
+   let before;
+   const after = await fn(payload, async () => { const resolved = await next(); before = structuredClone(resolved); return resolved; });
+   callbacks.push({ step: payload.step, before, after: structuredClone(after) });return after;
+  }, options);
+ } });
+ if (host) hostModule.apply(observedContext, { pipelines: 'off', catalog: 'off', errorFormat: 'off', resultLimit: 'off', effortRouting: { plan: 'max', relay: 'low' } });
+ const projected = createSnapshotStore(ctx.sessionProjections.snapshot(session, ['modelSelection']).values.modelSelection);
+ ctx.on('session/event', (changedSession, event) => {
+  if (changedSession !== session) return;
+  if (event.type === 'request/header') {
+   const c = event.data.header.config;
+   controller.consumeSelection(agent, c.provider, c.model, c.reasoningEffort);
+  }
+  projected.set(ctx.sessionProjections.snapshot(session, ['modelSelection']).values.modelSelection);
+ });
+ const metadata = modelInfo(connection, route.provider, route.model);
+ const catalog = new ModelCatalogDirectory({ remote: { session: { modelCatalog: async () => ({ ok: true, value: {
+  default: { ...route, reasoningEffort: 'high' }, routableProviders: [route.provider, alternateRoute.provider],
+  groups: [route, alternateRoute].map(r => ({ id: r.provider, name: r.provider,
+   models: [metadata, modelInfo(connection, r.provider, alternateModel.model)] })), failures: [],
+ } }) } } });
+ await catalog.load();
+ const directory = new ModelDirectory({ selectModel: async request => {
+  try {
+   const sent = clientSelection.parameters[0].codec.create().parse(request);
+   const accepted = hostSelection.parameters[0].codec.create().parse(jsonWire(sent));
+   assert.deepEqual(accepted, request, 'Both normal generated request codecs must retain the exact intent');
+   const selected = await commands.selectModel(accepted);
+   const returned = clientSelection.result.create().parse(jsonWire(hostSelection.result.create().parse(selected)));
+   assert.deepEqual(returned, selected, 'Both normal generated response codecs must retain the exact intent');
+   rpcTrace.push({ sent, accepted, returned });
+   return { ok: true, value: returned };
+  }
+  catch (error) { return { ok: false, error: { code: error.code, message: error.message } }; }
+ } }, session.id, () => true, catalog, projected);
+ t.after(() => directory.dispose());
+ const assemble = (target = agent) => ctx.systemPrompt.assemble(assembleContextFor(target, new AbortController().signal));
+ const step = async (n, { assemble: shouldAssemble = true } = {}) => {
+  const signal = new AbortController().signal;
+  if (shouldAssemble) await assemble();
+  const prepared = await agent.prepareRequest(1, n, signal);
+  const request = agent.buildRequest(prepared.config, prepared.preparedCall, [], { turn: 1, step: n }, false, signal);
+  const body = serialize(request, connection, request.messages, new Map(), denied);
+  const row = {
+   step: n, callback: host ? callbacks.at(-1) : null, config: structuredClone(prepared.config),
+   header: structuredClone(session.requestHeader()),
+   projection: structuredClone(projected.getSnapshot()),
+   ui: structuredClone(directory.store.getSnapshot().current),
+   wire: { thinking: body.thinking, output_config: body.output_config }, body: JSON.stringify(body),
+   pending: ctx.sessionProjections.stateOf(session, 'modelSelection').pending,
+  };
+  trace.push(row);return row;
+ };
+ return { ctx, agent, session, controller, commands, directory, route, connection, saved, trace, step, serialize, agentEvents,
+  alternateRoute, alternateModel, rpcTrace, assemble, assembled: (target = agent) => assembledModelSelection(target.ctx),
+  choose: effort => directory.select({ ...route, reasoningEffort: effort, reasoningEffortSource: 'user' }),
+  events: async () => {
+   const observation = await reader.read(session.id, { projectionMode: 'none' });
+   try { return observation.events; } finally { observation[Symbol.dispose](); }
+  },
+ };
+}
+
+
+test('T4 effort regression keeps an explicit Max through later requests tool outcomes and restored selection', async t => {
+ const h = await effortNative(t);
+ assert.equal((await h.choose('max')).ok, true);
+ for (const n of [1, 2]) {
+  const r = await h.step(n);
+  assert.equal(r.callback.before.reasoningEffort, 'max');
+  assert.equal(r.callback.after.reasoningEffort, 'max', 'Host must preserve proven explicit Max');
+  assert.equal(r.config.reasoningEffort, 'max');
+  assert.equal(r.wire.output_config.effort, 'max');
+  assert.equal(r.ui.reasoningEffort, 'max');
+ }
+ h.ctx.tools.register({ name: 'effort_explicit_failure', description: 'Local test-only failure',
+  parameters: { type: 'object', properties: {}, additionalProperties: false },
+  output: { schema: { type: 'object' }, render: (_args, value) => value.content },
+  execute: async () => { throw new Error('OFFLINE_EFFORT_FIXTURE_FAILURE'); },
+ });
+ await h.ctx.tools.execute({ name: 'effort_explicit_failure', arguments: {}, callId: 'explicit-failure',
+  agent: h.agent, signal: new AbortController().signal });
+ assert.equal((await h.step(3)).wire.output_config.effort, 'max');
+ const restored = await effortNative(t, { seed: await h.events(), sessionHeader: h.session.header });
+ assert.equal((await restored.step(2)).wire.output_config.effort, 'max');
+ assert.equal(restored.directory.store.getSnapshot().current.reasoningEffort, 'max');
+ const signal = new AbortController();signal.abort();
+ const before = await restored.events();
+ await assert.rejects(restored.agent.prepareRequest(1, 3, signal.signal));
+ assert.deepEqual(await restored.events(), before, 'Canceled preparation must not rewrite selection or header');
+});
+
+test('T4 effort regression preserves each explicitly selected legal level and rejects invalid effort without rewriting history', async t => {
+ for (const effort of ['off', 'low', 'high', 'max']) {
+  await t.test(effort, async t => {
+   const h = await effortNative(t);
+   assert.equal((await h.choose(effort)).ok, true);
+   for (const n of [1, 2]) {
+    const r = await h.step(n);
+    assert.equal(r.callback.before.reasoningEffort, effort);
+    assert.equal(r.callback.after.reasoningEffort, effort, 'Explicit effort outranks automatic routing');
+    assert.equal(r.config.reasoningEffort, effort);
+    assert.equal(r.wire.output_config?.effort, effort === 'off' ? undefined : effort);
+    assert.equal(r.ui.reasoningEffort, effort);
+   }
+   const before = await h.events();
+   assert.equal((await h.choose('ultra')).ok, false);
+   assert.deepEqual(await h.events(), before);
+  });
+ }
+});
+
+test('T4 effort regression preserves original automatic routing when no effort was explicitly selected', async t => {
+ for (const selectModelWithoutEffort of [false, true]) {
+  await t.test(selectModelWithoutEffort ? 'model picked with omitted effort' : 'no selection event', async t => {
+   const h = await effortNative(t);
+   if (selectModelWithoutEffort) await h.commands.selectModel({ sessionId: h.session.id, ...h.route });
+   assert.equal((await h.step(1)).wire.output_config.effort, 'max');
+   assert.equal((await h.step(2)).wire.output_config.effort, 'low');
+   h.ctx.tools.register({ name: 'effort_auto_failure', description: 'Local test-only failure',
+    parameters: { type: 'object', properties: {}, additionalProperties: false },
+    output: { schema: { type: 'object' }, render: (_args, value) => value.content },
+    execute: async () => { throw new Error('OFFLINE_EFFORT_FIXTURE_FAILURE'); },
+   });
+   const failed = await h.ctx.tools.execute({ name: 'effort_auto_failure', arguments: {}, callId: 'auto-failure',
+    agent: h.agent, signal: new AbortController().signal });
+   assert.equal(failed.isError, true);
+   assert.equal((await h.step(3)).wire.output_config.effort, 'max');
+   h.ctx.tools.register({ name: 'effort_auto_success', description: 'Local test-only success',
+    parameters: { type: 'object', properties: {}, additionalProperties: false },
+    output: { schema: { type: 'object' }, render: (_args, value) => value.content },
+    execute: async () => ({ content: [{ type: 'text', text: 'fixture success' }] }),
+   });
+   const ok = await h.ctx.tools.execute({ name: 'effort_auto_success', arguments: {}, callId: 'auto-success',
+    agent: h.agent, signal: new AbortController().signal });
+   assert.equal(ok.isError, false);
+   assert.equal((await h.step(4)).wire.output_config.effort, 'low');
+   const before = await h.events();
+   await assert.rejects(h.commands.selectModel({ sessionId: h.session.id, provider: h.route.provider,
+    model: 'unavailable-fixture-model', reasoningEffort: 'max' }));
+   assert.deepEqual(await h.events(), before, 'Invalid route must not persist selection');
+  });
+ }
+});
+
+test('T4 effort async reader keeps the complete native session seed', async t => {
+ const h = await effortNative(t, { host: false });
+ assert.equal((await h.directory.select({ ...h.route, reasoningEffort: 'max' })).ok, true);
+ await h.step(1);
+ const events = await h.events();
+ assert.equal(events.length, h.session.seq);
+ assert.deepEqual(events.map(e => e.seq), events.map((_, i) => i));
+ assert.ok(events.some(e => e.type === 'model/selection'));
+ assert.ok(events.some(e => e.type === 'request/header'));
+ const restored = await effortNative(t, { host: false, seed: events, sessionHeader: h.session.header });
+ assert.deepEqual((await restored.events()).slice(0, events.length), events);
+ assert.equal((await restored.step(2)).wire.output_config.effort, 'max');
+});
+
+test('T4 effort provenance rejects malformed intent and never sends the marker in provider configuration', async t => {
+ const h = await effortNative(t);
+ const before = await h.events();
+ for (const invalid of [
+  { reasoningEffortSource: 'user' },
+  { reasoningEffort: 'max', reasoningEffortSource: 'automatic' },
+ ]) {
+  await assert.rejects(h.commands.selectModel({ sessionId: h.session.id, ...h.route, ...invalid }));
+  assert.deepEqual(await h.events(), before);
+ }
+ assert.equal((await h.choose('max')).ok, true);
+ const r = await h.step(2);
+ assert.equal(r.wire.output_config.effort, 'max');
+ assert.equal(r.config.reasoningEffortSource, undefined);
+ assert.equal(r.header.config.reasoningEffortSource, undefined);
+ assert.equal(r.body.includes('reasoningEffortSource'), false);
+ const state = h.ctx.sessionProjections.stateOf(h.session, 'modelSelection');
+ assert.equal(state.pending, null);
+ assert.equal(state.explicit.reasoningEffortSource, 'user');
+ assert.equal(h.controller.selectionFor(h.agent).current.reasoningEffortSource, 'user');
+});
+
+test('T4 effort provenance keeps unmarked legacy and catalog selections automatic after replay', async t => {
+ const h = await effortNative(t);
+ assert.equal((await h.directory.select({ ...h.route, reasoningEffort: 'high' })).ok, true);
+ assert.equal((await h.step(1)).wire.output_config.effort, 'max');
+ assert.equal((await h.step(2)).wire.output_config.effort, 'low');
+ const events = await h.events();
+ assert.ok(events.some(e => e.type === 'model/selection'));
+ assert.ok(events.filter(e => e.type === 'model/selection').every(e => e.data.reasoningEffortSource === undefined));
+ const restored = await effortNative(t, { seed: events, sessionHeader: h.session.header });
+ assert.equal((await restored.step(2)).wire.output_config.effort, 'low');
+ assert.equal(restored.ctx.sessionProjections.stateOf(restored.session, 'modelSelection').explicit, null);
+ const oldCache = { modelSelection: { ver: 2, seq: events.at(-1).seq,
+  val: { lastUsed: { ...h.route, reasoningEffort: 'max' }, pending: null } } };
+ const folded = h.ctx.sessionProjections.restore(oldCache, events, 0, h.session.header, h.session.inheritedEventCount);
+ assert.equal(folded.checkpoint.modelSelection.ver, 3);
+ assert.equal(folded.checkpoint.modelSelection.val.explicit, null);
+ assert.equal(folded.snapshot.values.modelSelection.next.reasoningEffortSource, undefined);
+});
+
+test('T4 effort provenance freezes the assembled step and retains pending through canceled and failed preparation', async t => {
+ const h = await effortNative(t);
+ assert.equal((await h.choose('max')).ok, true);
+ let entered, release;
+ const waiting = new Promise(resolve => { entered = resolve; });
+ const gate = new Promise(resolve => { release = resolve; });
+ const stop = h.agent.ctx.on('system-prompt/assemble', async (_assembly, _context, next) => {
+  entered(); await gate; return next();
+ });
+ const assembling = h.assemble();
+ await waiting;
+ assert.equal((await h.choose('low')).ok, true);
+ release(); await assembling; stop();
+ assert.equal(h.assembled().reasoningEffort, 'max');
+ assert.equal((await h.step(2, { assemble: false })).wire.output_config.effort, 'max');
+ assert.equal(h.ctx.sessionProjections.stateOf(h.session, 'modelSelection').pending.reasoningEffort, 'low');
+ const before = await h.events();
+ const abort = new AbortController(); abort.abort();
+ await assert.rejects(h.agent.prepareRequest(1, 3, abort.signal));
+ assert.deepEqual(await h.events(), before);
+ const fail = h.agent.ctx.on('agent/request', async () => { throw Error('OFFLINE_PREPARATION_FAILURE'); }, { prepend: true });
+ await assert.rejects(h.agent.prepareRequest(1, 3, new AbortController().signal), /OFFLINE_PREPARATION_FAILURE/);
+ fail();
+ assert.deepEqual(await h.events(), before);
+ assert.equal(h.ctx.sessionProjections.stateOf(h.session, 'modelSelection').pending.reasoningEffort, 'low');
+ assert.equal((await h.step(3)).wire.output_config.effort, 'low');
+ assert.equal(h.ctx.sessionProjections.stateOf(h.session, 'modelSelection').pending, null);
+ assert.equal((await h.step(4)).wire.output_config.effort, 'low');
+});
+
+test('T4 effort provenance clears an explicit choice on an unmarked route switch and keeps per Agent assembly ownership', async t => {
+ const h = await effortNative(t);
+ await h.choose('max'); await h.step(2);
+ await h.directory.select({ ...h.alternateRoute, reasoningEffort: 'high' });
+ assert.equal(h.ctx.sessionProjections.stateOf(h.session, 'modelSelection').explicit, null);
+ assert.equal((await h.step(3)).wire.output_config.effort, 'low');
+ await h.directory.select({ ...h.route, reasoningEffort: 'high' });
+ assert.equal((await h.step(4)).wire.output_config.effort, 'low');
+ await h.choose('max'); await h.step(5);
+ const second = await h.ctx.agents.create({ sessionId: 't4-effort-second-agent',
+  agentOptions: h.route, meta: { cwd: '/offline-effort-fixture' } });
+ h.controller.selectionFor(second.agent);
+ await h.commands.selectModel({ sessionId: second.agent.session.id, ...h.route,
+  reasoningEffort: 'low', reasoningEffortSource: 'user' });
+ await h.assemble(second.agent);
+ assert.equal(h.assembled().reasoningEffort, 'max');
+ assert.equal(h.assembled(second.agent).reasoningEffort, 'low');
+ assert.equal(h.assembled({ ctx: h.agent.ctx.extend() }), undefined, 'Child context must not inherit another Agent view');
+ await second.dispose();
+ assert.equal(h.assembled(second.agent), undefined);
+ assert.equal(h.assembled().reasoningEffort, 'max');
+});
+
+test('T4 effort provenance records a same display UI effort click and distinguishes actual model entries', async t => {
+ const h = await effortNative(t);
+ const { createRequire, registerHooks } = await import('node:module');
+ const req = createRequire(new URL('../../core/packages/client/ui-model-selection/package.json', import.meta.url));
+ const { JSDOM } = req('jsdom');
+ const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { pretendToBeVisual: true });
+ const globals = { window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
+  HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node,
+  requestAnimationFrame: dom.window.requestAnimationFrame.bind(dom.window),
+  cancelAnimationFrame: dom.window.cancelAnimationFrame.bind(dom.window), IS_REACT_ACT_ENVIRONMENT: true };
+ const prior = new Map(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+ for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+ const css = registerHooks({
+  resolve(specifier, context, next) {
+   return specifier.endsWith('.css') ? { url: new URL(specifier, context.parentURL).href, shortCircuit: true } : next(specifier, context);
+  },
+  load(url, context, next) {
+   return url.endsWith('.css') ? { format: 'module', source: 'export default {}', shortCircuit: true } : next(url, context);
+  },
+ });
+ let unmount;
+ t.after(async () => {
+  try { if (unmount) await unmount(); } finally {
+   css.deregister(); dom.window.close();
+   for (const [key, descriptor] of prior) {
+    if (descriptor) Object.defineProperty(globalThis, key, descriptor); else Reflect.deleteProperty(globalThis, key);
+   }
+  }
+ });
+ const React = req('react'), { createRoot } = req('react-dom/client');
+ const { act } = React;
+ const { ModelSelect } = await import('../../core/packages/client/ui-model-selection/lib/types/client/ModelSelect.js');
+ const { apply } = await import('../../core/packages/client/ui-model-selection/lib/types/client/index.js');
+ const root = createRoot(document.getElementById('root'));
+ unmount = () => act(async () => root.unmount());
+ await act(async () => root.render(React.createElement(ModelSelect, { locked: false, available: true,
+  directory: h.directory.store, load() {}, select: selected => h.directory.select(selected), t: key => key })));
+ const click = async element => { assert.ok(element); await act(async () => element.click()); };
+ await click(document.querySelector('[aria-haspopup="menu"]'));
+ await click([...document.querySelectorAll('[role="menuitem"]')].find(e => e.textContent.includes('menu.effort')));
+ await click(document.querySelector('[role="menuitemradio"][aria-checked="true"]'));
+ const picked = (await h.events()).filter(e => e.type === 'model/selection').at(-1);
+ assert.equal(picked.data.reasoningEffort, 'high');
+ assert.equal(picked.data.reasoningEffortSource, 'user', 'The displayed default still needs an explicit click record');
+ await act(async () => {
+  assert.equal((await h.step(2)).wire.output_config.effort, 'high');
+ });
+ let command;
+ const registration = {
+  locale: { register() {}, bind: () => key => key }, effect: fn => fn(), plugin() {},
+  sessions: { subagentAddress() {} }, modelDirectories: { directoryFor: () => h.directory },
+  get: () => ({ register: value => { command = value; return () => {}; } }),
+  inject: (keys, fn) => { if (keys.includes('commandUi')) fn(registration); },
+ };
+ apply(registration);
+ const session = { sessionId: h.session.id };
+ await act(async () => command.ui.onSelect({ id: h.route.provider + '/' + h.route.model }, session));
+ assert.equal((await h.events()).filter(e => e.type === 'model/selection').at(-1).data.reasoningEffortSource, 'user');
+ await act(async () => command.ui.onSelect({ id: h.alternateRoute.provider + '/' + h.alternateRoute.model }, session));
+ assert.equal((await h.events()).filter(e => e.type === 'model/selection').at(-1).data.reasoningEffortSource, undefined);
+ await click(document.querySelector('[aria-haspopup="menu"]'));
+ await click([...document.querySelectorAll('[role="menuitem"]')].find(e => e.textContent.includes('menu.model')));
+ await click([...document.querySelectorAll('[role="menuitemradio"]')].find(e => e.getAttribute('aria-checked') === 'false'));
+ assert.equal((await h.events()).filter(e => e.type === 'model/selection').at(-1).data.reasoningEffortSource, undefined);
+});
+
+
+test('T4 effort generated RPC and same provider model switch preserve only explicit current route intent', async t => {
+ const h = await effortNative(t);
+ assert.equal((await h.choose('max')).ok, true);
+ assert.equal(h.rpcTrace.at(-1).accepted.reasoningEffortSource, 'user');
+ assert.equal(h.rpcTrace.at(-1).returned.selected.reasoningEffortSource, 'user');
+ assert.equal((await h.step(2)).wire.output_config.effort, 'max');
+ assert.equal((await h.directory.select({ ...h.alternateModel, reasoningEffort: 'high' })).ok, true);
+ assert.equal(h.rpcTrace.at(-1).accepted.reasoningEffortSource, undefined);
+ assert.equal(h.ctx.sessionProjections.stateOf(h.session, 'modelSelection').explicit, null);
+ const automatic = await h.step(3);
+ assert.equal(automatic.config.provider, h.route.provider);
+ assert.equal(automatic.config.model, h.alternateModel.model);
+ assert.equal(automatic.wire.output_config.effort, 'low');
+ assert.equal((await h.directory.select({ ...h.alternateModel, reasoningEffort: 'high', reasoningEffortSource: 'user' })).ok, true);
+ const manual = await h.step(4);
+ assert.equal(manual.config.model, h.alternateModel.model);
+ assert.equal(manual.wire.output_config.effort, 'high');
+ assert.equal(h.ctx.sessionProjections.stateOf(h.session, 'modelSelection').pending, null);
+ const restored = await effortNative(t, { seed: await h.events(), sessionHeader: h.session.header });
+ const replay = await restored.step(2);
+ assert.equal(replay.config.model, h.alternateModel.model);
+ assert.equal(replay.wire.output_config.effort, 'high');
+ assert.equal((await h.directory.select({ ...h.route, reasoningEffort: 'high' })).ok, true);
+ assert.equal((await h.step(5)).wire.output_config.effort, 'low');
+});
