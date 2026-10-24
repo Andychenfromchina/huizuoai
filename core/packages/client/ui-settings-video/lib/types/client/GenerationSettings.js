@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button, Checkbox } from '@deepseek-ai/dsh-client-ui-primitives';
 import { ChoiceField, NumberField } from "./Fields.js";
 import css from './VideoSettings.module.css';
-import { videoErrorText } from "./video-error-messages.js";
+import { videoErrorText, mediaUploadErrorMessage } from "./video-error-messages.js";
 export function isGenerationConcurrencyView(value, ownerEpoch) {
     if (value === null || typeof value !== 'object')
         return false;
@@ -435,7 +435,7 @@ export function GenerationSettings(props) {
     const [loadedRoles, setRoles] = useState();
     const [roleError, setRoleError] = useState(false);
     const [uploading, setUploading] = useState(false);
-    const [uploadError, setUploadError] = useState(false);
+    const [uploadError, setUploadError] = useState();
     const [reset, setReset] = useState(0);
     const input = useRef(null);
     const operation = useRef();
@@ -504,13 +504,15 @@ export function GenerationSettings(props) {
         const controller = new AbortController();
         operation.current = controller;
         setUploading(true);
-        setUploadError(false);
+        setUploadError(undefined);
         try {
             await props.uploadReference(file, controller.signal);
         }
-        catch {
-            if (!controller.signal.aborted)
-                setUploadError(true);
+        catch (reason) {
+            if (!controller.signal.aborted) {
+                const failure = reason;
+                setUploadError(mediaUploadErrorMessage(failure?.videoSettingsError?.code ?? (reason instanceof Error ? reason.message : undefined), failure?.videoSettingsError?.details));
+            }
         }
         finally {
             if (operation.current === controller) {
@@ -519,7 +521,7 @@ export function GenerationSettings(props) {
             }
         }
     };
-    return _jsx("section", { className: css.section, "aria-busy": busy, children: _jsxs("div", { className: css.mainPanel, children: [_jsx("header", { className: css.header, children: _jsx("h3", { children: t(view === 'plan' ? 'generationPlan' : 'storyboard') }) }), _jsx(GenerationEnvironmentReadiness, { ownerEpoch: state.identity?.ownerEpoch, read: props.readGenerationReadiness, enabled: props.active, openSection: props.openSection, t: t }, state.identity?.ownerEpoch), state.error !== undefined && _jsxs("p", { role: "alert", className: css.error, children: [videoErrorText(state.error), _jsx(Button, { variant: "ghost", onClick: () => { void props.refresh(); }, children: t('refresh') })] }), (roleError || uploadError) && _jsx("p", { role: "alert", className: css.error, children: t(uploadError ? 'uploadError' : 'rolesUnavailable') }), plan === undefined || draft === undefined ? _jsx("p", { role: "status", children: t('working') }) : _jsxs("div", { children: [_jsxs("div", { className: css.generationWorkspace, children: [view === 'plan' ? _jsxs("div", { className: css.card, children: [_jsx(ChoiceField, { label: t('videoModel'), value: plan.provider ? providerKey(plan.provider) : '', disabled: busy || !inspection, options: [{ value: '', label: t('chooseModel'), disabled: true },
+    return _jsx("section", { className: css.section, "aria-busy": busy, children: _jsxs("div", { className: css.mainPanel, children: [_jsx("header", { className: css.header, children: _jsx("h3", { children: t(view === 'plan' ? 'generationPlan' : 'storyboard') }) }), _jsx(GenerationEnvironmentReadiness, { ownerEpoch: state.identity?.ownerEpoch, read: props.readGenerationReadiness, enabled: props.active, openSection: props.openSection, t: t }, state.identity?.ownerEpoch), state.error !== undefined && _jsxs("p", { role: "alert", className: css.error, children: [videoErrorText(state.error), _jsx(Button, { variant: "ghost", onClick: () => { void props.refresh(); }, children: t('refresh') })] }), (roleError || uploadError) && _jsx("p", { role: "alert", className: css.error, children: uploadError ?? t('rolesUnavailable') }), plan === undefined || draft === undefined ? _jsx("p", { role: "status", children: t('working') }) : _jsxs("div", { children: [_jsxs("div", { className: css.generationWorkspace, children: [view === 'plan' ? _jsxs("div", { className: css.card, children: [_jsx(ChoiceField, { label: t('videoModel'), value: plan.provider ? providerKey(plan.provider) : '', disabled: busy || !inspection, options: [{ value: '', label: t('chooseModel'), disabled: true },
                                                 ...(plan.provider && !models.options.some(option => providerKey(option) === providerKey(plan.provider))
                                                     ? [{ value: providerKey(plan.provider), label: Object.hasOwn(videoModels, plan.provider.model) ? videoModels[plan.provider.model] : plan.provider.model, disabled: true }] : []),
                                                 ...models.options.map(option => ({ value: providerKey(option), label: videoModels[option.model] ?? option.model, disabled: !option.configured }))], onChange: key => {

@@ -1969,6 +1969,98 @@ window.__ModuleLoader__.load({
 			result.value = merged.data;
 			return result;
 		}
+		const $ZodTuple = /*@__PURE__*/ $constructor("$ZodTuple", (inst, def) => {
+			$ZodType.init(inst, def);
+			const items = def.items;
+			inst._zod.parse = (payload, ctx) => {
+				const input = payload.value;
+				if (!Array.isArray(input)) {
+					payload.issues.push({
+						input,
+						inst,
+						expected: "tuple",
+						code: "invalid_type"
+					});
+					return payload;
+				}
+				payload.value = [];
+				const proms = [];
+				const optinStart = getTupleOptStart(items, "optin");
+				const optoutStart = getTupleOptStart(items, "optout");
+				if (!def.rest) {
+					if (input.length < optinStart) {
+						payload.issues.push({
+							code: "too_small",
+							minimum: optinStart,
+							inclusive: true,
+							input,
+							inst,
+							origin: "array"
+						});
+						return payload;
+					}
+					if (input.length > items.length) payload.issues.push({
+						code: "too_big",
+						maximum: items.length,
+						inclusive: true,
+						input,
+						inst,
+						origin: "array"
+					});
+				}
+				const itemResults = new Array(items.length);
+				for (let i = 0; i < items.length; i++) {
+					const r = items[i]._zod.run({
+						value: input[i],
+						issues: []
+					}, ctx);
+					if (r instanceof Promise) proms.push(r.then((rr) => {
+						itemResults[i] = rr;
+					}));
+					else itemResults[i] = r;
+				}
+				if (def.rest) {
+					let i = items.length - 1;
+					const rest = input.slice(items.length);
+					for (const el of rest) {
+						i++;
+						const result = def.rest._zod.run({
+							value: el,
+							issues: []
+						}, ctx);
+						if (result instanceof Promise) proms.push(result.then((r) => handleTupleResult(r, payload, i)));
+						else handleTupleResult(result, payload, i);
+					}
+				}
+				if (proms.length) return Promise.all(proms).then(() => handleTupleResults(itemResults, payload, items, input, optoutStart));
+				return handleTupleResults(itemResults, payload, items, input, optoutStart);
+			};
+		});
+		function getTupleOptStart(items, key) {
+			for (let i = items.length - 1; i >= 0; i--) if (items[i]._zod[key] !== "optional") return i + 1;
+			return 0;
+		}
+		function handleTupleResult(result, final, index) {
+			if (result.issues.length) final.issues.push(...prefixIssues(index, result.issues));
+			final.value[index] = result.value;
+		}
+		function handleTupleResults(itemResults, final, items, input, optoutStart) {
+			for (let i = 0; i < items.length; i++) {
+				const r = itemResults[i];
+				const isPresent = i < input.length;
+				if (r.issues.length) {
+					if (!isPresent && i >= optoutStart) {
+						final.value.length = i;
+						break;
+					}
+					final.issues.push(...prefixIssues(i, r.issues));
+				}
+				final.value[i] = r.value;
+			}
+			for (let i = final.value.length - 1; i >= input.length; i--) if (items[i]._zod.optout === "optional" && final.value[i] === void 0) final.value.length = i;
+			else break;
+			return final;
+		}
 		const $ZodRecord = /*@__PURE__*/ $constructor("$ZodRecord", (inst, def) => {
 			$ZodType.init(inst, def);
 			inst._zod.parse = (payload, ctx) => {
@@ -3413,6 +3505,44 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			const isSimpleIntersection = (val) => "allOf" in val && Object.keys(val).length === 1;
 			json.allOf = [...isSimpleIntersection(a) ? a.allOf : [a], ...isSimpleIntersection(b) ? b.allOf : [b]];
 		};
+		const tupleProcessor = (schema, ctx, _json, params) => {
+			const json = _json;
+			const def = schema._zod.def;
+			json.type = "array";
+			const prefixPath = ctx.target === "draft-2020-12" ? "prefixItems" : "items";
+			const restPath = ctx.target === "draft-2020-12" ? "items" : ctx.target === "openapi-3.0" ? "items" : "additionalItems";
+			const prefixItems = def.items.map((x, i) => process(x, ctx, {
+				...params,
+				path: [
+					...params.path,
+					prefixPath,
+					i
+				]
+			}));
+			const rest = def.rest ? process(def.rest, ctx, {
+				...params,
+				path: [
+					...params.path,
+					restPath,
+					...ctx.target === "openapi-3.0" ? [def.items.length] : []
+				]
+			}) : null;
+			if (ctx.target === "draft-2020-12") {
+				json.prefixItems = prefixItems;
+				if (rest) json.items = rest;
+			} else if (ctx.target === "openapi-3.0") {
+				json.items = { anyOf: prefixItems };
+				if (rest) json.items.anyOf.push(rest);
+				json.minItems = prefixItems.length;
+				if (!rest) json.maxItems = prefixItems.length;
+			} else {
+				json.items = prefixItems;
+				if (rest) json.additionalItems = rest;
+			}
+			const { minimum, maximum } = schema._zod.bag;
+			if (typeof minimum === "number") json.minItems = minimum;
+			if (typeof maximum === "number") json.maxItems = maximum;
+		};
 		const recordProcessor = (schema, ctx, _json, params) => {
 			const json = _json;
 			const def = schema._zod.def;
@@ -4176,6 +4306,24 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				type: "intersection",
 				left,
 				right
+			});
+		}
+		const ZodTuple = /*@__PURE__*/ $constructor("ZodTuple", (inst, def) => {
+			$ZodTuple.init(inst, def);
+			ZodType.init(inst, def);
+			inst._zod.processJSONSchema = (ctx, json, params) => tupleProcessor(inst, ctx, json, params);
+			inst.rest = (rest) => inst.clone({
+				...inst._zod.def,
+				rest
+			});
+		});
+		function tuple(items, _paramsOrRest, _params) {
+			const hasRest = _paramsOrRest instanceof $ZodType;
+			return new ZodTuple({
+				type: "tuple",
+				items,
+				rest: hasRest ? _paramsOrRest : null,
+				...normalizeParams(hasRest ? _params : _paramsOrRest)
 			});
 		}
 		const ZodRecord = /*@__PURE__*/ $constructor("ZodRecord", (inst, def) => {
@@ -8028,6 +8176,107 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		};
 		//#endregion
 		//#region ../../settings/video-settings/lib/typert.remote-client.js
+		const originalText = string().min(1).max(512).regex(/^[^\u0000-\u001f\u007f]+$/).refine((v) => v.trim().length > 0);
+		const originalTask = strictObject({
+			sessionId: originalText,
+			taskId: originalText
+		});
+		const originalHash = string().regex(/^[a-f0-9]{64}$/);
+		const originalVersion = number().int().min(1).max(9999);
+		const originalSource = strictObject({
+			status: _enum([
+				"available",
+				"archived",
+				"missing",
+				"unknown",
+				"forbidden",
+				"unbound"
+			]),
+			reason: string().nullable()
+		});
+		const originalRequest = union([strictObject({
+			action: literal("listOriginalRecovery"),
+			ownerEpoch: originalText,
+			sessionId: originalText
+		}), strictObject({
+			action: literal("inspectOriginalRecovery"),
+			ownerEpoch: originalText,
+			sessionId: originalText,
+			taskId: originalText,
+			operationId: originalText
+		})]);
+		const originalList = strictObject({
+			ok: literal(true),
+			ownerKey: originalHash,
+			ownerEpoch: originalText,
+			action: literal("listOriginalRecovery"),
+			sessionId: originalText,
+			source: originalSource,
+			items: array(strictObject({
+				task: originalTask,
+				operationId: originalText,
+				sourceSha256: originalHash.nullable(),
+				status: originalText,
+				attemptId: originalText,
+				workId: originalText.nullable(),
+				canRecover: literal(false)
+			})),
+			works: array(strictObject({
+				workId: originalText,
+				displayId: originalText,
+				task: originalTask,
+				versions: array(strictObject({
+					version: originalVersion,
+					status: originalText,
+					operationId: originalText
+				}))
+			})),
+			reason: string().nullable()
+		}).refine((v) => v.items.every((i) => i.task.sessionId === v.sessionId) && v.works.every((w) => w.task.sessionId === v.sessionId));
+		const originalInspection = strictObject({
+			ok: literal(true),
+			ownerKey: originalHash,
+			ownerEpoch: originalText,
+			action: literal("inspectOriginalRecovery"),
+			source: originalSource,
+			recovery: strictObject({
+				postprocess: strictObject({
+					workId: originalText,
+					version: originalVersion,
+					durableJobId: originalText
+				}).nullable(),
+				task: originalTask,
+				operationId: originalText,
+				sourceSha256: originalHash.nullable(),
+				attemptId: originalText,
+				canRecover: boolean(),
+				reason: string().nullable(),
+				state: originalText,
+				delivered: boolean(),
+				workId: originalText.nullable(),
+				resultVersion: originalVersion.nullable(),
+				observation: originalHash,
+				history: array(strictObject({
+					attemptId: originalText,
+					status: originalText,
+					code: string().nullable()
+				})),
+				previousRecovery: strictObject({
+					revision: literal("original-card-r65"),
+					observation: originalHash,
+					attemptId: originalText,
+					state: _enum([
+						"STARTED",
+						"UNKNOWN",
+						"COMPLETED",
+						"PREPARED"
+					]),
+					startedAt: string().refine((v) => Number.isFinite(Date.parse(v))),
+					resultVersion: originalVersion.nullable(),
+					code: string().nullable().optional()
+				}).nullable()
+			}).refine((v) => !v.delivered || v.state === "COMPLETED" && !v.canRecover && v.workId !== null && v.resultVersion !== null)
+		});
 		const generationHash = string().regex(/^[a-f0-9]{64}$/), generationUnits = string().regex(/^(0|[1-9][0-9]{0,29})$/), generationVersion = string().regex(/^V[1-9][0-9]{0,3}$/);
 		const generationText = (max = 128) => string().min(1).max(max).regex(/^[^\u0000-\u001f\u007f]+$/);
 		const generationInteger = number().int().min(0).max(Number.MAX_SAFE_INTEGER);
@@ -8206,6 +8455,339 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				memberCharge: literal("UNKNOWN")
 			}).optional()
 		});
+		const TaskDirectoryWire = strictObject({
+			directory: generationText(4096).nullable(),
+			permissionRef: generationText(512).nullable()
+		});
+		const TaskDefaultsShapeWire = {
+			enabled: boolean(),
+			materials: TaskDirectoryWire,
+			output: TaskDirectoryWire,
+			accounts: array(strictObject({
+				platform: generationText(64),
+				accountId: generationText(256)
+			})).max(100),
+			budget: strictObject({
+				currency: literal("CNY"),
+				amountScale: literal(1e6),
+				perTaskUnits: string().regex(/^(0|[1-9][0-9]{0,38})$/).nullable(),
+				perDayUnits: string().regex(/^(0|[1-9][0-9]{0,38})$/).nullable(),
+				perMonthUnits: string().regex(/^(0|[1-9][0-9]{0,38})$/).nullable(),
+				timeZone: generationText(128).nullable()
+			}),
+			publication: strictObject({
+				platforms: array(generationText(64)).max(100),
+				visibility: array(strictObject({
+					platform: generationText(64),
+					value: _enum(["PUBLIC", "ONLY_SELF"])
+				})).max(100)
+			}),
+			roleRights: array(strictObject({
+				roleId: generationText(128),
+				roleRevision: generationHash,
+				face: boolean(),
+				voice: boolean()
+			})).max(100),
+			aiDisclosureAcknowledged: boolean()
+		};
+		const TaskDefaultsInputWire = strictObject(TaskDefaultsShapeWire);
+		const TaskDefaultsWire = strictObject({
+			...TaskDefaultsShapeWire,
+			revision: generationHash,
+			revocationRevision: generationInteger
+		});
+		const TaskSetupOptionsWire = strictObject({
+			platforms: array(strictObject({
+				id: generationText(64),
+				label: generationText(256),
+				visibility: array(_enum(["PUBLIC", "ONLY_SELF"]))
+			})).nullable(),
+			roles: array(strictObject({
+				id: generationText(128),
+				name: generationText(256),
+				roleRevision: generationHash
+			})).nullable()
+		});
+		const TaskReportBaseWire = strictObject({
+			schema: literal("huizuo-task-report.v1"),
+			task: originalTask,
+			stopBinding: generationHash.nullable(),
+			status: _enum([
+				"RUNNING",
+				"COMPLETED",
+				"PARTIAL",
+				"STOPPED",
+				"FAILED"
+			]),
+			defaultsRevision: generationText(512).nullable(),
+			items: array(strictObject({
+				id: generationText(512),
+				kind: _enum([
+					"edit",
+					"generate",
+					"publish"
+				]),
+				dependsOn: array(generationText(512)),
+				state: _enum([
+					"PENDING",
+					"RUNNING",
+					"SUCCEEDED",
+					"FAILED",
+					"SKIPPED",
+					"UNKNOWN",
+					"STOPPED"
+				]),
+				reasonCode: generationText(512).nullable(),
+				workId: generationText(512).nullable(),
+				version: originalVersion.nullable(),
+				sourceRef: generationText(4096).nullable(),
+				originalRequestId: generationText(512).nullable(),
+				platform: generationText(64).nullable(),
+				url: generationText(4096).nullable(),
+				cost: strictObject({
+					amountUnits: string().regex(/^(0|[1-9][0-9]{0,38})$/).nullable(),
+					currency: literal("CNY"),
+					amountScale: literal(1e6),
+					evidence: _enum([
+						"UNKNOWN",
+						"LOCAL_LEDGER",
+						"PROVIDER"
+					])
+				}),
+				adaptations: array(generationText(4096))
+			})),
+			stop: strictObject({
+				requestedAt: generationTime,
+				localBarrierAt: generationTime.nullable(),
+				remoteAccepted: boolean()
+			}).nullable()
+		});
+		const TaskRunWire = strictObject({
+			schema: literal("huizuo-task-run.v1"),
+			id: generationHash,
+			sentence: strictObject({
+				text: string().min(1),
+				humanMessageId: originalText,
+				contentSha256: generationHash,
+				capturedAt: generationTime
+			}),
+			plan: strictObject({
+				source: literal("HOST_PIPELINES"),
+				items: array(strictObject({
+					id: originalText,
+					kind: _enum([
+						"produce",
+						"seedance",
+						"publish"
+					]),
+					settingsSha256: generationHash,
+					dependsOn: array(originalText),
+					title: string().nullable(),
+					roles: array(generationText(128)),
+					generation: strictObject({
+						duration: number().nonnegative().nullable(),
+						ratio: generationText(128).nullable()
+					}).nullable(),
+					publication: strictObject({
+						platforms: array(generationText(64)),
+						unsupported: array(generationText(64))
+					}).nullable()
+				}))
+			}),
+			steps: array(strictObject({
+				pipelineId: originalText,
+				callId: originalText,
+				operationId: originalText.nullable(),
+				stage: originalText,
+				tool: originalText,
+				state: originalText,
+				startedAt: generationTime.nullable(),
+				endedAt: generationTime.nullable(),
+				reasonCode: originalText.nullable()
+			})),
+			result: TaskReportBaseWire.pick({
+				status: true,
+				items: true,
+				stop: true
+			}),
+			time: strictObject({
+				startedAt: generationTime,
+				updatedAt: generationTime,
+				finishedAt: generationTime.nullable(),
+				elapsedMs: number().nonnegative().nullable()
+			}),
+			cost: TaskReportBaseWire.shape.items.element.shape.cost,
+			failureReasons: array(strictObject({
+				pipelineId: originalText,
+				callId: originalText.nullable(),
+				code: originalText,
+				message: string().nullable(),
+				at: generationTime.nullable()
+			}))
+		});
+		const TaskReportWire = TaskReportBaseWire.extend({ run: TaskRunWire.nullable().optional() });
+		const mediaPlatformCheckWire = (minimumMacOS) => union([strictObject({
+			minimumMacOS: literal(minimumMacOS),
+			state: literal("READY"),
+			code: _null()
+		}), strictObject({
+			minimumMacOS: literal(minimumMacOS),
+			state: literal("UNAVAILABLE"),
+			code: generationText(512)
+		})]);
+		const MediaReadyPlatformWire = strictObject({
+			installation: mediaPlatformCheckWire(13),
+			asr: mediaPlatformCheckWire(14)
+		});
+		const MediaDecimalWire = string().regex(/^(0|[1-9][0-9]*)$/);
+		const MediaDirectoryWire = union([
+			strictObject({
+				role: _enum([
+					"materials",
+					"output",
+					"storage"
+				]),
+				path: _null(),
+				state: literal("NOT_CONFIGURED"),
+				code: literal("MEDIA_DIRECTORY_NOT_CONFIGURED")
+			}),
+			strictObject({
+				role: _enum([
+					"materials",
+					"output",
+					"storage"
+				]),
+				path: generationText(4096),
+				state: literal("UNAVAILABLE"),
+				code: _enum(["MEDIA_DIRECTORY_CHANGED", "MEDIA_DIRECTORY_UNAVAILABLE"])
+			}),
+			strictObject({
+				role: _enum([
+					"materials",
+					"output",
+					"storage"
+				]),
+				path: generationText(4096),
+				state: literal("READY"),
+				code: _null(),
+				device: MediaDecimalWire,
+				inode: MediaDecimalWire,
+				permissionCheck: literal("ACCESS_AND_DIRECTORY_READ")
+			})
+		]);
+		const MediaVolumeWire = strictObject({
+			device: MediaDecimalWire,
+			estimatedBytes: MediaDecimalWire,
+			freeBytes: MediaDecimalWire,
+			requiredFreeBytes: MediaDecimalWire,
+			paths: array(strictObject({
+				path: generationText(4096),
+				inode: MediaDecimalWire,
+				role: _enum(["output", "storage"]),
+				estimatedBytes: MediaDecimalWire
+			}))
+		});
+		const MediaReadinessWire = union([strictObject({
+			schemaVersion: literal(1),
+			state: _enum(["READY", "UNAVAILABLE"]),
+			platform: MediaReadyPlatformWire,
+			dependencies: union([strictObject({
+				state: literal("READY"),
+				code: _null(),
+				verification: literal("PINNED_FILES_ONLY_INFERENCE_NOT_RUN")
+			}), strictObject({
+				state: literal("UNAVAILABLE"),
+				code: generationText(512),
+				verification: _enum(["NOT_RUN", "FAILED"])
+			})]),
+			directories: array(MediaDirectoryWire).length(3).refine((rows) => new Set(rows.map((row) => row.role)).size === 3),
+			disk: union([strictObject({
+				state: literal("READY"),
+				targetFreeBytes: literal(1e11),
+				targetMet: boolean(),
+				volumes: array(MediaVolumeWire),
+				code: _null(),
+				scope: literal("SETUP_HEADROOM_ONLY_TASK_REQUIRED_BYTES_CHECKED_BEFORE_WRITE")
+			}), strictObject({
+				state: literal("UNAVAILABLE"),
+				targetFreeBytes: literal(1e11),
+				volumes: array(MediaVolumeWire),
+				code: generationText(512)
+			})])
+		}).refine((value) => value.state === (value.platform.asr.state === "READY" && value.dependencies.state === "READY" && value.directories.every((row) => row.state === "READY") && value.disk.state === "READY" ? "READY" : "UNAVAILABLE")), strictObject({
+			schemaVersion: literal(1),
+			state: literal("UNAVAILABLE"),
+			platform: strictObject({
+				installation: strictObject({ state: literal("UNKNOWN") }),
+				asr: strictObject({ state: literal("UNKNOWN") })
+			}),
+			dependencies: strictObject({
+				state: literal("UNAVAILABLE"),
+				code: literal("MEDIA_READINESS_UNAVAILABLE")
+			}),
+			directories: array(never()).length(0),
+			disk: strictObject({
+				state: literal("UNKNOWN"),
+				code: literal("MEDIA_READINESS_UNAVAILABLE")
+			})
+		})]);
+		const TaskDefaultsReadRequestWire = strictObject({
+			action: literal("readTaskDefaults"),
+			ownerEpoch: originalText,
+			includeMediaReadiness: literal(true).optional()
+		});
+		const TaskDefaultsSaveRequestWire = strictObject({
+			action: literal("saveTaskDefaults"),
+			ownerEpoch: originalText,
+			expectedRevision: generationHash,
+			settings: TaskDefaultsInputWire
+		});
+		const TaskDefaultsRevokeRequestWire = strictObject({
+			action: literal("revokeTaskDefaults"),
+			ownerEpoch: originalText,
+			expectedRevision: generationHash
+		});
+		const TaskDefaultsReadResultWire = strictObject({
+			ok: literal(true),
+			ownerKey: generationHash,
+			ownerEpoch: originalText,
+			defaultsRevision: generationText(512),
+			action: literal("readTaskDefaults"),
+			taskDefaults: TaskDefaultsWire,
+			taskSetupOptions: TaskSetupOptionsWire,
+			mediaReadiness: MediaReadinessWire.optional()
+		});
+		const TaskDefaultsWriteResultWire = strictObject({
+			ok: literal(true),
+			ownerKey: generationHash,
+			ownerEpoch: originalText,
+			defaultsRevision: generationText(512),
+			action: _enum(["saveTaskDefaults", "revokeTaskDefaults"]),
+			taskDefaults: TaskDefaultsWire
+		});
+		const StopTaskRequestWire = strictObject({
+			action: literal("stopTask"),
+			ownerEpoch: originalText,
+			workId: originalText,
+			version: originalVersion,
+			task: originalTask,
+			stopBinding: generationHash
+		});
+		const StopTaskResultWire = strictObject({
+			ok: literal(true),
+			ownerKey: generationHash,
+			ownerEpoch: originalText,
+			action: literal("stopTask"),
+			result: strictObject({
+				workId: originalText,
+				version: originalVersion,
+				stopBinding: generationHash,
+				taskReport: TaskReportWire
+			})
+		}).refine((v) => {
+			const r = v.result, report = r.taskReport, stop = report.stop;
+			return report.status === "STOPPED" && report.stopBinding === null && stop !== null && stop.localBarrierAt !== null && Date.parse(stop.localBarrierAt) >= Date.parse(stop.requestedAt) && report.items.some((i) => i.workId === r.workId && i.version === r.version);
+		});
 		let JsonValueRemoteCodec$schema$value$2;
 		const JsonValueRemoteCodec$schema$2 = () => JsonValueRemoteCodec$schema$value$2 ??= union([
 			literal(null),
@@ -8235,6 +8817,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			sourceSha256: generationHash,
 			wavSha256: generationHash,
 			coordinateSystem: literal("SOURCE_WAV_ABSOLUTE_SECONDS"),
+			coverage: _enum(["all-words", "selected-ranges"]).optional(),
 			corrections: array(strictObject({
 				wordIndex: generationInteger.max(19999),
 				originalText: generationText(4096),
@@ -8252,7 +8835,27 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				firstWordIndex: generationInteger.max(19999),
 				lastWordIndex: generationInteger.max(19999)
 			})).min(1).max(2e4)
-		}).refine((p) => p.sentences.every((s, i) => s.lastWordIndex >= s.firstWordIndex && s.firstWordIndex === (i ? p.sentences[i - 1].lastWordIndex + 1 : 0)) && new Set(p.corrections.map((c) => c.wordIndex)).size === p.corrections.length);
+		}).refine((p) => p.sentences.every((s, i) => s.lastWordIndex >= s.firstWordIndex && (p.coverage === "selected-ranges" ? i === 0 || s.firstWordIndex > p.sentences[i - 1].lastWordIndex : s.firstWordIndex === (i ? p.sentences[i - 1].lastWordIndex + 1 : 0))) && new Set(p.corrections.map((c) => c.wordIndex)).size === p.corrections.length && (p.coverage !== "selected-ranges" || p.corrections.every((c) => p.sentences.some((s) => s.firstWordIndex <= c.wordIndex && c.wordIndex <= s.lastWordIndex))));
+		const VideoErrorDetailsWire = strictObject({
+			requiredBytes: generationInteger.optional(),
+			availableBytes: generationInteger.optional(),
+			stage: string().max(100).regex(/^(?:selection|asr|probe|editing|ingest\.(?:initial|memo|input-pins|worker|response|media-pins|identity-before|inspect-original|inspect-working|compare-media|final-pins|identity-after))$/).optional(),
+			conflictWordIndex: generationInteger.max(19999).optional(),
+			wordStart: number().finite().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+			wordEnd: number().finite().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+			frameRate: string().regex(/^[1-9][0-9]{0,9}(?:\/[1-9][0-9]{0,9})?$/).optional(),
+			speed: number().finite().min(.25).max(4).optional(),
+			coordinateSystem: literal("SOURCE_WAV_ABSOLUTE_SECONDS").optional(),
+			sourceSha256: generationHash.optional(),
+			wavSha256: generationHash.optional(),
+			requestedRanges: array(strictObject({
+				startSeconds: number().finite().min(0).max(Number.MAX_SAFE_INTEGER),
+				endSeconds: number().finite().min(0).max(Number.MAX_SAFE_INTEGER)
+			}).refine((r) => r.endSeconds > r.startSeconds)).max(4).optional(),
+			alignedRanges: array(tuple([number().finite().min(0).max(Number.MAX_SAFE_INTEGER), number().finite().min(0).max(Number.MAX_SAFE_INTEGER)]).refine((r) => r[1] > r[0])).max(4).optional(),
+			rangesTruncated: boolean().optional(),
+			automaticSnap: literal("NOT_APPLIED").optional()
+		});
 		const SemanticSelectionPlanWire = strictObject({
 			attemptId: string().min(1).max(64),
 			transcriptSha256: generationHash,
@@ -8292,6 +8895,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		});
 		let _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema$value;
 		const _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema = () => _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema$value ??= union([
+			TaskDefaultsReadRequestWire,
+			TaskDefaultsSaveRequestWire,
+			TaskDefaultsRevokeRequestWire,
 			strictObject({
 				action: literal("readIdentity"),
 				traceId: string().regex(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/).optional()
@@ -8926,6 +9532,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		]);
 		let _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema$value;
 		const _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema = () => _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema$value ??= union([
+			TaskDefaultsReadResultWire,
+			TaskDefaultsWriteResultWire,
 			strictObject({
 				ok: literal(true),
 				action: literal("readIdentity"),
@@ -9790,6 +10398,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						"version": number()
 					})])
 				})).optional(),
+				"taskDefaults": TaskDefaultsWire.optional(),
 				"styles": object({
 					"schemaVersion": literal(1),
 					"editing": object({
@@ -18251,6 +18860,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			object({
 				"ok": literal(false),
 				"action": union([
+					literal("readTaskDefaults"),
+					literal("saveTaskDefaults"),
+					literal("revokeTaskDefaults"),
 					literal("readIdentity"),
 					literal("readGenerationConcurrency"),
 					literal("saveGenerationConcurrency"),
@@ -18277,7 +18889,21 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				]),
 				"error": object({
 					"code": string(),
+					"stage": string().regex(/^[A-Za-z][A-Za-z0-9_.-]{0,79}$/).optional(),
+					"operationId": string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$/).optional(),
+					"received_type": _enum([
+						"missing",
+						"null",
+						"boolean",
+						"integer",
+						"number",
+						"string",
+						"array",
+						"object"
+					]).optional(),
 					"message": string(),
+					"details": VideoErrorDetailsWire.optional(),
+					"execution": strictObject({ state: _enum(["NOT_STARTED", "UNKNOWN"]) }).optional(),
 					"retryable": boolean(),
 					"field": string().optional(),
 					"expected": string().optional(),
@@ -19478,6 +20104,27 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		]);
 		let _deepseek_ai_dsh_video_settings_videoSettings_works_parameter_0$schema$value;
 		const _deepseek_ai_dsh_video_settings_videoSettings_works_parameter_0$schema = () => _deepseek_ai_dsh_video_settings_videoSettings_works_parameter_0$schema$value ??= union([
+			originalRequest,
+			strictObject({
+				action: literal("readPlan"),
+				ownerEpoch: string(),
+				workId: generationText(512)
+			}),
+			strictObject({
+				action: literal("savePlan"),
+				ownerEpoch: string(),
+				workId: generationText(512),
+				expectedRevision: generationInteger,
+				plan: lazy(() => JsonValueRemoteCodec$schema$2())
+			}),
+			strictObject({
+				action: literal("retryPostprocess"),
+				ownerEpoch: string(),
+				workId: generationText(512),
+				version: generationInteger.min(1),
+				durableJobId: generationText(512),
+				expectedAttempt: generationInteger.min(1)
+			}),
 			strictObject({
 				action: literal("readGeneration"),
 				ownerEpoch: string(),
@@ -19519,8 +20166,13 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					"text": string()
 				}))
 			}),
-			object({
+			strictObject({
 				"action": literal("repair"),
+				"coverRevision": strictObject({
+					title: generationText(1e4).optional(),
+					subtitle: generationText(1e4).optional(),
+					frameSeconds: number().finite().min(0).optional()
+				}).optional(),
 				"ownerEpoch": string(),
 				"workId": string(),
 				"version": number(),
@@ -19550,7 +20202,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					object({ "kind": literal("editing") }),
 					object({ "kind": literal("generation") })
 				])).optional()
-			}),
+			}).refine((r) => r.coverRevision === void 0 || !r.draftRefs?.length && (!r.targets || r.targets.length > 0 && r.targets.every((t) => t.kind === "cover"))),
+			StopTaskRequestWire,
 			object({
 				"action": literal("sourceConversation"),
 				"ownerEpoch": string(),
@@ -19608,6 +20261,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		]);
 		let _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema$value;
 		const _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema = () => _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema$value ??= union([
+			originalList,
+			originalInspection,
 			strictObject({
 				ok: literal(true),
 				ownerKey: string(),
@@ -19671,13 +20326,15 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					totalSessions: number().int().min(0)
 				}).optional()
 			})),
-			intersection(object({
+			object({
 				"ok": literal(true),
 				"ownerKey": string(),
 				"ownerEpoch": string()
-			}), object({
+			}).extend({
 				"action": literal("detail"),
 				"work": object({
+					"taskReport": TaskReportWire.optional(),
+					"planAvailable": boolean().optional(),
 					"sections": strictObject({
 						basic: literal("ready"),
 						readiness: _enum([
@@ -20142,7 +20799,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						"completedAt": union([literal(null), string()])
 					}))
 				})
-			})),
+			}),
+			StopTaskResultWire,
 			intersection(object({
 				"ok": literal(true),
 				"ownerKey": string(),
@@ -20216,6 +20874,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				"ownerEpoch": string()
 			}), object({
 				"action": union([
+					literal("readPlan"),
+					literal("savePlan"),
+					literal("retryPostprocess"),
 					literal("resumeGeneration"),
 					literal("readPublication"),
 					literal("reviseSubtitle"),
@@ -20234,6 +20895,12 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			object({
 				"ok": literal(false),
 				"action": union([
+					literal("stopTask"),
+					literal("readPlan"),
+					literal("savePlan"),
+					literal("retryPostprocess"),
+					literal("listOriginalRecovery"),
+					literal("inspectOriginalRecovery"),
 					literal("readGeneration"),
 					literal("confirmGeneration"),
 					literal("cancelGeneration"),
@@ -20250,7 +20917,21 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				]),
 				"error": object({
 					"code": string(),
+					"stage": string().regex(/^[A-Za-z][A-Za-z0-9_.-]{0,79}$/).optional(),
+					"operationId": string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$/).optional(),
+					"received_type": _enum([
+						"missing",
+						"null",
+						"boolean",
+						"integer",
+						"number",
+						"string",
+						"array",
+						"object"
+					]).optional(),
 					"message": string(),
+					"details": VideoErrorDetailsWire.optional(),
+					"execution": strictObject({ state: _enum(["NOT_STARTED", "UNKNOWN"]) }).optional(),
 					"retryable": boolean(),
 					"field": string().optional(),
 					"expected": string().optional(),
@@ -24099,7 +24780,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		let _deepseek_ai_dsh_client_file_upload_fileUploads_upload_parameter_1$schema$value;
 		const _deepseek_ai_dsh_client_file_upload_fileUploads_upload_parameter_1$schema = () => _deepseek_ai_dsh_client_file_upload_fileUploads_upload_parameter_1$schema$value ??= object({
 			"data": string().readonly(),
-			"name": string().readonly().optional()
+			"name": string().readonly().optional(),
+			"purpose": literal("media").readonly().optional()
 		});
 		let _deepseek_ai_dsh_client_file_upload_fileUploads_upload_result$schema$value;
 		const _deepseek_ai_dsh_client_file_upload_fileUploads_upload_result$schema = () => _deepseek_ai_dsh_client_file_upload_fileUploads_upload_result$schema$value ??= object({
@@ -24150,7 +24832,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				},
 				sourceLocation: {
 					"file": "packages/client/file-upload/src/index.ts",
-					"line": 106,
+					"line": 125,
 					"column": 3
 				}
 			}]

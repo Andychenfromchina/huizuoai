@@ -12,7 +12,7 @@ import type { SessionReference } from '@deepseek-ai/dsh-api-session-controller/c
 import type { Artifact, Preview, VideoSettingsRequest } from '@deepseek-ai/dsh-video-settings/types'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { VideoSettingsController, isGlobalDefaultDraft } from './controller.ts'
-import { VideoSettingsPage, type VideoSettingsInjected } from './VideoSettings.tsx'
+import { VideoSettingsPage, type VideoSettingsInjected, type TaskDefaultsActions } from './VideoSettings.tsx'
 import { AIConversation } from './AIConversation.tsx'
 import type { PreviewMedia } from './MediaPreview.tsx'
 import { VideoSettingsResult, type ResultInjected } from './VideoSettingsResult.tsx'
@@ -44,6 +44,17 @@ export function apply(ctx: Context): void {
     }finally{
       console.info('[HUIZUO_VIDEO_UI]',JSON.stringify({schemaVersion:1,correlationId:traceId,event:signal?.aborted?'settings-rpc-cancelled':'settings-rpc-settled',elapsedMs:performance.now()-started}))
     }
+  }
+  const uploadError = (error: { code: string; details?: unknown }): Error => {
+    const details = error.details
+    const code = details !== null && typeof details === 'object' && 'reason' in details && typeof details.reason === 'string'
+      ? details.reason : error.code
+    const space: Record<string, number> = {}
+    if (details !== null && typeof details === 'object') for (const key of ['requiredBytes', 'availableBytes']) {
+      const value = Object.getOwnPropertyDescriptor(details, key)?.value as unknown
+      if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) space[key] = value
+    }
+    return Object.assign(new Error(code), { videoSettingsError: { code, details: space } })
   }
   const controller = new VideoSettingsController(call)
   let generationPreferencesLifetime = new AbortController()
@@ -136,11 +147,22 @@ export function apply(ctx: Context): void {
     const epoch = controller.state.getSnapshot().identity?.ownerEpoch
     const draftId = controller.state.getSnapshot().draft?.draftId
     if (epoch === undefined) throw new Error('MEMBER_CHANGED')
-    const receipt = await ctx.fileUpload.upload(id, file, file.name, signal)
+    const access = ctx.uiWorkspace.directoryAccess.getSnapshot()
+    const assertSelection = () => {
+      signal.throwIfAborted()
+      const selected = controller.state.getSnapshot(), next = ctx.uiWorkspace.directoryAccess.getSnapshot()
+      if (!access.allowed || !next.allowed || access.generation !== next.generation || access.ownerKey !== next.ownerKey
+        || selected.identity?.ownerEpoch !== epoch) throw Error('MEMBER_CHANGED')
+      if (selected.draft?.draftId !== draftId) throw Error('SOURCE_SELECTION_EXPIRED')
+    }
+    assertSelection()
+    const receipt = await ctx.fileUpload.upload(id, file, file.name, signal, undefined, { purpose: 'media' })
     signal.throwIfAborted()
-    if (!receipt.ok) throw new Error(receipt.error.code)
+    if (!receipt.ok) throw uploadError(receipt.error)
+    assertSelection()
     const response = await call({ action: 'bindSource', ownerEpoch: epoch, sessionId: id, receiptId: receipt.value.receiptId })
     signal.throwIfAborted()
+    assertSelection()
     if (!response.ok || response.action !== 'bindSource') throw new Error('SOURCE_BIND_FAILED')
     if (response.ownerEpoch !== controller.state.getSnapshot().identity?.ownerEpoch
       || controller.state.getSnapshot().draft?.draftId !== draftId) throw new Error('SOURCE_SELECTION_EXPIRED')
@@ -173,6 +195,61 @@ export function apply(ctx: Context): void {
   }), 'video settings dialogue readback')
   ctx.effect(() => () => { lifetime.abort(); retained?.release(); controller.invalidate() }, 'video settings lifetime')
   const closeAI = async (): Promise<void> => { if (sessionId !== undefined) await controller.bindContext(sessionId, true) }
+
+  type TaskDefaultsRequest = Extract<VideoSettingsRequest, { action: 'readTaskDefaults' | 'saveTaskDefaults' | 'revokeTaskDefaults' }>
+  const taskDefaultsRequest = async (request: TaskDefaultsRequest, callerSignal: AbortSignal) => {
+    const reading = request.action === 'readTaskDefaults', optionsRevision = roleMediaRevision.getSnapshot()
+    const signal = AbortSignal.any([callerSignal, lifetime.signal, ...(reading ? [roleLifetime.signal] : [])])
+    const access = ctx.uiWorkspace.directoryAccess.getSnapshot(), identity = controller.state.getSnapshot().identity
+    const service = ctx.remote.videoSettings
+    const current = () => {
+      if (reading && roleMediaRevision.getSnapshot() !== optionsRevision) throw Error('TASK_SETUP_OPTIONS_CHANGED')
+      signal.throwIfAborted()
+      const next = ctx.uiWorkspace.directoryAccess.getSnapshot(), owner = controller.state.getSnapshot().identity
+      if (!identity || !access.allowed || !access.ownerKey || !next.allowed || next.generation !== access.generation
+        || next.ownerKey !== access.ownerKey || owner?.ownerKey !== identity.ownerKey || owner.ownerEpoch !== identity.ownerEpoch
+        || request.ownerEpoch !== identity.ownerEpoch || ctx.remote.videoSettings !== service) throw Error('MEMBER_CHANGED')
+    }
+    current()
+    const response = await call(request, signal, service).catch(reason => { current(); throw reason })
+    current()
+    if (!response.ok) throw Error(response.error.code)
+    if (!['readTaskDefaults', 'saveTaskDefaults', 'revokeTaskDefaults'].includes(response.action)
+      || response.action !== request.action || !('taskDefaults' in response) || response.ownerKey !== identity!.ownerKey
+      || response.ownerEpoch !== identity!.ownerEpoch || !/^[a-f0-9]{64}$/.test(response.taskDefaults.revision)
+      || !Number.isSafeInteger(response.taskDefaults.revocationRevision) || response.taskDefaults.revocationRevision < 0)
+      throw Error('TASK_DEFAULTS_UNCONFIRMED')
+    return { taskDefaults: response.taskDefaults, ...('mediaReadiness' in response ? { mediaReadiness: response.mediaReadiness } : {}),
+      ...(response.action === 'readTaskDefaults' ? { taskSetupOptions: response.taskSetupOptions ?? { platforms: null, roles: null } } : {}) }
+  }
+  const taskOwnerEpoch = () => {
+    const epoch = controller.state.getSnapshot().identity?.ownerEpoch
+    if (!epoch) throw Error('MEMBER_CHANGED')
+    return epoch
+  }
+  const taskDefaultsActions: TaskDefaultsActions = {
+    subscribeTaskSetupOptions: listener => roleMediaRevision.subscribe(listener),
+    readTaskDefaults: (options, signal) => taskDefaultsRequest({ action: 'readTaskDefaults', ownerEpoch: taskOwnerEpoch(), ...options }, signal),
+    saveTaskDefaults: (settings, expectedRevision, signal) => taskDefaultsRequest({
+      action: 'saveTaskDefaults', ownerEpoch: taskOwnerEpoch(), expectedRevision, settings,
+    }, signal),
+    revokeTaskDefaults: (expectedRevision, signal) => taskDefaultsRequest({
+      action: 'revokeTaskDefaults', ownerEpoch: taskOwnerEpoch(), expectedRevision,
+    }, signal),
+    pickTaskDirectory: async signal => {
+      const access = ctx.uiWorkspace.directoryAccess.getSnapshot(), epoch = taskOwnerEpoch()
+      signal.throwIfAborted()
+      if (!access.allowed) throw Error('MEMBER_CHANGED')
+      const directory = await ctx.uiWorkspace.pickDirectory()
+      signal.throwIfAborted()
+      const next = ctx.uiWorkspace.directoryAccess.getSnapshot()
+      if (!next.allowed || next.generation !== access.generation || next.ownerKey !== access.ownerKey || taskOwnerEpoch() !== epoch)
+        throw Error('MEMBER_CHANGED')
+      return directory
+    },
+  }
+
+
   const injected = (page: 'video' | 'generation' = 'video'): VideoSettingsInjected => {
     const edit = (action: () => Promise<void>): Promise<void> => {
       if (page === 'video' && (activePage !== 'video' || !isGlobalDefaultDraft(controller.state.getSnapshot().draft)))
@@ -193,6 +270,7 @@ export function apply(ctx: Context): void {
       await edit(()=>controller.preview())
     }
     return {
+      ...taskDefaultsActions,
       hooks: { videoSettings: controller.state }, activate, deactivate, refresh,
       loadFonts:()=>controller.loadResources('fonts').then(()=>{}),
       readSubtitleWorkspace: () => {
@@ -358,12 +436,23 @@ export function apply(ctx: Context): void {
     const epoch = controller.state.getSnapshot().identity?.ownerEpoch
     const draftId = controller.state.getSnapshot().draft?.draftId
     if (epoch === undefined) throw new Error('MEMBER_CHANGED')
-    const receipt = await ctx.fileUpload.upload(id, file, file.name, signal)
+    const access = ctx.uiWorkspace.directoryAccess.getSnapshot()
+    const assertSelection = () => {
+      signal.throwIfAborted()
+      const selected = controller.state.getSnapshot(), next = ctx.uiWorkspace.directoryAccess.getSnapshot()
+      if (!access.allowed || !next.allowed || access.generation !== next.generation || access.ownerKey !== next.ownerKey
+        || selected.identity?.ownerEpoch !== epoch) throw Error('MEMBER_CHANGED')
+      if (selected.draft?.draftId !== draftId) throw Error('SOURCE_SELECTION_EXPIRED')
+    }
+    assertSelection()
+    const receipt = await ctx.fileUpload.upload(id, file, file.name, signal, undefined, { purpose: 'media' })
     signal.throwIfAborted()
-    if (!receipt.ok) throw new Error(receipt.error.code)
+    if (!receipt.ok) throw uploadError(receipt.error)
+    assertSelection()
     const response = await call({ action: file.type.startsWith('audio/') ? 'bindAudioSource' : 'bindSource',
       ownerEpoch: epoch, sessionId: id, receiptId: receipt.value.receiptId })
     signal.throwIfAborted()
+    assertSelection()
     if (!response.ok || (response.action !== 'bindSource' && response.action !== 'bindAudioSource')) throw new Error('SOURCE_BIND_FAILED')
     const current = controller.state.getSnapshot()
     if (current.identity?.ownerEpoch !== epoch || current.draft?.draftId !== draftId) throw new Error('SOURCE_SELECTION_EXPIRED')

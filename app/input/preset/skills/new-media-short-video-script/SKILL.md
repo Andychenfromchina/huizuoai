@@ -31,3 +31,9 @@ description: 将用户选定的选题或现有材料转化为可拍摄、可配�
 ## 交接
 
 脚本完成状态为 `SCRIPTED`，随后交给生产流程。视频产出即交现有交付流程建立同任务卡；封面、字幕和所选平台文案逐项补齐，使用 `new-media-content-qc` 记录实际检查结果，不等待全项完成才交付。
+
+## 当前预设受控交付入口
+
+先调用 video_settings.readIdentity 获取当前 ownerEpoch；employee_artifact 必须携带该值，身份变化后重新读取。
+
+台词与脚本通过 employee_artifact 的 job=document 保存 .md/.txt/.json；纠错和分句保留原词证据及时间边界，不能以文档写入代替真实剪辑。引用工具返回的实际路径和 SHA。

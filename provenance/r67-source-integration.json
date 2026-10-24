@@ -1,0 +1,295 @@
+{
+  "schemaVersion": 1,
+  "status": "SOURCE_INPUTS_BUILD_PENDING",
+  "records": [
+    {
+      "path": "core/packages/settings/video-settings/src/engine.ts",
+      "bytes": 283520,
+      "sha256": "908494abae5a03a62ba4b892f59a3951e445131ca6d4d5ee2cf44526e6c97486",
+      "previousRevision": {
+        "bytes": 266784,
+        "sha256": "be6f660582b05cd060d31393c2ccbab8dff5a0be544ce79f98764554d6157506",
+        "origin": {
+          "kind": "t7-b84-video-type-closure",
+          "originalSourceSha256": "9ff09606f6dfead40c89ce05bd45f6a4f7aec64e51b29050caaae90a2e4051dd"
+        },
+        "reason": "Restore existing B84 renderer fields, validated control-flow narrowing and authored-JS imports; no R51/R63/R66 runtime delta."
+      },
+      "reason": "R67 R4 R350: bounded cover receipt reading, bound frame-rate domain and closed diagnostic projection; source only.",
+      "r2Candidate": {
+        "bytes": 279839,
+        "sha256": "cb5d5478dfc4e7b18cc173c3017066111487228dffb08bc8bf2f2a9c41bfce47"
+      },
+      "r3Candidate": {
+        "bytes": 283129,
+        "sha256": "2b66dbfe7377d0fee3cb58035df834f78120c57a6d1cef9b90c1b3eac07f2010"
+      }
+    },
+    {
+      "path": "core/packages/settings/video-settings/src/index.ts",
+      "bytes": 12432,
+      "sha256": "3ff55e3b03442cd8dfa061e7716bca8335f51cec0f0f8a15bac37f75ca1d5a84",
+      "previousRevision": {
+        "bytes": 12423,
+        "sha256": "580e11d7fb0b7929d73798e9f7023839ec116829e67988b50dfe1fb6ea188648",
+        "origin": {
+          "kind": "t7-b84-video-type-closure",
+          "originalSourceSha256": "221c18d115f288d6eb5d53ebf08eceeafff051cfce5bce3ced9c4ef422b89ccd"
+        },
+        "reason": "Restore existing B84 renderer fields, validated control-flow narrowing and authored-JS imports; no R51/R63/R66 runtime delta."
+      },
+      "reason": "R67 canonical source integration: focused runtime, cover, error and skill-routing fixes; source result only."
+    },
+    {
+      "path": "core/packages/settings/video-settings/src/tool-schema.js",
+      "bytes": 33739,
+      "sha256": "ecfc176ddd3012246ae68ba0210dd8fefa8259bea3a3ac508721f834ee471b2c",
+      "previousRevision": {
+        "path": "core/packages/settings/video-settings/src/tool-schema.js",
+        "bytes": 32961,
+        "sha256": "a3962c4382d8ed7fe0a4d66e52f7cede1bb2e5a4821dd982f5b3a8f8ba76eb12",
+        "origin": {
+          "kind": "b84-canonical-video-input",
+          "baseline": "huizuo-consolidated-build84-20261019-r50-startup-dependency-r1",
+          "referencePath": "core/packages/settings/video-settings/src/tool-schema.js",
+          "sourceSelection": "provenance/authored-video-inputs.json"
+        },
+        "migrationRevision": {
+          "bytes": 33289,
+          "sha256": "57a77ff0cdc10467429aeb5ea9ac8aa78f66243ce46448258039a4e989320fba",
+          "reason": "R67 canonical source integration: focused runtime, cover, error and skill-routing fixes; source result only.",
+          "origin": {
+            "kind": "t5-r67-source-integration",
+            "originalSourceSha256": "a3962c4382d8ed7fe0a4d66e52f7cede1bb2e5a4821dd982f5b3a8f8ba76eb12",
+            "record": "provenance/r67-source-integration.json"
+          }
+        }
+      },
+      "reason": "R67 R3 consolidated callchain repair: source-only frame mapping, validation and bounded error context; prior revisions retained.",
+      "r2Candidate": {
+        "bytes": 33289,
+        "sha256": "57a77ff0cdc10467429aeb5ea9ac8aa78f66243ce46448258039a4e989320fba"
+      }
+    },
+    {
+      "path": "core/packages/settings/video-settings/src/types.ts",
+      "bytes": 54074,
+      "sha256": "b17da9d70c2edb6697bfdbdfbb4aaafd18952e6531d7839c295d99fd788652ff",
+      "previousRevision": {
+        "bytes": 49848,
+        "sha256": "d1fb950ac710cbead6a55783f93d8fc49e357ca60c623e8f3fec004cb9593753",
+        "origin": {
+          "kind": "t7-b84-video-type-closure",
+          "originalSourceSha256": "27afdf97b293987c47c4bdd98aa857295d5ffc8d780f0302aef87203d854a35c"
+        },
+        "reason": "Restore existing B84 renderer fields, validated control-flow narrowing and authored-JS imports; no R51/R63/R66 runtime delta."
+      },
+      "reason": "R67 canonical source integration: focused runtime, cover, error and skill-routing fixes; source result only."
+    },
+    {
+      "path": "core/packages/settings/video-settings/src/validation.ts",
+      "bytes": 37021,
+      "sha256": "278654792559a7b28021b58c8f5bedd61e488d77bedd26c349401a8df024f8be",
+      "previousRevision": {
+        "bytes": 28828,
+        "sha256": "113ed5f6ed870f2811ee9ca6de3b866c6e3e565800283361fde2b28422324e2b",
+        "origin": {
+          "kind": "t7-b84-video-type-closure",
+          "originalSourceSha256": "25d247703a58d86c0541b872a8a622230c2958736d252ca406d80f2554a18189"
+        },
+        "reason": "Restore existing B84 renderer fields, validated control-flow narrowing and authored-JS imports; no R51/R63/R66 runtime delta."
+      },
+      "reason": "R67 R3 consolidated callchain repair: source-only frame mapping, validation and bounded error context; prior revisions retained.",
+      "r2Candidate": {
+        "bytes": 36150,
+        "sha256": "a9bfd78c4e22fe255263314a4bb314dd1d734cbd21e5d4b7a546a8367b1d1c27"
+      }
+    },
+    {
+      "path": "core/packages/skill/skill-filesystem/src/index.ts",
+      "bytes": 43021,
+      "sha256": "68f845eed26e151a7d7038a934205821ef3c301b927b66b8ff28a4394f2f124b",
+      "previousRevision": {
+        "path": "core/packages/skill/skill-filesystem/src/index.ts",
+        "bytes": 39233,
+        "sha256": "a3fcfefcc6500f4bd7c19ba48dfa80efad312034f196f81a40d33d0d0098d315",
+        "origin": {
+          "kind": "upstream-git",
+          "repository": "deepseek-ai/deepseek-harness",
+          "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
+          "path": "packages/skill/skill-filesystem/src/index.ts"
+        },
+        "migrationRevision": {
+          "bytes": 43021,
+          "sha256": "68f845eed26e151a7d7038a934205821ef3c301b927b66b8ff28a4394f2f124b",
+          "reason": "R67 canonical source integration: focused runtime, cover, error and skill-routing fixes; source result only.",
+          "origin": {
+            "kind": "t5-r67-source-integration",
+            "originalSourceSha256": "a3fcfefcc6500f4bd7c19ba48dfa80efad312034f196f81a40d33d0d0098d315",
+            "record": "provenance/r67-source-integration.json"
+          }
+        }
+      },
+      "reason": "R67 canonical source integration: focused runtime, cover, error and skill-routing fixes; source result only."
+    },
+    {
+      "path": "core/packages/skill/skill/src/index.ts",
+      "bytes": 38948,
+      "sha256": "366c8299984c4f60dbf4c07a371154f378bedd0dcc1330e6380b48ec5831c400",
+      "previousRevision": {
+        "path": "core/packages/skill/skill/src/index.ts",
+        "bytes": 35965,
+        "sha256": "af4fad67fb086c3f5c93aed4604830718b4535e7e59a60d680404b07ea08477c",
+        "origin": {
+          "kind": "upstream-git",
+          "repository": "deepseek-ai/deepseek-harness",
+          "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
+          "path": "packages/skill/skill/src/index.ts"
+        },
+        "migrationRevision": {
+          "bytes": 38948,
+          "sha256": "366c8299984c4f60dbf4c07a371154f378bedd0dcc1330e6380b48ec5831c400",
+          "reason": "R67 canonical source integration: focused runtime, cover, error and skill-routing fixes; source result only.",
+          "origin": {
+            "kind": "t5-r67-source-integration",
+            "originalSourceSha256": "af4fad67fb086c3f5c93aed4604830718b4535e7e59a60d680404b07ea08477c",
+            "record": "provenance/r67-source-integration.json"
+          }
+        }
+      },
+      "reason": "R67 canonical source integration: focused runtime, cover, error and skill-routing fixes; source result only."
+    },
+    {
+      "path": "core/packages/skill/tool-skill/src/index.ts",
+      "bytes": 30211,
+      "sha256": "bca349ebfaa54b259d65cf0126cc8800b3377c9e4f3a0288a124149495578092",
+      "previousRevision": {
+        "path": "core/packages/skill/tool-skill/src/index.ts",
+        "bytes": 18371,
+        "sha256": "fb7b9f7558d516854ffe159803586decd1da003d7f10e04e026c4b7ca3622a1c",
+        "origin": {
+          "kind": "upstream-git",
+          "repository": "deepseek-ai/deepseek-harness",
+          "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
+          "path": "packages/skill/tool-skill/src/index.ts"
+        },
+        "migrationRevision": {
+          "bytes": 30211,
+          "sha256": "bca349ebfaa54b259d65cf0126cc8800b3377c9e4f3a0288a124149495578092",
+          "reason": "R67 canonical source integration: focused runtime, cover, error and skill-routing fixes; source result only.",
+          "origin": {
+            "kind": "t5-r67-source-integration",
+            "originalSourceSha256": "fb7b9f7558d516854ffe159803586decd1da003d7f10e04e026c4b7ca3622a1c",
+            "record": "provenance/r67-source-integration.json"
+          }
+        }
+      },
+      "reason": "R67 canonical source integration: focused runtime, cover, error and skill-routing fixes; source result only."
+    },
+    {
+      "path": "core/packages/skill/tool-skill/tsconfig.json",
+      "bytes": 619,
+      "sha256": "8b7572258b98434f6162925a466fffac33a8c1f1811340001881dc5bc1ff8dd6",
+      "previousRevision": {
+        "path": "core/packages/skill/tool-skill/tsconfig.json",
+        "bytes": 549,
+        "sha256": "0b5845c36e81f915e8dcd2b1fcc53c3e2c1a167b70e8ebfad2ca5667c3565ba8",
+        "origin": {
+          "kind": "upstream-git",
+          "repository": "deepseek-ai/deepseek-harness",
+          "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
+          "path": "packages/skill/tool-skill/tsconfig.json"
+        },
+        "migrationRevision": {
+          "bytes": 619,
+          "sha256": "8b7572258b98434f6162925a466fffac33a8c1f1811340001881dc5bc1ff8dd6",
+          "reason": "R67 canonical source integration: focused runtime, cover, error and skill-routing fixes; source result only.",
+          "origin": {
+            "kind": "t5-r67-source-integration",
+            "originalSourceSha256": "0b5845c36e81f915e8dcd2b1fcc53c3e2c1a167b70e8ebfad2ca5667c3565ba8",
+            "record": "provenance/r67-source-integration.json"
+          }
+        }
+      },
+      "reason": "R67 canonical source integration: focused runtime, cover, error and skill-routing fixes; source result only."
+    },
+    {
+      "path": "core/packages/client/ui-settings-video/src/client/video-error-contract.ts",
+      "bytes": 7870,
+      "sha256": "86554d40fc0d953cfadc16873eb1984cd3f49e6dbd9712996a3a6a3777d3c98f",
+      "previousRevision": {
+        "path": "core/packages/client/ui-settings-video/src/client/video-error-contract.ts",
+        "sha256": "164c52afa193ea699602033dde94364ea832fcb3353ce2eb2a0370f7e986d091",
+        "origin": {
+          "kind": "b84-sourcemap-content",
+          "map": "baishang-entry/core/packages/client/ui-settings-video/lib/client.js.map",
+          "mapSha256": "c15bbd358251fbe006b2443ddf1b4b42c1478d5c600d83d650420035428e2249",
+          "sourceIndex": 12,
+          "sourcePath": "packages/client/ui-settings-video/src/client/video-error-contract.ts"
+        }
+      },
+      "reason": "R67 R4 R350: bounded cover receipt reading, bound frame-rate domain and closed diagnostic projection; source only."
+    },
+    {
+      "path": "core/packages/client/ui-settings-video/src/client/video-error-messages.ts",
+      "bytes": 21047,
+      "sha256": "8f297fddc4e4951df98c343251c7a624e84c153f26bb70284c4324bc086106b7",
+      "previousRevision": {
+        "path": "core/packages/client/ui-settings-video/src/client/video-error-messages.ts",
+        "sha256": "9b55f9d4be5afb4c7fb2774380ff56080df27880f289722ad01f77c7688e5a07",
+        "origin": {
+          "kind": "b84-sourcemap-content",
+          "map": "baishang-entry/core/packages/client/ui-settings-video/lib/client.js.map",
+          "mapSha256": "c15bbd358251fbe006b2443ddf1b4b42c1478d5c600d83d650420035428e2249",
+          "sourceIndex": 13,
+          "sourcePath": "packages/client/ui-settings-video/src/client/video-error-messages.ts"
+        }
+      },
+      "reason": "R67 R4 R350: bounded cover receipt reading, bound frame-rate domain and closed diagnostic projection; source only."
+    },
+    {
+      "path": "core/packages/harness-membership/src/index.ts",
+      "bytes": 158520,
+      "sha256": "9da801d6e97ff97162f97ec6d3c0ac737bd331530b156d21567597e190f04a05",
+      "previousRevision": {
+        "bytes": 140287,
+        "sha256": "2d4b22a4cd0ebd90d46f54bebe43bd7bfdb1938d00d2149d6d896d432f624d0e"
+      },
+      "reason": "Restore cumulative B84 membership implementation from R13 source, retaining later verification read retry and readDirectRequest.",
+      "revision": "R67-R5"
+    },
+    {
+      "path": "core/packages/dsh-horizon-membership-rc2/src/index.ts",
+      "bytes": 25687,
+      "sha256": "7302ef60a597eb18cb0521c7d974113ffeda5c8730f9a80cf6207bc243334894",
+      "previousRevision": {
+        "bytes": 20760,
+        "sha256": "3f56f1df587d6cdeec0d5d048a623c7c6b50c760e19f6b10b31c2f8f27607336"
+      },
+      "reason": "Restore cumulative B84 membership implementation from R13 source, retaining later verification read retry and readDirectRequest.",
+      "revision": "R67-R5"
+    },
+    {
+      "path": "core/packages/client/ui-settings-video/src/client/CoverDraftPreview.tsx",
+      "bytes": 14761,
+      "sha256": "f3c0bf128b218f8e5691b0335dcc71c81517ffdc7bbaa675720ac837bec9e2a5",
+      "previousRevision": {
+        "bytes": 14171,
+        "sha256": "057e9e30173a61ffd8bea1cd5ed4122f07850c108dd0e8a1359a58b551feca10"
+      },
+      "reason": "Read font catalog for cover samples; distinguish unknown/loading/error from a confirmed unavailable font without changing saved choices.",
+      "revision": "R67-R5"
+    },
+    {
+      "path": "core/packages/client/ui-settings-video/src/client/VideoSettings.tsx",
+      "bytes": 29357,
+      "sha256": "74d1c08332b9a51bf1ae1aafe6af6a3e2786749ef290b6dde9c62c9888d060dd",
+      "previousRevision": {
+        "bytes": 29299,
+        "sha256": "1f1cfb6a6e2bafc1c5eee53f83d8a0108faa1e243904708d135c749d8a75ff91"
+      },
+      "reason": "Read font catalog for cover samples; distinguish unknown/loading/error from a confirmed unavailable font without changing saved choices.",
+      "revision": "R67-R5"
+    }
+  ]
+}

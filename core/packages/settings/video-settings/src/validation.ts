@@ -5,13 +5,31 @@ import type { VideoSettingsError, VideoSettingsRequest } from './types.ts'
 import { videoSettingsParameters, videoSettingsRenderParameters, videoSettingsUiParameters } from './tool-schema.js'
 import { validateTarget } from './style.ts'
 import { isAbsolute, resolve } from 'node:path'
-import { VideoSettingsStoreError } from './store.ts'
+import { VideoSettingsStoreError, validTaskDefaultsInput } from './store.ts'
 
 export class RequestValidationError extends Error {
   readonly code = 'INVALID_REQUEST'
+  received_type?: VideoSettingsError['received_type']
   constructor(readonly field: string, readonly expected: string, readonly hint = '按 expected 修正该字段后，使用原操作标识重试。') { super('请求参数不符合要求。') }
 }
-export function invalidField(field: string, expected: string): never { throw new RequestValidationError(field, expected) }
+function receivedType(value: unknown): VideoSettingsError['received_type'] {
+  return value === undefined ? 'missing' : value === null ? 'null' : Array.isArray(value) ? 'array'
+    : typeof value === 'number' ? Number.isInteger(value) ? 'integer' : 'number'
+    : ['boolean','string','object'].includes(typeof value) ? typeof value as 'boolean' | 'string' | 'object' : undefined
+}
+function requestValue(request: unknown, field: string): unknown {
+  return field.replace(/^request\.?/, '').replace(/\[(\d+)\]/g, '.$1').split('.').filter(Boolean)
+    .reduce<unknown>((v,k) => v !== null && typeof v === 'object' ? (v as Record<string,unknown>)[k] : undefined, request)
+}
+export function invalidField(field: string, expected: string, ...received: unknown[]): never {
+  throw Object.assign(new RequestValidationError(field, expected), received.length ? {received_type:receivedType(received[0])} : {})
+}
+/** Same 4096 Unicode-scalar/LF contract as the worker; no raw value is returned. */
+export function validateContentText(value: unknown, field: string, nonempty = false): void {
+  if (typeof value !== 'string' || nonempty && !value.trim() || [...value].length > 4096
+    || /[\u0000-\u0009\u000b-\u001f\u007f\ud800-\udfff]/u.test(value))
+    invalidField(field, '最多 4096 个 Unicode 字符；只允许换行符 LF，不含其他控制字符或未配对代理字符', value)
+}
 const branches = [
   ...((videoSettingsParameters.properties!.request as {oneOf: ObjectJsonSchema[]}).oneOf),
   videoSettingsRenderParameters.properties!.request as ObjectJsonSchema,
@@ -40,30 +58,44 @@ export function validationField(action: unknown, field: string): string {
   return 'request'
 }
 export function validateRequest(request: VideoSettingsRequest, tool?: {name: string; args: unknown}): void {
+  const reject: (field: string, expected: string) => never = (field, expected) => invalidField(field, expected, requestValue(request, field))
   if (tool && (!tool.args || typeof tool.args !== 'object' || Array.isArray(tool.args) || Object.keys(tool.args).join() !== 'request'))
-    invalidField('request', '仅包含 request 对象的工具参数')
+    reject('request', '仅包含 request 对象的工具参数')
+  if (tool && ['readTaskDefaults', 'saveTaskDefaults', 'revokeTaskDefaults'].includes(request?.action))
+    throw Object.assign(new Error('一次设置只能从设置页修改。'), { code: 'TASK_DEFAULTS_UI_ONLY' })
   const branch = branchFor(request?.action)
-  if (!branch) invalidField('request.action', requestActions.join(' | '))
+  if (!branch) reject('request.action', requestActions.join(' | '))
   if (tool && (tool.name === 'video_settings_render' ? request.action !== 'render' : request.action === 'render'))
-    invalidField('request.action', tool.name === 'video_settings_render' ? 'render' : '使用 video_settings_render 执行 render')
+    reject('request.action', tool.name === 'video_settings_render' ? 'render' : '使用 video_settings_render 执行 render')
   const violation = validateJsonSchemaValue(branch, request, 'request')[0]
   if (violation) {
     const match = /"([^"]*)"/u.exec(violation)
     const field = validationField(request.action, match?.[1] ?? 'request')
+    // Preserve the explicit unsupported-color diagnostic while the public schema
+    // advertises only executable values. This rejects; it never rewrites input.
+    if (request.action === 'patchDraft' && field === 'request.patch.color') {
+      const color = request.patch?.color
+      if (color && typeof color === 'object' && !Array.isArray(color)
+        && (['auto', 'custom'].includes((color as {mode?: string}).mode ?? '')
+          || ['brightness', 'contrast', 'saturation'].some(key => Object.hasOwn(color, key))))
+        throw Object.assign(new Error('EDIT_COLOR_ORIGINAL_ONLY'), {code: 'EDIT_COLOR_ORIGINAL_ONLY'})
+    }
     const expected = violation.startsWith('missing required property') ? '必填字段'
       : violation.includes('not a declared property') ? '只包含该 action 声明的字段'
       : violation.includes('oneOf branch') ? '恰好一种声明的结构，不能混用不同分支'
       : violation.slice((match?.index ?? -1) + (match?.[0].length ?? 0)).trim()
-    invalidField(field, expected || '符合该 action 的参数结构')
+    reject(field, expected || '符合该 action 的参数结构')
   }
+  if (request.action === 'saveTaskDefaults' && !validTaskDefaultsInput(request.settings))
+    reject('request.settings', '完整的一次设置；目录为规范绝对路径，金额为整数微元，账号和角色不可重复')
   const r = request as unknown as Record<string, any>
   const text = (value: unknown, field: string, max = 512) => {
-    if (typeof value !== 'string' || !value.trim() || value.length > max || /[\u0000-\u001f\u007f]/u.test(value)) invalidField(field, '非空字符串，最多 ' + max + ' 字符且不含控制字符')
+    if (typeof value !== 'string' || !value.trim() || value.length > max || /[\u0000-\u001f\u007f]/u.test(value)) reject(field, '非空字符串，最多 ' + max + ' 字符且不含控制字符')
   }
-  const positive = (value: unknown, field: string) => { if (!Number.isSafeInteger(value) || (value as number) < 1) invalidField(field, '正的安全整数') }
+  const positive = (value: unknown, field: string) => { if (!Number.isSafeInteger(value) || (value as number) < 1) reject(field, '正的安全整数') }
   const file = (value: any, field: string) => {
-    if (typeof value.path !== 'string' || !isAbsolute(value.path) || resolve(value.path) !== value.path || value.path.includes('\0')) invalidField(field + '.path', '规范的绝对文件路径')
-    if (typeof value.sha256 !== 'string' || !/^[a-f0-9]{64}$/u.test(value.sha256)) invalidField(field + '.sha256', '实际文件的 64 位小写 SHA-256')
+    if (typeof value.path !== 'string' || !isAbsolute(value.path) || resolve(value.path) !== value.path || value.path.includes('\0')) reject(field + '.path', '规范的绝对文件路径')
+    if (typeof value.sha256 !== 'string' || !/^[a-f0-9]{64}$/u.test(value.sha256)) reject(field + '.sha256', '实际文件的 64 位小写 SHA-256')
   }
   if (r.ref) { text(r.ref.draftId, 'request.ref.draftId'); positive(r.ref.version, 'request.ref.version') }
   if (r.task) { text(r.task.sessionId, 'request.task.sessionId'); text(r.task.taskId, 'request.task.taskId') }
@@ -74,39 +106,41 @@ export function validateRequest(request: VideoSettingsRequest, tool?: {name: str
   if (r.outputDirectory !== undefined) {
     text(r.outputDirectory, 'request.outputDirectory')
     if (!isAbsolute(r.outputDirectory) || resolve(r.outputDirectory) !== r.outputDirectory)
-      invalidField('request.outputDirectory', '规范的绝对目录路径')
+      reject('request.outputDirectory', '规范的绝对目录路径')
   }
   const targets = r.targets ?? (r.target ? [r.target] : [])
-  if (r.targets && (r.targets.length < 1 || r.targets.length > 10)) invalidField('request.targets', '1 至 10 个目标')
+  if (r.targets && (r.targets.length < 1 || r.targets.length > 10)) reject('request.targets', '1 至 10 个目标')
   targets.forEach((target: unknown, index: number) => {
-    try { validateTarget(target) } catch { invalidField(r.targets ? 'request.targets[' + index + ']' : 'request.target', '有效的字幕比例、剪辑、生成或平台封面目标') }
+    try { validateTarget(target) } catch { reject(r.targets ? 'request.targets[' + index + ']' : 'request.target', '有效的字幕比例、剪辑、生成或平台封面目标') }
   })
-  if (r.action === 'render' && targets.filter((target: {kind: string}) => target.kind === 'subtitle').length > 1) invalidField('request.targets', '一次制作最多一个字幕比例')
-  if (r.action === 'render' && targets.some((target: {kind: string}) => target.kind === 'generation')) invalidField('request.targets', '本地字幕、剪辑或封面；生成方案使用 inspectPlan')
+  if (r.action === 'render' && targets.filter((target: {kind: string}) => target.kind === 'subtitle').length > 1) reject('request.targets', '一次制作最多一个字幕比例')
+  if (r.action === 'render' && targets.some((target: {kind: string}) => target.kind === 'generation')) reject('request.targets', '本地字幕、剪辑或封面；生成方案使用 inspectPlan')
   if (r.source) {
     if ('path' in r.source) file(r.source, 'request.source')
     else if ('sourceId' in r.source) text(r.source.sourceId, 'request.source.sourceId')
     else text(r.source.sampleId, 'request.source.sampleId')
-    if (r.source.frameSeconds !== undefined && (!Number.isFinite(r.source.frameSeconds) || r.source.frameSeconds < 0)) invalidField('request.source.frameSeconds', '大于或等于 0 的有限秒数')
+    if (r.source.frameSeconds !== undefined && (!Number.isFinite(r.source.frameSeconds) || r.source.frameSeconds < 0)) reject('request.source.frameSeconds', '大于或等于 0 的有限秒数')
   }
-  if (r.sourceTracks && (!Object.keys(r.sourceTracks).length || Object.values(r.sourceTracks).some(value => !Number.isSafeInteger(value) || (value as number) < 1 || (value as number) > 1024))) invalidField('request.sourceTracks','video/audio为从1开始的轨道序号')
+  if (r.sourceTracks && (!Object.keys(r.sourceTracks).length || Object.values(r.sourceTracks).some(value => !Number.isSafeInteger(value) || (value as number) < 1 || (value as number) > 1024))) reject('request.sourceTracks','video 或 audio 为从1开始的轨道序号')
   if (r.sourcePlan) {
     let previous = 0
     for (const [index,clip] of r.sourcePlan.clips.entries()) {
       file(clip.source,'request.sourcePlan.clips['+index+'].source')
       if (!Number.isFinite(clip.startSeconds)||!Number.isFinite(clip.endSeconds)||clip.startSeconds<0||clip.endSeconds<=clip.startSeconds)
-        invalidField('request.sourcePlan.clips['+index+']','0 <= startSeconds < endSeconds')
+        reject('request.sourcePlan.clips['+index+']','0 <= startSeconds < endSeconds')
       if (r.sourcePlan.mode==='broll') {
-        if(!Number.isFinite(clip.atSeconds)||clip.atSeconds<previous)invalidField('request.sourcePlan.clips['+index+'].atSeconds','按主素材时间顺序且不重叠的插入位置')
+        if(!Number.isFinite(clip.atSeconds)||clip.atSeconds<previous)reject('request.sourcePlan.clips['+index+'].atSeconds','按主素材时间顺序且不重叠的插入位置')
         previous=clip.atSeconds+clip.endSeconds-clip.startSeconds
-      } else if(clip.atSeconds!==undefined)invalidField('request.sourcePlan.clips['+index+'].atSeconds','仅 B-roll 使用 atSeconds')
-      if(clip.sourceTracks&&(!Object.keys(clip.sourceTracks).length||Object.values(clip.sourceTracks).some(v=>!Number.isSafeInteger(v)||(v as number)<1||(v as number)>1024)))invalidField('request.sourcePlan.clips['+index+'].sourceTracks','video/audio为从1开始的轨道序号')
+      } else if(clip.atSeconds!==undefined)reject('request.sourcePlan.clips['+index+'].atSeconds','仅 B-roll 使用 atSeconds')
+      if(clip.sourceTracks&&(!Object.keys(clip.sourceTracks).length||Object.values(clip.sourceTracks).some(v=>!Number.isSafeInteger(v)||(v as number)<1||(v as number)>1024)))reject('request.sourcePlan.clips['+index+'].sourceTracks','video 或 audio 为从1开始的轨道序号')
     }
   }
   if (r.clip && (!Number.isFinite(r.clip.startSeconds) || !Number.isFinite(r.clip.endSeconds) || r.clip.startSeconds < 0 || r.clip.endSeconds <= r.clip.startSeconds))
-    invalidField('request.clip', '0 <= startSeconds < endSeconds，均为有限秒数且范围位于实际素材内')
+    reject('request.clip', '0 <= startSeconds < endSeconds，均为有限秒数且范围位于实际素材内')
   if (r.content) {
-    for (const key of ['title', 'subtitle', 'subtitleText']) if (r.content[key] !== undefined && r.content[key].length > 10000) invalidField('request.content.' + key, '最多 10000 字符')
+    for (const key of ['title', 'subtitle', 'subtitleText']) if (r.content[key] !== undefined) {
+      validateContentText(r.content[key], 'request.content.' + key)
+    }
     if (r.content.wav) file(r.content.wav, 'request.content.wav')
     if (r.content.transcriptRefs) r.content.transcriptRefs.forEach((ref: unknown, i: number) => file(ref, 'request.content.transcriptRefs[' + i + ']'))
   }
@@ -135,12 +169,42 @@ function ingestContext(error: unknown, code: string): { field?: string; diagnost
   if (typeof field === 'string' && ingestFields.has(field)) diagnostics.failureField = field
   return { ...(diagnostics.failureField ? { field: diagnostics.failureField } : {}), ...(Object.keys(diagnostics).length ? { diagnostics } : {}) }
 }
+export function safeValidationContext(error: unknown): Partial<VideoSettingsError> {
+  const e = error as Partial<VideoSettingsError> | null
+  const out: Partial<VideoSettingsError> = {}
+  if (e?.execution?.state === 'UNKNOWN' || e?.execution?.state === 'NOT_STARTED') out.execution = {state:e.execution.state}
+  if (e?.execution?.state === 'UNKNOWN') { out.retryable = false; out.hint = '原请求执行结果未知；保留原任务和参数，只读核对原操作，不重新提交。' }
+  if (typeof e?.operationId === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$/.test(e.operationId)) out.operationId = e.operationId
+  if (!['INVALID_REQUEST','INVALID_INPUT','INVALID_ARGS','INPUT_INVALID'].includes(e?.code ?? '')) return out
+  if (typeof e?.field === 'string' && e.field.length <= 200 && /^[A-Za-z][A-Za-z0-9_]*(?:(?:\.[A-Za-z][A-Za-z0-9_]*)|(?:\[[0-9]{1,6}\]))*$/.test(e.field)) out.field = e.field
+  if (typeof e?.expected === 'string' && e.expected.length > 0 && e.expected.length <= 400 && !/[\u0000-\u001f\u007f/\\]/u.test(e.expected)) out.expected = e.expected
+  if (['missing','null','boolean','integer','number','string','array','object'].includes(e?.received_type ?? '')) out.received_type = e!.received_type!
+  if (typeof e?.stage === 'string' && /^[A-Za-z][A-Za-z0-9_.-]{0,79}$/.test(e.stage)) out.stage = e.stage
+  return out
+}
 export function safeError(error: unknown, allowValidation = false): VideoSettingsError & { diagnostics?: IngestDiagnostics } {
-  if (allowValidation && error instanceof RequestValidationError) return { code: error.code, message: error.message, field: error.field, expected: error.expected, hint: error.hint, retryable: true }
-  if (error instanceof VideoSettingsStoreError && error.field && /^storage\.(?:read\.(?:metadata|changed|io)|state\.(?:envelope|costPolicy|generationConcurrency|generationGovernance|styles|drafts|draftBindings|draftGrants|tasks|sources)|decode|serialize)$/.test(error.field))
+  if (allowValidation && error instanceof RequestValidationError) return { code: error.code, message: error.message, field: error.field, expected: error.expected, hint: error.hint, retryable: true, ...safeValidationContext(error) }
+  if (error instanceof VideoSettingsStoreError && error.field && /^storage\.(?:read\.(?:metadata|changed|io)|state\.(?:envelope|taskDefaults|costPolicy|generationConcurrency|generationGovernance|styles|drafts|draftBindings|draftGrants|tasks|sources)|decode|serialize)$/.test(error.field))
     return {code:error.code,message:'当前任务的本地记录未通过校验，已保留原记录。',field:error.field,retryable:false,hint:'按原任务和错误分支检查；不清空设置，不更换任务编号重试。'}
   const value = error instanceof Error && 'code' in error ? error.code : null
   const code = typeof value === 'string' && /^[A-Z][A-Z0-9_]{0,99}$/u.test(value) ? value : 'VIDEO_SETTINGS_FAILED'
+  if(code==='EDIT_INGEST_CLOCK_INVALID') {
+    const e=error as {field?: unknown; diagnostics?: {failureField?: unknown; geometryFacts?: Record<string, unknown>}}
+    const g=e.diagnostics?.geometryFacts
+    const reasons: Record<string,string>={dimensions:'画面宽高',sample_aspect_ratio:'像素比例',display_aspect_ratio:'显示比例',matrix_count:'旋转矩阵数量',matrix_format:'旋转矩阵格式',matrix_rotation:'旋转角度与矩阵一致性'}
+    if((e.field==='video.geometry'||e.diagnostics?.failureField==='video.geometry')&&g&&typeof g.reason==='string'&&Object.hasOwn(reasons,g.reason)){
+      const facts:string[]=[]
+      for(const key of ['width','height','matrixCount','rotation']){
+        const v=g[key];facts.push(key+'='+(typeof v==='number'&&Number.isSafeInteger(v)&&Math.abs(v)<=2147483647?v:'未知'))
+      }
+      for(const key of ['sar','dar']){
+        const v=g[key];facts.push(key+'='+(typeof v==='string'&&/^[0-9]{1,10}:[0-9]{1,10}$/.test(v)?v:'未知'))
+      }
+      return {code,field:'video.geometry',message:'素材画面几何校验未通过：'+reasons[g.reason]+'；实际 '+facts.join('，')+'。',
+        expected:'有效画面宽高、正像素比例或相符显示比例、最多一个且角度一致的正交旋转矩阵',
+        ...ingestContext(error,code),retryable:false,hint:'保留原素材和原操作；按上述实际值核查，未通过校验前不重编码或重试。'}
+    }
+  }
   if (code === 'FONT_MISSING_GLYPHS') {
     const details = (error as {details?: {fontField?: unknown; missingCodepoints?: unknown; fontChoice?: {fontId?: unknown; family?: unknown; style?: unknown}}}).details
     const points = Array.isArray(details?.missingCodepoints) ? details.missingCodepoints.filter((p: unknown) => typeof p === 'string' && /^U\+[0-9A-F]{4,6}$/.test(p)).slice(0, 16) : []
@@ -153,14 +217,40 @@ export function safeError(error: unknown, allowValidation = false): VideoSetting
       field, expected: available ? field + '=' + choice!.fontId : '选择包含缺失字形的本地字体',
       hint: '保留原文和失败记录；明确选择替代字体后再生成新版，不静默丢字或重放原失败操作。', retryable:false}
   }
+  const coverFailures: Record<string, [string,string,string]> = {
+    COVER_TITLE_REQUIRED:['content.title','基于本片内容的非空主标题','封面缺少主标题，原视频已保留。'],
+    COVER_SUBTITLE_REQUIRED:['content.subtitle','已启用副标题时提供非空文字','封面副标题已启用，但没有文字，原视频已保留。'],
+    COVER_FRAME_REQUIRED:['source.frameSeconds','当前素材内明确选帧：普通制作按原素材，拼接按组合源，纯封面修订按已有成片','封面尚未选择画面，原视频已保留。'],
+    COVER_TEXT_QUALITY_FAILED:['content','文字完整位于封面可用区域','封面文字布局未通过检查，原视频及失败记录已保留。'],
+    COVER_VERSION_BINDING_INVALID:['workId','同一作品中已完成的原视频版本','封面修订无法确认原视频版本，未重新剪辑。'],
+  }
+  if (coverFailures[code]) { const [field,expected,message] = coverFailures[code]!; return {code,field,expected,message,retryable:false,hint:'核对原版本及缺失字段，再明确提交修订；不重做原视频。',...safeValidationContext(error)} }
   const details = safeMediaErrorDetails(error, code)
   if (code === 'EDIT_COLOR_ORIGINAL_ONLY') return {code,message:errorMessages[code]!,field:'editing.color.mode',
     expected:'color.mode = original（原色）',retryable:false,hint:'先告知用户本版本仅支持原色；经用户同意后再以 color.mode=original 重新提交，不得静默改为原色。'}
   return { code, ...(details ? {details} : {}), message: errorMessages[code] ?? '操作未完成，请查看当前任务状态和错误码。', ...mediaExpectations[code], ...ingestContext(error, code), retryable: false,
-    hint: /UNKNOWN|RESERVED|IN_PROGRESS/u.test(code) ? '先查询原操作状态；不要更换操作标识或自动重试。' : '核对当前任务和素材；保留原操作标识及错误记录。' }
+    hint: /UNKNOWN|RESERVED|IN_PROGRESS/u.test(code) ? '先查询原操作状态；不要更换操作标识或自动重试。' : '核对当前任务和素材；保留原操作标识及错误记录。', ...safeValidationContext(error) }
 }
-function safeMediaErrorDetails(error: unknown, code: string): {requiredBytes?: number; availableBytes?: number; stage?: string} | undefined {
-  const details = (error as {details?: {requiredBytes?: unknown; availableBytes?: unknown; stage?: unknown}} | null)?.details
+function safeMediaErrorDetails(error: unknown, code: string): VideoSettingsError['details'] {
+  const details = (error as {details?: Record<string,unknown>} | null)?.details
+  if (['EDIT_WORD_CROSSES_CUT','SELECTION_CROSSES_WORD','CLIP_EDGE_CROSSES_WORD'].includes(code) && details && typeof details === 'object' && !Array.isArray(details)) {
+    const out: NonNullable<VideoSettingsError['details']> = {}
+    const seconds = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= Number.MAX_SAFE_INTEGER
+    if (['editing','selection'].includes(String(details.stage))) out.stage = String(details.stage)
+    if (typeof details.conflictWordIndex === 'number' && Number.isSafeInteger(details.conflictWordIndex) && details.conflictWordIndex >= 0 && details.conflictWordIndex < 20000) out.conflictWordIndex = details.conflictWordIndex
+    for (const key of ['wordStart','wordEnd'] as const) if (seconds(details[key])) out[key] = details[key]
+    if (typeof details.speed === 'number' && Number.isFinite(details.speed) && details.speed >= .25 && details.speed <= 4) out.speed = details.speed
+    if (typeof details.frameRate === 'string' && /^[1-9][0-9]{0,9}(?:\/[1-9][0-9]{0,9})?$/.test(details.frameRate)) out.frameRate = details.frameRate
+    if (details.coordinateSystem === 'SOURCE_WAV_ABSOLUTE_SECONDS') out.coordinateSystem = details.coordinateSystem
+    for (const key of ['sourceSha256','wavSha256'] as const) if (typeof details[key] === 'string' && /^[a-f0-9]{64}$/.test(details[key])) out[key] = details[key]
+    if (Array.isArray(details.requestedRanges) && details.requestedRanges.length <= 4 && details.requestedRanges.every(r=>r && seconds(r.startSeconds) && seconds(r.endSeconds) && r.endSeconds > r.startSeconds))
+      out.requestedRanges = details.requestedRanges.map(r=>({startSeconds:r.startSeconds,endSeconds:r.endSeconds}))
+    if (Array.isArray(details.alignedRanges) && details.alignedRanges.length <= 4 && details.alignedRanges.every(r=>Array.isArray(r) && r.length === 2 && seconds(r[0]) && seconds(r[1]) && r[1] > r[0]))
+      out.alignedRanges = details.alignedRanges.map(r=>[r[0],r[1]])
+    if (typeof details.rangesTruncated === 'boolean') out.rangesTruncated = details.rangesTruncated
+    if (details.automaticSnap === 'NOT_APPLIED') out.automaticSnap = details.automaticSnap
+    return Object.keys(out).length ? out : undefined
+  }
   if (code === 'EDIT_DISK_SPACE_LOW' && typeof details?.requiredBytes === 'number' && Number.isSafeInteger(details.requiredBytes) && details.requiredBytes >= 0
     && typeof details.availableBytes === 'number' && Number.isSafeInteger(details.availableBytes) && details.availableBytes >= 0)
     return {requiredBytes:details.requiredBytes,availableBytes:details.availableBytes}
@@ -186,6 +276,16 @@ const mediaExpectations: Record<string, { expected: string }> = {
 export const errorMessages: Record<string, string> = {
   GENERATION_CONCURRENCY_CONFLICT: '并发设置已变化，请重新读取后保存。',
   GENERATION_CONCURRENCY_UI_ONLY: '请在设置中修改生成并发数。',
+  TASK_DEFAULTS_INVALID: "一次设置不完整或格式不符。",
+  TASK_DEFAULTS_CONFLICT: "一次设置已被更新。",
+  TASK_DEFAULTS_UI_ONLY: "此操作需要在设置页完成。",
+  TASK_DEFAULTS_CHANGED: "一次设置在任务期间发生变化。",
+  TASK_DEFAULTS_REVOKED: "一次设置的执行许可已撤销。",
+  TASK_EXECUTION_SOURCE_REQUIRED: "缺少可核验的当前用户任务。",
+  TASK_EXECUTION_UNTRUSTED: "任务执行设置与当前用户不一致。",
+  TASK_DEPENDENCY_FAILED: "前一步未完成，此项暂未执行。",
+  TASK_STOPPED: "任务已收到停止请求。",
+  PLATFORM_UNAVAILABLE: "所选平台当前不可用。",
   COST_POLICY_CONFLICT: '费用偏好已变化，请重新读取后保存。',
   COST_POLICY_UI_ONLY: '请在设置中修改费用偏好。',
   EDIT_HDR_SOURCE_UNSUPPORTED: '该视频为 HDR 格式，请在相机中关闭 HDR 后重新拍摄，或导出 SDR 版本',
@@ -210,6 +310,7 @@ export const errorMessages: Record<string, string> = {
   SOURCE_COPY_AUDIO_TAIL_ADJUSTMENT_UNSUPPORTED: '原音轨需要补齐尾部采样，不能作为精确原音频无损截取交付。',
   SOURCE_COPY_DECODED_PIXELS_MISMATCH: '无损片段解码画面与原片不一致，已拒绝交付。',
   SOURCE_COPY_PACKET_IDENTITY_MISMATCH: '无损片段编码数据与原片不一致，已拒绝交付。',
+  CLIP_EDGE_CROSSES_WORD: '截取边界落在字幕词内，请按完整词句调整切点。',
   EDIT_WORD_CROSSES_CUT: '选段边界截断了字幕词句，请把切点移到完整词句之间后继续。',
   EDIT_SOURCE_TRACK_UNAVAILABLE: '所选轨道不存在，请按素材中视频轨或音轨从1开始的顺序选择。',
   EDIT_DISK_SPACE_LOW: '可用磁盘空间不足，请释放空间或选择其他输出目录。',

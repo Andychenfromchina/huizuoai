@@ -694,8 +694,21 @@ async function mount(ctx, config, hostBudgetController, closeCampaign = () => {}
     }
     // Same mounted executor and ledger; Host owns membership, task CAS and abort.
     // Private runtime access keeps submission on the same original request and actual task intent.
-    ctx.provide("arkGenerationResume", Object.freeze({
+    const resumePort = Object.freeze({
       hasActiveWork:()=>pendingOperations.size>0||executor.hasActiveWork(),
+      observeEffects(callback) {
+        const original=value=>value?.[Symbol.for('cordis.original')]??value;
+        const moduleHash=()=>createHash('sha256').update(readFileSync(new URL(import.meta.url))).digest('hex');
+        let failed=false,mountModuleSha256=null;
+        try{mountModuleSha256=moduleHash();}catch{failed=true;}
+        const handle=executor.observeEffects(callback);
+        return Object.freeze({read(){
+          const state=handle.read();
+          try{if(disposed||original(ctx.get('arkGenerationResume'))!==resumePort||moduleHash()!==mountModuleSha256)failed=true;}
+          catch{failed=true;}
+          return {...state,active:state.active&&!failed,failed:state.failed||failed,mountModuleSha256};
+        },dispose:()=>handle.dispose()});
+      },
       submitOriginal:(input,control)=>executor.durable.submitOriginal(input,control),
       captureDelivery:(durableJobId,control)=>executor.captureDelivery(durableJobId,control),
       resume: (bound, control) => runCharacterOperation(async () => {
@@ -709,7 +722,8 @@ async function mount(ctx, config, hostBudgetController, closeCampaign = () => {}
           return receipt;
         });
       })
-    }));
+    });
+    ctx.provide("arkGenerationResume",resumePort);
     if(executor.durable)ctx.provide('arkGenerationDurable',executor.durable);
     // Private Host metadata only. Secret resolution remains inside the executor.
     ctx.provide("arkProviderConfigs", Object.freeze({

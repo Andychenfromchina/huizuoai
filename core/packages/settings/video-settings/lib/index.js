@@ -7,7 +7,6 @@ import { lstat, mkdir, open, readFile, realpath, writeFile } from "node:fs/promi
 import { withFileLock, writeFileAtomic } from "@deepseek-ai/dsh-atomic-write";
 import { AsyncLocalStorage } from "node:async_hooks";
 //#region lib/types/types.js
-/** Browser-safe video settings contracts. No runtime, filesystem, or Node imports. */
 const SUBTITLE_RATIOS = [
 	"21:9",
 	"16:9",
@@ -16,6 +15,71 @@ const SUBTITLE_RATIOS = [
 	"3:4",
 	"9:16"
 ];
+/** Shared browser-safe shape; store validation adds bounded strings, exact money, identities and path semantics. */
+const setupObject = (properties) => ({
+	type: "object",
+	properties,
+	required: Object.keys(properties),
+	additionalProperties: false
+});
+const setupText = { type: "string" };
+const setupNullableText = { oneOf: [setupText, { type: "null" }] };
+const setupDirectory = setupObject({
+	directory: setupNullableText,
+	permissionRef: setupNullableText
+});
+const TASK_DEFAULTS_SCHEMA = setupObject({
+	enabled: { type: "boolean" },
+	materials: setupDirectory,
+	output: setupDirectory,
+	accounts: {
+		type: "array",
+		items: setupObject({
+			platform: setupText,
+			accountId: setupText
+		})
+	},
+	budget: setupObject({
+		currency: {
+			type: "string",
+			const: "CNY"
+		},
+		amountScale: {
+			type: "integer",
+			const: 1e6
+		},
+		perTaskUnits: setupNullableText,
+		perDayUnits: setupNullableText,
+		perMonthUnits: setupNullableText,
+		timeZone: setupNullableText
+	}),
+	publication: setupObject({
+		platforms: {
+			type: "array",
+			items: setupText
+		},
+		visibility: {
+			type: "array",
+			items: setupObject({
+				platform: setupText,
+				value: {
+					type: "string",
+					enum: ["PUBLIC", "ONLY_SELF"]
+				}
+			})
+		}
+	}),
+	roleRights: {
+		type: "array",
+		items: setupObject({
+			roleId: setupText,
+			roleRevision: setupText,
+			face: { type: "boolean" },
+			voice: { type: "boolean" }
+		})
+	},
+	aiDisclosureAcknowledged: { type: "boolean" }
+});
 //#endregion
 //#region lib/types/tool-schema.js
 /** Model-visible requests using the official tools JSON Schema subset. */
@@ -93,7 +157,7 @@ const sourceFile = object$2({
 	path: text$3("本机可读取的规范绝对文件路径，可在当前工作目录外；须提供实际哈希，拒绝符号链接和文件身份变化。"),
 	sha256
 }, ["path", "sha256"]);
-const frameSeconds = number$1("从视频取帧的秒数，必须有限且 >= 0；图片无需指定。");
+const frameSeconds = number$1("封面选帧秒数：普通制作按原素材，拼接按组合源，纯封面修订按已有成片；有限且>=0。剪辑映射后被删或歧义帧拒绝；坐标有效不代表人物与画质验收。图片无需指定。");
 const source = {
 	oneOf: [
 		object$2({
@@ -112,9 +176,9 @@ const source = {
 	description: "三选一：当前会话文件及哈希、内置样片、已绑定 sourceId。图片支持 PNG/JPEG/WebP，视频支持 MP4/MOV/M4V/WebM/MKV；用户选择代理清晰度时可用 LRF。"
 };
 const content = object$2({
-	title: text$3("封面主标题，最多 10000 字符；不会从设置样式推断文案。"),
-	subtitle: text$3("封面副标题，最多 10000 字符。"),
-	subtitleText: text$3("字幕文本，最多 10000 字符。"),
+	title: text$3("封面主标题，最多 4096 个 Unicode 字符，仅允许 LF 换行；不会从设置样式推断文案。"),
+	subtitle: text$3("封面副标题，最多 4096 个 Unicode 字符，仅允许 LF 换行。"),
+	subtitleText: text$3("字幕文本，最多 4096 个 Unicode 字符，仅允许 LF 换行。"),
 	subtitleFile: {
 		...sourceFile,
 		description: "本机SRT/VTT字幕文件和实际哈希；解析原文与时间，不运行ASR。"
@@ -243,12 +307,7 @@ const patch = object$2({
 	enabled: boolean$1,
 	referenceCanvas: canvas,
 	fontSizePx,
-	color: { oneOf: [text$3("字幕颜色，#RRGGBB。"), object$2({
-		mode: choice$2("auto", "original", "custom"),
-		brightness: number$1("0～2"),
-		contrast: number$1("0～2"),
-		saturation: number$1("0～2")
-	}, ["mode"], "本版本仅支持 original（原色）；auto/custom 会被拒绝（EDIT_COLOR_ORIGINAL_ONLY），须先告知用户")] },
+	color: { oneOf: [text$3("字幕颜色，#RRGGBB。"), object$2({ mode: choice$2("original") }, ["mode"], "本版本仅支持 original（原色）；auto/custom 会被拒绝（EDIT_COLOR_ORIGINAL_ONLY），须先告知用户")] },
 	stroke,
 	x: fraction$1,
 	y: fraction$1,
@@ -709,6 +768,11 @@ const videoSettingsRenderParameters = object$2({ request: action("render", "按�
 						"type": "string",
 						"const": "SOURCE_WAV_ABSOLUTE_SECONDS"
 					},
+					"coverage": {
+						"type": "string",
+						"enum": ["all-words", "selected-ranges"],
+						"description": "缺省校对全文；selected-ranges仅覆盖本计划ranges内完整保留的词，不能穿词或校对被删除的词。"
+					},
 					"corrections": {
 						"type": "array",
 						"maxItems": 1e3,
@@ -886,11 +950,28 @@ const videoCardsParameters = object$2({ request: { oneOf: [
 		targets: {
 			type: "array",
 			items: target
-		}
+		},
+		coverRevision: object$2({
+			title: text$3("新的封面主标题；非空，最多4096个Unicode字符，仅允许LF换行；省略保留原文"),
+			subtitle: text$3("新的封面副标题；非空，最多4096个Unicode字符，仅允许LF换行；省略保留原文"),
+			frameSeconds: {
+				...number$1("已有成片中的选帧秒数；0有效；省略时沿用并映射原选帧，不把原素材秒数直接用于成片"),
+				minimum: 0
+			}
+		}, [])
 	}, ["workId", "version"])
 ] } }, ["request"]);
 /** Internal UI request variants share the same field schemas; these are not model tool grants. */
 const videoSettingsUiParameters = [
+	action("readTaskDefaults", "UI读取会员一次设置；机器状态仅在显式请求时核验", { includeMediaReadiness: {
+		type: "boolean",
+		const: true
+	} }, []),
+	action("saveTaskDefaults", "UI保存会员一次设置；不授予工具自行修改权限", {
+		expectedRevision: text$3("刚读取的taskDefaults.revision"),
+		settings: TASK_DEFAULTS_SCHEMA
+	}, ["expectedRevision", "settings"]),
+	action("revokeTaskDefaults", "UI撤销一次设置的执行许可，保留历史任务和已保存值", { expectedRevision: text$3("刚读取的taskDefaults.revision") }, ["expectedRevision"]),
 	action("readGenerationConcurrency", "UI 读取当前会员生成并发设置", {}, []),
 	action("saveGenerationConcurrency", "UI 保存生成并发偏好；按当前服务能力与实际资源调度", {
 		expectedRevision: text$3("最近读取的并发设置 revision"),
@@ -2105,6 +2186,104 @@ function memberGenerationConcurrency(state) {
 function validGenerationGovernance(value) {
 	return record(value) && Object.keys(value).sort().join(",") === "allow_automatic_paid_retry,external_paid_generation_enabled,migration_complete,require_explicit_paid_generation_approval,schema_version" && value.schema_version === "ark-generation-governance.v1" && value.migration_complete === true && typeof value.external_paid_generation_enabled === "boolean" && value.require_explicit_paid_generation_approval === true && value.allow_automatic_paid_retry === false;
 }
+/** No automatic amounts, selected platforms, public visibility or permission grants. Reading legacy state is not a migration write. */
+function memberTaskDefaults(state) {
+	if (state.taskDefaults) return structuredClone(state.taskDefaults);
+	const settings = {
+		enabled: false,
+		materials: {
+			directory: null,
+			permissionRef: null
+		},
+		output: {
+			directory: null,
+			permissionRef: null
+		},
+		accounts: [],
+		budget: {
+			currency: "CNY",
+			amountScale: 1e6,
+			perTaskUnits: null,
+			perDayUnits: null,
+			perMonthUnits: null,
+			timeZone: null
+		},
+		publication: {
+			platforms: [],
+			visibility: []
+		},
+		roleRights: [],
+		aiDisclosureAcknowledged: false
+	};
+	return {
+		...settings,
+		revision: styleSha256(settings),
+		revocationRevision: 0
+	};
+}
+function validTaskDefaultsInput(value) {
+	if (validateJsonSchemaValue(TASK_DEFAULTS_SCHEMA, value).length) return false;
+	const v = value;
+	const safe = (s, max = 256) => typeof s === "string" && s.trim().length > 0 && s.length <= max && !/[\u0000-\u001f\u007f\ud800-\udfff]/u.test(s);
+	const platform = (s) => /^[a-z][a-z0-9_]{0,63}$/.test(s) && !["constructor", "prototype"].includes(s);
+	const unique = (values) => new Set(values).size === values.length;
+	for (const d of [v.materials, v.output]) {
+		if (d.directory !== null && (!safe(d.directory, 4096) || !isAbsolute(d.directory) || resolve(d.directory) !== d.directory)) return false;
+		if (d.permissionRef !== null && (!safe(d.permissionRef, 512) || d.directory === null)) return false;
+	}
+	if (v.accounts.length > 100 || !unique(v.accounts.map((x) => x.platform)) || v.accounts.some((x) => !platform(x.platform) || !safe(x.accountId))) return false;
+	for (const units of [
+		v.budget.perTaskUnits,
+		v.budget.perDayUnits,
+		v.budget.perMonthUnits
+	]) if (units !== null && !/^(0|[1-9][0-9]{0,38})$/.test(units)) return false;
+	if (v.budget.timeZone !== null) {
+		if (!safe(v.budget.timeZone, 128)) return false;
+		try {
+			new Intl.DateTimeFormat("en", { timeZone: v.budget.timeZone });
+		} catch {
+			return false;
+		}
+	}
+	if ((v.budget.perDayUnits !== null || v.budget.perMonthUnits !== null) && v.budget.timeZone === null) return false;
+	if (v.publication.platforms.length > 100 || !unique(v.publication.platforms) || v.publication.platforms.some((x) => !platform(x)) || v.publication.visibility.length > 100 || !unique(v.publication.visibility.map((x) => x.platform)) || v.publication.visibility.some((x) => !v.publication.platforms.includes(x.platform))) return false;
+	return v.roleRights.length <= 100 && unique(v.roleRights.map((x) => x.roleId)) && v.roleRights.every((x) => safe(x.roleId, 128) && revision(x.roleRevision));
+}
+/** Called only inside the existing store.update member lock after the engine's UI/owner checks. */
+function updateTaskDefaults(state, settings, expectedRevision) {
+	const previous = memberTaskDefaults(state);
+	if (!revision(expectedRevision) || previous.revision !== expectedRevision) fail$2("TASK_DEFAULTS_CONFLICT");
+	if (!validTaskDefaultsInput(settings)) fail$2("TASK_DEFAULTS_INVALID");
+	const { revision: oldRevision, revocationRevision, ...old } = previous;
+	if (canonicalJson(old) === canonicalJson(settings)) return previous;
+	if (revocationRevision >= Number.MAX_SAFE_INTEGER) fail$2("STORAGE_LIMIT");
+	state.taskDefaults = {
+		...structuredClone(settings),
+		revocationRevision: revocationRevision + 1,
+		revision: styleSha256({
+			previous: oldRevision,
+			settings,
+			revocationRevision: revocationRevision + 1
+		})
+	};
+	return structuredClone(state.taskDefaults);
+}
+function revokeTaskDefaults(state, expectedRevision) {
+	const current = memberTaskDefaults(state);
+	if (!revision(expectedRevision) || current.revision !== expectedRevision) fail$2("TASK_DEFAULTS_CONFLICT");
+	if (current.revocationRevision >= Number.MAX_SAFE_INTEGER) fail$2("STORAGE_LIMIT");
+	state.taskDefaults = {
+		...current,
+		enabled: false,
+		revocationRevision: current.revocationRevision + 1,
+		revision: styleSha256({
+			previous: current.revision,
+			revoked: true,
+			revocationRevision: current.revocationRevision + 1
+		})
+	};
+	return structuredClone(state.taskDefaults);
+}
 function initialState() {
 	const styles = createDefaultStyles();
 	return {
@@ -2133,7 +2312,13 @@ function validUnselectedFontTargets(value, styles) {
 function validateState(value) {
 	let field = "storage.state.envelope";
 	try {
-		if (!record(value) || value.schemaVersion !== 1 || !["defaultsRevision,draftBindings,drafts,schemaVersion,sources,styles,tasks", "defaultsRevision,draftBindings,draftGrants,drafts,schemaVersion,sources,styles,tasks"].includes(Object.keys(value).filter((key) => key !== "authorityRevision" && key !== "authorityGenerations" && key !== "costPolicy" && key !== "generationGovernance" && key !== "generationConcurrency" && key !== "unselectedFontTargets").sort().join(",")) || value.authorityRevision !== void 0 && !authorityRevision(value.authorityRevision) || value.authorityGenerations !== void 0 && (!map(value.authorityGenerations) || Object.entries(value.authorityGenerations).some(([key, stamp]) => !dependencyKey(key) || !authorityRevision(stamp) || stamp > Number(value.authorityRevision ?? 0))) || !revision(value.defaultsRevision) || !map(value.drafts) || !map(value.draftBindings) || !map(value.tasks) || !map(value.sources)) fail$2("STORAGE_INVALID");
+		if (!record(value) || value.schemaVersion !== 1 || !["defaultsRevision,draftBindings,drafts,schemaVersion,sources,styles,tasks", "defaultsRevision,draftBindings,draftGrants,drafts,schemaVersion,sources,styles,tasks"].includes(Object.keys(value).filter((key) => key !== "authorityRevision" && key !== "authorityGenerations" && key !== "costPolicy" && key !== "taskDefaults" && key !== "generationGovernance" && key !== "generationConcurrency" && key !== "unselectedFontTargets").sort().join(",")) || value.authorityRevision !== void 0 && !authorityRevision(value.authorityRevision) || value.authorityGenerations !== void 0 && (!map(value.authorityGenerations) || Object.entries(value.authorityGenerations).some(([key, stamp]) => !dependencyKey(key) || !authorityRevision(stamp) || stamp > Number(value.authorityRevision ?? 0))) || !revision(value.defaultsRevision) || !map(value.drafts) || !map(value.draftBindings) || !map(value.tasks) || !map(value.sources)) fail$2("STORAGE_INVALID");
+		field = "storage.state.taskDefaults";
+		if (value.taskDefaults !== void 0) {
+			if (!record(value.taskDefaults)) fail$2("STORAGE_INVALID");
+			const { revision: stamp, revocationRevision: epoch, ...settings } = value.taskDefaults;
+			if (!revision(stamp) || !authorityRevision(epoch) || !validTaskDefaultsInput(settings)) fail$2("STORAGE_INVALID");
+		}
 		field = "storage.state.costPolicy";
 		if (value.costPolicy !== void 0) {
 			if (!record(value.costPolicy)) fail$2("STORAGE_INVALID");
@@ -2219,6 +2404,7 @@ function draftAuthority(draft) {
 }
 function authorityProjection(state) {
 	return styleSha256({
+		taskDefaults: memberTaskDefaults(state),
 		generationConcurrency: memberGenerationConcurrency(state),
 		sources: state.sources,
 		draftBindings: state.draftBindings,
@@ -2233,13 +2419,13 @@ function dependencyKey(key) {
 			"__proto__",
 			"prototype",
 			"constructor"
-		].includes(part)) && (parts.length === 1 && parts[0] === "generationConcurrency" || parts.length === 2 && ["source", "draft"].includes(parts[0]) || parts.length === 3 && parts[0] === "draftGrant") && canonicalJson(parts) === key;
+		].includes(part)) && (parts.length === 1 && ["generationConcurrency", "taskDefaults"].includes(parts[0]) || parts.length === 2 && ["source", "draft"].includes(parts[0]) || parts.length === 3 && parts[0] === "draftGrant") && canonicalJson(parts) === key;
 	} catch {
 		return false;
 	}
 }
 function dependencyProjections(state) {
-	const values = new Map([[canonicalJson(["generationConcurrency"]), styleSha256(memberGenerationConcurrency(state))]]);
+	const values = new Map([[canonicalJson(["generationConcurrency"]), styleSha256(memberGenerationConcurrency(state))], [canonicalJson(["taskDefaults"]), styleSha256(memberTaskDefaults(state))]]);
 	for (const [id, source] of Object.entries(state.sources)) values.set(canonicalJson(["source", id]), styleSha256(source));
 	for (const [id, draft] of Object.entries(state.drafts)) values.set(canonicalJson(["draft", id]), styleSha256(draftAuthority(draft)));
 	for (const [sessionId, ids] of Object.entries(state.draftGrants ?? {})) for (const id of ids) values.set(canonicalJson([
@@ -2640,6 +2826,7 @@ var RequestValidationError = class extends Error {
 	expected;
 	hint;
 	code = "INVALID_REQUEST";
+	received_type;
 	constructor(field, expected, hint = "按 expected 修正该字段后，使用原操作标识重试。") {
 		super("请求参数不符合要求。");
 		this.field = field;
@@ -2647,8 +2834,22 @@ var RequestValidationError = class extends Error {
 		this.hint = hint;
 	}
 };
-function invalidField(field, expected) {
-	throw new RequestValidationError(field, expected);
+function receivedType(value) {
+	return value === void 0 ? "missing" : value === null ? "null" : Array.isArray(value) ? "array" : typeof value === "number" ? Number.isInteger(value) ? "integer" : "number" : [
+		"boolean",
+		"string",
+		"object"
+	].includes(typeof value) ? typeof value : void 0;
+}
+function requestValue(request, field) {
+	return field.replace(/^request\.?/, "").replace(/\[(\d+)\]/g, ".$1").split(".").filter(Boolean).reduce((v, k) => v !== null && typeof v === "object" ? v[k] : void 0, request);
+}
+function invalidField(field, expected, ...received) {
+	throw Object.assign(new RequestValidationError(field, expected), received.length ? { received_type: receivedType(received[0]) } : {});
+}
+/** Same 4096 Unicode-scalar/LF contract as the worker; no raw value is returned. */
+function validateContentText(value, field, nonempty = false) {
+	if (typeof value !== "string" || nonempty && !value.trim() || [...value].length > 4096 || /[\u0000-\u0009\u000b-\u001f\u007f\ud800-\udfff]/u.test(value)) invalidField(field, "最多 4096 个 Unicode 字符；只允许换行符 LF，不含其他控制字符或未配对代理字符", value);
 }
 const branches = [
 	...videoSettingsParameters.properties.request.oneOf,
@@ -2675,25 +2876,41 @@ function validationField(action, field) {
 	return "request";
 }
 function validateRequest(request, tool) {
-	if (tool && (!tool.args || typeof tool.args !== "object" || Array.isArray(tool.args) || Object.keys(tool.args).join() !== "request")) invalidField("request", "仅包含 request 对象的工具参数");
+	const reject = (field, expected) => invalidField(field, expected, requestValue(request, field));
+	if (tool && (!tool.args || typeof tool.args !== "object" || Array.isArray(tool.args) || Object.keys(tool.args).join() !== "request")) reject("request", "仅包含 request 对象的工具参数");
+	if (tool && [
+		"readTaskDefaults",
+		"saveTaskDefaults",
+		"revokeTaskDefaults"
+	].includes(request?.action)) throw Object.assign(/* @__PURE__ */ new Error("一次设置只能从设置页修改。"), { code: "TASK_DEFAULTS_UI_ONLY" });
 	const branch = branchFor(request?.action);
-	if (!branch) invalidField("request.action", requestActions.join(" | "));
-	if (tool && (tool.name === "video_settings_render" ? request.action !== "render" : request.action === "render")) invalidField("request.action", tool.name === "video_settings_render" ? "render" : "使用 video_settings_render 执行 render");
+	if (!branch) reject("request.action", requestActions.join(" | "));
+	if (tool && (tool.name === "video_settings_render" ? request.action !== "render" : request.action === "render")) reject("request.action", tool.name === "video_settings_render" ? "render" : "使用 video_settings_render 执行 render");
 	const violation = validateJsonSchemaValue(branch, request, "request")[0];
 	if (violation) {
 		const match = /"([^"]*)"/u.exec(violation);
-		invalidField(validationField(request.action, match?.[1] ?? "request"), (violation.startsWith("missing required property") ? "必填字段" : violation.includes("not a declared property") ? "只包含该 action 声明的字段" : violation.includes("oneOf branch") ? "恰好一种声明的结构，不能混用不同分支" : violation.slice((match?.index ?? -1) + (match?.[0].length ?? 0)).trim()) || "符合该 action 的参数结构");
+		const field = validationField(request.action, match?.[1] ?? "request");
+		if (request.action === "patchDraft" && field === "request.patch.color") {
+			const color = request.patch?.color;
+			if (color && typeof color === "object" && !Array.isArray(color) && (["auto", "custom"].includes(color.mode ?? "") || [
+				"brightness",
+				"contrast",
+				"saturation"
+			].some((key) => Object.hasOwn(color, key)))) throw Object.assign(/* @__PURE__ */ new Error("EDIT_COLOR_ORIGINAL_ONLY"), { code: "EDIT_COLOR_ORIGINAL_ONLY" });
+		}
+		reject(field, (violation.startsWith("missing required property") ? "必填字段" : violation.includes("not a declared property") ? "只包含该 action 声明的字段" : violation.includes("oneOf branch") ? "恰好一种声明的结构，不能混用不同分支" : violation.slice((match?.index ?? -1) + (match?.[0].length ?? 0)).trim()) || "符合该 action 的参数结构");
 	}
+	if (request.action === "saveTaskDefaults" && !validTaskDefaultsInput(request.settings)) reject("request.settings", "完整的一次设置；目录为规范绝对路径，金额为整数微元，账号和角色不可重复");
 	const r = request;
 	const text = (value, field, max = 512) => {
-		if (typeof value !== "string" || !value.trim() || value.length > max || /[\u0000-\u001f\u007f]/u.test(value)) invalidField(field, "非空字符串，最多 " + max + " 字符且不含控制字符");
+		if (typeof value !== "string" || !value.trim() || value.length > max || /[\u0000-\u001f\u007f]/u.test(value)) reject(field, "非空字符串，最多 " + max + " 字符且不含控制字符");
 	};
 	const positive = (value, field) => {
-		if (!Number.isSafeInteger(value) || value < 1) invalidField(field, "正的安全整数");
+		if (!Number.isSafeInteger(value) || value < 1) reject(field, "正的安全整数");
 	};
 	const file = (value, field) => {
-		if (typeof value.path !== "string" || !isAbsolute(value.path) || resolve(value.path) !== value.path || value.path.includes("\0")) invalidField(field + ".path", "规范的绝对文件路径");
-		if (typeof value.sha256 !== "string" || !/^[a-f0-9]{64}$/u.test(value.sha256)) invalidField(field + ".sha256", "实际文件的 64 位小写 SHA-256");
+		if (typeof value.path !== "string" || !isAbsolute(value.path) || resolve(value.path) !== value.path || value.path.includes("\0")) reject(field + ".path", "规范的绝对文件路径");
+		if (typeof value.sha256 !== "string" || !/^[a-f0-9]{64}$/u.test(value.sha256)) reject(field + ".sha256", "实际文件的 64 位小写 SHA-256");
 	};
 	if (r.ref) {
 		text(r.ref.draftId, "request.ref.draftId");
@@ -2720,45 +2937,45 @@ function validateRequest(request, tool) {
 	if (r.redoOfVersion !== void 0) positive(r.redoOfVersion, "request.redoOfVersion");
 	if (r.outputDirectory !== void 0) {
 		text(r.outputDirectory, "request.outputDirectory");
-		if (!isAbsolute(r.outputDirectory) || resolve(r.outputDirectory) !== r.outputDirectory) invalidField("request.outputDirectory", "规范的绝对目录路径");
+		if (!isAbsolute(r.outputDirectory) || resolve(r.outputDirectory) !== r.outputDirectory) reject("request.outputDirectory", "规范的绝对目录路径");
 	}
 	const targets = r.targets ?? (r.target ? [r.target] : []);
-	if (r.targets && (r.targets.length < 1 || r.targets.length > 10)) invalidField("request.targets", "1 至 10 个目标");
+	if (r.targets && (r.targets.length < 1 || r.targets.length > 10)) reject("request.targets", "1 至 10 个目标");
 	targets.forEach((target, index) => {
 		try {
 			validateTarget(target);
 		} catch {
-			invalidField(r.targets ? "request.targets[" + index + "]" : "request.target", "有效的字幕比例、剪辑、生成或平台封面目标");
+			reject(r.targets ? "request.targets[" + index + "]" : "request.target", "有效的字幕比例、剪辑、生成或平台封面目标");
 		}
 	});
-	if (r.action === "render" && targets.filter((target) => target.kind === "subtitle").length > 1) invalidField("request.targets", "一次制作最多一个字幕比例");
-	if (r.action === "render" && targets.some((target) => target.kind === "generation")) invalidField("request.targets", "本地字幕、剪辑或封面；生成方案使用 inspectPlan");
+	if (r.action === "render" && targets.filter((target) => target.kind === "subtitle").length > 1) reject("request.targets", "一次制作最多一个字幕比例");
+	if (r.action === "render" && targets.some((target) => target.kind === "generation")) reject("request.targets", "本地字幕、剪辑或封面；生成方案使用 inspectPlan");
 	if (r.source) {
 		if ("path" in r.source) file(r.source, "request.source");
 		else if ("sourceId" in r.source) text(r.source.sourceId, "request.source.sourceId");
 		else text(r.source.sampleId, "request.source.sampleId");
-		if (r.source.frameSeconds !== void 0 && (!Number.isFinite(r.source.frameSeconds) || r.source.frameSeconds < 0)) invalidField("request.source.frameSeconds", "大于或等于 0 的有限秒数");
+		if (r.source.frameSeconds !== void 0 && (!Number.isFinite(r.source.frameSeconds) || r.source.frameSeconds < 0)) reject("request.source.frameSeconds", "大于或等于 0 的有限秒数");
 	}
-	if (r.sourceTracks && (!Object.keys(r.sourceTracks).length || Object.values(r.sourceTracks).some((value) => !Number.isSafeInteger(value) || value < 1 || value > 1024))) invalidField("request.sourceTracks", "video/audio为从1开始的轨道序号");
+	if (r.sourceTracks && (!Object.keys(r.sourceTracks).length || Object.values(r.sourceTracks).some((value) => !Number.isSafeInteger(value) || value < 1 || value > 1024))) reject("request.sourceTracks", "video 或 audio 为从1开始的轨道序号");
 	if (r.sourcePlan) {
 		let previous = 0;
 		for (const [index, clip] of r.sourcePlan.clips.entries()) {
 			file(clip.source, "request.sourcePlan.clips[" + index + "].source");
-			if (!Number.isFinite(clip.startSeconds) || !Number.isFinite(clip.endSeconds) || clip.startSeconds < 0 || clip.endSeconds <= clip.startSeconds) invalidField("request.sourcePlan.clips[" + index + "]", "0 <= startSeconds < endSeconds");
+			if (!Number.isFinite(clip.startSeconds) || !Number.isFinite(clip.endSeconds) || clip.startSeconds < 0 || clip.endSeconds <= clip.startSeconds) reject("request.sourcePlan.clips[" + index + "]", "0 <= startSeconds < endSeconds");
 			if (r.sourcePlan.mode === "broll") {
-				if (!Number.isFinite(clip.atSeconds) || clip.atSeconds < previous) invalidField("request.sourcePlan.clips[" + index + "].atSeconds", "按主素材时间顺序且不重叠的插入位置");
+				if (!Number.isFinite(clip.atSeconds) || clip.atSeconds < previous) reject("request.sourcePlan.clips[" + index + "].atSeconds", "按主素材时间顺序且不重叠的插入位置");
 				previous = clip.atSeconds + clip.endSeconds - clip.startSeconds;
-			} else if (clip.atSeconds !== void 0) invalidField("request.sourcePlan.clips[" + index + "].atSeconds", "仅 B-roll 使用 atSeconds");
-			if (clip.sourceTracks && (!Object.keys(clip.sourceTracks).length || Object.values(clip.sourceTracks).some((v) => !Number.isSafeInteger(v) || v < 1 || v > 1024))) invalidField("request.sourcePlan.clips[" + index + "].sourceTracks", "video/audio为从1开始的轨道序号");
+			} else if (clip.atSeconds !== void 0) reject("request.sourcePlan.clips[" + index + "].atSeconds", "仅 B-roll 使用 atSeconds");
+			if (clip.sourceTracks && (!Object.keys(clip.sourceTracks).length || Object.values(clip.sourceTracks).some((v) => !Number.isSafeInteger(v) || v < 1 || v > 1024))) reject("request.sourcePlan.clips[" + index + "].sourceTracks", "video 或 audio 为从1开始的轨道序号");
 		}
 	}
-	if (r.clip && (!Number.isFinite(r.clip.startSeconds) || !Number.isFinite(r.clip.endSeconds) || r.clip.startSeconds < 0 || r.clip.endSeconds <= r.clip.startSeconds)) invalidField("request.clip", "0 <= startSeconds < endSeconds，均为有限秒数且范围位于实际素材内");
+	if (r.clip && (!Number.isFinite(r.clip.startSeconds) || !Number.isFinite(r.clip.endSeconds) || r.clip.startSeconds < 0 || r.clip.endSeconds <= r.clip.startSeconds)) reject("request.clip", "0 <= startSeconds < endSeconds，均为有限秒数且范围位于实际素材内");
 	if (r.content) {
 		for (const key of [
 			"title",
 			"subtitle",
 			"subtitleText"
-		]) if (r.content[key] !== void 0 && r.content[key].length > 1e4) invalidField("request.content." + key, "最多 10000 字符");
+		]) if (r.content[key] !== void 0) validateContentText(r.content[key], "request.content." + key);
 		if (r.content.wav) file(r.content.wav, "request.content.wav");
 		if (r.content.transcriptRefs) r.content.transcriptRefs.forEach((ref, i) => file(ref, "request.content.transcriptRefs[" + i + "]"));
 	}
@@ -2846,6 +3063,36 @@ function ingestContext(error, code) {
 		...Object.keys(diagnostics).length ? { diagnostics } : {}
 	};
 }
+function safeValidationContext(error) {
+	const e = error;
+	const out = {};
+	if (e?.execution?.state === "UNKNOWN" || e?.execution?.state === "NOT_STARTED") out.execution = { state: e.execution.state };
+	if (e?.execution?.state === "UNKNOWN") {
+		out.retryable = false;
+		out.hint = "原请求执行结果未知；保留原任务和参数，只读核对原操作，不重新提交。";
+	}
+	if (typeof e?.operationId === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$/.test(e.operationId)) out.operationId = e.operationId;
+	if (![
+		"INVALID_REQUEST",
+		"INVALID_INPUT",
+		"INVALID_ARGS",
+		"INPUT_INVALID"
+	].includes(e?.code ?? "")) return out;
+	if (typeof e?.field === "string" && e.field.length <= 200 && /^[A-Za-z][A-Za-z0-9_]*(?:(?:\.[A-Za-z][A-Za-z0-9_]*)|(?:\[[0-9]{1,6}\]))*$/.test(e.field)) out.field = e.field;
+	if (typeof e?.expected === "string" && e.expected.length > 0 && e.expected.length <= 400 && !/[\u0000-\u001f\u007f/\\]/u.test(e.expected)) out.expected = e.expected;
+	if ([
+		"missing",
+		"null",
+		"boolean",
+		"integer",
+		"number",
+		"string",
+		"array",
+		"object"
+	].includes(e?.received_type ?? "")) out.received_type = e.received_type;
+	if (typeof e?.stage === "string" && /^[A-Za-z][A-Za-z0-9_.-]{0,79}$/.test(e.stage)) out.stage = e.stage;
+	return out;
+}
 function safeError(error, allowValidation = false) {
 	if (allowValidation && error instanceof RequestValidationError) return {
 		code: error.code,
@@ -2853,9 +3100,10 @@ function safeError(error, allowValidation = false) {
 		field: error.field,
 		expected: error.expected,
 		hint: error.hint,
-		retryable: true
+		retryable: true,
+		...safeValidationContext(error)
 	};
-	if (error instanceof VideoSettingsStoreError && error.field && /^storage\.(?:read\.(?:metadata|changed|io)|state\.(?:envelope|costPolicy|generationConcurrency|generationGovernance|styles|drafts|draftBindings|draftGrants|tasks|sources)|decode|serialize)$/.test(error.field)) return {
+	if (error instanceof VideoSettingsStoreError && error.field && /^storage\.(?:read\.(?:metadata|changed|io)|state\.(?:envelope|taskDefaults|costPolicy|generationConcurrency|generationGovernance|styles|drafts|draftBindings|draftGrants|tasks|sources)|decode|serialize)$/.test(error.field)) return {
 		code: error.code,
 		message: "当前任务的本地记录未通过校验，已保留原记录。",
 		field: error.field,
@@ -2864,6 +3112,43 @@ function safeError(error, allowValidation = false) {
 	};
 	const value = error instanceof Error && "code" in error ? error.code : null;
 	const code = typeof value === "string" && /^[A-Z][A-Z0-9_]{0,99}$/u.test(value) ? value : "VIDEO_SETTINGS_FAILED";
+	if (code === "EDIT_INGEST_CLOCK_INVALID") {
+		const e = error;
+		const g = e.diagnostics?.geometryFacts;
+		const reasons = {
+			dimensions: "画面宽高",
+			sample_aspect_ratio: "像素比例",
+			display_aspect_ratio: "显示比例",
+			matrix_count: "旋转矩阵数量",
+			matrix_format: "旋转矩阵格式",
+			matrix_rotation: "旋转角度与矩阵一致性"
+		};
+		if ((e.field === "video.geometry" || e.diagnostics?.failureField === "video.geometry") && g && typeof g.reason === "string" && Object.hasOwn(reasons, g.reason)) {
+			const facts = [];
+			for (const key of [
+				"width",
+				"height",
+				"matrixCount",
+				"rotation"
+			]) {
+				const v = g[key];
+				facts.push(key + "=" + (typeof v === "number" && Number.isSafeInteger(v) && Math.abs(v) <= 2147483647 ? v : "未知"));
+			}
+			for (const key of ["sar", "dar"]) {
+				const v = g[key];
+				facts.push(key + "=" + (typeof v === "string" && /^[0-9]{1,10}:[0-9]{1,10}$/.test(v) ? v : "未知"));
+			}
+			return {
+				code,
+				field: "video.geometry",
+				message: "素材画面几何校验未通过：" + reasons[g.reason] + "；实际 " + facts.join("，") + "。",
+				expected: "有效画面宽高、正像素比例或相符显示比例、最多一个且角度一致的正交旋转矩阵",
+				...ingestContext(error, code),
+				retryable: false,
+				hint: "保留原素材和原操作；按上述实际值核查，未通过校验前不重编码或重试。"
+			};
+		}
+	}
 	if (code === "FONT_MISSING_GLYPHS") {
 		const details = error.details;
 		const points = Array.isArray(details?.missingCodepoints) ? details.missingCodepoints.filter((p) => typeof p === "string" && /^U\+[0-9A-F]{4,6}$/.test(p)).slice(0, 16) : [];
@@ -2877,6 +3162,45 @@ function safeError(error, allowValidation = false) {
 			expected: available ? field + "=" + choice.fontId : "选择包含缺失字形的本地字体",
 			hint: "保留原文和失败记录；明确选择替代字体后再生成新版，不静默丢字或重放原失败操作。",
 			retryable: false
+		};
+	}
+	const coverFailures = {
+		COVER_TITLE_REQUIRED: [
+			"content.title",
+			"基于本片内容的非空主标题",
+			"封面缺少主标题，原视频已保留。"
+		],
+		COVER_SUBTITLE_REQUIRED: [
+			"content.subtitle",
+			"已启用副标题时提供非空文字",
+			"封面副标题已启用，但没有文字，原视频已保留。"
+		],
+		COVER_FRAME_REQUIRED: [
+			"source.frameSeconds",
+			"当前素材内明确选帧：普通制作按原素材，拼接按组合源，纯封面修订按已有成片",
+			"封面尚未选择画面，原视频已保留。"
+		],
+		COVER_TEXT_QUALITY_FAILED: [
+			"content",
+			"文字完整位于封面可用区域",
+			"封面文字布局未通过检查，原视频及失败记录已保留。"
+		],
+		COVER_VERSION_BINDING_INVALID: [
+			"workId",
+			"同一作品中已完成的原视频版本",
+			"封面修订无法确认原视频版本，未重新剪辑。"
+		]
+	};
+	if (coverFailures[code]) {
+		const [field, expected, message] = coverFailures[code];
+		return {
+			code,
+			field,
+			expected,
+			message,
+			retryable: false,
+			hint: "核对原版本及缺失字段，再明确提交修订；不重做原视频。",
+			...safeValidationContext(error)
 		};
 	}
 	const details = safeMediaErrorDetails(error, code);
@@ -2895,11 +3219,35 @@ function safeError(error, allowValidation = false) {
 		...mediaExpectations[code],
 		...ingestContext(error, code),
 		retryable: false,
-		hint: /UNKNOWN|RESERVED|IN_PROGRESS/u.test(code) ? "先查询原操作状态；不要更换操作标识或自动重试。" : "核对当前任务和素材；保留原操作标识及错误记录。"
+		hint: /UNKNOWN|RESERVED|IN_PROGRESS/u.test(code) ? "先查询原操作状态；不要更换操作标识或自动重试。" : "核对当前任务和素材；保留原操作标识及错误记录。",
+		...safeValidationContext(error)
 	};
 }
 function safeMediaErrorDetails(error, code) {
 	const details = error?.details;
+	if ([
+		"EDIT_WORD_CROSSES_CUT",
+		"SELECTION_CROSSES_WORD",
+		"CLIP_EDGE_CROSSES_WORD"
+	].includes(code) && details && typeof details === "object" && !Array.isArray(details)) {
+		const out = {};
+		const seconds = (n) => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= Number.MAX_SAFE_INTEGER;
+		if (["editing", "selection"].includes(String(details.stage))) out.stage = String(details.stage);
+		if (typeof details.conflictWordIndex === "number" && Number.isSafeInteger(details.conflictWordIndex) && details.conflictWordIndex >= 0 && details.conflictWordIndex < 2e4) out.conflictWordIndex = details.conflictWordIndex;
+		for (const key of ["wordStart", "wordEnd"]) if (seconds(details[key])) out[key] = details[key];
+		if (typeof details.speed === "number" && Number.isFinite(details.speed) && details.speed >= .25 && details.speed <= 4) out.speed = details.speed;
+		if (typeof details.frameRate === "string" && /^[1-9][0-9]{0,9}(?:\/[1-9][0-9]{0,9})?$/.test(details.frameRate)) out.frameRate = details.frameRate;
+		if (details.coordinateSystem === "SOURCE_WAV_ABSOLUTE_SECONDS") out.coordinateSystem = details.coordinateSystem;
+		for (const key of ["sourceSha256", "wavSha256"]) if (typeof details[key] === "string" && /^[a-f0-9]{64}$/.test(details[key])) out[key] = details[key];
+		if (Array.isArray(details.requestedRanges) && details.requestedRanges.length <= 4 && details.requestedRanges.every((r) => r && seconds(r.startSeconds) && seconds(r.endSeconds) && r.endSeconds > r.startSeconds)) out.requestedRanges = details.requestedRanges.map((r) => ({
+			startSeconds: r.startSeconds,
+			endSeconds: r.endSeconds
+		}));
+		if (Array.isArray(details.alignedRanges) && details.alignedRanges.length <= 4 && details.alignedRanges.every((r) => Array.isArray(r) && r.length === 2 && seconds(r[0]) && seconds(r[1]) && r[1] > r[0])) out.alignedRanges = details.alignedRanges.map((r) => [r[0], r[1]]);
+		if (typeof details.rangesTruncated === "boolean") out.rangesTruncated = details.rangesTruncated;
+		if (details.automaticSnap === "NOT_APPLIED") out.automaticSnap = details.automaticSnap;
+		return Object.keys(out).length ? out : void 0;
+	}
 	if (code === "EDIT_DISK_SPACE_LOW" && typeof details?.requiredBytes === "number" && Number.isSafeInteger(details.requiredBytes) && details.requiredBytes >= 0 && typeof details.availableBytes === "number" && Number.isSafeInteger(details.availableBytes) && details.availableBytes >= 0) return {
 		requiredBytes: details.requiredBytes,
 		availableBytes: details.availableBytes
@@ -2926,6 +3274,16 @@ const mediaExpectations = {
 const errorMessages = {
 	GENERATION_CONCURRENCY_CONFLICT: "并发设置已变化，请重新读取后保存。",
 	GENERATION_CONCURRENCY_UI_ONLY: "请在设置中修改生成并发数。",
+	TASK_DEFAULTS_INVALID: "一次设置不完整或格式不符。",
+	TASK_DEFAULTS_CONFLICT: "一次设置已被更新。",
+	TASK_DEFAULTS_UI_ONLY: "此操作需要在设置页完成。",
+	TASK_DEFAULTS_CHANGED: "一次设置在任务期间发生变化。",
+	TASK_DEFAULTS_REVOKED: "一次设置的执行许可已撤销。",
+	TASK_EXECUTION_SOURCE_REQUIRED: "缺少可核验的当前用户任务。",
+	TASK_EXECUTION_UNTRUSTED: "任务执行设置与当前用户不一致。",
+	TASK_DEPENDENCY_FAILED: "前一步未完成，此项暂未执行。",
+	TASK_STOPPED: "任务已收到停止请求。",
+	PLATFORM_UNAVAILABLE: "所选平台当前不可用。",
 	COST_POLICY_CONFLICT: "费用偏好已变化，请重新读取后保存。",
 	COST_POLICY_UI_ONLY: "请在设置中修改费用偏好。",
 	EDIT_HDR_SOURCE_UNSUPPORTED: "该视频为 HDR 格式，请在相机中关闭 HDR 后重新拍摄，或导出 SDR 版本",
@@ -2950,6 +3308,7 @@ const errorMessages = {
 	SOURCE_COPY_AUDIO_TAIL_ADJUSTMENT_UNSUPPORTED: "原音轨需要补齐尾部采样，不能作为精确原音频无损截取交付。",
 	SOURCE_COPY_DECODED_PIXELS_MISMATCH: "无损片段解码画面与原片不一致，已拒绝交付。",
 	SOURCE_COPY_PACKET_IDENTITY_MISMATCH: "无损片段编码数据与原片不一致，已拒绝交付。",
+	CLIP_EDGE_CROSSES_WORD: "截取边界落在字幕词内，请按完整词句调整切点。",
 	EDIT_WORD_CROSSES_CUT: "选段边界截断了字幕词句，请把切点移到完整词句之间后继续。",
 	EDIT_SOURCE_TRACK_UNAVAILABLE: "所选轨道不存在，请按素材中视频轨或音轨从1开始的顺序选择。",
 	EDIT_DISK_SPACE_LOW: "可用磁盘空间不足，请释放空间或选择其他输出目录。",
@@ -3046,7 +3405,7 @@ const fields = (value, keys) => {
 };
 const text = (value, max) => typeof value === "string" && value.trim().length > 0 && value.length <= max && !/[\u0000-\u001f\u007f]/u.test(value);
 /** Review changes text only. Original ASR words, boundaries and uncertainty remain evidence. */
-function compileDialoguePlan(plan, context, words) {
+function compileDialoguePlan(plan, context, words, ranges) {
 	fields(plan, [
 		"task",
 		"operationId",
@@ -3054,17 +3413,33 @@ function compileDialoguePlan(plan, context, words) {
 		"wavSha256",
 		"coordinateSystem",
 		"corrections",
-		"sentences"
+		"sentences",
+		...plan && Object.hasOwn(plan, "coverage") ? ["coverage"] : []
 	]);
 	fields(plan.task, ["sessionId", "taskId"]);
 	if (plan.task.sessionId !== context.task.sessionId || plan.task.taskId !== context.task.taskId || plan.operationId !== context.operationId || plan.sourceSha256 !== context.sourceSha256 || plan.wavSha256 !== context.wavSha256 || plan.coordinateSystem !== "SOURCE_WAV_ABSOLUTE_SECONDS" || !Array.isArray(plan.corrections) || plan.corrections.length > 1e3 || !Array.isArray(plan.sentences) || !plan.sentences.length || plan.sentences.length > 2e4) reject();
+	const coverage = plan.coverage === void 0 ? "all-words" : plan.coverage;
+	if (!["all-words", "selected-ranges"].includes(coverage)) reject();
+	let expected = words.map((_, index) => index);
+	if (coverage === "selected-ranges") {
+		if (!Array.isArray(ranges) || !ranges.length || ranges.length > 1e3) reject();
+		let end = 0;
+		for (const range of ranges) {
+			fields(range, ["startSeconds", "endSeconds"]);
+			if (!Number.isFinite(range.startSeconds) || !Number.isFinite(range.endSeconds) || range.startSeconds < end || range.endSeconds <= range.startSeconds || words.some((w) => [range.startSeconds, range.endSeconds].some((edge) => w.startSeconds < edge && edge < w.endSeconds))) reject();
+			end = range.endSeconds;
+		}
+		expected = expected.filter((index) => ranges.some((r) => r.startSeconds <= words[index].startSeconds && words[index].endSeconds <= r.endSeconds));
+	}
+	if (!expected.length) reject();
 	let next = 0;
 	for (const sentence of plan.sentences) {
 		fields(sentence, ["firstWordIndex", "lastWordIndex"]);
-		if (!Number.isSafeInteger(sentence.firstWordIndex) || !Number.isSafeInteger(sentence.lastWordIndex) || sentence.firstWordIndex !== next || sentence.lastWordIndex < next || sentence.lastWordIndex >= words.length) reject();
-		next = sentence.lastWordIndex + 1;
+		if (!Number.isSafeInteger(sentence.firstWordIndex) || !Number.isSafeInteger(sentence.lastWordIndex) || sentence.firstWordIndex < 0 || sentence.lastWordIndex < sentence.firstWordIndex || sentence.lastWordIndex >= words.length) reject();
+		for (let index = sentence.firstWordIndex; index <= sentence.lastWordIndex; index++) if (expected[next++] !== index) reject();
 	}
-	if (next !== words.length) reject();
+	if (next !== expected.length) reject();
+	const allowed = new Set(expected);
 	const replacements = [], seen = /* @__PURE__ */ new Set();
 	for (const change of plan.corrections) {
 		fields(change, [
@@ -3075,7 +3450,7 @@ function compileDialoguePlan(plan, context, words) {
 		]);
 		fields(change.evidence, ["kind", "note"]);
 		const index = change.wordIndex;
-		if (!Number.isSafeInteger(index) || index < 0 || index >= words.length || seen.has(index) || change.originalText !== words[index].text || !text(change.text, 120) || !text(change.evidence.note, 1024) || ![
+		if (!Number.isSafeInteger(index) || !allowed.has(index) || seen.has(index) || change.originalText !== words[index].text || !text(change.text, 120) || !text(change.evidence.note, 1024) || ![
 			"AUDIO_REVIEW",
 			"USER_CONFIRMED",
 			"CONTEXT_ONLY"
@@ -4464,6 +4839,35 @@ const technicalWarningMessages = {
 	CLIPPED_PCM_SAMPLES: "解码音频出现满幅采样，请检查削波失真。",
 	LOUDNESS_TARGET_MISSED: "成片响度或真峰值未达到设定目标，请检查声音。"
 };
+function validateCoverIntent(content, source, styles, targets) {
+	const covers = targets.filter((target) => target.kind === "cover");
+	if (!covers.length) return;
+	if (typeof content.title !== "string" || !content.title.trim() || ["视频", "新作品"].includes(content.title.trim())) fail("COVER_TITLE_REQUIRED");
+	if (covers.some((target) => getStyle(styles, target).subtitle.enabled) && (typeof content.subtitle !== "string" || !content.subtitle.trim())) fail("COVER_SUBTITLE_REQUIRED");
+	if (source.kind === "video" && !finiteRange(source.frameSeconds, 0, Number.MAX_SAFE_INTEGER)) fail("COVER_FRAME_REQUIRED");
+}
+function verifyCoverMeasurement(row, input, target) {
+	const style = getStyle(input.snapshot.styles, target);
+	if (canonicalJson(row.canvas) !== canonicalJson(style.canvas) || !Array.isArray(row.text)) fail("INVALID_RENDER_FACTS");
+	const { width, height } = style.canvas;
+	const roles = ["title", ...style.subtitle.enabled ? ["subtitle"] : []];
+	if (row.text.some((record) => !object(record) || !roles.includes(String(record.role)))) fail("INVALID_RENDER_FACTS");
+	for (const role of roles) {
+		const spec = role === "title" ? style.title : style.subtitle;
+		const records = row.text.filter((record) => object(record) && record.role === role);
+		const text = role === "title" ? input.content.title : input.content.subtitle;
+		const font = input.snapshot.fonts.find((font) => font.fontId === spec.fontId);
+		if (!font || !records.length || records.length > spec.maxLines || typeof text !== "string" || !text.trim() || records.map((record) => record.text).join("") !== text.replaceAll("\n", "")) fail("INVALID_RENDER_FACTS");
+		for (const [index, record] of records.entries()) {
+			const box = record.visibleBbox;
+			if (record.lineIndex !== index || record.fontId !== spec.fontId || record.fontFamily !== font.family || record.fontStyle !== font.style || record.requestedFontSize !== spec.fontSizePx || record.sizeMode !== spec.sizeMode || !Number.isSafeInteger(record.fontSize) || !finiteRange(record.fontSize, 1, 4096) || spec.sizeMode === "manual" && (style.overflow === "fit-font" ? record.fontSize > Math.round(spec.fontSizePx) : record.fontSize !== Math.round(spec.fontSizePx)) || record.fontSize !== records[0].fontSize || record.requestedOutlineWidth !== (spec.stroke.enabled ? spec.stroke.widthPx : 0) || record.outlineRadius !== Math.round(spec.stroke.enabled ? spec.stroke.widthPx : 0) || typeof record.text !== "string") fail("INVALID_RENDER_FACTS");
+			if (box === null && !record.text.trim()) continue;
+			if (!Array.isArray(box) || box.length !== 4 || !box.every((value) => typeof value === "number" && Number.isFinite(value))) fail("INVALID_RENDER_FACTS");
+			const [left, top, right, bottom] = box;
+			if (left < width * style.safeInset || top < height * style.safeInset || right > width * (1 - style.safeInset) || bottom > height * (1 - style.safeInset) || left >= right || top >= bottom || right - left > width * Math.min(style.textMaxWidth, 1 - 2 * style.safeInset)) fail("COVER_TEXT_QUALITY_FAILED");
+		}
+	}
+}
 /** Keep only named measurements attached to an actual verified result artifact. */
 function renderFacts(result, input, artifacts, requestDigest, asr) {
 	const measurements = {}, warnings = [];
@@ -5035,6 +5439,7 @@ var VideoSettingsEngine = class {
 			"task",
 			"operationId",
 			"topic",
+			"cover",
 			"basePromptPath",
 			"dialoguePath",
 			"rightsPath"
@@ -5133,6 +5538,7 @@ var VideoSettingsEngine = class {
 			"task",
 			"operationId",
 			"topic",
+			"cover",
 			"basePromptPath",
 			"dialoguePath",
 			"rightsPath"
@@ -5144,6 +5550,15 @@ var VideoSettingsEngine = class {
 		]);
 		checkTask(input.task);
 		if (!caller || !safeText(caller.sessionId) || caller.sessionId !== input.task.sessionId || !safeText(input.operationId) || !safeText(input.topic) || typeof control.readHuman !== "function") fail("INVALID_REQUEST");
+		if (input.cover !== void 0) {
+			exact(input.cover, [
+				"title",
+				"subtitle",
+				"frameSeconds"
+			]);
+			for (const key of ["title", "subtitle"]) if (input.cover[key] !== void 0) validateContentText(input.cover[key], "cover." + key, true);
+			if (input.cover.frameSeconds !== void 0 && (!Number.isFinite(input.cover.frameSeconds) || input.cover.frameSeconds < 0)) invalidField("cover.frameSeconds", "大于或等于0的有限秒数");
+		}
 		const id = this.identity(true), session = this.owned(id, caller.sessionId);
 		const rightsRoot = control.rightsRoot ?? session.cwd;
 		if (!safeText(rightsRoot) || !isAbsolute(rightsRoot) || resolve(rightsRoot) !== rightsRoot) fail("SOURCE_NOT_AUTHORIZED");
@@ -5214,6 +5629,7 @@ var VideoSettingsEngine = class {
 		const intent = {
 			task: input.task,
 			topic: input.topic,
+			...input.cover === void 0 ? {} : { cover: clone(input.cover) },
 			draft: draftSource,
 			files,
 			sources: sourcePins,
@@ -5356,8 +5772,25 @@ var VideoSettingsEngine = class {
 		if (request.ownerEpoch !== id.ownerEpoch) fail("MEMBER_CHANGED");
 		if (!this.bindings.reserveExecution || !this.bindings.ingestExecution || !safeText(request.operationId)) fail("EXECUTION_BINDING_UNAVAILABLE");
 		if (bound.reservation.workId !== request.workId || bound.reservation.version !== request.version) fail("EXECUTION_BINDING_UNAVAILABLE");
-		const { task, input, source, content, sourceBinding, ingest, composition, access, retainInputs, proofread, revisionPlan } = await this.readWork(bound, id, caller, control, signal, request.action === "reviseSubtitle");
+		const coverRevision = request.action === "repair" ? request.coverRevision : void 0;
+		if (coverRevision !== void 0) {
+			exact(coverRevision, [
+				"title",
+				"subtitle",
+				"frameSeconds"
+			]);
+			if (request.action !== "repair" || request.draftRefs?.length || request.targets?.some((target) => target.kind !== "cover")) fail("INVALID_REQUEST");
+			for (const key of ["title", "subtitle"]) if (coverRevision[key] !== void 0) validateContentText(coverRevision[key], "request.coverRevision." + key, true);
+			if (coverRevision.frameSeconds !== void 0 && (!Number.isFinite(coverRevision.frameSeconds) || coverRevision.frameSeconds < 0)) fail("INVALID_REQUEST");
+		}
+		if (coverRevision !== void 0 && !bound.receipt && request.action === "repair") return this.repairGeneratedCover(request, bound, id, caller, control, signal);
+		const { task, input, source, content, sourceBinding, ingest, composition, access, retainInputs, proofread, revisionPlan } = await this.readWork(bound, id, caller, control, signal, request.action === "reviseSubtitle", false, coverRevision !== void 0, coverRevision?.frameSeconds);
 		let targets = request.action === "repair" ? request.targets ?? input.snapshot.targets : revisionPlan ? input.snapshot.targets : input.snapshot.targets.filter((target) => target.kind !== "editing");
+		if (coverRevision !== void 0) {
+			targets = targets.filter((target) => target.kind === "cover");
+			for (const key of ["title", "subtitle"]) if (coverRevision[key] !== void 0) content[key] = coverRevision[key];
+			if (coverRevision.frameSeconds !== void 0) source.frameSeconds = coverRevision.frameSeconds;
+		}
 		let subtitleRevision = revisionPlan && input.subtitleRevision ? clone(input.subtitleRevision) : void 0;
 		if (request.action === "reviseSubtitle") {
 			if (!proofread || !Array.isArray(request.replacements) || !request.replacements.length || request.replacements.length > 1e3) fail("INVALID_REQUEST");
@@ -5426,7 +5859,8 @@ var VideoSettingsEngine = class {
 			...request.outputDirectory === void 0 ? {} : { outputDirectory: request.outputDirectory },
 			...request.action === "reviseSubtitle" ? { replacements: clone(request.replacements) } : {
 				...Object.hasOwn(request, "draftRefs") ? { draftRefs: clone(request.draftRefs) } : {},
-				...Object.hasOwn(request, "targets") ? { targets: clone(request.targets) } : {}
+				...Object.hasOwn(request, "targets") ? { targets: clone(request.targets) } : {},
+				...coverRevision === void 0 ? {} : { coverRevision: clone(coverRevision) }
 			}
 		};
 		const payload = await this.render({
@@ -5451,11 +5885,11 @@ var VideoSettingsEngine = class {
 			...composition ? { composition } : {},
 			...sourceBinding ? { sourceBinding } : {},
 			content,
-			...input.clip ? { clip: clone(input.clip) } : {},
-			editing: revisionPlan ? request.action === "reviseSubtitle" || !request.draftRefs?.length ? revisionPlan.editing : void 0 : subtitleRevision ? null : void 0,
+			...coverRevision === void 0 && input.clip ? { clip: clone(input.clip) } : {},
+			editing: coverRevision !== void 0 ? null : revisionPlan ? request.action === "reviseSubtitle" || !request.draftRefs?.length ? revisionPlan.editing : void 0 : subtitleRevision ? null : void 0,
 			...subtitleRevision ? { subtitleRevision } : {},
 			...dialoguePlan ? { dialoguePlan } : {},
-			...bound.receipt?.facts?.asr ? { asr: clone(bound.receipt.facts.asr) } : {},
+			...coverRevision === void 0 && bound.receipt?.facts?.asr ? { asr: clone(bound.receipt.facts.asr) } : {},
 			workActionRequest,
 			assertCurrent: access,
 			retainInputs
@@ -5472,7 +5906,7 @@ var VideoSettingsEngine = class {
 				sessionId: bound.task.sessionId,
 				session: control.readSourceSession
 			};
-			const work = await this.readWork(bound, id, caller, control, signal, true);
+			const work = await this.readWork(bound, id, caller, control, signal, true, true);
 			await work.access();
 			return work.proofread;
 		})();
@@ -5508,7 +5942,85 @@ var VideoSettingsEngine = class {
 		operation.finally(() => this.operations.delete(operation)).catch(() => {});
 		return operation;
 	}
-	async readWork(bound, id, caller, control, signal, cleanMaster) {
+	/** A delivered provider video needs no render receipt or original ASR to receive its first cover. */
+	async repairGeneratedCover(request, bound, id, caller, control, signal) {
+		const task = clone(bound.task), changes = request.coverRevision;
+		checkTask(task);
+		const prior = bound.snapshot;
+		const videos = bound.artifacts.filter((item) => item.kind === "video");
+		if (bound.reservation.status !== "COMPLETED" || videos.length !== 1 || !prior || typeof prior.topic !== "string") fail("VIDEO_NOT_READY");
+		const video = videos[0], frameSeconds = changes.frameSeconds ?? prior.cover?.frameSeconds;
+		const source = {
+			path: resolve(bound.cwd, video.path),
+			sha256: video.sha256,
+			kind: "video",
+			...frameSeconds === void 0 ? {} : { frameSeconds }
+		};
+		const content = {
+			title: changes.title ?? prior.cover?.title ?? prior.topic,
+			...(changes.subtitle ?? prior.cover?.subtitle) === void 0 ? {} : { subtitle: changes.subtitle ?? prior.cover.subtitle }
+		};
+		const access = async (verifyBytes = true) => {
+			id.check();
+			signal.throwIfAborted();
+			await control.assertCurrent();
+			id.check();
+			signal.throwIfAborted();
+			if (this.owned(id, task.sessionId).cwd !== bound.cwd || caller && this.owned(id, caller.sessionId).cwd !== bound.cwd) fail("TASK_NOT_OWNED");
+			this.bindings.assertContentReadPath(source.path);
+			if (verifyBytes) await pinnedFile(source, true);
+			await control.assertCurrent();
+			id.check();
+			signal.throwIfAborted();
+		};
+		await access();
+		const targets = request.targets ?? [{
+			kind: "cover",
+			platform: "douyin",
+			orientation: "vertical"
+		}];
+		if (!targets.length || targets.some((target) => target.kind !== "cover")) fail("INVALID_REQUEST");
+		targets.forEach(validateTarget);
+		const frozen = await this.store.update(id.ownerKey, id.check, async (state) => {
+			const record = await this.task(state, id, task, caller);
+			return this.taskStyles(record, id, caller, void 0, targets);
+		});
+		await access();
+		const workActionRequest = clone(request);
+		delete workActionRequest.ownerEpoch;
+		const payload = await this.render({
+			action: "render",
+			ownerEpoch: request.ownerEpoch,
+			operationId: request.operationId,
+			task,
+			targets,
+			content: {},
+			source: {
+				path: source.path,
+				sha256: source.sha256
+			},
+			redoOfVersion: request.version,
+			...request.outputDirectory === void 0 ? {} : { outputDirectory: request.outputDirectory }
+		}, id, caller, signal, {
+			defaultsRevision: frozen.revision,
+			styles: frozen.styles,
+			source,
+			sourceBinding: { sessionId: task.sessionId },
+			content,
+			editing: null,
+			workActionRequest,
+			assertCurrent: access,
+			retainInputs: async (retained) => {
+				retained.check();
+				await access();
+				retained.check();
+			}
+		});
+		await access();
+		if (payload.action !== "render") fail("RENDER_FAILED");
+		return payload.render;
+	}
+	async readWork(bound, id, caller, control, signal, cleanMaster, historicalRead = false, coverOnly = false, explicitCoverSeconds) {
 		if (!bound.receipt) fail("EXECUTION_BINDING_UNAVAILABLE");
 		const receipt = clone(bound.receipt), task = clone(bound.task);
 		checkTask(task);
@@ -5547,6 +6059,91 @@ var VideoSettingsEngine = class {
 		if (sha(snapshotBytes) !== receipt.snapshot.file_sha256 || canonicalJson(JSON.parse(snapshotBytes.toString("utf8"))) !== canonicalJson(input.snapshot)) fail("SNAPSHOT_CHANGED");
 		const { sha256: _sha256, ...unsigned } = input.snapshot;
 		if (styleSha256(unsigned) !== input.snapshot.sha256) fail("SNAPSHOT_CHANGED");
+		const coverMappingPins = [];
+		const outputCoverSeconds = async (output) => {
+			if (explicitCoverSeconds !== void 0) return explicitCoverSeconds;
+			const seconds = input.source.frameSeconds;
+			if (seconds === void 0) return void 0;
+			if (!Number.isFinite(seconds) || seconds < 0) fail("COVER_FRAME_REQUIRED");
+			if (input.source.path === output.path && input.source.sha256 === output.sha256) return seconds;
+			const edits = receipt.artifacts.filter((item) => item.kind === "receipt" && item.role === "editing");
+			if (edits.length !== 1) fail("COVER_FRAME_MAPPING_UNAVAILABLE");
+			const artifact = edits[0], path = outputFile(artifact.path);
+			if (!bound.artifacts.some((item) => item.kind === "receipt" && item.sha256 === artifact.sha256 && (item.path === path || item.path === relative(bound.cwd, path)))) fail("SOURCE_NOT_AUTHORIZED");
+			const bytes = await read(path, 32 * 1024 * 1024);
+			if (sha(bytes) !== artifact.sha256) fail("SOURCE_CHANGED");
+			const data = JSON.parse(bytes.toString("utf8"));
+			if (canonicalJson(data.source) !== canonicalJson(input.source) || !Array.isArray(data.artifacts) || !data.artifacts.some((item) => ["final-video", "edited-master"].includes(item.role ?? "") && item.sha256 === output.sha256 && outputFile(item.path) === output.path) || data.singleFinal && data.singleFinal.requestSha256 !== receipt.request_sha256 || !Array.isArray(data.segments) || !data.segments.length) fail("COVER_FRAME_MAPPING_UNAVAILABLE");
+			const rate = (value) => {
+				if (typeof value !== "string" || !/^[1-9][0-9]*(?:\/[1-9][0-9]*)?$/.test(value)) fail("COVER_FRAME_MAPPING_UNAVAILABLE");
+				const [n, d = "1"] = value.split("/"), result = Number(n) / Number(d);
+				if (!Number.isFinite(result) || result <= 0) fail("COVER_FRAME_MAPPING_UNAVAILABLE");
+				return result;
+			};
+			const sourceRate = rate(data.comparison?.frameRate), outputRate = rate(data.qc?.technical?.frameRate);
+			const speed = data.settings?.speed ?? 1;
+			if (typeof speed !== "number" || !Number.isFinite(speed) || speed < .25 || speed > 4 || speed !== (input.editing?.speed ?? 1) || sourceRate < 1 || sourceRate > 120 || Math.abs(outputRate - sourceRate * speed) > Number.EPSILON * Math.max(1, sourceRate * speed) * 4) fail("COVER_FRAME_MAPPING_UNAVAILABLE");
+			const sourceFrame = Math.ceil(seconds * sourceRate - 1e-8), matches = [];
+			let count = 0;
+			for (const segment of data.segments) {
+				const { sourceStartFrame: a, sourceEndFrame: b, outputStartFrame: c, outputEndFrame: d } = segment;
+				if (![
+					a,
+					b,
+					c,
+					d
+				].every(Number.isSafeInteger) || a < 0 || b <= a || c !== count || d - c !== b - a) fail("COVER_FRAME_MAPPING_UNAVAILABLE");
+				if (sourceFrame >= a && sourceFrame < b) matches.push(c + sourceFrame - a);
+				count = d;
+			}
+			if (matches.length !== 1 || data.qc.technical.frameCount !== count) fail("COVER_FRAME_NOT_RETAINED");
+			coverMappingPins.push({
+				path,
+				sha256: artifact.sha256
+			});
+			return matches[0] / outputRate;
+		};
+		if (coverOnly) {
+			if (bound.reservation.status !== "COMPLETED") fail("VIDEO_NOT_READY");
+			const videos = bound.artifacts.filter((item) => item.kind === "video");
+			if (videos.length !== 1) fail("VIDEO_NOT_READY");
+			const video = videos[0], frameSeconds = await outputCoverSeconds({
+				path: resolve(bound.cwd, video.path),
+				sha256: video.sha256
+			});
+			const source = {
+				path: resolve(bound.cwd, video.path),
+				sha256: video.sha256,
+				kind: "video",
+				...frameSeconds === void 0 ? {} : { frameSeconds }
+			};
+			const access = async (verifyBytes = true) => {
+				await lease();
+				if (verifyBytes) for (const pin of [source, ...coverMappingPins]) await pinnedFile(pin, true);
+				await lease();
+			};
+			await access();
+			return {
+				task,
+				input,
+				source,
+				content: {
+					...input.content.title === void 0 ? {} : { title: input.content.title },
+					...input.content.subtitle === void 0 ? {} : { subtitle: input.content.subtitle }
+				},
+				sourceBinding: { sessionId: task.sessionId },
+				ingest: void 0,
+				composition: void 0,
+				access,
+				retainInputs: async (retained) => {
+					retained.check();
+					await access();
+					retained.check();
+				},
+				proofread: void 0,
+				revisionPlan: void 0
+			};
+		}
 		const singleFinal = artifactsHaveSingleFinal(receipt.artifacts);
 		const checkEditing = singleFinal && (cleanMaster || input.subtitleRevision != null || input.snapshot.dialoguePlan != null);
 		let sourceCaps = await this.inputAccess(input, id, void 0, checkEditing);
@@ -5561,13 +6158,23 @@ var VideoSettingsEngine = class {
 			await lease();
 		};
 		await sourceAccess();
+		const sourceTick = async () => {
+			id.check();
+			signal.throwIfAborted();
+		};
 		if (input.snapshot.composition) await this.bindings.verifyComposition(input.snapshot.composition, {
 			signal,
-			assertCurrent: sourceAccess
+			assertCurrent: sourceAccess,
+			assertTick: sourceTick
 		});
 		if (input.snapshot.ingest) await this.bindings.verifyIngest(input.snapshot.ingest, {
 			signal,
-			assertCurrent: sourceAccess
+			assertCurrent: sourceAccess,
+			assertTick: sourceTick,
+			...historicalRead ? { historicalProducer: {
+				rendererIdentity: input.snapshot.rendererIdentity,
+				runtime: input.runtime
+			} } : {}
 		});
 		const artifactPin = async (artifact) => {
 			const path = outputFile(artifact.path);
@@ -5611,9 +6218,12 @@ var VideoSettingsEngine = class {
 			const masters = receipt.artifacts.filter((item) => ["master", "video"].includes(item.kind) && item.role === "edited-master");
 			if (masters.length > 1) fail("MASTER_NOT_AVAILABLE");
 			if (masters.length === 1) {
+				const master = await artifactPin(masters[0]);
+				const frameSeconds = await outputCoverSeconds(master);
 				source = {
-					...await artifactPin(masters[0]),
-					kind: "video"
+					...master,
+					kind: "video",
+					...frameSeconds === void 0 ? {} : { frameSeconds }
 				};
 				ingest = void 0;
 				sourceBinding = { sessionId: task.sessionId };
@@ -5655,7 +6265,11 @@ var VideoSettingsEngine = class {
 		const access = async (verifyBytes = true) => {
 			if (verifyBytes) sourceCaps = await this.inputAccess(input, id, void 0, checkEditing);
 			await sourceAccess();
-			if (verifyBytes) for (const pin of [input.source, source]) {
+			if (verifyBytes) for (const pin of [
+				input.source,
+				source,
+				...coverMappingPins
+			]) {
 				await pinnedFile(pin, true);
 				await lease();
 			}
@@ -5753,6 +6367,9 @@ var VideoSettingsEngine = class {
 				saveGenerationConcurrency: ["maxConcurrent", "expectedRevision"],
 				readCostPolicy: [],
 				saveCostPolicy: ["policy", "expectedRevision"],
+				readTaskDefaults: ["includeMediaReadiness"],
+				saveTaskDefaults: ["settings", "expectedRevision"],
+				revokeTaskDefaults: ["expectedRevision"],
 				readPreparation: [
 					"task",
 					"operationId",
@@ -5875,6 +6492,7 @@ var VideoSettingsEngine = class {
 			operationSignal.throwIfAborted();
 			if ("generationConcurrency" in payload && memberGenerationConcurrency(state).revision !== payload.generationConcurrency.revision) fail("GENERATION_CONCURRENCY_CONFLICT");
 			if ("costPolicy" in payload && memberGenerationCostPolicy(state).revision !== payload.costPolicy.revision) fail("COST_POLICY_CONFLICT");
+			if ("taskDefaults" in payload && payload.taskDefaults && memberTaskDefaults(state).revision !== payload.taskDefaults.revision) fail("TASK_DEFAULTS_CONFLICT");
 			return {
 				ok: true,
 				ownerKey: id.ownerKey,
@@ -5883,12 +6501,19 @@ var VideoSettingsEngine = class {
 				...payload
 			};
 		} catch (error) {
+			const operationId = object(request) && "operationId" in request ? request.operationId : void 0;
+			const context = safeValidationContext({
+				code: "INVALID_REQUEST",
+				stage: request?.action,
+				operationId,
+				execution: { state: dispatched ? "UNKNOWN" : "NOT_STARTED" }
+			});
 			return {
 				ok: false,
 				action: requestActions.includes(request?.action) ? request.action : "read",
 				error: {
 					...safeError(error, !dispatched || request?.action === "patchDraft"),
-					execution: { state: dispatched ? "UNKNOWN" : "NOT_STARTED" }
+					...context
 				},
 				...error instanceof Rejected && error.draft ? { draft: error.draft } : {},
 				...error instanceof Rejected && error.current ? { current: error.current } : {}
@@ -5896,6 +6521,70 @@ var VideoSettingsEngine = class {
 		}
 	}
 	async dispatch(request, id, caller, signal) {
+		if (request.action === "readTaskDefaults" || request.action === "saveTaskDefaults" || request.action === "revokeTaskDefaults") {
+			if (caller) fail("TASK_DEFAULTS_UI_ONLY");
+			const check = () => {
+				id.check();
+				signal.throwIfAborted();
+			};
+			if (request.action === "readTaskDefaults") {
+				const state = await this.store.read(id.ownerKey, check);
+				check();
+				const taskDefaults = memberTaskDefaults(state);
+				const taskSetupOptions = this.bindings.readTaskSetupOptions ? await this.bindings.readTaskSetupOptions(id.captured, {
+					signal,
+					assertCurrent: check
+				}) : {
+					platforms: null,
+					roles: null
+				};
+				check();
+				if (request.includeMediaReadiness !== true) return {
+					action: request.action,
+					taskDefaults,
+					taskSetupOptions
+				};
+				const mediaReadiness = this.bindings.mediaReadiness ? await this.bindings.mediaReadiness(id.captured, {
+					signal,
+					assertCurrent: check,
+					directories: {
+						materials: taskDefaults.materials.directory,
+						output: taskDefaults.output.directory
+					}
+				}) : {
+					schemaVersion: 1,
+					state: "UNAVAILABLE",
+					platform: {
+						installation: { state: "UNKNOWN" },
+						asr: { state: "UNKNOWN" }
+					},
+					dependencies: {
+						state: "UNAVAILABLE",
+						code: "MEDIA_READINESS_UNAVAILABLE"
+					},
+					directories: [],
+					disk: {
+						state: "UNKNOWN",
+						code: "MEDIA_READINESS_UNAVAILABLE"
+					}
+				};
+				check();
+				return {
+					action: request.action,
+					taskDefaults,
+					taskSetupOptions,
+					mediaReadiness
+				};
+			}
+			return this.store.update(id.ownerKey, check, (state) => {
+				check();
+				const taskDefaults = request.action === "saveTaskDefaults" ? updateTaskDefaults(state, request.settings, request.expectedRevision) : revokeTaskDefaults(state, request.expectedRevision);
+				return {
+					action: request.action,
+					taskDefaults
+				};
+			});
+		}
 		if (request.action === "readGenerationConcurrency" || request.action === "saveGenerationConcurrency") {
 			if (caller) fail("GENERATION_CONCURRENCY_UI_ONLY");
 			const check = () => {
@@ -6082,6 +6771,7 @@ var VideoSettingsEngine = class {
 			}
 			return {
 				action: "read",
+				taskDefaults: memberTaskDefaults(state),
 				...generationReadiness ? { generationReadiness } : {},
 				...preparations ? { preparations } : {},
 				styles: memberDefaults(state).styles,
@@ -6738,7 +7428,7 @@ var VideoSettingsEngine = class {
 			"title",
 			"subtitle",
 			"subtitleText"
-		]) if (content[key] !== void 0 && (typeof content[key] !== "string" || content[key].length > 1e4)) fail("INVALID_CONTENT");
+		]) if (content[key] !== void 0) validateContentText(content[key], "request.content." + key);
 		if (content.subtitleCues !== void 0) {
 			if (!Array.isArray(content.subtitleCues) || !content.subtitleCues.length || content.transcriptRefs?.length || content.wav) fail("INVALID_CONTENT");
 			let previous = 0;
@@ -6850,6 +7540,9 @@ var VideoSettingsEngine = class {
 	}
 	async verifyInput(input, id, caller, access, signal = new AbortController().signal) {
 		const authorityCaps = access ? (await access(), void 0) : await this.inputAccess(input, id, caller);
+		const tick = async () => {
+			signal.throwIfAborted();
+		};
 		if (input.snapshot.ingest) await this.bindings.verifyIngest(input.snapshot.ingest, {
 			signal,
 			assertCurrent: async () => {
@@ -6859,7 +7552,8 @@ var VideoSettingsEngine = class {
 				else await this.inputAccess(input, id, caller, false, false, authorityCaps);
 				id.check();
 				signal.throwIfAborted();
-			}
+			},
+			assertTick: tick
 		});
 		if (input.snapshot.composition) await this.bindings.verifyComposition(input.snapshot.composition, {
 			signal,
@@ -6868,7 +7562,8 @@ var VideoSettingsEngine = class {
 				signal.throwIfAborted();
 				if (access) await access(false);
 				else await this.inputAccess(input, id, caller, false, false, authorityCaps);
-			}
+			},
+			assertTick: tick
 		});
 		const music = input.editing?.audio.music.mode === "selected" ? input.editing.audio.music.resource : void 0;
 		for (const file of [
@@ -7351,8 +8046,10 @@ var VideoSettingsEngine = class {
 			const canvas = row.canvas;
 			const key = canonicalJson(row.target), target = input.snapshot.targets.find((target) => canonicalJson(target) === key) ?? (row.target.kind === "editing" && Object.keys(row.target).length === 1 && (input.editing || input.clip || input.subtitleRevision) ? { kind: "editing" } : void 0);
 			if (!target || seen.has(key) || !artifacts.some((artifact) => artifact.width === canvas.width && artifact.height === canvas.height && (target.kind === "cover" ? artifact.kind === "cover" && artifact.platform === target.platform && artifact.orientation === target.orientation : target.kind === "editing" ? editedArtifact(artifact) : artifact.kind === "video" && artifact.role !== "edited-master"))) fail("INVALID_RENDER_FACTS");
+			if (target.kind === "cover") verifyCoverMeasurement(row, input, target);
 			seen.add(key);
 		}
+		if (requiredTargets.some((target) => target.kind === "cover" && !seen.has(canonicalJson(target)))) fail("INVALID_RENDER_FACTS");
 		const rows = measurements.targets.filter((row) => object(row) && object(row.target) && row.target.kind === "subtitle");
 		if (artifacts.some((artifact) => artifact.renderGraphVersion === 1)) {
 			const evidence = await this.singleFinalEvidence(artifacts, input, requestSha256, id);
@@ -7870,10 +8567,20 @@ var VideoSettingsEngine = class {
 		if (verifyMedia) await pinnedFile(failureOnly ? selection.selected.composition?.source ?? selection.selected.ingest?.originalSource ?? selection.selected.source : selection.selected.source, true);
 		id.check();
 		signal.throwIfAborted();
-		if (!failureOnly && verifyMedia && selection.selected.ingest && (verifyFiles || historical)) await this.bindings.verifyIngest(selection.selected.ingest, {
-			signal,
-			assertCurrent: () => this.checkAsrSelection(selection, id, caller, signal, false, historical, false)
-		});
+		if (!failureOnly && verifyMedia && selection.selected.ingest && (verifyFiles || historical)) {
+			const task = { ...selection.request.task }, cwd = session.cwd;
+			const assertTick = async () => {
+				id.check();
+				signal.throwIfAborted();
+				const currentSession = this.owned(id, task.sessionId, false);
+				if (currentSession.cwd !== cwd || selection.cwd !== cwd || selection.request.task.sessionId !== task.sessionId || selection.request.task.taskId !== task.taskId || caller && caller.sessionId !== currentSession.id) fail("TASK_NOT_OWNED");
+			};
+			await this.bindings.verifyIngest(selection.selected.ingest, {
+				signal,
+				assertTick,
+				assertCurrent: () => this.checkAsrSelection(selection, id, caller, signal, false, historical, false)
+			});
+		}
 		const music = selection.selected.editing?.audio.music.mode === "selected" ? selection.selected.editing.audio.music.resource : void 0;
 		if (verifyFiles && !failureOnly) for (const file of [...selection.selected.fonts, ...music ? [music] : []]) await pinnedFile(file, file === music);
 		id.check();
@@ -8051,14 +8758,33 @@ var VideoSettingsEngine = class {
 		const { context, words, result } = await this.selectionEvidence(record, id, caller, signal);
 		if (plan.transcriptSha256 !== context.transcriptSha256) fail("SELECTION_TRANSCRIPT_CHANGED");
 		if (request.dialogueReview && !plan.dialogue) fail("DIALOGUE_REVIEW_REQUIRED");
-		if (plan.dialogue) compileDialoguePlan(plan.dialogue, context, words);
 		const clip = record.selection.request.clip, clock = record.selection.selected.ingest.clock, fps = context.fps;
 		const ranges = editingSelectionFrames({
 			mode: "keep-words",
 			ranges: plan.ranges
 		}, fps, clip ? Math.ceil(clip.startSeconds * fps - 1e-8) : 0, clip ? Math.floor(clip.endSeconds * fps + 1e-8) : clock.frameCount);
-		if (words.some((w) => plan.ranges.some((r) => [r.startSeconds, r.endSeconds].some((time) => w.startSeconds < time && time < w.endSeconds)))) fail("SELECTION_CROSSES_WORD");
+		const conflictWordIndex = words.findIndex((w) => plan.ranges.some((r) => [r.startSeconds, r.endSeconds].some((time) => w.startSeconds < time && time < w.endSeconds)));
+		if (conflictWordIndex >= 0) {
+			const word = words[conflictWordIndex];
+			const requestedRanges = plan.ranges.filter((r) => r.startSeconds <= word.endSeconds && r.endSeconds >= word.startSeconds);
+			const alignedRanges = ranges.map(([a, b]) => [a / fps, b / fps]).filter(([a, b]) => a <= word.endSeconds && b >= word.startSeconds);
+			throw Object.assign(new Rejected("SELECTION_CROSSES_WORD"), { details: {
+				stage: "editing",
+				conflictWordIndex,
+				wordStart: word.startSeconds,
+				wordEnd: word.endSeconds,
+				coordinateSystem: "SOURCE_WAV_ABSOLUTE_SECONDS",
+				sourceSha256: context.sourceSha256,
+				wavSha256: context.wavSha256,
+				frameRate: String(clock.frameRate.numerator) + "/" + String(clock.frameRate.denominator),
+				requestedRanges: requestedRanges.slice(0, 4),
+				alignedRanges: alignedRanges.slice(0, 4),
+				rangesTruncated: requestedRanges.length > 4 || alignedRanges.length > 4,
+				automaticSnap: "NOT_APPLIED"
+			} });
+		}
 		if (!words.some((w) => plan.ranges.some((r) => w.startSeconds >= r.startSeconds && w.endSeconds <= r.endSeconds))) fail("SELECTION_HAS_NO_SPEECH");
+		if (plan.dialogue) compileDialoguePlan(plan.dialogue, context, words, plan.ranges);
 		const duration = ranges.reduce((sum, [a, b]) => sum + b - a, 0) / fps / context.speed, target = record.selection.selected.editing.targetDuration;
 		if (target.mode === "range" && (duration < target.minSeconds - 1e-8 || duration > target.maxSeconds + 1e-8)) fail("SELECTION_DURATION_MISMATCH");
 		await this.asrRecord({
@@ -8508,10 +9234,10 @@ var VideoSettingsEngine = class {
 		};
 	}
 	async recoverPublication(request, reservation, requestDigest, asr, id, caller, signal, trusted, extraCheck, expectedAuthorityRevision, expectedUploadBindings, expectedDependencies) {
-		const check = async () => {
+		const check = async (verifyBytes = true) => {
 			id.check();
 			signal.throwIfAborted();
-			if (trusted) await trusted.assertCurrent();
+			if (trusted) await trusted.assertCurrent(verifyBytes);
 			if (extraCheck) await extraCheck();
 			id.check();
 			signal.throwIfAborted();
@@ -8534,14 +9260,14 @@ var VideoSettingsEngine = class {
 				requestDigest,
 				captured: id.captured,
 				signal,
-				assertCurrent: check,
+				assertCurrent: () => check(false),
 				prepare: async (input, result) => {
 					await check();
 					if (input.mode !== "final" || input.snapshot.ownerKey !== id.ownerKey || input.snapshot.workId !== reservation.workId || input.snapshot.operationId !== reservation.operationId || input.snapshot.reservationId !== reservation.reservationId || input.snapshot.sessionId !== request.task.sessionId || input.snapshot.taskId !== request.task.taskId || input.snapshot.version !== reservation.version) fail("INVALID_RESERVATION");
 					const access = async (verifyBytes = true) => {
-						await check();
+						await check(verifyBytes);
 						await this.inputAccess(input, id, trusted ? void 0 : caller, true, verifyBytes);
-						await check();
+						await check(verifyBytes);
 					};
 					return this.publicationReceipt(request, reservation, input, result, requestDigest, asr, id, caller, access);
 				}
@@ -8725,6 +9451,7 @@ var VideoSettingsEngine = class {
 				defaultsRevision: base.revision
 			};
 		});
+		validateCoverIntent(selected.content, selected.source, selected.styles, request.targets);
 		let dialogueRevision;
 		if (retry?.selectionPlan) {
 			if (!selected.editing || !selected.styles.editing || !retry.attempts.at(-1)?.hostAdopted) fail("SELECTION_PREPARATION_UNAVAILABLE");
@@ -8748,7 +9475,7 @@ var VideoSettingsEngine = class {
 					operationId,
 					sourceSha256: selected.source.sha256,
 					wavSha256: selected.content.wav.sha256
-				}, words);
+				}, words, retry.selectionPlan.ranges);
 				if (replacements.length) dialogueRevision = {
 					originalMaster: {
 						path: selected.source.path,
@@ -8765,7 +9492,10 @@ var VideoSettingsEngine = class {
 			if (selected.styles.editing) delete selected.styles.editing.selection;
 		}
 		if (migration) {
-			selected.source = clone(selected.composition?.source ?? selected.ingest?.originalSource ?? selected.source);
+			selected.source = {
+				...clone(selected.composition?.source ?? selected.ingest?.originalSource ?? selected.source),
+				...selected.source.frameSeconds === void 0 ? {} : { frameSeconds: selected.source.frameSeconds }
+			};
 			delete selected.ingest;
 			delete selected.composition;
 			executionAudio(selected.styles);
@@ -8796,6 +9526,9 @@ var VideoSettingsEngine = class {
 			signal.throwIfAborted();
 			ingestAccessState ??= current;
 		};
+		const tickIngestAccess = async () => {
+			signal.throwIfAborted();
+		};
 		await checkIngestAccess();
 		if (trusted) await trusted.assertCurrent();
 		if (retry && !migration && selected.source.kind === "video" && !selected.ingest) fail("EDIT_INGEST_LEGACY_RETRY_UNSUPPORTED");
@@ -8814,6 +9547,7 @@ var VideoSettingsEngine = class {
 			const primary = await this.bindings.prepareIngest(primarySource, {
 				signal,
 				assertCurrent: checkIngestAccess,
+				assertTick: tickIngestAccess,
 				operationId: operationId + ":composition-primary",
 				durationSeconds: primaryInfo.durationSeconds,
 				...request.sourceTracks ? { sourceTracks: request.sourceTracks } : {}
@@ -8837,6 +9571,7 @@ var VideoSettingsEngine = class {
 				const ingest = same ? primary : await this.bindings.prepareIngest(pin, {
 					signal,
 					assertCurrent: checkIngestAccess,
+					assertTick: tickIngestAccess,
 					operationId: operationId + ":composition-clip-" + clips.length,
 					durationSeconds: info.durationSeconds,
 					...clip.sourceTracks ? { sourceTracks: clip.sourceTracks } : {}
@@ -8860,13 +9595,18 @@ var VideoSettingsEngine = class {
 			}, {
 				signal,
 				assertCurrent: checkIngestAccess,
+				assertTick: tickIngestAccess,
 				operationId
 			});
-			selected.source = clone(selected.composition.output);
+			selected.source = {
+				...clone(selected.composition.output),
+				...selected.source.frameSeconds === void 0 ? {} : { frameSeconds: selected.source.frameSeconds }
+			};
 		}
 		if (selected.composition) await this.bindings.verifyComposition(selected.composition, {
 			signal,
-			assertCurrent: checkIngestAccess
+			assertCurrent: checkIngestAccess,
+			assertTick: tickIngestAccess
 		});
 		const sourceInspection = selected.ingest ? void 0 : await this.bindings.inspectSource(selected.source, {
 			signal,
@@ -8876,7 +9616,8 @@ var VideoSettingsEngine = class {
 		if (selected.source.kind === "video" && request.targets.some((target) => target.kind === "editing" || target.kind === "subtitle")) {
 			if (selected.ingest) await this.bindings.verifyIngest(selected.ingest, {
 				signal,
-				assertCurrent: checkIngestAccess
+				assertCurrent: checkIngestAccess,
+				assertTick: tickIngestAccess
 			});
 			else selected.ingest = await this.bindings.prepareIngest({
 				kind: "video",
@@ -8885,6 +9626,7 @@ var VideoSettingsEngine = class {
 			}, {
 				signal,
 				assertCurrent: checkIngestAccess,
+				assertTick: tickIngestAccess,
 				durationSeconds: sourceInspection.durationSeconds,
 				operationId: selected.composition ? operationId + ":composition-output" : operationId,
 				...!selected.composition && request.sourceTracks ? { sourceTracks: request.sourceTracks } : {}
@@ -9041,7 +9783,7 @@ var VideoSettingsEngine = class {
 				operationId,
 				kind: request.redoOfVersion === void 0 ? "make" : "repair",
 				...request.redoOfVersion === void 0 ? {} : { baseVersion: request.redoOfVersion },
-				title: request.content.title || request.task.taskId,
+				title: selected.content.title || request.task.taskId,
 				requestDigest,
 				identities: {
 					...selected.fontFallbacks ? { fontFallbacks: clone(selected.fontFallbacks) } : {},
@@ -9496,6 +10238,7 @@ let VideoSettingsService = (() => {
 				"settingsDraft",
 				"selection",
 				"topic",
+				"cover",
 				"basePromptPath",
 				"dialoguePath",
 				"rightsPath"

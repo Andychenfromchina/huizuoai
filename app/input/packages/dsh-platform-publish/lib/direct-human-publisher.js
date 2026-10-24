@@ -3,7 +3,7 @@ import { readStructuredPublishCopy, assertPublishCopyFields, checkCopyLimits, co
 import { readMp4DurationSeconds } from './media-facts.js';
 import { verifiedApprovalOf } from './intent-brand.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { guardAdapterWithTaskState, createPublishTaskStateStore, admitTaskAction, DESIGNED_REPAIRS } from './publish-task-state.js';
+import { guardAdapterWithTaskState, createPublishTaskStateStore, admitTaskAction, DESIGNED_REPAIRS, readPublishEffectInventory } from './publish-task-state.js';
 import { createPublishOperationLifecycle } from "./publish-operation-lifecycle.js";
 import { validateLocalSubtitleRevision, validatePngSubtitleRevision } from './local-subtitle-revision.js';
 import { randomUUID } from "node:crypto";
@@ -13,7 +13,7 @@ import { assertPublishContinuationScope } from './publish-dialogue.js';
 import { inferRealFootageEvidence } from './real-footage-evidence.js';
 import { normalizePublicationMode, assertRequestedPublicationModes, assertManifestPublicationModes, publicationModeDigest,
   publicationModeFromChoice, PUBLICATION_CHOICE_SCHEDULES } from './publication-mode.js';
-import { constants as fsConstants } from "node:fs";
+import { constants as fsConstants, readFileSync } from "node:fs";
 import {
   chmod,
   copyFile,
@@ -2692,15 +2692,89 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
   // on the first write); only a test that must see the executor alone passes `taskStates: false`.
   const taskStates = suppliedTaskStates === false ? null : (suppliedTaskStates ?? createPublishTaskStateStore({ hostStateRoot, clock }));
   const operations = createPublishOperationLifecycle();
+  const effectObservers = new Set(), effectSourceId = randomUUID();
+  let effectSequence = 0, pendingEffects = 0, pendingOperations = 0, effectsClosed = false, effectsDrained = false;
+  let operationSequence = 0;
+  let effectAdapter, effectAdapterSeen = false, effectSourceChanged = false;
+  function runEffectOperation(signal, operation, assertActivePlan) {
+    pendingOperations++; operationSequence++;
+    const result = operations.run(signal, operation, assertActivePlan);
+    result.then(() => { pendingOperations--; operationSequence++; }, () => { pendingOperations--; operationSequence++; });
+    return result;
+  }
+  function observeEffects(callback) {
+    if (typeof callback !== 'function') throw new TypeError('observeEffects requires a synchronous callback');
+    const installedAt = new Date().toISOString(), observerId = randomUUID();
+    const initialSequence = effectSequence, initialPending = pendingOperations + pendingEffects;
+    let moduleSha256 = null, guardModuleSha256 = null;
+    const observer = { callback, failed: false, active: true, sequence: initialSequence };
+    try {
+      moduleSha256 = bytesDigest(readFileSync(new URL(import.meta.url)));
+      guardModuleSha256 = bytesDigest(readFileSync(new URL('./publish-task-state.js', import.meta.url)));
+    } catch { observer.failed = true; }
+    effectObservers.add(observer);
+    const read = () => {
+        const active = observer.active && !effectsClosed;
+        return Object.freeze({ active, failed: observer.failed, sequence: effectSequence, initialSequence,
+          sourceId: effectSourceId, observerId, moduleSha256, guardModuleSha256, installedAt,
+          pending: pendingOperations, pendingEffects, initialPending, drained: effectsDrained, observedSequence: observer.sequence, operationSequence,
+          sourceChanged: effectSourceChanged, historicalPending: 'UNKNOWN',
+          coverage: active && !observer.failed && Number.isSafeInteger(effectSequence) && observer.sequence === effectSequence && taskStates && !effectSourceChanged
+            && initialPending === 0 && pendingOperations === 0 && pendingEffects === 0 ? 'KNOWN' : 'UNKNOWN',
+          scope: 'CURRENT_SOURCE_INVOCATIONS' });
+      };
+    return Object.freeze({
+      // r15 read() remains synchronous. Inventory is an explicit awaited read.
+      read: options => options?.inventory === true ? (async () => {
+        const before = read();
+        const inventoryStore = await readPublishEffectInventory({ hostStateRoot, workspaceRoot });
+        try {
+          if (bytesDigest(readFileSync(new URL(import.meta.url))) !== moduleSha256
+            || bytesDigest(readFileSync(new URL('./publish-task-state.js', import.meta.url))) !== guardModuleSha256) effectSourceChanged = true;
+        } catch { effectSourceChanged = true; }
+        const after = read();
+        if (typeof taskStates?.root !== 'string' || resolve(taskStates.root) !== resolve(join(hostStateRoot, 'publish-task-state'))
+          || before.coverage !== 'KNOWN' || after.coverage !== 'KNOWN' || before.sequence !== after.sequence
+          || before.operationSequence !== after.operationSequence || !Number.isSafeInteger(operationSequence)) inventoryStore.completeness = 'UNKNOWN';
+        return Object.freeze({ ...after, inventoryStore: Object.freeze(inventoryStore) });
+      })() : read(),
+      dispose: () => { observer.active = false; effectObservers.delete(observer); },
+    });
+  }
+  function observeAdapterInvocation(method, request, task) {
+    effectSequence++; pendingEffects++;
+    const intentId = HEX64.test(task?.intentId ?? '') ? task.intentId : null;
+    const platform = PLATFORMS.includes(task?.platform) ? task.platform : null;
+    const requestId = intentId && platform && request?.idempotencyKey === intentId + ':' + platform + ':' + method
+      ? request.idempotencyKey : null;
+    const event = Object.freeze({ sourceId: effectSourceId, sequence: effectSequence,
+      kind: method === 'upload' ? 'uploads' : 'posts', intentId, platform, requestId,
+      taskId: HEX64.test(task?.taskId ?? '') ? task.taskId : null,
+      ownerKey: null, sessionId: null, binding: 'UNKNOWN', outcome: 'INVOKED' });
+    for (const observer of [...effectObservers]) {
+      if (observer.sequence + 1 !== effectSequence) observer.failed = true;
+      observer.sequence = effectSequence;
+      try {
+        const returned = observer.callback(event);
+        if (returned !== undefined) {
+          observer.failed = true;
+          void Promise.resolve(returned).catch(() => {});
+        }
+      } catch { observer.failed = true; }
+    }
+    return () => { pendingEffects--; };
+  }
   const boundAdapterOwner = Symbol("bound adapter owner");
   const rawAdapter = adapterOrGetter;
   adapterOrGetter = async () => {
     operations.check();
     const adapter = typeof rawAdapter === "function" ? await rawAdapter() : rawAdapter;
     operations.check();
+    if (effectAdapterSeen && effectAdapter !== adapter) effectSourceChanged = true;
+    effectAdapter = adapter; effectAdapterSeen = true;
     if (adapter && typeof adapter.adapterVersions === "function") BOUND_ADAPTERS.set(hostStateRoot, { owner: boundAdapterOwner, adapter });
     // PB-09 (round 6): every write goes through the per-task, per-platform state machine.
-    return operations.bindAdapter(taskStates ? guardAdapterWithTaskState(adapter, taskStates, resolveTaskForRequest) : adapter);
+    return operations.bindAdapter(taskStates ? guardAdapterWithTaskState(adapter, taskStates, resolveTaskForRequest, observeAdapterInvocation) : adapter);
   };
   // PB-09: which task and platform an adapter request belongs to, and the click (or plan) that allows it.
   const taskStateContext = new AsyncLocalStorage();
@@ -6486,18 +6560,19 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
   });
   return Object.freeze({
     ...api,
+    observeEffects,
     prepareConfirmationCard: (input, { signal } = {}) => operations.run(signal, () => api.prepareConfirmationCard(input)),
     readManifestBinding: (manifestPath, platforms) => api.readManifestBinding(manifestPath, platforms),
     applyPublicationChoice: (input) => applyPublicationChoiceToManifest(workspaceRoot, clock, input, { locked: platform => modeLocked(input?.manifestPath, platform) }),
     taskOrigin: (intentId) => api.taskOrigin(intentId),
     taskPlatforms: (intentId) => api.taskPlatforms(intentId),
-    runTask: (input, authority, { signal } = {}) => operations.run(signal, () => (assertVerified(authority, input?.platforms ?? null), withTaskStateContext(authority, () => api.runTask(input, authority))), activePlanCheck(authority)),
+    runTask: (input, authority, { signal } = {}) => runEffectOperation(signal, () => (assertVerified(authority, input?.platforms ?? null), withTaskStateContext(authority, () => api.runTask(input, authority))), activePlanCheck(authority)),
     reconcileDeletedDraft: (input, authority, { signal } = {}) => operations.run(signal, () => api.reconcileDeletedDraft(input, authority), activePlanCheck(authority)),
     readStatus: (input, { signal } = {}) => operations.run(signal, () => api.readStatus(input)),
     readFollowupStatus: (input, { signal } = {}) => operations.run(signal, () => readFollowupStatus(input)),
     readOriginalPublicationStatus: (input, { signal } = {}) => operations.run(signal, () => readOriginalPublicationStatus(input)),
-    resumeCompose: (input, authority, { signal } = {}) => operations.run(signal, () => (assertVerified(authority, [input?.platform]), withTaskStateContext(authority, () => api.resumeCompose(input, authority))), activePlanCheck(authority)),
-    publish: (input, authority, internalToken, { signal } = {}) => operations.run(signal, () => (assertVerified(authority, input?.platforms ?? null), withTaskStateContext(authority, () => api.publish(input, authority, internalToken))), activePlanCheck(authority)),
+    resumeCompose: (input, authority, { signal } = {}) => runEffectOperation(signal, () => (assertVerified(authority, [input?.platform]), withTaskStateContext(authority, () => api.resumeCompose(input, authority))), activePlanCheck(authority)),
+    publish: (input, authority, internalToken, { signal } = {}) => runEffectOperation(signal, () => (assertVerified(authority, input?.platforms ?? null), withTaskStateContext(authority, () => api.publish(input, authority, internalToken))), activePlanCheck(authority)),
     taskStates,
     // PB-09: the task (root intent) a per-platform intent belongs to, from its claim.
     taskRootOf: async (intentId) => {
@@ -6506,8 +6581,11 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
         return HEX64.test(claim?.task_root_id ?? '') ? claim.task_root_id : intentId; } catch { return intentId; }
     },
     close: (...args) => {
+      effectsClosed = true;
       if (BOUND_ADAPTERS.get(hostStateRoot)?.owner === boundAdapterOwner) BOUND_ADAPTERS.delete(hostStateRoot);
-      return operations.close(...args);
+      const result = operations.close(...args);
+      result.then(() => { effectsDrained = true; }, () => {});
+      return result;
     },
   });
 }

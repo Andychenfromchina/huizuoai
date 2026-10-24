@@ -4,11 +4,22 @@ import {recordPerformance} from './performance.js';
 /** Disposable query projection. No credentials, grants, or execution authority are cached here. */
 export function createDeliveryHistoryProjection(){
   const cache=new Map();let scope,exceeded=false;
+  function reuse(sessionId,control,version,started){
+    control.check();
+    const old=scope===control.scope?cache.get(sessionId):undefined;
+    if(!old||!version?.unchanged)return;
+    const header=version.header;control.check();
+    const reused={...old,header,sourceVersion:version};cache.delete(sessionId);cache.set(sessionId,reused);
+    recordPerformance('history.cache-hit',performance.now()-started);return reused;
+  }
   return {
     clear(){cache.clear();scope=undefined;exceeded=false;},
     capacityExceeded(identity){return scope===identity&&exceeded;},
     retain(ids,identity){if(scope===identity)for(const id of cache.keys())if(!ids.has(id))cache.delete(id);},
     has(sessionId,identity){return scope===identity&&cache.has(sessionId);},
+    versions(identity){return scope===identity?new Map([...cache].map(([id,row])=>[id,row.sourceVersion])):new Map();},
+    // The caller must consume a batch hit synchronously, before any subsequent await.
+    readCached(sessionId,control){return reuse(sessionId,control,control.sourceVersion,performance.now());},
     async read(source,sessionId,control){
       const started=performance.now(),identity=control.scope;
       if(scope!==identity){cache.clear();scope=identity;exceeded=false;}
@@ -21,11 +32,8 @@ export function createDeliveryHistoryProjection(){
       const old=cache.get(sessionId);
       const version=typeof source.observeSessionVersion==='function'?await source.observeSessionVersion(sessionId,old?.sourceVersion,control.signal):undefined;
       control.check();
-      if(version?.unchanged&&old){
-        const header=version.header;control.check();
-        const reused={...old,header,sourceVersion:version};cache.delete(sessionId);cache.set(sessionId,reused);
-        recordPerformance('history.cache-hit',performance.now()-started);return reused;
-      }
+      const reused=reuse(sessionId,control,version,started);
+      if(reused)return reused;
       const observed=await source.observeSession(sessionId,{signal:control.signal,projectionMode:'none'});
       try{
         control.check();const header=observed.header,cursor=observed.cursor,inherited=observed.inheritedEventCount;

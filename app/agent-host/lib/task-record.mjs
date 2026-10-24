@@ -24,18 +24,47 @@ const joinRoot = (root, p) => (p && root && !isAbsolute(p)) ? `${root.replace(/\
 /** Fold one successful or failed tool result into the record. `value` is the parsed full result (not the shortened one). */
 export function applyResult(rec, { tool, args = {}, value, isError }) {
   if (!value || typeof value !== 'object') { if (tool === 'ark_generation_execute' && isError) noteWrite(rec, 'paid_submit_attempt', args.jobPath); return rec; }
-  const retryRender = tool === 'video_settings' && value.ok !== false && value.action === 'retryPreparation' && value.render?.schema_version === 'baishang-video-settings-render.v1';
-  const v = retryRender ? value.render : tool === 'video_cards' && value.result?.schema_version === 'baishang-video-settings-render.v1' ? value.result : value;
+  const renderSchema = 'baishang-video-settings-render.v1';
+  const retryRequested = args.request?.action === 'retryPreparation';
+  let retryRender = false, retryReceipt;
+  if (retryRequested || value.action === 'retryPreparation' || tool === 'video_settings' && value.schema_version === renderSchema) {
+    if (tool !== 'video_settings' || !retryRequested || isError || value.ok === false) return rec;
+    // The registered tool returns a top-level receipt; older callers retain the engine envelope.
+    // selectionPrepared remains a selection result, never evidence of a rendered version.
+    if (value.action !== 'selectionPrepared') {
+      const receipt = value.action === undefined && value.schema_version === renderSchema ? value
+        : value.action === 'retryPreparation' && value.schema_version === undefined ? value.render : null;
+      const task = args.request.task, id = rec.identity;
+      if (!receipt || receipt.schema_version !== renderSchema || receipt.ok === false || receipt.action !== undefined
+        || !str(task?.sessionId) || !str(task?.taskId) || receipt.session_id !== task.sessionId || receipt.task_id !== task.taskId
+        || id.sessionId && id.sessionId !== task.sessionId || id.taskId && id.taskId !== task.taskId
+        || !str(receipt.work_id) || id.workId && id.workId !== receipt.work_id
+        || !Number.isSafeInteger(receipt.version) || receipt.version < 1
+        || id.latestVersion !== undefined && receipt.version < id.latestVersion
+        || receipt.redo_of_version != null && (!Number.isSafeInteger(receipt.redo_of_version) || receipt.redo_of_version < 1 || receipt.redo_of_version >= receipt.version)
+        || !str(receipt.output_root) || !isAbsolute(receipt.output_root) || !str(receipt.manifest_path)
+        || !Array.isArray(receipt.artifacts) || receipt.artifacts.some(a => !a || typeof a !== 'object' || Array.isArray(a))) return rec;
+      if ([receipt.task, receipt.currentTask].some(t => t !== undefined && (t?.sessionId !== task.sessionId || t?.taskId !== task.taskId))
+        || receipt.work && (receipt.work.workId !== undefined && receipt.work.workId !== receipt.work_id
+          || receipt.work.version !== undefined && receipt.work.version !== receipt.version)) return rec;
+      const previous = rec.versions.find(v => v.taskId === task.taskId && v.version === receipt.version);
+      // A repeated result must not overwrite an already recorded version or its manifest.
+      if (previous?.manifestPath || previous && (previous.sessionId && previous.sessionId !== task.sessionId
+        || previous.workId && previous.workId !== receipt.work_id || previous.outputRoot && previous.outputRoot !== receipt.output_root)) return rec;
+      retryRender = true; retryReceipt = receipt;
+    }
+  }
+  const v = retryRender ? retryReceipt : tool === 'video_cards' && value.result?.schema_version === renderSchema ? value.result : value;
   const id = rec.identity;
   // Identities shared by every editing tool (video_settings read/ensureTask, render, cards).
-  const task = pick(v, 'task', 'currentTask') ?? args.request?.task;
+  const task = retryRender ? args.request.task : pick(v, 'task', 'currentTask') ?? args.request?.task;
   if (task?.taskId && id.taskId && task.taskId !== id.taskId) { delete id.workId; delete id.displayId; delete id.latestVersion; }
   if (task && typeof task === 'object') { id.sessionId = str(task.sessionId) ?? id.sessionId; id.taskId = str(task.taskId) ?? id.taskId; }
   if (tool === 'video_settings_render' || retryRender || tool === 'video_cards' && v.schema_version === 'baishang-video-settings-render.v1') id.taskId = str(v.task_id) ?? id.taskId;
   id.ownerEpoch = str(v.ownerEpoch) ?? id.ownerEpoch;
   if(v.action==='selectionPrepared')return rec;
   if ((tool === 'video_settings_render' || retryRender || tool === 'video_cards' && v.schema_version === 'baishang-video-settings-render.v1') && v.ok !== false) {
-    const work = v.work ?? {};
+    const work = retryRender ? {} : v.work ?? {};
     const root = str(v.output_root) ?? str(v.outputRoot);
     const version = pick(work, 'version') ?? pick(v, 'version');
     id.workId = str(pick(work, 'workId')) ?? str(pick(v, 'work_id', 'workId')) ?? id.workId;
@@ -161,14 +190,333 @@ export function createTaskRecords({ userDataRoot, fsImpl } = {}) {
     get(handle) {
       if (cache.has(handle)) return cache.get(handle);
       let rec = emptyRecord(handle);
-      try { const f = fileOf(handle); if (f) { const d = JSON.parse(io.readFileSync(f, 'utf8')); if (d?.schema !== TASK_RECORD_SCHEMA || d.session !== handle || !Array.isArray(d.versions) || !d.pipelines) throw Error('TASK_RECORD_INVALID'); rec = d; } } catch (e) { if (e.code !== 'ENOENT') unreadable.add(handle); }
+      try { const f = fileOf(handle); if (f) { const d = JSON.parse(io.readFileSync(f, 'utf8')); if (d?.schema !== TASK_RECORD_SCHEMA || d.session !== handle || !Array.isArray(d.versions) || !d.pipelines) throw Error('TASK_RECORD_INVALID'); validateTaskRuns(d); rec = d; } } catch (e) { if (e.code !== 'ENOENT') unreadable.add(handle); }
       cache.set(handle, rec); if (cache.size > 64) cache.delete(cache.keys().next().value);
       return rec;
     },
     save(handle, rec) {
       rec.updatedAt = new Date().toISOString();
       const f = fileOf(handle); if (!f || unreadable.has(handle)) return false;
-      try { io.mkdirSync(dir, { recursive: true, mode: 0o700 }); const tmp = f + '.tmp'; io.writeFileSync(tmp, JSON.stringify(rec), { mode: 0o600 }); io.renameSync(tmp, f); return true; } catch { return false; }
+      try { syncTaskRuns(rec); io.mkdirSync(dir, { recursive: true, mode: 0o700 }); const tmp = f + '.tmp'; io.writeFileSync(tmp, JSON.stringify(rec), { mode: 0o600 }); io.renameSync(tmp, f); return true; } catch { return false; }
     },
   };
+}
+
+
+// R68: pure views over the existing Host journal. Callers supply pipeline IDs
+// selected through the verified execution snapshot; model arguments never select them.
+export function taskProgressFacts(rec, pipelineIds) {
+  const facts = new Set();
+  for (const id of pipelineIds) {
+    const p = rec.pipelines?.[id]; if (!p) continue;
+    const d = p.data ?? {}, prefix = p.kind + ':';
+    for (const step of p.steps ?? []) {
+      if (!['DONE','PREPARED','APPLIED_VERIFIED'].includes(step.state)) continue;
+      if (/^(hash|music-hash|music-bind|subtitle-file|source-hash|source-prepare|render|revise|prepare|freeze|execute|complete|postprocess|publish|composition-source-[0-9]+)$/.test(step.stage ?? ''))
+        facts.add(prefix + step.stage + ':' + (Number.isSafeInteger(step.source) ? step.source : ''));
+    }
+    if (typeof d.workId === 'string' && Number.isSafeInteger(d.version) && d.version > 0 && typeof d.video === 'string')
+      facts.add(prefix + 'artifact:' + JSON.stringify([d.workId,d.version,d.video]));
+    const paging = d.selectionPaging;
+    if (typeof paging?.id === 'string' && (paging.complete === true || Number.isSafeInteger(paging.nextOffset) && paging.nextOffset > 0))
+      facts.add(prefix + 'selection:' + JSON.stringify([paging.id,paging.complete ? 'complete' : paging.nextOffset]));
+    for (const [platform, row] of Object.entries(d.platforms ?? {}))
+      if (row.intentId && /^(SUBMITTED|UNDER_REVIEW|SCHEDULED|PUBLISHED|PUBLISHED_VERIFIED|VERIFIED)$/.test(row.state ?? ''))
+        facts.add('publish:' + JSON.stringify([platform,row.intentId,row.state]));
+  }
+  return [...facts].sort();
+}
+
+const milliseconds = value => typeof value === 'number' ? value : typeof value === 'string' ? Date.parse(value) : NaN;
+function inWindow(startedAt, at, limit) {
+  const start = milliseconds(startedAt), current = milliseconds(at);
+  return Number.isFinite(start) && start >= 0 && Number.isFinite(current) && current >= start && current - start < limit;
+}
+
+/** The original attempt is one of the three. T5 journals reservation before retryPreparation. */
+export function localRecoveryDecision({ preparation: p, task, operationId, startedAt, at = Date.now(), requests = [] }) {
+  const deny = code => ({ allowed:false, code });
+  if (!inWindow(startedAt,at,600_000)) return deny('LOCAL_RECOVERY_WINDOW_EXHAUSTED');
+  if (!task?.sessionId || !task.taskId || !operationId || p?.task?.sessionId !== task.sessionId || p?.task?.taskId !== task.taskId ||
+      p.operationId !== operationId && p.requestedOperationId !== operationId || !p.attemptId ||
+      p.status !== 'FAILED' || p.processSettled !== true || p.canRetry !== true || p.cancelled || p.hostAdopted || p.render ||
+      !['retryInference','reprocessRaw'].includes(p.recovery?.action) || !Array.isArray(p.attempts) || !Array.isArray(requests))
+    return deny('LOCAL_RECOVERY_UNSAFE');
+  if (requests.some(r => !['NOT_STARTED','SETTLED'].includes(r.state))) return deny('LOCAL_RECOVERY_OUTCOME_UNKNOWN');
+  const attempts = new Set();
+  for (const attempt of p.attempts) {
+    if (typeof attempt?.attemptId !== 'string' || !attempt.attemptId || !['FAILED','TRANSCRIBED_NOT_QC'].includes(attempt.status) || attempt.processSettled !== true)
+      return deny('LOCAL_RECOVERY_UNSAFE');
+    attempts.add(attempt.attemptId);
+  }
+  if (!attempts.has(p.attemptId)) return deny('LOCAL_RECOVERY_UNSAFE');
+  // Settled reservations conservatively count even if the returned attempt list lags.
+  const count = Math.max(attempts.size, 1 + requests.filter(r => r.state === 'SETTLED').length);
+  return count >= 3 ? deny('LOCAL_RECOVERY_EXHAUSTED') : {allowed:true,code:null,attempts:count,nextAttempt:count+1};
+}
+
+/** Expiry ends automatic polling only. It says nothing about acceptance or fees. */
+export function originalQueryDecision({ startedAt, at = Date.now() }) {
+  return inWindow(startedAt,at,300_000) ? {allowed:true,code:null} : {allowed:false,code:'ORIGINAL_QUERY_WINDOW_EXHAUSTED'};
+}
+
+function remoteAccepted(rec,p) {
+  const d=p.data??{};
+  const job=d.jobPath && rec.ark?.[d.jobPath];
+  const legacyProviderId = job?.providerTaskId;
+  const distinctProviderId = typeof legacyProviderId === 'string' && !!legacyProviderId && ![d.taskId,d.durableJobId,job?.localJobId,job?.durableJobId].includes(legacyProviderId);
+  return job?.providerTaskIdKnown===true || distinctProviderId ||
+    (p.kind==='seedance' && typeof d.video==='string' && !!d.video) ||
+    Object.values(d.platforms??{}).some(r=>/^(SUBMITTED|UNDER_REVIEW|SCHEDULED|PUBLISHED|PUBLISHED_VERIFIED|VERIFIED)$/.test(r.state??''));
+}
+
+/** Record native local cancellation; never rewrite the remote status, claim or old failure. */
+export function markTaskStopped(rec, pipelineIds, at = new Date().toISOString()) {
+  if (!Number.isFinite(Date.parse(at))) throw new TypeError('Invalid stop time');
+  for (const id of pipelineIds) {
+    const p=rec.pipelines?.[id]; if (!p?.data) continue;
+    p.data.stop ??= {requestedAt:at,localBarrierAt:at,remoteAccepted:remoteAccepted(rec,p)};
+    p.data.stop.localBarrierAt ??= at;
+    p.data.stop.remoteAccepted ||= remoteAccepted(rec,p);
+  }
+}
+
+const unknownStage = p => (p.steps??[]).some(s=>s.state==='STARTED' && ['render','revise','trim','execute','publish','postprocess','reconcile'].includes(s.stage));
+function reportState(p,raw=p.status,code=p.data?.lastError?.code) {
+  if (/UNKNOWN|UNCERTAIN/.test(raw??'') || /UNKNOWN|UNCERTAIN/.test(code??'')) return 'UNKNOWN';
+  if (['DONE','PUBLISHED','PUBLISHED_VERIFIED','VERIFIED'].includes(raw)) return 'SUCCEEDED';
+  if (unknownStage(p)) return 'UNKNOWN';
+  if (raw==='NEEDS_ATTENTION' || raw==='FAILED' || p.data?.lastError?.retryable===false) return 'FAILED';
+  if (p.data?.stop?.requestedAt) return 'STOPPED';
+  return ['PENDING','QUOTED','SUPERSEDED'].includes(raw) ? 'PENDING' : 'RUNNING';
+}
+
+/** Generation journals retain Vn; card/report versions use the exact corresponding integer. */
+export function taskReportVersion(value) {
+  if(Number.isSafeInteger(value)&&value>0)return value;
+  return typeof value==='string' && /^V[1-9][0-9]{0,3}$/.test(value)?Number(value.slice(1)):null;
+}
+
+/** Read-only report. Verified scheduling dependencies may be added by T5 on p.data.dependsOn. */
+export function taskExecutionReport(rec, { task, pipelineIds, defaultsRevision = null, includeRun = true }) {
+  if (!task?.sessionId || !task.taskId) return null;
+  const run = includeRun ? Object.values(rec.taskRuns ?? {}).find(r => r.sessionId === task.sessionId
+    && pipelineIds.length > 0 && pipelineIds.every(id => r.plan.items.some(p => p.id === id))) : null;
+  if(run)pipelineIds=run.plan.items.map(p=>p.id);
+  const items=[],stops=[];
+  const item=(p,id,kind,state,extra={})=>({id,kind,dependsOn:[...(p.data?.dependsOn??[])],state,
+    reasonCode:p.data?.lastError?.code??null,workId:p.data?.workId??null,version:taskReportVersion(p.data?.version),
+    sourceRef:p.data?.video??null,originalRequestId:p.data?.durableJobId??p.data?.jobPath??null,platform:null,url:null,
+    cost:{amountUnits:null,currency:'CNY',amountScale:1000000,evidence:'UNKNOWN'},adaptations:[],...extra});
+  for (const id of pipelineIds) {
+    const p=rec.pipelines?.[id];if(!p||!['produce','seedance','publish'].includes(p.kind))continue;
+    const d=p.data??{};if(d.stop?.requestedAt)stops.push(d.stop);
+    if(p.kind==='publish'&&Object.keys(d.platforms??{}).length) {
+      for(const [platform,row] of Object.entries(d.platforms))
+        items.push(item(p,id+':'+platform,'publish',reportState(p,row.state,row.error?.code),{platform,originalRequestId:row.intentId??null,reasonCode:row.error?.code??null}));
+    } else {
+      const delivered=p.kind==='seedance'&&typeof d.video==='string'&&!!d.video;
+      items.push(item(p,id,p.kind==='produce'?'edit':p.kind==='seedance'?'generate':'publish',delivered?'SUCCEEDED':reportState(p)));
+      if(delivered&&d.postprocess?.state&&!['SOURCE_DELIVERED','POSTPROCESS_SKIPPED'].includes(d.postprocess.state)){
+        const pp=d.postprocess;
+        items.push(item(p,id+':postprocess','edit',pp.state==='POSTPROCESSED'?'SUCCEEDED':pp.state==='POSTPROCESS_FAILED'?'FAILED':unknownStage(p)?'UNKNOWN':d.stop?'STOPPED':'RUNNING',
+          {dependsOn:[id],reasonCode:pp.error?.code??null,version:taskReportVersion(pp.version??pp.sourceVersion)}));
+      }
+    }
+  }
+  // A saved publishing request is still pending between edit/generation completion
+  // and publication admission. Never report the whole run completed in that gap.
+  for(const id of pipelineIds) {
+    const p=rec.pipelines?.[id], plan=p?.data?.publicationPlan;
+    if(!plan || p.kind==='publish')continue;
+    const children=pipelineIds.map(key=>rec.pipelines?.[key]).filter(child=>child?.kind==='publish' && child.data?.dependsOn?.includes(id));
+    for(const platform of new Set([...(plan.platforms??[]),...(plan.unsupported??[])])) {
+      if(items.some(row=>row.kind==='publish' && row.platform===platform && row.dependsOn.includes(id)))continue;
+      if(children.some(child=>Object.keys(child.data.platforms??{}).length===0))continue;
+      const unavailable=p.data.publicationUnavailable?.find(row=>row.platform===platform)?.code
+        ?? (plan.unsupported?.includes(platform)?'PLATFORM_UNAVAILABLE':null);
+      items.push(item(p,id+':publish-plan:'+platform,'publish',unavailable?'SKIPPED':'PENDING',
+        {platform,dependsOn:[id],reasonCode:unavailable,originalRequestId:null}));
+    }
+  }
+  // Dependency failures propagate through pending items only. Existing side effects remain exact.
+  for(let pass=0;pass<items.length;pass++){
+    let changed=false;
+    for(const row of items)if(row.state==='PENDING'&&row.dependsOn.some(id=>items.some(other=>other.id===id&&['FAILED','SKIPPED','STOPPED'].includes(other.state)))){
+      row.state='SKIPPED';row.reasonCode='TASK_DEPENDENCY_FAILED';changed=true;
+    }
+    if(!changed)break;
+  }
+  const stop=stops.length?{requestedAt:stops.map(s=>s.requestedAt).sort()[0],localBarrierAt:stops.every(s=>s.localBarrierAt)?stops.map(s=>s.localBarrierAt).sort().at(-1):null,remoteAccepted:stops.some(s=>s.remoteAccepted===true)}:null;
+  const states=items.map(i=>i.state),success=states.includes('SUCCEEDED');
+  const status=stop?'STOPPED':states.length&&states.every(s=>s==='SUCCEEDED')?'COMPLETED':
+    success&&states.some(s=>['FAILED','UNKNOWN','SKIPPED','STOPPED'].includes(s))?'PARTIAL':
+    states.some(s=>['RUNNING','PENDING','UNKNOWN'].includes(s))?'RUNNING':states.length?'FAILED':'RUNNING';
+  return {schema:'huizuo-task-report.v1',task:{sessionId:task.sessionId,taskId:task.taskId},status,defaultsRevision,items,stop,
+    ...(includeRun ? {run:run ? publicTaskRun(run) : null} : {})};
+}
+
+// E / UR30: a durable view of the same Host journal, not an execution queue.
+// Snapshot verification and native-source capture stay at the existing Host boundary.
+const RUN_SCHEMA = 'huizuo-task-run.v1', RUN_HASH = /^[a-f0-9]{64}$/;
+const runFailure = () => { throw Object.assign(new Error('TASK_RUN_BINDING_INVALID'), {code:'TASK_RUN_BINDING_INVALID'}); };
+const iso = value => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : null;
+const unknownCost = () => ({amountUnits:null,currency:'CNY',amountScale:1000000,evidence:'UNKNOWN'});
+function validateTaskRuns(rec) {
+  if (rec.taskRuns === undefined) return;
+  if (!rec.taskRuns || typeof rec.taskRuns !== 'object' || Array.isArray(rec.taskRuns)) runFailure();
+  for (const [key,r] of Object.entries(rec.taskRuns)) {
+    if (r?.schema !== RUN_SCHEMA || r.id !== key || !RUN_HASH.test(key) || !RUN_HASH.test(r.ownerKey ?? '')
+      || r.sessionHandle !== rec.session || typeof r.sessionId !== 'string' || !r.sessionId
+      || typeof r.sentence?.text !== 'string' || !r.sentence.text || !iso(r.sentence.capturedAt)
+      || typeof r.sentence.humanMessageId !== 'string' || !RUN_HASH.test(r.sentence.contentSha256 ?? '')
+      || r.plan?.source !== 'HOST_PIPELINES' || !Array.isArray(r.plan.items) || !Array.isArray(r.bindings)
+      || !Array.isArray(r.steps) || !Array.isArray(r.failureReasons) || !r.time || !r.cost || !r.result) runFailure();
+  }
+}
+function publicTaskRun(run) {
+  const {schema,id,sentence,plan,steps,result,time,cost,failureReasons}=run;
+  return structuredClone({schema,id,sentence,plan,steps,result,time,cost,failureReasons});
+}
+/** execution must be taskExecutionFor(snapshot, ...) at the caller, not model data.
+ * This records evidence only; neither a saved run nor this helper grants dispatch authority. */
+export function captureTaskRun(rec, {snapshot, execution, expectedSha256, ownerKey, human}) {
+  const e=snapshot?.execution, p=rec.pipelines?.[snapshot?.task?.pipelineId];
+  if (!execution || execution.mode !== 'ONE_SENTENCE' || execution.key !== e?.key || !RUN_HASH.test(execution.key)
+    || snapshot.ownerKey !== ownerKey || !RUN_HASH.test(ownerKey ?? '') || snapshot.sha256 !== expectedSha256
+    || !p || !['produce','seedance','publish'].includes(p.kind) || p.data?.settingsSnapshot?.sha256 !== expectedSha256
+    || snapshot.task.sessionHandle !== rec.session || snapshot.task.sessionId !== human?.sessionId
+    || e.humanSource.sessionId !== human.sessionId || e.humanSource.humanMessageId !== human.humanMessageId
+    || e.humanSource.contentSha256 !== human.contentSha256 || typeof human.rawText !== 'string' || !human.rawText
+    || !iso(human.capturedAt)) runFailure();
+  validateTaskRuns(rec);
+  const sentence={text:human.rawText,humanMessageId:human.humanMessageId,contentSha256:human.contentSha256,capturedAt:human.capturedAt};
+  const previous=rec.taskRuns?.[execution.key];
+  if (previous && (previous.ownerKey !== ownerKey || previous.sessionId !== human.sessionId
+    || Object.keys(sentence).some(k=>previous.sentence[k] !== sentence[k]))) runFailure();
+  const existing=previous?.plan.items.find(row=>row.id===p.id);
+  if (existing && existing.kind !== p.kind) runFailure();
+  if (existing?.settingsSha256 === expectedSha256) return false;
+  const released=previous?.bindings.find(b=>b.pipelineId===p.id);
+  if (existing && released?.released !== true) runFailure();
+  const startedAt=iso(p.createdAt) ?? snapshot.capturedAt;
+  const run=previous ?? {schema:RUN_SCHEMA,id:execution.key,ownerKey,sessionId:human.sessionId,sessionHandle:rec.session,
+    defaultsRevision:execution.defaultsRevision,sentence,plan:{source:'HOST_PIPELINES',items:[]},planHistory:[],bindings:[],steps:[],
+    result:{status:'RUNNING',items:[],stop:null},time:{startedAt,updatedAt:startedAt,finishedAt:null,elapsedMs:0},
+    cost:unknownCost(),failureReasons:[]};
+  const generation=snapshot.generationPlan?.plan, publication=p.data.publicationPlan;
+  const planned={id:p.id,kind:p.kind,settingsSha256:expectedSha256,dependsOn:[...(p.data.dependsOn??[])],
+    title:str(p.data.args?.title)??null,roles:(snapshot.roles??[]).map(role=>role.roleId).filter(id=>typeof id==='string'),
+    generation:p.kind==='seedance'?{duration:Number.isFinite(generation?.duration)?generation.duration:null,ratio:str(generation?.ratio)??null}:null,
+    publication:publication?{platforms:[...(publication.platforms??[])],unsupported:[...(publication.unsupported??[])]}:null};
+  if(existing) {
+    (run.planHistory??=[]).push(structuredClone(existing));
+    run.plan.items[run.plan.items.indexOf(existing)]=planned;
+    delete released.released;
+  } else {
+    run.plan.items.push(planned);
+    run.bindings.push({pipelineId:p.id,taskId:p.data.task?.taskId??p.data.taskId??null});
+  }
+  if (Date.parse(startedAt)<Date.parse(run.time.startedAt)) run.time.startedAt=startedAt;
+  (rec.taskRuns??={})[execution.key]=run;
+  return true;
+}
+function syncTaskRuns(rec) {
+  validateTaskRuns(rec);
+  for (const run of Object.values(rec.taskRuns??{})) {
+    const failures=run.failureReasons;
+    const failure=row=>{
+      if (typeof row.code !== 'string' || !row.code) return;
+      if (!failures.some(x=>x.pipelineId===row.pipelineId && x.callId===row.callId && x.code===row.code && x.message===row.message)) failures.push(row);
+    };
+    for (const planned of run.plan.items) {
+      const p=rec.pipelines?.[planned.id], d=p?.data;
+      if (!p || p.id!==planned.id || p.kind!==planned.kind) runFailure();
+      const binding=run.bindings.find(b=>b.pipelineId===p.id);
+      if (!binding) runFailure();
+      const released=d?.settingsSnapshot==='PENDING' && d.readiness?.status==='BLOCKED'
+        && !(p.steps??[]).some(s=>['render','revise','trim','execute','publish','authorize','source-prepare','postprocess'].includes(s.stage));
+      if(binding.parentPipelineId) {
+        if(p.kind!=='publish' || !run.plan.items.some(row=>row.id===binding.parentPipelineId)
+          || d.manifestBinding?.manifests?.[binding.manifestPath]!==binding.manifestSha256
+          || !d.dependsOn?.includes(binding.parentPipelineId))runFailure();
+      } else if(released)binding.released=true;
+      else {
+        if(d?.settingsSnapshot?.sha256!==planned.settingsSha256)runFailure();
+        const snapshot=rec.settingsSnapshots?.[p.id];
+        if (snapshot && (snapshot.ownerKey!==run.ownerKey || snapshot.execution?.key!==run.id
+          || snapshot.task?.sessionId!==run.sessionId || snapshot.sha256!==planned.settingsSha256)) runFailure();
+        if (!snapshot && d.settingsSnapshot.pruned!==true) runFailure();
+      }
+      const task=d.task??{sessionId:run.sessionId,taskId:d.taskId??binding.taskId};
+      if (task.sessionId!==run.sessionId || binding.taskId && task.taskId && binding.taskId!==task.taskId) runFailure();
+      binding.taskId??=task.taskId??null;
+      // Retain every observed attempt even after the short pipeline journal trims it.
+      for (const s of p.steps??[]) {
+        if (typeof s.callId!=='string' || !s.callId) continue;
+        const row={pipelineId:p.id,callId:s.callId,operationId:str(s.operationId)??null,stage:s.stage,tool:s.name,state:s.state,
+          startedAt:iso(s.at),endedAt:iso(s.end),reasonCode:str(s.code)??null};
+        const n=run.steps.findIndex(x=>x.pipelineId===p.id && x.callId===s.callId);
+        if(n<0)run.steps.push(row);else run.steps[n]=row;
+        failure({pipelineId:p.id,callId:s.callId,code:row.reasonCode,message:null,at:row.endedAt??row.startedAt});
+      }
+      for (const blocked of d.readiness?.blocked??[])
+        failure({pipelineId:p.id,callId:null,code:blocked.code,message:str(blocked.detail)??null,at:iso(d.readiness.checkedAt)});
+      failure({pipelineId:p.id,callId:null,code:d.lastError?.code,message:str(d.lastError?.message)??null,at:iso(p.updatedAt)});
+      for(const [platform,row] of Object.entries(d.platforms??{}))
+        failure({pipelineId:p.id+':'+platform,callId:null,code:row.error?.code,message:str(row.error?.message)??null,at:iso(p.updatedAt)});
+      failure({pipelineId:p.id+':postprocess',callId:null,code:d.postprocess?.error?.code,message:str(d.postprocess?.error?.message)??null,at:iso(p.updatedAt)});
+    }
+    const ids=run.plan.items.map(p=>p.id), taskId=run.bindings.find(b=>b.taskId)?.taskId;
+    const report=taskId?taskExecutionReport(rec,{task:{sessionId:run.sessionId,taskId},pipelineIds:ids,defaultsRevision:run.defaultsRevision,includeRun:false}):null;
+    if(report)run.result={status:report.status,items:report.items,stop:report.stop};
+    const terminal=run.result.items.length>0 && run.result.items.every(x=>['SUCCEEDED','FAILED','SKIPPED','STOPPED'].includes(x.state));
+    const updatedAt=iso(rec.updatedAt)??run.time.updatedAt;
+    const finishedAt=terminal?(run.time.finishedAt??updatedAt):null;
+    const elapsed=Date.parse(finishedAt??updatedAt)-Date.parse(run.time.startedAt);
+    run.time={...run.time,updatedAt,finishedAt,elapsedMs:Number.isFinite(elapsed)&&elapsed>=0?elapsed:null};
+    // No authoritative per-run charge total exists here. Absence is never zero.
+    run.cost=unknownCost();
+  }
+}
+/** Saved evidence only: exact owner and original card binding; never activates a session. */
+export function taskRunReport(rec,{ownerKey,target}) {
+  validateTaskRuns(rec);
+  if(!RUN_HASH.test(ownerKey??'') || !target?.task?.sessionId || !target.task.taskId) return null;
+  const matches=Object.values(rec.taskRuns??{}).filter(run=>run.ownerKey===ownerKey && run.sessionId===target.task.sessionId
+    && run.bindings.some(b=>b.taskId===target.task.taskId && run.result.items.some(item=>
+      (item.id===b.pipelineId || item.id.startsWith(b.pipelineId+':')) && item.workId===target.workId && item.version===target.version)));
+  if(matches.length>1)runFailure();
+  const run=matches[0];if(!run)return null;
+  return structuredClone({schema:'huizuo-task-report.v1',task:{sessionId:target.task.sessionId,taskId:target.task.taskId},
+    defaultsRevision:run.defaultsRevision,...run.result,run:publicTaskRun(run),stopBinding:null});
+}
+
+/** Called only from publishFlow with its verified original production/manifest binding.
+ * This evidence link never authorizes a post or replaces publishFlow's live checks. */
+export function linkTaskRunPublication(rec,{runId,ownerKey,parentPipelineId,pipelineId}) {
+  validateTaskRuns(rec);
+  const run=rec.taskRuns?.[runId],parent=rec.pipelines?.[parentPipelineId],p=rec.pipelines?.[pipelineId];
+  const planned=run?.plan.items.find(row=>row.id===parentPipelineId);
+  const parentTask=parent?.data?.task??{sessionId:run?.sessionId,taskId:parent?.data?.taskId};
+  if(!run || run.ownerKey!==ownerKey || !planned || planned.kind==='publish' || !parent?.data
+    || p?.kind!=='publish' || p.data?.manifestPath!==parent.data.manifestPath || !str(p.data.manifestPath)
+    || !RUN_HASH.test(p.data.manifestBinding?.manifests?.[p.data.manifestPath]??'')
+    || !parentTask.taskId || parentTask.sessionId!==run.sessionId
+    || p.data.task && (p.data.task.taskId!==parentTask.taskId || p.data.task.sessionId!==run.sessionId))runFailure();
+  const prior=run.bindings.find(row=>row.pipelineId===pipelineId);
+  if(prior) {
+    if(prior.parentPipelineId!==parentPipelineId || prior.manifestPath!==p.data.manifestPath
+      || prior.manifestSha256!==p.data.manifestBinding.manifests[p.data.manifestPath])runFailure();
+    return false;
+  }
+  if(Object.values(rec.taskRuns).some(r=>r.id!==runId && r.bindings.some(b=>b.pipelineId===pipelineId)))runFailure();
+  p.data.task=structuredClone(parentTask);
+  p.data.workId=parent.data.workId;p.data.version=parent.data.version;
+  p.data.dependsOn=[...new Set([...(p.data.dependsOn??[]),parentPipelineId])];
+  run.plan.items.push({id:p.id,kind:'publish',settingsSha256:planned.settingsSha256,dependsOn:[parentPipelineId],
+    title:planned.title,roles:[],generation:null,publication:structuredClone(planned.publication)});
+  run.bindings.push({pipelineId:p.id,taskId:parentTask.taskId,parentPipelineId,
+    manifestPath:p.data.manifestPath,manifestSha256:p.data.manifestBinding.manifests[p.data.manifestPath]});
+  return true;
 }

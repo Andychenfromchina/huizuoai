@@ -7,6 +7,7 @@ let _deepseek_ai_dsh_client_file_upload_fileUploads_upload_parameter_1$schema$va
 const _deepseek_ai_dsh_client_file_upload_fileUploads_upload_parameter_1$schema = () => (_deepseek_ai_dsh_client_file_upload_fileUploads_upload_parameter_1$schema$value ??= z.object({
   'data': z.string().readonly(),
   'name': z.string().readonly().optional(),
+  'purpose': z.literal("media").readonly().optional(),
 }))
 let _deepseek_ai_dsh_client_file_upload_fileUploads_upload_result$schema$value
 const _deepseek_ai_dsh_client_file_upload_fileUploads_upload_result$schema = () => (_deepseek_ai_dsh_client_file_upload_fileUploads_upload_result$schema$value ??= z.object({
@@ -63,7 +64,7 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-client-file-upload/types#FileUploadValue',
         create: _deepseek_ai_dsh_client_file_upload_fileUploads_upload_result$schema,
       },
-      sourceLocation: {"file":"packages/client/file-upload/src/index.ts","line":106,"column":3},
+      sourceLocation: {"file":"packages/client/file-upload/src/index.ts","line":125,"column":3},
     },
   ],
   model: {
@@ -85,6 +86,13 @@ export const TYPERT = {
           },
           {
             "kind": "method",
+            "name": "registerMediaPreflight",
+            "signature": "registerMediaPreflight(preflight: MediaUploadPreflight): () => void",
+            "summary": "Register the installed Host's real-volume media admission policy.",
+            "jsDoc": "/** Register the installed Host's real-volume media admission policy. */"
+          },
+          {
+            "kind": "method",
             "name": "upload",
             "signature": "@Remote('upload') upload(agent: Agent, request: EncodedFileUploadRequest, signal: AbortSignal): Promise<FileUploadValue>",
             "summary": "Persist one encoded upload and stage it under the Agent receiver selected by Typert.",
@@ -93,7 +101,7 @@ export const TYPERT = {
           {
             "kind": "method",
             "name": "uploadStream",
-            "signature": "async uploadStream(request: { readonly sessionId: SessionId readonly data: AsyncIterable<Uint8Array> readonly signal?: AbortSignal readonly name?: string }): Promise<FileUploadValue>",
+            "signature": "async uploadStream(request: { readonly sessionId: SessionId readonly data: AsyncIterable<Uint8Array> readonly signal?: AbortSignal readonly name?: string readonly purpose?: 'media' readonly sourceBytes?: number }): Promise<FileUploadValue>",
             "summary": "Persist raw chunks for one Session without aggregating the upload.",
             "jsDoc": "/**\n * Persist raw chunks for one Session without aggregating the upload.\n * @param request - Session identity, ordered bytes, cancellation, and optional display name.\n * @returns the staged receipt and durable file reference.\n */"
           },
@@ -246,7 +254,7 @@ export const TYPERT = {
           },
           {
             "name": "EncodedFileUploadRequest",
-            "declaration": "export interface EncodedFileUploadRequest {\n    readonly data: string;\n    readonly name?: string;\n}"
+            "declaration": "export interface EncodedFileUploadRequest {\n    readonly data: string;\n    readonly name?: string;\n    readonly purpose?: 'media';\n}"
           },
           {
             "name": "EpochHeader",
@@ -391,6 +399,14 @@ export const TYPERT = {
           {
             "name": "LlmFailure",
             "declaration": "export interface LlmFailure {\n    readonly message: string;\n    readonly code: string;\n    readonly status?: number;\n    readonly providerRetryAfterMs?: number;\n    readonly requestId?: ProviderRequestId;\n    readonly offloadImages?: number;\n}"
+          },
+          {
+            "name": "MediaUploadLease",
+            "declaration": "export interface MediaUploadLease {\n    check(): Promise<void>;\n    release(): void;\n}"
+          },
+          {
+            "name": "MediaUploadPreflight",
+            "declaration": "export type MediaUploadPreflight = (request: { readonly agent: Agent; readonly sourceBytes: number; readonly signal?: AbortSignal; }) => Promise<MediaUploadLease>;"
           },
           {
             "name": "Message",
@@ -598,7 +614,15 @@ export const TYPERT = {
           },
           {
             "name": "SkillInvocationSource",
-            "declaration": "export interface SkillInvocationSource {\n    readonly kind: 'skill-invocation';\n    readonly name: string;\n    readonly form: 'instructions';\n}"
+            "declaration": "export interface SkillInvocationSource {\n    readonly kind: 'skill-invocation';\n    readonly name: string;\n    readonly form: 'instructions';\n    readonly snapshot?: { readonly revision: SkillRevision; readonly provider: string; readonly source: string; readonly path?: string; readonly resourceBase?: SkillResourceBase; readonly trigger: 'user' | 'tool'; };\n}"
+          },
+          {
+            "name": "SkillResourceBase",
+            "declaration": "export type SkillResourceBase = { readonly kind: 'directory'; readonly path: string; } | { readonly kind: 'url'; readonly url: string; } | { readonly kind: 'opaque'; readonly description: string; };"
+          },
+          {
+            "name": "SkillRevision",
+            "declaration": "export interface SkillRevision {\n    readonly bodySha256: string;\n    readonly referenceSetSha256: string;\n    readonly buildId: string;\n    readonly interfaceVersion: string;\n}"
           },
           {
             "name": "StreamChunk",

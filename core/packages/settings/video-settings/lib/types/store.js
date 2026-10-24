@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { validateJsonSchemaValue } from '@deepseek-ai/dsh-tools';
+import { TASK_DEFAULTS_SCHEMA } from "./types.js";
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync } from 'node:fs';
 import { lstat, mkdir, open } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
@@ -60,6 +62,81 @@ export function validGenerationGovernance(value) {
         && typeof value.external_paid_generation_enabled === 'boolean'
         && value.require_explicit_paid_generation_approval === true && value.allow_automatic_paid_retry === false;
 }
+/** No automatic amounts, selected platforms, public visibility or permission grants. Reading legacy state is not a migration write. */
+export function memberTaskDefaults(state) {
+    if (state.taskDefaults)
+        return structuredClone(state.taskDefaults);
+    const settings = { enabled: false, materials: { directory: null, permissionRef: null },
+        output: { directory: null, permissionRef: null }, accounts: [],
+        budget: { currency: 'CNY', amountScale: 1000000, perTaskUnits: null, perDayUnits: null, perMonthUnits: null, timeZone: null },
+        publication: { platforms: [], visibility: [] }, roleRights: [], aiDisclosureAcknowledged: false };
+    return { ...settings, revision: styleSha256(settings), revocationRevision: 0 };
+}
+export function validTaskDefaultsInput(value) {
+    if (validateJsonSchemaValue(TASK_DEFAULTS_SCHEMA, value).length)
+        return false;
+    const v = value;
+    const safe = (s, max = 256) => typeof s === 'string' && s.trim().length > 0 && s.length <= max
+        && !/[\u0000-\u001f\u007f\ud800-\udfff]/u.test(s);
+    const platform = (s) => /^[a-z][a-z0-9_]{0,63}$/.test(s) && !['constructor', 'prototype'].includes(s);
+    const unique = (values) => new Set(values).size === values.length;
+    for (const d of [v.materials, v.output]) {
+        if (d.directory !== null && (!safe(d.directory, 4096) || !isAbsolute(d.directory) || resolve(d.directory) !== d.directory))
+            return false;
+        if (d.permissionRef !== null && (!safe(d.permissionRef, 512) || d.directory === null))
+            return false;
+    }
+    if (v.accounts.length > 100 || !unique(v.accounts.map(x => x.platform))
+        || v.accounts.some(x => !platform(x.platform) || !safe(x.accountId)))
+        return false;
+    for (const units of [v.budget.perTaskUnits, v.budget.perDayUnits, v.budget.perMonthUnits])
+        if (units !== null && !/^(0|[1-9][0-9]{0,38})$/.test(units))
+            return false;
+    if (v.budget.timeZone !== null) {
+        if (!safe(v.budget.timeZone, 128))
+            return false;
+        try {
+            new Intl.DateTimeFormat('en', { timeZone: v.budget.timeZone });
+        }
+        catch {
+            return false;
+        }
+    }
+    if ((v.budget.perDayUnits !== null || v.budget.perMonthUnits !== null) && v.budget.timeZone === null)
+        return false;
+    if (v.publication.platforms.length > 100 || !unique(v.publication.platforms) || v.publication.platforms.some(x => !platform(x))
+        || v.publication.visibility.length > 100 || !unique(v.publication.visibility.map(x => x.platform))
+        || v.publication.visibility.some(x => !v.publication.platforms.includes(x.platform)))
+        return false;
+    return v.roleRights.length <= 100 && unique(v.roleRights.map(x => x.roleId))
+        && v.roleRights.every(x => safe(x.roleId, 128) && revision(x.roleRevision));
+}
+/** Called only inside the existing store.update member lock after the engine's UI/owner checks. */
+export function updateTaskDefaults(state, settings, expectedRevision) {
+    const previous = memberTaskDefaults(state);
+    if (!revision(expectedRevision) || previous.revision !== expectedRevision)
+        fail('TASK_DEFAULTS_CONFLICT');
+    if (!validTaskDefaultsInput(settings))
+        fail('TASK_DEFAULTS_INVALID');
+    const { revision: oldRevision, revocationRevision, ...old } = previous;
+    if (canonicalJson(old) === canonicalJson(settings))
+        return previous;
+    if (revocationRevision >= Number.MAX_SAFE_INTEGER)
+        fail('STORAGE_LIMIT');
+    state.taskDefaults = { ...structuredClone(settings), revocationRevision: revocationRevision + 1,
+        revision: styleSha256({ previous: oldRevision, settings, revocationRevision: revocationRevision + 1 }) };
+    return structuredClone(state.taskDefaults);
+}
+export function revokeTaskDefaults(state, expectedRevision) {
+    const current = memberTaskDefaults(state);
+    if (!revision(expectedRevision) || current.revision !== expectedRevision)
+        fail('TASK_DEFAULTS_CONFLICT');
+    if (current.revocationRevision >= Number.MAX_SAFE_INTEGER)
+        fail('STORAGE_LIMIT');
+    state.taskDefaults = { ...current, enabled: false, revocationRevision: current.revocationRevision + 1,
+        revision: styleSha256({ previous: current.revision, revoked: true, revocationRevision: current.revocationRevision + 1 }) };
+    return structuredClone(state.taskDefaults);
+}
 function initialState() {
     const styles = createDefaultStyles();
     return { schemaVersion: 1, defaultsRevision: styleSha256(styles), styles, unselectedFontTargets: fontTargets(styles), drafts: {}, draftBindings: {}, draftGrants: {}, tasks: {}, sources: {} };
@@ -78,7 +155,7 @@ function validateState(value) {
     try {
         if (!record(value) || value.schemaVersion !== 1
             || !['defaultsRevision,draftBindings,drafts,schemaVersion,sources,styles,tasks',
-                'defaultsRevision,draftBindings,draftGrants,drafts,schemaVersion,sources,styles,tasks'].includes(Object.keys(value).filter(key => key !== 'authorityRevision' && key !== 'authorityGenerations' && key !== 'costPolicy' && key !== 'generationGovernance' && key !== 'generationConcurrency' && key !== 'unselectedFontTargets').sort().join(','))
+                'defaultsRevision,draftBindings,draftGrants,drafts,schemaVersion,sources,styles,tasks'].includes(Object.keys(value).filter(key => key !== 'authorityRevision' && key !== 'authorityGenerations' && key !== 'costPolicy' && key !== 'taskDefaults' && key !== 'generationGovernance' && key !== 'generationConcurrency' && key !== 'unselectedFontTargets').sort().join(','))
             || value.authorityRevision !== undefined && !authorityRevision(value.authorityRevision)
             || value.authorityGenerations !== undefined && (!map(value.authorityGenerations)
                 || Object.entries(value.authorityGenerations).some(([key, stamp]) => !dependencyKey(key) || !authorityRevision(stamp)
@@ -86,6 +163,14 @@ function validateState(value) {
             || !revision(value.defaultsRevision) || !map(value.drafts) || !map(value.draftBindings)
             || !map(value.tasks) || !map(value.sources))
             fail('STORAGE_INVALID');
+        field = 'storage.state.taskDefaults';
+        if (value.taskDefaults !== undefined) {
+            if (!record(value.taskDefaults))
+                fail('STORAGE_INVALID');
+            const { revision: stamp, revocationRevision: epoch, ...settings } = value.taskDefaults;
+            if (!revision(stamp) || !authorityRevision(epoch) || !validTaskDefaultsInput(settings))
+                fail('STORAGE_INVALID');
+        }
         field = 'storage.state.costPolicy';
         if (value.costPolicy !== undefined) {
             if (!record(value.costPolicy))
@@ -210,14 +295,14 @@ function draftAuthority(draft) {
         task: draft.task, baseRevision: draft.baseRevision };
 }
 function authorityProjection(state) {
-    return styleSha256({ generationConcurrency: memberGenerationConcurrency(state), sources: state.sources, draftBindings: state.draftBindings, draftGrants: state.draftGrants ?? {},
+    return styleSha256({ taskDefaults: memberTaskDefaults(state), generationConcurrency: memberGenerationConcurrency(state), sources: state.sources, draftBindings: state.draftBindings, draftGrants: state.draftGrants ?? {},
         drafts: Object.fromEntries(Object.entries(state.drafts).map(([id, draft]) => [id, draftAuthority(draft)])) });
 }
 function dependencyKey(key) {
     try {
         const parts = JSON.parse(key);
         return Array.isArray(parts) && parts.every(part => text(part) && !['__proto__', 'prototype', 'constructor'].includes(part))
-            && ((parts.length === 1 && parts[0] === 'generationConcurrency') || (parts.length === 2 && ['source', 'draft'].includes(parts[0])) || (parts.length === 3 && parts[0] === 'draftGrant'))
+            && ((parts.length === 1 && ['generationConcurrency', 'taskDefaults'].includes(parts[0])) || (parts.length === 2 && ['source', 'draft'].includes(parts[0])) || (parts.length === 3 && parts[0] === 'draftGrant'))
             && canonicalJson(parts) === key;
     }
     catch {
@@ -225,7 +310,8 @@ function dependencyKey(key) {
     }
 }
 function dependencyProjections(state) {
-    const values = new Map([[canonicalJson(['generationConcurrency']), styleSha256(memberGenerationConcurrency(state))]]);
+    const values = new Map([[canonicalJson(['generationConcurrency']), styleSha256(memberGenerationConcurrency(state))],
+        [canonicalJson(['taskDefaults']), styleSha256(memberTaskDefaults(state))]]);
     for (const [id, source] of Object.entries(state.sources))
         values.set(canonicalJson(['source', id]), styleSha256(source));
     for (const [id, draft] of Object.entries(state.drafts))

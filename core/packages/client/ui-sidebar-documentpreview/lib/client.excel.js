@@ -133668,7 +133668,7 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region \0dsh-css:packages/client/ui-sidebar-documentpreview/src/client/excel/ExcelBody.module.css.mjs
-		const css = ".jTaCTa_body{white-space:normal;height:100%;min-height:0;font-family:var(--dsw-font,sans-serif);flex-direction:column;display:flex;overflow:hidden}.jTaCTa_workbook{color-scheme:light;color:canvastext;flex:1;min-width:0;min-height:0;position:relative}.jTaCTa_workbook .fortune-stat-area,.jTaCTa_workbook .luckysheet-sheets-item-function,.jTaCTa_workbook .fortune-cols-freeze-handle,.jTaCTa_workbook .fortune-rows-freeze-handle{display:none}.jTaCTa_workbook .luckysheet-sheet-area div.luckysheet-sheets-item{padding-right:5px}.jTaCTa_workbook .luckysheet-sheet-area{padding:0}.jTaCTa_workbook #luckysheet-sheet-content{flex:1;min-width:0}.jTaCTa_workbook .fortune-sheettab-container{flex:1;min-width:0;max-width:100%}.jTaCTa_workbook .fortune-sheettab-container .fortune-sheettab-container-c{overscroll-behavior-x:contain;scrollbar-width:none;overflow:auto hidden}.jTaCTa_workbook .fortune-sheettab-scroll,.jTaCTa_workbook .fortune-sheet-area-right{flex:none}.jTaCTa_workbook .fortune-fx-input-container{min-width:0}.jTaCTa_workbook .fortune-fx-input{white-space:nowrap;scrollbar-width:none;min-width:0;overflow:auto hidden}.jTaCTa_notice{color:var(--dsw-alias-state-warn-label);background:var(--dsw-alias-state-warn-tertiary);font-size:var(--dsh-content-font-size-secondary,13px);overflow-wrap:anywhere;flex:none;align-items:flex-start;gap:8px;padding:8px 12px;line-height:1.5;display:flex}.jTaCTa_notice>svg{flex:none;margin-top:2px}.jTaCTa_formulaWarning{z-index:3;width:20px;height:20px;color:var(--dsw-alias-state-warn-label);border-radius:var(--dsw-radius-sm);background:0 0;border:0;padding:3px;display:flex;position:absolute;top:4px;left:142px}.jTaCTa_formulaWarning:hover,.jTaCTa_formulaWarning:focus-visible{background:var(--dsw-alias-state-warn-tertiary);outline:none}.jTaCTa_withFormulaWarning .fortune-fx-input{padding-left:24px}.jTaCTa_status{height:100%;color:var(--dsw-alias-label-secondary);justify-content:center;align-items:center;gap:8px;padding:16px;display:flex}";
+		const css = ".u3Z7QG_body{white-space:normal;height:100%;min-height:0;font-family:var(--dsw-font,sans-serif);flex-direction:column;display:flex;overflow:hidden}.u3Z7QG_workbook{color-scheme:light;color:canvastext;flex:1;min-width:0;min-height:0;position:relative}.u3Z7QG_workbook .fortune-stat-area,.u3Z7QG_workbook .luckysheet-sheets-item-function,.u3Z7QG_workbook .fortune-cols-freeze-handle,.u3Z7QG_workbook .fortune-rows-freeze-handle{display:none}.u3Z7QG_workbook .luckysheet-sheet-area div.luckysheet-sheets-item{padding-right:5px}.u3Z7QG_workbook .luckysheet-sheet-area{padding:0}.u3Z7QG_workbook #luckysheet-sheet-content{flex:1;min-width:0}.u3Z7QG_workbook .fortune-sheettab-container{flex:1;min-width:0;max-width:100%}.u3Z7QG_workbook .fortune-sheettab-container .fortune-sheettab-container-c{overscroll-behavior-x:contain;scrollbar-width:none;overflow:auto hidden}.u3Z7QG_workbook .fortune-sheettab-scroll,.u3Z7QG_workbook .fortune-sheet-area-right{flex:none}.u3Z7QG_workbook .fortune-fx-input-container{min-width:0}.u3Z7QG_workbook .fortune-fx-input{white-space:nowrap;scrollbar-width:none;min-width:0;overflow:auto hidden}.u3Z7QG_notice{color:var(--dsw-alias-state-warn-label);background:var(--dsw-alias-state-warn-tertiary);font-size:var(--dsh-content-font-size-secondary,13px);overflow-wrap:anywhere;flex:none;align-items:flex-start;gap:8px;padding:8px 12px;line-height:1.5;display:flex}.u3Z7QG_notice>svg{flex:none;margin-top:2px}.u3Z7QG_formulaWarning{z-index:3;width:20px;height:20px;color:var(--dsw-alias-state-warn-label);border-radius:var(--dsw-radius-sm);background:0 0;border:0;padding:3px;display:flex;position:absolute;top:4px;left:142px}.u3Z7QG_formulaWarning:hover,.u3Z7QG_formulaWarning:focus-visible{background:var(--dsw-alias-state-warn-tertiary);outline:none}.u3Z7QG_withFormulaWarning .fortune-fx-input{padding-left:24px}.u3Z7QG_status{height:100%;color:var(--dsw-alias-label-secondary);justify-content:center;align-items:center;gap:8px;padding:16px;display:flex}";
 		const tagId = "@deepseek-ai/dsh-client-ui-sidebar-documentpreview/ExcelBody.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId) + "]") === null) {
 			const tag = document.createElement("style");
@@ -133678,12 +133678,12 @@ window.__ModuleLoader__.load({
 			document.head.appendChild(tag);
 		}
 		var ExcelBody_module_css_default = {
-			"body": "jTaCTa_body",
-			"formulaWarning": "jTaCTa_formulaWarning",
-			"notice": "jTaCTa_notice",
-			"status": "jTaCTa_status",
-			"withFormulaWarning": "jTaCTa_withFormulaWarning",
-			"workbook": "jTaCTa_workbook"
+			"body": "u3Z7QG_body",
+			"formulaWarning": "u3Z7QG_formulaWarning",
+			"notice": "u3Z7QG_notice",
+			"status": "u3Z7QG_status",
+			"withFormulaWarning": "u3Z7QG_withFormulaWarning",
+			"workbook": "u3Z7QG_workbook"
 		};
 		//#endregion
 		//#region lib/types/client/excel/excel.js

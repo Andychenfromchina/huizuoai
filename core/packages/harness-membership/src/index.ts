@@ -139,8 +139,12 @@ export type HarnessLikeRequest = {
 };
 
 export type MembershipCall = {
+  /** Release this original request only after all owned I/O has settled; never dispatch after disposal. */
+  dispose: () => void;
   /** Sealed attributed body for Messages; absent for legacy Chat calls. */
   readonly requestPayload?: string;
+  /** SDK billing attempt, distinct from the native requestTrace attempt. */
+  readonly billingAttemptId?: string;
   /** Persist bounded original provider counters before conversion or settlement. */
   recordMessagesUsageEvidence: (event: MessagesUsageEvidenceInput) => Promise<void>;
   apiKey: string;
@@ -626,6 +630,130 @@ export type MembershipRequestPhase = Readonly<{
   phase: 'fetch_pending' | 'body_pending' | 'settled';
   httpStatus?: number;
 }>;
+
+/** Safe local phases; an observation never implies a provider receipt or a settled charge. */
+export type MembershipPhase = 'provider_admission' | 'verify_session' | 'account_state' | 'request_prepare'
+  | 'authorize' | 'key' | 'mark_sending' | 'provider_fetch' | 'response_body' | 'usage_persistence'
+  | 'settlement' | 'request_recovery' | 'cancel' | 'unknown';
+export type MembershipErrorKind = 'dns' | 'connection' | 'tls' | 'proxy' | 'timeout' | 'aborted'
+  | 'io_permission' | 'io_capacity' | 'io_readonly' | 'io_missing' | 'io_failure'
+  | 'membership_api' | 'type_error' | 'syntax_error' | 'unknown';
+export type MembershipPhaseObservation = Readonly<{
+  phase: MembershipPhase; scope: 'request' | 'cleanup'; event: 'start' | 'finish' | 'error';
+  time: number; elapsedMs?: number; httpStatus?: number; kind?: MembershipErrorKind;
+  requestId?: string; billingAttemptId?: string;
+}>;
+export type MembershipPhaseObserver = (event: MembershipPhaseObservation) => void | Promise<void>;
+type PhaseOptions = { onPhase?: MembershipPhaseObserver; phaseScope?: 'request' | 'cleanup';
+  requestId?: string; billingAttemptId?: string; observedHttpStatus?: () => number | undefined };
+type MembershipApiRequestInit = PhaseOptions & {
+  method: string; body?: unknown; usageBodyText?: string; accessToken?: string; signal?: AbortSignal;
+  credentials?: 'omit'; session?: MembershipDirectSession; refreshAccountStateOnError?: boolean;
+  onRequestPhase?: (progress: MembershipRequestPhase) => void | Promise<void>;
+};
+const phaseErrors = new WeakMap<object, MembershipPhaseObservation>();
+export function getMembershipPhaseDiagnostic(error: unknown): MembershipPhaseObservation | undefined {
+  return typeof error === 'object' && error !== null ? phaseErrors.get(error) : undefined;
+}
+/** Read only bounded own data properties, never upstream text, stacks, getters or arbitrary codes. */
+export function membershipErrorKind(error: unknown): MembershipErrorKind {
+  let current = error;
+  let kind: MembershipErrorKind = 'unknown';
+  for (let depth = 0; depth < 5; depth++) {
+    try {
+      if (!(current instanceof Error)) return kind;
+      const data = (name: string) => {
+        const descriptor = Object.getOwnPropertyDescriptor(current, name);
+        return descriptor && 'value' in descriptor ? descriptor.value : undefined;
+      };
+      const code = data('code'), name = data('name');
+      if (current instanceof DOMException) {
+        const nativeName = Object.getOwnPropertyDescriptor(DOMException.prototype, 'name')?.get?.call(current);
+        if (nativeName === 'AbortError') return 'aborted';
+        if (nativeName === 'TimeoutError') return 'timeout';
+      }
+      if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') return 'dns';
+      if (['ECONNRESET', 'ECONNREFUSED', 'EPIPE', 'UND_ERR_SOCKET'].includes(code)) return 'connection';
+      if (['CERT_HAS_EXPIRED', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'ERR_TLS_CERT_ALTNAME_INVALID',
+        'UNABLE_TO_VERIFY_LEAF_SIGNATURE'].includes(code)) return 'tls';
+      if (code === 'UND_ERR_PRX_TLS') return 'proxy';
+      if (['ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT'].includes(code)
+        || name === 'TimeoutError') return 'timeout';
+      if (name === 'AbortError' || code === 'ABORT_ERR') return 'aborted';
+      if (code === 'EACCES' || code === 'EPERM') return 'io_permission';
+      if (code === 'ENOSPC' || code === 'EDQUOT') return 'io_capacity';
+      if (code === 'EROFS') return 'io_readonly';
+      if (code === 'ENOENT' || code === 'ENOTDIR') return 'io_missing';
+      if (code === 'EIO') return 'io_failure';
+      kind = current instanceof MembershipApiError ? 'membership_api'
+        : current instanceof SyntaxError ? 'syntax_error' : current instanceof TypeError ? 'type_error' : kind;
+      current = data('cause');
+    } catch { return 'unknown'; }
+  }
+  return kind;
+}
+function emitPhase(options: PhaseOptions | undefined, event: MembershipPhaseObservation): void {
+  try { void Promise.resolve(options?.onPhase?.(Object.freeze(event))).catch(() => {}); } catch { /* Diagnostics cannot change a request. */ }
+}
+export function beginMembershipPhase(phase: MembershipPhase, options: PhaseOptions = {}) {
+  const started = Date.now();
+  const identity = { ...(options.requestId === undefined ? {} : { requestId: options.requestId }),
+    ...(options.billingAttemptId === undefined ? {} : { billingAttemptId: options.billingAttemptId }) };
+  const base = { phase, scope: options.phaseScope ?? 'request', ...identity } as const;
+  emitPhase(options, { ...base, event: 'start', time: started });
+  let ended = false;
+  return {
+    finish(httpStatus?: number) {
+      if (ended) return;
+      ended = true;
+      emitPhase(options, { ...base, event: 'finish', time: Date.now(), elapsedMs: Math.max(0, Date.now() - started),
+        ...(Number.isInteger(httpStatus) && httpStatus! >= 100 && httpStatus! <= 599 ? { httpStatus } : {}) });
+    },
+    error(error: unknown) {
+      if (ended) return;
+      ended = true;
+      const original = getMembershipPhaseDiagnostic(error);
+      const time = original?.phase === phase ? original.time : Date.now();
+      const status = getMembershipApiDiagnostic(error)?.httpStatus ?? options.observedHttpStatus?.();
+      const event = Object.freeze({ ...base, event: 'error' as const, time,
+        elapsedMs: Math.max(0, time - started), kind: original?.kind ?? membershipErrorKind(error),
+        ...(Number.isInteger(status) && status! >= 100 && status! <= 599 ? { httpStatus: status } : {}) });
+      if (typeof error === 'object' && error !== null && !phaseErrors.has(error)) phaseErrors.set(error, event);
+      emitPhase(options, event);
+    },
+  };
+}
+export async function observeMembershipPhase<T>(phase: MembershipPhase, operation: () => Promise<T>,
+  options: PhaseOptions = {}): Promise<T> {
+  const observation = beginMembershipPhase(phase, options);
+  try {
+    const value = await operation();
+    observation.finish(options.observedHttpStatus?.());
+    return value;
+  } catch (error) {
+    observation.error(error);
+    throw error;
+  }
+}
+/** Abort cancellable cleanup after five seconds, but retain ownership until it actually settles. */
+async function boundedCleanup<T>(operation: (signal: AbortSignal) => Promise<T>, parent?: AbortSignal): Promise<T> {
+  const controller = new AbortController();
+  const abort = () => controller.abort(parent?.reason);
+  if (parent?.aborted) abort(); else parent?.addEventListener('abort', abort, { once: true });
+  const timer = setTimeout(() => controller.abort(new DOMException('Cleanup budget exhausted', 'TimeoutError')), 5_000);
+  try { return await operation(controller.signal); }
+  finally { clearTimeout(timer); parent?.removeEventListener('abort', abort); }
+}
+// One Host owns a FileStore. Share the request lease across its SDK clients; never hold the file I/O tail across network awaits.
+const messagesRequestLeases = new WeakMap<RequestStateStore, Set<string>>();
+function acquireMessagesRequest(store: RequestStateStore, requestId: string): () => void {
+  let leases = messagesRequestLeases.get(store);
+  if (!leases) messagesRequestLeases.set(store, leases = new Set());
+  if (leases.has(requestId)) throw new MembershipApiError('REQUEST_STATE_CONFLICT', 409);
+  leases.add(requestId);
+  return () => { leases!.delete(requestId); };
+}
+
 const apiDiagnostics = new WeakMap<object, MembershipApiDiagnostic>();
 const parseDiagnostics = new WeakMap<object, MembershipApiDiagnostic>();
 
@@ -638,7 +766,14 @@ function attachApiDiagnostic<T>(error: T, diagnostic: MembershipApiDiagnostic | 
   return error;
 }
 function copyApiDiagnostic<T>(error: T, original: unknown): T {
+  copyMembershipPhaseDiagnostic(error, original);
   return attachApiDiagnostic(error, getMembershipApiDiagnostic(original));
+}
+/** Preserve only the locally observed phase without changing the destination error or message. */
+export function copyMembershipPhaseDiagnostic<T>(error: T, original: unknown): T {
+  const phase = getMembershipPhaseDiagnostic(original);
+  if (phase && typeof error === 'object' && error !== null) phaseErrors.set(error, phase);
+  return error;
 }
 /** Carry locally observed API facts through a rebuilt error and the existing UI message contract. */
 export function copyMembershipApiDiagnostic<T extends MembershipApiError>(error: T, original: unknown): T {
@@ -1031,7 +1166,7 @@ export class MembershipClient {
   }
 
   /** Verify one generation and seal provider attribution before estimating or authorizing a Messages body. */
-  async prepareMessagesPayload(payload: Readonly<Record<string, unknown>>, options: { session: MembershipDirectSession; signal?: AbortSignal; trustedImageEstimate?: MembershipImageInputEstimate }): Promise<MembershipMessagesPayload> {
+  async prepareMessagesPayload(payload: Readonly<Record<string, unknown>>, options: PhaseOptions & { session: MembershipDirectSession; signal?: AbortSignal; trustedImageEstimate?: MembershipImageInputEstimate }): Promise<MembershipMessagesPayload> {
     this.requireMessagesAttribution();
     if (this.directKeyEndpoint !== MEMBERSHIP_DEEPSEEK_MESSAGES_ENDPOINT || this.options.callMode !== 'direct_key') {
       throw new MembershipApiError('MEMBERSHIP_CALL_MODE_MISMATCH', 409);
@@ -1052,13 +1187,13 @@ export class MembershipClient {
     };
     let verified: MemberMeResponse;
     try {
-      try { verified = await this.verifySession(session.accessToken, { signal }); }
+      try { verified = await this.verifySession(session.accessToken, { ...options, signal }); }
       catch (error) {
         checkOriginal();
         const diagnostic = getMembershipApiDiagnostic(error);
         if (diagnostic?.operation !== 'verify_session' || diagnostic.kind !== 'transport') throw error;
         // Recover this read once before any authorization or provider send.
-        verified = await this.verifySession(session.accessToken, { signal });
+        verified = await this.verifySession(session.accessToken, { ...options, signal });
       }
     }
     finally { checkOriginal(); }
@@ -1077,7 +1212,6 @@ export class MembershipClient {
   }
 
   /** Current member's selected-protocol direct records; no tokens, keys or arbitrary store fields. */
-
     /** Exact local origin for an explicit terminal retry; never enumerate other requests. */
     async readDirectRequest(requestId: string, options: { signal?: AbortSignal } = {}) {
         const session = this.resolveDirectSession();
@@ -1285,7 +1419,14 @@ export class MembershipClient {
    * The Harness UI may poll this after login and whenever a call is rejected.
    * `RECHARGE_REQUIRED` is a durable server-side notice, not a client guess.
    */
-  async accountState(options: { signal?: AbortSignal; session?: MembershipDirectSession } = {}) {
+  async accountState(options: PhaseOptions & { signal?: AbortSignal; session?: MembershipDirectSession } = {}) {
+    let status: number | undefined;
+    return observeMembershipPhase('account_state', () => this.accountStateOnce({ ...options, onPhase: undefined,
+      onRequestPhase: progress => { status = progress.httpStatus ?? status; } }), { ...options, observedHttpStatus: () => status });
+  }
+
+  private async accountStateOnce(options: PhaseOptions & { signal?: AbortSignal; session?: MembershipDirectSession;
+    onRequestPhase?: (progress: MembershipRequestPhase) => void }) {
     const body = await this.request<HarnessAccountState>('/v1/harness/account-state', { method: 'GET', ...options });
     try {
     validateAccountAccess(body, 'account_state');
@@ -1311,8 +1452,16 @@ export class MembershipClient {
    * This performs no login, session mutation or UI projection. The owner must guard
    * generation/expected identity and discard responses after logout or token rotation.
    */
-  async verifySession(accessToken: string, options: { signal?: AbortSignal;
+  async verifySession(accessToken: string, options: PhaseOptions & { signal?: AbortSignal;
     onRequestPhase?: (progress: MembershipRequestPhase) => void | Promise<void> } = {}): Promise<MemberMeResponse> {
+    let status: number | undefined;
+    return observeMembershipPhase('verify_session', () => this.verifySessionOnce(accessToken, { ...options, onPhase: undefined,
+      onRequestPhase: progress => { status = progress.httpStatus ?? status; return options.onRequestPhase?.(progress); } }),
+      { ...options, observedHttpStatus: () => status });
+  }
+
+  private async verifySessionOnce(accessToken: string, options: PhaseOptions & { signal?: AbortSignal;
+    onRequestPhase?: (progress: MembershipRequestPhase) => void | Promise<void> }): Promise<MemberMeResponse> {
     if (typeof accessToken !== 'string' || !accessToken || /\s/.test(accessToken)) {
       throw new MembershipApiError('MEMBERSHIP_LOGIN_REQUIRED', 401);
     }
@@ -1320,15 +1469,16 @@ export class MembershipClient {
     this.platformOrigin();
     let raw: unknown;
     try {
-      raw = await this.request<unknown>('/v1/me', { method: 'GET', accessToken, signal: options.signal,
+      raw = await this.request<unknown>('/v1/me', { ...options, method: 'GET', accessToken, signal: options.signal,
         onRequestPhase: options.onRequestPhase });
     } catch (error) {
       // A failed verification must not echo provider/server payloads containing the candidate token.
+      options.signal?.throwIfAborted();
       if (error instanceof MembershipApiError) {
         const facts = membershipErrorFacts(error);
         throw copyApiDiagnostic(new MembershipApiError(facts.code, facts.status), error);
       }
-      throw error;
+      throw copyApiDiagnostic(new MembershipApiError('MEMBERSHIP_API_FAILED', 502), error);
     }
     options.signal?.throwIfAborted();
     const body = asObject(raw), user = asObject(body?.user), session = asObject(body?.session);
@@ -1382,16 +1532,22 @@ export class MembershipClient {
     provider?: string;
     endpoint?: string;
     nativeContext?: MembershipNativeCallContext;
-  }, options: { signal?: AbortSignal; session?: MembershipDirectSession; messagesPayload?: MembershipMessagesPayload } = {}): Promise<MembershipCall> {
+  }, options: PhaseOptions & { signal?: AbortSignal; session?: MembershipDirectSession; messagesPayload?: MembershipMessagesPayload; requireExisting?: boolean } = {}): Promise<MembershipCall> {
     // Snapshot authorization scalars before any await; the Messages ticket separately guards its body.
     input = Object.freeze({ ...input });
     const requestId = input.requestId;
+    const isMessages = this.directKeyEndpoint === MEMBERSHIP_DEEPSEEK_MESSAGES_ENDPOINT;
+    let release: (() => void) | undefined;
+    let handedOff = false;
     if (requestId !== undefined) {
-      if (this.activeRequestIds.has(requestId)) throw new MembershipApiError('REQUEST_STATE_CONFLICT', 409);
-      this.activeRequestIds.add(requestId);
+      if (isMessages && !isUuid(requestId)) throw new MembershipApiError('REQUEST_STATE_CONFLICT', 409);
+      if (!isMessages) {
+        if (this.activeRequestIds.has(requestId)) throw new MembershipApiError('REQUEST_STATE_CONFLICT', 409);
+        this.activeRequestIds.add(requestId);
+      }
     }
     try {
-    const isMessages = this.directKeyEndpoint === MEMBERSHIP_DEEPSEEK_MESSAGES_ENDPOINT;
+    if (isMessages && requestId !== undefined && this.options.requestStore) release = acquireMessagesRequest(this.options.requestStore, requestId);
     if (isMessages) this.requireMessagesAttribution();
     this.requireDirectMode();
     const session = this.options.callMode === 'direct_key' ? options.session ?? this.resolveDirectSession() : undefined;
@@ -1430,14 +1586,23 @@ export class MembershipClient {
     }
     assertRequestCurrent();
     if (session) {
-      const account = await this.accountState({session, signal: options.signal});
+      const account = await this.accountState({...options, session, signal: options.signal});
       if (account.key.origin === 'platform_proxy') throw new MembershipApiError('MEMBERSHIP_CALL_MODE_MISMATCH', 409);
       if (!account.access.canAuthorize) throw new MembershipApiError(account.access.code, 403);
     }
     assertRequestCurrent();
     const memberId = this.currentMemberId();
     const requestDigest = computedDigest ?? input.requestDigest ?? await createMembershipRequestDigest({ ...input, model, provider, endpoint });
-    const saved = input.requestId === undefined ? null : await this.options.requestStore?.load(input.requestId);
+    const saved = input.requestId === undefined ? null : await observeMembershipPhase('request_prepare', async () => {
+      const original = await this.options.requestStore?.load(input.requestId!);
+      if (original && receiptStore) {
+        const record = await receiptStore.read(input.requestId!);
+        if (!record || record.pending || record.deadLetter) throw new MembershipApiError('REQUEST_STATE_CONFLICT', 409);
+      }
+      return original;
+    }, { ...options, requestId: input.requestId });
+    assertRequestCurrent();
+    if (options.requireExisting && (!isMessages || !saved)) throw new MembershipApiError('REQUEST_RECOVERY_DATA_MISSING', 409);
     const state: MembershipRequestState = saved ?? {
       memberId,
       ...(this.options.billingPolicyVersion === undefined ? {} : { billingPolicyVersion: this.options.billingPolicyVersion }),
@@ -1463,15 +1628,37 @@ export class MembershipClient {
         ? saved.clientContractVersion !== MEMBERSHIP_MESSAGES_BILLING_CONTRACT || saved.inputKind !== inputKind || !isUuid(saved.attemptId)
           || saved.usageReceipt?.version !== 1 || saved.usageReceipt.platformOrigin !== session?.platformBaseUrl
         : saved.clientContractVersion !== undefined || saved.inputKind !== undefined || saved.attemptId !== undefined)
-      || saved.usageAuthority === 'server_proxy' || canonicalJson(saved.nativeContext) !== canonicalJson(nativeContext)
+      || saved.usageAuthority === 'server_proxy' || saved.messagesUsageEvidence !== undefined
+      || saved.usageReceipt?.archive !== undefined || saved.usageReceipt?.pendingAck !== undefined
+      || saved.usageReceipt?.firstAck !== undefined || saved.usageReceipt?.replay !== undefined
+      || canonicalJson(saved.nativeContext) !== canonicalJson(nativeContext)
       || saved.parentTaskId !== input.parentTaskId || saved.lifecycle !== undefined || saved.directResult !== undefined || saved.model !== model || saved.inputTokensEstimate !== input.inputTokensEstimate
       || saved.maxOutputTokens !== input.maxOutputTokens || saved.provider !== provider || saved.endpoint !== endpoint)) {
       throw new MembershipApiError('REQUEST_STATE_CONFLICT', 409, { requestId: saved.requestId });
     }
-    await this.options.requestStore?.save(state);
+    if (isMessages && !release) release = acquireMessagesRequest(this.options.requestStore!, state.requestId);
+    options = { ...options, requestId: state.requestId, billingAttemptId: state.attemptId };
+    const recovery = isMessages && saved ? await this.recoverRequest(saved.requestId, { ...options, session }) : undefined;
+    assertRequestCurrent();
+    if (recovery && (recovery.authorization.status !== 'authorized' || recovery.usage !== null
+      || Date.parse(recovery.authorization.expiresAt) <= Date.now())) throw new MembershipApiError('REQUEST_NOT_RESUMABLE', 409);
+    await observeMembershipPhase('request_prepare', async () => { await this.options.requestStore?.save(state); }, options);
     assertRequestCurrent();
     if (session) this.assertDirectSession(session, options.signal);
-    const authorization = await this.request<AuthorizationResponse>('/v1/billing/authorizations', {
+    const authorizationPhase = recovery ? 'request_recovery' : 'authorize';
+    let authorizationStatus: number | undefined;
+    const authorization = await observeMembershipPhase(authorizationPhase, async () => {
+    const value: AuthorizationResponse = recovery ? {
+      ...billingPolicyFields(state), contractVersion: recovery.contractVersion,
+      clientContractVersion: state.clientContractVersion, attemptId: state.attemptId,
+      billingMode: recovery.billingMode, authorizationId: recovery.authorizationId, status: 'authorized',
+      reservedCny: recovery.authorization.reservedCny, expiresAt: recovery.authorization.expiresAt,
+      requestId: state.requestId, requestDigest: state.requestDigest,
+      authorizationIdempotencyKey: state.authorizationIdempotencyKey, usageIdempotencyKey: state.usageIdempotencyKey,
+      provider: state.provider, endpoint: state.endpoint, pricingVersion: recovery.pricingVersion,
+    } : await this.request<AuthorizationResponse>('/v1/billing/authorizations', {
+      ...options, onPhase: event => { if (event.phase !== authorizationPhase) emitPhase(options, event); },
+      onRequestPhase: event => { if (event.httpStatus !== undefined) authorizationStatus = event.httpStatus; },
       method: 'POST', session, signal: options.signal, body: {
         ...billingPolicyFields(state),
         model: state.model,
@@ -1488,11 +1675,13 @@ export class MembershipClient {
         endpoint: state.endpoint
       }
     }, true, memberId);
-    validateBillingPolicyAuthorization(authorization, state);
-    if (isMessages) validateMessagesAuthorization(authorization, state);
-    if (!['authorized'].includes(authorization.status)) {
-      throw attachParseDiagnostic(new MembershipApiError('AUTHORIZATION_NOT_REUSABLE', 409), authorization);
+    validateBillingPolicyAuthorization(value, state);
+    if (isMessages) validateMessagesAuthorization(value, state);
+    if (!['authorized'].includes(value.status)) {
+      throw attachParseDiagnostic(new MembershipApiError('AUTHORIZATION_NOT_REUSABLE', 409), value);
     }
+    return value;
+    }, { ...options, observedHttpStatus: () => authorizationStatus });
     const persistedState: MembershipRequestState = {
       ...state,
       ...(isMessages || state.billingPolicyVersion !== undefined ? { billingMode: authorization.billingMode } : {}),
@@ -1500,42 +1689,62 @@ export class MembershipClient {
       expiresAt: authorization.expiresAt,
       pricingVersion: authorization.pricingVersion
     };
-    await this.options.requestStore?.save(persistedState);
     try {
+      await observeMembershipPhase('request_prepare', async () => { await this.options.requestStore?.save(persistedState); }, options);
       assertRequestCurrent();
-      const key = await this.request<DirectKeyResponse>('/v1/harness/key', { method: 'POST', session, signal: options.signal, body: { authorizationId: authorization.authorizationId } }, true, memberId);
-      this.assertKeyMember(key, memberId);
+      let keyStatus: number | undefined;
+      const key = await observeMembershipPhase('key', async () => {
+        const value = await this.request<DirectKeyResponse>('/v1/harness/key', { ...options,
+          onPhase: event => { if (event.phase !== 'key') emitPhase(options, event); },
+          onRequestPhase: event => { if (event.httpStatus !== undefined) keyStatus = event.httpStatus; },
+          method: 'POST', session, signal: options.signal, body: { authorizationId: authorization.authorizationId } }, true, memberId);
+        this.assertKeyMember(value, memberId);
+        if (recovery?.finalRequestDigest && value.finalRequestDigest !== recovery.finalRequestDigest) throw new MembershipApiError('AUTHORIZATION_FINAL_REQUEST_CHANGED', 409);
+        if (messages && (value.memberId !== session?.memberId || value.userId !== messages.userId)) {
+          throw new MembershipApiError('MEMBERSHIP_MESSAGES_ATTRIBUTION_MISMATCH', 409);
+        }
+        return value;
+      }, { ...options, observedHttpStatus: () => keyStatus });
       assertRequestCurrent();
-      if (messages && (key.memberId !== session?.memberId || key.userId !== messages.userId)) {
-        throw new MembershipApiError('MEMBERSHIP_MESSAGES_ATTRIBUTION_MISMATCH', 409);
-      }
-      await this.options.requestStore?.save({ ...persistedState, finalRequestDigest: key.finalRequestDigest });
+      await observeMembershipPhase('request_prepare', async () => { await this.options.requestStore?.save({ ...persistedState, finalRequestDigest: key.finalRequestDigest }); }, options);
       if (session) this.assertDirectSession(session, options.signal);
       assertRequestCurrent();
-      const call = await this.makeCall(persistedState, authorization.authorizationId, key, session, options.signal, messages, assertRequestCurrent);
+      const call = await this.makeCall(persistedState, authorization.authorizationId, key, session, options.signal, messages, assertRequestCurrent, release, options);
       if (session) this.assertDirectSession(session, options.signal);
       assertRequestCurrent();
+      handedOff = true;
       return call;
     } catch (error) {
       try {
         if (session) this.assertDirectSession(session);
-        await this.cancelAuthorization(authorization.authorizationId, memberId);
+        await this.cancelAuthorization(authorization.authorizationId, memberId, { ...options, session });
       } catch { /* A stale owner cannot cancel using a replacement credential. */ }
       throw error;
     }
     } finally {
-      if (requestId !== undefined) this.activeRequestIds.delete(requestId);
+      if (!handedOff) release?.();
+      if (!isMessages && requestId !== undefined) this.activeRequestIds.delete(requestId);
     }
   }
 
-  async recoverRequest(requestId: string, options: { signal?: AbortSignal; session?: MembershipDirectSession } = {}) {
+  async recoverRequest(requestId: string, options: PhaseOptions & { signal?: AbortSignal; session?: MembershipDirectSession } = {}) {
+    let status: number | undefined;
+    return observeMembershipPhase('request_recovery', () => this.recoverRequestOnce(requestId, {
+      ...options, requestId, onPhase: event => {
+        if (event.phase !== 'request_recovery') emitPhase(options, event);
+      }, onRequestPhase: event => { if (event.httpStatus !== undefined) status = event.httpStatus; },
+    }), { ...options, requestId, observedHttpStatus: () => status });
+  }
+
+  private async recoverRequestOnce(requestId: string, options: PhaseOptions & { signal?: AbortSignal;
+    session?: MembershipDirectSession; onRequestPhase?: (progress: MembershipRequestPhase) => void | Promise<void> }) {
     const session = this.options.callMode === 'direct_key' ? options.session ?? this.resolveDirectSession() : undefined;
     if (session) this.assertDirectSession(session, options.signal);
     const memberId = this.currentMemberId();
     const saved = await this.options.requestStore?.load(requestId);
     if (saved && saved.memberId !== memberId) throw new MembershipApiError('MEMBERSHIP_ACCOUNT_MISMATCH', 409);
     if (saved && saved.endpoint !== this.directKeyEndpoint) throw new MembershipApiError('REQUEST_STATE_CONFLICT', 409);
-    const raw = await this.request<RequestRecoveryResponse>(`/v1/billing/requests/${encodeURIComponent(requestId)}`, { method: 'GET', session, signal: options.signal }, true, memberId);
+    const raw = await this.request<RequestRecoveryResponse>(`/v1/billing/requests/${encodeURIComponent(requestId)}`, { ...options, method: 'GET', session, signal: options.signal }, true, memberId);
     if (!session) return raw;
     const item=asObject(raw), authorization=asObject(item?.authorization), usage=item?.usage===null?null:asObject(item?.usage);
     const id=(value:unknown):value is string=>typeof value==='string'&&value.length>0&&value.length<=512&&!/[\u0000-\u0020\u007f]/.test(value);
@@ -1565,6 +1774,7 @@ export class MembershipClient {
       || item.usage!==null && (!usage || !id(usage.eventId) || !validMoney(usage.chargedCny) || !(usage.idempotencyKey===null||id(usage.idempotencyKey))
         || usage.idempotencyKey!==item.usageIdempotencyKey || !hash(usage.payloadDigest))
       || saved && (saved.usageAuthority==='server_proxy' || saved.requestDigest!==item.requestDigest || saved.authorizationId!==undefined&&saved.authorizationId!==item.authorizationId
+        || saved.clientContractVersion===MEMBERSHIP_MESSAGES_BILLING_CONTRACT&&saved.expiresAt!==undefined&&saved.expiresAt!==authorization.expiresAt
         || saved.finalRequestDigest!==undefined&&saved.finalRequestDigest!==item.finalRequestDigest || saved.model!==normalizeMembershipModel(item.model)
         || saved.provider!==item.provider || saved.endpoint!==item.endpoint || saved.pricingVersion!==undefined&&saved.pricingVersion!==item.pricingVersion
         || saved.authorizationIdempotencyKey!==item.authorizationIdempotencyKey || saved.usageIdempotencyKey!==item.usageIdempotencyKey
@@ -1663,7 +1873,19 @@ export class MembershipClient {
     if (memberId !== undefined && boundMember !== memberId) throw new MembershipApiError('MEMBERSHIP_ACCOUNT_MISMATCH', 409);
   }
 
-  private async makeCall(state: MembershipRequestState, authorizationId: string, key: DirectKeyResponse, session?: MembershipDirectSession, signal?: AbortSignal, messages?: MembershipMessagesPayload, assertMessagesCurrent?: () => void): Promise<MembershipCall> {
+  private async makeCall(state: MembershipRequestState, authorizationId: string, key: DirectKeyResponse, session?: MembershipDirectSession, signal?: AbortSignal, messages?: MembershipMessagesPayload, assertMessagesCurrent?: () => void, release?: () => void, phase: PhaseOptions = {}): Promise<MembershipCall> {
+      let disposed = false, inFlight = 0;
+      const originalCheck = assertMessagesCurrent;
+      assertMessagesCurrent = () => {
+        if (disposed) throw new MembershipApiError('REQUEST_NOT_RESUMABLE', 409);
+        originalCheck?.();
+      };
+      const releaseWhenIdle = () => { if (disposed && inFlight === 0) { release?.(); release = undefined; } };
+      const owned = <Args extends unknown[], Result>(operation: (...args: Args) => Promise<Result>) => async (...args: Args) => {
+        if (disposed) throw new MembershipApiError('REQUEST_NOT_RESUMABLE', 409);
+        inFlight++;
+        try { return await operation(...args); } finally { inFlight--; releaseWhenIdle(); }
+      };
       state = { ...state, memberId: state.memberId ?? (this.options.getSession ? key.memberId ?? (this.options.allowEphemeral ? key.userId : undefined) : undefined), finalRequestDigest: key.finalRequestDigest ?? state.finalRequestDigest };
       const event: Omit<UsageEventPayload, 'usage' | 'occurredAt'> = {
         memberId: state.memberId,
@@ -1689,9 +1911,10 @@ export class MembershipClient {
       let settlementPromise: Promise<UsageSettlementResult> | undefined;
       let usageEvent: UsageEventPayload | undefined;
       let evidenceTail = Promise.resolve();
-      const saveLifecycle = async (lifecycle: NonNullable<MembershipRequestState['lifecycle']>) => {
+      const saveLifecycle = async (lifecycle: NonNullable<MembershipRequestState['lifecycle']>, scope: 'request' | 'cleanup' = 'request') => {
         state = { ...state, lifecycle };
-        await this.options.requestStore?.save(state);
+        await observeMembershipPhase(lifecycle === 'usage_received' ? 'usage_persistence' : 'request_prepare',
+          async () => { await this.options.requestStore?.save(state); }, { ...phase, phaseScope: scope });
       };
       const markSending = async () => {
         assertMessagesCurrent?.();
@@ -1717,7 +1940,7 @@ export class MembershipClient {
         assertMessagesCurrent?.();
         const response = await this.request<AuthorizationLifecycleResponse>(
           `/v1/billing/authorizations/${authorizationId}/sending`,
-          { method: 'POST', body: binding, session, signal }, true, state.memberId
+          { ...phase, method: 'POST', body: binding, session, signal }, true, state.memberId
         );
         if (response.status !== 'sending' || state.billingPolicyVersion !== undefined && response.billingPolicyVersion !== state.billingPolicyVersion) {
           throw attachParseDiagnostic(new MembershipApiError('AUTHORIZATION_NOT_REUSABLE', 409), response);
@@ -1730,11 +1953,12 @@ export class MembershipClient {
       const markUnknown = async () => {
         if (settled || cancelled || unknown || usageReceived) return;
         unknown = true;
-        await saveLifecycle('unknown');
-        await this.request<AuthorizationLifecycleResponse>(
+        await saveLifecycle('unknown', 'cleanup');
+        await boundedCleanup(cleanupSignal => this.request<AuthorizationLifecycleResponse>(
           `/v1/billing/authorizations/${authorizationId}/unknown`,
-          { method: 'POST', body: {}, session }, true, state.memberId
-        );
+          { ...phase, phaseScope: 'cleanup', method: 'POST', body: {}, session, signal: cleanupSignal,
+            refreshAccountStateOnError: false }, true, state.memberId
+        ));
         unknown = true;
       };
       const markUsageReceived = async () => {
@@ -1743,6 +1967,8 @@ export class MembershipClient {
         await saveLifecycle('usage_received');
       };
       const call: MembershipCall = {
+        dispose: () => { disposed = true; call.apiKey = ''; releaseWhenIdle(); },
+        billingAttemptId: state.attemptId,
         recordMessagesUsageEvidence: event => {
           const evidence = captureMessagesUsageEvidence(event);
           evidenceTail = evidenceTail.then(async () => {
@@ -1754,7 +1980,7 @@ export class MembershipClient {
             if (new TextEncoder().encode(JSON.stringify(next)).byteLength > 131072) throw new MembershipApiError('MEMBERSHIP_USAGE_EVIDENCE_LIMIT', 422);
             // Late provider evidence remains attached to this captured request, even after the UI account changes.
             state = { ...state, messagesUsageEvidence: next };
-            try { await this.options.requestStore!.save(state); }
+            try { await observeMembershipPhase('usage_persistence', () => this.options.requestStore!.save(state), phase); }
             catch { throw new MembershipApiError('MEMBERSHIP_USAGE_EVIDENCE_PERSISTENCE_FAILED', 500, { requestId: state.requestId, authorizationId,
               evidence: { source: evidence.source, usagePresent: evidence.usagePresent, rootType: evidence.rootType, counters: evidence.counters } }); }
           });
@@ -1790,28 +2016,28 @@ export class MembershipClient {
           if (settlementPromise) return settlementPromise;
           const pendingEvent = usageEvent;
           settlementPromise = this.withUsageLock(async () => {
-            await this.options.usageOutbox?.enqueue(pendingEvent);
+            await observeMembershipPhase('usage_persistence', async () => { await this.options.usageOutbox?.enqueue(pendingEvent); }, phase);
             await saveLifecycle('usage_received');
             this.notifyBilling(pendingEvent, 'usage_pending', session);
             if (options.deferSettlement) return {settlementStatus:'pending' as const,queued:true as const,idempotencyKey:pendingEvent.idempotencyKey,failureClass:'unknown' as const};
             try {
               if (session) this.assertDirectSession(session);
-              const record = await this.usageRecord(pendingEvent.requestId);
+              const record = await observeMembershipPhase('usage_persistence', () => this.usageRecord(pendingEvent.requestId), phase);
               if (session) this.assertDirectSession(session);
               const recorded = this.recordedSettlement(record, pendingEvent);
               if (recorded) { settled = true; return recorded; }
               if (record && (pendingEvent.usageEvidenceStatus === 'pending' || hasCompleteUsage(pendingEvent.usage))) {
                 const receipts = this.requireUsageReceipts();
-                await receipts.archive(pendingEvent, session?.platformBaseUrl ?? this.platformOrigin());
+                await observeMembershipPhase('usage_persistence', () => receipts.archive(pendingEvent, session?.platformBaseUrl ?? this.platformOrigin()), phase);
                 this.requireUsageReceipts(receipts);
                 if (session) this.assertDirectSession(session);
               }
               await this.request<AuthorizationLifecycleResponse>(
                 `/v1/billing/authorizations/${authorizationId}/usage-received`,
-                { method: 'POST', body: {}, session }, true, state.memberId
+                { ...phase, method: 'POST', body: {}, session }, true, state.memberId
               ).catch(() => undefined);
               if (session) this.assertDirectSession(session);
-              const result = await this.flushUsageLocked(pendingEvent, session);
+              const result = await observeMembershipPhase('settlement', () => this.flushUsageLocked(pendingEvent, session), phase);
               settled = !('queued' in result);
               return result;
             } catch (error) {
@@ -1826,11 +2052,18 @@ export class MembershipClient {
         cancel: async () => {
           if (settled || cancelled || sending || unknown || usageReceived) return;
           if (session) this.assertDirectSession(session);
-          await this.cancelAuthorization(authorizationId, state.memberId);
+          await this.cancelAuthorization(authorizationId, state.memberId, { ...phase, session });
           cancelled = true;
-          await this.options.requestStore?.remove?.(state.requestId);
+          await observeMembershipPhase('request_prepare', async () => { await this.options.requestStore?.remove?.(state.requestId); },
+            { ...phase, phaseScope: 'cleanup' });
         }
       };
+      call.recordMessagesUsageEvidence = owned(call.recordMessagesUsageEvidence);
+      call.markSending = owned(call.markSending);
+      call.markUnknown = owned(call.markUnknown);
+      call.markUsageReceived = owned(call.markUsageReceived);
+      call.settleUsage = owned(call.settleUsage);
+      call.cancel = owned(call.cancel);
       if (messages) Object.defineProperty(call, 'requestPayload', { value: messages.requestPayload, enumerable: true });
       return call;
   }
@@ -2015,8 +2248,11 @@ export class MembershipClient {
     });
   }
 
-  async cancelAuthorization(authorizationId: string, memberId = this.currentMemberId()) {
-    return this.request(`/v1/billing/authorizations/${authorizationId}/cancel`, { method: 'POST', body: {} }, true, memberId);
+  async cancelAuthorization(authorizationId: string, memberId = this.currentMemberId(),
+    options: PhaseOptions & { session?: MembershipDirectSession } = {}) {
+    return boundedCleanup(signal => this.request(`/v1/billing/authorizations/${authorizationId}/cancel`,
+      { ...options, phaseScope: 'cleanup', method: 'POST', body: {}, signal,
+        refreshAccountStateOnError: false }, true, memberId));
   }
 
   private async deadLetterUsage(event: UsageEventPayload, error: unknown) {
@@ -2042,8 +2278,27 @@ export class MembershipClient {
     if (this.options.getSession && (!session || memberId !== session.memberId)) throw new MembershipApiError('MEMBERSHIP_ACCOUNT_MISMATCH', 409);
   }
 
-  private async request<T>(path: string, init: { method: string; body?: unknown; usageBodyText?: string; accessToken?: string; signal?: AbortSignal; credentials?: 'omit'; session?: MembershipDirectSession; refreshAccountStateOnError?: boolean;
-    onRequestPhase?: (progress: MembershipRequestPhase) => void | Promise<void> }, needsAuth = true, memberId?: string): Promise<T> {
+  private async request<T>(path: string, init: MembershipApiRequestInit, needsAuth = true, memberId?: string): Promise<T> {
+    const operation = apiOperation(path);
+    const phase: MembershipPhase | undefined = operation === 'sending' ? 'mark_sending'
+      : operation === 'usage' || operation === 'usage_received' ? 'settlement'
+      : (['verify_session', 'account_state', 'authorize', 'key', 'request_recovery', 'cancel', 'unknown'] as const)
+        .find(value => value === operation);
+    if (!phase) return this.requestOnce<T>(path, init, needsAuth, memberId);
+    const observation = beginMembershipPhase(phase, init);
+    let httpStatus: number | undefined;
+    try {
+      const value = await this.requestOnce<T>(path, { ...init, onRequestPhase: progress => {
+        httpStatus = progress.httpStatus ?? httpStatus;
+        return init.onRequestPhase?.(progress);
+      } }, needsAuth, memberId, error => observation.error(error));
+      observation.finish(httpStatus);
+      return value;
+    } catch (error) { observation.error(error); throw error; }
+  }
+
+  private async requestOnce<T>(path: string, init: MembershipApiRequestInit, needsAuth = true, memberId?: string,
+    reportError?: (error: unknown) => void): Promise<T> {
     if (init.usageBodyText !== undefined && (path !== '/v1/billing/usage-events' || init.method !== 'POST')) throw new MembershipApiError('USAGE_RECEIPT_INVALID', 422);
     const captured = needsAuth && init.accessToken === undefined && this.options.callMode === 'direct_key' ? init.session ?? this.resolveDirectSession() : undefined;
     if (captured) this.assertDirectSession(captured, init.signal);
@@ -2095,24 +2350,30 @@ export class MembershipClient {
     if (!response.ok) throw new MembershipApiError(safeMembershipApiCode(asObject(body)?.error ?? asObject(body)?.code), response.status);
     return body;
     } catch (error) {
+      attachApiDiagnostic(error, diagnostic);
+      reportError?.(error);
       if (!captured) {
         init.signal?.throwIfAborted();
         if (error instanceof MembershipApiError) {
           const facts = membershipErrorFacts(error);
-          throw attachApiDiagnostic(new MembershipApiError(facts.code, facts.status), diagnostic && { ...diagnostic, code: facts.code });
+          throw attachApiDiagnostic(copyApiDiagnostic(new MembershipApiError(facts.code, facts.status), error), diagnostic && { ...diagnostic, code: facts.code });
         }
         throw attachApiDiagnostic(error, diagnostic);
       }
       this.assertDirectSession(captured, init.signal);
-      if (path !== '/v1/harness/account-state' && (path !== '/v1/wallet' || init.refreshAccountStateOnError !== false)) await this.accountState({session: captured, signal: init.signal}).catch(() => undefined);
-      this.assertDirectSession(captured, init.signal);
+      if (path !== '/v1/harness/account-state' && init.refreshAccountStateOnError !== false) {
+        await boundedCleanup(signal => this.accountState({ session: captured, signal, phaseScope: 'cleanup',
+          onPhase: init.onPhase, requestId: init.requestId, billingAttemptId: init.billingAttemptId }), init.signal).catch(() => undefined);
+      }
+      try { this.assertDirectSession(captured, init.signal); }
+      catch (changed) { throw copyApiDiagnostic(changed, error); }
       const facts = error instanceof MembershipApiError ? membershipErrorFacts(error) : {code: 'MEMBERSHIP_API_FAILED', status: 502};
       const code = (facts.code === 'RC2_CONTRACT_NOT_ENABLED' || facts.code === 'IMPORTED_OFFICIAL_KEY_NOT_EXPORTABLE'
         || facts.code === 'BILLING_POLICY_NOT_SUPPORTED' || facts.code === 'BILLING_POLICY_NOT_ENABLED'
         || ['RATE_LIMITED', 'RATE_LIMIT_EXCEEDED', 'TOO_MANY_REQUESTS'].includes(facts.code)
         || /^(?:MEMBERSHIP|MEMBER|AUTHORIZATION|REQUEST|USAGE|MODEL|INSUFFICIENT|RECHARGE|OFFICIAL|SERVICE)_[A-Z0-9_]{1,100}$/.test(facts.code))
         && !facts.code.includes(captured.accessToken) ? facts.code : 'MEMBERSHIP_API_FAILED';
-      throw attachApiDiagnostic(new MembershipApiError(code, facts.status), diagnostic && { ...diagnostic, code });
+      throw attachApiDiagnostic(copyApiDiagnostic(new MembershipApiError(code, facts.status), error), diagnostic && { ...diagnostic, code });
     } finally {
       reportPhase('settled');
     }
@@ -2326,10 +2587,17 @@ export function createMembershipResolver(client: MembershipClient) {
       signal?: AbortSignal;
       session?: MembershipDirectSession;
       nativeContext?: MembershipNativeCallContext;
+      /** Explicit original-request recovery; never inferred from a new native attempt. */
+      recovery?: { requestId: string; nativeContext: MembershipNativeCallContext; parentTaskId?: string };
+      onPhase?: MembershipPhaseObserver;
       finalPayload?: Readonly<Record<string, unknown>>;
       /** Host-derived native pricing; never read from UI, payload, or server response fields. */
       trustedImageEstimate?: MembershipImageInputEstimate;
     } = {}) => {
+    options = { ...options, ...(options.recovery ? { recovery: Object.freeze({
+      requestId: options.recovery.requestId, parentTaskId: options.recovery.parentTaskId,
+      nativeContext: normalizeMembershipNativeContext(options.recovery.nativeContext)!,
+    }) } : {}) };
     const session = options.session ?? client.resolveDirectSession();
     client.assertDirectSession(session, options.signal);
     const model = normalizeMembershipModel(request.model);
@@ -2344,7 +2612,8 @@ export function createMembershipResolver(client: MembershipClient) {
       throw new MembershipApiError('MEMBERSHIP_MODEL_ORIGIN_INVALID', 400);
     }
     const messagesPayload = client.directKeyEndpoint === MEMBERSHIP_DEEPSEEK_MESSAGES_ENDPOINT
-      ? await client.prepareMessagesPayload(options.finalPayload ?? {}, { session, signal: options.signal, trustedImageEstimate: options.trustedImageEstimate }) : undefined;
+      ? await client.prepareMessagesPayload(options.finalPayload ?? {}, { session, signal: options.signal,
+        onPhase: options.onPhase, requestId: options.recovery?.requestId, trustedImageEstimate: options.trustedImageEstimate }) : undefined;
     const finalPayload = messagesPayload?.requestSummary ?? options.finalPayload;
     const inputTokensEstimate = messagesPayload?.inputTokensEstimate ?? (finalPayload === undefined
       ? estimateHarnessInputTokens(request)
@@ -2368,10 +2637,11 @@ export function createMembershipResolver(client: MembershipClient) {
       maxOutputTokens: request.maxTokens ?? connection.maxTokens,
       requestDigest,
       requestSummary: finalPayload ?? request,
-      nativeContext: options.nativeContext,
+      nativeContext: options.recovery?.nativeContext ?? options.nativeContext,
+      ...(options.recovery ? { requestId: options.recovery.requestId, parentTaskId: options.recovery.parentTaskId } : {}),
       provider: 'deepseek',
       endpoint
-    }, {signal: options.signal, session, messagesPayload});
+    }, {signal: options.signal, session, messagesPayload, onPhase: options.onPhase, requireExisting: options.recovery !== undefined});
   };
 }
 

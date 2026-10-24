@@ -28,3 +28,9 @@ description: 核查新媒体内容中的关键事实、数字、引语和因果�
 ## 输出
 
 先写总体结论：`VERIFIED`、`VERIFIED_WITH_CAVEATS` 或 `BLOCKED`。随后给出证据矩阵、冲突信息、可用表述和禁止表述。只有非阻断状态才能交给 `new-media-short-video-script`。
+
+## 当前预设受控交付入口
+
+先调用 video_settings.readIdentity 获取当前 ownerEpoch；employee_artifact 必须携带该值，身份变化后重新读取。
+
+事实矩阵通过 employee_artifact 的 job=document 保存 .md/.txt/.json，使用返回的实际路径和 SHA。fact_check_agent 保留原 web_search 唯一工具，不可写账号、发布或付费。

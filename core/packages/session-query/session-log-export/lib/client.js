@@ -170,7 +170,7 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region \0dsh-css:packages/session-query/session-log-export/src/client/HeaderAction.module.css.mjs
-		const css = ".C__XRa_moreButton{width:28px;color:var(--dsw-alias-label-secondary);flex:none;padding:0}.C__XRa_moreButton svg{width:15px;height:15px}";
+		const css = ".FHMi9G_moreButton{width:28px;color:var(--dsw-alias-label-secondary);flex:none;padding:0}.FHMi9G_moreButton svg{width:15px;height:15px}";
 		const tagId = "@deepseek-ai/dsh-session-log-export/HeaderAction.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId) + "]") === null) {
 			const tag = document.createElement("style");
@@ -179,7 +179,7 @@ window.__ModuleLoader__.load({
 			tag.textContent = css;
 			document.head.appendChild(tag);
 		}
-		var HeaderAction_module_css_default = { "moreButton": "C__XRa_moreButton" };
+		var HeaderAction_module_css_default = { "moreButton": "FHMi9G_moreButton" };
 		//#endregion
 		//#region lib/types/client/HeaderAction.js
 		/**

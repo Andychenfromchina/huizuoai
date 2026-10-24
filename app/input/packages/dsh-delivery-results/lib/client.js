@@ -29,6 +29,7 @@ window.__ModuleLoader__.load({
     };
     const workError = (error, fallback) => Object.assign(new Error(typeof error?.code === "string" ? error.code : fallback), { videoSettingsError: error });
     // BEGIN GENERATED ED12 ERROR PRESENTATION
+"use strict";
 var VideoErrorPresentation = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -48,17 +49,26 @@ var VideoErrorPresentation = (() => {
   };
   var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-  // ../candidate/settings/video-settings/src/client/video-error-messages.ts
+  // core/packages/client/ui-settings-video/src/client/video-error-messages.ts
   var video_error_messages_exports = {};
   __export(video_error_messages_exports, {
+    mediaUploadErrorMessage: () => mediaUploadErrorMessage,
     videoErrorDetails: () => videoErrorDetails,
     videoErrorMessage: () => videoErrorMessage,
     videoErrorMessages: () => videoErrorMessages,
     videoErrorText: () => videoErrorText
   });
 
-  // ../candidate/settings/video-settings/src/client/video-error-contract.ts
+  // core/packages/client/ui-settings-video/src/client/video-error-contract.ts
   var errorFieldPaths = [
+    "source.frameSeconds",
+    "request.coverRevision",
+    "request.coverRevision.title",
+    "request.coverRevision.subtitle",
+    "request.coverRevision.frameSeconds",
+    "request.sourceTracks",
+    "request.sourceTracks.video",
+    "request.sourceTracks.audio",
     "request",
     "request.action",
     "request.artifactPath",
@@ -285,8 +295,36 @@ var VideoErrorPresentation = (() => {
     "read | ensureTask | openDraft | patchDraft | resetDraft | copyStyle | preview | inspectPlan | saveDefault | applyTask | readPreparation | retryPreparation | cancelPreparation | artifact | render | bindSource | bindAudioSource | bindContext"
   ];
 
-  // ../candidate/settings/video-settings/src/client/video-error-messages.ts
+  // core/packages/client/ui-settings-video/src/client/video-error-messages.ts
   var videoErrorMessages = {
+    METADATA_DETAIL_BASIC_TIMEOUT: "\u89C6\u9891\u5361\u7247\u8BE6\u60C5\u8BFB\u53D6\u8D85\u65F6\uFF0C\u53EF\u91CD\u65B0\u8BFB\u53D6\uFF1B\u539F\u4EFB\u52A1\u3001\u7248\u672C\u548C\u6587\u4EF6\u5747\u4FDD\u7559\u3002",
+    COVER_FRAME_REQUIRED: "\u5C01\u9762\u5C1A\u672A\u9009\u62E9\u753B\u9762\uFF0C\u8BF7\u6309\u5F53\u524D\u7D20\u6750\u7684\u65F6\u95F4\u8F74\u660E\u786E\u9009\u5E27\uFF1B\u539F\u89C6\u9891\u5DF2\u4FDD\u7559\u3002",
+    COVER_FRAME_MAPPING_UNAVAILABLE: "\u539F\u9009\u5E27\u7F3A\u5C11\u4E0E\u6210\u7247\u7ED1\u5B9A\u7684\u526A\u8F91\u6620\u5C04\uFF0C\u8BF7\u4FDD\u7559\u539F\u7247\u5E76\u660E\u786E\u9009\u62E9\u5DF2\u6709\u6210\u7247\u4E2D\u7684\u65F6\u95F4\u3002",
+    COVER_FRAME_NOT_RETAINED: "\u539F\u9009\u5E27\u5DF2\u88AB\u526A\u6389\u6216\u5B58\u5728\u91CD\u590D\u6620\u5C04\uFF0C\u8BF7\u660E\u786E\u9009\u62E9\u5DF2\u6709\u6210\u7247\u4E2D\u7684\u65F6\u95F4\u3002",
+    COVER_FRAME_MAPPING_INVALID: "\u5C01\u9762\u9009\u5E27\u4E0E\u526A\u8F91\u8BB0\u5F55\u4E0D\u4E00\u81F4\uFF0C\u8BF7\u4FDD\u7559\u539F\u8BB0\u5F55\u6838\u5BF9\u3002",
+    COVER_TARGET_REQUIRED: "\u672A\u542F\u7528\u5C01\u9762\uFF0C\u8BF7\u5728\u539F\u5165\u53E3\u6838\u5BF9\u5C01\u9762\u76EE\u6807\u3001\u526F\u6807\u9898\u548C\u53D6\u5E27\u8981\u6C42\u3002",
+    COVER_TITLE_REQUIRED: "\u8BF7\u4F9D\u636E\u672C\u7247\u5185\u5BB9\u63D0\u4F9B\u5C01\u9762\u4E3B\u6807\u9898\uFF0C\u4E0D\u80FD\u4F7F\u7528\u901A\u7528\u5360\u4F4D\u6807\u9898\u3002",
+    SUBTITLE_FIXES_TITLE_UNSUPPORTED: "\u5F53\u524D\u5B57\u5E55\u9519\u5B57\u4FEE\u8BA2\u4E0D\u652F\u6301\u540C\u65F6\u4FEE\u6539\u6807\u9898\uFF0C\u8BF7\u4FDD\u7559\u539F\u8981\u6C42\u5E76\u6838\u5BF9\u539F\u64CD\u4F5C\u3002",
+    SUBTITLE_FIXES_COVER_UNSUPPORTED: "\u5F53\u524D\u5B57\u5E55\u9519\u5B57\u4FEE\u8BA2\u4E0D\u652F\u6301\u540C\u65F6\u4FEE\u6539\u5C01\u9762\u526F\u6807\u9898\u6216\u53D6\u5E27\uFF0C\u8BF7\u4FDD\u7559\u539F\u8981\u6C42\u5E76\u6838\u5BF9\u539F\u64CD\u4F5C\u3002",
+    SETTINGS_METADATA_TIMEOUT: "\u8BBE\u7F6E\u8BFB\u53D6\u8D85\u65F6\uFF0C\u8BF7\u91CD\u8BD5\u8BFB\u53D6\uFF1B\u5DF2\u6709\u8349\u7A3F\u4FDD\u7559\u3002",
+    DRAFT_METADATA_TIMEOUT: "\u8349\u7A3F\u8BFB\u53D6\u8D85\u65F6\uFF0C\u8BF7\u91CD\u8BD5\u8BFB\u53D6\uFF1B\u5DF2\u6709\u4FEE\u6539\u4FDD\u7559\u3002",
+    SETTINGS_RESOURCE_TIMEOUT: "\u8BBE\u7F6E\u8D44\u6E90\u8BFB\u53D6\u8D85\u65F6\uFF0C\u8BF7\u91CD\u8BD5\u8BFB\u53D6\u3002",
+    RENDER_CANCELLED: "\u672C\u5730\u5A92\u4F53\u5904\u7406\u5DF2\u6536\u5230\u53D6\u6D88\u8BF7\u6C42\uFF0C\u8BF7\u67E5\u770B\u539F\u64CD\u4F5C\u72B6\u6001\u3002",
+    EDIT_AUDIO_RESOURCE_LIMIT: "\u97F3\u8F68\u89E3\u7801\u6570\u636E\u8D85\u51FA\u5F53\u524D\u8D44\u6E90\u9650\u5236\uFF0C\u5DF2\u505C\u6B62\u5904\u7406\u3002",
+    EDIT_DURATION_OR_FRAME_LIMIT: "\u89C6\u9891\u65F6\u957F\u3001\u5E27\u7387\u6216\u5E27\u6570\u8D85\u51FA\u5F53\u524D\u652F\u6301\u8303\u56F4\u3002",
+    EDIT_INGEST_WORKER_FAILED: "\u7D20\u6750\u5BFC\u5165\u8FDB\u7A0B\u672A\u8FD4\u56DE\u6709\u6548\u7ED3\u679C\uFF0C\u8BF7\u67E5\u770B\u539F\u64CD\u4F5C\u8BB0\u5F55\u3002",
+    EDIT_INGEST_CACHE_INVALID: "\u7D20\u6750\u7F13\u5B58\u6821\u9A8C\u672A\u901A\u8FC7\uFF0C\u5DF2\u505C\u6B62\u91C7\u7528\u8BE5\u7F13\u5B58\u3002",
+    EDIT_INGEST_AUDIO_COPY_UNSUPPORTED: "\u5DE5\u4F5C\u526F\u672C\u97F3\u8F68\u65E0\u6CD5\u901A\u8FC7\u539F\u6837\u590D\u5236\u6821\u9A8C\uFF0C\u5DF2\u505C\u6B62\u91C7\u7528\u3002",
+    EDIT_INGEST_CLOCK_INVALID: "\u7D20\u6750\u65F6\u95F4\u8F74\u6821\u9A8C\u672A\u901A\u8FC7\uFF0C\u5DE5\u4F5C\u526F\u672C\u5C1A\u672A\u83B7\u786E\u8BA4\u3002",
+    EDIT_INGEST_FRAME_RATE_INVALID: "\u65E0\u6CD5\u786E\u8BA4\u89C6\u9891\u5E27\u7387\u548C\u5E27\u65F6\u95F4\u6233\uFF0C\u5DF2\u505C\u6B62\u5BFC\u5165\u3002",
+    EDIT_INGEST_AUDIO_REQUIRED: "\u89C6\u9891\u7F3A\u5C11\u53EF\u8BFB\u53D6\u97F3\u8F68\uFF0C\u65E0\u6CD5\u5B8C\u6210\u5F53\u524D\u5BFC\u5165\u6821\u9A8C\u3002",
+    EDIT_INGEST_CONTRACT_INVALID: "\u7D20\u6750\u5BFC\u5165\u8BF7\u6C42\u6216\u6821\u9A8C\u8BB0\u5F55\u4E0D\u4E00\u81F4\uFF0C\u5DF2\u505C\u6B62\u91C7\u7528\u3002",
+    EDIT_INGEST_LEGACY_RETRY_UNSUPPORTED: "\u539F\u64CD\u4F5C\u7F3A\u5C11\u5F53\u524D\u526A\u8F91\u51C6\u5907\u7ED1\u5B9A\uFF0C\u65E0\u6CD5\u5B89\u5168\u91CD\u8BD5\uFF1B\u8BF7\u4FDD\u7559\u539F\u8BB0\u5F55\u5E76\u8054\u7CFB\u7EF4\u62A4\u3002",
+    INVALID_RENDER_EXECUTION: "\u672C\u6B21\u5236\u4F5C\u6267\u884C\u7ED3\u679C\u65E0\u6CD5\u6821\u9A8C\uFF0C\u8BF7\u4FDD\u7559\u539F\u64CD\u4F5C\u548C\u9636\u6BB5\u4EA7\u7269\uFF0C\u4E0D\u8981\u91CD\u590D\u5236\u4F5C\u3002",
+    OUTPUT_DIRECTORY_INVALID: "\u8F93\u51FA\u76EE\u5F55\u683C\u5F0F\u4E0D\u6B63\u786E\uFF0C\u8BF7\u4F7F\u7528\u7528\u6237\u6307\u5B9A\u7684\u89C4\u8303\u7EDD\u5BF9\u7236\u76EE\u5F55\u3002",
+    PREPARATION_BINDING_INVALID: "\u5236\u4F5C\u51C6\u5907\u4E0E\u539F\u4EFB\u52A1\u6216\u7D20\u6750\u7ED1\u5B9A\u4E0D\u4E00\u81F4\uFF0C\u5DF2\u505C\u6B62\u91C7\u7528\uFF1B\u8BF7\u6838\u5BF9\u539F\u64CD\u4F5C\u8BB0\u5F55\u3002",
+    REVISION_ORIGINAL_MASTER_REQUIRED: "\u5B57\u5E55\u8FD4\u4FEE\u7F3A\u5C11\u539F\u7248\u5E72\u51C0\u6BCD\u7248\uFF0C\u8BF7\u4FDD\u7559\u65E7\u7248\u5E76\u6838\u5BF9\u539F\u6BCD\u7248\uFF0C\u4E0D\u80FD\u4ECE\u5E26\u5B57\u5E55\u6210\u54C1\u8986\u76D6\u91CD\u505A\u3002",
+    TRANSCRIPT_REVISION_MISMATCH: "\u5B57\u5E55\u8FD4\u4FEE\u7ED3\u679C\u4E0E\u539F\u8F6C\u5199\u53CA\u6307\u5B9A\u4FEE\u6539\u4E0D\u4E00\u81F4\uFF0C\u5DF2\u505C\u6B62\u91C7\u7528\uFF1B\u8BF7\u4FDD\u7559\u539F\u7248\u672C\u548C\u8FD4\u4FEE\u8BB0\u5F55\u3002",
     ARTIFACT_PARENT_MISMATCH: "\u4EA7\u7269\u4E0E\u672C\u6B21\u6765\u6E90\u4E0D\u5339\u914D\uFF0C\u8BF7\u4FDD\u7559\u539F\u6587\u4EF6\u548C\u8BB0\u5F55\uFF0C\u6838\u5BF9\u5BF9\u5E94\u7248\u672C\u3002",
     ASR_ADOPTION_COMMIT_UNKNOWN: "\u8F6C\u5F55\u7ED3\u679C\u662F\u5426\u5DF2\u91C7\u7528\u5C1A\u4E0D\u786E\u5B9A\uFF0C\u8BF7\u5148\u67E5\u8BE2\u539F\u64CD\u4F5C\uFF0C\u4E0D\u8981\u91CD\u65B0\u8F6C\u5F55\u3002",
     ASR_ATTEMPT_CHANGED: "\u539F\u64CD\u4F5C\u7684\u5904\u7406\u6279\u6B21\u5DF2\u53D8\u5316\uFF0C\u8BF7\u8BFB\u53D6\u6700\u65B0\u72B6\u6001\u540E\u518D\u7EE7\u7EED\u3002",
@@ -369,20 +407,53 @@ var VideoErrorPresentation = (() => {
     CONTEXT_BIND_FAILED: "\u65E0\u6CD5\u7ED1\u5B9A\u5F53\u524D\u4EFB\u52A1\u4E0A\u4E0B\u6587\uFF0C\u8BF7\u6838\u5BF9\u6240\u9009\u4EFB\u52A1\u3002",
     CLIP_EDGE_CROSSES_WORD: "\u526A\u5207\u8FB9\u754C\u843D\u5728\u8BCD\u5185\uFF0C\u8BF7\u5C06\u8FB9\u754C\u8C03\u6574\u5230\u5B8C\u6574\u8BCD\u4E4B\u95F4\u3002",
     // PRD-defined messages only; presence here does not enable a renderer capability.
-    EDIT_HDR_SOURCE_UNSUPPORTED: "\u8BE5\u89C6\u9891\u4E3A HDR \u683C\u5F0F\uFF0C\u8BF7\u5728\u76F8\u673A\u4E2D\u5173\u95ED HDR \u540E\u91CD\u65B0\u62CD\u6444\uFF0C\u6216\u5BFC\u51FA SDR \u7248\u672C\u3002",
+    EDIT_HDR_SOURCE_UNSUPPORTED: "\u8BE5\u89C6\u9891\u4E3A HDR \u683C\u5F0F\uFF0C\u8BF7\u5728\u76F8\u673A\u4E2D\u5173\u95ED HDR \u540E\u91CD\u65B0\u62CD\u6444\uFF0C\u6216\u5BFC\u51FA SDR \u7248\u672C",
+    EDIT_COLOR_ORIGINAL_ONLY: "\u672C\u7248\u672C\u4EC5\u652F\u6301\u539F\u8272\u8F93\u51FA\uFF0C\u8C03\u8272\u529F\u80FD\u5C06\u5728\u540E\u7EED\u7248\u672C\u63D0\u4F9B\u3002",
     EDIT_SOURCE_PROBE_FAILED: "\u65E0\u6CD5\u786E\u8BA4\u89C6\u9891\u6D41\u548C\u65F6\u95F4\u4FE1\u606F\uFF0C\u8BF7\u68C0\u67E5\u6E90\u89C6\u9891\u3002",
-    EDIT_DISK_SPACE_LOW: "\u53EF\u7528\u78C1\u76D8\u7A7A\u95F4\u4E0D\u8DB3\uFF0C\u8BF7\u6838\u5BF9\u672C\u6B21\u6240\u9700\u7A7A\u95F4\u548C\u53EF\u7528\u7A7A\u95F4\u540E\u5904\u7406\u3002",
-    RENDER_TIMEOUT: "\u5236\u4F5C\u8D85\u65F6\uFF0C\u8BF7\u67E5\u770B\u5931\u8D25\u9636\u6BB5\u5E76\u5148\u67E5\u8BE2\u539F\u64CD\u4F5C\u72B6\u6001\u3002"
+    EDIT_DISK_SPACE_LOW: "\u53EF\u7528\u78C1\u76D8\u7A7A\u95F4\u4E0D\u8DB3\uFF0C\u8BF7\u91CA\u653E\u7A7A\u95F4\u6216\u9009\u62E9\u5176\u4ED6\u8F93\u51FA\u76EE\u5F55\u3002",
+    MEDIA_UPLOAD_PREFLIGHT_UNAVAILABLE: "\u5A92\u4F53\u4E0A\u4F20\u524D\u7684\u73AF\u5883\u68C0\u67E5\u6682\u4E0D\u53EF\u7528\uFF0C\u8BF7\u4FDD\u7559\u539F\u7D20\u6750\u3002",
+    MEDIA_UPLOAD_SIZE_INVALID: "\u65E0\u6CD5\u786E\u8BA4\u7D20\u6750\u5927\u5C0F\uFF0C\u5C1A\u672A\u5F00\u59CB\u4E0A\u4F20\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u539F\u7D20\u6750\u3002",
+    MEDIA_UPLOAD_SIZE_MISMATCH: "\u7D20\u6750\u5927\u5C0F\u5728\u8BFB\u53D6\u4E2D\u53D1\u751F\u53D8\u5316\uFF0C\u4E0A\u4F20\u5DF2\u505C\u6B62\uFF0C\u8BF7\u6838\u5BF9\u539F\u7D20\u6750\u3002",
+    MEDIA_UPLOAD_SESSION_CHANGED: "\u4E0A\u4F20\u671F\u95F4\u8D26\u53F7\u6216\u5BF9\u8BDD\u5DF2\u53D8\u5316\uFF0C\u8BF7\u5728\u539F\u8D26\u53F7\u4E0B\u6838\u5BF9\u7D20\u6750\u3002",
+    EDIT_DISK_SPACE_CHECK_FAILED: "\u65E0\u6CD5\u8BFB\u53D6\u78C1\u76D8\u7A7A\u95F4\uFF0C\u4E0A\u4F20\u524D\u68C0\u67E5\u672A\u901A\u8FC7\uFF0C\u8BF7\u68C0\u67E5\u76EE\u5F55\u6743\u9650\u3002",
+    RENDER_TIMEOUT: "\u672C\u5730\u5A92\u4F53\u5904\u7406\u8D85\u65F6\uFF0C\u8BF7\u67E5\u770B\u539F\u4EFB\u52A1\u72B6\u6001\u3002"
   };
   function videoErrorMessage(code) {
     return typeof code === "string" && Object.hasOwn(videoErrorMessages, code) ? videoErrorMessages[code] : "\u64CD\u4F5C\u672A\u5B8C\u6210\uFF0C\u6682\u672A\u8BC6\u522B\u5177\u4F53\u539F\u56E0\uFF1B\u8BF7\u4FDD\u7559\u539F\u4EFB\u52A1\u548C\u7ED3\u679C\u5E76\u8054\u7CFB\u7EF4\u62A4\u3002";
   }
+  var mediaExpectedValues = {
+    COVER_FRAME_REQUIRED: "\u5F53\u524D\u7D20\u6750\u5185\u660E\u786E\u9009\u5E27\uFF1A\u666E\u901A\u5236\u4F5C\u6309\u539F\u7D20\u6750\uFF0C\u62FC\u63A5\u6309\u7EC4\u5408\u6E90\uFF0C\u7EAF\u5C01\u9762\u4FEE\u8BA2\u6309\u5DF2\u6709\u6210\u7247",
+    EDIT_INGEST_CONTRACT_INVALID: "\u8BF7\u6C42\u3001\u5A92\u4F53\u8FD0\u884C\u7EC4\u4EF6\u3001\u7B56\u7565\u4E0E\u6821\u9A8C\u8BB0\u5F55\u4E00\u81F4",
+    EDIT_INGEST_AUDIO_REQUIRED: "\u542B\u53EF\u8BFB\u53D6\u97F3\u8F68\u7684\u89C6\u9891\u7D20\u6750",
+    EDIT_INGEST_FRAME_RATE_INVALID: "\u53EF\u9A8C\u8BC1\u7684\u5E27\u7387\u4E0E\u5E27\u65F6\u95F4\u6233",
+    EDIT_INGEST_CLOCK_INVALID: "\u6E90\u89C6\u9891\u4E0E\u5DE5\u4F5C\u526F\u672C\u5177\u6709\u4E00\u81F4\u3001\u53EF\u9A8C\u8BC1\u7684\u97F3\u89C6\u9891\u65F6\u95F4\u8F74",
+    EDIT_INGEST_AUDIO_COPY_UNSUPPORTED: "\u5DE5\u4F5C\u526F\u672C\u97F3\u8F68\u53EF\u539F\u6837\u590D\u5236\uFF0C\u89E3\u7801\u5185\u5BB9\u4E0E\u65F6\u957F\u6821\u9A8C\u901A\u8FC7",
+    EDIT_INGEST_CACHE_INVALID: "\u7F13\u5B58\u6587\u4EF6\u8EAB\u4EFD\u3001\u5185\u5BB9\u54C8\u5E0C\u53CA\u5F53\u524D\u5BFC\u5165\u8BF7\u6C42\u5B8C\u5168\u5339\u914D",
+    EDIT_INGEST_WORKER_FAILED: "\u5BFC\u5165\u8FDB\u7A0B\u5B8C\u6210\u5E76\u8FD4\u56DE\u4E0E\u539F\u8BF7\u6C42\u7ED1\u5B9A\u7684\u6709\u6548\u7ED3\u679C",
+    EDIT_HDR_SOURCE_UNSUPPORTED: "\u5F53\u524D\u5A92\u4F53\u8FD0\u884C\u7EC4\u4EF6\u652F\u6301\u7684 SDR \u89C6\u9891\u7D20\u6750",
+    EDIT_COLOR_ORIGINAL_ONLY: "color.mode = original\uFF08\u539F\u8272\uFF09",
+    EDIT_DURATION_OR_FRAME_LIMIT: "\u89C6\u9891\u4E0D\u8D85\u8FC7 600 \u79D2\u300160 \u5E27\u6BCF\u79D2\u548C 36000 \u5E27",
+    EDIT_AUDIO_RESOURCE_LIMIT: "\u539F\u751F\u97F3\u8F68\u89E3\u7801\u540E\u7684\u6570\u636E\u4E0D\u8D85\u8FC7 256 MiB",
+    EDIT_DISK_SPACE_LOW: "\u7D20\u6750\u5BFC\u5165\u4E0E\u5236\u4F5C\u6240\u9700\u7684\u4E34\u65F6\u7A7A\u95F4\u53CA\u8F93\u51FA\u7A7A\u95F4\u5145\u8DB3",
+    RENDER_TIMEOUT: "\u5728\u539F\u64CD\u4F5C\u7684\u603B\u65F6\u95F4\u9884\u7B97\u5185\u5B8C\u6210\u672C\u5730\u5A92\u4F53\u5904\u7406",
+    RENDER_CANCELLED: "\u6838\u9A8C\u539F\u64CD\u4F5C\u53D6\u6D88\u53CA\u4E34\u65F6\u6587\u4EF6\u4FDD\u7559\u72B6\u6001\u540E\uFF0C\u518D\u51B3\u5B9A\u540E\u7EED\u64CD\u4F5C"
+  };
   var fields = new Set(errorFieldPaths);
+  var produceFields = /* @__PURE__ */ new Set([
+    "title",
+    "coverSubtitle",
+    "coverFrameSeconds",
+    "covers",
+    "selectionPlan.ranges[].startSeconds",
+    "selectionPlan.ranges[].endSeconds"
+  ]);
   var expectedValues = /* @__PURE__ */ new Set([
     ...schemaExpectations,
     "\u4EC5\u5305\u542B request \u5BF9\u8C61\u7684\u5DE5\u5177\u53C2\u6570",
     "\u5FC5\u586B\u5B57\u6BB5",
     "\u53EA\u5305\u542B\u8BE5 action \u58F0\u660E\u7684\u5B57\u6BB5",
+    "\u6240\u9009\u7F16\u8F91\u5206\u652F\u4E0D\u5141\u8BB8\u8BE5\u5B57\u6BB5",
+    "\u6240\u9009\u7F16\u8F91\u5206\u652F\u7684\u5FC5\u586B\u5B57\u6BB5",
     "\u6070\u597D\u4E00\u79CD\u58F0\u660E\u7684\u7ED3\u6784\uFF0C\u4E0D\u80FD\u6DF7\u7528\u4E0D\u540C\u5206\u652F",
     "\u7B26\u5408\u8BE5 action \u7684\u53C2\u6570\u7ED3\u6784",
     "render",
@@ -397,8 +468,12 @@ var VideoErrorPresentation = (() => {
     "\u672C\u5730\u5B57\u5E55\u3001\u526A\u8F91\u6216\u5C01\u9762\uFF1B\u751F\u6210\u65B9\u6848\u4F7F\u7528 inspectPlan",
     "\u5927\u4E8E\u6216\u7B49\u4E8E 0 \u7684\u6709\u9650\u79D2\u6570",
     "0 <= startSeconds < endSeconds\uFF0C\u5747\u4E3A\u6709\u9650\u79D2\u6570\u4E14\u7247\u6BB5\u4E0D\u8D85\u8FC7 600 \u79D2",
+    "0 <= startSeconds < endSeconds\uFF0C\u5747\u4E3A\u6709\u9650\u79D2\u6570\u4E14\u8303\u56F4\u4F4D\u4E8E\u5B9E\u9645\u7D20\u6750\u5185",
     "\u6700\u591A 10000 \u5B57\u7B26",
-    "\u975E\u7A7A\u5B57\u7B26\u4E32\uFF0C\u6700\u591A 512 \u5B57\u7B26\u4E14\u4E0D\u542B\u63A7\u5236\u5B57\u7B26"
+    "\u975E\u7A7A\u5B57\u7B26\u4E32\uFF0C\u6700\u591A 512 \u5B57\u7B26\u4E14\u4E0D\u542B\u63A7\u5236\u5B57\u7B26",
+    "\u6700\u591A 4096 \u4E2A Unicode \u5B57\u7B26\uFF1B\u53EA\u5141\u8BB8\u6362\u884C\u7B26 LF\uFF0C\u4E0D\u542B\u5176\u4ED6\u63A7\u5236\u5B57\u7B26\u6216\u672A\u914D\u5BF9\u4EE3\u7406\u5B57\u7B26",
+    "\u975E\u7A7A\u6587\u672C\uFF0C\u6700\u591A4096\u4E2AUnicode\u5B57\u7B26\uFF0C\u53EA\u5141\u8BB8LF\u6362\u884C",
+    "video \u6216 audio \u4E3A\u4ECE1\u5F00\u59CB\u7684\u8F68\u9053\u5E8F\u53F7"
   ]);
   var basicExpectations = {
     "must be an object": "\u5BF9\u8C61",
@@ -417,24 +492,59 @@ var VideoErrorPresentation = (() => {
   var queryHint = "\u5148\u67E5\u8BE2\u539F\u64CD\u4F5C\u72B6\u6001\uFF1B\u4E0D\u8981\u66F4\u6362\u64CD\u4F5C\u6807\u8BC6\u6216\u81EA\u52A8\u91CD\u8BD5\u3002";
   var preserveHint = "\u6838\u5BF9\u5F53\u524D\u4EFB\u52A1\u548C\u7D20\u6750\uFF1B\u4FDD\u7559\u539F\u64CD\u4F5C\u6807\u8BC6\u53CA\u9519\u8BEF\u8BB0\u5F55\u3002";
   function videoErrorDetails(value) {
-    const error = value !== null && typeof value === "object" && !Array.isArray(value) ? value : {};
+    let error = {};
+    try {
+      if (value !== null && typeof value === "object" && [Object.prototype, null].includes(Object.getPrototypeOf(value))) {
+        const descriptors = Object.getOwnPropertyDescriptors(value);
+        if (Reflect.ownKeys(descriptors).every((key) => typeof key === "string" && descriptors[key].enumerable && Object.hasOwn(descriptors[key], "value"))) {
+          error = Object.fromEntries(Object.entries(descriptors).map(([key, descriptor]) => [key, descriptor.value]));
+        }
+      }
+    } catch {
+    }
     const known = typeof error.code === "string" && Object.hasOwn(videoErrorMessages, error.code);
-    const correctable = known && error.code === "INVALID_REQUEST" && error.retryable === true;
+    const geometryExpected = "\u6709\u6548\u753B\u9762\u5BBD\u9AD8\u3001\u6B63\u50CF\u7D20\u6BD4\u4F8B\u6216\u76F8\u7B26\u663E\u793A\u6BD4\u4F8B\u3001\u6700\u591A\u4E00\u4E2A\u4E14\u89D2\u5EA6\u4E00\u81F4\u7684\u6B63\u4EA4\u65CB\u8F6C\u77E9\u9635";
+    if (error.code === "EDIT_INGEST_CLOCK_INVALID" && error.field === "video.geometry" && error.expected === geometryExpected && typeof error.message === "string" && /^素材画面几何校验未通过：(画面宽高|像素比例|显示比例|旋转矩阵数量|旋转矩阵格式|旋转角度与矩阵一致性)；实际 width=(-?[0-9]{1,10}|未知)，height=(-?[0-9]{1,10}|未知)，matrixCount=(-?[0-9]{1,10}|未知)，rotation=(-?[0-9]{1,10}|未知)，sar=([0-9]{1,10}:[0-9]{1,10}|未知)，dar=([0-9]{1,10}:[0-9]{1,10}|未知)。$/.test(error.message)) {
+      return {
+        message: error.message,
+        field: "video.geometry",
+        expected: geometryExpected,
+        received_type: void 0,
+        stage: void 0,
+        operationId: void 0,
+        hint: preserveHint,
+        correctable: false
+      };
+    }
+    const validation = known && error.code === "INVALID_REQUEST";
+    let execution;
+    try {
+      if (error.execution !== null && typeof error.execution === "object")
+        execution = Object.getOwnPropertyDescriptor(error.execution, "state")?.value;
+    } catch {
+    }
+    const correctable = validation && error.retryable === true && execution === "NOT_STARTED";
     let field;
-    if (correctable && typeof error.field === "string" && error.field.length <= 240 && /^request(?:\.[A-Za-z][A-Za-z0-9_]{0,63}|\[(?:0|[1-9][0-9]{0,3})\])*$/u.test(error.field) && !/secret|token|password|credential|authorization|api_?key/iu.test(error.field)) {
+    if (known && typeof error.field === "string" && error.field.length <= 240 && /^[A-Za-z][A-Za-z0-9_]{0,63}(?:\.[A-Za-z][A-Za-z0-9_]{0,63}|\[(?:0|[1-9][0-9]{0,3})\])*$/u.test(error.field) && !/secret|token|password|credential|authorization|api_?key/iu.test(error.field)) {
       const normalized = error.field.replace(/\[\d+\]/gu, "[]");
-      if (fields.has(normalized)) field = error.field;
+      if (fields.has(normalized) || produceFields.has(normalized)) field = error.field;
       else {
         const parent = error.field.slice(0, error.field.lastIndexOf("."));
         if (fields.has(parent.replace(/\[\d+\]/gu, "[]"))) field = parent + "\uFF08\u672A\u58F0\u660E\u5B57\u6BB5\uFF09";
       }
     }
-    const expected = field !== void 0 && typeof error.expected === "string" ? Object.hasOwn(basicExpectations, error.expected) ? basicExpectations[error.expected] : expectedValues.has(error.expected) ? error.expected : void 0 : void 0;
-    const hint = known && (error.hint === queryHint || error.hint === preserveHint) ? error.hint : correctable && field !== void 0 && error.hint === validationHint ? "\u53EF\u4FEE\u6B63\u8BE5\u5B57\u6BB5\uFF1B\u518D\u6B21\u63D0\u4EA4\u4ECD\u987B\u4FDD\u7559\u539F\u64CD\u4F5C\u6807\u8BC6\u5E76\u901A\u8FC7\u539F\u5165\u53E3\u6821\u9A8C\uFF0C\u4E0D\u4F1A\u81EA\u52A8\u91CD\u8BD5\u3002" : void 0;
+    const expected = typeof error.code === "string" && Object.hasOwn(mediaExpectedValues, error.code) ? mediaExpectedValues[error.code] : field !== void 0 && typeof error.expected === "string" ? Object.hasOwn(basicExpectations, error.expected) ? basicExpectations[error.expected] : expectedValues.has(error.expected) ? error.expected : void 0 : void 0;
+    const received_type = validation && typeof error.received_type === "string" && ["missing", "null", "boolean", "integer", "number", "string", "array", "object"].includes(error.received_type) ? error.received_type : void 0;
+    const stage = known && typeof error.stage === "string" && /^[A-Za-z][A-Za-z0-9_.-]{0,79}$/.test(error.stage) && !/secret|token|password|credential|authorization|api_?key/iu.test(error.stage) ? error.stage : void 0;
+    const operationId = known && typeof error.operationId === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(error.operationId) ? error.operationId : void 0;
+    const hint = execution !== "NOT_STARTED" && validation ? queryHint : known && (error.hint === queryHint || error.hint === preserveHint) ? error.hint : correctable && field !== void 0 && error.hint === validationHint ? "\u53EF\u4FEE\u6B63\u8BE5\u5B57\u6BB5\uFF1B\u518D\u6B21\u63D0\u4EA4\u4ECD\u987B\u4FDD\u7559\u539F\u64CD\u4F5C\u6807\u8BC6\u5E76\u901A\u8FC7\u539F\u5165\u53E3\u6821\u9A8C\uFF0C\u4E0D\u4F1A\u81EA\u52A8\u91CD\u8BD5\u3002" : void 0;
     return {
       message: videoErrorMessage(error.code),
       field,
       expected,
+      received_type,
+      stage,
+      operationId,
       hint,
       correctable: correctable && field !== void 0
     };
@@ -445,12 +555,23 @@ var VideoErrorPresentation = (() => {
       result.message,
       result.field === void 0 ? void 0 : "\u5B57\u6BB5\uFF1A" + result.field,
       result.expected === void 0 ? void 0 : "\u8981\u6C42\uFF1A" + result.expected,
+      result.received_type === void 0 ? void 0 : "\u6536\u5230\u7C7B\u578B\uFF1A" + result.received_type,
+      result.stage === void 0 ? void 0 : "\u9636\u6BB5\uFF1A" + result.stage,
+      result.operationId === void 0 ? void 0 : "\u539F\u64CD\u4F5C\uFF1A" + result.operationId,
       result.hint
     ].filter(Boolean).join("\uFF1B");
   }
+  function mediaUploadErrorMessage(code, details) {
+    const message = videoErrorMessage(code);
+    if (code !== "EDIT_DISK_SPACE_LOW" || details === null || typeof details !== "object") return message;
+    const required = Object.getOwnPropertyDescriptor(details, "requiredBytes")?.value;
+    const available = Object.getOwnPropertyDescriptor(details, "availableBytes")?.value;
+    if (typeof required !== "number" || !Number.isSafeInteger(required) || required < 0 || typeof available !== "number" || !Number.isSafeInteger(available) || available < 0) return message;
+    return `${message}\u6240\u9700 ${(required / 1e9).toFixed(2)} GB\uFF0C\u5F53\u524D\u53EF\u7528 ${(available / 1e9).toFixed(2)} GB\u3002`;
+  }
   return __toCommonJS(video_error_messages_exports);
 })();
-    // END GENERATED ED12 ERROR PRESENTATION
+// END GENERATED ED12 ERROR PRESENTATION
     const META_KIND = "baishang.delivery-result.v1";
     const TURN_DATA_KEY = "baishang-delivery-results";
     const PROJECTION_KEY = "baishangDeliveryResults";
@@ -461,14 +582,88 @@ var VideoErrorPresentation = (() => {
 
 // Production is independent of content QC and publication. Historical v1
 // reports retain their original contract; these records describe Host outcomes.
-const PRODUCTION_SCHEMA = 'baishang-delivery-tool-payload.v2';
-const PRODUCTION_META = 'baishang.delivery-production.v1';
-const PRODUCTION_TEXT = Object.freeze({
-  PRODUCED_LOCAL_ASSETS: ['本地素材已产出。', '本次版本的本地素材可直接打开；尚未发布，旧版本文件仍保留。'],
-  PRODUCED_LOCAL: ['视频已产出。', '已完成的文件可直接打开；质检、字幕、封面和发布状态分别列出。'],
-  PRODUCTION_FAILED: ['本次处理失败，已有成果仍保留。', '失败不改变原文件或既有发布结果；按分项状态继续原任务。'],
-  PROCESSING: ['任务处理中，已有成果可查看。', '后续处理结果将更新同一任务交付卡。']
-});
+// BEGIN GENERATED SHARED PRODUCTION RECORD
+var DeliveryProduction = (() => {
+  var __defProp = Object.defineProperty;
+  var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+  var __getOwnPropNames = Object.getOwnPropertyNames;
+  var __hasOwnProp = Object.prototype.hasOwnProperty;
+  var __export = (target, all) => {
+    for (var name in all)
+      __defProp(target, name, { get: all[name], enumerable: true });
+  };
+  var __copyProps = (to, from, except, desc) => {
+    if (from && typeof from === "object" || typeof from === "function") {
+      for (let key of __getOwnPropNames(from))
+        if (!__hasOwnProp.call(to, key) && key !== except)
+          __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+    }
+    return to;
+  };
+  var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+
+  // lib/production-record.js
+  var production_record_exports = {};
+  __export(production_record_exports, {
+    PRODUCTION_META: () => PRODUCTION_META,
+    PRODUCTION_SCHEMA: () => PRODUCTION_SCHEMA,
+    PRODUCTION_TEXT: () => PRODUCTION_TEXT,
+    isSingleFinalArtifact: () => isSingleFinalArtifact,
+    productionRecordFromEvent: () => productionRecordFromEvent,
+    validArtifactGraph: () => validArtifactGraph,
+    validProductionRecord: () => validProductionRecord
+  });
+  var PRODUCTION_SCHEMA = "baishang-delivery-tool-payload.v2";
+  var PRODUCTION_META = "baishang.delivery-production.v1";
+  var PRODUCTION_TEXT = Object.freeze({
+    PRODUCED_LOCAL_ASSETS: ["\u672C\u5730\u7D20\u6750\u5DF2\u4EA7\u51FA\u3002", "\u672C\u6B21\u7248\u672C\u7684\u672C\u5730\u7D20\u6750\u53EF\u76F4\u63A5\u6253\u5F00\uFF1B\u5C1A\u672A\u53D1\u5E03\uFF0C\u65E7\u7248\u672C\u6587\u4EF6\u4ECD\u4FDD\u7559\u3002"],
+    PRODUCED_LOCAL: ["\u89C6\u9891\u5DF2\u4EA7\u51FA\u3002", "\u5DF2\u5B8C\u6210\u7684\u6587\u4EF6\u53EF\u76F4\u63A5\u6253\u5F00\uFF1B\u8D28\u68C0\u3001\u5B57\u5E55\u3001\u5C01\u9762\u548C\u53D1\u5E03\u72B6\u6001\u5206\u522B\u5217\u51FA\u3002"],
+    PRODUCTION_FAILED: ["\u672C\u6B21\u5904\u7406\u5931\u8D25\uFF0C\u5DF2\u6709\u6210\u679C\u4ECD\u4FDD\u7559\u3002", "\u5931\u8D25\u4E0D\u6539\u53D8\u539F\u6587\u4EF6\u6216\u65E2\u6709\u53D1\u5E03\u7ED3\u679C\uFF1B\u6309\u5206\u9879\u72B6\u6001\u7EE7\u7EED\u539F\u4EFB\u52A1\u3002"],
+    PROCESSING: ["\u4EFB\u52A1\u5904\u7406\u4E2D\uFF0C\u5DF2\u6709\u6210\u679C\u53EF\u67E5\u770B\u3002", "\u540E\u7EED\u5904\u7406\u7ED3\u679C\u5C06\u66F4\u65B0\u540C\u4E00\u4EFB\u52A1\u4EA4\u4ED8\u5361\u3002"]
+  });
+  var productionObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+  var productionText = (v, n = 512) => typeof v === "string" && v.trim().length > 0 && v.length <= n;
+  var productionSha = (v) => /^[a-f0-9]{64}$/u.test(v ?? "");
+  var states = /* @__PURE__ */ new Set(["PASS", "FAIL", "BLOCKED", "NEEDS_REVIEW", "NOT_RUN", "NOT_VERIFIED", "NOT_APPLICABLE", "AVAILABLE"]);
+  var publication = /* @__PURE__ */ new Set(["NOT_REQUESTED", "NOT_SUBMITTED", "SUBMITTED", "UNDER_REVIEW", "PUBLISHED_VERIFIED", "REJECTED", "REMOVED", "UNKNOWN", "VERIFICATION_BLOCKED"]);
+  var productionEvidence = (value) => value === null || productionObject(value) && (productionText(value.path) && productionSha(value.sha256) || productionText(value.tool) && productionText(value.call_id));
+  var isSingleFinalArtifact = (value) => value?.kind === "video" && value.role === "final-video" && value.renderGraphVersion === 1;
+  function validArtifactGraph(artifacts, sourceSha256) {
+    if (!Array.isArray(artifacts)) return false;
+    const marked = artifacts.filter((a) => a && Object.hasOwn(a, "renderGraphVersion"));
+    if (!marked.length) return true;
+    return marked.length === 1 && isSingleFinalArtifact(marked[0]) && productionSha(sourceSha256) && marked[0].parentSha256 === sourceSha256 && marked[0].sha256 !== sourceSha256 && artifacts.filter((a) => ["video", "master"].includes(a?.kind)).length === 1 && artifacts.filter((a) => a?.kind === "receipt" && a.role === "editing").length === 1 && new Set(artifacts.map((a) => a?.path)).size === artifacts.length;
+  }
+  function validRenderBinding(render, record) {
+    if (!productionObject(render) || !productionText(render.session_id) || !productionSha(render.request_sha256) || !Number.isSafeInteger(render.version) || render.version < 1 || !(render.redo_of_version === null || Number.isSafeInteger(render.redo_of_version) && render.redo_of_version > 0 && render.redo_of_version < render.version) || !productionObject(render.snapshot) || !productionText(render.snapshot.id) || !productionText(render.snapshot.path, 1024) || !productionSha(render.snapshot.sha256) || !productionSha(render.snapshot.file_sha256) || !productionObject(render.manifest) || !productionText(render.manifest.path, 1024) || !productionSha(render.manifest.sha256) || !Array.isArray(render.artifacts) || !render.artifacts.length || render.artifacts.length > 24 || new Set(render.artifacts.map((a) => a?.path)).size !== render.artifacts.length || !validArtifactGraph(render.artifacts, render.source_sha256)) return false;
+    return render.artifacts.every((a) => productionObject(a) && ["video", "master", "cover", "preview", "audio", "transcript", "subtitle", "receipt"].includes(a.kind) && productionText(a.path, 1024) && productionSha(a.sha256) && (["video", "master", "cover", "preview"].includes(a.kind) ? Number.isSafeInteger(a.width) && a.width > 0 && Number.isSafeInteger(a.height) && a.height > 0 : Number.isSafeInteger(a.bytes) && a.bytes >= 0) && record.files.some((f) => f.path === a.path && f.sha256 === a.sha256 && f.kind === (a.kind === "cover" ? "image" : a.kind)) && (a.kind !== "cover" || /^[a-z][a-z0-9_]{0,63}$/u.test(a.platform ?? "") && ["vertical", "horizontal"].includes(a.orientation)) && (a.kind !== "preview" || productionSha(a.parentSha256) && (["before-editing", "before-editing-video"].includes(a.role) ? productionSha(render.source_sha256) && a.parentSha256 === render.source_sha256 : ["after-editing", "after-editing-video"].includes(a.role) ? render.artifacts.some((p) => (p.kind === "master" && p.role === "edited-master" || isSingleFinalArtifact(p)) && p.sha256 === a.parentSha256) : a.role === "clean-cover-frame" ? productionSha(render.source_sha256) && a.parentSha256 === render.source_sha256 && /\.png$/iu.test(a.path) && render.artifacts.some(isSingleFinalArtifact) && render.artifacts.some((p) => p.kind === "cover") : render.artifacts.some((p) => ["video", "cover"].includes(p.kind) && p.sha256 === a.parentSha256))) && (a.kind !== "video" || a.role !== "final-video" || isSingleFinalArtifact(a) || render.artifacts.some((p) => p.kind === "master" && p.role === "edited-master" && p.sha256 === a.parentSha256)));
+  }
+  function validProductionRecord(record) {
+    if (record?.work_ref !== void 0) {
+      const ref = record.work_ref;
+      if (!productionObject(ref) || Object.keys(ref).sort().join(",") !== "displayId,operationId,version,workId" || !["workId", "displayId", "operationId"].every((k) => productionText(ref[k])) || !Number.isSafeInteger(ref.version) || ref.version < 1) return false;
+    }
+    if (!productionObject(record) || record.schema_version !== PRODUCTION_SCHEMA || !productionText(record.task_id) || record.source_input_path !== null || !productionSha(record.source_input_sha256) || !PRODUCTION_TEXT[record.status] || record.headline !== PRODUCTION_TEXT[record.status][0] || record.summary !== PRODUCTION_TEXT[record.status][1]) return false;
+    const p = record.production;
+    if (!productionObject(p) || !productionText(p.tool) || !productionText(p.call_id) || !productionText(p.observed_at, 64) || !Number.isFinite(Date.parse(p.observed_at)) || !(p.error_code === null || productionText(p.error_code, 160)) || !Array.isArray(p.checks) || p.checks.length > 24 || p.checks.some((c) => !productionObject(c) || !productionText(c.name, 80) || !states.has(c.status) || (!productionEvidence(c.evidence) || ["PASS", "FAIL", "AVAILABLE"].includes(c.status) && c.evidence === null))) return false;
+    if (!(p.specs === null || productionObject(p.specs) && Number.isFinite(p.specs.duration) && p.specs.duration > 0 && Number.isSafeInteger(p.specs.width) && p.specs.width > 0 && Number.isSafeInteger(p.specs.height) && p.specs.height > 0 && productionText(p.specs.video_codec, 64))) return false;
+    if (!Array.isArray(record.files) || record.files.length > 24 || record.files.some((f) => !productionObject(f) || !["label", "path", "name", "kind", "mime", "icon", "token"].every((k) => productionText(f[k], 1024)) || !productionSha(f.sha256) || !Number.isSafeInteger(f.size) || f.size < 0 || !Number.isSafeInteger(f.mtimeMs) || f.mtimeMs < 0)) return false;
+    if (!(p.video_sha256 === null || productionSha(p.video_sha256) && record.files.some((f) => f.kind === "video" && f.sha256 === p.video_sha256))) return false;
+    if (p.render !== void 0 && (!validRenderBinding(p.render, record) || p.video_sha256 !== (p.render.artifacts.find((a) => a.kind === "video")?.sha256 ?? null))) return false;
+    if (record.status === "PRODUCED_LOCAL_ASSETS" && (!p.render || !p.render.artifacts.some((a) => a.kind === "cover") || !record.files.length || p.video_sha256 !== null || record.files.some((f) => f.kind === "video"))) return false;
+    if (record.status === "PRODUCED_LOCAL" && !record.files.some((f) => f.kind === "video")) return false;
+    if (!Array.isArray(record.platforms) || record.platforms.length > 128 || new Set(record.platforms.map((p2) => p2?.platform)).size !== record.platforms.length) return false;
+    return record.platforms.every((p2) => productionObject(p2) && /^[a-z][a-z0-9_]{0,63}$/u.test(p2.platform ?? "") && typeof p2.selected === "boolean" && publication.has(p2.status) && (p2.submitted === void 0 || typeof p2.submitted === "boolean") && (p2.video_sha256 === void 0 || p2.video_sha256 === null || productionSha(p2.video_sha256)) && (p2.selected ? p2.status !== "NOT_REQUESTED" : p2.status === "NOT_REQUESTED") && productionObject(p2.cover) && states.has(p2.cover.status) && productionEvidence(p2.cover.evidence) && (!["PASS", "FAIL", "AVAILABLE"].includes(p2.cover.status) || p2.cover.evidence !== null) && productionEvidence(p2.evidence) && (!["PUBLISHED_VERIFIED", "SUBMITTED", "UNDER_REVIEW"].includes(p2.status) || p2.evidence !== null));
+  }
+  function productionRecordFromEvent(event) {
+    const d = event?.data;
+    if (event?.type !== "deliverables/presented" || d?.kind !== PRODUCTION_META || !Number.isSafeInteger(event.seq) || event.seq < 0 || !Number.isSafeInteger(d.turn) || d.turn < 0 || !productionText(d.callId) || d.record?.production?.call_id !== d.callId || !validProductionRecord(d.record)) return null;
+    return { ...d.record, seq: event.seq };
+  }
+  return __toCommonJS(production_record_exports);
+})();
+const {PRODUCTION_SCHEMA,PRODUCTION_META,PRODUCTION_TEXT,validProductionRecord,productionRecordFromEvent}=DeliveryProduction;
+// END GENERATED SHARED PRODUCTION RECORD
 const productionObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const productionText = (v, n = 512) => typeof v === 'string' && v.trim().length > 0 && v.length <= n;
 const productionSha = v => /^[a-f0-9]{64}$/u.test(v ?? '');
@@ -486,81 +681,6 @@ const publication = new Set(['NOT_REQUESTED', 'NOT_SUBMITTED', 'SUBMITTED', 'UND
 const productionEvidence = value => value === null || (productionObject(value) && (
   (productionText(value.path) && productionSha(value.sha256)) ||
   (productionText(value.tool) && productionText(value.call_id))));
-
-function validRenderBinding(render, record) {
-  if (!productionObject(render) || !productionText(render.session_id) || !productionSha(render.request_sha256) ||
-      !Number.isSafeInteger(render.version) || render.version < 1 ||
-      !(render.redo_of_version === null || (Number.isSafeInteger(render.redo_of_version) &&
-        render.redo_of_version > 0 && render.redo_of_version < render.version)) ||
-      !productionObject(render.snapshot) || !productionText(render.snapshot.id) ||
-      !productionText(render.snapshot.path,1024) || !productionSha(render.snapshot.sha256) ||
-      !productionSha(render.snapshot.file_sha256) || !productionObject(render.manifest) ||
-      !productionText(render.manifest.path,1024) || !productionSha(render.manifest.sha256) ||
-      !Array.isArray(render.artifacts) || !render.artifacts.length || render.artifacts.length > 24 ||
-      new Set(render.artifacts.map(a=>a?.path)).size !== render.artifacts.length) return false;
-  return render.artifacts.every(a => productionObject(a) && ['video','master','cover','preview','audio','transcript','subtitle','receipt'].includes(a.kind) &&
-    productionText(a.path,1024) && productionSha(a.sha256) &&
-    (['video','master','cover','preview'].includes(a.kind) ? Number.isSafeInteger(a.width) && a.width > 0 &&
-    Number.isSafeInteger(a.height) && a.height > 0 : Number.isSafeInteger(a.bytes) && a.bytes >= 0) &&
-    record.files.some(f=>f.path===a.path && f.sha256===a.sha256 &&
-      f.kind===(a.kind==='cover'?'image':a.kind)) &&
-    (a.kind!=='cover' || (/^[a-z][a-z0-9_]{0,63}$/u.test(a.platform??'') && ['vertical','horizontal'].includes(a.orientation))) &&
-    (a.kind!=='preview' || (productionSha(a.parentSha256) &&
-      (['before-editing','before-editing-video'].includes(a.role) ? productionSha(render.source_sha256)&&a.parentSha256===render.source_sha256 :
-       ['after-editing','after-editing-video'].includes(a.role) ? render.artifacts.some(p=>['master','video'].includes(p.kind)&&p.role==='edited-master'&&p.sha256===a.parentSha256) :
-       render.artifacts.some(p=>['video','cover'].includes(p.kind)&&p.sha256===a.parentSha256)))) &&
-    (a.kind!=='video'||a.role!=='final-video'||render.artifacts.some(p=>p.kind==='master'&&p.role==='edited-master'&&p.sha256===a.parentSha256)));
-}
-
-function validProductionRecord(record) {
-  if(record?.work_ref!==undefined) {
-    const ref=record.work_ref;
-    if(!productionObject(ref)||Object.keys(ref).sort().join(',')!=='displayId,operationId,version,workId'||
-      !['workId','displayId','operationId'].every(k=>productionText(ref[k]))||!Number.isSafeInteger(ref.version)||ref.version<1)return false;
-  }
-  if (!productionObject(record) || record.schema_version !== PRODUCTION_SCHEMA || !productionText(record.task_id) ||
-      record.source_input_path !== null || !productionSha(record.source_input_sha256) ||
-      !PRODUCTION_TEXT[record.status] || record.headline !== PRODUCTION_TEXT[record.status][0] ||
-      record.summary !== PRODUCTION_TEXT[record.status][1]) return false;
-  const p = record.production;
-  if (!productionObject(p) || !productionText(p.tool) || !productionText(p.call_id) || !productionText(p.observed_at, 64) ||
-      !Number.isFinite(Date.parse(p.observed_at)) ||
-      !(p.error_code === null || productionText(p.error_code, 160)) ||
-      !Array.isArray(p.checks) || p.checks.length > 24 || p.checks.some(c =>
-        !productionObject(c) || !productionText(c.name, 80) || !states.has(c.status) ||
-        (!productionEvidence(c.evidence) || (['PASS','FAIL','AVAILABLE'].includes(c.status) && c.evidence===null)))) return false;
-  if (!(p.specs === null || (productionObject(p.specs) && Number.isFinite(p.specs.duration) && p.specs.duration > 0 &&
-      Number.isSafeInteger(p.specs.width) && p.specs.width > 0 &&
-      Number.isSafeInteger(p.specs.height) && p.specs.height > 0 && productionText(p.specs.video_codec, 64)))) return false;
-  if (!Array.isArray(record.files) || record.files.length > 24 || record.files.some(f => !productionObject(f) ||
-      !['label', 'path', 'name', 'kind', 'mime', 'icon', 'token'].every(k => productionText(f[k], 1024)) || !productionSha(f.sha256) ||
-      !Number.isSafeInteger(f.size) || f.size < 0 || !Number.isSafeInteger(f.mtimeMs) || f.mtimeMs < 0)) return false;
-  if (!(p.video_sha256 === null || (productionSha(p.video_sha256) && record.files.some(f => f.kind === 'video' && f.sha256 === p.video_sha256)))) return false;
-  if (p.render !== undefined && (!validRenderBinding(p.render,record) ||
-      p.video_sha256 !== (p.render.artifacts.find(a=>a.kind==='video')?.sha256??null))) return false;
-  if (record.status === 'PRODUCED_LOCAL_ASSETS' && (!p.render || !p.render.artifacts.some(a=>a.kind==='cover') || !record.files.length || p.video_sha256 !== null || record.files.some(f=>f.kind==='video'))) return false;
-  if (record.status === 'PRODUCED_LOCAL' && !record.files.some(f => f.kind === 'video')) return false;
-  if (!Array.isArray(record.platforms) || record.platforms.length > 128 ||
-      new Set(record.platforms.map(p => p?.platform)).size !== record.platforms.length) return false;
-  return record.platforms.every(p => productionObject(p) && /^[a-z][a-z0-9_]{0,63}$/u.test(p.platform ?? '') &&
-    typeof p.selected === 'boolean' && publication.has(p.status) &&
-    (p.submitted === undefined || typeof p.submitted === 'boolean') &&
-    (p.video_sha256 === undefined || p.video_sha256 === null || productionSha(p.video_sha256)) &&
-    (p.selected ? p.status !== 'NOT_REQUESTED' : p.status === 'NOT_REQUESTED') &&
-    productionObject(p.cover) && states.has(p.cover.status) &&
-    productionEvidence(p.cover.evidence) &&
-    (!['PASS','FAIL','AVAILABLE'].includes(p.cover.status) || p.cover.evidence !== null) &&
-    productionEvidence(p.evidence) &&
-    (!['PUBLISHED_VERIFIED', 'SUBMITTED', 'UNDER_REVIEW'].includes(p.status) || p.evidence !== null));
-}
-
-function productionRecordFromEvent(event) {
-  const d = event?.data;
-  if (event?.type !== 'deliverables/presented' || d?.kind !== PRODUCTION_META ||
-      !Number.isSafeInteger(event.seq) || event.seq < 0 || !Number.isSafeInteger(d.turn) || d.turn < 0 ||
-      !productionText(d.callId) || d.record?.production?.call_id !== d.callId || !validProductionRecord(d.record)) return null;
-  return {...d.record, seq: event.seq};
-}
 
     const TOOL_SCHEMA = "baishang-delivery-tool-payload.v1";
     const HEX64 = /^[0-9a-f]{64}$/;
@@ -625,7 +745,7 @@ function productionRecordFromEvent(event) {
       stage: "当前阶段", providerTask: "服务商任务", evidenceId: "证据编号", account: "账号",
       originalMaster: "无字幕母版", transcripts: "逐词字幕", checkedAt: "核验时间", evidenceScope: "核验范围",
       sourceSession: "来源对话", noResult: "尚无结果", download: "导出文件",
-      videoCards: "视频卡片", overview: "总览", readiness: "就绪", progress: "进度", proofreading: "校对",
+      videoCards: "视频卡片", overview: "总览", plan: "生成方案", readiness: "就绪", progress: "进度", proofreading: "校对",
       publishing: "发布", delivery: "交付", diagnostics: "诊断", environment: "环境检查", regression: "故障与回归", execution: "执行", uncategorized: "未分类", publicationPreview: "本次发布预览", previewPartial: "预览资料不完整", publicationPreviewUnavailable: "本作品此版本的发布预览不可用", portraitCover: "竖版封面", landscapeCover: "横版封面", publicationVideo: "发布成片", publicationCopy: "标题与文案", platformAdoption: "平台实际采用", adoptionUnknown: "平台实际采用情况未确认",
       noReadiness: "本记录未提供方案、角色和模型的就绪证据。",
       noProgress: "本记录未提供执行进度，不推断任务已完成。",
@@ -678,7 +798,7 @@ function productionRecordFromEvent(event) {
       stage: "Current stage", providerTask: "Provider task", evidenceId: "Evidence ID", account: "Account",
       originalMaster: "Subtitle-free master", transcripts: "Word transcripts", checkedAt: "Verified at", evidenceScope: "Verification scope",
       sourceSession: "Source conversation", noResult: "No result yet", download: "Export file",
-      videoCards: "Video cards", overview: "Overview", readiness: "Readiness", progress: "Progress", proofreading: "Proofreading",
+      videoCards: "Video cards", overview: "Overview", plan: "Generation plan", readiness: "Readiness", progress: "Progress", proofreading: "Proofreading",
       publishing: "Publishing", delivery: "Delivery", diagnostics: "Diagnostics", environment: "Environment", regression: "Failures and regression", execution: "Execution", uncategorized: "Uncategorized", publicationPreview: "Publication preview", previewPartial: "Preview evidence is incomplete", publicationPreviewUnavailable: "Publication preview is unavailable for this work version", portraitCover: "Portrait cover", landscapeCover: "Landscape cover", publicationVideo: "Publication video", publicationCopy: "Title and copy", platformAdoption: "Platform-adopted assets", adoptionUnknown: "Platform adoption is unconfirmed",
       noReadiness: "This record has no readiness evidence for the plan, characters or model.",
       noProgress: "This record has no execution progress; completion is not inferred.",
@@ -715,8 +835,8 @@ function productionRecordFromEvent(event) {
     Object.assign(en, {"actualOutcome": "Actual outcome for this version", "outcomeUnknown": "Completion checks unverified", "completionScope": "Local file and binding checks at render completion only; not current file revalidation, visual quality, ASR accuracy or publication approval.", "completionVerified": "File and binding checks recorded at completion", "actualArtifacts": "Committed artifacts", "artifactsUnknown": "Actual artifact scope missing or unrecognized", "noCommittedArtifacts": "No committed artifacts recorded", "renderMeasurements": "Renderer measurements (not independent quality checks)", "noMeasurements": "No measurements recorded", "renderWarnings": "Recorded warnings", "noRenderWarnings": "No warnings recorded; this does not establish quality", "retainedRecords": "Retained historical version records", "recordsNotRechecked": "Version records retained; historical files have not been rechecked.", "noRetainedRecords": "No earlier versions recorded", "recentRecords": "Only the latest 50 records are listed", "durationAdvice": "Review the target duration range and frame step. This explains the failure only; parameters are not changed and no retry is started.", "achievableDuration": "Achievable duration range", "requestedDuration": "Requested duration range", "frameDuration": "Frame step", "beforeDuration": "Duration before processing", "afterDuration": "Duration after processing", "pauseReduced": "Pause duration reduced", "RENDER_BINDING_VERIFIED": "Render binding check", "INPUT_FILES_VERIFIED": "Input file check", "RENDER_REQUEST_FILE_VERIFIED": "Render request file check", "ARTIFACT_FILES_VERIFIED": "Artifact file check", "PREVIEW_PARENTS_VERIFIED": "Preview parent check", "SNAPSHOT_FILE_VERIFIED": "Settings snapshot file check", "ASR_ACCURACY_UNVERIFIED": "ASR accuracy unverified", "BROWSER_PREVIEW_AUDIO_AAC_FORMAL_MASTER_PCM16": "AAC browser preview audio; PCM16 formal master", "PREVIEW_AUDIO_REENCODED_AAC_FORMAL_AUDIO_UNCHANGED": "Preview audio re-encoded as AAC; formal audio retained", "SYNTHETIC_PREVIEW_NOT_ASR": "Synthetic preview, not an ASR result", "PRODUCIBLE_NOT_USED_BY_CURRENT_UPLOAD": "This landscape cover is producible but unused by the current upload", "FACTS_NOT_RECORDED": "Completion checks not recorded", "FACTS_INVALID": "Completion check record could not be verified", "RESULT_NOT_COMPLETED": "This version is not completed", "outcome_video": "Video", "outcome_master": "Master", "outcome_cover": "Cover", "outcome_subtitle": "Subtitle file", "outcome_transcript": "Transcript", "outcome_audio": "Audio", "outcome_receipt": "Receipt", "outcome_other": "Other artifact"});
     Object.assign(zh, { requestScope: '请求范围', requestOnly: '以下为已记录请求；不代表实际重建产物、影响范围或验证通过。', requestedAction: '请求动作', requestOperation: '操作记录', requestedTargets: '请求处理目标', requestedDrafts: '请求使用的草稿版本', requestedWords: '请求改词数', originalWordNumber: '原文词序号', notRecorded: '未记录', requestScopeUnknown: '请求范围未知：记录结构不完整或无法识别', vertical: '竖版', horizontal: '横版' });
     Object.assign(en, { requestScope: 'Requested scope', requestOnly: 'Recorded request only; actual rebuilt artifacts, impact and verification are not established.', requestedAction: 'Requested action', requestOperation: 'Operation record', requestedTargets: 'Requested targets', requestedDrafts: 'Requested draft versions', requestedWords: 'Requested word changes', originalWordNumber: 'Original word number', notRecorded: 'Not recorded', requestScopeUnknown: 'Requested scope unknown: incomplete or unrecognized record', vertical: 'Vertical', horizontal: 'Horizontal' });
-    Object.assign(zh, { metadataSlow:'读取较慢，其他区域仍可操作；本次等待最多5秒。', historyLimited:'旧会话记录较多，当前搜索尚不完整。可重新加载全部记录，耗时可能较长。',loadedDialogue:'已加载台词',loadMoreDialogue:'加载更多台词',historyIndexing:'正在补充旧会话记录，当前搜索尚不完整：', coverReadUnavailable:'封面读取不可用', loadingSection:'正在加载当前区域…', lastSevenDays: '最近7天', today: '今天', allDates: '不限日期', workColumn: '作品', statusColumn: '状态', createdColumn: '创建时间（本地）', versionsColumn: '版本', coverColumn: '封面', workCoverMissing: '本版本封面不可用', selectedState: '当前查看版本', latestState: '最新版本', specs: '视频规格', styles: '样式', subtitleStyle: '字幕', coverStyle: '封面', editingStyle: '剪辑', localTextPreview: '本地文字预览（未重新渲染）', subtitleDiff: '字幕修改前后', beforeText: '修改前', afterText: '修改后', changedWords: '修改词数', affectedInterval: '对应原时间轴', revisionImpact: '字幕返修可能重新编码主片；实际提交产物与完成时检查以本版本结果为准。', repairHistory: '已记录返修版本', suggestedAction: '可用操作与限制', preservedVersion: '仍可查看的已完成版本', currentChecks: '当前版本已记录检查', verificationUnknown: '修复验证范围尚未提供', roleThumbnail: '作品封面', recordedStyles: '已记录样式', NOT_REQUESTED: '未要求发布', NOT_SUBMITTED: '尚未提交', SUBMITTED: '已提交，待公开核验', UNDER_REVIEW: '审核中', PUBLISHED_VERIFIED: '已发布并核验', REJECTED: '未通过', UNKNOWN: '未知', VERIFICATION_BLOCKED: '核验受阻' });
-    Object.assign(en, { metadataSlow:'This read is taking longer. Other areas remain usable; this wait ends after 5 seconds.', historyLimited:'Historical records exceed the incremental cache. Reload all records to complete search; this may take longer.',loadedDialogue:'Loaded dialogue',loadMoreDialogue:'Load more dialogue',historyIndexing:'Loading historical records; search is not yet complete:', coverReadUnavailable:'Cover read unavailable', loadingSection:'Loading this section…', lastSevenDays: 'Last 7 days', today: 'Today', allDates: 'All dates', workColumn: 'Work', statusColumn: 'Status', createdColumn: 'Created (local)', versionsColumn: 'Versions', coverColumn: 'Cover', workCoverMissing: 'Cover unavailable for this version', selectedState: 'Selected version', latestState: 'Latest version', specs: 'Video specifications', styles: 'Styles', subtitleStyle: 'Subtitles', coverStyle: 'Covers', editingStyle: 'Editing', localTextPreview: 'Local text preview (not re-rendered)', subtitleDiff: 'Subtitle changes', beforeText: 'Before', afterText: 'After', changedWords: 'Changed words', affectedInterval: 'Original timeline interval', revisionImpact: 'Subtitle revision may re-encode the master. Refer to this version’s committed artifacts and completion checks.', repairHistory: 'Recorded repair versions', suggestedAction: 'Available actions and limits', preservedVersion: 'Completed version still available', currentChecks: 'Recorded checks for this version', verificationUnknown: 'Repair verification scope unavailable', roleThumbnail: 'Work cover', recordedStyles: 'Recorded styles', NOT_REQUESTED: 'Not requested', NOT_SUBMITTED: 'Not submitted', SUBMITTED: 'Submitted; public verification pending', UNDER_REVIEW: 'Under review', PUBLISHED_VERIFIED: 'Published and verified', REJECTED: 'Rejected', UNKNOWN: 'Unknown', VERIFICATION_BLOCKED: 'Verification blocked' });
+    Object.assign(zh, { historyPaused:'历史记录加载进度暂未推进，已暂停自动读取。可手动重新读取；当前搜索仍不完整。', metadataSlow:'读取较慢，其他区域仍可操作；本次等待最多5秒。', historyLimited:'旧会话记录较多，当前搜索尚不完整。可重新加载全部记录，耗时可能较长。',loadedDialogue:'已加载台词',loadMoreDialogue:'加载更多台词',historyIndexing:'正在补充旧会话记录，当前搜索尚不完整：', coverReadUnavailable:'封面读取不可用', loadingSection:'正在加载当前区域…', lastSevenDays: '最近7天', today: '今天', allDates: '不限日期', workColumn: '作品', statusColumn: '状态', createdColumn: '创建时间（本地）', versionsColumn: '版本', coverColumn: '封面', workCoverMissing: '本版本封面不可用', selectedState: '当前查看版本', latestState: '最新版本', specs: '视频规格', styles: '样式', subtitleStyle: '字幕', coverStyle: '封面', editingStyle: '剪辑', localTextPreview: '本地文字预览（未重新渲染）', subtitleDiff: '字幕修改前后', beforeText: '修改前', afterText: '修改后', changedWords: '修改词数', affectedInterval: '对应原时间轴', revisionImpact: '字幕返修可能重新编码主片；实际提交产物与完成时检查以本版本结果为准。', repairHistory: '已记录返修版本', suggestedAction: '可用操作与限制', preservedVersion: '仍可查看的已完成版本', currentChecks: '当前版本已记录检查', verificationUnknown: '修复验证范围尚未提供', roleThumbnail: '作品封面', recordedStyles: '已记录样式', NOT_REQUESTED: '未要求发布', NOT_SUBMITTED: '尚未提交', SUBMITTED: '已提交，待公开核验', UNDER_REVIEW: '审核中', PUBLISHED_VERIFIED: '已发布并核验', REJECTED: '未通过', UNKNOWN: '未知', VERIFICATION_BLOCKED: '核验受阻' });
+    Object.assign(en, { historyPaused:'History loading has not advanced, so automatic reads are paused. Reload manually; search is still incomplete.', metadataSlow:'This read is taking longer. Other areas remain usable; this wait ends after 5 seconds.', historyLimited:'Historical records exceed the incremental cache. Reload all records to complete search; this may take longer.',loadedDialogue:'Loaded dialogue',loadMoreDialogue:'Load more dialogue',historyIndexing:'Loading historical records; search is not yet complete:', coverReadUnavailable:'Cover read unavailable', loadingSection:'Loading this section…', lastSevenDays: 'Last 7 days', today: 'Today', allDates: 'All dates', workColumn: 'Work', statusColumn: 'Status', createdColumn: 'Created (local)', versionsColumn: 'Versions', coverColumn: 'Cover', workCoverMissing: 'Cover unavailable for this version', selectedState: 'Selected version', latestState: 'Latest version', specs: 'Video specifications', styles: 'Styles', subtitleStyle: 'Subtitles', coverStyle: 'Covers', editingStyle: 'Editing', localTextPreview: 'Local text preview (not re-rendered)', subtitleDiff: 'Subtitle changes', beforeText: 'Before', afterText: 'After', changedWords: 'Changed words', affectedInterval: 'Original timeline interval', revisionImpact: 'Subtitle revision may re-encode the master. Refer to this version’s committed artifacts and completion checks.', repairHistory: 'Recorded repair versions', suggestedAction: 'Available actions and limits', preservedVersion: 'Completed version still available', currentChecks: 'Recorded checks for this version', verificationUnknown: 'Repair verification scope unavailable', roleThumbnail: 'Work cover', recordedStyles: 'Recorded styles', NOT_REQUESTED: 'Not requested', NOT_SUBMITTED: 'Not submitted', SUBMITTED: 'Submitted; public verification pending', UNDER_REVIEW: 'Under review', PUBLISHED_VERIFIED: 'Published and verified', REJECTED: 'Rejected', UNKNOWN: 'Unknown', VERIFICATION_BLOCKED: 'Verification blocked' });
     Object.assign(zh, { workMusic: '背景音乐', chooseWorkMusic: '选择本地音乐', removeWorkMusic: '移除音乐', workMusicSet: '已设置音乐', workMusicNone: '无', workMusicVolume: '音乐音量', applyWorkMusic: '应用音乐并重新制作', continueWorkMusic: '继续原请求', workMusicScope: '只修改当前作品版本，原成品保留。', workMusicUnavailable: '当前版本暂不能修改音乐，请检查源会话、剪辑快照及返修状态。', workMusicPreparing: '正在提交音乐修改…', workMusicFailed: '音乐修改未提交，请检查后重试。', workMusicUncertain: '提交结果未确认。继续时沿用原请求，不重新上传。', workMusicInvalidFile: '请选择非空的本地音频文件。' });
     Object.assign(en, { workMusic: 'Background music', chooseWorkMusic: 'Choose local music', removeWorkMusic: 'Remove music', workMusicSet: 'Music selected', workMusicNone: 'None', workMusicVolume: 'Music volume', applyWorkMusic: 'Apply music and remake', continueWorkMusic: 'Continue original request', workMusicScope: 'Only this work version changes; the original output is retained.', workMusicUnavailable: 'Music editing is unavailable. Check the source session, editing snapshot and repair status.', workMusicPreparing: 'Submitting music changes…', workMusicFailed: 'Music changes were not submitted. Check and retry.', workMusicUncertain: 'Submission result is unconfirmed. Continuing reuses the original request without uploading again.', workMusicInvalidFile: 'Choose a nonempty local audio file.' });
     Object.assign(zh, { workMusicDiscard: '当前视频的音乐修改尚未应用，放弃修改并继续？', workMusicLeaveBlocked: '音乐操作尚未完成或结果未确认，请留在当前作品处理原请求。' });
@@ -813,6 +933,7 @@ function productionRecordFromEvent(event) {
       .bsdr-source{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px;max-width:100%;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}.bsdr-library .bsdr-source button,.bsdr-right-pane .bsdr-source button{color:var(--dsw-alias-link);background:transparent;border:0;padding:3px 0;font-size:12px;line-height:18px;text-align:start;white-space:normal}.bsdr-source button:focus-visible{outline:2px solid var(--dsw-alias-link);outline-offset:2px}.bsdr-source-message{white-space:normal;overflow:visible}
       .bsdr-compact{max-width:640px;display:flex;align-items:center;gap:12px}.bsdr-compact-copy{flex:1;min-width:0}.bsdr-compact h3,.bsdr-compact p{margin:0;overflow-wrap:anywhere}.bsdr-compact h3{font-size:14px}.bsdr-compact p{font-size:12px}.bsdr-compact button{flex:none;max-width:40%;font:inherit;color:var(--dsw-alias-link);background:transparent;border:0;cursor:pointer}
       .bsdr-right-pane{height:100%;min-height:0;min-width:0;display:flex;flex-direction:column;overflow:hidden;font-size:14px;line-height:22px}.bsdr-right-pane>.bsdr-card{flex:1;border:0;border-radius:0}.bsdr-right-pane>.bsdr-card:not(.bsdr-work-detail){overflow:auto;margin:0}.bsdr-legacy-pane{display:flex;flex:1;flex-direction:column;min-height:0;overflow:hidden}.bsdr-legacy-pane>.bsdr-card{flex:1;min-height:0;overflow:auto;margin:8px 0 0}.bsdr-right-pane h3,.bsdr-right-pane h4{font-size:14px}.bsdr-right-pane button{font:inherit;color:inherit;background:var(--dsw-alias-bg-module-platform);border:1px solid var(--dsw-alias-border-l2);border-radius:6px;padding:8px}.bsdr-right-pane button:not(:disabled){cursor:pointer}.bsdr-right-pane button:disabled{opacity:.5}.bsdr-right-pane .bsdr-work-preview{max-height:240px}.bsdr-right-pane .bsdr-words{max-height:none;overflow:visible}.bsdr-library>.bsdr-list-pane{flex:1;margin-top:12px}.bsdr-specs{display:flex;gap:8px 18px;flex-wrap:wrap}.bsdr-diff{overflow-wrap:anywhere}.bsdr-diff del{color:var(--dsw-alias-state-error-primary);margin-right:8px}.bsdr-diff ins{text-decoration:underline}.bsdr-text-preview{white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border:1px solid var(--dsw-alias-border-l2)}
+      .bsdr-cover-playback{position:relative;display:inline-flex;flex:none}.bsdr-cover-button{position:relative;display:flex;padding:0!important;border:0!important;border-radius:6px;overflow:hidden;background:transparent;cursor:pointer}.bsdr-cover-button:focus-visible{outline:2px solid var(--dsw-alias-link);outline-offset:3px}.bsdr-play-mark{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:white;background:#0004;opacity:0;pointer-events:none}.bsdr-cover-button:hover .bsdr-play-mark,.bsdr-cover-button:focus-visible .bsdr-play-mark{opacity:1}.bsdr-play-feedback{position:absolute;z-index:2;top:100%;left:0;min-width:180px;max-width:280px;padding:4px 6px;background:var(--dsw-alias-bg-module-platform);font-size:12px;line-height:18px;overflow-wrap:anywhere}
       .bsdr-work-list{list-style:none;padding:0;margin:0}.bsdr-work-list button{width:100%;text-align:start;margin-bottom:6px}
       .bsdr-work-list button[aria-pressed=true]{border-color:var(--dsw-alias-label-primary)}
       .bsdr-work-list small{display:block;margin-top:6px;color:var(--dsw-alias-label-tertiary)}
@@ -820,6 +941,7 @@ function productionRecordFromEvent(event) {
       .bsdr-music{margin-top:20px;padding-top:16px;border-top:1px solid var(--bsdr-border);min-width:0}.bsdr-music h4{margin:0 0 12px;font:inherit;font-weight:600}.bsdr-music fieldset{min-width:0;margin:0;padding:0;border:0}.bsdr-music-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}.bsdr-music-row input[type=file]{max-width:100%;font:inherit}.bsdr-music-name{overflow-wrap:anywhere}.bsdr-music-volume{display:flex;align-items:center;gap:12px;width:100%;margin-bottom:16px}.bsdr-music-volume input{flex:1;min-width:60px;accent-color:var(--bsdr-blue)}.bsdr-music-volume output{min-width:4ch;text-align:end;font-variant-numeric:tabular-nums}.bsdr-music p{font-size:12px;line-height:1.6;color:var(--bsdr-muted)}.bsdr-music button:focus-visible,.bsdr-music input:focus-visible{outline:2px solid var(--bsdr-blue);outline-offset:2px}
       @media(max-width:760px){.bsdr-library-columns{grid-template-columns:1fr}.bsdr-work-list{max-height:220px;overflow:auto}.bsdr-filter input{max-width:100%;box-sizing:border-box}}
       .bsdr-tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--dsw-alias-border-l2);margin:16px 0}
+      .bsdr-plan-field{display:flex;flex-direction:column;gap:4px;margin:6px 0}.bsdr-plan textarea{width:100%;box-sizing:border-box;font:inherit}.bsdr-plan fieldset{border:1px solid var(--dsw-alias-border-l2);border-radius:6px;margin:10px 0;padding:8px 12px}.bsdr-plan-shot{border-top:1px solid var(--dsw-alias-border-l2);padding:8px 0}.bsdr-plan-actions{display:flex;gap:8px;flex-wrap:wrap}.bsdr-postprocess{margin:8px 0}
       .bsdr-tabs button{font:inherit;padding:10px 12px;border:0;border-bottom:2px solid transparent;background:transparent;color:inherit;cursor:pointer}
       .bsdr-words{display:flex;flex-direction:column;gap:8px;max-height:300px;overflow:auto;border:1px solid var(--dsw-alias-border-l2)}
       .bsdr-words>div{display:flex;gap:8px;align-items:center}
@@ -1208,23 +1330,24 @@ function productionRecordFromEvent(event) {
         body: JSON.stringify(body)
       });
       const payload = await response.json().catch(() => null);
-      if (!response.ok || payload?.ok !== true) throw new Error(payload?.error?.message || `HTTP ${response.status}`);
+      if (!response.ok || payload?.ok !== true) throw Object.assign(new Error(payload?.error?.message || `HTTP ${response.status}`), { code: payload?.error?.code });
       return payload;
     }
 
     async function refreshFile(record, file, sessionId, signal) {
       if (typeof sessionId !== "string" || !sessionId || !Number.isSafeInteger(record.seq)) {
-        throw new Error("当前会话无法定位原始交付报告，请在原会话重新生成回执");
+        throw Object.assign(new Error("当前会话无法定位原始交付报告，原卡和文件保留。"), { code: "LEGACY_RECORD_UNAVAILABLE" });
       }
       const payload = await requestAction({ action: "refresh", sessionId, seq: record.seq }, signal);
       signal.throwIfAborted();
       const refreshed = payload.record;
       if (!validRecord(refreshed) || refreshed.seq !== record.seq ||
-          refreshed.source_input_path !== record.source_input_path || refreshed.source_input_sha256 !== record.source_input_sha256) {
-        throw new Error("交付报告身份发生变化，请重新生成回执");
+          refreshed.source_input_path !== record.source_input_path || refreshed.source_input_sha256 !== record.source_input_sha256
+          || (refreshed.task_id ?? null) !== (record.task_id ?? null)) {
+        throw Object.assign(new Error("交付报告身份发生变化，原卡和文件保留。"), { code: "DELIVERY_RECORD_CHANGED" });
       }
       const current = refreshed.files.find((item) => item.path === file.path && item.sha256 === file.sha256 && item.name === file.name && item.size === file.size);
-      if (!current) throw new Error("原交付文件已发生变化，请重新生成回执");
+      if (!current) throw Object.assign(new Error("原交付文件已发生变化，原卡和文件保留。"), { code: "DELIVERY_RECORD_CHANGED" });
       return current;
     }
 
@@ -1257,7 +1380,53 @@ function productionRecordFromEvent(event) {
       });
     }
 
-    function DeliveryCard({ matched, t, useProjection, sessionId, registerCardGuard, resolvedRecord }) {
+    Object.assign(zh, {"legacyReadOnly":"历史记录（只读）","legacyFileMissing":"原文件已不存在或所在目录不可用。历史卡保留，不会重新生成。","legacyFileForbidden":"当前账号或目录权限不允许读取这个原文件。历史卡与文件均保留。","legacyRecordMissing":"原会话或交付记录暂不可读。历史卡与文件均保留。","legacyFileChanged":"原文件或记录已变化，暂不播放。历史卡与文件均保留。","legacyFileReadTimeout":"原文件读取超时。可重新读取，历史卡与文件均保留。","legacyFileUnavailable":"暂时无法验证这个原文件。历史卡与文件均保留。","legacyPlaybackUnavailable":"浏览器暂时无法播放这个原文件。原卡和文件保留，可重新读取。"});
+    Object.assign(en, {"legacyReadOnly":"Historical record (read only)","legacyFileMissing":"The original file or its directory is unavailable. The card is retained; no regeneration is started.","legacyFileForbidden":"The current account or directory permissions do not allow this file to be read. The original card and files are retained.","legacyRecordMissing":"The original conversation or delivery record is unavailable. The card and files are retained.","legacyFileChanged":"The original file or record has changed. Playback is unavailable; the card and files are retained.","legacyFileReadTimeout":"Reading the original file timed out. You can read it again; the card and files are retained.","legacyFileUnavailable":"The original file could not be verified. The card and files are retained.","legacyPlaybackUnavailable":"The browser could not play the original file. The card and files are retained; you can read it again."});
+    function legacyFileError(reason, t) {
+      const code = reason?.code ?? reason?.videoSettingsError?.code ?? reason?.message;
+      const key = ['FILE_MISSING', 'SESSION_CWD_UNAVAILABLE'].includes(code) ? 'legacyFileMissing'
+        : ['MEMBER_CHANGED', 'DELIVERY_RECORD_NOT_OWNED', 'AUTHORITY_REQUIRED', 'DELIVERY_PATH_PROTECTED',
+          'DELIVERY_WORKSPACE_MISMATCH', 'FORBIDDEN', 'READ_ACCESS_REVOKED'].includes(code) ? 'legacyFileForbidden'
+        : ['DELIVERY_RECORD_NOT_FOUND', 'LEGACY_RECORD_UNAVAILABLE'].includes(code) ? 'legacyRecordMissing'
+        : ['DELIVERY_RECORD_CHANGED', 'WORK_IDENTITY_CHANGED'].includes(code) ? 'legacyFileChanged'
+        : ['READ_TIMEOUT', 'LEGACY_FILE_READ_TIMEOUT'].includes(code) ? 'legacyFileReadTimeout'
+        : 'legacyFileUnavailable';
+      return t(key);
+    }
+
+    // Reuse the existing read-only record refresh and range route. Never migrate
+    // a historical record or create a new task to make its files available.
+    function LegacyFilePreview({ record, file, sessionId, t }) {
+      const [state, setState] = React.useState(null);
+      const [retry, setRetry] = React.useState(0);
+      const player = React.useRef(null);
+      const identity = JSON.stringify([sessionId, record.seq, record.task_id ?? null, record.source_input_sha256,
+        file.path, file.sha256, file.name, file.size, file.mime]);
+      React.useEffect(() => {
+        const control = new AbortController();
+        const read = boundedRead(control.signal, FILES_READ_TIMEOUT_MS, 'LEGACY_FILE_READ_TIMEOUT');
+        setState({ identity, pending: true });
+        void read.run(refreshFile(record, file, sessionId, AbortSignal.any([control.signal, read.signal]))).then(fresh => {
+          if (control.signal.aborted) return;
+          if (!['video/mp4', 'video/quicktime'].includes(fresh.mime)
+            || fresh.mime !== file.mime || !/^[A-Za-z0-9_-]{1,256}$/.test(fresh.token))
+            throw Object.assign(new Error('INVALID_DOWNLOAD_TOKEN'), { code: 'INVALID_DOWNLOAD_TOKEN' });
+          setState({ identity, src: DOWNLOAD_ROUTE + '/' + fresh.token });
+        }).catch(reason => {
+          if (!control.signal.aborted) setState({ identity, error: legacyFileError(reason, t) });
+        });
+        return () => { control.abort(); player.current?.pause(); };
+      }, [identity, retry]);
+      if (state?.identity !== identity || state.pending) return h('p', { role: 'status' }, t('validating'));
+      return h('div', null, state.src
+        ? h(WorkVideo, { playerRef: player, className: 'bsdr-work-preview', controls: true, preload: 'metadata',
+          src: state.src, 'aria-label': file.label,
+          onError: () => { player.current?.pause(); setState(current => current?.identity === identity ? { identity, error: t('legacyPlaybackUnavailable') } : current); } })
+        : h('p', { role: 'status' }, state.error),
+        !state.src ? h('button', { type: 'button', onClick: () => setRetry(value => value + 1) }, t('retryRead')) : null);
+    }
+
+    function DeliveryCard({ matched, t, useProjection, sessionId, registerCardGuard, resolvedRecord, legacyReadOnly = false }) {
       const projection = typeof useProjection === "function" ? useProjection(PROJECTION_KEY) : undefined;
       const record = resolvedRecord ?? reconcileDelivery(matched, projection);
       const { runMs } = matched;
@@ -1344,7 +1513,7 @@ function productionRecordFromEvent(event) {
           }
         } catch (error) {
           if (current()) setFeedback({
-            text: controller.signal.aborted ? t("cancelled") : `${t("actionFailed")}：${error instanceof Error ? error.message : String(error)}`,
+            text: controller.signal.aborted ? t("cancelled") : `${t("actionFailed")}：${legacyReadOnly ? legacyFileError(error, t) : error instanceof Error ? error.message : String(error)}`,
             error: !controller.signal.aborted
           });
         } finally {
@@ -1354,14 +1523,16 @@ function productionRecordFromEvent(event) {
 
       if (record === null) return null;
       const duration = formatDuration(runMs);
-      const headline = SELECTED_PLATFORM_TEXT[record.status]?.[0] ?? record.headline;
-      const summary = SELECTED_PLATFORM_TEXT[record.status]?.[1] ?? record.summary;
+      // D7-VC (D7-1): a delivered paid source video is never presented as PRODUCTION_FAILED.
+      const sourceText = deliveredSourceRecord(record) ? recordText(record) : null;
+      const headline = sourceText?.[0] ?? SELECTED_PLATFORM_TEXT[record.status]?.[0] ?? record.headline;
+      const summary = sourceText?.[1] ?? SELECTED_PLATFORM_TEXT[record.status]?.[1] ?? record.summary;
       return h("section", { className: "bsdr-card", "aria-label": headline },
         h("div", { className: "bsdr-meta" },
           h("span", { className: "bsdr-state" }, duration ? `${t("processed")} ${duration}` : t("processed")),
           h("div", { className: "bsdr-meta-right" },
             record.video_identity ? h("span", { className: "bsdr-video-id" }, `编号：${record.video_identity.id}`) : null,
-            h("span", { className: "bsdr-status", title: record.status }, record.status)
+            h("span", { className: "bsdr-status", title: legacyReadOnly ? undefined : record.status }, legacyReadOnly ? t("legacyReadOnly") : record.status)
           )
         ),
         h("h3", { className: "bsdr-headline" }, headline),
@@ -1392,14 +1563,14 @@ function productionRecordFromEvent(event) {
             h("p", null, t(diagnosticTab === "environment" ? "noEnvironment" : "noRegression")),
             diagnosticTab === "regression" && record.production ? h("dl", null,
               h("dt", null, t("taskId")), h("dd", null, record.task_id),
-              h("dt", null, t("errorCode")), h("dd", null, record.production.error_code ?? t("unverified")),
+              h("dt", null, t("errorCode")), h("dd", null, legacyReadOnly && record.production.error_code ? legacyFileError({ code: record.production.error_code }, t) : record.production.error_code ?? t("unverified")),
               h("dt", null, t("observedAt")), h("dd", null, record.production.observed_at)) : null,
             record.files.length ? h("p", null, t("filesPreserved")) : null)) : null,
         ["overview", "progress"].includes(tab) && record.production ? h("p", { className: "bsdr-summary" },
           (record.production.render ? `本地版本：${record.production.render.version}\n` : '') +
           (record.status === 'PRODUCED_LOCAL_ASSETS' ? '本版本仅包含素材，未产出新视频' : record.production.specs ? `时长：${record.production.specs.duration.toFixed(2)} 秒；规格：${record.production.specs.width}×${record.production.specs.height} ${record.production.specs.video_codec}` : '时长与规格：未核验') +
           '\n' + record.production.checks.map(c => `${c.name}：${({PASS:'通过',FAIL:'不通过',BLOCKED:'受阻',NEEDS_REVIEW:'待复核',NOT_RUN:'未执行',NOT_VERIFIED:'未核验',NOT_APPLICABLE:'不适用',AVAILABLE:'文件已提供'})[c.status]}`).join('；') +
-          (record.production.error_code ? `\n本次处理：${record.production.error_code}` : '')) : null,
+          (record.production.error_code ? `\n本次处理：${legacyReadOnly ? legacyFileError({ code: record.production.error_code }, t) : record.production.error_code}` : '')) : null,
         ["overview", "proofreading"].includes(tab) && record.content ? h("p", { className: "bsdr-summary" },
           `本地版本：${record.content.version}（视频 ${record.content.video_sha256.slice(0, 12)}）\n字幕版本：${record.content.subtitle_sha256?.slice(0, 12) ?? "未提供"}；同步：${({ PASS: "通过", FAIL: "不通过", NOT_VERIFIED: "未核验", NEEDS_REVIEW: "待复核", NOT_APPLICABLE: "不适用" })[record.content.subtitle_sync_status]}`) : null,
         ["overview", "publishing"].includes(tab) && !record.platforms.length ? h("p", { className: "bsdr-summary" }, t("notPublished")) : null,
@@ -1445,6 +1616,8 @@ function productionRecordFromEvent(event) {
               ),
               h("span", { className: "bsdr-file-size" }, formatBytes(file.size))
             ),
+            legacyReadOnly && file.kind === "video" && ["video/mp4", "video/quicktime"].includes(file.mime)
+              ? h(LegacyFilePreview, { key: file.path + ":" + file.sha256, record, file, sessionId, t }) : null,
             tab === "delivery" ? h("p", { className: "bsdr-hash" }, t("fileHash") + ": " + file.sha256) : null
           )))) : null),
         h("div", { className: `bsdr-feedback${feedback?.error ? " is-error" : ""}`, role: feedback?.error ? "alert" : "status", "aria-live": "polite" }, busy?.text || feedback?.text || "",
@@ -1659,9 +1832,9 @@ function productionRecordFromEvent(event) {
 
     // D3-VC (chat D, D-2): bounded reads. A read that gets no answer within the limit is
     // abandoned (its signal aborted, the wait raced so a call that ignores the signal cannot
-    // hang the view) and ends in a final state with a manual retry. Reads only: nothing here
-    // retries anything, and identity, version and cancellation checks are unchanged.
-    const DETAIL_READ_TIMEOUT_MS = 45000, FILES_READ_TIMEOUT_MS = 120000;
+    // hang the view). No automatic retries. The exact task stop also uses this bounded
+    // wait, but a lost acknowledgement allows only original-report readback, not resend.
+    const DETAIL_READ_TIMEOUT_MS = 45000, FILES_READ_TIMEOUT_MS = 120000, PROOFREAD_READ_TIMEOUT_MS = 180000;
     function boundedRead(signal, ms, code, onSlow) {
       const controller = new AbortController();
       const follow = () => controller.abort(signal.reason);
@@ -1747,6 +1920,15 @@ function productionRecordFromEvent(event) {
     function deliveryRejectedFileText(row, t) {
       return t('deliveryFileRejected') + ': ' + (row.code ? deliveryRejectionText({ message: row.code }, t) : t('deliveryCauseNotReturned'));
     }
+    function WorkVideoPreview({video,work,delivery,deliveryKey,reverifyFiles,t}) {
+      if(!delivery||delivery.key!==deliveryKey||delivery.state==='verifying')return h('p',{role:'status'},t('validating'));
+      if(video&&delivery.state==='verified'&&delivery.files.includes(video))return h(WorkVideo,{className:'bsdr-work-preview',controls:true,preload:'metadata',src:video.downloadUrl});
+      const rejected=delivery.state==='rejected'||delivery.rejected?.some(file=>['video','preview'].includes(file.kind));
+      return h('div',null,rejected?h('p',{role:'status'},delivery.state==='rejected'?delivery.reason:
+        delivery.rejected.filter(file=>['video','preview'].includes(file.kind)).map(row=>deliveryRejectedFileText(row,t)).join(' · ')):
+        h('p',null,t(assetsOnlyVersion(work)?'assetsOnlyVersion':'previewUnavailable')),
+        h('button',{type:'button',onClick:reverifyFiles,disabled:!validWorkVersion(work.selectedVersion)},t('retryRead')));
+    }
     function sourceFailure(error) {
       return { sourceConversation: { status: ['MEMBER_CHANGED', 'MEMBER_REQUIRED', 'MEMBERSHIP_LOGIN_REQUIRED', 'WORK_NOT_GRANTED', 'SOURCE_BINDING_INVALID'].includes(error?.message)
         ? 'forbidden' : ['WORK_NOT_FOUND', 'VERSION_NOT_FOUND'].includes(error?.message) ? 'missing' : 'unknown' } };
@@ -1815,6 +1997,44 @@ function productionRecordFromEvent(event) {
       return allowed&&failed!==key?h('img',{className:'bsdr-thumbnail',src:url,alt:t('roleThumbnail')+' · V'+version,
         loading:'lazy',decoding:'async',onError:()=>setFailed(key)})
         :h('span',{className:'bsdr-thumbnail-missing'},t(thumbnail?.state==='none'?'workCoverMissing':'coverReadUnavailable'));
+    }
+    const PLAYBACK_TEXT={UNAVAILABLE:'无法打开 QuickTime Player',UNSUPPORTED:'QuickTime无法播放此视频格式',OPENING:'正在打开 QuickTime Player…',SLOW:'正在核验本版本视频并等待 QuickTime Player…',UNKNOWN:'打开结果待确认，点击核对原操作',PLAYING:'已在 QuickTime Player 播放',OPENED_NOT_PLAYING:'视频已打开，尚未确认播放',OPEN_REQUESTED_NO_AUTOMATION:'已请求打开，但未获自动播放权限；可在QuickTime手动播放，或前往系统设置→隐私与安全性→自动化',NOT_OPEN:'未发现原目标文档，可选择重新播放此版本'};
+    function CoverPlayback({work,playWork,t}){
+      const version=work.currentVersion,key=work.workId+':'+version;
+      const [state,setState]=React.useState(null),[message,setMessage]=React.useState(null);
+      const operation=React.useRef(null),lifetime=React.useRef(null),receipt=React.useRef(null),queries=React.useRef(0);
+      React.useEffect(()=>{const controller=new AbortController();lifetime.current=controller;receipt.current=null;queries.current=0;setState(null);setMessage(null);
+        return()=>{controller.abort();operation.current=null;};},[key]);
+      const start=async(event,reconcile=false,newPlayback=false)=>{
+        event?.preventDefault();event?.stopPropagation();
+        if(operation.current||!validWorkVersion(version))return;
+        const parent=lifetime.current;if(!parent||parent.signal.aborted)return;
+        const status=!newPlayback&&(reconcile||state==='UNKNOWN');
+        if(!status){receipt.current=crypto.randomUUID();queries.current=0;}
+        if(!receipt.current)return;
+        const controller=new AbortController(),cancel=()=>controller.abort();parent.signal.addEventListener('abort',cancel,{once:true});
+        const id={};operation.current=id;setState('OPENING');setMessage(null);
+        const slow=setTimeout(()=>{if(operation.current===id)setState('SLOW');},2000);
+        // Verification and native startup share this request, so five seconds
+        // is only feedback. Keep a separate overall bound and cancel on leaving.
+        const waiting=setTimeout(()=>{if(operation.current===id){setState('UNKNOWN');controller.abort();}},60000);
+        try{const value=await playWork({workId:work.workId,version,operationId:receipt.current,status,newPlayback},controller.signal);
+          if(!controller.signal.aborted&&operation.current===id){receipt.current=value.operationId??receipt.current;setState(value.state);setMessage(value.state==='OPENED_NOT_PLAYING'&&Number.isFinite(value.duration)&&value.duration>0&&value.currentTime>=value.duration-.05
+            ?'视频已打开，当前位于片尾；尚未核验完整播放或画质。':null);}}
+        catch(error){if(!controller.signal.aborted&&operation.current===id){setState('UNKNOWN');setMessage('打开结果尚未确认，点击核对原操作。');}}
+        finally{parent.signal.removeEventListener('abort',cancel);clearTimeout(slow);clearTimeout(waiting);if(operation.current===id)operation.current=null;}
+      };
+      React.useEffect(()=>{
+        if(state!=='UNKNOWN'||queries.current>=3)return;
+        const timer=setTimeout(()=>{queries.current++;void start(undefined,true);},2000);
+        return()=>clearTimeout(timer);
+      },[state,key]);
+      const label=workTitle(work,t)+' · V'+version+' · 用 QuickTime Player 播放此版本';
+      return h('span',{className:'bsdr-cover-playback'},h('button',{type:'button',className:'bsdr-cover-button',onClick:start,
+        disabled:!validWorkVersion(version),'aria-label':label,title:label,'aria-busy':['OPENING','SLOW'].includes(state)},
+        h(WorkThumbnail,{work,t}),h('span',{className:'bsdr-play-mark','aria-hidden':true},'▶')),
+        state?h('span',{className:'bsdr-play-feedback',role:'status'},message??PLAYBACK_TEXT[state]??PLAYBACK_TEXT.UNKNOWN):null,
+        ['PLAYING','OPENED_NOT_PLAYING','NOT_OPEN'].includes(state)?h('button',{type:'button',onClick:event=>start(event,false,true)},'重新播放此版本'):null);
     }
     function WorkSummary({ work, t }) {
       const specs = work.record?.production?.specs;
@@ -1913,20 +2133,23 @@ function productionRecordFromEvent(event) {
       const [error, setError] = React.useState(null);
       React.useEffect(() => {
         const controller = new AbortController();
+        setReference(null); setError(null);
         let retained;
         try {
           retained = retainLegacy(selection.sessionId, controller.signal);
           retained.ready.then(() => {
-            if (!controller.signal.aborted) setReference(retained);
-          }).catch(reason => { if (!controller.signal.aborted) setError(presentWorkError(reason)); });
-        } catch (reason) { setError(presentWorkError(reason)); }
+            if (!controller.signal.aborted) setReference({ sessionId: selection.sessionId, value: retained });
+          }).catch(reason => { if (!controller.signal.aborted) setError({ sessionId: selection.sessionId, message: legacyFileError(reason, t) }); });
+        } catch (reason) { setError({ sessionId: selection.sessionId, message: legacyFileError(reason, t) }); }
         return () => { controller.abort(); retained?.release(); };
       }, [retainLegacy, selection.sessionId]);
+      const currentReference = reference?.sessionId === selection.sessionId ? reference.value : null;
+      const currentError = error?.sessionId === selection.sessionId ? error.message : null;
       return h('section', { className: 'bsdr-legacy-pane' },
         h('p', { className: 'bsdr-source-message' }, t('sourceUnbound')),
-        reference ? h(SessionProvider, { session: reference },
+        currentReference ? h(SessionProvider, { session: currentReference },
           renderSlot('video.card.legacy', { selection, registerCardGuard }))
-          : h('p', { role: error ? 'alert' : 'status' }, error ? t('detailFailed') + ': ' + error : t('loadingWorks')));
+          : h('p', { role: currentError ? 'alert' : 'status' }, currentError ? t('detailFailed') + ': ' + currentError : t('loadingWorks')));
     }
     function LegacySessionCard(props) {
       const { selection, t, useProjection, useChat } = props;
@@ -1944,7 +2167,7 @@ function productionRecordFromEvent(event) {
       if (!record) return h('p', { role: 'status' }, t('legacyUnavailable'));
       const runMs = turn?.start && turn?.end ? Math.max(0, turn.end.time - turn.start.time) : null;
       // This explicit selection must not run the conversation's duplicate-card suppression.
-      return h(DeliveryCard, { ...props, resolvedRecord: record,
+      return h(DeliveryCard, { ...props, resolvedRecord: record, legacyReadOnly: true,
         matched: { turn: selection.turn, closingSeq: selection.closingSeq, record, runMs } });
     }
 
@@ -1954,11 +2177,79 @@ function productionRecordFromEvent(event) {
         h('header', { className: 'bsdr-main-header' }, h('h2', null, props.t('videoCards')),
           h('button', { type: 'button', onClick: props.returnWorkspace }, props.t('backToWorkspace'))),
         access.allowed ? h(React.Fragment, { key: access.ownerKey + ':' + access.generation },
-          h(AsrPreparations, props), h(VideoCardsLibrary, props))
+          h(VideoCardsLibrary, props))
           : h('p', { role: 'status' }, props.t('memberUnavailable')));
     }
 
-    function VideoCardsLibrary({ t, readWorks, readSourceConversation, returnSource, useStore, actions, openList }) {
+// BEGIN GENERATED R65 ORIGINAL RECOVERY PANEL
+// Normal UI recovery for an exact original task; Host owns every execution guard.
+function createOriginalRecoveryPanel({ React, readError }) {
+  const h=React.createElement;
+  const same=(a,b)=>a?.sessionId===b?.sessionId&&a?.taskId===b?.taskId;
+  const text=value=>typeof value==='string'&&value.trim().length>0&&value.length<=512;
+  const hash=value=>/^[a-f0-9]{64}$/.test(value??'');
+  return function OriginalRecoveryPanel({ readWorks, openList, sessionId:fixedSession, disabled=false }) {
+    const [session,setSession]=React.useState(fixedSession??''),[listed,setListed]=React.useState(null);
+    const [view,setView]=React.useState(null),[message,setMessage]=React.useState(null),[busy,setBusy]=React.useState(false);
+    const pending=React.useRef(null),sent=React.useRef(new Set());
+    const recoverable=view?.canRecover===true&&view.state==='FAILED'&&view.delivered===false&&hash(view.observation);
+    React.useEffect(()=>()=>pending.current?.abort(),[readWorks,fixedSession]);
+    const change=value=>{pending.current?.abort();pending.current=null;setSession(value);setListed(null);setView(null);setMessage(null);setBusy(false);};
+    const run=async(event,action,item)=>{
+      if(event?.nativeEvent?.isTrusted!==true||pending.current)return;
+      const id=(fixedSession??session).trim(),mutation=action==='recover';
+      if(!text(id)||mutation&&(disabled||!recoverable||sent.current.has(view.observation)))return;
+      if(action!=='list'&&(!listed||listed.sessionId!==id||!item||item.task.sessionId!==id))return;
+      const controller=new AbortController();pending.current=controller;setBusy(true);setMessage(null);
+      const prior=view;
+      if(mutation)sent.current.add(prior.observation);
+      setView(null);
+      try {
+        const command=action==='list'?'listOriginalRecovery':mutation?(prior.postprocess?'retryPostprocess':'recoverOriginalRecovery'):'inspectOriginalRecovery';
+        const payload={action:command,sessionId:id,...(action==='list'?{}:{taskId:item.task.taskId,operationId:item.operationId}),
+          ...(mutation?{expectedObservation:prior.observation,...(prior.postprocess??{})}:{})};
+        const result=await readWorks(payload,controller.signal,action==='list'?undefined:listed.ownerEpoch);
+        if(controller.signal.aborted||pending.current!==controller)return;
+        if(result?.ok!==true||result.action!==command||!text(result.ownerEpoch)||action!=='list'&&result.ownerEpoch!==listed.ownerEpoch)throw Error('ORIGINAL_RESPONSE_UNVERIFIED');
+        if(action==='list') {
+          if(result.sessionId!==id||!Array.isArray(result.items)||!result.items.every(row=>row.task?.sessionId===id&&text(row.task.taskId)&&text(row.operationId))
+            ||result.works!==undefined&&(!Array.isArray(result.works)||!result.works.every(w=>text(w.workId)&&w.task?.sessionId===id&&Array.isArray(w.versions)&&w.versions.every(v=>Number.isSafeInteger(v.version)&&v.version>0&&text(v.operationId)))))throw Error('ORIGINAL_RESPONSE_UNVERIFIED');
+          setListed(result);return;
+        }
+        const current=result.recovery;
+        if(!current||!same(current.task,item.task)||current.operationId!==item.operationId||!hash(current.observation)
+          ||typeof current.canRecover!=='boolean'||typeof current.delivered!=='boolean')throw Error('ORIGINAL_RESPONSE_UNVERIFIED');
+        if(current.delivered&&(!text(current.workId)||!Number.isSafeInteger(current.resultVersion)||current.resultVersion<1))throw Error('ORIGINAL_RESPONSE_UNVERIFIED');
+        setView(current);
+        if(mutation)setMessage(current.delivered?'原操作结果已登记，可打开对应版本核验。':current.state==='PREPARED'?'识别准备已恢复，尚待原选段审查，未交付视频。':'原操作状态仍待核实，未确认视频交付。');
+      } catch(error) {
+        if(!controller.signal.aborted&&pending.current===controller)setMessage((mutation?'恢复结果尚未确认，请先核对原任务，勿重复提交。':'核对未完成。')+' '+readError(error));
+      } finally {if(pending.current===controller){pending.current=null;setBusy(false);}}
+    };
+    const selected=view&&listed?.items.find(row=>same(row.task,view.task)&&row.operationId===view.operationId);
+    return h('details',{className:'bsdr-original-recovery'},h('summary',null,'原任务核对与恢复'),
+      h('p',null,'按原会话定位原任务，先核对执行结果，再恢复符合条件的本地处理。原生成任务与失败记录保留。'),
+      h('label',null,'原会话 ID',h('input',{value:fixedSession??session,readOnly:Boolean(fixedSession),maxLength:512,disabled:busy,onChange:event=>change(event.target.value)})),
+      h('button',{type:'button',disabled:busy||!text(fixedSession??session),onClick:event=>run(event,'list')},'只读查找原任务'),
+      listed?h('p',null,'原会话：'+listed.sessionId+' · '+listed.source.status+(listed.source.reason?' · '+listed.source.reason:'')):null,
+      listed?.source.status==='archived'?h('p',null,'原会话已归档。请在会话搜索中粘贴此完整 ID，显示归档会话，确认同一 ID 后取消归档并打开，再重新核对。'):null,
+      listed?.source.status==='available'&&view?.reason==='SOURCE_SESSION_NOT_LOADED'?h('p',null,'请先打开这个原会话，再重新核对。'):null,
+      listed?.items.map(item=>h('section',{key:item.operationId},h('p',null,'任务：'+item.task.taskId),h('p',null,'原操作：'+item.operationId),
+        h('p',null,'已记录状态：'+item.status+(item.sourceSha256?' · 源 SHA-256：'+item.sourceSha256:'')),
+        h('button',{type:'button',disabled:busy,onClick:event=>run(event,'inspect',item)},'只读核对原结果'))),
+      listed?.works?.map(work=>h('section',{key:work.workId},h('p',null,'原作品：'+(work.displayId??work.workId)+' · '+work.task.taskId),work.versions.map(version=>h('p',{key:version.version},'原操作：'+version.operationId+' · '+version.status+' ',h('button',{type:'button',disabled:busy,onClick:()=>openList(work.workId,version.version)},'查看原作品 V'+version.version))))),
+      listed&&!listed.items.length?h('p',null,'未找到可核对的原处理记录；没有创建或重新提交任务。'):null,
+      view?h('section',{'aria-live':'polite'},h('p',null,'当前核对：'+view.state+(view.reason?' · '+view.reason:'')),
+        view.history?.map(item=>h('p',{key:item.attemptId},'历史：'+item.attemptId+' · '+item.status+(item.code?' · '+item.code:''))),
+        recoverable&&selected?h('button',{type:'button',disabled:disabled||busy||sent.current.has(view.observation),onClick:event=>run(event,'recover',selected)},'恢复一次原本地处理'):null,
+        view.delivered?h('button',{type:'button',disabled:busy,onClick:()=>openList(view.workId,view.resultVersion)},'打开已登记原结果 V'+view.resultVersion):null):null,
+      message?h('p',{role:'status'},message):null,busy?h('p',{role:'status'},'正在处理原任务…'):null);
+  };
+}
+
+    const OriginalRecoveryPanel=createOriginalRecoveryPanel({React,readError:presentWorkError});
+// END GENERATED R65 ORIGINAL RECOVERY PANEL
+    function VideoCardsLibrary({ t, readWorks, playWork, readSourceConversation, returnSource, useStore, actions, openList }) {
       const { filters, request, cursor, history, sort } = useStore(value => value.list);
       const selected = useStore(value => value.selection);
       const revision = useStore(value => value.revision);
@@ -1974,6 +2265,9 @@ function productionRecordFromEvent(event) {
       const [loading, setLoading] = React.useState(true), [slow, setSlow] = React.useState(null);
       const [error, setError] = React.useState(null);
       const [retry, setRetry] = React.useState(0);
+      const historyProgress=React.useRef(null),[historyPaused,setHistoryPaused]=React.useState(false);
+      const reloadHistory=()=>{historyProgress.current=null;setHistoryPaused(false);setRetry(value=>value+1);};
+      React.useEffect(()=>{historyProgress.current=null;setHistoryPaused(false);},[request,cursor,revision,sort]);
       React.useEffect(() => {
         const controller = new AbortController();
         setLoading(true); setError(null); setSlow(null);
@@ -1985,6 +2279,10 @@ function productionRecordFromEvent(event) {
             if (controller.signal.aborted) return;
             if (result.action !== 'list' || !Array.isArray(result.items) ||
               new Set(result.items.map(item => item.workId)).size !== result.items.length) throw new Error('INVALID_LIST_RESPONSE');
+            if(result.history?.state==='indexing'){
+              setHistoryPaused(historyProgress.current!==null&&result.history.indexedSessions<=historyProgress.current);
+              historyProgress.current=result.history.indexedSessions;
+            }else{historyProgress.current=null;setHistoryPaused(false);}
             setPage({ items: result.items, nextCursor: result.nextCursor, history:result.history });
           })
           .catch(reason => { if (!controller.signal.aborted) setError(presentWorkError(reason)); })
@@ -1992,10 +2290,10 @@ function productionRecordFromEvent(event) {
         return () => controller.abort();
       }, [request, cursor, revision, retry, readWorks,sort]);
       React.useEffect(()=>{
-        if(loading||error||page.history?.state!=='indexing')return;
+        if(loading||error||historyPaused||page.history?.state!=='indexing')return;
         const timer=setTimeout(()=>setRetry(value=>value+1),500);
         return()=>clearTimeout(timer);
-      },[loading,error,page.history]);
+      },[loading,error,page.history,historyPaused]);
       React.useLayoutEffect(() => {
         if (!loading && scroller.current) {
           scroller.current.scrollTop = scroll.current.top;
@@ -2016,8 +2314,10 @@ function productionRecordFromEvent(event) {
         if (dateMenu.current) dateMenu.current.open = false;
       };
       return h('section', { className: 'bsdr-library', 'aria-busy': loading },
+        h(OriginalRecoveryPanel,{readWorks,openList}),
         page.history?.state==='indexing'?h('p',{role:'status'},t('historyIndexing')+' '+page.history.indexedSessions+' / '+page.history.totalSessions):null,
-        page.history?.state==='limited'?h('div',{role:'status'},t('historyLimited'),h('button',{type:'button',disabled:loading,onClick:()=>setRetry(value=>value+1)},t('reload'))):null,
+        historyPaused?h('div',{role:'status'},t('historyPaused'),h('button',{type:'button',disabled:loading,onClick:reloadHistory},t('reload'))):null,
+        page.history?.state==='limited'?h('div',{role:'status'},t('historyLimited'),h('button',{type:'button',disabled:loading,onClick:reloadHistory},t('reload'))):null,
         h('form', { className: 'bsdr-filter', onSubmit: event => {
           event.preventDefault();
           applyFilters();
@@ -2063,7 +2363,7 @@ function productionRecordFromEvent(event) {
           (rows.length>0||!loading&&!error) ? h('table', { className: 'bsdr-work-table' },
             h('thead', null, h('tr', null, ['workColumn', 'versionsColumn', 'statusColumn', 'updatedColumn', 'operationColumn'].map(key => h('th', { key, scope: 'col' }, t(key))))),
             h('tbody', null, rows.map(work => h('tr', { key: work.workId, 'aria-selected': selected?.kind === 'work' && selected.workId === work.workId },
-              h('td', null, h('div', { className: 'bsdr-work-cell' }, h(WorkThumbnail, { work, readWorks, t }),
+              h('td', null, h('div', { className: 'bsdr-work-cell' }, h(CoverPlayback, { work, playWork, t }),
                 h('div', { className: 'bsdr-work-copy' }, h('strong', null, workTitle(work, t)),
                   h('small', { title: work.displayId || work.workId, tabIndex: 0 }, work.displayId || work.workId)))),
               h('td', null, h('div', { className: 'bsdr-version-cell' }, h(WorkVersionTags, { work, t }),
@@ -2073,7 +2373,7 @@ function productionRecordFromEvent(event) {
               h('td', null, h('button', { type: 'button', className: 'bsdr-open-card',
                 onClick: () => openList(work.workId, work.availableVersion ?? work.currentVersion ?? undefined) }, t('openDetail'), h(IconRightUpOutlineRegular))))))) : null),
           h('div', { className: 'bsdr-library-footer' },
-            h('div', { className: 'bsdr-library-count' }, t('loadedWorks') + ': ' + page.items.length, h('small', null, t('opensInRightPane'))),
+            h('div', { className: 'bsdr-library-count' }, t('loadedWorks') + ': ' + (error || loading && !page.items.length ? t('unknown') : page.items.length), h('small', null, t('opensInRightPane'))),
             h('button', { type: 'button', disabled: loading || history.length === 0, onClick: () => {
               changePage({ cursor: history.at(-1), history: history.slice(0, -1) });
             } }, t('previousPage')),
@@ -2890,7 +3190,9 @@ function productionRecordFromEvent(event) {
         status.phase === 'QUEUED' && Number.isSafeInteger(status.lifecycle?.queue?.queuedMs)
           ? h('p', null, '已排队：' + Math.floor(status.lifecycle.queue.queuedMs / 1000) + ' 秒') : null,
         status.phase === 'QUEUED' && status.lifecycle?.queue?.reason === 'CAPACITY_FULL'
-          ? h('p', null, '等待生成容量：' + (status.lifecycle.queue.active ?? '未知') + ' / ' + (status.lifecycle.queue.capacity ?? '未知') + ' 个任务正在占用。') : null,
+          // D7-3 (chat D): the same M as the settings' 生成调度容量 (the dispatcher's own value; SNAPSHOT-CONTRACT §2).
+          ? h('p', null, '等待生成容量 ' + (status.lifecycle.queue.active ?? '未知') + ' / ' + (status.lifecycle.queue.capacity ?? '未知')
+            + '：生成调度容量已占满，本任务尚未提交给供应商。') : null,
         status.phase === 'QUEUED' && typeof status.lifecycle?.queue?.blocked === 'string'
           ? h('p', { role: 'alert' }, '排队超过 2 分钟仍未提交（' + status.lifecycle.queue.blocked + '）。任务仍保留在原队列，尚未发送给供应商，也未产生供应商任务。') : null,
         typeof status.lifecycle?.providerTaskId === 'string' && !status.recovery
@@ -2935,6 +3237,452 @@ function productionRecordFromEvent(event) {
         };
       return h('video',{...props,...handlers,ref:playerRef,src:props.src+(props.src.includes('?')?'&':'?')+'trace='+trace.id});
     }
+    // D7-VC (chat D, FOLLOWUP-D-7 D7-1, SR-03 / D2): the post-process (subtitles + cover) is its own line under the
+    // playable source video, from chat C's huizuo-postprocess-status.v1 (SNAPSHOT-CONTRACT §3). Its failure never
+    // turns the delivered paid video into a failure, and its one action re-runs only the post-process.
+    const POSTPROCESS_STATES = Object.freeze(['SOURCE_DELIVERED', 'POSTPROCESSING', 'POSTPROCESSED', 'POSTPROCESS_FAILED', 'POSTPROCESS_SKIPPED']);
+    function postprocessView(value, durableJobId) {
+      const versionText = item => typeof item === 'string' && /^V[1-9][0-9]{0,3}$/.test(item);
+      if (!productionObject(value) || Object.keys(value).sort().join(',') !== 'attempt,canRetry,durableJobId,error,operationId,schemaVersion,sourceVersion,state,version'
+        || value.schemaVersion !== 1 || (durableJobId !== undefined && value.durableJobId !== durableJobId)
+        || typeof value.durableJobId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(value.durableJobId)
+        || !POSTPROCESS_STATES.includes(value.state) || !versionText(value.sourceVersion) || !(value.version === null || versionText(value.version))
+        || !Number.isSafeInteger(value.attempt) || value.attempt < 0 || typeof value.canRetry !== 'boolean'
+        || !(value.error === null || productionObject(value.error) && Object.keys(value.error).length === 1 && /^[A-Z][A-Z0-9_]{0,99}$/.test(value.error.code ?? ''))
+        || (value.state === 'POSTPROCESSED') !== (value.version !== null) || (value.state === 'POSTPROCESS_FAILED') !== (value.error !== null)
+        || (value.canRetry && value.state !== 'POSTPROCESS_FAILED')
+        || (value.version !== null && Number(value.version.slice(1)) <= Number(value.sourceVersion.slice(1)))) return null;
+      return { durableJobId: value.durableJobId, state: value.state, sourceVersion: value.sourceVersion, version: value.version,
+        sourceNumber: Number(value.sourceVersion.slice(1)), resultNumber: value.version === null ? null : Number(value.version.slice(1)),
+        attempt: value.attempt, code: value.error?.code ?? null, canRetry: value.canRetry };
+    }
+    function postprocessText(view) {
+      const source = view.sourceVersion;
+      return view.state === 'SOURCE_DELIVERED' ? '源视频 ' + source + ' 已可播放；字幕和封面还没有开始制作。'
+        : view.state === 'POSTPROCESSING' ? '源视频 ' + source + ' 已可播放。正在制作字幕封面…'
+        : view.state === 'POSTPROCESSED' ? '字幕封面已完成：' + view.version + '（' + source + ' 保留在历史版本中）。'
+        : view.state === 'POSTPROCESS_SKIPPED' ? '源视频 ' + source + ' 已可播放。本任务没有开启字幕和封面（在「短剧角色」的生成设置中）。'
+        : '源视频 ' + source + ' 可以正常播放；字幕封面制作失败。已生成的视频仍保留；费用以原任务账单为准。（CODE：' + view.code + '）';
+    }
+    function PostprocessLine({ value, disabled, onShowVersion }) {
+      if(!value)return null;
+      return h('section',{className:'bsdr-postprocess','aria-label':'字幕封面'},
+        h('p',{'aria-live':'polite'},postprocessText(value)),
+        value.state==='POSTPROCESSED'&&onShowVersion?h('button',{type:'button',disabled,onClick:()=>onShowVersion(value.resultNumber)},'查看 '+value.version):null,
+        value.state==='POSTPROCESS_FAILED'?h('p',null,'请在“原任务核对与恢复”中先核对原操作；是否可恢复以当前结果为准。'):null);
+    }
+
+    // A paid generation whose source video was delivered is never shown as PRODUCTION_FAILED: on build ≤ 80 a
+    // post-process failure was recorded that way (host_generation_delivery with an error and the source video kept).
+    const PAID_SOURCE_TOOLS = Object.freeze(['host_generation_delivery', 'host_generation_postprocess']);
+    function deliveredSourceRecord(record) {
+      const production = record?.production;
+      return record?.status === 'PRODUCTION_FAILED' && PAID_SOURCE_TOOLS.includes(production?.tool) && productionSha(production?.video_sha256)
+        && Array.isArray(record.files) && record.files.some(file => file?.kind === 'video' && file.sha256 === production.video_sha256);
+    }
+    function recordText(record) {
+      if (!deliveredSourceRecord(record)) return PRODUCTION_TEXT[record?.status];
+      const code = typeof record.production.error_code === 'string' && /^[A-Z][A-Z0-9_]{0,99}$/.test(record.production.error_code)
+        ? record.production.error_code : null;
+      return ['视频已生成，可以播放。', '字幕和封面没有制作成功；已生成的视频仍保留；费用以原任务账单为准。'
+        + (code ? '（CODE：' + code + '）' : '')];
+    }
+
+    // D7-VC (chat D, FOLLOWUP-D-7 D7-2, SR-04, owner decision D1): one work's 生成方案 / 台词与分镜 / 视频模型,
+    // edited only here. It reads and saves the work's own plan record (works readPlan / savePlan, revisioned).
+    // Saving never generates, never charges and never changes a version: it is what this work's next generation uses.
+    const PLAN_VOICES = Object.freeze(['video', 'doubao', 'none']);
+    const PLAN_SOURCES = Object.freeze(['video-card', 'version-snapshot', 'none']);
+    const PLAN_READINESS = Object.freeze({ complete: '已填齐', incomplete: '尚未填齐', ready: '本地检查通过', blocked: '本地检查未通过' });
+    const planCode = value => typeof value === 'string' && /^[A-Z][A-Z0-9_:.-]{0,159}$/.test(value);
+    function workPlanView(value, workId) {
+      if (!productionObject(value) || value.workId !== workId || !PLAN_SOURCES.includes(value.source)
+        || !Number.isSafeInteger(value.revision) || value.revision < 0 || (value.source === 'video-card') !== (value.revision > 0)
+        || !(value.plan === null || productionObject(value.plan)) || (value.source === 'none') !== (value.plan === null)
+        || !(value.baseVersion === null || validWorkVersion(value.baseVersion))) return null;
+      const inspection = productionObject(value.inspection) ? value.inspection : null;
+      const known = inspection?.state === 'known';
+      const strings = list => Array.isArray(list) ? list.filter(item => productionText(item, 64)) : [];
+      const options = known && Array.isArray(inspection.providerOptions) ? inspection.providerOptions.filter(option => productionObject(option)
+        && ['configId', 'revision', 'label', 'model'].every(key => productionText(option[key])) && typeof option.configured === 'boolean') : [];
+      const c = known && productionObject(inspection.capabilities) ? inspection.capabilities : {};
+      const seconds = item => typeof item === 'number' && Number.isFinite(item) && item > 0 && item <= 600 ? item : null;
+      const check = entry => productionObject(entry) && Object.hasOwn(PLAN_READINESS, entry.state) && Array.isArray(entry.reasons)
+        ? { state: entry.state, reasons: entry.reasons.filter(planCode) } : null;
+      // D8 (owner decisions 19 Oct): an unsubmitted generate version this plan can still replace, and the default plan
+      // for a work with no recorded plan.
+      const pending = productionObject(value.pending) && validWorkVersion(value.pending.version) && typeof value.pending.stale === 'boolean'
+        ? { version: value.pending.version, stale: value.pending.stale, guarded: value.pending.guarded === true } : null;
+      const initialPlan = value.plan === null && productionObject(value.initialPlan) ? value.initialPlan : null;
+      return { workId, source: value.source, revision: value.revision, baseVersion: value.baseVersion, pending, initialPlan,
+        updatedAt: typeof value.updatedAt === 'string' ? value.updatedAt : null, plan: value.plan, changed: value.changed === true,
+        inspection: known ? { options, ratios: strings(c.ratios), resolutions: strings(c.resolutions), voices: strings(c.voices).filter(v => PLAN_VOICES.includes(v)),
+          minSeconds: seconds(c.minDurationSeconds), maxSeconds: seconds(c.maxDurationSeconds), autoDuration: c.autoDuration === true,
+          filled: check(inspection.readiness?.filled), local: check(inspection.readiness?.local) }
+          : { unavailable: planCode(inspection?.reason) ? inspection.reason : 'PLAN_INSPECTION_UNAVAILABLE' } };
+    }
+    const planKey = provider => provider ? provider.configId + '\u0000' + provider.revision : '';
+    const planChoices = (values, current) => [...new Set([...(current === undefined || current === null ? [] : [current]), ...values])];
+    const planShotValid = shot => typeof shot.text === 'string' && shot.text.length <= 10000 && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(shot.text)
+      && (shot.durationSeconds === null || Number.isFinite(shot.durationSeconds) && shot.durationSeconds > 0 && shot.durationSeconds <= 600);
+    const planDraftValid = plan => productionObject(plan) && plan.shots.every(planShotValid)
+      && (plan.duration.mode === 'auto' || Number.isFinite(plan.duration.seconds) && plan.duration.seconds > 0);
+    const planErrorCode = reason => {
+      const raw = reason?.videoSettingsError?.code ?? reason?.message;
+      return typeof raw === 'string' && /^[A-Z][A-Z0-9_]{0,63}(?::[A-Za-z0-9_.[\]]{1,120})?$/.test(raw) ? raw : null;
+    };
+    function workPlanErrorText(reason) {
+      const code = planErrorCode(reason) ?? 'PLAN_UNAVAILABLE';
+      if (code === 'PLAN_CONFLICT') return '这个方案刚在别处保存过。正在核对最新方案；你的未保存修改保留，核对后可再次明确保存。（CODE：PLAN_CONFLICT）';
+      if (code.startsWith('PLAN_INVALID:')) return '方案有一项不符合要求：' + code.slice('PLAN_INVALID:'.length) + '。请修改后再保存。（CODE：PLAN_INVALID）';
+      if (code === 'PLAN_NOT_APPLICABLE') return '这个作品不是视频生成作品，没有生成方案。（CODE：PLAN_NOT_APPLICABLE）';
+      if (code === 'PLAN_READ_TIMEOUT') return '读取生成方案超时，请重试。（CODE：PLAN_READ_TIMEOUT）';
+      return presentWorkError(Object.assign(new Error(code), { videoSettingsError: { code } }));
+    }
+    // The member's default model (模型与凭据), the same public read the settings page uses; never a credential value.
+    async function defaultVideoProvider(signal) {
+      if (typeof fetch !== 'function') return null;
+      const response = await fetch('/api/baishang/video-providers', { credentials: 'same-origin', cache: 'no-store',
+        signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]) });
+      const config = await response.json();
+      const text = value => typeof value === 'string' && value.length > 0 && value.length <= 512;
+      const profile = response.ok && productionObject(config) && config.ok === true && Array.isArray(config.providers)
+        ? config.providers.find(item => productionObject(item) && item.id === config.defaultConfigId) : null;
+      return productionObject(profile) && profile.kind === 'volcengine-ark' && productionObject(profile.credential) && profile.credential.configured === true
+        && text(profile.id) && text(profile.revision) && text(profile.model) && (profile.endpointId == null || text(profile.endpointId))
+        ? { configId: profile.id, revision: profile.revision, model: profile.model, endpointId: profile.endpointId ?? null } : null;
+    }
+    function WorkPlanEditor({ t, workId, ownerEpoch, readWorks, onSaved }) {
+      const [view, setView] = React.useState(null);
+      const [draft, setDraft] = React.useState(null);
+      const [error, setError] = React.useState(null);
+      const [message, setMessage] = React.useState(null);
+      const [busy, setBusy] = React.useState(false);
+      const [reload, setReload] = React.useState(0);
+      const operation = React.useRef(null);
+      const retainedDraft = React.useRef(null);
+      const id = React.useId();
+      React.useEffect(() => () => { operation.current?.abort(); operation.current = null; }, [workId, ownerEpoch]);
+      React.useEffect(() => {
+        const controller = new AbortController();
+        setError(null); setView(null);
+        const read = boundedRead(controller.signal, DETAIL_READ_TIMEOUT_MS, 'PLAN_READ_TIMEOUT');
+        read.run(readWorks({ action: 'readPlan', workId }, read.signal)).then(response => {
+          if (controller.signal.aborted) return;
+          const next = response?.action === 'readPlan' ? workPlanView(response.result, workId) : null;
+          if (!next) throw new Error('PLAN_RESULT_UNCONFIRMED');
+          setView(next);
+          const retained = retainedDraft.current;
+          setDraft(retained?.workId === workId && retained.ownerEpoch === ownerEpoch ? retained.plan
+            : next.plan === null ? null : JSON.parse(JSON.stringify(next.plan)));
+          retainedDraft.current = null;
+        }).catch(reason => { if (!controller.signal.aborted) { setView(null); setError(workPlanErrorText(reason)); } });
+        return () => controller.abort();
+      }, [workId, ownerEpoch, readWorks, reload]);
+      if (error && !view) return h('section', { className: 'bsdr-plan', role: 'alert' }, h('p', null, error),
+        h('button', { type: 'button', onClick: () => setReload(value => value + 1) }, t('retryRead')));
+      if (!view) return h('p', { role: 'status' }, '正在读取生成方案…');
+      const sourceText = view.source === 'video-card'
+        ? '本作品的生成方案：已在视频卡片中修改 ' + view.revision + ' 次' + (view.updatedAt ? '（最近保存 ' + readableTime(view.updatedAt, t) + '）' : '') + '。'
+        : view.source === 'version-snapshot' ? '来自 V' + view.baseVersion + ' 生成时实际使用的方案；还没有在视频卡片中修改过。'
+          : '这个作品没有找到可编辑的生成方案（生成版本没有记录方案）。';
+      if (!draft) return h('section', { className: 'bsdr-plan', 'aria-label': '生成方案' }, h('p', null, sourceText),
+        view.initialPlan ? h(React.Fragment, null,
+          h('p', null, '可以从默认方案开始：9:16 竖屏、720p、有声、智能时长，视频模型用「模型与凭据」中的默认模型。保存前不会改动任何东西。'),
+          h('button', { type: 'button', disabled: busy, onClick: () => {
+            if (busy || operation.current) return;
+            const controller = new AbortController(); operation.current = controller; setBusy(true);
+            const start = provider => { if (operation.current !== controller || controller.signal.aborted) return; operation.current = null; setBusy(false);
+              setDraft({ ...JSON.parse(JSON.stringify(view.initialPlan)), ...(provider ? { provider } : {}) });
+              if (!provider) setMessage({ error: false, text: '没有读到「模型与凭据」中可用的默认模型；请在下面选择视频模型，或先去「模型与凭据」配置。' }); };
+            void defaultVideoProvider(controller.signal).then(start, () => start(null));
+          } }, '从默认方案开始')) : null);
+      const plan = draft, inspection = view.inspection;
+      const dirty = canonical(plan) !== canonical(view.plan);
+      const valid = planDraftValid(plan);
+      const patch = change => { setMessage(null); setDraft(current => ({ ...current, ...change })); };
+      const patchShot = (index, change) => patch({ shots: plan.shots.map((shot, at) => at === index ? { ...shot, ...change } : shot) });
+      const roleIds = plan.roles.map(role => role.roleId);
+      const save = async event => {
+        if (event?.nativeEvent?.isTrusted !== true || busy || operation.current || !dirty || !valid) return;
+        const controller = new AbortController(); operation.current = controller;
+        setBusy(true); setMessage(null);
+        try {
+          const response = await readWorks({ action: 'savePlan', workId, expectedRevision: view.revision, plan: JSON.parse(JSON.stringify(plan)) },
+            controller.signal, ownerEpoch);
+          if (controller.signal.aborted) return;
+          const next = response?.action === 'savePlan' ? workPlanView(response.result, workId) : null;
+          if (!next || next.source !== 'video-card' || next.revision < view.revision || canonical(next.plan) !== canonical(plan))
+            throw new Error('PLAN_RESULT_UNCONFIRMED');
+          setView(next); setDraft(JSON.parse(JSON.stringify(next.plan)));
+          setMessage({ error: false, text: !next.changed ? '方案没有变化，无需保存。'
+            : '已保存为本作品的生成方案（第 ' + next.revision + ' 次修改）。本次保存只更新方案，不触发生成；原任务费用以账单为准。'
+              + (next.pending?.stale ? (next.pending.guarded
+                ? 'V' + next.pending.version + ' 原来的准备不会再提交；在原对话中说「按新方案生成」，会按这个方案重新准备并重新报价。'
+                : 'V' + next.pending.version + ' 已有的准备不受这次修改影响；这个方案用于本作品之后的生成。') : '') });
+          onSaved?.(next);
+        } catch (reason) {
+          if (controller.signal.aborted) return;
+          const code = planErrorCode(reason);
+          setMessage({ error: true, text: workPlanErrorText(reason) });
+          // A failed acknowledgement permits a readback only. Keep local text while refreshing the CAS revision.
+          retainedDraft.current = { workId, ownerEpoch, plan: JSON.parse(JSON.stringify(plan)) };
+          setReload(value => value + 1);
+        } finally { if (operation.current === controller) { operation.current = null; setBusy(false); } }
+      };
+      const field = (label, control) => h('label', { className: 'bsdr-plan-field' }, h('span', null, label), control);
+      const select = (value, values, onChange, labels = {}, disabled = false) => h('select', { value, disabled: busy || disabled,
+        onChange: event => onChange(event.target.value) }, values.map(item => h('option', { key: item, value: item }, labels[item] ?? item)));
+      const options = inspection.options ?? [];
+      const providerValues = planChoices(options.filter(option => option.configured).map(planKey), plan.provider ? planKey(plan.provider) : '');
+      const providerLabels = Object.fromEntries([['', '未选择模型'], ...options.map(option => [planKey(option), option.label + (option.configured ? '' : '（未配置）')]),
+        ...(plan.provider && !options.some(option => planKey(option) === planKey(plan.provider)) ? [[planKey(plan.provider), plan.provider.model + '（当前方案，模型配置中未找到）']] : [])]);
+      const voiceLabels = { video: '视频模型配音', doubao: '豆包语音', none: '无配音' };
+      const readiness = [inspection.filled, inspection.local].filter(Boolean);
+      return h('section', { className: 'bsdr-plan', 'aria-label': '生成方案', 'aria-busy': busy },
+        h('p', null, sourceText),
+        h('p', null, '这里保存的是本作品的生成方案，供本作品之后的生成使用；保存本身不会开始生成，也不会扣费。角色、字幕和封面开关在「短剧角色」中设置。'),
+        // D8 (owner decision 19 Oct): the plan can still change before the first paid confirmation.
+        // Review fix: "will not be submitted" only while the Host has a registered pre-submit check (pending.guarded),
+        // and only for versions the Host sees before the paid step (no execution binding, not at NEEDS_CONFIRMATION).
+        view.pending && !view.pending.stale ? h('p', { className: 'bsdr-plan-pending' }, view.pending.guarded
+          ? 'V' + view.pending.version + ' 还没有确认付费。在这里保存修改后，V' + view.pending.version + ' 原来的准备不会再提交，需要按新方案重新准备和报价。原任务费用以账单为准。'
+          : 'V' + view.pending.version + ' 还没有确认付费。这里保存的修改用于本作品之后的生成；V' + view.pending.version + ' 已有的准备不受影响。') : null,
+        view.pending?.stale ? h('p', { className: 'bsdr-plan-pending', role: 'status' }, view.pending.guarded
+          ? 'V' + view.pending.version + ' 的原准备早于方案修改，不会再提交；原任务费用以账单为准。在原对话中说「按新方案生成」，会按当前方案重新准备并重新报价。'
+          : 'V' + view.pending.version + ' 的原准备早于方案修改，不受这次修改影响；当前方案用于本作品之后的生成。') : null,
+        inspection.unavailable ? h('p', { role: 'status' }, '暂时无法读取模型和规格选项（CODE：' + inspection.unavailable + '）。已有方案仍可查看和修改台词。') : null,
+        h('fieldset', { className: 'bsdr-plan-spec', disabled: busy },
+          h('legend', null, '视频模型与规格'),
+          field('视频模型', select(plan.provider ? planKey(plan.provider) : '', providerValues, value => {
+            const option = options.find(item => planKey(item) === value);
+            if (option) patch({ provider: { configId: option.configId, revision: option.revision, model: option.model, endpointId: option.endpointId ?? null } });
+          }, providerLabels, !options.length)),
+          field('画幅', select(plan.ratio, planChoices(inspection.ratios ?? [], plan.ratio), ratio => patch({ ratio }))),
+          field('清晰度', select(plan.resolution, planChoices(inspection.resolutions ?? [], plan.resolution), resolution => patch({ resolution }))),
+          field('时长', select(plan.duration.mode, plan.duration.mode === 'auto' || inspection.autoDuration ? ['fixed', 'auto'] : ['fixed'],
+            mode => patch({ duration: mode === 'auto' ? { mode } : { mode, seconds: plan.duration.seconds ?? inspection.minSeconds ?? 5 } }),
+            { fixed: '固定时长', auto: '智能时长' })),
+          plan.duration.mode === 'fixed' ? field('总时长（秒）', h('input', { type: 'number', min: inspection.minSeconds ?? 1, max: inspection.maxSeconds ?? 600, step: 'any',
+            value: plan.duration.seconds, 'aria-invalid': !(plan.duration.seconds > 0),
+            onChange: event => patch({ duration: { mode: 'fixed', seconds: Number(event.target.value) } }) })) : null,
+          h('label', null, h('input', { type: 'checkbox', checked: plan.generateAudio, onChange: event => patch({ generateAudio: event.target.checked }) }), '生成声音')),
+        h('fieldset', { className: 'bsdr-plan-shots', disabled: busy },
+          h('legend', null, '台词与分镜'),
+          plan.shots.length === 0 ? h('p', null, '还没有分镜。') : null,
+          plan.shots.map((shot, index) => h('div', { key: shot.id, className: 'bsdr-plan-shot', role: 'group', 'aria-label': '分镜 ' + (index + 1) },
+            h('strong', null, '分镜 ' + (index + 1)),
+            field('角色', select(shot.roleId ?? '', planChoices(['', ...roleIds], shot.roleId ?? ''), value => patchShot(index, { roleId: value || null }),
+              { '': '无角色' })),
+            field('配音', select(shot.voice, planChoices(inspection.voices?.length ? inspection.voices : PLAN_VOICES, shot.voice), voice => patchShot(index, { voice }), voiceLabels)),
+            field('台词', h('textarea', { value: shot.text, maxLength: 10000, rows: 3, 'aria-invalid': !planShotValid(shot),
+              onChange: event => patchShot(index, { text: event.target.value }) })),
+            h('label', null, h('input', { type: 'checkbox', checked: shot.durationSeconds === null,
+              onChange: event => patchShot(index, { durationSeconds: event.target.checked ? null : 5 }) }), '智能分镜时长'),
+            shot.durationSeconds === null ? null : field('分镜时长（秒）', h('input', { type: 'number', min: 0.1, max: 600, step: 'any', value: shot.durationSeconds,
+              onChange: event => patchShot(index, { durationSeconds: Number(event.target.value) }) })),
+            h('button', { type: 'button', onClick: () => patch({ shots: plan.shots.filter((_, at) => at !== index) }) }, '删除分镜'))),
+          h('button', { type: 'button', onClick: () => {
+            const ids = new Set(plan.shots.map(shot => shot.id));
+            let n = plan.shots.length + 1; while (ids.has('shot-' + n)) n++;
+            patch({ shots: [...plan.shots, { id: 'shot-' + n, roleId: roleIds[0] ?? null, voice: plan.shots.at(-1)?.voice ?? 'video', text: '', durationSeconds: null, referenceSourceIds: [] }] });
+          } }, '添加分镜')),
+        readiness.length ? h('p', null, '方案检查（已保存的方案）：' + readiness.map(item => PLAN_READINESS[item.state]
+          + (item.reasons.length ? '（' + item.reasons.join('、') + '）' : '')).join('；')) : null,
+        h('div', { className: 'bsdr-plan-actions' },
+          h('button', { type: 'button', disabled: busy || !dirty || !valid, 'aria-describedby': id + '-plan-note', onClick: event => { void save(event); } },
+            busy ? '正在保存…' : '保存生成方案'),
+          h('button', { type: 'button', disabled: busy || !dirty, onClick: () => { setMessage(null); setDraft(JSON.parse(JSON.stringify(view.plan))); } }, '放弃修改')),
+        h('p', { id: id + '-plan-note' }, dirty ? (valid ? '有未保存的修改。' : '有一项填写不完整，请检查标红的内容。') : '没有未保存的修改。'),
+        message ? h('p', { role: message.error ? 'alert' : 'status' }, message.text) : null);
+    }
+
+
+    const TASK_REPORT_STATES = { RUNNING: '进行中', COMPLETED: '已完成', PARTIAL: '部分完成', STOPPED: '已停止', FAILED: '失败',
+      PENDING: '待执行', SUCCEEDED: '已完成', SKIPPED: '已跳过', UNKNOWN: '结果未知' };
+    const TASK_REPORT_REASONS = { TASK_DEPENDENCY_FAILED: '依赖步骤未完成，已停止后续处理。', TASK_STOPPED: '任务已请求停止。',
+      TASK_DEFAULTS_CHANGED: '默认设置已变化，后续操作已停止。', TASK_DEFAULTS_REVOKED: '默认授权已撤销。',
+      PLATFORM_UNAVAILABLE: '此平台当前不可用。' };
+    function validTaskReport(report, sourceSessionId) {
+      return object(report) && report.schema === 'huizuo-task-report.v1'
+        && object(report.task) && report.task.sessionId === sourceSessionId && productionText(report.task.taskId, 256)
+        && ['RUNNING', 'COMPLETED', 'PARTIAL', 'STOPPED', 'FAILED'].includes(report.status)
+        && (report.defaultsRevision === null || productionSha(report.defaultsRevision))
+        && Array.isArray(report.items) && report.items.length <= 1000
+        && new Set(report.items.map(row => row?.id)).size === report.items.length
+        && report.items.every(row => object(row) && productionText(row.id, 512) && ['edit', 'generate', 'publish'].includes(row.kind)
+          && ['PENDING','RUNNING','SUCCEEDED','FAILED','SKIPPED','UNKNOWN','STOPPED'].includes(row.state)
+          && Array.isArray(row.dependsOn) && row.dependsOn.every(id => productionText(id, 512))
+          && Array.isArray(row.adaptations) && row.adaptations.every(item => productionText(item, 1024))
+          && [row.reasonCode, row.workId, row.sourceRef, row.originalRequestId, row.platform, row.url]
+            .every(value => value === null || productionText(value, 4096))
+          && (row.version === null || validWorkVersion(row.version))
+          && validTaskCost(row.cost))
+        && (report.stop === null || object(report.stop) && Number.isFinite(Date.parse(report.stop.requestedAt))
+          && (report.stop.localBarrierAt === null || Number.isFinite(Date.parse(report.stop.localBarrierAt)))
+          && typeof report.stop.remoteAccepted === 'boolean');
+    }
+    function validTaskCost(cost) {
+      return object(cost) && cost.currency === 'CNY' && cost.amountScale === 1000000
+        && ['UNKNOWN', 'LOCAL_LEDGER', 'PROVIDER'].includes(cost.evidence)
+        && (cost.amountUnits === null || typeof cost.amountUnits === 'string' && /^[0-9]{1,30}$/.test(cost.amountUnits));
+    }
+    // A saved run is evidence. It never supplies an active stop binding.
+    function taskRunRecord(report) {
+      const r = report?.run, nullableText = value => value === null || productionText(value, 4096);
+      const date = value => typeof value === 'string' && Number.isFinite(Date.parse(value));
+      const strings = values => Array.isArray(values) && values.every(value => productionText(value, 4096));
+      if (!object(r) || r.schema !== 'huizuo-task-run.v1' || !productionSha(r.id)
+        || report.stopBinding != null && report.stopBinding !== r.id
+        || !object(r.sentence) || !productionText(r.sentence.text, 1048576) || !productionText(r.sentence.humanMessageId, 4096)
+        || !productionSha(r.sentence.contentSha256) || !date(r.sentence.capturedAt)
+        || !object(r.plan) || r.plan.source !== 'HOST_PIPELINES' || !Array.isArray(r.plan.items)
+        || !r.plan.items.every(row => object(row) && productionText(row.id, 512) && ['produce','seedance','publish'].includes(row.kind)
+          && productionSha(row.settingsSha256) && strings(row.dependsOn) && nullableText(row.title) && strings(row.roles)
+          && (row.generation === null || object(row.generation)
+            && (row.generation.duration === null || Number.isFinite(row.generation.duration) && row.generation.duration >= 0)
+            && nullableText(row.generation.ratio))
+          && (row.publication === null || object(row.publication) && strings(row.publication.platforms) && strings(row.publication.unsupported)))
+        || !Array.isArray(r.steps) || !r.steps.every(row => object(row)
+          && [row.pipelineId,row.callId,row.stage,row.tool,row.state].every(value => productionText(value, 4096))
+          && nullableText(row.operationId) && nullableText(row.reasonCode)
+          && (row.startedAt === null || date(row.startedAt)) && (row.endedAt === null || date(row.endedAt)))
+        || !object(r.result) || !validTaskReport({schema: report.schema, task: report.task, defaultsRevision: report.defaultsRevision,
+          status: r.result.status, items: r.result.items, stop: r.result.stop}, report.task?.sessionId)
+        || canonical(r.result) !== canonical({status: report.status, items: report.items, stop: report.stop})
+        || !object(r.time) || !date(r.time.startedAt) || !date(r.time.updatedAt)
+        || !(r.time.finishedAt === null || date(r.time.finishedAt))
+        || !(r.time.elapsedMs === null || Number.isFinite(r.time.elapsedMs) && r.time.elapsedMs >= 0)
+        || !validTaskCost(r.cost) || !Array.isArray(r.failureReasons) || !r.failureReasons.every(row => object(row)
+          && productionText(row.pipelineId, 512) && nullableText(row.callId) && productionText(row.code, 4096)
+          && nullableText(row.message) && (row.at === null || date(row.at)))) return null;
+      return r;
+    }
+    function taskRunContinues(before, after) {
+      if (before.run == null) return after.run == null || taskRunRecord(after) !== null;
+      const original = taskRunRecord(before), next = taskRunRecord(after);
+      return original !== null && next !== null && original.id === next.id
+        && canonical(original.sentence) === canonical(next.sentence);
+    }
+    function taskRunDetails(run) {
+      if (!run) return h('p', { role: 'status' }, '原运行记录暂不可用，已有任务报告保留。');
+      const category = (label, ...children) => h('section', { 'aria-label': label }, h('h5', null, label), ...children);
+      return h('div', { className: 'bsdr-task-run' },
+        h('p', null, '原运行：' + run.id),
+        category('原始句子', h('p', { style: { whiteSpace: 'pre-wrap' } }, run.sentence.text),
+          h('p', null, '原消息：' + run.sentence.humanMessageId), h('p', null, '记录时间：' + run.sentence.capturedAt)),
+        category('运行方案', h('p', null, '已保存的任务分支'),
+          run.plan.items.length ? h('ol', null, run.plan.items.map(row => h('li', { key: row.id },
+            h('strong', null, ({produce:'剪辑',seedance:'生成',publish:'发布'})[row.kind] + (row.title ? ' · ' + row.title : '')),
+            h('p', null, '分支：' + row.id + (row.dependsOn.length ? '；依赖：' + row.dependsOn.join('、') : '')),
+            h('p', null, row.roles.length ? '角色：' + row.roles.join('、') : '未选择角色'),
+            row.generation ? h('p', null, '时长：' + (row.generation.duration === null ? '未记录' : row.generation.duration + ' 秒')
+              + '；比例：' + (row.generation.ratio ?? '未记录')) : null,
+            row.publication ? h('p', null, row.publication.platforms.length ? '发布平台：' + row.publication.platforms.join('、') : '未选择发布平台') : null,
+            row.publication?.unsupported.length ? h('p', null, '不支持的平台：' + row.publication.unsupported.join('、')) : null)))
+            : h('p', null, '尚无方案分支记录')),
+        category('执行步骤', run.steps.length ? h('ol', null, run.steps.map(row => h('li', { key: JSON.stringify([row.pipelineId,row.callId]) },
+          h('p', null, row.stage + ' · ' + row.state), h('p', null, '分支：' + row.pipelineId + '；调用：' + row.callId),
+          h('p', null, '工具：' + row.tool + (row.operationId === null ? '' : '；操作：' + row.operationId)),
+          h('p', null, '开始：' + (row.startedAt ?? '未记录') + '；结束：' + (row.endedAt ?? '未记录')),
+          row.reasonCode ? h('p', null, VideoErrorPresentation.videoErrorMessage(row.reasonCode)) : null)))
+          : h('p', null, '尚无执行步骤记录')),
+        category('运行时间', h('p', null, '开始时间：' + run.time.startedAt), h('p', null, '更新时间：' + run.time.updatedAt),
+          h('p', null, '结束时间：' + (run.time.finishedAt ?? '未完成')),
+          h('p', null, '记录耗时：' + (run.time.elapsedMs === null ? '未记录' : run.time.elapsedMs + ' 毫秒')),
+          h('p', null, '耗时按保存记录计算，包含暂停时间。')),
+        category('运行费用', h('p', null, taskReportCost(run.cost))),
+        category('失败原因', run.failureReasons.length ? h('ol', null, run.failureReasons.map((row, index) => h('li', { key: index },
+          h('p', null, TASK_REPORT_REASONS[row.code] ?? VideoErrorPresentation.videoErrorMessage(row.code)),
+          h('p', null, '分支：' + row.pipelineId + (row.callId === null ? '' : '；调用：' + row.callId)),
+          /^[A-Z][A-Z0-9_]{0,95}$/.test(row.code) ? h('p', null, '记录代码：' + row.code) : null,
+          h('p', null, '记录时间：' + (row.at ?? '未记录')))))
+          : h('p', null, '未记录失败原因')));
+    }
+    function taskReportCost(cost) {
+      if (cost.evidence === 'UNKNOWN' || cost.amountUnits === null) return '费用未知'
+      const amount = BigInt(cost.amountUnits), fraction = (amount % 1000000n).toString().padStart(6, '0').replace(/0+$/, '');
+      return (amount / 1000000n).toString() + (fraction ? '.' + fraction : '') + ' 元'
+        + (cost.evidence === 'PROVIDER' ? '（供应商费用记录）' : '（本地记账，供应商账单未确认）');
+    }
+    function taskResultUrl(value) {
+      try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password ? url.href : null; }
+      catch { return null; }
+    }
+    /** Verified original report and exact active-task stop through the existing works route. */
+    function WorkTaskReport({ report, sourceSessionId, workId, version, ownerEpoch, readWorks, onReport, onRefresh, stopAttempts, stopReady = true }) {
+      const pending = React.useRef(null), localAttempts = React.useRef(new Set());
+      const [stopState, setStopState] = React.useState(null);
+      const valid = validTaskReport(report, sourceSessionId), run = valid ? taskRunRecord(report) : null;
+      const runIdentity = run ? canonical({id: run.id, sentence: run.sentence}) : null;
+      const available = valid && (report.run == null || run !== null) && stopReady && ['RUNNING', 'PARTIAL'].includes(report.status) && report.stop === null
+        && productionSha(report.stopBinding) && productionText(workId) && validWorkVersion(version) && productionText(ownerEpoch)
+        && report.items.some(row => row.workId === workId && row.version === version);
+      const key = available ? JSON.stringify([ownerEpoch, workId, version, report.task.sessionId, report.task.taskId, report.stopBinding]) : null;
+      const current = React.useRef(null); current.current = { key, readWorks, runIdentity };
+      const attempts = stopAttempts ?? localAttempts.current;
+      React.useEffect(() => {
+        setStopState(null);
+        return () => { pending.current?.abort(); pending.current = null; };
+      }, [key, readWorks, runIdentity]);
+      const stopTask = async () => {
+        if (!key || current.current.key !== key || current.current.readWorks !== readWorks || current.current.runIdentity !== runIdentity
+          || pending.current || attempts.has(key) || typeof readWorks !== 'function') return;
+        const controller = new AbortController();
+        pending.current = controller; attempts.add(key); setStopState({ key, state: 'pending' });
+        const target = { action: 'stopTask', workId, version, task: { ...report.task }, stopBinding: report.stopBinding };
+        const isCurrent = () => !controller.signal.aborted && pending.current === controller
+          && current.current.key === key && current.current.readWorks === readWorks && current.current.runIdentity === runIdentity;
+        try {
+          // A bounded wait is not a retry: a missing acknowledgement remains uncertain.
+          const wait = boundedRead(controller.signal, 45000, 'TASK_STOP_UNCONFIRMED');
+          const response = await wait.run(readWorks(target, wait.signal, ownerEpoch));
+          if (!isCurrent()) return;
+          const result = response?.result, next = result?.taskReport;
+          if (response?.ok !== true || response.action !== 'stopTask' || response.ownerEpoch !== ownerEpoch || !productionText(response.ownerKey)
+            || result?.workId !== workId || result.version !== version || result.stopBinding !== target.stopBinding
+            || !validTaskReport(next, sourceSessionId) || next.task.taskId !== target.task.taskId || !taskRunContinues(report, next)
+            || !next.items.some(row => row.workId === workId && row.version === version)
+            || next.status !== 'STOPPED' || next.stopBinding !== null || !next.stop?.localBarrierAt)
+            throw Error('TASK_STOP_UNCONFIRMED');
+          setStopState({ key, state: 'confirmed' }); onReport?.(next, target.stopBinding);
+        } catch {
+          if (isCurrent()) setStopState({ key, state: 'uncertain' });
+        } finally { if (pending.current === controller) pending.current = null; }
+      };
+      const stopping = stopState?.key === key && stopState.state === 'pending';
+      if (!valid) return h('section', { 'aria-label': '任务报告' },
+        h('h4', null, '任务报告'), h('p', { role: 'status' }, '任务报告暂不可用，原任务与结果保留。'),
+        typeof onRefresh === 'function' ? h('button', { type: 'button', onClick: onRefresh }, '刷新原任务报告') : null);
+      const stop = report.stop;
+      return h('section', { className: 'bsdr-task-report', 'aria-label': '任务报告' },
+        h('h4', null, '任务报告 · ' + (stop && !stop.localBarrierAt ? '正在停止' : TASK_REPORT_STATES[report.status])),
+        h('p', null, '原任务：' + report.task.taskId),
+        h('p', null, report.defaultsRevision ? '默认设置来源：' + report.defaultsRevision : '默认设置来源：未记录'),
+        stop ? h('div', { role: 'status' },
+          h('p', null, stop.localBarrierAt ? '本地后续写入已停止。' : '正在停止，尚未确认本地后续写入已被阻止。'),
+          h('p', null, stop.remoteAccepted ? '远端原请求已受理；停止后的远端结果与费用仍需按原请求核验。' : '远端结果与费用未确认，请保留原请求查询。')) : null,
+        typeof readWorks === 'function' ? h('button', { type: 'button', disabled: !key || stopping || attempts.has(key), onClick: stopTask }, '停止当前任务') : null,
+        stopping ? h('p', { role: 'status' }, '正在请求停止当前任务的本地后续处理…')
+          : stopState?.key === key && stopState.state === 'uncertain' ? h('p', { role: 'status' }, '停止结果未确认，请刷新原任务报告核对；不会自动再次发送。')
+          : key && attempts.has(key) && stopState?.state !== 'confirmed' ? h('p', { role: 'status' }, '此任务已有停止请求，请刷新原任务报告核对。') : null,
+        taskRunDetails(run),
+        h('section', { 'aria-label': '运行结果' }, h('h5', null, '运行结果'),
+        h('ol', null, report.items.map(row => h('li', { key: row.id },
+          h('strong', null, ({ edit: '剪辑', generate: '生成', publish: '发布' })[row.kind] + ' · ' + TASK_REPORT_STATES[row.state]),
+          h('p', null, '步骤：' + row.id + (row.dependsOn.length ? '；依赖：' + row.dependsOn.join('、') : '')),
+          row.reasonCode ? h('p', null, TASK_REPORT_REASONS[row.reasonCode] ?? VideoErrorPresentation.videoErrorMessage(row.reasonCode)) : null,
+          row.workId ? h('p', null, '作品：' + row.workId + (row.version === null ? ' · 版本未确认' : ' · V' + row.version)) : null,
+          row.sourceRef ? h('p', null, '关联文件：' + row.sourceRef) : null,
+          row.originalRequestId ? h('p', null, '原请求：' + row.originalRequestId) : null,
+          row.platform ? h('p', null, '平台：' + row.platform) : null,
+          h('p', null, taskReportCost(row.cost)),
+          row.adaptations.length ? h('p', null, '适配：' + row.adaptations.join('；')) : null,
+          taskResultUrl(row.url) ? h('a', { href: taskResultUrl(row.url), target: '_blank', rel: 'noreferrer noopener' }, '查看结果') : null)))),
+        typeof onRefresh === 'function' ? h('button', { type: 'button', disabled: stopping, onClick: onRefresh }, '刷新原任务报告') : null);
+    }
+
+
     function WorkCard({ t, readWorks, readSourceConversation, returnSource, prepareWorkMusic, generationActions, leaveMusic, workId, initialVersion, onChanged, onVersionChange }) {
       const localLeaveMusic = React.useRef(() => true);
       const musicGuard = leaveMusic ?? localLeaveMusic;
@@ -2948,6 +3696,12 @@ function productionRecordFromEvent(event) {
       const [sectionError,setSectionError]=React.useState(null),[sectionRetry,setSectionRetry]=React.useState(0);
       const [diagnosticTab, setDiagnosticTab] = React.useState("environment");
       const [revision, setRevision] = React.useState(0);
+      const [planVisited, setPlanVisited] = React.useState(false);
+      // Post-process attempts this card already retried; the card survives its own detail re-reads.
+      const sentPostprocess = React.useRef(new Set());
+      const sentTaskStops = React.useRef(new Set());
+      React.useEffect(() => { if (tab === "plan") setPlanVisited(true); }, [tab]);
+      React.useEffect(() => { setPlanVisited(false); }, [workId]);
       const [wordEdits, setWordEdits] = React.useState({});
       const [proofreadOffset,setProofreadOffset]=React.useState(0);
       const pendingSubtitle = React.useRef(null);
@@ -3012,7 +3766,7 @@ function productionRecordFromEvent(event) {
         setSectionError(null);
         setWork(current=>current?.workId===workId&&current.selectedVersion===targetVersion?
           {...current,sections:{...current.sections,[section]:'loading'}}:current);
-        const read=boundedRead(controller.signal,DETAIL_READ_TIMEOUT_MS,'DETAIL_READ_TIMEOUT');
+        const read=boundedRead(controller.signal,section==='proofreading'?PROOFREAD_READ_TIMEOUT_MS:DETAIL_READ_TIMEOUT_MS,'DETAIL_READ_TIMEOUT');
         read.run(readWorks({action:'detail',projection:section,workId,version:targetVersion,
           ...(section==='proofreading'?{proofreadOffset,proofreadLimit:200}:{})},read.signal,ownerEpoch,generationFiles.current)).then(result=>{
           if(controller.signal.aborted)return;
@@ -3020,7 +3774,7 @@ function productionRecordFromEvent(event) {
             (result.localMediaOwnerEpoch??result.ownerEpoch)!==ownerEpoch)throw Error('WORK_IDENTITY_CHANGED');
           if(section==='proofreading'&&proofreadOffset>0&&(result.work.proofread?.sourceSha256!==work.proofread.sourceSha256||
             canonical(result.work.proofread.transcriptSha256s)!==canonical(work.proofread.transcriptSha256s)))throw Error('TRANSCRIPT_REVISION_MISMATCH');
-          const fields=section==='proofreading'?['proofread']:section==='progress'?['progress','generation']:
+          const fields=section==='proofreading'?['proofread']:section==='progress'?['progress','generation','taskReport']:
             section==='readiness'?['readiness','generation']:['publishing'];
           setWork(current=>{
             if(current?.workId!==workId||current.selectedVersion!==targetVersion)return current;
@@ -3067,7 +3821,10 @@ function productionRecordFromEvent(event) {
             if (!controller.signal.aborted) setFileMessage({ error: result.status === 'failed', text: result.status === 'handed-off' ? t('downloadStarted') : result.message });
           } else {
             await requestAction({ token: file.token, action }, controller.signal);
-            if (!controller.signal.aborted) setFileMessage({ error: false, text: t(action === 'finder' ? 'revealed' : 'opened') });
+            if (!controller.signal.aborted) {
+              setFileMessage({ error: false, text: t(action === 'finder' ? 'revealed' : 'opened') });
+              if (fileOperation.current === controller) { fileOperation.current = null; reverifyFiles(); }
+            }
           }
         } catch (reason) {
           if (!controller.signal.aborted) setFileMessage({ error: true, text: t('actionFailed') + '：' + (reason instanceof Error ? reason.message : String(reason)) });
@@ -3147,30 +3904,32 @@ function productionRecordFromEvent(event) {
             void invoke(action, fields);
           } }, t(action === 'resumeGeneration' && work.postprocess ? 'retryPostprocess' : action === 'repair' && renderUncertain ? 'continueRender' : action === 'reviseSubtitle' && subtitleUncertain ? 'continueSubtitle' : action));
       };
-      const tabs = ["overview", "readiness", "progress", "proofreading", "publishing", "delivery", "diagnostics"];
+      // D7-VC: generation works get the 生成方案 tab (D1: the plan is edited only here).
+      const tabs = ["overview", ...(work.planAvailable === true ? ["plan"] : []), "readiness", "progress", "proofreading", "publishing", "delivery", "diagnostics"];
       const record = productionObject(work.record) ? work.record : null;
+      const postprocess = work.generation?.status ? postprocessView(work.generation.status.postprocess, work.generation.status.durableJobId) : null;
       const artifacts = Array.isArray(record?.production?.render?.artifacts) ? record.production.render.artifacts :
         work.outcome?.verification?.state === 'verified_scoped' && Array.isArray(work.outcome.artifacts)
           ? work.outcome.artifacts.filter(item => item.kind === 'preview' && item.artifactRole === 'after-editing-video' && productionSha(item.parentSha256))
-            .map(item => ({kind:item.kind,role:item.artifactRole,path:item.relativePath,sha256:item.sha256,parentSha256:item.parentSha256})) : [];
-      // Formal MOV outputs have a separate full-length browser MP4. Never choose
-      // a clip, an unrelated preview, or a preview of the intermediate master.
-      const playable = (file, cleanMaster = false) => {
+            .map(item => ({kind:item.kind,role:item.artifactRole,path:item.relativePath,sha256:item.sha256,parentSha256:item.parentSha256,
+              startSeconds:item.startSeconds,endSeconds:item.endSeconds})) : [];
+      // A formal MP4 may contain HEVC too. Prefer its unique exact full-length
+      // browser derivative; a clip or an intermediate master is not the result.
+      const playable = file => {
         if (!file || !productionSha(file.sha256)) return undefined;
-        if (file.mime === "video/mp4") return file;
         const previews = files.filter(candidate => candidate.kind === "preview" && candidate.mime === "video/mp4" &&
           artifacts.some(item => item.kind === "preview" && item.sha256 === candidate.sha256 &&
             item.path === candidate.relativePath && item.parentSha256 === file.sha256 &&
-            item.startSeconds === undefined && item.endSeconds === undefined &&
-            (cleanMaster ? item.role === "after-editing-video" : item.role === undefined || item.role === "after-editing-video")));
-        return previews.length === 1 ? previews[0] : undefined;
+            item.startSeconds === undefined && item.endSeconds === undefined && item.role === "after-editing-video"));
+        if (previews.length > 1) return undefined;
+        return previews[0] ?? (file.mime === "video/mp4" ? file : undefined);
       };
       const videos = files.filter(file => file.kind === "video");
       const video = videos.length === 1 ? playable(videos[0]) : undefined;
       const masters = files.filter(file => ["master", "video"].includes(file.kind) &&
         file.sha256 === work.proofread.master?.sha256 &&
         (!work.proofread.sourceSha256 || file.sha256 === work.proofread.sourceSha256));
-      const masterFile = masters.length === 1 ? playable(masters[0], true) : undefined;
+      const masterFile = masters.length === 1 ? playable(masters[0]) : undefined;
       const words = Array.isArray(work.proofread.words) ? work.proofread.words : [];
       const replacements = words.filter(word => Object.hasOwn(wordEdits, word.wordIndex))
         .map(word => ({ wordIndex: word.wordIndex, text: wordEdits[word.wordIndex] }));
@@ -3237,8 +3996,17 @@ function productionRecordFromEvent(event) {
             operation: actionOperation, leaveMusic: musicGuard, onBusy: setMusicBusy, onPending: setMusicPending,
             onChanged: nextVersion => { setVersion(nextVersion); setRevision(value => value + 1); onChanged?.(workId, nextVersion); }
           }, tab === "overview" ? h(React.Fragment, null,
-            video ? h(WorkVideo, { className: "bsdr-work-preview", controls: true, preload: "metadata", src: video.downloadUrl })
-              : h("p", null, t(assetsOnlyVersion(work) ? "assetsOnlyVersion" : "previewUnavailable")),
+            h(WorkVideoPreview,{video,work,delivery,deliveryKey,reverifyFiles,t}),
+            h(OriginalRecoveryPanel,{key:work.workId+':'+ownerEpoch,sessionId:work.sourceSessionId,disabled:versionCommitUnknown||actionBusy||musicBusy||musicPending||subtitleUncertain||renderUncertain,readWorks,openList:(id,number)=>{if(musicGuard.current()){setVersion(number);setRevision(v=>v+1);onVersionChange?.(id,number);}}}),
+            // D7-VC (D7-1): the post-process is its own line under the playable source (SNAPSHOT-CONTRACT §3).
+            h(PostprocessLine, { key: work.workId + ':' + work.selectedVersion, value: postprocess, workId: work.workId, ownerEpoch, readWorks,
+              disabled: versionCommitUnknown || actionBusy || musicBusy || musicPending || subtitleUncertain || renderUncertain,
+              legacyRecovery: productionObject(work.postprocess), sentAttempts: sentPostprocess.current,
+              // Never while a later version of this work is unsettled (in flight or commit unknown).
+              laterUnsettled: Boolean(postprocess) && work.versions.some(item => validWorkVersion(item.version) && item.version > postprocess.sourceNumber
+                && !['COMPLETED', 'FAILED'].includes(item.status)),
+              onShowVersion: number => { if (validWorkVersion(number) && number !== work.selectedVersion && musicGuard.current()) { setVersion(number); onVersionChange?.(workId, number); } },
+              onChanged: () => { setRevision(value => value + 1); onChanged?.(workId, work.selectedVersion); } }),
             // D4-VC: an unknown commit is shown as unknown, never as processing or done; a failure shows its safe code.
             versionCommitUnknown ? h('section', { className: 'bsdr-commit-unknown', role: 'status' },
               h('p', null, t('selectedState') + ': ' + t('commitUnknownState')), h('p', null, t('commitUnknownNote')))
@@ -3248,10 +4016,13 @@ function productionRecordFromEvent(event) {
             validWorkVersion(work.currentVersion) && work.currentVersion !== work.selectedVersion ? h('p', null, t('latestState') + ': V' + work.currentVersion + ' · ' + workState(work.status, t)) : null,
             h(WorkSummary, { work, t }), h(WorkOutcome, { value: work.outcome, status: selectedStatus, version: work.selectedVersion, t }),
             selectedStatus === 'COMPLETED' ? h(TechnicalQc, { work, t }) : null,
-            record && work.outcome === undefined ? h("p", null, SELECTED_PLATFORM_TEXT[record.status]?.[1] ?? record.summary) : null) : null)),
+            record && work.outcome === undefined ? h("p", null, (deliveredSourceRecord(record) ? recordText(record)[1] : null) ?? SELECTED_PLATFORM_TEXT[record.status]?.[1] ?? record.summary) : null) : null)),
           h('div', { className: 'bsdr-work-scroll', hidden: tab === 'overview' },
           tab === "diagnostics" ? h("div", { className: "bsdr-tabs" }, ["environment", "regression", "execution", "unknown"].map(key =>
             h("button", { key, type: "button", "aria-pressed": diagnosticTab === key, onClick: () => setDiagnosticTab(key) }, t(key === "unknown" ? "uncategorized" : key)))) : null,
+          // Kept mounted once opened, so a tab switch never drops unsaved plan edits.
+          work.planAvailable === true && (tab === "plan" || planVisited) ? h('div', { hidden: tab !== "plan" },
+            h(WorkPlanEditor, { key: work.workId + ':' + ownerEpoch, t, workId: work.workId, ownerEpoch, readWorks })) : null,
           tab === "readiness" ? work.generation ? h(GenerationReadiness, { value: work.readiness, t })
             : work.readiness?.state === "known" && work.readiness.checks ? h("dl", null,
             ["filled", "local", "verified"].map(key => {
@@ -3263,6 +4034,16 @@ function productionRecordFromEvent(event) {
                   t("evidenceScope") + ": " + (check.scope ?? t("unknown")), " · ",
                   t("evidenceId") + ": " + (check.evidenceId ?? t("unknown"))) : null));
             })) : reason(work.readiness) : null,
+          tab === 'progress' ? h(WorkTaskReport, { report: work.taskReport, sourceSessionId: work.sourceSessionId,
+            workId: work.workId, version: work.selectedVersion, ownerEpoch, readWorks, stopAttempts: sentTaskStops.current,
+            stopReady: work.sections?.progress === 'ready',
+            onReport: (report, binding) => setWork(current => current?.workId === work.workId && current.selectedVersion === work.selectedVersion
+              && current.taskReport?.task?.sessionId === report.task.sessionId && current.taskReport.task.taskId === report.task.taskId
+              && current.taskReport.stopBinding === binding && taskRunContinues(current.taskReport, report)
+              ? { ...current, taskReport: report } : current),
+            onRefresh: () => { setWork(current => current && ({ ...current,
+              ...(current.taskReport ? { taskReport: { ...current.taskReport, stopBinding: null } } : {}),
+              sections: { ...current.sections, progress: 'unknown' } })); setSectionRetry(value => value + 1); } }) : null,
           tab === "progress" ? work.generation
             ? h(GenerationWorkProgress, { key: work.workId + ':' + work.selectedVersion + ':' + ownerEpoch,
               initial: work.generation, workId: work.workId, version: work.selectedVersion, ownerEpoch, readWorks, actions: generationActions,
@@ -3630,6 +4411,38 @@ function productionRecordFromEvent(event) {
     // A concluded technical failure has no following model message. Project the
     // saved tool receipt at the turn tail without granting any recovery action.
     const TECHNICAL_FAILURE_KEY = "baishang-technical-failure";
+    // D7-VC (chat D, D7-4): the pre-task refusal card. Items come from chat B's huizuo-readiness.v1 (READINESS-CONTRACT),
+    // re-checked here; every failed item links to the page that fixes it; unverified items are never shown as passed.
+    const READINESS_PAGES = Object.freeze({ 'video-settings': '视频剪辑', characters: '短剧角色', 'video-card': '视频卡片', models: '模型与凭据', account: '账户与登录' });
+    const READINESS_ITEMS = Object.freeze({ model_reachable: '模型连通', materials_folder: '素材文件夹', role_persona: '角色人设', renderer: '本地渲染器',
+      fonts: '字幕与封面字体', role_avatar_voice: '角色形象与音色', ark_credential: '方舟凭据', catalog: '生成模型目录' });
+    function readinessRefusal(value) {
+      const line = (text, max) => typeof text === 'string' && text.length > 0 && text.length <= max && !/[\u0000-\u001f\u007f]/u.test(text);
+      if (!productionObject(value) || value.schema_version !== 'huizuo-readiness.v1' || !['edit', 'generation', 'unknown'].includes(value.pipeline)
+        || !Array.isArray(value.items) || value.items.length === 0 || value.items.length > 64) return null;
+      const items = [];
+      for (const item of value.items) {
+        if (!productionObject(item) || Object.keys(item).some(key => !['id', 'state', 'code', 'page', 'detail', 'subject'].includes(key)) || typeof item.id !== 'string' || !/^[a-z][a-z0-9_]{0,63}$/.test(item.id) || !['ready', 'blocked', 'unknown'].includes(item.state)
+          || typeof item.code !== 'string' || !/^[A-Z][A-Z0-9_]{0,99}$/.test(item.code) || !Object.hasOwn(READINESS_PAGES, item.page)) return null;
+        items.push({ id: item.id, state: item.state, code: item.code, page: item.page, detail: line(item.detail, 200) ? item.detail : '',
+          subject: line(item.subject, 64) ? item.subject : null });
+      }
+      // A refusal card needs at least one item that did not pass (blocked, or unverified when chat C's rule blocks on it).
+      return items.some(item => item.state !== 'ready') ? { pipeline: value.pipeline, items } : null;
+    }
+    function ReadinessRefusal({ value, name, openPage }) {
+      const { readiness } = value;
+      // The tool decides the title (produce_video = 剪辑, seedance_generate = 生成); the pipeline field is only a fallback.
+      const edit = name === 'produce_video' || name !== 'seedance_generate' && readiness.pipeline === 'edit';
+      return h('section', { className: 'bsdr-card', role: 'alert', 'aria-label': '就绪检查未通过' },
+        h('h3', null, edit ? '剪辑就绪检查未通过' : '生成就绪检查未通过'),
+        h('p', null, '就绪检查有未通过或未核验的项目。请先核对原任务的执行状态和费用；已有请求或结果未知时，只查询原操作，按原入口的当前状态继续。'),
+        h('ul', null, readiness.items.filter(item => item.state !== 'ready').map((item, index) => h('li', { key: item.id + ':' + index, 'data-state': item.state },
+          h('strong', null, (READINESS_ITEMS[item.id] ?? '其他检查项') + (item.subject ? ' · ' + item.subject : '')),
+          '：' + (item.state === 'blocked' ? '未通过' : '未核验') + (item.detail ? ' · ' + item.detail : '') + '（CODE：' + item.code + '）',
+          item.state === 'blocked' && typeof openPage === 'function'
+            ? h('button', { type: 'button', onClick: () => openPage(item.page) }, '去修复：' + READINESS_PAGES[item.page]) : null))));
+    }
     Object.assign(zh,{technicalEditFailed:"剪辑未完成",technicalGenerationFailed:"生成未完成",
       technicalProviderRejected:"供应商拒绝了本次请求，具体原因尚未确认。",
       technicalRenderTimeout:"本次剪辑处理超时，未完成交付。",
@@ -3658,6 +4471,21 @@ function productionRecordFromEvent(event) {
           typeof content[0].text!=="string"||content[0].text.length>200_000) return null;
       let value;try{value=JSON.parse(content[0].text);}catch{return null;}
       const code=value?.error?.code;
+      if (['NEEDS_INPUT','NEEDS_ATTENTION'].includes(value?.status)
+        && ['INVALID_REQUEST','COVER_TARGET_REQUIRED','COVER_TITLE_REQUIRED','SUBTITLE_FIXES_TITLE_UNSUPPORTED','SUBTITLE_FIXES_COVER_UNSUPPORTED'].includes(code)) {
+        const diagnostic = VideoErrorPresentation.videoErrorText({ ...value.error,
+          operationId: value.error.operationId ?? value.operationId });
+        return {seq:event.seq,turn:data.turn,callId:message.source.callId,code,provider:null,diagnostic};
+      }
+      // D7-VC (chat D, D7-4, SR-08): chat C's pre-task refusal; nothing was started. Two shapes are read:
+      // C-11's (readiness {status:'BLOCKED', source, blocked:[items]}, error.code = the first item's code) and the
+      // proposed READINESS_BLOCKED + full huizuo-readiness.v1 (CONTRACT-NOTE-D-SNAPSHOT-CONTRACT §5).
+      if(value?.status==="NEEDS_ATTENTION"&&productionObject(value.readiness)&&(code==="READINESS_BLOCKED"||value.readiness.status==="BLOCKED")){
+        const readiness=value.readiness.status==="BLOCKED"?readinessRefusal({schema_version:'huizuo-readiness.v1',pipeline:'unknown',
+          items:Array.isArray(value.readiness.blocked)?value.readiness.blocked.map(item=>productionObject(item)?{...item,state:'blocked'}:item):null})
+          :value.error?.retryable===false?readinessRefusal(value.readiness):null;
+        return readiness?{seq:event.seq,turn:data.turn,callId:message.source.callId,code:"READINESS_BLOCKED",provider:null,readiness}:null;
+      }
       if(value?.status!=="NEEDS_ATTENTION"||value.error?.retryable!==false||
           !(["CREATE_REJECTED","RENDER_TIMEOUT","ASR_TIMESTAMPS_INVALID"].includes(code)||code==="GENERATION_PLAN_NOT_READY"&&
             Array.isArray(value.diagnostics?.reasons)&&value.diagnostics.reasons.some(reason=>["VIDEO_SPEC_UNSUPPORTED","MODEL_UNSUPPORTED","DURATION_UNSUPPORTED"].includes(reason))))return null;
@@ -3707,9 +4535,9 @@ function productionRecordFromEvent(event) {
         ?tail.seq:props.seq;
       const visible=failures.filter(f=>f.turn===props.turn.turn&&f.seq<=endSeq);
       if(!visible.length)return null;
-      return h(React.Fragment,null,visible.map(f=>h("section",{key:f.callId,className:"bsdr-card",role:"status"},
-        h("h3",null,t(f.name==="produce_video"?"technicalEditFailed":"technicalGenerationFailed")),
-        h("p",null,t(f.code==="CREATE_REJECTED"?"technicalProviderRejected":
+      return h(React.Fragment,null,visible.map(f=>f.code==="READINESS_BLOCKED"?h(ReadinessRefusal,{key:f.callId,value:f,name:f.name,openPage:props.openPage}):h("section",{key:f.callId,className:"bsdr-card",role:"status"},
+        h("h3",null,f.diagnostic ? "制作请求需要核对" : t(f.name==="produce_video"?"technicalEditFailed":"technicalGenerationFailed")),
+        h("p",null,f.diagnostic ?? t(f.code==="CREATE_REJECTED"?"technicalProviderRejected":
           f.code==="RENDER_TIMEOUT"?"technicalRenderTimeout":f.code==="ASR_TIMESTAMPS_INVALID"?"technicalAsrInvalid":"technicalSpecRejected")),
         f.provider?h("p",null,f.provider.code+" · "+f.provider.field+" · HTTP "+f.provider.httpStatus):null,
         h("p",null,t("technicalPreserved")),
@@ -3795,7 +4623,7 @@ function productionRecordFromEvent(event) {
         };
         let operationId, pendingKey;
         if (["repair", "reviseSubtitle"].includes(request.action)) {
-          const detail = await send({ action: "detail", workId: request.workId, version: request.version });
+          const detail = await send({ action: "detail", projection: 'basic', workId: request.workId, version: request.version });
           const work = detail.work, operations = work?.identities?.workOperations;
           if (detail.action !== "detail" || work?.workId !== request.workId || work.selectedVersion !== request.version ||
             !Array.isArray(operations)) throw new Error("OPERATION_HISTORY_UNAVAILABLE");
@@ -3863,9 +4691,11 @@ function productionRecordFromEvent(event) {
         if(!shared)return job.promise;
         job.users++; const current=job;
         console.info('[HUIZUO_VIDEO_UI]',JSON.stringify({schemaVersion:1,correlationId:current.traceId,event:'read-subscriber',subscribers:current.users}));
+        // History lists may read cold logs and revalidate retained rows; keep the existing
+        // slow feedback but allow the same bounded wait used by file reads.
         // A timeout belongs to one subscriber. Other mounted consumers keep their shared
         // read; only the last subscriber aborts the actual Remote/Host request.
-        const wait=boundedRead(signal,ordinaryMetadata(request)?5000:undefined,
+        const wait=boundedRead(signal,request.action==='list'?120000:ordinaryMetadata(request)?5000:undefined,
           ()=>current.stage+'_TIMEOUT',ordinaryMetadata(request)?()=>onSlow?.(current.stage):undefined);
         return wait.run(current.promise).finally(()=>{
           if(--current.users===0&&!current.settled){current.controller.abort();if(sharedReads.get(key)===current)sharedReads.delete(key);}
@@ -4091,6 +4921,14 @@ function productionRecordFromEvent(event) {
       const openLegacy = target => productionText(target?.sessionId) && Number.isSafeInteger(target.turn) && target.turn >= 0
         && Number.isSafeInteger(target.closingSeq) && target.closingSeq >= 0 && Number.isSafeInteger(target.recordSeq) && target.recordSeq >= 0
         && (target.taskId === null || productionText(target.taskId)) ? openSelection({ kind: 'legacy', ...target }) : false;
+      // D7-VC (D7-2, D7-4): settings pages and the readiness panel open the 视频卡片 by section id 'video-card'
+      // (optionally one work). Navigation only; nothing is read or changed until the card itself reads.
+      ctx.effect(() => ctx.on?.('settings/open-section', (id, target, onAccepted) => {
+        if (id !== 'video-card' || !ctx.uiWorkspace.directoryAccess.getSnapshot().allowed) return;
+        if (!ctx.layout.selectPanel('video-cards')) return;
+        if (productionText(target?.workId)) openList(target.workId, validWorkVersion(target?.version) ? target.version : undefined);
+        onAccepted?.();
+      }), 'video card section navigation');
       let leaving = false;
       const registerLeaveGuard = (guard, mainOnly = false) => {
         const owner = ctx.uiWorkspace.directoryAccess.getSnapshot();
@@ -4147,7 +4985,29 @@ function productionRecordFromEvent(event) {
         ctx.uiWorkspace.openSession(latest.sourceConversation.sessionId, navigation);
         return latest;
       };
-      const injected = () => ({ readWorks, readSourceConversation, returnSource, prepareWorkMusic, generationActions, readPreparations, callPreparation, openList, openLegacy, registerLeaveGuard, beginNavigation,
+      // Service lifetime survives list pagination/filtering and row remounts.
+      // Pending IDs remain scoped to the exact account, Host owner epoch and target.
+      const playbackOperations=new Map();
+      const playWork=async({workId,version,status=false,newPlayback=false},signal)=>{
+        const before=ctx.uiWorkspace.directoryAccess.getSnapshot(),epoch=serviceEpoch;
+        signal=AbortSignal.any([signal,worksLifetime.signal].filter(Boolean));
+        const current=()=>{const next=ctx.uiWorkspace.directoryAccess.getSnapshot();signal.throwIfAborted();
+          if(disposed||epoch!==serviceEpoch||!before.allowed||!next.allowed||next.ownerKey!==before.ownerKey||next.generation!==before.generation)throw new Error('当前账号无权打开该视频');};
+        const identity=await readHostIdentity({action:'readIdentity'},signal,current);current();
+        const key=JSON.stringify([before.ownerKey,identity.value.ownerEpoch,workId,version]);
+        const previous=playbackOperations.get(key);
+        if(newPlayback&&previous&&!['PLAYING','OPENED_NOT_PLAYING','NOT_OPEN'].includes(previous.state))
+          throw new Error('请先核对原播放操作');
+        const receipt=previous&&!newPlayback?previous:{operationId:crypto.randomUUID(),state:'UNKNOWN'};
+        playbackOperations.set(key,receipt);receipt.state='UNKNOWN';
+        const operationId=receipt.operationId,action=status||previous&&!newPlayback?'play-status':'play';
+        const response=await requestAction({action,ownerEpoch:identity.value.ownerEpoch,workId,version,operationId},signal);current();
+        const value=response.result;
+        if(response.action!==action||value?.workId!==workId||value.version!==version||value.operationId!==operationId||!Object.hasOwn(PLAYBACK_TEXT,value.state))throw new Error('打开结果待确认');
+        receipt.state=value.state;
+        return value;
+      };
+      const injected = () => ({ readWorks, playWork, readSourceConversation, returnSource, prepareWorkMusic, generationActions, readPreparations, callPreparation, openList, openLegacy, registerLeaveGuard, beginNavigation,
         retainLegacy: (sessionId, signal) => ctx.sessions.retain(sessionId, { source: 'videoCard', signal }),
         returnWorkspace: () => ctx.layout.selectPanel(null),
         hooks: { memberAccess: ctx.uiWorkspace.directoryAccess } });
@@ -4189,11 +5049,13 @@ function productionRecordFromEvent(event) {
       }, PublishConfirmCardSlot));
       ctx.slots.inject("conversation.chat.turnTail",()=>ctx.slots.register({
         name:"conversation.chat.turnTail",id:"@baishang-ai/dsh-delivery-results/technical-failure",order:-105,locale:NS,
+        // D7-VC (D7-4): a refusal item opens the page that fixes it (navigation only).
+        inject:()=>({openPage:page=>{if(Object.hasOwn(READINESS_PAGES,page))ctx.emit?.('settings/open-section',page);}}),
       },TechnicalFailureSlot));
     }
 
     exports.apply = apply;
-    exports.technicalFailureUi = Object.freeze({Slot:TechnicalFailureSlot});
+    exports.technicalFailureUi = Object.freeze({Slot:TechnicalFailureSlot,technicalFailureFromEvent,readinessRefusal,ReadinessRefusal});
     exports.generationUiContracts = Object.freeze({ formatMicroCny, generationQuoteView,
       acceptGenerationStatus, generationUsageView, GenerationCostCard, GenerationReadiness, GenerationWorkProgress });
     exports.publishConfirmationFromEvent = publishConfirmationFromEvent;
@@ -4219,8 +5081,8 @@ function productionRecordFromEvent(event) {
     exports.reconcileDelivery = reconcileDelivery;
     exports.selectDelivery = selectDelivery;
     // D1-VC (chat D): read-only view contracts for unit tests; no new behaviour.
-    exports.workCardContracts = Object.freeze({ versionTagText, publicationStatusText, deliveryStateText, verifyWorkFiles,
-      deliveryFileActions, deliveryStatusText, deliveryRejectionText, deliveryFileResults, deliveryRejectedFileText, publishCopyHintKey, boundedRead, assetsOnlyVersion, editingFailureText, actionErrorText, technicalQcFindings, technicalQcWarningText, commitUnknownVersion, EDIT_COLOR_REFUSAL_CODES, EDIT_AUDIO_MISSING_CODES, WorkVersionTags, WorkSummary, WorkThumbnail, WorkCard, WorkCardSummary, VideoCardsLibrary, dictionaries: Object.freeze({ zh, en }) });
+    exports.workCardContracts = Object.freeze({ WorkVideoPreview, OriginalRecoveryPanel, PostprocessLine, postprocessView, postprocessText, deliveredSourceRecord, recordText, workPlanView, versionTagText, publicationStatusText, deliveryStateText, verifyWorkFiles,
+      deliveryFileActions, deliveryStatusText, deliveryRejectionText, deliveryFileResults, deliveryRejectedFileText, publishCopyHintKey, boundedRead, assetsOnlyVersion, editingFailureText, actionErrorText, technicalQcFindings, technicalQcWarningText, commitUnknownVersion, EDIT_COLOR_REFUSAL_CODES, EDIT_AUDIO_MISSING_CODES, WorkVersionTags, WorkSummary, WorkThumbnail, CoverPlayback, WorkCard, WorkCardSummary, VideoCardsLibrary, dictionaries: Object.freeze({ zh, en }) });
     return module.exports;
   }
 });

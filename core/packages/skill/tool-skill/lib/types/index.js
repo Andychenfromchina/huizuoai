@@ -5,20 +5,36 @@
  */
 import { createHash } from 'node:crypto';
 import z from '@deepseek-ai/schemastery';
+import { z as zod } from 'zod';
 import { defineTool } from '@deepseek-ai/dsh-tools';
 import { createUserMessage } from '@deepseek-ai/dsh-llm';
 import { SessionSeq } from '@deepseek-ai/dsh-session';
-import { escapeText, isModelInvocable, isSkillName, isUserInvocable, renderSkillContent, } from '@deepseek-ai/dsh-skill';
+import { escapeText, isModelInvocable, isSkillName, isSkillRevision, isUserInvocable, renderSkillContent, } from '@deepseek-ai/dsh-skill';
 export const name = 'tool-skill';
-export const inject = ['agents', 'tools', 'skills'];
+export const inject = ['agents', 'tools', 'skills', 'sessionProjections'];
 const DEFAULT_CATALOG_DESCRIPTION_MAX_LENGTH = 500;
 /** Durable entry list mirroring the rendered catalog lines, for non-model consumers. */
 function catalogSourceEntries(skills, descriptionMaxLength) {
     return skills.map(skill => ({
         name: skill.name,
         description: catalogDescription(skill.description, descriptionMaxLength),
+        ...skill.revision === undefined ? {} : {
+            revision: skill.revision,
+            provider: skill.provider,
+            source: skill.source,
+            ...skill.path === undefined ? {} : { path: skill.path },
+        },
     }));
 }
+/** Minimal resume state; message bodies remain owned by the Session surface. */
+const skillSnapshotStateSchema = zod.object({
+    latest: zod.record(zod.string(), zod.object({
+        seq: zod.number().int().nonnegative(),
+        source: zod.custom(invocationSource),
+    })),
+    messageSeqs: zod.record(zod.string(), zod.number().int().nonnegative()),
+    catalogPublished: zod.boolean(),
+});
 /** Validate and default the model-facing skill catalog configuration. */
 export const Config = z.object({
     catalogDescriptionMaxLength: z.number().default(DEFAULT_CATALOG_DESCRIPTION_MAX_LENGTH),
@@ -32,6 +48,33 @@ export const Config = z.object({
 export function apply(ctx, config = {}) {
     const catalogDescriptionMaxLength = config.catalogDescriptionMaxLength ?? DEFAULT_CATALOG_DESCRIPTION_MAX_LENGTH;
     assertPositiveInteger('catalogDescriptionMaxLength', catalogDescriptionMaxLength, 3);
+    ctx.sessionProjections.register({
+        key: 'skillSnapshots', stateVersion: 1, stateSchema: skillSnapshotStateSchema,
+        init: () => ({ latest: {}, messageSeqs: {}, catalogPublished: false }),
+        apply: (state, event) => {
+            if (event.type !== 'user/message')
+                return state;
+            const source = event.data.source;
+            const catalog = source.kind === 'skill-catalog' && readCatalogEntries(source) !== undefined;
+            const invocation = invocationSource(source);
+            if (!catalog && !invocation)
+                return state;
+            return {
+                latest: invocation ? { ...state.latest, [source.name]: { seq: event.seq, source } } : state.latest,
+                messageSeqs: { ...state.messageSeqs, [event.data.id]: event.seq },
+                catalogPublished: state.catalogPublished || catalog,
+            };
+        },
+    });
+    // Only admission bookkeeping: loaded identities and recovery live in the Session log.
+    const pending = new WeakMap();
+    ctx.on('agent/pre-step', async ({ agent, turn, step }, next) => {
+        const decision = await next();
+        pending.delete(agent);
+        if (decision.kind === 'enter')
+            pending.set(agent, { turn, step, messages: decision.messages.filter(message => message.source.kind === 'skill-catalog' || invocationSource(message.source)) });
+        return decision;
+    });
     const skillTool = defineTool({
         name: 'skill',
         description: 'Load the full instructions for a skill. Call it before acting on a task that names or clearly matches a skill in the session skill catalog.',
@@ -74,9 +117,24 @@ export function apply(ctx, config = {}) {
                         ],
                     },
                     content: { type: 'string', required: true },
+                    revision: {
+                        type: 'object',
+                        additionalProperties: false,
+                        properties: {
+                            bodySha256: { type: 'string', required: true },
+                            referenceSetSha256: { type: 'string', required: true },
+                            buildId: { type: 'string', required: true },
+                            interfaceVersion: { type: 'string', required: true },
+                        },
+                    },
                 },
             },
-            render: (_args, value) => [{ type: 'text', text: renderSkillContent(value) }],
+            render: (_args, value) => [{
+                    type: 'text',
+                    text: value.revision === undefined
+                        ? renderSkillContent(value)
+                        : `Loaded product skill "${value.name}" (${revisionLabel(value.revision)}). Its instructions follow in a separate skill snapshot; this result records the load, not a new authorization.`,
+                }],
         },
         async execute(args, exec) {
             if (!isSkillName(args.name)) {
@@ -99,8 +157,11 @@ export function apply(ctx, config = {}) {
             if (!isModelInvocable(skill)) {
                 throw new Error(`skill "${args.name}" is not available for model invocation`);
             }
+            if (skill.revision !== undefined)
+                exec.deferContext(skillContext(skill, 'tool'));
             return {
                 name: skill.name,
+                ...skill.revision === undefined ? {} : { revision: skill.revision },
                 provider: skill.provider,
                 ...skill.resourceBase !== undefined ? {
                     resourceBase: { ...skill.resourceBase },
@@ -146,15 +207,41 @@ export function apply(ctx, config = {}) {
             // actually injected.
             if (skill === undefined || !isUserInvocable(skill))
                 continue;
-            const source = { kind: 'skill-invocation', name, form: 'instructions' };
-            injections.push(createUserMessage({
-                content: [{ type: 'text', text: renderSkillContent(skill) }],
-                source,
-            }));
+            injections.push(skillContext(skill, 'user'));
         }
         if (injections.length === 0)
             return decision;
         return { ...decision, messages: [...decision.messages, ...injections] };
+    });
+    // Retries after request-error/compaction do not run pre-step again. Reconcile
+    // only logged product knowledge here; never mutate the accepted user batch.
+    ctx.on('agent/request', async ({ agent, turn, step, signal }, next) => {
+        const request = await next();
+        signal.throwIfAborted();
+        const admitted = pending.get(agent);
+        if (admitted !== undefined && (admitted.turn !== turn || admitted.step !== step))
+            pending.delete(agent);
+        const state = ctx.sessionProjections.stateOf(agent.session, 'skillSnapshots');
+        const uncommitted = admitted?.turn === turn && admitted.step === step
+            ? admitted.messages.filter(message => state.messageSeqs[message.id] === undefined) : [];
+        if (uncommitted.length === 0)
+            pending.delete(agent);
+        await reconcileSkills(ctx, agent, signal, uncommitted, ctx.tools.get(skillTool.name, agent) === skillTool);
+        // An initial catalog is admitted by pre-step, never before system node 0.
+        const history = catalogHistory(ctx, agent);
+        if (history.published && catalogMessage(uncommitted) === undefined) {
+            const snapshot = ctx.tools.get(skillTool.name, agent) === skillTool
+                ? await ctx.skills.snapshot({ cwd: agent.session.header.cwd, signal, scope: agent })
+                : { skills: [], complete: true };
+            signal.throwIfAborted();
+            if (snapshot.complete) {
+                const entries = catalogSourceEntries(snapshot.skills.filter(isModelInvocable), catalogDescriptionMaxLength);
+                if (history.visibleDigest !== digestCatalogEntries(entries)) {
+                    agent.session.append('user/message', renderCatalogUpdate(entries), { surfaceOp: 'append' });
+                }
+            }
+        }
+        return request;
     });
     // Register after the tool so reverse teardown removes guidance first. Exact definition
     // identity prevents a scoped shadow merely named `skill` from inheriting this catalog.
@@ -178,7 +265,7 @@ export function apply(ctx, config = {}) {
         const skills = snapshot.skills.filter(isModelInvocable);
         const entries = catalogSourceEntries(skills, catalogDescriptionMaxLength);
         const digest = digestCatalogEntries(entries);
-        const history = catalogHistory(agent);
+        const history = catalogHistory(ctx, agent);
         const existing = catalogMessage(decision.messages);
         if (history.visibleDigest === digest) {
             return existing === undefined
@@ -202,6 +289,107 @@ export function apply(ctx, config = {}) {
                 : decision.messages.map(message => message.id === existing.message.id ? catalog : message),
         };
     });
+}
+function isSkillSource(value) {
+    return typeof value === 'string' && value.length > 0;
+}
+/** Shape checks accept old records; only a current provider can attest revision. */
+function invocationSource(source) {
+    if (typeof source !== 'object' || source === null)
+        return false;
+    const value = source;
+    if (value.kind !== 'skill-invocation' || value.form !== 'instructions' || typeof value.name !== 'string' || !isSkillName(value.name))
+        return false;
+    if (value.snapshot === undefined)
+        return true;
+    if (typeof value.snapshot !== 'object' || value.snapshot === null)
+        return false;
+    const snapshot = value.snapshot;
+    return isSkillRevision(snapshot.revision) && typeof snapshot.provider === 'string' && isSkillSource(snapshot.source)
+        && (snapshot.path === undefined || typeof snapshot.path === 'string')
+        && (snapshot.trigger === 'user' || snapshot.trigger === 'tool');
+}
+function revisionLabel(revision) {
+    return `body ${revision.bodySha256}, refs ${revision.referenceSetSha256}, build ${revision.buildId}, interface ${revision.interfaceVersion}`;
+}
+function skillContext(skill, trigger) {
+    const source = {
+        kind: 'skill-invocation', name: skill.name, form: 'instructions',
+        ...skill.revision === undefined ? {} : { snapshot: {
+                revision: skill.revision, provider: skill.provider, source: skill.source, trigger,
+                ...skill.path === undefined ? {} : { path: skill.path },
+                ...skill.resourceBase === undefined ? {} : { resourceBase: skill.resourceBase },
+            } },
+    };
+    const text = skill.revision === undefined ? renderSkillContent(skill) : [
+        `Current product skill snapshot (${revisionLabel(skill.revision)}). Earlier tool results and summaries are historical context, not the current skill contract. This snapshot grants no task authorization.`,
+        renderSkillContent(skill),
+    ].join('\n');
+    return createUserMessage({ content: [{ type: 'text', text }], source });
+}
+function retiredContext(message, available) {
+    return createUserMessage({
+        content: [{ type: 'text', text: available
+                    ? 'Historical product skill snapshot; use the current skill snapshot. Original messages and authorization remain in the session history.'
+                    : 'Historical product skill snapshot; no trusted current product skill is available in this agent scope. This historical body is not an active skill contract. Original messages and authorization remain in the session history.' }],
+        source: message.source,
+    });
+}
+function sameContext(left, right) {
+    return JSON.stringify([left.source, left.content]) === JSON.stringify([right.source, right.content]);
+}
+async function reconcileSkills(ctx, agent, signal, uncommitted, toolVisible) {
+    const state = ctx.sessionProjections.stateOf(agent.session, 'skillSnapshots');
+    const groups = new Map(Object.entries(state.latest).map(([name, latest]) => [name, { latest, visible: [] }]));
+    for (const message of agent.session.deriveMessages()) {
+        if (message.role !== 'user' || !invocationSource(message.source))
+            continue;
+        const group = groups.get(message.source.name);
+        const seq = state.messageSeqs[message.id];
+        if (group !== undefined && seq !== undefined)
+            group.visible.push({ seq: SessionSeq(seq), data: message });
+    }
+    const incoming = uncommitted.filter(message => invocationSource(message.source));
+    const names = new Set([...groups.keys(), ...incoming.map(message => message.source.name)]);
+    const replacements = [];
+    const additions = [];
+    for (const name of names) {
+        const group = groups.get(name);
+        const pending = incoming.findLast(message => message.source.name === name);
+        const source = (pending?.source ?? group?.latest.source);
+        const skill = await ctx.skills.get(name, { cwd: agent.session.header.cwd, signal, scope: agent });
+        signal.throwIfAborted();
+        const available = skill?.revision !== undefined && (source.snapshot?.trigger === 'tool'
+            ? toolVisible && isModelInvocable(skill) : isUserInvocable(skill));
+        const current = available ? skillContext(skill, source.snapshot?.trigger ?? 'user') : undefined;
+        // The loop owns an immutable, not-yet-logged batch. A revision race must
+        // stop admission instead of silently sending an obsolete pending body.
+        if (pending !== undefined && pending.source.snapshot !== undefined
+            && (current === undefined || !sameContext(pending, current))) {
+            throw new Error(`product skill "${name}" changed after step admission; start a new step to reload its current snapshot`);
+        }
+        if (group === undefined)
+            continue;
+        // Old sources carry no origin attestation: preserve them even when a
+        // current trusted baseline can be added. Never delete unknown mixed text.
+        const proven = group.visible.filter(event => event.data.source.snapshot !== undefined);
+        const anchor = pending === undefined ? proven.at(-1) : undefined;
+        for (const event of proven) {
+            const message = event === anchor && current !== undefined ? current : retiredContext(event.data, current !== undefined);
+            if (!sameContext(event.data, message))
+                replacements.push({ event, message });
+        }
+        if (current !== undefined && pending === undefined && anchor === undefined) {
+            additions.push({ message: current, source: SessionSeq(group.latest.seq) });
+        }
+    }
+    signal.throwIfAborted();
+    for (const { event, message } of replacements)
+        agent.session.append('user/message', message, {
+            surfaceOp: { op: 'replace', startSeq: event.seq, endSeq: event.seq }, sourceEventSeqs: [event.seq],
+        });
+    for (const { message, source } of additions)
+        agent.session.append('user/message', message, { surfaceOp: 'append', sourceEventSeqs: [source] });
 }
 function renderCatalogMessage(entries) {
     return createUserMessage({
@@ -267,7 +455,7 @@ function renderCatalogUpdate(entries) {
  * no escapable character.
  */
 function renderCatalogEntries(entries) {
-    return entries.map(entry => `- \`${entry.name}\`: ${escapeText(entry.description)}`);
+    return entries.map(entry => `- \`${entry.name}\`: ${escapeText(entry.description)}${entry.revision === undefined ? '' : ` [${escapeText(revisionLabel(entry.revision))}]`}`);
 }
 /**
  * Catalog identity over the durable entry list rather than the rendered prose.
@@ -277,7 +465,7 @@ function renderCatalogEntries(entries) {
 function digestCatalogEntries(entries) {
     // JSON per entry rather than a separator character: every separator is itself
     // a legal description character, so only quoting makes the boundary exact.
-    const canonical = entries.map(entry => JSON.stringify([entry.name, entry.description])).join('\n');
+    const canonical = entries.map(entry => JSON.stringify([entry.name, entry.description, ...(entry.revision === undefined ? [] : [entry.provider, entry.source, entry.path, entry.revision])])).join('\n');
     return createHash('sha256')
         .update(canonical)
         .digest('hex');
@@ -304,30 +492,29 @@ function readCatalogEntries(source) {
         const { name, description } = entry;
         if (typeof name !== 'string' || name === '' || typeof description !== 'string')
             return undefined;
-        readable.push({ name, description });
+        const identity = entry;
+        if (identity.revision !== undefined) {
+            if (!isSkillRevision(identity.revision) || typeof identity.provider !== 'string'
+                || !isSkillSource(identity.source) || (identity.path !== undefined && typeof identity.path !== 'string'))
+                return undefined;
+            readable.push({ name, description, revision: identity.revision, provider: identity.provider, source: identity.source,
+                ...identity.path === undefined ? {} : { path: identity.path } });
+        }
+        else
+            readable.push({ name, description });
     }
     return readable;
 }
-function catalogHistory(agent) {
-    const visible = new Set(agent.session.surface.nodes);
-    let published = false;
-    for (let index = agent.session.seq - 1; index >= 0; index -= 1) {
-        // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
-        const event = agent.session.eventAt(SessionSeq(index));
-        if (event === undefined) {
-            throw new Error(`skill catalog cannot read seq ${String(index)} below the current Session length`);
-        }
-        if (event.type !== 'user/message' || event.data.source.kind !== 'skill-catalog')
+function catalogHistory(ctx, agent) {
+    const state = ctx.sessionProjections.stateOf(agent.session, 'skillSnapshots');
+    for (const message of agent.session.deriveMessages().toReversed()) {
+        if (message.role !== 'user' || message.source.kind !== 'skill-catalog')
             continue;
-        const entries = readCatalogEntries(event.data.source);
-        if (entries === undefined)
-            continue;
-        const digest = digestCatalogEntries(entries);
-        published = true;
-        if (visible.has(event.seq))
-            return { visibleDigest: digest, published };
+        const entries = readCatalogEntries(message.source);
+        if (entries !== undefined)
+            return { visibleDigest: digestCatalogEntries(entries), published: state.catalogPublished };
     }
-    return { published };
+    return { published: state.catalogPublished };
 }
 function catalogMessage(messages) {
     for (const message of messages) {

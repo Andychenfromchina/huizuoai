@@ -1,3 +1,4 @@
+import { isAbsolute, resolve } from 'node:path';
 import { POLICY } from './ingest-contract.mjs';
 import { promises as fs, lstatSync, realpathSync, statfsSync } from 'node:fs';
 const fail = (code, disk) => { throw Object.assign(new Error(code), {code,stage:'HOST_DISK_PREFLIGHT',disk,...(code==='EDIT_DISK_SPACE_LOW'?diskDetails(disk):{})}); };
@@ -62,6 +63,64 @@ function grouped(rows) {
   if(result.some(v=>BigInt(v.freeBytes)<BigInt(v.requiredFreeBytes)))fail('EDIT_DISK_SPACE_LOW',result);
   return result;
 }
+// Same inward/outward frame alignment as render_editing.selected_ranges.
+// Quiet-span cuts can only shorten this bound; analysis scratch still covers
+// the complete source. No selection is inferred from a target duration.
+export function retainedMediaTimeline(input, seconds) {
+  if(!Number.isFinite(seconds)||seconds<=0)fail('EDIT_SOURCE_PROBE_FAILED');
+  const speed=input.editing?.speed??1;
+  if(!Number.isFinite(speed)||speed<.25||speed>4)fail('INVALID_STYLE');
+  const selection=input.editing?.selection,clip=input.clip;
+  const clock=input.snapshot?.ingest?.clock;
+  const rational=clock?.frameRate;
+  const probeRate=input.snapshot?.sourceInspection?.avgFrameRate?.split('/').map(Number);
+  const fps=rational?rational.numerator/rational.denominator:probeRate?.[0]/probeRate?.[1];
+  let first=clip?.startSeconds??0,last=clip?.endSeconds??seconds;
+  if(!Number.isFinite(first)||!Number.isFinite(last)||first<0||last>seconds+.001||last<=first)fail('EDIT_SOURCE_PROBE_FAILED');
+  last=Math.min(last,seconds);
+  if(!selection&&!clip)return {outputDurationUpperBoundSeconds:seconds/speed,speechRanges:[[0,seconds]]};
+  if(!Number.isFinite(fps)||fps<1||fps>120){
+    if(selection)fail('EDIT_SOURCE_PROBE_FAILED');
+    return {outputDurationUpperBoundSeconds:(last-first)/speed,speechRanges:[[first,last]]};
+  }
+  const count=clock?.frameCount??Math.ceil(seconds*fps-1e-8);
+  if(!Number.isSafeInteger(count)||count<1)fail('EDIT_SOURCE_PROBE_FAILED');
+  first=clip?Math.ceil(first*fps-1e-8):0;last=clip?Math.floor(last*fps+1e-8):count;
+  if(first>=last||last>count)fail('EDIT_EMPTY_OUTPUT');
+  let ranges=[[first,last]];
+  if(selection){
+    if(!['keep','remove','keep-words'].includes(selection.mode)||!Array.isArray(selection.ranges)
+      ||!selection.ranges.length||selection.ranges.length>10000)fail('INVALID_STYLE');
+    ranges=[];let end=first/fps;
+    for(const r of selection.ranges){
+      const {startSeconds:a,endSeconds:b}=r??{};
+      if(!Number.isFinite(a)||!Number.isFinite(b)||a<end||b<=a||b>last/fps)fail('INVALID_STYLE');
+      end=b;
+      const left=Math.max(first,selection.mode==='keep'?Math.ceil(a*fps-1e-8):Math.floor(a*fps+1e-8));
+      const right=Math.min(last,selection.mode==='keep'?Math.floor(b*fps+1e-8):Math.ceil(b*fps-1e-8));
+      if(left>=right)fail('EDIT_EMPTY_OUTPUT');
+      const prior=ranges.at(-1);
+      if(prior&&left<=prior[1])prior[1]=Math.max(prior[1],right);else ranges.push([left,right]);
+    }
+    if(selection.mode==='remove'){
+      const kept=[];let end=first;
+      for(const [a,b] of [...ranges,[last,last]]){if(a>end)kept.push([end,a]);end=b;}
+      ranges=kept;
+    }
+  }
+  if(!ranges.length)fail('EDIT_EMPTY_OUTPUT');
+  return {outputDurationUpperBoundSeconds:ranges.reduce((n,[a,b])=>n+b-a,0)/fps/speed,
+    speechRanges:selection?.mode==='keep-words'?selection.ranges.map(r=>[r.startSeconds,r.endSeconds]):ranges.map(([a,b])=>[a/fps,b/fps])};
+}
+export function subtitleCueUpperBound(input, words, seconds) {
+  if(!input.snapshot.targets.some(t=>t.kind==='subtitle'))return 0;
+  const ranges=retainedMediaTimeline(input,seconds).speechRanges;
+  return words.reduce((n,w)=>{
+    if(!Number.isFinite(w?.start)||!Number.isFinite(w?.end)||w.start<0||w.end<=w.start)fail('INVALID_TRANSCRIPT');
+    // Count crossing words conservatively; the worker still rejects cut words.
+    return n+Number(ranges.some(([a,b])=>w.start<b&&w.end>a));
+  },0);
+}
 export function estimateMediaDisk(input,{sourceKind,sourceSha256,width,height,durationSeconds,sourceBytes,transcriptBytes,cueUpperBound,sampleRate=48000,channels=2}) {
   assertEditingColorSupported(input);
   natural(sourceBytes);natural(transcriptBytes);natural(cueUpperBound);
@@ -70,15 +129,9 @@ export function estimateMediaDisk(input,{sourceKind,sourceSha256,width,height,du
   if(image)validateImageSource(width,height,sourceBytes);
   if(image ? seconds!==null||input.editing||input.clip||input.subtitleRevision||input.snapshot.targets.some(t=>t.kind!=='cover')
     : !Number.isFinite(seconds)||seconds<=0||seconds>POLICY.maxSourceDurationSeconds)fail('EDIT_SOURCE_PROBE_FAILED');
-  let outputSeconds=seconds;
-  if(!image&&input.clip) {
-    const {startSeconds,endSeconds}=input.clip;
-    if(!Number.isFinite(startSeconds)||!Number.isFinite(endSeconds)||startSeconds<0||endSeconds<=startSeconds||endSeconds>seconds+.001)fail('EDIT_SOURCE_PROBE_FAILED');
-    outputSeconds=Math.min(seconds,endSeconds)-startSeconds;
-  }
+  const outputSeconds=image?null:retainedMediaTimeline(input,seconds).outputDurationUpperBoundSeconds;
   const speed=input.editing?.speed??1;
   if(!Number.isFinite(speed)||speed<.25||speed>4)fail('INVALID_STYLE');
-  if(!image)outputSeconds/=speed;
   const bps=input.editing?.outputEncoding?.videoBitrateBps;
   if(bps!==undefined&&(!Number.isSafeInteger(bps)||bps<100000||bps>200000000))fail('INVALID_STYLE');
   const maxBytes=input.editing?.outputEncoding?.maxFileBytes;
@@ -138,12 +191,45 @@ export function estimateMediaDisk(input,{sourceKind,sourceSha256,width,height,du
     destinations:[{role:'original-read-only',path:input.source.path,estimatedBytes:0},
       {role:'retained-output',path:input.outputRoot,estimatedBytes:retained},{role:'scratch-parent-before-mkdir',path:input.outputRoot,estimatedBytes:scratch}]};
 }
+
+export const MEDIA_FREE_SPACE_TARGET_BYTES = 100_000_000_000;
+function destinationPath(value) {
+  if (typeof value !== 'string' || !isAbsolute(value) || resolve(value) !== value || value.includes('\0'))
+    fail('EDIT_DISK_SPACE_CHECK_FAILED');
+  return value;
+}
+/** The immutable upload store hardlinks its alias: one raw byte copy, no inferred render budget. */
+export function estimateMediaImport({sourceBytes,storagePath}) {
+  natural(sourceBytes);destinationPath(storagePath);
+  return {schemaVersion:1,scope:'UPLOAD_BYTES_ONLY',targetFreeBytes:MEDIA_FREE_SPACE_TARGET_BYTES,
+    nextStage:'INGEST_AND_RENDER_RECHECK',
+    destinations:[{role:'attachment-import',path:storagePath,estimatedBytes:sourceBytes}]};
+}
+/** Same normalization/faststart formula as render_ingest.py; never derive PCM from compressed bytes. */
+export function estimateIngestDisk({sourceBytes,durationSeconds,cacheParent,decodedAudioBytes}) {
+  natural(sourceBytes);destinationPath(cacheParent);
+  if(!Number.isFinite(durationSeconds)||durationSeconds<=0)fail('EDIT_SOURCE_PROBE_FAILED');
+  const measured=decodedAudioBytes!==undefined,pcm=measured?natural(decodedAudioBytes):POLICY.maxNativeDecodedAudioBytes;
+  if(pcm>POLICY.maxNativeDecodedAudioBytes)fail('EDIT_AUDIO_RESOURCE_LIMIT');
+  const nominal=natural(Math.ceil(durationSeconds*2_000_000));
+  const output=natural(2*nominal+Math.max(sourceBytes,pcm)+16*1024*1024);
+  return {schemaVersion:1,scope:'INGEST_NORMALIZATION_ONLY',targetFreeBytes:MEDIA_FREE_SPACE_TARGET_BYTES,
+    nextStage:'ASR_AND_RENDER_RECHECK',inputs:{sourceBytes,durationSeconds,decodedAudioBytes:pcm,
+      audioBasis:measured?'MEASURED':'INGEST_POLICY_MAXIMUM'},
+    destinations:[{role:'ingest-cache-before-mkdir',path:cacheParent,estimatedBytes:natural(2*output+pcm)}]};
+}
+export async function preflightMediaImport(input,{plans=[],check=()=>{}}={}) {
+  const plan=estimateMediaImport(input);
+  const receipt=await checkMediaDisk([...plans,plan],check);
+  return {...receipt,plan,targetFreeBytes:MEDIA_FREE_SPACE_TARGET_BYTES};
+}
+
 export async function checkMediaDisk(plans,check=()=>{}) {
   const rows=[];
   for(const plan of plans)for(const destination of plan.destinations) {
-    check(); const info=await diskIO(()=>fs.lstat(destination.path));check();
-    const actual=await diskIO(()=>fs.realpath(destination.path));check();
-    const space=await diskIO(()=>fs.statfs(destination.path,{bigint:true}));check();
+    await check(); const info=await diskIO(()=>fs.lstat(destination.path));await check();
+    const actual=await diskIO(()=>fs.realpath(destination.path));await check();
+    const space=await diskIO(()=>fs.statfs(destination.path,{bigint:true}));await check();
     rows.push({...checkedVolume(destination.path,info,actual,space),...destination});
   }
   return {schemaVersion:1,volumes:grouped(rows),identities:rows.map(({path,device,inode})=>({path,device,inode})),scope:'ACTUAL_FILESYSTEM_VOLUMES_SAME_HOST_IN_FLIGHT_ESTIMATES_NOT_CROSS_PROCESS_RESERVATION'};

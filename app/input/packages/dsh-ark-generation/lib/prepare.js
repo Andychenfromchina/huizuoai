@@ -81,7 +81,7 @@ export function compileGenerationSettings(input,{catalog}={}) {
     return {...b,...(ref.role===undefined?{}:{role:ref.role})};
   });
   return {generationDigest:canonicalDigest(g),providerBinding,characters,args:{
-    taskId:input.taskId,version:input.version,topic:input.topic??'',basePromptPath:input.basePromptPath,
+    taskId:input.taskId,version:input.version,topic:input.topic??'',...(input.cover===undefined?{}:{cover:structuredClone(input.cover)}),basePromptPath:input.basePromptPath,
     ...(input.dialoguePath===undefined?{}:{dialoguePath:input.dialoguePath}),providerConfigId:providerBinding.configId,
     characterNames:characters.map(c=>c.character_name),settings,references,presentation:resolvePresentation(g.presentation)}};
 }
@@ -274,7 +274,7 @@ export function createGenerationPreparer({workspaceRoot,runs,selectProvider,read
       if(references.some(r=>r.kind==='video'))settings.input_video_ms=references.filter(r=>r.kind==='video').reduce((n,r)=>n+(r.durationSeconds??0)*1000,0);
       const lockedBytes=jsonBytes(dialogue);
       const job={schema_version:JOB_V7,job_id:args.taskId,version:args.version,topic:args.topic??'',provider:'volcengine-ark',provider_binding:provider,
-        characters,settings,presentation,references,prompt:{path:'prompt.txt',sha256:hash(prompt)},locked_dialogue:{path:'locked-dialogue.v2.json',sha256:hash(lockedBytes)},output_dir:rel(freezeDir,output)};
+        characters,settings,presentation,...(args.cover===undefined?{}:{cover:structuredClone(args.cover)}),references,prompt:{path:'prompt.txt',sha256:hash(prompt)},locked_dialogue:{path:'locked-dialogue.v2.json',sha256:hash(lockedBytes)},output_dir:rel(freezeDir,output)};
       job.preparation={schema_version:'ark-preparation.v2',job_id:job.job_id,job_version:job.version,owner_id:owner.ownerId,
         input_sha256:canonicalDigest(preparationInputV7(job)),spec_sha256:canonicalDigest(settings),characters_sha256:canonicalDigest(characters),provider_sha256:canonicalDigest(provider),created_at:new Date(now()).toISOString()};
       job.cost=quoteSeedance(catalog,settings,{preparationSha256:canonicalDigest(job.preparation),now:now()});

@@ -52,6 +52,8 @@ function validRenderBinding(render, record) {
     (a.kind!=='preview' || (productionSha(a.parentSha256) &&
       (['before-editing','before-editing-video'].includes(a.role) ? productionSha(render.source_sha256)&&a.parentSha256===render.source_sha256 :
        ['after-editing','after-editing-video'].includes(a.role) ? render.artifacts.some(p=>(p.kind==='master'&&p.role==='edited-master'||isSingleFinalArtifact(p))&&p.sha256===a.parentSha256) :
+       a.role==='clean-cover-frame' ? productionSha(render.source_sha256)&&a.parentSha256===render.source_sha256&&/\.png$/iu.test(a.path)&&
+         render.artifacts.some(isSingleFinalArtifact)&&render.artifacts.some(p=>p.kind==='cover') :
        render.artifacts.some(p=>['video','cover'].includes(p.kind)&&p.sha256===a.parentSha256)))) &&
     (a.kind!=='video'||a.role!=='final-video'||isSingleFinalArtifact(a)||render.artifacts.some(p=>p.kind==='master'&&p.role==='edited-master'&&p.sha256===a.parentSha256)));
 }

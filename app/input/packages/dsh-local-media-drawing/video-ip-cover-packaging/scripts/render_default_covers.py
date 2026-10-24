@@ -201,41 +201,9 @@ def render_default_covers(frame, title, subtitle, out_dir, v_crop=None, h_crop=N
     return receipt
 
 
-def render_configured_cover(frame, title, subtitle, out_dir, settings, fonts, target=None, snapshot=None):
-    """One validated target, one new directory; no preferences or member state read."""
+def configured_renderer(title, subtitle, settings, fonts):
+    """Shared exact-byte fonts and renderer for both preflight and final layout."""
     from font_resources import verified_font
-    from render_subtitle_png import snapshot_binding
-
-    if not isinstance(target, dict) or target.get("kind") != "cover":
-        raise ValueError("RENDER_TARGET_SNAPSHOT_MISMATCH")
-    binding = snapshot_binding(snapshot, target, settings, fonts)
-
-    destination = Path(out_dir).absolute()
-    if os.path.lexists(destination):
-        raise ValueError("OUTPUT_ALREADY_EXISTS")
-    if destination.parent.resolve(strict=True) != destination.parent:
-        raise ValueError("OUTPUT_PARENT_ALIAS")
-    if not destination.parent.is_dir():
-        raise ValueError("OUTPUT_PARENT_MISSING")
-    source_path = Path(frame).absolute()
-    if source_path.resolve(strict=True) != source_path:
-        raise ValueError("SOURCE_PATH_ALIAS")
-    descriptor = os.open(source_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    with os.fdopen(descriptor, "rb") as source_file:
-        source_stat = os.fstat(source_file.fileno())
-        if not stat.S_ISREG(source_stat.st_mode) or source_stat.st_nlink != 1:
-            raise ValueError("SOURCE_NOT_REGULAR")
-        if source_stat.st_size > 128 * 1024 * 1024:
-            raise ValueError("SOURCE_RESOURCE_LIMIT")
-        source_bytes = source_file.read(128 * 1024 * 1024 + 1)
-        if len(source_bytes) > 128 * 1024 * 1024:
-            raise ValueError("SOURCE_RESOURCE_LIMIT")
-    with Image.open(io.BytesIO(source_bytes)) as source:
-        if source.width * source.height > 67108864:
-            raise ValueError("SOURCE_DECODED_RESOURCE_LIMIT")
-        source.load()
-        source_size = source.size
-
     profile = json.loads(PROFILE_PATH.read_bytes())
     renderer_bytes = checked_bytes(profile["renderer"], "RENDERER")
     renderer = types.ModuleType("bound_configured_cover_renderer")
@@ -266,11 +234,65 @@ def render_configured_cover(frame, title, subtitle, out_dir, settings, fonts, ta
         return base_fonts[role].font_variant(size=size)
 
     renderer.load_font = selected_font
+    return renderer, references, renderer_bytes
+
+
+def preflight_configured_cover(title, subtitle, settings, fonts, target, snapshot, mode="final"):
+    from render_subtitle_png import snapshot_binding
+    if mode not in ("preview", "final"):
+        raise ValueError("INVALID_RENDER_MODE")
+    binding = snapshot_binding(snapshot, target, settings, fonts)
+    renderer, _, _ = configured_renderer(title, subtitle, settings, fonts)
+    width, height = settings["canvas"]["width"], settings["canvas"]["height"]
+    layouts = renderer.measure_configured(title, subtitle, width, height, settings, require_quality=mode == "final")
+    return {"binding": binding, "canvas": settings["canvas"],
+            "text": [record for layout, _ in layouts for record in layout["records"]],
+            "warnings": [warning for layout, _ in layouts for warning in layout["warnings"]]}
+
+
+def render_configured_cover(frame, title, subtitle, out_dir, settings, fonts, target=None, snapshot=None, mode="final"):
+    """One validated target, one new directory; no preferences or member state read."""
+    from render_subtitle_png import snapshot_binding
+
+    if mode not in ("preview", "final"):
+        raise ValueError("INVALID_RENDER_MODE")
+    if not isinstance(target, dict) or target.get("kind") != "cover":
+        raise ValueError("RENDER_TARGET_SNAPSHOT_MISMATCH")
+    binding = snapshot_binding(snapshot, target, settings, fonts)
+
+    destination = Path(out_dir).absolute()
+    if os.path.lexists(destination):
+        raise ValueError("OUTPUT_ALREADY_EXISTS")
+    if destination.parent.resolve(strict=True) != destination.parent:
+        raise ValueError("OUTPUT_PARENT_ALIAS")
+    if not destination.parent.is_dir():
+        raise ValueError("OUTPUT_PARENT_MISSING")
+    source_path = Path(frame).absolute()
+    if source_path.resolve(strict=True) != source_path:
+        raise ValueError("SOURCE_PATH_ALIAS")
+    descriptor = os.open(source_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(descriptor, "rb") as source_file:
+        source_stat = os.fstat(source_file.fileno())
+        if not stat.S_ISREG(source_stat.st_mode) or source_stat.st_nlink != 1:
+            raise ValueError("SOURCE_NOT_REGULAR")
+        if source_stat.st_size > 128 * 1024 * 1024:
+            raise ValueError("SOURCE_RESOURCE_LIMIT")
+        source_bytes = source_file.read(128 * 1024 * 1024 + 1)
+        if len(source_bytes) > 128 * 1024 * 1024:
+            raise ValueError("SOURCE_RESOURCE_LIMIT")
+    with Image.open(io.BytesIO(source_bytes)) as source:
+        if source.width * source.height > 67108864:
+            raise ValueError("SOURCE_DECODED_RESOURCE_LIMIT")
+        source.load()
+        source_size = source.size
+
+    renderer, references, renderer_bytes = configured_renderer(title, subtitle, settings, fonts)
     width, height = settings["canvas"]["width"], settings["canvas"]["height"]
     with tempfile.TemporaryDirectory(prefix=".configured-cover-", dir=destination.parent) as temporary:
         stage = Path(temporary)
         output = stage / "cover.png"
-        measurement = renderer.render(io.BytesIO(source_bytes), title, subtitle, str(output), width, height, settings=settings)
+        measurement = renderer.render(io.BytesIO(source_bytes), title, subtitle, str(output), width, height,
+                                      settings=settings, require_quality=mode == "final")
         with Image.open(output) as rendered:
             rendered.load()
             if rendered.size != (width, height):

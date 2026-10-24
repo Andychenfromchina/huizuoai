@@ -6748,6 +6748,7 @@ function isDesktopHostEvent(message) {
 				return false;
 			}
 		case "update-tasks": return Number.isSafeInteger(candidate.requestId) && typeof candidate.active === "boolean" && (candidate.error === void 0 || typeof candidate.error === "string");
+		case "original-runs-resume": return Number.isSafeInteger(candidate.requestId) && ["queued", "rejected"].includes(String(candidate.state)) && (candidate.error === void 0 || typeof candidate.error === "string");
 		case "quit-inspection": return Number.isSafeInteger(candidate.requestId) && typeof candidate.activeTasks === "boolean" && typeof candidate.scheduledTasks === "boolean" && (candidate.error === void 0 || typeof candidate.error === "string");
 		default: return false;
 	}
@@ -7007,6 +7008,21 @@ var DesktopHostProcess = class {
 		}, 1e4, "desktop update: task inspection timed out");
 		if (response.type !== "update-tasks") throw new Error("desktop update: Host answered with a different control response");
 		return response.active;
+	}
+	/** Queue a trusted wake observation; its acknowledgement is never a business result. */
+	async resumeOriginalRuns() {
+		const child = this.child;
+		const generation = this.readyGeneration;
+		const assertCurrent = () => {
+			if (child === void 0 || this.child !== child || this.readyChild !== child || this.readyGeneration !== generation || !child.connected || this.failureReported || this.stopping || this.strictLocalAcceptance) throw new Error("desktop resume: original ready Host unavailable");
+		};
+		assertCurrent();
+		const response = await this.control({
+			type: "original-runs-resume",
+			cause: "wake"
+		}, 1e4, "desktop resume: wake acknowledgement timed out");
+		assertCurrent();
+		if (response.type !== "original-runs-resume" || response.state !== "queued") throw new Error("desktop resume: admission rejected");
 	}
 	/**
 	* Ask the Host what quitting now would interrupt.
@@ -14356,10 +14372,18 @@ async function main() {
 			console.error(error);
 		});
 	};
-	powerMonitor.on("resume", automaticCheck);
+	const resumeOriginalRuns = () => {
+		automaticCheck();
+		if (strictLocalAcceptance || quitting || requireCleanStop || updateStoppedHost || shellInstallerOwnsQuit) return;
+		const host = backend.host;
+		if (host !== void 0) host.rootProcess.resumeOriginalRuns().catch((error) => {
+			console.error(error);
+		});
+	};
+	powerMonitor.on("resume", resumeOriginalRuns);
 	app.on("will-quit", () => {
 		updateSchedule.dispose();
-		powerMonitor.off("resume", automaticCheck);
+		powerMonitor.off("resume", resumeOriginalRuns);
 		updates.dispose();
 	});
 	const applicationIconPath = development ? join(app.getAppPath(), "resources", "BaishangAI.png") : join(process.resourcesPath, "icon.png");

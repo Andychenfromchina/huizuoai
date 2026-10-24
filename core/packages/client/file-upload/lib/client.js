@@ -176,10 +176,13 @@ window.__ModuleLoader__.load({
 			* @param onProgress - optional byte-progress observer for background bodies.
 			* @returns the staged receipt and durable file reference, or a business error.
 			*/
-			async upload(sessionId, data, name, signal, onProgress) {
+			async upload(sessionId, data, name, signal, onProgress, options) {
 				if (!(data instanceof Uint8Array)) {
 					const query = new URLSearchParams({ sessionId });
 					if (name !== void 0) query.set("name", name);
+					const sourceBytes = data instanceof Blob ? data.size : options?.sourceBytes;
+					if (sourceBytes !== void 0) query.set("sourceBytes", String(sourceBytes));
+					if (options?.purpose === "media") query.set("purpose", "media");
 					const response = await this.post({
 						path: `${FILE_UPLOAD_ROUTE}?${query.toString()}`,
 						body: data,
@@ -192,7 +195,8 @@ window.__ModuleLoader__.load({
 				}
 				return this.ctx.remote.fileUploads.upload(sessionId, {
 					data: bytesToBase64(data),
-					...name === void 0 ? {} : { name }
+					...name === void 0 ? {} : { name },
+					...options?.purpose === "media" ? { purpose: "media" } : {}
 				}, signal);
 			}
 		};

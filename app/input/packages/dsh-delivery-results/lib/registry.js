@@ -40,7 +40,7 @@ export function createDeliveryRegistry({
 
   return {
     revalidateFile: entry => revalidateDeliveryFile(entry, pathPolicy),
-    openFile: (entry,assertCurrent) => openVerifiedDeliveryFile(entry,pathPolicy,assertCurrent),
+    openFile: (entry,assertCurrent,options) => openVerifiedDeliveryFile(entry,pathPolicy,assertCurrent,options),
     registerMany(files, access) {
       if (!access || typeof access.check !== 'function' || typeof access.assertCurrent !== 'function') {
         throw new DeliveryResultError('AUTHORITY_REQUIRED', '交付文件需要当前会员授权', 403);

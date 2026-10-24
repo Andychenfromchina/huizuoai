@@ -52,3 +52,9 @@ metadata:
 - [运行时能力快照](references/runtime-capability.md)：当前 DSH 图片链、有效预算和不支持项。
 - [报告模板](templates/visual-evidence.json)：新报告起点。
 - `scripts/validate_visual_evidence.py`：严格 JSON、引用完整性和权限声明校验器。
+
+## 当前预设受控交付入口
+
+先调用 video_settings.readIdentity 获取当前 ownerEpoch；employee_artifact 必须携带该值，身份变化后重新读取。
+
+视觉报告使用 employee_artifact，job=visual；files 首项为 input.json，content 是本技能的完整证据 JSON 文本。工具调用随包 validate_visual_evidence.py，返回真实产物路径、SHA 和校验输出。以上命令是独立工作台示例；当前预设不开放 shell。把返回的实际路径列入交付报告，不伪称写到了 review/ 固定旧位置。

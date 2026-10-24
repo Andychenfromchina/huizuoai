@@ -1,9 +1,9 @@
 /** Host-only membership composition for the native DeepSeek Messages adapter. */
 import { lstatSync, mkdirSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, normalize, relative } from 'node:path';
-import { contentHasFile, LlmAdapter, LlmError, REQUEST_INPUT_BUDGET_EXCEEDED_CODE, } from '@deepseek-ai/dsh-llm';
+import { beginRequestTransport, recordMembershipPhase, contentHasFile, LlmAdapter, LlmError, REQUEST_INPUT_BUDGET_EXCEEDED_CODE, } from '@deepseek-ai/dsh-llm';
 import { DeepSeekAdapter, PUBLIC_BASE_URL, deepSeekImageRequestPricing, } from '@deepseek-ai/dsh-llm-deepseek';
-import { copyMembershipApiDiagnostic, createMembershipResolver, mapMessagesUsage, MembershipApiError, MembershipRequestBudgetError, MembershipClient, MEMBERSHIP_DEEPSEEK_MESSAGES_ENDPOINT, } from '@horizon/harness-membership';
+import { beginMembershipPhase, copyMembershipApiDiagnostic, copyMembershipPhaseDiagnostic, getMembershipPhaseDiagnostic, observeMembershipPhase, createMembershipResolver, mapMessagesUsage, MembershipApiError, MembershipRequestBudgetError, MembershipClient, MEMBERSHIP_DEEPSEEK_MESSAGES_ENDPOINT, } from '@horizon/harness-membership';
 import { FileMembershipStore } from '@horizon/harness-membership/file-store';
 const noRetry = Object.freeze({
     mode: 'normal',
@@ -147,21 +147,46 @@ function findMembershipError(error) {
     }
     return undefined;
 }
-function sanitized(error) {
-    const membership = findMembershipError(error);
-    if (membership instanceof MembershipRequestBudgetError) {
-        return new LlmError('REQUEST_TOO_LARGE', REQUEST_INPUT_BUDGET_EXCEEDED_CODE);
-    }
-    if (membership !== undefined) {
-        return copyMembershipApiDiagnostic(new MembershipApiError(membership.code, membership.status, membership.details), membership);
-    }
+function sanitizedError(error) {
     if (error instanceof LlmError && error.code === 'ABORTED') {
         return new LlmError('Membership DeepSeek Messages request aborted', 'ABORTED');
     }
     if (error instanceof LlmError && error.code === 'TIMEOUT') {
         return new LlmError('Membership DeepSeek Messages request timed out', 'TIMEOUT');
     }
+    const membership = findMembershipError(error);
+    if (membership instanceof MembershipRequestBudgetError) {
+        return new LlmError('REQUEST_TOO_LARGE', REQUEST_INPUT_BUDGET_EXCEEDED_CODE);
+    }
+    if (membership?.code === 'MEMBERSHIP_PROVIDER_TRANSPORT_FAILED') {
+        return new LlmError('Membership DeepSeek Messages request failed', 'TRANSPORT');
+    }
+    if (membership !== undefined) {
+        return copyMembershipApiDiagnostic(new MembershipApiError(membership.code, membership.status, membership.details), membership);
+    }
+    if (error instanceof LlmError && error.code === 'CONTEXT_WINDOW_EXCEEDED') {
+        // Retain the diagnosis without triggering compaction's independent retry.
+        return new LlmError('Membership DeepSeek Messages context window exceeded', 'INVALID_REQUEST');
+    }
+    // Other recovery-triggering codes stay excluded: compaction can retry outside noRetry.
+    if (error instanceof LlmError && error.failure.code === error.code
+        && (['AUTH', 'QUOTA', 'RATE_LIMIT', 'INVALID_REQUEST', 'SERVER', 'MALFORMED_RESPONSE',
+            'STREAM_CLOSED', 'EMPTY_RESPONSE', 'TRANSPORT', 'UNSUPPORTED_CONTENT', 'REQUEST_EXTENSION',
+            'UNSUPPORTED_REASONING_EFFORT'].includes(error.code)
+            || /^HTTP_[1-5][0-9]{2}$/u.test(error.code) && error.failure.status === Number(error.code.slice(5)))) {
+        const { status, providerRetryAfterMs } = error.failure;
+        return new LlmError('Membership DeepSeek Messages request failed', error.code, {
+            ...status !== undefined && Number.isInteger(status) && status >= 100 && status <= 599 ? { status } : {},
+            // Match the membership SDK's existing seven-day retry-after evidence bound.
+            ...providerRetryAfterMs !== undefined && Number.isFinite(providerRetryAfterMs)
+                && providerRetryAfterMs > 0 && providerRetryAfterMs <= 604_800_000 ? { providerRetryAfterMs } : {},
+        });
+    }
     return new MembershipApiError('MEMBERSHIP_DIRECT_STREAM_FAILED', 502);
+}
+function sanitized(error) {
+    const source = getMembershipPhaseDiagnostic(error) === undefined ? findMembershipError(error) ?? error : error;
+    return copyMembershipPhaseDiagnostic(sanitizedError(error), source);
 }
 function usageError(error, call, usage) {
     const diagnosticSource = findMembershipError(error) ?? error;
@@ -222,6 +247,13 @@ class MembershipMessagesAdapter extends LlmAdapter {
         let rawUsageObserved = false;
         let rawUsageConflict = false;
         let assertProviderCurrent;
+        let onPhase;
+        let responseReceived = false;
+        let bodyPhase;
+        const phaseOptions = () => ({
+            onPhase,
+            ...call === undefined ? {} : { requestId: call.requestId, billingAttemptId: call.billingAttemptId },
+        });
         const check = (signal) => {
             client.assertDirectSession(session, signal);
             assertProviderCurrent?.();
@@ -231,6 +263,9 @@ class MembershipMessagesAdapter extends LlmAdapter {
             options: () => connection,
             resolveAuth: async () => { throw new Error('MEMBERSHIP_PROVIDER_AUTH_BYPASS'); },
             onMessagesUsageEvidence: async (event) => {
+                // Native parsing awaits this callback: exclude durable usage I/O from body timing.
+                bodyPhase?.finish();
+                bodyPhase = undefined;
                 if (call === undefined)
                     throw new MembershipApiError('REQUEST_STATE_CONFLICT', 409);
                 await call.recordMessagesUsageEvidence(event);
@@ -255,6 +290,7 @@ class MembershipMessagesAdapter extends LlmAdapter {
                     rawUsage = merged;
                     rawUsageObserved = true;
                 }
+                bodyPhase = beginMembershipPhase('response_body', phaseOptions());
             },
             requireCompleteUsage: true,
             imageTransport: 'inline-only',
@@ -270,9 +306,16 @@ class MembershipMessagesAdapter extends LlmAdapter {
                 dispatched = true;
                 check(request.signal);
                 const context = nativeContext(request.options, this.binding);
+                const observer = this.binding.onMembershipPhase;
+                onPhase = event => {
+                    recordMembershipPhase(request.options, event);
+                    return observer?.(event, request.options, context);
+                };
+                const recovery = this.binding.getRecoveryRequest?.(request.options, context);
+                check(request.signal);
                 // Reserve durably before authorization/Key, including across new adapter binds.
                 if (this.binding.providerAdmission !== undefined) {
-                    assertProviderCurrent = await this.binding.providerAdmission.reserve(context, request.signal);
+                    assertProviderCurrent = await observeMembershipPhase('provider_admission', () => this.binding.providerAdmission.reserve(context, request.signal), phaseOptions());
                     check(request.signal);
                 }
                 if (request.endpoint !== MEMBERSHIP_DEEPSEEK_MESSAGES_ENDPOINT
@@ -293,7 +336,8 @@ class MembershipMessagesAdapter extends LlmAdapter {
                     maxTokens: body.max_tokens,
                     messages: body.messages,
                     ...Array.isArray(body.tools) ? { tools: body.tools } : {},
-                }, { signal: request.signal, session, nativeContext: context, finalPayload: body, trustedImageEstimate });
+                }, { signal: request.signal, session, nativeContext: context, finalPayload: body, trustedImageEstimate,
+                    ...recovery === undefined ? {} : { recovery }, onPhase });
                 check(request.signal);
                 const requestPayload = call.requestPayload;
                 if (requestPayload === undefined)
@@ -304,25 +348,64 @@ class MembershipMessagesAdapter extends LlmAdapter {
                 call.apiKey = '';
                 await call.markSending();
                 check(request.signal);
+                const providerPhase = beginMembershipPhase('provider_fetch', phaseOptions());
                 try {
-                    return await providerFetch(MEMBERSHIP_DEEPSEEK_MESSAGES_ENDPOINT, {
+                    const init = {
                         method: 'POST',
                         body: requestPayload,
                         headers,
                         signal: request.signal,
                         credentials: 'omit',
                         redirect: 'error',
-                    });
+                    };
+                    request.signal.throwIfAborted();
+                    const received = beginRequestTransport(request.options, 'membership-fetch', requestPayload);
+                    const response = await providerFetch(MEMBERSHIP_DEEPSEEK_MESSAGES_ENDPOINT, init);
+                    received(response);
+                    providerPhase.finish(response.status);
+                    responseReceived = true;
+                    bodyPhase = beginMembershipPhase('response_body', phaseOptions());
+                    return response;
                 }
-                catch {
-                    throw new MembershipApiError('MEMBERSHIP_PROVIDER_TRANSPORT_FAILED', 502);
+                catch (error) {
+                    providerPhase.error(error);
+                    throw copyMembershipApiDiagnostic(new MembershipApiError('MEMBERSHIP_PROVIDER_TRANSPORT_FAILED', 502), error);
                 }
             },
         });
+        const readResponse = async function* (source) {
+            const iterator = source[Symbol.asyncIterator]();
+            let done = false;
+            try {
+                while (!done) {
+                    if (responseReceived)
+                        bodyPhase = beginMembershipPhase('response_body', phaseOptions());
+                    let next;
+                    try {
+                        next = await iterator.next();
+                        bodyPhase?.finish();
+                    }
+                    catch (error) {
+                        bodyPhase?.error(error);
+                        throw error;
+                    }
+                    finally {
+                        bodyPhase = undefined;
+                    }
+                    done = next.done === true;
+                    if (!next.done)
+                        yield next.value;
+                }
+            }
+            finally {
+                if (!done)
+                    await iterator.return?.();
+            }
+        };
         const wrap = async function* (source) {
             let stale;
             try {
-                for await (const chunk of source) {
+                for await (const chunk of readResponse(source)) {
                     try {
                         check();
                     }
@@ -387,8 +470,10 @@ class MembershipMessagesAdapter extends LlmAdapter {
                     }
                     catch { /* Preserve the original request failure. */ }
                 }
-                if (current !== undefined)
+                if (current !== undefined) {
                     current.apiKey = '';
+                    current.dispose();
+                }
                 call = undefined;
             }
         };

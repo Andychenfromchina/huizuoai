@@ -16,11 +16,11 @@ function silenceBytes(spec) {
  bytes.write('RIFF');bytes.writeUInt32LE(bytes.length-8,4);bytes.write('WAVEfmt ',8);bytes.writeUInt32LE(16,16);bytes.writeUInt16LE(spec.pcmCodec==='pcm_f32le'?3:1,20);
  bytes.writeUInt16LE(spec.channels,22);bytes.writeUInt32LE(spec.sampleRate,24);bytes.writeUInt32LE(spec.sampleRate*spec.channels*width,28);bytes.writeUInt16LE(spec.channels*width,32);bytes.writeUInt16LE(width*8,34);bytes.write('data',36);bytes.writeUInt32LE(size,40);return bytes;
 }
-const pin=async(path,check)=>{
+const pin=async(path,check,tick=check)=>{
  const info=await physicalPath(path);need(info.nlink===1&&info.size>0);
  const handle=await open(path,'r'),hash=createHash('sha256');
- try{const buffer=Buffer.allocUnsafe(1048576);let offset=0;while(true){await check();const {bytesRead}=await handle.read(buffer,0,buffer.length,offset);if(!bytesRead)break;hash.update(buffer.subarray(0,bytesRead));offset+=bytesRead;}need(offset===info.size);}finally{await handle.close();}
- const result={path,sha256:hash.digest('hex'),bytes:info.size};await verifyIngestPin(result,check);return result;
+ try{const buffer=Buffer.allocUnsafe(1048576);let offset=0;while(true){await tick();const {bytesRead}=await handle.read(buffer,0,buffer.length,offset);if(!bytesRead)break;hash.update(buffer.subarray(0,bytesRead));offset+=bytesRead;}need(offset===info.size);}finally{await handle.close();}
+ const result={path,sha256:hash.digest('hex'),bytes:info.size};await verifyIngestPin(result,check,tick);return result;
 };
 
 /** Frame-aligned plan over already verified, square-pixel, zero-origin ingests. */
@@ -90,11 +90,13 @@ export function compositionCommand(input,plan,ffmpeg,output) {
 
 export function createMediaComposition(runtime,{runProcess=runMediaProcess}={}) {
  const frozen=structuredClone(runtime);
- const inputs=async(input,check)=>{for(const part of [input.primary,...input.clips]){await verifyIngestPin(part.source,check);await verifyIngestPin(part.ingest.workingSource,check);}};
+ const inputs=async(input,check,tick=check)=>{for(const part of [input.primary,...input.clips]){await verifyIngestPin(part.source,check,tick);await verifyIngestPin(part.ingest.workingSource,check,tick);}};
  return {
-  async prepare(input,{memberRoot,ownerKey,operationId,signal,assertCurrent}){
+  async prepare(input,{memberRoot,ownerKey,operationId,signal,assertCurrent,assertTick}){
    const saved=structuredClone(input),plan=compositionPlan(saved),check=async()=>{signal.throwIfAborted();await assertCurrent();signal.throwIfAborted();};
-   await check();await inputs(saved,check);await verifyIngestPin(frozen.ffmpeg,check);await physicalPath(memberRoot,true);
+   // Per-MiB callback (SR-02): cancellation plus the Host's cheap tick; full authority stays at each pass start/end.
+   const tick=assertTick?async()=>{signal.throwIfAborted();await assertTick();}:check;
+   await check();await inputs(saved,check,tick);await verifyIngestPin(frozen.ffmpeg,check,tick);await physicalPath(memberRoot,true);
    const root=join(memberRoot,'media-compositions');await mkdir(root,{mode:0o700,recursive:true});const rootInfo=await physicalPath(root,true);need((rootInfo.mode&0o777)===0o700);
    const run=await mkdtemp(join(root,'compose-')),output=join(run,'composed.mov');
    if(saved.mode==='concat')await writeFile(join(run,'silence.wav'),silenceBytes(plan.spec),{flag:'wx',mode:0o600});
@@ -105,22 +107,23 @@ export function createMediaComposition(runtime,{runProcess=runMediaProcess}={}) 
    const result=await runProcess(command[0],command.slice(1),{signal,cwd:run,timeoutMs:Math.min(2700000,Math.ceil((60+3*plan.durationSeconds)*1000))});
    await writeFile(join(run,'process.json'),JSON.stringify(result,null,2)+'\n',{flag:'wx',mode:0o600});await check();
    if(result.error||result.exitCode!==0||result.signal||result.processControl?.quiescence!=='GROUP_STOPPED')fail(result.error??'EDIT_COMPOSITION_FAILED');
-   await inputs(saved,check);await verifyIngestPin(frozen.ffmpeg,check);const file=await pin(output,check);
-   const receipt={...request,output:{kind:'video',path:file.path,sha256:file.sha256},outputBytes:file.bytes,process:await pin(join(run,'process.json'),check),
-    ...(saved.mode==='concat'?{silence:await pin(join(run,'silence.wav'),check)}:{})};
+   await inputs(saved,check,tick);await verifyIngestPin(frozen.ffmpeg,check,tick);const file=await pin(output,check,tick);
+   const receipt={...request,output:{kind:'video',path:file.path,sha256:file.sha256},outputBytes:file.bytes,process:await pin(join(run,'process.json'),check,tick),
+    ...(saved.mode==='concat'?{silence:await pin(join(run,'silence.wav'),check,tick)}:{})};
    const path=join(run,'receipt.json');await writeFile(path,stableJson(receipt),{flag:'wx',mode:0o600});await check();
-   return {schemaVersion:1,source:saved.primary.source,input:saved,plan,output:receipt.output,receipt:await pin(path,check)};
+   return {schemaVersion:1,source:saved.primary.source,input:saved,plan,output:receipt.output,receipt:await pin(path,check,tick)};
   },
-  async verify(value,{ownerKey,assertCurrent:check}) {
+  async verify(value,{ownerKey,assertCurrent:check,assertTick}) {
+   const tick=assertTick??check;
    exact(value,['schemaVersion','source','input','plan','output','receipt']);need(value.schemaVersion===1);sourcePin(value.source);sourcePin(value.output);filePin(value.receipt);
    const plan=compositionPlan(value.input);need(equal(plan,value.plan)&&equal(value.source,value.input.primary.source));
-   await verifyIngestPin(value.receipt,check);need(value.receipt.bytes<=32*1024*1024);const saved=JSON.parse(await readFile(value.receipt.path,'utf8'));await check();
+   await verifyIngestPin(value.receipt,check,tick);need(value.receipt.bytes<=32*1024*1024);const saved=JSON.parse(await readFile(value.receipt.path,'utf8'));await check();
    need(saved.schemaVersion===1&&saved.ownerKey===ownerKey&&typeof saved.operationId==='string'&&equal(saved.input,value.input)&&equal(saved.plan,plan)&&equal(saved.output,value.output));
    need(value.receipt.path===join(dirname(value.output.path),'receipt.json')&&equal(saved.command,compositionCommand(value.input,plan,saved.runtime.ffmpeg.path,value.output.path)));
-   if(value.input.mode==='concat'){filePin(saved.silence);const expected=silenceBytes(plan.spec);need(saved.silence.path===join(dirname(value.output.path),'silence.wav')&&saved.silence.bytes===expected.length&&saved.silence.sha256===sha256(expected));await verifyIngestPin(saved.silence,check);}
-   filePin(saved.process);need(saved.process.bytes<=32*1024*1024&&saved.process.path===join(dirname(value.output.path),'process.json'));await verifyIngestPin(saved.process,check);
+   if(value.input.mode==='concat'){filePin(saved.silence);const expected=silenceBytes(plan.spec);need(saved.silence.path===join(dirname(value.output.path),'silence.wav')&&saved.silence.bytes===expected.length&&saved.silence.sha256===sha256(expected));await verifyIngestPin(saved.silence,check,tick);}
+   filePin(saved.process);need(saved.process.bytes<=32*1024*1024&&saved.process.path===join(dirname(value.output.path),'process.json'));await verifyIngestPin(saved.process,check,tick);
    const process=JSON.parse(await readFile(saved.process.path,'utf8'));need(process.exitCode===0&&!process.signal&&!process.error&&process.processControl?.quiescence==='GROUP_STOPPED'&&equal(process.argv,saved.command));
-   await inputs(value.input,check);await verifyIngestPin({...value.output,bytes:saved.outputBytes},check);await verifyIngestPin(value.receipt,check);await check();
+   await inputs(value.input,check,tick);await verifyIngestPin({...value.output,bytes:saved.outputBytes},check,tick);await verifyIngestPin(value.receipt,check,tick);await check();
   }
  };
 }

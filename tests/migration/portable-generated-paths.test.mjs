@@ -187,3 +187,108 @@ test('check mode never updates artifacts or the valid producer record', t => {
   assert.equal(fs.readFileSync(item.client, 'utf8'), before);
   assert.deepEqual(readClientBuildRecord(item.core), item.record);
 });
+
+// Exercise the installed preset and real Lightning CSS at its original plugin
+// boundary. Only import.meta.url is relocated; imports still use the normal repo.
+import { registerHooks } from 'node:module';
+import { pathToFileURL } from 'node:url';
+
+async function relocatedCssProducer(t, directory) {
+  const core = path.join(directory, 'core');
+  const preset = pathToFileURL(path.join(root, 'core/packages/client/tsdown.client.ts'));
+  preset.searchParams.set('cssRoot', core);
+  const hook = registerHooks({
+    load(url, context, nextLoad) {
+      const loaded = nextLoad(url, context);
+      if (url !== preset.href) return loaded;
+      const location = pathToFileURL(path.join(core, 'packages/client/tsdown.client.ts')).href;
+      return { ...loaded, source: Buffer.from(loaded.source).toString().replaceAll('import.meta.url', JSON.stringify(location)) };
+    },
+  });
+  let module;
+  try { module = await import(preset.href); } finally { hook.deregister(); }
+  const config = module.clientBundle('@deepseek-ai/dsh-ui-approval', [])({ env: { DSH_BUILD_FACE: 'client' } })
+    .find(value => value.name.endsWith('/client'));
+  return {
+    config,
+    async load(relative, source, pluginName = 'dsh-css-modules-inline') {
+      const file = path.join(core, relative);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, source);
+      const plugin = config.plugins.find(value => value.name === pluginName);
+      const virtual = plugin.resolveId(file + (pluginName === 'dsh-css-text-inline' ? '?inline' : ''), undefined);
+      assert(virtual.includes(file), 'virtual identity retains the physical input');
+      const watched = [];
+      const code = await plugin.load.call({ addWatchFile(value) { watched.push(value); } }, virtual);
+      assert.deepEqual(watched, [file], 'watch uses the physical file');
+      return { code, file, virtual };
+    },
+  };
+}
+
+function cssFixture(t) {
+  const directory = fs.mkdtempSync(path.join(tmpdir(), 'huizuo-css-filename-'));
+  t.after(() => fs.rmSync(directory, { recursive: true }));
+  return directory;
+}
+
+function emittedCssModule(code) {
+  const styles = [];
+  const document = {
+    querySelector() { return styles[0] ?? null; },
+    createElement() { return { dataset: {}, textContent: '' }; },
+    head: { appendChild(tag) { styles.push(tag); } },
+  };
+  const context = { document, exports: null };
+  const executable = code.replace('export default ', 'exports = ');
+  vm.runInNewContext(`{${executable}}`, context);
+  vm.runInNewContext(`{${executable}}`, context);
+  assert.equal(styles.length, 1, 'same plugin stylesheet is injected once');
+  const map = JSON.parse(JSON.stringify(context.exports));
+  for (const name of Object.values(map)) assert(styles[0].textContent.includes(`.${name}`), name);
+  return { css: styles[0].textContent, map, tag: styles[0].dataset };
+}
+
+test('original CSS module producer is stable across physical roots for real application stylesheets', async t => {
+  const directory = cssFixture(t);
+  const first = await relocatedCssProducer(t, path.join(directory, 'first'));
+  const second = await relocatedCssProducer(t, path.join(directory, 'second', 'nested'));
+  for (const relative of [
+    'packages/client/ui-approval/src/client/ApprovalPanel.module.css',
+    'packages/client/ui-settings-video/src/client/VideoSettings.module.css',
+  ]) {
+    const source = read(`core/${relative}`);
+    const left = emittedCssModule((await first.load(relative, source)).code);
+    const right = emittedCssModule((await second.load(relative, source)).code);
+    assert.deepEqual(right, left, relative);
+  }
+});
+
+test('original CSS producer preserves package identity for identical basenames and local classes', async t => {
+  const producer = await relocatedCssProducer(t, cssFixture(t));
+  const source = '.root { color: red } .child { color: blue }';
+  const first = emittedCssModule((await producer.load('packages/client/first/src/Shared.module.css', source)).code);
+  const second = emittedCssModule((await producer.load('packages/client/second/src/Shared.module.css', source)).code);
+  assert.notEqual(first.map.root, second.map.root);
+  assert.notEqual(first.map.child, second.map.child);
+  assert.equal(first.tag.plugin, '@deepseek-ai/dsh-ui-approval');
+});
+
+test('original global and inline CSS loaders retain physical reads and input isolation', async t => {
+  const directory = cssFixture(t);
+  const first = await relocatedCssProducer(t, path.join(directory, 'a'));
+  const second = await relocatedCssProducer(t, path.join(directory, 'b'));
+  for (const plugin of ['dsh-css-global-inline', 'dsh-css-text-inline']) {
+    const relative = 'packages/client/ui-approval/src/style.css';
+    const a = await first.load(relative, 'body { color: red }', plugin);
+    const b = await second.load(relative, 'body { color: red }', plugin);
+    assert.equal(a.code, b.code);
+    const changed = await first.load(relative, 'body { color: blue }', plugin);
+    assert.notEqual(changed.code, a.code, 'loader reads current physical source');
+  }
+  const input = await first.load('packages/experimental/private/src/Test.module.css', '.root { color: red }');
+  const isolation = first.config.plugins.find(value => value.name === 'dsh-client-input-isolation');
+  assert.throws(() => isolation.generateBundle.call({ getModuleInfo() { assert.fail('experimental input must reject'); } }, {}, {
+    'client.js': { type: 'chunk', modules: { [input.virtual]: {} }, imports: [], dynamicImports: [] },
+  }), /experimental/);
+});

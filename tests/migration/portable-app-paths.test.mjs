@@ -201,10 +201,10 @@ test('both cover metadata chains bind the changed renderer and installed style',
   const closurePath = 'app/input/packages/dsh-local-media-drawing/ingest-closure.mjs';
   const roles = text => JSON.parse(text.match(/^const ROLES = (.*);$/m)[1]);
   const current = roles(readFileSync(resolve(root, closurePath), 'utf8'));
-  const changed = new Set(['cover-profile-json', 'cover-renderer-python', 'dependencies-json']);
+  const changed = new Set(["cover-profile-json", "cover-renderer-python", "cover-wrapper-python", "dependencies-json", "dialogue-plan-python", "editing-python", "settings-python"]);
   const unchangedRoles = current.filter(row => !changed.has(row.role));
-  assert.equal(unchangedRoles.length, 134);
-  assert.equal(jsonSha(unchangedRoles), 'd72a3cbe1e7080038cfe0e405f653e8c3de5d19f2c7fba3bd13e361b09508606', 'all unrelated ROLES entries remain the immutable b84 baseline');
+  assert.equal(unchangedRoles.length, 130);
+  assert.equal(jsonSha(unchangedRoles), 'a55525c6cc2f6f932ea750ac327080aad4da1b1a7a5def01ee8e555ab832c9c0', 'all unrelated ROLES entries remain the immutable b84 baseline');
   for (const row of current.filter(row => changed.has(row.role))) {
     const file = resolve(root, row.runtimeRelativePath);
     assert.equal(row.sha256, sha(file), row.role);

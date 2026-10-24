@@ -2,7 +2,7 @@
 import { Service, type Context } from '@deepseek-ai/cordis';
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol';
 import type { SessionId } from '@deepseek-ai/dsh-session/types';
-import type { FileUploadValue } from '../types.ts';
+import type { FileUploadValue, FileUploadOptions } from '../types.ts';
 import type { FileUploadBody, FileUploadService } from './contract.ts';
 interface FileUploadRequest {
     /** Document-relative app-owned upload route, query string included. */
@@ -86,7 +86,7 @@ export declare class FileUploadRuntime extends Service implements FileUploadServ
     upload(sessionId: SessionId, data: Blob | Uint8Array | ReadableStream<Uint8Array>, name?: string, signal?: AbortSignal, onProgress?: (progress: {
         readonly loaded: number;
         readonly total?: number;
-    }) => void): Promise<RemoteResult<FileUploadValue>>;
+    }) => void, options?: FileUploadOptions): Promise<RemoteResult<FileUploadValue>>;
 }
 export {};
 //# sourceMappingURL=runtime.d.ts.map

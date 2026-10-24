@@ -39,6 +39,8 @@ export interface Config {
     watchFollowSymlinks?: boolean;
     /** Bundled skill root; defaults to `$DSH_BUNDLED_SKILL_DIR` when default roots are included, otherwise mounts none. */
     bundledSkillDir?: string;
+    /** Existing desktop-runtime.json explicitly bound to the configured product roots. */
+    runtimeManifest?: string;
 }
 export declare const Config: Schema<Config>;
 /** Register the local filesystem skill provider on `ctx.skills`. */
@@ -54,6 +56,10 @@ export declare class FileSystemSkillProvider implements SkillProvider {
     private readonly watchManager;
     private readonly bundledSkillDir;
     private disposal;
+    private readonly runtimeManifestPath;
+    private manifestRead;
+    private manifest;
+    private readonly invalidate;
     constructor(ctx: Context, control: SkillProviderControl, config?: Config);
     /**
      * Discover local skill summaries for a cwd-sensitive workspace.
@@ -74,6 +80,7 @@ export declare class FileSystemSkillProvider implements SkillProvider {
      * @param path - host display path observed after a model-facing write or edit.
      */
     observeHostMutation(path: string): void;
+    private invalidatePaths;
     /**
      * Close every host watcher and contain late filesystem callbacks.
      * @returns a shared promise that settles when every watcher reaches quiescence.

@@ -29,6 +29,20 @@ export function isSkillName(name) {
     return SKILL_NAME.test(name);
 }
 /**
+ * Check persisted or file-supplied revision fields without granting product trust.
+ * @param value - untrusted serialized revision.
+ * @returns whether all four revision fields are well formed.
+ */
+export function isSkillRevision(value) {
+    if (typeof value !== 'object' || value === null)
+        return false;
+    const revision = value;
+    return typeof revision.bodySha256 === 'string' && /^[a-f0-9]{64}$/.test(revision.bodySha256)
+        && typeof revision.referenceSetSha256 === 'string' && /^[a-f0-9]{64}$/.test(revision.referenceSetSha256)
+        && typeof revision.buildId === 'string' && revision.buildId.trim().length > 0
+        && typeof revision.interfaceVersion === 'string' && revision.interfaceVersion.trim().length > 0;
+}
+/**
  * Return whether a skill may be advertised to and loaded by a model.
  * @param skill - skill metadata carrying resolved invocation controls.
  * @returns whether the policy permits model invocation.
@@ -170,10 +184,10 @@ export class SkillRegistry extends Service {
         let provider;
         const control = {
             signal: lifecycle.signal,
-            invalidate: () => {
+            invalidate: (names) => {
                 const active = registration;
                 if (active !== undefined && active.layer.providers.get(active.name)?.provider === provider) {
-                    this.invalidateCache();
+                    this.invalidateCache(names);
                 }
             },
         };
@@ -289,10 +303,11 @@ export class SkillRegistry extends Service {
             // The chain is part of the key rather than assumed stable: a blank-session
             // recompose re-parents an existing scope without touching this registry,
             // and only a chain-bearing key makes the next read see the new preset.
-            const key = this.collectCacheKey(options.cwd, scopeChainOf(options.scope), revision);
+            const key = this.collectCacheKey(options.cwd, scopeChainOf(options.scope));
             const cached = this.collectCache.get(key);
-            if (cached !== undefined)
-                return { entries: cached, cacheable: true };
+            if (cached !== undefined && cached.dirtyNames.size === 0)
+                return { entries: cached.entries, cacheable: true };
+            const dirtyNames = cached === undefined ? undefined : [...cached.dirtyNames];
             const result = await this.collectFresh(options);
             throwIfAborted(options.signal);
             if (revision !== this.revision) {
@@ -303,7 +318,18 @@ export class SkillRegistry extends Service {
                 return { entries: result.entries, cacheable: false };
             }
             if (result.cacheable) {
-                this.collectCache.set(key, result.entries);
+                if (cached !== undefined && dirtyNames !== undefined) {
+                    const entries = new Map(cached.entries);
+                    for (const name of dirtyNames) {
+                        const current = result.entries.get(name);
+                        if (current === undefined)
+                            entries.delete(name);
+                        else
+                            entries.set(name, current);
+                    }
+                    result.entries = entries;
+                }
+                this.collectCache.set(key, { entries: result.entries, dirtyNames: new Set() });
                 if (this.collectCache.size > this.collectCacheMaxEntries) {
                     const oldest = this.collectCache.keys().next();
                     this.collectCache.delete(oldest.value);
@@ -385,10 +411,20 @@ export class SkillRegistry extends Service {
         }
         return { entries: candidates, cacheable };
     }
-    invalidateCache() {
+    invalidateCache(names) {
+        if (names?.length === 0)
+            return;
         this.revision += 1;
-        this.collectCache.clear();
-        this.notifyChange();
+        if (names === undefined)
+            this.collectCache.clear();
+        else {
+            // A previously shadowed provider or a newly added name can change any view.
+            for (const cached of this.collectCache.values()) {
+                for (const name of names)
+                    cached.dirtyNames.add(name);
+            }
+        }
+        this.notifyChange(names);
     }
     /** Invalidate after a stale definition load, only while the exact registration that produced the entry is still live. */
     invalidateEntry(entry) {
@@ -405,14 +441,14 @@ export class SkillRegistry extends Service {
         }
         return id;
     }
-    collectCacheKey(cwd, chain, revision) {
-        return JSON.stringify({ cwd, scopes: chain.map(key => this.scopeId(key)), revision });
+    collectCacheKey(cwd, chain) {
+        return JSON.stringify({ cwd, scopes: chain.map(key => this.scopeId(key)) });
     }
     /** Notify catalog observers without making their refresh work load-bearing. */
-    notifyChange() {
+    notifyChange(names) {
         for (const callback of this.ctx.events.dispatch('emit', ['skills/change'])) {
             try {
-                const returned = callback();
+                const returned = callback(names === undefined ? undefined : { names: [...new Set(names)] });
                 void Promise.resolve(returned).catch((error) => {
                     this.ctx.logger.warn(`skills/change listener rejected: ${errorMessage(error)}`);
                 });
@@ -462,6 +498,7 @@ function runtimeCandidate(skill) {
         locator: skill,
         ...skill.path !== undefined ? { path: skill.path } : {},
         ...skill.metadata !== undefined ? { metadata: skill.metadata } : {},
+        ...skill.revision !== undefined ? { revision: skill.revision } : {},
     };
 }
 function validateCandidate(candidate, providerName) {
@@ -545,6 +582,7 @@ function toSummary(skill) {
         source,
         provider,
         ...resourceBase !== undefined ? { resourceBase } : {},
+        ...skill.revision !== undefined ? { revision: skill.revision } : {},
     };
 }
 function validateInvocation(invocation, subject) {

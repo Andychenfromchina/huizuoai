@@ -3,6 +3,7 @@ import { open, mkdir, lstat, readdir } from 'node:fs/promises';
 import { join, dirname, relative, isAbsolute, normalize } from 'node:path';
 import { randomBytes, createHash } from 'node:crypto';
 import { physicalPath, verifyIngestPin } from './media-files.mjs';
+import { createVerifiedIngestPins } from './media-ingest.mjs';
 import { stableJson, sha256, parseProtocol, exact, equal, integer, hash, requireValue as need } from './ingest-contract.mjs';
 import { runMediaProcess } from './media-process.mjs';
 const INVALID='EDIT_WRITER_CONTROL_INVALID', UNKNOWN='EDIT_WRITER_UNKNOWN';
@@ -35,10 +36,6 @@ async function directory(path){try{await mkdir(path,{mode:0o700});await syncDire
 async function recheck(b,check){
  await check();await owned(b.runRoot,true,b.root);await owned(join(b.runRoot,'tmp'),true,b.tmp);
  await owned(join(b.runRoot,'.writer-control'),true,b.control);await owned(join(b.runRoot,'.writer-control/writer.lock'),false,b.lock);await check();
-}
-async function verifyImplementation(binding,check){
- for(const file of binding.implementation.files)await verifyIngestPin(file,check);
- for(const file of Object.values(binding.runtime))await verifyIngestPin(file,check);
 }
 const scope='COOPERATING_FD_CLOSURE_ONLY_NOT_ARBITRARY_WRITERS_OR_DISK_RESERVATION';
 // Cleanup eligibility is independent of the worker's primary result and survives restart.
@@ -87,13 +84,13 @@ async function checkOutputParents(rows,runRoot,check) {
  await check();
 }
 // Read the same FD that is hashed. This is identity checking, not writer-closure proof.
-async function artifactPin(path,check,json=false) {
+async function artifactPin(path,check,json=false,tick=check) {
  await check();await physicalPath(path);const before=await lstat(path,{bigint:true});
  need(before.isFile()&&before.uid===BigInt(process.geteuid())&&before.nlink===1n&&(before.mode&0o022n)===0n,UNKNOWN);
  const bytes=integer(Number(before.size));if(json)need(bytes<=ARTIFACT_LIMIT,UNKNOWN);
  const expected=fileIdentity(before),fd=await open(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK),digest=createHash('sha256'),chunks=[];
  try{need(equal(fileIdentity(await fd.stat({bigint:true})),expected),UNKNOWN);const buffer=Buffer.allocUnsafe(1024*1024);let offset=0;
-  while(true){await check();const {bytesRead}=await fd.read(buffer,0,buffer.length,offset);if(!bytesRead)break;digest.update(buffer.subarray(0,bytesRead));
+  while(true){await tick();const {bytesRead}=await fd.read(buffer,0,buffer.length,offset);if(!bytesRead)break;digest.update(buffer.subarray(0,bytesRead));
    if(json)chunks.push(Buffer.from(buffer.subarray(0,bytesRead)));offset+=bytesRead;need(offset<=bytes,UNKNOWN);}
   need(offset===bytes&&equal(fileIdentity(await fd.stat({bigint:true})),expected),UNKNOWN);
  }finally{await fd.close();}
@@ -125,13 +122,13 @@ function artifactDeclarations(runRoot,result) {
  return [...rows.values()].sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);
 }
 /** Fixed result fields only; no recursive directory scan and no source/cache promotion. */
-export async function collectArtifactFiles(runRoot,result,check) {
- await check();await physicalPath(runRoot,true);const saved=await artifactPin(join(runRoot,'render-result.json'),check,true);
+export async function collectArtifactFiles(runRoot,result,check,tick=check) {
+ await check();await physicalPath(runRoot,true);const saved=await artifactPin(join(runRoot,'render-result.json'),check,true,tick);
  need(equal(saved.value,result),UNKNOWN);const files=[];
  for(const row of artifactDeclarations(runRoot,result)){
   const names=[];for(let at=dirname(row.path);at!=='.';at=dirname(at))names.unshift(at);
   const parents=[];for(const path of names){await check();await physicalPath(join(runRoot,path),true);parents.push({path,identity:directoryIdentity(await lstat(join(runRoot,path),{bigint:true}))});}
-  const {pin,value}=await artifactPin(join(runRoot,row.path),check,/^command-[0-9]+\.json$/.test(row.path));
+  const {pin,value}=await artifactPin(join(runRoot,row.path),check,/^command-[0-9]+\.json$/.test(row.path),tick);
   need((row.sha256===undefined||pin.sha256===row.sha256)&&(row.bytes===undefined||pin.bytes===row.bytes),UNKNOWN);
   if(value!==undefined)need(equal(value,result.commands[Number(row.path.slice(8,-5))-1]),UNKNOWN);
   for(const parent of parents){await physicalPath(join(runRoot,parent.path),true);need(equal(directoryIdentity(await lstat(join(runRoot,parent.path),{bigint:true})),parent.identity),UNKNOWN);}
@@ -143,11 +140,19 @@ export async function collectArtifactFiles(runRoot,result,check) {
 /** Caller supplies trusted owner/operation and its existing absolute deadline. No RPC accepts this binding. */
 export function createWriterControl(configuration,{runProcess=runMediaProcess}={}) {
  const config=structuredClone(configuration);
- async function launch({runRoot,kind,request,workerExecution,ownerKey,operationId,recordRoot,signal,check,remaining,onLifecycle,stdoutSink,stderrSink,stdoutLimit}) {
+ const verifyBuildPin=createVerifiedIngestPins();
+ async function verifyImplementation(check,tick=check){
+  for(const file of config.implementation.files)await verifyBuildPin(file,check,tick);
+  for(const file of Object.values(config.runtime)){
+   const declared=config.implementation.files.find(pin=>pin.path===file.path&&pin.sha256===file.sha256);
+   await verifyBuildPin(declared??file,check,tick);
+  }
+ }
+ async function launch({runRoot,kind,request,workerExecution,ownerKey,operationId,recordRoot,signal,check,tick=check,remaining,onLifecycle,stdoutSink,stderrSink,stdoutLimit}) {
   text(ownerKey);text(operationId);need(['settings','ingest'].includes(kind),INVALID);
   need(dirname(request.path)===runRoot&&request.path!==join(runRoot,'tmp')&&request.path!==join(runRoot,'.writer-control'),INVALID);
   integer(workerExecution.budgetMs,1,2700000);integer(workerExecution.remainingTimeoutMs,1,workerExecution.budgetMs);
-  await check();await verifyImplementation(config,check);await verifyIngestPin(request,check);
+  await check();await verifyImplementation(check,tick);await verifyIngestPin(request,check,tick);
   const root=await owned(runRoot,true),tmp=await owned(join(runRoot,'tmp'),true);
   const controlPath=join(runRoot,'.writer-control');await mkdir(controlPath,{mode:0o700});await syncDirectory(runRoot);const control=await owned(controlPath,true);
   const lockPath=join(controlPath,'writer.lock'),lockFd=await open(lockPath,constants.O_RDWR|constants.O_CREAT|constants.O_EXCL|constants.O_NOFOLLOW,0o600);
@@ -215,7 +220,7 @@ export function createWriterControl(configuration,{runProcess=runMediaProcess}={
   exact(outcome,['protocolVersion','bindingSha256','readyAccepted','exitCode','signal','error','secondary','processControl','cleanupEligible']);
   need(outcome.protocolVersion===1&&outcome.bindingSha256===digest&&outcome.readyAccepted===true&&outcome.error===null
    && outcome.cleanupEligible===true&&knownClosure(outcome.processControl)&&Array.isArray(outcome.secondary)&&outcome.secondary.length===0,UNKNOWN);
-  hash(accepted.readySha256);await verifyImplementation(config,check);await recheck(b,check);await verifyIngestPin(b.worker.request,check);
+  hash(accepted.readySha256);await verifyImplementation(check);await recheck(b,check);await verifyIngestPin(b.worker.request,check);
   const controlPath=join(b.runRoot,'.writer-control'),ready=await read(join(controlPath,'ready.json'),check);need(ready.sha256===accepted.readySha256,UNKNOWN);
   const names=await readdir(controlPath);need(!names.includes('unknown.json')&&!names.includes('cleanup.json'),UNKNOWN);
   const state=(await read(join(controlPath,'state.json'),check)).value;need(['READY','TERMINAL'].includes(state.phase)&&state.bindingSha256===digest&&state.protocolVersion===1,UNKNOWN);
@@ -237,10 +242,11 @@ export function createWriterControl(configuration,{runProcess=runMediaProcess}={
  async function publicationContext(recordId,options) {
   const {recordRoot,ownerKey,signal,check,remaining}=options;
   const current=async()=>{signal?.throwIfAborted();await check();signal?.throwIfAborted();if(remaining)integer(remaining(),1,2700000);};
+  const tick=options.tick?async()=>{signal?.throwIfAborted();await options.tick();signal?.throwIfAborted();if(remaining)integer(remaining(),1,2700000);}:current;
   hash(recordId);text(ownerKey);const pub=publication(structuredClone(options.publicationBinding)),files=artifactRows(structuredClone(options.files)),outputParents=structuredClone(options.outputParents);
   await current();await owned(recordRoot,true);const recordPath=join(recordRoot,recordId);await owned(recordPath,true);
   const records=[],values={};
-  for(const role of ['prepared','accepted','outcome']){const entry=await artifactPin(join(recordPath,role+'.json'),current,true);
+  for(const role of ['prepared','accepted','outcome']){const entry=await artifactPin(join(recordPath,role+'.json'),current,true,tick);
    need(entry.pin.sha256===sha256(encode(entry.value)),UNKNOWN);records.push({role,...entry.pin});values[role]=entry.value;}
   const {prepared,accepted,outcome}=values;
   exact(prepared,['protocolVersion','bindingSha256','binding','workerExecution']);exact(accepted,['protocolVersion','bindingSha256','readySha256','recordId']);
@@ -252,8 +258,8 @@ export function createWriterControl(configuration,{runProcess=runMediaProcess}={
    &&equal(config.runtime,b.runtime)&&equal(config.implementation,b.implementation)&&outcome.readyAccepted===true&&outcome.exitCode===0
    &&outcome.signal===null&&outcome.error===null&&outcome.cleanupEligible===true&&knownClosure(outcome.processControl)
    &&Array.isArray(outcome.secondary)&&outcome.secondary.length===0,UNKNOWN);
-  hash(accepted.readySha256);await checkOutputParents(outputParents,b.runRoot,current);await verifyImplementation(config,current);await recheck(b,current);await verifyIngestPin(b.worker.request,current);
-  const request=(await artifactPin(b.worker.request.path,current,true)).value,snapshot=request.snapshot;
+  hash(accepted.readySha256);await checkOutputParents(outputParents,b.runRoot,current);await verifyImplementation(current,tick);await recheck(b,current);await verifyIngestPin(b.worker.request,current,tick);
+  const request=(await artifactPin(b.worker.request.path,current,true,tick)).value,snapshot=request.snapshot;
   need(request.mode==='final'&&request.outputRoot===b.runRoot&&b.worker.request.path===join(b.runRoot,'render-request.json')
    &&request.requestSha256===pub.requestSha256&&snapshot?.id===pub.snapshotId&&snapshot.sha256===pub.snapshotSha256
    &&['ownerKey','workId','sessionId','taskId','version','operationId','reservationId'].every(key=>snapshot[key]===pub[key])&&pub.operationId===b.operationId,UNKNOWN);
@@ -270,51 +276,66 @@ export function createWriterControl(configuration,{runProcess=runMediaProcess}={
   let cleanupAccepted=null;const recordNames=await readdir(recordPath);
   if(state.phase==='CLEANED'||recordNames.includes('claim-request.json')){
    need(state.phase==='CLEANED'&&recordNames.includes('cleanup-accepted.json'),UNKNOWN);
-   const cleanup=await read(join(controlPath,'cleanup.json'),current),host=await artifactPin(join(recordPath,'cleanup-accepted.json'),current,true);
+   const cleanup=await read(join(controlPath,'cleanup.json'),current),host=await artifactPin(join(recordPath,'cleanup-accepted.json'),current,true,tick);
    need(equal(cleanup.value,host.value)&&host.value.protocolVersion===1&&host.value.status==='WRITER_SCRATCH_CLEANED'
     &&host.value.bindingSha256===digest&&host.value.readySha256===accepted.readySha256&&equal(host.value.root,b.root)&&equal(host.value.tmp,b.tmp)
     &&equal(host.value.lock,b.lock)&&host.value.tmpRetainedEmpty===true&&host.value.scope===scope,UNKNOWN);cleanupAccepted=host.pin;
   }
-  await current();return {recordId,recordPath,controlPath,b,digest,prepared,accepted,records,cleanupAccepted,pub,files,outputParents,current};
+  await current();return {recordId,recordPath,controlPath,b,digest,prepared,accepted,records,cleanupAccepted,pub,files,outputParents,current,tick};
  }
  async function verifiedConfirmation(context,acceptProof=false) {
-  const {recordId,recordPath,controlPath,b,digest,accepted,records,pub,files,current}=context;
-  const requestEntry=await artifactPin(join(recordPath,'artifacts-request.json'),current,true),request=requestEntry.value;
+  const {recordId,recordPath,controlPath,b,digest,accepted,records,pub,files,current,tick}=context;
+  const requestEntry=await artifactPin(join(recordPath,'artifacts-request.json'),current,true,tick),request=requestEntry.value;
   exact(request,['schemaVersion','protocolVersion','action','binding','execution','readySha256','publicationBinding','files','hostRecords','outputParents']);
   need(request.schemaVersion===2&&request.protocolVersion===2&&request.action==='confirm-artifacts'&&equal(request.binding,b)
    &&request.readySha256===accepted.readySha256&&equal(request.publicationBinding,pub)&&equal(request.files,files)&&equal(request.outputParents,context.outputParents),UNKNOWN);
   exact(request.hostRecords,['prepared','accepted','outcome','cleanupAccepted']);
   for(const row of records){const {role,...pin}=row;need(equal(request.hostRecords[role],pin),UNKNOWN);}
   if(request.hostRecords.cleanupAccepted!==null)need(equal(request.hostRecords.cleanupAccepted,context.cleanupAccepted),UNKNOWN);
-  const proofEntry=await artifactPin(join(controlPath,'artifacts-confirmed.json'),current,true),result=proofEntry.value;
+  const proofEntry=await artifactPin(join(controlPath,'artifacts-confirmed.json'),current,true,tick),result=proofEntry.value;
   exact(result,['protocolVersion','status','bindingSha256','readySha256','confirmationRequestSha256','publicationBinding','root','tmp','control','lock','outputRoot','files','directories','contentDurable','writerTree','scratchDisposition','scope']);
   need(result.protocolVersion===2&&result.status==='ARTIFACTS_CONFIRMED'&&result.bindingSha256===digest&&result.readySha256===accepted.readySha256
    &&result.confirmationRequestSha256===requestEntry.pin.sha256&&equal(result.publicationBinding,pub)&&result.contentDurable===true
    &&result.writerTree==='NOT_PROVEN'&&result.scratchDisposition==='RETAINED_NOT_PROVEN'&&result.scope===artifactScope,UNKNOWN);
   for(const [key,path] of [['root',b.runRoot],['tmp',join(b.runRoot,'tmp')],['control',controlPath]]){
    await physicalPath(path,true);need(equal(directoryIdentity(await lstat(path,{bigint:true})),result[key]),UNKNOWN);}
-  need(equal((await artifactPin(join(controlPath,'writer.lock'),current)).pin.identity,result.lock),UNKNOWN);
+  need(equal((await artifactPin(join(controlPath,'writer.lock'),current,false,tick)).pin.identity,result.lock),UNKNOWN);
   exact(result.outputRoot,['path','identity','parents']);need(result.outputRoot.path===b.runRoot&&equal(result.outputRoot.identity,result.root)
    &&equal(result.outputRoot.parents,context.outputParents),UNKNOWN);
   await checkOutputParents(context.outputParents,b.runRoot,current);
   await physicalPath(result.outputRoot.path,true);need(equal(directoryIdentity(await lstat(result.outputRoot.path,{bigint:true})),result.outputRoot.identity),UNKNOWN);
-  const actual=(await artifactPin(join(b.runRoot,'render-result.json'),current,true)).value;
-  need(equal(await collectArtifactFiles(b.runRoot,actual,current),files),UNKNOWN);
+  const actual=(await artifactPin(join(b.runRoot,'render-result.json'),current,true,tick)).value;
+  need(equal(await collectArtifactFiles(b.runRoot,actual,current,tick),files),UNKNOWN);
   need(Array.isArray(result.files)&&result.files.length===files.length&&Array.isArray(result.directories),UNKNOWN);
   const parents=new Set();
   for(let i=0;i<files.length;i++){const row=result.files[i];need(equal(row,files[i]),UNKNOWN);
-   need(equal((await artifactPin(join(b.runRoot,row.path),current)).pin.identity,row.identity),UNKNOWN);
+   need(equal((await artifactPin(join(b.runRoot,row.path),current,false,tick)).pin.identity,row.identity),UNKNOWN);
    for(let parent=dirname(row.path);parent!=='.';parent=dirname(parent))parents.add(parent);}
   need(equal(result.directories.map(row=>row.path),[...parents].sort()),UNKNOWN);
   for(const row of result.directories){exact(row,['path','identity']);artifactPath(row.path);await physicalPath(join(b.runRoot,row.path),true);
    need(equal(directoryIdentity(await lstat(join(b.runRoot,row.path),{bigint:true})),row.identity),UNKNOWN);await current();}
   if(acceptProof){await current();await durable(join(recordPath,'artifacts-accepted.json'),proofEntry.pin);await current();}
-  const receipt=await artifactPin(join(recordPath,'artifacts-accepted.json'),current,true);need(equal(receipt.value,proofEntry.pin),UNKNOWN);
+  const receipt=await artifactPin(join(recordPath,'artifacts-accepted.json'),current,true,tick);need(equal(receipt.value,proofEntry.pin),UNKNOWN);
   await recheck(b,current);await current();
   return {recordId,proof:proofEntry.pin,records:[...records,{role:'artifacts-request',...requestEntry.pin},{role:'artifacts-accepted',...receipt.pin}],result};
  }
  async function readArtifactConfirmation(recordId,options) {
   return verifiedConfirmation(await publicationContext(recordId,options));
+ }
+ async function recoverArtifactConfirmation(recordId,options) {
+  const context=await publicationContext(recordId,options),{recordPath,controlPath,current,tick}=context;
+  if((await readdir(recordPath)).includes('artifacts-accepted.json'))return verifiedConfirmation(context);
+  // Resume only the original completed confirmation; never launch or claim again.
+  const request=await artifactPin(join(recordPath,'artifacts-request.json'),current,true,tick);
+  const {value:run}=await read(join(recordPath,'artifacts-process.json'),current,ARTIFACT_LIMIT*2+65536);
+  const draw=config.implementation.files.find(file=>file.role==='draw-python');need(draw,UNKNOWN);
+  need(!run.error&&run.exitCode===0&&run.signal===null&&knownClosure(run.processControl)
+   &&Number.isSafeInteger(run.pid)&&run.pid>0&&run.pid===run.processControl.processGroup
+   &&equal(run.argv,[config.runtime.bundledPython.path,'-I','-B',draw.path,'writer-control',
+    '--request',request.pin.path,'--request-sha256',request.pin.sha256]),UNKNOWN);
+  const proof=await artifactPin(join(controlPath,'artifacts-confirmed.json'),current,true,tick);
+  need(equal(parseProtocol(run.stdout,ARTIFACT_LIMIT),proof.value),UNKNOWN);
+  return verifiedConfirmation(context,true);
  }
  async function confirmArtifacts(recordId,options) {
   options={...options};
@@ -351,6 +372,6 @@ export function createWriterControl(configuration,{runProcess=runMediaProcess}={
   // No cyclic pin: the accepted receipt contains only the verified durable Python proof pin.
   return verifiedConfirmation(context,true);
  }
- return {launch,claim,confirmArtifacts,readArtifactConfirmation};
+ return {launch,claim,confirmArtifacts,readArtifactConfirmation,recoverArtifactConfirmation};
 }
 

@@ -62,6 +62,7 @@ export declare class VideoSettingsController {
     private metadataSelection;
     private readonly resourceReads;
     private previewSequence;
+    private previewController;
     private inspectionSequence;
     private readonly drafts;
     private contextSessionId;
@@ -74,6 +75,7 @@ export declare class VideoSettingsController {
     invalidate(): void;
     /** Drop pending page reads and inspections when their settings page closes. */
     cancelReads(): void;
+    private cancelPreview;
     private cancelMetadataRead;
     /** Only metadata waits are bounded. Abort propagates even when a transport never settles. */
     private readMetadata;

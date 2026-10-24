@@ -40,3 +40,9 @@ metadata:
 - 事实与推断分栏，至少列一个替代解释。
 - 每轮只改变一个变量，写明假设、目标阈值、观察窗口和停止条件。
 - 生成诊断草稿时使用 [三平台诊断提示词模板](references/diagnostic-prompt-template.md)，输出状态保持 `PENDING_REVIEW`。
+
+## 当前预设受控交付入口
+
+先调用 video_settings.readIdentity 获取当前 ownerEpoch；employee_artifact 必须携带该值，身份变化后重新读取。
+
+当前预设通过 employee_artifact 的 job=dashboard 生成看板，首文件 input.json。sourceFiles 仅列当前工作区内的普通文件和真实 SHA；脚本以新产物目录为 trusted-root，JSON 内引用使用与 input.json 同目录的副本文件名。工具返回 dashboard-result 的实际文件和 SHA。失败不覆盖旧报告；HTML 中的命令只是文本。

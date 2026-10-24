@@ -8,7 +8,7 @@ window.__ModuleLoader__.load({
 		let react_jsx_runtime = require("react/jsx-runtime");
 		let react = require("react");
 		//#region \0dsh-css:packages/client/ui-settings-plugins/src/client/PluginsSettingsSection.module.css.mjs
-		const css = ".-Gyi9W_section{max-width:760px;color:var(--dsw-alias-label-primary);flex-direction:column;gap:12px;display:flex}.-Gyi9W_heading{margin:0;font-size:18px;font-weight:600}.-Gyi9W_intro{color:var(--dsw-alias-label-tertiary);margin:0;font-size:13px}.-Gyi9W_tabs{border-bottom:.5px solid var(--dsw-alias-border-l2);align-items:flex-end;gap:22px;margin-top:2px;display:flex}.-Gyi9W_tab{color:var(--dsw-alias-label-tertiary);font:inherit;cursor:pointer;background:0 0;border:0;padding:7px 1px 9px;font-size:13px;line-height:20px;position:relative}.-Gyi9W_tab:hover,.-Gyi9W_tab[data-active=true]{color:var(--dsw-alias-label-primary)}.-Gyi9W_tab[data-active=true]:after,.-Gyi9W_tab:focus-visible:after{background:var(--dsw-alias-label-primary);content:\"\";border-radius:2px 2px 0 0;height:2px;position:absolute;bottom:-1px;left:0;right:0}.-Gyi9W_tab:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px;color:var(--dsw-alias-label-primary);border-radius:2px}.-Gyi9W_panel{min-width:0;padding-top:2px}.-Gyi9W_cards{flex-direction:column;gap:10px;margin:0;padding:0;list-style:none;display:flex}.-Gyi9W_empty{color:var(--dsw-alias-label-tertiary);margin:0;font-size:13px}.-Gyi9W_configurable{flex-direction:column;gap:10px;display:flex}.-Gyi9W_presetSettings{flex-direction:column;gap:8px;display:flex}.-Gyi9W_presetSettingsTitle{margin:0;font-size:15px;font-weight:600;line-height:22px}";
+		const css = ".fGWg1W_section{max-width:760px;color:var(--dsw-alias-label-primary);flex-direction:column;gap:12px;display:flex}.fGWg1W_heading{margin:0;font-size:18px;font-weight:600}.fGWg1W_intro{color:var(--dsw-alias-label-tertiary);margin:0;font-size:13px}.fGWg1W_tabs{border-bottom:.5px solid var(--dsw-alias-border-l2);align-items:flex-end;gap:22px;margin-top:2px;display:flex}.fGWg1W_tab{color:var(--dsw-alias-label-tertiary);font:inherit;cursor:pointer;background:0 0;border:0;padding:7px 1px 9px;font-size:13px;line-height:20px;position:relative}.fGWg1W_tab:hover,.fGWg1W_tab[data-active=true]{color:var(--dsw-alias-label-primary)}.fGWg1W_tab[data-active=true]:after,.fGWg1W_tab:focus-visible:after{background:var(--dsw-alias-label-primary);content:\"\";border-radius:2px 2px 0 0;height:2px;position:absolute;bottom:-1px;left:0;right:0}.fGWg1W_tab:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px;color:var(--dsw-alias-label-primary);border-radius:2px}.fGWg1W_panel{min-width:0;padding-top:2px}.fGWg1W_cards{flex-direction:column;gap:10px;margin:0;padding:0;list-style:none;display:flex}.fGWg1W_empty{color:var(--dsw-alias-label-tertiary);margin:0;font-size:13px}.fGWg1W_configurable{flex-direction:column;gap:10px;display:flex}.fGWg1W_presetSettings{flex-direction:column;gap:8px;display:flex}.fGWg1W_presetSettingsTitle{margin:0;font-size:15px;font-weight:600;line-height:22px}";
 		const tagId = "@deepseek-ai/dsh-client-ui-settings-plugins/PluginsSettingsSection.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId) + "]") === null) {
 			const tag = document.createElement("style");
@@ -18,17 +18,17 @@ window.__ModuleLoader__.load({
 			document.head.appendChild(tag);
 		}
 		var PluginsSettingsSection_module_css_default = {
-			"cards": "-Gyi9W_cards",
-			"configurable": "-Gyi9W_configurable",
-			"empty": "-Gyi9W_empty",
-			"heading": "-Gyi9W_heading",
-			"intro": "-Gyi9W_intro",
-			"panel": "-Gyi9W_panel",
-			"presetSettings": "-Gyi9W_presetSettings",
-			"presetSettingsTitle": "-Gyi9W_presetSettingsTitle",
-			"section": "-Gyi9W_section",
-			"tab": "-Gyi9W_tab",
-			"tabs": "-Gyi9W_tabs"
+			"cards": "fGWg1W_cards",
+			"configurable": "fGWg1W_configurable",
+			"empty": "fGWg1W_empty",
+			"heading": "fGWg1W_heading",
+			"intro": "fGWg1W_intro",
+			"panel": "fGWg1W_panel",
+			"presetSettings": "fGWg1W_presetSettings",
+			"presetSettingsTitle": "fGWg1W_presetSettingsTitle",
+			"section": "fGWg1W_section",
+			"tab": "fGWg1W_tab",
+			"tabs": "fGWg1W_tabs"
 		};
 		//#endregion
 		//#region lib/types/client/PluginsSettingsSection.js

@@ -1,7 +1,7 @@
 /** Host-only membership composition for the native DeepSeek Messages adapter. */
-import { LlmAdapter } from '@deepseek-ai/dsh-llm';
+import { LlmAdapter, type GenerateOptions } from '@deepseek-ai/dsh-llm';
 import { type DeepSeekAdapterOptions, type DeepSeekConnectionOptions } from '@deepseek-ai/dsh-llm-deepseek';
-import { MembershipClient, type MembershipAuxiliaryAutoReview, type MembershipAuxiliaryCompaction, type MembershipMainTurn, type MembershipNativeCallContext, type MembershipParentOneShotTool, type MembershipSession, type MembershipClientOptions } from '@horizon/harness-membership';
+import { MembershipClient, type MembershipAuxiliaryAutoReview, type MembershipAuxiliaryCompaction, type MembershipMainTurn, type MembershipNativeCallContext, type MembershipParentOneShotTool, type MembershipPhaseObservation, type MembershipSession, type MembershipClientOptions } from '@horizon/harness-membership';
 /** Atomic Host identity and private-storage paths for one membership runtime. */
 export interface MembershipMessagesHostOptions {
     platformBaseUrl: string;
@@ -30,6 +30,14 @@ export interface MembershipMessagesBinding extends MembershipMessagesCallbacks {
     };
     /** Injectable final provider transport; omission uses the process fetch implementation. */
     providerFetch?: typeof globalThis.fetch;
+    /** Trusted Host recovery selection; the original request context remains immutable. */
+    getRecoveryRequest?: (options: GenerateOptions, currentContext: MembershipNativeCallContext) => {
+        requestId: string;
+        nativeContext: MembershipNativeCallContext;
+        parentTaskId?: string;
+    } | undefined;
+    /** Safe SDK observations associated with the currently executing native attempt. */
+    onMembershipPhase?: (event: MembershipPhaseObservation, options: GenerateOptions, currentContext: MembershipNativeCallContext) => void | Promise<void>;
 }
 /**
  * Construct one Messages membership SDK/store owner for a trusted Host.

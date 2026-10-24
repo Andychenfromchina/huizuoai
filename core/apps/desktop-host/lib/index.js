@@ -41,20 +41,27 @@ function hasDesktopActiveTasks(liveAgents, jobs) {
 	return liveAgents.some((agent) => agent.status === "running" || agent.inbox.nextTurn.length > 0 || agent.inbox.nextStep.length > 0) || [void 0, ...liveAgents].some((agent) => jobs.list(agent?.id).some((job) => job.status === "running" || job.status === "stopping"));
 }
 /**
-* Register update admission on the owning Host context.
-* @param ctx - Booted Desktop profile context; disposal removes the request listener.
-* @returns Task inspector whose lock refuses new API requests, drains admitted requests, and rechecks work.
+* One admission fence covers API requests and original-run selection through job registration.
+* The app service must check its admission before dispatch as well as after awaited selection.
+* A lock drains admitted calls; wake requests received while locked stay pending until unlock.
 */
-function installDesktopUpdateTaskControl(ctx) {
+function installDesktopUpdateTaskControl(ctx, options = {}) {
 	let locked = false;
 	let lockGeneration = 0;
 	let stopped = false;
-	ctx.effect(() => () => {
-		stopped = true;
-	});
+	const lifetime = new AbortController();
 	const pendingRequests = /* @__PURE__ */ new Set();
+	let pendingResume;
+	let resuming;
+	const identity = (value) => value?.[Symbol.for("cordis.original")] ?? value;
+	ctx.effect(() => async () => {
+		stopped = true;
+		lifetime.abort();
+		pendingResume = void 0;
+		await resuming?.catch(() => void 0);
+	});
 	ctx.on("connection/request", async (_request, response, next) => {
-		if (locked) {
+		if (locked || stopped) {
 			response.writeHead(503);
 			response.end();
 			return;
@@ -68,16 +75,75 @@ function installDesktopUpdateTaskControl(ctx) {
 			finished.resolve();
 		}
 	});
-	return async (action) => {
+	const resumeOriginalRuns = (cause) => {
+		if (options.resumeEnabled === false) return Promise.reject(/* @__PURE__ */ new Error("desktop resume: lifecycle restoration disabled"));
+		if (![
+			"normal-ready",
+			"membership-ready",
+			"wake"
+		].includes(cause)) return Promise.reject(/* @__PURE__ */ new Error("desktop resume: invalid cause"));
+		if (stopped) return Promise.reject(/* @__PURE__ */ new Error("desktop resume: Host is stopping"));
+		pendingResume = cause;
+		if (locked) return Promise.resolve();
+		if (resuming !== void 0) return resuming;
+		const generation = lockGeneration;
+		const finished = Promise.withResolvers();
+		pendingRequests.add(finished.promise);
+		resuming = Promise.resolve().then(async () => {
+			const assertAdmission = () => {
+				lifetime.signal.throwIfAborted();
+				options.assertCurrent?.();
+				if (stopped || locked || generation !== lockGeneration) throw new Error("desktop resume: admission changed");
+			};
+			assertAdmission();
+			for (let pass = 0; pass < 2 && pendingResume !== void 0; pass++) {
+				assertAdmission();
+				const service = ctx.get("videoSettingsBindings");
+				const registration = ctx.reflect._getImpl("videoSettingsBindings");
+				const method = service?.resumeOriginalRuns;
+				if (service === void 0 || registration === void 0 || typeof method !== "function") return;
+				const original = identity(service);
+				const assertCurrent = () => {
+					assertAdmission();
+					if (ctx.reflect._getImpl("videoSettingsBindings") !== registration || identity(ctx.get("videoSettingsBindings")) !== original || identity(registration.value) !== original || service.resumeOriginalRuns !== method) throw new Error("desktop resume: service changed");
+				};
+				const requested = pendingResume;
+				pendingResume = void 0;
+				try {
+					assertCurrent();
+					await method.call(service, {
+						cause: requested,
+						signal: lifetime.signal,
+						assertCurrent
+					});
+					assertCurrent();
+				} catch (error) {
+					if (locked && !stopped) pendingResume ??= requested;
+					throw error;
+				}
+			}
+		}).finally(() => {
+			pendingRequests.delete(finished.promise);
+			finished.resolve();
+			resuming = void 0;
+		});
+		return resuming;
+	};
+	const requestResume = (cause) => {
+		if (options.resumeEnabled === false || stopped) return;
+		resumeOriginalRuns(cause).catch((error) => {
+			ctx.logger.warn("desktop original-run observation stopped", error);
+		});
+	};
+	ctx.on("membership-session/display-updated", () => {
+		requestResume("membership-ready");
+	});
+	ctx.on("internal/service", (name) => {
+		if (name === "membershipSession") requestResume("membership-ready");
+		else if (name === "videoSettingsBindings" && pendingResume !== void 0) requestResume(pendingResume);
+	});
+	const inspect = async (action) => {
 		if (stopped) throw new Error("desktop update: Host is stopping");
-		const arkActivity = captureDesktopArkActivity(ctx);
-		if (action === "unlock") {
-			locked = false;
-			lockGeneration++;
-		}
-		const agents = ctx.get("agents");
-		const jobs = ctx.get("jobs");
-		if (agents === void 0 || jobs === void 0) throw new Error("desktop update: task services are unavailable");
 		if (action === "lock") {
 			locked = true;
 			const generation = ++lockGeneration;
@@ -85,9 +151,20 @@ function installDesktopUpdateTaskControl(ctx) {
 			if (stopped) throw new Error("desktop update: Host is stopping");
 			if (generation !== lockGeneration) throw new Error("desktop update: admission lock was superseded");
 		}
+		const arkActivity = captureDesktopArkActivity(ctx);
+		const agents = ctx.get("agents");
+		const jobs = ctx.get("jobs");
+		if (agents === void 0 || jobs === void 0) throw new Error("desktop update: task services are unavailable");
 		const arkActive = arkActivity();
-		return hasDesktopActiveTasks(agents.list(), jobs) || arkActive;
+		const active = hasDesktopActiveTasks(agents.list(), jobs) || arkActive;
+		if (action === "unlock") {
+			locked = false;
+			lockGeneration++;
+			if (pendingResume !== void 0) requestResume(pendingResume);
+		}
+		return active;
 	};
+	return Object.assign(inspect, { resumeOriginalRuns });
 }
 //#endregion
 //#region lib/types/runtime-identity.js
@@ -461,6 +538,32 @@ async function main() {
 			});
 			return;
 		}
+		if (message.type === "original-runs-resume") {
+			if (!("requestId" in message) || !Number.isSafeInteger(message.requestId)) return;
+			const requestId = message.requestId;
+			if (!("cause" in message) || message.cause !== "wake" || Object.keys(message).some((key) => ![
+				"type",
+				"cause",
+				"requestId"
+			].includes(key)) || stopping !== void 0 || !rootAcceptanceReady || localAcceptanceMode === "strict-local" || control.updateTasks === void 0) {
+				send({
+					type: "original-runs-resume",
+					requestId,
+					state: "rejected",
+					error: "desktop resume: Host admission unavailable"
+				}).catch(console.error);
+				return;
+			}
+			control.updateTasks.resumeOriginalRuns("wake").catch((error) => {
+				console.error(error);
+			});
+			send({
+				type: "original-runs-resume",
+				requestId,
+				state: "queued"
+			}).catch(console.error);
+			return;
+		}
 		if (message.type !== "update-tasks" || !("requestId" in message) || !Number.isSafeInteger(message.requestId) || !("action" in message) || ![
 			"inspect",
 			"lock",
@@ -491,7 +594,12 @@ async function main() {
 		stop();
 	});
 	const { ctx } = await application;
-	control.updateTasks = installDesktopUpdateTaskControl(ctx);
+	control.updateTasks = installDesktopUpdateTaskControl(ctx, {
+		resumeEnabled: localAcceptanceMode !== "strict-local",
+		assertCurrent: () => {
+			if (stopping !== void 0 || !process.connected) throw new Error("desktop resume: Host is stopping");
+		}
+	});
 	control.quitInspection = installDesktopQuitInspection(ctx);
 	const primaryRuntime = process.argv[4];
 	if (primaryRuntime !== void 0 && primaryRuntime !== "") {
@@ -503,6 +611,9 @@ async function main() {
 		});
 	}
 	rootAcceptanceReady = true;
+	if (localAcceptanceMode !== "strict-local" && stopping === void 0) control.updateTasks.resumeOriginalRuns("normal-ready").catch((error) => {
+		console.error(error);
+	});
 	const runtime = hostRuntimeIdentity(process.argv[1], [
 		...profile.layers.flatMap((layer) => layer.patchPaths.map((path) => ({
 			kind: "bundle",

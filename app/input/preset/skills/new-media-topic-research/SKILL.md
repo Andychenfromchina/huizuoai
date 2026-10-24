@@ -26,3 +26,9 @@ description: 研究、聚类并评分新媒体选题，输出带来源、时效�
 ## 输出
 
 输出结论先行，附评分表和来源清单。不要直接生成完整脚本；选题确定后交给 `new-media-fact-check`。
+
+## 当前预设受控交付入口
+
+先调用 video_settings.readIdentity 获取当前 ownerEpoch；employee_artifact 必须携带该值，身份变化后重新读取。
+
+选题报告通过 employee_artifact 的 job=document 保存 .md/.txt/.json；按返回的实际路径和 SHA 交付。research_agent 与 fact_check_agent 仅限原 web_search 权限；子代理返回脱敏结论，由主员工落盘。

@@ -21,6 +21,9 @@ export async function handleFileUploadHttp(service, request) {
         return new Response('sessionId is required', { status: 400 });
     }
     const name = url.searchParams.get('name') ?? undefined;
+    const size = url.searchParams.get('sourceBytes');
+    const sourceBytes = size === null ? undefined : /^(0|[1-9][0-9]*)$/.test(size) ? Number(size) : NaN;
+    const purpose = url.searchParams.get('purpose') === 'media' ? 'media' : undefined;
     let result;
     try {
         result = {
@@ -30,6 +33,8 @@ export async function handleFileUploadHttp(service, request) {
                 data: requestBodyChunks(request.body),
                 signal: request.signal,
                 ...(name === undefined ? {} : { name }),
+                ...(sourceBytes === undefined ? {} : { sourceBytes }),
+                ...(purpose === undefined ? {} : { purpose }),
             }),
         };
     }

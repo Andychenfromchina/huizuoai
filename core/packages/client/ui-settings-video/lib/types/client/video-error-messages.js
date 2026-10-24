@@ -1,6 +1,18 @@
 /** Chinese presentation only. Host owns validation, retry policy and operation identity. */
 import { errorFieldPaths, schemaExpectations } from "./video-error-contract.js";
 export const videoErrorMessages = {
+    METADATA_DETAIL_BASIC_TIMEOUT: '视频卡片详情读取超时，可重新读取；原任务、版本和文件均保留。',
+    COVER_FRAME_REQUIRED: '封面尚未选择画面，请按当前素材的时间轴明确选帧；原视频已保留。',
+    COVER_FRAME_MAPPING_UNAVAILABLE: '原选帧缺少与成片绑定的剪辑映射，请保留原片并明确选择已有成片中的时间。',
+    COVER_FRAME_NOT_RETAINED: '原选帧已被剪掉或存在重复映射，请明确选择已有成片中的时间。',
+    COVER_FRAME_MAPPING_INVALID: '封面选帧与剪辑记录不一致，请保留原记录核对。',
+    COVER_TARGET_REQUIRED: '未启用封面，请在原入口核对封面目标、副标题和取帧要求。',
+    COVER_TITLE_REQUIRED: '请依据本片内容提供封面主标题，不能使用通用占位标题。',
+    SUBTITLE_FIXES_TITLE_UNSUPPORTED: '当前字幕错字修订不支持同时修改标题，请保留原要求并核对原操作。',
+    SUBTITLE_FIXES_COVER_UNSUPPORTED: '当前字幕错字修订不支持同时修改封面副标题或取帧，请保留原要求并核对原操作。',
+    SETTINGS_METADATA_TIMEOUT: '设置读取超时，请重试读取；已有草稿保留。',
+    DRAFT_METADATA_TIMEOUT: '草稿读取超时，请重试读取；已有修改保留。',
+    SETTINGS_RESOURCE_TIMEOUT: '设置资源读取超时，请重试读取。',
     RENDER_CANCELLED: '本地媒体处理已收到取消请求，请查看原操作状态。',
     EDIT_AUDIO_RESOURCE_LIMIT: '音轨解码数据超出当前资源限制，已停止处理。',
     EDIT_DURATION_OR_FRAME_LIMIT: '视频时长、帧率或帧数超出当前支持范围。',
@@ -103,6 +115,11 @@ export const videoErrorMessages = {
     EDIT_COLOR_ORIGINAL_ONLY: '本版本仅支持原色输出，调色功能将在后续版本提供。',
     EDIT_SOURCE_PROBE_FAILED: '无法确认视频流和时间信息，请检查源视频。',
     EDIT_DISK_SPACE_LOW: '可用磁盘空间不足，请释放空间或选择其他输出目录。',
+    MEDIA_UPLOAD_PREFLIGHT_UNAVAILABLE: '媒体上传前的环境检查暂不可用，请保留原素材。',
+    MEDIA_UPLOAD_SIZE_INVALID: '无法确认素材大小，尚未开始上传，请重新选择原素材。',
+    MEDIA_UPLOAD_SIZE_MISMATCH: '素材大小在读取中发生变化，上传已停止，请核对原素材。',
+    MEDIA_UPLOAD_SESSION_CHANGED: '上传期间账号或对话已变化，请在原账号下核对素材。',
+    EDIT_DISK_SPACE_CHECK_FAILED: '无法读取磁盘空间，上传前检查未通过，请检查目录权限。',
     RENDER_TIMEOUT: '本地媒体处理超时，请查看原任务状态。',
 };
 /** Unknown codes never expose arbitrary worker messages, paths or credentials. */
@@ -113,6 +130,7 @@ export function videoErrorMessage(code) {
 }
 /** Trusted public media expectations; payload text never supplies these values. */
 const mediaExpectedValues = {
+    COVER_FRAME_REQUIRED: '当前素材内明确选帧：普通制作按原素材，拼接按组合源，纯封面修订按已有成片',
     EDIT_INGEST_CONTRACT_INVALID: '请求、媒体运行组件、策略与校验记录一致',
     EDIT_INGEST_AUDIO_REQUIRED: '含可读取音轨的视频素材',
     EDIT_INGEST_FRAME_RATE_INVALID: '可验证的帧率与帧时间戳',
@@ -129,6 +147,9 @@ const mediaExpectedValues = {
     RENDER_CANCELLED: '核验原操作取消及临时文件保留状态后，再决定后续操作',
 };
 const fields = new Set(errorFieldPaths);
+// Ordinary produce_video uses these public arguments rather than the settings request envelope.
+const produceFields = new Set(['title', 'coverSubtitle', 'coverFrameSeconds', 'covers',
+    'selectionPlan.ranges[].startSeconds', 'selectionPlan.ranges[].endSeconds']);
 const expectedValues = new Set([...schemaExpectations,
     '仅包含 request 对象的工具参数', '必填字段', '只包含该 action 声明的字段',
     '所选编辑分支不允许该字段', '所选编辑分支的必填字段',
@@ -137,8 +158,12 @@ const expectedValues = new Set([...schemaExpectations,
     '规范的绝对目录路径', '实际文件的 64 位小写 SHA-256', '1 至 10 个目标',
     '有效的字幕比例、剪辑、生成或平台封面目标', '一次制作最多一个字幕比例',
     '本地字幕、剪辑或封面；生成方案使用 inspectPlan', '大于或等于 0 的有限秒数',
-    '0 <= startSeconds < endSeconds，均为有限秒数且片段不超过 600 秒', '最多 10000 字符',
+    '0 <= startSeconds < endSeconds，均为有限秒数且片段不超过 600 秒',
+    '0 <= startSeconds < endSeconds，均为有限秒数且范围位于实际素材内', '最多 10000 字符',
     '非空字符串，最多 512 字符且不含控制字符',
+    '最多 4096 个 Unicode 字符；只允许换行符 LF，不含其他控制字符或未配对代理字符',
+    '非空文本，最多4096个Unicode字符，只允许LF换行',
+    'video 或 audio 为从1开始的轨道序号',
 ]);
 const basicExpectations = {
     'must be an object': '对象', 'must be an array': '数组', 'must be a string': '字符串',
@@ -165,13 +190,27 @@ export function videoErrorDetails(value) {
     }
     catch { /* Uninspectable objects remain a neutral failure. */ }
     const known = typeof error.code === 'string' && Object.hasOwn(videoErrorMessages, error.code);
-    const correctable = known && error.code === 'INVALID_REQUEST' && error.retryable === true;
+    const geometryExpected = '有效画面宽高、正像素比例或相符显示比例、最多一个且角度一致的正交旋转矩阵';
+    if (error.code === 'EDIT_INGEST_CLOCK_INVALID' && error.field === 'video.geometry'
+        && error.expected === geometryExpected && typeof error.message === 'string'
+        && /^素材画面几何校验未通过：(画面宽高|像素比例|显示比例|旋转矩阵数量|旋转矩阵格式|旋转角度与矩阵一致性)；实际 width=(-?[0-9]{1,10}|未知)，height=(-?[0-9]{1,10}|未知)，matrixCount=(-?[0-9]{1,10}|未知)，rotation=(-?[0-9]{1,10}|未知)，sar=([0-9]{1,10}:[0-9]{1,10}|未知)，dar=([0-9]{1,10}:[0-9]{1,10}|未知)。$/.test(error.message)) {
+        return { message: error.message, field: 'video.geometry', expected: geometryExpected,
+            received_type: undefined, stage: undefined, operationId: undefined, hint: preserveHint, correctable: false };
+    }
+    const validation = known && error.code === 'INVALID_REQUEST';
+    let execution;
+    try {
+        if (error.execution !== null && typeof error.execution === 'object')
+            execution = Object.getOwnPropertyDescriptor(error.execution, 'state')?.value;
+    }
+    catch { /* Uninspectable execution state remains unknown. */ }
+    const correctable = validation && error.retryable === true && execution === 'NOT_STARTED';
     let field;
-    if (correctable && typeof error.field === 'string' && error.field.length <= 240
-        && /^request(?:\.[A-Za-z][A-Za-z0-9_]{0,63}|\[(?:0|[1-9][0-9]{0,3})\])*$/u.test(error.field)
+    if (known && typeof error.field === 'string' && error.field.length <= 240
+        && /^[A-Za-z][A-Za-z0-9_]{0,63}(?:\.[A-Za-z][A-Za-z0-9_]{0,63}|\[(?:0|[1-9][0-9]{0,3})\])*$/u.test(error.field)
         && !/secret|token|password|credential|authorization|api_?key/iu.test(error.field)) {
         const normalized = error.field.replace(/\[\d+\]/gu, '[]');
-        if (fields.has(normalized))
+        if (fields.has(normalized) || produceFields.has(normalized))
             field = error.field;
         else {
             const parent = error.field.slice(0, error.field.lastIndexOf('.'));
@@ -184,16 +223,37 @@ export function videoErrorDetails(value) {
         : field !== undefined && typeof error.expected === 'string'
             ? Object.hasOwn(basicExpectations, error.expected) ? basicExpectations[error.expected]
                 : expectedValues.has(error.expected) ? error.expected : undefined : undefined;
-    const hint = known && (error.hint === queryHint || error.hint === preserveHint) ? error.hint
+    const received_type = validation && typeof error.received_type === 'string'
+        && ['missing', 'null', 'boolean', 'integer', 'number', 'string', 'array', 'object'].includes(error.received_type) ? error.received_type : undefined;
+    const stage = known && typeof error.stage === 'string' && /^[A-Za-z][A-Za-z0-9_.-]{0,79}$/.test(error.stage)
+        && !/secret|token|password|credential|authorization|api_?key/iu.test(error.stage) ? error.stage : undefined;
+    const operationId = known && typeof error.operationId === 'string'
+        && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(error.operationId) ? error.operationId : undefined;
+    const hint = execution !== 'NOT_STARTED' && validation ? queryHint : known && (error.hint === queryHint || error.hint === preserveHint) ? error.hint
         : correctable && field !== undefined && error.hint === validationHint
             ? '可修正该字段；再次提交仍须保留原操作标识并通过原入口校验，不会自动重试。' : undefined;
-    return { message: videoErrorMessage(error.code), field, expected, hint,
+    return { message: videoErrorMessage(error.code), field, expected, received_type, stage, operationId, hint,
         correctable: correctable && field !== undefined };
 }
 /** Shared by existing settings and direct-JS delivery consumers. */
 export function videoErrorText(value) {
     const result = videoErrorDetails(value);
     return [result.message, result.field === undefined ? undefined : '字段：' + result.field,
-        result.expected === undefined ? undefined : '要求：' + result.expected, result.hint].filter(Boolean).join('；');
+        result.expected === undefined ? undefined : '要求：' + result.expected,
+        result.received_type === undefined ? undefined : '收到类型：' + result.received_type,
+        result.stage === undefined ? undefined : '阶段：' + result.stage,
+        result.operationId === undefined ? undefined : '原操作：' + result.operationId, result.hint].filter(Boolean).join('；');
+}
+/** Only bounded disk facts from the upload boundary are public; arbitrary transport text stays hidden. */
+export function mediaUploadErrorMessage(code, details) {
+    const message = videoErrorMessage(code);
+    if (code !== 'EDIT_DISK_SPACE_LOW' || details === null || typeof details !== 'object')
+        return message;
+    const required = Object.getOwnPropertyDescriptor(details, 'requiredBytes')?.value;
+    const available = Object.getOwnPropertyDescriptor(details, 'availableBytes')?.value;
+    if (typeof required !== 'number' || !Number.isSafeInteger(required) || required < 0
+        || typeof available !== 'number' || !Number.isSafeInteger(available) || available < 0)
+        return message;
+    return `${message}所需 ${(required / 1000000000).toFixed(2)} GB，当前可用 ${(available / 1000000000).toFixed(2)} GB。`;
 }
 //# sourceMappingURL=video-error-messages.js.map

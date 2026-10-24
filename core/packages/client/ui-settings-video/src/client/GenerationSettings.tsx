@@ -8,7 +8,7 @@ import type { GenerationConcurrency, GenerationPlan, GenerationPresentation, Pla
 import type { VideoSettingsInjected } from './VideoSettings.tsx'
 import { ChoiceField, NumberField } from './Fields.tsx'
 import css from './VideoSettings.module.css'
-import { videoErrorText } from './video-error-messages.ts'
+import { videoErrorText, mediaUploadErrorMessage } from './video-error-messages.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface SlotMap {
@@ -443,7 +443,7 @@ export function GenerationSettings(props: Props) {
   const [loadedRoles, setRoles] = useState<{ key: string; value: RoleChoices }>()
   const [roleError, setRoleError] = useState(false)
   const [uploading, setUploading] = useState(false)
-  const [uploadError, setUploadError] = useState(false)
+  const [uploadError, setUploadError] = useState<string>()
   const [reset, setReset] = useState(0)
   const input = useRef<HTMLInputElement>(null)
   const operation = useRef<AbortController>()
@@ -497,9 +497,14 @@ export function GenerationSettings(props: Props) {
   }
   const pick = async (file: File): Promise<void> => {
     operation.current?.abort()
-    const controller = new AbortController(); operation.current = controller; setUploading(true); setUploadError(false)
+    const controller = new AbortController(); operation.current = controller; setUploading(true); setUploadError(undefined)
     try { await props.uploadReference(file, controller.signal) }
-    catch { if (!controller.signal.aborted) setUploadError(true) }
+    catch (reason) {
+      if (!controller.signal.aborted) {
+        const failure = reason as { videoSettingsError?: { code?: unknown; details?: unknown } } | null
+        setUploadError(mediaUploadErrorMessage(failure?.videoSettingsError?.code ?? (reason instanceof Error ? reason.message : undefined), failure?.videoSettingsError?.details))
+      }
+    }
     finally { if (operation.current === controller) { operation.current = undefined; setUploading(false) } }
   }
   return <section className={css.section} aria-busy={busy}>
@@ -509,7 +514,7 @@ export function GenerationSettings(props: Props) {
         ownerEpoch={state.identity?.ownerEpoch} read={props.readGenerationReadiness} enabled={props.active} openSection={props.openSection} t={t} />
       {state.error !== undefined && <p role="alert" className={css.error}>{videoErrorText(state.error)}
         <Button variant="ghost" onClick={() => { void props.refresh() }}>{t('refresh')}</Button></p>}
-      {(roleError || uploadError) && <p role="alert" className={css.error}>{t(uploadError ? 'uploadError' : 'rolesUnavailable')}</p>}
+      {(roleError || uploadError) && <p role="alert" className={css.error}>{uploadError ?? t('rolesUnavailable')}</p>}
       {plan === undefined || draft === undefined ? <p role="status">{t('working')}</p> : <div key={draft.draftId + ':' + reset}><div className={css.generationWorkspace}>
         {view === 'plan' ? <div className={css.card}>
           <ChoiceField label={t('videoModel')} value={plan.provider ? providerKey(plan.provider) : ''} disabled={busy || !inspection}

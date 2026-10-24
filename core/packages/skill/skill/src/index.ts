@@ -53,6 +53,32 @@ export interface SkillInvocationPolicy {
   readonly userInvocable: boolean
 }
 
+/** Revision bound by a provider to the published product skill and its explicit dependencies. */
+export interface SkillRevision {
+  /** SHA-256 of the complete instruction-file bytes, including frontmatter. */
+  readonly bodySha256: string
+  /** SHA-256 of the sorted explicit-reference path and file-digest pairs. */
+  readonly referenceSetSha256: string
+  /** Published application build that owns these instruction bytes. */
+  readonly buildId: string
+  /** Tool interface version expected by the published instructions. */
+  readonly interfaceVersion: string
+}
+
+/**
+ * Check persisted or file-supplied revision fields without granting product trust.
+ * @param value - untrusted serialized revision.
+ * @returns whether all four revision fields are well formed.
+ */
+export function isSkillRevision(value: unknown): value is SkillRevision {
+  if (typeof value !== 'object' || value === null) return false
+  const revision = value as Record<string, unknown>
+  return typeof revision.bodySha256 === 'string' && /^[a-f0-9]{64}$/.test(revision.bodySha256)
+    && typeof revision.referenceSetSha256 === 'string' && /^[a-f0-9]{64}$/.test(revision.referenceSetSha256)
+    && typeof revision.buildId === 'string' && revision.buildId.trim().length > 0
+    && typeof revision.interfaceVersion === 'string' && revision.interfaceVersion.trim().length > 0
+}
+
 /** Invocation-neutral skill metadata returned by `ctx.skills.list()`. */
 export interface SkillSummary {
   /** Absolute instruction file path when supplied by the provider; absent for virtual skills. */
@@ -71,6 +97,8 @@ export interface SkillSummary {
   readonly provider: string
   /** Provider-specific base for relative resources. */
   readonly resourceBase?: SkillResourceBase
+  /** Absent for legacy or unbound skills; never inferred from frontmatter. */
+  readonly revision?: SkillRevision
 }
 
 /** Provider catalog entry used by the registry to merge and later load skills. */
@@ -149,6 +177,15 @@ export interface SkillInvocationSource {
   readonly name: string
   /** Injected skill bodies are instructions for the model to follow. */
   readonly form: 'instructions'
+  /** Product knowledge identity recorded without changing the invocation's authority. */
+  readonly snapshot?: {
+    readonly revision: SkillRevision
+    readonly provider: string
+    readonly source: string
+    readonly path?: string
+    readonly resourceBase?: SkillResourceBase
+    readonly trigger: 'user' | 'tool'
+  }
 }
 
 declare module '@deepseek-ai/dsh-llm' {
@@ -270,8 +307,8 @@ export interface SkillProvider {
 export interface SkillProviderControl {
   /** Aborts if registration fails or when the exact provider registration is disposed. */
   readonly signal: AbortSignal
-  /** Invalidate completed catalogs and notify consumers only while the exact registration remains active. */
-  readonly invalidate: () => void
+  /** Invalidate named entries, or all discovery when omitted, only while this registration remains active. */
+  readonly invalidate: (names?: readonly string[]) => void
 }
 
 /** Skill registry configuration. */
@@ -288,12 +325,12 @@ declare module '@deepseek-ai/cordis' {
   interface Events {
     /**
      * A skill provider, runtime contribution, or provider-backed catalog may
-     * have changed. This is an unfiltered invalidation notification; consumers
+     * have changed. Named changes retain other entries; consumers
      * refetch the catalog for their own lookup options. Listener failures are
      * contained and cannot veto the registry mutation.
      * @mode emit
      */
-    'skills/change'(): void
+    'skills/change'(change?: { readonly names?: readonly string[] }): void
   }
 }
 
@@ -321,6 +358,11 @@ interface LayerCollectResult {
 interface CollectResult {
   entries: Map<string, IndexedCandidate>
   cacheable: boolean
+}
+
+interface CachedCollect {
+  entries: Map<string, IndexedCandidate>
+  dirtyNames: Set<string>
 }
 
 /** One scope's complete skill-registry contribution. */
@@ -363,7 +405,7 @@ export class SkillRegistry extends Service {
     scope => new SkillLayer(scope),
     () => { this.invalidateCache() },
   )
-  private readonly collectCache = new Map<string, Map<string, IndexedCandidate>>()
+  private readonly collectCache = new Map<string, CachedCollect>()
   private revision = 0
   private nextProviderOrder = 0
   /** Stable identities for cache keys; scope keys are opaque identity-compared objects. */
@@ -393,10 +435,10 @@ export class SkillRegistry extends Service {
     let provider: SkillProvider
     const control: SkillProviderControl = {
       signal: lifecycle.signal,
-      invalidate: () => {
+      invalidate: (names) => {
         const active = registration
         if (active !== undefined && active.layer.providers.get(active.name)?.provider === provider) {
-          this.invalidateCache()
+          this.invalidateCache(names)
         }
       },
     }
@@ -524,9 +566,10 @@ export class SkillRegistry extends Service {
       // The chain is part of the key rather than assumed stable: a blank-session
       // recompose re-parents an existing scope without touching this registry,
       // and only a chain-bearing key makes the next read see the new preset.
-      const key = this.collectCacheKey(options.cwd, scopeChainOf(options.scope), revision)
+      const key = this.collectCacheKey(options.cwd, scopeChainOf(options.scope))
       const cached = this.collectCache.get(key)
-      if (cached !== undefined) return { entries: cached, cacheable: true }
+      if (cached !== undefined && cached.dirtyNames.size === 0) return { entries: cached.entries, cacheable: true }
+      const dirtyNames = cached === undefined ? undefined : [...cached.dirtyNames]
 
       const result = await this.collectFresh(options)
       throwIfAborted(options.signal)
@@ -538,7 +581,16 @@ export class SkillRegistry extends Service {
         return { entries: result.entries, cacheable: false }
       }
       if (result.cacheable) {
-        this.collectCache.set(key, result.entries)
+        if (cached !== undefined && dirtyNames !== undefined) {
+          const entries = new Map(cached.entries)
+          for (const name of dirtyNames) {
+            const current = result.entries.get(name)
+            if (current === undefined) entries.delete(name)
+            else entries.set(name, current)
+          }
+          result.entries = entries
+        }
+        this.collectCache.set(key, { entries: result.entries, dirtyNames: new Set() })
         if (this.collectCache.size > this.collectCacheMaxEntries) {
           const oldest = this.collectCache.keys().next() as IteratorYieldResult<string>
           this.collectCache.delete(oldest.value)
@@ -618,10 +670,17 @@ export class SkillRegistry extends Service {
     return { entries: candidates, cacheable }
   }
 
-  private invalidateCache(): void {
+  private invalidateCache(names?: readonly string[]): void {
+    if (names?.length === 0) return
     this.revision += 1
-    this.collectCache.clear()
-    this.notifyChange()
+    if (names === undefined) this.collectCache.clear()
+    else {
+      // A previously shadowed provider or a newly added name can change any view.
+      for (const cached of this.collectCache.values()) {
+        for (const name of names) cached.dirtyNames.add(name)
+      }
+    }
+    this.notifyChange(names)
   }
 
   /** Invalidate after a stale definition load, only while the exact registration that produced the entry is still live. */
@@ -640,15 +699,15 @@ export class SkillRegistry extends Service {
     return id
   }
 
-  private collectCacheKey(cwd: string | undefined, chain: ScopeKey[], revision: number): string {
-    return JSON.stringify({ cwd, scopes: chain.map(key => this.scopeId(key)), revision })
+  private collectCacheKey(cwd: string | undefined, chain: ScopeKey[]): string {
+    return JSON.stringify({ cwd, scopes: chain.map(key => this.scopeId(key)) })
   }
 
   /** Notify catalog observers without making their refresh work load-bearing. */
-  private notifyChange(): void {
+  private notifyChange(names?: readonly string[]): void {
     for (const callback of this.ctx.events.dispatch('emit', ['skills/change'])) {
       try {
-        const returned: unknown = callback()
+        const returned: unknown = callback(names === undefined ? undefined : { names: [...new Set(names)] })
         void Promise.resolve(returned).catch((error: unknown) => {
           this.ctx.logger.warn(`skills/change listener rejected: ${errorMessage(error)}`)
         })
@@ -701,6 +760,7 @@ function runtimeCandidate(skill: SkillDefinition): SkillCandidate {
     locator: skill,
     ...skill.path !== undefined ? { path: skill.path } : {},
     ...skill.metadata !== undefined ? { metadata: skill.metadata } : {},
+    ...skill.revision !== undefined ? { revision: skill.revision } : {},
   }
 }
 
@@ -777,6 +837,7 @@ function toSummary(skill: SkillDefinition | SkillCandidate): SkillSummary {
     source,
     provider,
     ...resourceBase !== undefined ? { resourceBase } : {},
+    ...skill.revision !== undefined ? { revision: skill.revision } : {},
   }
 }
 

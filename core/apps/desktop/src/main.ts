@@ -844,10 +844,16 @@ async function main(): Promise<void> {
     if (!quitting) void mandatoryPolicy?.check('foreground-or-resume').catch((error: unknown) => { console.error(error) })
     if (!quitting) void updateSchedule.check().catch((error: unknown) => { console.error(error) })
   }
-  powerMonitor.on('resume', automaticCheck)
+  const resumeOriginalRuns = (): void => {
+    automaticCheck()
+    if (strictLocalAcceptance || quitting || requireCleanStop || updateStoppedHost || shellInstallerOwnsQuit) return
+    const host = backend.host
+    if (host !== undefined) void host.rootProcess.resumeOriginalRuns().catch((error: unknown) => { console.error(error) })
+  }
+  powerMonitor.on('resume', resumeOriginalRuns)
   app.on('will-quit', () => {
     updateSchedule.dispose()
-    powerMonitor.off('resume', automaticCheck)
+    powerMonitor.off('resume', resumeOriginalRuns)
     updates.dispose()
   })
 

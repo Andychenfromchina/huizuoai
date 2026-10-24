@@ -1,4 +1,16 @@
 export declare const videoErrorMessages: {
+    readonly METADATA_DETAIL_BASIC_TIMEOUT: "视频卡片详情读取超时，可重新读取；原任务、版本和文件均保留。";
+    readonly COVER_FRAME_REQUIRED: "封面尚未选择画面，请按当前素材的时间轴明确选帧；原视频已保留。";
+    readonly COVER_FRAME_MAPPING_UNAVAILABLE: "原选帧缺少与成片绑定的剪辑映射，请保留原片并明确选择已有成片中的时间。";
+    readonly COVER_FRAME_NOT_RETAINED: "原选帧已被剪掉或存在重复映射，请明确选择已有成片中的时间。";
+    readonly COVER_FRAME_MAPPING_INVALID: "封面选帧与剪辑记录不一致，请保留原记录核对。";
+    readonly COVER_TARGET_REQUIRED: "未启用封面，请在原入口核对封面目标、副标题和取帧要求。";
+    readonly COVER_TITLE_REQUIRED: "请依据本片内容提供封面主标题，不能使用通用占位标题。";
+    readonly SUBTITLE_FIXES_TITLE_UNSUPPORTED: "当前字幕错字修订不支持同时修改标题，请保留原要求并核对原操作。";
+    readonly SUBTITLE_FIXES_COVER_UNSUPPORTED: "当前字幕错字修订不支持同时修改封面副标题或取帧，请保留原要求并核对原操作。";
+    readonly SETTINGS_METADATA_TIMEOUT: "设置读取超时，请重试读取；已有草稿保留。";
+    readonly DRAFT_METADATA_TIMEOUT: "草稿读取超时，请重试读取；已有修改保留。";
+    readonly SETTINGS_RESOURCE_TIMEOUT: "设置资源读取超时，请重试读取。";
     readonly RENDER_CANCELLED: "本地媒体处理已收到取消请求，请查看原操作状态。";
     readonly EDIT_AUDIO_RESOURCE_LIMIT: "音轨解码数据超出当前资源限制，已停止处理。";
     readonly EDIT_DURATION_OR_FRAME_LIMIT: "视频时长、帧率或帧数超出当前支持范围。";
@@ -100,6 +112,11 @@ export declare const videoErrorMessages: {
     readonly EDIT_COLOR_ORIGINAL_ONLY: "本版本仅支持原色输出，调色功能将在后续版本提供。";
     readonly EDIT_SOURCE_PROBE_FAILED: "无法确认视频流和时间信息，请检查源视频。";
     readonly EDIT_DISK_SPACE_LOW: "可用磁盘空间不足，请释放空间或选择其他输出目录。";
+    readonly MEDIA_UPLOAD_PREFLIGHT_UNAVAILABLE: "媒体上传前的环境检查暂不可用，请保留原素材。";
+    readonly MEDIA_UPLOAD_SIZE_INVALID: "无法确认素材大小，尚未开始上传，请重新选择原素材。";
+    readonly MEDIA_UPLOAD_SIZE_MISMATCH: "素材大小在读取中发生变化，上传已停止，请核对原素材。";
+    readonly MEDIA_UPLOAD_SESSION_CHANGED: "上传期间账号或对话已变化，请在原账号下核对素材。";
+    readonly EDIT_DISK_SPACE_CHECK_FAILED: "无法读取磁盘空间，上传前检查未通过，请检查目录权限。";
     readonly RENDER_TIMEOUT: "本地媒体处理超时，请查看原任务状态。";
 };
 /** Unknown codes never expose arbitrary worker messages, paths or credentials. */
@@ -109,9 +126,14 @@ export declare function videoErrorDetails(value: unknown): {
     message: string;
     field: string | undefined;
     expected: string | undefined;
+    received_type: string | undefined;
+    stage: string | undefined;
+    operationId: string | undefined;
     hint: string | undefined;
     correctable: boolean;
 };
 /** Shared by existing settings and direct-JS delivery consumers. */
 export declare function videoErrorText(value: unknown): string;
+/** Only bounded disk facts from the upload boundary are public; arbitrary transport text stays hidden. */
+export declare function mediaUploadErrorMessage(code: unknown, details?: unknown): string;
 //# sourceMappingURL=video-error-messages.d.ts.map

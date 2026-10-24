@@ -1,0 +1,144 @@
+# produce_video 完整字段
+
+说明：剪辑/字幕/封面一步完成（Host 按顺序执行并可续接）：按内容选段用selectionGoal先取带时间转写，读完全部分页后由主模型以selectionPlan续接（只传计划）；给原素材路径和标题即可，Host 读取设置、建任务、核对素材、出新版本；给 platforms 时出片后直接进入发布（发布由当前对话确认、有效的记住授权和撤销状态约束）。明确改版可用newVersion=true或传新的editing设置；指定历史版可用redoOfVersion。可配subtitleFontPx/subtitleRatio，covers=[]关闭封面，outputDirectory指定输出目录；只改字幕错字：subtitleFixes；字幕删句、补句、合并或调时间：subtitleCues传完整替换序列（原素材秒数）；只截取片段：trim。中断或重启后再调用即从断点继续：相同剪辑请求沿用原版本，不同要求自动创建新版本，已提交或结果不明的平台只读核验，不重复上传或提交。
+
+本文件以完整参数定义为基线；R67 封面字段已按当前注册 schema 补齐。模型收到精简说明，需要具体字段时读取本文件；实际校验以当前 Host 注册 schema 为准。字段写错时，工具错误会给出期望的字段与类型。
+
+## 参数
+
+- `source`：string。原素材绝对路径（改版时用原素材）。
+- `sourceFolder`：string（minLength=1，maxLength=1024）。本地素材目录下的文件夹名（如用户说的日期文件夹）；Host在其中找素材，同名MP4与LRF取MP4原片；按人设剪辑时多个素材一并按人设选段，否则多个素材时请用户指定。不能与source同时使用。
+- `roles`：array<string（minLength=1，maxLength=128）>（minItems=1，maxItems=8）。按这些已保存角色的人设选段剪辑（角色真实名称或别名）；Host只读角色人设，不需要生成配置或凭据。
+- `title`：string。依据本片实际主题拟定的封面主标题/作品标题，不用“视频”等通用占位；用户指定文案优先。最多4096个Unicode字符，仅允许LF换行。
+- `coverSubtitle`：string（minLength=1，maxLength=4096）。本片封面副标题，与主标题互补；不是视频字幕。按Unicode字符计数，仅允许LF换行。沿用冻结的封面样式，不改全局设置。
+- `coverFrameSeconds`：number（minimum=0）。已实际查看的选帧：普通制作按原素材秒数，拼接按组合源秒数，纯封面修订按已有成片秒数；`0` 为首帧。剪辑映射被删或歧义帧会拒绝；坐标有效不等于人物适配或视觉质量通过。
+- `platforms`：array<"douyin" | "wechat_channels" | "kuaishou">。只填用户明确说过的平台；没说就不要填。
+- `publicationModes`：object。可选。只在用户说过时填：每个平台 {visibility: PUBLIC|ONLY_SELF, schedule: IMMEDIATE|IN_24_HOURS|IN_ONE_MONTH}。仅自己可见只有抖音、快手；定时只有视频号。没说就不要填（立即、公开）。发布摘要会显示具体方式；授权以当前对话确认、有效的记住授权及撤销状态为准。
+- `covers`：array<object>。要出的封面；空数组明确关闭，省略默认每个发布平台一张竖版（无平台时抖音竖版）。
+  - `covers[].platform`（必填）："douyin" | "wechat_channels" | "kuaishou"。
+  - `covers[].orientation`（必填）："vertical" | "horizontal"。
+- `coverOnly`：boolean。只做封面，不剪辑、不出字幕。
+- `selectionGoal`：string（minLength=1，maxLength=4096）。按内容选段目标（如保留重点剪至给定时长）；先返回selection含带时间转写，主模型阅读全部分页后用selectionPlan续接。
+- `selectionPlan`：object。
+  - `selectionPlan.attemptId`（必填）：string（minLength=1，maxLength=64）。
+  - `selectionPlan.transcriptSha256`（必填）：string（pattern=^[a-f0-9]{64}$）。
+  - `selectionPlan.ranges`（必填）：array<object>（minItems=1，maxItems=1000）。
+    - `selectionPlan.ranges[].startSeconds`（必填）：number（minimum=0）。
+    - `selectionPlan.ranges[].endSeconds`（必填）：number（exclusiveMinimum=0）。
+  - `selectionPlan.reason`（必填）：string（minLength=1，maxLength=4096）。
+  - `selectionPlan.operationId`（必填）：string（minLength=1）。
+  - `selectionPlan.dialogue`：object。
+    - `selectionPlan.dialogue.task`（必填）：object。
+      - `selectionPlan.dialogue.task.sessionId`（必填）：string（minLength=1，maxLength=512）。
+      - `selectionPlan.dialogue.task.taskId`（必填）：string（minLength=1，maxLength=512）。
+    - `selectionPlan.dialogue.operationId`（必填）：string（minLength=1，maxLength=512）。
+    - `selectionPlan.dialogue.sourceSha256`（必填）：string（pattern=^[a-f0-9]{64}$）。
+    - `selectionPlan.dialogue.wavSha256`（必填）：string（pattern=^[a-f0-9]{64}$）。
+    - `selectionPlan.dialogue.coordinateSystem`（必填）：固定值 "SOURCE_WAV_ABSOLUTE_SECONDS"。
+    - `selectionPlan.dialogue.corrections`（必填）：array<object>（maxItems=1000）。
+      - `selectionPlan.dialogue.corrections[].wordIndex`（必填）：integer（minimum=0，maximum=19999）。
+      - `selectionPlan.dialogue.corrections[].originalText`（必填）：string（minLength=1，maxLength=4096）。
+      - `selectionPlan.dialogue.corrections[].text`（必填）：string（minLength=1，maxLength=120）。
+      - `selectionPlan.dialogue.corrections[].evidence`（必填）：object。
+        - `selectionPlan.dialogue.corrections[].evidence.kind`（必填）："AUDIO_REVIEW" | "USER_CONFIRMED" | "CONTEXT_ONLY"。
+        - `selectionPlan.dialogue.corrections[].evidence.note`（必填）：string（minLength=1，maxLength=1024）。
+    - `selectionPlan.dialogue.sentences`（必填）：array<object>（minItems=1，maxItems=20000）。
+      - `selectionPlan.dialogue.sentences[].firstWordIndex`（必填）：integer（minimum=0，maximum=19999）。
+      - `selectionPlan.dialogue.sentences[].lastWordIndex`（必填）：integer（minimum=0，maximum=19999）。
+- `selectionPage`：object。读取原选段准备的转写下一页；只传本字段。
+  - `selectionPage.operationId`（必填）：string。
+  - `selectionPage.offset`（必填）：integer（minimum=0，maximum=20000）。
+- `asrLanguage`：string。字幕识别语言：auto自动识别，或zh/en/ja等语言代码；省略自动识别。
+- `subtitleOnly`：boolean。只加字幕，保留原节奏、色彩和响度；默认不出封面。
+- `subtitles`：boolean。是否加字幕，默认 true。
+- `newVersion`：boolean。明确重新剪辑时为true；Host使用当前版本作基线，保留旧版。重复调用续接原请求。
+- `outputDirectory`：string。指定本机输出目录，Host在其内创建新作品目录，不覆盖旧文件。
+- `subtitleRatio`：string。明确指定字幕画面比例，如16:9；省略沿用素材尺寸。
+- `sourcePlan`：object。多素材编辑计划：concat按clips顺序拼接（首段路径作为source）；broll按atSeconds替换主素材画面并保留主素材声音。时间按各片段原素材，画幅/帧率/拼接音频统一首段规格。后续字幕与trim/selection使用组合后的时间。
+  - `sourcePlan.mode`（必填）："concat" | "broll"。
+  - `sourcePlan.clips`（必填）：array<object>（minItems=1，maxItems=128）。
+    - `sourcePlan.clips[].path`（必填）：string。片段原素材绝对路径
+    - `sourcePlan.clips[].startSeconds`（必填）：number（minimum=0）。
+    - `sourcePlan.clips[].endSeconds`（必填）：number（exclusiveMinimum=0）。
+    - `sourcePlan.clips[].atSeconds`：number（minimum=0）。
+    - `sourcePlan.clips[].sourceTracks`：object。
+      - `sourcePlan.clips[].sourceTracks.video`：integer（minimum=1，maximum=1024）。
+      - `sourcePlan.clips[].sourceTracks.audio`：integer（minimum=1，maximum=1024）。
+- `sourceTracks`：object。按各类轨道从1开始的顺序选画面和声音，例如{video:2,audio:2}选择第二条主视频轨和第二条音轨；新素材省略取第一条，同素材改版省略沿用原选轨。不是混音。
+  - `sourceTracks.video`：integer（minimum=1，maximum=1024）。
+  - `sourceTracks.audio`：integer（minimum=1，maximum=1024）。
+- `subtitleTracks`：array<object>（minItems=1，maxItems=8）。独立字幕轨：每轨自有时码和layout，轨间可重叠，轨内按时间不重叠。layout可独立指定位置、字号、颜色、对齐及行数，字体沿用本次字幕字体。完整提供所有轨，替换旧版字幕；不运行ASR。
+  - `subtitleTracks[].id`（必填）：string（minLength=1，maxLength=64）。
+  - `subtitleTracks[].layout`（必填）：object。
+    - `subtitleTracks[].layout.x`：number（minimum=0，maximum=1）。
+    - `subtitleTracks[].layout.y`：number（minimum=0，maximum=1）。
+    - `subtitleTracks[].layout.fontSizePx`：number（minimum=1，maximum=4096）。
+    - `subtitleTracks[].layout.color`：string（pattern=^#[0-9A-Fa-f]{6}$）。
+    - `subtitleTracks[].layout.maxLines`：integer（minimum=1，maximum=8）。
+    - `subtitleTracks[].layout.maxCharsPerLine`：integer（minimum=1，maximum=120）。
+    - `subtitleTracks[].layout.lineSpacingPx`：number（minimum=0，maximum=1024）。
+    - `subtitleTracks[].layout.align`："left" | "center" | "right"。
+  - `subtitleTracks[].cues`（必填）：array<object>（minItems=1，maxItems=10000）。
+    - `subtitleTracks[].cues[].text`（必填）：string。
+    - `subtitleTracks[].cues[].start`（必填）：number。
+    - `subtitleTracks[].cues[].end`（必填）：number。
+- `subtitleCues`：array<object>。完整字幕序列，时间以原素材秒数为准，直接使用且不运行ASR。可删除、插入、合并字幕或调整时间；返修时包含仍需保留的所有字幕，不传局部差量。内容变化创建新版本，重复同一请求复用。
+  - `subtitleCues[].text`（必填）：string。
+  - `subtitleCues[].start`（必填）：number。
+  - `subtitleCues[].end`（必填）：number。
+- `backgroundMusic`：object。本次配乐，默认音量0.3；不能与editing.audio.music同时指定。
+  - `backgroundMusic.path`（必填）：string。本机音乐文件绝对路径；Host核对文件并绑定当前会话，无需内部ID。
+  - `backgroundMusic.volume`：number（minimum=0，maximum=2）。
+- `subtitleFile`：string。已有本机SRT或VTT字幕文件路径，按文件原文和时间绘制，不运行ASR。
+- `editing`：object。只传本次变化字段，支持嵌套局部修改，不改全局默认。保留节奏用pause=preserve，保留原响度用audio.loudness.enabled=false。
+  - `editing.speed`：number（minimum=0.25，maximum=4）。整段保留内容播放速度，0.25到4，1为原速；原声保音高，背景音乐保持原速，选段和输入字幕仍使用原素材时间。
+  - `editing.outputEncoding`：object。source-copy用于关键帧边界无损截取：原视频编码包复制，音频保留解码PCM，MOV文件；不能同时加字幕、调色、变速、裁剪、混音或改码率。时间轴不匹配或边界不是关键帧会拒绝，不会暗中转码。其余为本次导出编码。H264支持8位，HEVC支持8或10位；不传沿用H264 8位。videoBitrateBps是目标视频码率；maxFileBytes是最终视频文件字节上限，按剪辑后时长分配码率，二者只能选一。成片超过上限会明确失败，不交付超限文件；音频仍为AAC48kHz。10位输出不代表把8位或已转SDR素材恢复成原始10位HDR。
+    - `editing.outputEncoding.codec`（必填）："h264" | "hevc" | "source-copy"。
+    - `editing.outputEncoding.bitDepth`：8 | 10。
+    - `editing.outputEncoding.videoBitrateBps`：integer（minimum=100000，maximum=200000000）。
+    - `editing.outputEncoding.maxFileBytes`：integer（minimum=1，maximum=9007199254740991）。
+    - `editing.outputEncoding.audioCodec`："aac" | "source-pcm"。默认AAC；source-pcm导出MOV，保留源解码音频采样率、声道和PCM精度，文件较大；预览另用AAC。音量、混音、响度、变速仍按设置生效；不是原压缩包复制或视频无损剪切。
+  - `editing.selection`：object。按原素材时间保留或删除多段，按时间顺序且不重叠。选段后才按停顿设置处理，保留段自动拼接；字幕切点须位于整句/词边界。不能用成片时间代替源时间。
+    - `editing.selection.mode`（必填）："keep" | "remove"。
+    - `editing.selection.ranges`（必填）：array<object>（minItems=1，maxItems=10000）。
+      - `editing.selection.ranges[].startSeconds`（必填）：number（minimum=0）。
+      - `editing.selection.ranges[].endSeconds`（必填）：number（exclusiveMinimum=0）。
+  - `editing.crop`：object。保留画面的区域，按旋转校正后画面的0～1比例填写；先裁画面再按outputSize缩放。像素边界向下对齐到偶数。完整画面用{x:0,y:0,width:1,height:1}。
+    - `editing.crop.x`（必填）：number（minimum=0，maximum=1）。
+    - `editing.crop.y`（必填）：number（minimum=0，maximum=1）。
+    - `editing.crop.width`（必填）：number（maximum=1，exclusiveMinimum=0）。
+    - `editing.crop.height`（必填）：number（maximum=1，exclusiveMinimum=0）。
+  - `editing.outputSize`：object。本次导出尺寸边界，保持原比例适配、不裁切；1080p横屏用1920×1080，竖屏用1080×1920。可明确放大或缩小。
+    - `editing.outputSize.width`（必填）：integer（minimum=160，maximum=4096，multipleOf=2）。
+    - `editing.outputSize.height`（必填）：integer（minimum=120，maximum=4096，multipleOf=2）。
+  - `editing.pace`："soothing" | "natural" | "tight"。
+  - `editing.pause`："preserve" | "moderate" | "tight"。
+  - `editing.targetDuration`：object。
+    - `editing.targetDuration.mode`（必填）："smart" | "range"。
+    - `editing.targetDuration.minSeconds`：number。
+    - `editing.targetDuration.maxSeconds`：number。
+  - `editing.color`：object。
+    - `editing.color.mode`（必填）："original"。本版本仅原色；旧 auto/custom 只读保留，执行明确拒绝，不静默改写。
+  - `editing.audio`：object。
+    - `editing.audio.originalEnabled`：boolean。
+    - `editing.audio.originalVolume`：number。
+    - `editing.audio.loudness`：object。
+      - `editing.audio.loudness.enabled`：boolean。
+      - `editing.audio.loudness.integratedLufs`：number。
+      - `editing.audio.loudness.truePeakDbtp`：number。
+      - `editing.audio.loudness.lra`：number。
+    - `editing.audio.music`：object。
+      - `editing.audio.music.mode`（必填）："none" | "selected"。
+      - `editing.audio.music.sourceId`：string。
+      - `editing.audio.music.volume`：number。
+- `redoOfVersion`：integer。基于哪一版重做（新版本，旧版不动）。
+- `subtitleMaxLines`：integer（minimum=1，maximum=8）。本次字幕最多1～8行；保留原文并适配实际画布。
+- `subtitleFontId`：string（minLength=1，maxLength=256）。本次字幕字体，使用video_settings.read.fonts或缺字提示返回的精确fontId，不传字体文件路径。
+- `subtitleFontPx`：integer。本次字幕字号。
+- `subtitleFixes`：array<object>。只改字幕文字：from→to（或 wordIndex），出新版本。 新请求暂不支持同时传 `title`、`coverSubtitle` 或 `coverFrameSeconds`；会在创建制作请求前明确拒绝，不能把这种组合记成已修改封面。
+  - `subtitleFixes[].from`：string。
+  - `subtitleFixes[].to`（必填）：string。
+  - `subtitleFixes[].wordIndex`：integer。
+- `trim`：object。按毫秒截取片段并登记正式作品卡。默认保留原声、不加字幕或封面；可显式开启字幕、封面或发布，沿用普通制作的取消与防重复流程。
+  - `trim.start_ms`（必填）：integer。
+  - `trim.duration_ms`（必填）：integer。

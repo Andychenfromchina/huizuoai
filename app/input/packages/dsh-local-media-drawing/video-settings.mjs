@@ -1,5 +1,5 @@
 import { runMediaProcess } from './media-process.mjs';
-import { imageSourceLimits, validateImageSource, assertEditingColorSupported } from './media-disk.mjs';
+import { MEDIA_FREE_SPACE_TARGET_BYTES, checkMediaDisk, imageSourceLimits, validateImageSource, assertEditingColorSupported, subtitleCueUpperBound } from './media-disk.mjs';
 import { createHash } from 'node:crypto';
 import { constants, createReadStream, lstatSync, realpathSync } from 'node:fs';
 import { promises as fs } from 'node:fs';
@@ -32,16 +32,19 @@ export function renderRequestSha256(input) {
   const { requestSha256: _sha, ...body } = input;
   return createHash('sha256').update(JSON.stringify(sorted(body))).digest('hex');
 }
-async function pin(filename) {
+async function pin(filename, check = () => {}) {
+  await check();
   const stat = await fs.lstat(filename);
   if (!stat.isFile() || stat.isSymbolicLink()) fail('RESOURCE_NOT_REGULAR');
   const hash = createHash('sha256');
-  for await (const chunk of createReadStream(filename)) hash.update(chunk);
+  for await (const chunk of createReadStream(filename)) { await check(); hash.update(chunk); }
+  await check();
+  if (!sameFileIdentity(stat, await fs.lstat(filename))) fail('RESOURCE_CHANGED');
   return { path: filename, sha256: hash.digest('hex'), bytes: stat.size };
 }
-async function verify(ref) {
+async function verify(ref, check = () => {}) {
   if (!ref || typeof ref.path !== 'string' || !path.isAbsolute(ref.path) || !/^[a-f0-9]{64}$/.test(ref.sha256)) fail('INVALID_RESOURCE_BINDING');
-  const actual = await pin(ref.path);
+  const actual = await pin(ref.path, check);
   if (actual.sha256 !== ref.sha256 || ref.bytes !== undefined && actual.bytes !== ref.bytes) fail('RESOURCE_CHANGED', path.basename(ref.path));
   return actual;
 }
@@ -169,6 +172,132 @@ export async function getVideoSettingsFontCatalog({fontPaths=[],signal}={}){
     return structuredClone(value);
   });
 }
+
+/** Running architecture is checked: an x64 process on Silicon must relaunch natively. */
+export function mediaPlatformReadiness({platform,architecture,kernelRelease}) {
+  const parsed=typeof kernelRelease==='string'&&/^[0-9]+\.[0-9]+\.[0-9]+$/.test(kernelRelease);
+  const kernel=parsed?Number(kernelRelease.split('.')[0]):null;
+  const code=platform!=='darwin'?'MEDIA_MACOS_REQUIRED':architecture!=='arm64'?'MEDIA_NATIVE_ARM64_REQUIRED'
+    :kernel===null?'MEDIA_OS_VERSION_UNKNOWN':null;
+  return {installation:{minimumMacOS:13,state:!code&&kernel>=22?'READY':'UNAVAILABLE',
+      code:code??(kernel<22?'MEDIA_MACOS_13_REQUIRED':null)},
+    asr:{minimumMacOS:14,state:!code&&kernel>=23?'READY':'UNAVAILABLE',
+      code:code??(kernel<23?'ASR_MACOS_14_REQUIRED':null)}};
+}
+async function readinessDirectory(directory,write,check) {
+  await check();
+  if(typeof directory!=='string'||!path.isAbsolute(directory)||path.resolve(directory)!==directory
+    ||await fs.realpath(directory)!==directory)fail('MEDIA_DIRECTORY_UNAVAILABLE');
+  const before=await fs.lstat(directory);
+  if(!before.isDirectory()||before.isSymbolicLink())fail('MEDIA_DIRECTORY_UNAVAILABLE');
+  await fs.access(directory,constants.X_OK|constants.R_OK|(write?constants.W_OK:0));
+  // Actually exercise directory access; POSIX mode bits alone do not prove macOS/TCC access.
+  const handle=await fs.opendir(directory);
+  try{await handle.read();}finally{await handle.close();}
+  await check();const after=await fs.lstat(directory);
+  if(!after.isDirectory()||after.isSymbolicLink()||after.dev!==before.dev||after.ino!==before.ino
+    ||await fs.realpath(directory)!==directory)fail('MEDIA_DIRECTORY_CHANGED');
+  return {device:String(after.dev),inode:String(after.ino),permissionCheck:'ACCESS_AND_DIRECTORY_READ'};
+}
+async function readinessPin(ref,check) {
+  await check();
+  if(!ref||typeof ref.path!=='string'||await fs.realpath(ref.path)!==ref.path)fail('INSTALLED_ASR_DEPENDENCY_UNBOUND');
+  const before=await fs.lstat(ref.path);
+  const actual=await verify(ref,check);await check();
+  if(!sameFileIdentity(before,await fs.lstat(ref.path)))fail('RESOURCE_CHANGED');
+  return actual;
+}
+async function readinessTree(root,files,check) {
+  if(!Array.isArray(files)||!files.length||files.length>100000)fail('INSTALLED_ASR_DEPENDENCY_UNBOUND');
+  const names=new Set();
+  for(const ref of files) {
+    if(!ref||typeof ref.path!=='string'||!ref.path||ref.path.includes('\\')||ref.path.includes('\0')
+      ||ref.path.split('/').some(p=>!p||p==='.'||p==='..')||names.has(ref.path)
+      ||!Number.isSafeInteger(ref.bytes)||ref.bytes<0)fail('ASR_RUNTIME_FILE_INVALID');
+    names.add(ref.path);
+  }
+  const observed=[];
+  const walk=async dir=>{
+    await check();
+    if(await fs.realpath(dir)!==dir||(await fs.lstat(dir)).isSymbolicLink())fail('ASR_RUNTIME_ROOT_INVALID');
+    for(const entry of await fs.readdir(dir,{withFileTypes:true})){
+      const file=path.join(dir,entry.name);
+      if(entry.isSymbolicLink())fail('ASR_RUNTIME_ROOT_INVALID');
+      if(entry.isDirectory())await walk(file);
+      else if(entry.isFile())observed.push(path.relative(root,file));
+      else fail('ASR_RUNTIME_FILE_INVALID');
+    }
+  };
+  const inventory=async()=>{
+    observed.length=0;await walk(root);
+    if(observed.length!==names.size||observed.some(name=>!names.has(name)))fail('ASR_RUNTIME_CHANGED');
+  };
+  await inventory();
+  for(const ref of files)await readinessPin({...ref,path:path.join(root,ref.path)},check);
+  await inventory();
+}
+async function readinessDependencies(asrRuntime,runtime,check) {
+  if(!asrRuntime||!runtime)fail('INSTALLED_ASR_DEPENDENCY_UNBOUND');
+  for(const ref of [runtime.ffmpeg,runtime.ffprobe,asrRuntime.runtimeManifest,asrRuntime.worker,asrRuntime.producer])
+    await readinessPin(ref,check);
+  const manifestPin=asrRuntime.runtimeManifest;
+  const info=await fs.lstat(manifestPin.path);
+  if(info.size>16*1024*1024)fail('ASR_RUNTIME_FILE_INVALID');
+  const raw=await fs.readFile(manifestPin.path);await check();
+  if(createHash('sha256').update(raw).digest('hex')!==manifestPin.sha256)fail('ASR_RUNTIME_CHANGED');
+  const manifest=JSON.parse(raw);
+  if(manifest.schema!=='huizuo-asr-runtime.v2'||manifest.platform!==process.platform||manifest.machine!==process.arch)
+    fail('ASR_RUNTIME_PLATFORM_MISMATCH');
+  const base=path.dirname(manifestPin.path);
+  const relative=value=>{
+    if(typeof value!=='string'||!value||value.includes('\\')||value.includes('\0')
+      ||value.split('/').some(part=>!part||part==='.'||part==='..'))fail('ASR_RUNTIME_FILE_INVALID');
+    return path.join(base,value);
+  };
+  const prefix=relative(manifest.python?.prefix),vendor=relative(manifest.vendor?.path);
+  await readinessTree(prefix,manifest.python?.files,check);
+  await readinessTree(vendor,manifest.vendor?.files,check);
+  await readinessPin({path:relative(manifest.python?.path),sha256:manifest.python?.sha256},check);
+  for(const executable of [runtime.ffmpeg.path,runtime.ffprobe.path,relative(manifest.python.path)]){
+    await check();await fs.access(executable,constants.R_OK|constants.X_OK);await check();
+  }
+  await readinessPin({...manifest.model,path:relative(manifest.model?.path)},check);
+  for(const ref of [asrRuntime.runtimeManifest,asrRuntime.worker,asrRuntime.producer])await readinessPin(ref,check);
+  return {state:'READY',code:null,verification:'PINNED_FILES_ONLY_INFERENCE_NOT_RUN'};
+}
+/** Setup inspection only. Every execution still checks current identity, permission, runtime and free space. */
+export async function readMediaReadiness({directories,asrRuntime,runtime,signal,assertCurrent}) {
+  const check=async()=>{signal?.throwIfAborted();await assertCurrent();signal?.throwIfAborted();};
+  await check();
+  const platform=mediaPlatformReadiness({platform:process.platform,architecture:process.arch,kernelRelease:os.release()});
+  let dependencies={state:'UNAVAILABLE',code:'INSTALLED_ASR_DEPENDENCY_UNBOUND',verification:'NOT_RUN'};
+  if(asrRuntime&&runtime&&platform.asr.state==='READY'){
+    try{dependencies=await readinessDependencies(asrRuntime,runtime,check);}
+    catch(error){await check();dependencies={state:'UNAVAILABLE',code:/^[A-Z0-9_]+$/.test(error.code??'')?error.code:'MEDIA_DEPENDENCY_UNAVAILABLE',verification:'FAILED'};}
+  }else if(asrRuntime&&runtime)dependencies.code=platform.asr.code;
+  const rows=[];
+  for(const role of ['materials','output','storage']){
+    const directory=directories?.[role];
+    if(directory===null||directory===undefined){rows.push({role,path:null,state:'NOT_CONFIGURED',code:'MEDIA_DIRECTORY_NOT_CONFIGURED'});continue;}
+    try{const identity=await readinessDirectory(directory,role!=='materials',check);rows.push({role,path:directory,state:'READY',code:null,...identity});}
+    catch(error){await check();rows.push({role,path:directory,state:'UNAVAILABLE',code:error.code==='MEDIA_DIRECTORY_CHANGED'?error.code:'MEDIA_DIRECTORY_UNAVAILABLE'});}
+  }
+  let disk={state:'UNAVAILABLE',targetFreeBytes:MEDIA_FREE_SPACE_TARGET_BYTES,volumes:[],code:'MEDIA_DIRECTORY_NOT_CONFIGURED'};
+  const destinations=rows.filter(row=>['output','storage'].includes(row.role)&&row.state==='READY')
+    .map(row=>({role:row.role,path:row.path,estimatedBytes:0}));
+  if(destinations.length===2){
+    try{const result=await checkMediaDisk([{destinations}],check);
+      const targetMet=result.volumes.every(v=>BigInt(v.freeBytes)>=BigInt(MEDIA_FREE_SPACE_TARGET_BYTES));
+      disk={state:'READY',targetFreeBytes:MEDIA_FREE_SPACE_TARGET_BYTES,targetMet,volumes:result.volumes,
+        code:null,scope:'SETUP_HEADROOM_ONLY_TASK_REQUIRED_BYTES_CHECKED_BEFORE_WRITE'};}
+    catch(error){await check();disk={state:'UNAVAILABLE',targetFreeBytes:MEDIA_FREE_SPACE_TARGET_BYTES,volumes:error.disk??[],code:error.code??'EDIT_DISK_SPACE_CHECK_FAILED'};}
+  }
+  await check();
+  return {schemaVersion:1,state:platform.asr.state==='READY'&&dependencies.state==='READY'
+    &&rows.every(row=>row.state==='READY')&&disk.state==='READY'?'READY':'UNAVAILABLE',
+    platform,dependencies,directories:rows,disk};
+}
+
 export async function getVideoSettingsCapabilities({fontPaths=[],signal}={}) {
   const fonts=await getVideoSettingsFontCatalog({fontPaths,signal});
   return sharedResourceRead('capabilities:'+JSON.stringify([...new Set(fontPaths)].sort()),signal,async sharedSignal=>{
@@ -351,18 +480,21 @@ export async function prepareVideoSettings(input, { check = () => {} } = {}) {
     identities.push(fileIdentity(ref.path, after));
   }
   const interpreter=await python(); check();
-  let cueUpperBound = frozen.mode === 'preview' ? 1 : frozen.content.subtitleCues?.length ?? 0;
+  let words = frozen.content.subtitleCues ?? [];
   const transcripts = frozen.content.transcripts ?? [];
   if (transcripts.length) {
-    cueUpperBound = 0;
+    words = [];
     for (const ref of transcripts) {
       const value=JSON.parse(await fs.readFile(ref.path,'utf8')); check();
       if(!Array.isArray(value.words)) fail('INVALID_TRANSCRIPT');
-      cueUpperBound+=value.words.length;
+      for (const word of value.words) words.push(word);
       const before=identities.find(row=>row.path===ref.path);const after=await fs.lstat(ref.path);check();
       if(!before||!sameFileIdentity(before,after))fail('RESOURCE_CHANGED');
     }
   }
+  const duration=frozen.snapshot.ingest?.clock?.durationSeconds??frozen.snapshot.sourceInspection?.durationSeconds;
+  const cueUpperBound=words.length ? subtitleCueUpperBound(frozen,words,duration)
+    : frozen.mode==='preview'&&frozen.snapshot.targets.some(t=>t.kind==='subtitle')?1:0;
   const sourceIdentity=identities.find(row=>row.path===frozen.source.path);
   const sourceBytes=sourceIdentity?.size;
   const dimensions=frozen.source.kind==='image' ? await imageDimensions(frozen.source,sourceIdentity,check) : {};

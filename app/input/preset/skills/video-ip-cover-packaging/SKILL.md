@@ -5,6 +5,7 @@ metadata:
   executionReferences:
     - "../local-materials-memory/references/local-exec-media.md"
     - "../video-ip-editing/SKILL.md"
+    - "../video-ip-editing/references/produce-video-fields.md"
     - "references/packaging-checklist.md"
     - "../video-ip-editing/references/video-settings-requests.md"
 ---
@@ -18,6 +19,8 @@ metadata:
 ## 正式制作与经典准备入口
 
 新封面、重剪封面及片头标题由员工调用 `produce_video`，Host 内部使用 `video_settings_render`，按平台和方向消费已冻结的样式、字体及固定 runtime；公共参数与恢复规则见 [当前员工公开入口](../video-ip-editing/SKILL.md#当前员工公开入口优先于下文内部参考)。Host 内部复用 `draw.py settings --request`；员工不手造 snapshot、身份、预留或请求文件。新任务按创建时解析的已保存设置，旧任务保留原快照；经典模板仅在实际选择或产品默认解析得到它时适用，不以后来保存的默认值、旧图一、历史输出或“按上一条”覆盖当前任务快照。
+
+正常 `produce_video` 请求以 `title` 传本片主题主标题、`coverSubtitle` 传互补的封面副标题；它们不替代视频字幕。用户指定文案优先，未指定时从本片已核对的内容拟定，不沿用“视频”“新作品”等通用占位。`coverFrameSeconds` 只能来自已实际查看、能绑定到当前素材与时间线的候选帧；明确 `0` 才表示选首帧，拼接素材按组合后源时间。优先选择清楚正面、主体完整且适合当前冻结构图的画面。没有可追溯的帧时间就如实保留未核项，不凭感觉填秒数，也不把任意 `media_evidence` 图片当成本片源帧。选段续接仍遵循只传 `selectionPlan` 的合同，不能夹带封面字段绕过续接校验；具体字段见 [完整参数](../video-ip-editing/references/produce-video-fields.md)。
 
 既有 `draw.py covers` / `subtitle` 仅保留给明确选择经典模板的独立图片预览/准备，会实际生成图片，但不证明任务冻结设置已应用，不能代替正式制作。仅当现成受控绑定已确认真实解释器和 draw.py 入口且准入允许时，才通过 `baishang_local_exec` 使用；不拼旧 App 或用户名绝对路径，不假设有公开路径解析工具。
 

@@ -1,6 +1,6 @@
 import type { SessionId } from '@deepseek-ai/dsh-session/types';
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol';
-import type { FileUploadValue } from '../types.ts';
+import type { FileUploadOptions, FileUploadValue } from '../types.ts';
 /** Browser request body accepted by the background file-upload service. */
 export type FileUploadBody = Blob | ReadableStream<Uint8Array>;
 /** Monotone byte progress reported while a browser body is consumed. */
@@ -20,6 +20,6 @@ export interface FileUploadService {
      * @param onProgress - optional byte-progress observer for background bodies.
      * @returns the staged receipt and durable file reference, or a business error.
      */
-    upload(sessionId: SessionId, data: Blob | Uint8Array | ReadableStream<Uint8Array>, name?: string, signal?: AbortSignal, onProgress?: (progress: FileUploadProgress) => void): Promise<RemoteResult<FileUploadValue>>;
+    upload(sessionId: SessionId, data: Blob | Uint8Array | ReadableStream<Uint8Array>, name?: string, signal?: AbortSignal, onProgress?: (progress: FileUploadProgress) => void, options?: FileUploadOptions): Promise<RemoteResult<FileUploadValue>>;
 }
 //# sourceMappingURL=contract.d.ts.map

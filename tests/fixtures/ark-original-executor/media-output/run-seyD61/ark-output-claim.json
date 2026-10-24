@@ -1,0 +1,9 @@
+{
+  "schema_version": "ark-output-claim.v1",
+  "approval_id": "ark-paid-47a9a9c6e386697a94bf7224f42d850e",
+  "job_id": "seedance-2130a9a66f7b",
+  "job_digest": "47a9a9c6e386697a94bf7224f42d850e6e0c0e26fb643ba51ca7ec24de25273c",
+  "output_dir": "media-output/run-seyD61",
+  "claimed_at": "2026-10-14T19:50:40.886Z",
+  "immutable": true
+}

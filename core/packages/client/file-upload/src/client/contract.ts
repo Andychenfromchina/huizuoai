@@ -1,6 +1,6 @@
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
-import type { FileUploadValue } from '../types.ts'
+import type { FileUploadOptions, FileUploadValue } from '../types.ts'
 
 /** Browser request body accepted by the background file-upload service. */
 export type FileUploadBody = Blob | ReadableStream<Uint8Array>
@@ -29,5 +29,6 @@ export interface FileUploadService {
     name?: string,
     signal?: AbortSignal,
     onProgress?: (progress: FileUploadProgress) => void,
+    options?: FileUploadOptions,
   ): Promise<RemoteResult<FileUploadValue>>
 }

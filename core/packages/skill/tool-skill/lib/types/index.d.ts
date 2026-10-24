@@ -5,6 +5,8 @@
  */
 import type { Context } from '@deepseek-ai/cordis';
 import z from '@deepseek-ai/schemastery';
+import { z as zod } from 'zod';
+import { type SkillInvocationSource, type SkillRevision } from '@deepseek-ai/dsh-skill';
 export declare const name = "tool-skill";
 export declare const inject: string[];
 /**
@@ -22,11 +24,32 @@ export interface SkillCatalogSource {
     readonly entries: readonly {
         readonly name: string;
         readonly description: string;
+        /** Optional product identity; older catalogs remain readable without it. */
+        readonly revision?: SkillRevision;
+        readonly provider?: string;
+        readonly source?: string;
+        readonly path?: string;
     }[];
 }
 declare module '@deepseek-ai/dsh-llm' {
     interface MessageSourceMap {
         'skill-catalog': SkillCatalogSource;
+    }
+}
+/** Minimal resume state; message bodies remain owned by the Session surface. */
+declare const skillSnapshotStateSchema: zod.ZodObject<{
+    latest: zod.ZodRecord<zod.ZodString, zod.ZodObject<{
+        seq: zod.ZodNumber;
+        source: zod.ZodCustom<SkillInvocationSource, SkillInvocationSource>;
+    }, zod.core.$strip>>;
+    messageSeqs: zod.ZodRecord<zod.ZodString, zod.ZodNumber>;
+    catalogPublished: zod.ZodBoolean;
+}, zod.core.$strip>;
+type SkillSnapshotState = zod.infer<typeof skillSnapshotStateSchema>;
+declare module '@deepseek-ai/dsh-session-projection/types' {
+    interface SessionProjectionStateMap {
+        /** Loaded skill identities and admission IDs; never an authorization grant. */
+        skillSnapshots: SkillSnapshotState;
     }
 }
 /** Model-facing skill catalog configuration. */
@@ -43,4 +66,5 @@ export declare const Config: z<Config>;
  * same-name shadow therefore removes both the schema and its call guidance.
  */
 export declare function apply(ctx: Context, config?: Config): void;
+export {};
 //# sourceMappingURL=index.d.ts.map

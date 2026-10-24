@@ -1,4 +1,5 @@
 /** Browser-safe video settings contracts. No runtime, filesystem, or Node imports. */
+import type { JsonSchemaNode, ObjectJsonSchema } from '@deepseek-ai/dsh-tools/src/json-schema.js';
 export const SUBTITLE_RATIOS = ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'] as const
 export type SubtitleRatio = typeof SUBTITLE_RATIOS[number];
 export type AdditionalSubtitleRatio = Exclude<SubtitleRatio, '9:16'>;
@@ -515,6 +516,146 @@ export interface DurationFailureDetails {
     frameDurationSeconds: number;
 }
 /** Member preference only; never a paid-generation grant. Amounts are exact micro-CNY. */
+
+/** Setup references are member choices; current permissions/accounts are rechecked by Host before writes. */
+export interface TaskDefaultsInput {
+    enabled: boolean;
+    materials: { directory: string | null; permissionRef: string | null };
+    output: { directory: string | null; permissionRef: string | null };
+    accounts: { platform: string; accountId: string }[];
+    budget: { currency: 'CNY'; amountScale: 1000000; perTaskUnits: string | null; perDayUnits: string | null; perMonthUnits: string | null; timeZone: string | null };
+    publication: { platforms: string[]; visibility: { platform: string; value: 'PUBLIC' | 'ONLY_SELF' }[] };
+    /** roleRevision is the character catalogue revision selected in the UI; execution rechecks the exact role/assets. */
+    roleRights: { roleId: string; roleRevision: string; face: boolean; voice: boolean }[];
+    aiDisclosureAcknowledged: boolean;
+}
+export interface TaskDefaults extends TaskDefaultsInput { revision: string; revocationRevision: number }
+/** Host read-only choices. null means the source is unavailable; [] is a successfully read empty catalogue. */
+export interface TaskSetupOptions {
+    platforms: { id: string; label: string; visibility: ('PUBLIC' | 'ONLY_SELF')[] }[] | null;
+    /** Each roleRevision is the same read(authority).revision for this catalogue, not a per-role content hash. */
+    roles: { id: string; name: string; roleRevision: string }[] | null;
+}
+/** Read-only setup evidence from the existing Host; never execution permission. */
+export type MediaReadinessPlatformCheck =
+    | { state: 'READY'; code: null }
+    | { state: 'UNAVAILABLE'; code: string };
+export type MediaReadinessDependencies =
+    | { state: 'READY'; code: null; verification: 'PINNED_FILES_ONLY_INFERENCE_NOT_RUN' }
+    | { state: 'UNAVAILABLE'; code: string; verification: 'NOT_RUN' | 'FAILED' };
+export type MediaReadinessDirectory = {
+    role: 'materials' | 'output' | 'storage';
+} & (
+    | { path: null; state: 'NOT_CONFIGURED'; code: 'MEDIA_DIRECTORY_NOT_CONFIGURED' }
+    | { path: string; state: 'UNAVAILABLE'; code: 'MEDIA_DIRECTORY_CHANGED' | 'MEDIA_DIRECTORY_UNAVAILABLE' }
+    | { path: string; state: 'READY'; code: null; device: string; inode: string; permissionCheck: 'ACCESS_AND_DIRECTORY_READ' }
+);
+/** Decimal byte strings preserve filesystem values beyond Number.MAX_SAFE_INTEGER. */
+export interface MediaReadinessVolume {
+    device: string;
+    estimatedBytes: string;
+    freeBytes: string;
+    requiredFreeBytes: string;
+    paths: { path: string; inode: string; role: 'output' | 'storage'; estimatedBytes: string }[];
+}
+export type MediaReadinessDisk = {
+    targetFreeBytes: 100000000000;
+    volumes: MediaReadinessVolume[];
+} & (
+    | { state: 'READY'; targetMet: boolean; code: null; scope: 'SETUP_HEADROOM_ONLY_TASK_REQUIRED_BYTES_CHECKED_BEFORE_WRITE' }
+    | { state: 'UNAVAILABLE'; code: string }
+);
+export type MediaReadiness = {
+    schemaVersion: 1;
+    /** READY describes this inspection; targetMet:false is still allowed. Task writes recheck estimates. */
+    state: 'READY' | 'UNAVAILABLE';
+    platform: {
+        installation: MediaReadinessPlatformCheck & { minimumMacOS: 13 };
+        asr: MediaReadinessPlatformCheck & { minimumMacOS: 14 };
+    };
+    dependencies: MediaReadinessDependencies;
+    /** Host emits the three roles once each; the wire also checks this invariant. */
+    directories: MediaReadinessDirectory[];
+    disk: MediaReadinessDisk;
+} | {
+    /** No Host binding: retain minimal unknown evidence without inventing checked fields. */
+    schemaVersion: 1;
+    state: 'UNAVAILABLE';
+    platform: { installation: { state: 'UNKNOWN' }; asr: { state: 'UNKNOWN' } };
+    dependencies: { state: 'UNAVAILABLE'; code: 'MEDIA_READINESS_UNAVAILABLE' };
+    directories: [];
+    disk: { state: 'UNKNOWN'; code: 'MEDIA_READINESS_UNAVAILABLE' };
+};
+/** Saved original run from the existing Host journal; never a new execution grant. */
+export interface TaskRunRecord {
+    schema: 'huizuo-task-run.v1';
+    /** Stable original execution.key, retained even when stopBinding is null. */
+    id: string;
+    sentence: { text: string; humanMessageId: string; contentSha256: string; capturedAt: string };
+    /** Actual bound Host pipeline plan; distinct from the planner-only acceptance fixtures. */
+    plan: {
+        source: 'HOST_PIPELINES';
+        items: {
+            id: string; kind: 'produce' | 'seedance' | 'publish'; settingsSha256: string;
+            dependsOn: string[]; title: string | null; roles: string[];
+            generation: { duration: number | null; ratio: string | null } | null;
+            publication: { platforms: string[]; unsupported: string[] } | null;
+        }[];
+    };
+    steps: {
+        pipelineId: string; callId: string; operationId: string | null; stage: string; tool: string;
+        state: string; startedAt: string | null; endedAt: string | null; reasonCode: string | null;
+    }[];
+    result: {
+        status: TaskExecutionReport['status'];
+        items: TaskExecutionReport['items'];
+        stop: TaskExecutionReport['stop'];
+    };
+    time: { startedAt: string; updatedAt: string; finishedAt: string | null; elapsedMs: number | null };
+    cost: TaskExecutionReport['items'][number]['cost'];
+    failureReasons: { pipelineId: string; callId: string | null; code: string; message: string | null; at: string | null }[];
+}
+
+/** Projection of existing Host records, not a model assertion or a second task store. */
+export interface TaskExecutionReport {
+    /** Missing or null on legacy records; saved original run, never a stop permission. */
+    run?: TaskRunRecord | null;
+    schema: 'huizuo-task-report.v1';
+    task: TaskRef;
+    /** Exact active execution locator, never authority. Missing on legacy reports means stopping is unavailable. */
+    stopBinding: string | null;
+    status: 'RUNNING' | 'COMPLETED' | 'PARTIAL' | 'STOPPED' | 'FAILED';
+    defaultsRevision: string | null;
+    items: {
+        id: string; kind: 'edit' | 'generate' | 'publish'; dependsOn: string[];
+        state: 'PENDING' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'SKIPPED' | 'UNKNOWN' | 'STOPPED';
+        reasonCode: string | null; workId: string | null; version: number | null;
+        sourceRef: string | null; originalRequestId: string | null; platform: string | null; url: string | null;
+        cost: { amountUnits: string | null; currency: 'CNY'; amountScale: 1000000; evidence: 'UNKNOWN' | 'LOCAL_LEDGER' | 'PROVIDER' };
+        adaptations: string[];
+    }[];
+    stop: { requestedAt: string; localBarrierAt: string | null; remoteAccepted: boolean } | null;
+}
+
+
+/** Shared browser-safe shape; store validation adds bounded strings, exact money, identities and path semantics. */
+const setupObject = (properties: Record<string, JsonSchemaNode>): ObjectJsonSchema => ({
+    type: 'object', properties, required: Object.keys(properties), additionalProperties: false,
+});
+const setupText: JsonSchemaNode = { type: 'string' };
+const setupNullableText: JsonSchemaNode = { oneOf: [setupText, { type: 'null' }] };
+const setupDirectory = setupObject({ directory: setupNullableText, permissionRef: setupNullableText });
+export const TASK_DEFAULTS_SCHEMA: ObjectJsonSchema = setupObject({
+    enabled: { type: 'boolean' }, materials: setupDirectory, output: setupDirectory,
+    accounts: { type: 'array', items: setupObject({ platform: setupText, accountId: setupText }) },
+    budget: setupObject({ currency: { type: 'string', const: 'CNY' }, amountScale: { type: 'integer', const: 1000000 },
+        perTaskUnits: setupNullableText, perDayUnits: setupNullableText, perMonthUnits: setupNullableText, timeZone: setupNullableText }),
+    publication: setupObject({ platforms: { type: 'array', items: setupText },
+        visibility: { type: 'array', items: setupObject({ platform: setupText, value: { type: 'string', enum: ['PUBLIC', 'ONLY_SELF'] } }) } }),
+    roleRights: { type: 'array', items: setupObject({ roleId: setupText, roleRevision: setupText, face: { type: 'boolean' }, voice: { type: 'boolean' } }) },
+    aiDisclosureAcknowledged: { type: 'boolean' },
+});
+
 export interface GenerationCostPolicyInput {
     mode: 'always' | 'threshold';
     currency: 'CNY';
@@ -549,6 +690,12 @@ export interface GenerationConcurrency {
     verifiedProviderLimit: null;
 }
 export type VideoSettingsRequest = {
+    action: 'readTaskDefaults'; ownerEpoch: string; includeMediaReadiness?: true;
+} | {
+    action: 'saveTaskDefaults'; ownerEpoch: string; expectedRevision: string; settings: TaskDefaultsInput;
+} | {
+    action: 'revokeTaskDefaults'; ownerEpoch: string; expectedRevision: string;
+} | {
     action: 'readIdentity';
     traceId?: string;
 } | {
@@ -713,6 +860,8 @@ export interface AsrDiagnostic {
 export interface DialoguePlan {
     task: TaskRef; operationId: string; sourceSha256: string; wavSha256: string;
     coordinateSystem: 'SOURCE_WAV_ABSOLUTE_SECONDS';
+    /** Omission retains full-source review; selected-ranges binds to this selection plan's ranges. */
+    coverage?: 'all-words' | 'selected-ranges';
     corrections: {wordIndex:number;originalText:string;text:string;evidence:{
         kind:'AUDIO_REVIEW'|'USER_CONFIRMED'|'CONTEXT_ONLY'|'EXPLICIT_REVISION';note:string}}[];
     sentences: {firstWordIndex:number;lastWordIndex:number}[];
@@ -769,6 +918,14 @@ export interface AsrPreparationView {
 export type VideoSettingsSuccess = ResponseIdentity & {
     ok: true;
 } & ({
+    action: 'readTaskDefaults';
+    taskDefaults: TaskDefaults;
+    taskSetupOptions: TaskSetupOptions;
+    mediaReadiness?: MediaReadiness;
+} | {
+    action: 'saveTaskDefaults' | 'revokeTaskDefaults';
+    taskDefaults: TaskDefaults;
+} | {
     action: 'readGenerationConcurrency' | 'saveGenerationConcurrency';
     generationConcurrency: GenerationConcurrency;
 } | {
@@ -787,6 +944,7 @@ export type VideoSettingsSuccess = ResponseIdentity & {
     action: 'read';
     preparations?: AsrPreparationView[];
     generationReadiness?: GenerationReadiness;
+    taskDefaults?: TaskDefaults;
     styles: Styles;
     fonts: FontInfo[];
     platforms: PlatformInfo[];
@@ -855,7 +1013,19 @@ export type VideoSettingsSuccess = ResponseIdentity & {
     draft?: Draft;
 });
 export interface VideoSettingsError {
-    details?: {requiredBytes?: number; availableBytes?: number; stage?: string};
+    stage?: string;
+    operationId?: string;
+    received_type?: 'missing' | 'null' | 'boolean' | 'integer' | 'number' | 'string' | 'array' | 'object';
+    details?: {
+        requiredBytes?: number; availableBytes?: number; stage?: string;
+        conflictWordIndex?: number; wordStart?: number; wordEnd?: number;
+        frameRate?: string; speed?: number;
+        coordinateSystem?: 'SOURCE_WAV_ABSOLUTE_SECONDS';
+        sourceSha256?: string; wavSha256?: string;
+        requestedRanges?: {startSeconds:number;endSeconds:number}[];
+        alignedRanges?: [number,number][];
+        rangesTruncated?: boolean; automaticSnap?: 'NOT_APPLIED';
+    };
     /** Dispatch facts only. UNKNOWN requires original-operation readback. */
     execution?: { state: 'NOT_STARTED' | 'UNKNOWN' };
     code: string;
@@ -1189,6 +1359,7 @@ export interface ExecutionReservation {
 }
 /** Host-only input from the existing generation preparation tool, not a Remote action. */
 export interface GenerationPreparationRequest {
+    cover?: { title?: string; subtitle?: string; frameSeconds?: number };
     settingsDraft: DraftRef & {
         ownerEpoch: string;
     };
@@ -1337,8 +1508,11 @@ export interface WorkGenerationView {
     quoteCard?: GenerationQuoteCard;
 }
 export interface WorkDetail extends WorkSummary {
+    taskReport?: TaskExecutionReport;
     sections?: { basic: 'ready'; readiness: 'unknown' | 'loading' | 'ready'; progress: 'unknown' | 'loading' | 'ready'; proofreading: 'unknown' | 'loading' | 'ready'; publishing: 'unknown' | 'loading' | 'ready' };
     generation?: WorkGenerationView;
+    /** D7-2: true on generation works; the 视频卡片 then offers its 生成方案 tab (read with readPlan). */
+    planAvailable?: boolean;
     selectedVersion: number | null;
     outcome?: WorkOutcome;
     snapshot: JsonValue;
@@ -1540,6 +1714,8 @@ export type VideoWorkActionRequest = {
     outputDirectory?: string;
     draftRefs?: DraftRef[];
     targets?: Target[];
+    /** Only new cover files; the completed base version supplies the unchanged playable video. */
+    coverRevision?: { title?: string; subtitle?: string; frameSeconds?: number };
 };
 /** UI control uses only the original work locator and revision; native proof stays in Host. */
 export type VideoWorkGenerationRequest = {
@@ -1562,7 +1738,44 @@ export interface VideoWorkGenerationResult {
     durableJobId: string;
     generation: WorkGenerationView;
 }
-export type VideoWorksRequest = VideoWorkGenerationRequest | VideoWorkActionRequest | {
+/** Original-session discovery does not submit or resume media work. */
+export type OriginalRecoveryReadRequest = {
+    action: 'listOriginalRecovery'; ownerEpoch: string; sessionId: string;
+} | {
+    action: 'inspectOriginalRecovery'; ownerEpoch: string; sessionId: string; taskId: string; operationId: string;
+};
+export type OriginalRecoverySource = {
+    status: 'available' | 'archived' | 'missing' | 'unknown' | 'forbidden' | 'unbound'; reason: string | null;
+};
+export type OriginalRecoveryReadResult = {
+    action: 'listOriginalRecovery'; sessionId: string; source: OriginalRecoverySource;
+    items: { task: TaskRef; operationId: string; sourceSha256: string | null; status: string;
+        attemptId: string; workId: string | null; canRecover: false }[];
+    works: { workId: string; displayId: string; task: TaskRef;
+        versions: { version: number; status: string; operationId: string }[] }[];
+    reason: string | null;
+} | {
+    action: 'inspectOriginalRecovery'; source: OriginalRecoverySource;
+    recovery: {
+        postprocess: { workId: string; version: number; durableJobId: string } | null;
+        task: TaskRef; operationId: string; sourceSha256: string | null; attemptId: string;
+        canRecover: boolean; reason: string | null; state: string; delivered: boolean;
+        workId: string | null; resultVersion: number | null; observation: string;
+        history: { attemptId: string; status: string; code: string | null }[];
+        previousRecovery: { revision: 'original-card-r65'; observation: string; attemptId: string;
+            state: 'STARTED' | 'UNKNOWN' | 'COMPLETED' | 'PREPARED'; startedAt: string;
+            resultVersion: number | null; code?: string | null } | null;
+    };
+};
+export type VideoWorksRequest = OriginalRecoveryReadRequest | VideoWorkGenerationRequest | VideoWorkActionRequest | {
+    /** UI-only exact task stop; the Host verifies all identities against its original journal. */
+    action: 'stopTask';
+    ownerEpoch: string;
+    workId: string;
+    version: number;
+    task: TaskRef;
+    stopBinding: string;
+} | {
     action: 'sourceConversation';
     ownerEpoch: string;
     workId: string;
@@ -1604,12 +1817,42 @@ export type VideoWorksRequest = VideoWorkGenerationRequest | VideoWorkActionRequ
     ownerEpoch: string;
     workId: string;
     sessionId: string;
+} | VideoWorkPlanRequest | VideoWorkPostprocessRequest;
+/**
+ * One generation work's plan (生成方案 / 台词与分镜 / 视频模型), edited only in its 视频卡片 (owner decision D1).
+ * `savePlan` is UI-only and optimistic: `expectedRevision` must equal the stored revision (0 before the first edit).
+ * The result is a `WorkPlanView` (dsh-delivery-results lib/work-plan.js) carried as JsonValue.
+ * Saving never starts a generation and never changes a version.
+ */
+export type VideoWorkPlanRequest = {
+    action: 'readPlan';
+    ownerEpoch: string;
+    workId: string;
+} | {
+    action: 'savePlan';
+    ownerEpoch: string;
+    workId: string;
+    expectedRevision: number;
+    plan: JsonValue;
+};
+/**
+ * 「重新制作字幕封面」 (SR-03): one retry of a failed post-process from the same delivered source (chat C's
+ * generationPostprocess.retry). UI-only; never a new generation, queue entry or provider call.
+ * The result is { workId, version, durableJobId, postprocess } (huizuo-postprocess-status.v1) carried as JsonValue.
+ */
+export type VideoWorkPostprocessRequest = {
+    action: 'retryPostprocess';
+    ownerEpoch: string;
+    workId: string;
+    version: number;
+    durableJobId: string;
+    expectedAttempt: number;
 };
 export type VideoWorksResponse = ({
     ok: true;
     ownerKey: string;
     ownerEpoch: string;
-} & ({
+} & (OriginalRecoveryReadResult | {
     action: 'list';
     items: WorkSummary[];
     nextCursor: string | null;
@@ -1617,6 +1860,16 @@ export type VideoWorksResponse = ({
 } | {
     action: 'detail';
     work: WorkDetail;
+} | {
+    action: 'stopTask';
+    result: {
+        workId: string;
+        version: number;
+        /** Echo of the verified request key; the stopped report itself has stopBinding:null. */
+        stopBinding: string;
+        /** Success requires the original journal and local barrier confirmed; never remote cancellation. */
+        taskReport: TaskExecutionReport;
+    };
 } | {
     action: 'files';
     files: WorkFile[];
@@ -1634,7 +1887,7 @@ export type VideoWorksResponse = ({
     action: 'revokeGrant';
     revoked: boolean;
 } | {
-    action: VideoWorkActionRequest['action'];
+    action: VideoWorkActionRequest['action'] | VideoWorkPlanRequest['action'] | VideoWorkPostprocessRequest['action'];
     result: JsonValue;
 } | {
     action: VideoWorkGenerationRequest['action'];

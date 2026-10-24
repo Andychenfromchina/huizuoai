@@ -70,8 +70,12 @@ export type HarnessLikeRequest = {
     tools?: unknown[];
 };
 export type MembershipCall = {
+    /** Release this original request only after all owned I/O has settled; never dispatch after disposal. */
+    dispose: () => void;
     /** Sealed attributed body for Messages; absent for legacy Chat calls. */
     readonly requestPayload?: string;
+    /** SDK billing attempt, distinct from the native requestTrace attempt. */
+    readonly billingAttemptId?: string;
     /** Persist bounded original provider counters before conversion or settlement. */
     recordMessagesUsageEvidence: (event: MessagesUsageEvidenceInput) => Promise<void>;
     apiKey: string;
@@ -541,8 +545,40 @@ export type MembershipRequestPhase = Readonly<{
     phase: 'fetch_pending' | 'body_pending' | 'settled';
     httpStatus?: number;
 }>;
+/** Safe local phases; an observation never implies a provider receipt or a settled charge. */
+export type MembershipPhase = 'provider_admission' | 'verify_session' | 'account_state' | 'request_prepare' | 'authorize' | 'key' | 'mark_sending' | 'provider_fetch' | 'response_body' | 'usage_persistence' | 'settlement' | 'request_recovery' | 'cancel' | 'unknown';
+export type MembershipErrorKind = 'dns' | 'connection' | 'tls' | 'proxy' | 'timeout' | 'aborted' | 'io_permission' | 'io_capacity' | 'io_readonly' | 'io_missing' | 'io_failure' | 'membership_api' | 'type_error' | 'syntax_error' | 'unknown';
+export type MembershipPhaseObservation = Readonly<{
+    phase: MembershipPhase;
+    scope: 'request' | 'cleanup';
+    event: 'start' | 'finish' | 'error';
+    time: number;
+    elapsedMs?: number;
+    httpStatus?: number;
+    kind?: MembershipErrorKind;
+    requestId?: string;
+    billingAttemptId?: string;
+}>;
+export type MembershipPhaseObserver = (event: MembershipPhaseObservation) => void | Promise<void>;
+type PhaseOptions = {
+    onPhase?: MembershipPhaseObserver;
+    phaseScope?: 'request' | 'cleanup';
+    requestId?: string;
+    billingAttemptId?: string;
+    observedHttpStatus?: () => number | undefined;
+};
+export declare function getMembershipPhaseDiagnostic(error: unknown): MembershipPhaseObservation | undefined;
+/** Read only bounded own data properties, never upstream text, stacks, getters or arbitrary codes. */
+export declare function membershipErrorKind(error: unknown): MembershipErrorKind;
+export declare function beginMembershipPhase(phase: MembershipPhase, options?: PhaseOptions): {
+    finish(httpStatus?: number): void;
+    error(error: unknown): void;
+};
+export declare function observeMembershipPhase<T>(phase: MembershipPhase, operation: () => Promise<T>, options?: PhaseOptions): Promise<T>;
 /** Facts observed by this SDK instance, never inferred from remote error properties. */
 export declare function getMembershipApiDiagnostic(error: unknown): MembershipApiDiagnostic | undefined;
+/** Preserve only the locally observed phase without changing the destination error or message. */
+export declare function copyMembershipPhaseDiagnostic<T>(error: T, original: unknown): T;
 /** Carry locally observed API facts through a rebuilt error and the existing UI message contract. */
 export declare function copyMembershipApiDiagnostic<T extends MembershipApiError>(error: T, original: unknown): T;
 /** Return only diagnostics attached to an error by this SDK instance's local validator. */
@@ -588,7 +624,7 @@ export declare class MembershipClient {
     assertDirectSession(session: MembershipDirectSession, signal?: AbortSignal): void;
     private requireMessagesAttribution;
     /** Verify one generation and seal provider attribution before estimating or authorizing a Messages body. */
-    prepareMessagesPayload(payload: Readonly<Record<string, unknown>>, options: {
+    prepareMessagesPayload(payload: Readonly<Record<string, unknown>>, options: PhaseOptions & {
         session: MembershipDirectSession;
         signal?: AbortSignal;
         trustedImageEstimate?: MembershipImageInputEstimate;
@@ -642,19 +678,21 @@ export declare class MembershipClient {
      * The Harness UI may poll this after login and whenever a call is rejected.
      * `RECHARGE_REQUIRED` is a durable server-side notice, not a client guess.
      */
-    accountState(options?: {
+    accountState(options?: PhaseOptions & {
         signal?: AbortSignal;
         session?: MembershipDirectSession;
     }): Promise<HarnessAccountState>;
+    private accountStateOnce;
     /**
      * Verify a candidate Host credential before publishing any atomic session snapshot.
      * This performs no login, session mutation or UI projection. The owner must guard
      * generation/expected identity and discard responses after logout or token rotation.
      */
-    verifySession(accessToken: string, options?: {
+    verifySession(accessToken: string, options?: PhaseOptions & {
         signal?: AbortSignal;
         onRequestPhase?: (progress: MembershipRequestPhase) => void | Promise<void>;
     }): Promise<MemberMeResponse>;
+    private verifySessionOnce;
     notifications(): Promise<{
         contractVersion?: string;
         notifications: HarnessNotification[];
@@ -682,15 +720,17 @@ export declare class MembershipClient {
         provider?: string;
         endpoint?: string;
         nativeContext?: MembershipNativeCallContext;
-    }, options?: {
+    }, options?: PhaseOptions & {
         signal?: AbortSignal;
         session?: MembershipDirectSession;
         messagesPayload?: MembershipMessagesPayload;
+        requireExisting?: boolean;
     }): Promise<MembershipCall>;
-    recoverRequest(requestId: string, options?: {
+    recoverRequest(requestId: string, options?: PhaseOptions & {
         signal?: AbortSignal;
         session?: MembershipDirectSession;
     }): Promise<RequestRecoveryResponse>;
+    private recoverRequestOnce;
     /** Reopens only a server-confirmed, still-authorized request. */
     resumeCall(requestId: string): Promise<MembershipCall>;
     /** The API's userId is legacy provider attribution, never a source of member identity. */
@@ -726,11 +766,14 @@ export declare class MembershipClient {
     }>>;
     /** At most one explicitly claimed POST for a finalized original event, never a queue flush. */
     replayFinalizedUsage(requestId: string, expectedBodySha: string): Promise<UsageReplayResult>;
-    cancelAuthorization(authorizationId: string, memberId?: string | undefined): Promise<unknown>;
+    cancelAuthorization(authorizationId: string, memberId?: string | undefined, options?: PhaseOptions & {
+        session?: MembershipDirectSession;
+    }): Promise<unknown>;
     private deadLetterUsage;
     private currentMemberId;
     private assertMember;
     private request;
+    private requestOnce;
 }
 export declare class MembershipApiError extends Error {
     readonly code: string;
@@ -784,6 +827,13 @@ export declare function createMembershipResolver(client: MembershipClient): (con
     signal?: AbortSignal;
     session?: MembershipDirectSession;
     nativeContext?: MembershipNativeCallContext;
+    /** Explicit original-request recovery; never inferred from a new native attempt. */
+    recovery?: {
+        requestId: string;
+        nativeContext: MembershipNativeCallContext;
+        parentTaskId?: string;
+    };
+    onPhase?: MembershipPhaseObserver;
     finalPayload?: Readonly<Record<string, unknown>>;
     /** Host-derived native pricing; never read from UI, payload, or server response fields. */
     trustedImageEstimate?: MembershipImageInputEstimate;

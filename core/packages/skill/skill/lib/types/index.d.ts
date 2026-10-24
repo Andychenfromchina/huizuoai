@@ -40,6 +40,23 @@ export interface SkillInvocationPolicy {
     /** Whether human-facing command catalogs and loaders include this skill. */
     readonly userInvocable: boolean;
 }
+/** Revision bound by a provider to the published product skill and its explicit dependencies. */
+export interface SkillRevision {
+    /** SHA-256 of the complete instruction-file bytes, including frontmatter. */
+    readonly bodySha256: string;
+    /** SHA-256 of the sorted explicit-reference path and file-digest pairs. */
+    readonly referenceSetSha256: string;
+    /** Published application build that owns these instruction bytes. */
+    readonly buildId: string;
+    /** Tool interface version expected by the published instructions. */
+    readonly interfaceVersion: string;
+}
+/**
+ * Check persisted or file-supplied revision fields without granting product trust.
+ * @param value - untrusted serialized revision.
+ * @returns whether all four revision fields are well formed.
+ */
+export declare function isSkillRevision(value: unknown): value is SkillRevision;
 /** Invocation-neutral skill metadata returned by `ctx.skills.list()`. */
 export interface SkillSummary {
     /** Absolute instruction file path when supplied by the provider; absent for virtual skills. */
@@ -58,6 +75,8 @@ export interface SkillSummary {
     readonly provider: string;
     /** Provider-specific base for relative resources. */
     readonly resourceBase?: SkillResourceBase;
+    /** Absent for legacy or unbound skills; never inferred from frontmatter. */
+    readonly revision?: SkillRevision;
 }
 /** Provider catalog entry used by the registry to merge and later load skills. */
 export interface SkillCandidate extends SkillSummary {
@@ -124,6 +143,15 @@ export interface SkillInvocationSource {
     readonly name: string;
     /** Injected skill bodies are instructions for the model to follow. */
     readonly form: 'instructions';
+    /** Product knowledge identity recorded without changing the invocation's authority. */
+    readonly snapshot?: {
+        readonly revision: SkillRevision;
+        readonly provider: string;
+        readonly source: string;
+        readonly path?: string;
+        readonly resourceBase?: SkillResourceBase;
+        readonly trigger: 'user' | 'tool';
+    };
 }
 declare module '@deepseek-ai/dsh-llm' {
     interface MessageSourceMap {
@@ -188,8 +216,8 @@ export interface SkillProvider {
 export interface SkillProviderControl {
     /** Aborts if registration fails or when the exact provider registration is disposed. */
     readonly signal: AbortSignal;
-    /** Invalidate completed catalogs and notify consumers only while the exact registration remains active. */
-    readonly invalidate: () => void;
+    /** Invalidate named entries, or all discovery when omitted, only while this registration remains active. */
+    readonly invalidate: (names?: readonly string[]) => void;
 }
 /** Skill registry configuration. */
 export interface Config {
@@ -203,12 +231,14 @@ declare module '@deepseek-ai/cordis' {
     interface Events {
         /**
          * A skill provider, runtime contribution, or provider-backed catalog may
-         * have changed. This is an unfiltered invalidation notification; consumers
+         * have changed. Named changes retain other entries; consumers
          * refetch the catalog for their own lookup options. Listener failures are
          * contained and cannot veto the registry mutation.
          * @mode emit
          */
-        'skills/change'(): void;
+        'skills/change'(change?: {
+            readonly names?: readonly string[];
+        }): void;
     }
 }
 /**

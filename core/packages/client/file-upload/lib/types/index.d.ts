@@ -14,6 +14,16 @@ declare module '@deepseek-ai/cordis' {
 }
 /** Resolve or resume the ordinary Agent that owns one Session identity. */
 export type AgentResolver = (sessionId: SessionId) => Promise<Agent>;
+/** Host-owned reservation for one media intake; released after storage settles. */
+export interface MediaUploadLease {
+    check(): Promise<void>;
+    release(): void;
+}
+export type MediaUploadPreflight = (request: {
+    readonly agent: Agent;
+    readonly sourceBytes: number;
+    readonly signal?: AbortSignal;
+}) => Promise<MediaUploadLease>;
 /** Prompt receipt binding that restores its previous owners unless delivery commits it. */
 export interface PromptFileBinding extends Disposable {
     /** Keep the receipt bindings until queue or history observation retires them. */
@@ -24,6 +34,7 @@ export declare class FileUploads extends TypertRemoteService {
     static inject: string[];
     private readonly stagedFiles;
     private agentResolver;
+    private mediaPreflight;
     /** @param ctx - Host context carrying Agent, attachment, command, and Connection services. */
     constructor(ctx: Context);
     /**
@@ -32,6 +43,8 @@ export declare class FileUploads extends TypertRemoteService {
      * @returns disposer removing this resolver.
      */
     registerAgentResolver(resolve: AgentResolver): () => void;
+    /** Register the installed Host's real-volume media admission policy. */
+    registerMediaPreflight(preflight: MediaUploadPreflight): () => void;
     /**
      * Persist one encoded upload and stage it under the Agent receiver selected by Typert.
      * @param agent - receiving Agent resolved from the Remote Agent scope.
@@ -50,7 +63,10 @@ export declare class FileUploads extends TypertRemoteService {
         readonly data: AsyncIterable<Uint8Array>;
         readonly signal?: AbortSignal;
         readonly name?: string;
+        readonly purpose?: 'media';
+        readonly sourceBytes?: number;
     }): Promise<FileUploadValue>;
+    private withMediaPreflight;
     /**
      * Resolve one staged receipt inside its receiving Agent scope.
      * @param agent - receiving Agent.

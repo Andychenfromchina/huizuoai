@@ -407,6 +407,44 @@ def quiet_spans(pcm, threshold_dbfs=None):
         spans.append((start / RATE, len(pcm) / RATE))
     return spans
 
+def word_cut_error(request, index, word, fps, requested, aligned, code="EDIT_WORD_CROSSES_CUT"):
+    """Keep the refusal; report source coordinates without text or private paths."""
+    relevant_requested = [r for r in requested if r["startSeconds"] <= word["end"] and r["endSeconds"] >= word["start"]]
+    relevant_aligned = [[a, b] for a, b in aligned if a <= word["end"] and b >= word["start"]]
+    error = ValueError(code)
+    error.stage = "editing"
+    error.details = {"stage": "editing", "conflictWordIndex": index,
+        "wordStart": word["start"], "wordEnd": word["end"],
+        "coordinateSystem": "SOURCE_WAV_ABSOLUTE_SECONDS",
+        "sourceSha256": request["source"]["sha256"], "wavSha256": request["content"].get("wav", {}).get("sha256"),
+        "frameRate": str(fps), "requestedRanges": relevant_requested[:4], "alignedRanges": relevant_aligned[:4],
+        "rangesTruncated": len(relevant_requested) > 4 or len(relevant_aligned) > 4,
+        "automaticSnap": "NOT_APPLIED"}
+    return error
+
+
+def cover_frame_selection(seconds, segments, source_fps, output_fps, output_count):
+    """The public time is in the inspected source (combined source for concat).
+
+    Speed changes output FPS, not frame identity. Deleted source frames cannot
+    silently select another picture in the retained output.
+    """
+    number(seconds, "frameSeconds", 0, max(s["sourceEndFrame"] for s in segments) / source_fps)
+    source_frame = math.ceil(seconds * source_fps - 1e-8)
+    matches = [s for s in segments if s["sourceStartFrame"] <= source_frame < s["sourceEndFrame"]]
+    if len(matches) != 1:
+        raise ValueError("COVER_FRAME_MAPPING_INVALID")
+    segment = matches[0]
+    output_frame = segment["outputStartFrame"] + source_frame - segment["sourceStartFrame"]
+    if not (0 <= output_frame < output_count and output_frame < segment["outputEndFrame"]
+            and segment["outputEndFrame"] - segment["outputStartFrame"] == segment["sourceEndFrame"] - segment["sourceStartFrame"]):
+        raise ValueError("COVER_FRAME_MAPPING_INVALID")
+    return {"requestedSeconds": seconds, "coordinateSystem": "SOURCE_VIDEO_SECONDS",
+        "outputFrame": output_frame, "outputSeconds": output_frame / output_fps,
+        "sourceFrame": source_frame, "sourceSeconds": source_frame / source_fps,
+        "personSuitability": "UNVERIFIED"}
+
+
 def selected_ranges(selection, fps, first, last):
     if selection is None:
         return [(first, last)]
@@ -444,6 +482,33 @@ def selected_ranges(selection, fps, first, last):
     if not selected:
         raise ValueError("EDIT_EMPTY_OUTPUT")
     return selected
+
+def disk_timeline(request, fps, frame_count, words):
+    """Proven retained upper bound before quiet-span cuts, on the worker clock."""
+    duration = frame_count / fps
+    first, last = 0, frame_count
+    if request.get("clip") is not None:
+        clip = request["clip"]
+        a = number(clip["startSeconds"], "clip.startSeconds", 0, duration)
+        b = number(clip["endSeconds"], "clip.endSeconds", a, duration)
+        first, last = math.ceil(a * fps - 1e-8), math.floor(b * fps + 1e-8)
+        if first >= last:
+            raise ValueError("CLIP_EMPTY_AFTER_FRAME_ALIGNMENT")
+    editing = request.get("editing") or {}
+    selection = editing.get("selection")
+    ranges = selected_ranges(selection, fps, first, last)
+    speech = ([(r["startSeconds"], r["endSeconds"]) for r in selection["ranges"]]
+              if selection is not None and selection["mode"] == "keep-words" else [(a / fps, b / fps) for a, b in ranges])
+    cues = 0
+    if any(t["kind"] == "subtitle" for t in request["snapshot"]["targets"]):
+        for word in words:
+            a = number(word["start"], "word.start", 0, math.inf)
+            b = number(word["end"], "word.end", a, math.inf)
+            if b <= a:
+                raise ValueError("INVALID_TRANSCRIPT")
+            cues += int(any(a < right and b > left for left, right in speech))
+    speed = number(editing.get("speed", 1), "speed", .25, 4)
+    return {"outputDurationUpperBoundSeconds": sum(b - a for a, b in ranges) / fps / speed, "cueUpperBound": cues}
 
 def plan_cuts(pcm, words, fps, frame_count, settings, clip=None):
     first, last = clip if clip is not None else (0, frame_count)
@@ -949,15 +1014,7 @@ def prepare_edit(request, root, command, *, scratch=None):
     audio_bps = declared_rate * declared_channels * output_audio_width * 8 if source_pcm else 192000
     if audio_duration * declared_rate * declared_channels * max(2, output_audio_width) > PCM_LIMIT:
         raise ValueError("EDIT_AUDIO_RESOURCE_LIMIT")
-    output_upper_bound = video_duration
-    if request.get("clip") is not None:
-        selection = request["clip"]
-        start = number(selection["startSeconds"], "clip.startSeconds", 0, video_duration)
-        end = number(selection["endSeconds"], "clip.endSeconds", start, video_duration)
-        if end <= start:
-            raise ValueError("CLIP_EMPTY_AFTER_FRAME_ALIGNMENT")
-        output_upper_bound = end - start
-    output_upper_bound /= speed
+    output_upper_bound = disk_timeline(request, fps, math.ceil(video_duration * fps - 1e-8), [])["outputDurationUpperBoundSeconds"]
     if output_upper_bound * max(output_audio_rate, declared_rate) * declared_channels * max(2, output_audio_width) > PCM_LIMIT:
         raise ValueError("EDIT_AUDIO_RESOURCE_LIMIT: final 48kHz QC exceeds RIFF PCM capacity")
     if video_duration * fps > POLICY["maxSourceFrames"]:
@@ -977,6 +1034,10 @@ def prepare_edit(request, root, command, *, scratch=None):
     duration = count / fps
     if abs(duration - video_duration) > .001:
         raise ValueError("EDIT_FRAME_DURATION_MISMATCH")
+    transcripts = [json.loads(checked(ref).read_text()) for ref in content.get("transcripts", [])]
+    budget_words = content.get("subtitleCues") or [w for t in transcripts for w in t.get("words", [])]
+    retained_timeline = disk_timeline(request, fps, count, budget_words)
+    output_upper_bound = retained_timeline["outputDurationUpperBoundSeconds"]
     native_bytes = math.ceil(duration * declared_rate * declared_channels * 2)
     temporary_bytes = math.ceil(duration * RATE * 2) + native_bytes * (2 + int(settings["audio"]["music"]["mode"] == "selected"))
     if speed != 1:
@@ -988,14 +1049,16 @@ def prepare_edit(request, root, command, *, scratch=None):
             temporary_bytes += math.ceil(output_upper_bound * declared_rate * declared_channels * output_audio_width)
     delivery_options = delivery_encoding(width, height, output_fps_ratio, output_encoding)
     max_video_bps = 0 if source_copy else int(delivery_options[delivery_options.index("-maxrate") + 1])
-    transcripts = [json.loads(checked(ref).read_text()) for ref in content.get("transcripts", [])]
-    cue_count = (len(content.get("subtitleCues", [])) or sum(len(t.get("words", [])) for t in transcripts)) if any(t["kind"] == "subtitle" for t in request["snapshot"]["targets"]) else 0
+    cue_count = retained_timeline["cueUpperBound"]
+    if not budget_words and request["mode"] == "preview" and any(t["kind"] == "subtitle" for t in request["snapshot"]["targets"]):
+        cue_count = 1
     retained_bytes = (math.ceil(output_upper_bound * (max_video_bps * 2 + 8000000
                       + 192000 * 2 + audio_bps * (1 + int(settings["audio"]["loudness"]["enabled"]))) / 8)
                       + math.ceil(duration * RATE * 2) + width * height * 4 * (2 * cue_count + 5) + 1024 * 1024)
     if source_copy:
         retained_bytes += checked(request["snapshot"]["ingest"]["originalSource"]).stat().st_size * 2
     disk = {"estimatedTemporaryBytes": temporary_bytes, "estimatedRetainedBytes": retained_bytes,
+            "retainedTimeline": retained_timeline,
             "volumes": checked_disk_budget([(scratch, temporary_bytes), (folder, retained_bytes)]),
             "scope": "PCM scratch, final/previews and retained chosen-codec loudness probe, actual timed-cue count full/cropped PNG pairs and receipts; no per-frame PNG sequence"}
     analysis_wav = scratch / "source-analysis.wav"
@@ -1064,9 +1127,9 @@ def prepare_edit(request, root, command, *, scratch=None):
         first, last = math.ceil(a * fps - 1e-8), math.floor(b * fps + 1e-8)
         if first >= last:
             raise ValueError("CLIP_EMPTY_AFTER_FRAME_ALIGNMENT")
-        for w in original_words:
+        for index, w in zip(word_indices, original_words):
             if w["start"] < first / fps < w["end"] or w["start"] < last / fps < w["end"]:
-                raise ValueError("CLIP_EDGE_CROSSES_WORD: select complete word boundaries")
+                raise word_cut_error(request, index, w, fps_ratio, [selection], [(first / fps, last / fps)], "CLIP_EDGE_CROSSES_WORD")
         indices = [i for i, w in enumerate(original_words) if w["start"] >= first / fps and w["end"] <= last / fps]
         words, original_words = [words[i] for i in indices], [original_words[i] for i in indices]
         word_indices = indices
@@ -1075,20 +1138,30 @@ def prepare_edit(request, root, command, *, scratch=None):
         retained = selected_ranges(settings["selection"], fps, *(clip or (0, count)))
         speech_ranges = ([(r["startSeconds"], r["endSeconds"]) for r in settings["selection"]["ranges"]]
                          if settings["selection"]["mode"] == "keep-words" else [(a / fps, b / fps) for a, b in retained])
-        for w in original_words:
+        for index, w in zip(word_indices, original_words):
             if any(w["start"] < edge < w["end"] for a, b in speech_ranges for edge in (a, b)):
-                raise ValueError("EDIT_WORD_CROSSES_CUT")
+                raise word_cut_error(request, index, w, fps_ratio, settings["selection"]["ranges"], [(a / fps, b / fps) for a, b in retained])
         kept_indices = [i for i, w in enumerate(original_words) if any(w["start"] >= a and w["end"] <= b for a, b in speech_ranges)]
         words, original_words, word_indices = [words[i] for i in kept_indices], [original_words[i] for i in kept_indices], [word_indices[i] for i in kept_indices]
     cuts, segments = plan_cuts(analysis, original_words, fps, count, settings, clip)
+    # Validate the selected source frame before audio processing or final encode.
+    # The absent-frame fallback belongs to previews; formal covers require an
+    # explicit frame in validate_request. Cover-only reads its existing video.
+    frame_selection = None
+    if any(t["kind"] == "cover" for t in request["snapshot"]["targets"]):
+        frame_selection = cover_frame_selection(request["source"].get("frameSeconds", segments[0]["sourceStartFrame"] / fps),
+            segments, fps, output_fps, segments[-1]["outputEndFrame"])
+        frame_selection["sourceSha256"] = request["source"]["sha256"]
     for s in segments:
         s.update({key.replace("Frame", "Seconds"): value / (output_fps if key.startswith("output") else fps) for key, value in list(s.items())})
     mapped_words = []
-    for word in words:
+    for index, word in zip(word_indices, words):
         matches = [s for s in segments if word["start"] >= s["sourceStartSeconds"] - 1e-8
                    and word["end"] <= s["sourceEndSeconds"] + 1e-8]
         if len(matches) != 1:
-            raise ValueError("EDIT_WORD_CROSSES_CUT")
+            raise word_cut_error(request, index, word, fps_ratio,
+                settings.get("selection", {}).get("ranges", [request["clip"]] if request.get("clip") else []),
+                [(s["sourceStartSeconds"], s["sourceEndSeconds"]) for s in segments])
         s = matches[0]
         shift = s["sourceStartSeconds"] - s["outputStartSeconds"]
         mapped_words.append({**word, **{key: word[key] - shift if speed == 1 else (word[key] - s["sourceStartSeconds"]) / speed + s["outputStartSeconds"] for key in ("start", "end")}})
@@ -1391,18 +1464,13 @@ def prepare_edit(request, root, command, *, scratch=None):
                         "sha256": sha(subtitle_path)}, videoSha256=sha(edited))
     clean_cover = None
     if any(t["kind"] == "cover" for t in request["snapshot"]["targets"]):
-        seconds = number(request["source"].get("frameSeconds", 0), "frameSeconds", 0, output_duration)
-        if seconds >= output_duration:
-            raise ValueError("FRAME_OUTSIDE_DURATION")
-        output_frame = min(output_count - 1, math.ceil(seconds * output_fps - 1e-8))
-        segment = next(s for s in segments if s["outputStartFrame"] <= output_frame < s["outputEndFrame"])
-        source_frame = segment["sourceStartFrame"] + output_frame - segment["outputStartFrame"]
+        source_frame, output_frame = frame_selection["sourceFrame"], frame_selection["outputFrame"]
         clean_png = folder / "clean-cover-frame.png"
         run([ffmpeg, "-hide_banner", "-nostdin", "-v", "error", "-n", "-i", str(source),
              "-map", source_map, "-vf", f"select=eq(n\\,{source_frame}),{visual_graph}",
              "-frames:v", "1", "-vsync", "0", "-an", "-c:v", "png", str(clean_png)], "clean-cover-frame")
         clean_cover = {"path": str(clean_png), "sha256": sha(clean_png), "sourceFrame": source_frame,
-                       "outputFrame": output_frame, "colorFilter": visual_graph}
+                       "outputFrame": output_frame, "colorFilter": visual_graph, "selection": frame_selection}
     pair = len(indices) // 2
     before_png, after_png = folder / "before.png", folder / "after.png"
     run([ffmpeg, "-hide_banner", "-nostdin", "-v", "error", "-n", "-i", str(source),
@@ -1417,9 +1485,14 @@ def prepare_edit(request, root, command, *, scratch=None):
          "-profile:v", "high", "-pix_fmt", "yuv420p", "-b:v", "8M", "-c:a", "aac",
          *color_options(input_color),
          "-movflags", "+faststart", str(before_mp4)], "before-browser-preview")
+    # Use the verified final probe, including source-copy HEVC; the formal file stays untouched.
+    preview_video_encode = output_video["codec_name"] == "hevc"
+    preview_audio_encode = output_audio["codec_name"] != "aac"
     run([ffmpeg, "-hide_banner", "-nostdin", "-v", "error", "-n", "-i", str(edited),
-         "-map", "0:v:0", "-map", "0:a:0", "-c:v", "copy",
-         *(["-c:a", "aac", "-ar", "48000", "-b:a", "192k"] if source_pcm else ["-c:a", "copy"]),
+         "-map", "0:v:0", "-map", "0:a:0",
+         *(["-c:v", "libopenh264", "-profile:v", "high", "-pix_fmt", "yuv420p", "-b:v", "8M",
+            *color_options(output_color)] if preview_video_encode else ["-c:v", "copy"]),
+         *(["-c:a", "aac", "-ar", "48000", "-b:a", "192k"] if preview_audio_encode else ["-c:a", "copy"]),
          "-movflags", "+faststart", str(after_mp4)], "after-browser-preview")
     for path in (before_mp4, after_mp4):
         run([ffmpeg, "-hide_banner", "-nostdin", "-v", "error", "-xerror", "-err_detect", "explode",
@@ -1466,8 +1539,8 @@ def prepare_edit(request, root, command, *, scratch=None):
     selected_analysis = analysis[round(clip[0] / fps * RATE):round(clip[1] / fps * RATE)] if clip else analysis
     pause_detection = noise_threshold(selected_analysis)
     pause_detection["sourceSampleRange"] = [round(clip[0] / fps * RATE), round(clip[1] / fps * RATE)] if clip else [0, len(analysis)]
-    encoding.update(previewVideoEncodeCount=1, previewAudioEncodeCount=2 if source_pcm else 1,
-                    previewRemuxCount=0 if source_pcm else 1, measurementPassCount=int(sound["loudness"]["enabled"])
+    encoding.update(previewVideoEncodeCount=1 + int(preview_video_encode), previewAudioEncodeCount=1 + int(preview_audio_encode),
+                    previewRemuxCount=int(not preview_video_encode and not preview_audio_encode), measurementPassCount=int(sound["loudness"]["enabled"])
                     + int("dynamicCalibration" in loudness)
                     + int("codecPeakCalibration" in loudness)
                     + int("applyMeasurement" in loudness.get("codecPeakCalibration", {})),

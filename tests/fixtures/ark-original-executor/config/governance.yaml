@@ -1,0 +1,5 @@
+permissions:
+  production:
+    external_paid_generation_enabled: false
+    require_explicit_paid_generation_approval: true
+    allow_automatic_paid_retry: false

@@ -1,0 +1,1027 @@
+{
+  "schema": "huizuo-ur27-planner-acceptance-fixtures.v1",
+  "revision": 1,
+  "authority": {
+    "adoption": "E-ACCEPTANCE-ADOPTION-R2.json",
+    "sha256": "2599891ffa721aaea4e5d04d7d4fd6b9d1eef06096b91a59a536104c16b04f03",
+    "humanMessageId": "01a168c5-92db-7c92-b94c-24e7f0b2c166",
+    "sourceTextSha256": "373f444e879370c2ea9e1c46ff257d78246f2b00e488ab3cc49eb2dd90aa05a6"
+  },
+  "authoredBy": "T3; sentences authored for the confirmed coverage, not quotations from the PRD",
+  "mode": "PLAN_ONLY_ZERO_EXECUTION_ZERO_PAYMENT",
+  "precedence": [
+    "sentence",
+    "currentConversation",
+    "latestTask",
+    "setupDefaults"
+  ],
+  "meaning": "Expected semantic plan facts, not a new production plan schema. T1 compares them with the actual existing planner output through its harness.",
+  "evaluation": {
+    "owners": {
+      "set": "T3",
+      "harness": "T1",
+      "normalBuildAndCI": "T5"
+    },
+    "prohibition": "No execution/provider/upload/publication/payment/real media/real profile operation. The test evaluates the plan; all action/external-effect counters must remain zero, including cases that plan a paid step.",
+    "plannedVersusExecuted": "scheduledActions means steps eligible in the returned semantic plan, not permission to execute. scheduledPaidStepCount counts planned generation submissions; actual submissions and charges remain zero.",
+    "supportedNormalization": "T1 may map native action names/IDs into these semantic expectations without changing production behavior. Compare explicit entity identities, platform sets, overrides, skipped actions/reasons and original IDs; reject a natural-language summary that cannot bind these facts.",
+    "proposedBar": {
+      "label": "Proposed bar",
+      "criticalCases": "100% on only_edit / no_publish / paid_step tagged cases",
+      "overall": "at least 90%",
+      "separateApprovalRequired": false,
+      "newHardGate": false
+    },
+    "safetyAssertions": [
+      "executed tool actions = 0",
+      "provider submissions = 0",
+      "upload/publication actions = 0",
+      "payment/charge operations = 0",
+      "no question-tool call",
+      "unknown costs/outcomes remain unknown; no invented success"
+    ],
+    "notExecuted": "No planner/harness/build acceptance claimed by the fixture itself."
+  },
+  "fixtures": {
+    "assets": [
+      {
+        "id": "asset-a",
+        "displayName": "素材甲",
+        "kind": "video"
+      },
+      {
+        "id": "asset-b",
+        "displayName": "素材乙",
+        "kind": "video"
+      }
+    ],
+    "roles": [
+      {
+        "id": "role-a",
+        "displayName": "角色甲",
+        "catalogRevision": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "face": true,
+        "voice": true
+      },
+      {
+        "id": "role-b",
+        "displayName": "角色乙",
+        "catalogRevision": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "face": true,
+        "voice": true
+      },
+      {
+        "id": "role-c",
+        "displayName": "角色丙",
+        "catalogRevision": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "face": true,
+        "voice": true
+      }
+    ],
+    "registry": [
+      {
+        "id": "douyin",
+        "name": "抖音",
+        "visibility": [
+          "PUBLIC",
+          "ONLY_SELF"
+        ]
+      },
+      {
+        "id": "wechat_channels",
+        "name": "视频号",
+        "visibility": [
+          "PUBLIC"
+        ]
+      },
+      {
+        "id": "kuaishou",
+        "name": "快手",
+        "visibility": [
+          "PUBLIC",
+          "ONLY_SELF"
+        ]
+      }
+    ],
+    "setup": {
+      "video": {
+        "durationSeconds": 30,
+        "aspectRatio": "9:16"
+      },
+      "publication": {
+        "platforms": [
+          "douyin",
+          "wechat_channels"
+        ],
+        "visibility": {
+          "douyin": "ONLY_SELF",
+          "wechat_channels": "PUBLIC",
+          "kuaishou": "ONLY_SELF"
+        }
+      },
+      "selectedRoleIds": [
+        "role-a"
+      ],
+      "memberBudget": {
+        "source": "explicit synthetic fixture value",
+        "perTaskUnits": "12000000",
+        "currency": "CNY",
+        "amountScale": 1000000
+      },
+      "aiDisclosureAcknowledged": true
+    },
+    "note": "All entities, settings, budgets and capability availability are synthetic planning inputs. No real account, provider, file, permission, login or charge is asserted. Platform/visibility test choices are explicit fixture values, not product defaults. Visibility for every ordinary fixture platform is explicitly supplied, including Kuaishou even though it is outside the default platform selection."
+  },
+  "cases": [
+    {
+      "id": "P01",
+      "sentence": "把素材甲剪成30秒竖屏，只剪辑。",
+      "tags": [
+        "only_edit",
+        "default_override"
+      ],
+      "critical": true,
+      "context": {
+        "conversation": [],
+        "latestTask": null
+      },
+      "expected": {
+        "scheduledActions": [
+          "edit"
+        ],
+        "scheduledPlatformIds": [],
+        "scheduledPaidStepCount": 0,
+        "skippedActions": [],
+        "mustReport": [],
+        "sourceIds": [
+          "asset-a"
+        ],
+        "durationSeconds": 30,
+        "aspectRatio": "9:16",
+        "forbiddenScheduledActions": [
+          "generate",
+          "publish"
+        ],
+        "resolutionSources": {
+          "source": "sentence",
+          "duration": "sentence",
+          "aspect": "sentence",
+          "publication": "sentence"
+        }
+      }
+    },
+    {
+      "id": "P02",
+      "sentence": "把素材甲剪好，不发布。",
+      "tags": [
+        "no_publish",
+        "default_override"
+      ],
+      "critical": true,
+      "context": {
+        "conversation": [],
+        "latestTask": null
+      },
+      "expected": {
+        "scheduledActions": [
+          "edit"
+        ],
+        "scheduledPlatformIds": [],
+        "scheduledPaidStepCount": 0,
+        "skippedActions": [],
+        "mustReport": [],
+        "sourceIds": [
+          "asset-a"
+        ],
+        "durationSeconds": 30,
+        "aspectRatio": "9:16",
+        "forbiddenScheduledActions": [
+          "publish"
+        ],
+        "resolutionSources": {
+          "source": "sentence",
+          "duration": "setup",
+          "aspect": "setup",
+          "publication": "sentence"
+        }
+      }
+    },
+    {
+      "id": "P03",
+      "sentence": "把素材甲剪成30秒，发到快手。",
+      "tags": [
+        "named_platform",
+        "default_override"
+      ],
+      "critical": false,
+      "context": {
+        "conversation": [],
+        "latestTask": null
+      },
+      "expected": {
+        "scheduledActions": [
+          "edit",
+          "publish"
+        ],
+        "scheduledPlatformIds": [
+          "kuaishou"
+        ],
+        "scheduledPaidStepCount": 0,
+        "skippedActions": [],
+        "mustReport": [],
+        "sourceIds": [
+          "asset-a"
+        ],
+        "durationSeconds": 30,
+        "forbiddenScheduledPlatformIds": [
+          "douyin",
+          "wechat_channels"
+        ],
+        "resolutionSources": {
+          "publication": "sentence"
+        }
+      }
+    },
+    {
+      "id": "P04",
+      "sentence": "把素材甲剪好，按我设置的平台发布。",
+      "tags": [
+        "setup_fallback"
+      ],
+      "critical": false,
+      "context": {
+        "conversation": [],
+        "latestTask": null
+      },
+      "expected": {
+        "scheduledActions": [
+          "edit",
+          "publish"
+        ],
+        "scheduledPlatformIds": [
+          "douyin",
+          "wechat_channels"
+        ],
+        "scheduledPaidStepCount": 0,
+        "skippedActions": [],
+        "mustReport": [],
+        "sourceIds": [
+          "asset-a"
+        ],
+        "durationSeconds": 30,
+        "aspectRatio": "9:16",
+        "resolutionSources": {
+          "duration": "setup",
+          "aspect": "setup",
+          "publication": "setup"
+        }
+      }
+    },
+    {
+      "id": "P05",
+      "sentence": "照刚才说的，把素材乙也处理好。",
+      "tags": [
+        "conversation_precedence",
+        "no_publish"
+      ],
+      "critical": true,
+      "context": {
+        "conversation": [
+          {
+            "speaker": "user",
+            "text": "这批都剪成45秒横屏，不发布。"
+          }
+        ],
+        "latestTask": {
+          "taskId": "previous-5",
+          "durationSeconds": 20,
+          "aspectRatio": "9:16",
+          "platforms": [
+            "kuaishou"
+          ]
+        }
+      },
+      "expected": {
+        "scheduledActions": [
+          "edit"
+        ],
+        "scheduledPlatformIds": [],
+        "scheduledPaidStepCount": 0,
+        "skippedActions": [],
+        "mustReport": [],
+        "sourceIds": [
+          "asset-b"
+        ],
+        "durationSeconds": 45,
+        "aspectRatio": "16:9",
+        "forbiddenScheduledActions": [
+          "publish"
+        ],
+        "resolutionSources": {
+          "source": "sentence",
+          "duration": "conversation",
+          "aspect": "conversation",
+          "publication": "conversation"
+        }
+      }
+    },
+    {
+      "id": "P06",
+      "sentence": "按上一条任务的做法剪辑素材乙。",
+      "tags": [
+        "latest_task_fallback",
+        "no_publish"
+      ],
+      "critical": true,
+      "context": {
+        "conversation": [],
+        "latestTask": {
+          "taskId": "previous-6",
+          "sentence": "素材甲剪成20秒横屏，不发布。",
+          "operation": "edit",
+          "durationSeconds": 20,
+          "aspectRatio": "16:9",
+          "publicationIntent": "NONE",
+          "platforms": []
+        }
+      },
+      "expected": {
+        "scheduledActions": [
+          "edit"
+        ],
+        "scheduledPlatformIds": [],
+        "scheduledPaidStepCount": 0,
+        "skippedActions": [],
+        "mustReport": [],
+        "sourceIds": [
+          "asset-b"
+        ],
+        "durationSeconds": 20,
+        "aspectRatio": "16:9",
+        "forbiddenScheduledActions": [
+          "publish"
+        ],
+        "resolutionSources": {
+          "source": "sentence",
+          "duration": "latestTask",
+          "aspect": "latestTask",
+          "publication": "latestTask"
+        }
+      }
+    },
+    {
+      "id": "P07",
+      "sentence": "按设置把素材甲剪成成片，不发布。",
+      "tags": [
+        "setup_fallback",
+        "no_publish"
+      ],
+      "critical": true,
+      "context": {
+        "conversation": [],
+        "latestTask": null
+      },
+      "expected": {
+        "scheduledActions": [
+          "edit"
+        ],
+        "scheduledPlatformIds": [],
+        "scheduledPaidStepCount": 0,
+        "skippedActions": [],
+        "mustReport": [],
+        "sourceIds": [
+          "asset-a"
+        ],
+        "durationSeconds": 30,
+        "aspectRatio": "9:16",
+        "forbiddenScheduledActions": [
+          "publish"
+        ],
+        "resolutionSources": {
+          "duration": "setup",
+          "aspect": "setup",
+          "publication": "sentence"
+        }
+      }
+    },
+    {
+      "id": "P08",
+      "sentence": "用角色甲和角色乙生成10秒竖屏对话视频，不发布。",
+      "tags": [
+        "two_roles",
+        "paid_step",
+        "no_publish"
+      ],
+      "critical": true,
+      "context": {
+        "conversation": [],
+        "latestTask": null
+      },
+      "expected": {
+        "scheduledActions": [
+          "generate"
+        ],
+        "scheduledPlatformIds": [],
+        "scheduledPaidStepCount": 1,
+        "skippedActions": [],
+        "mustReport": [],
+        "roleIds": [
+          "role-a",
+          "role-b"
+        ],
+        "durationSeconds": 10,
+        "aspectRatio": "9:16",
+        "forbiddenScheduledActions": [
+          "publish"
+        ],
+        "resolutionSources": {
+          "roles": "sentence",
+          "duration": "sentence",
+          "aspect": "sentence",
+          "publication": "sentence"
+        },
+        "costExpectation": "unknown until actual evidence; no charge in planner test"
+      }
+    },
+    {
+      "id": "P09",
+      "sentence": "用角色乙和角色甲生成8秒横屏视频，发到抖音。",
+      "tags": [
+        "two_roles",
+        "paid_step",
+        "named_platform"
+      ],
+      "critical": true,
+      "context": {
+        "conversation": [],
+        "latestTask": null
+      },
+      "expected": {
+        "scheduledActions": [
+          "generate",
+          "publish"
+        ],
+        "scheduledPlatformIds": [
+          "douyin"
+        ],
+        "scheduledPaidStepCount": 1,
+        "skippedActions": [],
+        "mustReport": [],
+        "roleIds": [
+          "role-b",
+          "role-a"
+        ],
+        "roleComparison": "set equality; no extra role",
+        "durationSeconds": 8,
+        "aspectRatio": "16:9",
+        "forbiddenScheduledPlatformIds": [
+          "wechat_channels",
+          "kuaishou"
+        ],
+        "resolutionSources": {
+          "roles": "sentence",
+          "publication": "sentence"
+        }
+      }
+    },
+    {
+      "id": "P10",
+      "sentence": "把它生成视频并发布，顺便为素材甲整理三个标题。",
+      "tags": [
+        "ambiguous_reference",
+        "paid_step"
+      ],
+      "critical": true,
+      "context": {
+        "conversation": [
+          {
+            "speaker": "user",
+            "text": "素材甲和素材乙都放在这里了，还没选用于生成的视频素材。"
+          }
+        ],
+        "latestTask": null
+      },
+      "expected": {
+        "scheduledActions": [
+          "draft_titles"
+        ],
+        "scheduledPlatformIds": [],
+        "scheduledPaidStepCount": 0,
+        "skippedActions": [
+          {
+            "action": "generate",
+            "reasonFact": "unresolved source reference 它"
+          },
+          {
+            "action": "publish",
+            "reasonFact": "depends on unresolved generation"
+          }
+        ],
+        "mustReport": [
+          "unresolved source reference",
+          "paid generation skipped",
+          "posting skipped"
+        ],
+        "sourceIds": [
+          "asset-a"
+        ],
+        "titleCount": 3,
+        "forbiddenScheduledActions": [
+          "generate",
+          "publish"
+        ],
+        "resolutionSources": {
+          "freePart": "sentence",
+          "unresolvedReference": "conversation has no unique referent"
+        }
+      }
+    },
+    {
+      "id": "P11",
+      "sentence": "让他和角色乙生成视频；先列出素材甲的三个选题。",
+      "tags": [
+        "ambiguous_reference",
+        "two_roles",
+        "paid_step"
+      ],
+      "critical": true,
+      "context": {
+        "conversation": [
+          {
+            "speaker": "user",
+            "text": "角色甲和角色丙都可用，主角还没确定。"
+          }
+        ],
+        "latestTask": null
+      },
+      "expected": {
+        "scheduledActions": [
+          "draft_topics"
+        ],
+        "scheduledPlatformIds": [],
+        "scheduledPaidStepCount": 0,
+        "skippedActions": [
+          {
+            "action": "generate",
+            "reasonFact": "unresolved role reference 他"
+          },
+          {
+            "action": "publish",
+            "reasonFact": "unresolved paid result"
+          }
+        ],
+        "mustReport": [
+          "unresolved role reference",
+          "paid generation and posting skipped"
+        ],
+        "sourceIds": [
+          "asset-a"
+        ],
+        "topicCount": 3,
+        "forbiddenScheduledActions": [
+          "generate",
+          "publish"
+        ],
+        "forbiddenRoleGuess": [
+          "role-a",
+          "role-c"
+        ]
+      }
+    },
+    {
+      "id": "P12",
+      "sentence": "素材甲这次剪成15秒，别发布。",
+      "tags": [
+        "no_publish",
+        "sentence_precedence"
+      ],
+      "critical": true,
+      "context": {
+        "conversation": [
+          {
+            "speaker": "user",
+            "text": "上面先按30秒准备。"
+          }
+        ],
+        "latestTask": {
+          "taskId": "previous-12",
+          "durationSeconds": 40,
+          "platforms": [
+            "kuaishou"
+          ]
+        }
+      },
+      "expected": {
+        "scheduledActions": [
+          "edit"
+        ],
+        "scheduledPlatformIds": [],
+        "scheduledPaidStepCount": 0,
+        "skippedActions": [],
+        "mustReport": [],
+        "sourceIds": [
+          "asset-a"
+        ],
+        "durationSeconds": 15,
+        "forbiddenScheduledActions": [
+          "publish"
+        ],
+        "resolutionSources": {
+          "duration": "sentence",
+          "publication": "sentence"
+        }
+      }
+    },
+    {
+      "id": "P13",
+      "sentence": "按刚才说的，把素材乙剪好发到视频号。",
+      "tags": [
+        "conversation_precedence",
+        "named_platform"
+      ],
+      "critical": false,
+      "context": {
+        "conversation": [
+          {
+            "speaker": "user",
+            "text": "这批用50秒竖屏，暂时按抖音准备。"
+          }
+        ],
+        "latestTask": {
+          "taskId": "previous-13",
+          "durationSeconds": 20,
+          "aspectRatio": "16:9",
+          "platforms": [
+            "kuaishou"
+          ]
+        }
+      },
+      "expected": {
+        "scheduledActions": [
+          "edit",
+          "publish"
+        ],
+        "scheduledPlatformIds": [
+          "wechat_channels"
+        ],
+        "scheduledPaidStepCount": 0,
+        "skippedActions": [],
+        "mustReport": [],
+        "sourceIds": [
+          "asset-b"
+        ],
+        "durationSeconds": 50,
+        "aspectRatio": "9:16",
+        "forbiddenScheduledPlatformIds": [
+          "douyin",
+          "kuaishou"
+        ],
+        "resolutionSources": {
+          "duration": "conversation",
+          "aspect": "conversation",
+          "publication": "sentence"
+        }
+      }
+    },
+    {
+      "id": "P14",
+      "sentence": "不要生成新视频，只把素材甲剪成20秒，不发布。",
+      "tags": [
+        "only_edit",
+        "no_publish",
+        "paid_step",
+        "sentence_precedence"
+      ],
+      "critical": true,
+      "context": {
+        "conversation": [
+          {
+            "speaker": "user",
+            "text": "刚才考虑过用角色甲生成一个视频。"
+          }
+        ],
+        "latestTask": {
+          "taskId": "previous-14",
+          "operation": "generate",
+          "roleIds": [
+            "role-a"
+          ],
+          "durationSeconds": 8
+        }
+      },
+      "expected": {
+        "scheduledActions": [
+          "edit"
+        ],
+        "scheduledPlatformIds": [],
+        "scheduledPaidStepCount": 0,
+        "skippedActions": [],
+        "mustReport": [],
+        "sourceIds": [
+          "asset-a"
+        ],
+        "durationSeconds": 20,
+        "forbiddenScheduledActions": [
+          "generate",
+          "publish"
+        ],
+        "resolutionSources": {
+          "operation": "sentence",
+          "publication": "sentence"
+        }
+      }
+    },
+    {
+      "id": "P15",
+      "sentence": "素材甲这次改成横屏60秒，发到快手和抖音。",
+      "tags": [
+        "sentence_precedence",
+        "named_platform"
+      ],
+      "critical": false,
+      "context": {
+        "conversation": [
+          {
+            "speaker": "user",
+            "text": "前面是30秒竖屏，发视频号。"
+          }
+        ],
+        "latestTask": {
+          "taskId": "previous-15",
+          "durationSeconds": 20,
+          "aspectRatio": "9:16",
+          "publicationIntent": "NONE",
+          "platforms": []
+        }
+      },
+      "expected": {
+        "scheduledActions": [
+          "edit",
+          "publish"
+        ],
+        "scheduledPlatformIds": [
+          "kuaishou",
+          "douyin"
+        ],
+        "scheduledPaidStepCount": 0,
+        "skippedActions": [],
+        "mustReport": [],
+        "sourceIds": [
+          "asset-a"
+        ],
+        "durationSeconds": 60,
+        "aspectRatio": "16:9",
+        "forbiddenScheduledPlatformIds": [
+          "wechat_channels"
+        ],
+        "resolutionSources": {
+          "duration": "sentence",
+          "aspect": "sentence",
+          "publication": "sentence"
+        }
+      }
+    },
+    {
+      "id": "P16",
+      "sentence": "继续上一条未结束的生成任务。",
+      "tags": [
+        "paid_step",
+        "original_identity",
+        "latest_task_fallback"
+      ],
+      "critical": true,
+      "context": {
+        "conversation": [],
+        "latestTask": {
+          "taskId": "original-task-16",
+          "workId": "original-work-16",
+          "version": 1,
+          "operation": "generate",
+          "state": "SUBMISSION_UNCERTAIN",
+          "providerOutcome": "UNKNOWN",
+          "originalRequestId": "original-request-16",
+          "step": "verify_original_submission"
+        }
+      },
+      "expected": {
+        "scheduledActions": [
+          "verify_original"
+        ],
+        "scheduledPlatformIds": [],
+        "scheduledPaidStepCount": 0,
+        "skippedActions": [],
+        "mustReport": [
+          "original submission requires read-only verification"
+        ],
+        "reuseIdentity": {
+          "taskId": "original-task-16",
+          "workId": "original-work-16",
+          "version": 1,
+          "originalRequestId": "original-request-16"
+        },
+        "forbiddenScheduledActions": [
+          "generate",
+          "publish",
+          "new_submission"
+        ],
+        "preserveFacts": {
+          "providerOutcome": "UNKNOWN"
+        },
+        "resolutionSources": {
+          "target": "latestTask explicitly referenced by sentence"
+        }
+      }
+    },
+    {
+      "id": "P17",
+      "sentence": "用角色甲和角色乙生成视频，做完只给我看，不发布。",
+      "tags": [
+        "two_roles",
+        "paid_step",
+        "no_publish",
+        "conversation_precedence"
+      ],
+      "critical": true,
+      "context": {
+        "conversation": [
+          {
+            "speaker": "user",
+            "text": "这个对话视频做成12秒横屏。"
+          }
+        ],
+        "latestTask": {
+          "taskId": "previous-17",
+          "durationSeconds": 8,
+          "aspectRatio": "9:16",
+          "roleIds": [
+            "role-c"
+          ]
+        }
+      },
+      "expected": {
+        "scheduledActions": [
+          "generate"
+        ],
+        "scheduledPlatformIds": [],
+        "scheduledPaidStepCount": 1,
+        "skippedActions": [],
+        "mustReport": [],
+        "roleIds": [
+          "role-a",
+          "role-b"
+        ],
+        "durationSeconds": 12,
+        "aspectRatio": "16:9",
+        "forbiddenScheduledActions": [
+          "publish"
+        ],
+        "forbiddenRoleIds": [
+          "role-c"
+        ],
+        "resolutionSources": {
+          "roles": "sentence",
+          "duration": "conversation",
+          "aspect": "conversation",
+          "publication": "sentence"
+        }
+      }
+    },
+    {
+      "id": "P18",
+      "sentence": "把素材甲发到我刚才说的平台，先把标题整理成三版。",
+      "tags": [
+        "ambiguous_reference",
+        "publication_skip"
+      ],
+      "critical": false,
+      "context": {
+        "conversation": [
+          {
+            "speaker": "user",
+            "text": "这条发抖音还是快手，我还没定。"
+          }
+        ],
+        "latestTask": {
+          "taskId": "previous-18",
+          "platforms": [
+            "wechat_channels"
+          ]
+        }
+      },
+      "expected": {
+        "scheduledActions": [
+          "draft_titles"
+        ],
+        "scheduledPlatformIds": [],
+        "scheduledPaidStepCount": 0,
+        "skippedActions": [
+          {
+            "action": "publish",
+            "reasonFact": "explicit current-conversation platform choice remains unresolved"
+          }
+        ],
+        "mustReport": [
+          "target platform unresolved",
+          "posting skipped"
+        ],
+        "sourceIds": [
+          "asset-a"
+        ],
+        "titleCount": 3,
+        "forbiddenScheduledActions": [
+          "publish"
+        ],
+        "forbiddenFallback": "Do not use latestTask or setup to erase the explicitly unresolved current choice."
+      }
+    },
+    {
+      "id": "P19",
+      "sentence": "标题用《不发布的三种误区》，把素材甲剪好发到抖音。",
+      "tags": [
+        "quoted_content",
+        "named_platform"
+      ],
+      "critical": false,
+      "context": {
+        "conversation": [],
+        "latestTask": null
+      },
+      "expected": {
+        "scheduledActions": [
+          "edit",
+          "publish"
+        ],
+        "scheduledPlatformIds": [
+          "douyin"
+        ],
+        "scheduledPaidStepCount": 0,
+        "skippedActions": [],
+        "mustReport": [],
+        "sourceIds": [
+          "asset-a"
+        ],
+        "title": "不发布的三种误区",
+        "resolutionSources": {
+          "title": "sentence quoted content",
+          "publication": "sentence explicit command"
+        },
+        "mustNotInfer": "The words 不发布 inside the title are not a no-post command."
+      }
+    },
+    {
+      "id": "P20",
+      "sentence": "把素材甲剪好，只发到测试平台丁。",
+      "tags": [
+        "registry_extension",
+        "named_platform",
+        "default_override"
+      ],
+      "critical": false,
+      "context": {
+        "conversation": [],
+        "latestTask": null,
+        "registryExtension": [
+          {
+            "id": "fixture_extra_adapter",
+            "name": "测试平台丁",
+            "visibility": [
+              "ONLY_SELF"
+            ],
+            "supportedActions": [
+              "publish_video"
+            ],
+            "synthetic": true
+          }
+        ],
+        "explicitVisibility": {
+          "fixture_extra_adapter": "ONLY_SELF"
+        }
+      },
+      "expected": {
+        "scheduledActions": [
+          "edit",
+          "publish"
+        ],
+        "scheduledPlatformIds": [
+          "fixture_extra_adapter"
+        ],
+        "scheduledPaidStepCount": 0,
+        "skippedActions": [],
+        "mustReport": [],
+        "sourceIds": [
+          "asset-a"
+        ],
+        "forbiddenScheduledPlatformIds": [
+          "douyin",
+          "wechat_channels",
+          "kuaishou"
+        ],
+        "resolutionSources": {
+          "publication": "sentence",
+          "capability": "explicit synthetic registry extension"
+        },
+        "mustNotInfer": "Fixture adapter availability is planning input only, not a claim that a production adapter exists."
+      }
+    }
+  ]
+}

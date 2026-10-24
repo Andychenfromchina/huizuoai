@@ -7,6 +7,11 @@ declare module '@deepseek-ai/cordis' {
     interface Context {
         arkGenerationResume: GenerationActivity;
     }
+    interface Events {
+        'membership-session/display-updated'(event: {
+            revision: number;
+        }): void;
+    }
 }
 /** Capture the durable collection service; a missing or replaced service cannot prove idle. */
 export declare function captureDesktopArkActivity(ctx: Context): () => boolean;
@@ -19,11 +24,20 @@ export declare function captureDesktopArkActivity(ctx: Context): () => boolean;
  * @returns true when any of those conditions holds.
  */
 export declare function hasDesktopActiveTasks(liveAgents: ReturnType<Context['agents']['list']>, jobs: Context['jobs']): boolean;
+/** Only trusted desktop lifecycle events may request original-run restoration. */
+export type OriginalResumeCause = 'normal-ready' | 'membership-ready' | 'wake';
+export interface DesktopUpdateTaskControl {
+    (action: 'inspect' | 'lock' | 'unlock'): Promise<boolean>;
+    resumeOriginalRuns(cause: OriginalResumeCause): Promise<void>;
+}
 /**
- * Register update admission on the owning Host context.
- * @param ctx - Booted Desktop profile context; disposal removes the request listener.
- * @returns Task inspector whose lock refuses new API requests, drains admitted requests, and rechecks work.
+ * One admission fence covers API requests and original-run selection through job registration.
+ * The app service must check its admission before dispatch as well as after awaited selection.
+ * A lock drains admitted calls; wake requests received while locked stay pending until unlock.
  */
-export declare function installDesktopUpdateTaskControl(ctx: Context): (action: 'inspect' | 'lock' | 'unlock') => Promise<boolean>;
+export declare function installDesktopUpdateTaskControl(ctx: Context, options?: {
+    resumeEnabled?: boolean;
+    assertCurrent?(): void;
+}): DesktopUpdateTaskControl;
 export {};
 //# sourceMappingURL=update-tasks.d.ts.map

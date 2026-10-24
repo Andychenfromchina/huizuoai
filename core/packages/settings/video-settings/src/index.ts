@@ -95,7 +95,7 @@ export class VideoSettingsService extends TypertRemoteService {
   /** Existing Ark tool only: its real execution supplies the human source and call identity. */
   prepareGeneration(args: Omit<GenerationPreparationRequest, 'task' | 'operationId'> | Omit<NamedGenerationPreparation, 'task' | 'operationId'>, exec: ToolExecution, control: { readHuman: () => unknown; rightsRoot?: string }): Promise<JsonValue> {
     if (!exec.agent || typeof exec.callId !== 'string' || !exec.callId || !args || typeof args !== 'object'
-      || Object.keys(args).some(key => !['settingsDraft', 'selection', 'topic', 'basePromptPath', 'dialoguePath', 'rightsPath'].includes(key))) throw Error('GENERATION_TOOL_INPUT_INVALID')
+      || Object.keys(args).some(key => !['settingsDraft', 'selection', 'topic', 'cover', 'basePromptPath', 'dialoguePath', 'rightsPath'].includes(key))) throw Error('GENERATION_TOOL_INPUT_INVALID')
     const sessionId = exec.agent.session.id
     // One genuine tool call identifies one production intent; retries retain the same task and operation.
     const taskId = `generation-${createHash('sha256').update(JSON.stringify([sessionId, exec.callId])).digest('hex').slice(0, 24)}`

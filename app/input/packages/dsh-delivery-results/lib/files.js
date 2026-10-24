@@ -211,8 +211,18 @@ export async function revalidateDeliveryFile(entry, policy) {
 // The caller keeps this exact open-file-description through hash and response.
 // Historical entries without identity still require the saved hash; they cannot
 // retroactively prove which inode existed before their first verified open.
-export async function openVerifiedDeliveryFile(entry, policy, assertCurrent = async () => {}) {
-  await assertCurrent();
+// D7-VC (chat D, FOLLOWUP-D-7 D7-1): `accessIntervalMs` (opt-in; only the card's download route sets it) bounds how
+// often the caller's full access assertion runs inside the hash and stream loops. It still runs at every boundary
+// (open, after hashing, and whenever the caller asks via assertCurrentNow) and at least once per interval; the
+// file-identity checks (path policy, parents, fstat/lstat identity) keep running on every chunk. With the default
+// interval 0 every caller keeps build 79's exact behaviour.
+export async function openVerifiedDeliveryFile(entry, policy, assertCurrent = async () => {}, { accessIntervalMs = 0, now = Date.now, quickCheck = () => {} } = {}) {
+  if (!Number.isSafeInteger(accessIntervalMs) || accessIntervalMs < 0) throw new DeliveryResultError('ACCESS_INTERVAL_INVALID', '交付文件授权复核间隔无效', 500);
+  let lastAccess = -Infinity;
+  const accessNow = async () => { await assertCurrent(); lastAccess = now(); };
+  // Between full checks the caller's cheap in-memory check (member, grant, token) still runs on every call.
+  const accessDue = async () => { if (accessIntervalMs === 0 || now() - lastAccess >= accessIntervalMs) await accessNow(); else quickCheck(); };
+  await accessNow();
   const contentBound = entry.contentBound === true;
   const current = await resolveDeliveryFile(entry.cwdReal, entry.relativePath, entry.kind, entry.label, policy, contentBound);
   if (!contentBound && current.realPath !== entry.realPath) {
@@ -229,18 +239,17 @@ export async function openVerifiedDeliveryFile(entry, policy, assertCurrent = as
   }
   const parents=[];
   for(let path=dirname(current.realPath);!contentBound;path=dirname(path)) {
-    await assertCurrent();
+    await accessDue();
     const info=await lstat(path,{bigint:true});
     if(!info.isDirectory()||info.isSymbolicLink())throw new DeliveryResultError('FILE_IDENTITY_CHANGED','交付文件父目录已改变',409);
     parents.push({path,dev:info.dev,ino:info.ino});
     if(path===dirname(path))break;
   }
-  await assertCurrent();
+  await accessNow();
   const handle=await open(current.realPath,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
   let closed=false;
   const close=async()=>{if(!closed){closed=true;await handle.close();}};
-  const check=async()=>{
-    await assertCurrent();
+  const fileCheck=async()=>{
     assertDeliveryPath(current.realPath,policy);
     for(const parent of parents) {
       const info=await lstat(parent.path,{bigint:true});
@@ -252,8 +261,10 @@ export async function openVerifiedDeliveryFile(entry, policy, assertCurrent = as
       && isDeepStrictEqual(current.identity,deliveryFileIdentity(info));
     if(!fd.isFile()||!path.isFile()||!stable(fd)||!stable(path))
       throw new DeliveryResultError('FILE_IDENTITY_CHANGED','交付文件物理身份已改变',409);
-    await assertCurrent();
   };
+  // Same order as build 79 (access, file identity, access); the access legs are bounded by accessIntervalMs.
+  const check=async()=>{await accessDue();await fileCheck();await accessDue();};
+  const checkNow=async()=>{await accessNow();await fileCheck();await accessNow();};
   try {
     await check();
     const digest=createHash('sha256'),buffer=Buffer.allocUnsafe(1024*1024);
@@ -269,8 +280,8 @@ export async function openVerifiedDeliveryFile(entry, policy, assertCurrent = as
     }
     if(offset!==current.size||digest.digest('hex')!==entry.sha256)
       throw new DeliveryResultError('FILE_CONTENT_CHANGED',`交付文件内容已变更：${entry.relativePath}`,409);
-    await check();
-    return {file:{...current,sha256:entry.sha256},handle,assertCurrent:check,close};
+    await checkNow();
+    return {file:{...current,sha256:entry.sha256},handle,assertCurrent:check,assertCurrentNow:checkNow,close};
   } catch(error) {
     await close().catch(()=>{});
     throw error;

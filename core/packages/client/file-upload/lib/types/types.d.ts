@@ -7,6 +7,14 @@ export interface EncodedFileUploadRequest {
     readonly data: string;
     /** Optional display name; the Host sanitizes it into the stored leaf name. */
     readonly name?: string;
+    /** Media settings entry requests Host disk admission before attachment writes. */
+    readonly purpose?: 'media';
+}
+/** Optional intake metadata. Byte counts are verified by the Host, not authority. */
+export interface FileUploadOptions {
+    readonly purpose?: 'media';
+    /** Required for a media ReadableStream; Blob and Uint8Array use their actual length. */
+    readonly sourceBytes?: number;
 }
 /** Durable receipt for one staged file upload. */
 export interface FileUploadValue {

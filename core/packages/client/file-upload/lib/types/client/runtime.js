@@ -106,11 +106,16 @@ export class FileUploadRuntime extends Service {
      * @param onProgress - optional byte-progress observer for background bodies.
      * @returns the staged receipt and durable file reference, or a business error.
      */
-    async upload(sessionId, data, name, signal, onProgress) {
+    async upload(sessionId, data, name, signal, onProgress, options) {
         if (!(data instanceof Uint8Array)) {
             const query = new URLSearchParams({ sessionId });
             if (name !== undefined)
                 query.set('name', name);
+            const sourceBytes = data instanceof Blob ? data.size : options?.sourceBytes;
+            if (sourceBytes !== undefined)
+                query.set('sourceBytes', String(sourceBytes));
+            if (options?.purpose === 'media')
+                query.set('purpose', 'media');
             const response = await this.post({
                 path: `${FILE_UPLOAD_ROUTE}?${query.toString()}`,
                 body: data,
@@ -126,6 +131,7 @@ export class FileUploadRuntime extends Service {
         return this.ctx.remote.fileUploads.upload(sessionId, {
             data: bytesToBase64(data),
             ...(name === undefined ? {} : { name }),
+            ...(options?.purpose === 'media' ? { purpose: 'media' } : {}),
         }, signal);
     }
 }

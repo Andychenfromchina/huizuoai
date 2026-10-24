@@ -60,6 +60,11 @@ type DesktopHostEvent = RootAcceptanceResponse | ReadyEvent | FatalEvent | Platf
   readonly active: boolean
   readonly error?: string
 } | {
+  readonly type: 'original-runs-resume'
+  readonly requestId: number
+  readonly state: 'queued' | 'rejected'
+  readonly error?: string
+} | {
   readonly type: 'quit-inspection'
   readonly requestId: number
   readonly activeTasks: boolean
@@ -120,6 +125,9 @@ function isDesktopHostEvent(message: unknown): message is DesktopHostEvent {
     }
     case 'update-tasks':
       return Number.isSafeInteger(candidate.requestId) && typeof candidate.active === 'boolean'
+        && (candidate.error === undefined || typeof candidate.error === 'string')
+    case 'original-runs-resume':
+      return Number.isSafeInteger(candidate.requestId) && ['queued', 'rejected'].includes(String(candidate.state))
         && (candidate.error === undefined || typeof candidate.error === 'string')
     case 'quit-inspection':
       return Number.isSafeInteger(candidate.requestId) && typeof candidate.activeTasks === 'boolean'
@@ -381,6 +389,22 @@ export class DesktopHostProcess {
     return response.active
   }
 
+  /** Queue a trusted wake observation; its acknowledgement is never a business result. */
+  async resumeOriginalRuns(): Promise<void> {
+    const child = this.child
+    const generation = this.readyGeneration
+    const assertCurrent = (): void => {
+      if (child === undefined || this.child !== child || this.readyChild !== child || this.readyGeneration !== generation
+        || !child.connected || this.failureReported || this.stopping || this.strictLocalAcceptance) {
+        throw new Error('desktop resume: original ready Host unavailable')
+      }
+    }
+    assertCurrent()
+    const response = await this.control({ type: 'original-runs-resume', cause: 'wake' }, 10_000, 'desktop resume: wake acknowledgement timed out')
+    assertCurrent()
+    if (response.type !== 'original-runs-resume' || response.state !== 'queued') throw new Error('desktop resume: admission rejected')
+  }
+
   /**
    * Ask the Host what quitting now would interrupt.
    * @returns Active tasks and armed scheduled reminders; rejects when the Host is unavailable or misses
@@ -429,6 +453,7 @@ export class DesktopHostProcess {
 
   private async control(
     request: { readonly type: 'update-tasks'; readonly action: 'inspect' | 'lock' | 'unlock' } | { readonly type: 'quit-inspection' }
+      | { readonly type: 'original-runs-resume'; readonly cause: 'wake' }
       | { readonly type: 'root-acceptance-bind'; readonly intent: RootAcceptanceIntent } | { readonly type: 'root-acceptance-trigger' },
     deadlineMs: number, deadlineMessage: string,
   ): Promise<DesktopHostControlResponse> {

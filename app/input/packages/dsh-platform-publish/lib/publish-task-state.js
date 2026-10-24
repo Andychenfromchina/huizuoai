@@ -16,11 +16,162 @@ import { constants as fsConstants } from 'node:fs';
 import { types } from 'node:util';
 const isProxy = value => types.isProxy(value);
 import { dirname, join, resolve } from 'node:path';
-import { PlatformBridgeError, isRecord } from './contracts.js';
+import { PlatformBridgeError, isRecord, canonicalDigest } from './contracts.js';
 import { PLATFORMS, getPlatformRegistration } from './platform-registry.js';
 
 export const PUBLISH_TASK_STATE_SCHEMA = 'huizuo-publish-task-state.v1';
 export const PUBLISH_TASK_RESULT_SCHEMA = 'huizuo-publish-task.v1';
+
+// Read the original journals, never the forgiving list(taskId) UI projection.
+// ponytail: two bounded full scans; an over-limit corpus stays UNKNOWN until an
+// existing store supplies a complete revisioned enumeration (no partial zero).
+export async function readPublishEffectInventory({ hostStateRoot, workspaceRoot }) {
+  const digest = value => createHash('sha256').update(value).digest('hex');
+  const roots = ['publish-task-state', 'direct-human-claims', 'publish-task-children', 'direct-human-receipts', 'publish-task-results'];
+  const stamp = s => [s.dev, s.ino, s.mode, s.size, s.mtimeNs, s.ctimeNs].map(String).join(':');
+  const id = value => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value) ? value : null;
+  const platform = value => PLATFORMS.includes(value) ? value : null;
+  const origin = value => typeof value?.human_message_id === 'string' && value.human_message_id.length > 0
+    && value.human_message_id.length <= 512 && Number.isSafeInteger(value.turn) && value.turn >= 0
+    ? { humanMessageId: value.human_message_id, turn: value.turn } : null;
+  const decode = (key, value) => {
+    const [kind, parent, name] = key.split('/'), flatId = id(parent?.replace(/\.json$/u, ''));
+    const row = { recordId: digest(key), kind, taskId: name ? id(parent) : flatId,
+      intentId: id(value?.intent_id), platform: platform(value?.platform), requestIds: [],
+      origin: null, originIntentIds: [], platforms: [], state: null, valid: false };
+    if (!isRecord(value)) return row;
+    if (kind === 'publish-task-state') {
+      row.platform = platform(name?.replace(/\.json$/u, ''));
+      row.valid = value.schema_version === PUBLISH_TASK_STATE_SCHEMA && row.taskId !== null
+        && value.task_id === row.taskId && row.platform !== null && value.platform === row.platform
+        && PUBLISH_TASK_STATES.includes(value.state) && Number.isSafeInteger(value.revision) && value.revision > 0
+        && (value.intent_id === null || id(value.intent_id) !== null) && Array.isArray(value.prior_attempts)
+        && value.prior_attempts.every(attempt => id(attempt?.intent_id) !== null);
+      row.state = row.valid ? value.state : null;
+      row.originIntentIds = [row.intentId, ...(Array.isArray(value.prior_attempts) ? value.prior_attempts.map(a => id(a?.intent_id)) : [])].filter(Boolean);
+      if (!row.originIntentIds.length && row.taskId) row.originIntentIds = [row.taskId];
+    } else if (kind === 'publish-task-children') {
+      const match = /^([a-z_]+)-(\d+)\.json$/u.exec(name ?? '');
+      const attempt = match ? Number(match[2]) : null;
+      row.platform = platform(match?.[1]);
+      const childId = row.taskId && row.platform && Number.isSafeInteger(attempt) && attempt > 0
+        ? canonicalDigest({ schema: 'baishang-publish-task-child.v1', root_id: row.taskId, platform: row.platform, attempt }) : null;
+      row.valid = value.schema_version === 'baishang-publish-task-child.v1' && row.taskId !== null
+        && value.root_id === row.taskId && row.platform !== null && value.platform === row.platform
+        && value.attempt === attempt && name === row.platform + '-' + attempt + '.json'
+        && row.intentId !== null && row.intentId === childId && id(value.input_digest) !== null;
+      row.origin = origin(value);
+      if (!row.origin) row.valid = false;
+      row.originIntentIds = row.intentId ? [row.intentId] : [];
+    } else {
+      const schema = { 'direct-human-claims': 'baishang-direct-human-publish-claim.v1',
+        'direct-human-receipts': 'baishang-direct-human-publish-receipt.v3', 'publish-task-results': 'baishang-publish-task-result.v1' }[kind];
+      row.valid = schema !== undefined && !name && flatId !== null && parent === flatId + '.json' && value.schema_version === schema && row.intentId === flatId
+        && Array.isArray(value.requested_platforms) && value.requested_platforms.length > 0
+        && value.requested_platforms.every(p => platform(p) !== null);
+      if (kind === 'direct-human-claims') {
+        if (value.task_root_id !== undefined && id(value.task_root_id) === null) row.valid = false;
+        row.taskId = id(value.task_root_id) ?? flatId;
+        row.origin = origin(value);
+        if (!row.origin) row.valid = false;
+      }
+      row.originIntentIds = row.intentId ? [row.intentId] : [];
+      if (kind === 'publish-task-results' && isRecord(value.child_intents) && Object.keys(value.child_intents).length) {
+        row.originIntentIds = Object.values(value.child_intents).map(child => id(child?.intent_id));
+        if (row.originIntentIds.some(value => value === null)) row.valid = false;
+      }
+    }
+    // These are the original guard's deterministic request keys, not a claim
+    // that an upload/submit was actually invoked or accepted by a platform.
+    row.platforms = row.platform ? [row.platform] : Array.isArray(value.requested_platforms) ? value.requested_platforms.filter(p => platform(p)) : [];
+    if (row.intentId) row.requestIds = row.platforms.flatMap(p => ['upload', 'submit'].map(method => row.intentId + ':' + p + ':' + method));
+    return row;
+  };
+  const scan = async () => {
+    const records = [], marks = [], errors = [];
+    let visited = 0, bytesRead = 0, contextKey = null, workspaceKey = null;
+    const errorAt = (key, code) => {
+      const recordId = digest(key);
+      errors.push({ recordId, code });
+      if (!records.some(row => row.recordId === recordId)) records.push({ recordId, kind: key.split('/')[0],
+        taskId: id(key.split('/')[1]?.replace(/\.json$/u, '')),
+        intentId: key.split('/').length === 2 ? id(key.split('/')[1]?.replace(/\.json$/u, '')) : null, platform: null,
+        requestIds: [], platforms: [], origin: null, originIntentIds: [], state: null, valid: false, sha256: null });
+    };
+    try {
+      const host = await realpath(hostStateRoot), workspace = await realpath(workspaceRoot);
+      const hostStat = await lstat(host, { bigint: true }), workspaceStat = await lstat(workspace, { bigint: true });
+      if (!hostStat.isDirectory() || !workspaceStat.isDirectory()) throw Error('INVENTORY_CONTEXT_INVALID');
+      contextKey = digest(JSON.stringify([host, String(hostStat.dev), String(hostStat.ino)]));
+      workspaceKey = digest(JSON.stringify([workspace, String(workspaceStat.dev), String(workspaceStat.ino)]));
+      marks.push(['context', contextKey, workspaceKey, stamp(hostStat)]);
+      const visit = async (key, depth) => {
+        if (++visited > 10000) { errorAt(key, 'INVENTORY_LIMIT'); return; }
+        const path = join(host, key);
+        let metadata;
+        try { metadata = await lstat(path, { bigint: true }); }
+        catch (error) {
+          if (error.code === 'ENOENT' && depth === 0) { marks.push([key, 'ABSENT']); return; }
+          errorAt(key, 'INVENTORY_UNREADABLE'); return;
+        }
+        marks.push([key, stamp(metadata)]);
+        if (metadata.isSymbolicLink() || await realpath(path) !== path) { errorAt(key, 'INVENTORY_LINK'); return; }
+        if (metadata.isDirectory()) {
+          const nested = key.startsWith('publish-task-state/') || key.startsWith('publish-task-children/');
+          if (depth > 1 || depth === 1 && !nested) { errorAt(key, 'INVENTORY_LAYOUT'); return; }
+          const names = (await readdir(path)).sort();
+          marks.push([key, names]);
+          for (const name of names) {
+            try { await visit(key + '/' + name, depth + 1); }
+            catch { errorAt(key + '/' + name, 'INVENTORY_UNREADABLE'); }
+            if (visited > 10000) break;
+          }
+          if (stamp(await lstat(path, { bigint: true })) !== stamp(metadata)) errorAt(key, 'INVENTORY_CHANGED');
+          return;
+        }
+        if (!metadata.isFile() || depth === 0 || metadata.size <= 0n || metadata.size > 1048576n
+          || bytesRead + Number(metadata.size) > 33554432) { errorAt(key, 'INVENTORY_FILE_INVALID'); return; }
+        const handle = await open(path, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW);
+        try {
+          const before = await handle.stat({ bigint: true });
+          if (stamp(before) !== stamp(metadata)) throw Error('INVENTORY_CHANGED');
+          // Bounded read, including one sentinel byte, so a concurrently growing
+          // record cannot turn a size check into an unbounded readFile allocation.
+          const buffer = Buffer.alloc(Number(before.size) + 1);
+          let length = 0;
+          while (length < buffer.length) {
+            const read = await handle.read(buffer, length, buffer.length - length, length);
+            if (read.bytesRead === 0) break;
+            length += read.bytesRead;
+          }
+          bytesRead += length;
+          if (length !== Number(before.size) || stamp(await handle.stat({ bigint: true })) !== stamp(before)
+            || stamp(await lstat(path, { bigint: true })) !== stamp(before)) throw Error('INVENTORY_CHANGED');
+          const bytes = buffer.subarray(0, length), sha256 = digest(bytes);
+          marks.push([key, sha256]);
+          const row = { ...decode(key, JSON.parse(bytes.toString('utf8'))), sha256 };
+          records.push(row);
+          if (!row.valid) errors.push({ recordId: row.recordId, code: 'INVENTORY_RECORD_INVALID' });
+        } finally { await handle.close(); }
+      };
+      for (const root of roots) {
+        try { await visit(root, 0); } catch { errorAt(root, 'INVENTORY_UNREADABLE'); }
+      }
+      if (await realpath(hostStateRoot) !== host || await realpath(workspaceRoot) !== workspace
+        || stamp(await lstat(host, { bigint: true })) !== stamp(hostStat)
+        || String((await lstat(workspace, { bigint: true })).ino) !== String(workspaceStat.ino)) errorAt('context', 'INVENTORY_CONTEXT_CHANGED');
+    } catch { errorAt('context', 'INVENTORY_CONTEXT_UNAVAILABLE'); }
+    return { records, errors, contextKey, workspaceKey, watermark: digest(JSON.stringify(marks)), visited, bytesRead };
+  };
+  const startedAt = new Date().toISOString(), first = await scan(), last = await scan();
+  const stable = first.watermark === last.watermark && first.errors.length === 0 && last.errors.length === 0;
+  // Retain each observed version, including an unreadable/null-SHA version.
+  const records = [...new Map([...first.records, ...last.records].map(row => [row.recordId + ':' + row.sha256, row])).values()];
+  return { schema: 'huizuo-publisher-inventory-store.v1', startedAt, finishedAt: new Date().toISOString(),
+    completeness: stable ? 'COMPLETE' : 'UNKNOWN', contextKey: first.contextKey, workspaceKey: first.workspaceKey,
+    watermark: first.watermark, endWatermark: last.watermark, records,
+    errors: [...first.errors, ...last.errors, ...(!stable ? [{ recordId: null, code: 'INVENTORY_NOT_STABLE' }] : [])] };
+}
 
 export const PUBLISH_TASK_STATES = Object.freeze([
   'PREFLIGHT', 'FILE_SELECTED', 'UPLOADED', 'COVERS_APPLIED', 'FORM_FILLED',
@@ -628,7 +779,7 @@ const ADAPTER_ACTIONS = Object.freeze({
  * work, authorization } for a request (or null when the request has no task,
  * which the publisher never sends for a write).
  */
-export function guardAdapterWithTaskState(adapter, store, resolveTask) {
+export function guardAdapterWithTaskState(adapter, store, resolveTask, observeEffect) {
   if (!adapter || typeof adapter !== 'object') return adapter;
   const wrapped = { ...adapter };
   for (const [method, action] of Object.entries(ADAPTER_ACTIONS)) {
@@ -637,7 +788,16 @@ export function guardAdapterWithTaskState(adapter, store, resolveTask) {
       const task = await resolveTask(request, method);
       await admitTaskAction(store, task, action);
       let result;
-      try { result = await adapter[method].call(adapter, request, ...rest); }
+      try {
+        const delegate = adapter[method];
+        let settled;
+        if ((method === 'upload' || method === 'submit') && typeof delegate === 'function') {
+          // Only an admitted underlying invocation counts. Observation is not permission.
+          try { settled = observeEffect?.(method, request, task); } catch { /* Evidence loss cannot change the original call. */ }
+        }
+        try { result = await delegate.call(adapter, request, ...rest); }
+        finally { try { settled?.(); } catch { /* Preserve the adapter result/error. */ } }
+      }
       catch (error) {
         // A refusal the adapter proves happened before the file selection ends the attempt with no write.
         // Any other upload failure stays FILE_SELECTED: only the same page may continue (never a new selection).

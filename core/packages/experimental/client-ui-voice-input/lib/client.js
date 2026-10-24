@@ -4802,7 +4802,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		};
 		//#endregion
 		//#region \0dsh-css:packages/experimental/client-ui-voice-input/src/client/VoiceInput.module.css.mjs
-		const css = ".W9DFGW_trigger{flex:none;width:28px;padding:0}.W9DFGW_triggerAnchor{flex:none;display:inline-flex}.W9DFGW_captureRow{align-items:center;gap:12px;width:100%;min-width:0;min-height:34px;display:flex}.W9DFGW_roundButton{corner-shape:round;background:var(--dsw-specific-selector);border-radius:50%;flex:none;width:32px;height:32px;padding:0}.W9DFGW_roundButton:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover-solid)}.W9DFGW_waveform{width:0;min-width:24px;height:24px;color:var(--dsw-alias-label-secondary);flex:1;display:block}.W9DFGW_activityMessage{min-width:0;color:var(--dsw-alias-label-secondary);white-space:nowrap;text-overflow:ellipsis;flex:1;align-items:center;gap:8px;font-size:12px;display:flex;overflow:hidden}.W9DFGW_inlineAction{flex:none}.W9DFGW_preparation{border:.5px solid var(--dsw-alias-border-l1);border-radius:10px;flex-direction:column;gap:10px;margin:12px 0;padding:14px;font-size:13px;display:flex}.W9DFGW_preparation p{margin:0}.W9DFGW_preparationActions{gap:8px;display:flex}.W9DFGW_preparationActions:empty{display:none}.W9DFGW_preparationError{color:var(--dsw-alias-state-error-primary);overflow-wrap:anywhere;font-size:12px}.W9DFGW_downloadFailure{overflow-wrap:anywhere;gap:6px;display:grid}.W9DFGW_summaryRow{flex-wrap:wrap;gap:4px;height:auto;min-height:28px}.W9DFGW_summaryTitle{flex:1;min-width:0}.W9DFGW_metric{color:var(--dsw-alias-label-tertiary);font-size:12px}.W9DFGW_progress{width:100%;height:6px;accent-color:var(--dsw-alias-state-business-primary)}.W9DFGW_steps{flex-direction:column;gap:14px;margin:0;padding:16px 0 2px;list-style:none;display:flex}.W9DFGW_steps li{align-items:flex-start;gap:10px;line-height:18px;display:flex}.W9DFGW_steps li>:first-child{margin-top:1px}.W9DFGW_steps li[data-step-state=pending]{color:var(--dsw-alias-label-tertiary)}.W9DFGW_stepBody{flex:1;min-width:0}.W9DFGW_stepProgress{flex-direction:column;gap:6px;margin-top:6px;display:flex}.W9DFGW_stepProgress small{color:var(--dsw-alias-label-tertiary);overflow-wrap:anywhere;font-size:11px}.W9DFGW_preferences{gap:12px;margin:18px 0;font-size:13px;display:grid}.W9DFGW_preferences label,.W9DFGW_sourceChoice label{grid-template-columns:100px minmax(120px,280px);align-items:center;gap:12px;display:grid}.W9DFGW_preferences select,.W9DFGW_sourceChoice select{border:.5px solid var(--dsw-alias-border-l1);color:inherit;font:inherit;background:0 0;border-radius:6px;padding:6px 10px}.W9DFGW_sourceChoice{gap:6px;display:grid}.W9DFGW_preferences p{margin:0}.W9DFGW_settingsCard{border:.5px solid var(--dsw-alias-border-l1);border-radius:10px;padding:16px;list-style:none}.W9DFGW_settingsCard>p{color:var(--dsw-alias-label-secondary);margin:8px 0 0;font-size:13px}.W9DFGW_setupEstimate{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary);border-radius:8px;gap:10px;padding:12px;line-height:1.6;display:grid}.W9DFGW_setupEstimate dl{gap:6px;margin:0;display:grid}.W9DFGW_setupEstimate dl>div{grid-template-columns:72px minmax(0,1fr);gap:10px;display:grid}.W9DFGW_setupEstimate dt{color:var(--dsw-alias-label-tertiary)}.W9DFGW_setupEstimate dd{margin:0}.W9DFGW_setupEstimate small{color:var(--dsw-alias-label-tertiary);font-size:12px}";
+		const css = "._1etbvq_trigger{flex:none;width:28px;padding:0}._1etbvq_triggerAnchor{flex:none;display:inline-flex}._1etbvq_captureRow{align-items:center;gap:12px;width:100%;min-width:0;min-height:34px;display:flex}._1etbvq_roundButton{corner-shape:round;background:var(--dsw-specific-selector);border-radius:50%;flex:none;width:32px;height:32px;padding:0}._1etbvq_roundButton:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover-solid)}._1etbvq_waveform{width:0;min-width:24px;height:24px;color:var(--dsw-alias-label-secondary);flex:1;display:block}._1etbvq_activityMessage{min-width:0;color:var(--dsw-alias-label-secondary);white-space:nowrap;text-overflow:ellipsis;flex:1;align-items:center;gap:8px;font-size:12px;display:flex;overflow:hidden}._1etbvq_inlineAction{flex:none}._1etbvq_preparation{border:.5px solid var(--dsw-alias-border-l1);border-radius:10px;flex-direction:column;gap:10px;margin:12px 0;padding:14px;font-size:13px;display:flex}._1etbvq_preparation p{margin:0}._1etbvq_preparationActions{gap:8px;display:flex}._1etbvq_preparationActions:empty{display:none}._1etbvq_preparationError{color:var(--dsw-alias-state-error-primary);overflow-wrap:anywhere;font-size:12px}._1etbvq_downloadFailure{overflow-wrap:anywhere;gap:6px;display:grid}._1etbvq_summaryRow{flex-wrap:wrap;gap:4px;height:auto;min-height:28px}._1etbvq_summaryTitle{flex:1;min-width:0}._1etbvq_metric{color:var(--dsw-alias-label-tertiary);font-size:12px}._1etbvq_progress{width:100%;height:6px;accent-color:var(--dsw-alias-state-business-primary)}._1etbvq_steps{flex-direction:column;gap:14px;margin:0;padding:16px 0 2px;list-style:none;display:flex}._1etbvq_steps li{align-items:flex-start;gap:10px;line-height:18px;display:flex}._1etbvq_steps li>:first-child{margin-top:1px}._1etbvq_steps li[data-step-state=pending]{color:var(--dsw-alias-label-tertiary)}._1etbvq_stepBody{flex:1;min-width:0}._1etbvq_stepProgress{flex-direction:column;gap:6px;margin-top:6px;display:flex}._1etbvq_stepProgress small{color:var(--dsw-alias-label-tertiary);overflow-wrap:anywhere;font-size:11px}._1etbvq_preferences{gap:12px;margin:18px 0;font-size:13px;display:grid}._1etbvq_preferences label,._1etbvq_sourceChoice label{grid-template-columns:100px minmax(120px,280px);align-items:center;gap:12px;display:grid}._1etbvq_preferences select,._1etbvq_sourceChoice select{border:.5px solid var(--dsw-alias-border-l1);color:inherit;font:inherit;background:0 0;border-radius:6px;padding:6px 10px}._1etbvq_sourceChoice{gap:6px;display:grid}._1etbvq_preferences p{margin:0}._1etbvq_settingsCard{border:.5px solid var(--dsw-alias-border-l1);border-radius:10px;padding:16px;list-style:none}._1etbvq_settingsCard>p{color:var(--dsw-alias-label-secondary);margin:8px 0 0;font-size:13px}._1etbvq_setupEstimate{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary);border-radius:8px;gap:10px;padding:12px;line-height:1.6;display:grid}._1etbvq_setupEstimate dl{gap:6px;margin:0;display:grid}._1etbvq_setupEstimate dl>div{grid-template-columns:72px minmax(0,1fr);gap:10px;display:grid}._1etbvq_setupEstimate dt{color:var(--dsw-alias-label-tertiary)}._1etbvq_setupEstimate dd{margin:0}._1etbvq_setupEstimate small{color:var(--dsw-alias-label-tertiary);font-size:12px}";
 		const tagId = "@deepseek-ai/dsh-experimental-client-ui-voice-input/VoiceInput.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId) + "]") === null) {
 			const tag = document.createElement("style");
@@ -4812,28 +4812,28 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			document.head.appendChild(tag);
 		}
 		var VoiceInput_module_css_default = {
-			"activityMessage": "W9DFGW_activityMessage",
-			"captureRow": "W9DFGW_captureRow",
-			"downloadFailure": "W9DFGW_downloadFailure",
-			"inlineAction": "W9DFGW_inlineAction",
-			"metric": "W9DFGW_metric",
-			"preferences": "W9DFGW_preferences",
-			"preparation": "W9DFGW_preparation",
-			"preparationActions": "W9DFGW_preparationActions",
-			"preparationError": "W9DFGW_preparationError",
-			"progress": "W9DFGW_progress",
-			"roundButton": "W9DFGW_roundButton",
-			"settingsCard": "W9DFGW_settingsCard",
-			"setupEstimate": "W9DFGW_setupEstimate",
-			"sourceChoice": "W9DFGW_sourceChoice",
-			"stepBody": "W9DFGW_stepBody",
-			"stepProgress": "W9DFGW_stepProgress",
-			"steps": "W9DFGW_steps",
-			"summaryRow": "W9DFGW_summaryRow",
-			"summaryTitle": "W9DFGW_summaryTitle",
-			"trigger": "W9DFGW_trigger",
-			"triggerAnchor": "W9DFGW_triggerAnchor",
-			"waveform": "W9DFGW_waveform"
+			"activityMessage": "_1etbvq_activityMessage",
+			"captureRow": "_1etbvq_captureRow",
+			"downloadFailure": "_1etbvq_downloadFailure",
+			"inlineAction": "_1etbvq_inlineAction",
+			"metric": "_1etbvq_metric",
+			"preferences": "_1etbvq_preferences",
+			"preparation": "_1etbvq_preparation",
+			"preparationActions": "_1etbvq_preparationActions",
+			"preparationError": "_1etbvq_preparationError",
+			"progress": "_1etbvq_progress",
+			"roundButton": "_1etbvq_roundButton",
+			"settingsCard": "_1etbvq_settingsCard",
+			"setupEstimate": "_1etbvq_setupEstimate",
+			"sourceChoice": "_1etbvq_sourceChoice",
+			"stepBody": "_1etbvq_stepBody",
+			"stepProgress": "_1etbvq_stepProgress",
+			"steps": "_1etbvq_steps",
+			"summaryRow": "_1etbvq_summaryRow",
+			"summaryTitle": "_1etbvq_summaryTitle",
+			"trigger": "_1etbvq_trigger",
+			"triggerAnchor": "_1etbvq_triggerAnchor",
+			"waveform": "_1etbvq_waveform"
 		};
 		//#endregion
 		//#region lib/types/client/Waveform.js

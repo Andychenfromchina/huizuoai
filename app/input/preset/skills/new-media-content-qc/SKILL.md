@@ -33,3 +33,9 @@ description: 按用户任务核验事实、视频、字幕、封面及所选平�
 QC 报告描述质量，不创建或撤销发布意图。原任务或有效计划包含发布时，按 [对话发布与续接](../new-media-publish-approval/SKILL.md) 完成所选平台，并更新同任务卡；不要求首句关键词、再次人工消息、全平台 PASS 或另发口令。用户明确要求先修复字幕/封面等缺陷时，应完成该实际要求，不能把缺陷标成合格来跳过。
 
 真实账号/作品/文件归属、平台登录与运营权限、实际费用、提交结果仍须有证据。未知结果沿原任务读回，不重传重提；未做账号精确核验不得宣称通过。软件能力缺口交技术补齐，不能把未实现功能写成成功。
+
+## 当前预设受控交付入口
+
+先调用 video_settings.readIdentity 获取当前 ownerEpoch；employee_artifact 必须携带该值，身份变化后重新读取。
+
+独立 QC 报告通过 employee_artifact 的 job=document 落盘。主员工可用 media_evidence.prepare 绑定当前会话材料，再把对应 ref 交给固定 av_qc_agent；导出使用 media_evidence.export。机器报告和真实画面、声音验收分别记录。

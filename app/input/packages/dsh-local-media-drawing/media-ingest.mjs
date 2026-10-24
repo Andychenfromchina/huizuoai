@@ -1,16 +1,85 @@
 import { physicalPath, verifyIngestPin } from './media-files.mjs';
 export { physicalPath, verifyIngestPin } from './media-files.mjs';
+import { estimateIngestDisk, checkMediaDisk } from './media-disk.mjs';
 import { mkdir, writeFile, open, lstat } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { runMediaProcess } from './media-process.mjs';
-import { POLICY, requireValue as require, exact, absolute, sourcePin, sha256, canonical, stableJson, equal, validateRequest, validateResponse, validateIngest, sanitizeIngestDiagnostics, resourceLimit } from './ingest-contract.mjs';
+import { POLICY, requireValue as require, exact, absolute, sourcePin, sha256, canonical, stableJson, equal, validateRequest, validateResponse, validateIngest, sanitizeIngestDiagnostics, resourceLimit, implementationIdentity } from './ingest-contract.mjs';
 import { inspectIngestMedia, verifyMeasuredIngest } from './ingest-media.mjs';
 import { videoCorrelationId } from '../dsh-delivery-results/lib/performance.js';
 
+// Host-only proof on the original error object. Codes or serialized copies cannot release a writer budget.
+const initialPreflightRejections=new WeakMap();
+export function isIngestInitialPreflightRejection(error,options){return initialPreflightRejections.has(error)&&initialPreflightRejections.get(error)===options;}
+
 async function ownedDirectory(path,create=false,shared=false){if(create){try{await mkdir(path,{mode:0o700});}catch(error){if(!shared||error.code!=='EEXIST')throw error;}}const info=await physicalPath(path,true);require((info.mode&0o777)===0o700&&(process.getuid===undefined||info.uid===process.getuid()));}
+
+/** Read-only historical provenance. Current runtime pins and full media measurements remain mandatory. */
+export function ingestVerificationRequest(ingest,request,producer) {
+  if(!producer||ingest.normalization.implementationSha256===request.implementation.sha256)return request;
+  require(ingest.normalization.mode==='none'&&equal(ingest.originalSource,ingest.workingSource));
+  exact(producer,['rendererIdentity','runtime']);
+  exact(producer.rendererIdentity,['schemaVersion','receiptPolicy','files']);
+  require(producer.rendererIdentity.schemaVersion===1&&producer.rendererIdentity.receiptPolicy==='codec-peak-v1');
+  exact(producer.runtime,['ffmpeg','ffprobe']);
+  const rows=producer.rendererIdentity.files;
+  require(Array.isArray(rows)&&rows.length>0&&rows.length<=1024);
+  const recorded=new Map();
+  for(const row of rows){
+    exact(row,['path','bytes','sha256']);
+    require(typeof row.path==='string'&&!row.path.includes('\\')&&row.path.split('/').every(p=>p&&p!=='.'&&p!=='..')
+      &&!recorded.has(row.path)&&Number.isSafeInteger(row.bytes)&&row.bytes>=0&&typeof row.sha256==='string'&&/^[a-f0-9]{64}$/.test(row.sha256)
+      &&(row.bytes!==0||row.sha256==='e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'));
+    recorded.set(row.path,row);
+  }
+  const draw=request.implementation.files.find(file=>file.role==='draw-python');require(draw);
+  const prefix=dirname(draw.path)+'/';
+  const files=[];
+  for(const file of request.implementation.files){
+    if(file.path.startsWith(prefix)){
+      const old=recorded.get(file.path.slice(prefix.length));
+      if(old)files.push({...file,bytes:old.bytes,sha256:old.sha256});
+    }else{
+      require(['bundled-python','ffmpeg','ffprobe'].includes(file.role));
+      if(file.role!=='bundled-python')require(equal(producer.runtime[file.role],{path:file.path,sha256:file.sha256}));
+      files.push({...file});
+    }
+  }
+  // Unknown/changed old roles, including a different Python build, cannot match this digest.
+  const identity=implementationIdentity(files);
+  require(identity.sha256===ingest.normalization.implementationSha256);
+  return {...request,implementation:{sha256:identity.sha256,files}};
+}
+
+async function ingestPinState(path,tick) {
+  await tick();await physicalPath(path);
+  const fields=['dev','ino','mode','uid','gid','nlink','size','mtimeNs','ctimeNs'];
+  const stamp=info=>fields.map(key=>String(info[key]));
+  const fd=await open(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
+  try{
+    const first=await fd.stat({bigint:true});require(first.isFile());const state=stamp(first);
+    require(equal(state,stamp(await lstat(path,{bigint:true}))));await physicalPath(path);
+    require(equal(state,stamp(await fd.stat({bigint:true}))));return state;
+  }finally{await fd.close();}
+}
+// Private byte evidence only. Create within one operation or frozen build binding;
+// every hit still checks its caller's live authority and physical file identity.
+export function createVerifiedIngestPins() {
+  const verified=new Map();
+  return async(pin,check,tick=check)=>{
+    try{
+      await check();const state=await ingestPinState(pin.path,tick);
+      const key=stableJson([pin.path,pin.sha256,pin.bytes??null]),previous=verified.get(key);
+      const hit=previous&&equal(previous.state,state);
+      const bytes=hit?previous.bytes:await verifyIngestPin(pin,tick,tick);
+      await check();require(equal(state,await ingestPinState(pin.path,tick)),'EDIT_INGEST_INPUT_CHANGED');
+      verified.set(key,{state,bytes});return {bytes,hit:Boolean(hit)};
+    }catch(error){verified.clear();throw error;}
+  };
+}
 
 /** Trusted binding comes only from the Host's frozen complete runtime/code configuration. */
 export function createMediaIngest(binding,{runProcess=runMediaProcess,writerControl}={}) {
@@ -19,22 +88,16 @@ export function createMediaIngest(binding,{runProcess=runMediaProcess,writerCont
   // Keep only the last completed measurement in this binding instance. A restart
   // or a different input performs the full verification again; no persisted flag is trusted.
   let verified;
-  async function verificationState(ingest,check) {
+  async function verificationState(ingest,check,tick=check) {
+    await check();
     const pins=[ingest.originalSource,ingest.workingSource,...frozen.implementation.files];
     if(ingest.normalization.mode!=='none'){
       const entry=dirname(ingest.workingSource.path);await ownedDirectory(entry);await physicalPath(dirname(entry),true);
       pins.push({path:join(entry,'receipt.json')});
     }
-    const states=[],fields=['dev','ino','mode','uid','gid','nlink','size','mtimeNs','ctimeNs'];
-    const stamp=info=>fields.map(key=>String(info[key]));
+    const states=[];
     for(const path of new Set(pins.map(pin=>pin.path))){
-      await check();await physicalPath(path);
-      const fd=await open(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
-      try{
-        const first=await fd.stat({bigint:true});require(first.isFile());const state=stamp(first);
-        require(equal(state,stamp(await lstat(path,{bigint:true}))));await physicalPath(path);
-        require(equal(state,stamp(await fd.stat({bigint:true}))));states.push([path,...state]);
-      }finally{await fd.close();}
+      states.push([path,...await ingestPinState(path,tick)]);
     }
     await check();return stableJson(states);
   }
@@ -50,7 +113,7 @@ export function createMediaIngest(binding,{runProcess=runMediaProcess,writerCont
     let phase, phaseStarted,workerWaitMs=0;
     const nextPhase = name => {
       const now=performance.now();if(phase)phase.elapsedMs+=now-phaseStarted;
-      phase={stage:'ingest.'+name,elapsedMs:0,checkCount:0,authorityMs:0,pinChecks:0,pinElapsedMs:0,pinBytesVerified:0,processWaitMs:0};
+      phase={stage:'ingest.'+name,elapsedMs:0,checkCount:0,tickCount:0,authorityMs:0,pinChecks:0,pinElapsedMs:0,pinBytesVerified:0,pinMemoHits:0,processWaitMs:0};
       phaseRecords.push(phase);phaseStarted=now;
     };
     nextPhase('initial');
@@ -60,20 +123,37 @@ export function createMediaIngest(binding,{runProcess=runMediaProcess,writerCont
       const at=performance.now();try{await assertCurrent();}finally{phase.authorityMs+=performance.now()-at;}
       require(!signal.aborted,'RENDER_CANCELLED');if(performance.now()>=deadline)throw timeout();
     };
-    const verifyPin=async pin=>{
+    // Per-MiB callback (SR-02): cancellation, the ingest deadline and the Host's cheap tick (the bindings add the
+    // SR-01 task-snapshot pin); never the full authority check, which still runs at the start and end of every pass.
+    const tick=options.assertTick?async()=>{phase.tickCount++;require(!signal.aborted,'RENDER_CANCELLED');if(performance.now()>=deadline)throw timeout();await options.assertTick();}:check;
+    const verifiedPins=createVerifiedIngestPins();
+    const verifyPin=async (pin,pinCheck=check)=>{
       phase.pinChecks++;const at=performance.now();
-      try{const bytes=await verifyIngestPin(pin,check);phase.pinBytesVerified+=bytes;return bytes;}
+      try{const {bytes,hit}=await verifiedPins(pin,pinCheck,tick);if(hit)phase.pinMemoHits++;else phase.pinBytesVerified+=bytes;return bytes;}
       finally{phase.pinElapsedMs+=performance.now()-at;}
     };
     const remaining=()=>{require(!signal.aborted,'RENDER_CANCELLED');const left=Math.floor(deadline-performance.now());if(left<=0)throw timeout();return left;};
     await check();await physicalPath(memberRoot,true);const cacheRoot=join(memberRoot,'media-ingest');
+    if(!existing) {
+      const sourceInfo=await physicalPath(source.path);await check();
+      const diskPlan=estimateIngestDisk({sourceBytes:sourceInfo.size,durationSeconds,cacheParent:memberRoot,decodedAudioBytes:options.decodedAudioBytes});
+      // Host owns cross-stage in-flight plans; no new cache/reservation store here.
+      try{
+        await checkMediaDisk([...(options.inFlightDiskPlans??[]),diskPlan],check);
+        await check();
+      }catch(error){
+        if(error!==null&&(typeof error==='object'||typeof error==='function'))initialPreflightRejections.set(error,options);
+        throw error;
+      }
+    }
     try{await ownedDirectory(cacheRoot);}catch(error){if(error.code!=='ENOENT')throw error;await ownedDirectory(cacheRoot,true,true);}
     const expected={...frozen,cacheRoot};
     const request={schemaVersion:1,action:'ingest',originalSource:structuredClone(source),...(!existing&&options.sourceTracks?{sourceTracks:structuredClone(options.sourceTracks)}:{}),...structuredClone(frozen),cacheRoot,policy:structuredClone(POLICY),execution:{schemaVersion:1,budgetMs,remainingTimeoutMs:remaining(),stage:'ingest'}};
     validateRequest(request,expected);
+    const verificationRequest=existing?ingestVerificationRequest(existing,request,options.historicalProducer):request;
     // This private memo includes Unicode paths and fractional seconds, unlike
     // the ASCII/integer protocol identities checked by validateIngest.
-    const verificationKey=value=>({memberRoot,durationSeconds,ingest:value});
+    const verificationKey=value=>({memberRoot,durationSeconds,ingest:value,producerSha256:verificationRequest.implementation.sha256});
     const previous=verified;nextPhase('memo');
     const memoObservation={existing:Boolean(existing),previous:Boolean(previous),hit:false,
       memberRootEqual:previous?previous.key.memberRoot===memberRoot:null,
@@ -81,8 +161,8 @@ export function createMediaIngest(binding,{runProcess=runMediaProcess,writerCont
       durationDeltaMs:previous?(durationSeconds-previous.key.durationSeconds)*1000:null,
       ingestEqual:previous&&existing?isDeepStrictEqual(previous.key.ingest,existing):null};
     if(existing&&previous&&isDeepStrictEqual(previous.key,verificationKey(existing))){
-      if(await verificationState(existing,check)===previous.state
-        &&await verificationState(existing,check)===previous.state){
+      if(await verificationState(existing,check,tick)===previous.state
+        &&await verificationState(existing,check,tick)===previous.state){
         await check();memoObservation.hit=true;
         console.info('[HUIZUO_INGEST_PERF]',JSON.stringify({schemaVersion:1,correlationId,memo:memoObservation,elapsedMs:performance.now()-started,authorityMs:phase.authorityMs,checkCount:phase.checkCount}));
         return structuredClone(existing);
@@ -90,7 +170,7 @@ export function createMediaIngest(binding,{runProcess=runMediaProcess,writerCont
       if(verified===previous)verified=undefined;
     }
     console.info('[HUIZUO_INGEST_PERF]',JSON.stringify({schemaVersion:1,correlationId,memo:memoObservation,elapsedMs:performance.now()-started}));
-    const verifyInputs=async()=>{await verifyPin(source);for(const file of request.implementation.files)await verifyPin(file);await check();};
+    const verifyInputs=async()=>{await verifyPin(source);for(const file of request.implementation.files)await verifyPin(file,tick);await check();};
     nextPhase('input-pins');await verifyInputs();
     const requestRoot=join(memberRoot,'ingest-runs');try{await ownedDirectory(requestRoot);}catch(error){if(error.code!=='ENOENT')throw error;await ownedDirectory(requestRoot,true,true);}
     const runRoot=join(requestRoot,randomUUID());await ownedDirectory(runRoot,true);await check();
@@ -113,7 +193,7 @@ export function createMediaIngest(binding,{runProcess=runMediaProcess,writerCont
     };
     try {
     nextPhase('worker');
-    if(existing){ingest=validateIngest(existing,request);require(equal(ingest.originalSource,source));}
+    if(existing){ingest=validateIngest(existing,verificationRequest);require(equal(ingest.originalSource,source));}
     else{
       // The outer deadline already includes initial authorization and every input hash.
       request.execution.remainingTimeoutMs=remaining();const bytes=Buffer.from(stableJson(request));const requestSha=sha256(bytes),requestPath=join(runRoot,'ingest-request.json');
@@ -123,7 +203,7 @@ export function createMediaIngest(binding,{runProcess=runMediaProcess,writerCont
       await mkdir(join(runRoot,'tmp'),{mode:0o700});await check();
       const workerStarted=performance.now();
       const result=await writerControl.launch({runRoot,kind:'ingest',request:{path:requestPath,bytes:bytes.length,sha256:requestSha},workerExecution:request.execution,
-        ownerKey:options.ownerKey,operationId:options.operationId,recordRoot:join(memberRoot,'writer-records'),signal,check,remaining,
+        ownerKey:options.ownerKey,operationId:options.operationId,recordRoot:join(memberRoot,'writer-records'),signal,check,tick,remaining,
         stdoutLimit:1048576,stdoutSink:chunk=>chunks.push(Buffer.from(chunk)),stderrSink:chunk=>stderr.push(Buffer.from(chunk))}).finally(()=>{workerWaitMs+=performance.now()-workerStarted;});
       // Preserve bounded raw evidence even for malformed, cancelled or late output.
       const secondary=[];
@@ -153,14 +233,14 @@ export function createMediaIngest(binding,{runProcess=runMediaProcess,writerCont
       receiptPin={path:receiptPath,bytes:saved.length,sha256:sha256(saved)};
       await verifyPin(receiptPin);
     }
-    nextPhase('identity-before');measuredState=await verificationState(ingest,check);
+    nextPhase('identity-before');measuredState=await verificationState(ingest,check,tick);
     nextPhase('inspect-original');
     const originalMedia=await inspectIngestMedia(source,request.runtime,run,check,request.sourceTracks,existing?ingest.normalization.parameters:undefined);
     nextPhase('inspect-working');
     const workingMedia=ingest.normalization.mode==='none'?originalMedia:await inspectIngestMedia(ingest.workingSource,request.runtime,run,check);
     nextPhase('compare-media');verifyMeasuredIngest(ingest,originalMedia,workingMedia);
     nextPhase('final-pins');await verifyInputs();await verifyPin(ingest.workingSource);if(receiptPin)await verifyPin(receiptPin);await check();
-    nextPhase('identity-after');require(measuredState===await verificationState(ingest,check),'EDIT_INGEST_INPUT_CHANGED');await check();
+    nextPhase('identity-after');require(measuredState===await verificationState(ingest,check,tick),'EDIT_INGEST_INPUT_CHANGED');await check();
     } catch(error){
       failure=error;
       if(error instanceof Error){

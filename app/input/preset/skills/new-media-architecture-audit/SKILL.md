@@ -1,6 +1,6 @@
 ---
 name: new-media-architecture-audit
-description: 只读审计汇作AI新媒体员工的 DeepSeek Harness Host、Profile、Agent Preset、插件版本、固定子代理工具边界和 Skill scope。用于升级验收、插件或 Skill 挂载核查、源码与系统 Preset 漂移排查、子代理能力评估和生产冷同步前门禁；不执行安装、重启、发布或自动修复。
+description: 通过受控只读入口核对当前随包 29 个产品技能的正文、声明资源、工具注册与主会话可见性，以及已有目录/加载记录；用于排查资源或路由遗漏。不会把加载当成成功调用，不执行安装、发布或自动修复。
 metadata:
   executionReferences:
     - "references/audit-contract.md"
@@ -9,28 +9,23 @@ metadata:
 
 # 新媒体员工架构审计
 
-先读取 [审计契约](references/audit-contract.md)。本 Skill 只形成架构证据和阻断结论，不扩大生产权限。
+先读取 [审计契约](references/audit-contract.md)，调用 `architecture_audit({})`。无需路径、版本或修复参数。入口不可见时如实报告，不调用隐藏工具、旧 CLI 或脚本来绕过。
 
-## 固定流程
+只接受 `schema_version=baishang-architecture-audit.v2`、`mode=READ_ONLY`、`authority=ADVISORY_ONLY`，并核对五项 `guarantees` 均为 `0` 及其作用范围。契约不符标为 `AUDIT_UNTRUSTED`。
 
-1. 优先调用 `architecture_audit({})`。工具不接受路径、期望版本或修复参数；这些值必须由 Host 固定配置。
-2. 工具未在当前会话公开目录中提供时，报告当前架构审计入口不可用，不调用隐藏工具或猜开发机 CLI。保留已获得的源码、安装与运行证据分别报告；不读取额外 Profile 或凭据来补齐。
+逐层读结果：
 
-3. 只接受 `schema_version=baishang-architecture-audit.v1`、`mode=READ_ONLY`、`authority=ADVISORY_ONLY`，并确认五项 guarantee 均为 `0`。契约不符时标记 `AUDIT_UNTRUSTED`。
-4. 按顺序检查 P0：Host 版本、Profile bundle、生产依赖是否安装、源码/安装插件版本、源码/系统 Preset 树、源码/系统 Skill 清单。任一 P0 存在时总体必须是 `BLOCKED`。
-5. 再检查 P1：`file:` 可变依赖、未声明的固定子代理 Skill 决策、缺少源码基线的生产依赖。`toolFilter.allow` 缺失、通用 `skill` 暴露、角色/allowlist/能力证据漂移属于 P0，不能降级为“无 Skill”。
-6. 当前结果直接按既有交付格式报告。随附 `scripts/render_architecture_audit.mjs` 固定于历史 0.1.1-rc.2 开发基线，仅保留解释该基线的旧报告；它不是当前会员或其他 Mac 的可执行审计/渲染入口，不运行它补造当前通过结论。当前可视化适配缺口单独记录，不迁移旧工具树或放松校验。
-7. 最终报告固定包括：一句真实结论、P0 阻断项、插件版本表、Profile/Preset/Skill/子代理 scope、零副作用声明、冷同步前置条件。
+1. 当前包的 `desktop-runtime.json` 及其声明的 Host 文件、29 个技能正文与资源字节是否一致。
+2. 每个技能的正常工具路由是否注册并在主员工目录可见。
+3. 本会话已有技能目录和 `skillSnapshots` 记录是否绑定当前构建修订；缺记录为未知或无已记录加载，不能猜测模型没读技能。
+4. 实际普通调用、同任务产出质量、六角色的有效 allowlist 和真实运行须另用已有对应证据；本入口不会主动加载技能或触发子角色来补证。
 
-## 门禁
+报告使用工具返回的状态：发现资源或路由问题为 `BLOCKED`；已检查项目一致时仍为 `PARTIAL`，因为没有核验 Profile、源码与安装对应关系或业务质量。不得改写为全面 `PASS`。同一技能可以同时“加载过”且“业务失败”；保留原调用和失败证据。
 
-- `PASS` 只表示本次本地架构基线一致；不表示模型多模态有效、平台登录有效、付费生成获批或内容已经发布。
-- `BLOCKED` 时禁止用本 Skill 自动改 Profile、系统 Preset、生产依赖、3080 进程或数据库。
-- 安装和冷同步是独立变更：必须先固定 pack 与 SHA，再停机确认端口关闭和句柄释放，由总技术通过支持接口保留匹配的 Profile、Preset、settings 与旧格式会话；不得读取、复制或回滚生产账本，安装后冷启动并重跑审计。
-- 不读取 `~/.dsh/.credentials.yaml`、Cookie、secret、SQLite、WAL/SHM、发布账本或平台登录状态。
-- 子代理 Skill 观察必须使用 `VISIBLE / EXPLICITLY_NOT_ALLOWED / UNKNOWN` 三态；缺失或无法解析的 allowlist 是 `UNKNOWN` 并 fail closed，YAML block/flow 列表都必须防止 `skill` 暴露被隐藏。当前 DSH provider 不能按固定子代理隔离 Skill catalog，因此当前三角色显式关闭通用 `skill`。需要确定性流程时只能开放固定 package→tool 注册表中的精确 wrapper，且包和 artifact 都须 MATCH；发布、付费、账号读取和最终交付仍只属于主员工。
+本入口不读私人 Profile、数据库、凭据或平台登录状态，不运行模型、音视频、网络或发布。现有 Host 对当前工具调用的日志记录不在审计执行器的零写入声明范围内。需要技术修复时列出准确缺口，由对应负责人沿现有流程处理；审计本身不扩大安装、重试、付费或发布授权。
 
-## 资源
+六个固定角色继续使用各自精确 allowlist、前台 one-shot、maxDepth=1。子角色不获得通用 skill、shell、发布或付费权限。音频技能的预检通过不等于音频生成。
 
-- [审计契约](references/audit-contract.md)：字段语义、优先级和验收标准。
-- `scripts/render_architecture_audit.mjs`：历史固定基线渲染器，仅作历史实现参考；当前运行未接入。
+## 历史资源
+
+`scripts/render_architecture_audit.mjs` 及旧 v1 报告只解释历史开发基线，未接入当前普通入口，不执行它渲染 v2 或补造当前通过结论。v1 中 Host/Profile/插件完整树审查、安装与冷同步验收仍须其各自证据，不能用本次有限只读核对替代。

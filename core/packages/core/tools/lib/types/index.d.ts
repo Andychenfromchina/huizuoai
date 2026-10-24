@@ -522,6 +522,27 @@ export interface ToolRestriction {
  * @returns a final denial reason, or `undefined` to leave the call allowed.
  */
 export type ToolGuard = (execution: Readonly<ToolExecution>) => string | undefined;
+/** Content-free identity at the actual registered body invocation, after policy and guards. */
+export interface ToolBodyObservation {
+    readonly name: string;
+    readonly callId: ToolCallId;
+    readonly rootCallId: ToolCallId;
+    readonly token: ToolExecutionToken;
+    readonly parent?: ToolExecutionToken;
+    readonly sessionId?: string;
+    readonly sequence: number;
+}
+/** Opt-in observation cannot grant permission or change tool results. Failures invalidate coverage. */
+export interface ToolBodyObserverHandle {
+    read(): Readonly<{
+        active: boolean;
+        failed: boolean;
+        sequence: number;
+        moduleSha256: string;
+        installedAt: string;
+    }>;
+    dispose(): void;
+}
 /**
  * Tool registry and execution pipeline. Scoped registrations shadow globals;
  * one visibility resolver feeds presentation, lookup, and dispatch.
@@ -655,6 +676,10 @@ export declare class ToolRuntime extends Service {
      * @returns the exact disposer that unregisters the guard.
      */
     guard(guard: ToolGuard): () => void;
+    /** Register on the actual body boundary, using the same scope lifetime as tool guards. */
+    observeBody(observe: (event: Readonly<ToolBodyObservation>) => void): ToolBodyObserverHandle;
+    /** Observer failure is evidence loss, never permission to skip/change a registered body. */
+    private observeBodyInvocation;
     /** First monotonic denial from the global then the scope chain's guard layers, farthest first. */
     private guardReason;
     /**

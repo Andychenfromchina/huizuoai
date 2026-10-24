@@ -1,4 +1,5 @@
 import { validateArtifactPublication } from './artifact-publication.js';
+import { validateWorkPlanRecordShape } from './work-plan.js';
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, mkdir, open } from 'node:fs/promises';
@@ -80,20 +81,24 @@ export function validateSelectionPlan(record,plan) {
   if(plan.dialogue!==undefined){
     const d=plan.dialogue,exact=(v,keys)=>object(v)&&Object.keys(v).sort().join(',')===[...keys].sort().join(',');
     const text=(v,max)=>typeof v==='string'&&v.trim()&&v.length<=max&&!/[\u0000-\u001f\u007f]/u.test(v);
-    if(!exact(d,['task','operationId','sourceSha256','wavSha256','coordinateSystem','corrections','sentences'])
+    const coverage=d.coverage===undefined?'all-words':d.coverage;
+    if(!exact(d,['task','operationId','sourceSha256','wavSha256','coordinateSystem','corrections','sentences',...(Object.hasOwn(d,'coverage')?['coverage']:[])])
+      ||!['all-words','selected-ranges'].includes(coverage)
       ||!exact(d.task,['sessionId','taskId'])||canonical(d.task)!==canonical(record.task)||d.operationId!==record.operationId
       ||d.sourceSha256!==record.selection.selected.source.sha256||d.wavSha256!==attempt.result.content.wav.sha256
       ||d.coordinateSystem!=='SOURCE_WAV_ABSOLUTE_SECONDS'||!Array.isArray(d.corrections)||d.corrections.length>1000
       ||!Array.isArray(d.sentences)||!d.sentences.length||d.sentences.length>20000)fail('DIALOGUE_PLAN_INVALID');
     let next=0;
     for(const sentence of d.sentences){
-      if(!exact(sentence,['firstWordIndex','lastWordIndex'])||sentence.firstWordIndex!==next
-        ||!Number.isSafeInteger(sentence.lastWordIndex)||sentence.lastWordIndex<next||sentence.lastWordIndex>=20000)fail('DIALOGUE_PLAN_INVALID');
+      if(!exact(sentence,['firstWordIndex','lastWordIndex'])||!Number.isSafeInteger(sentence.firstWordIndex)
+        ||(coverage==='all-words'?sentence.firstWordIndex!==next:sentence.firstWordIndex<next)
+        ||!Number.isSafeInteger(sentence.lastWordIndex)||sentence.lastWordIndex<sentence.firstWordIndex||sentence.lastWordIndex>=20000)fail('DIALOGUE_PLAN_INVALID');
       next=sentence.lastWordIndex+1;
     }
     const seen=new Set();
     for(const c of d.corrections){
       if(!exact(c,['wordIndex','originalText','text','evidence'])||!Number.isSafeInteger(c.wordIndex)||c.wordIndex<0||c.wordIndex>=next||seen.has(c.wordIndex)
+        ||!d.sentences.some(s=>c.wordIndex>=s.firstWordIndex&&c.wordIndex<=s.lastWordIndex)
         ||!text(c.originalText,4096)||!text(c.text,120)||!exact(c.evidence,['kind','note'])
         ||!['AUDIO_REVIEW','USER_CONFIRMED','CONTEXT_ONLY'].includes(c.evidence.kind)||!text(c.evidence.note,1024))fail('DIALOGUE_PLAN_INVALID');
       seen.add(c.wordIndex);
@@ -125,7 +130,7 @@ function validate(value, ownerKey) {
   if (value.preparations !== undefined) {
     if (!object(value.preparations)) fail('LEDGER_CORRUPT');
     for (const [key, record] of Object.entries(value.preparations)) {
-      if (!object(record) || Object.keys(record).filter(key=>!['migrationFrom','migratedTo','selectionPlan'].includes(key)).sort().join(',') !== 'attempts,cancelled,createdAt,currentAttemptId,cwd,intentDigest,operationId,ownerKey,render,selection,task,updatedAt' ||
+      if (!object(record) || Object.keys(record).filter(key=>!['migrationFrom','migratedTo','selectionPlan','originalCardRecovery'].includes(key)).sort().join(',') !== 'attempts,cancelled,createdAt,currentAttemptId,cwd,intentDigest,operationId,ownerKey,render,selection,task,updatedAt' ||
           record.ownerKey !== ownerKey || !object(record.task) || Object.keys(record.task).sort().join(',') !== 'sessionId,taskId' ||
           typeof record.task.sessionId !== 'string' || typeof record.task.taskId !== 'string' ||
           !isAbsolute(record.cwd ?? '') || typeof record.operationId !== 'string' || key !== digest(record.operationId) ||
@@ -135,6 +140,15 @@ function validate(value, ownerKey) {
           ![record.createdAt,record.updatedAt].every(value=>typeof value==='string'&&Number.isFinite(Date.parse(value))) ||
           typeof record.cancelled !== 'boolean' || !Array.isArray(record.attempts) || !record.attempts.length ||
           record.currentAttemptId !== record.attempts.at(-1)?.attemptId) fail('LEDGER_CORRUPT');
+      if(record.originalCardRecovery!==undefined) {
+        const claim=record.originalCardRecovery;
+        if(!object(claim)||Object.keys(claim).sort().join(',')!=='attemptId,code,observation,resultVersion,revision,startedAt,state'||
+          claim.revision!=='original-card-r65'||!HASH.test(claim.observation??'')||!record.attempts.some(a=>a.attemptId===claim.attemptId)||
+          !Number.isFinite(Date.parse(claim.startedAt))||!['STARTED','UNKNOWN','PREPARED','COMPLETED'].includes(claim.state)||
+          !(claim.code===null||/^[A-Z][A-Z0-9_]{0,99}$/.test(claim.code??''))||
+          (claim.state==='COMPLETED'? !Number.isSafeInteger(claim.resultVersion)||claim.resultVersion<1 : claim.resultVersion!==null)||
+          claim.state!=='UNKNOWN'&&claim.code!==null)fail('LEDGER_CORRUPT');
+      }
       if(record.selectionPlan!==undefined)validateSelectionPlan(record,record.selectionPlan);
       if(record.migrationFrom!==undefined){
         const origin=record.migrationFrom,parent=value.preparations[digest(origin?.operationId)];
@@ -220,6 +234,8 @@ function validate(value, ownerKey) {
     }
     for (const grant of Object.values(work.grants))
       if (!object(grant) || typeof grant.enabled !== 'boolean' || !Number.isSafeInteger(grant.revision) || grant.revision < 1) fail('LEDGER_CORRUPT');
+    // D7-VC (chat D, D7-2): a work's 视频卡片 plan (absent until the first card edit).
+    if (work.plan !== undefined) validateWorkPlanRecordShape(work.plan);
   }
   for (const operation of Object.values(value.operations))
     if (!object(operation) || !value.works[operation.workId]?.versions.some(v => v.version === operation.version) ||

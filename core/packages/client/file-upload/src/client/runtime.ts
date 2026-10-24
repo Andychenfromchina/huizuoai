@@ -7,7 +7,7 @@ import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { FILE_UPLOAD_ROUTE } from '../protocol.ts'
 import type {
-  ClientFileUploadHooks, EncodedFileUploadRequest, FileUploadFetch, FileUploadValue,
+  ClientFileUploadHooks, EncodedFileUploadRequest, FileUploadFetch, FileUploadValue, FileUploadOptions,
 } from '../types.ts'
 import type { FileUploadBody, FileUploadService } from './contract.ts'
 
@@ -194,10 +194,14 @@ export class FileUploadRuntime extends Service implements FileUploadService {
     name?: string,
     signal?: AbortSignal,
     onProgress?: (progress: { readonly loaded: number; readonly total?: number }) => void,
+    options?: FileUploadOptions,
   ): Promise<RemoteResult<FileUploadValue>> {
     if (!(data instanceof Uint8Array)) {
       const query = new URLSearchParams({ sessionId })
       if (name !== undefined) query.set('name', name)
+      const sourceBytes = data instanceof Blob ? data.size : options?.sourceBytes
+      if (sourceBytes !== undefined) query.set('sourceBytes', String(sourceBytes))
+      if (options?.purpose === 'media') query.set('purpose', 'media')
       const response = await this.post({
         path: `${FILE_UPLOAD_ROUTE}?${query.toString()}`,
         body: data,
@@ -215,6 +219,7 @@ export class FileUploadRuntime extends Service implements FileUploadService {
       {
         data: bytesToBase64(data),
         ...(name === undefined ? {} : { name }),
+        ...(options?.purpose === 'media' ? { purpose: 'media' as const } : {}),
       },
       signal,
     )

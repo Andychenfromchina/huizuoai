@@ -31,6 +31,17 @@ interface StagedFileUpload {
 /** Resolve or resume the ordinary Agent that owns one Session identity. */
 export type AgentResolver = (sessionId: SessionId) => Promise<Agent>
 
+/** Host-owned reservation for one media intake; released after storage settles. */
+export interface MediaUploadLease {
+  check(): Promise<void>
+  release(): void
+}
+export type MediaUploadPreflight = (request: {
+  readonly agent: Agent
+  readonly sourceBytes: number
+  readonly signal?: AbortSignal
+}) => Promise<MediaUploadLease>
+
 /** Prompt receipt binding that restores its previous owners unless delivery commits it. */
 export interface PromptFileBinding extends Disposable {
   /** Keep the receipt bindings until queue or history observation retires them. */
@@ -59,6 +70,7 @@ export class FileUploads extends TypertRemoteService {
 
   private readonly stagedFiles = new WeakMap<Session, Map<FileUploadReceiptId, StagedFileUpload>>()
   private agentResolver: AgentResolver | undefined
+  private mediaPreflight: MediaUploadPreflight | undefined
 
   /** @param ctx - Host context carrying Agent, attachment, command, and Connection services. */
   constructor(ctx: Context) {
@@ -95,6 +107,13 @@ export class FileUploads extends TypertRemoteService {
     }
   }
 
+  /** Register the installed Host's real-volume media admission policy. */
+  registerMediaPreflight(preflight: MediaUploadPreflight): () => void {
+    if (this.mediaPreflight !== undefined) throw new Error('file-upload: media preflight is already registered')
+    this.mediaPreflight = preflight
+    return () => { if (this.mediaPreflight === preflight) this.mediaPreflight = undefined }
+  }
+
   /**
    * Persist one encoded upload and stage it under the Agent receiver selected by Typert.
    * @param agent - receiving Agent resolved from the Remote Agent scope.
@@ -105,10 +124,19 @@ export class FileUploads extends TypertRemoteService {
   @Remote('upload')
   upload(agent: Agent, request: EncodedFileUploadRequest, signal: AbortSignal): Promise<FileUploadValue> {
     signal.throwIfAborted()
-    return this.commit(agent, async () => this.ctx.attachments.admitEncodedFile({
-      data: request.data,
-      ...(request.name === undefined ? {} : { name: request.name }),
-    }))
+    return this.commit(agent, async () => {
+      const save = () => this.ctx.attachments.admitEncodedFile({
+        data: request.data,
+        ...(request.name === undefined ? {} : { name: request.name }),
+      })
+      if (!mediaUpload(request)) return save()
+      if (typeof request.data !== 'string' || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(request.data)) {
+        throw mediaFailure('MEDIA_UPLOAD_SIZE_INVALID')
+      }
+      const bytes = Buffer.from(request.data, 'base64')
+      if (bytes.toString('base64') !== request.data) throw mediaFailure('MEDIA_UPLOAD_SIZE_INVALID')
+      return this.withMediaPreflight(agent, bytes.length, signal, async () => save())
+    })
   }
 
   /**
@@ -121,13 +149,51 @@ export class FileUploads extends TypertRemoteService {
     readonly data: AsyncIterable<Uint8Array>
     readonly signal?: AbortSignal
     readonly name?: string
+    readonly purpose?: 'media'
+    readonly sourceBytes?: number
   }): Promise<FileUploadValue> {
     const agent = await this.resolveAgent(request.sessionId)
-    return this.commit(agent, async () => this.ctx.attachments.saveFileStream({
-      data: request.data,
-      ...(request.signal === undefined ? {} : { signal: request.signal }),
-      ...(request.name === undefined ? {} : { name: request.name }),
-    }))
+    return this.commit(agent, async () => {
+      const save = (data: AsyncIterable<Uint8Array>) => this.ctx.attachments.saveFileStream({
+        data,
+        ...(request.signal === undefined ? {} : { signal: request.signal }),
+        ...(request.name === undefined ? {} : { name: request.name }),
+      })
+      if (!mediaUpload(request)) return save(request.data)
+      const sourceBytes = request.sourceBytes
+      if (sourceBytes === undefined || !Number.isSafeInteger(sourceBytes) || sourceBytes < 0) throw mediaFailure('MEDIA_UPLOAD_SIZE_INVALID')
+      return this.withMediaPreflight(agent, sourceBytes, request.signal, check =>
+        save(countedMediaChunks(request.data, sourceBytes, check)))
+    })
+  }
+
+  private async withMediaPreflight<T>(agent: Agent, sourceBytes: number, signal: AbortSignal | undefined,
+    save: (check: () => Promise<void>) => Promise<T>): Promise<T> {
+    const preflight = this.mediaPreflight
+    if (preflight === undefined) throw mediaFailure('MEDIA_UPLOAD_PREFLIGHT_UNAVAILABLE')
+    const checkLive = () => {
+      signal?.throwIfAborted()
+      this.assertOrdinaryAgent(agent)
+      if (this.ctx.agents.get(agent.id) !== agent) throw mediaFailure('MEDIA_UPLOAD_SESSION_CHANGED')
+      if (this.mediaPreflight !== preflight) throw mediaFailure('MEDIA_UPLOAD_PREFLIGHT_UNAVAILABLE')
+    }
+    checkLive()
+    let lease: MediaUploadLease | undefined
+    try {
+      lease = await preflight({ agent, sourceBytes, ...(signal === undefined ? {} : { signal }) })
+      const check = async () => { checkLive(); await lease!.check(); checkLive() }
+      await check()
+      const result = await save(check)
+      await check()
+      return result
+    } catch (error) {
+      if (error instanceof RemoteError) throw error
+      const failure = error as { code?: unknown; details?: { requiredBytes?: unknown; availableBytes?: unknown } }
+      if (typeof failure?.code === 'string') throw mediaFailure(failure.code, failure.details)
+      throw error
+    } finally {
+      lease?.release()
+    }
   }
 
   /**
@@ -186,6 +252,7 @@ export class FileUploads extends TypertRemoteService {
     try {
       file = await save()
     } catch (error) {
+      if (error instanceof RemoteError) throw error
       if (this.ctx.attachments.isAttachmentError(error)) {
         throw new RemoteError('session/attachment-invalid' as never, error.message, { reason: error.code } as never)
       }
@@ -252,6 +319,31 @@ export class FileUploads extends TypertRemoteService {
     }
     if (staged.size === 0) this.stagedFiles.delete(session)
   }
+}
+
+function mediaUpload(request: { readonly name?: string; readonly purpose?: 'media' }): boolean {
+  return request.purpose === 'media' || /\.(?:mp4|mov|m4v|mkv|webm|avi|mpg|mpeg|m2ts|mts|3gp|mp3|wav|m4a|aac|flac|ogg|aiff|aif|jpg|jpeg|png|gif|webp|heic|avif)$/i.test(request.name ?? '')
+}
+
+function mediaFailure(reason: string, space?: { requiredBytes?: unknown; availableBytes?: unknown }): RemoteError {
+  const details: Record<string, string | number> = { reason }
+  for (const key of ['requiredBytes', 'availableBytes'] as const) {
+    const value = space?.[key]
+    if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) details[key] = value
+  }
+  return new RemoteError('session/attachment-invalid' as never, 'Media upload admission failed.', details as never)
+}
+
+async function* countedMediaChunks(data: AsyncIterable<Uint8Array>, expected: number, check: () => Promise<void>): AsyncIterable<Uint8Array> {
+  let bytes = 0
+  for await (const chunk of data) {
+    await check()
+    if (!(chunk instanceof Uint8Array) || chunk.byteLength > expected - bytes) throw mediaFailure('MEDIA_UPLOAD_SIZE_MISMATCH')
+    bytes += chunk.byteLength
+    yield chunk
+  }
+  await check()
+  if (bytes !== expected) throw mediaFailure('MEDIA_UPLOAD_SIZE_MISMATCH')
 }
 
 function fileNotStaged(): RemoteError {

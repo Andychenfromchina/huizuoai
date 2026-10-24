@@ -8,6 +8,7 @@ import css from './VideoSettings.module.css'
 
 type ImageSize = { width: number; height: number }
 type Placement = { x: number; y: number; scale: number }
+type FontStatus = 'unknown' | 'loading' | 'ready' | 'error'
 type TextLayout = { size: number; family: string; weight: string; italic: string; lastY: number; overflow: boolean; missingFont: boolean; lines: { text: string; x: number; y: number }[] }
 
 // Same source policy as the existing configured cover template, without changing the image ratio.
@@ -84,9 +85,9 @@ function textLayout(context: CanvasRenderingContext2D | null, text: string, spec
   }
 }
 
-function DraftCover({ style, content, fonts, portraitSrc, source, loaded, guides, label, context, t }: {
+function DraftCover({ style, content, fonts, fontStatus, portraitSrc, source, loaded, guides, label, context, t }: {
   style: CoverStyle; content: Content; fonts: readonly FontInfo[]; portraitSrc: string; source: ImageSize; loaded: HTMLImageElement | undefined
-  guides: boolean; label: string; context: CanvasRenderingContext2D | null; t: VideoSettingsProps['t']
+  fontStatus: FontStatus; guides: boolean; label: string; context: CanvasRenderingContext2D | null; t: VideoSettingsProps['t']
 }) {
   const id = useId()
   const { width, height } = style.canvas
@@ -137,18 +138,20 @@ function DraftCover({ style, content, fonts, portraitSrc, source, loaded, guides
           {image(geometry.foreground)}
         </g>
         {style.background.gradient.enabled && style.background.gradient.start < 1 && <rect width={width} height={height} fill={`url(#${id}-gradient)`} />}
-        {text(title, style.title, 'title')}
-        {subtitle && text(subtitle, style.subtitle, 'subtitle')}
+        {fontStatus === 'ready' && !title.missingFont && text(title, style.title, 'title')}
+        {fontStatus === 'ready' && subtitle && !subtitle.missingFont && text(subtitle, style.subtitle, 'subtitle')}
         {guides && <rect x={width * style.safeInset} y={height * style.safeInset} width={width * (1 - style.safeInset * 2)} height={height * (1 - style.safeInset * 2)} fill="none" stroke="#5682f2" strokeWidth="1" strokeDasharray="5 4" vectorEffect="non-scaling-stroke" />}
       </g>
     </svg>
-    {(title.overflow || subtitle?.overflow) && <p role="status" className={css.muted}>{t('ratioOverflow')}</p>}
-    {(title.missingFont || subtitle?.missingFont) && <p role="status" className={css.muted}>{t('missingFont')}</p>}
+    {fontStatus !== 'ready' ? <p role="status" className={css.muted}>{t(fontStatus === 'loading' ? 'resourcesLoading' : fontStatus === 'error' ? 'resourcesError' : 'resourcesNotLoaded')}</p>
+      : title.missingFont || subtitle?.missingFont ? <p role="status" className={css.muted}>{t('missingFont')}</p>
+      : (title.overflow || subtitle?.overflow) && <p role="status" className={css.muted}>{t('ratioOverflow')}</p>}
   </>
 }
 
-export function CoverDraftPreview({ current, adjacent, content, fonts, portraitSrc, t, currentOrientation, guides, onGuidesChange, busy }: {
+export function CoverDraftPreview({ current, adjacent, content, fonts, fontStatus, loadFonts, portraitSrc, t, currentOrientation, guides, onGuidesChange, busy }: {
   current: CoverStyle; adjacent: CoverStyle | undefined; content: Content; fonts: readonly FontInfo[]; portraitSrc: string
+  fontStatus: FontStatus; loadFonts: () => Promise<void>
   t: VideoSettingsProps['t']; currentOrientation: Orientation; guides: boolean; onGuidesChange: (enabled: boolean) => void; busy: boolean
 }) {
   const [zoom, setZoom] = useState(false)
@@ -156,6 +159,7 @@ export function CoverDraftPreview({ current, adjacent, content, fonts, portraitS
   const [loadedSource, setLoadedSource] = useState<string>()
   const [failedSource, setFailedSource] = useState<string>()
   const context = useMemo(() => document.createElement('canvas').getContext('2d'), [])
+  useEffect(() => { if (fontStatus === 'unknown' && !busy) void loadFonts() }, [fontStatus, busy, loadFonts])
   useEffect(() => {
     let current = true
     setImage(undefined); setLoadedSource(undefined); setFailedSource(undefined)
@@ -169,7 +173,7 @@ export function CoverDraftPreview({ current, adjacent, content, fonts, portraitS
   // The bundled portrait is 3:4, so its first paint does not wait for an asynchronous Host call.
   const source = useMemo(() => ready ? { width: image.naturalWidth, height: image.naturalHeight } : { width: 1497, height: 1996 }, [ready, image])
   const failed = failedSource === portraitSrc
-  const shared = { content, fonts, portraitSrc, source, loaded: ready ? image : undefined, guides, context, t }
+  const shared = { content, fonts, fontStatus, portraitSrc, source, loaded: ready ? image : undefined, guides, context, t }
   return <section className={css.card} aria-label={t('styleExample')}>
     <div className={css.toolbar}><h3>{t('styleExample')}</h3>
       <Button variant="ghost" disabled={!ready || failed} aria-pressed={zoom} onClick={() => { setZoom(!zoom) }}>{t(zoom ? 'fit' : 'original')}</Button>

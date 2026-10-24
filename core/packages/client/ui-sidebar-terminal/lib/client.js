@@ -8,7 +8,7 @@ window.__ModuleLoader__.load({
 		let react_jsx_runtime = require("react/jsx-runtime");
 		let react = require("react");
 		//#region \0dsh-css:packages/client/ui-sidebar-terminal/src/client/TerminalGuide.module.css.mjs
-		const css$1 = ".y83Lrq_entry{box-sizing:border-box;border:.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsl-guide-entry-radius);background:var(--dsw-alias-bg-layer-1);align-items:center;gap:14px;width:100%;min-height:56px;padding:14px 20px;display:flex;position:relative;overflow:hidden}.y83Lrq_main{border-radius:0;width:100%;height:100%;position:absolute;inset:0}.y83Lrq_main:focus-visible{outline-offset:-2px}.y83Lrq_icon{width:26px;height:26px;color:var(--dsw-alias-label-secondary);pointer-events:none;flex:none;justify-content:center;align-items:center;display:flex;position:relative}.y83Lrq_text{pointer-events:none;flex-direction:column;flex:1;gap:3px;min-width:0;display:flex;position:relative}.y83Lrq_titleRow{align-items:center;gap:4px;min-width:0;display:flex}.y83Lrq_title{color:var(--dsw-alias-label-primary);white-space:nowrap;text-overflow:ellipsis;font-size:14px;line-height:1.4;overflow:hidden}.y83Lrq_description{color:var(--dsw-alias-label-tertiary);white-space:nowrap;text-overflow:ellipsis;font-size:11px;line-height:1.4;overflow:hidden}.y83Lrq_trigger{border-radius:4px;flex:none;width:20px;height:20px;padding:0}.y83Lrq_trigger svg{width:14px;height:14px;color:var(--dsw-alias-label-tertiary)}.y83Lrq_menu{pointer-events:auto;flex:none;display:flex}.y83Lrq_shortcut{pointer-events:none;position:relative}";
+		const css$1 = ".X3dQWW_entry{box-sizing:border-box;border:.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsl-guide-entry-radius);background:var(--dsw-alias-bg-layer-1);align-items:center;gap:14px;width:100%;min-height:56px;padding:14px 20px;display:flex;position:relative;overflow:hidden}.X3dQWW_main{border-radius:0;width:100%;height:100%;position:absolute;inset:0}.X3dQWW_main:focus-visible{outline-offset:-2px}.X3dQWW_icon{width:26px;height:26px;color:var(--dsw-alias-label-secondary);pointer-events:none;flex:none;justify-content:center;align-items:center;display:flex;position:relative}.X3dQWW_text{pointer-events:none;flex-direction:column;flex:1;gap:3px;min-width:0;display:flex;position:relative}.X3dQWW_titleRow{align-items:center;gap:4px;min-width:0;display:flex}.X3dQWW_title{color:var(--dsw-alias-label-primary);white-space:nowrap;text-overflow:ellipsis;font-size:14px;line-height:1.4;overflow:hidden}.X3dQWW_description{color:var(--dsw-alias-label-tertiary);white-space:nowrap;text-overflow:ellipsis;font-size:11px;line-height:1.4;overflow:hidden}.X3dQWW_trigger{border-radius:4px;flex:none;width:20px;height:20px;padding:0}.X3dQWW_trigger svg{width:14px;height:14px;color:var(--dsw-alias-label-tertiary)}.X3dQWW_menu{pointer-events:auto;flex:none;display:flex}.X3dQWW_shortcut{pointer-events:none;position:relative}";
 		const tagId$1 = "@deepseek-ai/dsh-client-ui-sidebar-terminal/TerminalGuide.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId$1) + "]") === null) {
 			const tag = document.createElement("style");
@@ -18,16 +18,16 @@ window.__ModuleLoader__.load({
 			document.head.appendChild(tag);
 		}
 		var TerminalGuide_module_css_default = {
-			"description": "y83Lrq_description",
-			"entry": "y83Lrq_entry",
-			"icon": "y83Lrq_icon",
-			"main": "y83Lrq_main",
-			"menu": "y83Lrq_menu",
-			"shortcut": "y83Lrq_shortcut",
-			"text": "y83Lrq_text",
-			"title": "y83Lrq_title",
-			"titleRow": "y83Lrq_titleRow",
-			"trigger": "y83Lrq_trigger"
+			"description": "X3dQWW_description",
+			"entry": "X3dQWW_entry",
+			"icon": "X3dQWW_icon",
+			"main": "X3dQWW_main",
+			"menu": "X3dQWW_menu",
+			"shortcut": "X3dQWW_shortcut",
+			"text": "X3dQWW_text",
+			"title": "X3dQWW_title",
+			"titleRow": "X3dQWW_titleRow",
+			"trigger": "X3dQWW_trigger"
 		};
 		//#endregion
 		//#region lib/types/client/TerminalGuide.js
@@ -200,7 +200,7 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region \0dsh-css:packages/client/ui-sidebar-terminal/src/client/TerminalTitle.module.css.mjs
-		const css = "._5EG3qq_title{text-overflow:ellipsis;white-space:nowrap;min-width:0;overflow:hidden}._5EG3qq_name{width:120px;min-width:48px;max-width:100%;color:inherit;font:inherit;background:var(--dsw-alias-bg-l1);border:.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-sm);outline:none;padding:0 4px}";
+		const css = ".wqu1La_title{text-overflow:ellipsis;white-space:nowrap;min-width:0;overflow:hidden}.wqu1La_name{width:120px;min-width:48px;max-width:100%;color:inherit;font:inherit;background:var(--dsw-alias-bg-l1);border:.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-sm);outline:none;padding:0 4px}";
 		const tagId = "@deepseek-ai/dsh-client-ui-sidebar-terminal/TerminalTitle.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId) + "]") === null) {
 			const tag = document.createElement("style");
@@ -210,8 +210,8 @@ window.__ModuleLoader__.load({
 			document.head.appendChild(tag);
 		}
 		var TerminalTitle_module_css_default = {
-			"name": "_5EG3qq_name",
-			"title": "_5EG3qq_title"
+			"name": "wqu1La_name",
+			"title": "wqu1La_title"
 		};
 		//#endregion
 		//#region lib/types/client/TerminalTitle.js

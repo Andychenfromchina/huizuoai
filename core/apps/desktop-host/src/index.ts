@@ -126,6 +126,19 @@ async function main(): Promise<void> {
       })().catch((error: unknown) => { console.error(error) })
       return
     }
+    if (message.type === 'original-runs-resume') {
+      if (!('requestId' in message) || !Number.isSafeInteger(message.requestId)) return
+      const requestId = message.requestId
+      if (!('cause' in message) || message.cause !== 'wake' || Object.keys(message).some(key => !['type', 'cause', 'requestId'].includes(key))
+        || stopping !== undefined || !rootAcceptanceReady || localAcceptanceMode === 'strict-local' || control.updateTasks === undefined) {
+        void send({ type: 'original-runs-resume', requestId, state: 'rejected', error: 'desktop resume: Host admission unavailable' }).catch(console.error)
+        return
+      }
+      // Acknowledge only queuing; selection and original jobs retain their own durable outcomes.
+      void control.updateTasks.resumeOriginalRuns('wake').catch((error: unknown) => { console.error(error) })
+      void send({ type: 'original-runs-resume', requestId, state: 'queued' }).catch(console.error)
+      return
+    }
     if (message.type !== 'update-tasks' || !('requestId' in message) || !Number.isSafeInteger(message.requestId)
       || !('action' in message) || !['inspect', 'lock', 'unlock'].includes(String(message.action))) return
     void (async () => {
@@ -141,7 +154,10 @@ async function main(): Promise<void> {
   })
   process.once('disconnect', () => { void stop() })
   const { ctx } = await application
-  control.updateTasks = installDesktopUpdateTaskControl(ctx)
+  control.updateTasks = installDesktopUpdateTaskControl(ctx, {
+    resumeEnabled: localAcceptanceMode !== 'strict-local',
+    assertCurrent: () => { if (stopping !== undefined || !process.connected) throw new Error('desktop resume: Host is stopping') },
+  })
   control.quitInspection = installDesktopQuitInspection(ctx)
   const primaryRuntime = process.argv[4]
   if (primaryRuntime !== undefined && primaryRuntime !== '') {
@@ -153,6 +169,9 @@ async function main(): Promise<void> {
     })
   }
   rootAcceptanceReady = true
+  if (localAcceptanceMode !== 'strict-local' && stopping === undefined) {
+    void control.updateTasks.resumeOriginalRuns('normal-ready').catch((error: unknown) => { console.error(error) })
+  }
   const runtime = hostRuntimeIdentity(process.argv[1], [
     ...profile.layers.flatMap(layer => layer.patchPaths.map(path => ({ kind: 'bundle', path }))),
     { kind: 'profile', path: profile.patchPath },

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -59,7 +60,14 @@ test('recovered core inputs have exact bytes and repository-relative evidence', 
     assert.match(row.sha256, /^[a-f0-9]{64}$/);
     assert.ok(Number.isSafeInteger(row.bytes) && row.bytes >= 0);
     const expected = row.migrationRevision ?? row;
-    if (row.migrationRevision?.origin?.kind === 't7-verified-t5-source-input') {
+    if (row.migrationRevision?.origin?.kind === 't5-r67-source-integration') {
+      const records = JSON.parse(fs.readFileSync(path.join(root,'provenance/r67-source-integration.json'),'utf8')).records;
+      const selected = records.find(item=>item.path===row.path);
+      assert.ok(selected?.previousRevision, row.path);
+      assert.equal(expected.origin.originalSourceSha256,row.sha256);
+      assert.equal(expected.sha256,selected.sha256);assert.equal(expected.bytes,selected.bytes);
+      assert.ok(selected.reason.length>0);
+    } else if (row.migrationRevision?.origin?.kind === 't7-verified-t5-source-input') {
       const intake = JSON.parse(fs.readFileSync(path.join(root, 'provenance/t5-source-intake.json'), 'utf8'));
       const selected = intake.changes.find(item => item.target === row.path);
       assert.ok(selected && selected.operation === 'REPLACE');
@@ -110,6 +118,33 @@ test('recovered core inputs have exact bytes and repository-relative evidence', 
       assert.equal(expected.bytes, selected.bytes);
       assert.ok(selected.reason.length > 0);
       assert.ok(selected.previousRevision, 'retain original source or previous migration evidence');
+    } else if (row.migrationRevision?.origin?.kind === 't5-r68-source-integration') {
+      assert.equal(expected.origin.record, 'provenance/r68-source-integration.json');
+      const record = JSON.parse(fs.readFileSync(path.join(root, expected.origin.record), 'utf8'));
+      assert.equal(record.schemaVersion, 1);
+      assert.equal(record.request, 'R68-R384');
+      assert.equal(new Set(record.files.map(item => item.path)).size, record.files.length);
+      const selected = record.files.filter(item => item.path === row.path);
+      assert.equal(selected.length, 1, row.path);
+      const entry = selected[0];
+      assert.deepEqual(entry.current, expected);
+      assert.equal(entry.previous.path, row.path);
+      assert.equal(entry.previous.sha256, row.sha256);
+      assert.equal(entry.previous.bytes, row.bytes);
+      assert.deepEqual(entry.previous.origin, row.origin);
+      assert.equal(expected.origin.originalSourceSha256, row.sha256);
+      const previous = entry.previous.migrationRevision ?? {
+        bytes: entry.previous.bytes, sha256: entry.previous.sha256, origin: entry.previous.origin,
+      };
+      let revision = expected.previousRevision;
+      while (revision?.origin?.kind === 't5-r68-source-integration') {
+        assert.equal(revision.origin.originalSourceSha256, row.sha256);
+        assert.equal(revision.origin.record, expected.origin.record);
+        assert.match(revision.sha256, /^[a-f0-9]{64}$/);
+        assert.ok(Number.isSafeInteger(revision.bytes) && revision.bytes > 0);
+        revision = revision.previousRevision;
+      }
+      assert.deepEqual(revision, previous, 'retain the exact pre-R68 source revision');
     } else if (row.migrationRevision) {
       assert.equal(row.path, 'core/packages/client/ui-plugin-manager/src/client/locales.ts');
       assert.equal(row.sha256, 'd76af74c40b8402efa7e34e6b647243ed8b55cf83929b93fefd32340ed852d25');
@@ -186,6 +221,16 @@ test('recovered core inputs have exact bytes and repository-relative evidence', 
       assert.equal(row.sha256, selected.sha256);
       assert.equal(row.bytes, selected.bytes);
       assert.equal(row.origin.selection, 'provenance/t7-cumulative-repairs.json');
+    } else if (row.origin.kind === 'canonical-git-input') {
+      assert.equal(row.origin.commit, 'bed896ea0411c0eeaf604811d5a7d7ced0adc5ac');
+      assert.ok([
+        'core/packages/harness-membership/src/index.ts',
+        'core/packages/dsh-horizon-membership-rc2/src/index.ts',
+      ].includes(row.path));
+      const original = execFileSync('git', ['show', `${row.origin.commit}:${row.path}`], { cwd: root });
+      assert.equal(original.length, row.bytes, row.path);
+      assert.equal(sha256(original), row.sha256, row.path);
+      assert.equal(row.migrationRevision?.origin?.kind, 't5-r67-source-integration');
     } else {
       assert.equal(row.origin.kind, 'upstream-git');
       assert.equal(row.origin.commit, manifest.upstreamCommit);

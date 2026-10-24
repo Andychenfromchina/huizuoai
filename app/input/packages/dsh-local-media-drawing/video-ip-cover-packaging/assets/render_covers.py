@@ -277,7 +277,10 @@ def _configured_layout(draw, text, spec, role, settings, W, H, title_layout=None
         in_canvas = bounds[0] >= 0 and bounds[1] >= 0 and bounds[2] <= W and bounds[3] <= H
         in_safe = bounds[0] >= safe_x and bounds[1] >= safe_y and bounds[2] <= W - safe_x and bounds[3] <= H - safe_y
         in_width = all(b[2] - b[0] <= max_width for b in visible_boxes)
-        if settings["overflow"] != "fit-font" or (in_canvas and in_safe and in_width):
+        # classic-fit is already an automatic size policy. Its advance-width
+        # estimate must also fit the measured outlined ink, including bearings.
+        auto_fit = settings["overflow"] == "fit-font" or spec["sizeMode"] == "classic-fit"
+        if not auto_fit or (in_canvas and in_safe and in_width):
             break
         if font.size <= 1:
             raise ValueError("TEXT_CANNOT_FIT: " + role)
@@ -295,7 +298,8 @@ def _configured_layout(draw, text, spec, role, settings, W, H, title_layout=None
             "records": records, "bounds": bounds, "radius": radius, "warnings": warnings}
 
 
-def render_configured(frame, title, subtitle, out, W, H, settings):
+def measure_configured(title, subtitle, W, H, settings, require_quality=False):
+    """Use the final glyph layout for preflight; no source frame or output write."""
     if type(W) is not int or type(H) is not int or W < 160 or H < 120 or max(W, H) > 4096 or W * H > 16777216:
         raise ValueError("CANVAS_RESOURCE_LIMIT")
     for spec in (settings["title"], settings["subtitle"]):
@@ -303,16 +307,31 @@ def render_configured(frame, title, subtitle, out, W, H, settings):
             raise ValueError("TEXT_LINE_RESOURCE_LIMIT")
     if not title.strip() or any(c in title + subtitle for c in "\x00\r") or max(len(title), len(subtitle)) > 4096:
         raise ValueError("INVALID_COVER_TEXT")
+    draw = ImageDraw.Draw(Image.new("L", (1, 1)))
+    title_layout = _configured_layout(draw, title, settings["title"], "title", settings, W, H)
+    layouts = [(title_layout, settings["title"])]
+    if settings["subtitle"]["enabled"] and subtitle:
+        layouts.append((_configured_layout(draw, subtitle, settings["subtitle"], "subtitle", settings, W, H, title_layout), settings["subtitle"]))
+    if require_quality:
+        for layout, _ in layouts:
+            failures = [w for w in layout["warnings"] if w["code"] in ("TEXT_SAFE_INSET_EXCEEDED", "TEXT_MAX_WIDTH_EXCEEDED")]
+            if failures:
+                error = ValueError("COVER_TEXT_QUALITY_FAILED")
+                error.details = {"stage": "cover", "failures": failures,
+                                 "canvas": {"width": W, "height": H},
+                                 "safeInset": settings["safeInset"], "textMaxWidth": settings["textMaxWidth"]}
+                raise error
+    return layouts
+
+
+def render_configured(frame, title, subtitle, out, W, H, settings, require_quality=False):
+    layouts = measure_configured(title, subtitle, W, H, settings, require_quality)
     with Image.open(frame) as original:
         if original.width * original.height > 67108864:
             raise ValueError("SOURCE_DECODED_RESOURCE_LIMIT")
         src = original.convert("RGB")
     image, background = _configured_background(src, W, H, settings)
     draw = ImageDraw.Draw(image)
-    title_layout = _configured_layout(draw, title, settings["title"], "title", settings, W, H)
-    layouts = [(title_layout, settings["title"])]
-    if settings["subtitle"]["enabled"] and subtitle:
-        layouts.append((_configured_layout(draw, subtitle, settings["subtitle"], "subtitle", settings, W, H, title_layout), settings["subtitle"]))
     for layout, spec in layouts:
         for record in layout["records"]:
             draw_outlined(draw, record["drawXY"], record["text"], layout["font"], _rgb(spec["color"]),
@@ -323,9 +342,9 @@ def render_configured(frame, title, subtitle, out, W, H, settings):
             "warnings": [w for layout, _ in layouts for w in layout["warnings"]]}
 
 
-def render(frame, title, subtitle, out, W, H, title_y=0.70, pad=False, title_mode="center", crop=None, settings=None):
+def render(frame, title, subtitle, out, W, H, title_y=0.70, pad=False, title_mode="center", crop=None, settings=None, require_quality=False):
     if settings is not None:
-        return render_configured(frame, title, subtitle, out, W, H, settings)
+        return render_configured(frame, title, subtitle, out, W, H, settings, require_quality)
     src = Image.open(frame).convert("RGB")
     if crop:
         x0, y0, x1, y1 = crop

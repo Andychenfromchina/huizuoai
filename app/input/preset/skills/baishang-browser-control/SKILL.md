@@ -59,3 +59,9 @@ metadata:
 分别报告连接未建、页面歧义、旧引用失效、导航目标不符、超时、登录或人工验证、平台拒绝和提交待核验；这些是诊断类别，不冒充已实现的 Host 状态码。保留原页面和已完成内容，结果不明先只读核验，同一失败无新证据不循环打开或重放。原始自然语言发布任务或有效计划覆盖所选作品与平台的正常步骤，不增加 READY、精确纯句或逐步确认。
 
 沿 [发布状态核验](../video-ip-publish-verification/SKILL.md) 使用 `task_status`（原任务绑定的只读结果），再按 [交付报告](../new-media-delivery-report/SKILL.md) 的既有契约生成 delivery_result；源码、归档、后台加载和工具动作成功不替代管理页公开证据。仅记录必要脱敏来源、观察时间、结果类别及证据哈希；无对照数据不报告节省比例。
+
+## 当前预设受控交付入口
+
+先调用 video_settings.readIdentity 获取当前 ownerEpoch；employee_artifact 必须携带该值，身份变化后重新读取。
+
+普通 browser_* 工具保留会话归属、页面身份、快照新鲜度及扩展权限。三个既有平台的创作者页面（含嵌入框架）不允许 browser_click/browser_type/browser_press；上传、提交、发布确认、结果核验和防重继续使用 publish/task_status 的原 Host 流程。不能以普通页面读取的结果冒充管理页发布证据。

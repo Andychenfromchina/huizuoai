@@ -1,40 +1,28 @@
-# `baishang-architecture-audit.v1` 契约
+# `baishang-architecture-audit.v2` 契约
 
-## 权限声明
+## 输入与权限
 
-审计固定为 `LOCAL_ARCHITECTURE_REVIEW / ADVISORY_ONLY / READ_ONLY`。`guarantees` 中 `external_network_calls`、`process_control_calls`、`database_reads`、`credential_reads`、`production_writes` 必须全部为 `0`。
+唯一输入为 `{}`；拒绝自定义路径、期望版本、修复或其他字段。只允许身份仍有效、未取消的主会话调用。按当前程序所在包固定定位 `desktop-runtime.json` 和产品技能目录；不接受对话内容提供的文件路径。资源只读普通文件，拒绝符号链接、越界路径或字节不匹配。
 
-## 结论与优先级
+`mode=READ_ONLY`、`authority=ADVISORY_ONLY`。`guarantees` 的 `external_network_calls`、`process_control_calls`、`database_reads`、`credential_reads`、`production_writes` 均为 `0`，作用范围仅为 `AUDIT_EXECUTOR_ONLY`。现有 Host 对这次普通工具调用的会话日志、结果缩略与回执行为不被本工具更改。
 
-- `overall_status=BLOCKED`：至少有一个 P0，不得进入生产同步。
-- `overall_status=PASS`：P0 为 0；仍需处理 P1，并单独完成运行时与业务能力验收。
-- P0：Host/Profile/插件/Preset/Skill 基线不一致或缺失，可能导致生产行为与已审查源码不同。
-- P1：可复现性或能力边界缺口，例如可变 `file:` 安装、子代理 Skill 决策未声明、生产包缺源码基线。
-- P2：不影响当前基线的后续优化。本版本保留该枚举，不用 P2 冒充已完成能力。
+## 已检查范围
 
-## 核心对象
+- `descriptorSha256` 与 `buildId` 来自当前包清单。`descriptorTrust=LOCAL_BUILD_MANIFEST_NOT_SIGNATURE_VERIFICATION`，不代表签名、公证或源码对应关系已验证。
+- `host`：固定 Host 路由/制品/精简视图、preset 工具绑定、媒体角色 scope、skill 加载器文件与清单 SHA 的比较。
+- `skills`：固定 29 个产品技能，每项分别列 `route`、正文 `body`、声明 `references`、工具 `registration`、会话目录 `catalog`、加载 `loaded` 和 `loadSeq`。历史脚本作为声明资源检查字节，不执行它们。
+- `registration` 区分实际注册和主目录过滤后的可见性；不因名字在常量里就判定能执行。
+- `catalog`：`VISIBLE_CURRENT / VISIBLE_REVISION_UNVERIFIED / NOT_IN_CURRENT_CATALOG / UNKNOWN`。只用当前会话已有的最近一次目录记录，不调用 provider discovery。
+- `loaded`：`LOADED_CURRENT / LOADED_OTHER_OR_UNVERIFIED_REVISION / NO_RECORDED_LOAD / UNKNOWN`。匹配正文 SHA、声明资源集合 SHA 和 buildId；不输出会话正文。无可读 projection 是 `UNKNOWN`，存在 projection 但该技能无加载记录才是 `NO_RECORDED_LOAD`。
 
-- `host`：实际包版本与期望版本。
-- `profile`：bundle、依赖和 Profile patch 中的挂载。
-- `presets.source/system`：完整树 SHA、文件数、Skill 清单、Cordis 挂载和固定子代理。
-- `plugins`：源码版本、生产安装版本、期望版本、是否为当前所需依赖。
-- `findings`：稳定 ID、优先级、直接证据和修复建议；不得由渲染器改写。
+## 未检查范围与结论
 
-## 子代理与 Skill scope
+`normalCall`、`resultQuality`、`profile`、`sourceBaseline` 及六角色的 `allowlist` 均为 `NOT_INSPECTED`，`runtimeBusinessAcceptance=NOT_RUN`。工具不主动运行技能、脚本、子角色或任何业务来改变这些状态。已有历史调用结果由相应证据另行引用；不能以加载记录证明产出正确。
 
-主 Agent 的 Skill filesystem 只决定主 Agent catalog。固定子代理的有效工具由每个 `@deepseek-ai/dsh-tool-subagent` 的 `toolFilter.allow` 再次收窄。审计必须区分 `VISIBLE / EXPLICITLY_NOT_ALLOWED / UNKNOWN`；缺失 allowlist 是未知暴露，不能解释成安全禁用。
+`checked_status=MATCH` 只表示本次资源和路由检查一致；总体仍为 `PARTIAL`。任一清单、资源、路径或正常路由问题产生带稳定 ID 的 P0 finding，`checked_status=MISMATCH`、`overall_status=BLOCKED`。P0 约束本次检查结论，不授权自动修复或扩大业务范围。未知的运行/质量不能被数字归零掩盖。
 
-当前 DSH `0.1.1-rc.2` 的 fixed tool-subagent 配置没有每个 child 独立的 Skill root/catalog 字段，child 会先继承父 Preset，再叠加 persona 与 tool filter。因此本版本只接受两类静态决策：角色无需 Skill 时用 `EXPLICIT_NO_SKILL`；确需确定性流程时用固定包提供的 `DETERMINISTIC_WRAPPER_NO_SKILL`。wrapper 必须精确命中代码内固定的 package→tool 注册表并同时通过包/归档对账，不能靠工具名启发式放行。两者都不得包含通用 `skill`，也不得暴露发布、账号、付费、交付、shell、浏览器、文件写入或继续委派能力。
+六角色仍为 research_agent、fact_check_agent、platform_copy_agent、reference_analysis_agent、prompt_director_agent、av_qc_agent。前台 one-shot/maxDepth1 与 F1–F4 及精确工具 allowlist 由现有 Profile/Host 合同和对应验收保持；本报告不会把未解析的 allowlist 当作安全禁用。子角色禁止通用 skill、shell、发布、付费和再次委派。包装与发布使用任务所选平台，不要求平台集合与历史三平台完全一致。
 
-`presets.source.subagent_skill_scope.static_control_status=EXACT_MATCH` 只证明源码 Cordis、合同 SHA 和已安装 DSH 能力表面精确一致；`runtime_status` 固定为 `OUT_OF_SCOPE_UNVERIFIED`。HTTP 200、模型回答、离线夹具或旧运行时回执都不能覆盖静态漂移，也不能冒充新会话验收。
+## 旧 v1 合同的边界
 
-三个静态状态必须与输出证据闭环：`EXACT_MATCH` 要求合同与能力证据均精确匹配、issues 为空、通用 Skill 明确不可见，且不得出现 scope P0/P1；`MISMATCH` 必须有非空 issues 和唯一 `subagent.skill_scope.policy_drift` P0；`UNDECLARED` 必须没有合同/能力对象，并产生唯一 `subagent.skill_scope.none` P1。渲染器会独立重算 findings 与 P0/P1/P2 计数，拒绝虚构运行时 capability、可见通用 Skill 或缺少对应 finding 的状态。
-
-## 总技术独立开发任务的冷同步验收（业务员工只读取证）
-
-1. 源码扩展 `check/test` 全通过，Skill 通过 `quick_validate.py`。
-2. 固定每个 pack 的版本、文件清单和 SHA-256。
-3. 正常停止生产 Host，确认 3080 不监听且生产 SQLite/WAL/SHM 无句柄。
-4. 由总技术通过支持接口保留匹配的 settings、Profile、系统 Preset 和旧格式会话；业务账本、预算与发布幂等记录不复制、不回滚。
-5. 安装固定 pack、同步完整 Preset 树，冷启动后重新运行本契约。
-6. 架构 `PASS` 之后，另行验收图片输入、实际模型路由、三类固定子代理和各业务工具；这些运行时检查不能由树 SHA 替代。
+随附 `scripts/render_architecture_audit.mjs` 是历史固定开发基线资源，仍保留且不执行；v2 不兼容其渲染输入。旧 v1 的 Host/Profile/插件/Preset 全面审计和冷同步流程不由此入口实现或替代。源码审查、构建、签装、安装及真实业务验收继续分别记录，不读取或回滚业务账本，不以本报告触发生产写入。

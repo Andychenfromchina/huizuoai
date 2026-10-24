@@ -1474,6 +1474,46 @@ class SubmissionLedger {
 // Host bootstrap API, deliberately not a model tool or HTTP route. The callback
 // must verify an authenticated operator handoff, not a flag in tool input or a
 // fabricated DSH message. No production callback is supplied by this candidate.
+// Optional Host-only observation. Observer failure never changes a business operation.
+function createEffectObservers(captureSource) {
+  const observers = new Set(), sourceInstanceId = randomUUID();
+  let closed = false;
+  const moduleHash = () => createHash('sha256').update(readFileSync(new URL(import.meta.url))).digest('hex');
+  return {
+    observe(callback) {
+      if (typeof callback !== 'function') throw new TypeError('Effect observer must be a function');
+      const row = { callback, sequence: 0, failed: false, active: !closed, installedAt: new Date().toISOString() };
+      let readSource, moduleSha256, lastSource = { inventoryStatus: 'UNKNOWN', reason: 'ORIGINAL_SOURCE_UNAVAILABLE' };
+      try { moduleSha256 = moduleHash(); readSource = captureSource(); lastSource = readSource(); } catch { row.failed = true; }
+      observers.add(row);
+      return Object.freeze({
+        read() {
+          try {
+            if (!closed && row.active && readSource) lastSource = readSource();
+            if (moduleHash() !== moduleSha256) row.failed = true;
+          } catch { row.failed = true; }
+          return { ...structuredClone(lastSource), active: row.active && !closed, failed: row.failed, sequence: row.sequence,
+            sourceInstanceId, moduleSha256: moduleSha256 ?? null, installedAt: row.installedAt };
+        },
+        dispose() { row.active = false; observers.delete(row); }
+      });
+    },
+    emit(makeEvent) {
+      if (!observers.size) return;
+      let event;
+      try { event = makeEvent(); } catch { for (const row of observers) row.failed = true; return; }
+      for (const row of [...observers]) {
+        if (!row.active) continue;
+        try {
+          const result = row.callback(Object.freeze({ ...event, sourceInstanceId, sequence: ++row.sequence }));
+          if (result?.then) { row.failed = true; Promise.resolve(result).catch(() => {}); }
+        } catch { row.failed = true; }
+      }
+    },
+    close() { closed = true; }
+  };
+}
+
 export function createHostBudgetController({ storagePath, expectedGrant, authorizeOperator, now = () => Date.now() }) {
   if (typeof storagePath !== "string" || !isAbsolute(storagePath) || typeof authorizeOperator !== "function" || typeof now !== "function") {
     budgetError("BUDGET_HOST_CONFIG", "必须由 Host 配置唯一持久总账、可信操作入口与时钟");
@@ -1498,6 +1538,10 @@ export function createHostBudgetController({ storagePath, expectedGrant, authori
     budgetError("BUDGET_GRANT_DRIFT", "已登记授权不能被新参数替换、增额或重置");
   }
   ledger.expectedBudget = expected;
+  const effects = createEffectObservers(() => () => ({
+    inventoryStatus: 'UNKNOWN', ownerKey: null, sourceEpoch: expected.grantId,
+    coverage: { charges: { status: 'UNKNOWN', source: 'legacy-local-settlement', reason: 'NOT_NORMAL_PROVIDER_CHARGE_COVERAGE' } }
+  }));
   function operatorProof(operation, input) {
     const proof = authorizeOperator(operation, structuredClone(input));
     if (!isRecord(proof) || proof.operation !== operation || proof.inputSha256 !== canonicalDigest(input) || proof.authorizationSha256 !== expected.authorizationSha256 ||
@@ -1689,7 +1733,7 @@ export function createHostBudgetController({ storagePath, expectedGrant, authori
       assertHex(input.billingReceiptSha256, "billingReceiptSha256");
       budgetInteger(input.actualCostFen, 1_000_000_000, "actualCostFen", 0);
       const proof = operatorProof("settle", input);
-      return ledger.budgetTransaction(() => {
+      const result = ledger.budgetTransaction(() => {
         const row = ledger.db.prepare("SELECT * FROM ark_budget_reservations WHERE operation_id = ?").get(input.operationId);
         if (!row || row.provider !== input.provider || row.model !== input.model || row.job_digest !== input.jobDigest) budgetError("BUDGET_SETTLEMENT_UNBOUND", "结算未绑定原预留与供应商任务");
         if (row.state === "SETTLED") {
@@ -1702,10 +1746,17 @@ export function createHostBudgetController({ storagePath, expectedGrant, authori
         if (input.actualCostFen > row.max_cost_fen) ledger.db.prepare("UPDATE ark_budget_grants SET state = 'BREACHED' WHERE singleton = 1").run();
         return { status: input.actualCostFen > row.max_cost_fen ? "COST_BOUND_BREACHED" : "SETTLED", ...ledger.budgetSummary() };
       });
+      // budgetTransaction has committed. Idempotent reads and rollbacks emit nothing.
+      if (result.status !== 'ALREADY_SETTLED') effects.emit(() => ({ kind: 'charges', ownerKey: null, sessionId: null,
+        requestId: input.operationId, providerTaskId: input.providerTaskId, provider: input.provider,
+        evidence: 'LEGACY_LOCAL_SETTLEMENT_COMMITTED', actualCostFen: input.actualCostFen,
+        billingReceiptSha256: input.billingReceiptSha256, outcome: result.status }));
+      return result;
     }
   });
   const controller = Object.freeze({
     operator,
+    observeEffects: callback => effects.observe(callback),
     forConsumer({ provider, model }) {
       assertSafeId(provider, "provider"); assertSafeId(model, "model");
       return Object.freeze({
@@ -1734,7 +1785,7 @@ export function createHostBudgetController({ storagePath, expectedGrant, authori
         query() { return ledger.budgetTransaction(() => ledger.budgetSummary()); }
       });
     },
-    close() { ledger.close(); }
+    close() { effects.close(); ledger.close(); }
   });
   hostBudgetControllers.set(controller, { ledger, expected });
   return controller;
@@ -2202,6 +2253,40 @@ export async function createArkExecutor({
   let durableClosed=false,closePromise;
   let durableCollector=null,admissionsDrain=null;
   const pendingDispatches=new Map(),admissionDispatches=new Map(),confirmationOperations=new Set(),durableAbort=new AbortController();
+  const effectIdentity = record => ({ ownerKey: record.ownerKey ?? null, sessionId: record.binding?.sessionId ?? null,
+    requestId: record.requestId ?? record.approvalId ?? null, durableJobId: record.durableJobId ?? null,
+    intentId: record.requestIntent?.source?.humanMessageId ?? null, providerTaskId: record.taskId ?? null });
+  let legacySettlementObserver;
+  const effects = createEffectObservers(() => {
+    // Capture the original owner capability once; replacement owners never rebind this observer.
+    const owner = durableHost?.captureOwnerScope?.();
+    const read = () => {
+      if (!owner || !durableStore) return { inventoryStatus: 'UNKNOWN', ownerKey: null,
+        reason: 'ORIGINAL_OWNER_INVENTORY_UNAVAILABLE', coverage: { providerSubmissions: { status: 'UNKNOWN' },
+          charges: { status: 'UNKNOWN', reason: 'AUTHORITATIVE_MEDIA_SETTLEMENT_COVERAGE_UNAVAILABLE' } } };
+      owner.assertCurrent();
+      const rows = durableStore.listOriginal(owner);
+      // Legacy records lack a trustworthy session/owner mapping. Do not assign them to the current probe.
+      const unbound = ledger.db.prepare('SELECT approval_id FROM ark_submissions WHERE sd_id IS NULL').all();
+      const pendingOperations = confirmationOperations.size + admissionDispatches.size;
+      const complete = rows.length <= 200 && unbound.length === 0 && pendingOperations === 0;
+      const entries = rows.slice(0, 200).map(record => ({ ...effectIdentity(record), phase: record.phase,
+        sendFact: record.sendFact, billing: 'UNKNOWN' }));
+      owner.assertCurrent();
+      return { inventoryStatus: complete ? 'KNOWN' : 'UNKNOWN', ownerKey: owner.ownerKey,
+        sourceEpoch: owner.recoveryScope, initialInventoryComplete: complete, pendingOperations,
+        pending: entries.filter(row => !['DELIVERED','FAILED','QC_FAILED','CANCELLED'].includes(row.phase)),
+        unreconciled: entries.filter(row => row.sendFact !== 'NOT_SENT'),
+        unboundRequestIds: unbound.slice(0, 200).map(row => row.approval_id),
+        reason: complete ? null : 'UNBOUND_TRUNCATED_OR_ACTIVE_ORIGINAL_INVENTORY',
+        coverage: { providerSubmissions: { status: complete ? 'KNOWN' : 'UNKNOWN', source: 'Ark.CreatePOST' },
+          charges: { status: 'UNKNOWN', reason: 'AUTHORITATIVE_MEDIA_SETTLEMENT_COVERAGE_UNAVAILABLE' } },
+        legacySettlement: legacySettlementObserver?.read() ?? null };
+    };
+    const initial = read();
+    return () => ({ ...read(), initialPending: initial.pending ?? null, initialUnreconciled: initial.unreconciled ?? null,
+      initialInventoryComplete: initial.initialInventoryComplete === true });
+  });
   function trackConfirmation(pending) {
     confirmationOperations.add(pending);pending.then(()=>confirmationOperations.delete(pending),()=>confirmationOperations.delete(pending));return pending;
   }
@@ -2868,9 +2953,11 @@ export async function createArkExecutor({
         // Durable dispatch fact precedes the only POST. Never retry an ambiguous result.
         let result={};
         try {
-          const response=await fetchImpl(ready.provider.baseUrl+'/contents/generations/tasks',{method:'POST',redirect:'error',
+          const createUrl=ready.provider.baseUrl+'/contents/generations/tasks',createOptions={method:'POST',redirect:'error',
             headers:{authorization:'Bearer '+credential,'content-type':'application/json'},body:ready.body,
-            signal:AbortSignal.any([signal,AbortSignal.timeout(requestTimeoutMs)])});
+            signal:AbortSignal.any([signal,AbortSignal.timeout(requestTimeoutMs)])};
+          effects.emit(() => ({ kind: 'providerSubmissions', ...effectIdentity(record), evidence: 'CREATE_TRANSPORT_INVOKED', outcome: 'UNKNOWN' }));
+          const response=await fetchImpl(createUrl,createOptions);
           result={httpStatus:response.status,requestId:response.headers?.get?.('x-request-id')??null};
           try{const value=await responseJson(response,1024*1024,'create_response');result={...result,taskId:value?.id,providerCode:value?.error?.code,providerField:value?.error?.param,
             providerDiagnostic:redactProviderDiagnostic(value?.error?.message,[credential,...ready.diagnosticPrivateValues])};}catch{}
@@ -3263,13 +3350,17 @@ export async function createArkExecutor({
         if (!batchMode) validateRuntimeAuthorization(runtimeAuthorization, job, approval, approvalFile.bytes, paidGenerationAuthorization);
         if (batchMode) ledger.beginBudgetDispatch(approval.approval_id, "volcengine-ark", job.settings.model);
         postStarted = true;
-        response = await fetchImpl(`${providerBinding.baseUrl}/contents/generations/tasks`, {
+        const createUrl = `${providerBinding.baseUrl}/contents/generations/tasks`, createOptions = {
           method: "POST",
           redirect: "error",
           headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
           body: requestBody,
           signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(requestTimeoutMs)]) : AbortSignal.timeout(requestTimeoutMs)
-        });
+        };
+        effects.emit(() => ({ kind: 'providerSubmissions', ownerKey: null, sessionId: null,
+          requestId: approval.approval_id, intentId: null, providerTaskId: null,
+          evidence: 'LEGACY_CREATE_TRANSPORT_INVOKED', outcome: 'UNKNOWN' }));
+        response = await fetchImpl(createUrl, createOptions);
       } catch {
         // The nonce is already consumed. Host callbacks can throw another
         // module's error type; every refusal still needs a durable outcome.
@@ -3677,6 +3768,15 @@ export async function createArkExecutor({
       return ledger.get(approvalId) ?? null;
     },
     captureDelivery: captureDurableDelivery,
+    observeEffects(callback) {
+      if (!legacySettlementObserver && hostBudgetController) legacySettlementObserver = hostBudgetController.observeEffects(event => {
+        effects.emit(() => ({ kind: event.kind, ownerKey: event.ownerKey, sessionId: event.sessionId,
+          requestId: event.requestId, providerTaskId: event.providerTaskId, provider: event.provider,
+          evidence: event.evidence, actualCostFen: event.actualCostFen, billingReceiptSha256: event.billingReceiptSha256,
+          outcome: event.outcome, settlementSourceInstanceId: event.sourceInstanceId }));
+      });
+      return effects.observe(callback);
+    },
     hasActiveWork(){
       if(confirmationOperations.size>0)return true;
       if(durableCollector?.hasActiveWork())return true;
@@ -3689,6 +3789,7 @@ export async function createArkExecutor({
     },
     close() {
       if(closePromise)return closePromise;
+      effects.close();legacySettlementObserver?.dispose();
       durableClosed=true;durableAbort.abort();
       const finish=()=>{deliveryContexts.disable();if(!batchMode)ledger.close();};
       if(durableCollector)return closePromise=executor.durable.stop().finally(finish);
@@ -3718,6 +3819,7 @@ export async function createArkExecutor({
     };
     executor.durable=Object.freeze({
       start:()=>durableCollector.start(),stop:async()=>{
+        effects.close();legacySettlementObserver?.dispose();
         durableClosed=true;durableAbort.abort();
         try{await durableCollector.stop();}
         catch(error){if(error!==durableAbort.signal.reason)throw error;}

@@ -6,6 +6,17 @@
 
 /** @type {Record<string, {message: string, hint: string, retryable?: boolean, expected?: string}>} */
 export const OWNED_CODES = Object.freeze({
+  TASK_DEFAULTS_INVALID: {"message":"一次设置不完整或格式不符。","hint":"在设置页修正目录、账号或预算；未开始新的提交。","retryable":false},
+  TASK_DEFAULTS_CONFLICT: {"message":"一次设置已被更新。","hint":"重新读取设置后保存，保留当前任务和已有结果。","retryable":false},
+  TASK_DEFAULTS_UI_ONLY: {"message":"此操作需要在设置页完成。","hint":"任务不能自行修改会员默认值或执行许可。","retryable":false},
+  TASK_DEFAULTS_CHANGED: {"message":"一次设置在任务期间发生变化。","hint":"保留原任务快照与结果，停止沿旧设置提交。","retryable":false},
+  TASK_DEFAULTS_REVOKED: {"message":"一次设置的执行许可已撤销。","hint":"已提交工作仍沿原编号查询，不继续待执行步骤。","retryable":false},
+  TASK_EXECUTION_SOURCE_REQUIRED: {"message":"缺少可核验的当前用户任务。","hint":"保留已有记录，不从附件、历史文本或模型参数产生执行许可。","retryable":false},
+  TASK_EXECUTION_UNTRUSTED: {"message":"任务执行设置与当前用户不一致。","hint":"保留原记录，核对会员和任务来源，不重新提交。","retryable":false},
+  TASK_DEPENDENCY_FAILED: {"message":"前一步未完成，此项暂未执行。","hint":"继续其他独立项目，报告原失败和依赖关系。","retryable":false},
+  TASK_STOPPED: {"message":"任务已收到停止请求。","hint":"停止本地待执行项；远端已受理结果按原编号查询。","retryable":false},
+  PLATFORM_UNAVAILABLE: {"message":"所选平台当前不可用。","hint":"此平台不提交，保留其他独立结果并说明缺失能力。","retryable":false},
+
   GENERATION_CONCURRENCY_CONFLICT: {message:'生成并发设置已更新。',hint:'重新读取当前账号的并发设置，再确认是否保存本次修改。',retryable:true},
   GENERATION_CONCURRENCY_UI_ONLY: {message:'生成并发设置需要在设置页修改。',hint:'在生成设置页读取和保存当前账号的并发数量。',retryable:false},
   GENERATION_STATUS_INVALID: {message:'原生成任务的状态暂时无法核验。',hint:'保留原任务并重新读取状态；不要重新生成，也不要将未知费用视为零。',retryable:false},

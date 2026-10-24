@@ -69,6 +69,23 @@ export async function deliverGeneratedWork(ctx,works,automatic,completion) {
   return selected.value;
 }
 
+// Local-only adapter. The Engine remains the owner of saved requests, process
+// settlement, snapshot checks and actual ASR/render execution.
+export function createOriginalPostprocessService(ctx) {
+  const invoke=async(action,input,control)=>{
+    const settings=ctx.get('videoSettings'),identity=serviceIdentity(settings);
+    await control.assertCurrent();control.signal?.throwIfAborted();
+    if(typeof settings?.call!=='function')throw new DeliveryResultError('POSTPROCESS_RETRY_UNAVAILABLE','本地恢复入口不可用',503);
+    const request={action,ownerEpoch:input.ownerEpoch,task:input.task,operationId:input.operationId,
+      ...(action==='retryPreparation'?{expectedAttemptId:input.expectedAttemptId}:{})};
+    const response=await settings.call(request,control.signal);
+    await control.assertCurrent();control.signal?.throwIfAborted();
+    if(serviceIdentity(ctx.get('videoSettings'))!==identity)throw new DeliveryResultError('POSTPROCESS_SERVICE_CHANGED','本地恢复服务已变化',409);
+    return response;
+  };
+  return {inspect:(input,control)=>invoke('readPreparation',input,control),retry:(input,control)=>invoke('retryPreparation',input,control)};
+}
+
 export function apply(ctx, config = {}) {
   const pathPolicy = createDeliveryPathPolicy(config);
   const registry = createDeliveryRegistry({
@@ -76,8 +93,10 @@ export function apply(ctx, config = {}) {
     maxEntries: config.maxEntries,
     ttlMs: config.tokenTtlMs
   });
+  const originalPostprocess=createOriginalPostprocessService(ctx);
   const works=createVideoWorks({getBindings:()=>ctx.get('videoSettingsBindings'),sessionQuery:()=>ctx.get('sessionQuery'),sessionQueryRegistration:()=>ctx.reflect._getImpl('sessionQuery'),registry,workspaceRoot:config.workspaceRoot,publishReceiptRoot:config.publishReceiptRoot,pathPolicy,
     sessionInstance:id=>ctx.get('sessions')?.get(id),
+    getPostprocessService:()=>originalPostprocess,
     onGenerationDelivered:completion=>deliverGeneratedWork(ctx,works,automatic,completion),
     getGenerationService:()=>ctx.get('arkGenerationDurable'),
     getGenerationServiceRegistration:()=>ctx.reflect._getImpl('arkGenerationDurable'),
@@ -144,7 +163,7 @@ export function apply(ctx, config = {}) {
     const disposeAction = ctx.webServer.register({
       kind: "exact",
       path: ACTION_ROUTE,
-      handler: createActionHandler(registry, { refreshRecord, captureAuthority:signal=>works.captureReadAuthority(undefined,signal) })
+      handler: createActionHandler(registry, { refreshRecord, resolvePlayback:(request,signal)=>works.playbackFile(request,signal), captureAuthority:signal=>works.captureReadAuthority(undefined,signal) })
     });
     const disposeDownload = ctx.webServer.register({
       kind: "prefix",

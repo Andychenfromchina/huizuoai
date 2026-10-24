@@ -10,6 +10,8 @@
  */
 
 import { access, lstat, readdir, readFile, realpath, stat } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { readSkillRuntimeManifest, verifyRuntimeSkill, type SkillRuntimeManifest } from './runtime-manifest.ts'
 import { unwatchFile, watchFile, type Stats } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { homedir } from 'node:os'
@@ -71,6 +73,8 @@ export interface Config {
   watchFollowSymlinks?: boolean
   /** Bundled skill root; defaults to `$DSH_BUNDLED_SKILL_DIR` when default roots are included, otherwise mounts none. */
   bundledSkillDir?: string
+  /** Existing desktop-runtime.json explicitly bound to the configured product roots. */
+  runtimeManifest?: string
 }
 
 export const Config: Schema<Config> = z.object({
@@ -86,6 +90,7 @@ export const Config: Schema<Config> = z.object({
   watchMaxProjects: z.number().default(DEFAULT_WATCH_MAX_PROJECTS),
   watchFollowSymlinks: z.boolean().default(true),
   bundledSkillDir: z.string(),
+  runtimeManifest: z.string(),
 })
 
 interface SkillRoot {
@@ -106,6 +111,7 @@ interface SkillRootEntry {
 interface SkillText {
   path: string
   content: string
+  sha256?: string
 }
 
 interface ParsedSkill extends SkillText {
@@ -156,6 +162,10 @@ export class FileSystemSkillProvider implements SkillProvider {
   private readonly watchManager: SkillWatchManager
   private readonly bundledSkillDir: string | undefined
   private disposal: Promise<void> | undefined
+  private readonly runtimeManifestPath: string | undefined
+  private manifestRead: Promise<SkillRuntimeManifest | undefined> | undefined
+  private manifest: SkillRuntimeManifest | undefined
+  private readonly invalidate: SkillProviderControl['invalidate']
 
   constructor(
     private readonly ctx: Context,
@@ -167,7 +177,13 @@ export class FileSystemSkillProvider implements SkillProvider {
     this.dshHome = resolveDshHome(config.dshHome)
     this.agentsHome = resolve(config.agentsHome ?? process.env.DSH_AGENTS_HOME ?? join(homedir(), '.agents'))
     this.customSkillDirs = (config.customSkillDirs ?? []).map(root => resolve(root))
-    this.watchManager = new SkillWatchManager(ctx, control.invalidate, resolveWatchConfig(config))
+    this.runtimeManifestPath = config.runtimeManifest
+    if (this.runtimeManifestPath !== undefined && !isAbsolute(this.runtimeManifestPath)) {
+      throw new Error('skill-filesystem: runtimeManifest must be an absolute path')
+    }
+    this.invalidate = control.invalidate
+    this.watchManager = new SkillWatchManager(ctx, (paths) => { this.invalidatePaths(paths) }, resolveWatchConfig(config),
+      () => [...this.manifest?.affectedNames.keys() ?? []])
     control.signal.addEventListener('abort', () => { void this.dispose() }, { once: true })
     // The environment bundled root is a default root: an isolated provider
     // must see only its explicit roots, or every such provider would
@@ -184,7 +200,17 @@ export class FileSystemSkillProvider implements SkillProvider {
    *   failure returns readable candidates as an incomplete observation.
    */
   async list(options: SkillLookupOptions): Promise<SkillCandidate[] | SkillProviderObservation> {
+    if (this.runtimeManifestPath !== undefined) {
+      this.manifestRead ??= readSkillRuntimeManifest(this.runtimeManifestPath, [
+        ...this.customSkillDirs,
+        ...this.bundledSkillDir === undefined ? [] : [this.bundledSkillDir],
+      ])
+      this.manifest = await this.manifestRead
+    }
     const roots = await this.roots(options.cwd)
+    for (const root of roots) {
+      if (this.manifest?.roots.has(root.path)) root.trustedHost = true
+    }
     let complete = true
     try {
       await this.watchManager.observeRoots(roots)
@@ -194,7 +220,7 @@ export class FileSystemSkillProvider implements SkillProvider {
     }
     const candidates: SkillCandidate[] = []
     for (const root of roots) {
-      for (const skill of await discoverRoot(root, this.ctx, this.name)) {
+      for (const skill of await discoverRoot(root, this.ctx, this.name, this.manifest)) {
         candidates.push(skill)
       }
     }
@@ -209,8 +235,13 @@ export class FileSystemSkillProvider implements SkillProvider {
    */
   async get(candidate: SkillCandidate, options: SkillLookupOptions): Promise<SkillDefinition | undefined> {
     const locator = candidate.locator as LocalLocator
-    const parsed = await parseSkillFile(locator.path, this.ctx, options.signal, candidate.source === 'bundled')
+    const runtime = this.manifest?.skills.get(resolve(locator.path))
+    const parsed = await parseSkillFile(locator.path, this.ctx, options.signal, runtime !== undefined || candidate.source === 'bundled')
     if (parsed === undefined) return undefined
+    if (runtime !== undefined) {
+      await verifyRuntimeSkill(runtime, parsed.path, parsed.sha256)
+      if (parsed.name !== runtime.name) throw new Error(`skill runtime manifest: skill name changed ${locator.path}`)
+    }
     return {
       name: parsed.name,
       description: parsed.description,
@@ -222,6 +253,7 @@ export class FileSystemSkillProvider implements SkillProvider {
       path: parsed.path,
       ...parsed.metadata !== undefined ? { metadata: parsed.metadata } : {},
       content: parsed.content,
+      ...runtime !== undefined ? { revision: runtime.revision } : {},
     }
   }
 
@@ -230,7 +262,26 @@ export class FileSystemSkillProvider implements SkillProvider {
    * @param path - host display path observed after a model-facing write or edit.
    */
   observeHostMutation(path: string): void {
-    this.watchManager.observeHostMutation(path)
+    if (this.disposal !== undefined) return
+    if (this.manifest?.affectedNames.has(resolve(path))) this.invalidatePaths([resolve(path)])
+    else this.watchManager.observeHostMutation(path)
+  }
+
+  private invalidatePaths(paths?: readonly string[]): void {
+    if (paths === undefined) {
+      this.invalidate()
+      return
+    }
+    const names = new Set<string>()
+    for (const path of paths) {
+      const affected = this.manifest?.affectedNames.get(path)
+      if (affected !== undefined) for (const item of affected) names.add(item)
+      else {
+        this.invalidate()
+        return
+      }
+    }
+    this.invalidate([...names])
   }
 
   /**
@@ -291,11 +342,13 @@ class SkillWatchManager {
   private readonly lifecycle = new AbortController()
   private closing = false
   private invalidationQueued = false
+  private pendingPaths: Set<string> | undefined = new Set()
 
   constructor(
     private readonly ctx: Context,
-    private readonly invalidate: () => void,
+    private readonly invalidate: (paths?: readonly string[]) => void,
     private readonly config: ResolvedWatchConfig,
+    private readonly referencePaths: () => readonly string[] = () => [],
   ) {}
 
   async observeRoots(roots: readonly SkillRoot[]): Promise<void> {
@@ -337,7 +390,7 @@ class SkillWatchManager {
     if (this.closing) return
     const normalized = resolve(path)
     if (![...this.roots.values()].some(state => isPotentialSkillPath(state.root, normalized))) return
-    this.invalidate()
+    this.invalidate([normalized])
   }
 
   async dispose(): Promise<void> {
@@ -489,7 +542,8 @@ class SkillWatchManager {
   }
 
   private async openRootWatcher(state: RootWatchState, mode: Extract<RootWatchMode, { kind: 'root' }>): Promise<WatchHandle> {
-    const watcher = chokidar.watch(mode.anchor, {
+    const references = this.referencePaths().filter(path => containedSegments(state.root.path, path) !== undefined)
+    const watcher = chokidar.watch([mode.anchor, ...references], {
       // Chokidar owns late native fs.watch errors only for persistent watchers;
       // this provider's effect explicitly closes every handle at teardown.
       persistent: true,
@@ -550,8 +604,9 @@ class SkillWatchManager {
     path: string,
   ): void {
     const target = resolve(path)
-    if (this.closing || !isRelevantWatchEvent({ ...state.root, path: mode.anchor }, event, target)) return
-    this.queueInvalidation()
+    if (this.closing || (!isRelevantWatchEvent({ ...state.root, path: mode.anchor }, event, target)
+      && !this.referencePaths().includes(target))) return
+    this.queueInvalidation(target)
     if (target === mode.anchor && event === 'unlinkDir') {
       state.unhealthy = true
       this.scheduleRewatch(state)
@@ -580,14 +635,19 @@ class SkillWatchManager {
     })()
   }
 
-  private queueInvalidation(): void {
-    if (this.closing || this.invalidationQueued) return
+  private queueInvalidation(path?: string): void {
+    if (this.closing) return
+    if (path === undefined) this.pendingPaths = undefined
+    else this.pendingPaths?.add(path)
+    if (this.invalidationQueued) return
     this.invalidationQueued = true
     queueMicrotask(() => {
       this.invalidationQueued = false
+      const paths = this.pendingPaths
+      this.pendingPaths = new Set()
       /* v8 ignore next -- Effect teardown can win this queued microtask before provider disposal emits. */
       if (this.closing) return
-      this.invalidate()
+      this.invalidate(paths === undefined ? undefined : [...paths])
     })
   }
 
@@ -720,7 +780,7 @@ function hasErrorCode(error: unknown, code: string): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === code
 }
 
-async function discoverRoot(root: SkillRoot, ctx: Context, provider: string): Promise<SkillCandidate[]> {
+async function discoverRoot(root: SkillRoot, ctx: Context, provider: string, manifest?: SkillRuntimeManifest): Promise<SkillCandidate[]> {
   const skills: SkillCandidate[] = []
   const entries = await listSkillRootEntries(root, ctx)
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
@@ -731,8 +791,21 @@ async function discoverRoot(root: SkillRoot, ctx: Context, provider: string): Pr
         ? { path: entry.path, directory: root.path }
         : undefined
     if (locator === undefined) continue
+    const runtime = manifest?.skills.get(resolve(locator.path))
+    if (manifest?.roots.has(root.path) && runtime === undefined) {
+      try { await access(locator.path) }
+      catch (error) {
+        if (isAbsentSkillPathError(error)) continue
+        throw error
+      }
+      throw new Error(`skill runtime manifest: unlisted product instruction ${locator.path}`)
+    }
     const parsed = await parseSkillFile(locator.path, ctx, undefined, root.trustedHost === true)
     if (parsed === undefined) continue
+    if (runtime !== undefined) {
+      await verifyRuntimeSkill(runtime, parsed.path, parsed.sha256)
+      if (parsed.name !== runtime.name) throw new Error(`skill runtime manifest: skill name changed ${locator.path}`)
+    }
     skills.push({
       name: parsed.name,
       description: parsed.description,
@@ -745,6 +818,7 @@ async function discoverRoot(root: SkillRoot, ctx: Context, provider: string): Pr
       resourceBase: { kind: 'directory', path: locator.directory },
       path: parsed.path,
       ...parsed.metadata !== undefined ? { metadata: parsed.metadata } : {},
+      ...runtime !== undefined ? { revision: runtime.revision } : {},
     })
   }
   return skills
@@ -836,6 +910,7 @@ async function parseSkillFile(path: string, ctx: Context, signal?: AbortSignal, 
     ...optionalMetadata(parsed.data),
     path: raw.path,
     content: parsed.body.trim(),
+    ...raw.sha256 !== undefined ? { sha256: raw.sha256 } : {},
   }
 }
 
@@ -851,7 +926,8 @@ async function readSkillText(ctx: Context, path: string, signal?: AbortSignal, t
   }
   try {
     const resolvedPath = await realpath(path)
-    return { path: resolvedPath, content: await readFile(resolvedPath, { encoding: 'utf8', signal }) }
+    const bytes = await readFile(resolvedPath, { signal })
+    return { path: resolvedPath, content: bytes.toString('utf8'), sha256: createHash('sha256').update(bytes).digest('hex') }
   } catch (error) {
     signal?.throwIfAborted()
     if (isAbsentSkillPathError(error)) return undefined

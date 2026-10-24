@@ -80,6 +80,7 @@ export class VideoSettingsController {
   private metadataSelection = false
   private readonly resourceReads = new Map<string,{controller:AbortController;promise:Promise<boolean>}>()
   private previewSequence = 0
+  private previewController: AbortController | undefined
   private inspectionSequence = 0
   private readonly drafts = new Map<string, Draft>()
   private contextSessionId: string | undefined
@@ -107,13 +108,20 @@ export class VideoSettingsController {
   /** Drop pending page reads and inspections when their settings page closes. */
   cancelReads(): void {
     this.cancelMetadataRead()
+    this.cancelPreview()
     for(const read of this.resourceReads.values())read.controller.abort()
     this.resourceReads.clear()
     this.readSequence++
     this.inspectionSequence++
-    this.state.set({ ...this.state.getSnapshot(), inspecting: false,
+    this.state.set({ ...this.state.getSnapshot(), inspecting: false, previewing: false, adjacentBusy: false,
       ...(this.state.getSnapshot().fontStatus==='loading'?{fontStatus:'unknown' as const}:{}),
       ...(this.state.getSnapshot().resourceStatus==='loading'?{resourceStatus:'unknown' as const}:{}) })
+  }
+
+  private cancelPreview(): void {
+    this.previewSequence++
+    this.previewController?.abort()
+    this.previewController = undefined
   }
 
   private cancelMetadataRead(): void {
@@ -181,10 +189,11 @@ export class VideoSettingsController {
       const previous = this.state.getSnapshot()
       if (previous.identity !== undefined && previous.identity.ownerEpoch !== result.ownerEpoch) this.invalidate()
       const replaced = result.draft !== undefined && (previous.draft?.draftId !== result.draft.draftId
-        || previous.draft?.preview?.previewId !== result.draft.preview?.previewId)
+        || previous.identity?.ownerEpoch !== result.ownerEpoch)
+      const previewChanged = previous.draft?.preview?.previewId !== result.draft?.preview?.previewId
       if (result.draft !== undefined) this.rememberDraft(result.draft)
-      this.state.set({ ...this.state.getSnapshot(), ...(replaced ? { content: defaultContent(result.draft?.target), source: undefined,
-        externalPreview: result.draft?.preview != null, previewInputVersion: undefined, adjacentPreview: undefined } : {}), identity: { ownerKey: result.ownerKey, ownerEpoch: result.ownerEpoch, defaultsRevision: result.defaultsRevision }, styles: result.styles,
+      this.state.set({ ...this.state.getSnapshot(), ...(replaced ? { content: defaultContent(result.draft?.target), source: undefined, clip: undefined } : {}),
+        ...(replaced || previewChanged ? { externalPreview: result.draft?.preview != null, previewInputVersion: undefined, adjacentPreview: undefined } : {}), identity: { ownerKey: result.ownerKey, ownerEpoch: result.ownerEpoch, defaultsRevision: result.defaultsRevision }, styles: result.styles,
         platforms: result.platforms, currentTask: defaultsOnly ? null : result.currentTask,
         ...(result.draft === undefined ? defaultsOnly && !isGlobalDefaultDraft(previous.draft) ? { draft: undefined } : {} : { draft: result.draft }), error: undefined,
         writeUncertain: this.state.getSnapshot().writeUncertain && this.uncertainDraftId !== undefined && result.draft?.draftId !== this.uncertainDraftId })
@@ -315,34 +324,36 @@ export class VideoSettingsController {
   /** @param content - sample text only; never part of a defaults write. */
   setContent(content: Content): void {
     const current = this.state.getSnapshot()
-    this.previewSequence++
+    this.cancelPreview()
     this.state.set({ ...current, content, externalPreview: false, inputVersion: current.inputVersion + 1, previewing: false, adjacentPreview: undefined, adjacentBusy: false, adjacentFailed: false })
   }
 
   /** @param source - Host-bound selected media or a catalogued sample. */
   setSource(source: Source): void {
     const current = this.state.getSnapshot()
-    this.previewSequence++
+    this.cancelPreview()
     this.state.set({ ...current, source, externalPreview: false, inputVersion: current.inputVersion + 1, previewing: false, adjacentPreview: undefined, adjacentBusy: false, adjacentFailed: false })
   }
 
   /** A preview-only selection invalidates old media without changing defaults. */
   setClip(clip: Clip | undefined): void {
     const current = this.state.getSnapshot()
-    this.previewSequence++
+    this.cancelPreview()
     this.state.set({ ...current, clip, inputVersion: current.inputVersion + 1, previewing: false, externalPreview: false })
   }
 
   /** Preview is independently sequenced even when the draft version has not changed. */
   async preview(): Promise<void> {
-    const entered = this.generation
+    const entered = this.generation, enteredSequence = this.previewSequence
     const enteredDraftId = this.state.getSnapshot().draft?.draftId
     if (this.mutation !== undefined) await this.waitForMutations()
-    if (entered !== this.generation) return
+    if (entered !== this.generation || enteredSequence !== this.previewSequence) return
     const current = this.state.getSnapshot()
-    if (current.identity === undefined || current.draft === undefined || current.busy
+    if (current.identity === undefined || current.draft === undefined || current.busy || current.previewing
       || current.draft.draftId !== enteredDraftId) return
-    const generation = this.generation, sequence = ++this.previewSequence
+    this.cancelPreview()
+    const controller = new AbortController(); this.previewController = controller
+    const generation = this.generation, sequence = this.previewSequence
     const draft = current.draft
     this.readSequence++
     this.state.set({ ...current, previewing: true, adjacentBusy: false, error: undefined })
@@ -350,7 +361,7 @@ export class VideoSettingsController {
       const result = await this.call({ action: 'preview', ownerEpoch: current.identity.ownerEpoch,
         ref: { draftId: draft.draftId, version: draft.version }, content: current.content,
         ...(current.source === undefined ? {} : { source: current.source }),
-        ...(current.clip === undefined ? {} : { clip: current.clip }) })
+        ...(current.clip === undefined ? {} : { clip: current.clip }) }, controller.signal)
       const latest = this.state.getSnapshot()
       if (generation !== this.generation || sequence !== this.previewSequence
         || latest.draft?.draftId !== draft.draftId || latest.draft.version !== draft.version
@@ -360,15 +371,17 @@ export class VideoSettingsController {
       this.state.set({ ...latest, identity: { ownerKey: result.ownerKey, ownerEpoch: result.ownerEpoch, defaultsRevision: result.defaultsRevision }, draft: result.draft, previewing: false,
         previewInputVersion: current.inputVersion, externalPreview: false, error: undefined })
       if (this.contextSessionId !== undefined) await this.bindContext(this.contextSessionId, false, true)
-      if (draft.target.kind === 'cover') await this.previewAdjacent(current, generation, sequence)
+      if (draft.target.kind === 'cover') await this.previewAdjacent(current, generation, sequence, controller.signal)
     } catch (_error: unknown) {
       if (generation === this.generation && sequence === this.previewSequence) this.fail({ code: 'RENDER_FAILED', message: '', retryable: true })
+    } finally {
+      if (this.previewController === controller) this.previewController = undefined
     }
   }
 
-  private async previewAdjacent(input: VideoSettingsView, generation: number, sequence: number): Promise<void> {
+  private async previewAdjacent(input: VideoSettingsView, generation: number, sequence: number, signal: AbortSignal): Promise<void> {
     const target = input.draft?.target, identity = input.identity
-    if (target?.kind !== 'cover' || identity === undefined) return
+    if (target?.kind !== 'cover' || identity === undefined || signal.aborted) return
     const adjacent: Target = { ...target, orientation: target.orientation === 'vertical' ? 'horizontal' : 'vertical' }
     const current = (): boolean => generation === this.generation && sequence === this.previewSequence
     this.state.set({ ...this.state.getSnapshot(), adjacentBusy: true, adjacentFailed: false })
@@ -377,14 +390,14 @@ export class VideoSettingsController {
       const known = this.drafts.get(draftKey(adjacent, defaults))
       const selected = await this.call(known === undefined
         ? { action: 'openDraft', ownerEpoch: identity.ownerEpoch, target: adjacent, ...(defaults ? { scope: 'defaults' } : {}) }
-        : { action: 'read', projection:'metadata', draftId: known.draftId })
+        : { action: 'read', projection:'metadata', draftId: known.draftId }, signal)
       if (!current()) return
       if (!selected.ok || selected.ownerEpoch !== identity.ownerEpoch || !('draft' in selected) || selected.draft === undefined) throw new Error('ADJACENT_DRAFT_UNAVAILABLE')
       const draft = selected.draft
       this.rememberDraft(draft)
       const rendered = await this.call({ action: 'preview', ownerEpoch: identity.ownerEpoch,
         ref: { draftId: draft.draftId, version: draft.version }, content: input.content,
-        ...(input.source === undefined ? {} : { source: input.source }) })
+        ...(input.source === undefined ? {} : { source: input.source }) }, signal)
       if (!current()) return
       if (!rendered.ok || rendered.action !== 'preview' || rendered.ownerEpoch !== identity.ownerEpoch) throw new Error('ADJACENT_PREVIEW_UNAVAILABLE')
       this.state.set({ ...this.state.getSnapshot(), adjacentPreview: rendered.preview, adjacentBusy: false })
@@ -523,7 +536,7 @@ export class VideoSettingsController {
     const sequence = this.readSequence
     const readController = request.action === 'read' ? new AbortController() : undefined
     if (readController) { this.readController = readController; this.metadataSelection = true }
-    this.previewSequence++
+    this.cancelPreview()
     this.inspectionSequence++
     this.state.set({ ...current, metadataRead: undefined, busy: true, previewing: false, adjacentBusy: false, error: undefined,
       planInspection: undefined, inspectionVersion: undefined, inspecting: false })

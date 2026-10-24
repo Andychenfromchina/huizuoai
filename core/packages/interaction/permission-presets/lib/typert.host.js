@@ -556,7 +556,15 @@ export const TYPERT = {
           },
           {
             "name": "SkillInvocationSource",
-            "declaration": "export interface SkillInvocationSource {\n    readonly kind: 'skill-invocation';\n    readonly name: string;\n    readonly form: 'instructions';\n}"
+            "declaration": "export interface SkillInvocationSource {\n    readonly kind: 'skill-invocation';\n    readonly name: string;\n    readonly form: 'instructions';\n    readonly snapshot?: { readonly revision: SkillRevision; readonly provider: string; readonly source: string; readonly path?: string; readonly resourceBase?: SkillResourceBase; readonly trigger: 'user' | 'tool'; };\n}"
+          },
+          {
+            "name": "SkillResourceBase",
+            "declaration": "export type SkillResourceBase = { readonly kind: 'directory'; readonly path: string; } | { readonly kind: 'url'; readonly url: string; } | { readonly kind: 'opaque'; readonly description: string; };"
+          },
+          {
+            "name": "SkillRevision",
+            "declaration": "export interface SkillRevision {\n    readonly bodySha256: string;\n    readonly referenceSetSha256: string;\n    readonly buildId: string;\n    readonly interfaceVersion: string;\n}"
           },
           {
             "name": "StreamChunk",

@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { auditBuildInputs } from './build-preflight.mjs';
 import { treeSha256 } from './gate-harness/lib/report.mjs';
+import { publicExclusionReason, publicPackageManifest, checkPublicResources, checkPublicAsar } from './public-resource-policy.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const sha = body => createHash('sha256').update(body).digest('hex');
@@ -21,6 +22,32 @@ function resourcePath(root, name) {
   if (typeof name !== 'string' || !name || isAbsolute(name) || /[\\:\0]/.test(name)
     || name.split('/').some(part => ['', '.', '..'].includes(part))) throw new Error('invalid resource path');
   return contained(root, resolve(root, name));
+}
+
+/** Read a pinned post-build file list when replaying in an artifact copy without Git metadata. */
+export function readResourceSourceFiles(root, file) {
+  root = realpathSync(root);
+  if (!lstatSync(file).isFile()) throw new Error('source manifest must be regular');
+  const manifest = json(file);
+  if (manifest?.schema !== 'huizuo-resource-source-files.v1' || !Array.isArray(manifest.files) || !manifest.files.length) {
+    throw new Error('invalid source manifest');
+  }
+  const seen = new Set();
+  return manifest.files.map(row => {
+    const source = resourcePath(root, row?.path);
+    if (seen.has(row.path)) throw new Error(`duplicate source manifest path: ${row.path}`);
+    seen.add(row.path);
+    const info = lstatSync(source);
+    if (!info.isFile()) throw new Error(`source manifest input must be regular: ${row.path}`);
+    contained(root, realpathSync(source));
+    const body = readFileSync(source);
+    if (!Number.isSafeInteger(row.bytes) || row.bytes < 0 || !/^[a-f0-9]{64}$/.test(row.sha256)
+      || !/^[0-7]{4}$/.test(row.mode) || body.length !== row.bytes || sha(body) !== row.sha256
+      || (info.mode & 0o7777).toString(8).padStart(4, '0') !== row.mode) {
+      throw new Error(`source manifest identity mismatch: ${row.path}`);
+    }
+    return row.path;
+  });
 }
 
 /** Preserve explicitly mapped nested dependencies; never flatten or follow arbitrary input links. */
@@ -102,10 +129,10 @@ export function copyNativeAddon(source, entry, target) {
   return { path: name, sha256: sha(body), bytes: body.length, producer: 'core/native/system/scripts/build.ts --host-addon-only' };
 }
 
-function copyBuiltTree(source, target) {
+function copyBuiltTree(source, target, copy = copyFile) {
   for (const item of readdirSync(source, { withFileTypes: true })) {
-    if (item.isDirectory()) copyBuiltTree(join(source, item.name), join(target, item.name));
-    else if (item.isFile()) copyFile(join(source, item.name), join(target, item.name));
+    if (item.isDirectory()) copyBuiltTree(join(source, item.name), join(target, item.name), copy);
+    else if (item.isFile()) copy(join(source, item.name), join(target, item.name));
     else if (!item.isFile()) throw new Error(`unexpected link in build output: ${join(source, item.name)}`);
   }
 }
@@ -120,7 +147,7 @@ function packageDirectory(from, name) {
 }
 
 /** Walk installed production dependencies by their real resolution, retaining nested versions and cycles. */
-function copyShellDependencies(source, target, ancestors = new Map(), receipt = []) {
+function copyShellDependencies(source, target, ancestors = new Map(), receipt = [], publicPolicy = null) {
   const manifest = json(join(source, 'package.json'));
   const required = { ...manifest.dependencies };
   for (const [name, version] of Object.entries(manifest.peerDependencies ?? {})) {
@@ -134,20 +161,41 @@ function copyShellDependencies(source, target, ancestors = new Map(), receipt = 
     mkdirSync(dirname(destination), { recursive: true });
     const ancestor = ancestors.get(dependency);
     if (ancestor) { symlinkSync(relative(dirname(destination), ancestor), destination); continue; }
+    let sourceExcluded = false;
     cpSync(dependency, destination, { recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true,
-      filter: file => !relative(dependency, file).split(sep).some(part => ['node_modules', '.git', '.dsh-build', '.DS_Store'].includes(part)) });
+      filter: file => {
+        if (relative(dependency, file).split(sep).some(part => ['node_modules', '.git', '.dsh-build', '.DS_Store'].includes(part))) return false;
+        if (publicPolicy && lstatSync(file).isFile()) {
+          const body = readFileSync(file);
+          const name = relative(repository, file);
+          const reason = publicExclusionReason(name, body);
+          if (reason) {
+            publicPolicy.exclusions.push({ path: relative(publicPolicy.root, join(destination, relative(dependency, file))),
+              source: name, reason, bytes: body.length, sha256: sha(body) });
+            sourceExcluded ||= reason === 'NON_UPSTREAM_DEVELOPMENT_TYPESCRIPT';
+            return false;
+          }
+        }
+        return true;
+      } });
+    if (sourceExcluded) {
+      const path = join(destination, 'package.json');
+      writeFileSync(path, JSON.stringify(publicPackageManifest(json(path)), null, 2) + '\n');
+      publicPolicy.manifestChanges.push(relative(publicPolicy.root, path));
+    }
     receipt.push({ name, version: json(join(dependency, 'package.json')).version,
       source: relative(repository, dependency), target: relative(repository, destination) });
-    copyShellDependencies(dependency, destination, new Map([...ancestors, [dependency, destination]]), receipt);
+    copyShellDependencies(dependency, destination, new Map([...ancestors, [dependency, destination]]), receipt, publicPolicy);
   }
   return receipt;
 }
 
-async function assemble({ output, cache }) {
+async function assemble({ output, cache, publicOutput = false, sourceFiles }) {
   if (`${process.platform}-${process.arch}` !== 'darwin-arm64') throw new Error('This pinned Resources target requires a darwin-arm64 build host');
+  const listedSources = sourceFiles === undefined ? null : readResourceSourceFiles(repository, sourceFiles);
   const preflight = auditBuildInputs(repository);
   if (!preflight.ready) throw new Error(`Resources input gate blocked: ${preflight.issues.length} unresolved inputs; run build-preflight.mjs for paths`);
-  const { readClientBuildRecord } = await import('../core/scripts/client-build-environment.ts');
+  const { readClientBuildRecord, writeClientBuildRecord } = await import('../core/scripts/client-build-environment.ts');
   const buildRecord = readClientBuildRecord(join(repository, 'core'));
   const layout = json(join(repository, 'provenance/resource-layout.json'));
   for (const row of json(join(repository, 'provenance/static-resource-inputs.json')).records) {
@@ -162,18 +210,58 @@ async function assemble({ output, cache }) {
   // restore_artifacts validates archive bytes, member paths, trees and modes before writing.
   execFileSync('python3', [join(repository, 'tools/restore_artifacts.py'), '--cache', cache, '--output', output], { stdio: 'inherit' });
   const entry = join(output, 'baishang-entry');
-  const names = [...new Set(execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: repository, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }).split('\0').filter(Boolean))];
+  const names = listedSources ?? [...new Set(execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: repository, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }).split('\0').filter(Boolean))];
+  const publicExclusions = [];
+  const publicPackages = new Set();
+  const excludePublicFile = name => {
+    if (!publicOutput) return false;
+    const body = readFileSync(join(repository, name));
+    const reason = publicExclusionReason(name, body);
+    if (!reason) return false;
+    publicExclusions.push({ path: name, reason, bytes: body.length, sha256: sha(body) });
+    if (reason === 'NON_UPSTREAM_DEVELOPMENT_TYPESCRIPT') {
+      for (let parent = dirname(name); parent !== '.'; parent = dirname(parent)) {
+        if (existsSync(join(repository, parent, 'package.json'))) { publicPackages.add(parent); break; }
+      }
+    }
+    return true;
+  };
   for (const name of names.filter(name => /^(?:core|app|profile-templates)\//.test(name))) {
     if (name.split('/').some(part => ['node_modules', '.git', 'tests', 'samples'].includes(part))
       || name.endsWith('.tsbuildinfo') || name.endsWith('.map') && !/\/lib\/client(?:\.[^/]+)?\.js\.map$/.test(name)) continue;
+    if (excludePublicFile(name)) continue;
     copyFile(join(repository, name), resourcePath(name.startsWith('profile-templates/') ? output : entry, name));
+  }
+  const publicManifestChanges = [];
+  for (const directory of [...publicPackages].sort()) {
+    const name = `${directory}/package.json`;
+    const file = resourcePath(entry, name);
+    const before = readFileSync(file);
+    const manifest = publicPackageManifest(JSON.parse(before));
+    // Source exports may be removed; an actual runtime export must never be silently redirected.
+    const checkExport = value => {
+      if (typeof value === 'string' && publicExclusions.some(row => row.path === join(directory, value))) {
+        throw new Error(`public exclusion is a runtime export: ${name}: ${value}`);
+      }
+      if (value && typeof value === 'object') Object.values(value).forEach(checkExport);
+    };
+    checkExport(manifest.exports);
+    checkExport(manifest.main);
+    const after = Buffer.from(JSON.stringify(manifest, null, 2) + '\n');
+    writeFileSync(file, after);
+    publicManifestChanges.push({ path: name, beforeSha256: sha(before), afterSha256: sha(after) });
   }
   const nativeAddon = copyNativeAddon(repository, entry, 'darwin-arm64');
   for (const name of ['core/apps/web/dist', 'core/packages/client/ui-theme/lib/styles']) {
-    copyBuiltTree(join(repository, name), resourcePath(entry, name));
+    copyBuiltTree(join(repository, name), resourcePath(entry, name), (source, target) => {
+      if (!excludePublicFile(relative(repository, source))) copyFile(source, target);
+    });
   }
-  copyFile(join(repository, 'core/.dsh-build/client-build-environment.json'), join(entry, 'core/.dsh-build/client-build-environment.json'));
-  readClientBuildRecord(join(entry, 'core'));
+  // The canonical complete-build record was checked before any copies. Public output
+  // preserves its environment and compiled bytes but omits debug maps from its digest.
+  if (publicOutput) writeClientBuildRecord(join(entry, 'core'), buildRecord.environment);
+  else copyFile(join(repository, 'core/.dsh-build/client-build-environment.json'), join(entry, 'core/.dsh-build/client-build-environment.json'));
+  const assembledClientRecord = readClientBuildRecord(join(entry, 'core'), buildRecord.environment);
   for (const row of layout.requiredExternalAssets) {
     if (!existsSync(resourcePath(entry, row.path))) throw new Error(`missing restored resource: ${row.path}`);
   }
@@ -189,10 +277,13 @@ async function assemble({ output, cache }) {
   for (const name of ['main.js', 'preload-app.cjs', 'preload-welcome.cjs', 'preload-platform-account.cjs', 'preload-mandatory.cjs', 'preload-update-dialog.cjs']) copyFile(join(desktop, 'lib', name), join(shell, 'lib', name));
   cpSync(join(desktop, 'lib/welcome'), join(shell, 'lib/welcome'), { recursive: true, errorOnExist: true, force: false });
   for (const row of layout.renderer) copyFile(join(repository, row.source), resourcePath(shell, row.target));
-  const dependencies = copyShellDependencies(desktop, shell);
+  const publicShell = publicOutput ? { root: shell, exclusions: [], manifestChanges: [] } : null;
+  const dependencies = copyShellDependencies(desktop, shell, new Map(), [], publicShell);
   const { prepareRuntimeManifests } = await import('../core/apps/desktop/scripts/prepare-runtime-manifests.ts');
   await prepareRuntimeManifests(shell);
   await asar.createPackage(shell, join(output, 'app.asar'));
+  const publicAsarContent = publicOutput ? checkPublicAsar(join(output, 'app.asar'), dependencies) : null;
+  if (publicAsarContent?.violations.length) throw new Error(`public ASAR gate blocked: ${JSON.stringify(publicAsarContent.violations)}`);
   for (const row of layout.renderer) {
     if (sha(asar.extractFile(join(output, 'app.asar'), row.target)) !== row.sha256) throw new Error('ASAR renderer verification failed');
   }
@@ -208,16 +299,25 @@ async function assemble({ output, cache }) {
   const target = { platform: 'darwin', arch: 'arm64' };
   writeDesktopRuntime(entry, layout.release, layout.sharedPackages, target, { ...layout.executionInputs, buildId, sourceRevision });
   await verifyDesktopRuntime(entry, layout.release.version, target);
+  const publicContent = publicOutput ? checkPublicResources(entry) : null;
+  if (publicContent?.violations.length) throw new Error(`public content gate blocked: ${JSON.stringify(publicContent.violations)}`);
+  // Link the assembled app's membership entry through its real dependency links.
+  // This does not start a Host or accept desktop/business behavior.
+  const membershipModuleLink = JSON.parse(execFileSync(process.execPath,
+    [join(repository, 'tools/check-membership-startup.mjs'), entry], { encoding: 'utf8', timeout: 30_000 }));
   const identity = await treeSha256(output);
   const receipt = { status: 'ASSEMBLED_RESOURCES_NOT_INSTALLED', output, buildId, identity, buildRecord, dependencies, nativeAddon,
+    membershipModuleLink, publicDistribution: publicOutput ? { exclusions: publicExclusions, manifestChanges: publicManifestChanges,
+      clientRecord: { kind: 'DERIVED_DISTRIBUTION_AFTER_DEBUG_MAP_EXCLUSION_NOT_RECOMPILED', original: buildRecord, assembled: assembledClientRecord },
+      content: publicContent, asar: { exclusions: publicShell.exclusions, manifestChanges: publicShell.manifestChanges, content: publicAsarContent } } : null,
     hostStarted: false, realModelRuns: 0, installationVerified: false, businessAcceptance: 'NOT_RUN' };
   writeFileSync(`${output}.receipt.json`, JSON.stringify(receipt, null, 2) + '\n');
   console.log(JSON.stringify(receipt, null, 2));
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { values } = parseArgs({ options: { output: { type: 'string' }, cache: { type: 'string' } } });
+  const { values } = parseArgs({ options: { output: { type: 'string' }, cache: { type: 'string' }, public: { type: 'boolean', default: false }, 'source-files': { type: 'string' } } });
   const build = join(repository, 'build');
   mkdirSync(build, { recursive: true });
-  await assemble({ output: resolve(values.output ?? join(build, `Resources-${Date.now()}`)), cache: resolve(values.cache ?? process.env.HUIZUO_ARTIFACT_CACHE ?? join(repository, 'artifacts')) });
+  await assemble({ output: resolve(values.output ?? join(build, `Resources-${Date.now()}`)), cache: resolve(values.cache ?? process.env.HUIZUO_ARTIFACT_CACHE ?? join(repository, 'artifacts')), publicOutput: values.public, sourceFiles: values['source-files'] });
 }

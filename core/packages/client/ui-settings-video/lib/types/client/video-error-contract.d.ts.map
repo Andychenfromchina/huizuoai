@@ -1,1 +1,1 @@
-{"version":3,"file":"video-error-contract.d.ts","sourceRoot":"","sources":["../../../src/client/video-error-contract.ts"],"names":[],"mappings":"AAAA,0EAA0E;AAC1E,eAAO,MAAM,eAAe,olKAgLlB,CAAA;AACV,eAAO,MAAM,kBAAkB,8wDAgDrB,CAAA"}
+{"version":3,"file":"video-error-contract.d.ts","sourceRoot":"","sources":["../../../src/client/video-error-contract.ts"],"names":[],"mappings":"AAAA,iGAAiG;AACjG,eAAO,MAAM,eAAe,+zKAwLlB,CAAA;AACV,eAAO,MAAM,kBAAkB,8wDAgDrB,CAAA"}

@@ -1,3 +1,4 @@
+import {createQuickTimePlayback} from './quicktime.js';
 import { execFile } from "node:child_process";
 import { extname } from "node:path";
 import { DeliveryResultError, revalidateDeliveryFile, openVerifiedDeliveryFile, safeDownloadName } from "./files.js";
@@ -12,6 +13,12 @@ const quickTimeVideo = (entry, path) => (
   || entry.mime === "video/quicktime" && extname(entry.name ?? path).toLowerCase() === ".mov"
 );
 const ACTION_SET = new Set(ACTIONS);
+// D7-VC (chat D, D7-1): the in-card player streams through this route with several range requests. Build 79 ran the
+// full Host access check (a full work-store read plus render-fact checks) twice per 1 MiB hashed and twice per 64 KiB
+// sent: 565 checks for one 8 MiB request, which left the card at 0:00. The full check now runs at every boundary,
+// immediately on an access-change notification, and at least once a second while hashing or streaming; the file
+// identity checks still run on every chunk.
+export const DOWNLOAD_ACCESS_RECHECK_MS = 1000;
 const MAX_BODY_BYTES = 4096;
 
 export function securityHeaders(extra = {}) {
@@ -91,6 +98,15 @@ async function readJson(req) {
     throw new DeliveryResultError("INVALID_REQUEST", "请求必须是对象");
   }
   const keys = Object.keys(value).sort();
+  if(['play','play-status'].includes(value.action)){
+    if(!['action,ownerEpoch,version,workId','action,operationId,ownerEpoch,version,workId'].includes(keys.join(','))||
+      value.operationId!==undefined&&(typeof value.operationId!=='string'||!/^[-A-Za-z0-9_]{1,128}$/.test(value.operationId))||
+      typeof value.ownerEpoch!=='string'||!value.ownerEpoch||value.ownerEpoch.length>256
+      ||typeof value.workId!=='string'||!value.workId||value.workId.length>256||/[\\/\u0000-\u001f\u007f]/u.test(value.workId)
+      ||!Number.isSafeInteger(value.version)||value.version<1||value.version>9999)
+      throw new DeliveryResultError('INVALID_REQUEST','播放请求仅允许原操作、作品、版本和当前身份');
+    return value;
+  }
   if (value.action === "refresh") {
     if (keys.length !== 3 || keys.join(",") !== "action,seq,sessionId" ||
         typeof value.sessionId !== "string" || value.sessionId.length < 1 || value.sessionId.length > 256 ||
@@ -119,7 +135,7 @@ function errorResponse(res, error, stage) {
     ok: false,
     error: {
       code: known ? error.code : "INTERNAL",
-      message: (known ? error.message : "交付文件操作失败")+(detail?'（'+detail.stage+' / '+detail.reason+'）':''),
+      message: (stage==='PLAYBACK' ? (['ACCESS_REVOKED','MEMBER_CHANGED','MEMBERSHIP_LOGIN_REQUIRED','WORK_NOT_GRANTED'].includes(error?.code)?'当前账号无权打开该视频':['VIDEO_NOT_READY','VIDEO_TARGET_AMBIGUOUS'].includes(error?.code)?'本版本成片尚未就绪，请打开完整视频卡片查看':'视频文件不可用或打开未获确认，请打开完整视频卡片查看') : known ? error.message : "交付文件操作失败")+(detail?'（'+detail.stage+' / '+detail.reason+'）':''),
       ...(detail??{})
     }
   });
@@ -145,7 +161,8 @@ export function defaultNativeActionRunner(action, path, entry, { platform = proc
   });
 }
 
-export function createActionHandler(registry, { runAction = defaultNativeActionRunner, refreshRecord, captureAuthority } = {}) {
+export function createActionHandler(registry, { runAction = defaultNativeActionRunner, refreshRecord, captureAuthority, resolvePlayback, runPlayback } = {}) {
+  const playback=createQuickTimePlayback({resolveTarget:resolvePlayback,runNative:runPlayback});
   return async (req, res) => {
     if (!guardLocal(req, res, { write: true })) return;
     if (req.method !== "POST") {
@@ -164,6 +181,12 @@ export function createActionHandler(registry, { runAction = defaultNativeActionR
       authority?.check();
       controller.signal.throwIfAborted();
       const { token, action } = request;
+      if(['play','play-status'].includes(action)){
+        if(!authority||typeof resolvePlayback!=='function')throw new DeliveryResultError('PLAYBACK_UNAVAILABLE','封面播放暂不可用',503);
+        stage='PLAYBACK';
+        const result=await playback(request,controller.signal);authority.check();
+        sendJson(res,200,{ok:true,action,result});return;
+      }
       if (action === "refresh") {
         if(!authority)throw new DeliveryResultError('AUTHORITY_REQUIRED','交付恢复需要当前会员授权',403);
         if (typeof refreshRecord !== "function") {
@@ -190,7 +213,9 @@ export function createActionHandler(registry, { runAction = defaultNativeActionR
       controller.signal.throwIfAborted();
       await runAction(action, current.realPath, current);
       stage='AUTHORITY_AFTER_NATIVE';
-      await assertDeliveryAccess(entry);
+      // Native launch has committed; the UI re-verifies tokens after metadata changes.
+      authority?.check();
+      controller.signal.throwIfAborted();
       sendJson(res, 200, { ok: true, action });
     } catch (error) {
       if (!res.destroyed) errorResponse(res, error, stage);
@@ -287,10 +312,12 @@ export function createDownloadHandler(registry) {
       };
       await assertAccess();
       const openStarted=performance.now();
-      opened = await (registry.openFile ? registry.openFile(entry,assertAccess) : openVerifiedDeliveryFile(entry,undefined,assertAccess));
+      const bounded = { accessIntervalMs: DOWNLOAD_ACCESS_RECHECK_MS, quickCheck: check };
+      opened = await (registry.openFile ? registry.openFile(entry,assertAccess,bounded) : openVerifiedDeliveryFile(entry,undefined,assertAccess,bounded));
       recordPerformance('stream.open-proof',performance.now()-openStarted);
       const current = opened.file;
-      await opened.assertCurrent();
+      const assertNow = () => (opened.assertCurrentNow ?? opened.assertCurrent)();
+      await assertNow();
       // No response validator is emitted, so If-Range cannot establish a match.
       const range = req.method === "GET" && req.headers["if-range"] === undefined
         ? singleByteRange(req.headers.range, current.size) : undefined;
@@ -304,7 +331,7 @@ export function createDownloadHandler(registry) {
       if (range === null) {
         headers["content-range"] = `bytes */${current.size}`;
         headers["content-length"] = "0";
-        await opened.assertCurrent();
+        await assertNow();
         if (stopped) return;
         res.writeHead(416, headers);
         recordPerformance('stream.response-416',performance.now()-entered);
@@ -315,16 +342,17 @@ export function createDownloadHandler(registry) {
         headers["content-range"] = `bytes ${range.start}-${range.end}/${current.size}`;
         headers["content-length"] = String(range.end - range.start + 1);
       }
-      await opened.assertCurrent();
+      await assertNow();
       res.writeHead(range ? 206 : 200, headers);
       recordPerformance(range?'stream.response-206':'stream.response-200',performance.now()-entered);
       if (req.method === "HEAD") {
-        await opened.assertCurrent();
+        await assertNow();
         if (!stopped) res.end();
         return;
       }
       const watch = () => { void opened.assertCurrent().catch(stop); };
-      stopWatching = entry.access.subscribe?.(watch);
+      // An access-change notification re-checks in full at once; the 100 ms timer is bounded like the stream loop.
+      stopWatching = entry.access.subscribe?.(() => { void assertNow().catch(stop); });
       timer = setInterval(watch, 100);
       timer.unref?.();
       let sent=0;
@@ -348,7 +376,7 @@ export function createDownloadHandler(registry) {
           });
       }
       if (!res.destroyed) {
-          await opened.assertCurrent();
+          await assertNow();
           if(sent!==(range?range.end-range.start+1:current.size))throw new DeliveryResultError('FILE_CONTENT_CHANGED','交付文件读取不完整',409);
           res.end();
       }

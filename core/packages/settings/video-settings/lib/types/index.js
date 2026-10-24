@@ -129,7 +129,7 @@ let VideoSettingsService = (() => {
         /** Existing Ark tool only: its real execution supplies the human source and call identity. */
         prepareGeneration(args, exec, control) {
             if (!exec.agent || typeof exec.callId !== 'string' || !exec.callId || !args || typeof args !== 'object'
-                || Object.keys(args).some(key => !['settingsDraft', 'selection', 'topic', 'basePromptPath', 'dialoguePath', 'rightsPath'].includes(key)))
+                || Object.keys(args).some(key => !['settingsDraft', 'selection', 'topic', 'cover', 'basePromptPath', 'dialoguePath', 'rightsPath'].includes(key)))
                 throw Error('GENERATION_TOOL_INPUT_INVALID');
             const sessionId = exec.agent.session.id;
             // One genuine tool call identifies one production intent; retries retain the same task and operation.

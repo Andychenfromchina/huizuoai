@@ -302,6 +302,22 @@ def validate_request(request):
     from render_editing import refuse_unsupported_color
     refuse_unsupported_color(request.get("editing"), request.get("runtime"))
     validate_styles(snapshot)
+    # Reject missing cover intent before allocating scratch or executing media.
+    # A selected frame proves only coordinates, never a person's identity/quality.
+    if request["mode"] == "final":
+        covers = [t for t in snapshot["targets"] if t["kind"] == "cover"]
+        if covers:
+            title = request["content"].get("title")
+            if not isinstance(title, str) or not title.strip() or title.strip() in ("视频", "新作品"):
+                raise ValueError("COVER_TITLE_REQUIRED")
+            subtitle = request["content"].get("subtitle")
+            if any(snapshot["styles"]["covers"][t["platform"]][t["orientation"]]["subtitle"]["enabled"] for t in covers):
+                if not isinstance(subtitle, str) or not subtitle.strip():
+                    raise ValueError("COVER_SUBTITLE_REQUIRED")
+            if request["source"]["kind"] == "video":
+                if "frameSeconds" not in request["source"]:
+                    raise ValueError("COVER_FRAME_REQUIRED")
+                number(request["source"]["frameSeconds"], "frameSeconds", 0, 9007199254740991)
 
 def main():
     parser = argparse.ArgumentParser(allow_abbrev=False)
@@ -336,6 +352,24 @@ def main():
         except (OSError, ValueError, TypeError):
             pass  # A missing/unwritable diagnostic must not replace the original failure.
         raise
+
+def edited_cover_seconds(request, editing):
+    """Check the inner edit's source-to-output mapping before the outer duration gate."""
+    from fractions import Fraction
+    from render_editing import cover_frame_selection
+    try:
+        clean = editing["cleanCoverFrame"]
+        selection = clean["selection"]
+        technical = editing["qc"]["technical"]
+        expected = cover_frame_selection(request["source"]["frameSeconds"], editing["segments"],
+            float(Fraction(editing["comparison"]["frameRate"])), float(Fraction(technical["frameRate"])), technical["frameCount"])
+        expected["sourceSha256"] = request["source"]["sha256"]
+        if editing["source"] != request["source"] or selection != expected or any(clean[key] != expected[key] for key in ("sourceFrame", "outputFrame")):
+            raise ValueError("COVER_FRAME_MAPPING_INVALID")
+        return expected["outputSeconds"]
+    except (KeyError, TypeError, ZeroDivisionError, OverflowError) as error:
+        raise ValueError("COVER_FRAME_MAPPING_INVALID") from error
+
 
 def render(request_path):
     request_bytes = request_path.read_bytes()
@@ -426,8 +460,19 @@ def render(request_path):
 
     content = request["content"]
     for name in ("title", "subtitle", "subtitleText"):
-        if name in content and (not isinstance(content[name], str) or len(content[name]) > 4096 or any(ord(c) < 32 and c != "\n" for c in content[name])):
+        if name in content and (not isinstance(content[name], str) or len(content[name]) > 4096 or any((ord(c) < 32 and c != "\n") or ord(c) == 127 or 0xD800 <= ord(c) <= 0xDFFF for c in content[name])):
             raise ValueError("INVALID_CONTENT: " + name)
+
+    cover_wrapper = None
+    cover_preflights = {}
+    for target in snapshot["targets"]:
+        if target["kind"] != "cover":
+            continue
+        if cover_wrapper is None:
+            cover_wrapper = runpy.run_path(str(ROOT / "video-ip-cover-packaging/scripts/render_default_covers.py"), run_name="bound_cover")
+        style = snapshot["styles"]["covers"][target["platform"]][target["orientation"]]
+        cover_preflights[(target["platform"], target["orientation"])] = cover_wrapper["preflight_configured_cover"](
+            content.get("title", ""), content.get("subtitle", ""), style, fonts, target, snapshot, request["mode"])
 
     # Check original pins before editing can replace the transcript provenance.
     for ref in content.get("transcripts", []):
@@ -467,6 +512,8 @@ def render(request_path):
     rendered_source_sha = sha(source)
     video_info = probe(source) if request["source"]["kind"] == "video" else None
     frame_seconds = request["source"].get("frameSeconds", 0)
+    if editing is not None and editing.get("cleanCoverFrame"):
+        frame_seconds = edited_cover_seconds(request, editing)
     if video_info:
         number(frame_seconds, "frameSeconds", 0, video_info[1])
         if frame_seconds >= video_info[1]:
@@ -490,9 +537,9 @@ def render(request_path):
         if target["kind"] == "cover":
             platform, orientation = target["platform"], target["orientation"]
             folder = root / ("cover-" + platform + "-" + orientation)
-            wrapper = runpy.run_path(str(ROOT / "video-ip-cover-packaging/scripts/render_default_covers.py"), run_name="bound_cover")
-            receipt = wrapper["render_configured_cover"](cover_source, content.get("title", ""), content.get("subtitle", ""),
-                       folder, snapshot["styles"]["covers"][platform][orientation], fonts, target=target, snapshot=snapshot)
+            receipt = cover_wrapper["render_configured_cover"](cover_source, content.get("title", ""), content.get("subtitle", ""),
+                       folder, snapshot["styles"]["covers"][platform][orientation], fonts, target=target, snapshot=snapshot,
+                       mode=request["mode"])
             if receipt["sourceSha256"] != sha(cover_source):
                 raise ValueError("COVER_SOURCE_CHANGED")
             # The single-cover wrapper returns relative paths; preserve target identity.
@@ -502,6 +549,8 @@ def render(request_path):
                          "role": "portrait_3_4" if orientation == "vertical" else "landscape_4_3"}
                 artifacts.append(value)
             details = receipt.get("measurements", {})
+            if details.get("text") != cover_preflights[(platform, orientation)]["text"]:
+                raise ValueError("COVER_PREFLIGHT_MISMATCH")
             boxes = []
             for role in ("title", "subtitle"):
                 bounds = [r["visibleBbox"] for r in details.get("text", []) if r["role"] == role and r.get("visibleBbox")]

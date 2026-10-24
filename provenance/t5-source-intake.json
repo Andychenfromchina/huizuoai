@@ -1885,13 +1885,34 @@
     },
     {
       "target": "core/apps/desktop-host/src/index.ts",
-      "sha256": "5e607e68a382995c778aa6536372b230259b4641ef1cbc6c5708fa4f1faed58a",
-      "bytes": 10042,
-      "reason": "Restore cumulative launch identity and control, with B84 native confirmation IPC and disposal.",
+      "bytes": 11403,
+      "sha256": "da70a1f6fa1fcfe2eb0944cc48628a426794df69664923d9f2df447bd0dc3b65",
+      "reason": "R68 UR06 desktop admission and trusted original-child wake foundation; original session/job/saved-step implementation remains pending.",
       "origin": {
-        "kind": "t7-cumulative-source-repair",
-        "selection": "provenance/t7-cumulative-repairs.json",
+        "kind": "t5-r68-source-integration",
+        "record": "provenance/r68-source-integration.json",
         "originalSourceSha256": "ffeca3915ad54441bb2f6c8f6010b75cdf36770be5fa4ac9b2ec8fd84124d698"
+      },
+      "previousRevision": {
+        "sha256": "5e607e68a382995c778aa6536372b230259b4641ef1cbc6c5708fa4f1faed58a",
+        "bytes": 10042,
+        "reason": "Restore cumulative launch identity and control, with B84 native confirmation IPC and disposal.",
+        "origin": {
+          "kind": "t7-cumulative-source-repair",
+          "selection": "provenance/t7-cumulative-repairs.json",
+          "originalSourceSha256": "ffeca3915ad54441bb2f6c8f6010b75cdf36770be5fa4ac9b2ec8fd84124d698"
+        }
+      },
+      "previousIntakeRevision": {
+        "target": "core/apps/desktop-host/src/index.ts",
+        "sha256": "5e607e68a382995c778aa6536372b230259b4641ef1cbc6c5708fa4f1faed58a",
+        "bytes": 10042,
+        "reason": "Restore cumulative launch identity and control, with B84 native confirmation IPC and disposal.",
+        "origin": {
+          "kind": "t7-cumulative-source-repair",
+          "selection": "provenance/t7-cumulative-repairs.json",
+          "originalSourceSha256": "ffeca3915ad54441bb2f6c8f6010b75cdf36770be5fa4ac9b2ec8fd84124d698"
+        }
       }
     },
     {
@@ -1936,6 +1957,48 @@
         "kind": "t7-b84-cumulative-source",
         "selection": "provenance/client-source-closure.json",
         "originalSourceSha256": "c31f4a8ef789d1b588bf57d9901c2301721ffc3b1bb7be8f0fc5ff7885b2a7db"
+      }
+    },
+    {
+      "target": "core/apps/desktop/src/host-process.ts",
+      "bytes": 28391,
+      "sha256": "a387db3c9efeba8208f16e0f26fc50bb5112260150758e780509f023e35b2f2b",
+      "reason": "R68 UR06 desktop admission and trusted original-child wake foundation; original session/job/saved-step implementation remains pending.",
+      "origin": {
+        "kind": "t5-r68-source-integration",
+        "record": "provenance/r68-source-integration.json",
+        "originalSourceSha256": "0fe8feee24edd35f4d8ef7775d7a3f001e12e43fff802359cdc3fdbc9c6fc8da"
+      },
+      "previousRevision": {
+        "bytes": 27056,
+        "sha256": "0fe8feee24edd35f4d8ef7775d7a3f001e12e43fff802359cdc3fdbc9c6fc8da",
+        "origin": {
+          "kind": "t7-verified-t5-source-input",
+          "delivery": "T5-source-build-closure-20261020T113505Z",
+          "path": "desktop/src/host-process.ts",
+          "acceptance": "COMPONENT_ONLY_NOT_FULL_BUILD"
+        }
+      }
+    },
+    {
+      "target": "core/apps/desktop/src/main.ts",
+      "bytes": 63340,
+      "sha256": "87926190d229d165f27fc98d1c3c4e13ab21f9d028417c07002c0cbe4923bd31",
+      "reason": "R68 UR06 desktop admission and trusted original-child wake foundation; original session/job/saved-step implementation remains pending.",
+      "origin": {
+        "kind": "t5-r68-source-integration",
+        "record": "provenance/r68-source-integration.json",
+        "originalSourceSha256": "6de603cc4d9316c8510abb8ba26191a024cba20342d8083a7f583e2ed22a0f36"
+      },
+      "previousRevision": {
+        "bytes": 62994,
+        "sha256": "6de603cc4d9316c8510abb8ba26191a024cba20342d8083a7f583e2ed22a0f36",
+        "origin": {
+          "kind": "t7-verified-t5-source-input",
+          "delivery": "T5-source-build-closure-20261020T113505Z",
+          "path": "desktop/src/main.ts",
+          "acceptance": "COMPONENT_ONLY_NOT_FULL_BUILD"
+        }
       }
     }
   ],

@@ -1,3 +1,5 @@
+import {selectPlaybackArtifact} from './quicktime.js';
+import {inheritedCoverVideo} from './cover-revision.js';
 import {validateGenerationStatus} from './generation-status.js';
 import { publicationAccess, verifyPublicationFiles, validateArtifactPublication } from './artifact-publication.js';
 import { createHash, randomUUID } from 'node:crypto';
@@ -7,6 +9,7 @@ import { createHostRuns } from '../../../guard/lib/host-runs.js';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { VideoWorkStore, VideoWorksError, canonical, digest, fail, object, HASH, validateSelectionPlan, validatePreparationBinding } from './work-store.js';
 import { createDeliveryPathPolicy, createDeliveryFileAccess, canonicalDeliveryPath, deliveryLocator, deliveryArtifactPath, assertDeliveryPath, deliveryFileIdentity, deliveryFileIdentityMatches, openVerifiedDeliveryFile } from './files.js';
+import { isGenerationWork, preparationPlanCurrent, readWorkPlan, saveWorkPlan, sanitizePlanInspection, workPlanSnapshotRef } from './work-plan.js';
 import { deliveryProjectionRecordFromEvent, validDeliveryProjectionRecord, normalizeDeliveryProjectionText } from './projection.js';
 import { harvestGenerationResult, harvestPublicationResults, readPublicationPreview, snapshotGenerationArtifacts } from './work-tool-binding.js';
 import { isSingleFinalArtifact, validArtifactGraph } from './production-record.js';
@@ -299,9 +302,12 @@ function postprocessFailed(version) {
 function displayedWorkState(version) {
   return postprocessFailed(version)?version.postprocessRecovery?.state==='RUNNING'?'POSTPROCESS_RECOVERY_UNKNOWN':'POSTPROCESS_FAILED':version.status;
 }
-function summary(work, available) {
+function summary(work, available, selected) {
   const latest = work.versions.at(-1), good = work.versions.findLast(v => v.status === 'COMPLETED');
-  return { workId: work.workId, displayId: work.displayId, title: work.title, createdAt: work.createdAt,updatedAt:work.updatedAt??null,
+  const titleVersion=selected??good;
+  const title=titleVersion?.status==='COMPLETED'&&titleVersion.identities?.workActionRequest?.coverRevision
+    &&text(titleVersion.snapshot?.content?.title,10000)?titleVersion.snapshot.content.title:work.title;
+  return { workId: work.workId, displayId: work.displayId, title, createdAt: work.createdAt,updatedAt:work.updatedAt??null,
     localDate: work.localDate, timezoneOffsetMinutes: work.timezoneOffsetMinutes,
     sourceSessionId: work.task.sessionId, sourceSessionAvailable: available,
     currentVersion: latest.versionKnown===false?null:latest.version, availableVersion: good?.versionKnown===false?null:good?.version ?? null, status: displayedWorkState(latest),
@@ -331,7 +337,7 @@ function publicMetadata(value, recordMode=false) {
 function detail(work, version, available) {
   const selected = version === undefined ? work.versions.at(-1) : work.versions.find(v => v.version === version);
   if (!selected) fail('VERSION_NOT_FOUND', 404);
-  const artifacts=(selected.artifacts.length?selected.artifacts:work.legacy?selected.record?.files??[]:[]).map(file=>({
+  const artifacts=deliveryArtifacts(work,selected).map(file=>({
     relativePath:file.path,kind:file.kind,sha256:file.sha256,bytes:Number.isSafeInteger(file.size)?file.size:null,
     role:['video','master','subtitle','transcript','audio','receipt'].includes(file.kind)?file.kind:file.kind==='image'||file.kind==='cover'?'cover':'other'}));
   const master=artifacts.find(file=>file.role==='master')??null,transcripts=artifacts.filter(file=>['transcript','subtitle'].includes(file.role));
@@ -343,7 +349,7 @@ function detail(work, version, available) {
     category:DIAGNOSTIC_CATEGORIES.includes(d.category)?d.category:d.kind==='environment'?'environment':
       ['failed','submission_unknown'].includes(d.kind)?'execution':'unknown',code:d.code,message:null,...(mediaFailureDetails(d.code,d.details)?{details:mediaFailureDetails(d.code,d.details)}:{})}));
   const {workActionRequest:_privateRequest,workOperations:_untrustedOperations,inputUploadBindings:_privateUploads,inputAuthorityDependencies:_privateDependencies,...identities}=selected.identities??{};
-  return { ...summary(work, available), selectedVersion: selected.versionKnown===false?null:selected.version, snapshot: publicMetadata(selected.snapshot ?? null),
+  return { ...summary(work, available, selected), selectedVersion: selected.versionKnown===false?null:selected.version, snapshot: publicMetadata(selected.snapshot ?? null),
     outcome:workOutcome(work,selected),
     identities: {...publicMetadata(identities),workOperations:workOperations(work)},
     readiness:{state:'unknown',checks:null,reason:'NO_VERIFIED_READINESS'},
@@ -365,7 +371,7 @@ function validateActionRequest(request,withOwnerEpoch=true) {
   if(request.action==='readPublication')required.push('platform','account');
   if(request.action==='reviseSubtitle')required.push('operationId','replacements');
   if(request.action==='repair')required.push('operationId');
-  shape(request,required,request.action==='repair'?['draftRefs','targets','outputDirectory']:request.action==='reviseSubtitle'?['outputDirectory']:[]);
+  shape(request,required,request.action==='repair'?['draftRefs','targets','outputDirectory','coverRevision']:request.action==='reviseSubtitle'?['outputDirectory']:[]);
   if(request.outputDirectory!==undefined) {
     try {if(!isAbsolute(canonicalDeliveryPath(request.outputDirectory)))fail('INVALID_REQUEST',400);} catch {fail('INVALID_REQUEST',400);}
   }
@@ -382,6 +388,20 @@ function validateActionRequest(request,withOwnerEpoch=true) {
     }
   }
   if(request.action==='repair') {
+    if(request.coverRevision!==undefined){
+      shape(request.coverRevision,[],['title','subtitle','frameSeconds']);
+      if(request.draftRefs?.length||request.targets?.some(t=>t.kind!=='cover'))fail('INVALID_REQUEST',400);
+      for(const key of ['title','subtitle']) {
+        const value=request.coverRevision[key];
+        if(value!==undefined&&(typeof value!=='string'||!value.trim()||[...value].length>4096||/[\u0000-\u0009\u000b-\u001f\u007f\ud800-\udfff]/u.test(value)))
+          throw Object.assign(new VideoWorksError('INVALID_REQUEST',400),{field:'request.coverRevision.'+key,expected:'非空文本，最多4096个Unicode字符，只允许LF换行',
+            received_type:value===null?'null':Array.isArray(value)?'array':typeof value==='number'?Number.isInteger(value)?'integer':'number':typeof value});
+      }
+      const seconds=request.coverRevision.frameSeconds;
+      if(seconds!==undefined&&(!Number.isFinite(seconds)||seconds<0))
+        throw Object.assign(new VideoWorksError('INVALID_REQUEST',400),{field:'request.coverRevision.frameSeconds',expected:'大于或等于 0 的有限秒数',
+          received_type:seconds===null?'null':Array.isArray(seconds)?'array':typeof seconds==='number'?Number.isInteger(seconds)?'integer':'number':typeof seconds});
+    }
     if(request.draftRefs!==undefined) {
       if(!Array.isArray(request.draftRefs)||request.draftRefs.length>20)fail('INVALID_REQUEST',400);
       for(const ref of request.draftRefs) {shape(ref,['draftId','version']);if(!text(ref.draftId)||!Number.isSafeInteger(ref.version)||ref.version<1)fail('INVALID_REQUEST',400);}
@@ -425,11 +445,16 @@ function failedPreparation(version) {
 function executionWorkspace(work, version) {
   return version?.identities?.executionCwd ?? work.cwd;
 }
+function deliveryArtifacts(work,version){
+  const own=version.artifacts.length?version.artifacts:work.legacy?version.record?.files??[]:[];
+  const inherited=version.status==='COMPLETED'?inheritedCoverVideo(work,version):null;
+  return inherited?[...own,inherited.artifact]:own;
+}
 function privateBound(work,selected) {
   return structuredClone({task:work.task,cwd:executionWorkspace(work,selected),
     reservation:{workId:work.workId,displayId:work.displayId,version:selected.version,reservationId:selected.reservationId,
       operationId:selected.operationId,replayed:true,status:selected.status,...(failedPreparation(selected)?{preparationRetryable:true}:{}),...(selected.receipt?{receipt:selected.receipt}:{})},
-    status:selected.status,artifacts:selected.artifacts,requestDigest:selected.requestDigest,identities:selected.identities??{},
+    status:selected.status,artifacts:deliveryArtifacts(work,selected).map(file=>({...file,path:resolve(work.cwd,file.path)})),requestDigest:selected.requestDigest,identities:selected.identities??{},
     snapshot:selected.snapshot??null,receipt:selected.receipt??null,record:selected.record??null,postprocessRecovery:selected.postprocessRecovery??null,
     executionBinding:selected.executionBinding??null,preparation:selected.preparation??null,preparationBinding:selected.preparationBinding??null});
 }
@@ -445,7 +470,7 @@ const tokenless = record => {
 };
 
 /** Host service; explicit bindings make the same implementation testable without an App. */
-export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegistration, sessionInstance, readRecoverySession, captureGenerationDelivery, onGenerationDelivered, getGenerationService, getGenerationServiceRegistration, registry, workspaceRoot, publishReceiptRoot, pathPolicy = createDeliveryPathPolicy({workspaceRoot}), now = Date.now } = {}) {
+export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegistration, sessionInstance, readRecoverySession, captureGenerationDelivery, onGenerationDelivered, getGenerationService, getGenerationServiceRegistration, getPostprocessService, registry, workspaceRoot, publishReceiptRoot, pathPolicy = createDeliveryPathPolicy({workspaceRoot}), now = Date.now } = {}) {
   const {resolveDeliveryFile, sha256File} = createDeliveryFileAccess(pathPolicy);
   const generationFiles = createDeliveryFileAccess(pathPolicy,true);
   if (typeof getBindings !== 'function') throw new TypeError('videoWorks requires getBindings');
@@ -733,23 +758,41 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     if(!historyScope||historyScope.ownerKey!==auth.ownerKey||historyScope.ownerEpoch!==auth.ownerEpoch||
       historyScope.bindings!==auth.bindings||historyScope.source!==sourceIdentity||historyScope.registration!==registration)
       historyScope={ownerKey:auth.ownerKey,ownerEpoch:auth.ownerEpoch,bindings:auth.bindings,source:sourceIdentity,registration};
-    const scope=historyScope,started=performance.now(),sessions = await source.listSessions(auth.signal);
+    const scope=historyScope,started=performance.now(),batchVersions=typeof source.observeSessionVersions==='function';
+    const sessions=batchVersions?await source.observeSessionVersions(historyProjection.versions(scope),auth.signal):await source.listSessions(auth.signal);
     recordPerformance('history.list',performance.now()-started);recordPerformance('history.sessions',0,sessions.length);
     const check=()=>{auth.check();if(historyScope!==scope||serviceIdentity(query())!==sourceIdentity||sessionQueryRegistration?.()!==registration)fail('SOURCE_CHANGED');};
-    auth.check();
+    check();
     historyProjection.retain(new Set(sessions.map(item=>item.header??item.session??item).filter(header=>sameOwner(header.accountOwner,auth.captured.accountOwner)).map(header=>header.id)),scope);
     const sourcePins = [];
     const coldLimit=bounded&&!scope.fullHistory?(scope.opened?4:0):Infinity;scope.opened=true;
-    let cold=0,total=0,indexed=0;
-    for (const item of sessions) {
+    // Consume every fresh batch hit before an awaited read invalidates the batch.
+    // New sessions then get the bounded read budget ahead of repeatedly changed ones.
+    const rank=item=>{const id=(item.header??item.session??item).id;
+      return !historyProjection.has(id,scope)?1:batchVersions&&item.unchanged?0:2;};
+    const ordered=sessions.slice().sort((a,b)=>rank(a)-rank(b));
+    let cold=0,total=0,indexed=0,coldStarted,batchFresh=batchVersions;
+    for (const item of ordered) {
       const header = item.header ?? item.session ?? item;
       if (!sameOwner(header.accountOwner, auth.captured.accountOwner)) continue;
       total++;available.add(header.id);
-      if(!historyProjection.has(header.id,scope)){
+      const retained=historyProjection.has(header.id,scope);
+      // Existing projections still need fresh revision checks. Their metadata
+      // cost must not starve cold sessions, nor make completed rows disappear.
+      if(bounded&&!scope.fullHistory&&!retained&&cold>0&&performance.now()-coldStarted>=1500){recordPerformance('history.budget-yield');continue;}
+      if(!retained){
         if(cold>=coldLimit)continue;
+        coldStarted??=performance.now();
         cold++;
       }
-      const loaded = await historyProjection.read(source,header.id,{scope,signal:auth.signal,check,sessionInstance});
+      const control={scope,signal:auth.signal,check,sessionInstance};
+      let loaded=batchFresh?historyProjection.readCached(header.id,{...control,sourceVersion:item}):undefined;
+      if(!loaded){
+        // An awaited source can change every later batch entry. From here on use
+        // the existing fresh per-source observation, never the earlier batch token.
+        batchFresh=false;
+        loaded=await historyProjection.read(source,header.id,control);
+      }
       check();
       if(historyProjection.capacityExceeded(scope))scope.fullHistory=true;
       if (loaded.header.id !== header.id || loaded.header.cwd !== header.cwd ||
@@ -787,7 +830,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
         work.versions.sort((a,b) => a.version-b.version);
       }
     }
-    auth.check();
+    check();
     return { state, works, available, history:{state:indexed===total?'complete':scope.fullHistory?'limited':'indexing',indexedSessions:indexed,totalSessions:total}, revision: digest([state.revision, sourcePins.sort((a,b) => a[0].localeCompare(b[0]))]) };
   }
   function reservation(work, version, replayed) {
@@ -1259,9 +1302,18 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
           selected.styles.editing.selection=structuredClone(selected.editing.selection);
         }
         const expectedContent={...selected.content,transcripts:attempt.result.content.transcriptRefs,wav:attempt.result.content.wav};
+        // Bind first-final text changes to the already validated original selection.
+        // Context-only suggestions never become replacements, and the frozen plan
+        // itself must match so missing/changed corrections cannot silently render.
+        const dialoguePlan=preparation.selectionPlan?.dialogue?preparation.selectionPlan:null;
+        const replacements=(dialoguePlan?.dialogue.corrections??[])
+          .filter(change=>change.evidence.kind!=='CONTEXT_ONLY'&&change.text!==change.originalText)
+          .map(change=>({wordIndex:change.wordIndex,text:change.text}));
+        const subtitleRevision=replacements.length?{originalMaster:{path:selected.source.path,sha256:selected.source.sha256},
+          baseTranscriptRefs:expectedContent.transcripts,replacements}:null;
         for(const [key,value] of Object.entries({source:selected.source,styles:selected.styles,fonts:selected.fonts,ingest:selected.ingest??null,composition:selected.composition??null,
           editing:selected.editing??null,content:expectedContent,rendererIdentity:saved.rendererIdentity,runtime:saved.runtime,
-          targets:saved.request.targets,draftRefs:saved.request.draftRefs??[],outputDirectory:saved.request.outputDirectory??null,redoOfVersion:saved.request.redoOfVersion??null,subtitleRevision:null}))
+          targets:saved.request.targets,draftRefs:saved.request.draftRefs??[],outputDirectory:saved.request.outputDirectory??null,redoOfVersion:saved.request.redoOfVersion??null,subtitleRevision,dialoguePlan}))
           if(digest(snapshot[key]??null)!==digest(value))fail('ASR_SELECTION_CHANGED');
       } else {
         const base=taskWork?.versions.find(v=>v.version===input.baseVersion),workAction=body.identities?.workActionRequest;
@@ -1314,6 +1366,10 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
         startedAt: new Date(now()).toISOString(), completedAt: null, artifacts: [], publishing: [], diagnostics: [],
         ...(input.baseVersion === undefined ? {} : { baseVersion: input.baseVersion }),
         ...(body.identities ? { identities: body.identities } : {}), ...(body.snapshot ? { snapshot: body.snapshot } : {}) };
+      if(version.identities?.workActionRequest?.coverRevision!==undefined){
+        validateActionRequest(version.identities.workActionRequest,false);
+        inheritedCoverVideo(work,version,{pending:true});
+      }
       work.versions.push(version);
       work.updatedAt=version.startedAt;
       state.operations[opKey] = { workId: work.workId, version: version.version, digest: inputDigest };
@@ -1456,7 +1512,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       const before=await handle.stat({bigint:true});fact(before.isFile()&&before.nlink===1n);
       if(readJson)fact(before.size<=32*1024*1024);
       const hash=createHash('sha256'),chunks=[];let collected=0;
-      for await(const chunk of handle.createReadStream({autoClose:false})){
+      for await(const chunk of handle.createReadStream({autoClose:false,highWaterMark:1024*1024})){
         auth.check();
         hash.update(chunk);
         if(readJson){collected+=chunk.length;fact(collected<=32*1024*1024);chunks.push(chunk);}
@@ -1663,7 +1719,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     }
     throw error;
   }
-  async function verifyArtifact(work,item,auth,version,cwd,receipt,managed,keepIdentity=false) {
+  async function verifyArtifact(work,item,auth,version,cwd,receipt,managed,keepIdentity=false,reuseProof=false) {
     const path = receipt ? deliveryArtifactPath(cwd, receipt.output_root, item.path) : item.path;
     managed?.assertFiles([{path,sha256:item.sha256}]);
     const reader = version.kind === 'generate' ? generationFiles : {resolveDeliveryFile,sha256File};
@@ -1671,10 +1727,13 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     auth.check();
     if(version.artifactPublication)(auth.publications?.get((receipt??version.receipt).output_root)??publicationAccess(version.artifactPublication,work,version,auth.ownerKey,receipt??version.receipt)).assertFile(file.realPath,item.sha256);
     let sha256;
-    try {sha256=await reader.sha256File(file.realPath);}catch(error){rethrowFileError(error,file.realPath);}
+    const proof=reuseProof&&playbackProofs.get(file.realPath);
+    try {sha256=proof&&proof.sha256===item.sha256&&deliveryFileIdentityMatches(proof.identity,file.identity)
+      ?proof.sha256:await reader.sha256File(file.realPath);}catch(error){rethrowFileError(error,file.realPath);}
     auth.check();
     if (sha256 !== item.sha256) fail('ARTIFACT_CHANGED');
     if(item.bytes!==undefined&&item.bytes!==file.size)fail('ARTIFACT_CHANGED');
+    if(reuseProof){if(playbackProofs.size>=128)playbackProofs.delete(playbackProofs.keys().next().value);playbackProofs.set(file.realPath,{sha256,identity:file.identity});}
     return { path: file.relativePath, kind: file.kind, label: file.label, sha256, size: file.size, mime: file.mime, ...((keepIdentity||version.artifactPublication)?{identity:file.identity}:{}) };
   }
   async function verifiedArtifacts(work, payload, auth, version, {finished=true}={}) {
@@ -1690,6 +1749,22 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     await managed?.assertCurrent();
     checkRun?.();
     return files;
+  }
+  // D7-VC (chat D, D7-2): model options, catalog choices and readiness for the card's plan editor. A failure is shown,
+  // never treated as ready; member/grant changes still throw.
+  async function planInspection(work,plan,auth,signal) {
+    if(plan===null)return null;
+    if(typeof auth.bindings.inspectPlan!=='function')return {state:'unavailable',reason:'PLAN_INSPECTION_UNAVAILABLE'};
+    try {
+      const inspected=await auth.bindings.inspectPlan(json(plan),{captured:auth.captured,sessionId:work.task.sessionId,draftId:null,signal});
+      auth.check();
+      const view=sanitizePlanInspection(inspected);
+      return view?{state:'known',reason:null,...view}:{state:'unavailable',reason:'PLAN_INSPECTION_INVALID'};
+    } catch(error) {
+      auth.check();
+      if(error?.status===403||['MEMBER_CHANGED','MEMBERSHIP_LOGIN_REQUIRED','WORK_NOT_GRANTED'].includes(error?.code))throw error;
+      return {state:'unavailable',reason:code(error?.code)?error.code:'PLAN_INSPECTION_UNAVAILABLE'};
+    }
   }
   async function readiness(work,selected,auth,access,available) {
     const unavailable={state:'unavailable',checks:null,reason:'SOURCE_SESSION_UNAVAILABLE'};
@@ -2076,6 +2151,219 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     }
   }
 
+  const playbackProofs=new Map();
+  // D7-VC (chat D, D7-2): chat C's task snapshot reads one work's card plan here (SNAPSHOT-CONTRACT §1
+  // generationPlan, source 'video-card'). Read-only; the caller is the generating session, checked like any work read.
+  async function workPlanSnapshot(workId, caller, signal) {
+    const auth=capture(caller,signal);
+    if(!text(workId))fail('INVALID_REQUEST',400);
+    const state=await auth.store.read(auth.ownerKey,auth.check),work=state.works[workId];
+    if(!work)fail('WORK_NOT_FOUND',404);
+    if(work.legacy)fail('PLAN_NOT_APPLICABLE',409);
+    authorize(work,auth);
+    const ref=workPlanSnapshotRef(work);
+    auth.check();
+    return ref;
+  }
+  // D8 (chat D, owner decision 19 Oct "editing before payment"): before chat C submits a prepared generate version
+  // (ark_generation_execute, the paid step), it asks whether the card plan was saved after that preparation started.
+  // If so: WORK_PLAN_CHANGED (with workId/version), nothing is submitted or charged, and the work is prepared again from
+  // the card plan. Read-only.
+  // Target {durableJobId, taskId?, version?}: the prepare receipt carries durable_job_id, task_id and version ('V1'),
+  // not a work id. The version is found by its durable job binding, or else by the caller's own task and version
+  // (review fix: a binding written late must not fail open). Only when neither finds a version is the answer
+  // {matched:false}: no work version exists, so no card can have edited a plan for it. (workId, versionNumber) also works.
+  // Generation scope, like getBoundExecution (review fix: a non-generation capture refused legitimate generations).
+  async function assertPreparationPlanCurrent(target, versionNumber, caller, signal) {
+    const byJob=object(target);
+    if(byJob){signal=caller;caller=versionNumber;}
+    const auth=capture(caller,signal,true);
+    const jobId=/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
+    const taskVersion=byJob&&target.version!==undefined?(typeof target.version==='string'&&/^V[1-9][0-9]{0,8}$/.test(target.version)?Number(target.version.slice(1))
+      :Number.isSafeInteger(target.version)&&target.version>0?target.version:NaN):undefined;
+    if(byJob?(Object.keys(target).some(k=>!['durableJobId','taskId','version'].includes(k))||typeof target.durableJobId!=='string'||!jobId.test(target.durableJobId)
+        ||(target.taskId===undefined)!==(target.version===undefined)||(target.taskId!==undefined&&(!text(target.taskId)||!Number.isSafeInteger(taskVersion)||!caller)))
+      :(!text(target)||!Number.isSafeInteger(versionNumber)||versionNumber<1))fail('INVALID_REQUEST',400);
+    const state=await auth.store.read(auth.ownerKey,auth.check);
+    let work,version;
+    if(byJob) {
+      for(const item of Object.values(state.works)) {
+        const found=item.legacy?null:item.versions.find(v=>v.kind==='generate'&&
+          [v.preparationBinding?.durableJobId,v.durableGeneration?.durableJobId,legacyDurableJobId(v)].includes(target.durableJobId));
+        if(found){work=item;version=found;break;}
+      }
+      if(!work&&target.taskId!==undefined) {
+        work=Object.values(state.works).find(item=>!item.legacy&&item.task?.sessionId===caller.sessionId&&item.task?.taskId===target.taskId);
+        version=work?.versions.find(v=>v.version===taskVersion);
+        if(!version)work=undefined;
+      }
+      if(!work){auth.check();return {durableJobId:target.durableJobId,matched:false,current:true};}
+    } else {
+      work=state.works[target];
+      if(!work)fail('WORK_NOT_FOUND',404);
+      if(work.legacy)fail('PLAN_NOT_APPLICABLE',409);
+      version=work.versions.find(item=>item.version===versionNumber);
+    }
+    authorize(work,auth);
+    if(!version)fail('VERSION_NOT_FOUND',404);
+    if(version.kind!=='generate')fail('PLAN_NOT_APPLICABLE',409);
+    const current=preparationPlanCurrent(work,version);
+    auth.check();
+    // The error names the work, so a new request can prepare again from that work's card plan (workPlanSnapshot).
+    if(!current)throw Object.assign(new VideoWorksError('WORK_PLAN_CHANGED',409),{workId:work.workId,version:version.version});
+    return {workId:work.workId,version:version.version,matched:true,current:true,cardRevision:work.plan?.revision??0};
+  }
+  // Review fix (D-8): the card says "V{n} will not be submitted" only while a pre-submit check is registered. Chat C (and
+  // T5, after the paid-confirmation click) register theirs; without one the card says the edit applies to later
+  // preparations only. Returns the unregister function.
+  const preSubmitChecks=new Set();
+  function registerPreSubmitPlanCheck(name) {
+    if(!text(name,64))fail('INVALID_REQUEST',400);
+    const token={name};preSubmitChecks.add(token);
+    return () => { preSubmitChecks.delete(token); };
+  }
+  const guardedPending=value=>value?.pending?{...value,pending:{...value.pending,guarded:preSubmitChecks.size>0}}:value;
+  // The ordinary library can locate a known original session without a model turn.
+  // Inspection never calls the renderer, publishes a manifest or clears old claims.
+  async function originalRecovery(request, auth, result) {
+    const write=['recoverOriginalRecovery','retryPostprocess'].includes(request.action),postprocess=request.action==='retryPostprocess',list=request.action==='listOriginalRecovery';
+    shape(request,['action','ownerEpoch','sessionId',...(!list?['taskId','operationId']:[]),...(write?['expectedObservation']:[]),...(postprocess?['workId','version','durableJobId']:[])]);
+    if(!text(request.sessionId)||!list&&(!text(request.taskId)||!text(request.operationId))||write&&!HASH.test(request.expectedObservation??''))fail('INVALID_REQUEST',400);
+    if(auth.caller)fail('UI_ONLY',403);
+    const reader=query(),readerKey=serviceIdentity(reader),registration=sessionQueryRegistration?.();
+    if(typeof reader.observeSession!=='function')fail('SOURCE_STATE_UNAVAILABLE');
+    const check=()=>{auth.check();if(serviceIdentity(query())!==readerKey||sessionQueryRegistration?.()!==registration)fail('SOURCE_CHANGED');};
+    const observation=await reader.observeSession(request.sessionId,{signal:auth.signal,projectionMode:'none'});
+    let header;
+    try {check();header=structuredClone(observation.header);if(header?.id!==request.sessionId||!sameOwner(header.accountOwner,auth.captured.accountOwner)||!isAbsolute(header.cwd??''))fail('SESSION_NOT_OWNED',403);}
+    finally {observation?.[Symbol.dispose]?.();}
+    if(typeof auth.bindings.readSourceConversation!=='function')fail('SOURCE_STATE_UNAVAILABLE');
+    const source=await auth.bindings.readSourceConversation({sessionId:header.id,cwd:header.cwd},auth.captured,auth.signal);check();
+    if(!['available','archived','missing','unknown','forbidden','unbound'].includes(source?.status))fail('SOURCE_STATE_UNAVAILABLE');
+    if(source.status==='available'&&(source.sessionId!==header.id||source.workspace?.path!==header.cwd))fail('SOURCE_BINDING_MISMATCH');
+    const state=await auth.store.read(auth.ownerKey,check),records=Object.values(state.preparations??{}).filter(r=>r.task.sessionId===header.id);
+    const works=Object.values(state.works).filter(w=>w.task.sessionId===header.id&&!w.legacy);
+    const publicSource={status:source.status,reason:source.reason??null};
+    if(list)return result(request.action,{sessionId:header.id,source:publicSource,items:records.filter(r=>!r.migratedTo).map(r=>({task:json(r.task),operationId:r.operationId,
+      sourceSha256:r.selection.request.source?.sha256??null,status:r.attempts.at(-1).status,attemptId:r.currentAttemptId,
+      workId:works.find(w=>sameTask(w.task,r.task))?.workId??null,canRecover:false})),
+      works:works.map(w=>({workId:w.workId,displayId:w.displayId,task:json(w.task),versions:w.versions.map(v=>({version:v.version,status:v.status,operationId:v.operationId}))})),
+      reason:records.length?null:'ORIGINAL_PREPARATION_UNAVAILABLE'});
+    const original=state.preparations?.[digest(request.operationId)];
+    if(!original||original.task.sessionId!==header.id||original.task.taskId!==request.taskId||original.cwd!==header.cwd)fail('ORIGINAL_TASK_BINDING_MISMATCH');
+    let record=original;const seen=new Set();
+    while(record.migratedTo){if(seen.has(record.operationId))fail('ASR_PREPARATION_CONFLICT');seen.add(record.operationId);const next=state.preparations[digest(record.migratedTo)];
+      if(!next||next.migrationFrom?.operationId!==record.operationId||!sameTask(next.task,record.task))fail('ASR_PREPARATION_CONFLICT');record=next;}
+    const related=works.filter(w=>sameTask(w.task,record.task));if(related.length>1)fail('ORIGINAL_TASK_BINDING_MISMATCH');
+    const work=related[0],claimRecord=records.find(r=>sameTask(r.task,record.task)&&r.originalCardRecovery),claim=claimRecord?.originalCardRecovery;
+    if(write&&claim)fail('ORIGINAL_RECOVERY_CONSUMED');
+    if(work&&work.cwd!==header.cwd)fail('WORKSPACE_CHANGED');
+    const taskLedger=value=>digest([Object.values(value.preparations??{}).filter(r=>sameTask(r.task,record.task)),Object.values(value.works).filter(w=>sameTask(w.task,record.task))]);
+    const ledgerPin=taskLedger(state);
+    const versions=work?.versions??[],rendered=record.render&&versions.find(v=>v.version===record.render.version&&v.operationId===record.operationId);
+    const sourceVersion=versions.find(v=>v.kind==='generate'&&v.status==='COMPLETED');
+    const postprocessTarget=sourceVersion?.durableGeneration?{workId:work.workId,version:sourceVersion.version,durableJobId:sourceVersion.durableGeneration.durableJobId}:null;
+    if(postprocess&&(!postprocessTarget||request.workId!==postprocessTarget.workId||request.version!==postprocessTarget.version||request.durableJobId!==postprocessTarget.durableJobId))fail('ORIGINAL_GENERATION_BINDING_UNAVAILABLE');
+    const recovery={postprocess:postprocessTarget,task:json(record.task),operationId:record.operationId,sourceSha256:record.selection.request.source?.sha256??null,
+      attemptId:record.currentAttemptId,canRecover:false,reason:null,state:claim?.state??'UNVERIFIED',delivered:false,
+      workId:work?.workId??null,resultVersion:null,observation:null,history:record.attempts.map(a=>({attemptId:a.attemptId,status:a.status,code:a.errorCode})),previousRecovery:claim?json(claim):null};
+    const unavailable=reason=>{recovery.reason=reason;recovery.observation=digest([auth.ownerEpoch,record,versions,reason]);return result(request.action,{source:publicSource,recovery});};
+    if(source.status!=='available')return unavailable(source.reason??'SOURCE_SESSION_UNAVAILABLE');
+    try {if(auth.session(header.id).cwd!==header.cwd)fail('WORKSPACE_CHANGED');}catch(error){if(error.code==='SESSION_NOT_OWNED')return unavailable('SOURCE_SESSION_NOT_LOADED');throw error;}
+    // Existing committed results are selected by their original reservation, never remade.
+    if(rendered?.status==='COMPLETED'&&rendered.receipt){
+      const bound=await getBoundExecution(record.task,rendered.version,{sessionId:header.id},auth.signal);check();
+      await bound?.authority?.assertCurrent();check();
+      if(!bound?.receipt||bound.reservation.workId!==work.workId||bound.reservation.operationId!==record.operationId||digest(bound.receipt)!==digest(rendered.receipt))fail('RECEIPT_MISMATCH');
+      recovery.state='COMPLETED';recovery.resultVersion=rendered.version;recovery.delivered=true;return unavailable('ORIGINAL_RESULT_AVAILABLE');
+    }
+    if(record.cancelled||record.attempts.at(-1).hostAdopted)return unavailable('ORIGINAL_PREPARATION_NOT_RECOVERABLE');
+    if(record.render||versions.some(v=>!['COMPLETED','FAILED'].includes(v.status)))return unavailable('ORIGINAL_SUBMISSION_UNKNOWN');
+    if(versions.some(v=>v.kind!=='generate'&&v.status==='COMPLETED'))return unavailable('LATER_RESULT_REQUIRES_VERIFICATION');
+    if(claim)return unavailable('ORIGINAL_RECOVERY_CONSUMED');
+    const generated=versions.filter(v=>v.kind==='generate'&&v.status==='COMPLETED');
+    let managed;
+    if(generated.length){
+      if(generated.length!==1||!generated[0].durableGeneration) return unavailable('ORIGINAL_GENERATION_BINDING_UNAVAILABLE');
+      const version=generated[0];
+      if(version.postprocessRecovery&&(version.postprocessRecovery.state!=='FAILED'||version.postprocessRecovery.sourcePin!==generationSourcePin(work,version)))return unavailable('ORIGINAL_POSTPROCESS_CLAIM_UNVERIFIED');
+      managed=await captureDurableDelivery(version.durableGeneration.durableJobId,auth);managed.assertWork(work,version);await managed.assertCurrent();check();
+      if(record.selection.request.source?.sha256!==managed.receipt.value.video.sha256)return unavailable('ORIGINAL_SOURCE_MISMATCH');
+      let origin=record;const parents=new Set();
+      while(origin.migrationFrom){if(parents.has(origin.operationId))fail('ASR_PREPARATION_CONFLICT');parents.add(origin.operationId);origin=state.preparations[digest(origin.migrationFrom.operationId)];if(!origin)fail('ASR_PREPARATION_CONFLICT');}
+      const operation='generation-postprocess-'+digest([version.durableGeneration.durableJobId,managed.record.jobDigest]);
+      if(![operation,operation+'-recovery-1'].includes(origin.operationId))return unavailable('ORIGINAL_GENERATION_BINDING_UNAVAILABLE');
+    }
+    const service=getPostprocessService?.(),serviceKey=serviceIdentity(service);
+    if(typeof service?.inspect!=='function'||typeof service?.retry!=='function')return unavailable('POSTPROCESS_RETRY_UNAVAILABLE');
+    const recordPin=digest(record),versionsPin=digest(versions),selectedOperation=record.operationId;
+    const assertCurrent=async()=>{
+      check();if(serviceIdentity(getPostprocessService?.())!==serviceKey)fail('POSTPROCESS_SERVICE_CHANGED');
+      if(auth.session(header.id).cwd!==header.cwd)fail('WORKSPACE_CHANGED');
+      const currentSource=await auth.bindings.readSourceConversation({sessionId:header.id,cwd:header.cwd},auth.captured,auth.signal);check();
+      if(currentSource?.status!=='available'||currentSource.sessionId!==header.id||currentSource.workspace?.path!==header.cwd)fail('SOURCE_CHANGED');
+      await managed?.assertCurrent();check();
+    };
+    const input={ownerEpoch:auth.ownerEpoch,task:json(record.task),operationId:selectedOperation,expectedAttemptId:record.currentAttemptId};
+    const otherObservations=[];
+    for(const other of records.filter(r=>sameTask(r.task,record.task)&&!r.migratedTo&&r.operationId!==selectedOperation)) {
+      const observed=await service.inspect({...input,operationId:other.operationId,expectedAttemptId:other.currentAttemptId},{signal:auth.signal,assertCurrent});await assertCurrent();
+      const value=observed?.preparation;
+      if(observed?.ok!==true||!value||!sameTask(value.task??{},record.task)||value.operationId!==other.operationId||value.attemptId!==other.currentAttemptId||value.status!=='FAILED'||value.processSettled!==true||value.hostAdopted||value.render)return unavailable('OTHER_ORIGINAL_SUBMISSION_UNKNOWN');
+      otherObservations.push(value);
+    }
+    const inspected=await service.inspect(input,{signal:auth.signal,assertCurrent});await assertCurrent();
+    const prep=inspected?.preparation;
+    const identity=inspected?.ok===true&&prep&&sameTask(prep.task??{},record.task)&&prep.operationId===selectedOperation&&prep.attemptId===record.currentAttemptId;
+    const ready=identity&&prep.status==='FAILED'&&prep.processSettled===true&&prep.canRetry===true&&!prep.cancelled&&!prep.hostAdopted&&!prep.render
+      &&['retryInference','reprocessRaw'].includes(prep.recovery?.action);
+    recovery.state=identity?prep.status:'UNKNOWN';recovery.canRecover=Boolean(ready);recovery.reason=ready?null:identity?(prep.recovery?.reason??'ORIGINAL_PROCESS_NOT_SETTLED'):'ORIGINAL_OBSERVATION_MISMATCH';
+    recovery.observation=digest([auth.ownerEpoch,record,versions,prep??null,otherObservations]);
+    const fresh=await auth.store.read(auth.ownerKey,check);await assertCurrent();
+    if(taskLedger(fresh)!==ledgerPin||digest(fresh.preparations?.[digest(selectedOperation)]??null)!==recordPin||digest(work?fresh.works[work.workId]?.versions??null:[])!==versionsPin)fail('ORIGINAL_OBSERVATION_CHANGED');
+    if(!write)return result(request.action,{source:publicSource,recovery});
+    if(!ready)fail(recovery.reason??'ORIGINAL_RECOVERY_UNAVAILABLE');
+    if(request.expectedObservation!==recovery.observation)fail('ORIGINAL_OBSERVATION_CHANGED');
+    // A single repair-bound continuation is additional history, not reset attempt 1.
+    await auth.store.update(auth.ownerKey,check,current=>{
+      const saved=current.preparations?.[digest(selectedOperation)];
+      if(Object.values(current.preparations??{}).some(r=>sameTask(r.task,record.task)&&r.originalCardRecovery))fail('ORIGINAL_RECOVERY_CONSUMED');
+      if(taskLedger(current)!==ledgerPin||!saved||digest(saved)!==recordPin||digest(work?current.works[work.workId]?.versions??null:[])!==versionsPin)fail('ORIGINAL_OBSERVATION_CHANGED');
+      saved.originalCardRecovery={revision:'original-card-r65',observation:recovery.observation,attemptId:record.currentAttemptId,
+        state:'STARTED',startedAt:new Date(now()).toISOString(),resultVersion:null,code:null};
+    });
+    try {
+      const returned=await service.retry(input,{signal:auth.signal,assertCurrent});await assertCurrent();
+      if(returned?.ok!==true)fail(code(returned?.error?.code)?returned.error.code:'ORIGINAL_RECOVERY_UNKNOWN');
+      let completed=null,prepared=false;
+      if(returned.render){
+        const value=returned.render;
+        if(value.schema_version!=='baishang-video-settings-render.v1'||value.session_id!==record.task.sessionId||value.task_id!==record.task.taskId)fail('POSTPROCESS_RESULT_UNVERIFIED');
+        const latest=await asrPreparation({action:'read',task:record.task,operationId:selectedOperation},undefined,auth.signal);await assertCurrent();
+        if(!latest?.render||latest.render.workId!==value.work_id||latest.render.version!==value.version||latest.operationId!==value.operation_id)fail('POSTPROCESS_RESULT_UNVERIFIED');
+        completed=await getBoundExecution(record.task,value.version,{sessionId:header.id},auth.signal);await completed?.authority?.assertCurrent();await assertCurrent();
+        if(!completed?.receipt||completed.reservation.workId!==value.work_id||completed.reservation.operationId!==value.operation_id||digest(completed.receipt)!==digest(value))fail('POSTPROCESS_RESULT_UNVERIFIED');
+      } else if(returned.action==='selectionPrepared'&&sameTask(returned.selection?.task??{},record.task)) {
+        const latest=await asrPreparation({action:'read',task:record.task,operationId:selectedOperation},undefined,auth.signal);await assertCurrent();
+        prepared=latest?.operationId===returned.selection.operationId&&latest.currentAttemptId===returned.selection.attemptId&&latest.attempts.at(-1)?.status==='TRANSCRIBED_NOT_QC';
+      }
+      if(!completed&&!prepared)fail('ORIGINAL_RESULT_UNCONFIRMED');
+      await auth.store.update(auth.ownerKey,check,current=>{
+        const saved=current.preparations?.[digest(selectedOperation)]?.originalCardRecovery;
+        if(saved?.observation!==recovery.observation||saved.state!=='STARTED')fail('ORIGINAL_OBSERVATION_CHANGED');
+        saved.state=completed?'COMPLETED':'PREPARED';saved.resultVersion=completed?.reservation.version??null;
+      });await assertCurrent();
+      return result(request.action,{source:publicSource,recovery:{...recovery,state:completed?'COMPLETED':'PREPARED',canRecover:false,
+        reason:completed?'ORIGINAL_RESULT_AVAILABLE':'ORIGINAL_SELECTION_REVIEW_REQUIRED',delivered:Boolean(completed),
+        workId:completed?.reservation.workId??work?.workId??null,resultVersion:completed?.reservation.version??null}});
+    } catch(error) {
+      auth.check();
+      await auth.store.update(auth.ownerKey,check,current=>{const saved=current.preparations?.[digest(selectedOperation)]?.originalCardRecovery;
+        if(saved?.observation===recovery.observation&&saved.state==='STARTED'){saved.state='UNKNOWN';saved.code=/^[A-Z][A-Z0-9_]{0,99}$/.test(error?.code??'')?error.code:'ORIGINAL_RECOVERY_UNKNOWN';}});
+      throw error;
+    }
+  }
+
   async function call(request, caller, signal, control={}) {
     let generation=['readGeneration','cancelGeneration','confirmGeneration','resumeGeneration'].includes(request?.action);
     let auth = capture(caller, signal, generation || ['detail','files'].includes(request?.action)), selectedWorks;
@@ -2090,7 +2378,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       } else {
         generation=false;auth=capture(caller,signal);
         if(state.ownerKey!==auth.ownerKey)fail('MEMBER_CHANGED',403);
-        if(work&&!work.legacy){
+        if(work&&(!work.legacy||control.playbackOnly)){
           authorize(work,auth);let available=false;
           try{available=Boolean(auth.session(work.task.sessionId));}catch(error){if(error.code!=='SESSION_NOT_OWNED')throw error;}
           selectedWorks={works:new Map([[work.workId,work]]),available:new Set(available?[work.task.sessionId]:[]),revision:state.revision};
@@ -2100,6 +2388,58 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     if (!object(request) || !generation && request.ownerEpoch !== auth.ownerEpoch) fail('MEMBER_CHANGED',403);
     auth.workspaceRead=!generation&&['list','detail','files'].includes(request.action);
     const result = (action, payload) => ({ ok:true, action, ownerKey:auth.ownerKey, ownerEpoch:auth.ownerEpoch, ...payload });
+    if(request.action==='stopTask') {
+      if(caller!==undefined)fail('UI_ONLY',403);
+      shape(request,['action','ownerEpoch','workId','version','task','stopBinding']);
+      shape(request.task,['sessionId','taskId']);
+      if(!text(request.workId)||!Number.isSafeInteger(request.version)||request.version<1||request.version>9999||
+        !text(request.task.sessionId)||!text(request.task.taskId)||typeof request.stopBinding!=='string'||!HASH.test(request.stopBinding))fail('INVALID_REQUEST',400);
+      const target=Object.freeze({workId:request.workId,version:request.version,
+        task:Object.freeze(json(request.task)),stopBinding:request.stopBinding});
+      const state=await auth.store.read(auth.ownerKey,auth.check),work=state.works[target.workId];
+      if(!work)fail('WORK_NOT_FOUND',404);authorize(work,auth);
+      const selected=work.versions.find(v=>v.version===target.version);
+      if(!selected)fail('VERSION_NOT_FOUND',404);
+      if(work.legacy||!sameTask(work.task,target.task))fail('TASK_STOP_BINDING_CHANGED',409);
+      const readReport=auth.bindings.readTaskReport,stop=auth.bindings.stopTask;
+      if(typeof readReport!=='function'||typeof stop!=='function')fail('TASK_CONTROL_UNAVAILABLE',503);
+      // Stopping uses the existing ledger/owner/version authority, without waiting
+      // for media hashes. Native run identity and the local barrier stay with Host.
+      const access=makeAccess(auth,work,selected,{artifacts:false,metadataOnly:true});
+      const check=()=>{
+        access.check();
+        if(auth.bindings.readTaskReport!==readReport||auth.bindings.stopTask!==stop)fail('TASK_CONTROL_SERVICE_CHANGED',409);
+        if(auth.session(target.task.sessionId).cwd!==executionWorkspace(work,selected))fail('WORKSPACE_CHANGED',403);
+      };
+      const assertCurrent=async()=>{
+        check();const current=await access.assertCurrent();check();
+        if(!current||current.legacy||!sameTask(current.task,target.task))fail('TASK_STOP_BINDING_CHANGED',409);
+      };
+      const boundReport=(report,code)=>{
+        if(!object(report)||report.schema!=='huizuo-task-report.v1'||!object(report.task)||!sameTask(report.task,target.task)||
+          !Array.isArray(report.items)||!report.items.some(item=>item?.workId===target.workId&&item.version===target.version)||
+          report.stopBinding!==null&&report.stopBinding!==undefined&&
+            (typeof report.stopBinding!=='string'||!HASH.test(report.stopBinding)))fail(code,409);
+        return json({...report,stopBinding:report.stopBinding??null});
+      };
+      const options={captured:auth.captured,caller,signal,assertCurrent};
+      await assertCurrent();
+      const before=await readReport.call(auth.bindings,{workId:target.workId,version:target.version,task:target.task},options);
+      await assertCurrent();
+      if(before===null||before===undefined)fail('TASK_STOP_BINDING_CHANGED',409);
+      const active=boundReport(before,'TASK_REPORT_BINDING_INVALID');
+      if(!['RUNNING','PARTIAL'].includes(active.status)||active.stop||active.stopBinding!==target.stopBinding)fail('TASK_STOP_BINDING_CHANGED',409);
+      const stopped=await stop.call(auth.bindings,target,options);
+      await assertCurrent();
+      const report=boundReport(stopped,'TASK_STOP_UNCONFIRMED'),barrier=report.stop;
+      if(report.status!=='STOPPED'||stopped.stopBinding!==null||!object(barrier)||
+        typeof barrier.requestedAt!=='string'||!Number.isFinite(Date.parse(barrier.requestedAt))||
+        typeof barrier.localBarrierAt!=='string'||!Number.isFinite(Date.parse(barrier.localBarrierAt))||
+        Date.parse(barrier.localBarrierAt)<Date.parse(barrier.requestedAt)||typeof barrier.remoteAccepted!=='boolean')fail('TASK_STOP_UNCONFIRMED',409);
+      return result('stopTask',{result:{workId:target.workId,version:target.version,stopBinding:target.stopBinding,taskReport:report}});
+    }
+
+    if(['listOriginalRecovery','inspectOriginalRecovery','recoverOriginalRecovery','retryPostprocess'].includes(request.action))return originalRecovery(request,auth,result);
     if(['readGeneration','confirmGeneration','cancelGeneration'].includes(request.action)) {
       const write=request.action!=='readGeneration';
       shape(request,['action','ownerEpoch','workId','version','durableJobId',...(write?['expectedRevision']:[])]);
@@ -2126,7 +2466,8 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       const version=work.versions.find(v=>v.version===request.version);
       if(!version)fail('VERSION_NOT_FOUND',404);
       if(work.legacy&&!legacyVersionKnown(version))return response({status:'unbound',reason:'SOURCE_BINDING_UNAVAILABLE'});
-      const access=makeAccess(auth,work,version);
+      // Navigation checks ledger authority; media validation belongs to media actions.
+      const access=makeAccess(auth,work,version,{artifacts:false,metadataOnly:true});
       await access.assertCurrent();
       if(!text(work.task?.sessionId)||!text(work.task?.taskId)||!isAbsolute(work.cwd??''))return response({status:'unbound',reason:'SOURCE_BINDING_UNAVAILABLE'});
       if(typeof auth.bindings.readSourceConversation!=='function')return response({status:'unknown',reason:'SOURCE_STATE_UNAVAILABLE'});
@@ -2148,7 +2489,44 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       return response({status:'available',reason:source.reason,sessionId:source.sessionId,
         workspace:{workspaceId:source.workspace.workspaceId,path:source.workspace.path}});
     }
-    const current = selectedWorks ?? await all(auth,{bounded:request.action==='list'});
+    if(control.playbackOnly&&!selectedWorks)fail('WORK_NOT_FOUND',404);
+    // Perf (D-8, VIDEO-PAGES-PERFORMANCE-PRD R3): the plan and post-process actions apply only to ledger works, so they
+    // read the ledger instead of rebuilding every legacy session projection (all()). A legacy projection id is not applicable.
+    const ledgerOnly=!selectedWorks&&['readPlan','savePlan','retryPostprocess'].includes(request.action);
+    if(ledgerOnly&&/^legacy-[a-f0-9]{64}$/.test(request.workId??''))fail(request.action==='retryPostprocess'?'POSTPROCESS_NOT_APPLICABLE':'PLAN_NOT_APPLICABLE',409);
+    const current = selectedWorks ?? (ledgerOnly
+      ? {works:new Map(Object.entries((await auth.store.read(auth.ownerKey,auth.check)).works))} : await all(auth,{bounded:request.action==='list'}));
+    // D7-VC (chat D, FOLLOWUP-D-7 D7-2, owner decision D1): one work's generation plan, edited only in its 视频卡片.
+    // Reading is a normal work read; saving is UI-only and optimistic (expectedRevision). Neither ever generates,
+    // charges, or touches a version: the plan is what this work's next generation starts from (chat C's snapshot).
+    if(request.action==='readPlan'||request.action==='savePlan') {
+      const write=request.action==='savePlan';
+      shape(request,['action','ownerEpoch','workId',...(write?['expectedRevision','plan']:[])]);
+      if(!text(request.workId))fail('INVALID_REQUEST',400);
+      if(write&&caller)fail('UI_ONLY',403);
+      const work=current.works.get(request.workId);
+      if(!work)fail('WORK_NOT_FOUND',404);
+      if(work.legacy)fail('PLAN_NOT_APPLICABLE',409);
+      authorize(work,auth);
+      let value;
+      if(write) {
+        const at=new Date(now()).toISOString();
+        await auth.store.update(auth.ownerKey,auth.check,state=>{
+          const saved=state.works[work.workId];
+          if(!saved||saved.legacy)fail('WORK_NOT_FOUND',404);
+          authorize(saved,auth);
+          value=saveWorkPlan(saved,{expectedRevision:request.expectedRevision,plan:request.plan},at);
+          if(value.changed)saved.updatedAt=at;
+        });
+        if(value.changed)for(const notify of listeners)notify();
+      } else value=readWorkPlan(work);
+      value=guardedPending(value);
+      auth.check();
+      return result(request.action,{result:{...value,inspection:await planInspection(work,value.plan,auth,signal)}});
+    }
+    // D7-VC (chat D, D7-1, SR-03): 「重新制作字幕封面」. UI-only, one attempt per click, through chat C's
+    // generationPostprocess.retry (SNAPSHOT-CONTRACT §3): same delivered source, same snapshot, no queue entry,
+    // no provider call. A stale attempt is POSTPROCESS_STATE_CHANGED; nothing here retries automatically.
     if (request.action === 'list') {
       shape(request,['action','ownerEpoch'],['query','status','from','to','cursor','limit','sort']);
       const limit = request.limit ?? 30;
@@ -2181,7 +2559,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       }
       const page=rows.slice(offset,offset+limit);
       // Only this bounded page resolves image metadata. Full media/source proof runs when the image is fetched.
-      for(const row of page)row.thumbnail=await thumbnail(current.works.get(row.workId),row.availableVersion??row.currentVersion,auth);
+      for(const row of page)row.thumbnail=await thumbnail(current.works.get(row.workId),row.currentVersion,auth);
       auth.check();
       return result('list',{items:page,history:current.history,
         nextCursor:current.history.state==='complete'&&offset+limit<rows.length?Buffer.from(canonical({ownerKey:auth.ownerKey,ownerEpoch:auth.ownerEpoch,fingerprint,revision:viewRevision,offset:offset+limit})).toString('base64url'):null});
@@ -2240,7 +2618,16 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
         if(publications.length!==1)fail('PUBLICATION_BINDING_UNAVAILABLE');
         bound.publication=publications[0];
       }
-      const controller=new AbortController(),check=()=>{void access.assertCurrent().catch(error=>controller.abort(error));};
+      const controller=new AbortController();
+      let checking=false,stopped=false;
+      const check=()=>{
+        if(stopped||controller.signal.aborted)return;
+        try {access.check();} catch(error) {controller.abort(error);return;}
+        // Keep revocation checks live without overlapping slow background reads.
+        if(checking)return;
+        checking=true;
+        void access.assertCurrent().catch(error=>controller.abort(error)).finally(()=>{checking=false;});
+      };
       const unwatch=access.subscribe(check),timer=setInterval(check,100);timer.unref?.();
       try {
         const returned=await auth.bindings.executeWorkAction(json(request),bound,{captured:auth.captured,caller,
@@ -2254,7 +2641,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
           return result(request.action,{result:owned});
         }
         return result(request.action,{result:publicMetadata(owned,true)});
-      } finally {clearInterval(timer);unwatch();}
+      } finally {stopped=true;clearInterval(timer);unwatch();}
     }
     shape(request,['action','ownerEpoch','workId'],request.action==='detail'?['version','projection','proofreadOffset','proofreadLimit']:['version']);
     if(request.action==='detail'&&request.projection!==undefined&&!['basic','readiness','progress','proofreading','publishing'].includes(request.projection))fail('INVALID_REQUEST',400);
@@ -2272,6 +2659,8 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
         if(version&&!version.preparationBinding?.durableJobId&&!version.durableGeneration)work=await recoverGenerationResult(work,version,auth)??work;
       }
       const value=detail(work,request.version,current.available.has(work.task.sessionId));
+      // D7-VC: the card offers its 生成方案 tab only on generation works (the plan itself is read with readPlan).
+      if(!work.legacy)value.planAvailable=isGenerationWork(work);
       const selected=request.version===undefined?work.versions.at(-1):work.versions.find(v=>v.version===request.version);
       value.sections={basic:'ready',readiness:includes('readiness')?'loading':'unknown',progress:includes('progress')?'loading':'unknown',
         proofreading:includes('proofreading')?'loading':'unknown',publishing:includes('publishing')?'loading':'unknown'};
@@ -2294,6 +2683,22 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
         catch(error) {auth.check();if(error?.status===403||['MEMBER_CHANGED','MEMBERSHIP_LOGIN_REQUIRED','WORK_NOT_GRANTED'].includes(error?.code))throw error;}
         projectGenerationSummary(value,latest,status);
       }
+
+      // Optional Host-only projection over the existing task journal. Basic card
+      // reads stay cheap; this never grants execution or probes a provider.
+      if(includes('progress')&&typeof auth.bindings.readTaskReport==='function'){
+        await detailAccess.assertCurrent();
+        const report=await auth.bindings.readTaskReport({task:json(work.task),workId:work.workId,version:selected.version},
+          {captured:auth.captured,caller,signal,assertCurrent:()=>detailAccess.assertCurrent()});
+        await detailAccess.assertCurrent();
+        if(report!==null&&report!==undefined){
+          if(report.schema!=='huizuo-task-report.v1'||report.task?.sessionId!==work.task.sessionId||report.task?.taskId!==work.task.taskId||
+            !Array.isArray(report.items)||!report.items.some(item=>item?.workId===work.workId&&item.version===selected.version)||
+            report.stopBinding!==null&&report.stopBinding!==undefined&&
+              (typeof report.stopBinding!=='string'||!HASH.test(report.stopBinding)))fail('TASK_REPORT_BINDING_INVALID',409);
+          value.taskReport=json({...report,stopBinding:report.stopBinding??null});
+        }
+      }
       if(includes('readiness'))value.readiness=await readiness(work,selected,auth,detailAccess,current.available.has(work.task.sessionId));
       if(includes('publishing'))for(let i=0;i<value.publishing.items.length;i++)value.publishing.items[i].preview=
         await publicationPreview(work,selected,selected.publishing[i],auth,detailAccess);
@@ -2302,7 +2707,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
         ...actions(work,selected,auth,current.available.has(work.task.sessionId))];
       if(!current.available.has(work.task.sessionId))value.proofread.reason='SOURCE_SESSION_UNAVAILABLE';
       else if(includes('proofreading')&&!work.legacy&&selected.kind!=='generate'&&typeof auth.bindings.proofreadWork==='function') {
-        const access=makeAccess(auth,work,selected,{readOnlySource:true});await access.assertCurrent();
+        const access=detailAccess;await access.assertCurrent();
         try {
           const source=await readOnlySourceAuthority(auth,work,selected),checkRun=mediaArtifactAuthority(work,selected);
           checkRun?.();
@@ -2340,7 +2745,9 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       if(!Number.isSafeInteger(request.version)||!registry)fail('INVALID_REQUEST',400);
       const version=work.versions.find(v=>v.version===request.version);
       if(!version)fail('VERSION_NOT_FOUND',404);
-      const declarations=version.artifacts.length?version.artifacts:work.legacy?version.record?.files??[]:[];
+      if(control.playbackOnly&&work.legacy&&!legacyVersionKnown(version))fail('VERSION_NOT_FOUND',404);
+      const inherited=version.status==='COMPLETED'?inheritedCoverVideo(work,version):null;
+      const declarations=control.playbackOnly?[inherited?.artifact??selectPlaybackArtifact(version)]:deliveryArtifacts(work,version);
       if(!declarations.length)return result('files',{files:[]});
       // Authority and record failures are request-wide; only the file checks below
       // can become per-file rejections. Retained tokens each own their file checks.
@@ -2353,21 +2760,34 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       const requestAccess=makeAccess(auth,work,version,{initialManaged:managed,readOnlySource}), accesses=new Map();
       await requestAccess.assertCurrent();
       for(const item of declarations) {
-        const access=makeAccess(auth,work,version,{initialManaged:managed,readOnlySource});
+        const owner=inherited?.artifact===item?inherited.version:version;
+        const ownerManaged=owner===version?managed:await artifactAuthority(work,owner,sourceAuthority?.auth??auth);
+        const parent=makeAccess(auth,work,owner,{initialManaged:ownerManaged,readOnlySource});
+        const access=owner===version?parent:{...parent,
+          check(){requestAccess.check();parent.check();},
+          async assertCurrent(){await requestAccess.assertCurrent();await parent.assertCurrent();},
+          assertFiles(files){requestAccess.check();parent.assertFiles(files);},
+          subscribe(listener){const a=requestAccess.subscribe(listener),b=parent.subscribe(listener);return()=>{a();b();};}};
         await access.assertCurrent();
-        accesses.set(item,access);
+        accesses.set(item,{access,owner,managed:ownerManaged,cwd:ownerManaged?.workspaceRoot??work.cwd});
       }
       const verified=await verifyEachDeclaredFile(declarations,async item=>{
-        const file=await verifyArtifact(work,item,auth,version,cwd,undefined,managed,true);
-        const actual=await (version.kind==='generate'?generationFiles.resolveDeliveryFile:resolveDeliveryFile)(cwd,file.path,file.kind,file.label);
+        const context=accesses.get(item),owner=context.owner;
+        const file=await verifyArtifact(work,item,auth,owner,context.cwd,undefined,context.managed,true,control.playbackOnly);
+        const actual=await (owner.kind==='generate'?generationFiles.resolveDeliveryFile:resolveDeliveryFile)(context.cwd,file.path,file.kind,file.label);
         authorize(work,auth);
-        if(version.kind!=='generate'&&!deliveryFileIdentityMatches(file.identity,actual.identity))fail('FILE_IDENTITY_CHANGED');
-        const access=accesses.get(item), files=[file];
+        if(owner.kind!=='generate'&&!deliveryFileIdentityMatches(file.identity,actual.identity))fail('FILE_IDENTITY_CHANGED');
+        const access=context.access, files=[file];
         try {access.assertFiles(files);}catch(error){rethrowFileError(error,actual.realPath);}
         return [{...item,file,entry:{...actual,sha256:file.sha256},access}];
       },()=>auth.check(),fail);
       if(new Set(verified.files.map(item=>item.file.path)).size!==verified.files.length)fail('ARTIFACT_DUPLICATE');
       await managed?.assertCurrent();checkRun?.();await requestAccess.assertCurrent();
+      if(control.playbackOnly){
+        if(verified.files.length!==1)fail(verified.rejected[0]?.code??'FILE_MISSING');
+        const selected=verified.files[0];await selected.access.assertCurrent();selected.access.assertFiles([selected.file]);
+        return {...selected.entry,access:selected.access};
+      }
       const tokens=await verifyEachDeclaredFile(verified.files,item=>{
         const files=[item.file],access=item.access;
         try {
@@ -2415,7 +2835,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     const key=canonical([auth.ownerKey,work.workId,sessionId??null]),change=grantChanges.get(key)??0;
     const callerCwd=sessionId?auth.session(sessionId).cwd:null;
     if(sessionId&&callerCwd!==executionWorkspace(work,version)&&!historicalWorkspaceRead(work,auth))fail('WORKSPACE_CHANGED',403);
-    let managed=initialManaged, currentWorks, checkedLedger, publicationVerified=false, publicationInput, publicationCheck;
+    let managed=initialManaged, currentWorks, checkedLedger, publicationVerified=false, publicationVerification, publicationInput, publicationCheck;
     const fileChecks=new Map();
     // A generation continuation spans its own completion commit; result readers still pin status.
     const versionBinding=value=>digest({executionCwd:executionWorkspace(work,value),status:generationContinuation?null:value.status??null,requestDigest:value.requestDigest??null,
@@ -2508,8 +2928,14 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
         if(artifacts&&managed===undefined)managed=await artifactAuthority(work,version,sourceAuthority?.auth??auth);
         await managed?.assertCurrent();
         if(!metadataOnly&&version.artifactPublication){
-          if(!publicationVerified){const verified=await verifyRenderFacts(work,version,version.receipt,sourceAuthority?.auth??auth);publicationInput=verified?.request;
-            publicationCheck=auth.publications?.get(version.receipt.output_root)?.renderFacts?.check;publicationVerified=true;}
+          if(!publicationVerified){
+            // The foreground read and existing watcher share byte verification,
+            // while each waiter retains its own live grant and source checks.
+            publicationVerification??=verifyRenderFacts(work,version,version.receipt,sourceAuthority?.auth??auth);
+            try{const verified=await publicationVerification;this.check();publicationInput=verified?.request;
+              publicationCheck=auth.publications?.get(version.receipt.output_root)?.renderFacts?.check;publicationVerified=true;
+            }catch(error){publicationVerification=undefined;throw error;}
+          }
           // Retain source/evidence identity after issuing tokens. Sibling delivery
           // leaves remain owned by their independent fileChecks below.
           publicationCheck?.(false);
@@ -3140,7 +3566,14 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       proof.managed.check();proof.auth.check();return true;
     } catch {return false;}
   }
-  return { call:(request,...args)=>profileVideoRequest('video-works.'+(request?.action??'unknown'),()=>{
+  return { async playbackFile(request,signal){
+      const current=capture(undefined,signal);
+      if(request.ownerEpoch!==current.ownerEpoch)fail('MEMBER_CHANGED',403);
+      const target=await call({action:'files',ownerEpoch:request.ownerEpoch,workId:request.workId,version:request.version},undefined,signal,{playbackOnly:true});
+      current.check();const access=target.access;
+      return {...target,access:{...access,check(){current.check();access.check();},async assertCurrent(){current.check();await access.assertCurrent();current.check();}}};
+    },
+    call:(request,...args)=>profileVideoRequest('video-works.'+(request?.action??'unknown'),()=>{
       if(Object.hasOwn(request??{},'traceId')){
         if(!['list','detail','files'].includes(request.action)||!validVideoTrace(request.traceId))fail('INVALID_REQUEST',400);
         const {traceId,...input}=request;return call(input,...args);
@@ -3149,5 +3582,5 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     },request?.traceId), asrPreparation, lookupExecution, reserveExecution, readTaskSettings, ingestExecution, accessForSession, captureReadAuthority, linkPresentation,
     registerGenerationCompletion,verifyGenerationRegistration,observeGenerationProgress,resumeGenerationPostprocess,
     getBoundExecution,resolveToolResult,observeToolResult,
-    close() { closed=true;historyProjection.clear();for(const notify of listeners)notify();listeners.clear(); } };
+    workPlanSnapshot, assertPreparationPlanCurrent, registerPreSubmitPlanCheck, close() { closed=true;playbackProofs.clear();historyProjection.clear();for(const notify of listeners)notify();listeners.clear(); } };
 }

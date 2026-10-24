@@ -7,6 +7,7 @@ let _deepseek_ai_dsh_client_file_upload_fileUploads_upload_parameter_1$schema$va
 const _deepseek_ai_dsh_client_file_upload_fileUploads_upload_parameter_1$schema = () => (_deepseek_ai_dsh_client_file_upload_fileUploads_upload_parameter_1$schema$value ??= z.object({
   'data': z.string().readonly(),
   'name': z.string().readonly().optional(),
+  'purpose': z.literal("media").readonly().optional(),
 }))
 let _deepseek_ai_dsh_client_file_upload_fileUploads_upload_result$schema$value
 const _deepseek_ai_dsh_client_file_upload_fileUploads_upload_result$schema = () => (_deepseek_ai_dsh_client_file_upload_fileUploads_upload_result$schema$value ??= z.object({
@@ -60,7 +61,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-client-file-upload/types#FileUploadValue',
         create: _deepseek_ai_dsh_client_file_upload_fileUploads_upload_result$schema,
       },
-      sourceLocation: {"file":"packages/client/file-upload/src/index.ts","line":106,"column":3},
+      sourceLocation: {"file":"packages/client/file-upload/src/index.ts","line":125,"column":3},
     },
   ],
 }

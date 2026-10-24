@@ -30,6 +30,16 @@ function isSkillName(name) {
 	return SKILL_NAME.test(name);
 }
 /**
+* Check persisted or file-supplied revision fields without granting product trust.
+* @param value - untrusted serialized revision.
+* @returns whether all four revision fields are well formed.
+*/
+function isSkillRevision(value) {
+	if (typeof value !== "object" || value === null) return false;
+	const revision = value;
+	return typeof revision.bodySha256 === "string" && /^[a-f0-9]{64}$/.test(revision.bodySha256) && typeof revision.referenceSetSha256 === "string" && /^[a-f0-9]{64}$/.test(revision.referenceSetSha256) && typeof revision.buildId === "string" && revision.buildId.trim().length > 0 && typeof revision.interfaceVersion === "string" && revision.interfaceVersion.trim().length > 0;
+}
+/**
 * Return whether a skill may be advertised to and loaded by a model.
 * @param skill - skill metadata carrying resolved invocation controls.
 * @returns whether the policy permits model invocation.
@@ -150,9 +160,9 @@ var SkillRegistry = class extends Service {
 		let provider;
 		const control = {
 			signal: lifecycle.signal,
-			invalidate: () => {
+			invalidate: (names) => {
 				const active = registration;
-				if (active !== void 0 && active.layer.providers.get(active.name)?.provider === provider) this.invalidateCache();
+				if (active !== void 0 && active.layer.providers.get(active.name)?.provider === provider) this.invalidateCache(names);
 			}
 		};
 		try {
@@ -267,12 +277,13 @@ var SkillRegistry = class extends Service {
 		let attempt = 1;
 		while (true) {
 			const revision = this.revision;
-			const key = this.collectCacheKey(options.cwd, scopeChainOf(options.scope), revision);
+			const key = this.collectCacheKey(options.cwd, scopeChainOf(options.scope));
 			const cached = this.collectCache.get(key);
-			if (cached !== void 0) return {
-				entries: cached,
+			if (cached !== void 0 && cached.dirtyNames.size === 0) return {
+				entries: cached.entries,
 				cacheable: true
 			};
+			const dirtyNames = cached === void 0 ? void 0 : [...cached.dirtyNames];
 			const result = await this.collectFresh(options);
 			throwIfAborted(options.signal);
 			if (revision !== this.revision) {
@@ -286,7 +297,19 @@ var SkillRegistry = class extends Service {
 				};
 			}
 			if (result.cacheable) {
-				this.collectCache.set(key, result.entries);
+				if (cached !== void 0 && dirtyNames !== void 0) {
+					const entries = new Map(cached.entries);
+					for (const name of dirtyNames) {
+						const current = result.entries.get(name);
+						if (current === void 0) entries.delete(name);
+						else entries.set(name, current);
+					}
+					result.entries = entries;
+				}
+				this.collectCache.set(key, {
+					entries: result.entries,
+					dirtyNames: /* @__PURE__ */ new Set()
+				});
 				if (this.collectCache.size > this.collectCacheMaxEntries) {
 					const oldest = this.collectCache.keys().next();
 					this.collectCache.delete(oldest.value);
@@ -373,10 +396,12 @@ var SkillRegistry = class extends Service {
 			cacheable
 		};
 	}
-	invalidateCache() {
+	invalidateCache(names) {
+		if (names?.length === 0) return;
 		this.revision += 1;
-		this.collectCache.clear();
-		this.notifyChange();
+		if (names === void 0) this.collectCache.clear();
+		else for (const cached of this.collectCache.values()) for (const name of names) cached.dirtyNames.add(name);
+		this.notifyChange(names);
 	}
 	/** Invalidate after a stale definition load, only while the exact registration that produced the entry is still live. */
 	invalidateEntry(entry) {
@@ -392,17 +417,16 @@ var SkillRegistry = class extends Service {
 		}
 		return id;
 	}
-	collectCacheKey(cwd, chain, revision) {
+	collectCacheKey(cwd, chain) {
 		return JSON.stringify({
 			cwd,
-			scopes: chain.map((key) => this.scopeId(key)),
-			revision
+			scopes: chain.map((key) => this.scopeId(key))
 		});
 	}
 	/** Notify catalog observers without making their refresh work load-bearing. */
-	notifyChange() {
+	notifyChange(names) {
 		for (const callback of this.ctx.events.dispatch("emit", ["skills/change"])) try {
-			const returned = callback();
+			const returned = callback(names === void 0 ? void 0 : { names: [...new Set(names)] });
 			Promise.resolve(returned).catch((error) => {
 				this.ctx.logger.warn(`skills/change listener rejected: ${errorMessage(error)}`);
 			});
@@ -446,7 +470,8 @@ function runtimeCandidate(skill) {
 		rank: RUNTIME_RANK,
 		locator: skill,
 		...skill.path !== void 0 ? { path: skill.path } : {},
-		...skill.metadata !== void 0 ? { metadata: skill.metadata } : {}
+		...skill.metadata !== void 0 ? { metadata: skill.metadata } : {},
+		...skill.revision !== void 0 ? { revision: skill.revision } : {}
 	};
 }
 function validateCandidate(candidate, providerName) {
@@ -498,7 +523,8 @@ function toSummary(skill) {
 		invocation,
 		source,
 		provider,
-		...resourceBase !== void 0 ? { resourceBase } : {}
+		...resourceBase !== void 0 ? { resourceBase } : {},
+		...skill.revision !== void 0 ? { revision: skill.revision } : {}
 	};
 }
 function validateInvocation(invocation, subject) {
@@ -563,4 +589,4 @@ function errorMessage(error) {
 	}
 }
 //#endregion
-export { BUNDLED_SKILL_RANK, SkillRegistry, SkillRegistry as default, escapeText, isModelInvocable, isSkillName, isUserInvocable, renderSkillContent };
+export { BUNDLED_SKILL_RANK, SkillRegistry, SkillRegistry as default, escapeText, isModelInvocable, isSkillName, isSkillRevision, isUserInvocable, renderSkillContent };

@@ -874,10 +874,18 @@ async function main() {
         if (!quitting)
             void updateSchedule.check().catch((error) => { console.error(error); });
     };
-    powerMonitor.on('resume', automaticCheck);
+    const resumeOriginalRuns = () => {
+        automaticCheck();
+        if (strictLocalAcceptance || quitting || requireCleanStop || updateStoppedHost || shellInstallerOwnsQuit)
+            return;
+        const host = backend.host;
+        if (host !== undefined)
+            void host.rootProcess.resumeOriginalRuns().catch((error) => { console.error(error); });
+    };
+    powerMonitor.on('resume', resumeOriginalRuns);
     app.on('will-quit', () => {
         updateSchedule.dispose();
-        powerMonitor.off('resume', automaticCheck);
+        powerMonitor.off('resume', resumeOriginalRuns);
         updates.dispose();
     });
     const applicationIconPath = development ? join(app.getAppPath(), 'resources', 'BaishangAI.png')

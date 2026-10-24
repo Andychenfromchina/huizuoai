@@ -121,7 +121,7 @@ export function MediaPreview({ media, before, labels, guides, guideInset, handle
     </>}
     </div>)}
     </div>
-    <Checkbox label={labels.guides} checked={guides} onChange={onGuidesChange} />
+    {(guideInset !== undefined || (handles?.length ?? 0) > 0) && <Checkbox label={labels.guides} checked={guides} onChange={onGuidesChange} />}
     {onPickFile !== undefined && <div className={css.field}>
       <label htmlFor={`${id}-file`}>{accept === 'image' ? labels.chooseImage : accept === 'video' ? labels.chooseVideo : labels.chooseMedia}</label>
       <input id={`${id}-file`} type="file" accept={accept === 'image' ? 'image/*' : accept === 'video' ? 'video/*' : 'image/*,video/*'}

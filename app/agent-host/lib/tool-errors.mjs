@@ -35,9 +35,54 @@ export const INGEST_HINTS = {
 };
 const CLOCK_FIELDS = ['containerStartTime', 'videoStartTime', 'videoStartPts', 'videoTimeBase', 'audioStartTime', 'audioStartPts', 'audioTimeBase'];
 const FAILURE_FIELDS = new Set(['ingest', 'ingest.originalSource', 'ingest.workingSource', 'ingest.normalization', 'ingest.normalization.parameters', 'ingest.normalization.implementationSha256', 'ingest.normalization.cacheKey', 'ingest.normalization.receipt', 'ingest.normalization.receipt.workingClock', 'ingest.normalization.receipt.sourceClockEvidence', 'ingest.normalization.receipt.workingClockEvidence', 'ingest.normalization.receipt.audioEvidence', 'ingest.normalization.receipt.commandTemplate', 'ingest.normalization.receipt.clockId', 'ingest.clock', 'ingest.identities', 'container.start_time', 'video.start_time', 'video.start_pts', 'video.time_base', 'audio.start_time', 'audio.start_pts', 'audio.time_base', 'video.geometry', 'video.first_pts', 'video.timestamps', 'probe.exitCode', 'pcm.exitCode', 'encode.exitCode','video.duration','video.frames','audio.decoded_bytes','file.bytes']);
+function selectionErrorDetails(details) {
+  if (!details || typeof details !== 'object' || Array.isArray(details)) return;
+  const out = {}, seconds = n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= Number.MAX_SAFE_INTEGER;
+  if (['editing','selection'].includes(details.stage)) out.stage = details.stage;
+  if (Number.isSafeInteger(details.conflictWordIndex) && details.conflictWordIndex >= 0 && details.conflictWordIndex < 20000) out.conflictWordIndex = details.conflictWordIndex;
+  for (const key of ['wordStart','wordEnd']) if (seconds(details[key])) out[key] = details[key];
+  if (Number.isFinite(details.speed) && details.speed >= .25 && details.speed <= 4) out.speed = details.speed;
+  if (typeof details.frameRate === 'string' && /^[1-9][0-9]{0,9}(?:\/[1-9][0-9]{0,9})?$/.test(details.frameRate)) out.frameRate = details.frameRate;
+  if (details.coordinateSystem === 'SOURCE_WAV_ABSOLUTE_SECONDS') out.coordinateSystem = details.coordinateSystem;
+  for (const key of ['sourceSha256','wavSha256']) if (typeof details[key] === 'string' && /^[a-f0-9]{64}$/.test(details[key])) out[key] = details[key];
+  if (Array.isArray(details.requestedRanges) && details.requestedRanges.length <= 4 && details.requestedRanges.every(r=>r && seconds(r.startSeconds) && seconds(r.endSeconds) && r.endSeconds > r.startSeconds))
+    out.requestedRanges = details.requestedRanges.map(r=>({startSeconds:r.startSeconds,endSeconds:r.endSeconds}));
+  if (Array.isArray(details.alignedRanges) && details.alignedRanges.length <= 4 && details.alignedRanges.every(r=>Array.isArray(r) && r.length === 2 && seconds(r[0]) && seconds(r[1]) && r[1] > r[0]))
+    out.alignedRanges = details.alignedRanges.map(r=>[r[0],r[1]]);
+  if (typeof details.rangesTruncated === 'boolean') out.rangesTruncated = details.rangesTruncated;
+  if (details.automaticSnap === 'NOT_APPLIED') out.automaticSnap = details.automaticSnap;
+  return Object.keys(out).length ? out : undefined;
+}
 // Only bounded protocol metadata crosses this boundary, never raw worker output, argv or file contents.
 export function errorContext(error, diagnostics, code = error?.code) {
   const execution=['NOT_STARTED','UNKNOWN'].includes(error?.execution?.state)?{execution:{state:error.execution.state}}:{};
+  if (code === 'COVER_FRAME_REQUIRED') return {...execution, field:'source.frameSeconds',
+    expected:'当前素材内明确选帧：普通制作按原素材，拼接按组合源，纯封面修订按已有成片', retryable:false};
+  if (['INVALID_REQUEST','INVALID_INPUT','INVALID_ARGS','INPUT_INVALID'].includes(code)) {
+    const out = {...execution};
+    if (typeof error?.operationId === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$/.test(error.operationId)) out.operationId = error.operationId;
+    if (execution.execution?.state === 'UNKNOWN') {
+      out.retryable = false;
+      out.hint = '原请求执行结果未知；保留原任务和参数，只读核对原操作，不重新提交。';
+    }
+    if (typeof error?.field === 'string' && error.field.length <= 200
+      && /^[A-Za-z][A-Za-z0-9_]*(?:(?:\.[A-Za-z][A-Za-z0-9_]*)|(?:\[[0-9]{1,6}\]))*$/.test(error.field)) out.field = error.field;
+    if (typeof error?.expected === 'string' && error.expected.length > 0 && error.expected.length <= 400
+      && !/[\u0000-\u001f\u007f/\\]/u.test(error.expected)) out.expected = error.expected;
+    if (['missing','null','boolean','integer','number','string','array','object'].includes(error?.received_type)) out.received_type = error.received_type;
+    if (typeof error?.stage === 'string' && /^[A-Za-z][A-Za-z0-9_.-]{0,79}$/.test(error.stage)) out.stage = error.stage;
+    return out;
+  }
+  if (['EDIT_WORD_CROSSES_CUT','SELECTION_CROSSES_WORD','CLIP_EDGE_CROSSES_WORD'].includes(code)) {
+    const details = selectionErrorDetails(error?.details), out = {...execution,...(details ? {details} : {})};
+    if (code === 'SELECTION_CROSSES_WORD' && execution.execution?.state === 'NOT_STARTED'
+      && /^selectionPlan\.ranges\[[0-9]{1,4}\]\.(?:startSeconds|endSeconds)$/.test(error?.field ?? '')
+      && typeof error.expected === 'string' && error.expected.length <= 400
+      && typeof error.hint === 'string' && error.hint.length <= 1000)
+      Object.assign(out,{field:error.field,expected:error.expected,hint:error.hint});
+    if (execution.execution?.state === 'UNKNOWN') Object.assign(out,{retryable:false,hint:'原请求执行结果未知；保留原任务和参数，只读核对原操作。'});
+    return out;
+  }
   if (code === 'REFERENCE_DURATION_UNSUPPORTED') return {field:'reference.durationSeconds'};
   if (code === 'GENERATION_PLAN_NOT_READY') {
     const allowed = new Set(['PROVIDER_REQUIRED','CREDENTIAL_NOT_CONFIGURED','PROVIDER_SELECTION_CHANGED','PROVIDER_BINDING_UNAVAILABLE','GENERATION_CONSUMER_UNAVAILABLE','MODEL_UNSUPPORTED','VIDEO_SPEC_UNSUPPORTED','DURATION_UNSUPPORTED','ROLE_COMBINATION_UNSUPPORTED','GENERATION_SHOTS_UNSUPPORTED','ROLE_UNAVAILABLE','PROVIDER_BINDING_CHANGED','ROLE_ASSETS_INCOMPLETE','CHARACTER_CREDENTIAL_CHANGED','CHARACTER_PROVIDER_MISMATCH','PUBLIC_PROVIDER_SELECTION_INVALID','PUBLIC_SCOPE_UNVERIFIED','CREDENTIAL_VERSION_UNPROVABLE','PUBLIC_SCOPE_CHANGED','PUBLIC_SELECTION_UNVERIFIED','PROVIDER_VERIFICATION_FAILED','PROVIDER_REMOVED','CREDENTIAL_REFERENCE_CHANGED','LEGACY_CREDENTIAL_UPDATED_UNVERIFIABLE','SHOT_ROLE_UNAVAILABLE','SHOT_VOICE_UNSUPPORTED','SHOT_REFERENCE_UNAVAILABLE','STORYBOARD_EXCEEDS_DURATION','VIDEO_BINDING_INCOMPLETE','STORAGE_INVALID','REVISION_CONFLICT','INVALID_INPUT','NOT_FOUND','AMBIGUOUS_CHARACTER','CURRENT_PROVIDER_NOT_CHECKED','BUILTIN_RESOURCE_UNAVAILABLE']);
@@ -62,6 +107,13 @@ export function errorContext(error, diagnostics, code = error?.code) {
   if (code === 'FONT_MISSING_GLYPHS') return {field:error?.field==='fontId'?'fontId':'subtitleFontId', ...(typeof error?.expected === 'string' && /^(?:subtitleFontId|fontId)=[a-f0-9]{64}:[0-9]{1,3}$/.test(error.expected) ? {expected:error.expected}:{})};
   if (['STORAGE_INVALID','STORAGE_UNSAFE'].includes(code) && /^storage\.(?:read\.(?:metadata|changed|io)|state\.(?:envelope|costPolicy|generationConcurrency|generationGovernance|styles|drafts|draftBindings|draftGrants|tasks|sources)|decode|serialize)$/.test(error?.field??'')) return {field:error.field};
   if (!Object.hasOwn(INGEST_HINTS, code)) return execution;
+  // Preserve only the bounded geometry projection emitted by video-settings, never raw worker prose.
+  if (code === CLOCK_FAILURE && error?.field === 'video.geometry'
+    && error?.expected === '有效画面宽高、正像素比例或相符显示比例、最多一个且角度一致的正交旋转矩阵'
+    && typeof error?.message === 'string'
+    && /^素材画面几何校验未通过：(画面宽高|像素比例|显示比例|旋转矩阵数量|旋转矩阵格式|旋转角度与矩阵一致性)；实际 width=(-?[0-9]{1,10}|未知)，height=(-?[0-9]{1,10}|未知)，matrixCount=(-?[0-9]{1,10}|未知)，rotation=(-?[0-9]{1,10}|未知)，sar=([0-9]{1,10}:[0-9]{1,10}|未知)，dar=([0-9]{1,10}:[0-9]{1,10}|未知)。$/.test(error.message)) {
+    return {...execution, field: 'video.geometry', expected: error.expected, message: error.message};
+  }
   const out = {...execution}, safe = {}, facts = {};
   const field = FAILURE_FIELDS.has(error?.field) ? error.field : diagnostics?.failureField;
   if (FAILURE_FIELDS.has(field)) { out.field = field; safe.failureField = field; }
@@ -185,14 +237,18 @@ export function normalizeToolResult({ tool, args, parameters, result }) {
       field, expected: String(v.expected).slice(0, 400), received_type: v.received_type,
       hint: (CONSENT_GATED[tool] ? CONSENT_GATED[tool] + ' ' : '') + (violations.length > 1 ? `先修正 ${field}；本次调用共有 ${violations.length} 处不符合：${violations.slice(0, 4).map(x => x.field).join('、')}。其他参数保持不变后重新调用。` : `修正 ${field} 后重新调用，其他参数保持不变。`),
       retryable: true, example: exampleFor(tool, args) });
-    return { ...result, text: JSON.stringify({ ok: false, error: err, ...(violations.length > 1 ? { more_fields: violations.slice(1, 6).map(x => ({ field: x.field, expected: String(x.expected).slice(0, 160), received_type: x.received_type })) } : {}) }) };
+    const owner = returnedFailure ? value.error : result.error?.info;
+    const context = errorContext(owner,owner?.diagnostics,ownCode);
+    return { ...result, text: JSON.stringify({ ok: false, error: {...err,...context}, ...(violations.length > 1 ? { more_fields: violations.slice(1, 6).map(x => ({ field: x.field, expected: String(x.expected).slice(0, 160), received_type: x.received_type })) } : {}) }) };
   }
 
   // 2) Returned failure objects (video-settings ED-12 shape): keep owner fields, complete the rest.
   if (returnedFailure) {
     const e = value.error;
-    const err = toolError({ tool, family, code: e.code, message: e.message !== e.code ? e.message : undefined, field: e.field ?? null, expected: e.expected ?? null, received_type: null, hint: e.hint, retryable: typeof e.retryable === 'boolean' ? e.retryable : undefined, example: e.retryable === true ? exampleFor(tool, args) : null });
-    return { ...result, text: JSON.stringify({ ...value, error: {...err,...errorContext(e,e.diagnostics,e.code)} }) };
+    const context = errorContext(e,e.diagnostics,e.code);
+    const validation = ['INVALID_REQUEST','INVALID_INPUT','INVALID_ARGS','INPUT_INVALID'].includes(e.code);
+    const err = toolError({ tool, family, code: e.code, message: e.message !== e.code ? e.message : undefined, field: (validation ? context.field : e.field) ?? null, expected: (validation ? context.expected : e.expected) ?? null, received_type: null, hint: e.hint, retryable: typeof e.retryable === 'boolean' ? e.retryable : undefined, example: e.retryable === true ? exampleFor(tool, args) : null });
+    return { ...result, text: JSON.stringify({ ...value, error: {...err,...context} }) };
   }
 
   // 3) Thrown errors: recover the code dropped by "Error: <message>", keep the owner's text as detail.
@@ -200,5 +256,5 @@ export function normalizeToolResult({ tool, args, parameters, result }) {
   const gatedInput = CONSENT_GATED[tool] && validationLike && !HOST_HINTS[code];
   const err = toolError({ tool, family, code, message: parsed.ownerMessage && parsed.ownerMessage !== code ? parsed.ownerMessage : undefined, ...(gatedInput ? { hint: CONSENT_GATED[tool] + ' 按 detail 修正输入后再调用。' } : {}) });
   const detail = parsed.detail && parsed.detail !== err.message ? parsed.detail.slice(0, 600) : undefined;
-  return { ...result, isError: true, text: JSON.stringify({ ok: false, error: err, ...(detail ? { detail } : {}) }) };
+  return { ...result, isError: true, text: JSON.stringify({ ok: false, error: {...err,...errorContext(result.error?.info,result.error?.info?.diagnostics,code)}, ...(detail ? { detail } : {}) }) };
 }

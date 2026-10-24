@@ -147,3 +147,22 @@ singleFinal 与 reeditSource 保留原源和片段/词界关系；带字幕成�
 - muxers: image2, image2pipe, mov, mp4, null, rawvideo, s16le, wav
 滤镜、编解码器存在不证明 ED-06/07/08/09/10/11 已接通或通过。以本次工具结果及相应验收为准；缺失、未实现、未验能力继续门控，不能承诺调色、响度、HDR 转换、单层字幕、一次最终编码或静音裁剪。
 <!-- END RUNTIME CAPABILITIES -->
+
+## 当前预设受控交付入口
+
+先调用 video_settings.readIdentity 获取当前 ownerEpoch；employee_artifact 必须携带该值，身份变化后重新读取。
+
+文档、handoff、复盘文本通过 employee_artifact 的 job=document 保存；填写 files 的安全文件名和完整内容，返回新目录及真实 SHA。该入口不执行内容命令，不覆盖旧有效产物，也不替代原交付注册、发布结果核验或编号/媒体检查脚本。视觉、看板、音频预检分别使用固定 visual/dashboard/audio_preflight job。
+
+
+## R68 一句话任务的设置与结果字段
+
+Host 确认 ONE_SENTENCE 后，使用本任务冻结的 taskDefaults revision 和既有视频默认，不在运行中补问。明确“不发布”优先于保存的默认平台；所选平台须已接入且账号可核对，不要求原三平台全集。不支持的平台单列原因，不增设其他平台来补齐数量。
+
+同一任务的基础报告投影是 huizuo-task-report.v1：task、status、defaultsRevision、items、stop。items 每项绑定 id、kind、dependsOn、state、reasonCode、workId、version、sourceRef、originalRequestId、platform、url、cost、adaptations。生产者只能使用原工具回执和既有 pipeline/步骤记录；模型不填写成功状态、费用或虚构链接。失败依赖标 SKIPPED 和原原因，其他独立项继续；UNKNOWN 保留原 claim 与原请求。
+
+cost 使用整数微元（amountScale=1000000、currency=CNY），amountUnits=null 表示未知，evidence 区分 UNKNOWN、LOCAL_LEDGER、PROVIDER；本地余额记录不是供应商结算。原有交付输入严格验证/QC/版本绑定继续执行；taskReport 是既有记录投影，不是在原 delivery 输入里随意添加未声明字段。
+
+stop 为 null 或 {requestedAt,localBarrierAt,remoteAccepted}。只有 Host 原生停止事件可产生 requestedAt，只有实际阻止本地待执行项才记 localBarrierAt；远端已受理且不可撤销的工作仍按原编号查询，不声称退款、撤回或删除成功。UI 使用现有 session stop，报告动作不产生第二个任务调度器。
+
+一次设置保存在原会员文档，支持 UI-only readTaskDefaults/saveTaskDefaults/revokeTaskDefaults 和 expectedRevision 冲突检查。materials/output 的 directory、permissionRef 是引用，不是当前权限证明；保存不自动授予付费或发布。readTaskDefaults({includeMediaReadiness:true}) 才触发 Host 机器状态只读观察，不在每次卡片/metadata 读取重复核验，也不将机器就绪写成实际 ASR 完成。撤销保留原设置值、快照、作品和失败；R69 预算执行和 R70 发布消费者分别验收。

@@ -1,0 +1,29 @@
+{
+  "schema_version": "ark-task-doc-snapshot.v1",
+  "captured_at": "2026-10-14T19:50:40.831Z",
+  "source_skill_index_path": "/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/T5-official-electron-desktop-r1/three-fixes-signed59-r22-review-repair-20261015-r1/capture/seedance-dual-consumer-r2/files/case-2/.dsh/skills/ark-seedance-video-generation/references/official-doc-index.json",
+  "source_skill_index_sha256": "cc568747fcc29d3bcb4c0cfd3742f264dab2259ea6b82c23592500aea586f956",
+  "runtime_verification_required": true,
+  "user_doc_ids": [
+    "2607688",
+    "2607689",
+    "2291680",
+    "2222480",
+    "2298881",
+    "2608626"
+  ],
+  "verified_facts": {
+    "model": "doubao-seedance-2-0-260128",
+    "duration_seconds": 5,
+    "resolution": "720p",
+    "ratio": "9:16",
+    "price_cny_per_million_tokens": null,
+    "pricing_source_url": "https://console.volcengine.com/ark/region:cn-beijing/docs/82379/1544106?lang=zh",
+    "input_video_seconds": 0,
+    "estimated_completion_tokens": null,
+    "estimated_amount_cny": null,
+    "post_auto_retry_allowed": false,
+    "portrait_binding": "authorized concrete image/audio Asset IDs resolved only inside DSH Host",
+    "create_omni_reference_task_type": "omitted"
+  }
+}

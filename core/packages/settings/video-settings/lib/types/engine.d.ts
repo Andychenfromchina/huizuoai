@@ -1,7 +1,7 @@
 import { VideoSettingsStore } from './store.ts';
 import type { GenerationGovernance } from './store.ts';
-import type { SemanticSelectionPlan, GenerationReadiness, MediaComposition, MediaIngest, AsrReviewEvidence, AsrPreparationView, AsrDiagnostic } from './types.ts';
-import type { RendererEditing, GenerationPlan, PlanInspection, ExecutionReservationInput, ExecutionReservation, ExecutionEvent, GenerationPreparationRequest, JsonValue, VideoWorkActionRequest, WorkWord, VideoWorksRequest, VideoWorksResponse, FontPin, RenderReceipt, RenderSnapshot, RendererCapabilities, RendererInput, RendererResult, SourceFile, Styles, TaskRef, VideoSettingsContext, VideoSettingsRequest, VideoSettingsResponse } from './types.ts';
+import type { TaskSetupOptions, MediaReadiness, SemanticSelectionPlan, GenerationReadiness, MediaComposition, MediaIngest, AsrReviewEvidence, AsrPreparationView, AsrDiagnostic } from './types.ts';
+import type { RendererEditing, GenerationPlan, PlanInspection, ExecutionReservationInput, ExecutionReservation, ExecutionEvent, GenerationPreparationRequest, JsonValue, VideoWorkActionRequest, WorkWord, VideoWorksRequest, VideoWorksResponse, FontPin, RenderReceipt, RenderSnapshot, RendererCapabilities, RendererInput, RendererResult, SourceFile, Styles, Target, TaskRef, VideoSettingsContext, VideoSettingsRequest, VideoSettingsResponse } from './types.ts';
 export interface CapturedOwner {
     accountOwner: {
         platformOrigin: string;
@@ -228,6 +228,20 @@ export interface VideoSettingsBindings {
     generationReadiness?(captured: CapturedOwner, control: {
         signal: AbortSignal;
     }): Promise<GenerationReadiness>;
+    /** Explicit setup refresh; the Host owns dependency pins and the attachment storage root. */
+    mediaReadiness?(captured: CapturedOwner, control: {
+        signal: AbortSignal;
+        assertCurrent(): void;
+        directories: {
+            materials: string | null;
+            output: string | null;
+        };
+    }): Promise<MediaReadiness>;
+    /** Read-only current settings choices; unavailable sources remain null, never fabricated empty catalogues. */
+    readTaskSetupOptions?(captured: CapturedOwner, control: {
+        signal: AbortSignal;
+        assertCurrent(): void;
+    }): Promise<TaskSetupOptions>;
     captureOwner(): CapturedOwner;
     captureGenerationOwner?(): CapturedOwner;
     /** Host policy for transcript/WAV bytes, separate from trusted runtime/font pins. */
@@ -312,15 +326,18 @@ export interface VideoSettingsBindings {
     prepareComposition(input: MediaComposition['input'], options: {
         signal: AbortSignal;
         assertCurrent(): Promise<void>;
+        assertTick?(): Promise<void>;
         operationId: string;
     }): Promise<MediaComposition>;
     verifyComposition(input: MediaComposition, options: {
         signal: AbortSignal;
         assertCurrent(): Promise<void>;
+        assertTick?(): Promise<void>;
     }): Promise<void>;
     prepareIngest(source: MediaIngest['originalSource'], options: {
         signal: AbortSignal;
         assertCurrent(): Promise<void>;
+        assertTick?(): Promise<void>;
         durationSeconds: number;
         operationId: string;
         sourceTracks?: {
@@ -331,6 +348,11 @@ export interface VideoSettingsBindings {
     verifyIngest(ingest: MediaIngest, options: {
         signal: AbortSignal;
         assertCurrent(): Promise<void>;
+        assertTick?(): Promise<void>;
+        historicalProducer?: {
+            rendererIdentity: RendererCapabilities['rendererIdentity'];
+            runtime: RendererInput['runtime'];
+        };
     }): Promise<void>;
     inspectSource(source: RendererInput['source'], options: {
         signal: AbortSignal;
@@ -429,6 +451,7 @@ type WorkProofread = {
 };
 /** Re-hash the opened canonical regular file; a swapped FIFO must never block. */
 export declare function pinnedFile(file: SourceFile, allowHardlinks?: boolean): Promise<void>;
+export declare function validateCoverIntent(content: RendererInput['content'], source: RendererInput['source'], styles: Styles, targets: Target[]): void;
 /** The same engine serves Remote and model tools; callers cannot select an owner or store path. */
 export declare class VideoSettingsEngine {
     readonly bindings: VideoSettingsBindings;
@@ -514,6 +537,8 @@ export declare class VideoSettingsEngine {
     assertReportSource(input: RendererInput, caller: Caller | undefined, control: WorkReadControl & {
         verifyBytes?: boolean;
     }): Promise<void>;
+    /** A delivered provider video needs no render receipt or original ASR to receive its first cover. */
+    private repairGeneratedCover;
     private readWork;
     private perform;
     private dispatch;

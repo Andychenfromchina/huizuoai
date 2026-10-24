@@ -1,5 +1,5 @@
 /** Model-visible requests using the official tools JSON Schema subset. */
-import { SUBTITLE_RATIOS } from "./types.js";
+import { SUBTITLE_RATIOS, TASK_DEFAULTS_SCHEMA } from "./types.js";
 /** Closed objects retain the engine's unknown-field boundary. */
 function object(properties, required = [], description) {
     return { type: 'object', properties, required, additionalProperties: false, ...(description ? { description } : {}) };
@@ -37,7 +37,7 @@ const sourceFile = object({
     path: text('本机可读取的规范绝对文件路径，可在当前工作目录外；须提供实际哈希，拒绝符号链接和文件身份变化。'),
     sha256,
 }, ['path', 'sha256']);
-const frameSeconds = number('从视频取帧的秒数，必须有限且 >= 0；图片无需指定。');
+const frameSeconds = number('封面选帧秒数：普通制作按原素材，拼接按组合源，纯封面修订按已有成片；有限且>=0。剪辑映射后被删或歧义帧拒绝；坐标有效不代表人物与画质验收。图片无需指定。');
 const source = {
     oneOf: [
         object({ ...sourceFile.properties, frameSeconds }, ['path', 'sha256']),
@@ -47,9 +47,9 @@ const source = {
     description: '三选一：当前会话文件及哈希、内置样片、已绑定 sourceId。图片支持 PNG/JPEG/WebP，视频支持 MP4/MOV/M4V/WebM/MKV；用户选择代理清晰度时可用 LRF。',
 };
 const content = object({
-    title: text('封面主标题，最多 10000 字符；不会从设置样式推断文案。'),
-    subtitle: text('封面副标题，最多 10000 字符。'),
-    subtitleText: text('字幕文本，最多 10000 字符。'),
+    title: text('封面主标题，最多 4096 个 Unicode 字符，仅允许 LF 换行；不会从设置样式推断文案。'),
+    subtitle: text('封面副标题，最多 4096 个 Unicode 字符，仅允许 LF 换行。'),
+    subtitleText: text('字幕文本，最多 4096 个 Unicode 字符，仅允许 LF 换行。'),
     subtitleFile: { ...sourceFile, description: '本机SRT/VTT字幕文件和实际哈希；解析原文与时间，不运行ASR。' },
     subtitleCues: { type: 'array', items: object({ text: text('明确字幕原文。'), start: number('源视频起始秒数。'), end: number('源视频结束秒数。'), layers: {"type":"array","minItems":1,"maxItems":8,"items":{"type":"object","additionalProperties":false,"properties":{"trackId":{"type":"string","minLength":1,"maxLength":64},"text":{"type":"string"},"layout":{"type":"object","additionalProperties":false,"properties":{"x":{"type":"number","minimum":0,"maximum":1},"y":{"type":"number","minimum":0,"maximum":1},"fontSizePx":{"type":"number","minimum":1,"maximum":4096},"color":{"type":"string","pattern":"^#[0-9A-Fa-f]{6}$"},"maxLines":{"type":"integer","minimum":1,"maximum":8},"maxCharsPerLine":{"type":"integer","minimum":1,"maximum":120},"lineSpacingPx":{"type":"number","minimum":0,"maximum":1024},"align":{"type":"string","enum":["left","center","right"]}},"required":[]}},"required":["trackId","text","layout"]}} }, ['text', 'start', 'end']), description: '已有明确时序的字幕；按原时间绘制，不冒充语音识别。' },
     transcriptRefs: { type: 'array', items: sourceFile, description: '本机可读取的字幕/转写源文件及实际哈希，可在当前工作目录外。' },
@@ -77,7 +77,7 @@ const coverTextProperties = {
 // valid partial updates; target-specific keys and ranges remain engine-checked.
 const patch = object({
     fontId, enabled: boolean, referenceCanvas: canvas, fontSizePx,
-    color: { oneOf: [text('字幕颜色，#RRGGBB。'), object({ mode: choice('auto', 'original', 'custom'), brightness: number('0～2'), contrast: number('0～2'), saturation: number('0～2') }, ['mode'], '本版本仅支持 original（原色）；auto/custom 会被拒绝（EDIT_COLOR_ORIGINAL_ONLY），须先告知用户')] }, stroke, x: fraction, y: fraction, align,
+    color: { oneOf: [text('字幕颜色，#RRGGBB。'), object({ mode: choice('original') }, ['mode'], '本版本仅支持 original（原色）；auto/custom 会被拒绝（EDIT_COLOR_ORIGINAL_ONLY），须先告知用户')] }, stroke, x: fraction, y: fraction, align,
     maxLines: { type: 'integer', minimum:1,maximum:8, description: '字幕最多1～8行，仍按实际画布适配，不删除文字。' },
     maxCharsPerLine: integer('字幕每行最多 1～120 字符。'), lineSpacingPx,
     safeLeft: number('字幕左安全边距比例，0～1；与 safeRight 之和必须 < 1。'),
@@ -181,7 +181,7 @@ export const videoSettingsRenderParameters = object({
         sourceTracks: {...object({video:{...integer('从1开始的主视频轨序号'),minimum:1,maximum:1024},audio:{...integer('从1开始的音轨序号'),minimum:1,maximum:1024}}, []),minProperties:1},
         selectionGoal:{...text('按内容选段的用户目标；先返回带时间的转写，主模型选段后传selectionPlan续接原操作。'),minLength:1,maxLength:4096},
         dialogueReview: {type:'boolean',const:true,description:'首轮字幕先完成真实ASR、已确认纠错和语义分句；续接必须提供完整dialogue计划。'},
-        selectionPlan:{"type":"object","additionalProperties":false,"properties":{"attemptId":{"type":"string","minLength":1,"maxLength":64},"transcriptSha256":{"type":"string","pattern":"^[a-f0-9]{64}$"},"ranges":{"type":"array","minItems":1,"maxItems":1000,"items":{"type":"object","additionalProperties":false,"properties":{"startSeconds":{"type":"number","minimum":0},"endSeconds":{"type":"number","exclusiveMinimum":0}},"required":["startSeconds","endSeconds"]}},"reason":{"type":"string","minLength":1,"maxLength":4096},"dialogue":{"type":"object","additionalProperties":false,"properties":{"task":{"type":"object","additionalProperties":false,"properties":{"sessionId":{"type":"string","minLength":1,"maxLength":512},"taskId":{"type":"string","minLength":1,"maxLength":512}},"required":["sessionId","taskId"]},"operationId":{"type":"string","minLength":1,"maxLength":512},"sourceSha256":{"type":"string","pattern":"^[a-f0-9]{64}$"},"wavSha256":{"type":"string","pattern":"^[a-f0-9]{64}$"},"coordinateSystem":{"type":"string","const":"SOURCE_WAV_ABSOLUTE_SECONDS"},"corrections":{"type":"array","maxItems":1000,"items":{"type":"object","additionalProperties":false,"properties":{"wordIndex":{"type":"integer","minimum":0,"maximum":19999},"originalText":{"type":"string","minLength":1,"maxLength":4096},"text":{"type":"string","minLength":1,"maxLength":120},"evidence":{"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string","enum":["AUDIO_REVIEW","USER_CONFIRMED","CONTEXT_ONLY"]},"note":{"type":"string","minLength":1,"maxLength":1024}},"required":["kind","note"]}},"required":["wordIndex","originalText","text","evidence"]}},"sentences":{"type":"array","minItems":1,"maxItems":20000,"items":{"type":"object","additionalProperties":false,"properties":{"firstWordIndex":{"type":"integer","minimum":0,"maximum":19999},"lastWordIndex":{"type":"integer","minimum":0,"maximum":19999}},"required":["firstWordIndex","lastWordIndex"]}}},"required":["task","operationId","sourceSha256","wavSha256","coordinateSystem","corrections","sentences"]}},"required":["attemptId","transcriptSha256","ranges","reason"]},
+        selectionPlan:{"type":"object","additionalProperties":false,"properties":{"attemptId":{"type":"string","minLength":1,"maxLength":64},"transcriptSha256":{"type":"string","pattern":"^[a-f0-9]{64}$"},"ranges":{"type":"array","minItems":1,"maxItems":1000,"items":{"type":"object","additionalProperties":false,"properties":{"startSeconds":{"type":"number","minimum":0},"endSeconds":{"type":"number","exclusiveMinimum":0}},"required":["startSeconds","endSeconds"]}},"reason":{"type":"string","minLength":1,"maxLength":4096},"dialogue":{"type":"object","additionalProperties":false,"properties":{"task":{"type":"object","additionalProperties":false,"properties":{"sessionId":{"type":"string","minLength":1,"maxLength":512},"taskId":{"type":"string","minLength":1,"maxLength":512}},"required":["sessionId","taskId"]},"operationId":{"type":"string","minLength":1,"maxLength":512},"sourceSha256":{"type":"string","pattern":"^[a-f0-9]{64}$"},"wavSha256":{"type":"string","pattern":"^[a-f0-9]{64}$"},"coordinateSystem":{"type":"string","const":"SOURCE_WAV_ABSOLUTE_SECONDS"},"coverage":{"type":"string","enum":["all-words","selected-ranges"],"description":"缺省校对全文；selected-ranges仅覆盖本计划ranges内完整保留的词，不能穿词或校对被删除的词。"},"corrections":{"type":"array","maxItems":1000,"items":{"type":"object","additionalProperties":false,"properties":{"wordIndex":{"type":"integer","minimum":0,"maximum":19999},"originalText":{"type":"string","minLength":1,"maxLength":4096},"text":{"type":"string","minLength":1,"maxLength":120},"evidence":{"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string","enum":["AUDIO_REVIEW","USER_CONFIRMED","CONTEXT_ONLY"]},"note":{"type":"string","minLength":1,"maxLength":1024}},"required":["kind","note"]}},"required":["wordIndex","originalText","text","evidence"]}},"sentences":{"type":"array","minItems":1,"maxItems":20000,"items":{"type":"object","additionalProperties":false,"properties":{"firstWordIndex":{"type":"integer","minimum":0,"maximum":19999},"lastWordIndex":{"type":"integer","minimum":0,"maximum":19999}},"required":["firstWordIndex","lastWordIndex"]}}},"required":["task","operationId","sourceSha256","wavSha256","coordinateSystem","corrections","sentences"]}},"required":["attemptId","transcriptSha256","ranges","reason"]},
         asrLanguage: { ...text('本地识别语言：auto或zh/en/ja等语言代码；省略自动识别。'), pattern: '^(auto|[a-z]{2,3})$' },
         outputDirectory: text('用户明确指定的本机可写目录，使用规范绝对路径，可在工作目录外；Host 在其中创建新的 run 子目录，不覆盖原文件。省略时使用当前会话 media-output。'),
         redoOfVersion: integer('重做时填写同一任务已存在的版本号；输出递增的新版本并保留旧文件，不覆盖原成品。'),
@@ -195,10 +195,20 @@ export const videoCardsParameters = object({ request: { oneOf: [
             action('resumeGeneration', '仅查询原供应商任务并续接已有结果，不重建生成、不换配置、不再次提交。', { workId: text('已授权真实 workId'), version: integer('原任务版本') }, ['workId', 'version']),
             action('readPublication', '只读核验原发布意图及原平台账号结果，不上传不提交。', { workId: text('已授权真实 workId'), version: integer('原发布版本'), platform: text('该版本原平台'), account: text('该版本原账号') }, ['workId', 'version', 'platform', 'account']),
             action('reviseSubtitle', '按该版本干净母版和原转写只改指定字幕，产生新版本；不调用视频模型、不发布。', { workId: text('已授权真实 workId'), version: integer('待改版本'), operationId: text('同一次返修稳定 ID，省略用真实工具 callId'), outputDirectory: text('本次返修输出的规范绝对父目录；Host 新建 run，省略时使用会话 media-output。'), replacements: { type: 'array', items: object({ wordIndex: integer('原转写词序号'), text: text('替换文字') }, ['wordIndex', 'text']) } }, ['workId', 'version', 'replacements']),
-            action('repair', '用原版本已授权素材重新进行本地制作，保留旧版。可选择已授权草稿及本地制作目标。', { workId: text('已授权真实 workId'), version: integer('待重做版本'), operationId: text('同一次返修稳定 ID，省略用真实工具 callId'), outputDirectory: text('本次返修输出的规范绝对父目录；Host 新建 run，省略时使用会话 media-output。'), draftRefs: { type: 'array', items: draftRef }, targets: { type: 'array', items: target } }, ['workId', 'version']),
+            action('repair', '用原版本已授权素材重新进行本地制作，保留旧版。可选择已授权草稿及本地制作目标。', { workId: text('已授权真实 workId'), version: integer('待重做版本'), operationId: text('同一次返修稳定 ID，省略用真实工具 callId'), outputDirectory: text('本次返修输出的规范绝对父目录；Host 新建 run，省略时使用会话 media-output。'), draftRefs: { type: 'array', items: draftRef }, targets: { type: 'array', items: target }, coverRevision: object({title:text('新的封面主标题；非空，最多4096个Unicode字符，仅允许LF换行；省略保留原文'),subtitle:text('新的封面副标题；非空，最多4096个Unicode字符，仅允许LF换行；省略保留原文'),frameSeconds:{...number('已有成片中的选帧秒数；0有效；省略时沿用并映射原选帧，不把原素材秒数直接用于成片'),minimum:0}}, []) }, ['workId', 'version']),
         ] } }, ['request']);
 /** Internal UI request variants share the same field schemas; these are not model tool grants. */
 export const videoSettingsUiParameters = [
+    action('readTaskDefaults', 'UI读取会员一次设置；机器状态仅在显式请求时核验', {
+        includeMediaReadiness: {type:'boolean',const:true}
+    }, []),
+    action('saveTaskDefaults', 'UI保存会员一次设置；不授予工具自行修改权限', {
+        expectedRevision: text('刚读取的taskDefaults.revision'), settings: TASK_DEFAULTS_SCHEMA
+    }, ['expectedRevision','settings']),
+    action('revokeTaskDefaults', 'UI撤销一次设置的执行许可，保留历史任务和已保存值', {
+        expectedRevision: text('刚读取的taskDefaults.revision')
+    }, ['expectedRevision']),
+
     action('readGenerationConcurrency', 'UI 读取当前会员生成并发设置', {}, []),
     action('saveGenerationConcurrency', 'UI 保存生成并发偏好；按当前服务能力与实际资源调度', {
         expectedRevision: text('最近读取的并发设置 revision'),

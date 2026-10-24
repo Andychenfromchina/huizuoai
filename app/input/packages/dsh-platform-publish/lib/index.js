@@ -3,7 +3,8 @@ import { isDirectHumanSource } from './publish-task-dialogue-authority.js';
 import { SUPPORT_ROUTE, createSupportHandler, createSupportPath, packageVersion } from './support-path.js';
 import { createPublishConsent } from './publish-consent.js';
 import { homedir } from "node:os";
-import { realpathSync } from "node:fs";
+import { realpathSync, readFileSync, lstatSync } from "node:fs";
+import { SessionAccessScope } from '@deepseek-ai/dsh-session-query';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { createCdpPlatformAdapter } from "./adapters/index.js";
@@ -16,7 +17,7 @@ import { configurePublishTargetPaths } from "./publish-targets.js";
 import { createSessionNotifier } from "./session-notify.js";
 import { createPublishFollowups } from "./publish-followup.js";
 import { createLoginWatcher, createPublishPreflight } from "./publish-preflight.js";
-import { PlatformBridgeError, PUBLISH_CODE_MESSAGES_ZH } from "./contracts.js";
+import { PlatformBridgeError, PUBLISH_CODE_MESSAGES_ZH, bytesDigest, canonicalDigest } from "./contracts.js";
 import { CONFIRMATION_ROUTE, createConfirmationHandler } from "./confirmation-route.js";
 import {
   createDirectHumanPublishTool,
@@ -234,12 +235,236 @@ function registerConfirmationRoutes(ctx, intentAuthority, workspaceRoot, { publi
 
 /** Register the existing publisher and own its cancellation/drain/unload order. */
 export async function mountPublisher(ctx, publisher, workspaceRoot, closeAdapter, intentAuthority, { followups = null, preflight = null, loginWatcher = null, notifyConsent = null, stopNotifications = () => {} } = {}) {
+  const sessionAuthority=createPublishSessionAuthority(ctx);
+  let closing;
+  const original = value => value?.[Symbol.for('cordis.original')] ?? value;
+  let authorityEpoch = 0, nativeSequence = 0;
+  ctx.on?.('internal/service', name => {
+    if (['membershipSession', 'sessionPersistence', 'sessionQuery', 'sessions', 'agents', 'platformPublishReadback'].includes(name)) authorityEpoch++;
+  });
+  for (const event of ['session/created', 'session/event', 'session/disposed']) ctx.on?.(event, () => { nativeSequence++; });
   // Host-only observation port. T3 admits the member/work/version binding and
   // owns the result event/CAS; this service grants no publication capability.
-  ctx.provide('platformPublishReadback', Object.freeze({
+  const readback = Object.freeze({
     readOriginalPublicationStatus: (binding, options) => publisher.readOriginalPublicationStatus(binding, options),
-  }));
-  const sessionAuthority=createPublishSessionAuthority(ctx);
+    ...(typeof publisher.observeEffects !== 'function' ? {} : { observeEffects(callback) {
+      if (typeof callback !== 'function') throw new TypeError('observeEffects requires a synchronous callback');
+      let failed = false, unattributed = 0, member = null, ownerKey = null, mountModuleSha256 = null;
+      const ownerEpoch = authorityEpoch;
+      let inventoryAccess, inventoryQuery, inventorySessions, inventoryAgents, selectedAgents, initialInventory;
+      let readingInventory = false, inventoryGap = false, firstIncompleteInventory = null;
+      const unresolvedRecords = new Map();
+      const freezeInventory = value => {
+        if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+          for (const child of Object.values(value)) freezeInventory(child);
+          Object.freeze(value);
+        }
+        return value;
+      };
+      const membership = ctx.get?.('membershipSession');
+      try {
+        member = membership?.captureBusinessSession?.(); member.assertCurrent();
+        if (!member.accountOwner?.memberId || !member.accountOwner.platformOrigin) throw Error('OBSERVATION_OWNER_MISSING');
+        ownerKey = canonicalDigest(member.accountOwner);
+        mountModuleSha256 = bytesDigest(readFileSync(new URL(import.meta.url)));
+      } catch { failed = true; }
+      const current = () => {
+        try {
+          member.assertCurrent();
+          return !closing && authorityEpoch === ownerEpoch && Number.isSafeInteger(authorityEpoch)
+            && original(ctx.get?.('membershipSession')) === original(membership)
+            && original(ctx.get?.('platformPublishReadback')) === readback;
+        } catch { return false; }
+      };
+      const handle = publisher.observeEffects(event => {
+        let sessionId = null, eventOwner = null;
+        try {
+          if (!current()) throw Error('OBSERVATION_SOURCE_CHANGED');
+          const agent = ctx.agents?.currentInitiator?.(), id = agent?.session?.header?.id;
+          if (typeof id !== 'string' || !id || id.length > 512 || agent.id !== id || ctx.agents.get(id) !== agent)
+            throw Error('OBSERVATION_SESSION_MISSING');
+          const bound = sessionAuthority.captureMember({ agent });
+          bound.assertCurrent();
+          if (canonicalDigest(bound.accountOwner) !== ownerKey) throw Error('OBSERVATION_OWNER_CHANGED');
+          sessionId = id; eventOwner = ownerKey;
+        } catch { /* Missing native context is unknown, never request-supplied identity. */ }
+        const binding = sessionId && eventOwner && event.intentId && event.taskId && event.platform && event.requestId ? 'KNOWN' : 'UNKNOWN';
+        if (binding !== 'KNOWN') unattributed++;
+        // Returning the user's value lets the source flag async callbacks as evidence failure.
+        return callback(Object.freeze({ ...event, sessionId, ownerKey: eventOwner, binding }));
+      });
+      const read = () => {
+          const state = handle.read(), active = state.active && current();
+          failed ||= state.failed || !active;
+          return Object.freeze({ ...state, active, failed, ownerKey, ownerEpoch, sourceEpoch: authorityEpoch, nativeSequence, mountModuleSha256, unattributed,
+            coverage: active && !failed && unattributed === 0 && state.coverage === 'KNOWN' ? 'KNOWN' : 'UNKNOWN' });
+      };
+      const inventory = async options => {
+        const before = read(), startedAt = new Date().toISOString(), startNativeSequence = nativeSequence;
+        let store = null, endStore = null, corpusWatermark = null, sessionWatermarks = [], rows = [], error = null;
+        const workspace = () => {
+          const path = realpathSync(workspaceRoot), stat = lstatSync(path, { bigint: true });
+          if (!stat.isDirectory()) throw Error('INVENTORY_WORKSPACE_INVALID');
+          return { path, key: bytesDigest(Buffer.from(JSON.stringify([path, String(stat.dev), String(stat.ino)]))) };
+        };
+        const assertAccess = () => {
+          if (!current() || original(ctx.get?.('sessionQuery')) !== original(inventoryQuery)
+            || original(ctx.sessions) !== original(inventorySessions) || original(ctx.agents) !== original(inventoryAgents)) throw Error('INVENTORY_AUTHORITY_CHANGED');
+          inventoryAccess.assertCurrent();
+          for (const selected of selectedAgents) selected.authority.assertCurrent();
+        };
+        try {
+          if (!Array.isArray(options.sessions) || options.sessions.length === 0 || options.sessions.length > 256
+            || new Set(options.sessions).size !== options.sessions.length) throw Error('INVENTORY_NATIVE_SCOPE_REQUIRED');
+          if (!selectedAgents) {
+            selectedAgents = options.sessions.map(agent => ({ agent, authority: sessionAuthority.captureMember({ agent }) }));
+            if (new Set(selectedAgents.map(item => item.agent.id)).size !== selectedAgents.length) throw Error('INVENTORY_NATIVE_SCOPE_REQUIRED');
+          } else if (selectedAgents.length !== options.sessions.length
+            || selectedAgents.some((item, index) => item.agent !== options.sessions[index])) throw Error('INVENTORY_SCOPE_CHANGED');
+          if (!inventoryAccess) {
+            inventoryAccess = new SessionAccessScope(ctx).capture();
+            inventoryQuery = ctx.get('sessionQuery'); inventorySessions = ctx.sessions; inventoryAgents = ctx.agents;
+          }
+          assertAccess();
+          // A missing persistence service is not proof that no saved sessions exist.
+          if (!inventoryAccess.restricted || !inventoryAccess.persistence || typeof ctx.on !== 'function'
+            || typeof inventoryQuery?.listSessions !== 'function' || typeof inventoryQuery.readSession !== 'function'
+            || typeof inventoryQuery.observeSessionVersion !== 'function') throw Error('INVENTORY_CORPUS_UNAVAILABLE');
+          const root = workspace();
+          for (const selected of selectedAgents) {
+            if (canonicalDigest(selected.authority.accountOwner) !== ownerKey
+              || typeof selected.agent.session.header.cwd !== 'string'
+              || realpathSync(selected.agent.session.header.cwd) !== root.path) throw Error('INVENTORY_WORKSPACE_MISMATCH');
+          }
+          store = (await handle.read({ inventory: true })).inventoryStore;
+          assertAccess();
+          if (!store || store.completeness !== 'COMPLETE' || store.workspaceKey !== root.key) throw Error('INVENTORY_STORE_UNAVAILABLE');
+          const list = await inventoryQuery.listSessions();
+          const listKey = records => {
+            if (!Array.isArray(records) || records.length > 10000 || records.some(record => typeof record?.header?.id !== 'string'
+              || !record.header.id || record.header.id.length > 512) || new Set(records.map(record => record.header.id)).size !== records.length)
+              throw Error('INVENTORY_CORPUS_INVALID');
+            return canonicalDigest([...records].sort((a, b) => a.header.id.localeCompare(b.header.id)));
+          };
+          corpusWatermark = listKey(list);
+          if (selectedAgents.some(item => !list.some(record => record.header.id === item.agent.id))) throw Error('INVENTORY_SELECTED_SESSION_MISSING');
+          const origins = new Map(), versions = [];
+          for (const { header } of list) {
+            assertAccess(); inventoryAccess.assertCurrent(header);
+            const version = await inventoryQuery.observeSessionVersion(header.id);
+            const snapshot = await inventoryQuery.readSession(header.id);
+            assertAccess(); inventoryAccess.assertCurrent(snapshot.session);
+            if (canonicalDigest(snapshot.session) !== canonicalDigest(header) || !Array.isArray(snapshot.events)
+              || !Number.isSafeInteger(snapshot.inheritedEventCount) || snapshot.inheritedEventCount < 0
+              || snapshot.inheritedEventCount > snapshot.events.length || snapshot.events.length > 100000) throw Error('INVENTORY_SESSION_INVALID');
+            versions.push({ id: header.id, version });
+            let sameWorkspace = false;
+            try { sameWorkspace = typeof header.cwd === 'string' && realpathSync(header.cwd) === root.path
+              && header.origin === undefined && (header.delegationDepth === undefined || header.delegationDepth === 0); } catch { /* unbound */ }
+            let turn = null;
+            for (let index = 0; index < snapshot.events.length; index++) {
+              const event = snapshot.events[index];
+              if (event?.seq !== index) throw Error('INVENTORY_SESSION_TRUNCATED');
+              // Copied ancestral messages never assign a child session ownership.
+              if (index < snapshot.inheritedEventCount) continue;
+              if (event.type === 'turn/start') turn = event.data?.turn;
+              if (event.type !== 'user/message' || event.data?.role !== 'user' || !isDirectHumanSource(event.data.source)
+                || typeof event.data.id !== 'string' || !Number.isSafeInteger(turn) || turn < 0) continue;
+              const key = canonicalDigest({ humanMessageId: event.data.id, turn });
+              const matches = origins.get(key) ?? [];
+              matches.push({ sessionId: header.id, seq: event.seq, sameWorkspace }); origins.set(key, matches);
+            }
+            sessionWatermarks.push({ sessionId: header.id, headerSha256: canonicalDigest(header),
+              eventsSha256: canonicalDigest(snapshot.events), inheritedEventCount: snapshot.inheritedEventCount,
+              cursor: snapshot.events.length - 1, source: version.source });
+          }
+          const byIntent = new Map();
+          for (const record of store.records) if (record.valid && record.intentId && record.origin) {
+            const found = byIntent.get(record.intentId) ?? [];
+            found.push(record.origin); byIntent.set(record.intentId, found);
+          }
+          rows = store.records.map(record => {
+            const bound = [];
+            let unique = record.valid && record.originIntentIds.length > 0;
+            for (const intentId of record.originIntentIds) {
+              const candidates = byIntent.get(intentId) ?? [];
+              if (!candidates.length) unique = false;
+              for (const origin of candidates) {
+                const matches = origins.get(canonicalDigest(origin)) ?? [];
+                if (matches.length !== 1 || !matches[0].sameWorkspace) unique = false;
+                else bound.push(matches[0]);
+              }
+            }
+            const ids = [...new Set(bound.map(item => item.sessionId))];
+            const sessionId = unique && ids.length === 1 ? ids[0] : null;
+            return { recordId: record.recordId, kind: record.kind, sha256: record.sha256, taskId: record.taskId,
+              intentId: record.intentId, platform: record.platform, platforms: record.platforms, requestIds: record.requestIds,
+              relatedIntentIds: record.originIntentIds, state: record.state,
+              sessionId, ownerKey: sessionId ? ownerKey : null, binding: sessionId ? 'KNOWN' : 'UNKNOWN',
+              scope: sessionId ? selectedAgents.some(item => item.agent.id === sessionId) ? 'SELECTED' : 'UNRELATED' : 'UNKNOWN',
+              pending: 'UNKNOWN' };
+          });
+          endStore = (await handle.read({ inventory: true })).inventoryStore;
+          if (!endStore || endStore.completeness !== 'COMPLETE' || store.watermark !== endStore.watermark
+            || store.contextKey !== endStore.contextKey || workspace().key !== root.key) throw Error('INVENTORY_STORE_CHANGED');
+          if (listKey(await inventoryQuery.listSessions()) !== corpusWatermark) throw Error('INVENTORY_CORPUS_CHANGED');
+          for (const { id, version } of versions) {
+            if (!(await inventoryQuery.observeSessionVersion(id, version)).unchanged) throw Error('INVENTORY_SESSION_CHANGED');
+          }
+          assertAccess();
+          if (bytesDigest(readFileSync(new URL(import.meta.url))) !== mountModuleSha256) {
+            failed = true; throw Error('INVENTORY_SOURCE_CHANGED');
+          }
+        } catch { error = 'INVENTORY_INCOMPLETE'; }
+        // Preserve identities found on either side even if a journal changed or
+        // attribution failed before projection. Never erase the failed evidence.
+        for (const record of [...(store?.records ?? []), ...(endStore?.records ?? [])]) if (!rows.some(row => row.recordId === record.recordId && row.sha256 === record.sha256)) rows.push({
+          recordId: record.recordId, kind: record.kind, sha256: record.sha256, taskId: record.taskId, intentId: record.intentId,
+          platform: record.platform, platforms: record.platforms, requestIds: record.requestIds, relatedIntentIds: record.originIntentIds, state: record.state,
+          sessionId: null, ownerKey: null, binding: 'UNKNOWN', scope: 'UNKNOWN', pending: 'UNKNOWN' });
+        const after = read();
+        const complete = !error && before.coverage === 'KNOWN' && after.coverage === 'KNOWN'
+          && before.sequence === after.sequence && before.operationSequence === after.operationSequence
+          && startNativeSequence === nativeSequence && Number.isSafeInteger(nativeSequence);
+        const currentInventory = freezeInventory({ schema: 'huizuo-publisher-inventory.v1', startedAt, finishedAt: new Date().toISOString(),
+          scope: 'SELECTED_NATIVE_SESSIONS_AND_ALL_UNBOUND_RECORDS',
+          completeness: complete ? 'COMPLETE' : 'UNKNOWN', sourceId: after.sourceId, observerId: after.observerId,
+          ownerKey, ownerEpoch, sourceEpoch: authorityEpoch, startSequence: before.sequence, endSequence: after.sequence,
+          startOperationSequence: before.operationSequence, endOperationSequence: after.operationSequence,
+          startNativeSequence, endNativeSequence: nativeSequence, selectedSessionIds: selectedAgents?.map(item => item.agent.id) ?? [],
+          contextKey: store?.contextKey ?? null, workspaceKey: store?.workspaceKey ?? null,
+          storeWatermark: store?.watermark ?? null, endStoreWatermark: endStore?.watermark ?? null, corpusWatermark,
+          sessionWatermarks, records: rows, errors: [...(store?.errors ?? []), ...(endStore?.errors ?? []), ...(error ? [{ code: error }] : [])],
+          historicalPending: complete && rows.every(row => row.scope === 'UNRELATED') ? 0 : 'UNKNOWN' });
+        initialInventory ??= currentInventory;
+        inventoryGap ||= !complete;
+        if (!complete) firstIncompleteInventory ??= currentInventory;
+        // Retain opaque evidence inside this observer lifetime. A later absence
+        // never repairs an observation gap or releases an earlier claim.
+        for (const row of rows) if (!complete || row.scope !== 'UNRELATED') {
+          const key = row.recordId + ':' + row.sha256;
+          if (!unresolvedRecords.has(key)) unresolvedRecords.set(key, row);
+        }
+        const historicalPending = !inventoryGap && unresolvedRecords.size === 0
+          && initialInventory.historicalPending === 0 && currentInventory.historicalPending === 0 ? 0 : 'UNKNOWN';
+        return Object.freeze({ ...after, invocationCoverage: after.coverage,
+          coverage: after.coverage === 'KNOWN' && historicalPending === 0 ? 'KNOWN' : 'UNKNOWN',
+          inventoryStatus: !inventoryGap && initialInventory.completeness === 'COMPLETE' && currentInventory.completeness === 'COMPLETE' ? 'KNOWN' : 'UNKNOWN',
+          historicalPending, inventory: Object.freeze({ initial: initialInventory, current: currentInventory,
+            firstIncomplete: firstIncompleteInventory, unresolvedRecords: Object.freeze([...unresolvedRecords.values()]) }) });
+      };
+      return Object.freeze({
+        read: options => {
+          if (options?.inventory !== true) return read();
+          if (readingInventory) return Promise.resolve(Object.freeze({ ...read(), inventoryStatus: 'UNKNOWN', historicalPending: 'UNKNOWN', coverage: 'UNKNOWN' }));
+          readingInventory = true;
+          return inventory(options).finally(() => { readingInventory = false; });
+        },
+        dispose: () => handle.dispose(),
+      });
+    } }),
+  });
+  ctx.provide('platformPublishReadback', readback);
   const consent = createPublishConsent({ ctx, sessionAuthority, intentAuthority });
   const productionTools = [
     createDirectHumanPublishTool(publisher, workspaceRoot,sessionAuthority,intentAuthority,{ followups, preflight, loginWatcher, consent }),
@@ -248,7 +473,6 @@ export async function mountPublisher(ctx, publisher, workspaceRoot, closeAdapter
     createDeletedDraftReconcileTool(publisher, workspaceRoot,sessionAuthority),
   ].map(withCodedErrors);
   const unregister = [];
-  let closing;
   const close = () => closing ??= (async () => {
     let firstError;
     // Stop scheduling follow-ups first; their schedule stays on disk for the next start.

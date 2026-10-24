@@ -1,12 +1,145 @@
 import { access, lstat, readFile, readdir, realpath, stat } from "node:fs/promises";
-import { unwatchFile, watchFile } from "node:fs";
+import { createHash } from "node:crypto";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { BUNDLED_SKILL_RANK, isSkillName, isSkillRevision } from "@deepseek-ai/dsh-skill";
+import { unwatchFile, watchFile } from "node:fs";
 import { homedir } from "node:os";
 import chokidar from "chokidar";
 import z from "@deepseek-ai/schemastery";
 import { parse } from "yaml";
 import { canonicalizeWatchPath, resolveDshHome } from "@deepseek-ai/dsh-home-paths";
-import { BUNDLED_SKILL_RANK, isSkillName } from "@deepseek-ai/dsh-skill";
+//#region lib/types/runtime-manifest.js
+/** Published product skill revisions from the existing desktop runtime descriptor. */
+function record(value, label) {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error(`skill runtime manifest: invalid ${label}`);
+	return value;
+}
+function entryPath(value) {
+	if (typeof value !== "string" || value.length === 0 || value.includes("\\") || value.includes("\0") || /^[a-z][a-z0-9+.-]*:/i.test(value) || isAbsolute(value) || value.split("/").some((segment) => segment === "" || segment === "." || segment === "..")) throw new Error("skill runtime manifest: invalid entry-relative path");
+	return value;
+}
+function within(root, path) {
+	const child = relative(root, path);
+	return child !== ".." && !child.startsWith(`..${sep}`) && !isAbsolute(child);
+}
+function digest(value) {
+	return createHash("sha256").update(JSON.stringify(value)).digest("hex");
+}
+/**
+* Read the immutable execution subset and bind its rows to configured product roots.
+* @param path - explicitly configured existing desktop-runtime.json path.
+* @param configuredRoots - explicit provider roots, without implicit user or project roots.
+* @returns verified revision metadata, or undefined for a legacy descriptor without execution.
+*/
+async function readSkillRuntimeManifest(path, configuredRoots) {
+	const descriptor = record(JSON.parse(await readFile(path, "utf8")), "descriptor");
+	if (descriptor.execution === void 0) return void 0;
+	if (descriptor.schemaVersion !== 1 || !Array.isArray(descriptor.files)) throw new Error("skill runtime manifest: unsupported descriptor");
+	const execution = record(descriptor.execution, "execution");
+	if (typeof execution.buildId !== "string" || execution.buildId.trim() === "" || !Array.isArray(execution.skillRoots) || !Array.isArray(execution.skills)) throw new Error("skill runtime manifest: invalid execution fields");
+	const entryRoot = dirname(resolve(path));
+	const roots = /* @__PURE__ */ new Set();
+	const resolvedRoots = /* @__PURE__ */ new Map();
+	for (const value of execution.skillRoots) {
+		const root = resolve(entryRoot, entryPath(value));
+		if (!configuredRoots.some((configured) => resolve(configured) === root)) throw new Error(`skill runtime manifest: unconfigured product root ${root}`);
+		const resolvedRoot = await realpath(root);
+		if (!within(await realpath(entryRoot), resolvedRoot)) throw new Error(`skill runtime manifest: product root escapes entry ${root}`);
+		roots.add(root);
+		resolvedRoots.set(root, resolvedRoot);
+	}
+	const inventory = /* @__PURE__ */ new Map();
+	for (const value of descriptor.files) {
+		const file = record(value, "inventory row");
+		const filePath = entryPath(file.path);
+		if (inventory.has(filePath)) throw new Error(`skill runtime manifest: duplicate inventory path ${filePath}`);
+		inventory.set(filePath, file);
+	}
+	const skills = /* @__PURE__ */ new Map();
+	const affectedNames = /* @__PURE__ */ new Map();
+	const setRows = [];
+	const affect = (filePath, name) => {
+		const names = affectedNames.get(filePath) ?? [];
+		if (!names.includes(name)) names.push(name);
+		affectedNames.set(filePath, names);
+	};
+	for (const value of execution.skills) {
+		const row = record(value, "skill row");
+		const rowPath = entryPath(row.path);
+		const absolutePath = resolve(entryRoot, rowPath);
+		const owner = [...resolvedRoots].find(([candidate]) => within(candidate, absolutePath));
+		const revision = {
+			bodySha256: row.bodySha256,
+			referenceSetSha256: row.referenceSetSha256,
+			buildId: execution.buildId,
+			interfaceVersion: row.interfaceVersion
+		};
+		if (owner === void 0 || typeof row.name !== "string" || !isSkillName(row.name) || !isSkillRevision(revision) || revision.interfaceVersion !== "1" || !Array.isArray(row.references)) throw new Error(`skill runtime manifest: invalid skill row ${rowPath}`);
+		const [root, resolvedRoot] = owner;
+		if (skills.has(absolutePath)) throw new Error(`skill runtime manifest: duplicate skill path ${rowPath}`);
+		if (inventory.get(rowPath)?.sha256 !== revision.bodySha256) throw new Error(`skill runtime manifest: inventory mismatch ${rowPath}`);
+		const resolvedPath = await realpath(absolutePath);
+		if (!within(resolvedRoot, resolvedPath)) throw new Error(`skill runtime manifest: skill escapes product root ${rowPath}`);
+		const references = [];
+		const pairs = [];
+		const seen = /* @__PURE__ */ new Set();
+		for (const item of row.references) {
+			const reference = record(item, "reference");
+			const referencePath = entryPath(reference.path);
+			const absoluteReference = resolve(entryRoot, referencePath);
+			if (seen.has(referencePath) || typeof reference.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(reference.sha256) || !within(root, absoluteReference) || inventory.get(referencePath)?.sha256 !== reference.sha256) throw new Error(`skill runtime manifest: invalid reference ${referencePath}`);
+			if (!within(resolvedRoot, await realpath(absoluteReference))) throw new Error(`skill runtime manifest: reference escapes product root ${referencePath}`);
+			seen.add(referencePath);
+			pairs.push([referencePath, reference.sha256]);
+			references.push({
+				path: absoluteReference,
+				sha256: reference.sha256
+			});
+			affect(absoluteReference, row.name);
+		}
+		pairs.sort((left, right) => left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : 0);
+		if (digest(pairs) !== revision.referenceSetSha256) throw new Error(`skill runtime manifest: reference digest mismatch ${rowPath}`);
+		skills.set(absolutePath, {
+			name: row.name,
+			path: absolutePath,
+			root: resolvedRoot,
+			resolvedPath,
+			revision,
+			references
+		});
+		affect(absolutePath, row.name);
+		affect(resolvedPath, row.name);
+		setRows.push([
+			rowPath,
+			row.name,
+			revision.bodySha256,
+			revision.referenceSetSha256,
+			revision.interfaceVersion
+		]);
+	}
+	setRows.sort((left, right) => left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : 0);
+	if (digest(setRows) !== execution.skillSetSha256) throw new Error("skill runtime manifest: skill-set digest mismatch");
+	return {
+		roots,
+		skills,
+		affectedNames
+	};
+}
+/**
+* Verify bytes used for one loaded product instruction and its explicit references.
+* @param skill - inventory-bound descriptor row.
+* @param path - canonical path of the instruction bytes actually parsed.
+* @param bodySha256 - digest of those exact bytes, before text decoding.
+*/
+async function verifyRuntimeSkill(skill, path, bodySha256) {
+	if (path !== skill.resolvedPath || bodySha256 !== skill.revision.bodySha256) throw new Error(`skill runtime manifest: instruction bytes changed ${skill.path}`);
+	for (const reference of skill.references) {
+		const resolvedPath = await realpath(reference.path);
+		if (!within(skill.root, resolvedPath)) throw new Error(`skill runtime manifest: reference escapes product root ${reference.path}`);
+		if (createHash("sha256").update(await readFile(resolvedPath)).digest("hex") !== reference.sha256) throw new Error(`skill runtime manifest: reference bytes changed ${reference.path}`);
+	}
+}
+//#endregion
 //#region lib/types/index.js
 /**
 * Local filesystem skill provider.
@@ -40,7 +173,8 @@ const Config = z.object({
 	watchPollIntervalMs: z.number().default(DEFAULT_WATCH_POLL_INTERVAL_MS),
 	watchMaxProjects: z.number().default(DEFAULT_WATCH_MAX_PROJECTS),
 	watchFollowSymlinks: z.boolean().default(true),
-	bundledSkillDir: z.string()
+	bundledSkillDir: z.string(),
+	runtimeManifest: z.string()
 });
 /** Register the local filesystem skill provider on `ctx.skills`. */
 function apply(ctx, config = {}) {
@@ -70,6 +204,10 @@ var FileSystemSkillProvider = class {
 	watchManager;
 	bundledSkillDir;
 	disposal;
+	runtimeManifestPath;
+	manifestRead;
+	manifest;
+	invalidate;
 	constructor(ctx, control, config = {}) {
 		this.ctx = ctx;
 		this.name = config.providerName ?? "filesystem";
@@ -77,7 +215,12 @@ var FileSystemSkillProvider = class {
 		this.dshHome = resolveDshHome(config.dshHome);
 		this.agentsHome = resolve(config.agentsHome ?? process.env.DSH_AGENTS_HOME ?? join(homedir(), ".agents"));
 		this.customSkillDirs = (config.customSkillDirs ?? []).map((root) => resolve(root));
-		this.watchManager = new SkillWatchManager(ctx, control.invalidate, resolveWatchConfig(config));
+		this.runtimeManifestPath = config.runtimeManifest;
+		if (this.runtimeManifestPath !== void 0 && !isAbsolute(this.runtimeManifestPath)) throw new Error("skill-filesystem: runtimeManifest must be an absolute path");
+		this.invalidate = control.invalidate;
+		this.watchManager = new SkillWatchManager(ctx, (paths) => {
+			this.invalidatePaths(paths);
+		}, resolveWatchConfig(config), () => [...this.manifest?.affectedNames.keys() ?? []]);
 		control.signal.addEventListener("abort", () => {
 			this.dispose();
 		}, { once: true });
@@ -91,7 +234,12 @@ var FileSystemSkillProvider = class {
 	*   failure returns readable candidates as an incomplete observation.
 	*/
 	async list(options) {
+		if (this.runtimeManifestPath !== void 0) {
+			this.manifestRead ??= readSkillRuntimeManifest(this.runtimeManifestPath, [...this.customSkillDirs, ...this.bundledSkillDir === void 0 ? [] : [this.bundledSkillDir]]);
+			this.manifest = await this.manifestRead;
+		}
 		const roots = await this.roots(options.cwd);
+		for (const root of roots) if (this.manifest?.roots.has(root.path)) root.trustedHost = true;
 		let complete = true;
 		try {
 			await this.watchManager.observeRoots(roots);
@@ -100,7 +248,7 @@ var FileSystemSkillProvider = class {
 			complete = false;
 		}
 		const candidates = [];
-		for (const root of roots) for (const skill of await discoverRoot(root, this.ctx, this.name)) candidates.push(skill);
+		for (const root of roots) for (const skill of await discoverRoot(root, this.ctx, this.name, this.manifest)) candidates.push(skill);
 		return complete ? candidates : {
 			candidates,
 			complete
@@ -114,8 +262,13 @@ var FileSystemSkillProvider = class {
 	*/
 	async get(candidate, options) {
 		const locator = candidate.locator;
-		const parsed = await parseSkillFile(locator.path, this.ctx, options.signal, candidate.source === "bundled");
+		const runtime = this.manifest?.skills.get(resolve(locator.path));
+		const parsed = await parseSkillFile(locator.path, this.ctx, options.signal, runtime !== void 0 || candidate.source === "bundled");
 		if (parsed === void 0) return void 0;
+		if (runtime !== void 0) {
+			await verifyRuntimeSkill(runtime, parsed.path, parsed.sha256);
+			if (parsed.name !== runtime.name) throw new Error(`skill runtime manifest: skill name changed ${locator.path}`);
+		}
 		return {
 			name: parsed.name,
 			description: parsed.description,
@@ -129,7 +282,8 @@ var FileSystemSkillProvider = class {
 			},
 			path: parsed.path,
 			...parsed.metadata !== void 0 ? { metadata: parsed.metadata } : {},
-			content: parsed.content
+			content: parsed.content,
+			...runtime !== void 0 ? { revision: runtime.revision } : {}
 		};
 	}
 	/**
@@ -137,7 +291,25 @@ var FileSystemSkillProvider = class {
 	* @param path - host display path observed after a model-facing write or edit.
 	*/
 	observeHostMutation(path) {
-		this.watchManager.observeHostMutation(path);
+		if (this.disposal !== void 0) return;
+		if (this.manifest?.affectedNames.has(resolve(path))) this.invalidatePaths([resolve(path)]);
+		else this.watchManager.observeHostMutation(path);
+	}
+	invalidatePaths(paths) {
+		if (paths === void 0) {
+			this.invalidate();
+			return;
+		}
+		const names = /* @__PURE__ */ new Set();
+		for (const path of paths) {
+			const affected = this.manifest?.affectedNames.get(path);
+			if (affected !== void 0) for (const item of affected) names.add(item);
+			else {
+				this.invalidate();
+				return;
+			}
+		}
+		this.invalidate([...names]);
 	}
 	/**
 	* Close every host watcher and contain late filesystem callbacks.
@@ -192,15 +364,18 @@ var SkillWatchManager = class {
 	ctx;
 	invalidate;
 	config;
+	referencePaths;
 	roots = /* @__PURE__ */ new Map();
 	projects = /* @__PURE__ */ new Map();
 	lifecycle = new AbortController();
 	closing = false;
 	invalidationQueued = false;
-	constructor(ctx, invalidate, config) {
+	pendingPaths = /* @__PURE__ */ new Set();
+	constructor(ctx, invalidate, config, referencePaths = () => []) {
 		this.ctx = ctx;
 		this.invalidate = invalidate;
 		this.config = config;
+		this.referencePaths = referencePaths;
 	}
 	async observeRoots(roots) {
 		if (this.closing) return;
@@ -240,7 +415,7 @@ var SkillWatchManager = class {
 		if (this.closing) return;
 		const normalized = resolve(path);
 		if (![...this.roots.values()].some((state) => isPotentialSkillPath(state.root, normalized))) return;
-		this.invalidate();
+		this.invalidate([normalized]);
 	}
 	async dispose() {
 		this.closing = true;
@@ -369,7 +544,8 @@ var SkillWatchManager = class {
 		this.scheduleRewatch(state);
 	}
 	async openRootWatcher(state, mode) {
-		const watcher = chokidar.watch(mode.anchor, {
+		const references = this.referencePaths().filter((path) => containedSegments(state.root.path, path) !== void 0);
+		const watcher = chokidar.watch([mode.anchor, ...references], {
 			persistent: true,
 			ignoreInitial: true,
 			depth: 1,
@@ -433,8 +609,8 @@ var SkillWatchManager = class {
 		if (this.closing || !isRelevantWatchEvent({
 			...state.root,
 			path: mode.anchor
-		}, event, target)) return;
-		this.queueInvalidation();
+		}, event, target) && !this.referencePaths().includes(target)) return;
+		this.queueInvalidation(target);
 		if (target === mode.anchor && event === "unlinkDir") {
 			state.unhealthy = true;
 			this.scheduleRewatch(state);
@@ -459,14 +635,19 @@ var SkillWatchManager = class {
 			this.queueInvalidation();
 		})();
 	}
-	queueInvalidation() {
-		if (this.closing || this.invalidationQueued) return;
+	queueInvalidation(path) {
+		if (this.closing) return;
+		if (path === void 0) this.pendingPaths = void 0;
+		else this.pendingPaths?.add(path);
+		if (this.invalidationQueued) return;
 		this.invalidationQueued = true;
 		queueMicrotask(() => {
 			this.invalidationQueued = false;
+			const paths = this.pendingPaths;
+			this.pendingPaths = /* @__PURE__ */ new Set();
 			/* v8 ignore next -- Effect teardown can win this queued microtask before provider disposal emits. */
 			if (this.closing) return;
-			this.invalidate();
+			this.invalidate(paths === void 0 ? void 0 : [...paths]);
 		});
 	}
 	async closeWatcher(watcher) {
@@ -578,7 +759,7 @@ function isAbsentSkillPathError(error) {
 function hasErrorCode(error, code) {
 	return typeof error === "object" && error !== null && "code" in error && error.code === code;
 }
-async function discoverRoot(root, ctx, provider) {
+async function discoverRoot(root, ctx, provider, manifest) {
 	const skills = [];
 	const entries = await listSkillRootEntries(root, ctx);
 	for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
@@ -591,8 +772,22 @@ async function discoverRoot(root, ctx, provider) {
 			directory: root.path
 		} : void 0;
 		if (locator === void 0) continue;
+		const runtime = manifest?.skills.get(resolve(locator.path));
+		if (manifest?.roots.has(root.path) && runtime === void 0) {
+			try {
+				await access(locator.path);
+			} catch (error) {
+				if (isAbsentSkillPathError(error)) continue;
+				throw error;
+			}
+			throw new Error(`skill runtime manifest: unlisted product instruction ${locator.path}`);
+		}
 		const parsed = await parseSkillFile(locator.path, ctx, void 0, root.trustedHost === true);
 		if (parsed === void 0) continue;
+		if (runtime !== void 0) {
+			await verifyRuntimeSkill(runtime, parsed.path, parsed.sha256);
+			if (parsed.name !== runtime.name) throw new Error(`skill runtime manifest: skill name changed ${locator.path}`);
+		}
 		skills.push({
 			name: parsed.name,
 			description: parsed.description,
@@ -607,7 +802,8 @@ async function discoverRoot(root, ctx, provider) {
 				path: locator.directory
 			},
 			path: parsed.path,
-			...parsed.metadata !== void 0 ? { metadata: parsed.metadata } : {}
+			...parsed.metadata !== void 0 ? { metadata: parsed.metadata } : {},
+			...runtime !== void 0 ? { revision: runtime.revision } : {}
 		});
 	}
 	return skills;
@@ -700,7 +896,8 @@ async function parseSkillFile(path, ctx, signal, trustedHost = false) {
 		invocation,
 		...optionalMetadata(parsed.data),
 		path: raw.path,
-		content: parsed.body.trim()
+		content: parsed.body.trim(),
+		...raw.sha256 !== void 0 ? { sha256: raw.sha256 } : {}
 	};
 }
 function optionalFileSystem(ctx) {
@@ -712,12 +909,11 @@ async function readSkillText(ctx, path, signal, trustedHost = false) {
 	if (fs !== void 0 && !trustedHost) return await readSkillTextFromFileSystem(ctx, fs, path, signal);
 	try {
 		const resolvedPath = await realpath(path);
+		const bytes = await readFile(resolvedPath, { signal });
 		return {
 			path: resolvedPath,
-			content: await readFile(resolvedPath, {
-				encoding: "utf8",
-				signal
-			})
+			content: bytes.toString("utf8"),
+			sha256: createHash("sha256").update(bytes).digest("hex")
 		};
 	} catch (error) {
 		signal?.throwIfAborted();

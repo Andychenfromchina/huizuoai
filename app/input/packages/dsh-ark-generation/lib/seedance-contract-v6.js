@@ -318,8 +318,14 @@ export function resolvePresentation(value={}) {
   return {modelSubtitles:false,titleCards:false,localSubtitles:value.modelSubtitles===true?false:true,localCover:true,...value};
 }
 export function preparationInputV7(job) {
+  if(job.cover!==undefined){
+    const c=job.cover;
+    if(!c||typeof c!=='object'||Array.isArray(c)||Object.keys(c).some(k=>!['title','subtitle','frameSeconds'].includes(k)))contractError('INVALID_COVER','cover');
+    for(const key of ['title','subtitle'])if(c[key]!==undefined&&(typeof c[key]!=='string'||!c[key].trim()||c[key].length>10000||/[\u0000-\u001f\u007f]/u.test(c[key])))contractError('INVALID_COVER','cover.'+key);
+    if(c.frameSeconds!==undefined&&(!Number.isFinite(c.frameSeconds)||c.frameSeconds<0))contractError('INVALID_COVER','cover.frameSeconds');
+  }
   return {topic:job.topic??'',prompt:job.prompt,locked_dialogue:job.locked_dialogue??null,output_dir:job.output_dir,
-    presentation:job.presentation??{},references:job.references??[]};
+    presentation:job.presentation??{},references:job.references??[],...(job.cover===undefined?{}:{cover:job.cover})};
 }
 function validatePreparationV2(p) {
   if(!p||p.schema_version!=='ark-preparation.v2'||typeof p.job_version!=='string'||!p.job_version)contractError('INVALID_PREPARATION','preparation');

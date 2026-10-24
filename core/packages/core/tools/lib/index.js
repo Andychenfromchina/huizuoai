@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { Service } from "@deepseek-ai/cordis";
 import z from "@deepseek-ai/schemastery";
 import { AnonymousEntries, NamedEntries, ScopedLayers, scopeOf, scopeTarget } from "@deepseek-ai/dsh-scope";
@@ -2624,6 +2626,7 @@ var ToolLayer = class {
 	tools;
 	restrictions = new AnonymousEntries();
 	guards = new AnonymousEntries();
+	bodyObservers = new AnonymousEntries();
 	/**
 	* Presentation this scope's agent declared for itself, shadowing the
 	* deployment default. One cell rather than an entry table: two answers to
@@ -2635,7 +2638,7 @@ var ToolLayer = class {
 	}
 	/** Whether every contribution table in this aggregate layer is empty. */
 	isEmpty() {
-		return this.tools.isEmpty() && this.restrictions.isEmpty() && this.guards.isEmpty() && this.mode === void 0;
+		return this.tools.isEmpty() && this.restrictions.isEmpty() && this.guards.isEmpty() && this.bodyObservers.isEmpty() && this.mode === void 0;
 	}
 	/** Whether every compiled restriction in this layer admits a global tool name. */
 	admits(name, own = false) {
@@ -2928,6 +2931,63 @@ var ToolRuntime = class extends Service {
 			label: "tools.guard()",
 			notify: false
 		});
+	}
+	/** Register on the actual body boundary, using the same scope lifetime as tool guards. */
+	observeBody(observe) {
+		const moduleSha256 = createHash("sha256").update(readFileSync(new URL(import.meta.url))).digest("hex");
+		const installedAt = (/* @__PURE__ */ new Date()).toISOString();
+		const observer = {
+			sequence: 0,
+			failed: false,
+			observe
+		};
+		let active = false;
+		const dispose = this.layers.effect(this.ctx, (layer) => {
+			const remove = layer.bodyObservers.append(observer);
+			active = true;
+			return () => {
+				active = false;
+				remove();
+			};
+		}, {
+			label: "tools.observeBody()",
+			notify: false
+		});
+		return Object.freeze({
+			read: () => Object.freeze({
+				active,
+				failed: observer.failed,
+				sequence: observer.sequence,
+				moduleSha256,
+				installedAt
+			}),
+			dispose
+		});
+	}
+	/** Observer failure is evidence loss, never permission to skip/change a registered body. */
+	observeBodyInvocation(exec) {
+		const sessionId = exec.agent?.session?.id;
+		const layers = [this.layers.global, ...exec.agent === void 0 ? [] : this.layers.chainLayers(exec.agent)];
+		for (const layer of layers) for (const observer of [...layer.bodyObservers.values()]) {
+			observer.sequence++;
+			try {
+				const result = observer.observe(Object.freeze({
+					name: exec.name,
+					callId: exec.callId,
+					rootCallId: exec.rootCallId ?? exec.callId,
+					token: exec.token,
+					...exec.parent === void 0 ? {} : { parent: exec.parent },
+					...sessionId === void 0 ? {} : { sessionId },
+					sequence: observer.sequence
+				}));
+				if (result !== void 0) {
+					observer.failed = true;
+					Promise.resolve(result).catch(() => {});
+				}
+			} catch {
+				observer.failed = true;
+			}
+		}
 	}
 	/** First monotonic denial from the global then the scope chain's guard layers, farthest first. */
 	guardReason(exec) {
@@ -3320,6 +3380,7 @@ var ToolRuntime = class extends Service {
 			const tool = this.resolveExecution(exec.name, exec.agent, exec.parent !== void 0);
 			if (!tool) throw new ToolNotFoundError(exec.name);
 			state.bodyInvoked = true;
+			this.observeBodyInvocation(exec);
 			const returned = await tool.execute(exec.arguments, exec);
 			const result = this.createSuccessResult(exec, tool, returned);
 			return isAborted(signal) ? toolAbortedResult(result) : result;

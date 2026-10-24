@@ -26,3 +26,9 @@ description: 为真人短视频准备配音、音色参考和字级时间戳任�
 - 不上传、打包或复制真人声音素材到 preset。
 - 不在日志中输出 Key、Authorization 头或完整外部错误响应。
 - 不把音频生成成功当成视频 QC 通过，更不当成发布授权。
+
+## 当前预设受控交付入口
+
+先调用 video_settings.readIdentity 获取当前 ownerEpoch；employee_artifact 必须携带该值，身份变化后重新读取。
+
+当前预设通过 employee_artifact 的 job=audio_preflight 运行随包 preflight_audio_job.py。首文件 input.json，工作区素材以 sourceFiles 名称/路径/真实 SHA 提供，JSON 内路径使用与 input.json 同目录的副本文件名。READY 仅表示预检成功，不证明供应商提交、生成、费用或交付；本入口不提供付费生成能力。

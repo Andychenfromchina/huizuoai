@@ -106,6 +106,8 @@ export declare class DesktopHostProcess {
      * an unanswered drain fails at the control-request deadline without authorizing installation.
      */
     updateTasks(action: 'inspect' | 'lock' | 'unlock'): Promise<boolean>;
+    /** Queue a trusted wake observation; its acknowledgement is never a business result. */
+    resumeOriginalRuns(): Promise<void>;
     /**
      * Ask the Host what quitting now would interrupt.
      * @returns Active tasks and armed scheduled reminders; rejects when the Host is unavailable or misses

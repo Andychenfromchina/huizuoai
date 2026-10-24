@@ -69,6 +69,7 @@ let FileUploads = (() => {
         static inject = ['agents', 'attachments', 'commands', 'connection'];
         stagedFiles = (__runInitializers(this, _instanceExtraInitializers), new WeakMap());
         agentResolver;
+        mediaPreflight;
         /** @param ctx - Host context carrying Agent, attachment, command, and Connection services. */
         constructor(ctx) {
             super(ctx, 'fileUploads');
@@ -97,6 +98,14 @@ let FileUploads = (() => {
                     this.agentResolver = undefined;
             };
         }
+        /** Register the installed Host's real-volume media admission policy. */
+        registerMediaPreflight(preflight) {
+            if (this.mediaPreflight !== undefined)
+                throw new Error('file-upload: media preflight is already registered');
+            this.mediaPreflight = preflight;
+            return () => { if (this.mediaPreflight === preflight)
+                this.mediaPreflight = undefined; };
+        }
         /**
          * Persist one encoded upload and stage it under the Agent receiver selected by Typert.
          * @param agent - receiving Agent resolved from the Remote Agent scope.
@@ -106,10 +115,21 @@ let FileUploads = (() => {
          */
         upload(agent, request, signal) {
             signal.throwIfAborted();
-            return this.commit(agent, async () => this.ctx.attachments.admitEncodedFile({
-                data: request.data,
-                ...(request.name === undefined ? {} : { name: request.name }),
-            }));
+            return this.commit(agent, async () => {
+                const save = () => this.ctx.attachments.admitEncodedFile({
+                    data: request.data,
+                    ...(request.name === undefined ? {} : { name: request.name }),
+                });
+                if (!mediaUpload(request))
+                    return save();
+                if (typeof request.data !== 'string' || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(request.data)) {
+                    throw mediaFailure('MEDIA_UPLOAD_SIZE_INVALID');
+                }
+                const bytes = Buffer.from(request.data, 'base64');
+                if (bytes.toString('base64') !== request.data)
+                    throw mediaFailure('MEDIA_UPLOAD_SIZE_INVALID');
+                return this.withMediaPreflight(agent, bytes.length, signal, async () => save());
+            });
         }
         /**
          * Persist raw chunks for one Session without aggregating the upload.
@@ -118,11 +138,53 @@ let FileUploads = (() => {
          */
         async uploadStream(request) {
             const agent = await this.resolveAgent(request.sessionId);
-            return this.commit(agent, async () => this.ctx.attachments.saveFileStream({
-                data: request.data,
-                ...(request.signal === undefined ? {} : { signal: request.signal }),
-                ...(request.name === undefined ? {} : { name: request.name }),
-            }));
+            return this.commit(agent, async () => {
+                const save = (data) => this.ctx.attachments.saveFileStream({
+                    data,
+                    ...(request.signal === undefined ? {} : { signal: request.signal }),
+                    ...(request.name === undefined ? {} : { name: request.name }),
+                });
+                if (!mediaUpload(request))
+                    return save(request.data);
+                const sourceBytes = request.sourceBytes;
+                if (sourceBytes === undefined || !Number.isSafeInteger(sourceBytes) || sourceBytes < 0)
+                    throw mediaFailure('MEDIA_UPLOAD_SIZE_INVALID');
+                return this.withMediaPreflight(agent, sourceBytes, request.signal, check => save(countedMediaChunks(request.data, sourceBytes, check)));
+            });
+        }
+        async withMediaPreflight(agent, sourceBytes, signal, save) {
+            const preflight = this.mediaPreflight;
+            if (preflight === undefined)
+                throw mediaFailure('MEDIA_UPLOAD_PREFLIGHT_UNAVAILABLE');
+            const checkLive = () => {
+                signal?.throwIfAborted();
+                this.assertOrdinaryAgent(agent);
+                if (this.ctx.agents.get(agent.id) !== agent)
+                    throw mediaFailure('MEDIA_UPLOAD_SESSION_CHANGED');
+                if (this.mediaPreflight !== preflight)
+                    throw mediaFailure('MEDIA_UPLOAD_PREFLIGHT_UNAVAILABLE');
+            };
+            checkLive();
+            let lease;
+            try {
+                lease = await preflight({ agent, sourceBytes, ...(signal === undefined ? {} : { signal }) });
+                const check = async () => { checkLive(); await lease.check(); checkLive(); };
+                await check();
+                const result = await save(check);
+                await check();
+                return result;
+            }
+            catch (error) {
+                if (error instanceof RemoteError)
+                    throw error;
+                const failure = error;
+                if (typeof failure?.code === 'string')
+                    throw mediaFailure(failure.code, failure.details);
+                throw error;
+            }
+            finally {
+                lease?.release();
+            }
         }
         /**
          * Resolve one staged receipt inside its receiving Agent scope.
@@ -178,6 +240,8 @@ let FileUploads = (() => {
                 file = await save();
             }
             catch (error) {
+                if (error instanceof RemoteError)
+                    throw error;
                 if (this.ctx.attachments.isAttachmentError(error)) {
                     throw new RemoteError('session/attachment-invalid', error.message, { reason: error.code });
                 }
@@ -236,6 +300,31 @@ let FileUploads = (() => {
     };
 })();
 export { FileUploads };
+function mediaUpload(request) {
+    return request.purpose === 'media' || /\.(?:mp4|mov|m4v|mkv|webm|avi|mpg|mpeg|m2ts|mts|3gp|mp3|wav|m4a|aac|flac|ogg|aiff|aif|jpg|jpeg|png|gif|webp|heic|avif)$/i.test(request.name ?? '');
+}
+function mediaFailure(reason, space) {
+    const details = { reason };
+    for (const key of ['requiredBytes', 'availableBytes']) {
+        const value = space?.[key];
+        if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0)
+            details[key] = value;
+    }
+    return new RemoteError('session/attachment-invalid', 'Media upload admission failed.', details);
+}
+async function* countedMediaChunks(data, expected, check) {
+    let bytes = 0;
+    for await (const chunk of data) {
+        await check();
+        if (!(chunk instanceof Uint8Array) || chunk.byteLength > expected - bytes)
+            throw mediaFailure('MEDIA_UPLOAD_SIZE_MISMATCH');
+        bytes += chunk.byteLength;
+        yield chunk;
+    }
+    await check();
+    if (bytes !== expected)
+        throw mediaFailure('MEDIA_UPLOAD_SIZE_MISMATCH');
+}
 function fileNotStaged() {
     return new RemoteError('session/attachment-invalid', 'File was not uploaded for this session.', { reason: 'FILE_NOT_STAGED' });
 }

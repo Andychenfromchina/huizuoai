@@ -558,7 +558,8 @@ function clientConfig(id: string, entry: string, clientBanner?: (fileName: strin
         this.addWatchFile(fileId)
         const source = await readFile(fileId)
         const { code, exports: cssExports } = transform({
-          filename: fileId,
+          // Class identity follows the full logical path, not the checkout location.
+          filename: relative(REPOSITORY_ROOT, fileId).split(sep).join('/'),
           code: source,
           cssModules: { pattern: '[hash]_[local]' },
           minify: true,
