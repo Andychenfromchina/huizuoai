@@ -43,6 +43,8 @@ import {
   LlmAdapter,
   LlmError,
   ReasoningEffortId,
+  recordRequestImages,
+  beginRequestImagePayload,
 } from '@deepseek-ai/dsh-llm'
 import type {
   GenerateOptions,
@@ -345,6 +347,7 @@ export class PiAiAdapter extends LlmAdapter {
       model,
       options.reasoningEffort ?? profile.reasoning,
     )
+    recordRequestImages(options, 'consumption')
     const apiKey = await this.config.resolveApiKey(options.provider, profile)
 
     const consumer = new AbortController()
@@ -377,6 +380,7 @@ export class PiAiAdapter extends LlmAdapter {
             maxBytes: profile.requestImageMaxBytes,
           },
         }, onReplayDegrade)
+      beginRequestImagePayload(options, 'pi-ai-context', options.messages, context)(context)
       const events = snapshot.models.streamSimple(model, context, {
         ...profileOptions(profile, reasoning, apiKey),
         ...options.temperature === undefined ? {} : { temperature: options.temperature },

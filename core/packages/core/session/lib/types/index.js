@@ -607,7 +607,7 @@ export class Session {
             seq: SessionSeq(this.log.length),
             time: Date.now(),
             data: dataSnapshot,
-            ...(type === 'request/recovery' || type === 'request/phases') ? { ignorable: true } : {},
+            ...(type === 'request/recovery' || type === 'request/phases' || type === 'request/images') ? { ignorable: true } : {},
             ...surfaceMetadataSnapshot,
         });
         validateSessionEventData(event, `session event "${type}" at seq ${event.seq}`);

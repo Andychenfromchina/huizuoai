@@ -1,4 +1,4 @@
-import type { GenerateOptions, ToolSchema } from './types.ts';
+import type { GenerateOptions, RequestMessage, ToolSchema } from './types.ts';
 /** Exact canonical message reference, or changed/one-shot text. */
 export type RequestTraceTextRef = {
     messageId: string;
@@ -110,4 +110,47 @@ export declare function recordMembershipPhase(options: GenerateOptions, event: R
  * @returns bounded copies; detached collectors remain readable but cannot accept late writes.
  */
 export declare function getRequestMembershipPhases(options: GenerateOptions): RequestTraceMembershipPhase[];
+/** Original tool-result image occurrence; attachment identity alone is insufficient. */
+export interface RequestImageOccurrence {
+    messageId: string;
+    toolCallId: string;
+    imageIndex: number;
+    attachmentId: string;
+}
+/** Unknown observations cannot authorize a later plan, including empty/legacy records. */
+export type RequestImageStage = {
+    state: 'observed';
+    images: RequestImageOccurrence[];
+} | {
+    state: 'unknown';
+};
+/** Local boundaries only. Neither an SDK context nor a serialized body proves remote receipt. */
+export interface RequestImageObservation {
+    provider: string;
+    model: string;
+    dispatch: RequestImageStage;
+    consumption?: RequestImageStage;
+    payloads: {
+        kind: 'deepseek-messages' | 'pi-ai-context';
+        images: RequestImageStage;
+    }[];
+}
+/** Observe actual post-projection dispatch or lazy adapter consumption without affecting the request.
+ * @param options - exact collector-bound request, never a copied request.
+ * @param boundary - boundary reached by its real owner.
+ */
+export declare function recordRequestImages(options: GenerateOptions, boundary: 'dispatch' | 'consumption'): void;
+/** Capture serializer image output before extensions, then observe the final local payload.
+ * @param options - exact request consumed by the native adapter.
+ * @param kind - local boundary; pi-ai-context is not provider HTTP serialization.
+ * @param messages - exact history consumed by the serializer.
+ * @param serialized - serializer result before optional request extensions.
+ * @returns inert-after-detach observer; captured pixels never enter durable evidence.
+ */
+export declare function beginRequestImagePayload(options: GenerateOptions, kind: 'deepseek-messages' | 'pi-ai-context', messages: readonly RequestMessage[], serialized: unknown): (payload: unknown) => void;
+/** Seal and detach a bounded observation for native settlement; late callbacks cannot supplement it.
+ * @param options - original attempt request (readable after trace cleanup).
+ * @returns local evidence, or undefined when no observed dispatch exists.
+ */
+export declare function getRequestImages(options: GenerateOptions): RequestImageObservation | undefined;
 //# sourceMappingURL=request-trace.d.ts.map

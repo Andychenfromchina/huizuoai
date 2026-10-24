@@ -1185,3 +1185,404 @@ test('R68 publisher inventory versions: mounted merge retains revised or unreada
   }finally{await f.close();}
  }
 });
+
+
+// Actual extension module + React DOM; only the desktop IPC and fetch boundaries are supplied.
+async function runtimeIdentityPage({read,protocolVersion=1,locale='zh'}={}) {
+ const dependency=createRequire(new URL('core/apps/desktop/package.json',root));
+ const coreDependency=createRequire(new URL('core/package.json',root));
+ const React=dependency('react'),{createRoot}=dependency('react-dom/client'),{act}=React;
+ const {JSDOM}=coreDependency('jsdom'),dom=new JSDOM('<!doctype html><div id="page"></div>',{url:'https://product.invalid/'});
+ const original=new Map(),cleanups=[],fetches=[],installs=[],copies=[];
+ for(const [key,value] of Object.entries({window:dom.window,document:dom.window.document,navigator:dom.window.navigator,HTMLElement:dom.window.HTMLElement,Node:dom.window.Node,IS_REACT_ACT_ENVIRONMENT:true})){
+  original.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{value,writable:true,configurable:true});
+ }
+ Object.defineProperty(dom.window.navigator,'clipboard',{value:{writeText:async value=>{copies.push(value);}},configurable:true});
+ let factory,dictionaries,Page,props;
+ dom.window.__ModuleLoader__={load(entry){factory=entry.factory;}};
+ const desktop={protocolVersion,extensionSetup:{install:async()=>{installs.push('install');return {status:'PENDING_MANUAL_LOAD_UNPACKED',chromeAvailable:true,opened:true};}},
+  ...(read===undefined?{}:{runtimeIdentity:{read}})};
+ const source=readFileSync(new URL('app/input/packages/dsh-bridge-browser/src/client.js',root),'utf8');
+ new Function('window','globalThis','fetch',source)(dom.window,{dshDesktop:desktop},async(url,options)=>{
+  fetches.push({url,options});return {ok:true,json:async()=>({wsUrl:'ws://127.0.0.1:43210/ext/bridge'})};
+ });
+ const module=factory(id=>{
+  if(id==='react')return React;
+  if(id==='@deepseek-ai/dsh-client-ui-primitives')return {Button:({variant,...props})=>React.createElement('button',props)};
+  throw Error('Unexpected extension dependency '+id);
+ });
+ const ctx={effect(fn){const cleanup=fn();if(typeof cleanup==='function')cleanups.push(cleanup);},
+  locale:{register(_namespace,value){dictionaries=value;return()=>{};},bind:()=>key=>dictionaries[locale][key]??key},
+  slots:{inject(_name,fn){fn();},register(spec,Component){assert.equal(spec.id,'browser-extension');Page=Component;props=spec.inject();props.t=ctx.locale.bind();return()=>{};}}};
+ module.apply(ctx);
+ const container=dom.window.document.getElementById('page'),mounted=createRoot(container);
+ const render=async(overrides={})=>{props={...props,...overrides};await act(async()=>{mounted.render(React.createElement(Page,props));await tick();});};
+ let unmounted=false;
+ const unmount=async()=>{if(!unmounted){unmounted=true;await act(async()=>mounted.unmount());}};
+ const close=async()=>{await unmount();for(const cleanup of cleanups.reverse())cleanup();dom.window.close();
+  for(const [key,descriptor]of original){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];}};
+ try{await render();}catch(error){await close();throw error;}
+ return {container,dom,fetches,installs,copies,render,unmount,close,act,
+  async click(label){const element=[...container.querySelectorAll('button')].find(button=>button.textContent===label);assert.ok(element,'button '+label);await act(async()=>{element.click();await tick();});}};
+}
+test('R67 runtime identity page: shows product build and complete selectable wrapping identity through real React',async()=>{
+ let reads=0;const id='release-a-'+ 'z'.repeat(180),x=await runtimeIdentityPage({read:async()=>{reads++;return {status:'recorded',buildNumber:'91.2',buildId:id};}});
+ try{
+  assert.match(x.container.textContent,/产品版本/);assert.match(x.container.textContent,/完整构建 ID/);
+  assert.equal(x.container.querySelector('[data-runtime-identity="buildNumber"]')?.textContent,'91.2');
+  const code=x.container.querySelector('[data-runtime-identity="buildId"]');assert.ok(code);assert.equal(code.textContent,id);
+  const style=x.dom.window.getComputedStyle(code);assert.equal(style.whiteSpace,'pre-wrap');assert.equal(style.overflowWrap,'anywhere');assert.equal(style.userSelect,'text');
+  assert.equal(reads,1);assert.deepEqual(x.installs,[]);assert.equal(x.fetches.length,1);
+  assert.equal(x.fetches[0].url,'/ext/bridge-config');assert.doesNotMatch(x.container.textContent,/已连接|85\.6|R370/);
+ }finally{await x.close();}
+});
+test('R67 runtime identity page: a second legal read replaces the first version without truncating or reusing it',async()=>{
+ const x=await runtimeIdentityPage({read:async()=>({status:'recorded',buildNumber:'91.2',buildId:'release-alpha'})});
+ try{
+  await x.render({readIdentity:async()=>({status:'recorded',buildNumber:'92.7',buildId:'release-beta-full'})});
+  assert.equal(x.container.querySelector('[data-runtime-identity="buildNumber"]')?.textContent,'92.7');
+  assert.equal(x.container.querySelector('[data-runtime-identity="buildId"]')?.textContent,'release-beta-full');
+  assert.doesNotMatch(x.container.textContent,/91\.2|release-alpha/);
+ }finally{await x.close();}
+});
+test('R67 runtime identity page: old shells are explicit while existing bridge and extension controls remain usable',async()=>{
+ const x=await runtimeIdentityPage();
+ try{
+  assert.match(x.container.textContent,/当前桌面版本不支持读取版本信息/);
+  assert.deepEqual(x.installs,[]);assert.match(x.container.textContent,/ws:\/\/127\.0\.0\.1:43210\/ext\/bridge/);
+  await x.click('复制');assert.deepEqual(x.copies,['ws://127.0.0.1:43210/ext/bridge']);
+  await x.click('安装浏览器扩展');assert.deepEqual(x.installs,['install']);assert.match(x.container.textContent,/连接尚未验证/);
+ }finally{await x.close();}
+ let called=false;const incompatible=await runtimeIdentityPage({protocolVersion:2,read:async()=>{called=true;throw Error('must not read');}});
+ try{assert.match(incompatible.container.textContent,/不支持读取版本信息/);assert.equal(called,false);}finally{await incompatible.close();}
+});
+test('R67 runtime identity page: incomplete, mismatched and unreadable metadata never invent a version',async()=>{
+ for(const [identity,message]of [
+  [{status:'incomplete',buildNumber:null,buildId:'recorded-build'},/信息不完整/],
+  [{status:'incomplete',buildNumber:null,buildId:null},/信息不完整/],
+  [{status:'mismatch',buildNumber:null,buildId:'recorded-build'},/版本元数据不一致/],
+  [{status:'unavailable',buildNumber:null,buildId:null},/版本信息暂时无法读取/],
+ ]){
+  const x=await runtimeIdentityPage({read:async()=>identity});
+  try{assert.match(x.container.textContent,message);assert.equal(x.container.querySelector('[data-runtime-identity="buildNumber"]')?.textContent,'未记录');assert.doesNotMatch(x.container.textContent,/85\.6|0\.1\.7/);assert.deepEqual(x.installs,[]);}
+  finally{await x.close();}
+ }
+});
+test('R67 runtime identity page: rejected or malformed bridge responses are unavailable without raw diagnostics',async()=>{
+ for(const read of [async()=>{throw Error('/private/account-secret');},async()=>({status:'recorded',buildNumber:null,buildId:'build'}),
+  async()=>({status:'recorded',buildNumber:'91.2',buildId:'x'.repeat(513)}),async()=>({status:'mismatch',buildNumber:'91.2',buildId:'build'}),
+  async()=>({status:'recorded',buildNumber:'91.2',buildId:'bad\nidentity'})]){
+  const x=await runtimeIdentityPage({read});
+  try{assert.match(x.container.textContent,/版本信息暂时无法读取/);assert.doesNotMatch(x.container.textContent,/account-secret|91\.2|bad/);assert.deepEqual(x.installs,[]);}
+  finally{await x.close();}
+ }
+});
+test('R67 runtime identity page: late reads cannot replace a newer identity or update an unmounted page',async()=>{
+ const old=deferred(),late=deferred(),x=await runtimeIdentityPage({read:()=>old.promise});
+ try{
+  assert.match(x.container.textContent,/正在读取/);
+  await x.render({readIdentity:async()=>({status:'recorded',buildNumber:'92.7',buildId:'newer-build'})});
+  await x.act(async()=>{old.resolve({status:'recorded',buildNumber:'91.2',buildId:'older-build'});await tick();});
+  assert.equal(x.container.querySelector('[data-runtime-identity="buildId"]')?.textContent,'newer-build');
+  await x.render({readIdentity:()=>late.promise});await x.unmount();
+  await x.act(async()=>{late.resolve({status:'recorded',buildNumber:'93.1',buildId:'after-unmount'});await tick();});
+  assert.equal(x.container.textContent,'');assert.deepEqual(x.installs,[]);
+ }finally{await x.close();}
+});
+test('R67 runtime identity page: English labels preserve complete identity and metadata-only meaning',async()=>{
+ const x=await runtimeIdentityPage({locale:'en',read:async()=>({status:'recorded',buildNumber:'92.7',buildId:'release-beta-full'})});
+ try{assert.match(x.container.textContent,/Product version/);assert.match(x.container.textContent,/Full build ID/);assert.equal(x.container.querySelector('[data-runtime-identity="buildId"]')?.textContent,'release-beta-full');assert.match(x.container.textContent,/Installation and connectivity require separate verification/);}
+ finally{await x.close();}
+});
+
+
+
+// Account switching: actual membership/workspace/session-reference source and React DOM.
+// Only Remote replies, framework registration, layout and session-opening boundaries are supplied.
+async function accountSwitchHarness({ui=false}={}) {
+ const base=process.env.R68_ACCOUNT_BASE_ROOT ?? fileURLToPath(root);
+ const sourceRoot=process.env.R68_ACCOUNT_SWITCH_SOURCE_ROOT ?? base;
+ const dependency=createRequire(join(base,'core/packages/client/ui-settings-video/package.json'));
+ const desktop=createRequire(join(base,'core/apps/desktop/package.json'));
+ const ts=dependency('typescript'),React=desktop('react');
+ const store=await import(new URL('file://'+join(base,'core/packages/client/store/lib/index.js')));
+ const crypto=await import(new URL('file://'+join(base,'core/packages/util/crypto/lib/index.js')));
+ const unexpected=()=>{throw Error('Unexpected unconfigured boundary');};
+ function actual(relative,extra={},sourceBase=base) {
+  const code=ts.transpileModule(readFileSync(join(sourceBase,relative),'utf8'),{compilerOptions:{
+   module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
+  const exports={};
+  new Function('require','exports',code)(id=>{
+   if(id==='@deepseek-ai/dsh-client-store')return store;
+   if(id==='@deepseek-ai/dsh-util-crypto')return crypto;
+   if(id==='react')return React;
+   if(id==='react/jsx-runtime')return desktop('react/jsx-runtime');
+   if(id in extra)return extra[id];
+   throw Error('Unexpected source dependency '+id);
+  },exports);
+  return exports;
+ }
+ const mirrorModule=actual('core/packages/client/ui-membership/src/client/session-display.ts',{},sourceRoot);
+ const {UiWorkspaceService}=actual('core/packages/client/ui-workspace/src/client/navigation.ts',{
+  '@deepseek-ai/cordis':{Service:class {constructor(ctx){this.ctx=ctx;}}},
+  './pin-order.ts':{pinOrderAccounts:unexpected,pinOrderSource:unexpected},
+ });
+ const {ClientSessions}=actual('core/packages/api/session-controller/src/client/sessions/service.ts',{
+  '@deepseek-ai/dsh-session/types':{SessionSeq:{}},
+  '@deepseek-ai/dsh-util-workspace-path':{workspaceTitleOf:unexpected},
+  '../../types.ts':{SESSION_SEARCH_RESULT_LIMIT:20},
+  '../scope.ts':{createScope:unexpected,scopeIdentityOf:unexpected,scopeOf:unexpected},
+  './manager.ts':{SessionManager:class {constructor(){unexpected();}}},
+ });
+ const sessionId='account-switch-fixture-session';
+ const draft={text:'original A draft',attachments:[{name:'local-fixture.mp4'}],history:[{state:'UNKNOWN',id:'original-fixture-operation'}]};
+ const binding={ctx:{draft}},record={live:true,binding,retention:Object.freeze({referenceCount:0,retainedBy:Object.freeze(Object.create(null))})};
+ let opens=0;
+ // Seed one already-open generation; retain, transfer, publication and references are the actual methods.
+ const sessions=Object.assign(Object.create(ClientSessions.prototype),{
+  closed:false,readAllowed:true,scopes:new Map([[sessionId,record]]),retainObservers:new Map(),
+  manager:{resolveTarget:id=>{assert.equal(id,sessionId);return id;},get:id=>{assert.equal(id,sessionId);return {open:async()=>{opens++;}};},subagentAddress:()=>undefined},
+  list:store.createSnapshotStore({ids:[sessionId],byId:{[sessionId]:{id:sessionId,retainedBy:record.retention.retainedBy}}}),
+ });
+ const layout={mode:'accept',beginNavigation:()=>new AbortController().signal,cancelNavigation(){},
+  selectPanel(){if(this.mode==='throw')throw Error('synthetic layout failure');return this.mode!=='deny';},closeRightbar(){}};
+ const workspace=new UiWorkspaceService({layout,effect(){}},{},{},sessions,{},unexpected);
+ const scopes={A:'a'.repeat(64),B:'b'.repeat(64),out:'c'.repeat(64),error:'d'.repeat(64)};
+ let revision=0,displayed,connection='connected',nextLogin=null,displayRead=null;
+ const outcomes=new Map(),calls=[],rebindings=[];
+ const display=(status,member=null)=>({schemaVersion:1,status,revision:++revision,notificationVersion:1,
+  identityScope:scopes[member??(status==='error'?'error':'out')],operationScope:'fixture-scope-'+revision,
+  identity:member?{memberId:'fixture-'+member,maskedPhone:'****'}:null,availableCny:member?'1':null});
+ displayed=display('authenticated','A');
+ const settle=(ref,state,status,member=null,extra={})=>{
+  displayed=display(status,member);
+  const outcome={ref,state,settledScope:displayed.operationScope,
+   ...(state==='failed'?{reason:'MEMBERSHIP_LOGIN_CREDENTIALS_INVALID'}:{value:{kind:'none'}}),...extra};
+  outcomes.set(ref.id,outcome);return outcome;
+ };
+ const remote={
+  async getDisplay(){calls.push({method:'getDisplay'});return displayRead?displayRead():{ok:true,value:displayed};},
+  async getOperation(ref){calls.push({method:'getOperation',ref});return {ok:true,value:outcomes.get(ref.id)};},
+  async logout(expected,ref){assert.equal(expected,'fixture-A');calls.push({method:'logout',ref});
+   settle(ref,'succeeded','signed_out',null,{value:{kind:'logout',local:'signed_out',remote:'revoked'}});
+   return {ok:true,value:null};},
+  async loginPassword(phone,secret,expected,ref){
+   assert.equal(phone,'13800000000');calls.push({method:'loginPassword',ref});assert.equal(expected,ref.expectedMemberId);
+   if(nextLogin){const run=nextLogin;nextLogin=null;return run(ref);}
+   const wrong=secret==='fixture-wrong';settle(ref,wrong?'failed':'succeeded',wrong?'error':'authenticated',wrong?null:'B');
+   return wrong?{ok:false,error:{code:'membership/rejected'}}:{ok:true,value:null};
+  },
+  async cancelOperation(ref){calls.push({method:'cancelOperation',ref});return {ok:true,value:{ref,decision:'requested'}};},
+ };
+ const mirror=new mirrorModule.MembershipSessionDisplay({remote:{membership:remote},
+  get:name=>name==='connection'?{state:{getSnapshot:()=>connection}}:undefined},(previous,next)=>{
+   rebindings.push({previous,next});return workspace.rebindOwner(previous,next);
+  });
+ const detach=workspace.registerDirectoryAccess(mirror.directoryAccess);
+ await mirror.load();assert.equal(workspace.openSession(sessionId),true);await tick();
+ const reference=workspace.mainReference;
+ assert.equal(reference.constructor.name,'ClientSessionReference');assert.equal(await reference.ready,binding);
+ const baseline=JSON.stringify(draft);let dom,mounted,container,restored=new Map(),Simulate;
+ const run=async fn=>{if(ui)await React.act(async()=>{await fn();await tick();});else{await fn();await tick();}};
+ if(ui){
+  const {JSDOM}=createRequire(join(base,'core/package.json'))('jsdom');
+  dom=new JSDOM('<!doctype html><div id="page"></div>',{url:'https://product.invalid/'});
+  for(const [key,value]of Object.entries({window:dom.window,document:dom.window.document,navigator:dom.window.navigator,
+   HTMLElement:dom.window.HTMLElement,Node:dom.window.Node,IS_REACT_ACT_ENVIRONMENT:true})){
+   restored.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{value,writable:true,configurable:true});
+  }
+  const {createRoot}=desktop('react-dom/client');({Simulate}=desktop('react-dom/test-utils'));
+  const {MemberAccess}=actual('core/packages/client/ui-membership/src/client/MemberLogin.tsx',{
+   './session-display.ts':mirrorModule,'./MemberSessionPanel.tsx':{MemberLoginCancellation:()=>null},
+   './MemberConnectionCheck.tsx':{MemberConnectionCheck:()=>null},'./MemberSurface.tsx':{MemberBrandMark:()=>null},
+   './MemberLogin.module.css':{default:new Proxy({},{get:(_,key)=>String(key)})},
+   '@deepseek-ai/dsh-client-ui-primitives':{Modal:({children})=>children,IconFolderOpenOutlineRegular:()=>null},
+  });
+  const useMembership=selector=>selector(React.useSyncExternalStore(mirror.source.subscribe,mirror.source.getSnapshot,mirror.source.getSnapshot));
+  function SelectedDraft(){
+   const selection=React.useSyncExternalStore(workspace.selection.subscribe,workspace.selection.getSnapshot,workspace.selection.getSnapshot);
+   return React.createElement('div',{'data-workspace':true},selection.sessionId===sessionId?draft.text:'empty workspace');
+  }
+  container=dom.window.document.getElementById('page');mounted=createRoot(container);
+  await run(()=>mounted.render(React.createElement(MemberAccess,{useMembership,t:key=>key,
+   memberActions:{recheck:()=>mirror.recheck(),loginPassword:(...args)=>mirror.loginPassword(...args)}},React.createElement(SelectedDraft))));
+ }
+ const login=secret=>mirror.loginPassword('13800000000',secret,null);
+ const openDialog=async()=>run(()=>{const button=[...container.querySelectorAll('button')].find(x=>x.textContent==='member.entry.goLogin');assert.ok(button);button.click();});
+ const submit=async(secret)=>{
+  const phone=container.querySelector('#member-login-phone'),password=container.querySelector('#member-login-password');
+  assert.ok(phone&&!phone.disabled);assert.ok(password&&!password.disabled);
+  await run(()=>Simulate.change(phone,{target:{value:'13800000000'}}));
+  await run(()=>Simulate.change(password,{target:{value:secret}}));
+  const agreed=container.querySelector('input[type="checkbox"]');if(!agreed.checked)await run(()=>agreed.click());
+  assert.equal(container.querySelector('button[type="submit"]').disabled,false);
+  await run(()=>container.querySelector('form').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true})));
+ };
+ const unchanged=()=>{
+  assert.equal(record.live,true);assert.equal(reference.binding,binding);assert.equal(JSON.stringify(draft),baseline);
+  assert.equal(sessions.scopes.get(sessionId),record);assert.equal(opens,1);
+ };
+ const parked=()=>{
+  unchanged();assert.equal(workspace.parkedReferences.get('fixture-A')?.get(sessionId),reference);
+  assert.equal(workspace.mainReference,undefined);assert.deepEqual(workspace.selection.getSnapshot(),{});
+  assert.equal(sessions.retainInfo(sessionId).getSnapshot().referenceCount,1);
+  assert.deepEqual({...sessions.retainInfo(sessionId).getSnapshot().retainedBy},{accountDraft:1});
+  assert.deepEqual({...sessions.list.getSnapshot().byId[sessionId].retainedBy},{accountDraft:1});
+ };
+ return {mirror,workspace,sessions,record,reference,calls,rebindings,layout,container,run,login,openDialog,submit,unchanged,parked,
+  outcomes,settle,setNextLogin:fn=>{nextLogin=fn;},setDisplayRead:fn=>{displayRead=fn;},setDisplay:value=>{displayed=value;},
+  display,getDisplay:()=>displayed,setConnection:value=>{connection=value;},
+  async signedOut(){await run(()=>mirror.logout('fixture-A'));},
+  async error(){await this.signedOut();await run(()=>login('fixture-wrong'));assert.equal(mirror.source.getSnapshot().display.status,'error');},
+  async close(){if(mounted)await React.act(async()=>mounted.unmount());detach();mirror.dispose();if(dom){dom.window.close();
+   for(const[key,value]of restored){if(value)Object.defineProperty(globalThis,key,value);else delete globalThis[key];}}}
+ };
+}
+test('R68 account switch: wrong password then correct login parks the original draft and unlocks the real UI',async()=>{
+ const h=await accountSwitchHarness({ui:true});
+ try{
+  assert.match(h.container.textContent,/original A draft/);await h.signedOut();await h.openDialog();await h.submit('fixture-wrong');
+  const failed=h.mirror.source.getSnapshot();assert.equal(failed.display.status,'error');assert.equal(failed.error,'MEMBERSHIP_LOGIN_CREDENTIALS_INVALID');
+  assert.equal(h.workspace.accountOwner,'fixture-A');assert.equal(h.rebindings.length,0);h.unchanged();
+  assert.deepEqual({...h.record.retention.retainedBy},{mainView:1});assert.equal(h.container.querySelector('#member-login-password').value,'');
+  await h.submit('fixture-correct');
+  assert.equal(h.mirror.directoryAccess.getSnapshot().allowed,true,'correct retry from error must safely rebind');
+  assert.equal(h.mirror.source.getSnapshot().observedIdentityChange,false);assert.equal(h.workspace.accountOwner,'fixture-B');
+  assert.equal(h.rebindings.length,1);h.parked();
+  assert.doesNotMatch(h.container.textContent,/member.entry.switchPending|original A draft/);assert.match(h.container.textContent,/empty workspace/);
+  const logins=h.calls.filter(x=>x.method==='loginPassword');assert.equal(logins.length,2);assert.notEqual(logins[0].ref.id,logins[1].ref.id);
+  assert.ok(logins.every(x=>x.ref.expectedMemberId===null));
+ }finally{await h.close();}
+});
+
+
+
+test('R68 account switch: direct guest login parks once; same-owner retry retains the selected draft',async()=>{
+ for(const sameOwner of [false,true]){
+  const h=await accountSwitchHarness();
+  try{
+   if(sameOwner)await h.error();else await h.signedOut();
+   if(sameOwner)h.setNextLogin(ref=>{h.settle(ref,'succeeded','authenticated','A');return {ok:true,value:null};});
+   await h.login('fixture-correct');assert.equal(h.mirror.directoryAccess.getSnapshot().allowed,true);
+   if(sameOwner){
+    assert.equal(h.rebindings.length,0);assert.equal(h.workspace.mainReference,h.reference);h.unchanged();
+    assert.deepEqual({...h.record.retention.retainedBy},{mainView:1});
+   }else{assert.equal(h.rebindings.length,1);h.parked();}
+  }finally{await h.close();}
+ }
+});
+
+test('R68 account switch: failed or throwing workspace rebind rechecks the same original operation without another login',async()=>{
+ for(const mode of ['deny','throw']){
+  const h=await accountSwitchHarness();
+  try{
+   await h.error();h.layout.mode=mode;await h.login('fixture-correct');
+   const loginCalls=h.calls.filter(x=>x.method==='loginPassword'),ref=loginCalls.at(-1).ref;
+   assert.equal(h.mirror.source.getSnapshot().recovery,'operation_unconfirmed');
+   assert.equal(h.mirror.directoryAccess.getSnapshot().allowed,false);assert.equal(h.workspace.accountOwner,'fixture-A');
+   assert.equal(h.workspace.mainReference,h.reference);h.unchanged();assert.deepEqual({...h.record.retention.retainedBy},{mainView:1});
+   await h.login('fixture-correct');assert.equal(h.calls.filter(x=>x.method==='loginPassword').length,2);
+   h.layout.mode='accept';await h.mirror.recheck();
+   assert.equal(h.mirror.directoryAccess.getSnapshot().allowed,true);assert.equal(h.workspace.accountOwner,'fixture-B');h.parked();
+   assert.equal(h.calls.filter(x=>x.method==='loginPassword').length,2);
+   assert.equal(h.calls.filter(x=>x.method==='getOperation').at(-1).ref,ref);
+  }finally{await h.close();}
+ }
+});
+
+test('R68 account switch: pending UNKNOWN and mismatched evidence stay denied and recover only on the original matching ref',async()=>{
+ const mutations=[
+  ['pending',e=>({ref:e.ref,state:'pending'})],['UNKNOWN',e=>({ref:e.ref,state:'unknown'})],
+  ['id',e=>({...e,ref:{...e.ref,id:'different-fixture-operation'}})],
+  ['scope',e=>({...e,ref:{...e.ref,scope:'different-fixture-scope'}})],
+  ['method',e=>({...e,ref:{...e.ref,method:'refresh'}})],
+  ['expected owner',e=>({...e,ref:{...e.ref,expectedMemberId:'fixture-A'}})],
+  ['settled scope',e=>({...e,settledScope:'different-fixture-settlement'})],
+  ['terminal value',e=>({...e,value:{kind:'sms',expiresAt:'fixture'}})],
+ ];
+ for(const [label,mutate]of mutations){
+  const h=await accountSwitchHarness();
+  try{
+   await h.error();let original,terminal;
+   h.setNextLogin(ref=>{original=ref;terminal=h.settle(ref,'succeeded','authenticated','B');h.outcomes.set(ref.id,mutate(terminal));return {ok:true,value:null};});
+   await h.login('fixture-correct');
+   assert.equal(h.mirror.directoryAccess.getSnapshot().allowed,false,label);assert.equal(h.rebindings.length,0,label);
+   assert.equal(h.workspace.accountOwner,'fixture-A',label);h.unchanged();
+   await h.login('fixture-correct');assert.equal(h.calls.filter(x=>x.method==='loginPassword').length,2,label);
+   h.outcomes.set(original.id,terminal);await h.mirror.recheck();
+   assert.equal(h.calls.filter(x=>x.method==='getOperation').at(-1).ref,original,label);
+   assert.equal(h.mirror.directoryAccess.getSnapshot().allowed,true,label);h.parked();
+  }finally{await h.close();}
+ }
+});
+
+test('R68 account switch: unsolicited owner and non-guest starts never authorize a workspace replacement',async()=>{
+ for(const variant of ['unsolicited','expected-owner','error-has-identity']){
+  const h=await accountSwitchHarness();
+  try{
+   await h.error();
+   if(variant==='unsolicited'){
+    h.setDisplay(h.display('authenticated','B'));await h.mirror.load();
+   }else{
+    if(variant==='error-has-identity'){const bad=h.display('error');bad.identity={memberId:'fixture-A',maskedPhone:'****'};h.setDisplay(bad);await h.mirror.load();}
+    await h.mirror.loginPassword('13800000000','fixture-correct',variant==='expected-owner'?'fixture-A':null);
+   }
+   assert.equal(h.mirror.directoryAccess.getSnapshot().allowed,false,variant);assert.equal(h.rebindings.length,0,variant);
+   assert.equal(h.mirror.source.getSnapshot().observedIdentityChange,true,variant);assert.equal(h.workspace.accountOwner,'fixture-A');
+   assert.equal(h.workspace.mainReference,h.reference);h.unchanged();
+  }finally{await h.close();}
+ }
+});
+
+test('R68 account switch: a late failed login reply cannot overwrite a later matching success',async()=>{
+ const h=await accountSwitchHarness(),reply=deferred();let originalCall;
+ try{
+  await h.signedOut();
+  h.setNextLogin(ref=>{h.settle(ref,'failed','error');return reply.promise;});
+  originalCall=h.login('fixture-wrong');await tick();
+  await h.mirror.recheck();assert.equal(h.mirror.source.getSnapshot().display.status,'error');assert.equal(h.rebindings.length,0);
+  await h.login('fixture-correct');h.parked();
+  const settled=h.mirror.source.getSnapshot(),reads=h.calls.filter(x=>x.method==='getOperation').length;
+  reply.resolve({ok:false,error:{code:'membership/rejected'}});await originalCall;
+  assert.equal(h.mirror.source.getSnapshot(),settled);assert.equal(h.calls.filter(x=>x.method==='getOperation').length,reads);
+  assert.equal(h.rebindings.length,1);assert.equal(h.mirror.directoryAccess.getSnapshot().ownerKey,'fixture-B');
+ }finally{reply.resolve({ok:false,error:{code:'membership/rejected'}});await originalCall;await h.close();}
+});
+
+test('R68 account switch: disconnect fences a late display; explicit recheck recovers the same login',async()=>{
+ const h=await accountSwitchHarness(),read=deferred();let loginCall;
+ try{
+  await h.error();h.setDisplayRead(()=>read.promise);
+  loginCall=h.login('fixture-correct');await tick();
+  assert.equal(h.mirror.source.getSnapshot().recovery,'operation_checking');
+  const ref=h.calls.filter(x=>x.method==='loginPassword').at(-1).ref,late=h.getDisplay();
+  h.setConnection('disconnected');h.mirror.disconnect();read.resolve({ok:true,value:late});await loginCall;
+  assert.equal(h.mirror.directoryAccess.getSnapshot().allowed,false);assert.equal(h.rebindings.length,0);h.unchanged();
+  await h.login('fixture-correct');assert.equal(h.calls.filter(x=>x.method==='loginPassword').length,2);
+  h.setConnection('connected');h.setDisplayRead(null);await h.mirror.recheck();
+  assert.equal(h.calls.filter(x=>x.method==='getOperation').at(-1).ref,ref);
+  assert.equal(h.mirror.directoryAccess.getSnapshot().allowed,true);h.parked();
+ }finally{read.resolve({ok:false,error:{code:'fixture'}});await loginCall;await h.close();}
+});
+
+test('R68 account switch: cancellation requires matching cancelled evidence and signed-out login-required display',async()=>{
+ const h=await accountSwitchHarness();
+ try{
+  await h.error();let original;
+  h.setNextLogin(ref=>{original=ref;h.outcomes.set(ref.id,{ref,state:'pending'});return {ok:true,value:null};});
+  await h.login('fixture-correct');await h.mirror.cancelLogin();
+  assert.equal(h.calls.filter(x=>x.method==='cancelOperation').length,1);
+  assert.equal(h.calls.filter(x=>x.method==='cancelOperation')[0].ref,original);
+  assert.equal(h.mirror.source.getSnapshot().loginPending,true);assert.equal(h.mirror.directoryAccess.getSnapshot().allowed,false);
+  const cancelled=h.settle(original,'failed','error',null,{reason:'MEMBERSHIP_LOGIN_CANCELLED'});
+  await h.mirror.recheck();assert.equal(h.mirror.source.getSnapshot().loginPending,true);assert.equal(h.rebindings.length,0);
+  const signedOut=h.display('signed_out');signedOut.reason='login_required';h.setDisplay(signedOut);
+  h.outcomes.set(original.id,{...cancelled,settledScope:signedOut.operationScope});
+  await h.mirror.recheck();
+  assert.equal(h.mirror.source.getSnapshot().loginPending,false);assert.equal(h.mirror.source.getSnapshot().recovery,null);
+  assert.equal(h.mirror.source.getSnapshot().error,'MEMBERSHIP_LOGIN_CANCELLED');assert.equal(h.rebindings.length,0);
+  assert.equal(h.workspace.accountOwner,'fixture-A');h.unchanged();
+  assert.equal(h.calls.filter(x=>x.method==='loginPassword').length,2);
+ }finally{await h.close();}
+});
+

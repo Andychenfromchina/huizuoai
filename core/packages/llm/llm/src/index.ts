@@ -36,7 +36,7 @@ import type { LlmCallConfig, LlmCallConfigAdapterDefaults } from './call-config.
 import { HarnessError, INVALID_CREDENTIAL_CODE } from './error.ts'
 import { normalizeLlmFailure } from './adapter-failure.ts'
 import { normalizeApiKey } from './api-key.ts'
-import { carryRequestTrace, recordAdapterDispatch } from './request-trace.ts'
+import { carryRequestTrace, recordAdapterDispatch, recordRequestImages } from './request-trace.ts'
 import {
   contentHasFile, contentHasImage, fileHandleText, projectFilesToText, projectImagesForTextModel, projectToolUpdates,
 } from './content.ts'
@@ -51,8 +51,8 @@ export * from './content.ts'
 export * from './assistant-stream.ts'
 export * from './message.ts'
 export * from './retry-policy.ts'
-export { getRequestMembershipPhases, recordMembershipPhase, attachRequestTrace, recordAdapterDispatch, recordAdapterInput, beginRequestTransport } from './request-trace.ts'
-export type { RequestTraceMembershipPhase, RequestTrace, RequestTraceTextRef, RequestTraceWireTextRef, RequestTraceTransport } from './request-trace.ts'
+export { getRequestImages, recordRequestImages, beginRequestImagePayload, getRequestMembershipPhases, recordMembershipPhase, attachRequestTrace, recordAdapterDispatch, recordAdapterInput, beginRequestTransport } from './request-trace.ts'
+export type { RequestImageOccurrence, RequestImageStage, RequestImageObservation, RequestTraceMembershipPhase, RequestTrace, RequestTraceTextRef, RequestTraceWireTextRef, RequestTraceTransport } from './request-trace.ts'
 export { BlockAssembler } from './assembler.ts'
 export { callConfigEquals, isAgentLoopRequest, markAgentLoopRequest, markCompactionRequest, getCompactionRequestOrigin, markAutoReviewRequest, getAutoReviewRequestOrigin, assertAutoReviewRequestCurrent, createOneShotSubagentAdmission, bindOneShotSubagentTurn, getOneShotSubagentOrigin } from './call-config.ts'
 export type { LlmCallConfig, LlmCallConfigAdapterDefaults, CompactionRequestOrigin, AutoReviewRequestOrigin, OneShotSubagentToolOrigin } from './call-config.ts'
@@ -1090,6 +1090,7 @@ export class LlmRuntime extends TypertRemoteService {
       const adapterOptions = this.forAdapter(projectedOptions, adapter)
       carryRequestTrace(options, adapterOptions)
       recordAdapterDispatch(adapterOptions)
+      recordRequestImages(adapterOptions, 'dispatch')
       const stream = dispatch(adapterOptions)
       iterator = stream[Symbol.asyncIterator]()
     } catch (error: unknown) {

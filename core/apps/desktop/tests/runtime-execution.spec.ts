@@ -99,3 +99,153 @@ it('takes build identity from assembly inputs rather than skill frontmatter', ()
   expect(seal(root).execution!.buildId).toBe(inputs.buildId)
 })
 
+// Execute the actual shell functions/registration without importing main.ts and booting Electron.
+// Only Electron objects are supplied by this boundary; descriptor/filesystem reads remain real.
+import { createRequire } from 'node:module'
+import { readFile } from 'node:fs/promises'
+const identityTypeScript = createRequire(import.meta.url)('typescript') as typeof import('typescript')
+function shellIdentityBoundary(resourcesRoot: string) {
+  const ts = identityTypeScript
+  const source = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8')
+  const ast = ts.createSourceFile('main.ts', source, ts.ScriptTarget.Latest, true)
+  const find = (predicate: (node: import('typescript').Node) => boolean) => {
+    const found: import('typescript').Node[] = []
+    const visit = (node: import('typescript').Node): void => { if (predicate(node)) found.push(node); ts.forEachChild(node, visit) }
+    visit(ast)
+    return found
+  }
+  const declaration = (name: string) => {
+    const nodes = find(node => ts.isFunctionDeclaration(node) && node.name?.text === name)
+    if (nodes.length !== 1) throw Error('MISSING_RUNTIME_IDENTITY_API: ' + name)
+    return nodes[0]!.getText(ast)
+  }
+  const registrations = find(node => ts.isCallExpression(node) && node.expression.getText(ast) === 'ipcMain.handle'
+    && node.arguments[0]?.getText(ast) === 'DESKTOP_IPC.runtimeIdentity')
+  if (registrations.length !== 1) throw Error('MISSING_RUNTIME_IDENTITY_API: registration')
+  const guards = find(node => ts.isVariableDeclaration(node) && node.name.getText(ast) === 'assertProductSender')
+  expect(guards).toHaveLength(1)
+  const compile = (text: string) => ts.transpileModule(text, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
+  const ipc: Record<string, any> = {}
+  new Function('exports', compile(readFileSync(new URL('../src/ipc.ts', import.meta.url), 'utf8')))(ipc)
+  const mainFrame = { url: 'dsh-app://app/' }, webContents = { mainFrame }
+  const mainWindow = { webContents, isDestroyed: () => false }
+  const event = { sender: webContents, senderFrame: mainFrame }
+  const resources = new Function('app', 'process', 'join', compile(declaration('runtimeResources')) + '\nreturn runtimeResources();')(
+    { isPackaged: true, getPath: () => join(resourcesRoot, 'unused-profile') }, { resourcesPath: resourcesRoot, env: {} }, join)
+  const reads: string[] = [], effects: string[] = []
+  let handler: (event: unknown, ...args: unknown[]) => Promise<unknown>
+  const program = declaration('readDesktopRuntimeIdentity') + '\nconst ' + guards[0]!.getText(ast) + ';\n' + registrations[0]!.getText(ast)
+  new Function('resources', 'mainWindow', 'assertDesktopSender', 'DESKTOP_IPC', 'ipcMain', 'readDesktopRuntime', 'readFile', 'join', 'prepareDesktopExtension',
+    compile(program))(resources, mainWindow, ipc.assertDesktopSender, ipc.DESKTOP_IPC,
+    { handle: (channel: string, value: typeof handler) => { expect(channel).toBe(ipc.DESKTOP_IPC.runtimeIdentity); handler = value } },
+    (root: string, strict: boolean) => { reads.push(join(root, 'desktop-runtime.json')); return readDesktopRuntime(root, strict) },
+    (path: string, encoding: BufferEncoding) => { reads.push(path); return readFile(path, encoding) }, join,
+    () => { effects.push('extension-install'); throw Error('Identity must not install extensions') })
+  return { handler: handler!, event, mainWindow, resources, reads, effects, ipc, compile }
+}
+function identityBundle(buildNumber: string, buildId: string) {
+  const resourcesRoot = mkdtempSync(join(tmpdir(), 'runtime-identity-'))
+  roots.push(resourcesRoot)
+  const entryRoot = join(resourcesRoot, 'baishang-entry')
+  mkdirSync(entryRoot)
+  const runtime = runtimeFixture(entryRoot)
+  put(entryRoot, 'product/skills/demo/SKILL.md', '---\nname: demo\ndescription: Demo\nmetadata:\n  executionReferences: []\n---\nBody\n')
+  writeDesktopRuntime(entryRoot, runtime.release, runtime.sharedPackages, process, { ...inputs, buildId })
+  put(resourcesRoot, 'release-info.json', JSON.stringify({ buildNumber, buildId, employee_version: 'not-the-product-build', secret: 'must-not-be-projected' }))
+  return { resourcesRoot, entryRoot }
+}
+
+it('R67 runtime identity: exposes a no-argument typed operation through the real preload', async () => {
+  const { resourcesRoot } = identityBundle('91.2', 'release-alpha-full-identity')
+  const b = shellIdentityBoundary(resourcesRoot)
+  const ts = identityTypeScript, source = readFileSync(new URL('../src/preload-app.ts', import.meta.url), 'utf8')
+  const ast = ts.createSourceFile('preload-app.ts', source, ts.ScriptTarget.Latest, true)
+  const declaration = ast.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'createProductApi')!
+  const invokes: unknown[][] = []
+  const api = new Function('ipcRenderer', 'DESKTOP_IPC', 'createDesktopBrowserBridge', b.compile(declaration.getText(ast)) + '\nreturn createProductApi();')(
+    { invoke: (channel: string, ...args: unknown[]) => { invokes.push([channel, ...args]); return b.handler(b.event, ...args) } }, b.ipc.DESKTOP_IPC, () => ({ retained: true }))
+  expect(await api.runtimeIdentity.read()).toEqual({ status: 'recorded', buildNumber: '91.2', buildId: 'release-alpha-full-identity' })
+  expect(invokes).toEqual([[b.ipc.DESKTOP_IPC.runtimeIdentity]])
+  expect(api.protocolVersion).toBe(1)
+  expect(api.requireAccess).toBe(true)
+  expect(typeof api.extensionSetup.install).toBe('function')
+  expect(typeof api.updates.status).toBe('function')
+  expect(typeof api.keyboard.subscribe).toBe('function')
+  const exposure = ast.statements.find(node => ts.isExpressionStatement(node) && ts.isCallExpression(node.expression)
+    && node.expression.expression.getText(ast) === 'contextBridge.exposeInMainWorld'
+    && node.expression.arguments[0]?.getText(ast) === "'dshDesktop'")!
+  for (const [protocol, hostname, isMainFrame, allowed] of [['dsh-app:', 'app', true, true], ['https:', 'app', true, false], ['dsh-app:', 'other', true, false], ['dsh-app:', 'app', false, false]] as const) {
+    let exposed: any
+    new Function('contextBridge', 'location', 'process', 'SCHEME', 'createProductApi', b.compile(exposure.getText(ast)))(
+      { exposeInMainWorld: (_name: string, value: unknown) => { exposed = value } }, { protocol, hostname }, { isMainFrame }, 'dsh-app', () => api)
+    expect(exposed.runtimeIdentity !== undefined).toBe(allowed)
+  }
+})
+
+it('R67 runtime identity: reads two different actual bundles and projects no other metadata', async () => {
+  for (const [number, id] of [['91.2', 'release-alpha-full-identity'], ['92.7', 'release-beta-' + 'b'.repeat(180)]]) {
+    const { resourcesRoot, entryRoot } = identityBundle(number!, id!)
+    const b = shellIdentityBoundary(resourcesRoot)
+    expect(b.resources.entryRoot).toBe(entryRoot)
+    expect(await b.handler(b.event)).toEqual({ status: 'recorded', buildNumber: number, buildId: id })
+    expect(b.reads).toEqual([join(entryRoot, 'desktop-runtime.json'), join(resourcesRoot, 'release-info.json')])
+    expect(b.effects).toEqual([])
+  }
+})
+
+it('R67 runtime identity: missing fields never become the core version or another bundle number', async () => {
+  const { resourcesRoot, entryRoot } = identityBundle('91.2', 'release-alpha-full-identity')
+  const b = shellIdentityBoundary(resourcesRoot)
+  for (const release of [{ buildId: 'release-alpha-full-identity', employee_version: '9.9.9' }, { buildNumber: '91.2' }]) {
+    put(resourcesRoot, 'release-info.json', JSON.stringify(release))
+    expect(await b.handler(b.event)).toEqual({ status: 'incomplete', buildNumber: null, buildId: 'release-alpha-full-identity' })
+  }
+  const descriptor = JSON.parse(readFileSync(join(entryRoot, 'desktop-runtime.json'), 'utf8'))
+  delete descriptor.execution
+  put(entryRoot, 'desktop-runtime.json', JSON.stringify(descriptor))
+  expect(await b.handler(b.event)).toEqual({ status: 'incomplete', buildNumber: null, buildId: null })
+})
+
+it('R67 runtime identity: mismatched, malformed and absent metadata stay explicit', async () => {
+  const { resourcesRoot, entryRoot } = identityBundle('91.2', 'release-alpha-full-identity')
+  const b = shellIdentityBoundary(resourcesRoot)
+  put(resourcesRoot, 'release-info.json', JSON.stringify({ buildNumber: '91.2', buildId: 'different-bundle' }))
+  expect(await b.handler(b.event)).toEqual({ status: 'mismatch', buildNumber: null, buildId: 'release-alpha-full-identity' })
+  for (const text of ['{broken', '[]', JSON.stringify({ buildNumber: 'x'.repeat(65), buildId: 'release-alpha-full-identity' }), JSON.stringify({ buildNumber: '91.2', buildId: 'bad\nidentity' })]) {
+    put(resourcesRoot, 'release-info.json', text)
+    expect(await b.handler(b.event)).toEqual({ status: 'unavailable', buildNumber: null, buildId: 'release-alpha-full-identity' })
+  }
+  rmSync(join(resourcesRoot, 'release-info.json'))
+  expect(await b.handler(b.event)).toEqual({ status: 'unavailable', buildNumber: null, buildId: 'release-alpha-full-identity' })
+  const descriptor = JSON.parse(readFileSync(join(entryRoot, 'desktop-runtime.json'), 'utf8'))
+  for (const execution of [{ ...descriptor.execution, skillSetSha256: '0'.repeat(64) }, { ...descriptor.execution, buildId: 'x'.repeat(513) }]) {
+    put(entryRoot, 'desktop-runtime.json', JSON.stringify({ ...descriptor, execution }))
+    expect(await b.handler(b.event)).toEqual({ status: 'unavailable', buildNumber: null, buildId: null })
+  }
+  put(entryRoot, 'desktop-runtime.json', '{broken')
+  expect(await b.handler(b.event)).toEqual({ status: 'unavailable', buildNumber: null, buildId: null })
+})
+
+it('R67 runtime identity: rejects foreign origins, windows, subframes and arguments before any reads', async () => {
+  const { resourcesRoot } = identityBundle('91.2', 'release-alpha-full-identity')
+  const b = shellIdentityBoundary(resourcesRoot)
+  for (const event of [
+    { ...b.event, senderFrame: null }, { ...b.event, senderFrame: { url: 'https://example.invalid/' } },
+    { ...b.event, senderFrame: { url: 'dsh-app://other/' } }, { ...b.event, sender: {} },
+    { ...b.event, senderFrame: { url: 'dsh-app://app/' } },
+  ]) await expect(b.handler(event)).rejects.toThrow()
+  for (const args of [['another-root'], [undefined], [{}]]) await expect(b.handler(b.event, ...args)).rejects.toThrow(/arguments/u)
+  b.mainWindow.isDestroyed = () => true
+  await expect(b.handler(b.event)).rejects.toThrow()
+  expect(b.reads).toEqual([])
+  expect(b.effects).toEqual([])
+})
+
+it('R67 runtime identity: rechecks the owning frame before returning an asynchronous read', async () => {
+  const { resourcesRoot } = identityBundle('91.2', 'release-alpha-full-identity')
+  const b = shellIdentityBoundary(resourcesRoot)
+  const pending = b.handler(b.event)
+  b.event.senderFrame = { url: 'dsh-app://app/' }
+  await expect(pending).rejects.toThrow(/unowned renderer/u)
+})
+

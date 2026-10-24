@@ -1,6 +1,6 @@
 import z from "@deepseek-ai/schemastery";
 import { isVolatile } from "@deepseek-ai/cosmokit";
-import { IMAGE_OFFLOAD_REQUIRED_CODE, LlmAdapter, LlmError, ProviderRequestId, ReasoningEffortId, RetryPolicySchema, ToolCallId, attributionHeaders, beginRequestTransport, contentHasImage, isContextWindowExceededError, isQuotaExceededError, offloadedImageText, projectOffloadedImages, recordAdapterInput, requestImageHandleText, requiredImageOffload, resolveImageAttachmentAccess, resolveRetryPolicy, textOnlyImageText } from "@deepseek-ai/dsh-llm";
+import { IMAGE_OFFLOAD_REQUIRED_CODE, LlmAdapter, LlmError, ProviderRequestId, ReasoningEffortId, RetryPolicySchema, ToolCallId, attributionHeaders, beginRequestImagePayload, beginRequestTransport, contentHasImage, isContextWindowExceededError, isQuotaExceededError, offloadedImageText, projectOffloadedImages, recordAdapterInput, recordRequestImages, requestImageHandleText, requiredImageOffload, resolveImageAttachmentAccess, resolveRetryPolicy, textOnlyImageText } from "@deepseek-ai/dsh-llm";
 import { MAX_TIMER_DELAY_MS, deadline, idleWatchdog, timeoutOf } from "@deepseek-ai/dsh-timeout";
 import { ImageVariantId, longEdgeDimensions, requestImageDimensions } from "@deepseek-ai/dsh-attachment";
 import { createHash } from "node:crypto";
@@ -2164,6 +2164,7 @@ var DeepSeekAdapter = class extends LlmAdapter {
 	async *request(options, connection, signal, activity) {
 		signal.throwIfAborted();
 		recordAdapterInput(options);
+		recordRequestImages(options, "consumption");
 		const { messages, versions } = await prepareImages(options.messages, connection, options.model, this.dependencies.resolveAttachments?.(), this.imageAccess, signal);
 		const customFetch = this.dependencies.messagesFetch;
 		const auth = customFetch === void 0 ? await this.dependencies.resolveAuth(connection) : { headers: {} };
@@ -2185,13 +2186,15 @@ var DeepSeekAdapter = class extends LlmAdapter {
 					inline = true;
 					continue;
 				}
-				const body = serialize(options, connection, inline ? inlineImages(messages, versions, connection) : messages, versions, this.imageAccess, (reason) => {
+				const history = inline ? inlineImages(messages, versions, connection) : messages;
+				const body = serialize(options, connection, history, versions, this.imageAccess, (reason) => {
 					this.dependencies.onReplayDegrade?.({
 						provider: options.provider,
 						model: options.model,
 						reason
 					});
 				}, fileIds);
+				const observeImages = beginRequestImagePayload(options, "deepseek-messages", history, body);
 				const extensions = await prepareRequestExtensions(body, {
 					signal,
 					...options.sessionId === void 0 ? {} : { sessionId: String(options.sessionId) },
@@ -2217,6 +2220,7 @@ var DeepSeekAdapter = class extends LlmAdapter {
 					...options.sessionId === void 0 ? {} : { "x-deepseek-harness-session-id": String(options.sessionId) },
 					...options.purpose === "compaction" ? { "x-deepseek-harness-compact": "1" } : {}
 				};
+				observeImages(extensions.payload);
 				let response;
 				if (customFetch === void 0) {
 					const init = {

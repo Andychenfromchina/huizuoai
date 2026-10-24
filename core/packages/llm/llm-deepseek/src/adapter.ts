@@ -1,6 +1,6 @@
 /** Direct Messages transport with one cancellable lifecycle per model request. */
 
-import { attributionHeaders, beginRequestTransport, LlmAdapter, LlmError, recordAdapterInput } from '@deepseek-ai/dsh-llm'
+import { attributionHeaders, beginRequestTransport, LlmAdapter, LlmError, recordAdapterInput, recordRequestImages, beginRequestImagePayload } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, ImageAttachmentAccessResolver, PreparedAdapterCall, StreamChunk } from '@deepseek-ai/dsh-llm'
 import type { DeepSeekLlmApiJson } from '@deepseek-ai/dsh-deepseek-llm-api-extensions'
 import { idleWatchdog, timeoutOf } from '@deepseek-ai/dsh-timeout'
@@ -79,6 +79,7 @@ export class DeepSeekAdapter<C extends Connection = Connection> extends LlmAdapt
   ): AsyncGenerator<StreamChunk> {
     signal.throwIfAborted()
     recordAdapterInput(options)
+    recordRequestImages(options, 'consumption')
     const { messages, versions } = await prepareImages(
       options.messages, connection, options.model, this.dependencies.resolveAttachments?.(), this.imageAccess, signal,
     )
@@ -109,6 +110,7 @@ export class DeepSeekAdapter<C extends Connection = Connection> extends LlmAdapt
         const body = serialize(options, connection, history, versions, this.imageAccess, (reason) => {
           this.dependencies.onReplayDegrade?.({ provider: options.provider, model: options.model, reason })
         }, fileIds)
+        const observeImages = beginRequestImagePayload(options, 'deepseek-messages', history, body)
         const extensions = await prepareRequestExtensions(body as Readonly<Record<string, DeepSeekLlmApiJson>>, {
           signal,
           ...options.sessionId === undefined ? {} : { sessionId: String(options.sessionId) },
@@ -133,6 +135,7 @@ export class DeepSeekAdapter<C extends Connection = Connection> extends LlmAdapt
           ...options.sessionId === undefined ? {} : { 'x-deepseek-harness-session-id': String(options.sessionId) },
           ...options.purpose === 'compaction' ? { 'x-deepseek-harness-compact': '1' } : {},
         }
+        observeImages(extensions.payload)
         let response: Response
         if (customFetch === undefined) {
           const init: RequestInit = {

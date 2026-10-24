@@ -14,6 +14,9 @@ function createProductApi() {
         extensionSetup: {
             install: () => ipcRenderer.invoke(DESKTOP_IPC.extensionSetup),
         },
+        runtimeIdentity: {
+            read: () => ipcRenderer.invoke(DESKTOP_IPC.runtimeIdentity),
+        },
         keyboard: {
             closeWindow: revision => ipcRenderer.invoke(DESKTOP_IPC.shortcutsCloseWindow, revision),
             subscribe: (listener) => {

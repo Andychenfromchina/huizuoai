@@ -171,10 +171,20 @@ const VideoErrorDetailsWire=z.strictObject({
  alignedRanges:z.array(z.tuple([z.number().finite().min(0).max(Number.MAX_SAFE_INTEGER),z.number().finite().min(0).max(Number.MAX_SAFE_INTEGER)]).refine(r=>r[1]>r[0])).max(4).optional(),
  rangesTruncated:z.boolean().optional(),automaticSnap:z.literal('NOT_APPLIED').optional()
 });
-const SemanticSelectionPlanWire=z.strictObject({attemptId:z.string().min(1).max(64),transcriptSha256:generationHash,ranges:z.array(z.strictObject({startSeconds:z.number().finite().min(0),endSeconds:z.number().finite().positive()})).min(1).max(1000),reason:generationText(4096),dialogue:DialoguePlanWire.optional()});
-const SemanticSelectionContextWire=z.strictObject({operationId:z.string(),task:z.strictObject({sessionId:z.string(),taskId:z.string()}),attemptId:z.string(),goal:generationText(4096),transcriptSha256:generationHash,sourceSha256:generationHash,wavSha256:generationHash,durationSeconds:z.number().positive(),fps:z.number().positive(),speed:z.number().min(.25).max(4),targetDuration:z.lazy(()=>JsonValueRemoteCodec$schema2()),words:z.array(z.strictObject({wordIndex:z.number().int().min(0),text:z.string(),startSeconds:z.number().min(0),endSeconds:z.number().positive()})).max(1000),offset:z.number().int().min(0),nextOffset:z.number().int().min(0).nullable(),totalWords:z.number().int().min(1).max(20000),request:z.lazy(()=>JsonValueRemoteCodec$schema2()),semanticQC:z.literal('UNVERIFIED')});
+const SelectionCoverFrameWire=z.strictObject({operationId:generationText(512),attemptId:generationText(64),frameId:generationText(512)});
+const SelectionCoverWire=z.strictObject({title:generationText(10000).optional(),subtitle:z.string().max(10000).optional(),frame:SelectionCoverFrameWire.optional()});
+const SelectionCoverRequirementsWire=z.strictObject({title:z.boolean(),subtitle:z.boolean(),frame:z.boolean()});
+const PrepareSelectionFramesWire=z.strictObject({action:z.literal('prepareSelectionFrames'),ownerEpoch:generationText(512),task:originalTask,operationId:generationText(512),expectedAttemptId:generationText(64),
+ timestamps:z.array(z.number().finite().min(0)).min(1).max(6)}).refine(r=>r.timestamps.every((v,i)=>i===0||v>r.timestamps[i-1]));
+const SpeechSelectionPlanWire=z.strictObject({cover:SelectionCoverWire.optional(),attemptId:z.string().min(1).max(64),transcriptSha256:generationHash,ranges:z.array(z.strictObject({startSeconds:z.number().finite().min(0),endSeconds:z.number().finite().positive()})).min(1).max(1000),reason:generationText(4096),dialogue:DialoguePlanWire.optional()});
+const VisualSelectionPlanWire=SpeechSelectionPlanWire.omit({transcriptSha256:true,dialogue:true}).extend({basis:z.literal('VISUAL_FRAMES'),evidenceFrames:z.array(SelectionCoverFrameWire).min(1).max(6)});
+const SemanticSelectionPlanWire=z.union([SpeechSelectionPlanWire,VisualSelectionPlanWire]);
+const SpeechSelectionContextWire=z.strictObject({operationId:z.string(),task:z.strictObject({sessionId:z.string(),taskId:z.string()}),attemptId:z.string(),goal:generationText(4096),transcriptSha256:generationHash,sourceSha256:generationHash,wavSha256:generationHash,durationSeconds:z.number().positive(),fps:z.number().positive(),speed:z.number().min(.25).max(4),targetDuration:z.lazy(()=>JsonValueRemoteCodec$schema2()),words:z.array(z.strictObject({wordIndex:z.number().int().min(0),text:z.string(),startSeconds:z.number().min(0),endSeconds:z.number().positive()})).max(1000),offset:z.number().int().min(0),nextOffset:z.number().int().min(0).nullable(),totalWords:z.number().int().min(1).max(20000),request:z.lazy(()=>JsonValueRemoteCodec$schema2()),semanticQC:z.literal('UNVERIFIED'),coverRequirements:SelectionCoverRequirementsWire.optional()});
+const VisualSelectionContextWire=SpeechSelectionContextWire.pick({operationId:true,task:true,attemptId:true,goal:true,sourceSha256:true,durationSeconds:true,fps:true,speed:true,targetDuration:true,request:true,semanticQC:true,coverRequirements:true}).extend({
+ basis:z.literal('VISUAL_FRAMES'),coordinateSystem:z.literal('WORKING_SOURCE_SECONDS'),clockId:generationText(512),speechEvidence:z.enum(['UNKNOWN','TRANSCRIBED','NO_AUDIO_STREAM','EMPTY_TRANSCRIPTION_UNEXPLAINED'])});
+const SemanticSelectionContextWire=z.union([SpeechSelectionContextWire,VisualSelectionContextWire]);
 let _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema$value
-const _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema$value ??= z.union([TaskDefaultsReadRequestWire, TaskDefaultsSaveRequestWire, TaskDefaultsRevokeRequestWire, z.strictObject({action:z.literal('readIdentity'),traceId:z.string().regex(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/).optional()}),z.strictObject({action:z.literal('readGenerationConcurrency'),ownerEpoch:z.string()}),z.strictObject({action:z.literal('saveGenerationConcurrency'),ownerEpoch:z.string(),expectedRevision:z.string().regex(/^[a-f0-9]{64}$/),maxConcurrent:generationInteger.min(1)}),z.strictObject({action:z.literal('readCostPolicy'),ownerEpoch:z.string()}),z.strictObject({action:z.literal('saveCostPolicy'),ownerEpoch:z.string(),expectedRevision:z.string().regex(/^[a-f0-9]{64}$/),policy:z.strictObject({mode:z.enum(['always','threshold']),currency:z.literal('CNY'),amount_scale:z.literal(1000000),max_amount_units:z.union([z.string().regex(/^(0|[1-9][0-9]{0,38})$/),z.null()])}).refine(p=>p.mode==='always'?p.max_amount_units===null:p.max_amount_units!==null)}),z.object({
+const _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema$value ??= z.union([PrepareSelectionFramesWire,TaskDefaultsReadRequestWire, TaskDefaultsSaveRequestWire, TaskDefaultsRevokeRequestWire, z.strictObject({action:z.literal('readIdentity'),traceId:z.string().regex(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/).optional()}),z.strictObject({action:z.literal('readGenerationConcurrency'),ownerEpoch:z.string()}),z.strictObject({action:z.literal('saveGenerationConcurrency'),ownerEpoch:z.string(),expectedRevision:z.string().regex(/^[a-f0-9]{64}$/),maxConcurrent:generationInteger.min(1)}),z.strictObject({action:z.literal('readCostPolicy'),ownerEpoch:z.string()}),z.strictObject({action:z.literal('saveCostPolicy'),ownerEpoch:z.string(),expectedRevision:z.string().regex(/^[a-f0-9]{64}$/),policy:z.strictObject({mode:z.enum(['always','threshold']),currency:z.literal('CNY'),amount_scale:z.literal(1000000),max_amount_units:z.union([z.string().regex(/^(0|[1-9][0-9]{0,38})$/),z.null()])}).refine(p=>p.mode==='always'?p.max_amount_units===null:p.max_amount_units!==null)}),z.object({
   'action': z.literal("readPreparation"),
   'selectionOffset':z.number().int().min(0).max(20000).optional(),
   'ownerEpoch': z.string(),
@@ -596,6 +606,227 @@ const _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema = () => (
   'taskId': z.string(),
 }),
   'created': z.boolean(),
+})), z.intersection(z.intersection(z.object({
+  'ownerKey': z.string(),
+  'ownerEpoch': z.string(),
+  'defaultsRevision': z.string(),
+}), z.object({
+  'ok': z.literal(true),
+})), z.object({
+  'action': z.literal("selectionFramesPrepared"),
+  'selectionFrames': z.union([z.intersection(z.object({
+  'task': z.object({
+  'sessionId': z.string(),
+  'taskId': z.string(),
+}),
+  'operationId': z.string(),
+  'attemptId': z.string(),
+  'ingest': z.object({
+  'schemaVersion': z.literal(1),
+  'originalSource': z.intersection(z.object({
+  'path': z.string(),
+  'sha256': z.string(),
+}), z.object({
+  'kind': z.literal("video"),
+})),
+  'workingSource': z.intersection(z.object({
+  'path': z.string(),
+  'sha256': z.string(),
+}), z.object({
+  'kind': z.literal("video"),
+})),
+  'clock': z.object({
+  'id': z.string(),
+  'videoStreamIndex': z.number(),
+  'audioStreamIndex': z.number(),
+  'frameRate': z.object({
+  'numerator': z.number(),
+  'denominator': z.number(),
+}),
+  'videoOriginSeconds': z.literal(0),
+  'audioOriginSamples': z.literal(0),
+  'nativeAudioRate': z.number(),
+  'analysisSampleRate': z.literal(16000),
+  'frameCount': z.number(),
+  'durationSeconds': z.number(),
+}),
+  'normalization': z.object({
+  'mode': z.union([z.literal("none"), z.literal("vfr-cfr"), z.literal("hdr-sdr-cfr"), z.literal("timeline-cfr")]),
+  'parameters': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema3())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema3()))]),
+  'implementationSha256': z.string(),
+  'cacheKey': z.union([z.literal(null), z.string()]),
+  'receipt': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema3())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema3()))]),
+}),
+}),
+  'coordinateSystem': z.literal("WORKING_SOURCE_SECONDS"),
+  'frames': z.array(z.object({
+  'frameId': z.string(),
+  'requestedSeconds': z.number(),
+  'observedFrameIndex': z.number(),
+  'observedSeconds': z.number(),
+  'png': z.intersection(z.object({
+  'path': z.string(),
+  'sha256': z.string(),
+}), z.object({
+  'bytes': z.number(),
+  'width': z.number(),
+  'height': z.number(),
+})),
+  'readImage': z.object({
+  'callId': z.string(),
+  'parentCallId': z.string(),
+  'attachment': z.object({
+  'attachmentId': z.intersection(z.string(), z.unknown()),
+  'mediaType': z.union([z.literal("image/png"), z.literal("image/jpeg"), z.literal("image/webp"), z.literal("image/gif")]),
+  'bytes': z.number(),
+  'width': z.number(),
+  'height': z.number(),
+  'name': z.string().optional(),
+  'originalDimensions': z.object({
+  'width': z.number(),
+  'height': z.number(),
+}).optional(),
+}),
+}).optional(),
+  'presentation': z.object({
+  'parentResultSeq': z.number(),
+  'imageIndex': z.number(),
+}).optional(),
+  'additionalPresentations': z.array(z.object({
+  'parentCallId': z.string(),
+  'readImage': z.object({
+  'callId': z.string(),
+  'parentCallId': z.string(),
+  'attachment': z.object({
+  'attachmentId': z.intersection(z.string(), z.unknown()),
+  'mediaType': z.union([z.literal("image/png"), z.literal("image/jpeg"), z.literal("image/webp"), z.literal("image/gif")]),
+  'bytes': z.number(),
+  'width': z.number(),
+  'height': z.number(),
+  'name': z.string().optional(),
+  'originalDimensions': z.object({
+  'width': z.number(),
+  'height': z.number(),
+}).optional(),
+}),
+}).optional(),
+  'presentation': z.object({
+  'parentResultSeq': z.number(),
+  'imageIndex': z.number(),
+}).optional(),
+})).optional(),
+})),
+}), z.object({
+  'speechEvidence': z.literal("TRANSCRIBED"),
+  'wavSha256': z.string(),
+  'transcriptSha256': z.string(),
+})), z.intersection(z.object({
+  'task': z.object({
+  'sessionId': z.string(),
+  'taskId': z.string(),
+}),
+  'operationId': z.string(),
+  'attemptId': z.string(),
+  'ingest': z.object({
+  'schemaVersion': z.literal(1),
+  'originalSource': z.intersection(z.object({
+  'path': z.string(),
+  'sha256': z.string(),
+}), z.object({
+  'kind': z.literal("video"),
+})),
+  'workingSource': z.intersection(z.object({
+  'path': z.string(),
+  'sha256': z.string(),
+}), z.object({
+  'kind': z.literal("video"),
+})),
+  'clock': z.object({
+  'id': z.string(),
+  'videoStreamIndex': z.number(),
+  'audioStreamIndex': z.number(),
+  'frameRate': z.object({
+  'numerator': z.number(),
+  'denominator': z.number(),
+}),
+  'videoOriginSeconds': z.literal(0),
+  'audioOriginSamples': z.literal(0),
+  'nativeAudioRate': z.number(),
+  'analysisSampleRate': z.literal(16000),
+  'frameCount': z.number(),
+  'durationSeconds': z.number(),
+}),
+  'normalization': z.object({
+  'mode': z.union([z.literal("none"), z.literal("vfr-cfr"), z.literal("hdr-sdr-cfr"), z.literal("timeline-cfr")]),
+  'parameters': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema3())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema3()))]),
+  'implementationSha256': z.string(),
+  'cacheKey': z.union([z.literal(null), z.string()]),
+  'receipt': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema3())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema3()))]),
+}),
+}),
+  'coordinateSystem': z.literal("WORKING_SOURCE_SECONDS"),
+  'frames': z.array(z.object({
+  'frameId': z.string(),
+  'requestedSeconds': z.number(),
+  'observedFrameIndex': z.number(),
+  'observedSeconds': z.number(),
+  'png': z.intersection(z.object({
+  'path': z.string(),
+  'sha256': z.string(),
+}), z.object({
+  'bytes': z.number(),
+  'width': z.number(),
+  'height': z.number(),
+})),
+  'readImage': z.object({
+  'callId': z.string(),
+  'parentCallId': z.string(),
+  'attachment': z.object({
+  'attachmentId': z.intersection(z.string(), z.unknown()),
+  'mediaType': z.union([z.literal("image/png"), z.literal("image/jpeg"), z.literal("image/webp"), z.literal("image/gif")]),
+  'bytes': z.number(),
+  'width': z.number(),
+  'height': z.number(),
+  'name': z.string().optional(),
+  'originalDimensions': z.object({
+  'width': z.number(),
+  'height': z.number(),
+}).optional(),
+}),
+}).optional(),
+  'presentation': z.object({
+  'parentResultSeq': z.number(),
+  'imageIndex': z.number(),
+}).optional(),
+  'additionalPresentations': z.array(z.object({
+  'parentCallId': z.string(),
+  'readImage': z.object({
+  'callId': z.string(),
+  'parentCallId': z.string(),
+  'attachment': z.object({
+  'attachmentId': z.intersection(z.string(), z.unknown()),
+  'mediaType': z.union([z.literal("image/png"), z.literal("image/jpeg"), z.literal("image/webp"), z.literal("image/gif")]),
+  'bytes': z.number(),
+  'width': z.number(),
+  'height': z.number(),
+  'name': z.string().optional(),
+  'originalDimensions': z.object({
+  'width': z.number(),
+  'height': z.number(),
+}).optional(),
+}),
+}).optional(),
+  'presentation': z.object({
+  'parentResultSeq': z.number(),
+  'imageIndex': z.number(),
+}).optional(),
+})).optional(),
+})),
+}), z.object({
+  'speechEvidence': z.union([z.literal("UNKNOWN"), z.literal("NO_AUDIO_STREAM"), z.literal("EMPTY_TRANSCRIPTION_UNEXPLAINED")]),
+  'wavSha256': z.string().optional(),
+  'transcriptSha256': z.string().optional(),
+}))]),
 })), z.intersection(z.intersection(z.object({
   'ownerKey': z.string(),
   'ownerEpoch': z.string(),
@@ -6197,7 +6428,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema = () => (
 }).optional(),
 })), z.object({
   'ok': z.literal(false),
-  'action': z.union([z.literal('readTaskDefaults'),z.literal('saveTaskDefaults'),z.literal('revokeTaskDefaults'),z.literal('readIdentity'),z.literal('readGenerationConcurrency'), z.literal('saveGenerationConcurrency'), z.literal('readCostPolicy'), z.literal('saveCostPolicy'), z.literal("readPreparation"), z.literal("retryPreparation"), z.literal("cancelPreparation"), z.literal("read"), z.literal("ensureTask"), z.literal("openDraft"), z.literal("preview"), z.literal("patchDraft"), z.literal("resetDraft"), z.literal("copyStyle"), z.literal("saveDefault"), z.literal("applyTask"), z.literal("render"), z.literal("artifact"), z.literal("bindSource"), z.literal("bindAudioSource"), z.literal("inspectPlan"), z.literal("bindContext")]),
+  'action': z.union([z.literal('readTaskDefaults'),z.literal('saveTaskDefaults'),z.literal('revokeTaskDefaults'),z.literal('readIdentity'),z.literal('readGenerationConcurrency'), z.literal('saveGenerationConcurrency'), z.literal('readCostPolicy'), z.literal('saveCostPolicy'),z.literal('prepareSelectionFrames'), z.literal("readPreparation"), z.literal("retryPreparation"), z.literal("cancelPreparation"), z.literal("read"), z.literal("ensureTask"), z.literal("openDraft"), z.literal("preview"), z.literal("patchDraft"), z.literal("resetDraft"), z.literal("copyStyle"), z.literal("saveDefault"), z.literal("applyTask"), z.literal("render"), z.literal("artifact"), z.literal("bindSource"), z.literal("bindAudioSource"), z.literal("inspectPlan"), z.literal("bindContext")]),
   'error': z.object({
   'code': z.string(),
   'stage': z.string().regex(/^[A-Za-z][A-Za-z0-9_.-]{0,79}$/).optional(),

@@ -137,3 +137,97 @@ for encoder,codec,formal_count in [('hevc_videotoolbox','hevc',1),('copy','hevc'
  assert.equal(run.status,0,run.stderr||run.stdout);
 });
 
+
+
+// Read-only visual preparation uses the original ingest even when speech is
+// unavailable. The ingest verifier below is controlled; this is not media QA.
+function visualContextFixture(t){
+ const f=fixture(t),selected=f.record.selection.selected;
+ selected.source.kind='video';selected.content={title:'',subtitle:''};
+ selected.editing={speed:1,targetDuration:{mode:'source'},audio:{music:{mode:'none'}}};
+ selected.ingest={originalSource:structuredClone(selected.source),workingSource:structuredClone(selected.source),
+  clock:{id:'c'.repeat(64),frameRate:{numerator:25,denominator:1},frameCount:250,durationSeconds:10},
+  normalization:{parameters:{audioStreamIndex:0},receipt:{audioEvidence:{sourceAbsent:false}}}};
+ f.record.selection.request.selectionGoal='按当前素材人物和场景选段';
+ f.record.intentDigest=styleSha256(f.record.selection);
+ f.record.attempts[0].writer.instanceId=f.engine.bootId;
+ let ingestChecks=0;
+ f.engine.bindings.verifyIngest=async(ingest,control)=>{
+  ingestChecks++;assert.deepEqual(ingest,f.record.selection.selected.ingest);
+  await control.assertCurrent();control.signal.throwIfAborted();
+ };
+ const read=(extra={})=>f.engine.preparationAction({action:'readPreparation',task:f.record.task,
+  operationId:f.record.operationId,...extra},f.id,undefined,f.controller.signal);
+ return {...f,read,ingestChecks:()=>ingestChecks};
+}
+test('NO_AUDIO_STREAM follows both original normalization facts without requiring an empty ASR result',t=>{
+ const f=visualContextFixture(t),ingest=f.record.selection.selected.ingest;
+ ingest.normalization.parameters.audioStreamIndex=null;ingest.normalization.receipt.audioEvidence.sourceAbsent=true;
+ assert.equal(f.engine.preparationView(f.record).speechEvidence,'NO_AUDIO_STREAM');
+ for(const change of [()=>{ingest.normalization.parameters.audioStreamIndex=0;},()=>{
+  ingest.normalization.parameters.audioStreamIndex=null;ingest.normalization.receipt.audioEvidence.sourceAbsent=false;}]){
+  change();assert.equal(f.engine.preparationView(f.record).speechEvidence,'UNKNOWN');
+ }
+});
+test('readPreparation issues visual context for the same verified quiescent attempt without retrying ASR or adopting it',async t=>{
+ const f=visualContextFixture(t),before=structuredClone(f.record);
+ const value=await f.read();
+ assert.equal(value.action,'readPreparation');assert.equal(value.selection.basis,'VISUAL_FRAMES');
+ assert.deepEqual(value.selection.task,f.record.task);assert.equal(value.selection.operationId,f.record.operationId);
+ assert.equal(value.selection.attemptId,f.record.currentAttemptId);assert.equal(value.selection.clockId,'c'.repeat(64));
+ assert.equal(value.selection.coordinateSystem,'WORKING_SOURCE_SECONDS');assert.equal(value.selection.speechEvidence,'UNKNOWN');
+ for(const key of ['transcriptSha256','wavSha256','words','offset','nextOffset','totalWords'])assert.equal(Object.hasOwn(value.selection,key),false);
+ assert.equal(value.preparation.hostAdopted,false);assert.equal(f.recoverCalls(),0);assert.equal(f.renderCalls.length,0);
+ assert.ok(f.ingestChecks()>0);assert.deepEqual(f.record,before);
+});
+test('visual context cannot manufacture pagination or cross cancelled, active, changed-source or changed-attempt fences',async t=>{
+ for(const kind of ['page','cancelled','active','source','attempt','ingest'])await t.test(kind,async t=>{
+  const f=visualContextFixture(t);
+  if(kind==='page')await assert.rejects(f.read({selectionOffset:1}),{code:'INVALID_REQUEST'});
+  else {
+   if(kind==='cancelled')f.record.cancelled=true;
+   if(kind==='active')f.engine.asrOperations.set(f.engine.asrKey(f.id,f.record.task,f.record.operationId),{controller:new AbortController(),operation:Promise.resolve()});
+   if(kind==='source')f.record.selection.selected.source.sha256='a'.repeat(64);
+   if(kind==='attempt')f.record.currentAttemptId='another-attempt';
+   if(kind==='ingest')delete f.record.selection.selected.ingest;
+   const before=structuredClone(f.record);
+   if(kind==='cancelled'){
+    const value=await f.read();assert.equal(value.selection,undefined);assert.equal(value.preparation.cancelled,true);
+   }else await assert.rejects(f.read());
+   assert.deepEqual(f.record,before);
+  }
+  assert.equal(f.renderCalls.length,0);assert.equal(f.recoverCalls(),0);
+ });
+});
+
+
+test('prepareSelectionFrames binds the same quiescent visual attempt and never retries or adopts failed ASR',async t=>{
+ const f=visualContextFixture(t),before=structuredClone(f.record),frames=[{frameId:'f'.repeat(64),requestedSeconds:1,
+  observedFrameIndex:25,observedSeconds:1,png:{path:'/controlled/frame.png',sha256:'d'.repeat(64),bytes:100,width:320,height:240}}];
+ f.engine.bindings.prepareSelectionFrames=async(input,control)=>{
+  assert.deepEqual(input.task,f.record.task);assert.equal(input.operationId,f.record.operationId);
+  assert.equal(input.attemptId,f.record.currentAttemptId);assert.deepEqual(input.timestamps,[1]);
+  await control.assertCurrent();assert.deepEqual(input.selection,f.record.selection);
+  const evidence={clockId:f.record.selection.selected.ingest.clock.id,coverRequirements:{title:true,subtitle:true,frame:true},frames};
+  f.record.attempts[0].frameEvidence=evidence;
+  return structuredClone(evidence);
+ };
+ const result=await f.engine.preparationAction({action:'prepareSelectionFrames',task:f.record.task,operationId:f.record.operationId,
+  expectedAttemptId:f.record.currentAttemptId,timestamps:[1]},f.id,undefined,f.controller.signal);
+ assert.equal(result.action,'prepareSelectionFrames');assert.equal(result.selectionFrames.speechEvidence,'UNKNOWN');
+ assert.equal(result.selectionFrames.coordinateSystem,'WORKING_SOURCE_SECONDS');
+ assert.equal(result.selectionFrames.operationId,f.record.operationId);assert.deepEqual(result.selectionFrames.frames,frames);
+ assert.equal(Object.hasOwn(result.selectionFrames,'transcriptSha256'),false);
+ assert.equal(Object.hasOwn(result.selectionFrames,'wavSha256'),false);
+ const after=structuredClone(f.record);delete after.attempts[0].frameEvidence;
+ assert.deepEqual(after,before);assert.equal(f.recoverCalls(),0);assert.equal(f.renderCalls.length,0);
+});
+test('prepareSelectionFrames rejects a stale expected attempt and an uncommitted frame producer result',async t=>{
+ for(const kind of ['attempt','uncommitted'])await t.test(kind,async t=>{
+  const f=visualContextFixture(t);let calls=0;
+  f.engine.bindings.prepareSelectionFrames=async()=>{calls++;return {clockId:'c'.repeat(64),frames:[]};};
+  await assert.rejects(f.engine.preparationAction({action:'prepareSelectionFrames',task:f.record.task,operationId:f.record.operationId,
+   expectedAttemptId:kind==='attempt'?'stale':f.record.currentAttemptId,timestamps:[1]},f.id,undefined,f.controller.signal));
+  assert.equal(calls,kind==='attempt'?0:1);assert.equal(f.renderCalls.length,0);assert.equal(f.recoverCalls(),0);
+ });
+});

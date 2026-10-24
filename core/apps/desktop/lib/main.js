@@ -7488,6 +7488,25 @@ function assertNever(value, context) {
 	throw new Error(`unreachable variant${context ? ` in ${context}` : ""}: ${rendered}`);
 }
 /**
+* Compare JSON-compatible values structurally.
+* @param a - one JSON-compatible value.
+* @param b - the other JSON-compatible value.
+* @returns whether both values contain the same JSON data.
+*/
+function deepEqualJson(a, b) {
+	if (a === b) return true;
+	if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+	if (Array.isArray(a) || Array.isArray(b)) {
+		if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+		return a.every((entry, index) => deepEqualJson(entry, b[index]));
+	}
+	const left = a;
+	const right = b;
+	const keys = Object.keys(left);
+	if (keys.length !== Object.keys(right).length) return false;
+	return keys.every((key) => key in right && deepEqualJson(left[key], right[key]));
+}
+/**
 * Deep-freeze an object graph in place while leaving live AbortSignal objects mutable.
 * @param value - value to freeze.
 * @returns the same value after every reachable enumerable child is frozen.
@@ -8455,6 +8474,65 @@ function recordAdapterDispatch(options) {
 		model: options.model
 	};
 }
+const imageToken = (value) => typeof value === "string" && /^[a-zA-Z0-9:_.-]{1,128}$/u.test(value);
+const unknownImages = () => ({ state: "unknown" });
+function observedImages(collector, messages) {
+	if (collector.canonicalImages === void 0) return unknownImages();
+	const images = [];
+	const seen = /* @__PURE__ */ new Set();
+	const ids = /* @__PURE__ */ new Set();
+	for (const message of messages) {
+		if (!message.content.some((block) => block.type === "image" && block.offloaded !== true)) continue;
+		if (message.role !== "tool" || message.source.kind !== "tool" || message.source.callId !== message.toolCallId || message.isError === true || ids.has(message.id)) return unknownImages();
+		ids.add(message.id);
+		for (const block of message.content) {
+			if (block.type !== "image" || block.offloaded === true) continue;
+			const matches = collector.canonicalImages.filter((original) => original.messageId === message.id && original.toolCallId === message.toolCallId && deepEqualJson(original.attachment, block.attachment));
+			if (matches.length !== 1 || images.length >= 64) return unknownImages();
+			const original = matches[0];
+			const key = original.messageId + ":" + original.imageIndex;
+			if (seen.has(key)) return unknownImages();
+			seen.add(key);
+			const { messageId, toolCallId, imageIndex, attachmentId } = original;
+			images.push({
+				messageId,
+				toolCallId,
+				imageIndex,
+				attachmentId
+			});
+		}
+	}
+	return {
+		state: "observed",
+		images
+	};
+}
+/** Observe actual post-projection dispatch or lazy adapter consumption without affecting the request.
+* @param options - exact collector-bound request, never a copied request.
+* @param boundary - boundary reached by its real owner.
+*/
+function recordRequestImages(options, boundary) {
+	const collector = current(options);
+	if (collector === void 0 || collector.imagesSealed) return;
+	try {
+		if (options.signal?.aborted) return;
+		if (boundary === "dispatch") {
+			if (!imageToken(options.provider) || !imageToken(options.model)) return;
+			if (collector.images !== void 0) {
+				collector.images.dispatch = unknownImages();
+				return;
+			}
+			collector.images = {
+				provider: options.provider,
+				model: options.model,
+				dispatch: observedImages(collector, options.messages),
+				payloads: []
+			};
+		} else if (collector.images !== void 0) collector.images.consumption = collector.images.consumption === void 0 && collector.images.provider === options.provider && collector.images.model === options.model ? observedImages(collector, options.messages) : unknownImages();
+	} catch {
+		if (collector.images !== void 0) collector.images[boundary] = unknownImages();
+	}
+}
 function quoted(value) {
 	return JSON.stringify(value);
 }
@@ -9300,6 +9378,7 @@ var LlmError = class extends HarnessError {
 				const adapterOptions = this.forAdapter(projectedOptions, adapter);
 				carryRequestTrace(options, adapterOptions);
 				recordAdapterDispatch(adapterOptions);
+				recordRequestImages(adapterOptions, "dispatch");
 				iterator = dispatch(adapterOptions)[Symbol.asyncIterator]();
 			} catch (error) {
 				yield adapterFailureChunk(error, options.signal);
@@ -9732,6 +9811,7 @@ const DESKTOP_IPC = {
 	browserRelease: "dsh-desktop:browser-release",
 	browserOpenRequested: "dsh-desktop:browser-open-requested",
 	extensionSetup: "dsh-desktop:extension-setup",
+	runtimeIdentity: "dsh-desktop:runtime-identity",
 	directoryPick: "dsh-desktop:directory-pick",
 	localeBootstrap: "dsh-desktop:locale-bootstrap",
 	localeChanged: "dsh-desktop:locale-changed",
@@ -13643,6 +13723,51 @@ function runtimeResources() {
 		workspaceRoot: join(productRoot, "workspace")
 	};
 }
+/** Read only the main-selected bundle's display fields; absent metadata stays explicit. */
+async function readDesktopRuntimeIdentity(resources) {
+	let buildId = null;
+	try {
+		const execution = readDesktopRuntime(resources.entryRoot, true).execution;
+		if (execution === void 0) return {
+			status: "incomplete",
+			buildNumber: null,
+			buildId
+		};
+		if (!/^[A-Za-z0-9][A-Za-z0-9._+-]{0,511}$/u.test(execution.buildId)) throw new Error("Invalid build identity");
+		buildId = execution.buildId;
+		const release = JSON.parse(await readFile$1(join(resources.resourcesRoot, "release-info.json"), "utf8"));
+		if (release === null || typeof release !== "object" || Array.isArray(release)) throw new Error("Invalid release metadata");
+		const fields = release;
+		if (fields.buildId === void 0) return {
+			status: "incomplete",
+			buildNumber: null,
+			buildId
+		};
+		if (typeof fields.buildId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._+-]{0,511}$/u.test(fields.buildId)) throw new Error("Invalid release identity");
+		if (fields.buildId !== buildId) return {
+			status: "mismatch",
+			buildNumber: null,
+			buildId
+		};
+		if (fields.buildNumber === void 0) return {
+			status: "incomplete",
+			buildNumber: null,
+			buildId
+		};
+		if (typeof fields.buildNumber !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/u.test(fields.buildNumber)) throw new Error("Invalid product build number");
+		return {
+			status: "recorded",
+			buildNumber: fields.buildNumber,
+			buildId
+		};
+	} catch {
+		return {
+			status: "unavailable",
+			buildNumber: null,
+			buildId
+		};
+	}
+}
 function developmentHostInspectPort(enabled) {
 	const configured = process.env.DSH_DESKTOP_HOST_INSPECT_PORT;
 	if (!enabled || configured === void 0 || configured === "") return void 0;
@@ -14090,6 +14215,13 @@ async function main() {
 	ipcMain.handle(DESKTOP_IPC.browserRelease, (event, lease) => {
 		assertProductSender(event);
 		return browserGuests.release(event.sender, lease);
+	});
+	ipcMain.handle(DESKTOP_IPC.runtimeIdentity, async (event, ...args) => {
+		assertProductSender(event);
+		if (args.length !== 0) throw new Error("desktop runtime identity: arguments are not accepted");
+		const identity = await readDesktopRuntimeIdentity(resources);
+		assertProductSender(event);
+		return identity;
 	});
 	let extensionSetup;
 	ipcMain.handle(DESKTOP_IPC.extensionSetup, (event, ...args) => {

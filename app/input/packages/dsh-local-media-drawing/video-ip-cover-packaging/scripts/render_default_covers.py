@@ -27,7 +27,12 @@ def digest(data):
 
 
 def checked_bytes(spec, label):
-    path = Path(spec["path"]).expanduser()
+    path = Path(spec['path'])
+    if label.startswith('FONT'):
+        if path.is_absolute() or '~' in spec['path']:
+            raise ValueError('FONT_UNAVAILABLE: PACKAGE_RELATIVE_PATH_REQUIRED')
+        if not (PROFILE_PATH.parent / path).resolve().is_relative_to(PROFILE_PATH.parent.parent.resolve() / 'assets/fonts'):
+            raise ValueError('FONT_UNAVAILABLE: PACKAGE_FONT_PATH_REQUIRED')
     if not path.is_absolute():
         path = (PROFILE_PATH.parent / path).resolve()
     if not path.is_file():
@@ -40,11 +45,17 @@ def checked_bytes(spec, label):
 
 def load_dependencies(profile):
     renderer_bytes = checked_bytes(profile["renderer"], "RENDERER")
+    for key, spec in profile['fonts'].items():
+        if spec.get('license') != 'OFL-1.1':
+            raise ValueError('FONT_UNAVAILABLE: OFL_DECLARATION_REQUIRED')
+        checked_bytes({'path': spec['license_path'], 'sha256': spec['license_sha256']}, 'FONT_LICENSE_' + key.upper())
     font_bytes = {key: checked_bytes(value, f"FONT_{key.upper()}") for key, value in profile["fonts"].items()}
 
     def strict_font(size, bold=True, art=False):
         key = "title" if art else "subtitle"
         spec = profile["fonts"][key]
+        if type(spec.get("index")) is not int or spec["index"] != 0:
+            raise ValueError(f"FONT_{key.upper()}_FACE_MISMATCH")
         try:
             font = ImageFont.truetype(io.BytesIO(font_bytes[key]), size, index=spec["index"])
         except Exception as exc:
@@ -100,6 +111,7 @@ def render_default_covers(frame, title, subtitle, out_dir, v_crop=None, h_crop=N
     if not title.strip() or any(char in title + subtitle for char in "\r\n\x00"):
         raise ValueError("SINGLE_LINE_NONEMPTY_TITLE_REQUIRED")
     profile_bytes = PROFILE_PATH.read_bytes()
+    sys.path.insert(0, str(PROFILE_PATH.resolve().parents[2]))
     profile = json.loads(profile_bytes)
     if profile["style_id"] != "cover-default-reference-v2" or profile["title_mode"] != "center" or profile["pad"] is not False:
         raise ValueError("DEFAULT_STYLE_CONTRACT_CHANGED")
@@ -145,7 +157,7 @@ def render_default_covers(frame, title, subtitle, out_dir, v_crop=None, h_crop=N
             "rectangle_panel": False, "non_text_draw_calls": 0,
             "existing_bottom_gradient_retained": True,
             "nominal_target_width_fraction": 0.97, "nominal_title_center_fraction": 0.44,
-            "geometry_note": "Actual textbbox is measured below; the original font-size positioning algorithm is unchanged.",
+            "geometry_note": "Outlined ink is fitted to the canvas; subtitle ink starts 1.25 title em below title ink.",
         },
         "approval_required_by_wrapper": False, "outputs": [],
     }

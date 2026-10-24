@@ -271,6 +271,84 @@
         "selection": "provenance/static-resource-inputs.json",
         "reference": "app/input/packages/dsh-ui-copy/browser-extension/chrome-extension/assets/icons/deepseek.ico"
       }
+    },
+    {
+      "path": "app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Black.otf",
+      "bytes": 17797908,
+      "sha256": "2267c4a0312d267dff8c0d1609948f7d949a3da8be3e126f5e2690cb9cc883b4",
+      "format": "otf",
+      "source": {
+        "kind": "approved-bundled-noto-cjk",
+        "path": "app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Black.otf",
+        "license": "app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/fonts/LICENSE-NotoSansCJK-OFL-1.1.txt",
+        "licenseBytes": 4501,
+        "licenseSha256": "dc004e97997fa13fb565c04b5fd883054ebf8973d16b39fe818cac55304aa8d2"
+      }
+    },
+    {
+      "path": "app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Bold.otf",
+      "bytes": 17002248,
+      "sha256": "b5f0d1a190a7f9b43c310a8850630af12553df32c4c050543f9059732d9b4c0a",
+      "format": "otf",
+      "source": {
+        "kind": "approved-bundled-noto-cjk",
+        "path": "app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Bold.otf",
+        "license": "app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/fonts/LICENSE-NotoSansCJK-OFL-1.1.txt",
+        "licenseBytes": 4501,
+        "licenseSha256": "dc004e97997fa13fb565c04b5fd883054ebf8973d16b39fe818cac55304aa8d2"
+      }
+    },
+    {
+      "path": "app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Medium.otf",
+      "bytes": 16523632,
+      "sha256": "ca094f6b0001fb048ca39ddd797a0cdb0179e1e55c6561e111c49c3e6a61d7b7",
+      "format": "otf",
+      "source": {
+        "kind": "approved-bundled-noto-cjk",
+        "path": "app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Medium.otf",
+        "license": "app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/fonts/LICENSE-NotoSansCJK-OFL-1.1.txt",
+        "licenseBytes": 4501,
+        "licenseSha256": "dc004e97997fa13fb565c04b5fd883054ebf8973d16b39fe818cac55304aa8d2"
+      }
+    },
+    {
+      "path": "app/input/preset/skills/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Black.otf",
+      "bytes": 17797908,
+      "sha256": "2267c4a0312d267dff8c0d1609948f7d949a3da8be3e126f5e2690cb9cc883b4",
+      "format": "otf",
+      "source": {
+        "kind": "approved-bundled-noto-cjk",
+        "path": "app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Black.otf",
+        "license": "app/input/preset/skills/video-ip-cover-packaging/assets/fonts/LICENSE-NotoSansCJK-OFL-1.1.txt",
+        "licenseBytes": 4501,
+        "licenseSha256": "dc004e97997fa13fb565c04b5fd883054ebf8973d16b39fe818cac55304aa8d2"
+      }
+    },
+    {
+      "path": "app/input/preset/skills/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Bold.otf",
+      "bytes": 17002248,
+      "sha256": "b5f0d1a190a7f9b43c310a8850630af12553df32c4c050543f9059732d9b4c0a",
+      "format": "otf",
+      "source": {
+        "kind": "approved-bundled-noto-cjk",
+        "path": "app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Bold.otf",
+        "license": "app/input/preset/skills/video-ip-cover-packaging/assets/fonts/LICENSE-NotoSansCJK-OFL-1.1.txt",
+        "licenseBytes": 4501,
+        "licenseSha256": "dc004e97997fa13fb565c04b5fd883054ebf8973d16b39fe818cac55304aa8d2"
+      }
+    },
+    {
+      "path": "app/input/preset/skills/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Medium.otf",
+      "bytes": 16523632,
+      "sha256": "ca094f6b0001fb048ca39ddd797a0cdb0179e1e55c6561e111c49c3e6a61d7b7",
+      "format": "otf",
+      "source": {
+        "kind": "approved-bundled-noto-cjk",
+        "path": "app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Medium.otf",
+        "license": "app/input/preset/skills/video-ip-cover-packaging/assets/fonts/LICENSE-NotoSansCJK-OFL-1.1.txt",
+        "licenseBytes": 4501,
+        "licenseSha256": "dc004e97997fa13fb565c04b5fd883054ebf8973d16b39fe818cac55304aa8d2"
+      }
     }
   ]
 }

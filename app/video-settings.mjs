@@ -22,6 +22,8 @@ import { PLATFORM_REGISTRY, PLATFORMS } from './input/packages/dsh-platform-publ
 import { selectOriginalRun } from './agent-host/lib/pipelines.mjs';
 import { sessionHandle } from './agent-host/lib/telemetry.mjs';
 import { readArkTaskSource, createArkSessionAuthority } from './input/packages/dsh-ark-generation/lib/tools.js';
+import { taskExecutionFor } from './agent-host/lib/task-settings.mjs';
+import { subtitleDisplayProjection, displayTextWithoutPunctuation } from './input/packages/dsh-delivery-results/lib/work-store.js';
 
 import { validateIngestBinding } from './input/packages/dsh-local-media-drawing/ingest-closure.mjs';
 import { writePublicationManifest, publicationFileIdentity } from './input/packages/dsh-delivery-results/lib/artifact-publication.js';
@@ -486,14 +488,18 @@ export function apply(ctx, config) {
     && (Number.isSafeInteger(receipt.exitCode) && receipt.exitCode >= 0 && receipt.exitSignal === null
       || receipt.exitCode === null && typeof receipt.exitSignal === 'string' && /^SIG[A-Z0-9]+$/.test(receipt.exitSignal));
   function asrOperation(input, options, execute, tracked = true) {
-    if (!asrRuntime) fail('INSTALLED_ASR_DEPENDENCY_UNBOUND');
-    assertAsrPlatform(process.platform, release());
+    const mediaOnly = options.mediaOnly === true;
+    if (!mediaOnly) {
+      if (!asrRuntime) fail('INSTALLED_ASR_DEPENDENCY_UNBOUND');
+      assertAsrPlatform(process.platform, release());
+    }
     const frozen = structuredClone(input), { task, operationId, attemptId, selection, processing } = frozen;
     const { captured, caller, assertCurrent } = options;
     const failureOnly = !tracked && options.failureOnly === true;
     captured.assertCurrent();
     if (typeof assertCurrent !== 'function' || caller && caller.sessionId !== task.sessionId
-      || !failureOnly && (digest(tracked ? processing?.runtime ?? selection.asrRuntime : selection.asrRuntime.runtimeManifest)
+      || mediaOnly && digest(selection.runtime) !== digest(runtime)
+      || !mediaOnly && !failureOnly && (digest(tracked ? processing?.runtime ?? selection.asrRuntime : selection.asrRuntime.runtimeManifest)
         !== digest(tracked ? asrRuntime : asrRuntime.runtimeManifest) || digest(selection.runtime) !== digest(runtime))
       || digest(selection.request.task) !== digest(task) || selection.request.operationId !== operationId) fail('ASR_PREPARATION_BINDING_CHANGED');
     const owned = subject(task.sessionId, captured), session = owned.session, agent = ctx.agents.get(task.sessionId);
@@ -942,6 +948,117 @@ export function apply(ctx, config) {
       const result = await service.asrPreparation(request, caller, signal); check();
       return result;
     },
+    prepareSelectionFrames(input, options) {
+      return asrOperation(input, { ...options, mediaOnly: true }, async scope => {
+        const {task,operationId,attemptId,selection,captured,caller,signal,check,checked}=scope;
+        const timestamps=input.timestamps,ingest=selection.selected.ingest,clock=ingest?.clock;
+        const fps=clock?.frameRate?.numerator/clock?.frameRate?.denominator;
+        if(!clock||!Number.isFinite(fps)||fps<=0||!Number.isSafeInteger(clock.frameCount)||clock.frameCount<1
+          ||!Array.isArray(timestamps)||timestamps.length<1||timestamps.length>6||new Set(timestamps).size!==timestamps.length
+          ||timestamps.some((time,index)=>!Number.isFinite(time)||time<0||time>=clock.durationSeconds||index>0&&time<=timestamps[index-1]))
+          fail('SELECTION_FRAME_REQUEST_INVALID');
+        const read=async()=>{
+          const record=await checked(bindings.asrPreparation({action:'read',task,operationId},captured,caller,signal));
+          if(!record||record.cancelled||record.render||record.currentAttemptId!==attemptId
+            ||record.attempts.at(-1)?.attemptId!==attemptId||digest(record.selection)!==digest(selection))
+            fail('SELECTION_PREPARATION_CHANGED');
+          return record;
+        };
+        let record=await read(),evidence=record.attempts.at(-1).frameEvidence;
+        const existing=evidence?.frames??[],needed=timestamps.filter(time=>!existing.some(frame=>frame.requestedSeconds===time));
+        // A completed plan cannot acquire additional evidence after the choice.
+        if(existing.length+needed.length>6||needed.length&&evidence?.planUse)fail('SELECTION_FRAME_REQUEST_INVALID');
+        const requestedIndexes=timestamps.map(time=>Math.ceil(time*fps-1e-8));
+        if(requestedIndexes.some(index=>index<0||index>=clock.frameCount)||new Set(requestedIndexes).size!==requestedIndexes.length
+          ||needed.some(time=>existing.some(frame=>frame.observedFrameIndex===Math.ceil(time*fps-1e-8))))
+          fail('SELECTION_FRAME_REQUEST_INVALID');
+        for(const frame of existing.filter(frame=>timestamps.includes(frame.requestedSeconds))){
+          const pin=await pinAnalysisFile(frame.png,scope);
+          if(pin.bytes!==frame.png.bytes)fail('SELECTION_FRAME_CHANGED');
+        }
+        if(!needed.length)return structuredClone(evidence);
+        await pinAnalysisFile(selection.selected.source,scope);
+        await pinAnalysisFile(runtime.ffmpeg,scope);
+        // Same original disk gate and aggregate in-flight accounting. Reserve
+        // bounded full-resolution PNGs and process receipts before any mkdir.
+        const budget={},plan=estimateMediaImport({sourceBytes:needed.length*150*1024*1024,storagePath:selection.cwd});
+        plan.scope='SELECTION_FRAME_PNG_AND_PROCESS_RECEIPTS';
+        plan.destinations[0].role='selection-frame-output';
+        mediaBudgets.set(budget,plan);
+        let releaseBudget=true;
+        try{
+          const disk=await checkMediaDisk(allDiskPlans(),check);await check();
+          const recheck=()=>recheckMediaDisk(allDiskPlans(),disk,scope.checkRead);
+          recheck();
+          await checked(hostRuns(selection.cwd,undefined,scope.checkRead));
+          const root=join(selection.cwd,'media-output','selection-frames');
+          selectedOutputRoot(outputPolicy,root,{allowMissing:true});recheck();
+          try{await checked(mkdir(root,{mode:0o700}));}catch(error){if(error.code!=='EEXIST')throw error;}
+          selectedOutputRoot(outputPolicy,root);
+          const rootInfo=await checked(lstat(root));
+          if(!rootInfo.isDirectory()||rootInfo.isSymbolicLink()||(rootInfo.mode&0o077)!==0
+            ||await checked(realpath(root))!==root)fail('SELECTION_FRAME_OUTPUT_CHANGED');
+          for(const time of needed){
+            record=await read();evidence=record.attempts.at(-1).frameEvidence;
+            // The original attempt and exact requested clock point own this
+            // exclusive directory. An uncommitted earlier claim is UNKNOWN;
+            // it is never silently replaced by another writer after restart.
+            const claim=join(root,digest({ownerKey:record.ownerKey,task,operationId,attemptId,clockId:clock.id,requestedSeconds:time}));
+            recheck();
+            try{await checked(mkdir(claim,{mode:0o700}));}
+            catch(error){if(error.code==='EEXIST')fail('SELECTION_FRAME_OUTCOME_UNKNOWN');throw error;}
+            let runRoot,settled=false;
+            try{
+              const frameHost=await checked(hostRuns(selection.cwd,claim,scope.checkRead));recheck();runRoot=frameHost.allocate();
+              const output=join(runRoot,'frame.png');
+              await pinAnalysisFile(selection.selected.source,scope);await pinAnalysisFile(runtime.ffmpeg,scope);await check();recheck();
+              const process=await runVideoSettingsProcess(runtime.ffmpeg.path,['-hide_banner','-nostdin','-v','info','-threads','1',
+                ...INPUT_OPTIONS,'-i',selection.selected.source.path,'-map','0:v:0','-vf','select=gte(t\\,'+String(time)+'),select=eq(n\\,0),showinfo',
+                '-frames:v','1','-an','-threads','1','-c:v','png','-fs',String(128*1024*1024),'-f','image2','-n',output],
+                {signal,cwd:runRoot,timeoutMs:120000});
+              settled=process.processControl?.directChildReaped===true&&process.processControl.closeObserved===true
+                &&process.processControl.groupState==='ABSENT'&&process.processControl.quiescence==='GROUP_STOPPED';
+              if(!settled)releaseBudget=false;
+              await checked(writeFile(join(runRoot,'frame-process.json'),JSON.stringify({task,operationId,attemptId,
+                clockId:clock.id,requestedSeconds:time,source:selection.selected.source,process},null,2)+'\n',{flag:'wx',mode:0o600}));
+              if(!settled)fail('SELECTION_FRAME_WRITER_UNKNOWN');
+              await pinAnalysisFile(selection.selected.source,scope);await pinAnalysisFile(runtime.ffmpeg,scope);
+              if(process.error||process.exitCode!==0||process.signal!==null)fail(process.error??'SELECTION_FRAME_PROCESS_FAILED');
+              const observations=[...process.stderr.matchAll(/\bpts_time:\s*(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)/g)].map(match=>Number(match[1]));
+              if(observations.length!==1||process.stderrTruncatedBytes)fail('SELECTION_FRAME_CLOCK_UNVERIFIED');
+              const observed=observations[0],index=Math.round(observed*fps),seconds=index/fps;
+              if(!Number.isSafeInteger(index)||index<0||index>=clock.frameCount||Math.abs(seconds-observed)>0.00001
+                ||observed<time-0.00001||Math.abs(time-seconds)>1/fps+1e-8)fail('SELECTION_FRAME_CLOCK_UNVERIFIED');
+              const png=await pinAnalysisFile({path:output},scope);
+              if(png.bytes<45||png.bytes>128*1024*1024)fail('SELECTION_FRAME_PNG_INVALID');
+              const file=await open(output,constants.O_RDONLY|constants.O_NOFOLLOW);
+              let width,height;
+              try{
+                const header=Buffer.alloc(24),tail=Buffer.alloc(12);
+                const a=await checked(file.read(header,0,24,0)),b=await checked(file.read(tail,0,12,png.bytes-12));
+                if(a.bytesRead!==24||b.bytesRead!==12||!header.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))
+                  ||header.toString('ascii',12,16)!=='IHDR'||tail.toString('ascii',4,8)!=='IEND')fail('SELECTION_FRAME_PNG_INVALID');
+                width=header.readUInt32BE(16);height=header.readUInt32BE(20);
+                if(width<1||height<1||width*height>67108864)fail('SELECTION_FRAME_PNG_INVALID');
+              }finally{await file.close();}
+              await pinAnalysisFile(png,scope);await check();
+              const frame={requestedSeconds:time,observedFrameIndex:index,observedSeconds:seconds,png:{...png,width,height}};
+              frame.frameId=digest({ownerKey:record.ownerKey,task,operationId,attemptId,workingSource:ingest.workingSource,
+                clockId:clock.id,...frame});
+              const next=evidence?structuredClone(evidence):{clockId:clock.id,coverRequirements:{
+                title:!selection.selected.content.title?.trim(),subtitle:!selection.selected.content.subtitle?.trim(),
+                frame:selection.selected.source.frameSeconds===undefined},frames:[]};
+              next.frames.push(frame);
+              record=await bindings.asrPreparation({action:'update',task,operationId,attemptId,frameEvidence:next},captured,caller,signal);
+              if(digest(record.attempts.at(-1).frameEvidence)!==digest(next))fail('SELECTION_FRAME_COMMIT_UNKNOWN');
+              await options.assertFrameCommit(record);await check();
+              evidence=next;frameHost.finish(runRoot);
+            }catch(error){if(!settled&&runRoot)releaseBudget=false;throw error;}
+          }
+          await read();await check();return structuredClone(evidence);
+        }finally{if(releaseBudget)mediaBudgets.delete(budget);}
+      });
+    },
     prepareAsr(input, options) {
       return asrOperation(input, options, async scope => {
         const { task, operationId, attemptId, captured, caller, signal, checked, check, selection, processing } = scope;
@@ -1019,6 +1136,265 @@ export function apply(ctx, config) {
       const active = asrOperations.get(asrKey(input.task, input.operationId, input.attemptId, captured));
       if (active) { active.abort(error('ASR_CANCELLED')); await Promise.allSettled([active.promise]); }
       captured.assertCurrent();
+    },
+    async readTaskDisplayInputs(input, captured, options) {
+      const request = structuredClone(input);
+      const readHuman = bindings.readTaskDisplayHuman, allowPath = bindings.assertContentReadPath;
+      let proof, result, resultSha;
+      const data = () => result && ({ human: result.human, taskSnapshotSha256: result.taskSnapshotSha256,
+        source: result.source, wav: result.wav, pcm: result.pcm, documents: result.documents, units: result.units,
+        content: result.content, subtitleDisplay: result.subtitleDisplay });
+      const check = () => {
+        captured.assertCurrent(); options.signal?.throwIfAborted(); controller.signal.throwIfAborted();
+        if (closed || bindings.readTaskDisplayHuman !== readHuman || bindings.assertContentReadPath !== allowPath)
+          fail('DISPLAY_INPUT_SOURCE_CHANGED');
+        proof?.check();
+        if (resultSha !== undefined && digest(data()) !== resultSha) fail('DISPLAY_INPUT_SOURCE_CHANGED');
+      };
+      const scope = {
+        async check() { check(); await options.assertCurrent(); check(); },
+        async checked(promise) { const value = await promise; await this.check(); return value; }
+      };
+      await scope.check();
+      proof = await readHuman.call(bindings, request.task, captured, options);
+      await scope.check();
+      if (!proof) return null;
+      const originalHuman = digest(proof.human), snapshotSha = proof.taskSnapshotSha256;
+      const freshHuman = async () => {
+        await scope.check();
+        const current = await readHuman.call(bindings, request.task, captured, options);
+        await scope.check(); current?.check();
+        if (!current || current.taskSnapshotSha256 !== snapshotSha || digest(current.human) !== originalHuman)
+          fail('DISPLAY_HUMAN_SOURCE_CHANGED');
+      };
+      const pin = async ref => {
+        if (!ref || !absolute(ref.path) || !hash(ref.sha256)) fail('DISPLAY_INPUT_INVALID');
+        await scope.check();
+        await allowPath.call(bindings, ref.path);
+        await scope.check();
+        return pinAnalysisFile(ref, scope);
+      };
+      const source = await pin(request.source), content = request.content ?? {};
+      if (Object.hasOwn(content, 'cues') || content.subtitleCues !== undefined && content.transcripts?.length) fail('DISPLAY_INPUT_INVALID');
+      const refs = content.transcripts ?? [];
+      if (!Array.isArray(refs) || (refs.length > 0) !== (content.wav !== undefined)
+        || new Set(refs.map(ref => ref?.path)).size !== refs.length) fail('DISPLAY_INPUT_INVALID');
+      const wav = content.wav === undefined ? undefined : await pin(content.wav);
+      const pcm = wav === undefined ? undefined : await analysisPcm(wav, scope);
+      const documents = [], units = [];
+      let previousSample = 0;
+      for (const ref of refs) {
+        const pinned = await pin(ref);
+        if (pinned.bytes > 32 * 1024 * 1024) fail('TRANSCRIPT_TOO_LARGE');
+        const handle = await open(ref.path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+        let bytes;
+        try {
+          await scope.check();
+          bytes = Buffer.alloc(pinned.bytes + 1);
+          let offset = 0;
+          while (offset < bytes.length) {
+            const part = await scope.checked(handle.read(bytes, offset, bytes.length - offset, offset));
+            if (!part.bytesRead) break;
+            offset += part.bytesRead;
+          }
+          if (offset !== pinned.bytes) fail('DISPLAY_INPUT_SOURCE_CHANGED');
+          bytes = bytes.subarray(0, offset);
+          if (createHash('sha256').update(bytes).digest('hex') !== ref.sha256) fail('DISPLAY_INPUT_SOURCE_CHANGED');
+        } finally { await handle.close(); }
+        await pin(ref);
+        let document;
+        try { document = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
+        catch { fail('TRANSCRIPT_INVALID'); }
+        if (!document || document.schema_version !== 'baishang-local-wav-transcript.v1'
+          || document.status !== 'TRANSCRIBED_NOT_QC' || document.source?.sha256 !== wav.sha256
+          || document.source?.samples !== pcm.samples || !Array.isArray(document.words)) fail('TRANSCRIPT_INVALID');
+        const timeline = Object.hasOwn(document, 'timeline') ? document.timeline
+          : { coordinate_system: 'SOURCE_WAV_ABSOLUTE_SECONDS', start_sample: 0, end_sample: pcm.samples, sample_rate: 16000 };
+        if (!timeline || timeline.coordinate_system !== 'SOURCE_WAV_ABSOLUTE_SECONDS' || timeline.sample_rate !== 16000
+          || !Number.isSafeInteger(timeline.start_sample) || !Number.isSafeInteger(timeline.end_sample)
+          || timeline.start_sample < previousSample || timeline.start_sample >= timeline.end_sample
+          || timeline.end_sample > pcm.samples) fail('TRANSCRIPT_INVALID');
+        previousSample = timeline.end_sample;
+        if (document.segments !== undefined && (!Array.isArray(document.segments)
+          || document.segments.some(segment => !segment || !Array.isArray(segment.words))
+          || digest(document.segments.flatMap(segment => segment.words)) !== digest(document.words))) fail('TRANSCRIPT_INVALID');
+        if (units.length + document.words.length > 20000) fail('TRANSCRIPT_TOO_LARGE');
+        let previousEnd = timeline.start_sample / 16000;
+        for (const word of document.words) {
+          if (!word || typeof word.word !== 'string' || !word.word.trim() || [...word.word].length > 4096
+            || /[\u0000-\u0009\u000b-\u001f\u007f]/u.test(word.word) || !Number.isFinite(word.start) || !Number.isFinite(word.end)
+            || word.start < previousEnd - 1e-8 || word.end <= word.start || word.end > timeline.end_sample / 16000 + 1e-8)
+            fail('TRANSCRIPT_INVALID');
+          units.push({ text: word.word, start: word.start, end: word.end,
+            ...(word.layers === undefined ? {} : { layers: structuredClone(word.layers) }) });
+          previousEnd = word.end;
+        }
+        documents.push(document);
+      }
+      if (refs.length && !units.length) fail('TRANSCRIPT_NOT_AVAILABLE');
+      if (!refs.length) {
+        if (content.subtitleCues !== undefined && (!Array.isArray(content.subtitleCues)
+          || !content.subtitleCues.length || content.subtitleCues.length > 20000)) fail('DISPLAY_INPUT_INVALID');
+        let previousEnd = 0;
+        for (const cue of content.subtitleCues ?? []) {
+          if (!cue || typeof cue.text !== 'string' || !cue.text.trim() || cue.text.length > 4096
+            || !Number.isFinite(cue.start) || !Number.isFinite(cue.end)
+            || cue.start < previousEnd || cue.end <= cue.start) fail('DISPLAY_INPUT_INVALID');
+          units.push(structuredClone(cue));
+          previousEnd = cue.end;
+        }
+      }
+      let projected;
+      if (request.mode !== undefined) {
+        if (request.mode !== 'final' && request.mode !== 'preview') fail('SUBTITLE_DISPLAY_INVALID');
+        const human = proof.human;
+        if (typeof human?.rawText !== 'string' || !hash(human.contentSha256)) fail('DISPLAY_HUMAN_SOURCE_INVALID');
+        // Only the observed original human (including a bound redo requirement)
+        // can grant an exception. Material, transcript and tool strings cannot.
+        const instruction = [human.requirements?.text, human.rawText].filter(value => typeof value === 'string').join('\n').trim();
+        let titleQuestionMarks = false, subtitleVerbatim;
+        for (const line of instruction.split(/\n/u).map(value => value.trim()).filter(Boolean)) {
+          if (/^主标题请保留问号和叹号(?:\s+其他字幕按默认)?$/u.test(line)) titleQuestionMarks = true;
+          else {
+            const verbatim = /^字幕逐字原样使用 ([\s\S]+) 保留全部标点$/u.exec(line);
+            if (verbatim) {
+              if (subtitleVerbatim !== undefined && subtitleVerbatim !== verbatim[1]) fail('VISIBLE_TEXT_EXCEPTION_UNVERIFIED');
+              subtitleVerbatim = verbatim[1];
+            } else if (/(?:保留.{0,12}(?:标点|问号|叹号)|verbatim|keep.{0,20}punctuation)/iu.test(line)
+              && !/(?:不要|不|无需)保留标点/u.test(line)) fail('VISIBLE_TEXT_EXCEPTION_UNVERIFIED');
+          }
+        }
+        if ((titleQuestionMarks || subtitleVerbatim !== undefined) && /(?:不要|无需|不)保留标点/u.test(instruction)) fail('VISIBLE_TEXT_EXCEPTION_UNVERIFIED');
+        const showSubtitles = request.targets === undefined || request.targets.some(target => target.kind === 'subtitle');
+        const semantic = showSubtitles ? structuredClone(units) : [];
+        if (showSubtitles && request.subtitleRevision !== undefined) {
+          const revision = request.subtitleRevision;
+          if (!refs.length || !Array.isArray(revision?.replacements)) fail('SUBTITLE_DISPLAY_INVALID');
+          const seen = new Set();
+          for (const replacement of revision.replacements) {
+            const index = replacement?.wordIndex;
+            if (!Number.isSafeInteger(index) || index < 0 || index >= semantic.length || seen.has(index)
+              || typeof replacement.text !== 'string' || !replacement.text.trim()) fail('SUBTITLE_DISPLAY_INVALID');
+            seen.add(index);
+            // A flat word correction cannot invent a replacement for each layer.
+            if (semantic[index].layers && semantic[index].text !== replacement.text) fail('SUBTITLE_DISPLAY_INVALID');
+            semantic[index].text = replacement.text;
+          }
+        }
+        if (showSubtitles && subtitleVerbatim !== undefined && (semantic.length ? semantic.map(unit => unit.text).join('') !== subtitleVerbatim
+          : content.subtitleText !== subtitleVerbatim)) fail('VISIBLE_TEXT_EXCEPTION_UNVERIFIED');
+        const visible = structuredClone(content);
+        for (const field of ['title', 'subtitle', 'subtitleText']) {
+          if (visible[field] === undefined || field === 'subtitleText' && !showSubtitles) continue;
+          if (field === 'title' && titleQuestionMarks) visible[field] = visible[field].split(/([?？!！])/u)
+            .map(part => /^[?？!！]$/u.test(part) ? part : displayTextWithoutPunctuation(part)).join('');
+          else if (!(field === 'subtitleText' && subtitleVerbatim === visible[field]))
+            visible[field] = displayTextWithoutPunctuation(visible[field]);
+        }
+        const displayed = semantic.map(unit => {
+          if (unit.layers) {
+            const layers = unit.layers.map(layer => ({ trackId: layer.trackId,
+              text: subtitleVerbatim === undefined ? displayTextWithoutPunctuation(layer.text) : layer.text }));
+            return { text: layers.map(layer => layer.text).join('\n'), layers };
+          }
+          return { text: subtitleVerbatim === undefined ? displayTextWithoutPunctuation(unit.text) : unit.text };
+        });
+        // An ASR token boundary is not a semantic boundary: 3 / . / 5 must
+        // never become 35 merely because each token passed in isolation.
+        if(subtitleVerbatim===undefined)for(let i=1;i<semantic.length;i++){
+          const left=semantic[i-1],right=semantic[i];
+          if(left.layers||right.layers)continue;
+          if(displayTextWithoutPunctuation(left.text+right.text)!==displayed[i-1].text+displayed[i].text)
+            fail('VISIBLE_TEXT_MEANING_UNVERIFIED');
+        }
+        const display = semantic.length ? subtitleDisplayProjection({
+          mode: request.mode, snapshot: { ownerKey: digest(captured.accountOwner),
+            sessionId: request.task.sessionId, taskId: request.task.taskId, operationId: request.operationId },
+          source: request.source, content,
+          ...(request.subtitleRevision === undefined ? {} : { subtitleRevision: request.subtitleRevision })
+        }, semantic, displayed) : undefined;
+        projected = { content: visible, ...(display === undefined ? {} : { subtitleDisplay: display }) };
+      }
+      const assertCurrent = async () => {
+        await scope.check();
+        await pin(request.source);
+        if (content.wav !== undefined) await pin(content.wav);
+        for (const ref of refs) await pin(ref);
+        await freshHuman();
+        check();
+      };
+      result = { human: structuredClone(proof.human), taskSnapshotSha256: snapshotSha,
+        source, ...(wav === undefined ? {} : { wav, pcm }), documents, units, ...projected, check, assertCurrent };
+      resultSha = digest(data());
+      await assertCurrent();
+      return result;
+    },
+    async readTaskDisplayHuman(task, captured, options) {
+      const requested=structuredClone(task),owned=subject(requested.sessionId,captured),cwd=owned.session.header.cwd;
+      const key=Symbol.for('huizuo.task-settings.scope.v1'),global=globalThis[key];
+      const scope=global?.schema==='huizuo-task-settings.v1'?global:ctx.get('taskSettings');
+      if(typeof scope?.current!=='function')fail('TASK_SETTINGS_UNAVAILABLE');
+      const current=scope.current,snapshot=current.call(scope),snapshotSha=snapshot?.sha256;
+      const reader=bindings.readDisplayHumanSource;
+      const check=()=>{
+        captured.assertCurrent();owned.check();options.signal?.throwIfAborted();controller.signal.throwIfAborted();
+        if(closed||owned.session.header.cwd!==cwd||scope.current!==current||current.call(scope)!==snapshot
+          ||globalThis[key]!==global||(scope!==global&&ctx.get('taskSettings')!==scope)||bindings.readDisplayHumanSource!==reader)fail('TASK_SETTINGS_DRIFT');
+        if(!snapshot||snapshot.task?.sessionId!==requested.sessionId||snapshot.task?.taskId!==requested.taskId)fail('TASK_EXECUTION_UNTRUSTED');
+        return taskExecutionFor(snapshot,{expectedSha256:snapshotSha,ownerKey:digest(captured.accountOwner)});
+      };
+      // The existing Host scope carries the original pipeline's frozen human
+      // identity. Tool/renderer arguments cannot supply or replace that identity.
+      if(!check())return null;
+      const expected={...snapshot.execution.humanSource,cwd};
+      const human=await reader.call(bindings,expected,captured,{...options,async assertCurrent(){check();await options.assertCurrent();check();}});
+      check();return {human,taskSnapshotSha256:snapshotSha,check};
+    },
+    async readDisplayHumanSource(expected, captured, options) {
+      const request=structuredClone(expected);
+      if(!request||typeof request.sessionId!=='string'||!request.sessionId||!absolute(request.cwd)
+        ||typeof request.humanMessageId!=='string'||!request.humanMessageId||!hash(request.contentSha256))fail('DISPLAY_HUMAN_SOURCE_INVALID');
+      const names=['sessionQuery','workspaceRegistry','goals','videoSettingsBindings'];
+      const services=names.map(name=>ctx.get(name)),[query,registry,goals,currentBindings]=services,epoch=sourceRegistration;
+      const watched=[[query,'observeSession'],[registry,'list'],[goals,'get'],
+        [currentBindings,typeof currentBindings?.captureGenerationOwner==='function'?'captureGenerationOwner':'captureOwner']];
+      if(watched.some(([service,key])=>typeof service?.[key]!=='function'))fail('SOURCE_STATE_UNAVAILABLE');
+      const methods=watched.map(([service,key])=>service[key]);
+      const captures=[currentBindings.captureOwner,currentBindings.captureGenerationOwner];
+      const check=()=>{
+        captured.assertCurrent();options.signal?.throwIfAborted();controller.signal.throwIfAborted();
+        if(closed||epoch!==sourceRegistration||names.some((name,i)=>serviceIdentity(ctx.get(name))!==serviceIdentity(services[i]))
+          ||watched.some(([service,key],i)=>service[key]!==methods[i])
+          ||currentBindings.captureOwner!==captures[0]||currentBindings.captureGenerationOwner!==captures[1])fail('SOURCE_SERVICE_CHANGED');
+      };
+      let observation,authority;
+      try {
+        check();observation=await query.observeSession(request.sessionId,{signal:options.signal,projectionMode:'none'});check();
+        const header=observation.header;
+        const identity=()=>{
+          check();
+          if(observation.header!==header||header?.id!==request.sessionId||header.cwd!==request.cwd
+            ||!ownerMatches(header.accountOwner,captured.accountOwner)||header.origin!==undefined||header.parentSession!==undefined
+            ||header.delegationDepth!==undefined&&header.delegationDepth!==0)fail('DISPLAY_HUMAN_SOURCE_CHANGED');
+          if(!Array.isArray(registry.archivedSessionIds)||registry.archivedSessionIds.includes(request.sessionId))fail('SOURCE_STATE_UNAVAILABLE');
+          const workspaces=registry.list().filter(row=>row.path===request.cwd&&row.sessionIds?.includes(request.sessionId));
+          check();if(workspaces.length!==1||typeof workspaces[0].id!=='string')fail('SOURCE_WORKSPACE_UNAVAILABLE');
+        };
+        identity();authority=createArkSessionAuthority(ctx,request.cwd);
+        const read=()=>{
+          identity();
+          const human=readArkTaskSource({agent:{session:observation},signal:options.signal},authority);
+          human.assertActivePlan?.();identity();
+          if(human.sessionId!==request.sessionId||human.humanMessageId!==request.humanMessageId
+            ||human.contentSha256!==request.contentSha256)fail('DISPLAY_HUMAN_SOURCE_CHANGED');
+          // The existing reader alone supplies raw text and adjacent redo requirements.
+          // No renderer, transcript or model-produced field can become an exception.
+          return structuredClone({...human});
+        };
+        const human=read();await options.assertCurrent();identity();
+        if(digest(read())!==digest(human))fail('DISPLAY_HUMAN_SOURCE_CHANGED');
+        return human;
+      } finally {authority?.close();observation?.[Symbol.dispose]?.();}
     },
     async readSourceConversation({ sessionId, cwd }, captured, signal) {
       const query = ctx.get('sessionQuery'), registry = ctx.get('workspaceRegistry'), epoch = sourceRegistration;

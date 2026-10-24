@@ -6,26 +6,32 @@
   "horizontal_mode": "full-bleed",
   "renderer": {
     "path": "../assets/render_covers.py",
-    "sha256": "42bd9edb1f934b3da8c0ac781ef3bc7e58f860f187624377a9aa44c22e846952"
+    "sha256": "e6b994097a51e6f4f4874ab398ada825322a224efd23818916108ce6c2abbc3a"
   },
   "fonts": {
     "title": {
-      "path": "~/Library/Fonts/PangMenZhengDao-BiaoTiTi.ttf",
-      "sha256": "6ea2614bf6c4f422202f6e1b620117141837a28c79facdfcaaddec27ceac1293",
+      "path": "../assets/fonts/NotoSansCJKsc-Black.otf",
+      "sha256": "2267c4a0312d267dff8c0d1609948f7d949a3da8be3e126f5e2690cb9cc883b4",
       "index": 0,
       "family_style": [
-        "PangMenZhengDao",
-        "Regular"
-      ]
+        "Noto Sans CJK SC",
+        "Black"
+      ],
+      "license": "OFL-1.1",
+      "license_path": "../assets/fonts/LICENSE-NotoSansCJK-OFL-1.1.txt",
+      "license_sha256": "dc004e97997fa13fb565c04b5fd883054ebf8973d16b39fe818cac55304aa8d2"
     },
     "subtitle": {
-      "path": "/System/Library/Fonts/Hiragino Sans GB.ttc",
-      "sha256": "f887295caf2881cab9554b14c5ab4c9ee624c3895599da152ec37416b5aefae0",
-      "index": 2,
+      "path": "../assets/fonts/NotoSansCJKsc-Medium.otf",
+      "sha256": "ca094f6b0001fb048ca39ddd797a0cdb0179e1e55c6561e111c49c3e6a61d7b7",
+      "index": 0,
       "family_style": [
-        "Hiragino Sans GB",
-        "W6"
-      ]
+        "Noto Sans CJK SC",
+        "Medium"
+      ],
+      "license": "OFL-1.1",
+      "license_path": "../assets/fonts/LICENSE-NotoSansCJK-OFL-1.1.txt",
+      "license_sha256": "dc004e97997fa13fb565c04b5fd883054ebf8973d16b39fe818cac55304aa8d2"
     }
   },
   "outputs": [
@@ -76,6 +82,7 @@
     "使用原 renderer 的字体实测缩放和定位；实际 textbbox 中心在回执中独立记录。",
     "只允许裁框调整底图；不创建灰/黑矩形横条；保留原 renderer 连续底部渐变。",
     "外部字体依赖缺失或字节变化时明确失败，不自动下载、不回退字体。",
-    "用户明确改格式时另走自定义分支；此默认 wrapper 不增加审批。"
+    "用户明确改格式时另走自定义分支；此默认 wrapper 不增加审批。",
+    "标题字体为随包分发的 Noto Sans CJK SC Black（SIL OFL 1.1，许可证随附），负责人已于 2026-10-14 确认为本版本唯一标题字体。"
   ]
 }

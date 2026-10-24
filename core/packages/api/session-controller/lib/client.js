@@ -164,6 +164,7 @@ window.__ModuleLoader__.load({
 			"plan/mode",
 			"request/context",
 			"request/header",
+			"request/images",
 			"request/phases",
 			"request/recovery",
 			"sandbox/mode",
@@ -294,6 +295,69 @@ window.__ModuleLoader__.load({
 		/** SDK identities are bounded opaque tokens, never free-form upstream strings. */
 		function safeMembershipId(value) {
 			return typeof value === "string" && /^[a-zA-Z0-9:_-]{1,128}$/u.test(value);
+		}
+		/** Closed, bounded local image evidence. Never accepts prompt, pixel or path fields. */
+		function validateRequestImages(data, subject) {
+			const fail = () => {
+				throw new Error(`${subject} invalid request/images`);
+			};
+			const record = (value, keys) => {
+				if (!isRecord(value) || Object.keys(value).some((key) => !keys.includes(key))) return fail();
+				return value;
+			};
+			const token = (value) => typeof value === "string" && /^[a-zA-Z0-9:_.-]{1,128}$/u.test(value);
+			const event = record(data, [
+				"sessionId",
+				"turn",
+				"step",
+				"attemptId",
+				"attemptSeq",
+				"canonicalPrefixLength",
+				"observation"
+			]);
+			if (!token(event["sessionId"]) || !token(event["attemptId"]) || [
+				"turn",
+				"step",
+				"attemptSeq",
+				"canonicalPrefixLength"
+			].some((key) => !isEventSeq(event[key]))) fail();
+			const observation = record(event["observation"], [
+				"provider",
+				"model",
+				"dispatch",
+				"consumption",
+				"payloads"
+			]);
+			if (!token(observation["provider"]) || !token(observation["model"])) fail();
+			const stage = (value) => {
+				const row = record(value, ["state", "images"]);
+				if (row["state"] === "unknown") {
+					if (Object.hasOwn(row, "images")) fail();
+					return;
+				}
+				if (row["state"] !== "observed" || !Array.isArray(row["images"]) || row["images"].length > 64) return fail();
+				const seen = /* @__PURE__ */ new Set();
+				for (const value of row["images"]) {
+					const image = record(value, [
+						"messageId",
+						"toolCallId",
+						"imageIndex",
+						"attachmentId"
+					]);
+					if (!token(image["messageId"]) || !token(image["toolCallId"]) || !isEventSeq(image["imageIndex"]) || typeof image["attachmentId"] !== "string" || !/^sha256:[a-f0-9]{64}$/u.test(image["attachmentId"])) fail();
+					const key = String(image["messageId"]) + ":" + String(image["imageIndex"]);
+					if (seen.has(key)) fail();
+					seen.add(key);
+				}
+			};
+			stage(observation["dispatch"]);
+			if (Object.hasOwn(observation, "consumption")) stage(observation["consumption"]);
+			if (!Array.isArray(observation["payloads"]) || observation["payloads"].length > 8) return fail();
+			for (const value of observation["payloads"]) {
+				const payload = record(value, ["kind", "images"]);
+				if (payload["kind"] !== "deepseek-messages" && payload["kind"] !== "pi-ai-context") fail();
+				stage(payload["images"]);
+			}
 		}
 		/** Check the closed trace shape without treating stored observations as producer authentication. */
 		function validateRequestTrace(value, data, subject) {
@@ -447,6 +511,7 @@ window.__ModuleLoader__.load({
 					"cancelled"
 				].includes(r.oldAuthorizationStatus)) throw new Error("invalid terminal retry intent");
 			}
+			if (event.type === "request/images") validateRequestImages(data, subject);
 			if (event.type === "request/phases") {
 				if (!isRecord(data) || Object.keys(data).some((key) => ![
 					"sessionId",

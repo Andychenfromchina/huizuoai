@@ -8,6 +8,7 @@
 // compaction (the harness re-sends runtime context once earlier snapshots are summarised away).
 import { mkdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { join, isAbsolute } from 'node:path';
+import { validateGenerationStatus } from '../../input/packages/dsh-delivery-results/lib/generation-status.js';
 
 export const TASK_RECORD_SCHEMA = 'huizuo-task-record.v1';
 const DONE_PUBLISH = /^(SUBMITTED|UNDER_REVIEW|SCHEDULED|PUBLISHED|PUBLISHED_VERIFIED|VERIFIED|SUBMITTED_ALL_REQUESTED|SUBMIT_CLICKED|UNKNOWN_AFTER_SUBMIT|UNKNOWN)$/;
@@ -24,6 +25,10 @@ const joinRoot = (root, p) => (p && root && !isAbsolute(p)) ? `${root.replace(/\
 /** Fold one successful or failed tool result into the record. `value` is the parsed full result (not the shortened one). */
 export function applyResult(rec, { tool, args = {}, value, isError }) {
   if (!value || typeof value !== 'object') { if (tool === 'ark_generation_execute' && isError) noteWrite(rec, 'paid_submit_attempt', args.jobPath); return rec; }
+  if (tool === 'ark_generation_status') {
+    if (!isError) foldGenerationStatus(rec, args, value);
+    return rec;
+  }
   const renderSchema = 'baishang-video-settings-render.v1';
   const retryRequested = args.request?.action === 'retryPreparation';
   let retryRender = false, retryReceipt;
@@ -105,6 +110,22 @@ function foldPublish(rec, tool, args, v) {
   if (root) rec.publishTaskId = root;
 }
 
+function foldGenerationStatus(rec, args, value) {
+  if (!str(args.jobId) || value.durableJobId !== args.jobId) return;
+  try { validateGenerationStatus(value, args.jobId); } catch { return; }
+  const jobs = Object.entries(rec.ark ?? {}).filter(([path, job]) => path !== 'preparation' && job.durableJobId === args.jobId);
+  const pipelines = Object.values(rec.pipelines ?? {}).filter(p => p.kind === 'seedance' && p.data?.durableJobId === args.jobId);
+  if (jobs.length !== 1 || pipelines.length !== 1) return;
+  const [path, job] = jobs[0], original = pipelines[0].data;
+  if (original.jobPath !== path || !str(original.taskId) || job.localJobId !== original.taskId
+    || value.recovery && (value.recovery.localTaskId !== original.taskId || value.recovery.workId !== original.workId)
+    || Number.isSafeInteger(job.durableRevision) && value.revision <= job.durableRevision) return;
+  // A checked status updates the saved job, never a render, card, pipeline completion or new submission.
+  Object.assign(job, { state: value.phase, durableRevision: value.revision, providerTaskIdKnown: value.taskIdKnown,
+    providerOutcome: value.providerOutcome, providerBill: value.providerBill, memberCharge: value.memberCharge,
+    code: value.code, statusObservedAt: value.updatedAt });
+}
+
 function foldArk(rec, tool, args, v) {
   const status = String(v.status ?? '');
   const jobPath = str(pick(v, 'jobPath', 'job_path')) ?? str(args.jobPath);
@@ -121,6 +142,7 @@ function foldArk(rec, tool, args, v) {
     j.state = str(v.phase) ?? 'UNKNOWN';
     j.durableJobId = str(v.durableJobId) ?? j.durableJobId;
     j.localJobId = str(v.task_id) ?? j.localJobId;
+    if (Number.isSafeInteger(v.revision) && v.revision > 0) j.durableRevision = v.revision;
     j.providerTaskIdKnown = v.taskIdKnown === true;
     j.providerOutcome = str(v.providerOutcome) ?? 'UNKNOWN';
     j.code = str(v.code) ?? null;

@@ -16,7 +16,7 @@ import wave
 from pathlib import Path
 from PIL import Image, ImageStat
 from render_settings import checked, sha, write_json, number, enum, flag, fields, is_synthetic_transcript
-from render_subtitle_png import (timeline_cues, zero_origin_clock, square_pixel_geometry, select_video_stream,
+from render_subtitle_png import (validate_subtitle_display, timeline_cues, zero_origin_clock, square_pixel_geometry, select_video_stream,
     source_color, color_options, disk_budget, png_sequence, available_filters, require_filters,
     final_encode, delivery_encoding, audio_encoding, loudness_pass, technical_qc, snapshot_binding)
 
@@ -1119,6 +1119,9 @@ def prepare_edit(request, root, command, *, scratch=None):
         if not subtitle_style(request["snapshot"], revision_targets[0])["enabled"]:
             raise ValueError("REVISION_SUBTITLE_DISABLED")
         revise_words(request, content, words)
+    if synthetic_preview and 'subtitleDisplay' in request:
+        raise ValueError('SUBTITLE_DISPLAY_BINDING_INVALID')
+    display_units = validate_subtitle_display(request, words)
     clip = None
     if request.get("clip") is not None:
         selection = request["clip"]
@@ -1330,14 +1333,15 @@ def prepare_edit(request, root, command, *, scratch=None):
         cue_plan = {"schema_version": "baishang-local-wav-transcript.v1", "status": "TRANSCRIBED_NOT_QC",
                     "source": {"samples": round(output_duration * RATE), "sha256": sha(analysis_wav)},
                     "words": mapped_words, "segments": mapped_segments}
-        cues, cue_warnings = timeline_cues([cue_plan], style, allow_empty=True)
+        cues, cue_warnings = timeline_cues([cue_plan], style, allow_empty=True,
+                                                display_units=display_units, source_indices=word_indices)
         if not style["enabled"]:
             cues = []
         subtitle_folder = folder / "subtitle-assets"
         subtitle_folder.mkdir()
         sequence = png_sequence(cues, width, height, subtitle_folder, style,
                                 request["snapshot"]["fonts"], output_fps_ratio, output_duration,
-                                time_base=video["time_base"], playback_speed=speed)
+                                time_base=video["time_base"], playback_speed=speed, display=display_units is not None)
         if cues:
             subtitle_index = 3 if music_ref else 2
             inputs.extend(sequence["inputs"])

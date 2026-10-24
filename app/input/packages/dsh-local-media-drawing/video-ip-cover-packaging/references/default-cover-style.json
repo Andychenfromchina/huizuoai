@@ -6,7 +6,7 @@
   "horizontal_mode": "full-bleed",
   "renderer": {
     "path": "../assets/render_covers.py",
-    "sha256": "83131f4822f83d507f4be66fbb6f9d618913a39672ab77cbf0b67cc4e3e1be7c"
+    "sha256": "e6b994097a51e6f4f4874ab398ada825322a224efd23818916108ce6c2abbc3a"
   },
   "fonts": {
     "title": {
@@ -16,16 +16,22 @@
       "family_style": [
         "Noto Sans CJK SC",
         "Black"
-      ]
+      ],
+      "license": "OFL-1.1",
+      "license_path": "../assets/fonts/LICENSE-NotoSansCJK-OFL-1.1.txt",
+      "license_sha256": "dc004e97997fa13fb565c04b5fd883054ebf8973d16b39fe818cac55304aa8d2"
     },
     "subtitle": {
-      "path": "/System/Library/Fonts/Hiragino Sans GB.ttc",
-      "sha256": "f887295caf2881cab9554b14c5ab4c9ee624c3895599da152ec37416b5aefae0",
-      "index": 2,
+      "path": "../assets/fonts/NotoSansCJKsc-Medium.otf",
+      "sha256": "ca094f6b0001fb048ca39ddd797a0cdb0179e1e55c6561e111c49c3e6a61d7b7",
+      "index": 0,
       "family_style": [
-        "Hiragino Sans GB",
-        "W6"
-      ]
+        "Noto Sans CJK SC",
+        "Medium"
+      ],
+      "license": "OFL-1.1",
+      "license_path": "../assets/fonts/LICENSE-NotoSansCJK-OFL-1.1.txt",
+      "license_sha256": "dc004e97997fa13fb565c04b5fd883054ebf8973d16b39fe818cac55304aa8d2"
     }
   },
   "outputs": [

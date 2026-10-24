@@ -18,20 +18,30 @@ HBIAS = 0.5  # 横向裁切偏置: 0.5=居中, >0.5 偏右(大陈固定在画面
 
 
 def load_font(size, bold=True, art=False):
-    """Use the declared exact face; a missing dependency never changes the design."""
-    profile = Path(__file__).resolve().parents[1] / "references/default-cover-style.json"
-    spec = json.loads(profile.read_text(encoding="utf-8"))["fonts"]["title" if art else "subtitle"]
-    path = Path(spec["path"]).expanduser()
-    if not path.is_absolute():
-        path = profile.parent / path
-    if not path.is_file():
-        raise ValueError(f"FONT_MISSING: {path}; install the declared font; no fallback")
-    data = path.read_bytes()
-    if hashlib.sha256(data).hexdigest() != spec["sha256"]:
-        raise ValueError(f"FONT_SHA_MISMATCH: {path}")
-    font = ImageFont.truetype(io.BytesIO(data), size, index=spec["index"])
-    if list(font.getname()) != spec["family_style"]:
-        raise ValueError(f"FONT_FACE_MISMATCH: {path}")
+    """Exact declared package bytes/face/OFL; no external font lookup."""
+    profile = Path(__file__).resolve().parents[1] / 'references/default-cover-style.json'
+    spec = json.loads(profile.read_text(encoding='utf-8'))['fonts']['title' if art else 'subtitle']
+    def checked(name, expected):
+        if not isinstance(name, str) or Path(name).is_absolute() or '~' in name:
+            raise ValueError('FONT_UNAVAILABLE: PACKAGE_RELATIVE_PATH_REQUIRED')
+        path = (profile.parent / name).resolve()
+        if not path.is_relative_to(profile.parent.parent.resolve() / 'assets/fonts'):
+            raise ValueError('FONT_UNAVAILABLE: PACKAGE_FONT_PATH_REQUIRED')
+        try:data = path.read_bytes()
+        except OSError as exc:raise ValueError('FONT_UNAVAILABLE: FONT_OR_LICENSE_UNREADABLE') from exc
+        if hashlib.sha256(data).hexdigest() != expected:
+            raise ValueError('FONT_SHA_MISMATCH: ' + str(path))
+        return data
+    if spec.get('license') != 'OFL-1.1':
+        raise ValueError('FONT_UNAVAILABLE: OFL_DECLARATION_REQUIRED')
+    checked(spec['license_path'], spec['license_sha256'])
+    data = checked(spec['path'], spec['sha256'])
+    if type(spec.get('index')) is not int or spec['index'] != 0:
+        raise ValueError('FONT_FACE_MISMATCH')
+    try:font = ImageFont.truetype(io.BytesIO(data), size, index=spec['index'])
+    except (OSError, ValueError) as exc:raise ValueError('FONT_UNAVAILABLE: BUNDLED_FACE_LOAD_FAILED') from exc
+    if list(font.getname()) != spec['family_style']:
+        raise ValueError('FONT_FACE_MISMATCH')
     return font
 
 
@@ -95,6 +105,9 @@ def draw_outlined(draw, xy, text, font, fill, outline=(18, 18, 18), r=3):
             if dx * dx + dy * dy >= r:
                 draw.text((x + dx, y + dy), text, font=font, fill=outline)
     draw.text((x, y), text, font=font, fill=fill)
+
+
+_draw_ink_outlined = draw_outlined
 
 
 def auto_brighten(img):
@@ -210,7 +223,7 @@ def _ink_bbox(text, font, radius):
         raise ValueError("TEXT_MASK_RESOURCE_LIMIT")
     mask = Image.new("L", (width, height), 0)
     offset = (padding - box[0], padding - box[1])
-    draw_outlined(ImageDraw.Draw(mask), offset, text, font, 255, 255, radius)
+    _draw_ink_outlined(ImageDraw.Draw(mask), offset, text, font, 255, 255, radius)
     visible = mask.getbbox()
     if visible is None:
         return None
@@ -219,7 +232,7 @@ def _ink_bbox(text, font, radius):
     return (visible[0] - offset[0], visible[1] - offset[1], visible[2] - offset[0], visible[3] - offset[1])
 
 
-def _configured_layout(draw, text, spec, role, settings, W, H, title_layout=None):
+def _configured_layout(draw, text, spec, role, settings, W, H, title_layout=None, max_font_size=None):
     max_width = W * min(settings["textMaxWidth"], 1 - settings["safeInset"] * 2)
     requested_radius = spec["stroke"]["widthPx"] if spec["stroke"]["enabled"] else 0
     radius = int(requested_radius + .5)
@@ -229,26 +242,40 @@ def _configured_layout(draw, text, spec, role, settings, W, H, title_layout=None
     else:
         font = load_font(max(1, int(spec["fontSizePx"] + .5)), art=role == "title")
     requested_size = font.size
+    if max_font_size is not None and font.size > max_font_size:
+        font = load_font(max_font_size, art=role == "title")
+    # Explicit newlines carry content. Classic fitting may shrink these lines,
+    # within the existing eight-line resource bound, instead of discarding them.
+    max_lines = max(spec["maxLines"], len(text.split("\n"))) if spec["sizeMode"] == "classic-fit" else spec["maxLines"]
+    if max_lines > 8:
+        raise ValueError("TEXT_LINE_RESOURCE_LIMIT")
     while True:
         lines = (_wrapped_lines(draw, text, font, max_width, radius)
                  if settings["overflow"] == "wrap" else text.split("\n"))
-        if len(lines) > spec["maxLines"]:
-            raise ValueError("TEXT_MAX_LINES_EXCEEDED: " + role)
+        if len(lines) > max_lines:
+            if spec["sizeMode"] != "classic-fit" or font.size <= 1:
+                raise ValueError("TEXT_MAX_LINES_EXCEEDED: " + role)
+            font = load_font(max(1, int(font.size * .9)), art=role == "title")
+            continue
         line_step = font.size + spec["lineSpacingPx"]
         try:
             ink_boxes = [_ink_bbox(line, font, radius) for line in lines]
         except ValueError as exc:
-            if str(exc) != "TEXT_MASK_RESOURCE_LIMIT" or settings["overflow"] != "fit-font" or font.size <= 1:
+            if (str(exc) != "TEXT_MASK_RESOURCE_LIMIT" or font.size <= 1 or
+                    (settings["overflow"] != "fit-font" and spec["sizeMode"] != "classic-fit")):
                 raise
             font = load_font(max(1, min(font.size - 1, int(font.size * .9))), art=role == "title")
             continue
         ink_lines = [(index, box) for index, box in enumerate(ink_boxes) if box is not None]
         if not ink_lines:
             raise ValueError("TEXT_HAS_NO_VISIBLE_INK: " + role)
+        line_step = max(font.size, max(box[3] for _, box in ink_lines) - min(box[1] for _, box in ink_lines)) + spec["lineSpacingPx"]
         visible = (settings["titleAnchor"] == "visible-center" or
                    (role == "subtitle" and spec["positionMode"] == "absolute"))
         if role == "subtitle" and spec["positionMode"] == "after-title":
-            y = title_layout["lastDrawY"] + int(title_layout["fontSize"] * spec["gapEm"])
+            # gapEm measures empty space between outlined ink, not baselines.
+            y = (title_layout["bounds"][3] + math.ceil(title_layout["fontSize"] * spec["gapEm"])
+                 - min(b[1] + i * line_step for i, b in ink_lines))
         elif visible:
             y = H * spec["y"] - (min(b[1] + i * line_step for i, b in ink_lines) +
                                     max(b[3] + i * line_step for i, b in ink_lines)) / 2
@@ -308,10 +335,22 @@ def measure_configured(title, subtitle, W, H, settings, require_quality=False):
     if not title.strip() or any(c in title + subtitle for c in "\x00\r") or max(len(title), len(subtitle)) > 4096:
         raise ValueError("INVALID_COVER_TEXT")
     draw = ImageDraw.Draw(Image.new("L", (1, 1)))
-    title_layout = _configured_layout(draw, title, settings["title"], "title", settings, W, H)
-    layouts = [(title_layout, settings["title"])]
-    if settings["subtitle"]["enabled"] and subtitle:
-        layouts.append((_configured_layout(draw, subtitle, settings["subtitle"], "subtitle", settings, W, H, title_layout), settings["subtitle"]))
+    max_title_size = None
+    while True:
+        title_layout = _configured_layout(draw, title, settings["title"], "title", settings, W, H, max_font_size=max_title_size)
+        layouts = [(title_layout, settings["title"])]
+        if not (settings["subtitle"]["enabled"] and subtitle):
+            break
+        try:
+            sub = _configured_layout(draw, subtitle, settings["subtitle"], "subtitle", settings, W, H, title_layout)
+        except ValueError as exc:
+            if (str(exc) != "TEXT_CANNOT_FIT: subtitle" or settings["title"]["sizeMode"] != "classic-fit"
+                    or settings["subtitle"]["positionMode"] != "after-title" or title_layout["fontSize"] <= 1):
+                raise
+            max_title_size = max(1, int(title_layout["fontSize"] * .9))
+            continue
+        layouts.append((sub, settings["subtitle"]))
+        break
     if require_quality:
         for layout, _ in layouts:
             failures = [w for w in layout["warnings"] if w["code"] in ("TEXT_SAFE_INSET_EXCEEDED", "TEXT_MAX_WIDTH_EXCEEDED")]
@@ -366,35 +405,24 @@ def render(frame, title, subtitle, out, W, H, title_y=0.70, pad=False, title_mod
     # 标题会横向铺满整幅、直接盖住人脸 → 抖音照样判「主要人/物展示不全」(2026-07-16 实测)。
     # 故 pad 模式改按前景实际宽度算,让字随人走、不糊脸。
     TW = _fg_width(src, W, H) if pad else W
-    # 2026-07-26 用户规则:主标题≤6字(超出醒目告警)+加粗艺术体(庞门正道标题体)+白字黑边
+    # 2026-07-26 用户规则:主标题≤6字(超出醒目告警)+随包 Noto Black+白字黑边
     _tc = len(title.replace(' ', ''))
     if _tc > TITLE_MAX_CHARS:
         print(f'⚠️ 主标题{_tc}字,超{TITLE_MAX_CHARS}字上限:{title!r}——请改短后重出')
     if title_mode == "center":
-        # 2026-07-26 用户规则②:标题放中间(遮挡人脸也允许)+加粗加大
-        # 2026-07-29 用户规则:主标题铺满左右宽度——字号按标题字数自适应到画布97%宽
-        # (描边r=5需两侧各留≈1.5%安全边防切边;6字≈0.162W/字,5字≈0.194W/字,4字≈0.2425W/字),短标题封顶0.28W防过高
-        size = max(int(min(W * 0.97 / max(_tc, 1), W * 0.28)), 48)
-        tf = load_font(size, bold=True, art=True)
-        # 实测精确铺满(2026-07-29):按渲染实测宽双向缩放到97%W(字体有侧 bearings,按字号估算只到89%)
-        _tw0 = d.textlength(title, font=tf)
-        if _tw0 > 0 and abs(_tw0 - W * 0.97) > 2:
-            tf = load_font(max(24, int(size * (W * 0.97) / _tw0)), bold=True, art=True)
-        tw = d.textlength(title, font=tf)
-        ty = int(H * 0.44) - int(tf.size * 0.5)   # 视觉中线略偏上
-        draw_outlined(d, ((W - tw) // 2, ty), title, tf, (255, 255, 255), r=5)
-        if subtitle:
-            # 2026-07-29 用户规则:副标题也铺满左右宽度(实测97%)+字数控制在10个字左右
-            _sc = len(subtitle.replace(' ', ''))
-            if _sc < 8 or _sc > 12:
-                print(f'⚠️ 副标题{_sc}字,建议控制在10个字左右:{subtitle!r}')
-            sf = load_font(int(TW * 0.076), bold=True)
-            _sw0 = d.textlength(subtitle, font=sf)
-            _starget = min(W, TW) * 0.97   # pad模式(横封面)按前景宽,其余按画布宽
-            if _sw0 > 0 and abs(_sw0 - _starget) > 2:
-                sf = load_font(max(18, int(int(TW * 0.076) * _starget / _sw0)), bold=True)
-            sw = d.textlength(subtitle, font=sf)
-            draw_outlined(d, ((W - sw) // 2, ty + int(tf.size * 1.25)), subtitle, sf, GOLD, r=3)
+        # Standalone defaults and frozen classic covers use the same ink layout.
+        title_spec = {"fontId": "classic-cover-title", "sizeMode": "classic-fit", "fontSizePx": 128,
+                      "stroke": {"enabled": True, "widthPx": 5, "color": "#121212"}, "maxLines": 1,
+                      "lineSpacingPx": 0, "align": "center", "x": .5, "y": .44, "color": "#FFFFFF"}
+        subtitle_spec = {**title_spec, "fontId": "classic-cover-subtitle", "fontSizePx": 64,
+                         "stroke": {"enabled": True, "widthPx": 3, "color": "#121212"}, "enabled": True,
+                         "positionMode": "after-title", "gapEm": 1.25, "color": "#F2C650"}
+        layout_settings = {"title": title_spec, "subtitle": subtitle_spec, "titleAnchor": "classic-reference",
+                           "textMaxWidth": min(W, TW) / W * .97, "safeInset": 0, "overflow": "fit-font"}
+        for layout, spec in measure_configured(title, subtitle, W, H, layout_settings, True):
+            for record in layout["records"]:
+                draw_outlined(d, record["drawXY"], record["text"], layout["font"], _rgb(spec["color"]),
+                              _rgb(spec["stroke"]["color"]), layout["radius"])
         img.save(out, quality=95)
         print("wrote", out, (W, H), "mode=center")
         return

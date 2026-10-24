@@ -51,7 +51,7 @@ var __disposeResources = (this && this.__disposeResources) || (function (Suppres
     var e = new Error(message);
     return e.name = "SuppressedError", e.error = error, e.suppressed = suppressed, e;
 });
-import { attributionHeaders, beginRequestTransport, LlmAdapter, LlmError, recordAdapterInput } from '@deepseek-ai/dsh-llm';
+import { attributionHeaders, beginRequestTransport, LlmAdapter, LlmError, recordAdapterInput, recordRequestImages, beginRequestImagePayload } from '@deepseek-ai/dsh-llm';
 import { idleWatchdog, timeoutOf } from '@deepseek-ai/dsh-timeout';
 import { modelInfo } from "./model-info.js";
 import { DeepSeekFileStore } from "./file-store.js";
@@ -141,6 +141,7 @@ export class DeepSeekAdapter extends LlmAdapter {
     async *request(options, connection, signal, activity) {
         signal.throwIfAborted();
         recordAdapterInput(options);
+        recordRequestImages(options, 'consumption');
         const { messages, versions } = await prepareImages(options.messages, connection, options.model, this.dependencies.resolveAttachments?.(), this.imageAccess, signal);
         const customFetch = this.dependencies.messagesFetch;
         const auth = customFetch === undefined
@@ -171,6 +172,7 @@ export class DeepSeekAdapter extends LlmAdapter {
                 const body = serialize(options, connection, history, versions, this.imageAccess, (reason) => {
                     this.dependencies.onReplayDegrade?.({ provider: options.provider, model: options.model, reason });
                 }, fileIds);
+                const observeImages = beginRequestImagePayload(options, 'deepseek-messages', history, body);
                 const extensions = await prepareRequestExtensions(body, {
                     signal,
                     ...options.sessionId === undefined ? {} : { sessionId: String(options.sessionId) },
@@ -195,6 +197,7 @@ export class DeepSeekAdapter extends LlmAdapter {
                     ...options.sessionId === undefined ? {} : { 'x-deepseek-harness-session-id': String(options.sessionId) },
                     ...options.purpose === 'compaction' ? { 'x-deepseek-harness-compact': '1' } : {},
                 };
+                observeImages(extensions.payload);
                 let response;
                 if (customFetch === undefined) {
                     const init = {

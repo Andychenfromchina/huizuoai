@@ -373,3 +373,448 @@ test('T4 media evidence preserves typed nested denials and does not expose sourc
  assert.equal(result.isError,true);assert.equal(h.errorCode(result),'MEDIA_SCOPE_DENIED');assert.equal(h.childCalls().length,0);
  assert.equal(h.caught.at(-1).cause.error.info.code,'MEDIA_SCOPE_DENIED');
 });
+
+
+// T4 image chain: real emitted components, local serialization only.
+// This parent is a fixture of the native nested-tool contract, not T5's unfinished
+// produce_video wrapper. No provider/model request or product Host is started.
+const IMAGE_CHAIN_ICONS='app/input/packages/dsh-ui-copy/browser-extension/chrome-extension/assets/icons';
+async function imageChainFixture(t,normalization={}) {
+ const {createRequire}=await import('node:module'),{tmpdir}=await import('node:os');
+ const req=createRequire(new URL('../../core/packages/core/tools/lib/index.js',import.meta.url));
+ const {Context}=await import(req.resolve('@deepseek-ai/cordis'));
+ const {createScope}=await import(req.resolve('@deepseek-ai/dsh-scope'));
+ const {default:SystemPrompt}=await import('../../core/packages/core/system-prompt/lib/index.js');
+ const {default:ToolRuntime}=await import('../../core/packages/core/tools/lib/index.js');
+ const {default:Agents}=await import('../../core/packages/core/agent/lib/index.js');
+ const {Session}=await import('../../core/packages/core/session/lib/index.js');
+ const {imageOffloadProjection}=await import('../../core/packages/compaction/compaction-image-offload/lib/types/projection.js');
+ const {default:LocalFileSystem}=await import('../../core/packages/fs/fs-local/lib/index.js');
+ const {default:LocalAttachmentStore}=await import('../../core/packages/attachment/attachment-local/lib/index.js');
+ const {applyReadImageTool}=await import('../../core/packages/fs/tool-fs/lib/types/read-image.js');
+ const {executeToolCalls}=await import('../../core/packages/core/agent-loop/lib/types/tool-calls.js');
+ const llm=await import('../../core/packages/llm/llm/lib/index.js');
+ const {DeepSeekAdapter,resolveAdapterOptions}=await import('../../core/packages/llm/llm-deepseek/lib/index.js');
+ const {prepareImages,inlineImages}=await import('../../core/packages/llm/llm-deepseek/lib/types/images.js');
+ const {serialize}=await import('../../core/packages/llm/llm-deepseek/lib/types/serialize.js');
+ const {toPiContext}=await import('../../core/packages/llm/llm-pi-ai/lib/types/context.js');
+ const sharpReq=createRequire(new URL('../../core/packages/attachment/attachment-local/lib/index.js',import.meta.url));
+ const sharp=sharpReq('sharp');
+ const dir=fs.mkdtempSync(path.join(process.env.T4_IMAGE_FIXTURE_ROOT||tmpdir(),'t4-image-'));
+ if(!process.env.T4_IMAGE_FIXTURE_ROOT)t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const ctx=new Context();t.after(()=>ctx.fiber.dispose());
+ let transports=0;
+ const denied=()=>{transports++;throw Error('NO_NETWORK_IN_IMAGE_CHAIN_TEST');};
+ t.mock.method(globalThis,'fetch',denied);
+ await ctx.plugin(SystemPrompt,{});await ctx.plugin(ToolRuntime);await ctx.plugin(Agents);
+ await ctx.plugin(llm.default);
+ await ctx.plugin(LocalFileSystem,{cwd:dir,diffBasisMaxBytes:1024*1024});
+ await ctx.plugin(LocalAttachmentStore,{dshHome:dir,...normalization});
+ const connection=resolveAdapterOptions({baseURL:'https://offline.invalid',models:[
+  {id:'image-fixture',inputModalities:['text','image'],imagePixelBudget:4096,imageMaxBytes:1024*1024},
+  {id:'text-fixture',inputModalities:['text']},
+ ],maxTokens:1024});
+ ctx.llm.registerAdapter(['offline'],new DeepSeekAdapter({options:()=>connection,imageTransport:'inline-only',
+  resolveAttachments:()=>ctx.attachments,resolveAuth:denied,resolveUserId:denied,messagesFetch:denied}));
+ const session=Session.create('t4-image-session',undefined,undefined,undefined,[imageOffloadProjection]);
+ session.append('request/header',{reason:'initial',header:{config:{provider:'offline',model:'image-fixture'}}});
+ const agent={id:session.id,session,options:{provider:'offline',model:'image-fixture'}};
+ let scope;
+ // Scheduler input only; the actual executeToolCalls scheduler and Tools remain in use.
+ ctx.provide('agentLoop',{config:{maxParallelToolCalls:{get:()=>1}}});
+ await ctx.plugin(Object.assign(inner=>{scope=createScope(inner,agent);},{inject:['tools','systemPrompt','agents','agentLoop','fs','attachments','llm']}));
+ agent.ctx=scope.ctx;
+ applyReadImageTool(scope.ctx);
+ const children=[],settled=[];
+ scope.ctx.on('tools/result',(exec,result)=>{settled.push({exec,result});});
+ scope.ctx.tools.register({name:'t4_image_parent',description:'offline native parent-contract fixture',
+  parameters:{type:'object',properties:{paths:{type:'array',items:{type:'string'}}},required:['paths']},
+  output:{schema:{type:'object'},render:(_args,value)=>value.content},
+  async execute(args,exec){
+   const content=[{type:'text',text:'Fixture parent, images follow.'}];
+   for(const [index,file_path] of args.paths.entries()){
+    const child=await scope.ctx.tools.execute({name:'read_image',arguments:{file_path},
+     callId:exec.callId+':image:'+index,rootCallId:exec.rootCallId,parent:exec.token,
+     agent:exec.agent,signal:exec.signal});
+    children.push(child);assert.equal(child.isError,false,JSON.stringify(child));
+    content.push(...child.content);
+   }
+   return {content};
+  }});
+ const files=[16,32].map(size=>{
+  const relative=IMAGE_CHAIN_ICONS+'/icon'+size+'.png',bytes=fs.readFileSync(path.join(root,relative));
+  assert.equal(sha(bytes),size===16?'ba084ba89eea0ccf6314e3ceaa30fa37a8f4d356f794e744562e225ad32aea4f':'3c2124818d584e1be50aeb47fcbcc3fa209648634bdbcbc2dfd69ff81d371766');
+  assert.equal(bytes.readUInt32BE(16),size);assert.equal(bytes.readUInt32BE(20),size);
+  const file=path.join(dir,'icon'+size+'.png');fs.writeFileSync(file,bytes,{flag:'wx'});
+  return {file,bytes,size};
+ });
+ const signal=new AbortController().signal;
+ async function parent(paths=files.map(f=>f.file),id='parent-image-call'){
+  const call={type:'tool-call',id,name:'t4_image_parent',arguments:JSON.stringify({paths})};
+  session.append('assistant/message',{turn:1,step:1,stream:[],message:llm.createAssistantMessage({source:{provider:'offline',model:'image-fixture'},content:[call]})},{surfaceOp:'append'});
+  await ctx.agents.withInitiator(agent,()=>executeToolCalls(scope.ctx,1,1,[call],signal,()=>{throw Error('unexpected context');}));
+  const event=session.snapshotEvents().find(e=>e.type==='tool/result'&&e.data.message.toolCallId===id);
+  assert.ok(event);assert.equal(event.data.message.isError,false,JSON.stringify(event));
+  return event;
+ }
+ const access=()=>undefined; // No current execution-world path is asserted by this fixture.
+ async function wire(messages=session.deriveMessages(),model='image-fixture'){
+  const options={provider:'offline',model,messages,signal};
+  const prepared=await prepareImages(messages,connection,model,ctx.attachments,access,signal);
+  const body=serialize(options,connection,inlineImages(prepared.messages,prepared.versions,connection),prepared.versions,access);
+  const pi=await toPiContext(options,{attachments:ctx.attachments,resolveImageAccess:access,maxRequestImageBytes:1024*1024});
+  return {body,pi,versions:prepared.versions};
+ }
+ t.after(()=>assert.equal(transports,0,'No auth, provider transport or fetch may execute'));
+ return {ctx,scope,session,agent,parent,wire,files,children,settled,dir,llm,Session,imageOffloadProjection,sharp,signal,connection,prepareImages};
+}
+const chainImages=message=>message.content.filter(block=>block.type==='image');
+const deepSeekChainImages=body=>body.messages.flatMap(message=>message.content.flatMap(block=>block.type==='tool_result'?block.content:[])).filter(block=>block.type==='image');
+const piChainImages=pi=>pi.messages.filter(message=>message.role==='toolResult').flatMap(message=>message.content).filter(block=>block.type==='image');
+
+test('T4 image chain native save nested parent scheduler and both adapter serializers retain the exact raster',async t=>{
+ const f=await imageChainFixture(t),event=await f.parent(),images=chainImages(event.data.message);
+ assert.equal(images.length,2);assert.deepEqual(images,f.children.flatMap(child=>chainImages(child)));
+ assert.deepEqual(event.sourceEventSeqs,[f.session.snapshotEvents().find(e=>e.type==='tool/call').seq]);
+ assert.equal(f.session.deriveMessages().find(m=>m.toolCallId==='parent-image-call'),event.data.message);
+ const parent=f.settled.find(s=>s.exec.name==='t4_image_parent'),nested=f.settled.filter(s=>s.exec.name==='read_image');
+ assert.equal(f.session.snapshotEvents().filter(e=>e.type==='tool/call'&&e.data.name==='read_image').length,0,
+  'Generic nested execute has a settled observer outcome, not its own durable tool/call; caller must persist its binding');
+ assert.equal(nested.length,2);
+ const facts=[];
+ for(const [imageIndex,image] of images.entries()){
+  assert.equal(nested[imageIndex].exec.parent,parent.exec.token);
+  assert.equal(nested[imageIndex].exec.rootCallId,parent.exec.callId);
+  const ref=image.attachment,stored=await f.ctx.attachments.readImage(ref),source=f.files[imageIndex];
+  assert.deepEqual([ref.width,ref.height],[source.size,source.size]);assert.equal(ref.bytes,stored.data.length);
+  assert.equal(ref.attachmentId,'sha256:'+sha(stored.data));
+  assert.equal(f.children[imageIndex].value.path,source.file);
+  assert.deepEqual(await f.sharp(stored.data).ensureAlpha().raw().toBuffer(),await f.sharp(source.bytes).ensureAlpha().raw().toBuffer());
+  facts.push({parentResultSeq:event.seq,imageIndex,readImageCallId:nested[imageIndex].exec.callId,parentCallId:parent.exec.callId,
+   png:{sha256:sha(source.bytes),bytes:source.bytes.length,width:source.size,height:source.size},attachment:ref});
+ }
+ const serialized=await f.wire(),deep=deepSeekChainImages(serialized.body),pi=piChainImages(serialized.pi);
+ assert.equal(deep.length,2);assert.equal(pi.length,2);
+ for(const [i,image] of images.entries()){
+  const request=serialized.versions.get(image.attachment.attachmentId);
+  assert.equal(sha(Buffer.from(deep[i].source.data,'base64')),sha(request.data));
+  assert.deepEqual(await f.sharp(Buffer.from(deep[i].source.data,'base64')).ensureAlpha().raw().toBuffer(),
+   await f.sharp(f.files[i].bytes).ensureAlpha().raw().toBuffer());
+  assert.deepEqual(await f.sharp(Buffer.from(pi[i].data,'base64')).ensureAlpha().raw().toBuffer(),
+   await f.sharp(f.files[i].bytes).ensureAlpha().raw().toBuffer());
+ }
+ t.diagnostic(JSON.stringify({fixture:f.dir,facts,nativeEventKinds:f.session.snapshotEvents().map(e=>e.type),deepSeekImages:deep.length,piImages:pi.length,model:'NOT_RUN'}));
+});
+
+test('T4 image chain settled content stays authoritative when post-execute removes a child image',async t=>{
+ const f=await imageChainFixture(t);
+ f.scope.ctx.on('tools/post-execute',async(exec,result,next)=>exec.name==='read_image'
+  ?{kind:'accept',content:[{type:'text',text:'Image removed by final policy.'}]}:next());
+ const event=await f.parent([f.files[0].file]);
+ assert.ok(f.children[0].value.image.attachmentId,'Stored value alone is not returned image content');
+ assert.equal(chainImages(f.children[0]).length,0);assert.equal(chainImages(event.data.message).length,0);
+ const serialized=await f.wire();
+ assert.equal(deepSeekChainImages(serialized.body).length,0);assert.equal(piChainImages(serialized.pi).length,0);
+});
+
+test('T4 image chain parent image indexes offload and exact request prefix survive replay without inventing receipt',async t=>{
+ const f=await imageChainFixture(t),event=await f.parent(),original=JSON.stringify(event);
+ const prefix=f.session.seq,events=f.session.snapshotEvents().slice(0,prefix);
+ f.session.append('image/offload',{targets:[{seq:event.seq,imageIndexes:[0]}]});
+ assert.equal(JSON.stringify(event),original,'Offload must not rewrite the original final result');
+ const projected=f.session.deriveMessages().find(m=>m.toolCallId==='parent-image-call');
+ assert.equal(chainImages(projected)[0].offloaded,true);assert.notEqual(chainImages(projected)[1].offloaded,true);
+ let serialized=await f.wire();assert.equal(deepSeekChainImages(serialized.body).length,1);assert.equal(piChainImages(serialized.pi).length,1);
+ const second=chainImages(projected)[1].attachment,version=serialized.versions.get(second.attachmentId);
+ assert.equal(sha(Buffer.from(deepSeekChainImages(serialized.body)[0].source.data,'base64')),sha(version.data));
+ assert.throws(()=>f.session.append('image/offload',{targets:[{seq:event.seq,imageIndexes:[7]}]}),/does not exist/);
+ f.session.append('request/header',{reason:'change',header:{config:{provider:'offline',model:'text-fixture'}}});
+ const replay=f.Session.create(f.session.id,events,f.session.header,undefined,[f.imageOffloadProjection]);
+ assert.equal(replay.requestHeader().config.model,'image-fixture');assert.equal(f.session.requestHeader().config.model,'text-fixture');
+ serialized=await f.wire(replay.deriveMessages());
+ assert.equal(deepSeekChainImages(serialized.body).length,2,'Later offload must not alter the earlier exact request prefix');
+ const trace={version:1,sessionId:f.session.id,turn:1,step:2,attemptId:'offline-attempt',canonicalPrefixLength:prefix,transports:[]};
+ const options={provider:'offline',model:'image-fixture',messages:replay.deriveMessages()};
+ const dispose=f.llm.attachRequestTrace(options,trace);dispose();
+ assert.deepEqual(Object.keys(trace).sort(),['version','sessionId','turn','step','attemptId','canonicalPrefixLength','transports'].sort());
+ assert.deepEqual(trace.transports,[]);assert.equal(trace.adapterInput,undefined,'Serialization alone cannot record model receipt');
+});
+
+test('T4 image chain context replacement and wrong routes do not retain image pixels',async t=>{
+ const f=await imageChainFixture(t),event=await f.parent();
+ const text=f.llm.projectImagesForTextModel(f.session.deriveMessages());
+ const projected=await f.wire(text,'text-fixture');
+ assert.equal(deepSeekChainImages(projected.body).length,0);assert.equal(piChainImages(projected.pi).length,0);
+ await assert.rejects(()=>f.wire(f.session.deriveMessages(),'text-fixture'),/vision model/);
+ f.session.append('request/header',{reason:'change',header:{config:{provider:'offline',model:'text-fixture'}}});
+ assert.equal(f.agent.options.model,'image-fixture','Latest routed header must override stale agent options');
+ const before=JSON.stringify(f.session.snapshotEvents());
+ const denied=await f.scope.ctx.tools.execute({name:'read_image',arguments:{file_path:f.files[0].file},
+  agent:f.agent,callId:'wrong-route',signal:f.signal});
+ assert.equal(denied.isError,true);assert.match(JSON.stringify(denied),/does not declare image input/);
+ assert.equal(JSON.stringify(f.session.snapshotEvents()),before);
+ const first=f.session.surface.nodes[0];
+ f.session.append('user/message',f.llm.createUserMessage({source:{kind:'user'},content:[{type:'text',text:'Image-free replacement.'}]}),
+  {surfaceOp:{op:'replace',startSeq:first,endSeq:event.seq},sourceEventSeqs:[first,event.seq]});
+ const cut=await f.wire();assert.equal(deepSeekChainImages(cut.body).length,0);assert.equal(piChainImages(cut.pi).length,0);
+ assert.equal(f.session.snapshotEvents()[event.seq],event,'Original result remains in canonical history');
+ assert.throws(()=>f.session.append('image/offload',{targets:[{seq:event.seq,imageIndexes:[0]}]}),/not a current surface node/);
+});
+
+test('T4 image chain missing corrupt references reject while attachment identity alone cannot bind source or attempt',async t=>{
+ const f=await imageChainFixture(t),event=await f.parent(),refs=chainImages(event.data.message).map(b=>b.attachment);
+ const bad=structuredClone(f.session.deriveMessages()),tool=bad.find(m=>m.toolCallId==='parent-image-call');
+ tool.content.find(b=>b.type==='image').attachment.attachmentId='sha256:'+'0'.repeat(64);
+ await assert.rejects(()=>f.wire(bad),/not found|missing|ENOENT/i);
+ await assert.rejects(()=>f.ctx.attachments.readImage({...refs[0],width:refs[0].width+1}),/metadata|reference|match|corrupt/i);
+ const missing=await f.scope.ctx.tools.execute({name:'read_image',arguments:{file_path:path.join(f.dir,'missing.png')},
+  agent:f.agent,callId:'missing-source',signal:f.signal});
+ assert.equal(missing.isError,true);assert.equal(chainImages(missing).length,0);
+ const repeated=await f.parent([f.files[0].file],'second-parent-attempt');
+ assert.equal(chainImages(repeated.data.message)[0].attachment.attachmentId,refs[0].attachmentId);
+ assert.notEqual(repeated.seq,event.seq);
+ assert.notEqual(refs[0].attachmentId,refs[1].attachmentId,'A different source raster has its own attachment');
+ const other=structuredClone(f.session.deriveMessages());
+ other.find(m=>m.toolCallId==='second-parent-attempt').content.find(b=>b.type==='image').attachment=refs[1];
+ const validOther=await f.wire(other);
+ assert.equal(deepSeekChainImages(validOther.body).length,3,'Native adapter accepts a valid different image: task/source/attempt authority belongs to the caller');
+ assert.equal(Object.hasOwn(refs[0],'attemptId'),false);assert.equal(Object.hasOwn(refs[0],'operationId'),false);
+ t.diagnostic('Native attachment is content identity only; cross-source and old-attempt acceptance must be rejected by T5 shared binding, not claimed here.');
+});
+
+
+
+test('T4 image chain native normalization separates original PNG hash from attachment and wire bytes',async t=>{
+ const f=await imageChainFixture(t,{normalizedImageMaxPixels:64}),event=await f.parent([f.files[0].file]);
+ const ref=chainImages(event.data.message)[0].attachment,stored=await f.ctx.attachments.readImage(ref);
+ assert.equal(f.children[0].value.path,f.files[0].file);
+ assert.deepEqual([ref.width,ref.height],[8,8]);assert.deepEqual(ref.originalDimensions,{width:16,height:16});
+ assert.equal(ref.attachmentId,'sha256:'+sha(stored.data));assert.notEqual(ref.attachmentId,'sha256:'+sha(f.files[0].bytes));
+ assert.equal(sha(fs.readFileSync(f.files[0].file)),sha(f.files[0].bytes),'Original PNG remains unchanged');
+ const wire=await f.wire(),deep=deepSeekChainImages(wire.body),pi=piChainImages(wire.pi);
+ assert.equal(deep.length,1);assert.equal(pi.length,1);
+ assert.equal(sha(Buffer.from(deep[0].source.data,'base64')),sha(wire.versions.get(ref.attachmentId).data));
+ for(const encoded of [deep[0].source.data,pi[0].data]){
+  const metadata=await f.sharp(Buffer.from(encoded,'base64')).metadata();assert.deepEqual([metadata.width,metadata.height],[8,8]);
+ }
+ t.diagnostic(JSON.stringify({sourcePngSha256:sha(f.files[0].bytes),attachment:ref,wireSha256:sha(Buffer.from(deep[0].source.data,'base64')),model:'NOT_RUN'}));
+});
+
+// T4 adapter observation: new source-bound behavior; earlier six tests stay intact.
+test('T4 adapter observation native session rejects unbound or leaking image evidence',async()=>{
+ const {Session}=await import('../../core/packages/core/session/lib/index.js');
+ const session=Session.create('image-observation-session');
+ assert.throws(()=>session.append('request/images',{rawPrompt:'must-never-persist',data:'base64-pixels'}),/request\/images/);
+ assert.equal(session.seq,0,'Rejected evidence must not enter the native log');
+});
+
+async function imageObservationLoop(t,{rejectEvidence=false}={}) {
+ const {createRequire}=await import('node:module');
+ const req=createRequire(new URL('../../core/packages/core/tools/lib/index.js',import.meta.url));
+ const {Context}=await import(req.resolve('@deepseek-ai/cordis'));
+ const {mountAgentLoopTestDependencies,mountAgentLoopTestHarness}=await import('../../core/packages/test-support/agent-loop-testkit/lib/index.js');
+ const {DeepSeekAdapter,resolveAdapterOptions}=await import('../../core/packages/llm/llm-deepseek/lib/index.js');
+ const llm=await import('../../core/packages/llm/llm/lib/index.js');
+ const {SessionObservationReader}=await import('../../core/packages/session-query/session-query/lib/types/observation.js');
+ const ctx=new Context();t.after(()=>ctx.fiber.dispose());
+ t.mock.method(globalThis,'fetch',()=>{throw Error('NETWORK_FORBIDDEN')});
+ await mountAgentLoopTestDependencies(ctx);
+ const connection=resolveAdapterOptions({baseURL:'https://offline.invalid',models:[{id:'text-fixture',inputModalities:['text']}],maxTokens:64});
+ let calls=0;
+ ctx.llm.registerAdapter(['observation'],new DeepSeekAdapter({options:()=>connection,imageTransport:'inline-only',prepareExtensions:async()=>({fields:{},accept:async()=>{}}),
+  resolveAuth:()=>{throw Error('AUTH_FORBIDDEN')},resolveUserId:()=>{throw Error('AUTH_FORBIDDEN')},
+  messagesFetch:async()=>{calls++;return new Response('fixture unavailable',{status:503});}}));
+ const harness=await mountAgentLoopTestHarness(ctx),agent=await harness.create('image-loop-session',{provider:'observation',model:'text-fixture'});
+ let observed=0;
+ if(rejectEvidence){const append=agent.session.append.bind(agent.session);agent.session.append=(type,...args)=>{
+  if(type==='request/images'){observed++;throw Error('OPTIONAL_EVIDENCE_WRITE_REJECTED')};return append(type,...args);
+ };}
+ agent.send(llm.createUserMessage({source:{kind:'user'},content:[{type:'text',text:'Offline settlement fixture'}]}),'next-turn',true);
+ await agent.whenIdle();
+ const reader=new SessionObservationReader(ctx),cut=await reader.read(agent.session.id,{projectionMode:'none'});
+ t.after(()=>cut[Symbol.dispose]());
+ return {ctx,agent,events:cut.events,calls,observed};
+}
+test('T4 adapter observation real native settlement emits independent local evidence through async reader',async t=>{
+ const f=await imageObservationLoop(t);
+ assert.equal(f.calls,1,'One inert transport seam, no retry authorized');
+ const attempt=f.events.find(e=>e.type==='assistant/attempt'),record=f.events.find(e=>e.type==='request/images');
+ assert.ok(attempt,'Original request failure still settles');
+ assert.ok(record,'Actual adapter consumption must be durably observable');
+ assert.equal(record.ignorable,true);assert.equal(record.seq,attempt.seq+1);
+ assert.equal(record.data.attemptSeq,attempt.seq);assert.equal(record.data.attemptId,attempt.data.requestTrace.attemptId);
+ assert.equal(record.data.canonicalPrefixLength,attempt.data.requestTrace.canonicalPrefixLength);
+ assert.deepEqual(record.data.observation,{provider:'observation',model:'text-fixture',dispatch:{state:'observed',images:[]},
+  consumption:{state:'observed',images:[]},payloads:[{kind:'deepseek-messages',images:{state:'observed',images:[]}}]});
+ assert.equal(Object.hasOwn(attempt.data.requestTrace,'images'),false,'Closed v1 trace is unchanged');
+});
+
+async function adapterObservationFixture(t,extensions){
+ const f=await imageChainFixture(t),parentEvent=await f.parent();
+ const {DeepSeekAdapter}=await import('../../core/packages/llm/llm-deepseek/lib/index.js');
+ let dispatched;
+ const sent=[];
+ const adapter=new DeepSeekAdapter({options:()=>f.connection,imageTransport:'inline-only',prepareExtensions:extensions??(async()=>({fields:{},accept:async()=>{}})),resolveAttachments:()=>f.ctx.attachments,
+  resolveAuth:()=>{throw Error('AUTH_FORBIDDEN')},resolveUserId:()=>{throw Error('AUTH_FORBIDDEN')},
+  messagesFetch:async args=>{dispatched=args.options;sent.push(JSON.parse(args.payload));return new Response('offline boundary fixture',{status:503});}});
+ f.ctx.llm.registerAdapter(['observation'],adapter);
+ let ordinal=0;
+ async function run({model='image-fixture',messages=f.session.deriveMessages(),mutate,abort=false,iterate=true}={}){
+  const controller=new AbortController(),options={provider:'observation',model,messages,signal:controller.signal};
+  const trace={version:1,sessionId:f.session.id,turn:1,step:2,attemptId:'image-attempt-'+(++ordinal),canonicalPrefixLength:f.session.seq,transports:[]};
+  const detach=f.llm.attachRequestTrace(options,trace);
+  if(mutate)mutate(options);
+  const stream=f.ctx.llm.stream(options);if(abort)controller.abort();
+  const chunks=[];if(iterate)for await(const chunk of stream)chunks.push(chunk);
+  detach();
+  return {options,trace,chunks,observation:f.llm.getRequestImages(options),detach,controller,dispatched};
+ }
+ return {...f,parentEvent,adapter,run,sent};
+}
+
+test('T4 adapter observation actual DeepSeek dispatch consumption and local JSON bind original occurrences',async t=>{
+ const f=await adapterObservationFixture(t),r=await f.run();t.diagnostic(JSON.stringify(r.chunks));
+ const images=chainImages(f.parentEvent.data.message).map((block,imageIndex)=>({messageId:f.parentEvent.data.message.id,
+  toolCallId:f.parentEvent.data.message.toolCallId,imageIndex,attachmentId:block.attachment.attachmentId}));
+ assert.deepEqual(r.observation,{provider:'observation',model:'image-fixture',dispatch:{state:'observed',images},
+  consumption:{state:'observed',images},payloads:[{kind:'deepseek-messages',images:{state:'observed',images}}]});
+ assert.equal(f.sent.length,1);assert.equal(deepSeekChainImages(f.sent[0]).length,2);
+ assert.equal(r.chunks.at(-1).reason.kind,'error','Original inert transport failure is preserved');
+ const {validateSessionEventData}=await import('../../core/packages/core/session/lib/types/surface.js');
+ assert.doesNotThrow(()=>validateSessionEventData({type:'assistant/attempt',data:{turn:1,step:2,requestTrace:r.trace}},'fixture'));
+ assert.throws(()=>validateSessionEventData({type:'assistant/attempt',data:{turn:1,step:2,requestTrace:{...r.trace,images}}},'fixture'),/requestTrace/);
+ assert.deepEqual(Object.keys(r.trace.adapterInput).sort(),['model','provider','runtimeContext','system','time','tools']);
+ const text=JSON.stringify(r.observation);
+ for(const secret of [f.dir,'Fixture parent','base64',f.sent[0].messages.find(m=>m.role==='user').content[0].content.find(b=>b.type==='image').source.data])assert.equal(text.includes(secret),false);
+});
+
+test('T4 adapter observation prepared text route offload removal and replacement are observed at the real boundary',async t=>{
+ const f=await adapterObservationFixture(t);
+ const text=await f.run({model:'text-fixture'});assert.deepEqual(text.observation.dispatch.images,[]);assert.deepEqual(text.observation.payloads[0].images.images,[]);
+ f.session.append('image/offload',{targets:[{seq:f.parentEvent.seq,imageIndexes:[0]}]});
+ const offload=await f.run();assert.equal(offload.observation.dispatch.images.length,1);assert.equal(offload.observation.dispatch.images[0].imageIndex,1);
+ assert.equal(offload.observation.payloads[0].images.images[0].imageIndex,1);
+ const removed=await f.run({mutate:options=>{options.messages=options.messages.filter(m=>m.id!==f.parentEvent.data.message.id)}});
+ assert.deepEqual(removed.observation.dispatch.images,[]); // Serializer may reject unmatched tools; dispatch remains factual.
+ const changed=await f.run({mutate:options=>{
+  const copy=structuredClone(options.messages),message=copy.find(m=>m.id===f.parentEvent.data.message.id);
+  message.content.find(b=>b.type==='image'&&b.offloaded!==true).attachment=chainImages(f.parentEvent.data.message)[0].attachment;
+  options.messages=copy;
+ }});
+ assert.equal(changed.observation.dispatch.state,'unknown','A valid different image must not inherit the original occurrence');
+});
+
+test('T4 adapter observation lazy abort disposal copy and unknown parent cannot inherit evidence',async t=>{
+ const f=await adapterObservationFixture(t);
+ assert.equal((await f.run({iterate:false})).observation,undefined);
+ const aborted=await f.run({abort:true});assert.equal(aborted.observation,undefined);assert.equal(f.sent.length,0);
+ const r=await f.run(),frozen=JSON.stringify(r.observation),copy={...r.options};
+ f.llm.recordRequestImages(copy,'consumption');assert.equal(f.llm.getRequestImages(copy),undefined);
+ f.llm.recordRequestImages(r.options,'consumption');
+ f.llm.beginRequestImagePayload(r.options,'deepseek-messages',r.options.messages,f.sent.at(-1))(f.sent.at(-1));
+ assert.equal(JSON.stringify(f.llm.getRequestImages(r.options)),frozen);
+ const extra=await f.parent([f.files[0].file],'second-parent-call');
+ const cross=await f.run({messages:f.session.deriveMessages().filter(m=>m.id!==extra.data.message.id),mutate:options=>{
+  options.messages=[...options.messages,extra.data.message];
+ }});
+ assert.equal(cross.observation.dispatch.state,'unknown','Same attachment in a new parent has a different occurrence');
+ const clean=await f.run();
+ const copies=clean.observation.dispatch.images.filter(i=>i.attachmentId===chainImages(f.parentEvent.data.message)[0].attachment.attachmentId);
+ assert.equal(copies.length,2);assert.notEqual(copies[0].messageId,copies[1].messageId);
+});
+
+test('T4 adapter observation local payload changes duplicates and oversized observations fail closed',async t=>{
+ const f=await adapterObservationFixture(t),options={provider:'observation',model:'image-fixture',messages:f.session.deriveMessages()};
+ const trace={version:1,sessionId:f.session.id,turn:1,step:2,attemptId:'probe-attempt',canonicalPrefixLength:f.session.seq,transports:[]};
+ const detach=f.llm.attachRequestTrace(options,trace);
+ f.llm.recordRequestImages(options,'dispatch');f.llm.recordRequestImages(options,'consumption');
+ const {body}=await f.wire();const altered=structuredClone(body);
+ deepSeekChainImages(altered)[0].source.data='changed-local-pixels';
+ f.llm.beginRequestImagePayload(options,'deepseek-messages',options.messages,body)(JSON.stringify(altered));
+ const record=f.llm.getRequestImages(options);assert.equal(record.payloads[0].images.state,'unknown');detach();
+ const duplicate=await f.run({messages:[...f.session.deriveMessages(),f.parentEvent.data.message]});assert.equal(duplicate.observation.dispatch.state,'unknown');
+ const oversized=structuredClone(f.session.deriveMessages());oversized.find(m=>m.id===f.parentEvent.data.message.id).content=Array.from({length:65},()=>chainImages(f.parentEvent.data.message)[0]);
+ const large=await f.run({messages:oversized});assert.equal(large.observation.dispatch.state,'unknown');
+});
+
+test('T4 adapter observation Pi SDK context is local consumption and never a provider receipt',async t=>{
+ const f=await imageChainFixture(t),parent=await f.parent();
+ const {PiAiAdapter}=await import('../../core/packages/llm/llm-pi-ai/lib/types/adapter.js');
+ const {resolveProfiles}=await import('../../core/packages/llm/llm-pi-ai/lib/types/config.js');
+ const profiles=resolveProfiles({piobservation:{api:'openai-completions',baseURL:'https://offline.invalid',
+  models:[{id:'image-fixture',input:['text','image'],contextWindow:4096,maxTokens:256}]}});
+ const profile=profiles.get('piobservation'),contexts=[];
+ profile.piProvider={...profile.piProvider,streamSimple:(_model,context)=>{contexts.push(context);throw Error('INERT_SDK_BOUNDARY');},
+  stream:()=>{throw Error('UNEXPECTED_STREAM')}};
+ const denied=()=>{throw Error('AUTH_FORBIDDEN')};
+ const adapter=new PiAiAdapter({profiles:()=>profiles,auth:{credentials:{get:denied,list:denied,set:denied,delete:denied,withLock:denied},authContext:{}},
+  resolveApiKey:async()=> 'offline-fixture-token',resolveAttachments:()=>f.ctx.attachments});
+ f.ctx.llm.registerAdapter(['piobservation'],adapter);
+ const options={provider:'piobservation',model:'image-fixture',messages:f.session.deriveMessages(),signal:f.signal};
+ const trace={version:1,sessionId:f.session.id,turn:1,step:2,attemptId:'pi-image-attempt',canonicalPrefixLength:f.session.seq,transports:[]};
+ const detach=f.llm.attachRequestTrace(options,trace),chunks=[];
+ for await(const chunk of f.ctx.llm.stream(options))chunks.push(chunk);
+ detach();const observation=f.llm.getRequestImages(options);
+ assert.equal(contexts.length,1,JSON.stringify(chunks));assert.equal(piChainImages(contexts[0]).length,2);
+ assert.equal(observation.consumption.state,'observed');assert.equal(observation.payloads[0].kind,'pi-ai-context');
+ assert.deepEqual(observation.payloads[0].images,observation.consumption);
+ assert.equal(trace.adapterInput,undefined,'Pi observer must not extend or alter the old v1 trace');
+ assert.deepEqual(trace.transports,[]);assert.equal(JSON.stringify(observation).includes('offline-fixture-token'),false);
+ assert.equal(chunks.at(-1).reason.kind,'error');
+});
+
+test('T4 adapter observation native replay binds exact parent attempt and rejects duplicate late or leaking evidence',async t=>{
+ const f=await adapterObservationFixture(t),r=await f.run();
+ const attempt=f.session.append('assistant/attempt',{turn:1,step:2,stream:[],requestTrace:r.trace});
+ const prior=f.session.snapshotEvents(); // Replay fixture only; production consumer uses async reader.
+ const event={type:'request/images',seq:attempt.seq+1,time:Date.now(),ignorable:true,data:{sessionId:f.session.id,
+  turn:1,step:2,attemptId:r.trace.attemptId,attemptSeq:attempt.seq,canonicalPrefixLength:r.trace.canonicalPrefixLength,observation:r.observation}};
+ const replay=events=>f.Session.create(f.session.id,events,f.session.header,undefined,[f.imageOffloadProjection]);
+ assert.doesNotThrow(()=>replay([...prior,event]));
+ assert.doesNotThrow(()=>replay(prior),'Legacy traces stay readable and carry no inferred image evidence');
+ for(const mutate of [e=>{e.data.attemptId='other-attempt'},e=>{e.data.canonicalPrefixLength++},
+  e=>{e.data.observation.dispatch.images[0].messageId='other-parent'},e=>{e.data.observation.dispatch.images[0].imageIndex=99},
+  e=>{e.data.observation.dispatch.images[0].path='/private/path'},e=>{e.data.observation.provider='other-route'},
+  e=>{e.data.observation.dispatch.images.push(e.data.observation.dispatch.images[0])}]){
+  const changed=structuredClone(event);mutate(changed);assert.throws(()=>replay([...prior,changed]),/request\/images/);
+ }
+ const duplicate={...event,seq:event.seq+1};assert.throws(()=>replay([...prior,event,duplicate]),/request\/images/);
+ const unrelated={type:'request/context',seq:event.seq,time:Date.now(),data:{provider:'observation',model:'image-fixture'}};
+ assert.throws(()=>replay([...prior,unrelated,{...event,seq:event.seq+1}]),/request\/images/);
+ const reusedParent=structuredClone(prior),parentIndex=reusedParent.findIndex(e=>e.type==='tool/result');
+ // A second occurrence with the same message id must not be resolved just by attachment SHA.
+ reusedParent.splice(parentIndex+1,0,{...reusedParent[parentIndex],seq:parentIndex+1});
+ for(let i=0;i<reusedParent.length;i++)reusedParent[i]={...reusedParent[i],seq:i};
+ const repeated=structuredClone(event);repeated.seq++;repeated.data.attemptSeq++;repeated.data.canonicalPrefixLength++;
+ reusedParent.at(-1).data.requestTrace={...r.trace,canonicalPrefixLength:r.trace.canonicalPrefixLength+1};
+ assert.throws(()=>replay([...reusedParent,repeated]),/request\/images|duplicate|tool/);
+});
+
+test('T4 adapter observation extension mutation cannot relabel changed pixels as the original image',async t=>{
+ const f=await adapterObservationFixture(t,async({body})=>{
+  deepSeekChainImages(body)[0].source.data='changed-by-extension';
+  return {fields:{},accept:async()=>{}};
+ });
+ const r=await f.run();assert.equal(f.sent.length,1,'Optional observation does not stop the original request');
+ assert.equal(r.observation.payloads[0].images.state,'unknown','Compare final payload against serializer output captured before extensions');
+ assert.equal(r.chunks.at(-1).reason.failure.status,503);
+});
+
+test('T4 adapter observation authorized native append marks evidence ignorable and remains atomic',async t=>{
+ const f=await adapterObservationFixture(t),r=await f.run();
+ const attempt=f.session.append('assistant/attempt',{turn:1,step:2,stream:[],requestTrace:r.trace});
+ const data={sessionId:f.session.id,turn:1,step:2,attemptId:r.trace.attemptId,attemptSeq:attempt.seq,
+  canonicalPrefixLength:r.trace.canonicalPrefixLength,observation:r.observation};
+ const event=f.session.append('request/images',data);
+ assert.equal(event.ignorable,true);assert.equal(event.seq,attempt.seq+1);assert.deepEqual(event.data.observation,r.observation);
+ const count=f.session.seq;assert.throws(()=>f.session.append('request/images',data),/request\/images/);assert.equal(f.session.seq,count);
+ const changed={...r.trace,images:r.observation};assert.throws(()=>f.session.append('assistant/attempt',{turn:1,step:2,stream:[],requestTrace:changed}),/requestTrace/);
+});
+
+test('T4 adapter observation optional persistence rejection preserves native request outcome',async t=>{
+ const f=await imageObservationLoop(t,{rejectEvidence:true});
+ assert.equal(f.calls,1);assert.equal(f.observed,1);
+ assert.ok(f.events.some(e=>e.type==='assistant/attempt'));
+ assert.equal(f.events.some(e=>e.type==='request/images'),false);
+ assert.equal(f.events.filter(e=>e.type==='turn/end').length,1);
+});

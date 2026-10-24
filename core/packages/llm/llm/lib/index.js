@@ -673,6 +673,9 @@ function attachRequestTrace(options, trace) {
 		system: [],
 		runtime: []
 	};
+	try {
+		collector.canonicalImages = canonicalImages(options.messages);
+	} catch {}
 	collectors.set(options, collector);
 	return () => {
 		collector.active = false;
@@ -844,6 +847,169 @@ function recordMembershipPhase(options, event) {
 */
 function getRequestMembershipPhases(options) {
 	return collectors.get(options)?.membershipPhases.map((event) => ({ ...event })) ?? [];
+}
+const imageToken = (value) => typeof value === "string" && /^[a-zA-Z0-9:_.-]{1,128}$/u.test(value);
+const unknownImages = () => ({ state: "unknown" });
+function canonicalImages(messages) {
+	const images = [];
+	const ids = /* @__PURE__ */ new Set();
+	for (const message of messages) {
+		if (!message.content.some((block) => block.type === "image")) continue;
+		if (message.role !== "tool" || message.source.kind !== "tool" || message.source.callId !== message.toolCallId || !imageToken(message.id) || !imageToken(message.toolCallId) || ids.has(message.id)) return;
+		ids.add(message.id);
+		let imageIndex = 0;
+		for (const block of message.content) {
+			if (block.type !== "image") continue;
+			const index = imageIndex++;
+			if (block.offloaded === true) continue;
+			if (!/^sha256:[a-f0-9]{64}$/u.test(block.attachment.attachmentId) || images.length >= 64) return;
+			images.push({
+				messageId: message.id,
+				toolCallId: message.toolCallId,
+				imageIndex: index,
+				attachmentId: block.attachment.attachmentId,
+				attachment: structuredClone(block.attachment)
+			});
+		}
+	}
+	return images;
+}
+function observedImages(collector, messages) {
+	if (collector.canonicalImages === void 0) return unknownImages();
+	const images = [];
+	const seen = /* @__PURE__ */ new Set();
+	const ids = /* @__PURE__ */ new Set();
+	for (const message of messages) {
+		if (!message.content.some((block) => block.type === "image" && block.offloaded !== true)) continue;
+		if (message.role !== "tool" || message.source.kind !== "tool" || message.source.callId !== message.toolCallId || message.isError === true || ids.has(message.id)) return unknownImages();
+		ids.add(message.id);
+		for (const block of message.content) {
+			if (block.type !== "image" || block.offloaded === true) continue;
+			const matches = collector.canonicalImages.filter((original) => original.messageId === message.id && original.toolCallId === message.toolCallId && deepEqualJson(original.attachment, block.attachment));
+			if (matches.length !== 1 || images.length >= 64) return unknownImages();
+			const original = matches[0];
+			const key = original.messageId + ":" + original.imageIndex;
+			if (seen.has(key)) return unknownImages();
+			seen.add(key);
+			const { messageId, toolCallId, imageIndex, attachmentId } = original;
+			images.push({
+				messageId,
+				toolCallId,
+				imageIndex,
+				attachmentId
+			});
+		}
+	}
+	return {
+		state: "observed",
+		images
+	};
+}
+/** Observe actual post-projection dispatch or lazy adapter consumption without affecting the request.
+* @param options - exact collector-bound request, never a copied request.
+* @param boundary - boundary reached by its real owner.
+*/
+function recordRequestImages(options, boundary) {
+	const collector = current(options);
+	if (collector === void 0 || collector.imagesSealed) return;
+	try {
+		if (options.signal?.aborted) return;
+		if (boundary === "dispatch") {
+			if (!imageToken(options.provider) || !imageToken(options.model)) return;
+			if (collector.images !== void 0) {
+				collector.images.dispatch = unknownImages();
+				return;
+			}
+			collector.images = {
+				provider: options.provider,
+				model: options.model,
+				dispatch: observedImages(collector, options.messages),
+				payloads: []
+			};
+		} else if (collector.images !== void 0) collector.images.consumption = collector.images.consumption === void 0 && collector.images.provider === options.provider && collector.images.model === options.model ? observedImages(collector, options.messages) : unknownImages();
+	} catch {
+		if (collector.images !== void 0) collector.images[boundary] = unknownImages();
+	}
+}
+function payloadImageGroups(value, kind) {
+	if (!object(value) || !Array.isArray(value.messages)) return;
+	const groups = /* @__PURE__ */ new Map();
+	const add = (id, content) => {
+		if (!imageToken(id) || groups.has(id) || !Array.isArray(content)) return false;
+		groups.set(id, content.filter((block) => object(block) && block.type === "image"));
+		return true;
+	};
+	for (const message of value.messages) {
+		if (!object(message)) return;
+		if (kind === "pi-ai-context" && message.role === "toolResult") {
+			if (!add(message.toolCallId, message.content)) return;
+		} else if (Array.isArray(message.content)) for (const block of message.content) {
+			if (!object(block)) return;
+			if (kind === "deepseek-messages" && block.type === "tool_result") {
+				if (!add(block.tool_use_id, block.content)) return;
+			} else if (block.type === "image") return;
+		}
+	}
+	return groups;
+}
+/** Capture serializer image output before extensions, then observe the final local payload.
+* @param options - exact request consumed by the native adapter.
+* @param kind - local boundary; pi-ai-context is not provider HTTP serialization.
+* @param messages - exact history consumed by the serializer.
+* @param serialized - serializer result before optional request extensions.
+* @returns inert-after-detach observer; captured pixels never enter durable evidence.
+*/
+function beginRequestImagePayload(options, kind, messages, serialized) {
+	const collector = current(options);
+	if (collector === void 0 || collector.imagesSealed || collector.images === void 0) return () => {};
+	const observation = collector.images;
+	let selected = unknownImages();
+	let before;
+	try {
+		if (!options.signal?.aborted && observation.consumption?.state === "observed") {
+			selected = observedImages(collector, messages);
+			before = structuredClone(payloadImageGroups(serialized, kind));
+		}
+	} catch {}
+	let finished = false;
+	return (payload) => {
+		if (finished || current(options) !== collector || collector.imagesSealed) return;
+		finished = true;
+		let images = unknownImages();
+		try {
+			if (options.signal?.aborted) return;
+			const after = payloadImageGroups(typeof payload === "string" && payload.length <= 32 * 1024 * 1024 ? JSON.parse(payload) : payload, kind);
+			const original = before;
+			const refs = selected.state === "observed" ? selected.images : void 0;
+			if (refs !== void 0 && original !== void 0 && after !== void 0 && original.size === after.size && [...original].every(([id, blocks]) => deepEqualJson(blocks, after.get(id)) && blocks.length === refs.filter((image) => image.toolCallId === id).length) && refs.every((image) => original.has(image.toolCallId))) images = selected;
+		} catch {}
+		if (observation.payloads.length >= 8) {
+			observation.dispatch = unknownImages();
+			observation.consumption = unknownImages();
+			observation.payloads = [{
+				kind,
+				images: unknownImages()
+			}];
+			collector.imagesSealed = true;
+		} else observation.payloads.push({
+			kind,
+			images
+		});
+	};
+}
+/** Seal and detach a bounded observation for native settlement; late callbacks cannot supplement it.
+* @param options - original attempt request (readable after trace cleanup).
+* @returns local evidence, or undefined when no observed dispatch exists.
+*/
+function getRequestImages(options) {
+	const collector = collectors.get(options);
+	if (collector === void 0) return;
+	collector.imagesSealed = true;
+	try {
+		return collector.images === void 0 ? void 0 : structuredClone(collector.images);
+	} catch {
+		return;
+	}
 }
 //#endregion
 //#region lib/types/content.js
@@ -2655,6 +2821,7 @@ let LlmRuntime = (() => {
 				const adapterOptions = this.forAdapter(projectedOptions, adapter);
 				carryRequestTrace(options, adapterOptions);
 				recordAdapterDispatch(adapterOptions);
+				recordRequestImages(adapterOptions, "dispatch");
 				iterator = dispatch(adapterOptions)[Symbol.asyncIterator]();
 			} catch (error) {
 				yield adapterFailureChunk(error, options.signal);
@@ -2722,4 +2889,4 @@ function adapterFailureChunk(error, signal) {
 	};
 }
 //#endregion
-export { ACCOUNT_QUOTA_EXCEEDED_CODE, APP_IDENTITY, AssistantStreamAccumulator, BlockAssembler, CONTEXT_SUMMARY_MAX_CHARS, CONTEXT_WINDOW_EXCEEDED_CODE, EMPTY_RESPONSE_CODE, HarnessError, IMAGE_OFFLOAD_REQUIRED_CODE, INVALID_CREDENTIAL_CODE, LlmAdapter, LlmAttemptId, LlmError, LlmRuntime, LlmRuntime as default, MessageId, ProviderRequestId, QUOTA_EXCEEDED_CODE, REQUEST_INPUT_BUDGET_EXCEEDED_CODE, ReasoningEffortId, RetryPolicySchema, ToolCallId, assembleAssistantStream, assertAutoReviewRequestCurrent, assertUsableApiKey, assistantStreamChunks, assistantStreamFirstTokenTime, assistantStreamHasVisibleContent, assistantStreamHasVisibleText, attachRequestTrace, attributionHeaders, beginRequestTransport, bindOneShotSubagentTurn, boundContextSummary, callConfigEquals, chunkHasVisibleText, contentHasFile, contentHasImage, createAssistantMessage, createDeveloperMessage, createMessage, createOneShotSubagentAdmission, createSystemMessage, createToolResultMessage, createUserMessage, errorChain, expandAssistantStream, fileHandleText, freezeMessage, getAutoReviewRequestOrigin, getCompactionRequestOrigin, getOneShotSubagentOrigin, getRequestMembershipPhases, isAgentLoopRequest, isContextWindowExceededError, isHarnessError, isQuotaExceededError, isTokenDelta, isVisibleChunk, joinAssistantStreamText, lastAssistantStreamChunk, markAgentLoopRequest, markAutoReviewRequest, markCompactionRequest, normalizeApiKey, offloadedImageText, projectFilesToText, projectImagesForTextModel, projectOffloadedImages, projectToolUpdates, recordAdapterDispatch, recordAdapterInput, recordMembershipPhase, requestImageHandleText, requiredImageOffload, resolveImageAttachmentAccess, resolveRetryPolicy, runFirstTokenTime, runFirstVisibleTime, textOnlyImageText, userAgent };
+export { ACCOUNT_QUOTA_EXCEEDED_CODE, APP_IDENTITY, AssistantStreamAccumulator, BlockAssembler, CONTEXT_SUMMARY_MAX_CHARS, CONTEXT_WINDOW_EXCEEDED_CODE, EMPTY_RESPONSE_CODE, HarnessError, IMAGE_OFFLOAD_REQUIRED_CODE, INVALID_CREDENTIAL_CODE, LlmAdapter, LlmAttemptId, LlmError, LlmRuntime, LlmRuntime as default, MessageId, ProviderRequestId, QUOTA_EXCEEDED_CODE, REQUEST_INPUT_BUDGET_EXCEEDED_CODE, ReasoningEffortId, RetryPolicySchema, ToolCallId, assembleAssistantStream, assertAutoReviewRequestCurrent, assertUsableApiKey, assistantStreamChunks, assistantStreamFirstTokenTime, assistantStreamHasVisibleContent, assistantStreamHasVisibleText, attachRequestTrace, attributionHeaders, beginRequestImagePayload, beginRequestTransport, bindOneShotSubagentTurn, boundContextSummary, callConfigEquals, chunkHasVisibleText, contentHasFile, contentHasImage, createAssistantMessage, createDeveloperMessage, createMessage, createOneShotSubagentAdmission, createSystemMessage, createToolResultMessage, createUserMessage, errorChain, expandAssistantStream, fileHandleText, freezeMessage, getAutoReviewRequestOrigin, getCompactionRequestOrigin, getOneShotSubagentOrigin, getRequestImages, getRequestMembershipPhases, isAgentLoopRequest, isContextWindowExceededError, isHarnessError, isQuotaExceededError, isTokenDelta, isVisibleChunk, joinAssistantStreamText, lastAssistantStreamChunk, markAgentLoopRequest, markAutoReviewRequest, markCompactionRequest, normalizeApiKey, offloadedImageText, projectFilesToText, projectImagesForTextModel, projectOffloadedImages, projectToolUpdates, recordAdapterDispatch, recordAdapterInput, recordMembershipPhase, recordRequestImages, requestImageHandleText, requiredImageOffload, resolveImageAttachmentAccess, resolveRetryPolicy, runFirstTokenTime, runFirstVisibleTime, textOnlyImageText, userAgent };

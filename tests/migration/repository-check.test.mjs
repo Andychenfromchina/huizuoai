@@ -54,3 +54,142 @@ test('ICO classification requires the exact pin and an icon header with at least
     .some(row => row.rule === 'unclassified-binary'));
   assert.ok(inspectFile('core/other.ico', bytes, asset).some(row => row.rule === 'unclassified-binary'));
 });
+
+// Gate2: independent approved-font inputs, through the original scanner boundary.
+import { readFileSync } from 'node:fs';
+const fontRoot = new URL('../../', import.meta.url);
+const approvedFonts = [
+  {
+    "path": "app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Black.otf",
+    "bytes": 17797908,
+    "sha256": "2267c4a0312d267dff8c0d1609948f7d949a3da8be3e126f5e2690cb9cc883b4",
+    "format": "otf",
+    "source": {
+      "kind": "approved-bundled-noto-cjk",
+      "path": "app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Black.otf",
+      "license": "app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/fonts/LICENSE-NotoSansCJK-OFL-1.1.txt",
+      "licenseBytes": 4501,
+      "licenseSha256": "dc004e97997fa13fb565c04b5fd883054ebf8973d16b39fe818cac55304aa8d2"
+    }
+  },
+  {
+    "path": "app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Bold.otf",
+    "bytes": 17002248,
+    "sha256": "b5f0d1a190a7f9b43c310a8850630af12553df32c4c050543f9059732d9b4c0a",
+    "format": "otf",
+    "source": {
+      "kind": "approved-bundled-noto-cjk",
+      "path": "app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Bold.otf",
+      "license": "app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/fonts/LICENSE-NotoSansCJK-OFL-1.1.txt",
+      "licenseBytes": 4501,
+      "licenseSha256": "dc004e97997fa13fb565c04b5fd883054ebf8973d16b39fe818cac55304aa8d2"
+    }
+  },
+  {
+    "path": "app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Medium.otf",
+    "bytes": 16523632,
+    "sha256": "ca094f6b0001fb048ca39ddd797a0cdb0179e1e55c6561e111c49c3e6a61d7b7",
+    "format": "otf",
+    "source": {
+      "kind": "approved-bundled-noto-cjk",
+      "path": "app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Medium.otf",
+      "license": "app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/fonts/LICENSE-NotoSansCJK-OFL-1.1.txt",
+      "licenseBytes": 4501,
+      "licenseSha256": "dc004e97997fa13fb565c04b5fd883054ebf8973d16b39fe818cac55304aa8d2"
+    }
+  },
+  {
+    "path": "app/input/preset/skills/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Black.otf",
+    "bytes": 17797908,
+    "sha256": "2267c4a0312d267dff8c0d1609948f7d949a3da8be3e126f5e2690cb9cc883b4",
+    "format": "otf",
+    "source": {
+      "kind": "approved-bundled-noto-cjk",
+      "path": "app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Black.otf",
+      "license": "app/input/preset/skills/video-ip-cover-packaging/assets/fonts/LICENSE-NotoSansCJK-OFL-1.1.txt",
+      "licenseBytes": 4501,
+      "licenseSha256": "dc004e97997fa13fb565c04b5fd883054ebf8973d16b39fe818cac55304aa8d2"
+    }
+  },
+  {
+    "path": "app/input/preset/skills/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Bold.otf",
+    "bytes": 17002248,
+    "sha256": "b5f0d1a190a7f9b43c310a8850630af12553df32c4c050543f9059732d9b4c0a",
+    "format": "otf",
+    "source": {
+      "kind": "approved-bundled-noto-cjk",
+      "path": "app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Bold.otf",
+      "license": "app/input/preset/skills/video-ip-cover-packaging/assets/fonts/LICENSE-NotoSansCJK-OFL-1.1.txt",
+      "licenseBytes": 4501,
+      "licenseSha256": "dc004e97997fa13fb565c04b5fd883054ebf8973d16b39fe818cac55304aa8d2"
+    }
+  },
+  {
+    "path": "app/input/preset/skills/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Medium.otf",
+    "bytes": 16523632,
+    "sha256": "ca094f6b0001fb048ca39ddd797a0cdb0179e1e55c6561e111c49c3e6a61d7b7",
+    "format": "otf",
+    "source": {
+      "kind": "approved-bundled-noto-cjk",
+      "path": "app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Medium.otf",
+      "license": "app/input/preset/skills/video-ip-cover-packaging/assets/fonts/LICENSE-NotoSansCJK-OFL-1.1.txt",
+      "licenseBytes": 4501,
+      "licenseSha256": "dc004e97997fa13fb565c04b5fd883054ebf8973d16b39fe818cac55304aa8d2"
+    }
+  }
+];
+const fontBytes = row => readFileSync(new URL(row.path, fontRoot));
+const fontLicense = row => readFileSync(new URL(row.source.license, fontRoot));
+const rules = (name, bytes, asset, license) => inspectFile(name, bytes, asset, license).map(row => row.rule);
+
+test('Gate2 exact six approved bundled OTF and licenses pass the original binary and size gates', () => {
+  for (const row of approvedFonts) assert.deepEqual(inspectFile(row.path, fontBytes(row), row, fontLicense(row)), [], row.path);
+});
+
+test('Gate2 approved OTF inventory binds exact source and OFL rather than trusting caller declarations', () => {
+  const row = approvedFonts[0], bytes = fontBytes(row), license = fontLicense(row);
+  for (const asset of [undefined, { ...row, path: 'other.otf' }, { ...row, bytes: row.bytes - 1 },
+    { ...row, sha256: '0'.repeat(64) }, { ...row, format: 'woff2' }, { ...row, source: undefined },
+    ...['kind', 'path', 'license', 'licenseBytes', 'licenseSha256'].map(key => ({ ...row, source: { ...row.source, [key]: 'forged' } }))]) {
+    const found = rules(row.path, bytes, asset, license);
+    assert(found.includes('large-file')); assert(found.includes('unclassified-binary'));
+  }
+  for (const body of [undefined, Buffer.alloc(0), Buffer.from('wrong OFL'), Buffer.concat([license, Buffer.from('!')])]) {
+    const found = rules(row.path, bytes, row, body);
+    assert(found.includes('large-file')); assert(found.includes('unclassified-binary'));
+  }
+});
+
+test('Gate2 wrong OTF bytes and forged matching inventory never create a large-file exemption', () => {
+  const row = approvedFonts[0], bytes = fontBytes(row), license = fontLicense(row);
+  const invalidHeader = Buffer.from(bytes); invalidHeader.write('NOPE', 0);
+  const altered = Buffer.from(bytes); altered[altered.length - 1] ^= 1;
+  for (const body of [invalidHeader, altered, bytes.subarray(0, bytes.length - 1)]) {
+    const forged = { ...row, bytes: body.length, sha256: createHash('sha256').update(body).digest('hex') };
+    const found = rules(row.path, body, forged, license);
+    assert(found.includes('large-file')); assert(found.includes('unclassified-binary'));
+  }
+  for (const path of ['other.otf', row.path.replace('Black', 'Regular'), row.path.replace('assets/fonts/', 'assets/fonts/extra/'), './' + row.path]) {
+    const found = rules(path, bytes, { ...row, path }, license);
+    assert(found.includes('large-file')); assert(found.includes('unclassified-binary'));
+  }
+  assert(rules('unknown.otf', Buffer.from('OTTO'), { path: 'unknown.otf', bytes: 4, sha256: createHash('sha256').update('OTTO').digest('hex'), format: 'otf' }).includes('unclassified-binary'));
+});
+
+test('Gate2 ordinary and classified non-OTF large files remain rejected and secrets are always scanned', () => {
+  const large = Buffer.alloc(8 * 1024 * 1024 + 1); Buffer.from([137,80,78,71,13,10,26,10]).copy(large);
+  const image = { path: 'large.png', bytes: large.length, sha256: createHash('sha256').update(large).digest('hex'), format: 'png' };
+  assert(rules(image.path, large, image).includes('large-file'));
+  assert(rules('ordinary.txt', Buffer.alloc(large.length, 32)).includes('large-file'));
+  for (const [rule, secret] of [['private-key', '-----BEGIN ' + 'PRIVATE KEY-----'], ['supplier-key', 'sk-' + 'X'.repeat(24)],
+    ['aws-access-key', 'AKIA' + 'X'.repeat(16)], ['password-url', 'https:' + '//fixture:password@example.invalid'],
+    ['github-token', 'ghp_' + 'X'.repeat(36)], ['developer-home', '/' + 'Users/fixture/']]) {
+    const body = Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10,0]), Buffer.from(secret)]);
+    const pin = { path: 'classified.png', bytes: body.length, sha256: createHash('sha256').update(body).digest('hex'), format: 'png' };
+    const found = inspectFile(pin.path, body, pin);
+    assert(found.some(x => x.rule === rule)); assert(!JSON.stringify(found).includes(secret));
+  }
+  const row = approvedFonts[0], body = Buffer.from(fontBytes(row)); Buffer.from(' ghp_' + 'X'.repeat(36) + ' ').copy(body, 100);
+  const found = rules(row.path, body, { ...row, sha256: createHash('sha256').update(body).digest('hex') }, fontLicense(row));
+  assert(found.includes('github-token')); assert(found.includes('large-file')); assert(found.includes('unclassified-binary'));
+});

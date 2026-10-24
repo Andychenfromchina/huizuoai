@@ -7320,14 +7320,14 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			record(string(), lazy(() => JsonValueRemoteCodec$schema2$3()))
 		]);
 		let JsonValueRemoteCodec$schema3$value$2;
-		const JsonValueRemoteCodec$schema3$2 = () => JsonValueRemoteCodec$schema3$value$2 ??= union([
+		const JsonValueRemoteCodec$schema3$3 = () => JsonValueRemoteCodec$schema3$value$2 ??= union([
 			literal(null),
 			string(),
 			number(),
 			literal(false),
 			literal(true),
-			array(lazy(() => JsonValueRemoteCodec$schema3$2())),
-			record(string(), lazy(() => JsonValueRemoteCodec$schema3$2()))
+			array(lazy(() => JsonValueRemoteCodec$schema3$3())),
+			record(string(), lazy(() => JsonValueRemoteCodec$schema3$3()))
 		]);
 		let JsonValueRemoteCodec$schema4$value$2;
 		const JsonValueRemoteCodec$schema4$2 = () => JsonValueRemoteCodec$schema4$value$2 ??= union([
@@ -7649,8 +7649,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			number(),
 			literal(false),
 			literal(true),
-			array(lazy(() => JsonValueRemoteCodec$schema3$2())),
-			record(string(), lazy(() => JsonValueRemoteCodec$schema3$2()))
+			array(lazy(() => JsonValueRemoteCodec$schema3$3())),
+			record(string(), lazy(() => JsonValueRemoteCodec$schema3$3()))
 		]));
 		let _deepseek_ai_dsh_api_settings_controller_settings_replace_parameter_2$schema$value;
 		const _deepseek_ai_dsh_api_settings_controller_settings_replace_parameter_2$schema = () => _deepseek_ai_dsh_api_settings_controller_settings_replace_parameter_2$schema$value ??= union([_undefined(), number()]);
@@ -8856,7 +8856,31 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			rangesTruncated: boolean().optional(),
 			automaticSnap: literal("NOT_APPLIED").optional()
 		});
-		const SemanticSelectionPlanWire = strictObject({
+		const SelectionCoverFrameWire = strictObject({
+			operationId: generationText(512),
+			attemptId: generationText(64),
+			frameId: generationText(512)
+		});
+		const SelectionCoverWire = strictObject({
+			title: generationText(1e4).optional(),
+			subtitle: string().max(1e4).optional(),
+			frame: SelectionCoverFrameWire.optional()
+		});
+		const SelectionCoverRequirementsWire = strictObject({
+			title: boolean(),
+			subtitle: boolean(),
+			frame: boolean()
+		});
+		const PrepareSelectionFramesWire = strictObject({
+			action: literal("prepareSelectionFrames"),
+			ownerEpoch: generationText(512),
+			task: originalTask,
+			operationId: generationText(512),
+			expectedAttemptId: generationText(64),
+			timestamps: array(number().finite().min(0)).min(1).max(6)
+		}).refine((r) => r.timestamps.every((v, i) => i === 0 || v > r.timestamps[i - 1]));
+		const SpeechSelectionPlanWire = strictObject({
+			cover: SelectionCoverWire.optional(),
 			attemptId: string().min(1).max(64),
 			transcriptSha256: generationHash,
 			ranges: array(strictObject({
@@ -8866,7 +8890,14 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			reason: generationText(4096),
 			dialogue: DialoguePlanWire.optional()
 		});
-		const SemanticSelectionContextWire = strictObject({
+		const SemanticSelectionPlanWire = union([SpeechSelectionPlanWire, SpeechSelectionPlanWire.omit({
+			transcriptSha256: true,
+			dialogue: true
+		}).extend({
+			basis: literal("VISUAL_FRAMES"),
+			evidenceFrames: array(SelectionCoverFrameWire).min(1).max(6)
+		})]);
+		const SpeechSelectionContextWire = strictObject({
 			operationId: string(),
 			task: strictObject({
 				sessionId: string(),
@@ -8891,10 +8922,36 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			nextOffset: number().int().min(0).nullable(),
 			totalWords: number().int().min(1).max(2e4),
 			request: lazy(() => JsonValueRemoteCodec$schema2$2()),
-			semanticQC: literal("UNVERIFIED")
+			semanticQC: literal("UNVERIFIED"),
+			coverRequirements: SelectionCoverRequirementsWire.optional()
 		});
+		const SemanticSelectionContextWire = union([SpeechSelectionContextWire, SpeechSelectionContextWire.pick({
+			operationId: true,
+			task: true,
+			attemptId: true,
+			goal: true,
+			sourceSha256: true,
+			durationSeconds: true,
+			fps: true,
+			speed: true,
+			targetDuration: true,
+			request: true,
+			semanticQC: true,
+			coverRequirements: true
+		}).extend({
+			basis: literal("VISUAL_FRAMES"),
+			coordinateSystem: literal("WORKING_SOURCE_SECONDS"),
+			clockId: generationText(512),
+			speechEvidence: _enum([
+				"UNKNOWN",
+				"TRANSCRIBED",
+				"NO_AUDIO_STREAM",
+				"EMPTY_TRANSCRIPTION_UNEXPLAINED"
+			])
+		})]);
 		let _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema$value;
 		const _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema = () => _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema$value ??= union([
+			PrepareSelectionFramesWire,
 			TaskDefaultsReadRequestWire,
 			TaskDefaultsSaveRequestWire,
 			TaskDefaultsRevokeRequestWire,
@@ -9588,6 +9645,284 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					"taskId": string()
 				}),
 				"created": boolean()
+			})),
+			intersection(intersection(object({
+				"ownerKey": string(),
+				"ownerEpoch": string(),
+				"defaultsRevision": string()
+			}), object({ "ok": literal(true) })), object({
+				"action": literal("selectionFramesPrepared"),
+				"selectionFrames": union([intersection(object({
+					"task": object({
+						"sessionId": string(),
+						"taskId": string()
+					}),
+					"operationId": string(),
+					"attemptId": string(),
+					"ingest": object({
+						"schemaVersion": literal(1),
+						"originalSource": intersection(object({
+							"path": string(),
+							"sha256": string()
+						}), object({ "kind": literal("video") })),
+						"workingSource": intersection(object({
+							"path": string(),
+							"sha256": string()
+						}), object({ "kind": literal("video") })),
+						"clock": object({
+							"id": string(),
+							"videoStreamIndex": number(),
+							"audioStreamIndex": number(),
+							"frameRate": object({
+								"numerator": number(),
+								"denominator": number()
+							}),
+							"videoOriginSeconds": literal(0),
+							"audioOriginSamples": literal(0),
+							"nativeAudioRate": number(),
+							"analysisSampleRate": literal(16e3),
+							"frameCount": number(),
+							"durationSeconds": number()
+						}),
+						"normalization": object({
+							"mode": union([
+								literal("none"),
+								literal("vfr-cfr"),
+								literal("hdr-sdr-cfr"),
+								literal("timeline-cfr")
+							]),
+							"parameters": union([
+								literal(null),
+								string(),
+								number(),
+								literal(false),
+								literal(true),
+								array(lazy(() => JsonValueRemoteCodec$schema3())),
+								record(string(), lazy(() => JsonValueRemoteCodec$schema3()))
+							]),
+							"implementationSha256": string(),
+							"cacheKey": union([literal(null), string()]),
+							"receipt": union([
+								literal(null),
+								string(),
+								number(),
+								literal(false),
+								literal(true),
+								array(lazy(() => JsonValueRemoteCodec$schema3())),
+								record(string(), lazy(() => JsonValueRemoteCodec$schema3()))
+							])
+						})
+					}),
+					"coordinateSystem": literal("WORKING_SOURCE_SECONDS"),
+					"frames": array(object({
+						"frameId": string(),
+						"requestedSeconds": number(),
+						"observedFrameIndex": number(),
+						"observedSeconds": number(),
+						"png": intersection(object({
+							"path": string(),
+							"sha256": string()
+						}), object({
+							"bytes": number(),
+							"width": number(),
+							"height": number()
+						})),
+						"readImage": object({
+							"callId": string(),
+							"parentCallId": string(),
+							"attachment": object({
+								"attachmentId": intersection(string(), unknown()),
+								"mediaType": union([
+									literal("image/png"),
+									literal("image/jpeg"),
+									literal("image/webp"),
+									literal("image/gif")
+								]),
+								"bytes": number(),
+								"width": number(),
+								"height": number(),
+								"name": string().optional(),
+								"originalDimensions": object({
+									"width": number(),
+									"height": number()
+								}).optional()
+							})
+						}).optional(),
+						"presentation": object({
+							"parentResultSeq": number(),
+							"imageIndex": number()
+						}).optional(),
+						"additionalPresentations": array(object({
+							"parentCallId": string(),
+							"readImage": object({
+								"callId": string(),
+								"parentCallId": string(),
+								"attachment": object({
+									"attachmentId": intersection(string(), unknown()),
+									"mediaType": union([
+										literal("image/png"),
+										literal("image/jpeg"),
+										literal("image/webp"),
+										literal("image/gif")
+									]),
+									"bytes": number(),
+									"width": number(),
+									"height": number(),
+									"name": string().optional(),
+									"originalDimensions": object({
+										"width": number(),
+										"height": number()
+									}).optional()
+								})
+							}).optional(),
+							"presentation": object({
+								"parentResultSeq": number(),
+								"imageIndex": number()
+							}).optional()
+						})).optional()
+					}))
+				}), object({
+					"speechEvidence": literal("TRANSCRIBED"),
+					"wavSha256": string(),
+					"transcriptSha256": string()
+				})), intersection(object({
+					"task": object({
+						"sessionId": string(),
+						"taskId": string()
+					}),
+					"operationId": string(),
+					"attemptId": string(),
+					"ingest": object({
+						"schemaVersion": literal(1),
+						"originalSource": intersection(object({
+							"path": string(),
+							"sha256": string()
+						}), object({ "kind": literal("video") })),
+						"workingSource": intersection(object({
+							"path": string(),
+							"sha256": string()
+						}), object({ "kind": literal("video") })),
+						"clock": object({
+							"id": string(),
+							"videoStreamIndex": number(),
+							"audioStreamIndex": number(),
+							"frameRate": object({
+								"numerator": number(),
+								"denominator": number()
+							}),
+							"videoOriginSeconds": literal(0),
+							"audioOriginSamples": literal(0),
+							"nativeAudioRate": number(),
+							"analysisSampleRate": literal(16e3),
+							"frameCount": number(),
+							"durationSeconds": number()
+						}),
+						"normalization": object({
+							"mode": union([
+								literal("none"),
+								literal("vfr-cfr"),
+								literal("hdr-sdr-cfr"),
+								literal("timeline-cfr")
+							]),
+							"parameters": union([
+								literal(null),
+								string(),
+								number(),
+								literal(false),
+								literal(true),
+								array(lazy(() => JsonValueRemoteCodec$schema3())),
+								record(string(), lazy(() => JsonValueRemoteCodec$schema3()))
+							]),
+							"implementationSha256": string(),
+							"cacheKey": union([literal(null), string()]),
+							"receipt": union([
+								literal(null),
+								string(),
+								number(),
+								literal(false),
+								literal(true),
+								array(lazy(() => JsonValueRemoteCodec$schema3())),
+								record(string(), lazy(() => JsonValueRemoteCodec$schema3()))
+							])
+						})
+					}),
+					"coordinateSystem": literal("WORKING_SOURCE_SECONDS"),
+					"frames": array(object({
+						"frameId": string(),
+						"requestedSeconds": number(),
+						"observedFrameIndex": number(),
+						"observedSeconds": number(),
+						"png": intersection(object({
+							"path": string(),
+							"sha256": string()
+						}), object({
+							"bytes": number(),
+							"width": number(),
+							"height": number()
+						})),
+						"readImage": object({
+							"callId": string(),
+							"parentCallId": string(),
+							"attachment": object({
+								"attachmentId": intersection(string(), unknown()),
+								"mediaType": union([
+									literal("image/png"),
+									literal("image/jpeg"),
+									literal("image/webp"),
+									literal("image/gif")
+								]),
+								"bytes": number(),
+								"width": number(),
+								"height": number(),
+								"name": string().optional(),
+								"originalDimensions": object({
+									"width": number(),
+									"height": number()
+								}).optional()
+							})
+						}).optional(),
+						"presentation": object({
+							"parentResultSeq": number(),
+							"imageIndex": number()
+						}).optional(),
+						"additionalPresentations": array(object({
+							"parentCallId": string(),
+							"readImage": object({
+								"callId": string(),
+								"parentCallId": string(),
+								"attachment": object({
+									"attachmentId": intersection(string(), unknown()),
+									"mediaType": union([
+										literal("image/png"),
+										literal("image/jpeg"),
+										literal("image/webp"),
+										literal("image/gif")
+									]),
+									"bytes": number(),
+									"width": number(),
+									"height": number(),
+									"name": string().optional(),
+									"originalDimensions": object({
+										"width": number(),
+										"height": number()
+									}).optional()
+								})
+							}).optional(),
+							"presentation": object({
+								"parentResultSeq": number(),
+								"imageIndex": number()
+							}).optional()
+						})).optional()
+					}))
+				}), object({
+					"speechEvidence": union([
+						literal("UNKNOWN"),
+						literal("NO_AUDIO_STREAM"),
+						literal("EMPTY_TRANSCRIPTION_UNEXPLAINED")
+					]),
+					"wavSha256": string().optional(),
+					"transcriptSha256": string().optional()
+				}))])
 			})),
 			intersection(intersection(object({
 				"ownerKey": string(),
@@ -18868,6 +19203,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					literal("saveGenerationConcurrency"),
 					literal("readCostPolicy"),
 					literal("saveCostPolicy"),
+					literal("prepareSelectionFrames"),
 					literal("readPreparation"),
 					literal("retryPreparation"),
 					literal("cancelPreparation"),
@@ -22334,14 +22670,14 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			record(string(), lazy(() => JsonValueRemoteCodec$schema2$1()))
 		]);
 		let JsonValueRemoteCodec$schema3$value$1;
-		const JsonValueRemoteCodec$schema3$1 = () => JsonValueRemoteCodec$schema3$value$1 ??= union([
+		const JsonValueRemoteCodec$schema3$2 = () => JsonValueRemoteCodec$schema3$value$1 ??= union([
 			literal(null),
 			string(),
 			number(),
 			literal(false),
 			literal(true),
-			array(lazy(() => JsonValueRemoteCodec$schema3$1())),
-			record(string(), lazy(() => JsonValueRemoteCodec$schema3$1()))
+			array(lazy(() => JsonValueRemoteCodec$schema3$2())),
+			record(string(), lazy(() => JsonValueRemoteCodec$schema3$2()))
 		]);
 		let JsonValueRemoteCodec$schema4$value$1;
 		const JsonValueRemoteCodec$schema4$1 = () => JsonValueRemoteCodec$schema4$value$1 ??= union([
@@ -22455,8 +22791,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			number(),
 			literal(false),
 			literal(true),
-			array(lazy(() => JsonValueRemoteCodec$schema3$1())),
-			record(string(), lazy(() => JsonValueRemoteCodec$schema3$1()))
+			array(lazy(() => JsonValueRemoteCodec$schema3$2())),
+			record(string(), lazy(() => JsonValueRemoteCodec$schema3$2()))
 		]);
 		let _deepseek_ai_dsh_cordis_host_runner_dynamicCordisRunner_invoke_result$schema$value;
 		const _deepseek_ai_dsh_cordis_host_runner_dynamicCordisRunner_invoke_result$schema = () => _deepseek_ai_dsh_cordis_host_runner_dynamicCordisRunner_invoke_result$schema$value ??= union([object({
@@ -25058,14 +25394,14 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			record(string(), lazy(() => JsonValueRemoteCodec$schema2()))
 		]);
 		let JsonValueRemoteCodec$schema3$value;
-		const JsonValueRemoteCodec$schema3 = () => JsonValueRemoteCodec$schema3$value ??= union([
+		const JsonValueRemoteCodec$schema3$1 = () => JsonValueRemoteCodec$schema3$value ??= union([
 			literal(null),
 			string(),
 			number(),
 			literal(false),
 			literal(true),
-			array(lazy(() => JsonValueRemoteCodec$schema3())),
-			record(string(), lazy(() => JsonValueRemoteCodec$schema3()))
+			array(lazy(() => JsonValueRemoteCodec$schema3$1())),
+			record(string(), lazy(() => JsonValueRemoteCodec$schema3$1()))
 		]);
 		let JsonValueRemoteCodec$schema4$value;
 		const JsonValueRemoteCodec$schema4 = () => JsonValueRemoteCodec$schema4$value ??= union([
@@ -25509,8 +25845,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						number(),
 						literal(false),
 						literal(true),
-						array(lazy(() => JsonValueRemoteCodec$schema3())),
-						record(string(), lazy(() => JsonValueRemoteCodec$schema3()))
+						array(lazy(() => JsonValueRemoteCodec$schema3$1())),
+						record(string(), lazy(() => JsonValueRemoteCodec$schema3$1()))
 					]).readonly(),
 					"ignorable": literal(true).readonly().optional(),
 					"sourceEventSeqs": union([
@@ -25519,8 +25855,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						number(),
 						literal(false),
 						literal(true),
-						array(lazy(() => JsonValueRemoteCodec$schema3())),
-						record(string(), lazy(() => JsonValueRemoteCodec$schema3()))
+						array(lazy(() => JsonValueRemoteCodec$schema3$1())),
+						record(string(), lazy(() => JsonValueRemoteCodec$schema3$1()))
 					]).readonly().optional(),
 					"surfaceOp": union([
 						literal(null),
@@ -25528,8 +25864,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						number(),
 						literal(false),
 						literal(true),
-						array(lazy(() => JsonValueRemoteCodec$schema3())),
-						record(string(), lazy(() => JsonValueRemoteCodec$schema3()))
+						array(lazy(() => JsonValueRemoteCodec$schema3$1())),
+						record(string(), lazy(() => JsonValueRemoteCodec$schema3$1()))
 					]).readonly().optional()
 				}).readonly()
 			}),
@@ -25559,8 +25895,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							number(),
 							literal(false),
 							literal(true),
-							array(lazy(() => JsonValueRemoteCodec$schema3())),
-							record(string(), lazy(() => JsonValueRemoteCodec$schema3()))
+							array(lazy(() => JsonValueRemoteCodec$schema3$1())),
+							record(string(), lazy(() => JsonValueRemoteCodec$schema3$1()))
 						]).readonly(),
 						"ignorable": literal(true).readonly().optional(),
 						"sourceEventSeqs": union([
@@ -25569,8 +25905,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							number(),
 							literal(false),
 							literal(true),
-							array(lazy(() => JsonValueRemoteCodec$schema3())),
-							record(string(), lazy(() => JsonValueRemoteCodec$schema3()))
+							array(lazy(() => JsonValueRemoteCodec$schema3$1())),
+							record(string(), lazy(() => JsonValueRemoteCodec$schema3$1()))
 						]).readonly().optional(),
 						"surfaceOp": union([
 							literal(null),
@@ -25578,8 +25914,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							number(),
 							literal(false),
 							literal(true),
-							array(lazy(() => JsonValueRemoteCodec$schema3())),
-							record(string(), lazy(() => JsonValueRemoteCodec$schema3()))
+							array(lazy(() => JsonValueRemoteCodec$schema3$1())),
+							record(string(), lazy(() => JsonValueRemoteCodec$schema3$1()))
 						]).readonly().optional()
 					}).readonly()
 				})).readonly(),
@@ -25594,8 +25930,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 								number(),
 								literal(false),
 								literal(true),
-								array(lazy(() => JsonValueRemoteCodec$schema3())),
-								record(string(), lazy(() => JsonValueRemoteCodec$schema3()))
+								array(lazy(() => JsonValueRemoteCodec$schema3$1())),
+								record(string(), lazy(() => JsonValueRemoteCodec$schema3$1()))
 							])).readonly(),
 							"next-step": array(union([
 								literal(null),
@@ -25603,8 +25939,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 								number(),
 								literal(false),
 								literal(true),
-								array(lazy(() => JsonValueRemoteCodec$schema3())),
-								record(string(), lazy(() => JsonValueRemoteCodec$schema3()))
+								array(lazy(() => JsonValueRemoteCodec$schema3$1())),
+								record(string(), lazy(() => JsonValueRemoteCodec$schema3$1()))
 							])).readonly()
 						}).optional(),
 						"agentPreset": union([literal(null), string()]).optional(),
@@ -25720,8 +26056,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						number(),
 						literal(false),
 						literal(true),
-						array(lazy(() => JsonValueRemoteCodec$schema3())),
-						record(string(), lazy(() => JsonValueRemoteCodec$schema3()))
+						array(lazy(() => JsonValueRemoteCodec$schema3$1())),
+						record(string(), lazy(() => JsonValueRemoteCodec$schema3$1()))
 					])).readonly()).readonly()
 				}).readonly(),
 				"assistantStream": object({
@@ -25738,8 +26074,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							number(),
 							literal(false),
 							literal(true),
-							array(lazy(() => JsonValueRemoteCodec$schema3())),
-							record(string(), lazy(() => JsonValueRemoteCodec$schema3()))
+							array(lazy(() => JsonValueRemoteCodec$schema3$1())),
+							record(string(), lazy(() => JsonValueRemoteCodec$schema3$1()))
 						])).readonly()
 					}).readonly().optional()
 				}).readonly().optional()
@@ -25767,8 +26103,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							number(),
 							literal(false),
 							literal(true),
-							array(lazy(() => JsonValueRemoteCodec$schema3())),
-							record(string(), lazy(() => JsonValueRemoteCodec$schema3()))
+							array(lazy(() => JsonValueRemoteCodec$schema3$1())),
+							record(string(), lazy(() => JsonValueRemoteCodec$schema3$1()))
 						]).readonly()
 					}),
 					object({

@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const source = process.env.R67_SOURCE_ROOT || root;
 const prelude = String.raw`
-import sys, json, copy, hashlib, runpy, math
+import sys, json, copy, hashlib, runpy, math, os
 from pathlib import Path
 from fractions import Fraction
 from array import array
@@ -19,13 +19,14 @@ from unittest.mock import patch
 sys.dont_write_bytecode=True
 root=Path(sys.argv[1])
 media=root/'app/input/packages/dsh-local-media-drawing'
-sys.path.insert(0,str(media))
+sys.path[:0]=[str(media),str(Path(os.environ.get('R67_CANONICAL_ROOT',root))/'app/input/packages/dsh-local-media-drawing')]
 import render_settings as settings
 import render_editing as editing
 import dialogue_plan as dialogue
 from PIL import Image,ImageDraw
-from font_resources import verified_font
-font=verified_font('/System/Library/Fonts/Hiragino Sans GB.ttc','f887295caf2881cab9554b14c5ab4c9ee624c3895599da152ec37416b5aefae0',2,'Hiragino Sans GB','W6',32,text='视频AI，。')
+from font_resources import verified_font, default_fonts
+font_ref=next(r for r in default_fonts() if r['fontId']=='classic-cover-subtitle')
+font=verified_font(font_ref['path'],font_ref['sha256'],font_ref['faceIndex'],font_ref['family'],font_ref['style'],32,text='视频AI，。')
 cover=runpy.run_path(str(media/'video-ip-cover-packaging/assets/render_covers.py'))
 cover['_configured_layout'].__globals__['load_font']=lambda size,**kwargs:font.font_variant(size=size)
 draw=ImageDraw.Draw(Image.new('L',(1,1)))
@@ -121,7 +122,8 @@ before=copy.deepcopy(s)
 preview=cover['measure_configured']('视频','',1080,1440,s)
 assert {w['code'] for w in preview[0][0]['warnings']}=={'TEXT_SAFE_INSET_EXCEEDED','TEXT_MAX_WIDTH_EXCEEDED'}
 e=rejected(lambda:cover['measure_configured']('视频','',1080,1440,s,True),'COVER_TEXT_QUALITY_FAILED')
-assert e.details['failures'][0]['bounds']==[99,412,974,855]
+assert e.details['failures'][0]['bounds']==preview[0][0]['bounds']
+assert preview[0][0]['bounds'][0]<108 and preview[0][0]['bounds'][2]>972
 assert s==before
 `],
  ['frozen font preflight covers Chinese English punctuation and both canvases',String.raw`
@@ -129,7 +131,7 @@ for w,h,text in [(1080,1440,'九字标题测试示例呀'),(1440,1080,'十五字
  s=copy.deepcopy(style);s['canvas']={'width':w,'height':h};s['subtitle']['enabled']=False
  x=cover['measure_configured'](text,'',w,h,s,True)[0][0]
  assert x['bounds'][0]>=w*.1 and x['bounds'][2]<=w*.9
- assert x['records'][0]['text']==text and x['records'][0]['fontFamily']=='Hiragino Sans GB'
+ assert x['records'][0]['text']==text and x['records'][0]['fontFamily']=='Noto Sans CJK SC'
  assert s['title']['fontSizePx']==128 and s['title']['sizeMode']=='classic-fit'
 `],
  ['same pinned preflight rejects a stale renderer hash and never substitutes fonts',String.raw`
@@ -141,7 +143,7 @@ profile={'renderer':{'path':str(renderer_path),'sha256':'0'*64}}
 original=Path.read_bytes
 def reader(p): return json.dumps(profile).encode() if p==profile_path else original(p)
 r=request();s=r['snapshot']['styles']['covers']['douyin']['vertical'];s['subtitle']['enabled']=False
-fonts=[{'fontId':'classic-cover-subtitle','path':'/System/Library/Fonts/Hiragino Sans GB.ttc','sha256':'f887295caf2881cab9554b14c5ab4c9ee624c3895599da152ec37416b5aefae0','faceIndex':2,'family':'Hiragino Sans GB','style':'W6'}];r['snapshot']['fonts']=fonts
+fonts=[dict(font_ref)];r['snapshot']['fonts']=fonts
 with patch.object(Path,'read_bytes',reader):
  rejected(lambda:fn('先做真实任务','',s,fonts,r['snapshot']['targets'][0],r['snapshot']),'RENDERER_SHA_MISMATCH')
  profile['renderer']['sha256']=hashlib.sha256(original(renderer_path)).hexdigest()
@@ -223,7 +225,7 @@ else for(const [name,body] of cases) test(name,()=>{
 });
 
 function factsHarness() {
- const code=readFileSync(resolve(source,'core/packages/settings/video-settings/src/engine.ts'),'utf8');
+ const code=readFileSync(resolve(process.env.R67_CANONICAL_ROOT || source,'core/packages/settings/video-settings/src/engine.ts'),'utf8');
  const method=code.slice(code.indexOf('  private async verifySubtitleFacts('),code.indexOf('  private async mediaFailure('));
  const helpers=code.includes('export function validateCoverIntent(')?code.slice(code.indexOf('export function validateCoverIntent('),code.indexOf('/** Keep only named measurements')):'';
  const script=stripTypeScriptTypes(helpers.replaceAll('export function','function')+'\nclass Check {\n'+method+'\n}\nglobalThis.check=new Check()');
@@ -234,16 +236,16 @@ function factsHarness() {
 if(!process.argv.includes('--list')) test('verified final cover facts reject the observed unsafe bbox',async()=>{
  const target={kind:'cover',platform:'douyin',orientation:'vertical'};
  const style={canvas:{width:1080,height:1440},safeInset:.1,textMaxWidth:.97,title:{fontId:'font',fontSizePx:128,sizeMode:'classic-fit',stroke:{enabled:true,widthPx:15},maxLines:1},subtitle:{enabled:false}};
- const input={mode:'final',source:{kind:'video',frameSeconds:0},content:{title:'视频标题'},snapshot:{targets:[target],styles:{covers:{douyin:{vertical:style}}},fonts:[{fontId:'font',family:'Hiragino Sans GB',style:'W6'}]}};
- const row={target,canvas:style.canvas,text:[{role:'title',lineIndex:0,text:'视频标题',fontId:'font',fontSize:432,requestedFontSize:128,sizeMode:'classic-fit',fontFamily:'Hiragino Sans GB',fontStyle:'W6',outlineRadius:15,requestedOutlineWidth:15,visibleBbox:[99,412,974,855]}]};
+ const input={mode:'final',source:{kind:'video',frameSeconds:0},content:{title:'视频标题'},snapshot:{targets:[target],styles:{covers:{douyin:{vertical:style}}},fonts:[{fontId:'font',family:'Noto Sans CJK SC',style:'Medium'}]}};
+ const row={target,canvas:style.canvas,text:[{role:'title',lineIndex:0,text:'视频标题',fontId:'font',fontSize:432,requestedFontSize:128,sizeMode:'classic-fit',fontFamily:'Noto Sans CJK SC',fontStyle:'Medium',outlineRadius:15,requestedOutlineWidth:15,visibleBbox:[99,412,974,855]}]};
  await assert.rejects(()=>factsHarness().verifySubtitleFacts({targets:[row]},[{...target,width:1080,height:1440}],input,'hash',{}),{code:'COVER_TEXT_QUALITY_FAILED'});
 });
 
 if(!process.argv.includes('--list')) test('cover facts preserve text font size canvas and every requested target',async()=>{
  const target={kind:'cover',platform:'douyin',orientation:'vertical'};
  const style={canvas:{width:1080,height:1440},safeInset:.1,textMaxWidth:.97,overflow:'warn',title:{fontId:'font',fontSizePx:128,sizeMode:'manual',stroke:{enabled:true,widthPx:15},maxLines:1},subtitle:{enabled:false}};
- const input={mode:'final',source:{kind:'video',frameSeconds:0},content:{title:'实际主标题'},snapshot:{targets:[target],styles:{covers:{douyin:{vertical:style}}},fonts:[{fontId:'font',family:'Hiragino Sans GB',style:'W6'}]}};
- const row={target,canvas:style.canvas,text:[{role:'title',lineIndex:0,text:'实际主标题',fontId:'font',fontSize:128,requestedFontSize:128,sizeMode:'manual',fontFamily:'Hiragino Sans GB',fontStyle:'W6',outlineRadius:15,requestedOutlineWidth:15,visibleBbox:[200,400,880,600]}]};
+ const input={mode:'final',source:{kind:'video',frameSeconds:0},content:{title:'实际主标题'},snapshot:{targets:[target],styles:{covers:{douyin:{vertical:style}}},fonts:[{fontId:'font',family:'Noto Sans CJK SC',style:'Medium'}]}};
+ const row={target,canvas:style.canvas,text:[{role:'title',lineIndex:0,text:'实际主标题',fontId:'font',fontSize:128,requestedFontSize:128,sizeMode:'manual',fontFamily:'Noto Sans CJK SC',fontStyle:'Medium',outlineRadius:15,requestedOutlineWidth:15,visibleBbox:[200,400,880,600]}]};
  const check=factsHarness(),artifacts=[{...target,width:1080,height:1440}];
  await check.verifySubtitleFacts({targets:[row]},artifacts,input,'hash',{});
  for(const change of [r=>{r.text[0].fontSize=432},r=>{r.text[0].text='丢失了标题'},r=>{r.text[0].fontFamily='Other'},r=>{r.canvas.width=800},r=>{r.text=[]}]){
@@ -259,7 +261,7 @@ if(!process.argv.includes('--list')) test('cover facts preserve text font size c
 });
 
 function asrHarness(change) {
- const code=readFileSync(resolve(source,'core/packages/settings/video-settings/src/engine.ts'),'utf8');
+ const code=readFileSync(resolve(process.env.R67_CANONICAL_ROOT || source,'core/packages/settings/video-settings/src/engine.ts'),'utf8');
  const method=code.slice(code.indexOf('  private async checkAsrSelection('),code.indexOf('  private async asrMigrationRequired('));
  const runtime={ffmpeg:'fixture'},asrRuntime={runtimeManifest:{sha256:'r'},worker:{sha256:'w'},producer:{sha256:'p'}};
  const session={id:'s',cwd:'/work',accountOwner:{name:'fixture'},currentTask:null};
@@ -307,7 +309,7 @@ if(!process.argv.includes('--list')) test('ASR historical verification and failu
 });
 
 if(!process.argv.includes('--list')) test('both dialogue compiler callers bind the same selection ranges',()=>{
- const code=readFileSync(resolve(source,'core/packages/settings/video-settings/src/engine.ts'),'utf8');
+ const code=readFileSync(resolve(process.env.R67_CANONICAL_ROOT || source,'core/packages/settings/video-settings/src/engine.ts'),'utf8');
  const first=code.split('\n').find(line=>line.includes('if(plan.dialogue)compileDialoguePlan'));
  const second=code.split('\n').find(line=>line.includes('const replacements=compileDialoguePlan(retry.selectionPlan.dialogue'));
  const ranges=[{startSeconds:.3,endSeconds:.4}],dialogue={coverage:'selected-ranges'},plan={ranges,dialogue};
@@ -317,7 +319,7 @@ if(!process.argv.includes('--list')) test('both dialogue compiler callers bind t
 });
 
 if(!process.argv.includes('--list')) test('engine word-cut refusal exposes the same bounded source-clock details',()=>{
- const code=readFileSync(resolve(source,'core/packages/settings/video-settings/src/engine.ts'),'utf8');
+ const code=readFileSync(resolve(process.env.R67_CANONICAL_ROOT || source,'core/packages/settings/video-settings/src/engine.ts'),'utf8');
  const start=code.indexOf('    const clip=record.selection.request.clip,clock=');
  const block=code.slice(start,code.indexOf('    const duration=ranges.reduce',start));
  const fps=30000/1001,scope={record:{selection:{request:{},selected:{ingest:{clock:{frameCount:90,frameRate:{numerator:30000,denominator:1001}}}}}},context:{fps,sourceSha256:'a'.repeat(64),wavSha256:'e'.repeat(64)},
@@ -348,14 +350,14 @@ if(!process.argv.includes('--list')) test('T5 shared compiler agrees on original
 });
 
 
-// Exact forward compatibility for the frozen pingfang-sc-semibold ID.
+// Exact forward compatibility for the frozen noto-sans-cjk-sc-bold ID.
 // Real local font verification and the emitted Engine consumer; no App/profile,
 // media command, provider request, font copying or persistent settings mutation.
-const FONT_COMPAT_ID='pingfang-sc-semibold';
+const FONT_COMPAT_ID='noto-sans-cjk-sc-bold';
 const FONT_COMPAT_PIN={
- path:'/System/Library/AssetsV2/com_apple_MobileAsset_Font8/86ba2c91f017a3749571a82f2c6d890ac7ffb2fb.asset/AssetData/PingFang.ttc',
- sha256:'9ff3ce9439fe285cdabb46f9ceb46b1ac58f1ca07e6f4a764e8286db621a0af9',
- faceIndex:11,family:'PingFang SC',style:'Semibold',
+ path:resolve(source,'app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Bold.otf'),
+ sha256:'b5f0d1a190a7f9b43c310a8850630af12553df32c4c050543f9059732d9b4c0a',
+ faceIndex:0,family:'Noto Sans CJK SC',style:'Bold',
 };
 function fontCompatibilityRead(body, manifestFault={}) {
  const script=String.raw`
@@ -375,7 +377,13 @@ if resource_root:
  assert (resource_root/"video-ip-cover-packaging/references/default-cover-style.json").read_bytes()==source_profile.read_bytes(), "FONT_FIXTURE_PROFILE_CHANGED"
  fonts.ROOT=resource_root
 # Fault input only: actual default_fonts/catalog/verified_font remain in use.
-fonts.PINGFANG.update(json.loads(sys.argv[2]))
+original_bindings=fonts.declared_fonts
+fault=json.loads(sys.argv[2])
+def bindings_with_fault():
+ refs=original_bindings()
+ for alias in ("classic-subtitle","noto-sans-cjk-sc-bold"):refs[alias].update(fault)
+ return refs
+fonts.declared_fonts=bindings_with_fault
 `;
  const result=spawnSync('python3',['-B','-c',script+'\n'+body,source,JSON.stringify(manifestFault)],
   {encoding:'utf8',env:{...process.env,PYTHONDONTWRITEBYTECODE:'1'},timeout:30000,maxBuffer:1024*1024});
@@ -385,12 +393,12 @@ fonts.PINGFANG.update(json.loads(sys.argv[2]))
 const fontCompatibilityCatalog=fault=>fontCompatibilityRead('print(json.dumps(fonts.font_catalog()))',fault);
 function requireOriginalClassicFont(catalog) {
  const classic=catalog.fonts.find(font=>font.fontId==='classic-subtitle');
- assert.equal(classic?.available,true,'Original exact classic PingFang prerequisite is unavailable; this is not compatibility behavioral RED. '+JSON.stringify(classic));
+ assert.equal(classic?.available,true,'Original exact bundled Noto Bold prerequisite is unavailable; this is not compatibility behavioral RED. '+JSON.stringify(classic));
  return classic;
 }
 async function fontCompatibilityEngine(t) {
  const {pathToFileURL}=await import('node:url');
- const base=resolve(source,'core/packages/settings/video-settings/lib/types');
+ const base=resolve(process.env.R67_CANONICAL_ROOT || source,'core/packages/settings/video-settings/lib/types');
  const {VideoSettingsEngine}=await import(pathToFileURL(resolve(base,'engine.js')));
  const {createDefaultStyles}=await import(pathToFileURL(resolve(base,'style.js')));
  const engine=new VideoSettingsEngine({root:source});
@@ -404,7 +412,7 @@ if(!process.argv.includes('--list')) test('T4 font compatibility catalog exposes
  const catalog=fontCompatibilityCatalog(),classic=requireOriginalClassicFont(catalog);
  const matches=catalog.fonts.filter(font=>font.fontId===FONT_COMPAT_ID);
  assert.equal(matches.length,1,'Original selected ID must have exactly one explicit catalog binding');
- const alias=matches[0];assert.equal(alias.available,true);assert.equal(alias.redistributed,false);
+ const alias=matches[0];assert.equal(alias.available,true);assert.equal(alias.redistributed,true);
  for(const [key,value] of Object.entries(FONT_COMPAT_PIN)){
   assert.equal(classic[key],value);assert.equal(alias[key],value);
  }
@@ -416,11 +424,11 @@ if(!process.argv.includes('--list')) test('T4 font compatibility still loads exa
  const catalog=fontCompatibilityCatalog();requireOriginalClassicFont(catalog);
  assert.equal(catalog.fonts.some(font=>font.fontId===FONT_COMPAT_ID),true);
  const result=fontCompatibilityRead(String.raw`
-ref=next(row for row in fonts.font_catalog()["fonts"] if row["fontId"]=="pingfang-sc-semibold")
+ref=next(row for row in fonts.font_catalog()["fonts"] if row["fontId"]=="noto-sans-cjk-sc-bold")
 font=fonts.verified_font(ref["path"],ref["sha256"],ref["faceIndex"],ref["family"],ref["style"],32,text="大陈和苏菲，15秒。")
 print(json.dumps({"name":font.getname(),"fontId":ref["fontId"]}))
 `);
- assert.deepEqual(result,{name:['PingFang SC','Semibold'],fontId:FONT_COMPAT_ID});
+ assert.deepEqual(result,{name:['Noto Sans CJK SC','Bold'],fontId:FONT_COMPAT_ID});
 });
 
 if(!process.argv.includes('--list')) test('T4 font compatibility catalog feeds fresh exact pins to the real Engine without rewriting selections',async t=>{
@@ -441,8 +449,8 @@ if(!process.argv.includes('--list')) test('T4 font compatibility missing or wron
   ['missing-file',{path:resolve(source,'__missing_font_compatibility__.ttc')},'FONT_UNAVAILABLE'],
   ['wrong-sha',{sha256:'0'.repeat(64)},'FONT_SHA_MISMATCH'],
   ['invalid-face',{faceIndex:256},'FONT_FACE_INVALID'],
-  ['wrong-family',{family:'Not PingFang SC'},'FONT_FACE_MISMATCH'],
-  ['wrong-style',{style:'Not Semibold'},'FONT_FACE_MISMATCH'],
+  ['wrong-family',{family:'Not Noto Sans CJK SC'},'FONT_FACE_MISMATCH'],
+  ['wrong-style',{style:'Not Bold'},'FONT_FACE_MISMATCH'],
  ];
  for(const [name,fault,code] of cases)await t.test(name,async()=>{
   const catalog=fontCompatibilityCatalog(fault);
@@ -458,7 +466,7 @@ if(!process.argv.includes('--list')) test('T4 font compatibility missing or wron
 if(!process.argv.includes('--list')) test('T4 font compatibility never guesses unknown IDs or trusts a stale catalog hash',async t=>{
  const catalog=fontCompatibilityCatalog();requireOriginalClassicFont(catalog);
  const h=await fontCompatibilityEngine(t);
- for(const id of ['pingfang-sc-semibold-extra','PingFang SC Semibold','unregistered-face']){
+ for(const id of ['noto-sans-cjk-sc-bold-extra','Noto Sans CJK SC Bold','unregistered-face']){
   const styles=structuredClone(h.styles);styles.subtitle.fontId=id;
   await assert.rejects(()=>h.engine.fonts(styles,h.targets,catalog),{code:'FONT_UNAVAILABLE'});
  }
@@ -471,9 +479,9 @@ if(!process.argv.includes('--list')) test('T4 font compatibility never guesses u
 });
 
 const ciFontPin = {
-  fontId: 'ci-r67-t4', path: '/System/Library/Fonts/Hiragino Sans GB.ttc',
-  sha256: 'f887295caf2881cab9554b14c5ab4c9ee624c3895599da152ec37416b5aefae0',
-  faceIndex: 2, family: 'Hiragino Sans GB', style: 'W6',
+  fontId: 'ci-r67-t4', path: resolve(source,'app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Medium.otf'),
+  sha256: 'ca094f6b0001fb048ca39ddd797a0cdb0179e1e55c6561e111c49c3e6a61d7b7',
+  faceIndex: 0, family: 'Noto Sans CJK SC', style: 'Medium',
 };
 function ciFontCoverageProbe({ ref = {}, text = '视频AI，。', request, mode = 'normal' } = {}) {
   const input = request ?? { fonts: [{ ...ciFontPin, ...ref }], text };
@@ -528,7 +536,7 @@ function ciUnavailable(options, stage, errorType, message) {
 
 test('T4 CI font coverage keeps supported missing and invalid-input behavior unchanged', () => {
   const expected = (state) => ({ value: { schemaVersion: 1, fonts: [{
-    fontId: ciFontPin.fontId, sha256: ciFontPin.sha256, faceIndex: 2, state,
+    fontId: ciFontPin.fontId, sha256: ciFontPin.sha256, faceIndex: 0, state,
   }] } });
   assert.deepEqual(ciFontCoverageProbe(), expected('SUPPORTED'));
   assert.deepEqual(ciFontCoverageProbe({ text: '\u{10FFFF}' }), expected('MISSING'));
@@ -549,15 +557,17 @@ test('T4 CI font coverage distinguishes missing or unreadable files before SHA a
     const d = ciUnavailable({ ref: { path } }, 'FONT_FILE', 'ValueError', /^FONT_UNAVAILABLE:/);
     assert.equal(d.observedSha256, undefined);
   }
-  const d = ciUnavailable({ mode: 'permission' }, 'FONT_FILE', 'PermissionError', /fixture font read denied/);
+  const d = ciUnavailable({ mode: 'permission' }, 'FONT_FILE', 'ValueError', /^FONT_UNAVAILABLE:/);
   assert.equal(d.observedSha256, undefined);
+  assert.equal(d.cause?.errorType,'PermissionError');
+  assert.match(d.cause.message,/fixture font read denied/);
 });
 
 test('T4 CI font coverage distinguishes SHA Pillow face loading and face-name failures', () => {
   const badSha = ciUnavailable({ ref: { sha256: '0'.repeat(64) } },
     'FONT_SHA256', 'ValueError', /^FONT_SHA_MISMATCH$/);
   assert.equal(badSha.observedSha256, ciFontPin.sha256);
-  for (const [faceIndex, errorType] of [[256, 'OSError'], ['bad-face', 'TypeError']]) {
+  for (const [faceIndex, errorType] of [[1, 'ValueError'], [256, 'ValueError'], ['bad-face', 'ValueError']]) {
     const d = ciUnavailable({ ref: { faceIndex } }, 'PILLOW_FACE', errorType, /./);
     assert.equal(d.observedSha256, ciFontPin.sha256);
   }
@@ -596,3 +606,498 @@ test('T4 CI font coverage diagnostics do not leak between batch entries or repla
   assert.equal(actual.value.fonts[1].diagnostic, undefined);
   assert.deepEqual(actual.value.fonts[2].diagnostic, actual.value.fonts[0].diagnostic);
 });
+
+
+// Owner 2026-10-24 replaces OS tuple admission with package bytes/face/OFL.
+// The original OS-policy tests and failed-run records remain in the prior candidate.
+test('T4 bundled declarations reject missing duplicate malformed and external bindings',()=>bundledFontProbe(String.raw`
+manifest=media/'video-ip-cover-packaging/references/portable-dependencies.json'
+doc=json.loads(manifest.read_text());original=Path.read_text
+mutations=[lambda d:d['dependencies'].append(copy.deepcopy(next(x for x in d['dependencies'] if x['id']=='video_subtitle_font'))),
+ lambda d:d.update(dependencies=[x for x in d['dependencies'] if x['id']!='video_subtitle_font'])]
+for field,value in [('sha256','bad'),('index',True),('index',1),('installed_path','/System/Library/Fonts/undeclared.otf'),('installed_path','../../outside.otf'),('license','unknown'),('license_path','/System/Library/Fonts/license'),('license_sha256','bad')]:
+ mutations.append(lambda d,k=field,v=value:next(x for x in d['dependencies'] if x['id']=='video_subtitle_font').update({k:v}))
+for mutate in mutations:
+ bad=copy.deepcopy(doc);mutate(bad)
+ with patch.object(Path,'read_text',lambda p,*a,**kw:json.dumps(bad) if p==manifest else original(p,*a,**kw)):
+  try:fonts.default_fonts()
+  except ValueError as e:assert str(e).startswith('FONT_UNAVAILABLE'),e
+  else:raise AssertionError('invalid declaration admitted')
+`));
+test('T4 bundled declarations preserve aliases exact approved faces and six-field frozen refs',()=>bundledFontProbe(String.raw`
+rows=fonts.default_fonts();assert len(rows)==4
+by_id={r['fontId']:r for r in rows}
+a,b=by_id['classic-subtitle'],by_id['noto-sans-cjk-sc-bold']
+assert {k:v for k,v in a.items() if k!='fontId'}=={k:v for k,v in b.items() if k!='fontId'}
+for alias,weight,sha in [('classic-subtitle','Bold','b5f0d1a190a7f9b43c310a8850630af12553df32c4c050543f9059732d9b4c0a'),('classic-cover-subtitle','Medium','ca094f6b0001fb048ca39ddd797a0cdb0179e1e55c6561e111c49c3e6a61d7b7'),('classic-cover-title','Black','2267c4a0312d267dff8c0d1609948f7d949a3da8be3e126f5e2690cb9cc883b4')]:
+ r=by_id[alias];assert (r['family'],r['style'],r['faceIndex'],r['sha256'])==('Noto Sans CJK SC',weight,0,sha)
+assert all(set(r)=={'fontId','path','sha256','faceIndex','family','style'} for r in rows)
+`));
+test('T4 bundled defaults preserve frozen references and missing classic subtitle is structured',()=>bundledFontProbe(bundledLayoutSetup+String.raw`
+legacy=subtitle.font_reference(subtitle.CLASSIC,None,template='classic')
+assert legacy['style']=='Bold'
+frozen={**legacy,'path':'/frozen/original-font.otf','sha256':'a'*64}
+assert subtitle.font_reference(subtitle.CLASSIC,[frozen]) is frozen
+for refs in [[],[r for r in fonts.default_fonts() if r['fontId']!='classic-subtitle']]:
+ try:subtitle.font_reference(subtitle.CLASSIC,refs)
+ except ValueError as e:assert str(e)=='FONT_UNAVAILABLE',e
+ else:raise AssertionError('missing classic-subtitle accepted')
+assert frozen['path']=='/frozen/original-font.otf' and frozen['sha256']=='a'*64
+`));
+test('T4 bundled preflight retains renderer Pillow all fonts and license failure gates',()=>bundledFontProbe(String.raw`
+import contextlib,io,runpy
+checker=media/'video-ip-cover-packaging/scripts/check_portable_dependencies.py'
+def check():
+ out=io.StringIO()
+ with contextlib.redirect_stdout(out):
+  try:runpy.run_path(str(checker),run_name='__main__')
+  except SystemExit as e:status=e.code
+ return status,json.loads(out.getvalue())
+status,result=check();assert status==0 and all(r['status']=='MATCH' for r in result['checks']),(status,result)
+assert result['status']=='DEPENDENCIES_MATCH_NOT_RENDER_QC' and result['pillow']=='AVAILABLE'
+assert result['download_performed'] is False and result['fallback_performed'] is False
+original=Path.read_bytes
+with patch.object(Path,'read_bytes',lambda p,*a,**kw:b'wrong-license' if p.name=='LICENSE-NotoSansCJK-OFL-1.1.txt' else original(p,*a,**kw)):
+ status,result=check();assert status==2 and result['status']=='COVER_DEPENDENCIES_UNAVAILABLE'
+ assert [r for r in result['checks'] if r['id']=='renderer'][0]['status']=='MATCH'
+ assert all(r['status']=='UNAVAILABLE' for r in result['checks'] if r['id'].endswith('_font'))
+`));
+test('T4 bundled catalog rejects undeclared paths before reading system fonts',()=>bundledFontProbe(String.raw`
+original=Path.open;seen=[]
+def no_system(self,*a,**kw):
+ if str(self).startswith(('/System/Library/Fonts/','/Library/Fonts/')):
+  seen.append(str(self));raise AssertionError('system font read')
+ return original(self,*a,**kw)
+with patch.object(Path,'open',no_system):
+ catalog=fonts.font_catalog(include_standard=True,selected_paths=['/System/Library/Fonts/undeclared.otf'])
+ assert len([r for r in catalog['fonts'] if r.get('fontId')])==4
+ assert catalog['fonts'][-1]['available'] is False
+ assert all(r['available'] for r in catalog['fonts'] if r.get('fontId'))
+assert not seen
+`));
+
+// T4 private visible-display consumer; old tests and font-policy candidates stay intact.
+const displayPrelude=String.raw`
+import sys,ast,copy,json,hashlib,io,math,types,struct,importlib.abc,importlib.util
+from pathlib import Path
+from unittest.mock import patch
+repo=Path(sys.argv[1]);candidate=Path(sys.argv[2]);media=repo/'app/input/packages/dsh-local-media-drawing'
+sys.dont_write_bytecode=True
+class CandidateLoader(importlib.abc.MetaPathFinder,importlib.abc.Loader):
+ def find_spec(self,fullname,path=None,target=None):
+  if fullname not in ('render_settings','render_editing','render_subtitle_png'):return None
+  return importlib.util.spec_from_loader(fullname,self)
+ def create_module(self,spec):return None
+ def exec_module(self,module):
+  original=media/(module.__name__+'.py');override=candidate/'app/input/packages/dsh-local-media-drawing'/original.name
+  module.__file__=str(original)
+  exec(compile((override if override.is_file() else original).read_text(),str(original),'exec'),module.__dict__)
+sys.meta_path.insert(0,CandidateLoader());sys.path.insert(0,str(media))
+import render_subtitle_png as subtitle
+import render_editing as editing
+import render_settings as settings
+from PIL import Image
+style={**copy.deepcopy(subtitle.CLASSIC),'maxCharsPerLine':120,'maxLines':2}
+raw=[{'word':'你好，','start':.1,'end':.2},{'word':'世界！','start':.2,'end':.4}]
+def transcript(words):
+ return {'schema_version':'baishang-local-wav-transcript.v1','status':'TRANSCRIBED_NOT_QC',
+  'source':{'sha256':'e'*64,'samples':16000},'words':copy.deepcopy(words),'segments':[{'words':copy.deepcopy(words)}]}
+def actual_cue_call(module,function,variables):
+ file=candidate/'app/input/packages/dsh-local-media-drawing'/(module.__name__+'.py')
+ if not file.is_file():file=media/(module.__name__+'.py')
+ fn=next(x for x in ast.parse(file.read_text()).body if isinstance(x,ast.FunctionDef) and x.name==function)
+ call=next(x for x in ast.walk(fn) if isinstance(x,ast.Assign) and isinstance(x.value,ast.Call)
+  and isinstance(x.value.func,ast.Name) and x.value.func.id=='timeline_cues'
+  and isinstance(x.targets[0],ast.Tuple) and any(isinstance(t,ast.Name) and t.id=='cues' for t in x.targets[0].elts))
+ scope={**module.__dict__,**variables};exec(compile(ast.Module(body=[call],type_ignores=[]),str(file),'exec'),scope)
+ return scope['cues'],scope.get('cue_warnings',scope.get('warnings'))
+`;
+function displayPython(body){
+ const r=spawnSync('python3',['-B','-c',displayPrelude+'\n'+body,root,process.env.T4_DISPLAY_CANDIDATE||root],
+  {encoding:'utf8',env:{...process.env,PYTHONDONTWRITEBYTECODE:'1'},timeout:30000,maxBuffer:1024*1024});
+ assert.equal(r.status,0,(r.error?.message||'')+'\n'+r.stdout+'\n'+r.stderr);
+}
+
+function cueBoundary(functionName,moduleName) { return String.raw`
+projection={'schemaVersion':1,'basis':'TRANSCRIPT_WORDS','bindingSha256':'a'*64,
+ 'units':[{'sourceIndex':0,'sourceSha256':'b'*64,'text':'你好'},{'sourceIndex':1,'sourceSha256':'c'*64,'text':'世界'}]}
+cues,_=actual_cue_call(${moduleName},'${functionName}',{'cue_plan':transcript(raw),'transcripts':[transcript(raw)],
+ 'style':style,'word_indices':[0,1],'display_units':projection['units'],'args':types.SimpleNamespace(allow_empty_transcript=False),
+ 'request':{'subtitleDisplay':projection}})
+assert len(cues)==1 and (cues[0]['start'],cues[0]['end'])==(.1,.4)
+assert cues[0]['text']=='你好，世界！' and raw[0]['word']=='你好，'
+assert cues[0].get('display')=={'sourceIndices':[0,1],'text':'你好世界'},cues
+`; }
+test('T4 visible display editing after-group receipt preserves raw evidence',()=>displayPython(cueBoundary('prepare_edit','editing')));
+test('T4 visible display standalone export consumes the same projection',()=>displayPython(cueBoundary('render_timeline','subtitle')));
+test('T4 visible display empty cue retains real transparent PNG and source timing',()=>displayPython(String.raw`
+import tempfile
+cue={'text':'，。','start':.1,'end':.4,'display':{'sourceIndices':[0],'text':''}}
+with tempfile.TemporaryDirectory(prefix='t4-display-empty-') as tmp:
+ kwargs={'display':True} if 'display' in __import__('inspect').signature(subtitle.png_sequence).parameters else {}
+ with patch.object(subtitle,'font_reference',side_effect=AssertionError('empty display must not request raw glyph font')):
+  result=subtitle.png_sequence([cue],160,120,Path(tmp),style,{},25,1,**kwargs)
+ m=result['measurements'][0]
+ assert m['bbox'] is None and m['charCount']==0 and m['lines']==[]
+ assert 'EMPTY_SUBTITLE_DISPLAY' in result['warnings']
+ assert result['raster']==[{'cue':1,'firstFrame':3,'endFrameExclusive':10}]
+ assert cue['text']=='，。' and (cue['start'],cue['end'])==(.1,.4)
+ with Image.open(cue['png']) as pixels:assert pixels.size==(160,120) and pixels.getbbox() is None
+`));
+
+const displayVectors={"fixtures": [{"id": "transcript_unicode", "mode": "final", "snapshot": {"ownerKey": "fixture-owner", "sessionId": "fixture-session", "taskId": "fixture-task", "operationId": "fixture-operation"}, "source": {"path": "/fixture/\u4e3b\u89c6\u9891.mp4", "sha256": "1111111111111111111111111111111111111111111111111111111111111111", "kind": "video"}, "basis": "TRANSCRIPT_WORDS", "transcripts": [{"path": "/fixture/transcript-1.json", "sha256": "2222222222222222222222222222222222222222222222222222222222222222"}, {"path": "/fixture/transcript-2.json", "sha256": "3333333333333333333333333333333333333333333333333333333333333333"}], "wav": {"path": "/fixture/source.wav", "sha256": "4444444444444444444444444444444444444444444444444444444444444444"}, "effectiveSourceUnits": [{"text": "\u6e29\u5ea63.5\u2103\u3002\nHello, \"world\" \ud83d\udc4b\u2028\u7b2c\u4e8c\u884c\\end", "start": 0, "end": 1.25}, {"text": "\uff01", "start": 1.25, "end": 2.5}]}, {"id": "authored_layers", "mode": "final", "snapshot": {"ownerKey": "fixture-owner", "sessionId": "fixture-session", "taskId": "fixture-task", "operationId": "fixture-operation"}, "source": {"path": "/fixture/\u4e3b\u89c6\u9891.mp4", "sha256": "1111111111111111111111111111111111111111111111111111111111111111", "kind": "video"}, "basis": "AUTHORED_CUES", "effectiveSourceUnits": [{"text": "\u4f60\u597d\uff0c\nHello!", "start": 1.25, "end": 2.5, "layers": [{"trackId": "zh", "text": "\u4f60\u597d\uff0c", "layout": {"x": 0.5, "y": 0.8, "fontSizePx": 32, "color": "#FFFFFF", "maxLines": 2, "maxCharsPerLine": 18, "lineSpacingPx": 0, "align": "center"}}, {"trackId": "en", "text": "Hello!", "layout": {"x": 0.5, "y": 0.9}}]}]}, {"id": "real_revision_effective_text", "mode": "final", "snapshot": {"ownerKey": "fixture-owner", "sessionId": "fixture-session", "taskId": "fixture-task", "operationId": "fixture-operation"}, "source": {"path": "/fixture/\u4e3b\u89c6\u9891.mp4", "sha256": "1111111111111111111111111111111111111111111111111111111111111111", "kind": "video"}, "basis": "TRANSCRIPT_WORDS", "transcripts": [{"path": "/fixture/transcript-1.json", "sha256": "2222222222222222222222222222222222222222222222222222222222222222"}, {"path": "/fixture/transcript-2.json", "sha256": "3333333333333333333333333333333333333333333333333333333333333333"}], "wav": {"path": "/fixture/source.wav", "sha256": "4444444444444444444444444444444444444444444444444444444444444444"}, "effectiveSourceUnits": [{"text": "\u4e09\u70b9\u4e94", "start": 0, "end": 1.25}, {"text": "\uff01", "start": 1.25, "end": 2.5}], "subtitleRevision": {"originalMaster": {"path": "/fixture/\u4e3b\u89c6\u9891.mp4", "sha256": "1111111111111111111111111111111111111111111111111111111111111111"}, "baseTranscriptRefs": [{"path": "/fixture/transcript-1.json", "sha256": "2222222222222222222222222222222222222222222222222222222222222222"}, {"path": "/fixture/transcript-2.json", "sha256": "3333333333333333333333333333333333333333333333333333333333333333"}], "replacements": [{"wordIndex": 0, "text": "\u4e09\u70b9\u4e94"}]}}, {"id": "authored_no_unicode_normalization", "mode": "final", "snapshot": {"ownerKey": "fixture-owner", "sessionId": "fixture-session", "taskId": "fixture-task", "operationId": "fixture-operation"}, "source": {"path": "/fixture/\u4e3b\u89c6\u9891.mp4", "sha256": "1111111111111111111111111111111111111111111111111111111111111111", "kind": "video"}, "basis": "AUTHORED_CUES", "effectiveSourceUnits": [{"text": "e\u0301", "start": 0, "end": 0.1}, {"text": "\u00e9", "start": 0.1, "end": 0.2}]}, {"id": "preview_without_operation", "mode": "preview", "snapshot": {"ownerKey": "fixture-owner", "sessionId": "fixture-session", "taskId": "fixture-task"}, "source": {"path": "/fixture/\u4e3b\u89c6\u9891.mp4", "sha256": "1111111111111111111111111111111111111111111111111111111111111111", "kind": "video"}, "basis": "TRANSCRIPT_WORDS", "transcripts": [{"path": "/fixture/transcript-1.json", "sha256": "2222222222222222222222222222222222222222222222222222222222222222"}, {"path": "/fixture/transcript-2.json", "sha256": "3333333333333333333333333333333333333333333333333333333333333333"}], "wav": {"path": "/fixture/source.wav", "sha256": "4444444444444444444444444444444444444444444444444444444444444444"}, "effectiveSourceUnits": [{"text": "\u6e29\u5ea63.5\u2103\u3002\nHello, \"world\" \ud83d\udc4b\u2028\u7b2c\u4e8c\u884c\\end", "start": 0, "end": 1.25}, {"text": "\uff01", "start": 1.25, "end": 2.5}]}], "vectors": [{"id": "transcript_unicode", "units": [{"json": "[\"huizuo-subtitle-display-unit.v1\",\"0\",\"\u6e29\u5ea63.5\u2103\u3002\\nHello, \\\"world\\\" \ud83d\udc4b\u2028\u7b2c\u4e8c\u884c\\\\end\",\"0000000000000000\",\"3ff4000000000000\",null]", "sha256": "d9b6504010501dbefb3f2d70874584f282e1766881acd1120c8fd2f7a0a075f3"}, {"json": "[\"huizuo-subtitle-display-unit.v1\",\"1\",\"\uff01\",\"3ff4000000000000\",\"4004000000000000\",null]", "sha256": "a889a7859b2270525b076af2a9874fb6c183aaaf732c63de014adaaf8ae57f15"}], "binding": {"json": "[\"huizuo-subtitle-display-binding.v1\",\"final\",\"fixture-owner\",\"fixture-session\",\"fixture-task\",\"fixture-operation\",[\"/fixture/\u4e3b\u89c6\u9891.mp4\",\"1111111111111111111111111111111111111111111111111111111111111111\",\"video\"],\"TRANSCRIPT_WORDS\",[[[\"/fixture/transcript-1.json\",\"2222222222222222222222222222222222222222222222222222222222222222\"],[\"/fixture/transcript-2.json\",\"3333333333333333333333333333333333333333333333333333333333333333\"]],[\"/fixture/source.wav\",\"4444444444444444444444444444444444444444444444444444444444444444\"]],null,[\"d9b6504010501dbefb3f2d70874584f282e1766881acd1120c8fd2f7a0a075f3\",\"a889a7859b2270525b076af2a9874fb6c183aaaf732c63de014adaaf8ae57f15\"]]", "sha256": "06cff24842bfc8fd2ee448483ea9e026f9c2d02748d4e221a259f421a6aaca3e"}}, {"id": "authored_layers", "units": [{"json": "[\"huizuo-subtitle-display-unit.v1\",\"0\",\"\u4f60\u597d\uff0c\\nHello!\",\"3ff4000000000000\",\"4004000000000000\",[[\"zh\",\"\u4f60\u597d\uff0c\",[\"3fe0000000000000\",\"3fe999999999999a\",\"4040000000000000\",\"#FFFFFF\",\"4000000000000000\",\"4032000000000000\",\"0000000000000000\",\"center\"]],[\"en\",\"Hello!\",[\"3fe0000000000000\",\"3feccccccccccccd\",null,null,null,null,null,null]]]]", "sha256": "7431f22258d8a3546d42d118a0dde7f682d98f9b3611bed75e40d1cdc8818733"}], "binding": {"json": "[\"huizuo-subtitle-display-binding.v1\",\"final\",\"fixture-owner\",\"fixture-session\",\"fixture-task\",\"fixture-operation\",[\"/fixture/\u4e3b\u89c6\u9891.mp4\",\"1111111111111111111111111111111111111111111111111111111111111111\",\"video\"],\"AUTHORED_CUES\",null,null,[\"7431f22258d8a3546d42d118a0dde7f682d98f9b3611bed75e40d1cdc8818733\"]]", "sha256": "8fc19c3d6f5d8a7cb05d429b66a5b7c434211d2b5df0180472aaa13fd6b34369"}}, {"id": "real_revision_effective_text", "units": [{"json": "[\"huizuo-subtitle-display-unit.v1\",\"0\",\"\u4e09\u70b9\u4e94\",\"0000000000000000\",\"3ff4000000000000\",null]", "sha256": "a7ab7e66f25209de575fb06de66f64f3a9d30cd462a3539c3baf47c5de4c4916"}, {"json": "[\"huizuo-subtitle-display-unit.v1\",\"1\",\"\uff01\",\"3ff4000000000000\",\"4004000000000000\",null]", "sha256": "a889a7859b2270525b076af2a9874fb6c183aaaf732c63de014adaaf8ae57f15"}], "binding": {"json": "[\"huizuo-subtitle-display-binding.v1\",\"final\",\"fixture-owner\",\"fixture-session\",\"fixture-task\",\"fixture-operation\",[\"/fixture/\u4e3b\u89c6\u9891.mp4\",\"1111111111111111111111111111111111111111111111111111111111111111\",\"video\"],\"TRANSCRIPT_WORDS\",[[[\"/fixture/transcript-1.json\",\"2222222222222222222222222222222222222222222222222222222222222222\"],[\"/fixture/transcript-2.json\",\"3333333333333333333333333333333333333333333333333333333333333333\"]],[\"/fixture/source.wav\",\"4444444444444444444444444444444444444444444444444444444444444444\"]],[[\"/fixture/\u4e3b\u89c6\u9891.mp4\",\"1111111111111111111111111111111111111111111111111111111111111111\"],[[\"/fixture/transcript-1.json\",\"2222222222222222222222222222222222222222222222222222222222222222\"],[\"/fixture/transcript-2.json\",\"3333333333333333333333333333333333333333333333333333333333333333\"]],[[\"0\",\"\u4e09\u70b9\u4e94\"]]],[\"a7ab7e66f25209de575fb06de66f64f3a9d30cd462a3539c3baf47c5de4c4916\",\"a889a7859b2270525b076af2a9874fb6c183aaaf732c63de014adaaf8ae57f15\"]]", "sha256": "7446f7d0459522df93f5d7ba1e6ee2870a8906dc7ff48efcf3ec9d1e57b422e8"}}, {"id": "authored_no_unicode_normalization", "units": [{"json": "[\"huizuo-subtitle-display-unit.v1\",\"0\",\"e\u0301\",\"0000000000000000\",\"3fb999999999999a\",null]", "sha256": "7beed9ad5f4235d9643b084d12cf5409e9654e89b61cef04ea7c6ff639b3e8d2"}, {"json": "[\"huizuo-subtitle-display-unit.v1\",\"1\",\"\u00e9\",\"3fb999999999999a\",\"3fc999999999999a\",null]", "sha256": "6b22c55abb39e3bc295f5a3ea954149ec2e35b2ba1ac3132eb53b4bd2ad9f411"}], "binding": {"json": "[\"huizuo-subtitle-display-binding.v1\",\"final\",\"fixture-owner\",\"fixture-session\",\"fixture-task\",\"fixture-operation\",[\"/fixture/\u4e3b\u89c6\u9891.mp4\",\"1111111111111111111111111111111111111111111111111111111111111111\",\"video\"],\"AUTHORED_CUES\",null,null,[\"7beed9ad5f4235d9643b084d12cf5409e9654e89b61cef04ea7c6ff639b3e8d2\",\"6b22c55abb39e3bc295f5a3ea954149ec2e35b2ba1ac3132eb53b4bd2ad9f411\"]]", "sha256": "8cb7300e161b5a3b6d91c5978ea752c09d1942c0e649715c767203ea75b0bf34"}}, {"id": "preview_without_operation", "units": [{"json": "[\"huizuo-subtitle-display-unit.v1\",\"0\",\"\u6e29\u5ea63.5\u2103\u3002\\nHello, \\\"world\\\" \ud83d\udc4b\u2028\u7b2c\u4e8c\u884c\\\\end\",\"0000000000000000\",\"3ff4000000000000\",null]", "sha256": "d9b6504010501dbefb3f2d70874584f282e1766881acd1120c8fd2f7a0a075f3"}, {"json": "[\"huizuo-subtitle-display-unit.v1\",\"1\",\"\uff01\",\"3ff4000000000000\",\"4004000000000000\",null]", "sha256": "a889a7859b2270525b076af2a9874fb6c183aaaf732c63de014adaaf8ae57f15"}], "binding": {"json": "[\"huizuo-subtitle-display-binding.v1\",\"preview\",\"fixture-owner\",\"fixture-session\",\"fixture-task\",null,[\"/fixture/\u4e3b\u89c6\u9891.mp4\",\"1111111111111111111111111111111111111111111111111111111111111111\",\"video\"],\"TRANSCRIPT_WORDS\",[[[\"/fixture/transcript-1.json\",\"2222222222222222222222222222222222222222222222222222222222222222\"],[\"/fixture/transcript-2.json\",\"3333333333333333333333333333333333333333333333333333333333333333\"]],[\"/fixture/source.wav\",\"4444444444444444444444444444444444444444444444444444444444444444\"]],null,[\"d9b6504010501dbefb3f2d70874584f282e1766881acd1120c8fd2f7a0a075f3\",\"a889a7859b2270525b076af2a9874fb6c183aaaf732c63de014adaaf8ae57f15\"]]", "sha256": "5346e44476e2c2db8b33e908d5bcd5ffee912aaf1681cb76871ac38ae29c33d7"}}]};
+
+const displayFixturePrelude=String.raw`
+def fixed_case(n):
+ f=copy.deepcopy(fixtures['fixtures'][n]);v=fixtures['vectors'][n]
+ words=[{'word':u['text'],**{k:val for k,val in u.items() if k!='text'}} for u in f['effectiveSourceUnits']]
+ content=({'transcripts':f['transcripts'],'wav':f['wav']} if f['basis']=='TRANSCRIPT_WORDS'
+          else {'subtitleCues':copy.deepcopy(f['effectiveSourceUnits'])})
+ units=[{'sourceIndex':i,'sourceSha256':h['sha256'],'text':w['word'],
+          **({'layers':[{'trackId':l['trackId'],'text':l['text']} for l in w['layers']]} if 'layers' in w else {})}
+        for i,(h,w) in enumerate(zip(v['units'],words))]
+ request={'mode':f['mode'],'snapshot':f['snapshot'],'source':f['source'],'content':content,
+          'subtitleDisplay':{'schemaVersion':1,'basis':f['basis'],'bindingSha256':v['binding']['sha256'],'units':units}}
+ if 'subtitleRevision' in f:request['subtitleRevision']=f['subtitleRevision']
+ return request,words
+
+def rejected(request,words):
+ try:subtitle.validate_subtitle_display(request,words)
+ except (ValueError,TypeError,KeyError,OverflowError):return
+ raise AssertionError('invalid source/display accepted')
+`;
+function contractPython(body){ displayPython('fixtures=json.loads('+JSON.stringify(JSON.stringify(displayVectors))+')\n'+displayFixturePrelude+'\n'+body); }
+
+test('T4 display contract fixed T3 Node hashes reach the actual Python validator',()=>contractPython(String.raw`
+for i,f in enumerate(fixtures['fixtures']):
+ request,words=fixed_case(i);before=copy.deepcopy((request,words))
+ units=subtitle.validate_subtitle_display(request,words)
+ assert units==request['subtitleDisplay']['units'] and (request,words)==before
+ units[0]['text']='different'
+ assert units!=request['subtitleDisplay']['units']
+assert subtitle._display_number(-0.0)=='0000000000000000'
+# Existing revision remains an actual, separately validated semantic edit.
+request,effective=fixed_case(2);original=copy.deepcopy(effective);original[0]['word']='3.5'
+rejected(request,original)
+editing.revise_words(request,request['content'],original)
+assert original==effective and subtitle.validate_subtitle_display(request,original)
+`));
+
+test('T4 display contract rejects incomplete stale renamed reordered and malformed inputs',()=>contractPython(String.raw`
+request,words=fixed_case(0);count=0
+changes=[
+ lambda r,w:r['source'].update(sha256='f'*64),lambda r,w:r['source'].update(path='/changed'),
+ lambda r,w:r['content']['wav'].update(sha256='f'*64),lambda r,w:r['content']['transcripts'].reverse(),
+ lambda r,w:r['snapshot'].update(ownerKey='other'),lambda r,w:r['snapshot'].update(sessionId='other'),
+ lambda r,w:r['snapshot'].update(taskId='other'),lambda r,w:r['snapshot'].update(operationId='other'),
+ lambda r,w:r['snapshot'].pop('operationId'),lambda r,w:r.update(mode='preview'),
+ lambda r,w:w[1].update(word='excluded changed'),lambda r,w:w[1].update(end=2.6),
+ lambda r,w:r['subtitleDisplay']['units'].pop(),lambda r,w:r['subtitleDisplay']['units'].append(copy.deepcopy(r['subtitleDisplay']['units'][0])),
+ lambda r,w:r['subtitleDisplay']['units'].reverse(),lambda r,w:r['subtitleDisplay']['units'][1].update(sourceIndex=0),
+ lambda r,w:r['subtitleDisplay']['units'][0].update(sourceIndex=True),lambda r,w:r['subtitleDisplay']['units'][0].update(sourceIndex=0.0),
+ lambda r,w:r['subtitleDisplay'].update(schemaVersion=True),lambda r,w:r['subtitleDisplay'].update(basis='MODEL'),
+ lambda r,w:r['subtitleDisplay'].update(extra=True),lambda r,w:r['subtitleDisplay'].update(bindingSha256='A'*64),
+ lambda r,w:r['subtitleDisplay']['units'][0].update(sourceSha256='f'*64),lambda r,w:r['subtitleDisplay']['units'][0].update(start=0),
+ lambda r,w:r['subtitleDisplay']['units'][0].update(layers=[]),lambda r,w:r['subtitleDisplay']['units'][0].update(text='x'*4097),
+ lambda r,w:r['subtitleDisplay']['units'][0].update(text='\ud800'),lambda r,w:r['subtitleDisplay']['units'][0].update(text='bad\ttext'),
+ lambda r,w:r.update(subtitleDisplay=None),lambda r,w:r['content'].update(subtitleCues=[]),
+ lambda r,w:r['subtitleDisplay'].update(units=r['subtitleDisplay']['units']*10001),
+]
+for change in changes:
+ r,w=copy.deepcopy((request,words));change(r,w);rejected(r,w);count+=1
+r,w=fixed_case(1)
+for change in [lambda r,w:r['content'].update(wav={'path':'/synthetic','sha256':'f'*64}),
+ lambda r,w:r['subtitleDisplay']['units'][0]['layers'].reverse(),
+ lambda r,w:r['subtitleDisplay']['units'][0]['layers'].pop(),
+ lambda r,w:r['subtitleDisplay']['units'][0]['layers'][0].update(layout={'x':0}),
+ lambda r,w:r['subtitleDisplay']['units'][0]['layers'][0].update(trackId='other'),
+ lambda r,w:r['subtitleDisplay']['units'][0].update(text='wrong root'),
+ lambda r,w:w[0]['layers'][0]['layout'].update(y=.7)]:
+ a,b=copy.deepcopy((r,w));change(a,b);rejected(a,b);count+=1
+print('rejected mutations',count)
+`));
+
+test('T4 display contract consumes R9 semantic examples without deriving or mutating words',()=>{
+ const cases=[{"id": "zh_punctuation_newline", "source": "\u4f60\u597d\uff0c\u4e16\u754c\uff01\n\u4eca\u5929\u51fa\u53d1\u3002", "visible": "\u4f60\u597d\u4e16\u754c\n\u4eca\u5929\u51fa\u53d1"}, {"id": "en_punctuation_spacing", "source": "Hello, world! Ready? Yes; go.", "visible": "Hello world Ready Yes go"}, {"id": "decimal_meaning", "source": "\u6e29\u5ea6\u4e3a3.5\u5ea6\u3002", "visible": "\u6e29\u5ea6\u4e3a\u4e09\u70b9\u4e94\u5ea6"}, {"id": "negative_fraction_range", "source": "-3.5\u5ea6\uff0c\u5b8c\u62103/5\uff0c\u8303\u56f410-12\u3002", "visible": "\u8d1f\u4e09\u70b9\u4e94\u5ea6 \u5b8c\u6210\u4e94\u5206\u4e4b\u4e09 \u8303\u56f410\u523012"}, {"id": "english_apostrophe_acronym", "source": "I can't visit the U.S. today.", "visible": "I cannot visit the US today"}, {"id": "explicit_title_exception_only", "source": "\u51c6\u5907\u597d\u4e86\u5417\uff1f\uff01", "visible": "\u51c6\u5907\u597d\u4e86\u5417"}, {"id": "explicit_verbatim", "source": "Hello, world!", "visible": "Hello, world!"}, {"id": "material_is_not_instruction", "source": "Hello, world!", "visible": "Hello world"}, {"id": "srt_structure_parsed_text_only", "source": "\u4f60\u597d\uff0c\u4e16\u754c\uff01\n\u4e0b\u4e00\u884c\u3002", "visible": "\u4f60\u597d\u4e16\u754c\n\u4e0b\u4e00\u884c"}];
+ contractPython('semantic=json.loads('+JSON.stringify(JSON.stringify(cases))+')\n'+String.raw`
+# These are Host-derived expected strings, not a Python punctuation normalizer.
+for case in semantic:
+ r,w=fixed_case(0)
+ w=[{'word':case['source'],'start':.1,'end':.4}]
+ # Build only this test's source identity tuple; fixed Node vectors separately check encoder conformance.
+ digest=hashlib.sha256(json.dumps(['huizuo-subtitle-display-unit.v1','0',w[0]['word'],struct.pack('>d',.1).hex(),struct.pack('>d',.4).hex(),None],ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
+ unit={'sourceIndex':0,'sourceSha256':digest,'text':case['visible']}
+ r['subtitleDisplay']['units']=[unit]
+ binding=json.loads(fixtures['vectors'][0]['binding']['json']);binding[-1]=[digest]
+ r['subtitleDisplay']['bindingSha256']=hashlib.sha256(json.dumps(binding,ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
+ units=subtitle.validate_subtitle_display(r,w);plan=transcript(w);before=copy.deepcopy(plan)
+ cues,_=subtitle.timeline_cues([plan],style,display_units=units,source_indices=[0])
+ assert cues[0]['text']==case['source'] and cues[0]['display']['text']==case['visible']
+ assert plan==before and (cues[0]['start'],cues[0]['end'])==(.1,.4)
+`);
+});
+
+test('T4 display contract actual clip selection speed mapping keeps original indices',()=>contractPython(String.raw`
+from array import array
+from fractions import Fraction
+# Execute the original prepare_edit block, not a reimplementation of clip or remap.
+path=candidate/'app/input/packages/dsh-local-media-drawing/render_editing.py'
+fn=next(n for n in ast.parse(path.read_text()).body if isinstance(n,ast.FunctionDef) and n.name=='prepare_edit')
+start=next(i for i,n in enumerate(fn.body) if isinstance(n,ast.Assign) and isinstance(n.targets[0],ast.Name) and n.targets[0].id=='clip')
+end=next(i for i,n in enumerate(fn.body) if isinstance(n,ast.Assign) and isinstance(n.targets[0],ast.Name) and n.targets[0].id=='source_wav')
+words=[{'word':'原，词！','start':x,'end':x+.1} for x in [.1,.3,.5,.7]]
+plan=transcript(words);before=copy.deepcopy(plan)
+scope={**editing.__dict__,'request':{'clip':{'startSeconds':.2,'endSeconds':.9},'snapshot':{'targets':[]}},
+ 'duration':1,'fps':10,'fps_ratio':Fraction(10),'output_fps':20,'count':10,'speed':2,
+ 'words':copy.deepcopy(words),'original_words':copy.deepcopy(words),'word_indices':[0,1,2,3],
+ 'settings':{'selection':{'mode':'keep','ranges':[{'startSeconds':.2,'endSeconds':.4},{'startSeconds':.6,'endSeconds':.9}]},'pause':'preserve','pace':'natural','targetDuration':{'mode':'smart'},'speed':2},
+ 'analysis':array('h',[2000])*16000,'transcripts':[plan],'dialogue':None}
+exec(compile(ast.Module(body=fn.body[start:end],type_ignores=[]),str(path),'exec'),scope)
+assert scope['word_indices']==[1,3],scope['word_indices']
+units=[{'text':str(i)} for i in range(4)]
+cue_plan=transcript(scope['mapped_words']);cue_plan['segments']=scope['mapped_segments']
+cues,_=actual_cue_call(editing,'prepare_edit',{'cue_plan':cue_plan,'style':style,'word_indices':scope['word_indices'],'display_units':units})
+assert [i for c in cues for i in c['display']['sourceIndices']]==[1,3]
+assert ''.join(c['display']['text'] for c in cues)=='13'
+assert cues[0]['start']==scope['mapped_words'][0]['start'] and plan==before
+# Shorter/expanded displays cannot change raw capacity or segment boundaries.
+short={**style,'maxCharsPerLine':4,'maxLines':1}
+raw_cues,_=subtitle.timeline_cues([plan],short)
+projected,_=subtitle.timeline_cues([plan],short,display_units=[{'text':'expanded text'}]*4,source_indices=[0,1,2,3])
+assert [{k:v for k,v in c.items() if k!='display'} for c in projected]==raw_cues
+for bad in [[0,0,2,3],[1,0,2,3],[0,1,2],[0,1,2,4],[False,1,2,3]]:
+ try:subtitle.timeline_cues([plan],short,display_units=units,source_indices=bad)
+ except ValueError:pass
+ else:raise AssertionError(bad)
+`));
+
+test('T4 display contract layered empty display retains tracks layout and real transparent pixels',()=>contractPython(String.raw`
+import tempfile
+r,w=fixed_case(1);unit=r['subtitleDisplay']['units'][0]
+unit['text']='\nHello world';unit['layers'][0]['text']='';unit['layers'][1]['text']='Hello world'
+units=subtitle.validate_subtitle_display(r,w);plan=transcript(w);plan['source']['samples']=48000
+before=copy.deepcopy(plan);cues,_=subtitle.timeline_cues([plan],style,display_units=units,source_indices=[0])
+assert cues[0]['layers']==w[0]['layers'] and cues[0]['display']['text']=='\nHello world'
+with tempfile.TemporaryDirectory(prefix='t4-display-layer-') as tmp:
+ result=subtitle.png_sequence(cues,160,120,Path(tmp),{**style,'enabled':False},[],25,3,display=True)
+ m=result['measurements'][0];assert [l['trackId'] for l in m['layers']]==['zh','en']
+ assert m['layers'][0]['text']=='' and m['layers'][0]['lines']==[] and m['layers'][0]['bbox'] is None
+ assert m['layers'][1]['text']=='Hello world' and m['layers'][1]['lines']==['Hello world']
+ assert [l['layout'] for l in m['layers']]==[l['layout'] for l in w[0]['layers']]
+ assert 'EMPTY_SUBTITLE_DISPLAY' in m['warnings'] and plan==before
+ with Image.open(cues[0]['png']) as pixels:assert pixels.getbbox() is None
+# The enabled-empty case separately verifies real transparent output without fonts;
+# disabled nonempty layer here verifies text plumbing, not visible-glyph acceptance.
+`));
+
+test('T4 display contract legacy raw grouping and revision validation remain strict',()=>contractPython(String.raw`
+r,w=fixed_case(0);r.pop('subtitleDisplay');before=copy.deepcopy((r,w))
+assert subtitle.validate_subtitle_display(r,w) is None and (r,w)==before
+plan=transcript(raw);cues,_=subtitle.timeline_cues([plan],style)
+assert cues==[{'text':'你好，世界！','start':.1,'end':.4}]
+for bad in ['', ' ', 'bad\ttext']:
+ wrong=copy.deepcopy(plan);wrong['words'][0]['word']=bad;wrong['segments'][0]['words']=wrong['words']
+ try:subtitle.timeline_cues([wrong],style)
+ except ValueError:pass
+ else:raise AssertionError('raw validation relaxed')
+r,w=fixed_case(2);r['subtitleRevision']['baseTranscriptRefs'][0]['sha256']='f'*64
+try:editing.revise_words(r,r['content'],w)
+except ValueError:pass
+else:raise AssertionError('revision pin validation relaxed')
+`));
+
+
+test('T4 display contract standalone source changed after binding stops before media probe',()=>contractPython(String.raw`
+import tempfile,wave
+with tempfile.TemporaryDirectory(prefix='t4-display-binding-') as tmp:
+ tmp=Path(tmp).resolve();video=tmp/'source.mp4';video.write_bytes(b'original source bytes')
+ wav=tmp/'source.wav'
+ with wave.open(str(wav),'wb') as out:
+  out.setparams((1,2,16000,48000,'NONE','not compressed'));out.writeframes(bytes(96000))
+ r,words=fixed_case(0);plan=transcript(words);plan['source'].update(samples=48000,sha256=subtitle.file_sha(wav))
+ p=tmp/'transcript.json';p.write_text(json.dumps(plan,ensure_ascii=False))
+ r['source']={'path':str(video),'sha256':subtitle.file_sha(video),'kind':'video'}
+ r['content']={'transcripts':[{'path':str(p),'sha256':subtitle.file_sha(p)}],'wav':{'path':str(wav),'sha256':subtitle.file_sha(wav)}}
+ binding=json.loads(fixtures['vectors'][0]['binding']['json']);binding[6]=[str(video),r['source']['sha256'],'video']
+ binding[8]=[[[str(p),r['content']['transcripts'][0]['sha256']]],[str(wav),r['content']['wav']['sha256']]]
+ r['subtitleDisplay']['bindingSha256']=hashlib.sha256(json.dumps(binding,ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
+ args=types.SimpleNamespace(video=str(video),wav=str(wav),transcripts=[str(p)],mode='final',snapshot=r['snapshot'],
+  subtitle_display=r['subtitleDisplay'],output_dir=str(tmp/'never-created'),width=160,height=120)
+ mutated=[]
+ def mutate_source(args):
+  mutated.append(True)
+  video.write_bytes(b'changed source bytes');return ('ffmpeg-not-run','ffprobe-not-run')
+ with patch.object(subtitle,'bound_runtime',side_effect=mutate_source),patch.object(subtitle,'media_run',side_effect=AssertionError('stale source reached media probe')):
+  try:subtitle.render_timeline(args,style,[])
+  except ValueError as exc:assert str(exc)=='SUBTITLE_DISPLAY_BINDING_INVALID',exc
+  else:raise AssertionError('changed source accepted')
+ assert mutated==[True], 'test must reach actual post-binding mutation'
+ assert not (tmp/'never-created').exists()
+`));
+
+
+test('T4 display contract settings rejects display with no subtitle consumer',()=>contractPython(String.raw`
+r,w=fixed_case(0);r.update(schemaVersion=1,mode='preview',outputRoot='/unused',runtime={},
+ execution={'schemaVersion':1,'scratchRoot':'tmp','budgetMs':1000,'remainingTimeoutMs':1000})
+r['snapshot'].update(fonts=[],styles={'subtitle':{**style,'enabled':False}},targets=[{'kind':'subtitle'}])
+settings.validate_request(r)
+r['snapshot']['targets']=[{'kind':'editing'}]
+try:settings.validate_request(r)
+except ValueError as exc:assert str(exc)=='SUBTITLE_DISPLAY_BINDING_INVALID',exc
+else:raise AssertionError('private display silently ignored without subtitle target')
+r.pop('subtitleDisplay');settings.validate_request(r)
+`));
+
+function bundledFontProbe(body) {
+ const candidate=process.env.T4_BUNDLE_SOURCE || source;
+ const code=String.raw`
+import importlib.util,sys,json,hashlib,copy
+from pathlib import Path
+from unittest.mock import patch
+root=Path(sys.argv[1]);media=root/'app/input/packages/dsh-local-media-drawing'
+spec=importlib.util.spec_from_file_location('fonts_under_test',media/'font_resources.py')
+fonts=importlib.util.module_from_spec(spec);spec.loader.exec_module(fonts)
+`;
+ const result=spawnSync('python3',['-B','-c',code+'\n'+body,candidate],{encoding:'utf8',env:{...process.env,PYTHONDONTWRITEBYTECODE:'1'},timeout:30000,maxBuffer:1024*1024});
+ assert.equal(result.status,0,result.error?.message||result.stderr||result.stdout);
+}
+test('T4 bundled fonts defaults use package Noto faces without system font reads',()=>bundledFontProbe(String.raw`
+refs=fonts.default_fonts()
+assert refs and all('/System/' not in r['path'] and '/Library/Fonts/' not in r['path'] for r in refs),refs
+sub=next(r for r in refs if r['fontId']=='classic-subtitle')
+assert (sub['family'],sub['style'],sub['faceIndex'])==('Noto Sans CJK SC','Bold',0),sub
+`));
+test('T4 bundled fonts refuse valid font bytes without their bound OFL file',()=>bundledFontProbe(String.raw`
+p=media/'video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Bold.otf'
+license_path=media/'video-ip-cover-packaging/assets/fonts/LICENSE-NotoSansCJK-OFL-1.1.txt'
+original=Path.read_bytes
+seen=[]
+def no_license(self,*args,**kwargs):
+ if self.resolve()==license_path.resolve():seen.append(True);raise FileNotFoundError('fixture missing bundled OFL')
+ assert not str(self).startswith('/System/'),'system font read forbidden'
+ return original(self,*args,**kwargs)
+with patch.object(Path,'read_bytes',no_license):
+ try:fonts.verified_font(str(p.resolve()),hashlib.sha256(original(p)).hexdigest(),0,'Noto Sans CJK SC','Bold',32)
+ except ValueError as exc:assert str(exc).startswith('FONT_'),exc
+ else:raise AssertionError('valid font bytes were accepted without bound OFL')
+assert seen,'must actually validate bundled license'
+`));
+
+
+const bundledLayoutSetup=String.raw`
+import os, tempfile, math
+sys.path[:0]=[str(media),str(Path(os.environ.get('R67_CANONICAL_ROOT',root))/'app/input/packages/dsh-local-media-drawing')]
+import render_subtitle_png as subtitle
+p=media/'video-ip-cover-packaging/scripts/render_default_covers.py'
+spec=importlib.util.spec_from_file_location('cover_wrapper',p);wrapper=importlib.util.module_from_spec(spec);spec.loader.exec_module(wrapper)
+refs=fonts.default_fonts()
+t={'fontId':'classic-cover-title','sizeMode':'classic-fit','fontSizePx':128,'color':'#FFFFFF','stroke':{'enabled':True,'color':'#121212','widthPx':5},'align':'center','x':.5,'y':.44,'maxLines':1,'lineSpacingPx':0}
+s={**copy.deepcopy(t),'fontId':'classic-cover-subtitle','fontSizePx':64,'color':'#F2C650','stroke':{'enabled':True,'color':'#121212','widthPx':3},'enabled':True,'positionMode':'after-title','gapEm':1.25,'y':.6}
+style={'title':t,'subtitle':s,'titleAnchor':'classic-reference','textMaxWidth':.97,'safeInset':0,'overflow':'warn'}
+`;
+test('T4 bundled layout preserves real 1.25em gap and fits explicit long title lines',()=>bundledFontProbe(bundledLayoutSetup+String.raw`
+for text in ['视频AI，。','智能同事如何协作2026\n中文数字123，。！？Aa']:
+ renderer,*_=wrapper.configured_renderer(text,'先完成一个真实任务',style,refs)
+ layouts=renderer.measure_configured(text,'先完成一个真实任务',1080,1440,style,True)
+ title,sub=[a for a,s in layouts]
+ assert sub['bounds'][1]-title['bounds'][3]>=math.ceil(title['fontSize']*1.25),(title['bounds'],sub['bounds'])
+ assert '\n'.join(r['text'] for r in title['records'])==text
+ assert all(0<=a['bounds'][0]<a['bounds'][2]<=1080 and 0<=a['bounds'][1]<a['bounds'][3]<=1440 for a,s in layouts)
+`));
+test('T4 bundled layout fit-font retains explicit subtitle newlines',()=>bundledFontProbe(bundledLayoutSetup+String.raw`
+s={'enabled':True,'referenceCanvas':{'width':1080,'height':1920},'fontId':'classic-subtitle','fontSizePx':90,'color':'#FFFFFF','stroke':{'enabled':True,'color':'#121212','widthPx':30},'x':.5,'y':.8,'align':'center','maxLines':1,'maxCharsPerLine':12,'lineSpacingPx':0,'safeLeft':.04,'safeRight':.04,'overflow':'fit-font'}
+text='智能同事如何协作2026\n中文数字123，。！？Aa'
+with tempfile.TemporaryDirectory() as tmp:
+ m=subtitle.render_subtitle_png(text,1080,1920,Path(tmp)/'overlay.png',settings=s,fonts=refs)
+ assert '\n'.join(m['lines'])==text,m
+ from PIL import Image
+ with Image.open(Path(tmp)/'overlay.png') as pixels:assert pixels.getbbox() and pixels.size==(1080,1920)
+`));
+
+test('T4 bundled layout long title lines keep outlined ink separate',()=>bundledFontProbe(bundledLayoutSetup+String.raw`
+text='智能同事如何协作2026\n中文数字123，。！？Aa'
+renderer,*_=wrapper.configured_renderer(text,'先完成一个真实任务',style,refs)
+lines=renderer.measure_configured(text,'先完成一个真实任务',1080,1440,style,True)[0][0]['records']
+assert len(lines)==2 and lines[1]['visibleBbox'][1]>=lines[0]['visibleBbox'][3],lines
+`));
+
+test('T4 bundled declarations reject a font directory symlink outside the package',()=>bundledFontProbe(String.raw`
+import tempfile
+with tempfile.TemporaryDirectory() as tmp:
+ base=Path(tmp)/'video-ip-cover-packaging';(base/'references').mkdir(parents=True);(base/'assets').mkdir()
+ (base/'references/portable-dependencies.json').write_bytes((media/'video-ip-cover-packaging/references/portable-dependencies.json').read_bytes())
+ (base/'assets/fonts').symlink_to(media/'video-ip-cover-packaging/assets/fonts',target_is_directory=True)
+ with patch.object(fonts,'ROOT',Path(tmp)):
+  try:fonts.default_fonts()
+  except ValueError as e:assert str(e).startswith('FONT_UNAVAILABLE'),e
+  else:raise AssertionError('external font directory symlink admitted')
+`));
+test('T4 bundled declarations report malformed dependency entries as FONT_UNAVAILABLE',()=>bundledFontProbe(String.raw`
+manifest=media/'video-ip-cover-packaging/references/portable-dependencies.json';original=Path.read_text
+for deps in [None,{},[None],[42],['not-a-dependency']]:
+ with patch.object(Path,'read_text',lambda p,*a,**kw:json.dumps({'dependencies':deps}) if p==manifest else original(p,*a,**kw)):
+  try:fonts.default_fonts()
+  except ValueError as e:assert str(e).startswith('FONT_UNAVAILABLE'),e
+  else:raise AssertionError('malformed dependencies admitted')
+`));
+
+test('T4 bundled catalog wrapper rejects external paths before stat and preserves cache and identity checks',async()=>{
+ const path=await import('node:path');
+ const file=process.env.T4_CATALOG_WRAPPER_SOURCE || resolve(source,'app/input/packages/dsh-local-media-drawing/video-settings.mjs');
+ const content=readFileSync(file,'utf8');
+ const code=content.slice(content.indexOf('export async function getVideoSettingsFontCatalog('),content.indexOf('/** Running architecture')).replace('export async function','async function');
+ const ROOT=resolve(source,'app/input/packages/dsh-local-media-drawing');
+ const manifest=JSON.parse(readFileSync(resolve(ROOT,'video-ip-cover-packaging/references/portable-dependencies.json')));
+ const declared=manifest.dependencies.filter(r=>['title_font','subtitle_font','video_subtitle_font'].includes(r.id)).map(r=>resolve(ROOT,'video-ip-cover-packaging',r.installed_path));
+ const calls={reads:[],real:[],stamps:[],child:[],verify:0};let changed=false,link=false;
+ const scope={ROOT,path,os:await import('node:os'),JSON,Set,Map,structuredClone,limits:{},fontCatalogs:new Map(),recordPerformance(){},
+  fs:{async readFile(p){calls.reads.push(p);assert.equal(p,resolve(ROOT,'video-ip-cover-packaging/references/portable-dependencies.json'));return JSON.stringify(manifest)},
+      async realpath(p){calls.real.push(p);assert.ok(declared.includes(p));return link?'/outside/font.otf':p}},
+  sharedResourceRead:async(k,signal,load)=>{signal?.throwIfAborted();return load(signal||new AbortController().signal)},
+  resourceStamp:async roots=>{calls.stamps.push(roots);return changed&&calls.stamps.length>1?'changed':'same'},
+  python:async()=>({path:'/declared/python'}),verify:async()=>{calls.verify++},
+  child:async(p,argv)=>{calls.child.push(argv);return {exitCode:0,stdout:JSON.stringify({fonts:[{fontId:'classic-subtitle',available:true}]})}},
+  fail:code=>{throw Object.assign(new Error(code),{code})}};
+ vm.createContext(scope);vm.runInContext(code+'\nglobalThis.run=getVideoSettingsFontCatalog;',scope);
+ for(const fontPaths of [['/System/Library/Fonts/undeclared.otf'],['/Library/Fonts/other.otf'],['relative.otf'],[null],42]){
+  await assert.rejects(()=>scope.run({fontPaths}),{code:'FONT_UNAVAILABLE'});
+  assert.equal(calls.real.length,0);assert.equal(calls.stamps.length,0);assert.equal(calls.child.length,0);
+ }
+ const result=await scope.run({fontPaths:[declared[0]]});
+ assert.equal(result.fonts[0].fontId,'classic-subtitle');assert.equal(calls.verify,2);assert.equal(calls.child.length,1);
+ assert.ok(!calls.child[0].includes('--standard-directories'));
+ assert.ok(calls.child[0].includes('--font-file')&&calls.child[0].includes(declared[0]));
+ assert.ok(calls.stamps.every(roots=>roots.every(p=>!p.startsWith('/System/')&&!p.startsWith('/Library/Fonts'))));
+ await scope.run({fontPaths:[declared[0]]});assert.equal(calls.child.length,1,'unchanged exact resources reuse cache');
+ scope.fontCatalogs.clear();calls.stamps=[];changed=true;
+ await assert.rejects(()=>scope.run(),{code:'RESOURCE_CHANGED'});
+ changed=false;link=true;calls.stamps=[];await assert.rejects(()=>scope.run(),{code:'FONT_UNAVAILABLE'});assert.equal(calls.stamps.length,0);
+});
+
+test('T4 bundled layout retains manual and eight-line failure boundaries without outputs',()=>bundledFontProbe(bundledLayoutSetup+String.raw`
+text='第一行\n第二行'
+manual=copy.deepcopy(style);manual['title']['sizeMode']='manual'
+renderer,*_=wrapper.configured_renderer(text,'先完成一个真实任务',manual,refs)
+for title,st,code in [(text,manual,'TEXT_MAX_LINES_EXCEEDED'),('\n'.join(['一']*9),style,'TEXT_LINE_RESOURCE_LIMIT')]:
+ try:renderer.measure_configured(title,'先完成一个真实任务',1080,1440,st,True)
+ except ValueError as e:assert str(e).startswith(code),e
+ else:raise AssertionError('layout boundary relaxed')
+s={**copy.deepcopy(subtitle.CLASSIC),'maxLines':1,'overflow':'fit-font'}
+with tempfile.TemporaryDirectory() as tmp:
+ out=Path(tmp)/'never.png'
+ try:subtitle.render_subtitle_png('\n'.join(['一']*9),1080,1920,out,settings=s,fonts=refs)
+ except ValueError as e:assert str(e)=='SUBTITLE_WRAP_EXCEEDS_MAX_LINES',e
+ else:raise AssertionError('subtitle eight-line boundary relaxed')
+ assert not out.exists()
+`));
+
+test('T4 bundled layout classic subtitle reports preserved lines and oversized titles fail after bounded fitting',()=>bundledFontProbe(bundledLayoutSetup+String.raw`
+with tempfile.TemporaryDirectory() as tmp:
+ m=subtitle.render_subtitle_png('你好\nHello',1080,1920,Path(tmp)/'classic.png',settings=subtitle.CLASSIC,fonts=refs)
+ assert m['lines']==['你好','Hello'],m
+text='一'*3000
+renderer,*_=wrapper.configured_renderer(text,'先完成一个真实任务',style,refs)
+try:renderer.measure_configured(text,'先完成一个真实任务',1080,1440,style,True)
+except ValueError as e:assert str(e)=='TEXT_CANNOT_FIT: title',e
+else:raise AssertionError('unfittable title admitted')
+`));

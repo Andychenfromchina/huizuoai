@@ -280,11 +280,11 @@ export class MembershipSessionDisplay {
         if (memberId !== undefined)
             this.firstVerifiedMemberId ??= memberId;
         let workspaceRebound = false;
-        // A login from a verified signed-out screen may replace the owner only after
+        // A login from a verified guest screen (signed out or error) may replace the owner only after
         // its exact Host operation has settled and the old workspace has been parked.
         // A refresh, unsolicited display, failed login or uncertain operation cannot.
         if (memberId !== undefined && memberId !== this.firstVerifiedMemberId && this.firstVerifiedMemberId !== null
-            && terminal?.state === 'succeeded' && pending?.fromSignedOut && pending.ref?.expectedMemberId === null
+            && terminal?.state === 'succeeded' && pending?.fromGuest && pending.ref?.expectedMemberId === null
             && (pending.ref.method === 'login' || pending.ref.method === 'loginPassword')) {
             let rebound = false;
             try {
@@ -496,7 +496,7 @@ export class MembershipSessionDisplay {
             return;
         }
         const epoch = this.epoch, id = ++this.operationId;
-        const pending = { id, state: 'pending', ref, fromSignedOut: view.display.status === 'signed_out' && view.display.identity === null };
+        const pending = { id, state: 'pending', ref, fromGuest: (view.display.status === 'signed_out' || view.display.status === 'error') && view.display.identity === null };
         this.operation = pending;
         this.readId++;
         this.source.update(s => { s.loginPending = this.isLoginPending(); s.cancelBusy = false; s.cancelStatus = null; s.busy = operation; s.error = null; s.logout = null; if (operation !== 'sms')

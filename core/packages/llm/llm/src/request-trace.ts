@@ -58,6 +58,9 @@ interface Collector {
   active: boolean
   trace: RequestTrace
   membershipPhases: RequestTraceMembershipPhase[]
+  canonicalImages?: CanonicalImage[] | undefined
+  images?: RequestImageObservation
+  imagesSealed?: boolean
   canonicalSystem: TextInput[]
   canonicalRuntime: TextInput[]
   canonicalTools: ToolSchema[]
@@ -110,6 +113,7 @@ export function attachRequestTrace(options: GenerateOptions, trace: RequestTrace
   if (current(options) !== undefined) throw new Error('request trace already attached')
   const collector: Collector = { active: true, trace, membershipPhases: [], canonicalSystem: systemText(options),
     canonicalRuntime: selectedText(options.messages, 'runtime'), canonicalTools: toolsSnapshot(options.tools), system: [], runtime: [] }
+  try { collector.canonicalImages = canonicalImages(options.messages) } catch { /* Optional image evidence remains unknown. */ }
   collectors.set(options, collector)
   return () => { collector.active = false }
 }
@@ -245,4 +249,191 @@ export function recordMembershipPhase(options: GenerateOptions, event: RequestTr
  */
 export function getRequestMembershipPhases(options: GenerateOptions): RequestTraceMembershipPhase[] {
   return collectors.get(options)?.membershipPhases.map(event => ({ ...event })) ?? []
+}
+
+/** Original tool-result image occurrence; attachment identity alone is insufficient. */
+export interface RequestImageOccurrence {
+  messageId: string
+  toolCallId: string
+  imageIndex: number
+  attachmentId: string
+}
+
+/** Unknown observations cannot authorize a later plan, including empty/legacy records. */
+export type RequestImageStage = { state: 'observed'; images: RequestImageOccurrence[] } | { state: 'unknown' }
+
+/** Local boundaries only. Neither an SDK context nor a serialized body proves remote receipt. */
+export interface RequestImageObservation {
+  provider: string
+  model: string
+  dispatch: RequestImageStage
+  consumption?: RequestImageStage
+  payloads: { kind: 'deepseek-messages' | 'pi-ai-context'; images: RequestImageStage }[]
+}
+
+interface CanonicalImage extends RequestImageOccurrence {
+  attachment: unknown
+}
+const imageToken = (value: unknown): value is string =>
+  typeof value === 'string' && /^[a-zA-Z0-9:_.-]{1,128}$/u.test(value)
+const unknownImages = (): RequestImageStage => ({ state: 'unknown' })
+
+// Keep only bounded native identities and immutable references in the attempt collector.
+function canonicalImages(messages: readonly RequestMessage[]): CanonicalImage[] | undefined {
+  const images: CanonicalImage[] = []
+  const ids = new Set<string>()
+  for (const message of messages) {
+    if (!message.content.some(block => block.type === 'image')) continue
+    if (message.role !== 'tool' || message.source.kind !== 'tool' || message.source.callId !== message.toolCallId
+      || !imageToken(message.id) || !imageToken(message.toolCallId) || ids.has(message.id)) return
+    ids.add(message.id)
+    let imageIndex = 0
+    for (const block of message.content) {
+      if (block.type !== 'image') continue
+      const index = imageIndex++
+      if (block.offloaded === true) continue
+      if (!/^sha256:[a-f0-9]{64}$/u.test(block.attachment.attachmentId) || images.length >= 64) return
+      images.push({ messageId: message.id, toolCallId: message.toolCallId, imageIndex: index,
+        attachmentId: block.attachment.attachmentId, attachment: structuredClone(block.attachment) })
+    }
+  }
+  return images
+}
+
+function observedImages(collector: Collector, messages: readonly RequestMessage[]): RequestImageStage {
+  if (collector.canonicalImages === undefined) return unknownImages()
+  const images: RequestImageOccurrence[] = []
+  const seen = new Set<string>()
+  const ids = new Set<string>()
+  for (const message of messages) {
+    if (!message.content.some(block => block.type === 'image' && block.offloaded !== true)) continue
+    if (message.role !== 'tool' || message.source.kind !== 'tool' || message.source.callId !== message.toolCallId
+      || message.isError === true || ids.has(message.id)) return unknownImages()
+    ids.add(message.id)
+    for (const block of message.content) {
+      if (block.type !== 'image' || block.offloaded === true) continue
+      const matches = collector.canonicalImages.filter(original =>
+        original.messageId === message.id && original.toolCallId === message.toolCallId
+        && deepEqualJson(original.attachment, block.attachment))
+      if (matches.length !== 1 || images.length >= 64) return unknownImages()
+      const original = matches[0]!
+      const key = original.messageId + ':' + original.imageIndex
+      if (seen.has(key)) return unknownImages()
+      seen.add(key)
+      const { messageId, toolCallId, imageIndex, attachmentId } = original
+      images.push({ messageId, toolCallId, imageIndex, attachmentId })
+    }
+  }
+  return { state: 'observed', images }
+}
+
+/** Observe actual post-projection dispatch or lazy adapter consumption without affecting the request.
+ * @param options - exact collector-bound request, never a copied request.
+ * @param boundary - boundary reached by its real owner.
+ */
+export function recordRequestImages(options: GenerateOptions, boundary: 'dispatch' | 'consumption'): void {
+  const collector = current(options)
+  if (collector === undefined || collector.imagesSealed) return
+  try {
+    if (options.signal?.aborted) return
+    if (boundary === 'dispatch') {
+      if (!imageToken(options.provider) || !imageToken(options.model)) return
+      if (collector.images !== undefined) {
+        collector.images.dispatch = unknownImages()
+        return
+      }
+      collector.images = { provider: options.provider, model: options.model,
+        dispatch: observedImages(collector, options.messages), payloads: [] }
+    } else if (collector.images !== undefined) {
+      collector.images.consumption = collector.images.consumption === undefined
+        && collector.images.provider === options.provider && collector.images.model === options.model
+        ? observedImages(collector, options.messages) : unknownImages()
+    }
+  } catch {
+    if (collector.images !== undefined) collector.images[boundary] = unknownImages()
+  }
+}
+
+// Transient comparison only: no serialized content, bytes, URLs or paths enter the observation.
+function payloadImageGroups(value: unknown, kind: 'deepseek-messages' | 'pi-ai-context'): Map<string, unknown[]> | undefined {
+  if (!object(value) || !Array.isArray(value.messages)) return
+  const groups = new Map<string, unknown[]>()
+  const add = (id: unknown, content: unknown): boolean => {
+    if (!imageToken(id) || groups.has(id) || !Array.isArray(content)) return false
+    groups.set(id, content.filter(block => object(block) && block.type === 'image'))
+    return true
+  }
+  for (const message of value.messages) {
+    if (!object(message)) return
+    if (kind === 'pi-ai-context' && message.role === 'toolResult') {
+      if (!add(message.toolCallId, message.content)) return
+    } else if (Array.isArray(message.content)) {
+      for (const block of message.content) {
+        if (!object(block)) return
+        if (kind === 'deepseek-messages' && block.type === 'tool_result') {
+          if (!add(block.tool_use_id, block.content)) return
+        } else if (block.type === 'image') return // Unattributed image: fail closed.
+      }
+    }
+  }
+  return groups
+}
+
+/** Capture serializer image output before extensions, then observe the final local payload.
+ * @param options - exact request consumed by the native adapter.
+ * @param kind - local boundary; pi-ai-context is not provider HTTP serialization.
+ * @param messages - exact history consumed by the serializer.
+ * @param serialized - serializer result before optional request extensions.
+ * @returns inert-after-detach observer; captured pixels never enter durable evidence.
+ */
+export function beginRequestImagePayload(
+  options: GenerateOptions, kind: 'deepseek-messages' | 'pi-ai-context',
+  messages: readonly RequestMessage[], serialized: unknown,
+): (payload: unknown) => void {
+  const collector = current(options)
+  if (collector === undefined || collector.imagesSealed || collector.images === undefined) return () => {}
+  const observation = collector.images
+  let selected: RequestImageStage = unknownImages()
+  let before: Map<string, unknown[]> | undefined
+  try {
+    if (!options.signal?.aborted && observation.consumption?.state === 'observed') {
+      selected = observedImages(collector, messages)
+      before = structuredClone(payloadImageGroups(serialized, kind))
+    }
+  } catch { /* Optional snapshot failure is unknown, never a request failure. */ }
+  let finished = false
+  return (payload) => {
+    if (finished || current(options) !== collector || collector.imagesSealed) return
+    finished = true
+    let images: RequestImageStage = unknownImages()
+    try {
+      if (options.signal?.aborted) return
+      const final = typeof payload === 'string' && payload.length <= 32 * 1024 * 1024 ? JSON.parse(payload) as unknown : payload
+      const after = payloadImageGroups(final, kind)
+      const original = before
+      const refs = selected.state === 'observed' ? selected.images : undefined
+      if (refs !== undefined && original !== undefined && after !== undefined && original.size === after.size
+        && [...original].every(([id, blocks]) => deepEqualJson(blocks, after.get(id))
+          && blocks.length === refs.filter(image => image.toolCallId === id).length)
+        && refs.every(image => original.has(image.toolCallId))) images = selected
+    } catch { /* Optional evidence failures leave the model request unchanged. */ }
+    if (observation.payloads.length >= 8) {
+      observation.dispatch = unknownImages()
+      observation.consumption = unknownImages()
+      observation.payloads = [{ kind, images: unknownImages() }]
+      collector.imagesSealed = true
+    } else observation.payloads.push({ kind, images })
+  }
+}
+
+/** Seal and detach a bounded observation for native settlement; late callbacks cannot supplement it.
+ * @param options - original attempt request (readable after trace cleanup).
+ * @returns local evidence, or undefined when no observed dispatch exists.
+ */
+export function getRequestImages(options: GenerateOptions): RequestImageObservation | undefined {
+  const collector = collectors.get(options)
+  if (collector === undefined) return
+  collector.imagesSealed = true
+  try { return collector.images === undefined ? undefined : structuredClone(collector.images) }
+  catch { return undefined }
 }

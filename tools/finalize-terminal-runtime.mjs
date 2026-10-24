@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 const root = new URL('../', import.meta.url);
 const sha = value => createHash('sha256').update(value).digest('hex');
 const source = readFileSync(new URL('provenance/terminal-retry-producer.json', root));
-if (sha(source) !== '7b73865e4344ef9d913d44a9a8f18ea51638b22c75d6c5f1f81880c5edfc7bbf') throw new Error('terminal retry producer drift');
+if (sha(source) !== '30c03cf6c8298e59edeb7f077c046be359370fe5c650aceaba03e2f77171795a') throw new Error('terminal retry producer drift');
 const producer = JSON.parse(source);
 const phase = process.argv[2];
 if (process.argv.length !== 3 || !['commands', 'host'].includes(phase)) throw new Error('expected commands or host phase');

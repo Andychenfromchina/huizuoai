@@ -16,11 +16,11 @@ REPLAY = "\n    if (event.type === 'request/recovery' && event.data.terminalRetr
 
 FILES = {
     "packages/core/session/lib/index.js": (
-        "6f333b1668281b2d407c9a41886d0979d9cf2d59064408cc8478c86aaad328bc",
-        "4cf4c1ae4fd4a5fff43a0310a608bd666392a8ac763fc999d9e5515465d5b824"),
+        "99b9f058589cfcb5fa50c2267d3654acb8049a599105b75dbe18632afc2696f2",
+        "aee04b93ed89f39fa95db0eaebdb728d376bba295d67bde45e253367f4ca7b15"),
     "packages/core/session/lib/types/surface.js": (
-        "4d6d818e0d78afbebdd0affb5aca3a3373d10f8bb31046397da9ba3daee395b4",
-        "0c053cb0edd64a9ee5494dd79d76f031f716204acc072acfea3a1c7b35b028ee"),
+        "297a71f75fbc0fa4f6577a93c9a393a39c9434616ab80c19ea81fb395fc8c491",
+        "f91e8263d1b168d8580ec5b7b94bdb8c5ba480cb775114787d44e90900d69845"),
 }
 
 def sha(data):

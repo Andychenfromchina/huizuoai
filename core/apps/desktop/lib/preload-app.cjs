@@ -18,6 +18,7 @@ const DESKTOP_IPC = {
 	browserRelease: "dsh-desktop:browser-release",
 	browserOpenRequested: "dsh-desktop:browser-open-requested",
 	extensionSetup: "dsh-desktop:extension-setup",
+	runtimeIdentity: "dsh-desktop:runtime-identity",
 	directoryPick: "dsh-desktop:directory-pick",
 	localeBootstrap: "dsh-desktop:locale-bootstrap",
 	localeChanged: "dsh-desktop:locale-changed",
@@ -727,6 +728,7 @@ function createProductApi() {
 		requireAccess: true,
 		browser: createDesktopBrowserBridge(),
 		extensionSetup: { install: () => electron.ipcRenderer.invoke(DESKTOP_IPC.extensionSetup) },
+		runtimeIdentity: { read: () => electron.ipcRenderer.invoke(DESKTOP_IPC.runtimeIdentity) },
 		keyboard: {
 			closeWindow: (revision) => electron.ipcRenderer.invoke(DESKTOP_IPC.shortcutsCloseWindow, revision),
 			subscribe: (listener) => {

@@ -1609,7 +1609,7 @@ window.__ModuleLoader__.load({
 				const memberId = display.status === "authenticated" ? display.identity?.memberId : void 0;
 				if (memberId !== void 0) this.firstVerifiedMemberId ??= memberId;
 				let workspaceRebound = false;
-				if (memberId !== void 0 && memberId !== this.firstVerifiedMemberId && this.firstVerifiedMemberId !== null && terminal?.state === "succeeded" && pending?.fromSignedOut && pending.ref?.expectedMemberId === null && (pending.ref.method === "login" || pending.ref.method === "loginPassword")) {
+				if (memberId !== void 0 && memberId !== this.firstVerifiedMemberId && this.firstVerifiedMemberId !== null && terminal?.state === "succeeded" && pending?.fromGuest && pending.ref?.expectedMemberId === null && (pending.ref.method === "login" || pending.ref.method === "loginPassword")) {
 					let rebound = false;
 					try {
 						rebound = this.rebindWorkspace?.(this.firstVerifiedMemberId, memberId) === true;
@@ -1815,7 +1815,7 @@ window.__ModuleLoader__.load({
 					id,
 					state: "pending",
 					ref,
-					fromSignedOut: view.display.status === "signed_out" && view.display.identity === null
+					fromGuest: (view.display.status === "signed_out" || view.display.status === "error") && view.display.identity === null
 				};
 				this.operation = pending;
 				this.readId++;

@@ -171,10 +171,20 @@ const VideoErrorDetailsWire=z.strictObject({
  alignedRanges:z.array(z.tuple([z.number().finite().min(0).max(Number.MAX_SAFE_INTEGER),z.number().finite().min(0).max(Number.MAX_SAFE_INTEGER)]).refine(r=>r[1]>r[0])).max(4).optional(),
  rangesTruncated:z.boolean().optional(),automaticSnap:z.literal('NOT_APPLIED').optional()
 });
-const SemanticSelectionPlanWire=z.strictObject({attemptId:z.string().min(1).max(64),transcriptSha256:generationHash,ranges:z.array(z.strictObject({startSeconds:z.number().finite().min(0),endSeconds:z.number().finite().positive()})).min(1).max(1000),reason:generationText(4096),dialogue:DialoguePlanWire.optional()});
-const SemanticSelectionContextWire=z.strictObject({operationId:z.string(),task:z.strictObject({sessionId:z.string(),taskId:z.string()}),attemptId:z.string(),goal:generationText(4096),transcriptSha256:generationHash,sourceSha256:generationHash,wavSha256:generationHash,durationSeconds:z.number().positive(),fps:z.number().positive(),speed:z.number().min(.25).max(4),targetDuration:z.lazy(()=>JsonValueRemoteCodec$schema2()),words:z.array(z.strictObject({wordIndex:z.number().int().min(0),text:z.string(),startSeconds:z.number().min(0),endSeconds:z.number().positive()})).max(1000),offset:z.number().int().min(0),nextOffset:z.number().int().min(0).nullable(),totalWords:z.number().int().min(1).max(20000),request:z.lazy(()=>JsonValueRemoteCodec$schema2()),semanticQC:z.literal('UNVERIFIED')});
+const SelectionCoverFrameWire=z.strictObject({operationId:generationText(512),attemptId:generationText(64),frameId:generationText(512)});
+const SelectionCoverWire=z.strictObject({title:generationText(10000).optional(),subtitle:z.string().max(10000).optional(),frame:SelectionCoverFrameWire.optional()});
+const SelectionCoverRequirementsWire=z.strictObject({title:z.boolean(),subtitle:z.boolean(),frame:z.boolean()});
+const PrepareSelectionFramesWire=z.strictObject({action:z.literal('prepareSelectionFrames'),ownerEpoch:generationText(512),task:originalTask,operationId:generationText(512),expectedAttemptId:generationText(64),
+ timestamps:z.array(z.number().finite().min(0)).min(1).max(6)}).refine(r=>r.timestamps.every((v,i)=>i===0||v>r.timestamps[i-1]));
+const SpeechSelectionPlanWire=z.strictObject({cover:SelectionCoverWire.optional(),attemptId:z.string().min(1).max(64),transcriptSha256:generationHash,ranges:z.array(z.strictObject({startSeconds:z.number().finite().min(0),endSeconds:z.number().finite().positive()})).min(1).max(1000),reason:generationText(4096),dialogue:DialoguePlanWire.optional()});
+const VisualSelectionPlanWire=SpeechSelectionPlanWire.omit({transcriptSha256:true,dialogue:true}).extend({basis:z.literal('VISUAL_FRAMES'),evidenceFrames:z.array(SelectionCoverFrameWire).min(1).max(6)});
+const SemanticSelectionPlanWire=z.union([SpeechSelectionPlanWire,VisualSelectionPlanWire]);
+const SpeechSelectionContextWire=z.strictObject({operationId:z.string(),task:z.strictObject({sessionId:z.string(),taskId:z.string()}),attemptId:z.string(),goal:generationText(4096),transcriptSha256:generationHash,sourceSha256:generationHash,wavSha256:generationHash,durationSeconds:z.number().positive(),fps:z.number().positive(),speed:z.number().min(.25).max(4),targetDuration:z.lazy(()=>JsonValueRemoteCodec$schema2()),words:z.array(z.strictObject({wordIndex:z.number().int().min(0),text:z.string(),startSeconds:z.number().min(0),endSeconds:z.number().positive()})).max(1000),offset:z.number().int().min(0),nextOffset:z.number().int().min(0).nullable(),totalWords:z.number().int().min(1).max(20000),request:z.lazy(()=>JsonValueRemoteCodec$schema2()),semanticQC:z.literal('UNVERIFIED'),coverRequirements:SelectionCoverRequirementsWire.optional()});
+const VisualSelectionContextWire=SpeechSelectionContextWire.pick({operationId:true,task:true,attemptId:true,goal:true,sourceSha256:true,durationSeconds:true,fps:true,speed:true,targetDuration:true,request:true,semanticQC:true,coverRequirements:true}).extend({
+ basis:z.literal('VISUAL_FRAMES'),coordinateSystem:z.literal('WORKING_SOURCE_SECONDS'),clockId:generationText(512),speechEvidence:z.enum(['UNKNOWN','TRANSCRIBED','NO_AUDIO_STREAM','EMPTY_TRANSCRIPTION_UNEXPLAINED'])});
+const SemanticSelectionContextWire=z.union([SpeechSelectionContextWire,VisualSelectionContextWire]);
 let _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema$value
-const _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema$value ??= z.union([TaskDefaultsReadRequestWire, TaskDefaultsSaveRequestWire, TaskDefaultsRevokeRequestWire, z.strictObject({action:z.literal('readIdentity'),traceId:z.string().regex(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/).optional()}),z.strictObject({action:z.literal('readGenerationConcurrency'),ownerEpoch:z.string()}),z.strictObject({action:z.literal('saveGenerationConcurrency'),ownerEpoch:z.string(),expectedRevision:z.string().regex(/^[a-f0-9]{64}$/),maxConcurrent:generationInteger.min(1)}),z.strictObject({action:z.literal('readCostPolicy'),ownerEpoch:z.string()}),z.strictObject({action:z.literal('saveCostPolicy'),ownerEpoch:z.string(),expectedRevision:z.string().regex(/^[a-f0-9]{64}$/),policy:z.strictObject({mode:z.enum(['always','threshold']),currency:z.literal('CNY'),amount_scale:z.literal(1000000),max_amount_units:z.union([z.string().regex(/^(0|[1-9][0-9]{0,38})$/),z.null()])}).refine(p=>p.mode==='always'?p.max_amount_units===null:p.max_amount_units!==null)}),z.object({
+const _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema$value ??= z.union([PrepareSelectionFramesWire,TaskDefaultsReadRequestWire, TaskDefaultsSaveRequestWire, TaskDefaultsRevokeRequestWire, z.strictObject({action:z.literal('readIdentity'),traceId:z.string().regex(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/).optional()}),z.strictObject({action:z.literal('readGenerationConcurrency'),ownerEpoch:z.string()}),z.strictObject({action:z.literal('saveGenerationConcurrency'),ownerEpoch:z.string(),expectedRevision:z.string().regex(/^[a-f0-9]{64}$/),maxConcurrent:generationInteger.min(1)}),z.strictObject({action:z.literal('readCostPolicy'),ownerEpoch:z.string()}),z.strictObject({action:z.literal('saveCostPolicy'),ownerEpoch:z.string(),expectedRevision:z.string().regex(/^[a-f0-9]{64}$/),policy:z.strictObject({mode:z.enum(['always','threshold']),currency:z.literal('CNY'),amount_scale:z.literal(1000000),max_amount_units:z.union([z.string().regex(/^(0|[1-9][0-9]{0,38})$/),z.null()])}).refine(p=>p.mode==='always'?p.max_amount_units===null:p.max_amount_units!==null)}),z.object({
   'action': z.literal("readPreparation"),
   'selectionOffset':z.number().int().min(0).max(20000).optional(),
   'ownerEpoch': z.string(),
@@ -596,6 +606,227 @@ const _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema = () => (
   'taskId': z.string(),
 }),
   'created': z.boolean(),
+})), z.intersection(z.intersection(z.object({
+  'ownerKey': z.string(),
+  'ownerEpoch': z.string(),
+  'defaultsRevision': z.string(),
+}), z.object({
+  'ok': z.literal(true),
+})), z.object({
+  'action': z.literal("selectionFramesPrepared"),
+  'selectionFrames': z.union([z.intersection(z.object({
+  'task': z.object({
+  'sessionId': z.string(),
+  'taskId': z.string(),
+}),
+  'operationId': z.string(),
+  'attemptId': z.string(),
+  'ingest': z.object({
+  'schemaVersion': z.literal(1),
+  'originalSource': z.intersection(z.object({
+  'path': z.string(),
+  'sha256': z.string(),
+}), z.object({
+  'kind': z.literal("video"),
+})),
+  'workingSource': z.intersection(z.object({
+  'path': z.string(),
+  'sha256': z.string(),
+}), z.object({
+  'kind': z.literal("video"),
+})),
+  'clock': z.object({
+  'id': z.string(),
+  'videoStreamIndex': z.number(),
+  'audioStreamIndex': z.number(),
+  'frameRate': z.object({
+  'numerator': z.number(),
+  'denominator': z.number(),
+}),
+  'videoOriginSeconds': z.literal(0),
+  'audioOriginSamples': z.literal(0),
+  'nativeAudioRate': z.number(),
+  'analysisSampleRate': z.literal(16000),
+  'frameCount': z.number(),
+  'durationSeconds': z.number(),
+}),
+  'normalization': z.object({
+  'mode': z.union([z.literal("none"), z.literal("vfr-cfr"), z.literal("hdr-sdr-cfr"), z.literal("timeline-cfr")]),
+  'parameters': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema3())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema3()))]),
+  'implementationSha256': z.string(),
+  'cacheKey': z.union([z.literal(null), z.string()]),
+  'receipt': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema3())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema3()))]),
+}),
+}),
+  'coordinateSystem': z.literal("WORKING_SOURCE_SECONDS"),
+  'frames': z.array(z.object({
+  'frameId': z.string(),
+  'requestedSeconds': z.number(),
+  'observedFrameIndex': z.number(),
+  'observedSeconds': z.number(),
+  'png': z.intersection(z.object({
+  'path': z.string(),
+  'sha256': z.string(),
+}), z.object({
+  'bytes': z.number(),
+  'width': z.number(),
+  'height': z.number(),
+})),
+  'readImage': z.object({
+  'callId': z.string(),
+  'parentCallId': z.string(),
+  'attachment': z.object({
+  'attachmentId': z.intersection(z.string(), z.unknown()),
+  'mediaType': z.union([z.literal("image/png"), z.literal("image/jpeg"), z.literal("image/webp"), z.literal("image/gif")]),
+  'bytes': z.number(),
+  'width': z.number(),
+  'height': z.number(),
+  'name': z.string().optional(),
+  'originalDimensions': z.object({
+  'width': z.number(),
+  'height': z.number(),
+}).optional(),
+}),
+}).optional(),
+  'presentation': z.object({
+  'parentResultSeq': z.number(),
+  'imageIndex': z.number(),
+}).optional(),
+  'additionalPresentations': z.array(z.object({
+  'parentCallId': z.string(),
+  'readImage': z.object({
+  'callId': z.string(),
+  'parentCallId': z.string(),
+  'attachment': z.object({
+  'attachmentId': z.intersection(z.string(), z.unknown()),
+  'mediaType': z.union([z.literal("image/png"), z.literal("image/jpeg"), z.literal("image/webp"), z.literal("image/gif")]),
+  'bytes': z.number(),
+  'width': z.number(),
+  'height': z.number(),
+  'name': z.string().optional(),
+  'originalDimensions': z.object({
+  'width': z.number(),
+  'height': z.number(),
+}).optional(),
+}),
+}).optional(),
+  'presentation': z.object({
+  'parentResultSeq': z.number(),
+  'imageIndex': z.number(),
+}).optional(),
+})).optional(),
+})),
+}), z.object({
+  'speechEvidence': z.literal("TRANSCRIBED"),
+  'wavSha256': z.string(),
+  'transcriptSha256': z.string(),
+})), z.intersection(z.object({
+  'task': z.object({
+  'sessionId': z.string(),
+  'taskId': z.string(),
+}),
+  'operationId': z.string(),
+  'attemptId': z.string(),
+  'ingest': z.object({
+  'schemaVersion': z.literal(1),
+  'originalSource': z.intersection(z.object({
+  'path': z.string(),
+  'sha256': z.string(),
+}), z.object({
+  'kind': z.literal("video"),
+})),
+  'workingSource': z.intersection(z.object({
+  'path': z.string(),
+  'sha256': z.string(),
+}), z.object({
+  'kind': z.literal("video"),
+})),
+  'clock': z.object({
+  'id': z.string(),
+  'videoStreamIndex': z.number(),
+  'audioStreamIndex': z.number(),
+  'frameRate': z.object({
+  'numerator': z.number(),
+  'denominator': z.number(),
+}),
+  'videoOriginSeconds': z.literal(0),
+  'audioOriginSamples': z.literal(0),
+  'nativeAudioRate': z.number(),
+  'analysisSampleRate': z.literal(16000),
+  'frameCount': z.number(),
+  'durationSeconds': z.number(),
+}),
+  'normalization': z.object({
+  'mode': z.union([z.literal("none"), z.literal("vfr-cfr"), z.literal("hdr-sdr-cfr"), z.literal("timeline-cfr")]),
+  'parameters': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema3())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema3()))]),
+  'implementationSha256': z.string(),
+  'cacheKey': z.union([z.literal(null), z.string()]),
+  'receipt': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema3())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema3()))]),
+}),
+}),
+  'coordinateSystem': z.literal("WORKING_SOURCE_SECONDS"),
+  'frames': z.array(z.object({
+  'frameId': z.string(),
+  'requestedSeconds': z.number(),
+  'observedFrameIndex': z.number(),
+  'observedSeconds': z.number(),
+  'png': z.intersection(z.object({
+  'path': z.string(),
+  'sha256': z.string(),
+}), z.object({
+  'bytes': z.number(),
+  'width': z.number(),
+  'height': z.number(),
+})),
+  'readImage': z.object({
+  'callId': z.string(),
+  'parentCallId': z.string(),
+  'attachment': z.object({
+  'attachmentId': z.intersection(z.string(), z.unknown()),
+  'mediaType': z.union([z.literal("image/png"), z.literal("image/jpeg"), z.literal("image/webp"), z.literal("image/gif")]),
+  'bytes': z.number(),
+  'width': z.number(),
+  'height': z.number(),
+  'name': z.string().optional(),
+  'originalDimensions': z.object({
+  'width': z.number(),
+  'height': z.number(),
+}).optional(),
+}),
+}).optional(),
+  'presentation': z.object({
+  'parentResultSeq': z.number(),
+  'imageIndex': z.number(),
+}).optional(),
+  'additionalPresentations': z.array(z.object({
+  'parentCallId': z.string(),
+  'readImage': z.object({
+  'callId': z.string(),
+  'parentCallId': z.string(),
+  'attachment': z.object({
+  'attachmentId': z.intersection(z.string(), z.unknown()),
+  'mediaType': z.union([z.literal("image/png"), z.literal("image/jpeg"), z.literal("image/webp"), z.literal("image/gif")]),
+  'bytes': z.number(),
+  'width': z.number(),
+  'height': z.number(),
+  'name': z.string().optional(),
+  'originalDimensions': z.object({
+  'width': z.number(),
+  'height': z.number(),
+}).optional(),
+}),
+}).optional(),
+  'presentation': z.object({
+  'parentResultSeq': z.number(),
+  'imageIndex': z.number(),
+}).optional(),
+})).optional(),
+})),
+}), z.object({
+  'speechEvidence': z.union([z.literal("UNKNOWN"), z.literal("NO_AUDIO_STREAM"), z.literal("EMPTY_TRANSCRIPTION_UNEXPLAINED")]),
+  'wavSha256': z.string().optional(),
+  'transcriptSha256': z.string().optional(),
+}))]),
 })), z.intersection(z.intersection(z.object({
   'ownerKey': z.string(),
   'ownerEpoch': z.string(),
@@ -6197,7 +6428,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema = () => (
 }).optional(),
 })), z.object({
   'ok': z.literal(false),
-  'action': z.union([z.literal('readTaskDefaults'),z.literal('saveTaskDefaults'),z.literal('revokeTaskDefaults'),z.literal('readIdentity'),z.literal('readGenerationConcurrency'), z.literal('saveGenerationConcurrency'), z.literal('readCostPolicy'), z.literal('saveCostPolicy'), z.literal("readPreparation"), z.literal("retryPreparation"), z.literal("cancelPreparation"), z.literal("read"), z.literal("ensureTask"), z.literal("openDraft"), z.literal("preview"), z.literal("patchDraft"), z.literal("resetDraft"), z.literal("copyStyle"), z.literal("saveDefault"), z.literal("applyTask"), z.literal("render"), z.literal("artifact"), z.literal("bindSource"), z.literal("bindAudioSource"), z.literal("inspectPlan"), z.literal("bindContext")]),
+  'action': z.union([z.literal('readTaskDefaults'),z.literal('saveTaskDefaults'),z.literal('revokeTaskDefaults'),z.literal('readIdentity'),z.literal('readGenerationConcurrency'), z.literal('saveGenerationConcurrency'), z.literal('readCostPolicy'), z.literal('saveCostPolicy'),z.literal('prepareSelectionFrames'), z.literal("readPreparation"), z.literal("retryPreparation"), z.literal("cancelPreparation"), z.literal("read"), z.literal("ensureTask"), z.literal("openDraft"), z.literal("preview"), z.literal("patchDraft"), z.literal("resetDraft"), z.literal("copyStyle"), z.literal("saveDefault"), z.literal("applyTask"), z.literal("render"), z.literal("artifact"), z.literal("bindSource"), z.literal("bindAudioSource"), z.literal("inspectPlan"), z.literal("bindContext")]),
   'error': z.object({
   'code': z.string(),
   'stage': z.string().regex(/^[A-Za-z][A-Za-z0-9_.-]{0,79}$/).optional(),
@@ -8233,7 +8464,7 @@ export const TYPERT = {
           },
           {
             "name": "RendererInput",
-            "declaration": "export interface RendererInput {\n    execution?: { schemaVersion: 1; scratchRoot: 'tmp'; budgetMs: number; remainingTimeoutMs: number; progressTimeoutMs?: number; };\n    editing?: RendererEditing;\n    clip?: Clip;\n    subtitleRevision?: SubtitleRevision;\n    schemaVersion: 1;\n    mode: 'preview' | 'final';\n    snapshot: RenderSnapshot;\n    source: SourceFile & { kind: 'image' | 'video'; frameSeconds?: number; };\n    content: Omit<Content, 'transcriptRefs'> & { transcripts?: SourceFile[]; wav?: SourceFile; };\n    outputRoot: string;\n    runtime: { ffmpeg: SourceFile; ffprobe: SourceFile; };\n}"
+            "declaration": "export interface RendererInput {\n    execution?: { schemaVersion: 1; scratchRoot: 'tmp'; budgetMs: number; remainingTimeoutMs: number; progressTimeoutMs?: number; };\n    editing?: RendererEditing;\n    clip?: Clip;\n    subtitleRevision?: SubtitleRevision;\n    subtitleDisplay?: SubtitleDisplayProjection;\n    schemaVersion: 1;\n    mode: 'preview' | 'final';\n    snapshot: RenderSnapshot;\n    source: SourceFile & { kind: 'image' | 'video'; frameSeconds?: number; };\n    content: Omit<Content, 'transcriptRefs'> & { transcripts?: SourceFile[]; wav?: SourceFile; };\n    outputRoot: string;\n    runtime: { ffmpeg: SourceFile; ffprobe: SourceFile; };\n}"
           },
           {
             "name": "RendererResult",
@@ -8270,6 +8501,18 @@ export const TYPERT = {
           {
             "name": "RequestHeaderReason",
             "declaration": "export type RequestHeaderReason = 'initial' | 'resume' | 'change' | 'series';"
+          },
+          {
+            "name": "RequestImageObservation",
+            "declaration": "export interface RequestImageObservation {\n    provider: string;\n    model: string;\n    dispatch: RequestImageStage;\n    consumption?: RequestImageStage;\n    payloads: { kind: 'deepseek-messages' | 'pi-ai-context'; images: RequestImageStage; }[];\n}"
+          },
+          {
+            "name": "RequestImageOccurrence",
+            "declaration": "export interface RequestImageOccurrence {\n    messageId: string;\n    toolCallId: string;\n    imageIndex: number;\n    attachmentId: string;\n}"
+          },
+          {
+            "name": "RequestImageStage",
+            "declaration": "export type RequestImageStage = { state: 'observed'; images: RequestImageOccurrence[]; } | { state: 'unknown'; };"
           },
           {
             "name": "RequestTrace",
@@ -8332,12 +8575,28 @@ export const TYPERT = {
             "declaration": "export type Scope = 'preview' | 'task' | 'defaults';"
           },
           {
+            "name": "SelectionCover",
+            "declaration": "export interface SelectionCover {\n    title?: string;\n    subtitle?: string;\n    frame?: SelectionCoverFrameRef;\n}"
+          },
+          {
+            "name": "SelectionCoverFrameRef",
+            "declaration": "export interface SelectionCoverFrameRef {\n    operationId: string;\n    attemptId: string;\n    frameId: string;\n}"
+          },
+          {
+            "name": "SelectionFrameContext",
+            "declaration": "export type SelectionFrameContext = { task: TaskRef; operationId: string; attemptId: string; ingest: MediaIngest; coordinateSystem: 'WORKING_SOURCE_SECONDS'; frames: SelectionFrameEvidence['frames']; } & ({ speechEvidence: 'TRANSCRIBED'; wavSha256: string; transcriptSha256: string; } | { speechEvidence: Exclude<AsrPreparationView['speechEvidence'], 'TRANSCRIBED'>; wavSha256?: string; transcriptSha256?: string; });"
+          },
+          {
+            "name": "SelectionFrameEvidence",
+            "declaration": "export interface SelectionFrameEvidence {\n    clockId: string;\n    coverRequirements: { title: boolean; subtitle: boolean; frame: boolean; };\n    frames: { frameId: string; requestedSeconds: number; observedFrameIndex: number; observedSeconds: number; png: SourceFile & { bytes: number; width: number; height: number; }; readImage?: { callId: string; parentCallId: string; attachment: ImageAttachmentRef; }; presentation?: { parentResultSeq: number; imageIndex: number; }; additionalPresentations?: { parentCallId: string; readImage?: NonNullable<SelectionFrameEvidence['frames'][number]['readImage']>; presentation?: NonNullable<SelectionFrameEvidence['frames'][number]['presentation']>; }[]; }[];\n    planUse?: { callId: string; assistantMessageSeq: number; };\n}"
+          },
+          {
             "name": "SemanticSelectionContext",
-            "declaration": "export interface SemanticSelectionContext {\n    operationId: string;\n    task: TaskRef;\n    attemptId: string;\n    goal: string;\n    transcriptSha256: string;\n    sourceSha256: string;\n    wavSha256: string;\n    durationSeconds: number;\n    fps: number;\n    speed: number;\n    targetDuration: JsonValue;\n    words: WorkWord[];\n    offset: number;\n    nextOffset: number | null;\n    totalWords: number;\n    request: JsonValue;\n    semanticQC: 'UNVERIFIED';\n}"
+            "declaration": "export interface SemanticSelectionContext {\n    operationId: string;\n    task: TaskRef;\n    attemptId: string;\n    goal: string;\n    transcriptSha256: string;\n    sourceSha256: string;\n    wavSha256: string;\n    durationSeconds: number;\n    fps: number;\n    speed: number;\n    targetDuration: JsonValue;\n    words: WorkWord[];\n    offset: number;\n    nextOffset: number | null;\n    totalWords: number;\n    request: JsonValue;\n    semanticQC: 'UNVERIFIED';\n    coverRequirements?: { title: boolean; subtitle: boolean; frame: boolean; };\n}"
           },
           {
             "name": "SemanticSelectionPlan",
-            "declaration": "export interface SemanticSelectionPlan {\n    dialogue?: DialoguePlan;\n    attemptId: string;\n    transcriptSha256: string;\n    ranges: { startSeconds: number; endSeconds: number; }[];\n    reason: string;\n}"
+            "declaration": "export type SemanticSelectionPlan = { cover?: SelectionCover; attemptId: string; ranges: { startSeconds: number; endSeconds: number; }[]; reason: string; } & ({ transcriptSha256: string; dialogue?: DialoguePlan; basis?: never; evidenceFrames?: never; } | { basis: 'VISUAL_FRAMES'; evidenceFrames: SelectionCoverFrameRef[]; transcriptSha256?: never; dialogue?: never; });"
           },
           {
             "name": "Session",
@@ -8349,7 +8608,7 @@ export const TYPERT = {
           },
           {
             "name": "SessionEventMap",
-            "declaration": "export interface SessionEventMap {\n    'turn/start': { turn: number; };\n    'turn/end': { turn: number; reason: TurnEndReason; };\n    'step/start': { turn: number; step: number; };\n    'step/end': { turn: number; step: number; };\n    'user/message': UserMessage;\n    'developer/message': { turn: number; step: number; message: DeveloperMessage; headerSeq?: SessionSeq; };\n    'system/message': { turn: number; step: number; message: SystemMessage; };\n    'assistant/message': { turn: number; step: number; message: AssistantMessage; stream: AssistantStreamRecord[]; usage?: TokenUsage; interrupted?: true; requestTrace?: RequestTrace; };\n    'assistant/attempt': { turn: number; step: number; stream: AssistantStreamRecord[]; requestTrace?: RequestTrace; };\n    'tool/call': { turn: number; step: number; callId: ToolCallId; name: string; arguments: string; };\n    'tool/result': { turn: number; step: number; message: ToolResultMessage; error?: { name: string; code: string; reason?: string; }; meta?: JsonValue; };\n    'request/header': { header: EpochHeader; reason: RequestHeaderReason; startsSeries?: true; };\n    'request/context': RequestContext;\n    'request/phases': { sessionId: string; turn: number; step: number; attemptId: string; attemptSeq: SessionSeq; membershipPhases: RequestTraceMembershipPhase[]; };\n    'request/recovery': { sessionId: string; turn: number; step: number; requestId: string; billingAttemptId?: string; membershipPhases: RequestTraceMembershipPhase[]; terminalRetry?: { version: 1; intentId: string; failedEndSeq: number; userMessageId: string; userMessageSeq: number; nextTurn: number; oldAuthorizationStatus: 'authorized' | 'unknown' | 'expired' | 'cancelled'; oldFees: 'UNKNOWN'; }; };\n    'session/end-seed': { inherited?: true; };\n    'agent/inbox/spliced': { target: InboxTarget; start: number; removedCount?: number; inserted: UserMessage[]; outcome?: 'canceled'; };\n    'sandbox/mode': { mode: SandboxMode; source?: 'delegation'; };\n    'approval/asked': { id: ApprovalRequestId; toolName: string; callId?: ToolCallId; reason?: string; };\n    'approval/decided': { id: ApprovalRequestId; outcome: ApprovalOutcome; };\n    'approval/policy': { policy: ApprovalPolicy; source?: 'delegation'; };\n    'tool/ptc-dispatch-start': PtcDispatchStartEventData;\n    'tool/ptc-dispatch': PtcDispatchEventData;\n    'agent-preset/selected': { agentPreset: string; };\n    'command/run': { commandId: CommandId; name: string; args?: string; source: CommandSource; };\n    'command/done': { commandId: CommandId; kind: 'success' | 'error'; text?: string; sourceEventSeq?: import('@deepseek-ai/dsh-session/types').SessionSeq; };\n    'image/offload': { targets: ImageOffloadTarget[]; };\n    'session/title': SessionTitleEventData;\n    'todo/write': { todos: TodoItem[]; };\n    'model/selection': ModelSelection;\n    'subagent/descriptor': SubagentDescriptorData;\n    'permission/preset': { preset: string; };\n    'subagent/catalog': SubagentCatalogEvent;\n    'feedback/record': FeedbackRecord;\n    'goal/change': GoalChangeMeta;\n    'feedback/message-put': MessageFeedbackPut;\n    'feedback/message-delete': MessageFeedbackDelete;\n    'schedule/change': ScheduleChange;\n    'compaction/start': { compactionId: CompactionId; sourceCommandId?: CommandId; turn: number | null; };\n    'compaction/summary': { compactionId: CompactionId; sourceCommandId?: CommandId; summary: ContentBlock[]; shadowedRange: { start: SessionSeq; end: SessionSeq; }; shadowedSeqs: SessionSeq[]; shadowedTokenCount: number; provider: string; model: string; maxTokens?: number; usage?: TokenUsage; } & ({ rawOutput: ContentBlock[]; llmStreamCall: true; } | { rawOutput?: ContentBlock[]; llmStreamCall?: never; });\n    'compaction/end': { compactionId: CompactionId; sourceCommandId?: CommandId; turn: number | null; error?: string; };\n    'compaction/prune': { shadowedRange: { start: SessionSeq; end: SessionSeq; }; shadowedSeqs: SessionSeq[]; shadowedTokenCount: number; };\n}"
+            "declaration": "export interface SessionEventMap {\n    'turn/start': { turn: number; };\n    'turn/end': { turn: number; reason: TurnEndReason; };\n    'step/start': { turn: number; step: number; };\n    'step/end': { turn: number; step: number; };\n    'user/message': UserMessage;\n    'developer/message': { turn: number; step: number; message: DeveloperMessage; headerSeq?: SessionSeq; };\n    'system/message': { turn: number; step: number; message: SystemMessage; };\n    'assistant/message': { turn: number; step: number; message: AssistantMessage; stream: AssistantStreamRecord[]; usage?: TokenUsage; interrupted?: true; requestTrace?: RequestTrace; };\n    'assistant/attempt': { turn: number; step: number; stream: AssistantStreamRecord[]; requestTrace?: RequestTrace; };\n    'tool/call': { turn: number; step: number; callId: ToolCallId; name: string; arguments: string; };\n    'tool/result': { turn: number; step: number; message: ToolResultMessage; error?: { name: string; code: string; reason?: string; }; meta?: JsonValue; };\n    'request/header': { header: EpochHeader; reason: RequestHeaderReason; startsSeries?: true; };\n    'request/context': RequestContext;\n    'request/images': { sessionId: string; turn: number; step: number; attemptId: string; attemptSeq: SessionSeq; canonicalPrefixLength: number; observation: RequestImageObservation; };\n    'request/phases': { sessionId: string; turn: number; step: number; attemptId: string; attemptSeq: SessionSeq; membershipPhases: RequestTraceMembershipPhase[]; };\n    'request/recovery': { sessionId: string; turn: number; step: number; requestId: string; billingAttemptId?: string; membershipPhases: RequestTraceMembershipPhase[]; terminalRetry?: { version: 1; intentId: string; failedEndSeq: number; userMessageId: string; userMessageSeq: number; nextTurn: number; oldAuthorizationStatus: 'authorized' | 'unknown' | 'expired' | 'cancelled'; oldFees: 'UNKNOWN'; }; };\n    'session/end-seed': { inherited?: true; };\n    'agent/inbox/spliced': { target: InboxTarget; start: number; removedCount?: number; inserted: UserMessage[]; outcome?: 'canceled'; };\n    'sandbox/mode': { mode: SandboxMode; source?: 'delegation'; };\n    'approval/asked': { id: ApprovalRequestId; toolName: string; callId?: ToolCallId; reason?: string; };\n    'approval/decided': { id: ApprovalRequestId; outcome: ApprovalOutcome; };\n    'approval/policy': { policy: ApprovalPolicy; source?: 'delegation'; };\n    'tool/ptc-dispatch-start': PtcDispatchStartEventData;\n    'tool/ptc-dispatch': PtcDispatchEventData;\n    'agent-preset/selected': { agentPreset: string; };\n    'command/run': { commandId: CommandId; name: string; args?: string; source: CommandSource; };\n    'command/done': { commandId: CommandId; kind: 'success' | 'error'; text?: string; sourceEventSeq?: import('@deepseek-ai/dsh-session/types').SessionSeq; };\n    'image/offload': { targets: ImageOffloadTarget[]; };\n    'session/title': SessionTitleEventData;\n    'todo/write': { todos: TodoItem[]; };\n    'model/selection': ModelSelection;\n    'subagent/descriptor': SubagentDescriptorData;\n    'permission/preset': { preset: string; };\n    'subagent/catalog': SubagentCatalogEvent;\n    'feedback/record': FeedbackRecord;\n    'goal/change': GoalChangeMeta;\n    'feedback/message-put': MessageFeedbackPut;\n    'feedback/message-delete': MessageFeedbackDelete;\n    'schedule/change': ScheduleChange;\n    'compaction/start': { compactionId: CompactionId; sourceCommandId?: CommandId; turn: number | null; };\n    'compaction/summary': { compactionId: CompactionId; sourceCommandId?: CommandId; summary: ContentBlock[]; shadowedRange: { start: SessionSeq; end: SessionSeq; }; shadowedSeqs: SessionSeq[]; shadowedTokenCount: number; provider: string; model: string; maxTokens?: number; usage?: TokenUsage; } & ({ rawOutput: ContentBlock[]; llmStreamCall: true; } | { rawOutput?: ContentBlock[]; llmStreamCall?: never; });\n    'compaction/end': { compactionId: CompactionId; sourceCommandId?: CommandId; turn: number | null; error?: string; };\n    'compaction/prune': { shadowedRange: { start: SessionSeq; end: SessionSeq; }; shadowedSeqs: SessionSeq[]; shadowedTokenCount: number; };\n}"
           },
           {
             "name": "SessionEventType",
@@ -8478,6 +8737,10 @@ export const TYPERT = {
           {
             "name": "SubagentSettledMessageSource",
             "declaration": "export interface SubagentSettledMessageSource {\n    readonly kind: 'subagent-settled';\n    readonly form: 'notice';\n    readonly summary: string;\n    readonly senderSessionId: SessionId;\n}"
+          },
+          {
+            "name": "SubtitleDisplayProjection",
+            "declaration": "export interface SubtitleDisplayProjection {\n    schemaVersion: 1;\n    basis: 'TRANSCRIPT_WORDS' | 'AUTHORED_CUES';\n    bindingSha256: string;\n    units: { sourceIndex: number; sourceSha256: string; text: string; layers?: { trackId: string; text: string; }[]; }[];\n}"
           },
           {
             "name": "SubtitlePatch",
@@ -8649,7 +8912,7 @@ export const TYPERT = {
           },
           {
             "name": "VideoSettingsRequest",
-            "declaration": "export type VideoSettingsRequest = { action: 'readTaskDefaults'; ownerEpoch: string; includeMediaReadiness?: true; } | { action: 'saveTaskDefaults'; ownerEpoch: string; expectedRevision: string; settings: TaskDefaultsInput; } | { action: 'revokeTaskDefaults'; ownerEpoch: string; expectedRevision: string; } | { action: 'readIdentity'; traceId?: string; } | { action: 'readGenerationConcurrency'; ownerEpoch: string; } | { action: 'saveGenerationConcurrency'; ownerEpoch: string; expectedRevision: string; maxConcurrent: number; } | { action: 'readCostPolicy'; ownerEpoch: string; } | { action: 'saveCostPolicy'; ownerEpoch: string; expectedRevision: string; policy: GenerationCostPolicyInput; } | { action: 'readPreparation'; selectionOffset?: number; ownerEpoch: string; task: TaskRef; operationId: string; } | { action: 'retryPreparation' | 'cancelPreparation'; ownerEpoch: string; task: TaskRef; operationId: string; expectedAttemptId: string; } | { action: 'read'; traceId?: string; projection?: 'metadata' | 'fonts' | 'capabilities' | 'generation' | 'preparations'; draftId?: string; sessionId?: string; includePersistenceBinding?: true; } | { action: 'ensureTask'; ownerEpoch: string; } | { action: 'openDraft'; ownerEpoch: string; target: Target; scope?: Scope; task?: TaskRef; contextSessionId?: string; } | { action: 'patchDraft'; ownerEpoch: string; ref: DraftRef; patch: StylePatch; } | { action: 'resetDraft'; ownerEpoch: string; ref: DraftRef; } | { action: 'copyStyle'; ownerEpoch: string; ref: DraftRef; targets: Target[]; } | { action: 'preview'; ownerEpoch: string; ref: DraftRef; content: Content; source?: Source; clip?: Clip; } | { action: 'saveDefault'; ownerEpoch: string; ref: DraftRef; expectedRevision: string; previewId?: string; } | { action: 'applyTask'; ownerEpoch: string; ref: DraftRef; task: TaskRef; previewId?: string; } | { action: 'render'; ownerEpoch: string; operationId?: string; task: TaskRef; draftRefs?: DraftRef[]; targets: Target[]; content: Content; source: Source; asrLanguage?: string; selectionGoal?: string; dialogueReview?: true; selectionPlan?: SemanticSelectionPlan; sourceTracks?: { video?: number; audio?: number; }; sourcePlan?: SourcePlan; clip?: Clip; redoOfVersion?: number; outputDirectory?: string; } | { action: 'artifact'; ownerEpoch: string; previewId: string; artifactPath: string; } | { action: 'bindSource'; ownerEpoch: string; sessionId: string; receiptId: string; frameSeconds?: number; } | { action: 'bindAudioSource'; ownerEpoch: string; sessionId: string; receiptId?: string; source?: SourceFile; } | { action: 'inspectPlan'; ownerEpoch: string; ref: DraftRef; sessionId?: string; } | { action: 'bindContext'; ownerEpoch: string; ref: DraftRef | null; sessionId: string; };"
+            "declaration": "export type VideoSettingsRequest = { action: 'readTaskDefaults'; ownerEpoch: string; includeMediaReadiness?: true; } | { action: 'saveTaskDefaults'; ownerEpoch: string; expectedRevision: string; settings: TaskDefaultsInput; } | { action: 'revokeTaskDefaults'; ownerEpoch: string; expectedRevision: string; } | { action: 'readIdentity'; traceId?: string; } | { action: 'readGenerationConcurrency'; ownerEpoch: string; } | { action: 'saveGenerationConcurrency'; ownerEpoch: string; expectedRevision: string; maxConcurrent: number; } | { action: 'readCostPolicy'; ownerEpoch: string; } | { action: 'saveCostPolicy'; ownerEpoch: string; expectedRevision: string; policy: GenerationCostPolicyInput; } | { action: 'prepareSelectionFrames'; ownerEpoch: string; task: TaskRef; operationId: string; expectedAttemptId: string; timestamps: number[]; } | { action: 'readPreparation'; selectionOffset?: number; ownerEpoch: string; task: TaskRef; operationId: string; } | { action: 'retryPreparation' | 'cancelPreparation'; ownerEpoch: string; task: TaskRef; operationId: string; expectedAttemptId: string; } | { action: 'read'; traceId?: string; projection?: 'metadata' | 'fonts' | 'capabilities' | 'generation' | 'preparations'; draftId?: string; sessionId?: string; includePersistenceBinding?: true; } | { action: 'ensureTask'; ownerEpoch: string; } | { action: 'openDraft'; ownerEpoch: string; target: Target; scope?: Scope; task?: TaskRef; contextSessionId?: string; } | { action: 'patchDraft'; ownerEpoch: string; ref: DraftRef; patch: StylePatch; } | { action: 'resetDraft'; ownerEpoch: string; ref: DraftRef; } | { action: 'copyStyle'; ownerEpoch: string; ref: DraftRef; targets: Target[]; } | { action: 'preview'; ownerEpoch: string; ref: DraftRef; content: Content; source?: Source; clip?: Clip; } | { action: 'saveDefault'; ownerEpoch: string; ref: DraftRef; expectedRevision: string; previewId?: string; } | { action: 'applyTask'; ownerEpoch: string; ref: DraftRef; task: TaskRef; previewId?: string; } | { action: 'render'; ownerEpoch: string; operationId?: string; task: TaskRef; draftRefs?: DraftRef[]; targets: Target[]; content: Content; source: Source; asrLanguage?: string; selectionGoal?: string; dialogueReview?: true; selectionPlan?: SemanticSelectionPlan; sourceTracks?: { video?: number; audio?: number; }; sourcePlan?: SourcePlan; clip?: Clip; redoOfVersion?: number; outputDirectory?: string; } | { action: 'artifact'; ownerEpoch: string; previewId: string; artifactPath: string; } | { action: 'bindSource'; ownerEpoch: string; sessionId: string; receiptId: string; frameSeconds?: number; } | { action: 'bindAudioSource'; ownerEpoch: string; sessionId: string; receiptId?: string; source?: SourceFile; } | { action: 'inspectPlan'; ownerEpoch: string; ref: DraftRef; sessionId?: string; } | { action: 'bindContext'; ownerEpoch: string; ref: DraftRef | null; sessionId: string; };"
           },
           {
             "name": "VideoSettingsResponse",
@@ -8665,7 +8928,7 @@ export const TYPERT = {
           },
           {
             "name": "VideoSettingsSuccess",
-            "declaration": "export type VideoSettingsSuccess = ResponseIdentity & { ok: true; } & ({ action: 'readTaskDefaults'; taskDefaults: TaskDefaults; taskSetupOptions: TaskSetupOptions; mediaReadiness?: MediaReadiness; } | { action: 'saveTaskDefaults' | 'revokeTaskDefaults'; taskDefaults: TaskDefaults; } | { action: 'readGenerationConcurrency' | 'saveGenerationConcurrency'; generationConcurrency: GenerationConcurrency; } | { action: 'readCostPolicy' | 'saveCostPolicy'; costPolicy: GenerationCostPolicy; } | { action: 'ensureTask'; currentTask: TaskRef; created: boolean; } | { action: 'readPreparation' | 'cancelPreparation' | 'retryPreparation'; preparation: AsrPreparationView | null; selection?: SemanticSelectionContext; render?: RenderReceipt; } | { action: 'read'; preparations?: AsrPreparationView[]; generationReadiness?: GenerationReadiness; taskDefaults?: TaskDefaults; styles: Styles; fonts: FontInfo[]; platforms: PlatformInfo[]; samples: SampleInfo[]; sampleAvailability: SampleAvailability; limits: Record<string, number>; draft?: Draft; currentTask: TaskRef | null; taskBaseline?: { status: 'creation' | 'execution' | 'adoption' | 'migration-required'; revision?: string; }; persistenceBinding?: { root: string; }; } | { action: 'openDraft'; draft: Draft; } | { action: 'patchDraft'; draft: Draft; changes: Change[]; } | { action: 'resetDraft'; draft: Draft; changes: Change[]; } | { action: 'copyStyle'; drafts: Draft[]; } | { action: 'preview'; draft: Draft; preview: Preview; } | { action: 'saveDefault'; draft: Draft; styles: Styles; changes: Change[]; } | { action: 'applyTask'; draft: Draft; } | { action: 'selectionPrepared'; selection: SemanticSelectionContext; } | { action: 'render'; render: RenderReceipt; } | { action: 'artifact'; mimeType: 'image/png' | 'image/jpeg' | 'image/webp' | 'video/mp4'; base64: string; } | { action: 'bindSource'; source: BoundSource; } | { action: 'bindAudioSource'; source: BoundSource; } | ({ action: 'inspectPlan'; draft: Draft; } & PlanInspection) | { action: 'bindContext'; context: VideoSettingsContext | null; draft?: Draft; });"
+            "declaration": "export type VideoSettingsSuccess = ResponseIdentity & { ok: true; } & ({ action: 'readTaskDefaults'; taskDefaults: TaskDefaults; taskSetupOptions: TaskSetupOptions; mediaReadiness?: MediaReadiness; } | { action: 'saveTaskDefaults' | 'revokeTaskDefaults'; taskDefaults: TaskDefaults; } | { action: 'readGenerationConcurrency' | 'saveGenerationConcurrency'; generationConcurrency: GenerationConcurrency; } | { action: 'readCostPolicy' | 'saveCostPolicy'; costPolicy: GenerationCostPolicy; } | { action: 'ensureTask'; currentTask: TaskRef; created: boolean; } | { action: 'selectionFramesPrepared'; selectionFrames: SelectionFrameContext; } | { action: 'readPreparation' | 'cancelPreparation' | 'retryPreparation'; preparation: AsrPreparationView | null; selection?: SemanticSelectionContext | VisualSelectionContext; render?: RenderReceipt; } | { action: 'read'; preparations?: AsrPreparationView[]; generationReadiness?: GenerationReadiness; taskDefaults?: TaskDefaults; styles: Styles; fonts: FontInfo[]; platforms: PlatformInfo[]; samples: SampleInfo[]; sampleAvailability: SampleAvailability; limits: Record<string, number>; draft?: Draft; currentTask: TaskRef | null; taskBaseline?: { status: 'creation' | 'execution' | 'adoption' | 'migration-required'; revision?: string; }; persistenceBinding?: { root: string; }; } | { action: 'openDraft'; draft: Draft; } | { action: 'patchDraft'; draft: Draft; changes: Change[]; } | { action: 'resetDraft'; draft: Draft; changes: Change[]; } | { action: 'copyStyle'; drafts: Draft[]; } | { action: 'preview'; draft: Draft; preview: Preview; } | { action: 'saveDefault'; draft: Draft; styles: Styles; changes: Change[]; } | { action: 'applyTask'; draft: Draft; } | { action: 'selectionPrepared'; selection: SemanticSelectionContext | VisualSelectionContext; } | { action: 'render'; render: RenderReceipt; } | { action: 'artifact'; mimeType: 'image/png' | 'image/jpeg' | 'image/webp' | 'video/mp4'; base64: string; } | { action: 'bindSource'; source: BoundSource; } | { action: 'bindAudioSource'; source: BoundSource; } | ({ action: 'inspectPlan'; draft: Draft; } & PlanInspection) | { action: 'bindContext'; context: VideoSettingsContext | null; draft?: Draft; });"
           },
           {
             "name": "VideoWorkActionRequest",
@@ -8694,6 +8957,10 @@ export const TYPERT = {
           {
             "name": "VideoWorksResponse",
             "declaration": "export type VideoWorksResponse = ({ ok: true; ownerKey: string; ownerEpoch: string; } & (OriginalRecoveryReadResult | { action: 'list'; items: WorkSummary[]; nextCursor: string | null; history?: { state: 'indexing' | 'limited' | 'complete'; indexedSessions: number; totalSessions: number; }; } | { action: 'detail'; work: WorkDetail; } | { action: 'stopTask'; result: { workId: string; version: number; stopBinding: string; taskReport: TaskExecutionReport; }; } | { action: 'files'; files: WorkFile[]; rejected?: RejectedWorkFile[]; } | { action: 'sourceConversation'; workId: string; version: number; sourceConversation: SourceConversation; } | { action: 'bindContext'; workId: string | null; version: number | null; } | { action: 'revokeGrant'; revoked: boolean; } | { action: VideoWorkActionRequest['action'] | VideoWorkPlanRequest['action'] | VideoWorkPostprocessRequest['action']; result: JsonValue; } | { action: VideoWorkGenerationRequest['action']; result: VideoWorkGenerationResult; })) | { ok: false; action: VideoWorksRequest['action']; error: VideoSettingsError; };"
+          },
+          {
+            "name": "VisualSelectionContext",
+            "declaration": "export type VisualSelectionContext = Pick<SemanticSelectionContext, 'operationId' | 'task' | 'attemptId' | 'goal' | 'sourceSha256' | 'durationSeconds' | 'fps' | 'speed' | 'targetDuration' | 'request' | 'semanticQC' | 'coverRequirements'> & { basis: 'VISUAL_FRAMES'; coordinateSystem: 'WORKING_SOURCE_SECONDS'; clockId: string; speechEvidence: AsrPreparationView['speechEvidence']; };"
           },
           {
             "name": "WorkAction",
@@ -8790,6 +9057,11 @@ export const TYPERT = {
           },
           {
             "kind": "method",
+            "name": "prepareSelectionFrames",
+            "signature": "prepareSelectionFrames?(input: { task: TaskRef; operationId: string; attemptId: string; selection: AsrSelection; timestamps: number[] }, options: AsrControl & { assertFrameCommit(record: AsrPreparationRecord): Promise<void> }): Promise<SelectionFrameEvidence>"
+          },
+          {
+            "kind": "method",
             "name": "prepareAsr",
             "signature": "prepareAsr?(input: { task: TaskRef; operationId: string; attemptId: string; selection: AsrSelection; processing?: AsrProcessing }, options: AsrControl): Promise<AsrResult>"
           },
@@ -8875,6 +9147,11 @@ export const TYPERT = {
             "kind": "method",
             "name": "resolveGenerationSelection",
             "signature": "resolveGenerationSelection?(selection: NamedGenerationPreparation['selection'], options: { captured: CapturedOwner; sessionId: string; signal: AbortSignal; defaults: GenerationPlan; readHuman: () => unknown }): Promise<{ plan: GenerationPlan; check(): void; assertCurrent(): Promise<void> }>"
+          },
+          {
+            "kind": "method",
+            "name": "readTaskDisplayInputs",
+            "signature": "readTaskDisplayInputs?(input: { mode: 'final' | 'preview'; targets?: Target[]; task: TaskRef; operationId: string; source: RendererInput['source']; content: RendererInput['content']; subtitleRevision?: RendererInput['subtitleRevision'] }, captured: CapturedOwner, options: { signal: AbortSignal; assertCurrent(): Promise<void> }): Promise<null | { content: RendererInput['content']; subtitleDisplay?: RendererInput['subtitleDisplay']; check(): void; assertCurrent(): Promise<void> }>"
           },
           {
             "kind": "method",
@@ -9011,7 +9288,7 @@ export const TYPERT = {
           },
           {
             "name": "AsrAttempt",
-            "declaration": "export interface AsrAttempt {\n    writer?: { pid: number; instanceId: string; };\n    processing?: AsrProcessing;\n    attemptId: string;\n    status: AsrPreparationView['status'];\n    stage: AsrPreparationView['stage'];\n    errorCode: string | null;\n    analysisRun?: JsonValue;\n    analysis?: JsonValue;\n    parameters?: JsonValue;\n    result?: AsrResult;\n    evidence?: AsrReviewEvidence;\n    hostAdopted: boolean;\n}"
+            "declaration": "export interface AsrAttempt {\n    writer?: { pid: number; instanceId: string; };\n    processing?: AsrProcessing;\n    attemptId: string;\n    status: AsrPreparationView['status'];\n    stage: AsrPreparationView['stage'];\n    errorCode: string | null;\n    analysisRun?: JsonValue;\n    analysis?: JsonValue;\n    parameters?: JsonValue;\n    result?: AsrResult;\n    evidence?: AsrReviewEvidence;\n    hostAdopted: boolean;\n    frameEvidence?: SelectionFrameEvidence;\n}"
           },
           {
             "name": "AsrControl",
@@ -9056,6 +9333,14 @@ export const TYPERT = {
           {
             "name": "AsrSelection",
             "declaration": "export interface AsrSelection {\n    request: Omit<RenderRequest, 'ownerEpoch'>;\n    selected: RenderSelection;\n    sourceBinding: RenderSnapshot['sourceBinding'];\n    cwd: string;\n    rendererIdentity: RendererCapabilities['rendererIdentity'];\n    runtime: RendererInput['runtime'];\n    asrRuntime: AsrRuntime;\n}"
+          },
+          {
+            "name": "AttachmentId",
+            "declaration": "export type AttachmentId = Branded<'AttachmentId'>;"
+          },
+          {
+            "name": "Branded",
+            "declaration": "export type Branded<B extends string> = string & { readonly [BRAND]: B; };"
           },
           {
             "name": "Caller",
@@ -9198,6 +9483,14 @@ export const TYPERT = {
             "declaration": "export interface GenerationUsageCost {\n    schema_version: 'ark-usage-cost.v1';\n    catalog_revision: number;\n    catalog_sha256: string;\n    model: string;\n    resolution: '480p' | '720p' | '1080p' | '4k';\n    input_video_ms: number;\n    completion_tokens: string;\n    rate_micro_cny_per_million: string;\n    currency: 'CNY';\n    amount_scale: 1000000;\n    amount_units: string;\n    rounding: 'CEILING_MICRO_CNY';\n    basis: 'USAGE_AT_FROZEN_RATE';\n    scope: 'VIDEO_TOKENS_ONLY';\n    provider_bill: 'UNKNOWN';\n}"
           },
           {
+            "name": "ImageAttachmentRef",
+            "declaration": "export interface ImageAttachmentRef {\n    attachmentId: AttachmentId;\n    mediaType: ImageMediaType;\n    bytes: number;\n    width: number;\n    height: number;\n    name?: string;\n    originalDimensions?: { width: number; height: number; };\n}"
+          },
+          {
+            "name": "ImageMediaType",
+            "declaration": "export type ImageMediaType = 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';"
+          },
+          {
             "name": "InheritedAsr",
             "declaration": "export interface InheritedAsr {\n    composition?: MediaComposition;\n    ingest?: MediaIngest;\n    evidence: AsrReviewEvidence;\n    source: RendererInput['source'];\n    content: RendererInput['content'];\n    sourceBinding: RenderSnapshot['sourceBinding'];\n}"
           },
@@ -9295,7 +9588,7 @@ export const TYPERT = {
           },
           {
             "name": "RendererInput",
-            "declaration": "export interface RendererInput {\n    execution?: { schemaVersion: 1; scratchRoot: 'tmp'; budgetMs: number; remainingTimeoutMs: number; progressTimeoutMs?: number; };\n    editing?: RendererEditing;\n    clip?: Clip;\n    subtitleRevision?: SubtitleRevision;\n    schemaVersion: 1;\n    mode: 'preview' | 'final';\n    snapshot: RenderSnapshot;\n    source: SourceFile & { kind: 'image' | 'video'; frameSeconds?: number; };\n    content: Omit<Content, 'transcriptRefs'> & { transcripts?: SourceFile[]; wav?: SourceFile; };\n    outputRoot: string;\n    runtime: { ffmpeg: SourceFile; ffprobe: SourceFile; };\n}"
+            "declaration": "export interface RendererInput {\n    execution?: { schemaVersion: 1; scratchRoot: 'tmp'; budgetMs: number; remainingTimeoutMs: number; progressTimeoutMs?: number; };\n    editing?: RendererEditing;\n    clip?: Clip;\n    subtitleRevision?: SubtitleRevision;\n    subtitleDisplay?: SubtitleDisplayProjection;\n    schemaVersion: 1;\n    mode: 'preview' | 'final';\n    snapshot: RenderSnapshot;\n    source: SourceFile & { kind: 'image' | 'video'; frameSeconds?: number; };\n    content: Omit<Content, 'transcriptRefs'> & { transcripts?: SourceFile[]; wav?: SourceFile; };\n    outputRoot: string;\n    runtime: { ffmpeg: SourceFile; ffprobe: SourceFile; };\n}"
           },
           {
             "name": "RendererResult",
@@ -9338,8 +9631,20 @@ export const TYPERT = {
             "declaration": "export type Scope = 'preview' | 'task' | 'defaults';"
           },
           {
+            "name": "SelectionCover",
+            "declaration": "export interface SelectionCover {\n    title?: string;\n    subtitle?: string;\n    frame?: SelectionCoverFrameRef;\n}"
+          },
+          {
+            "name": "SelectionCoverFrameRef",
+            "declaration": "export interface SelectionCoverFrameRef {\n    operationId: string;\n    attemptId: string;\n    frameId: string;\n}"
+          },
+          {
+            "name": "SelectionFrameEvidence",
+            "declaration": "export interface SelectionFrameEvidence {\n    clockId: string;\n    coverRequirements: { title: boolean; subtitle: boolean; frame: boolean; };\n    frames: { frameId: string; requestedSeconds: number; observedFrameIndex: number; observedSeconds: number; png: SourceFile & { bytes: number; width: number; height: number; }; readImage?: { callId: string; parentCallId: string; attachment: ImageAttachmentRef; }; presentation?: { parentResultSeq: number; imageIndex: number; }; additionalPresentations?: { parentCallId: string; readImage?: NonNullable<SelectionFrameEvidence['frames'][number]['readImage']>; presentation?: NonNullable<SelectionFrameEvidence['frames'][number]['presentation']>; }[]; }[];\n    planUse?: { callId: string; assistantMessageSeq: number; };\n}"
+          },
+          {
             "name": "SemanticSelectionPlan",
-            "declaration": "export interface SemanticSelectionPlan {\n    dialogue?: DialoguePlan;\n    attemptId: string;\n    transcriptSha256: string;\n    ranges: { startSeconds: number; endSeconds: number; }[];\n    reason: string;\n}"
+            "declaration": "export type SemanticSelectionPlan = { cover?: SelectionCover; attemptId: string; ranges: { startSeconds: number; endSeconds: number; }[]; reason: string; } & ({ transcriptSha256: string; dialogue?: DialoguePlan; basis?: never; evidenceFrames?: never; } | { basis: 'VISUAL_FRAMES'; evidenceFrames: SelectionCoverFrameRef[]; transcriptSha256?: never; dialogue?: never; });"
           },
           {
             "name": "Shot",
@@ -9380,6 +9685,10 @@ export const TYPERT = {
           {
             "name": "Styles",
             "declaration": "export interface Styles {\n    schemaVersion: 1;\n    editing?: EditingPreferences;\n    generation?: GenerationPlan;\n    subtitle: SubtitleStyle;\n    subtitleRatios?: Partial<Record<AdditionalSubtitleRatio, SubtitleStyle>>;\n    covers: Record<string, { vertical: CoverStyle; horizontal: CoverStyle; }>;\n}"
+          },
+          {
+            "name": "SubtitleDisplayProjection",
+            "declaration": "export interface SubtitleDisplayProjection {\n    schemaVersion: 1;\n    basis: 'TRANSCRIPT_WORDS' | 'AUTHORED_CUES';\n    bindingSha256: string;\n    units: { sourceIndex: number; sourceSha256: string; text: string; layers?: { trackId: string; text: string; }[]; }[];\n}"
           },
           {
             "name": "SubtitlePatch",
@@ -9431,7 +9740,7 @@ export const TYPERT = {
           },
           {
             "name": "VideoSettingsRequest",
-            "declaration": "export type VideoSettingsRequest = { action: 'readTaskDefaults'; ownerEpoch: string; includeMediaReadiness?: true; } | { action: 'saveTaskDefaults'; ownerEpoch: string; expectedRevision: string; settings: TaskDefaultsInput; } | { action: 'revokeTaskDefaults'; ownerEpoch: string; expectedRevision: string; } | { action: 'readIdentity'; traceId?: string; } | { action: 'readGenerationConcurrency'; ownerEpoch: string; } | { action: 'saveGenerationConcurrency'; ownerEpoch: string; expectedRevision: string; maxConcurrent: number; } | { action: 'readCostPolicy'; ownerEpoch: string; } | { action: 'saveCostPolicy'; ownerEpoch: string; expectedRevision: string; policy: GenerationCostPolicyInput; } | { action: 'readPreparation'; selectionOffset?: number; ownerEpoch: string; task: TaskRef; operationId: string; } | { action: 'retryPreparation' | 'cancelPreparation'; ownerEpoch: string; task: TaskRef; operationId: string; expectedAttemptId: string; } | { action: 'read'; traceId?: string; projection?: 'metadata' | 'fonts' | 'capabilities' | 'generation' | 'preparations'; draftId?: string; sessionId?: string; includePersistenceBinding?: true; } | { action: 'ensureTask'; ownerEpoch: string; } | { action: 'openDraft'; ownerEpoch: string; target: Target; scope?: Scope; task?: TaskRef; contextSessionId?: string; } | { action: 'patchDraft'; ownerEpoch: string; ref: DraftRef; patch: StylePatch; } | { action: 'resetDraft'; ownerEpoch: string; ref: DraftRef; } | { action: 'copyStyle'; ownerEpoch: string; ref: DraftRef; targets: Target[]; } | { action: 'preview'; ownerEpoch: string; ref: DraftRef; content: Content; source?: Source; clip?: Clip; } | { action: 'saveDefault'; ownerEpoch: string; ref: DraftRef; expectedRevision: string; previewId?: string; } | { action: 'applyTask'; ownerEpoch: string; ref: DraftRef; task: TaskRef; previewId?: string; } | { action: 'render'; ownerEpoch: string; operationId?: string; task: TaskRef; draftRefs?: DraftRef[]; targets: Target[]; content: Content; source: Source; asrLanguage?: string; selectionGoal?: string; dialogueReview?: true; selectionPlan?: SemanticSelectionPlan; sourceTracks?: { video?: number; audio?: number; }; sourcePlan?: SourcePlan; clip?: Clip; redoOfVersion?: number; outputDirectory?: string; } | { action: 'artifact'; ownerEpoch: string; previewId: string; artifactPath: string; } | { action: 'bindSource'; ownerEpoch: string; sessionId: string; receiptId: string; frameSeconds?: number; } | { action: 'bindAudioSource'; ownerEpoch: string; sessionId: string; receiptId?: string; source?: SourceFile; } | { action: 'inspectPlan'; ownerEpoch: string; ref: DraftRef; sessionId?: string; } | { action: 'bindContext'; ownerEpoch: string; ref: DraftRef | null; sessionId: string; };"
+            "declaration": "export type VideoSettingsRequest = { action: 'readTaskDefaults'; ownerEpoch: string; includeMediaReadiness?: true; } | { action: 'saveTaskDefaults'; ownerEpoch: string; expectedRevision: string; settings: TaskDefaultsInput; } | { action: 'revokeTaskDefaults'; ownerEpoch: string; expectedRevision: string; } | { action: 'readIdentity'; traceId?: string; } | { action: 'readGenerationConcurrency'; ownerEpoch: string; } | { action: 'saveGenerationConcurrency'; ownerEpoch: string; expectedRevision: string; maxConcurrent: number; } | { action: 'readCostPolicy'; ownerEpoch: string; } | { action: 'saveCostPolicy'; ownerEpoch: string; expectedRevision: string; policy: GenerationCostPolicyInput; } | { action: 'prepareSelectionFrames'; ownerEpoch: string; task: TaskRef; operationId: string; expectedAttemptId: string; timestamps: number[]; } | { action: 'readPreparation'; selectionOffset?: number; ownerEpoch: string; task: TaskRef; operationId: string; } | { action: 'retryPreparation' | 'cancelPreparation'; ownerEpoch: string; task: TaskRef; operationId: string; expectedAttemptId: string; } | { action: 'read'; traceId?: string; projection?: 'metadata' | 'fonts' | 'capabilities' | 'generation' | 'preparations'; draftId?: string; sessionId?: string; includePersistenceBinding?: true; } | { action: 'ensureTask'; ownerEpoch: string; } | { action: 'openDraft'; ownerEpoch: string; target: Target; scope?: Scope; task?: TaskRef; contextSessionId?: string; } | { action: 'patchDraft'; ownerEpoch: string; ref: DraftRef; patch: StylePatch; } | { action: 'resetDraft'; ownerEpoch: string; ref: DraftRef; } | { action: 'copyStyle'; ownerEpoch: string; ref: DraftRef; targets: Target[]; } | { action: 'preview'; ownerEpoch: string; ref: DraftRef; content: Content; source?: Source; clip?: Clip; } | { action: 'saveDefault'; ownerEpoch: string; ref: DraftRef; expectedRevision: string; previewId?: string; } | { action: 'applyTask'; ownerEpoch: string; ref: DraftRef; task: TaskRef; previewId?: string; } | { action: 'render'; ownerEpoch: string; operationId?: string; task: TaskRef; draftRefs?: DraftRef[]; targets: Target[]; content: Content; source: Source; asrLanguage?: string; selectionGoal?: string; dialogueReview?: true; selectionPlan?: SemanticSelectionPlan; sourceTracks?: { video?: number; audio?: number; }; sourcePlan?: SourcePlan; clip?: Clip; redoOfVersion?: number; outputDirectory?: string; } | { action: 'artifact'; ownerEpoch: string; previewId: string; artifactPath: string; } | { action: 'bindSource'; ownerEpoch: string; sessionId: string; receiptId: string; frameSeconds?: number; } | { action: 'bindAudioSource'; ownerEpoch: string; sessionId: string; receiptId?: string; source?: SourceFile; } | { action: 'inspectPlan'; ownerEpoch: string; ref: DraftRef; sessionId?: string; } | { action: 'bindContext'; ownerEpoch: string; ref: DraftRef | null; sessionId: string; };"
           },
           {
             "name": "VideoWorkActionRequest",

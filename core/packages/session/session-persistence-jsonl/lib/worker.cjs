@@ -2453,6 +2453,7 @@ const KNOWN_SESSION_EVENT_TYPES = new Set([
 	"plan/mode",
 	"request/context",
 	"request/header",
+	"request/images",
 	"request/phases",
 	"request/recovery",
 	"sandbox/mode",
@@ -2612,6 +2613,69 @@ function validateMembershipPhases(value, subject) {
 function safeMembershipId(value) {
 	return typeof value === "string" && /^[a-zA-Z0-9:_-]{1,128}$/u.test(value);
 }
+/** Closed, bounded local image evidence. Never accepts prompt, pixel or path fields. */
+function validateRequestImages(data, subject) {
+	const fail = () => {
+		throw new Error(`${subject} invalid request/images`);
+	};
+	const record = (value, keys) => {
+		if (!isRecord$1(value) || Object.keys(value).some((key) => !keys.includes(key))) return fail();
+		return value;
+	};
+	const token = (value) => typeof value === "string" && /^[a-zA-Z0-9:_.-]{1,128}$/u.test(value);
+	const event = record(data, [
+		"sessionId",
+		"turn",
+		"step",
+		"attemptId",
+		"attemptSeq",
+		"canonicalPrefixLength",
+		"observation"
+	]);
+	if (!token(event["sessionId"]) || !token(event["attemptId"]) || [
+		"turn",
+		"step",
+		"attemptSeq",
+		"canonicalPrefixLength"
+	].some((key) => !isEventSeq(event[key]))) fail();
+	const observation = record(event["observation"], [
+		"provider",
+		"model",
+		"dispatch",
+		"consumption",
+		"payloads"
+	]);
+	if (!token(observation["provider"]) || !token(observation["model"])) fail();
+	const stage = (value) => {
+		const row = record(value, ["state", "images"]);
+		if (row["state"] === "unknown") {
+			if (Object.hasOwn(row, "images")) fail();
+			return;
+		}
+		if (row["state"] !== "observed" || !Array.isArray(row["images"]) || row["images"].length > 64) return fail();
+		const seen = /* @__PURE__ */ new Set();
+		for (const value of row["images"]) {
+			const image = record(value, [
+				"messageId",
+				"toolCallId",
+				"imageIndex",
+				"attachmentId"
+			]);
+			if (!token(image["messageId"]) || !token(image["toolCallId"]) || !isEventSeq(image["imageIndex"]) || typeof image["attachmentId"] !== "string" || !/^sha256:[a-f0-9]{64}$/u.test(image["attachmentId"])) fail();
+			const key = String(image["messageId"]) + ":" + String(image["imageIndex"]);
+			if (seen.has(key)) fail();
+			seen.add(key);
+		}
+	};
+	stage(observation["dispatch"]);
+	if (Object.hasOwn(observation, "consumption")) stage(observation["consumption"]);
+	if (!Array.isArray(observation["payloads"]) || observation["payloads"].length > 8) return fail();
+	for (const value of observation["payloads"]) {
+		const payload = record(value, ["kind", "images"]);
+		if (payload["kind"] !== "deepseek-messages" && payload["kind"] !== "pi-ai-context") fail();
+		stage(payload["images"]);
+	}
+}
 /** Check the closed trace shape without treating stored observations as producer authentication. */
 function validateRequestTrace(value, data, subject) {
 	const fail = (path) => {
@@ -2746,6 +2810,7 @@ function validateRequestTrace(value, data, subject) {
 */
 function validateSessionEventData(event, subject) {
 	const data = event.data;
+	if (event.type === "request/images") validateRequestImages(data, subject);
 	if (event.type === "request/phases") {
 		if (!isRecord$1(data) || Object.keys(data).some((key) => ![
 			"sessionId",
@@ -2956,7 +3021,7 @@ function planSurfaceEvent(state, event, expectedSeq, events, baseSeq, projection
 	if (event.seq !== expectedSeq) throw new Error(`session event seq ${event.seq} is not contiguous; expected ${expectedSeq}`);
 	const surfaceOp = validateSurfaceMetadata(event);
 	assertDeveloperHeader(event, events, baseSeq);
-	if (event.type === "request/phases" || event.type === "request/recovery") {
+	if (event.type === "request/images" || event.type === "request/phases" || event.type === "request/recovery") {
 		validateSessionEventData(event, `session event at seq ${event.seq}`);
 		if (event.ignorable !== true) throw new Error("membership diagnostics must be ignorable");
 	}
@@ -2966,6 +3031,29 @@ function planSurfaceEvent(state, event, expectedSeq, events, baseSeq, projection
 		const trace = origin?.type === "assistant/attempt" || origin?.type === "assistant/message" ? origin.data.requestTrace : void 0;
 		if (data.attemptSeq >= event.seq || trace === void 0 || trace.sessionId !== data.sessionId || trace.turn !== data.turn || trace.step !== data.step || trace.attemptId !== data.attemptId || trace.canonicalPrefixLength > data.attemptSeq) throw new Error("request/phases must reference its exact earlier native attempt");
 		if (events.some((prior) => prior.seq < event.seq && prior.type === "request/phases" && prior.data.attemptSeq === data.attemptSeq)) throw new Error("duplicate request/phases for native attempt");
+	}
+	if (event.type === "request/images") {
+		const data = event.data;
+		const origin = events[data.attemptSeq - baseSeq];
+		const trace = origin?.type === "assistant/attempt" || origin?.type === "assistant/message" ? origin.data.requestTrace : void 0;
+		if (data.attemptSeq + 1 !== event.seq || trace === void 0 || trace.sessionId !== data.sessionId || trace.turn !== data.turn || trace.step !== data.step || trace.attemptId !== data.attemptId || trace.canonicalPrefixLength !== data.canonicalPrefixLength || trace.canonicalPrefixLength > data.attemptSeq || trace.adapterDispatch?.provider !== data.observation.provider || trace.adapterDispatch.model !== data.observation.model) throw new Error("request/images must immediately follow its exact native attempt");
+		if (events.some((prior) => prior.seq < event.seq && prior.type === "request/images" && prior.data.attemptSeq === data.attemptSeq)) throw new Error("duplicate request/images for native attempt");
+		const stages = [
+			data.observation.dispatch,
+			data.observation.consumption,
+			...data.observation.payloads.map((row) => row.images)
+		];
+		for (const stage of stages) {
+			if (stage?.state !== "observed") continue;
+			for (const image of stage.images) {
+				const parents = events.filter((parent) => parent.seq < data.canonicalPrefixLength && parent.type === "tool/result" && parent.data.message.id === image.messageId);
+				const parent = parents[0];
+				if (parents.length !== 1 || parent?.type !== "tool/result") throw new Error("request/images ambiguous parent occurrence");
+				const message = parent.data.message;
+				const block = message.content.filter((block) => block.type === "image")[image.imageIndex];
+				if (message.source.kind !== "tool" || message.source.callId !== image.toolCallId || message.toolCallId !== image.toolCallId || message.isError === true || block === void 0 || block.offloaded === true || block.attachment.attachmentId !== image.attachmentId) throw new Error("request/images must reference its original tool-result image occurrence");
+			}
+		}
 	}
 	const projection = projections.find((item) => item.type === event.type);
 	if (projection !== void 0) return {
@@ -4200,6 +4288,7 @@ function harnessErrorCode(error) {
 }
 //#endregion
 //#region ../../llm/llm/src/request-trace.ts
+/** Whitelisted local request observations, bound only to exact request objects. */
 const collectors = /* @__PURE__ */ new WeakMap();
 function current(options) {
 	const collector = collectors.get(options);
@@ -4227,6 +4316,65 @@ function recordAdapterDispatch(options) {
 		provider: options.provider,
 		model: options.model
 	};
+}
+const imageToken = (value) => typeof value === "string" && /^[a-zA-Z0-9:_.-]{1,128}$/u.test(value);
+const unknownImages = () => ({ state: "unknown" });
+function observedImages(collector, messages) {
+	if (collector.canonicalImages === void 0) return unknownImages();
+	const images = [];
+	const seen = /* @__PURE__ */ new Set();
+	const ids = /* @__PURE__ */ new Set();
+	for (const message of messages) {
+		if (!message.content.some((block) => block.type === "image" && block.offloaded !== true)) continue;
+		if (message.role !== "tool" || message.source.kind !== "tool" || message.source.callId !== message.toolCallId || message.isError === true || ids.has(message.id)) return unknownImages();
+		ids.add(message.id);
+		for (const block of message.content) {
+			if (block.type !== "image" || block.offloaded === true) continue;
+			const matches = collector.canonicalImages.filter((original) => original.messageId === message.id && original.toolCallId === message.toolCallId && deepEqualJson(original.attachment, block.attachment));
+			if (matches.length !== 1 || images.length >= 64) return unknownImages();
+			const original = matches[0];
+			const key = original.messageId + ":" + original.imageIndex;
+			if (seen.has(key)) return unknownImages();
+			seen.add(key);
+			const { messageId, toolCallId, imageIndex, attachmentId } = original;
+			images.push({
+				messageId,
+				toolCallId,
+				imageIndex,
+				attachmentId
+			});
+		}
+	}
+	return {
+		state: "observed",
+		images
+	};
+}
+/** Observe actual post-projection dispatch or lazy adapter consumption without affecting the request.
+* @param options - exact collector-bound request, never a copied request.
+* @param boundary - boundary reached by its real owner.
+*/
+function recordRequestImages(options, boundary) {
+	const collector = current(options);
+	if (collector === void 0 || collector.imagesSealed) return;
+	try {
+		if (options.signal?.aborted) return;
+		if (boundary === "dispatch") {
+			if (!imageToken(options.provider) || !imageToken(options.model)) return;
+			if (collector.images !== void 0) {
+				collector.images.dispatch = unknownImages();
+				return;
+			}
+			collector.images = {
+				provider: options.provider,
+				model: options.model,
+				dispatch: observedImages(collector, options.messages),
+				payloads: []
+			};
+		} else if (collector.images !== void 0) collector.images.consumption = collector.images.consumption === void 0 && collector.images.provider === options.provider && collector.images.model === options.model ? observedImages(collector, options.messages) : unknownImages();
+	} catch {
+		if (collector.images !== void 0) collector.images[boundary] = unknownImages();
+	}
 }
 //#endregion
 //#region ../../llm/llm/src/content.ts
@@ -5527,6 +5675,7 @@ var LlmError = class extends HarnessError {
 				const adapterOptions = this.forAdapter(projectedOptions, adapter);
 				carryRequestTrace(options, adapterOptions);
 				recordAdapterDispatch(adapterOptions);
+				recordRequestImages(adapterOptions, "dispatch");
 				iterator = dispatch(adapterOptions)[Symbol.asyncIterator]();
 			} catch (error) {
 				yield adapterFailureChunk(error, options.signal);
@@ -6153,7 +6302,7 @@ var Session = class Session {
 			seq: SessionSeq(this.log.length),
 			time: Date.now(),
 			data: dataSnapshot,
-			...type === "request/recovery" || type === "request/phases" ? { ignorable: true } : {},
+			...type === "request/recovery" || type === "request/phases" || type === "request/images" ? { ignorable: true } : {},
 			...surfaceMetadataSnapshot
 		});
 		validateSessionEventData(event, `session event "${type}" at seq ${event.seq}`);

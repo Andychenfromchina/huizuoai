@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const workspace = fileURLToPath(new URL('../core/', import.meta.url));
 const producer = fileURLToPath(new URL('./apply-terminal-retry.py', import.meta.url));
 const producerDigest = createHash('sha256').update(readFileSync(producer)).digest('hex');
-if (producerDigest !== '8c8549ba89dd1c92169a8d65e5de010ffda6146de6baf38b6170a5db36182858') {
+if (producerDigest !== '46e693076069d670bbce451702ea1c0082da06804b200fa707e7dc96506942a9') {
   throw new Error('Session producer digest mismatch');
 }
 const result = spawnSync('python3', [producer, '--workspace', workspace], { encoding: 'utf8' });
@@ -16,8 +16,8 @@ if (result.status !== 0) throw new Error(`Session producer failed: ${result.stde
 const rows = JSON.parse(result.stdout);
 const marker = JSON.parse(readFileSync(new URL('../core/session-terminal-producer.json', import.meta.url), 'utf8'));
 const outputs = {
-  'packages/core/session/lib/index.js': '4cf4c1ae4fd4a5fff43a0310a608bd666392a8ac763fc999d9e5515465d5b824',
-  'packages/core/session/lib/types/surface.js': '0c053cb0edd64a9ee5494dd79d76f031f716204acc072acfea3a1c7b35b028ee',
+  'packages/core/session/lib/index.js': 'aee04b93ed89f39fa95db0eaebdb728d376bba295d67bde45e253367f4ca7b15',
+  'packages/core/session/lib/types/surface.js': 'f91e8263d1b168d8580ec5b7b94bdb8c5ba480cb775114787d44e90900d69845',
 };
 if (marker.status !== 'READY' || rows.length !== 2 || rows.some(row => row.status !== 'APPLIED')) {
   throw new Error('Session must be rebuilt in this compiler pass before finalization');

@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import os
+import stat
 from pathlib import Path
 import tempfile
 import types
@@ -26,7 +27,12 @@ def digest(data):
 
 
 def checked_bytes(spec, label):
-    path = Path(spec["path"]).expanduser()
+    path = Path(spec['path'])
+    if label.startswith('FONT'):
+        if path.is_absolute() or '~' in spec['path']:
+            raise ValueError('FONT_UNAVAILABLE: PACKAGE_RELATIVE_PATH_REQUIRED')
+        if not (PROFILE_PATH.parent / path).resolve().is_relative_to(PROFILE_PATH.parent.parent.resolve() / 'assets/fonts'):
+            raise ValueError('FONT_UNAVAILABLE: PACKAGE_FONT_PATH_REQUIRED')
     if not path.is_absolute():
         path = (PROFILE_PATH.parent / path).resolve()
     if not path.is_file():
@@ -39,11 +45,17 @@ def checked_bytes(spec, label):
 
 def load_dependencies(profile):
     renderer_bytes = checked_bytes(profile["renderer"], "RENDERER")
+    for key, spec in profile['fonts'].items():
+        if spec.get('license') != 'OFL-1.1':
+            raise ValueError('FONT_UNAVAILABLE: OFL_DECLARATION_REQUIRED')
+        checked_bytes({'path': spec['license_path'], 'sha256': spec['license_sha256']}, 'FONT_LICENSE_' + key.upper())
     font_bytes = {key: checked_bytes(value, f"FONT_{key.upper()}") for key, value in profile["fonts"].items()}
 
     def strict_font(size, bold=True, art=False):
         key = "title" if art else "subtitle"
         spec = profile["fonts"][key]
+        if type(spec.get("index")) is not int or spec["index"] != 0:
+            raise ValueError(f"FONT_{key.upper()}_FACE_MISMATCH")
         try:
             font = ImageFont.truetype(io.BytesIO(font_bytes[key]), size, index=spec["index"])
         except Exception as exc:
@@ -99,6 +111,7 @@ def render_default_covers(frame, title, subtitle, out_dir, v_crop=None, h_crop=N
     if not title.strip() or any(char in title + subtitle for char in "\r\n\x00"):
         raise ValueError("SINGLE_LINE_NONEMPTY_TITLE_REQUIRED")
     profile_bytes = PROFILE_PATH.read_bytes()
+    sys.path.insert(0, str(PROFILE_PATH.resolve().parents[2]))
     profile = json.loads(profile_bytes)
     if profile["style_id"] != "cover-default-reference-v2" or profile["title_mode"] != "center" or profile["pad"] is not False:
         raise ValueError("DEFAULT_STYLE_CONTRACT_CHANGED")
@@ -116,6 +129,9 @@ def render_default_covers(frame, title, subtitle, out_dir, v_crop=None, h_crop=N
 
     def measured_draw(draw, xy, text, font, fill, outline=(18, 18, 18), r=3):
         box = draw.textbbox(xy, text, font=font)
+        if not (box[0] - r >= 0 and box[1] - r >= 0
+                and box[2] + r <= width and box[3] + r <= height):
+            raise ValueError("TEXT_OUTLINE_OUTSIDE_OUTPUT: 封面文字含描边超出画布，请调整封面文案后重试")
         role = "title" if not measured else "subtitle"
         font_spec = profile["fonts"][role]
         measured.append({
@@ -132,6 +148,7 @@ def render_default_covers(frame, title, subtitle, out_dir, v_crop=None, h_crop=N
     receipt = {
         "schema": "baishang-default-cover-style-receipt.v1", "style_id": profile["style_id"],
         "status": "LOCAL_COVERS_RENDERED", "style_sha256": digest(profile_bytes),
+        "template": "classic", "usage": "STANDALONE_PREVIEW_NOT_FORMAL",
         "wrapper_sha256": digest(Path(__file__).read_bytes()),
         "renderer": profile["renderer"], "fonts": profile["fonts"],
         "source": {"path": str(frame), "sha256": digest(source_bytes), "size": list(source_size)},
@@ -140,7 +157,7 @@ def render_default_covers(frame, title, subtitle, out_dir, v_crop=None, h_crop=N
             "rectangle_panel": False, "non_text_draw_calls": 0,
             "existing_bottom_gradient_retained": True,
             "nominal_target_width_fraction": 0.97, "nominal_title_center_fraction": 0.44,
-            "geometry_note": "Actual textbbox is measured below; the original font-size positioning algorithm is unchanged.",
+            "geometry_note": "Outlined ink is fitted to the canvas; subtitle ink starts 1.25 title em below title ink.",
         },
         "approval_required_by_wrapper": False, "outputs": [],
     }
@@ -185,11 +202,150 @@ def render_default_covers(frame, title, subtitle, out_dir, v_crop=None, h_crop=N
             # an existing path. Stage cleanup leaves the final inode intact.
             with (stage / "style-receipt.json").open("rb") as stream:
                 os.fsync(stream.fileno())
-            os.link(stage / "style-receipt.json", destination / "style-receipt.json")
+            with (destination / "style-receipt.json").open("xb") as stream:
+                stream.write((stage / "style-receipt.json").read_bytes())
+                stream.flush()
+                os.fsync(stream.fileno())
         except OSError as exc:
             # Do not unlink paths that another process might have replaced.
             # A failed copy has no success receipt; preserve its explicit partial directory.
             raise ValueError(f"OUTPUT_COPY_FAILED_PARTIAL_DIRECTORY: {destination}") from exc
+    return receipt
+
+
+def configured_renderer(title, subtitle, settings, fonts):
+    """Shared exact-byte fonts and renderer for both preflight and final layout."""
+    from font_resources import verified_font
+    profile = json.loads(PROFILE_PATH.read_bytes())
+    renderer_bytes = checked_bytes(profile["renderer"], "RENDERER")
+    renderer = types.ModuleType("bound_configured_cover_renderer")
+    renderer.__file__ = str((PROFILE_PATH.parent / profile["renderer"]["path"]).resolve())
+    exec(compile(renderer_bytes, renderer.__file__, "exec"), renderer.__dict__)
+    references, base_fonts = {}, {}
+    for role in ("title", "subtitle"):
+        if role == "subtitle" and not (settings[role]["enabled"] and subtitle):
+            continue
+        font_id = settings[role]["fontId"]
+        matches = [ref for ref in fonts if ref["fontId"] == font_id]
+        if len(matches) != 1:
+            raise ValueError("FONT_UNAVAILABLE")
+        ref = matches[0]
+        try:
+            font = verified_font(ref["path"], ref["sha256"], ref["faceIndex"], ref["family"], ref["style"], 32, text=title if role == "title" else subtitle)
+        except (OSError, ValueError) as exc:
+            if str(exc).startswith(("FONT_MISSING_GLYPHS", "FONT_GLYPH_CHECK_UNAVAILABLE")):
+                raise
+            raise ValueError("FONT_UNAVAILABLE") from None
+        references[role], base_fonts[role] = dict(ref), font
+
+    def selected_font(size, bold=True, art=False):
+        if type(size) is not int or not 1 <= size <= 4096:
+            raise ValueError("FONT_SIZE_RESOURCE_LIMIT")
+        role = "title" if art else "subtitle"
+        # font_variant keeps the verified in-memory font bytes, avoiding a path reopen.
+        return base_fonts[role].font_variant(size=size)
+
+    renderer.load_font = selected_font
+    return renderer, references, renderer_bytes
+
+
+def preflight_configured_cover(title, subtitle, settings, fonts, target, snapshot, mode="final"):
+    from render_subtitle_png import snapshot_binding
+    if mode not in ("preview", "final"):
+        raise ValueError("INVALID_RENDER_MODE")
+    binding = snapshot_binding(snapshot, target, settings, fonts)
+    renderer, _, _ = configured_renderer(title, subtitle, settings, fonts)
+    width, height = settings["canvas"]["width"], settings["canvas"]["height"]
+    layouts = renderer.measure_configured(title, subtitle, width, height, settings, require_quality=mode == "final")
+    return {"binding": binding, "canvas": settings["canvas"],
+            "text": [record for layout, _ in layouts for record in layout["records"]],
+            "warnings": [warning for layout, _ in layouts for warning in layout["warnings"]]}
+
+
+def render_configured_cover(frame, title, subtitle, out_dir, settings, fonts, target=None, snapshot=None, mode="final"):
+    """One validated target, one new directory; no preferences or member state read."""
+    from render_subtitle_png import snapshot_binding
+
+    if mode not in ("preview", "final"):
+        raise ValueError("INVALID_RENDER_MODE")
+    if not isinstance(target, dict) or target.get("kind") != "cover":
+        raise ValueError("RENDER_TARGET_SNAPSHOT_MISMATCH")
+    binding = snapshot_binding(snapshot, target, settings, fonts)
+
+    destination = Path(out_dir).absolute()
+    if os.path.lexists(destination):
+        raise ValueError("OUTPUT_ALREADY_EXISTS")
+    if destination.parent.resolve(strict=True) != destination.parent:
+        raise ValueError("OUTPUT_PARENT_ALIAS")
+    if not destination.parent.is_dir():
+        raise ValueError("OUTPUT_PARENT_MISSING")
+    source_path = Path(frame).absolute()
+    if source_path.resolve(strict=True) != source_path:
+        raise ValueError("SOURCE_PATH_ALIAS")
+    descriptor = os.open(source_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(descriptor, "rb") as source_file:
+        source_stat = os.fstat(source_file.fileno())
+        if not stat.S_ISREG(source_stat.st_mode) or source_stat.st_nlink != 1:
+            raise ValueError("SOURCE_NOT_REGULAR")
+        if source_stat.st_size > 128 * 1024 * 1024:
+            raise ValueError("SOURCE_RESOURCE_LIMIT")
+        source_bytes = source_file.read(128 * 1024 * 1024 + 1)
+        if len(source_bytes) > 128 * 1024 * 1024:
+            raise ValueError("SOURCE_RESOURCE_LIMIT")
+    with Image.open(io.BytesIO(source_bytes)) as source:
+        if source.width * source.height > 67108864:
+            raise ValueError("SOURCE_DECODED_RESOURCE_LIMIT")
+        source.load()
+        source_size = source.size
+
+    renderer, references, renderer_bytes = configured_renderer(title, subtitle, settings, fonts)
+    width, height = settings["canvas"]["width"], settings["canvas"]["height"]
+    with tempfile.TemporaryDirectory(prefix=".configured-cover-", dir=destination.parent) as temporary:
+        stage = Path(temporary)
+        output = stage / "cover.png"
+        measurement = renderer.render(io.BytesIO(source_bytes), title, subtitle, str(output), width, height,
+                                      settings=settings, require_quality=mode == "final")
+        with Image.open(output) as rendered:
+            rendered.load()
+            if rendered.size != (width, height):
+                raise ValueError("OUTPUT_DIMENSION_MISMATCH")
+            pixel_sha = digest(rendered.convert("RGB").tobytes())
+            preview_size = (int(width * .25 + .5), int(height * .25 + .5))
+            rendered.resize(preview_size, Image.Resampling.LANCZOS).save(stage / "preview.png")
+        full_sha, preview_sha = digest(output.read_bytes()), digest((stage / "preview.png").read_bytes())
+        target_fields = {key: target[key] for key in ("platform", "orientation") if target and key in target}
+        artifacts = [
+            {"kind": "cover", "path": "cover.png", "sha256": full_sha, "width": width, "height": height, **target_fields},
+            {"kind": "preview", "path": "preview.png", "sha256": preview_sha,
+             "width": preview_size[0], "height": preview_size[1], "parentSha256": full_sha, **target_fields},
+        ]
+        receipt = {
+            "schemaVersion": 1, "status": "RENDERED_LOCAL",
+            "snapshotId": snapshot.get("id") if snapshot else None,
+            "snapshotSha256": snapshot.get("sha256") if snapshot else None,
+            "binding": binding,
+            "target": target, "settings": settings,
+            "sourceSha256": digest(source_bytes), "sourceSize": list(source_size),
+            "renderer": {"sha256": digest(renderer_bytes), "bytes": len(renderer_bytes)},
+            "wrapper": {"sha256": digest(Path(__file__).read_bytes())},
+            "fontPins": list(references.values()), "artifacts": artifacts,
+            "rgbPixelsSha256": pixel_sha, "measurements": measurement,
+            "warnings": measurement["warnings"],
+        }
+        receipt_bytes = (json.dumps(receipt, ensure_ascii=False, allow_nan=False, indent=2) + "\n").encode()
+        destination.mkdir()
+        try:
+            for name in ("cover.png", "preview.png"):
+                with (destination / name).open("xb") as stream:
+                    stream.write((stage / name).read_bytes())
+                    stream.flush()
+                    os.fsync(stream.fileno())
+            with (destination / "style-receipt.json").open("xb") as stream:
+                stream.write(receipt_bytes)
+                stream.flush()
+                os.fsync(stream.fileno())
+        except OSError:
+            raise ValueError("OUTPUT_COPY_FAILED_PARTIAL_DIRECTORY") from None
     return receipt
 
 
@@ -199,14 +355,19 @@ def main():
     parser.add_argument("--title", required=True)
     parser.add_argument("--subtitle", default="")
     parser.add_argument("--out-dir", required=True)
+    parser.add_argument("--template", choices=["classic"])
     for key in ("v", "h", "p"):
         parser.add_argument(f"--{key}-crop")
     args = parser.parse_args()
+    if args.template != "classic":
+        parser.error("CLASSIC_TEMPLATE_SELECTION_REQUIRED")
+    del args.template
     try:
         result = render_default_covers(**vars(args))
     except (OSError, ValueError, KeyError) as exc:
         parser.exit(1, f"DEFAULT_COVER_RENDER_FAILED: {exc}\n")
     print(json.dumps({"status": result["status"], "style_id": result["style_id"],
+                      "template": result["template"], "usage": result["usage"],
                       "out_dir": str(Path(args.out_dir).absolute())}, ensure_ascii=False))
 
 

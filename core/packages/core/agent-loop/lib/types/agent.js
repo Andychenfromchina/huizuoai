@@ -4,7 +4,7 @@
  * @module dsh-agent-loop/agent
  */
 import { agentEvents, assembleContextFor } from '@deepseek-ai/dsh-agent';
-import { LlmError, attachRequestTrace, getRequestMembershipPhases, createAssistantMessage, createDeveloperMessage, errorChain, markAgentLoopRequest, } from '@deepseek-ai/dsh-llm';
+import { LlmError, attachRequestTrace, getRequestMembershipPhases, getRequestImages, createAssistantMessage, createDeveloperMessage, errorChain, markAgentLoopRequest, } from '@deepseek-ai/dsh-llm';
 import { assertNever, deepFreeze } from '@deepseek-ai/dsh-util-values';
 import { createScope } from '@deepseek-ai/dsh-scope';
 import { canonicalHeader, headerEquals } from '@deepseek-ai/dsh-session';
@@ -422,8 +422,22 @@ export class ReactLoopAgent {
             const detachTrace = attachRequestTrace(request, requestTrace);
             // Preserve the closed v1 trace; diagnostics reference the committed native settlement.
             const settle = (type, append) => {
+                // Seal before native publication: event observers cannot supplement a settled attempt.
+                const imageObservation = getRequestImages(request);
                 let attemptSeq;
                 live.settle(type, () => { attemptSeq = append(); return attemptSeq; });
+                if (attemptSeq !== undefined && imageObservation !== undefined) {
+                    try {
+                        this.session.append('request/images', {
+                            sessionId: requestTrace.sessionId, turn, step, attemptId: live.attemptId, attemptSeq,
+                            canonicalPrefixLength: requestTrace.canonicalPrefixLength, observation: imageObservation,
+                        });
+                    }
+                    catch {
+                        // Missing diagnostics remain unknown; settlement/retry/billing outcomes are authoritative.
+                        // Absence remains UNKNOWN for the asynchronous evidence reader.
+                    }
+                }
                 const membershipPhases = getRequestMembershipPhases(request);
                 if (attemptSeq === undefined || membershipPhases.length === 0)
                     return;

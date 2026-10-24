@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import vm from 'node:vm';
 import { createHash } from 'node:crypto';
 
-const root = resolve(import.meta.dirname, '../..');
+const root = process.env.R67_SOURCE_ROOT || resolve(import.meta.dirname, '../..');
 const app = resolve(root, 'app');
 const skill = name => resolve(app, 'input/preset/skills', name);
 const sha = path => createHash('sha256').update(readFileSync(path)).digest('hex');
@@ -59,7 +59,7 @@ test('both cover renderers load their declared font and refuse missing or change
 source=Path(sys.argv[1]).read_text()
 tree=ast.parse(source)
 names={'load_font'}
-nodes=[n for n in tree.body if isinstance(n,(ast.Import,ast.ImportFrom)) and not (isinstance(n,ast.ImportFrom) and n.module=='PIL') or isinstance(n,ast.Assign) or isinstance(n,ast.FunctionDef) and n.name in names]
+nodes=[n for n in tree.body if isinstance(n,(ast.Import,ast.ImportFrom)) and not (isinstance(n,ast.ImportFrom) and n.module=='PIL') or isinstance(n,ast.FunctionDef) and n.name in names]
 class Font:
  def getname(self): return ('Test Font','Regular')
 class ImageFont:
@@ -68,11 +68,14 @@ class ImageFont:
  @staticmethod
  def load_default(): raise AssertionError('font fallback forbidden')
 with tempfile.TemporaryDirectory() as temp:
- root=Path(temp); (root/'references').mkdir(); (root/'assets').mkdir()
- font=root/'assets/font.ttf'; font.write_bytes(b'font fixture')
- spec={'path':'../assets/font.ttf','sha256':hashlib.sha256(font.read_bytes()).hexdigest(),'index':0,'family_style':['Test Font','Regular']}
+ root=Path(temp); (root/'references').mkdir(); (root/'assets/fonts').mkdir(parents=True)
+ font=root/'assets/fonts/font.ttf'; font.write_bytes(b'font fixture')
+ spec={'path':'../assets/fonts/font.ttf','sha256':hashlib.sha256(font.read_bytes()).hexdigest(),'index':0,'family_style':['Test Font','Regular']}
+ license_file=root/'assets/fonts/OFL.txt'; license_file.write_bytes(b'OFL fixture')
+ spec.update(license='OFL-1.1',license_path='../assets/fonts/OFL.txt',license_sha256=hashlib.sha256(license_file.read_bytes()).hexdigest())
  profile=root/'references/default-cover-style.json'
  profile.write_text(json.dumps({'fonts':{'title':spec,'subtitle':spec}}))
+ # Byte/path boundary fixture only; actual fonts and glyphs are checked by r67-t4.
  namespace={'__file__':str(root/'assets/render_covers.py'),'ImageFont':ImageFont}
  exec(compile(ast.Module(body=nodes,type_ignores=[]),'<renderer font loader>','exec'),namespace)
  assert namespace['load_font'](32,art=True).getname()==('Test Font','Regular')
@@ -81,12 +84,12 @@ with tempfile.TemporaryDirectory() as temp:
  except ValueError as e: assert 'SHA_MISMATCH' in str(e),str(e)
  font.unlink()
  try: namespace['load_font'](32,art=True); raise AssertionError('missing font accepted')
- except ValueError as e: assert 'MISSING' in str(e),str(e)
+ except ValueError as e: assert str(e).startswith('FONT_UNAVAILABLE'),str(e)
 `;
   for (const relative of ['input/preset/skills/video-ip-cover-packaging',
     'input/packages/dsh-local-media-drawing/video-ip-cover-packaging']) {
     const result = spawnSync('/usr/bin/python3', ['-I', '-B', '-c', script,
-      resolve(app, relative, 'assets/render_covers.py')], { encoding: 'utf8' });
+      (relative.startsWith('input/packages/') && process.env.T4_FONT_RENDERER_CANDIDATE) || resolve(app, relative, 'assets/render_covers.py')], { encoding: 'utf8' });
     assert.equal(result.status, 0, `${relative}: ${result.stderr}`);
   }
 });
@@ -202,10 +205,34 @@ test('both cover metadata chains bind the changed renderer and installed style',
   const roles = text => JSON.parse(text.match(/^const ROLES = (.*);$/m)[1]);
   const current = roles(readFileSync(resolve(root, closurePath), 'utf8'));
   const changed = new Set(["cover-profile-json", "cover-renderer-python", "cover-wrapper-python", "dependencies-json", "dialogue-plan-python", "editing-python", "settings-python"]);
-  const unchangedRoles = current.filter(row => !changed.has(row.role));
+  const fontPath = 'app/input/packages/dsh-local-media-drawing/font_resources.py';
+  const fontRows = current.filter(row => row.role === 'font-resources-python');
+  assert.equal(fontRows.length, 1);
+  assert.deepEqual(fontRows[0], {
+    role: 'font-resources-python', runtimeRelativePath: fontPath, bytes: 14046,
+    sha256: '6238cdcd2f9ebb891db3420b615b59021d8bdbde6247819b3acdafe6147e6854',
+  });
+  assert.equal(fontRows[0].bytes, readFileSync(resolve(root, fontPath)).length);
+  assert.equal(fontRows[0].sha256, sha(resolve(root, fontPath)));
+  // Restore only the two approved role identities to prove the original 130-row history.
+  const unchangedRoles = current.filter(row => !changed.has(row.role)).map(row =>
+    row.role === 'font-resources-python' ? {
+      ...row, bytes: 11675,
+      sha256: '21659d50483363793b664627c977ae5a36df24589a109c2b23b84a99153e63a1',
+    } : row.role === 'subtitle-python' ? {
+      ...row, bytes: 90756,
+      sha256: '37409e6e136d3657290723d0a8698c121a6e5793afef4b7165403a42490aafcb',
+    } : row);
   assert.equal(unchangedRoles.length, 130);
   assert.equal(jsonSha(unchangedRoles), 'a55525c6cc2f6f932ea750ac327080aad4da1b1a7a5def01ee8e555ab832c9c0', 'all unrelated ROLES entries remain the immutable b84 baseline');
-  for (const row of current.filter(row => changed.has(row.role))) {
+  const bundledChanged = new Set([...changed, 'font-resources-python', 'subtitle-python']);
+  const fixed128 = current.filter(row => !bundledChanged.has(row.role));
+  assert.equal(fixed128.length, 128);
+  assert.equal(jsonSha(fixed128), '4804e70de0e5e7f5af5fe9aba97ed0603e5814dedd7a84246ffec91a8a7ca898');
+  const subtitle = current.find(row => row.role === 'subtitle-python');
+  assert.equal(subtitle.bytes, 101798);
+  assert.equal(subtitle.sha256, '3b6f3347665cf84f489def4cb1a2ddfcc94855831fdd7c11af774a973ae8cd6e');
+  for (const row of current.filter(row => bundledChanged.has(row.role))) {
     const file = resolve(root, row.runtimeRelativePath);
     assert.equal(row.sha256, sha(file), row.role);
     assert.equal(row.bytes, readFileSync(file).length, row.role);
@@ -272,4 +299,109 @@ try {
 } finally {fs.rmSync(dir,{recursive:true,force:true});}`;
   const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
+});
+
+
+// Bundled successor: exact approved font bytes, unchanged binding rejection and clone checks.
+async function ingestFontBindingFixture() {
+  const { pathToFileURL } = await import('node:url');
+  const closurePath = 'app/input/packages/dsh-local-media-drawing/ingest-closure.mjs';
+  const source = readFileSync(resolve(root, closurePath), 'utf8');
+  const contractURL = pathToFileURL(resolve(root, 'app/input/packages/dsh-local-media-drawing/ingest-contract.mjs')).href;
+  const importText = "from './ingest-contract.mjs'";
+  assert.equal(source.split(importText).length, 2);
+  // Same data-module relocation used by ingest-proof-reuse; no validator rewrite.
+  const closure = await import('data:text/javascript;base64,' +
+    Buffer.from(source.replace(importText, 'from ' + JSON.stringify(contractURL))).toString('base64'));
+  const { implementationIdentity } = await import(contractURL);
+  const roles = JSON.parse(source.match(/^const ROLES = (.*);$/m)[1]);
+  const fontPath = 'app/input/packages/dsh-local-media-drawing/font_resources.py';
+  assert.equal(readFileSync(resolve(root, fontPath)).length, 14046);
+  assert.equal(sha(resolve(root, fontPath)), '6238cdcd2f9ebb891db3420b615b59021d8bdbde6247819b3acdafe6147e6854');
+  const files = roles.map(row => ({
+    role: row.role, path: resolve(root, row.runtimeRelativePath),
+    bytes: row.role === 'font-resources-python' ? 14046 : row.bytes,
+    sha256: row.role === 'font-resources-python'
+      ? '6238cdcd2f9ebb891db3420b615b59021d8bdbde6247819b3acdafe6147e6854' : row.sha256,
+  }));
+  const bind = values => ({
+    implementation: { files: values, sha256: implementationIdentity(values).sha256 },
+    runtime: Object.fromEntries([['ffmpeg', 'ffmpeg'], ['ffprobe', 'ffprobe'], ['bundledPython', 'bundled-python']]
+      .map(([key, role]) => {
+        const { path, bytes, sha256 } = values.find(row => row.role === role);
+        return [key, { path, bytes, sha256 }];
+      })),
+  });
+  return { files, bind, validate: closure.validateIngestBinding };
+}
+
+test('ingest font successor accepts the adopted bundled binding and returns an independent clone', async () => {
+  const { files, bind, validate } = await ingestFontBindingFixture();
+  const input = bind(files), before = structuredClone(input);
+  const result = validate(input);
+  assert.deepEqual(input, before, 'validation must not mutate its input');
+  assert.deepEqual(result, before);
+  assert.notEqual(result, input);
+  assert.notEqual(result.implementation.files, input.implementation.files);
+  result.implementation.files[0].sha256 = 'a'.repeat(64);
+  result.runtime.ffmpeg.path += '-changed';
+  assert.deepEqual(input, before, 'returned nested data must not alias input');
+  input.implementation.files[1].path += '-changed';
+  assert.deepEqual(result.implementation.files[1], before.implementation.files[1]);
+});
+
+test('ingest font successor rejects the old font identity with a recomputed aggregate', async () => {
+  const { files, bind, validate } = await ingestFontBindingFixture();
+  const font = files.find(row => row.role === 'font-resources-python');
+  font.bytes = 11675;
+  font.sha256 = '21659d50483363793b664627c977ae5a36df24589a109c2b23b84a99153e63a1';
+  assert.throws(() => validate(bind(files)), { code: 'EDIT_INGEST_CONTRACT_INVALID' });
+});
+
+test('ingest font successor rejects unrelated role drift and path hash mixing', async t => {
+  const { files, bind, validate } = await ingestFontBindingFixture();
+  for (const [name, change] of [
+    ['unrelated identity', rows => { rows.find(row => row.role === 'subtitle-python').sha256 = 'b'.repeat(64); }],
+    ['font path changed', rows => { rows.find(row => row.role === 'font-resources-python').path += '-other'; }],
+    ['font mixed hash', rows => { rows.find(row => row.role === 'font-resources-python').sha256 = rows.find(row => row.role === 'subtitle-python').sha256; }],
+    ['font mixed bytes', rows => { rows.find(row => row.role === 'font-resources-python').bytes = 11675; }],
+  ]) {
+    await t.test(name, () => {
+      const changed = structuredClone(files); change(changed);
+      assert.throws(() => validate(bind(changed)), { code: 'EDIT_INGEST_CONTRACT_INVALID' });
+    });
+  }
+});
+
+test('ingest font successor rejects duplicate or missing roles and mismatched aggregate or runtime', async t => {
+  const { files, bind, validate } = await ingestFontBindingFixture();
+  await t.test('duplicate role rejected by original identity function', () => {
+    assert.throws(() => bind([...files, structuredClone(files[0])]), { code: 'EDIT_INGEST_CONTRACT_INVALID' });
+  });
+  await t.test('duplicate role with retained aggregate rejected by validator', () => {
+    const input = bind(files);
+    input.implementation.files = [...files, structuredClone(files[0])];
+    assert.throws(() => validate(input), { code: 'EDIT_INGEST_CONTRACT_INVALID' });
+  });
+  await t.test('missing font with recomputed aggregate rejected', () => {
+    assert.throws(() => validate(bind(files.filter(row => row.role !== 'font-resources-python'))),
+      { code: 'EDIT_INGEST_CONTRACT_INVALID' });
+  });
+  await t.test('aggregate mismatch rejected', () => {
+    const input = bind(files); input.implementation.sha256 = 'c'.repeat(64);
+    assert.throws(() => validate(input), { code: 'EDIT_INGEST_CONTRACT_INVALID' });
+  });
+  await t.test('runtime identity mismatch rejected', () => {
+    const input = bind(files); input.runtime.ffmpeg.sha256 = 'd'.repeat(64);
+    assert.throws(() => validate(input), { code: 'EDIT_INGEST_CONTRACT_INVALID' });
+  });
+});
+
+
+test('ingest font successor rejects the superseded e1ed font identity', async () => {
+  const { files, bind, validate } = await ingestFontBindingFixture();
+  const font = files.find(row => row.role === 'font-resources-python');
+  font.bytes = 12588;
+  font.sha256 = '23426e3c54b2f5fc990df86eadc6b775b6c294e56e40d5ab77bcf8dafee6f2a6';
+  assert.throws(() => validate(bind(files)), { code: 'EDIT_INGEST_CONTRACT_INVALID' });
 });

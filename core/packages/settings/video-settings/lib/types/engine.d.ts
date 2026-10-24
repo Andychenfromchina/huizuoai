@@ -1,6 +1,6 @@
 import { VideoSettingsStore } from './store.ts';
 import type { GenerationGovernance } from './store.ts';
-import type { TaskSetupOptions, MediaReadiness, SemanticSelectionPlan, GenerationReadiness, MediaComposition, MediaIngest, AsrReviewEvidence, AsrPreparationView, AsrDiagnostic } from './types.ts';
+import type { TaskSetupOptions, MediaReadiness, SemanticSelectionPlan, SelectionFrameEvidence, GenerationReadiness, MediaComposition, MediaIngest, AsrReviewEvidence, AsrPreparationView, AsrDiagnostic } from './types.ts';
 import type { RendererEditing, GenerationPlan, PlanInspection, ExecutionReservationInput, ExecutionReservation, ExecutionEvent, GenerationPreparationRequest, JsonValue, VideoWorkActionRequest, WorkWord, VideoWorksRequest, VideoWorksResponse, FontPin, RenderReceipt, RenderSnapshot, RendererCapabilities, RendererInput, RendererResult, SourceFile, Styles, Target, TaskRef, VideoSettingsContext, VideoSettingsRequest, VideoSettingsResponse } from './types.ts';
 export interface CapturedOwner {
     accountOwner: {
@@ -119,6 +119,7 @@ interface AsrAttempt {
     result?: AsrResult;
     evidence?: AsrReviewEvidence;
     hostAdopted: boolean;
+    frameEvidence?: SelectionFrameEvidence;
 }
 /** Internal member-ledger record; read projections omit its private file bindings. */
 export interface AsrPreparationRecord {
@@ -199,6 +200,15 @@ export interface VideoSettingsBindings {
     root: string;
     asrRuntime?: AsrRuntime;
     asrPreparation?(input: JsonValue, captured: CapturedOwner, caller?: Caller, signal?: AbortSignal): Promise<AsrPreparationRecord | AsrPreparationRecord[] | null>;
+    prepareSelectionFrames?(input: {
+        task: TaskRef;
+        operationId: string;
+        attemptId: string;
+        selection: AsrSelection;
+        timestamps: number[];
+    }, options: AsrControl & {
+        assertFrameCommit(record: AsrPreparationRecord): Promise<void>;
+    }): Promise<SelectionFrameEvidence>;
     prepareAsr?(input: {
         task: TaskRef;
         operationId: string;
@@ -280,6 +290,23 @@ export interface VideoSettingsBindings {
         readHuman: () => unknown;
     }): Promise<{
         plan: GenerationPlan;
+        check(): void;
+        assertCurrent(): Promise<void>;
+    }>;
+    readTaskDisplayInputs?(input: {
+        mode: 'final' | 'preview';
+        targets?: Target[];
+        task: TaskRef;
+        operationId: string;
+        source: RendererInput['source'];
+        content: RendererInput['content'];
+        subtitleRevision?: RendererInput['subtitleRevision'];
+    }, captured: CapturedOwner, options: {
+        signal: AbortSignal;
+        assertCurrent(): Promise<void>;
+    }): Promise<null | {
+        content: RendererInput['content'];
+        subtitleDisplay?: RendererInput['subtitleDisplay'];
         check(): void;
         assertCurrent(): Promise<void>;
     }>;
@@ -451,6 +478,7 @@ type WorkProofread = {
 };
 /** Re-hash the opened canonical regular file; a swapped FIFO must never block. */
 export declare function pinnedFile(file: SourceFile, allowHardlinks?: boolean): Promise<void>;
+export declare function materializeSelectionCover(record: AsrPreparationRecord, plan: SemanticSelectionPlan): RenderSelection;
 export declare function validateCoverIntent(content: RendererInput['content'], source: RendererInput['source'], styles: Styles, targets: Target[]): void;
 /** The same engine serves Remote and model tools; callers cannot select an owner or store path. */
 export declare class VideoSettingsEngine {
@@ -575,6 +603,7 @@ export declare class VideoSettingsEngine {
     private writerQuiescent;
     private observePreparation;
     private selectionEvidence;
+    private preparedSelectionContext;
     private completeSelection;
     private preparationAction;
     private prepareRenderAsr;

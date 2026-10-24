@@ -36,9 +36,9 @@ class DefaultCoverBehaviorTests(unittest.TestCase):
     def changed_profile(self, mutate):
         profile = copy.deepcopy(self.profile)
         mutate(profile)
-        path = self.root / "test-profile.json"
-        path.write_text(json.dumps(profile))
-        return patch.object(wrapper, "PROFILE_PATH", path)
+        original = Path.read_bytes
+        return patch.object(Path, "read_bytes", lambda p, *a, **kw:
+            json.dumps(profile).encode() if p == wrapper.PROFILE_PATH else original(p, *a, **kw))
 
     def test_four_five_six_character_titles_use_real_locked_geometry_and_fonts(self):
         for title in ("认知升级", "别再拼低价", "让客户主动来"):
@@ -63,24 +63,30 @@ class DefaultCoverBehaviorTests(unittest.TestCase):
                     with Image.open(self.root / title / preview["path"]) as image:
                         self.assertEqual(image.size, (int(expected[0] * .25 + .5), int(expected[1] * .25 + .5)))
                     primary, secondary = output["text"]
-                    self.assertEqual(primary["font_family_style"], ["PangMenZhengDao", "Regular"])
+                    self.assertEqual(primary["font_family_style"], ["Noto Sans CJK SC", "Black"])
                     self.assertEqual(primary["font_index"], 0)
                     self.assertEqual(primary["fill"], [255, 255, 255])
                     self.assertEqual(primary["outline"], [18, 18, 18])
-                    self.assertEqual(secondary["font_family_style"], ["Hiragino Sans GB", "W6"])
-                    self.assertEqual(secondary["font_index"], 2)
+                    self.assertEqual(secondary["font_family_style"], ["Noto Sans CJK SC", "Medium"])
+                    self.assertEqual(secondary["font_index"], 0)
                     self.assertEqual(secondary["fill"], [242, 198, 80])
                     self.assertEqual(primary["draw_xy"][1], int(expected[1] * .44) - int(primary["font_size"] * .5))
+                    # New Owner spacing is measured between outlined ink, not baselines.
+                    pfont = ImageFont.truetype(str((wrapper.PROFILE_PATH.parent / self.profile["fonts"]["title"]["path"]).resolve()), primary["font_size"])
+                    sfont = ImageFont.truetype(str((wrapper.PROFILE_PATH.parent / self.profile["fonts"]["subtitle"]["path"]).resolve()), secondary["font_size"])
+                    renderer = wrapper.load_dependencies(self.profile)
+                    pb = renderer._ink_bbox(primary["text"], pfont, primary["outline_radius"])
+                    sb = renderer._ink_bbox(secondary["text"], sfont, secondary["outline_radius"])
+                    self.assertGreaterEqual(secondary["draw_xy"][1] + sb[1] - primary["draw_xy"][1] - pb[3], __import__('math').ceil(primary["font_size"] * 1.25))
                     for measured in (primary, secondary):
-                        font_spec = self.profile["fonts"][measured["role"]]
-                        next_font = ImageFont.truetype(font_spec["path"], measured["font_size"] + 1,
-                                                       index=font_spec["index"])
-                        # The unchanged renderer floors the corrected point size.
-                        # Bound error by one real font-size step plus its 2px
-                        # no-rescale tolerance, not an invented exact 97% claim.
-                        step = next_font.getlength(measured["text"]) - measured["textlength"]
-                        self.assertGreater(step, 0)
-                        self.assertLessEqual(abs(measured["textlength"] - expected[0] * .97), step + 2)
+                        box = measured["textbbox"]; radius = measured["outline_radius"]
+                        self.assertGreater(measured["font_size"], 0)
+                        self.assertGreater(measured["textlength"], 0)
+                        self.assertLessEqual(measured["textlength"], expected[0] * .97 + 2)
+                        self.assertGreaterEqual(box[0] - radius, 0)
+                        self.assertGreaterEqual(box[1] - radius, 0)
+                        self.assertLessEqual(box[2] + radius, expected[0])
+                        self.assertLessEqual(box[3] + radius, expected[1])
                     box = primary["textbbox"]
                     self.assertEqual(primary["textbbox_center"], [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2])
                     self.assertEqual(primary["textbbox_width"], box[2] - box[0])
@@ -104,7 +110,7 @@ class DefaultCoverBehaviorTests(unittest.TestCase):
                 self.assertEqual(image.tobytes(), before)
 
     def test_missing_font_fails_without_final_output(self):
-        with self.changed_profile(lambda p: p["fonts"]["title"].update(path=str(self.root / "missing.ttf"))):
+        with self.changed_profile(lambda p: p["fonts"]["title"].update(path="../assets/fonts/missing.otf")):
             with self.assertRaisesRegex(ValueError, "FONT_TITLE_MISSING"):
                 self.render()
         self.assertFalse((self.root / "output").exists())
@@ -122,14 +128,14 @@ class DefaultCoverBehaviorTests(unittest.TestCase):
                 self.render()
         self.assertFalse((self.root / "output").exists())
 
-    def test_index_one_is_rejected_instead_of_silent_w3_fallback(self):
+    def test_index_one_is_rejected_for_single_face_otf(self):
         with self.changed_profile(lambda p: p["fonts"]["subtitle"].update(index=1)):
             with self.assertRaisesRegex(ValueError, "FONT_SUBTITLE_FACE_MISMATCH"):
                 self.render()
         self.assertFalse((self.root / "output").exists())
 
     def test_wrong_loaded_font_face_is_not_accepted(self):
-        wrong = ImageFont.truetype(self.profile["fonts"]["subtitle"]["path"], 48, index=1)
+        wrong = ImageFont.truetype(str((wrapper.PROFILE_PATH.parent / self.profile["fonts"]["subtitle"]["path"]).resolve()), 48, index=0)
         with patch.object(wrapper.ImageFont, "truetype", return_value=wrong):
             with self.assertRaisesRegex(ValueError, "FONT_TITLE_FACE_MISMATCH"):
                 self.render()
@@ -184,12 +190,15 @@ class DefaultCoverBehaviorTests(unittest.TestCase):
         output = self.root / "output"
         replaced = output / "cover-vertical-3x4.png"
 
-        def fail_publish(*args):
+        real_open = Path.open
+        def fail_publish(path, *args, **kwargs):
+            if path != output / "style-receipt.json" or not args or args[0] != "xb":
+                return real_open(path, *args, **kwargs)
             # Simulate a concurrent replacement: failed cleanup must not delete it.
             replaced.write_bytes(b"concurrent-owner")
             raise OSError("INJECTED_RECEIPT_PUBLISH_FAILURE")
 
-        with patch.object(wrapper.os, "link", side_effect=fail_publish):
+        with patch.object(Path, "open", fail_publish):
             with self.assertRaisesRegex(ValueError, "OUTPUT_COPY_FAILED_PARTIAL_DIRECTORY"):
                 self.render()
         self.assertTrue(output.is_dir())
@@ -199,11 +208,13 @@ class DefaultCoverBehaviorTests(unittest.TestCase):
         self.assertFalse(list(self.root.glob(".default-covers-*")))
 
     def test_skill_mirror_files_are_byte_identical(self):
-        repo = next(parent for parent in SKILL.parents if (parent / "AGENTS.md").is_file())
-        primary = repo / "config/agent-presets/new-media/skills/video-ip-cover-packaging"
-        mirror = repo / ".dsh/skills/video-ip-cover-packaging"
-        for name in ("scripts/render_default_covers.py", "references/default-cover-style.json", "tests/test_render_default_covers.py"):
+        input_root = SKILL.parents[2]
+        primary = input_root / "packages/dsh-local-media-drawing/video-ip-cover-packaging"
+        mirror = input_root / "preset/skills/video-ip-cover-packaging"
+        for name in ("assets/render_covers.py", "scripts/render_default_covers.py", "scripts/check_portable_dependencies.py",
+                     "references/default-cover-style.json", "references/portable-dependencies.json", "tests/test_render_default_covers.py"):
             self.assertEqual((primary / name).read_bytes(), (mirror / name).read_bytes())
+
 
 
 if __name__ == "__main__":

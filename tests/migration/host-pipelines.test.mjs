@@ -1626,3 +1626,482 @@ test('T4 effort generated RPC and same provider model switch preserve only expli
  assert.equal((await h.directory.select({ ...h.route, reasoningEffort: 'high' })).ok, true);
  assert.equal((await h.step(5)).wire.output_config.effort, 'low');
 });
+
+
+// Shared runtime candidate: these are native Host boundary tests with controlled
+// tool payloads. They do not claim frame extraction, read_image or model viewing.
+test('shared runtime: ensureTask identity correction never suggests its forbidden task field',async t=>{
+ const f=await nativeResumeFixture(t,{fullHost:true,interruptRender:false});await f.execute();
+ const {videoSettingsParameters}=await import('../../core/packages/settings/video-settings/lib/types/tool-schema.js');
+ f.agent.ctx.tools.register({name:'video_settings',description:'controlled identity refusal',parameters:videoSettingsParameters,
+  output:{schema:{},render:(_args,value)=>[{type:'text',text:JSON.stringify(value)}]},
+  execute:async args=>({ok:false,error:{code:'INVALID_REQUEST',message:'原请求身份字段需要修正。',
+   field:args.request.action==='ensureTask'?'ownerEpoch':'task',hint:'使用当前任务已有身份。',retryable:true}})});
+ const identity=f.h.readRecord().identity;assert.ok(identity.ownerEpoch);assert.ok(identity.taskId);
+ const ensure=await f.ctx.tools.execute({name:'video_settings',arguments:{request:{action:'ensureTask',ownerEpoch:'stale'}},
+  callId:'ensure-task-hint',agent:f.agent,signal:f.signal});
+ const ensured=JSON.parse(ensure.content.find(block=>block.type==='text').text);
+ assert.equal(ensured.ok,false);assert.doesNotMatch(ensured.error.hint,/task=\{/);
+ assert.match(ensured.error.hint,new RegExp('ownerEpoch='+identity.ownerEpoch));
+ const preparation=await f.ctx.tools.execute({name:'video_settings',arguments:{request:{action:'readPreparation',ownerEpoch:identity.ownerEpoch,
+  task:{sessionId:identity.sessionId,taskId:identity.taskId},operationId:'original-operation'}},
+  callId:'preparation-task-hint',agent:f.agent,signal:f.signal});
+ const prepared=JSON.parse(preparation.content.find(block=>block.type==='text').text);
+ assert.equal(prepared.ok,false);assert.match(prepared.error.hint,/task=\{/,'legal task correction remains available');
+ assert.ok(prepared.error.hint.includes(identity.taskId));
+});
+
+test('shared runtime: normalized or shortened parent text retains native image blocks in final Session content',async t=>{
+ for(const failure of [true,false])await t.test(failure?'normalized refusal':'shortened success',async t=>{
+  const f=await nativeResumeFixture(t,{fullHost:true,generation:true,interruptRender:false});await f.execute();
+  const image={type:'image',attachment:{attachmentId:'controlled-image',mediaType:'image/png',bytes:68,width:1,height:1}};
+  const payload=failure?{ok:false,error:{code:'INVALID_REQUEST',message:'原请求需要修正。',field:'ownerEpoch',retryable:true}}:
+   {ok:true,status:'PREPARED',details:'current source evidence '.repeat(1600)};
+  f.agent.ctx.tools.register({name:'video_settings',description:'controlled native multimodal boundary',parameters:{type:'object'},
+   output:{schema:{},render:(_args,value)=>[{type:'text',text:JSON.stringify(value)},structuredClone(image)]},execute:async()=>payload});
+  const callId='multimodal-'+failure,arguments_={request:{action:'read'}};
+  const call=f.agent.session.append('tool/call',{turn:1,step:2,callId,name:'video_settings',arguments:arguments_});
+  const result=await f.ctx.tools.execute({name:'video_settings',arguments:arguments_,callId,agent:f.agent,signal:f.signal});
+  const text=result.content.find(block=>block.type==='text').text;
+  assert.notEqual(text,JSON.stringify(payload),'the ordinary Host must actually normalize or shorten text');
+  assert.deepEqual(result.content.filter(block=>block.type==='image'),[image]);
+  const event=f.agent.session.append('tool/result',{turn:1,step:2,message:{role:'tool',toolCallId:callId,isError:result.isError,content:result.content}},
+   {surfaceOp:'append',sourceEventSeqs:[call.seq]});
+  assert.deepEqual(event.data.message.content.filter(block=>block.type==='image'),[image]);
+  assert.deepEqual(event.sourceEventSeqs,[call.seq]);assert.equal(f.agent.session.isOwnSeq(event.seq),true);
+ });
+});
+
+test('shared runtime: missing original source persists a precise failure through native Host',async t=>{
+ const f=await nativeResumeFixture(t,{fullHost:true,interruptRender:false});
+ const result=await f.execute({arguments:{},callId:'missing-source'});
+ const value=JSON.parse(result.content.find(c=>c.type==='text').text);
+ assert.equal(value.ok,false);assert.equal(value.error.code,'SOURCE_REQUIRED');assert.equal(value.error.retryable,false);
+ const rec=f.h.readRecord(),p=rec.pipelines[value.pipeline];
+ assert.ok(p);assert.equal(p.status,'NEEDS_ATTENTION');assert.equal(p.stage,'source');
+ assert.equal(p.data.lastError.code,'SOURCE_REQUIRED');assert.deepEqual(p.data.lastError.execution,{state:'NOT_STARTED'});
+ assert.deepEqual(p.data.args,{platforms:[],publicationModes:{},outputDirectory:'/chosen-output'});assert.equal(rec.versions.length,0);assert.equal(rec.writes.filter(w=>w.kind==='render').length,0);
+ assert.equal(f.w.calls.some(c=>['baishang_local_exec','video_settings_render','ark_generation_execute'].includes(c.name)),false);
+ const status=await f.ctx.tools.execute({name:'task_status',arguments:{jobId:p.id},callId:'missing-source-read',agent:f.agent,signal:f.signal});
+ const reported=JSON.parse(status.content.find(c=>c.type==='text').text);
+ assert.equal(reported.pipelineStatus.id,p.id);assert.equal(reported.pipelineStatus.error.code,'SOURCE_REQUIRED');
+ assert.equal(reported.providerBill,'UNKNOWN');assert.equal(reported.memberCharge,'UNKNOWN');
+});
+test('shared runtime: missing postprocess state records only an unambiguous original generation failure',async t=>{
+ const f=await nativeResumeFixture(t,{fullHost:true,generation:true});await f.execute();
+ const before=f.h.readRecord(),original=Object.values(before.pipelines).find(p=>p.kind==='seedance');
+ assert.ok(original.data.durableJobId);assert.equal(original.data.postprocess,undefined);
+ const executions=f.w.executed,prepares=f.w.prepares;
+ const result=await f.ctx.tools.execute({name:'seedance_generate',arguments:{mode:'postprocess',jobId:original.data.durableJobId},
+  callId:'missing-postprocess',agent:f.agent,signal:f.signal});
+ const value=JSON.parse(result.content.find(c=>c.type==='text').text),after=f.h.readRecord(),saved=after.pipelines[original.id];
+ assert.equal(value.ok,false);assert.equal(value.pipeline,original.id);assert.equal(value.error.code,'POSTPROCESS_NOT_FOUND');
+ assert.equal(value.error.retryable,false);assert.equal(value.error.execution,undefined,'missing recovery metadata cannot prove an old attempt never ran');
+ assert.equal(saved.data.lastError.code,'POSTPROCESS_NOT_FOUND');assert.equal(saved.data.postprocess,undefined);
+ for(const key of ['durableJobId','taskId','jobPath','workId','version','args','settingsSnapshot'])assert.deepEqual(saved.data[key],original.data[key]);
+ assert.deepEqual(saved.steps,original.steps);assert.equal(f.w.executed,executions);assert.equal(f.w.prepares,prepares);
+ assert.deepEqual(after.versions,before.versions);assert.deepEqual(after.writes,before.writes);
+ const unknown=await f.ctx.tools.execute({name:'seedance_generate',arguments:{mode:'postprocess',jobId:'unrelated-job'},
+  callId:'unrelated-postprocess',agent:f.agent,signal:f.signal});
+ const refusal=JSON.parse(unknown.content.find(c=>c.type==='text').text);
+ assert.equal(refusal.ok,false);assert.equal(refusal.pipeline,undefined);
+ assert.deepEqual(f.h.readRecord().pipelines,after.pipelines,'an unknown locator must not mark another generation failed');
+});
+test('shared runtime: missing source journal save failure does not claim persistence',async t=>{
+ const {h}=setupHost(t),save=h.records.save;
+ h.records.save=(sid,rec)=>Object.values(rec.pipelines??{}).some(p=>p.data.lastError?.code==='SOURCE_REQUIRED')?false:save(sid,rec);
+ const result=await h.call('produce_video',{});
+ assert.equal(result.error.code,'TASK_RECORD_UNAVAILABLE');assert.equal(result.pipeline,undefined);
+ assert.equal(Object.values(h.readRecord().pipelines).some(p=>p.data.lastError?.code==='SOURCE_REQUIRED'),false);
+});
+
+
+// Prepared visual contexts are issued by the original engine. These Host tests
+// keep that producer controlled; they do not establish native image presentation.
+function visualSelectionHost(t){
+ const w=createWorld(),h=createHost(mod,w);t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+ const execute=h.ctx.tools.execute;let context;
+ h.ctx.tools.execute=async input=>{
+  if(input.name==='video_settings_render'){
+   const request=input.arguments.request;
+   if(request.selectionPlan)throw Error('unexpected render before frame proof');
+   context={basis:'VISUAL_FRAMES',coordinateSystem:'WORKING_SOURCE_SECONDS',operationId:request.operationId,
+    task:structuredClone(request.task),attemptId:'visual-original-attempt',goal:request.selectionGoal,
+    sourceSha256:'a'.repeat(64),clockId:'c'.repeat(64),durationSeconds:10,fps:25,speed:1,
+    targetDuration:{mode:'source'},speechEvidence:'UNKNOWN',semanticQC:'UNVERIFIED',request:structuredClone(request)};
+   const value={ok:true,action:'selectionPrepared',selection:context};
+   return {isError:false,value,content:[{type:'text',text:JSON.stringify(value)}]};
+  }
+  return execute(input);
+ };
+ return {h,w,context:()=>context,start:()=>h.call('produce_video',{source:'/materials/a.mp4',title:'original explicit title',selectionGoal:'按当前画面选段'})};
+}
+test('Host visual selection reply preserves issued identity and unresolved speech without invented transcript pagination',async t=>{
+ const f=visualSelectionHost(t),result=await f.start();
+ assert.equal(result.action,'selectionPrepared');assert.equal(result.selection.basis,'VISUAL_FRAMES');
+ assert.equal(result.selection.speechEvidence,'UNKNOWN');assert.equal(result.nextAction,'inspect_frames');
+ assert.equal(Object.hasOwn(result.selection,'request'),false);
+ for(const name of ['words','transcriptSha256','wavSha256','nextOffset','offset'])assert.equal(Object.hasOwn(result.selection,name),false);
+ const pipeline=Object.values(f.h.readRecord().pipelines).find(p=>p.kind==='produce');
+ assert.equal(pipeline.status,'RUNNING');assert.equal(pipeline.data.selectionPaging,undefined);
+ assert.equal(pipeline.data.selectionContext.operationId,f.context().operationId);
+ assert.equal(pipeline.data.version,undefined);assert.equal(f.w.published??0,0);
+});
+test('Host refuses pagination on an issued visual preparation before querying a transcript',async t=>{
+ const f=visualSelectionHost(t);await f.start();const before=f.h.hostCalls('video_settings').length;
+ const result=await f.h.produce({selectionPage:{operationId:f.context().operationId,offset:0}});
+ assert.equal(result.error?.code??result.code,'SELECTION_CONTEXT_HAS_NO_TRANSCRIPT');
+ assert.equal(f.h.hostCalls('video_settings').length,before+1,'Only original metadata/owner read may precede rejection');
+ assert.equal(f.w.published??0,0);
+});
+test('Host cannot switch a visual preparation into a transcript plan or accept unobserved visual frame references',async t=>{
+ for(const kind of ['speech','unobserved'])await t.test(kind,async t=>{
+  const f=visualSelectionHost(t);await f.start();const ctx=f.context();
+  const selectionPlan={operationId:ctx.operationId,attemptId:ctx.attemptId,ranges:[{startSeconds:0,endSeconds:1}],reason:'当前画面'};
+  if(kind==='speech')selectionPlan.transcriptSha256='b'.repeat(64);
+  else Object.assign(selectionPlan,{basis:'VISUAL_FRAMES',evidenceFrames:[{operationId:ctx.operationId,attemptId:ctx.attemptId,frameId:'f'.repeat(64)}]});
+  if(kind==='unobserved'){
+   const binding=f.h.services.get('videoSettingsBindings');
+   f.h.services.set('videoSettingsBindings',{...binding,async asrPreparation(){
+    return {task:ctx.task,operationId:ctx.operationId,currentAttemptId:ctx.attemptId,
+     attempts:[{attemptId:ctx.attemptId,frameEvidence:{frames:[]}}]};
+   }});
+   f.h.ctx.sessionQuery={async observeSession(){return {header:{id:SESSION},inheritedEventCount:0,events:[],[Symbol.dispose](){}};}};
+  }
+  const result=await f.h.produce({selectionPlan});
+  assert.equal(result.error?.code??result.code,kind==='speech'?'SELECTION_PLAN_INVALID':'SELECTION_FRAME_USE_UNVERIFIED');
+  assert.equal(f.w.published??0,0);assert.equal(Object.values(f.h.readRecord().pipelines).find(p=>p.kind==='produce').data.version,undefined);
+ });
+});
+
+
+// T5 shared draft: controlled Host boundaries only. Native tool/runtime proof
+// remains the original T4 contract plus the pending combined native execution.
+async function sharedFrameHost(t,{dropImage=false,changeOwner=false,validLedger=false}={}) {
+ const f=visualSelectionHost(t); await f.h.call('produce_video',{source:'/materials/a.mp4',title:'explicit',selectionGoal:'按当前素材选段'});
+ const context=f.context(),frame={frameId:'f'.repeat(64),requestedSeconds:0,observedFrameIndex:0,observedSeconds:0,
+  png:{path:'/frames/f.png',sha256:(await import('node:crypto')).createHash('sha256').update('/frames/f.png').digest('hex'),bytes:100,width:10,height:10}};
+ let record={task:context.task,operationId:context.operationId,currentAttemptId:context.attemptId,cancelled:false,render:null,
+  selection:{selected:{ingest:{clock:{id:context.clockId}}}},attempts:[{attemptId:context.attemptId,status:'FAILED',
+   frameEvidence:{clockId:context.clockId,coverRequirements:{title:false,subtitle:true,frame:true},frames:[frame]}}]};
+ if(validLedger){
+  const {digest}=await import('../../app/input/packages/dsh-delivery-results/lib/work-store.js');
+  record.ownerKey='controlled-owner';record.selection.request=structuredClone(context.request);
+  record.selection.selected.content={title:'explicit'};
+  const ingest=record.selection.selected.ingest;
+  Object.assign(ingest.clock,{durationSeconds:10,frameCount:250,frameRate:{numerator:25,denominator:1}});
+  ingest.workingSource={path:'/materials/a.mp4',sha256:'a'.repeat(64),bytes:100};
+  frame.frameId=digest({ownerKey:record.ownerKey,task:record.task,operationId:record.operationId,
+   attemptId:context.attemptId,workingSource:ingest.workingSource,clockId:ingest.clock.id,
+   requestedSeconds:frame.requestedSeconds,observedFrameIndex:frame.observedFrameIndex,observedSeconds:frame.observedSeconds,png:frame.png});
+ }
+ const events=[],children=[],updates=[];let disposals=0;
+ const original=f.h.services.get('videoSettingsBindings');
+ f.h.services.set('videoSettingsBindings',{...original,async asrPreparation(input){
+  assert.equal(input.operationId,context.operationId);assert.deepEqual(input.task,context.task);
+  if(input.action==='update'){assert.equal(input.attemptId,context.attemptId);updates.push(structuredClone(input.frameEvidence));record.attempts[0].frameEvidence=structuredClone(input.frameEvidence);}
+  return structuredClone(record);
+ }});
+ f.h.ctx.sessionQuery={async observeSession(){return {header:{id:SESSION},inheritedEventCount:0,events:structuredClone(events),[Symbol.dispose](){disposals++;}};}};
+ const execute=f.h.ctx.tools.execute;
+ f.h.ctx.tools.execute=async input=>{
+  if(input.name==='video_settings'&&input.arguments.request.action==='prepareSelectionFrames'){
+   const value={action:'prepareSelectionFrames',selectionFrames:{task:context.task,operationId:context.operationId,attemptId:context.attemptId,
+    coordinateSystem:'WORKING_SOURCE_SECONDS',ingest:record.selection.selected.ingest,speechEvidence:'UNKNOWN',frames:structuredClone(record.attempts[0].frameEvidence.frames)}};
+   return {value,content:[{type:'text',text:JSON.stringify(value)}]};
+  }
+  if(input.name==='read_image'){
+   children.push(input);if(changeOwner)f.w.memberChanged=true;
+   const image={type:'image',attachment:{attachmentId:'native-frame',mediaType:'image/png',bytes:100,width:10,height:10}};
+   return {value:{image},content:dropImage?[{type:'text',text:'no image'}]:[image]};
+  }
+  return execute(input);
+ };
+ const definition=f.h.ctx.tools.get('produce_video'),agent={id:'employee',session:f.h.ctx.sessions.get(SESSION)};
+ const args={selectionFrames:{operationId:context.operationId,attemptId:context.attemptId,timestamps:[0]}};
+ const run=async callId=>{const exec={callId,token:{callId},agent,signal:new AbortController().signal};
+  const value=await definition.execute(args,exec);return {value,content:definition.output.render(args,value),exec};};
+ const commit=(callId,content)=>events.push({type:'tool/result',seq:events.length,data:{message:{role:'user',source:{kind:'tool',callId},
+  content:[{type:'tool-result',toolCallId:callId,isError:false,content}]}}});
+ return {...f,run,commit,children,updates,events,record:()=>structuredClone(record),disposals:()=>disposals,args};
+}
+test('shared native frame entry returns settled image blocks and same-parent replay never dispatches twice',async t=>{
+ const f=await sharedFrameHost(t),first=await f.run('frame-parent');
+ assert.equal(first.value.action,'selectionFrames');assert.equal(first.content.filter(b=>b.type==='image').length,1);
+ assert.equal(JSON.stringify(first.value).includes('/frames/'),false);
+ assert.equal(f.children.length,1);assert.equal(f.children[0].parent,first.exec.token);
+ assert.equal(f.children[0].rootCallId,'frame-parent');assert.equal(f.children[0].arguments.file_path,'/frames/f.png');
+ const second=await f.run('frame-parent');assert.equal(f.children.length,1);assert.deepEqual(second.content,first.content);
+ assert.equal(f.record().attempts[0].frameEvidence.frames[0].presentation,undefined);
+});
+test('shared native frame receipts bind only a durable final parent image occurrence',async t=>{
+ const f=await sharedFrameHost(t),first=await f.run('first-parent');f.commit('first-parent',first.content);
+ await f.run('second-parent');
+ const frame=f.record().attempts[0].frameEvidence.frames[0];
+ assert.deepEqual(frame.presentation,{parentResultSeq:0,imageIndex:0});
+ assert.equal(frame.readImage.parentCallId,'first-parent');assert.equal(frame.additionalPresentations[0].parentCallId,'second-parent');
+ assert.equal(f.disposals()>0,true);
+});
+test('shared native frame missing settled image fails despite image-looking value and retains at-most-once claim',async t=>{
+ const f=await sharedFrameHost(t,{dropImage:true});
+ const first=await f.run('dropped-parent');assert.equal(first.value.error.code,'SELECTION_FRAME_IMAGE_UNAVAILABLE');
+ await f.run('dropped-parent');await f.run('other-parent');assert.equal(f.children.length,1);
+ assert.equal(f.record().attempts[0].frameEvidence.frames[0].readImage,undefined);
+});
+test('shared native frame additional parent cap includes failed or pending claims',async t=>{
+ const f=await sharedFrameHost(t);await f.run('first');await f.run('second');await f.run('third');
+ const fourth=await f.run('fourth');assert.equal(fourth.value.error.code,'SELECTION_FRAME_PRESENTATION_LIMIT');
+ assert.equal(f.children.length,3);assert.equal(f.record().attempts[0].frameEvidence.frames[0].additionalPresentations.length,2);
+});
+test('shared native frame owner drift after child cannot commit its receipt',async t=>{
+ const f=await sharedFrameHost(t,{changeOwner:true}),result=await f.run('owner-drift');
+ assert.equal(result.value.error.code,'MEMBER_CHANGED');assert.equal(f.record().attempts[0].frameEvidence.frames[0].readImage,undefined);
+});
+
+test('shared material analysis starts without an invented title and retains the original request and cover targets',async t=>{
+ const f=visualSelectionHost(t),args={source:'/materials/a.mp4',selectionGoal:'按当前素材制作字幕和封面'};
+ const result=await f.h.call('produce_video',args);
+ assert.equal(result.action,'selectionPrepared',JSON.stringify(result));
+ const p=Object.values(f.h.readRecord().pipelines).find(p=>p.kind==='produce');
+ assert.deepEqual(p.data.args,args);assert.equal(p.data.selectionContext.request.content.title,'');
+ assert.ok(p.data.selectionContext.request.targets.some(target=>target.kind==='cover'));
+ assert.ok(p.data.selectionContext.request.targets.some(target=>target.kind==='subtitle'));
+ assert.equal(f.h.hostCalls('ask_user_question').length,0);
+});
+test('shared ordinary edit with omitted cover copy requests current-material analysis instead of returning a title question',async t=>{
+ const w=createWorld(),h=createHost(mod,w);t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+ const result=await h.call('produce_video',{source:'/materials/a.mp4'});
+ assert.equal(result.action,'selectionPrepared',JSON.stringify(result));
+ assert.equal(w.lastSelectionRequest.content.title,'');assert.match(w.lastSelectionGoal,/当前素材/);
+ assert.equal(w.lastRender,undefined);assert.equal(h.hostCalls('ask_user_question').length,0);
+});
+
+test('shared choosing call reconciles the prior final parent before refusing an unavailable adapter receipt',async t=>{
+ const f=await sharedFrameHost(t),first=await f.run('frame-before-choice');f.commit('frame-before-choice',first.content);
+ const {operationId,attemptId}=f.args.selectionFrames;
+ const result=await f.h.call('produce_video',{selectionPlan:{operationId,attemptId,basis:'VISUAL_FRAMES',reason:'按已读画面',
+  ranges:[{startSeconds:0,endSeconds:1}],evidenceFrames:[{operationId,attemptId,frameId:'f'.repeat(64)}]}});
+ assert.equal(result.error.code,'SELECTION_FRAME_USE_UNVERIFIED');
+ assert.deepEqual(f.record().attempts[0].frameEvidence.frames[0].presentation,{parentResultSeq:0,imageIndex:0});
+ assert.equal(f.children.length,1);assert.equal(f.w.lastRender,undefined);
+});
+
+test('shared new composition does not inherit the prior materials cover title',async t=>{
+ const w=createWorld(),h=createHost(mod,w);t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+ await h.produce({source:'/materials/a.mp4',title:'旧素材标题',coverSubtitle:'旧素材副标题',coverFrameSeconds:0});
+ const result=await h.call('produce_video',{source:'/materials/a.mp4',sourcePlan:{mode:'concat',clips:[{path:'/materials/a.mp4',startSeconds:0,endSeconds:4}]}});
+ assert.equal(result.action,'selectionPrepared',JSON.stringify(result));
+ assert.equal(w.lastSelectionRequest.content.title,'');
+ assert.equal(w.lastSelectionRequest.content.subtitle,undefined);
+});
+
+test('shared native frame failed additional presentations consume both remaining parent slots',async t=>{
+ const f=await sharedFrameHost(t);await f.run('successful-parent');
+ const execute=f.h.ctx.tools.execute;
+ f.h.ctx.tools.execute=async input=>{
+  const result=await execute(input);
+  return input.name==='read_image'?{...result,content:[{type:'text',text:'settled without image'}]}:result;
+ };
+ for(const parent of ['failed-parent-one','failed-parent-two']){
+  const failed=await f.run(parent);
+  assert.equal(failed.value.error.code,'SELECTION_FRAME_IMAGE_UNAVAILABLE');
+  const count=f.children.length;
+  const replay=await f.run(parent);
+  assert.equal(replay.value.error.code,'SELECTION_FRAME_PRESENTATION_UNKNOWN');
+  assert.equal(f.children.length,count);
+ }
+ const before=f.record(),limited=await f.run('fourth-parent');
+ assert.equal(limited.value.error.code,'SELECTION_FRAME_PRESENTATION_LIMIT');
+ assert.equal(f.children.length,3);
+ assert.deepEqual(f.record(),before);
+ assert.deepEqual(before.attempts[0].frameEvidence.frames[0].additionalPresentations,
+  [{parentCallId:'failed-parent-one'},{parentCallId:'failed-parent-two'}]);
+ assert.equal(f.w.lastRender,undefined);
+});
+
+test('shared native durable receipt rejects unavailable ambiguous and inherited parent evidence',async t=>{
+ for(const kind of ['offloaded','duplicate-image','wrong-attachment','failed-parent','duplicate-parent','inherited-parent']){
+  await t.test(kind,async t=>{
+   const f=await sharedFrameHost(t),first=await f.run('unusable-parent');
+   const image=structuredClone(first.content.find(block=>block.type==='image'));
+   let content=[image];
+   if(kind==='offloaded')image.offloaded=true;
+   if(kind==='duplicate-image')content.push(structuredClone(image));
+   if(kind==='wrong-attachment')image.attachment.attachmentId='unrelated-attachment';
+   f.commit('unusable-parent',content);
+   if(kind==='failed-parent')f.events[0].data.message.content[0].isError=true;
+   if(kind==='duplicate-parent')f.commit('unusable-parent',content);
+   if(kind==='inherited-parent'){
+    const observe=f.h.ctx.sessionQuery.observeSession;
+    f.h.ctx.sessionQuery.observeSession=async(...args)=>{
+     const reader=await observe(...args);reader.inheritedEventCount=1;return reader;
+    };
+   }
+   const {operationId,attemptId}=f.args.selectionFrames;
+   const result=await f.h.call('produce_video',{selectionPlan:{operationId,attemptId,basis:'VISUAL_FRAMES',
+    reason:'observed material',ranges:[{startSeconds:0,endSeconds:1}],
+    evidenceFrames:[{operationId,attemptId,frameId:'f'.repeat(64)}]}});
+   assert.equal(result.error.code,kind==='duplicate-parent'?'SELECTION_FRAME_PARENT_AMBIGUOUS':'SELECTION_FRAME_USE_UNVERIFIED');
+   assert.equal(f.record().attempts[0].frameEvidence.frames[0].presentation,undefined);
+   assert.equal(f.record().attempts[0].frameEvidence.planUse,undefined);
+   assert.equal(f.children.length,1);
+   assert.equal(f.w.lastRender,undefined);
+   assert.ok(f.disposals()>0);
+  });
+ }
+});
+
+
+// Controlled durable events exercise the shared consumer; these are not a
+// native AgentLoop or provider receipt. The original T4 native cases own that boundary.
+async function sharedImageChoiceHost(t) {
+ const f=await sharedFrameHost(t,{validLedger:true}),execute=f.h.ctx.tools.execute;
+ f.h.ctx.tools.execute=async input=>{
+  const result=await execute(input);
+  if(input.name==='read_image')result.content[0].attachment.attachmentId='sha256:'+'a'.repeat(64);
+  return result;
+ };
+ const parent=await f.run('image-parent');f.commit('image-parent',parent.content);
+ Object.assign(f.events[0].data.message,{id:'image-message',role:'tool',toolCallId:'image-parent',isError:false,content:parent.content});
+ const {operationId,attemptId}=f.args.selectionFrames;
+ const args={selectionPlan:{operationId,attemptId,basis:'VISUAL_FRAMES',reason:'current material',
+  ranges:[{startSeconds:0,endSeconds:1}],evidenceFrames:[{operationId,attemptId,frameId:f.record().attempts[0].frameEvidence.frames[0].frameId}]}};
+ const occurrence={messageId:'image-message',toolCallId:'image-parent',imageIndex:0,attachmentId:'sha256:'+'a'.repeat(64)};
+ const stage=()=>({state:'observed',images:[structuredClone(occurrence)]});
+ const trace={version:1,sessionId:SESSION,turn:2,step:1,attemptId:'model-attempt',canonicalPrefixLength:1,
+  adapterDispatch:{time:1,provider:'deepseek',model:'model'},adapterInput:{time:2,provider:'deepseek',model:'model',
+   system:[],runtimeContext:[],tools:{source:'canonical-header'}},transports:[]};
+ f.events.push({type:'assistant/message',seq:1,data:{turn:2,step:1,requestTrace:trace,
+  message:{id:'assistant-choice',role:'assistant',source:{provider:'deepseek',model:'model'},
+   content:[{type:'tool-call',id:'choice',name:'produce_video',arguments:JSON.stringify(args)}]}}});
+ f.events.push({type:'request/images',seq:2,data:{sessionId:SESSION,turn:2,step:1,attemptId:'model-attempt',
+  attemptSeq:1,canonicalPrefixLength:1,observation:{provider:'deepseek',model:'model',dispatch:stage(),
+   consumption:stage(),payloads:[{kind:'deepseek-messages',images:stage()}]}}});
+ f.events.push({type:'tool/call',seq:3,data:{turn:2,step:1,callId:'choice',name:'produce_video',arguments:JSON.stringify(args)}});
+ const definition=f.h.ctx.tools.get('produce_video'),controller=new AbortController();
+ const exec={callId:'choice',token:{callId:'choice'},agent:{id:'employee',session:f.h.ctx.sessions.get(SESSION)},signal:controller.signal};
+ let renderCalls=0;
+ const run=f.h.ctx.tools.execute;
+ f.h.ctx.tools.execute=async input=>{if(input.name==='video_settings_render'){renderCalls++;return {value:{schema_version:'controlled-stop'},content:[]};}return run(input);};
+ return {...f,args,exec,controller,choose:()=>definition.execute(args,exec),renderCalls:()=>renderCalls};
+}
+test('shared image consumer freezes only the exact choosing attempt with all local image stages',async t=>{
+ const f=await sharedImageChoiceHost(t);await f.choose();
+ assert.deepEqual(f.record().attempts[0].frameEvidence.planUse,{callId:'choice',assistantMessageSeq:1});
+ assert.equal(f.renderCalls(),1);assert.equal(f.children.length,1);assert.ok(f.disposals()>=2);
+});
+test('shared image consumer refuses absent ambiguous late or mismatched choosing evidence',async t=>{
+ const mutations={
+  missing:d=>d.splice(2,1),
+  duplicate:d=>d.push(structuredClone(d[2])),
+  late:d=>{d[2].seq=4;},
+  attempt:d=>{d[2].data.attemptId='other';},
+  session:d=>{d[2].data.sessionId='other';},
+  prefix:d=>{d[2].data.canonicalPrefixLength=0;},
+  route:d=>{d[2].data.observation.model='other';},
+  interrupted:d=>{d[1].data.interrupted=true;},
+  arguments:d=>{d[1].data.message.content[0].arguments='{}';},
+  duplicateAssistant:d=>{d.push({...structuredClone(d[1]),seq:4});},
+  missingCall:d=>{d.splice(3,1);},
+  wrongCall:d=>{d[3].data.arguments='{}';},
+  legacy:d=>{delete d[1].data.requestTrace;},
+  parentId:d=>{d[0].data.message.id='wrong';},
+  offloaded:d=>{d[0].data.message.content.find(block=>block.type==='image').offloaded=true;},
+  unknownDispatch:d=>{d[2].data.observation.dispatch={state:'unknown'};},
+  unknownConsumption:d=>{d[2].data.observation.consumption={state:'unknown'};},
+  absentPayload:d=>{d[2].data.observation.payloads=[];},
+  removedImage:d=>{d[2].data.observation.payloads[0].images.images=[];},
+  duplicateOccurrence:d=>{const a=d[2].data.observation.consumption.images;a.push(structuredClone(a[0]));},
+  wrongAttachment:d=>{d[2].data.observation.dispatch.images[0].attachmentId='sha256:'+'b'.repeat(64);},
+  unknownPayload:d=>{d[2].data.observation.payloads.push({kind:'pi-ai-context',images:{state:'unknown'}});}
+ };
+ for(const [name,mutate] of Object.entries(mutations))await t.test(name,async t=>{
+  const f=await sharedImageChoiceHost(t);mutate(f.events);const result=await f.choose();
+  assert.equal(result.error?.code,'SELECTION_FRAME_USE_UNVERIFIED',JSON.stringify(result));
+  assert.equal(f.record().attempts[0].frameEvidence.planUse,undefined);assert.equal(f.renderCalls(),0);assert.equal(f.children.length,1);
+ });
+});
+test('shared image consumer does not accept an earlier retained occurrence when the latest presentation was removed',async t=>{
+ const f=await sharedImageChoiceHost(t),choice=f.events.splice(1);
+ const later=await f.run('later-image-parent');f.commit('later-image-parent',later.content);
+ Object.assign(f.events[1].data.message,{id:'later-image-message',role:'tool',toolCallId:'later-image-parent',isError:false,content:later.content});
+ choice.forEach(event=>event.seq++);choice[0].data.requestTrace.canonicalPrefixLength=2;
+ choice[1].data.attemptSeq=2;choice[1].data.canonicalPrefixLength=2;f.events.push(...choice);
+ const result=await f.choose();assert.equal(result.error?.code,'SELECTION_FRAME_USE_UNVERIFIED');
+ assert.equal(f.record().attempts[0].frameEvidence.planUse,undefined);assert.equal(f.renderCalls(),0);assert.equal(f.children.length,2);
+});
+test('shared image consumer rejects ownership or query drift before evidence persistence',async t=>{
+ for(const mutation of ['owner','abort','query'])await t.test(mutation,async t=>{
+  const f=await sharedImageChoiceHost(t),query=f.h.ctx.sessionQuery,observe=query.observeSession;let calls=0;
+  query.observeSession=async(...args)=>{const value=await observe(...args);if(++calls===2){
+   if(mutation==='owner')f.w.memberChanged=true;
+   if(mutation==='abort')f.controller.abort();
+   if(mutation==='query')f.h.ctx.sessionQuery={...query};
+  }return value;};
+  await f.choose();
+  assert.equal(f.record().attempts[0].frameEvidence.planUse,undefined);assert.equal(f.renderCalls(),0);
+ });
+});
+
+test('shared image consumer leaves evidence unfrozen when the original plan validator rejects',async t=>{
+ for(const variant of ['range','explicit-title','unknown-cover','duplicate-frame'])await t.test(variant,async t=>{
+  const f=await sharedImageChoiceHost(t);
+  if(variant==='range')f.args.selectionPlan.ranges[0].endSeconds=100;
+  if(variant==='explicit-title')f.args.selectionPlan.cover={title:'overwritten explicit title'};
+  if(variant==='unknown-cover')f.args.selectionPlan.cover={unknown:'unsupported'};
+  if(variant==='duplicate-frame')f.args.selectionPlan.evidenceFrames.push(structuredClone(f.args.selectionPlan.evidenceFrames[0]));
+  f.events[1].data.message.content[0].arguments=JSON.stringify(f.args);f.events[3].data.arguments=JSON.stringify(f.args);
+  await f.choose();assert.equal(f.record().attempts[0].frameEvidence.planUse,undefined);assert.equal(f.renderCalls(),0);
+ });
+});
+test('shared image consumer pins the observation method across its await',async t=>{
+ const f=await sharedImageChoiceHost(t),query=f.h.ctx.sessionQuery,observe=query.observeSession;let count=0;
+ query.observeSession=async(...args)=>{const result=await observe(...args);if(++count===2)query.observeSession=observe;return result;};
+ await f.choose();assert.equal(f.record().attempts[0].frameEvidence.planUse,undefined);assert.equal(f.renderCalls(),0);
+});
+
+test('shared image consumer accepts latest retained Pi context and original nonzero image index',async t=>{
+ const f=await sharedImageChoiceHost(t),choice=f.events.splice(1);
+ const later=await f.run('latest-parent');f.commit('latest-parent',later.content);
+ const original=f.events[1].data.message,real=original.content.flatMap(b=>b.type==='image'?[b]:b.content??[]).find(b=>b.type==='image');
+ Object.assign(original,{id:'latest-message',role:'tool',toolCallId:'latest-parent',isError:false,
+  content:[{type:'image',offloaded:true,attachment:{...real.attachment,attachmentId:'sha256:'+'c'.repeat(64)}},real]});
+ choice.forEach(event=>event.seq++);choice[0].data.requestTrace.canonicalPrefixLength=2;
+ choice[1].data.attemptSeq=2;choice[1].data.canonicalPrefixLength=2;
+ choice[0].data.message.source.provider='pi-provider';
+ choice[0].data.requestTrace.adapterDispatch.provider='pi-provider';choice[0].data.requestTrace.adapterInput.provider='pi-provider';
+ const observed=choice[1].data.observation;observed.provider='pi-provider';observed.payloads[0].kind='pi-ai-context';
+ for(const stage of [observed.dispatch,observed.consumption,observed.payloads[0].images])
+  stage.images=[{messageId:'latest-message',toolCallId:'latest-parent',imageIndex:1,attachmentId:real.attachment.attachmentId}];
+ f.events.push(...choice);await f.choose();
+ assert.deepEqual(f.record().attempts[0].frameEvidence.planUse,{callId:'choice',assistantMessageSeq:2});
+ assert.equal(f.renderCalls(),1);
+});
+test('shared image consumer preserves caller cover intent while accepting missing current-material copy and frame',async t=>{
+ const f=await sharedImageChoiceHost(t);
+ f.args.selectionPlan.cover={subtitle:'observed material subtitle',frame:structuredClone(f.args.selectionPlan.evidenceFrames[0])};
+ f.events[1].data.message.content[0].arguments=JSON.stringify(f.args);f.events[3].data.arguments=JSON.stringify(f.args);
+ await f.choose();assert.ok(f.record().attempts[0].frameEvidence.planUse);assert.equal(f.renderCalls(),1);
+ assert.equal(f.record().selection.selected.content.title,'explicit');assert.equal(f.record().selection.selected.content.subtitle,undefined);
+});
+test('shared image consumer rejects stale ledger and preserves unknown evidence writes without render',async t=>{
+ for(const mode of ['stale','before-write','after-write','wrong-return'])await t.test(mode,async t=>{
+  const f=await sharedImageChoiceHost(t),service=f.h.services.get('videoSettingsBindings'),original=service.asrPreparation;let reads=0;
+  service.asrPreparation=async input=>{
+   if(input.action==='read'&&++reads===3&&mode==='stale'){
+    const value=await original(input);value.selection.request.selectionGoal='changed';return value;
+   }
+   if(input.action==='update'&&input.frameEvidence?.planUse){
+    if(mode==='before-write')throw Object.assign(Error('write refused'),{code:'CONTROLLED_WRITE_REFUSED'});
+    const value=await original(input);
+    if(mode==='after-write')throw Object.assign(Error('unknown settlement'),{code:'CONTROLLED_COMMIT_UNKNOWN'});
+    if(mode==='wrong-return'){delete value.attempts[0].frameEvidence.planUse;return value;}
+    return value;
+   }
+   return original(input);
+  };
+  const result=await f.choose();assert.ok(result.error);assert.equal(f.renderCalls(),0);assert.equal(f.children.length,1);
+  if(['after-write','wrong-return'].includes(mode))assert.ok(f.record().attempts[0].frameEvidence.planUse,'possibly committed evidence is retained, never rolled back');
+  else assert.equal(f.record().attempts[0].frameEvidence.planUse,undefined);
+ });
+});

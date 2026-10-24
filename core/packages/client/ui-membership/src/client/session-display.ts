@@ -61,7 +61,7 @@ export class MembershipSessionDisplay {
   private accessVersion = 0
   private closed = false
   private operationId = 0
-  private operation: { id: number; state: 'pending' | 'unknown'; ref?: MembershipOperationRef; cancelFlight?: boolean; fromSignedOut?: boolean } | null = null
+  private operation: { id: number; state: 'pending' | 'unknown'; ref?: MembershipOperationRef; cancelFlight?: boolean; fromGuest?: boolean } | null = null
   private readonly waits = new Set<() => void>()
   private directorySnapshot: DirectoryAccess = { allowed: false, ownerKey: null, generation: '' }
   /** Read the same first-owner mirror without exposing account or credential data. */
@@ -228,11 +228,11 @@ export class MembershipSessionDisplay {
     const memberId=display.status==='authenticated'?display.identity?.memberId:undefined
     if(memberId!==undefined)this.firstVerifiedMemberId??=memberId
     let workspaceRebound=false
-    // A login from a verified signed-out screen may replace the owner only after
+    // A login from a verified guest screen (signed out or error) may replace the owner only after
     // its exact Host operation has settled and the old workspace has been parked.
     // A refresh, unsolicited display, failed login or uncertain operation cannot.
     if(memberId!==undefined && memberId!==this.firstVerifiedMemberId && this.firstVerifiedMemberId!==null
-      && terminal?.state==='succeeded' && pending?.fromSignedOut && pending.ref?.expectedMemberId===null
+      && terminal?.state==='succeeded' && pending?.fromGuest && pending.ref?.expectedMemberId===null
       && (pending.ref.method==='login' || pending.ref.method==='loginPassword')) {
       let rebound=false
       try { rebound=this.rebindWorkspace?.(this.firstVerifiedMemberId,memberId)===true } catch { /* Keep the operation recoverable without replaying login. */ }
@@ -390,7 +390,7 @@ export class MembershipSessionDisplay {
       return
     }
     const epoch=this.epoch,id=++this.operationId
-    const pending={id,state:'pending' as 'pending'|'unknown',ref,fromSignedOut:view.display.status==='signed_out' && view.display.identity===null}
+    const pending={id,state:'pending' as 'pending'|'unknown',ref,fromGuest:(view.display.status==='signed_out' || view.display.status==='error') && view.display.identity===null}
     this.operation=pending;this.readId++
     this.source.update(s=>{s.loginPending=this.isLoginPending();s.cancelBusy=false;s.cancelStatus=null;s.busy=operation;s.error=null;s.logout=null;if(operation!=='sms')s.display=empty('verifying',Math.max(0,this.revision))})
     if(this.closed || epoch!==this.epoch || id!==this.operationId){this.operation=null;if(!this.closed)void this.load();return}

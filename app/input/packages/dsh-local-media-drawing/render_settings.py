@@ -261,7 +261,7 @@ def _legacy_editing_scratch(root, commands):
 
 def validate_request(request):
     fields(request, ("schemaVersion", "mode", "snapshot", "source", "content", "outputRoot", "runtime",
-                    "editing", "clip", "subtitleRevision", "requestSha256", "execution"), "request")
+                    "editing", "clip", "subtitleRevision", "subtitleDisplay", "requestSha256", "execution"), "request")
     if request.get("schemaVersion") != 1 or request.get("mode") not in ("preview", "final"):
         raise ValueError("INVALID_RENDER_REQUEST")
     snapshot = request.get("snapshot")
@@ -282,6 +282,8 @@ def validate_request(request):
         raise ValueError("INVALID_SOURCE_KIND")
     if not isinstance(snapshot.get("targets"), list) or not 1 <= len(snapshot["targets"]) <= 32:
         raise ValueError("INVALID_TARGETS")
+    if 'subtitleDisplay' in request and not any(t.get('kind') == 'subtitle' for t in snapshot['targets']):
+        raise ValueError('SUBTITLE_DISPLAY_BINDING_INVALID')
     execution = request.get("execution")
     if execution is None:
         if (request.get("editing") is not None or request.get("clip") is not None

@@ -77,7 +77,7 @@ var __disposeResources = (this && this.__disposeResources) || (function (Suppres
     var e = new Error(message);
     return e.name = "SuppressedError", e.error = error, e.suppressed = suppressed, e;
 });
-import { attributionHeaders, contentHasImage, LlmAdapter, LlmError, ReasoningEffortId, } from '@deepseek-ai/dsh-llm';
+import { attributionHeaders, contentHasImage, LlmAdapter, LlmError, ReasoningEffortId, recordRequestImages, beginRequestImagePayload, } from '@deepseek-ai/dsh-llm';
 import { idleWatchdog, timeoutOf } from '@deepseek-ai/dsh-timeout';
 import { toPiContext } from "./context.js";
 import { createModels, getSupportedThinkingLevels } from "./models.js";
@@ -284,6 +284,7 @@ export class PiAiAdapter extends LlmAdapter {
             const profile = this.profileOf(snapshot, options.provider);
             const model = this.modelOf(snapshot, options.provider, options.model);
             const reasoning = resolveReasoningLevel(model, options.reasoningEffort ?? profile.reasoning);
+            recordRequestImages(options, 'consumption');
             const apiKey = await this.config.resolveApiKey(options.provider, profile);
             const consumer = new AbortController();
             const upstream = options.signal === undefined
@@ -314,6 +315,7 @@ export class PiAiAdapter extends LlmAdapter {
                             maxBytes: profile.requestImageMaxBytes,
                         },
                     }, onReplayDegrade);
+                beginRequestImagePayload(options, 'pi-ai-context', options.messages, context)(context);
                 const events = snapshot.models.streamSimple(model, context, {
                     ...profileOptions(profile, reasoning, apiKey),
                     ...options.temperature === undefined ? {} : { temperature: options.temperature },

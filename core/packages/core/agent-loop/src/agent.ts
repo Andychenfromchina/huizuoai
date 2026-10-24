@@ -21,6 +21,7 @@ import {
   LlmError,
   attachRequestTrace,
   getRequestMembershipPhases,
+  getRequestImages,
   createAssistantMessage,
   createDeveloperMessage,
   errorChain,
@@ -471,8 +472,21 @@ export class ReactLoopAgent implements Agent {
       const detachTrace = attachRequestTrace(request, requestTrace)
       // Preserve the closed v1 trace; diagnostics reference the committed native settlement.
       const settle = (type: 'assistant/attempt' | 'assistant/message', append: () => SessionSeq): void => {
+        // Seal before native publication: event observers cannot supplement a settled attempt.
+        const imageObservation = getRequestImages(request)
         let attemptSeq: SessionSeq | undefined
         live.settle(type, () => { attemptSeq = append(); return attemptSeq })
+        if (attemptSeq !== undefined && imageObservation !== undefined) {
+          try {
+            this.session.append('request/images', {
+              sessionId: requestTrace.sessionId, turn, step, attemptId: live.attemptId, attemptSeq,
+              canonicalPrefixLength: requestTrace.canonicalPrefixLength, observation: imageObservation,
+            })
+          } catch {
+            // Missing diagnostics remain unknown; settlement/retry/billing outcomes are authoritative.
+            // Absence remains UNKNOWN for the asynchronous evidence reader.
+          }
+        }
         const membershipPhases = getRequestMembershipPhases(request)
         if (attemptSeq === undefined || membershipPhases.length === 0) return
         try {

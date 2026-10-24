@@ -21,6 +21,7 @@ export const DESKTOP_IPC = {
   browserRelease: 'dsh-desktop:browser-release',
   browserOpenRequested: 'dsh-desktop:browser-open-requested',
   extensionSetup: 'dsh-desktop:extension-setup',
+  runtimeIdentity: 'dsh-desktop:runtime-identity',
   directoryPick: 'dsh-desktop:directory-pick',
   localeBootstrap: 'dsh-desktop:locale-bootstrap',
   localeChanged: 'dsh-desktop:locale-changed',
@@ -75,6 +76,13 @@ export interface DesktopExtensionSetupResult {
   readonly opened: boolean
 }
 
+/** Display metadata from the selected bundle; not installation or connectivity attestation. */
+export interface DesktopRuntimeIdentity {
+  readonly status: 'recorded' | 'incomplete' | 'unavailable' | 'mismatch'
+  readonly buildNumber: string | null
+  readonly buildId: string | null
+}
+
 /** Product documents cannot supply update versions, package URLs, or installation authorization. */
 export interface DshDesktopProductApi {
   readonly protocolVersion: 1
@@ -84,6 +92,9 @@ export interface DshDesktopProductApi {
   readonly extensionSetup: {
     /** @returns Prepared-file status, without claiming Chrome loading or connection. */
     install(): Promise<DesktopExtensionSetupResult>
+  }
+  readonly runtimeIdentity?: {
+    read(): Promise<DesktopRuntimeIdentity>
   }
   readonly keyboard: DesktopKeyboardApi
   readonly shortcuts: DesktopShortcutsApi

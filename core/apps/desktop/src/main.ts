@@ -29,7 +29,7 @@ import { DesktopPlatformView, PLATFORM_IPC, platformBounds } from './platform-vi
 import { installDesktopDirectoryPicker } from './directory-picker.ts'
 import { installMicrophonePermissions } from './microphone-permissions.ts'
 import { DesktopBackendController } from './backend-controller.ts'
-import { DESKTOP_IPC, SCHEME, assertDesktopSender, type DesktopUpdateState, type DesktopExtensionSetupResult } from './ipc.ts'
+import { DESKTOP_IPC, SCHEME, assertDesktopSender, type DesktopUpdateState, type DesktopExtensionSetupResult, type DesktopRuntimeIdentity } from './ipc.ts'
 import { prepareDesktopExtension } from './extension-setup.ts'
 import { desktopUpdateReadyConfirmation, formatDesktopMessage, resolveDesktopLocale, resolveDesktopStartupLocale } from './locale.ts'
 import { claimDesktopSingleInstance } from './single-instance.ts'
@@ -172,6 +172,29 @@ function runtimeResources(): RuntimeResources {
   const dshHome = join(productRoot, 'harness')
   const workspaceRoot = join(productRoot, 'workspace')
   return { node, nodeBin, pnpm, dsh, entryRoot, resourcesRoot, helper, dshHome, workspaceRoot }
+}
+
+/** Read only the main-selected bundle's display fields; absent metadata stays explicit. */
+async function readDesktopRuntimeIdentity(resources: Pick<RuntimeResources, 'entryRoot' | 'resourcesRoot'>): Promise<DesktopRuntimeIdentity> {
+  let buildId: string | null = null
+  try {
+    const execution = readDesktopRuntime(resources.entryRoot, true).execution
+    if (execution === undefined) return { status: 'incomplete', buildNumber: null, buildId }
+    if (!/^[A-Za-z0-9][A-Za-z0-9._+-]{0,511}$/u.test(execution.buildId)) throw new Error('Invalid build identity')
+    buildId = execution.buildId
+    const release: unknown = JSON.parse(await readFile(join(resources.resourcesRoot, 'release-info.json'), 'utf8'))
+    if (release === null || typeof release !== 'object' || Array.isArray(release)) throw new Error('Invalid release metadata')
+    const fields = release as Record<string, unknown>
+    if (fields.buildId === undefined) return { status: 'incomplete', buildNumber: null, buildId }
+    if (typeof fields.buildId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._+-]{0,511}$/u.test(fields.buildId)) throw new Error('Invalid release identity')
+    if (fields.buildId !== buildId) return { status: 'mismatch', buildNumber: null, buildId }
+    if (fields.buildNumber === undefined) return { status: 'incomplete', buildNumber: null, buildId }
+    if (typeof fields.buildNumber !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/u.test(fields.buildNumber)) throw new Error('Invalid product build number')
+    return { status: 'recorded', buildNumber: fields.buildNumber, buildId }
+  } catch {
+    // Do not return raw metadata, filesystem diagnostics or a guessed core/app version.
+    return { status: 'unavailable', buildNumber: null, buildId }
+  }
 }
 
 function developmentHostInspectPort(enabled: boolean): number | undefined {
@@ -614,6 +637,14 @@ async function main(): Promise<void> {
   ipcMain.handle(DESKTOP_IPC.browserRelease, (event, lease: unknown) => {
     assertProductSender(event)
     return browserGuests.release(event.sender, lease)
+  })
+
+  ipcMain.handle(DESKTOP_IPC.runtimeIdentity, async (event, ...args: unknown[]) => {
+    assertProductSender(event)
+    if (args.length !== 0) throw new Error('desktop runtime identity: arguments are not accepted')
+    const identity = await readDesktopRuntimeIdentity(resources)
+    assertProductSender(event)
+    return identity
   })
 
   let extensionSetup: Promise<DesktopExtensionSetupResult> | undefined

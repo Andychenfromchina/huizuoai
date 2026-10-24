@@ -1,5 +1,6 @@
 /** Browser-safe video settings contracts. No runtime, filesystem, or Node imports. */
 import type { JsonSchemaNode, ObjectJsonSchema } from '@deepseek-ai/dsh-tools/src/json-schema.js';
+import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment/types';
 export const SUBTITLE_RATIOS = ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'] as const
 export type SubtitleRatio = typeof SUBTITLE_RATIOS[number];
 export type AdditionalSubtitleRatio = Exclude<SubtitleRatio, '9:16'>;
@@ -194,6 +195,9 @@ export interface BoundSource {
     kind: 'image' | 'video' | 'audio';
     frameSeconds?: number;
 }
+/** Final visible text defaults to no punctuation unless the original human explicitly requests it.
+ * Derive equivalent text before the applicable request is frozen; preserve raw evidence, timing and layout.
+ * Existing pinned inputs and frozen content are not rewritten. No model-provided policy flag is authority. */
 export interface Content {
     title?: string;
     subtitle?: string;
@@ -381,6 +385,25 @@ export interface RenderSnapshot {
     fonts: FontPin[];
     rendererIdentity: RendererIdentity;
 }
+/** Host-private display copy; never a model argument or a transcript/word revision.
+ * Bind the complete pre-clip semantic source stream, then apply only after original cue grouping.
+ * Source/hash encoding, exact coverage and empty/layer rules: T3 SUBTITLE-DISPLAY-CONTRACT-R10.json. */
+export interface SubtitleDisplayProjection {
+    schemaVersion: 1;
+    basis: 'TRANSCRIPT_WORDS' | 'AUTHORED_CUES';
+    /** SHA-256 of the v1 source/owner/task/operation binding tuple; not display text or authority. */
+    bindingSha256: string;
+    /** Complete original source order, at most 20,000 units; no sparse or duplicate indices. */
+    units: {
+        sourceIndex: number;
+        /** SHA-256 of this effective semantic unit before clip/remap/display, including timing/layers. */
+        sourceSha256: string;
+        /** May be empty for a verified empty display; the source unit and its cue remain. */
+        text: string;
+        /** Exact original layer order/IDs; text only, no timing or layout overrides. */
+        layers?: { trackId: string; text: string }[];
+    }[];
+}
 export interface RendererInput {
     /** Host-only execution budget; excluded from stable operation intent. */
     execution?: {
@@ -394,6 +417,8 @@ export interface RendererInput {
     editing?: RendererEditing;
     clip?: Clip;
     subtitleRevision?: SubtitleRevision;
+    /** Frozen with the existing intent/request; absent legacy inputs keep their original behavior. */
+    subtitleDisplay?: SubtitleDisplayProjection;
     schemaVersion: 1;
     mode: 'preview' | 'final';
     snapshot: RenderSnapshot;
@@ -715,6 +740,13 @@ export type VideoSettingsRequest = {
     expectedRevision: string;
     policy: GenerationCostPolicyInput;
 } | {
+    action: 'prepareSelectionFrames';
+    ownerEpoch: string;
+    task: TaskRef;
+    operationId: string;
+    expectedAttemptId: string;
+    timestamps: number[];
+} | {
     action: 'readPreparation';
     selectionOffset?: number;
     ownerEpoch: string;
@@ -866,20 +898,106 @@ export interface DialoguePlan {
         kind:'AUDIO_REVIEW'|'USER_CONFIRMED'|'CONTEXT_ONLY'|'EXPLICIT_REVISION';note:string}}[];
     sentences: {firstWordIndex:number;lastWordIndex:number}[];
 }
-export interface SemanticSelectionPlan {
-    dialogue?: DialoguePlan;
+/** A Host-issued frame reference in the original preparation attempt; never a path or source hash. */
+export interface SelectionCoverFrameRef {
+    operationId: string;
     attemptId: string;
-    transcriptSha256: string;
+    frameId: string;
+}
+/** Same visible-text rule as Content; explicit human wording remains the semantic source. */
+export interface SelectionCover {
+    title?: string;
+    subtitle?: string;
+    frame?: SelectionCoverFrameRef;
+}
+/** Host-owned evidence on the existing preparation attempt, never accepted as model arguments. */
+export interface SelectionFrameEvidence {
+    /** Must match the immutable selected.ingest.clock.id on this preparation. */
+    clockId: string;
+    /** Frozen before analysis from the original instruction and task; job.topic is not explicit user copy. */
+    coverRequirements: { title: boolean; subtitle: boolean; frame: boolean };
+    /** At most six distinct actual frames. Existing frame pins cannot be replaced. */
+    frames: {
+        frameId: string;
+        requestedSeconds: number;
+        observedFrameIndex: number;
+        observedSeconds: number;
+        png: SourceFile & { bytes: number; width: number; height: number };
+        /** Captured only from successful settled read_image content, not its value or presentationMeta. */
+        readImage?: {
+            callId: string;
+            parentCallId: string;
+            attachment: ImageAttachmentRef;
+        };
+        /** Added only after the actual parent tool/result is committed and the exact image is found. */
+        presentation?: {
+            parentResultSeq: number;
+            /** Counts image occurrences, as the existing image/offload event does, not all content blocks. */
+            imageIndex: number;
+        };
+        /** Additional real parent calls only; keep the original readImage/presentation unchanged.
+         * Host limits this append-only list to two attempts, including failed/pending ones.
+         * Persist the actual parent call before one native read_image on the same verified PNG. */
+        additionalPresentations?: {
+            parentCallId: string;
+            /** Same native receipt type; parentCallId must match this entry's actual parent. */
+            readImage?: NonNullable<SelectionFrameEvidence['frames'][number]['readImage']>;
+            /** Filled once, only from this parent's durable final image occurrence. */
+            presentation?: NonNullable<SelectionFrameEvidence['frames'][number]['presentation']>;
+        }[];
+    }[];
+    /** First accepted plan call; verify its retained original/additional image occurrences, then freeze all frame evidence. */
+    planUse?: { callId: string; assistantMessageSeq: number };
+}
+/** Host-internal result; the employee projection omits PNG paths and carries native image blocks. */
+export type SelectionFrameContext = {
+    task: TaskRef;
+    operationId: string;
+    attemptId: string;
+    /** Exact existing original/working pins, clock and normalization receipt; no guessed identity mapping. */
+    ingest: MediaIngest;
+    coordinateSystem: 'WORKING_SOURCE_SECONDS';
+    frames: SelectionFrameEvidence['frames'];
+} & (
+    { speechEvidence: 'TRANSCRIBED'; wavSha256: string; transcriptSha256: string }
+    | {
+        speechEvidence: Exclude<AsrPreparationView['speechEvidence'], 'TRANSCRIBED'>;
+        /** Present only for actual verified artifacts; never manufacture hashes or ASR success for visual evidence. */
+        wavSha256?: string;
+        transcriptSha256?: string;
+    }
+);
+export type SemanticSelectionPlan = {
+    cover?: SelectionCover;
+    attemptId: string;
     ranges: {startSeconds:number;endSeconds:number}[];
     reason: string;
-}
+} & (
+    { transcriptSha256: string; dialogue?: DialoguePlan; basis?: never; evidenceFrames?: never }
+    | {
+        basis: 'VISUAL_FRAMES';
+        evidenceFrames: SelectionCoverFrameRef[];
+        transcriptSha256?: never;
+        dialogue?: never;
+    }
+);
 export interface SemanticSelectionContext {
     operationId:string;task:TaskRef;attemptId:string;goal:string;transcriptSha256:string;
     sourceSha256:string;wavSha256:string;
     durationSeconds:number;fps:number;speed:number;targetDuration:JsonValue;
     words:WorkWord[];offset:number;nextOffset:number|null;totalWords:number;
     request:JsonValue;semanticQC:'UNVERIFIED';
+    coverRequirements?: { title: boolean; subtitle: boolean; frame: boolean };
 }
+/** Same original preparation; visual evidence does not assert speech, ASR success or permission to render. */
+export type VisualSelectionContext = Pick<SemanticSelectionContext,
+    'operationId' | 'task' | 'attemptId' | 'goal' | 'sourceSha256' | 'durationSeconds' | 'fps' |
+    'speed' | 'targetDuration' | 'request' | 'semanticQC' | 'coverRequirements'> & {
+    basis: 'VISUAL_FRAMES';
+    coordinateSystem: 'WORKING_SOURCE_SECONDS';
+    clockId: string;
+    speechEvidence: AsrPreparationView['speechEvidence'];
+};
 export interface AsrPreparationView {
     speechEvidence: 'NO_AUDIO_STREAM' | 'EMPTY_TRANSCRIPTION_UNEXPLAINED' | 'TRANSCRIBED' | 'UNKNOWN';
     operationId: string;
@@ -936,9 +1054,12 @@ export type VideoSettingsSuccess = ResponseIdentity & {
     currentTask: TaskRef;
     created: boolean;
 } | {
+    action: 'selectionFramesPrepared';
+    selectionFrames: SelectionFrameContext;
+} | {
     action: 'readPreparation' | 'cancelPreparation' | 'retryPreparation';
     preparation: AsrPreparationView | null;
-    selection?: SemanticSelectionContext;
+    selection?: SemanticSelectionContext | VisualSelectionContext;
     render?: RenderReceipt;
 } | {
     action: 'read';
@@ -988,7 +1109,7 @@ export type VideoSettingsSuccess = ResponseIdentity & {
     draft: Draft;
 } | {
     action: 'selectionPrepared';
-    selection: SemanticSelectionContext;
+    selection: SemanticSelectionContext | VisualSelectionContext;
 } | {
     action: 'render';
     render: RenderReceipt;

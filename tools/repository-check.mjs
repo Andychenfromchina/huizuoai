@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { readFileSync, lstatSync } from 'node:fs';
+import { readFileSync, lstatSync, realpathSync, constants } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -12,19 +12,47 @@ const patterns = [
   ['password-url', /[a-z][a-z0-9+.-]*:\/\/[^\s/:]+:[^\s/@]+@/gi],
   ['developer-home', /\/Users\/[\w.-]+\//g],
 ];
-export function inspectFile(name, bytes, asset) {
+// These six approved copies are the entire large-font exception, not an OTF allowlist.
+const fontRoots = [
+  'app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/fonts/',
+  'app/input/preset/skills/video-ip-cover-packaging/assets/fonts/',
+];
+const fontPins = {
+  Black: [17797908, '2267c4a0312d267dff8c0d1609948f7d949a3da8be3e126f5e2690cb9cc883b4'],
+  Bold: [17002248, 'b5f0d1a190a7f9b43c310a8850630af12553df32c4c050543f9059732d9b4c0a'],
+  Medium: [16523632, 'ca094f6b0001fb048ca39ddd797a0cdb0179e1e55c6561e111c49c3e6a61d7b7'],
+};
+const licenseSha256 = 'dc004e97997fa13fb565c04b5fd883054ebf8973d16b39fe818cac55304aa8d2';
+function fontApproval(name) {
+  for (const root of fontRoots) for (const [weight, [bytes, sha256]] of Object.entries(fontPins)) {
+    const file = `NotoSansCJKsc-${weight}.otf`;
+    if (name === root + file) return { bytes, sha256, source: fontRoots[0] + file,
+      license: root + 'LICENSE-NotoSansCJK-OFL-1.1.txt' };
+  }
+}
+export function inspectFile(name, bytes, asset, licenseBytes) {
   const findings = [];
   if (/(^|\/)(?:\.env(?:\..*)?|id_rsa|id_ed25519|cookies\.txt)$|\.(?:p12|pfx|key|pem|db(?:-wal|-shm)?|sqlite(?:3|-wal|-shm)?|jsonl)$/i.test(name))
     findings.push({path:name,rule:'forbidden-file'});
-  if (bytes.length > 8 * 1024 * 1024) findings.push({path:name,rule:'large-file'});
-  const classified = asset?.path === name && asset.bytes === bytes.length
-    && asset.sha256 === createHash('sha256').update(bytes).digest('hex')
+  const identityMatches = asset?.path === name && asset.bytes === bytes.length
+    && asset.sha256 === createHash('sha256').update(bytes).digest('hex');
+  const approved = fontApproval(name);
+  const approvedFont = identityMatches && approved && asset.format === 'otf'
+    && asset.bytes === approved.bytes && asset.sha256 === approved.sha256
+    && bytes.subarray(0, 4).toString() === 'OTTO'
+    && asset.source?.kind === 'approved-bundled-noto-cjk' && asset.source.path === approved.source
+    && asset.source.license === approved.license && asset.source.licenseBytes === 4501
+    && asset.source.licenseSha256 === licenseSha256
+    && Buffer.isBuffer(licenseBytes) && licenseBytes.length === 4501
+    && createHash('sha256').update(licenseBytes).digest('hex') === licenseSha256;
+  if (bytes.length > 8 * 1024 * 1024 && !approvedFont) findings.push({path:name,rule:'large-file'});
+  const classified = approvedFont || identityMatches
     && ((asset.format === 'png' && name.endsWith('.png') && bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10])))
       || (asset.format === 'icns' && name.endsWith('.icns') && bytes.subarray(0, 4).toString() === 'icns')
       || (asset.format === 'ico' && name.endsWith('.ico') && bytes.length >= 6
         && bytes.subarray(0, 4).equals(Buffer.from([0, 0, 1, 0])) && bytes.readUInt16LE(4) > 0)
       || (asset.format === 'woff2' && name.endsWith('.woff2') && bytes.subarray(0, 4).toString() === 'wOF2'));
-  if (bytes.includes(0) && !classified) findings.push({path:name,rule:'unclassified-binary'});
+  if ((bytes.includes(0) || /\.otf$/i.test(name)) && !classified) findings.push({path:name,rule:'unclassified-binary'});
   const text=bytes.toString('utf8');
   for (const [rule, pattern] of patterns) {
     pattern.lastIndex=0;
@@ -40,7 +68,19 @@ if (process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)
   const findings=[];
   for(const name of names) {
     if(lstatSync(name).isSymbolicLink()) findings.push({path:name,rule:'symlink-requires-review'});
-    else findings.push(...inspectFile(name,readFileSync(name),assetsByPath.get(name)));
+    else {
+      const approved = fontApproval(name);
+      let licenseBytes;
+      if (approved) {
+        // Only read the fixed sibling license, never a path supplied by the inventory.
+        const path = resolve(approved.license);
+        try {
+          if (lstatSync(path).isFile() && realpathSync(path) === path)
+            licenseBytes = readFileSync(path, { flag: constants.O_RDONLY | constants.O_NOFOLLOW });
+        } catch { /* Missing, linked or unreadable licenses cannot grant an exception. */ }
+      }
+      findings.push(...inspectFile(name,readFileSync(name),assetsByPath.get(name),licenseBytes));
+    }
   }
   const relevant=process.argv.includes('--secrets-only')?findings.filter(x=>x.rule!=='developer-home'):findings;
   console.log(JSON.stringify({files:names.length,findings:relevant},null,2));

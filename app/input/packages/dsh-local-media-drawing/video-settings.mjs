@@ -151,15 +151,33 @@ async function resourceStamp(roots,signal){
   return createHash('sha256').update(JSON.stringify(rows)).digest('hex');
 }
 export async function getVideoSettingsFontCatalog({fontPaths=[],signal}={}){
+  if(!Array.isArray(fontPaths)||fontPaths.some(p=>typeof p!=='string'))fail('FONT_UNAVAILABLE');
   const paths=[...new Set(fontPaths)].sort(),key=JSON.stringify(paths);
   return sharedResourceRead('fonts:'+key,signal,async sharedSignal=>{
-    const roots=[ROOT,path.resolve(ROOT,'../../../../desktop-runtime.json'),path.resolve(ROOT,'../dsh-asr-runtime-darwin-arm64/python/bin/python3.9'),'/System/Library/Fonts','/Library/Fonts',path.join(os.homedir(),'Library/Fonts'),...paths];
+    // Reject unregistered input before stat/realpath/read of any caller path.
+    const manifest=JSON.parse(await fs.readFile(path.join(ROOT,'video-ip-cover-packaging/references/portable-dependencies.json'),'utf8'));
+    const fontRoot=path.join(ROOT,'video-ip-cover-packaging/assets/fonts');
+    const declared=new Set();
+    for(const role of ['title_font','subtitle_font','video_subtitle_font']){
+      const rows=Array.isArray(manifest.dependencies)?manifest.dependencies.filter(r=>r?.id===role):[];
+      if(rows.length!==1||rows[0].included!==true||typeof rows[0].installed_path!=='string'||path.isAbsolute(rows[0].installed_path))fail('FONT_UNAVAILABLE');
+      const filename=path.resolve(ROOT,'video-ip-cover-packaging',rows[0].installed_path);
+      if(!filename.startsWith(fontRoot+path.sep))fail('FONT_UNAVAILABLE');
+      declared.add(filename);
+    }
+    if(paths.some(p=>!declared.has(p)))fail('FONT_UNAVAILABLE');
+    for(const filename of declared){
+      sharedSignal.throwIfAborted();
+      let actual;try{actual=await fs.realpath(filename)}catch{fail('FONT_UNAVAILABLE')}
+      if(actual!==filename)fail('FONT_UNAVAILABLE');
+    }
+    const roots=[ROOT,path.resolve(ROOT,'../../../../desktop-runtime.json'),path.resolve(ROOT,'../dsh-asr-runtime-darwin-arm64/python/bin/python3.9')];
     const stamp=await resourceStamp(roots,sharedSignal),cached=fontCatalogs.get(key);
     if(cached?.stamp===stamp){recordPerformance('font.cache-hit');return structuredClone(cached.value);}
     recordPerformance(cached?'font.identity-changed':'font.cache-cold');
     const interpreter=await python(),executable=interpreter.path;
     sharedSignal.throwIfAborted();await verify(interpreter);
-    const run=await child(executable,['-I','-B',path.join(ROOT,'draw.py'),'fonts','--standard-directories',...paths.flatMap(p=>['--font-file',p])],{signal:sharedSignal});
+    const run=await child(executable,['-I','-B',path.join(ROOT,'draw.py'),'fonts',...paths.flatMap(p=>['--font-file',p])],{signal:sharedSignal});
     sharedSignal.throwIfAborted();await verify(interpreter);
     if(run.exitCode!==0||run.error)fail('FONT_CATALOG_FAILED');
     const catalog=JSON.parse(run.stdout);

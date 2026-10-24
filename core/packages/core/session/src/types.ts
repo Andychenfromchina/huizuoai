@@ -9,6 +9,7 @@ import type {
   LlmFailure,
   RequestTrace,
   RequestTraceMembershipPhase,
+  RequestImageObservation,
   SystemMessage,
   SystemPromptUpdate,
   TokenUsage,
@@ -419,6 +420,16 @@ export interface SessionEventMap {
    * call's capability, not this snapshot from an earlier request.
    */
   'request/context': RequestContext
+  /** Optional local image observations, frozen immediately after the exact native attempt. */
+  'request/images': {
+    sessionId: string
+    turn: number
+    step: number
+    attemptId: string
+    attemptSeq: SessionSeq
+    canonicalPrefixLength: number
+    observation: RequestImageObservation
+  }
   /** Local attempt diagnostics. Old readers retain this ignorable, log-only event. */
   'request/phases': {
     sessionId: string

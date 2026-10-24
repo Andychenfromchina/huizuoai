@@ -215,11 +215,11 @@ export function apply(ctx, config = {}) {
       if (errorsOn) {
         const parameters = ctx.tools.get?.(exec.name, exec.agent)?.parameters;
         const out = normalizeToolResult({ tool: exec.name, args: exec.arguments, parameters, result: { isError: !!result.isError, text, error: result.error, value: result.isError ? undefined : result.value } });
-        if (out.text !== text) { text = withIdentityHint(out.text, records.get(sid)); changed = true; }
+        if (out.text !== text) { text = withIdentityHint(out.text, records.get(sid), exec); changed = true; }
       }
       // AG-03 short results.
       if (shapeOn && exec?.parent === undefined) { const s = shapeResultText({ tool: exec.name, text, writeReceipt: receiptWriter(sid, exec.name), limit }); if (s.shortened) { text = s.text; changed = true; } }
-      return changed ? { ...decision, kind: 'accept', content: [{ type: 'text', text }] } : decision;
+      return changed ? { ...decision, kind: 'accept', content: [{ type: 'text', text }, ...content.filter(block => block?.type !== 'text')] } : decision;
     } catch { return decision; }
   });
 
@@ -321,11 +321,12 @@ export function pickEffort(cfg, { step, lastFailed }) {
 }
 
 /** AG-03 taskId resolution: when an error names an identity field the Host already knows, say its value. */
-function withIdentityHint(text, rec) {
+function withIdentityHint(text, rec, exec) {
   const v = parse(text); const e = v?.error;
   if (!e || !e.field || !IDENTITY_FIELDS.test(String(e.field))) return text;
   const id = rec?.identity ?? {};
-  const known = [id.sessionId && id.taskId && `task={"sessionId":"${id.sessionId}","taskId":"${id.taskId}"}`, id.ownerEpoch && `ownerEpoch=${id.ownerEpoch}`,
+  const taskAllowed = !(exec?.name === 'video_settings' && exec.arguments?.request?.action === 'ensureTask');
+  const known = [taskAllowed && id.sessionId && id.taskId && `task={"sessionId":"${id.sessionId}","taskId":"${id.taskId}"}`, id.ownerEpoch && `ownerEpoch=${id.ownerEpoch}`,
     rec?.versions?.at(-1)?.manifestPath && `manifestPath=${rec.versions.at(-1).manifestPath}`].filter(Boolean);
   if (!known.length) return text;
   e.hint = `${e.hint ?? ''} Host 记录的当前任务值：${known.join('；')}。`.trim();

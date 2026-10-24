@@ -203,6 +203,48 @@ function safeMembershipId(value: unknown): value is string {
   return typeof value === 'string' && /^[a-zA-Z0-9:_-]{1,128}$/u.test(value)
 }
 
+
+/** Closed, bounded local image evidence. Never accepts prompt, pixel or path fields. */
+function validateRequestImages(data: unknown, subject: string): void {
+  const fail = (): never => { throw new Error(`${subject} invalid request/images`) }
+  const record = (value: unknown, keys: string[]): Record<string, unknown> => {
+    if (!isRecord(value) || Object.keys(value).some(key => !keys.includes(key))) return fail()
+    return value
+  }
+  const token = (value: unknown): value is string =>
+    typeof value === 'string' && /^[a-zA-Z0-9:_.-]{1,128}$/u.test(value)
+  const event = record(data, ['sessionId', 'turn', 'step', 'attemptId', 'attemptSeq', 'canonicalPrefixLength', 'observation'])
+  if (!token(event['sessionId']) || !token(event['attemptId'])
+    || ['turn', 'step', 'attemptSeq', 'canonicalPrefixLength'].some(key => !isEventSeq(event[key]))) fail()
+  const observation = record(event['observation'], ['provider', 'model', 'dispatch', 'consumption', 'payloads'])
+  if (!token(observation['provider']) || !token(observation['model'])) fail()
+  const stage = (value: unknown): void => {
+    const row = record(value, ['state', 'images'])
+    if (row['state'] === 'unknown') {
+      if (Object.hasOwn(row, 'images')) fail()
+      return
+    }
+    if (row['state'] !== 'observed' || !Array.isArray(row['images']) || row['images'].length > 64) return fail()
+    const seen = new Set<string>()
+    for (const value of row['images']) {
+      const image = record(value, ['messageId', 'toolCallId', 'imageIndex', 'attachmentId'])
+      if (!token(image['messageId']) || !token(image['toolCallId']) || !isEventSeq(image['imageIndex'])
+        || typeof image['attachmentId'] !== 'string' || !/^sha256:[a-f0-9]{64}$/u.test(image['attachmentId'])) fail()
+      const key = String(image['messageId']) + ':' + String(image['imageIndex'])
+      if (seen.has(key)) fail()
+      seen.add(key)
+    }
+  }
+  stage(observation['dispatch'])
+  if (Object.hasOwn(observation, 'consumption')) stage(observation['consumption'])
+  if (!Array.isArray(observation['payloads']) || observation['payloads'].length > 8) return fail()
+  for (const value of observation['payloads']) {
+    const payload = record(value, ['kind', 'images'])
+    if (payload['kind'] !== 'deepseek-messages' && payload['kind'] !== 'pi-ai-context') fail()
+    stage(payload['images'])
+  }
+}
+
 /** Check the closed trace shape without treating stored observations as producer authentication. */
 function validateRequestTrace(value: unknown, data: Record<string, unknown>, subject: string): void {
   const fail = (path: string): never => { throw new Error(`${subject} invalid requestTrace at ${path}`) }
@@ -314,6 +356,7 @@ export function validateSessionEventData(
   subject: string,
 ): void {
   const data: unknown = event.data
+  if (event.type === 'request/images') validateRequestImages(data, subject)
   if (event.type === 'request/phases') {
     if (!isRecord(data) || Object.keys(data).some(key => ![
       'sessionId', 'turn', 'step', 'attemptId', 'attemptSeq', 'membershipPhases',
@@ -696,7 +739,7 @@ function planSurfaceEvent(
   }
   const surfaceOp = validateSurfaceMetadata(event)
   assertDeveloperHeader(event, events, baseSeq)
-  if (event.type === 'request/phases' || event.type === 'request/recovery') {
+  if (event.type === 'request/images' || event.type === 'request/phases' || event.type === 'request/recovery') {
     validateSessionEventData(event, `session event at seq ${event.seq}`)
     if (event.ignorable !== true) throw new Error('membership diagnostics must be ignorable')
   }
@@ -712,6 +755,38 @@ function planSurfaceEvent(
     }
     if (events.some(prior => prior.seq < event.seq && prior.type === 'request/phases'
       && prior.data.attemptSeq === data.attemptSeq)) throw new Error('duplicate request/phases for native attempt')
+  }
+  if (event.type === 'request/images') {
+    const data = event.data
+    const origin = events[data.attemptSeq - baseSeq]
+    const trace = origin?.type === 'assistant/attempt' || origin?.type === 'assistant/message'
+      ? origin.data.requestTrace : undefined
+    if (data.attemptSeq + 1 !== event.seq || trace === undefined
+      || trace.sessionId !== data.sessionId || trace.turn !== data.turn || trace.step !== data.step
+      || trace.attemptId !== data.attemptId || trace.canonicalPrefixLength !== data.canonicalPrefixLength
+      || trace.canonicalPrefixLength > data.attemptSeq
+      || trace.adapterDispatch?.provider !== data.observation.provider || trace.adapterDispatch.model !== data.observation.model) {
+      throw new Error('request/images must immediately follow its exact native attempt')
+    }
+    if (events.some(prior => prior.seq < event.seq && prior.type === 'request/images'
+      && prior.data.attemptSeq === data.attemptSeq)) throw new Error('duplicate request/images for native attempt')
+    const stages = [data.observation.dispatch, data.observation.consumption, ...data.observation.payloads.map(row => row.images)]
+    for (const stage of stages) {
+      if (stage?.state !== 'observed') continue
+      for (const image of stage.images) {
+        const parents = events.filter(parent => parent.seq < data.canonicalPrefixLength
+          && parent.type === 'tool/result' && parent.data.message.id === image.messageId)
+        const parent = parents[0]
+        if (parents.length !== 1 || parent?.type !== 'tool/result') throw new Error('request/images ambiguous parent occurrence')
+        const message = parent.data.message
+        const block = message.content.filter(block => block.type === 'image')[image.imageIndex]
+        if (message.source.kind !== 'tool' || message.source.callId !== image.toolCallId
+          || message.toolCallId !== image.toolCallId || message.isError === true
+          || block === undefined || block.offloaded === true || block.attachment.attachmentId !== image.attachmentId) {
+          throw new Error('request/images must reference its original tool-result image occurrence')
+        }
+      }
+    }
   }
   const projection = projections.find(item => item.type === event.type)
   if (projection !== undefined) {

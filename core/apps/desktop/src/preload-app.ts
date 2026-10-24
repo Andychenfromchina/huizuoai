@@ -2,7 +2,7 @@
 
 import type { DesktopShortcutInput, ShortcutConfigSnapshot, ShortcutSaveResult } from '@deepseek-ai/dsh-client-shortcuts/protocol'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import { DESKTOP_IPC, SCHEME, type DshDesktopProductApi, type DesktopUpdatePresentation, type DesktopExtensionSetupResult } from './ipc.ts'
+import { DESKTOP_IPC, SCHEME, type DshDesktopProductApi, type DesktopUpdatePresentation, type DesktopExtensionSetupResult, type DesktopRuntimeIdentity } from './ipc.ts'
 import { markDocumentPlatform, syncWindowFullscreen } from './preload-platform.ts'
 import { syncNativeTheme } from './preload-theme.ts'
 import { syncWindowsAppearance } from './preload-windows.ts'
@@ -16,6 +16,9 @@ function createProductApi(): DshDesktopProductApi {
     browser: createDesktopBrowserBridge(),
     extensionSetup: {
       install: () => ipcRenderer.invoke(DESKTOP_IPC.extensionSetup) as Promise<DesktopExtensionSetupResult>,
+    },
+    runtimeIdentity: {
+      read: () => ipcRenderer.invoke(DESKTOP_IPC.runtimeIdentity) as Promise<DesktopRuntimeIdentity>,
     },
     keyboard: {
       closeWindow: revision => ipcRenderer.invoke(DESKTOP_IPC.shortcutsCloseWindow, revision) as Promise<void>,

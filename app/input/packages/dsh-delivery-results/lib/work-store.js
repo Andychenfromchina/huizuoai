@@ -69,15 +69,117 @@ export function validatePreparationBinding(binding, work, version, code = 'PREPA
     roleIds.add(role.roleId);
   }
 }
+// Structural ledger validation only. Native image delivery and request-surface
+// proof are checked by the original Host before these private fields are written.
+export function validateFrameEvidence(record, attempt, evidence, previous) {
+  const exact = (v, required, optional = []) => object(v) &&
+    required.every(k => Object.hasOwn(v, k)) && Object.keys(v).every(k => required.includes(k) || optional.includes(k));
+  const text = v => typeof v === 'string' && v.length > 0 && v.length <= 512 && !/[\u0000-\u001f\u007f]/u.test(v);
+  const positive = v => Number.isSafeInteger(v) && v > 0;
+  const require = ok => { if (!ok) fail('SELECTION_FRAME_EVIDENCE_INVALID'); };
+  const ingest = record.selection?.selected?.ingest, clock = ingest?.clock;
+  require(exact(evidence, ['clockId','coverRequirements','frames'], ['planUse']) && text(evidence.clockId) &&
+    evidence.clockId === clock?.id && exact(evidence.coverRequirements, ['title','subtitle','frame']) &&
+    Object.values(evidence.coverRequirements).every(v => typeof v === 'boolean') &&
+    positive(clock?.frameRate?.numerator) && positive(clock?.frameRate?.denominator) &&
+    positive(clock?.frameCount) && Number.isFinite(clock?.durationSeconds) && clock.durationSeconds > 0 &&
+    Array.isArray(evidence.frames) && evidence.frames.length <= 6);
+  const frameIds = new Set(), frameIndexes = new Set(), requestedTimes = new Set(), childCalls = new Set();
+  const receipt = (image, presentation, parentCallId) => {
+    if (image !== undefined) {
+      const ref = image?.attachment;
+      require(exact(image, ['callId','parentCallId','attachment']) && text(image.callId) && text(image.parentCallId) &&
+        image.callId !== image.parentCallId && (parentCallId === undefined || image.parentCallId === parentCallId) &&
+        !childCalls.has(image.callId) && exact(ref, ['attachmentId','mediaType','bytes','width','height'], ['name','originalDimensions']) &&
+        text(ref.attachmentId) && ['image/png','image/jpeg','image/webp','image/gif'].includes(ref.mediaType) &&
+        [ref.bytes,ref.width,ref.height].every(positive));
+      childCalls.add(image.callId);
+      if (ref.name !== undefined) require(text(ref.name) && !/[\\/]/u.test(ref.name));
+      if (ref.originalDimensions !== undefined) require(exact(ref.originalDimensions, ['width','height']) &&
+        [ref.originalDimensions.width,ref.originalDimensions.height].every(positive));
+    }
+    if (presentation !== undefined) require(image !== undefined &&
+      exact(presentation, ['parentResultSeq','imageIndex']) &&
+      Number.isSafeInteger(presentation.parentResultSeq) && presentation.parentResultSeq >= 0 &&
+      Number.isSafeInteger(presentation.imageIndex) && presentation.imageIndex >= 0);
+  };
+  for (const frame of evidence.frames) {
+    require(exact(frame, ['frameId','requestedSeconds','observedFrameIndex','observedSeconds','png'], ['readImage','presentation','additionalPresentations']) &&
+      HASH.test(frame.frameId ?? '') && Number.isFinite(frame.requestedSeconds) && frame.requestedSeconds >= 0 &&
+      frame.requestedSeconds < clock.durationSeconds && Number.isSafeInteger(frame.observedFrameIndex) &&
+      frame.observedFrameIndex >= 0 && frame.observedFrameIndex < clock.frameCount &&
+      Number.isFinite(frame.observedSeconds) &&
+      Math.abs(frame.observedSeconds - frame.observedFrameIndex * clock.frameRate.denominator / clock.frameRate.numerator) < 1e-8 &&
+      Math.abs(frame.requestedSeconds - frame.observedSeconds) <= clock.frameRate.denominator / clock.frameRate.numerator + 1e-8 &&
+      !frameIds.has(frame.frameId) && !frameIndexes.has(frame.observedFrameIndex) && !requestedTimes.has(frame.requestedSeconds));
+    require(exact(frame.png, ['path','sha256','bytes','width','height']) && text(frame.png.path) &&
+      isAbsolute(frame.png.path) && resolve(frame.png.path) === frame.png.path &&
+      HASH.test(frame.png.sha256 ?? '') && [frame.png.bytes,frame.png.width,frame.png.height].every(positive));
+    require(frame.frameId === digest({ownerKey:record.ownerKey,task:record.task,operationId:record.operationId,
+      attemptId:attempt.attemptId,workingSource:ingest.workingSource,clockId:clock.id,
+      requestedSeconds:frame.requestedSeconds,observedFrameIndex:frame.observedFrameIndex,
+      observedSeconds:frame.observedSeconds,png:frame.png}));
+    frameIds.add(frame.frameId);frameIndexes.add(frame.observedFrameIndex);requestedTimes.add(frame.requestedSeconds);
+    receipt(frame.readImage, frame.presentation);
+    if (frame.additionalPresentations !== undefined) {
+      require(frame.readImage !== undefined && Array.isArray(frame.additionalPresentations) && frame.additionalPresentations.length <= 2);
+      const parents = new Set([frame.readImage.parentCallId]);
+      for (const entry of frame.additionalPresentations) {
+        require(exact(entry, ['parentCallId'], ['readImage','presentation']) && text(entry.parentCallId) && !parents.has(entry.parentCallId));
+        parents.add(entry.parentCallId);
+        receipt(entry.readImage, entry.presentation, entry.parentCallId);
+      }
+    }
+  }
+  if (evidence.planUse !== undefined) require(exact(evidence.planUse, ['callId','assistantMessageSeq']) &&
+    text(evidence.planUse.callId) && Number.isSafeInteger(evidence.planUse.assistantMessageSeq) &&
+    evidence.planUse.assistantMessageSeq >= 0 && evidence.frames.some(frame =>
+      [frame, ...(frame.additionalPresentations ?? [])].some(entry =>
+        entry.presentation && entry.presentation.parentResultSeq < evidence.planUse.assistantMessageSeq)));
+  if (previous !== undefined) {
+    validateFrameEvidence(record, attempt, previous);
+    if (previous.planUse !== undefined) {
+      // Even formerly absent receipts stay absent after the choosing request.
+      require(canonical(evidence) === canonical(previous));
+      return;
+    }
+    require(evidence.clockId === previous.clockId && canonical(evidence.coverRequirements) === canonical(previous.coverRequirements) &&
+      evidence.frames.length >= previous.frames.length);
+    for (const [index, old] of previous.frames.entries()) {
+      const frame = evidence.frames[index];
+      for (const key of ['frameId','requestedSeconds','observedFrameIndex','observedSeconds','png','readImage','presentation'])
+        if (old[key] !== undefined) require(canonical(frame[key] ?? null) === canonical(old[key]));
+      if (old.additionalPresentations !== undefined) {
+        require(Array.isArray(frame.additionalPresentations) && frame.additionalPresentations.length >= old.additionalPresentations.length);
+        for (const [slot, prior] of old.additionalPresentations.entries()) {
+          const entry = frame.additionalPresentations[slot];
+          for (const key of ['parentCallId','readImage','presentation'])
+            if (prior[key] !== undefined) require(canonical(entry[key] ?? null) === canonical(prior[key]));
+        }
+      }
+    }
+  }
+}
+
 export function validateSelectionPlan(record,plan) {
   const attempt=record.attempts.at(-1);let end=0;
-  if(!object(plan)||Object.keys(plan).sort().join(',')!==(plan.dialogue===undefined?'attemptId,ranges,reason,transcriptSha256':'attemptId,dialogue,ranges,reason,transcriptSha256')||
-    plan.attemptId!==record.currentAttemptId||!HASH.test(plan.transcriptSha256??'')||
+  const visual=plan?.basis==='VISUAL_FRAMES';
+  const keys=['attemptId','ranges','reason',...(visual?['basis','evidenceFrames']:['transcriptSha256']),
+    ...(Object.hasOwn(plan??{},'dialogue')?['dialogue']:[]),...(Object.hasOwn(plan??{},'cover')?['cover']:[])];
+  if(!object(plan)||Object.keys(plan).sort().join(',')!==keys.sort().join(',')||
+    plan.attemptId!==record.currentAttemptId||attempt?.attemptId!==record.currentAttemptId||
     typeof plan.reason!=='string'||!plan.reason.trim()||plan.reason.length>4096||/[\u0000-\u001f\u007f]/u.test(plan.reason)||
     typeof record.selection.request.selectionGoal!=='string'||!record.selection.request.selectionGoal.trim()||
-    attempt?.result?.status!=='TRANSCRIBED_NOT_QC'||attempt.result.processSettled!==true||attempt.result.emptyResult!==false||
-    digest(attempt.result.content)!==plan.transcriptSha256||!Array.isArray(plan.ranges)||!plan.ranges.length||plan.ranges.length>1000)fail('SELECTION_PLAN_INVALID');
-  if(record.selection.request.dialogueReview===true&&plan.dialogue===undefined)fail('DIALOGUE_REVIEW_REQUIRED');
+    !Array.isArray(plan.ranges)||!plan.ranges.length||plan.ranges.length>1000)fail('SELECTION_PLAN_INVALID');
+  if(visual){
+    if(Object.hasOwn(plan,'dialogue')||attempt.result?.status==='TRANSCRIBED_NOT_QC'&&attempt.result.emptyResult===false||
+      !Array.isArray(plan.evidenceFrames)||!plan.evidenceFrames.length||plan.evidenceFrames.length>6)fail('SELECTION_PLAN_INVALID');
+  }else if(!HASH.test(plan.transcriptSha256??'')||attempt.result?.status!=='TRANSCRIBED_NOT_QC'||
+    attempt.result.processSettled!==true||attempt.result.emptyResult!==false||
+    digest(attempt.result.content)!==plan.transcriptSha256)fail('SELECTION_PLAN_INVALID');
+  // Visual analysis does not discharge a later render's original dialogue or
+  // subtitle obligations. The speech plan retains its existing dialogue gate.
+  if(!visual&&record.selection.request.dialogueReview===true&&plan.dialogue===undefined)fail('DIALOGUE_REVIEW_REQUIRED');
   if(plan.dialogue!==undefined){
     const d=plan.dialogue,exact=(v,keys)=>object(v)&&Object.keys(v).sort().join(',')===[...keys].sort().join(',');
     const text=(v,max)=>typeof v==='string'&&v.trim()&&v.length<=max&&!/[\u0000-\u001f\u007f]/u.test(v);
@@ -110,6 +212,55 @@ export function validateSelectionPlan(record,plan) {
       range.endSeconds>record.selection.selected.ingest.clock.durationSeconds+1e-8)fail('SELECTION_PLAN_INVALID');
     end=range.endSeconds;
   }
+  if(visual||plan.cover!==undefined){
+    const evidence=attempt.frameEvidence;
+    validateFrameEvidence(record,attempt,evidence);
+    if(!evidence.planUse)fail('SELECTION_FRAME_NOT_PRESENTED');
+    const seen=new Set();
+    const boundFrame=ref=>{
+      if(!object(ref)||Object.keys(ref).sort().join(',')!=='attemptId,frameId,operationId'||
+        ref.operationId!==record.operationId||ref.attemptId!==record.currentAttemptId)fail('SELECTION_FRAME_BINDING_MISMATCH');
+      const frame=evidence.frames.find(f=>f.frameId===ref.frameId);
+      // The ledger checks receipt ordering only. Host verification must still
+      // prove that the choosing request retained a qualifying image occurrence.
+      if(!frame?.readImage||![frame,...(frame.additionalPresentations??[])].some(entry=>
+        entry.presentation&&entry.presentation.parentResultSeq<evidence.planUse.assistantMessageSeq)||
+        !plan.ranges.some(r=>frame.observedSeconds>=r.startSeconds&&frame.observedSeconds<r.endSeconds))fail('SELECTION_FRAME_NOT_PRESENTED');
+      return frame;
+    };
+    if(visual)for(const ref of plan.evidenceFrames){
+      boundFrame(ref);if(seen.has(ref.frameId))fail('SELECTION_FRAME_BINDING_MISMATCH');seen.add(ref.frameId);
+    }
+    if(plan.cover!==undefined){
+      const cover=plan.cover;
+      if(!object(cover)||!Object.keys(cover).length||Object.keys(cover).some(k=>!['title','subtitle','frame'].includes(k)))fail('SELECTION_COVER_INVALID');
+      for(const key of ['title','subtitle'])if(cover[key]!==undefined){
+        if(typeof cover[key]!=='string'||!cover[key].trim()||cover[key].length>4096||/[\u0000-\u0009\u000b-\u001f\u007f]/u.test(cover[key])||
+          !evidence.coverRequirements[key]&&cover[key]!==record.selection.selected.content[key])fail('SELECTION_COVER_INVALID');
+      }
+      if(cover.frame!==undefined){
+        const frame=boundFrame(cover.frame);
+        if(visual&&!seen.has(frame.frameId))fail('SELECTION_FRAME_BINDING_MISMATCH');
+        if(!evidence.coverRequirements.frame&&record.selection.selected.source.frameSeconds!==frame.observedSeconds)fail('SELECTION_COVER_INVALID');
+      }
+    }
+  }
+}
+// Derive new render inputs from the committed plan; never amend the saved
+// request, default styles or ASR attempt. This alone grants no render authority.
+export function selectedRenderInputs(record) {
+  const selected=structuredClone(record.selection.selected),plan=record.selectionPlan;
+  if(plan===undefined)return selected;
+  validateSelectionPlan(record,plan);
+  if(!selected.editing||!selected.styles.editing)fail('SELECTION_PREPARATION_UNAVAILABLE');
+  selected.editing.selection={mode:'keep-words',ranges:structuredClone(plan.ranges)};
+  selected.styles.editing.selection=structuredClone(selected.editing.selection);
+  for(const key of ['title','subtitle'])if(plan.cover?.[key]!==undefined)selected.content[key]=plan.cover[key];
+  if(plan.cover?.frame){
+    const frame=record.attempts.at(-1).frameEvidence.frames.find(f=>f.frameId===plan.cover.frame.frameId);
+    selected.source.frameSeconds=frame.observedSeconds;
+  }
+  return selected;
 }
 const MAX_BYTES = 32 * 1024 * 1024;
 const parsedLedgers=new Map();
@@ -168,7 +319,7 @@ function validate(value, ownerKey) {
       const ids = new Set();
       for (const attempt of record.attempts) {
         if (!object(attempt) || !['attemptId','status','stage','errorCode','hostAdopted','startedAt','updatedAt'].every(key=>Object.hasOwn(attempt,key)) ||
-            Object.keys(attempt).some(key=>!['attemptId','status','stage','errorCode','hostAdopted','startedAt','updatedAt','writer','failureObservation','processing','analysisRun','analysis','parameters','result','evidence'].includes(key)) ||
+            Object.keys(attempt).some(key=>!['attemptId','status','stage','errorCode','hostAdopted','startedAt','updatedAt','writer','failureObservation','processing','analysisRun','analysis','parameters','result','evidence','frameEvidence'].includes(key)) ||
             ![attempt.startedAt,attempt.updatedAt].every(value=>typeof value==='string'&&Number.isFinite(Date.parse(value))) || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(attempt.attemptId ?? '') || ids.has(attempt.attemptId) ||
             !['PREPARING','TRANSCRIBED_NOT_QC','FAILED','UNKNOWN'].includes(attempt.status) ||
             ![null,'ANALYZING','MODEL_LOADING','TRANSCRIBING','TRANSCRIPT_VALIDATING','ADOPTED','STOPPED'].includes(attempt.stage) ||
@@ -178,6 +329,7 @@ function validate(value, ownerKey) {
           Object.keys(attempt.processing).sort().join(',')!=='kind,parent,parentAttemptId,processingRevision,runtime'||
           attempt.processing.kind!=='raw-reprocess'||!ids.has(attempt.processing.parentAttemptId)||
           !HASH.test(attempt.processing.processingRevision??'')||!object(attempt.processing.runtime)||!object(attempt.processing.parent)))fail('LEDGER_CORRUPT');
+        if(attempt.frameEvidence!==undefined)validateFrameEvidence(record,attempt,attempt.frameEvidence);
         ids.add(attempt.attemptId);
         if(attempt.writer!==undefined&&(!object(attempt.writer)||Object.keys(attempt.writer).sort().join(',')!=='instanceId,pid'||
           !Number.isSafeInteger(attempt.writer.pid)||attempt.writer.pid<1||
@@ -375,4 +527,154 @@ export class VideoWorkStore {
       fail('WRITE_FAILED');
     }
   }
+}
+
+// Encode the private R10 projection from the full, already validated incoming
+// semantic stream. Callers must verify file bytes and original-human authority;
+// these source-identity hashes confer neither. Real revisions are applied first.
+export function subtitleDisplayProjection(request, semanticUnits, displayUnits) {
+  const require = value => { if (!value) fail('SUBTITLE_DISPLAY_INVALID'); };
+  const exact = (v, required, optional = []) => object(v) &&
+    required.every(k => Object.hasOwn(v,k)) && Object.keys(v).every(k => required.includes(k) || optional.includes(k));
+  const array = v => Array.isArray(v) && v.length <= 20000 && Object.keys(v).length === v.length &&
+    Array.from(v.keys()).every(i=>Object.hasOwn(v,i));
+  const text = (v, empty = false, max = 4096) => {
+    require(typeof v === 'string' && v.isWellFormed() && (empty || v.length > 0) && [...v].length <= max);
+    return v;
+  };
+  const number = v => {
+    require(typeof v === 'number' && Number.isFinite(v));
+    const bytes = Buffer.alloc(8); bytes.writeDoubleBE(v === 0 ? 0 : v); return bytes.toString('hex');
+  };
+  const hash = tuple => {
+    const validate = v => { if (Array.isArray(v)) { require(array(v)); v.forEach(validate); } else if (v !== null) text(v,true,Infinity); };
+    validate(tuple); return createHash('sha256').update(JSON.stringify(tuple),'utf8').digest('hex');
+  };
+  const pin = p => {
+    require(object(p) && typeof p.path === 'string' && isAbsolute(p.path) && typeof p.sha256 === 'string' && HASH.test(p.sha256));
+    return [text(p.path,false,4096),p.sha256];
+  };
+  require(object(request) && ['preview','final'].includes(request.mode) && object(request.snapshot) && object(request.content));
+  const {snapshot,content,source} = request;
+  const sourcePin = pin(source);
+  text(source.kind,false,128);
+  for (const key of ['ownerKey','sessionId','taskId']) text(snapshot[key],false,512);
+  const operationId = snapshot.operationId ?? null;
+  if (request.mode === 'final' || operationId !== null) text(operationId,false,512);
+  require(array(semanticUnits) && semanticUnits.length > 0 && semanticUnits.length <= 20000 &&
+    array(displayUnits) && displayUnits.length === semanticUnits.length);
+  const transcript = Object.hasOwn(content,'transcripts');
+  let pins = null, revision = null;
+  if (transcript) {
+    require(!Object.hasOwn(content,'subtitleCues') && array(content.transcripts) && content.transcripts.length > 0);
+    pins = [content.transcripts.map(pin),pin(content.wav)];
+  } else {
+    require(array(content.subtitleCues) && !Object.hasOwn(content,'wav') &&
+      !Object.hasOwn(request,'subtitleRevision'));
+  }
+  if (Object.hasOwn(request,'subtitleRevision')) {
+    const r = request.subtitleRevision;
+    require(transcript && object(r) && array(r.baseTranscriptRefs) && array(r.replacements) && r.replacements.length > 0);
+    const master = pin(r.originalMaster), bases = r.baseTranscriptRefs.map(pin);
+    require(canonical(master) === canonical(sourcePin) && canonical(bases) === canonical(pins[0]));
+    const seen = new Set();
+    revision = [master,bases,r.replacements.map(replacement => {
+      require(object(replacement) && Number.isSafeInteger(replacement.wordIndex) && replacement.wordIndex >= 0 &&
+        replacement.wordIndex < semanticUnits.length && !seen.has(replacement.wordIndex));
+      seen.add(replacement.wordIndex);
+      const revised = text(replacement.text);
+      require(semanticUnits[replacement.wordIndex]?.text === revised);
+      return [String(replacement.wordIndex),revised];
+    })];
+  }
+  const layoutKeys = ['x','y','fontSizePx','color','maxLines','maxCharsPerLine','lineSpacingPx','align'];
+  const units = semanticUnits.map((sourceUnit,index) => {
+    require(exact(sourceUnit,['text','start','end'],['layers']) && exact(displayUnits[index],['text'],['layers']));
+    const raw = text(sourceUnit.text), display = displayUnits[index], shown = text(display.text,true);
+    require(typeof sourceUnit.start === 'number' && sourceUnit.start >= 0 && sourceUnit.end > sourceUnit.start);
+    const start = number(sourceUnit.start), end = number(sourceUnit.end);
+    let layers = null, projectedLayers;
+    if (Object.hasOwn(sourceUnit,'layers')) {
+      require(array(sourceUnit.layers) && sourceUnit.layers.length >= 1 && sourceUnit.layers.length <= 8 &&
+        array(display.layers) && display.layers.length === sourceUnit.layers.length);
+      const tracks = new Set();
+      layers = sourceUnit.layers.map((layer,i) => {
+        require(exact(layer,['trackId','text'],['layout']) && exact(display.layers[i],['trackId','text']));
+        const id = text(layer.trackId,false,128);
+        require(!tracks.has(id) && display.layers[i].trackId === id); tracks.add(id);
+        const layout = Object.hasOwn(layer,'layout') ? layer.layout : {};
+        require(object(layout) && Object.keys(layout).every(k=>layoutKeys.includes(k)));
+        const encoded = layoutKeys.map(k => Object.hasOwn(layout,k)
+          ? ['color','align'].includes(k) ? text(layout[k],false,128) : number(layout[k]) : null);
+        text(display.layers[i].text,true);
+        return [id,text(layer.text),encoded];
+      });
+      require(raw === sourceUnit.layers.map(l=>l.text).join('\n') && shown === display.layers.map(l=>l.text).join('\n'));
+      projectedLayers = display.layers.map(l=>({trackId:l.trackId,text:l.text}));
+    } else require(!Object.hasOwn(display,'layers'));
+    return {sourceIndex:index,sourceSha256:hash(['huizuo-subtitle-display-unit.v1',String(index),raw,start,end,layers]),
+      text:shown,...(projectedLayers?{layers:projectedLayers}:{})};
+  });
+  if (!transcript) require(canonical(content.subtitleCues) === canonical(semanticUnits));
+  const basis = transcript ? 'TRANSCRIPT_WORDS' : 'AUTHORED_CUES';
+  const bindingSha256 = hash(['huizuo-subtitle-display-binding.v1',request.mode,snapshot.ownerKey,snapshot.sessionId,
+    snapshot.taskId,operationId,[...sourcePin,source.kind],basis,pins,revision,units.map(u=>u.sourceSha256)]);
+  return {schemaVersion:1,basis,bindingSha256,units};
+}
+
+
+// Default display projection only. Callers must separately verify original
+// human exceptions and keep the source text, timing and protocol untouched.
+export function displayTextWithoutPunctuation(raw) {
+  const reject = () => { throw Object.assign(new Error('Visible text meaning is not verified'), {code:'VISIBLE_TEXT_MEANING_UNVERIFIED'}); };
+  if (typeof raw !== 'string' || !raw.isWellFormed() || [...raw].length > 4096
+    || /[\u0000-\u0009\u000b-\u001f\u007f]/u.test(raw)) reject();
+  const digits = '零一二三四五六七八九';
+  const integer = value => {
+    if (!/^(?:0|[1-9]\d{0,3})$/u.test(value)) reject();
+    let result = '', zero = false;
+    for (let i = 0; i < value.length; i++) {
+      const digit = Number(value[i]), place = value.length - i - 1;
+      if (!digit) { if (result) zero = true; continue; }
+      if (zero) result += '零';
+      zero = false;
+      result += digits[digit] + ['', '十', '百', '千'][place];
+    }
+    return (result || '零').replace(/^一十/u, '十');
+  };
+  let text = raw.replace(/\bcan't\b/gu, 'cannot').replace(/\bwon't\b/gu, 'will not')
+    .replace(/\b(?:[A-Z]\.){2,}(?![A-Za-z])/gu, value => value.replaceAll('.', ''));
+  if (/\p{N}[,，]\p{N}|(?<!\d)\.\p{N}/u.test(text)) reject();
+  let numericProjection = false;
+  text = text.replace(/-?\d+(?:[./-]\d+)*/gu, (value, offset, source) => {
+    if (!/[./-]/u.test(value)) return value;
+    // Reject identifiers, chained operators and unresolved numeric punctuation.
+    if (/[A-Za-z0-9_.\/+-]/u.test(source[offset - 1] || '')
+      || /[A-Za-z0-9_.\/+-]/u.test(source[offset + value.length] || '')) reject();
+    numericProjection = true;
+    let match;
+    if ((match = /^(-?)(\d+)\.(\d+)$/u.exec(value))) {
+      if (match[3].length > 12) reject();
+      return (match[1] ? '负' : '') + integer(match[2]) + '点' + [...match[3]].map(d => digits[Number(d)]).join('');
+    }
+    if ((match = /^(\d+)\/(\d+)$/u.exec(value))) {
+      const numerator = integer(match[1]), denominator = integer(match[2]);
+      if (Number(match[2]) === 0) reject();
+      return denominator + '分之' + numerator;
+    }
+    if ((match = /^(\d+)-(\d+)$/u.exec(value))) {
+      integer(match[1]); integer(match[2]);
+      if (Number(match[1]) > Number(match[2])) reject();
+      return match[1] + '到' + match[2];
+    }
+    if ((match = /^-(\d+)$/u.exec(value))) return '负' + integer(match[1]);
+    reject();
+  });
+  if (/[\p{L}\p{N}]\.[\p{L}\p{N}]|[A-Za-z][，,!?;][A-Za-z]/u.test(text)) reject();
+  if (numericProjection) text = text.replaceAll('，', ' ');
+  // Only ordinary sentence delimiters are removable. All remaining notation
+  // needs an independently verified equivalent instead of silently losing it.
+  text = text.replace(/[，。！？、；,.!?;]/gu, '');
+  if (/[\p{P}\p{Sm}\p{Sc}]/u.test(text)) reject();
+  return text;
 }

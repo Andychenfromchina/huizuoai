@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import z from "@deepseek-ai/schemastery";
 import { z as z$1 } from "zod";
 import { brandString } from "@deepseek-ai/dsh-brand";
-import { AssistantStreamAccumulator, BlockAssembler, LlmAttemptId, LlmError, attachRequestTrace, createAssistantMessage, createDeveloperMessage, createSystemMessage, createToolResultMessage, createUserMessage, errorChain, getRequestMembershipPhases, markAgentLoopRequest } from "@deepseek-ai/dsh-llm";
+import { AssistantStreamAccumulator, BlockAssembler, LlmAttemptId, LlmError, attachRequestTrace, createAssistantMessage, createDeveloperMessage, createSystemMessage, createToolResultMessage, createUserMessage, errorChain, getRequestImages, getRequestMembershipPhases, markAgentLoopRequest } from "@deepseek-ai/dsh-llm";
 import { SessionLogOffset, SessionPreparation, SessionSeq, canonicalHeader, headerEquals, interruptedTurnClosers, isReplacementSurfaceEvent, snapshotAccountOwner } from "@deepseek-ai/dsh-session";
 import { SessionAdmissionRejectedError, SessionPersistenceNotFoundError } from "@deepseek-ai/dsh-session-persistence";
 import { agentEvents, assembleContextFor } from "@deepseek-ai/dsh-agent";
@@ -1138,11 +1138,23 @@ var ReactLoopAgent = class {
 			};
 			const detachTrace = attachRequestTrace(request, requestTrace);
 			const settle = (type, append) => {
+				const imageObservation = getRequestImages(request);
 				let attemptSeq;
 				live.settle(type, () => {
 					attemptSeq = append();
 					return attemptSeq;
 				});
+				if (attemptSeq !== void 0 && imageObservation !== void 0) try {
+					this.session.append("request/images", {
+						sessionId: requestTrace.sessionId,
+						turn,
+						step,
+						attemptId: live.attemptId,
+						attemptSeq,
+						canonicalPrefixLength: requestTrace.canonicalPrefixLength,
+						observation: imageObservation
+					});
+				} catch {}
 				const membershipPhases = getRequestMembershipPhases(request);
 				if (attemptSeq === void 0 || membershipPhases.length === 0) return;
 				try {

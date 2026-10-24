@@ -764,7 +764,7 @@ export class Session {
       seq: SessionSeq(this.log.length),
       time: Date.now(),
       data: dataSnapshot,
-      ...(type === 'request/recovery' || type === 'request/phases') ? { ignorable: true } : {},
+      ...(type === 'request/recovery' || type === 'request/phases' || type === 'request/images') ? { ignorable: true } : {},
       ...(surfaceMetadataSnapshot as { surfaceOp?: unknown; sourceEventSeqs?: unknown }),
     } as unknown as SessionEvent<T>)
     validateSessionEventData(event, `session event "${type}" at seq ${event.seq}`)

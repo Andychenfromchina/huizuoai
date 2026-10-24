@@ -3,10 +3,8 @@ import argparse, hashlib, json, math, subprocess, wave, io, re, os, stat, struct
 from pathlib import Path
 from fractions import Fraction
 from PIL import Image, ImageDraw
-from font_resources import verified_font
+from font_resources import verified_font, default_fonts
 from render_ingest import POLICY, PCM_LIMIT
-FONT = '/System/Library/AssetsV2/com_apple_MobileAsset_Font8/86ba2c91f017a3749571a82f2c6d890ac7ffb2fb.asset/AssetData/PingFang.ttc'
-FONT_SHA = '9ff3ce9439fe285cdabb46f9ceb46b1ac58f1ca07e6f4a764e8286db621a0af9'
 CLASSIC = {
     'enabled': True, 'referenceCanvas': {'width': 1080, 'height': 1920},
     'fontId': 'classic-subtitle', 'fontSizePx': 74, 'color': '#FFFFFF',
@@ -296,8 +294,7 @@ def square_pixel_geometry(source, probe, prefix="SUBTITLE"):
 
 def font_reference(settings, fonts, template=None):
     if fonts is None and template == 'classic' and settings == CLASSIC:
-        return {'fontId': 'classic-subtitle', 'path': FONT, 'sha256': FONT_SHA,
-                'faceIndex': 11, 'family': 'PingFang SC', 'style': 'Semibold'}
+        fonts = default_fonts()
     matches = [f for f in (fonts or []) if f.get('fontId') == settings['fontId']]
     if len(matches) != 1:
         raise ValueError('FONT_UNAVAILABLE')
@@ -305,7 +302,7 @@ def font_reference(settings, fonts, template=None):
 
 
 def load_font(size, ref=None, text=None):
-    if ref is None:
+    if not isinstance(ref, dict) or not all(k in ref for k in ('path', 'sha256', 'faceIndex', 'family', 'style')):
         raise ValueError('FONT_UNAVAILABLE')
     return verified_font(ref['path'], ref['sha256'], ref['faceIndex'],
                          ref['family'], ref['style'], size, text=text)
@@ -380,8 +377,8 @@ def _lines(text, settings, font, stroke, available_width):
     if len(lines) > settings['maxLines']:
         if settings['overflow'] == 'wrap':
             return lines, ['SUBTITLE_LINE_CAPACITY_OVERFLOW']
-        # Warn/fit keep all remaining text on the last permitted line. No cut.
-        lines = lines[:settings['maxLines'] - 1] + [''.join(lines[settings['maxLines'] - 1:])]
+        # Remove automatic wraps when necessary; explicit newlines are content.
+        lines = text.split('\n')
         warnings.append('SUBTITLE_LINE_CAPACITY_OVERFLOW')
     return lines, warnings
 
@@ -399,7 +396,7 @@ def render_subtitle_png(text, W, H, out_path, settings=None, fonts=None, *, temp
     # not depend on unrelated placement, wrapping or color controls.
     geometry = {**style, 'color': CLASSIC['color'],
                 'stroke': {**style['stroke'], 'color': CLASSIC['stroke']['color']}}
-    legacy = geometry == CLASSIC
+    legacy = geometry == CLASSIC and '\n' not in text
     classic_size = style['fontSizePx'] == 74 and style['referenceCanvas']['width'] == 1080
     img = Image.new('RGBA', (W, H), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
@@ -428,6 +425,9 @@ def render_subtitle_png(text, W, H, out_path, settings=None, fonts=None, *, temp
     elif style['enabled']:
         available = W * (1 - style['safeLeft'] - style['safeRight'])
         lines, warnings = _lines(text, style, font, stroke, available)
+        max_lines = max(style['maxLines'], len(text.split('\n'))) if style['overflow'] == 'fit-font' else style['maxLines']
+        if max_lines > 8:
+            raise ValueError('SUBTITLE_WRAP_EXCEEDS_MAX_LINES')
         displayed = '\n'.join(lines)
         anchor_x, anchor_y = W * style['x'], H * style['y']
         canvas_width = (2 * min(anchor_x, W - anchor_x) if style['align'] == 'center'
@@ -437,7 +437,7 @@ def render_subtitle_png(text, W, H, out_path, settings=None, fonts=None, *, temp
                                           align=style['align'], stroke_width=stroke)
             bw, bh = math.ceil(box[2] - box[0]), math.ceil(box[3] - box[1])
             fits = (bw <= min(available, canvas_width) and bh <= 2 * min(anchor_y, H - anchor_y)
-                    and len(lines) <= style['maxLines'])
+                    and len(lines) <= max_lines)
             if fits or size <= 1:
                 break
             size -= 1
@@ -445,7 +445,7 @@ def render_subtitle_png(text, W, H, out_path, settings=None, fonts=None, *, temp
             if style['overflow'] == 'wrap':
                 lines, warnings = _lines(text, style, font, stroke, available)
                 displayed = '\n'.join(lines)
-        if len(lines) > style['maxLines']:
+        if len(lines) > max_lines:
             raise ValueError('SUBTITLE_WRAP_EXCEEDS_MAX_LINES')
         if bw <= 0 or bh <= 0 or bw * bh > 16_777_216:
             raise ValueError('SUBTITLE_TEXT_RESOURCE_LIMIT')
@@ -478,8 +478,140 @@ def render_subtitle_png(text, W, H, out_path, settings=None, fonts=None, *, temp
             'fontSizing': 'CLASSIC_QUANTIZATION' if classic_size else 'REFERENCE_WIDTH_SCALE',
             'lineSpacingPx': spacing, 'warnings': warnings}
 
-def timeline_cues(transcripts, settings=None, *, allow_empty=False):
-    """One word sequence supplies both displayed text and filter times.
+def validate_subtitle_layers(layers, text):
+    if (not isinstance(layers, list) or not 1 <= len(layers) <= 8 or
+            any(not isinstance(layer, dict) for layer in layers) or
+            text != '\n'.join(layer.get('text', '') for layer in layers)):
+        raise ValueError('INVALID_SUBTITLE_TRACKS')
+    ids = set()
+    allowed = {'x': (0, 1), 'y': (0, 1), 'fontSizePx': (1, 4096), 'maxLines': (1, 8),
+               'maxCharsPerLine': (1, 120), 'lineSpacingPx': (0, 1024)}
+    for layer in layers:
+        if (set(layer) != {'trackId', 'text', 'layout'} or not isinstance(layer['trackId'], str)
+                or not re.fullmatch(r'[a-zA-Z0-9_-]{1,64}', layer['trackId']) or layer['trackId'] in ids
+                or not isinstance(layer['text'], str) or not layer['text'].strip()
+                or not isinstance(layer['layout'], dict) or set(layer['layout']) - (set(allowed) | {'color', 'align'})):
+            raise ValueError('INVALID_SUBTITLE_TRACKS')
+        ids.add(layer['trackId'])
+        for key, value in layer['layout'].items():
+            if key in allowed and (type(value) not in (int, float) or not math.isfinite(value)
+                    or not allowed[key][0] <= value <= allowed[key][1]
+                    or key in ('maxLines', 'maxCharsPerLine') and type(value) is not int):
+                raise ValueError('INVALID_SUBTITLE_TRACKS')
+            if key == 'color' and (not isinstance(value, str) or not re.fullmatch(r'#[0-9A-Fa-f]{6}', value)):
+                raise ValueError('INVALID_SUBTITLE_TRACKS')
+            if key == 'align' and value not in ('left', 'center', 'right'):
+                raise ValueError('INVALID_SUBTITLE_TRACKS')
+
+
+def _display_require(condition):
+    if not condition:
+        raise ValueError('SUBTITLE_DISPLAY_BINDING_INVALID')
+
+
+def _display_text(text):
+    _display_require(isinstance(text, str) and len(text) <= 4096 and
+                     not any((ord(c) < 32 and c != '\n') or ord(c) == 127 or
+                             0xd800 <= ord(c) <= 0xdfff for c in text))
+    return text
+
+
+def _display_number(value):
+    _display_require(type(value) in (int, float) and math.isfinite(value))
+    return struct.pack('>d', 0.0 if value == 0 else value).hex()
+
+
+def _display_hash(value):
+    try:
+        return hashlib.sha256(json.dumps(value, ensure_ascii=False, separators=(',', ':'),
+                                          allow_nan=False).encode('utf8')).hexdigest()
+    except (ValueError, TypeError, UnicodeError) as exc:
+        raise ValueError('SUBTITLE_DISPLAY_BINDING_INVALID') from exc
+
+
+def _display_pin(ref):
+    _display_require(isinstance(ref, dict) and isinstance(ref.get('path'), str) and
+                     bool(ref['path']) and isinstance(ref.get('sha256'), str) and
+                     re.fullmatch(r'[a-f0-9]{64}', ref['sha256']) is not None)
+    return [ref['path'], ref['sha256']]
+
+
+def validate_subtitle_display(request, words):
+    """Bind already pin-checked, validated semantic words before any clip/remap.
+
+    Hashes identify sources; trusted-human authority and freezing belong to Host.
+    This never derives text or edits the supplied semantic stream.
+    """
+    if 'subtitleDisplay' not in request:
+        return None
+    display = request['subtitleDisplay']
+    _display_require(isinstance(display, dict) and set(display) ==
+                     {'schemaVersion', 'basis', 'bindingSha256', 'units'} and
+                     type(display['schemaVersion']) is int and display['schemaVersion'] == 1)
+    content, snapshot, source = request['content'], request['snapshot'], request['source']
+    basis, units = display['basis'], display['units']
+    _display_require(isinstance(units, list) and 1 <= len(units) == len(words) <= 20000)
+    if basis == 'AUTHORED_CUES':
+        _display_require(isinstance(content.get('subtitleCues'), list) and
+                         len(content['subtitleCues']) == len(words) and
+                         not any(k in content for k in ('transcripts', 'wav')) and
+                         request.get('subtitleRevision') is None)
+        _display_require(words == [{'word': cue['text'], 'start': cue['start'], 'end': cue['end'],
+                                    **({'layers': cue['layers']} if 'layers' in cue else {})}
+                                   for cue in content['subtitleCues']])
+        pins = None
+    else:
+        _display_require(basis == 'TRANSCRIPT_WORDS' and 'subtitleCues' not in content and
+                         isinstance(content.get('transcripts'), list) and bool(content['transcripts']))
+        pins = [[_display_pin(ref) for ref in content['transcripts']], _display_pin(content.get('wav'))]
+    hashes = []
+    layout_keys = ('x', 'y', 'fontSizePx', 'color', 'maxLines', 'maxCharsPerLine', 'lineSpacingPx', 'align')
+    for index, (unit, word) in enumerate(zip(units, words)):
+        _display_require(isinstance(unit, dict) and
+                         set(unit) == {'sourceIndex', 'sourceSha256', 'text'} | ({'layers'} if 'layers' in word else set()) and
+                         type(unit['sourceIndex']) is int and unit['sourceIndex'] == index)
+        _display_text(unit['text'])
+        semantic = _display_text(word['word'])
+        _display_require(bool(semantic.strip()) and word['end'] > word['start'] >= 0)
+        layers = None
+        if 'layers' in word:
+            validate_subtitle_layers(word['layers'], semantic)
+            projected = unit['layers']
+            _display_require(isinstance(projected, list) and len(projected) == len(word['layers']))
+            layers = []
+            for original, visible in zip(word['layers'], projected):
+                _display_require(isinstance(visible, dict) and set(visible) == {'trackId', 'text'} and
+                                 visible['trackId'] == original['trackId'])
+                _display_text(visible['text'])
+                layout = original['layout']
+                layers.append([original['trackId'], _display_text(original['text']),
+                               [None if key not in layout else layout[key] if key in ('color', 'align')
+                                else _display_number(layout[key]) for key in layout_keys]])
+            _display_require(unit['text'] == '\n'.join(layer['text'] for layer in projected))
+        digest = _display_hash(['huizuo-subtitle-display-unit.v1', str(index), semantic,
+                                _display_number(word['start']), _display_number(word['end']), layers])
+        _display_require(unit['sourceSha256'] == digest)
+        hashes.append(digest)
+    revision = request.get('subtitleRevision')
+    # The original revise_words validation has already run; retain its exact order.
+    if revision is not None:
+        revision = [_display_pin(revision['originalMaster']),
+                    [_display_pin(ref) for ref in revision['baseTranscriptRefs']],
+                    [[str(item['wordIndex']), item['text']] for item in revision['replacements']]]
+    _display_require(request.get('mode') in ('preview', 'final') and source.get('kind') == 'video' and
+                     all(isinstance(snapshot.get(k), str) and snapshot[k].strip()
+                         for k in ('ownerKey', 'sessionId', 'taskId')) and
+                     (snapshot.get('operationId') is None and request['mode'] == 'preview' or
+                      isinstance(snapshot.get('operationId'), str) and snapshot['operationId'].strip()))
+    binding = ['huizuo-subtitle-display-binding.v1', request['mode'], snapshot['ownerKey'],
+               snapshot['sessionId'], snapshot['taskId'], snapshot.get('operationId'),
+               [*_display_pin(source), source['kind']], basis, pins, revision, hashes]
+    _display_require(display['bindingSha256'] == _display_hash(binding))
+    return copy.deepcopy(units)
+
+
+def timeline_cues(transcripts, settings=None, *, allow_empty=False, display_units=None, source_indices=None):
+    """Group unchanged semantic words first, then attach bound display copies.
 
     Accept only explicit absolute coordinates on the same full WAV. Gaps stay
     gaps. Window-edge/low-confidence speech stays flagged, never called QC.
@@ -487,6 +619,11 @@ def timeline_cues(transcripts, settings=None, *, allow_empty=False):
     style = CLASSIC if settings is None else settings
     capacity = style['maxCharsPerLine'] * style['maxLines']
     cues, warnings = [], set()
+    groups, position_in_source = [], 0
+    if display_units is not None:
+        _display_require(isinstance(source_indices, list) and
+                         all(type(i) is int and 0 <= i < len(display_units) for i in source_indices) and
+                         source_indices == sorted(set(source_indices)))
     source_sha = None
     previous_sample = 0
     for transcript in transcripts:
@@ -535,14 +672,26 @@ def timeline_cues(transcripts, settings=None, *, allow_empty=False):
             if cue is None or 'layers' in word or 'layers' in cue or word_index in boundaries or len(cue['text'] + text) > capacity or start - previous > 0.25:
                 cue = {'text': text, 'start': start, 'end': end, **({'layers': word['layers']} if 'layers' in word else {})}
                 cues.append(cue)
+                groups.append([])
             else:
                 cue['text'] += text
                 cue['end'] = end
+            if display_units is not None:
+                _display_require(position_in_source < len(source_indices))
+                groups[-1].append(source_indices[position_in_source])
+            position_in_source += 1
             if word.get('probability', 0) < 0.5:
                 warnings.add('LOW_OR_MISSING_WORD_CONFIDENCE')
             previous = end
     if not cues and not allow_empty:
         raise ValueError('SUBTITLE_EMPTY_TRANSCRIPT')
+    if display_units is not None:
+        _display_require(position_in_source == len(source_indices))
+        for cue, indices in zip(cues, groups):
+            cue['display'] = {'sourceIndices': indices, 'text': ''.join(display_units[i]['text'] for i in indices)}
+            if 'layers' in cue:
+                _display_require(len(indices) == 1)
+                cue['display']['layers'] = copy.deepcopy(display_units[indices[0]]['layers'])
     return cues, sorted(warnings)
 
 
@@ -1196,36 +1345,56 @@ def technical_qc(ffmpeg, output, command, available, targets, channels, *, sampl
             'warnings': warnings, 'semantic':'UNVERIFIED'}
 
 
-def layered_subtitle_png(cue, width, height, stream, style, fonts, *, template=None, verified=None):
+def _subtitle_display_pixels(text, width, height, stream, style, fonts, *,
+                             template=None, _verified_font=None, allow_empty_display=False):
+    if not allow_empty_display or text.strip():
+        return render_subtitle_png(text, width, height, stream, style, fonts,
+                                   template=template, _verified_font=_verified_font)
+    _display_text(text)
+    if (type(width) is not int or type(height) is not int or not 160 <= width <= 4096 or
+            not 120 <= height <= 4096 or width * height > 16777216):
+        raise ValueError('INVALID_SUBTITLE_TEXT_OR_SIZE')
+    Image.new('RGBA', (width, height), (0, 0, 0, 0)).save(stream, format='PNG')
+    return {'enabled': style['enabled'], 'width': width, 'height': height, 'bbox': None,
+            'lines': [], 'font': None, 'warnings': ['EMPTY_SUBTITLE_DISPLAY']}
+
+
+def displayed_subtitle_cue(cue, display):
     layers = cue.get('layers')
+    if layers is not None:
+        validate_subtitle_layers(layers, cue['text'])
+    if not display:
+        _display_require('display' not in cue)
+        return cue
+    visible = cue.get('display')
+    _display_require(isinstance(visible, dict) and set(visible) ==
+                     {'sourceIndices', 'text'} | ({'layers'} if layers is not None else set()))
+    _display_text(visible['text'])
+    result = {**cue, 'text': visible['text']}
+    if layers is not None:
+        projected = visible['layers']
+        _display_require(isinstance(projected, list) and len(projected) == len(layers))
+        result['layers'] = []
+        for original, part in zip(layers, projected):
+            _display_require(isinstance(part, dict) and set(part) == {'trackId', 'text'} and
+                             part['trackId'] == original['trackId'])
+            result['layers'].append({**original, 'text': _display_text(part['text'])})
+        _display_require(visible['text'] == '\n'.join(part['text'] for part in projected))
+    return result
+
+
+def layered_subtitle_png(cue, width, height, stream, style, fonts, *, template=None, verified=None, allow_empty_display=False):
+    layers = cue.get('layers')
+    if layers is not None and not allow_empty_display:
+        validate_subtitle_layers(layers, cue['text'])
     if layers is None:
-        return render_subtitle_png(cue['text'], width, height, stream, style, fonts, template=template, _verified_font=verified)
-    if (not isinstance(layers, list) or not 1 <= len(layers) <= 8 or
-            cue['text'] != '\n'.join(layer['text'] for layer in layers)):
-        raise ValueError('INVALID_SUBTITLE_TRACKS')
+        return _subtitle_display_pixels(cue['text'], width, height, stream, style, fonts, template=template, _verified_font=verified, allow_empty_display=allow_empty_display)
     image = Image.new('RGBA', (width, height), (0, 0, 0, 0))
-    measurements, ids = [], set()
-    allowed = {'x': (0, 1), 'y': (0, 1), 'fontSizePx': (1, 4096), 'maxLines': (1, 8),
-               'maxCharsPerLine': (1, 120), 'lineSpacingPx': (0, 1024)}
+    measurements = []
     for layer in layers:
-        if (set(layer) != {'trackId', 'text', 'layout'} or not isinstance(layer['trackId'], str)
-                or not re.fullmatch(r'[a-zA-Z0-9_-]{1,64}', layer['trackId']) or layer['trackId'] in ids
-                or not isinstance(layer['text'], str) or not layer['text'].strip()
-                or not isinstance(layer['layout'], dict) or set(layer['layout']) - (set(allowed) | {'color', 'align'})):
-            raise ValueError('INVALID_SUBTITLE_TRACKS')
-        ids.add(layer['trackId'])
-        for key, value in layer['layout'].items():
-            if key in allowed and (type(value) not in (int, float) or not math.isfinite(value)
-                    or not allowed[key][0] <= value <= allowed[key][1]
-                    or key in ('maxLines', 'maxCharsPerLine') and type(value) is not int):
-                raise ValueError('INVALID_SUBTITLE_TRACKS')
-            if key == 'color' and (not isinstance(value, str) or not re.fullmatch(r'#[0-9A-Fa-f]{6}', value)):
-                raise ValueError('INVALID_SUBTITLE_TRACKS')
-            if key == 'align' and value not in ('left', 'center', 'right'):
-                raise ValueError('INVALID_SUBTITLE_TRACKS')
         pixels = io.BytesIO()
-        measurement = render_subtitle_png(layer['text'], width, height, pixels, {**style, **layer['layout']}, fonts,
-                                          template=template, _verified_font=verified)
+        measurement = _subtitle_display_pixels(layer['text'], width, height, pixels, {**style, **layer['layout']}, fonts,
+                                          template=template, _verified_font=verified, allow_empty_display=allow_empty_display)
         pixels.seek(0)
         with Image.open(pixels) as part:
             image.alpha_composite(part.convert('RGBA'))
@@ -1237,7 +1406,7 @@ def layered_subtitle_png(cue, width, height, stream, style, fonts, *, template=N
             'warnings': sorted({warning for m in measurements for warning in m['warnings']})}
 
 
-def png_sequence(cues, width, height, out, style, fonts, fps, duration, *, template=None, time_base=None, playback_speed=1):
+def png_sequence(cues, width, height, out, style, fonts, fps, duration, *, template=None, time_base=None, playback_speed=1, display=False):
     """Reuse cue pixels on the source frame grid, including every transparent gap."""
     fps = Fraction(fps)
     if not .25 <= playback_speed <= 4 or not 1 <= fps / Fraction(str(playback_speed)) <= 120 or not math.isfinite(duration) or not 0 < duration <= POLICY["maxSourceDurationSeconds"] / playback_speed + .02 or len(cues) > 10000:
@@ -1251,8 +1420,10 @@ def png_sequence(cues, width, height, out, style, fonts, fps, duration, *, templ
     # One verified in-memory face and one union glyph check per sequence. The
     # existing font helper hashes the bytes and verifies face/family/style;
     # font_variant reuses those held bytes without reopening a mutable path.
-    font_ref = font_reference(style, fonts, template) if cues and style['enabled'] else None
-    verified = load_font(32, font_ref, text=''.join(dict.fromkeys(''.join(c['text'] for c in cues)))) if font_ref else None
+    visible_cues = [displayed_subtitle_cue(cue, display) for cue in cues]
+    glyphs = ''.join(c['text'] for c in visible_cues)
+    font_ref = font_reference(style, fonts, template) if cues and style['enabled'] and (not display or glyphs.strip()) else None
+    verified = load_font(32, font_ref, text=''.join(dict.fromkeys(glyphs))) if font_ref else None
     def boundary(seconds):
         n = max(0, min(total, math.ceil(Fraction(format(seconds, '.6f')) * fps)))
         # Use the verified rational output grid. Old double t comparisons miss
@@ -1277,10 +1448,10 @@ def png_sequence(cues, width, height, out, style, fonts, fps, duration, *, templ
             raise ValueError('SUBTITLE_WINDOW_OVERLAP_OR_ORDER')
         png = out / ('sub-%03d.png' % i)
         with png.open('xb') as stream:
-            measurement = layered_subtitle_png(cue, width, height, stream, style, fonts,
-                                                template=template, verified=verified)
+            measurement = layered_subtitle_png(visible_cues[i - 1], width, height, stream, style, fonts,
+                                                template=template, verified=verified, allow_empty_display=display)
         measurements.append({'cue': i, 'start': cue['start'], 'end': cue['end'],
-                             'durationSeconds': cue['end'] - cue['start'], 'charCount': len(cue['text']), **measurement})
+                             'durationSeconds': cue['end'] - cue['start'], 'charCount': len(visible_cues[i - 1]['text']), **measurement})
         warnings.update(measurement['warnings'])
         cue.update(png=str(png), png_sha256=file_sha(png))
         append(transparent.name, start - cursor)
@@ -1347,6 +1518,8 @@ def render_single_subtitle(args, settings=None, fonts=None, *, template=None):
                "outputRoot": str(root), "runtime": args.runtime, "requestSha256": args.request_sha256,
                "execution": {"schemaVersion": 1, "scratchRoot": "tmp", "budgetMs": budget["budgetMs"],
                              "remainingTimeoutMs": min(remaining, budget["budgetMs"])}}
+    if getattr(args, 'subtitle_display', None) is not None:
+        request['subtitleDisplay'] = args.subtitle_display
     validate_request(request)
     if not re.fullmatch(r"[a-f0-9]{64}", request["requestSha256"]):
         raise ValueError("FORMAL_SNAPSHOT_REQUIRED")
@@ -1392,7 +1565,20 @@ def render_timeline(args, settings=None, fonts=None, *, template=None):
         raise ValueError('SUBTITLE_SYNTHETIC_FINAL_FORBIDDEN')
     transcript_pins = [{'path': str(p), 'sha256': hashlib.sha256(data).hexdigest()}
                        for p, data in zip(paths, transcript_bytes)]
-    cues, warnings = timeline_cues(transcripts, style, allow_empty=getattr(args, 'allow_empty_transcript', False))
+    display_units = None
+    if getattr(args, 'subtitle_display', None) is not None:
+        # Pin the actual standalone inputs; never borrow a predecessor's refs.
+        display_video, display_wav = Path(args.video).resolve(strict=True), Path(args.wav).resolve(strict=True)
+        display_request = {'mode': args.mode, 'snapshot': args.snapshot,
+            'source': {'path': str(display_video), 'sha256': file_sha(display_video), 'kind': 'video'},
+            'content': {'transcripts': transcript_pins, 'wav': {'path': str(display_wav), 'sha256': file_sha(display_wav)}},
+            'subtitleDisplay': args.subtitle_display}
+        if synthetic:
+            raise ValueError('SUBTITLE_DISPLAY_BINDING_INVALID')
+        display_units = validate_subtitle_display(display_request, [w for t in transcripts for w in t['words']])
+    cues, warnings = timeline_cues(transcripts, style, allow_empty=getattr(args, 'allow_empty_transcript', False),
+                                  display_units=display_units,
+                                  source_indices=list(range(len(display_units))) if display_units is not None else None)
     if synthetic:
         warnings = sorted(set(warnings + ['SYNTHETIC_PREVIEW_NOT_ASR']))
     if len(cues) > 512:
@@ -1412,6 +1598,9 @@ def render_timeline(args, settings=None, fonts=None, *, template=None):
     video = Path(args.video).resolve(strict=True)
     ffmpeg, ffprobe = bound_runtime(args)
     video_sha = file_sha(video)
+    if display_units is not None:
+        _display_require(display_request['source']['sha256'] == video_sha and
+                         display_request['content']['wav']['sha256'] == wav_sha)
     probe = json.loads(run([str(ffprobe), '-v', 'error', '-show_entries',
         'stream=index,codec_type,codec_name,codec_tag_string,width,height,coded_width,coded_height,sample_aspect_ratio,start_time,start_pts,time_base,avg_frame_rate,duration,color_primaries,color_transfer,color_space,color_range:stream_disposition=attached_pic:stream_side_data:format=start_time',
         '-of', 'json', str(video)], 'SOURCE_PROBE', commands))
@@ -1441,7 +1630,7 @@ def render_timeline(args, settings=None, fonts=None, *, template=None):
         cues = []
     sequence = png_sequence(cues, args.width, args.height, out, style, fonts,
                             video_stream['avg_frame_rate'], count / 16000, template=template,
-                            time_base=video_stream['time_base'])
+                            time_base=video_stream['time_base'], display=display_units is not None)
     measurements = sequence['measurements']
     warnings = sorted(set(warnings + sequence['warnings']))
     inputs = sequence['inputs'] if cues else []
