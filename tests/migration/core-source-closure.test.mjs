@@ -372,3 +372,67 @@ test('local build claims bind the successful frozen-input root build receipt', (
   assert.equal(result.resources.installationVerified, false);
   assert.equal(result.exactB84RebuildVerified, false);
 });
+
+test('R68 committed continuation sources retain independent reviewed pins and complete previous revisions', () => {
+  // Fixed identities from the reviewed source manifest, ROOT freeze and committed patch.
+  // External artifacts are evidence identities, not repository paths or new build results.
+  const evidence = {
+  "commit": "993b8363390f7a122dc3cd975cc2b542d62b07f8",
+  "tree": "78bb6ae5ee840f8ff779a93a037ce1d48d4aa9c6",
+  "sourceManifest": {
+    "kind": "external-evidence",
+    "artifact": "SOURCE-MANIFEST-R1.json",
+    "bytes": 62063,
+    "sha256": "9b0a1f1deaaf75349a0f8c39ef6dc6a44ef8945c0d5821b77c50376b378730a0"
+  },
+  "rootFreeze": {
+    "kind": "external-evidence",
+    "artifact": "FREEZE.json",
+    "bytes": 62257,
+    "sha256": "d53b63dc7d5d8e9217a001e86d4e316f77e16f9b1c86ebac5e561340e0a3a517"
+  },
+  "commitPatch": {
+    "kind": "external-evidence",
+    "artifact": "EXACT-COMMIT-DIFF.stdout",
+    "bytes": 5771300,
+    "sha256": "11a7586bb38e98df319229bac428e5c15888755ecaa4376f372402877c73af7e"
+  }
+};
+  const reviewed = [
+  {
+    "path": "core/packages/settings/video-settings/src/engine.ts",
+    "bytes": 319175,
+    "sha256": "29bf6a0a87bb6862ca04515a52edfcf2033da1a0d98f6aa31ffba19e019ac594",
+    "previousRevisionJsonSha256": "cc9c6b26a31bdf89433d423a8add1996353c1558545b3d82d9173852c9dbb7b8",
+    "blob": "1b0c94dae818a3aad9a2d45e5ad016d8ddebe11d"
+  },
+  {
+    "path": "core/packages/settings/video-settings/src/tool-schema.js",
+    "bytes": 40497,
+    "sha256": "41a4257271f48eff0de96b106a7400c051cbdeb2bb4b573949cf12dcc463330e",
+    "previousRevisionJsonSha256": "306e3670f3b323606ec00b451f869affec21fbda44ce02a4c83c7e36a9975adb",
+    "blob": "2d3570d029ffa1b35fc1eb2c22c06f1d6d846964"
+  },
+  {
+    "path": "core/packages/settings/video-settings/src/types.ts",
+    "bytes": 70237,
+    "sha256": "4566b166c47a9c8084a1719e04370e3e3b7678f74b170016b6bacf6a370d04bd",
+    "previousRevisionJsonSha256": "e7e2571ba719aa74eb0fe3379a7f8b152bf4119003a8b4a6ce060f223ff4d04b",
+    "blob": "85a9a3e8e08730d90ae181622b9828743d35f286"
+  }
+];
+  const sources = JSON.parse(fs.readFileSync(ledger, 'utf8'));
+  for (const expected of reviewed) {
+    const row = sources.files.find(item => item.path === expected.path);
+    const current = row.migrationRevision;
+    const body = fs.readFileSync(path.join(root, expected.path));
+    assert.equal(body.length, expected.bytes);
+    assert.equal(sha256(body), expected.sha256);
+    assert.equal(current.bytes, expected.bytes);
+    assert.equal(current.sha256, expected.sha256);
+    const blob = createHash('sha1').update('blob ' + body.length + '\0').update(body).digest('hex');
+    assert.equal(blob, expected.blob);
+    assert.deepEqual(current.evidence, { ...evidence, blob });
+    assert.equal(sha256(JSON.stringify(current.previousRevision)), expected.previousRevisionJsonSha256);
+  }
+});

@@ -292,3 +292,13 @@ test('original global and inline CSS loaders retain physical reads and input iso
     'client.js': { type: 'chunk', modules: { [input.virtual]: {} }, imports: [], dynamicImports: [] },
   }), /experimental/);
 });
+
+test('writer selector scope preserves its exact external evidence identity without a machine path', () => {
+  const wire = JSON.parse(read('provenance/video-wire-delta.json'));
+  assert.deepEqual(wire.writerSelectorSourceRebase.scope, {
+    kind: 'external-evidence',
+    artifact: 'ROOT-NORMAL-ENTRY-SCOPE-R1.json',
+    bytes: 4571,
+    sha256: '7a57f50c9f01bcc1c82348698797182652de5ee3ff9040526a4eeaddb5c5ecd0',
+  });
+});

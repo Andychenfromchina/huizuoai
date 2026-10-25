@@ -5036,6 +5036,11 @@
     "old407Retained": true,
     "oldReplacementChanges": 0,
     "addedStrictEdits": 2,
-    "scope": "/Users/andy/Documents/Chats/outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/root-local-install-r335-r1/r68-priority-execution-r384/t5/real-feedback-continuation-generation-repair-20261025-r1/ROOT-NORMAL-ENTRY-SCOPE-R1.json"
+    "scope": {
+      "kind": "external-evidence",
+      "artifact": "ROOT-NORMAL-ENTRY-SCOPE-R1.json",
+      "bytes": 4571,
+      "sha256": "7a57f50c9f01bcc1c82348698797182652de5ee3ff9040526a4eeaddb5c5ecd0"
+    }
   }
 }
