@@ -628,3 +628,74 @@ test('display reserve consumer: receipt comparison binds full display and inheri
  original.identities.displayOriginalContentSha256='b'.repeat(64);
  assert.throws(()=>inherited(record,attempt,original,r=>structuredClone(r.selection.selected),selectionStore.digest,c=>{throw Error(c)}),/ASR_SELECTION_CHANGED/);
 });
+
+
+test('legacy authored reservation replay binds the original snapshot and synchronous current authority',async t=>{
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync(new URL('../../app/input/packages/dsh-delivery-results/lib/work-service.js',import.meta.url),'utf8');
+ const start=source.indexOf('  async function reserveExecution('),end=source.indexOf('  async function readFactFile(',start);
+ assert.ok(start>=0&&end>start);
+ const factory=new Function('capture','shape','text','HASH','fail','json','digest','sameTask','isAbsolute','selectedRenderInputs','asrReview','authorize','reservation','object','stamp','now','randomUUID','grant',source.slice(start,end)+'\nreturn reserveExecution;');
+ const sha=selectionStore.digest;
+ const cases=['legacy','authored-new','authored-replay','raw-title','raw-cue','source','asr','extra-content','frozen-content','frozen-operation','frozen-digest','frozen-kind','missing-snapshot','request-digest','operation-digest','task','version','cancelled','unadopted','preparation-drift','frozen-drift','operation-drift','owner-revoked','aborted','session-moved','reader-changed'];
+ for(const kind of cases)await t.test(kind,async()=>{
+  const task={sessionId:'original-session',taskId:'original-task'},op='original-operation',opKey=sha(op);
+  const raw={title:'原标题',subtitleCues:[{text:'原字幕',start:0,end:1}]};
+  const selected={source:{kind:'video',path:'/original.mp4',sha256:'a'.repeat(64)},content:structuredClone(raw),styles:{},fonts:[]};
+  const wav={path:'/original.wav',sha256:'b'.repeat(64)},asr={original:true};
+  const attempt={hostAdopted:true,status:'TRANSCRIBED_NOT_QC',evidence:asr,result:{content:{transcriptRefs:[],wav}}};
+  const preparation={task:structuredClone(task),cwd:'/cwd',cancelled:false,attempts:[attempt],selection:{selected,rendererIdentity:{},runtime:{},request:{targets:[]}}};
+  const authored=kind.startsWith('authored-');
+  const snapshot={task:structuredClone(task),source:structuredClone(selected.source),styles:{},fonts:[],content:authored?structuredClone(raw):{...structuredClone(raw),transcripts:[],wav},rendererIdentity:{},runtime:{},targets:[],draftRefs:[],asr:structuredClone(asr)};
+  const input={task:structuredClone(task),operationId:op,kind:'make',title:raw.title,requestDigest:sha(snapshot),snapshot};
+  const version={version:1,reservationId:'original-reservation',operationId:op,requestDigest:input.requestDigest,kind:'make',status:'RESERVED',snapshot:structuredClone(snapshot)};
+  const state={preparations:{[opKey]:preparation},operations:{[opKey]:{digest:sha(input),workId:'w',version:1}},works:{w:{workId:'w',task:structuredClone(task),cwd:'/cwd',versions:[version]}},days:{}};
+  if(kind==='authored-new'){delete state.operations[opKey];state.works.w.versions=[];}
+  if(kind==='raw-title')selected.content.title='changed';
+  if(kind==='raw-cue')selected.content.subtitleCues[0].text='changed';
+  if(kind==='source')selected.source.sha256='c'.repeat(64);
+  if(kind==='asr')attempt.evidence={different:true};
+  if(kind==='extra-content'){
+   snapshot.content.extra='not-original';input.requestDigest=sha(snapshot);
+   version.snapshot=structuredClone(snapshot);version.requestDigest=input.requestDigest;state.operations[opKey].digest=sha(input);
+  }
+  if(kind==='frozen-content')version.snapshot.content.title='different-frozen';
+  if(kind==='frozen-operation')version.operationId='another-operation';
+  if(kind==='frozen-digest')version.requestDigest='f'.repeat(64);
+  if(kind==='frozen-kind')version.kind='repair';
+  if(kind==='missing-snapshot')delete version.snapshot;
+  if(kind==='request-digest'){input.requestDigest='d'.repeat(64);state.operations[opKey].digest=sha(input);}
+  if(kind==='operation-digest')state.operations[opKey].digest='e'.repeat(64);
+  if(kind==='task')state.works.w.task.taskId='foreign-task';
+  if(kind==='version')state.operations[opKey].version=2;
+  if(kind==='cancelled')preparation.cancelled=true;
+  if(kind==='unadopted')attempt.hostAdopted=false;
+  const before=structuredClone(state),controller=new AbortController();
+  let reads=0,allocations=0,updates=0,authority=true,cwd='/cwd';
+  const bindings={async readTaskDisplayInputs(){reads++;return null;}};
+  const auth={bindings,captured:{},ownerKey:'original-owner',check(){if(!authority)throw Error('AUTHORITY_CHANGED');},session(){return {cwd};},
+   store:{async read(){const observed=structuredClone(state);
+     if(kind==='preparation-drift')preparation.selection.selected.content.title='late';
+     if(kind==='frozen-drift')version.snapshot.content.title='late';
+     if(kind==='operation-drift')state.operations[opKey].version=2;
+     if(kind==='owner-revoked')authority=false;
+     if(kind==='aborted')controller.abort(Error('ABORTED'));
+     if(kind==='session-moved')cwd='/another';
+     if(kind==='reader-changed')bindings.readTaskDisplayInputs=async()=>null;
+     return observed;},async update(owner,check,fn){updates++;check();const result=fn(state);assert.equal(typeof result?.then,'undefined');return result;}}};
+  const run=factory(()=>auth,()=>{},x=>typeof x==='string'&&!!x,/^[a-f0-9]{64}$/,code=>{throw Error(code);},structuredClone,sha,(a,b)=>sha(a)===sha(b),x=>x.startsWith('/'),selectionStore.selectedRenderInputs,()=>{},work=>{auth.check();assert.deepEqual(work.task,task);},
+   (work,v,replayed)=>({workId:work.workId,version:v.version,reservationId:v.reservationId,replayed}),x=>x&&typeof x==='object',()=>({localDate:'2026-10-25'}),()=>0,()=>{allocations++;return 'new-reservation';},()=>{});
+  if(['legacy','authored-new','authored-replay'].includes(kind)){
+   const result=await run(input,undefined,controller.signal);
+   assert.deepEqual(result,{workId:'w',version:1,reservationId:kind==='authored-new'?'new-reservation':'original-reservation',replayed:kind!=='authored-new'});
+   assert.equal(updates,1);assert.equal(reads,kind==='authored-new'?1:0);assert.equal(allocations,kind==='authored-new'?1:0);
+   if(kind==='authored-new'){assert.deepEqual(state.works.w.versions[0].snapshot.content,raw);assert.equal(state.works.w.versions[0].snapshot.content.wav,undefined);}
+   else assert.deepEqual(state,before,'replay must preserve the entire original frozen ledger');
+  }else{
+   const atUpdate=structuredClone(state);
+   await assert.rejects(run(input,undefined,controller.signal),/ASR_|SNAPSHOT_|DISPLAY_|OPERATION_|AUTHORITY_|ABORTED|WORKSPACE_/);
+   assert.equal(allocations,0);assert.deepEqual(state.days,before.days);assert.equal(state.works.w.versions.length,1);
+   if(!kind.endsWith('-drift'))assert.deepEqual(state,atUpdate,'refusal cannot backfill the original ledger');
+  }
+ });
+});

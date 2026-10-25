@@ -1312,6 +1312,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       const previous=state.operations[opKey];
       const historicalReplay=previous?.digest===inputDigest;
       if(historicalReplay){
+        displayStatePin=digest(displayState(state));
         const frozen=state.works[previous.workId]?.versions.find(version=>version.version===previous.version);
         if(body.snapshot?.subtitleDisplay!==undefined||frozen?.identities?.displayOriginalContentSha256!==undefined){
           if(!frozen?.snapshot||digest(frozen.snapshot)!==body.requestDigest||digest(frozen.snapshot)!==digest(body.snapshot))fail('SNAPSHOT_MISMATCH');
@@ -1381,8 +1382,20 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
           const loudness={enabled:false,integratedLufs:-16,truePeakDbtp:-1.5,lra:11};
           selected.styles.editing.audio.loudness={...loudness};selected.editing.audio.loudness={...loudness};
         }
-        const expectedContent=selected.content.subtitleCues?.length?selected.content:
-          {...selected.content,transcripts:attempt.result.content.transcriptRefs,wav:attempt.result.content.wav};
+        const asrContent={...selected.content,transcripts:attempt.result.content.transcriptRefs,wav:attempt.result.content.wav};
+        const previous=state.operations[opKey],frozenWork=previous&&state.works[previous.workId];
+        const frozen=frozenWork?.versions.find(version=>version.version===previous.version);
+        // Old authored reservations also froze ASR references. Admit only that exact
+        // original snapshot, independently matched to the still-current preparation.
+        const legacyReplay=previous?.digest===inputDigest&&frozenWork===taskWork&&
+          sameTask(frozen?.snapshot?.task??{},body.task)&&frozen?.snapshot?.subtitleDisplay===undefined&&
+          frozen?.identities?.displayOriginalContentSha256===undefined&&
+          (frozen?.operationId===undefined||frozen.operationId===body.operationId)&&
+          (frozen?.requestDigest===undefined||frozen.requestDigest===body.requestDigest)&&
+          (frozen?.kind===undefined||frozen.kind===body.kind)&&
+          digest(frozen?.snapshot??null)===body.requestDigest&&digest(frozen.snapshot)===digest(snapshot)&&
+          digest(snapshot.content)===digest(asrContent);
+        const expectedContent=selected.content.subtitleCues?.length&&!legacyReplay?selected.content:asrContent;
         // Bind first-final text changes to the already validated original selection.
         // Context-only suggestions never become replacements, and the frozen plan
         // itself must match so missing/changed corrections cannot silently render.
