@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const workspace = fileURLToPath(new URL('../core/', import.meta.url));
 const producer = fileURLToPath(new URL('./apply-terminal-retry.py', import.meta.url));
 const producerDigest = createHash('sha256').update(readFileSync(producer)).digest('hex');
-if (producerDigest !== '46e693076069d670bbce451702ea1c0082da06804b200fa707e7dc96506942a9') {
+if (producerDigest !== '321e60413315cbc3d222542d800035d11caf9d415118208de0497fa2ddf3d199') {
   throw new Error('Session producer digest mismatch');
 }
 const result = spawnSync('python3', [producer, '--workspace', workspace], { encoding: 'utf8' });

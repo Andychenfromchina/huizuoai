@@ -9,6 +9,7 @@ import argparse
 import hashlib
 import json
 import os
+import runpy
 import tempfile
 
 VALIDATION = "\n    if (event.type === 'request/recovery' && Object.hasOwn(data, 'terminalRetry')) {\n        const r = data.terminalRetry;\n        if (!isRecord(r) || Object.keys(r).length !== 8 || Object.keys(r).some(k => ![\n            'version','intentId','failedEndSeq','userMessageId','userMessageSeq','nextTurn','oldAuthorizationStatus','oldFees'].includes(k))\n            || r.version !== 1 || !safeMembershipId(r.intentId) || !safeMembershipId(r.userMessageId)\n            || !isEventSeq(r.failedEndSeq) || !isEventSeq(r.userMessageSeq) || !isEventSeq(r.nextTurn)\n            || r.nextTurn !== data.turn + 1 || data.step !== 1 || r.oldFees !== 'UNKNOWN'\n            || !['authorized','unknown','expired','cancelled'].includes(r.oldAuthorizationStatus))\n            throw new Error('invalid terminal retry intent');\n    }\n"
@@ -26,7 +27,7 @@ FILES = {
 def sha(data):
     return hashlib.sha256(data).hexdigest()
 
-def transform(source, bundled):
+def insertions(source, bundled):
     quote = '"' if bundled else "'"
     start = source.index("if (event.type === " + quote + "request/recovery" + quote)
     end = source.index("validateMembershipPhases", start)
@@ -34,11 +35,20 @@ def transform(source, bundled):
     block = source[start:end]
     if block.count(old) != 1:
         raise ValueError("Unexpected recovery validation block")
-    source = source[:start] + block.replace(old, quote + "terminalRetry" + quote + ", " + old) + source[end:]
+    edits = [(start + block.index(old), quote + "terminalRetry" + quote + ", ")]
     at = source.index("\n", source.index("const data = event.data;", source.index("function validateSessionEventData")))
-    source = source[:at + 1] + VALIDATION + source[at + 1:]
+    edits.append((at + 1, VALIDATION))
     at = source.index("const projection = projections.find", source.index("function planSurfaceEvent"))
-    return source[:at] + REPLAY + source[at:]
+    edits.append((at, REPLAY))
+    return edits
+
+def transform(source, bundled):
+    for at, text in sorted(insertions(source, bundled), reverse=True):
+        source = source[:at] + text + source[at:]
+    return source
+
+SURFACE_MAP_BASE = "8b9467673b127f97f000bffb8b3d6392d468f0b7ee4abf8da807e88e104fddf8"
+SURFACE_MAP_FINAL = "609bc829988f33219a1b1a4d43c69acb25b89320627a862edf5624f75b4a7eac"
 
 def apply(workspace):
     workspace = workspace.resolve()
@@ -64,7 +74,7 @@ def apply(workspace):
         finally:
             temporary.unlink(missing_ok=True)
 
-    pending, rows = [], []
+    pending, rows, surface_source = [], [], None
     marker = checked("session-terminal-producer.json")
     # Validate both inputs and both derived outputs before the first write.
     for relative, (base, expected) in FILES.items():
@@ -76,6 +86,8 @@ def apply(workspace):
             continue
         if before != base:
             raise ValueError("Unexpected compiler input hash: " + relative + " " + before)
+        if relative.endswith("/types/surface.js"):
+            surface_source = data.decode()
         result = transform(data.decode(), relative.endswith("/lib/index.js")).encode()
         if sha(result) != expected:
             raise ValueError("Terminal producer output hash mismatch: " + relative)
@@ -83,6 +95,21 @@ def apply(workspace):
         rows.append({"path": str(path), "status": "APPLIED", "beforeSha256": before, "sha256": expected})
     if pending and len(pending) != len(FILES):
         raise ValueError("Mixed base/final inputs: recompile both Session outputs before retrying")
+    map_path = checked("packages/core/session/lib/types/surface.js.map")
+    map_data = map_path.read_bytes()
+    if pending:
+        if sha(map_data) != SURFACE_MAP_BASE:
+            raise ValueError("Unexpected compiler surface source map")
+        compose = runpy.run_path(str(Path(__file__).with_name("compose-insertion-sourcemap.py")))["compose"]
+        edits = [{"at": len(surface_source[:at].encode("utf-16-le")) // 2, "text": text}
+                 for at, text in insertions(surface_source, False)]
+        composed = compose(surface_source, map_data.decode(), edits, "surface.js")
+        map_data = (json.dumps(composed, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
+        if sha(map_data) != SURFACE_MAP_FINAL:
+            raise ValueError("Composed surface source map mismatch")
+        pending.append((map_path, map_data))
+    elif sha(map_data) != SURFACE_MAP_FINAL:
+        raise ValueError("ALREADY_APPLIED requires the corrected surface source map")
     atomic_write(marker, (json.dumps({"status": "NOT_READY",
         "recovery": "Any interrupted publication requires recompiling both Session outputs."}) + "\n").encode())
     for path, result in pending:
@@ -90,7 +117,10 @@ def apply(workspace):
     for relative, (_, expected) in FILES.items():
         if sha(checked(relative).read_bytes()) != expected:
             raise ValueError("Published output changed: " + relative)
-    atomic_write(marker, (json.dumps({"status": "READY", "outputs": rows}, indent=2) + "\n").encode())
+    if sha(map_path.read_bytes()) != SURFACE_MAP_FINAL:
+        raise ValueError("Published surface source map changed")
+    atomic_write(marker, (json.dumps({"status": "READY", "outputs": rows,
+        "sourceMap": {"path": str(map_path), "sha256": SURFACE_MAP_FINAL}}, indent=2) + "\n").encode())
     return rows
 
 if __name__ == "__main__":

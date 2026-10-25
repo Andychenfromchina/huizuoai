@@ -1,6 +1,7 @@
 /** Reapply the sealed R8.1 cumulative producer to newly compiled inputs. */
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { lstatSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 const root = new URL('../', import.meta.url);
 const sha = value => createHash('sha256').update(value).digest('hex');
@@ -22,9 +23,23 @@ function transform(path, baseSha, finalSha, apply) {
   changes.push({ file, after, sha256: sha(after) });
 }
 if (phase === 'commands') {
+  const commandFile = new URL('core/packages/api/session-controller/lib/types/commands.js', root);
+  const commandBase = readFileSync(commandFile, 'utf8');
   transform('core/packages/api/session-controller/lib/types/commands.js', producer.commandBaseSha256, producer.commandFinalSha256,
     text => replaceOnce(replaceOnce(text, 'function hasPromptContent(', producer.helper + 'function hasPromptContent('),
       '    async prompt(request) {', producer.methods + '\n    async prompt(request) {'));
+  const mapFile = new URL('core/packages/api/session-controller/lib/types/commands.js.map', root);
+  const map = readFileSync(mapFile, 'utf8');
+  if (lstatSync(mapFile).isSymbolicLink() || sha(map) !== '8aef1221d3d6d14c4351b6aada2b7ab49c91ea66b6cf3428c65577dcbc5b66f2') throw new Error('terminal producer requires fresh commands source map');
+  const result = spawnSync('python3', [fileURLToPath(new URL('tools/compose-insertion-sourcemap.py', root))], {
+    encoding: 'utf8', input: JSON.stringify({ source: commandBase, map, file: 'commands.js', insertions: [
+      { at: commandBase.indexOf('function hasPromptContent('), text: producer.helper },
+      { at: commandBase.indexOf('    async prompt(request) {'), text: producer.methods + '\n' },
+    ] }),
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(`terminal source map composition failed: ${result.stderr}`);
+  changes.push({ file: mapFile, after: result.stdout, sha256: sha(result.stdout) });
 } else {
   transform('core/packages/core/agent-loop/lib/index.js', producer.agent.baseSha256, producer.agent.finalSha256,
     text => producer.agent.operations.reduce((value, row) => replaceOnce(value, row.find, row.replace), text));
@@ -40,5 +55,12 @@ if (phase === 'commands') {
   }
 }
 // Validate the whole phase before changing any emitted file.
-for (const row of changes) writeFileSync(row.file, row.after);
+for (const row of changes) {
+  if (phase === 'commands') {
+    // Each leaf is replaced atomically; the phase is not a multi-file OS transaction.
+    const temporary = fileURLToPath(row.file) + `.terminal-${process.pid}.tmp`;
+    writeFileSync(temporary, row.after, { flag: 'wx', mode: lstatSync(row.file).mode & 0o777 });
+    renameSync(temporary, row.file);
+  } else writeFileSync(row.file, row.after);
+}
 console.log(JSON.stringify({ phase, files: changes.map(row => ({ path: fileURLToPath(row.file).slice(fileURLToPath(root).length), sha256: row.sha256 })) }));
