@@ -23,6 +23,25 @@ function historicalRevision(revision, historical, sourcePath) {
   return matches[0];
 }
 
+// The final source-adoption ledger deliberately retains the old successful
+// build as history; it does not claim that build verified the current sources.
+function historicalBuild(manifest) {
+  assert.equal(manifest.status, 'SOURCE_ADOPTED_CURRENT_BUILD_NOT_VERIFIED');
+  assert.equal(manifest.fullBuildVerified, false);
+  const historical = manifest.previousBuildStatusFinalSourceAdoption;
+  assert.equal(historical.status, 'LOCAL_SOURCE_BUILD_AND_RESOURCES_VERIFIED');
+  assert.equal(historical.fullBuildVerified, true);
+  assert.deepEqual(historical.fullBuildEvidence, {
+    path: 'provenance/source-build-verification.json',
+    sha256: 'e8061b59dedb21ffbd66fa49c70b3d16be3fdc3dc7f8666e457c315842e3d521',
+  });
+  assert.deepEqual(manifest.fullBuildEvidence, historical.fullBuildEvidence);
+  const body = fs.readFileSync(path.join(root, historical.fullBuildEvidence.path));
+  assert.equal(sha256(body), historical.fullBuildEvidence.sha256);
+  assert.equal(JSON.parse(body).status, 'PASS_LOCAL_BUILD_AND_SCOPED_CHECKS');
+  return historical;
+}
+
 const reviewedBuildConfigs = {
   'core/pnpm-workspace.yaml': '29ddf849061737e0a3ccfeab86e3664e6ab3c222908a342822bbad5b091de05d',
   'core/tsconfig.host.json': 'bc5486315e29640f42c402abedb5b762d1a0b0cd822ff59a123789fce7672138',
@@ -52,7 +71,7 @@ test('reviewed build configurations retain their historical source evidence with
     assert.ok(row.previousUnresolved.observed.some(item => item.sha256 === digest));
     assert.ok(!manifest.unresolvedLocalOverlays.some(item => item.path === name));
   }
-  assert.equal(manifest.fullBuildVerified, true);
+  assert.equal(historicalBuild(manifest).fullBuildVerified, true);
   assert.equal(manifest.exactB84RebuildVerified, false);
 });
 
@@ -259,8 +278,8 @@ test('recovered core inputs have exact bytes and repository-relative evidence', 
 
 test('reconciled inputs retain original gap history and exact selected source bytes', () => {
   const manifest = JSON.parse(fs.readFileSync(ledger, 'utf8'));
-  assert.equal(manifest.status, 'LOCAL_SOURCE_BUILD_AND_RESOURCES_VERIFIED');
-  assert.equal(manifest.fullBuildVerified, true);
+  assert.equal(historicalBuild(manifest).status, 'LOCAL_SOURCE_BUILD_AND_RESOURCES_VERIFIED');
+  assert.equal(historicalBuild(manifest).fullBuildVerified, true);
   assert.equal(manifest.exactB84RebuildVerified, false);
   assert.deepEqual(manifest.unresolvedLocalOverlays, []);
   assert.equal(manifest.reconciledLocalOverlays.length, 118);
@@ -295,7 +314,7 @@ test('the recovered client map is not mistaken for the final host session format
     '0d6541497972b865543218b1d88e4c11a5d1b816e7321727f9e31c85ae5671b0');
   assert.equal(sha256(fs.readFileSync(path.join(root, conflict.path))), original.migrationRevision.sha256);
   assert.match(fs.readFileSync(path.join(root, conflict.path), 'utf8'), /SESSION_FORMAT_VERSION = 5\b/);
-  assert.equal(manifest.fullBuildVerified, true, 'canonical build evidence is separate from installation acceptance');
+  assert.equal(historicalBuild(manifest).fullBuildVerified, true, 'historical canonical build evidence is separate from current source and installation acceptance');
   assert.equal(conflict.runtimePath, 'core/packages/core/session/lib/index.js');
   assert.equal(conflict.runtimeSha256, '4cf4c1ae4fd4a5fff43a0310a608bd666392a8ac763fc999d9e5515465d5b824');
   const finalizer = fs.readFileSync(path.join(root, conflict.resolution.producer), 'utf8');
@@ -421,18 +440,45 @@ test('R68 committed continuation sources retain independent reviewed pins and co
     "blob": "85a9a3e8e08730d90ae181622b9828743d35f286"
   }
 ];
+  // Independent fixed selections: G4 sourceRows[2] and final source/generated
+  // review selected178[80,82] (INTAKE e94035630b17d71ed6ccc03f04a9b19937163a5e8f48a1a53db1a6d9ef90e87d).
+  const finalSources = {
+    'core/packages/settings/video-settings/src/engine.ts': { bytes: 321467, sha256: 'e30409d7d984f32ef2ccc97884fb4d41ee455a8a2c4cf1a098ad02987011d7b1' },
+    'core/packages/settings/video-settings/src/tool-schema.js': { bytes: 40497, sha256: '41a4257271f48eff0de96b106a7400c051cbdeb2bb4b573949cf12dcc463330e' },
+    'core/packages/settings/video-settings/src/types.ts': { bytes: 70865, sha256: 'e1164f01114ed4b84755fb7eaa395f33747928ca74b6dc871279633d6035d5f9' },
+  };
   const sources = JSON.parse(fs.readFileSync(ledger, 'utf8'));
   for (const expected of reviewed) {
     const row = sources.files.find(item => item.path === expected.path);
     const current = row.migrationRevision;
-    const body = fs.readFileSync(path.join(root, expected.path));
+    // Keep the original commit/tree/blob assertion on that exact historical body.
+    const body = execFileSync('git', ['show', evidence.commit + ':' + expected.path], { cwd: root, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
     assert.equal(body.length, expected.bytes);
     assert.equal(sha256(body), expected.sha256);
-    assert.equal(current.bytes, expected.bytes);
-    assert.equal(current.sha256, expected.sha256);
     const blob = createHash('sha1').update('blob ' + body.length + '\0').update(body).digest('hex');
     assert.equal(blob, expected.blob);
-    assert.deepEqual(current.evidence, { ...evidence, blob });
-    assert.equal(sha256(JSON.stringify(current.previousRevision)), expected.previousRevisionJsonSha256);
+    let historical = current, historicalEvidence = current.evidence, previous = current.previousRevision;
+    if (expected.path === 'core/packages/settings/video-settings/src/engine.ts') {
+      historical = historicalRevision(current, expected, expected.path);
+      historicalEvidence = historical.evidence; previous = historical.previousRevision;
+      assert.deepEqual(current.evidence, {
+        rootIntake: { kind: 'external-evidence', artifact: 'root-intake/g4-geometry-preview-legacy-repair-intake-r1/INTAKE.json', bytes: 684107, sha256: 'f4400075b1dd10741a6ab65fc04401e63255847646e5f23d5697e9fbe89d3fa8' },
+        rootReview: { kind: 'external-evidence', artifact: 'root-intake/g4-geometry-preview-legacy-review-intake-r1/INTAKE.json', bytes: 594759, sha256: '31cdcbd87caf00a5191d3fd587cf5f61353a20456df9e4173bbd4de4ce162384' },
+      });
+    } else if (expected.path === 'core/packages/settings/video-settings/src/types.ts') {
+      // F20/F21 retained the prior body pin/evidence and the full earlier history.
+      historical = current.evidence.sourcePatchBinding.before;
+      historicalEvidence = current.evidence.previousCurrentEvidence;
+      assert.equal(current.evidence.request, 'R68-B86-F20-F21-RECOVERY-CONTRACT-DISPLAY-AND-PRIVATE-METADATA-20261025-R1');
+      assert.deepEqual(current.evidence.sourcePatchBinding.after, { artifact: 'TYPES-SOURCE-AFTER.ts', ...finalSources[expected.path] });
+    }
+    assert.equal(historical.bytes, expected.bytes);
+    assert.equal(historical.sha256, expected.sha256);
+    assert.deepEqual(historicalEvidence, { ...evidence, blob });
+    assert.equal(sha256(JSON.stringify(previous)), expected.previousRevisionJsonSha256);
+    const selected = finalSources[expected.path], actual = fs.readFileSync(path.join(root, expected.path));
+    assert.equal(actual.length, selected.bytes); assert.equal(sha256(actual), selected.sha256);
+    assert.equal(current.bytes, selected.bytes); assert.equal(current.sha256, selected.sha256);
+    assert.equal(current.origin.kind, 't5-r68-source-integration');
   }
 });

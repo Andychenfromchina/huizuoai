@@ -1261,7 +1261,19 @@ async function originalArkCreateFixture(t,{transportThrows=false,deny=false}={})
  const human={sessionId:'fixture-session',humanMessageId:'fixture-human',contentSha256:sha(rawText),rawText};
  const intent={mode:'generate',source:generationHumanSource(human)},calls=[];
  const readContracts=()=>readBundledGenerationContracts(bundle,{now:at});
- const host={captureScope:scope,captureOwnerScope:owner,captureAuthority:()=>check,readContracts,
+ // A controlled plan authority with independent current state, matching the
+ // original durable Host contract: validate now and return a synchronous fence.
+ const originalPlan={revision:1,ownerKey,sessionId:'fixture-session',taskId:'fixture-task',workId:'fixture-work',version:'V7',reservationId:'fixture-reservation',operationId:'fixture-operation'};
+ let currentPlan=structuredClone(originalPlan);
+ const host={async assertPreparationPlanCurrent(record,control){
+   const verify=()=>{
+    check();control.signal.throwIfAborted();control.assertCurrent();
+    if(currentPlan.revision!==originalPlan.revision)throw Object.assign(Error('fixture plan changed'),{code:'WORK_PLAN_CHANGED'});
+    assert.equal(record.ownerKey,currentPlan.ownerKey);
+    for(const key of ['sessionId','taskId','workId','version','reservationId','operationId'])assert.equal(record.binding[key],currentPlan[key],key);
+   };
+   verify();return verify;
+  },captureScope:scope,captureOwnerScope:owner,captureAuthority:()=>check,readContracts,
   readOwner:()=>({ownerId:ownerKey,ownerGeneration:1}),capturePreparation:()=>({binding:hostBinding,assertCurrent:check}),
   runCollection:async(record,control,operation)=>{check();control.assertCurrent();assert.equal(record.binding.workId,'fixture-work');return operation();},
   registerCompletion:async()=>{throw Error('unexpected delivery');},verifyRegistration:()=>false,notify:()=>{},
@@ -1292,7 +1304,7 @@ async function originalArkCreateFixture(t,{transportThrows=false,deny=false}={})
    fps_assumption:24,generate_audio:true,return_last_frame:false,output_format:'mp4',watermark:false}},{readHuman:()=>human});
  const locator={workId:'fixture-work',version:'V7',durableJobId:prepared.durable_job_id,expectedRevision:prepared.durable_revision};
  const submit=()=>{if(deny)revoked=true;return executor.durable.submitOriginal(locator,{assertCurrent:check,readTaskIntent:()=>intent});};
- return {executor,submit,calls,locator,ownerKey,denied};
+ return {executor,submit,calls,locator,ownerKey,denied,changePlan:()=>{currentPlan={...currentPlan,revision:2};}};
 }
 
 test('R68 actual Create: durable admitted POST and throwing POST are counted without changing outcome',async t=>{
@@ -1326,6 +1338,11 @@ test('R68 actual Create: durable observer writer failure cannot alter accepted o
  });
 });
 
+
+test('R68 actual Create: changed current plan refuses the original POST before dispatch',async t=>{
+ const f=await originalArkCreateFixture(t);f.changePlan();
+ await assert.rejects(f.submit(),{code:'WORK_PLAN_CHANGED'});assert.equal(f.calls.length,0);
+});
 
 // Original sealed v5 job files are immutable offline inputs. Only temporary docs
 // paths and their dependent hashes are derived; old claims are never replayed.

@@ -212,8 +212,9 @@ test('released capacity still rejects fresh conflicting children and preserves o
   if(mode==='registered-symbol')child.parent=parent.token=Symbol.for('not-a-registry-execution');
   if(mode==='source')await writeFile(join(f.run,'final.mp4'),'replaced original bytes');
   await f.automatic.observe(child,f.result());
+  const distinct=f.result();distinct.value.manifest_sha256='f'.repeat(64);
   if(mode==='conflict'||mode==='failure')await f.automatic.observe({...child,callId:parent.callId+':host:4'},
-   mode==='failure'?{isError:true,value:{status:'UNKNOWN'}}:f.result());
+   mode==='failure'?{isError:true,value:{status:'UNKNOWN'}}:distinct);
   if(mode==='cancel')controller.abort();
   await Promise.resolve().then(()=>f.automatic.observe(parent,f.parentResult)).catch(()=>{});
   assert.ok(f.cards().every(card=>card.data.record.status==='PRODUCTION_FAILED'));

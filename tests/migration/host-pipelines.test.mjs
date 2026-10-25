@@ -112,6 +112,18 @@ async function nativeResumeFixture(t,{mode='native',fullHost=false,recover=false
  const handle=fullHost?sessionHandle(SESSION):SID;
  const text=generation?'生成大陈的5秒视频，先不发布':'剪辑此素材，先不发布';
  const f=setupHost(t,text),ctx=new Context(),controls=new Set(),tokens=[],lifetime=new AbortController();
+ // Match the real render receipt's request-bound session identity before the
+ // native tool registry validates the returned JSON value.
+ const executeStep=f.h.ctx.tools.execute;
+ f.h.ctx.tools.execute=async input=>{
+  const result=await executeStep(input);
+  if(input.name==='video_settings_render'&&result.value?.schema_version==='baishang-video-settings-render.v1'){
+   assert.equal(typeof input.arguments.request.task.sessionId,'string');
+   result.value={...result.value,session_id:input.arguments.request.task.sessionId};
+   result.content=[{type:'text',text:JSON.stringify(result.value)}];
+  }
+  return result;
+ };
  await mountAgentLoopTestDependencies(ctx,{tools:{mode}});
  const {GoalService}=await import('../../core/packages/goal/goal/lib/index.js');
  await ctx.plugin(GoalService,{});
@@ -248,6 +260,7 @@ test('T6 F01 original native generation resume persists the same work postproces
  const after=f.h.readRecord(),p=after.pipelines[ids[0]];
  assert.deepEqual(Object.keys(after.pipelines),ids);assert.deepEqual(Object.keys(after.taskRuns),[runId]);
  assert.equal(p.status,'DONE');assert.equal(p.data.postprocess.state,'POSTPROCESSED');assert.equal(p.data.version,2);
+ assert.deepEqual(p.data.adoptedOutput.task,{sessionId:SESSION,taskId:p.data.taskId});
  assert.deepEqual(p.data.postprocess.sourceOutput,{version:'V1',workId:'work-gen',manifestPath:null});
  assert.equal(p.data.workId,'work-gen');assert.ok(p.data.manifestPath.endsWith('v2-manifest.json'));
  for(const k of ['taskId','durableJobId','jobPath','approvalPath'])assert.deepEqual(p.data[k],locator[k],k);

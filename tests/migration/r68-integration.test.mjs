@@ -146,8 +146,10 @@ test('R68 readiness retains the settings revision guard across asynchronous insp
   const start=src.indexOf('    async mediaReadiness('),end=src.indexOf('    async fontCatalog(',start);
   const controller=new AbortController(),ctx={attachments:{root:'/storage'}};
   let current=true,checks=0;
-  const binding=vm.runInNewContext('({'+src.slice(start,end)+'})',{
-    AbortSignal,controller,ctx,closed:false,asrRuntime:{},runtime:{},absolute:isAbsolute,
+  const {symbols}=require('@deepseek-ai/cordis');
+  const identity=src.match(/^const serviceIdentity = .*;$/m);assert.ok(identity);
+  const binding=vm.runInNewContext(identity[0]+';({'+src.slice(start,end)+'})',{
+    symbols,AbortSignal,controller,ctx,closed:false,asrRuntime:{},runtime:{},absolute:isAbsolute,
     fail:code=>{throw Object.assign(Error(code),{code});},
     readMediaReadiness:async options=>{await options.assertCurrent();current=false;await options.assertCurrent();return{ready:true};},
   });

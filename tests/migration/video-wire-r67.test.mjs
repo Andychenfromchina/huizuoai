@@ -32,16 +32,30 @@ test('word-boundary diagnostics retain numeric facts through both wire faces',()
 test('work plan read/save and postprocess retry requests and results survive the native boundary',()=>{
  const requests=[{action:'readPlan',ownerEpoch:'epoch',workId:'work'},
   {action:'savePlan',ownerEpoch:'epoch',workId:'work',expectedRevision:0,plan:{title:'计划'}},
-  {action:'retryPostprocess',ownerEpoch:'epoch',workId:'work',version:1,durableJobId:'original',expectedAttempt:1}];
+  {action:'retryPostprocess',ownerEpoch:'epoch',workId:'work',version:1,durableJobId:'original',sessionId:'session',taskId:'task',operationId:'operation',expectedObservation:'c'.repeat(64)}];
  for(const face of faces){
   const method=face.find(x=>x.method==='works'),input=method.parameters[0].codec.create(),output=method.result.create();
   for(const request of requests){
    assert.deepEqual(input.parse(request),request);
-   const response={ok:true,ownerKey:'a'.repeat(64),ownerEpoch:'epoch',action:request.action,result:{state:'recorded'}};
+   const response={ok:true,ownerKey:'a'.repeat(64),ownerEpoch:'epoch',action:request.action,
+    ...(request.action==='retryPostprocess'?{
+     source:{status:'available',reason:null},
+     recovery:{postprocess:{workId:'work',version:1,durableJobId:'original'},
+      task:{sessionId:'session',taskId:'task'},operationId:'operation',sourceSha256:'b'.repeat(64),attemptId:'attempt-original',
+      canRecover:false,reason:'ORIGINAL_PROCESS_NOT_SETTLED',state:'UNKNOWN',delivered:false,workId:null,resultVersion:null,
+      observation:'c'.repeat(64),history:[{attemptId:'attempt-original',status:'FAILED',code:'ASR_FAILED'}],previousRecovery:null},
+    }:{result:{state:'recorded'}})};
    assert.deepEqual(output.parse(response),response);
   }
   assert.equal(input.safeParse({...requests[1],expectedRevision:-1}).success,false);
   assert.equal(input.safeParse({...requests[2],expectedAttempt:1.5}).success,false);
+  const old={action:'retryPostprocess',ownerEpoch:'epoch',workId:'work',version:1,durableJobId:'original',expectedAttempt:1};
+  assert.equal(input.safeParse(old).success,false);
+  for(const field of ['sessionId','taskId','operationId','expectedObservation']){
+   const missing={...requests[2]};delete missing[field];assert.equal(input.safeParse(missing).success,false);
+   for(const value of ['',null,1])assert.equal(input.safeParse({...requests[2],[field]:value}).success,false);
+  }
+  for(const value of ['bad','g'.repeat(64),'c'.repeat(63)])assert.equal(input.safeParse({...requests[2],expectedObservation:value}).success,false);
  }
 });
 
