@@ -226,9 +226,13 @@ export function collectionDelay(attempt, retryAfterMs = 0, random = Math.random)
 }
 
 // A plain fetch exception (including a DNS-looking message) is never proof of zero sent bytes.
-// The verifier is supplied by the trusted Host transport, not from tool JSON.
+// The verifier is supplied by the trusted Host transport or this executor's
+// invocation closure, never from tool JSON. Invocation proof is not a claim
+// about transport bytes; it proves the transport was never called at all.
 export function classifyCreateOutcome(result, verifyNotSent = () => false) {
-  if (!result?.httpStatus && !result?.taskId && result?.transportEvidence && synchronousValue(verifyNotSent, result.transportEvidence) === true) {
+  if (!result?.httpStatus && !result?.taskId &&
+      (result?.invocationEvidence && synchronousValue(verifyNotSent,result.invocationEvidence)===true ||
+       result?.transportEvidence && synchronousValue(verifyNotSent,result.transportEvidence)===true)) {
     return { kind: 'NOT_SENT', code: 'CREATE_NOT_SENT_PROVEN', taskId: null };
   }
   const status = result?.httpStatus;

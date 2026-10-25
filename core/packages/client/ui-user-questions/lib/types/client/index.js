@@ -1,23 +1,55 @@
-import { PendingQuestion } from "./contract/slots.js";
+import { membershipRecoveryOf, PendingQuestion } from "./contract/slots.js";
 import { createQuestionDraftStore } from "./draft-store.js";
 import { QuestionComposer } from "./QuestionComposer.js";
 import { en, zh } from "./locales.js";
 /** Dictionary namespace owned by this plugin. */
 const NS = 'question';
 /** Required services: Agent scopes, Remote Events, Session UI, Slot registry, and copy. */
-export const inject = ['sessions', 'remote', 'uiSession', 'slots', 'locale'];
+export const inject = ['sessions', 'remote', 'uiSession', 'slots', 'locale', 'uiWorkspace'];
 /** Present one request until the user answers, cancels, or its lifetime ends. */
 async function answerQuestion(ctx, owner, request, next, registerPendingInteraction) {
     const sessionId = ctx.sessions.scopeOf(owner);
-    if (sessionId === undefined)
+    const recovery = request.questions.some(question => question.id.startsWith('membership-recover-'));
+    if (sessionId === undefined) {
+        if (recovery)
+            throw Object.assign(new Error('membership recovery session unavailable'), { code: 'ASK_ABORTED' });
         return next();
-    const pending = new PendingQuestion(sessionId, request.questions, request.signal);
+    }
+    let current = () => true;
+    const pending = new PendingQuestion(sessionId, request.questions, request.signal, () => current());
+    const disposers = [];
     const completed = Promise.withResolvers();
-    const remove = registerPendingInteraction(pending, async () => {
-        pending.delegate();
-        await completed.promise;
-    });
+    let remove = () => { };
     try {
+        if (recovery) {
+            const access = ctx.uiWorkspace.directoryAccess.getSnapshot();
+            const binding = ctx.sessions.binding(sessionId);
+            const retained = ctx.sessions.retainInfo(sessionId);
+            current = () => {
+                const next = ctx.uiWorkspace.directoryAccess.getSnapshot();
+                return access.allowed && access.ownerKey !== null && next.allowed
+                    && access.ownerKey === next.ownerKey && access.generation === next.generation
+                    && binding !== undefined && binding === ctx.sessions.binding(sessionId)
+                    && (retained.getSnapshot().retainedBy.mainView ?? 0) > 0;
+            };
+            const invalidate = () => {
+                try {
+                    if (!current())
+                        pending.abort(Object.assign(new Error('membership recovery question expired'), { code: 'ASK_ABORTED' }));
+                }
+                catch (error) {
+                    pending.abort(error);
+                }
+            };
+            disposers.push(ctx.uiWorkspace.directoryAccess.subscribe(invalidate), ctx.sessions.list.subscribe(invalidate), retained.subscribe(invalidate));
+            if (membershipRecoveryOf(request.questions) === undefined || request.signal === undefined || !current()) {
+                pending.abort(Object.assign(new Error('membership recovery question unavailable'), { code: 'ASK_ABORTED' }));
+            }
+        }
+        remove = registerPendingInteraction(pending, async () => {
+            pending.delegate();
+            await completed.promise;
+        });
         try {
             return await pending.result;
         }
@@ -28,6 +60,8 @@ async function answerQuestion(ctx, owner, request, next, registerPendingInteract
         }
     }
     finally {
+        for (const dispose of disposers)
+            dispose();
         remove();
         completed.resolve();
     }

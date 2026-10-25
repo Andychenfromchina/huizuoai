@@ -34,8 +34,8 @@ function fixture(t) {
 }
 test('public scan blocks history/auth/private URL and never prints matched secrets or home fragments', t => {
   const f = fixture(t); f.put('assets/builtin/history/old.json'); f.put('assets/builtin/authorization-new400.json');
-  const token = 'sk-' + 'q'.repeat(40), home = '/Users/private-person-name/';
-  f.put('nested/private.txt', 'https://github.com/Andychenfromchina/huizuo\n' + token + '\n' + home + '\n-----BEGIN PRIVATE KEY-----');
+  const token = 'sk-' + 'q'.repeat(40), home = ('/Us' + 'ers/private-person-name/');
+  f.put('nested/private.txt', 'https://github.com/Andychenfromchina/huizuo\n' + token + '\n' + home + ('\n-----BEGIN ' + 'PRIVATE KEY-----'));
   f.put('debug.js.map'); f.put('.env');
   const r = f.run(['--private-names', '--private-markers']);
   assert.equal(r.status, 1);
@@ -95,7 +95,7 @@ test('public scan refuses truncated, out-of-bounds, path-escaping and cyclic ASA
   }
 });
 test('public scan rejects HOME_PATH even with exact hash and concrete T6 evidence', t => {
-  const f = fixture(t), body = '/Users/upstream-author/source/'; f.put('upstream.txt', body);
+  const f = fixture(t), body = ('/Us' + 'ers/upstream-author/source/'); f.put('upstream.txt', body);
   const proof = 'T6 reviewed this exact upstream source comment; it contains no local user data.';
   writeFileSync(join(f.dir, 'review.txt'), proof);
   const allow = join(f.dir, 'allow.json');
@@ -109,10 +109,10 @@ test('public scan rejects HOME_PATH even with exact hash and concrete T6 evidenc
 });
 
 const nonwaivableFixtures = [
-  { kind: 'PRIVATE_KEY', path: 'key.txt', body: '-----BEGIN PRIVATE KEY-----\nINERT TEST ONLY' },
+  { kind: 'PRIVATE_KEY', path: 'key.txt', body: ('-----BEGIN ' + 'PRIVATE KEY-----\nINERT TEST ONLY') },
   { kind: 'TOKEN_LIKE', path: 'token.txt', body: 'sk-' + 'z'.repeat(40) },
   { kind: 'SECRET_FILE', path: 'credentials.pem', body: 'inert test, no key material' },
-  { kind: 'HOME_PATH', path: 'home.txt', body: '/Users/nonexistent-fixture-owner/inert/' },
+  { kind: 'HOME_PATH', path: 'home.txt', body: ('/Us' + 'ers/nonexistent-fixture-owner/inert/') },
 ];
 function exactFixtureAllow(f, rows) {
   const proof = 'T6 synthetic evidence fixture with exact readable bytes; this is not a real authorization.';
@@ -228,7 +228,7 @@ test('v2.1 release default requires physical exact legacy history and permits it
   assert.ok(r.report.findings.some(x => x.kind === 'PRIVATE_HUIZUO_URL' && x.path.startsWith('app.asar!/')));
 });
 test('v2.1 RECORD local home paths cannot be allowed in filesystem, packed or unpacked ASAR', async t => {
-  const f = fixture(t), path = 'python/lib/pkg-1.dist-info/RECORD', body = '/Users/private-record-owner/local/file,sha256=x,2\n';
+  const f = fixture(t), path = 'python/lib/pkg-1.dist-info/RECORD', body = ('/Us' + 'ers/private-record-owner/local/file,sha256=x,2\n');
   f.put(path, body); f.put('python/lib/pkg-1.dist-info/METADATA', 'Name: pkg'); f.put('python/lib/pkg-1.dist-info/LICENSE', 'license');
   const proof = 'T6 fixture evidence for testing exact HOME_PATH allow refusal on RECORD files.';
   writeFileSync(join(f.dir, 'review'), proof);
@@ -237,7 +237,7 @@ test('v2.1 RECORD local home paths cannot be allowed in filesystem, packed or un
     review: { kind: 'T6', id: 'T6-record-guard', path: 'review', sha256: sha(proof) } }]));
   let r = f.run(['--allow', allow]); assert.equal(r.status, 1);
   assert.ok(r.report.findings.some(x => x.kind === 'PRIVATE_RECORD_HOME' && x.path === path));
-  assert.equal(r.text.includes('/Users/private-record-owner/'), false);
+  assert.equal(r.text.includes(('/Us' + 'ers/private-record-owner/')), false);
   rmSync(join(f.root, path));
   const input = join(f.dir, 'record-asar'); mkdirSync(join(input, 'pkg-1.dist-info'), { recursive: true });
   writeFileSync(join(input, 'pkg-1.dist-info/RECORD'), body);

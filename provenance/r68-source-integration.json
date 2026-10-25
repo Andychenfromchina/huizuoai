@@ -2151,36 +2151,60 @@
         }
       },
       "current": {
-        "bytes": 29436,
-        "sha256": "1061a9143497aa4973f2f3751423463241243cfd4e708495f9a3d0a77b35a44f",
-        "reason": "R68 R384 final reviewed source adoption; source only and unbuilt, generated outputs NOT_SYNCED. Historical build evidence does not verify this revision.",
+        "bytes": 29520,
+        "sha256": "948023099bd97db48f22265dfee1f79878a01519fb67f152bb1fc62ed9891170",
+        "reason": "CI4 exactOptionalPropertyTypes repair: omit absent signal/admission properties; original capability and cancellation behavior preserved. Source only, generated outputs NOT_SYNCED; no current full build or CI acceptance.",
         "origin": {
           "kind": "t5-r68-source-integration",
           "record": "provenance/r68-source-integration.json",
           "originalSourceSha256": "258cf53c50cfec9995fca90f98300c8f23860e3ade7774bd39bbf1c3aabc65d7"
         },
         "previousRevision": {
-          "bytes": 25284,
-          "sha256": "258cf53c50cfec9995fca90f98300c8f23860e3ade7774bd39bbf1c3aabc65d7",
+          "bytes": 29436,
+          "sha256": "1061a9143497aa4973f2f3751423463241243cfd4e708495f9a3d0a77b35a44f",
+          "reason": "R68 R384 final reviewed source adoption; source only and unbuilt, generated outputs NOT_SYNCED. Historical build evidence does not verify this revision.",
           "origin": {
-            "kind": "upstream-git",
-            "repository": "deepseek-ai/deepseek-harness",
-            "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
-            "path": "packages/session-query/session-log-export/src/archive.ts"
+            "kind": "t5-r68-source-integration",
+            "record": "provenance/r68-source-integration.json",
+            "originalSourceSha256": "258cf53c50cfec9995fca90f98300c8f23860e3ade7774bd39bbf1c3aabc65d7"
+          },
+          "previousRevision": {
+            "bytes": 25284,
+            "sha256": "258cf53c50cfec9995fca90f98300c8f23860e3ade7774bd39bbf1c3aabc65d7",
+            "origin": {
+              "kind": "upstream-git",
+              "repository": "deepseek-ai/deepseek-harness",
+              "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
+              "path": "packages/session-query/session-log-export/src/archive.ts"
+            }
+          },
+          "evidence": {
+            "rootIntake": {
+              "kind": "external-evidence",
+              "artifact": "root-intake/readiness-log-admission-repair-intake-r1/INTAKE.json",
+              "bytes": 255660,
+              "sha256": "e5f6e2827929a8e7c023968da00ee7fa5cc4a30fafa5e2420680eab947b48524"
+            },
+            "rootReview": {
+              "kind": "external-evidence",
+              "artifact": "root-intake/readiness-log-admission-review-intake-r1/INTAKE.json",
+              "bytes": 183057,
+              "sha256": "98728e8ffd96ed1286d29043049faa76d65a03819cb259dfb3731566b3eb0cd2"
+            }
           }
         },
         "evidence": {
-          "rootIntake": {
+          "rootScope": {
             "kind": "external-evidence",
-            "artifact": "root-intake/readiness-log-admission-repair-intake-r1/INTAKE.json",
-            "bytes": 255660,
-            "sha256": "e5f6e2827929a8e7c023968da00ee7fa5cc4a30fafa5e2420680eab947b48524"
+            "artifact": "root-scope/ci4-optional-properties-fixtures-scope-r1/SOURCE-BASE.json",
+            "bytes": 75460,
+            "sha256": "65b1b7394a6cc26cca4a7941039cb756cb48bc7d6476252db94b84ae4579362a"
           },
-          "rootReview": {
+          "failedCI": {
             "kind": "external-evidence",
-            "artifact": "root-intake/readiness-log-admission-review-intake-r1/INTAKE.json",
-            "bytes": 183057,
-            "sha256": "98728e8ffd96ed1286d29043049faa76d65a03819cb259dfb3731566b3eb0cd2"
+            "artifact": "root-ci/real-feedback-final-reviewed-source-git-ci-20261025-r1/STAGE1-JOB-121191592173.log",
+            "bytes": 41641,
+            "sha256": "bf58ee7ce5a839478fcf6281c542ff6c2bcbb37233fca7f3c73c9f644db34285"
           }
         }
       }
@@ -2333,6 +2357,49 @@
             "artifact": "root-intake/g3-search-brand-plan-slot-review-intake-r1/INTAKE.json",
             "bytes": 435350,
             "sha256": "7a49be68fe7ec9cda5008b972731b67abac3ecfa216beda7c3da083110b581ad"
+          }
+        }
+      }
+    },
+    {
+      "path": "core/packages/client/ui-user-questions/tsconfig.json",
+      "previous": {
+        "path": "core/packages/client/ui-user-questions/tsconfig.json",
+        "bytes": 926,
+        "sha256": "01101217266291489a3f0e44544555f1a5089437bfe977c2d86d57c7c5caf0d5",
+        "origin": {
+          "kind": "upstream-git",
+          "repository": "deepseek-ai/deepseek-harness",
+          "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
+          "path": "packages/client/ui-user-questions/tsconfig.json"
+        }
+      },
+      "current": {
+        "bytes": 971,
+        "sha256": "914e167711c786b8d4f8a90844b50d7a8d4f733aacd30512a2dabf8d1e98084a",
+        "reason": "R68 exact client project-reference repair: declare the existing ui-workspace dependency so TypeScript uses its project outputs rather than emitting workspace/sidebar source files under ui-user-questions. Source only; current full build and generated synchronization are not verified.",
+        "origin": {
+          "kind": "t5-r68-source-integration",
+          "record": "provenance/r68-source-integration.json",
+          "originalSourceSha256": "01101217266291489a3f0e44544555f1a5089437bfe977c2d86d57c7c5caf0d5"
+        },
+        "previousRevision": {
+          "path": "core/packages/client/ui-user-questions/tsconfig.json",
+          "bytes": 926,
+          "sha256": "01101217266291489a3f0e44544555f1a5089437bfe977c2d86d57c7c5caf0d5",
+          "origin": {
+            "kind": "upstream-git",
+            "repository": "deepseek-ai/deepseek-harness",
+            "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
+            "path": "packages/client/ui-user-questions/tsconfig.json"
+          }
+        },
+        "evidence": {
+          "rootScope": {
+            "kind": "external-evidence",
+            "artifact": "root-scope/client-tsc-precise-repair-generated-sync-scope-r1/SOURCE-BASE.json",
+            "bytes": 127290,
+            "sha256": "dcd0e316883582734702e93e44a5417bedb22a5218c4819f9cf1fec7f61f336c"
           }
         }
       }

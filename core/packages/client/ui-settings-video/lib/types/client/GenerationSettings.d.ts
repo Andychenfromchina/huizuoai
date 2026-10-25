@@ -174,6 +174,11 @@ export declare function GenerationConcurrencyPreferences({ view, ownerEpoch, rea
     enabled?: boolean | undefined;
     t: Props['t'];
 }): import("react").JSX.Element;
+/** Global settings expose preferences; each video's plan remains on its own card. */
+export type GenerationPlanLocationInjected = Pick<GenerationInjected, 'activate' | 'deactivate' | 'readGenerationReadiness' | 'readGenerationConcurrency' | 'saveGenerationConcurrency'> & {
+    hooks: Pick<GenerationInjected['hooks'], 'videoSettings'>;
+};
+export declare function GenerationPlanLocation(props: PropsRuntime<'settings.characters.plan'> & PropsLocale<'settings.video'> & InjectFace<GenerationPlanLocationInjected>): import("react").JSX.Element;
 /** Explicit plan inspection produces an illustration, never a generation submission. */
 export declare function GenerationSettings(props: Props): import("react").JSX.Element;
 export {};

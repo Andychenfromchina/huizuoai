@@ -42,10 +42,18 @@ test('driver includes desktop compilation before resource assembly (command disp
     'pnpm --dir core run build',
     'pnpm --dir core --filter @horizon/harness-membership --fail-if-no-match run build',
     'pnpm --dir core --filter @baishang-ai/dsh-horizon-membership-rc2 --fail-if-no-match run build',
+    'node tools/build-bridge.mjs',
     'pnpm --dir core run build:desktop',
     'node tools/normalize-generated-paths.mjs --build-record',
     'node tools/assemble-resources.mjs',
   ]);
+});
+
+test('failed bridge compilation prevents desktop, normalization and assembly (command dispatch only)', t => {
+  const { result, calls } = run(t, 0, 'tools/build-bridge.mjs');
+  assert.equal(result.status, 7);
+  assert.equal(calls.at(-1), 'node tools/build-bridge.mjs');
+  assert.ok(!calls.some(call => call.includes('build:desktop') || call.includes('normalize-generated-paths') || call.includes('assemble-resources')));
 });
 
 for (const memberPackage of ['@horizon/harness-membership', '@baishang-ai/dsh-horizon-membership-rc2']) {

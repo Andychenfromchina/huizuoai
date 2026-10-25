@@ -638,6 +638,10 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
   const READINESS_TIMEOUT_MS = 10_000, ROLE_ITEMS = new Set(['role_persona', 'role_avatar_voice']);
   const READINESS_PAGES = { 'video-settings': '视频剪辑', characters: '短剧角色', 'video-card': '视频卡片', models: '模型与凭据', account: '账户与登录' };
   async function readinessGate(exec, sid, rec, p, { pipeline, snapshot = null, roles = [], materials = null, materialsDirectory = null }) {
+    if (materialsDirectory !== null) {
+      try { materialsDirectory = materialsFolder(materialsDirectory, snapshot); }
+      catch (error) { return p ? attention(sid,rec,p,error) : fail(error.code,error.message,'sourceFolder'); }
+    }
     const blocked = [];
     let status = 'UNAVAILABLE', source = 'host';
     const service = ctx.get?.('baishangReadiness');
@@ -822,13 +826,22 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     const seconds = Number(String(r.value?.stdout ?? '').trim().split(/\s+/)[0]);
     return r.ok && r.value?.exit_code === 0 && Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds * 1000) / 1000 : null;
   }
-  async function resolveFolderSource(exec, sid, rec, p) {
-    // The snapshot's folder; only a task without a snapshot (LEGACY) reads the live setting.
-    const snapshot = snapshotOf(rec, p);
-    const folder = p.data.args.sourceFolder, root = snapshot ? snapshot.materials.root : ctx.get?.('baishangLocalMaterials')?.get?.(LOCAL_MATERIALS_NAMESPACE)?.root ?? null;
-    if (!root) return { ok: false, result: attention(sid, rec, p, { code: 'LOCAL_MATERIALS_ROOT_UNAVAILABLE', message: '本地素材目录未配置或暂不可用；请在视频剪辑的本地素材设置中配置，或直接给出素材路径。' }, { retryable: true }) };
+  // Pure resolution shared by readiness and enumeration. A bound task never falls back to a live root.
+  function materialsFolder(folder, snapshot) {
+    const reject=(code,message)=>{throw Object.assign(new Error(message),{code});};
+    if(typeof folder!=='string'||!folder.trim()||folder!==folder.trim()||folder.split(/[\\/]/u).includes('..'))
+      reject('INVALID_REQUEST','sourceFolder 须是本地素材目录内的明确文件夹。');
+    const root = snapshot ? snapshot.materials.root : ctx.get?.('baishangLocalMaterials')?.get?.(LOCAL_MATERIALS_NAMESPACE)?.root ?? null;
+    if (typeof root!=='string'||!isAbsolute(root)) reject('LOCAL_MATERIALS_ROOT_UNAVAILABLE','本地素材目录未配置或暂不可用；请在视频剪辑的本地素材设置中配置，或直接给出素材路径。');
     const base = resolve(root), dir = isAbsolute(folder) ? resolve(folder) : resolve(base, folder);
-    if (dir !== base && !dir.startsWith(base.replace(/\/$/, '') + '/')) return { ok: false, result: fail('SOURCE_FOLDER_OUTSIDE_MATERIALS', '文件夹须在本地素材目录内。', 'sourceFolder') };
+    if (dir !== base && !dir.startsWith(base.replace(/\/$/, '') + '/')) reject('SOURCE_FOLDER_OUTSIDE_MATERIALS','文件夹须在本地素材目录内。');
+    return dir;
+  }
+  async function resolveFolderSource(exec, sid, rec, p) {
+    const folder = p.data.args.sourceFolder;
+    let dir;
+    try { dir=materialsFolder(folder,snapshotOf(rec,p)); }
+    catch(error) { return {ok:false,result:attention(sid,rec,p,error)}; }
     const listed = await step(exec, sid, rec, p, 'source-folder', 'glob', { pattern: '*', path: dir });
     if (!listed.ok) return { ok: false, result: attention(sid, rec, p, listed, { retryable: true }) };
     // glob answers {root, paths}: absolute paths, or paths relative to the session workspace when the folder is inside
@@ -1303,6 +1316,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       const original=originalCalls.get(sid);exec.signal?.throwIfAborted();currentOwner()?.assertCurrent();
       if(original)original.adoptOutput(rec,p,receipt);
       else{p.data.sourceOutput??={version:p.data.version??null,workId:p.data.workId??null,manifestPath:p.data.manifestPath??null};adoptRender(p,receipt);}
+      p.data.adoptedOutput.settledFailures=[...new Set(recovery.failures.map(f=>f.operationId))];
       request.state='SETTLED';recovery.stopped=false;finish(sid,rec,p,'DONE');
       return p.data.args?.platforms?.length?publishFlow({platforms:p.data.args.platforms,manifestPath:p.data.manifestPath},exec,{via:'produce_video',production:p,fresh:true}):
         reply(p,'已沿原任务恢复出片，原失败记录保留。',{version:p.data.version,video:p.data.video,manifestPath:p.data.manifestPath});
@@ -2113,6 +2127,9 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     const arts = Array.isArray(v?.artifacts) ? v.artifacts : [];
     const absolute = path => path ? (isAbsolute(path) ? path : join(v.output_root, path)) : null;
     Object.assign(p.data, { version: v?.version ?? v?.work?.version ?? null, workId: v?.work_id ?? v?.work?.workId ?? null, output_root: v?.output_root ?? null,
+      adoptedOutput:{task:{sessionId:v?.session_id??p.data.task?.sessionId,taskId:v?.task_id??p.data.task?.taskId},
+        workId:v?.work_id??null,version:v?.version??null,operationId:v?.operation_id??null,
+        requestSha256:v?.request_sha256??null,manifestSha256:v?.manifest_sha256??null},
       video: absolute((arts.find(x => x.kind === 'video' && /final/.test(String(x.role ?? ''))) ?? arts.find(x => x.kind === 'video'))?.path), cover: absolute(arts.find(x => x.kind === 'cover')?.path),
       manifestPath: absolute(v?.manifest_path ?? arts.find(x => /publish-manifest/.test(String(x.note ?? x.path ?? '')))?.path),
       checks: (v?.checks ?? []).map(c => `${c.name}:${c.status}`).join(' ') });
@@ -3328,7 +3345,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     validateGenerationStatus(status, expected.jobId ?? status.durableJobId);
     return structuredClone(status);
   }
-  function reply(p, message, data = {}) { return { pipeline: p.id, status: p.status, message, ...(p.data.durableJobId?{jobId:p.data.durableJobId,...(p.data.taskId?{localJobId:p.data.taskId}:{})}:{}), ...data }; }
+  function reply(p, message, data = {}) { return { pipeline: p.id, status: p.status, message, ...(p.data.adoptedOutput?{adoptedOutput:structuredClone(p.data.adoptedOutput)}:{}), ...(p.data.durableJobId?{jobId:p.data.durableJobId,...(p.data.taskId?{localJobId:p.data.taskId}:{})}:{}), ...data }; }
   function fail(code, message, field) { return { status: 'NEEDS_INPUT', error: { code, message, field, expected:message, hint:'只修正指出的输入字段；不重试已提交任务。', retryable: true } }; }
   function attention(sid, rec, p, r, { retryable, note } = {}) {
     const { diagnostics, ...context } = errorContext(r, r.diagnostics);

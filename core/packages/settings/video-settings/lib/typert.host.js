@@ -7482,7 +7482,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema = () => 
 }),
   'proofread': z.object({
   'paging':z.strictObject({offset:z.number().int().min(0),total:z.number().int().min(0),nextOffset:z.number().int().min(0).nullable()}).optional(),
-  'state': z.union([z.literal("available"), z.literal("unavailable")]),
+  'state': z.union([z.literal("unavailable"), z.literal("available")]),
   'master': z.union([z.literal(null), z.object({
   'relativePath': z.string(),
   'kind': z.string(),
@@ -7516,7 +7516,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema = () => 
   'state': z.union([z.literal("unknown"), z.literal("known")]),
   'items': z.array(z.object({
   'preview': z.object({
-  'state': z.union([z.literal("available"), z.literal("unavailable"), z.literal("partial")]),
+  'state': z.union([z.literal("unavailable"), z.literal("available"), z.literal("partial")]),
   'workId': z.string(),
   'version': z.union([z.literal(null), z.number()]),
   'platform': z.union([z.literal(null), z.string()]),
@@ -7567,7 +7567,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema = () => 
   'reason': z.union([z.literal(null), z.string()]),
 }),
   'delivery': z.object({
-  'state': z.union([z.literal("available"), z.literal("unavailable"), z.literal("partial")]),
+  'state': z.union([z.literal("unavailable"), z.literal("available"), z.literal("partial")]),
   'artifacts': z.array(z.object({
   'relativePath': z.string(),
   'kind': z.string(),
@@ -7578,7 +7578,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema = () => 
   'reason': z.union([z.literal(null), z.string()]),
 }),
   'diagnostics': z.object({
-  'state': z.union([z.literal("recorded"), z.literal("unavailable")]),
+  'state': z.union([z.literal("unavailable"), z.literal("recorded")]),
   'items': z.array(z.object({
   'eventId': z.union([z.literal(null), z.string()]),
   'at': z.union([z.literal(null), z.string()]),
@@ -7867,6 +7867,10 @@ export const TYPERT = {
             "declaration": "export type AdditionalSubtitleRatio = Exclude<SubtitleRatio, '9:16'>;"
           },
           {
+            "name": "AfterScheduleRecord",
+            "declaration": "export interface AfterScheduleRecord {\n    readonly id: ScheduleId;\n    readonly kind: 'after';\n    readonly title: string;\n    readonly prompt: string;\n    readonly afterSeconds: number;\n    readonly scheduledAt: string;\n}"
+          },
+          {
             "name": "Agent",
             "declaration": "export interface Agent {\n    readonly id: SessionId;\n    readonly options: AgentOptions;\n    readonly session: Session;\n    readonly inbox: Inbox;\n    readonly status: AgentStatus;\n    readonly ctx: Context;\n    cancel(cause: AgentCancelCause, options?: CancelOptions): void;\n    whenIdle(): Promise<void>;\n    runMaintenance<T>(task: (signal: AbortSignal) => Promise<T>): Promise<T>;\n    send(message: UserMessage, target: InboxTarget, wakeup: boolean): void;\n    followup(message: UserMessage): void;\n    steer(message: UserMessage): void;\n    inject(message: UserMessage): void;\n}"
           },
@@ -7875,8 +7879,12 @@ export const TYPERT = {
             "declaration": "export type AgentCancelCause = { readonly kind: 'user'; } | { readonly kind: 'parent'; } | { readonly kind: 'hook'; readonly reason: string; } | { readonly kind: 'disposed'; };"
           },
           {
+            "name": "AgentMessageSource",
+            "declaration": "export interface AgentMessageSource {\n    readonly kind: 'agent-message';\n    readonly form: 'relay';\n    readonly senderSessionId: SessionId;\n}"
+          },
+          {
             "name": "AgentOptions",
-            "declaration": "export interface AgentOptions {\n    provider?: string;\n    model?: string;\n    reasoningEffort?: ReasoningEffortId;\n    maxTokens?: number;\n}"
+            "declaration": "export interface AgentOptions {\n    provider?: string;\n    model?: string;\n    reasoningEffort?: ReasoningEffortId;\n    maxTokens?: number;\n    subagentDepth?: number;\n}"
           },
           {
             "name": "AgentStatus",
@@ -7935,6 +7943,10 @@ export const TYPERT = {
             "declaration": "export type AssistantStreamRecord = { readonly type: 'text-chunks'; readonly time0: number; readonly index: number; readonly dt: readonly number[]; readonly texts: readonly string[]; } | { readonly type: 'reasoning-chunks'; readonly time0: number; readonly index: number; readonly dt: readonly number[]; readonly texts: readonly string[]; } | { readonly type: 'tool-call-chunks'; readonly time0: number; readonly index: number; readonly dt: readonly number[]; readonly id: ToolCallId; readonly name?: string; readonly args: readonly string[]; } | { readonly type: 'chunk'; readonly time: number; readonly chunk: StreamChunk; };"
           },
           {
+            "name": "AtScheduleRecord",
+            "declaration": "export interface AtScheduleRecord {\n    readonly id: ScheduleId;\n    readonly kind: 'at';\n    readonly title: string;\n    readonly prompt: string;\n    readonly scheduledAt: string;\n}"
+          },
+          {
             "name": "AttachmentId",
             "declaration": "export type AttachmentId = Branded<'AttachmentId'>;"
           },
@@ -7979,6 +7991,26 @@ export const TYPERT = {
             "declaration": "export interface Clip {\n    startSeconds: number;\n    endSeconds: number;\n}"
           },
           {
+            "name": "CommandId",
+            "declaration": "export type CommandId = Branded<'CommandId'>;"
+          },
+          {
+            "name": "CommandSource",
+            "declaration": "export type CommandSource = CommandSourceMap[keyof CommandSourceMap];"
+          },
+          {
+            "name": "CommandSourceMap",
+            "declaration": "export interface CommandSourceMap {\n    user: { kind: 'user'; };\n}"
+          },
+          {
+            "name": "CompactionCheckpointSource",
+            "declaration": "export type CompactionCheckpointSource = typeof COMPACT_CHECKPOINT_MARKER & { readonly compactionId: CompactionId; readonly sourceCommandId?: CommandId; };"
+          },
+          {
+            "name": "CompactionId",
+            "declaration": "export type CompactionId = Branded<'CompactionId'>;"
+          },
+          {
             "name": "Content",
             "declaration": "export interface Content {\n    title?: string;\n    subtitle?: string;\n    subtitleText?: string;\n    subtitleCues?: { text: string; start: number; end: number; layers?: { trackId: string; text: string; layout: { x?: number; y?: number; fontSizePx?: number; color?: string; maxLines?: number; maxCharsPerLine?: number; lineSpacingPx?: number; align?: 'left' | 'center' | 'right'; }; }[]; }[];\n    subtitleFile?: SourceFile;\n    transcriptRefs?: SourceFile[];\n    wav?: SourceFile;\n}"
           },
@@ -8001,6 +8033,10 @@ export const TYPERT = {
           {
             "name": "ContextSnapshotSection",
             "declaration": "export interface ContextSnapshotSection {\n    readonly name: string;\n    readonly text: string;\n}"
+          },
+          {
+            "name": "ContinuableSubagentDescriptorData",
+            "declaration": "export interface ContinuableSubagentDescriptorData extends SubagentDescriptorBase {\n    readonly mode: 'continuable';\n    readonly label: string;\n    readonly agentProvider?: string;\n    readonly agentModel?: string;\n    readonly agentReasoningEffort?: ReasoningEffortId;\n    readonly persona?: string;\n    readonly toolFilter?: ToolRestriction;\n}"
           },
           {
             "name": "CoverBackground",
@@ -8067,8 +8103,24 @@ export const TYPERT = {
             "declaration": "export interface EpochHeader {\n    config: LlmCallConfig;\n    adapterDefaults?: LlmCallConfigAdapterDefaults;\n    tools?: ToolSchema[];\n    system?: never;\n}"
           },
           {
+            "name": "EveryScheduleDispatchChange",
+            "declaration": "export interface EveryScheduleDispatchChange {\n    readonly version: 1;\n    readonly operation: 'dispatch';\n    readonly id: ScheduleId;\n    readonly acceptedAt: string;\n}"
+          },
+          {
+            "name": "EveryScheduleRecord",
+            "declaration": "export interface EveryScheduleRecord {\n    readonly id: ScheduleId;\n    readonly kind: 'every';\n    readonly title: string;\n    readonly prompt: string;\n    readonly everySeconds: number;\n    readonly scheduledAt: string;\n}"
+          },
+          {
             "name": "ExecutionReservation",
             "declaration": "export interface ExecutionReservation {\n    receipt?: RenderReceipt;\n    preparation?: JsonValue;\n    preparationRetryable?: boolean;\n    workId: string;\n    displayId: string;\n    version: number;\n    reservationId: string;\n    operationId: string;\n    replayed: boolean;\n    status: string;\n}"
+          },
+          {
+            "name": "FeedbackCategory",
+            "declaration": "export type FeedbackCategory = 'task-result' | 'instruction-following' | 'product-interaction' | 'service-stability' | 'resource-cost' | 'security-privacy-permission' | 'other';"
+          },
+          {
+            "name": "FeedbackRecord",
+            "declaration": "export interface FeedbackRecord {\n    readonly text?: string;\n    readonly category?: FeedbackCategory;\n}"
           },
           {
             "name": "FileAttachmentRef",
@@ -8151,6 +8203,46 @@ export const TYPERT = {
             "declaration": "export interface GenerationUsageCost {\n    schema_version: 'ark-usage-cost.v1';\n    catalog_revision: number;\n    catalog_sha256: string;\n    model: string;\n    resolution: '480p' | '720p' | '1080p' | '4k';\n    input_video_ms: number;\n    completion_tokens: string;\n    rate_micro_cny_per_million: string;\n    currency: 'CNY';\n    amount_scale: 1000000;\n    amount_units: string;\n    rounding: 'CEILING_MICRO_CNY';\n    basis: 'USAGE_AT_FROZEN_RATE';\n    scope: 'VIDEO_TOKENS_ONLY';\n    provider_bill: 'UNKNOWN';\n}"
           },
           {
+            "name": "GoalBlockReason",
+            "declaration": "export interface GoalBlockReason {\n    readonly code: string;\n    readonly message: string;\n}"
+          },
+          {
+            "name": "GoalChangeMeta",
+            "declaration": "export type GoalChangeMeta = GoalSnapshotChangeMeta | GoalClearChangeMeta;"
+          },
+          {
+            "name": "GoalClearChangeMeta",
+            "declaration": "export interface GoalClearChangeMeta {\n    readonly kind: 'goal/change';\n    readonly version: 1;\n    readonly operation: 'clear';\n    readonly cleared: GoalRef;\n    readonly clearedAt: number;\n}"
+          },
+          {
+            "name": "GoalId",
+            "declaration": "export type GoalId = Branded<'GoalId'>;"
+          },
+          {
+            "name": "GoalMessageSource",
+            "declaration": "export interface GoalMessageSource {\n    readonly kind: 'goal';\n    readonly goalId: GoalId;\n    readonly revision: number;\n    readonly round: number;\n}"
+          },
+          {
+            "name": "GoalOperation",
+            "declaration": "export type GoalOperation = 'create' | 'edit' | 'pause' | 'resume' | 'complete' | 'block' | 'clear';"
+          },
+          {
+            "name": "GoalPhase",
+            "declaration": "export type GoalPhase = 'active' | 'paused' | 'blocked' | 'complete';"
+          },
+          {
+            "name": "GoalRef",
+            "declaration": "export interface GoalRef {\n    readonly id: GoalId;\n    readonly revision: number;\n}"
+          },
+          {
+            "name": "GoalSnapshot",
+            "declaration": "export interface GoalSnapshot extends GoalRef {\n    readonly objective: string;\n    readonly phase: GoalPhase;\n    readonly blockedReason?: GoalBlockReason;\n    readonly maxGoalRounds: number;\n}"
+          },
+          {
+            "name": "GoalSnapshotChangeMeta",
+            "declaration": "export interface GoalSnapshotChangeMeta {\n    readonly kind: 'goal/change';\n    readonly version: 1;\n    readonly operation: Exclude<GoalOperation, 'clear'>;\n    readonly goal: GoalSnapshot;\n    readonly roundsStarted: number;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n}"
+          },
+          {
             "name": "ImageAttachmentRef",
             "declaration": "export interface ImageAttachmentRef {\n    attachmentId: AttachmentId;\n    mediaType: ImageMediaType;\n    bytes: number;\n    width: number;\n    height: number;\n    name?: string;\n    originalDimensions?: { width: number; height: number; };\n}"
           },
@@ -8161,6 +8253,10 @@ export const TYPERT = {
           {
             "name": "ImageMediaType",
             "declaration": "export type ImageMediaType = 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';"
+          },
+          {
+            "name": "ImageOffloadTarget",
+            "declaration": "export interface ImageOffloadTarget {\n    seq: SessionSeq;\n    imageIndexes: number[];\n}"
           },
           {
             "name": "Inbox",
@@ -8177,6 +8273,26 @@ export const TYPERT = {
           {
             "name": "JsonValue",
             "declaration": "export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue; };"
+          },
+          {
+            "name": "KnownCatalogMode",
+            "declaration": "export type KnownCatalogMode = { readonly mode: 'one-shot'; readonly label?: string; } | { readonly mode: 'continuable'; readonly label: string; };"
+          },
+          {
+            "name": "LegacyAfterScheduleRecord",
+            "declaration": "export interface LegacyAfterScheduleRecord extends Omit<AfterScheduleRecord, 'title'> {\n    readonly title?: string;\n}"
+          },
+          {
+            "name": "LegacyAtScheduleRecord",
+            "declaration": "export interface LegacyAtScheduleRecord extends Omit<AtScheduleRecord, 'title'> {\n    readonly title?: string;\n}"
+          },
+          {
+            "name": "LegacyEveryScheduleRecord",
+            "declaration": "export interface LegacyEveryScheduleRecord extends Omit<EveryScheduleRecord, 'title'> {\n    readonly title?: string;\n}"
+          },
+          {
+            "name": "LegacyScheduleRecord",
+            "declaration": "export type LegacyScheduleRecord = LegacyAfterScheduleRecord | LegacyAtScheduleRecord | LegacyEveryScheduleRecord;"
           },
           {
             "name": "LlmCallConfig",
@@ -8231,6 +8347,26 @@ export const TYPERT = {
             "declaration": "export interface MessageBase {\n    readonly id: MessageId;\n    readonly content: readonly ContentBlock[];\n    readonly source: MessageSource;\n}"
           },
           {
+            "name": "MessageFeedbackDelete",
+            "declaration": "export interface MessageFeedbackDelete {\n    readonly sessionId: SessionId;\n    readonly messageId: MessageId;\n}"
+          },
+          {
+            "name": "MessageFeedbackItem",
+            "declaration": "export interface MessageFeedbackItem {\n    readonly messageId: MessageId;\n    readonly rating: MessageFeedbackRating;\n    readonly note?: string;\n    readonly category?: FeedbackCategory;\n    readonly version: MessageFeedbackVersion;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n}"
+          },
+          {
+            "name": "MessageFeedbackPut",
+            "declaration": "export interface MessageFeedbackPut {\n    readonly sessionId: SessionId;\n    readonly item: MessageFeedbackItem;\n}"
+          },
+          {
+            "name": "MessageFeedbackRating",
+            "declaration": "export type MessageFeedbackRating = 'positive' | 'negative';"
+          },
+          {
+            "name": "MessageFeedbackVersion",
+            "declaration": "export type MessageFeedbackVersion = Branded<'MessageFeedbackVersion'>;"
+          },
+          {
             "name": "MessageId",
             "declaration": "export type MessageId = Branded<'MessageId'>;"
           },
@@ -8244,15 +8380,31 @@ export const TYPERT = {
           },
           {
             "name": "MessageSourceMap",
-            "declaration": "export interface MessageSourceMap {\n    user: { kind: 'user'; };\n    model: ModelMessageSource;\n    tool: ToolMessageSource;\n    'system-prompt': SystemPromptMessageSource;\n    'model-selection': { kind: 'model-selection'; } & ContextFormed;\n    'user-approval': { kind: 'user-approval'; } & ContextFormed;\n    'ptc-mode': { kind: 'ptc-mode'; };\n    'tool-registry': { kind: 'tool-registry'; };\n}"
+            "declaration": "export interface MessageSourceMap {\n    user: { kind: 'user'; };\n    model: ModelMessageSource;\n    tool: ToolMessageSource;\n    'system-prompt': SystemPromptMessageSource;\n    'model-selection': { kind: 'model-selection'; } & ContextFormed;\n    'user-approval': { kind: 'user-approval'; } & ContextFormed;\n    'ptc-mode': { kind: 'ptc-mode'; };\n    'tool-registry': { kind: 'tool-registry'; };\n    'user-rpc': { kind: 'user'; rpcId: SessionRequestId; clientTimeZone?: string; };\n    'agent-message': AgentMessageSource;\n    'subagent-settled': SubagentSettledMessageSource;\n    'skill-invocation': SkillInvocationSource;\n    'cordis-host-runner': { kind: 'cordis-host-runner'; };\n    goal: GoalMessageSource;\n    schedule: { kind: 'schedule'; } & ContextFormed;\n    'compact-checkpoint': CompactionCheckpointSource;\n    'session-reference': SessionReferenceSource;\n}"
           },
           {
             "name": "ModelMessageSource",
             "declaration": "export interface ModelMessageSource extends AssistantProviderMetadata {\n    kind: 'model';\n}"
           },
           {
+            "name": "ModelSelection",
+            "declaration": "export interface ModelSelection {\n    readonly provider: string;\n    readonly model: string;\n    readonly reasoningEffort?: string;\n    readonly reasoningEffortSource?: 'user';\n}"
+          },
+          {
             "name": "NamedGenerationPreparation",
             "declaration": "export type NamedGenerationPreparation = Omit<GenerationPreparationRequest, 'settingsDraft'> & { selection: { characterNames?: string[]; durationSeconds?: number; model?: string; resolution?: string; ratio?: string; generateAudio?: boolean; presentation?: GenerationPlan['presentation']; taskType?: GenerationPlan['taskType']; format?: GenerationPlan['format']; watermark?: boolean; returnLastFrame?: boolean; references?: GenerationPlan['references']; }; };"
+          },
+          {
+            "name": "OneShotScheduleDispatchChange",
+            "declaration": "export interface OneShotScheduleDispatchChange {\n    readonly version: 1;\n    readonly operation: 'dispatch';\n    readonly id: ScheduleId;\n}"
+          },
+          {
+            "name": "OneShotSubagentDescriptorData",
+            "declaration": "export interface OneShotSubagentDescriptorData extends SubagentDescriptorBase {\n    readonly mode: 'one-shot';\n    readonly label?: string;\n}"
+          },
+          {
+            "name": "OptionalSessionSeq",
+            "declaration": "export type OptionalSessionSeq = SessionSeq | null;"
           },
           {
             "name": "Orientation",
@@ -8431,6 +8583,26 @@ export const TYPERT = {
             "declaration": "export type SandboxMode = 'read-only' | 'workspace-write' | 'danger-full-access';"
           },
           {
+            "name": "ScheduleChange",
+            "declaration": "export type ScheduleChange = ScheduleCreateChange | ScheduleDeleteChange | ScheduleDispatchChange;"
+          },
+          {
+            "name": "ScheduleCreateChange",
+            "declaration": "export interface ScheduleCreateChange {\n    readonly version: 1;\n    readonly operation: 'create';\n    readonly schedule: LegacyScheduleRecord;\n}"
+          },
+          {
+            "name": "ScheduleDeleteChange",
+            "declaration": "export interface ScheduleDeleteChange {\n    readonly version: 1;\n    readonly operation: 'delete';\n    readonly id: ScheduleId;\n}"
+          },
+          {
+            "name": "ScheduleDispatchChange",
+            "declaration": "export type ScheduleDispatchChange = OneShotScheduleDispatchChange | EveryScheduleDispatchChange;"
+          },
+          {
+            "name": "ScheduleId",
+            "declaration": "export type ScheduleId = Branded<'ScheduleId'>;"
+          },
+          {
             "name": "Scope",
             "declaration": "export type Scope = 'preview' | 'task' | 'defaults';"
           },
@@ -8468,7 +8640,7 @@ export const TYPERT = {
           },
           {
             "name": "SessionEventMap",
-            "declaration": "export interface SessionEventMap {\n    'turn/start': { turn: number; };\n    'turn/end': { turn: number; reason: TurnEndReason; };\n    'step/start': { turn: number; step: number; };\n    'step/end': { turn: number; step: number; };\n    'user/message': UserMessage;\n    'developer/message': { turn: number; step: number; message: DeveloperMessage; headerSeq?: SessionSeq; };\n    'system/message': { turn: number; step: number; message: SystemMessage; };\n    'assistant/message': { turn: number; step: number; message: AssistantMessage; stream: AssistantStreamRecord[]; usage?: TokenUsage; interrupted?: true; requestTrace?: RequestTrace; };\n    'assistant/attempt': { turn: number; step: number; stream: AssistantStreamRecord[]; requestTrace?: RequestTrace; };\n    'tool/call': { turn: number; step: number; callId: ToolCallId; name: string; arguments: string; };\n    'tool/result': { turn: number; step: number; message: ToolResultMessage; error?: { name: string; code: string; reason?: string; }; meta?: JsonValue; };\n    'request/header': { header: EpochHeader; reason: RequestHeaderReason; startsSeries?: true; };\n    'request/context': RequestContext;\n    'request/images': { sessionId: string; turn: number; step: number; attemptId: string; attemptSeq: SessionSeq; canonicalPrefixLength: number; observation: RequestImageObservation; };\n    'request/phases': { sessionId: string; turn: number; step: number; attemptId: string; attemptSeq: SessionSeq; membershipPhases: RequestTraceMembershipPhase[]; };\n    'request/recovery': { sessionId: string; turn: number; step: number; requestId: string; billingAttemptId?: string; membershipPhases: RequestTraceMembershipPhase[]; terminalRetry?: { version: 1; intentId: string; failedEndSeq: number; userMessageId: string; userMessageSeq: number; nextTurn: number; oldAuthorizationStatus: 'authorized' | 'unknown' | 'expired' | 'cancelled'; oldFees: 'UNKNOWN'; }; };\n    'session/end-seed': { inherited?: true; };\n    'agent/inbox/spliced': { target: InboxTarget; start: number; removedCount?: number; inserted: UserMessage[]; outcome?: 'canceled'; };\n    'sandbox/mode': { mode: SandboxMode; source?: 'delegation'; };\n    'approval/asked': { id: ApprovalRequestId; toolName: string; callId?: ToolCallId; reason?: string; };\n    'approval/decided': { id: ApprovalRequestId; outcome: ApprovalOutcome; };\n    'approval/policy': { policy: ApprovalPolicy; source?: 'delegation'; };\n    'tool/ptc-dispatch-start': PtcDispatchStartEventData;\n    'tool/ptc-dispatch': PtcDispatchEventData;\n}"
+            "declaration": "export interface SessionEventMap {\n    'turn/start': { turn: number; };\n    'turn/end': { turn: number; reason: TurnEndReason; };\n    'step/start': { turn: number; step: number; };\n    'step/end': { turn: number; step: number; };\n    'user/message': UserMessage;\n    'developer/message': { turn: number; step: number; message: DeveloperMessage; headerSeq?: SessionSeq; };\n    'system/message': { turn: number; step: number; message: SystemMessage; };\n    'assistant/message': { turn: number; step: number; message: AssistantMessage; stream: AssistantStreamRecord[]; usage?: TokenUsage; interrupted?: true; requestTrace?: RequestTrace; };\n    'assistant/attempt': { turn: number; step: number; stream: AssistantStreamRecord[]; requestTrace?: RequestTrace; };\n    'tool/call': { turn: number; step: number; callId: ToolCallId; name: string; arguments: string; };\n    'tool/result': { turn: number; step: number; message: ToolResultMessage; error?: { name: string; code: string; reason?: string; }; meta?: JsonValue; };\n    'request/header': { header: EpochHeader; reason: RequestHeaderReason; startsSeries?: true; };\n    'request/context': RequestContext;\n    'request/images': { sessionId: string; turn: number; step: number; attemptId: string; attemptSeq: SessionSeq; canonicalPrefixLength: number; observation: RequestImageObservation; };\n    'request/phases': { sessionId: string; turn: number; step: number; attemptId: string; attemptSeq: SessionSeq; membershipPhases: RequestTraceMembershipPhase[]; };\n    'request/recovery': { sessionId: string; turn: number; step: number; requestId: string; billingAttemptId?: string; membershipPhases: RequestTraceMembershipPhase[]; terminalRetry?: { version: 1; intentId: string; failedEndSeq: number; userMessageId: string; userMessageSeq: number; nextTurn: number; oldAuthorizationStatus: 'authorized' | 'unknown' | 'expired' | 'cancelled'; oldFees: 'UNKNOWN'; }; };\n    'session/end-seed': { inherited?: true; };\n    'agent/inbox/spliced': { target: InboxTarget; start: number; removedCount?: number; inserted: UserMessage[]; outcome?: 'canceled'; };\n    'sandbox/mode': { mode: SandboxMode; source?: 'delegation'; };\n    'approval/asked': { id: ApprovalRequestId; toolName: string; callId?: ToolCallId; reason?: string; };\n    'approval/decided': { id: ApprovalRequestId; outcome: ApprovalOutcome; };\n    'approval/policy': { policy: ApprovalPolicy; source?: 'delegation'; };\n    'tool/ptc-dispatch-start': PtcDispatchStartEventData;\n    'tool/ptc-dispatch': PtcDispatchEventData;\n    'agent-preset/selected': { agentPreset: string; };\n    'command/run': { commandId: CommandId; name: string; args?: string; source: CommandSource; };\n    'command/done': { commandId: CommandId; kind: 'success' | 'error'; text?: string; sourceEventSeq?: import('@deepseek-ai/dsh-session/types').SessionSeq; };\n    'image/offload': { targets: ImageOffloadTarget[]; };\n    'session/title': SessionTitleEventData;\n    'todo/write': { todos: TodoItem[]; };\n    'model/selection': ModelSelection;\n    'subagent/descriptor': SubagentDescriptorData;\n    'permission/preset': { preset: string; };\n    'subagent/catalog': SubagentCatalogEvent;\n    'feedback/record': FeedbackRecord;\n    'goal/change': GoalChangeMeta;\n    'feedback/message-put': MessageFeedbackPut;\n    'feedback/message-delete': MessageFeedbackDelete;\n    'schedule/change': ScheduleChange;\n    'compaction/start': { compactionId: CompactionId; sourceCommandId?: CommandId; turn: number | null; };\n    'compaction/summary': { compactionId: CompactionId; sourceCommandId?: CommandId; summary: ContentBlock[]; shadowedRange: { start: SessionSeq; end: SessionSeq; }; shadowedSeqs: SessionSeq[]; shadowedTokenCount: number; provider: string; model: string; maxTokens?: number; usage?: TokenUsage; } & ({ rawOutput: ContentBlock[]; llmStreamCall: true; } | { rawOutput?: ContentBlock[]; llmStreamCall?: never; });\n    'compaction/end': { compactionId: CompactionId; sourceCommandId?: CommandId; turn: number | null; error?: string; };\n    'compaction/prune': { shadowedRange: { start: SessionSeq; end: SessionSeq; }; shadowedSeqs: SessionSeq[]; shadowedTokenCount: number; };\n}"
           },
           {
             "name": "SessionEventType",
@@ -8487,6 +8659,14 @@ export const TYPERT = {
             "declaration": "export type SessionLogOffset = BrandedNumber<'SessionLogOffset'>;"
           },
           {
+            "name": "SessionReferenceSource",
+            "declaration": "export interface SessionReferenceSource {\n    kind: 'session-reference';\n    form: 'recall';\n    version: 1;\n    references: { sessionId: string; label: string; capturedFormatVersion?: number; capturedThroughSeq: OptionalSessionSeq; compacted: boolean; originalMessages: number; retainedMessages: number; omittedMessages: number; omittedBytes: number; truncated: boolean; inputIndex: number; }[];\n}"
+          },
+          {
+            "name": "SessionRequestId",
+            "declaration": "export type SessionRequestId = Branded<'session-request-id'>;"
+          },
+          {
             "name": "SessionSeq",
             "declaration": "export type SessionSeq = BrandedNumber<'SessionSeq'>;"
           },
@@ -8495,8 +8675,36 @@ export const TYPERT = {
             "declaration": "export interface SessionSurface {\n    readonly nodes: readonly SessionSeq[];\n    readonly replaceGeneration: number;\n    readonly contentGeneration: number;\n}"
           },
           {
+            "name": "SessionTitleEventData",
+            "declaration": "export interface SessionTitleEventData {\n    readonly title: string;\n    readonly messageSeqs: SessionSeq[];\n    readonly source: SessionTitleSource;\n}"
+          },
+          {
+            "name": "SessionTitleModelIdentity",
+            "declaration": "export interface SessionTitleModelIdentity {\n    readonly provider: string;\n    readonly model: string;\n}"
+          },
+          {
+            "name": "SessionTitleProviderId",
+            "declaration": "export type SessionTitleProviderId = Branded<'SessionTitleProviderId'>;"
+          },
+          {
+            "name": "SessionTitleSource",
+            "declaration": "export type SessionTitleSource = { readonly kind: 'fallback'; } | { readonly kind: 'provider'; readonly provider: SessionTitleProviderId; readonly model?: SessionTitleModelIdentity; } | { readonly kind: 'user'; };"
+          },
+          {
             "name": "Shot",
             "declaration": "export interface Shot {\n    id: string;\n    roleId: string | null;\n    voice: 'video' | 'doubao' | 'none';\n    text: string;\n    durationSeconds: number | null;\n    referenceSourceIds: string[];\n}"
+          },
+          {
+            "name": "SkillInvocationSource",
+            "declaration": "export interface SkillInvocationSource {\n    readonly kind: 'skill-invocation';\n    readonly name: string;\n    readonly form: 'instructions';\n    readonly snapshot?: { readonly revision: SkillRevision; readonly provider: string; readonly source: string; readonly path?: string; readonly resourceBase?: SkillResourceBase; readonly trigger: 'user' | 'tool'; };\n}"
+          },
+          {
+            "name": "SkillResourceBase",
+            "declaration": "export type SkillResourceBase = { readonly kind: 'directory'; readonly path: string; } | { readonly kind: 'url'; readonly url: string; } | { readonly kind: 'opaque'; readonly description: string; };"
+          },
+          {
+            "name": "SkillRevision",
+            "declaration": "export interface SkillRevision {\n    readonly bodySha256: string;\n    readonly referenceSetSha256: string;\n    readonly buildId: string;\n    readonly interfaceVersion: string;\n}"
           },
           {
             "name": "Source",
@@ -8545,6 +8753,22 @@ export const TYPERT = {
           {
             "name": "Styles",
             "declaration": "export interface Styles {\n    schemaVersion: 1;\n    editing?: EditingPreferences;\n    generation?: GenerationPlan;\n    subtitle: SubtitleStyle;\n    subtitleRatios?: Partial<Record<AdditionalSubtitleRatio, SubtitleStyle>>;\n    covers: Record<string, { vertical: CoverStyle; horizontal: CoverStyle; }>;\n}"
+          },
+          {
+            "name": "SubagentCatalogEvent",
+            "declaration": "export type SubagentCatalogEvent = { readonly childId: SessionId; readonly childCreatedAt: number; } & (({ readonly version: 0; } & KnownCatalogMode) | ({ readonly version: 1; } & (KnownCatalogMode | { readonly mode: 'unknown'; readonly label?: string; })));"
+          },
+          {
+            "name": "SubagentDescriptorBase",
+            "declaration": "export interface SubagentDescriptorBase {\n    readonly version: number;\n    readonly mode: 'one-shot' | 'continuable';\n    readonly provider: string;\n}"
+          },
+          {
+            "name": "SubagentDescriptorData",
+            "declaration": "export type SubagentDescriptorData = OneShotSubagentDescriptorData | ContinuableSubagentDescriptorData;"
+          },
+          {
+            "name": "SubagentSettledMessageSource",
+            "declaration": "export interface SubagentSettledMessageSource {\n    readonly kind: 'subagent-settled';\n    readonly form: 'notice';\n    readonly summary: string;\n    readonly senderSessionId: SessionId;\n}"
           },
           {
             "name": "SubtitleDisplayProjection",
@@ -8631,6 +8855,10 @@ export const TYPERT = {
             "declaration": "export interface TextBlock {\n    type: 'text';\n    text: string;\n}"
           },
           {
+            "name": "TodoItem",
+            "declaration": "export interface TodoItem {\n    content: string;\n    status: 'pending' | 'in_progress' | 'completed';\n}"
+          },
+          {
             "name": "TokenUsage",
             "declaration": "export interface TokenUsage {\n    inputTokens: number;\n    outputTokens: number;\n    totalTokens?: number;\n    cacheReadTokens?: number;\n    cacheWriteTokens?: number;\n    reasoningTokens?: number;\n}"
           },
@@ -8669,6 +8897,10 @@ export const TYPERT = {
           {
             "name": "ToolRemovalBlock",
             "declaration": "export interface ToolRemovalBlock {\n    type: 'tool-removal';\n    toolName: string;\n}"
+          },
+          {
+            "name": "ToolRestriction",
+            "declaration": "export interface ToolRestriction {\n    readonly allow?: readonly string[];\n    readonly deny?: readonly string[];\n    readonly includeOwn?: boolean;\n}"
           },
           {
             "name": "ToolResultMessage",

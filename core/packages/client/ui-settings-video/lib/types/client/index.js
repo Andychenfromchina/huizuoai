@@ -5,7 +5,7 @@ import { AIConversation } from "./AIConversation.js";
 import { VideoSettingsResult } from "./VideoSettingsResult.js";
 import { en, zh } from "./locales.js";
 import portraitSrc from "./portrait.js";
-import { GenerationSettings, generationEnvironmentView, isGenerationConcurrencyView } from "./GenerationSettings.js";
+import { GenerationPlanLocation, generationEnvironmentView, isGenerationConcurrencyView } from "./GenerationSettings.js";
 /** Dependencies used by settings, file intake and the existing conversation factory. */
 export const inject = ['slots', 'locale', 'remote', 'remote.videoSettings', 'sessions', 'fileUpload', 'uiWorkspace', 'layout'];
 /** @param ctx - client plugin context providing the generated Remote and UI services. */
@@ -78,11 +78,11 @@ export function apply(ctx) {
         await retained.ready;
         return id;
     };
-    const refresh = () => activePage === 'video'
+    const refresh = () => activePage === 'video' || activePage === 'generation-preferences'
         ? controller.refresh(undefined, false, true) : controller.refresh(sessionId ?? currentSession());
     const readConversation = () => {
         if (sessionId !== undefined)
-            void (activePage === 'video'
+            void (activePage === 'video' || activePage === 'generation-preferences'
                 ? controller.refresh(undefined, false, true) : controller.refresh(sessionId, true));
     };
     let activePage;
@@ -92,6 +92,8 @@ export function apply(ctx) {
         const sequence = ++activation;
         await refresh();
         if (sequence !== activation || activePage !== page || controller.state.getSnapshot().metadataRead?.state === 'error' || controller.state.getSnapshot().error !== undefined)
+            return;
+        if (page === 'generation-preferences')
             return;
         if (page === 'generation' && draftId !== undefined) {
             await controller.selectGenerationDraft(draftId);
@@ -109,7 +111,7 @@ export function apply(ctx) {
         activePage = undefined;
         activation++;
         controller.cancelReads();
-        if (page === 'generation')
+        if (page === 'generation' || page === 'generation-preferences')
             invalidateGenerationPreferences();
     };
     const deactivate = () => deactivatePage('video');
@@ -583,13 +585,23 @@ export function apply(ctx) {
             return Promise.reject(new Error('GENERATION_CONCURRENCY_UNCONFIRMED'));
         return concurrencyRequest({ action: 'saveGenerationConcurrency', ownerEpoch, expectedRevision, maxConcurrent }, signal);
     };
+    // Retain the original private callbacks; the global slot receives only non-plan preferences.
+    const generationActions = () => ({ ...injected('generation'), activate: activateGeneration, deactivate: deactivateGeneration, inspectPlan, loadRoles, loadRolePreview, uploadReference, readGenerationReadiness, readGenerationConcurrency, saveGenerationConcurrency,
+        hooks: { videoSettings: controller.state, roleMediaRevision },
+        updatePlan: change => controller.updatePlan(change) });
+    const activateGenerationPreferences = () => activatePage('generation-preferences');
+    const deactivateGenerationPreferences = () => deactivatePage('generation-preferences');
     ctx.slots.inject('settings.characters.plan', () => ctx.slots.register({
         name: 'settings.characters.plan', locale: namespace,
-        children: { 'settings.generation.conversation': { kind: 'single', scope: 'session' } },
-        inject: () => ({ ...injected('generation'), activate: activateGeneration, deactivate: deactivateGeneration, inspectPlan, loadRoles, loadRolePreview, uploadReference, readGenerationReadiness, readGenerationConcurrency, saveGenerationConcurrency,
-            hooks: { videoSettings: controller.state, roleMediaRevision },
-            updatePlan: change => controller.updatePlan(change) }),
-    }, GenerationSettings));
+        inject: () => {
+            const actions = generationActions();
+            return { hooks: { videoSettings: actions.hooks.videoSettings },
+                activate: activateGenerationPreferences, deactivate: deactivateGenerationPreferences,
+                readGenerationReadiness: actions.readGenerationReadiness,
+                readGenerationConcurrency: actions.readGenerationConcurrency,
+                saveGenerationConcurrency };
+        },
+    }, GenerationPlanLocation));
     ctx.slots.inject('settings.generation.conversation', () => ctx.slots.register({
         name: 'settings.generation.conversation',
     }, AIConversation));

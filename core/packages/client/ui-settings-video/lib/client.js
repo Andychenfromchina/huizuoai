@@ -3672,15 +3672,6 @@ window.__ModuleLoader__.load({
 				result.hint
 			].filter(Boolean).join("；");
 		}
-		/** Only bounded disk facts from the upload boundary are public; arbitrary transport text stays hidden. */
-		function mediaUploadErrorMessage(code, details) {
-			const message = videoErrorMessage(code);
-			if (code !== "EDIT_DISK_SPACE_LOW" || details === null || typeof details !== "object") return message;
-			const required = Object.getOwnPropertyDescriptor(details, "requiredBytes")?.value;
-			const available = Object.getOwnPropertyDescriptor(details, "availableBytes")?.value;
-			if (typeof required !== "number" || !Number.isSafeInteger(required) || required < 0 || typeof available !== "number" || !Number.isSafeInteger(available) || available < 0) return message;
-			return `${message}所需 ${(required / 1e9).toFixed(2)} GB，当前可用 ${(available / 1e9).toFixed(2)} GB。`;
-		}
 		//#endregion
 		//#region lib/types/client/VideoSettings.js
 		/** Default video styles, preview and save actions in the native main panel. */
@@ -5212,7 +5203,8 @@ window.__ModuleLoader__.load({
 			generationConcurrencyUnavailable: "并发设置尚未读取确认，请重新读取。",
 			saveGenerationConcurrency: "保存并发设置",
 			reloadGenerationConcurrency: "重新读取并发设置",
-			generationConcurrencySaved: "并发偏好已保存；当前实际并发仍为 1。",
+			generationConcurrencySaved: "并发偏好已保存。",
+			generationPlanOnCard: "请在对应视频卡片中查看和修改生成方案与分镜。",
 			generationConcurrencyConflict: "设置已在别处更新，旧草稿已清除。请根据当前值重新修改并保存。",
 			generationConcurrencyChanged: "账号状态已变化，旧草稿已清除并重新读取。请重新确认当前设置。",
 			generationConcurrencyReadFailed: "并发设置读取未确认，请刷新当前设置。",
@@ -5667,7 +5659,8 @@ window.__ModuleLoader__.load({
 			generationConcurrencyUnavailable: "Concurrency settings are not confirmed. Read them again.",
 			saveGenerationConcurrency: "Save concurrency",
 			reloadGenerationConcurrency: "Read concurrency again",
-			generationConcurrencySaved: "Concurrency preference saved. Current effective concurrency remains 1.",
+			generationConcurrencySaved: "Concurrency preference saved.",
+			generationPlanOnCard: "View and edit the generation plan and storyboard on the corresponding video card.",
 			generationConcurrencyConflict: "Settings changed elsewhere. The old draft was cleared. Edit the current value and save explicitly.",
 			generationConcurrencyChanged: "The account state changed. The old draft was cleared and settings were read again. Review the current settings.",
 			generationConcurrencyReadFailed: "The concurrency read was not confirmed. Refresh current settings.",
@@ -6069,167 +6062,6 @@ window.__ModuleLoader__.load({
 			const input = value.trim(), amount = Number(input);
 			return /^[1-9][0-9]*$/.test(input) && Number.isSafeInteger(amount) ? amount : null;
 		}
-		const videoModels = {
-			"doubao-seedance-2-0-260128": "Seedance 2.0",
-			"doubao-seedance-2-5-260628": "Seedance 2.5"
-		};
-		const providerKey = (value) => JSON.stringify([
-			value.configId,
-			value.revision,
-			value.model,
-			value.endpointId ?? null
-		]);
-		/** Fixed documented model support, available only for the actual configured selection. */
-		function generationPlanOptions(plan, inspection) {
-			const selected = plan.provider;
-			const model = selected && inspection?.providerOptions.some((item) => item.configured && providerKey(item) === providerKey(selected)) ? selected.model : void 0;
-			const omni = model === "doubao-seedance-2-5-260628";
-			return {
-				formats: omni ? ["mp4", "mov"] : model === "doubao-seedance-2-0-260128" ? ["mp4"] : [],
-				taskTypes: omni ? [
-					"auto",
-					"reference",
-					"edit",
-					"extend"
-				] : [],
-				omni
-			};
-		}
-		const referenceRoles = {
-			image: [
-				"first_frame",
-				"last_frame",
-				"reference_image"
-			],
-			video: ["reference_video"],
-			audio: ["reference_audio"]
-		};
-		function generationPresentationValues(value) {
-			return {
-				modelSubtitles: value?.modelSubtitles ?? false,
-				titleCards: value?.titleCards ?? false,
-				localSubtitles: value?.localSubtitles ?? !(value?.modelSubtitles ?? false),
-				localCover: value?.localCover ?? true
-			};
-		}
-		/** Explicit choices only: rendering defaults must not materialize them into saved preferences. */
-		function GenerationPresentationPreferences({ value, disabled, onChange, t }) {
-			const active = (0, react.useRef)(true);
-			const latest = (0, react.useRef)({
-				disabled,
-				onChange
-			});
-			latest.current = {
-				disabled,
-				onChange
-			};
-			(0, react.useEffect)(() => {
-				active.current = true;
-				return () => {
-					active.current = false;
-				};
-			}, []);
-			const current = generationPresentationValues(value);
-			const labels = {
-				modelSubtitles: "modelSubtitles",
-				titleCards: "titleCards",
-				localSubtitles: "localSubtitles",
-				localCover: "localCover"
-			};
-			return (0, react_jsx_runtime.jsxs)("fieldset", {
-				disabled,
-				children: [
-					(0, react_jsx_runtime.jsx)("legend", { children: t("generationPresentation") }),
-					Object.keys(labels).map((key) => (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Checkbox, {
-						label: t(labels[key]),
-						checked: current[key],
-						disabled,
-						onChange: (checked) => {
-							if (active.current && !latest.current.disabled) latest.current.onChange({ [key]: checked });
-						}
-					}, key)),
-					(0, react_jsx_runtime.jsx)("p", { children: t("generationPresentationHint") }),
-					(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
-						type: "button",
-						disabled: disabled || !value || Object.keys(value).length === 0,
-						onClick: () => {
-							if (active.current && !latest.current.disabled && value && Object.keys(value).length) latest.current.onChange({});
-						},
-						children: t("clearGenerationPresentation")
-					})
-				]
-			});
-		}
-		/** Keep saved plans intact; only an unselected plan may inherit the current default.
-		* @param options - Current Host-inspected provider choices.
-		* @param selected - Provider already saved in the plan, including unavailable selections.
-		* @param defaultProvider - Current member default from the public provider catalog.
-		* @returns Initial choice for an empty plan and the supported models for one configuration.
-		*/
-		function generationModelChoices(options, selected, defaultProvider) {
-			const initial = defaultProvider && options.find((option) => option.configured && providerKey(option) === providerKey(defaultProvider));
-			const profile = selected && options.find((option) => option.configured && providerKey(option) === providerKey(selected)) || initial;
-			return {
-				initial: selected ? void 0 : initial,
-				options: options.filter((option) => profile && option.configId === profile.configId && option.revision === profile.revision && (option.endpointId ?? null) === (profile.endpointId ?? null))
-			};
-		}
-		/** Preserve an unavailable saved value; selecting a different specification is explicit. */
-		function generationSpecChoices(values, selected, unavailable) {
-			if (values === void 0) return selected ? [{
-				value: selected,
-				label: selected,
-				disabled: true
-			}] : [];
-			const supported = [...new Set(values)];
-			return [...selected && !supported.includes(selected) ? [{
-				value: selected,
-				label: selected + " · " + unavailable,
-				disabled: true
-			}] : [], ...supported.map((value) => ({
-				value,
-				label: value
-			}))];
-		}
-		/** Only the public readiness enum is displayable; arbitrary Host text is not UI copy. */
-		function generationReadinessReason(value) {
-			const labels = {
-				PROVIDER_REQUIRED: "readinessProviderRequired",
-				ROLE_REQUIRED: "readinessRoleRequired",
-				DIALOGUE_REQUIRED: "readinessDialogueRequired",
-				CREDENTIAL_NOT_CONFIGURED: "readinessCredentialMissing",
-				PROVIDER_SELECTION_CHANGED: "readinessProviderChanged",
-				PROVIDER_BINDING_UNAVAILABLE: "readinessProviderUnavailable",
-				MODEL_UNSUPPORTED: "readinessModelUnsupported",
-				VIDEO_SPEC_UNSUPPORTED: "readinessSpecUnsupported",
-				DURATION_UNSUPPORTED: "readinessDurationUnsupported",
-				ROLE_COMBINATION_UNSUPPORTED: "readinessRolesUnsupported",
-				GENERATION_SHOTS_UNSUPPORTED: "storyboardUnsupported",
-				GENERATION_REFERENCES_UNSUPPORTED: "readinessReferencesUnsupported",
-				SHOT_ROLE_UNAVAILABLE: "readinessShotRoleUnavailable",
-				SHOT_VOICE_UNSUPPORTED: "readinessVoiceUnsupported",
-				SHOT_REFERENCE_UNAVAILABLE: "readinessReferenceUnavailable",
-				SHOT_DURATION_REQUIRED: "readinessShotDurationRequired",
-				STORYBOARD_EXCEEDS_DURATION: "readinessStoryboardTooLong",
-				NO_TRUSTED_SUCCESS_EVIDENCE: "readinessProviderUnverified",
-				LEGACY_CREDENTIAL_VERSION_UNPROVABLE: "readinessProviderUnverified"
-			};
-			return typeof value === "string" && Object.hasOwn(labels, value) ? labels[value] : "readinessDetailsUnavailable";
-		}
-		function generationReadinessRows(value) {
-			return [
-				"filled",
-				"local",
-				"verified"
-			].map((key) => {
-				const check = value?.[key];
-				return {
-					key,
-					state: check && (key === "filled" ? ["complete", "incomplete"] : key === "local" ? ["ready", "blocked"] : ["verified", "unverified"]).includes(check.state) ? check.state : "planUnchecked",
-					reasons: [...new Set((Array.isArray(check?.reasons) ? check.reasons : []).map(generationReadinessReason))]
-				};
-			});
-		}
 		/** Display projection of the fixed optional read field; it never grants access or generation. */
 		function generationEnvironmentView(value) {
 			const record = (input) => input !== null && typeof input === "object" && !Array.isArray(input);
@@ -6401,27 +6233,6 @@ window.__ModuleLoader__.load({
 					})
 				]
 			});
-		}
-		function Dialogue({ value, label, disabled, commit }) {
-			const [text, setText] = (0, react.useState)(value);
-			const focused = (0, react.useRef)(false);
-			(0, react.useEffect)(() => {
-				if (!focused.current) setText(value);
-			}, [value]);
-			return (0, react_jsx_runtime.jsxs)("label", { children: [label, (0, react_jsx_runtime.jsx)("textarea", {
-				value: text,
-				disabled,
-				onFocus: () => {
-					focused.current = true;
-				},
-				onChange: (event) => {
-					setText(event.currentTarget.value);
-				},
-				onBlur: () => {
-					focused.current = false;
-					if (text !== value) commit(text);
-				}
-			})] });
 		}
 		/** A saved preference and the effective account capacity are separate facts. */
 		function GenerationConcurrencyPreferences({ view, ownerEpoch, read, save, enabled = true, t }) {
@@ -6597,835 +6408,36 @@ window.__ModuleLoader__.load({
 				})
 			] });
 		}
-		/** A keyed occurrence owns its request, expiry and media element. */
-		function RoleImage({ role, catalog, load, missing }) {
-			const [src, setSrc] = (0, react.useState)(role?.imageUrl);
-			const image = (0, react.useRef)(null);
-			const [customFailed, setCustomFailed] = (0, react.useState)(false);
-			(0, react.useLayoutEffect)(() => {
-				if (role?.imageUrl && !customFailed) return () => {
-					image.current?.removeAttribute("src");
-				};
-				if (!catalog || !role?.imagePreview) return;
-				const control = new AbortController();
-				let expiry;
-				const clear = () => {
-					image.current?.removeAttribute("src");
-					setSrc(void 0);
-				};
-				const timeout = setTimeout(() => {
-					control.abort();
-					clear();
-				}, 15e3);
-				load(catalog, role.id, "image", control.signal).then((result) => {
-					if (control.signal.aborted || result.signal.aborted || result.expiresAt !== null && result.expiresAt <= Date.now()) return;
-					setSrc(result.url);
-					result.signal.addEventListener("abort", clear, {
-						once: true,
-						signal: control.signal
-					});
-					if (result.expiresAt !== null) expiry = setTimeout(clear, Math.max(0, Math.min(2147483647, result.expiresAt - Date.now())));
-				}).catch(() => {
-					if (!control.signal.aborted) clear();
-				}).finally(() => {
-					clearTimeout(timeout);
-				});
-				return () => {
-					control.abort();
-					clearTimeout(timeout);
-					clearTimeout(expiry);
-					image.current?.removeAttribute("src");
-				};
-			}, [
-				role,
-				catalog,
-				load,
-				customFailed
-			]);
-			return src ? (0, react_jsx_runtime.jsx)("img", {
-				ref: image,
-				className: VideoSettings_module_css_default.roleImage,
-				src,
-				alt: role?.name,
-				loading: "lazy",
-				referrerPolicy: "no-referrer",
-				onError: () => {
-					setSrc(void 0);
-					setCustomFailed(true);
-				}
-			}) : (0, react_jsx_runtime.jsx)("span", {
-				className: VideoSettings_module_css_default.imageMissing,
-				children: missing
-			});
-		}
-		function RoleVoice({ role, catalog, load, t, onStart }) {
-			const audio = (0, react.useRef)(null);
-			const request = (0, react.useRef)();
-			const [status, setStatus] = (0, react.useState)("idle");
-			const stop = () => {
-				const previous = request.current;
-				request.current = void 0;
-				previous?.abort();
-				if (audio.current) {
-					audio.current.pause();
-					audio.current.removeAttribute("src");
-					audio.current.load();
-				}
-			};
-			(0, react.useLayoutEffect)(() => stop, []);
-			const play = async () => {
-				const wasPlaying = status === "playing" || status === "loading";
-				stop();
-				setStatus("idle");
-				if (wasPlaying) return;
-				const control = new AbortController();
-				request.current = control;
-				setStatus("loading");
-				const timeout = setTimeout(() => {
-					if (request.current === control) {
-						stop();
-						setStatus("failed");
-					}
-				}, 15e3);
-				let expiry;
-				control.signal.addEventListener("abort", () => {
-					clearTimeout(timeout);
-					clearTimeout(expiry);
-					if (request.current === control) {
-						stop();
-						setStatus("idle");
-					}
-				}, { once: true });
-				onStart(control);
-				try {
-					const result = await load(catalog, role.id, "audio", control.signal);
-					if (control.signal.aborted || result.signal.aborted || !audio.current) return;
-					const expire = () => {
-						if (request.current === control) {
-							stop();
-							setStatus("unavailable");
-						}
-					};
-					result.signal.addEventListener("abort", expire, {
-						once: true,
-						signal: control.signal
-					});
-					if (result.expiresAt !== null) {
-						if (result.expiresAt <= Date.now()) {
-							expire();
-							return;
-						}
-						expiry = setTimeout(expire, Math.min(2147483647, result.expiresAt - Date.now()));
-					}
-					audio.current.src = result.url;
-					await audio.current.play();
-					if (!control.signal.aborted) setStatus("playing");
-				} catch (error) {
-					if (!control.signal.aborted) {
-						stop();
-						setStatus(error instanceof Error && error.message === "PREVIEW_UNAVAILABLE" ? "unavailable" : "failed");
-					}
-				} finally {
-					clearTimeout(timeout);
-				}
-			};
-			return (0, react_jsx_runtime.jsxs)("div", { children: [
-				(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
-					variant: "ghost",
-					disabled: !role.audioPreview,
-					onClick: () => {
-						play();
-					},
-					children: t(status === "playing" || status === "loading" ? "stopRoleVoice" : "listenRoleVoice")
-				}),
-				(!role.audioPreview || status === "unavailable" || status === "failed") && (0, react_jsx_runtime.jsx)("p", {
-					role: "status",
-					children: t(status === "failed" ? "roleVoiceFailed" : "roleVoiceUnavailable")
-				}),
-				(0, react_jsx_runtime.jsx)("audio", {
-					ref: audio,
-					preload: "none",
-					onEnded: () => {
-						stop();
-						setStatus("idle");
-					},
-					onError: () => {
-						stop();
-						setStatus("failed");
-					},
-					onPlay: (event) => {
-						event.currentTarget.closest("aside")?.querySelectorAll("audio").forEach((item) => {
-							if (item !== event.currentTarget) item.pause();
-						});
-					},
-					onPause: () => {
-						if (request.current && !request.current.signal.aborted) {
-							stop();
-							setStatus("idle");
-						}
-					}
-				})
-			] });
-		}
-		/** Explicit plan inspection produces an illustration, never a generation submission. */
-		function GenerationSettings(props) {
-			const { t, view, useVideoSettings } = props;
-			const state = useVideoSettings((value) => value);
-			const roleMediaRevision = props.useRoleMediaRevision((value) => value);
-			const [loadedRoles, setRoles] = (0, react.useState)();
-			const [roleError, setRoleError] = (0, react.useState)(false);
-			const [uploading, setUploading] = (0, react.useState)(false);
-			const [uploadError, setUploadError] = (0, react.useState)();
-			const [reset, setReset] = (0, react.useState)(0);
-			const input = (0, react.useRef)(null);
-			const operation = (0, react.useRef)();
-			const roleAudition = (0, react.useRef)();
-			const draft = state.draft?.target.kind === "generation" ? state.draft : void 0;
-			const plan = draft !== void 0 && "shots" in draft.style ? draft.style : void 0;
-			const inspection = state.inspectionVersion === draft?.version ? state.planInspection : void 0;
-			const busy = state.busy || uploading;
-			const roleKey = JSON.stringify([
-				state.identity?.ownerEpoch,
-				roleMediaRevision,
-				props.active,
-				view,
-				draft?.draftId,
-				plan?.roles
-			]);
-			const roles = loadedRoles?.key === roleKey && props.active ? loadedRoles.value : void 0;
-			const mediaKey = JSON.stringify([
-				roleKey,
-				roles,
-				plan?.provider,
-				plan?.roles
-			]);
+		function GenerationPlanLocation(props) {
+			const state = props.useVideoSettings((value) => value);
 			(0, react.useEffect)(() => {
 				if (!props.active) return;
-				props.activate(props.navigation && "draftId" in props.navigation ? props.navigation.draftId : void 0);
+				props.activate();
 				return props.deactivate;
 			}, [
 				props.active,
 				props.activate,
-				props.deactivate,
-				props.navigation
+				props.deactivate
 			]);
-			(0, react.useEffect)(() => {
-				const controller = new AbortController();
-				setRoles(void 0);
-				setRoleError(false);
-				setUploading(false);
-				if (!props.active) return;
-				props.loadRoles(controller.signal).then((next) => {
-					if (!controller.signal.aborted) setRoles({
-						key: roleKey,
-						value: next
-					});
-				}).catch(() => {
-					if (!controller.signal.aborted) setRoleError(true);
-				});
-				return () => {
-					controller.abort();
-					operation.current?.abort();
-				};
-			}, [roleKey, props.loadRoles]);
-			(0, react.useEffect)(() => {
-				if (props.active && draft !== void 0) props.inspectPlan();
-			}, [
-				props.active,
-				draft?.draftId,
-				draft?.version,
-				props.inspectPlan
-			]);
-			(0, react.useEffect)(() => () => {
-				props.closeAI();
-			}, [props.closeAI]);
-			(0, react.useEffect)(() => {
-				operation.current?.abort();
-				setUploading(false);
-			}, [state.identity?.ownerEpoch]);
-			const models = generationModelChoices(inspection?.providerOptions ?? [], plan?.provider ?? null, roles?.defaultProvider);
-			const planOptions = plan ? generationPlanOptions(plan, inspection) : void 0;
-			const initialModelKey = models.initial ? providerKey(models.initial) : null;
-			const initializedModel = (0, react.useRef)();
-			(0, react.useEffect)(() => {
-				const initial = models.initial;
-				if (!props.active || busy || !initial || !draft) return;
-				const attempt = JSON.stringify([
-					state.identity?.ownerEpoch,
-					draft.draftId,
-					initialModelKey
-				]);
-				if (initializedModel.current === attempt) return;
-				initializedModel.current = attempt;
-				props.updatePlan((current) => current !== plan || current.provider ? {} : { provider: {
-					configId: initial.configId,
-					revision: initial.revision,
-					model: initial.model,
-					...initial.endpointId === void 0 ? {} : { endpointId: initial.endpointId }
-				} });
-			}, [
-				props.active,
-				busy,
-				state.identity?.ownerEpoch,
-				draft?.draftId,
-				initialModelKey,
-				props.updatePlan
-			]);
-			const patch = (value) => {
-				props.patch(value);
-			};
-			const validInput = (event) => {
-				const invalid = event.currentTarget.closest("section")?.querySelector("input:invalid");
-				if (invalid) {
-					invalid.reportValidity();
-					return false;
-				}
-				return true;
-			};
-			const replaceShot = (shot, change) => {
-				props.updatePlan((current) => ({ shots: current.shots.map((item) => item.id === shot.id ? {
-					...item,
-					...change
-				} : item) }));
-			};
-			const pick = async (file) => {
-				operation.current?.abort();
-				const controller = new AbortController();
-				operation.current = controller;
-				setUploading(true);
-				setUploadError(void 0);
-				try {
-					await props.uploadReference(file, controller.signal);
-				} catch (reason) {
-					if (!controller.signal.aborted) {
-						const failure = reason;
-						setUploadError(mediaUploadErrorMessage(failure?.videoSettingsError?.code ?? (reason instanceof Error ? reason.message : void 0), failure?.videoSettingsError?.details));
-					}
-				} finally {
-					if (operation.current === controller) {
-						operation.current = void 0;
-						setUploading(false);
-					}
-				}
-			};
-			return (0, react_jsx_runtime.jsx)("section", {
-				className: VideoSettings_module_css_default.section,
-				"aria-busy": busy,
-				children: (0, react_jsx_runtime.jsxs)("div", {
-					className: VideoSettings_module_css_default.mainPanel,
-					children: [
-						(0, react_jsx_runtime.jsx)("header", {
-							className: VideoSettings_module_css_default.header,
-							children: (0, react_jsx_runtime.jsx)("h3", { children: t(view === "plan" ? "generationPlan" : "storyboard") })
-						}),
-						(0, react_jsx_runtime.jsx)(GenerationEnvironmentReadiness, {
-							ownerEpoch: state.identity?.ownerEpoch,
-							read: props.readGenerationReadiness,
-							enabled: props.active,
-							openSection: props.openSection,
-							t
-						}, state.identity?.ownerEpoch),
-						state.error !== void 0 && (0, react_jsx_runtime.jsxs)("p", {
-							role: "alert",
-							className: VideoSettings_module_css_default.error,
-							children: [videoErrorText(state.error), (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
-								variant: "ghost",
-								onClick: () => {
-									props.refresh();
-								},
-								children: t("refresh")
-							})]
-						}),
-						(roleError || uploadError) && (0, react_jsx_runtime.jsx)("p", {
-							role: "alert",
-							className: VideoSettings_module_css_default.error,
-							children: uploadError ?? t("rolesUnavailable")
-						}),
-						plan === void 0 || draft === void 0 ? (0, react_jsx_runtime.jsx)("p", {
-							role: "status",
-							children: t("working")
-						}) : (0, react_jsx_runtime.jsxs)("div", { children: [(0, react_jsx_runtime.jsxs)("div", {
-							className: VideoSettings_module_css_default.generationWorkspace,
-							children: [view === "plan" ? (0, react_jsx_runtime.jsxs)("div", {
-								className: VideoSettings_module_css_default.card,
-								children: [
-									(0, react_jsx_runtime.jsx)(ChoiceField, {
-										label: t("videoModel"),
-										value: plan.provider ? providerKey(plan.provider) : "",
-										disabled: busy || !inspection,
-										options: [
-											{
-												value: "",
-												label: t("chooseModel"),
-												disabled: true
-											},
-											...plan.provider && !models.options.some((option) => providerKey(option) === providerKey(plan.provider)) ? [{
-												value: providerKey(plan.provider),
-												label: Object.hasOwn(videoModels, plan.provider.model) ? videoModels[plan.provider.model] : plan.provider.model,
-												disabled: true
-											}] : [],
-											...models.options.map((option) => ({
-												value: providerKey(option),
-												label: videoModels[option.model] ?? option.model,
-												disabled: !option.configured
-											}))
-										],
-										onChange: (key) => {
-											const option = models.options.find((item) => item.configured && providerKey(item) === key);
-											if (option) patch({ provider: {
-												configId: option.configId,
-												revision: option.revision,
-												model: option.model,
-												...option.endpointId === void 0 ? {} : { endpointId: option.endpointId }
-											} });
-										}
-									}),
-									(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
-										variant: "ghost",
-										onClick: () => props.openSection("models"),
-										children: t("openModels")
-									}),
-									(0, react_jsx_runtime.jsx)(GenerationConcurrencyPreferences, {
-										enabled: props.active,
-										ownerEpoch: state.identity?.ownerKey,
-										read: props.readGenerationConcurrency,
-										save: props.saveGenerationConcurrency,
-										t
-									}, state.identity?.ownerKey),
-									(0, react_jsx_runtime.jsx)(ChoiceField, {
-										label: t("aspectRatio"),
-										value: plan.ratio,
-										disabled: busy || !inspection?.capabilities.ratios.length,
-										options: generationSpecChoices(inspection?.capabilities.ratios, plan.ratio, t("savedSpecUnavailable")),
-										onChange: (ratio) => {
-											if (inspection?.capabilities.ratios.includes(ratio)) patch({ ratio });
-										}
-									}),
-									(0, react_jsx_runtime.jsx)(ChoiceField, {
-										label: t("resolution"),
-										value: plan.resolution,
-										disabled: busy || !inspection?.capabilities.resolutions.length,
-										options: generationSpecChoices(inspection?.capabilities.resolutions, plan.resolution, t("savedSpecUnavailable")),
-										onChange: (resolution) => {
-											if (inspection?.capabilities.resolutions.includes(resolution)) patch({ resolution });
-										}
-									}),
-									(0, react_jsx_runtime.jsx)(ChoiceField, {
-										label: t("generationDuration"),
-										value: plan.duration.mode,
-										disabled: busy || !inspection,
-										options: [{
-											value: "fixed",
-											label: t("fixedDuration")
-										}, {
-											value: "auto",
-											label: t("smart"),
-											disabled: inspection?.capabilities.autoDuration !== true
-										}],
-										onChange: (mode) => patch({ duration: mode === "auto" ? { mode } : {
-											mode,
-											seconds: inspection?.capabilities.minDurationSeconds ?? 5
-										} })
-									}),
-									plan.duration.mode === "fixed" && (0, react_jsx_runtime.jsx)(NumberField, {
-										label: t("generationDuration"),
-										value: plan.duration.seconds,
-										min: inspection?.capabilities.minDurationSeconds ?? 1,
-										max: inspection?.capabilities.maxDurationSeconds ?? 600,
-										step: "any",
-										unit: t("seconds"),
-										invalid: t("invalidNumber"),
-										disabled: busy || inspection?.capabilities.minDurationSeconds == null,
-										onChange: (seconds) => patch({ duration: {
-											mode: "fixed",
-											seconds
-										} })
-									}),
-									(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Checkbox, {
-										label: t("generateAudio"),
-										checked: plan.generateAudio,
-										disabled: busy,
-										onChange: (generateAudio) => patch({ generateAudio })
-									}),
-									(0, react_jsx_runtime.jsx)(GenerationPresentationPreferences, {
-										value: plan.presentation,
-										disabled: busy || !props.active,
-										onChange: (presentation) => patch({ presentation }),
-										t
-									}, JSON.stringify([state.identity?.ownerEpoch, draft.draftId])),
-									(0, react_jsx_runtime.jsx)(ChoiceField, {
-										label: t("outputFormat"),
-										value: plan.format,
-										disabled: busy || !props.active || !planOptions?.formats.length,
-										options: generationSpecChoices(planOptions?.formats, plan.format, t("savedSpecUnavailable")),
-										onChange: (format) => {
-											if (planOptions?.formats.some((value) => value === format) && (format === "mp4" || format === "mov")) patch({ format });
-										}
-									}),
-									(0, react_jsx_runtime.jsx)(ChoiceField, {
-										label: t("generationTaskType"),
-										value: plan.taskType ?? "auto",
-										disabled: busy || !props.active || !planOptions?.taskTypes.length,
-										options: generationSpecChoices(planOptions?.taskTypes, plan.taskType ?? "auto", t("savedSpecUnavailable")).map((item) => ({
-											...item,
-											label: item.value === "auto" ? t("generationTaskAuto") : item.value === "reference" ? t("generationTaskReference") : item.value === "edit" ? t("generationTaskEdit") : t("generationTaskExtend")
-										})),
-										onChange: (taskType) => {
-											if (planOptions?.taskTypes.some((value) => value === taskType) && (taskType === "auto" || taskType === "reference" || taskType === "edit" || taskType === "extend")) patch({ taskType });
-										}
-									}),
-									["watermark", "returnLastFrame"].map((key) => (0, react_jsx_runtime.jsx)(ChoiceField, {
-										label: t(key),
-										value: plan[key] === void 0 ? "" : String(plan[key]),
-										disabled: busy || !props.active || !planOptions?.omni,
-										options: [
-											{
-												value: "",
-												label: t("modelDefault"),
-												disabled: true
-											},
-											{
-												value: "true",
-												label: t("generationEnabled")
-											},
-											{
-												value: "false",
-												label: t("generationDisabled")
-											}
-										],
-										onChange: (value) => {
-											if (planOptions?.omni && (value === "true" || value === "false")) patch({ [key]: value === "true" });
-										}
-									}, key)),
-									(0, react_jsx_runtime.jsxs)("p", { children: [
-										t("generationCount"),
-										": ",
-										plan.count
-									] }),
-									(0, react_jsx_runtime.jsxs)("fieldset", { children: [(0, react_jsx_runtime.jsx)("legend", { children: t("roles") }), roles?.roles.map((role) => (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Checkbox, {
-										label: role.name,
-										checked: plan.roles.some((item) => item.roleId === role.id),
-										disabled: busy,
-										onChange: (checked) => {
-											props.updatePlan((current) => ({ roles: checked ? [...current.roles.filter((item) => item.roleId !== role.id), {
-												roleId: role.id,
-												roleRevision: roles.revision
-											}] : current.roles.filter((item) => item.roleId !== role.id) }));
-										}
-									}, role.id))] }),
-									(0, react_jsx_runtime.jsx)("h4", { children: t("references") }),
-									(0, react_jsx_runtime.jsx)("ul", { children: plan.references.map((ref) => (0, react_jsx_runtime.jsxs)("li", { children: [
-										ref.kind,
-										(0, react_jsx_runtime.jsx)(ChoiceField, {
-											label: t("generationReferenceRole"),
-											value: ref.role ?? "",
-											disabled: busy || !props.active || !planOptions?.omni,
-											options: [{
-												value: "",
-												label: t("modelDefault")
-											}, ...generationSpecChoices(referenceRoles[ref.kind], ref.role ?? "", t("savedSpecUnavailable")).filter((item) => item.value !== "").map((item) => ({
-												...item,
-												label: item.value === "first_frame" ? t("referenceFirstFrame") : item.value === "last_frame" ? t("referenceLastFrame") : item.value === "reference_image" ? t("referenceImage") : item.value === "reference_video" ? t("referenceVideo") : t("referenceAudio")
-											}))],
-											onChange: (role) => {
-												const selectedRole = referenceRoles[ref.kind].find((value) => value === role);
-												if (!planOptions?.omni || role !== "" && selectedRole === void 0) return;
-												props.updatePlan((current) => ({ references: current.references.map((item) => {
-													if (item.sourceId !== ref.sourceId || item.kind !== ref.kind) return item;
-													const { role: previousRole, ...original } = item;
-													return selectedRole === void 0 ? original : {
-														...original,
-														role: selectedRole
-													};
-												}) }));
-											}
-										}),
-										(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
-											variant: "ghost",
-											disabled: busy,
-											onClick: () => {
-												props.updatePlan((current) => ({
-													references: current.references.filter((item) => item.sourceId !== ref.sourceId),
-													shots: current.shots.map((shot) => ({
-														...shot,
-														referenceSourceIds: shot.referenceSourceIds.filter((id) => id !== ref.sourceId)
-													}))
-												}));
-											},
-											children: t("removeReference")
-										})
-									] }, ref.sourceId)) }),
-									(0, react_jsx_runtime.jsx)("p", { children: t("generationReferenceHint") }),
-									(0, react_jsx_runtime.jsx)("input", {
-										ref: input,
-										hidden: true,
-										type: "file",
-										accept: "image/*,video/*,audio/*",
-										disabled: busy,
-										onChange: (event) => {
-											const file = event.currentTarget.files?.[0];
-											event.currentTarget.value = "";
-											if (file) pick(file);
-										}
-									}),
-									(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
-										variant: "outline",
-										disabled: busy,
-										onClick: () => input.current?.click(),
-										children: t("chooseReference")
-									})
-								]
-							}) : (0, react_jsx_runtime.jsxs)("div", {
-								className: VideoSettings_module_css_default.card,
-								children: [plan.shots.map((shot, index) => (0, react_jsx_runtime.jsxs)("fieldset", { children: [
-									(0, react_jsx_runtime.jsxs)("legend", { children: [
-										t("shot"),
-										" ",
-										index + 1
-									] }),
-									(0, react_jsx_runtime.jsx)(ChoiceField, {
-										label: t("shotRole"),
-										value: shot.roleId ?? "",
-										disabled: busy,
-										options: [{
-											value: "",
-											label: t("noRole")
-										}, ...(roles?.roles ?? []).filter((role) => plan.roles.some((ref) => ref.roleId === role.id)).map((role) => ({
-											value: role.id,
-											label: role.name
-										}))],
-										onChange: (roleId) => replaceShot(shot, { roleId: roleId || null })
-									}),
-									(0, react_jsx_runtime.jsx)(ChoiceField, {
-										label: t("voice"),
-										value: shot.voice,
-										disabled: busy,
-										options: [
-											"none",
-											"video",
-											"doubao"
-										].map((value) => ({
-											value,
-											label: t(value === "none" ? "noVoice" : value === "video" ? "videoVoice" : "doubaoVoice"),
-											disabled: value !== "none" && inspection?.capabilities.voices.includes(value) !== true
-										})),
-										onChange: (voice) => replaceShot(shot, { voice })
-									}),
-									(0, react_jsx_runtime.jsx)(Dialogue, {
-										label: t("dialogue"),
-										value: shot.text,
-										disabled: busy,
-										commit: (text) => replaceShot(shot, { text })
-									}),
-									(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Checkbox, {
-										label: t("smartShotDuration"),
-										checked: shot.durationSeconds === null,
-										disabled: busy,
-										onChange: (checked) => replaceShot(shot, { durationSeconds: checked ? null : 1 })
-									}),
-									shot.durationSeconds !== null && (0, react_jsx_runtime.jsx)(NumberField, {
-										label: t("generationDuration"),
-										value: shot.durationSeconds,
-										min: .001,
-										max: 600,
-										step: "any",
-										unit: t("seconds"),
-										invalid: t("invalidNumber"),
-										disabled: busy,
-										onChange: (durationSeconds) => replaceShot(shot, { durationSeconds })
-									}),
-									plan.references.map((ref) => (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Checkbox, {
-										label: ref.kind + " · " + (plan.references.indexOf(ref) + 1),
-										checked: shot.referenceSourceIds.includes(ref.sourceId),
-										disabled: busy,
-										onChange: (checked) => {
-											props.updatePlan((current) => ({ shots: current.shots.map((item) => item.id !== shot.id ? item : {
-												...item,
-												referenceSourceIds: checked ? [...new Set([...item.referenceSourceIds, ref.sourceId])] : item.referenceSourceIds.filter((id) => id !== ref.sourceId)
-											}) }));
-										}
-									}, ref.sourceId)),
-									(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
-										variant: "ghost",
-										disabled: busy || index === 0,
-										onClick: () => {
-											props.updatePlan((current) => {
-												const shots = [...current.shots], at = shots.findIndex((item) => item.id === shot.id);
-												if (at > 0) [shots[at - 1], shots[at]] = [shots[at], shots[at - 1]];
-												return { shots };
-											});
-										},
-										children: t("moveUp")
-									}),
-									(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
-										variant: "ghost",
-										disabled: busy,
-										onClick: () => {
-											props.updatePlan((current) => ({ shots: current.shots.filter((item) => item.id !== shot.id) }));
-										},
-										children: t("removeShot")
-									})
-								] }, draft.draftId + ":" + shot.id)), (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
-									variant: "outline",
-									disabled: busy,
-									onClick: () => {
-										const id = crypto.randomUUID();
-										props.updatePlan((current) => ({ shots: [...current.shots, {
-											id,
-											roleId: null,
-											voice: "none",
-											text: "",
-											durationSeconds: null,
-											referenceSourceIds: []
-										}] }));
-									},
-									children: t("addShot")
-								})]
-							}), (0, react_jsx_runtime.jsxs)("aside", {
-								className: VideoSettings_module_css_default.card,
-								"aria-label": t("planPreview"),
-								children: [
-									(0, react_jsx_runtime.jsx)("h4", { children: t("planPreview") }),
-									(0, react_jsx_runtime.jsx)("p", { children: t("illustrationOnly") }),
-									(0, react_jsx_runtime.jsx)("p", { children: t("storyboardUnsupported") }),
-									inspection ? (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
-										(0, react_jsx_runtime.jsx)("dl", { children: generationReadinessRows(inspection.readiness).map(({ key, state, reasons }) => (0, react_jsx_runtime.jsxs)("div", { children: [(0, react_jsx_runtime.jsx)("dt", { children: t(key === "filled" ? "filledLevel" : key === "local" ? "localLevel" : "verifiedLevel") }), (0, react_jsx_runtime.jsxs)("dd", { children: [t(state), reasons.map((reason) => (0, react_jsx_runtime.jsx)("p", { children: t(reason) }, reason))] })] }, key)) }),
-										(0, react_jsx_runtime.jsx)("p", { children: t("localReadinessScope") }),
-										(0, react_jsx_runtime.jsxs)("p", { children: [
-											inspection.preview.parameters.provider?.model ?? t("chooseModel"),
-											" · ",
-											inspection.preview.parameters.ratio,
-											" · ",
-											inspection.preview.parameters.resolution
-										] }),
-										(0, react_jsx_runtime.jsx)("h4", { children: t("selectedRoles") }),
-										inspection.preview.parameters.roles.length === 0 ? (0, react_jsx_runtime.jsx)("p", { children: t("unselectedRole") }) : (0, react_jsx_runtime.jsx)("ul", {
-											className: VideoSettings_module_css_default.roleSummaries,
-											children: inspection.preview.parameters.roles.map((binding) => {
-												const role = binding.roleRevision === roles?.revision ? roles.roles.find((item) => item.id === binding.roleId) : void 0;
-												return (0, react_jsx_runtime.jsxs)("li", { children: [(0, react_jsx_runtime.jsx)(RoleImage, {
-													role,
-													catalog: roles,
-													load: props.loadRolePreview,
-													missing: t("boundImageMissing")
-												}), (0, react_jsx_runtime.jsxs)("div", { children: [
-													(0, react_jsx_runtime.jsx)("strong", { children: role?.name ?? binding.roleId }),
-													(0, react_jsx_runtime.jsx)("p", { children: role?.description }),
-													(0, react_jsx_runtime.jsxs)("p", { children: [
-														t("voice"),
-														": ",
-														role?.voiceName ?? t("boundVoiceUnknown")
-													] }),
-													role && roles && (0, react_jsx_runtime.jsx)(RoleVoice, {
-														role,
-														catalog: roles,
-														load: props.loadRolePreview,
-														t,
-														onStart: (control) => {
-															roleAudition.current?.abort();
-															roleAudition.current = control;
-														}
-													}),
-													!role && (0, react_jsx_runtime.jsx)("p", { children: t("roleBindingUnverified") }),
-													(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
-														variant: "ghost",
-														onClick: () => props.openSection("characters", { roleId: binding.roleId }),
-														children: t("viewRole")
-													})
-												] })] }, binding.roleId);
-											})
-										}),
-										(0, react_jsx_runtime.jsx)("h4", { children: t("references") }),
-										inspection.preview.parameters.references.length ? (0, react_jsx_runtime.jsx)("ul", { children: inspection.preview.parameters.references.map((ref, index) => (0, react_jsx_runtime.jsxs)("li", { children: [
-											t(ref.kind === "image" ? "imageReference" : ref.kind === "video" ? "videoReference" : "audioReference"),
-											" ",
-											index + 1,
-											" · ",
-											t("referencePreviewMissing")
-										] }, ref.sourceId)) }) : (0, react_jsx_runtime.jsx)("p", { children: t("noReferences") }),
-										(0, react_jsx_runtime.jsx)("ol", {
-											className: VideoSettings_module_css_default.storyStrip,
-											"aria-label": t("storyboard"),
-											children: inspection.preview.shots.map((shot, index) => {
-												const role = inspection.preview.parameters.roles.find((item) => item.roleId === shot.roleId)?.roleRevision === roles?.revision ? roles?.roles.find((item) => item.id === shot.roleId) : void 0;
-												return (0, react_jsx_runtime.jsxs)("li", { children: [
-													(0, react_jsx_runtime.jsxs)("strong", { children: [
-														t("shot"),
-														" ",
-														index + 1
-													] }),
-													(0, react_jsx_runtime.jsx)(RoleImage, {
-														role,
-														catalog: roles,
-														load: props.loadRolePreview,
-														missing: t(shot.roleId === null ? "unselectedRole" : "boundImageMissing")
-													}),
-													(0, react_jsx_runtime.jsx)("p", { children: role?.name ?? (shot.roleId === null ? t("noRole") : t("roleBindingUnverified")) }),
-													(0, react_jsx_runtime.jsxs)("p", { children: [
-														t("voice"),
-														": ",
-														t(shot.voice === "none" ? "noVoice" : shot.voice === "video" ? "videoVoice" : "doubaoVoice")
-													] }),
-													(0, react_jsx_runtime.jsx)("p", { children: shot.text }),
-													(0, react_jsx_runtime.jsx)("p", { children: shot.durationSeconds === null ? t("smartShotDuration") : shot.durationSeconds + " " + t("seconds") }),
-													shot.referenceSourceIds.length > 0 && (0, react_jsx_runtime.jsx)("p", { children: t("referencePreviewMissing") })
-												] }, shot.id);
-											})
-										}),
-										(0, react_jsx_runtime.jsx)("h4", { children: t("impactTitle") }),
-										(0, react_jsx_runtime.jsx)("p", { children: t("impactCurrentDraft") }),
-										["roles", "plans"].map((key) => (0, react_jsx_runtime.jsxs)("p", { children: [
-											t(key === "roles" ? "impactRoles" : "impactPlans"),
-											" · ",
-											inspection.impact?.scope === "current-draft" && inspection.impact[key].state === "complete" && Number.isSafeInteger(inspection.impact[key].count) ? inspection.impact[key].count : t("impactUnknown")
-										] }, key)),
-										(0, react_jsx_runtime.jsxs)("ul", { children: [inspection.affectedRoles.map((item) => (0, react_jsx_runtime.jsxs)("li", { children: [item.locator?.section === "character" && item.locator.roleId === item.roleId ? (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
-											variant: "ghost",
-											onClick: () => props.openSection("characters", { roleId: item.roleId }),
-											children: item.name ?? item.roleId
-										}) : item.name ?? item.roleId, (0, react_jsx_runtime.jsx)("p", { children: t(generationReadinessReason(item.reason)) })] }, "role:" + item.roleId)), inspection.affectedPlans.map((item, index) => (0, react_jsx_runtime.jsxs)("li", { children: [item.draftId !== null && item.locator?.section === "video-generation" && item.locator.draftId === item.draftId ? (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
-											variant: "ghost",
-											onClick: () => props.openSection("characters", { draftId: item.draftId }),
-											children: item.name ?? item.draftId
-										}) : item.name ?? item.draftId ?? t("impactUnknown"), (0, react_jsx_runtime.jsx)("p", { children: t(generationReadinessReason(item.reason)) })] }, "plan:" + index))] }),
-										[...new Set([...inspection.capabilities.reasons, ...inspection.preview.warnings].map(generationReadinessReason))].map((reason) => (0, react_jsx_runtime.jsx)("p", {
-											className: VideoSettings_module_css_default.error,
-											children: t(reason)
-										}, reason))
-									] }) : (0, react_jsx_runtime.jsx)("p", { children: t("planUnchecked") })
-								]
-							}, mediaKey)]
-						}), (0, react_jsx_runtime.jsxs)("footer", {
-							className: VideoSettings_module_css_default.footer,
-							children: [
-								(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
-									variant: "ghost",
-									disabled: uploading,
-									onClick: () => {
-										setReset((value) => value + 1);
-										props.reset();
-									},
-									children: t("resetCover")
-								}),
-								(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
-									variant: "outline",
-									disabled: uploading || state.inspecting,
-									onClick: (event) => {
-										if (validInput(event)) props.inspectPlan();
-									},
-									children: t("inspectPlan")
-								}),
-								(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
-									disabled: uploading,
-									onClick: (event) => {
-										if (validInput(event)) props.saveDefault();
-									},
-									children: t("saveDefault")
-								})
-							]
-						})] }, draft.draftId + ":" + reset)
-					]
-				})
+			return (0, react_jsx_runtime.jsxs)("section", {
+				className: VideoSettings_module_css_default.card,
+				children: [
+					(0, react_jsx_runtime.jsx)("p", { children: props.t("generationPlanOnCard") }),
+					(0, react_jsx_runtime.jsx)(GenerationEnvironmentReadiness, {
+						ownerEpoch: state.identity?.ownerEpoch,
+						read: props.readGenerationReadiness,
+						enabled: props.active,
+						openSection: props.openSection,
+						t: props.t
+					}),
+					(0, react_jsx_runtime.jsx)(GenerationConcurrencyPreferences, {
+						ownerEpoch: state.identity?.ownerKey,
+						read: props.readGenerationConcurrency,
+						save: props.saveGenerationConcurrency,
+						enabled: props.active,
+						t: props.t
+					})
+				]
 			});
 		}
 		//#endregion
@@ -7530,9 +6542,9 @@ window.__ModuleLoader__.load({
 				await retained.ready;
 				return id;
 			};
-			const refresh = () => activePage === "video" ? controller.refresh(void 0, false, true) : controller.refresh(sessionId ?? currentSession());
+			const refresh = () => activePage === "video" || activePage === "generation-preferences" ? controller.refresh(void 0, false, true) : controller.refresh(sessionId ?? currentSession());
 			const readConversation = () => {
-				if (sessionId !== void 0) activePage === "video" ? controller.refresh(void 0, false, true) : controller.refresh(sessionId, true);
+				if (sessionId !== void 0) activePage === "video" || activePage === "generation-preferences" ? controller.refresh(void 0, false, true) : controller.refresh(sessionId, true);
 			};
 			let activePage;
 			let activation = 0;
@@ -7541,6 +6553,7 @@ window.__ModuleLoader__.load({
 				const sequence = ++activation;
 				await refresh();
 				if (sequence !== activation || activePage !== page || controller.state.getSnapshot().metadataRead?.state === "error" || controller.state.getSnapshot().error !== void 0) return;
+				if (page === "generation-preferences") return;
 				if (page === "generation" && draftId !== void 0) {
 					await controller.selectGenerationDraft(draftId);
 					return;
@@ -7557,7 +6570,7 @@ window.__ModuleLoader__.load({
 				activePage = void 0;
 				activation++;
 				controller.cancelReads();
-				if (page === "generation") invalidateGenerationPreferences();
+				if (page === "generation" || page === "generation-preferences") invalidateGenerationPreferences();
 			};
 			const deactivate = () => deactivatePage("video");
 			const loadMedia = async (preview, side = "after") => {
@@ -8101,31 +7114,40 @@ window.__ModuleLoader__.load({
 					maxConcurrent
 				}, signal);
 			};
+			const generationActions = () => ({
+				...injected("generation"),
+				activate: activateGeneration,
+				deactivate: deactivateGeneration,
+				inspectPlan,
+				loadRoles,
+				loadRolePreview,
+				uploadReference,
+				readGenerationReadiness,
+				readGenerationConcurrency,
+				saveGenerationConcurrency,
+				hooks: {
+					videoSettings: controller.state,
+					roleMediaRevision
+				},
+				updatePlan: (change) => controller.updatePlan(change)
+			});
+			const activateGenerationPreferences = () => activatePage("generation-preferences");
+			const deactivateGenerationPreferences = () => deactivatePage("generation-preferences");
 			ctx.slots.inject("settings.characters.plan", () => ctx.slots.register({
 				name: "settings.characters.plan",
 				locale: namespace,
-				children: { "settings.generation.conversation": {
-					kind: "single",
-					scope: "session"
-				} },
-				inject: () => ({
-					...injected("generation"),
-					activate: activateGeneration,
-					deactivate: deactivateGeneration,
-					inspectPlan,
-					loadRoles,
-					loadRolePreview,
-					uploadReference,
-					readGenerationReadiness,
-					readGenerationConcurrency,
-					saveGenerationConcurrency,
-					hooks: {
-						videoSettings: controller.state,
-						roleMediaRevision
-					},
-					updatePlan: (change) => controller.updatePlan(change)
-				})
-			}, GenerationSettings));
+				inject: () => {
+					const actions = generationActions();
+					return {
+						hooks: { videoSettings: actions.hooks.videoSettings },
+						activate: activateGenerationPreferences,
+						deactivate: deactivateGenerationPreferences,
+						readGenerationReadiness: actions.readGenerationReadiness,
+						readGenerationConcurrency: actions.readGenerationConcurrency,
+						saveGenerationConcurrency
+					};
+				}
+			}, GenerationPlanLocation));
 			ctx.slots.inject("settings.generation.conversation", () => ctx.slots.register({ name: "settings.generation.conversation" }, AIConversation));
 			const loadRecordedPreview = async (ref) => {
 				if (controller.state.getSnapshot().identity?.ownerEpoch !== ref.ownerEpoch) throw new Error("MEMBER_CHANGED");

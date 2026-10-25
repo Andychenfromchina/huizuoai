@@ -372,7 +372,8 @@ export function deriveSearchResults(list, workspaces, query, archivedSessionIds,
         if (summary === undefined || summary.blank || !sessionVisible(summary, current, archived, archivedFilter))
             continue;
         if (sessionTitle(summary).toLowerCase().includes(q)
-            || labelOf(summary).toLowerCase().includes(q)) {
+            || labelOf(summary).toLowerCase().includes(q)
+            || summary.id.toLowerCase() === q) {
             local.push(summary);
         }
     }

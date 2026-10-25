@@ -29,6 +29,8 @@ export type QuestionAnswer = AskUserQuestionAnswer;
 type QuestionItem = AskUserQuestionItem;
 /** One option the asker offered on a question. */
 type QuestionOption = NonNullable<QuestionItem['options']>[number];
+/** The original Host recovery question has exactly two explicit choices. */
+export declare function membershipRecoveryOf(questions: readonly QuestionItem[]): QuestionItem | undefined;
 /**
  * A request narrowed to the `plan-review` presentation intent: everything the
  * decision card renders and answers with, so the panel never re-reads the
@@ -67,6 +69,7 @@ export declare function planReviewOf(questions: readonly QuestionItem[]): PlanRe
 export declare class PendingQuestion {
     #private;
     readonly sessionId: SessionId;
+    private readonly isCurrent?;
     /** Presentation discriminator used by Session pending-interaction consumers. */
     readonly kind: 'question' | 'plan-review';
     /** Opaque render identity and request key for the Session-scoped draft store. */
@@ -80,7 +83,7 @@ export declare class PendingQuestion {
      * @param questions - complete question batch.
      * @param signal - Host request and delivery lifetime.
      */
-    constructor(sessionId: SessionId, questions: readonly AskUserQuestionItem[], signal?: AbortSignal);
+    constructor(sessionId: SessionId, questions: readonly AskUserQuestionItem[], signal?: AbortSignal, isCurrent?: (() => boolean) | undefined);
     /**
      * Resolve the Host waterfall with the whole answer batch.
      * @param answer - complete structured answer batch.

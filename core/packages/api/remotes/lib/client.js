@@ -20988,7 +20988,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							total: number().int().min(0),
 							nextOffset: number().int().min(0).nullable()
 						}).optional(),
-						"state": union([literal("available"), literal("unavailable")]),
+						"state": union([literal("unavailable"), literal("available")]),
 						"master": union([literal(null), object({
 							"relativePath": string(),
 							"kind": string(),
@@ -21045,8 +21045,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						"items": array(object({
 							"preview": object({
 								"state": union([
-									literal("available"),
 									literal("unavailable"),
+									literal("available"),
 									literal("partial")
 								]),
 								"workId": string(),
@@ -21108,8 +21108,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					}),
 					"delivery": object({
 						"state": union([
-							literal("available"),
 							literal("unavailable"),
+							literal("available"),
 							literal("partial")
 						]),
 						"artifacts": array(object({
@@ -21131,7 +21131,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						"reason": union([literal(null), string()])
 					}),
 					"diagnostics": object({
-						"state": union([literal("recorded"), literal("unavailable")]),
+						"state": union([literal("unavailable"), literal("recorded")]),
 						"items": array(object({
 							"eventId": union([literal(null), string()]),
 							"at": union([literal(null), string()]),

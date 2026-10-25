@@ -1,6 +1,7 @@
 import Schema from "@deepseek-ai/schemastery";
 import { brandString } from "@deepseek-ai/dsh-brand";
 import { Zip, ZipDeflate } from "fflate";
+import { symbols } from "@deepseek-ai/cordis";
 import { SESSION_FORMAT_VERSION } from "@deepseek-ai/dsh-session";
 import { sessionFormatLogFilename } from "@deepseek-ai/dsh-session-format";
 import { SessionPersistenceNotFoundError } from "@deepseek-ai/dsh-session-persistence";
@@ -29,6 +30,59 @@ import { SessionPersistenceNotFoundError } from "@deepseek-ai/dsh-session-persis
 */
 /** Balanced default used when Session export configuration omits a compression level. */
 const DEFAULT_SESSION_LOG_COMPRESSION_LEVEL = 6;
+function captureSessionLogExportAccess(ctx, deps) {
+	const names = [
+		"sessionPersistence",
+		"sessionQuery",
+		"attachments",
+		"sessions"
+	];
+	const original = (value) => value && Reflect.get(value, symbols.original) || value;
+	const identities = names.map((name) => original(deps[name]));
+	const methods = identities.filter((value) => value !== void 0).flatMap((value) => [
+		"captureAdmission",
+		"assertAdmission",
+		"open",
+		"traceSession",
+		"readImage",
+		"readFileStream",
+		"get",
+		"flush"
+	].map((name) => ({
+		service: value,
+		name,
+		method: Reflect.get(value, name)
+	})));
+	let changed = false, disposed = false;
+	const off = ctx.on("internal/service", (name) => {
+		if (names.some((key) => key === name)) changed = true;
+	});
+	const dispose = () => {
+		if (!disposed) {
+			disposed = true;
+			off();
+		}
+	};
+	try {
+		const persistence = deps.sessionPersistence;
+		const implementation = original(persistence);
+		const assertAdmission = implementation.assertAdmission;
+		const admission = persistence.captureAdmission();
+		const check = () => {
+			if (disposed || changed || names.some((name, i) => original(ctx.get(name)) !== identities[i]) || methods.some(({ service, name, method }) => Reflect.get(service, name) !== method) || implementation.assertAdmission !== assertAdmission) throw new Error("session log export service changed");
+			persistence.assertAdmission(admission);
+		};
+		check();
+		return {
+			admission,
+			check,
+			dispose
+		};
+	} catch (error) {
+		dispose();
+		throw error;
+	}
+}
 /**
 * Resolve the persistence, session-query, and attachment services a log export needs.
 * @param ctx - the composed host context.
@@ -52,11 +106,18 @@ function sessionLogExportDeps(ctx) {
 */
 async function flushLiveSessionLog(deps, id, signal) {
 	signal?.throwIfAborted();
+	deps.access?.check();
 	const sessions = deps.sessions;
 	if (sessions === void 0) return;
 	const session = sessions.get(id);
 	if (session === void 0) return;
+	const header = session.header;
+	if (header.id !== id) throw new Error("session log export session changed");
+	deps.sessionPersistence?.assertAdmission(deps.access?.admission, session.header);
 	await sessions.flush(session);
+	deps.access?.check();
+	if (sessions.get(id) !== session || session.header !== header) throw new Error("session log export session changed");
+	deps.sessionPersistence?.assertAdmission(deps.access?.admission, session.header);
 	signal?.throwIfAborted();
 }
 /** The current generation's canonical base filename for every exported session log. */
@@ -94,20 +155,38 @@ function serializeSessionLog(header, events) {
 * @param signal - optional cancellation forwarded to the open and read.
 * @returns the serialized JSONL text, or `undefined` when the session does not exist.
 */
-async function readSessionLogText(persistence, id, signal) {
-	const options = signal === void 0 ? {} : { signal };
+async function readSessionLogText(persistence, id, signal, access) {
+	const admission = access ? access.admission : persistence.captureAdmission();
+	const check = () => {
+		signal?.throwIfAborted();
+		access?.check();
+		persistence.assertAdmission(admission);
+	};
+	const options = {
+		...signal !== void 0 ? { signal } : {},
+		...admission !== void 0 ? { admission } : {}
+	};
 	let handle;
 	try {
+		check();
 		handle = await persistence.open(id, "read", options);
 	} catch (error) {
+		check();
 		if (error instanceof SessionPersistenceNotFoundError) return void 0;
 		throw error;
 	}
 	try {
+		check();
 		const { events } = await handle.read(0, void 0, options);
+		check();
 		return serializeSessionLog(handle.header, events);
 	} finally {
-		await handle.close();
+		try {
+			check();
+		} finally {
+			await handle.close();
+		}
+		check();
 	}
 }
 /** Zip extension for each accepted raster media type. */
@@ -264,6 +343,11 @@ function sessionLogZipFilename(sessionId) {
 * @returns the export entries in zip order.
 */
 async function* sessionLogZipEntries(deps, rootContent, sessionId, includeDescendants, signal) {
+	const check = () => {
+		signal?.throwIfAborted();
+		deps.access?.check();
+	};
+	check();
 	const media = /* @__PURE__ */ new Map();
 	const files = /* @__PURE__ */ new Map();
 	const rememberAttachments = (content) => {
@@ -280,13 +364,13 @@ async function* sessionLogZipEntries(deps, rootContent, sessionId, includeDescen
 		const seen = new Set([sessionId]);
 		const collect = async function* (nodes) {
 			for (const node of nodes) {
-				signal?.throwIfAborted();
+				check();
 				const id = node.session.header.id;
 				if (seen.has(id)) continue;
 				seen.add(id);
 				await flushLiveSessionLog(deps, id, signal);
-				const content = await readSessionLogText(deps.sessionPersistence, id, signal);
-				signal?.throwIfAborted();
+				const content = await readSessionLogText(deps.sessionPersistence, id, signal, deps.access);
+				check();
 				if (content === void 0) throw new Error(`subagent "${id}" has no stored log`);
 				rememberAttachments(content);
 				yield {
@@ -296,21 +380,22 @@ async function* sessionLogZipEntries(deps, rootContent, sessionId, includeDescen
 				yield* collect(node.descendants);
 			}
 		};
+		check();
 		const lineage = await deps.sessionQuery.traceSession(sessionId, signal);
-		signal?.throwIfAborted();
+		check();
 		yield* collect(lineage.descendants);
 	}
 	for (const ref of media.values()) {
-		signal?.throwIfAborted();
+		check();
 		const stored = await deps.attachments.readImage(ref, signal);
-		signal?.throwIfAborted();
+		check();
 		yield {
 			path: mediaEntryPath(ref),
 			data: stored.data
 		};
 	}
 	for (const ref of files.values()) {
-		signal?.throwIfAborted();
+		check();
 		yield {
 			path: fileEntryPath(ref),
 			chunks: deps.attachments.readFileStream(ref, signal)
@@ -427,6 +512,10 @@ async function pushArtifactChunks(deflate, content, controller, capacity, signal
 function streamSessionLogZip(deps, rootContent, sessionId, includeDescendants, compressionLevel, signal) {
 	const consumerAbort = new AbortController();
 	const producerSignal = AbortSignal.any([signal, consumerAbort.signal]);
+	const check = () => {
+		producerSignal.throwIfAborted();
+		deps.access?.check();
+	};
 	let zip;
 	let zipTerminated = false;
 	const capacity = new ResponseCapacityGate();
@@ -435,9 +524,10 @@ function streamSessionLogZip(deps, rootContent, sessionId, includeDescendants, c
 		zipTerminated = true;
 		zip.terminate();
 	};
-	return new ReadableStream({
+	const reader = new ReadableStream({
 		start(controller) {
 			const archive = new Zip((error, data, final) => {
+				check();
 				/* v8 ignore next 3 -- fflate reports only internal zip failures, unreachable for valid inputs */
 				if (error) {
 					controller.error(error);
@@ -451,12 +541,14 @@ function streamSessionLogZip(deps, rootContent, sessionId, includeDescendants, c
 			(async () => {
 				try {
 					for await (const entry of sessionLogZipEntries(deps, rootContent, sessionId, includeDescendants, producerSignal)) {
+						check();
 						const deflate = new ZipDeflate(entry.path, { level: compressionLevel });
 						archive.add(deflate);
 						if ("content" in entry) await pushArtifactChunks(deflate, entry.content, controller, capacity, producerSignal);
 						else if ("data" in entry) await pushBinaryChunks(deflate, entry.data, controller, capacity, producerSignal);
 						else await pushStreamChunks(deflate, entry.chunks, controller, capacity, producerSignal);
 					}
+					check();
 					archive.end();
 				} catch (error) {
 					/* v8 ignore next -- typed backends reject with Error, and DOMException is one in Node */
@@ -466,6 +558,7 @@ function streamSessionLogZip(deps, rootContent, sessionId, includeDescendants, c
 			})();
 		},
 		pull() {
+			check();
 			capacity.pulled();
 		},
 		cancel(reason) {
@@ -475,7 +568,47 @@ function streamSessionLogZip(deps, rootContent, sessionId, includeDescendants, c
 	}, {
 		highWaterMark: RESPONSE_HIGH_WATER_MARK_BYTES,
 		size: (chunk) => chunk.byteLength
-	});
+	}).getReader();
+	let finished = false;
+	const finish = () => {
+		if (finished) return;
+		finished = true;
+		signal.removeEventListener("abort", aborted);
+		deps.access?.dispose();
+	};
+	const aborted = () => {
+		reader.cancel(signal.reason).catch(() => {}).finally(finish);
+	};
+	signal.addEventListener("abort", aborted, { once: true });
+	return new ReadableStream({
+		async pull(controller) {
+			try {
+				check();
+				const chunk = await reader.read();
+				check();
+				if (chunk.done) {
+					controller.close();
+					finish();
+				} else controller.enqueue(chunk.value);
+			} catch {
+				controller.error(/* @__PURE__ */ new Error("session log export interrupted"));
+				consumerAbort.abort(/* @__PURE__ */ new Error("session log export interrupted"));
+				terminateZip();
+				try {
+					await reader.cancel();
+				} finally {
+					finish();
+				}
+			}
+		},
+		async cancel(reason) {
+			try {
+				await reader.cancel(reason);
+			} finally {
+				finish();
+			}
+		}
+	}, { highWaterMark: 0 });
 }
 //#endregion
 //#region lib/types/routes.js
@@ -548,14 +681,19 @@ async function sessionLogExportResponse(ctx, request, compressionLevel) {
 	};
 	let rootContent;
 	try {
-		await flushLiveSessionLog(deps, sessionId, request.signal);
-		rootContent = await readSessionLogText(deps.sessionPersistence, sessionId, request.signal);
+		Object.assign(ready, { access: captureSessionLogExportAccess(ctx, ready) });
+		await flushLiveSessionLog(ready, sessionId, request.signal);
+		rootContent = await readSessionLogText(deps.sessionPersistence, sessionId, request.signal, ready.access);
 		request.signal.throwIfAborted();
 	} catch {
+		ready.access?.dispose();
 		request.signal.throwIfAborted();
 		return new Response("session log export failed to read the stored log", { status: 500 });
 	}
-	if (rootContent === void 0) return new Response("session not found", { status: 404 });
+	if (rootContent === void 0) {
+		ready.access?.dispose();
+		return new Response("session not found", { status: 404 });
+	}
 	return new Response(streamSessionLogZip(ready, rootContent, sessionId, descendantsValue === "true", compressionLevel, request.signal), { headers: {
 		"content-type": "application/zip",
 		"content-disposition": `attachment; filename="${sessionLogZipFilename(sessionId)}"`

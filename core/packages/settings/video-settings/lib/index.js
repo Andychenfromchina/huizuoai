@@ -1884,7 +1884,7 @@ const subtitleShape = {
 	x: fraction,
 	y: fraction,
 	align: choice("left", "center", "right"),
-	maxLines: number(1, 2, true),
+	maxLines: number(1, STYLE_LIMITS.lines, true),
 	maxCharsPerLine: number(1, STYLE_LIMITS.subtitleChars, true),
 	lineSpacingPx: number(0, STYLE_LIMITS.lineSpacingPx),
 	safeLeft: fraction,
@@ -5083,6 +5083,8 @@ function editedArtifact(artifact) {
 	return ["master", "video"].includes(artifact.kind) && artifact.role === "edited-master" || artifact.kind === "video" && artifact.role === "final-video" && artifact.renderGraphVersion === 1;
 }
 const artifactsHaveSingleFinal = (artifacts) => artifacts.some((item) => item.renderGraphVersion === 1);
+/** A bound sample may show one style caption; it is never ASR or final subtitle evidence. */
+const syntheticSubtitlePreview = (input) => input.mode === "preview" && input.source.kind === "video" && !!input.snapshot.sourceBinding && "sampleId" in input.snapshot.sourceBinding && safeText(input.snapshot.sourceBinding.sampleId) && !input.editing && !input.clip && !input.subtitleRevision && !input.content.subtitleCues?.length && !input.content.transcripts?.length && !input.content.wav && input.snapshot.targets.some((target) => target.kind === "subtitle");
 const technicalWarningMessages = {
 	BLACK_SPAN: "检测到黑屏片段，请检查成片。",
 	FIRST_FRAME_BLACK: "成片首帧为黑屏，请检查开头。",
@@ -8054,7 +8056,7 @@ var VideoSettingsEngine = class {
 				if (canonicalJson(recorded) !== canonicalJson(comparable)) fail("INVALID_RENDER_FACTS");
 			}
 			const authoredSubtitles = !!input.content.subtitleCues?.length && singleFinal && input.snapshot.targets.some((target) => target.kind === "subtitle");
-			if (!input.editing && !input.clip && !input.subtitleRevision && !authoredSubtitles || input.editing && canonicalJson(evidence.settings) !== canonicalJson(input.editing) || evidence.source.path !== input.source.path || evidence.source.sha256 !== input.source.sha256 || canonicalJson(evidence.runtime) !== canonicalJson(input.runtime) || !Array.isArray(evidence.artifacts)) fail("RENDER_FAILED");
+			if (!input.editing && !input.clip && !input.subtitleRevision && !authoredSubtitles && !(singleFinal && syntheticSubtitlePreview(input)) || input.editing && canonicalJson(evidence.settings) !== canonicalJson(input.editing) || evidence.source.path !== input.source.path || evidence.source.sha256 !== input.source.sha256 || canonicalJson(evidence.runtime) !== canonicalJson(input.runtime) || !Array.isArray(evidence.artifacts)) fail("RENDER_FAILED");
 			for (const artifact of evidence.artifacts) {
 				if (!safeText(artifact.path) || isAbsolute(artifact.path) || !within(input.outputRoot, resolve(input.outputRoot, artifact.path)) || !Number.isSafeInteger(artifact.bytes) || artifact.bytes < 0 || !safeText(artifact.kind)) fail("RENDER_FAILED");
 				const path = resolve(input.outputRoot, artifact.path);
@@ -8376,6 +8378,25 @@ var VideoSettingsEngine = class {
 		const transcript = await this.evidenceJson(mappedPins[0], id);
 		if (input.content.subtitleCues?.length && (transcript.provenance !== "AUTHORED_TIMED_SUBTITLES_NOT_ASR" || transcript.asr_run !== false || canonicalJson(transcript.authored_cues) !== canonicalJson(input.content.subtitleCues) || input.content.transcripts?.length || input.content.wav || input.subtitleRevision)) fail("INVALID_RENDER_FACTS");
 		if (!object(transcript.source) || transcript.source.sha256 !== wavs[0].sha256 || canonicalJson(transcript.words) !== canonicalJson(mapping.after) || canonicalJson(mapping.derivedTranscripts) !== canonicalJson(mappedPins) || subtitles.schemaVersion !== 1 || subtitles.status !== "SUBTITLE_DATA_NOT_QC" || canonicalJson(subtitles.binding) !== canonicalJson(integrated.binding) || subtitles.videoSha256 !== video.sha256 || subtitles.wavSha256 !== wavs[0].sha256 || canonicalJson(subtitles.transcripts) !== canonicalJson(mappedPins) || canonicalJson(subtitles.words) !== canonicalJson(mapping.after) || subtitles.subtitleSemantic !== "UNVERIFIED" || subtitles.readability !== "UNVERIFIED" || !Array.isArray(subtitles.cues) || subtitles.cues.length !== integrated.cues.length) fail("INVALID_RENDER_FACTS");
+		const syntheticPreview = syntheticSubtitlePreview(input);
+		if (!syntheticPreview && (transcript.synthetic === true || ["SYNTHETIC_PREVIEW_NOT_ASR", "SYNTHETIC_TRANSCRIPT_NOT_ASR"].includes(String(transcript.provenance)))) fail("INVALID_RENDER_FACTS");
+		if (syntheticPreview) {
+			const before = data.before, clock = input.snapshot.ingest?.clock;
+			const receipt = input.snapshot.ingest?.normalization.receipt, pcm = object(receipt) ? receipt.audioEvidence : void 0;
+			if (!object(before) || !clock || !object(pcm) || transcript.synthetic !== true || transcript.asr_run !== false || transcript.provenance !== "LOCAL_EDIT_FROM_BOUND_TRANSCRIPT_NOT_NEW_ASR" || !Array.isArray(data.warnings) || !data.warnings.includes("SYNTHETIC_PREVIEW_NOT_ASR") || before.durationSeconds !== clock.frameCount / fps || !Number.isSafeInteger(before.audioSamples) || !finiteRange(before.audioSamples, 1, 19200001) || !Number.isSafeInteger(pcm.sampleFrames) || !finiteRange(pcm.sampleFrames, 1, Number.MAX_SAFE_INTEGER) || !finiteRange(pcm.nativeAudioRate, 8e3, 192e3) || Math.abs(before.audioSamples - pcm.sampleFrames * 16e3 / pcm.nativeAudioRate) > 1) fail("INVALID_RENDER_FACTS");
+			const end = Math.min(before.audioSamples / 16e3, before.durationSeconds);
+			if (end <= .1) fail("INVALID_RENDER_FACTS");
+			const words = [{
+				word: input.content.subtitleText || "字幕样式预览",
+				start: Math.min(.15, end / 4),
+				end: end * .9
+			}];
+			originalWords.push(...words);
+			originalDocuments.push({
+				words,
+				segments: [{ words }]
+			});
+		}
 		let expectedIndices = originalWords.map((_word, index) => index);
 		if (input.subtitleRevision) {
 			exact(input.subtitleRevision, [

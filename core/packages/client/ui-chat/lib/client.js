@@ -1718,8 +1718,9 @@ window.__ModuleLoader__.load({
 				revision,
 				busy
 			]);
-			const retry = async () => {
-				if (submitting.current || !state?.available || !state.offerId || !state.requestId || !state.userMessageId) return;
+			const renderedGeneration = active.current;
+			const retry = async (event) => {
+				if (event?.isTrusted !== true || active.current !== renderedGeneration || submitting.current || !state?.available || !state.offerId || !state.requestId || !state.userMessageId) return;
 				submitting.current = true;
 				setBusy(true);
 				const generation = active.current;
@@ -1751,7 +1752,7 @@ window.__ModuleLoader__.load({
 				state?.available && (0, react_jsx_runtime.jsx)("button", {
 					type: "button",
 					disabled: busy,
-					onClick: () => void retry(),
+					onClick: (event) => void retry(event),
 					children: busy ? "正在核对原请求…" : "重试原请求"
 				}),
 				state?.inspectFailed && (0, react_jsx_runtime.jsx)("p", {

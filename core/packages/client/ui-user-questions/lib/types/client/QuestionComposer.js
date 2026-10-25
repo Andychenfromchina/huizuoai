@@ -1,8 +1,8 @@
 import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "react/jsx-runtime";
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { Button, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconChevronUpOutlineRegular, IconCloseOutlineRegular, IconEditOutlineRegular, MarkdownText, } from '@deepseek-ai/dsh-client-ui-primitives';
-import { planReviewOf, } from "./contract/slots.js";
+import { membershipRecoveryOf, planReviewOf, } from "./contract/slots.js";
 import { PlanReviewPanel } from "./PlanReviewPanel.js";
 import css from './QuestionComposer.module.css';
 /**
@@ -57,9 +57,38 @@ function AnswerField(props) {
 export function QuestionComposer(props) {
     const question = props.matched;
     const review = useMemo(() => planReviewOf(question.questions), [question]);
+    if (membershipRecoveryOf(question.questions) !== undefined) {
+        return _jsx(MembershipRecovery, { pending: question, t: props.t }, question.key);
+    }
     return review === undefined
         ? (_jsx(QuestionFlow, { pending: question, t: props.t, useStore: props.useStore, actions: props.actions }, question.key))
         : _jsx(PlanReviewPanel, { pending: question, review: review, t: props.t, renderSlot: props.renderSlot }, question.key);
+}
+/** Settle only the existing recovery question; unmount cannot hand it to another listener. */
+function MembershipRecovery({ pending, t }) {
+    const question = membershipRecoveryOf(pending.questions);
+    const submitted = useRef(false);
+    const [state, setState] = useState('waiting');
+    useEffect(() => {
+        let active = true;
+        pending.result.then(() => { if (active)
+            setState('answered'); }, () => { if (active)
+            setState('closed'); });
+        return () => {
+            active = false;
+            pending.abort(Object.assign(new Error('membership recovery presentation closed'), { code: 'ASK_ABORTED' }));
+        };
+    }, [pending]);
+    const choose = (index) => {
+        if (submitted.current || state !== 'waiting' || question === undefined)
+            return;
+        submitted.current = true;
+        const option = index === 'cancel' ? undefined : question.options?.[index];
+        const settlement = option === undefined ? pending.cancel() : pending.answer({ answers: [{ id: question.id, selected: [option.label] }] });
+        // The pending result drives status; its effect also avoids updating an unmounted card.
+        void settlement.catch(() => { });
+    };
+    return _jsx("div", { className: css.frame, children: _jsxs("section", { className: css.card, "aria-label": t('recovery.title'), children: [_jsxs("header", { className: css.header, children: [_jsx("strong", { children: t('recovery.title') }), _jsx(Button, { disabled: state !== 'waiting', onClick: () => { choose('cancel'); }, children: t('recovery.close') })] }), _jsxs("div", { className: css.body, children: [_jsx("p", { role: "status", children: t(`recovery.${state}`) }), _jsx("p", { children: question?.detail }), _jsx("p", { children: t('recovery.scope') })] }), _jsxs("footer", { className: css.footer, children: [_jsx(Button, { disabled: state !== 'waiting', onClick: () => { choose(0); }, children: t('recovery.stop') }), _jsx(Button, { variant: "primary", disabled: state !== 'waiting', onClick: () => { choose(1); }, children: t('recovery.continue') })] })] }) });
 }
 function QuestionFlow({ pending, t, useStore, actions }) {
     const questions = pending.questions;

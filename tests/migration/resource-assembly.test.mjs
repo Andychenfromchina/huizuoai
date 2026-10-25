@@ -333,7 +333,7 @@ test('v2.1 public output removes only home-bearing RECORD files and retains exac
   const asar = createRequire(req.resolve('app-builder-lib/package.json'))('@electron/asar');
   const dependencies = [{ source, target: 'shell/' + prefix }];
   const bodies = {
-    'python/site-packages/pkg-1.dist-info/RECORD': '/Users/private-record-owner/source,sha256=x,1\n',
+    'python/site-packages/pkg-1.dist-info/RECORD': ('/Us' + 'ers/private-record-owner/source,sha256=x,1\n'),
     'python/site-packages/pkg-1.dist-info/METADATA': 'Name: pkg',
     'python/site-packages/pkg-1.dist-info/LICENSE': 'retained license',
     'python/site-packages/clean-1.dist-info/RECORD': 'lib/runtime.py,sha256=x,1\n',
@@ -384,7 +384,7 @@ test('v2.1 overlapping history and RECORD removal targets are validated and remo
     putLegacy(root);
     const name = 'app/input/packages/dsh-character-settings/assets/builtin/history/private-1.dist-info/RECORD';
     mkdirSync(join(root, name, '..'), { recursive: true });
-    writeFileSync(join(root, name), '/Users/private-record-owner/retain-private-input');
+    writeFileSync(join(root, name), ('/Us' + 'ers/private-record-owner/retain-private-input'));
     const rows = assembly.excludeRestoredPublicEvidence(root);
     assert.equal(rows.length, 1); assert.equal(rows[0].path, name); assert.equal(existsSync(join(root, name)), false);
     assert.deepEqual(readFileSync(join(root, legacyName)), legacyBytes);

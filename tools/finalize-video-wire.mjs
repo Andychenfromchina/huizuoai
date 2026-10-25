@@ -9,7 +9,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const delta = JSON.parse(readFileSync(new URL('../provenance/video-wire-delta.json', import.meta.url), 'utf8'));
 const names = ['typert.host.js', 'typert.remote-client.js'];
 if (delta.schemaVersion !== 1 || JSON.stringify(Object.keys(delta.files)) !== JSON.stringify(names)) throw new Error('invalid video wire delta');
-if (delta.finalBodySha256 !== '5b287ad15262a55de066360e4c61a1e057ce56219f221ca2b095bc885eeb9ef0') throw new Error('unreviewed cumulative video wire contract');
+if (delta.finalBodySha256 !== '043f95a6b1667bce93b7178c871f4dedd793e20c7dc215ef06a1df883ced257c') throw new Error('unreviewed cumulative video wire contract');
 const marker = "import { z } from 'zod'\n";
 const outputs = names.map(name => {
   const path = resolve(root, 'core/packages/settings/video-settings/lib', name);

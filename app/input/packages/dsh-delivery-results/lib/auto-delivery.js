@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { readRenderReceipt } from './render-receipt.js';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { basename, extname, isAbsolute, join, relative, resolve } from 'node:path';
@@ -16,6 +17,9 @@ const WATCHED = new Set(['baishang_local_exec', 'baishang_media_prepare', 'baish
 const video = path => ['.mp4', '.mov', '.webm'].includes(extname(path).toLowerCase());
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const errorCode = value => typeof value==='string'&&/^[A-Z0-9_:-]{1,160}$/u.test(value)?value:null;
+const recoveryRender=exec=>exec.name==='video_settings'&&exec.arguments?.request?.action==='retryPreparation';
+const adoption=value=>({task:{sessionId:value.session_id,taskId:value.task_id},workId:value.work_id??null,version:value.version,
+  operationId:value.operation_id,requestSha256:value.request_sha256??null,manifestSha256:value.manifest_sha256??null});
 const events = session => session.snapshotEvents();
 const taskName = value => typeof value === 'string' && value.trim().length > 0 && value.length <= 512 && !/[\u0000-\u001f\u007f]/u.test(value);
 const fileView = f => ({label:f.label,path:f.relativePath,name:f.name,kind:f.kind,sha256:f.sha256,
@@ -305,7 +309,7 @@ export function createAutomaticDelivery(registry, {readGoal=()=>null, inspectVid
         video_sha256:latest?.sha256??null,specs,checks,...(renderMetadata?{render:renderMetadata}:{})},platforms,files:registry.registerMany(retained,access).map(fileView)};
     if (!validProductionRecord(record)) throw Error('AUTOMATIC_DELIVERY_RECORD_INVALID');
     await context.assertCurrent?.();
-    record=await linkPresentation(session,record,exec,value);
+    record=await linkPresentation(session,record,context.workExec??exec,value);
     await access.assertCurrent();
     if(typeof flush!=='function')throw Error('DURABILITY_UNAVAILABLE');
     // Retry a failed flush without appending a second native event.
@@ -320,16 +324,22 @@ export function createAutomaticDelivery(registry, {readGoal=()=>null, inspectVid
     if(typeof captureAuthority!=='function')throw Error('AUTHORITY_REQUIRED');
     const authority=captureAuthority(session.id);
     const context={session,cwd:session.header.cwd,taskId:goal?.phase==='active'?goal.id:session.header.id,turn:call.data.turn,callSeq:start?.seq,authority,...(hostCheck?{assertCurrent:hostCheck}:{})};
+    // Reuse the formal render binding for an actual retry receipt. The recorded
+    // production tool/call remains video_settings and its original native call.
+    if(hostCheck&&recoveryRender(exec)){
+      context.hostRender=true;
+      context.workExec={...exec,name:'video_settings_render',arguments:{request:{...exec.arguments.request,operationId:result.value.operation_id}}};
+    }
     const work=(tails.get(session)??Promise.resolve()).catch(()=>{}).then(async()=>{
       authority.check();hostCheck?.();
-      if(typeof observeToolResult==='function')context.work=await observeToolResult(session,exec,result.value);
+      if(typeof observeToolResult==='function')context.work=await observeToolResult(session,context.workExec??exec,result.value);
       authority.check();
       if(exec.name==='video_cards'&&!context.work&&!result.isError&&result.value?.ok!==false) {
         if(typeof resolveWorkResult!=='function')throw Error('AUTHORITY_REQUIRED');
         context.work=await resolveWorkResult(exec,result);
       }
       if(hostCheck) {
-        hostCheck();const value=result.value,work=context.work,request=exec.arguments?.request;
+        hostCheck();const value=result.value,work=context.work,request=(context.workExec??exec).arguments?.request;
         if(result.isError===true||value?.schema_version!=='baishang-video-settings-render.v1'||work?.versionStatus!=='COMPLETED'||
           work.task.sessionId!==session.id||work.task.taskId!==request?.task?.taskId||value.session_id!==session.id||
           value.task_id!==work.task.taskId||value.operation_id!==request.operationId||work.work_ref.operationId!==request.operationId||
@@ -359,14 +369,17 @@ export function createAutomaticDelivery(registry, {readGoal=()=>null, inspectVid
       settledHostParents.add(exec.token);
       const children=hostChildren.get(session),entry=children?.get(exec.token);
       children?.delete(exec.token);
-      if(!entry||entry.conflict||result.isError===true||result.value?.status!=='DONE')return;
+      if(!entry?.exec||entry.conflict||result.isError===true||result.value?.status!=='DONE')return;
+      const adopted=result.value.adoptedOutput;
+      if(adopted){const {settledFailures,...identity}=adopted;if(!isDeepStrictEqual(identity,adoption(entry.result.value)))return;}
+      if(entry.recovery&&!adopted||entry.failures?.some(f=>!adopted?.settledFailures?.includes(f.operationId)||!isDeepStrictEqual(f.task,adopted?.task)))return;
       const call=nativeCall(session,exec.callId),callPin=call&&digest(call);
       if(!call||callPin!==entry.callPin)return;
       const check=()=>{exec.signal?.throwIfAborted();entry.exec.signal?.throwIfAborted();
         if(nativeCall(session,exec.callId)===null||digest(nativeCall(session,exec.callId))!==callPin)throw Error('DELIVERY_EVENT_CONFLICT');};
       return enqueue(entry.exec,entry.result,session,call,call,check);
     }
-    if(exec.name!=='video_settings_render'||typeof exec.parent!=='symbol'||Symbol.keyFor(exec.parent)!==undefined||
+    if(exec.name!=='video_settings_render'&&!recoveryRender(exec)||typeof exec.parent!=='symbol'||Symbol.keyFor(exec.parent)!==undefined||
       settledHostParents.has(exec.parent)||typeof exec.rootCallId!=='string'||
       !exec.callId.startsWith(exec.rootCallId+':host:')||!/^:[1-9][0-9]*$/.test(exec.callId.slice((exec.rootCallId+':host').length)))return;
     const call=nativeCall(session,exec.rootCallId);
@@ -374,12 +387,29 @@ export function createAutomaticDelivery(registry, {readGoal=()=>null, inspectVid
     let children=hostChildren.get(session);if(!children){children=new Map();hostChildren.set(session,children);}
     const previous=children.get(exec.parent);
     if(!previous&&children.size>=128)throw Error('DELIVERY_PENDING_LIMIT');
+    const raw=result.value;
+    if(result.isError===true&&!raw?.render&&!raw?.artifacts?.length&&!raw?.video&&!raw?.output_root&&!raw?.work_id&&!raw?.version&&
+      raw?.schema_version!=='baishang-video-settings-render.v1'&&raw?.status!=='UNKNOWN'&&raw?.state!=='UNKNOWN'&&
+      !['OUTCOME_UNKNOWN','RENDER_COMMIT_UNKNOWN','SUBMISSION_UNCERTAIN'].includes(result.error?.info?.code)){
+      if(raw?.status==='FAILED'&&raw.processSettled===true)return;
+      const operationId=exec.arguments?.request?.operationId;
+      // A timeout alone is not proof. Only the original Host's later persisted
+      // settled-attempt observation may discharge this pending failure.
+      if(typeof operationId==='string'){
+        const entry=previous??{callPin:digest(call),failures:[]};entry.failures??=[];
+        const failure={operationId,task:structuredClone(exec.arguments?.request?.task)};
+        if(!entry.failures.some(f=>isDeepStrictEqual(f,failure)))entry.failures.push(failure);
+        if(entry.failures.length>80)entry.conflict=true;
+        children.set(exec.parent,entry);return;
+      }
+    }
+    if(recoveryRender(exec)&&raw?.ok===true&&raw.action==='retryPreparation')result={...result,value:raw.render};
     if(result.isError===true||result.value?.schema_version!=='baishang-video-settings-render.v1'){
       children.set(exec.parent,{conflict:true});return;
     }
-    const pin=digest({callId:exec.callId,arguments:exec.arguments,value:result.value});
-    if(previous){if(previous.pin!==pin)previous.conflict=true;return;}
-    children.set(exec.parent,{pin,callPin:digest(call),exec:{...exec,arguments:structuredClone(exec.arguments)},result:{...result,value:structuredClone(result.value)}});
+    const pin=digest({task:exec.arguments?.request?.task,receipt:adoption(result.value)});
+    if(previous?.exec){if(previous.pin!==pin||!isDeepStrictEqual(previous.result.value,result.value))previous.conflict=true;return;}
+    children.set(exec.parent,{...previous,pin,callPin:digest(call),recovery:recoveryRender(exec),exec:{...exec,arguments:structuredClone(exec.arguments)},result:{...result,value:structuredClone(result.value)}});
   }
   return {
     async replayGeneration(session,completion) {
@@ -438,6 +468,7 @@ export function createAutomaticDelivery(registry, {readGoal=()=>null, inspectVid
     observe(exec,result) {
       if(closing)return;
       if(exec.name==='produce_video')return nativeResult(exec,result);
+      if(recoveryRender(exec))return nativeResult(exec,result);
       if(!WATCHED.has(exec.name)||!exec.agent?.session)return;
       if(exec.name==='video_settings_render'&&exec.parent!==undefined&&nativeCall(exec.agent.session,exec.rootCallId))
         return nativeResult(exec,result);

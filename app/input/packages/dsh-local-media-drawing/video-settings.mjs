@@ -298,7 +298,8 @@ export async function readMediaReadiness({directories,asrRuntime,runtime,signal,
     const directory=directories?.[role];
     if(directory===null||directory===undefined){rows.push({role,path:null,state:'NOT_CONFIGURED',code:'MEDIA_DIRECTORY_NOT_CONFIGURED'});continue;}
     try{const identity=await readinessDirectory(directory,role!=='materials',check);rows.push({role,path:directory,state:'READY',code:null,...identity});}
-    catch(error){await check();rows.push({role,path:directory,state:'UNAVAILABLE',code:error.code==='MEDIA_DIRECTORY_CHANGED'?error.code:'MEDIA_DIRECTORY_UNAVAILABLE'});}
+    catch(error){await check();rows.push({role,path:directory,state:'UNAVAILABLE',code:error.code==='MEDIA_DIRECTORY_CHANGED'?error.code:
+      ['ENOENT','ENOTDIR'].includes(error.code)?'SOURCE_NOT_FOUND':['EACCES','EPERM'].includes(error.code)?'MEDIA_DIRECTORY_PERMISSION_DENIED':'MEDIA_DIRECTORY_UNAVAILABLE'});}
   }
   let disk={state:'UNAVAILABLE',targetFreeBytes:MEDIA_FREE_SPACE_TARGET_BYTES,volumes:[],code:'MEDIA_DIRECTORY_NOT_CONFIGURED'};
   const destinations=rows.filter(row=>['output','storage'].includes(row.role)&&row.state==='READY')

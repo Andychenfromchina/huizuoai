@@ -166,9 +166,9 @@ test('invalid manifest paths, duplicated IDs, drifted group relation and oversiz
   }
 });
 test('real local 8741 snapshot imports by manifest, preserves four missing images and three upstream gaps', async () => {
-  const root = new URL('file:///Users/andy/Documents/Chats/outputs/HUIZUO-BUILTIN600-ARCHITECT-20261008T105015Z/fixtures/source/');
-  const catalog = JSON.parse(await readFile(new URL('public-avatar-catalog.json', root)));
-  const manifest = JSON.parse(await readFile(new URL('download-manifest.json', root)));
+  const bytes = await readFile(new URL('./fixtures/resource-index-8741.json', import.meta.url));
+  assert.equal(createHash('sha256').update(bytes).digest('hex'), '044b4a3005add6f944b1ea13e9a41d2cad3faebd51da1934b8467da994ae8f1f');
+  const { catalog, manifest } = JSON.parse(bytes);
   const index = buildResourceIndex({ catalog, manifest });
   assert.equal(index.groups.length, 8741); assert.equal(index.assets.length, 11405);
   assert.deepEqual(index.missing, { groupsWithoutAssetId: 28, files: 4, upstreamGroups: 3 });

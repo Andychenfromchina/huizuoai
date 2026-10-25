@@ -2938,7 +2938,10 @@ export async function createArkExecutor({
     const signal=durableAbort.signal;
     const jobPin=pinDeliveryFile(record.binding.jobPath,'job',record.binding.jobSha256);
     const before=()=>{signal.throwIfAborted();scope.assertCurrent();jobPin.check();};
-    let queue,token,outcome;
+    let queue,token,outcome,dispatchIntent=false,transportInvoked=false;
+    // Per-invocation authority: tool JSON and exception text cannot create this proof.
+    const notInvoked=Object.freeze({});
+    const verifyNotSent=proof=>proof===notInvoked?!transportInvoked:durableHost.verifyNotSent?.(proof)??false;
     const check=()=>{before();queue.check();durableStore.assertCurrent(scope,token);};
     try {
       queue=await captureQueuePolicy(scope,{signal,assertCurrent:before});before();
@@ -2961,32 +2964,37 @@ export async function createArkExecutor({
         } finally {clearTimeout(timer);if(abort)planSignal.removeEventListener('abort',abort);}
         if(typeof planCheck!=='function')throw new ArkBridgeError('WORK_PLAN_CHECK_UNAVAILABLE','原作品方案核对未返回归属',409);
         const verify=()=>{check();ready.check();planCheck();};
+        const createUrl=ready.provider.baseUrl+'/contents/generations/tasks',createOptions={method:'POST',redirect:'error',
+          headers:{authorization:'Bearer '+credential,'content-type':'application/json'},body:ready.body,
+          signal:AbortSignal.any([signal,AbortSignal.timeout(requestTimeoutMs)])};
         durableStore.beginDispatch(scope,token,verify,ready.requestEvidence);
+        dispatchIntent=true;
         // Durable dispatch fact precedes the only POST. Never retry an ambiguous result.
         let result={};
         try {
-          const createUrl=ready.provider.baseUrl+'/contents/generations/tasks',createOptions={method:'POST',redirect:'error',
-            headers:{authorization:'Bearer '+credential,'content-type':'application/json'},body:ready.body,
-            signal:AbortSignal.any([signal,AbortSignal.timeout(requestTimeoutMs)])};
           verify();
           effects.emit(() => ({ kind: 'providerSubmissions', ...effectIdentity(record), evidence: 'CREATE_TRANSPORT_INVOKED', outcome: 'UNKNOWN' }));
+          transportInvoked=true;
           const response=await fetchImpl(createUrl,createOptions);
           result={httpStatus:response.status,requestId:response.headers?.get?.('x-request-id')??null};
           try{const value=await responseJson(response,1024*1024,'create_response');result={...result,taskId:value?.id,providerCode:value?.error?.code,providerField:value?.error?.param,
             providerDiagnostic:redactProviderDiagnostic(value?.error?.message,[credential,...ready.diagnosticPrivateValues])};}catch{}
         }catch(error){
-          // Only an existing Host transport verifier may prove zero bytes sent.
-          if(error?.transportEvidence)result={transportEvidence:error.transportEvidence};
+          // Before invocation we know the local boundary was not crossed. Once
+          // invoked, only the existing transport verifier can prove zero bytes.
+          if(!transportInvoked)result={invocationEvidence:notInvoked};
+          else if(error?.transportEvidence)result={transportEvidence:error.transportEvidence};
         }
         outcome=result;return result;
       });
       // Preserve a received task ID before reporting local cancellation/service stop.
       scope.assertCurrent();
-      durableStore.recordOutcome(scope,token,outcome,durableHost.verifyNotSent);
+      durableStore.recordOutcome(scope,token,outcome,verifyNotSent);
       pendingDispatches.delete(durableJobId);queuedDurableJobs.delete(durableJobId);
     }catch(error){
       try{
-        if(token&&outcome)durableStore.recordOutcome(scope,token,outcome,durableHost.verifyNotSent);
+        if(token&&dispatchIntent&&!transportInvoked&&!outcome)outcome={invocationEvidence:notInvoked};
+        if(token&&outcome)durableStore.recordOutcome(scope,token,outcome,verifyNotSent);
         else if(token&&error?.code==='API_PARAMETER_UNSUPPORTED'&&error.field==='reference.durationSeconds'&&error.retryable===false)
           durableStore.rejectQueuedInput(scope,token,{code:error.code,field:error.field,retryable:false});
         else if(token)durableStore.suspend(scope,token);

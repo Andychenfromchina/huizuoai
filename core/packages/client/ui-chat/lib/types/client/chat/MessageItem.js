@@ -178,8 +178,9 @@ export const TurnErrorNodeView = memo(function TurnErrorNodeView({ node, t, retr
         });
         return () => { active.current++; };
     }, [node.data.seq, node.data.code, retryFailedTurn, revision, busy]);
-    const retry = async () => {
-        if (submitting.current || !state?.available || !state.offerId || !state.requestId || !state.userMessageId)
+    const renderedGeneration = active.current;
+    const retry = async (event) => {
+        if (event?.isTrusted !== true || active.current !== renderedGeneration || submitting.current || !state?.available || !state.offerId || !state.requestId || !state.userMessageId)
             return;
         submitting.current = true;
         setBusy(true);
@@ -199,7 +200,7 @@ export const TurnErrorNodeView = memo(function TurnErrorNodeView({ node, t, retr
             setBusy(false);
         }
     };
-    return _jsxs("div", { children: [_jsx(TurnErrorItem, { node: node.data, t: t }), state?.available && _jsx("button", { type: "button", disabled: busy, onClick: () => void retry(), children: busy ? '正在核对原请求…' : '重试原请求' }), state?.inspectFailed && _jsx("p", { role: "status", "data-retry-error": state.inspectCode, children: t('message.retryInspectFailed') }), state?.consumed && _jsx("p", { role: "status", children: "\u672C\u5931\u8D25\u94FE\u7684\u4E00\u6B21\u91CD\u8BD5\u673A\u4F1A\u5DF2\u4F7F\u7528\uFF1B\u539F\u5931\u8D25\u8BB0\u5F55\u5DF2\u4FDD\u7559\uFF0C\u7ED3\u679C\u8BF7\u67E5\u770B\u540E\u7EED\u56DE\u5408\u3002" }), state?.failed && _jsx("p", { role: "status", children: "\u5F53\u524D\u72B6\u6001\u672A\u5141\u8BB8\u542F\u52A8\u91CD\u8BD5\uFF0C\u539F\u8BF7\u6C42\u548C\u5931\u8D25\u8BB0\u5F55\u5DF2\u4FDD\u7559\u3002" })] });
+    return _jsxs("div", { children: [_jsx(TurnErrorItem, { node: node.data, t: t }), state?.available && _jsx("button", { type: "button", disabled: busy, onClick: event => void retry(event), children: busy ? '正在核对原请求…' : '重试原请求' }), state?.inspectFailed && _jsx("p", { role: "status", "data-retry-error": state.inspectCode, children: t('message.retryInspectFailed') }), state?.consumed && _jsx("p", { role: "status", children: "\u672C\u5931\u8D25\u94FE\u7684\u4E00\u6B21\u91CD\u8BD5\u673A\u4F1A\u5DF2\u4F7F\u7528\uFF1B\u539F\u5931\u8D25\u8BB0\u5F55\u5DF2\u4FDD\u7559\uFF0C\u7ED3\u679C\u8BF7\u67E5\u770B\u540E\u7EED\u56DE\u5408\u3002" }), state?.failed && _jsx("p", { role: "status", children: "\u5F53\u524D\u72B6\u6001\u672A\u5141\u8BB8\u542F\u52A8\u91CD\u8BD5\uFF0C\u539F\u8BF7\u6C42\u548C\u5931\u8D25\u8BB0\u5F55\u5DF2\u4FDD\u7559\u3002" })] });
 });
 /** Max-tokens turn-end notice keyed Chat renderer. */
 export const TurnMaxTokensNodeView = memo(function TurnMaxTokensNodeView({ t }) {

@@ -20,11 +20,11 @@
  * the fixed 64 KiB response queue plus one synchronous fflate push.
  * @module
  */
-import type { Context } from '@deepseek-ai/cordis';
+import { type Context } from '@deepseek-ai/cordis';
 import type { AttachmentStore } from '@deepseek-ai/dsh-attachment';
 import type { SessionQueryEngine } from '@deepseek-ai/dsh-session-query';
 import type { SessionEvent, SessionHeader, SessionId, SessionStore } from '@deepseek-ai/dsh-session';
-import type { SessionPersistence } from '@deepseek-ai/dsh-session-persistence';
+import type { SessionAdmission, SessionPersistence } from '@deepseek-ai/dsh-session-persistence';
 /** Valid fflate DEFLATE levels accepted by session-log export. */
 export type SessionLogCompressionLevel = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 /** Balanced default used when Session export configuration omits a compression level. */
@@ -42,7 +42,15 @@ export interface SessionLogExportReady {
     readonly sessionPersistence: SessionPersistence;
     readonly attachments: AttachmentStore;
     readonly sessions: SessionStore | undefined;
+    readonly access?: SessionLogExportAccess;
 }
+/** One original persistence capability and service lifetime for the whole download. */
+export interface SessionLogExportAccess {
+    readonly admission: SessionAdmission | undefined;
+    check(): void;
+    dispose(): void;
+}
+export declare function captureSessionLogExportAccess(ctx: Context, deps: SessionLogExportReady): SessionLogExportAccess;
 /**
  * Resolve the persistence, session-query, and attachment services a log export needs.
  * @param ctx - the composed host context.
@@ -57,7 +65,7 @@ export declare function sessionLogExportDeps(ctx: Context): SessionLogExportDeps
  * @param id - the session whose artifact is about to be read.
  * @param signal - optional cancellation observed around the flush barrier.
  */
-export declare function flushLiveSessionLog(deps: Pick<SessionLogExportDeps, 'sessions'>, id: SessionId, signal?: AbortSignal): Promise<void>;
+export declare function flushLiveSessionLog(deps: Pick<SessionLogExportReady, 'sessions' | 'access'> & Partial<Pick<SessionLogExportReady, 'sessionPersistence'>>, id: SessionId, signal?: AbortSignal): Promise<void>;
 /** One exported file: a serialized session log or one referenced attachment object. */
 export type SessionLogZipEntry = {
     readonly path: string;
@@ -89,7 +97,7 @@ export declare function serializeSessionLog(header: SessionHeader, events: reado
  * @param signal - optional cancellation forwarded to the open and read.
  * @returns the serialized JSONL text, or `undefined` when the session does not exist.
  */
-export declare function readSessionLogText(persistence: SessionPersistence, id: SessionId, signal?: AbortSignal): Promise<string | undefined>;
+export declare function readSessionLogText(persistence: SessionPersistence, id: SessionId, signal?: AbortSignal, access?: SessionLogExportAccess): Promise<string | undefined>;
 /**
  * The export archive filename for one root session.
  * @param sessionId - the root session id (sanitized to one safe path segment).

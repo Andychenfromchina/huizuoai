@@ -33,7 +33,10 @@ it('submits the original offer once and shows consumed status after refreshing',
   // jsdom clicks remain untrusted and this does not simulate a native device click.
   const propsKey = Object.keys(button).find(key => key.startsWith('__reactProps$'))
   expect(propsKey).toBeDefined()
-  const handler = (button as unknown as Record<string, { onClick: (event: { isTrusted: boolean }) => void }>)[propsKey!].onClick
+  if (propsKey === undefined) throw new Error('React event props key is missing')
+  const installedProps = (button as unknown as Record<string, { onClick: (event: { isTrusted: boolean }) => void }>)[propsKey]
+  if (installedProps === undefined) throw new Error('React event props are missing')
+  const handler = installedProps.onClick
   expect(typeof handler).toBe('function')
   act(() => { handler({ isTrusted: true }); handler({ isTrusted: true }) })
   expect(call.mock.calls.filter(([request]) => request.action === 'retry')).toHaveLength(1)

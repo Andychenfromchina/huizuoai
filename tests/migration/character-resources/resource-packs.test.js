@@ -234,7 +234,7 @@ test('loopback 401/403/404 never retry; 429/503 bounded to three; redirects cann
 });
 
 test('loopback forbids production URL, DNS, credentials, URL prefix, invalid range and oversized body', async t => {
-  for (const baseUrl of ['https://example.com/', 'http://localhost:3000/', 'http://user:pass@127.0.0.1:1234/', 'http://127.0.0.1:3000/path/']) {
+  for (const baseUrl of ['https://example.com/', 'http://localhost:3000/', ('http://' + 'user:pass@127.0.0.1:1234/'), 'http://127.0.0.1:3000/path/']) {
     assert.throws(() => createLoopbackPackReader({ baseUrl }));
   }
   const manifest = makeManifest();

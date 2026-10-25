@@ -314,7 +314,7 @@ window.__ModuleLoader__.load({
 			const onRightbarDrag = (0, react.useCallback)((dx) => {
 				actions.setRightbar(rightbarBase.current - dx);
 			}, [actions]);
-			const productTitle = {}.DSH_CLIENT_TITLE ?? t("brand.localBuild");
+			const productTitle = "汇作AI";
 			const rightbarMax = cols.rightbar === 0 ? 0 : clampWidth(rightbarPreference, 300, viewport * RIGHTBAR_MAX_RATIO);
 			const sidebar = (0, react.useMemo)(() => renderSlot("sidebar", {
 				collapsed: sidebarCollapsed,

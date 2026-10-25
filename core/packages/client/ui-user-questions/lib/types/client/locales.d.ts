@@ -16,6 +16,14 @@ export declare const zh: {
     'plan.approve': string;
     'plan.decline': string;
     'plan.discuss': string;
+    'recovery.title': string;
+    'recovery.waiting': string;
+    'recovery.answered': string;
+    'recovery.closed': string;
+    'recovery.scope': string;
+    'recovery.stop': string;
+    'recovery.continue': string;
+    'recovery.close': string;
 };
 /** The question namespace key union. */
 export type QuestionKey = keyof typeof zh;
@@ -36,5 +44,13 @@ export declare const en: {
     'plan.approve': string;
     'plan.decline': string;
     'plan.discuss': string;
+    'recovery.title': string;
+    'recovery.waiting': string;
+    'recovery.answered': string;
+    'recovery.closed': string;
+    'recovery.scope': string;
+    'recovery.stop': string;
+    'recovery.continue': string;
+    'recovery.close': string;
 };
 //# sourceMappingURL=locales.d.ts.map

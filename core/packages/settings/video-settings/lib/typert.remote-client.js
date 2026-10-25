@@ -7482,7 +7482,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema = () => 
 }),
   'proofread': z.object({
   'paging':z.strictObject({offset:z.number().int().min(0),total:z.number().int().min(0),nextOffset:z.number().int().min(0).nullable()}).optional(),
-  'state': z.union([z.literal("available"), z.literal("unavailable")]),
+  'state': z.union([z.literal("unavailable"), z.literal("available")]),
   'master': z.union([z.literal(null), z.object({
   'relativePath': z.string(),
   'kind': z.string(),
@@ -7516,7 +7516,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema = () => 
   'state': z.union([z.literal("unknown"), z.literal("known")]),
   'items': z.array(z.object({
   'preview': z.object({
-  'state': z.union([z.literal("available"), z.literal("unavailable"), z.literal("partial")]),
+  'state': z.union([z.literal("unavailable"), z.literal("available"), z.literal("partial")]),
   'workId': z.string(),
   'version': z.union([z.literal(null), z.number()]),
   'platform': z.union([z.literal(null), z.string()]),
@@ -7567,7 +7567,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema = () => 
   'reason': z.union([z.literal(null), z.string()]),
 }),
   'delivery': z.object({
-  'state': z.union([z.literal("available"), z.literal("unavailable"), z.literal("partial")]),
+  'state': z.union([z.literal("unavailable"), z.literal("available"), z.literal("partial")]),
   'artifacts': z.array(z.object({
   'relativePath': z.string(),
   'kind': z.string(),
@@ -7578,7 +7578,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema = () => 
   'reason': z.union([z.literal(null), z.string()]),
 }),
   'diagnostics': z.object({
-  'state': z.union([z.literal("recorded"), z.literal("unavailable")]),
+  'state': z.union([z.literal("unavailable"), z.literal("recorded")]),
   'items': z.array(z.object({
   'eventId': z.union([z.literal(null), z.string()]),
   'at': z.union([z.literal(null), z.string()]),

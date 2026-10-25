@@ -115,3 +115,29 @@ test('G1-F05-01 original business session failure stops both Host entries after 
   assert.equal(world.executed??0,0);assert.equal(world.submitted??0,0);assert.equal(world.written?.length??0,0);assert.equal(credentialWrites,0);
  });
 });
+
+test('P1-1 actual produce entry resolves the requested folder before mounted readiness',async t=>{
+ for(const mode of ['relative','absolute','frozen','blank','traversal','outside','missing','symlink','unconfigured','permission'])await t.test(mode,async t=>{
+  const f=await fixture(t),fs=await import('node:fs/promises'),folder=join(f.dir,'20260808');await mkdir(folder);
+  const original=f.ctx.get('videoSettings').call;
+  f.ctx.set('videoSettings',{call:async(...args)=>{const r=await original(...args);return {...r,taskDefaults:{...r.taskDefaults,output:{directory:f.dir},materials:{directory:f.dir}}};}});
+  const world=createWorld({materialsRoot:mode==='unconfigured'?null:f.dir,folders:{[folder]:['source.mp4']}});
+  let reads=0;const directories=[];
+  const service={async check(request,options){directories.push(options.materialsDirectory);if(mode==='frozen'&&++reads===2)world.materialsRoot='/wrong-live-root';return f.service().check(request,options);}};
+  const host=createHost(mod,world,{extraServices:{baishangReadiness:service},text:'剪辑文件夹中的素材，先不发布'});
+  t.after(()=>rm(host.userData,{recursive:true,force:true}));
+  let selected=mode==='absolute'?folder:'20260808';
+  if(mode==='blank')selected='   ';if(mode==='traversal')selected='../outside';if(mode==='outside')selected=join(f.dir,'..','outside');
+  if(mode==='missing')selected='missing';if(mode==='symlink'){await fs.symlink(folder,join(f.dir,'link'));selected='link';}
+  const promises=(await import('node:fs')).promises,opendir=promises.opendir,opened=[];
+  promises.opendir=async function(path,...args){opened.push(path);if(mode==='permission'&&path===folder)throw Object.assign(Error('denied'),{code:'EACCES'});return opendir.call(this,path,...args);};
+  let result;try{result=await host.call('produce_video',{sourceFolder:selected});}finally{promises.opendir=opendir;}
+  const good=['relative','absolute','frozen'].includes(mode);
+  if(good){assert.ok(host.hostCalls('glob').length>0,JSON.stringify(result));assert.ok(host.hostCalls('glob').every(x=>x.args.path===folder));assert.ok(directories.length>=2);assert.ok(directories.every(p=>p===folder));}
+  else{assert.equal(host.hostCalls('glob').length,0);assert.equal(host.hostCalls('video_settings_render').length,0);
+   const code={blank:'INVALID_REQUEST',traversal:'INVALID_REQUEST',outside:'SOURCE_FOLDER_OUTSIDE_MATERIALS',missing:'SOURCE_NOT_FOUND',symlink:'MEDIA_DIRECTORY_UNAVAILABLE',unconfigured:'LOCAL_MATERIALS_ROOT_UNAVAILABLE',permission:'MEDIA_DIRECTORY_PERMISSION_DENIED'}[mode];
+   assert.equal(result.error?.code,code,JSON.stringify(result));
+   if(['blank','traversal','outside','symlink','unconfigured'].includes(mode))assert.ok(!opened.includes(join(f.dir,selected)));
+  }
+ });
+});

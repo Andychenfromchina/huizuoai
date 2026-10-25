@@ -532,7 +532,7 @@ export function apply(ctx: Context): void {
         activate: activateGenerationPreferences, deactivate: deactivateGenerationPreferences,
         readGenerationReadiness: actions.readGenerationReadiness,
         readGenerationConcurrency: actions.readGenerationConcurrency,
-        saveGenerationConcurrency: actions.saveGenerationConcurrency }
+        saveGenerationConcurrency }
     },
   }, GenerationPlanLocation))
   ctx.slots.inject('settings.generation.conversation', () => ctx.slots.register({

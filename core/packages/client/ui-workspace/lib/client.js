@@ -574,7 +574,7 @@ window.__ModuleLoader__.load({
 			for (const id of list.ids) {
 				const summary = list.byId[id];
 				if (summary === void 0 || summary.blank || !sessionVisible(summary, current, archived, archivedFilter)) continue;
-				if (sessionTitle(summary).toLowerCase().includes(q) || labelOf(summary).toLowerCase().includes(q)) local.push(summary);
+				if (sessionTitle(summary).toLowerCase().includes(q) || labelOf(summary).toLowerCase().includes(q) || summary.id.toLowerCase() === q) local.push(summary);
 			}
 			const localById = new Map(local.map((summary) => [summary.id, summary]));
 			const orderedLocal = orderByRecency(local.map((summary) => summary.id), list.byId).map((id) => localById.get(id));

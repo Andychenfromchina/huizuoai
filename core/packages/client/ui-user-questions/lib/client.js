@@ -9,6 +9,11 @@ window.__ModuleLoader__.load({
 		let react = require("react");
 		let _deepseek_ai_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
 		//#region lib/types/client/contract/slots.js
+		/** The original Host recovery question has exactly two explicit choices. */
+		function membershipRecoveryOf(questions) {
+			const question = questions.length === 1 ? questions[0] : void 0;
+			return question !== void 0 && /^membership-recover-[a-zA-Z0-9:_-]{1,128}$/u.test(question.id) && question.multiSelect !== true && question.intent === void 0 && question.options?.length === 2 && question.options[0]?.label === "停止并保留结果" && question.options[1]?.label === "继续原请求" ? question : void 0;
+		}
 		function settlePendingComposer(settle, failureMessage) {
 			try {
 				settle();
@@ -60,6 +65,7 @@ window.__ModuleLoader__.load({
 		/** One answerable Client presentation of a pending Host waterfall. */
 		var PendingQuestion = class {
 			sessionId;
+			isCurrent;
 			/** Presentation discriminator used by Session pending-interaction consumers. */
 			kind;
 			/** Opaque render identity and request key for the Session-scoped draft store. */
@@ -79,8 +85,9 @@ window.__ModuleLoader__.load({
 			* @param questions - complete question batch.
 			* @param signal - Host request and delivery lifetime.
 			*/
-			constructor(sessionId, questions, signal) {
+			constructor(sessionId, questions, signal, isCurrent) {
 				this.sessionId = sessionId;
+				this.isCurrent = isCurrent;
 				nextQuestionKey += 1;
 				this.key = `question:${String(nextQuestionKey)}`;
 				this.questions = questions;
@@ -107,6 +114,16 @@ window.__ModuleLoader__.load({
 			*/
 			answer(answer) {
 				return settlePendingComposer(() => {
+					const recovery = membershipRecoveryOf(this.questions);
+					if (recovery !== void 0) {
+						try {
+							if (this.isCurrent?.() !== true) throw questionError("membership recovery question expired", "ASK_ABORTED");
+						} catch (error) {
+							this.abort(error);
+							throw error;
+						}
+						if (answer.answers.length !== 1 || answer.answers[0]?.id !== recovery.id || answer.answers[0].custom !== void 0 || answer.answers[0].selected.length !== 1 || !recovery.options?.some((option) => option.label === answer.answers[0]?.selected[0])) throw questionError("invalid membership recovery selection", "ASK_CANCELLED");
+					}
 					this.finish(() => {
 						this.#resolve(answer);
 					});
@@ -115,6 +132,10 @@ window.__ModuleLoader__.load({
 			/** Delegate an unanswered request to the next waterfall listener. */
 			delegate() {
 				if (this.#settled) return;
+				if (this.questions.some((question) => question.id.startsWith("membership-recover-"))) {
+					this.abort(questionError("membership recovery presentation closed", "ASK_ABORTED"));
+					return;
+				}
 				this.finish(() => {
 					this.#reject(this.#delegated);
 				});
@@ -450,6 +471,10 @@ window.__ModuleLoader__.load({
 		function QuestionComposer(props) {
 			const question = props.matched;
 			const review = (0, react.useMemo)(() => planReviewOf(question.questions), [question]);
+			if (membershipRecoveryOf(question.questions) !== void 0) return (0, react_jsx_runtime.jsx)(MembershipRecovery, {
+				pending: question,
+				t: props.t
+			}, question.key);
 			return review === void 0 ? (0, react_jsx_runtime.jsx)(QuestionFlow, {
 				pending: question,
 				t: props.t,
@@ -461,6 +486,80 @@ window.__ModuleLoader__.load({
 				t: props.t,
 				renderSlot: props.renderSlot
 			}, question.key);
+		}
+		/** Settle only the existing recovery question; unmount cannot hand it to another listener. */
+		function MembershipRecovery({ pending, t }) {
+			const question = membershipRecoveryOf(pending.questions);
+			const submitted = (0, react.useRef)(false);
+			const [state, setState] = (0, react.useState)("waiting");
+			(0, react.useEffect)(() => {
+				let active = true;
+				pending.result.then(() => {
+					if (active) setState("answered");
+				}, () => {
+					if (active) setState("closed");
+				});
+				return () => {
+					active = false;
+					pending.abort(Object.assign(/* @__PURE__ */ new Error("membership recovery presentation closed"), { code: "ASK_ABORTED" }));
+				};
+			}, [pending]);
+			const choose = (index) => {
+				if (submitted.current || state !== "waiting" || question === void 0) return;
+				submitted.current = true;
+				const option = index === "cancel" ? void 0 : question.options?.[index];
+				(option === void 0 ? pending.cancel() : pending.answer({ answers: [{
+					id: question.id,
+					selected: [option.label]
+				}] })).catch(() => {});
+			};
+			return (0, react_jsx_runtime.jsx)("div", {
+				className: QuestionComposer_module_css_default.frame,
+				children: (0, react_jsx_runtime.jsxs)("section", {
+					className: QuestionComposer_module_css_default.card,
+					"aria-label": t("recovery.title"),
+					children: [
+						(0, react_jsx_runtime.jsxs)("header", {
+							className: QuestionComposer_module_css_default.header,
+							children: [(0, react_jsx_runtime.jsx)("strong", { children: t("recovery.title") }), (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
+								disabled: state !== "waiting",
+								onClick: () => {
+									choose("cancel");
+								},
+								children: t("recovery.close")
+							})]
+						}),
+						(0, react_jsx_runtime.jsxs)("div", {
+							className: QuestionComposer_module_css_default.body,
+							children: [
+								(0, react_jsx_runtime.jsx)("p", {
+									role: "status",
+									children: t(`recovery.${state}`)
+								}),
+								(0, react_jsx_runtime.jsx)("p", { children: question?.detail }),
+								(0, react_jsx_runtime.jsx)("p", { children: t("recovery.scope") })
+							]
+						}),
+						(0, react_jsx_runtime.jsxs)("footer", {
+							className: QuestionComposer_module_css_default.footer,
+							children: [(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
+								disabled: state !== "waiting",
+								onClick: () => {
+									choose(0);
+								},
+								children: t("recovery.stop")
+							}), (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
+								variant: "primary",
+								disabled: state !== "waiting",
+								onClick: () => {
+									choose(1);
+								},
+								children: t("recovery.continue")
+							})]
+						})
+					]
+				})
+			});
 		}
 		function QuestionFlow({ pending, t, useStore, actions }) {
 			const questions = pending.questions;
@@ -808,7 +907,15 @@ window.__ModuleLoader__.load({
 			"plan.header": "计划待审",
 			"plan.approve": "同意执行",
 			"plan.decline": "拒绝",
-			"plan.discuss": "要求修改"
+			"plan.discuss": "要求修改",
+			"recovery.title": "原会员请求等待确认",
+			"recovery.waiting": "等待你明确选择是否继续原请求。",
+			"recovery.answered": "已提交本次选择；后续处理结果尚未确认。",
+			"recovery.closed": "此确认已关闭，不能再继续；原请求与失败记录仍保留。",
+			"recovery.scope": "继续前会重新核对原账户、会话、当前步骤及授权。此选择不代表请求已发送、供应商已受理或已结算。",
+			"recovery.stop": "停止并保留结果",
+			"recovery.continue": "继续原请求",
+			"recovery.close": "关闭确认"
 		};
 		/** English dictionary, checked complete against the zh key set. */
 		const en = {
@@ -826,7 +933,15 @@ window.__ModuleLoader__.load({
 			"plan.header": "Plan review",
 			"plan.approve": "Approve",
 			"plan.decline": "Refuse",
-			"plan.discuss": "Request changes"
+			"plan.discuss": "Request changes",
+			"recovery.title": "Original membership request needs confirmation",
+			"recovery.waiting": "Choose explicitly whether to continue the original request.",
+			"recovery.answered": "This choice was submitted; the subsequent outcome is not confirmed.",
+			"recovery.closed": "This confirmation is closed and cannot continue. The original request and failure record remain.",
+			"recovery.scope": "Before continuing, the original account, session, open step and authorization will be rechecked. This choice does not establish dispatch, provider receipt or settlement.",
+			"recovery.stop": "Stop and keep results",
+			"recovery.continue": "Continue original request",
+			"recovery.close": "Close confirmation"
 		};
 		//#endregion
 		//#region lib/types/client/index.js
@@ -838,19 +953,45 @@ window.__ModuleLoader__.load({
 			"remote",
 			"uiSession",
 			"slots",
-			"locale"
+			"locale",
+			"uiWorkspace"
 		];
 		/** Present one request until the user answers, cancels, or its lifetime ends. */
 		async function answerQuestion(ctx, owner, request, next, registerPendingInteraction) {
 			const sessionId = ctx.sessions.scopeOf(owner);
-			if (sessionId === void 0) return next();
-			const pending = new PendingQuestion(sessionId, request.questions, request.signal);
+			const recovery = request.questions.some((question) => question.id.startsWith("membership-recover-"));
+			if (sessionId === void 0) {
+				if (recovery) throw Object.assign(/* @__PURE__ */ new Error("membership recovery session unavailable"), { code: "ASK_ABORTED" });
+				return next();
+			}
+			let current = () => true;
+			const pending = new PendingQuestion(sessionId, request.questions, request.signal, () => current());
+			const disposers = [];
 			const completed = Promise.withResolvers();
-			const remove = registerPendingInteraction(pending, async () => {
-				pending.delegate();
-				await completed.promise;
-			});
+			let remove = () => {};
 			try {
+				if (recovery) {
+					const access = ctx.uiWorkspace.directoryAccess.getSnapshot();
+					const binding = ctx.sessions.binding(sessionId);
+					const retained = ctx.sessions.retainInfo(sessionId);
+					current = () => {
+						const next = ctx.uiWorkspace.directoryAccess.getSnapshot();
+						return access.allowed && access.ownerKey !== null && next.allowed && access.ownerKey === next.ownerKey && access.generation === next.generation && binding !== void 0 && binding === ctx.sessions.binding(sessionId) && (retained.getSnapshot().retainedBy.mainView ?? 0) > 0;
+					};
+					const invalidate = () => {
+						try {
+							if (!current()) pending.abort(Object.assign(/* @__PURE__ */ new Error("membership recovery question expired"), { code: "ASK_ABORTED" }));
+						} catch (error) {
+							pending.abort(error);
+						}
+					};
+					disposers.push(ctx.uiWorkspace.directoryAccess.subscribe(invalidate), ctx.sessions.list.subscribe(invalidate), retained.subscribe(invalidate));
+					if (membershipRecoveryOf(request.questions) === void 0 || request.signal === void 0 || !current()) pending.abort(Object.assign(/* @__PURE__ */ new Error("membership recovery question unavailable"), { code: "ASK_ABORTED" }));
+				}
+				remove = registerPendingInteraction(pending, async () => {
+					pending.delegate();
+					await completed.promise;
+				});
 				try {
 					return await pending.result;
 				} catch (error) {
@@ -858,6 +999,7 @@ window.__ModuleLoader__.load({
 					throw error;
 				}
 			} finally {
+				for (const dispose of disposers) dispose();
 				remove();
 				completed.resolve();
 			}

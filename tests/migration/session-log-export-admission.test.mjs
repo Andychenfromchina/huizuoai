@@ -95,3 +95,37 @@ test('F12 backpressure rejects revocation between two pulls and consumer cancell
 test('F12 flush cannot replace the original live session header',async t=>{
  const f=await fixture(t);f.sessions.flush=async()=>{f.live.header={...f.live.header,accountOwner:{...f.live.header.accountOwner,memberId:'changed'}};};const response=await f.request();assert.equal(response.status,500);
 });
+
+test('CI4 optional export options preserve physical reads with present and absent signal and admission',async t=>{
+ const a=await import(new URL('core/packages/session-query/session-log-export/src/archive.ts',root));
+ for(const required of [false,true])for(const withSignal of [false,true])await t.test(`admission=${required}, signal=${withSignal}`,async t=>{
+  let f,p,access;
+  if(required){
+   f=await fixture(t);p=f.p;
+  }else{
+   const dir=await mkdtemp(join(tmpdir(),'export-optional-')),ctx=new Context();
+   t.after(async()=>{await ctx.fiber.dispose();await rm(dir,{recursive:true,force:true});});
+   await ctx.plugin(Persistence,{root:join(dir,'logs'),compression:'none'});p=ctx.get('sessionPersistence');
+   const h=await p.create({id:'root',version:5,createdAt:1,cwd:dir,isSeeded:false,delegationDepth:0});
+   await h.append([{seq:0,time:1,type:'user/message',surfaceOp:'append',data:{id:'human',role:'user',source:{kind:'user'},content:[{type:'text',text:'private-root'}]}}]);await h.flush();await h.close();
+  }
+  const signal=withSignal?new AbortController().signal:undefined,impl=p[symbols.original]??p,open=impl.open,capture=impl.captureAdmission;
+  let captures=0,closes=0,openedOptions,readOptions;
+  impl.captureAdmission=function(...args){captures++;return capture.apply(this,args);};
+  impl.open=async function(...args){
+   openedOptions=args[2];const h=await open.apply(this,args);
+   return new Proxy(h,{get(target,key){
+    if(key==='read')return async(...args)=>{readOptions=args[2];return target.read(...args);};
+    if(key==='close')return async()=>{closes++;return target.close();};
+    const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
+   }});
+  };
+  if(required){access=a.captureSessionLogExportAccess(f.ctx,a.sessionLogExportDeps(f.ctx));t.after(()=>access.dispose());captures=0;}
+  assert.match(await a.readSessionLogText(p,'root',signal,access),/private-root/);
+  assert.equal(openedOptions,readOptions);assert.equal(closes,1);
+  assert.equal(Object.hasOwn(openedOptions,'signal'),withSignal);assert.equal(openedOptions.signal,signal);
+  assert.equal(Object.hasOwn(openedOptions,'admission'),required);assert.equal(openedOptions.admission,access?.admission);
+  assert.equal(captures,required?0:1);if(required)assert.equal(f.captures,1);
+ });
+});
+

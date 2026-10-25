@@ -33,6 +33,7 @@ pnpm --dir core run build
 # The adapter needs both Host/LLM declarations and the membership SDK output.
 pnpm --dir core --filter @horizon/harness-membership --fail-if-no-match run build
 pnpm --dir core --filter @baishang-ai/dsh-horizon-membership-rc2 --fail-if-no-match run build
+node tools/build-bridge.mjs
 pnpm --dir core run build:desktop
 node tools/normalize-generated-paths.mjs --build-record
 node tools/assemble-resources.mjs

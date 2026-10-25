@@ -1,3 +1,11 @@
+/** The original Host recovery question has exactly two explicit choices. */
+export function membershipRecoveryOf(questions) {
+    const question = questions.length === 1 ? questions[0] : undefined;
+    return question !== undefined && /^membership-recover-[a-zA-Z0-9:_-]{1,128}$/u.test(question.id)
+        && question.multiSelect !== true && question.intent === undefined && question.options?.length === 2
+        && question.options[0]?.label === '停止并保留结果' && question.options[1]?.label === '继续原请求'
+        ? question : undefined;
+}
 /* jscpd:ignore-start -- Question and Approval intentionally own independent pending-settlement lifecycles. */
 function settlePendingComposer(settle, failureMessage) {
     try {
@@ -59,6 +67,7 @@ function questionError(message, code) {
 /** One answerable Client presentation of a pending Host waterfall. */
 export class PendingQuestion {
     sessionId;
+    isCurrent;
     /** Presentation discriminator used by Session pending-interaction consumers. */
     kind;
     /** Opaque render identity and request key for the Session-scoped draft store. */
@@ -78,8 +87,9 @@ export class PendingQuestion {
      * @param questions - complete question batch.
      * @param signal - Host request and delivery lifetime.
      */
-    constructor(sessionId, questions, signal) {
+    constructor(sessionId, questions, signal, isCurrent) {
         this.sessionId = sessionId;
+        this.isCurrent = isCurrent;
         nextQuestionKey += 1;
         this.key = `question:${String(nextQuestionKey)}`;
         this.questions = questions;
@@ -107,6 +117,22 @@ export class PendingQuestion {
      */
     answer(answer) {
         return settlePendingComposer(() => {
+            const recovery = membershipRecoveryOf(this.questions);
+            if (recovery !== undefined) {
+                try {
+                    if (this.isCurrent?.() !== true)
+                        throw questionError('membership recovery question expired', 'ASK_ABORTED');
+                }
+                catch (error) {
+                    this.abort(error);
+                    throw error;
+                }
+                if (answer.answers.length !== 1 || answer.answers[0]?.id !== recovery.id
+                    || answer.answers[0].custom !== undefined || answer.answers[0].selected.length !== 1
+                    || !recovery.options?.some(option => option.label === answer.answers[0]?.selected[0])) {
+                    throw questionError('invalid membership recovery selection', 'ASK_CANCELLED');
+                }
+            }
             this.finish(() => { this.#resolve(answer); });
         }, 'pending question settlement failed');
     }
@@ -114,6 +140,10 @@ export class PendingQuestion {
     delegate() {
         if (this.#settled)
             return;
+        if (this.questions.some(question => question.id.startsWith('membership-recover-'))) {
+            this.abort(questionError('membership recovery presentation closed', 'ASK_ABORTED'));
+            return;
+        }
         this.finish(() => { this.#reject(this.#delegated); });
     }
     /**

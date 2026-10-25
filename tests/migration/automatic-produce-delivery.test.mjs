@@ -62,7 +62,8 @@ test('forged parent, cross-call/session, error/unknown and reversed event order 
 test('conflicting native render children and later child failure cannot adopt the earlier result',async t=>{
  for(const failure of [false,true])await t.test(String(failure),async t=>{
   const f=await fixture(t);await f.automatic.observe(f.child,f.result());
-  await f.automatic.observe({...f.child,callId:'root:host:4'},failure?{isError:true,value:{status:'UNKNOWN'}}:f.result());
+  const distinct=f.result();distinct.value.manifest_sha256='f'.repeat(64);
+  await f.automatic.observe({...f.child,callId:'root:host:4'},failure?{isError:true,value:{status:'UNKNOWN'}}:distinct);
   await f.automatic.observe(f.parent,f.parentResult);assert.equal(f.cards().length,0);
  });
 });
@@ -232,5 +233,19 @@ test('released terminal identities reject late reversed duplicate conflict failu
   const fresh=parentCall(f,'fresh-after-reclamation');
   await f.automatic.observe(childCall(f,fresh),f.result());await f.automatic.observe(fresh,f.parentResult);
   assert.equal(f.cards().length,1);
+ });
+});
+
+test('P2-3 equivalent receipt reobservations have one card across distinct native call ids',async t=>{
+ for(const mode of ['duplicates','settled-failure-first','settled-failure-last','unknown','contradictory'])await t.test(mode,async t=>{
+  const f=await fixture(t);
+  const failed={isError:true,value:{status:'FAILED',processSettled:true}};
+  if(mode==='settled-failure-first')await f.automatic.observe({...f.child,callId:'root:host:2'},failed);
+  for(const id of [3,8,4,9])await f.automatic.observe({...f.child,callId:'root:host:'+id},f.result());
+  if(mode==='settled-failure-last')await f.automatic.observe({...f.child,callId:'root:host:10'},failed);
+  if(mode==='unknown')await f.automatic.observe({...f.child,callId:'root:host:10'},{isError:true,value:{status:'UNKNOWN'}});
+  if(mode==='contradictory')await f.automatic.observe({...f.child,callId:'root:host:10'},{...f.result(),isError:true});
+  await f.automatic.observe(f.parent,f.parentResult);
+  assert.equal(f.cards().length,['unknown','contradictory'].includes(mode)?0:1);
  });
 });

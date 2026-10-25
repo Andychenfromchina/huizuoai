@@ -63,7 +63,8 @@ export declare const zh: {
     readonly generationConcurrencyUnavailable: "并发设置尚未读取确认，请重新读取。";
     readonly saveGenerationConcurrency: "保存并发设置";
     readonly reloadGenerationConcurrency: "重新读取并发设置";
-    readonly generationConcurrencySaved: "并发偏好已保存；当前实际并发仍为 1。";
+    readonly generationConcurrencySaved: "并发偏好已保存。";
+    readonly generationPlanOnCard: "请在对应视频卡片中查看和修改生成方案与分镜。";
     readonly generationConcurrencyConflict: "设置已在别处更新，旧草稿已清除。请根据当前值重新修改并保存。";
     readonly generationConcurrencyChanged: "账号状态已变化，旧草稿已清除并重新读取。请重新确认当前设置。";
     readonly generationConcurrencyReadFailed: "并发设置读取未确认，请刷新当前设置。";

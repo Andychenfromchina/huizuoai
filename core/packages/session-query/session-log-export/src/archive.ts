@@ -194,7 +194,10 @@ export async function readSessionLogText(
 ): Promise<string | undefined> {
   const admission = access ? access.admission : persistence.captureAdmission()
   const check = (): void => { signal?.throwIfAborted(); access?.check(); persistence.assertAdmission(admission) }
-  const options = { signal, admission }
+  const options = {
+    ...signal !== undefined ? { signal } : {},
+    ...admission !== undefined ? { admission } : {},
+  }
   let handle: SessionHandle
   try {
     check()

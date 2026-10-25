@@ -323,6 +323,16 @@ export function GenerationConcurrencyPreferences({ view, ownerEpoch, read, save,
     };
     return _jsxs("div", { children: [_jsxs("fieldset", { disabled: busy || !available, "aria-busy": busy, children: [_jsx("legend", { children: t('generationConcurrency') }), _jsxs("label", { children: [t('configuredConcurrency'), _jsx("input", { inputMode: "numeric", value: amount, onChange: event => setAmount(event.currentTarget.value) })] }), _jsxs("p", { children: [t('effectiveConcurrency'), ": ", current?.effectiveMaxConcurrent ?? 'UNKNOWN'] }), current && _jsx("p", { children: t('providerLimitUnknown') }), !available && _jsx("p", { role: "status", children: t('generationConcurrencyUnavailable') }), _jsx(Button, { type: "button", onClick: () => { void persist(); }, children: t('saveGenerationConcurrency') })] }), read && _jsx(Button, { type: "button", disabled: !enabled || busy, onClick: () => { void reload(); }, children: t('reloadGenerationConcurrency') }), message && _jsx("p", { role: "status", children: message })] });
 }
+export function GenerationPlanLocation(props) {
+    const state = props.useVideoSettings(value => value);
+    useEffect(() => {
+        if (!props.active)
+            return;
+        void props.activate();
+        return props.deactivate;
+    }, [props.active, props.activate, props.deactivate]);
+    return _jsxs("section", { className: css.card, children: [_jsx("p", { children: props.t('generationPlanOnCard') }), _jsx(GenerationEnvironmentReadiness, { ownerEpoch: state.identity?.ownerEpoch, read: props.readGenerationReadiness, enabled: props.active, openSection: props.openSection, t: props.t }), _jsx(GenerationConcurrencyPreferences, { ownerEpoch: state.identity?.ownerKey, read: props.readGenerationConcurrency, save: props.saveGenerationConcurrency, enabled: props.active, t: props.t })] });
+}
 /** A keyed occurrence owns its request, expiry and media element. */
 function RoleImage({ role, catalog, load, missing }) {
     const [src, setSrc] = useState(role?.imageUrl);
