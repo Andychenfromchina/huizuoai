@@ -7,6 +7,8 @@ import { CharacterStoreError, builtinAssetSelection } from './role-store.js';
 
 const ROOT = fileURLToPath(new URL('../assets/builtin/', import.meta.url));
 const SOURCE = 'BUNDLED_ARK_PUBLIC';
+// Immutable original-200 catalogue. Index growth must not invalidate existing saved selections.
+export const LEGACY_BUILTIN_CATALOG_SHA256 = 'c963f30e10e7eb1729c87f8ead5f60a18eb6d09fbac456711d59568450503d3c';
 const HASH = /^[a-f0-9]{64}$/;
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const FILTERS = ['gender', 'age', 'country'];
@@ -49,23 +51,31 @@ async function readLocal(relativePath, limit) {
   } finally { await handle.close(); }
 }
 
-let catalogue;
-async function loadCatalogue() {
+const catalogues = new Map();
+async function loadCatalogue(requestedVersion) {
+  const key = 'current';
+  if (requestedVersion !== undefined && !HASH.test(requestedVersion)) fail('INVALID_INPUT', '内置素材目录标识无效');
   // One immutable, bounded bundle; no provider, credential, network or user-state cache.
-  catalogue ??= (async () => {
+  if (!catalogues.has(key)) catalogues.set(key, (async () => {
     const bytes = await readLocal('catalog.json', 1024 * 1024), data = JSON.parse(bytes);
     const invalid = () => fail('BUILTIN_CATALOG_INVALID', '内置素材目录不可用', 503);
-    if (data.schemaVersion !== 1 || data.source !== SOURCE || !Array.isArray(data.avatars) || data.avatars.length !== 200
+    if (data.schemaVersion !== 1 || data.source !== SOURCE || !Array.isArray(data.avatars) || data.avatars.length !== 600
       || !Array.isArray(data.audio) || data.audio.length !== 80) invalid();
     const paths = new Set();
+    const groups = new Set();
     for (const [kind, items] of [['avatar', data.avatars], ['audio', data.audio]]) {
       const ids = new Set();
       for (const item of items) {
         if (!record(item) || !validId(item.assetId) || ids.has(item.assetId) || typeof item.name !== 'string' || !item.name
           || !Number.isSafeInteger(item.order) || !validPin(item.image, true)) invalid();
         ids.add(item.assetId);
+        if (kind === 'avatar') {
+          if (groups.has(item.groupId)) invalid();
+          groups.add(item.groupId);
+        }
         if (kind === 'avatar' ? !validId(item.groupId) || !record(item.tags)
-          || !['gender', 'country', 'occupation', 'temperament'].every(key => typeof item.tags[key] === 'string')
+          || !['gender', 'country', 'occupation'].every(key => typeof item.tags[key] === 'string')
+          || !(item.tags.temperament === null || typeof item.tags.temperament === 'string')
           || !Number.isInteger(item.tags.age) || item.tags.age < 0 || item.tags.age > 150
           : !validPin(item.audio, false) || !Number.isFinite(item.durationSeconds) || item.durationSeconds <= 0 || item.durationSeconds > 600
           || !['OFFICIAL_AUDIO_PORTRAIT', 'OFFICIAL_DEFAULT_ICON'].includes(item.imageKind)) invalid();
@@ -75,9 +85,22 @@ async function loadCatalogue() {
         }
       }
     }
-    return { data, version: digest(bytes) };
-  })().catch(error => { catalogue = undefined; throw error; });
-  return catalogue;
+    // The required physical original catalogue is the authority for saved selections.
+    const legacyBytes = await readLocal('history/' + LEGACY_BUILTIN_CATALOG_SHA256 + '.json', 1024 * 1024);
+    if (digest(legacyBytes) !== LEGACY_BUILTIN_CATALOG_SHA256) invalid();
+    const legacy = JSON.parse(legacyBytes);
+    // Preserve every ordered field and pin, including the 30 same-ID/different-byte images and all voices.
+    if (JSON.stringify({ avatars: data.avatars.slice(0, 200), audio: data.audio })
+      !== JSON.stringify({ avatars: legacy.avatars, audio: legacy.audio })) invalid();
+    return { data, legacy, version: digest(bytes) };
+  })().catch(error => { catalogues.delete(key); throw error; }));
+  const result = await catalogues.get(key);
+  // Return the exact verified historical data, never label the current catalogue with its old SHA.
+  if (requestedVersion === LEGACY_BUILTIN_CATALOG_SHA256) return {
+    data: result.legacy, version: LEGACY_BUILTIN_CATALOG_SHA256,
+  };
+  if (requestedVersion !== undefined && result.version !== requestedVersion) fail('CATALOG_CURSOR_INVALID', '内置素材目录已更新，请重新读取', 409);
+  return result;
 }
 async function withOwner(captured, work) {
   owner(captured);
@@ -120,7 +143,7 @@ export async function listBuiltinAssets(input, captured) {
       const [position, key] = input.cursor.split(':'); offset = Number(position);
       if (key !== queryKey || offset % pageSize !== 0) fail('CATALOG_CURSOR_INVALID', '内置素材分页已失效', 409);
     }
-    const rows = all.filter(item => (!query || [item.name, ...Object.values(item.tags ?? {})].join(' ').normalize('NFKC').toLocaleLowerCase().includes(query.toLocaleLowerCase()))
+    const rows = all.filter(item => (!query || [item.name, item.groupId, item.assetId, ...Object.values(item.tags ?? {})].join(' ').normalize('NFKC').toLocaleLowerCase().includes(query.toLocaleLowerCase()))
       && FILTERS.every(key => filters[key] === null || String(item.tags?.[key]) === filters[key]));
     if (offset > rows.length || (offset > 0 && offset === rows.length)) fail('CATALOG_CURSOR_INVALID', '内置素材分页已失效', 409);
     const items = rows.slice(offset, offset + pageSize).map(item => project(input.kind, item));
@@ -138,8 +161,7 @@ export async function readBuiltinPreview(input, captured) {
     fields(input, ['kind', 'assetId', 'usage', 'catalogVersion']);
     if (!['avatar', 'audio'].includes(input.kind) || !validId(input.assetId) || !['image', 'audio'].includes(input.usage)
       || (input.kind === 'avatar' && input.usage !== 'image') || !HASH.test(input.catalogVersion)) fail('INVALID_INPUT', '内置素材请求格式无效');
-    const { data, version } = await loadCatalogue();
-    if (input.catalogVersion !== version) fail('CATALOG_CURSOR_INVALID', '内置素材目录已更新，请重新读取', 409);
+    const { data, version } = await loadCatalogue(input.catalogVersion);
     const item = (input.kind === 'avatar' ? data.avatars : data.audio).find(item => item.assetId === input.assetId);
     if (!item) fail('BUILTIN_ASSET_NOT_FOUND', '内置素材不存在', 404);
     const ref = input.usage === 'audio' ? item.audio : item.image;
@@ -158,8 +180,7 @@ export async function readBuiltinPreview(input, captured) {
 /** Validate only the original bundled references; never grants remote generation readiness. */
 export async function validateBuiltinSelection(input, captured) {
   return withOwner(captured, async () => {
-    const selected = builtinAssetSelection(input), { data, version } = await loadCatalogue();
-    if (selected.catalogVersion !== version) fail('CATALOG_CURSOR_INVALID', '内置素材目录已更新，请重新选择', 409);
+    const selected = builtinAssetSelection(input), { data } = await loadCatalogue(selected.catalogVersion);
     const avatar = data.avatars.find(item => item.assetId === selected.avatar.assetId && item.groupId === selected.avatar.groupId);
     const voice = data.audio.find(item => item.assetId === selected.voice.assetId);
     if (!avatar || !voice) fail('BUILTIN_ASSET_NOT_FOUND', '内置素材不存在', 404);

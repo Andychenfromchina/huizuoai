@@ -91,7 +91,7 @@ function updatePublication(platforms, platform, result, evidence, sourceSha) {
 
 export function createAutomaticDelivery(registry, {readGoal=()=>null, inspectVideo=probe, now=()=>Date.now(),
   pathPolicy, captureAuthority, resolveWorkResult, observeToolResult, linkPresentation=async(_session,record)=>record, flush}={}) {
-  const tails=new WeakMap(), pending=new Set();
+  const tails=new WeakMap(), pending=new Set(), hostChildren=new WeakMap(), settledHostParents=new WeakSet();
   let closing=false;
   async function produce(exec, result, context) {
     const {session,taskId,turn,callSeq,authority}=context, value=context.work?.deliveryValue??result.value;
@@ -315,6 +315,72 @@ export function createAutomaticDelivery(registry, {readGoal=()=>null, inspectVid
     await flush(session);
     authority.check();
   }
+  function enqueue(exec,result,session,call,start,hostCheck) {
+    const goal=readGoal(exec.agent);
+    if(typeof captureAuthority!=='function')throw Error('AUTHORITY_REQUIRED');
+    const authority=captureAuthority(session.id);
+    const context={session,cwd:session.header.cwd,taskId:goal?.phase==='active'?goal.id:session.header.id,turn:call.data.turn,callSeq:start?.seq,authority,...(hostCheck?{assertCurrent:hostCheck}:{})};
+    const work=(tails.get(session)??Promise.resolve()).catch(()=>{}).then(async()=>{
+      authority.check();hostCheck?.();
+      if(typeof observeToolResult==='function')context.work=await observeToolResult(session,exec,result.value);
+      authority.check();
+      if(exec.name==='video_cards'&&!context.work&&!result.isError&&result.value?.ok!==false) {
+        if(typeof resolveWorkResult!=='function')throw Error('AUTHORITY_REQUIRED');
+        context.work=await resolveWorkResult(exec,result);
+      }
+      if(hostCheck) {
+        hostCheck();const value=result.value,work=context.work,request=exec.arguments?.request;
+        if(result.isError===true||value?.schema_version!=='baishang-video-settings-render.v1'||work?.versionStatus!=='COMPLETED'||
+          work.task.sessionId!==session.id||work.task.taskId!==request?.task?.taskId||value.session_id!==session.id||
+          value.task_id!==work.task.taskId||value.operation_id!==request.operationId||work.work_ref.operationId!==request.operationId||
+          work.work_ref.version!==value.version)throw Error('DELIVERY_WORK_BINDING_MISMATCH');
+      }
+      return produce(exec,result,context);
+    });
+    tails.set(session,work);pending.add(work);
+    work.finally(()=>pending.delete(work)).catch(()=>{});
+    return work;
+  }
+  // Native Host substeps have no PTC dispatch events. Correlate the live,
+  // registry-owned parent token with its settled parent before presenting a card.
+  function nativeCall(session,rootId) {
+    if(session.id!==session.header?.id)return null;
+    const calls=events(session).filter(e=>session.isOwnSeq(e.seq)&&e.type==='tool/call'&&e.data?.callId===rootId);
+    return calls.length===1&&Number.isSafeInteger(calls[0].seq)&&calls[0].seq>=0&&calls[0].data.name==='produce_video'&&Number.isSafeInteger(calls[0].data.turn)&&calls[0].data.turn>=0?calls[0]:null;
+  }
+  function nativeResult(exec,result) {
+    const session=exec.agent?.session;
+    if(!session||typeof session.snapshotEvents!=='function'||typeof session.isOwnSeq!=='function')return;
+    if(exec.name==='produce_video'&&exec.parent===undefined&&exec.callId===exec.rootCallId) {
+      if(typeof exec.token!=='symbol'||Symbol.keyFor(exec.token)!==undefined||settledHostParents.has(exec.token))return;
+      // The registry mints non-registered Symbols. Keep their terminal identity
+      // weakly: a late child still holding that token can never become pending
+      // again, while completed calls retain neither a capacity slot nor payload.
+      settledHostParents.add(exec.token);
+      const children=hostChildren.get(session),entry=children?.get(exec.token);
+      children?.delete(exec.token);
+      if(!entry||entry.conflict||result.isError===true||result.value?.status!=='DONE')return;
+      const call=nativeCall(session,exec.callId),callPin=call&&digest(call);
+      if(!call||callPin!==entry.callPin)return;
+      const check=()=>{exec.signal?.throwIfAborted();entry.exec.signal?.throwIfAborted();
+        if(nativeCall(session,exec.callId)===null||digest(nativeCall(session,exec.callId))!==callPin)throw Error('DELIVERY_EVENT_CONFLICT');};
+      return enqueue(entry.exec,entry.result,session,call,call,check);
+    }
+    if(exec.name!=='video_settings_render'||typeof exec.parent!=='symbol'||Symbol.keyFor(exec.parent)!==undefined||
+      settledHostParents.has(exec.parent)||typeof exec.rootCallId!=='string'||
+      !exec.callId.startsWith(exec.rootCallId+':host:')||!/^:[1-9][0-9]*$/.test(exec.callId.slice((exec.rootCallId+':host').length)))return;
+    const call=nativeCall(session,exec.rootCallId);
+    if(!call)return;
+    let children=hostChildren.get(session);if(!children){children=new Map();hostChildren.set(session,children);}
+    const previous=children.get(exec.parent);
+    if(!previous&&children.size>=128)throw Error('DELIVERY_PENDING_LIMIT');
+    if(result.isError===true||result.value?.schema_version!=='baishang-video-settings-render.v1'){
+      children.set(exec.parent,{conflict:true});return;
+    }
+    const pin=digest({callId:exec.callId,arguments:exec.arguments,value:result.value});
+    if(previous){if(previous.pin!==pin)previous.conflict=true;return;}
+    children.set(exec.parent,{pin,callPin:digest(call),exec:{...exec,arguments:structuredClone(exec.arguments)},result:{...result,value:structuredClone(result.value)}});
+  }
   return {
     async replayGeneration(session,completion) {
       if(closing)throw Error('DELIVERY_SERVICE_CLOSED');
@@ -370,7 +436,11 @@ export function createAutomaticDelivery(registry, {readGoal=()=>null, inspectVid
       return pendingWork;
     },
     observe(exec,result) {
-      if (closing||!WATCHED.has(exec.name)||!exec.agent?.session) return;
+      if(closing)return;
+      if(exec.name==='produce_video')return nativeResult(exec,result);
+      if(!WATCHED.has(exec.name)||!exec.agent?.session)return;
+      if(exec.name==='video_settings_render'&&exec.parent!==undefined&&nativeCall(exec.agent.session,exec.rootCallId))
+        return nativeResult(exec,result);
       if(exec.name==='video_cards') {
         const action=exec.arguments?.request?.action;
         if(!['repair','reviseSubtitle','resumeGeneration'].includes(action))return;
@@ -387,23 +457,7 @@ export function createAutomaticDelivery(registry, {readGoal=()=>null, inspectVid
         call=start&&own.findLast(e=>e.type==='tool/call'&&e.seq<start.seq&&e.data?.callId===exec.rootCallId&&e.data?.name==='run_code');
       }
       if (!call) return;
-      const goal=readGoal(exec.agent);
-      if(typeof captureAuthority!=='function')throw Error('AUTHORITY_REQUIRED');
-      const authority=captureAuthority(session.id);
-      const context={session,cwd:session.header.cwd,taskId:goal?.phase==='active'?goal.id:session.header.id,turn:call.data.turn,callSeq:start?.seq,authority};
-      const work=(tails.get(session)??Promise.resolve()).catch(()=>{}).then(async()=>{
-        authority.check();
-        if(typeof observeToolResult==='function')context.work=await observeToolResult(session,exec,result.value);
-        authority.check();
-        if(exec.name==='video_cards'&&!context.work&&!result.isError&&result.value?.ok!==false) {
-          if(typeof resolveWorkResult!=='function')throw Error('AUTHORITY_REQUIRED');
-          context.work=await resolveWorkResult(exec,result);
-        }
-        return produce(exec,result,context);
-      });
-      tails.set(session,work);pending.add(work);
-      work.finally(()=>pending.delete(work)).catch(()=>{});
-      return work;
+      return enqueue(exec,result,session,call,start);
     },
     async close() {closing=true;await Promise.allSettled(pending);}
   };

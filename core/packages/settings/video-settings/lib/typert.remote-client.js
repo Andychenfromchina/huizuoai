@@ -8,7 +8,9 @@ const originalVersion=z.number().int().min(1).max(9999);
 const originalSource=z.strictObject({status:z.enum(['available','archived','missing','unknown','forbidden','unbound']),reason:z.string().nullable()});
 const originalRequest=z.union([
   z.strictObject({action:z.literal('listOriginalRecovery'),ownerEpoch:originalText,sessionId:originalText}),
-  z.strictObject({action:z.literal('inspectOriginalRecovery'),ownerEpoch:originalText,sessionId:originalText,taskId:originalText,operationId:originalText})
+  z.strictObject({action:z.literal('inspectOriginalRecovery'),ownerEpoch:originalText,sessionId:originalText,taskId:originalText,operationId:originalText}),
+  z.strictObject({action:z.literal('recoverOriginalRecovery'),ownerEpoch:originalText,sessionId:originalText,taskId:originalText,operationId:originalText,expectedObservation:originalHash}),
+  z.strictObject({action:z.literal('retryPostprocess'),ownerEpoch:originalText,sessionId:originalText,taskId:originalText,operationId:originalText,expectedObservation:originalHash,workId:originalText,version:originalVersion,durableJobId:originalText})
 ]);
 const originalList=z.strictObject({
   ok:z.literal(true),ownerKey:originalHash,ownerEpoch:originalText,action:z.literal('listOriginalRecovery'),sessionId:originalText,source:originalSource,
@@ -16,7 +18,7 @@ const originalList=z.strictObject({
   works:z.array(z.strictObject({workId:originalText,displayId:originalText,task:originalTask,versions:z.array(z.strictObject({version:originalVersion,status:originalText,operationId:originalText}))})),reason:z.string().nullable()
 }).refine(v=>v.items.every(i=>i.task.sessionId===v.sessionId)&&v.works.every(w=>w.task.sessionId===v.sessionId));
 const originalInspection=z.strictObject({
-  ok:z.literal(true),ownerKey:originalHash,ownerEpoch:originalText,action:z.literal('inspectOriginalRecovery'),source:originalSource,
+  ok:z.literal(true),ownerKey:originalHash,ownerEpoch:originalText,action:z.enum(['inspectOriginalRecovery','recoverOriginalRecovery','retryPostprocess']),source:originalSource,
   recovery:z.strictObject({
     postprocess:z.strictObject({workId:originalText,version:originalVersion,durableJobId:originalText}).nullable(),
     task:originalTask,operationId:originalText,sourceSha256:originalHash.nullable(),attemptId:originalText,
@@ -146,6 +148,7 @@ const StopTaskResultWire=z.strictObject({ok:z.literal(true),ownerKey:generationH
  return report.status==='STOPPED'&&report.stopBinding===null&&stop!==null&&stop.localBarrierAt!==null
   &&Date.parse(stop.localBarrierAt)>=Date.parse(stop.requestedAt)&&report.items.some(i=>i.workId===r.workId&&i.version===r.version);
 });
+const currentPostprocess=z.strictObject({workId:originalText,sourceVersion:originalVersion,operationId:originalText,durableJobId:originalText.nullable(),state:z.enum(['FAILED','WAITING_SELECTION','RUNNING','UNKNOWN','COMPLETED']),code:z.string().regex(/^[A-Z][A-Z0-9_:-]{0,99}$/).nullable(),resultVersion:originalVersion.nullable(),retryAvailable:z.boolean()}).refine(v=>(v.state==='COMPLETED')===(v.resultVersion!==null)&&(v.resultVersion===null||v.resultVersion>v.sourceVersion)&&(!v.retryAvailable||v.state==='FAILED'));
 
 let JsonValueRemoteCodec$schema$value
 const JsonValueRemoteCodec$schema = () => (JsonValueRemoteCodec$schema$value ??= z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema()))]))
@@ -7208,7 +7211,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema = () => (
 }).optional(),
 })]))
 let _deepseek_ai_dsh_video_settings_videoSettings_works_parameter_0$schema$value
-const _deepseek_ai_dsh_video_settings_videoSettings_works_parameter_0$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_works_parameter_0$schema$value ??= z.union([originalRequest,z.strictObject({action:z.literal('readPlan'),ownerEpoch:z.string(),workId:generationText(512)}),z.strictObject({action:z.literal('savePlan'),ownerEpoch:z.string(),workId:generationText(512),expectedRevision:generationInteger,plan:z.lazy(()=>JsonValueRemoteCodec$schema())}),z.strictObject({action:z.literal('retryPostprocess'),ownerEpoch:z.string(),workId:generationText(512),version:generationInteger.min(1),durableJobId:generationText(512),expectedAttempt:generationInteger.min(1)}),z.strictObject({action:z.literal('readGeneration'),ownerEpoch:z.string(),workId:z.string().min(1).max(512),version:z.number().int().min(1).max(9999),durableJobId:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/)}),z.strictObject({action:z.enum(['confirmGeneration','cancelGeneration']),ownerEpoch:z.string(),workId:z.string().min(1).max(512),version:z.number().int().min(1).max(9999),durableJobId:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/),expectedRevision:z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)}),z.object({
+const _deepseek_ai_dsh_video_settings_videoSettings_works_parameter_0$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_works_parameter_0$schema$value ??= z.union([originalRequest,z.strictObject({action:z.literal('readPlan'),ownerEpoch:z.string(),workId:generationText(512)}),z.strictObject({action:z.literal('savePlan'),ownerEpoch:z.string(),workId:generationText(512),expectedRevision:generationInteger,plan:z.lazy(()=>JsonValueRemoteCodec$schema())}),z.strictObject({action:z.literal('readGeneration'),ownerEpoch:z.string(),workId:z.string().min(1).max(512),version:z.number().int().min(1).max(9999),durableJobId:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/)}),z.strictObject({action:z.enum(['confirmGeneration','cancelGeneration']),ownerEpoch:z.string(),workId:z.string().min(1).max(512),version:z.number().int().min(1).max(9999),durableJobId:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/),expectedRevision:z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)}),z.object({
   'action': z.literal("resumeGeneration"),
   'ownerEpoch': z.string(),
   'workId': z.string(),
@@ -7335,6 +7338,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema = () => 
 }).extend({
   'action': z.literal("detail"),
   'work': z.object({
+  'postprocess': currentPostprocess.nullable().optional(),
   'taskReport': TaskReportWire.optional(),
   'planAvailable': z.boolean().optional(),
   'sections': z.strictObject({basic:z.literal('ready'),readiness:z.enum(['unknown','loading','ready']),progress:z.enum(['unknown','loading','ready']),proofreading:z.enum(['unknown','loading','ready']),publishing:z.enum(['unknown','loading','ready'])}).optional(),
@@ -7478,7 +7482,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema = () => 
 }),
   'proofread': z.object({
   'paging':z.strictObject({offset:z.number().int().min(0),total:z.number().int().min(0),nextOffset:z.number().int().min(0).nullable()}).optional(),
-  'state': z.union([z.literal("unavailable"), z.literal("available")]),
+  'state': z.union([z.literal("available"), z.literal("unavailable")]),
   'master': z.union([z.literal(null), z.object({
   'relativePath': z.string(),
   'kind': z.string(),
@@ -7512,7 +7516,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema = () => 
   'state': z.union([z.literal("unknown"), z.literal("known")]),
   'items': z.array(z.object({
   'preview': z.object({
-  'state': z.union([z.literal("unavailable"), z.literal("available"), z.literal("partial")]),
+  'state': z.union([z.literal("available"), z.literal("unavailable"), z.literal("partial")]),
   'workId': z.string(),
   'version': z.union([z.literal(null), z.number()]),
   'platform': z.union([z.literal(null), z.string()]),
@@ -7563,7 +7567,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema = () => 
   'reason': z.union([z.literal(null), z.string()]),
 }),
   'delivery': z.object({
-  'state': z.union([z.literal("unavailable"), z.literal("available"), z.literal("partial")]),
+  'state': z.union([z.literal("available"), z.literal("unavailable"), z.literal("partial")]),
   'artifacts': z.array(z.object({
   'relativePath': z.string(),
   'kind': z.string(),
@@ -7574,7 +7578,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema = () => 
   'reason': z.union([z.literal(null), z.string()]),
 }),
   'diagnostics': z.object({
-  'state': z.union([z.literal("unavailable"), z.literal("recorded")]),
+  'state': z.union([z.literal("recorded"), z.literal("unavailable")]),
   'items': z.array(z.object({
   'eventId': z.union([z.literal(null), z.string()]),
   'at': z.union([z.literal(null), z.string()]),
@@ -7668,11 +7672,11 @@ const _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema = () => 
   'ownerKey': z.string(),
   'ownerEpoch': z.string(),
 }), z.object({
-  'action': z.union([z.literal('readPlan'),z.literal('savePlan'),z.literal('retryPostprocess'),z.literal("resumeGeneration"), z.literal("readPublication"), z.literal("reviseSubtitle"), z.literal("repair")]),
+  'action': z.union([z.literal('readPlan'),z.literal('savePlan'),z.literal("resumeGeneration"), z.literal("readPublication"), z.literal("reviseSubtitle"), z.literal("repair")]),
   'result': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema()))]),
 })), z.object({
   'ok': z.literal(false),
-  'action': z.union([z.literal('stopTask'),z.literal('readPlan'),z.literal('savePlan'),z.literal('retryPostprocess'),z.literal('listOriginalRecovery'),z.literal('inspectOriginalRecovery'),z.literal('readGeneration'), z.literal('confirmGeneration'), z.literal('cancelGeneration'), z.literal("bindContext"), z.literal("resumeGeneration"), z.literal("readPublication"), z.literal("reviseSubtitle"), z.literal("repair"), z.literal("sourceConversation"), z.literal("list"), z.literal("detail"), z.literal("files"), z.literal("revokeGrant")]),
+  'action': z.union([z.literal('stopTask'),z.literal('readPlan'),z.literal('savePlan'),z.literal('retryPostprocess'),z.literal('listOriginalRecovery'),z.literal('inspectOriginalRecovery'),z.literal('recoverOriginalRecovery'),z.literal('readGeneration'), z.literal('confirmGeneration'), z.literal('cancelGeneration'), z.literal("bindContext"), z.literal("resumeGeneration"), z.literal("readPublication"), z.literal("reviseSubtitle"), z.literal("repair"), z.literal("sourceConversation"), z.literal("list"), z.literal("detail"), z.literal("files"), z.literal("revokeGrant")]),
   'error': z.object({
   'preMediaRejection': z.strictObject({
   'revision': z.number().int().min(2).max(Number.MAX_SAFE_INTEGER),

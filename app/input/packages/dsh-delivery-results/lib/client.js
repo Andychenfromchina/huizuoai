@@ -3242,6 +3242,19 @@ function createOriginalRecoveryPanel({ React, readError }) {
     // turns the delivered paid video into a failure, and its one action re-runs only the post-process.
     const POSTPROCESS_STATES = Object.freeze(['SOURCE_DELIVERED', 'POSTPROCESSING', 'POSTPROCESSED', 'POSTPROCESS_FAILED', 'POSTPROCESS_SKIPPED']);
     function postprocessView(value, durableJobId) {
+      if(productionObject(durableJobId)) {
+        const work=durableJobId;
+        if(!productionObject(value)||Object.keys(value).sort().join(',')!=='code,durableJobId,operationId,resultVersion,retryAvailable,sourceVersion,state,workId'
+          ||value.workId!==work.workId||!validWorkVersion(value.sourceVersion)||value.sourceVersion!==work.selectedVersion
+          ||!productionText(value.operationId)||!(value.durableJobId===null||productionText(value.durableJobId))
+          ||!['FAILED','WAITING_SELECTION','RUNNING','UNKNOWN','COMPLETED'].includes(value.state)
+          ||!(value.code===null||typeof value.code==='string'&&/^[A-Z][A-Z0-9_:-]{0,99}$/.test(value.code))
+          ||typeof value.retryAvailable!=='boolean'||(value.state==='COMPLETED')!==(value.resultVersion!==null)
+          ||value.resultVersion!==null&&(!validWorkVersion(value.resultVersion)||value.resultVersion<=value.sourceVersion))return null;
+        return {workId:value.workId,state:value.state,sourceVersion:'V'+value.sourceVersion,sourceNumber:value.sourceVersion,
+          version:value.resultVersion===null?null:'V'+value.resultVersion,resultNumber:value.resultVersion,
+          code:value.code,canRetry:false};
+      }
       const versionText = item => typeof item === 'string' && /^V[1-9][0-9]{0,3}$/.test(item);
       if (!productionObject(value) || Object.keys(value).sort().join(',') !== 'attempt,canRetry,durableJobId,error,operationId,schemaVersion,sourceVersion,state,version'
         || value.schemaVersion !== 1 || (durableJobId !== undefined && value.durableJobId !== durableJobId)
@@ -3258,7 +3271,10 @@ function createOriginalRecoveryPanel({ React, readError }) {
     }
     function postprocessText(view) {
       const source = view.sourceVersion;
-      return view.state === 'SOURCE_DELIVERED' ? '源视频 ' + source + ' 已可播放；字幕和封面还没有开始制作。'
+      return view.state === 'WAITING_SELECTION' ? '源视频 '+source+' 已保留；字幕封面等待原任务选段审查。'
+        : ['RUNNING','UNKNOWN'].includes(view.state) ? '源视频 '+source+' 已保留；字幕封面处理结果待核验，请核对原任务。'
+        : view.state === 'COMPLETED' ? '字幕封面已登记：'+view.version+'（源视频 '+source+' 保留在历史版本中）。'
+        : view.state === 'SOURCE_DELIVERED' ? '源视频 ' + source + ' 已可播放；字幕和封面还没有开始制作。'
         : view.state === 'POSTPROCESSING' ? '源视频 ' + source + ' 已可播放。正在制作字幕封面…'
         : view.state === 'POSTPROCESSED' ? '字幕封面已完成：' + view.version + '（' + source + ' 保留在历史版本中）。'
         : view.state === 'POSTPROCESS_SKIPPED' ? '源视频 ' + source + ' 已可播放。本任务没有开启字幕和封面（在「短剧角色」的生成设置中）。'
@@ -3268,8 +3284,8 @@ function createOriginalRecoveryPanel({ React, readError }) {
       if(!value)return null;
       return h('section',{className:'bsdr-postprocess','aria-label':'字幕封面'},
         h('p',{'aria-live':'polite'},postprocessText(value)),
-        value.state==='POSTPROCESSED'&&onShowVersion?h('button',{type:'button',disabled,onClick:()=>onShowVersion(value.resultNumber)},'查看 '+value.version):null,
-        value.state==='POSTPROCESS_FAILED'?h('p',null,'请在“原任务核对与恢复”中先核对原操作；是否可恢复以当前结果为准。'):null);
+        ['POSTPROCESSED','COMPLETED'].includes(value.state)&&onShowVersion?h('button',{type:'button',disabled,onClick:()=>onShowVersion(value.resultNumber)},'查看 '+value.version):null,
+        ['POSTPROCESS_FAILED','FAILED','WAITING_SELECTION','RUNNING','UNKNOWN'].includes(value.state)?h('p',null,'请在“原任务核对与恢复”中先核对原操作；是否可恢复以当前结果为准。'):null);
     }
 
     // A paid generation whose source video was delivered is never shown as PRODUCTION_FAILED: on build ≤ 80 a
@@ -3907,7 +3923,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
       // D7-VC: generation works get the 生成方案 tab (D1: the plan is edited only here).
       const tabs = ["overview", ...(work.planAvailable === true ? ["plan"] : []), "readiness", "progress", "proofreading", "publishing", "delivery", "diagnostics"];
       const record = productionObject(work.record) ? work.record : null;
-      const postprocess = work.generation?.status ? postprocessView(work.generation.status.postprocess, work.generation.status.durableJobId) : null;
+      const postprocess = postprocessView(work.postprocess, work);
       const artifacts = Array.isArray(record?.production?.render?.artifacts) ? record.production.render.artifacts :
         work.outcome?.verification?.state === 'verified_scoped' && Array.isArray(work.outcome.artifacts)
           ? work.outcome.artifacts.filter(item => item.kind === 'preview' && item.artifactRole === 'after-editing-video' && productionSha(item.parentSha256))

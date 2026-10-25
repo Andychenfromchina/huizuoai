@@ -8194,17 +8194,39 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			]),
 			reason: string().nullable()
 		});
-		const originalRequest = union([strictObject({
-			action: literal("listOriginalRecovery"),
-			ownerEpoch: originalText,
-			sessionId: originalText
-		}), strictObject({
-			action: literal("inspectOriginalRecovery"),
-			ownerEpoch: originalText,
-			sessionId: originalText,
-			taskId: originalText,
-			operationId: originalText
-		})]);
+		const originalRequest = union([
+			strictObject({
+				action: literal("listOriginalRecovery"),
+				ownerEpoch: originalText,
+				sessionId: originalText
+			}),
+			strictObject({
+				action: literal("inspectOriginalRecovery"),
+				ownerEpoch: originalText,
+				sessionId: originalText,
+				taskId: originalText,
+				operationId: originalText
+			}),
+			strictObject({
+				action: literal("recoverOriginalRecovery"),
+				ownerEpoch: originalText,
+				sessionId: originalText,
+				taskId: originalText,
+				operationId: originalText,
+				expectedObservation: originalHash
+			}),
+			strictObject({
+				action: literal("retryPostprocess"),
+				ownerEpoch: originalText,
+				sessionId: originalText,
+				taskId: originalText,
+				operationId: originalText,
+				expectedObservation: originalHash,
+				workId: originalText,
+				version: originalVersion,
+				durableJobId: originalText
+			})
+		]);
 		const originalList = strictObject({
 			ok: literal(true),
 			ownerKey: originalHash,
@@ -8237,7 +8259,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			ok: literal(true),
 			ownerKey: originalHash,
 			ownerEpoch: originalText,
-			action: literal("inspectOriginalRecovery"),
+			action: _enum([
+				"inspectOriginalRecovery",
+				"recoverOriginalRecovery",
+				"retryPostprocess"
+			]),
 			source: originalSource,
 			recovery: strictObject({
 				postprocess: strictObject({
@@ -8788,6 +8814,22 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			const r = v.result, report = r.taskReport, stop = report.stop;
 			return report.status === "STOPPED" && report.stopBinding === null && stop !== null && stop.localBarrierAt !== null && Date.parse(stop.localBarrierAt) >= Date.parse(stop.requestedAt) && report.items.some((i) => i.workId === r.workId && i.version === r.version);
 		});
+		const currentPostprocess = strictObject({
+			workId: originalText,
+			sourceVersion: originalVersion,
+			operationId: originalText,
+			durableJobId: originalText.nullable(),
+			state: _enum([
+				"FAILED",
+				"WAITING_SELECTION",
+				"RUNNING",
+				"UNKNOWN",
+				"COMPLETED"
+			]),
+			code: string().regex(/^[A-Z][A-Z0-9_:-]{0,99}$/).nullable(),
+			resultVersion: originalVersion.nullable(),
+			retryAvailable: boolean()
+		}).refine((v) => v.state === "COMPLETED" === (v.resultVersion !== null) && (v.resultVersion === null || v.resultVersion > v.sourceVersion) && (!v.retryAvailable || v.state === "FAILED"));
 		let JsonValueRemoteCodec$schema$value$2;
 		const JsonValueRemoteCodec$schema$2 = () => JsonValueRemoteCodec$schema$value$2 ??= union([
 			literal(null),
@@ -9430,9 +9472,19 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				}),
 				"previewId": string().optional()
 			}),
-			object({
+			strictObject({
 				"action": literal("render"),
 				"ownerEpoch": string(),
+				"continuation": strictObject({
+					"expectedRevision": number().int().min(2).max(Number.MAX_SAFE_INTEGER),
+					"originalInputDigest": string().regex(/^[a-f0-9]{64}$/),
+					"inputRevision": string().regex(/^[a-f0-9]{64}$/),
+					"successorInputDigest": string().regex(/^[a-f0-9]{64}$/)
+				}).optional(),
+				"writerContinuation": strictObject({
+					"recordId": string().regex(/^[a-f0-9]{64}$/),
+					"preparedSha256": string().regex(/^[a-f0-9]{64}$/)
+				}).optional(),
 				"operationId": string().optional(),
 				"task": object({
 					"sessionId": string(),
@@ -9544,7 +9596,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				"selectionPlan": SemanticSelectionPlanWire.optional(),
 				"dialogueReview": literal(true).optional(),
 				"outputDirectory": string().optional()
-			}),
+			}).refine((value) => !(value.continuation && value.writerContinuation), { message: "continuation selectors are mutually exclusive" }),
 			object({
 				"action": literal("artifact"),
 				"ownerEpoch": string(),
@@ -19224,6 +19276,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					literal("bindContext")
 				]),
 				"error": object({
+					"preMediaRejection": strictObject({
+						"revision": number().int().min(2).max(Number.MAX_SAFE_INTEGER),
+						"inputDigest": string().regex(/^[a-f0-9]{64}$/),
+						"inputRevision": string().regex(/^[a-f0-9]{64}$/)
+					}).optional(),
 					"code": string(),
 					"stage": string().regex(/^[A-Za-z][A-Za-z0-9_.-]{0,79}$/).optional(),
 					"operationId": string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$/).optional(),
@@ -20454,14 +20511,6 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				plan: lazy(() => JsonValueRemoteCodec$schema$2())
 			}),
 			strictObject({
-				action: literal("retryPostprocess"),
-				ownerEpoch: string(),
-				workId: generationText(512),
-				version: generationInteger.min(1),
-				durableJobId: generationText(512),
-				expectedAttempt: generationInteger.min(1)
-			}),
-			strictObject({
 				action: literal("readGeneration"),
 				ownerEpoch: string(),
 				workId: string().min(1).max(512),
@@ -20669,6 +20718,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}).extend({
 				"action": literal("detail"),
 				"work": object({
+					"postprocess": currentPostprocess.nullable().optional(),
 					"taskReport": TaskReportWire.optional(),
 					"planAvailable": boolean().optional(),
 					"sections": strictObject({
@@ -20938,7 +20988,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							total: number().int().min(0),
 							nextOffset: number().int().min(0).nullable()
 						}).optional(),
-						"state": union([literal("unavailable"), literal("available")]),
+						"state": union([literal("available"), literal("unavailable")]),
 						"master": union([literal(null), object({
 							"relativePath": string(),
 							"kind": string(),
@@ -20995,8 +21045,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						"items": array(object({
 							"preview": object({
 								"state": union([
-									literal("unavailable"),
 									literal("available"),
+									literal("unavailable"),
 									literal("partial")
 								]),
 								"workId": string(),
@@ -21058,8 +21108,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					}),
 					"delivery": object({
 						"state": union([
-							literal("unavailable"),
 							literal("available"),
+							literal("unavailable"),
 							literal("partial")
 						]),
 						"artifacts": array(object({
@@ -21081,7 +21131,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						"reason": union([literal(null), string()])
 					}),
 					"diagnostics": object({
-						"state": union([literal("unavailable"), literal("recorded")]),
+						"state": union([literal("recorded"), literal("unavailable")]),
 						"items": array(object({
 							"eventId": union([literal(null), string()]),
 							"at": union([literal(null), string()]),
@@ -21212,7 +21262,6 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				"action": union([
 					literal("readPlan"),
 					literal("savePlan"),
-					literal("retryPostprocess"),
 					literal("resumeGeneration"),
 					literal("readPublication"),
 					literal("reviseSubtitle"),
@@ -21237,6 +21286,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					literal("retryPostprocess"),
 					literal("listOriginalRecovery"),
 					literal("inspectOriginalRecovery"),
+					literal("recoverOriginalRecovery"),
 					literal("readGeneration"),
 					literal("confirmGeneration"),
 					literal("cancelGeneration"),
@@ -21252,6 +21302,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					literal("revokeGrant")
 				]),
 				"error": object({
+					"preMediaRejection": strictObject({
+						"revision": number().int().min(2).max(Number.MAX_SAFE_INTEGER),
+						"inputDigest": string().regex(/^[a-f0-9]{64}$/),
+						"inputRevision": string().regex(/^[a-f0-9]{64}$/)
+					}).optional(),
 					"code": string(),
 					"stage": string().regex(/^[A-Za-z][A-Za-z0-9_.-]{0,79}$/).optional(),
 					"operationId": string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$/).optional(),

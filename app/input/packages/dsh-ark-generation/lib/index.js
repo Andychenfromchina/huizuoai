@@ -509,7 +509,8 @@ async function mount(ctx, config, hostBudgetController, closeCampaign = () => {}
       check();
       const value=await captured.works.getBoundExecution(record.binding.workId,version,undefined,control.signal);
       check();
-      if(!value||value.task?.taskId!==record.binding.taskId||value.reservation?.workId!==record.binding.workId||
+      if(!value||value.task?.taskId!==record.binding.taskId||value.task?.sessionId!==record.binding.sessionId||
+        value.cwd!==record.binding.sourceRoot||value.reservation?.workId!==record.binding.workId||
         value.reservation.version!==version||value.reservation.operationId!==record.binding.operationId||
         value.reservation.reservationId!==record.binding.reservationId)throw new ArkBridgeError('PREPARATION_BINDING_DRIFT','任务与作品不匹配',409);
       if(value.preparationBinding?.durableJobId&&value.preparationBinding.durableJobId!==record.durableJobId)
@@ -540,6 +541,21 @@ async function mount(ctx, config, hostBudgetController, closeCampaign = () => {}
     if(bound.preparationBinding)return withPreparationScope(parent,bound.preparationBinding,authority,verifyFiles,operation);
     const scope=Object.assign(Object.create(parent),{legacyProviderBinding:bound.executionBinding?.providerBinding,assertCurrent:verifyFiles,revalidate:authority.assertCurrent});
     return characterOperations.run(scope,async()=>{await scope.revalidate();const result=await operation();scope.assertCurrent();return result;});
+  }
+  async function assertDurablePlanCurrent(record,control) {
+    const parent=characterScope(),captured=captureWorks(),service=captured.works,original=serviceIdentity(service);
+    const method=original?.assertPreparationPlanCurrent;
+    const check=()=>{
+      control.signal?.throwIfAborted();control.assertCurrent();parent.assertCurrent();captured.check();
+      if(serviceIdentity(captured.works)!==original||original.assertPreparationPlanCurrent!==method||typeof method!=='function')
+        throw new ArkBridgeError('WORK_PLAN_CHECK_UNAVAILABLE','原作品方案服务已变化',409);
+    };
+    check();
+    const b=record.binding,version=Number(b.version.slice(1));
+    const answer=await service.assertPreparationPlanCurrent(b.workId,version,undefined,control.signal);check();
+    if(answer?.matched!==true||answer.current!==true||answer.workId!==b.workId||answer.version!==version)
+      throw new ArkBridgeError('PREPARATION_BINDING_DRIFT','原作品方案归属不匹配',409);
+    return check;
   }
   async function runLegacyOriginal(input,control,operation) {
     const owner=captureDurableOwnerScope(),captured=captureWorks();
@@ -579,7 +595,7 @@ async function mount(ctx, config, hostBudgetController, closeCampaign = () => {}
         // Original member-owned credential namespace, not a claimed provider billing-account ID.
         accountKey:canonicalDigest({ownerKey:owner.ownerKey,provider:provider.kind,baseUrl:provider.baseUrl,credentialRef:provider.credentialRef}),assertCurrent});
     },
-    runCollection:runDurableCollection,runLegacyOriginal,
+    runCollection:runDurableCollection,runLegacyOriginal,assertPreparationPlanCurrent:assertDurablePlanCurrent,
     ...(durableHost.captureQueuePolicy?{captureQueuePolicy:(...args)=>durableHost.captureQueuePolicy(...args)}:{}),
     ...(durableHost.collectMedia?{collectMedia:(...args)=>durableHost.collectMedia(...args)}:{}),
     resolveMediaHosts:(job,provider)=>generationProfile.resolveMediaHosts(job,provider),verifyMediaWriterStopped:durableHost.verifyMediaWriterStopped,
@@ -816,6 +832,13 @@ async function mount(ctx, config, hostBudgetController, closeCampaign = () => {}
           const owner=captureGenerationOwner(),settings=ctx.get('videoSettings');
           owner.assertCurrent();
           if(typeof settings?.call!=='function')throw new ArkBridgeError('GENERATION_SETTINGS_UNAVAILABLE','生成默认设置不可用',409);
+          const scope=globalThis[Symbol.for('huizuo.task-settings.scope.v1')],snapshot=scope?.current();
+          if(snapshot!==undefined&&snapshot!==null){
+            if(typeof scope.verify!=='function')throw new ArkBridgeError('TASK_SETTINGS_UNAVAILABLE','原任务设置快照不可验证',409);
+            scope.verify(snapshot);
+            if(!snapshot.generationPlan?.presentation)throw new ArkBridgeError('TASK_SETTINGS_UNAVAILABLE','原任务缺少生成呈现设置',409);
+            return structuredClone(snapshot.generationPlan.presentation);
+          }
           const result=await settings.call({action:'read'});owner.assertCurrent();
           if(serviceIdentity(ctx.get('videoSettings'))!==serviceIdentity(settings)||result?.ok!==true||!result.styles)
             throw new ArkBridgeError('GENERATION_SETTINGS_UNAVAILABLE','生成默认设置不可用',409);

@@ -10,7 +10,25 @@ const origins = new Map(JSON.parse(readFileSync(join(repository, 'provenance/cor
   .files.map(row => [row.path, row]));
 const digest = body => createHash('sha256').update(body).digest('hex');
 
+export const PRIVATE_CHARACTER_EVIDENCE = Object.freeze([
+  'app/input/packages/dsh-character-settings/assets/builtin/authorization.json',
+  'app/input/packages/dsh-character-settings/assets/builtin/authorization-new400.json',
+]);
+export const PRIVATE_CHARACTER_HISTORY = 'app/input/packages/dsh-character-settings/assets/builtin/history';
+export const REQUIRED_LEGACY_HISTORY_SHA256 = 'c963f30e10e7eb1729c87f8ead5f60a18eb6d09fbac456711d59568450503d3c';
+export const REQUIRED_LEGACY_HISTORY = PRIVATE_CHARACTER_HISTORY + '/' + REQUIRED_LEGACY_HISTORY_SHA256 + '.json';
+const LOCAL_HOME = /\/Users\/(?!runner\/|Shared\/|runneradmin\/)[A-Za-z0-9._-]+\//;
+
+
 export function publicExclusionReason(name, body) {
+  if (PRIVATE_CHARACTER_EVIDENCE.includes(name)) return 'PRIVATE_CHARACTER_AUTHORIZATION_EVIDENCE';
+  if (name === REQUIRED_LEGACY_HISTORY) {
+    if (digest(body) !== REQUIRED_LEGACY_HISTORY_SHA256) throw new Error('required legacy history identity mismatch');
+    return null;
+  }
+  if (name.startsWith(PRIVATE_CHARACTER_HISTORY + '/')) return 'PRIVATE_CHARACTER_CATALOG_HISTORY';
+  if (/(?:^|\/)[^/]+\.dist-info\/RECORD$/.test(name) && LOCAL_HOME.test(body.toString('utf8')))
+    return 'DIST_INFO_RECORD_LOCAL_HOME';
   if (!/^(?:core|app)\//.test(name) || name.split('/').includes('node_modules')) return null;
   if (name.endsWith('.map')) return 'WORKSPACE_DEBUG_MAP_MAY_EMBED_PRIVATE_SOURCE';
   if (/\.tsx?$/.test(name) && !name.endsWith('.d.ts')) {

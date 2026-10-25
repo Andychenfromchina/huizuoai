@@ -252,6 +252,7 @@ export function taskSettingsAccessor() {
     schema: TASK_SETTINGS_SCHEMA,
     run: (snapshot, fn) => (snapshot && typeof snapshot === 'object' ? als.run(snapshot, fn) : fn()),
     current: () => als.getStore() ?? null,
+    verify: verifyTaskSettingsSnapshot,
   });
   Object.defineProperty(globalThis, TASK_SETTINGS_SCOPE_KEY, { value: accessor, writable: false, enumerable: false, configurable: false });
   return accessor;

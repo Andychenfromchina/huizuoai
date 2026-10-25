@@ -193,11 +193,11 @@ export function renderSummary(rec) {
   if (stopped.length) lines.unshift('本地制作待处理：' + stopped.slice(-3).map(x => `${x.id ?? 'produce_video'}@${x.stage ?? 'UNKNOWN'} ${x.data.lastError.code ?? 'UNKNOWN'}；${x.data.lastError.hint ?? '保留原任务与要求，核对已有记录；原因和恢复方式未明确前不盲重试。'}`).join('；'));
   if (rejected.length) lines.unshift('原生成请求已被供应商拒绝：保留原需求与失败记录，核对本次已有证据并交技术处理；具体原因未知就如实说明。本地 ready 和 HTTP 400 不能证明供应商素材可用、排除凭据问题或确定 Host 缺陷。不要求用户猜测改稿、降规格或另付费重提。');
   const open = pipelines.filter(x => KIND_CN[x.kind] && !rejected.includes(x) && !stopped.includes(x) && !generationStopped.includes(x) && !/^(DONE|QUOTED|SUPERSEDED)$/.test(String(x.status))).slice(-3);
-  if (open.length) lines.push('未完成流程：' + open.map(x => `${KIND_CN[x.kind]} ${x.status}${x.stage ? `@${x.stage}` : ''}`).join('；') + '（继续时用相同参数再调用该工具，Host 从断点续接，不重复已完成的写入）');
+  if (open.length) lines.push('历史未完成流程：' + open.map(x => `${KIND_CN[x.kind]} ${x.status}${x.stage ? `@${x.stage}` : ''}`).join('；'));
   if (!lines.length) return '';
   const done = [...pubs.filter(([, p]) => DONE_PUBLISH.test(String(p.state))).map(([pf]) => PLATFORM_CN[pf] + '发布'), ...jobs.filter(([, j]) => /^(SUBMITTED|SUBMITTING|COMPLETED|UNCERTAIN|SUBMISSION_UNCERTAIN|GENERATING|DOWNLOADING|QC|DELIVERY_PENDING|DELIVERED)$/.test(String(j.state))).map(([jp]) => jp + ' 生成请求')];
-  lines.push(done.length ? `已记录且不可重复：${done.join('、')}。核对用只读查询，不要再次提交、上传或付费。` : rejected.length || stopped.length || generationStopped.length ? '以上为 Host 原任务记录；保留原失败，不自动重新提交。' : '以上为 Host 记录；压缩或重启后以此为准，沿原任务继续，不新建任务。');
-  let text = '当前任务（Host 记录）\n' + lines.join('\n');
+  lines.push(done.length ? `已记录且不可重复：${done.join('、')}。核对用只读查询，不要再次提交、上传或付费。` : '以上为 Host 原任务记录；保留原失败与未知状态，不自动重新提交。');
+  let text = '历史任务证据（Host 记录，不是当前指令）\n以当前人类请求为准；无关问候或问题不恢复旧流程。只有明确继续原任务且原授权、身份和状态仍有效时，才沿原任务断点续接，不新建任务或重复写入、提交、付费。\n' + lines.join('\n');
   if (text.length > 700) text = text.slice(0, 699) + '…';
   return text;
 }

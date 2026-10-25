@@ -297,9 +297,14 @@ function settingsTransport(uploadResult,remoteResult,traced=false) {
   './VideoSettings.tsx':{},'./AIConversation.tsx':{},'./VideoSettingsResult.tsx':{},'./locales.ts':{en:{},zh:{}},'./portrait.ts':{},
   './GenerationSettings.tsx':{},
  };
- const source=readFileSync(new URL('core/packages/client/ui-settings-video/src/client/index.ts',root),'utf8');
- new Function('require','exports',ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(
- id=>{if(id in modules)return modules[id];throw Error('Unexpected module '+id);},exports);
+ let generation;
+ const marker="  ctx.slots.inject('settings.characters.plan',";
+ const original=readFileSync(new URL('core/packages/client/ui-settings-video/src/client/index.ts',root),'utf8');
+ assert.equal(original.split(marker).length,2);
+ // Capture the unchanged canonical media callback in memory; the global slot no longer provides plan writers.
+ const source=original.replace(marker,'  captureGenerationMedia({ uploadReference });\n'+marker);
+ new Function('require','exports','captureGenerationMedia',ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(
+ id=>{if(id in modules)return modules[id];throw Error('Unexpected module '+id);},exports,value=>{generation=value;});
  let access={allowed:true,ownerKey:'member',generation:1};
  const ctx={effect(fn,name){if(name==='generation role media invalidations')fn();},on,locale:{bind:()=>key=>key},slots:{inject(_name,fn){fn();},register(spec){slots.push(spec);}},
  remote:{$on:on,videoSettings:{call:async(request,signal)=>{rpc.push(request);return {ok:true,value:remoteResult?await remoteResult(request,signal):{ok:true,action:request.action,ownerKey:'owner-digest',ownerEpoch:'epoch',source:{sourceId:'bound',kind:'video'}}};}}},
@@ -317,7 +322,9 @@ function settingsTransport(uploadResult,remoteResult,traced=false) {
   }});
  }
  exports.apply(ctx);
- return {uploads,rpc,state,main:slots.find(s=>s.name==='main').inject(),generation:slots.find(s=>s.name==='settings.characters.plan').inject(),changeMember(){access={...access,generation:2,ownerKey:'other'};},emit(name){for(const fn of listeners.get(name)??[])fn();},replaceService(){ctx.remote.videoSettings={...ctx.remote.videoSettings};},
+ const planSlot=slots.find(s=>s.name==='settings.characters.plan').inject();
+ assert.equal(planSlot.uploadReference,undefined);assert.equal(planSlot.updatePlan,undefined);
+ return {uploads,rpc,state,main:slots.find(s=>s.name==='main').inject(),generation,changeMember(){access={...access,generation:2,ownerKey:'other'};},emit(name){for(const fn of listeners.get(name)??[])fn();},replaceService(){ctx.remote.videoSettings={...ctx.remote.videoSettings};},
   service:()=>ctx.remote.videoSettings,dispose:async()=>{for(const context of serviceContexts)await context.fiber.dispose();}};
 }
 test('actual settings media callbacks mark extensionless source and reference uploads before binding',async()=>{

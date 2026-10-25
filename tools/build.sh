@@ -11,6 +11,21 @@ fi
 node tools/build-preflight.mjs --report build/preflight.json
 expected_pnpm="$(node -p "require('./core/package.json').packageManager.replace(/^pnpm@/, '')")"
 [[ "$(pnpm --version)" == "$expected_pnpm" ]] || { echo "build requires pnpm $expected_pnpm" >&2; exit 2; }
+# Apple's system compiler launcher supplies SDK discovery that a directly
+# selected toolchain clang can omit. Keep the selected build runtimes first.
+if [[ "$(uname -s)" == "Darwin" ]]; then
+  build_node="$(command -v node)"
+  build_pnpm="$(command -v pnpm)"
+  build_python="$(command -v python3)"
+  export PATH="${build_node%/*}:${build_pnpm%/*}:${build_python%/*}:/usr/bin:$PATH"
+  [[ "$(command -v cc)" == "/usr/bin/cc" &&
+     "$(command -v node)" == "$build_node" &&
+     "$(command -v pnpm)" == "$build_pnpm" &&
+     "$(command -v python3)" == "$build_python" ]] || {
+    echo 'build requires the macOS system cc launcher and unchanged Node/pnpm/Python selection' >&2
+    exit 2
+  }
+fi
 pnpm --dir core install --frozen-lockfile
 pnpm --dir core run build
 # These single-level packages emit dist through their own tsc scripts; the

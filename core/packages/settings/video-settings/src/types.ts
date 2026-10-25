@@ -1634,6 +1634,8 @@ export interface WorkGenerationView {
     quoteCard?: GenerationQuoteCard;
 }
 export interface WorkDetail extends WorkSummary {
+    /** Read-only state of postprocessing for this exact selected source version. */
+    postprocess?: WorkPostprocessView | null;
     taskReport?: TaskExecutionReport;
     sections?: { basic: 'ready'; readiness: 'unknown' | 'loading' | 'ready'; progress: 'unknown' | 'loading' | 'ready'; proofreading: 'unknown' | 'loading' | 'ready'; publishing: 'unknown' | 'loading' | 'ready' };
     generation?: WorkGenerationView;
@@ -1683,6 +1685,16 @@ export interface WorkDetail extends WorkSummary {
         reason: string | null;
     };
     record: JsonValue;
+}
+export interface WorkPostprocessView {
+    workId: string;
+    sourceVersion: number;
+    operationId: string;
+    durableJobId: string | null;
+    state: 'FAILED' | 'WAITING_SELECTION' | 'RUNNING' | 'UNKNOWN' | 'COMPLETED';
+    code: string | null;
+    resultVersion: number | null;
+    retryAvailable: boolean;
 }
 export interface WorkOutcome {
     asr?: AsrReviewEvidence;
@@ -1881,7 +1893,7 @@ export type OriginalRecoveryReadResult = {
         versions: { version: number; status: string; operationId: string }[] }[];
     reason: string | null;
 } | {
-    action: 'inspectOriginalRecovery'; source: OriginalRecoverySource;
+    action: 'inspectOriginalRecovery' | 'recoverOriginalRecovery' | 'retryPostprocess'; source: OriginalRecoverySource;
     recovery: {
         postprocess: { workId: string; version: number; durableJobId: string } | null;
         task: TaskRef; operationId: string; sourceSha256: string | null; attemptId: string;
@@ -1893,7 +1905,7 @@ export type OriginalRecoveryReadResult = {
             resultVersion: number | null; code?: string | null } | null;
     };
 };
-export type VideoWorksRequest = OriginalRecoveryReadRequest | VideoWorkGenerationRequest | VideoWorkActionRequest | {
+export type VideoWorksRequest = OriginalRecoveryReadRequest | OriginalRecoveryWriteRequest | VideoWorkGenerationRequest | VideoWorkActionRequest | {
     /** UI-only exact task stop; the Host verifies all identities against its original journal. */
     action: 'stopTask';
     ownerEpoch: string;
@@ -1962,17 +1974,27 @@ export type VideoWorkPlanRequest = {
     plan: JsonValue;
 };
 /**
- * 「重新制作字幕封面」 (SR-03): one retry of a failed post-process from the same delivered source (chat C's
- * generationPostprocess.retry). UI-only; never a new generation, queue entry or provider call.
- * The result is { workId, version, durableJobId, postprocess } (huizuo-postprocess-status.v1) carried as JsonValue.
+ * UI-only original-operation continuation. The Host re-inspects the exact observation
+ * and consumes its durable claim once; neither an attempt counter nor display state grants authority.
  */
+export type OriginalRecoveryWriteRequest = {
+    action: 'recoverOriginalRecovery';
+    ownerEpoch: string;
+    sessionId: string;
+    taskId: string;
+    operationId: string;
+    expectedObservation: string;
+};
 export type VideoWorkPostprocessRequest = {
     action: 'retryPostprocess';
     ownerEpoch: string;
     workId: string;
     version: number;
     durableJobId: string;
-    expectedAttempt: number;
+    sessionId: string;
+    taskId: string;
+    operationId: string;
+    expectedObservation: string;
 };
 export type VideoWorksResponse = ({
     ok: true;
@@ -2013,7 +2035,7 @@ export type VideoWorksResponse = ({
     action: 'revokeGrant';
     revoked: boolean;
 } | {
-    action: VideoWorkActionRequest['action'] | VideoWorkPlanRequest['action'] | VideoWorkPostprocessRequest['action'];
+    action: VideoWorkActionRequest['action'] | VideoWorkPlanRequest['action'];
     result: JsonValue;
 } | {
     action: VideoWorkGenerationRequest['action'];

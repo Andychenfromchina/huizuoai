@@ -355,6 +355,28 @@ export function GenerationConcurrencyPreferences({ view, ownerEpoch, read, save,
   </div>
 }
 
+/** Global settings expose preferences; each video's plan remains on its own card. */
+export type GenerationPlanLocationInjected = Pick<GenerationInjected,
+  'activate' | 'deactivate' | 'readGenerationReadiness' | 'readGenerationConcurrency' | 'saveGenerationConcurrency'>
+  & { hooks: Pick<GenerationInjected['hooks'], 'videoSettings'> }
+
+export function GenerationPlanLocation(props: PropsRuntime<'settings.characters.plan'> & PropsLocale<'settings.video'>
+  & InjectFace<GenerationPlanLocationInjected>) {
+  const state = props.useVideoSettings(value => value)
+  useEffect(() => {
+    if (!props.active) return
+    void props.activate()
+    return props.deactivate
+  }, [props.active, props.activate, props.deactivate])
+  return <section className={css.card}>
+    <p>{props.t('generationPlanOnCard')}</p>
+    <GenerationEnvironmentReadiness ownerEpoch={state.identity?.ownerEpoch} read={props.readGenerationReadiness}
+      enabled={props.active} openSection={props.openSection} t={props.t} />
+    <GenerationConcurrencyPreferences ownerEpoch={state.identity?.ownerKey} read={props.readGenerationConcurrency}
+      save={props.saveGenerationConcurrency} enabled={props.active} t={props.t} />
+  </section>
+}
+
 /** A keyed occurrence owns its request, expiry and media element. */
 function RoleImage({ role, catalog, load, missing }: {
   role: RoleChoices['roles'][number] | undefined; catalog: RoleChoices | undefined

@@ -256,6 +256,10 @@ export async function readRenderReceipt(cwd, sessionId, taskId, receipt, pathPol
       if(['before-editing','before-editing-video'].includes(a.role)) {
         requireValid(object(snapshot.sourceBinding)&&a.parentSha256===request.source.sha256&&
           extension===(a.role==='before-editing-video'?'.mp4':'.png'));
+      } else if(a.role==='clean-cover-frame') {
+        requireValid(extension==='.png'&&a.parentSha256===request.source.sha256&&
+          receipt.artifacts.filter(isSingleFinalArtifact).length===1&&snapshot.targets.some(target=>target.kind==='cover'&&
+            receipt.artifacts.some(cover=>cover.kind==='cover'&&cover.platform===target.platform&&cover.orientation===target.orientation)));
       } else if(['after-editing','after-editing-video'].includes(a.role)) {
         requireValid(receipt.artifacts.some(parent=>(parent.kind==='master'&&parent.role==='edited-master'||isSingleFinalArtifact(parent))&&parent.sha256===a.parentSha256)&&
           extension===(a.role==='after-editing-video'?'.mp4':'.png'));
@@ -268,7 +272,14 @@ export async function readRenderReceipt(cwd, sessionId, taskId, receipt, pathPol
     const file = await resolveDeliveryFile(cwd, path, kind, label);
     if(a.bytes!==undefined)requireValid(file.size===a.bytes);
     requireValid(await sha256File(file.realPath) === a.sha256);
-    scoped?.assertFile(file.realPath,a.sha256);
+    const filePin=scoped?.assertFile(file.realPath,a.sha256);
+    if(a.kind==='preview'&&a.role==='clean-cover-frame') {
+      const bound=await openVerifiedDeliveryFile({...file,sha256:a.sha256,...(filePin?{identity:filePin.identity}:{})},pathPolicy,
+        async()=>{checkRun();await scoped?.assertCurrent();});
+      try {const signature=Buffer.alloc(8),read=await bound.handle.read(signature,0,8,0);await bound.assertCurrent();
+        requireValid(read.bytesRead===8&&signature.equals(Buffer.from([137,80,78,71,13,10,26,10])));
+      } finally {await bound.close();}
+    }
     declared.push({label, path, kind, sha256:a.sha256,identity:file.identity});
     artifacts.push({...a, path});
   }

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import type {} from '../src/client/index.ts'
 import { TurnErrorNodeView, type TerminalRetryInjected } from '../src/client/chat/MessageItem.tsx'
@@ -28,6 +28,14 @@ it('submits the original offer once and shows consumed status after refreshing',
   const view = render(<TurnErrorNodeView {...props(call)} />)
   const button = await view.findByRole('button', { name: '重试原请求' })
   fireEvent.click(button); fireEvent.click(button)
+  expect(call.mock.calls.filter(([request]) => request.action === 'retry')).toHaveLength(0)
+  // Exercise React's installed handler with a controlled trusted-event fixture;
+  // jsdom clicks remain untrusted and this does not simulate a native device click.
+  const propsKey = Object.keys(button).find(key => key.startsWith('__reactProps$'))
+  expect(propsKey).toBeDefined()
+  const handler = (button as unknown as Record<string, { onClick: (event: { isTrusted: boolean }) => void }>)[propsKey!].onClick
+  expect(typeof handler).toBe('function')
+  act(() => { handler({ isTrusted: true }); handler({ isTrusted: true }) })
   expect(call.mock.calls.filter(([request]) => request.action === 'retry')).toHaveLength(1)
   finish!()
   await view.findByText('本失败链的一次重试机会已使用；原失败记录已保留，结果请查看后续回合。')

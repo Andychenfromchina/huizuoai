@@ -18,7 +18,7 @@ import type { PreviewMedia } from './MediaPreview.tsx'
 import { VideoSettingsResult, type ResultInjected } from './VideoSettingsResult.tsx'
 import { en, zh } from './locales.ts'
 import portraitSrc from './portrait.ts'
-import { GenerationSettings, generationEnvironmentView, isGenerationConcurrencyView, type GenerationInjected, type RoleChoices, type RolePreviewInput } from './GenerationSettings.tsx'
+import { GenerationPlanLocation, generationEnvironmentView, isGenerationConcurrencyView, type GenerationInjected, type GenerationPlanLocationInjected, type RoleChoices, type RolePreviewInput } from './GenerationSettings.tsx'
 
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
   interface SessionReferenceSourceMap { videoSettings: unknown }
@@ -91,17 +91,18 @@ export function apply(ctx: Context): void {
     await retained.ready
     return id
   }
-  const refresh = (): Promise<void> => activePage === 'video'
+  const refresh = (): Promise<void> => activePage === 'video' || activePage === 'generation-preferences'
     ? controller.refresh(undefined, false, true) : controller.refresh(sessionId ?? currentSession())
-  const readConversation = (): void => { if (sessionId !== undefined) void (activePage === 'video'
+  const readConversation = (): void => { if (sessionId !== undefined) void (activePage === 'video' || activePage === 'generation-preferences'
     ? controller.refresh(undefined, false, true) : controller.refresh(sessionId, true)) }
-  let activePage: 'video' | 'generation' | undefined
+  let activePage: 'video' | 'generation' | 'generation-preferences' | undefined
   let activation = 0
-  const activatePage = async (page: 'video' | 'generation', draftId?: string): Promise<void> => {
+  const activatePage = async (page: 'video' | 'generation' | 'generation-preferences', draftId?: string): Promise<void> => {
     activePage = page
     const sequence = ++activation
     await refresh()
     if (sequence !== activation || activePage !== page || controller.state.getSnapshot().metadataRead?.state === 'error' || controller.state.getSnapshot().error !== undefined) return
+    if (page === 'generation-preferences') return
     if (page === 'generation' && draftId !== undefined) { await controller.selectGenerationDraft(draftId); return }
     const draft = controller.state.getSnapshot().draft
     if (page === 'generation' ? draft?.target.kind !== 'generation' : !isGlobalDefaultDraft(draft)
@@ -110,10 +111,10 @@ export function apply(ctx: Context): void {
         page === 'generation' ? sessionId ?? currentSession() : undefined, page === 'video')
   }
   const activate = (): Promise<void> => activatePage('video')
-  const deactivatePage = (page: 'video' | 'generation'): void => {
+  const deactivatePage = (page: 'video' | 'generation' | 'generation-preferences'): void => {
     if (activePage !== page) return
     activePage = undefined; activation++; controller.cancelReads()
-    if (page === 'generation') invalidateGenerationPreferences()
+    if (page === 'generation' || page === 'generation-preferences') invalidateGenerationPreferences()
   }
   const deactivate = (): void => deactivatePage('video')
   const loadMedia = async (preview: Preview, side: 'before' | 'after' = 'after'): Promise<PreviewMedia> => {
@@ -517,13 +518,23 @@ export function apply(ctx: Context): void {
       return Promise.reject(new Error('GENERATION_CONCURRENCY_UNCONFIRMED'))
     return concurrencyRequest({ action: 'saveGenerationConcurrency', ownerEpoch, expectedRevision, maxConcurrent }, signal)
   }
+  // Retain the original private callbacks; the global slot receives only non-plan preferences.
+  const generationActions = (): GenerationInjected => ({ ...injected('generation'), activate: activateGeneration, deactivate: deactivateGeneration, inspectPlan, loadRoles, loadRolePreview, uploadReference, readGenerationReadiness, readGenerationConcurrency, saveGenerationConcurrency,
+      hooks: { videoSettings: controller.state, roleMediaRevision },
+      updatePlan: change => controller.updatePlan(change) })
+  const activateGenerationPreferences = (): Promise<void> => activatePage('generation-preferences')
+  const deactivateGenerationPreferences = (): void => deactivatePage('generation-preferences')
   ctx.slots.inject('settings.characters.plan', () => ctx.slots.register({
     name: 'settings.characters.plan', locale: namespace,
-    children: { 'settings.generation.conversation': { kind: 'single', scope: 'session' } },
-    inject: (): GenerationInjected => ({ ...injected('generation'), activate: activateGeneration, deactivate: deactivateGeneration, inspectPlan, loadRoles, loadRolePreview, uploadReference, readGenerationReadiness, readGenerationConcurrency, saveGenerationConcurrency,
-      hooks: { videoSettings: controller.state, roleMediaRevision },
-      updatePlan: change => controller.updatePlan(change) }),
-  }, GenerationSettings))
+    inject: (): GenerationPlanLocationInjected => {
+      const actions = generationActions()
+      return { hooks: { videoSettings: actions.hooks.videoSettings },
+        activate: activateGenerationPreferences, deactivate: deactivateGenerationPreferences,
+        readGenerationReadiness: actions.readGenerationReadiness,
+        readGenerationConcurrency: actions.readGenerationConcurrency,
+        saveGenerationConcurrency: actions.saveGenerationConcurrency }
+    },
+  }, GenerationPlanLocation))
   ctx.slots.inject('settings.generation.conversation', () => ctx.slots.register({
     name: 'settings.generation.conversation',
   }, AIConversation))

@@ -611,32 +611,53 @@ def geometry_filter(params):
 
 
 def measured_geometry(video):
-    width, height = integer(video.get('width'), 1, 2147483647), integer(video.get('height'), 1, 2147483647)
+    side = video.get('side_data_list', [])
+    matrices = [x for x in side if type(x) is dict and x.get('side_data_type') == 'Display Matrix'] if type(side) is list else []
+    def check(ok, reason):
+        if ok:
+            return
+        facts = {'reason': reason}
+        for key, value in {'width': video.get('width'), 'height': video.get('height'),
+                           'matrixCount': len(matrices), 'rotation': matrices[0].get('rotation') if matrices else None}.items():
+            if type(value) is int and abs(value) <= 2147483647:
+                facts[key] = value
+        for key, value in {'sar': video.get('sample_aspect_ratio'), 'dar': video.get('display_aspect_ratio')}.items():
+            if value is None or type(value) is str and re.fullmatch(r'[0-9]{1,10}:[0-9]{1,10}', value):
+                facts[key] = value
+        error = ValueError(CLOCK)
+        error.field = 'video.geometry'
+        error.expected = 'Valid dimensions, positive SAR or matching DAR, and one consistent orthogonal geometry matrix.'
+        error.geometryFacts = facts
+        raise error
+    width, height = video.get('width'), video.get('height')
+    check(all(type(v) is int and 1 <= v <= 2147483647 for v in [width, height]), 'dimensions')
     raw = video.get('sample_aspect_ratio')
     if type(raw) is str and re.fullmatch(r'[1-9][0-9]{0,9}:[1-9][0-9]{0,9}', raw):
         sar = Fraction(raw.replace(':', '/'))
     else:
-        require(raw in (None, 'N/A', '0:1'), CLOCK, 'video.geometry')
+        check('sample_aspect_ratio' not in video or raw in ('N/A', '0:1'), 'sample_aspect_ratio')
         sar = Fraction(1)
         dar = video.get('display_aspect_ratio')
-        require(dar in (None, 'N/A', '0:1') or Fraction(dar.replace(':', '/')) == Fraction(width, height), CLOCK, 'video.geometry')
-    matrices = [x for x in video.get('side_data_list', []) if x.get('side_data_type') == 'Display Matrix']
-    require(len(matrices) <= 1, CLOCK, 'video.geometry')
+        check('display_aspect_ratio' not in video or dar in ('N/A', '0:1') or type(dar) is str and re.fullmatch(r'[1-9][0-9]{0,9}:[1-9][0-9]{0,9}', dar) and Fraction(dar.replace(':', '/')) == Fraction(width, height), 'display_aspect_ratio')
+    check(type(side) is list and all(type(x) is dict for x in side) and len(matrices) <= 1, 'matrix_count')
     rotation = 0
     if matrices:
         m = matrices[0]
-        require(type(m.get('displaymatrix')) is str, CLOCK, 'video.geometry')
-        rows = [re.fullmatch(r'[0-9a-fA-F]{8}:\s+(-?\d+)\s+(-?\d+)\s+(-?\d+)\s*', row) for row in m['displaymatrix'].strip().split('\n')]
-        require(len(rows) == 3 and all(rows), CLOCK, 'video.geometry')
+        check(type(m.get('displaymatrix')) is str and len(m['displaymatrix']) <= 512, 'matrix_format')
+        rows = [re.fullmatch(r'[0-9a-fA-F]{8}:\s+(-?[0-9]{1,10})\s+(-?[0-9]{1,10})\s+(-?[0-9]{1,10})\s*', row) for row in m['displaymatrix'].strip().split('\n')]
+        check(len(rows) == 3 and all(rows), 'matrix_format')
         values = [int(x) for row in rows for x in row.groups()]
         turns = [[65536,0,0,0,65536,0,0,0,1073741824], [0,-65536,0,65536,0,0,0,0,1073741824], [-65536,0,0,0,-65536,0,0,0,1073741824], [0,65536,0,-65536,0,0,0,0,1073741824]]
-        require(values in turns and type(m.get('rotation')) is int, CLOCK, 'video.geometry')
+        check(values in turns and type(m.get('rotation')) is int and abs(m['rotation']) <= 2147483647, 'matrix_rotation')
         rotation = turns.index(values) * 90
-        require(m['rotation'] % 360 == rotation, CLOCK, 'video.geometry')
+        check(m['rotation'] % 360 == rotation, 'matrix_rotation')
     if not matrices and sar == 1 and max(width, height) <= 4096:
         return {'width': width, 'height': height}
     source = {'width': width, 'height': height, 'sampleAspectRatio': fraction(sar), 'rotationDegrees': rotation}
-    size, _, _ = geometry_size(source)
+    try:
+        size, _, _ = geometry_size(source)
+    except ValueError:
+        check(False, 'dimensions')
     return {'width': size[0], 'height': size[1], 'sourceGeometry': source}
 
 
@@ -688,7 +709,7 @@ def inspect_media(path, request, budget, diagnostics, label):
                 else rational(video.get('duration') or probe['format'].get('duration')))
     diagnostics['resourceFacts'] = {'durationMilliseconds': (duration.numerator * 1000 + duration.denominator - 1) // duration.denominator, 'maxDurationMilliseconds': POLICY['maxSourceDurationSeconds'] * 1000}
     require(duration <= POLICY['maxSourceDurationSeconds'], 'EDIT_DURATION_OR_FRAME_LIMIT', 'video.duration')
-    count_probe = strict_json(run([ffprobe, '-v', 'error', *INPUT_OPTIONS, '-select_streams', str(video['index']),
+    count_probe = strict_json(run([ffprobe, '-v', 'error', *INPUT_OPTIONS, '-threads', '0', '-select_streams', str(video['index']),
         '-count_frames', '-show_entries', 'stream=nb_read_frames', '-of', 'json', str(path)],
         label + '-eof-count', budget, diagnostics))
     try:
@@ -701,7 +722,7 @@ def inspect_media(path, request, budget, diagnostics, label):
     require(candidate is not None, 'EDIT_INGEST_FRAME_RATE_INVALID')
     def probe_frames(index, clock, stage):
         # Explicit fields trigger frame decoding; -show_frames would enable nested side data.
-        run([ffprobe, '-v', 'error', *INPUT_OPTIONS, '-select_streams', str(index),
+        run([ffprobe, '-v', 'error', *INPUT_OPTIONS, '-threads', '0', '-select_streams', str(index),
              '-show_entries', 'frame=' + ','.join(k.decode('ascii') for k in clock.fields),
              '-of', 'compact=p=0', str(path)], stage, budget, diagnostics, clock.feed, SAFE)
         return clock.finish()
@@ -1170,6 +1191,8 @@ def main(argv, preflight, started):
                     'diagnostics': diagnostics}
         diagnostics['failureType'] = type(error).__name__
         diagnostics['failureField'] = getattr(error, 'field', None)
+        if hasattr(error, 'geometryFacts'):
+            diagnostics['geometryFacts'] = error.geometryFacts
         diagnostics['stage'] = getattr(error, 'stage', diagnostics.get('commands', [{}])[-1].get('stage', 'validation'))
         code = 2 if known or expected else 3
     diagnostics['elapsedMs'] = (time.monotonic() - started) * 1000

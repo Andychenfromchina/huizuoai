@@ -637,24 +637,35 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
   // Host keeps one item of its own: generation needs each named role's avatar (短剧角色).
   const READINESS_TIMEOUT_MS = 10_000, ROLE_ITEMS = new Set(['role_persona', 'role_avatar_voice']);
   const READINESS_PAGES = { 'video-settings': '视频剪辑', characters: '短剧角色', 'video-card': '视频卡片', models: '模型与凭据', account: '账户与登录' };
-  async function readinessGate(exec, sid, rec, p, { pipeline, snapshot = null, roles = [], materials = null }) {
-    if (p?.data.readiness && !p.data.readiness.blocked?.length) return null;
+  async function readinessGate(exec, sid, rec, p, { pipeline, snapshot = null, roles = [], materials = null, materialsDirectory = null }) {
     const blocked = [];
     let status = 'UNAVAILABLE', source = 'host';
     const service = ctx.get?.('baishangReadiness');
     if (typeof service?.check === 'function') {
+      const owner=currentOwner(),session=exec.agent?.session,humanSource=humanRequestSource(exec);
+      const identity=value=>value?.[Symbol.for('cordis.original')]??value;
+      const implementation=identity(service),method=implementation.check;
+      const check=()=>{exec.signal?.throwIfAborted();owner?.assertCurrent();originalCalls.get(sid)?.check(rec,p);
+        if(exec.agent?.session!==session||humanRequestSource(exec)!==humanSource||identity(ctx.get?.('baishangReadiness'))!==implementation||implementation.check!==method)
+          throw Object.assign(new Error('readiness binding changed'),{code:'READINESS_BINDING_CHANGED'});};
+      let timer;
       try {
         // Bounded: a hung check must not hold the session's pipeline lock (it then counts as unavailable).
         const signal = exec.signal ? AbortSignal.any([exec.signal, AbortSignal.timeout(READINESS_TIMEOUT_MS)]) : AbortSignal.timeout(READINESS_TIMEOUT_MS);
-        const result = await Promise.race([service.check({ pipeline, ...(roles.length ? { roles: roles.slice(0, 8) } : {}), ...(materials === 'file' ? { materials } : {}) }, { signal }),
-          new Promise((_, reject) => { const t = setTimeout(() => reject(Object.assign(new Error('timeout'), { code: 'READINESS_TIMEOUT' })), READINESS_TIMEOUT_MS); t.unref?.(); })]);
+        check();
+        const result = await Promise.race([service.check({ pipeline, ...(roles.length ? { roles: roles.slice(0, 8) } : {}), ...(materials === 'file' ? { materials } : {}) }, { signal, sessionId:session?.header?.id, assertCurrent:check, materialsDirectory }),
+          new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error('timeout'), { code: 'READINESS_TIMEOUT' })), READINESS_TIMEOUT_MS); timer.unref?.(); })]);
+        check();
         if (result?.schema_version !== 'huizuo-readiness.v1' || !Array.isArray(result.items)) throw Object.assign(new Error('readiness'), { code: 'READINESS_INVALID' });
         // A task that names no role is not about a role: per-role items (ROLE_LIBRARY_EMPTY …) do not stop it.
         for (const item of result.items) if (item?.state === 'blocked' && !(roles.length === 0 && ROLE_ITEMS.has(item.id)))
           blocked.push({ id: String(item.id ?? ''), code: /^[A-Z][A-Z0-9_]{2,63}$/.test(item.code ?? '') ? item.code : 'READINESS_BLOCKED', page: String(item.page ?? ''),
             detail: String(item.detail ?? '').slice(0, 200), ...(typeof item.subject === 'string' ? { subject: item.subject.slice(0, 64) } : {}) });
         status = result.state === 'blocked' || blocked.length ? 'BLOCKED' : result.state === 'ready' ? 'READY' : 'UNKNOWN'; source = 'baishangReadiness';
-      } catch (error) { if (exec.signal?.aborted) throw error; status = 'UNAVAILABLE:' + (/^[A-Z][A-Z0-9_]{2,63}$/.test(error?.code ?? '') ? error.code : 'READINESS_UNAVAILABLE'); }
+      } catch (error) { check();
+        if (['MEMBER_CHANGED','MEMBERSHIP_SESSION_CHANGED','MEMBERSHIP_LOGIN_REQUIRED','READINESS_SERVICE_CHANGED','TASK_NOT_OWNED'].includes(error?.code)) throw error;
+        status = 'UNAVAILABLE:' + (/^[A-Z][A-Z0-9_]{2,63}$/.test(error?.code ?? '') ? error.code : 'READINESS_UNAVAILABLE'); }
+      finally { clearTimeout(timer); }
     }
     if (source === 'host' && pipeline === 'generation' && snapshot) {
       for (const role of snapshot.roles) if (!role.avatarConfigured && !role.avatarId)
@@ -667,7 +678,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     if (!blocked.length) return p ? null : { readiness };
     const first = blocked[0], pageName = READINESS_PAGES[first.page] ?? first.page;
     const pages = [...new Set(blocked.map(item => READINESS_PAGES[item.page] ?? item.page))];
-    const note = `请先到${pages.map(page => `「${page}」`).join('、')}处理（${blocked.map(i => i.code).join('、')}），处理后用同一请求再试。未开始执行：没有剪辑、提交生成或付费。`;
+    const note = `请先到${pages.map(page => `「${page}」`).join('、')}处理（${blocked.map(i => i.code).join('、')}）。本次就绪检查未通过；原任务的执行、费用与恢复状态仍以原记录为准。`;
     if (!p) return { status: 'NEEDS_ATTENTION', error: { code: first.code, message: first.detail || '就绪检查未通过，未开始执行。', page: first.page, pageName, retryable: true }, note, readiness };
     releaseSnapshot(sid, rec, p);
     const result = attention(sid, rec, p, { code: first.code, message: first.detail || '就绪检查未通过，未开始执行。' },
@@ -1740,7 +1751,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       const sourceScope = editSourceScope(args,human,exec);
       const folderRequested = sourceScope.kind==='folder' || args.sourceFolder!==undefined;
       const preflight = await readinessGate(exec, sid, rec, null, { pipeline: 'edit', roles: selectors,
-        materials: args.source && !folderRequested ? 'file' : null });
+        materials: args.source && !folderRequested ? 'file' : null, materialsDirectory:args.sourceFolder??null });
       if (preflight.error) return preflight;
       // The directory must reach the existing folder resolver, not just its readiness check.
       // Do not infer a directory from a model-selected file or allocate a task for that narrower scope.
@@ -1762,7 +1773,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       // Nothing has started: a failed capture never wedges the request (the same call captures again).
       if(!captured.ok)return attention(sid,rec,p,captured,{retryable:captured.code!=='TASK_NOT_OWNED'});
       // Readiness v1.1 (chat B): an edit that names its source file and no folder does not use the materials folder.
-      const refused=await readinessGate(exec,sid,rec,p,{pipeline:'edit',snapshot:captured.snapshot,roles:personaSelectors(p),materials:p.data.args.source&&!p.data.args.sourceFolder?'file':null});
+      const refused=await readinessGate(exec,sid,rec,p,{pipeline:'edit',snapshot:captured.snapshot,roles:personaSelectors(p),materials:p.data.args.source&&!p.data.args.sourceFolder?'file':null,materialsDirectory:p.data.args.sourceFolder??null});
       if(refused)return refused;
     }
     if(p.data.personaRequest&&!p.data.personaSelection){

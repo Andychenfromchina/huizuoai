@@ -55,7 +55,7 @@ const textShape: Shape = {
 const subtitleShape: Shape = {
   enabled: boolean, referenceCanvas: canvasShape, fontId: font, fontSizePx: number(1, STYLE_LIMITS.fontSizePx),
   color, stroke: strokeShape, x: fraction, y: fraction, align: choice('left', 'center', 'right'),
-  maxLines: number(1, 2, true), maxCharsPerLine: number(1, STYLE_LIMITS.subtitleChars, true), lineSpacingPx: number(0, STYLE_LIMITS.lineSpacingPx),
+  maxLines: number(1, STYLE_LIMITS.lines, true), maxCharsPerLine: number(1, STYLE_LIMITS.subtitleChars, true), lineSpacingPx: number(0, STYLE_LIMITS.lineSpacingPx),
   safeLeft: fraction, safeRight: fraction, overflow: choice('warn', 'wrap', 'fit-font'),
 }
 const coverShape: Shape = {

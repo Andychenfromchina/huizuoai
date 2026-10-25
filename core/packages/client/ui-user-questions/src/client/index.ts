@@ -17,12 +17,13 @@ import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ComposerChainProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { PendingInteractionPublisher } from '@deepseek-ai/dsh-client-ui-session/client'
 import type { TypertClientEventListener } from '@deepseek-ai/dsh-typert-protocol'
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
-import { PendingQuestion } from './contract/slots.ts'
+import { membershipRecoveryOf, PendingQuestion } from './contract/slots.ts'
 import { createQuestionDraftStore } from './draft-store.ts'
 import { QuestionComposer } from './QuestionComposer.tsx'
 import { en, zh, type QuestionKey } from './locales.ts'
@@ -48,7 +49,7 @@ type ClientQuestionNext = Parameters<QuestionListener>[1]
 type ClientQuestionAnswer = Awaited<ReturnType<QuestionListener>>
 
 /** Required services: Agent scopes, Remote Events, Session UI, Slot registry, and copy. */
-export const inject = ['sessions', 'remote', 'uiSession', 'slots', 'locale']
+export const inject = ['sessions', 'remote', 'uiSession', 'slots', 'locale', 'uiWorkspace']
 
 /** Present one request until the user answers, cancels, or its lifetime ends. */
 async function answerQuestion(
@@ -59,14 +60,42 @@ async function answerQuestion(
   registerPendingInteraction: PendingInteractionPublisher<PendingQuestion>,
 ): Promise<ClientQuestionAnswer> {
   const sessionId = (ctx.sessions as ISessions).scopeOf(owner)
-  if (sessionId === undefined) return next()
-  const pending = new PendingQuestion(sessionId, request.questions, request.signal)
+  const recovery = request.questions.some(question => question.id.startsWith('membership-recover-'))
+  if (sessionId === undefined) {
+    if (recovery) throw Object.assign(new Error('membership recovery session unavailable'), { code: 'ASK_ABORTED' })
+    return next()
+  }
+  let current = () => true
+  const pending = new PendingQuestion(sessionId, request.questions, request.signal, () => current())
+  const disposers: (() => void)[] = []
   const completed = Promise.withResolvers<void>()
-  const remove = registerPendingInteraction(pending, async () => {
-    pending.delegate()
-    await completed.promise
-  })
+  let remove = () => {}
   try {
+    if (recovery) {
+      const access = ctx.uiWorkspace.directoryAccess.getSnapshot()
+      const binding = ctx.sessions.binding(sessionId)
+      const retained = ctx.sessions.retainInfo(sessionId)
+      current = () => {
+        const next = ctx.uiWorkspace.directoryAccess.getSnapshot()
+        return access.allowed && access.ownerKey !== null && next.allowed
+          && access.ownerKey === next.ownerKey && access.generation === next.generation
+          && binding !== undefined && binding === ctx.sessions.binding(sessionId)
+          && (retained.getSnapshot().retainedBy.mainView ?? 0) > 0
+      }
+      const invalidate = () => {
+        try {
+          if (!current()) pending.abort(Object.assign(new Error('membership recovery question expired'), { code: 'ASK_ABORTED' }))
+        } catch (error) { pending.abort(error) }
+      }
+      disposers.push(ctx.uiWorkspace.directoryAccess.subscribe(invalidate), ctx.sessions.list.subscribe(invalidate), retained.subscribe(invalidate))
+      if (membershipRecoveryOf(request.questions) === undefined || request.signal === undefined || !current()) {
+        pending.abort(Object.assign(new Error('membership recovery question unavailable'), { code: 'ASK_ABORTED' }))
+      }
+    }
+    remove = registerPendingInteraction(pending, async () => {
+      pending.delegate()
+      await completed.promise
+    })
     try {
       return await pending.result
     } catch (error) {
@@ -74,6 +103,7 @@ async function answerQuestion(
       throw error
     }
   } finally {
+    for (const dispose of disposers) dispose()
     remove()
     completed.resolve()
   }

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { dirname, isAbsolute, join } from "node:path";
 import { CharacterStoreError, MAX_REFERENCE_IMAGE_BYTES, characterOwner, sameCharacterOwner, copyCharacterMutation, createCharacterStore, preparationAssetsReady } from "./role-store.js";
 import { listBuiltinAssets, readBuiltinPreview, validateBuiltinSelection } from './builtin-assets.js';
+import { createCharacterResources, RESOURCE_VIEWS } from './character-resources.js';
 import { SEEDANCE_20_MODEL, governedModelProfile, validateArkProviderBinding } from '../../dsh-ark-generation/lib/executor.js';
 export { createGenerationPlanBindings } from "./plan.js";
 
@@ -61,7 +62,7 @@ function routeQuery(req) {
   }
   const view = query.get("view");
   if (view === "public-config") { if (query.size !== 1) invalid(); return { view }; }
-  if (!["public-assets", "public-preview", "builtin-assets", "builtin-preview"].includes(view) || query.size !== 2 || !query.has("input")) invalid();
+  if (!["public-assets", "public-preview", "builtin-assets", "builtin-preview", ...RESOURCE_VIEWS].includes(view) || query.size !== 2 || !query.has("input")) invalid();
   try { return { view, input: JSON.parse(query.get("input")) }; }
   catch { invalid(); }
 }
@@ -173,7 +174,7 @@ function guardLocalRequest(req, res) {
   return true;
 }
 
-export function createRouteHandler(store, { captureOwner, readPublic } = {}) {
+export function createRouteHandler(store, { captureOwner, readPublic, resourceMutate } = {}) {
   return async (req, res) => {
     if (!guardLocalRequest(req, res)) return;
     try {
@@ -206,7 +207,12 @@ export function createRouteHandler(store, { captureOwner, readPublic } = {}) {
         }
         const body = await readJson(req);
         captured.assertCurrent();
-        const result = await store.mutate(body, captured);
+        let result;
+        if (body && Object.hasOwn(body, 'resourceAction')) {
+          if (Object.keys(body).some(key => !['resourceAction', 'input'].includes(key)) || typeof resourceMutate !== 'function')
+            throw new CharacterStoreError('INVALID_INPUT', '资源请求格式无效');
+          result = { data: await resourceMutate(body.resourceAction, body.input, captured) };
+        } else result = await store.mutate(body, captured);
         captured.assertCurrent();
         sendJson(res, 200, { ok: true, ...result });
         return;
@@ -292,15 +298,22 @@ export function createReferenceImageHandler(store, { captureOwner } = {}) {
 
 /** Same captured membership boundary as videoSettings; no request can name an owner. */
 export function captureCharacterOwner(ctx) {
-  const read=()=>{
-    const captured=ctx.get('membershipSession')?.captureBusinessSession?.();
-    if(typeof captured?.assertCurrent!=='function')throw new CharacterStoreError('MEMBERSHIP_LOGIN_REQUIRED','请先登录当前会员',401);
-    captured.assertCurrent();return characterOwner(captured.accountOwner);
+  const service = captureService(ctx, "membershipSession"), member = service.value;
+  if (typeof member?.captureBusinessSession !== "function" || typeof member.getSessionGeneration !== "function") throw new CharacterStoreError("MEMBERSHIP_LOGIN_REQUIRED", "请先登录当前会员", 401);
+  let captured, generation;
+  try { captured = member.captureBusinessSession(); generation = member.getSessionGeneration(); }
+  catch { throw new CharacterStoreError("MEMBERSHIP_LOGIN_REQUIRED", "请先登录当前会员", 401); }
+  const accountOwner = characterOwner(captured?.accountOwner);
+  if (!Number.isSafeInteger(generation) || typeof captured.assertCurrent !== "function") throw new CharacterStoreError("MEMBERSHIP_LOGIN_REQUIRED", "请先登录当前会员", 401);
+  const assertCurrent = () => {
+    try {
+      service.assertCurrent();
+      if (member.getSessionGeneration() !== generation) throw new Error();
+      captured.assertCurrent();
+    } catch { throw new CharacterStoreError("MEMBER_CHANGED", "当前会员已变化", 409); }
   };
-  const accountOwner=read(),assertCurrent=()=>{
-    if(!sameCharacterOwner(read(),accountOwner))throw new CharacterStoreError('MEMBER_CHANGED','当前会员已变化',409);
-  };
-  return Object.freeze({accountOwner,assertCurrent});
+  assertCurrent();
+  return Object.freeze({ accountOwner, assertCurrent });
 }
 
 /** Existing catalog remains in place. New members get separate copies of no data. */
@@ -350,7 +363,8 @@ export function createMemberCharacterStore(path, { legacyRoleOwner, validateChar
 
 export function apply(ctx, config = {}) {
   let closed = false;
-  ctx.effect(() => () => { closed = true; });
+  const resourceLifetime = new AbortController();
+  ctx.effect(() => () => { closed = true; resourceLifetime.abort(); });
   const captureOwner = () => {
     const captured = captureCharacterOwner(ctx);
     return { accountOwner: captured.accountOwner, assertCurrent() {
@@ -425,6 +439,15 @@ export function apply(ctx, config = {}) {
     return { ...(saved ? { publicAssets: saved } : {}), assertCurrent: current.assertCurrent };
   };
   const store = createMemberCharacterStore(storagePath(config), { legacyRoleOwner: config.legacyRoleOwner, validateCharacter });
+  const resources = createCharacterResources({ directory: join(dirname(storagePath(config)), 'character-resources'),
+    pickerAvailable: () => ctx.get('directoryPicker')?.capability?.()?.kind === 'native',
+    approveRoot: async (captured, operationSignal) => {
+      const service = captureService(ctx, 'directoryPicker'), capability = service.value?.capability?.();
+      if (capability?.kind !== 'native' || typeof capability.pick !== 'function') throw new CharacterStoreError('RESOURCE_PICKER_NOT_CONNECTED', '本机目录选择器尚未接通', 501);
+      captured.assertCurrent(); service.assertCurrent();
+      const selected = await capability.pick(AbortSignal.any([operationSignal, resourceLifetime.signal]));
+      captured.assertCurrent(); service.assertCurrent(); return selected;
+    } });
   const builtinSelection = role => ({ source: role.builtinAssets.source, catalogVersion: role.builtinAssets.catalogVersion,
     avatar: { groupId: role.builtinAssets.avatar.groupId, assetId: role.builtinAssets.avatar.assetId },
     voice: { assetId: role.builtinAssets.voice.assetId } });
@@ -595,9 +618,15 @@ export function apply(ctx, config = {}) {
     readPreparationBinding: (...args) => resolveBinding(true, ...args)
   });
   ctx.provide("characterSettings", service);
+  ctx.provide('characterResources', {
+    read: (view, input, captured) => resources.read(view, input, authority(captured)),
+    mutate: (action, input, captured) => resources.mutate(action, input, authority(captured))
+  });
   ctx.effect(
     () => ctx.webServer.register({ kind: "exact", path: ROUTE, handler: createRouteHandler(service, { captureOwner,
-      readPublic: (view, input, captured) => view === "builtin-assets" ? listBuiltinAssets(input, authority(captured))
+      resourceMutate: (action, input, captured) => resources.mutate(action, input, authority(captured)),
+      readPublic: (view, input, captured) => RESOURCE_VIEWS.includes(view) ? resources.read(view, input, authority(captured))
+        : view === "builtin-assets" ? listBuiltinAssets(input, authority(captured))
         : view === "builtin-preview" ? readBuiltinPreview(input, authority(captured)) : publicService(captured).call(
         { "public-config": "readConfigSummary", "public-assets": "list", "public-preview": "resolvePreview" }[view], input)
     }) }),

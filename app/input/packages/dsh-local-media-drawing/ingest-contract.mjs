@@ -43,6 +43,13 @@ export function sanitizeIngestDiagnostics(value) {
     }
     if (Object.keys(facts).length) result.resourceFacts = facts;
   }
+  if (value?.geometryFacts && typeof value.geometryFacts === 'object' && !Array.isArray(value.geometryFacts)) {
+    const facts = {}, source = value.geometryFacts;
+    for (const key of ['width','height','matrixCount','rotation']) if (Number.isSafeInteger(source[key]) && Math.abs(source[key]) <= 2147483647) facts[key] = source[key];
+    for (const key of ['sar','dar']) if (source[key] === null || typeof source[key] === 'string' && /^[0-9]{1,10}:[0-9]{1,10}$/.test(source[key])) facts[key] = source[key];
+    if (['dimensions','sample_aspect_ratio','display_aspect_ratio','matrix_count','matrix_format','matrix_rotation'].includes(source.reason)) facts.reason = source.reason;
+    if (Object.keys(facts).length) result.geometryFacts = facts;
+  }
   return result;
 }
 export function resourceLimit(ok, code, field, resourceFacts) {
@@ -154,17 +161,22 @@ export function geometryFilter(p) {
   return 'scale='+s.scaledWidth+':'+s.scaledHeight+':reset_sar=1'+rotation;
 }
 export function measuredGeometry(v) {
-  integer(v.width,1,2147483647);integer(v.height,1,2147483647);
+  const side=v.side_data_list,matrices=Array.isArray(side)?side.filter(x=>x&&typeof x==='object'&&!Array.isArray(x)&&x.side_data_type==='Display Matrix'):[];
+  const check=(ok,reason)=>{if(!ok)throw Object.assign(new Error('EDIT_INGEST_CLOCK_INVALID'),{
+    code:'EDIT_INGEST_CLOCK_INVALID',field:'video.geometry',expected:'Valid dimensions, positive SAR or matching DAR, and one consistent orthogonal geometry matrix.',
+    diagnostics:sanitizeIngestDiagnostics({failureField:'video.geometry',geometryFacts:{width:v.width,height:v.height,sar:v.sample_aspect_ratio??null,dar:v.display_aspect_ratio??null,matrixCount:matrices.length,rotation:matrices[0]?.rotation,reason}})});};
+  check(Number.isSafeInteger(v.width)&&v.width>0&&v.width<=2147483647&&Number.isSafeInteger(v.height)&&v.height>0&&v.height<=2147483647,'dimensions');
   let sar=rational(1);const raw=v.sample_aspect_ratio;
   if(typeof raw==='string'&&/^[1-9][0-9]{0,9}:[1-9][0-9]{0,9}$/.test(raw)){const [n,d]=raw.split(':');sar=fraction(rational(n,d));}
-  else {requireValue([undefined,'N/A','0:1'].includes(raw),'EDIT_INGEST_CLOCK_INVALID');const dar=v.display_aspect_ratio;if(![undefined,'N/A','0:1'].includes(dar)){requireValue(typeof dar==='string'&&/^[1-9][0-9]*:[1-9][0-9]*$/.test(dar));const [n,d]=dar.split(':').map(BigInt);requireValue(n*BigInt(v.height)===d*BigInt(v.width),'EDIT_INGEST_CLOCK_INVALID');}}
-  const matrices=(v.side_data_list??[]).filter(x=>x.side_data_type==='Display Matrix');requireValue(matrices.length<=1,'EDIT_INGEST_CLOCK_INVALID');let rotationDegrees=0;
-  if(matrices.length){const m=matrices[0];requireValue(typeof m.displaymatrix==='string','EDIT_INGEST_CLOCK_INVALID');const rows=m.displaymatrix.trim().split('\n').map(row=>row.match(/^[0-9a-fA-F]{8}:\s+(-?\d+)\s+(-?\d+)\s+(-?\d+)\s*$/));requireValue(rows.length===3&&rows.every(Boolean),'EDIT_INGEST_CLOCK_INVALID');const values=rows.flatMap(row=>row.slice(1).map(Number));
+  else {check([undefined,'N/A','0:1'].includes(raw),'sample_aspect_ratio');const dar=v.display_aspect_ratio;if(![undefined,'N/A','0:1'].includes(dar)){check(typeof dar==='string'&&/^[1-9][0-9]{0,9}:[1-9][0-9]{0,9}$/.test(dar),'display_aspect_ratio');const [n,d]=dar.split(':').map(BigInt);check(n*BigInt(v.height)===d*BigInt(v.width),'display_aspect_ratio');}}
+  check((side===undefined||Array.isArray(side)&&side.every(x=>x&&typeof x==='object'&&!Array.isArray(x)))&&matrices.length<=1,'matrix_count');let rotationDegrees=0;
+  if(matrices.length){const m=matrices[0];check(typeof m.displaymatrix==='string'&&m.displaymatrix.length<=512,'matrix_format');const rows=m.displaymatrix.trim().split('\n').map(row=>row.match(/^[0-9a-fA-F]{8}:\s+(-?\d{1,10})\s+(-?\d{1,10})\s+(-?\d{1,10})\s*$/));check(rows.length===3&&rows.every(Boolean),'matrix_format');const values=rows.flatMap(row=>row.slice(1).map(Number));
     const turns=[[65536,0,0,0,65536,0,0,0,1073741824],[0,-65536,0,65536,0,0,0,0,1073741824],[-65536,0,0,0,-65536,0,0,0,1073741824],[0,65536,0,-65536,0,0,0,0,1073741824]];
-    const index=turns.findIndex(t=>equal(t,values));requireValue(index>=0&&Number.isInteger(m.rotation)&&((m.rotation%360)+360)%360===index*90,'EDIT_INGEST_CLOCK_INVALID');rotationDegrees=index*90;
+    const index=turns.findIndex(t=>equal(t,values));check(index>=0&&Number.isSafeInteger(m.rotation)&&Math.abs(m.rotation)<=2147483647&&((m.rotation%360)+360)%360===index*90,'matrix_rotation');rotationDegrees=index*90;
   }
   if(!matrices.length&&sar.numerator===sar.denominator&&Math.max(v.width,v.height)<=4096)return {width:v.width,height:v.height};
-  const sourceGeometry={width:v.width,height:v.height,sampleAspectRatio:sar,rotationDegrees},size=geometryDimensions(sourceGeometry);
+  const sourceGeometry={width:v.width,height:v.height,sampleAspectRatio:sar,rotationDegrees};let size;
+  try {size=geometryDimensions(sourceGeometry);} catch {check(false,'dimensions');}
   return {width:size.width,height:size.height,sourceGeometry};
 }
 

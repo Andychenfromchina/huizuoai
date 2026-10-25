@@ -9,6 +9,7 @@ import type { CommandResult } from '@deepseek-ai/dsh-commands'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import {
   DEFAULT_SESSION_LOG_COMPRESSION_LEVEL,
+  captureSessionLogExportAccess,
   flushLiveSessionLog,
   readSessionLogText,
   sessionLogExportDeps,
@@ -136,10 +137,13 @@ async function sessionLogExportResponse(
   }
   let rootContent: string | undefined
   try {
-    await flushLiveSessionLog(deps, sessionId, request.signal)
-    rootContent = await readSessionLogText(deps.sessionPersistence, sessionId, request.signal)
+    // Capture before the first flush or read, never after an account change.
+    Object.assign(ready, { access: captureSessionLogExportAccess(ctx, ready) })
+    await flushLiveSessionLog(ready, sessionId, request.signal)
+    rootContent = await readSessionLogText(deps.sessionPersistence, sessionId, request.signal, ready.access)
     request.signal.throwIfAborted()
   } catch {
+    ready.access?.dispose()
     request.signal.throwIfAborted()
     // Root preparation failure (flush, open, or read): answer 500 without
     // echoing the error, which may carry absolute host paths into the
@@ -147,6 +151,7 @@ async function sessionLogExportResponse(
     return new Response('session log export failed to read the stored log', { status: 500 })
   }
   if (rootContent === undefined) {
+    ready.access?.dispose()
     return new Response('session not found', { status: 404 })
   }
   const response = new Response(

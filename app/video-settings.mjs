@@ -1,4 +1,6 @@
 import {validateGenerationStatus} from './input/packages/dsh-delivery-results/lib/generation-status.js';
+import {mountReadiness} from './readiness.mjs';
+import {matchCharacterSelector} from './input/packages/dsh-character-settings/lib/role-store.js';
 /** App-owned bindings for the shared video settings engine. No caller-selected runtime modules. */
 import { createHash, randomUUID } from 'node:crypto';
 import { constants, mkdirSync, lstatSync, openSync, closeSync, fstatSync, readSync, readFileSync, realpathSync } from 'node:fs';
@@ -155,7 +157,7 @@ export function captureLegacyGenerationGovernance(workspaceRoot, { signal, asser
 }
 
 /** Shared local readiness for settings and Agent. No credential values or provider calls. */
-export async function readGenerationReadiness(ctx, { captured, signal, assertCurrent, verifyFFmpeg }) {
+export async function readGenerationReadiness(ctx, { captured, signal, assertCurrent, verifyFFmpeg, selectedRoles }) {
   const check = () => {
     captured.assertCurrent(); signal?.throwIfAborted(); assertCurrent();
   };
@@ -185,7 +187,7 @@ export async function readGenerationReadiness(ctx, { captured, signal, assertCur
       }
     } catch { check(); result.provider = blocked('PROVIDER_BINDING_UNAVAILABLE'); }
   }
-  if (typeof roles?.read === 'function') {
+  if (typeof roles?.read === 'function' && (selectedRoles === undefined || selectedRoles.length)) {
     try {
       const catalog = await wait(() => roles.read(captured, binding));
       if (!Array.isArray(catalog?.config?.characters)) fail('ROLE_SERVICE_UNAVAILABLE');
@@ -193,6 +195,12 @@ export async function readGenerationReadiness(ctx, { captured, signal, assertCur
       const readyCount = binding ? catalog.config.characters.filter(role => role.readiness ? role.readiness.local?.state === 'ready'
         : role.videoReady === true && role.arkProviderConfigId === binding.configId && role.arkProviderCredentialRef === binding.credentialRef).length : 0;
       result.roles = { ...(!totalCount || readyCount ? ready() : blocked('ROLE_ASSETS_INCOMPLETE')), readyCount, totalCount };
+      if (selectedRoles) result.roles.selected = selectedRoles.map(name => {
+        let role; try { role = matchCharacterSelector(catalog.config.characters, name); } catch { return {subject:name,...blocked('ROLE_NOT_FOUND')}; }
+        const usable = binding && (role.readiness ? role.readiness.local?.state === 'ready'
+          : role.videoReady === true && role.arkProviderConfigId === binding.configId && role.arkProviderCredentialRef === binding.credentialRef);
+        return {subject:name,...(usable ? ready() : blocked('ROLE_ASSETS_INCOMPLETE'))};
+      });
     } catch { check(); result.roles = { ...blocked('ROLE_SERVICE_UNAVAILABLE'), readyCount: 0, totalCount: 0 }; }
   }
   if (typeof generation?.readReadiness === 'function') {
@@ -1544,11 +1552,11 @@ export function apply(ctx, config) {
       if (ctx.get('videoWorks') !== service) fail('VIDEO_WORKS_SERVICE_CHANGED');
       return result;
     },
-    generationReadiness(captured, { signal }) {
+    generationReadiness(captured, { signal, roles }) {
       const operationSignal = AbortSignal.any([signal, controller.signal]);
       const check = () => { captured.assertCurrent(); operationSignal.throwIfAborted(); if (closed) fail('GENERATION_SERVICE_CHANGED'); };
       const scope = { check, checked: async promise => { check(); const value = await promise; check(); return value; } };
-      return readGenerationReadiness(ctx, { captured, signal: operationSignal, assertCurrent: check,
+      return readGenerationReadiness(ctx, { captured, signal: operationSignal, assertCurrent: check, selectedRoles:roles,
         verifyFFmpeg: () => pinAnalysisFile(runtime.ffmpeg, scope) });
     },
     inspectPlan(plan, options) { return plans.inspectPlan(plan, options); },
@@ -2054,7 +2062,7 @@ export function apply(ctx, config) {
       const signal=AbortSignal.any([options.signal,controller.signal]);
       const check=async()=>{captured.assertCurrent();signal.throwIfAborted();if(closed)fail('VIDEO_SETTINGS_CLOSED');await options.assertCurrent();captured.assertCurrent();signal.throwIfAborted();};
       const attachments=ctx.attachments,storage=attachments.root;
-      const current=async()=>{await check();if(ctx.attachments!==attachments||attachments.root!==storage)fail('SOURCE_SERVICE_CHANGED');};
+      const current=async()=>{await check();if(serviceIdentity(ctx.attachments)!==serviceIdentity(attachments)||attachments.root!==storage)fail('SOURCE_SERVICE_CHANGED');};
       return readMediaReadiness({directories:{materials:options.directories.materials,output:options.directories.output,storage:absolute(storage)?storage:null},asrRuntime,runtime,signal,assertCurrent:current});
     },
     async fontCatalog(options) { return getVideoSettingsFontCatalog(options); },
@@ -2247,4 +2255,5 @@ export function apply(ctx, config) {
     },
   });
   ctx.provide('videoSettingsBindings', bindings);
+  mountReadiness(ctx, bindings);
 }

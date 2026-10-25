@@ -125,6 +125,8 @@ export interface BrowserTargetBinding {
   readonly targetId: string
   readonly signal: AbortSignal
   isCurrent(): boolean
+  /** Creator-page writes belong to the original Host publisher. */
+  allowsOrdinaryInteraction?(): boolean
 }
 
 export interface BrowserTargetIdentity {
@@ -838,6 +840,11 @@ export class BridgeServer {
       this.assertIdentityReference(pending, ref)
       if (binding.targetId !== ref.cdpTargetId || binding.signal.aborted || !binding.isCurrent()) {
         throw new BridgeToolError('stale-target', 'CDP target binding is no longer current')
+      }
+      if (['browser_click', 'browser_type', 'browser_press'].includes(pending.name)
+        && binding.allowsOrdinaryInteraction?.() !== true) {
+        throw new BridgeToolError('action-failed',
+          'EMPLOYEE_BROWSER_HOST_PUBLISH_REQUIRED: creator-page writes use publish / task_status; browser page reads and navigation remain available')
       }
       pending.identityBinding = binding
       this.watchIdentity(binding)

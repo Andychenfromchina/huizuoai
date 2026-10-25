@@ -2,13 +2,13 @@
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { auditBuildInputs } from './build-preflight.mjs';
 import { treeSha256 } from './gate-harness/lib/report.mjs';
-import { publicExclusionReason, publicPackageManifest, checkPublicResources, checkPublicAsar } from './public-resource-policy.mjs';
+import { PRIVATE_CHARACTER_EVIDENCE, PRIVATE_CHARACTER_HISTORY, REQUIRED_LEGACY_HISTORY, publicExclusionReason, publicPackageManifest, checkPublicResources, checkPublicAsar } from './public-resource-policy.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const sha = body => createHash('sha256').update(body).digest('hex');
@@ -22,6 +22,51 @@ function resourcePath(root, name) {
   if (typeof name !== 'string' || !name || isAbsolute(name) || /[\\:\0]/.test(name)
     || name.split('/').some(part => ['', '.', '..'].includes(part))) throw new Error('invalid resource path');
   return contained(root, resolve(root, name));
+}
+
+// Called only on a new public output after the unchanged restorer validated every input.
+export function excludeRestoredPublicEvidence(entry) {
+  entry = realpathSync(entry);
+  const excluded = []; let requiredHistoryPresent = false;
+  function inspect(name, directory = false) {
+    if (excluded.some(row => row.path === name)) return;
+    const file = resourcePath(entry, name);
+    for (let parent = dirname(file); parent !== entry; parent = dirname(parent)) {
+      const info = lstatSync(parent, { throwIfNoEntry: false });
+      if (info && !info.isDirectory()) throw new Error('public evidence parent must be a real directory');
+    }
+    const info = lstatSync(file, { throwIfNoEntry: false });
+    if (!info) return;
+    if (directory) {
+      if (!info.isDirectory()) throw new Error('public evidence history must be a real directory');
+      for (const child of readdirSync(file, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)))
+        inspect(`${name}/${child.name}`, child.isDirectory());
+      return;
+    }
+    if (!info.isFile() || info.nlink !== 1) throw new Error('public evidence must be an ordinary file');
+    const body = readFileSync(file), reason = publicExclusionReason(name, body);
+    if (name === REQUIRED_LEGACY_HISTORY) requiredHistoryPresent = true;
+    if (!reason) return;
+    if (!['PRIVATE_CHARACTER_AUTHORIZATION_EVIDENCE', 'PRIVATE_CHARACTER_CATALOG_HISTORY', 'DIST_INFO_RECORD_LOCAL_HOME'].includes(reason))
+      throw new Error('public evidence policy mismatch');
+    excluded.push({ path: name, reason, bytes: body.length, sha256: sha(body) });
+  }
+  // Validate the entire narrow output removal set first; linked history must not cause partial removal.
+  for (const name of PRIVATE_CHARACTER_EVIDENCE) inspect(name);
+  inspect(PRIVATE_CHARACTER_HISTORY, true);
+  if (!requiredHistoryPresent) throw new Error('required legacy history missing');
+  // Only RECORD bodies are inspected here; retain metadata, licenses and runtime dependencies.
+  function records(directory, prefix = '') {
+    for (const item of readdirSync(directory, { withFileTypes: true })) {
+      const name = prefix ? prefix + '/' + item.name : item.name;
+      if (item.isDirectory()) records(join(directory, item.name), name);
+      else if (/(?:^|\/)[^/]+\.dist-info\/RECORD$/.test(name)) inspect(name);
+      else if (item.isSymbolicLink() && item.name.endsWith('.dist-info')) throw new Error('public RECORD parent must be a real directory');
+    }
+  }
+  records(entry);
+  for (const row of excluded) unlinkSync(resourcePath(entry, row.path));
+  return excluded;
 }
 
 /** Read a pinned post-build file list when replaying in an artifact copy without Git metadata. */
@@ -211,7 +256,7 @@ async function assemble({ output, cache, publicOutput = false, sourceFiles }) {
   execFileSync('python3', [join(repository, 'tools/restore_artifacts.py'), '--cache', cache, '--output', output], { stdio: 'inherit' });
   const entry = join(output, 'baishang-entry');
   const names = listedSources ?? [...new Set(execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: repository, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }).split('\0').filter(Boolean))];
-  const publicExclusions = [];
+  const publicExclusions = publicOutput ? excludeRestoredPublicEvidence(entry) : [];
   const publicPackages = new Set();
   const excludePublicFile = name => {
     if (!publicOutput) return false;

@@ -2948,7 +2948,19 @@ export async function createArkExecutor({
         check();const ready=await prepareCreate(jobPin,scope,check,signal);check();
         const credential=await credentialForProvider(ready.provider);check();
         await revalidateCharacterAuthority?.();check();await queue.assertCurrent();check();
-        const verify=()=>{check();ready.check();};
+        if(typeof durableHost.assertPreparationPlanCurrent!=='function')throw new ArkBridgeError('WORK_PLAN_CHECK_UNAVAILABLE','原作品方案核对不可用',409);
+        const deadline=new AbortController(),timeout=new ArkBridgeError('WORK_PLAN_CHECK_TIMEOUT','原作品方案核对超时',409);
+        const timer=setTimeout(()=>deadline.abort(timeout),Math.min(requestTimeoutMs,10_000));
+        const planSignal=AbortSignal.any([signal,deadline.signal]);let abort;
+        let planCheck;
+        try {
+          planSignal.throwIfAborted();
+          planCheck=await Promise.race([Promise.resolve().then(()=>durableHost.assertPreparationPlanCurrent(record,{signal:planSignal,assertCurrent:check})),
+            new Promise((_,reject)=>{abort=()=>reject(planSignal.reason);planSignal.addEventListener('abort',abort,{once:true});})]);
+          planSignal.throwIfAborted();check();
+        } finally {clearTimeout(timer);if(abort)planSignal.removeEventListener('abort',abort);}
+        if(typeof planCheck!=='function')throw new ArkBridgeError('WORK_PLAN_CHECK_UNAVAILABLE','原作品方案核对未返回归属',409);
+        const verify=()=>{check();ready.check();planCheck();};
         durableStore.beginDispatch(scope,token,verify,ready.requestEvidence);
         // Durable dispatch fact precedes the only POST. Never retry an ambiguous result.
         let result={};
@@ -2956,6 +2968,7 @@ export async function createArkExecutor({
           const createUrl=ready.provider.baseUrl+'/contents/generations/tasks',createOptions={method:'POST',redirect:'error',
             headers:{authorization:'Bearer '+credential,'content-type':'application/json'},body:ready.body,
             signal:AbortSignal.any([signal,AbortSignal.timeout(requestTimeoutMs)])};
+          verify();
           effects.emit(() => ({ kind: 'providerSubmissions', ...effectIdentity(record), evidence: 'CREATE_TRANSPORT_INVOKED', outcome: 'UNKNOWN' }));
           const response=await fetchImpl(createUrl,createOptions);
           result={httpStatus:response.status,requestId:response.headers?.get?.('x-request-id')??null};

@@ -132,7 +132,7 @@ export async function inspectIngestMedia(source,runtime,run,check,sourceTracks,s
   let videoDuration=boundedDuration(duration(v.duration===undefined&&v.duration_ts===undefined?{duration:probe.format.duration}:v));const timeBase=fractionText(v.time_base);
   const candidate=rate(v.avg_frame_rate)??rate(v.r_frame_rate);require(candidate,'EDIT_INGEST_FRAME_RATE_INVALID');
   const probeFrames=async(index,clock)=>{
-    await run(runtime.ffprobe.path,['-v','error',...INPUT_OPTIONS,'-select_streams',String(index),'-show_entries','frame='+clock.fields.join(','),'-of','compact=p=0',source.path],{wholeSource:true,stdoutSink:chunk=>clock.feed(chunk),stdoutLimit:Number.MAX_SAFE_INTEGER});
+    await run(runtime.ffprobe.path,['-v','error',...INPUT_OPTIONS,'-threads','0','-select_streams',String(index),'-show_entries','frame='+clock.fields.join(','),'-of','compact=p=0',source.path],{wholeSource:true,stdoutSink:chunk=>clock.feed(chunk),stdoutLimit:Number.MAX_SAFE_INTEGER});
     await check();return clock.finish();
   };
   // Count the same decoded rows whose complete timeline is independently verified.

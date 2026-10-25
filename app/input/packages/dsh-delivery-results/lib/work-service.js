@@ -303,6 +303,24 @@ function displayedWorkState(version) {
   if(version.postprocessRecovery?.state==='WAITING_SELECTION')return 'WAITING_SELECTION';
   return postprocessFailed(version)?version.postprocessRecovery?.state==='RUNNING'?'POSTPROCESS_RECOVERY_UNKNOWN':'POSTPROCESS_FAILED':version.status;
 }
+function postprocessView(work, selected) {
+  const failed=postprocessFailed(selected),claim=selected.postprocessRecovery;
+  if(selected.kind!=='generate'||!failed&&!claim)return null;
+  let state=claim?.state??'FAILED',resultVersion=null;
+  if(state==='COMPLETED') {
+    const result=work.versions.find(v=>v.version===claim.resultVersion),receipt=result?.receipt;
+    if(Number.isSafeInteger(result?.version)&&result.version>selected.version&&result.status==='COMPLETED'
+      &&receipt?.schema_version==='baishang-video-settings-render.v1'&&receipt.work_id===work.workId
+      &&receipt.version===result.version&&receipt.operation_id===result.operationId
+      &&receipt.session_id===work.task.sessionId&&receipt.task_id===work.task.taskId)resultVersion=result.version;
+    else state='UNKNOWN';
+  }
+  if(!['FAILED','WAITING_SELECTION','RUNNING','UNKNOWN','COMPLETED'].includes(state))state='UNKNOWN';
+  const reason=claim?.code??(failed?selected.record.production.error_code:null);
+  return {workId:work.workId,sourceVersion:selected.version,operationId:selected.operationId,
+    durableJobId:selected.durableGeneration?.durableJobId??null,state,code:code(reason)?reason:null,
+    resultVersion,retryAvailable:failed&&!claim};
+}
 function summary(work, available, selected) {
   const latest = work.versions.at(-1), good = work.versions.findLast(v => v.status === 'COMPLETED');
   const titleVersion=selected??good;
@@ -354,7 +372,7 @@ function detail(work, version, available) {
     outcome:workOutcome(work,selected),
     identities: {...publicMetadata(identities),workOperations:workOperations(work)},
     readiness:{state:'unknown',checks:null,reason:'NO_VERIFIED_READINESS'},
-    postprocess:postprocessFailed(selected)||selected.postprocessRecovery?.state==='WAITING_SELECTION'?{state:selected.postprocessRecovery?.state??'FAILED',code:selected.postprocessRecovery?.code??selected.record.production.error_code,retryAvailable:!selected.postprocessRecovery}:null,
+    postprocess:postprocessView(work,selected),
     progress:{state:displayedWorkState(selected),stage:text(selected.progress?.stage,100)?selected.progress.stage:null,
       providerTaskId:text(selected.identities?.providerTaskId)?selected.identities.providerTaskId:null,
       actions:[{action:'files',enabled:artifacts.length>0,reason:artifacts.length?null:'NO_RECORDED_ARTIFACTS'},

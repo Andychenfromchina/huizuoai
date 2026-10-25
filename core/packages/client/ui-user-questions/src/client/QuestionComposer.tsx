@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react'
 import clsx from 'clsx'
 import {
   Button, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronLeftOutlineRegular,
@@ -6,7 +6,7 @@ import {
   IconEditOutlineRegular, MarkdownText,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import {
-  planReviewOf,
+  membershipRecoveryOf, planReviewOf,
   type QuestionAnswer, type QuestionComposerProps,
 } from './contract/slots.ts'
 import type { PendingQuestion } from './contract/slots.ts'
@@ -112,6 +112,9 @@ function AnswerField(props: AnswerFieldProps) {
 export function QuestionComposer(props: QuestionComposerProps) {
   const question = props.matched
   const review = useMemo(() => planReviewOf(question.questions), [question])
+  if (membershipRecoveryOf(question.questions) !== undefined) {
+    return <MembershipRecovery key={question.key} pending={question} t={props.t} />
+  }
   return review === undefined
     ? (
       <QuestionFlow
@@ -123,6 +126,39 @@ export function QuestionComposer(props: QuestionComposerProps) {
       />
     )
     : <PlanReviewPanel key={question.key} pending={question} review={review} t={props.t} renderSlot={props.renderSlot} />
+}
+
+/** Settle only the existing recovery question; unmount cannot hand it to another listener. */
+function MembershipRecovery({ pending, t }: { pending: PendingQuestion } & Pick<QuestionComposerProps, 't'>) {
+  const question = membershipRecoveryOf(pending.questions)
+  const submitted = useRef(false)
+  const [state, setState] = useState<'waiting' | 'answered' | 'closed'>('waiting')
+  useEffect(() => {
+    let active = true
+    pending.result.then(() => { if (active) setState('answered') }, () => { if (active) setState('closed') })
+    return () => {
+      active = false
+      pending.abort(Object.assign(new Error('membership recovery presentation closed'), { code: 'ASK_ABORTED' }))
+    }
+  }, [pending])
+  const choose = (index: 0 | 1 | 'cancel') => {
+    if (submitted.current || state !== 'waiting' || question === undefined) return
+    submitted.current = true
+    const option = index === 'cancel' ? undefined : question.options?.[index]
+    const settlement = option === undefined ? pending.cancel() : pending.answer({ answers: [{ id: question.id, selected: [option.label] }] })
+    // The pending result drives status; its effect also avoids updating an unmounted card.
+    void settlement.catch(() => {})
+  }
+  return <div className={css.frame}><section className={css.card} aria-label={t('recovery.title')}>
+    <header className={css.header}><strong>{t('recovery.title')}</strong>
+      <Button disabled={state !== 'waiting'} onClick={() => { choose('cancel') }}>{t('recovery.close')}</Button>
+    </header>
+    <div className={css.body}><p role="status">{t(`recovery.${state}`)}</p><p>{question?.detail}</p><p>{t('recovery.scope')}</p></div>
+    <footer className={css.footer}>
+      <Button disabled={state !== 'waiting'} onClick={() => { choose(0) }}>{t('recovery.stop')}</Button>
+      <Button variant="primary" disabled={state !== 'waiting'} onClick={() => { choose(1) }}>{t('recovery.continue')}</Button>
+    </footer>
+  </section></div>
 }
 
 type QuestionFlowProps =

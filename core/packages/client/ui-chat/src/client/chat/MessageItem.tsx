@@ -1,5 +1,5 @@
 import { Fragment, memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import type { ReactNode } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
 import type { PendingSubmission } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { MessageImageSource } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { fileExtension, FileTypeIcon, fileSizeText, JsonBlock, projectUserText, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -395,8 +395,9 @@ export const TurnErrorNodeView = memo(function TurnErrorNodeView({ node, t, retr
     })
     return () => { active.current++ }
   }, [node.data.seq, node.data.code, retryFailedTurn, revision, busy])
-  const retry = async () => {
-    if (submitting.current || !state?.available || !state.offerId || !state.requestId || !state.userMessageId) return
+  const renderedGeneration = active.current
+  const retry = async (event?: MouseEvent<HTMLButtonElement>) => {
+    if (event?.isTrusted !== true || active.current !== renderedGeneration || submitting.current || !state?.available || !state.offerId || !state.requestId || !state.userMessageId) return
     submitting.current = true; setBusy(true)
     const generation = active.current
     try {
@@ -409,7 +410,7 @@ export const TurnErrorNodeView = memo(function TurnErrorNodeView({ node, t, retr
   }
   return <div>
     <TurnErrorItem node={node.data} t={t} />
-    {state?.available && <button type="button" disabled={busy} onClick={() => void retry()}>{busy ? '正在核对原请求…' : '重试原请求'}</button>}
+    {state?.available && <button type="button" disabled={busy} onClick={event => void retry(event)}>{busy ? '正在核对原请求…' : '重试原请求'}</button>}
     {state?.inspectFailed && <p role="status" data-retry-error={state.inspectCode}>{t('message.retryInspectFailed')}</p>}
     {state?.consumed && <p role="status">本失败链的一次重试机会已使用；原失败记录已保留，结果请查看后续回合。</p>}
     {state?.failed && <p role="status">当前状态未允许启动重试，原请求和失败记录已保留。</p>}

@@ -22,7 +22,7 @@
  */
 
 import { Zip, ZipDeflate } from 'fflate'
-import type { Context } from '@deepseek-ai/cordis'
+import { symbols, type Context } from '@deepseek-ai/cordis'
 import type {
   AttachmentStore, FileAttachmentRef, ImageAttachmentRef,
 } from '@deepseek-ai/dsh-attachment'
@@ -30,7 +30,7 @@ import type { SessionLineageNode, SessionQueryEngine } from '@deepseek-ai/dsh-se
 import { SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
 import { sessionFormatLogFilename } from '@deepseek-ai/dsh-session-format'
 import type { SessionEvent, SessionHeader, SessionId, SessionStore } from '@deepseek-ai/dsh-session'
-import type { SessionHandle, SessionPersistence } from '@deepseek-ai/dsh-session-persistence'
+import type { SessionAdmission, SessionHandle, SessionPersistence } from '@deepseek-ai/dsh-session-persistence'
 import { SessionPersistenceNotFoundError } from '@deepseek-ai/dsh-session-persistence'
 
 /** Valid fflate DEFLATE levels accepted by session-log export. */
@@ -53,6 +53,40 @@ export interface SessionLogExportReady {
   readonly sessionPersistence: SessionPersistence
   readonly attachments: AttachmentStore
   readonly sessions: SessionStore | undefined
+  readonly access?: SessionLogExportAccess
+}
+
+/** One original persistence capability and service lifetime for the whole download. */
+export interface SessionLogExportAccess {
+  readonly admission: SessionAdmission | undefined
+  check(): void
+  dispose(): void
+}
+
+export function captureSessionLogExportAccess(ctx: Context, deps: SessionLogExportReady): SessionLogExportAccess {
+  const names = ['sessionPersistence', 'sessionQuery', 'attachments', 'sessions'] as const
+  const original = (value: unknown): unknown => value && Reflect.get(value as object, symbols.original) || value
+  const identities = names.map(name => original(deps[name]))
+  const methods = identities.filter(value => value !== undefined).flatMap(value =>
+    ['captureAdmission', 'assertAdmission', 'open', 'traceSession', 'readImage', 'readFileStream', 'get', 'flush']
+      .map(name => ({ service: value as object, name, method: Reflect.get(value as object, name) })))
+  let changed = false, disposed = false
+  const off = ctx.on('internal/service', name => { if (names.some(key => key === name)) changed = true })
+  const dispose = (): void => { if (!disposed) { disposed = true; off() } }
+  try {
+    const persistence = deps.sessionPersistence
+    const implementation = original(persistence) as SessionPersistence
+    const assertAdmission = implementation.assertAdmission
+    const admission = persistence.captureAdmission()
+    const check = (): void => {
+      if (disposed || changed || names.some((name, i) => original(ctx.get(name)) !== identities[i])
+        || methods.some(({ service, name, method }) => Reflect.get(service, name) !== method)
+        || implementation.assertAdmission !== assertAdmission) throw new Error('session log export service changed')
+      persistence.assertAdmission(admission)
+    }
+    check()
+    return { admission, check, dispose }
+  } catch (error) { dispose(); throw error }
 }
 
 /**
@@ -78,16 +112,23 @@ export function sessionLogExportDeps(ctx: Context): SessionLogExportDeps {
  * @param signal - optional cancellation observed around the flush barrier.
  */
 export async function flushLiveSessionLog(
-  deps: Pick<SessionLogExportDeps, 'sessions'>,
+  deps: Pick<SessionLogExportReady, 'sessions' | 'access'> & Partial<Pick<SessionLogExportReady, 'sessionPersistence'>>,
   id: SessionId,
   signal?: AbortSignal,
 ): Promise<void> {
   signal?.throwIfAborted()
+  deps.access?.check()
   const sessions = deps.sessions
   if (sessions === undefined) return
   const session = sessions.get(id)
   if (session === undefined) return
+  const header = session.header
+  if (header.id !== id) throw new Error('session log export session changed')
+  deps.sessionPersistence?.assertAdmission(deps.access?.admission, session.header)
   await sessions.flush(session)
+  deps.access?.check()
+  if (sessions.get(id) !== session || session.header !== header) throw new Error('session log export session changed')
+  deps.sessionPersistence?.assertAdmission(deps.access?.admission, session.header)
   signal?.throwIfAborted()
 }
 
@@ -149,22 +190,30 @@ export async function readSessionLogText(
   persistence: SessionPersistence,
   id: SessionId,
   signal?: AbortSignal,
+  access?: SessionLogExportAccess,
 ): Promise<string | undefined> {
-  const options = signal === undefined ? {} : { signal }
+  const admission = access ? access.admission : persistence.captureAdmission()
+  const check = (): void => { signal?.throwIfAborted(); access?.check(); persistence.assertAdmission(admission) }
+  const options = { signal, admission }
   let handle: SessionHandle
   try {
+    check()
     handle = await persistence.open(id, 'read', options)
   } catch (error) {
+    check()
     // Absence is `open`'s decision; every other failure (corruption,
     // unsupported format, I/O, cancellation) stays fail-loud.
     if (error instanceof SessionPersistenceNotFoundError) return undefined
     throw error
   }
   try {
+    check()
     const { events } = await handle.read(0, undefined, options)
+    check()
     return serializeSessionLog(handle.header, events)
   } finally {
-    await handle.close()
+    try { check() } finally { await handle.close() }
+    check()
   }
 }
 
@@ -351,6 +400,8 @@ export async function* sessionLogZipEntries(
   includeDescendants: boolean,
   signal?: AbortSignal,
 ): AsyncGenerator<SessionLogZipEntry> {
+  const check = (): void => { signal?.throwIfAborted(); deps.access?.check() }
+  check()
   const media = new Map<string, ImageAttachmentRef>()
   const files = new Map<string, FileAttachmentRef>()
   const rememberAttachments = (content: string): void => {
@@ -366,13 +417,13 @@ export async function* sessionLogZipEntries(
       nodes: readonly SessionLineageNode[],
     ): AsyncGenerator<SessionLogZipEntry> {
       for (const node of nodes) {
-        signal?.throwIfAborted()
+        check()
         const id = node.session.header.id
         if (seen.has(id)) continue
         seen.add(id)
         await flushLiveSessionLog(deps, id, signal)
-        const content = await readSessionLogText(deps.sessionPersistence, id, signal)
-        signal?.throwIfAborted()
+        const content = await readSessionLogText(deps.sessionPersistence, id, signal, deps.access)
+        check()
         if (content === undefined) {
           throw new Error(`subagent "${id}" has no stored log`)
         }
@@ -384,18 +435,19 @@ export async function* sessionLogZipEntries(
         yield* collect(node.descendants)
       }
     }
+    check()
     const lineage = await deps.sessionQuery.traceSession(sessionId, signal)
-    signal?.throwIfAborted()
+    check()
     yield* collect(lineage.descendants)
   }
   for (const ref of media.values()) {
-    signal?.throwIfAborted()
+    check()
     const stored = await deps.attachments.readImage(ref, signal)
-    signal?.throwIfAborted()
+    check()
     yield { path: mediaEntryPath(ref), data: stored.data }
   }
   for (const ref of files.values()) {
-    signal?.throwIfAborted()
+    check()
     yield {
       path: fileEntryPath(ref),
       chunks: deps.attachments.readFileStream(ref, signal),
@@ -552,6 +604,7 @@ export function streamSessionLogZip(
 ): ReadableStream<Uint8Array> {
   const consumerAbort = new AbortController()
   const producerSignal = AbortSignal.any([signal, consumerAbort.signal])
+  const check = (): void => { producerSignal.throwIfAborted(); deps.access?.check() }
   let zip: Zip | undefined
   let zipTerminated = false
   const capacity = new ResponseCapacityGate()
@@ -560,13 +613,14 @@ export function streamSessionLogZip(
     zipTerminated = true
     zip.terminate()
   }
-  return new ReadableStream<Uint8Array>({
+  const buffered = new ReadableStream<Uint8Array>({
     start(controller) {
       // fflate invokes the callback synchronously per compressed chunk, so a
       // single push can enqueue ahead of a slow consumer; the capacity gate
       // waits for pull between pushes once the byte queue is full, bounding
       // accumulation to the queue high-water mark plus one synchronous push.
       const archive = new Zip((error, data, final) => {
+        check()
         /* v8 ignore next 3 -- fflate reports only internal zip failures, unreachable for valid inputs */
         if (error) {
           controller.error(error)
@@ -580,6 +634,7 @@ export function streamSessionLogZip(
       void (async () => {
         try {
           for await (const entry of sessionLogZipEntries(deps, rootContent, sessionId, includeDescendants, producerSignal)) {
+            check()
             const deflate = new ZipDeflate(entry.path, { level: compressionLevel })
             archive.add(deflate)
             if ('content' in entry) {
@@ -590,6 +645,7 @@ export function streamSessionLogZip(
               await pushStreamChunks(deflate, entry.chunks, controller, capacity, producerSignal)
             }
           }
+          check()
           archive.end()
         } catch (error) {
           // A mid-stream failure (missing descendant, cancellation, read
@@ -601,6 +657,7 @@ export function streamSessionLogZip(
       })()
     },
     pull() {
+      check()
       capacity.pulled()
     },
     cancel(reason) {
@@ -613,4 +670,34 @@ export function streamSessionLogZip(
     highWaterMark: RESPONSE_HIGH_WATER_MARK_BYTES,
     size: chunk => chunk.byteLength,
   })
+  // Keep compression's bounded buffer, but expose bytes only on demand. A
+  // zero-capacity outer queue cannot hand cached bytes to a revoked owner.
+  const reader = buffered.getReader()
+  let finished = false
+  const finish = (): void => {
+    if (finished) return
+    finished = true
+    signal.removeEventListener('abort', aborted)
+    deps.access?.dispose()
+  }
+  const aborted = (): void => { void reader.cancel(signal.reason).catch(() => {}).finally(finish) }
+  signal.addEventListener('abort', aborted, { once: true })
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        check()
+        const chunk = await reader.read()
+        check()
+        if (chunk.done) { controller.close(); finish() }
+        else controller.enqueue(chunk.value)
+      } catch {
+        // Never expose backend errors or host paths through a streaming failure.
+        controller.error(new Error('session log export interrupted'))
+        consumerAbort.abort(new Error('session log export interrupted'))
+        terminateZip()
+        try { await reader.cancel() } finally { finish() }
+      }
+    },
+    async cancel(reason) { try { await reader.cancel(reason) } finally { finish() } },
+  }, { highWaterMark: 0 })
 }

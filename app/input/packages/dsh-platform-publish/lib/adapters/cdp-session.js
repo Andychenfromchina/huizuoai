@@ -2086,6 +2086,17 @@ export function createCdpSession({
     const binding = Object.freeze({
       targetId,
       signal: generation.signal,
+      allowsOrdinaryInteraction: () => {
+        try {
+          ensureCurrent();
+          const page = matches[0];
+          if (!alive(page) || !allowedContext.pages().includes(page) || typeof page.frames !== 'function') return false;
+          return [page, ...page.frames()].every(frame => {
+            const url = new URL(frame.url());
+            return ['https:', 'http:'].includes(url.protocol) && !ALLOWED_ORIGINS.has(url.origin);
+          });
+        } catch { return false; }
+      },
       isCurrent: () => {
         if (identityClosed || identityOwnerSignal?.aborted || generation !== identityGeneration ||
             generation.pending !== browserPromise || generation.signal.aborted || !generation.instance.isConnected()) return false;

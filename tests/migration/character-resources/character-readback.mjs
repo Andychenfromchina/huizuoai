@@ -1,0 +1,10 @@
+import {readFile} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+if (!process.env.HUIZUO_CHARACTER_FIXTURE_ROOT) throw Error('exact temporary fixture root required');
+const {createCharacterStore}=await import(pathToFileURL(process.env.HUIZUO_CHARACTER_FIXTURE_ROOT+'/app/input/packages/dsh-character-settings/lib/role-store.js'));
+const input=JSON.parse(await readFile(process.argv[2],'utf8'));
+const auth={accountOwner:input.owner,assertCurrent(){}};
+const store=createCharacterStore(input.path,{requireOwner:true});
+const read=await store.read(auth),role=read.config.characters[0];
+const binding=await store.readPreparationBinding(role.aliases[0],read.revision,'legacy-ark','ARK_API_KEY',auth);
+console.log(JSON.stringify({read,binding}));

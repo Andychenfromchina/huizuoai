@@ -867,6 +867,34 @@ window.__ModuleLoader__.load({
       roleAppearanceAndVoice: "Appearance and voice", roleViewPortrait: "View", roleClosePreview: "Close preview", roleVoicePreviewUnavailable: "No reference audio preview provided",
       roleInformation: "Character information", roleInformationHint: "Introduction, traits and notes", roleMaterialInformation: "Asset information", roleMaterialInformationHint: "Source and usage status",
       roleBuiltinExecutionUnavailable: "Built-in assets are not connected to generation yet. Viewing and listening remain available.", roleAssetsIncomplete: "Portrait or voice asset information is incomplete.", roleProviderUnchecked: "The asset configuration has not been checked." });
+    Object.assign(zh, { localResources: "本地资源", resourceBoundary: "管理本地目录与缓存。此处不上传素材、不发起生成。", resourceMethodMissing: "该操作接口尚未接通。",
+      resourceReadFailed: "资源读取失败", resourceRoot: "资源目录", resourceNoRoot: "尚未接入本地资源目录", resourceGroups: "组", resourceImages: "张图片",
+      resourceConnect: "使用已有本地资源", resourceRescan: "重新扫描", resourceRelocate: "重新定位", resourceDisconnect: "断开目录", resourcePickerMissing: "本机目录选择器尚未接通，其他已接通操作仍可使用。",
+      resourceCheck: "查询原操作", resourceCancel: "取消扫描", resourceCancelling: "正在取消", resourceSearch: "搜索名称、组 ID 或任意图片 Asset ID", resourceSearchButton: "搜索",
+      resourceNextPage: "下一页", resourceImageLimit: "当前显示前 24 张图片。", resourceLocalSaveUnavailable: "本地目录素材暂未接入角色保存和模型消费。",
+      resourceCache: "缓存", resourceQuota: "缓存配额", resourceSetQuota: "设置配额", resourceClear: "清理当前账号可回收缓存",
+      resource_occupiedBytes: "实际占用", resource_usedBytes: "已缓存文件", resource_reclaimableBytes: "当前账号可回收", resource_unknownScopeBytes: "归属未知文件",
+      resourcePacks: "扩展资源包", resourceInstall: "安装资源包", resourceUninstall: "卸载资源包", resourcePackCatalogMissing: "可安装资源包目录尚未接通。",
+      resourcePackSourceMissing: "正式资源包分发源尚未接通。", resourceFilter_gender: "性别", resourceFilter_age: "年龄", resourceFilter_country: "国家或地区",
+      resourceFilter_occupation: "职业", resourceFilter_temperament: "气质", resourceState_PENDING: "正在提交，请勿重复操作", resourceState_RUNNING: "操作进行中",
+      resourceState_CANCEL_REQUESTED: "正在取消，等待确认", resourceState_PAUSE_REQUESTED: "正在暂停，等待确认", resourceState_PAUSED: "已暂停",
+      resourceState_RECOVERY_REQUIRED: "需要核对原操作后恢复", resourceState_COMPLETED: "原操作已完成", resourceState_CANCELLED: "原操作已取消",
+      resourceState_FAILED: "原操作失败", resourceState_UNKNOWN: "结果未知，原操作已保留，请先查询" });
+    Object.assign(en, { localResources: "Local resources", resourceBoundary: "Manage local catalogs and cache. This page does not upload assets or generate media.", resourceMethodMissing: "This operation is not connected.",
+      resourceReadFailed: "Resource read failed", resourceRoot: "Resource directory", resourceNoRoot: "No local resource directory connected", resourceGroups: "groups", resourceImages: "images",
+      resourceConnect: "Use existing local resources", resourceRescan: "Rescan", resourceRelocate: "Relocate", resourceDisconnect: "Disconnect directory", resourcePickerMissing: "The native directory picker is not connected. Other available operations can still be used.",
+      resourceCheck: "Check original operation", resourceCancel: "Cancel scan", resourceCancelling: "Cancelling", resourceSearch: "Search name, group ID or any image Asset ID", resourceSearchButton: "Search",
+      resourceNextPage: "Next page", resourceImageLimit: "Showing the first 24 images.", resourceLocalSaveUnavailable: "Local directory assets are not connected to character saving or model use.",
+      resourceCache: "Cache", resourceQuota: "Cache quota", resourceSetQuota: "Set quota", resourceClear: "Clear this account's reclaimable cache",
+      resource_occupiedBytes: "Total occupied", resource_usedBytes: "Cached files", resource_reclaimableBytes: "Reclaimable by this account", resource_unknownScopeBytes: "Unknown ownership",
+      resourcePacks: "Extension packs", resourceInstall: "Install pack", resourceUninstall: "Uninstall pack", resourcePackCatalogMissing: "The installable pack catalog is not connected.",
+      resourcePackSourceMissing: "The official pack distribution source is not connected.", resourceFilter_gender: "Gender", resourceFilter_age: "Age", resourceFilter_country: "Country or region",
+      resourceFilter_occupation: "Occupation", resourceFilter_temperament: "Temperament", resourceState_PENDING: "Submitting; do not repeat", resourceState_RUNNING: "Operation running",
+      resourceState_CANCEL_REQUESTED: "Cancelling; awaiting confirmation", resourceState_PAUSE_REQUESTED: "Pausing; awaiting confirmation", resourceState_PAUSED: "Paused",
+      resourceState_RECOVERY_REQUIRED: "Check the original operation before recovery", resourceState_COMPLETED: "Original operation completed", resourceState_CANCELLED: "Original operation cancelled",
+      resourceState_FAILED: "Original operation failed", resourceState_UNKNOWN: "Outcome unknown. Check the retained original operation." });
+    Object.assign(zh, { roleTools: "筛选与管理", resourcePreviousImages: "上一组图片", resourceNextImages: "下一组图片", publicPreviousPage: "上一页", publicCatalogPages: "素材目录分页" });
+    Object.assign(en, { roleTools: "Filters and management", resourcePreviousImages: "Previous images", resourceNextImages: "Next images", publicPreviousPage: "Previous page", publicCatalogPages: "Asset catalog pages" });
     const css = `
       .bs-public-selected-thumb{display:inline-block;width:36px;height:40px;vertical-align:middle;margin-right:8px;overflow:hidden;border-radius:6px}.bs-public-selected-thumb img{width:100%;height:100%;object-fit:contain}.bs-public-selected-thumb .bs-public-image-missing{min-height:0;font-size:10px;padding:1px}.bs-public-selection>small{display:block;color:var(--dsw-alias-label-tertiary,#66708a);overflow-wrap:anywhere;font-size:11px}
 
@@ -1023,6 +1051,15 @@ window.__ModuleLoader__.load({
       .bs-role-detail-footer{display:flex;justify-content:flex-end;flex:none;margin-top:auto;padding:12px 0;border-top:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1)}.bs-role-detail-scroll :is(button,summary){scroll-margin-block:12px}.bs-role-detail-scroll :is(button,summary):focus-visible{outline:2px solid var(--dsw-alias-link);outline-offset:2px}
       .bs-role-portrait-dialog{width:min(560px,calc(100vw - 48px));max-height:calc(100vh - 48px);box-sizing:border-box;overflow:auto;padding:16px;border:1px solid var(--dsw-alias-border-l2);border-radius:12px;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1);font:inherit}.bs-role-portrait-dialog>header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}.bs-role-portrait-dialog>img{display:block;max-width:100%;max-height:70vh;object-fit:contain;margin:auto}.bs-role-portrait-dialog::backdrop{background:color-mix(in srgb,var(--dsw-alias-label-primary) 30%,transparent)}
       @media(max-width:950px){.bs-role-overview>.bs-library-layout{grid-template-rows:minmax(0,.7fr) minmax(0,1fr)}.bs-role-overview .bs-library-inspector{padding-top:12px}}
+      .bs-preview-frame{display:block;width:100%;height:100%;min-height:1px}.bs-public-summary>.bs-preview-frame{height:auto;max-height:230px}.bs-public-summary>.bs-preview-frame img{width:100%;max-height:230px;object-fit:contain;border-radius:8px}
+      .bs-library-tools{position:relative;flex:none}.bs-library-tools>summary{cursor:pointer;list-style-position:inside;padding:9px 10px;border:1px solid var(--dsw-alias-border-l2,#e8e9ec);border-radius:8px}.bs-library-tools-content{position:absolute;right:0;top:calc(100% + 5px);z-index:3;display:flex;flex-direction:column;gap:8px;width:200px;padding:12px;border:1px solid var(--dsw-alias-border-l2,#e8e9ec);border-radius:8px;background:var(--dsw-alias-bg-layer-1,#fff);box-shadow:0 4px 18px #0002}.bs-library-tools-content>.bs-input{width:100%}
+      .bs-resource-panel{padding:4px 8px 24px}.bs-resource-section{padding:14px 0;border-top:1px solid var(--dsw-alias-border-l2,#e8e9ec)}.bs-resource-section h4{margin:0 0 10px}.bs-resource-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}.bs-resource-actions .bs-input{width:auto;max-width:100%;min-width:100px}.bs-resource-actions input{flex:1}.bs-resource-operation{margin-top:12px;padding:12px;border:1px solid var(--dsw-alias-border-l2,#e8e9ec);border-radius:8px;overflow-wrap:anywhere}.bs-resource-operation p{margin:4px 0}.bs-resource-operation .bs-button{margin:8px 8px 0 0}
+      .bs-resource-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;list-style:none;padding:0}.bs-resource-grid>li,.bs-resource-grid>div{min-width:0;border:1px solid var(--dsw-alias-border-l2,#e8e9ec);border-radius:8px;padding:8px}.bs-resource-grid code{display:block;font-size:11px;overflow-wrap:anywhere}.bs-resource-detail .bs-preview-frame{height:180px!important}
+      @media(max-height:700px){.bs-character-main{padding-top:8px}.bs-drama-header{margin-bottom:6px}.bs-library-categories{margin:4px 0 8px}.bs-library-categories>button{padding-block:7px}.bs-library-toolbar{gap:6px}.bs-library-toolbar>input{min-width:140px}.bs-library-toolbar>select{width:140px}.bs-role-overview .bs-library-inspector>header{margin-bottom:6px}.bs-role-detail-footer{padding-block:8px}.bs-public-wizard>.bs-public-steps{padding-block:4px}.bs-public-wizard>header p{display:none}}
+      @media(min-width:681px) and (max-width:950px) and (max-height:700px){.bs-role-overview>.bs-library-layout{grid-template-columns:minmax(0,1.1fr) minmax(260px,1fr);grid-template-rows:minmax(0,1fr);gap:12px}.bs-role-overview .bs-library-inspector{padding:0 0 0 12px;border-top:0;border-left:1px solid var(--dsw-alias-border-l2,#e8e9ec)}.bs-role-overview .bs-library-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+      @media(max-width:680px){.bs-resource-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.bs-drama-header{flex-wrap:wrap}.bs-drama-header .bs-return-workspace{margin-bottom:4px}.bs-library-toolbar>input{flex-basis:0;min-width:100px}.bs-library-toolbar{gap:6px}.bs-role-overview>.bs-library-layout{grid-template-rows:76px minmax(0,1fr);gap:8px}.bs-role-overview .bs-library-grid{display:flex;gap:8px;overflow:auto;padding-bottom:4px}.bs-role-overview .bs-library-grid>li{flex:0 0 150px}.bs-role-overview .bs-library-card{height:62px;padding:5px}.bs-role-overview .bs-library-select{display:grid;grid-template-columns:38px minmax(0,1fr);grid-template-rows:auto auto;gap:2px 8px;align-items:center;height:100%}.bs-role-overview .bs-library-select .bs-library-portrait{grid-row:1/3;height:50px;max-height:50px;aspect-ratio:3/4}.bs-role-overview .bs-library-select strong{margin:0;font-size:13px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bs-role-overview .bs-library-select .bs-badge{justify-self:start}.bs-role-overview .bs-library-inspector{padding-top:8px}.bs-library-categories>.bs-library-count{width:auto;margin:0 0 0 auto}.bs-library-pagination{margin:4px 0;flex:none}}
+
+      @media(max-width:680px) and (max-height:700px){.bs-library-categories{margin:2px 0 4px}.bs-role-overview>.bs-library-layout{gap:4px}.bs-role-overview .bs-library-inspector{padding-top:4px}.bs-role-overview .bs-library-inspector>header{margin-bottom:4px}}
 
     `;
 
@@ -1223,30 +1260,161 @@ window.__ModuleLoader__.load({
       if (decoded.length !== result.bytes) return null;
       return URL.createObjectURL(new Blob([Uint8Array.from(decoded, char => char.charCodeAt(0))], { type: result.mimeType }));
     }
-    function PublicImage({ reference, selection, source, catalogVersion, active, t, compact = false }) {
-      const [src, setSrc] = React.useState(null);
-      const objectUrl = React.useRef(null);
-      const release = () => { if (objectUrl.current) URL.revokeObjectURL(objectUrl.current); objectUrl.current = null; };
-      React.useEffect(() => {
-        setSrc(null); release();
-        const builtin = source === BUILTIN_SOURCE;
-        if (!reference || !active || (builtin ? !builtinVersion(catalogVersion) : !selection)) return;
-        const control = new AbortController(), timer = setTimeout(() => control.abort(), 15000);
-        const input = builtin ? { kind: reference.kind, assetId: reference.assetId, usage: reference.usage, catalogVersion }
-          : { ...reference, binding: publicBinding(selection), scope: selection.scope };
-        publicRead(builtin ? "builtin-preview" : "public-preview", input, control.signal).then(result => {
-          if (control.signal.aborted) return;
-          const url = builtin ? safeBuiltinPreview(result, input) : safePreview(result, input);
-          if (builtin) objectUrl.current = url;
-          setSrc(url);
-        }).catch(() => {}).finally(() => clearTimeout(timer));
-        return () => { clearTimeout(timer); control.abort(); release(); };
-      }, [publicKey(reference), publicKey(selection), source, catalogVersion, active]);
-      return src ? h("img", { src, alt: "", loading: "lazy", decoding: "async", referrerPolicy: "no-referrer", onError: () => { release(); setSrc(null); } })
-        : h("span", { className: "bs-public-image-missing", ...(compact ? { role: "img",
-          title: t(source === BUILTIN_SOURCE ? "publicBuiltinPreviewMissing" : "publicImageMissing"),
-          "aria-label": t(source === BUILTIN_SOURCE ? "publicBuiltinPreviewMissing" : "publicImageMissing") } : {}) },
-          compact ? "—" : t(source === BUILTIN_SOURCE ? "publicBuiltinPreviewMissing" : "publicImageMissing"));
+    const PreviewScopeContext = React.createContext("");
+    const PREVIEW_MEMORY_LIMIT = 32 * 1024 * 1024, PREVIEW_READ_RESERVE = 8 * 1024 * 1024;
+    function previewPngBudget(result) {
+      if (result.mimeType !== "image/png" || !Number.isSafeInteger(result.bytes) || result.bytes < 24 || result.bytes > PREVIEW_READ_RESERVE
+        || typeof result.base64 !== "string" || result.base64.length !== 4 * Math.ceil(result.bytes / 3)
+        || !/^[A-Za-z0-9+/]*={0,2}$/.test(result.base64)) throw new Error("PREVIEW_FORMAT_INVALID");
+      const header = Uint8Array.from(atob(result.base64.slice(0, 32)), char => char.charCodeAt(0));
+      if (![137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82].every((value, index) => header[index] === value)) throw new Error("PREVIEW_FORMAT_INVALID");
+      const view = new DataView(header.buffer), width = view.getUint32(16), height = view.getUint32(20);
+      const bytes = result.bytes + width * height * 4;
+      if (!width || !height || width > 8192 || height > 8192 || bytes > PREVIEW_MEMORY_LIMIT) throw new Error("PREVIEW_MEMORY_LIMIT");
+      return { bytes, width, height };
+    }
+    function safeResourcePreview(result, input) {
+      if (result.status !== "AVAILABLE" || !["LOCAL_RESOURCE_ROOT", "PERSISTENT_CACHE"].includes(result.source)
+        || result.assetId !== input.assetId || result.contentSha256 !== input.contentSha256 || !builtinVersion(result.contentSha256)
+        || result.mimeType !== "image/png" || typeof result.url === "string") return null;
+      const decoded = atob(result.base64);
+      if (decoded.length !== result.bytes) return null;
+      return URL.createObjectURL(new Blob([Uint8Array.from(decoded, char => char.charCodeAt(0))], { type: result.mimeType }));
+    }
+    // One physical pool for every owner, list and detail. An abandoned read/decode
+    // keeps its slot until it settles; aborting fetch alone is not Host cancellation.
+    function createPublicPreviewPool() {
+      const jobs = new Map();
+      let active = 0, retainedBytes = 0, retainedEntries = 0, sequence = 0;
+      const queue = () => [...jobs.values()].filter(job => job.state === "queued").sort((a, b) => b.priority - a.priority || a.order - b.order);
+      const notify = (job, url) => { for (const listener of job.listeners) listener(url); };
+      const free = job => {
+        if (job.objectUrl) URL.revokeObjectURL(job.objectUrl);
+        if (job.image) { job.image.onload = null; job.image.onerror = null; job.image.removeAttribute("src"); }
+        job.objectUrl = null; job.image = null; job.url = null;
+        if (job.reserved) { retainedEntries--; retainedBytes -= job.bytes; job.reserved = false; job.bytes = 0; }
+      };
+      const dispose = job => {
+        free(job);
+        if (jobs.get(job.key) === job) jobs.delete(job.key);
+      };
+      const run = async job => {
+        // Do not abort this read on scope changes: the old Host work must keep
+        // occupying the same physical slot even when it ignores cancellation.
+        const result = await publicRead(job.view, job.input);
+        if (!job.listeners.size) return;
+        const controlled = job.view !== "public-preview", budget = controlled ? previewPngBudget(result) : null;
+        if (budget) {
+          if (retainedBytes - job.bytes + budget.bytes > PREVIEW_MEMORY_LIMIT) {
+            // Drop the encoded response before waiting. Reserve its known full
+            // size on the next read, so four growing reservations cannot deadlock.
+            job.neededBytes = budget.bytes; job.state = "deferred"; return;
+          }
+          retainedBytes += budget.bytes - job.bytes; job.bytes = budget.bytes;
+        }
+        if (!job.listeners.size) return;
+        const url = job.view === "builtin-preview" ? safeBuiltinPreview(result, job.input)
+          : job.view === "resource-preview" ? safeResourcePreview(result, job.input) : safePreview(result, job.input);
+        if (!url) throw new Error("PREVIEW_UNAVAILABLE");
+        job.url = url; job.objectUrl = controlled ? url : null; job.state = "decoding";
+        const image = new Image(); job.image = image; image.decoding = "async"; image.referrerPolicy = "no-referrer";
+        await new Promise((resolve, reject) => {
+          image.onerror = () => reject(new Error("PREVIEW_DECODE_FAILED"));
+          image.onload = () => { if (typeof image.decode === "function") image.decode().then(resolve, reject); else resolve(); };
+          image.src = url;
+        });
+        if (!job.listeners.size) return;
+        if (!image.naturalWidth || !image.naturalHeight || budget && (image.naturalWidth !== budget.width || image.naturalHeight !== budget.height)) throw new Error("PREVIEW_FORMAT_INVALID");
+        const bytes = budget ? budget.bytes : image.naturalWidth * image.naturalHeight * 4;
+        if (!Number.isSafeInteger(bytes) || bytes > PREVIEW_MEMORY_LIMIT || !controlled && bytes > job.bytes) throw new Error("PREVIEW_MEMORY_LIMIT");
+        retainedBytes += bytes - job.bytes; job.bytes = bytes;
+        if (!job.listeners.size) return;
+        job.state = "ready"; notify(job, url);
+      };
+      const pump = () => {
+        for (const job of queue()) {
+          if (active >= 4 || retainedEntries >= 64) break;
+          // Legacy remote URLs lack encoded-size/pixel metadata. Reserve the
+          // whole budget until decode; reject oversized results. This bounds
+          // our cache, not the browser's unreported transient decode memory.
+          if (job.view === "public-preview" && active > 0) break;
+          const bytes = job.view === "public-preview" ? PREVIEW_MEMORY_LIMIT - retainedBytes : Math.max(PREVIEW_READ_RESERVE, job.neededBytes ?? 0);
+          if (bytes <= 0) break;
+          if (retainedBytes + bytes > PREVIEW_MEMORY_LIMIT) break;
+          job.state = "reading"; job.reserved = true; job.bytes = bytes;
+          active++; retainedEntries++; retainedBytes += bytes;
+          void run(job).catch(() => { job.state = "failed"; notify(job, null); }).finally(() => {
+            active--;
+            if (job.state === "deferred" && job.listeners.size) { free(job); job.state = "queued"; }
+            else if (job.state !== "ready" || !job.listeners.size) dispose(job);
+            pump();
+          });
+        }
+      };
+      return {
+        request(key, view, input, priority, listener) {
+          let job = jobs.get(key);
+          if (!job) {
+            if (queue().length >= 64) { listener(null); return { release() {}, promote() {} }; }
+            job = { key, view, input, priority, listeners: new Set(), order: ++sequence, state: "queued", bytes: 0 };
+            jobs.set(key, job);
+          }
+          job.priority = Math.max(job.priority, priority); job.listeners.add(listener);
+          if (job.state === "ready") listener(job.url);
+          pump();
+          let released = false;
+          return {
+            promote(value) { if (!released) { job.priority = Math.max(job.priority, value); pump(); } },
+            release() {
+              if (released) return;
+              released = true; job.listeners.delete(listener);
+              if (!job.listeners.size && ["queued", "ready"].includes(job.state)) dispose(job);
+              pump();
+            }
+          };
+        },
+        stats() { return { active, entries: retainedEntries, bytes: retainedBytes, queued: queue().length }; }
+      };
+    }
+    const publicPreviewPool = createPublicPreviewPool();
+    function PublicImage({ reference, selection, source, catalogVersion, active, t, compact = false, previewScope, priority }) {
+      const inheritedScope = React.useContext(PreviewScopeContext), scope = previewScope ?? inheritedScope;
+      const builtin = source === BUILTIN_SOURCE, local = source === "LOCAL_RESOURCE";
+      const input = !reference ? null : builtin ? { kind: reference.kind, assetId: reference.assetId, usage: reference.usage, catalogVersion }
+        : local ? { rootId: reference.rootId, revision: reference.revision, assetId: reference.assetId, contentSha256: reference.contentSha256 }
+        : selection ? { ...reference, binding: publicBinding(selection), scope: selection.scope } : null;
+      const valid = !!input && (builtin ? builtinVersion(catalogVersion) && input.usage === "image" : local ? builtinVersion(input.revision) && builtinVersion(input.contentSha256) : input.usage === "image");
+      const identity = publicKey([scope, builtin ? BUILTIN_SOURCE : local ? "LOCAL_RESOURCE" : "REMOTE", input]), [loaded, setLoaded] = React.useState(null);
+      const root = React.useRef(null);
+      React.useLayoutEffect(() => {
+        if (!active || !valid || !root.current) return;
+        let current = true, near = false, visible = false, handle = null;
+        const detail = priority === 3 || !!root.current.closest?.(".bs-library-inspector,.bs-role-portrait-dialog,.bs-public-summary,.bs-public-selected-thumb");
+        const update = () => {
+          if (!current) return;
+          if (!near && !visible) { handle?.release(); handle = null; setLoaded(null); return; }
+          const rank = detail ? 3 : visible ? 2 : 1;
+          if (handle) handle.promote(rank);
+          else handle = publicPreviewPool.request(identity, builtin ? "builtin-preview" : local ? "resource-preview" : "public-preview", input, rank,
+            url => { if (current) setLoaded({ identity, url }); });
+        };
+        let viewport, prefetch;
+        if (typeof IntersectionObserver === "function") {
+          viewport = new IntersectionObserver(entries => { visible = entries.some(entry => entry.isIntersecting); update(); });
+          prefetch = new IntersectionObserver(entries => { near = entries.some(entry => entry.isIntersecting); update(); }, { rootMargin: "300px" });
+          viewport.observe(root.current); prefetch.observe(root.current);
+        } else { near = true; visible = true; update(); }
+        return () => { current = false; viewport?.disconnect(); prefetch?.disconnect(); handle?.release(); setLoaded(null); };
+      }, [identity, active, valid, priority]);
+      // Ordinary effects run too late for this boundary: a new owner/reference
+      // renders a placeholder immediately and waits for its own intersection.
+      const src = active && valid && loaded?.identity === identity ? loaded.url : null;
+      return h("span", { ref: root, className: "bs-preview-frame", "data-preview-state": src ? "ready" : "placeholder" },
+        src ? h("img", { src, alt: "", decoding: "async", referrerPolicy: "no-referrer", onError: () => setLoaded(null) })
+          : h("span", { className: "bs-public-image-missing", ...(compact ? { role: "img",
+            title: t(builtin ? "publicBuiltinPreviewMissing" : "publicImageMissing"),
+            "aria-label": t(builtin ? "publicBuiltinPreviewMissing" : "publicImageMissing") } : {}) },
+            compact ? "—" : t(builtin ? "publicBuiltinPreviewMissing" : "publicImageMissing")));
     }
     const builtinReference = (assets, kind, usage) => {
       const assetId = kind === "avatar" ? assets?.avatar?.assetId : assets?.voice?.assetId;
@@ -1387,19 +1555,8 @@ window.__ModuleLoader__.load({
         h("footer", { className: "bs-role-detail-footer" }, editButton(character)),
         preview ? h(RolePortraitPreview, { character, active, t, onClose: () => setPreview(false) }) : null);
     }
-    /** Existing paging action, also reachable through a keyboard button. */
-    function PublicMore({ page, t }) {
-      const ref = React.useRef(null);
-      React.useEffect(() => {
-        if (!ref.current || typeof IntersectionObserver === 'undefined' || page.page.status !== 'AVAILABLE') return;
-        let current = true;
-        const observer = new IntersectionObserver(entries => { if (current && entries.some(item => item.isIntersecting)) page.more(); });
-        observer.observe(ref.current);
-        return () => { current = false; observer.disconnect(); };
-      }, [page.page, page.more]);
-      return h('button', { ref, type: 'button', className: 'bs-button bs-button-secondary', disabled: page.page.status === 'LOADING', onClick: page.more }, t('publicMore'));
-    }
-    function usePublicPage(kind, selection, active, source = "REMOTE") {
+    function usePublicPage(kind, selection, active, source = "REMOTE", previewScope) {
+      const inheritedScope = React.useContext(PreviewScopeContext), scope = previewScope ?? inheritedScope;
       const builtin = source === BUILTIN_SOURCE, filterNames = ["gender", "age", builtin ? "country" : "nationality"];
       const [query, setQuery] = React.useState("");
       const [filters, setFilters] = React.useState({ gender: null, age: null, country: null, nationality: null });
@@ -1408,9 +1565,9 @@ window.__ModuleLoader__.load({
       const version = React.useRef(null);
       const normalizedQuery = normalizeRoleText(query);
       const requestedFilters = Object.fromEntries(filterNames.map(name => [name, filters[name] ?? null]));
-      const key = publicKey([source, builtin ? null : selection, normalizedQuery, requestedFilters]);
+      const key = publicKey([scope, kind, source, builtin ? null : selection, normalizedQuery, requestedFilters]);
       const filterChoices = React.useRef({ gender: [], age: [], nationality: [] });
-      React.useEffect(() => { filterChoices.current = { gender: [], age: [], nationality: [] }; }, [source, publicKey(selection)]);
+      React.useEffect(() => { filterChoices.current = { gender: [], age: [], nationality: [] }; }, [scope, source, publicKey(selection)]);
       const latest = React.useRef(null); latest.current = { key, active };
       const load = async (append = false) => {
         if (!active || (!builtin && !selection) || request.current) return;
@@ -1419,7 +1576,7 @@ window.__ModuleLoader__.load({
         const id = ++sequence.current, entered = key, cursor = append ? page.nextCursor : null;
         const input = { kind, ...(!builtin ? { binding: publicBinding(selection), scope: selection.scope } : {}),
           query: normalizedQuery, filters: requestedFilters, cursor };
-        setPage(old => ({ ...old, status: "LOADING", error: false }));
+        setPage(old => ({ ...(old.key === entered ? old : { items: [], nextCursor: null, hasMore: false, visible: 8 }), key: entered, status: "LOADING", error: false }));
         const timer = setTimeout(() => control.abort(), 15000);
         try {
           const result = await publicRead(builtin ? "builtin-assets" : "public-assets", input, control.signal);
@@ -1427,7 +1584,7 @@ window.__ModuleLoader__.load({
           if (result.kind !== kind || result.query !== input.query || publicKey(result.filters) !== publicKey(requestedFilters)
             || (builtin ? result.source !== BUILTIN_SOURCE || !builtinVersion(result.catalogVersion) || append && result.catalogVersion !== version.current
               : publicKey(result.binding) !== publicKey(input.binding) || publicKey(result.scope) !== publicKey(input.scope))) throw new Error("CATALOG_SCOPE_MISMATCH");
-          if (result.status === "UNAVAILABLE") { setPage({ items: [], status: "UNAVAILABLE", nextCursor: null, hasMore: false, visible: 8 }); return; }
+          if (result.status === "UNAVAILABLE") { setPage({ key: entered, items: [], status: "UNAVAILABLE", nextCursor: null, hasMore: false, visible: 8 }); return; }
           if (result.status !== "AVAILABLE" || !Array.isArray(result.items) || typeof result.hasMore !== "boolean"
             || (result.hasMore && (typeof result.nextCursor !== "string" || !result.nextCursor || cursors.current.has(result.nextCursor)))) throw new Error("PAGE_INVALID");
           if (builtin && (!filterNames.every(name => Array.isArray(result.facets?.[name]) && result.facets[name].every(value => typeof value === "string"))
@@ -1458,12 +1615,12 @@ window.__ModuleLoader__.load({
               coverage: result.coverage, filterOptions: builtin ? result.facets : { ...filterChoices.current }, visible: append ? old.visible + 8 : 8 };
           });
         } catch {
-          if (id === sequence.current && entered === latest.current.key && latest.current.active) setPage(old => ({ ...old, status: "ERROR", error: true }));
+          if (id === sequence.current && entered === latest.current.key && latest.current.active) setPage(old => ({ ...(old.key === entered ? old : { items: [], nextCursor: null, hasMore: false, visible: 8 }), key: entered, status: "ERROR", error: true }));
         } finally { clearTimeout(timer); if (request.current === control) request.current = null; }
       };
       React.useEffect(() => {
         sequence.current++; request.current?.abort(); request.current = null; cursors.current.clear(); version.current = null;
-        setPage({ items: [], status: "IDLE", nextCursor: null, hasMore: false, visible: 8 });
+        setPage({ key, items: [], status: "IDLE", nextCursor: null, hasMore: false, visible: 8 });
       }, [key]);
       React.useEffect(() => {
         if (active && (builtin || selection) && (page.key !== key || page.status === "IDLE" || page.status === "LOADING")) void load();
@@ -1475,7 +1632,8 @@ window.__ModuleLoader__.load({
         if (page.visible < page.items.length) setPage(old => ({ ...old, visible: old.visible + 8 }));
         else if (page.hasMore) void load(true);
       };
-      return { query, setQuery, filters, setFilters, filterNames, page, more, retry: () => load(page.items.length > 0) };
+      const currentPage = page.key === key ? page : { key, items: [], status: "IDLE", nextCursor: null, hasMore: false, visible: 8 };
+      return { query, setQuery, filters, setFilters, filterNames, page: currentPage, more, retry: () => load(currentPage.items.length > 0) };
     }
     Object.assign(zh, { filledPending: '填写状态待检查', impactInspect: '查看更换 Key 的影响', impactRoles: '关联角色', impactPlans: '关联方案草稿', impactUnknown: '未知', impactUnavailable: '影响范围暂不可用，请重新读取后再核对。', impactScope: '仅统计当前会员的角色库和生成方案草稿；既有任务快照保持不变。', impactTargetUnavailable: '所选角色已不可用，请重新读取影响清单。', CREDENTIAL_CHANGE_REQUIRES_RECHECK: '更换凭据后需重新检查', CREDENTIAL_REFERENCE_CHANGED: '凭据引用已变化', PROVIDER_BINDING_CHANGED: '提供商绑定已变化', PROVIDER_REMOVED: '提供商已移除', PROVIDER_IMPACT_UNAVAILABLE: '提供商影响尚未确认' });
     Object.assign(en, { filledPending: 'Filled state not checked', impactInspect: 'Inspect key-change impact', impactRoles: 'Related roles', impactPlans: 'Related plan drafts', impactUnknown: 'Unknown', impactUnavailable: 'Impact is unavailable. Read it again before proceeding.', impactScope: 'Only the current member role catalog and generation drafts are counted. Existing task snapshots stay unchanged.', impactTargetUnavailable: 'The selected role is unavailable. Read the impact list again.', CREDENTIAL_CHANGE_REQUIRES_RECHECK: 'Recheck after changing credentials', CREDENTIAL_REFERENCE_CHANGED: 'Credential reference changed', PROVIDER_BINDING_CHANGED: 'Provider binding changed', PROVIDER_REMOVED: 'Provider removed', PROVIDER_IMPACT_UNAVAILABLE: 'Provider impact is unconfirmed' });
@@ -1527,6 +1685,7 @@ window.__ModuleLoader__.load({
       const [step, setStep] = React.useState(0), [config, setConfig] = React.useState(null), [configError, setConfigError] = React.useState(false);
       const [configRetry, setConfigRetry] = React.useState(0);
       const [avatar, setAvatar] = React.useState(null), [voice, setVoice] = React.useState(null);
+      const [catalogPages, setCatalogPages] = React.useState({}), [imagePages, setImagePages] = React.useState({ key: null, pages: {} });
       const [playing, setPlaying] = React.useState(null), [audioError, setAudioError] = React.useState(false), [durations, setDurations] = React.useState({});
       const audio = React.useRef(null), audioRequest = React.useRef(null), playSequence = React.useRef(0), audioUrl = React.useRef(null);
       const root = React.useRef(null), scroll = React.useRef(null), positions = React.useRef([0, 0]);
@@ -1598,6 +1757,19 @@ window.__ModuleLoader__.load({
         return Number.isFinite(seconds) && seconds >= 0 ? seconds.toFixed(1) + "s" : t("publicDurationUnknown");
       };
       const page = step === 0 ? avatars : voices;
+      const pageKey = page.page.key;
+      const requestedPage = catalogPages[step]?.key === pageKey ? catalogPages[step].page : 0;
+      const pageNumber = page.page.hasMore || page.page.status === "LOADING" ? requestedPage
+        : Math.min(requestedPage, Math.max(0, Math.ceil(page.page.items.length / 24) - 1));
+      const fillingPage = page.page.hasMore && page.page.items.length < (pageNumber + 1) * 24;
+      React.useEffect(() => {
+        if (active && step < 2 && fillingPage && page.page.status === "AVAILABLE") page.more();
+      }, [active, step, fillingPage, page.page]);
+      const changePage = next => {
+        stop(); positions.current[step] = 0;
+        if (scroll.current) scroll.current.scrollTop = 0;
+        setCatalogPages(old => ({ ...old, [step]: { key: pageKey, page: next } }));
+      };
       const versionMismatch = builtin && assets?.catalogVersion && page.page.catalogVersion && assets.catalogVersion !== page.page.catalogVersion;
       const clearAssets = () => {
         setAvatar(null); setVoice(null); setStep(0); positions.current = [0, 0]; stop();
@@ -1618,8 +1790,10 @@ window.__ModuleLoader__.load({
       };
       const renderCard = item => {
         const selectable = !busy && !unknown && !versionMismatch && item.status === (builtin ? "AVAILABLE" : "ACTIVE");
-        if (step === 0) return h("article", { className: 'bs-public-card' + (assets?.avatar?.groupId === item.groupId ? ' is-selected' : ''), key: item.groupId },
-          h("div", { className: "bs-public-images" }, item.images.map(asset => h("button", { type: "button", key: asset.assetId,
+        const imagePage = imagePages.key === pageKey ? imagePages.pages[item.groupId] ?? 0 : 0;
+        const changeImages = next => setImagePages(old => ({ key: pageKey, pages: { ...(old.key === pageKey ? old.pages : {}), [item.groupId]: next } }));
+        if (step === 0) return h("article", { className: 'bs-public-card' + (assets?.avatar?.groupId === item.groupId ? ' is-selected' : ''), key: item.groupId, "data-public-card": item.groupId },
+          h("div", { className: "bs-public-images", key: imagePage }, item.images.slice(imagePage * 24, (imagePage + 1) * 24).map(asset => h("button", { type: "button", key: asset.assetId,
             className: 'bs-public-image' + (assets?.avatar?.assetId === asset.assetId ? ' is-selected' : ''),
             disabled: !selectable || asset.status !== (builtin ? "AVAILABLE" : "ACTIVE"), "aria-label": item.name + ' · ' + asset.assetId,
             "aria-pressed": assets?.avatar?.assetId === asset.assetId,
@@ -1632,8 +1806,12 @@ window.__ModuleLoader__.load({
                   publicAssets: { ...draft.publicAssets, avatar: { groupId: item.groupId, assetId: asset.assetId } } });
             } }, image(asset.previewRef, page.page.catalogVersion)))),
           h("strong", null, item.name), h("p", null, [item.tags?.[builtin ? "country" : "nationality"], item.tags?.age, item.tags?.gender].filter(Boolean).join(" · ")),
-          item.images.length > 1 ? h("small", null, t("publicMultipleImages") + ' ' + item.images.length) : null);
-        return h("article", { className: 'bs-public-card bs-public-voice' + (assets?.voice?.assetId === item.assetId ? ' is-selected' : ''), key: item.assetId },
+          item.images.length > 1 ? h("small", null, t("publicMultipleImages") + ' ' + item.images.length) : null,
+          item.images.length > 24 ? h("nav", { className: "bs-resource-actions", "aria-label": item.name + ' · ' + t("publicMultipleImages") },
+            button(t("resourcePreviousImages"), () => changeImages(imagePage - 1), imagePage === 0),
+            h("span", { role: "status" }, (imagePage + 1) + "/" + Math.ceil(item.images.length / 24)),
+            button(t("resourceNextImages"), () => changeImages(imagePage + 1), (imagePage + 1) * 24 >= item.images.length)) : null);
+        return h("article", { className: 'bs-public-card bs-public-voice' + (assets?.voice?.assetId === item.assetId ? ' is-selected' : ''), key: item.assetId, "data-public-card": item.assetId },
           button(playing === item.assetId ? t("publicPause") : t("publicListen"), () => { void play(item); }, !selectable),
           h("div", { className: "bs-public-audio-portrait" }, image(item.officialImage, page.page.catalogVersion)), h("strong", null, item.name), h("p", null, duration(item)),
           h("button", { type: "button", className: "bs-button bs-button-secondary", "aria-pressed": assets?.voice?.assetId === item.assetId,
@@ -1652,7 +1830,6 @@ window.__ModuleLoader__.load({
           h("li", { key, "aria-current": at === step ? "step" : undefined }, h("span", null, at + 1), t(key)))),
         h("div", { ref: scroll, className: "bs-role-scroll", onScroll: event => {
           const node = event.currentTarget; positions.current[step] = node.scrollTop;
-          if (step < 2 && node.scrollHeight - node.clientHeight - node.scrollTop < 80) page.more();
         } },
         !builtin && !selection ? h("div", { className: "bs-page-error", role: "status" }, t(configError ? "publicConfigError" : "publicNoDefault"),
           config?.providers.length ? h("select", { "aria-label": t("videoAssetProvider"), value: "", onChange: event => chooseProvider(event.target.value) },
@@ -1685,14 +1862,18 @@ window.__ModuleLoader__.load({
           versionMismatch ? h("p", { role: "alert" }, t("publicBuiltinCatalogChanged"), button(t("publicReselect"), () => {
             if (window.confirm(t("publicRebindConfirm"))) clearAssets();
           }, busy || unknown)) : null,
-          h("div", { className: "bs-public-scroll" }, h("div", { className: "bs-public-grid" }, page.page.items.slice(0, page.page.visible).map(renderCard)),
+          h("div", { className: "bs-public-scroll" }, h("div", { className: "bs-public-grid" }, page.page.items.slice(pageNumber * 24, (pageNumber + 1) * 24).map(renderCard)),
             page.page.status === "LOADING" ? h("p", { role: "status" }, t("loading")) : null,
             page.page.status === "UNAVAILABLE" ? h("p", { role: "status" }, t("publicUnavailable")) : null,
             page.page.status === "ERROR" ? h("div", { role: "alert" }, t("publicLoadFailed"), button(t("publicRetry"), page.retry)) : null,
             page.page.status === "AVAILABLE" && page.page.items.length ? h("p", { role: "status" }, t("publicLoaded") + ": " + page.page.items.length
               + (builtin ? "/" + page.page.total : "") + " · " + t(builtin ? "publicBuiltinSubset" : page.page.coverage?.state === "COMPLETE" ? "publicCoverageComplete" : "publicCoveragePartial")) : null,
             page.page.status === "AVAILABLE" && !page.page.items.length ? h("p", null, t("publicEmpty")) : null,
-            page.page.hasMore || page.page.visible < page.page.items.length ? h(PublicMore, { page, t }) : null),
+            page.page.items.length > 24 || page.page.hasMore ? h("nav", { className: "bs-resource-actions", "aria-label": t("publicCatalogPages") },
+              button(t("publicPreviousPage"), () => changePage(pageNumber - 1), pageNumber === 0 || page.page.status === "LOADING"),
+              h("span", { role: "status" }, (pageNumber + 1) + (builtin ? "/" + Math.max(1, Math.ceil(page.page.total / 24)) : "")),
+              button(t("resourceNextPage"), () => changePage(pageNumber + 1), page.page.status === "LOADING" || fillingPage
+                || (pageNumber + 1) * 24 >= page.page.items.length && !page.page.hasMore)) : null),
           step === 1 ? h("p", { className: "bs-section-copy" }, t("publicReferenceOnly")) : null)
           : h("div", { className: "bs-public-info" }, h("div", null,
             field(t("name"), h("input", { className: "bs-input", value: draft.name, maxLength: 64, disabled: busy || unknown, onChange: event => patch({ name: event.target.value }) })),
@@ -2222,6 +2403,8 @@ window.__ModuleLoader__.load({
 
     function CharacterPage(props) {
       const { t, active = true, openSection, navigation } = props;
+      const session = props.roleSession ?? {};
+      const restored = session.pendingRole?.editor;
       const aiState = props.useRoleAI ? props.useRoleAI(value => value) : { capable: false, phase: 'closed' };
 
       const [query, setQuery] = React.useState("");
@@ -2238,26 +2421,29 @@ window.__ModuleLoader__.load({
           .finally(() => clearTimeout(timer));
         return () => { current = false; clearTimeout(timer); control.abort(); };
       }, [active, videoConfigRevision]);
-      const [catalog, setCatalog] = React.useState(null);
+      const [catalog, setCatalog] = React.useState(restored?.catalog ?? null);
       const [loading, setLoading] = React.useState(true);
       const [busy, setBusy] = React.useState(false);
-      const saveLock = React.useRef(false), pendingSave = React.useRef(null), alive = React.useRef(true), rebindRequest = React.useRef(null);
-      const [unknown, setUnknown] = React.useState(false);
-      React.useEffect(() => { alive.current = true; return () => { alive.current = false; rebindRequest.current?.abort(); }; }, []);
+      const saveLock = React.useRef(false), pendingSave = React.useRef(session.pendingRole ?? null), alive = React.useRef(true), rebindRequest = React.useRef(null);
+      const catalogRequest = React.useRef(0);
+      const [unknown, setUnknown] = React.useState(Boolean(session.pendingRole));
+      React.useLayoutEffect(() => { alive.current = true; return () => { alive.current = false; catalogRequest.current++; rebindRequest.current?.abort(); }; }, []);
       const [error, setError] = React.useState(null);
       const [feedback, setFeedback] = React.useState(null);
-      const [selectedId, setSelectedId] = React.useState(null);
-      const [editing, setEditing] = React.useState(false);
-      const [creationType, setCreationType] = React.useState("public");
-      const [stagedImage, setStagedImage] = React.useState(null), [stagedPreview, setStagedPreview] = React.useState(null);
+      const [selectedId, setSelectedId] = React.useState(restored?.selectedId ?? null);
+      const [editing, setEditing] = React.useState(restored?.editing ?? false);
+      const [creationType, setCreationType] = React.useState(restored?.creationType ?? "public");
+      const [stagedImage, setStagedImage] = React.useState(session.pendingRole?.referenceImage ?? null), [stagedPreview, setStagedPreview] = React.useState(null);
       const pendingImage = React.useRef(null), [imagePending, setImagePending] = React.useState(false);
       const imageLock = React.useRef(false);
       const [roleQuery, setRoleQuery] = React.useState("");
       const [roleStatus, setRoleStatus] = React.useState("all");
       const [roleKind, setRoleKind] = React.useState("all");
+      const [rolePage, setRolePage] = React.useState({ key: '', page: 0 });
+      const [editorPage, setEditorPage] = React.useState({ key: '', page: 0 });
       const [pendingDiscard, setPendingDiscard] = React.useState(null);
-      const [draft, setDraft] = React.useState(blankDraft);
-      const [baseline, setBaseline] = React.useState(blankDraft);
+      const [draft, setDraft] = React.useState(restored?.draft ?? blankDraft);
+      const [baseline, setBaseline] = React.useState(restored?.baseline ?? blankDraft);
       const [deleteArmed, setDeleteArmed] = React.useState(false);
       const [clearImageArmed, setClearImageArmed] = React.useState(false);
       const [uploadBusy, setUploadBusy] = React.useState(false);
@@ -2332,12 +2518,16 @@ window.__ModuleLoader__.load({
       }, []);
 
       const loadCatalog = React.useCallback(async () => {
+        const requestId = ++catalogRequest.current;
         setLoading(true);
         setError(null);
         try {
           const response = await fetch(ROUTE, { cache: "no-store", credentials: "same-origin" });
           const body = await response.json();
+          if (!alive.current || requestId !== catalogRequest.current) return;
           if (!response.ok || !body.ok) throw new Error(body.error?.message ?? t("loadError"));
+          // An unresolved save owns its immutable draft until its original receipt is verified.
+          if (pendingSave.current) { setCatalog(body); return; }
           const nextId = selectedId && body.config.characters.some((entry) => entry.id === selectedId)
             ? selectedId
             : body.config.characters[0]?.id ?? null;
@@ -2350,9 +2540,9 @@ window.__ModuleLoader__.load({
           setClearImageArmed(false);
           setFeedback(null);
         } catch (reason) {
-          setError(messageOf(reason));
+          if (alive.current && requestId === catalogRequest.current) setError(messageOf(reason));
         } finally {
-          setLoading(false);
+          if (alive.current && requestId === catalogRequest.current) setLoading(false);
         }
       }, [selectedId, t]);
 
@@ -2361,6 +2551,7 @@ window.__ModuleLoader__.load({
       }, []);
 
       React.useEffect(() => {
+        if (pendingSave.current) return;
         if (selectedId === NEW_ROLE) {
           const profile = creationType === "real" && videoConfig?.providers.find(item => item.id === videoConfig.defaultConfigId && item.credential?.configured === true);
           const next = { ...blankDraft(), ...(creationType === "real" ? { roleType: "real" } : {}),
@@ -2539,7 +2730,8 @@ window.__ModuleLoader__.load({
           || op.operationId !== pending.body.operationId || op.action !== pending.body.action || op.requestDigest !== digest
           || typeof op.changedId !== "string" || !op.changedId || (op.action === "updateCharacter" && op.changedId !== pending.body.id)
           || typeof body.revision !== "string" || !Array.isArray(body.config?.characters)) return false;
-        pendingSave.current = null; setUnknown(false); setCatalog(body);
+        pendingSave.current = null; if (session.pendingRole === pending) session.pendingRole = null;
+        setUnknown(false); setCatalog(body);
         const saved = body.config.characters.find(entry => entry.id === op.changedId);
         if (pending.referenceImage) {
           pendingImage.current = { id: op.changedId, revision: body.revision, file: pending.referenceImage, hash: null, originalImage: pending.originalImage };
@@ -2606,8 +2798,9 @@ window.__ModuleLoader__.load({
           const revision = catalog.revision;
           const digestBody = JSON.parse(JSON.stringify({ expectedRevision: revision, action,
             ...(action === "updateCharacter" ? { id: selectedId } : {}), character: rolePayload(draft) }));
-          pending = { digestBody, body: { ...digestBody, operationId: crypto.randomUUID() }, referenceImage: stagedImage, originalImage: selected?.referenceImage ?? null };
-          pendingSave.current = pending;
+          pending = { digestBody, body: { ...digestBody, operationId: crypto.randomUUID() }, referenceImage: stagedImage, originalImage: selected?.referenceImage ?? null,
+            editor: { catalog, selectedId, editing, creationType, draft, baseline } };
+          pendingSave.current = pending; session.pendingRole = pending;
           const response = await fetch(ROUTE, { method: "POST", credentials: "same-origin",
             headers: { "content-type": "application/json" }, body: JSON.stringify(pending.body), signal: control.signal });
           const body = await response.json();
@@ -2617,7 +2810,7 @@ window.__ModuleLoader__.load({
             const rejected = response.status === 422 && ["REQUIRED", "INVALID_ASSET_ID", "INVALID_ROLE_TYPE", "LIMIT_REACHED"].includes(code)
               || response.status === 409 && ["DUPLICATE_NAME", "ASSET_PROVIDER_REBIND_REQUIRED", "REAL_ROLE_SOURCE_CONFLICT"].includes(code);
             if (rejected && pendingSave.current === pending) {
-              pendingSave.current = null; setUnknown(false);
+              pendingSave.current = null; if (session.pendingRole === pending) session.pendingRole = null; setUnknown(false);
               showFeedback(t(code === "DUPLICATE_NAME" ? "realDuplicateName" : code === "ASSET_PROVIDER_REBIND_REQUIRED" ? "videoRebindRequired" : "realSaveRejected"), true);
               return;
             }
@@ -2794,6 +2987,8 @@ window.__ModuleLoader__.load({
 
       const visibleRoles = (catalog?.config.characters ?? []).filter(character =>
         normalizeRoleText(character.name + ' ' + character.description).toLocaleLowerCase().includes(normalizeRoleText(query).toLocaleLowerCase()));
+      const editorPageKey = publicKey([query, catalog?.revision]);
+      const editorOffset = editorPage.key === editorPageKey ? Math.min(editorPage.page, Math.max(0, Math.ceil(visibleRoles.length / 24) - 1)) : 0;
       const list = h("aside", { className: "bs-role-list" },
         h("div", { className: "bs-role-list-head" },
           h("button", {
@@ -2807,7 +3002,7 @@ window.__ModuleLoader__.load({
         ),
         query && !visibleRoles.length ? h('p', { role: 'status', className: 'bs-section-copy' }, t('roleNoMatch')) : null,
         h("ul", { className: "bs-role-items" },
-          visibleRoles.map((character) => h("li", { key: character.id },
+          visibleRoles.slice(editorOffset * 24, (editorOffset + 1) * 24).map((character) => h("li", { key: character.id },
             h("button", {
               type: "button",
               className: `bs-role-item${selectedId === character.id ? " is-active" : ""}`,
@@ -2823,7 +3018,12 @@ window.__ModuleLoader__.load({
               )
             )
           ))
-        )
+        ),
+        visibleRoles.length > 24 ? h("div", { className: "bs-resource-actions" },
+          h("button", { type: "button", className: "bs-button bs-button-secondary", disabled: editorOffset === 0,
+            onClick: () => setEditorPage({ key: editorPageKey, page: editorOffset - 1 }) }, t("publicPrevious")),
+          h("button", { type: "button", className: "bs-button bs-button-secondary", disabled: (editorOffset + 1) * 24 >= visibleRoles.length,
+            onClick: () => setEditorPage({ key: editorPageKey, page: editorOffset + 1 }) }, t("resourceNextPage"))) : null
       );
 
       let editor;
@@ -3035,24 +3235,28 @@ window.__ModuleLoader__.load({
         && (roleStatus === "all" || roleLocalStatus(character) === roleStatus)
         && [character.name, character.description, character.usageNotes].some(value => normalizeRoleText(value ?? "").toLocaleLowerCase().includes(overviewQuery)));
       const visibleSelected = visibleCharacters.find(character => character.id === selectedId);
+      const rolePageKey = publicKey([overviewQuery, roleKind, roleStatus, catalog?.revision]);
+      const roleOffset = rolePage.key === rolePageKey ? Math.min(rolePage.page, Math.max(0, Math.ceil(visibleCharacters.length / 24) - 1)) : 0;
       const clearFilters = () => { setRoleQuery(""); setRoleStatus("all"); setRoleKind("all"); };
       const editButton = character => h("button", { className: "bs-button bs-button-primary", type: "button", disabled: operationBusy,
         "aria-label": t("roleEdit") + " " + character.name, onClick: () => choose(character.id, false, true) }, t("roleEdit"));
       const overview = h("div", { className: "bs-role-overview" },
         h("div", { className: "bs-library-toolbar" },
           h("input", { className: "bs-input", type: "search", "aria-label": t("roleSearch"), placeholder: t("roleSearch"), value: roleQuery, onChange: event => setRoleQuery(event.target.value) }),
-          h("select", { className: "bs-input", "aria-label": t("roleAllStatus"), value: roleStatus, onChange: event => setRoleStatus(event.target.value) },
-            h("option", { value: "all" }, t("roleAllStatus")), ...["ready", "incomplete", "unknown"].map(status => h("option", { key: status, value: status }, t("roleStatus_" + status)))),
-          h("button", { className: "bs-button bs-button-secondary", type: "button", disabled: operationBusy, onClick: () => choose(NEW_ROLE, false, false, "real") }, t("roleAddReal")),
           h("button", { className: "bs-button bs-button-primary", type: "button", disabled: operationBusy, onClick: () => choose(NEW_ROLE) }, t("createRole")),
-          h("button", { className: "bs-button bs-button-secondary", type: "button", disabled: operationBusy, onClick: () => reloadCatalog() }, t("reload"))),
+          h("details", { className: "bs-library-tools" }, h("summary", null, t("roleTools")),
+            h("div", { className: "bs-library-tools-content" },
+              h("select", { className: "bs-input", "aria-label": t("roleAllStatus"), value: roleStatus, onChange: event => setRoleStatus(event.target.value) },
+                h("option", { value: "all" }, t("roleAllStatus")), ...["ready", "incomplete", "unknown"].map(status => h("option", { key: status, value: status }, t("roleStatus_" + status)))),
+              h("button", { className: "bs-button bs-button-secondary", type: "button", disabled: operationBusy, onClick: () => choose(NEW_ROLE, false, false, "real") }, t("roleAddReal")),
+              h("button", { className: "bs-button bs-button-secondary", type: "button", disabled: operationBusy, onClick: () => reloadCatalog() }, t("reload"))))),
         null,
         h("div", { className: "bs-library-categories", role: "group", "aria-label": t("characterLibrary") },
           ...["all", "public", "real"].map(kind => h("button", { key: kind, type: "button", "aria-pressed": roleKind === kind, onClick: () => setRoleKind(kind) }, t("roleCategory_" + kind))),
           h("span", { className: "bs-library-count", role: "status" }, visibleCharacters.length + " / " + characters.length)),
         h("div", { className: "bs-library-layout" },
           h("ul", { className: "bs-library-grid", "aria-label": t("rolesTitle") },
-            ...visibleCharacters.map(character => h("li", { key: character.id },
+            ...visibleCharacters.slice(roleOffset * 24, (roleOffset + 1) * 24).map(character => h("li", { key: character.id },
               h("article", { className: "bs-library-card" + (character.id === selectedId ? " is-selected" : ""), "data-role-card": character.id },
                 h("button", { className: "bs-library-select", type: "button", disabled: operationBusy, "aria-label": t("roleSelect") + " " + character.name,
                   "aria-pressed": character.id === selectedId, onClick: () => choose(character.id) },
@@ -3065,7 +3269,12 @@ window.__ModuleLoader__.load({
           visibleSelected ? h(RoleDetailInspector, { key: visibleSelected.id, character: visibleSelected, videoConfig, videoConfigState,
             active, disabled: operationBusy, openSection, editButton, t })
             : h("aside", { className: "bs-library-inspector bs-library-empty", "aria-label": t("roleDetails") }, t("rolePickVisible"))),
-        null);
+        visibleCharacters.length > 24 ? h("div", { className: "bs-resource-actions bs-library-pagination" },
+          h("button", { type: "button", className: "bs-button bs-button-secondary", disabled: roleOffset === 0,
+            onClick: () => setRolePage({ key: rolePageKey, page: roleOffset - 1 }) }, t("publicPrevious")),
+          h("span", { role: "status" }, (roleOffset + 1) + " / " + Math.ceil(visibleCharacters.length / 24)),
+          h("button", { type: "button", className: "bs-button bs-button-secondary", disabled: (roleOffset + 1) * 24 >= visibleCharacters.length,
+            onClick: () => setRolePage({ key: rolePageKey, page: roleOffset + 1 }) }, t("resourceNextPage"))) : null);
       const roleSection = h("section", { className: "bs-section bs-library-section" },
         selectedId === NEW_ROLE ? editor : editing ? h("div", { className: "bs-role-edit-page" },
           h("button", { className: "bs-button bs-button-secondary bs-library-editor-nav", type: "button", disabled: manualBusy, onClick: () => returnToLibrary() }, t("roleReturn")),
@@ -3095,11 +3304,187 @@ window.__ModuleLoader__.load({
       );
     }
 
+    const resourceTerminal = receipt => ['COMPLETED', 'FAILED', 'CANCELLED'].includes(receipt?.state);
+    const resourceOperationView = kind => ({ root: 'resource-operation', cache: 'resource-cache-operation', pack: 'resource-pack-operation' })[kind];
+    function createResourceClient(getAccess) {
+      const check = owner => {
+        const current = getAccess();
+        if (!current.allowed || !owner?.ownerKey || current.ownerKey !== owner.ownerKey || current.generation !== owner.generation)
+          throw new Error('MEMBER_CHANGED');
+      };
+      const request = async (owner, view, input, action, signal) => {
+        check(owner);
+        const control = new AbortController(), timer = setTimeout(() => control.abort(), 15000);
+        try {
+          const response = await fetch(ROUTE + (action ? '' : '?' + new URLSearchParams({ view, input: JSON.stringify(input ?? {}) })), {
+            credentials: 'same-origin', cache: 'no-store', signal: signal ? AbortSignal.any([signal, control.signal]) : control.signal,
+            ...(action ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ resourceAction: action, input }) } : {})
+          });
+          const body = await response.json(); check(owner);
+          if (!response.ok || body.ok !== true || !Object.hasOwn(body, 'data')) throw new Error(body.error?.code ?? 'RESOURCE_READ_FAILED');
+          return body.data;
+        } finally { clearTimeout(timer); }
+      };
+      return { read: (owner, view, input, signal) => request(owner, view, input, null, signal),
+        mutate: (owner, action, input) => request(owner, null, input, action) };
+    }
+    function ResourcePanel({ resourceClient, owner, roleSession, active, t }) {
+      const session = roleSession ?? {};
+      const [data, setData] = React.useState({}), [errors, setErrors] = React.useState({});
+      const [loading, setLoading] = React.useState(false), [busy, setBusy] = React.useState(null);
+      const [operations, setOperations] = React.useState(session.resourceOperations ?? {});
+      const [query, setQuery] = React.useState(''), [search, setSearch] = React.useState('');
+      const [filters, setFilters] = React.useState({}), [cursor, setCursor] = React.useState(null), [history, setHistory] = React.useState([]);
+      const [selected, setSelected] = React.useState(null), [quota, setQuota] = React.useState(512);
+      const alive = React.useRef(true), lock = React.useRef(null), readVersion = React.useRef(0);
+      const operationRef = React.useRef(operations);
+      React.useLayoutEffect(() => { alive.current = true; return () => { alive.current = false; readVersion.current++; }; }, []);
+      const remember = (kind, receipt) => {
+        if (!alive.current) return;
+        const next = { ...operationRef.current, [kind]: receipt };
+        operationRef.current = next; session.resourceOperations = next; setOperations(next);
+      };
+      const read = typeof resourceClient?.read === 'function', write = typeof resourceClient?.mutate === 'function';
+      const refresh = async () => {
+        if (!read || !alive.current) return;
+        const version = ++readVersion.current; setLoading(true);
+        const entries = await Promise.all(['capabilities', 'summary', 'cache', 'packs'].map(async key => {
+          try { return [key, await resourceClient.read(owner, 'resource-' + key, {})]; }
+          catch (error) { return [key, undefined, error.message]; }
+        }));
+        if (!alive.current || version !== readVersion.current) return;
+        const next = {}, failed = {};
+        for (const [key, value, error] of entries) { if (error) failed[key] = error; else next[key] = value; }
+        setData(next); setErrors(failed); setLoading(false);
+        if (next.cache) setQuota(next.cache.quotaMiB);
+      };
+      React.useEffect(() => { if (active) void refresh(); }, [active]);
+      const summary = data.summary;
+      const listKey = publicKey([summary?.rootId, summary?.revision, search, filters, cursor]);
+      const [page, setPage] = React.useState(null);
+      React.useEffect(() => {
+        if (!active || !read || !summary) return;
+        const control = new AbortController(); let current = true;
+        void resourceClient.read(owner, 'resource-list', { rootId: summary.rootId, revision: summary.revision,
+          query: search, filters, sort: 'source', pageSize: 24, ...(cursor ? { cursor } : {}) }, control.signal)
+          .then(value => { if (current) setPage({ key: listKey, value }); })
+          .catch(error => { if (current) setPage({ key: listKey, error: error.message }); });
+        return () => { current = false; control.abort(); };
+      }, [active, listKey]);
+      const currentPage = page?.key === listKey ? page : null;
+      const caps = data.capabilities;
+      const allowed = kind => read && write && (kind === 'root' ? caps?.localCatalog === true
+        : kind === 'cache' ? caps?.persistentCache === true && caps?.cacheOperationReceipts === true : !!caps);
+      const pending = kind => operationRef.current[kind] && !resourceTerminal(operationRef.current[kind]);
+      const action = async (kind, name, input, existing = false) => {
+        if (!alive.current || lock.current || !allowed(kind) || (!existing && pending(kind))) return;
+        const original = operationRef.current[kind];
+        if (existing && (original?.cancellationRequested || !['PENDING', 'RUNNING'].includes(original?.state))) return;
+        const operationId = existing ? original?.operationId : crypto.randomUUID();
+        if (!operationId) return;
+        const base = { ...(existing ? original : {}), operationId, action: name, state: 'PENDING',
+          ...(name.endsWith('cancel') ? { cancellationRequested: true } : {}) };
+        // Keep the original ID before admission; transport failures remain UNKNOWN, never a retry.
+        lock.current = kind; setBusy(kind); remember(kind, base);
+        try {
+          const receipt = await resourceClient.mutate(owner, name, { ...input, operationId });
+          if (!alive.current) return;
+          if (receipt?.operationId !== operationId || typeof receipt.state !== 'string') throw new Error('RESOURCE_OUTCOME_UNKNOWN');
+          remember(kind, { ...base, ...receipt });
+          if (resourceTerminal(receipt)) await refresh();
+        } catch (error) { remember(kind, { ...base, state: 'UNKNOWN', errorCode: error.message }); }
+        finally { lock.current = null; if (alive.current) setBusy(null); }
+      };
+      const reconcile = async kind => {
+        const original = operationRef.current[kind];
+        if (!read || !original?.operationId || lock.current || !alive.current) return;
+        lock.current = kind; setBusy(kind);
+        try {
+          const receipt = await resourceClient.read(owner, resourceOperationView(kind), { operationId: original.operationId });
+          if (!alive.current) return;
+          if (receipt?.operationId !== original.operationId || typeof receipt.state !== 'string') throw new Error('RESOURCE_OUTCOME_UNKNOWN');
+          remember(kind, { ...original, ...receipt });
+          if (resourceTerminal(receipt)) await refresh();
+        } catch (error) { remember(kind, { ...original, errorCode: error.message }); }
+        finally { lock.current = null; if (alive.current) setBusy(null); }
+      };
+      const button = (label, enabled, onClick, reason) => h('button', { type: 'button', className: 'bs-button bs-button-secondary',
+        disabled: !active || !!busy || !enabled, title: !enabled ? t(reason ?? 'resourceMethodMissing') : undefined, onClick }, t(label));
+      const operation = kind => operations[kind] ? h('div', { className: 'bs-resource-operation', role: 'status' },
+        h('p', null, t('resourceState_' + (['PENDING','RUNNING','CANCEL_REQUESTED','PAUSE_REQUESTED','PAUSED','RECOVERY_REQUIRED','COMPLETED','CANCELLED','FAILED'].includes(operations[kind].state) ? operations[kind].state : 'UNKNOWN'))),
+        h('code', null, operations[kind].operationId),
+        operations[kind].progress ? h('p', null, operations[kind].progress.completed + ' / ' + (operations[kind].progress.total ?? '—')) : null,
+        operations[kind].errorCode ? h('p', { role: 'alert' }, operations[kind].errorCode) : null,
+        button('resourceCheck', read, () => void reconcile(kind)),
+        kind === 'root' && pending(kind) ? button(operations.root.cancellationRequested ? 'resourceCancelling' : 'resourceCancel',
+          allowed('root') && ['PENDING','RUNNING'].includes(operations.root.state) && !operations.root.cancellationRequested,
+          () => void action('root', 'root-cancel', {}, true)) : null) : null;
+      const changeFilters = next => { setFilters(next); setCursor(null); setHistory([]); setSelected(null); };
+      const chosen = selected?.key === listKey ? selected.item : null;
+      const imageOf = item => item.images?.find(image => item.matchedAssetIds?.includes(image.assetId)) ?? item.images?.[0];
+      const preview = (image, priority) => image?.available ? h(PublicImage, { source: 'LOCAL_RESOURCE',
+        reference: { rootId: summary.rootId, revision: summary.revision, assetId: image.assetId, contentSha256: image.contentSha256 },
+        previewScope: publicKey([owner.ownerKey, owner.generation]), active, priority, t })
+        : h('span', { className: 'bs-public-image-missing' }, t('roleImageMissing'));
+      return h('section', { className: 'bs-resource-panel bs-role-scroll', 'aria-label': t('localResources') },
+        h('header', { className: 'bs-section-head' }, h('h3', null, t('localResources')), button('reload', read && !loading, () => void refresh())),
+        h('p', { className: 'bs-section-copy' }, t('resourceBoundary')),
+        !read || !write ? h('p', { role: 'status' }, t('resourceMethodMissing')) : null,
+        loading ? h('p', { role: 'status' }, t('loading')) : null,
+        ...Object.entries(errors).map(([key, error]) => h('p', { key, role: 'alert' }, t('resourceReadFailed') + ': ' + error)),
+        h('section', { className: 'bs-resource-section' }, h('h4', null, t('resourceRoot')),
+          h('p', null, summary ? summary.groupCount + ' ' + t('resourceGroups') + ' · ' + summary.assetCount + ' ' + t('resourceImages') : t('resourceNoRoot')),
+          h('div', { className: 'bs-resource-actions' },
+            button('resourceConnect', allowed('root') && caps.nativePickerAvailable && !pending('root'), () => void action('root', 'root-start', { action: 'register' }), 'resourcePickerMissing'),
+            button('resourceRescan', allowed('root') && !!summary && !pending('root'), () => void action('root', 'root-start', { action: 'rescan', rootId: summary.rootId })),
+            button('resourceRelocate', allowed('root') && caps.nativePickerAvailable && !!summary && !pending('root'), () => void action('root', 'root-start', { action: 'relocate', rootId: summary.rootId }), 'resourcePickerMissing'),
+            button('resourceDisconnect', allowed('root') && !!summary && !pending('root'), () => void action('root', 'root-start', { action: 'disconnect', rootId: summary.rootId }))),
+          caps && !caps.nativePickerAvailable ? h('p', { role: 'status' }, t('resourcePickerMissing')) : null, operation('root')),
+        summary ? h('section', { className: 'bs-resource-section' },
+          h('form', { className: 'bs-resource-actions', onSubmit: event => { event.preventDefault(); setSearch(query.normalize('NFKC').trim()); setCursor(null); setHistory([]); setSelected(null); } },
+            h('input', { className: 'bs-input', type: 'search', value: query, maxLength: 200, 'aria-label': t('resourceSearch'), placeholder: t('resourceSearch'), onChange: event => setQuery(event.target.value) }),
+            h('button', { type: 'submit', className: 'bs-button bs-button-secondary' }, t('resourceSearchButton'))),
+          h('div', { className: 'bs-resource-actions' }, ...['gender','age','country','occupation','temperament'].map(key =>
+            h('select', { className: 'bs-input', key, 'aria-label': t('resourceFilter_' + key), value: filters[key] ?? '',
+              onChange: event => changeFilters({ ...filters, [key]: event.target.value || null }) },
+              h('option', { value: '' }, t('resourceFilter_' + key)), ...(currentPage?.value?.facets?.[key] ?? []).filter(value => typeof value === 'string').map(value => h('option', { key: value, value }, value))))),
+          currentPage?.error ? h('p', { role: 'alert' }, currentPage.error) : null,
+          !currentPage ? h('p', { role: 'status' }, t('loading')) : null,
+          h('ul', { className: 'bs-resource-grid' }, ...(currentPage?.value?.items ?? []).map(item => h('li', { key: item.groupId },
+            h('button', { type: 'button', className: 'bs-library-select', onClick: () => setSelected({ key: listKey, item }) },
+              h('div', { className: 'bs-library-portrait' }, preview(imageOf(item))), h('strong', null, item.name), h('code', null, imageOf(item)?.assetId ?? item.groupId))))),
+          h('div', { className: 'bs-resource-actions' },
+            button('publicPrevious', history.length > 0, () => { setCursor(history.at(-1)); setHistory(history.slice(0, -1)); setSelected(null); }),
+            h('span', null, currentPage?.value?.total ?? '—'),
+            button('resourceNextPage', !!currentPage?.value?.nextCursor, () => { setHistory([...history, cursor]); setCursor(currentPage.value.nextCursor); setSelected(null); })),
+          chosen ? h('section', { className: 'bs-resource-detail' }, h('h4', null, chosen.name),
+            h('div', { className: 'bs-resource-grid' }, ...chosen.images.slice((selected.imagePage ?? 0) * 24, ((selected.imagePage ?? 0) + 1) * 24).map(image => h('div', { key: image.assetId }, preview(image, 3), h('code', null, image.assetId)))),
+            chosen.images.length > 24 ? h('div', { className: 'bs-resource-actions' },
+              button('resourcePreviousImages', (selected.imagePage ?? 0) > 0, () => setSelected({ ...selected, imagePage: selected.imagePage - 1 })),
+              button('resourceNextImages', ((selected.imagePage ?? 0) + 1) * 24 < chosen.images.length, () => setSelected({ ...selected, imagePage: (selected.imagePage ?? 0) + 1 }))) : null,
+            h('p', null, t('resourceLocalSaveUnavailable'))) : null) : null,
+        h('section', { className: 'bs-resource-section' }, h('h4', null, t('resourceCache')),
+          data.cache ? h('dl', { className: 'bs-library-facts' }, ...['occupiedBytes','usedBytes','reclaimableBytes','unknownScopeBytes'].flatMap(key => [
+            h('dt', { key: key + '-label' }, t('resource_' + key)), h('dd', { key }, formatBytes(data.cache[key]))])) : null,
+          h('div', { className: 'bs-resource-actions' },
+            h('select', { className: 'bs-input', 'aria-label': t('resourceQuota'), value: quota, disabled: !!busy || !!pending('cache'),
+              onChange: event => setQuota(Number(event.target.value)) }, ...[256,512,1024].map(value => h('option', { key: value, value }, value + ' MiB'))),
+            button('resourceSetQuota', allowed('cache') && !pending('cache'), () => void action('cache', 'cache-quota', { quotaMiB: quota })),
+            button('resourceClear', allowed('cache') && !pending('cache'), () => void action('cache', 'cache-clear', {}))), operation('cache')),
+        h('section', { className: 'bs-resource-section' }, h('h4', null, t('resourcePacks')),
+          h('p', null, t(caps?.extensionPackSourceConnected ? 'resourcePackCatalogMissing' : 'resourcePackSourceMissing')),
+          button('resourceInstall', false, undefined, 'resourcePackCatalogMissing'),
+          ...(data.packs?.items ?? []).map(pack => h('div', { key: pack.packId }, h('p', null, pack.packId + ' · ' + pack.version),
+            button('resourceUninstall', allowed('pack') && !pending('pack'), () => void action('pack', 'pack-uninstall', { packId: pack.packId, version: pack.version })))),
+          operation('pack')));
+    }
+
     function DramaPage(props) {
       const access = props.useMemberAccess(value => value);
       const request = props.useRoleNavigation ? props.useRoleNavigation(value => value) : null;
-      return access.allowed ? h(DramaTabs, { ...props, navigation: request?.target ?? props.navigation,
-        navigationAccepted: request !== null, key: JSON.stringify([access.ownerKey, access.generation]) })
+      return access.allowed ? h(PreviewScopeContext.Provider, { value: JSON.stringify([access.ownerKey, access.generation]) }, h(DramaTabs, {
+        ...props, owner: access, roleSession: props.getRoleSession?.(access.ownerKey), navigation: request?.target ?? props.navigation,
+        navigationAccepted: request !== null, key: JSON.stringify([access.ownerKey, access.generation]) }))
         : h("p", { role: "status" }, props.t("memberUnavailable"));
     }
 
@@ -3107,7 +3492,7 @@ window.__ModuleLoader__.load({
       const { t, renderSlot, openSection, navigation } = props;
       const [tab, setTab] = React.useState("characterLibrary");
       const id = React.useId();
-      const tabs = ["characterLibrary", "videoModels"];
+      const tabs = ["characterLibrary", "videoModels", "localResources"];
       const openRoleSection = (section, target) => section === "models" ? setTab("videoModels") : openSection(section, target);
       React.useEffect(() => {
         if (navigation?.roleId) setTab('characterLibrary');
@@ -3133,6 +3518,8 @@ window.__ModuleLoader__.load({
         h("div", { className: "bs-drama-panel", role: "tabpanel", id: id + "-videoModels-panel", "aria-labelledby": id + "-videoModels", hidden: tab !== "videoModels" },
           renderSlot("settings.characters.videoModels", { active: tab === "videoModels", openSection: openRoleSection })
             || h("p", { className: "bs-section-copy", role: "status" }, t("videoModelsUnavailable"))),
+        h("div", { className: "bs-drama-panel", role: "tabpanel", id: id + "-localResources-panel", "aria-labelledby": id + "-localResources", hidden: tab !== "localResources" },
+          h(ResourcePanel, { ...props, active: tab === "localResources" })),
         tab === "generationPlan" ? h("section", { className: "bs-role-scroll", role: "region", "aria-label": t("generationPlan") },
           renderSlot("settings.characters.plan", { view: "plan", active: true, openSection, navigation })) : null);
     }
@@ -3143,6 +3530,13 @@ window.__ModuleLoader__.load({
       ctx.effect(() => ctx.locale.register(NAMESPACE, { zh, en }), "baishang-character-settings: locale");
       const roleAI = createRoleAI(ctx);
       const roleNavigation = createSnapshotStore({ target: undefined });
+      // In-memory owner partition retains unresolved operations when this panel unmounts.
+      const roleSessions = new Map();
+      const getRoleSession = ownerKey => {
+        if (!roleSessions.has(ownerKey)) roleSessions.set(ownerKey, {});
+        return roleSessions.get(ownerKey);
+      };
+      const resourceClient = createResourceClient(() => ctx.uiWorkspace.directoryAccess.getSnapshot());
       const registerLeaveGuard = guard => {
         const access = ctx.uiWorkspace.directoryAccess.getSnapshot();
         return ctx.layout.registerNavigationGuard(() => {
@@ -3177,7 +3571,7 @@ window.__ModuleLoader__.load({
         key: "characters",
         locale: NAMESPACE,
         children: { "settings.characters.videoModels": { kind: "single", scope: "root" }, "settings.characters.plan": { kind: "single", scope: "root" }, "settings.characters.conversation": { kind: "single", scope: "session" } },
-        inject: () => ({ openSection, registerLeaveGuard, returnWorkspace: () => ctx.layout.selectPanel(null),
+        inject: () => ({ openSection, registerLeaveGuard, resourceClient, getRoleSession, returnWorkspace: () => ctx.layout.selectPanel(null),
           roleAI: { open: roleAI.open, close: roleAI.close, setScope: roleAI.setScope,
           reconcile: roleAI.reconcile, retryRelease: roleAI.retryRelease },
           hooks: { memberAccess: ctx.uiWorkspace.directoryAccess, roleAI: roleAI.state, roleNavigation } })

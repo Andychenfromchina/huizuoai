@@ -86,7 +86,7 @@ export interface GenerationInjected extends VideoSettingsInjected {
 type Props = PropsRuntime<'settings.characters.plan'> & PropsLocale<'settings.video'> & PropsRenderSlots<'settings.generation.conversation'> & InjectFace<GenerationInjected>;
 /** Fixed documented model support, available only for the actual configured selection. */
 export declare function generationPlanOptions(plan: GenerationPlan, inspection?: PlanInspection): {
-    formats: readonly ["mp4", "mov"] | readonly ["mp4"] | never[];
+    formats: never[] | readonly ["mp4", "mov"] | readonly ["mp4"];
     taskTypes: never[] | readonly ["auto", "reference", "edit", "extend"];
     omni: boolean;
 };
@@ -137,20 +137,20 @@ export declare function generationSpecChoices(values: readonly string[] | undefi
     disabled: boolean;
 })[];
 /** Only the public readiness enum is displayable; arbitrary Host text is not UI copy. */
-export declare function generationReadinessReason(value: unknown): "readinessProviderRequired" | "readinessRoleRequired" | "readinessDialogueRequired" | "readinessCredentialMissing" | "readinessProviderChanged" | "readinessProviderUnavailable" | "readinessModelUnsupported" | "readinessSpecUnsupported" | "readinessDurationUnsupported" | "readinessRolesUnsupported" | "storyboardUnsupported" | "readinessReferencesUnsupported" | "readinessShotRoleUnavailable" | "readinessVoiceUnsupported" | "readinessReferenceUnavailable" | "readinessShotDurationRequired" | "readinessStoryboardTooLong" | "readinessProviderUnverified" | "readinessDetailsUnavailable";
+export declare function generationReadinessReason(value: unknown): "readinessProviderRequired" | "readinessRoleRequired" | "readinessDialogueRequired" | "readinessCredentialMissing" | "readinessProviderChanged" | "readinessProviderUnavailable" | "readinessModelUnsupported" | "readinessSpecUnsupported" | "readinessDurationUnsupported" | "readinessRolesUnsupported" | "readinessReferencesUnsupported" | "readinessShotRoleUnavailable" | "readinessVoiceUnsupported" | "readinessReferenceUnavailable" | "readinessShotDurationRequired" | "readinessStoryboardTooLong" | "readinessProviderUnverified" | "storyboardUnsupported" | "readinessDetailsUnavailable";
 export declare function generationReadinessRows(value: PlanInspection['readiness'] | undefined): {
-    key: "filled" | "local" | "verified";
-    state: "verified" | "complete" | "incomplete" | "ready" | "blocked" | "unverified" | "planUnchecked";
-    reasons: ("readinessProviderRequired" | "readinessRoleRequired" | "readinessDialogueRequired" | "readinessCredentialMissing" | "readinessProviderChanged" | "readinessProviderUnavailable" | "readinessModelUnsupported" | "readinessSpecUnsupported" | "readinessDurationUnsupported" | "readinessRolesUnsupported" | "storyboardUnsupported" | "readinessReferencesUnsupported" | "readinessShotRoleUnavailable" | "readinessVoiceUnsupported" | "readinessReferenceUnavailable" | "readinessShotDurationRequired" | "readinessStoryboardTooLong" | "readinessProviderUnverified" | "readinessDetailsUnavailable")[];
+    key: "verified" | "local" | "filled";
+    state: "complete" | "incomplete" | "ready" | "blocked" | "verified" | "unverified" | "planUnchecked";
+    reasons: ("readinessProviderRequired" | "readinessRoleRequired" | "readinessDialogueRequired" | "readinessCredentialMissing" | "readinessProviderChanged" | "readinessProviderUnavailable" | "readinessModelUnsupported" | "readinessSpecUnsupported" | "readinessDurationUnsupported" | "readinessRolesUnsupported" | "readinessReferencesUnsupported" | "readinessShotRoleUnavailable" | "readinessVoiceUnsupported" | "readinessReferenceUnavailable" | "readinessShotDurationRequired" | "readinessStoryboardTooLong" | "readinessProviderUnverified" | "storyboardUnsupported" | "readinessDetailsUnavailable")[];
 }[];
 /** Display projection of the fixed optional read field; it never grants access or generation. */
 export declare function generationEnvironmentView(value: unknown): {
     localState: "ready" | "blocked" | "unknown";
-    providerVerification: "NOT_RUN" | "UNKNOWN";
+    providerVerification: "UNKNOWN" | "NOT_RUN";
     rows: {
-        key: "provider" | "credential" | "roles" | "ffmpeg";
+        key: "roles" | "provider" | "credential" | "ffmpeg";
         state: "ready" | "blocked" | "unknown";
-        reason: "readinessProviderRequired" | "readinessCredentialMissing" | "readinessProviderUnavailable" | "environmentProviderUnavailable" | "environmentCredentialUnknown" | "environmentRoleRequired" | "environmentRoleIncomplete" | "environmentRoleUnavailable" | "environmentPolicyUnavailable" | "environmentCatalogUnavailable" | "environmentCatalogExpired" | "environmentCatalogUntrusted" | "environmentClockSkew" | "environmentFFmpegUnavailable" | undefined;
+        reason: "environmentProviderUnavailable" | "environmentCredentialUnknown" | "environmentRoleRequired" | "environmentRoleIncomplete" | "environmentRoleUnavailable" | "environmentPolicyUnavailable" | "environmentCatalogUnavailable" | "environmentCatalogExpired" | "environmentCatalogUntrusted" | "environmentClockSkew" | "environmentFFmpegUnavailable" | "readinessProviderRequired" | "readinessCredentialMissing" | "readinessProviderUnavailable" | undefined;
         counts: {
             ready: number;
             total: number;

@@ -67,14 +67,14 @@
     {
       "id": "character-assets",
       "resourcePath": "baishang-entry/app/input/packages/dsh-character-settings/assets",
-      "treeSha256": "90847ec53505d84c4b801e8dde3a22f57bdb202b6787ce6c73fe346ef7f3f0cd",
-      "entries": 362,
-      "bytes": 32587375,
-      "archiveSha256": "24b960a7ee3877fa02e9cd4fc74cc95d21156088199b75e24ef49dabd8a4d879",
-      "archiveBytes": 27966320,
-      "url": "https://github.com/Andychenfromchina/huizuo/releases/download/runtime-b84-20261019/b84-character-assets.tar.gz",
+      "treeSha256": "59709b7513e3e2ecd5f30de52bb190d5f36e7d99e919f66d03480fd3109472b7",
+      "entries": 764,
+      "bytes": 62274475,
+      "archiveSha256": "aeeac28ec59ad943c10989bafdfd740270948b8bdad590816fe7255ad4c3183f",
+      "archiveBytes": 57315926,
+      "url": "https://github.com/Andychenfromchina/huizuo/releases/download/runtime-b84-20261019/r68-character600-20261025-r1.tar.gz",
       "publicationStatus": "PUBLISHED_PRIVATE_VERIFIED",
-      "assetId": 661112963
+      "assetId": 674401411
     },
     {
       "id": "pillow-runtime",
@@ -138,7 +138,7 @@
       "status": "PASS_INPUT_MAPPING_AND_LOCAL_ASSEMBLY",
       "evidence": {
         "characterAuthorization": "baishang-entry/app/input/packages/dsh-character-settings/assets/builtin/authorization.json",
-        "characterScope": "Existing 200 portraits, 80 audio and 80 paired images only; fixed B84 private runtime input",
+        "characterScope": "Current 600 portraits, 80 audio and 80 paired images; r68-character600-20261025-r1.tar.gz sha256:aeeac28ec59ad943c10989bafdfd740270948b8bdad590816fe7255ad4c3183f, verified private asset 674401411. Historical B84 authorization covers the original 200 only; the separate new400 evidence is retained privately, not independent legal clearance.",
         "pillowLicense": "app/input/packages/dsh-local-media-drawing/vendor/pillow-11.3.0.dist-info/licenses/LICENSE",
         "fontLicense": "app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/fonts/LICENSE-NotoSansCJK-OFL-1.1.txt",
         "testFixtures": "Exact repository test inputs excluded by assembler; no samples uploaded",

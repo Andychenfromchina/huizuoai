@@ -36,3 +36,75 @@ for (const mutate of [
   assert.throws(() => validate(invalid), /invalid terminal retry/);
 }
 });
+
+// F15: load the actual TSX caller in memory. Hook/event collaborators are inert;
+// an isTrusted fixture exercises the boundary, not a native device click.
+async function retryViewFixture() {
+  const { createRequire } = await import('node:module');
+  const dependency = createRequire(new URL('../../core/packages/client/ui-chat/package.json', import.meta.url));
+  const ts = dependency('typescript');
+  let cursor = 0, effects = [], revision = 0, tree;
+  const cells = [], calls = [];
+  const react = {
+    Fragment: 'fragment', memo: fn => fn,
+    useState(initial) { const i = cursor++; if (!(i in cells)) cells[i] = initial; return [cells[i], value => { cells[i] = value; }]; },
+    useRef(initial) { const i = cursor++; return cells[i] ??= { current: initial }; },
+    useEffect(fn, deps) { const i = cursor++, previous = cells[i]; if (!previous || deps.some((x, j) => x !== previous.deps[j])) effects.push(() => { previous?.cleanup?.(); cells[i] = { deps, cleanup: fn() }; }); },
+    useSyncExternalStore(_subscribe, snapshot) { cursor++; return snapshot(); },
+    useMemo: fn => fn(),
+  };
+  const jsx = (type, props) => ({ type, props: props ?? {} });
+  const source = readFileSync(new URL('../../core/packages/client/ui-chat/src/client/chat/MessageItem.tsx', import.meta.url), 'utf8');
+  const output = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
+  const exports = {};
+  new Function('require', 'exports', output)(id => {
+    if (id === 'react') return react;
+    if (id === 'react/jsx-runtime') return { jsx, jsxs: jsx };
+    if (id.endsWith('.css')) return {};
+    if (['./CompactionItem.tsx', './ContextInjectionRow.tsx', './MessageIconActions.tsx', './membership-failure.ts', '@deepseek-ai/dsh-client-ui-primitives'].includes(id)) return {};
+    throw Error('Unexpected TSX dependency: ' + id);
+  }, exports);
+  let resolveRetry;
+  const retryFailedTurn = async request => {
+    calls.push(request);
+    if (request.action === 'inspect') return { available: true, consumed: false, offerId: 'offer-original', requestId: 'request-original', userMessageId: 'user-original' };
+    return new Promise(resolve => { resolveRetry = resolve; });
+  };
+  const props = { node: { data: { code: 'TRANSPORT', seq: 8 } }, t: x => x, retryFailedTurn,
+    retryEvents: { subscribe: () => () => {}, getSnapshot: () => revision } };
+  const render = () => { cursor = 0; tree = exports.TurnErrorNodeView(props); for (const effect of effects.splice(0)) effect(); return tree; };
+  const flush = async () => { await new Promise(resolve => setImmediate(resolve)); render(); };
+  const button = () => {
+    const visit = node => node?.type === 'button' ? node : (Array.isArray(node?.props?.children) ? node.props.children : [node?.props?.children]).filter(Boolean).map(x => typeof x === 'object' ? visit(x) : null).find(Boolean);
+    return visit(tree);
+  };
+  render(); await flush();
+  return { calls, button, flush, render, changeIdentity() { revision++; render(); },
+    finish() { resolveRetry?.({ available: false, consumed: true }); },
+    dispose() { for (const cell of cells) cell?.cleanup?.(); } };
+}
+
+test('F15 actual retry caller refuses synthetic and missing events', async t => {
+  for (const [name, event] of [['missing', undefined], ['synthetic', { isTrusted: false }]]) await t.test(name, async () => {
+    const view = await retryViewFixture();
+    try { view.button().props.onClick(event); assert.equal(view.calls.filter(x => x.action === 'retry').length, 0); }
+    finally { view.finish(); view.dispose(); }
+  });
+});
+
+test('F15 actual retry caller sends one trusted original request and rejects stale lifetime', async t => {
+  await t.test('trusted and concurrent duplicate', async () => {
+    const view = await retryViewFixture();
+    try {
+      const click = view.button().props.onClick;
+      click({ isTrusted: true }); click({ isTrusted: true });
+      assert.deepEqual(view.calls.filter(x => x.action === 'retry'), [{ action: 'retry', failedEndSeq: 8, offerId: 'offer-original', requestId: 'request-original', userMessageId: 'user-original' }]);
+      view.finish(); await view.flush();
+    } finally { view.dispose(); }
+  });
+  await t.test('identity revision invalidates retained caller', async () => {
+    const view = await retryViewFixture();
+    try { const click = view.button().props.onClick; view.changeIdentity(); click({ isTrusted: true }); assert.equal(view.calls.filter(x => x.action === 'retry').length, 0); }
+    finally { view.finish(); view.dispose(); }
+  });
+});

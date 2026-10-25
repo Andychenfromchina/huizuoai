@@ -31,6 +31,15 @@ type QuestionItem = AskUserQuestionItem
 /** One option the asker offered on a question. */
 type QuestionOption = NonNullable<QuestionItem['options']>[number]
 
+/** The original Host recovery question has exactly two explicit choices. */
+export function membershipRecoveryOf(questions: readonly QuestionItem[]): QuestionItem | undefined {
+  const question = questions.length === 1 ? questions[0] : undefined
+  return question !== undefined && /^membership-recover-[a-zA-Z0-9:_-]{1,128}$/u.test(question.id)
+    && question.multiSelect !== true && question.intent === undefined && question.options?.length === 2
+    && question.options[0]?.label === '停止并保留结果' && question.options[1]?.label === '继续原请求'
+    ? question : undefined
+}
+
 /* jscpd:ignore-start -- Question and Approval intentionally own independent pending-settlement lifecycles. */
 function settlePendingComposer(settle: () => void, failureMessage: string): Promise<void> {
   try {
@@ -137,6 +146,7 @@ export class PendingQuestion {
     readonly sessionId: SessionId,
     questions: readonly AskUserQuestionItem[],
     signal?: AbortSignal,
+    private readonly isCurrent?: () => boolean,
   ) {
     nextQuestionKey += 1
     this.key = `question:${String(nextQuestionKey)}`
@@ -165,6 +175,20 @@ export class PendingQuestion {
    */
   answer(answer: QuestionAnswer): Promise<void> {
     return settlePendingComposer(() => {
+      const recovery = membershipRecoveryOf(this.questions)
+      if (recovery !== undefined) {
+        try {
+          if (this.isCurrent?.() !== true) throw questionError('membership recovery question expired', 'ASK_ABORTED')
+        } catch (error) {
+          this.abort(error)
+          throw error
+        }
+        if (answer.answers.length !== 1 || answer.answers[0]?.id !== recovery.id
+          || answer.answers[0].custom !== undefined || answer.answers[0].selected.length !== 1
+          || !recovery.options?.some(option => option.label === answer.answers[0]?.selected[0])) {
+          throw questionError('invalid membership recovery selection', 'ASK_CANCELLED')
+        }
+      }
       this.finish(() => { this.#resolve(answer) })
     }, 'pending question settlement failed')
   }
@@ -172,6 +196,10 @@ export class PendingQuestion {
   /** Delegate an unanswered request to the next waterfall listener. */
   delegate(): void {
     if (this.#settled) return
+    if (this.questions.some(question => question.id.startsWith('membership-recover-'))) {
+      this.abort(questionError('membership recovery presentation closed', 'ASK_ABORTED'))
+      return
+    }
     this.finish(() => { this.#reject(this.#delegated) })
   }
 
