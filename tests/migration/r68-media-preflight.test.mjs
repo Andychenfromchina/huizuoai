@@ -129,9 +129,10 @@ registerHooks({
 });
 const {VideoSettingsEngine}=await import(new URL('core/packages/settings/video-settings/src/engine.ts',repoUrl));
 const storeModule=await import(new URL('core/packages/settings/video-settings/src/store.ts',repoUrl));
+const styleModule=await import(new URL('core/packages/settings/video-settings/src/style.ts',repoUrl));
 const epoch='r68-owner-epoch';
 async function setupEngine(t,extra={}){
- const directory=mkdtempSync(resolve(tmpdir(),'r68-t4-engine-'));
+ const directory=realpathSync(mkdtempSync(resolve(tmpdir(),'r68-t4-engine-')));
  const accountOwner={platformOrigin:'https://r68.invalid',memberId:'r68-member'};
  let current=true;
  const captured={accountOwner,generation:'r68',ownerEpoch:epoch,
@@ -141,6 +142,28 @@ async function setupEngine(t,extra={}){
  t.after(async()=>{await engine.close();rmSync(directory,{recursive:true,force:true});});
  return {engine,revoke:()=>{current=false;}};
 }
+test('a real render font rejection does not turn absent work rows into replay authority',async t=>{
+ const task={sessionId:'session',taskId:'font-preflight-task'};
+ const effects=[];
+ const unexpected=name=>async()=>{effects.push(name);throw Error('unexpected '+name);};
+ const {engine}=await setupEngine(t,{
+  session:id=>id==='session'?{id,cwd:root,accountOwner:{platformOrigin:'https://r68.invalid',memberId:'r68-member'},currentTask:task}:undefined,
+  capabilities:async()=>({fonts:[],samples:[]}),
+  taskHistory:async()=>({exists:false}),
+  lookupExecution:async()=>undefined,
+  asrPreparation:async()=>undefined,
+  reserveExecution:unexpected('reserve'),ingestExecution:unexpected('ingestExecution'),
+  prepareIngest:unexpected('prepareIngest'),render:unexpected('render'),
+ });
+ const request={action:'render',ownerEpoch:epoch,task,operationId:'font-preflight-operation',
+  targets:[{kind:'subtitle'}],source:{path:resolve(root,'font-preflight-unopened.mp4'),sha256:'a'.repeat(64)},content:{}};
+ const response=await engine.call(request);
+ assert.equal(response.ok,false,JSON.stringify(response));
+ assert.equal(response.error.code,'FONT_UNAVAILABLE',JSON.stringify(response));
+ assert.equal(response.error.execution.state,'UNKNOWN');
+ assert.deepEqual(effects,[]);
+ assert.equal(response.error.operationId,request.operationId);
+});
 test('task setup reads cheaply and only an explicit readiness refresh calls the Host',async t=>{
  let calls=0;
  const proof={schemaVersion:1,state:'UNAVAILABLE',platform:{},dependencies:{},directories:[],disk:{}};
@@ -380,3 +403,142 @@ test('setup options service invalidation fails the whole read without triggering
  assert.equal(Object.hasOwn(response,'taskSetupOptions'),false);
 });
 
+
+
+// A completed generated V1 is source provenance, not an editing snapshot.
+// Exercise the original Engine with its real persisted task creation baseline.
+test('generated source uses the same task creation styles without inventing historical edit styles',async t=>{
+ const task={sessionId:'session',taskId:'generation-original'}, source={kind:'video',path:resolve(root,'generated.mp4'),sha256:'a'.repeat(64)};
+ let history={exists:true,generatedSource:{version:1,sha256:source.sha256}};
+ const {engine}=await setupEngine(t,{taskHistory:async()=>structuredClone(history)});
+ const id=engine.identity();
+ await engine.store.update(id.ownerKey,id.check,state=>{
+  state.tasks[JSON.stringify([task.sessionId,task.taskId])]={task,overrides:{},versions:[],
+   createdDefaults:{styles:structuredClone(state.styles),revision:state.defaultsRevision}};
+ });
+ const state=await engine.store.read(id.ownerKey,id.check), saved=state.tasks[JSON.stringify([task.sessionId,task.taskId])], before=structuredClone(saved);
+ const get=(version=1,input=source)=>engine.taskStyles(saved,id,{sessionId:'session'},version,[{kind:'subtitle'}],undefined,input);
+ const value=await get();
+ assert.equal(value.source,'creation');assert.deepEqual(value.styles,saved.createdDefaults.styles);
+ assert.equal(value.revision,saved.createdDefaults.revision);assert.deepEqual(saved,before);
+ for(const mode of ['version','source','missing-baseline','existing-edit','no-generation']){
+  const original=structuredClone(saved);const prior=structuredClone(history);
+  if(mode==='missing-baseline')delete saved.createdDefaults;
+  if(mode==='existing-edit')saved.versions.push({version:2});
+  if(mode==='no-generation')history={exists:true};
+  await assert.rejects(get(mode==='version'?2:1,mode==='source'?{...source,sha256:'b'.repeat(64)}:source),
+   error=>error.code==='TASK_BASELINE_MIGRATION_REQUIRED');
+  for(const key of Object.keys(saved))delete saved[key];Object.assign(saved,original);history=prior;
+ }
+ assert.deepEqual(await engine.store.read(id.ownerKey,id.check),state);
+});
+
+
+test('pre-media failure is a persisted one-successor CAS, never an absent-row or error-code permission',async t=>{
+ const task={sessionId:'session',taskId:'persisted-pre-media'},effects=[];
+ const {engine}=await setupEngine(t,{
+  session:id=>id==='session'?{id,cwd:root,accountOwner:{platformOrigin:'https://r68.invalid',memberId:'r68-member'},currentTask:task}:undefined,
+  capabilities:async()=>({fonts:[],samples:[]}),taskHistory:async()=>({exists:false}),lookupExecution:async()=>undefined,
+  asrPreparation:async()=>undefined,reserveExecution:async()=>{effects.push('reserve');},ingestExecution:async()=>{effects.push('ingest');},
+ });
+ const request={action:'render',ownerEpoch:epoch,task,operationId:'persisted-original',targets:[{kind:'subtitle'}],
+  source:{path:resolve(root,'unopened-original.mp4'),sha256:'a'.repeat(64)},content:{}};
+ const first=await engine.call(request);assert.equal(first.error.code,'FONT_UNAVAILABLE');
+ assert.equal(first.error.execution.state,'UNKNOWN');
+ assert.equal(first.error.preMediaRejection?.revision,2);
+ const id=engine.identity(),key=JSON.stringify(['session',task.taskId]);
+ const state=await engine.store.read(id.ownerKey,id.check),original=structuredClone(state.tasks[key].renderOperations[request.operationId]);
+ assert.equal(original.attempts[0].phase,'REJECTED_BEFORE_MEDIA');
+ assert.equal((await engine.call(request)).error.code,'RENDER_OPERATION_QUERY_REQUIRED');
+ const next={...request,content:{title:'Explicit corrected input'}};
+ const {ownerEpoch:_,...input}=next;
+ const digest=styleModule.styleSha256(input);
+ const continuation={expectedRevision:2,originalInputDigest:first.error.preMediaRejection.inputDigest,
+  inputRevision:state.defaultsRevision,successorInputDigest:digest};
+ for(const bad of [{...continuation,expectedRevision:1},{...continuation,originalInputDigest:'f'.repeat(64)},
+  {...continuation,successorInputDigest:'f'.repeat(64)},{...continuation,inputRevision:'f'.repeat(64)},
+  {...continuation,extra:true}]){
+  const result=await engine.call({...next,continuation:bad});assert.equal(result.ok,false);
+  assert.deepEqual((await engine.store.read(id.ownerKey,id.check)).tasks[key].renderOperations[request.operationId],original);
+ }
+ const successor=await engine.call({...next,continuation});assert.equal(successor.error.code,'FONT_UNAVAILABLE');
+ const after=(await engine.store.read(id.ownerKey,id.check)).tasks[key].renderOperations[request.operationId];
+ assert.deepEqual(after.attempts[0],original.attempts[0]);assert.equal(after.attempts.length,2);
+ assert.equal((await engine.call({...next,continuation})).ok,false);
+ assert.equal((await engine.call({...next,operationId:'legacy-no-record',continuation})).ok,false);
+ assert.deepEqual(effects,[]);
+});
+
+
+test('render admission excludes a second Engine and survives a lost claim acknowledgement',async t=>{
+ for(const lost of [false,true])await t.test(lost?'lost durable acknowledgement':'two instances',async t=>{
+  const task={sessionId:'session',taskId:'shared-task'};
+  const fixture=await setupEngine(t,{taskHistory:async()=>({exists:false}),session:id=>id==='session'?{id,cwd:root,accountOwner:{platformOrigin:'https://r68.invalid',memberId:'r68-member'},currentTask:task}:undefined}),first=fixture.engine;
+  const second=new VideoSettingsEngine({...first.bindings,root:first.store.root});t.after(()=>second.close());
+  const id=first.identity(),id2=second.identity(),request={action:'render',ownerEpoch:epoch,task,operationId:'shared-operation',
+   targets:[{kind:'subtitle'}],source:{path:resolve(root,'shared-source.mp4'),sha256:'a'.repeat(64)},content:{}};
+  const admission={};
+  if(lost){
+   const update=first.store.update.bind(first.store);
+   first.store.update=async(...args)=>{await update(...args);throw Error('lost acknowledgement');};
+   await assert.rejects(first.claimRender(request,id,undefined,admission),/lost acknowledgement/);
+   assert.equal(admission.phase,undefined);
+  }else await first.claimRender(request,id,undefined,admission);
+  await assert.rejects(second.claimRender(request,id2,undefined,{}),{code:'RENDER_OPERATION_QUERY_REQUIRED'});
+  const saved=await second.store.read(id2.ownerKey,id2.check);
+  assert.equal(saved.tasks[JSON.stringify(['session',task.taskId])].renderOperations[request.operationId].attempts[0].phase,'CLAIMED');
+  const continuation={expectedRevision:2,originalInputDigest:'a'.repeat(64),inputRevision:saved.defaultsRevision,successorInputDigest:'b'.repeat(64)};
+  await assert.rejects(second.claimRender({...request,continuation},id2,undefined,{}),{code:'RENDER_CONTINUATION_CONFLICT'});
+ });
+});
+test('failure while promoting to media effects cannot return a pre-media proof or reopen the claim',async t=>{
+ const {engine}=await setupEngine(t,{taskHistory:async()=>({exists:false}),session:id=>id==='session'?{id,cwd:root,accountOwner:{platformOrigin:'https://r68.invalid',memberId:'r68-member'},currentTask:{sessionId:'session',taskId:'phase-task'}}:undefined});const id=engine.identity();
+ const request={action:'render',ownerEpoch:epoch,task:{sessionId:'session',taskId:'phase-task'},operationId:'phase-operation',
+  targets:[{kind:'subtitle'}],source:{path:resolve(root,'phase.mp4'),sha256:'a'.repeat(64)},content:{}};
+ const admission={};await engine.claimRender(request,id,undefined,admission);
+ const update=engine.store.update.bind(engine.store);
+ engine.store.update=async(...args)=>{await update(...args);throw Error('lost acknowledgement');};
+ await assert.rejects(engine.settleRenderAdmission(request,id,admission,'EFFECTS_POSSIBLE'),/lost acknowledgement/);
+ assert.equal(admission.phase,'UNCONFIRMED');
+ engine.store.update=update;
+ await assert.rejects(engine.settleRenderAdmission(request,id,admission,'REJECTED_BEFORE_MEDIA'),{code:'RENDER_CONTINUATION_CONFLICT'});
+ const state=await engine.store.read(id.ownerKey,id.check);
+ assert.equal(state.tasks[JSON.stringify(['session','phase-task'])].renderOperations['phase-operation'].attempts[0].phase,'EFFECTS_POSSIBLE');
+});
+
+
+test('authored cover analysis refuses timing changes before adopting a selection plan',async t=>{
+ const {engine}=await setupEngine(t);
+ const task={sessionId:'session',taskId:'authored'},hash='a'.repeat(64);
+ const request={action:'render',task,operationId:'authored-cover',selectionGoal:'read actual source',clip:{startSeconds:0,endSeconds:10},
+  selectionPlan:{attemptId:'attempt',transcriptSha256:hash,ranges:[{startSeconds:0,endSeconds:10}],reason:'preserve the original'}};
+ const {selectionPlan,...original}=request;
+ let commits=0;engine.asrRecord=async()=>{commits++;throw Error('must not adopt');};
+ engine.selectionEvidence=async()=>({context:{transcriptSha256:hash,fps:30,speed:2},words:[],result:{}});
+ const record={currentAttemptId:'attempt',selection:{request:original,selected:{
+  content:{subtitleCues:[{text:'original authored words',start:0,end:4}]},
+  editing:{speed:2,targetDuration:{mode:'source'}},ingest:{clock:{durationSeconds:10,frameCount:300,frameRate:{numerator:30,denominator:1}}}}}};
+ await assert.rejects(engine.completeSelection(request,record,{check(){}},undefined,new AbortController().signal),
+  {code:'AUTHORED_SELECTION_MUST_PRESERVE_SOURCE'});
+ assert.equal(commits,0);assert.equal(record.selection.selected.editing.speed,2);
+ assert.equal(record.selection.selected.content.subtitleCues[0].end,4);
+});
+
+
+test('normal render admission checks the original writer before minting any new pre-media proof',async t=>{
+ const task={sessionId:'session',taskId:'occupied-writer'},seen=[];
+ const {engine}=await setupEngine(t,{
+  session:id=>id==='session'?{id,cwd:root,accountOwner:{platformOrigin:'https://r68.invalid',memberId:'r68-member'},currentTask:task}:undefined,
+  capabilities:async()=>({fonts:[],samples:[]}),taskHistory:async()=>({exists:false}),lookupExecution:async()=>undefined,
+  asrPreparation:async()=>undefined,
+  reserveExecution:async()=>{throw Error('unexpected reserve');},ingestExecution:async()=>{throw Error('unexpected ingest');},
+  checkRenderAdmission:async(request,options)=>{await options.assertCurrent();seen.push(structuredClone(request));throw Object.assign(Error('EDIT_WRITER_UNKNOWN'),{code:'EDIT_WRITER_UNKNOWN'});},
+ });
+ const request={action:'render',ownerEpoch:epoch,task,operationId:'old-writer-operation',targets:[{kind:'subtitle'}],
+  source:{path:resolve(root,'unopened-old-source.mp4'),sha256:'a'.repeat(64)},content:{}};
+ const result=await engine.call(request);
+ assert.equal(result.error.code,'EDIT_WRITER_UNKNOWN');assert.equal(result.error.preMediaRejection,undefined);
+ assert.equal(seen.length,1);assert.deepEqual(seen[0],request);
+ const id=engine.identity(),state=await engine.store.read(id.ownerKey,id.check);
+ assert.equal(state.tasks[JSON.stringify(['session',task.taskId])]?.renderOperations,undefined);
+});

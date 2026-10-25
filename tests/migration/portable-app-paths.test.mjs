@@ -214,8 +214,17 @@ test('both cover metadata chains bind the changed renderer and installed style',
   });
   assert.equal(fontRows[0].bytes, readFileSync(resolve(root, fontPath)).length);
   assert.equal(fontRows[0].sha256, sha(resolve(root, fontPath)));
+  // This successor changes only ingest-python; preserve the exact previous row
+  // when checking the immutable 130/128-row history below.
+  const ingest = current.find(row => row.role === 'ingest-python');
+  assert.equal(ingest.runtimeRelativePath, 'app/input/packages/dsh-local-media-drawing/render_ingest.py');
+  assert.equal(ingest.bytes, readFileSync(resolve(root, ingest.runtimeRelativePath)).length);
+  assert.equal(ingest.sha256, sha(resolve(root, ingest.runtimeRelativePath)));
+  const previousIngest = { ...ingest, bytes: 69311,
+    sha256: '4d1d077f3ab18bd80eac7404a3800dae16b4bd3b8d5b6c855ab967669b3696c0' };
+  const previous = current.map(row => row.role === 'ingest-python' ? previousIngest : row);
   // Restore only the two approved role identities to prove the original 130-row history.
-  const unchangedRoles = current.filter(row => !changed.has(row.role)).map(row =>
+  const unchangedRoles = previous.filter(row => !changed.has(row.role)).map(row =>
     row.role === 'font-resources-python' ? {
       ...row, bytes: 11675,
       sha256: '21659d50483363793b664627c977ae5a36df24589a109c2b23b84a99153e63a1',
@@ -226,7 +235,7 @@ test('both cover metadata chains bind the changed renderer and installed style',
   assert.equal(unchangedRoles.length, 130);
   assert.equal(jsonSha(unchangedRoles), 'a55525c6cc2f6f932ea750ac327080aad4da1b1a7a5def01ee8e555ab832c9c0', 'all unrelated ROLES entries remain the immutable b84 baseline');
   const bundledChanged = new Set([...changed, 'font-resources-python', 'subtitle-python']);
-  const fixed128 = current.filter(row => !bundledChanged.has(row.role));
+  const fixed128 = previous.filter(row => !bundledChanged.has(row.role));
   assert.equal(fixed128.length, 128);
   assert.equal(jsonSha(fixed128), '4804e70de0e5e7f5af5fe9aba97ed0603e5814dedd7a84246ffec91a8a7ca898');
   const subtitle = current.find(row => row.role === 'subtitle-python');

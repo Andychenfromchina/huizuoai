@@ -4,7 +4,7 @@ import { TASK_DEFAULTS_SCHEMA } from './types.ts'
 import type { TaskDefaults, TaskDefaultsInput } from './types.ts'
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, type BigIntStats } from 'node:fs'
 import { lstat, mkdir, open } from 'node:fs/promises'
-import { isAbsolute, join, resolve } from 'node:path'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { withFileLock, writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { recordPerformance } from './performance.ts'
 import { canonicalJson, createDefaultStyles, styleSha256, validateStyle, validateStyles, targetFromKey } from './style.ts'
@@ -26,7 +26,13 @@ export interface TaskVersion {
   status: 'FROZEN' | 'RENDERED' | 'FAILED'
   receipt?: RenderReceipt
 }
+export interface RenderAttempt {
+  inputDigest: string; inputRevision: string; sourceDigest: string
+  phase: 'CLAIMED' | 'REJECTED_BEFORE_MEDIA' | 'EFFECTS_POSSIBLE'
+}
 export interface TaskState {
+  renderOperations?: Record<string, {revision: number; attempts: RenderAttempt[]}>
+
   task: TaskRef; overrides: Record<string, Style>; versions: TaskVersion[]; createdDefaults?: { revision: string; styles: Styles; unselectedFontTargets?: string[] }
   /** Prospective defaults adopted for a verified unexecuted or completed local legacy task; never historical creation settings. */
   adoptedDefaults?: { revision: string; styles: Styles; adoptedAt: number }
@@ -261,6 +267,22 @@ function validateState(value: unknown): VideoSettingsState {
       if (task.issued !== undefined && (!record(task.issued) || Object.keys(task.issued).sort().join(',') !== 'callId,cwd'
         || !text(task.issued.callId) || !text(task.issued.cwd) || !isAbsolute(task.issued.cwd)
         || resolve(task.issued.cwd) !== task.issued.cwd)) fail('STORAGE_INVALID')
+      if (task.renderOperations !== undefined) {
+        if (!map(task.renderOperations)) fail('STORAGE_INVALID')
+        for (const [operationId, operation] of Object.entries(task.renderOperations)) {
+          if (!text(operationId) || !record(operation) || Object.keys(operation).sort().join(',') !== 'attempts,revision'
+            || !Number.isSafeInteger(operation.revision) || Number(operation.revision) < 1 || Number(operation.revision) > 4
+            || !Array.isArray(operation.attempts) || operation.attempts.length < 1 || operation.attempts.length > 2) fail('STORAGE_INVALID')
+          for (const attempt of operation.attempts) {
+            if (!record(attempt) || Object.keys(attempt).sort().join(',') !== 'inputDigest,inputRevision,phase,sourceDigest'
+              || !revision(attempt.inputDigest) || !revision(attempt.inputRevision) || !revision(attempt.sourceDigest)
+              || !['CLAIMED','REJECTED_BEFORE_MEDIA','EFFECTS_POSSIBLE'].includes(String(attempt.phase))) fail('STORAGE_INVALID')
+          }
+          const last = operation.attempts.at(-1)!
+          if (operation.attempts.length === 2 && operation.attempts[0].phase !== 'REJECTED_BEFORE_MEDIA'
+            || operation.revision !== (operation.attempts.length - 1) * 2 + (last.phase === 'CLAIMED' ? 1 : 2)) fail('STORAGE_INVALID')
+        }
+      }
       if (task.createdDefaults !== undefined) {
         if (!record(task.createdDefaults) || Object.keys(task.createdDefaults).filter(key => key !== 'unselectedFontTargets').sort().join(',') !== 'revision,styles'
           || !revision(task.createdDefaults.revision) || styleSha256(validateStyles(task.createdDefaults.styles)) !== task.createdDefaults.revision
@@ -557,7 +579,21 @@ export class VideoSettingsStore {
   private async commit(path: string, bytes: Buffer, assertCurrent: AssertCurrent): Promise<void> {
     await this.readBytes(path) // Refuse a changed, linked, or non-regular target before commit.
     assertCurrent()
-    try { await writeFileAtomic(path, bytes.toString('utf8'), { mode: 0o600, dirMode: 0o700, assertCurrent }) }
+    try {
+      await writeFileAtomic(path, bytes.toString('utf8'), { mode: 0o600, dirMode: 0o700, assertCurrent })
+      // The state lock remains held until both the new inode and its directory
+      // entry are durable. A lost acknowledgement never releases an operation.
+      const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW)
+      try {
+        const stat = await file.stat(), current = await lstat(path)
+        if (!stat.isFile() || stat.nlink !== 1 || stat.ino !== current.ino || stat.dev !== current.dev
+          || !(await file.readFile()).equals(bytes)) fail('WRITE_FAILED')
+        await file.sync()
+      } finally { await file.close() }
+      const directory = await open(dirname(path), constants.O_RDONLY | constants.O_NOFOLLOW)
+      try { await directory.sync() } finally { await directory.close() }
+      assertCurrent()
+    }
     catch { assertCurrent(); fail('WRITE_FAILED') }
   }
   async read(ownerKey: string, assertCurrent: AssertCurrent): Promise<VideoSettingsState> {

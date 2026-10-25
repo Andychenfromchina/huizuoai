@@ -741,6 +741,60 @@ export function apply(ctx, config) {
     }finally{closeSync(fd);}
   }
 
+
+  async function inspectRenderWriter(request, options) {
+    const captured=captureOwner(), owned=subject(request.task.sessionId,captured);
+    const check=async()=>{captured.assertCurrent();options.captured.assertCurrent();owned.check();
+      options.signal.throwIfAborted();controller.signal.throwIfAborted();await options.assertCurrent();
+      if(closed||request.ownerEpoch!==captured.ownerEpoch||!ownerMatches(options.captured.accountOwner,captured.accountOwner)
+        ||options.caller&&options.caller.sessionId!==request.task.sessionId)fail('TASK_NOT_OWNED');};
+    await check();
+    const ownerKey=digest(captured.accountOwner),recordRoot=join(config.root,'members',ownerKey,'writer-records');
+    const recordId=digest({ownerKey,operationId:request.operationId,kind:'ingest'}),recordPath=join(recordRoot,recordId);
+    let info;try{info=await lstat(recordPath);}catch(error){if(error.code!=='ENOENT')throw error;}
+    await check();
+    if(!request.writerContinuation){
+      if(info)fail('EDIT_WRITER_UNKNOWN');
+      if(!request.continuation){
+        let journal;try{journal=readOriginalJournal(sessionHandle(request.task.sessionId));}catch(error){if(error.code!=='ENOENT')throw error;}
+        const attempts=Object.values(journal?.pipelines??{}).flatMap(p=>p.steps??[]).filter(s=>s.stage==='render'&&s.operationId===request.operationId);
+        if(attempts.length>1||attempts.some(s=>s.end||s.state!=='STARTED'||!s.renderInput
+          ||digest(s.renderInput.request)!==digest(request)))fail('ORIGINAL_WRITER_HISTORY_INCOMPLETE');
+      }
+      return;
+    }
+    const selector=request.writerContinuation;
+    if(!info||!info.isDirectory()||info.isSymbolicLink()||!writerControl
+      ||Object.keys(selector).sort().join(',')!=='preparedSha256,recordId'||!hash(selector.recordId)||!hash(selector.preparedSha256)
+      ||selector.recordId!==recordId||request.continuation||request.sourcePlan||request.selectionPlan)fail('EDIT_WRITER_UNKNOWN');
+    const selected=await writerControl.inspectContinuation({recordRoot,ownerKey,operationId:request.operationId,check});await check();
+    if(selected.previous.recordId!==selector.recordId||selected.previous.files.prepared.sha256!==selector.preparedSha256
+      ||digest(selected.worker.originalSource)!==digest({kind:'video',path:request.source?.path,sha256:request.source?.sha256})
+      ||digest(selected.worker.sourceTracks??null)!==digest(request.sourceTracks??null))fail('EDIT_WRITER_UNKNOWN');
+    const agent=ctx.agents.get(request.task.sessionId);
+    if(!agent||agent.session!==owned.session)fail('TASK_NOT_OWNED');
+    const human=readArkTaskSource({agent},createArkSessionAuthority(ctx,owned.session.header.cwd));
+    const handle=sessionHandle(request.task.sessionId),journal=readOriginalJournal(handle);
+    const original=selectOriginalRun(journal,{header:owned.session.header,human,ownerKey,sessionHandle:handle});
+    const pipeline=original&&journal.pipelines?.[original.pipelineId];
+    const matches=Object.values(journal.pipelines??{}).filter(p=>p.steps?.some(step=>step.stage==='render'&&step.operationId===request.operationId));
+    const attempts=pipeline?.steps?.filter(step=>step.stage==='render'&&step.operationId===request.operationId)??[];
+    if(!original||original.name!=='produce_video'||matches.length!==1||matches[0]!==pipeline||attempts.length!==1
+      ||digest(pipeline.data.task)!==digest(request.task)||pipeline.data.stop||['STOPPED','SUPERSEDED','DONE'].includes(pipeline.status)
+      ||pipeline.data.version||pipeline.data.manifestPath||pipeline.data.multiSource||pipeline.data.sourcePlan
+      ||pipeline.data.source!==request.source.path||digest(pipeline.data.sourceTracks??null)!==digest(request.sourceTracks??null)
+      ||attempts[0].state!=='STARTED'||!attempts[0].end||attempts[0].code!=='EDIT_INGEST_WORKER_FAILED')fail('ORIGINAL_WRITER_HISTORY_INCOMPLETE');
+    // The old journal has no complete render body. It is never backfilled or
+    // hashed as one; only its existing source/settings/operation selection is used.
+    const trim=pipeline.data.args?.trim;
+    if(trim&&(!Number.isFinite(trim.start_ms)||!Number.isFinite(trim.duration_ms)||trim.start_ms<0||trim.duration_ms<=0))fail('ORIGINAL_WRITER_HISTORY_INCOMPLETE');
+    const expectedClip=trim?{startSeconds:trim.start_ms/1000,endSeconds:(trim.start_ms+trim.duration_ms)/1000}:null;
+    if(digest(request.clip??null)!==digest(expectedClip))fail('ORIGINAL_WRITER_HISTORY_INCOMPLETE');
+    await check();
+    if(ctx.agents.get(request.task.sessionId)!==agent||digest(readOriginalJournal(handle))!==digest(journal))fail('ORIGINAL_JOURNAL_CHANGED');
+    return selected;
+  }
+
   function resumeOriginalRuns(options) {
     if(resumeFlight)return resumeFlight;
     const operation=async()=>{
@@ -1636,7 +1690,7 @@ export function apply(ctx, config) {
       fail('INVALID_ACTION');
     },
     // Private pipeline preparation: the original ledger and frozen job choose postprocessing.
-    async prepareGenerationPostprocess(durableJobId, { sessionId, signal }) {
+    async prepareGenerationPostprocess(durableJobId, { sessionId, signal, humanSource }) {
       const captured=captureGenerationOwner(), works=ctx.get('videoWorks'), resume=ctx.get('arkGenerationResume');
       const check=()=>{captured.assertCurrent();signal?.throwIfAborted();controller.signal.throwIfAborted();};
       check();
@@ -1656,7 +1710,21 @@ export function apply(ctx, config) {
       if(frozen.sha256!==b.jobSha256||digest(frozen.value)!==record.jobDigest)fail('SOURCE_CHANGED');
       const job=frozen.value, video=delivery.receipt.value.video;
       if(job.schema_version!=='ark-human-video-job.v7')return {status:'NOT_REQUESTED',reason:'LEGACY_REQUEST',sourceVideo:resolve(outputPolicy.workspace,video.path)};
-      const presentation=resolvePresentation(job.presentation),dialogue=job.locked_dialogue
+      const followup=humanSource||bound.postprocessRecovery?.humanSource?structuredClone(humanSource??bound.postprocessRecovery.humanSource):undefined;
+      if(humanSource&&bound.postprocessRecovery&&digest(followup)!==digest(bound.postprocessRecovery.humanSource??null))
+        fail('GENERATION_POSTPROCESS_RECOVERY_CONSUMED');
+      if(followup){
+        if(Object.keys(followup).sort().join(',')!=='contentSha256,cwd,humanMessageId,sessionId'
+          ||followup.sessionId!==sessionId||followup.cwd!==bound.preparationBinding?.cwd)fail('DISPLAY_HUMAN_SOURCE_CHANGED');
+        const human=await bindings.readDisplayHumanSource(followup,captured,{signal,async assertCurrent(){
+          check();await delivery.assertCurrent();await bound.authority.assertCurrent();check();
+        }});check();
+        // Only the explicit later instruction can expand this original recovery.
+        // Quoted, negative, conditional and model text never supplies this scope.
+        if(!/^(?:请\s*)?(?:制作|添加|加上|需要)\s*字幕\s*(?:和|及|与|、)\s*抖音\s*(?:横竖|横版和竖版)\s*封面[。！!]?$/u.test(human.rawText?.normalize('NFKC').trim()??''))
+          fail('GENERATION_POSTPROCESS_HUMAN_SCOPE_UNVERIFIED');
+      }
+      const presentation=resolvePresentation(followup?{...job.presentation,localSubtitles:true,localCover:true}:job.presentation),dialogue=job.locked_dialogue
         ?readPreparationFile(dirname(frozen.sourcePath),job.locked_dialogue.path,{json:true}):null;
       if(dialogue&&dialogue.sha256!==job.locked_dialogue.sha256)fail('SOURCE_CHANGED');
       const lines=(dialogue?.value?.lines??[]).filter(line=>typeof line.expected_text==='string'&&line.expected_text.trim());
@@ -1673,17 +1741,25 @@ export function apply(ctx, config) {
         :'DISABLED';
       const ratio=job.settings.ratio;
       const targets=[...(subtitle==='REQUESTED'?[{kind:'subtitle',...(['16:9','9:16','1:1','4:3','3:4','21:9'].includes(ratio)?{ratio}:{})}]:[]),
-        ...(presentation.localCover?[{kind:'cover',platform:'douyin',orientation:'vertical'}]:[])];
+        ...(presentation.localCover?(followup?['horizontal','vertical']:['vertical']).map(orientation=>({kind:'cover',platform:'douyin',orientation})):[])];
       const cover=job.cover??{},title=cover.title??job.topic;
+      const needsCoverAnalysis=presentation.localCover&&(cover.subtitle===undefined||cover.frameSeconds===undefined);
+      if(needsCoverAnalysis)targets.unshift({kind:'editing'});
       if(presentation.localCover&&(typeof title!=='string'||!title.trim()))fail('COVER_TITLE_REQUIRED');
       const source={path:resolve(outputPolicy.workspace,video.path),sha256:video.sha256,...(cover.frameSeconds===undefined?{}:{frameSeconds:cover.frameSeconds})};
       await delivery.assertFiles([{path:video.path,sha256:video.sha256,kind:'video'}]);check();
       await bound.authority.assertCurrent();check();
       const owner=captureOwner();owner.assertCurrent();
+      const baseOperation='generation-postprocess-'+digest([durableJobId,record.jobDigest]);
+      const operationId=bound.postprocessRecovery?.selection?.operationId??(baseOperation+(bound.postprocessRecovery?'-recovery-1':''));
+      if(![baseOperation,baseOperation+'-recovery-1'].includes(operationId))fail('GENERATION_POSTPROCESS_UNAVAILABLE');
       return {status:targets.length?'PENDING':'NOT_REQUESTED',presentation,subtitle,subtitleSource:subtitle==='REQUESTED'?(timed?'AUTHORED_TIMING_NOT_ASR':'LOCAL_ASR'):null,sourceVideo:source.path,
-        workId:b.workId,sourceVersion:version,
+        ...(followup?{humanSource:structuredClone(followup)}:{}),
+        workId:b.workId,sourceVersion:version,...(bound.postprocessRecovery?.state==='WAITING_SELECTION'?{waitingSelection:true}:{}),
         ...(targets.length?{request:{action:'render',ownerEpoch:owner.ownerEpoch,task:bound.task,
-          operationId:'generation-postprocess-'+digest([durableJobId,record.jobDigest]),targets,source,
+          operationId,targets,source,
+          ...(needsCoverAnalysis?{selectionGoal:'阅读当前生成素材的全部转写并查看真实画面，保留完整原片和已有台词时码；只补齐缺少的封面文案与选帧，保留明确指定内容，不把创作台词当作实际语音识别或听辨证据。',
+            clip:{startSeconds:0,endSeconds:delivery.receipt.value.qc.duration_seconds}}:{}),
           content:{...(title?{title}:{}),...(cover.subtitle===undefined?{}:{subtitle:cover.subtitle}),...(subtitle==='REQUESTED'&&subtitleCues?{subtitleCues}:{})}}}:{})};
     },
     async prepareGeneration(plan, input, reservation, { captured, signal, readHuman, sourceFiles, referenceBindings }) {
@@ -1858,6 +1934,7 @@ export function apply(ctx, config) {
       const snapshot=taskSnapshotPin(ctx),tick=options.assertTick?async()=>{captured.assertCurrent();signal.throwIfAborted();await options.assertTick();snapshot();captured.assertCurrent();}:undefined;
       await mediaComposition.verify(input,{ownerKey:digest(captured.accountOwner),assertCurrent:check,assertTick:tick});
     },
+    async checkRenderAdmission(request, options) { await inspectRenderWriter(request,options); },
     async prepareIngest(source, options) {
       const captured = captureOwner(), signal = AbortSignal.any([options.signal,controller.signal]);
       const check = async () => {captured.assertCurrent(); signal.throwIfAborted(); await options.assertCurrent(); captured.assertCurrent(); signal.throwIfAborted();};
@@ -1866,9 +1943,17 @@ export function apply(ctx, config) {
       await check();const sourceInfo=await lstat(source.path);await check();
       if(!sourceInfo.isFile()||sourceInfo.isSymbolicLink())fail('SOURCE_CHANGED');
       const key={},diskPlan=estimateIngestDisk({sourceBytes:sourceInfo.size,durationSeconds:options.durationSeconds,cacheParent:memberRoot});
-      const others=allDiskPlans();mediaBudgets.set(key,diskPlan);
+      const others=allDiskPlans();
       // Only the original error bound to this options object proves no writer began.
       const ingestOptions={...options,inFlightDiskPlans:others,ownerKey:digest(captured.accountOwner),signal,assertCurrent:check,assertTick:tick,memberRoot};
+      if(options.renderRequest){
+        const request=options.renderRequest;
+        if(!request.writerContinuation||request.operationId!==options.operationId
+          ||digest(source)!==digest({kind:'video',path:request.source?.path,sha256:request.source?.sha256}))fail('EDIT_WRITER_UNKNOWN');
+        const selected=await inspectRenderWriter(request,{captured:options.captured,caller:options.caller,signal,assertCurrent:check});
+        ingestOptions.writerContinuation=selected.previous;
+      }
+      mediaBudgets.set(key,diskPlan);
       const operation = mediaIngest.prepare(source,ingestOptions);
       writers.add(operation);
       try{const value=await operation;mediaBudgets.delete(key);return value;}

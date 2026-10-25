@@ -2105,3 +2105,85 @@ test('shared image consumer rejects stale ledger and preserves unknown evidence 
   else assert.equal(f.record().attempts[0].frameEvidence.planUse,undefined);
  });
 });
+
+async function generationWaitingHost(t,{laterHuman=false}={}) {
+ const f=setupHost(t,'生成大陈的5秒视频，字幕封面按原素材，先不发布'),{h,w}=f;
+ const base=h.services.get('videoSettingsBindings');let context,waiting=false,plans=0,reads=0;
+ h.services.set('videoSettingsBindings',{...base,async prepareGenerationPostprocess(id,options){
+  const p=await base.prepareGenerationPostprocess(id,options);p.request.selectionGoal='分析原片，保留全部已锁定对白';
+  p.request.content.subtitleCues=[{startSeconds:0,endSeconds:5,text:'原对白'}];p.request.targets.unshift({kind:'editing'});
+  if(laterHuman&&waiting)p.request.operationId+='-recovery-1';
+  return {...p,waitingSelection:waiting};
+ }});
+ const wrap=value=>({value,content:[{type:'text',text:JSON.stringify(value)}]}),execute=h.ctx.tools.execute;
+ h.ctx.tools.execute=async input=>{
+  if(input.name==='ark_generation_complete')return wrap({schema_version:'ark-durable-generation-receipt.v1',
+   workId:'work-gen',version:'V1',task_id:'generation-1',job_path:'ark/job.json',video:{path:'/ws/ark/out/source.mp4'},qc:{duration_seconds:5},
+   schemaVersion:1,durableJobId:'job-1',revision:3,phase:'DELIVERED',code:null,updatedAt:new Date().toISOString(),elapsedMs:1,
+   queuePosition:null,taskIdKnown:true,canCancel:false,providerOutcome:'SUCCEEDED',providerBill:'UNKNOWN',memberCharge:'UNKNOWN'});
+  if(input.name==='video_settings_render'){
+   if(laterHuman)return wrap({ok:false,error:{code:'COVER_SUBTITLE_REQUIRED',message:'original frozen job has no cover analysis'}});
+   const r=input.arguments.request;
+   context={task:r.task,operationId:r.operationId,attemptId:'original-prep',request:structuredClone(r),durationSeconds:5,
+    transcriptSha256:'f'.repeat(64),offset:0,nextOffset:1,segments:[{start:0,end:1,text:'原对白'}]};
+   return wrap({ok:true,action:'selectionPrepared',selection:context});
+  }
+  if(input.name==='video_settings'&&input.arguments.request.action==='readPreparation'){
+   if(laterHuman&&!context)return wrap({ok:false,error:{code:'PREPARATION_NOT_FOUND',message:'no preparation in the controlled old failure fixture'}});
+   const offset=input.arguments.request.selectionOffset??0;
+   return wrap({ok:true,action:'readPreparation',preparation:{task:context.task,operationId:context.operationId,attemptId:context.attemptId,status:'TRANSCRIBED_NOT_QC',processSettled:true},
+    selection:{...context,offset,nextOffset:offset===0?1:null}});
+  }
+  return execute(input);
+ };
+ h.services.set('videoWorks',{async resumeGenerationPostprocess(workId,version,caller,signal,plan,humanSource){
+  assert.equal(workId,'work-gen');assert.equal(version,1);assert.equal(caller.sessionId,SESSION);signal?.throwIfAborted();
+  if(humanSource){
+   assert.equal(humanSource.sessionId,SESSION);assert.equal(humanSource.cwd,'/ws');assert.equal(waiting,false);
+   const p=await h.services.get('videoSettingsBindings').prepareGenerationPostprocess('job-1',{sessionId:SESSION,signal});
+   const {ownerEpoch:_epoch,...r}=p.request;r.operationId+='-recovery-1';
+   r.targets.push({kind:'cover',platform:'douyin',orientation:'horizontal'});
+   context={task:r.task,operationId:r.operationId,attemptId:'original-prep',request:r,durationSeconds:5,
+    transcriptSha256:'f'.repeat(64),offset:0,nextOffset:1,segments:[{start:0,end:1,text:'原对白'}]};
+   reads++;waiting=true;return {ok:true,action:'selectionPrepared',selection:structuredClone(context),humanSource:structuredClone(humanSource)};
+  }
+  if(plan){plans++;assert.equal(plan.attemptId,context.attemptId);return {schema_version:'baishang-video-settings-render.v1',task_id:context.task.taskId,session_id:SESSION,
+   work_id:'work-gen',operation_id:context.operationId,version:2,output_root:'/out/work-gen',artifacts:[{kind:'video',role:'final',path:'v2.mp4'},{kind:'publish-manifest',path:'v2-manifest.json'}],checks:[]};}
+  reads++;waiting=true;return {ok:true,action:'selectionPrepared',selection:structuredClone(context)};
+ }});
+ return {...f,context:()=>context,counts:()=>({plans,reads})};
+}
+test('generated authored postprocess waits on its original selection, reads pages after reopen and consumes one plan without regeneration',async t=>{
+ const f=await generationWaitingHost(t),first=await f.h.call('seedance_generate',{characters:['大陈'],prompt:'fixture',duration_seconds:5});
+ assert.equal(first.action,'selectionPrepared',JSON.stringify(first));assert.match(first.message,/锁定|原有时码/);
+ const p=Object.values(f.h.readRecord().pipelines).find(p=>p.kind==='seedance');
+ assert.equal(p.status,'RUNNING');assert.equal(p.data.postprocess.state,'WAITING_SELECTION');
+ const selection=f.context(),plan={operationId:selection.operationId,attemptId:selection.attemptId,transcriptSha256:selection.transcriptSha256,
+  ranges:[{startSeconds:0,endSeconds:5}],reason:'保留全部原片'};
+ const unread=await f.h.call('produce_video',{selectionPlan:plan});assert.equal(unread.error?.code,'SELECTION_PAGES_UNREAD',JSON.stringify(unread));assert.equal(f.counts().plans,0);
+ const records=mod.records.createTaskRecords({userDataRoot:f.h.userData});
+ mod.pipelines.registerPipelines({ctx:f.h.ctx,records,sidOf:()=>SID,config:{workspace:'/ws'}});
+ const page=await f.h.call('produce_video',{selectionPage:{operationId:selection.operationId,offset:1}});assert.equal(page.action,'selectionPrepared',JSON.stringify(page));
+ const result=await f.h.call('produce_video',{selectionPlan:plan});assert.equal(result.postprocess?.state,'POSTPROCESSED',JSON.stringify(result));
+ assert.equal(f.counts().plans,1);assert.equal(f.w.prepares,1);assert.equal(f.w.executed,1);assert.equal(f.w.published??0,0);
+ await f.h.call('produce_video',{selectionPlan:plan});assert.equal(f.counts().plans,1);
+});
+
+test('later human resumes the original generation card claim and pages its selection without another generation or Host render',async t=>{
+ const f=await generationWaitingHost(t,{laterHuman:true});
+ const first=await f.h.call('seedance_generate',{characters:['大陈'],prompt:'fixture',duration_seconds:5});
+ assert.equal(first.postprocess?.state,'POSTPROCESS_FAILED',JSON.stringify(first));
+ const original=Object.values(f.h.readRecord().pipelines).find(p=>p.kind==='seedance'),human=original.data.humanSource;
+ const renders=f.h.hostCalls('video_settings_render').length;
+ f.h.human('制作字幕和抖音横竖封面');
+ const result=await f.h.call('seedance_generate',{mode:'postprocess',jobId:original.data.durableJobId,expectedAttempt:original.data.postprocess.attempt});
+ assert.equal(result.action,'selectionPrepared',JSON.stringify(result));
+ const current=Object.values(f.h.readRecord().pipelines).find(p=>p.id===original.id);
+ assert.equal(current.data.humanSource,human);assert.notEqual(current.data.postprocess.humanSource,human);
+ assert.equal(current.data.postprocess.originalOperationId,original.data.postprocess.operationId);
+ assert.equal(current.data.postprocess.operationId,original.data.postprocess.operationId+'-recovery-1');
+ const page=await f.h.call('produce_video',{selectionPage:{operationId:f.context().operationId,offset:1}});assert.equal(page.action,'selectionPrepared',JSON.stringify(page));
+ assert.equal(f.h.hostCalls('video_settings_render').length,renders);assert.equal(f.w.prepares,1);assert.equal(f.w.executed,1);
+ f.h.human('另一个新任务');const rejected=await f.h.call('produce_video',{selectionPage:{operationId:f.context().operationId,offset:1}});
+ assert.equal(rejected.error?.code,'PIPELINE_SOURCE_MISMATCH',JSON.stringify(rejected));assert.equal(f.w.executed,1);
+});

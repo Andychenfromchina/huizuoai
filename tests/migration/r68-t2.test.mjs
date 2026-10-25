@@ -281,7 +281,8 @@ test('ordinary renderer preserves direct verified MP4 fallback and scoped-previe
 });
 
 
-function settingsTransport(uploadResult,remoteResult) {
+const {Context:SettingsContext,Service:SettingsService}=await import('../../core/vendor/cordis/lib/index.js');
+function settingsTransport(uploadResult,remoteResult,traced=false) {
  const dependency=createRequire(new URL('core/packages/client/ui-settings-video/package.json',root)),ts=dependency('typescript'),exports={};
  const slots=[],uploads=[],rpc=[],state={identity:{ownerKey:'owner-digest',ownerEpoch:'epoch'},draft:{draftId:'draft',target:{kind:'generation'}},plan:{references:[]}};
  class Controller {
@@ -305,8 +306,19 @@ function settingsTransport(uploadResult,remoteResult) {
  uiWorkspace:{directoryAccess:{getSnapshot:()=>access},pickDirectory:async()=>fileURLToPath(new URL('tests/fixtures/',root))},
  sessions:{list:{getSnapshot:()=>({ids:['session']})},retainInfo:()=>({getSnapshot:()=>({retainedBy:{mainView:1}})}),retain:()=>({ready:Promise.resolve(),release(){}})},
  fileUpload:{upload:async(...args)=>{uploads.push(args);return uploadResult?uploadResult(state):{ok:true,value:{receiptId:'receipt'}};}}};
+ const serviceContexts=[];
+ if(traced){
+  const call=ctx.remote.videoSettings.call;
+  class RemoteSettings extends SettingsService {constructor(context){super(context,'videoSettings');}call(...args){return call(...args);}}
+  const context=new SettingsContext();serviceContexts.push(context);new RemoteSettings(context);
+  Object.defineProperty(ctx.remote,'videoSettings',{get:()=>context.videoSettings,set:()=>{
+   const replacement=new SettingsContext();serviceContexts.push(replacement);new RemoteSettings(replacement);
+   context.reflect.set('videoSettings',replacement.videoSettings[Symbol.for('cordis.original')]);
+  }});
+ }
  exports.apply(ctx);
- return {uploads,rpc,state,main:slots.find(s=>s.name==='main').inject(),generation:slots.find(s=>s.name==='settings.characters.plan').inject(),changeMember(){access={...access,generation:2,ownerKey:'other'};},emit(name){for(const fn of listeners.get(name)??[])fn();},replaceService(){ctx.remote.videoSettings={...ctx.remote.videoSettings};}};
+ return {uploads,rpc,state,main:slots.find(s=>s.name==='main').inject(),generation:slots.find(s=>s.name==='settings.characters.plan').inject(),changeMember(){access={...access,generation:2,ownerKey:'other'};},emit(name){for(const fn of listeners.get(name)??[])fn();},replaceService(){ctx.remote.videoSettings={...ctx.remote.videoSettings};},
+  service:()=>ctx.remote.videoSettings,dispose:async()=>{for(const context of serviceContexts)await context.fiber.dispose();}};
 }
 test('actual settings media callbacks mark extensionless source and reference uploads before binding',async()=>{
  const x=settingsTransport(),file={name:'extensionless',type:'video/mp4',size:123};
@@ -1587,3 +1599,23 @@ test('R68 account switch: cancellation requires matching cancelled evidence and 
  }finally{await h.close();}
 });
 
+
+
+test('defaults callback accepts real Cordis trace wrappers but rejects a replaced underlying Service',async t=>{
+ await t.test('same service through distinct actual wrappers',async t=>{
+  const x=settingsTransport(undefined,()=>setupReply(setupOptions()),true);t.after(()=>x.dispose());
+  assert.notEqual(x.service(),x.service());
+  assert.equal(x.service()[Symbol.for('cordis.original')],x.service()[Symbol.for('cordis.original')]);
+  const result=await x.main.readTaskDefaults({},new AbortController().signal);
+  assert.deepEqual(result.taskSetupOptions,setupOptions());assert.equal(x.rpc.length,1);
+  await x.main.readTaskDefaults({},new AbortController().signal);assert.equal(x.rpc.length,2);
+ });
+ await t.test('replacement during pending RPC',async t=>{
+  const pending=deferred(),x=settingsTransport(undefined,()=>pending.promise,true);t.after(()=>x.dispose());
+  const original=x.service()[Symbol.for('cordis.original')];
+  const read=x.main.readTaskDefaults({},new AbortController().signal);
+  const rejected=assert.rejects(read,/MEMBER_CHANGED/);
+  assert.equal(x.rpc.length,1);x.replaceService();assert.notEqual(x.service()[Symbol.for('cordis.original')],original);
+  pending.resolve(setupReply(setupOptions()));await rejected;
+ });
+});

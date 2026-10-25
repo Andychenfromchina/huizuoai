@@ -174,6 +174,8 @@ export const videoSettingsRenderParameters = object({
     request: action('render', '按会员默认、任务覆盖和本次 draftRefs 冻结完整设置，执行本地渲染并交付新版本。纯封面仅表示本地图片产物；不发布、不调用付费生成。', {
         task,
         operationId: text('同一次明确制作的稳定操作 ID；重试必须沿用。省略时 Host 使用真实 tool call ID。'),
+        continuation: object({expectedRevision:{type:'integer',minimum:2},originalInputDigest:{type:'string',pattern:'^[a-f0-9]{64}$'},inputRevision:{type:'string',pattern:'^[a-f0-9]{64}$'},successorInputDigest:{type:'string',pattern:'^[a-f0-9]{64}$'}},['expectedRevision','originalInputDigest','inputRevision','successorInputDigest']),
+        writerContinuation: object({recordId:{type:'string',pattern:'^[a-f0-9]{64}$'},preparedSha256:{type:'string',pattern:'^[a-f0-9]{64}$'}},['recordId','preparedSha256']),
         draftRefs: { type: 'array', items: draftRef, description: '可选：本次使用的当前版本草稿引用；不会因此保存为以后默认。' },
         targets: { type: 'array', items: target, description: '1～10 个明确的字幕或平台/方向封面目标；不要求与原三平台集合一致。' },
         content, source,

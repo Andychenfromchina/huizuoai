@@ -116,6 +116,38 @@ function displayHumanFixture(){
  return {run,expected,header,message,events,registry,query,goals,currentBindings,services,observation,scope,signal,controller,
   hook:v=>{hook=v;},member:v=>{member=v;},stats:()=>({disposed,closedAuthority,reads,checks})};
 }
+
+test('generation followup derives both Douyin covers only from the current bound human and leaves the frozen job unchanged',async t=>{
+ const code=readFileSync(new URL('../../app/video-settings.mjs',import.meta.url),'utf8');
+ const start=code.indexOf('    async prepareGenerationPostprocess('),end=code.indexOf('\n    async prepareGeneration(',start);
+ for(const kind of ['both','forged-human','other-text','other-workspace','changed-human','existing-claim'])await t.test(kind,async()=>{
+  const f=displayHumanFixture();f.message.data.content[0].text='制作字幕和抖音横竖封面';
+  if(kind==='other-text')f.message.data.content[0].text='不要制作字幕和抖音横竖封面';
+  if(kind==='forged-human')f.message.data.source={kind:'assistant'};
+  if(kind==='changed-human')f.hook(stage=>{if(stage==='assert')f.message.data.id='later';});
+  const humanSource={...f.expected};if(kind==='other-workspace')humanSource.cwd='/other';
+  const h='a'.repeat(64),binding={workId:'work',version:'V1',taskId:'task',sessionId:'session',operationId:'generate',reservationId:'reserve',jobPath:'job',jobSha256:h};
+  const frozen={...job,schema_version:'ark-human-video-job.v7',settings:{ratio:'9:16',generate_audio:true},locked_dialogue:{path:'dialogue',sha256:h},presentation:{localSubtitles:false,localCover:false}};
+  const original=structuredClone(frozen),authority={assertCurrent:async()=>{}},delivery={...authority,assertFiles:async()=>{},record:{ownerKey:'owner',binding,jobDigest:JSON.stringify(frozen)},receipt:{value:{video:{path:'source.mp4',sha256:h},qc:{duration_seconds:5}}}};
+  const bound={authority,task:{taskId:'task',sessionId:'session'},reservation:{workId:'work',operationId:'generate',reservationId:'reserve'},preparationBinding:{cwd:'/workspace'},
+   ...(kind==='existing-claim'?{postprocessRecovery:{humanSource:{...humanSource,humanMessageId:'previous'},state:'RUNNING'}}:{})};
+  let humanReads=0;
+  const obj=vm.runInNewContext('({'+code.slice(start,end)+'})',{
+   captureGenerationOwner:()=>({assertCurrent(){},accountOwner:{}}),ctx:{get:name=>name==='videoWorks'?{getBoundExecution:async()=>bound}:{captureDelivery:async()=>delivery}},
+   bindings:{readDisplayHumanSource:async(expected,_captured,options)=>{humanReads++;assert.deepEqual(JSON.parse(JSON.stringify(expected)),f.expected);await options.assertCurrent();return f.run();}},
+   controller:new AbortController(),outputPolicy:{workspace:'/workspace'},structuredClone,digest:v=>JSON.stringify(v)==='{}'?'owner':JSON.stringify(v),
+   fail:code=>{throw Object.assign(Error(code),{code});},readPreparationFile:(_root,path)=>({sha256:h,sourcePath:'/workspace/job',value:path==='job'?frozen:{lines:[{start_ms:0,end_ms:5000,expected_text:'已锁定的原对白'}]}}),
+   resolve:(a,b)=>a+'/'+b,dirname:()=>'/workspace',resolvePresentation:v=>v,captureOwner:()=>({ownerEpoch:'epoch',assertCurrent(){}}),
+  });
+  const run=()=>obj.prepareGenerationPostprocess('durable',{sessionId:'session',signal:new AbortController().signal,humanSource});
+  if(kind==='both'){
+   const p=await run();assert.deepEqual(JSON.parse(JSON.stringify(p.request.targets.filter(t=>t.kind==='cover'))),[{kind:'cover',platform:'douyin',orientation:'horizontal'},{kind:'cover',platform:'douyin',orientation:'vertical'}]);
+   assert.equal(p.subtitle,'REQUESTED');assert.equal(p.subtitleSource,'AUTHORED_TIMING_NOT_ASR');assert.equal(p.request.content.subtitleCues[0].text,'已锁定的原对白');
+   assert.deepEqual(JSON.parse(JSON.stringify(p.humanSource)),humanSource);assert.ok(p.request.selectionGoal);assert.equal(humanReads,1);
+  }else await assert.rejects(run());
+  assert.deepEqual(frozen,original);
+ });
+});
 test('display human source uses original direct human and continuation requirements without model authority',async t=>{
  for(const kind of ['direct','continue','redo','material-injection'])await t.test(kind,async()=>{
   const f=displayHumanFixture();
@@ -465,4 +497,64 @@ test('display policy integration: cover-only projection retains unused raw subti
   const result=await f.run();assert.equal(result.content.title,'Title');assert.equal(result.content.subtitleText,'A/B:C++');
   assert.equal(result.subtitleDisplay,undefined);assert.deepEqual(JSON.parse(JSON.stringify(result.documents)),[f.document]);
  }finally{await f.cleanup();}
+});
+
+
+test('generated source baseline evidence requires the original durable work and current authority',async t=>{
+ const source=readFileSync(new URL('../../app/input/packages/dsh-delivery-results/lib/work-service.js',import.meta.url),'utf8');
+ const start=source.indexOf('  async function readTaskSettings('),end=source.indexOf('  function preparationFields(',start);
+ const hash='a'.repeat(64),task={sessionId:'session',taskId:'task'},snapshot={task};
+ for(const mode of ['bound','foreign-task','foreign-owner','changed-durable','not-completed','has-edit','wrong-version','legacy'])await t.test(mode,async()=>{
+  const item={version:1,kind:'generate',status:'COMPLETED',snapshot,requestDigest:JSON.stringify(snapshot),
+   durableGeneration:{durableJobId:'original'},preparationBinding:{durableJobId:'original'}};
+  const work={workId:'original-work',task,cwd:'/workspace',versions:[item]};let captures=0,checks=0;
+  if(mode==='not-completed')item.status='RUNNING';
+  if(mode==='has-edit')work.versions.push({...item,version:2,kind:'make'});
+  if(mode==='legacy')work.legacy=true;
+  const fail=code=>{throw Object.assign(Error(code),{code});};
+  const auth={check(){checks++;if(mode==='foreign-owner')fail('MEMBER_CHANGED');},session:()=>({cwd:'/workspace'}),
+   store:{read:async()=>({works:{original:work},preparations:{}})}};
+  const f=vm.runInNewContext(source.slice(start,end)+';readTaskSettings',{
+   shape(){},text:v=>typeof v==='string'&&!!v,fail,capture:()=>auth,object:v=>!!v&&typeof v==='object',
+   sameTask:(a,b)=>a.sessionId===b.sessionId&&a.taskId===b.taskId,digest:JSON.stringify,authorize:()=>auth.check(),
+   historicalWorkspaceRead:()=>false,originalLocalConversation:()=>false,HASH:/^[a-f0-9]{64}$/,
+   captureDurableDelivery:async(id,a)=>{captures++;assert.equal(id,'original');assert.equal(a,auth);return {
+    assertWork(w,v){assert.equal(w,work);assert.equal(v,item);if(mode==='changed-durable')fail('RESERVATION_MISMATCH');},
+    async assertCurrent(){auth.check();},receipt:{value:{video:{sha256:hash}}}};},
+   query:()=>({readSession:async()=>fail('TASK_NOT_OWNED')}),structuredClone,
+  });
+  if(['foreign-owner','changed-durable','foreign-task'].includes(mode)){
+   await assert.rejects(f(mode==='foreign-task'?{...task,taskId:'other'}:task,{sessionId:'session'},undefined,1));return;
+  }
+  const value=await f(task,{sessionId:'session'},undefined,mode==='wrong-version'?2:1);
+  if(mode==='bound'){assert.deepEqual(JSON.parse(JSON.stringify(value)),{exists:true,generatedSource:{version:1,sha256:hash}});assert.equal(captures,1);}
+  else {assert.equal(value.generatedSource,undefined);assert.equal(captures,0);}
+  assert.ok(checks>0);assert.equal(item.snapshot.styles,undefined);
+ });
+});
+
+
+test('missing generated cover inputs prepare actual analysis while retaining authored cues and the full clip',async()=>{
+ const code=readFileSync(new URL('../../app/video-settings.mjs',import.meta.url),'utf8');
+ const start=code.indexOf('    async prepareGenerationPostprocess('),end=code.indexOf('\n    async prepareGeneration(',start);
+ const hash='a'.repeat(64),task={sessionId:'session',taskId:'task'},binding={workId:'work',version:'V1',...task,operationId:'op',reservationId:'reserve',jobPath:'job',jobSha256:hash};
+ const frozen={...job,schema_version:'ark-human-video-job.v7',settings:{ratio:'9:16',generate_audio:true},
+  presentation:{localSubtitles:true,localCover:true},locked_dialogue:{path:'dialogue.json',sha256:hash}};
+ const dialogue={lines:[{expected_text:'原来写好的台词',start_ms:0,end_ms:4000}]};
+ const authority={assertCurrent:async()=>{}},delivery={...authority,assertFiles:async()=>{},record:{ownerKey:'owner',binding,jobDigest:'digest'},
+  receipt:{value:{video:{path:'final.mp4',sha256:hash},qc:{duration_seconds:10}}}};
+ const obj=vm.runInNewContext('({'+code.slice(start,end)+'})',{
+  captureGenerationOwner:()=>({assertCurrent(){},accountOwner:{}}),ctx:{get:name=>name==='videoWorks'?{
+   getBoundExecution:async()=>({authority,task,reservation:{workId:'work',operationId:'op',reservationId:'reserve'}})}:{captureDelivery:async()=>delivery}},
+  controller:new AbortController(),outputPolicy:{workspace:'/fixture'},digest:v=>v===frozen?'digest':'owner',
+  fail:code=>{throw Object.assign(Error(code),{code})},readPreparationFile:(_base,path)=>({sha256:hash,value:path==='job'?frozen:dialogue,sourcePath:'/fixture/job'}),
+  resolve:(a,b)=>a+'/'+b,resolvePresentation:v=>v,captureOwner:()=>({ownerEpoch:'epoch',assertCurrent(){}}),dirname:()=>'/fixture',
+ });
+ const before=JSON.stringify(frozen),value=await obj.prepareGenerationPostprocess('durable',{sessionId:'session',signal:new AbortController().signal});
+ assert.equal(typeof value.request.selectionGoal,'string');assert.match(value.request.selectionGoal,/完整/);
+ assert.deepEqual(JSON.parse(JSON.stringify(value.request.clip)),{startSeconds:0,endSeconds:10});
+ assert.equal(value.request.targets.some(t=>t.kind==='editing'),true);
+ assert.deepEqual(JSON.parse(JSON.stringify(value.request.content.subtitleCues)),[{text:'原来写好的台词',start:0,end:4}]);
+ assert.equal(value.subtitleSource,'AUTHORED_TIMING_NOT_ASR');assert.equal(value.request.content.subtitle,undefined);
+ assert.equal(value.request.source.frameSeconds,undefined);assert.equal(JSON.stringify(frozen),before);
 });

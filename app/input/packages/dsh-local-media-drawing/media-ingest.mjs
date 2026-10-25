@@ -173,7 +173,18 @@ export function createMediaIngest(binding,{runProcess=runMediaProcess,writerCont
     const verifyInputs=async()=>{await verifyPin(source);for(const file of request.implementation.files)await verifyPin(file,tick);await check();};
     nextPhase('input-pins');await verifyInputs();
     const requestRoot=join(memberRoot,'ingest-runs');try{await ownedDirectory(requestRoot);}catch(error){if(error.code!=='ENOENT')throw error;await ownedDirectory(requestRoot,true,true);}
-    const runRoot=join(requestRoot,randomUUID());await ownedDirectory(runRoot,true);await check();
+    const continuation=options.writerContinuation;
+    require(!continuation||!existing,'EDIT_WRITER_UNKNOWN');
+    let selected;
+    if(continuation){
+      require(writerControl,'EDIT_WRITER_CONTROL_INVALID');
+      selected=await writerControl.inspectContinuation({recordRoot:join(memberRoot,'writer-records'),ownerKey:options.ownerKey,operationId:options.operationId,check,tick});
+      require(equal(selected.previous,continuation)&&equal(selected.worker.originalSource,source),'EDIT_WRITER_UNKNOWN');
+    }
+    const runRoot=selected?.binding.runRoot??join(requestRoot,randomUUID());
+    if(!selected)await ownedDirectory(runRoot,true);else await ownedDirectory(runRoot);
+    const evidenceName=name=>continuation?'continuation-'+name:name;
+    await check();
     const processRecords=[];
     let ingest, failure, measuredState;
     const run=async(executable,args,extra={})=>{
@@ -196,19 +207,19 @@ export function createMediaIngest(binding,{runProcess=runMediaProcess,writerCont
     if(existing){ingest=validateIngest(existing,verificationRequest);require(equal(ingest.originalSource,source));}
     else{
       // The outer deadline already includes initial authorization and every input hash.
-      request.execution.remainingTimeoutMs=remaining();const bytes=Buffer.from(stableJson(request));const requestSha=sha256(bytes),requestPath=join(runRoot,'ingest-request.json');
+      request.execution.remainingTimeoutMs=remaining();const bytes=Buffer.from(stableJson(request));const requestSha=sha256(bytes),requestPath=join(runRoot,continuation?'ingest-continuation-request.json':'ingest-request.json');
       await writeFile(requestPath,bytes,{flag:'wx',mode:0o600});await check();
       const chunks=[],stderr=[];
       require(writerControl,'EDIT_WRITER_CONTROL_INVALID');
-      await mkdir(join(runRoot,'tmp'),{mode:0o700});await check();
+      if(!continuation)await mkdir(join(runRoot,'tmp'),{mode:0o700});await check();
       const workerStarted=performance.now();
-      const result=await writerControl.launch({runRoot,kind:'ingest',request:{path:requestPath,bytes:bytes.length,sha256:requestSha},workerExecution:request.execution,
+      const result=await (continuation?writerControl.continuePrepared:writerControl.launch)({...(continuation?{previous:continuation}:{}),runRoot,kind:'ingest',request:{path:requestPath,bytes:bytes.length,sha256:requestSha},workerExecution:request.execution,
         ownerKey:options.ownerKey,operationId:options.operationId,recordRoot:join(memberRoot,'writer-records'),signal,check,tick,remaining,
         stdoutLimit:1048576,stdoutSink:chunk=>chunks.push(Buffer.from(chunk)),stderrSink:chunk=>stderr.push(Buffer.from(chunk))}).finally(()=>{workerWaitMs+=performance.now()-workerStarted;});
       // Preserve bounded raw evidence even for malformed, cancelled or late output.
       const secondary=[];
       for(const [name,bytes] of [['stdout.bin',Buffer.concat(chunks)],['stderr.bin',Buffer.concat(stderr)],['process.json',Buffer.from(JSON.stringify({...result,stdout:undefined,requestSha256:requestSha},null,2)+'\n')]]){
-        try{await writeFile(join(runRoot,name),bytes,{flag:'wx',mode:0o600});}
+        try{await writeFile(join(runRoot,evidenceName(name)),bytes,{flag:'wx',mode:0o600});}
         catch(error){secondary.push({stage:name,code:error.code??'WRITE_FAILED'});}
       }
       try {await check();}
@@ -219,7 +230,7 @@ export function createMediaIngest(binding,{runProcess=runMediaProcess,writerCont
       try{try{stdout=new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks));}catch{require(false,'EDIT_INGEST_WORKER_FAILED');}ingest=validateResponse(stdout,result,request,requestSha,expected);}
       catch(error){if(secondary.length)error.secondary=[...(error.secondary??[]),...secondary];throw error;}
       if(secondary.length)throw Object.assign(new Error('EDIT_INGEST_WORKER_FAILED'),{code:'EDIT_INGEST_WORKER_FAILED',secondary});
-      try{await writeFile(join(runRoot,'ingest-response.json'),stdout,{flag:'wx',mode:0o600});}
+      try{await writeFile(join(runRoot,evidenceName('ingest-response.json')),stdout,{flag:'wx',mode:0o600});}
       catch(error){secondary.push({stage:'ingest-response.json',code:error.code??'WRITE_FAILED'});try{await check();}catch(primary){primary.secondary=secondary;throw primary;}throw Object.assign(new Error('EDIT_INGEST_WORKER_FAILED'),{code:'EDIT_INGEST_WORKER_FAILED',secondary});}
     }
     nextPhase('media-pins');
@@ -255,7 +266,7 @@ export function createMediaIngest(binding,{runProcess=runMediaProcess,writerCont
       outsideProcessWaitMs:Math.max(0,performance.now()-started-workerWaitMs-phaseRecords.reduce((sum,row)=>sum+row.processWaitMs,0)),
       validationCompleted:!failure,error:failure?.code??null,processRecords,phaseRecords:phaseRecords.map(row=>Object.fromEntries(Object.entries(row).map(([key,value])=>[key,typeof value==='number'?Math.ceil(value):value]))),writerTree:'NOT_PROVEN',
       ...(failure?{failureDetails:sanitizeIngestDiagnostics(failure.diagnostics)}:{})};
-    try{await writeFile(join(runRoot,'host-validation.json'),JSON.stringify(diagnostics,null,2)+'\n',{flag:'wx',mode:0o600});}
+    try{await writeFile(join(runRoot,evidenceName('host-validation.json')),JSON.stringify(diagnostics,null,2)+'\n',{flag:'wx',mode:0o600});}
     catch(error){const secondary={stage:'host-validation.json',code:error.code??'WRITE_FAILED'};if(!failure)failure=Object.assign(new Error('EDIT_INGEST_WORKER_FAILED'),{code:'EDIT_INGEST_WORKER_FAILED'});failure.secondary=[...(failure.secondary??[]),secondary];}
     try{await check();}catch(primary){if(failure)primary.secondary=[...(primary.secondary??[]),{stage:'validation',code:failure.code??'VALIDATION_FAILED'},...(failure.secondary??[])];failure=primary;}
     if(failure)throw failure;

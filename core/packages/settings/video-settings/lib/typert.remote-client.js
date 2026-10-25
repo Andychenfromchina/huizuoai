@@ -495,9 +495,19 @@ const _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema = ()
   'taskId': z.string(),
 }),
   'previewId': z.string().optional(),
-}), z.object({
+}), z.strictObject({
   'action': z.literal("render"),
   'ownerEpoch': z.string(),
+  'continuation': z.strictObject({
+  'expectedRevision': z.number().int().min(2).max(Number.MAX_SAFE_INTEGER),
+  'originalInputDigest': z.string().regex(/^[a-f0-9]{64}$/),
+  'inputRevision': z.string().regex(/^[a-f0-9]{64}$/),
+  'successorInputDigest': z.string().regex(/^[a-f0-9]{64}$/),
+}).optional(),
+  'writerContinuation': z.strictObject({
+  'recordId': z.string().regex(/^[a-f0-9]{64}$/),
+  'preparedSha256': z.string().regex(/^[a-f0-9]{64}$/),
+}).optional(),
   'operationId': z.string().optional(),
   'task': z.object({
   'sessionId': z.string(),
@@ -558,7 +568,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema = ()
   'selectionPlan':SemanticSelectionPlanWire.optional(),
   'dialogueReview': z.literal(true).optional(),
   'outputDirectory': z.string().optional(),
-}), z.object({
+}).refine(value => !(value.continuation && value.writerContinuation), { message: 'continuation selectors are mutually exclusive' }), z.object({
   'action': z.literal("artifact"),
   'ownerEpoch': z.string(),
   'previewId': z.string(),
@@ -6430,6 +6440,11 @@ const _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema = () => (
   'ok': z.literal(false),
   'action': z.union([z.literal('readTaskDefaults'),z.literal('saveTaskDefaults'),z.literal('revokeTaskDefaults'),z.literal('readIdentity'),z.literal('readGenerationConcurrency'), z.literal('saveGenerationConcurrency'), z.literal('readCostPolicy'), z.literal('saveCostPolicy'),z.literal('prepareSelectionFrames'), z.literal("readPreparation"), z.literal("retryPreparation"), z.literal("cancelPreparation"), z.literal("read"), z.literal("ensureTask"), z.literal("openDraft"), z.literal("preview"), z.literal("patchDraft"), z.literal("resetDraft"), z.literal("copyStyle"), z.literal("saveDefault"), z.literal("applyTask"), z.literal("render"), z.literal("artifact"), z.literal("bindSource"), z.literal("bindAudioSource"), z.literal("inspectPlan"), z.literal("bindContext")]),
   'error': z.object({
+  'preMediaRejection': z.strictObject({
+  'revision': z.number().int().min(2).max(Number.MAX_SAFE_INTEGER),
+  'inputDigest': z.string().regex(/^[a-f0-9]{64}$/),
+  'inputRevision': z.string().regex(/^[a-f0-9]{64}$/),
+}).optional(),
   'code': z.string(),
   'stage': z.string().regex(/^[A-Za-z][A-Za-z0-9_.-]{0,79}$/).optional(),
   'operationId': z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$/).optional(),
@@ -7659,6 +7674,11 @@ const _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema = () => 
   'ok': z.literal(false),
   'action': z.union([z.literal('stopTask'),z.literal('readPlan'),z.literal('savePlan'),z.literal('retryPostprocess'),z.literal('listOriginalRecovery'),z.literal('inspectOriginalRecovery'),z.literal('readGeneration'), z.literal('confirmGeneration'), z.literal('cancelGeneration'), z.literal("bindContext"), z.literal("resumeGeneration"), z.literal("readPublication"), z.literal("reviseSubtitle"), z.literal("repair"), z.literal("sourceConversation"), z.literal("list"), z.literal("detail"), z.literal("files"), z.literal("revokeGrant")]),
   'error': z.object({
+  'preMediaRejection': z.strictObject({
+  'revision': z.number().int().min(2).max(Number.MAX_SAFE_INTEGER),
+  'inputDigest': z.string().regex(/^[a-f0-9]{64}$/),
+  'inputRevision': z.string().regex(/^[a-f0-9]{64}$/),
+}).optional(),
   'code': z.string(),
   'stage': z.string().regex(/^[A-Za-z][A-Za-z0-9_.-]{0,79}$/).optional(),
   'operationId': z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$/).optional(),

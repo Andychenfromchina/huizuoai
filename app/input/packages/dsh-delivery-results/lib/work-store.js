@@ -373,14 +373,39 @@ function validate(value, ownerKey) {
       }
       if(version.postprocessRecovery!==undefined) {
         const recovery=version.postprocessRecovery;
-        if(!object(recovery)||Object.keys(recovery).sort().join(',')!=='attempt,code,resultVersion,sourcePin,startedAt,state'||
-          recovery.attempt!==1||!['RUNNING','COMPLETED','FAILED'].includes(recovery.state)||
+        if(!object(recovery)||Object.keys(recovery).sort().join(',')!==['attempt','code','resultVersion','sourcePin','startedAt','state',
+          ...(recovery.selection===undefined?[]:['selection']),...(recovery.humanSource===undefined?[]:['humanSource'])].sort().join(',')||
+          recovery.attempt!==1||!['RUNNING','COMPLETED','FAILED','WAITING_SELECTION'].includes(recovery.state)||
           !HASH.test(recovery.sourcePin??'')||!Number.isFinite(Date.parse(recovery.startedAt))||
           !(recovery.code===null||/^[A-Z0-9_:-]{1,100}$/.test(recovery.code??''))||
           !(recovery.state==='COMPLETED'
             ?recovery.code===null&&Number.isSafeInteger(recovery.resultVersion)&&recovery.resultVersion>version.version
             :recovery.resultVersion===null&&(recovery.state==='FAILED'?typeof recovery.code==='string':recovery.code===null))||
           version.kind!=='generate'||version.status!=='COMPLETED'||!version.durableGeneration)fail('LEDGER_CORRUPT');
+        if(recovery.humanSource!==undefined){
+          const human=recovery.humanSource;
+          if(!object(human)||Object.keys(human).sort().join(',')!=='contentSha256,cwd,humanMessageId,sessionId'
+            ||human.sessionId!==work.task.sessionId||human.cwd!==version.preparationBinding?.cwd
+            ||typeof human.humanMessageId!=='string'||!human.humanMessageId.length||human.humanMessageId.length>512
+            ||/[\u0000-\u001f\u007f]/u.test(human.humanMessageId)||!HASH.test(human.contentSha256??''))fail('LEDGER_CORRUPT');
+        }
+        const selection=recovery.selection;
+        if(recovery.state==='WAITING_SELECTION'&&selection===undefined)fail('LEDGER_CORRUPT');
+        if(selection!==undefined) {
+          if(!object(selection)||Object.keys(selection).sort().join(',')!=='attemptId,operationId,planDigest,requestDigest,sourceSha256'
+            ||typeof selection.operationId!=='string'||!selection.operationId.length||selection.operationId.length>256||/[\u0000-\u001f\u007f]/u.test(selection.operationId)
+            ||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(selection.attemptId??'')
+            ||!HASH.test(selection.sourceSha256??'')||!HASH.test(selection.requestDigest??'')
+            ||!(selection.planDigest===null||HASH.test(selection.planDigest??''))
+            ||recovery.state==='WAITING_SELECTION'&&selection.planDigest!==null
+            ||['RUNNING','COMPLETED'].includes(recovery.state)&&selection.planDigest===null)fail('LEDGER_CORRUPT');
+          const preparation=value.preparations?.[digest(selection.operationId)];
+          if(!preparation||preparation.ownerKey!==ownerKey||digest(preparation.task)!==digest(work.task)
+            ||preparation.currentAttemptId!==selection.attemptId||digest(preparation.selection.request)!==selection.requestDigest
+            ||preparation.selection.request.source?.sha256!==selection.sourceSha256
+            ||recovery.state==='WAITING_SELECTION'&&(preparation.cancelled||preparation.render))fail('LEDGER_CORRUPT');
+        }
+
       }
       last = version.version;
     }

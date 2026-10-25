@@ -71,3 +71,49 @@ test('read-only original lookup errors cross the native boundary with their orig
     }
   }
 });
+
+
+test('both emitted native faces preserve strict one-successor render proof fields',()=>{
+ const continuation={expectedRevision:2,originalInputDigest:'a'.repeat(64),inputRevision:'b'.repeat(64),successorInputDigest:'c'.repeat(64)};
+ const render={action:'render',ownerEpoch:'epoch',task,operationId:'original-render',targets:[{kind:'subtitle'}],content:{},source:{path:'/fixture/source.mp4',sha256:'d'.repeat(64)},continuation};
+ const failure={ok:false,action:'render',error:{code:'FONT_UNAVAILABLE',message:'unavailable',retryable:false,execution:{state:'UNKNOWN'},
+  preMediaRejection:{revision:2,inputDigest:'a'.repeat(64),inputRevision:'b'.repeat(64)}}};
+ for(const rows of descriptors){
+  const call=rows.find(row=>row.method==='call'),requestCodec=call.parameters[0].codec.create(),resultCodec=call.result.create();
+  assert.deepEqual(requestCodec.parse(render),render);assert.deepEqual(resultCodec.parse(failure),failure);
+  for(const changed of [{expectedRevision:1},{expectedRevision:2.5},{expectedRevision:Infinity},{originalInputDigest:'bad'},{inputRevision:'bad'},{successorInputDigest:'bad'},{extra:true}])
+   assert.equal(requestCodec.safeParse({...render,continuation:{...continuation,...changed}}).success,false,JSON.stringify(changed));
+  for(const changed of [{revision:1},{revision:2.5},{revision:Infinity},{inputDigest:'bad'},{inputRevision:'bad'},{extra:true}])
+   assert.equal(resultCodec.safeParse({...failure,error:{...failure.error,preMediaRejection:{...failure.error.preMediaRejection,...changed}}}).success,false,JSON.stringify(changed));
+  assert.equal(requestCodec.safeParse({...render,extra:true}).success,false);
+  const {continuation:omitted,...ordinary}=render;assert.deepEqual(requestCodec.parse(ordinary),ordinary);
+ }
+});
+
+test('normal session terminal retry faces retain the original strict request and result',async()=>{
+ const h=await import('../../core/packages/api/session-controller/lib/typert.host.js');
+ const r=await import('../../core/packages/api/session-controller/lib/typert.remote-client.js');
+ for(const rows of [h.TYPERT.invocations,r.default.descriptors]){
+  const call=rows.find(row=>row.method==='retryFailedTurn');assert.ok(call);
+  const req=call.parameters[0].codec.create(),result=call.result.create();
+  const inspect={sessionId:'session',failedEndSeq:60,action:'inspect'};
+  const retry={...inspect,action:'retry',offerId:'00000000-0000-4000-8000-000000000001',requestId:'request',userMessageId:'human'};
+  for(const v of [inspect,retry])assert.deepEqual(req.parse(v),v);
+  for(const v of [{...inspect,extra:true},{...inspect,failedEndSeq:-1},{...inspect,failedEndSeq:1.5},{...retry,offerId:'bad'},{...inspect,action:'retry'}])assert.equal(req.safeParse(v).success,false);
+  const v={available:false,consumed:true,reason:'retained',failedEndSeq:60};assert.deepEqual(result.parse(v),v);
+  for(const bad of [{...v,extra:true},{...v,failedEndSeq:-1},{...v,newTurn:0}])assert.equal(result.safeParse(bad).success,false);
+ }
+});
+
+test('both native render faces keep the strict original writer selector distinct from pre-media proof',()=>{
+ const render={action:'render',ownerEpoch:'epoch',task,operationId:'original-render',targets:[{kind:'editing'}],content:{},source:{path:'/fixture/source.mp4',sha256:'d'.repeat(64)},
+  writerContinuation:{recordId:'a'.repeat(64),preparedSha256:'b'.repeat(64)}};
+ for(const rows of descriptors){
+  const codec=rows.find(row=>row.method==='call').parameters[0].codec.create();
+  assert.deepEqual(codec.parse(render),render);
+  for(const bad of [{recordId:'bad'},{preparedSha256:'bad'},{recordId:'A'.repeat(64)},{root:'/private'},{ready:true},{preparedSha256:17}])
+   assert.equal(codec.safeParse({...render,writerContinuation:{...render.writerContinuation,...bad}}).success,false,JSON.stringify(bad));
+  const both={...render,continuation:{expectedRevision:2,originalInputDigest:'a'.repeat(64),inputRevision:'b'.repeat(64),successorInputDigest:'c'.repeat(64)}};
+  assert.equal(codec.safeParse(both).success,false);
+ }
+});

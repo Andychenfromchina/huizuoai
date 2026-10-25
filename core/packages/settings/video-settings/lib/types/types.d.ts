@@ -984,6 +984,18 @@ export type VideoSettingsRequest = {
 } | {
     action: 'render';
     ownerEpoch: string;
+    /** A stored pre-media rejection permits at most one explicitly bound successor. */
+    continuation?: {
+        expectedRevision: number;
+        originalInputDigest: string;
+        inputRevision: string;
+        successorInputDigest: string;
+    };
+    /** Select an original writer record; never supplies retry authority or private paths. */
+    writerContinuation?: {
+        recordId: string;
+        preparedSha256: string;
+    };
     operationId?: string;
     task: TaskRef;
     draftRefs?: DraftRef[];
@@ -1387,6 +1399,11 @@ export interface VideoSettingsError {
     /** Dispatch facts only. UNKNOWN requires original-operation readback. */
     execution?: {
         state: 'NOT_STARTED' | 'UNKNOWN';
+    };
+    preMediaRejection?: {
+        revision: number;
+        inputDigest: string;
+        inputRevision: string;
     };
     code: string;
     message: string;

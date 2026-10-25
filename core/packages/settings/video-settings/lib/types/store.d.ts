@@ -16,7 +16,17 @@ export interface TaskVersion {
     status: 'FROZEN' | 'RENDERED' | 'FAILED';
     receipt?: RenderReceipt;
 }
+export interface RenderAttempt {
+    inputDigest: string;
+    inputRevision: string;
+    sourceDigest: string;
+    phase: 'CLAIMED' | 'REJECTED_BEFORE_MEDIA' | 'EFFECTS_POSSIBLE';
+}
 export interface TaskState {
+    renderOperations?: Record<string, {
+        revision: number;
+        attempts: RenderAttempt[];
+    }>;
     task: TaskRef;
     overrides: Record<string, Style>;
     versions: TaskVersion[];

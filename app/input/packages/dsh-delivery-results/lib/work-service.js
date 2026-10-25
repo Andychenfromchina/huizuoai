@@ -300,6 +300,7 @@ function postprocessFailed(version) {
     version.record?.status==='PRODUCTION_FAILED'&&version.record.production?.tool==='host_generation_delivery';
 }
 function displayedWorkState(version) {
+  if(version.postprocessRecovery?.state==='WAITING_SELECTION')return 'WAITING_SELECTION';
   return postprocessFailed(version)?version.postprocessRecovery?.state==='RUNNING'?'POSTPROCESS_RECOVERY_UNKNOWN':'POSTPROCESS_FAILED':version.status;
 }
 function summary(work, available, selected) {
@@ -353,7 +354,7 @@ function detail(work, version, available) {
     outcome:workOutcome(work,selected),
     identities: {...publicMetadata(identities),workOperations:workOperations(work)},
     readiness:{state:'unknown',checks:null,reason:'NO_VERIFIED_READINESS'},
-    postprocess:postprocessFailed(selected)?{state:selected.postprocessRecovery?.state??'FAILED',code:selected.postprocessRecovery?.code??selected.record.production.error_code,retryAvailable:!selected.postprocessRecovery}:null,
+    postprocess:postprocessFailed(selected)||selected.postprocessRecovery?.state==='WAITING_SELECTION'?{state:selected.postprocessRecovery?.state??'FAILED',code:selected.postprocessRecovery?.code??selected.record.production.error_code,retryAvailable:!selected.postprocessRecovery}:null,
     progress:{state:displayedWorkState(selected),stage:text(selected.progress?.stage,100)?selected.progress.stage:null,
       providerTaskId:text(selected.identities?.providerTaskId)?selected.identities.providerTaskId:null,
       actions:[{action:'files',enabled:artifacts.length>0,reason:artifacts.length?null:'NO_RECORDED_ARTIFACTS'},
@@ -864,6 +865,17 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
         return {exists:true,frozen:{styles:structuredClone(selected.snapshot.styles),revision:digest(selected.snapshot.styles),version:selected.version,
           ...(asr?{asr}: {})}};
       }
+      // Generated V1 supplies source identity, never historical editing styles.
+      // The Engine may use only an already persisted creation baseline for this task.
+      const generated=version===undefined?null:candidates.find(item=>item.version===version&&item.kind==='generate');
+      if(generated?.status==='COMPLETED'&&generated.durableGeneration&&generated.preparationBinding?.durableJobId
+        &&!work.legacy&&!work.versions.some(item=>item.kind!=='generate')) {
+        const managed=await captureDurableDelivery(generated.preparationBinding.durableJobId,auth);check();
+        managed.assertWork(work,generated);await managed.assertCurrent();check();
+        const video=managed.receipt.value.video;
+        if(!HASH.test(video?.sha256??''))fail('GENERATION_DELIVERY_BINDING_INVALID');
+        return {exists:true,generatedSource:{version:generated.version,sha256:video.sha256}};
+      }
       // Missing legacy settings may adopt a prospective baseline only after
       // completed local versions. No historical snapshot or receipt is rewritten.
       const canAdoptDefaults=originalLocalConversation(work,auth)&&work.versions.length>0&&
@@ -1369,7 +1381,8 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
           const loudness={enabled:false,integratedLufs:-16,truePeakDbtp:-1.5,lra:11};
           selected.styles.editing.audio.loudness={...loudness};selected.editing.audio.loudness={...loudness};
         }
-        const expectedContent={...selected.content,transcripts:attempt.result.content.transcriptRefs,wav:attempt.result.content.wav};
+        const expectedContent=selected.content.subtitleCues?.length?selected.content:
+          {...selected.content,transcripts:attempt.result.content.transcriptRefs,wav:attempt.result.content.wav};
         // Bind first-final text changes to the already validated original selection.
         // Context-only suggestions never become replacements, and the frozen plan
         // itself must match so missing/changed corrections cannot silently render.
@@ -3473,7 +3486,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     const access=makeAccess(auth,work,selected,{artifacts:false,
       generationContinuation:selected.kind==='generate'&&Boolean(selected.preparationBinding?.durableJobId||selected.executionBinding)});
     const fingerprint=(current,entry)=>digest({task:current.task,cwd:current.cwd,version:entry.version,kind:entry.kind,operationId:entry.operationId,
-      reservationId:entry.reservationId,requestDigest:entry.requestDigest,preparation:entry.preparation??null,preparationBinding:entry.preparationBinding??null});
+      reservationId:entry.reservationId,requestDigest:entry.requestDigest,preparation:entry.preparation??null,preparationBinding:entry.preparationBinding??null,postprocessRecovery:entry.postprocessRecovery??null});
     const original=fingerprint(work,selected);
     const originalLegacyBinding=!selected.preparationBinding?.durableJobId&&selected.executionBinding?digest(selected.executionBinding):null;
     const authority={
@@ -3515,41 +3528,129 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
   }
   // The fixed Host consumer obtains a ledger capability; no fake tool event is
   // inserted into the conversation. The original session must already be live.
-  async function presentRegisteredGeneration(managed,work,version,auth,retryPostprocess=false) {
+  async function readGenerationSelection(managed,work,version,auth,expected) {
+    const service=getPostprocessService?.(),key=serviceIdentity(service);
+    if(typeof service?.inspect!=='function')fail('POSTPROCESS_RETRY_UNAVAILABLE');
+    const check=async()=>{auth.check();await managed.assertCurrent();await auth.assertPostprocessHuman?.();auth.check();
+      if(serviceIdentity(getPostprocessService?.())!==key)fail('POSTPROCESS_SERVICE_CHANGED');};
+    await check();
+    const response=await service.inspect({ownerEpoch:auth.ownerEpoch,task:work.task,operationId:expected.operationId},{signal:auth.signal,assertCurrent:check});
+    await check();
+    const prep=response?.preparation,selection=response?.selection;
+    if(response?.ok!==true||!selection||!prep||prep.cancelled===true||prep.processSettled!==true||prep.render
+      ||!['TRANSCRIBED_NOT_QC','FAILED'].includes(prep.status)||digest(prep.task)!==digest(work.task)
+      ||prep.operationId!==expected.operationId||prep.attemptId!==expected.attemptId
+      ||digest(selection.task)!==digest(work.task)||selection.operationId!==expected.operationId||selection.attemptId!==expected.attemptId
+      ||expected.sourceSha256!==managed.receipt.value.video.sha256||selection.request?.source?.sha256!==expected.sourceSha256
+      ||digest(selection.request)!==expected.requestDigest)fail('SELECTION_PREPARATION_CHANGED');
+    return {ok:true,action:'selectionPrepared',selection};
+  }
+  async function presentRegisteredGeneration(managed,work,version,auth,retryPostprocess=false,selectionRequest) {
     if(typeof onGenerationDelivered!=='function')fail('GENERATION_DELIVERY_UNAVAILABLE');
     managed.assertWork(work,version);
     if(version.status!=='COMPLETED'||digest(version.durableGeneration)!==digest(managed.binding))
       fail('GENERATION_REGISTRATION_UNVERIFIED');
-    const assertCurrent=async()=>{auth.check();await managed.assertCurrent();auth.check();};
+    const assertCurrent=async()=>{auth.check();await managed.assertCurrent();await auth.assertPostprocessHuman?.();auth.check();};
     await assertCurrent();
     const result=await resolveToolResult(work.workId,version.version,{sessionId:work.task.sessionId},managed.receipt.value);
     await assertCurrent();
     const delivered=await onGenerationDelivered({durableJobId:managed.record.durableJobId,originalOperationId:version.operationId,
-      work:result,value:structuredClone(managed.receipt.value),signal:auth.signal,assertCurrent,retryPostprocess});
+      work:result,value:structuredClone(managed.receipt.value),signal:auth.signal,assertCurrent,retryPostprocess,...(selectionRequest?{selectionRequest}:{})});
     await assertCurrent();
+    if(delivered?.ok===true&&delivered.action==='selectionPrepared') {
+      if(selectionRequest)fail('SELECTION_RENDER_UNVERIFIED');
+      const context=delivered.selection,sourcePin=generationSourcePin(work,version);
+      const selection={operationId:context.operationId,attemptId:context.attemptId,sourceSha256:context.request.source.sha256,requestDigest:digest(context.request),planDigest:null};
+      const read=await readGenerationSelection(managed,work,version,auth,selection);
+      await auth.store.update(auth.ownerKey,auth.check,current=>{
+        const live=current.works[work.workId],selected=live?.versions.find(v=>v.version===version.version);
+        if(!selected||generationSourcePin(live,selected)!==sourcePin)fail('EXECUTION_BINDING_CHANGED');
+        authorize(live,auth);managed.assertWork(live,selected);
+        const claim=selected.postprocessRecovery;
+        if(claim&&(claim.state!=='RUNNING'||claim.selection||claim.sourcePin!==sourcePin))fail('GENERATION_POSTPROCESS_RECOVERY_CONSUMED');
+        selected.postprocessRecovery={...(claim??{attempt:1,sourcePin,startedAt:new Date(now()).toISOString(),code:null,resultVersion:null}),state:'WAITING_SELECTION',selection};
+      });
+      return read;
+    }
     return delivered;
   }
   // One explicit local recovery uses the original delivered source. The durable
   // claim survives a double click or process exit; it never dispatches Create.
-  async function resumeGenerationPostprocess(workId,number,caller,signal) {
+  async function resumeGenerationPostprocess(workId,number,caller,signal,selectionPlan,humanSource) {
     const auth=capture(caller,signal,true),state=await auth.store.read(auth.ownerKey,auth.check);
     const work=state.works[workId],version=work?.versions.find(v=>v.version===number);
-    if(!version||!postprocessFailed(version)||!version.preparationBinding?.durableJobId)fail('GENERATION_POSTPROCESS_UNAVAILABLE');
+    if(!version||version.kind!=='generate'||version.status!=='COMPLETED'||!version.preparationBinding?.durableJobId)fail('GENERATION_POSTPROCESS_UNAVAILABLE');
     authorize(work,auth);
     const managed=await captureDurableDelivery(version.preparationBinding.durableJobId,auth);
     const originalCheck=auth.check;auth.check=()=>{originalCheck();managed.check();};
     durableAuthorities.set(auth,managed);managed.assertWork(work,version);
     await managed.assertCurrent();auth.check();
     const sourcePin=generationSourcePin(work,version);
+    const followup=humanSource||version.postprocessRecovery?.humanSource?structuredClone(humanSource??version.postprocessRecovery.humanSource):undefined;
+    if(humanSource&&version.postprocessRecovery&&digest(followup)!==digest(version.postprocessRecovery.humanSource??null))
+      fail('GENERATION_POSTPROCESS_RECOVERY_CONSUMED');
+    if(followup){
+      const prepare=auth.bindings?.prepareGenerationPostprocess,reader=auth.bindings?.readDisplayHumanSource;
+      if(typeof prepare!=='function'||typeof reader!=='function')fail('GENERATION_POSTPROCESS_UNAVAILABLE');
+      const plan=await prepare.call(auth.bindings,version.preparationBinding.durableJobId,
+        {sessionId:work.task.sessionId,signal,humanSource:followup});
+      auth.check();await managed.assertCurrent();auth.check();
+      if(plan.workId!==workId||plan.sourceVersion!==number||digest(plan.humanSource??null)!==digest(followup)||!plan.request)
+        fail('DISPLAY_HUMAN_SOURCE_CHANGED');
+      auth.assertPostprocessHuman=async()=>{
+        const current=async()=>{auth.check();await managed.assertCurrent();auth.check();
+          if(auth.bindings.prepareGenerationPostprocess!==prepare||auth.bindings.readDisplayHumanSource!==reader)fail('SOURCE_SERVICE_CHANGED');};
+        await current();await reader.call(auth.bindings,followup,auth.captured,{signal,assertCurrent:current});await current();
+      };
+      await auth.assertPostprocessHuman();
+    }
+    if(!postprocessFailed(version)&&!version.postprocessRecovery) {
+      if(selectionPlan!==undefined||followup)fail('SELECTION_PREPARATION_CHANGED');
+      // A Host that already obtained a real preparation can adopt that exact
+      // waiting state. No missing-row inference and no new renderer dispatch.
+      const operationId='generation-postprocess-'+digest([managed.record.durableJobId,managed.record.jobDigest]);
+      const record=state.preparations?.[digest(operationId)];
+      if(!record||digest(record.task)!==digest(work.task)||record.cancelled||record.render)fail('GENERATION_POSTPROCESS_UNAVAILABLE');
+      const selection={operationId,attemptId:record.currentAttemptId,sourceSha256:record.selection.request.source?.sha256,
+        requestDigest:digest(record.selection.request),planDigest:null};
+      const read=await readGenerationSelection(managed,work,version,auth,selection);
+      await auth.store.update(auth.ownerKey,auth.check,current=>{
+        const live=current.works[workId],selected=live?.versions.find(v=>v.version===number);
+        if(!selected||generationSourcePin(live,selected)!==sourcePin||selected.postprocessRecovery
+          ||digest(current.preparations?.[digest(operationId)]??null)!==digest(record))fail('GENERATION_POSTPROCESS_RECOVERY_CONSUMED');
+        authorize(live,auth);managed.assertWork(live,selected);
+        selected.postprocessRecovery={attempt:1,sourcePin,startedAt:new Date(now()).toISOString(),code:null,resultVersion:null,state:'WAITING_SELECTION',selection};
+      });
+      return read;
+    }
+    const waiting=version.postprocessRecovery?.state==='WAITING_SELECTION'?version.postprocessRecovery:undefined;
+    let selectionRequest;
+    if(waiting) {
+      if(waiting.sourcePin!==sourcePin)fail('EXECUTION_BINDING_CHANGED');
+      const read=await readGenerationSelection(managed,work,version,auth,waiting.selection);
+      if(selectionPlan===undefined)return {...read,...(followup?{humanSource:structuredClone(followup)}:{})};
+      selectionRequest={...read.selection.request,ownerEpoch:auth.ownerEpoch,selectionPlan};
+    }else if(selectionPlan!==undefined)fail('SELECTION_PREPARATION_CHANGED');
     await auth.store.update(auth.ownerKey,auth.check,current=>{
       const live=current.works[workId],selected=live?.versions.find(v=>v.version===number);
-      if(!selected||generationSourcePin(live,selected)!==sourcePin||!postprocessFailed(selected))fail('EXECUTION_BINDING_CHANGED');
+      if(!selected||generationSourcePin(live,selected)!==sourcePin||(!waiting&&!postprocessFailed(selected)))fail('EXECUTION_BINDING_CHANGED');
       authorize(live,auth);managed.assertWork(live,selected);
-      if(selected.postprocessRecovery)fail('GENERATION_POSTPROCESS_RECOVERY_CONSUMED');
-      selected.postprocessRecovery={attempt:1,sourcePin,state:'RUNNING',startedAt:new Date(now()).toISOString(),code:null,resultVersion:null};
+      if(waiting) {
+        if(digest(selected.postprocessRecovery)!==digest(waiting)||waiting.selection.planDigest!==null)fail('GENERATION_POSTPROCESS_RECOVERY_CONSUMED');
+        const record=current.preparations?.[digest(waiting.selection.operationId)];
+        if(!record||record.currentAttemptId!==waiting.selection.attemptId||record.cancelled||record.render
+          ||digest(record.selection.request)!==waiting.selection.requestDigest)fail('SELECTION_PREPARATION_CHANGED');
+        validateSelectionPlan(record,selectionPlan);
+        selected.postprocessRecovery={...waiting,state:'RUNNING',selection:{...waiting.selection,planDigest:digest(selectionPlan)}};
+      }else{
+        if(selected.postprocessRecovery)fail('GENERATION_POSTPROCESS_RECOVERY_CONSUMED');
+        selected.postprocessRecovery={attempt:1,sourcePin,state:'RUNNING',startedAt:new Date(now()).toISOString(),code:null,resultVersion:null,
+          ...(followup?{humanSource:structuredClone(followup)}:{})};
+      }
     });
     try {
-      const returned=await presentRegisteredGeneration(managed,work,version,auth,true);
+      const returned=await presentRegisteredGeneration(managed,work,version,auth,true,selectionRequest);
+      if(returned?.ok===true&&returned.action==='selectionPrepared')return {...returned,...(followup?{humanSource:structuredClone(followup)}:{})};
       if(returned?.schema_version!=='baishang-video-settings-render.v1'||returned.work_id!==workId||
         !Number.isSafeInteger(returned.version)||returned.version<=number)fail('POSTPROCESS_RESULT_UNVERIFIED');
       const bound=await getBoundExecution(workId,returned.version,{sessionId:work.task.sessionId},signal);

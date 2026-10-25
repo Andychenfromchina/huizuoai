@@ -50,8 +50,12 @@ def recheck(ctx, tmp=True):
     node(os.stat('writer.lock', dir_fd=ctx['control'], follow_symlinks=False), b['lock'], False, b['uid'])
     node(os.fstat(ctx['lock']), b['lock'], False, b['uid'])
 
+def leaf_name(ctx, name):
+    return ('continuation-' if ctx.get('continuation') else '') + name
+
 def read_leaf(ctx, name):
-    need(name in NAMES)
+    need(name in NAMES or (name == 'continuation-request.json' and not ctx.get('continuation')))
+    name = leaf_name(ctx, name)
     fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=ctx['control'])
     try:
         before = os.fstat(fd)
@@ -77,6 +81,7 @@ def read_leaf(ctx, name):
 def write_leaf(ctx, name, value, replace=False):
     need(name in NAMES); recheck(ctx)
     raw = encode(value); need(len(raw) <= (ARTIFACT_LIMIT if name == 'artifacts-confirmed.json' else 1048576))
+    name = leaf_name(ctx, name)
     temporary = '.state-' + uuid.uuid4().hex if replace else name
     fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=ctx['control'])
     try:
@@ -104,7 +109,7 @@ def poison(ctx, reason):
     node(os.fstat(ctx['control']), b['control'], True, b['uid'])
     node(os.stat('.writer-control', dir_fd=ctx['root'], follow_symlinks=False), b['control'], True, b['uid'])
     try:
-        fd = os.open('unknown.json', os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=ctx['control'])
+        fd = os.open(leaf_name(ctx, 'unknown.json'), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=ctx['control'])
     except FileExistsError:
         ctx['phase'] = 'UNKNOWN'
         return
@@ -611,11 +616,12 @@ def confirm_artifacts(ctx, request, request_sha):
 
 def validate(request, budget):
     artifact_action = request.get('action') == 'confirm-artifacts'
+    continuation = request.get('action') == 'continue-prepared'
     ingest.exact(request, 'schemaVersion protocolVersion action binding execution readySha256'
-                 + (' publicationBinding files hostRecords outputParents' if artifact_action else ''))
+                 + (' publicationBinding files hostRecords outputParents' if artifact_action else ' previous' if continuation else ''))
     need(request['schemaVersion'] == request['protocolVersion'] == (2 if artifact_action else VERSION)
          and type(request['schemaVersion']) is int and type(request['protocolVersion']) is int
-         and request['action'] in ('launch', 'claim', 'confirm-artifacts'))
+         and request['action'] in ('launch', 'claim', 'confirm-artifacts', 'continue-prepared'))
     b = request['binding']
     ingest.exact(b, 'runNonce operationId ownerKey uid runRoot root tmp control lock worker runtime implementation')
     ingest.digest(b['runNonce']); need(type(b['uid']) is int and b['uid'] == os.geteuid())
@@ -643,6 +649,82 @@ def validate(request, budget):
     else:
         need(request['readySha256'] is None)
     return b
+
+def continue_prepared(ctx, request):
+    """Consume only the bound Build86 pre-worker failure under its original FD.
+
+    Ordinary launch never accepts this namespace. The old PREPARED marker and
+    every historical receipt remain byte-identical; a durable unknown marker
+    fences a delayed old helper before the successor can enter its worker.
+    """
+    b = ctx['binding']; previous = request['previous']; budget = ctx['budget']
+    ingest.exact(previous, 'recordId recordPath files'); ingest.digest(previous['recordId'])
+    files = previous['files']; ingest.exact(files, 'prepared launch process stdout outcome worker')
+    root = Path(b['runRoot']); record = root.parent.parent / 'writer-records' / previous['recordId']
+    need(previous['recordPath'] == str(record), UNKNOWN)
+    ingest.physical(str(record), directory=True)
+    info = record.lstat(); need(info.st_uid == b['uid'] and stat.S_IMODE(info.st_mode) == 0o700, UNKNOWN)
+    expected = {'prepared': record / 'prepared.json', 'launch': root / '.writer-control/launch-request.json',
+                'process': root / 'process.json', 'stdout': root / 'stdout.bin', 'outcome': record / 'outcome.json',
+                'worker': root / 'ingest-request.json'}
+    values = {}
+    for key, ref in files.items():
+        ingest.exact(ref, 'path bytes sha256'); need(ref['path'] == str(expected[key]), UNKNOWN)
+        need(ingest.hash_file(ref['path'], budget, 'writer-history') == ref, UNKNOWN)
+        info = expected[key].lstat()
+        need(stat.S_ISREG(info.st_mode) and info.st_uid == b['uid'] and info.st_nlink == 1
+             and stat.S_IMODE(info.st_mode) == 0o600 and info.st_size <= 1048576, UNKNOWN)
+        raw = expected[key].read_bytes(); need(len(raw) == ref['bytes'] and hashlib.sha256(raw).hexdigest() == ref['sha256'], UNKNOWN)
+        values[key] = ingest.strict_json(raw)
+    old = values['prepared']['binding']; old_digest = bound_hash(old)
+    need(previous['recordId'] == hashlib.sha256(encode({'ownerKey': b['ownerKey'], 'operationId': b['operationId'], 'kind': 'ingest'})).hexdigest(), UNKNOWN)
+    need({k: v for k, v in old.items() if k not in ('worker', 'implementation')} ==
+         {k: v for k, v in b.items() if k not in ('worker', 'implementation')}, UNKNOWN)
+    need(old['worker'] == {'kind': 'ingest', 'request': files['worker']} and b['worker']['kind'] == 'ingest', UNKNOWN)
+    old_rows = {r['role']: r for r in old['implementation']['files']}
+    new_rows = {r['role']: r for r in b['implementation']['files']}
+    need(len(old_rows) == len(old['implementation']['files']) and old_rows.keys() == new_rows.keys(), UNKNOWN)
+    # This admission is limited to the inspected Build86 pre-worker failure.
+    # A different old import graph cannot inherit its pre-dispatch conclusion.
+    old_identity = ingest.identity({'schemaVersion': 1, 'files': [
+        {'role': role, 'sha256': old_rows[role]['sha256']} for role in sorted(old_rows)]})['sha256']
+    need(len(old_rows) == 137 and old_identity == old['implementation']['sha256'] ==
+         '40da41397ef08b1a991ac805318d668579d0554a7d994bb5c03eb1e39c9de0a8', UNKNOWN)
+    need(all(old_rows[k] == new_rows[k] for k in old_rows if k not in ('writer-control-python', 'ingest-python')), UNKNOWN)
+    need(all(old_rows[k]['path'] == new_rows[k]['path'] for k in old_rows), UNKNOWN)
+    prepared = values['prepared']; launch = values['launch']; process = values['process']; outcome = values['outcome']; failure = values['stdout']
+    need(prepared == {'protocolVersion': 1, 'bindingSha256': old_digest, 'binding': old, 'workerExecution': values['worker']['execution']}, UNKNOWN)
+    need(launch == {'schemaVersion': 1, 'protocolVersion': 1, 'action': 'launch', 'binding': old,
+                    'execution': launch['execution'], 'readySha256': None}, UNKNOWN)
+    need(failure == {'protocolVersion': 1, 'status': 'WRITER_CONTROL_FAILED', 'requestSha256': files['launch']['sha256'],
+                     'code': INVALID, 'retryable': False, 'scratchDisposition': 'RETAINED_NOT_PROVEN', 'failureType': 'ValueError'}, UNKNOWN)
+    need(process['argv'] == [old['runtime']['bundledPython']['path'], '-I', '-B', old_rows['draw-python']['path'],
+         'writer-control', '--request', files['launch']['path'], '--request-sha256', files['launch']['sha256'], '--ready-fd', '3'], UNKNOWN)
+    need(process['exitCode'] == outcome['exitCode'] == 2 and process['signal'] is None and outcome['signal'] is None
+         and process['error'] == outcome['error'] == INVALID and process['ready']['completed'] is False
+         and outcome['readyAccepted'] is False and outcome['cleanupEligible'] is False
+         and outcome['bindingSha256'] == old_digest and outcome['protocolVersion'] == 1
+         and process['requestSha256'] == files['worker']['sha256'] and process['stdoutBytes'] == files['stdout']['bytes']
+         and process['processControl'] == outcome['processControl']
+         and process['processControl']['directChildReaped'] is True and process['processControl']['closeObserved'] is True, UNKNOWN)
+    wc = process['writerControl']
+    need(wc['recordId'] == previous['recordId'] and wc['bindingSha256'] == old_digest
+         and wc['readySha256'] is None and wc['cleanupEligible'] is False, UNKNOWN)
+    need(b['worker']['request']['path'] == str(root / 'ingest-continuation-request.json'), UNKNOWN)
+    successor = ingest.strict_json(Path(b['worker']['request']['path']).read_bytes())
+    need(read_leaf(ctx, 'continuation-request.json')[0] == request, UNKNOWN)
+    need({k: v for k, v in values['worker'].items() if k not in ('runtime', 'implementation', 'execution')} ==
+         {k: v for k, v in successor.items() if k not in ('runtime', 'implementation', 'execution')}, UNKNOWN)
+    need(read_leaf(ctx, 'state.json')[0] == {'protocolVersion': 1, 'bindingSha256': old_digest, 'phase': 'PREPARED'}, UNKNOWN)
+    need(set(os.listdir(ctx['control'])) == {'writer.lock', 'state.json', 'launch-request.json', 'continuation-request.json'}, UNKNOWN)
+    need(set(os.listdir(record)) == {'prepared.json', 'outcome.json'}, UNKNOWN)
+    recheck(ctx)
+    # This first durable write consumes the only continuation, even if a later
+    # write or the READY acknowledgement is lost. It is not cleanup eligibility.
+    write_leaf(ctx, 'unknown.json', {'protocolVersion': 1, 'bindingSha256': old_digest,
+               'reason': 'CONTINUATION_CONSUMED', 'successorBindingSha256': ctx['bindingSha256'], 'historySha256': hashlib.sha256(encode(previous)).hexdigest()})
+    ctx['continuation'] = True
+    write_leaf(ctx, 'state.json', {'protocolVersion': 1, 'bindingSha256': ctx['bindingSha256'], 'phase': 'PREPARED'})
 
 def main(argv, started):
     global ACTIVE, AUDIT_INSTALLED
@@ -673,8 +755,11 @@ def main(argv, started):
                 need(args.ready_fd is None)
                 result = claim_cleanup(ctx, request['readySha256'])
                 print(encode(result).decode('utf8')); return 0
+            if request['action'] == 'continue-prepared':
+                need(path == Path(b['runRoot']) / '.writer-control/continuation-request.json', UNKNOWN)
+                continue_prepared(ctx, request)
             marker, _ = read_leaf(ctx, 'state.json')
-            need('unknown.json' not in os.listdir(ctx['control']), UNKNOWN)
+            need(leaf_name(ctx, 'unknown.json') not in os.listdir(ctx['control']), UNKNOWN)
             need(marker == {'protocolVersion': VERSION, 'bindingSha256': ctx['bindingSha256'], 'phase': 'PREPARED'}, UNKNOWN)
             ready(ctx, args.ready_fd)
             ACTIVE = ctx
@@ -694,7 +779,7 @@ def main(argv, started):
             finally:
                 try:
                     phase, _ = read_leaf(ctx, 'state.json')
-                    if phase.get('phase') == 'READY' and 'unknown.json' not in os.listdir(ctx['control']):
+                    if phase.get('phase') == 'READY' and leaf_name(ctx, 'unknown.json') not in os.listdir(ctx['control']):
                         write_leaf(ctx, 'terminal.json', {'protocolVersion': VERSION, 'bindingSha256': ctx['bindingSha256'],
                             'primaryType': type(primary).__name__ if primary else None,
                             'primaryExitCode': primary.code if isinstance(primary, SystemExit) and type(primary.code) is int else None,

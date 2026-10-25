@@ -276,6 +276,7 @@ def implementation_paths(runtime):
         ('draw-python', 'draw.py'), ('ingest-python', 'render_ingest.py'),
         ('settings-python', 'render_settings.py'), ('subtitle-python', 'render_subtitle_png.py'),
         ('font-resources-python', 'font_resources.py'),
+        ('dialogue-plan-python', 'dialogue_plan.py'),
         ('writer-control-python', 'writer_control.py'), ('editing-python', 'render_editing.py'),
         ('cover-wrapper-python', 'video-ip-cover-packaging/scripts/render_default_covers.py'),
         ('cover-renderer-python', 'video-ip-cover-packaging/assets/render_covers.py'),
@@ -308,6 +309,7 @@ def implementation_paths(runtime):
     for module_name, role in (('render_ingest', 'ingest-python'),
                               ('render_subtitle_png', 'subtitle-python'),
                               ('font_resources', 'font-resources-python'),
+                              ('dialogue_plan', 'dialogue-plan-python'),
                               ('writer_control', 'writer-control-python'),
                               ('render_editing', 'editing-python')):
         module = sys.modules.get(module_name)

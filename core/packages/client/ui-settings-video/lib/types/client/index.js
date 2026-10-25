@@ -224,14 +224,17 @@ export function apply(ctx) {
         const signal = AbortSignal.any([callerSignal, lifetime.signal, ...(reading ? [roleLifetime.signal] : [])]);
         const access = ctx.uiWorkspace.directoryAccess.getSnapshot(), identity = controller.state.getSnapshot().identity;
         const service = ctx.remote.videoSettings;
+        const serviceIdentity = Reflect.get(service, Symbol.for('cordis.original')) ?? service;
         const current = () => {
             if (reading && roleMediaRevision.getSnapshot() !== optionsRevision)
                 throw Error('TASK_SETUP_OPTIONS_CHANGED');
             signal.throwIfAborted();
             const next = ctx.uiWorkspace.directoryAccess.getSnapshot(), owner = controller.state.getSnapshot().identity;
+            const nextService = ctx.remote.videoSettings;
             if (!identity || !access.allowed || !access.ownerKey || !next.allowed || next.generation !== access.generation
                 || next.ownerKey !== access.ownerKey || owner?.ownerKey !== identity.ownerKey || owner.ownerEpoch !== identity.ownerEpoch
-                || request.ownerEpoch !== identity.ownerEpoch || ctx.remote.videoSettings !== service)
+                || request.ownerEpoch !== identity.ownerEpoch
+                || (Reflect.get(nextService, Symbol.for('cordis.original')) ?? nextService) !== serviceIdentity)
                 throw Error('MEMBER_CHANGED');
         };
         current();

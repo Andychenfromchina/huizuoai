@@ -646,6 +646,39 @@ const videoSettingsParameters = object$2({ request: { oneOf: [
 const videoSettingsRenderParameters = object$2({ request: action("render", "按会员默认、任务覆盖和本次 draftRefs 冻结完整设置，执行本地渲染并交付新版本。纯封面仅表示本地图片产物；不发布、不调用付费生成。", {
 	task,
 	operationId: text$3("同一次明确制作的稳定操作 ID；重试必须沿用。省略时 Host 使用真实 tool call ID。"),
+	continuation: object$2({
+		expectedRevision: {
+			type: "integer",
+			minimum: 2
+		},
+		originalInputDigest: {
+			type: "string",
+			pattern: "^[a-f0-9]{64}$"
+		},
+		inputRevision: {
+			type: "string",
+			pattern: "^[a-f0-9]{64}$"
+		},
+		successorInputDigest: {
+			type: "string",
+			pattern: "^[a-f0-9]{64}$"
+		}
+	}, [
+		"expectedRevision",
+		"originalInputDigest",
+		"inputRevision",
+		"successorInputDigest"
+	]),
+	writerContinuation: object$2({
+		recordId: {
+			type: "string",
+			pattern: "^[a-f0-9]{64}$"
+		},
+		preparedSha256: {
+			type: "string",
+			pattern: "^[a-f0-9]{64}$"
+		}
+	}, ["recordId", "preparedSha256"]),
 	draftRefs: {
 		type: "array",
 		items: draftRef,
@@ -2550,6 +2583,19 @@ function validateState(value) {
 		for (const [key, task] of Object.entries(value.tasks)) {
 			if (!record(task) || !taskRef(task.task) || key !== JSON.stringify([task.task.sessionId, task.task.taskId]) || !map(task.overrides) || !Array.isArray(task.versions)) fail$2("STORAGE_INVALID");
 			if (task.issued !== void 0 && (!record(task.issued) || Object.keys(task.issued).sort().join(",") !== "callId,cwd" || !text$1(task.issued.callId) || !text$1(task.issued.cwd) || !isAbsolute(task.issued.cwd) || resolve(task.issued.cwd) !== task.issued.cwd)) fail$2("STORAGE_INVALID");
+			if (task.renderOperations !== void 0) {
+				if (!map(task.renderOperations)) fail$2("STORAGE_INVALID");
+				for (const [operationId, operation] of Object.entries(task.renderOperations)) {
+					if (!text$1(operationId) || !record(operation) || Object.keys(operation).sort().join(",") !== "attempts,revision" || !Number.isSafeInteger(operation.revision) || Number(operation.revision) < 1 || Number(operation.revision) > 4 || !Array.isArray(operation.attempts) || operation.attempts.length < 1 || operation.attempts.length > 2) fail$2("STORAGE_INVALID");
+					for (const attempt of operation.attempts) if (!record(attempt) || Object.keys(attempt).sort().join(",") !== "inputDigest,inputRevision,phase,sourceDigest" || !revision(attempt.inputDigest) || !revision(attempt.inputRevision) || !revision(attempt.sourceDigest) || ![
+						"CLAIMED",
+						"REJECTED_BEFORE_MEDIA",
+						"EFFECTS_POSSIBLE"
+					].includes(String(attempt.phase))) fail$2("STORAGE_INVALID");
+					const last = operation.attempts.at(-1);
+					if (operation.attempts.length === 2 && operation.attempts[0].phase !== "REJECTED_BEFORE_MEDIA" || operation.revision !== (operation.attempts.length - 1) * 2 + (last.phase === "CLAIMED" ? 1 : 2)) fail$2("STORAGE_INVALID");
+				}
+			}
 			if (task.createdDefaults !== void 0) {
 				if (!record(task.createdDefaults) || Object.keys(task.createdDefaults).filter((key) => key !== "unselectedFontTargets").sort().join(",") !== "revision,styles" || !revision(task.createdDefaults.revision) || styleSha256(validateStyles(task.createdDefaults.styles)) !== task.createdDefaults.revision || !validUnselectedFontTargets(task.createdDefaults.unselectedFontTargets, validateStyles(task.createdDefaults.styles))) fail$2("STORAGE_INVALID");
 			}
@@ -2923,6 +2969,21 @@ var VideoSettingsStore = class {
 				dirMode: 448,
 				assertCurrent
 			});
+			const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+			try {
+				const stat = await file.stat(), current = await lstat(path);
+				if (!stat.isFile() || stat.nlink !== 1 || stat.ino !== current.ino || stat.dev !== current.dev || !(await file.readFile()).equals(bytes)) fail$2("WRITE_FAILED");
+				await file.sync();
+			} finally {
+				await file.close();
+			}
+			const directory = await open(dirname(path), constants.O_RDONLY | constants.O_NOFOLLOW);
+			try {
+				await directory.sync();
+			} finally {
+				await directory.close();
+			}
+			assertCurrent();
 		} catch {
 			assertCurrent();
 			fail$2("WRITE_FAILED");
@@ -5366,6 +5427,7 @@ var VideoSettingsEngine = class {
 	bootId = randomUUID();
 	operations = /* @__PURE__ */ new Set();
 	controller = new AbortController();
+	preMediaRejections = /* @__PURE__ */ new WeakMap();
 	asrOperations = /* @__PURE__ */ new Map();
 	constructor(bindings) {
 		this.bindings = bindings;
@@ -5558,7 +5620,7 @@ var VideoSettingsEngine = class {
 		};
 	}
 	/** Resolve proven task inputs without backfilling a historical creation baseline. */
-	async taskStyles(task, id, caller, version, targets = [], initialize) {
+	async taskStyles(task, id, caller, version, targets = [], initialize, source) {
 		if (version === void 0 && task.createdDefaults) return {
 			...clone(task.createdDefaults),
 			source: "creation"
@@ -5588,6 +5650,14 @@ var VideoSettingsEngine = class {
 					styles: frozenStyles(styles, targets),
 					revision: history.frozen.revision,
 					source: "execution"
+				};
+			}
+			if (version !== void 0 && task.createdDefaults && task.versions.length === 0 && history.exists === true && history.generatedSource?.version === version && source && "sha256" in source && /^[a-f0-9]{64}$/.test(source.sha256) && history.generatedSource.sha256 === source.sha256) {
+				const baseline = clone(task.createdDefaults);
+				if (styleSha256(validateStyles(baseline.styles)) !== baseline.revision) fail("SNAPSHOT_CHANGED");
+				return {
+					...baseline,
+					source: "creation"
 				};
 			}
 			const unexecuted = version === void 0 && task.versions.length === 0 && history.canInitializeDefaults === true;
@@ -6791,7 +6861,9 @@ var VideoSettingsEngine = class {
 					"sourcePlan",
 					"selectionGoal",
 					"selectionPlan",
-					"dialogueReview"
+					"dialogueReview",
+					"continuation",
+					"writerContinuation"
 				],
 				artifact: ["previewId", "artifactPath"],
 				bindSource: [
@@ -6870,7 +6942,8 @@ var VideoSettingsEngine = class {
 				action: requestActions.includes(request?.action) ? request.action : "read",
 				error: {
 					...safeError(error, !dispatched || request?.action === "patchDraft"),
-					...context
+					...context,
+					...error instanceof Error && this.preMediaRejections.has(error) ? { preMediaRejection: this.preMediaRejections.get(error) } : {}
 				},
 				...error instanceof Rejected && error.draft ? { draft: error.draft } : {},
 				...error instanceof Rejected && error.current ? { current: error.current } : {}
@@ -9277,6 +9350,10 @@ var VideoSettingsEngine = class {
 		}
 		const { context, words, result } = await this.selectionEvidence(record, id, caller, signal);
 		if (plan.transcriptSha256 !== context.transcriptSha256) fail("SELECTION_TRANSCRIPT_CHANGED");
+		if (record.selection.selected.content.subtitleCues?.length) {
+			const clock = record.selection.selected.ingest.clock;
+			if ((record.selection.selected.editing?.speed ?? 1) !== 1 || plan.dialogue || plan.ranges.length !== 1 || plan.ranges[0].startSeconds !== 0 || Math.abs(plan.ranges[0].endSeconds - clock.durationSeconds) > 1e-8 || record.selection.request.clip && (record.selection.request.clip.startSeconds !== 0 || Math.abs(record.selection.request.clip.endSeconds - clock.durationSeconds) > 1 / context.fps)) fail("AUTHORED_SELECTION_MUST_PRESERVE_SOURCE");
+		}
 		if (request.dialogueReview && !plan.dialogue) fail("DIALOGUE_REVIEW_REQUIRED");
 		const clip = record.selection.request.clip, clock = record.selection.selected.ingest.clock, fps = context.fps;
 		const ranges = editingSelectionFrames({
@@ -9672,8 +9749,76 @@ var VideoSettingsEngine = class {
 			throw error;
 		}
 	}
+	async claimRender(request, id, caller, admission) {
+		const { ownerEpoch: _epoch, continuation, ...input } = request;
+		const inputDigest = styleSha256(input);
+		const sourceDigest = styleSha256({
+			task: request.task,
+			source: request.source,
+			sourcePlan: request.sourcePlan ?? null,
+			sourceTracks: request.sourceTracks ?? null,
+			redoOfVersion: request.redoOfVersion ?? null
+		});
+		const revision = await this.store.update(id.ownerKey, id.check, async (state) => {
+			const task = await this.task(state, id, request.task, caller);
+			const operations = task.renderOperations ??= {}, previous = operations[request.operationId];
+			if (continuation) {
+				exact(continuation, [
+					"expectedRevision",
+					"originalInputDigest",
+					"inputRevision",
+					"successorInputDigest"
+				]);
+				const original = previous?.attempts[0];
+				if (!previous || previous.attempts.length !== 1 || original?.phase !== "REJECTED_BEFORE_MEDIA" || continuation.expectedRevision !== previous.revision || continuation.originalInputDigest !== original.inputDigest || continuation.inputRevision !== state.defaultsRevision || continuation.successorInputDigest !== inputDigest || sourceDigest !== original.sourceDigest || inputDigest === original.inputDigest && state.defaultsRevision === original.inputRevision) fail("RENDER_CONTINUATION_CONFLICT");
+			} else if (previous) fail("RENDER_OPERATION_QUERY_REQUIRED");
+			const attempt = {
+				inputDigest,
+				inputRevision: state.defaultsRevision,
+				sourceDigest,
+				phase: "CLAIMED"
+			};
+			const operation = previous ? {
+				revision: previous.revision + 1,
+				attempts: [...previous.attempts, attempt]
+			} : {
+				revision: 1,
+				attempts: [attempt]
+			};
+			operations[request.operationId] = operation;
+			return operation.revision;
+		});
+		Object.assign(admission, {
+			revision,
+			inputDigest,
+			phase: "CLAIMED"
+		});
+	}
+	async settleRenderAdmission(request, id, admission, phase) {
+		if (admission.phase !== "CLAIMED") fail("RENDER_CONTINUATION_CONFLICT");
+		admission.phase = "UNCONFIRMED";
+		const proof = await this.store.update(id.ownerKey, id.check, (state) => {
+			const operation = state.tasks[taskKey(request.task)]?.renderOperations?.[request.operationId];
+			const attempt = operation?.attempts.at(-1);
+			if (!operation || !attempt || operation.revision !== admission.revision || attempt.phase !== "CLAIMED" || attempt.inputDigest !== admission.inputDigest) fail("RENDER_CONTINUATION_CONFLICT");
+			attempt.phase = phase;
+			operation.revision++;
+			return operation.attempts.length === 1 && phase === "REJECTED_BEFORE_MEDIA" ? {
+				revision: operation.revision,
+				inputDigest: attempt.inputDigest,
+				inputRevision: attempt.inputRevision
+			} : void 0;
+		});
+		if (phase === "EFFECTS_POSSIBLE") admission.phase = phase;
+		return proof;
+	}
 	async render(request, id, caller, signal, trusted, retry, failureObservation) {
 		if (!safeText(request.operationId)) fail("OPERATION_ID_REQUIRED");
+		if (request.continuation && trusted) fail("RENDER_CONTINUATION_CONFLICT");
+		if (request.writerContinuation !== void 0) {
+			exact(request.writerContinuation, ["recordId", "preparedSha256"]);
+			if (typeof request.writerContinuation.recordId !== "string" || typeof request.writerContinuation.preparedSha256 !== "string" || !/^[a-f0-9]{64}$/.test(request.writerContinuation.recordId) || !/^[a-f0-9]{64}$/.test(request.writerContinuation.preparedSha256) || request.continuation || request.sourcePlan || request.selectionPlan || trusted || retry || !this.bindings.checkRenderAdmission) fail("RENDER_WRITER_CONTINUATION_CONFLICT");
+		}
 		if (request.selectionPlan) {
 			retry = await this.asrRecord({
 				action: "read",
@@ -9685,7 +9830,8 @@ var VideoSettingsEngine = class {
 		const key = this.asrKey(id, request.task, request.operationId);
 		if (this.asrOperations.has(key)) fail("ASR_PREPARATION_QUERY_REQUIRED");
 		const controller = new AbortController(), combined = AbortSignal.any([signal, controller.signal]);
-		const operation = this.renderInternal(request, id, caller, combined, trusted, retry, failureObservation);
+		const admission = {};
+		const operation = this.renderInternal(request, id, caller, combined, trusted, retry, failureObservation, admission);
 		this.asrOperations.set(key, {
 			controller,
 			operation
@@ -9697,6 +9843,10 @@ var VideoSettingsEngine = class {
 			failure = error;
 		} finally {
 			this.asrOperations.delete(key);
+		}
+		if (admission.phase === "CLAIMED" && !request.writerContinuation) {
+			const proof = await this.settleRenderAdmission(request, id, admission, "REJECTED_BEFORE_MEDIA");
+			if (proof && failure instanceof Error) this.preMediaRejections.set(failure, proof);
 		}
 		if (request.selectionGoal && !request.selectionPlan && failure instanceof Error && "code" in failure) {
 			id.check();
@@ -9934,7 +10084,7 @@ var VideoSettingsEngine = class {
 			render: completed
 		};
 	}
-	async renderInternal(request, id, caller, signal, trusted, retry, failureObservation) {
+	async renderInternal(request, id, caller, signal, trusted, retry, failureObservation, admission) {
 		const ownerCheck = id.check;
 		id = {
 			...id,
@@ -10022,6 +10172,16 @@ var VideoSettingsEngine = class {
 				fail("ASR_PREPARATION_QUERY_REQUIRED");
 			}
 		}
+		if (!trusted && !retry && this.bindings.checkRenderAdmission) {
+			await this.bindings.checkRenderAdmission(request, {
+				captured: id.captured,
+				...caller ? { caller } : {},
+				signal,
+				assertCurrent: id.check
+			});
+			id.check();
+		}
+		if (!trusted && !retry && admission) await this.claimRender(request, id, caller, admission);
 		if (request.selectionPlan) retry = await this.completeSelection(request, retry, id, caller, signal);
 		const authority = await this.captureCommitAuthority(id, request.task.sessionId, caller, signal);
 		const commitAuthority = authority.guard;
@@ -10041,7 +10201,7 @@ var VideoSettingsEngine = class {
 			const base = trusted ? {
 				styles: trusted.styles,
 				revision: trusted.defaultsRevision
-			} : await this.taskStyles(task, id, caller, request.redoOfVersion, request.targets, memberDefaults(current));
+			} : await this.taskStyles(task, id, caller, request.redoOfVersion, request.targets, memberDefaults(current), renderSource);
 			let styles = clone(base.styles);
 			if (!trusted && request.redoOfVersion === void 0) for (const [key, style] of Object.entries(task.overrides)) styles = setStyle(styles, targetFromKey(key), style);
 			for (const ref of request.draftRefs ?? []) {
@@ -10079,7 +10239,7 @@ var VideoSettingsEngine = class {
 				ranges: clone(retry.selectionPlan.ranges)
 			};
 			selected.styles.editing.selection = clone(selected.editing.selection);
-			selected.content = {
+			if (!selected.content.subtitleCues?.length) selected.content = {
 				...selected.content,
 				transcripts: clone(retry.attempts.at(-1).result.content.transcriptRefs),
 				wav: clone(retry.attempts.at(-1).result.content.wav)
@@ -10106,7 +10266,7 @@ var VideoSettingsEngine = class {
 			}
 		}
 		if (request.selectionGoal && !retry?.selectionPlan) {
-			if (selected.content.transcripts?.length || selected.content.wav || selected.content.subtitleCues?.length || !selected.editing) fail("SELECTION_REQUIRES_UNPLANNED_ASR");
+			if (selected.content.transcripts?.length || selected.content.wav || !selected.editing) fail("SELECTION_REQUIRES_UNPLANNED_ASR");
 			delete selected.editing.selection;
 			if (selected.styles.editing) delete selected.styles.editing.selection;
 		}
@@ -10151,6 +10311,8 @@ var VideoSettingsEngine = class {
 		await checkIngestAccess();
 		if (trusted) await trusted.assertCurrent();
 		if (retry && !migration && selected.source.kind === "video" && !selected.ingest) fail("EDIT_INGEST_LEGACY_RETRY_UNSUPPORTED");
+		if (request.writerContinuation && (selected.ingest || selected.composition || selected.source.kind !== "video" || !request.targets.some((target) => target.kind === "editing" || target.kind === "subtitle"))) fail("RENDER_WRITER_CONTINUATION_CONFLICT");
+		if (admission?.phase === "CLAIMED") await this.settleRenderAdmission(request, id, admission, "EFFECTS_POSSIBLE");
 		if (request.sourcePlan && !selected.composition) {
 			if (retry && !migration || trusted || selected.source.kind !== "video") fail("EDIT_COMPOSITION_INVALID");
 			const primarySource = {
@@ -10248,6 +10410,11 @@ var VideoSettingsEngine = class {
 				assertTick: tickIngestAccess,
 				durationSeconds: sourceInspection.durationSeconds,
 				operationId: selected.composition ? operationId + ":composition-output" : operationId,
+				...request.writerContinuation ? {
+					renderRequest: clone(request),
+					captured: id.captured,
+					...caller ? { caller } : {}
+				} : {},
 				...!selected.composition && request.sourceTracks ? { sourceTracks: request.sourceTracks } : {}
 			});
 			selected.source = {
@@ -10298,7 +10465,7 @@ var VideoSettingsEngine = class {
 			signal.throwIfAborted();
 			if (current.frozen?.version !== request.redoOfVersion || canonicalJson(current.frozen?.asr ?? null) !== canonicalJson(inherited)) fail("ASR_EVIDENCE_CONFLICT");
 		};
-		if (!trusted && selected.source.kind === "video" && (request.selectionGoal || request.targets.some((target) => target.kind === "subtitle") || selected.editing && selected.editing.pause !== "preserve") && !selected.content.transcripts?.length && !selected.content.wav && !selected.content.subtitleCues?.length) {
+		if (!trusted && selected.source.kind === "video" && (request.selectionGoal || request.targets.some((target) => target.kind === "subtitle") || selected.editing && selected.editing.pause !== "preserve") && !selected.content.transcripts?.length && !selected.content.wav && (request.selectionGoal || !selected.content.subtitleCues?.length)) {
 			if (!this.bindings.asrRuntime) fail("INSTALLED_ASR_DEPENDENCY_UNBOUND");
 			const { ownerEpoch: _ownerEpoch, ...originalRequest } = request;
 			const selection = retry && !migration ? retry.selection : {
@@ -10312,8 +10479,6 @@ var VideoSettingsEngine = class {
 			};
 			if (canonicalJson(selection.rendererIdentity) !== canonicalJson(caps.rendererIdentity)) fail("RENDERER_CHANGED");
 			const prepared = await this.prepareRenderAsr(request, selection, id, caller, signal, retry, failureObservation);
-			selected.content = prepared.content;
-			asr = prepared.review;
 			if (request.selectionGoal) {
 				const record = await this.asrRecord({
 					action: "read",
@@ -10327,6 +10492,8 @@ var VideoSettingsEngine = class {
 					selection: context
 				};
 			}
+			selected.content = prepared.content;
+			asr = prepared.review;
 		}
 		if (inherited?.sourceBinding && "sourceId" in inherited.sourceBinding) {
 			const current = await this.store.read(id.ownerKey, id.check);

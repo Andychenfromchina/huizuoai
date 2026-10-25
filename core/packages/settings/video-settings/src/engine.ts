@@ -25,6 +25,8 @@ export interface OwnedSession {
   currentTaskFallback?: TaskRef | null
 }
 type RenderRequest = Extract<VideoSettingsRequest, { action: 'render' }>
+interface RenderAdmission { revision?: number; inputDigest?: string; phase?: 'CLAIMED' | 'UNCONFIRMED' | 'EFFECTS_POSSIBLE' }
+
 interface RenderSelection {
   styles: Styles; fonts: FontPin[]; composition?: MediaComposition; ingest?: MediaIngest; source: RendererInput['source']; content: RendererInput['content']; editing?: RendererEditing; defaultsRevision: string
   fontFallbacks?: {originalFontId:string;replacementFontId:string;reason:'MISSING_GLYPHS';sha256:string}[]
@@ -116,10 +118,11 @@ export interface VideoSettingsBindings {
   lookupExecution?(input: {task: TaskRef; operationId: string; renderRequestDigest: string}, captured: CapturedOwner, caller?: Caller, signal?: AbortSignal): Promise<{reservation: ExecutionReservation; requestDigest: string; snapshot: JsonValue; inputAuthorityRevision?: number; inputUploadBindings?: JsonValue; inputAuthorityDependencies?: JsonValue; assertCurrent(): Promise<void>} | undefined>
   ingestExecution?(event: ExecutionEvent, captured: CapturedOwner, signal?: AbortSignal, caller?: Caller, commitAuthority?: {revision: number; uploadBindings: JsonValue; dependencies: JsonValue; check(): void}): Promise<unknown>
   inspectPlan?(plan: GenerationPlan, options: { captured: CapturedOwner; draftId: string; sessionId?: string; signal?: AbortSignal }): Promise<PlanInspection>
-  taskHistory?(task: TaskRef, captured: CapturedOwner, caller?: Caller, version?: number, signal?: AbortSignal, inputs?: Pick<RendererInput, 'source' | 'content'> & { composition?: MediaComposition; ingest?: MediaIngest }): Promise<{ exists: boolean; canInitializeDefaults?: boolean; canAdoptDefaults?: boolean; frozen?: { styles: Styles; revision: string; version: number; asr?: InheritedAsr } }>
+  taskHistory?(task: TaskRef, captured: CapturedOwner, caller?: Caller, version?: number, signal?: AbortSignal, inputs?: Pick<RendererInput, 'source' | 'content'> & { composition?: MediaComposition; ingest?: MediaIngest }): Promise<{ exists: boolean; canInitializeDefaults?: boolean; canAdoptDefaults?: boolean; generatedSource?: { version: number; sha256: string }; frozen?: { styles: Styles; revision: string; version: number; asr?: InheritedAsr } }>
   prepareComposition(input: MediaComposition['input'], options: { signal: AbortSignal; assertCurrent(): Promise<void>; assertTick?(): Promise<void>; operationId: string }): Promise<MediaComposition>
   verifyComposition(input: MediaComposition, options: { signal: AbortSignal; assertCurrent(): Promise<void>; assertTick?(): Promise<void> }): Promise<void>
-  prepareIngest(source: MediaIngest['originalSource'], options: { signal: AbortSignal; assertCurrent(): Promise<void>; assertTick?(): Promise<void>; durationSeconds: number; operationId: string; sourceTracks?: {video?: number; audio?: number} }): Promise<MediaIngest>
+  checkRenderAdmission?(request: RenderRequest, options: { captured: CapturedOwner; caller?: Caller; signal: AbortSignal; assertCurrent(): void | Promise<void> }): Promise<void>
+  prepareIngest(source: MediaIngest['originalSource'], options: { renderRequest?: RenderRequest; captured?: CapturedOwner; caller?: Caller; signal: AbortSignal; assertCurrent(): Promise<void>; assertTick?(): Promise<void>; durationSeconds: number; operationId: string; sourceTracks?: {video?: number; audio?: number} }): Promise<MediaIngest>
   verifyIngest(ingest: MediaIngest, options: { signal: AbortSignal; assertCurrent(): Promise<void>; assertTick?(): Promise<void>; historicalProducer?: { rendererIdentity: RendererCapabilities['rendererIdentity']; runtime: RendererInput['runtime'] } }): Promise<void>
   inspectSource(source: RendererInput['source'], options: { signal: AbortSignal; assertCurrent(): Promise<void>; sourceTracks?: {video?: number; audio?: number} }): Promise<RenderSnapshot['sourceInspection']>
   capabilities(options?: { signal?: AbortSignal }): Promise<RendererCapabilities>
@@ -570,6 +573,7 @@ export class VideoSettingsEngine {
   private readonly bootId = randomUUID()
   private readonly operations = new Set<Promise<unknown>>()
   private readonly controller = new AbortController()
+  private readonly preMediaRejections = new WeakMap<Error, {revision: number; inputDigest: string; inputRevision: string}>()
   private readonly asrOperations = new Map<string, { controller: AbortController; operation: Promise<Payload> }>()
   constructor(readonly bindings: VideoSettingsBindings) { this.store = new VideoSettingsStore(bindings.root) }
   async close(): Promise<void> { this.controller.abort(); await Promise.allSettled([...this.operations]) }
@@ -709,7 +713,7 @@ export class VideoSettingsEngine {
       ...(history.exists ? {} : { createdDefaults: memberDefaults(state) }) }
   }
   /** Resolve proven task inputs without backfilling a historical creation baseline. */
-  private async taskStyles(task: TaskState, id: Identity, caller?: Caller, version?: number, targets: Target[] = [], initialize?: { styles: Styles; revision: string }): Promise<{ styles: Styles; revision: string; source: 'creation' | 'execution' | 'adoption' }> {
+  private async taskStyles(task: TaskState, id: Identity, caller?: Caller, version?: number, targets: Target[] = [], initialize?: { styles: Styles; revision: string }, source?: Source): Promise<{ styles: Styles; revision: string; source: 'creation' | 'execution' | 'adoption' }> {
     if (version === undefined && task.createdDefaults) return { ...clone(task.createdDefaults), source: 'creation' }
     if (version === undefined && task.adoptedDefaults) return { styles: clone(task.adoptedDefaults.styles), revision: task.adoptedDefaults.revision, source: 'adoption' }
     const entry = version === undefined ? task.versions.at(-1) : task.versions.find(item => item.version === version)
@@ -723,6 +727,16 @@ export class VideoSettingsEngine {
         const styles = validateStyles(history.frozen.styles)
         if (!Number.isSafeInteger(history.frozen.version) || history.frozen.version < 1 || history.frozen.revision !== styleSha256(styles) || version !== undefined && history.frozen.version !== version) fail('SNAPSHOT_CHANGED')
         return { styles: frozenStyles(styles, targets), revision: history.frozen.revision, source: 'execution' }
+      }
+      // A bound generated source has no editing snapshot. Its original task's
+      // creation settings remain prospective; never substitute today's defaults.
+      if (version !== undefined && task.createdDefaults && task.versions.length === 0
+        && history.exists === true && history.generatedSource?.version === version
+        && source && 'sha256' in source && /^[a-f0-9]{64}$/.test(source.sha256)
+        && history.generatedSource.sha256 === source.sha256) {
+        const baseline = clone(task.createdDefaults)
+        if (styleSha256(validateStyles(baseline.styles)) !== baseline.revision) fail('SNAPSHOT_CHANGED')
+        return { ...baseline, source: 'creation' }
       }
       const unexecuted = version === undefined && task.versions.length === 0 && history.canInitializeDefaults === true
       const completed = history.canAdoptDefaults === true && task.versions.every(item => item.status === 'RENDERED')
@@ -1390,7 +1404,7 @@ export class VideoSettingsEngine {
         readTaskDefaults: ['includeMediaReadiness'], saveTaskDefaults: ['settings', 'expectedRevision'], revokeTaskDefaults: ['expectedRevision'],
         readPreparation: ['task', 'operationId', 'selectionOffset'], prepareSelectionFrames: ['task', 'operationId', 'expectedAttemptId', 'timestamps'], retryPreparation: ['task', 'operationId', 'expectedAttemptId'], cancelPreparation: ['task', 'operationId', 'expectedAttemptId'],
         readIdentity: ['traceId'], read: ['draftId', 'sessionId', 'includePersistenceBinding', 'projection', 'traceId'], ensureTask: [], openDraft: ['target', 'scope', 'task', 'contextSessionId'], patchDraft: ['ref', 'patch'], resetDraft: ['ref'], copyStyle: ['ref', 'targets'],
-        preview: ['ref', 'content', 'source', 'clip'], saveDefault: ['ref', 'expectedRevision', 'previewId'], applyTask: ['ref', 'task', 'previewId'], render: ['task', 'draftRefs', 'targets', 'content', 'source', 'redoOfVersion', 'operationId', 'outputDirectory', 'asrLanguage', 'clip', 'sourceTracks', 'sourcePlan', 'selectionGoal', 'selectionPlan', 'dialogueReview'],
+        preview: ['ref', 'content', 'source', 'clip'], saveDefault: ['ref', 'expectedRevision', 'previewId'], applyTask: ['ref', 'task', 'previewId'], render: ['task', 'draftRefs', 'targets', 'content', 'source', 'redoOfVersion', 'operationId', 'outputDirectory', 'asrLanguage', 'clip', 'sourceTracks', 'sourcePlan', 'selectionGoal', 'selectionPlan', 'dialogueReview', 'continuation', 'writerContinuation'],
         artifact: ['previewId', 'artifactPath'], bindSource: ['sessionId', 'receiptId', 'frameSeconds'], bindAudioSource: ['sessionId', 'receiptId', 'source'], inspectPlan: ['ref', 'sessionId'], bindContext: ['ref', 'sessionId'],
       }
       if (!object(request) || !Object.hasOwn(expected, request.action)) fail('INVALID_REQUEST')
@@ -1422,7 +1436,7 @@ export class VideoSettingsEngine {
     } catch (error) {
       const operationId = object(request) && 'operationId' in request ? request.operationId : undefined
       const context = safeValidationContext({code:'INVALID_REQUEST',stage:request?.action,operationId,execution:{state:dispatched?'UNKNOWN':'NOT_STARTED'}})
-      return { ok: false, action: requestActions.includes(request?.action) ? request.action : 'read', error: { ...safeError(error, !dispatched || request?.action === 'patchDraft'), ...context }, ...(error instanceof Rejected && error.draft ? { draft: error.draft } : {}), ...(error instanceof Rejected && error.current ? { current: error.current } : {}) }
+      return { ok: false, action: requestActions.includes(request?.action) ? request.action : 'read', error: { ...safeError(error, !dispatched || request?.action === 'patchDraft'), ...context, ...(error instanceof Error && this.preMediaRejections.has(error) ? {preMediaRejection:this.preMediaRejections.get(error)!} : {}) }, ...(error instanceof Rejected && error.draft ? { draft: error.draft } : {}), ...(error instanceof Rejected && error.current ? { current: error.current } : {}) }
     }
   }
   private async dispatch(request: VideoSettingsRequest, id: Identity, caller: Caller | undefined, signal: AbortSignal): Promise<Payload> {
@@ -2989,6 +3003,14 @@ export class VideoSettingsEngine {
     }
     const {context,words,result}=await this.selectionEvidence(record,id,caller,signal)
     if(plan.transcriptSha256!==context.transcriptSha256)fail('SELECTION_TRANSCRIPT_CHANGED')
+    if(record.selection.selected.content.subtitleCues?.length){
+      const clock=record.selection.selected.ingest!.clock
+      if((record.selection.selected.editing?.speed??1)!==1||plan.dialogue||plan.ranges.length!==1||plan.ranges[0]!.startSeconds!==0
+        ||Math.abs(plan.ranges[0]!.endSeconds-clock.durationSeconds)>1e-8
+        ||record.selection.request.clip&& (record.selection.request.clip.startSeconds!==0
+          ||Math.abs(record.selection.request.clip.endSeconds-clock.durationSeconds)>1/context.fps))
+        fail('AUTHORED_SELECTION_MUST_PRESERVE_SOURCE')
+    }
     if(request.dialogueReview && !plan.dialogue)fail('DIALOGUE_REVIEW_REQUIRED')
     const clip=record.selection.request.clip,clock=record.selection.selected.ingest!.clock,fps=context.fps
     const ranges=editingSelectionFrames({mode:'keep-words',ranges:plan.ranges},fps,clip?Math.ceil(clip.startSeconds*fps-1e-8):0,clip?Math.floor(clip.endSeconds*fps+1e-8):clock.frameCount)
@@ -3187,8 +3209,56 @@ export class VideoSettingsEngine {
       throw error
     }
   }
+  private async claimRender(request: RenderRequest, id: Identity, caller: Caller | undefined, admission: RenderAdmission) {
+    const {ownerEpoch:_epoch,continuation,...input} = request
+    const inputDigest = styleSha256(input)
+    const sourceDigest = styleSha256({task:request.task,source:request.source,sourcePlan:request.sourcePlan ?? null,
+      sourceTracks:request.sourceTracks ?? null,redoOfVersion:request.redoOfVersion ?? null})
+    const revision = await this.store.update(id.ownerKey,id.check,async state => {
+      const task = await this.task(state,id,request.task,caller)
+      const operations = task.renderOperations ??= {}, previous = operations[request.operationId!]
+      if (continuation) {
+        exact(continuation,['expectedRevision','originalInputDigest','inputRevision','successorInputDigest'])
+        const original = previous?.attempts[0]
+        if (!previous || previous.attempts.length !== 1 || original?.phase !== 'REJECTED_BEFORE_MEDIA'
+          || continuation.expectedRevision !== previous.revision || continuation.originalInputDigest !== original.inputDigest
+          || continuation.inputRevision !== state.defaultsRevision || continuation.successorInputDigest !== inputDigest
+          || sourceDigest !== original.sourceDigest
+          || inputDigest === original.inputDigest && state.defaultsRevision === original.inputRevision) fail('RENDER_CONTINUATION_CONFLICT')
+      } else if (previous) fail('RENDER_OPERATION_QUERY_REQUIRED')
+      const attempt = {inputDigest,inputRevision:state.defaultsRevision,sourceDigest,phase:'CLAIMED' as const}
+      const operation = previous ? {revision:previous.revision + 1,attempts:[...previous.attempts,attempt]} : {revision:1,attempts:[attempt]}
+      operations[request.operationId!] = operation
+      return operation.revision
+    })
+    Object.assign(admission,{revision,inputDigest,phase:'CLAIMED'})
+  }
+  private async settleRenderAdmission(request: RenderRequest, id: Identity, admission: RenderAdmission, phase: 'REJECTED_BEFORE_MEDIA' | 'EFFECTS_POSSIBLE') {
+    if (admission.phase !== 'CLAIMED') fail('RENDER_CONTINUATION_CONFLICT')
+    // Set this before attempting the durable transition: a write failure or lost
+    // response cannot be recast as a safe pre-effect rejection.
+    admission.phase = 'UNCONFIRMED'
+    const proof = await this.store.update(id.ownerKey,id.check,state => {
+      const operation = state.tasks[taskKey(request.task)]?.renderOperations?.[request.operationId!]
+      const attempt = operation?.attempts.at(-1)
+      if (!operation || !attempt || operation.revision !== admission.revision || attempt.phase !== 'CLAIMED'
+        || attempt.inputDigest !== admission.inputDigest) fail('RENDER_CONTINUATION_CONFLICT')
+      attempt.phase = phase; operation.revision++
+      return operation.attempts.length === 1 && phase === 'REJECTED_BEFORE_MEDIA'
+        ? {revision:operation.revision,inputDigest:attempt.inputDigest,inputRevision:attempt.inputRevision} : undefined
+    })
+    if (phase === 'EFFECTS_POSSIBLE') admission.phase = phase
+    return proof
+  }
   private async render(request: RenderRequest, id: Identity, caller: Caller | undefined, signal: AbortSignal, trusted?: TrustedRender, retry?: AsrPreparationRecord, failureObservation?: AsrFailureObservation): Promise<Payload> {
     if (!safeText(request.operationId)) fail('OPERATION_ID_REQUIRED')
+    if (request.continuation && trusted) fail('RENDER_CONTINUATION_CONFLICT')
+    if (request.writerContinuation !== undefined) {
+      exact(request.writerContinuation,['recordId','preparedSha256'])
+      if (typeof request.writerContinuation.recordId !== 'string' || typeof request.writerContinuation.preparedSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(request.writerContinuation.recordId) || !/^[a-f0-9]{64}$/.test(request.writerContinuation.preparedSha256)
+        || request.continuation || request.sourcePlan || request.selectionPlan || trusted || retry
+        || !this.bindings.checkRenderAdmission) fail('RENDER_WRITER_CONTINUATION_CONFLICT')
+    }
     if(request.selectionPlan){
       retry=await this.asrRecord({action:'read',task:request.task,operationId:request.operationId},id,caller,signal)??undefined
       if(!retry||!retry.render&&!this.writerQuiescent(retry,id))fail('SELECTION_PREPARATION_UNAVAILABLE')
@@ -3196,11 +3266,16 @@ export class VideoSettingsEngine {
     const key = this.asrKey(id, request.task, request.operationId)
     if (this.asrOperations.has(key)) fail('ASR_PREPARATION_QUERY_REQUIRED')
     const controller = new AbortController(), combined = AbortSignal.any([signal, controller.signal])
-    const operation = this.renderInternal(request, id, caller, combined, trusted, retry, failureObservation)
+    const admission: RenderAdmission = {}
+    const operation = this.renderInternal(request, id, caller, combined, trusted, retry, failureObservation, admission)
     this.asrOperations.set(key, { controller, operation })
     let failure: unknown
     try { return await operation } catch(error) { failure=error }
     finally { this.asrOperations.delete(key) }
+    if (admission.phase === 'CLAIMED' && !request.writerContinuation) {
+      const proof = await this.settleRenderAdmission(request,id,admission,'REJECTED_BEFORE_MEDIA')
+      if (proof && failure instanceof Error) this.preMediaRejections.set(failure,proof)
+    }
     // A failed, settled speech attempt may be inspected visually after this
     // original operation exits. Its result remains FAILED; this does not retry it.
     if(request.selectionGoal&&!request.selectionPlan&&failure instanceof Error&&'code' in failure){
@@ -3326,7 +3401,7 @@ export class VideoSettingsEngine {
     })
     await check(); return {action: 'render', render: completed}
   }
-  private async renderInternal(request: RenderRequest, id: Identity, caller: Caller | undefined, signal: AbortSignal, trusted?: TrustedRender, retry?: AsrPreparationRecord, failureObservation?: AsrFailureObservation): Promise<Payload> {
+  private async renderInternal(request: RenderRequest, id: Identity, caller: Caller | undefined, signal: AbortSignal, trusted?: TrustedRender, retry?: AsrPreparationRecord, failureObservation?: AsrFailureObservation, admission?: RenderAdmission): Promise<Payload> {
     const ownerCheck = id.check; id = { ...id, check: () => { ownerCheck(); signal.throwIfAborted() } }
     checkTask(request.task)
     if (trusted) await trusted.assertCurrent()
@@ -3388,6 +3463,10 @@ export class VideoSettingsEngine {
         fail('ASR_PREPARATION_QUERY_REQUIRED')
       }
     }
+    if (!trusted && !retry && this.bindings.checkRenderAdmission) {
+      await this.bindings.checkRenderAdmission(request,{captured:id.captured,...(caller?{caller}:{}),signal,assertCurrent:id.check});id.check()
+    }
+    if (!trusted && !retry && admission) await this.claimRender(request,id,caller,admission)
     if(request.selectionPlan)retry=await this.completeSelection(request,retry!,id,caller,signal)
     const authority = await this.captureCommitAuthority(id, request.task.sessionId, caller, signal)
     const commitAuthority = authority.guard
@@ -3397,7 +3476,7 @@ export class VideoSettingsEngine {
     const selected: RenderSelection = retry ? retry.selectionPlan ? materializeSelectionCover(retry,retry.selectionPlan) : clone(retry.selection.selected) : await this.store.update(id.ownerKey, id.check, async current => {
       const task = trusted ? current.tasks[taskKey(request.task)] ??= { task: clone(request.task), overrides: {}, versions: [] } : await this.task(current, id, request.task, caller)
       if (!this.bindings.reserveExecution && request.redoOfVersion !== undefined && !task.versions.some(item => item.version === request.redoOfVersion)) fail('TASK_VERSION_NOT_FOUND')
-      const base = trusted ? { styles: trusted.styles, revision: trusted.defaultsRevision } : await this.taskStyles(task, id, caller, request.redoOfVersion, request.targets, memberDefaults(current))
+      const base = trusted ? { styles: trusted.styles, revision: trusted.defaultsRevision } : await this.taskStyles(task, id, caller, request.redoOfVersion, request.targets, memberDefaults(current), renderSource)
       let styles = clone(base.styles)
       if (!trusted && request.redoOfVersion === undefined) for (const [key, style] of Object.entries(task.overrides)) styles = setStyle(styles, targetFromKey(key), style)
       for (const ref of request.draftRefs ?? []) { const draft = this.draft(current, ref, caller, id); styles = setStyle(styles, draft.target, draft.style) }
@@ -3422,7 +3501,10 @@ export class VideoSettingsEngine {
       if(!selected.editing||!selected.styles.editing||!retry.attempts.at(-1)?.hostAdopted)fail('SELECTION_PREPARATION_UNAVAILABLE')
       selected.editing.selection={mode:'keep-words',ranges:clone(retry.selectionPlan.ranges)}
       selected.styles.editing.selection=clone(selected.editing.selection)
-      selected.content={...selected.content,transcripts:clone(retry.attempts.at(-1)!.result!.content!.transcriptRefs),wav:clone(retry.attempts.at(-1)!.result!.content!.wav)}
+      // ASR is evidence for selecting the cover. Authored timing remains authored
+      // and is not replaced by, or mixed with, the analysis transcript.
+      if(!selected.content.subtitleCues?.length)
+        selected.content={...selected.content,transcripts:clone(retry.attempts.at(-1)!.result!.content!.transcriptRefs),wav:clone(retry.attempts.at(-1)!.result!.content!.wav)}
       if(retry.selectionPlan.dialogue){
         const {words}=await this.readTranscriptWords(selected.content.transcripts!,selected.content.wav!,path=>readFile(path,{flag:readFlags}),async()=>{id.check();signal.throwIfAborted()})
         const replacements=compileDialoguePlan(retry.selectionPlan.dialogue,{task:request.task,operationId:operationId,sourceSha256:selected.source.sha256,wavSha256:selected.content.wav!.sha256},words,retry.selectionPlan.ranges)
@@ -3430,7 +3512,7 @@ export class VideoSettingsEngine {
       }
     }
     if(request.selectionGoal&&!retry?.selectionPlan){
-      if(selected.content.transcripts?.length||selected.content.wav||selected.content.subtitleCues?.length||!selected.editing)
+      if(selected.content.transcripts?.length||selected.content.wav||!selected.editing)
         fail('SELECTION_REQUIRES_UNPLANNED_ASR')
       // A new content goal selects from the source again, not the prior version's keep ranges.
       delete selected.editing.selection
@@ -3472,6 +3554,9 @@ export class VideoSettingsEngine {
     await checkIngestAccess()
     if (trusted) await trusted.assertCurrent()
     if (retry && !migration && selected.source.kind === 'video' && !selected.ingest) fail('EDIT_INGEST_LEGACY_RETRY_UNSUPPORTED')
+    if (request.writerContinuation && (selected.ingest || selected.composition || selected.source.kind !== 'video'
+      || !request.targets.some(target=>target.kind==='editing'||target.kind==='subtitle'))) fail('RENDER_WRITER_CONTINUATION_CONFLICT')
+    if (admission?.phase === 'CLAIMED') await this.settleRenderAdmission(request,id,admission,'EFFECTS_POSSIBLE')
     if (request.sourcePlan && !selected.composition) {
       if (retry && !migration || trusted || selected.source.kind !== 'video') fail('EDIT_COMPOSITION_INVALID')
       const primarySource = {kind:'video' as const,path:selected.source.path,sha256:selected.source.sha256}
@@ -3496,7 +3581,7 @@ export class VideoSettingsEngine {
     const sourceInspection = selected.ingest ? undefined : await this.bindings.inspectSource(selected.source, { signal, assertCurrent: checkIngestAccess, ...(!selected.composition && request.sourceTracks ? {sourceTracks:request.sourceTracks} : {}) })
     if (selected.source.kind === 'video' && request.targets.some(target => target.kind === 'editing' || target.kind === 'subtitle')) {
       if (selected.ingest) await this.bindings.verifyIngest(selected.ingest, { signal, assertCurrent: checkIngestAccess, assertTick: tickIngestAccess })
-      else selected.ingest = await this.bindings.prepareIngest({kind:'video',path:selected.source.path,sha256:selected.source.sha256}, { signal, assertCurrent: checkIngestAccess, assertTick: tickIngestAccess, durationSeconds: sourceInspection!.durationSeconds, operationId: selected.composition ? operationId+':composition-output' : operationId, ...(!selected.composition && request.sourceTracks ? {sourceTracks:request.sourceTracks} : {}) })
+      else selected.ingest = await this.bindings.prepareIngest({kind:'video',path:selected.source.path,sha256:selected.source.sha256}, { signal, assertCurrent: checkIngestAccess, assertTick: tickIngestAccess, durationSeconds: sourceInspection!.durationSeconds, operationId: selected.composition ? operationId+':composition-output' : operationId, ...(request.writerContinuation?{renderRequest:clone(request),captured:id.captured,...(caller?{caller}:{})}:{}), ...(!selected.composition && request.sourceTracks ? {sourceTracks:request.sourceTracks} : {}) })
       selected.source = { ...clone(selected.ingest.workingSource), ...(selected.source.frameSeconds === undefined ? {} : {frameSeconds:selected.source.frameSeconds}) }
       if(selected.composition&&(selected.ingest.clock.frameCount!==selected.composition.plan.frameCount||Math.abs(selected.ingest.clock.durationSeconds-selected.composition.plan.durationSeconds)>.001))fail('EDIT_COMPOSITION_CLOCK_MISMATCH')
     }
@@ -3517,7 +3602,7 @@ export class VideoSettingsEngine {
       if (current.frozen?.version !== request.redoOfVersion || canonicalJson(current.frozen?.asr ?? null) !== canonicalJson(inherited)) fail('ASR_EVIDENCE_CONFLICT')
     }
     if (!trusted && selected.source.kind === 'video' && (request.selectionGoal || request.targets.some(target => target.kind === 'subtitle') || selected.editing && selected.editing.pause !== 'preserve')
-      && !selected.content.transcripts?.length && !selected.content.wav && !selected.content.subtitleCues?.length) {
+      && !selected.content.transcripts?.length && !selected.content.wav && (request.selectionGoal || !selected.content.subtitleCues?.length)) {
       if (!this.bindings.asrRuntime) fail('INSTALLED_ASR_DEPENDENCY_UNBOUND')
       const { ownerEpoch: _ownerEpoch, ...originalRequest } = request
       const selection: AsrSelection = retry && !migration ? retry.selection : { request: clone(originalRequest), selected: clone(selected),
@@ -3525,13 +3610,13 @@ export class VideoSettingsEngine {
         cwd: session.cwd, rendererIdentity: clone(caps.rendererIdentity), runtime: clone(this.bindings.runtime), asrRuntime: clone(this.bindings.asrRuntime) }
       if (canonicalJson(selection.rendererIdentity) !== canonicalJson(caps.rendererIdentity)) fail('RENDERER_CHANGED')
       const prepared = await this.prepareRenderAsr(request, selection, id, caller, signal, retry, failureObservation)
-      selected.content = prepared.content; asr = prepared.review
       if(request.selectionGoal){
         const record=await this.asrRecord({action:'read',task:request.task,operationId:operationId},id,caller,signal)
         if(!record)fail('SELECTION_PREPARATION_UNAVAILABLE')
         const {context}=await this.selectionEvidence(record,id,caller,signal)
         return {action:'selectionPrepared',selection:context}
       }
+      selected.content = prepared.content; asr = prepared.review
     }
     if (inherited?.sourceBinding && 'sourceId' in inherited.sourceBinding) {
       const current = await this.store.read(id.ownerKey, id.check)

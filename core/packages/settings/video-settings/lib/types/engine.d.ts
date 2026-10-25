@@ -343,6 +343,10 @@ export interface VideoSettingsBindings {
         exists: boolean;
         canInitializeDefaults?: boolean;
         canAdoptDefaults?: boolean;
+        generatedSource?: {
+            version: number;
+            sha256: string;
+        };
         frozen?: {
             styles: Styles;
             revision: string;
@@ -361,7 +365,16 @@ export interface VideoSettingsBindings {
         assertCurrent(): Promise<void>;
         assertTick?(): Promise<void>;
     }): Promise<void>;
+    checkRenderAdmission?(request: RenderRequest, options: {
+        captured: CapturedOwner;
+        caller?: Caller;
+        signal: AbortSignal;
+        assertCurrent(): void | Promise<void>;
+    }): Promise<void>;
     prepareIngest(source: MediaIngest['originalSource'], options: {
+        renderRequest?: RenderRequest;
+        captured?: CapturedOwner;
+        caller?: Caller;
         signal: AbortSignal;
         assertCurrent(): Promise<void>;
         assertTick?(): Promise<void>;
@@ -487,6 +500,7 @@ export declare class VideoSettingsEngine {
     private readonly bootId;
     private readonly operations;
     private readonly controller;
+    private readonly preMediaRejections;
     private readonly asrOperations;
     constructor(bindings: VideoSettingsBindings);
     close(): Promise<void>;
@@ -607,6 +621,8 @@ export declare class VideoSettingsEngine {
     private completeSelection;
     private preparationAction;
     private prepareRenderAsr;
+    private claimRender;
+    private settleRenderAdmission;
     private render;
     private publicationReceipt;
     /** Keep the original upload grants alongside the Store epoch; never replace them after selection. */

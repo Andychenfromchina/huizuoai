@@ -1,3 +1,4 @@
+import { digest } from './work-store.js';
 import { createAutomaticDelivery } from './auto-delivery.js';
 import { createActionHandler, createDownloadHandler, ACTION_ROUTE, DOWNLOAD_ROUTE } from "./http.js";
 import { DeliveryResultError, createDeliveryPathPolicy } from "./files.js";
@@ -32,15 +33,15 @@ export async function deliverGeneratedWork(ctx,works,automatic,completion) {
       throw new DeliveryResultError('SOURCE_CHANGED','原交付会话或服务已变化',409);
   };
   await check();
-  if(await automatic.replayGeneration(session,{...completion,assertCurrent:check}))return;
+  if(!completion.retryPostprocess&&!completion.selectionRequest&&await automatic.replayGeneration(session,{...completion,assertCurrent:check}))return;
   let selected=completion;
   try {
     if(typeof bindings?.prepareGenerationPostprocess!=='function')
       throw new DeliveryResultError('GENERATION_POSTPROCESS_UNAVAILABLE','本地后期入口暂不可用',409);
-    const plan=await bindings.prepareGenerationPostprocess(completion.durableJobId,{sessionId:task.sessionId,signal:completion.signal});
-    if(completion.retryPostprocess===true) {
+    const plan=completion.selectionRequest?{request:completion.selectionRequest}:await bindings.prepareGenerationPostprocess(completion.durableJobId,{sessionId:task.sessionId,signal:completion.signal});
+    if(completion.retryPostprocess===true&&!completion.selectionRequest) {
       if(!plan.request)throw new DeliveryResultError('GENERATION_POSTPROCESS_UNAVAILABLE','原请求没有可恢复的字幕封面计划',409);
-      plan.request={...plan.request,operationId:plan.request.operationId+'-recovery-1'};
+      if(!plan.request.operationId.endsWith('-recovery-1'))plan.request={...plan.request,operationId:plan.request.operationId+'-recovery-1'};
     }
     await check();
     if(plan.request) {
@@ -49,6 +50,15 @@ export async function deliverGeneratedWork(ctx,works,automatic,completion) {
       const response=await settings.renderGenerationPostprocess(plan.request,{sessionId:task.sessionId},
         {signal:completion.signal,assertCurrent:check});await check();
       if(response?.ok!==true)throw Object.assign(Error('GENERATION_POSTPROCESS_FAILED'),postprocessFailure(response?.error));
+      if(response.action==='selectionPrepared') {
+        const selection=response.selection,{ownerEpoch:_epoch,...request}=plan.request;
+        if(!selection||selection.operationId!==plan.request.operationId||digest(selection.task)!==digest(task)
+          ||digest(selection.request)!==digest(request))
+          throw new DeliveryResultError('SELECTION_PREPARATION_CHANGED','原素材分析绑定不匹配',409);
+        // This is an actual preparation, not a completed render. The WorkStore
+        // consumer verifies readPreparation and persists the waiting claim.
+        await check();return response;
+      }
       const value=response.render;
       if(value?.schema_version!=='baishang-video-settings-render.v1'||value.operation_id!==plan.request.operationId||
         value.work_id!==completion.work.work_ref.workId||value.session_id!==task.sessionId||value.task_id!==task.taskId)
