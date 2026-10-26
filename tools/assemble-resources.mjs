@@ -1,6 +1,6 @@
 /** Assemble newly built source and pinned runtimes into a fresh Resources directory. */
 import { createHash } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { auditBuildInputs } from './build-preflight.mjs';
 import { treeSha256 } from './gate-harness/lib/report.mjs';
-import { PRIVATE_CHARACTER_EVIDENCE, PRIVATE_CHARACTER_HISTORY, REQUIRED_LEGACY_HISTORY, publicExclusionReason, publicPackageManifest, checkPublicResources, checkPublicAsar } from './public-resource-policy.mjs';
+import { PRIVATE_CHARACTER_EVIDENCE, PRIVATE_CHARACTER_HISTORY, REQUIRED_LEGACY_HISTORY, publicExclusionReason, publicPackageManifest, checkPublicResources, checkPublicAsar, publicNonRuntimePath, PUBLIC_METADATA_PATH, publicMetadataBytes } from './public-resource-policy.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const sha = body => createHash('sha256').update(body).digest('hex');
@@ -47,7 +47,7 @@ export function excludeRestoredPublicEvidence(entry) {
     const body = readFileSync(file), reason = publicExclusionReason(name, body);
     if (name === REQUIRED_LEGACY_HISTORY) requiredHistoryPresent = true;
     if (!reason) return;
-    if (!['PRIVATE_CHARACTER_AUTHORIZATION_EVIDENCE', 'PRIVATE_CHARACTER_CATALOG_HISTORY', 'DIST_INFO_RECORD_LOCAL_HOME'].includes(reason))
+    if (!['PRIVATE_CHARACTER_AUTHORIZATION_EVIDENCE', 'PRIVATE_CHARACTER_CATALOG_HISTORY', 'DIST_INFO_RECORD_LOCAL_HOME', 'EXACT_NON_RUNTIME_PUBLIC_DOCUMENTATION'].includes(reason))
       throw new Error('public evidence policy mismatch');
     excluded.push({ path: name, reason, bytes: body.length, sha256: sha(body) });
   }
@@ -60,7 +60,7 @@ export function excludeRestoredPublicEvidence(entry) {
     for (const item of readdirSync(directory, { withFileTypes: true })) {
       const name = prefix ? prefix + '/' + item.name : item.name;
       if (item.isDirectory()) records(join(directory, item.name), name);
-      else if (/(?:^|\/)[^/]+\.dist-info\/RECORD$/.test(name)) inspect(name);
+      else if (/(?:^|\/)[^/]+\.dist-info\/RECORD$/.test(name) || publicNonRuntimePath(name)) inspect(name);
       else if (item.isSymbolicLink() && item.name.endsWith('.dist-info')) throw new Error('public RECORD parent must be a real directory');
     }
   }
@@ -68,6 +68,46 @@ export function excludeRestoredPublicEvidence(entry) {
   for (const row of excluded) unlinkSync(resourcePath(entry, row.path));
   return excluded;
 }
+
+/** Exact public example transform, after locked restoration and before profile/runtime identities. */
+export function transformPublicMetadata(entry) {
+  entry = realpathSync(entry);
+  const file = resourcePath(entry, PUBLIC_METADATA_PATH);
+  const info = lstatSync(file, { throwIfNoEntry: false });
+  if (!info) return [];
+  if (!info.isFile() || info.nlink !== 1 || realpathSync(file) !== file) throw new Error('public metadata must be an ordinary file');
+  const before = readFileSync(file), after = publicMetadataBytes(before);
+  writeFileSync(file, after);
+  return [{ path: PUBLIC_METADATA_PATH, beforeSha256: sha(before), afterSha256: sha(after),
+    beforeBytes: before.length, afterBytes: after.length, replacements: 30 }];
+}
+
+
+/** Strip debug-map symbols only on the exact freshly restored public Node, before signing. */
+export function preparePublicNode(resources) {
+  resources = realpathSync(resources);
+  const file = resourcePath(resources, 'runtime/node/bin/node'), info = lstatSync(file);
+  if (!info.isFile() || info.nlink !== 1 || realpathSync(file) !== file || (info.mode & 0o777) !== 0o755)
+    throw new Error('public Node input identity mismatch');
+  const before = readFileSync(file), beforeSha256 = sha(before);
+  if (beforeSha256 !== '1e32bed942153f02182f740aaeb12c67b74991a69925a3adc59d3754213343a4')
+    throw new Error('public Node input identity mismatch');
+  const command = '/usr/bin/strip', args = ['-S', file], startedAt = new Date().toISOString(), started = performance.now();
+  const result = spawnSync(command, args, { encoding: 'utf8', env: { ...process.env, verify_deps_before_run: '' } });
+  const receipt = { command, argv: args, pid: result.pid, startedAt, completedAt: new Date().toISOString(),
+    durationMs: Math.round(performance.now() - started), exitCode: result.status, signal: result.signal,
+    stdout: result.stdout, stderr: result.stderr, toolSha256: sha(readFileSync(command)) };
+  if (result.error || result.status !== 0 || result.signal) throw Object.assign(new Error('public Node strip failed'), { process: receipt });
+  const after = readFileSync(file), afterSha256 = sha(after), finalInfo = lstatSync(file);
+  if (!finalInfo.isFile() || finalInfo.nlink !== 1 || (finalInfo.mode & 0o777) !== 0o755 || realpathSync(file) !== file)
+    throw Object.assign(new Error('public Node output identity mismatch'), { process: receipt });
+  if (after.length !== 111958720 || afterSha256 !== 'ac8fcb90c2c2b1f1118a0759950905fa7996e7f74a615d1c815835accfd881f6')
+    throw Object.assign(new Error('public Node strip result differs from reviewed bytes'), { process: receipt });
+  return { path: 'runtime/node/bin/node', beforeSha256, afterSha256,
+    beforeBytes: before.length, afterBytes: after.length, mode: '0755', process: receipt,
+    stage: 'STRIPPED_BEFORE_SIGNING_NOT_RUNTIME_ACCEPTED' };
+}
+
 
 /** Read a pinned post-build file list when replaying in an artifact copy without Git metadata. */
 export function readResourceSourceFiles(root, file) {
@@ -182,17 +222,19 @@ function copyBuiltTree(source, target, copy = copyFile) {
   }
 }
 
-function packageDirectory(from, name) {
+function packageDirectory(from, name, sourceRoot) {
   if (!/^(?:@[a-z0-9._~-]+\/)?[a-z0-9._~-]+$/.test(name)) throw new Error('invalid dependency name');
   for (let parent = from; ; parent = dirname(parent)) {
     const candidate = join(parent, 'node_modules', name);
-    if (existsSync(join(candidate, 'package.json'))) return contained(repository, realpathSync(candidate));
-    if (parent === repository || dirname(parent) === parent) throw new Error(`missing locked dependency: ${name}`);
+    if (existsSync(join(candidate, 'package.json'))) return contained(sourceRoot, realpathSync(candidate));
+    if (parent === sourceRoot || dirname(parent) === parent) throw new Error(`missing locked dependency: ${name}`);
   }
 }
 
 /** Walk installed production dependencies by their real resolution, retaining nested versions and cycles. */
-function copyShellDependencies(source, target, ancestors = new Map(), receipt = [], publicPolicy = null) {
+export function copyShellDependencies(source, target, ancestors = new Map(), receipt = [], publicPolicy = null, sourceRoot = repository) {
+  sourceRoot = realpathSync(sourceRoot);
+  source = contained(sourceRoot, realpathSync(source));
   const manifest = json(join(source, 'package.json'));
   const required = { ...manifest.dependencies };
   for (const [name, version] of Object.entries(manifest.peerDependencies ?? {})) {
@@ -200,7 +242,7 @@ function copyShellDependencies(source, target, ancestors = new Map(), receipt = 
   }
   for (const name of [...new Set([...Object.keys(required), ...Object.keys(manifest.optionalDependencies ?? {})])].sort()) {
     let dependency;
-    try { dependency = packageDirectory(source, name); }
+    try { dependency = packageDirectory(source, name, sourceRoot); }
     catch (error) { if (!Object.hasOwn(required, name)) continue; throw error; }
     const destination = join(target, 'node_modules', name);
     mkdirSync(dirname(destination), { recursive: true });
@@ -212,7 +254,7 @@ function copyShellDependencies(source, target, ancestors = new Map(), receipt = 
         if (relative(dependency, file).split(sep).some(part => ['node_modules', '.git', '.dsh-build', '.DS_Store'].includes(part))) return false;
         if (publicPolicy && lstatSync(file).isFile()) {
           const body = readFileSync(file);
-          const name = relative(repository, file);
+          const name = relative(sourceRoot, file);
           const reason = publicExclusionReason(name, body);
           if (reason) {
             publicPolicy.exclusions.push({ path: relative(publicPolicy.root, join(destination, relative(dependency, file))),
@@ -229,8 +271,8 @@ function copyShellDependencies(source, target, ancestors = new Map(), receipt = 
       publicPolicy.manifestChanges.push(relative(publicPolicy.root, path));
     }
     receipt.push({ name, version: json(join(dependency, 'package.json')).version,
-      source: relative(repository, dependency), target: relative(repository, destination) });
-    copyShellDependencies(dependency, destination, new Map([...ancestors, [dependency, destination]]), receipt, publicPolicy);
+      source: relative(sourceRoot, dependency), target: relative(sourceRoot, destination) });
+    copyShellDependencies(dependency, destination, new Map([...ancestors, [dependency, destination]]), receipt, publicPolicy, sourceRoot);
   }
   return receipt;
 }
@@ -257,6 +299,8 @@ async function assemble({ output, cache, publicOutput = false, sourceFiles }) {
   const entry = join(output, 'baishang-entry');
   const names = listedSources ?? [...new Set(execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: repository, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }).split('\0').filter(Boolean))];
   const publicExclusions = publicOutput ? excludeRestoredPublicEvidence(entry) : [];
+  const publicTextChanges = publicOutput ? transformPublicMetadata(entry) : [];
+  const publicNode = publicOutput ? preparePublicNode(output) : null;
   const publicPackages = new Set();
   const excludePublicFile = name => {
     if (!publicOutput) return false;
@@ -352,7 +396,7 @@ async function assemble({ output, cache, publicOutput = false, sourceFiles }) {
     [join(repository, 'tools/check-membership-startup.mjs'), entry], { encoding: 'utf8', timeout: 30_000 }));
   const identity = await treeSha256(output);
   const receipt = { status: 'ASSEMBLED_RESOURCES_NOT_INSTALLED', output, buildId, identity, buildRecord, dependencies, nativeAddon,
-    membershipModuleLink, publicDistribution: publicOutput ? { exclusions: publicExclusions, manifestChanges: publicManifestChanges,
+    membershipModuleLink, publicDistribution: publicOutput ? { exclusions: publicExclusions, textChanges: publicTextChanges, node: publicNode, manifestChanges: publicManifestChanges,
       clientRecord: { kind: 'DERIVED_DISTRIBUTION_AFTER_DEBUG_MAP_EXCLUSION_NOT_RECOMPILED', original: buildRecord, assembled: assembledClientRecord },
       content: publicContent, asar: { exclusions: publicShell.exclusions, manifestChanges: publicShell.manifestChanges, content: publicAsarContent } } : null,
     hostStarted: false, realModelRuns: 0, installationVerified: false, businessAcceptance: 'NOT_RUN' };

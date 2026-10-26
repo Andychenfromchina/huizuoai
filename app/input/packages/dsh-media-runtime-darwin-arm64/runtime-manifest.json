@@ -7,13 +7,13 @@
   "binaries": {
     "ffmpeg": {
       "path": "bin/ffmpeg",
-      "sha256": "5640ae6fc6f18dc95a871962e6c6c393daefa1fd83dbb42ab14a3248e4e3cafd",
-      "size": 9457376
+      "sha256": "7cb8752179a695361fc3cd6e35b3b0c0359cebd1b771587dd3d422ec803ee2e9",
+      "size": 9494136
     },
     "ffprobe": {
       "path": "bin/ffprobe",
-      "sha256": "b6b159c07ffa6357d2d99c3f62c864c36a6395a5fe221657f9eba9b4af321311",
-      "size": 9249216
+      "sha256": "bce74cf7e41d9e3a5fd1921ef152215de62c677b38b87fc6796119096d699e95",
+      "size": 9284760
     },
     "helper": {
       "path": "bin/baishang-media-helper",
@@ -171,7 +171,7 @@
   "network_protocols": false,
   "build_minimum_macos": "13.0",
   "build_sdk": "26.5",
-  "acceptance_scope": "NATIVE_AUDIO_REPRESENTATION_AND_REGRESSION_PASS_CONSUMER_ENGINE_CARD_INSTALL_NOT_RUN",
+  "acceptance_scope": "PREFIXMAP_RAW_NATIVE_REGRESSION_AND_FIXED_METADATA_BINDING_ONLY_SIGN_INSTALL_LIVE_NOT_RUN",
   "dependency_sources": {
     "openh264": {
       "version": "2.6.0",
@@ -199,9 +199,10 @@
     "demuxers": "8e56f8d8ca10b23dc09210a2a9f51bfd7a3162d66c840ffbc86aa00d24fa7ab5",
     "muxers": "ed98452ca88882978b38d97e58f848ea2c33d9cf8cb1d34beb8eb12bec96df94",
     "protocols": "3a88daf75abf92b7a99a836659eb95eacc8e46aad267143a50ad06a7f2f27e6c",
-    "buildconf": "1592374d29654f37816f6737f65f63daab42c9cf6d653f6158cfa0ccb0a669b2",
+    "buildconf": "019003d5512e96a23df3fe03f668160077a5ef750cd7606ac2be721c2f321c95",
     "L": "a0abd25510978f275a835fce3f90affce1d580efdc7b37edc17b7a57b2e9e9fd",
-    "bsfs": "6f6c19a514ae0c3598fa195a131a8ff132e24b8b49413841f73b96badd2e8782"
+    "bsfs": "6f6c19a514ae0c3598fa195a131a8ff132e24b8b49413841f73b96badd2e8782",
+    "historical_tables_basis": "Prior audio-spec capability tables retained; original source and generated component configuration byte-identical in prefix-map rebuild. Current raw native regression: 16 passed, 109 commands; not product integration."
   },
   "product_implementation_status": "T4 native dependency only. T5 selects original-spec PCM vs supported integer ALAC and owns Engine/render/commit/card adoption; ROOT owns signing/install and later human acceptance.",
   "build_delta": {
@@ -222,7 +223,15 @@
       "sourceChanges": false
     },
     "source_change": false,
-    "recipe": "build/recipe-audio-spec.json"
+    "recipe": "build/recipe-audio-spec.json",
+    "prefix_map": {
+      "sourceChanges": false,
+      "sourceEvidenceSha256": "3365626d07419d836eefd2cf8a3c5af4c6cd032c566a6774b189da73cfbc1fb0",
+      "recipeEvidenceSha256": "d461b497175d11d70a112897dbaa69c5d7a72f811b1b9842535998a4f1b9e447",
+      "rawNativeRegressionPassed": 16,
+      "rawNativeCommands": 109,
+      "signedRelease": false
+    }
   },
   "audio_representation_support": {
     "pcm_wav_mov": [

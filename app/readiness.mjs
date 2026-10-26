@@ -1,4 +1,8 @@
-/** Read-only readiness on the existing settings bindings; no provider dispatch. */
+/** Local readiness on existing settings bindings; only last results are saved, never provider dispatch. */
+import fs from 'node:fs';
+import {createHash,randomUUID} from 'node:crypto';
+import {join,resolve,dirname} from 'node:path';
+import {isIP} from 'node:net';
 import {symbols} from '@deepseek-ai/cordis';
 import {matchCharacterSelector} from './input/packages/dsh-character-settings/lib/role-store.js';
 const identity=value=>value?.[symbols.original]??value;
@@ -6,17 +10,17 @@ const fail=code=>{throw Object.assign(new Error(code),{code});};
 const item=(id,state,code,page='video-settings',subject)=>({id,state,code,page,...(subject?{subject}:{})});
 const codeOf=(value,fallback)=>/^[A-Z][A-Z0-9_]{2,63}$/.test(value??'')?value:fallback;
 
-export function mountReadiness(ctx,bindings){
+export function mountReadiness(ctx,bindings,{root}={}){
+  const store=createLastResults(root),lifetime=new AbortController();
   const names=['videoSettingsBindings','videoSettings','membershipSession','characterSettings','arkProviderConfigs','arkGenerationSettings','sessions','attachments','baishangLocalMaterials'];
   let epoch=0,closed=false;
   ctx.on('internal/service',name=>{if(names.includes(name))epoch++;});
-  ctx.on('dispose',()=>{closed=true;epoch++;});
-  ctx.provide('baishangReadiness',Object.freeze({async check(request,options={}){
-    if(!['edit','generation'].includes(request?.pipeline)||request.roles!==undefined&&(!Array.isArray(request.roles)||request.roles.length>8||request.roles.some(x=>typeof x!=='string'||!x.trim()||x.length>128)))fail('READINESS_INVALID');
-    request={pipeline:request.pipeline,materials:request.materials,roles:request.roles?.slice()};options={...options};
-    const signal=options.signal?AbortSignal.any([options.signal,AbortSignal.timeout(10000)]):AbortSignal.timeout(10000);
+  ctx.effect(()=>()=>{closed=true;epoch++;lifetime.abort();});
+  const capture=options=>{
+    options={...options};
+    const signal=AbortSignal.any([lifetime.signal,AbortSignal.timeout(10000),...(options.signal?[options.signal]:[])]);
     const services=Object.fromEntries(names.map(name=>[name,ctx.get(name)])),registration=epoch;
-    const methods=Object.values(services).filter(Boolean).flatMap(service=>['call','read','readDirectory','readReadiness','resolveActiveSelection','captureBusinessSession','get'].map(name=>[identity(service),name,identity(service)[name]]));
+    const methods=Object.values(services).filter(Boolean).flatMap(service=>['call','read','readDirectory','readReadiness','resolveActiveSelection','captureBusinessSession','captureGenerationOwner','mediaReadiness','generationReadiness','get'].map(name=>[identity(service),name,identity(service)[name]]));
     const captured=bindings.captureGenerationOwner();
     // Retain the original business session too: an A->B->A change is not a new grant.
     const business=services.membershipSession?.captureBusinessSession?.();
@@ -33,7 +37,12 @@ export function mountReadiness(ctx,bindings){
       try{const result=await Promise.race([Promise.resolve().then(fn),new Promise((_,reject)=>{abort=()=>reject(signal.reason);signal.addEventListener('abort',abort,{once:true});})]);check();return result;}
       finally{signal.removeEventListener('abort',abort);}
     };
-    check();const items=[];let settings;
+    check();return {signal,check,wait,captured};
+  };
+  const service=Object.freeze({async check(request,options={}){
+    request=parseRequest(request);options={...options};
+    const {signal,check,wait,captured}=capture(options);
+    check();const services=Object.fromEntries(names.map(name=>[name,ctx.get(name)])),items=[];let settings;
     try{settings=await wait(()=>services.videoSettings?.call?.({action:'read',projection:'fonts',...(options.sessionId?{sessionId:options.sessionId}:{})},signal));}
     catch{check();}
     if(settings?.ok!==true){items.push(item('fonts','unknown','FONTS_UNCHECKED'),item('materials_folder','unknown','MATERIALS_UNCHECKED'));}
@@ -73,6 +82,138 @@ export function mountReadiness(ctx,bindings){
         }
       }
     }
-    check();return {schema_version:'huizuo-readiness.v1',pipeline:request.pipeline,checked_at:new Date().toISOString(),state:items.some(x=>x.state==='blocked')?'blocked':items.some(x=>x.state==='unknown')?'unknown':'ready',items};
-  }}));
+    check();const result={schema_version:'huizuo-readiness.v1',pipeline:request.pipeline,checked_at:new Date().toISOString(),state:items.some(x=>x.state==='blocked')?'blocked':items.some(x=>x.state==='unknown')?'unknown':'ready',items};
+    store.remember(captured.accountOwner,request,result,check);check();return result;
+  },async last(request,options={}){
+    request=parseRequest(request);
+    const {check,captured}=capture(options),result=store.last(captured.accountOwner,request,check);
+    check();return result?{...result,cached:true,found:true}:{schema_version:'huizuo-readiness.v1',pipeline:request.pipeline,cached:true,found:false};
+  }});
+  ctx.provide('baishangReadiness',service);
+  ctx.inject(['webServer'],web=>{
+    const controller=new AbortController();web.effect(()=>()=>controller.abort());
+    for(const action of ['check','last'])web.effect(()=>web.webServer.register({kind:'exact',path:'/api/baishang/readiness/'+action,
+      handler:readinessRoute(service[action],AbortSignal.any([lifetime.signal,controller.signal]),signal=>capture({signal}).check)}),'readiness: '+action);
+  });
+}
+
+
+// Preserve the original request equivalence: role order, case and NFKC do not
+// change the last-result key; workId is validated but does not select a cache.
+const nameKey=value=>value.normalize('NFKC').trim().toLocaleLowerCase('zh-CN');
+function parseRequest(value){
+  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!['pipeline','materials','roles','workId'].includes(key))||
+    !['edit','generation'].includes(value.pipeline)||value.materials!==undefined&&!['file','folder'].includes(value.materials)||
+    value.roles!==undefined&&(!Array.isArray(value.roles)||value.roles.length>8||value.roles.some(x=>typeof x!=='string'||!x.trim()||x.length>128))||
+    value.workId!==undefined&&(typeof value.workId!=='string'||!value.workId||value.workId.length>256))fail('READINESS_INVALID');
+  const seen=new Set(),roles=(value.roles??[]).map(x=>x.trim()).filter(x=>{const key=nameKey(x);if(seen.has(key))return false;seen.add(key);return true;});
+  return {pipeline:value.pipeline,materials:value.materials??'folder',roles};
+}
+const requestKey=request=>JSON.stringify([request.pipeline,request.materials,request.roles.map(nameKey).sort()]);
+const ownerKey=owner=>createHash('sha256').update(JSON.stringify([owner.platformOrigin,owner.memberId])).digest('hex');
+const LAST_SCHEMA='huizuo-readiness-last.v1',MAX_BYTES=256*1024,MAX_RESULTS=16;
+const sameFile=(a,b)=>['dev','ino','mode','nlink','size','mtimeMs','ctimeMs'].every(key=>a?.[key]===b?.[key]);
+const optionalStat=path=>{try{return fs.lstatSync(path);}catch(error){if(error.code==='ENOENT')return null;throw error;}};
+const privateFile=s=>s?.isFile()&&s.nlink===1&&(s.mode&0o777)===0o600&&s.uid===process.getuid();
+function safeResult(result,cached=false){
+  if(result?.schema_version!=='huizuo-readiness.v1'||!['edit','generation'].includes(result.pipeline)||
+    !['ready','blocked','unknown'].includes(result.state)||typeof result.checked_at!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(result.checked_at)||!Number.isFinite(Date.parse(result.checked_at))||
+    !Array.isArray(result.items)||!result.items.length||result.items.length>32||
+    result.state!==(result.items.some(row=>row?.state==='blocked')?'blocked':result.items.some(row=>row?.state==='unknown')?'unknown':'ready'))fail('READINESS_HISTORY_INVALID');
+  return {schema_version:result.schema_version,pipeline:result.pipeline,checked_at:result.checked_at,state:result.state,items:result.items.map(row=>{
+    // Older v1 caches included this account item; it is historical, never a live probe.
+    const legacyAccount=cached&&row?.id==='model_reachable'&&row.page==='account';
+    if(!/^[a-z_]{1,32}$/.test(row?.id)||!['ready','blocked','unknown'].includes(row.state)||!codeOf(row.code)||
+      !legacyAccount&&!['video-settings','models','characters'].includes(row.page)||row.subject!==undefined&&(typeof row.subject!=='string'||row.subject.length>128))fail('READINESS_HISTORY_INVALID');
+    return {id:row.id,state:row.state,code:row.code,page:row.page,...(row.subject!==undefined?{subject:row.subject}:{})};
+  })};
+}
+function createLastResults(root){
+  const memory=new Map(),directory=root&&join(root,'readiness-last');
+  const directoryStat=create=>{
+    if(!root||root!==resolve(root))fail('READINESS_HISTORY_UNAVAILABLE');
+    if(!optionalStat(root)){
+      if(!create)return null;
+      let parent=dirname(root);while(!optionalStat(parent))parent=dirname(parent);
+      if(fs.realpathSync(parent)!==parent)fail('READINESS_HISTORY_UNAVAILABLE');
+      fs.mkdirSync(root,{recursive:true,mode:0o700});
+    }
+    if(fs.realpathSync(root)!==root)fail('READINESS_HISTORY_UNAVAILABLE');
+    if(create&&!optionalStat(directory))fs.mkdirSync(directory,{mode:0o700});
+    const s=optionalStat(directory);
+    if(s&&(!s.isDirectory()||(s.mode&0o777)!==0o700||s.uid!==process.getuid()))fail('READINESS_HISTORY_UNAVAILABLE');
+    return s;
+  };
+  const read=key=>{
+    const dir=directoryStat(false),file=join(directory,key+'.json'),before=dir?optionalStat(file):null;
+    if(!before)return {file,dir,before,map:new Map(memory.get(key))};
+    if(!privateFile(before)||before.size>MAX_BYTES)fail('READINESS_HISTORY_UNAVAILABLE');
+    const fd=fs.openSync(file,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW|fs.constants.O_NONBLOCK);
+    let raw;
+    try{
+      if(!sameFile(before,fs.fstatSync(fd)))fail('READINESS_HISTORY_UNAVAILABLE');
+      const bytes=Buffer.alloc(before.size+1);let size=0,n;
+      while(size<bytes.length&&(n=fs.readSync(fd,bytes,size,bytes.length-size,null)))size+=n;
+      if(size!==before.size||!sameFile(before,fs.fstatSync(fd))||!sameFile(before,optionalStat(file)))fail('READINESS_HISTORY_UNAVAILABLE');
+      raw=JSON.parse(bytes.subarray(0,size).toString('utf8'));
+    }finally{fs.closeSync(fd);}
+    if(raw?.schema!==LAST_SCHEMA||raw.ownerKey!==key||!raw.results||typeof raw.results!=='object'||Array.isArray(raw.results)||Object.keys(raw.results).length>MAX_RESULTS)fail('READINESS_HISTORY_INVALID');
+    const map=new Map();
+    for(const [k,v] of Object.entries(raw.results)){
+      const tuple=JSON.parse(k);if(!Array.isArray(tuple)||tuple.length!==3)fail('READINESS_HISTORY_INVALID');
+      const request=parseRequest({pipeline:tuple[0],materials:tuple[1],roles:tuple[2]});
+      if(requestKey(request)!==k||v?.pipeline!==request.pipeline)fail('READINESS_HISTORY_INVALID');
+      map.set(k,safeResult(v,true));
+    }
+    memory.set(key,map);return {file,dir,before,map};
+  };
+  return {
+    last(owner,request,check){
+      check();const key=ownerKey(owner);let map;
+      try{map=read(key).map;}catch{map=memory.get(key);}
+      check();const result=map?.get(requestKey(request));return result?structuredClone(result):null;
+    },
+    remember(owner,request,result,check){
+      check();const key=ownerKey(owner);let temp;
+      try{
+        const current=read(key),map=new Map(current.map),k=requestKey(request);
+        map.delete(k);map.set(k,safeResult(result));while(map.size>MAX_RESULTS)map.delete(map.keys().next().value);
+        const bytes=Buffer.from(JSON.stringify({schema:LAST_SCHEMA,ownerKey:key,results:Object.fromEntries(map)}));
+        if(bytes.length>MAX_BYTES)fail('READINESS_HISTORY_UNAVAILABLE');
+        const dir=directoryStat(true),sameDirectory=()=>{const current=directoryStat(false);return ['dev','ino','mode','uid'].every(key=>dir[key]===current?.[key]);};temp=current.file+'.'+randomUUID()+'.tmp';
+        const fd=fs.openSync(temp,fs.constants.O_WRONLY|fs.constants.O_CREAT|fs.constants.O_EXCL|fs.constants.O_NOFOLLOW,0o600);
+        try{fs.writeFileSync(fd,bytes);fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
+        // This bounded (256 KiB) local commit does not yield between the owner /
+        // cancellation check and rename. Invalid old files are never replaced.
+        check();if(!sameDirectory()||!sameFile(current.before,optionalStat(current.file)))fail('READINESS_HISTORY_UNAVAILABLE');
+        fs.renameSync(temp,current.file);temp=null;memory.set(key,map);
+      }catch{check();}finally{if(temp)try{fs.unlinkSync(temp);}catch{}}
+    }
+  };
+}
+function readinessRoute(operation,lifetime,pin){
+  return async(req,res)=>{
+    const send=(status,body)=>{if(res.destroyed||res.writableEnded)return;res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(body));};
+    const deny=(status,code)=>send(status,{ok:false,error:{code}});
+    const host=req.headers.host,peer=req.socket?.remoteAddress;
+    if(typeof host!=='string'||!/^(localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?$/.test(host)||
+      typeof peer!=='string'||!(peer==='::1'||isIP(peer)===4&&peer.startsWith('127.')||peer.startsWith('::ffff:')&&isIP(peer.slice(7))===4&&peer.slice(7).startsWith('127.')))return deny(403,'LOOPBACK_ONLY');
+    try{new URL('http://'+host);}catch{return deny(403,'LOOPBACK_ONLY');}
+    if(req.method!=='POST')return deny(405,'METHOD_NOT_ALLOWED');
+    if(req.headers.origin!=='http://'+host||String(req.headers['sec-fetch-site']??'').toLowerCase()==='cross-site')return deny(403,'SAME_ORIGIN_REQUIRED');
+    if(typeof req.headers['content-type']!=='string'||!/^application\/json(?:\s*;\s*charset=utf-8)?\s*$/i.test(req.headers['content-type']))return deny(415,'CONTENT_TYPE');
+    const controller=new AbortController(),signal=AbortSignal.any([controller.signal,lifetime,AbortSignal.timeout(10000)]);
+    const abort=()=>controller.abort(),requestClose=()=>{if(!req.complete&&!req.readableEnded)abort();},responseClose=()=>{if(!res.writableEnded)abort();};
+    const stopBody=()=>{if(!req.readableEnded)req.destroy?.();};
+    req.on('aborted',abort);req.on('close',requestClose);res.on('close',responseClose);signal.addEventListener('abort',stopBody,{once:true});
+    try{
+      signal.throwIfAborted();const check=pin(signal);check();const chunks=[];let size=0;
+      for await(const chunk of req){check();const bytes=Buffer.from(chunk);size+=bytes.length;if(size>4096)return deny(413,'BODY_TOO_LARGE');chunks.push(bytes);}
+      check();let body;try{body=JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{return deny(400,'INVALID_JSON');}
+      const result=await operation(body,{signal,assertCurrent:check});check();
+      const value=result.found===false?{schema_version:result.schema_version,pipeline:result.pipeline}:safeResult(result,result.cached===true);
+      send(200,{ok:true,...value,...(result.cached?{cached:true,found:result.found}:{})});
+    }catch(error){if(!controller.signal.aborted)deny(error.code==='READINESS_INVALID'?400:503,error.code==='READINESS_INVALID'?'READINESS_INVALID':'READINESS_UNAVAILABLE');}
+    finally{req.off('aborted',abort);req.off('close',requestClose);res.off('close',responseClose);signal.removeEventListener('abort',stopBody);}
+  };
 }

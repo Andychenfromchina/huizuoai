@@ -359,3 +359,43 @@ test('a new playback intent is explicit and unavailable while the original ackno
  await assert.rejects(y.playWork({workId:'original-work',version:3,operationId:'different-open',newPlayback:true}),/原播放操作/);
  assert.equal(y.native.filter(m=>m==='open').length,1);hs.dispose();
 });
+
+test('readiness original generation producer labels provider credential policy on the existing refusal card',async()=>{
+ const {registerHooks}=await import('node:module');
+ const hook=registerHooks({resolve(specifier,context,next){
+  if(specifier==='@deepseek-ai/cordis'&&context.parentURL?.endsWith('/app/readiness.mjs'))return {url:new URL('file://'+dependency.resolve(specifier)).href,shortCircuit:true};
+  return next(specifier,context);
+ }});
+ let mountReadiness;try{({mountReadiness}=await import('../../app/readiness.mjs'));}finally{hook.deregister();}
+ const services=new Map(),calls=[];
+ const bindings={captureGenerationOwner:()=>({assertCurrent(){}}),generationReadiness:async()=>({
+  provider:{state:'blocked',code:'PROVIDER_UNAVAILABLE'},credential:{state:'blocked',code:'CREDENTIAL_MISSING'},
+  policy:{state:'unknown',code:'POLICY_UNCHECKED'},catalog:{state:'ready',code:'CATALOG_READY'},
+  ffmpeg:{state:'ready',code:'RENDERER_READY'}})};
+ services.set('videoSettingsBindings',bindings);
+ services.set('membershipSession',{captureBusinessSession:()=>({assertCurrent(){}})});
+ const ctx={on(){},get:name=>services.get(name),provide:(name,value)=>services.set(name,value)};
+ mountReadiness(ctx,bindings);
+ const report=await services.get('baishangReadiness').check({pipeline:'generation'});
+ assert.deepEqual(report.items.filter(x=>['provider','credential','policy'].includes(x.id)).map(({id,state,page})=>({id,state,page})),[
+  {id:'provider',state:'blocked',page:'models'},{id:'credential',state:'blocked',page:'models'},{id:'policy',state:'unknown',page:'models'}]);
+ const hs=hooks(),api=loadClient(hs.React).technicalFailureUi;
+ const value=api.readinessRefusal(report);assert.ok(value);
+ const tree=api.ReadinessRefusal({value:{readiness:value},name:'seedance_generate',openPage:page=>calls.push(page)});
+ const rows=nodes(tree,n=>n.type==='li');
+ for(const [label,state] of [['模型供应商','blocked'],['方舟凭据','blocked'],['生成策略','unknown']]){
+  const row=rows.find(n=>text(n).includes(label));assert.ok(row,label);assert.equal(row.props['data-state'],state);
+  assert.match(text(row),state==='blocked'?/未通过/:/未核验/);
+ }
+ const buttons=nodes(tree,n=>n.type==='button');assert.equal(buttons.length,2);
+ for(const b of buttons)b.props.onClick();assert.deepEqual(calls,['models','models']);
+ assert.match(text(tree),/已有请求或结果未知时，只查询原操作/);
+ const legacy=api.readinessRefusal({schema_version:'huizuo-readiness.v1',pipeline:'generation',items:[
+  {id:'ark_credential',state:'blocked',code:'MISSING',page:'models'},
+  {id:'model_reachable',state:'unknown',code:'UNKNOWN',page:'models'},
+  {id:'future_check',state:'unknown',code:'UNKNOWN',page:'models'}]});
+ const oldTree=api.ReadinessRefusal({value:{readiness:legacy},name:'seedance_generate'});
+ for(const label of ['方舟凭据','模型连通','其他检查项','未核验'])assert.ok(text(oldTree).includes(label),label);
+ assert.equal(api.readinessRefusal({...report,items:[{id:'credential',state:'blocked',code:'MISSING',page:'shell'}]}),null);
+ hs.dispose();
+});

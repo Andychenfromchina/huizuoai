@@ -2455,10 +2455,15 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
         const latest=await asrPreparation({action:'read',task:record.task,operationId:selectedOperation},undefined,auth.signal);await assertCurrent();
         if(!latest?.render||latest.render.workId!==value.work_id||latest.render.version!==value.version||latest.operationId!==value.operation_id)fail('POSTPROCESS_RESULT_UNVERIFIED');
         completed=await getBoundExecution(record.task,value.version,{sessionId:header.id},auth.signal);await completed?.authority?.assertCurrent();await assertCurrent();
-        if(!completed?.receipt||completed.reservation.workId!==value.work_id||completed.reservation.operationId!==value.operation_id||digest(completed.receipt)!==digest(value))fail('POSTPROCESS_RESULT_UNVERIFIED');
+        if(completed?.status!=='COMPLETED'||!completed.receipt||completed.reservation.workId!==value.work_id||completed.reservation.operationId!==value.operation_id||digest(completed.receipt)!==digest(value))fail('POSTPROCESS_RESULT_UNVERIFIED');
       } else if(returned.action==='selectionPrepared'&&sameTask(returned.selection?.task??{},record.task)) {
         const latest=await asrPreparation({action:'read',task:record.task,operationId:selectedOperation},undefined,auth.signal);await assertCurrent();
-        prepared=latest?.operationId===returned.selection.operationId&&latest.currentAttemptId===returned.selection.attemptId&&latest.attempts.at(-1)?.status==='TRANSCRIBED_NOT_QC';
+        const attempt=latest?.attempts.at(-1),selection=returned.selection;
+        prepared=latest?.operationId===selection.operationId&&latest.currentAttemptId===selection.attemptId
+          &&!latest.cancelled&&!latest.render&&!attempt?.hostAdopted&&attempt?.status==='TRANSCRIBED_NOT_QC'
+          &&attempt.result?.status==='TRANSCRIBED_NOT_QC'&&attempt.result.processSettled===true&&attempt.result.emptyResult===false
+          &&HASH.test(selection.sourceSha256??'')&&selection.sourceSha256===latest.selection?.selected?.source?.sha256
+          &&object(selection.request)&&digest(selection.request)===digest(latest.selection.request);
       }
       if(!completed&&!prepared)fail('ORIGINAL_RESULT_UNCONFIRMED');
       await auth.store.update(auth.ownerKey,check,current=>{

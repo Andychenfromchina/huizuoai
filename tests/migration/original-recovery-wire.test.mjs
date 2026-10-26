@@ -168,6 +168,15 @@ import {join} from 'node:path';
 recoveryHooks({resolve(specifier,context,next){
  if(specifier==='@deepseek-ai/dsh-atomic-write')return {url:new URL('../../core/packages/util/atomic-write/lib/index.js',import.meta.url).href,shortCircuit:true};
  return next(specifier,context);
+},load(url,context,next){
+ const loaded=next(url,context);
+ if(!url.endsWith('/dsh-delivery-results/lib/work-service.js'))return loaded;
+ const source=Buffer.from(loaded.source).toString();
+ const target='return structuredClone(record?{...record,...(recoveryHistory.length?{recoveryHistory}:{})}:null);';
+ assert.equal(source.split(target).length,2);
+ // Fault injection after the real persisted read and all original preparation
+ // validation; no replacement of asrPreparation, retry, Store, or Engine.
+ return {...loaded,source:source.replace(target,'const projection=structuredClone(record?{...record,...(recoveryHistory.length?{recoveryHistory}:{})}:null);globalThis[Symbol.for("F21.returnReadbackFault")]?.(projection);return projection;')};
 }});
 const {createVideoWorks}=await import('../../app/input/packages/dsh-delivery-results/lib/work-service.js');
 const {VideoWorkStore,digest:recoveryDigest}=await import('../../app/input/packages/dsh-delivery-results/lib/work-store.js');
@@ -250,4 +259,210 @@ test('F20 normal remotes bundle mounts the strict recovery contract used by the 
   assert.equal(codec.safeParse({...payload,expectedObservation:'bad'}).success,false);
  }
  await dispose();
+});
+
+// F21 exercises the original ingress and physical ledgers. Only external ASR
+// and renderer output are controlled; recovery, its adapter and bound reads are real.
+let ingressModules;
+async function originalIngressModules() {
+ return ingressModules??= (async()=>{
+  const {stripTypeScriptTypes}=await import('node:module');
+  recoveryHooks({resolve(specifier,context,next){
+   if(specifier==='@baishang-ai/dsh-media-runtime-darwin-arm64')return {url:new URL('../../app/input/packages/dsh-media-runtime-darwin-arm64/index.mjs',import.meta.url).href,shortCircuit:true};
+   if(specifier==='@deepseek-ai/dsh-tools')return {url:new URL('../../core/packages/core/tools/lib/types/json-schema.js',import.meta.url).href,shortCircuit:true};
+   if(specifier==='./types.js'&&context.parentURL?.endsWith('/video-settings/src/tool-schema.js'))return {url:new URL('../../core/packages/settings/video-settings/src/types.ts',import.meta.url).href,shortCircuit:true};
+   return next(specifier,context);
+  },load(url,context,next){const value=next(url,context);
+   return url.includes('/video-settings/src/')&&url.endsWith('.ts')?{format:'module',source:stripTypeScriptTypes(Buffer.from(value.source).toString(),{mode:'transform'}),shortCircuit:true}:value;
+  }});
+  const [{VideoSettingsEngine},{createOriginalPostprocessService}]=await Promise.all([
+   import('../../core/packages/settings/video-settings/src/engine.ts'),import('../../app/input/packages/dsh-delivery-results/lib/index.js')]);
+  return {VideoSettingsEngine,createOriginalPostprocessService};
+ })();
+}
+async function originalIngressFixture(t,{outcome='render',change=()=>{},persist=true,hold}={}) {
+ const {VideoSettingsEngine,createOriginalPostprocessService}=await originalIngressModules();
+ const {mkdir,writeFile,realpath}=await import('node:fs/promises');
+ const {dirname,relative}=await import('node:path');
+ const {createHash}=await import('node:crypto'),sha=bytes=>createHash('sha256').update(bytes).digest('hex');
+ const cwd=await realpath(await mkdtemp(join(tmpdir(),'recovery-contract-'))),accountOwner={memberId:'original',platformOrigin:'https://original.invalid'};
+ const ownerKey=recoveryDigest(accountOwner),store=new VideoWorkStore(join(cwd,'video-works')),at='2026-10-26T00:00:00.000Z';
+ const workId='work-original',durableJobId='durable-original',originalOperation='generation-original';
+ const immutable=new Map(),trace=[],snapshots=[];
+ const file=async(path,bytes,retain=false)=>{path=join(cwd,path);await mkdir(dirname(path),{recursive:true});await writeFile(path,bytes);
+  if(retain)immutable.set(path,Buffer.from(bytes));return {path,sha256:sha(bytes)};};
+ const source=await file('original/video.fixture','original generated source fixture',true);
+ const fees=await file('original/fees.json',JSON.stringify({requestId:'original-request',providerTaskId:'original-provider-task',createCount:1,chargedUnits:1,outcome:'SUCCEEDED'}),true);
+ const model='doubao-seedance-2-0-260128',job={schema_version:'ark-human-video-job.v7',job_id:task.taskId,version:'V1',output_dir:'.',settings:{model},
+  provider_binding:{schemaVersion:1,configId:'legacy-ark',revision:'legacy',kind:'volcengine-ark',baseUrl:'https://ark.cn-beijing.volces.com/api/v3',model,endpointId:null,credentialRef:'ARK_API_KEY'}};
+ const jobFile=await file('original/job.json',JSON.stringify(job),true),jobDigest=recoveryDigest(job);
+ const receiptValue={schema_version:'ark-generation-completion.v2',request_id:'original-request',provider:'volcengine-ark',state:'SUCCEEDED',job_id:task.taskId,
+  job_digest:jobDigest,task_id:'original-provider-task',video:{path:relative(cwd,source.path),sha256:source.sha256}};
+ const receiptFile=await file('original/completion.json',JSON.stringify(receiptValue),true);
+ const durable={schemaVersion:1,durableJobId,registrationKey:'original-request',receiptPath:relative(cwd,receiptFile.path),receiptSha256:receiptFile.sha256};
+ const durableRecord={durableJobId,ownerKey,providerKey:'original-provider',accountKey:'original-account',requestId:'original-request',taskId:'original-provider-task',jobDigest,outputDir:dirname(source.path),
+  binding:{...task,workId,reservationId:'original-reservation',operationId:originalOperation,version:'V1',jobPath:relative(cwd,jobFile.path),jobSha256:jobFile.sha256}};
+ const operationId='generation-postprocess-'+recoveryDigest([durableJobId,jobDigest]),attemptId='attempt-original',binding={ownerKey,...task,operationId};
+ const requestFile=await file('media-output/asr-preparations/'+sha(JSON.stringify(binding)).slice(0,32)+'/'+attemptId+'/request.json','{}',true);
+ const wav=await file('original/asr.wav','original audio fixture',true),transcript=await file('original/transcript.json','{"words":[]}',true);
+ const runtime={ffmpeg:requestFile,ffprobe:requestFile},asrRuntime={runtimeManifest:requestFile,worker:requestFile,producer:requestFile};
+ const selection={cwd,request:{action:'render',task,operationId,redoOfVersion:1,source:{...source}},
+  selected:{source:{...source,kind:'audio'},fonts:[]},sourceBinding:{sessionId:task.sessionId},runtime,asrRuntime,rendererIdentity:{build:'fixture'}};
+ const parameters={binding,attemptId,input:wav,language:'auto'};
+ const analysis={schemaVersion:1,source:{...source},wav,pcmSha256:wav.sha256,samples:1,sampleRate:16000,channels:1,sampleWidth:2,audioStreamIndex:0,
+  mediaClock:{formatStartSeconds:0,videoStartSeconds:0,audioStartSeconds:0,audioStartPts:0,audioTimeBase:'1/16000'},runtime};
+ const failed={status:'FAILED',code:'ASR_TIMEOUT',processSettled:true,binding,request:requestFile,automaticRetry:false};
+ const attempt={attemptId,status:'FAILED',stage:'STOPPED',errorCode:'ASR_TIMEOUT',hostAdopted:false,startedAt:at,updatedAt:at,
+  parameters,analysis,result:failed,writer:{pid:process.pid,instanceId:'00000000-0000-4000-8000-000000000001'}};
+ const record={ownerKey,task,cwd,operationId,selection,intentDigest:recoveryDigest(selection),cancelled:false,render:null,
+  createdAt:at,updatedAt:at,currentAttemptId:attemptId,attempts:[attempt]};
+ const generated={version:1,kind:'generate',status:'COMPLETED',operationId:originalOperation,reservationId:'original-reservation',
+  requestDigest:recoveryDigest({task}),snapshot:{task},artifacts:[],durableGeneration:durable};
+ await store.update(ownerKey,()=>{},state=>{state.works[workId]={workId,displayId:'original',task,cwd,grants:{[task.sessionId]:{enabled:true,revision:1}},versions:[generated]};
+  state.preparations={[recoveryDigest(operationId)]:record};state.events['original-history']={workId,version:1,digest:recoveryDigest(receiptValue)};});
+ const captured={accountOwner,ownerEpoch:'epoch',generation:'original',assertCurrent(){}},header={id:task.sessionId,cwd,accountOwner,currentTask:task};
+ const unchanged=async()=>{for(const [path,bytes] of immutable)assert.deepEqual(await readFile(path),bytes,path);};
+ let adapter,service,rendererCalls=0;
+ const bindings={root:cwd,captureOwner:()=>captured,session:id=>id===task.sessionId?header:undefined,
+  readSourceConversation:async()=>({status:'available',sessionId:header.id,workspace:{path:cwd}})};
+ service=createVideoWorks({getBindings:()=>bindings,workspaceRoot:cwd,getPostprocessService:()=>adapter,
+  sessionQuery:{listSessions:async()=>[],readSession:async()=>header,observeSession:async()=>({header,[Symbol.dispose](){}})},
+  captureGenerationDelivery:async id=>{assert.equal(id,durableJobId);trace.push('original-durable-delivery');await unchanged();
+   return {record:durableRecord,receipt:{receiptPath:durable.receiptPath,receiptSha256:durable.receiptSha256,value:receiptValue},
+    check(){},assertCurrent:unchanged,assertFiles:unchanged};}});
+ const engine=new VideoSettingsEngine({...bindings,asrRuntime,runtime,capabilities:async()=>({rendererIdentity:selection.rendererIdentity}),
+  asrPreparation:async(input,_captured,caller,signal)=>{trace.push('asrPreparation:'+input.action);return service.asrPreparation(input,caller,signal);},
+  recoverAsr:async saved=>{trace.push('recover-original-asr');await unchanged();return structuredClone(saved.attempts.at(-1).result);}});
+ const snapshotFile=await file('original/render-snapshot.json',JSON.stringify({task,source}),true);
+ const manifestFile=await file('original/render-manifest.json',JSON.stringify({source}),true);
+ const formal={schema_version:'baishang-video-settings-render.v1',work_id:workId,display_id:'original',task_id:task.taskId,session_id:task.sessionId,
+  operation_id:operationId,reservation_id:'render-original',version:2,redo_of_version:1,
+  snapshot:{id:'original-snapshot',sha256:recoveryDigest({task,source}),path:snapshotFile.path,file_sha256:snapshotFile.sha256},
+  request_sha256:requestFile.sha256,output_root:dirname(source.path),artifacts:[{path:source.path,sha256:source.sha256,kind:'video'}],
+  manifest_path:manifestFile.path,manifest_sha256:manifestFile.sha256};
+ const prepared={task,operationId,attemptId:'attempt-next',sourceSha256:source.sha256,request:structuredClone(selection.request)};
+ engine.render=async(_request,_id,_caller,_signal,_unused,saved,observation)=>{
+  rendererCalls++;trace.push('external-renderer-return-boundary');assert.equal(saved.operationId,operationId);assert.equal(observation.writerQuiescent,true);
+  const claimed=await store.read(ownerKey,()=>{});assert.equal(claimed.preparations[recoveryDigest(operationId)].originalCardRecovery.state,'STARTED');
+  snapshots.push({phase:'claimed-before-output',ledger:claimed});await hold?.();
+  if(persist)await store.update(ownerKey,()=>{},state=>{
+   const current=state.preparations[recoveryDigest(operationId)];
+   const next={...structuredClone(attempt),attemptId:'attempt-next',parameters:{...parameters,attemptId:'attempt-next'},status:'TRANSCRIBED_NOT_QC',errorCode:null,
+    result:{status:'TRANSCRIBED_NOT_QC',binding,request:requestFile,automaticRetry:false,inference:true,processSettled:true,warnings:[],semanticQC:'UNVERIFIED',emptyResult:false,
+     content:{transcriptRefs:[transcript],wav},recognition:{}}};
+   current.attempts.push(next);current.currentAttemptId=next.attemptId;
+   if(outcome==='render'){
+    current.render={workId,version:2,reservationId:'render-original'};
+    state.works[workId].versions.push({version:2,kind:'render',status:'COMPLETED',operationId,reservationId:'render-original',
+     snapshot:{task,source},requestDigest:recoveryDigest({task,source}),receipt:structuredClone(formal),artifacts:[{path:relative(cwd,source.path),sha256:source.sha256,kind:'video'}]});
+   }
+  });
+  const result=outcome==='render'?{action:'render',render:structuredClone(formal)}:{action:'selectionPrepared',selection:structuredClone(prepared)};
+  await change(result,{store,ownerKey,operationId,source,formal,prepared});return result;
+ };
+ const settings={call:async(request,signal)=>{trace.push('original-adapter:'+request.action);return engine.call(request,undefined,signal);}};
+ adapter=createOriginalPostprocessService({get:name=>name==='videoSettings'?settings:undefined});
+ const read=()=>store.read(ownerKey,()=>{}),before=await read(),ledgerPath=await store.path(ownerKey,false),beforeBytes=await readFile(ledgerPath,'utf8');
+ t.after(async()=>{
+  try{await unchanged();const after=await read();assert.deepEqual(after.works[workId].versions[0],before.works[workId].versions[0]);assert.deepEqual(after.events,before.events);
+   if(process.env.F21_EVIDENCE_DIR){await mkdir(process.env.F21_EVIDENCE_DIR,{recursive:true});
+    await writeFile(join(process.env.F21_EVIDENCE_DIR,sha(cwd)+'.json'),JSON.stringify({test:t.name,cwd,trace,rendererCalls,beforeBytes,afterBytes:await readFile(ledgerPath,'utf8'),snapshots,
+     durableRecord,receiptValue,originalFiles:[...immutable].map(([path,bytes])=>({path,bytes:bytes.length,sha256:sha(bytes),fixtureText:bytes.toString('utf8')})),
+     fees:JSON.parse(await readFile(fees.path,'utf8'))},null,2));}
+  }finally{await engine.close();await service.close();await rm(cwd,{recursive:true,force:true});}
+ });
+ const inspect=await service.call({action:'inspectOriginalRecovery',ownerEpoch:'epoch',...task,operationId});
+ assert.equal(inspect.recovery.canRecover,true,JSON.stringify(inspect));
+ const payload={action:'retryPostprocess',ownerEpoch:'epoch',...task,operationId,expectedObservation:inspect.recovery.observation,workId,version:1,durableJobId};
+ const invoke=async(rows,throughPanel=false)=>{
+  const method=rows.find(r=>r.method==='works');let response;
+  const send=async request=>{const decoded=method.parameters[0].codec.create().parse(request);
+   try{response=method.result.create().parse(await service.call(decoded));}
+   catch(error){response=method.result.create().parse({ok:false,action:request.action,error:{code:error.code??'UNKNOWN',message:error.message,retryable:false}});}
+   trace.push({nativeRequest:decoded,nativeResponse:response});return response;};
+  if(throughPanel){const submitted=await recoveryPanelPayload({workId,version:1,durableJobId},send);assert.deepEqual(submitted,payload);return response;}
+  return send(payload);
+ };
+ return {invoke,read,trace,payload,before,source,formal,bound:()=>service.getBoundExecution(task,2,{sessionId:task.sessionId}),rendererCalls:()=>rendererCalls,
+  claim:async()=>(await read()).preparations[recoveryDigest(operationId)].originalCardRecovery};
+}
+test('F21 original retryPostprocess persists formal and prepared results through both native faces',async t=>{
+ for(const rows of descriptors)for(const outcome of ['render','selection'])await t.test((rows===descriptors[0]?'host':'remote')+' '+outcome,async t=>{
+  const f=await originalIngressFixture(t,{outcome}),result=await f.invoke(rows,true);
+  assert.equal(result.ok,true,JSON.stringify(result));assert.equal(f.rendererCalls(),1);
+  assert.equal(result.recovery.state,outcome==='render'?'COMPLETED':'PREPARED');assert.equal(result.recovery.delivered,outcome==='render');
+  assert.equal(result.recovery.resultVersion,outcome==='render'?2:null);
+  assert.equal((await f.claim()).state,result.recovery.state);
+  if(outcome==='render'){const bound=await f.bound();await bound.authority.assertCurrent();assert.deepEqual(bound.receipt,f.formal);
+   assert.deepEqual(bound.artifacts.map(({path,sha256})=>({path,sha256})),[f.source]);}
+  else assert.equal((await f.read()).works['work-original'].versions.length,1,'prepared selection is not a delivered render');
+  assert.equal((await f.invoke(rows)).error.code,'ORIGINAL_RECOVERY_CONSUMED');assert.equal(f.rendererCalls(),1);
+ });
+});
+test('F21 returned identities and uncommitted results cannot complete or release the original claim',async t=>{
+ const alterSaved=mutate=>async(_result,{store,ownerKey,operationId})=>store.update(ownerKey,()=>{},state=>mutate(state.preparations[recoveryDigest(operationId)],state));
+ const cases=[
+  ...['task_id','session_id','operation_id','work_id','version'].map(field=>({name:'formal '+field,outcome:'render',change:r=>{r.render[field]=field==='version'?3:'other';}})),
+  {name:'formal source receipt',outcome:'render',change:r=>{r.render.snapshot.sha256='a'.repeat(64);}},
+  {name:'formal request receipt',outcome:'render',change:r=>{r.render.request_sha256='a'.repeat(64);}},
+  {name:'formal no persisted receipt',outcome:'render',persist:false},
+  {name:'formal persisted but unfinished',outcome:'render',change:alterSaved((_p,state)=>{state.works['work-original'].versions.at(-1).status='PROCESSING';})},
+  ...['taskId','sessionId'].map(field=>({name:'selection '+field,outcome:'selection',change:r=>{r.selection.task[field]='other';}})),
+  ...['operationId','attemptId','sourceSha256'].map(field=>({name:'selection '+field,outcome:'selection',change:r=>{r.selection[field]=field==='sourceSha256'?'a'.repeat(64):'other';}})),
+  {name:'selection request source',outcome:'selection',change:r=>{r.selection.request.source.sha256='a'.repeat(64);}},
+  {name:'selection missing source',outcome:'selection',change:r=>{delete r.selection.sourceSha256;}},
+  {name:'selection missing request',outcome:'selection',change:r=>{delete r.selection.request;}},
+  ...['taskId','sessionId'].map(field=>({name:'selection request '+field,outcome:'selection',change:r=>{r.selection.request.task[field]='other';}})),
+  {name:'selection request operation',outcome:'selection',change:r=>{r.selection.request.operationId='other';}},
+  {name:'selection no persisted selection',outcome:'selection',persist:false},
+  {name:'selection status without result',outcome:'selection',change:alterSaved(p=>{delete p.attempts.at(-1).result;})},
+  {name:'selection unknown result',outcome:'selection',change:alterSaved(p=>{p.attempts.at(-1).result={status:'UNKNOWN',binding:p.attempts.at(-1).parameters.binding,automaticRetry:false};})},
+  {name:'selection cancelled',outcome:'selection',change:alterSaved(p=>{p.cancelled=true;})},
+  {name:'selection unsettled',outcome:'selection',change:alterSaved(p=>{p.attempts.at(-1).result.processSettled=false;})},
+  {name:'selection empty',outcome:'selection',change:alterSaved(p=>{p.attempts.at(-1).result.emptyResult=true;})},
+  {name:'unconfirmed service output',outcome:'render',persist:false,change:r=>{r.action='unknown';delete r.render;}}
+ ];
+ for(const rows of descriptors)for(const options of cases)await t.test((rows===descriptors[0]?'host ':'remote ')+options.name,async t=>{
+  const f=await originalIngressFixture(t,options),result=await f.invoke(rows,true);
+  assert.equal(f.rendererCalls(),1,'negative must reach the actual retry output boundary');
+  assert.equal(result.ok,false,JSON.stringify(result));assert.equal((await f.claim()).state,'UNKNOWN');
+  assert.equal((await f.invoke(rows)).error.code,'ORIGINAL_RECOVERY_CONSUMED');assert.equal(f.rendererCalls(),1);
+ });
+});
+test('F21 concurrent original retries consume one persisted claim and one service retry',async t=>{
+ for(const rows of descriptors)await t.test(rows===descriptors[0]?'host':'remote',async t=>{
+  let release,entered;const waiting=new Promise(resolve=>{entered=resolve;}),gate=new Promise(resolve=>{release=resolve;});
+  const f=await originalIngressFixture(t,{hold:async()=>{entered();await gate;}}),first=f.invoke(rows,true);
+  await waiting;
+  try{assert.equal((await f.invoke(rows)).error.code,'ORIGINAL_RECOVERY_CONSUMED');assert.equal(f.rendererCalls(),1);assert.equal((await f.claim()).state,'STARTED');}
+  finally{release();}
+  assert.equal((await first).recovery.state,'COMPLETED');assert.equal(f.rendererCalls(),1);
+ });
+});
+
+test('F21 missing validated readback selection chain returns the original unconfirmed code once',async t=>{
+ for(const rows of descriptors)for(const field of ['selection','selected','source'])await t.test((rows===descriptors[0]?'host ':'remote ')+field,async t=>{
+  let injected=0;
+  const f=await originalIngressFixture(t,{outcome:'selection',change:async(_result,{store,ownerKey,operationId})=>{
+   // Malformed physical ledger bytes are refused earlier. This fault is only
+   // the validated readback projection at the original return boundary.
+   const key=Symbol.for('F21.returnReadbackFault');
+   t.after(()=>{delete globalThis[key];});
+   globalThis[key]=current=>{
+    if(current?.originalCardRecovery?.state==='STARTED'&&current.currentAttemptId==='attempt-next'){
+     delete globalThis[key];injected++;
+     assert.ok(current.selection.selected.source.sha256);
+     if(field==='selection')delete current.selection;
+     else if(field==='selected')delete current.selection.selected;
+     else delete current.selection.selected.source;
+    }
+   };
+  }});
+  const result=await f.invoke(rows,true);
+  assert.equal(f.rendererCalls(),1,'must reach the actual renderer return boundary');
+  assert.equal(injected,1);assert.equal(result.ok,false);assert.equal(result.error.code,'ORIGINAL_RESULT_UNCONFIRMED');
+  const claim=await f.claim();assert.equal(claim.state,'UNKNOWN');assert.equal(claim.code,'ORIGINAL_RESULT_UNCONFIRMED');
+  assert.equal((await f.read()).works['work-original'].versions.length,1);
+  assert.equal((await f.invoke(rows)).error.code,'ORIGINAL_RECOVERY_CONSUMED');assert.equal(f.rendererCalls(),1);
+ });
 });

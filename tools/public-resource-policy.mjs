@@ -19,6 +19,33 @@ export const REQUIRED_LEGACY_HISTORY_SHA256 = 'c963f30e10e7eb1729c87f8ead5f60a18
 export const REQUIRED_LEGACY_HISTORY = PRIVATE_CHARACTER_HISTORY + '/' + REQUIRED_LEGACY_HISTORY_SHA256 + '.json';
 const LOCAL_HOME = /\/Users\/(?!runner\/|Shared\/|runneradmin\/)[A-Za-z0-9._-]+\//;
 
+const ASR_PACKAGE = 'app/input/packages/dsh-asr-runtime-darwin-arm64';
+const asrManifestBytes = readFileSync(join(repository, ASR_PACKAGE, 'manifest.json'));
+if (digest(asrManifestBytes) !== '36d7f70c49ac42907c3e0472e5cc95f24993ce799dbed3034dd203099fccf15a')
+  throw new Error('public NumPy test inventory identity mismatch');
+const numpyTests = new Map(JSON.parse(asrManifestBytes).vendor.files
+  .filter(row => row.path.startsWith('numpy/') && row.path.split('/').includes('tests')
+    && !/(?:license|copying|notice)/i.test(row.path.split('/').at(-1)))
+  .map(row => [ASR_PACKAGE + '/vendor/' + row.path, row.sha256]));
+const nonRuntimeReadmes = new Map([
+  ['core/node_modules/.pnpm/npm-run-path@6.0.0/node_modules/npm-run-path/readme.md', '18dcc1d954bcae2d9e1903d6df6a2b5d50b40abc61cbce992de3e55d6ea8f412'],
+  ['core/node_modules/.pnpm/readdirp@4.1.2/node_modules/readdirp/README.md', '7ddfe4388aee089ba4bdea5fc67d2e07fad03fc9cbfe0cdcc57ca976fb7e798b'],
+  ['core/node_modules/.pnpm/readdirp@5.0.0/node_modules/readdirp/README.md', '7ddfe4388aee089ba4bdea5fc67d2e07fad03fc9cbfe0cdcc57ca976fb7e798b'],
+]);
+export const PUBLIC_METADATA_PATH = ASR_PACKAGE + '/python/lib/python3.9/site-packages/setuptools/_vendor/platformdirs-4.2.2.dist-info/METADATA';
+export function publicNonRuntimePath(name) {
+  return nonRuntimeReadmes.has(name) || (name.startsWith(ASR_PACKAGE + '/vendor/numpy/')
+    && name.split('/').includes('tests') && !/(?:license|copying|notice)/i.test(name.split('/').at(-1)));
+}
+export function publicMetadataBytes(body) {
+  if (digest(body) !== 'ce6b227b4d46d4cb57474c2022fe57a557933bb89daf4596bdf9b12ac296b869')
+    throw new Error('public metadata input identity mismatch');
+  const input = body.toString('utf8'), example = '/Users/trentm/';
+  if (input.split(example).length - 1 !== 30) throw new Error('public metadata span mismatch');
+  return Buffer.from(input.replaceAll(example, '/example-user/'));
+}
+
+
 
 export function publicExclusionReason(name, body) {
   if (PRIVATE_CHARACTER_EVIDENCE.includes(name)) return 'PRIVATE_CHARACTER_AUTHORIZATION_EVIDENCE';
@@ -29,8 +56,13 @@ export function publicExclusionReason(name, body) {
   if (name.startsWith(PRIVATE_CHARACTER_HISTORY + '/')) return 'PRIVATE_CHARACTER_CATALOG_HISTORY';
   if (/(?:^|\/)[^/]+\.dist-info\/RECORD$/.test(name) && LOCAL_HOME.test(body.toString('utf8')))
     return 'DIST_INFO_RECORD_LOCAL_HOME';
-  if (!/^(?:core|app)\//.test(name) || name.split('/').includes('node_modules')) return null;
+  if (publicNonRuntimePath(name)) {
+    if (digest(body) !== (nonRuntimeReadmes.get(name) ?? numpyTests.get(name)))
+      throw new Error('public non-runtime input identity mismatch');
+    return 'EXACT_NON_RUNTIME_PUBLIC_DOCUMENTATION';
+  }
   if (name.endsWith('.map')) return 'WORKSPACE_DEBUG_MAP_MAY_EMBED_PRIVATE_SOURCE';
+  if (!/^(?:core|app)\//.test(name) || name.split('/').includes('node_modules')) return null;
   if (/\.tsx?$/.test(name) && !name.endsWith('.d.ts')) {
     const row = origins.get(name);
     // Only exact, unmodified upstream source is exempt; new/unclassified code fails closed.

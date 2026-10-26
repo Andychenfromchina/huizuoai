@@ -22,13 +22,21 @@ test('native build references do not require the original developer home', () =>
 
 test('metadata migration retains native binary and corresponding source pins', () => {
   assert.deepEqual(Object.fromEntries(Object.entries(manifest.binaries).map(([k,v]) => [k, v.sha256])), {
-    ffmpeg: '5640ae6fc6f18dc95a871962e6c6c393daefa1fd83dbb42ab14a3248e4e3cafd',
-    ffprobe: 'b6b159c07ffa6357d2d99c3f62c864c36a6395a5fe221657f9eba9b4af321311',
+    ffmpeg: '7cb8752179a695361fc3cd6e35b3b0c0359cebd1b771587dd3d422ec803ee2e9',
+    ffprobe: 'bce74cf7e41d9e3a5fd1921ef152215de62c677b38b87fc6796119096d699e95',
     helper: '20adccaa85c9c9a80ee336684a473a9f0214b7fe0f8f210b0633fd69ba6fc423',
   });
   assert.equal(manifest.source.compiled_source_archive.sha256, '96319c2706d19436f5d337f15c4f6981f35d10075a6fae65a425739559e0ff2b');
   assert.equal(manifest.distribution, 'LGPL_ONLY_NO_NONFREE');
   assert.equal(manifest.network_protocols, false);
+  assert.equal(manifest.binaries.ffmpeg.size, 9494136);
+  assert.equal(manifest.binaries.ffprobe.size, 9284760);
+  assert.equal(manifest.source.signature_verified, false);
+  assert.equal(manifest.audio_representation_support.alac_preserve_source_s32_or_float, false);
+  const recipe = JSON.parse(readFileSync(new URL('build/recipe-audio-spec.json', root)));
+  assert.equal(recipe.configure.length, 39);
+  assert.ok(recipe.configure.includes('--extra-cflags=-mmacosx-version-min=13.0 @../prefix-map.rsp'));
+  assert.equal(recipe.prefixMapEvidence.recipeSha256, 'd461b497175d11d70a112897dbaa69c5d7a72f811b1b9842535998a4f1b9e447');
 });
 
 test('fixed resolver binding covers the exact migrated manifest bytes', () => {

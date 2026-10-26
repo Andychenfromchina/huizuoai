@@ -1,4 +1,82 @@
 import test from 'node:test';
+
+test('Owner D3b Node producer rejects changed inputs and linked files before any strip', async t => {
+  const {preparePublicNode} = await import('../../tools/assemble-resources.mjs');
+  const fs = await import('node:fs'), path = await import('node:path'), os = await import('node:os');
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'public-node-guard-')));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const dir = path.join(root,'runtime/node/bin');fs.mkdirSync(dir,{recursive:true});
+  const file=path.join(dir,'node'), body=Buffer.from('unapproved Node fixture');
+  fs.writeFileSync(file,body,{mode:0o755});
+  assert.throws(()=>preparePublicNode(root),/public Node input identity mismatch/);
+  assert.deepEqual(fs.readFileSync(file),body);
+  fs.linkSync(file,path.join(dir,'second-link'));
+  assert.throws(()=>preparePublicNode(root),/public Node input identity mismatch/);
+  assert.deepEqual(fs.readFileSync(file),body);
+});
+
+import { gunzipSync } from 'node:zlib';
+
+test('owner C01 normal dependency copy excludes maps before original ASAR creation and retains exports and licenses', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'huizuo-owner-copy-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const req = createRequire(new URL('../../core/apps/desktop/package.json', import.meta.url));
+  const asar = createRequire(req.resolve('app-builder-lib/package.json'))('@electron/asar');
+  const source = join(root, 'source'), shell = join(root, 'build/shell');
+  mkdirSync(source); mkdirSync(shell, { recursive: true });
+  writeFileSync(join(source, 'package.json'), JSON.stringify({ dependencies: { direct: '1' } }));
+  const kept = { 'index.js': 'export const value=1;\n//# sourceMappingURL=index.js.map',
+    'index.d.ts': 'export declare const value: number;', 'source.ts': 'export const value=1;', 'LICENSE': 'license' };
+  for (const name of ['direct', 'direct/node_modules/nested']) {
+    const dir = join(source, 'node_modules', name); mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: name.split('/').at(-1), version: '1',
+      main: './index.js', types: './index.d.ts', exports: './index.js', ...(name === 'direct' ? { dependencies: { nested: '1' } } : {}) }));
+    for (const [file, body] of Object.entries({ ...kept, 'index.js.map': '{}' })) writeFileSync(join(dir, file), body);
+  }
+  const policy = { root: shell, exclusions: [], manifestChanges: [] };
+  const dependencies = assembly.copyShellDependencies(source, shell, new Map(), [], policy, root);
+  assert.equal(policy.exclusions.length, 2);
+  assert.deepEqual(policy.manifestChanges, []);
+  const archive = join(root, 'good.asar'); await asar.createPackage(shell, archive);
+  assert.equal(checkPublicAsar(archive, dependencies).status, 'PUBLIC_ASAR_CONTENT_PASS');
+  for (const prefix of ['node_modules/direct', 'node_modules/direct/node_modules/nested']) {
+    assert.equal(asar.listPackage(archive).includes('/' + prefix + '/index.js.map'), false);
+    for (const [name, body] of Object.entries(kept)) assert.equal(asar.extractFile(archive, prefix + '/' + name).toString(), body);
+    const manifest = JSON.parse(asar.extractFile(archive, prefix + '/package.json'));
+    assert.equal(manifest.main, './index.js'); assert.equal(manifest.types, './index.d.ts'); assert.equal(manifest.exports, './index.js');
+  }
+  assert.equal(readFileSync(join(source, 'node_modules/direct/index.js.map'), 'utf8'), '{}');
+});
+
+
+test('owner C01 real ASAR rejects direct and nested dependency maps without changing runtime ownership', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'huizuo-owner-maps-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const req = createRequire(new URL('../../core/apps/desktop/package.json', import.meta.url));
+  const asar = createRequire(req.resolve('app-builder-lib/package.json'))('@electron/asar');
+  const dependencies = [
+    { source: 'core/node_modules/.pnpm/direct/node_modules/direct', target: 'build/shell/node_modules/direct' },
+    { source: 'core/node_modules/.pnpm/nested/node_modules/nested', target: 'build/shell/node_modules/direct/node_modules/nested' },
+  ];
+  const shell = join(root, 'shell');
+  const kept = { 'index.js': 'export const value=1;\n//# sourceMappingURL=index.js.map',
+    'index.d.ts': 'export declare const value: number;', 'source.ts': 'export const value=1;',
+    'LICENSE': 'licensed', 'package.json': JSON.stringify({ main: 'index.js', types: 'index.d.ts', exports: './index.js' }) };
+  for (const prefix of ['node_modules/direct', 'node_modules/direct/node_modules/nested']) {
+    for (const [name, body] of Object.entries({ ...kept, 'index.js.map': '{}' })) {
+      mkdirSync(join(shell, prefix), { recursive: true }); writeFileSync(join(shell, prefix, name), body);
+    }
+  }
+  const archive = join(root, 'bad.asar'); await asar.createPackage(shell, archive);
+  const result = checkPublicAsar(archive, dependencies);
+  assert.equal(result.status, 'PUBLIC_ASAR_CONTENT_REJECTED');
+  assert.deepEqual(result.violations.map(row => row.path).sort(),
+    ['node_modules/direct/index.js.map', 'node_modules/direct/node_modules/nested/index.js.map'].sort());
+  assert.throws(() => checkPublicAsar(archive, dependencies.slice(0, 1)), /ownership missing/);
+  for (const row of dependencies) for (const [name, body] of Object.entries(kept))
+    assert.equal(publicExclusionReason(row.source + '/' + name, Buffer.from(body)), null, name);
+});
+
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readlinkSync, rmSync, symlinkSync, chmodSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -392,6 +470,8 @@ test('v2.1 overlapping history and RECORD removal targets are validated and remo
 });
 
 // Keep the restored behavior suites reachable through the existing npm test entry.
+// A public-policy-only invocation must not initialize unrelated role fixtures.
+if (process.env.HUIZUO_RESOURCE_POLICY_ONLY !== '1') {
 await test.describe('restored character resource regressions through the normal test entry', async () => {
 await import('./character-resources/builtin600-approved.test.js');
 await import('./character-resources/builtin-compat.test.js');
@@ -404,4 +484,40 @@ await import('./character-resources/client-preview-lifecycle.test.js');
 await import('./character-resources/client-state-integration.test.js');
 await import('./character-resources/character-wiring.test.mjs');
 
+});
+}
+
+test('owner C06 exact public documentation exclusions and metadata transform retain runtime licenses and reject input drift', t => {
+  const root = mkdtempSync(join(tmpdir(), 'huizuo-owner-docs-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const vectors = [{"path": "core/node_modules/.pnpm/npm-run-path@6.0.0/node_modules/npm-run-path/readme.md", "gzip": "H4sIAAAAAAAC/51WW2/bNhR+Hn/FAfxgCYildxfrEGzZFiBYgzTBHtzCoqVji4lMCiTl1Oj633cOJcWSGydNn0SR58bvOxdOQNfbmW30rJa+FOI9/IUe9qaxsLg+v/37c1R6X7t5mqJOHtWDqrFQMjF2k/JfyjLLaCetkqsK4xhqizXqAgt4VL6EyuSyqvagtPO0oO2V0iSNTohLDQvyDuQdXG5V7d3BXWFyl9DpvUtys03zSqUcZSsXc4SQSw34BfPG4wt+YLUHLbeYwG2pHKDmQB34EsHRNpjGO1Ug45AIMZnAZWtCiCzLXCk4ws7qGCs6DvJ3Tm4wSN87oba1sR7yUlXFtTU5Ogdra7Yw1abAedhf1u3B9F0v/pUM3zT6msyewWF9oXffeu2BZ9ITudHOVJhUZhN15hLUu4T5iN+JNP31PUzTxtk0IJMSGtOx1sFNFB807hxalzqlC4vO2LJxaYG7dG1MyhdYbk3REHxpQgbnp6R/TPKk1DMHz2wd3y1NIaMwMyCS5al82IshMwlnz5+qwo97nUdT0p6ewVfxCwE5H9MQxeIbgdRTfn59yd/JQCgytVcE728xpUK3zuawyD5068/RpNuOP4nlDfrGarecQ+a8VXpDhru9kJqy2WxRe4qbGYVWJjl2ypH9tF+zusfcn/S7yAZ5lR0Kk6mgouQOIGuV9kKl31aT7qdP8CVpxtD66WLvQhHidl/jMIgJn+aPxdNJe2X4D+5urrJP4g9cy6bydNB7JOEoJs1bCvvR2AeWLpQlc8buk84iM3wdOtsrZgfX7VTedmfW4uKM24B4Cd4ETPPGWsIU/iEryb3reha3oYSFKV+5k60QkDomWqAfuaI65b4W7Bjaa1cWK+nVDnvTi4xQyDpUiWn6i/ury6K4OL79ylD5Sz3C09sGCcZ/SwzeyXLduPKVyKfugDVEi2wA2uQJii6uuI+WWhkZM+uQ032YNDDWaK+4Xn82zNPNfzqI8sUgvk+RcXKw8CAhNsRUswqTadTT2M7sAfddFoTaJb/ErazbsUgeP9KEVZ73eYBta7/v6pu38EteNTSOONSi9d9H+kHTHeVOqooZaOfrIhv2cUaf/mlQcCB92dNIMX4kGTraWJhKtZd/qh29O67T5wvmrf2B24IQ53mONPIZhNY6k0JHigjiHgT9q8KdQaUeEEYOz0ivABoJaq26cR7QblwAkpPXWKa+fccAkfIG+hKa6swB1aZa82NjarF1tu/NB6trKs2GJJUOe9lovvd16X6Au5cZ+Z7BU1y3T5gbbhNIvXQWXlhPL4cZPaNeR+FYI4YZ/H51GS4bIGkHMRvnUpevWwxibOaie669MKD/B5MpuAWSCgAA", "sha256": "18dcc1d954bcae2d9e1903d6df6a2b5d50b40abc61cbce992de3e55d6ea8f412"}, {"path": "app/input/packages/dsh-asr-runtime-darwin-arm64/vendor/numpy/distutils/tests/test_npy_pkg_config.py", "gzip": "H4sIAAAAAAAC/81VS4/aMBC++1dYCMmJBMn2uhK31UoroW4PbS80ikzisFbzku3AIsR/7zhOHIdll6U90Jxg5vvm7Rle1JVQuJIIZaIqcNkU9T5IuVSN4rkMynof1783cVKVGd9gbuCC0bQTzXBNhWRxltONdG0oJhUvLUWxoq6peplhKiUTKkZIgipneIEnk8kvtCqYohH6SgstyqoKPTCZCF4rXpVGgnO+Rj+ZkEZyF3xBaJWyjDa5ilDShgDy+VPYSBHyMsmblCEgtdJlK9UmwF/nPE5BcyCGSu4xGXPJDBMgDFprg8wQ7j6yNRFpAISkOSUkof9CzOTYJxpvqeB0/e8Z93ZkhGrBMv4KmhDA4ZoKnW3KBUimB6M8til3CZ2q+hqdL+P0MNCOQx2nB+Pk6BayD+pcRbvYPqhqj7i2skkO04S/w6gt+VpQsX8qs+q+NQAJYT2DsQnQkyzP/Htre8fVix1KT9sLeMmJD+OJtWhAWnRVs9IzM4zJzkCzMU5/WbATXIHD1q8/0sNTgvJUMtBmAlnnAHxVrVF/dReNsFWjAOs8NQ/YPrKY7h15gAtMuT0fLxa4n+xV34TIP8vR/Txl2La8wynbWXUZbUPeQW/7wXUJfU+jLpWTPtlBulXDbAA369zwlK5uoUu9spcu9bqmukynu041AoDIFTFbh0RQHBL+AJMyTOmWp+RiZfQWcQh2k/juCvimD9GjJp3dAHFn8GSu9L5yTpg3GZ+AydsqQJqdMoYtKHU+C7wio8MROe2+4AHPHx6fn//ezxlaQRNRWQJYvxQPvllAp03KP9kke4nxPNeHciSAU3I+/Nxcibfht4cHD7+jD+icWa4+Q0ADfxcqvMT/Ybx/AJgF5ff9CQAA", "sha256": "6a91ab99588f717a0f0843a00ed84980bd770bd374a9032cdfdd908d90f125de"}, {"path": "app/input/packages/dsh-asr-runtime-darwin-arm64/python/lib/python3.9/site-packages/setuptools/_vendor/platformdirs-4.2.2.dist-info/METADATA", "gzip": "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", "sha256": "ce6b227b4d46d4cb57474c2022fe57a557933bb89daf4596bdf9b12ac296b869"}];
+  const decoded = vectors.map(v => ({ ...v, body: gunzipSync(Buffer.from(v.gzip, 'base64')) }));
+  for (const row of decoded) {
+    assert.equal(createHash('sha256').update(row.body).digest('hex'), row.sha256);
+    mkdirSync(join(root, row.path, '..'), { recursive: true }); writeFileSync(join(root, row.path), row.body);
+  }
+  for (const row of decoded.slice(0, 2)) {
+    assert.equal(publicExclusionReason(row.path, row.body), 'EXACT_NON_RUNTIME_PUBLIC_DOCUMENTATION');
+    assert.throws(() => publicExclusionReason(row.path, Buffer.concat([row.body, Buffer.from('changed')])), /identity/);
+  }
+  const retained = ['core/node_modules/another/README.md',
+    'app/input/packages/dsh-asr-runtime-darwin-arm64/vendor/numpy/testing/__init__.py',
+    'app/input/packages/dsh-asr-runtime-darwin-arm64/vendor/numpy/LICENSE.txt'];
+  for (const name of retained) {
+    mkdirSync(join(root, name, '..'), { recursive: true }); writeFileSync(join(root, name), 'retained');
+    assert.equal(publicExclusionReason(name, Buffer.from('retained')), null);
+  }
+  putLegacy(root);
+  const removals = assembly.excludeRestoredPublicEvidence(root);
+  assert.deepEqual(removals.map(x => x.path).sort(), decoded.slice(0, 2).map(x => x.path).sort());
+  const transformed = assembly.transformPublicMetadata(root);
+  assert.equal(transformed.length, 1);
+  const before = decoded[2].body, after = readFileSync(join(root, decoded[2].path));
+  assert.equal(after.toString(), before.toString().replaceAll('/Users/trentm/', '/example-user/'));
+  assert.deepEqual(after.subarray(0, after.indexOf('\n\n')), before.subarray(0, before.indexOf('\n\n')));
+  assert.equal(transformed[0].replacements, 30);
+  for (const name of retained) assert.equal(readFileSync(join(root, name), 'utf8'), 'retained');
+  assert.throws(() => assembly.transformPublicMetadata(root), /identity/);
+  writeFileSync(join(root, decoded[2].path), Buffer.concat([before, Buffer.from('unexpected')]));
+  assert.throws(() => assembly.transformPublicMetadata(root), /identity/);
 });

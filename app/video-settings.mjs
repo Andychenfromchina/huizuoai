@@ -2255,5 +2255,5 @@ export function apply(ctx, config) {
     },
   });
   ctx.provide('videoSettingsBindings', bindings);
-  mountReadiness(ctx, bindings);
+  mountReadiness(ctx, bindings, {root: config.root});
 }

@@ -51,7 +51,7 @@
     "--enable-encoder=png,wrapped_avframe,pcm_s16le,aac,h264_videotoolbox,mpeg4,libopenh264,rawvideo,hevc_videotoolbox,pcm_s24le,pcm_s32le,pcm_f32le,alac",
     "--enable-muxer=image2,image2pipe,null,mov,mp4,wav,rawvideo,pcm_s16le",
     "--enable-filter=select,scale,showinfo,format,aformat,aresample,null,anull,concat,setpts,asetpts,overlay,volume,amix,fade,afade,fps,trim,atrim,crop,transpose,hflip,vflip,rotate,colorlevels,curves,hue,colorchannelmixer,gblur,avgblur,loudnorm,ebur128,astats,alimiter,blackdetect,silencedetect,zscale,tonemap,colorspace,pad,ashowinfo,atempo",
-    "--extra-cflags=-mmacosx-version-min=13.0",
+    "--extra-cflags=-mmacosx-version-min=13.0 @../prefix-map.rsp",
     "--extra-ldflags=-mmacosx-version-min=13.0",
     "--enable-bsf=h264_mp4toannexb,h264_metadata",
     "--enable-libopenh264",
@@ -59,9 +59,9 @@
     "--pkg-config-flags=--static --dont-define-prefix",
     "--enable-libzimg"
   ],
-  "cwd": "historical-builds/T4-rc2-product-media-adoption-r1/editing44-native-signed65-20261015-r1/audio-spec-r1/build/ffmpeg",
+  "cwd": "build/ffmpeg",
   "environmentOverrides": {
-    "PKG_CONFIG_LIBDIR": "historical-builds/T4-rc2-product-media-adoption-r1/editing44-native-signed65-20261015-r1/audio-spec-r1/build/stage/lib/pkgconfig",
+    "PKG_CONFIG_LIBDIR": "build/stage/lib/pkgconfig",
     "PKG_CONFIG_PATH": "",
     "PKG_CONFIG_SYSROOT_DIR": "",
     "SOURCE_DATE_EPOCH": "1781740800",
@@ -71,6 +71,7 @@
   },
   "buildCommand": [
     "make",
+    "V=1",
     "-j4",
     "ffmpeg",
     "ffprobe"
@@ -101,5 +102,17 @@
     "bytes": 973421,
     "sha256": "c4b057111de863cef66fbbc98781a0f7e98b48c3323e1b3c1a3105c3a556b6ac",
     "mode": "0644"
+  },
+  "prefixMapEvidence": {
+    "sourceSha256": "3365626d07419d836eefd2cf8a3c5af4c6cd032c566a6774b189da73cfbc1fb0",
+    "recipeSha256": "d461b497175d11d70a112897dbaa69c5d7a72f811b1b9842535998a4f1b9e447",
+    "responseFileSha256": "c44f3b03ab8bb1772978850a91a836d691648d8b71ab6614e4b1cae3c3375486",
+    "responseFile": "build/prefix-map.rsp",
+    "expandedArgumentTemplates": [
+      "-ffile-prefix-map=<absolute-source-root>=ffmpeg-8.0.3",
+      "-ffile-prefix-map=<absolute-build-root>=huizuo-media-build"
+    ],
+    "templateSemantics": "Angle-bracket terms describe the original absolute source/build roots. Resolve and quote each as one compiler response-file argument for a new authorized build; templates are not actual execution argv. Public metadata intentionally omits private roots.",
+    "reproducibilityVerified": false
   }
 }

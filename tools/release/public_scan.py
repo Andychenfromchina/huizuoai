@@ -11,7 +11,12 @@ local RECORD paths and private huizuo URLs cannot be waived.
 The root must be the Resources directory. The physical original legacy catalogue below
 is mandatory with its exact SHA; absence, aliases or altered bytes block every release scan.
 """
-import argparse, fnmatch, hashlib, io, json, os, re, stat, struct, sys
+import argparse, fnmatch, hashlib, importlib.util, json, os, re, stat, struct, sys
+
+# Resolve alongside this file for both the CLI and original runpy fault fixtures.
+_classification_spec = importlib.util.spec_from_file_location('public_scan_classification', os.path.join(os.path.dirname(__file__), 'public_scan_classification.py'))
+_classification = importlib.util.module_from_spec(_classification_spec)
+_classification_spec.loader.exec_module(_classification)
 
 HOME = re.compile(rb'/Users/(?!runner/|Shared/|runneradmin/)[A-Za-z0-9._-]+/')
 PKEY = re.compile(rb'-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----')
@@ -32,6 +37,9 @@ PLACEHOLDER = re.compile(r'\b(todo|tbd|fixme|placeholder|lorem|reason here|some 
 def digest(body):
     return hashlib.sha256(body).hexdigest()
 
+def filesystem_identity(info):
+    return (info.st_dev, info.st_ino, info.st_mode, info.st_nlink, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
 def strict_object(pairs):
     result = {}
     for key, value in pairs:
@@ -47,12 +55,93 @@ def path_parts(name, root=False):
         raise ValueError('invalid member path')
     return name.split('/')
 
+# Same existential TOKEN semantics: a minimum-length witness is enough, even in an unbounded token.
+STREAM_TOKEN = re.compile(rb'(?<![A-Za-z0-9])(?:sk-[A-Za-z0-9]{32}|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{60}|AKIA[0-9A-Z]{16}|xox[bp]-[0-9A-Za-z-]{20})')
+STREAM_URL = re.compile(rb'github\.com[/:]andychenfromchina/huizuo[/.#?\s"\'<>()]', re.I)
+STREAM_CHUNK = 1024 * 1024
+
+class MemberRange:
+    """Seekable view of an exact packed member; nested archives never allocate it."""
+    def __init__(self, stream, start, size):
+        self.stream, self.start, self.size, self.position = stream, start, size, 0
+
+    def seek(self, offset):
+        if not 0 <= offset <= self.size:
+            raise ValueError('member seek outside range')
+        self.position = offset
+
+    def read(self, size):
+        if size < 0:
+            raise ValueError('unbounded member read')
+        self.stream.seek(self.start + self.position)
+        body = self.stream.read(min(size, self.size - self.position))
+        self.position += len(body)
+        return body
+
+class ContentRules:
+    """Bounded state for finite witnesses and an arbitrarily long HOME username."""
+    def __init__(self, markers, name=None):
+        self.evidence = _classification.Evidence(name)
+        self.markers = [x.encode() for x in markers]
+        self.keep = max([256] + [len(x) + 2 for x in self.markers])
+        self.tail = self.home_tail = b''
+        self.kinds = set()
+        self.bytes = self.home_count = self.key_count = 0
+        self.home_users, self.key_offsets = set(), []
+        self.home_offsets = []
+        # Fixed, hash-bound native contracts need their full offset vector. Keep
+        # unknown paths at four and an absolute ceiling even for trusted data.
+        self.home_offset_limit = min(4096, max(4, _classification.UPSTREAM_NATIVE.get(name, {}).get('count', 0)))
+
+    def feed(self, chunk):
+        self.evidence.feed(chunk)
+        data = self.tail + chunk
+        old = len(self.tail)
+        for match in PKEY.finditer(data):
+            if match.end() > old:
+                self.kinds.add('PRIVATE_KEY')
+                self.key_count += 1
+                if len(self.key_offsets) < 4:
+                    self.key_offsets.append(self.bytes - old + match.start())
+        if any(m.end() > old for m in STREAM_TOKEN.finditer(data)):
+            self.kinds.add('TOKEN_LIKE')
+        # EOF-sensitive URL recognition is deferred to finish(), never each chunk end.
+        if STREAM_URL.search(data.replace(b'\/', b'/')):
+            self.kinds.add('PRIVATE_HUIZUO_URL')
+        if any(marker in data for marker in self.markers):
+            self.kinds.add('PRIVATE_MARKER')
+        home = self.home_tail + chunk
+        for match in HOME.finditer(home):
+            user = match.group()[7:-1]
+            if len(self.home_offsets) < self.home_offset_limit:
+                self.home_offsets.append(self.bytes - len(self.home_tail) + match.start())
+            self.home_users.add(user.decode('ascii') if user in (b'ci', b'admin') else 'other')
+            self.home_count += 1
+            self.kinds.add('HOME_PATH')
+        pending = re.search(rb'/Users/([A-Za-z0-9._-]*)$', home)
+        if pending:
+            # 12 characters exceed every excluded username; shortening a longer run cannot
+            # turn it into runner/Shared/runneradmin or lose an eventual closing slash.
+            self.home_tail = b'/Users/' + pending.group(1)[:12]
+        else:
+            self.home_tail = home[-6:]
+        self.tail = data[-self.keep:]
+        self.bytes += len(chunk)
+
+    def finish(self):
+        if PRIVATE_URL.search(self.tail.replace(b'\/', b'/')):
+            self.kinds.add('PRIVATE_HUIZUO_URL')
+
+
 class Scanner:
     def __init__(self, args):
         self.a = args
         self.root = os.path.realpath(args.root)
         self.findings, self.not_scanned, self.accepted, self.seen_findings = [], [], [], set()
         self.coverage = dict(files=0, directories=0, filesystemLinks=0, asarArchives=0, asarHeaders=0, asarMembers=0, asarUnpacked=0, asarLinks=0)
+        self.filesystem_links, self.filesystem_content, self.filesystem_archives = [], {}, set()
+        self.large_files = []
+        self.classifications = []
         self.allow = []
         if args.allow:
             try:
@@ -99,7 +188,7 @@ class Scanner:
                     return
         self.findings.append(row)
 
-    def name_rules(self, name, sha=None, directory=False):
+    def name_rules(self, name, sha=None, directory=False, classified=None):
         normalized = name.replace('!/', '/').casefold()
         if not directory and re.search(r'(?:^|/)assets/builtin/history(?:/|$)', normalized):
             if not (normalized.endswith('/' + LEGACY_MEMBER) or normalized == LEGACY_MEMBER) or sha != LEGACY_SHA:
@@ -109,7 +198,7 @@ class Scanner:
         base = normalized.rsplit('/', 1)[-1]
         if fnmatch.fnmatchcase(base, 'authorization*.json'):
             self.add('PRIVATE_AUTHORIZATION', name, sha)
-        if any(fnmatch.fnmatchcase(base, p.casefold()) for p in SECRET_NAMES):
+        if classified != 'SECRET_FILE' and any(fnmatch.fnmatchcase(base, p.casefold()) for p in SECRET_NAMES):
             self.add('SECRET_FILE', name, sha)
         if base.endswith('.map'):
             self.add('SOURCE_MAP', name, sha)
@@ -118,17 +207,51 @@ class Scanner:
 
     def content(self, data, name, header=False):
         sha = digest(data)
-        self.name_rules(name, sha)
-        if re.search(r'(?:^|/)[^/]+\.dist-info/RECORD$', name.replace('!/', '/'), re.I) and HOME.search(data):
-            self.add('PRIVATE_RECORD_HOME', name, sha)
-        for kind, pattern in [('HOME_PATH', HOME), ('PRIVATE_KEY', PKEY), ('TOKEN_LIKE', TOKEN)]:
-            if pattern.search(data):
-                self.add(kind, name, sha)
-        if PRIVATE_URL.search(data.replace(b'\\/', b'/')):
-            self.add('PRIVATE_HUIZUO_URL', name, sha)
-        if any(marker.encode() in data for marker in self.markers):
-            self.add('PRIVATE_MARKER', name, sha)
+        rules = ContentRules(self.markers, name)
+        rules.feed(data)
+        rules.finish()
+        self.content_result(name, sha, rules, header)
+
+    def content_result(self, name, sha, rules, header=False):
+        classification = None if header else rules.evidence.classify(sha, rules)
+        self.content_findings(name, sha, rules.kinds, classification)
         self.coverage['asarHeaders' if header else 'files'] += 1
+        return classification
+
+    def content_findings(self, name, sha, kinds, classification=None):
+        # A physical target's exact-path classification never grants another display path.
+        if classification and classification['path'] != name:
+            classification = None
+        classified = classification['kind'] if classification else None
+        if classification and classification not in self.classifications:
+            self.classifications.append(classification)
+        self.name_rules(name, sha, classified=classified)
+        if re.search(r'(?:^|/)[^/]+\.dist-info/RECORD$', name.replace('!/', '/'), re.I) and 'HOME_PATH' in kinds:
+            self.add('PRIVATE_RECORD_HOME', name, sha)
+        for kind in sorted(kinds):
+            if kind != classified:
+                self.add(kind, name, sha)
+
+    def member_content(self, stream, size, name, validate=None):
+        hashed, rules = hashlib.sha256(), ContentRules(self.markers, name)
+        while rules.bytes < size:
+            expected = min(STREAM_CHUNK, size - rules.bytes)
+            chunk = stream.read(expected)
+            if len(chunk) != expected:
+                raise ValueError('truncated member')
+            if validate:
+                validate()
+            hashed.update(chunk)
+            rules.feed(chunk)
+        if validate:
+            if stream.read(1):
+                raise ValueError('unpacked data tail')
+            validate()
+        rules.finish()
+        sha = hashed.hexdigest()
+        self.content_result(name, sha, rules)
+        if size > MAX_SCAN:
+            self.large_files.append(dict(path=name, bytes=size, sha256=sha))
 
     def closed_path(self, path, boundary):
         real = os.path.realpath(path)
@@ -144,7 +267,16 @@ class Scanner:
                 raise ValueError('link cycle')
             if stat.S_ISLNK(info.st_mode):
                 self.coverage['filesystemLinks'] += 1
-                info = os.stat(real)
+                target = os.stat(real)
+                if not (stat.S_ISDIR(target.st_mode) or stat.S_ISREG(target.st_mode)):
+                    raise ValueError('unsupported link target')
+                self.filesystem_links.append((path, name, real, filesystem_identity(info), filesystem_identity(target)))
+                if stat.S_ISDIR(target.st_mode):
+                    self.name_rules(name)
+                    if any(fnmatch.fnmatchcase(name, pattern) for pattern in self.a.skip_dirs):
+                        self.incomplete(name, 'SKIPPED_DIRECTORY')
+                # Contents are visited at their physical location, never through directory aliases.
+                return
             if stat.S_ISDIR(info.st_mode):
                 self.name_rules(name, directory=True)
                 if name and any(fnmatch.fnmatchcase(name, pattern) for pattern in self.a.skip_dirs):
@@ -158,29 +290,73 @@ class Scanner:
             elif stat.S_ISREG(info.st_mode):
                 if name.casefold().endswith('.asar') or real.casefold().endswith('.asar'):
                     self.name_rules(name)
-                    with open(real, 'rb') as f:
+                    self.filesystem_archives.add(real)
+                    with open(real, 'rb', opener=lambda p, flags: os.open(p, flags | os.O_NOFOLLOW | os.O_NONBLOCK)) as f:
                         before = os.fstat(f.fileno())
+                        if filesystem_identity(before) != filesystem_identity(info):
+                            raise ValueError('archive replaced before scan')
                         self.asar(f, info.st_size, name, real + '.unpacked')
                         after = os.fstat(f.fileno())
-                        if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns) or before.st_size != info.st_size:
+                        if (filesystem_identity(before) != filesystem_identity(after)
+                            or filesystem_identity(before) != filesystem_identity(os.lstat(real))):
                             raise ValueError('archive changed during scan')
-                elif info.st_size > MAX_SCAN:
-                    self.name_rules(name)
-                    self.incomplete(name, 'FILE_SIZE_LIMIT')
                 else:
-                    with open(real, 'rb') as f:
+                    hashed, rules = hashlib.sha256(), ContentRules(self.markers, name)
+                    with open(real, 'rb', opener=lambda p, flags: os.open(p, flags | os.O_NOFOLLOW | os.O_NONBLOCK)) as f:
                         before = os.fstat(f.fileno())
-                        data = f.read(MAX_SCAN + 1)
-                        after = os.fstat(f.fileno())
-                        if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
-                            raise ValueError('file changed during scan')
-                    if len(data) != info.st_size or len(data) > MAX_SCAN:
-                        raise ValueError('file changed or over limit')
-                    self.content(data, name)
+                        expected = filesystem_identity(info)
+                        if filesystem_identity(before) != expected or not stat.S_ISREG(before.st_mode):
+                            raise ValueError('file replaced before scan')
+                        while True:
+                            size = min(STREAM_CHUNK, info.st_size - rules.bytes + 1)
+                            chunk = f.read(size)
+                            if (filesystem_identity(os.fstat(f.fileno())) != expected
+                                or filesystem_identity(os.lstat(real)) != expected):
+                                raise ValueError('file changed during scan')
+                            if not chunk:
+                                if rules.bytes != info.st_size:
+                                    raise ValueError('short read before EOF')
+                                break
+                            hashed.update(chunk)
+                            rules.feed(chunk)
+                            if rules.bytes > info.st_size or (len(chunk) < size and rules.bytes != info.st_size):
+                                raise ValueError('file length changed or short read')
+                    rules.finish()
+                    sha = hashed.hexdigest()
+                    classification = self.content_result(name, sha, rules)
+                    # Keep bounded rule results before classification, never payload bytes.
+                    self.filesystem_content[real] = (sha, frozenset(rules.kinds), classification)
+                    if rules.bytes > MAX_SCAN:
+                        self.large_files.append(dict(path=name, bytes=rules.bytes, sha256=sha))
             else:
                 raise ValueError('unsupported filesystem entry')
         except Exception as error:
             self.incomplete(name or '.', 'FILESYSTEM_' + type(error).__name__)
+
+    def check_filesystem_links(self):
+        for path, name, real, link_before, target_before in self.filesystem_links:
+            try:
+                if (filesystem_identity(os.lstat(path)) != link_before
+                    or self.closed_path(path, self.root) != real
+                    or filesystem_identity(os.stat(real)) != target_before):
+                    raise ValueError('link or target changed during scan')
+                if stat.S_ISDIR(target_before[2]):
+                    continue
+                sha, kinds, classification = self.filesystem_content.get(real, (None, (), None))
+                self.content_findings(name, sha, kinds, classification)
+                if real not in self.filesystem_archives:
+                    if sha is None:
+                        raise ValueError('link target not scanned')
+                    # An archive extension on a file alias must not hide ASAR members.
+                    if name.casefold().endswith('.asar'):
+                        with open(real, 'rb') as f:
+                            before = os.fstat(f.fileno())
+                            self.asar(f, before.st_size, name, real + '.unpacked')
+                            if filesystem_identity(os.fstat(f.fileno())) != target_before or filesystem_identity(before) != target_before:
+                                raise ValueError('archive changed during scan')
+                        self.filesystem_archives.add(real)
+            except Exception as error:
+                self.incomplete(name, 'FILESYSTEM_' + type(error).__name__)
 
     def asar(self, stream, total, name, unpacked=None, depth=0):
         try:
@@ -288,30 +464,39 @@ class Scanner:
                         visit(resolve(node['link']), display, ancestors + (path,))
                     else:
                         size = node['size']
-                        if size > MAX_SCAN:
-                            self.name_rules(shown)
-                            self.incomplete(shown, 'ASAR_MEMBER_SIZE_LIMIT')
-                            return
+                        nested = path.casefold().endswith('.asar') or display.casefold().endswith('.asar')
                         if node.get('unpacked'):
                             self.coverage['asarUnpacked'] += 1
                             if unpacked is None:
                                 raise ValueError('nested unpacked root unavailable')
                             target = self.closed_path(os.path.join(unpacked, *path_parts(path)), unpacked)
                             self.closed_path(target, self.root)
-                            if not os.path.isfile(target) or os.path.getsize(target) != size:
+                            info = os.lstat(target)
+                            if not stat.S_ISREG(info.st_mode) or info.st_size != size:
                                 raise ValueError('missing or changed unpacked file')
-                            with open(target, 'rb') as f:
-                                body = f.read(size + 1)
+                            with open(target, 'rb', opener=lambda p, flags: os.open(p, flags | os.O_NOFOLLOW | os.O_NONBLOCK)) as f:
+                                def validate():
+                                    expected = filesystem_identity(info)
+                                    if (filesystem_identity(os.fstat(f.fileno())) != expected
+                                        or filesystem_identity(os.lstat(target)) != expected):
+                                        raise ValueError('unpacked file changed')
+                                validate()
+                                if nested:
+                                    self.name_rules(shown)
+                                    self.asar(f, size, shown, depth=depth + 1)
+                                    f.seek(size)
+                                else:
+                                    self.member_content(f, size, shown, validate)
+                                if f.read(1):
+                                    raise ValueError('unpacked data tail')
+                                validate()
                         else:
-                            stream.seek(data_start + int(node['offset']))
-                            body = stream.read(size)
-                        if len(body) != size:
-                            raise ValueError('truncated member')
-                        if path.casefold().endswith('.asar') or display.casefold().endswith('.asar'):
-                            self.name_rules(shown)
-                            self.asar(io.BytesIO(body), len(body), shown, depth=depth + 1)
-                        else:
-                            self.content(body, shown)
+                            member = MemberRange(stream, data_start + int(node['offset']), size)
+                            if nested:
+                                self.name_rules(shown)
+                                self.asar(member, size, shown, depth=depth + 1)
+                            else:
+                                self.member_content(member, size, shown)
                 except Exception as error:
                     self.incomplete(shown, 'ASAR_MEMBER_' + type(error).__name__)
             visit('', '')
@@ -348,6 +533,7 @@ class Scanner:
             self.incomplete('.', 'ROOT_NOT_DIRECTORY')
         else:
             self.filesystem(self.root)
+            self.check_filesystem_links()
         counts = {}
         for row in self.findings:
             counts[row['kind']] = counts.get(row['kind'], 0) + 1
@@ -355,6 +541,8 @@ class Scanner:
                 'coverage': self.coverage, 'requiredFiles': required, 'skipDirs': self.a.skip_dirs, 'notScanned': self.not_scanned,
                 'countsByKind': counts, 'verdict': 'FINDINGS' if self.findings or self.not_scanned else 'CLEAN',
                 'findings': self.findings, 'accepted': self.accepted,
+                'largeFilesScanned': self.large_files,
+                'classifications': self.classifications,
                 'boundary': 'Content/path coverage only. T6 evidence bytes checked, not semantic approval, legal clearance, install, business or release acceptance.'}
 
 def main():

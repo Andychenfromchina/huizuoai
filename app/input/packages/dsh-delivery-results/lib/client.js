@@ -4431,7 +4431,8 @@ function createOriginalRecoveryPanel({ React, readError }) {
     // re-checked here; every failed item links to the page that fixes it; unverified items are never shown as passed.
     const READINESS_PAGES = Object.freeze({ 'video-settings': '视频剪辑', characters: '短剧角色', 'video-card': '视频卡片', models: '模型与凭据', account: '账户与登录' });
     const READINESS_ITEMS = Object.freeze({ model_reachable: '模型连通', materials_folder: '素材文件夹', role_persona: '角色人设', renderer: '本地渲染器',
-      fonts: '字幕与封面字体', role_avatar_voice: '角色形象与音色', ark_credential: '方舟凭据', catalog: '生成模型目录' });
+      fonts: '字幕与封面字体', role_avatar_voice: '角色形象与音色', ark_credential: '方舟凭据', catalog: '生成模型目录',
+      provider: '模型供应商', credential: '方舟凭据', policy: '生成策略' });
     function readinessRefusal(value) {
       const line = (text, max) => typeof text === 'string' && text.length > 0 && text.length <= max && !/[\u0000-\u001f\u007f]/u.test(text);
       if (!productionObject(value) || value.schema_version !== 'huizuo-readiness.v1' || !['edit', 'generation', 'unknown'].includes(value.pipeline)

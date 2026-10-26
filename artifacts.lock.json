@@ -43,13 +43,13 @@
     {
       "id": "ffmpeg-ffprobe",
       "resourcePath": "baishang-entry/app/input/packages/dsh-media-runtime-darwin-arm64/bin",
-      "treeSha256": "18dbb755c8c6534a11af0b0355cf765069dba258b6dbf50abfb1815370b0cc1e",
+      "treeSha256": "c155b34a94e4dbd01a3398bbe76ca4f7db4cb793acebfda964cdeaa73f5e5fe2",
       "entries": 3,
-      "bytes": 18758912,
-      "archiveSha256": "ef3fc96f4541f111bbe66d7b8caa1feff973d72c7b1be81d9cd9dbc040e89224",
-      "url": "https://github.com/Andychenfromchina/huizuo/releases/download/runtime-b84-20261019/b84-ffmpeg-ffprobe.tar.gz",
-      "archiveBytes": 7929344,
-      "assetId": 655757652,
+      "bytes": 18831216,
+      "archiveSha256": "f06c4d2b62a6b5ebeb398e5719ba15d36ed4a322806bc5b23ca280871014fac1",
+      "url": "https://github.com/Andychenfromchina/huizuo/releases/download/runtime-b84-20261019/r68-ffmpeg-ffprobe-prefixmap-20261026-r1.tar.gz",
+      "archiveBytes": 8009197,
+      "assetId": 677129079,
       "publicationStatus": "PUBLISHED_PRIVATE_VERIFIED"
     },
     {
