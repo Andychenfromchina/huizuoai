@@ -1,5 +1,7 @@
 export declare const videoErrorMessages: {
+    readonly METADATA_LIST_TIMEOUT: "视频卡片列表读取超过120秒，已结束本次等待。可点击“重新读取”继续只读加载；原任务、版本和文件均保留。";
     readonly METADATA_DETAIL_BASIC_TIMEOUT: "视频卡片详情读取超时，可重新读取；原任务、版本和文件均保留。";
+    readonly METADATA_IDENTITY_TIMEOUT: "账号身份核验超时，已结束本次等待。可重新读取账号状态后继续；原任务、版本和文件均保留。";
     readonly COVER_FRAME_REQUIRED: "封面尚未选择画面，请按当前素材的时间轴明确选帧；原视频已保留。";
     readonly COVER_FRAME_MAPPING_UNAVAILABLE: "原选帧缺少与成片绑定的剪辑映射，请保留原片并明确选择已有成片中的时间。";
     readonly COVER_FRAME_NOT_RETAINED: "原选帧已被剪掉或存在重复映射，请明确选择已有成片中的时间。";

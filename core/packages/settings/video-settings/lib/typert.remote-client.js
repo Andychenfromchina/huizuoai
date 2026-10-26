@@ -106,7 +106,7 @@ const MediaReadyPlatformWire=z.strictObject({installation:mediaPlatformCheckWire
 const MediaDecimalWire=z.string().regex(/^(0|[1-9][0-9]*)$/);
 const MediaDirectoryWire=z.union([
  z.strictObject({role:z.enum(['materials','output','storage']),path:z.null(),state:z.literal('NOT_CONFIGURED'),code:z.literal('MEDIA_DIRECTORY_NOT_CONFIGURED')}),
- z.strictObject({role:z.enum(['materials','output','storage']),path:generationText(4096),state:z.literal('UNAVAILABLE'),code:z.enum(['MEDIA_DIRECTORY_CHANGED','MEDIA_DIRECTORY_UNAVAILABLE'])}),
+ z.strictObject({role:z.enum(['materials','output','storage']),path:generationText(4096),state:z.literal('UNAVAILABLE'),code:z.enum(['MEDIA_DIRECTORY_CHANGED','MEDIA_DIRECTORY_UNAVAILABLE','MEDIA_DIRECTORY_PERMISSION_DENIED','SOURCE_NOT_FOUND'])}),
  z.strictObject({role:z.enum(['materials','output','storage']),path:generationText(4096),state:z.literal('READY'),code:z.null(),
   device:MediaDecimalWire,inode:MediaDecimalWire,permissionCheck:z.literal('ACCESS_AND_DIRECTORY_READ')})
 ]);

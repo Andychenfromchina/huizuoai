@@ -47,9 +47,9 @@ CAS 的协调权威仍是 canonical package directory 的 advisory `flock`，所
   --manifest packages/<package_id>/publish-manifest.json \
   --content-manifest packages/<package_id>/content-package.json \
   --expected-current-sha256 <preview-current-sha-or-ABSENT> \
-  --publish-ledger ${DSH_HOME}/host-state/baishang-platform-publish/.baishang-platform-publish.sqlite \
+  --publish-ledger "${DSH_HOME}/host-state/baishang-platform-publish/.baishang-platform-publish.sqlite" \
   --generation-ledger <workspace>/approved/.ark-generation-consumption.sqlite \
-  --rights-authority-ledger ${DSH_HOME}/host-state/baishang-ark-generation/rights-authority.sqlite \
+  --rights-authority-ledger "${DSH_HOME}/host-state/baishang-ark-generation/rights-authority.sqlite" \
   --apply
 ```
 

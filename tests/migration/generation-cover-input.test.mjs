@@ -3,7 +3,249 @@ import assert from 'node:assert/strict';
 import {preparationInputV7} from '../../app/input/packages/dsh-ark-generation/lib/seedance-contract-v6.js';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import {registerHooks,stripTypeScriptTypes} from 'node:module';
+registerHooks({resolve(s,c,n){
+ if(s==='@deepseek-ai/dsh-atomic-write')return {url:new URL('../../core/packages/util/atomic-write/lib/index.js',import.meta.url).href,shortCircuit:true};
+ if(s==='@deepseek-ai/dsh-tools')return {url:new URL('../../core/packages/core/tools/lib/types/json-schema.js',import.meta.url).href,shortCircuit:true};
+ if(s==='./types.js'&&c.parentURL?.endsWith('/video-settings/src/tool-schema.js'))return {url:new URL('../../core/packages/settings/video-settings/src/types.ts',import.meta.url).href,shortCircuit:true};
+ return n(s,c);
+},load(u,c,n){const r=n(u,c);if(u.includes('/video-settings/src/')&&u.endsWith('.ts'))return {format:'module',source:stripTypeScriptTypes(Buffer.from(r.source).toString(),{mode:'transform'}),shortCircuit:true};return r;}});
 const job={topic:'机器人巡检',prompt:{path:'prompt.txt',sha256:'a'.repeat(64)},output_dir:'out',presentation:{localCover:true}};
+
+// The Remote/works branch, Host adapter and task-control methods below are loaded
+// verbatim. The actual Engine reads ordinary frozen input files and reaches the
+// original reserve consumer. Source grants and renderer allocation are controlled;
+// no App, provider, decoder or media worker is started.
+async function cardScopeFixture(t,action='repair',taskId='task'){
+ const f=await policyFixture(),{join,dirname}=await import('node:path');
+ f.input.task.taskId=taskId;
+ const settings=await import('../../app/agent-host/lib/task-settings.mjs');
+ const {VideoSettingsEngine}=await import(process.env.P1_ENGINE_MODULE??'../../core/packages/settings/video-settings/src/engine.ts');
+ const {createDefaultStyles,styleSha256,canonicalJson}=await import('../../core/packages/settings/video-settings/src/style.ts');
+ const {readArkTaskSource}=await import('../../app/input/packages/dsh-ark-generation/lib/tools.js');
+ const digest=v=>styleSha256(JSON.parse(JSON.stringify(v))),fail=code=>{throw Object.assign(Error(code),{code});},object=v=>v&&typeof v==='object'&&!Array.isArray(v);
+ const directory=dirname(f.paths.sourcePath),task=f.input.task,captured=f.captured;captured.ownerEpoch='epoch';
+ const header={id:task.sessionId,cwd:directory,accountOwner:captured.accountOwner};
+ const session={id:task.sessionId,header,events:[{type:'turn/start',seq:1,data:{turn:1}},
+  {type:'user/message',seq:2,time:1000,data:{id:'human',role:'user',source:{kind:'user'},content:[{type:'text',text:'按原素材制作字幕'}]}}]};
+ const defaults={revision:'a'.repeat(64),revocationRevision:0,enabled:true,publication:{platforms:[],visibility:[]}};
+ const authority={captureMember:()=>captured,checkCurrent(){captured.assertCurrent();},currentGoal:()=>null,close(){}};
+ const execution=settings.captureTaskExecution({agent:{session}},{ownerKey:digest(captured.accountOwner),settings:defaults,sessionAuthority:authority});
+ const pipelineId='produce:original',handle='0123456789abcdef';
+ const makeSnapshot=exec=>settings.buildTaskSettingsSnapshot({task:{...task,sessionHandle:handle,pipelineId},ownerKey:digest(captured.accountOwner),
+  capturedBy:'produce_video',execution:exec,read:{defaultsRevision:'frozen',styles:{},fonts:[]}});
+ let snapshot=makeSnapshot(execution),hook=async()=>{},displayReads=0,allocations=0;
+ const styles=createDefaultStyles();styles.subtitle.fontId='font';const targets=[{kind:'subtitle'}];
+ const outputRoot=join(directory,'media-output','original');await f.fs.mkdir(outputRoot,{recursive:true});
+ const originalSnapshot={id:'snapshot',ownerKey:digest(captured.accountOwner),sessionId:task.sessionId,taskId:task.taskId,version:1,
+  defaultsRevision:'frozen',styles,targets,fonts:[{fontId:'font',path:join(directory,'font.otf'),sha256:'a'.repeat(64)}],
+  sourceBinding:{sessionId:task.sessionId},rendererIdentity:{schemaVersion:1,files:[]},draftRefs:[]};
+ originalSnapshot.sha256=digest(originalSnapshot);
+ const originalInput={schemaVersion:1,mode:'final',snapshot:originalSnapshot,source:structuredClone(f.input.source),content:structuredClone(f.input.content),outputRoot,runtime:{}};
+ await f.fs.writeFile(join(outputRoot,'host-request.json'),canonicalJson(originalInput));
+ await f.fs.writeFile(join(outputRoot,'snapshot.json'),canonicalJson(originalSnapshot));
+ const receipt={schema_version:'baishang-video-settings-render.v1',work_id:'work',operation_id:'original',version:1,
+  session_id:task.sessionId,task_id:task.taskId,output_root:outputRoot,request_sha256:digest(originalInput),manifest_sha256:'b'.repeat(64),artifacts:[],
+  snapshot:{id:'snapshot',sha256:originalSnapshot.sha256,path:'snapshot.json',file_sha256:f.hash(canonicalJson(originalSnapshot))}};
+ const bound={task,cwd:directory,status:'COMPLETED',reservation:{workId:'work',version:1,operationId:'original',reservationId:'old',status:'COMPLETED'},
+  requestDigest:digest({task,source:originalInput.source}),snapshot:{task,source:structuredClone(originalInput.source)},receipt,artifacts:[]};
+ const pipeline={id:pipelineId,kind:'produce',status:'DONE',data:{task:structuredClone(task),workId:'work',version:1,source:originalInput.source.path,
+  settingsSnapshot:{sha256:snapshot.sha256},adoptedOutput:{task:structuredClone(task),workId:'work',version:1,operationId:'original',
+   requestSha256:receipt.request_sha256,manifestSha256:receipt.manifest_sha256}},steps:[]};
+ const rec={session:handle,pipelines:{[pipelineId]:pipeline},settingsSnapshots:{[pipelineId]:snapshot}};
+ const records={get:sid=>{assert.equal(sid,handle);return rec;}},settingsScope=settings.createTaskSettingsScope({records});
+ const bindings=f.bindings,services={},controls=new Set(),controller=new AbortController();
+ const query={async observeSession(){await hook('observe');return session;}},registry={archivedSessionIds:[],list:()=>[{id:'ws',path:directory,sessionIds:[task.sessionId]}]},goals={get:()=>null};
+ Object.assign(services,{sessionQuery:query,workspaceRegistry:registry,goals,videoSettingsBindings:bindings});
+ bindings.captureOwner=()=>captured;bindings.captureGenerationOwner=()=>captured;
+ const app=readFileSync(new URL('../../app/video-settings.mjs',import.meta.url),'utf8');
+ const take=(start,end)=>app.slice(app.indexOf(start),app.indexOf(end,app.indexOf(start)));
+ const env={globalThis,Symbol,structuredClone,AbortController,AbortSignal,Map,Set,Buffer,console,taskControls:controls,taskControlEpoch:0,
+  ctx:{get:n=>services[n]},bindings,closed:false,controller,sourceRegistration:0,asrRegistration:0,serviceIdentity:v=>v,
+  subject:()=>({session,check(){captured.assertCurrent();if(header.id!==task.sessionId)fail('TASK_NOT_OWNED');}}),
+  ownerMatches:(a,b)=>digest(a)===digest(b),absolute:p=>typeof p==='string'&&p.startsWith('/'),hash:v=>/^[a-f0-9]{64}$/.test(v??''),
+  digest,fail,taskExecutionFor:settings.taskExecutionFor,assertTaskExecutionCurrent:settings.assertTaskExecutionCurrent,
+  createArkSessionAuthority:()=>authority,readArkTaskSource,captureOwner:()=>captured,captureGenerationOwner:()=>captured,privateFree:v=>v};
+ const humanAPI=vm.runInNewContext('({'+take('    async readTaskDisplayHuman(','    async readSourceConversation(')+'})',env);
+ Object.assign(bindings,humanAPI);
+ bindings.readTaskDisplayInputs=async(request,owner,options)=>{
+  displayReads++;await hook('display',displayReads);return f.api.readTaskDisplayInputs(request,owner,options);
+ };
+ f.env.digest=digest;
+ const pipelineCode=readFileSync(new URL('../../app/agent-host/lib/pipelines.mjs',import.meta.url),'utf8');
+ const a=pipelineCode.indexOf('  const taskControl={'),b=pipelineCode.indexOf('\n  function registerTaskControl()',a);
+ const hostEnv={ctx:{get:n=>services[n],sessions:{get:id=>id===task.sessionId?session:undefined}},config:{workspace:directory},
+  records,sidOf:()=>handle,settingsScope,currentOwner:()=>captured,settingsHash:digest,fullDigest:v=>f.hash(JSON.stringify(v)),structuredClone,globalThis,Symbol,
+  taskReportVersion:v=>Number(String(v).replace(/^V/,'')),taskExecutionFor:settings.taskExecutionFor,
+  assertTaskExecutionCurrent:settings.assertTaskExecutionCurrent,verifyTaskSettingsSnapshot:settings.verifyTaskSettingsSnapshot};
+ const control=vm.runInNewContext(pipelineCode.slice(a,b)+';taskControl',hostEnv);controls.add(control);
+ bindings.root=directory;
+ const engine=new VideoSettingsEngine(bindings),engineState={tasks:{},sources:{},drafts:{}};
+ // These fixtures supply established ordinary source grants and a private store.
+ // readWork itself, its file hashes, transcript reader, repair/render and readers
+ // remain the production implementations.
+ engine.owned=()=>({id:task.sessionId,cwd:directory});
+ engine.inputAccess=async()=>{captured.assertCurrent();return {};};
+ engine.fonts=async()=>structuredClone(originalSnapshot.fonts);
+ engine.editing=async()=>undefined;
+ engine.store.read=async(_owner,check)=>{check();return engineState;};
+ engine.store.update=async(_owner,check,fn)=>{check();return fn(engineState);};
+ engine.store.captureAuthority=async(_owner,check)=>({revision:0,dependencies:[],check,retainDependency(){}});
+ Object.assign(bindings,{root:directory,runtime:{},capabilities:async()=>({rendererIdentity:originalSnapshot.rendererIdentity,samples:[],fonts:[]}),
+  requestSha256:digest,inspectSource:async()=>({durationSeconds:1}),
+  prepareIngest:async source=>({originalSource:source,workingSource:source,normalization:{mode:'none'},clock:{durationSeconds:1,frameCount:25}}),
+  verifyIngest:async()=>{},ingestExecution:async()=>{},captureOwner:()=>captured,
+  allocateRun:async()=>{allocations++;throw Object.assign(Error('CONTROLLED_BEFORE_MEDIA'),{code:'CONTROLLED_BEFORE_MEDIA'});}});
+ const work={workId:'work',task,cwd:directory,versions:[{version:1,status:'COMPLETED',receipt,kind:'make',snapshot:bound.snapshot}],grants:{}};
+ const state={works:{work},operations:{},preparations:{},days:{}};
+ const auth={bindings,captured,ownerKey:digest(captured.accountOwner),check(){captured.assertCurrent();},session:()=>({cwd:directory}),
+  store:{async read(){return structuredClone(state);},async update(_owner,check,fn){check();return fn(state);}}};
+ const ws=readFileSync(new URL('../../app/input/packages/dsh-delivery-results/lib/work-service.js',import.meta.url),'utf8');
+ const sb=ws.indexOf('  async function reserveExecution('),se=ws.indexOf('  async function readFactFile(',sb);
+ const reserveEnv={capture:()=>auth,shape(){},text:v=>typeof v==='string'&&!!v,HASH:/^[a-f0-9]{64}$/,fail,json:structuredClone,digest,
+  sameTask:(a,b)=>digest(a)===digest(b),isAbsolute:p=>p.startsWith('/'),selectedRenderInputs:displayPolicyStore.selectedRenderInputs,asrReview(){},authorize(){},
+  reservation:(w,v,replayed)=>({workId:w.workId,version:v.version,operationId:v.operationId,reservationId:v.reservationId,replayed}),
+  object,stamp:()=>({localDate:'2026-10-26'}),now:()=>0,randomUUID:()=> 'new-reserve',grant(){},sameAsrInputs:()=>false,AbortController,Date};
+ const helpers=ws.slice(ws.indexOf('  function sameAsrInputs('),ws.indexOf('  async function failureObservation('));
+ const reserve=vm.runInNewContext(helpers+ws.slice(sb,se)+';reserveExecution',reserveEnv);
+ let reserveInput;
+ bindings.reserveExecution=async(input,_owner,caller)=>{reserveInput=structuredClone(input);await hook('reserve');return reserve(input,caller,f.signal.signal);};
+ let activeRequest;
+ const adapter={repairWork:(...args)=>{activeRequest=args[0];return engine.repairWork(...args);},call:async()=>{await hook('defaults');return {ok:true,taskDefaults:defaults};}};
+ services.videoSettings=adapter;
+ const actionAPI=vm.runInNewContext('({'+take('    async executeWorkAction(','    // Private pipeline preparation:')+'})',env);
+ bindings.executeWorkAction=actionAPI.executeWorkAction;
+ const request={action,ownerEpoch:'epoch',workId:'work',version:1,operationId:'new-op',...(action==='reviseSubtitle'?{replacements:[{wordIndex:0,text:'您好，'}]}:{})};
+ const start=ws.indexOf('    if(EXECUTION_ACTIONS.includes(request.action))'),end=ws.indexOf("\n    shape(request,['action','ownerEpoch','workId']",start);
+ const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
+ const serviceCall=new AsyncFunction('request','caller','signal','control','EXECUTION_ACTIONS','validateActionRequest','current','authorize','actions','makeAccess','getBoundExecution','auth','json','digest','fail','result','publicMetadata',ws.slice(start,end));
+ const access={check(){captured.assertCurrent();f.signal.signal.throwIfAborted();},async assertCurrent(){this.check();await hook('access');this.check();},subscribe:()=>()=>{}};
+ services.videoWorks={call:(r,caller,signal,options)=>serviceCall(r,caller,signal,options,['repair','reviseSubtitle'],()=>{},
+  {works:new Map([['work',work]]),available:new Set([task.sessionId])},()=>{},()=>[{action:r.action,enabled:true}],
+  ()=>access,async()=>bound,auth,structuredClone,digest,fail,(_action,v)=>v,v=>v)};
+ const worksAPI=vm.runInNewContext('({'+take('    async works(','    async taskHistory(')+'})',env);
+ const run=()=>worksAPI.works(request,undefined,f.signal.signal);
+ t.after(async()=>{await engine.close();if(process.env.P1_EVIDENCE_DIR)await f.fs.cp(directory,join(process.env.P1_EVIDENCE_DIR,directory.split('/').at(-1)),{recursive:true});await f.cleanup();});
+ return {run,f,settings,settingsScope,rec,pipeline,control,controls,env,hostEnv,services,adapter,header,session,defaults,bound,request,engine,state,reserve,
+  get reserveInput(){return reserveInput;},
+  makeSnapshot,execution,get activeRequest(){return activeRequest;},hook:fn=>{hook=fn;},stats:()=>({displayReads,allocations}),setSnapshot:value=>{snapshot=value;rec.settingsSnapshots[pipelineId]=value;pipeline.data.settingsSnapshot.sha256=value.sha256;}};
+}
+test('original card repair and subtitle revision bind task scope through Engine and independent reservation',async t=>{
+ for(const action of ['repair','reviseSubtitle'])await t.test(action,async t=>{
+  const f=await cardScopeFixture(t,action);assert.equal(f.settings.currentTaskSettings(),null);
+  await assert.rejects(f.run(),{code:'CONTROLLED_BEFORE_MEDIA'});
+  assert.equal(f.stats().displayReads,2);assert.equal(f.stats().allocations,1);
+  assert.equal(f.settings.currentTaskSettings(),null);
+  const saved=f.state.works.work.versions[1];assert.equal(saved.identities.workActionRequest.action,action);
+  assert.equal(saved.snapshot.styles.subtitle.fontId,'font');
+  assert.equal(saved.snapshot.source.sha256,f.bound.snapshot.source.sha256);
+  assert.equal(saved.snapshot.subtitleDisplay.units[0].text,action==='repair'?'你好':'您好');
+ });
+});
+test('original card scope rejects foreign missing ambiguous and rehashed history before allocation',async t=>{
+ for(const kind of ['member','session','task','work','version','source','missing','pruned','ambiguous','hash','human','receipt','pipeline-task','legacy-missing'])await t.test(kind,async t=>{
+  const f=await cardScopeFixture(t),p=f.pipeline,s=f.rec.settingsSnapshots[p.id];
+  if(kind==='member')f.header.accountOwner={...f.header.accountOwner,memberId:'foreign'};
+  if(kind==='session')f.bound.task={...f.bound.task,sessionId:'foreign'};
+  if(kind==='task')f.bound.task={...f.bound.task,taskId:'foreign'};
+  if(kind==='work')f.bound.reservation.workId='foreign';
+  if(kind==='version')f.bound.reservation.version=2;
+  if(kind==='source'){f.bound.snapshot.source.sha256='f'.repeat(64);f.bound.requestDigest=f.settings.sha256(f.bound.snapshot);}
+  if(kind==='missing')delete f.rec.settingsSnapshots[p.id];
+  if(kind==='pruned')p.data.settingsSnapshot.pruned=true;
+  if(kind==='ambiguous')f.rec.pipelines.other=structuredClone(p);
+  if(kind==='hash')p.data.settingsSnapshot.sha256='e'.repeat(64);
+  if(kind==='human'){
+   const copy=structuredClone(s);copy.execution.humanSource.contentSha256='f'.repeat(64);
+   copy.execution.key=f.settings.sha256({ownerKey:copy.ownerKey,humanSource:copy.execution.humanSource});
+   const {sha256,...body}=copy;copy.sha256=f.settings.sha256(body);f.setSnapshot(copy);
+  }
+  if(kind==='receipt')f.bound.receipt.request_sha256='f'.repeat(64);
+  if(kind==='pipeline-task'){const copy=structuredClone(s);copy.task.pipelineId='other';const {sha256,...body}=copy;copy.sha256=f.settings.sha256(body);f.setSnapshot(copy);}
+  if(kind==='legacy-missing')p.data.settingsSnapshot='LEGACY';
+  await assert.rejects(f.run(),error=>typeof error.code==='string'&&error.code!=='CONTROLLED_BEFORE_MEDIA');
+  assert.equal(f.stats().allocations,0);assert.equal(f.state.works.work.versions.length,1);
+ });
+});
+test('original card scope stays bound across display await and the second reservation read',async t=>{
+ for(const kind of ['record','snapshot-object','scope-global','control-method','control-registration','adapter-method','adapter-service','owner-method','owner','human','cancel','revoke','defaults-revision','stop','replacement','reserve-drift','reserve-revoke'])await t.test(kind,async t=>{
+  const f=await cardScopeFixture(t,'reviseSubtitle');let fired=false;
+  f.hook(async(stage,n)=>{
+   if(fired||stage!==(kind.startsWith('reserve-')?'reserve':'observe'))return;fired=true;
+   if(kind==='record')f.rec.pipelines[f.pipeline.id]={...f.pipeline};
+   if(kind==='snapshot-object')f.rec.settingsSnapshots[f.pipeline.id]=structuredClone(f.rec.settingsSnapshots[f.pipeline.id]);
+   if(kind==='scope-global')f.env.globalThis={};
+   if(kind==='control-method')f.control.captureWork=()=>null;
+   if(kind==='control-registration'){f.controls.delete(f.control);f.env.taskControlEpoch++;}
+   if(kind==='adapter-method')f.adapter.repairWork=async()=>{};
+   if(kind==='adapter-service')f.services.videoSettings={...f.adapter};
+   if(kind==='owner-method')f.f.bindings.captureGenerationOwner=()=>f.f.captured;
+   if(kind==='owner')f.f.active(false);
+   if(kind==='human')f.session.events[1].data.content[0].text='different human instruction';
+   if(kind==='cancel')f.f.signal.abort();
+   if(kind==='revoke')f.defaults.enabled=false;
+   if(kind==='defaults-revision')f.defaults.revocationRevision++;
+   if(kind==='stop')f.pipeline.data.stop={requestedAt:'2026-10-26'};
+   if(kind==='replacement')f.activeRequest.replacements[0].text='mutated after admission';
+   if(kind==='reserve-drift')f.pipeline.data.settingsSnapshot.sha256='e'.repeat(64);
+   if(kind==='reserve-revoke')f.defaults.enabled=false;
+  });
+  await assert.rejects(f.run());assert.equal(fired,true);assert.equal(f.stats().allocations,0);
+  assert.equal(f.state.works.work.versions.length,1);
+ });
+});
+test('verified legacy card scope retains null display policy and missing scope stays untrusted',async t=>{
+ const f=await cardScopeFixture(t);f.setSnapshot(f.makeSnapshot(undefined));
+ await assert.rejects(f.run(),{code:'CONTROLLED_BEFORE_MEDIA'});
+ assert.equal(f.stats().displayReads,2);assert.equal(f.state.works.work.versions[1].snapshot.subtitleDisplay,undefined);
+ await assert.rejects(f.f.bindings.readTaskDisplayInputs(f.f.input,f.f.captured,f.f.options),{code:'TASK_EXECUTION_UNTRUSTED'});
+});
+test('original card task scopes stay isolated when two different tasks overlap',async t=>{
+ const first=await cardScopeFixture(t,'repair','first-task'),second=await cardScopeFixture(t,'reviseSubtitle','second-task');
+ let release;const both=new Promise(resolve=>{release=resolve;});let entered=0;
+ for(const f of [first,second]){let paused=false;f.hook(async stage=>{
+  if(stage!=='observe'||paused)return;paused=true;
+  assert.equal(f.settings.currentTaskSettings().task.taskId,f.bound.task.taskId);
+  if(++entered===2)release();await both;
+  assert.equal(f.settings.currentTaskSettings().task.taskId,f.bound.task.taskId);
+ });}
+ await Promise.all([assert.rejects(first.run(),{code:'CONTROLLED_BEFORE_MEDIA'}),assert.rejects(second.run(),{code:'CONTROLLED_BEFORE_MEDIA'})]);
+ assert.equal(first.state.works.work.versions[1].snapshot.task.taskId,'first-task');
+ assert.equal(second.state.works.work.versions[1].snapshot.task.taskId,'second-task');
+ assert.equal(first.state.works.work.versions[1].snapshot.subtitleDisplay.units[0].text,'你好');
+ assert.equal(second.state.works.work.versions[1].snapshot.subtitleDisplay.units[0].text,'您好');
+ assert.equal(first.settings.currentTaskSettings(),null);assert.equal(second.settings.currentTaskSettings(),null);
+});
+test('original card failed and UNKNOWN operations cannot allocate again and exact reserve replay keeps the record',async t=>{
+ for(const status of ['FAILED','UNKNOWN'])await t.test(status,async t=>{
+  const f=await cardScopeFixture(t);await assert.rejects(f.run(),{code:'CONTROLLED_BEFORE_MEDIA'});
+  f.state.works.work.versions[1].status=status;
+  const before=JSON.stringify(f.state),reads=f.stats().displayReads;
+  const replay=await f.reserve(f.reserveInput,undefined,f.f.signal.signal);
+  assert.equal(replay.replayed,true);assert.equal(JSON.stringify(f.state),before);assert.equal(f.stats().displayReads,reads);
+  await assert.rejects(f.run(),error=>error.code!=='CONTROLLED_BEFORE_MEDIA');
+  assert.equal(f.stats().allocations,1);assert.equal(f.state.works.work.versions.length,2);
+  assert.equal(f.state.works.work.versions[1].status,status);
+ });
+});
+test('task-bound preview and direct reservations still require scope while task-free preview skips the reader',async t=>{
+ const f=await cardScopeFixture(t),source=readFileSync(new URL('../../core/packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
+ const start=source.indexOf('    const previewProof = selected.draft.task ?'),end=source.indexOf('\n    if(selected.draft.task&&!readPreviewDisplay)',start);
+ assert.ok(start>=0&&end>start);
+ const code=source.slice(start,end)+';return previewProof;';
+ const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
+ const preview=new AsyncFunction('selected','readPreviewDisplay','id','previewId','source','content','signal','checkPreviewSource','clone',code);
+ const invoke=task=>preview.call({bindings:f.f.bindings},{draft:{task,target:{kind:'subtitle'}}},f.f.bindings.readTaskDisplayInputs,
+  {captured:f.f.captured},'preview',f.f.input.source,f.f.input.content,f.f.signal.signal,async()=>{},structuredClone);
+ assert.equal(await invoke(undefined),null);assert.equal(f.stats().displayReads,0);
+ await assert.rejects(invoke(f.bound.task),{code:'TASK_EXECUTION_UNTRUSTED'});
+ const proof=await f.control.captureWork(f.bound).run(()=>invoke(f.bound.task),async()=>{});assert.ok(proof.subtitleDisplay);
+ for(const kind of ['make','repair']){
+  await assert.rejects(f.reserve({kind,task:f.bound.task,operationId:'unscoped-'+kind,title:'title',requestDigest:'a'.repeat(64),
+   snapshot:{targets:[{kind:'subtitle'}],source:f.f.input.source,content:f.f.input.content}},undefined,f.f.signal.signal),{code:'TASK_EXECUTION_UNTRUSTED'});
+ }
+ assert.equal(f.state.works.work.versions.length,1);assert.equal(f.stats().allocations,0);
+});
 test('cover parameters become part of the frozen generation identity without changing legacy job identity',()=>{
  const legacy={topic:job.topic,prompt:job.prompt,locked_dialogue:null,output_dir:'out',presentation:job.presentation,references:[]};
  assert.deepEqual(preparationInputV7(job),legacy);
@@ -275,7 +517,7 @@ async function displayInputsFixture(){
  const env={...fs,constants,createHash,Buffer,TextDecoder,structuredClone,Set,Number,JSON,Array,digest,hash:v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v),
   absolute:p=>typeof p==='string'&&p.startsWith('/')&&!p.includes('\0'),fail:code=>{throw Object.assign(Error(code),{code});},bindings,closed:false,controller};
  const api=start<0?null:vm.runInNewContext('(()=>{'+app.slice(first,last)+';return ({'+app.slice(start,end)+'});})()',env);
- return {input,document,fs,paths:{sourcePath,wavPath,transcriptPath},wav,ref,hash,bindings,env,signal,options,
+ return {input,document,fs,paths:{sourcePath,wavPath,transcriptPath},wav,ref,hash,bindings,env,signal,options,captured,api,
   run:()=>{assert.ok(api,'App original binding reads actual display inputs');return api.readTaskDisplayInputs(input,captured,options);},
   active:v=>active=v,human:v=>human=v,legacy:v=>legacy=v,hook:fn=>hook=fn,reads:()=>reads,cleanup:()=>fs.rm(directory,{recursive:true,force:true})};
 }
@@ -558,3 +800,136 @@ test('missing generated cover inputs prepare actual analysis while retaining aut
  assert.equal(value.subtitleSource,'AUTHORED_TIMING_NOT_ASR');assert.equal(value.request.content.subtitle,undefined);
  assert.equal(value.request.source.frameSeconds,undefined);assert.equal(JSON.stringify(frozen),before);
 });
+
+// N7: INVALID_STYLE keeps the bounded R64 field context (schema path and a constant expectation), never a user value.
+// Block-scoped; it reads the normally emitted lib/types Engine and style module.
+{
+const {patchStyle,getStyle,createDefaultStyles}=await import('../../core/packages/settings/video-settings/lib/types/style.js');
+const {VideoSettingsEngine}=await import('../../core/packages/settings/video-settings/lib/types/engine.js');
+const {mkdtemp,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path');
+const owner={memberId:'m1',accountId:'a1'},captured={accountOwner:owner,ownerEpoch:'e1',assertCurrent(){}};
+async function engine(t){
+ const dir=await mkdtemp(join(tmpdir(),'n7-')),e=new VideoSettingsEngine({root:dir,captureOwner:()=>captured,capabilities:async()=>({fonts:[],samples:[]})});
+ t.after(async()=>{await e.close();await rm(dir,{recursive:true,force:true});});return e;
+}
+test('N7 style validation names the schema field and a constant expectation',()=>{
+ const target={kind:'subtitle'},style=getStyle(createDefaultStyles(),target);
+ let error;try{patchStyle(target,style,{fontSizePx:-5});}catch(e){error=e;}
+ assert.equal(error?.code,'INVALID_STYLE');assert.equal(error.field,'patch.fontSizePx');assert.match(error.expected,/^expected a number in 1\.\.4096$/);
+ const cover={kind:'cover',platform:'douyin',orientation:'vertical'};
+ try{patchStyle(cover,getStyle(createDefaultStyles(),cover),{title:{color:'red-user-value'}});}catch(e){error=e;}
+ assert.equal(error.field,'patch.title.color');assert.equal(error.expected,'expected #RRGGBB');assert.doesNotMatch(JSON.stringify({f:error.field,e:error.expected}),/red-user-value/);
+});
+test('N7 patchDraft returns the bounded field and expectation; unknown, sensitive or oversized keys stay private',async t=>{
+ const e=await engine(t);
+ const open=await e.call({action:'openDraft',ownerEpoch:'e1',target:{kind:'cover',platform:'douyin',orientation:'vertical'},scope:'defaults'});
+ assert.equal(open.ok,true,JSON.stringify(open));const ref={draftId:open.draft.draftId,version:open.draft.version};
+ const patch=async p=>(await e.call({action:'patchDraft',ownerEpoch:'e1',ref,patch:p})).error;
+ let err=await patch({title:{fontSizePx:-5}});
+ assert.equal(err.code,'INVALID_REQUEST');assert.equal(err.field,'request.patch.title.fontSizePx',JSON.stringify(err));assert.equal(err.expected,'expected a number in 1..4096');
+ err=await patch({title:{color:'/Users/private/secret.txt'}});
+ assert.equal(err.field,'request.patch.title.color');assert.equal(err.expected,'expected #RRGGBB');assert.doesNotMatch(JSON.stringify(err),/private|secret\.txt/);
+ for(const key of ['apiKeyValue','secretThing','/etc/passwd','x'.repeat(300),'子段']){
+  err=await patch({title:{[key]:'/Users/private/value'}});
+  assert.equal(err.code,'INVALID_REQUEST');assert.doesNotMatch(JSON.stringify(err),/private|passwd|secret|apiKey|xxxxxxxxxx|子段/i,key);
+  assert.ok(err.field.length<=240);assert.ok(err.expected.length<=200);
+ }
+});
+}
+
+// I4: read-only proofreading of a legacy edited master must not require an unconsumed cover mapping.
+// Block-scoped; it reuses this file's vm and stripTypeScriptTypes imports.
+{
+const {after}=await import('node:test');
+const {readFile,writeFile,mkdtemp,rm,lstat,realpath,open}=await import('node:fs/promises');
+const {constants}=await import('node:fs'),{tmpdir}=await import('node:os'),{createHash}=await import('node:crypto');
+const {resolve,join,relative,dirname,isAbsolute}=await import('node:path');
+const text=await readFile(new URL('../../core/packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
+const canonicalJson=v=>v&&typeof v==='object'?Array.isArray(v)?'['+v.map(canonicalJson).join(',')+']':'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canonicalJson(v[k])).join(',')+'}':JSON.stringify(v);
+const sha=v=>createHash('sha256').update(v).digest('hex'),styleSha256=v=>sha(canonicalJson(v));
+const fail=code=>{throw Object.assign(Error(code),{code})},safeText=v=>typeof v==='string'&&v.length>0;
+const globals={Buffer,readFile,writeFile,lstat,realpath,open,constants,resolve,join,relative,dirname,isAbsolute,createHash,canonicalJson,styleSha256,sha,fail,safeText,
+ clone:structuredClone,checkTask:()=>{},readFlags:constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK,artifactsHaveSingleFinal:()=>false,
+ object:v=>v!==null&&typeof v==='object'&&!Array.isArray(v),within:(base,path)=>{const r=relative(base,path);return r!==''&&!r.startsWith('..')&&!isAbsolute(r)}};
+const pinStart=text.indexOf('export async function pinnedFile('),pinEnd=text.indexOf('\n}',pinStart)+2;
+globals.pinnedFile=vm.runInNewContext('('+stripTypeScriptTypes(text.slice(pinStart,pinEnd).replace('export ',''))+')',globals);
+const start=text.indexOf('  private async readWork(');
+const Reader=vm.runInNewContext(stripTypeScriptTypes('class Reader {'+text.slice(start,text.indexOf('\n  }',start)+4)+'};Reader'),globals);
+const dir=await realpath(await mkdtemp(join(tmpdir(),'i4-proofread-')));after(()=>rm(dir,{recursive:true,force:true}));
+const task={sessionId:'session',taskId:'task'},master=Buffer.from('legacy edited master'),original=Buffer.from('original fixture');
+await writeFile(join(dir,'master.mp4'),master);await writeFile(join(dir,'original.mp4'),original);await writeFile(join(dir,'words.json'),'words');await writeFile(join(dir,'analysis.wav'),'audio');
+const masterArtifact={kind:'master',role:'edited-master',path:'master.mp4',sha256:sha(master)};
+const refs=[{kind:'transcript',role:'mapped-transcript',path:'words.json',sha256:sha('words')},{kind:'audio',role:'edited-analysis',path:'analysis.wav',sha256:sha('audio')}];
+// Legacy version: original source carries a cover frame, the edit receipt is either absent or predates segment mapping.
+async function fixture({targets=[{kind:'editing'},{kind:'subtitle'},{kind:'cover'}],frameSeconds=32,edit='absent',pureRevision=false}={}){
+ const snapshot={id:'snapshot',ownerKey:'owner',sessionId:task.sessionId,taskId:task.taskId,version:1,styles:{},defaultsRevision:'defaults',targets,outputDirectory:dirname(dir)};
+ snapshot.sha256=styleSha256(snapshot);
+ const input={outputRoot:dir,snapshot,source:{kind:'video',path:join(dir,'original.mp4'),sha256:sha(original),frameSeconds},
+  content:{title:'原标题',subtitle:'原副标题'},...(pureRevision?{subtitleRevision:{old:true}}:{editing:{speed:1}})};
+ const artifacts=structuredClone([masterArtifact,...refs]);
+ if(edit!=='absent'){
+  const data={source:input.source,artifacts:[{kind:'video',role:'edited-master',path:'master.mp4',sha256:sha(master)}],settings:{speed:1},comparison:{frameRate:'30'},qc:{technical:{frameRate:'30',frameCount:900}},
+   ...(edit==='mapped'?{segments:[{sourceStartFrame:0,sourceEndFrame:900,outputStartFrame:0,outputEndFrame:900}]}:{})};
+  const bytes=canonicalJson(data);await writeFile(join(dir,'editing.json'),bytes);artifacts.unshift({kind:'receipt',role:'editing',path:'editing.json',sha256:sha(bytes)});
+ }
+ const encoded=canonicalJson(input);await writeFile(join(dir,'host-request.json'),encoded);await writeFile(join(dir,'snapshot.json'),canonicalJson(snapshot));
+ return {task,cwd:dirname(dir),snapshot:{source:structuredClone(input.source)},reservation:{version:1,status:'COMPLETED'},artifacts:artifacts.map(a=>({...a,path:join(dir,a.path)})),
+  receipt:{session_id:task.sessionId,task_id:task.taskId,version:1,output_root:dir,request_sha256:sha(encoded),
+   snapshot:{id:snapshot.id,sha256:snapshot.sha256,path:'snapshot.json',file_sha256:sha(canonicalJson(snapshot))},artifacts}};
+}
+function reader(){const r=new Reader();r.owned=()=>({cwd:dirname(dir)});r.bindings={assertContentReadPath(){},requestSha256:styleSha256};
+ r.inputAccess=async()=>({});r.pinnedContentFile=globals.pinnedFile;r.readTranscriptWords=async()=>({words:[{wordIndex:0,text:'字',startSeconds:0,endSeconds:.1}],documents:[]});return r;}
+// proofreadWork: cleanMaster=true, historicalRead=true. reviseSubtitle: cleanMaster=true. repair: cleanMaster=false.
+const proofread=b=>reader().readWork(b,{check(){}},undefined,{async assertCurrent(){}},new AbortController().signal,true,true);
+const revise=b=>reader().readWork(b,{check(){}},undefined,{async assertCurrent(){}},new AbortController().signal,true);
+const repair=b=>reader().readWork(b,{check(){}},undefined,{async assertCurrent(){}},new AbortController().signal,false);
+test('I4 read-only proofreading of a legacy master needs no cover mapping and keeps master/transcript identity',async()=>{
+ for(const edit of ['absent','unmapped'])for(const frameSeconds of [32,0]){
+  const value=await proofread(await fixture({edit,frameSeconds}));
+  assert.equal(value.source.path,join(dir,'master.mp4'));assert.equal(value.source.sha256,sha(master));assert.equal(value.source.frameSeconds,undefined);
+  assert.equal(JSON.stringify(value.proofread.transcriptSha256s),JSON.stringify([sha('words')]));assert.equal(value.proofread.sourceSha256,sha(master));
+ }
+});
+test('I4 a subtitle-only revision of a legacy master does not require the unconsumed cover mapping',async()=>{
+ const value=await revise(await fixture({targets:[{kind:'editing'},{kind:'subtitle'}]}));
+ assert.equal(value.source.sha256,sha(master));assert.equal(value.source.frameSeconds,undefined);
+});
+test('I4 any cover use still requires the exact source-to-output mapping; 0 s is a real frame',async()=>{
+ for(const frameSeconds of [32,0])for(const edit of ['absent','unmapped']){
+  await assert.rejects(revise(await fixture({edit,frameSeconds})),{code:'COVER_FRAME_MAPPING_UNAVAILABLE'});
+  await assert.rejects(repair(await fixture({edit,frameSeconds,pureRevision:true})),{code:'COVER_FRAME_MAPPING_UNAVAILABLE'});
+ }
+ assert.equal((await revise(await fixture({edit:'mapped',frameSeconds:0}))).source.frameSeconds,0);
+ assert.equal((await repair(await fixture({edit:'mapped',frameSeconds:0,pureRevision:true}))).source.frameSeconds,0);
+});
+test('I4 proofreading still rejects changed or ungranted master and transcript bytes',async()=>{
+ let b=await fixture({edit:'mapped',frameSeconds:0});b.receipt.artifacts.find(a=>a.role==='edited-master').sha256='0'.repeat(64);await assert.rejects(proofread(b),{code:'SOURCE_NOT_AUTHORIZED'});
+ b=await fixture({edit:'mapped',frameSeconds:0});await writeFile(join(dir,'master.mp4'),'changed');try{await assert.rejects(proofread(b),{code:'SOURCE_CHANGED'});}finally{await writeFile(join(dir,'master.mp4'),master);}
+ b=await fixture({edit:'mapped',frameSeconds:0});b.artifacts=b.artifacts.filter(a=>a.role!=='mapped-transcript');await assert.rejects(proofread(b),{code:'SOURCE_NOT_AUTHORIZED'});
+ b=await fixture({edit:'mapped',frameSeconds:0});await writeFile(join(dir,'words.json'),'changed');try{await assert.rejects(proofread(b),{code:'SOURCE_CHANGED'});}finally{await writeFile(join(dir,'words.json'),'words');}
+});
+// B-I4 (T6): a repair maps the inherited frame only when its own target subset consumes a cover.
+const repairWith=(b,targets)=>reader().readWork(b,{check(){}},undefined,{async assertCurrent(){}},new AbortController().signal,false,false,false,undefined,targets);
+test('B-I4 a subtitle-only repair of a pure-revision legacy receipt needs no inherited cover mapping',async()=>{
+ for(const frameSeconds of [32,0])for(const edit of ['absent','unmapped']){
+  const value=await repairWith(await fixture({edit,frameSeconds,pureRevision:true}),[{kind:'subtitle'}]);
+  assert.equal(value.source.path,join(dir,'master.mp4'));assert.equal(value.source.sha256,sha(master));assert.equal(value.source.frameSeconds,undefined);
+  assert.equal(JSON.stringify(value.content.transcripts.map(r=>r.sha256)),JSON.stringify([sha('words')]));
+ }
+ // No request subset: the frozen targets decide; without a frozen cover target nothing consumes the frame.
+ assert.equal((await repairWith(await fixture({targets:[{kind:'editing'},{kind:'subtitle'}],pureRevision:true}),undefined)).source.frameSeconds,undefined);
+});
+test('B-I4 a repair that consumes the cover still requires the exact mapping, and 0 s maps as a real frame',async()=>{
+ for(const frameSeconds of [32,0])for(const edit of ['absent','unmapped']){
+  await assert.rejects(repairWith(await fixture({edit,frameSeconds,pureRevision:true}),[{kind:'subtitle'},{kind:'cover'}]),{code:'COVER_FRAME_MAPPING_UNAVAILABLE'});
+  await assert.rejects(repairWith(await fixture({edit,frameSeconds,pureRevision:true}),undefined),{code:'COVER_FRAME_MAPPING_UNAVAILABLE'});
+ }
+ assert.equal((await repairWith(await fixture({edit:'mapped',frameSeconds:0,pureRevision:true}),[{kind:'cover'}])).source.frameSeconds,0);
+});
+test('B-I4 an explicit coverRevision.frameSeconds of 0 is the frame used, never dropped or replaced by the inherited frame',async()=>{
+ const b=await fixture({edit:'absent',frameSeconds:32,pureRevision:true});
+ b.artifacts.push({kind:'video',path:join(dir,'master.mp4'),sha256:sha(master)});
+ const value=await reader().readWork(b,{check(){}},undefined,{async assertCurrent(){}},new AbortController().signal,false,false,true,0);
+ assert.equal(value.source.frameSeconds,0);assert.equal(value.source.sha256,sha(master));
+});
+}

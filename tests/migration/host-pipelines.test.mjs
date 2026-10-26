@@ -458,6 +458,39 @@ test('R68 repeated completed edit cannot replace native no-publish intent with m
  assert.equal(h.hostCalls('platform_publish_status_read').length,0);
 });
 
+// N8: a textless image-only human message may ask an ordinary clarification; it never becomes an execution source.
+const imageOnly=(h,{own=true,source={kind:'user'},id,part={type:'image'}}={})=>{
+ const session=h.ctx.sessions.get(SESSION),events=session.snapshotEvents(),n=events.length+1;
+ events.push({type:'turn/start',seq:n,time:3_000+n,data:{turn:n}},{type:'user/message',seq:n+1,time:3_000+n,
+  data:{id:id===undefined?'human-image-'+n:id,role:'user',source,content:[{...part,attachment:{attachmentId:'image-'+n,mediaType:'image/png',bytes:68,width:1,height:1}}]}});
+ if(!own)session.isOwnSeq=seq=>seq<n;
+ return session;
+};
+const ask=h=>h.ctx.tools.execute({name:'ask_user_question',arguments:{question:'这张图要做成什么？'},callId:'question-1'});
+test('N8 image-only human message may ask an ordinary clarification without execution authority',async t=>{
+ const w=createWorld(),h=createHost(mod,w);t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+ imageOnly(h);const r=await ask(h);
+ assert.equal(r.error?.info?.code,'TOOL_NOT_FOUND',JSON.stringify(r));
+ const renders=h.hostCalls('video_settings_render').length,prepares=w.prepares??0;
+ const sourceCode=async call=>(await call.catch(e=>({error:{code:e.code}}))).error?.code;
+ assert.equal(await sourceCode(h.call('produce_video',{source:'/materials/a.mp4',title:'fixture'})),'TASK_CONTEXT_REQUIRED');
+ assert.equal(await sourceCode(h.call('seedance_generate',{characters:['大陈'],prompt:'fixture',duration_seconds:5})),'TASK_CONTEXT_REQUIRED');
+ assert.equal(h.hostCalls('video_settings_render').length,renders);assert.equal(w.prepares??0,prepares);assert.equal(w.published??0,0);
+});
+test('N8 inherited, delegated, foreign, unidentified, changed-member or frozen sources keep refusing the clarification',async t=>{
+ for(const mode of ['inherited','delegated','goal','source-key','no-id','non-image','member','frozen'])await t.test(mode,async t=>{
+  const w=createWorld(),h=mode==='frozen'?setupHost(t,'把素材甲剪成30秒竖屏，只剪辑。').h:createHost(mod,w);
+  if(mode!=='frozen')t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+  if(mode==='frozen'){await h.produce({source:'/materials/a.mp4',title:'fixture',subtitles:false});assert(Object.values(h.readRecord().settingsSnapshots??{}).some(s=>s.execution));}
+  const session=imageOnly(h,{own:mode!=='inherited',source:mode==='goal'?{kind:'goal',goalId:'g',revision:1}:{kind:'user'},id:mode==='no-id'?'':undefined,part:mode==='non-image'?{type:'file'}:{type:'image'}});
+  if(mode==='delegated')Object.assign(session.header,{origin:'subagent',parentSession:'parent',delegationDepth:1});
+  // A later non-direct message (forwarded by an agent) cannot borrow the earlier image-only human turn.
+  if(mode==='source-key'){const events=session.snapshotEvents(),n=events.length+1;events.push({type:'user/message',seq:n,time:4_000,data:{id:'forwarded',role:'user',source:{kind:'user',forwardedBy:'agent'},content:[{type:'text',text:'继续'}]}});}
+  if(mode==='member')w.memberChanged=true;
+  let refused=false;try{const r=await ask(h);refused=r.error?.info?.code==='GUARD';}catch{refused=true;}
+  assert.equal(refused,true);
+ });
+});
 function recoveringHost(t) {
  const f=setupHost(t),execute=f.h.ctx.tools.execute;let attempt=1,retries=0,request;
  const ok=value=>({value,content:[{type:'text',text:JSON.stringify(value)}]});
@@ -507,6 +540,57 @@ test('R68 automatic original verification ends at five minutes without changing 
  assert.deepEqual(manualJobs,[job]);assert.equal(w.executed,executed);
 });
 
+// N9: a damaged, unpruned snapshot still allows the exact original read, never new execution.
+async function damagedSnapshotHost(t,{phase='RUNNING',oneSentence=true,executeFails}={}){
+ let h,w;
+ const works={registerPreSubmitPlanCheck:()=>()=>{},assertPreparationPlanCurrent:async()=>({workId:'work-gen',version:1,matched:true,current:true,cardRevision:1}),workPlanSnapshot:async()=>null};
+ if(oneSentence)({h,w}=setupHost(t,'生成大陈的5秒视频',executeFails?{videoWorks:works}:{}));
+ else{w=createWorld();h=createHost(mod,w,{text:'生成大陈的5秒视频'});t.after(()=>rmSync(h.userData,{recursive:true,force:true}));}
+ if(executeFails)w.executeFails=[...executeFails];
+ const execute=h.ctx.tools.execute,reads=[];
+ h.ctx.tools.execute=async input=>{
+  if(input.name==='ark_generation_complete'){reads.push(structuredClone(input.arguments));const value={phase,durableJobId:'job-1',revision:2,providerBill:'UNKNOWN',memberCharge:'UNKNOWN',
+   ...(phase==='DELIVERED'?{video:{path:'/ws/ark/out/source.mp4'},qc:{duration_seconds:5}}:{})};return {value,content:[{type:'text',text:JSON.stringify(value)}]};}
+  return execute(input);
+ };
+ const args={characters:['大陈'],prompt:'fixture',duration_seconds:5};await h.call('seedance_generate',args);
+ const rec=h.records.get(SID),p=Object.values(rec.pipelines).find(p=>p.kind==='seedance');
+ assert.equal(!!rec.settingsSnapshots[p.id]?.execution,oneSentence);assert.equal(reads.length,executeFails?0:1);
+ return {h,w,rec,p,args,reads,damage(mode){
+  if(mode==='missing')delete rec.settingsSnapshots[p.id];
+  else{const changed=structuredClone(rec.settingsSnapshots[p.id]);if(changed.execution)changed.execution.defaults.enabled=false;else changed.ownerKey='f'.repeat(64);rec.settingsSnapshots[p.id]=changed;}
+  assert.notEqual(p.data.settingsSnapshot.pruned,true);assert.equal(h.records.save(SID,rec),true);
+ }};
+}
+test('N9 damaged or missing snapshot still reads the exact original provider task without new execution',async t=>{
+ for(const [mode,oneSentence] of [['missing',false],['changed',false],['changed',true]])await t.test(mode+':'+oneSentence,async t=>{
+  const f=await damagedSnapshotHost(t,{oneSentence}),executed=f.w.executed,prepares=f.w.prepares,job=f.p.data.durableJobId,jobPath=f.p.data.jobPath;
+  f.damage(mode);
+  const r=await f.h.call('seedance_generate',{jobPath});
+  assert.equal(f.reads.length,2,JSON.stringify(r));assert.deepEqual(f.reads[1],f.reads[0]);assert.equal(f.reads[1].jobPath,jobPath);
+  assert(!['TASK_SETTINGS_DRIFT','TASK_SETTINGS_UNAVAILABLE','TASK_EXECUTION_UNTRUSTED'].includes(r.error?.code),JSON.stringify(r));
+  assert.equal(f.w.executed,executed);assert.equal(f.w.prepares,prepares);assert.equal(f.p.data.durableJobId,job);
+ });
+});
+test('N9 damaged snapshot keeps owner, stop, window and every new execution or render refused',async t=>{
+ for(const mode of ['owner','foreign-header','stopped','window','same-request','execute','delivered-render'])await t.test(mode,async t=>{
+  const f=await damagedSnapshotHost(t,{phase:mode==='delivered-render'?'DELIVERED':'RUNNING',executeFails:mode==='execute'?['TASK_INTENT_UNCLEAR']:undefined});
+  const executed=f.w.executed??0,prepares=f.w.prepares,renders=f.h.hostCalls('video_settings_render').length,statuses=f.h.hostCalls('ark_generation_status').length,jobPath=f.p.data.jobPath;
+  f.damage('changed');
+  if(mode==='owner')f.w.memberChanged=true;
+  if(mode==='foreign-header')f.h.ctx.sessions.get(SESSION).header.accountOwner={memberId:'foreign',platformOrigin:'https://member.invalid'};
+  if(mode==='stopped'){f.p.data.stop={requestedAt:new Date().toISOString()};f.h.records.save(SID,f.rec);}
+  if(mode==='window'){f.p.data.originalQuery={startedAt:new Date(Date.now()-300001).toISOString()};f.h.records.save(SID,f.rec);}
+  if(mode==='execute')f.w.status={durableJobId:'job-1',revision:1,phase:'READY',providerBill:'UNKNOWN',memberCharge:'UNKNOWN'};
+  const r=await f.h.call('seedance_generate',['same-request','execute'].includes(mode)?f.args:{jobPath}).catch(e=>({thrown:e.code??e.message}));
+  assert.equal(f.reads.length,{'same-request':2,'delivered-render':2,execute:0}[mode]??1,JSON.stringify(r));
+  if(mode==='window')assert.equal(r.error?.code,'ORIGINAL_QUERY_WINDOW_EXHAUSTED');
+  // The original durable status may be read; the paid execute after it is refused by the damaged snapshot.
+  if(mode==='execute'){assert.equal(f.w.refusedJobs.length,1);assert.equal(f.h.hostCalls('ark_generation_status').length,statuses+1);assert.equal(r.error?.code,'TASK_SETTINGS_DRIFT',JSON.stringify(r));}
+  assert.equal(f.w.executed??0,executed);assert.equal(f.w.prepares,prepares);
+  assert.equal(f.h.hostCalls('video_settings_render').length,renders,JSON.stringify(r));
+ });
+});
 async function controlledHost(t) {
  let control;
  const {w,h}=setupHost(t,'剪辑此素材，先不发布');
@@ -712,6 +796,43 @@ test('R68 native P19 quoted title is data and does not cancel explicit publishin
 });
 
 
+test('L produce with platforms reports its adopted render apart from the publication outcome without another call',async t=>{
+ for(const subtitles of [false,true])await t.test(String(subtitles),async t=>{
+  const {h}=setupHost(t,'把素材甲剪好发到抖音。'),execute=h.ctx.tools.execute,receipts=[];
+  h.ctx.tools.execute=async input=>{const r=await execute(input);if(input.name==='video_settings_render'&&r.value?.schema_version==='baishang-video-settings-render.v1')receipts.push(structuredClone(r.value));return r;};
+  const r=await h.produce({source:'/materials/a.mp4',title:'fixture',coverSubtitle:'原素材副标题',coverFrameSeconds:0,subtitles,platforms:['douyin']});
+  // Without subtitles the fake publisher answers with a card (overall); the selection path's frozen modes meet an
+  // unsupported fake manifest (NEEDS_INPUT, no publish call). Neither publication outcome is relabelled DONE.
+  assert.equal(receipts.length,1,JSON.stringify(r));assert.equal(h.hostCalls('platform_publish_direct').length,subtitles?0:1,JSON.stringify(r));
+  assert.notEqual(r.status,'DONE');assert(subtitles?r.status==='NEEDS_INPUT'&&r.overall===undefined:typeof r.overall==='string'&&r.overall!=='DONE',JSON.stringify(r));
+  const p=Object.values(h.readRecord().pipelines).find(p=>p.kind==='produce');
+  assert.equal(p.status,'DONE');assert.deepEqual(r.produced.adoptedOutput,p.data.adoptedOutput);
+  assert.equal(r.produced.version,receipts[0].version);assert.equal(r.produced.adoptedOutput.version,receipts[0].version);
+  assert.equal(r.produced.adoptedOutput.operationId,receipts[0].operation_id);assert.equal(r.produced.adoptedOutput.workId,receipts[0].work_id);
+  const again=await h.produce({source:'/materials/a.mp4',title:'fixture',coverSubtitle:'原素材副标题',coverFrameSeconds:0,subtitles,platforms:['douyin']});
+  assert.equal(receipts.length,1,JSON.stringify(again));assert.equal(again.produced,undefined);
+ });
+});
+test('L recovered original render with platforms reports its adopted receipt apart from the publication outcome',async t=>{
+ const f=setupHost(t,'把素材甲剪好发到抖音。'),execute=f.h.ctx.tools.execute;let request,receipt,retried=0;
+ const ok=value=>({value,content:[{type:'text',text:JSON.stringify(value)}]});
+ f.h.ctx.tools.execute=async input=>{
+  const r=input.arguments?.request;
+  if(input.name==='video_settings_render'){request=r;return {isError:true,content:[{type:'text',text:'Error: RENDER_TIMEOUT: fixture'}],error:{info:{code:'RENDER_TIMEOUT'}}};}
+  if(input.name==='video_settings'&&r?.action==='retryPreparation'){retried++;receipt={schema_version:'baishang-video-settings-render.v1',operation_id:request.operationId,version:1,work_id:'work-1',
+   task_id:request.task.taskId,output_root:'/out/work-1',artifacts:[{kind:'video',role:'final',path:'v1.mp4'},{kind:'publish-manifest',note:'publish-manifest',path:'v1-manifest.json'}],checks:[]};return ok(receipt);}
+  if(input.name==='video_settings'&&r?.action==='readPreparation')return ok({ok:true,action:'readPreparation',preparation:{task:request.task,operationId:request.operationId,attemptId:'attempt-1',
+   status:receipt?'COMPLETED':'FAILED',processSettled:true,canRetry:!receipt,recovery:{action:'retryInference'},...(receipt?{render:{workId:'work-1',version:1}}:{}),
+   attempts:[{attemptId:'attempt-1',status:receipt?'COMPLETED':'FAILED',processSettled:true,operationId:request.operationId}]}});
+  return execute(input);
+ };
+ const r=await f.h.call('produce_video',{source:'/materials/a.mp4',title:'fixture',subtitles:false,covers:[],platforms:['douyin']});
+ assert.equal(retried,1,JSON.stringify(r));assert.notEqual(r.status,'DONE');
+ const p=Object.values(f.h.readRecord().pipelines).find(p=>p.kind==='produce');
+ assert.deepEqual(r.produced?.adoptedOutput,p.data.adoptedOutput,JSON.stringify(r));
+ assert.equal(r.produced.adoptedOutput.operationId,receipt.operation_id);assert.equal(r.produced.adoptedOutput.version,1);
+ assert.deepEqual(r.produced.adoptedOutput.settledFailures,[request.operationId]);
+});
 test('R68 E publish flow saves its exact original run link before any publication call',async t=>{
  const {h}=setupHost(t,'把素材甲剪好发到抖音。'),execute=h.ctx.tools.execute;let checked=false;
  h.ctx.tools.execute=async input=>{

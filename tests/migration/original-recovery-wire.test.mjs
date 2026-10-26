@@ -466,3 +466,70 @@ test('F21 missing validated readback selection chain returns the original unconf
   assert.equal((await f.invoke(rows)).error.code,'ORIGINAL_RECOVERY_CONSUMED');assert.equal(f.rendererCalls(),1);
  });
 });
+
+// N5: the postprocess display code is bounded to the strict card wire and never rewrites the stored failure.
+// Block-scoped; the real detail producer and card contract are read in memory as in tests/B/postprocess-retry,
+// and both native faces are this file's descriptors.
+{
+const serviceURL=new URL('../../app/input/packages/dsh-delivery-results/lib/work-service.js',import.meta.url);
+const serviceSource=(await readFile(serviceURL,'utf8')).replace(/from (['"])(\.[^'"]+)\1/g,(_all,_quote,id)=>'from '+JSON.stringify(new URL(id,serviceURL).href));
+const {detail:projectDetail}=await import('data:text/javascript;base64,'+Buffer.from(serviceSource+'\nexport {detail};').toString('base64'));
+const cardSource=await readFile(new URL('../../app/input/packages/dsh-delivery-results/lib/client.js',import.meta.url),'utf8');
+let cardFactory;
+new Function('window',cardSource)({__ModuleLoader__:{load(v){cardFactory=v.factory;}}});
+const displayReact={createElement(type,props,...children){return {type,props:props??{},children:children.flat(Infinity)};}};
+const contracts=cardFactory(id=>id==='react'?displayReact:id==='@deepseek-ai/dsh-client-store'?{defineStore:x=>x}:{}).workCardContracts;
+const displayText=n=>typeof n==='string'?n:n?.children?.map(displayText).join('')??'';
+const cardProjection=new Function('work','postprocessView',cardSource.match(/const postprocess = [^\n]+/)[0]+'\nreturn postprocess;');
+function projectedPostprocess(state){
+ const v={version:1,kind:'generate',status:'COMPLETED',operationId:'generate-original',artifacts:[],snapshot:null,
+  startedAt:'2026-10-25T00:00:00.000Z',completedAt:'2026-10-25T00:00:01.000Z',
+  record:{status:'PRODUCTION_FAILED',files:[{kind:'video',path:'source.mp4',sha256:'b'.repeat(64)}],production:{tool:'host_generation_delivery',error_code:'FONT_UNAVAILABLE',video_sha256:'b'.repeat(64)}},
+  durableGeneration:{durableJobId:'job-original'},...(state?{postprocessRecovery:{state,code:state==='FAILED'?'RENDER_FAILED':null,resultVersion:null}}:{})};
+ const work={workId:'work-original',displayId:'original',title:'original',task:{sessionId:'session-original',taskId:'task-original'},versions:[v],
+  createdAt:'2026-10-25T00:00:00.000Z',localDate:'2026-10-25',timezoneOffsetMinutes:0};
+ const before=structuredClone(work),detail=projectDetail(work,1,true);
+ assert.deepEqual(work,before,'display projection never changes source or failure');
+ return {work,v,detail};
+}
+test('N5 postprocess display code is bounded to the strict card wire and never rewrites the stored failure',()=>{
+ const cases=[['429_X',null],['_X',null],['1',null],['RENDER_FAILED','RENDER_FAILED'],['GENERATION_POSTPROCESS_FAILED','GENERATION_POSTPROCESS_FAILED'],['A:1-B_2','A:1-B_2']];
+ for(const [stored,shown] of cases)for(const origin of ['claim','record']){
+  const {work,v}=projectedPostprocess(origin==='claim'?'FAILED':null);
+  if(origin==='claim')v.postprocessRecovery.code=stored;else v.record.production.error_code=stored;
+  const before=structuredClone(work),detail=projectDetail(work,1,true);
+  assert.deepEqual(work,before,'the original failure record is not rewritten');
+  assert.equal(origin==='claim'?v.postprocessRecovery.code:v.record.production.error_code,stored);
+  assert.equal(detail.postprocess.state,'FAILED');assert.equal(detail.postprocess.code,shown,origin+' '+stored);
+  const response={ok:true,ownerKey:'a'.repeat(64),ownerEpoch:'epoch',action:'detail',work:detail};
+  for(const rows of descriptors){
+   const codec=rows.find(r=>r.method==='works').result.create();
+   assert.deepEqual(codec.parse(response),response,origin+' '+stored);
+   for(const bad of ['429_X','_X','secret text',{}]){
+    const forged=structuredClone(response);forged.work.postprocess.code=bad;
+    assert.equal(codec.safeParse(forged).success,false,'wire stays strict: '+JSON.stringify(bad));
+   }
+  }
+  const view=cardProjection(detail,contracts.postprocessView);assert.ok(view);
+  assert.ok(displayText(contracts.PostprocessLine({value:view,workId:detail.workId,readWorks(){throw Error('read only');}})).length>0);
+ }
+});
+// B-N5 (T6): a non-string stored reason (array, object, number, boolean) projects to null; raw records stay as stored.
+test('B-N5 non-string postprocess reasons project to null and the strict wire is not widened',()=>{
+ for(const stored of [['RENDER_FAILED'],[['RENDER_FAILED']],{code:'RENDER_FAILED'},429,true])for(const origin of ['claim','record']){
+  const {work,v}=projectedPostprocess(origin==='claim'?'FAILED':null);
+  if(origin==='claim')v.postprocessRecovery.code=stored;else v.record.production.error_code=stored;
+  const before=structuredClone(work),detail=projectDetail(work,1,true);
+  assert.deepEqual(work,before,'the stored failure is not rewritten');
+  assert.deepEqual(origin==='claim'?v.postprocessRecovery.code:v.record.production.error_code,stored);
+  assert.equal(detail.postprocess.code,null,origin+' '+JSON.stringify(stored));
+  const response={ok:true,ownerKey:'a'.repeat(64),ownerEpoch:'epoch',action:'detail',work:detail};
+  for(const rows of descriptors){
+   const codec=rows.find(r=>r.method==='works').result.create();
+   assert.deepEqual(codec.parse(response),response);
+   const forged=structuredClone(response);forged.work.postprocess.code=['RENDER_FAILED'];
+   assert.equal(codec.safeParse(forged).success,false,'an array code stays rejected on the wire');
+  }
+ }
+});
+}

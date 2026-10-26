@@ -443,8 +443,13 @@ test('R68 committed continuation sources retain independent reviewed pins and co
   // Independent fixed selections: G4 sourceRows[2] and final source/generated
   // review selected178[80,82] (INTAKE e94035630b17d71ed6ccc03f04a9b19937163a5e8f48a1a53db1a6d9ef90e87d).
   const finalSources = {
-    'core/packages/settings/video-settings/src/engine.ts': { bytes: 321467, sha256: 'e30409d7d984f32ef2ccc97884fb4d41ee455a8a2c4cf1a098ad02987011d7b1' },
+    'core/packages/settings/video-settings/src/engine.ts': { bytes: 323383, sha256: 'e9ac5f40f094bb3ce78d010fa908cfbf53dc1a5e7e904a0f721e457e337f7d72' },
     'core/packages/settings/video-settings/src/tool-schema.js': { bytes: 40497, sha256: '41a4257271f48eff0de96b106a7400c051cbdeb2bb4b573949cf12dcc463330e' },
+    'core/packages/settings/video-settings/src/types.ts': { bytes: 70924, sha256: '86ecf024237082cfe9939bd2027ecf47d748dd87a994dc880c28406f299eb513' },
+  };
+  // R384 / F20-F21 reviewed revisions, retained in each file's revision chain under the B1 revision.
+  const reviewedR68 = {
+    'core/packages/settings/video-settings/src/engine.ts': { bytes: 321467, sha256: 'e30409d7d984f32ef2ccc97884fb4d41ee455a8a2c4cf1a098ad02987011d7b1' },
     'core/packages/settings/video-settings/src/types.ts': { bytes: 70865, sha256: 'e1164f01114ed4b84755fb7eaa395f33747928ca74b6dc871279633d6035d5f9' },
   };
   const sources = JSON.parse(fs.readFileSync(ledger, 'utf8'));
@@ -461,16 +466,17 @@ test('R68 committed continuation sources retain independent reviewed pins and co
     if (expected.path === 'core/packages/settings/video-settings/src/engine.ts') {
       historical = historicalRevision(current, expected, expected.path);
       historicalEvidence = historical.evidence; previous = historical.previousRevision;
-      assert.deepEqual(current.evidence, {
+      assert.deepEqual(historicalRevision(current, reviewedR68[expected.path], expected.path).evidence, {
         rootIntake: { kind: 'external-evidence', artifact: 'root-intake/g4-geometry-preview-legacy-repair-intake-r1/INTAKE.json', bytes: 684107, sha256: 'f4400075b1dd10741a6ab65fc04401e63255847646e5f23d5697e9fbe89d3fa8' },
         rootReview: { kind: 'external-evidence', artifact: 'root-intake/g4-geometry-preview-legacy-review-intake-r1/INTAKE.json', bytes: 594759, sha256: '31cdcbd87caf00a5191d3fd587cf5f61353a20456df9e4173bbd4de4ce162384' },
       });
     } else if (expected.path === 'core/packages/settings/video-settings/src/types.ts') {
       // F20/F21 retained the prior body pin/evidence and the full earlier history.
-      historical = current.evidence.sourcePatchBinding.before;
-      historicalEvidence = current.evidence.previousCurrentEvidence;
-      assert.equal(current.evidence.request, 'R68-B86-F20-F21-RECOVERY-CONTRACT-DISPLAY-AND-PRIVATE-METADATA-20261025-R1');
-      assert.deepEqual(current.evidence.sourcePatchBinding.after, { artifact: 'TYPES-SOURCE-AFTER.ts', ...finalSources[expected.path] });
+      const reviewed = historicalRevision(current, reviewedR68[expected.path], expected.path); previous = reviewed.previousRevision;
+      historical = reviewed.evidence.sourcePatchBinding.before;
+      historicalEvidence = reviewed.evidence.previousCurrentEvidence;
+      assert.equal(reviewed.evidence.request, 'R68-B86-F20-F21-RECOVERY-CONTRACT-DISPLAY-AND-PRIVATE-METADATA-20261025-R1');
+      assert.deepEqual(reviewed.evidence.sourcePatchBinding.after, { artifact: 'TYPES-SOURCE-AFTER.ts', ...reviewedR68[expected.path] });
     }
     assert.equal(historical.bytes, expected.bytes);
     assert.equal(historical.sha256, expected.sha256);

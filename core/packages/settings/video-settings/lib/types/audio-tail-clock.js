@@ -557,14 +557,6 @@ export function verifyAudioTailGraph(dataValue, requestValue, graphText, command
             need(canonical(completionCommand) === canonical([ffmpeg, '-hide_banner', '-nostdin', '-v', 'error', '-n', '-i', row(request.source).path,
                 '-map', '0:a:0', '-vn', '-c:a', spec.codec, row(completion.inputWav).path]));
         }
-        const preview = stage('after-browser-preview', true);
-        one(preview, '-i', encoding.outputPath);
-        one(preview, '-c:v', 'copy');
-        one(preview, '-c:a', 'aac');
-        one(preview, '-ar', '48000');
-        one(preview, '-b:a', '192k');
-        const artifact = row(list(data.artifacts).find(x => row(x).role === 'after-editing-video'));
-        need(artifact.parentSha256 === row(row(data.singleFinal).video).sha256 && preview.at(-1) === `${request.outputRoot}/${artifact.path}`);
         const musicCommand = stage('selected-music-native', music.mode === 'selected');
         if (musicCommand) {
             one(musicCommand, '-i', row(audio.music).path);
@@ -580,6 +572,36 @@ export function verifyAudioTailGraph(dataValue, requestValue, graphText, command
             need(analysis.at(-1) === row(stretch.analysisWav).path);
         }
     }
+    // The formal codec is bound to the requested encoding, or the verified
+    // source-copy packet/pixel proof. Only its browser derivative is transcoded.
+    const previewCodec = copy ? row(copy.originalVideo).codec_name : videoCodec, hevc = previewCodec === 'hevc';
+    if (outputEncoding)
+        need(row(row(data.qc).technical).videoCodec === previewCodec);
+    const preview = stage('after-browser-preview', true), previews = list(data.artifacts).map(row);
+    const afters = previews.filter(item => item.role === 'after-editing-video'), befores = previews.filter(item => item.role === 'before-editing-video');
+    need(afters.length === 1 && befores.length === 1);
+    const after = afters[0], before = befores[0], finalVideo = row(row(data.singleFinal).video);
+    need(after.parentSha256 === finalVideo.sha256 && before.parentSha256 === row(request.source).sha256);
+    for (const item of [before, after])
+        need(typeof item.path === 'string' && !item.path.startsWith('/') && !item.path.split('/').some(part => !part || part === '.' || part === '..'));
+    const color = row(row(data.color).output), colorFlags = [];
+    if (hevc) {
+        for (const [key, flag] of [['color_primaries', '-color_primaries'], ['color_transfer', '-color_trc'], ['color_space', '-colorspace'], ['color_range', '-color_range']]) {
+            const value = color[key];
+            if (!['unknown', 'unspecified', null].includes(value)) {
+                need(typeof value === 'string');
+                colorFlags.push(flag, value);
+            }
+        }
+        if (color.color_range === 'tv' && ['color_primaries', 'color_transfer', 'color_space'].every(key => ['unknown', 'unspecified', null].includes(color[key])))
+            colorFlags.push('-bsf:v', 'h264_metadata=colour_primaries=2:transfer_characteristics=2:matrix_coefficients=2:video_full_range_flag=0');
+    }
+    need(canonical(preview) === canonical([ffmpeg, '-hide_banner', '-nostdin', '-v', 'error', '-n', '-i', encoding.outputPath,
+        '-map', '0:v:0', '-map', '0:a:0', ...(hevc ? ['-c:v', 'libopenh264', '-profile:v', 'high', '-pix_fmt', 'yuv420p', '-b:v', '8M', ...colorFlags] : ['-c:v', 'copy']),
+        ...(spec.pcm ? ['-c:a', 'aac', '-ar', '48000', '-b:a', '192k'] : ['-c:a', 'copy']), '-movflags', '+faststart', `${request.outputRoot}/${after.path}`]));
+    for (const [name, item] of [['before', before], ['after', after]])
+        need(canonical(stage(name + '-preview-full-decode', true)) === canonical([ffmpeg, '-hide_banner', '-nostdin', '-v', 'error', '-xerror', '-err_detect', 'explode',
+            '-i', `${request.outputRoot}/${item.path}`, '-map', '0:v:0', '-map', '0:a:0', '-f', 'null', '-']));
     const inputs = finalInputs.slice(0, inputCount).flatMap(path => ['-i', path]);
     const base = [ffmpeg, '-hide_banner', '-nostdin', '-v', 'info', ...inputs];
     const inline = (argv) => {

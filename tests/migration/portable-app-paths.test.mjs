@@ -214,8 +214,8 @@ test('both cover metadata chains bind the changed renderer and installed style',
   });
   assert.equal(fontRows[0].bytes, readFileSync(resolve(root, fontPath)).length);
   assert.equal(fontRows[0].sha256, sha(resolve(root, fontPath)));
-  // Restore both reviewed ingest/writer successor rows when checking the
-  // immutable 130/128-row history; neither row is excluded from that history.
+  // Restore the four reviewed ingest/writer/media rows when checking the
+  // immutable 130/128-row history; each row remains in that history.
   const ingest = current.find(row => row.role === 'ingest-python');
   assert.equal(ingest.runtimeRelativePath, 'app/input/packages/dsh-local-media-drawing/render_ingest.py');
   assert.equal(ingest.bytes, readFileSync(resolve(root, ingest.runtimeRelativePath)).length);
@@ -225,14 +225,19 @@ test('both cover metadata chains bind the changed renderer and installed style',
   const writerPath = 'app/input/packages/dsh-local-media-drawing/writer_control.py';
   const writerRows = current.filter(row => row.role === 'writer-control-python');
   assert.deepEqual(writerRows, [{ role: 'writer-control-python', runtimeRelativePath: writerPath,
-    bytes: 49746, sha256: '7c2d4580745326452bd190e01bad9bc5f837c330db3c3b98745f4754be8af8f2' }]);
+    bytes: 51675, sha256: '56c4366a28d077a1de55fb72ca09d69bd20b1efc79b3750b7271aba5c37c3250' }]);
   assert.equal(writerRows[0].bytes, readFileSync(resolve(root, writerPath)).length);
   assert.equal(writerRows[0].sha256, sha(resolve(root, writerPath)));
   const previousWriter = { ...writerRows[0], bytes: 42478,
     sha256: 'e5768a9eb28a3066f9ad95604bf5c73fe83fec5bd710646f156d20a8cace6291' };
+  const previousMedia = {
+    ffmpeg: { bytes: 9457376, sha256: '5640ae6fc6f18dc95a871962e6c6c393daefa1fd83dbb42ab14a3248e4e3cafd' },
+    ffprobe: { bytes: 9249216, sha256: 'b6b159c07ffa6357d2d99c3f62c864c36a6395a5fe221657f9eba9b4af321311' },
+  };
   const previous = current.map(row => row.role === 'ingest-python' ? previousIngest :
-    row.role === 'writer-control-python' ? previousWriter : row);
-  // Restore only the two approved role identities to prove the original 130-row history.
+    row.role === 'writer-control-python' ? previousWriter :
+      Object.hasOwn(previousMedia, row.role) ? { ...row, ...previousMedia[row.role] } : row);
+  // Then restore the two font/subtitle identities to prove the original 130-row history.
   const unchangedRoles = previous.filter(row => !changed.has(row.role)).map(row =>
     row.role === 'font-resources-python' ? {
       ...row, bytes: 11675,

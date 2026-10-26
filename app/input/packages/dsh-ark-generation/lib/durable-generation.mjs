@@ -328,9 +328,9 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
   }
   function change(r, values) {
     // C-9: every phase/send-fact change is checked against the one table and journaled in this same transaction,
-    // before the action it enables. Leaving QUEUED drops the queue diagnosis.
+    // before the action it enables. Legacy uncertainty keeps its archived raw diagnosis.
     if (values.sd_phase !== undefined && values.sd_phase !== r.sd_phase) assertTransition(r.sd_id === null ? null : r.sd_phase, values.sd_phase);
-    if (r.sd_queue != null && values.sd_phase !== undefined && values.sd_phase !== 'QUEUED' && values.sd_queue === undefined) values = { ...values, sd_queue: null };
+    if (r.sd_queue != null && values.sd_phase !== undefined && values.sd_phase !== 'QUEUED' && values.sd_queue === undefined && !legacyHistory(r)) values = { ...values, sd_queue: null };
     if (isTransition(r, values)) values = { ...values, sd_journal: journalAppend(r.sd_journal, journalEntry(r, values, { revision: r.sd_revision + 1, at: new Date(timestamp()).toISOString() })) };
     const keys = Object.keys(values);
     const result = db.prepare('UPDATE ark_submissions SET ' + keys.map(k => k + '=?').join(',') +
@@ -364,6 +364,72 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
   }
   function scopedWrite(scope, operation) { authority(scope); return transaction(() => { const r = operation(); authority(scope); return r; }); }
   function releaseValues() { return { poll_lease_token: null, poll_lease_expires_at: null, sd_service: null }; }
+  // R64's 429 response was not proof that Create never ran. Scope and preserve
+  // that row before any new dispatch; opening the ledger alone changes no jobs.
+  function legacyCreate(r) {
+    if (!['QUEUED','NEEDS_CONFIRMATION'].includes(r.sd_phase) || r.sd_send_fact !== 'NOT_SENT' ||
+        r.task_id !== null || r.sd_provider_outcome !== 'UNKNOWN') return null;
+    let error, queue;
+    try { error = r.sd_error === null ? null : JSON.parse(r.sd_error); } catch { error = undefined; }
+    try { queue = r.sd_queue === null ? null : JSON.parse(r.sd_queue); } catch { queue = undefined; }
+    const marked = r.http_status === 429 || r.outcome_code === 'CREATE_RATE_LIMITED' ||
+      error?.code === 'CREATE_RATE_LIMITED' || queue?.reason === 'RETRY_BACKOFF:429' ||
+      queue?.predicate === 'QUEUE_BLOCKED:RETRY_BACKOFF:429';
+    if (!marked) return null;
+    return r.state === 'QUEUED' && r.http_status === 429 && r.outcome_code === 'CREATE_RATE_LIMITED' &&
+      error?.code === 'CREATE_RATE_LIMITED' && error.field === 'submission' && error.retryable === true &&
+      r.sd_remote_done === 0 && (queue === null || queue?.schemaVersion === 1 && queue.blocked === true &&
+        queue.reason === 'RETRY_BACKOFF:429' && queue.predicate === 'QUEUE_BLOCKED:RETRY_BACKOFF:429')
+      ? 'EXACT' : 'AMBIGUOUS';
+  }
+  function legacyHistory(r) {
+    try { const h = JSON.parse(r.sd_legacy_source); return h?.kind === 'LEGACY_CREATE_UNCERTAINTY' ? h : null; }
+    catch { return null; }
+  }
+  function originalLegacyDeadline(r) {
+    const valid = value => Number.isSafeInteger(value) && value >= 0 &&
+      value <= timestamp() && value <= 8_640_000_000_000_000 - COLLECTION_DEADLINE_MS;
+    let start = r.sd_first_intent;
+    if (start === null) {
+      // A bare creation date is not send provenance. Require the same original
+      // transition in the retained journal; malformed supplied intent never falls back.
+      start = Date.parse(r.created_at);
+      let journal; try { journal = JSON.parse(r.sd_journal); } catch { return null; }
+      if (!Array.isArray(journal) || !journal.some(e => e.from === 'SUBMITTING' && e.to === 'QUEUED' &&
+          e.sendFact === 'NOT_SENT' && e.code === 'CREATE_RATE_LIMITED' && e.at === r.created_at)) return null;
+    }
+    if (!valid(start)) return null;
+    const deadline = start + COLLECTION_DEADLINE_MS;
+    if (r.sd_deadline === null) return deadline;
+    if (!Number.isSafeInteger(r.sd_deadline) || r.sd_deadline < 0 || r.sd_deadline > 8_640_000_000_000_000) return null;
+    return Math.min(deadline, r.sd_deadline);
+  }
+  function quarantineLegacy(scope, r) {
+    const kind = legacyCreate(r);
+    if (!kind || r.poll_lease_token && r.poll_lease_expires_at > timestamp()) return r;
+    // This immutable slot is already consumed by some old-source adaptations.
+    // Do not overwrite it or silently permit their conflicting Create evidence.
+    if (r.sd_legacy_source !== null) fail('LEGACY_CREATE_RECONCILIATION_REQUIRED');
+    const { queue_order, ...submission } = r;
+    const deadline = kind === 'EXACT' ? originalLegacyDeadline(r) : null;
+    change(r, { sd_legacy_source: JSON.stringify({schemaVersion:1,kind:'LEGACY_CREATE_UNCERTAINTY',
+      approvalId:r.approval_id,jobDigest:r.job_digest,disposition:kind,submission}) });
+    r = row(scope, r.sd_id);
+    if (r.sd_phase === 'NEEDS_CONFIRMATION') {
+      change(r, {sd_phase:'QUEUED',state:'QUEUED',sd_queue:r.sd_queue}); r = row(scope,r.sd_id);
+    }
+    change(r, {sd_phase:'SUBMITTING',state:'SUBMITTING',sd_queue:r.sd_queue,...releaseValues()}); r = row(scope,r.sd_id);
+    change(r, {sd_phase:'SUBMISSION_UNCERTAIN',state:'SUBMISSION_UNCERTAIN',sd_send_fact:'UNKNOWN',
+      sd_deadline:deadline ?? 0,sd_next_at:timestamp(),sd_queue:r.sd_queue,sd_epoch:r.sd_epoch+1,...releaseValues()});
+    r = row(scope,r.sd_id);
+    if (deadline === null || deadline <= timestamp()) {
+      change(r, {sd_phase:deadline === null ? 'COLLECTION_STOPPED' : 'COLLECTION_DEADLINE_REACHED',
+        sd_resume_phase:'SUBMISSION_UNCERTAIN',sd_queue:r.sd_queue,...releaseValues()});
+      r = row(scope,r.sd_id);
+    }
+    return r;
+  }
+
   function mediaProgress(r,value) {
     const keys=['version','taskId','resourceId','temp','offset','sha256','validator','total','urlDigest','retriesUsed','backoffMs','refreshUsed','complete','deadlineAt','identity','mime','mediaMime','destinationFileName','partPath','committed','qcPassed'];
     if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!keys.includes(k))||
@@ -465,7 +531,10 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
         return view(row(scope,input.durableJobId));
       });
     },
-    get(scope, jobId) { return view(row(scope, jobId)); },
+    get(scope, jobId) {
+      const r=row(scope,jobId);
+      return legacyCreate(r)?scopedWrite(scope,()=>view(quarantineLegacy(scope,row(scope,jobId)))):view(r);
+    },
     list(scope) {
       authority(scope);
       return db.prepare('SELECT * FROM ark_submissions WHERE sd_owner=? AND sd_provider=? AND sd_scope=? AND sd_account=? ORDER BY rowid').all(...scopeArgs(scope),scope.accountKey).map(view);
@@ -509,17 +578,24 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
         if(!p)fail('DURABLE_JOB_NOT_FOUND');
         return store.preparationStatus(scope,p.preparation_id);
       }
-      const r = row(scope, jobId);
+      let r = row(scope, jobId);
+      const legacy = legacyCreate(r), deadline = legacy === 'EXACT' ? originalLegacyDeadline(r) : null;
+      // Reads can precede migration, or run inside cancel's transaction. Project
+      // the same uncertainty without changing raw evidence, leases or revisions.
+      if (legacy) r = {...r, sd_send_fact:'UNKNOWN', sd_error:null, sd_deadline:deadline ?? 0,
+        sd_phase:deadline === null ? 'COLLECTION_STOPPED' : deadline <= timestamp() ? 'COLLECTION_DEADLINE_REACHED' : 'SUBMISSION_UNCERTAIN'};
       const queuePosition = r.sd_phase === 'QUEUED' ? db.prepare("SELECT count(*) AS n FROM ark_submissions WHERE sd_owner=? AND sd_provider=? AND sd_scope=? AND sd_account=? AND sd_phase='QUEUED' AND rowid<=?").get(...scopeArgs(scope),scope.accountKey,r.queue_order).n : null;
-      const error=r.sd_error===null?null:JSON.parse(r.sd_error);
+      const history=legacyHistory(r);
+      let error;try{error=r.sd_error===null?null:JSON.parse(r.sd_error);}catch(e){if(!history)throw e;error=null;}
       const providerError=classifyCreateOutcome({httpStatus:r.http_status,providerCode:error?.code,taskId:r.task_id}).kind==='REJECTED'
         && ['submission','model','content','resolution','ratio','duration','generate_audio','return_last_frame','watermark','output_format','omni_reference_task_type'].includes(error?.field)
         && error.retryable===false ? {code:error.code,field:error.field,retryable:false,httpStatus:r.http_status}:null;
       const lifecycle=lifecycleView(r,{now:timestamp(),position:queuePosition});
+      if (legacy) lifecycle.deadlineAt = deadline === null ? null : new Date(deadline).toISOString();
       return Object.freeze({ schemaVersion:1, durableJobId:r.sd_id, revision:r.sd_revision, phase:r.sd_phase,
-        code:r.sd_provider_outcome==='REJECTED'?r.outcome_code:error ? error.code : lifecycle.queue?.blocked ? 'QUEUE_BLOCKED' : r.outcome_code, updatedAt:r.updated_at,
+        code:legacy ? r.sd_phase : history ? (['SUBMISSION_UNCERTAIN','COLLECTION_STOPPED','COLLECTION_DEADLINE_REACHED'].includes(r.sd_phase)?r.sd_phase:r.outcome_code) : r.sd_provider_outcome==='REJECTED'?r.outcome_code:error ? error.code : lifecycle.queue?.blocked ? 'QUEUE_BLOCKED' : r.outcome_code, updatedAt:r.updated_at,
         ...(r.sd_provider_outcome==='REJECTED'?{providerError}:{}),
-        elapsedMs:Math.max(0,timestamp()-(r.sd_first_intent ?? Date.parse(r.created_at))), queuePosition,
+        elapsedMs:Math.max(0,timestamp()-(Number.isSafeInteger(r.sd_first_intent)&&r.sd_first_intent>=0?r.sd_first_intent:Number.isSafeInteger(Date.parse(r.created_at))?Date.parse(r.created_at):timestamp())), queuePosition,
         taskIdKnown:r.task_id!==null, canCancel:['QUEUED','NEEDS_CONFIRMATION','SUBMITTING',...ACTIVE].includes(r.sd_phase),
         providerOutcome:r.sd_provider_outcome,
         ...(r.sd_recovery===null?{}:{recovery:{...JSON.parse(r.sd_recovery),providerTaskId:r.task_id,localTaskId:r.job_id,
@@ -530,7 +606,7 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
     claim(scope, jobId, serviceId, { dispatch = false, configured = 2, verifiedLimit = null, checkPolicy = () => {} } = {}) {
       id(serviceId, 'serviceId');
       return scopedWrite(scope, () => {
-        let r = row(scope, jobId);
+        let r = quarantineLegacy(scope, row(scope, jobId));
         if(['DELIVERED','FAILED','QC_FAILED','CANCELLED','COLLECTION_STOPPED','COLLECTION_DEADLINE_REACHED'].includes(r.sd_phase))return null;
         if (r.poll_lease_token && r.poll_lease_expires_at > timestamp()) return null;
         if (r.sd_deadline !== null && timestamp() >= r.sd_deadline && r.sd_send_fact !== 'NOT_SENT' && r.sd_provider_outcome === 'UNKNOWN' && !['DELIVERED','FAILED','QC_FAILED','CANCELLED'].includes(r.sd_phase)) {
@@ -545,7 +621,7 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
         }
         if (dispatch) {
           synchronousCheck(checkPolicy);
-          if (r.sd_phase!=='QUEUED' || r.sd_send_fact!=='NOT_SENT'||r.sd_next_at>timestamp()) return null;
+          if (r.sd_phase!=='QUEUED' || r.sd_send_fact!=='NOT_SENT'||r.task_id!==null||r.sd_provider_outcome!=='UNKNOWN'||r.sd_next_at>timestamp()) return null;
           // C-9 SD-11: FIFO per member among the jobs the dispatcher can actually send. A job waiting for its retry time,
           // or an old approval row this dispatcher never sends, keeps its place but never blocks the jobs behind it.
           const oldest=db.prepare(`SELECT sd_id FROM ark_submissions WHERE sd_owner=:owner AND sd_provider=:provider AND sd_scope=:scope AND sd_account=:account AND ${DISPATCHABLE_SQL} ORDER BY rowid LIMIT 1`)
@@ -566,14 +642,15 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
     assertCurrent(scope, token) { return view(current(scope, token)); },
     /** C-9: why a QUEUED job has not been sent (read only; the same predicates as claim). */
     queueDiagnosis(scope, jobId, { capacity }) {
-      row(scope, jobId);integer(capacity,'capacity',1);
+      const r=row(scope, jobId);integer(capacity,'capacity',1);
+      if(legacyCreate(r))return null;
       return queueDiagnosis(db,scope,jobId,{capacity,now:timestamp()});
     },
     /** C-9 watchdog: store the queue verdict on the QUEUED row when its meaning changed (one revision per change). */
     noteQueue(scope, jobId, verdict) {
       return scopedWrite(scope,()=>{
-        const r=row(scope,jobId);
-        if(r.sd_phase!=='QUEUED'||r.sd_send_fact!=='NOT_SENT')return null;
+        const r=quarantineLegacy(scope,row(scope,jobId));
+        if(legacyCreate(r)||r.sd_phase!=='QUEUED'||r.sd_send_fact!=='NOT_SENT')return null;
         let old=null;try{old=r.sd_queue?JSON.parse(r.sd_queue):null;}catch{old=null;}
         if(sameVerdict(old,verdict))return null;
         const at=new Date(timestamp()).toISOString();
@@ -584,7 +661,7 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
     },
     requireFreshConfirmation(scope, jobId) {
       return scopedWrite(scope,()=>{
-        const r=row(scope,jobId);
+        const r=quarantineLegacy(scope,row(scope,jobId));
         if(r.sd_phase==='QUEUED'&&r.sd_send_fact==='NOT_SENT'&&(!r.poll_lease_token||r.poll_lease_expires_at<=timestamp()))
           change(r,{sd_phase:'NEEDS_CONFIRMATION',outcome_code:'PAID_CONFIRMATION_REPREPARE_REQUIRED',...releaseValues()});
       });
@@ -667,16 +744,17 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
     },
     deferQueued(scope,jobId,error) {
       return scopedWrite(scope,()=>{
-        const r=row(scope,jobId);
-        if(r.sd_phase!=='QUEUED'||r.sd_send_fact!=='NOT_SENT')return;
+        const r=quarantineLegacy(scope,row(scope,jobId));
+        if(legacyCreate(r)||r.sd_phase!=='QUEUED'||r.sd_send_fact!=='NOT_SENT')return;
         change(r,{sd_next_at:timestamp()+collectionDelay(r.sd_attempt),sd_attempt:r.sd_attempt+1,sd_error:safeError(error)});
       });
     },
     confirmUnsent(scope, jobId, assertFreshAdmission) {
       if(typeof assertFreshAdmission!=='function')fail('DURABLE_AUTHORITY_REQUIRED');
+      store.get(scope,jobId); // Commit the scoped quarantine even when confirmation is refused.
       return scopedWrite(scope,()=>{
         const r=row(scope,jobId);synchronousCheck(assertFreshAdmission,view(r));
-        if(r.sd_phase!=='NEEDS_CONFIRMATION'||r.sd_send_fact!=='NOT_SENT')fail('CREATE_ALREADY_DISPATCHED');
+        if(legacyCreate(r)||r.sd_phase!=='NEEDS_CONFIRMATION'||r.sd_send_fact!=='NOT_SENT'||r.task_id!==null||r.sd_provider_outcome!=='UNKNOWN')fail('CREATE_ALREADY_DISPATCHED');
         change(r,{state:'QUEUED',sd_phase:'QUEUED'});return view(row(scope,jobId));
       });
     },
@@ -816,7 +894,8 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
           if(!['CANCELLED','REFERENCE_DURATION_REJECTED'].includes(p.input.step))db.prepare("UPDATE ark_preparations SET step='CANCELLED',revision=revision+1,updated_at=? WHERE preparation_id=?").run(timestamp(),existing.preparation_id);
           return store.preparationStatus(scope,existing.preparation_id);
         }
-        const r=row(scope,jobId);
+        const r=quarantineLegacy(scope,row(scope,jobId));
+        if(legacyCreate(r))fail('DURABLE_WORKER_BUSY');
         if(['DELIVERED','FAILED','QC_FAILED','CANCELLED','COLLECTION_STOPPED','COLLECTION_DEADLINE_REACHED'].includes(r.sd_phase))return view(r);
         const notSent=r.sd_send_fact==='NOT_SENT';
         change(r,{state:notSent?'CANCELLED':r.state,sd_phase:notSent?'CANCELLED':'COLLECTION_STOPPED',
@@ -829,12 +908,13 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
       return scopedWrite(scope,()=>{
         const r=row(scope,jobId);
         if(r.sd_revision!==expectedRevision)fail('DURABLE_STATE_CONFLICT');
+        if(legacyHistory(r)&&(!Number.isSafeInteger(r.sd_deadline)||r.sd_deadline<=timestamp()))fail('COLLECTION_DEADLINE_REACHED');
         if(!['COLLECTION_STOPPED','COLLECTION_DEADLINE_REACHED'].includes(r.sd_phase)||r.sd_send_fact==='NOT_SENT')fail('TASK_NOT_POLLABLE');
         const phase=r.task_id===null?'SUBMISSION_UNCERTAIN':r.sd_resume_phase??(r.sd_delivery?'DELIVERY_PENDING':'GENERATING');
         if(!ACTIVE.includes(phase))fail('DURABLE_PHASE_INVALID');
         const recovery=r.sd_recovery===null?null:JSON.parse(r.sd_recovery);
         if(recovery){recovery.round++;recovery.roundStart=recovery.failures.length;recovery.reason=null;}
-        change(r,{sd_phase:phase,sd_deadline:null,sd_next_at:timestamp(),sd_epoch:r.sd_epoch+1,sd_error:null,
+        change(r,{sd_phase:phase,sd_deadline:legacyHistory(r)?r.sd_deadline:null,sd_next_at:timestamp(),sd_epoch:r.sd_epoch+1,sd_error:legacyHistory(r)?r.sd_error:null,
           sd_recovery:recovery===null?null:JSON.stringify(recovery),outcome_code:'LOCAL_COLLECTION_RESUMED',...releaseValues()});
         return store.status(scope,jobId);
       });
@@ -864,6 +944,7 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
         const enrolled=db.prepare('SELECT * FROM ark_submissions WHERE sd_id=?').get(jobId);
         if(enrolled){
           const r=row(scope,jobId);
+          if(legacyCreate(r))fail('CREATE_ALREADY_DISPATCHED');
           if(r.job_digest!==input.originalJobDigest||r.task_id!==null||r.sd_send_fact!=='NOT_SENT'||r.sd_request_intent!==null||
             !['QUEUED','NEEDS_CONFIRMATION'].includes(r.sd_phase)||r.poll_lease_token!==null)fail('CREATE_ALREADY_DISPATCHED');
         }else if(db.prepare('SELECT 1 FROM ark_submissions WHERE job_id=?').get(p.taskId))fail('CREATE_ALREADY_DISPATCHED');

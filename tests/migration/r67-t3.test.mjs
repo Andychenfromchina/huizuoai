@@ -15,7 +15,7 @@ registerHooks({resolve(specifier,context,next){
 const { taskProgressFacts, markTaskStopped } = await import('../../app/agent-host/lib/task-record.mjs');
 
 const {createArkSessionAuthority,readArkTaskSource}=await import('../../app/input/packages/dsh-ark-generation/lib/tools.js');
-const {taskExecutionFor,sha256:settingsHash}=await import('../../app/agent-host/lib/task-settings.mjs');
+const {taskExecutionFor,captureTaskExecution,sha256:settingsHash}=await import('../../app/agent-host/lib/task-settings.mjs');
 
 import {validateSchema,inputSchemas} from '../../app/input/packages/dsh-reference-media-analysis/lib/contracts.js';
 import {authorize as authorizeMediaScope} from '../../app/input/packages/dsh-reference-media-analysis/lib/scope.js';
@@ -36,7 +36,7 @@ function moduleCode(relative,exports,globals={}){
 }
 const views=moduleCode('app/agent-host/lib/tool-views.mjs',['MODEL_TOOL_VIEWS','modelToolView'],{PLATFORMS});
 const artifactModule=(globals={})=>moduleCode('app/agent-host/lib/artifacts.mjs',['registerArtifacts'],{validateSchema,inputSchemas,assertUserPath:()=>{},fileProtection:()=>({}),spawn:()=>{throw Error('NO_PROCESS_IN_COMPONENT_TEST')},...globals});
-function setup({child=false,headers={},globals={},catalog}={}){
+function setup({child=false,headers={},globals={},catalog,records}={}){
  const registered=new Map([...names,...hostOnly,'bash','write','edit','web_search'].map(name=>[name,{name,parameters:{type:'object',properties:{}}}])),listeners=new Map(),guards=[],calls=[];
  const header={id:'component-session',cwd:repo,...(child?{origin:'subagent',parentSession:'parent',delegationDepth:1}:{}),...headers};
  const session={id:header.id,header,deriveMessages:()=>[]},agent={session},controller=new AbortController();
@@ -50,7 +50,7 @@ function setup({child=false,headers={},globals={},catalog}={}){
  const host=moduleCode('app/agent-host/lib/index.mjs',['apply','EMPLOYEE_CATALOG','HOST_ONLY_TOOLS','pickEffort'],{
   normalizeToolResult:({result})=>({text:result.text}),localExecutionFailure:()=>null,ERROR_SHAPE_VERSION:'component',
   createTelemetry:()=>null,sessionHandle:x=>x,shapeResultText:({text})=>({text}),RESULT_LIMIT:2000,
-  createTaskRecords:()=>({get:()=>({}),save(){}}),applyResult(){},renderSummary:()=>'',createLoopGuard,
+  createTaskRecords:()=>records??({get:()=>({}),save(){}}),applyResult(){},renderSummary:()=>'',createLoopGuard,
   createArkSessionAuthority,readArkTaskSource,taskExecutionFor,settingsHash,taskProgressFacts,markTaskStopped,
   registerPipelines(){},PIPELINE_TOOLS:['produce_video','seedance_generate','publish','task_status'],
   ...views,authorizeMediaScope,registerArtifacts:artifacts.registerArtifacts,
@@ -75,6 +75,52 @@ test('child assembly preserves its already restricted role view and refuses nest
  }
  const h=setup(),assemble=h.listeners.get('system-prompt/assemble')[0];
  assert.deepEqual((await assemble({}, {},async()=>({tools:[...h.registered.values()]}))).tools,[]);
+});
+// J: session-controller fork (parentSession, no delegation origin), a live top-level root continued by a direct human.
+function userFork(headers={},{root=true,registered=true,agentId,own=[{kind:'user'}],inherited=true}={}){
+ let reads=0;const h=setup({headers:{parentSession:'parent-session',isSeeded:true,agentPreset:'new-media',...headers},records:{get:()=>{reads++;return {};},save(){}}});
+ const agent=h.exec.agent,session=agent.session;agent.id=agentId??session.header.id;
+ const human=(seq,source,text)=>({seq,type:'user/message',data:{id:'m'+seq,role:'user',source,content:[{type:'text',text}]}});
+ const events=[...(inherited?[human(0,{kind:'user'},'生成大陈的5秒视频')]:[]),{seq:1,type:'turn/start',data:{turn:1}},...own.map((source,i)=>human(2+i,source,'继续'))];
+ session.snapshotEvents=()=>events;session.isOwnSeq=seq=>seq>=1;
+ h.ctx.agents={get:id=>registered&&id===agent.id?agent:undefined,roots:()=>root?[agent]:[]};
+ return {h,agent,reads:()=>reads};
+}
+const assembledNames=async(h,agent)=>(await h.listeners.get('system-prompt/assemble')[0]({}, {agent},async()=>({tools:[...h.registered.values()]}))).tools.map(t=>t.name).sort();
+test('J user fork continued by a direct human regains the ordinary catalog; paid generation and main execution stay main-only',async()=>{
+ let mainReads=0;const main=setup({records:{get:()=>{mainReads++;return {};},save(){}}});
+ const expected=await assembledNames(main,main.exec.agent);assert(mainReads>0);
+ assert.deepEqual(expected,[...names,'architecture_audit'].sort());
+ for(const headers of [{},{delegationDepth:0}])for(const source of [{kind:'user'},{kind:'user',rpcId:'rpc-1',clientTimeZone:'Asia/Shanghai'}]){
+  const f=userFork(headers,{own:[source]}),visible=await assembledNames(f.h,f.agent);
+  assert.deepEqual(visible,expected.filter(n=>n!=='seedance_generate'),JSON.stringify(headers));
+  assert(!visible.some(n=>['seedance_generate','bash','write','ark_generation_execute','ark_generation_paid_authorize','web_search'].includes(n)));
+  assert.equal(f.reads(),0);
+ }
+});
+test('J delegated, nested, unregistered, self-parented or inherited-only lineage never receives the fork catalog',async()=>{
+ const child=userFork({origin:'subagent',delegationDepth:1});
+ assert.deepEqual(await assembledNames(child.h,child.agent),['baishang_av_qc_wrapper','baishang_prompt_director_wrapper','baishang_reference_media_wrapper','web_search']);
+ for(const [headers,options] of [[{},{root:false}],[{},{registered:false}],[{},{agentId:'other-agent'}],[{origin:'subagent'},{}],
+  [{origin:'subagent',delegationDepth:2},{}],[{delegationDepth:1},{}],[{delegationDepth:-1},{}],[{parentSession:''},{}],[{parentSession:'component-session'},{}],
+  [{},{own:[]}],[{},{own:[],inherited:false}],[{},{own:[{kind:'user',forwardedBy:'agent'}]}],[{},{own:[{kind:'goal',goalId:'g'}]}]]){
+  const f=userFork(headers,options);
+  assert.deepEqual(await assembledNames(f.h,f.agent),[],JSON.stringify([headers,options]));
+  assert.equal(f.reads(),0);
+ }
+ const absent=userFork();delete absent.h.ctx.agents;delete absent.agent.session.isOwnSeq;
+ assert.deepEqual(await assembledNames(absent.h,absent.agent),[]);
+});
+test('J user fork keeps main-only one-sentence paid execution and Host-only paid, publish and render steps',()=>{
+ const f=userFork(),settings={enabled:true,revision:'a'.repeat(64),revocationRevision:0,publication:{platforms:[],visibility:[]}};
+ let member=0;const authority={captureMember:()=>{member++;throw Error('UNREACHED');},checkCurrent(){}};
+ for(const headers of [{},{delegationDepth:0}]){
+  const exec={...userFork(headers).h.exec};
+  assert.throws(()=>captureTaskExecution(exec,{sessionAuthority:authority,ownerKey:'a'.repeat(64),settings}),e=>e.code==='TASK_EXECUTION_SOURCE_REQUIRED');
+ }
+ assert.equal(member,0);
+ for(const name of ['ark_generation_paid_authorize','ark_generation_execute','platform_publish_direct','video_settings_render','video_cards'])
+  assert.match(f.h.guards.at(-1)({...f.h.exec,name}),/HOST_ONLY/);
 });
 test('Host-only wrappers allow only the actual one-wrapper child registry; hostile and nested scope denied',()=>{
  const h=setup(),guard=h.guards.at(-1);assert.match(guard({...h.exec,name:'ark_generation_execute'}),/HOST_ONLY/);

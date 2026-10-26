@@ -318,7 +318,7 @@ function postprocessView(work, selected) {
   if(!['FAILED','WAITING_SELECTION','RUNNING','UNKNOWN','COMPLETED'].includes(state))state='UNKNOWN';
   const reason=claim?.code??(failed?selected.record.production.error_code:null);
   return {workId:work.workId,sourceVersion:selected.version,operationId:selected.operationId,
-    durableJobId:selected.durableGeneration?.durableJobId??null,state,code:code(reason)?reason:null,
+    durableJobId:selected.durableGeneration?.durableJobId??null,state,code:typeof reason==='string'&&/^[A-Z][A-Z0-9_:-]{0,99}$/.test(reason)?reason:null,
     resultVersion,retryAvailable:failed&&!claim};
 }
 function summary(work, available, selected) {

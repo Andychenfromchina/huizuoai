@@ -12,8 +12,8 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const names = ['typert.host.js', 'typert.remote-client.js'];
 const marker = "import { z } from 'zod'\n";
 const sha = value => createHash('sha256').update(value).digest('hex');
-const baseSha = '53d0c45842b6bdca975e66ab1a207bd1f7965e822e808042376973bfed81cc32';
-const finalSha = '043f95a6b1667bce93b7178c871f4dedd793e20c7dc215ef06a1df883ced257c';
+const baseSha = 'a35478cbf68004dde0b2dd87679941de1d5f6c4660faf12631954c4a74ff271d';
+const finalSha = '34a8fb81e64b1da479e421a67ea6cd4b568830462a918020273413b4a737070f';
 const split = text => {
   assert.equal(text.split(marker).length, 2);
   const start = text.indexOf(marker) + marker.length;
@@ -42,7 +42,18 @@ test('normal workspace video wire finalization retains strict two-face failure a
   assert.equal(delta.baseBodySha256, baseSha);
   assert.equal(delta.finalBodySha256, finalSha);
   assert.equal(delta.edits.length, 410);
-  assert.deepEqual(delta.edits.map(edit => edit.replacement), delta.normalProducerRebase.previousDelta.edits.map(edit => edit.replacement));
+  // H: the prior reviewed delta is retained byte-for-byte; only edit 0's bounded directory-code enum changed.
+  const media = delta.mediaReadinessDirectoryCodesRebase, prior = media.previousDelta;
+  assert.equal(sha(JSON.stringify(prior, null, 2) + '\n'), media.previousDeltaSha256);
+  assert.equal(media.previousDeltaSha256, 'f186b7c455424b1ad019527d4d491a9745786bfff514b9ea567ece4586356579');
+  assert.equal(prior.finalBodySha256, '043f95a6b1667bce93b7178c871f4dedd793e20c7dc215ef06a1df883ced257c');
+  assert.deepEqual(prior.edits.map(edit => edit.replacement), prior.normalProducerRebase.previousDelta.edits.map(edit => edit.replacement));
+  assert.deepEqual(media.replacementChange, { index: 0,
+    before: "code:z.enum(['MEDIA_DIRECTORY_CHANGED','MEDIA_DIRECTORY_UNAVAILABLE'])",
+    after: "code:z.enum(['MEDIA_DIRECTORY_CHANGED','MEDIA_DIRECTORY_UNAVAILABLE','MEDIA_DIRECTORY_PERMISSION_DENIED','SOURCE_NOT_FOUND'])" });
+  assert.equal(prior.edits[0].replacement.split(media.replacementChange.before).length, 2);
+  assert.deepEqual(delta.edits.map(edit => edit.replacement), prior.edits.map((edit, index) =>
+    index === 0 ? edit.replacement.replace(media.replacementChange.before, media.replacementChange.after) : edit.replacement));
 
   async function fixture(name, mutate, expectedError) {
     const parent = process.env.VIDEO_WIRE_FIXTURE_ROOT || tmpdir();

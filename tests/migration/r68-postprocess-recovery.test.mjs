@@ -177,7 +177,7 @@ test('readPreparation issues visual context for the same verified quiescent atte
  assert.equal(value.selection.attemptId,f.record.currentAttemptId);assert.equal(value.selection.clockId,'c'.repeat(64));
  assert.equal(value.selection.coordinateSystem,'WORKING_SOURCE_SECONDS');assert.equal(value.selection.speechEvidence,'UNKNOWN');
  for(const key of ['transcriptSha256','wavSha256','words','offset','nextOffset','totalWords'])assert.equal(Object.hasOwn(value.selection,key),false);
- assert.equal(value.preparation.hostAdopted,false);assert.equal(f.recoverCalls(),0);assert.equal(f.renderCalls.length,0);
+ assert.equal(value.preparation.hostAdopted,false);assert.equal(f.recoverCalls(),1);assert.equal(value.preparation.recovery.action,'retryInference');assert.equal(f.renderCalls.length,0);
  assert.ok(f.ingestChecks()>0);assert.deepEqual(f.record,before);
 });
 test('visual context cannot manufacture pagination or cross cancelled, active, changed-source or changed-attempt fences',async t=>{
@@ -191,8 +191,8 @@ test('visual context cannot manufacture pagination or cross cancelled, active, c
    if(kind==='attempt')f.record.currentAttemptId='another-attempt';
    if(kind==='ingest')delete f.record.selection.selected.ingest;
    const before=structuredClone(f.record);
-   if(kind==='cancelled'){
-    const value=await f.read();assert.equal(value.selection,undefined);assert.equal(value.preparation.cancelled,true);
+   if(kind==='cancelled'||kind==='active'){
+    const value=await f.read();assert.equal(value.selection,undefined);assert.equal(value.preparation.cancelled,kind==='cancelled');
    }else await assert.rejects(f.read());
    assert.deepEqual(f.record,before);
   }
@@ -231,4 +231,134 @@ test('prepareSelectionFrames rejects a stale expected attempt and an uncommitted
    expectedAttemptId:kind==='attempt'?'stale':f.record.currentAttemptId,timestamps:[1]},f.id,undefined,f.controller.signal));
   assert.equal(calls,kind==='attempt'?0:1);assert.equal(f.renderCalls.length,0);assert.equal(f.recoverCalls(),0);
  });
+});
+
+// I2: a selection-goal readPreparation keeps the ordinary read-only status; only a quiescent attempt adds selection context.
+const activeOp=f=>f.engine.asrOperations.set(f.engine.asrKey(f.id,f.record.task,f.record.operationId),{controller:new AbortController(),operation:Promise.resolve()});
+const frames=(f,calls)=>{f.engine.bindings.prepareSelectionFrames=async()=>{calls.push(1);throw Error('frames must not run');};
+ return ()=>f.engine.preparationAction({action:'prepareSelectionFrames',task:f.record.task,operationId:f.record.operationId,expectedAttemptId:f.record.currentAttemptId,timestamps:[1]},f.id,undefined,f.controller.signal);};
+test('I2 an active writer stays readable as in-progress status without selection context or observation',async t=>{
+ const f=visualContextFixture(t);Object.assign(f.record.attempts[0],{status:'RUNNING',errorCode:null});delete f.record.attempts[0].result;activeOp(f);
+ const before=structuredClone(f.record),value=await f.read();
+ assert.equal(value.action,'readPreparation');assert.equal(value.selection,undefined);assert.equal(value.preparation.status,'RUNNING');
+ assert.equal(value.preparation.canRetry,false);assert.equal(f.recoverCalls(),0);assert.equal(f.renderCalls.length,0);assert.deepEqual(f.record,before);
+});
+test('I2 an unconfirmed (live or earlier-boot) writer reads as UNKNOWN query, never as selection context',async t=>{
+ const f=visualContextFixture(t);f.record.attempts[0].writer.instanceId='other-live-instance';delete f.record.attempts[0].result.binding;
+ const value=await f.read();
+ assert.equal(value.selection,undefined);assert.equal(value.preparation.status,'UNKNOWN');assert.equal(value.preparation.recovery.action,'query');
+ assert.equal(value.preparation.canRetry,false);assert.equal(f.recoverCalls(),0);assert.equal(f.renderCalls.length,0);
+});
+test('I2 a settled failure reads its exact restricted recovery together with the visual context',async t=>{
+ for(const [code,action] of [['ASR_TIMEOUT','retryInference'],['ASR_MODEL_FAILED','none']])await t.test(code,async t=>{
+  const f=visualContextFixture(t);f.setObservation({code});f.record.attempts[0].errorCode=code;f.record.attempts[0].result.code=code;
+  const before=structuredClone(f.record),value=await f.read();
+  assert.equal(value.selection.basis,'VISUAL_FRAMES');assert.equal(value.preparation.recovery.action,action);
+  assert.equal(value.preparation.canRetry,action==='retryInference');assert.equal(value.preparation.recovery.willRunInference,action==='retryInference');
+  assert.equal(f.recoverCalls(),1);assert.equal(f.renderCalls.length,0);assert.deepEqual(f.record,before);
+ });
+});
+test('I2 an old UNKNOWN stays a query and is never re-run; the visual fallback still needs a quiescent writer',async t=>{
+ await t.test('old unknown',async t=>{
+  const f=visualContextFixture(t);f.setObservation({status:'UNKNOWN',processSettled:false});
+  const value=await f.read();assert.equal(value.preparation.recovery.action,'query');assert.equal(value.preparation.canRetry,false);
+  await assert.rejects(f.retry(),{code:'ASR_RETRY_NOT_ALLOWED'});assert.equal(f.renderCalls.length,0);
+ });
+ for(const kind of ['active','live'])await t.test(kind,async t=>{
+  const f=visualContextFixture(t),calls=[],prepare=frames(f,calls);
+  if(kind==='active')activeOp(f);else{f.record.attempts[0].writer.instanceId='other-live-instance';delete f.record.attempts[0].result.binding;}
+  await assert.rejects(prepare(),{code:'SELECTION_PREPARATION_UNAVAILABLE'});assert.equal(calls.length,0);assert.equal(f.renderCalls.length,0);
+ });
+});
+
+// I1: an authorized speech selectionPlan that changes ranges must not be judged SOURCE_CHANGED by the
+// ingest access check; original source, frozen-input identity and unauthorized range edits still reject.
+// Its own fixture is block-scoped; it shares this file's source hooks, engine and digest.
+{
+const {createDefaultStyles,getStyle,setStyle}=await import(new URL('core/packages/settings/video-settings/src/style.ts',root));
+const REACHED=Object.assign(Error('REACHED_INGEST_VERIFY'),{code:'REACHED_INGEST_VERIFY'});
+async function fixture(t,{sourceId=false}={}){
+ const cwd=realpathSync(mkdtempSync(join(tmpdir(),'i1-plan-')));t.after(()=>rmSync(cwd,{recursive:true,force:true}));
+ const accountOwner={platformOrigin:'https://r68.invalid',memberId:'member'},ownerKey=styleSha256(accountOwner);
+ const task={sessionId:'session',taskId:'task'},operationId='selection-operation',ref=p=>{writeFileSync(join(cwd,p),p);return {path:join(cwd,p),sha256:digest(p)};};
+ const original={kind:'video',...ref('original.mp4')},working={kind:'video',...ref('working.mov')},transcript=ref('words.json'),wav=ref('speech.wav');
+ const captured={accountOwner,generation:'g',ownerEpoch:'epoch',assertCurrent(){}};let verified=0;
+ const engine=new VideoSettingsEngine({root:join(cwd,'store'),captureOwner:()=>captured,
+  session:id=>id===task.sessionId?{id,cwd,accountOwner,currentTask:task}:undefined,assertContentReadPath(){},
+  capabilities:async()=>({rendererIdentity:{build:'fixture'},fonts:[],samples:[]}),lookupExecution:async()=>undefined,
+  reserveExecution:async()=>{throw Error('unexpected reserve');},ingestExecution:async()=>{throw Error('unexpected ingest');},
+  verifyIngest:async(_ingest,control)=>{await control.assertCurrent();verified++;throw REACHED;}});
+ t.after(()=>engine.close());
+ const id=engine.identity(),targets=[{kind:'editing'},{kind:'subtitle'}];
+ let styles=createDefaultStyles();styles=setStyle(styles,{kind:'editing'},getStyle(styles,{kind:'editing'}));
+ if(sourceId)await engine.store.update(ownerKey,id.check,state=>{state.sources.original={sessionId:task.sessionId,path:original.path,sha256:original.sha256,kind:'video',scope:'session'};});
+ const editing=await engine.editing(await engine.store.read(ownerKey,id.check),styles,targets,id,undefined,task.sessionId,'video',false);
+ assert.equal(editing.selection,undefined);
+ const ingest={originalSource:original,workingSource:working,clock:{id:'c'.repeat(64),frameRate:{numerator:25,denominator:1},frameCount:250,durationSeconds:10},
+  normalization:{parameters:{audioStreamIndex:0},receipt:{audioEvidence:{sourceAbsent:false}}}};
+ const goal='保留讲解人物的完整句子';
+ const frozenRequest={action:'render',task,operationId,targets,source:{path:original.path,sha256:original.sha256},content:{},selectionGoal:goal};
+ const plan={attemptId:'attempt',transcriptSha256:transcript.sha256,ranges:[{startSeconds:1,endSeconds:3},{startSeconds:5.5,endSeconds:7}],reason:'keep complete sentences'};
+ const record={ownerKey,task,cwd,operationId,currentAttemptId:'attempt',cancelled:false,render:null,selectionPlan:plan,
+  selection:{cwd,request:frozenRequest,selected:{styles,fonts:[],source:{...working},content:{},editing,ingest,defaultsRevision:'d'.repeat(64)},
+   sourceBinding:sourceId?{sourceId:'original'}:{sessionId:task.sessionId},runtime:{},asrRuntime:{},rendererIdentity:{build:'fixture'}},
+  attempts:[{attemptId:'attempt',status:'TRANSCRIBED_NOT_QC',stage:'ASR',hostAdopted:true,writer:{pid:process.pid,instanceId:engine.bootId},
+   result:{status:'TRANSCRIBED_NOT_QC',processSettled:true,emptyResult:false,content:{transcriptRefs:[transcript],wav}},
+   evidence:{operationId,attemptId:'attempt',status:'TRANSCRIBED_NOT_QC',semanticQC:'UNVERIFIED',warnings:[],emptyResult:false}}]};
+ record.intentDigest=styleSha256(record.selection);
+ const request={...frozenRequest,ownerEpoch:'epoch',selectionPlan:structuredClone(plan)};
+ // The real plan validation is completeSelection's job; this observes only the post-adoption access check.
+ engine.completeSelection=async(_request,retry)=>retry;
+ const run=(retry=record)=>engine.renderInternal(request,id,undefined,new AbortController().signal,undefined,retry,undefined,{});
+ return {engine,record,run,verified:()=>verified,original,cwd};
+}
+test('I1 an authorized speech plan that changes ranges passes both editing stages and reaches ingest verification',async t=>{
+ for(const sourceId of [false,true])await t.test(sourceId?'stored original source':'session source',async t=>{
+  const f=await fixture(t,{sourceId}),before=structuredClone(f.record);
+  await assert.rejects(f.run(),{code:'REACHED_INGEST_VERIFY'});
+  assert.equal(f.verified(),1,'checkIngestAccess passed before and inside verifyIngest');
+  assert.deepEqual(f.record,before,'the frozen selection input is never rewritten by the plan');
+ });
+});
+test('I1 frozen-input identity, original source and unauthorized range edits still reject',async t=>{
+ const cases={
+  'unauthorized frozen range':r=>{r.selection.selected.styles.editing.selection={mode:'keep-words',ranges:[{startSeconds:0,endSeconds:10}]};},
+  'stale frozen editing':r=>{r.selection.selected.editing.pause=r.selection.selected.editing.pause==='tight'?'preserve':'tight';},
+  'frozen styles drift':r=>{r.selection.selected.styles.editing.pause=r.selection.selected.styles.editing.pause==='tight'?'preserve':'tight';},
+ };
+ for(const [name,change] of Object.entries(cases))await t.test(name,async t=>{
+  const f=await fixture(t);change(f.record);await assert.rejects(f.run(),{code:'SOURCE_CHANGED'});assert.equal(f.verified(),0);
+ });
+ await t.test('original source changed',async t=>{
+  const f=await fixture(t,{sourceId:true}),id=f.engine.identity();
+  await f.engine.store.update(id.ownerKey,id.check,state=>{state.sources.original.sha256='f'.repeat(64);});
+  await assert.rejects(f.run(),{code:'SOURCE_NOT_AUTHORIZED'});assert.equal(f.verified(),0);
+ });
+ await t.test('original source ungranted',async t=>{
+  const f=await fixture(t,{sourceId:true}),id=f.engine.identity();
+  await f.engine.store.update(id.ownerKey,id.check,state=>{delete state.sources.original;});
+  await assert.rejects(f.run(),{code:'SOURCE_NOT_AUTHORIZED'});assert.equal(f.verified(),0);
+ });
+});
+}
+
+// B-I2 (T6): a writer that already recorded a settled transcription but is still active (pins/checks pending,
+// operation not yet removed) stays an ordinary status read: no selection, observation, recovery, frames or mutation.
+test('B-I2 an active writer with a settled TRANSCRIBED_NOT_QC attempt exposes no selection and changes nothing',async t=>{
+ const f=visualContextFixture(t),calls=[],prepare=frames(f,calls),src=f.record.selection.selected.source;
+ Object.assign(f.record.attempts[0],{status:'TRANSCRIBED_NOT_QC',errorCode:null,
+  result:{status:'TRANSCRIBED_NOT_QC',processSettled:true,emptyResult:false,semanticQC:'UNVERIFIED',warnings:[],
+   content:{transcriptRefs:[structuredClone(src)],wav:structuredClone(src)}}});
+ activeOp(f);
+ let evidence=0,observed=0;
+ f.engine.selectionEvidence=async()=>{evidence++;throw Object.assign(Error('selection evidence read'),{code:'TEST_SELECTION_EVIDENCE'});};
+ const observe=f.engine.observePreparation.bind(f.engine);f.engine.observePreparation=async(...args)=>{observed++;return observe(...args);};
+ const before=structuredClone(f.record),value=await f.read();
+ assert.equal(value.action,'readPreparation');assert.equal(value.selection,undefined);assert.equal(value.preparation.canRetry,false);
+ assert.equal(evidence,0);assert.equal(observed,0);assert.equal(f.recoverCalls(),0);assert.equal(f.renderCalls.length,0);assert.equal(f.ingestChecks(),0);
+ await assert.rejects(prepare(),{code:'SELECTION_PREPARATION_UNAVAILABLE'});assert.equal(calls.length,0);
+ assert.deepEqual(f.record,before);
+ // Control: once the operation is gone, the same settled transcription takes the existing transcribed selection path.
+ f.engine.asrOperations.clear();
+ await assert.rejects(f.read(),{code:'TEST_SELECTION_EVIDENCE'});assert.equal(evidence,1);
 });

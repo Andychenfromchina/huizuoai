@@ -285,9 +285,11 @@ function editedArtifact(artifact: Artifact): boolean {
     || artifact.kind === 'video' && artifact.role === 'final-video' && artifact.renderGraphVersion === 1
 }
 const artifactsHaveSingleFinal = (artifacts: Artifact[]): boolean => artifacts.some(item => item.renderGraphVersion === 1)
-/** A bound sample may show one style caption; it is never ASR or final subtitle evidence. */
+/** A currently authorized sample/source may show one style caption, never ASR or final evidence. */
 const syntheticSubtitlePreview = (input: RendererInput): boolean => input.mode === 'preview' && input.source.kind === 'video'
-  && !!input.snapshot.sourceBinding && 'sampleId' in input.snapshot.sourceBinding && safeText(input.snapshot.sourceBinding.sampleId)
+  && !!input.snapshot.sourceBinding && Object.keys(input.snapshot.sourceBinding).length === 1
+  && ('sampleId' in input.snapshot.sourceBinding && safeText(input.snapshot.sourceBinding.sampleId)
+    || 'sourceId' in input.snapshot.sourceBinding && safeText(input.snapshot.sourceBinding.sourceId))
   && !input.editing && !input.clip && !input.subtitleRevision && !input.content.subtitleCues?.length
   && !input.content.transcripts?.length && !input.content.wav && input.snapshot.targets.some(target => target.kind === 'subtitle')
 const technicalWarningMessages = {
@@ -788,7 +790,8 @@ export class VideoSettingsEngine {
     }
     const pins: FontPin[] = []
     for (const fontId of ids) {
-      const font = caps.fonts.find(item => item.fontId === fontId)
+      const catalogId = fontId === 'pingfang-sc-semibold' ? 'noto-sans-cjk-sc-bold' : fontId
+      const font = caps.fonts.find(item => item.fontId === catalogId)
       if (!font || font.available === false) fail('FONT_UNAVAILABLE')
       await pinnedFile(font)
       const { path, sha256, faceIndex, family, style } = font
@@ -1035,7 +1038,8 @@ export class VideoSettingsEngine {
       if (coverRevision.frameSeconds !== undefined && (!Number.isFinite(coverRevision.frameSeconds) || coverRevision.frameSeconds < 0)) fail('INVALID_REQUEST')
     }
     if (coverRevision !== undefined && !bound.receipt && request.action === 'repair') return this.repairGeneratedCover(request, bound, id, caller, control, signal)
-    const { task, input, source, content, sourceBinding, ingest, composition, access, retainInputs, proofread, revisionPlan } = await this.readWork(bound, id, caller, control, signal, request.action === 'reviseSubtitle', false, coverRevision !== undefined, coverRevision?.frameSeconds)
+    const { task, input, source, content, sourceBinding, ingest, composition, access, retainInputs, proofread, revisionPlan } = await this.readWork(bound, id, caller, control, signal, request.action === 'reviseSubtitle', false, coverRevision !== undefined, coverRevision?.frameSeconds,
+      request.action === 'repair' ? request.targets : undefined)
     let targets = request.action === 'repair' ? request.targets ?? input.snapshot.targets
       : revisionPlan ? input.snapshot.targets : input.snapshot.targets.filter(target => target.kind !== 'editing')
     if (coverRevision !== undefined) {
@@ -1170,7 +1174,7 @@ export class VideoSettingsEngine {
     if (payload.action !== 'render') fail('RENDER_FAILED')
     return payload.render
   }
-  private async readWork(bound: BoundVideoExecution, id: Identity, caller: Caller | undefined, control: WorkControl, signal: AbortSignal, cleanMaster: boolean, historicalRead = false, coverOnly = false, explicitCoverSeconds?: number) {
+  private async readWork(bound: BoundVideoExecution, id: Identity, caller: Caller | undefined, control: WorkControl, signal: AbortSignal, cleanMaster: boolean, historicalRead = false, coverOnly = false, explicitCoverSeconds?: number, repairTargets?: Target[]) {
     if (!bound.receipt) fail('EXECUTION_BINDING_UNAVAILABLE')
     const receipt = clone(bound.receipt), task = clone(bound.task)
     checkTask(task)
@@ -1205,6 +1209,7 @@ export class VideoSettingsEngine {
     if (this.bindings.requestSha256(input) !== receipt.request_sha256 || input.outputRoot !== receipt.output_root
       || input.snapshot.id !== receipt.snapshot.id || input.snapshot.sha256 !== receipt.snapshot.sha256
       || input.snapshot.version !== bound.reservation.version || input.snapshot.sessionId !== task.sessionId || input.snapshot.taskId !== task.taskId) fail('RENDER_REQUEST_CHANGED')
+    if (!object(bound.snapshot) || canonicalJson(bound.snapshot.source) !== canonicalJson(input.source)) fail('RENDER_REQUEST_CHANGED')
     const snapshotBytes = await read(outputFile(receipt.snapshot.path))
     if (sha(snapshotBytes) !== receipt.snapshot.file_sha256 || canonicalJson(JSON.parse(snapshotBytes.toString('utf8'))) !== canonicalJson(input.snapshot)) fail('SNAPSHOT_CHANGED')
     const { sha256: _sha256, ...unsigned } = input.snapshot
@@ -1311,7 +1316,10 @@ export class VideoSettingsEngine {
       if (masters.length > 1) fail('MASTER_NOT_AVAILABLE')
       if (masters.length === 1) {
         const master = await artifactPin(masters[0]!)
-        const frameSeconds = await outputCoverSeconds(master)
+        // Proofreading and subtitle-only revisions or repairs never consume the cover; any cover use still maps the frame exactly.
+        // A repair's own requested targets decide; otherwise the frozen snapshot targets do.
+        const consumesCover = (Array.isArray(repairTargets) ? repairTargets : input.snapshot.targets).some(target => target?.kind === 'cover')
+        const frameSeconds = historicalRead || !consumesCover ? undefined : await outputCoverSeconds(master)
         source = { ...master, kind: 'video', ...(frameSeconds === undefined ? {} : {frameSeconds}) }; ingest = undefined; sourceBinding = { sessionId: task.sessionId }
         const transcripts = receipt.artifacts.filter(item => item.kind === 'transcript' && item.role === 'mapped-transcript')
         const wavs = receipt.artifacts.filter(item => item.kind === 'audio' && item.role === 'edited-analysis')
@@ -2176,11 +2184,12 @@ export class VideoSettingsEngine {
     const graph = await internalPin(single.graph)
     const outputAudio = editingOutputAudio(input)
     const copyProof = verifySourceCopy(data, input)
+    const outputCodec = sourceCopy ? (copyProof!.originalVideo as Record<string, unknown>).codec_name : expectedEditing.outputEncoding?.codec ?? 'h264'
+    const outputDepth = expectedEditing.outputEncoding?.bitDepth ?? 8, previewVideoEncode = outputCodec === 'hevc'
     if (encoding.finalEncodeCount !== (sourceCopy ? 0 : 1) || encoding.outputPath !== videoPath || encoding.ingestEncodeCount !== null
-      || encoding.audio !== outputAudio.label || encoding.previewVideoEncodeCount !== 1
-      || encoding.previewAudioEncodeCount !== (outputAudio.pcm ? 2 : 1) || encoding.previewRemuxCount !== (outputAudio.pcm ? 0 : 1)
+      || encoding.audio !== outputAudio.label || encoding.previewVideoEncodeCount !== (previewVideoEncode ? 2 : 1)
+      || encoding.previewAudioEncodeCount !== (outputAudio.pcm ? 2 : 1) || encoding.previewRemuxCount !== (outputAudio.pcm || previewVideoEncode ? 0 : 1)
       || !Array.isArray(encoding.attempts) || encoding.attempts.length < 1 || encoding.attempts.length > 2) fail('INVALID_RENDER_FACTS')
-    const outputCodec = expectedEditing.outputEncoding?.codec ?? 'h264', outputDepth = expectedEditing.outputEncoding?.bitDepth ?? 8
     const expectedEncoder = sourceCopy ? 'copy' : outputCodec === 'hevc' ? 'hevc_videotoolbox' : encoding.attempts.length === 1 ? 'h264_videotoolbox' : 'libopenh264'
     const expectedProfile = sourceCopy ? (copyProof!.originalVideo as Record<string,unknown>).profile : outputCodec === 'h264' ? 'High' : outputDepth === 10 ? 'Main 10' : 'Main'
     if (outputCodec === 'hevc' && encoding.attempts.length !== 1) fail('INVALID_RENDER_FACTS')
@@ -2648,6 +2657,7 @@ export class VideoSettingsEngine {
     if (subtitleSampleId && 'sampleId' in sourceRequest && sourceRequest.sampleId !== subtitleSampleId) fail('SUBTITLE_SAMPLE_RATIO_MISMATCH')
     let source = await this.source(selected.state, sourceRequest, id, caps, caller, selected.draft.task?.sessionId,
       source => assertOriginalColor(selected.styles, [selected.draft.target], source.kind))
+    if (selected.draft.target.kind === 'cover' && source.kind === 'video' && source.frameSeconds === undefined) source.frameSeconds = 0
     let content = await this.content(request.content, id, caller, sourceRequest, caps)
     const originalPreviewSource=clone(source)
     const sourceInspection = await this.bindings.inspectSource(source, { signal, assertCurrent: async () => {
@@ -3165,8 +3175,13 @@ export class VideoSettingsEngine {
     const attempt = record.attempts.find(item => item.attemptId === record.currentAttemptId)
     if (!attempt) fail('ASR_PREPARATION_CORRUPT')
     if(request.action==='readPreparation'&&record.selection.request.selectionGoal&&!record.cancelled&&!record.render){
-      const context=await this.preparedSelectionContext(record,id,caller,signal,request.selectionOffset)
-      return {action:request.action,preparation:view(),selection:context}
+      const last=record.attempts.at(-1),transcribed=last?.result?.status==='TRANSCRIBED_NOT_QC'&&last.result.emptyResult===false
+      // An active or unconfirmed writer stays an ordinary status read below, even after it recorded a transcription;
+      // selection context needs a finished operation and, without a transcription, a quiescent attempt.
+      if(!active&&(transcribed||this.writerQuiescent(record,id))){
+        const context=await this.preparedSelectionContext(record,id,caller,signal,request.selectionOffset)
+        return {action:request.action,preparation:transcribed||attempt.hostAdopted?view():view(await this.observePreparation(record,id,caller,signal)),selection:context}
+      }
     }
     if (!active && !record.cancelled && !record.render && !attempt.hostAdopted) {
       const observed = await this.observePreparation(record, id, caller, signal)
@@ -3567,8 +3582,11 @@ export class VideoSettingsEngine {
         const stored = await this.authorizedSource(current, binding.sourceId, id, trusted ? undefined : caller, session.id, false)
         if (!stored || stored.path !== original.path || stored.sha256 !== original.sha256 || stored.sessionId !== session.id) fail('SOURCE_NOT_AUTHORIZED')
       }
-      const editing = trusted?.editing === null ? undefined : await this.editing(current, selected.styles, request.targets, id, trusted ? undefined : caller, session.id, original.kind, false)
-      if (canonicalJson(editing ?? null) !== canonicalJson((retry?.selectionPlan ? retry.selection.selected.editing : selected.editing) ?? null)) fail('SOURCE_CHANGED')
+      // The frozen selection input and an authorized plan's derived editing are each compared at their own stage.
+      for (const stage of retry?.selectionPlan ? [retry.selection.selected, selected] : [selected]) {
+        const editing = trusted?.editing === null ? undefined : await this.editing(current, stage.styles, request.targets, id, trusted ? undefined : caller, session.id, original.kind, false)
+        if (canonicalJson(editing ?? null) !== canonicalJson(stage.editing ?? null)) fail('SOURCE_CHANGED')
+      }
       if (trusted) await trusted.assertCurrent(false)
       id.check(); signal.throwIfAborted()
       ingestAccessState ??= current

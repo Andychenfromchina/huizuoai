@@ -37,7 +37,7 @@ async function originalArkCreateFixture(t,{transportThrows=false,deny=false,mode
   runCollection:async(record,control,operation)=>{check();control.assertCurrent();assert.equal(record.binding.workId,'fixture-work');const result=await operation();if(mode==='outer')throw Object.assign(Error('local collection unwound'),{code:'COLLECTION_INTERRUPTED'});return result;},
   registerCompletion:async()=>{throw Error('unexpected delivery');},verifyRegistration:()=>false,notify:()=>{},
   collectMedia:async()=>{throw Error('unexpected media');}};
- const executor=await createArkExecutor({workspaceRoot:workspace,durableHost:host,now:()=>at,
+ const executorOptions={workspaceRoot:workspace,durableHost:host,now:()=>at,
   resolveCredential:async()=>{check();return 'offline-inert-value';},resolveProviderBinding:async()=>provider,
   resolveVideoBinding:async name=>{const i=['甲','乙'].indexOf(name);return {characterId:'role-'+i,characterName:name,
    catalogRevision:'c'.repeat(64),personAssetId:'image'+i,voiceAssetId:'voice'+i};},
@@ -46,7 +46,8 @@ async function originalArkCreateFixture(t,{transportThrows=false,deny=false,mode
   fetchImpl:async(url,options)=>{assert.equal(options.method,'POST');assert.ok(url.endsWith('/contents/generations/tasks'));
    calls.push({method:options.method,contentTypes:JSON.parse(options.body).content.map(v=>v.type)});
    if(transportThrows)throw Error('offline transport outcome unknown');
-   return new Response(JSON.stringify({id:'fixture-provider-task'}),{status:200});}});
+   return new Response(JSON.stringify({id:'fixture-provider-task'}),{status:200});}};
+ let executor=await createArkExecutor(executorOptions);
  t.after(()=>executor.close());
  const preparer=createGenerationPreparer({workspaceRoot:workspace,runs:createHostRuns(path.join(workspace,'media-output')),
   selectProvider:async()=>provider,readOwner:host.readOwner,readContracts,now:()=>at,
@@ -64,8 +65,8 @@ async function originalArkCreateFixture(t,{transportThrows=false,deny=false,mode
  const locator={workId:'fixture-work',version:'V7',durableJobId:prepared.durable_job_id,expectedRevision:prepared.durable_revision};
  const submit=()=>{if(deny)revoked=true;return executor.durable.submitOriginal(locator,{assertCurrent:check,readTaskIntent:()=>intent});};
  const {DatabaseSync}=await import('node:sqlite');const db=new DatabaseSync(path.join(workspace,'approved/.ark-generation-consumption.sqlite'));
- t.after(()=>{db.close();fs.rmSync(workspace,{recursive:true,force:true});});
- return {executor,submit,calls,locator,ownerKey,denied,db,scope,claim,originalClaim:()=>originalClaim,advance:ms=>{at+=ms;},now:()=>at,rows:()=>db.prepare('SELECT * FROM ark_submissions').all()};
+ t.after(()=>{db.close();if(process.env.RNI_EVIDENCE_DIR)fs.cpSync(workspace,path.join(process.env.RNI_EVIDENCE_DIR,path.basename(workspace)),{recursive:true,errorOnExist:true,force:false});fs.rmSync(workspace,{recursive:true,force:true});});
+ return {get executor(){return executor;},reopen:async()=>{await executor.close();executor=await createArkExecutor(executorOptions);},submit,calls,locator,ownerKey,denied,db,scope,claim,originalClaim:()=>originalClaim,advance:ms=>{at+=ms;},now:()=>at,rows:()=>db.prepare('SELECT * FROM ark_submissions').all()};
 }
 
 test('P1-2 original executor persists known pre-transport failures as QUEUED and NOT_SENT',async t=>{
@@ -79,6 +80,158 @@ test('P1-2 original executor persists known pre-transport failures as QUEUED and
   assert.equal(reopened.phase,'QUEUED');assert.equal(reopened.sendFact,'NOT_SENT');assert.equal(reopened.requestId,row.approval_id);
  });
 });
+
+test('RA05 retained clocks, conflicting evidence and immutable history fail closed',async t=>{
+ const {createDurableGenerationStore}=await import('../../app/input/packages/dsh-ark-generation/lib/durable-generation.mjs');
+ const {validateGenerationStatus}=await import('../../app/input/packages/dsh-delivery-results/lib/generation-status.js');
+ const at=Date.parse('2026-10-23T17:00:00Z');
+ const cases=[
+  ['recent',{},'SUBMISSION_UNCERTAIN',at+86400000],
+  ['expired',{sd_first_intent:at-3*86400000},'COLLECTION_DEADLINE_REACHED',at-2*86400000],
+  ['stricter',{sd_deadline:at+120000},'SUBMISSION_UNCERTAIN',at+120000],
+  ['proven-created',{sd_first_intent:null},'SUBMISSION_UNCERTAIN',at+86400000],
+  ['unproven-created',{sd_first_intent:null,sd_journal:'[]'},'COLLECTION_STOPPED',0],
+  ['missing',{sd_first_intent:null,created_at:''},'COLLECTION_STOPPED',0],
+  ['malformed',{sd_first_intent:null,created_at:'not-a-time'},'COLLECTION_STOPPED',0],
+  ['negative',{sd_first_intent:-1},'COLLECTION_STOPPED',0],
+  ['future',{sd_first_intent:at+3600000},'COLLECTION_STOPPED',0],
+  ['overflow',{sd_first_intent:Number.MAX_SAFE_INTEGER},'COLLECTION_STOPPED',0],
+  ['bad-deadline',{sd_deadline:-1},'COLLECTION_STOPPED',0],
+  ['http-conflict',{http_status:500},'COLLECTION_STOPPED',0],
+  ['outcome-conflict',{outcome_code:'CREATE_NOT_SENT_PROVEN'},'COLLECTION_STOPPED',0],
+  ['malformed-error',{sd_error:'broken'},'COLLECTION_STOPPED',0],
+  ['malformed-queue',{sd_queue:'broken'},'COLLECTION_STOPPED',0],
+  ['conflicting-queue',{sd_queue:JSON.stringify({schemaVersion:1,reason:'RETRY_BACKOFF:429',blocked:true,predicate:'DISPATCH_PENDING'})},'COLLECTION_STOPPED',0],
+ ];
+ for(const [name,values,phase,deadline] of cases)await t.test(name,async t=>{
+  const f=await legacyRateLimit(t,values),store=createDurableGenerationStore({db:f.db},{now:f.now}),job=f.locator.durableJobId;
+  assert.equal(store.claim(f.scope(),job,'dispatch',{dispatch:true}),null);
+  assert.equal(f.raw().sd_phase,phase);assert.equal(f.raw().sd_deadline,deadline);
+  assert.deepEqual(JSON.parse(f.raw().sd_legacy_source).submission,{...f.before});
+  const status=validateGenerationStatus(store.status(f.scope(),job),job);assert.equal(status.phase,phase);
+  if(phase!=='SUBMISSION_UNCERTAIN')assert.throws(()=>store.resume(f.scope(),job,f.raw().sd_revision),e=>e.code==='COLLECTION_DEADLINE_REACHED');
+  const revision=f.raw().sd_revision;store.get(f.scope(),job);assert.equal(f.raw().sd_revision,revision);
+  await f.executor.durable.tick();await f.executor.durable.idle();assert.equal(f.calls.length,0);
+ });
+ await t.test('occupied immutable history',async t=>{
+  const f=await legacyRateLimit(t,{sd_legacy_source:JSON.stringify({kind:'existing-history'})}),store=createDurableGenerationStore({db:f.db},{now:f.now});
+  assert.throws(()=>store.get(f.scope(),f.locator.durableJobId),e=>e.code==='LEGACY_CREATE_RECONCILIATION_REQUIRED');
+  assert.deepEqual(f.raw(),f.before);await f.executor.durable.tick();await f.executor.durable.idle();assert.equal(f.calls.length,0);assert.deepEqual(f.raw(),f.before);
+ });
+});
+test('RA05 scope, lease and transaction fences preserve a row until authorized quarantine',async t=>{
+ const {createDurableGenerationStore}=await import('../../app/input/packages/dsh-ark-generation/lib/durable-generation.mjs');
+ for(const key of ['ownerKey','providerKey','accountKey','recoveryScope'])await t.test(key,async t=>{
+  const f=await legacyRateLimit(t),store=createDurableGenerationStore({db:f.db},{now:f.now});
+  assert.throws(()=>store.get({...f.scope(),[key]:key==='recoveryScope'?'other-scope':'f'.repeat(64)},f.locator.durableJobId),e=>e.code==='DURABLE_JOB_NOT_FOUND');
+  assert.deepEqual(f.raw(),f.before);assert.equal(f.calls.length,0);
+ });
+ await t.test('live lease then stale token',async t=>{
+  const at=Date.parse('2026-10-23T17:00:00Z'),f=await legacyRateLimit(t,{sd_service:'old-worker',poll_lease_token:'old-token',poll_lease_expires_at:at+120000}),store=createDurableGenerationStore({db:f.db},{now:f.now}),job=f.locator.durableJobId;
+  store.get(f.scope(),job);assert.equal(store.claim(f.scope(),job,'other',{dispatch:true}),null);assert.deepEqual(f.raw(),f.before);
+  store.noteQueue(f.scope(),job,null);store.deferQueued(f.scope(),job,{code:'WORK_PLAN_CHANGED',field:'submission',retryable:true});
+  store.requireFreshConfirmation(f.scope(),job);assert.throws(()=>store.cancel(f.scope(),job),e=>e.code==='DURABLE_WORKER_BUSY');
+  assert.deepEqual(f.raw(),f.before);
+  f.advance(120000);store.get(f.scope(),job);
+  assert.throws(()=>store.beginDispatch(f.scope(),{jobId:job,serviceId:'old-worker',epoch:f.before.sd_epoch,token:'old-token'},()=>{}),e=>e.code==='DURABLE_WORKER_STALE');
+  assert.equal(f.calls.length,0);
+ });
+ await t.test('authority revocation rolls back every transition',async t=>{
+  const f=await legacyRateLimit(t),store=createDurableGenerationStore({db:f.db},{now:f.now}),job=f.locator.durableJobId;
+  const scope={...f.scope(),assertCurrent(){if(f.raw().sd_send_fact==='UNKNOWN')throw Object.assign(Error('revoked'),{code:'OWNER_CHANGED'});}};
+  assert.throws(()=>store.get(scope,job),e=>e.code==='OWNER_CHANGED');assert.deepEqual(f.raw(),f.before);
+  store.get(f.scope(),job);assert.equal(f.raw().sd_send_fact,'UNKNOWN');
+ });
+ await t.test('failed CAS cannot retain a partial archive',async t=>{
+  const f=await legacyRateLimit(t),store=createDurableGenerationStore({db:f.db},{now:f.now});
+  f.db.exec("CREATE TEMP TRIGGER fixture_conflict BEFORE UPDATE ON ark_submissions WHEN NEW.sd_phase='SUBMITTING' BEGIN SELECT RAISE(IGNORE); END;");
+  assert.throws(()=>store.get(f.scope(),f.locator.durableJobId),e=>e.code==='DURABLE_STATE_CONFLICT');assert.deepEqual(f.raw(),f.before);
+  f.db.exec('DROP TRIGGER fixture_conflict');store.get(f.scope(),f.locator.durableJobId);assert.equal(f.raw().sd_send_fact,'UNKNOWN');
+ });
+});
+test('RA05 reconciliation needs one original correlation and cancel stays local',async t=>{
+ const {createDurableGenerationStore}=await import('../../app/input/packages/dsh-ark-generation/lib/durable-generation.mjs');
+ const {validateGenerationStatus}=await import('../../app/input/packages/dsh-delivery-results/lib/generation-status.js');
+ for(const mode of ['none','multiple','wrong-account','exact','cancel'])await t.test(mode,async t=>{
+  const f=await legacyRateLimit(t),store=createDurableGenerationStore({db:f.db},{now:f.now}),job=f.locator.durableJobId;
+  store.get(f.scope(),job);
+  if(mode==='cancel'){
+   store.cancel(f.scope(),job,f.raw().sd_revision);assert.equal(f.raw().sd_phase,'COLLECTION_STOPPED');assert.equal(f.raw().sd_remote_done,0);
+   store.resume(f.scope(),job,f.raw().sd_revision);assert.equal(f.raw().sd_deadline,f.before.sd_first_intent+86400000);
+  }else{
+   const token=store.claim(f.scope(),job,'reconcile');assert.ok(token);
+   const matches=mode==='none'?[]:mode==='multiple'?[{},{}]:[{}];
+   store.reconcile(f.scope(),token,matches,()=>({approvalId:f.before.approval_id,jobDigest:f.before.job_digest,providerKey:f.scope().providerKey,
+    accountKey:mode==='wrong-account'?'f'.repeat(64):f.scope().accountKey,evidenceSha256:'a'.repeat(64),taskId:'original-reconciled-task'}));
+   assert.equal(f.raw().sd_phase,mode==='exact'?'GENERATING':'SUBMISSION_UNCERTAIN');
+   validateGenerationStatus(store.status(f.scope(),job),job);
+  }
+  assert.deepEqual(JSON.parse(f.raw().sd_legacy_source).submission,{...f.before});assert.equal(f.calls.length,0);
+ });
+});
+
+
+async function legacyRateLimit(t,values={}){
+ const f=await originalArkCreateFixture(t,{mode:'inner'});await f.submit();
+ const [r]=f.rows(),at=f.now(),stamp=new Date(at).toISOString();
+ const before={state:'QUEUED',sd_phase:'QUEUED',sd_send_fact:'NOT_SENT',task_id:null,http_status:429,outcome_code:'CREATE_RATE_LIMITED',
+  sd_error:JSON.stringify({code:'CREATE_RATE_LIMITED',field:'submission',retryable:true}),sd_first_intent:at,sd_deadline:null,sd_attempt:3,
+  sd_journal:JSON.stringify([{rev:r.sd_revision,at:stamp,from:'SUBMITTING',to:'QUEUED',sendFact:'NOT_SENT',code:'CREATE_RATE_LIMITED'}]),
+  sd_queue:JSON.stringify({schemaVersion:1,reason:'RETRY_BACKOFF:429',blocked:true,predicate:'QUEUE_BLOCKED:RETRY_BACKOFF:429',active:0,capacity:2,holders:[],checkedAt:stamp,since:stamp}),...values};
+ f.db.prepare('UPDATE ark_submissions SET '+Object.keys(before).map(k=>k+'=?').join(',')+',sd_revision=sd_revision+1 WHERE sd_id=?')
+  .run(...Object.values(before),r.sd_id);
+ f.advance(60_000);
+ return {...f,get executor(){return f.executor;},raw:()=>f.rows()[0],before:f.rows()[0]};
+}
+test('RA05 original executor never repeats a historical 429 across reopen, startup, wake and watchdog',async t=>{
+ const {createDurableGenerationStore}=await import('../../app/input/packages/dsh-ark-generation/lib/durable-generation.mjs');
+ const {validateGenerationStatus}=await import('../../app/input/packages/dsh-delivery-results/lib/generation-status.js');
+ for(const phase of ['QUEUED','NEEDS_CONFIRMATION'])await t.test(phase,async t=>{
+  const f=await legacyRateLimit(t,{sd_phase:phase}),job=f.locator.durableJobId;
+  await f.reopen();assert.deepEqual(f.raw(),f.before); // Opening a connection is not migration authority.
+  const store=createDurableGenerationStore({db:f.db},{now:f.now});
+  if(phase==='NEEDS_CONFIRMATION'){
+   assert.throws(()=>store.confirmUnsent(f.scope(),job,()=>{}),e=>e.code==='CREATE_ALREADY_DISPATCHED');
+  }
+  const migrated=store.get(f.scope(),job),r=f.raw();
+  assert.equal(migrated.phase,'SUBMISSION_UNCERTAIN');assert.equal(migrated.sendFact,'UNKNOWN');
+  const history=JSON.parse(r.sd_legacy_source);assert.deepEqual(history.submission,{...f.before});
+  for(const key of ['sd_error','sd_queue','http_status','outcome_code','sd_attempt','sd_request_intent','sd_usage','sd_usage_cost'])
+   assert.equal(r[key],f.before[key],key);
+  assert.equal(r.sd_deadline,f.before.sd_first_intent+24*3600_000);
+  const status=validateGenerationStatus(store.status(f.scope(),job),job);
+  assert.equal(status.lifecycle.queue,null);assert.equal(status.providerBill,'UNKNOWN');assert.equal(status.memberCharge,'UNKNOWN');
+  const revision=r.sd_revision;store.get(f.scope(),job);assert.equal(f.raw().sd_revision,revision);
+  f.executor.durable.start();await f.executor.durable.tick();await f.executor.durable.idle();
+  await f.executor.durable.tick();await f.executor.durable.idle();assert.equal(f.calls.length,0);
+  assert.ok(['SUBMISSION_UNCERTAIN','COLLECTION_STOPPED'].includes(f.raw().sd_phase));
+  assert.deepEqual(JSON.parse(f.raw().sd_legacy_source).submission,{...f.before});
+  await f.reopen();await f.executor.durable.tick();await f.executor.durable.idle();assert.equal(f.calls.length,0);
+ });
+});
+test('RA05 a genuinely never-invoked current request makes one actual Create after ordinary wake',async t=>{
+ const f=await originalArkCreateFixture(t,{mode:'inner'});await f.submit();assert.equal(f.calls.length,0);
+ const [before]=f.rows();assert.equal(before.http_status,null);assert.equal(before.outcome_code,'CREATE_NOT_SENT_PROVEN');
+ f.advance(60_000);await f.reopen();await f.executor.durable.tick();await f.executor.durable.idle();
+ assert.equal(f.calls.length,1);await f.executor.durable.tick();await f.executor.durable.idle();assert.equal(f.calls.length,1);
+});
+test('RA05 first startup quarantines without a preliminary store read',async t=>{
+ const f=await legacyRateLimit(t);await f.reopen();f.executor.durable.start();
+ await f.executor.durable.tick();await f.executor.durable.idle();
+ assert.equal(f.calls.length,0);assert.equal(f.raw().sd_send_fact,'UNKNOWN');
+ assert.deepEqual(JSON.parse(f.raw().sd_legacy_source).submission,{...f.before});
+});
+test('RA05 a blocked historical FIFO head does not block a genuinely eligible row',async t=>{
+ const {createDurableGenerationStore}=await import('../../app/input/packages/dsh-ark-generation/lib/durable-generation.mjs');
+ const f=await legacyRateLimit(t,{sd_legacy_source:JSON.stringify({kind:'existing-history'})}),before=f.raw();
+ const next={...before,approval_id:'next-request',nonce:'next-nonce',job_id:'next-job',job_digest:'b'.repeat(64),output_dir:'media-output/next',sd_id:'next-durable',
+  http_status:null,outcome_code:'CREATE_NOT_SENT_PROVEN',sd_error:null,sd_queue:null,sd_legacy_source:null,sd_first_intent:null,sd_journal:'[]',sd_next_at:0};
+ f.db.prepare('INSERT INTO ark_submissions ('+Object.keys(next).join(',')+') VALUES ('+Object.keys(next).map(()=>'?').join(',')+')').run(...Object.values(next));
+ const store=createDurableGenerationStore({db:f.db},{now:f.now});
+ assert.ok(store.claim(f.scope(),'next-durable','next-worker',{dispatch:true}));
+ assert.deepEqual(f.raw(),before);assert.equal(f.calls.length,0);
+});
+
 test('P1-2 post-invocation lost response stays UNKNOWN, accepted id survives, and deadline forbids replay',async t=>{
  for(const transportThrows of [false,true])await t.test(transportThrows?'lost-response':'accepted',async t=>{
   const f=await originalArkCreateFixture(t,{transportThrows});await f.submit();const [row]=f.rows();
@@ -111,4 +264,113 @@ test('P1-2 reopened dispatch intent without a live proof stays UNKNOWN and canno
  }finally{reopenedDb.close();}
  assert.equal(classifyCreateOutcome({invocationEvidence:{}}).kind,'UNKNOWN');
  assert.equal(classifyCreateOutcome({transportEvidence:{sent:false}}).kind,'UNKNOWN');
+});
+
+test('RA05 original status reads project retained uncertainty before any migration',async t=>{
+ const {createDurableGenerationStore}=await import('../../app/input/packages/dsh-ark-generation/lib/durable-generation.mjs');
+ const {validateGenerationStatus}=await import('../../app/input/packages/dsh-delivery-results/lib/generation-status.js');
+ const at=Date.parse('2026-10-23T17:00:00Z');
+ const cases=[
+  ['exact',{},'SUBMISSION_UNCERTAIN',at+86400000],
+  ['live lease',{sd_service:'original-worker',poll_lease_token:'original-lease',poll_lease_expires_at:at+3600000},'SUBMISSION_UNCERTAIN',at+86400000],
+  ['occupied history',{sd_legacy_source:JSON.stringify({kind:'existing-history',original:'retained'})},'SUBMISSION_UNCERTAIN',at+86400000],
+  ['marked malformed error',{sd_error:'broken'},'COLLECTION_STOPPED',null],
+  ['marked malformed queue',{sd_queue:'broken'},'COLLECTION_STOPPED',null],
+  ['queue marker only',{http_status:null,outcome_code:null,sd_error:'broken'},'COLLECTION_STOPPED',null],
+  ['expired original clock',{sd_first_intent:at-3*86400000},'COLLECTION_DEADLINE_REACHED',at-2*86400000],
+  ['earlier original deadline',{sd_deadline:at+120000},'SUBMISSION_UNCERTAIN',at+120000],
+  ['missing reliable clock',{sd_first_intent:null,sd_journal:'[]'},'COLLECTION_STOPPED',null],
+  ['journal original clock',{sd_first_intent:null},'SUBMISSION_UNCERTAIN',at+86400000],
+ ];
+ for(const phase of ['QUEUED','NEEDS_CONFIRMATION'])for(const [name,values,expected,deadline] of cases)await t.test(phase+' '+name,async t=>{
+  const f=await legacyRateLimit(t,{sd_phase:phase,...values}),job=f.locator.durableJobId;
+  await f.reopen();
+  const store=createDurableGenerationStore({db:f.db},{now:f.now});
+  const held=store.preparationSource(f.scope(),{durableJobId:job});
+  assert.ok(held.hostBinding);assert.equal(held.hostBinding.workId,'fixture-work');
+  const before={submission:{...f.raw()},preparations:f.db.prepare('SELECT * FROM ark_preparations').all()};
+  const beforeBytes=JSON.stringify(before),locator={workId:f.locator.workId,version:f.locator.version,durableJobId:job};
+  const readCurrent=()=>({submission:{...f.raw()},preparations:f.db.prepare('SELECT * FROM ark_preparations').all()});
+  const seen=[];
+  for(const [route,read] of [
+   ['status',()=>f.executor.durable.status(job)],
+   ['readOriginal',()=>f.executor.durable.readOriginal(locator).status],
+   ['held readJobOriginal',async()=>{const result=await f.executor.durable.readJobOriginal({jobId:job},{assertCurrent:f.scope().assertCurrent});
+    assert.deepEqual({workId:result.workId,version:result.version,durableJobId:result.durableJobId},locator);return result.status;}],
+  ])await t.test(route,async()=>{
+   try{
+    const status=validateGenerationStatus(await read(),job);
+    assert.equal(status.phase,expected);assert.equal(status.code,expected);
+    assert.equal(status.revision,before.submission.sd_revision);assert.equal(status.updatedAt,before.submission.updated_at);
+    assert.equal(status.taskIdKnown,false);assert.equal(status.providerOutcome,'UNKNOWN');
+    assert.equal(status.providerBill,'UNKNOWN');assert.equal(status.memberCharge,'UNKNOWN');
+    assert.equal(status.lifecycle.queue,null);assert.equal(status.queuePosition,null);
+    assert.equal(status.lifecycle.deadlineAt,deadline===null?null:new Date(deadline).toISOString());
+    assert.equal(status.lifecycle.state,{SUBMISSION_UNCERTAIN:'UNKNOWN_AFTER_SEND',COLLECTION_STOPPED:'STOPPED',COLLECTION_DEADLINE_REACHED:'COLLECTION_DEADLINE_REACHED'}[expected]);
+    seen.push({route,status});
+   }finally{assert.deepEqual(readCurrent(),before);assert.equal(JSON.stringify(readCurrent()),beforeBytes);assert.equal(f.calls.length,0);}
+  });
+  await t.test('diagnosis cannot advertise Create',()=>{
+   assert.equal(store.queueDiagnosis(f.scope(),job,{capacity:2}),null);
+   assert.equal(JSON.stringify(readCurrent()),beforeBytes);assert.equal(f.calls.length,0);
+  });
+  if(process.env.RNI_EVIDENCE_DIR){
+   const fs=await import('node:fs'),path=await import('node:path');
+   fs.writeFileSync(path.join(process.env.RNI_EVIDENCE_DIR,job+'-read-projection.json'),JSON.stringify({name,phase,before,after:readCurrent(),seen,calls:f.calls},null,2)+'\n');
+  }
+  f.executor.durable.start();await f.executor.durable.tick();await f.executor.durable.idle();
+  f.advance(180000);await f.executor.durable.tick();await f.executor.durable.idle();assert.equal(f.calls.length,0);
+ });
+});
+
+test('RA05 original status reads keep authority, revision and cancel transaction fences',async t=>{
+ const {createDurableGenerationStore}=await import('../../app/input/packages/dsh-ark-generation/lib/durable-generation.mjs');
+ const {validateGenerationStatus}=await import('../../app/input/packages/dsh-delivery-results/lib/generation-status.js');
+ await t.test('original preparation receipt and immutable request stay bound',async t=>{
+  const f=await legacyRateLimit(t),job=f.locator.durableJobId;await f.reopen();
+  const fs=await import('node:fs'),path=await import('node:path');
+  const store=createDurableGenerationStore({db:f.db},{now:f.now});
+  const held=store.preparationSource(f.scope(),{durableJobId:job});assert.ok(held.hostBinding);
+  const receipt=path.resolve(path.dirname(path.dirname(f.db.location())),held.input.descriptorPath);
+  const bytes=fs.readFileSync(receipt),before=f.raw();
+  assert.throws(()=>f.db.prepare('UPDATE ark_submissions SET sd_request_intent=? WHERE sd_id=?').run('{}',job),/ARK_REQUEST_FACT_RETAINED/);
+  try{
+   fs.writeFileSync(receipt,Buffer.concat([bytes,Buffer.from('\n')]));
+   await assert.rejects(f.executor.durable.readJobOriginal({jobId:job},{assertCurrent:f.scope().assertCurrent}),e=>e.code==='DELIVERY_FILE_DRIFT');
+  }finally{fs.writeFileSync(receipt,bytes);}
+  validateGenerationStatus((await f.executor.durable.readJobOriginal({jobId:job},{assertCurrent:f.scope().assertCurrent})).status,job);
+  assert.deepEqual(f.raw(),before);assert.equal(f.calls.length,0);
+ });
+ await t.test('all scoped identities and original locator remain bound',async t=>{
+  const f=await legacyRateLimit(t),job=f.locator.durableJobId;await f.reopen();
+  const store=createDurableGenerationStore({db:f.db},{now:f.now}),before={...f.raw()};
+  for(const key of ['ownerKey','providerKey','accountKey','recoveryScope']){
+   const wrong={...f.scope(),[key]:key==='recoveryScope'?'different-scope':'f'.repeat(64)};
+   assert.throws(()=>store.status(wrong,job),e=>e.code==='DURABLE_JOB_NOT_FOUND');
+   assert.throws(()=>store.queueDiagnosis(wrong,job,{capacity:2}),e=>e.code==='DURABLE_JOB_NOT_FOUND');
+  }
+  for(const change of [{workId:'foreign-work'},{version:'V8'}]){
+   assert.throws(()=>f.executor.durable.readOriginal({workId:f.locator.workId,version:f.locator.version,durableJobId:job,...change}),e=>e.code==='PREPARATION_BINDING_DRIFT');
+  }
+  const denied=Object.assign(Error('read revoked'),{code:'OWNER_CHANGED'});
+  assert.throws(()=>store.status({...f.scope(),assertCurrent(){throw denied;}},job),e=>e===denied);
+  await assert.rejects(f.executor.durable.readJobOriginal({jobId:job},{assertCurrent(){throw denied;}}),e=>e===denied);
+  let checks=0;
+  await assert.rejects(f.executor.durable.readJobOriginal({jobId:job},{assertCurrent(){if(++checks===2)throw denied;}}),e=>e===denied);
+  assert.ok(checks>=2);assert.deepEqual({...f.raw()},before);assert.equal(f.calls.length,0);
+ });
+ await t.test('current revision survives read and stale cancellation is rejected',async t=>{
+  const f=await legacyRateLimit(t),job=f.locator.durableJobId;await f.reopen();
+  const status=validateGenerationStatus(f.executor.durable.status(job),job),before={...f.raw()};
+  const store=createDurableGenerationStore({db:f.db},{now:f.now});
+  f.db.prepare('UPDATE ark_submissions SET sd_revision=sd_revision+1 WHERE sd_id=?').run(job);
+  const concurrent={...f.raw()};
+  assert.throws(()=>store.cancel(f.scope(),job,status.revision),e=>e.code==='DURABLE_STATE_CONFLICT');
+  assert.deepEqual({...f.raw()},concurrent);
+  const result=store.cancel(f.scope(),job,concurrent.sd_revision);
+  assert.equal(result.phase,'COLLECTION_STOPPED');assert.equal(result.sendFact,'UNKNOWN');
+  assert.deepEqual(JSON.parse(f.raw().sd_legacy_source).submission,concurrent);
+  assert.equal(f.raw().sd_deadline,before.sd_first_intent+86400000);
+  validateGenerationStatus(f.executor.durable.status(job),job);assert.equal(f.calls.length,0);
+ });
 });

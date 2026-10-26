@@ -252,11 +252,30 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     const human=readArkTaskSource(exec,createArkSessionAuthority(ctx,config.workspace));
     return fullDigest([human.sessionId,human.humanMessageId,human.contentSha256,human.planContext??null]);
   };
+  // N8: an ordinary clarification keeps the current member and the actual human message identity but needs no
+  // execution authority. A textless image-only message can never be a pipeline or one-sentence source, so only this
+  // top-level session's own latest direct human message may ask about it; any frozen execution, inherited, delegated,
+  // goal-driven or malformed source keeps the original refusal. Execution paths still use humanRequestSource.
+  const clarificationSource = exec => {
+    try { return humanRequestSource(exec); }
+    catch (error) {
+      const rec=records.get(sidOf(exec)),session=exec.agent?.session,header=session?.header,events=session?.snapshotEvents?.()??session?.events;
+      const last=Array.isArray(events)?events.findLast(e=>e?.type==='user/message'&&e.data?.role==='user'):undefined;
+      const source=last?.data?.source,content=Array.isArray(last?.data?.content)?last.data.content:[];
+      const frozen=Object.values(rec.pipelines??{}).some(p=>{try{return !!snapshotOf(rec,p)?.execution;}catch{return true;}});
+      if(error?.code!=='TASK_CONTEXT_REQUIRED'||frozen||!header||header.id!==session.id||header.origin!==undefined
+        ||header.delegationDepth!==undefined&&header.delegationDepth!==0||!last||typeof session.isOwnSeq!=='function'||!session.isOwnSeq(last.seq)
+        ||source?.kind!=='user'||Object.keys(source).some(key=>!['kind','rpcId','clientTimeZone'].includes(key))
+        ||typeof last.data.id!=='string'||!last.data.id||!Number.isSafeInteger(last.time)||!content.length||content.some(part=>part?.type!=='image'))throw error;
+      createArkSessionAuthority(ctx,config.workspace).checkCurrent(exec.agent);
+      return fullDigest(['image-only-clarification',header.id,last.data.id]);
+    }
+  };
   const selectionHumanSource = p => p.kind==='seedance'&&p.data.postprocess?.state==='WAITING_SELECTION'&&p.data.postprocess.humanReference
     ?p.data.postprocess.humanSource:p.data.humanSource;
   ctx.tools.guard?.(exec => {
     if(exec.name!=='ask_user_question'||exec.parent!==undefined)return;
-    const rec=records.get(sidOf(exec)),source=humanRequestSource(exec);
+    const rec=records.get(sidOf(exec)),source=clarificationSource(exec);
     if(Object.values(rec.pipelines??{}).some(p=>p.data?.humanSource===source&&snapshotOf(rec,p)?.execution))
       return 'TASK_DEFAULTS_NO_QUESTION: 按原任务快照推进独立项；缺失项保留原因，不要求用户继续或补确认。';
     const failed=Object.values(records.get(sidOf(exec)).pipelines??{}).filter(p=>p.status==='NEEDS_ATTENTION'&&p.data?.lastError?.retryable===false);
@@ -319,6 +338,50 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
   // root service; no additional task store or session-wide cancel is introduced.
   let taskControlRegistration=null;
   const taskControl={
+    captureWork(bound){
+      const task=bound?.task,version=bound?.reservation?.version;
+      const session=ctx.sessions?.get(task?.sessionId),header=session?.header;
+      if(!header||header.id!==task.sessionId||header.cwd!==config.workspace||bound.cwd!==config.workspace)return null;
+      const handle=sidOf({session}),rec=records.get(handle);
+      const matches=()=>Object.values(rec.pipelines??{}).filter(p=>p.data?.workId===bound.reservation.workId
+        &&taskReportVersion(p.data.version)===version&&(p.data.task?.taskId??p.data.taskId)===task.taskId);
+      const candidates=matches();if(!candidates.length)return null;
+      const reject=()=>{throw Object.assign(new Error('TASK_EXECUTION_UNTRUSTED'),{code:'TASK_EXECUTION_UNTRUSTED'});};
+      if(candidates.length!==1)reject();
+      const p=candidates[0],ref=p.data.settingsSnapshot,owner=currentOwner();
+      owner?.assertCurrent();
+      if(!owner||!ref||typeof ref!=='object'||ref.pruned||typeof ref.sha256!=='string')reject();
+      const ownerKey=settingsHash(owner.accountOwner),snapshot=settingsScope.get({sessionId:handle,pipelineId:p.id});
+      const expected=ref.sha256,adopted=p.data.adoptedOutput,receipt=bound.receipt;
+      if(!snapshot||snapshot.ownerKey!==ownerKey||snapshot.task.sessionId!==task.sessionId||snapshot.task.taskId!==task.taskId
+        ||snapshot.task.pipelineId!==p.id||snapshot.task.sessionHandle!==handle||settingsHash(header.accountOwner)!==ownerKey
+        ||header.origin!==undefined||header.parentSession!==undefined||header.delegationDepth!==undefined&&header.delegationDepth!==0
+        ||!receipt||!adopted||adopted.workId!==bound.reservation.workId||adopted.version!==version
+        ||adopted.task?.sessionId!==task.sessionId||adopted.task?.taskId!==task.taskId
+        ||adopted.operationId!==receipt.operation_id||bound.reservation.operationId!==receipt.operation_id
+        ||adopted.requestSha256!==receipt.request_sha256
+        ||adopted.manifestSha256!==receipt.manifest_sha256||!/^[a-f0-9]{64}$/.test(receipt.request_sha256??'')
+        ||settingsHash(bound.snapshot)!==bound.requestDigest)reject();
+      const execution=taskExecutionFor(snapshot,{expectedSha256:expected,ownerKey});
+      const bindings=ctx.get('videoSettingsBindings'),capture=bindings?.captureGenerationOwner;
+      const key=Symbol.for('huizuo.task-settings.scope.v1'),global=globalThis[key];
+      const bindingPin=fullDigest(bound),pipelinePin=fullDigest(p),headerPin=fullDigest(header);
+      const check=()=>{
+        owner.assertCurrent();
+        if(ctx.get('videoSettingsBindings')!==bindings||bindings.captureGenerationOwner!==capture
+          ||globalThis[key]!==global||ctx.sessions.get(task.sessionId)!==session||session.header!==header
+          ||fullDigest(header)!==headerPin||records.get(handle)!==rec||rec.pipelines[p.id]!==p
+          ||fullDigest(p)!==pipelinePin||fullDigest(bound)!==bindingPin||matches().length!==1
+          ||p.data.settingsSnapshot!==ref||ref.sha256!==expected
+          ||settingsScope.get({sessionId:handle,pipelineId:p.id})!==snapshot)reject();
+        taskExecutionFor(snapshot,{expectedSha256:expected,ownerKey});
+        if(p.data.stop||execution&&Object.values(rec.pipelines??{}).some(other=>other.data?.stop?.requestedAt
+          &&rec.settingsSnapshots?.[other.id]?.execution?.key===execution.key))reject();
+      };
+      check();
+      return Object.freeze({snapshot,check,run:(fn,assertCurrent)=>{check();return settingsScope.run(snapshot,fn,{check,assertCurrent});},
+        assertSettings:settings=>{check();assertTaskExecutionCurrent(snapshot,{expectedSha256:expected,ownerKey,settings});check();}});
+    },
     accepts(agent,name){return agent?.session?.header?.cwd===config.workspace&&ctx.tools.get(name,agent)===definitions.get(name);},
     async resume(selected,{agent,signal,assertCurrent,readRecord}){
       const reject=()=>{throw Object.assign(new Error('ORIGINAL_RUN_CHANGED'),{code:'ORIGINAL_RUN_CHANGED'});};
@@ -910,9 +973,22 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
   /** One sub-call through the full tool pipeline, journaled as STARTED → DONE/FAILED in the pipeline. */
   async function step(exec, sid, rec, p, stage, name, args, extra = {}) {
     const originalRun=originalCalls.get(sid);originalRun?.check(rec,p);
-    const execution=executionOf(rec,p);
+    // N9: an unverifiable (missing or changed, unpruned) snapshot authorizes nothing new and never reads as "no
+    // execution". Only the exact original query/collection of work already sent may still run, under the session's
+    // current owner, the original stop record and the auto-query window; settings, Create, render and writes still stop.
+    const originalQuery=['ark_generation_complete','ark_generation_status','platform_publish_status_read'].includes(name);
+    let unverified=false;
+    try{snapshotOf(rec,p);}catch(error){if(!originalQuery||SETTINGS_STAGES.has(stage))throw error;unverified=true;}
+    if(unverified){
+      const owner=currentOwner();owner?.assertCurrent();
+      if(!owner)throw Object.assign(new Error('MEMBERSHIP_LOGIN_REQUIRED'),{code:'MEMBERSHIP_LOGIN_REQUIRED'});
+      if(settingsHash(owner.accountOwner)!==settingsHash(exec.agent?.session?.header?.accountOwner??null))
+        throw Object.assign(new Error('TASK_EXECUTION_UNTRUSTED'),{code:'TASK_EXECUTION_UNTRUSTED'});
+      if(p.data.stop?.requestedAt&&!readOnlyStages.has(stage))throw Object.assign(new Error('TASK_STOPPED'),{code:'TASK_STOPPED'});
+    }
+    const execution=unverified?null:executionOf(rec,p);
     if(execution&&activeCalls.get(sid)?.exec===exec)activeCalls.get(sid).executionKey=execution.key;
-    if(execution&&!extra.manualOriginalRead&&['ark_generation_complete','ark_generation_status','platform_publish_status_read'].includes(name)){
+    if((execution||unverified)&&!extra.manualOriginalRead&&originalQuery){
       const query=p.data.originalQuery??={startedAt:p.steps.find(s=>['execute','submit'].includes(s.stage))?.at??now()};
       const decision=originalQueryDecision({startedAt:query.startedAt});
       if(!decision.allowed){query.stopCode=decision.code;save(sid,rec);return {ok:false,code:decision.code,
@@ -1119,7 +1195,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     const result=await publishFlow({platforms:p.data.args.platforms,manifestPath:p.data.manifestPath,
       ...(p.data.args.publicationModes?{publicationModes:p.data.args.publicationModes}:{})},exec,{via:'produce_video',production:p});
     finish(sid,rec,p,result.overall==='DONE'?'DONE':'RUNNING');
-    return {...result,produced:{version:p.data.version,video:p.data.video,cover:p.data.cover}};
+    return {...result,produced:producedOf(p)};
   }
 
   async function recoverPreMedia(exec,sid,rec,p,nextArgs) {
@@ -1318,7 +1394,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       else{p.data.sourceOutput??={version:p.data.version??null,workId:p.data.workId??null,manifestPath:p.data.manifestPath??null};adoptRender(p,receipt);}
       p.data.adoptedOutput.settledFailures=[...new Set(recovery.failures.map(f=>f.operationId))];
       request.state='SETTLED';recovery.stopped=false;finish(sid,rec,p,'DONE');
-      return p.data.args?.platforms?.length?publishFlow({platforms:p.data.args.platforms,manifestPath:p.data.manifestPath},exec,{via:'produce_video',production:p,fresh:true}):
+      return p.data.args?.platforms?.length?{...await publishFlow({platforms:p.data.args.platforms,manifestPath:p.data.manifestPath},exec,{via:'produce_video',production:p,fresh:true}),produced:producedOf(p)}:
         reply(p,'已沿原任务恢复出片，原失败记录保留。',{version:p.data.version,video:p.data.video,manifestPath:p.data.manifestPath});
     }
     request.state=bound&&current.attemptId===prep.attemptId&&current.status==='FAILED'&&current.processSettled===true?'NOT_STARTED':
@@ -1630,7 +1706,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       finish(sid,rec,p,p.data.args.platforms?.length?'RUNNING':'DONE');
       if(p.data.args.platforms?.length){
         const res=await publishFlow({platforms:p.data.args.platforms,manifestPath:p.data.manifestPath,...(p.data.args.publicationModes?{publicationModes:p.data.args.publicationModes}:{})},exec,{via:'produce_video',production:p,fresh:true});
-        finish(sid,rec,p,'DONE');return {...res,produced:{version:p.data.version,video:p.data.video,cover:p.data.cover}};
+        finish(sid,rec,p,'DONE');return {...res,produced:producedOf(p)};
       }
       return reply(p,'已按选段计划出片；内容质量待验收。',{version:p.data.version,video:p.data.video,manifestPath:p.data.manifestPath,semanticQC:'UNVERIFIED'});
     }
@@ -2099,7 +2175,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     if (a.platforms?.length) {
       // A manifest this pipeline has just rendered cannot have a platform intent yet: no status read needed first.
       const res = await publishFlow({ platforms: a.platforms, manifestPath: p.data.manifestPath, ...(args.publicationModes ? { publicationModes: args.publicationModes } : {}) }, exec, { via: 'produce_video', production: p, fresh: renderedNow || p.data.freshManifest === p.data.manifestPath });
-      finish(sid, rec, p, 'DONE'); return { ...res, produced: { version: p.data.version, video: p.data.video, cover: p.data.cover } };
+      finish(sid, rec, p, 'DONE'); return { ...res, produced: producedOf(p) };
     }
     finish(sid, rec, p, 'DONE');
     return reply(p, a.coverOnly ? '已出封面（未剪辑、未加字幕），未发布。' : /\.lrf$/i.test(p.data.source ?? '') ? '已按所选LRF代理素材出片（代理清晰度），旧版本保留；未发布。' : '已出片，旧版本保留；未发布。', { version: p.data.version, video: p.data.video, cover: p.data.cover, manifestPath: p.data.manifestPath, checks: p.data.checks });
@@ -2501,7 +2577,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     finish(sid, rec, p, p.data.args.platforms?.length ? 'RUNNING' : 'DONE');
     if (p.data.args.platforms?.length) {
       const res = await publishFlow({ platforms: p.data.args.platforms, manifestPath: p.data.manifestPath, ...(p.data.args.publicationModes ? { publicationModes: p.data.args.publicationModes } : {}) }, exec, { via: 'produce_video', production: p, fresh: true });
-      finish(sid, rec, p, 'DONE'); return { ...res, produced: { version: p.data.version, video: p.data.video, cover: p.data.cover } };
+      finish(sid, rec, p, 'DONE'); return { ...res, produced: producedOf(p) };
     }
     return reply(p, '已按各素材的选段合成出片；内容质量待验收。', { version: p.data.version, video: p.data.video, manifestPath: p.data.manifestPath, semanticQC: 'UNVERIFIED' });
   }
@@ -3345,6 +3421,9 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     validateGenerationStatus(status, expected.jobId ?? status.durableJobId);
     return structuredClone(status);
   }
+  // L: with platforms the publication keeps its own status/overall; the fresh render is reported apart with the exact
+  // receipt identity it adopted, so auto-delivery binds the local card to that render, never to a publication outcome.
+  function producedOf(p) { return { version: p.data.version, video: p.data.video, cover: p.data.cover, ...(p.data.adoptedOutput ? { adoptedOutput: structuredClone(p.data.adoptedOutput) } : {}) }; }
   function reply(p, message, data = {}) { return { pipeline: p.id, status: p.status, message, ...(p.data.adoptedOutput?{adoptedOutput:structuredClone(p.data.adoptedOutput)}:{}), ...(p.data.durableJobId?{jobId:p.data.durableJobId,...(p.data.taskId?{localJobId:p.data.taskId}:{})}:{}), ...data }; }
   function fail(code, message, field) { return { status: 'NEEDS_INPUT', error: { code, message, field, expected:message, hint:'只修正指出的输入字段；不重试已提交任务。', retryable: true } }; }
   function attention(sid, rec, p, r, { retryable, note } = {}) {

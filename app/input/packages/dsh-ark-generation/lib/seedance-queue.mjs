@@ -126,7 +126,14 @@ export function occupies(row, now) {
     && row.sd_provider_outcome === 'UNKNOWN' && (deadlineOf(row) ?? 0) > now;
 }
 /** Rows the admission dispatcher can send (a normal task-intent request whose retry time has come), FIFO by rowid. */
-export const DISPATCHABLE_SQL = `sd_phase='QUEUED' AND sd_send_fact='NOT_SENT' AND sd_request_intent IS NOT NULL AND COALESCE(sd_next_at,0)<=:now`;
+// Match the scoped legacy quarantine: historical Create evidence cannot be a
+// dispatchable FIFO head, even while a live lease or immutable archive blocks migration.
+export const DISPATCHABLE_SQL = `sd_phase='QUEUED' AND sd_send_fact='NOT_SENT' AND task_id IS NULL AND sd_provider_outcome='UNKNOWN'
+  AND sd_request_intent IS NOT NULL AND COALESCE(sd_next_at,0)<=:now
+  AND COALESCE(http_status,0)<>429 AND COALESCE(outcome_code,'')<>'CREATE_RATE_LIMITED'
+  AND COALESCE(CASE WHEN json_valid(sd_error) THEN json_extract(sd_error,'$.code') END,'')<>'CREATE_RATE_LIMITED'
+  AND COALESCE(CASE WHEN json_valid(sd_queue) THEN json_extract(sd_queue,'$.reason') END,'')<>'RETRY_BACKOFF:429'
+  AND COALESCE(CASE WHEN json_valid(sd_queue) THEN json_extract(sd_queue,'$.predicate') END,'')<>'QUEUE_BLOCKED:RETRY_BACKOFF:429'`;
 
 /** Append one transition to the row's journal (bounded; oldest entries are dropped first). */
 export function journalAppend(previous, entry) {

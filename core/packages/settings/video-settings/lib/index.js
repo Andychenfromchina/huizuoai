@@ -1829,7 +1829,11 @@ const STYLE_LIMITS = Object.freeze({
 	lineSpacingPx: 1024
 });
 function invalid(path, reason) {
-	throw Object.assign(/* @__PURE__ */ new Error(`${path}: ${reason}`), { code: "INVALID_STYLE" });
+	throw Object.assign(/* @__PURE__ */ new Error(`${path}: ${reason}`), {
+		code: "INVALID_STYLE",
+		field: path,
+		expected: reason
+	});
 }
 function record$1(value, path) {
 	if (value === null || typeof value !== "object" || Array.isArray(value) || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) invalid(path, "expected a plain object");
@@ -4412,14 +4416,6 @@ function verifyAudioTailGraph(dataValue, requestValue, graphText, commands) {
 				row(completion.inputWav).path
 			]));
 		}
-		const preview = stage("after-browser-preview", true);
-		one(preview, "-i", encoding.outputPath);
-		one(preview, "-c:v", "copy");
-		one(preview, "-c:a", "aac");
-		one(preview, "-ar", "48000");
-		one(preview, "-b:a", "192k");
-		const artifact = row(list(data.artifacts).find((x) => row(x).role === "after-editing-video"));
-		need(artifact.parentSha256 === row(row(data.singleFinal).video).sha256 && preview.at(-1) === `${request.outputRoot}/${artifact.path}`);
 		const musicCommand = stage("selected-music-native", music.mode === "selected");
 		if (musicCommand) {
 			one(musicCommand, "-i", row(audio.music).path);
@@ -4435,6 +4431,97 @@ function verifyAudioTailGraph(dataValue, requestValue, graphText, commands) {
 			need(analysis.at(-1) === row(stretch.analysisWav).path);
 		}
 	}
+	const previewCodec = copy ? row(copy.originalVideo).codec_name : videoCodec, hevc = previewCodec === "hevc";
+	if (outputEncoding) need(row(row(data.qc).technical).videoCodec === previewCodec);
+	const preview = stage("after-browser-preview", true), previews = list(data.artifacts).map(row);
+	const afters = previews.filter((item) => item.role === "after-editing-video"), befores = previews.filter((item) => item.role === "before-editing-video");
+	need(afters.length === 1 && befores.length === 1);
+	const after = afters[0], before = befores[0], finalVideo = row(row(data.singleFinal).video);
+	need(after.parentSha256 === finalVideo.sha256 && before.parentSha256 === row(request.source).sha256);
+	for (const item of [before, after]) need(typeof item.path === "string" && !item.path.startsWith("/") && !item.path.split("/").some((part) => !part || part === "." || part === ".."));
+	const color = row(row(data.color).output), colorFlags = [];
+	if (hevc) {
+		for (const [key, flag] of [
+			["color_primaries", "-color_primaries"],
+			["color_transfer", "-color_trc"],
+			["color_space", "-colorspace"],
+			["color_range", "-color_range"]
+		]) {
+			const value = color[key];
+			if (![
+				"unknown",
+				"unspecified",
+				null
+			].includes(value)) {
+				need(typeof value === "string");
+				colorFlags.push(flag, value);
+			}
+		}
+		if (color.color_range === "tv" && [
+			"color_primaries",
+			"color_transfer",
+			"color_space"
+		].every((key) => [
+			"unknown",
+			"unspecified",
+			null
+		].includes(color[key]))) colorFlags.push("-bsf:v", "h264_metadata=colour_primaries=2:transfer_characteristics=2:matrix_coefficients=2:video_full_range_flag=0");
+	}
+	need(canonical(preview) === canonical([
+		ffmpeg,
+		"-hide_banner",
+		"-nostdin",
+		"-v",
+		"error",
+		"-n",
+		"-i",
+		encoding.outputPath,
+		"-map",
+		"0:v:0",
+		"-map",
+		"0:a:0",
+		...hevc ? [
+			"-c:v",
+			"libopenh264",
+			"-profile:v",
+			"high",
+			"-pix_fmt",
+			"yuv420p",
+			"-b:v",
+			"8M",
+			...colorFlags
+		] : ["-c:v", "copy"],
+		...spec.pcm ? [
+			"-c:a",
+			"aac",
+			"-ar",
+			"48000",
+			"-b:a",
+			"192k"
+		] : ["-c:a", "copy"],
+		"-movflags",
+		"+faststart",
+		`${request.outputRoot}/${after.path}`
+	]));
+	for (const [name, item] of [["before", before], ["after", after]]) need(canonical(stage(name + "-preview-full-decode", true)) === canonical([
+		ffmpeg,
+		"-hide_banner",
+		"-nostdin",
+		"-v",
+		"error",
+		"-xerror",
+		"-err_detect",
+		"explode",
+		"-i",
+		`${request.outputRoot}/${item.path}`,
+		"-map",
+		"0:v:0",
+		"-map",
+		"0:a:0",
+		"-f",
+		"null",
+		"-"
+	]));
 	const inputs = finalInputs.slice(0, inputCount).flatMap((path) => ["-i", path]);
 	const base = [
 		ffmpeg,
@@ -5083,8 +5170,8 @@ function editedArtifact(artifact) {
 	return ["master", "video"].includes(artifact.kind) && artifact.role === "edited-master" || artifact.kind === "video" && artifact.role === "final-video" && artifact.renderGraphVersion === 1;
 }
 const artifactsHaveSingleFinal = (artifacts) => artifacts.some((item) => item.renderGraphVersion === 1);
-/** A bound sample may show one style caption; it is never ASR or final subtitle evidence. */
-const syntheticSubtitlePreview = (input) => input.mode === "preview" && input.source.kind === "video" && !!input.snapshot.sourceBinding && "sampleId" in input.snapshot.sourceBinding && safeText(input.snapshot.sourceBinding.sampleId) && !input.editing && !input.clip && !input.subtitleRevision && !input.content.subtitleCues?.length && !input.content.transcripts?.length && !input.content.wav && input.snapshot.targets.some((target) => target.kind === "subtitle");
+/** A currently authorized sample/source may show one style caption, never ASR or final evidence. */
+const syntheticSubtitlePreview = (input) => input.mode === "preview" && input.source.kind === "video" && !!input.snapshot.sourceBinding && Object.keys(input.snapshot.sourceBinding).length === 1 && ("sampleId" in input.snapshot.sourceBinding && safeText(input.snapshot.sourceBinding.sampleId) || "sourceId" in input.snapshot.sourceBinding && safeText(input.snapshot.sourceBinding.sourceId)) && !input.editing && !input.clip && !input.subtitleRevision && !input.content.subtitleCues?.length && !input.content.transcripts?.length && !input.content.wav && input.snapshot.targets.some((target) => target.kind === "subtitle");
 const technicalWarningMessages = {
 	BLACK_SPAN: "检测到黑屏片段，请检查成片。",
 	FIRST_FRAME_BLACK: "成片首帧为黑屏，请检查开头。",
@@ -5736,7 +5823,8 @@ var VideoSettingsEngine = class {
 		}
 		const pins = [];
 		for (const fontId of ids) {
-			const font = caps.fonts.find((item) => item.fontId === fontId);
+			const catalogId = fontId === "pingfang-sc-semibold" ? "noto-sans-cjk-sc-bold" : fontId;
+			const font = caps.fonts.find((item) => item.fontId === catalogId);
 			if (!font || font.available === false) fail("FONT_UNAVAILABLE");
 			await pinnedFile(font);
 			const { path, sha256, faceIndex, family, style } = font;
@@ -6207,7 +6295,7 @@ var VideoSettingsEngine = class {
 			if (coverRevision.frameSeconds !== void 0 && (!Number.isFinite(coverRevision.frameSeconds) || coverRevision.frameSeconds < 0)) fail("INVALID_REQUEST");
 		}
 		if (coverRevision !== void 0 && !bound.receipt && request.action === "repair") return this.repairGeneratedCover(request, bound, id, caller, control, signal);
-		const { task, input, source, content, sourceBinding, ingest, composition, access, retainInputs, proofread, revisionPlan } = await this.readWork(bound, id, caller, control, signal, request.action === "reviseSubtitle", false, coverRevision !== void 0, coverRevision?.frameSeconds);
+		const { task, input, source, content, sourceBinding, ingest, composition, access, retainInputs, proofread, revisionPlan } = await this.readWork(bound, id, caller, control, signal, request.action === "reviseSubtitle", false, coverRevision !== void 0, coverRevision?.frameSeconds, request.action === "repair" ? request.targets : void 0);
 		let targets = request.action === "repair" ? request.targets ?? input.snapshot.targets : revisionPlan ? input.snapshot.targets : input.snapshot.targets.filter((target) => target.kind !== "editing");
 		if (coverRevision !== void 0) {
 			targets = targets.filter((target) => target.kind === "cover");
@@ -6443,7 +6531,7 @@ var VideoSettingsEngine = class {
 		if (payload.action !== "render") fail("RENDER_FAILED");
 		return payload.render;
 	}
-	async readWork(bound, id, caller, control, signal, cleanMaster, historicalRead = false, coverOnly = false, explicitCoverSeconds) {
+	async readWork(bound, id, caller, control, signal, cleanMaster, historicalRead = false, coverOnly = false, explicitCoverSeconds, repairTargets) {
 		if (!bound.receipt) fail("EXECUTION_BINDING_UNAVAILABLE");
 		const receipt = clone(bound.receipt), task = clone(bound.task);
 		checkTask(task);
@@ -6478,6 +6566,7 @@ var VideoSettingsEngine = class {
 		const outputDirectory = input.snapshot.outputDirectory ?? join(bound.cwd, "media-output");
 		if (!safeText(outputDirectory) || !isAbsolute(outputDirectory) || resolve(outputDirectory) !== outputDirectory || dirname(receipt.output_root) !== outputDirectory) fail("EXECUTION_BINDING_UNAVAILABLE");
 		if (this.bindings.requestSha256(input) !== receipt.request_sha256 || input.outputRoot !== receipt.output_root || input.snapshot.id !== receipt.snapshot.id || input.snapshot.sha256 !== receipt.snapshot.sha256 || input.snapshot.version !== bound.reservation.version || input.snapshot.sessionId !== task.sessionId || input.snapshot.taskId !== task.taskId) fail("RENDER_REQUEST_CHANGED");
+		if (!object(bound.snapshot) || canonicalJson(bound.snapshot.source) !== canonicalJson(input.source)) fail("RENDER_REQUEST_CHANGED");
 		const snapshotBytes = await read(outputFile(receipt.snapshot.path));
 		if (sha(snapshotBytes) !== receipt.snapshot.file_sha256 || canonicalJson(JSON.parse(snapshotBytes.toString("utf8"))) !== canonicalJson(input.snapshot)) fail("SNAPSHOT_CHANGED");
 		const { sha256: _sha256, ...unsigned } = input.snapshot;
@@ -6642,7 +6731,8 @@ var VideoSettingsEngine = class {
 			if (masters.length > 1) fail("MASTER_NOT_AVAILABLE");
 			if (masters.length === 1) {
 				const master = await artifactPin(masters[0]);
-				const frameSeconds = await outputCoverSeconds(master);
+				const consumesCover = (Array.isArray(repairTargets) ? repairTargets : input.snapshot.targets).some((target) => target?.kind === "cover");
+				const frameSeconds = historicalRead || !consumesCover ? void 0 : await outputCoverSeconds(master);
 				source = {
 					...master,
 					kind: "video",
@@ -8215,8 +8305,9 @@ var VideoSettingsEngine = class {
 		const graph = await internalPin(single.graph);
 		const outputAudio = editingOutputAudio(input);
 		const copyProof = verifySourceCopy(data, input);
-		if (encoding.finalEncodeCount !== (sourceCopy ? 0 : 1) || encoding.outputPath !== videoPath || encoding.ingestEncodeCount !== null || encoding.audio !== outputAudio.label || encoding.previewVideoEncodeCount !== 1 || encoding.previewAudioEncodeCount !== (outputAudio.pcm ? 2 : 1) || encoding.previewRemuxCount !== (outputAudio.pcm ? 0 : 1) || !Array.isArray(encoding.attempts) || encoding.attempts.length < 1 || encoding.attempts.length > 2) fail("INVALID_RENDER_FACTS");
-		const outputCodec = expectedEditing.outputEncoding?.codec ?? "h264", outputDepth = expectedEditing.outputEncoding?.bitDepth ?? 8;
+		const outputCodec = sourceCopy ? copyProof.originalVideo.codec_name : expectedEditing.outputEncoding?.codec ?? "h264";
+		const outputDepth = expectedEditing.outputEncoding?.bitDepth ?? 8, previewVideoEncode = outputCodec === "hevc";
+		if (encoding.finalEncodeCount !== (sourceCopy ? 0 : 1) || encoding.outputPath !== videoPath || encoding.ingestEncodeCount !== null || encoding.audio !== outputAudio.label || encoding.previewVideoEncodeCount !== (previewVideoEncode ? 2 : 1) || encoding.previewAudioEncodeCount !== (outputAudio.pcm ? 2 : 1) || encoding.previewRemuxCount !== (outputAudio.pcm || previewVideoEncode ? 0 : 1) || !Array.isArray(encoding.attempts) || encoding.attempts.length < 1 || encoding.attempts.length > 2) fail("INVALID_RENDER_FACTS");
 		const expectedEncoder = sourceCopy ? "copy" : outputCodec === "hevc" ? "hevc_videotoolbox" : encoding.attempts.length === 1 ? "h264_videotoolbox" : "libopenh264";
 		const expectedProfile = sourceCopy ? copyProof.originalVideo.profile : outputCodec === "h264" ? "High" : outputDepth === 10 ? "Main 10" : "Main";
 		if (outputCodec === "hevc" && encoding.attempts.length !== 1) fail("INVALID_RENDER_FACTS");
@@ -8715,6 +8806,7 @@ var VideoSettingsEngine = class {
 		const sourceRequest = request.source ?? { sampleId: subtitleSampleId ?? caps.samples.find((sample) => sample.source.kind === "image")?.sampleId ?? "" };
 		if (subtitleSampleId && "sampleId" in sourceRequest && sourceRequest.sampleId !== subtitleSampleId) fail("SUBTITLE_SAMPLE_RATIO_MISMATCH");
 		let source = await this.source(selected.state, sourceRequest, id, caps, caller, selected.draft.task?.sessionId, (source) => assertOriginalColor(selected.styles, [selected.draft.target], source.kind));
+		if (selected.draft.target.kind === "cover" && source.kind === "video" && source.frameSeconds === void 0) source.frameSeconds = 0;
 		let content = await this.content(request.content, id, caller, sourceRequest, caps);
 		const originalPreviewSource = clone(source);
 		const sourceInspection = await this.bindings.inspectSource(source, {
@@ -9614,12 +9706,15 @@ var VideoSettingsEngine = class {
 		const attempt = record.attempts.find((item) => item.attemptId === record.currentAttemptId);
 		if (!attempt) fail("ASR_PREPARATION_CORRUPT");
 		if (request.action === "readPreparation" && record.selection.request.selectionGoal && !record.cancelled && !record.render) {
-			const context = await this.preparedSelectionContext(record, id, caller, signal, request.selectionOffset);
-			return {
-				action: request.action,
-				preparation: view(),
-				selection: context
-			};
+			const last = record.attempts.at(-1), transcribed = last?.result?.status === "TRANSCRIBED_NOT_QC" && last.result.emptyResult === false;
+			if (!active && (transcribed || this.writerQuiescent(record, id))) {
+				const context = await this.preparedSelectionContext(record, id, caller, signal, request.selectionOffset);
+				return {
+					action: request.action,
+					preparation: transcribed || attempt.hostAdopted ? view() : view(await this.observePreparation(record, id, caller, signal)),
+					selection: context
+				};
+			}
 		}
 		if (!active && !record.cancelled && !record.render && !attempt.hostAdopted) {
 			const observed = await this.observePreparation(record, id, caller, signal);
@@ -10320,7 +10415,7 @@ var VideoSettingsEngine = class {
 				const stored = await this.authorizedSource(current, binding.sourceId, id, trusted ? void 0 : caller, session.id, false);
 				if (!stored || stored.path !== original.path || stored.sha256 !== original.sha256 || stored.sessionId !== session.id) fail("SOURCE_NOT_AUTHORIZED");
 			}
-			if (canonicalJson((trusted?.editing === null ? void 0 : await this.editing(current, selected.styles, request.targets, id, trusted ? void 0 : caller, session.id, original.kind, false)) ?? null) !== canonicalJson((retry?.selectionPlan ? retry.selection.selected.editing : selected.editing) ?? null)) fail("SOURCE_CHANGED");
+			for (const stage of retry?.selectionPlan ? [retry.selection.selected, selected] : [selected]) if (canonicalJson((trusted?.editing === null ? void 0 : await this.editing(current, stage.styles, request.targets, id, trusted ? void 0 : caller, session.id, original.kind, false)) ?? null) !== canonicalJson(stage.editing ?? null)) fail("SOURCE_CHANGED");
 			if (trusted) await trusted.assertCurrent(false);
 			id.check();
 			signal.throwIfAborted();

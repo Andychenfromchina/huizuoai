@@ -110,7 +110,7 @@
         workspaceRoot: '{{workspace}}'
         validatorPath: '{{skillsRoot}}/new-media-delivery-report/scripts/render_delivery_report.py'
         pythonPath: /Library/Developer/CommandLineTools/Library/Frameworks/Python3.framework/Versions/3.9/Resources/Python.app/Contents/MacOS/Python
-        validatorSha256: 4cbcd5692e0dd5975f668e6ae95b2f5ffd629ea601290762505f0346554f5da9
+        validatorSha256: ed8b864e48f4463be6521491f1fdfad82155668b2a389205e262a0c331b3a320
         publishReceiptRoot: '{{userData}}/harness/baishang-ai/platform-publish'
     - id: baishang-ark-generation
       name: cordis:baishang-ark-generation
@@ -151,9 +151,9 @@
           sourceSha256: 08ec81748e471fd4343d8351dd51a1880373f4c01c649f6c8f82e228488ad2db
         requestTimeoutMs: 30000
         ffmpegPath: '{{appResources}}/baishang-entry/app/input/packages/dsh-media-runtime-darwin-arm64/bin/ffmpeg'
-        ffmpegSha256: 5640ae6fc6f18dc95a871962e6c6c393daefa1fd83dbb42ab14a3248e4e3cafd
+        ffmpegSha256: 7cb8752179a695361fc3cd6e35b3b0c0359cebd1b771587dd3d422ec803ee2e9
         ffprobePath: '{{appResources}}/baishang-entry/app/input/packages/dsh-media-runtime-darwin-arm64/bin/ffprobe'
-        ffprobeSha256: b6b159c07ffa6357d2d99c3f62c864c36a6395a5fe221657f9eba9b4af321311
+        ffprobeSha256: bce74cf7e41d9e3a5fd1921ef152215de62c677b38b87fc6796119096d699e95
     - id: preset-new-media
       name: '@deepseek-ai/dsh-agent-preset'
       config:

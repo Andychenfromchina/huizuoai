@@ -222,7 +222,10 @@ def workspace_file(raw_path: Path, root: Path, where: str, *, within_root: bool 
     return resolved
 
 
-def verified_file(raw_path: Any, raw_sha: Any, root: Path, where: str) -> Path:
+def verified_file(
+    raw_path: Any, raw_sha: Any, root: Path, where: str,
+    *, return_identity: bool = False, expected_identity: tuple | None = None,
+) -> Path | tuple[Path, tuple]:
     path_text = nonempty_string(raw_path, f"{where}.path", 4096)
     if os.path.normpath(path_text) != path_text:
         raise ValidationError(f"{where}.path: expected a canonical local path")
@@ -230,10 +233,34 @@ def verified_file(raw_path: Any, raw_sha: Any, root: Path, where: str) -> Path:
     if not HEX64.fullmatch(sha):
         raise ValidationError(f"{where}.sha256: expected 64 lowercase hex characters")
     resolved = workspace_file(Path(path_text), root, f"{where}.path")
-    actual = sha256_file(resolved)
+    # Hash the same ordinary file that passed the path checks. Artifact callers
+    # retain this identity as well as the report's SHA across payload construction.
+    def identity(info):
+        return (info.st_dev, info.st_ino, info.st_mode, info.st_nlink,
+                info.st_uid, info.st_gid, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+    path_id = identity(resolved.lstat())
+    if expected_identity is not None and path_id != expected_identity:
+        raise ValidationError(f"{where}: file changed since validation")
+    fd = os.open(resolved, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        before = os.fstat(fd)
+        if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1 or identity(before) != path_id:
+            raise ValidationError(f"{where}: file changed before digest read")
+        digest = hashlib.sha256()
+        while True:
+            chunk = os.read(fd, 1024 * 1024)
+            if not chunk:
+                break
+            digest.update(chunk)
+        if (identity(os.fstat(fd)) != path_id or identity(resolved.lstat()) != path_id
+                or workspace_file(resolved, root, f"{where}.path") != resolved):
+            raise ValidationError(f"{where}: file changed during digest read")
+        actual = digest.hexdigest()
+    finally:
+        os.close(fd)
     if actual != sha:
         raise ValidationError(f"{where}.sha256: mismatch for {resolved}; actual={actual}")
-    return resolved
+    return (resolved, path_id) if return_identity else resolved
 
 
 def parse_iso(value: Any, where: str) -> datetime | None:
@@ -1425,11 +1452,14 @@ def validate_and_normalize(data: dict[str, Any], root: Path, trusted_publish_roo
         kind = nonempty_string(item["kind"], f"artifacts[{index}].kind", 32)
         if kind not in ARTIFACT_KINDS:
             raise ValidationError(f"artifacts[{index}].kind: unsupported value {kind}")
-        path = verified_file(item["path"], item["sha256"], root, f"artifacts[{index}]")
+        path, file_identity = verified_file(
+            item["path"], item["sha256"], root, f"artifacts[{index}]", return_identity=True,
+        )
         if path in seen_paths:
             raise ValidationError(f"artifacts[{index}].path: duplicate {path}")
         seen_paths.add(path)
-        artifacts.append({"label": label, "kind": kind, "path": path})
+        artifacts.append({"label": label, "kind": kind, "path": path,
+                          "sha256": item["sha256"], "file_identity": file_identity})
 
     video_hashes = {item["sha256"] for item in data["artifacts"] if item["kind"] == "video"}
     final_video_sha = None
@@ -1585,15 +1615,16 @@ def build_tool_payload(report: dict[str, Any], input_path: Path, root: Path, *, 
             **({"cover": dict(item["cover"])} if "cover" in item else {}),
             **({"submitted_video_sha256": item["submitted_video_sha256"]} if item.get("submitted_video_sha256") else {}),
         })
-    files = [
-        {
+    files = []
+    for index, item in enumerate(report["artifacts"]):
+        verified_file(str(item["path"]), item["sha256"], root, f"artifacts[{index}]",
+                      expected_identity=item["file_identity"])
+        files.append({
             "label": item["label"],
             "path": locator(item["path"]),
             "kind": item["kind"],
-            "sha256": sha256_file(item["path"]),
-        }
-        for item in report["artifacts"]
-    ]
+            "sha256": item["sha256"],
+        })
     payload = {
         "schema_version": TOOL_PAYLOAD_SCHEMA_VERSION,
         "task_id": report["task_id"],

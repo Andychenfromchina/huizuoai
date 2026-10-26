@@ -673,7 +673,7 @@ export type MediaReadinessDirectory = {
 } | {
     path: string;
     state: 'UNAVAILABLE';
-    code: 'MEDIA_DIRECTORY_CHANGED' | 'MEDIA_DIRECTORY_UNAVAILABLE';
+    code: 'MEDIA_DIRECTORY_CHANGED' | 'MEDIA_DIRECTORY_UNAVAILABLE' | 'MEDIA_DIRECTORY_PERMISSION_DENIED' | 'SOURCE_NOT_FOUND';
 } | {
     path: string;
     state: 'READY';

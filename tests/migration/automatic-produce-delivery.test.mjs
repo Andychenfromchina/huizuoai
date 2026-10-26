@@ -250,3 +250,43 @@ test('P2-3 equivalent receipt reobservations have one card across distinct nativ
   assert.equal(f.cards().length,['unknown','contradictory'].includes(mode)?0:1);
  });
 });
+
+// L: produce_video with platforms returns the publication's own status/overall plus a separate `produced` report.
+const adoptionOf=v=>({task:{sessionId:v.session_id,taskId:v.task_id},workId:v.work_id??null,version:v.version,
+ operationId:v.operation_id,requestSha256:v.request_sha256??null,manifestSha256:v.manifest_sha256??null});
+const publication=(overall,state)=>({schema_version:'huizuo-publish-task.v1',task_id:null,overall,manifestPath:'/out/manifest.json',
+ platforms:{douyin:{state,platform_state:state,may_have_submitted:false,publication:'NOT_SUBMITTED',next:'NONE'}},via:'produce_video'});
+test('L produce with platforms presents its rendered card once beside every publication outcome',async t=>{
+ for(const [mode,value] of [['published',publication('DONE','VERIFIED')],['partial',{...publication('NEEDS_ATTENTION','SUBMITTED'),platforms:{douyin:{state:'SUBMITTED'},kuaishou:{state:'FAILED_NO_WRITE'}}}],
+  ['failed',publication('NEEDS_ATTENTION','FAILED_NO_WRITE')],['confirmation',publication('NEEDS_CONFIRMATION','PREFLIGHT')],['login',publication('NEEDS_LOGIN','PREFLIGHT')],
+  ['input',{status:'NEEDS_INPUT',error:{code:'CARD_PLATFORMS_MISMATCH',retryable:true}}]])await t.test(mode,async t=>{
+  const f=await fixture(t),receipt=f.result().value;
+  const parentResult={isError:false,value:{...structuredClone(value),produced:{version:receipt.version,video:'/out/v1.mp4',cover:null,adoptedOutput:adoptionOf(receipt)}}};
+  await f.automatic.observe(f.child,f.result());await f.automatic.observe(f.parent,parentResult);
+  assert.equal(f.cards().length,1);const record=f.cards()[0].data.record;
+  assert.equal(record.status,'PRODUCED_LOCAL');assert.equal(record.production.call_id,f.child.callId);
+  assert.equal(record.work_ref.workId,'work');assert.deepEqual(record.platforms,[]);
+  assert.notEqual(parentResult.value.status,'DONE');assert.equal(parentResult.value.overall,value.overall);
+  await f.automatic.observe(f.parent,parentResult);await f.automatic.observe(f.child,f.result());await f.automatic.observe(f.parent,parentResult);
+  assert.equal(f.cards().length,1);
+ });
+});
+test('L publication outcome alone, unbound production, wrong parent token or failed parent never claim the rendered card',async t=>{
+ for(const mode of ['publication-only','no-adopted','version','operation','task','manifest','parent-token','parent-error','conflict','order'])await t.test(mode,async t=>{
+  const f=await fixture(t),receipt=f.result().value,produced={version:receipt.version,video:'/out/v1.mp4',cover:null,adoptedOutput:adoptionOf(receipt)};
+  const parentResult={isError:false,value:{...publication('DONE','VERIFIED'),produced}};
+  if(mode==='publication-only')delete parentResult.value.produced;
+  if(mode==='no-adopted')delete produced.adoptedOutput;
+  if(mode==='version')produced.adoptedOutput.version+=1;
+  if(mode==='operation')produced.adoptedOutput.operationId='other-operation';
+  if(mode==='task')produced.adoptedOutput.task.taskId='other';
+  if(mode==='manifest')produced.adoptedOutput.manifestSha256='f'.repeat(64);
+  if(mode==='parent-token')f.child.parent=Symbol('forged');
+  if(mode==='parent-error')parentResult.isError=true;
+  if(mode==='order')await f.automatic.observe(f.parent,parentResult);
+  await Promise.resolve(f.automatic.observe(f.child,f.result())).catch(()=>{});
+  if(mode==='conflict'){const distinct=f.result();distinct.value.manifest_sha256='e'.repeat(64);await f.automatic.observe({...f.child,callId:'root:host:4'},distinct);}
+  await f.automatic.observe(f.parent,parentResult)?.catch(()=>{});
+  assert.equal(f.cards().length,0);
+ });
+});

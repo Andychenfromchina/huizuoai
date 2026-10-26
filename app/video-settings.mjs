@@ -1396,20 +1396,22 @@ export function apply(ctx, config) {
       const key=Symbol.for('huizuo.task-settings.scope.v1'),global=globalThis[key];
       const scope=global?.schema==='huizuo-task-settings.v1'?global:ctx.get('taskSettings');
       if(typeof scope?.current!=='function')fail('TASK_SETTINGS_UNAVAILABLE');
-      const current=scope.current,snapshot=current.call(scope),snapshotSha=snapshot?.sha256;
+      const current=scope.current,assertScope=scope.assertCurrent,snapshot=current.call(scope),snapshotSha=snapshot?.sha256;
       const reader=bindings.readDisplayHumanSource;
       const check=()=>{
         captured.assertCurrent();owned.check();options.signal?.throwIfAborted();controller.signal.throwIfAborted();
         if(closed||owned.session.header.cwd!==cwd||scope.current!==current||current.call(scope)!==snapshot
-          ||globalThis[key]!==global||(scope!==global&&ctx.get('taskSettings')!==scope)||bindings.readDisplayHumanSource!==reader)fail('TASK_SETTINGS_DRIFT');
+          ||scope.assertCurrent!==assertScope||globalThis[key]!==global||(scope!==global&&ctx.get('taskSettings')!==scope)||bindings.readDisplayHumanSource!==reader)fail('TASK_SETTINGS_DRIFT');
         if(!snapshot||snapshot.task?.sessionId!==requested.sessionId||snapshot.task?.taskId!==requested.taskId)fail('TASK_EXECUTION_UNTRUSTED');
         return taskExecutionFor(snapshot,{expectedSha256:snapshotSha,ownerKey:digest(captured.accountOwner)});
       };
       // The existing Host scope carries the original pipeline's frozen human
       // identity. Tool/renderer arguments cannot supply or replace that identity.
       if(!check())return null;
+      const assertCurrent=async()=>{check();await assertScope?.call(scope);check();await options.assertCurrent();check();};
+      await assertCurrent();
       const expected={...snapshot.execution.humanSource,cwd};
-      const human=await reader.call(bindings,expected,captured,{...options,async assertCurrent(){check();await options.assertCurrent();check();}});
+      const human=await reader.call(bindings,expected,captured,{...options,assertCurrent});
       check();return {human,taskSnapshotSha256:snapshotSha,check};
     },
     async readDisplayHumanSource(expected, captured, options) {
@@ -1690,10 +1692,36 @@ export function apply(ctx, config) {
       if (request.action === 'reviseSubtitle' || request.action === 'repair') {
         const adapter = ctx.get('videoSettings');
         if (typeof adapter?.repairWork !== 'function') fail('LOCAL_REPAIR_UNAVAILABLE');
-        const result = await adapter.repairWork(request, bound, caller, { signal: operationSignal, assertCurrent: check });
-        await check();
-        if (serviceIdentity(ctx.get('videoSettings')) !== serviceIdentity(adapter)) fail('VIDEO_SETTINGS_SERVICE_CHANGED');
-        return result;
+        // Only the private bound work from videoWorks may resolve the original
+        // Host snapshot. Renderer arguments never select a pipeline or hash.
+        const epoch=taskControlEpoch,repair=adapter.repairWork,read=adapter.call;
+        const controls=[...taskControls].map(control=>({control,capture:control.captureWork}));
+        const matches=controls.flatMap(({control,capture})=>typeof capture==='function'?[capture.call(control,bound)].filter(Boolean):[]);
+        if(matches.length!==1)fail('TASK_EXECUTION_UNTRUSTED');
+        const scope=matches[0],requestPin=digest(request);
+        const current=()=>{
+          captured.assertCurrent();operationSignal.throwIfAborted();controller.signal.throwIfAborted();
+          if(closed||taskControlEpoch!==epoch||digest(request)!==requestPin
+            ||controls.some(({control,capture})=>!taskControls.has(control)||control.captureWork!==capture)
+            ||serviceIdentity(ctx.get('videoSettings'))!==serviceIdentity(adapter)||adapter.repairWork!==repair||adapter.call!==read)
+            fail('VIDEO_SETTINGS_SERVICE_CHANGED');
+          scope.check();
+        };
+        const scopedCheck=async()=>{
+          current();await check();current();
+          if(scope.snapshot.execution){
+            if(typeof read!=='function')fail('TASK_SETTINGS_UNAVAILABLE');
+            const result=await read.call(adapter,{action:'readTaskDefaults'},operationSignal);current();
+            if(result?.ok!==true)fail('TASK_SETTINGS_UNAVAILABLE');
+            scope.assertSettings(result.taskDefaults);
+          }
+          current();
+        };
+        return scope.run(async()=>{
+          await scopedCheck();
+          const result=await repair.call(adapter,request,bound,caller,{signal:operationSignal,assertCurrent:scopedCheck});
+          await scopedCheck();return result;
+        },scopedCheck);
       }
       fail('INVALID_ACTION');
     },

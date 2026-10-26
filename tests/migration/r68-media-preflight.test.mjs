@@ -542,3 +542,87 @@ test('normal render admission checks the original writer before minting any new 
  const id=engine.identity(),state=await engine.store.read(id.ownerKey,id.check);
  assert.equal(state.tasks[JSON.stringify(['session',task.taskId])]?.renderOperations,undefined);
 });
+
+// H: the real producer's missing / permission-denied directory rows survive the Host and remote codecs.
+import {TYPERT as readinessHost} from '../../core/packages/settings/video-settings/lib/typert.host.js';
+import readinessRemote from '../../core/packages/settings/video-settings/lib/typert.remote-client.js';
+import {promises as readinessFs} from 'node:fs';
+// Exercise the shipped bundle through its real module-loader factory as well as both generated faces.
+let readinessFactory;
+new Function('window',readFileSync(new URL('../../core/packages/api/remotes/lib/client.js',import.meta.url),'utf8'))({
+ __ModuleLoader__:{load(value){assert.equal(readinessFactory,undefined);readinessFactory=value.factory;}},
+});
+assert.equal(typeof readinessFactory,'function');
+const readinessContributions=[];
+const readinessClient=readinessFactory(id=>{throw Error('unexpected dependency '+id);});
+const readinessDispose=await readinessClient.apply({remote:{$mount:async contribution=>{
+ readinessContributions.push(contribution);return ()=>{};
+}}});
+const readinessShippedRows=readinessContributions.flatMap(c=>c.descriptors??[])
+ .filter(row=>row.service==='videoSettings'&&row.method==='call');
+assert.equal(readinessShippedRows.length,1);
+await readinessDispose();
+const readinessCodecs=()=>[
+ readinessHost.invocations.find(row=>row.method==='call'),
+ readinessRemote.descriptors.find(row=>row.method==='call'),
+ readinessShippedRows[0],
+].map(row=>row.result.create());
+test('H directory readiness keeps missing and permission-denied distinct through the real engine and all three shipped codecs',async t=>{
+ const f=readinessFixture(t),file=f.file('plain-file').path,locked=resolve(f.directory,'locked');mkdirSync(locked);
+ const cases=[
+  {name:'ENOENT',directory:resolve(f.directory,'missing'),code:'SOURCE_NOT_FOUND'},
+  {name:'ENOTDIR',directory:resolve(file,'child'),code:'SOURCE_NOT_FOUND'},
+  {name:'EACCES',directory:locked,code:'MEDIA_DIRECTORY_PERMISSION_DENIED',mode:0o000},
+  {name:'EPERM',directory:locked,code:'MEDIA_DIRECTORY_PERMISSION_DENIED',opendir:'EPERM'},
+ ];
+ for(const entry of cases)await t.test(entry.name,async t=>{
+  if(entry.mode!==undefined&&process.getuid?.()===0)return t.skip('root ignores directory mode bits');
+  const opendir=readinessFs.opendir;
+  if(entry.mode!==undefined){chmodSync(locked,entry.mode);t.after(()=>chmodSync(locked,0o755));}
+  if(entry.opendir)readinessFs.opendir=async function(path,...args){if(path===locked)throw Object.assign(Error('denied'),{code:entry.opendir});return opendir.call(this,path,...args);};
+  t.after(()=>{readinessFs.opendir=opendir;});
+  let calls=0;
+  const {engine}=await setupEngine(t,{mediaReadiness:async(captured,control)=>{calls++;
+   return settings.readMediaReadiness({directories:{materials:entry.directory,output:f.directory,storage:f.directory},
+    asrRuntime:undefined,runtime:undefined,signal:control.signal,assertCurrent:async()=>{await control.assertCurrent();}});}});
+  const response=await engine.call({action:'readTaskDefaults',ownerEpoch:epoch,includeMediaReadiness:true});
+  assert.equal(response.ok,true,JSON.stringify(response));assert.equal(calls,1);
+  const row=response.mediaReadiness.directories.find(x=>x.role==='materials');
+  assert.deepEqual(row,{role:'materials',path:entry.directory,state:'UNAVAILABLE',code:entry.code});
+  assert.equal(response.mediaReadiness.state,'UNAVAILABLE');
+  for(const codec of readinessCodecs()){
+   assert.deepEqual(codec.parse(response),response,entry.name);
+   for(const bad of [{code:entry.name},{code:'MEDIA_DIRECTORY_MISSING'},{code:entry.code.toLowerCase()},{code:null},{state:'READY'},{path:null},{reason:'extra'}]){
+    const forged=structuredClone(response);Object.assign(forged.mediaReadiness.directories.find(x=>x.role==='materials'),bad);
+    assert.equal(codec.safeParse(forged).success,false,entry.name+' '+JSON.stringify(bad));
+   }
+   const unconfigured=structuredClone(response);Object.assign(unconfigured.mediaReadiness.directories.find(x=>x.role==='materials'),{path:null,state:'NOT_CONFIGURED'});
+   assert.equal(codec.safeParse(unconfigured).success,false,'a not-configured row keeps its own code');
+  }
+ });
+});
+test('H a failed directory read cannot publish missing or denied after owner or settings revision changes',async t=>{
+ const f=readinessFixture(t),missing=resolve(f.directory,'missing');
+ // Owner revoked while the failing access is in flight: the producer rechecks and rejects instead of returning a row.
+ const realpath=readinessFs.realpath;let revoked=false;
+ readinessFs.realpath=async function(path,...args){try{return await realpath.call(this,path,...args);}catch(error){if(path===missing)revoked=true;throw error;}};
+ try{
+  await assert.rejects(settings.readMediaReadiness({...f.args,asrRuntime:undefined,directories:{materials:missing,output:null,storage:null},
+   assertCurrent:async()=>{if(revoked)throw Object.assign(Error('revoked'),{code:'MEMBER_CHANGED'});}}),{code:'MEMBER_CHANGED'});
+  assert.equal(revoked,true);
+ }finally{readinessFs.realpath=realpath;}
+ for(const scenario of ['owner','settings'])await t.test(scenario,async t=>{
+  const fixture=await setupEngine(t,{mediaReadiness:async(captured,control)=>{
+   const value=await settings.readMediaReadiness({directories:{materials:missing,output:null,storage:null},asrRuntime:undefined,runtime:undefined,
+    signal:control.signal,assertCurrent:async()=>{await control.assertCurrent();}});
+   assert.equal(value.directories.find(x=>x.role==='materials').code,'SOURCE_NOT_FOUND');
+   if(scenario==='owner')fixture.revoke();
+   else {const id=fixture.engine.identity();
+    await fixture.engine.store.update(id.ownerKey,id.check,s=>storeModule.revokeTaskDefaults(s,storeModule.memberTaskDefaults(s).revision));}
+   return value;
+  }});
+  const response=await fixture.engine.call({action:'readTaskDefaults',ownerEpoch:epoch,includeMediaReadiness:true});
+  assert.equal(response.ok,false);assert.equal(response.error.code,scenario==='owner'?'MEMBER_CHANGED':'TASK_DEFAULTS_CONFLICT');
+  assert.equal(response.mediaReadiness,undefined);
+ });
+});

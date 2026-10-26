@@ -354,7 +354,7 @@ test('shipped delivery error bundle matches authored timeout and media upload me
  new Function('exports',compile(readFileSync(new URL('core/packages/client/ui-settings-video/src/client/video-error-contract.ts',root),'utf8')))(contract);
  new Function('require','exports',compile(readFileSync(new URL('core/packages/client/ui-settings-video/src/client/video-error-messages.ts',root),'utf8')))(()=>contract,exports);
  const c=client(hooks().React);
- for(const code of ['METADATA_DETAIL_BASIC_TIMEOUT','MEDIA_UPLOAD_PREFLIGHT_UNAVAILABLE','MEDIA_UPLOAD_SIZE_INVALID','MEDIA_UPLOAD_SIZE_MISMATCH','MEDIA_UPLOAD_SESSION_CHANGED','EDIT_DISK_SPACE_CHECK_FAILED'])
+ for(const code of ['METADATA_LIST_TIMEOUT','METADATA_DETAIL_BASIC_TIMEOUT','METADATA_IDENTITY_TIMEOUT','MEDIA_UPLOAD_PREFLIGHT_UNAVAILABLE','MEDIA_UPLOAD_SIZE_INVALID','MEDIA_UPLOAD_SIZE_MISMATCH','MEDIA_UPLOAD_SESSION_CHANGED','EDIT_DISK_SPACE_CHECK_FAILED'])
   assert.equal(c.errorPresentation.videoErrorMessage(code),exports.videoErrorMessage(code),'compiled delivery message: '+code);
  assert.equal(typeof c.errorPresentation.mediaUploadErrorMessage,'function');
  assert.equal(c.errorPresentation.mediaUploadErrorMessage('EDIT_DISK_SPACE_LOW',{requiredBytes:2000000000,availableBytes:1000000000}),
@@ -1625,4 +1625,41 @@ test('defaults callback accepts real Cordis trace wrappers but rejects a replace
   assert.equal(x.rpc.length,1);x.replaceService();assert.notEqual(x.service()[Symbol.for('cordis.original')],original);
   pending.resolve(setupReply(setupOptions()));await rejected;
  });
+});
+
+import vm from 'node:vm';
+test('N4 metadata list and identity timeouts from the real bounded read keep accurate read-only hints',async()=>{
+ const dependency=createRequire(new URL('core/packages/client/ui-settings-video/package.json',root));
+ const ts=dependency('typescript'),authored={},contract={};
+ const compile=source=>ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+ new Function('exports',compile(readFileSync(new URL('core/packages/client/ui-settings-video/src/client/video-error-contract.ts',root),'utf8')))(contract);
+ new Function('require','exports',compile(readFileSync(new URL('core/packages/client/ui-settings-video/src/client/video-error-messages.ts',root),'utf8')))(()=>contract,authored);
+ const emitted=await import(new URL('core/packages/client/ui-settings-video/lib/types/client/video-error-messages.js',root).href);
+ const bundled=readFileSync(new URL('core/packages/client/ui-settings-video/lib/client.js',root),'utf8');
+ // The actual client bounded wait: 120 s for lists, 5 s for basic detail; the code is the stage reached when it fires.
+ const source=readFileSync(clientPath,'utf8'),start=source.indexOf('    const DETAIL_READ_TIMEOUT_MS'),end=source.indexOf('    const detailErrorText',start);
+ const call=source.slice(source.indexOf('        const wait=boundedRead(signal'),source.indexOf('        return wait.run(current.promise)'));
+ const fired=async(request,stage)=>{
+  const timers=[],wait=vm.runInNewContext(source.slice(start,end)+'\n'+call+'\nwait',{signal:new AbortController().signal,request,current:{stage},onSlow(){},
+   AbortController,Promise,Error,Object,setTimeout(fn,ms){const timer={fn,ms};timers.push(timer);return timer;},clearTimeout(timer){if(timer)timer.cleared=true;}});
+  const pending=wait.run(new Promise(()=>{}));pending.catch(()=>{});
+  const limit=timers.filter(t=>t.ms>2000);assert.equal(limit.length,1);limit[0].fn();
+  const reason=await pending.then(()=>assert.fail('timeout must reject'),error=>error);
+  assert.equal(reason.code,'READ_TIMEOUT');return {ms:limit[0].ms,code:reason.message};
+ };
+ assert.deepEqual(await fired({action:'list'},'METADATA_LIST'),{ms:120000,code:'METADATA_LIST_TIMEOUT'});
+ assert.deepEqual(await fired({action:'detail',projection:'basic'},'METADATA_IDENTITY'),{ms:5000,code:'METADATA_IDENTITY_TIMEOUT'});
+ assert.deepEqual(await fired({action:'list'},'METADATA_IDENTITY'),{ms:120000,code:'METADATA_IDENTITY_TIMEOUT'});
+ const c=client(hooks().React),fallback=authored.videoErrorMessage('NOT_A_PRODUCED_CODE');
+ for(const code of ['METADATA_LIST_TIMEOUT','METADATA_IDENTITY_TIMEOUT']){
+  const text=c.errorPresentation.videoErrorText({code});
+  assert.equal(text,authored.videoErrorMessage(code),code);assert.notEqual(authored.videoErrorMessage(code),fallback,code);
+  assert.equal(emitted.videoErrorMessage(code),authored.videoErrorMessage(code),'tsc emit: '+code);
+  assert.ok(bundled.includes('\t\t\t'+code+': '+JSON.stringify(authored.videoErrorMessage(code))+','),'client bundle: '+code);
+  assert.match(text,/已结束本次等待/);assert.match(text,/原任务、版本和文件均保留/);
+  assert.doesNotMatch(text,/未识别|重新生成|再次生成|重新制作|扣费|收费|计费|更换|新任务/);
+ }
+ assert.match(authored.videoErrorMessage('METADATA_LIST_TIMEOUT'),/列表读取超过120秒/);assert.match(authored.videoErrorMessage('METADATA_LIST_TIMEOUT'),/“重新读取”继续只读加载/);
+ // Identity waits are 5 s for card detail and 120 s inside a list read, so the hint names no fixed duration.
+ assert.match(authored.videoErrorMessage('METADATA_IDENTITY_TIMEOUT'),/账号身份核验超时/);assert.doesNotMatch(authored.videoErrorMessage('METADATA_IDENTITY_TIMEOUT'),/[0-9]+秒/);
 });

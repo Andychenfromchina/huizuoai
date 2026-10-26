@@ -250,8 +250,9 @@ export function taskSettingsAccessor() {
   const als = new AsyncLocalStorage();
   const accessor = Object.freeze({
     schema: TASK_SETTINGS_SCHEMA,
-    run: (snapshot, fn) => (snapshot && typeof snapshot === 'object' ? als.run(snapshot, fn) : fn()),
-    current: () => als.getStore() ?? null,
+    run: (snapshot, fn, authority) => (snapshot && typeof snapshot === 'object' ? als.run({ snapshot, authority }, fn) : fn()),
+    current: () => { const entry=als.getStore(); entry?.authority?.check(); return entry?.snapshot ?? null; },
+    assertCurrent: async () => { const entry=als.getStore(); entry?.authority?.check(); await entry?.authority?.assertCurrent(); entry?.authority?.check(); },
     verify: verifyTaskSettingsSnapshot,
   });
   Object.defineProperty(globalThis, TASK_SETTINGS_SCOPE_KEY, { value: accessor, writable: false, enumerable: false, configurable: false });

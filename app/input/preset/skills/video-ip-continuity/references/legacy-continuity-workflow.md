@@ -7,7 +7,9 @@
 1. 在当前任务明确绑定的工作区读取 `memory/video-ip/INDEX.md` 和同目录的 `source-of-truth.json`，再按任务加载其中直接相关的 1–2 个记忆文件。工作区未明确时停止，不搜索其他用户目录替代。
 2. 运行：
 
-   `python3 .dsh/skills/video-ip-continuity/scripts/snapshot_pipeline_state.py --output memory/video-ip/current-state.json`
+   `python3 .dsh/skills/video-ip-continuity/scripts/snapshot_pipeline_state.py --pipeline "<task-pipeline>" --output memory/video-ip/current-state.json`
+
+   `<task-pipeline>` 是当前任务明确绑定的原流水线目录（其下必须有 `output/`），`--pipeline` 为必填参数；未绑定或目录不存在时停止，不猜测、不搜索其他用户目录、不更换任务。
 
 3. 读取 `current-state.json`。把 `LATEST_RUN`、`LAST_PUBLISHED_RUN` 和 `latest_registered_package` 仅当作路由线索，不当作完成、上线或发布目标证明；优先从 `runs/index.jsonl` 和对应 `handoffs/` 恢复已登记任务。
 4. 涉及发布时先按包类型路由。Seedance/既有三平台包读取 [发布目标连续性契约](publish-target-contract.md)，调用无参数 `platform_publish_target_resolve({})` 并只接受 `UNIQUE_READY`。`local-edit-publish-manifest.v1 / HUMAN_REAL_FOOTAGE_EDIT` 改读 [普通本地真人剪辑直达发布契约](local-edit-direct-publish-contract.md)，只接受 Host 的 `UNIQUE_LOCAL_EDIT / DIRECT_MANIFEST_BINDING`；该路径不读取或写入 READY 索引，也不得把旧三平台 manifest 自动扩权到快手。任一路由未给出唯一、完整、无漂移的 Host 结果时都不得进入平台动作。

@@ -443,6 +443,76 @@ if(!process.argv.includes('--list')) test('T4 font compatibility catalog feeds f
  assert.equal(JSON.stringify({styles:h.styles,catalog}),before);
  pins[0].family='changed-return-value';
  assert.equal(JSON.stringify({styles:h.styles,catalog}),before,'Fresh FontPin is detached from the catalog and frozen selections');
+ // The selected legacy ID remains frozen; only the catalog lookup uses Noto.
+ const legacyId='pingfang-sc-semibold',target={kind:'subtitle',ratio:'16:9'};
+ const styles=structuredClone(h.styles);
+ styles.subtitleRatios['16:9'].fontId=legacyId;
+ styles.subtitleRatios['16:9'].maxLines=3;
+ const selected=styles.subtitleRatios['16:9'];
+ const request={task:{sessionId:'original-session',taskId:'original-task'},operationId:'original-op',
+  source:{path:'/fixture/original.mp4',sha256:'a'.repeat(64)},status:'UNKNOWN',once:'original-once',
+  predecessor:{snapshotId:'original-freeze',snapshotSha256:'b'.repeat(64)},targets:[target],styles};
+ const frozen=JSON.stringify(request),frozenSha=createHash('sha256').update(frozen).digest('hex');
+ const legacyPins=await h.engine.fonts(styles,[target],catalog);
+ assert.deepEqual(legacyPins,[{fontId:legacyId,...FONT_COMPAT_PIN}]);
+ assert.equal(catalog.fonts.length,4);
+ assert.equal(catalog.fonts.some(font=>font.fontId===legacyId),false,'No fifth catalog alias');
+ assert.notEqual(legacyPins[0],catalog.fonts.find(font=>font.fontId===FONT_COMPAT_ID));
+ const snapshot={id:'fixture-successor',sha256:'c'.repeat(64),version:2,defaultsRevision:'original-defaults',
+  ...request.task,operationId:request.operationId,predecessor:request.predecessor,styles,targets:[target],fonts:legacyPins};
+ const input={request,snapshot,target,selected,pins:legacyPins};
+ const result=fontCompatibilityRead('fixture=json.loads('+JSON.stringify(JSON.stringify(input))+')\n'+String.raw`
+import copy,hashlib,tempfile,base64
+from PIL import Image,ImageDraw
+import render_subtitle_png as subtitle
+before=json.dumps(fixture,sort_keys=True,ensure_ascii=False)
+ref=subtitle.font_reference(fixture['selected'],fixture['pins'])
+assert ref['fontId']=='pingfang-sc-semibold'
+binding=subtitle.snapshot_binding(fixture['snapshot'],fixture['target'],fixture['selected'],fixture['pins'])
+text='大陈和苏菲，15秒。'
+font=subtitle.load_font(32,ref,text=text)
+assert font.getname()==('Noto Sans CJK SC','Bold')
+image=Image.new('L',(384,64),0);draw=ImageDraw.Draw(image)
+draw.text((8,4),text,font=font,fill=255)
+assert image.getbbox() is not None
+with tempfile.TemporaryDirectory(prefix='t4-legacy-font-',dir=os.environ.get('FONT_ENGINE_EVIDENCE_DIR')) as temp:
+ png=Path(temp)/'glyph.png';image.save(png)
+ with Image.open(png) as check:check.load();assert check.size==(384,64) and check.getbbox()==image.getbbox()
+ data=png.read_bytes()
+for key,value in [('fontId','noto-sans-cjk-sc-bold'),('sha256','0'*64),('path','/not-the-frozen-font.otf'),('faceIndex',1),('family','wrong-family'),('style','wrong-style')]:
+ changed=[{**ref,key:value}]
+ try:subtitle.snapshot_binding(fixture['snapshot'],fixture['target'],fixture['selected'],changed)
+ except ValueError as error:assert str(error)=='RENDER_FONT_SNAPSHOT_MISMATCH'
+ else:raise AssertionError('frozen font equality weakened: '+key)
+try:subtitle.font_reference(fixture['selected'],[{**ref,'fontId':'noto-sans-cjk-sc-bold'}])
+except ValueError as error:assert str(error)=='FONT_UNAVAILABLE'
+else:raise AssertionError('selected legacy ID was replaced')
+assert json.dumps(fixture,sort_keys=True,ensure_ascii=False)==before
+print(json.dumps({'fontId':ref['fontId'],'name':font.getname(),'binding':binding,'pngSha256':hashlib.sha256(data).hexdigest(),'pngBase64':base64.b64encode(data).decode(),'glyphBounds':image.getbbox()}))
+`);
+ assert.equal(result.fontId,legacyId);assert.deepEqual(result.name,['Noto Sans CJK SC','Bold']);
+ assert.deepEqual(result.binding.target,target);
+ assert.equal(result.binding.snapshot.taskId,request.task.taskId);
+ assert.equal(result.binding.snapshot.operationId,request.operationId);
+ assert.equal(createHash('sha256').update(Buffer.from(result.pngBase64,'base64')).digest('hex'),result.pngSha256);
+ assert.equal(JSON.stringify(request),frozen);assert.equal(createHash('sha256').update(JSON.stringify(request)).digest('hex'),frozenSha);
+ assert.equal(selected.fontId,legacyId);assert.equal(selected.enabled,true);assert.equal(selected.maxLines,3);
+ legacyPins[0].family='changed-return-value';
+ assert.equal(JSON.stringify({styles:h.styles,catalog}),before);
+ for(const id of ['classic-subtitle','classic-cover-title','classic-cover-subtitle']){
+  const unchanged=structuredClone(styles);unchanged.subtitleRatios['16:9'].fontId=id;
+  const entry=catalog.fonts.find(font=>font.fontId===id),{path,sha256,faceIndex,family,style}=entry;
+  assert.deepEqual(await h.engine.fonts(unchanged,[target],catalog),[{fontId:id,path,sha256,faceIndex,family,style}]);
+ }
+ for(const id of ['pingfang-sc-semibold-extra','PingFang-SC-Semibold','__proto__','constructor']){
+  const unknown=structuredClone(styles);unknown.subtitleRatios['16:9'].fontId=id;
+  await assert.rejects(()=>h.engine.fonts(unknown,[target],catalog),{code:'FONT_UNAVAILABLE'});
+ }
+ for(const fonts of [catalog.fonts.filter(font=>font.fontId!==FONT_COMPAT_ID),catalog.fonts.map(font=>font.fontId===FONT_COMPAT_ID?{...font,available:false}:font)]){
+  await assert.rejects(()=>h.engine.fonts(styles,[target],{fonts}),{code:'FONT_UNAVAILABLE'});
+ }
+ const stale=structuredClone(catalog);stale.fonts.find(font=>font.fontId===FONT_COMPAT_ID).sha256='0'.repeat(64);
+ await assert.rejects(()=>h.engine.fonts(styles,[target],stale),{code:'SOURCE_CHANGED'});
 });
 
 if(!process.argv.includes('--list')) test('T4 font compatibility missing or wrong manifest pins remain unavailable through the actual catalog and Engine',async t=>{
@@ -463,6 +533,8 @@ if(!process.argv.includes('--list')) test('T4 font compatibility missing or wron
    assert.equal(row.available,false);assert.match(row.error,new RegExp('^'+code+'(?:$|:)'));
   }
   await assert.rejects(()=>h.engine.fonts(h.styles,h.targets,catalog),{code:'FONT_UNAVAILABLE'});
+  const legacy=structuredClone(h.styles);legacy.subtitleRatios['16:9'].fontId='pingfang-sc-semibold';
+  await assert.rejects(()=>h.engine.fonts(legacy,[{kind:'subtitle',ratio:'16:9'}],catalog),{code:'FONT_UNAVAILABLE'});
  });
 });
 

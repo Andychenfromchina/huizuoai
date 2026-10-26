@@ -158,17 +158,19 @@ export function installDesktopUpdateTaskControl(ctx: Context, options: { resumeE
       if (stopped) throw new Error('desktop update: Host is stopping')
       if (generation !== lockGeneration) throw new Error('desktop update: admission lock was superseded')
     }
+    // Releasing this lock must not depend on observation services that may have vanished while locked.
+    if (action === 'unlock') {
+      locked = false
+      lockGeneration++
+    }
     const arkActivity = captureDesktopArkActivity(ctx)
     const agents = ctx.get('agents')
     const jobs = ctx.get('jobs')
     if (agents === undefined || jobs === undefined) throw new Error('desktop update: task services are unavailable')
     const arkActive = arkActivity()
     const active = hasDesktopActiveTasks(agents.list(), jobs) || arkActive
-    if (action === 'unlock') {
-      locked = false
-      lockGeneration++
-      if (pendingResume !== undefined) requestResume(pendingResume)
-    }
+    // Only a fully observed unlock wakes a retained request; a failed observation leaves it pending.
+    if (action === 'unlock' && pendingResume !== undefined) requestResume(pendingResume)
     return active
   }
   return Object.assign(inspect, { resumeOriginalRuns })

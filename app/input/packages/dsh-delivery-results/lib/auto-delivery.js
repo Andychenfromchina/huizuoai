@@ -369,8 +369,11 @@ export function createAutomaticDelivery(registry, {readGoal=()=>null, inspectVid
       settledHostParents.add(exec.token);
       const children=hostChildren.get(session),entry=children?.get(exec.token);
       children?.delete(exec.token);
-      if(!entry?.exec||entry.conflict||result.isError===true||result.value?.status!=='DONE')return;
-      const adopted=result.value.adoptedOutput;
+      // With platforms produce_video keeps the publication's own status/overall and reports its fresh render apart in
+      // `produced`; that report must carry the exact adopted receipt identity checked below. Publication is never DONE here.
+      const production=result.value?.status==='DONE'?result.value:result.value?.produced?.adoptedOutput?result.value.produced:null;
+      if(!entry?.exec||entry.conflict||result.isError===true||!production)return;
+      const adopted=production.adoptedOutput;
       if(adopted){const {settledFailures,...identity}=adopted;if(!isDeepStrictEqual(identity,adoption(entry.result.value)))return;}
       if(entry.recovery&&!adopted||entry.failures?.some(f=>!adopted?.settledFailures?.includes(f.operationId)||!isDeepStrictEqual(f.task,adopted?.task)))return;
       const call=nativeCall(session,exec.callId),callPin=call&&digest(call);

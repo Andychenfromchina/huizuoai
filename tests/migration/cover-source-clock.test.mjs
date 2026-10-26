@@ -1,6 +1,43 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
+import {registerHooks,stripTypeScriptTypes} from 'node:module';
+import {mkdtemp,realpath,writeFile,readFile,rm,cp} from 'node:fs/promises';
+import {join,basename} from 'node:path';
+import {tmpdir} from 'node:os';
+registerHooks({resolve(s,c,n){
+ const aliases={'@deepseek-ai/dsh-atomic-write':'core/packages/util/atomic-write/lib/index.js','@deepseek-ai/dsh-tools':'core/packages/core/tools/lib/types/json-schema.js'};
+ if(aliases[s])return {url:new URL('../../'+aliases[s],import.meta.url).href,shortCircuit:true};
+ if(s==='./types.js'&&c.parentURL?.endsWith('/video-settings/src/tool-schema.js'))return {url:new URL('../../core/packages/settings/video-settings/src/types.ts',import.meta.url).href,shortCircuit:true};return n(s,c);
+},load(u,c,n){const r=n(u,c);if(u.includes('/video-settings/src/')&&u.endsWith('.ts'))return {format:'module',source:stripTypeScriptTypes(Buffer.from(r.source).toString(),{mode:'transform'}),shortCircuit:true};return r;}});
+const {VideoSettingsEngine,validateCoverIntent}=await import(process.env.P1_ENGINE_MODULE??'../../core/packages/settings/video-settings/src/engine.ts');
+const {VideoSettingsStore}=await import('../../core/packages/settings/video-settings/src/store.ts');
+const {getStyle,styleSha256,canonicalJson}=await import('../../core/packages/settings/video-settings/src/style.ts');
+const {createHash}=await import('node:crypto');
+async function previewInput(t,frameSeconds,kind='video',clipped=false){
+ const dir=await realpath(await mkdtemp(join(tmpdir(),'cover-preview-')));
+ t.after(async()=>{if(process.env.RNI_EVIDENCE_DIR)await cp(dir,join(process.env.RNI_EVIDENCE_DIR,basename(dir)),{recursive:true,errorOnExist:true,force:false});await rm(dir,{recursive:true,force:true});});
+ const path=join(dir,kind==='video'?'sample.mov':'sample.png');await writeFile(path,'inert',{mode:0o600});
+ const source={kind,path,sha256:createHash('sha256').update('inert').digest('hex')},ownerKey='a'.repeat(64),id={ownerKey,check(){}},ref={draftId:'cover-draft',version:1};
+ const target={kind:'cover',platform:'douyin',orientation:'vertical'},engine=Object.create(VideoSettingsEngine.prototype);engine.store=new VideoSettingsStore(join(dir,'store'));
+ await engine.store.update(ownerKey,id.check,s=>{
+  if(kind==='video'){s.styles.editing=structuredClone(getStyle(s.styles,{kind:'editing'}));s.styles.editing.color={mode:'original'};}
+  s.drafts[ref.draftId]={...ref,baseRevision:s.defaultsRevision,target,scope:'preview',task:null,dirty:false,updatedAt:1,preview:null,style:getStyle(s.styles,target)};
+ });
+ const before=await engine.store.read(ownerKey,id.check),identity={schemaVersion:1,files:[]},caps={samples:[{sampleId:'cover-sample',source}],rendererIdentity:identity};
+ const request={action:'preview',ref,source:{sampleId:'cover-sample',...(frameSeconds===undefined?{}:{frameSeconds})},content:{title:'Bound cover',subtitle:'Bound subtitle'},...(clipped?{clip:{startSeconds:10,endSeconds:40}}:{})},original=structuredClone(request);
+ let captured;const sentinel=Error('CONTROLLED_AFTER_FREEZE');
+ engine.fonts=async()=>[];
+ engine.bindings={runtime:{ffmpeg:source,ffprobe:source},capabilities:async()=>caps,requestSha256:styleSha256,
+  inspectSource:async(_s,c)=>{await c.assertCurrent();return {durationSeconds:60};},
+  prepareIngest:async(s,c)=>{await c.assertCurrent();return {originalSource:s,workingSource:s};},verifyIngest:async(_i,c)=>{await c.assertCurrent();},
+  prepareExecution:async()=>{},releaseExecution:()=>{},render:async(input,c)=>{await c.beforeFreeze();await c.freeze();captured=input;throw sentinel;}};
+ await assert.rejects(engine.preview(request,id,undefined,new AbortController().signal),e=>e===sentinel);
+ assert.deepEqual(request,original);const after=await engine.store.read(ownerKey,id.check);
+ assert.deepEqual(after.styles,before.styles);assert.deepEqual(after.sources,before.sources);
+ const bytes=await readFile(join(captured.outputRoot,'host-request.json'),'utf8');assert.equal(bytes,canonicalJson(captured));assert.equal(styleSha256(JSON.parse(bytes)),engine.bindings.requestSha256(captured));
+ return captured;
+}
 
 const media=new URL('../../app/input/packages/dsh-local-media-drawing/',import.meta.url).pathname;
 const prelude=String.raw`
@@ -50,7 +87,14 @@ assert len(mapping)==1 and analysis[0]<mapping[0]<native[0],(mapping,analysis,na
 ]) test(name,()=>{const r=spawnSync('python3',['-B','-',media],{input:prelude+body,encoding:'utf8'});assert.equal(r.status,0,r.stderr+r.stdout);});
 
 // Execute the outer render consumer after the real inner coordinate mapper. No decoder/encoder runs.
-test('inner source frame mapping reaches the outer render gate and verified clean frame',()=>{
+test('inner source frame mapping reaches the outer render gate and verified clean frame',async t=>{
+ const captured=[];
+ for(const [frame,clipped] of [[undefined,false],[0,false],[12,true],[32,true],[undefined,true]]){
+  const input=await previewInput(t,frame,'video',clipped);assert.equal(input.source.frameSeconds,frame??0);captured.push(input);
+ }
+ const image=await previewInput(t,undefined,'image');assert.equal(Object.hasOwn(image.source,'frameSeconds'),false);
+ const final=structuredClone(captured[0]);delete final.source.frameSeconds;
+ assert.throws(()=>validateCoverIntent(final.content,final.source,final.snapshot.styles,final.snapshot.targets),e=>e.code==='COVER_FRAME_REQUIRED');
  const body=String.raw`
 tree=ast.parse((Path(sys.argv[1])/'render_settings.py').read_text())
 fn=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='render')
@@ -85,5 +129,20 @@ try:exec(outer,globals())
 except ValueError:pass
 else:raise AssertionError('outside final duration accepted')
 `;
- const r=spawnSync('python3',['-B','-',media],{input:prelude+body,encoding:'utf8'});assert.equal(r.status,0,r.stderr+r.stdout);
+ const actual=String.raw`
+requests=__import__('json').loads(sys.argv[2])
+for request in requests:
+ seconds=request['source']['frameSeconds'];clipped='clip' in request
+ ranges=[segment(300,1200)] if clipped else [segment(0,1800)]
+ if clipped and seconds==0:
+  try:cover_frame_selection(seconds,ranges,30,30,900)
+  except ValueError:continue
+  else:raise AssertionError('removed default zero was clamped')
+ selection=cover_frame_selection(seconds,ranges,30,30,900 if clipped else 1800)
+ selection['sourceSha256']=request['source']['sha256'];snapshot=request['snapshot'];source=Path('/fixture/final.mp4');root=Path('/fixture')
+ editing={'source':request['source'],'segments':ranges,'comparison':{'frameRate':'30'},'qc':{'technical':{'frameRate':'30','frameCount':900 if clipped else 1800}},'cleanCoverFrame':{'path':'/fixture/clean.png','sha256':'b'*64,'sourceFrame':selection['sourceFrame'],'outputFrame':selection['outputFrame'],'selection':selection}}
+ video_info=((100,100),30 if clipped else 60,None,None)
+ exec(outer,globals());assert frame_seconds==selection['outputSeconds']
+`;
+ const r=spawnSync(process.env.HUIZUO_TEST_PYTHON??'python3',['-B','-',media,JSON.stringify(captured)],{input:prelude+body+actual,encoding:'utf8'});assert.equal(r.status,0,r.stderr+r.stdout);
 });

@@ -47,6 +47,23 @@ const isChild = agent => agent?.session?.header?.origin === 'subagent'
 const isMain = agent => !!agent?.session?.header && agent.session.header.origin === undefined
   && agent?.session?.header?.parentSession === undefined
   && (agent?.session?.header?.delegationDepth === undefined || agent.session.header.delegationDepth === 0);
+// J: a session-controller fork copies parentSession without a delegation origin (depth absent live, 0 persisted).
+// Only the live registry proves a top-level root (a delegated child never is), and only a direct human message in the
+// fork's own log proves a user continued it; copied ancestor history opens nothing. Such a fork regains the ordinary
+// catalog; paid generation stays main-only, and one-time execution and task control still check the main session.
+const FORK_EXCLUDED = new Set(['seedance_generate']), DIRECT_HUMAN_KEYS = ['kind', 'rpcId', 'clientTimeZone'];
+const isUserFork = (agents, agent) => {
+  const session = agent?.session, header = session?.header;
+  if (!header || header.origin !== undefined || (header.delegationDepth !== undefined && header.delegationDepth !== 0)
+    || typeof header.parentSession !== 'string' || !header.parentSession || header.parentSession === header.id
+    || agent.id !== header.id || session.id !== header.id || typeof session.isOwnSeq !== 'function') return false;
+  try {
+    if (agents?.get?.(agent.id) !== agent || !agents.roots().includes(agent)) return false;
+    const events = Array.isArray(session.events) ? session.events : session.snapshotEvents?.();
+    return Array.isArray(events) && events.some(e => e?.type === 'user/message' && e.data?.role === 'user' && session.isOwnSeq(e.seq)
+      && e.data.source?.kind === 'user' && Object.keys(e.data.source).every(key => DIRECT_HUMAN_KEYS.includes(key)));
+  } catch { return false; }
+};
 /** Step tools the pipelines own: the model must not call them directly once the pipelines are on. */
 export const HOST_ONLY_TOOLS = Object.freeze(['video_settings_render', 'video_cards', 'delivery_result', 'baishang_local_exec', 'ark_generation_status',
   'ark_generation_prepare', 'ark_generation_character_status', 'ark_generation_rights_confirm', 'ark_generation_paid_authorize',
@@ -267,7 +284,8 @@ export function apply(ctx, config = {}) {
       ctx.on('system-prompt/assemble', async (_assembly, context, next) => {
         const assembled = await next();
         // C11-4: the model gets the compact view; the registered full schema still validates every call.
-        const visible = isChild(context?.agent) ? CHILD_TOOLS : isMain(context?.agent) ? catalog : new Set();
+        const visible = isChild(context?.agent) ? CHILD_TOOLS : isMain(context?.agent) ? catalog
+          : isUserFork(ctx.get?.('agents') ?? ctx.agents, context?.agent) ? new Set([...catalog].filter(name => !FORK_EXCLUDED.has(name))) : new Set();
         const execution = isMain(context?.agent) ? trustedTask(context) : null;
         return { ...assembled, tools: (assembled.tools ?? []).filter(t => visible.has(t?.name) && (!execution || t?.name !== 'ask_user_question')).map(t => (config.toolViews === 'off' ? t : modelToolView(t))) };
       }, { prepend: true });

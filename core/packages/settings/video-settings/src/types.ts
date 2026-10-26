@@ -572,7 +572,7 @@ export type MediaReadinessDirectory = {
     role: 'materials' | 'output' | 'storage';
 } & (
     | { path: null; state: 'NOT_CONFIGURED'; code: 'MEDIA_DIRECTORY_NOT_CONFIGURED' }
-    | { path: string; state: 'UNAVAILABLE'; code: 'MEDIA_DIRECTORY_CHANGED' | 'MEDIA_DIRECTORY_UNAVAILABLE' }
+    | { path: string; state: 'UNAVAILABLE'; code: 'MEDIA_DIRECTORY_CHANGED' | 'MEDIA_DIRECTORY_UNAVAILABLE' | 'MEDIA_DIRECTORY_PERMISSION_DENIED' | 'SOURCE_NOT_FOUND' }
     | { path: string; state: 'READY'; code: null; device: string; inode: string; permissionCheck: 'ACCESS_AND_DIRECTORY_READ' }
 );
 /** Decimal byte strings preserve filesystem values beyond Number.MAX_SAFE_INTEGER. */

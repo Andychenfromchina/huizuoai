@@ -8685,7 +8685,12 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				]),
 				path: generationText(4096),
 				state: literal("UNAVAILABLE"),
-				code: _enum(["MEDIA_DIRECTORY_CHANGED", "MEDIA_DIRECTORY_UNAVAILABLE"])
+				code: _enum([
+					"MEDIA_DIRECTORY_CHANGED",
+					"MEDIA_DIRECTORY_UNAVAILABLE",
+					"MEDIA_DIRECTORY_PERMISSION_DENIED",
+					"SOURCE_NOT_FOUND"
+				])
 			}),
 			strictObject({
 				role: _enum([

@@ -151,17 +151,17 @@ function installDesktopUpdateTaskControl(ctx, options = {}) {
 			if (stopped) throw new Error("desktop update: Host is stopping");
 			if (generation !== lockGeneration) throw new Error("desktop update: admission lock was superseded");
 		}
+		if (action === "unlock") {
+			locked = false;
+			lockGeneration++;
+		}
 		const arkActivity = captureDesktopArkActivity(ctx);
 		const agents = ctx.get("agents");
 		const jobs = ctx.get("jobs");
 		if (agents === void 0 || jobs === void 0) throw new Error("desktop update: task services are unavailable");
 		const arkActive = arkActivity();
 		const active = hasDesktopActiveTasks(agents.list(), jobs) || arkActive;
-		if (action === "unlock") {
-			locked = false;
-			lockGeneration++;
-			if (pendingResume !== void 0) requestResume(pendingResume);
-		}
+		if (action === "unlock" && pendingResume !== void 0) requestResume(pendingResume);
 		return active;
 	};
 	return Object.assign(inspect, { resumeOriginalRuns });

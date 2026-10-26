@@ -15,7 +15,7 @@ export const DEFAULT_PLATFORMS = ['wechat_channels', 'douyin', 'kuaishou'] as co
 export const STYLE_LIMITS = Object.freeze({ canvasMinWidth: 160, canvasMinHeight: 120, canvasSide: 4096, canvasPixels: 16_777_216, fontSizePx: 4096, strokePx: 128, lines: 8, subtitleChars: 120, lineSpacingPx: 1024 })
 
 function invalid(path: string, reason: string): never {
-  throw Object.assign(new Error(`${path}: ${reason}`), { code: 'INVALID_STYLE' })
+  throw Object.assign(new Error(`${path}: ${reason}`), { code: 'INVALID_STYLE', field: path, expected: reason })
 }
 
 function record(value: unknown, path: string): Record<string, unknown> {
