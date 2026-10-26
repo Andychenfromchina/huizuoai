@@ -367,19 +367,20 @@ test('readiness original generation producer labels provider credential policy o
   return next(specifier,context);
  }});
  let mountReadiness;try{({mountReadiness}=await import('../../app/readiness.mjs'));}finally{hook.deregister();}
- const services=new Map(),calls=[];
- const bindings={captureGenerationOwner:()=>({assertCurrent(){}}),generationReadiness:async()=>({
+ const {Context}=await import(dependency.resolve('@deepseek-ai/cordis'));
+ const ctx=new Context(),calls=[],hs=hooks();
+ try{
+ const bindings={captureGenerationOwner:()=>({accountOwner:{platformOrigin:'https://fixture.invalid',memberId:'fixture-member'},assertCurrent(){}}),generationReadiness:async()=>({
   provider:{state:'blocked',code:'PROVIDER_UNAVAILABLE'},credential:{state:'blocked',code:'CREDENTIAL_MISSING'},
   policy:{state:'unknown',code:'POLICY_UNCHECKED'},catalog:{state:'ready',code:'CATALOG_READY'},
   ffmpeg:{state:'ready',code:'RENDERER_READY'}})};
- services.set('videoSettingsBindings',bindings);
- services.set('membershipSession',{captureBusinessSession:()=>({assertCurrent(){}})});
- const ctx={on(){},get:name=>services.get(name),provide:(name,value)=>services.set(name,value)};
+ ctx.provide('videoSettingsBindings',bindings);
+ ctx.provide('membershipSession',{captureBusinessSession:()=>({assertCurrent(){}})});
  mountReadiness(ctx,bindings);
- const report=await services.get('baishangReadiness').check({pipeline:'generation'});
+ const report=await ctx.get('baishangReadiness').check({pipeline:'generation'});
  assert.deepEqual(report.items.filter(x=>['provider','credential','policy'].includes(x.id)).map(({id,state,page})=>({id,state,page})),[
   {id:'provider',state:'blocked',page:'models'},{id:'credential',state:'blocked',page:'models'},{id:'policy',state:'unknown',page:'models'}]);
- const hs=hooks(),api=loadClient(hs.React).technicalFailureUi;
+ const api=loadClient(hs.React).technicalFailureUi;
  const value=api.readinessRefusal(report);assert.ok(value);
  const tree=api.ReadinessRefusal({value:{readiness:value},name:'seedance_generate',openPage:page=>calls.push(page)});
  const rows=nodes(tree,n=>n.type==='li');
@@ -397,5 +398,5 @@ test('readiness original generation producer labels provider credential policy o
  const oldTree=api.ReadinessRefusal({value:{readiness:legacy},name:'seedance_generate'});
  for(const label of ['方舟凭据','模型连通','其他检查项','未核验'])assert.ok(text(oldTree).includes(label),label);
  assert.equal(api.readinessRefusal({...report,items:[{id:'credential',state:'blocked',code:'MISSING',page:'shell'}]}),null);
- hs.dispose();
+ }finally{hs.dispose();await ctx.fiber.dispose();}
 });

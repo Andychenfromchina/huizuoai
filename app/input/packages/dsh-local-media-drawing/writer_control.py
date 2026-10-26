@@ -678,19 +678,42 @@ def continue_prepared(ctx, request):
         values[key] = ingest.strict_json(raw)
     old = values['prepared']['binding']; old_digest = bound_hash(old)
     need(previous['recordId'] == hashlib.sha256(encode({'ownerKey': b['ownerKey'], 'operationId': b['operationId'], 'kind': 'ingest'})).hexdigest(), UNKNOWN)
-    need({k: v for k, v in old.items() if k not in ('worker', 'implementation')} ==
-         {k: v for k, v in b.items() if k not in ('worker', 'implementation')}, UNKNOWN)
+    need({k: v for k, v in old.items() if k not in ('worker', 'implementation', 'runtime')} ==
+         {k: v for k, v in b.items() if k not in ('worker', 'implementation', 'runtime')}, UNKNOWN)
     need(old['worker'] == {'kind': 'ingest', 'request': files['worker']} and b['worker']['kind'] == 'ingest', UNKNOWN)
     old_rows = {r['role']: r for r in old['implementation']['files']}
     new_rows = {r['role']: r for r in b['implementation']['files']}
-    need(len(old_rows) == len(old['implementation']['files']) and old_rows.keys() == new_rows.keys(), UNKNOWN)
+    need(len(old_rows) == len(old['implementation']['files']) and len(new_rows) == len(b['implementation']['files'])
+         and old_rows.keys() == new_rows.keys(), UNKNOWN)
     # This admission is limited to the inspected Build86 pre-worker failure.
     # A different old import graph cannot inherit its pre-dispatch conclusion.
     old_identity = ingest.identity({'schemaVersion': 1, 'files': [
         {'role': role, 'sha256': old_rows[role]['sha256']} for role in sorted(old_rows)]})['sha256']
     need(len(old_rows) == 137 and old_identity == old['implementation']['sha256'] ==
          '40da41397ef08b1a991ac805318d668579d0554a7d994bb5c03eb1e39c9de0a8', UNKNOWN)
-    need(all(old_rows[k] == new_rows[k] for k in old_rows if k not in ('writer-control-python', 'ingest-python')), UNKNOWN)
+    # Historical declarations must agree across all original layers; they are
+    # never current executable evidence. validate() checks current physical pins.
+    need(values['worker']['runtime'] == old['runtime']
+         and values['worker']['implementation'] == old['implementation'], UNKNOWN)
+    need(old['runtime'].keys() == b['runtime'].keys() == {'ffmpeg', 'ffprobe', 'bundledPython'}, UNKNOWN)
+    need(old['runtime']['bundledPython'] == b['runtime']['bundledPython'], UNKNOWN)
+    for key, role in (('ffmpeg', 'ffmpeg'), ('ffprobe', 'ffprobe'), ('bundledPython', 'bundled-python')):
+        for runtime, rows in ((old['runtime'], old_rows), (b['runtime'], new_rows)):
+            need(runtime[key] == {k: rows[role][k] for k in ('path', 'bytes', 'sha256')}, UNKNOWN)
+    # Only these reviewed old -> current media tuples can cross this boundary.
+    for role, old_size, old_sha, new_size, new_sha in (
+        ('ffmpeg', 9457376, '5640ae6fc6f18dc95a871962e6c6c393daefa1fd83dbb42ab14a3248e4e3cafd',
+         9494136, '7cb8752179a695361fc3cd6e35b3b0c0359cebd1b771587dd3d422ec803ee2e9'),
+        ('ffprobe', 9249216, 'b6b159c07ffa6357d2d99c3f62c864c36a6395a5fe221657f9eba9b4af321311',
+         9284760, 'bce74cf7e41d9e3a5fd1921ef152215de62c677b38b87fc6796119096d699e95')):
+        need((old_rows[role]['bytes'], old_rows[role]['sha256']) == (old_size, old_sha)
+             and (new_rows[role]['bytes'], new_rows[role]['sha256']) == (new_size, new_sha), UNKNOWN)
+    for role, size, digest in (
+        ('writer-control-python', 42478, 'e5768a9eb28a3066f9ad95604bf5c73fe83fec5bd710646f156d20a8cace6291'),
+        ('ingest-python', 69311, '4d1d077f3ab18bd80eac7404a3800dae16b4bd3b8d5b6c855ab967669b3696c0')):
+        need((old_rows[role]['bytes'], old_rows[role]['sha256']) == (size, digest), UNKNOWN)
+    need(all(old_rows[k] == new_rows[k] for k in old_rows
+             if k not in ('writer-control-python', 'ingest-python', 'ffmpeg', 'ffprobe')), UNKNOWN)
     need(all(old_rows[k]['path'] == new_rows[k]['path'] for k in old_rows), UNKNOWN)
     prepared = values['prepared']; launch = values['launch']; process = values['process']; outcome = values['outcome']; failure = values['stdout']
     need(prepared == {'protocolVersion': 1, 'bindingSha256': old_digest, 'binding': old, 'workerExecution': values['worker']['execution']}, UNKNOWN)

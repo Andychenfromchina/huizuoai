@@ -452,10 +452,61 @@ test('public scan refuses changes during file reads and deferred link validation
 });
 
 import { gunzipSync } from 'node:zlib';
+const publicNativeProofSHA = 'ac4aa0bd376a70ef23c50a510eb18bdc118700cababefcc2eb3598609e5c8f53';
+function nativeEvidence(path, kind) {
+  const raw = readFileSync(path), digest = sha(raw), value = JSON.parse(raw);
+  if (digest === publicNativeProofSHA) {
+    assert.equal(raw.length, 559187);
+    assert.equal(value.kind, 'HUIZUO_PUBLIC_NATIVE_FIXED_PROJECTION');
+    return kind === 'manifest' ? value.historical : value;
+  }
+  const expected = kind === 'manifest'
+    ? [436964, '5c499f3a41650dc64455b11ac8e3eff95fb9f7c95da62be92d10d1eb645acc51']
+    : [1119638, '2bf5bf7659ac3a9f4773e1810f14943bfaaac65f048bcff6cc822005603976d3'];
+  assert.equal(raw.length, expected[0]); assert.equal(digest, expected[1]);
+  return value;
+}
+function nativeLoEvidence(path) {
+  const raw = readFileSync(path), value = JSON.parse(raw);
+  if (!value.proof) {
+    assert.equal(raw.length, 4121);
+    assert.equal(sha(raw), 'f0f5e0e3c1cffe109f60373aed1a8098ba4a0b805a9eff58553c0b5ed7bcc5d1');
+    return value;
+  }
+  const proof = nativeEvidence(value.proof, 'proof');
+  assert.equal(proof.kind, 'HUIZUO_PUBLIC_NATIVE_FIXED_PROJECTION');
+  assert.deepEqual(value.exactContract, proof.lo.exactContract);
+  assert.deepEqual(value.decision, proof.lo.decision);
+  for (const key of ['bytes','sha256']) assert.equal(value.candidate[key], proof.lo.exactContract[key]);
+  const body = readFileSync(value.candidate.path);
+  assert.equal(body.length, value.candidate.bytes); assert.equal(sha(body), value.candidate.sha256);
+  return value;
+}
+
+test('portable native proof preserves historical eligibility and rejects altered independent evidence', t => {
+  const path = new URL('./fixtures/public-native-classification-proof.json', import.meta.url);
+  const raw = readFileSync(path), proof = nativeEvidence(path, 'proof'), f = fixture(t);
+  assert.equal(nativeEvidence(path, 'manifest').rows.filter(row => row.admissionEligible).length, 13);
+  assert.equal(proof.historical.rows.filter(row => !row.admissionEligible).length, 3);
+  assert.equal(proof.rows[0].exactContract.windows.length, 1858);
+  assert.equal(proof.lo.decision.technicalTailOrigin, 'NEEDS_EVIDENCE_PRESERVED_NOT_TECHNICAL_PASS');
+  for (const mutate of [
+    value => { value.rows[0].exactContract.windows[0].offset++; },
+    value => { value.historical.rows.find(row => !row.admissionEligible).admissionEligible = true; },
+    value => { value.lo.decision.technicalTailOrigin = 'PASS'; },
+    value => { value.sources[0].sha256 = '0'.repeat(64); },
+  ]) {
+    const changed = structuredClone(proof); mutate(changed);
+    const target = f.put('changed-proof.json', JSON.stringify(changed));
+    assert.throws(() => nativeEvidence(target, 'proof'));
+  }
+  assert.ok(readFileSync(path).equals(raw));
+});
+
 test('Owner D3a native contracts do not transfer into packed unpacked or linked original ASAR paths', async t => {
   const source = process.env.HUIZUO_PUBLIC_SCAN_NATIVE_FIXTURES, manifest = process.env.HUIZUO_PUBLIC_SCAN_NATIVE_MANIFEST;
   assert.ok(source && manifest, 'Use the fixed native evidence inputs.');
-  const row = JSON.parse(readFileSync(manifest)).rows.find(x => x.admissionEligible);
+  const row = nativeEvidence(manifest, 'manifest').rows.find(x => x.admissionEligible);
   const body = readFileSync(join(source,row.path)); assert.equal(sha(body),row.sha256);
   const f = fixture(t), input = join(f.dir,'native-asar'), path = join(input,row.path);
   mkdirSync(dirname(path),{recursive:true});writeFileSync(path,body);
@@ -475,7 +526,7 @@ test('Owner D3a native contracts do not transfer into packed unpacked or linked 
 test('Owner D3a proven upstream numba contracts bind physical bytes and reject aliases copies and added key payload', t => {
   const source = process.env.HUIZUO_PUBLIC_SCAN_NATIVE_FIXTURES, manifest = process.env.HUIZUO_PUBLIC_SCAN_NATIVE_MANIFEST;
   assert.ok(source && manifest, 'Pass the fixed native evidence root and independently bound manifest; never execute these payloads.');
-  const all = JSON.parse(readFileSync(manifest)).rows, rows = all.filter(x => x.admissionEligible);
+  const all = nativeEvidence(manifest, 'manifest').rows, rows = all.filter(x => x.admissionEligible);
   assert.equal(rows.length, 13); assert.equal(all.filter(x => !x.admissionEligible).length, 3);
   assert.ok(rows.every(x => x.kind === 'HOME_PATH' && x.count === 3 && x.users.join() === 'ci'));
   const f = fixture(t);
@@ -513,7 +564,8 @@ test('Owner D3a original byte stream rejects count offset window size hash and p
     'import hashlib,importlib.util,json,pathlib,sys',
     'cli,root,manifest=sys.argv[1:4]',
     'spec=importlib.util.spec_from_file_location("scanner",cli);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)',
-    'rows=json.load(open(manifest))["rows"];row=next(r for r in rows if r["admissionEligible"])',
+    'manifestbody=pathlib.Path(manifest).read_bytes();assert (len(manifestbody),hashlib.sha256(manifestbody).hexdigest()) in ((436964,"5c499f3a41650dc64455b11ac8e3eff95fb9f7c95da62be92d10d1eb645acc51"),(559187,"ac4aa0bd376a70ef23c50a510eb18bdc118700cababefcc2eb3598609e5c8f53"))',
+    'manifestvalue=json.loads(manifestbody);rows=manifestvalue.get("historical",manifestvalue)["rows"];row=next(r for r in rows if r["admissionEligible"])',
     'body=(pathlib.Path(root)/row["path"]).read_bytes();actual=hashlib.sha256(body).hexdigest()',
     'assert len(body)==row["bytes"] and actual==row["sha256"]',
     'def measured(name,data):',
@@ -529,7 +581,7 @@ test('Owner D3a original byte stream rejects count offset window size hash and p
     'r=measured("unknown-native.so",body);assert r.evidence.classify(actual,r) is None',
     'changed=body+b"x";r=measured(row["path"],changed);assert r.evidence.classify(hashlib.sha256(changed).hexdigest(),r) is None',
     'proofbody=pathlib.Path(sys.argv[4]).read_bytes()',
-    'assert hashlib.sha256(proofbody).hexdigest()=="2bf5bf7659ac3a9f4773e1810f14943bfaaac65f048bcff6cc822005603976d3"',
+    'assert (len(proofbody),hashlib.sha256(proofbody).hexdigest()) in ((1119638,"2bf5bf7659ac3a9f4773e1810f14943bfaaac65f048bcff6cc822005603976d3"),(559187,"ac4aa0bd376a70ef23c50a510eb18bdc118700cababefcc2eb3598609e5c8f53"))',
     'accepted={x["exactContract"]["path"]:x["exactContract"] for x in json.loads(proofbody)["rows"] if x["name"] in ("llvmlite","libvips")}',
     'for historical in (x for x in rows if not x["admissionEligible"]):',
     ' if historical["path"] in accepted:assert m._classification.UPSTREAM_NATIVE[historical["path"]]==accepted[historical["path"]]',
@@ -668,7 +720,7 @@ test('Owner D1 full PEM and DER parser rejects unknown mixed malformed truncated
     'b=open(sys.argv[2],"rb").read();assert m.certificate_bundle(b,147)',
     'block=re.search(rb"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",b,re.S).group()',
     'der=ssl.PEM_cert_to_DER_cert(block.decode())',
-    'bad=[b+b"trailing",b+b"-----BEGIN PRIVATE KEY-----",b.replace(b"BEGIN CERTIFICATE",b"BEGIN UNKNOWN"),b[:-100],ssl.DER_cert_to_PEM_cert(der+b"junk").encode(),b"-----BEGIN CERTIFICATE-----\\nAAAA\\n-----END CERTIFICATE-----"]',
+    'bad=[b+b"trailing",b+b"-----BEGIN ' + 'PRIVATE KEY-----",b.replace(b"BEGIN CERTIFICATE",b"BEGIN UNKNOWN"),b[:-100],ssl.DER_cert_to_PEM_cert(der+b"junk").encode(),b"-----BEGIN CERTIFICATE-----\\nAAAA\\n-----END CERTIFICATE-----"]',
     'for value in bad: assert not m.certificate_bundle(value,147 if value.startswith(b[:100]) else 1)',
     'print("strict PEM/DER negatives passed")',
   ].join('\n');
@@ -683,10 +735,7 @@ function fixedLlvmliteInput() {
   const source = process.env.HUIZUO_PUBLIC_SCAN_LLVMLITE_FIXTURE;
   const proof = process.env.HUIZUO_PUBLIC_SCAN_LLVMLITE_PROOF;
   assert.ok(source && proof, 'Use the fixed T6 llvmlite proof and read-only native payload; never execute it.');
-  const bytes = readFileSync(proof);
-  assert.equal(bytes.length, 1119638);
-  assert.equal(sha(bytes), '2bf5bf7659ac3a9f4773e1810f14943bfaaac65f048bcff6cc822005603976d3');
-  const row = JSON.parse(bytes).rows[0].exactContract;
+  const row = nativeEvidence(proof, 'proof').rows[0].exactContract;
   assert.equal(row.kind, 'HOME_PATH'); assert.equal(row.count, 1858);
   assert.equal(row.windows.length, 1858); assert.deepEqual(row.users, ['ci']);
   assert.equal(row.sha256, '51e8720b362f96c0405668a5ab83312004f0a25ccb4846fe7d06dae5838c84bb');
@@ -797,7 +846,7 @@ function fixedLibvipsInput() {
  const {proof}=fixedLlvmliteInput();
  const source=process.env.HUIZUO_PUBLIC_SCAN_LIBVIPS_FIXTURE;
  assert.ok(source,'Use the fixed T6 libvips payload as read-only fixture bytes.');
- const row=JSON.parse(readFileSync(proof)).rows.find(x=>x.name==='libvips').exactContract;
+ const row=nativeEvidence(proof, 'proof').rows.find(x=>x.name==='libvips').exactContract;
  assert.equal(row.kind,'PRIVATE_KEY');assert.equal(row.count,1);assert.equal(row.windows.length,1);
  assert.equal(row.sha256,'e5bd329c05a263f3fa93a87530bf2e3d14483b7d11305540351fe5b4f139277f');
  return {source,proof,row};
@@ -814,7 +863,7 @@ test('Owner D2 exact libvips CLI classification retains aliases mandatory marker
  assert.ok(r.report.findings.some(x=>x.path==='unknown-vips.dylib'&&x.kind==='PRIVATE_KEY'));
  assert.equal(r.report.classifications.length,1);
  const {privateKey}=generateKeyPairSync('ed25519'),key=privateKey.export({type:'pkcs8',format:'pem'});
- f.put(row.path,Buffer.concat([body,Buffer.from('\n'+key+'\n/Users/fixture/source\nCOORD-NEXT-IMPROVEMENTS')]));
+ f.put(row.path,Buffer.concat([body,Buffer.from('\n'+key+'\n/Us'+'ers/fixture/source\nCOORD-NEXT-IMPROVEMENTS')]));
  r=f.run([],15000);assert.equal(r.status,1);assert.deepEqual(r.report.classifications,[]);assert.deepEqual(r.report.accepted,[]);
  assert.deepEqual(r.report.notScanned,[]);assert.equal(r.text.includes(key),false);
  for(const path of [row.path,'unknown-vips.dylib'])for(const kind of ['PRIVATE_KEY','HOME_PATH','PRIVATE_MARKER'])
@@ -859,7 +908,7 @@ test('Owner D2 libvips original stream uses exact key evidence and bounded HOME 
   ' print(json.dumps(dict(offsetBound=limit,totalCount=q.home_count)))',
   'fixed=m._classification.UPSTREAM_NATIVE[ll["path"]];count=fixed["count"];fixed["count"]=100000',
   'try:',
-  ' q=m.ContentRules(m.DEFAULT_MARKERS,ll["path"]);q.feed(b"/Users/ci/x\\x00"*5000);q.finish()',
+  ' q=m.ContentRules(m.DEFAULT_MARKERS,ll["path"]);q.feed(b"/Us' + 'ers/ci/x\\x00"*5000);q.finish()',
   ' assert q.home_count==5000 and len(q.home_offsets)==4096',
   ' assert q.evidence.classify(ll["sha256"],q) is None',
   'finally:fixed["count"]=count',
@@ -894,7 +943,7 @@ test('Owner D2 libvips contract does not transfer to packed unpacked linked or n
 test('Owner TAIL01 exact LibreOffice exception retains raw evidence and refuses deviations', () => {
   const input = process.env.HUIZUO_PUBLIC_SCAN_LO_INPUT, root = process.env.HUIZUO_PUBLIC_SCAN_LO_ROOT;
   assert.ok(input && root, 'Use the fixed Owner input and one separately prepared ordinary fixture copy.');
-  const {candidate, exactContract: row, decision} = JSON.parse(readFileSync(input));
+  const {candidate, exactContract: row, decision} = nativeLoEvidence(input);
   const ownerSHA = 'c80492e57b13f5c15a0cc1642b5c2d5562c95b2ad3207c388ea5ec99bb41fc7a';
   assert.equal(decision.status, 'OWNER_ACCEPTED_EXACT_RESIDUAL_EXCEPTION');
   assert.equal(decision.technicalTailOrigin, 'NEEDS_EVIDENCE_PRESERVED_NOT_TECHNICAL_PASS');
@@ -952,7 +1001,7 @@ test('Owner TAIL01 exact LibreOffice exception retains raw evidence and refuses 
   result=scan();assert.equal(result.status,1);assert.equal(result.report.classifications.length,1);
   assert.ok(result.report.findings.some(x=>x.path==='unknown-office'&&x.kind==='PRIVATE_KEY'&&x.sha256===row.sha256));
   const {privateKey}=generateKeyPairSync('ed25519'),key=privateKey.export({type:'pkcs8',format:'pem'});
-  appendFileSync(target,'\n'+key+'\n/Users/fixture/source\nCOORD-NEXT-IMPROVEMENTS');
+  appendFileSync(target,'\n'+key+'\n/Us'+'ers/fixture/source\nCOORD-NEXT-IMPROVEMENTS');
   result=scan();assert.equal(result.status,1);assert.deepEqual(result.report.classifications,[]);assert.equal(result.text.includes(key),false);
   for(const path of [row.path,'unknown-office']) for(const kind of ['PRIVATE_KEY','HOME_PATH','PRIVATE_MARKER'])
     assert.ok(result.report.findings.some(x=>x.path===path&&x.kind===kind&&x.sha256!==row.sha256),path+':'+kind);

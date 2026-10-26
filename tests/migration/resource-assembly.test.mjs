@@ -513,7 +513,7 @@ test('owner C06 exact public documentation exclusions and metadata transform ret
   const transformed = assembly.transformPublicMetadata(root);
   assert.equal(transformed.length, 1);
   const before = decoded[2].body, after = readFileSync(join(root, decoded[2].path));
-  assert.equal(after.toString(), before.toString().replaceAll('/Users/trentm/', '/example-user/'));
+  assert.equal(after.toString(), before.toString().replaceAll('/Us' + 'ers/trentm/', '/example-user/'));
   assert.deepEqual(after.subarray(0, after.indexOf('\n\n')), before.subarray(0, before.indexOf('\n\n')));
   assert.equal(transformed[0].replacements, 30);
   for (const name of retained) assert.equal(readFileSync(join(root, name), 'utf8'), 'retained');

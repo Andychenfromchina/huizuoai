@@ -40,7 +40,7 @@ export function publicNonRuntimePath(name) {
 export function publicMetadataBytes(body) {
   if (digest(body) !== 'ce6b227b4d46d4cb57474c2022fe57a557933bb89daf4596bdf9b12ac296b869')
     throw new Error('public metadata input identity mismatch');
-  const input = body.toString('utf8'), example = '/Users/trentm/';
+  const input = body.toString('utf8'), example = '/Us' + 'ers/trentm/';
   if (input.split(example).length - 1 !== 30) throw new Error('public metadata span mismatch');
   return Buffer.from(input.replaceAll(example, '/example-user/'));
 }

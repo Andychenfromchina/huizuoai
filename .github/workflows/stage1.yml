@@ -33,16 +33,85 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
-          import { appendFileSync, lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+          import { appendFileSync, lstatSync, readFileSync, readdirSync, realpathSync, openSync, fstatSync, closeSync, constants, mkdtempSync, mkdirSync, copyFileSync, writeFileSync } from 'node:fs';
           import { createHash } from 'node:crypto';
           import { execFileSync } from 'node:child_process';
           import { dirname, join, resolve } from 'node:path';
+          import { tmpdir } from 'node:os';
+          import { preparePublicNode } from './tools/assemble-resources.mjs';
           const receipts = readdirSync('build').filter(name => /^Resources-\d+\.receipt\.json$/.test(name));
           assert.equal(receipts.length, 1, 'Expected the sole Resources receipt from this fresh CI build');
           const receiptPath = resolve('build', receipts[0]);
           const receipt = JSON.parse(readFileSync(receiptPath));
           assert.equal(receipt.status, 'ASSEMBLED_RESOURCES_NOT_INSTALLED');
           assert.equal(resolve(receipt.output) + '.receipt.json', receiptPath);
+          // BEGIN fixed native fixture preparation (also exercised locally verbatim).
+          function bindNativeTestInputs(receipt) {
+            const proofPath = resolve('tests/migration/fixtures/public-native-classification-proof.json');
+            const proofBytes = readFileSync(proofPath);
+            assert.equal(proofBytes.length, 559187);
+            assert.equal(createHash('sha256').update(proofBytes).digest('hex'), 'ac4aa0bd376a70ef23c50a510eb18bdc118700cababefcc2eb3598609e5c8f53');
+            const proof = JSON.parse(proofBytes), root = realpathSync(receipt.output);
+            assert.equal(root, resolve(receipt.output));
+            const metadata = s => Object.fromEntries(['dev','ino','mode','nlink','size','mtimeMs','ctimeMs'].map(k => [k,s[k]]));
+            function exactNative(relative, expected) {
+              assert(!relative.startsWith('/') && !relative.split('/').includes('..'));
+              const path = resolve(root, relative);
+              assert.equal(realpathSync(path), path);
+              const before = lstatSync(path), fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+              try {
+                assert(before.isFile() && before.nlink === 1);
+                assert.deepEqual(metadata(fstatSync(fd)), metadata(before));
+                const bytes = readFileSync(fd);
+                assert.equal(bytes.length, expected.bytes);
+                assert.equal(createHash('sha256').update(bytes).digest('hex'), expected.sha256);
+                assert.deepEqual(metadata(fstatSync(fd)), metadata(before));
+                assert.deepEqual(metadata(lstatSync(path)), metadata(before));
+                return {path, bytes: bytes.length, sha256: expected.sha256, identity: metadata(before)};
+              } finally { closeSync(fd); }
+            }
+            const originals = proof.historical.rows.map(row => exactNative(row.path, row));
+            assert.equal(originals.length, 16);
+            assert.equal(proof.historical.rows.filter(row => row.admissionEligible).length, 13);
+            const nodeSource = exactNative(proof.node.path, proof.node.input);
+            const scratch = mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), 'huizuo-native-fixtures-'));
+            const nodeRoot = join(scratch, 'node'), node = join(nodeRoot, proof.node.path);
+            mkdirSync(dirname(node), {recursive:true, mode:0o700});
+            copyFileSync(nodeSource.path, node, constants.COPYFILE_EXCL);
+            assert.notEqual(lstatSync(node).ino, nodeSource.identity.ino);
+            let prepared;
+            try { prepared = preparePublicNode(nodeRoot); }
+            catch (error) {
+              console.log(JSON.stringify({nativeFixtureFailure:{scratch, input:nodeSource, error:error.message, process:error.process ?? null}}));
+              throw error;
+            }
+            assert.deepEqual(exactNative(proof.node.path, proof.node.input), nodeSource);
+            const lo = proof.lo, loSource = originals.find(row => row.path === join(root, lo.exactContract.path));
+            assert(loSource);
+            const loRoot = join(scratch, 'lo'), target = join(loRoot, lo.exactContract.path);
+            mkdirSync(dirname(target), {recursive:true, mode:0o700});
+            copyFileSync(loSource.path, target, constants.COPYFILE_EXCL);
+            const copied = lstatSync(target);
+            assert(copied.isFile() && copied.nlink === 1 && copied.ino !== loSource.identity.ino);
+            const copyBytes = readFileSync(target);
+            assert.equal(copyBytes.length, lo.exactContract.bytes);
+            assert.equal(createHash('sha256').update(copyBytes).digest('hex'), lo.exactContract.sha256);
+            const loInput = join(scratch, 'lo-input.json');
+            writeFileSync(loInput, JSON.stringify({proof:proofPath, candidate:loSource, ...lo}), {flag:'wx', mode:0o600});
+            for (let i=0;i<originals.length;i++) assert.deepEqual(exactNative(proof.historical.rows[i].path, proof.historical.rows[i]), originals[i]);
+            const env = {
+              HUIZUO_PUBLIC_SCAN_NATIVE_FIXTURES:root, HUIZUO_PUBLIC_SCAN_NATIVE_MANIFEST:proofPath,
+              HUIZUO_PUBLIC_SCAN_LLVMLITE_PROOF:proofPath,
+              HUIZUO_PUBLIC_SCAN_LLVMLITE_FIXTURE:join(root,proof.rows.find(row=>row.name==='llvmlite').exactContract.path),
+              HUIZUO_PUBLIC_SCAN_LIBVIPS_FIXTURE:join(root,proof.rows.find(row=>row.name==='libvips').exactContract.path),
+              HUIZUO_PUBLIC_SCAN_NODE_FIXTURE:node, HUIZUO_PUBLIC_SCAN_LO_INPUT:loInput, HUIZUO_PUBLIC_SCAN_LO_ROOT:loRoot
+            };
+            console.log(JSON.stringify({nativeFixtureBinding:{buildId:receipt.buildId, resources:root,
+              proofSha256:'ac4aa0bd376a70ef23c50a510eb18bdc118700cababefcc2eb3598609e5c8f53',
+              inputs:originals, nodeSource, prepared, env, scope:'FIXTURE_INPUTS_ONLY_NOT_RUNTIME_OR_FORMAL_SCAN'}}));
+            return env;
+          }
+          // END fixed native fixture preparation.
           const packages = join(receipt.output, 'baishang-entry/app/input/packages');
           const media = join(packages, 'dsh-local-media-drawing');
           const manifest = JSON.parse(readFileSync(join(media, 'video-ip-cover-packaging/references/portable-dependencies.json')));
@@ -97,6 +166,8 @@ jobs:
           assert.equal(loaded.pillowPackage, realpathSync(join(media, 'vendor/PIL/__init__.py')));
           for (const [actual, expected] of [[loaded.python, 0], [loaded.imageFont, 6], [loaded.native, 7]])
             assert.deepEqual(actual, runtimeBinding.boundInputs[expected], 'TEST_RUNTIME_ACTUAL_LOADED_RUNTIME_CHANGED');
+          const nativeEnv = bindNativeTestInputs(receipt);
+          for (const [key, value] of Object.entries(nativeEnv)) appendFileSync(process.env.GITHUB_OUTPUT, key + '=' + value + '\n');
           // Publish the test environment only after the pinned runtime actually loads.
           // Later font failures remain fatal, but must not hide independent suite results.
           appendFileSync(process.env.GITHUB_OUTPUT, `path=${dirname(python)}:${process.env.PATH}\nvendor=${join(media, 'vendor')}\nfont-root=${media}\nruntime-ready=true\n`);
@@ -210,6 +281,14 @@ jobs:
           PYTHONPATH: ${{ steps.test-runtime.outputs.vendor }}
           PYTHONDONTWRITEBYTECODE: '1'
           HUIZUO_FONT_CATALOG_RESOURCE_ROOT: ${{ steps.test-runtime.outputs.font-root }}
+          HUIZUO_PUBLIC_SCAN_NATIVE_FIXTURES: ${{ steps.test-runtime.outputs.HUIZUO_PUBLIC_SCAN_NATIVE_FIXTURES }}
+          HUIZUO_PUBLIC_SCAN_NATIVE_MANIFEST: ${{ steps.test-runtime.outputs.HUIZUO_PUBLIC_SCAN_NATIVE_MANIFEST }}
+          HUIZUO_PUBLIC_SCAN_LLVMLITE_PROOF: ${{ steps.test-runtime.outputs.HUIZUO_PUBLIC_SCAN_LLVMLITE_PROOF }}
+          HUIZUO_PUBLIC_SCAN_LLVMLITE_FIXTURE: ${{ steps.test-runtime.outputs.HUIZUO_PUBLIC_SCAN_LLVMLITE_FIXTURE }}
+          HUIZUO_PUBLIC_SCAN_LIBVIPS_FIXTURE: ${{ steps.test-runtime.outputs.HUIZUO_PUBLIC_SCAN_LIBVIPS_FIXTURE }}
+          HUIZUO_PUBLIC_SCAN_NODE_FIXTURE: ${{ steps.test-runtime.outputs.HUIZUO_PUBLIC_SCAN_NODE_FIXTURE }}
+          HUIZUO_PUBLIC_SCAN_LO_INPUT: ${{ steps.test-runtime.outputs.HUIZUO_PUBLIC_SCAN_LO_INPUT }}
+          HUIZUO_PUBLIC_SCAN_LO_ROOT: ${{ steps.test-runtime.outputs.HUIZUO_PUBLIC_SCAN_LO_ROOT }}
         run: npm test
       - name: Default core source suites (includes the four focused regressions)
         if: ${{ !cancelled() && steps.build.outcome == 'success' && (steps.test-runtime.outcome == 'success' || steps.test-runtime.outcome == 'failure') && steps.test-runtime.outputs.runtime-ready == 'true' }}
