@@ -6858,22 +6858,91 @@
         "path": "packages/client/tsdown.client.ts"
       },
       "migrationRevision": {
-        "bytes": 35462,
-        "sha256": "672a2082c0d0ba38746f069470c9b1a58925cc2bc97aeba908273996e5695385",
-        "reason": "R68 CSS module compiler uses core-relative logical filename; physical reads/watch/isolation remain. Original producer relocation RED then GREEN and canonical/artifact normal compiler byte comparison passed; not live or release acceptance.",
+        "bytes": 35953,
+        "sha256": "c014793981f3f35e9982994057d4f6bf6035bbed1076d7c59298beaaffc9c086",
+        "reason": "R68 reviewed CSS producer uses reversible repository-relative virtual IDs while retaining physical read, watch, hash, ownership and sourcemap bindings. The committed source, original normal client producer and portable-path regression are bound below. This source revision is not whole-build, fresh CI, public-package or release acceptance.",
         "origin": {
           "kind": "t5-r68-source-integration",
           "record": "provenance/r68-source-integration.json",
           "originalSourceSha256": "8afeabc31d95e2c0ff5735193273f4d67bb1ef81f1adf3f45eb5adbef9510b33"
         },
         "previousRevision": {
-          "bytes": 35328,
-          "sha256": "8afeabc31d95e2c0ff5735193273f4d67bb1ef81f1adf3f45eb5adbef9510b33",
+          "bytes": 35462,
+          "sha256": "672a2082c0d0ba38746f069470c9b1a58925cc2bc97aeba908273996e5695385",
+          "reason": "R68 CSS module compiler uses core-relative logical filename; physical reads/watch/isolation remain. Original producer relocation RED then GREEN and canonical/artifact normal compiler byte comparison passed; not live or release acceptance.",
           "origin": {
-            "kind": "upstream-git",
-            "repository": "deepseek-ai/deepseek-harness",
-            "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
-            "path": "packages/client/tsdown.client.ts"
+            "kind": "t5-r68-source-integration",
+            "record": "provenance/r68-source-integration.json",
+            "originalSourceSha256": "8afeabc31d95e2c0ff5735193273f4d67bb1ef81f1adf3f45eb5adbef9510b33"
+          },
+          "previousRevision": {
+            "bytes": 35328,
+            "sha256": "8afeabc31d95e2c0ff5735193273f4d67bb1ef81f1adf3f45eb5adbef9510b33",
+            "origin": {
+              "kind": "upstream-git",
+              "repository": "deepseek-ai/deepseek-harness",
+              "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
+              "path": "packages/client/tsdown.client.ts"
+            }
+          }
+        },
+        "evidence": {
+          "committedSource": {
+            "kind": "git",
+            "commit": "627d2f808cfb7701b57e458e00a2de4199ba728d",
+            "tree": "848a3eeb43ca5993146c0548ecc29a6692b4bbf9",
+            "path": "core/packages/client/tsdown.client.ts",
+            "blob": "da911a9a952fabe899fcacf84e14f69ed3199894",
+            "bytes": 35953,
+            "sha256": "c014793981f3f35e9982994057d4f6bf6035bbed1076d7c59298beaaffc9c086"
+          },
+          "t6Review": {
+            "kind": "external-evidence",
+            "artifact": "t6/ci40421065170-ui-producer-review-r1/FINAL.json",
+            "bytes": 11511,
+            "sha256": "d4b67af51c1ebe09f545b16870261eea81e975e67feba80ea8c033eb3ce6a37f"
+          },
+          "t6Seal": {
+            "kind": "external-evidence",
+            "artifact": "t6/ci40421065170-ui-producer-review-r1/SEAL.json",
+            "bytes": 14277,
+            "sha256": "7511f229ae71f8e8971e747c9c8988c27d6ae94bd35e445b68ffd82d8ce8950e"
+          },
+          "t6Postseal": {
+            "kind": "external-evidence",
+            "artifact": "t6/ci40421065170-ui-producer-review-r1/POSTSEAL.json",
+            "bytes": 490,
+            "sha256": "a44878257b0f75a24991a4f85841a2125d25b834b70705e631a0ee871cb36921"
+          },
+          "sourceManifest": {
+            "kind": "external-evidence",
+            "artifact": "t5/real-feedback-b1-continuous-repairs-20261027-r1/ci40421065170-ui-normal-build-r1/SOURCE-MANIFEST.json",
+            "bytes": 23917,
+            "sha256": "39a892d32a3ba4cb2d33c8fccb86a23e9f762c74759329be206f2b5f87e3b866"
+          },
+          "normalProducer": {
+            "kind": "external-evidence",
+            "artifact": "t5/real-feedback-b1-continuous-repairs-20261027-r1/ci40421065170-ui-normal-build-r1/process/normal-ui-client-producer-fixed/PROCESS.json",
+            "bytes": 7383,
+            "sha256": "eaf5e3465ffc093338b3ff600728b4ed47b992b17ba13fed95d1a9c7aa4e261c"
+          },
+          "normalProducerOutput": {
+            "kind": "external-evidence",
+            "artifact": "t5/real-feedback-b1-continuous-repairs-20261027-r1/ci40421065170-ui-normal-build-r1/process/normal-ui-client-producer-fixed/stdout.log",
+            "bytes": 36180,
+            "sha256": "9139ac037ca9ae5cf5ac4c87ad3a2d15aaac2439c21a64d4283111ca2350a591"
+          },
+          "portableRegression": {
+            "kind": "external-evidence",
+            "artifact": "t5/real-feedback-b1-continuous-repairs-20261027-r1/ci40421065170-ui-normal-build-r1/process/full-portable-regression/PROCESS.json",
+            "bytes": 7235,
+            "sha256": "a2d5a0ec5aabb32d3e2a78961dafd86dbbff4823f78d02e158a26091ca8b6170"
+          },
+          "portableRegressionOutput": {
+            "kind": "external-evidence",
+            "artifact": "t5/real-feedback-b1-continuous-repairs-20261027-r1/ci40421065170-ui-normal-build-r1/process/full-portable-regression/stdout.log",
+            "bytes": 2225,
+            "sha256": "30c6bf6081811148204fc35a70e0567ee6ed10bff54f8fe7b576946c75c7a65b"
           }
         }
       }
