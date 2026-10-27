@@ -79,7 +79,7 @@ test('O07 actual preference activation reads metadata only and preserves ordinar
  assert.equal(saved.effectiveMaxConcurrent, 3);
  assert.deepEqual(f.calls.map(x => x.request.action), ['read', 'readGenerationConcurrency', 'saveGenerationConcurrency']);
  const main = f.slots.find(x => x.spec.name === 'main').spec.inject();
- for (const name of ['activate', 'loadFonts', 'saveDefault', 'readTaskDefaults', 'saveTaskDefaults', 'upload']) assert.equal(typeof main[name], 'function', name);
+ for (const name of ['activate', 'loadFonts', 'saveDefault', 'upload']) assert.equal(typeof main[name], 'function', name);
 });
 
 test('O07 original video-card editor saves through the original physical work service and rejects stale owner work and revision', async t => {

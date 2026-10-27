@@ -6,9 +6,19 @@ import { constants } from 'node:fs';
 import { mkdir, lstat, open, readFile, realpath, writeFile } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { validateContentText, safeError, safeValidationContext, invalidField, validateRequest, validationField, requestActions, RequestValidationError } from "./validation.js";
-import { VideoSettingsStore, memberTaskDefaults, updateTaskDefaults, revokeTaskDefaults, memberGenerationCostPolicy, validGenerationCostPolicy, memberGenerationConcurrency, validGenerationConcurrency, validGenerationGovernance } from "./store.js";
+import { VideoSettingsStore, memberGenerationCostPolicy, validGenerationCostPolicy, memberGenerationConcurrency, validGenerationConcurrency, validGenerationGovernance } from "./store.js";
 import { audioTailClockPolicy, verifyAudioTailClock, verifyAudioTailGraph, editingSelectionFrames, editingOutputAudio, verifySourceCopy } from "./audio-tail-clock.js";
 import { canonicalJson, createDefaultStyles, styleSha256, validateStyles, validateTarget, getStyle, setStyle, patchStyle, copyStyle, styleChanges, targetKey, targetFromKey, subtitleDefaults } from "./style.js";
+// The renderer's legacy alias is also exposed to readiness and snapshot projection.
+// Preserve the selected ID and use only the actual catalog entry and its verified file.
+const FONT_ALIASES = { 'pingfang-sc-semibold': 'noto-sans-cjk-sc-bold' };
+function resolvedFontCatalog(fonts) {
+    return [...fonts.filter(font => !Object.hasOwn(FONT_ALIASES, font.fontId)),
+        ...Object.entries(FONT_ALIASES).flatMap(([fontId, target]) => {
+            const font = fonts.find(entry => entry.fontId === target);
+            return font ? [{ ...font, fontId }] : [];
+        })];
+}
 class Rejected extends Error {
     code;
     draft;
@@ -790,8 +800,7 @@ export class VideoSettingsEngine {
         }
         const pins = [];
         for (const fontId of ids) {
-            const catalogId = fontId === 'pingfang-sc-semibold' ? 'noto-sans-cjk-sc-bold' : fontId;
-            const font = caps.fonts.find(item => item.fontId === catalogId);
+            const font = resolvedFontCatalog(caps.fonts).find(item => item.fontId === fontId);
             if (!font || font.available === false)
                 fail('FONT_UNAVAILABLE');
             await pinnedFile(font);
@@ -1616,7 +1625,6 @@ export class VideoSettingsEngine {
             const expected = {
                 readGenerationConcurrency: [], saveGenerationConcurrency: ['maxConcurrent', 'expectedRevision'],
                 readCostPolicy: [], saveCostPolicy: ['policy', 'expectedRevision'],
-                readTaskDefaults: ['includeMediaReadiness'], saveTaskDefaults: ['settings', 'expectedRevision'], revokeTaskDefaults: ['expectedRevision'],
                 readPreparation: ['task', 'operationId', 'selectionOffset'], prepareSelectionFrames: ['task', 'operationId', 'expectedAttemptId', 'timestamps'], retryPreparation: ['task', 'operationId', 'expectedAttemptId'], cancelPreparation: ['task', 'operationId', 'expectedAttemptId'],
                 readIdentity: ['traceId'], read: ['draftId', 'sessionId', 'includePersistenceBinding', 'projection', 'traceId'], ensureTask: [], openDraft: ['target', 'scope', 'task', 'contextSessionId'], patchDraft: ['ref', 'patch'], resetDraft: ['ref'], copyStyle: ['ref', 'targets'],
                 preview: ['ref', 'content', 'source', 'clip'], saveDefault: ['ref', 'expectedRevision', 'previewId'], applyTask: ['ref', 'task', 'previewId'], render: ['task', 'draftRefs', 'targets', 'content', 'source', 'redoOfVersion', 'operationId', 'outputDirectory', 'asrLanguage', 'clip', 'sourceTracks', 'sourcePlan', 'selectionGoal', 'selectionPlan', 'dialogueReview', 'continuation', 'writerContinuation'],
@@ -1660,8 +1668,6 @@ export class VideoSettingsEngine {
                 fail('GENERATION_CONCURRENCY_CONFLICT');
             if ('costPolicy' in payload && memberGenerationCostPolicy(state).revision !== payload.costPolicy.revision)
                 fail('COST_POLICY_CONFLICT');
-            if ('taskDefaults' in payload && payload.taskDefaults && memberTaskDefaults(state).revision !== payload.taskDefaults.revision)
-                fail('TASK_DEFAULTS_CONFLICT');
             return { ok: true, ownerKey: id.ownerKey, ownerEpoch: id.ownerEpoch, defaultsRevision: 'styles' in payload ? styleSha256(payload.styles) : memberDefaults(state).revision, ...payload };
         }
         catch (error) {
@@ -1671,39 +1677,6 @@ export class VideoSettingsEngine {
         }
     }
     async dispatch(request, id, caller, signal) {
-        if (request.action === 'readTaskDefaults' || request.action === 'saveTaskDefaults' || request.action === 'revokeTaskDefaults') {
-            if (caller)
-                fail('TASK_DEFAULTS_UI_ONLY');
-            const check = () => { id.check(); signal.throwIfAborted(); };
-            if (request.action === 'readTaskDefaults') {
-                const state = await this.store.read(id.ownerKey, check);
-                check();
-                const taskDefaults = memberTaskDefaults(state);
-                const taskSetupOptions = this.bindings.readTaskSetupOptions
-                    ? await this.bindings.readTaskSetupOptions(id.captured, { signal, assertCurrent: check })
-                    : { platforms: null, roles: null };
-                check();
-                if (request.includeMediaReadiness !== true)
-                    return { action: request.action, taskDefaults, taskSetupOptions };
-                // Saved directory references do not prove live access. Storage stays Host-owned.
-                const mediaReadiness = this.bindings.mediaReadiness
-                    ? await this.bindings.mediaReadiness(id.captured, { signal, assertCurrent: check,
-                        directories: { materials: taskDefaults.materials.directory, output: taskDefaults.output.directory } })
-                    : { schemaVersion: 1, state: 'UNAVAILABLE',
-                        platform: { installation: { state: 'UNKNOWN' }, asr: { state: 'UNKNOWN' } },
-                        dependencies: { state: 'UNAVAILABLE', code: 'MEDIA_READINESS_UNAVAILABLE' },
-                        directories: [], disk: { state: 'UNKNOWN', code: 'MEDIA_READINESS_UNAVAILABLE' } };
-                check();
-                return { action: request.action, taskDefaults, taskSetupOptions, mediaReadiness };
-            }
-            return this.store.update(id.ownerKey, check, state => {
-                check();
-                const taskDefaults = request.action === 'saveTaskDefaults'
-                    ? updateTaskDefaults(state, request.settings, request.expectedRevision)
-                    : revokeTaskDefaults(state, request.expectedRevision);
-                return { action: request.action, taskDefaults };
-            });
-        }
         if (request.action === 'readGenerationConcurrency' || request.action === 'saveGenerationConcurrency') {
             if (caller)
                 fail('GENERATION_CONCURRENCY_UI_ONLY');
@@ -1842,7 +1815,7 @@ export class VideoSettingsEngine {
                     taskBaseline = { status: 'migration-required' };
                 }
             }
-            return { action: 'read', taskDefaults: memberTaskDefaults(state), ...(generationReadiness ? { generationReadiness } : {}), ...(preparations ? { preparations } : {}), styles: memberDefaults(state).styles, fonts: (caps?.fonts ?? []).map(({ fontId, family, style, faceIndex, available, reason, label, chineseRecommended, glyphSample, glyphCheck, missingGlyphs }) => ({ fontId, family, style, faceIndex, ...(label !== undefined ? { label } : {}), chineseRecommended: chineseRecommended === true, glyphSample: glyphSample ?? '', glyphCheck: glyphCheck ?? 'UNVERIFIED', missingGlyphs: missingGlyphs ?? [], available: available !== false, ...(reason ? { reason } : {}) })),
+            return { action: 'read', ...(generationReadiness ? { generationReadiness } : {}), ...(preparations ? { preparations } : {}), styles: memberDefaults(state).styles, fonts: resolvedFontCatalog(caps?.fonts ?? []).map(({ fontId, family, style, faceIndex, available, reason, label, chineseRecommended, glyphSample, glyphCheck, missingGlyphs }) => ({ fontId, family, style, faceIndex, ...(label !== undefined ? { label } : {}), chineseRecommended: chineseRecommended === true, glyphSample: glyphSample ?? '', glyphCheck: glyphCheck ?? 'UNVERIFIED', missingGlyphs: missingGlyphs ?? [], available: available !== false, ...(reason ? { reason } : {}) })),
                 platforms: Object.keys(state.styles.covers).map(platform => ({ id: platform, label: { douyin: '抖音', wechat_channels: '微信视频号', kuaishou: '快手' }[platform] ?? platform, covers: { vertical: { production: true, upload: ['douyin', 'wechat_channels', 'kuaishou'].includes(platform) }, horizontal: { production: true, upload: platform === 'douyin' } } })),
                 sampleAvailability: caps ? (caps.sampleAvailability ?? { status: 'UNAVAILABLE', code: 'ARK_SAMPLE_SOURCE_UNVERIFIED' }) : { status: 'UNKNOWN', code: null }, limits: caps?.limits ?? {}, samples: (caps?.samples ?? []).map(sample => ({ sampleId: sample.sampleId, label: sample.label, kind: sample.source.kind, provenance: sample.provenance ?? 'UNVERIFIED' })), ...(draft ? { draft } : {}), currentTask, ...(taskBaseline ? { taskBaseline } : {}),
                 ...(includePersistenceBinding ? { persistenceBinding: { root: this.store.root } } : {}) };

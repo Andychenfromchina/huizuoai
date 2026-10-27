@@ -8,7 +8,7 @@
 //   createTaskSettingsScope    the snapshot a Host step runs under; stages read it with currentTaskSettings()
 //
 // Out of scope by contract: concurrency (account-level, live at claim), credentials and provider binding (prepare),
-// member drafts. v2 additionally freezes one-time setup references; side effects still recheck current permission.
+// member drafts. Historical v2 setup fields remain hash-bound but inert; v3 retains only the actual human/task identity.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import { characterPersona, readArkTaskSource } from '../../input/packages/dsh-ark-generation/lib/tools.js';
@@ -16,6 +16,7 @@ import { PLATFORMS } from '../../input/packages/dsh-platform-publish/lib/platfor
 
 export const TASK_SETTINGS_SCHEMA = 'huizuo-task-settings.v1';
 export const TASK_SETTINGS_V2_SCHEMA = 'huizuo-task-settings.v2';
+export const TASK_SETTINGS_V3_SCHEMA = 'huizuo-task-settings.v3';
 export const TASK_SETTINGS_MAX_BYTES = 64 * 1024;
 export const LOCAL_MATERIALS_NAMESPACE = 'baishang-local-materials';
 
@@ -119,10 +120,8 @@ function setupReference(settings) {
     && settings.revocationRevision >= 0 && typeof settings.enabled === 'boolean'
     && isObject(settings.publication) && Array.isArray(settings.publication.platforms) && Array.isArray(settings.publication.visibility);
 }
-/** Settings are the Host's member-store read, never model arguments. Mint only after native source/member checks. */
-export function captureTaskExecution(exec, { sessionAuthority, ownerKey, settings } = {}) {
-  if (!setupReference(settings)) fail('TASK_DEFAULTS_INVALID', '未取得可核验的一次设置。');
-  if (!settings.enabled) return null;
+/** Mint only after native source/member checks, independently of historical setup preferences. */
+export function captureTaskExecution(exec, { sessionAuthority, ownerKey } = {}) {
   if (typeof sessionAuthority?.captureMember !== 'function' || typeof sessionAuthority?.checkCurrent !== 'function')
     fail('TASK_EXECUTION_SOURCE_REQUIRED', '缺少当前用户任务的 Host 来源。');
   const session = exec?.agent?.session, header = session?.header;
@@ -137,14 +136,14 @@ export function captureTaskExecution(exec, { sessionAuthority, ownerKey, setting
   member.assertCurrent(); sessionAuthority.checkCurrent(exec.agent);
   if (source.sessionId !== header.id) fail('TASK_EXECUTION_UNTRUSTED', '任务来源不属于当前会话。');
   const humanSource = { sessionId: source.sessionId, humanMessageId: source.humanMessageId, contentSha256: source.contentSha256 };
-  const value = deepFreeze({ mode: 'ONE_SENTENCE', humanSource, defaults: structuredClone(settings), key: sha256({ ownerKey, humanSource }) });
+  const value = deepFreeze({ mode: 'ONE_SENTENCE', humanSource, key: sha256({ ownerKey, humanSource }) });
   taskExecutions.set(value, { ownerKey, sessionId: header.id });
   return value;
 }
-function validExecution(value, ownerKey, sessionId) {
+function validExecution(value, ownerKey, sessionId, legacy = false) {
   const h = value?.humanSource;
-  return isObject(value) && Object.keys(value).sort().join(',') === 'defaults,humanSource,key,mode'
-    && value.mode === 'ONE_SENTENCE' && setupReference(value.defaults) && value.defaults.enabled
+  return isObject(value) && Object.keys(value).sort().join(',') === (legacy ? 'defaults,humanSource,key,mode' : 'humanSource,key,mode')
+    && value.mode === 'ONE_SENTENCE' && (!legacy || setupReference(value.defaults) && value.defaults.enabled)
     && isObject(h) && Object.keys(h).sort().join(',') === 'contentSha256,humanMessageId,sessionId'
     && h.sessionId === sessionId && typeof h.humanMessageId === 'string' && h.humanMessageId.length > 0
     && HASH.test(h.contentSha256 ?? '') && HASH.test(ownerKey ?? '') && value.key === sha256({ ownerKey, humanSource: h });
@@ -153,33 +152,25 @@ function validExecution(value, ownerKey, sessionId) {
 export function taskExecutionFor(snapshot, { expectedSha256, ownerKey } = {}) {
   verifyTaskSettingsSnapshot(snapshot, expectedSha256);
   if (snapshot.schema === TASK_SETTINGS_SCHEMA) return null;
-  if (snapshot.ownerKey !== ownerKey || !validExecution(snapshot.execution, ownerKey, snapshot.task?.sessionId))
+  if (snapshot.ownerKey !== ownerKey || !validExecution(snapshot.execution, ownerKey, snapshot.task?.sessionId, snapshot.schema === TASK_SETTINGS_V2_SCHEMA))
     fail('TASK_EXECUTION_UNTRUSTED', '任务执行设置与原会员或原用户请求不一致。');
   const e = snapshot.execution;
-  return { mode: e.mode, key: e.key, defaultsRevision: e.defaults.revision, revocationRevision: e.defaults.revocationRevision };
+  return { mode: e.mode, key: e.key, defaultsRevision: null };
 }
-export function assertTaskExecutionCurrent(snapshot, { expectedSha256, ownerKey, settings } = {}) {
-  const execution = taskExecutionFor(snapshot, { expectedSha256, ownerKey });
-  if (!execution) return true;
-  if (!setupReference(settings)) fail('TASK_DEFAULTS_INVALID', '当前一次设置无法核验，未继续提交。');
-  if (!settings.enabled) fail('TASK_DEFAULTS_REVOKED', '一次设置的执行许可已撤销，已停止未提交步骤。');
-  if (settings.revision !== execution.defaultsRevision || settings.revocationRevision !== execution.revocationRevision)
-    fail('TASK_DEFAULTS_CHANGED', '一次设置已改变，原任务设置保留，未沿旧许可继续提交。');
+export function assertTaskExecutionCurrent(snapshot, { expectedSha256, ownerKey } = {}) {
+  taskExecutionFor(snapshot, { expectedSha256, ownerKey });
   return true;
 }
 /** Planning only. The native source determines explicitNoPublish; this result is not a publish authority. */
 export function resolveTaskPublication(execution, { requestedPlatforms, explicitNoPublish = false } = {}) {
-  if (!setupReference(execution?.defaults) || execution.mode !== 'ONE_SENTENCE')
-    fail('TASK_EXECUTION_UNTRUSTED', '缺少原任务的一次设置。');
-  const defaultsRevision = execution.defaults.revision;
+  if (execution?.mode !== 'ONE_SENTENCE') fail('TASK_EXECUTION_UNTRUSTED', '缺少原任务身份。');
+  const defaultsRevision = null;
   if (explicitNoPublish) return { intent: 'NONE', platforms: [], unsupported: [], publicationModes: {}, defaultsRevision };
-  const explicit = requestedPlatforms !== undefined, selected = explicit ? requestedPlatforms : execution.defaults.publication.platforms;
+  const selected = requestedPlatforms ?? [];
   if (!Array.isArray(selected) || selected.some(p => typeof p !== 'string' || !/^[a-z][a-z0-9_]{0,63}$/.test(p)))
-    fail('TASK_DEFAULTS_INVALID', '发布平台选择格式不符。');
+    fail('INVALID_REQUEST', '发布平台选择格式不符。');
   const unique = [...new Set(selected)], platforms = unique.filter(p => PLATFORMS.includes(p)), unsupported = unique.filter(p => !PLATFORMS.includes(p));
-  const publicationModes = Object.fromEntries(execution.defaults.publication.visibility
-    .filter(row => platforms.includes(row.platform)).map(row => [row.platform, { visibility: row.value }]));
-  return { intent: unique.length ? explicit ? 'EXPLICIT' : 'DEFAULT' : 'NONE', platforms, unsupported, publicationModes, defaultsRevision };
+  return { intent: unique.length ? 'EXPLICIT' : 'NONE', platforms, unsupported, publicationModes: {}, defaultsRevision };
 }
 
 const SNAPSHOT_KEYS = ['schema', 'task', 'capturedAt', 'capturedBy', 'ownerKey', 'edit', 'roles', 'unmatchedRoles', 'generationPlan', 'materials', 'preset', 'sources'];
@@ -202,7 +193,7 @@ export function buildTaskSettingsSnapshot({ task, capturedBy, ownerKey = null, r
   const presetValue = { resultLimit: preset.resultLimit ?? null, loopLimit: preset.loopLimit ?? null, stepBudget: preset.stepBudget ?? null,
     effortRouting: { plan: 'max', relay: preset.effortRouting?.relay ?? 'low' } };
   const body = {
-    schema: execution ? TASK_SETTINGS_V2_SCHEMA : TASK_SETTINGS_SCHEMA, ...(execution ? { execution: structuredClone(execution) } : {}), task: structuredClone(task), capturedAt: now().toISOString(), capturedBy, ownerKey,
+    schema: execution ? TASK_SETTINGS_V3_SCHEMA : TASK_SETTINGS_SCHEMA, ...(execution ? { execution: structuredClone(execution) } : {}), task: structuredClone(task), capturedAt: now().toISOString(), capturedBy, ownerKey,
     edit, roles: roles.map(projectRole), unmatchedRoles: structuredClone(unmatchedRoles), generationPlan,
     materials: { root: typeof materialsRoot === 'string' ? materialsRoot : null },
     preset: presetValue,
@@ -222,15 +213,15 @@ export function buildTaskSettingsSnapshot({ task, capturedBy, ownerKey = null, r
 
 /** Recompute the hash. `expected` is the sha256 the pipeline kept when the snapshot was written. */
 export function verifyTaskSettingsSnapshot(snapshot, expected) {
-  if (!isObject(snapshot) || ![TASK_SETTINGS_SCHEMA, TASK_SETTINGS_V2_SCHEMA].includes(snapshot.schema) || typeof snapshot.sha256 !== 'string')
+  if (!isObject(snapshot) || ![TASK_SETTINGS_SCHEMA, TASK_SETTINGS_V2_SCHEMA, TASK_SETTINGS_V3_SCHEMA].includes(snapshot.schema) || typeof snapshot.sha256 !== 'string')
     fail('TASK_SETTINGS_UNAVAILABLE', '任务设置快照缺失或格式不符；不改用当前设置，原任务已停止。');
   if (snapshot.schema === TASK_SETTINGS_SCHEMA && Object.hasOwn(snapshot, 'execution'))
     fail('TASK_EXECUTION_UNTRUSTED', '旧快照不能添加执行许可。');
-  const keys = snapshot.schema === TASK_SETTINGS_V2_SCHEMA ? [...SNAPSHOT_KEYS, 'execution'] : SNAPSHOT_KEYS;
+  const keys = snapshot.schema !== TASK_SETTINGS_SCHEMA ? [...SNAPSHOT_KEYS, 'execution'] : SNAPSHOT_KEYS;
   const body = Object.fromEntries(keys.map(k => [k, snapshot[k]]));
   if (sha256(body) !== snapshot.sha256 || (expected !== undefined && expected !== snapshot.sha256))
     fail('TASK_SETTINGS_DRIFT', '任务设置快照与原记录不一致；不改用当前设置，原任务已停止。');
-  if (snapshot.schema === TASK_SETTINGS_V2_SCHEMA && (!validExecution(snapshot.execution, snapshot.ownerKey, snapshot.task?.sessionId)
+  if (snapshot.schema !== TASK_SETTINGS_SCHEMA && (!validExecution(snapshot.execution, snapshot.ownerKey, snapshot.task?.sessionId, snapshot.schema === TASK_SETTINGS_V2_SCHEMA)
     || Object.keys(snapshot).sort().join(',') !== [...keys, 'sha256'].sort().join(',')))
     fail('TASK_EXECUTION_UNTRUSTED', '任务执行设置格式不符。');
   return true;

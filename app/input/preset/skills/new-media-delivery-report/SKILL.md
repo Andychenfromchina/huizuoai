@@ -157,7 +157,7 @@ singleFinal 与 reeditSource 保留原源和片段/词界关系；带字幕成�
 
 ## R68 一句话任务的设置与结果字段
 
-Host 确认 ONE_SENTENCE 后，使用本任务冻结的 taskDefaults revision 和既有视频默认，不在运行中补问。明确“不发布”优先于保存的默认平台；所选平台须已接入且账号可核对，不要求原三平台全集。不支持的平台单列原因，不增设其他平台来补齐数量。
+Host 核验当前原生用户消息和会员后，冻结任务身份与视频样式。每段对话使用本次提供或选择的素材与输出位置；未指定输出时使用会话目录下的 media-output。发布必须来自本次明确意图与实际平台选择，明确“不发布”优先；不从历史设置补平台、账号或可见性。不支持的平台单列原因。
 
 同一任务的基础报告投影是 huizuo-task-report.v1：task、status、defaultsRevision、items、stop。items 每项绑定 id、kind、dependsOn、state、reasonCode、workId、version、sourceRef、originalRequestId、platform、url、cost、adaptations。生产者只能使用原工具回执和既有 pipeline/步骤记录；模型不填写成功状态、费用或虚构链接。失败依赖标 SKIPPED 和原原因，其他独立项继续；UNKNOWN 保留原 claim 与原请求。
 
@@ -165,4 +165,4 @@ cost 使用整数微元（amountScale=1000000、currency=CNY），amountUnits=nu
 
 stop 为 null 或 {requestedAt,localBarrierAt,remoteAccepted}。只有 Host 原生停止事件可产生 requestedAt，只有实际阻止本地待执行项才记 localBarrierAt；远端已受理且不可撤销的工作仍按原编号查询，不声称退款、撤回或删除成功。UI 使用现有 session stop，报告动作不产生第二个任务调度器。
 
-一次设置保存在原会员文档，支持 UI-only readTaskDefaults/saveTaskDefaults/revokeTaskDefaults 和 expectedRevision 冲突检查。materials/output 的 directory、permissionRef 是引用，不是当前权限证明；保存不自动授予付费或发布。readTaskDefaults({includeMediaReadiness:true}) 才触发 Host 机器状态只读观察，不在每次卡片/metadata 读取重复核验，也不将机器就绪写成实际 ASR 完成。撤销保留原设置值、快照、作品和失败；R69 预算执行和 R70 发布消费者分别验收。
+一次设置及其 UI、保存接口和执行限制已撤销。旧字段仅作为历史数据保留，不消费目录、预算、账号、发布默认值、角色权利或 AI 声明勾选。真实文件权限、供应商授权、计费幂等、防重、任务归属和停止控制继续由原执行入口核验；样式、字幕、封面等独立偏好保留。

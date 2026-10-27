@@ -468,7 +468,8 @@ function syncTaskRuns(rec) {
         const snapshot=rec.settingsSnapshots?.[p.id];
         if (snapshot && (snapshot.ownerKey!==run.ownerKey || snapshot.execution?.key!==run.id
           || snapshot.task?.sessionId!==run.sessionId || snapshot.sha256!==planned.settingsSha256)) runFailure();
-        if (!snapshot && d.settingsSnapshot.pruned!==true) runFailure();
+        // A missing snapshot cannot authorize work, but must not erase the original paid-task journal.
+        // Execution/render consumers separately require its exact owner-bound snapshot.
       }
       const task=d.task??{sessionId:run.sessionId,taskId:d.taskId??binding.taskId};
       if (task.sessionId!==run.sessionId || binding.taskId && task.taskId && binding.taskId!==task.taskId) runFailure();

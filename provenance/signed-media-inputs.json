@@ -1,0 +1,229 @@
+{
+  "schemaVersion": 1,
+  "status": "FIXED_SIGNED_INPUTS_SOURCE_BOUND_NOT_NEW_BUILD",
+  "request": "R68-T5-REMOVE-ONCE-SETTINGS-READINESS-20261027-R1",
+  "originalSourceSha256": "b8d274bc735cf97a9f86a4148abf3b714462378d7c078c88962a979c31948469",
+  "source": {
+    "url": "https://ffmpeg.org/releases/ffmpeg-8.0.3.tar.xz",
+    "sha256": "6136812ea6d4e68bdba27e33c2a94382711cdf4f8602ffef056ff792bd6f9818",
+    "signature_verified": false,
+    "key_fingerprint": "FCF986EA15E6E293A5644F10B4322F04D67658D8",
+    "modified": true,
+    "patch_sha256": "5dbd727cbcecb78212fe6e836d08519519fab7fb66f9c73f1c8cf46c6aea157d",
+    "compiled_source_sha256": "b8d274bc735cf97a9f86a4148abf3b714462378d7c078c88962a979c31948469",
+    "upstream_commit": "ecc7eb519ec8a6625eaec5bb6ba0607980d43c82",
+    "signature_basis": "All 9893 source leaves rechecked against fixed provenance before and after this build; source unchanged; no new download or GPG verification.",
+    "compiled_source_archive": {
+      "path": "historical-builds/T5-official-electron-desktop-r1/next-build-lgpl-runtime-skills-rollback-20261012-r1/sources/ffmpeg-8.0.3-huizuo-modified-source.tar.gz",
+      "bytes": 17477558,
+      "sha256": "96319c2706d19436f5d337f15c4f6981f35d10075a6fae65a425739559e0ff2b",
+      "mode": "0644"
+    }
+  },
+  "previousRevision": {
+    "manifest": {
+      "bytes": 7710,
+      "sha256": "127e2bbabafaac8afe57fc424c3e7d8e29ca3d1c992182c487188f9d0e2d72bb"
+    },
+    "binaries": {
+      "ffmpeg": {
+        "path": "bin/ffmpeg",
+        "sha256": "7cb8752179a695361fc3cd6e35b3b0c0359cebd1b771587dd3d422ec803ee2e9",
+        "size": 9494136
+      },
+      "ffprobe": {
+        "path": "bin/ffprobe",
+        "sha256": "bce74cf7e41d9e3a5fd1921ef152215de62c677b38b87fc6796119096d699e95",
+        "size": 9284760
+      },
+      "helper": {
+        "path": "bin/baishang-media-helper",
+        "sha256": "20adccaa85c9c9a80ee336684a473a9f0214b7fe0f8f210b0633fd69ba6fc423",
+        "size": 52320
+      }
+    },
+    "archive": {
+      "id": "ffmpeg-ffprobe",
+      "resourcePath": "baishang-entry/app/input/packages/dsh-media-runtime-darwin-arm64/bin",
+      "treeSha256": "c155b34a94e4dbd01a3398bbe76ca4f7db4cb793acebfda964cdeaa73f5e5fe2",
+      "entries": 3,
+      "bytes": 18831216,
+      "archiveSha256": "f06c4d2b62a6b5ebeb398e5719ba15d36ed4a322806bc5b23ca280871014fac1",
+      "url": "https://github.com/Andychenfromchina/huizuo/releases/download/runtime-b84-20261019/r68-ffmpeg-ffprobe-prefixmap-20261026-r1.tar.gz",
+      "archiveBytes": 8009197,
+      "assetId": 677129079,
+      "publicationStatus": "PUBLISHED_PRIVATE_VERIFIED"
+    }
+  },
+  "current": {
+    "binaries": {
+      "ffmpeg": {
+        "path": "bin/ffmpeg",
+        "sha256": "99758c68e4631f60aaf8feb8ae5d753e070b4934a445023440dc9dc9f1970334",
+        "size": 9457200
+      },
+      "ffprobe": {
+        "path": "bin/ffprobe",
+        "sha256": "d0090b80109e12b429e68394bfa48e7dc627d65e8479e1e82887a32f3ec428b3",
+        "size": 9249040
+      },
+      "helper": {
+        "path": "bin/baishang-media-helper",
+        "sha256": "20adccaa85c9c9a80ee336684a473a9f0214b7fe0f8f210b0633fd69ba6fc423",
+        "size": 52320
+      }
+    },
+    "inputs": {
+      "files": [
+        {
+          "name": "ffmpeg",
+          "cacheFile": "ffmpeg-99758c68e4631f60aaf8feb8ae5d753e070b4934a445023440dc9dc9f1970334",
+          "bytes": 9457200,
+          "sha256": "99758c68e4631f60aaf8feb8ae5d753e070b4934a445023440dc9dc9f1970334",
+          "mode": "0755",
+          "previous": {
+            "bytes": 9494136,
+            "sha256": "7cb8752179a695361fc3cd6e35b3b0c0359cebd1b771587dd3d422ec803ee2e9"
+          }
+        },
+        {
+          "name": "ffprobe",
+          "cacheFile": "ffprobe-d0090b80109e12b429e68394bfa48e7dc627d65e8479e1e82887a32f3ec428b3",
+          "bytes": 9249040,
+          "sha256": "d0090b80109e12b429e68394bfa48e7dc627d65e8479e1e82887a32f3ec428b3",
+          "mode": "0755",
+          "previous": {
+            "bytes": 9284760,
+            "sha256": "bce74cf7e41d9e3a5fd1921ef152215de62c677b38b87fc6796119096d699e95"
+          }
+        }
+      ],
+      "treeSha256": "cc31a0cbdd508d8db370189fb63c75df040a68f94204b35cd7abde376ac18237",
+      "entries": 3,
+      "bytes": 18758560
+    }
+  },
+  "signatureEvidence": {
+    "rootIntakeRelativeToRepository": "../../outputs/huizuopublish/R68-LIVE-ACCEPTANCE/new-dialogues-r1/signed-media-advisor-intake-r1/INTAKE.json",
+    "bytes": 10890,
+    "sha256": "8ebd892956ecee8066b586dd1dc540af67190f98488f90547593ecf0c5bf42dd",
+    "observer": "Original ROOT; K3 performed the original signing",
+    "T5NativeExecution": false
+  },
+  "rule": "Reuse only exact fixed signed bytes; K3 must verify same team/runtime/timestamp and refuse to re-sign. No signature or install acceptance inferred for the next App.",
+  "sourceRevisions": [
+    {
+      "path": "app/input/packages/dsh-local-media-drawing/writer_control.py",
+      "originalSourceSha256": "56c4366a28d077a1de55fb72ca09d69bd20b1efc79b3750b7271aba5c37c3250",
+      "previousRevision": {
+        "bytes": 51675,
+        "sha256": "56c4366a28d077a1de55fb72ca09d69bd20b1efc79b3750b7271aba5c37c3250",
+        "commit": "b0f4137ea165c7e3fc1a800070f458ba5a36d7d8"
+      },
+      "current": {
+        "bytes": 51773,
+        "sha256": "f656b58b6ad0238da648e37eb7ca5405c6ab213acf52c6d19067857c26dc1862"
+      }
+    },
+    {
+      "path": "app/input/packages/dsh-local-media-drawing/ingest-closure.mjs",
+      "originalSourceSha256": "52a43abe801266d1742f67bb3a7e837a5184da1a60fc7ce12425621791da0376",
+      "previousRevision": {
+        "bytes": 37506,
+        "sha256": "52a43abe801266d1742f67bb3a7e837a5184da1a60fc7ce12425621791da0376",
+        "commit": "b0f4137ea165c7e3fc1a800070f458ba5a36d7d8"
+      },
+      "current": {
+        "bytes": 37506,
+        "sha256": "5969ebb15e2a828d75fb44f0f018145fa45bf21e3ee6f23cf0d537d61368ce60"
+      }
+    },
+    {
+      "path": "app/input/packages/dsh-media-runtime-darwin-arm64/runtime-manifest.json",
+      "originalSourceSha256": "127e2bbabafaac8afe57fc424c3e7d8e29ca3d1c992182c487188f9d0e2d72bb",
+      "previousRevision": {
+        "bytes": 7710,
+        "sha256": "127e2bbabafaac8afe57fc424c3e7d8e29ca3d1c992182c487188f9d0e2d72bb",
+        "commit": "b0f4137ea165c7e3fc1a800070f458ba5a36d7d8"
+      },
+      "current": {
+        "bytes": 7710,
+        "sha256": "e31e480e1d598879ac5be45f0ef11f0b623b461f2eb11446c56526d0303221a0"
+      }
+    },
+    {
+      "path": "app/input/packages/dsh-media-runtime-darwin-arm64/binding.mjs",
+      "originalSourceSha256": "dfa13b26b062f23f11f009c586219a4c2f68e9b9f4f1d7c426daa85aeb7afcd4",
+      "previousRevision": {
+        "bytes": 98,
+        "sha256": "dfa13b26b062f23f11f009c586219a4c2f68e9b9f4f1d7c426daa85aeb7afcd4",
+        "commit": "b0f4137ea165c7e3fc1a800070f458ba5a36d7d8"
+      },
+      "current": {
+        "bytes": 98,
+        "sha256": "80e748f178abb08186432d4720911b11df156b9e437acc5b1cb4d08427c12b88"
+      }
+    },
+    {
+      "path": "profile-templates/profile-cordis.patch.yml",
+      "originalSourceSha256": "85102fcf02aa5a6ea237a087ccc4cac341db30ac9c2cb032fad5662e0e2ec890",
+      "previousRevision": {
+        "bytes": 84910,
+        "sha256": "85102fcf02aa5a6ea237a087ccc4cac341db30ac9c2cb032fad5662e0e2ec890",
+        "commit": "b0f4137ea165c7e3fc1a800070f458ba5a36d7d8"
+      },
+      "current": {
+        "bytes": 84912,
+        "sha256": "2983e03fac258dd1a9eee9d11da8d4b10e10dfb7c554d2423f4d9f9a7ab0ff99"
+      }
+    },
+    {
+      "path": "tools/restore_artifacts.py",
+      "originalSourceSha256": "8b596d0762af8706a55099e78d3d5e235466b79038c8260e39452c84c4ca8753",
+      "previousRevision": {
+        "bytes": 9083,
+        "sha256": "8b596d0762af8706a55099e78d3d5e235466b79038c8260e39452c84c4ca8753",
+        "commit": "b0f4137ea165c7e3fc1a800070f458ba5a36d7d8"
+      },
+      "current": {
+        "bytes": 13376,
+        "sha256": "519f9db5ef3e794505a9ebbe3f5c183e4dc176d2f6bc088e8537bc0acfc28eae"
+      }
+    }
+  ],
+  "sourceSupply": {
+    "status": "EXACT_REPOSITORY_RAW_INPUTS_NOT_REMOTE_PUBLICATION",
+    "previousSourceRecord": {
+      "bytes": 7987,
+      "sha256": "9619dd22f67a1e124fd52cb7566451b3cd6f4d2e8a01b02a2e8ade2b55336937"
+    },
+    "files": [
+      {
+        "name": "ffmpeg",
+        "cacheFile": "ffmpeg-99758c68e4631f60aaf8feb8ae5d753e070b4934a445023440dc9dc9f1970334",
+        "bytes": 9457200,
+        "sha256": "99758c68e4631f60aaf8feb8ae5d753e070b4934a445023440dc9dc9f1970334",
+        "mode": "0755",
+        "previous": {
+          "bytes": 9494136,
+          "sha256": "7cb8752179a695361fc3cd6e35b3b0c0359cebd1b771587dd3d422ec803ee2e9"
+        },
+        "sourcePath": "build-inputs/signed-media/ffmpeg"
+      },
+      {
+        "name": "ffprobe",
+        "cacheFile": "ffprobe-d0090b80109e12b429e68394bfa48e7dc627d65e8479e1e82887a32f3ec428b3",
+        "bytes": 9249040,
+        "sha256": "d0090b80109e12b429e68394bfa48e7dc627d65e8479e1e82887a32f3ec428b3",
+        "mode": "0755",
+        "previous": {
+          "bytes": 9284760,
+          "sha256": "bce74cf7e41d9e3a5fd1921ef152215de62c677b38b87fc6796119096d699e95"
+        },
+        "sourcePath": "build-inputs/signed-media/ffprobe"
+      }
+    ],
+    "preparation": "tools/download-artifacts.py copies these exact regular 0755 source files into the ordinary artifact cache before restoring the original archives. No signing or native execution.",
+    "signatureSource": "signatureEvidence and originalSourceSha256 above remain unchanged; original signed bytes are reused, never re-signed."
+  }
+}

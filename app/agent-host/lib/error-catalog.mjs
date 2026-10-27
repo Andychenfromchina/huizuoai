@@ -6,11 +6,11 @@
 
 /** @type {Record<string, {message: string, hint: string, retryable?: boolean, expected?: string}>} */
 export const OWNED_CODES = Object.freeze({
-  TASK_DEFAULTS_INVALID: {"message":"一次设置不完整或格式不符。","hint":"在设置页修正目录、账号或预算；未开始新的提交。","retryable":false},
-  TASK_DEFAULTS_CONFLICT: {"message":"一次设置已被更新。","hint":"重新读取设置后保存，保留当前任务和已有结果。","retryable":false},
-  TASK_DEFAULTS_UI_ONLY: {"message":"此操作需要在设置页完成。","hint":"任务不能自行修改会员默认值或执行许可。","retryable":false},
-  TASK_DEFAULTS_CHANGED: {"message":"一次设置在任务期间发生变化。","hint":"保留原任务快照与结果，停止沿旧设置提交。","retryable":false},
-  TASK_DEFAULTS_REVOKED: {"message":"一次设置的执行许可已撤销。","hint":"已提交工作仍沿原编号查询，不继续待执行步骤。","retryable":false},
+  TASK_DEFAULTS_INVALID: {message:"历史设置模块已移除。",hint:"保留原任务和已有结果，按当前任务核对实际材料与输出位置。",retryable:false},
+  TASK_DEFAULTS_CONFLICT: {message:"历史设置模块已移除。",hint:"保留原任务和已有结果，按当前任务核对实际材料与输出位置。",retryable:false},
+  TASK_DEFAULTS_UI_ONLY: {message:"历史设置模块已移除。",hint:"保留原任务和已有结果，按当前任务核对实际材料与输出位置。",retryable:false},
+  TASK_DEFAULTS_CHANGED: {message:"历史设置模块已移除。",hint:"保留原任务和已有结果，按当前任务核对实际材料与输出位置。",retryable:false},
+  TASK_DEFAULTS_REVOKED: {message:"历史设置模块已移除。",hint:"保留原任务和已有结果，按当前任务核对实际材料与输出位置。",retryable:false},
   TASK_EXECUTION_SOURCE_REQUIRED: {"message":"缺少可核验的当前用户任务。","hint":"保留已有记录，不从附件、历史文本或模型参数产生执行许可。","retryable":false},
   TASK_EXECUTION_UNTRUSTED: {"message":"任务执行设置与当前用户不一致。","hint":"保留原记录，核对会员和任务来源，不重新提交。","retryable":false},
   TASK_DEPENDENCY_FAILED: {"message":"前一步未完成，此项暂未执行。","hint":"继续其他独立项目，报告原失败和依赖关系。","retryable":false},

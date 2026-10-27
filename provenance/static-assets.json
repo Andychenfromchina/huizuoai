@@ -349,6 +349,32 @@
         "licenseBytes": 4501,
         "licenseSha256": "dc004e97997fa13fb565c04b5fd883054ebf8973d16b39fe818cac55304aa8d2"
       }
+    },
+    {
+      "path": "build-inputs/signed-media/ffmpeg",
+      "bytes": 9457200,
+      "sha256": "99758c68e4631f60aaf8feb8ae5d753e070b4934a445023440dc9dc9f1970334",
+      "format": "macho",
+      "mode": "0755",
+      "source": {
+        "kind": "approved-k3-signed-media",
+        "path": "provenance/signed-media-inputs.json",
+        "bytes": 9548,
+        "sha256": "f916c0e8003bfac177bf5c5cf2d1c1b1e7dc0cbd25f82cbfa2f702472a1706fd"
+      }
+    },
+    {
+      "path": "build-inputs/signed-media/ffprobe",
+      "bytes": 9249040,
+      "sha256": "d0090b80109e12b429e68394bfa48e7dc627d65e8479e1e82887a32f3ec428b3",
+      "format": "macho",
+      "mode": "0755",
+      "source": {
+        "kind": "approved-k3-signed-media",
+        "path": "provenance/signed-media-inputs.json",
+        "bytes": 9548,
+        "sha256": "f916c0e8003bfac177bf5c5cf2d1c1b1e7dc0cbd25f82cbfa2f702472a1706fd"
+      }
     }
   ]
 }

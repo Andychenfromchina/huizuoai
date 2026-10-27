@@ -15,71 +15,6 @@ const SUBTITLE_RATIOS = [
 	"3:4",
 	"9:16"
 ];
-/** Shared browser-safe shape; store validation adds bounded strings, exact money, identities and path semantics. */
-const setupObject = (properties) => ({
-	type: "object",
-	properties,
-	required: Object.keys(properties),
-	additionalProperties: false
-});
-const setupText = { type: "string" };
-const setupNullableText = { oneOf: [setupText, { type: "null" }] };
-const setupDirectory = setupObject({
-	directory: setupNullableText,
-	permissionRef: setupNullableText
-});
-const TASK_DEFAULTS_SCHEMA = setupObject({
-	enabled: { type: "boolean" },
-	materials: setupDirectory,
-	output: setupDirectory,
-	accounts: {
-		type: "array",
-		items: setupObject({
-			platform: setupText,
-			accountId: setupText
-		})
-	},
-	budget: setupObject({
-		currency: {
-			type: "string",
-			const: "CNY"
-		},
-		amountScale: {
-			type: "integer",
-			const: 1e6
-		},
-		perTaskUnits: setupNullableText,
-		perDayUnits: setupNullableText,
-		perMonthUnits: setupNullableText,
-		timeZone: setupNullableText
-	}),
-	publication: setupObject({
-		platforms: {
-			type: "array",
-			items: setupText
-		},
-		visibility: {
-			type: "array",
-			items: setupObject({
-				platform: setupText,
-				value: {
-					type: "string",
-					enum: ["PUBLIC", "ONLY_SELF"]
-				}
-			})
-		}
-	}),
-	roleRights: {
-		type: "array",
-		items: setupObject({
-			roleId: setupText,
-			roleRevision: setupText,
-			face: { type: "boolean" },
-			voice: { type: "boolean" }
-		})
-	},
-	aiDisclosureAcknowledged: { type: "boolean" }
-});
 //#endregion
 //#region lib/types/tool-schema.js
 /** Model-visible requests using the official tools JSON Schema subset. */
@@ -1186,15 +1121,6 @@ const videoCardsParameters = object$2({ request: { oneOf: [
 ] } }, ["request"]);
 /** Internal UI request variants share the same field schemas; these are not model tool grants. */
 const videoSettingsUiParameters = [
-	action("readTaskDefaults", "UI读取会员一次设置；机器状态仅在显式请求时核验", { includeMediaReadiness: {
-		type: "boolean",
-		const: true
-	} }, []),
-	action("saveTaskDefaults", "UI保存会员一次设置；不授予工具自行修改权限", {
-		expectedRevision: text$3("刚读取的taskDefaults.revision"),
-		settings: TASK_DEFAULTS_SCHEMA
-	}, ["expectedRevision", "settings"]),
-	action("revokeTaskDefaults", "UI撤销一次设置的执行许可，保留历史任务和已保存值", { expectedRevision: text$3("刚读取的taskDefaults.revision") }, ["expectedRevision"]),
 	action("readGenerationConcurrency", "UI 读取当前会员生成并发设置", {}, []),
 	action("saveGenerationConcurrency", "UI 保存生成并发偏好；按当前服务能力与实际资源调度", {
 		expectedRevision: text$3("最近读取的并发设置 revision"),
@@ -2413,104 +2339,6 @@ function memberGenerationConcurrency(state) {
 function validGenerationGovernance(value) {
 	return record(value) && Object.keys(value).sort().join(",") === "allow_automatic_paid_retry,external_paid_generation_enabled,migration_complete,require_explicit_paid_generation_approval,schema_version" && value.schema_version === "ark-generation-governance.v1" && value.migration_complete === true && typeof value.external_paid_generation_enabled === "boolean" && value.require_explicit_paid_generation_approval === true && value.allow_automatic_paid_retry === false;
 }
-/** No automatic amounts, selected platforms, public visibility or permission grants. Reading legacy state is not a migration write. */
-function memberTaskDefaults(state) {
-	if (state.taskDefaults) return structuredClone(state.taskDefaults);
-	const settings = {
-		enabled: false,
-		materials: {
-			directory: null,
-			permissionRef: null
-		},
-		output: {
-			directory: null,
-			permissionRef: null
-		},
-		accounts: [],
-		budget: {
-			currency: "CNY",
-			amountScale: 1e6,
-			perTaskUnits: null,
-			perDayUnits: null,
-			perMonthUnits: null,
-			timeZone: null
-		},
-		publication: {
-			platforms: [],
-			visibility: []
-		},
-		roleRights: [],
-		aiDisclosureAcknowledged: false
-	};
-	return {
-		...settings,
-		revision: styleSha256(settings),
-		revocationRevision: 0
-	};
-}
-function validTaskDefaultsInput(value) {
-	if (validateJsonSchemaValue(TASK_DEFAULTS_SCHEMA, value).length) return false;
-	const v = value;
-	const safe = (s, max = 256) => typeof s === "string" && s.trim().length > 0 && s.length <= max && !/[\u0000-\u001f\u007f\ud800-\udfff]/u.test(s);
-	const platform = (s) => /^[a-z][a-z0-9_]{0,63}$/.test(s) && !["constructor", "prototype"].includes(s);
-	const unique = (values) => new Set(values).size === values.length;
-	for (const d of [v.materials, v.output]) {
-		if (d.directory !== null && (!safe(d.directory, 4096) || !isAbsolute(d.directory) || resolve(d.directory) !== d.directory)) return false;
-		if (d.permissionRef !== null && (!safe(d.permissionRef, 512) || d.directory === null)) return false;
-	}
-	if (v.accounts.length > 100 || !unique(v.accounts.map((x) => x.platform)) || v.accounts.some((x) => !platform(x.platform) || !safe(x.accountId))) return false;
-	for (const units of [
-		v.budget.perTaskUnits,
-		v.budget.perDayUnits,
-		v.budget.perMonthUnits
-	]) if (units !== null && !/^(0|[1-9][0-9]{0,38})$/.test(units)) return false;
-	if (v.budget.timeZone !== null) {
-		if (!safe(v.budget.timeZone, 128)) return false;
-		try {
-			new Intl.DateTimeFormat("en", { timeZone: v.budget.timeZone });
-		} catch {
-			return false;
-		}
-	}
-	if ((v.budget.perDayUnits !== null || v.budget.perMonthUnits !== null) && v.budget.timeZone === null) return false;
-	if (v.publication.platforms.length > 100 || !unique(v.publication.platforms) || v.publication.platforms.some((x) => !platform(x)) || v.publication.visibility.length > 100 || !unique(v.publication.visibility.map((x) => x.platform)) || v.publication.visibility.some((x) => !v.publication.platforms.includes(x.platform))) return false;
-	return v.roleRights.length <= 100 && unique(v.roleRights.map((x) => x.roleId)) && v.roleRights.every((x) => safe(x.roleId, 128) && revision(x.roleRevision));
-}
-/** Called only inside the existing store.update member lock after the engine's UI/owner checks. */
-function updateTaskDefaults(state, settings, expectedRevision) {
-	const previous = memberTaskDefaults(state);
-	if (!revision(expectedRevision) || previous.revision !== expectedRevision) fail$2("TASK_DEFAULTS_CONFLICT");
-	if (!validTaskDefaultsInput(settings)) fail$2("TASK_DEFAULTS_INVALID");
-	const { revision: oldRevision, revocationRevision, ...old } = previous;
-	if (canonicalJson(old) === canonicalJson(settings)) return previous;
-	if (revocationRevision >= Number.MAX_SAFE_INTEGER) fail$2("STORAGE_LIMIT");
-	state.taskDefaults = {
-		...structuredClone(settings),
-		revocationRevision: revocationRevision + 1,
-		revision: styleSha256({
-			previous: oldRevision,
-			settings,
-			revocationRevision: revocationRevision + 1
-		})
-	};
-	return structuredClone(state.taskDefaults);
-}
-function revokeTaskDefaults(state, expectedRevision) {
-	const current = memberTaskDefaults(state);
-	if (!revision(expectedRevision) || current.revision !== expectedRevision) fail$2("TASK_DEFAULTS_CONFLICT");
-	if (current.revocationRevision >= Number.MAX_SAFE_INTEGER) fail$2("STORAGE_LIMIT");
-	state.taskDefaults = {
-		...current,
-		enabled: false,
-		revocationRevision: current.revocationRevision + 1,
-		revision: styleSha256({
-			previous: current.revision,
-			revoked: true,
-			revocationRevision: current.revocationRevision + 1
-		})
-	};
-	return structuredClone(state.taskDefaults);
-}
 function initialState() {
 	const styles = createDefaultStyles();
 	return {
@@ -2540,12 +2368,6 @@ function validateState(value) {
 	let field = "storage.state.envelope";
 	try {
 		if (!record(value) || value.schemaVersion !== 1 || !["defaultsRevision,draftBindings,drafts,schemaVersion,sources,styles,tasks", "defaultsRevision,draftBindings,draftGrants,drafts,schemaVersion,sources,styles,tasks"].includes(Object.keys(value).filter((key) => key !== "authorityRevision" && key !== "authorityGenerations" && key !== "costPolicy" && key !== "taskDefaults" && key !== "generationGovernance" && key !== "generationConcurrency" && key !== "unselectedFontTargets").sort().join(",")) || value.authorityRevision !== void 0 && !authorityRevision(value.authorityRevision) || value.authorityGenerations !== void 0 && (!map(value.authorityGenerations) || Object.entries(value.authorityGenerations).some(([key, stamp]) => !dependencyKey(key) || !authorityRevision(stamp) || stamp > Number(value.authorityRevision ?? 0))) || !revision(value.defaultsRevision) || !map(value.drafts) || !map(value.draftBindings) || !map(value.tasks) || !map(value.sources)) fail$2("STORAGE_INVALID");
-		field = "storage.state.taskDefaults";
-		if (value.taskDefaults !== void 0) {
-			if (!record(value.taskDefaults)) fail$2("STORAGE_INVALID");
-			const { revision: stamp, revocationRevision: epoch, ...settings } = value.taskDefaults;
-			if (!revision(stamp) || !authorityRevision(epoch) || !validTaskDefaultsInput(settings)) fail$2("STORAGE_INVALID");
-		}
 		field = "storage.state.costPolicy";
 		if (value.costPolicy !== void 0) {
 			if (!record(value.costPolicy)) fail$2("STORAGE_INVALID");
@@ -2644,7 +2466,6 @@ function draftAuthority(draft) {
 }
 function authorityProjection(state) {
 	return styleSha256({
-		taskDefaults: memberTaskDefaults(state),
 		generationConcurrency: memberGenerationConcurrency(state),
 		sources: state.sources,
 		draftBindings: state.draftBindings,
@@ -2665,7 +2486,7 @@ function dependencyKey(key) {
 	}
 }
 function dependencyProjections(state) {
-	const values = new Map([[canonicalJson(["generationConcurrency"]), styleSha256(memberGenerationConcurrency(state))], [canonicalJson(["taskDefaults"]), styleSha256(memberTaskDefaults(state))]]);
+	const values = new Map([[canonicalJson(["generationConcurrency"]), styleSha256(memberGenerationConcurrency(state))]]);
 	for (const [id, source] of Object.entries(state.sources)) values.set(canonicalJson(["source", id]), styleSha256(source));
 	for (const [id, draft] of Object.entries(state.drafts)) values.set(canonicalJson(["draft", id]), styleSha256(draftAuthority(draft)));
 	for (const [sessionId, ids] of Object.entries(state.draftGrants ?? {})) for (const id of ids) values.set(canonicalJson([
@@ -3133,11 +2954,6 @@ function validationField(action, field) {
 function validateRequest(request, tool) {
 	const reject = (field, expected) => invalidField(field, expected, requestValue(request, field));
 	if (tool && (!tool.args || typeof tool.args !== "object" || Array.isArray(tool.args) || Object.keys(tool.args).join() !== "request")) reject("request", "仅包含 request 对象的工具参数");
-	if (tool && [
-		"readTaskDefaults",
-		"saveTaskDefaults",
-		"revokeTaskDefaults"
-	].includes(request?.action)) throw Object.assign(/* @__PURE__ */ new Error("一次设置只能从设置页修改。"), { code: "TASK_DEFAULTS_UI_ONLY" });
 	const branch = branchFor(request?.action);
 	if (!branch) reject("request.action", requestActions.join(" | "));
 	if (tool && (tool.name === "video_settings_render" ? request.action !== "render" : request.action === "render")) reject("request.action", tool.name === "video_settings_render" ? "render" : "使用 video_settings_render 执行 render");
@@ -3155,7 +2971,6 @@ function validateRequest(request, tool) {
 		}
 		reject(field, (violation.startsWith("missing required property") ? "必填字段" : violation.includes("not a declared property") ? "只包含该 action 声明的字段" : violation.includes("oneOf branch") ? "恰好一种声明的结构，不能混用不同分支" : violation.slice((match?.index ?? -1) + (match?.[0].length ?? 0)).trim()) || "符合该 action 的参数结构");
 	}
-	if (request.action === "saveTaskDefaults" && !validTaskDefaultsInput(request.settings)) reject("request.settings", "完整的一次设置；目录为规范绝对路径，金额为整数微元，账号和角色不可重复");
 	const r = request;
 	const text = (value, field, max = 512) => {
 		if (typeof value !== "string" || !value.trim() || value.length > max || /[\u0000-\u001f\u007f]/u.test(value)) reject(field, "非空字符串，最多 " + max + " 字符且不含控制字符");
@@ -3529,11 +3344,11 @@ const mediaExpectations = {
 const errorMessages = {
 	GENERATION_CONCURRENCY_CONFLICT: "并发设置已变化，请重新读取后保存。",
 	GENERATION_CONCURRENCY_UI_ONLY: "请在设置中修改生成并发数。",
-	TASK_DEFAULTS_INVALID: "一次设置不完整或格式不符。",
-	TASK_DEFAULTS_CONFLICT: "一次设置已被更新。",
-	TASK_DEFAULTS_UI_ONLY: "此操作需要在设置页完成。",
-	TASK_DEFAULTS_CHANGED: "一次设置在任务期间发生变化。",
-	TASK_DEFAULTS_REVOKED: "一次设置的执行许可已撤销。",
+	TASK_DEFAULTS_INVALID: "历史设置模块已移除，请按当前任务核对材料与输出位置。",
+	TASK_DEFAULTS_CONFLICT: "历史设置模块已移除，请按当前任务核对材料与输出位置。",
+	TASK_DEFAULTS_UI_ONLY: "历史设置模块已移除，请按当前任务核对材料与输出位置。",
+	TASK_DEFAULTS_CHANGED: "历史设置模块已移除，请按当前任务核对材料与输出位置。",
+	TASK_DEFAULTS_REVOKED: "历史设置模块已移除，请按当前任务核对材料与输出位置。",
 	TASK_EXECUTION_SOURCE_REQUIRED: "缺少可核验的当前用户任务。",
 	TASK_EXECUTION_UNTRUSTED: "任务执行设置与当前用户不一致。",
 	TASK_DEPENDENCY_FAILED: "前一步未完成，此项暂未执行。",
@@ -4963,6 +4778,16 @@ function verifyAudioTailClock(dataValue, requestValue, boundAnalysisSamples) {
 //#endregion
 //#region lib/types/engine.js
 /** Member-owned settings, drafts, frozen render inputs and verified local results. */
+const FONT_ALIASES = { "pingfang-sc-semibold": "noto-sans-cjk-sc-bold" };
+function resolvedFontCatalog(fonts) {
+	return [...fonts.filter((font) => !Object.hasOwn(FONT_ALIASES, font.fontId)), ...Object.entries(FONT_ALIASES).flatMap(([fontId, target]) => {
+		const font = fonts.find((entry) => entry.fontId === target);
+		return font ? [{
+			...font,
+			fontId
+		}] : [];
+	})];
+}
 var Rejected = class extends Error {
 	code;
 	draft;
@@ -5823,8 +5648,7 @@ var VideoSettingsEngine = class {
 		}
 		const pins = [];
 		for (const fontId of ids) {
-			const catalogId = fontId === "pingfang-sc-semibold" ? "noto-sans-cjk-sc-bold" : fontId;
-			const font = caps.fonts.find((item) => item.fontId === catalogId);
+			const font = resolvedFontCatalog(caps.fonts).find((item) => item.fontId === fontId);
 			if (!font || font.available === false) fail("FONT_UNAVAILABLE");
 			await pinnedFile(font);
 			const { path, sha256, faceIndex, family, style } = font;
@@ -6880,9 +6704,6 @@ var VideoSettingsEngine = class {
 				saveGenerationConcurrency: ["maxConcurrent", "expectedRevision"],
 				readCostPolicy: [],
 				saveCostPolicy: ["policy", "expectedRevision"],
-				readTaskDefaults: ["includeMediaReadiness"],
-				saveTaskDefaults: ["settings", "expectedRevision"],
-				revokeTaskDefaults: ["expectedRevision"],
 				readPreparation: [
 					"task",
 					"operationId",
@@ -7013,7 +6834,6 @@ var VideoSettingsEngine = class {
 			operationSignal.throwIfAborted();
 			if ("generationConcurrency" in payload && memberGenerationConcurrency(state).revision !== payload.generationConcurrency.revision) fail("GENERATION_CONCURRENCY_CONFLICT");
 			if ("costPolicy" in payload && memberGenerationCostPolicy(state).revision !== payload.costPolicy.revision) fail("COST_POLICY_CONFLICT");
-			if ("taskDefaults" in payload && payload.taskDefaults && memberTaskDefaults(state).revision !== payload.taskDefaults.revision) fail("TASK_DEFAULTS_CONFLICT");
 			return {
 				ok: true,
 				ownerKey: id.ownerKey,
@@ -7043,70 +6863,6 @@ var VideoSettingsEngine = class {
 		}
 	}
 	async dispatch(request, id, caller, signal) {
-		if (request.action === "readTaskDefaults" || request.action === "saveTaskDefaults" || request.action === "revokeTaskDefaults") {
-			if (caller) fail("TASK_DEFAULTS_UI_ONLY");
-			const check = () => {
-				id.check();
-				signal.throwIfAborted();
-			};
-			if (request.action === "readTaskDefaults") {
-				const state = await this.store.read(id.ownerKey, check);
-				check();
-				const taskDefaults = memberTaskDefaults(state);
-				const taskSetupOptions = this.bindings.readTaskSetupOptions ? await this.bindings.readTaskSetupOptions(id.captured, {
-					signal,
-					assertCurrent: check
-				}) : {
-					platforms: null,
-					roles: null
-				};
-				check();
-				if (request.includeMediaReadiness !== true) return {
-					action: request.action,
-					taskDefaults,
-					taskSetupOptions
-				};
-				const mediaReadiness = this.bindings.mediaReadiness ? await this.bindings.mediaReadiness(id.captured, {
-					signal,
-					assertCurrent: check,
-					directories: {
-						materials: taskDefaults.materials.directory,
-						output: taskDefaults.output.directory
-					}
-				}) : {
-					schemaVersion: 1,
-					state: "UNAVAILABLE",
-					platform: {
-						installation: { state: "UNKNOWN" },
-						asr: { state: "UNKNOWN" }
-					},
-					dependencies: {
-						state: "UNAVAILABLE",
-						code: "MEDIA_READINESS_UNAVAILABLE"
-					},
-					directories: [],
-					disk: {
-						state: "UNKNOWN",
-						code: "MEDIA_READINESS_UNAVAILABLE"
-					}
-				};
-				check();
-				return {
-					action: request.action,
-					taskDefaults,
-					taskSetupOptions,
-					mediaReadiness
-				};
-			}
-			return this.store.update(id.ownerKey, check, (state) => {
-				check();
-				const taskDefaults = request.action === "saveTaskDefaults" ? updateTaskDefaults(state, request.settings, request.expectedRevision) : revokeTaskDefaults(state, request.expectedRevision);
-				return {
-					action: request.action,
-					taskDefaults
-				};
-			});
-		}
 		if (request.action === "readGenerationConcurrency" || request.action === "saveGenerationConcurrency") {
 			if (caller) fail("GENERATION_CONCURRENCY_UI_ONLY");
 			const check = () => {
@@ -7293,11 +7049,10 @@ var VideoSettingsEngine = class {
 			}
 			return {
 				action: "read",
-				taskDefaults: memberTaskDefaults(state),
 				...generationReadiness ? { generationReadiness } : {},
 				...preparations ? { preparations } : {},
 				styles: memberDefaults(state).styles,
-				fonts: (caps?.fonts ?? []).map(({ fontId, family, style, faceIndex, available, reason, label, chineseRecommended, glyphSample, glyphCheck, missingGlyphs }) => ({
+				fonts: resolvedFontCatalog(caps?.fonts ?? []).map(({ fontId, family, style, faceIndex, available, reason, label, chineseRecommended, glyphSample, glyphCheck, missingGlyphs }) => ({
 					fontId,
 					family,
 					style,

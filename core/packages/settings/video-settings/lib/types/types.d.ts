@@ -1,5 +1,4 @@
 /** Browser-safe video settings contracts. No runtime, filesystem, or Node imports. */
-import type { ObjectJsonSchema } from '@deepseek-ai/dsh-tools/src/json-schema.js';
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment/types';
 export declare const SUBTITLE_RATIOS: readonly ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"];
 export type SubtitleRatio = typeof SUBTITLE_RATIOS[number];
@@ -590,63 +589,6 @@ export interface DurationFailureDetails {
     frameDurationSeconds: number;
 }
 /** Member preference only; never a paid-generation grant. Amounts are exact micro-CNY. */
-/** Setup references are member choices; current permissions/accounts are rechecked by Host before writes. */
-export interface TaskDefaultsInput {
-    enabled: boolean;
-    materials: {
-        directory: string | null;
-        permissionRef: string | null;
-    };
-    output: {
-        directory: string | null;
-        permissionRef: string | null;
-    };
-    accounts: {
-        platform: string;
-        accountId: string;
-    }[];
-    budget: {
-        currency: 'CNY';
-        amountScale: 1000000;
-        perTaskUnits: string | null;
-        perDayUnits: string | null;
-        perMonthUnits: string | null;
-        timeZone: string | null;
-    };
-    publication: {
-        platforms: string[];
-        visibility: {
-            platform: string;
-            value: 'PUBLIC' | 'ONLY_SELF';
-        }[];
-    };
-    /** roleRevision is the character catalogue revision selected in the UI; execution rechecks the exact role/assets. */
-    roleRights: {
-        roleId: string;
-        roleRevision: string;
-        face: boolean;
-        voice: boolean;
-    }[];
-    aiDisclosureAcknowledged: boolean;
-}
-export interface TaskDefaults extends TaskDefaultsInput {
-    revision: string;
-    revocationRevision: number;
-}
-/** Host read-only choices. null means the source is unavailable; [] is a successfully read empty catalogue. */
-export interface TaskSetupOptions {
-    platforms: {
-        id: string;
-        label: string;
-        visibility: ('PUBLIC' | 'ONLY_SELF')[];
-    }[] | null;
-    /** Each roleRevision is the same read(authority).revision for this catalogue, not a per-role content hash. */
-    roles: {
-        id: string;
-        name: string;
-        roleRevision: string;
-    }[] | null;
-}
 /** Read-only setup evidence from the existing Host; never execution permission. */
 export type MediaReadinessPlatformCheck = {
     state: 'READY';
@@ -843,7 +785,6 @@ export interface TaskExecutionReport {
         remoteAccepted: boolean;
     } | null;
 }
-export declare const TASK_DEFAULTS_SCHEMA: ObjectJsonSchema;
 export interface GenerationCostPolicyInput {
     mode: 'always' | 'threshold';
     currency: 'CNY';
@@ -881,19 +822,6 @@ export interface GenerationConcurrency {
     verifiedProviderLimit: null;
 }
 export type VideoSettingsRequest = {
-    action: 'readTaskDefaults';
-    ownerEpoch: string;
-    includeMediaReadiness?: true;
-} | {
-    action: 'saveTaskDefaults';
-    ownerEpoch: string;
-    expectedRevision: string;
-    settings: TaskDefaultsInput;
-} | {
-    action: 'revokeTaskDefaults';
-    ownerEpoch: string;
-    expectedRevision: string;
-} | {
     action: 'readIdentity';
     traceId?: string;
 } | {
@@ -1275,14 +1203,6 @@ export interface AsrPreparationView {
 export type VideoSettingsSuccess = ResponseIdentity & {
     ok: true;
 } & ({
-    action: 'readTaskDefaults';
-    taskDefaults: TaskDefaults;
-    taskSetupOptions: TaskSetupOptions;
-    mediaReadiness?: MediaReadiness;
-} | {
-    action: 'saveTaskDefaults' | 'revokeTaskDefaults';
-    taskDefaults: TaskDefaults;
-} | {
     action: 'readGenerationConcurrency' | 'saveGenerationConcurrency';
     generationConcurrency: GenerationConcurrency;
 } | {
@@ -1304,7 +1224,6 @@ export type VideoSettingsSuccess = ResponseIdentity & {
     action: 'read';
     preparations?: AsrPreparationView[];
     generationReadiness?: GenerationReadiness;
-    taskDefaults?: TaskDefaults;
     styles: Styles;
     fonts: FontInfo[];
     platforms: PlatformInfo[];

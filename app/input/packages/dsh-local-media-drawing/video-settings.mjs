@@ -284,7 +284,7 @@ async function readinessDependencies(asrRuntime,runtime,check) {
   return {state:'READY',code:null,verification:'PINNED_FILES_ONLY_INFERENCE_NOT_RUN'};
 }
 /** Setup inspection only. Every execution still checks current identity, permission, runtime and free space. */
-export async function readMediaReadiness({directories,asrRuntime,runtime,signal,assertCurrent}) {
+export async function readMediaReadiness({directories,defaultOutput=false,asrRuntime,runtime,signal,assertCurrent}) {
   const check=async()=>{signal?.throwIfAborted();await assertCurrent();signal?.throwIfAborted();};
   await check();
   const platform=mediaPlatformReadiness({platform:process.platform,architecture:process.arch,kernelRelease:os.release()});
@@ -297,13 +297,24 @@ export async function readMediaReadiness({directories,asrRuntime,runtime,signal,
   for(const role of ['materials','output','storage']){
     const directory=directories?.[role];
     if(directory===null||directory===undefined){rows.push({role,path:null,state:'NOT_CONFIGURED',code:'MEDIA_DIRECTORY_NOT_CONFIGURED'});continue;}
-    try{const identity=await readinessDirectory(directory,role!=='materials',check);rows.push({role,path:directory,state:'READY',code:null,...identity});}
+    try{
+      let identity,checkedPath=directory;
+      try{identity=await readinessDirectory(directory,role!=='materials',check);}
+      catch(error){
+        // allocateRun creates this one default subdirectory. Only its absent leaf may use the writable parent.
+        if(role!=='output'||!defaultOutput||error.code!=='ENOENT'||path.basename(directory)!=='media-output')throw error;
+        let absent=false;try{await fs.lstat(directory);}catch(missing){if(missing.code!=='ENOENT')throw missing;absent=true;}
+        if(!absent)throw error;
+        checkedPath=path.dirname(directory);identity=await readinessDirectory(checkedPath,true,check);
+      }
+      rows.push({role,path:directory,state:'READY',code:null,...identity,...(checkedPath!==directory?{checkedPath,willCreate:true}:{})});
+    }
     catch(error){await check();rows.push({role,path:directory,state:'UNAVAILABLE',code:error.code==='MEDIA_DIRECTORY_CHANGED'?error.code:
       ['ENOENT','ENOTDIR'].includes(error.code)?'SOURCE_NOT_FOUND':['EACCES','EPERM'].includes(error.code)?'MEDIA_DIRECTORY_PERMISSION_DENIED':'MEDIA_DIRECTORY_UNAVAILABLE'});}
   }
   let disk={state:'UNAVAILABLE',targetFreeBytes:MEDIA_FREE_SPACE_TARGET_BYTES,volumes:[],code:'MEDIA_DIRECTORY_NOT_CONFIGURED'};
   const destinations=rows.filter(row=>['output','storage'].includes(row.role)&&row.state==='READY')
-    .map(row=>({role:row.role,path:row.path,estimatedBytes:0}));
+    .map(row=>({role:row.role,path:row.checkedPath??row.path,estimatedBytes:0}));
   if(destinations.length===2){
     try{const result=await checkMediaDisk([{destinations}],check);
       const targetMet=result.volumes.every(v=>BigInt(v.freeBytes)>=BigInt(MEDIA_FREE_SPACE_TARGET_BYTES));

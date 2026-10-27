@@ -35,7 +35,7 @@ function setupHost(t,text='剪辑此素材，先不发布',extraServices={}) {
   publication:{platforms:['douyin'],visibility:[{platform:'douyin',value:'ONLY_SELF'}]},roleRights:[],aiDisclosureAcknowledged:false};
  const execute=h.ctx.tools.execute;
  h.ctx.tools.execute=async input=>{const result=await execute(input);if(input.name==='video_settings'&&input.arguments?.request?.action==='read'&&result.value){result.value.taskDefaults=structuredClone(defaults);result.content=[{type:'text',text:JSON.stringify(result.value)}];}return result;};
- return {w,h,change:()=>{defaults={...defaults,revision:'b'.repeat(64),revocationRevision:1,enabled:false};}};
+ return {w,h,setHistoricalDefaults:value=>{defaults=value;},change:()=>{defaults={...defaults,revision:'b'.repeat(64),revocationRevision:1,enabled:false};}};
 }
 
 async function originalRunFixture(t) {
@@ -102,7 +102,7 @@ test('UR06 saved-step entry uses the original pipeline and aborts when source ch
  await f.control.resume(f.selected,f.options);
  assert.equal(f.retries(),before);assert.deepEqual(Object.keys(f.h.readRecord().pipelines),ids);
 });
-async function nativeResumeFixture(t,{mode='native',fullHost=false,recover=false,generation=false,telemetryEnabled=false,interruptRender=true}={}) {
+async function nativeResumeFixture(t,{mode='native',fullHost=false,recover=false,generation=false,telemetryEnabled=false,interruptRender=true,blockPreparation=false}={}) {
  const {createRequire}=await import('node:module'),{readFileSync}=await import('node:fs'),{default:vm}=await import('node:vm');
  const requireCore=createRequire(new URL('../../core/packages/core/tools/lib/index.js',import.meta.url));
  const {Context,symbols}=await import(requireCore.resolve('@deepseek-ai/cordis'));
@@ -134,14 +134,14 @@ async function nativeResumeFixture(t,{mode='native',fullHost=false,recover=false
  agent.session.append('turn/start',{turn:1});
  agent.session.append('user/message',{id:'native-human-1',role:'user',source:{kind:'user'},content:[{type:'text',text}]},{surfaceOp:'append'});
  await ctx.plugin(LocalJobRegistry,{});
- for(const [name,value] of f.h.services)ctx.provide(name,name==='videoSettingsBindings'?{...value,registerTaskControl(c){controls.add(c);return()=>controls.delete(c);}}:value);
+ for(const [name,value] of f.h.services)ctx.provide(name,name==='videoSettingsBindings'?{...value,async prepareGenerationPostprocess(...args){const result=await value.prepareGenerationPostprocess(...args);if(block&&blockPreparation){entered();await new Promise(r=>{release=r;});}return result;},registerTaskControl(c){controls.add(c);return()=>controls.delete(c);}}:value);
  const {stepTools}=await import('./helpers/pipeline-fake-host.mjs');
  let block=false,release,entered,rendered=0,originalRequest,retries=0;
  const waiting=new Promise(r=>{entered=r;});
  for(const name of Object.keys(stepTools(f.w)))ctx.tools.register({name,description:'offline Host step fixture',parameters:{type:'object',additionalProperties:true},
   output:{schema:{},render:(_a,v)=>[{type:'text',text:JSON.stringify(v)}]},
   async execute(args,exec){
-   if(block&&name==='video_settings'&&(!generation||f.w.postprocessPrepared>0)){entered();await new Promise(r=>{release=r;});exec.signal.throwIfAborted();}
+   if(block&&!blockPreparation&&name===(generation?'video_settings_render':'video_settings')){entered();await new Promise(r=>{release=r;});exec.signal.throwIfAborted();}
    if(!generation&&interruptRender&&name==='video_settings_render'&&rendered++===0){originalRequest=structuredClone(args.request);throw Object.assign(Error('fixture interrupted render'),{code:'RENDER_TIMEOUT'});}
    if(recover&&name==='video_settings'&&args.request?.action==='readPreparation')return {ok:true,preparation:{
     task:originalRequest.task,operationId:originalRequest.operationId,attemptId:'attempt-'+(retries+1),status:'FAILED',processSettled:true,canRetry:true,
@@ -184,7 +184,7 @@ async function nativeResumeFixture(t,{mode='native',fullHost=false,recover=false
  });
  const accessStart=src.indexOf('  async function taskControlAccess('),accessEnd=src.indexOf('  const bindings = Object.freeze({',accessStart);
  const subjectStart=src.indexOf('  function subject('),subjectEnd=src.indexOf('  function captureUploadAuthority(',subjectStart);
- const methodsStart=src.indexOf('    registerTaskControl('),methodsEnd=src.indexOf('    async readTaskSetupOptions(',methodsStart);
+ const methodsStart=src.indexOf('    registerTaskControl('),methodsEnd=src.indexOf('    async captureLegacyGenerationGovernance(',methodsStart);
  assert.ok(accessStart>=0&&accessEnd>accessStart&&subjectStart>=0&&subjectEnd>subjectStart&&methodsEnd>methodsStart);
  const captured={accountOwner:owner,assertCurrent(){if(f.w.memberChanged)throw Object.assign(Error('MEMBER_CHANGED'),{code:'MEMBER_CHANGED'});}};
  const card=vm.runInNewContext(src.slice(subjectStart,subjectEnd)+src.slice(accessStart,accessEnd)+';({'+src.slice(methodsStart,methodsEnd)+'})',{
@@ -344,7 +344,7 @@ test('T6 F02 App card stop during native original resume persists its barrier be
 
 test('T6 F01 output adoption keeps original locator owner human and journal fences across await',async t=>{
  for(const change of ['version','taskId','jobPath','owner','human','journal'])await t.test(change,async t=>{
-  const f=await nativeResumeFixture(t,{generation:true});await f.execute();f.w.generationPhase='DELIVERED';f.block();
+  const f=await nativeResumeFixture(t,{generation:true,blockPreparation:true});await f.execute();f.w.generationPhase='DELIVERED';f.block();
   await f.run();const done=[...f.jobs.values()][0];
   await Promise.race([f.waiting,done.then(r=>{throw Error('settled before source change '+JSON.stringify(r));})]);
   const rec=f.h.records.get(SID),p=Object.values(rec.pipelines)[0],calls=f.w.calls.length;
@@ -358,7 +358,7 @@ test('T6 F01 output adoption keeps original locator owner human and journal fenc
   }finally{f.finish();}
   const outcome=await done;assert.equal(outcome.status,'failed',JSON.stringify(outcome));
   assert.match(outcome.detail,/ORIGINAL_RUN_CHANGED|MEMBER_CHANGED/);
-  assert.equal(f.w.calls.filter(c=>c.name==='video_settings_render').length,0);assert.equal(f.w.calls.length,calls+1);
+  assert.equal(f.w.calls.filter(c=>c.name==='video_settings_render').length,0);assert.equal(f.w.calls.length,calls);
   assert.equal(f.w.prepares,1);assert.equal(f.w.executed,1);assert.equal(p.data.postprocess.sourceOutput,undefined);
  });
 });
@@ -429,18 +429,45 @@ test('UR06 native PTC root rejects without body or manufactured parent token',as
 test('R68 actual pipeline freezes native setup and honors explicit no-publish over model platforms',async t=>{
  const {w,h}=setupHost(t);const result=await h.produce({source:'/materials/a.mp4',title:'fixture',platforms:['douyin']});
  assert.equal(result.status,'DONE',JSON.stringify(result));const rec=h.readRecord(),snap=Object.values(rec.settingsSnapshots)[0];
- assert.equal(snap.schema,'huizuo-task-settings.v2');assert.equal(snap.execution.mode,'ONE_SENTENCE');
- assert.equal(w.lastRender.outputDirectory,'/chosen-output');assert.equal(w.published??0,0);
+ assert.equal(snap.schema,'huizuo-task-settings.v3');assert.equal(snap.execution.mode,'ONE_SENTENCE');
+ assert.equal(w.lastRender.outputDirectory,undefined);assert.equal(w.published??0,0);
  assert.equal(h.hostCalls('platform_publish_direct').length,0);
 });
-test('R68 changed setup stops pending original selection render without recapturing settings',async t=>{
+test('Owner withdrawal: normal new edit and generation ignore absent, zero and low historical limits',async t=>{
+ for(const budget of [null,'0','1'])for(const kind of ['edit','generation'])await t.test(kind+':'+budget,async t=>{
+  const f=setupHost(t,kind==='edit'?'剪辑此素材，先不发布':'生成大陈的5秒视频，先不发布');
+  f.setHistoricalDefaults(budget===null?undefined:{enabled:false,revision:'a'.repeat(64),
+   materials:{directory:'/obsolete-only',permissionRef:null},output:{directory:'/obsolete-output',permissionRef:null},
+   accounts:[],budget:{perTaskUnits:budget,perDayUnits:budget,perMonthUnits:budget,timeZone:null},
+   publication:{platforms:['douyin'],visibility:[]},roleRights:[{roleId:'大陈',face:false,voice:false}],aiDisclosureAcknowledged:false});
+  if(kind==='generation'){
+   const execute=f.h.ctx.tools.execute;
+   f.h.ctx.tools.execute=async input=>{
+    const result=await execute(input);if(input.name!=='ark_generation_complete')return result;
+    const value={...result.value,schema_version:'ark-durable-generation-receipt.v1',phase:'GENERATING',
+     workId:'work-gen',version:'V1',task_id:'generation-1',job_path:'ark/job.json',
+     schemaVersion:1,code:null,updatedAt:'2026-10-23T00:00:00Z',elapsedMs:1,queuePosition:null,
+     taskIdKnown:true,canCancel:false,providerOutcome:'UNKNOWN',providerBill:'UNKNOWN',memberCharge:'UNKNOWN'};
+    return {value,content:[{type:'text',text:JSON.stringify(value)}]};
+   };
+  }
+  const result=kind==='edit'?await f.h.produce({source:'/materials/a.mp4',title:'fixture'}):
+   await f.h.call('seedance_generate',{characters:['大陈'],prompt:'fixture',duration_seconds:5});
+  assert(!result.error,JSON.stringify(result));assert.notEqual(result.status,'NEEDS_ATTENTION',JSON.stringify(result));
+  assert.equal(f.w.published??0,0);assert.equal(f.h.hostCalls('platform_publish_direct').length,0);
+  if(kind==='edit'){assert.equal(result.status,'DONE');assert.equal(f.w.lastRender.outputDirectory,undefined);}
+  else assert.equal(f.w.executed,1);
+  for(const snapshot of Object.values(f.h.readRecord().settingsSnapshots))assert.equal(Object.hasOwn(snapshot.execution,'defaults'),false);
+ });
+});
+test('R68 changed historical setup does not stop the original selection or recapture its snapshot',async t=>{
  const {w,h,change}=setupHost(t);const first=await h.call('produce_video',{source:'/materials/a.mp4',title:'fixture',selectionGoal:'开场'});
  assert.equal(first.action,'selectionPrepared');const before=h.readRecord(),snap=Object.values(before.settingsSnapshots)[0];
  change();let response=first;
  while(response.action==='selectionPrepared'&&response.selection.nextOffset!==null)response=await h.call('produce_video',{selectionPage:{operationId:response.selection.operationId,offset:response.selection.nextOffset}});
  const s=response.selection??first.selection,count=h.hostCalls('video_settings_render').length;
  const result=await h.call('produce_video',{selectionPlan:{operationId:s.operationId,attemptId:s.attemptId,transcriptSha256:s.transcriptSha256,ranges:[{startSeconds:0,endSeconds:1}],reason:'开场'}});
- assert.equal(result.error?.code,'TASK_DEFAULTS_REVOKED');assert.equal(h.hostCalls('video_settings_render').length,count);
+ assert.notEqual(result.error?.code,'TASK_DEFAULTS_REVOKED');assert.equal(h.hostCalls('video_settings_render').length,count+1);
  assert.deepEqual(Object.values(h.readRecord().settingsSnapshots)[0],snap);
 });
 test('R68 original task status projects actual work without another render or inferred fee',async t=>{
@@ -555,15 +582,16 @@ async function damagedSnapshotHost(t,{phase='RUNNING',oneSentence=true,executeFa
  };
  const args={characters:['大陈'],prompt:'fixture',duration_seconds:5};await h.call('seedance_generate',args);
  const rec=h.records.get(SID),p=Object.values(rec.pipelines).find(p=>p.kind==='seedance');
- assert.equal(!!rec.settingsSnapshots[p.id]?.execution,oneSentence);assert.equal(reads.length,executeFails?0:1);
+ assert.equal(!!rec.settingsSnapshots[p.id]?.execution,true);assert.equal(reads.length,executeFails?0:1);
  return {h,w,rec,p,args,reads,damage(mode){
   if(mode==='missing')delete rec.settingsSnapshots[p.id];
-  else{const changed=structuredClone(rec.settingsSnapshots[p.id]);if(changed.execution)changed.execution.defaults.enabled=false;else changed.ownerKey='f'.repeat(64);rec.settingsSnapshots[p.id]=changed;}
-  assert.notEqual(p.data.settingsSnapshot.pruned,true);assert.equal(h.records.save(SID,rec),true);
+  else{const changed=structuredClone(rec.settingsSnapshots[p.id]);if(changed.execution)changed.execution.humanSource.contentSha256='0'.repeat(64);else changed.ownerKey='f'.repeat(64);rec.settingsSnapshots[p.id]=changed;}
+  assert.notEqual(p.data.settingsSnapshot.pruned,true);
+  assert.equal(h.records.save(SID,rec),true);
  }};
 }
 test('N9 damaged or missing snapshot still reads the exact original provider task without new execution',async t=>{
- for(const [mode,oneSentence] of [['missing',false],['changed',false],['changed',true]])await t.test(mode+':'+oneSentence,async t=>{
+ for(const [mode,oneSentence] of [['missing',false],['missing',true],['changed',false],['changed',true]])await t.test(mode+':'+oneSentence,async t=>{
   const f=await damagedSnapshotHost(t,{oneSentence}),executed=f.w.executed,prepares=f.w.prepares,job=f.p.data.durableJobId,jobPath=f.p.data.jobPath;
   f.damage(mode);
   const r=await f.h.call('seedance_generate',{jobPath});
@@ -572,11 +600,11 @@ test('N9 damaged or missing snapshot still reads the exact original provider tas
   assert.equal(f.w.executed,executed);assert.equal(f.w.prepares,prepares);assert.equal(f.p.data.durableJobId,job);
  });
 });
-test('N9 damaged snapshot keeps owner, stop, window and every new execution or render refused',async t=>{
- for(const mode of ['owner','foreign-header','stopped','window','same-request','execute','delivered-render'])await t.test(mode,async t=>{
+test('N9 damaged or missing snapshot keeps owner, stop, window and every new execution or render refused',async t=>{
+ for(const damage of ['missing','changed'])for(const mode of ['owner','foreign-header','stopped','window','same-request','execute','delivered-render'])await t.test(damage+':'+mode,async t=>{
   const f=await damagedSnapshotHost(t,{phase:mode==='delivered-render'?'DELIVERED':'RUNNING',executeFails:mode==='execute'?['TASK_INTENT_UNCLEAR']:undefined});
   const executed=f.w.executed??0,prepares=f.w.prepares,renders=f.h.hostCalls('video_settings_render').length,statuses=f.h.hostCalls('ark_generation_status').length,jobPath=f.p.data.jobPath;
-  f.damage('changed');
+  f.damage(damage);
   if(mode==='owner')f.w.memberChanged=true;
   if(mode==='foreign-header')f.h.ctx.sessions.get(SESSION).header.accountOwner={memberId:'foreign',platformOrigin:'https://member.invalid'};
   if(mode==='stopped'){f.p.data.stop={requestedAt:new Date().toISOString()};f.h.records.save(SID,f.rec);}
@@ -586,7 +614,7 @@ test('N9 damaged snapshot keeps owner, stop, window and every new execution or r
   assert.equal(f.reads.length,{'same-request':2,'delivered-render':2,execute:0}[mode]??1,JSON.stringify(r));
   if(mode==='window')assert.equal(r.error?.code,'ORIGINAL_QUERY_WINDOW_EXHAUSTED');
   // The original durable status may be read; the paid execute after it is refused by the damaged snapshot.
-  if(mode==='execute'){assert.equal(f.w.refusedJobs.length,1);assert.equal(f.h.hostCalls('ark_generation_status').length,statuses+1);assert.equal(r.error?.code,'TASK_SETTINGS_DRIFT',JSON.stringify(r));}
+  if(mode==='execute'){assert.equal(f.w.refusedJobs.length,1);assert.equal(f.h.hostCalls('ark_generation_status').length,statuses+1);assert.equal(r.error?.code,damage==='missing'?'TASK_SETTINGS_UNAVAILABLE':'TASK_SETTINGS_DRIFT',JSON.stringify(r));}
   assert.equal(f.w.executed??0,executed);assert.equal(f.w.prepares,prepares);
   assert.equal(f.h.hostCalls('video_settings_render').length,renders,JSON.stringify(r));
  });
@@ -801,10 +829,10 @@ test('L produce with platforms reports its adopted render apart from the publica
   const {h}=setupHost(t,'把素材甲剪好发到抖音。'),execute=h.ctx.tools.execute,receipts=[];
   h.ctx.tools.execute=async input=>{const r=await execute(input);if(input.name==='video_settings_render'&&r.value?.schema_version==='baishang-video-settings-render.v1')receipts.push(structuredClone(r.value));return r;};
   const r=await h.produce({source:'/materials/a.mp4',title:'fixture',coverSubtitle:'原素材副标题',coverFrameSeconds:0,subtitles,platforms:['douyin']});
-  // Without subtitles the fake publisher answers with a card (overall); the selection path's frozen modes meet an
-  // unsupported fake manifest (NEEDS_INPUT, no publish call). Neither publication outcome is relabelled DONE.
-  assert.equal(receipts.length,1,JSON.stringify(r));assert.equal(h.hostCalls('platform_publish_direct').length,subtitles?0:1,JSON.stringify(r));
-  assert.notEqual(r.status,'DONE');assert(subtitles?r.status==='NEEDS_INPUT'&&r.overall===undefined:typeof r.overall==='string'&&r.overall!=='DONE',JSON.stringify(r));
+  // Both paths use the ordinary publisher, with no visibility supplied by retired defaults.
+  // Its card is still a publication outcome, never a completed render claim.
+  assert.equal(receipts.length,1,JSON.stringify(r));assert.equal(h.hostCalls('platform_publish_direct').length,1,JSON.stringify(r));
+  assert.notEqual(r.status,'DONE');assert(typeof r.overall==='string'&&r.overall!=='DONE',JSON.stringify(r));
   const p=Object.values(h.readRecord().pipelines).find(p=>p.kind==='produce');
   assert.equal(p.status,'DONE');assert.deepEqual(r.produced.adoptedOutput,p.data.adoptedOutput);
   assert.equal(r.produced.version,receipts[0].version);assert.equal(r.produced.adoptedOutput.version,receipts[0].version);
@@ -1164,7 +1192,7 @@ test('R67 cover-only title rejection is durable and reaches ordinary Host teleme
   assert.equal(Object.keys(rec.pipelines).length,1);assert.equal(Object.keys(rec.taskRuns).length,1);
   assert.equal(p.status,'NEEDS_ATTENTION');assert.equal(p.stage,value.stage);
   assert.equal(p.data.lastError.code,value.error.code);assert.deepEqual(p.data.lastError.execution,value.error.execution);
-  assert.equal(p.data.lastError.retryable,false);assert.deepEqual(p.data.args,{...args,platforms:[],publicationModes:{},outputDirectory:'/chosen-output'});
+  assert.equal(p.data.lastError.retryable,false);assert.deepEqual(p.data.args,args);
   assert.deepEqual(p.data.covers,[{platform:'douyin',orientation:'vertical'}]);
   assert.equal(p.data.title,undefined);assert.equal(p.data.selectionContext,undefined);
   assert.equal(p.data.version,undefined);assert.equal(p.data.manifestPath,undefined);assert.equal(p.data.video,undefined);
@@ -1237,7 +1265,7 @@ test('R67 missing or blank cover-only titles stop before hash without substituti
  for(const title of [undefined,'','  '])await t.test(String(title),async t=>{
   const {h}=setupHost(t),args={source:'/materials/a.mp4',coverOnly:true,...(title===undefined?{}:{title})};
   const result=await h.call('produce_video',args);assert.equal(result.ok,false);assert.equal(result.error.code,'COVER_TITLE_REQUIRED');
-  const p=h.readRecord().pipelines[result.pipeline];assert.equal(p.status,'NEEDS_ATTENTION');assert.deepEqual(p.data.args,{...args,platforms:[],publicationModes:{},outputDirectory:'/chosen-output'});
+  const p=h.readRecord().pipelines[result.pipeline];assert.equal(p.status,'NEEDS_ATTENTION');assert.deepEqual(p.data.args,args);
   assert.equal(p.steps.some(s=>['hash','render'].includes(s.stage)),false);assert.equal(p.data.title,undefined);
  });
 });
@@ -1814,7 +1842,7 @@ test('shared runtime: missing original source persists a precise failure through
  const rec=f.h.readRecord(),p=rec.pipelines[value.pipeline];
  assert.ok(p);assert.equal(p.status,'NEEDS_ATTENTION');assert.equal(p.stage,'source');
  assert.equal(p.data.lastError.code,'SOURCE_REQUIRED');assert.deepEqual(p.data.lastError.execution,{state:'NOT_STARTED'});
- assert.deepEqual(p.data.args,{platforms:[],publicationModes:{},outputDirectory:'/chosen-output'});assert.equal(rec.versions.length,0);assert.equal(rec.writes.filter(w=>w.kind==='render').length,0);
+ assert.deepEqual(p.data.args,{});assert.equal(rec.versions.length,0);assert.equal(rec.writes.filter(w=>w.kind==='render').length,0);
  assert.equal(f.w.calls.some(c=>['baishang_local_exec','video_settings_render','ark_generation_execute'].includes(c.name)),false);
  const status=await f.ctx.tools.execute({name:'task_status',arguments:{jobId:p.id},callId:'missing-source-read',agent:f.agent,signal:f.signal});
  const reported=JSON.parse(status.content.find(c=>c.type==='text').text);

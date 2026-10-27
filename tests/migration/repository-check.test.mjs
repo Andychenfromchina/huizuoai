@@ -56,8 +56,76 @@ test('ICO classification requires the exact pin and an icon header with at least
 });
 
 // Gate2: independent approved-font inputs, through the original scanner boundary.
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 const fontRoot = new URL('../../', import.meta.url);
+
+const signedMediaPins = {
+  ffmpeg: [9457200,'99758c68e4631f60aaf8feb8ae5d753e070b4934a445023440dc9dc9f1970334'],
+  ffprobe: [9249040,'d0090b80109e12b429e68394bfa48e7dc627d65e8479e1e82887a32f3ec428b3'],
+};
+const signedProvenance=()=>readFileSync(new URL('provenance/signed-media-inputs.json',fontRoot));
+const mediaAsset=name=>({path:'build-inputs/signed-media/'+name,bytes:signedMediaPins[name][0],sha256:signedMediaPins[name][1],
+  format:'macho',mode:'0755',source:{kind:'approved-k3-signed-media',path:'provenance/signed-media-inputs.json',
+    bytes:signedProvenance().length,sha256:createHash('sha256').update(signedProvenance()).digest('hex')}});
+const mediaPhysical={regular:true,canonical:true,nlink:1,mode:0o755};
+test('only the two exact signed source inputs pass size and binary admission with their provenance',()=>{
+  for(const name of Object.keys(signedMediaPins)){
+    const asset=mediaAsset(name),body=fontBytes(asset);
+    assert.deepEqual(inspectFile(asset.path,body,asset,signedProvenance(),mediaPhysical),[]);
+  }
+});
+test('signed input approval rejects forged inventory, bytes, source, aliases and modes without weakening other rules',()=>{
+  const row=mediaAsset('ffmpeg'),body=fontBytes(row),proof=signedProvenance();
+  const cases=[
+    [row.path,body,undefined,proof,mediaPhysical],
+    ['./'+row.path,body,{...row,path:'./'+row.path},proof,mediaPhysical],
+    ['build-inputs/signed-media/unknown',body,{...row,path:'build-inputs/signed-media/unknown'},proof,mediaPhysical],
+    [row.path,body,{...row,format:'png'},proof,mediaPhysical],
+    [row.path,body,{...row,source:{...row.source,kind:'other'}},proof,mediaPhysical],
+    [row.path,body,row,Buffer.from('{}'),mediaPhysical],
+    ...['regular','canonical','nlink','mode'].map(k=>[row.path,body,row,proof,{...mediaPhysical,[k]:k==='nlink'?2:k==='mode'?0o644:false}])
+  ];
+  for(const bytes of [body.subarray(0,body.length-1),Buffer.from(body)]){
+    if(bytes.length===body.length)bytes[bytes.length-1]^=1;
+    cases.push([row.path,bytes,{...row,bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')},proof,mediaPhysical]);
+  }
+  for(const args of cases){
+    const found=inspectFile(...args).map(x=>x.rule);
+    assert(found.includes('large-file'));assert(found.includes('unclassified-binary'));
+  }
+  const fake=Buffer.from([0xcf,0xfa,0xed,0xfe,0]);
+  assert(rules('unknown-native',fake,{path:'unknown-native',bytes:fake.length,sha256:createHash('sha256').update(fake).digest('hex'),format:'macho'}).includes('unclassified-binary'));
+});
+
+
+test('normal path inspection admits exact repository files and rejects filesystem aliases or changed evidence',async()=>{
+  const {inspectPath}=await import('../../tools/repository-check.mjs');
+  const {mkdtempSync,mkdirSync,writeFileSync,chmodSync,symlinkSync,linkSync,renameSync,rmSync}=await import('node:fs');
+  const {tmpdir}=await import('node:os');const {join}=await import('node:path');
+  const {fileURLToPath}=await import('node:url');
+  for(const name of Object.keys(signedMediaPins)){
+    const asset=mediaAsset(name);
+    assert.deepEqual(inspectPath(asset.path,asset,fileURLToPath(fontRoot)),[]);
+  }
+  const row=mediaAsset('ffmpeg'),body=fontBytes(row);
+  for(const change of ['file-link','hardlink','parent-link','mode','special-mode','provenance-link','bad-provenance']){
+    const root=realpathSync(mkdtempSync(join(tmpdir(),'huizuo-admission-test-')));
+    try{
+      const path=join(root,row.path),proof=join(root,row.source.path);
+      mkdirSync(join(root,'build-inputs/signed-media'),{recursive:true});mkdirSync(join(root,'provenance'));
+      writeFileSync(path,body);chmodSync(path,0o755);writeFileSync(proof,signedProvenance());
+      if(change==='file-link'){renameSync(path,join(root,'original'));symlinkSync(join(root,'original'),path);}
+      if(change==='hardlink')linkSync(path,join(root,'alias'));
+      if(change==='parent-link'){renameSync(join(root,'build-inputs/signed-media'),join(root,'actual'));symlinkSync(join(root,'actual'),join(root,'build-inputs/signed-media'));}
+      if(change==='mode')chmodSync(path,0o644);
+      if(change==='special-mode')chmodSync(path,0o4755);
+      if(change==='provenance-link'){renameSync(proof,join(root,'proof'));symlinkSync(join(root,'proof'),proof);}
+      if(change==='bad-provenance')writeFileSync(proof,'{}');
+      assert(inspectPath(row.path,row,root).length>0,change);
+    }finally{rmSync(root,{recursive:true,force:true});}
+  }
+});
+
 const approvedFonts = [
   {
     "path": "app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Black.otf",

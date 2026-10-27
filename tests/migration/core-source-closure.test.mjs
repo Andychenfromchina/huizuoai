@@ -447,6 +447,21 @@ test('R68 committed continuation sources retain independent reviewed pins and co
     'core/packages/settings/video-settings/src/tool-schema.js': { bytes: 40497, sha256: '41a4257271f48eff0de96b106a7400c051cbdeb2bb4b573949cf12dcc463330e' },
     'core/packages/settings/video-settings/src/types.ts': { bytes: 70924, sha256: '86ecf024237082cfe9939bd2027ecf47d748dd87a994dc880c28406f299eb513' },
   };
+  // Current source-only Owner removal; historical reviewed identities above remain asserted below.
+  const ownerRemovalSources = {
+  "core/packages/settings/video-settings/src/engine.ts": {
+    "bytes": 321316,
+    "sha256": "140f7899260da3e07f0fa83bed0b13cee46249bf903739d4f99c9ea7411d7a3d"
+  },
+  "core/packages/settings/video-settings/src/tool-schema.js": {
+    "bytes": 39850,
+    "sha256": "231e1a61fa902eb6942613cacedd54397a01018bb199bc21805dc76131f151c3"
+  },
+  "core/packages/settings/video-settings/src/types.ts": {
+    "bytes": 67327,
+    "sha256": "17342ce25af949b9d5a73de153d8c2d04282d108d82123632139edaa359df1f0"
+  }
+};
   // R384 / F20-F21 reviewed revisions, retained in each file's revision chain under the B1 revision.
   const reviewedR68 = {
     'core/packages/settings/video-settings/src/engine.ts': { bytes: 321467, sha256: 'e30409d7d984f32ef2ccc97884fb4d41ee455a8a2c4cf1a098ad02987011d7b1' },
@@ -478,11 +493,17 @@ test('R68 committed continuation sources retain independent reviewed pins and co
       assert.equal(reviewed.evidence.request, 'R68-B86-F20-F21-RECOVERY-CONTRACT-DISPLAY-AND-PRIVATE-METADATA-20261025-R1');
       assert.deepEqual(reviewed.evidence.sourcePatchBinding.after, { artifact: 'TYPES-SOURCE-AFTER.ts', ...reviewedR68[expected.path] });
     }
+    if(expected.path==='core/packages/settings/video-settings/src/tool-schema.js'){
+      historical=historicalRevision(current,expected,expected.path);
+      historicalEvidence=historical.evidence;previous=historical.previousRevision;
+    }
     assert.equal(historical.bytes, expected.bytes);
     assert.equal(historical.sha256, expected.sha256);
     assert.deepEqual(historicalEvidence, { ...evidence, blob });
     assert.equal(sha256(JSON.stringify(previous)), expected.previousRevisionJsonSha256);
-    const selected = finalSources[expected.path], actual = fs.readFileSync(path.join(root, expected.path));
+    historicalRevision(current,finalSources[expected.path],expected.path);
+    assert.equal(current.evidence.request,'R68-T5-REMOVE-ONCE-SETTINGS-READINESS-20261027-R1');
+    const selected = ownerRemovalSources[expected.path], actual = fs.readFileSync(path.join(root, expected.path));
     assert.equal(actual.length, selected.bytes); assert.equal(sha256(actual), selected.sha256);
     assert.equal(current.bytes, selected.bytes); assert.equal(current.sha256, selected.sha256);
     assert.equal(current.origin.kind, 't5-r68-source-integration');

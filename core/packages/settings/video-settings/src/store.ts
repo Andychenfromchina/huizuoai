@@ -1,7 +1,4 @@
 import { createHash } from 'node:crypto'
-import { validateJsonSchemaValue } from '@deepseek-ai/dsh-tools'
-import { TASK_DEFAULTS_SCHEMA } from './types.ts'
-import type { TaskDefaults, TaskDefaultsInput } from './types.ts'
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, type BigIntStats } from 'node:fs'
 import { lstat, mkdir, open } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
@@ -55,8 +52,8 @@ export interface VideoSettingsState {
   authorityGenerations?: Record<string, number>
   /** Optional in legacy state; the default is always-confirm without a write. */
   costPolicy?: GenerationCostPolicyInput & { revision: string }
-  /** Optional in legacy documents. Changed settings revoke prior task captures without erasing them. */
-  taskDefaults?: TaskDefaults
+  /** Retained historical data only; no reader, authority projection or execution consumer. */
+  taskDefaults?: unknown
   /** Private Host migration in the same member document; never Remote-configurable. */
   generationGovernance?: GenerationGovernance
   /** Member queue preference; unknown provider capacity still limits execution to one. */
@@ -126,62 +123,6 @@ export function validGenerationGovernance(value: unknown): value is GenerationGo
     && value.require_explicit_paid_generation_approval === true && value.allow_automatic_paid_retry === false
 }
 
-/** No automatic amounts, selected platforms, public visibility or permission grants. Reading legacy state is not a migration write. */
-export function memberTaskDefaults(state: VideoSettingsState): TaskDefaults {
-  if (state.taskDefaults) return structuredClone(state.taskDefaults)
-  const settings: TaskDefaultsInput = { enabled: false, materials: { directory: null, permissionRef: null },
-    output: { directory: null, permissionRef: null }, accounts: [],
-    budget: { currency: 'CNY', amountScale: 1000000, perTaskUnits: null, perDayUnits: null, perMonthUnits: null, timeZone: null },
-    publication: { platforms: [], visibility: [] }, roleRights: [], aiDisclosureAcknowledged: false }
-  return { ...settings, revision: styleSha256(settings), revocationRevision: 0 }
-}
-export function validTaskDefaultsInput(value: unknown): value is TaskDefaultsInput {
-  if (validateJsonSchemaValue(TASK_DEFAULTS_SCHEMA, value).length) return false
-  const v = value as TaskDefaultsInput
-  const safe = (s: unknown, max = 256): s is string => typeof s === 'string' && s.trim().length > 0 && s.length <= max
-    && !/[\u0000-\u001f\u007f\ud800-\udfff]/u.test(s)
-  const platform = (s: string): boolean => /^[a-z][a-z0-9_]{0,63}$/.test(s) && !['constructor', 'prototype'].includes(s)
-  const unique = (values: string[]): boolean => new Set(values).size === values.length
-  for (const d of [v.materials, v.output]) {
-    if (d.directory !== null && (!safe(d.directory, 4096) || !isAbsolute(d.directory) || resolve(d.directory) !== d.directory)) return false
-    if (d.permissionRef !== null && (!safe(d.permissionRef, 512) || d.directory === null)) return false
-  }
-  if (v.accounts.length > 100 || !unique(v.accounts.map(x => x.platform))
-    || v.accounts.some(x => !platform(x.platform) || !safe(x.accountId))) return false
-  for (const units of [v.budget.perTaskUnits, v.budget.perDayUnits, v.budget.perMonthUnits])
-    if (units !== null && !/^(0|[1-9][0-9]{0,38})$/.test(units)) return false
-  if (v.budget.timeZone !== null) {
-    if (!safe(v.budget.timeZone, 128)) return false
-    try { new Intl.DateTimeFormat('en', { timeZone: v.budget.timeZone }) } catch { return false }
-  }
-  if ((v.budget.perDayUnits !== null || v.budget.perMonthUnits !== null) && v.budget.timeZone === null) return false
-  if (v.publication.platforms.length > 100 || !unique(v.publication.platforms) || v.publication.platforms.some(x => !platform(x))
-    || v.publication.visibility.length > 100 || !unique(v.publication.visibility.map(x => x.platform))
-    || v.publication.visibility.some(x => !v.publication.platforms.includes(x.platform))) return false
-  return v.roleRights.length <= 100 && unique(v.roleRights.map(x => x.roleId))
-    && v.roleRights.every(x => safe(x.roleId, 128) && revision(x.roleRevision))
-}
-/** Called only inside the existing store.update member lock after the engine's UI/owner checks. */
-export function updateTaskDefaults(state: VideoSettingsState, settings: TaskDefaultsInput, expectedRevision: string): TaskDefaults {
-  const previous = memberTaskDefaults(state)
-  if (!revision(expectedRevision) || previous.revision !== expectedRevision) fail('TASK_DEFAULTS_CONFLICT')
-  if (!validTaskDefaultsInput(settings)) fail('TASK_DEFAULTS_INVALID')
-  const { revision: oldRevision, revocationRevision, ...old } = previous
-  if (canonicalJson(old) === canonicalJson(settings)) return previous
-  if (revocationRevision >= Number.MAX_SAFE_INTEGER) fail('STORAGE_LIMIT')
-  state.taskDefaults = { ...structuredClone(settings), revocationRevision: revocationRevision + 1,
-    revision: styleSha256({ previous: oldRevision, settings, revocationRevision: revocationRevision + 1 }) }
-  return structuredClone(state.taskDefaults)
-}
-export function revokeTaskDefaults(state: VideoSettingsState, expectedRevision: string): TaskDefaults {
-  const current = memberTaskDefaults(state)
-  if (!revision(expectedRevision) || current.revision !== expectedRevision) fail('TASK_DEFAULTS_CONFLICT')
-  if (current.revocationRevision >= Number.MAX_SAFE_INTEGER) fail('STORAGE_LIMIT')
-  state.taskDefaults = { ...current, enabled: false, revocationRevision: current.revocationRevision + 1,
-    revision: styleSha256({ previous: current.revision, revoked: true, revocationRevision: current.revocationRevision + 1 }) }
-  return structuredClone(state.taskDefaults)
-}
-
 function initialState(): VideoSettingsState {
   const styles = createDefaultStyles()
   return { schemaVersion: 1, defaultsRevision: styleSha256(styles), styles, unselectedFontTargets: fontTargets(styles), drafts: {}, draftBindings: {}, draftGrants: {}, tasks: {}, sources: {} }
@@ -207,12 +148,6 @@ function validateState(value: unknown): VideoSettingsState {
           || stamp > Number(value.authorityRevision ?? 0)))
       || !revision(value.defaultsRevision) || !map(value.drafts) || !map(value.draftBindings)
       || !map(value.tasks) || !map(value.sources)) fail('STORAGE_INVALID')
-    field = 'storage.state.taskDefaults'
-    if (value.taskDefaults !== undefined) {
-      if (!record(value.taskDefaults)) fail('STORAGE_INVALID')
-      const { revision: stamp, revocationRevision: epoch, ...settings } = value.taskDefaults
-      if (!revision(stamp) || !authorityRevision(epoch) || !validTaskDefaultsInput(settings)) fail('STORAGE_INVALID')
-    }
     field = 'storage.state.costPolicy'
     if (value.costPolicy !== undefined) {
       if (!record(value.costPolicy)) fail('STORAGE_INVALID')
@@ -331,7 +266,7 @@ function draftAuthority(draft: Draft) {
     task: draft.task, baseRevision: draft.baseRevision }
 }
 function authorityProjection(state: VideoSettingsState): string {
-  return styleSha256({ taskDefaults: memberTaskDefaults(state), generationConcurrency: memberGenerationConcurrency(state), sources: state.sources, draftBindings: state.draftBindings, draftGrants: state.draftGrants ?? {},
+  return styleSha256({ generationConcurrency: memberGenerationConcurrency(state), sources: state.sources, draftBindings: state.draftBindings, draftGrants: state.draftGrants ?? {},
     drafts: Object.fromEntries(Object.entries(state.drafts).map(([id, draft]) => [id, draftAuthority(draft)])) })
 }
 function dependencyKey(key: string): boolean {
@@ -343,8 +278,7 @@ function dependencyKey(key: string): boolean {
   } catch { return false }
 }
 function dependencyProjections(state: VideoSettingsState): Map<string, string> {
-  const values = new Map<string, string>([[canonicalJson(['generationConcurrency']), styleSha256(memberGenerationConcurrency(state))],
-    [canonicalJson(['taskDefaults']), styleSha256(memberTaskDefaults(state))]])
+  const values = new Map<string, string>([[canonicalJson(['generationConcurrency']), styleSha256(memberGenerationConcurrency(state))]])
   for (const [id, source] of Object.entries(state.sources)) values.set(canonicalJson(['source', id]), styleSha256(source))
   for (const [id, draft] of Object.entries(state.drafts)) values.set(canonicalJson(['draft', id]), styleSha256(draftAuthority(draft)))
   for (const [sessionId, ids] of Object.entries(state.draftGrants ?? {}))

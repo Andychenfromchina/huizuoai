@@ -1,6 +1,6 @@
 import { VideoSettingsStore } from './store.ts';
 import type { GenerationGovernance } from './store.ts';
-import type { TaskSetupOptions, MediaReadiness, SemanticSelectionPlan, SelectionFrameEvidence, GenerationReadiness, MediaComposition, MediaIngest, AsrReviewEvidence, AsrPreparationView, AsrDiagnostic } from './types.ts';
+import type { MediaReadiness, SemanticSelectionPlan, SelectionFrameEvidence, GenerationReadiness, MediaComposition, MediaIngest, AsrReviewEvidence, AsrPreparationView, AsrDiagnostic } from './types.ts';
 import type { RendererEditing, GenerationPlan, PlanInspection, ExecutionReservationInput, ExecutionReservation, ExecutionEvent, GenerationPreparationRequest, JsonValue, VideoWorkActionRequest, WorkWord, VideoWorksRequest, VideoWorksResponse, FontPin, RenderReceipt, RenderSnapshot, RendererCapabilities, RendererInput, RendererResult, SourceFile, Styles, Target, TaskRef, VideoSettingsContext, VideoSettingsRequest, VideoSettingsResponse } from './types.ts';
 export interface CapturedOwner {
     accountOwner: {
@@ -247,11 +247,6 @@ export interface VideoSettingsBindings {
             output: string | null;
         };
     }): Promise<MediaReadiness>;
-    /** Read-only current settings choices; unavailable sources remain null, never fabricated empty catalogues. */
-    readTaskSetupOptions?(captured: CapturedOwner, control: {
-        signal: AbortSignal;
-        assertCurrent(): void;
-    }): Promise<TaskSetupOptions>;
     captureOwner(): CapturedOwner;
     captureGenerationOwner?(): CapturedOwner;
     /** Host policy for transcript/WAV bytes, separate from trusted runtime/font pins. */

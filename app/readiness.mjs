@@ -26,11 +26,13 @@ export function mountReadiness(ctx,bindings,{root}={}){
     const business=services.membershipSession?.captureBusinessSession?.();
     if(typeof business?.assertCurrent!=='function')fail('MEMBERSHIP_LOGIN_REQUIRED');
     const session=options.sessionId?services.sessions?.get(options.sessionId):undefined;
+    const header=session?.header,cwd=header?.cwd;
     const check=()=>{
       signal.throwIfAborted();captured.assertCurrent();business.assertCurrent();options.assertCurrent?.();
       if(closed||epoch!==registration||names.some(name=>identity(ctx.get(name))!==identity(services[name]))||identity(services.videoSettingsBindings)!==identity(bindings))fail('READINESS_SERVICE_CHANGED');
       if(methods.some(([service,name,method])=>service[name]!==method))fail('READINESS_SERVICE_CHANGED');
       if(options.sessionId&&(!session||services.sessions?.get(options.sessionId)!==session||session.header?.accountOwner?.memberId!==captured.accountOwner.memberId||session.header?.accountOwner?.platformOrigin!==captured.accountOwner.platformOrigin))fail('TASK_NOT_OWNED');
+      if(session&&(session.header!==header||session.header.cwd!==cwd))fail('TASK_NOT_OWNED');
     };
     const wait=async fn=>{
       check();let abort;
@@ -54,9 +56,9 @@ export function mountReadiness(ctx,bindings,{root}={}){
       items.push(!Array.isArray(fonts)?item('fonts','unknown','FONTS_UNCHECKED'):[...wanted].some(id=>!available.has(id))?item('fonts','blocked','FONT_UNAVAILABLE'):
         !fonts.some(x=>x.available!==false&&x.chineseRecommended===true)?item('fonts','blocked','FONT_NO_CHINESE'):item('fonts','ready','FONTS_AVAILABLE'));
       let media;
-      try{media=await wait(()=>bindings.mediaReadiness(captured,{signal,assertCurrent:check,directories:{
-        materials:options.materialsDirectory??settings.taskDefaults?.materials?.directory??services.baishangLocalMaterials?.get?.('baishang-local-materials')?.root??null,
-        output:settings.taskDefaults?.output?.directory??null}}));}catch{check();}
+      try{media=await wait(()=>bindings.mediaReadiness(captured,{signal,assertCurrent:check,cwd:services.sessions?.get(options.sessionId)?.header?.cwd,directories:{
+        materials:options.materialsDirectory??services.baishangLocalMaterials?.get?.('baishang-local-materials')?.root??null,
+        output:options.outputDirectory??null}}));}catch{check();}
       for(const [role,id] of [['materials','materials_folder'],['output','output_folder'],['storage','storage']]){
         if(role==='materials'&&(request.materials==='file'||request.pipeline==='generation')){items.push(item(id,'unknown','MATERIALS_FOLDER_NOT_USED'));continue;}
         const row=media?.directories?.find(x=>x.role===role);

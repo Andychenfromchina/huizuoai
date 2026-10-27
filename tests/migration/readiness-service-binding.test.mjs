@@ -19,13 +19,14 @@ const binding=await import('../../app/video-settings.mjs');
 const {VideoSettingsEngine}=await import('../../core/packages/settings/video-settings/src/engine.ts');
 const mod=await loadHost(new URL('../../',import.meta.url).pathname);
 const defer=()=>{let resolve;return {promise:new Promise(r=>resolve=r),resolve};};
-async function fixture(t,{directory}={}){
+async function fixture(t,{directory,ingest}={}){
  const dir=directory??await realpath(await mkdtemp(join(tmpdir(),'readiness-binding-'))),ctx=new Context();let epoch=0,accountOwner=OWNER;
  const session={header:{id:SESSION,cwd:dir,accountOwner:OWNER}},sessions={get:id=>id===SESSION?session:undefined};
  const captured=()=>{const e=epoch;return {accountOwner:{...accountOwner},ownerEpoch:'test-owner',assertCurrent(){if(e!==epoch)throw Object.assign(Error('MEMBER_CHANGED'),{code:'MEMBER_CHANGED'});}};};
  for(const [k,v] of Object.entries({membershipSession:{captureBusinessSession:captured},sessions,agents:{get(){}},attachments:{root:dir},fileUploads:{registerMediaPreflight(){return()=>{};}},sessionProjections:{}}))ctx.provide(k,v);
  const bytes=Buffer.from('inert pinned binary fixture'),binary=join(dir,'ffmpeg');await writeFile(binary,bytes);const pin={path:binary,sha256:createHash('sha256').update(bytes).digest('hex')};
- const fork=ctx.plugin(binding,{root:dir,runtime:{ffmpeg:pin,ffprobe:pin},asr:{runtimeManifest:pin,worker:pin,producer:pin},pathProtection:{workspaceRoot:dir}});await fork;
+ const runtime=ingest?Object.fromEntries(['ffmpeg','ffprobe'].map(k=>[k,{path:ingest.runtime[k].path,sha256:ingest.runtime[k].sha256}])):{ffmpeg:pin,ffprobe:pin};
+ const fork=ctx.plugin(binding,{root:dir,runtime,ingest,asr:{runtimeManifest:pin,worker:pin,producer:pin},pathProtection:{workspaceRoot:dir}});await fork;
  const b=ctx.get('videoSettingsBindings');let fonts=['classic-subtitle','classic-cover-title','classic-cover-subtitle'].map(fontId=>({fontId,family:'fixture',available:true,chineseRecommended:true}));let barrier;
  const engine=new VideoSettingsEngine({...b,session:id=>id===SESSION?{id,cwd:dir,accountOwner:OWNER}:undefined,fontCatalog:async()=>{await barrier?.();return {fonts,samples:[]};}});
  ctx.provide('videoSettings',{call:(request,signal)=>engine.call(request,undefined,signal)});
@@ -34,6 +35,17 @@ async function fixture(t,{directory}={}){
  t.after(async()=>{await engine.close();await ctx.fiber.dispose();await rm(dir,{recursive:true,force:true});});
  return {ctx,b,dir,session,service,check,fork,setOwner:owner=>{epoch++;accountOwner=owner;session.header.accountOwner=owner;},revoke:()=>epoch++,fonts:v=>fonts=v,barrier:v=>barrier=v};
 }
+test('fixed signed media profile loads the ordinary video-settings service with the complete ingest closure',async t=>{
+ const yaml=req('js-yaml');
+ const profile=yaml.load((await readFile(new URL('profile-templates/profile-cordis.patch.yml',root),'utf8')).replaceAll('{{appResources}}','/fixed-source-resources'));
+ const rows=profile.flatMap(op=>op.insert??[]).filter(p=>p.id==='baishang-video-settings-bindings');
+ assert.equal(rows.length,1);
+ const {validateIngestBinding}=await import('../../app/input/packages/dsh-local-media-drawing/ingest-closure.mjs');
+ const ingest=validateIngestBinding(rows[0].config.ingest);
+ const f=await fixture(t,{ingest});assert(f.b);assert.equal(typeof f.service().check,'function');
+ const wrong=structuredClone(ingest);wrong.runtime.ffmpeg.sha256='0'.repeat(64);
+ assert.throws(()=>validateIngestBinding(wrong),{code:'EDIT_INGEST_CONTRACT_INVALID'});
+});
 test('F05 ordinary binding mounts readiness and local missing fonts and directories select settings',async t=>{
  const f=await fixture(t);f.fonts([]);const r=await f.check({pipeline:'edit'});assert.equal(r.schema_version,'huizuo-readiness.v1');assert.equal(r.state,'blocked');assert.ok(r.items.some(x=>x.id==='fonts'&&x.code==='FONT_UNAVAILABLE'&&x.page==='video-settings'));assert.ok(r.items.some(x=>x.id==='materials_folder'&&x.state==='blocked'));
  const old=f.service();await f.fork.dispose();assert.equal(f.service(),undefined);await assert.rejects(old.check({pipeline:'edit'}));
@@ -44,6 +56,20 @@ test('F05 current owner and cancellation are pinned across the actual settings a
 test('F05 file readiness does not require a materials folder or an unused role library',async t=>{
  const f=await fixture(t),r=await f.check({pipeline:'edit',materials:'file'});assert.equal(r.items.find(x=>x.id==='materials_folder')?.state,'unknown');assert.ok(!r.items.some(x=>x.id.startsWith('role_')&&x.state==='blocked'));
  const folder=await f.check({pipeline:'edit'},{materialsDirectory:f.dir});assert.equal(folder.items.find(x=>x.id==='materials_folder').state,'ready');
+});
+test('Owner removal: ordinary output default ignores historical setup and unknown fonts still fail',async t=>{
+ const f=await fixture(t),settings=f.ctx.get('videoSettings'),call=settings.call;
+ f.ctx.set('videoSettings',{call:async(...args)=>{const r=await call(...args);return {...r,
+  styles:{...r.styles,subtitle:{...r.styles?.subtitle,enabled:true,fontId:'pingfang-sc-semibold'}},
+  taskDefaults:{enabled:false,output:{directory:'/missing/historical-output'},budget:{perTaskUnits:'0'}}};}});
+ f.fonts(['classic-subtitle','classic-cover-title','classic-cover-subtitle','noto-sans-cjk-sc-bold'].map(fontId=>({fontId,family:'fixture',available:true,chineseRecommended:true})));
+ let r=await f.check({pipeline:'edit',materials:'file'});
+ assert.equal(r.items.find(x=>x.id==='fonts').state,'ready');
+ assert.equal(r.items.find(x=>x.id==='output_folder').state,'ready');
+ r=await f.check({pipeline:'edit',materials:'file'},{outputDirectory:join(f.dir,'missing-explicit')});
+ assert.equal(r.items.find(x=>x.id==='output_folder').code,'SOURCE_NOT_FOUND');
+ f.fonts([{fontId:'unknown-font',family:'fixture',available:true,chineseRecommended:true}]);
+ r=await f.check({pipeline:'edit',materials:'file'});assert.equal(r.items.find(x=>x.id==='fonts').code,'FONT_UNAVAILABLE');
 });
 test('F05 ordinary produce and generation reach the mounted readiness before dispatch',async t=>{
  for(const name of ['produce_video','seedance_generate'])await t.test(name,async t=>{const f=await fixture(t);f.fonts([]);const world=createWorld(),host=createHost(mod,world,{extraServices:{baishangReadiness:f.service()},text:'剪辑此素材，先不发布'});t.after(()=>rm(host.userData,{recursive:true,force:true}));const result=await host.call(name,name==='produce_video'?{source:'/materials/clip.mp4'}:{characters:['大陈'],prompt:'fixture',duration_seconds:5});assert.equal(result.status,'NEEDS_ATTENTION');assert.equal(result.error.page,'video-settings');assert.equal(world.executed??0,0);assert.equal(world.submitted??0,0);});

@@ -1,5 +1,5 @@
 /** Model-visible requests using the official tools JSON Schema subset. */
-import { SUBTITLE_RATIOS, TASK_DEFAULTS_SCHEMA } from "./types.js";
+import { SUBTITLE_RATIOS } from "./types.js";
 /** Closed objects retain the engine's unknown-field boundary. */
 function object(properties, required = [], description) {
     return { type: 'object', properties, required, additionalProperties: false, ...(description ? { description } : {}) };
@@ -202,16 +202,6 @@ export const videoCardsParameters = object({ request: { oneOf: [
         ] } }, ['request']);
 /** Internal UI request variants share the same field schemas; these are not model tool grants. */
 export const videoSettingsUiParameters = [
-    action('readTaskDefaults', 'UI读取会员一次设置；机器状态仅在显式请求时核验', {
-        includeMediaReadiness: {type:'boolean',const:true}
-    }, []),
-    action('saveTaskDefaults', 'UI保存会员一次设置；不授予工具自行修改权限', {
-        expectedRevision: text('刚读取的taskDefaults.revision'), settings: TASK_DEFAULTS_SCHEMA
-    }, ['expectedRevision','settings']),
-    action('revokeTaskDefaults', 'UI撤销一次设置的执行许可，保留历史任务和已保存值', {
-        expectedRevision: text('刚读取的taskDefaults.revision')
-    }, ['expectedRevision']),
-
     action('readGenerationConcurrency', 'UI 读取当前会员生成并发设置', {}, []),
     action('saveGenerationConcurrency', 'UI 保存生成并发偏好；按当前服务能力与实际资源调度', {
         expectedRevision: text('最近读取的并发设置 revision'),

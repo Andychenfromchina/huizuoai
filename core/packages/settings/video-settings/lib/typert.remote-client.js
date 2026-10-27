@@ -55,21 +55,6 @@ const WorkGenerationViewWire=z.strictObject({
 
 // R68 adds typed UI contracts; these locators and preferences never grant execution authority.
 const TaskDirectoryWire=z.strictObject({directory:generationText(4096).nullable(),permissionRef:generationText(512).nullable()});
-const TaskDefaultsShapeWire={
- enabled:z.boolean(),materials:TaskDirectoryWire,output:TaskDirectoryWire,
- accounts:z.array(z.strictObject({platform:generationText(64),accountId:generationText(256)})).max(100),
- budget:z.strictObject({currency:z.literal('CNY'),amountScale:z.literal(1000000),perTaskUnits:z.string().regex(/^(0|[1-9][0-9]{0,38})$/).nullable(),
-  perDayUnits:z.string().regex(/^(0|[1-9][0-9]{0,38})$/).nullable(),perMonthUnits:z.string().regex(/^(0|[1-9][0-9]{0,38})$/).nullable(),timeZone:generationText(128).nullable()}),
- publication:z.strictObject({platforms:z.array(generationText(64)).max(100),visibility:z.array(z.strictObject({platform:generationText(64),value:z.enum(['PUBLIC','ONLY_SELF'])})).max(100)}),
- roleRights:z.array(z.strictObject({roleId:generationText(128),roleRevision:generationHash,face:z.boolean(),voice:z.boolean()})).max(100),
- aiDisclosureAcknowledged:z.boolean()
-};
-const TaskDefaultsInputWire=z.strictObject(TaskDefaultsShapeWire);
-const TaskDefaultsWire=z.strictObject({...TaskDefaultsShapeWire,revision:generationHash,revocationRevision:generationInteger});
-const TaskSetupOptionsWire=z.strictObject({
- platforms:z.array(z.strictObject({id:generationText(64),label:generationText(256),visibility:z.array(z.enum(['PUBLIC','ONLY_SELF']))})).nullable(),
- roles:z.array(z.strictObject({id:generationText(128),name:generationText(256),roleRevision:generationHash})).nullable()
-});
 const TaskReportBaseWire=z.strictObject({
  schema:z.literal('huizuo-task-report.v1'),task:originalTask,stopBinding:generationHash.nullable(),
  status:z.enum(['RUNNING','COMPLETED','PARTIAL','STOPPED','FAILED']),defaultsRevision:generationText(512).nullable(),
@@ -132,14 +117,6 @@ const MediaMissingBindingWire=z.strictObject({
  dependencies:z.strictObject({state:z.literal('UNAVAILABLE'),code:z.literal('MEDIA_READINESS_UNAVAILABLE')}),
  directories:z.array(z.never()).length(0),disk:z.strictObject({state:z.literal('UNKNOWN'),code:z.literal('MEDIA_READINESS_UNAVAILABLE')})
 });
-const MediaReadinessWire=z.union([MediaCheckedReadinessWire,MediaMissingBindingWire]);
-const TaskDefaultsReadRequestWire=z.strictObject({action:z.literal('readTaskDefaults'),ownerEpoch:originalText,includeMediaReadiness:z.literal(true).optional()});
-const TaskDefaultsSaveRequestWire=z.strictObject({action:z.literal('saveTaskDefaults'),ownerEpoch:originalText,expectedRevision:generationHash,settings:TaskDefaultsInputWire});
-const TaskDefaultsRevokeRequestWire=z.strictObject({action:z.literal('revokeTaskDefaults'),ownerEpoch:originalText,expectedRevision:generationHash});
-const TaskDefaultsReadResultWire=z.strictObject({ok:z.literal(true),ownerKey:generationHash,ownerEpoch:originalText,defaultsRevision:generationText(512),
- action:z.literal('readTaskDefaults'),taskDefaults:TaskDefaultsWire,taskSetupOptions:TaskSetupOptionsWire,mediaReadiness:MediaReadinessWire.optional()});
-const TaskDefaultsWriteResultWire=z.strictObject({ok:z.literal(true),ownerKey:generationHash,ownerEpoch:originalText,defaultsRevision:generationText(512),
- action:z.enum(['saveTaskDefaults','revokeTaskDefaults']),taskDefaults:TaskDefaultsWire});
 const StopTaskRequestWire=z.strictObject({action:z.literal('stopTask'),ownerEpoch:originalText,workId:originalText,version:originalVersion,task:originalTask,stopBinding:generationHash});
 const StopTaskResultWire=z.strictObject({ok:z.literal(true),ownerKey:generationHash,ownerEpoch:originalText,action:z.literal('stopTask'),
  result:z.strictObject({workId:originalText,version:originalVersion,stopBinding:generationHash,taskReport:TaskReportWire})
@@ -187,7 +164,7 @@ const VisualSelectionContextWire=SpeechSelectionContextWire.pick({operationId:tr
  basis:z.literal('VISUAL_FRAMES'),coordinateSystem:z.literal('WORKING_SOURCE_SECONDS'),clockId:generationText(512),speechEvidence:z.enum(['UNKNOWN','TRANSCRIBED','NO_AUDIO_STREAM','EMPTY_TRANSCRIPTION_UNEXPLAINED'])});
 const SemanticSelectionContextWire=z.union([SpeechSelectionContextWire,VisualSelectionContextWire]);
 let _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema$value
-const _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema$value ??= z.union([PrepareSelectionFramesWire,TaskDefaultsReadRequestWire, TaskDefaultsSaveRequestWire, TaskDefaultsRevokeRequestWire, z.strictObject({action:z.literal('readIdentity'),traceId:z.string().regex(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/).optional()}),z.strictObject({action:z.literal('readGenerationConcurrency'),ownerEpoch:z.string()}),z.strictObject({action:z.literal('saveGenerationConcurrency'),ownerEpoch:z.string(),expectedRevision:z.string().regex(/^[a-f0-9]{64}$/),maxConcurrent:generationInteger.min(1)}),z.strictObject({action:z.literal('readCostPolicy'),ownerEpoch:z.string()}),z.strictObject({action:z.literal('saveCostPolicy'),ownerEpoch:z.string(),expectedRevision:z.string().regex(/^[a-f0-9]{64}$/),policy:z.strictObject({mode:z.enum(['always','threshold']),currency:z.literal('CNY'),amount_scale:z.literal(1000000),max_amount_units:z.union([z.string().regex(/^(0|[1-9][0-9]{0,38})$/),z.null()])}).refine(p=>p.mode==='always'?p.max_amount_units===null:p.max_amount_units!==null)}),z.object({
+const _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema$value ??= z.union([PrepareSelectionFramesWire,z.strictObject({action:z.literal('readIdentity'),traceId:z.string().regex(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/).optional()}),z.strictObject({action:z.literal('readGenerationConcurrency'),ownerEpoch:z.string()}),z.strictObject({action:z.literal('saveGenerationConcurrency'),ownerEpoch:z.string(),expectedRevision:z.string().regex(/^[a-f0-9]{64}$/),maxConcurrent:generationInteger.min(1)}),z.strictObject({action:z.literal('readCostPolicy'),ownerEpoch:z.string()}),z.strictObject({action:z.literal('saveCostPolicy'),ownerEpoch:z.string(),expectedRevision:z.string().regex(/^[a-f0-9]{64}$/),policy:z.strictObject({mode:z.enum(['always','threshold']),currency:z.literal('CNY'),amount_scale:z.literal(1000000),max_amount_units:z.union([z.string().regex(/^(0|[1-9][0-9]{0,38})$/),z.null()])}).refine(p=>p.mode==='always'?p.max_amount_units===null:p.max_amount_units!==null)}),z.object({
   'action': z.literal("readPreparation"),
   'selectionOffset':z.number().int().min(0).max(20000).optional(),
   'ownerEpoch': z.string(),
@@ -606,7 +583,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema = ()
   'sessionId': z.string(),
 })]))
 let _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema$value
-const _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_call_result$schema$value ??= z.union([TaskDefaultsReadResultWire, TaskDefaultsWriteResultWire, z.strictObject({ok:z.literal(true),action:z.literal('readIdentity'),ownerKey:z.string(),ownerEpoch:z.string()}),z.strictObject({ok:z.literal(true),ownerKey:z.string(),ownerEpoch:z.string(),defaultsRevision:z.string(),action:z.literal('selectionPrepared'),selection:SemanticSelectionContextWire}),z.strictObject({ok:z.literal(true),ownerKey:z.string(),ownerEpoch:z.string(),defaultsRevision:z.string(),action:z.enum(['readGenerationConcurrency','saveGenerationConcurrency']),generationConcurrency:z.strictObject({ownerEpoch:z.string(),revision:z.string().regex(/^[a-f0-9]{64}$/),maxConcurrent:generationInteger.min(1),effectiveMaxConcurrent:generationInteger.min(1),verifiedProviderLimit:z.null()})}),z.strictObject({ok:z.literal(true),ownerKey:z.string(),ownerEpoch:z.string(),defaultsRevision:z.string(),action:z.enum(['readCostPolicy','saveCostPolicy']),costPolicy:z.strictObject({mode:z.enum(['always','threshold']),currency:z.literal('CNY'),amount_scale:z.literal(1000000),max_amount_units:z.union([z.string().regex(/^(0|[1-9][0-9]{0,38})$/),z.null()]),ownerEpoch:z.string(),revision:z.string().regex(/^[a-f0-9]{64}$/)}).refine(p=>p.mode==='always'?p.max_amount_units===null:p.max_amount_units!==null)}),z.intersection(z.intersection(z.object({
+const _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_call_result$schema$value ??= z.union([z.strictObject({ok:z.literal(true),action:z.literal('readIdentity'),ownerKey:z.string(),ownerEpoch:z.string()}),z.strictObject({ok:z.literal(true),ownerKey:z.string(),ownerEpoch:z.string(),defaultsRevision:z.string(),action:z.literal('selectionPrepared'),selection:SemanticSelectionContextWire}),z.strictObject({ok:z.literal(true),ownerKey:z.string(),ownerEpoch:z.string(),defaultsRevision:z.string(),action:z.enum(['readGenerationConcurrency','saveGenerationConcurrency']),generationConcurrency:z.strictObject({ownerEpoch:z.string(),revision:z.string().regex(/^[a-f0-9]{64}$/),maxConcurrent:generationInteger.min(1),effectiveMaxConcurrent:generationInteger.min(1),verifiedProviderLimit:z.null()})}),z.strictObject({ok:z.literal(true),ownerKey:z.string(),ownerEpoch:z.string(),defaultsRevision:z.string(),action:z.enum(['readCostPolicy','saveCostPolicy']),costPolicy:z.strictObject({mode:z.enum(['always','threshold']),currency:z.literal('CNY'),amount_scale:z.literal(1000000),max_amount_units:z.union([z.string().regex(/^(0|[1-9][0-9]{0,38})$/),z.null()]),ownerEpoch:z.string(),revision:z.string().regex(/^[a-f0-9]{64}$/)}).refine(p=>p.mode==='always'?p.max_amount_units===null:p.max_amount_units!==null)}),z.intersection(z.intersection(z.object({
   'ownerKey': z.string(),
   'ownerEpoch': z.string(),
   'defaultsRevision': z.string(),
@@ -836,7 +813,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema = () => (
 })).optional(),
 })),
 }), z.object({
-  'speechEvidence': z.union([z.literal("UNKNOWN"), z.literal("NO_AUDIO_STREAM"), z.literal("EMPTY_TRANSCRIPTION_UNEXPLAINED")]),
+  'speechEvidence': z.union([z.literal("NO_AUDIO_STREAM"), z.literal("EMPTY_TRANSCRIPTION_UNEXPLAINED"), z.literal("UNKNOWN")]),
   'wavSha256': z.string().optional(),
   'transcriptSha256': z.string().optional(),
 }))]),
@@ -1181,7 +1158,6 @@ const _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema = () => (
   'version': z.number(),
 })]),
 })).optional(),
-  'taskDefaults': TaskDefaultsWire.optional(),
 'styles': z.object({
   'schemaVersion': z.literal(1),
   'editing': z.object({
@@ -6441,7 +6417,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema = () => (
 }).optional(),
 })), z.object({
   'ok': z.literal(false),
-  'action': z.union([z.literal('readTaskDefaults'),z.literal('saveTaskDefaults'),z.literal('revokeTaskDefaults'),z.literal('readIdentity'),z.literal('readGenerationConcurrency'), z.literal('saveGenerationConcurrency'), z.literal('readCostPolicy'), z.literal('saveCostPolicy'),z.literal('prepareSelectionFrames'), z.literal("readPreparation"), z.literal("retryPreparation"), z.literal("cancelPreparation"), z.literal("read"), z.literal("ensureTask"), z.literal("openDraft"), z.literal("preview"), z.literal("patchDraft"), z.literal("resetDraft"), z.literal("copyStyle"), z.literal("saveDefault"), z.literal("applyTask"), z.literal("render"), z.literal("artifact"), z.literal("bindSource"), z.literal("bindAudioSource"), z.literal("inspectPlan"), z.literal("bindContext")]),
+  'action': z.union([z.literal('readIdentity'),z.literal('readGenerationConcurrency'), z.literal('saveGenerationConcurrency'), z.literal('readCostPolicy'), z.literal('saveCostPolicy'),z.literal('prepareSelectionFrames'), z.literal("readPreparation"), z.literal("retryPreparation"), z.literal("cancelPreparation"), z.literal("read"), z.literal("ensureTask"), z.literal("openDraft"), z.literal("preview"), z.literal("patchDraft"), z.literal("resetDraft"), z.literal("copyStyle"), z.literal("saveDefault"), z.literal("applyTask"), z.literal("render"), z.literal("artifact"), z.literal("bindSource"), z.literal("bindAudioSource"), z.literal("inspectPlan"), z.literal("bindContext")]),
   'error': z.object({
   'preMediaRejection': z.strictObject({
   'revision': z.number().int().min(2).max(Number.MAX_SAFE_INTEGER),

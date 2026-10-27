@@ -119,64 +119,7 @@ function settingsModule(React) {
  id=>id==='react'?React:id==='react/jsx-runtime'?runtime:id.endsWith('.module.css')?{default:{}}:{},exports);
  return exports;
 }
-const defaults=()=>({enabled:false,materials:{directory:null,permissionRef:null},output:{directory:null,permissionRef:null},
- accounts:[],budget:{currency:'CNY',amountScale:1000000,perTaskUnits:null,perDayUnits:null,perMonthUnits:null,timeZone:null},
- publication:{platforms:[],visibility:[]},roleRights:[],aiDisclosureAcknowledged:false,revision:'d'.repeat(64),revocationRevision:0});
-const field=(h,name)=>nodes(h.tree,n=>n.props?.name===name)[0];
 const button=(h,label)=>nodes(h.tree,n=>n.type==='button'&&text(n)===label)[0];
-async function setupSettings(overrides={}){
- const h=hooks(),m=settingsModule(h.React);assert.equal(typeof m.TaskDefaultsSettings,'function','main video settings must expose the one-time setup form');
- const calls=[];let saved=defaults();
- const props={ownerEpoch:'epoch',readTaskDefaults:async(options,signal)=>{calls.push({action:'read',options,signal});return {taskDefaults:saved};},
- saveTaskDefaults:async(settings,expectedRevision,signal)=>{calls.push({action:'save',settings,expectedRevision,signal});saved={...settings,revision:'e'.repeat(64),revocationRevision:1};return {taskDefaults:saved};},
- revokeTaskDefaults:async(expectedRevision,signal)=>{calls.push({action:'revoke',expectedRevision,signal});saved={...saved,enabled:false,revision:'f'.repeat(64),revocationRevision:2};return {taskDefaults:saved};},
- pickTaskDirectory:async()=>fileURLToPath(new URL('tests/fixtures/',root)),...overrides};
- h.render(()=>m.TaskDefaultsSettings(props));await tick();h.render();return {h,m,props,calls};
-}
-test('one-time settings have blank budgets and save explicit decimal amounts with exact CAS',async()=>{
- const {h,calls}=await setupSettings();
- for(const name of ['perTask','perDay','perMonth'])assert.equal(field(h,name).props.value,'');
- assert.equal(field(h,'enabled').props.checked,false);assert.equal(field(h,'aiDisclosure').props.checked,false);
- field(h,'perTask').props.onChange({target:{value:'0.125001'}});h.render();
- await button(h,'保存设置').props.onClick();await tick();h.render();
- const writes=calls.filter(c=>c.action==='save');assert.equal(writes.length,1);assert.equal(writes[0].expectedRevision,'d'.repeat(64));
- assert.equal(writes[0].settings.budget.perTaskUnits,'125001');assert.equal(writes[0].settings.budget.perDayUnits,null);
- assert.equal(writes[0].settings.materials.permissionRef,null);assert.deepEqual(writes[0].settings.publication.platforms,[]);
- assert.equal('revision' in writes[0].settings,false);
- await button(h,'撤销默认授权').props.onClick();await tick();h.render();
- assert.equal(calls.filter(c=>c.action==='revoke').length,1);assert.equal(calls.find(c=>c.action==='revoke').expectedRevision,'e'.repeat(64));h.dispose();
-});
-test('one-time settings reject invalid money and never write rounded or negative amounts',async()=>{
- const {h,calls}=await setupSettings();
- for(const value of ['-1','1e3','0.0000001','NaN']){
-  field(h,'perTask').props.onChange({target:{value}});h.render();
-  assert.equal(button(h,'保存设置').props.disabled,true);
- }
- assert.equal(calls.filter(c=>c.action==='save').length,0);h.dispose();
-});
-test('uncertain settings write preserves edits and blocks duplicate save until original readback',async()=>{
- let saves=0;const {h}=await setupSettings({saveTaskDefaults:async()=>{saves++;throw Error('NETWORK_DISCONNECTED');}});
- field(h,'perTask').props.onChange({target:{value:'5'}});h.render();await button(h,'保存设置').props.onClick();await tick();h.render();
- assert.equal(saves,1);assert.equal(field(h,'perTask').props.value,'5');assert.equal(button(h,'保存设置').props.disabled,true);
- assert.match(text(h.tree),/结果未确认/);assert.ok(button(h,'重新读取已保存设置'));h.dispose();
-});
-test('settings read and directory choice cannot populate an unmounted or changed member form',async()=>{
- const read=deferred();let signal;const h=hooks(),m=settingsModule(h.React);assert.equal(typeof m.TaskDefaultsSettings,'function');
- h.render(()=>m.TaskDefaultsSettings({ownerEpoch:'epoch',readTaskDefaults:(_options,s)=>{signal=s;return read.promise;}}));
- h.dispose();assert.equal(signal.aborted,true);read.resolve({taskDefaults:defaults()});await tick();
- assert.equal(nodes(h.tree,n=>n.props?.name==='perTask').length,0);
-});
-test('readiness displays installation separately from ASR and never treats the 100 GB target as task clearance',()=>{
- const h=hooks(),m=settingsModule(h.React);assert.equal(typeof m.MediaReadinessDetails,'function');
- const tree=m.MediaReadinessDetails({value:{schemaVersion:1,state:'UNAVAILABLE',platform:{installation:{state:'READY',minimumMacOS:13,code:null},
- asr:{state:'UNAVAILABLE',minimumMacOS:14,code:'ASR_MACOS_14_REQUIRED'}},dependencies:{state:'UNAVAILABLE',verification:'NOT_RUN'},
- directories:[{role:'materials',state:'NOT_CONFIGURED',code:'MEDIA_DIRECTORY_NOT_CONFIGURED'}],
- disk:{state:'READY',targetFreeBytes:100000000000,targetMet:false,volumes:[]}}});
- assert.match(text(tree),/安装.*可用/);assert.match(text(tree),/语音识别.*不可用/);assert.match(text(tree),/macOS 14/);
- assert.match(text(tree),/100 GB/);assert.match(text(tree),/每次.*写入前.*检查/);assert.doesNotMatch(text(tree),/已通过全部|可直接生成/);
-});
-
-
 const taskReport=()=>({schema:'huizuo-task-report.v1',task:{sessionId:'session',taskId:'original-task'},status:'RUNNING',defaultsRevision:'d'.repeat(64),
  items:[{id:'generate-1',kind:'generate',dependsOn:[],state:'UNKNOWN',reasonCode:null,workId:'work',version:1,sourceRef:'original-source',
  originalRequestId:'original-request',platform:null,url:null,cost:{amountUnits:null,currency:'CNY',amountScale:1000000,evidence:'UNKNOWN'},adaptations:[]}],
@@ -359,91 +302,6 @@ test('shipped delivery error bundle matches authored timeout and media upload me
  assert.equal(typeof c.errorPresentation.mediaUploadErrorMessage,'function');
  assert.equal(c.errorPresentation.mediaUploadErrorMessage('EDIT_DISK_SPACE_LOW',{requiredBytes:2000000000,availableBytes:1000000000}),
   exports.mediaUploadErrorMessage('EDIT_DISK_SPACE_LOW',{requiredBytes:2000000000,availableBytes:1000000000}));
-});
-
-const setupOptions=()=>({
- platforms:[{id:'douyin',label:'抖音',visibility:['PUBLIC','ONLY_SELF']},{id:'weibo',label:'微博',visibility:['PUBLIC']},
- {id:'zhihu',label:'知乎',visibility:[]},{id:'channels',label:'视频号',visibility:['PUBLIC']}],
- roles:[{id:'role-1',name:'当前角色',roleRevision:'a'.repeat(64)}],
-});
-const setupReply=taskSetupOptions=>({ok:true,action:'readTaskDefaults',ownerKey:'owner-digest',ownerEpoch:'epoch',taskDefaults:defaults(),
- ...(taskSetupOptions===undefined?{}:{taskSetupOptions})});
-test('actual registered defaults reader forwards both option sources and treats old Host as unavailable',async()=>{
- for(const options of [setupOptions(),{platforms:null,roles:[]},undefined]){
-  const x=settingsTransport(undefined,()=>setupReply(options));
-  const result=await x.main.readTaskDefaults({},new AbortController().signal);
-  assert.deepEqual(result.taskSetupOptions,options??{platforms:null,roles:null});
-  assert.deepEqual(x.rpc,[{action:'readTaskDefaults',ownerEpoch:'epoch'}]);
- }
-});
-test('actual defaults reader rejects late catalog, service, member and caller changes',async()=>{
- for(const change of [x=>x.emit('settings/document-updated'),x=>x.emit('connection/reset'),x=>x.changeMember(),
-  x=>x.replaceService(),(_x,control)=>control.abort()]){
-  const pending=deferred(),x=settingsTransport(undefined,()=>pending.promise),control=new AbortController();
-  const read=x.main.readTaskDefaults({},control.signal);
-  change(x,control);pending.resolve(setupReply(setupOptions()));
-  await assert.rejects(read);
- }
-});
-test('installed options show exact modes and role revisions while keeping unsupported saved rows',async()=>{
- const saved={...defaults(),accounts:[{platform:'retired',accountId:'stable-old'}],publication:{platforms:['retired'],visibility:[{platform:'retired',value:'ONLY_SELF'}]},
-  roleRights:[{roleId:'role-1',roleRevision:'b'.repeat(64),face:true,voice:true},{roleId:'retired-role',roleRevision:'c'.repeat(64),face:true,voice:false}]};
- let sent;const {h}=await setupSettings({readTaskDefaults:async()=>({taskDefaults:saved,taskSetupOptions:setupOptions()}),
-  saveTaskDefaults:async input=>{sent=input;return {taskDefaults:{...input,revision:'e'.repeat(64),revocationRevision:1}};}});
- for(const id of ['douyin','weibo','zhihu','channels'])assert.ok(field(h,'account-'+id));
- assert.equal(field(h,'account-retired').props.value,'stable-old');assert.equal(field(h,'account-retired').props.disabled,true);
- assert.deepEqual(nodes(field(h,'visibility-weibo'),n=>n.type==='option').map(n=>n.props.value),['','PUBLIC']);
- assert.deepEqual(nodes(field(h,'visibility-zhihu'),n=>n.type==='option').map(n=>n.props.value),['']);
- assert.equal(field(h,'publication-zhihu').props.disabled,true,'zero implemented modes cannot be newly selected');
- assert.equal(field(h,'role-role-1-face').props.checked,false,'stale consent must not look like consent for new catalogue');
- field(h,'account-douyin').props.onChange({target:{value:'stable-new'}});h.render();
- field(h,'role-role-1-face').props.onChange({target:{checked:true}});h.render();
- await button(h,'保存设置').props.onClick();h.render();
- assert.deepEqual(sent.roleRights.find(r=>r.roleId==='role-1'),{roleId:'role-1',roleRevision:'a'.repeat(64),face:true,voice:false});
- assert.deepEqual(sent.roleRights.find(r=>r.roleId==='retired-role'),saved.roleRights[1]);
- assert.deepEqual(sent.accounts,[...saved.accounts,{platform:'douyin',accountId:'stable-new'}]);
- assert.deepEqual(sent.publication,saved.publication);
- assert.ok(field(h,'account-weibo'),'taskDefaults-only save ack must not erase independently read choices');h.dispose();
-});
-test('available empty and unavailable option sources have different messages and preserve user edits',async()=>{
- for(const options of [{platforms:null,roles:[]},{platforms:[],roles:null}]){
-  const {h}=await setupSettings({readTaskDefaults:async()=>({taskDefaults:defaults(),taskSetupOptions:options})});
-  assert.match(text(h.tree),options.platforms===null?/平台列表暂不可用/:/暂无可用平台/);
-  assert.match(text(h.tree),options.roles===null?/角色列表暂不可用/:/暂无已配置角色/);h.dispose();
- }
-});
-test('read failure clears stale choices; save and revoke acknowledgements retain valid choices and edits',async()=>{
- let fail=false;const {h}=await setupSettings({readTaskDefaults:async()=>{if(fail)throw Error('NETWORK');return {taskDefaults:defaults(),taskSetupOptions:setupOptions()};}});
- field(h,'perTask').props.onChange({target:{value:'7'}});h.render();
- await button(h,'保存设置').props.onClick();h.render();assert.ok(field(h,'account-douyin'));
- field(h,'perTask').props.onChange({target:{value:'9'}});h.render();
- await button(h,'撤销默认授权').props.onClick();h.render();
- assert.equal(field(h,'perTask').props.value,'9');assert.ok(field(h,'account-douyin'));
- fail=true;await button(h,'重新读取已保存设置').props.onClick();h.render();
- assert.equal(field(h,'perTask').props.value,'9');assert.equal(field(h,'account-douyin'),undefined);
- assert.match(text(h.tree),/平台列表暂不可用/);assert.match(text(h.tree),/角色列表暂不可用/);h.dispose();
-});
-test('catalogue invalidation clears choices and discards late read without discarding the current draft',async()=>{
- let invalidate,late=false;const pending=deferred();
- const {h}=await setupSettings({readTaskDefaults:async()=>late?pending.promise:{taskDefaults:defaults(),taskSetupOptions:setupOptions()},
-  subscribeTaskSetupOptions:fn=>{invalidate=fn;return()=>{invalidate=undefined;};}});
- field(h,'perTask').props.onChange({target:{value:'8'}});h.render();
- invalidate();h.render();assert.equal(field(h,'account-douyin'),undefined);assert.equal(field(h,'perTask').props.value,'8');
- late=true;const read=button(h,'重新读取已保存设置').props.onClick();invalidate();
- pending.resolve({taskDefaults:defaults(),taskSetupOptions:setupOptions()});await read;h.render();
- assert.equal(field(h,'account-douyin'),undefined);assert.equal(field(h,'perTask').props.value,'8');h.dispose();assert.equal(invalidate,undefined);
-});
-test('owner replacement and unmount discard late option replies',async()=>{
- const pending=deferred(),h=hooks(),m=settingsModule(h.React);let owner='old',oldSignal;
- const props={readTaskDefaults:(_options,signal)=>{if(owner==='old'){oldSignal=signal;return pending.promise;}
-  return Promise.resolve({taskDefaults:defaults(),taskSetupOptions:{platforms:[],roles:[]}});}};
- h.render(()=>m.TaskDefaultsSettings({...props,ownerEpoch:owner}));owner='new';h.render();await tick();h.render();
- assert.equal(oldSignal.aborted,true);pending.resolve({taskDefaults:defaults(),taskSetupOptions:setupOptions()});await tick();h.render();
- assert.equal(field(h,'account-douyin'),undefined);assert.match(text(h.tree),/暂无可用平台/);h.dispose();
-});
-test('registered option invalidation subscriber follows existing settings and connection events',()=>{
- const x=settingsTransport();let hits=0;const release=x.main.subscribeTaskSetupOptions(()=>hits++);
- x.emit('settings/document-updated');x.emit('connection/reset');assert.equal(hits,2);release();x.emit('settings/document-updated');assert.equal(hits,2);
 });
 
 const activeTaskReport=()=>({...taskReport(),stopBinding:'a'.repeat(64)});
@@ -1608,24 +1466,7 @@ test('R68 account switch: cancellation requires matching cancelled evidence and 
 
 
 
-test('defaults callback accepts real Cordis trace wrappers but rejects a replaced underlying Service',async t=>{
- await t.test('same service through distinct actual wrappers',async t=>{
-  const x=settingsTransport(undefined,()=>setupReply(setupOptions()),true);t.after(()=>x.dispose());
-  assert.notEqual(x.service(),x.service());
-  assert.equal(x.service()[Symbol.for('cordis.original')],x.service()[Symbol.for('cordis.original')]);
-  const result=await x.main.readTaskDefaults({},new AbortController().signal);
-  assert.deepEqual(result.taskSetupOptions,setupOptions());assert.equal(x.rpc.length,1);
-  await x.main.readTaskDefaults({},new AbortController().signal);assert.equal(x.rpc.length,2);
- });
- await t.test('replacement during pending RPC',async t=>{
-  const pending=deferred(),x=settingsTransport(undefined,()=>pending.promise,true);t.after(()=>x.dispose());
-  const original=x.service()[Symbol.for('cordis.original')];
-  const read=x.main.readTaskDefaults({},new AbortController().signal);
-  const rejected=assert.rejects(read,/MEMBER_CHANGED/);
-  assert.equal(x.rpc.length,1);x.replaceService();assert.notEqual(x.service()[Symbol.for('cordis.original')],original);
-  pending.resolve(setupReply(setupOptions()));await rejected;
- });
-});
+
 
 import vm from 'node:vm';
 test('N4 metadata list and identity timeouts from the real bounded read keep accurate read-only hints',async()=>{
@@ -1662,4 +1503,11 @@ test('N4 metadata list and identity timeouts from the real bounded read keep acc
  assert.match(authored.videoErrorMessage('METADATA_LIST_TIMEOUT'),/列表读取超过120秒/);assert.match(authored.videoErrorMessage('METADATA_LIST_TIMEOUT'),/“重新读取”继续只读加载/);
  // Identity waits are 5 s for card detail and 120 s inside a list read, so the hint names no fixed duration.
  assert.match(authored.videoErrorMessage('METADATA_IDENTITY_TIMEOUT'),/账号身份核验超时/);assert.doesNotMatch(authored.videoErrorMessage('METADATA_IDENTITY_TIMEOUT'),/[0-9]+秒/);
+});
+
+test('Owner removal: mounted video page exposes styles and upload, no setup UI or callable setup transport',()=>{
+ const h=hooks(),m=settingsModule(h.React);assert.equal(m.TaskDefaultsSettings,undefined);assert.equal(m.MediaReadinessDetails,undefined);
+ const x=settingsTransport();
+ for(const name of ['readTaskDefaults','saveTaskDefaults','revokeTaskDefaults','pickTaskDirectory','subscribeTaskSetupOptions'])assert.equal(x.main[name],undefined);
+ assert.equal(x.rpc.length,0);assert.equal(typeof x.main.upload,'function');assert.equal(typeof x.main.saveDefault,'function');x.dispose();
 });

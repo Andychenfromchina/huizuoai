@@ -164,63 +164,11 @@ test('a real render font rejection does not turn absent work rows into replay au
  assert.deepEqual(effects,[]);
  assert.equal(response.error.operationId,request.operationId);
 });
-test('task setup reads cheaply and only an explicit readiness refresh calls the Host',async t=>{
- let calls=0;
- const proof={schemaVersion:1,state:'UNAVAILABLE',platform:{},dependencies:{},directories:[],disk:{}};
- const {engine}=await setupEngine(t,{mediaReadiness:async(captured,control)=>{
-  calls++;await control.assertCurrent();assert.deepEqual(control.directories,{materials:null,output:null});return proof;
- }});
- const cheap=await engine.call({action:'readTaskDefaults',ownerEpoch:epoch});
- assert.equal(cheap.ok,true,JSON.stringify(cheap));assert.equal(cheap.taskDefaults.enabled,false);assert.equal(calls,0);
- const refreshed=await engine.call({action:'readTaskDefaults',ownerEpoch:epoch,includeMediaReadiness:true});
- assert.equal(refreshed.ok,true,JSON.stringify(refreshed));assert.deepEqual(refreshed.mediaReadiness,proof);assert.equal(calls,1);
- const ordinary=await engine.call({action:'read',projection:'preparations'});
- assert.equal(ordinary.ok,true,JSON.stringify(ordinary));assert.deepEqual(ordinary.taskDefaults,cheap.taskDefaults);assert.equal(calls,1);
-});
-test('setup missing Host readiness binding is unavailable, never inferred ready',async t=>{
- const {engine}=await setupEngine(t);
- const response=await engine.call({action:'readTaskDefaults',ownerEpoch:epoch,includeMediaReadiness:true});
- assert.equal(response.ok,true,JSON.stringify(response));
- assert.equal(response.mediaReadiness.state,'UNAVAILABLE');
- assert.equal(response.mediaReadiness.dependencies.code,'MEDIA_READINESS_UNAVAILABLE');
-});
-test('engine saves and revokes through the same member store with revision conflicts preserved',async t=>{
- const {engine}=await setupEngine(t);
- const first=await engine.call({action:'readTaskDefaults',ownerEpoch:epoch});
- assert.equal(first.ok,true,JSON.stringify(first));
- const {revision,revocationRevision,...input}=first.taskDefaults;
- const next={...input,enabled:true,output:{directory:root,permissionRef:'saved-reference'}};
- const saved=await engine.call({action:'saveTaskDefaults',ownerEpoch:epoch,expectedRevision:revision,settings:next});
- assert.equal(saved.ok,true,JSON.stringify(saved));assert.equal(saved.taskDefaults.enabled,true);
- const stale=await engine.call({action:'revokeTaskDefaults',ownerEpoch:epoch,expectedRevision:revision});
- assert.equal(stale.ok,false);assert.equal(stale.error.code,'TASK_DEFAULTS_CONFLICT');
- const revoked=await engine.call({action:'revokeTaskDefaults',ownerEpoch:epoch,expectedRevision:saved.taskDefaults.revision});
- assert.equal(revoked.ok,true,JSON.stringify(revoked));assert.equal(revoked.taskDefaults.enabled,false);
- assert.deepEqual(revoked.taskDefaults.output,next.output);assert.notEqual(revoked.taskDefaults.revision,saved.taskDefaults.revision);
-});
-test('model calls cannot invoke setup or grant media readiness',async t=>{
- let calls=0;
- const {engine}=await setupEngine(t,{mediaReadiness:async()=>{calls++;throw Error('must not call');}});
- const response=await engine.call({action:'readTaskDefaults',ownerEpoch:epoch,includeMediaReadiness:true},{sessionId:'session',tool:'video_settings'});
- assert.equal(response.ok,false);assert.ok(['INVALID_REQUEST','TASK_DEFAULTS_UI_ONLY'].includes(response.error.code));assert.equal(calls,0);
-});
-test('readiness owner revocation and settings revision changes invalidate the response',async t=>{
- let scenario;
- const fixture=await setupEngine(t,{mediaReadiness:async(captured,control)=>{
-  if(scenario==='owner')fixture.revoke();
-  else {
-   const id=fixture.engine.identity();
-   await fixture.engine.store.update(id.ownerKey,id.check,s=>storeModule.revokeTaskDefaults(s,storeModule.memberTaskDefaults(s).revision));
-  }
-  return {schemaVersion:1,state:'READY',platform:{},dependencies:{},directories:[],disk:{}};
- }});
- scenario='settings';
- const changed=await fixture.engine.call({action:'readTaskDefaults',ownerEpoch:epoch,includeMediaReadiness:true});
- assert.equal(changed.ok,false);assert.equal(changed.error.code,'TASK_DEFAULTS_CONFLICT');
- scenario='owner';
- const revoked=await fixture.engine.call({action:'readTaskDefaults',ownerEpoch:epoch,includeMediaReadiness:true});
- assert.equal(revoked.ok,false);assert.equal(revoked.error.code,'MEMBER_CHANGED');
-});
+
+
+
+
+
 
 
 import {realpathSync,mkdirSync,writeFileSync,chmodSync,symlinkSync} from 'node:fs';
@@ -326,82 +274,11 @@ test('only original initial disk rejection proves no ingest mkdir or worker and 
 });
 
 
-test('setup options distinguish absent sources from a successfully empty catalogue',async t=>{
- const {engine}=await setupEngine(t);
- const missing=await engine.call({action:'readTaskDefaults',ownerEpoch:epoch});
- assert.equal(missing.ok,true,JSON.stringify(missing));
- assert.deepEqual(missing.taskSetupOptions,{platforms:null,roles:null});
-});
-test('setup options preserve current catalogue revisions, visibility and partial unavailability without persistence or media scanning',async t=>{
- let calls=0,mediaCalls=0,choices;
- const {engine}=await setupEngine(t,{readTaskSetupOptions:async(captured,control)=>{
-  calls++;assert.equal(captured.accountOwner.memberId,'r68-member');control.assertCurrent();
-  await Promise.resolve();control.signal.throwIfAborted();control.assertCurrent();return choices;
- },mediaReadiness:async()=>{mediaCalls++;throw Error('must not scan');}});
- for(choices of [
-  {platforms:[],roles:[]},
-  {platforms:[{id:'weibo',label:'微博',visibility:[]}],roles:null},
-  {platforms:null,roles:[{id:'role-one',name:'角色一',roleRevision:'d'.repeat(64)}]},
-  {platforms:[{id:'douyin',label:'抖音',visibility:['ONLY_SELF']}],roles:[{id:'role-two',name:'角色二',roleRevision:'e'.repeat(64)}]},
- ]){
-  const response=await engine.call({action:'readTaskDefaults',ownerEpoch:epoch});
-  assert.equal(response.ok,true,JSON.stringify(response));assert.deepEqual(response.taskSetupOptions,choices);
-  assert.equal(Object.hasOwn(response,'mediaReadiness'),false);
- }
- assert.equal(calls,4);assert.equal(mediaCalls,0);
- const ordinary=await engine.call({action:'read',projection:'preparations'});
- assert.equal(ordinary.ok,true,JSON.stringify(ordinary));assert.equal(Object.hasOwn(ordinary,'taskSetupOptions'),false);
- assert.equal(calls,4);assert.equal(mediaCalls,0);
- const id=engine.identity();
- assert.equal(existsSync(resolve(engine.store.root,'members',id.ownerKey,'state.json')),false,'reading choices must not create persisted settings');
-});
-test('setup options are read-only UI data: save revoke and tool calls cannot consume or persist them',async t=>{
- let calls=0;
- const {engine}=await setupEngine(t,{readTaskSetupOptions:async()=>{calls++;return {platforms:[],roles:[]};}});
- const read=await engine.call({action:'readTaskDefaults',ownerEpoch:epoch});assert.equal(read.ok,true,JSON.stringify(read));assert.equal(calls,1);
- const {revision,revocationRevision,...settings}=read.taskDefaults;
- const saved=await engine.call({action:'saveTaskDefaults',ownerEpoch:epoch,expectedRevision:revision,settings:{...settings,enabled:true}});
- assert.equal(saved.ok,true,JSON.stringify(saved));assert.equal(Object.hasOwn(saved,'taskSetupOptions'),false);
- const revoked=await engine.call({action:'revokeTaskDefaults',ownerEpoch:epoch,expectedRevision:saved.taskDefaults.revision});
- assert.equal(revoked.ok,true,JSON.stringify(revoked));assert.equal(Object.hasOwn(revoked,'taskSetupOptions'),false);assert.equal(calls,1);
- const model=await engine.call({action:'readTaskDefaults',ownerEpoch:epoch},{sessionId:'session',tool:'video_settings'});
- assert.equal(model.ok,false);assert.equal(calls,1);
- await assert.rejects(engine.dispatch({action:'readTaskDefaults',ownerEpoch:epoch},engine.identity(),{sessionId:'session'},new AbortController().signal),{code:'TASK_DEFAULTS_UI_ONLY'});
- assert.equal(calls,1);
- const id=engine.identity(),state=await engine.store.read(id.ownerKey,id.check);
- assert.equal(Object.hasOwn(state,'taskSetupOptions'),false);assert.equal(Object.hasOwn(state.taskDefaults,'taskSetupOptions'),false);
-});
-test('setup options reject owner abort and settings revision drift after the asynchronous Host read',async t=>{
- for(const scenario of ['owner','abort','revision']){
-  await t.test(scenario,async t=>{
-   let calls=0;const controller=new AbortController();
-   const fixture=await setupEngine(t,{readTaskSetupOptions:async(_captured,control)=>{
-    calls++;control.assertCurrent();await Promise.resolve();
-    if(scenario==='owner')fixture.revoke();
-    else if(scenario==='abort')controller.abort();
-    else{
-     const id=fixture.engine.identity();
-     await fixture.engine.store.update(id.ownerKey,id.check,state=>storeModule.revokeTaskDefaults(state,storeModule.memberTaskDefaults(state).revision));
-    }
-    return {platforms:[],roles:[]};
-   }});
-   const response=await fixture.engine.call({action:'readTaskDefaults',ownerEpoch:epoch},undefined,controller.signal);
-   assert.equal(calls,1);assert.equal(response.ok,false);assert.equal(Object.hasOwn(response,'taskSetupOptions'),false);
-   if(scenario==='owner')assert.equal(response.error.code,'MEMBER_CHANGED');
-   if(scenario==='revision')assert.equal(response.error.code,'TASK_DEFAULTS_CONFLICT');
-   if(scenario==='abort')assert.equal(controller.signal.aborted,true);
-  });
- }
-});
-test('setup options service invalidation fails the whole read without triggering readiness',async t=>{
- let mediaCalls=0;
- const {engine}=await setupEngine(t,{readTaskSetupOptions:async()=>{
-  await Promise.resolve();throw Object.assign(Error('service changed'),{code:'SOURCE_SERVICE_CHANGED'});
- },mediaReadiness:async()=>{mediaCalls++;throw Error('must not scan');}});
- const response=await engine.call({action:'readTaskDefaults',ownerEpoch:epoch,includeMediaReadiness:true});
- assert.equal(response.ok,false);assert.equal(response.error.code,'SOURCE_SERVICE_CHANGED');assert.equal(mediaCalls,0);
- assert.equal(Object.hasOwn(response,'taskSetupOptions'),false);
-});
+
+
+
+
+
 
 
 
@@ -567,62 +444,39 @@ const readinessCodecs=()=>[
  readinessRemote.descriptors.find(row=>row.method==='call'),
  readinessShippedRows[0],
 ].map(row=>row.result.create());
-test('H directory readiness keeps missing and permission-denied distinct through the real engine and all three shipped codecs',async t=>{
- const f=readinessFixture(t),file=f.file('plain-file').path,locked=resolve(f.directory,'locked');mkdirSync(locked);
- const cases=[
-  {name:'ENOENT',directory:resolve(f.directory,'missing'),code:'SOURCE_NOT_FOUND'},
-  {name:'ENOTDIR',directory:resolve(file,'child'),code:'SOURCE_NOT_FOUND'},
-  {name:'EACCES',directory:locked,code:'MEDIA_DIRECTORY_PERMISSION_DENIED',mode:0o000},
-  {name:'EPERM',directory:locked,code:'MEDIA_DIRECTORY_PERMISSION_DENIED',opendir:'EPERM'},
- ];
- for(const entry of cases)await t.test(entry.name,async t=>{
-  if(entry.mode!==undefined&&process.getuid?.()===0)return t.skip('root ignores directory mode bits');
-  const opendir=readinessFs.opendir;
-  if(entry.mode!==undefined){chmodSync(locked,entry.mode);t.after(()=>chmodSync(locked,0o755));}
-  if(entry.opendir)readinessFs.opendir=async function(path,...args){if(path===locked)throw Object.assign(Error('denied'),{code:entry.opendir});return opendir.call(this,path,...args);};
-  t.after(()=>{readinessFs.opendir=opendir;});
-  let calls=0;
-  const {engine}=await setupEngine(t,{mediaReadiness:async(captured,control)=>{calls++;
-   return settings.readMediaReadiness({directories:{materials:entry.directory,output:f.directory,storage:f.directory},
-    asrRuntime:undefined,runtime:undefined,signal:control.signal,assertCurrent:async()=>{await control.assertCurrent();}});}});
-  const response=await engine.call({action:'readTaskDefaults',ownerEpoch:epoch,includeMediaReadiness:true});
-  assert.equal(response.ok,true,JSON.stringify(response));assert.equal(calls,1);
-  const row=response.mediaReadiness.directories.find(x=>x.role==='materials');
-  assert.deepEqual(row,{role:'materials',path:entry.directory,state:'UNAVAILABLE',code:entry.code});
-  assert.equal(response.mediaReadiness.state,'UNAVAILABLE');
-  for(const codec of readinessCodecs()){
-   assert.deepEqual(codec.parse(response),response,entry.name);
-   for(const bad of [{code:entry.name},{code:'MEDIA_DIRECTORY_MISSING'},{code:entry.code.toLowerCase()},{code:null},{state:'READY'},{path:null},{reason:'extra'}]){
-    const forged=structuredClone(response);Object.assign(forged.mediaReadiness.directories.find(x=>x.role==='materials'),bad);
-    assert.equal(codec.safeParse(forged).success,false,entry.name+' '+JSON.stringify(bad));
-   }
-   const unconfigured=structuredClone(response);Object.assign(unconfigured.mediaReadiness.directories.find(x=>x.role==='materials'),{path:null,state:'NOT_CONFIGURED'});
-   assert.equal(codec.safeParse(unconfigured).success,false,'a not-configured row keeps its own code');
-  }
- });
+
+
+
+test('Owner removal: actual Engine rejects retired setup requests without reading options, directories or writing state',async t=>{
+ let calls=0;const {engine}=await setupEngine(t,{fontCatalog:async()=>({fonts:[]}),mediaReadiness:async()=>{calls++;throw Error('unexpected');},readTaskSetupOptions:async()=>{calls++;throw Error('unexpected');}});
+ const id=engine.identity(),before=await engine.store.read(id.ownerKey,id.check);
+ for(const action of ['readTaskDefaults','saveTaskDefaults','revokeTaskDefaults'])for(const caller of [undefined,{sessionId:'session',tool:'video_settings'}]){
+  const r=await engine.call({action,ownerEpoch:epoch,includeMediaReadiness:true},caller);
+  assert.equal(r.ok,false);assert.equal(r.error.code,'INVALID_REQUEST');
+ }
+ assert.equal(calls,0);assert.deepEqual(await engine.store.read(id.ownerKey,id.check),before);
+ for(const codec of readinessCodecs())for(const action of ['readTaskDefaults','saveTaskDefaults','revokeTaskDefaults'])
+  assert.equal(codec.safeParse({ok:true,action,ownerKey:id.ownerKey,ownerEpoch:epoch,taskDefaults:{enabled:true}}).success,false);
+
+ const r=await engine.call({action:'read',projection:'fonts'});assert.equal(r.ok,true);assert.equal(Object.hasOwn(r,'taskDefaults'),false);
 });
-test('H a failed directory read cannot publish missing or denied after owner or settings revision changes',async t=>{
- const f=readinessFixture(t),missing=resolve(f.directory,'missing');
- // Owner revoked while the failing access is in flight: the producer rechecks and rejects instead of returning a row.
- const realpath=readinessFs.realpath;let revoked=false;
- readinessFs.realpath=async function(path,...args){try{return await realpath.call(this,path,...args);}catch(error){if(path===missing)revoked=true;throw error;}};
- try{
-  await assert.rejects(settings.readMediaReadiness({...f.args,asrRuntime:undefined,directories:{materials:missing,output:null,storage:null},
-   assertCurrent:async()=>{if(revoked)throw Object.assign(Error('revoked'),{code:'MEMBER_CHANGED'});}}),{code:'MEMBER_CHANGED'});
-  assert.equal(revoked,true);
- }finally{readinessFs.realpath=realpath;}
- for(const scenario of ['owner','settings'])await t.test(scenario,async t=>{
-  const fixture=await setupEngine(t,{mediaReadiness:async(captured,control)=>{
-   const value=await settings.readMediaReadiness({directories:{materials:missing,output:null,storage:null},asrRuntime:undefined,runtime:undefined,
-    signal:control.signal,assertCurrent:async()=>{await control.assertCurrent();}});
-   assert.equal(value.directories.find(x=>x.role==='materials').code,'SOURCE_NOT_FOUND');
-   if(scenario==='owner')fixture.revoke();
-   else {const id=fixture.engine.identity();
-    await fixture.engine.store.update(id.ownerKey,id.check,s=>storeModule.revokeTaskDefaults(s,storeModule.memberTaskDefaults(s).revision));}
-   return value;
-  }});
-  const response=await fixture.engine.call({action:'readTaskDefaults',ownerEpoch:epoch,includeMediaReadiness:true});
-  assert.equal(response.ok,false);assert.equal(response.error.code,scenario==='owner'?'MEMBER_CHANGED':'TASK_DEFAULTS_CONFLICT');
-  assert.equal(response.mediaReadiness,undefined);
- });
+test('directory readiness retains real missing, denied and owner-change checks without the retired setup RPC',async t=>{
+ const f=readinessFixture(t),file=f.file('plain-file').path,locked=resolve(f.directory,'locked');mkdirSync(locked);
+ for(const entry of [{directory:resolve(f.directory,'missing'),code:'SOURCE_NOT_FOUND'},{directory:resolve(file,'child'),code:'SOURCE_NOT_FOUND'},{directory:locked,code:'MEDIA_DIRECTORY_PERMISSION_DENIED',denied:true}]){
+  const original=readinessFs.opendir;
+  if(entry.denied)readinessFs.opendir=async function(path,...args){if(path===locked)throw Object.assign(Error('denied'),{code:'EPERM'});return original.call(this,path,...args);};
+  try{const r=await settings.readMediaReadiness({...f.args,directories:{...f.args.directories,materials:entry.directory}});assert.equal(r.directories.find(x=>x.role==='materials').code,entry.code);}
+  finally{readinessFs.opendir=original;}
+ }
+ let checks=0;
+ await assert.rejects(settings.readMediaReadiness({...f.args,assertCurrent:async()=>{if(++checks>=2)throw Object.assign(Error('changed'),{code:'MEMBER_CHANGED'});}}),{code:'MEMBER_CHANGED'});
+});
+
+test('default output readiness permits only a missing leaf, never a dangling link or explicit missing path',async t=>{
+ const f=readinessFixture(t),output=resolve(f.directory,'media-output');
+ const args={...f.args,defaultOutput:true,directories:{...f.args.directories,output}};
+ const good=await settings.readMediaReadiness(args);assert.equal(good.directories.find(x=>x.role==='output').state,'READY');
+ const explicit=await settings.readMediaReadiness({...args,defaultOutput:false});assert.equal(explicit.directories.find(x=>x.role==='output').code,'SOURCE_NOT_FOUND');
+ await readinessFs.symlink(resolve(f.directory,'missing-target'),output);
+ const linked=await settings.readMediaReadiness(args);assert.equal(linked.directories.find(x=>x.role==='output').code,'SOURCE_NOT_FOUND');
 });

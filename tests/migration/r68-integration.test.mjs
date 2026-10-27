@@ -141,7 +141,7 @@ test('R68 admitted media rechecks actual storage identity and current owner',asy
   const f=appUpload(),lease=await f.reserve({agent:f.agent,sourceBytes:1});f.ctx.attachments={root:'/other'};await assert.rejects(lease.check());lease.release();
 });
 
-test('R68 readiness retains the settings revision guard across asynchronous inspection',async()=>{
+test('R68 readiness retains current owner authority across asynchronous inspection',async()=>{
   const src=readFileSync(new URL('app/video-settings.mjs',root),'utf8');
   const start=src.indexOf('    async mediaReadiness('),end=src.indexOf('    async fontCatalog(',start);
   const controller=new AbortController(),ctx={attachments:{root:'/storage'}};
@@ -149,11 +149,11 @@ test('R68 readiness retains the settings revision guard across asynchronous insp
   const {symbols}=require('@deepseek-ai/cordis');
   const identity=src.match(/^const serviceIdentity = .*;$/m);assert.ok(identity);
   const binding=vm.runInNewContext(identity[0]+';({'+src.slice(start,end)+'})',{
-    symbols,AbortSignal,controller,ctx,closed:false,asrRuntime:{},runtime:{},absolute:isAbsolute,
+    symbols,AbortSignal,controller,ctx,closed:false,asrRuntime:{},runtime:{},absolute:p=>typeof p==='string'&&isAbsolute(p),outputPolicy:undefined,join,
     fail:code=>{throw Object.assign(Error(code),{code});},
     readMediaReadiness:async options=>{await options.assertCurrent();current=false;await options.assertCurrent();return{ready:true};},
   });
-  await assert.rejects(binding.mediaReadiness({assertCurrent(){}},{signal:controller.signal,directories:{materials:null,output:null},assertCurrent(){checks++;if(!current)throw Object.assign(Error('revoked'),{code:'TASK_DEFAULTS_CHANGED'});}}),{code:'TASK_DEFAULTS_CHANGED'});
+  await assert.rejects(binding.mediaReadiness({assertCurrent(){}},{signal:controller.signal,directories:{materials:null,output:null},assertCurrent(){checks++;if(!current)throw Object.assign(Error('revoked'),{code:'MEMBER_CHANGED'});}}),{code:'MEMBER_CHANGED'});
   assert.equal(checks,2);
 });
 
@@ -182,39 +182,9 @@ test('R68 Host releases only the original zero-write ingest rejection and retain
   }
 });
 
-function setupOptionsFixture(service,registry={fresh:{publicationModes:{implementedVisibility:['ONLY_SELF'],visibility:['PUBLIC','ONLY_SELF']},coverRoles:['portrait']}}) {
-  const src=readFileSync(new URL('app/video-settings.mjs',root),'utf8');
-  const start=src.indexOf('    async readTaskSetupOptions('),end=src.indexOf('    async captureLegacyGenerationGovernance(',start);
-  assert.ok(start>=0&&end>start,'installed Host must read actual task setup choices');
-  let current=service,owner=true,closed=false;
-  const controller=new AbortController(),captured={assertCurrent(){if(!owner)throw Object.assign(Error('owner'),{code:'MEMBER_CHANGED'});}};
-  const binding=vm.runInNewContext('({'+src.slice(start,end)+'})',{
-    ctx:{get:()=>current},get closed(){return closed;},PLATFORM_REGISTRY:registry,PLATFORMS:Object.keys(registry),
-    serviceIdentity:v=>v,hash:v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v),
-    fail:code=>{throw Object.assign(Error(code),{code});},
-  });
-  return {read:()=>binding.readTaskSetupOptions(captured,{signal:controller.signal,assertCurrent:()=>captured.assertCurrent()}),
-    replace:value=>{current=value;},revoke:()=>{owner=false;},abort:()=>controller.abort()};
-}
-test('R68 setup choices project installed visibility and exact member catalogue revision only',async()=>{
-  const revision='a'.repeat(64),f=setupOptionsFixture({readDirectory:async()=>({revision,config:{characters:[{id:'role-a',name:'角色A',secret:'hidden',assets:['private']}],credential:'hidden'}})});
-  assert.deepEqual(JSON.parse(JSON.stringify(await f.read())),{platforms:[{id:'fresh',label:'fresh',visibility:['ONLY_SELF']}],roles:[{id:'role-a',name:'角色A',roleRevision:revision}]});
-});
-test('R68 unavailable role source differs from verified empty catalogue',async()=>{
-  for(const service of [undefined,{readDirectory:async()=>{throw Error('unreadable');}},{readDirectory:async()=>({revision:'invalid',config:{characters:[]}})}])assert.equal((await setupOptionsFixture(service).read()).roles,null);
-  assert.deepEqual(JSON.parse(JSON.stringify((await setupOptionsFixture({readDirectory:async()=>({revision:'b'.repeat(64),config:{characters:[]}})}).read()).roles)),[]);
-});
-test('R68 setup read rejects owner abort and service replacement across catalogue await',async()=>{
-  for(const mutation of ['revoke','abort','replace']){
-    let finish;const pending=new Promise(resolve=>{finish=resolve;}),f=setupOptionsFixture({readDirectory:()=>pending}),read=f.read();
-    f[mutation]({readDirectory:async()=>({})});finish({revision:'c'.repeat(64),config:{characters:[]}});
-    await assert.rejects(read);
-  }
-});
-
 function taskControlBindingFixture({stored=false}={}){
  const src=readFileSync(new URL('app/video-settings.mjs',root),'utf8'),start=src.indexOf('  async function taskControlAccess('),end=src.indexOf('  const bindings = Object.freeze({',start);
- const methodStart=src.indexOf('    registerTaskControl('),methodEnd=src.indexOf('    async readTaskSetupOptions(',methodStart);
+ const methodStart=src.indexOf('    registerTaskControl('),methodEnd=src.indexOf('    async captureLegacyGenerationGovernance(',methodStart);
  assert.ok(start>=0&&end>start&&methodStart>=0&&methodEnd>methodStart,'App-owned task controls must connect existing pipeline to work detail');
  let current=true;const controller=new AbortController(),captured={assertCurrent(){if(!current)throw Object.assign(Error('member'),{code:'MEMBER_CHANGED'});}},controls=new Set();
  const header={id:'session',cwd:'/ws',accountOwner:{memberId:'member',platformOrigin:'https://member.invalid'}};

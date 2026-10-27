@@ -276,8 +276,6 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
   ctx.tools.guard?.(exec => {
     if(exec.name!=='ask_user_question'||exec.parent!==undefined)return;
     const rec=records.get(sidOf(exec)),source=clarificationSource(exec);
-    if(Object.values(rec.pipelines??{}).some(p=>p.data?.humanSource===source&&snapshotOf(rec,p)?.execution))
-      return 'TASK_DEFAULTS_NO_QUESTION: 按原任务快照推进独立项；缺失项保留原因，不要求用户继续或补确认。';
     const failed=Object.values(records.get(sidOf(exec)).pipelines??{}).filter(p=>p.status==='NEEDS_ATTENTION'&&p.data?.lastError?.retryable===false);
     const rejected=failed.filter(p=>p.kind==='seedance'&&p.data.lastError.code==='CREATE_REJECTED');
     const processingFailed=failed.filter(p=>p.kind==='produce'&&LOCAL_PROCESSING_FAILURES.has(p.data.lastError.code));
@@ -380,7 +378,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       };
       check();
       return Object.freeze({snapshot,check,run:(fn,assertCurrent)=>{check();return settingsScope.run(snapshot,fn,{check,assertCurrent});},
-        assertSettings:settings=>{check();assertTaskExecutionCurrent(snapshot,{expectedSha256:expected,ownerKey,settings});check();}});
+        assertSettings:()=>{check();assertTaskExecutionCurrent(snapshot,{expectedSha256:expected,ownerKey});check();}});
     },
     accepts(agent,name){return agent?.session?.header?.cwd===config.workspace&&ctx.tools.get(name,agent)===definitions.get(name);},
     async resume(selected,{agent,signal,assertCurrent,readRecord}){
@@ -484,7 +482,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
   const MAX_SNAPSHOTS = 24;
   const SETTINGS_STAGES = new Set(['settings-capture', 'settings-check', 'read', 'task', 'draft', 'render', 'revise', 'trim', 'prepare', 'freeze', 'selection-read', 'recovery-read', 'source-folder',
     'source-hash', 'source-prepare', 'source-page']);
-  const DRIFT_CODES = new Set(['TASK_SETTINGS_DRIFT', 'ROLE_REVISION_DRIFT', 'WORK_PLAN_CHANGED','TASK_DEFAULTS_CHANGED','TASK_DEFAULTS_REVOKED']);
+  const DRIFT_CODES = new Set(['TASK_SETTINGS_DRIFT', 'ROLE_REVISION_DRIFT', 'WORK_PLAN_CHANGED']);
   // C14-2 (chat D's CR-C-pre-submit-plan-check, owner 19 Oct 03:39): the 视频卡片 promises "V{n} will not be submitted"
   // only while a pre-submit check is registered. Registered once per videoWorks instance, at start and again on use
   // (the service may start after this plugin); removed when this plugin stops.
@@ -607,21 +605,20 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     let snapshot;
     try {
       const ownerKey=owner?.accountOwner?settingsHash(owner.accountOwner):null;
-      const execution=read.value?.taskDefaults?.enabled===true?captureTaskExecution(exec,{sessionAuthority:createArkSessionAuthority(ctx,config.workspace),ownerKey,settings:read.value.taskDefaults}):null;
+      const execution=captureTaskExecution(exec,{sessionAuthority:createArkSessionAuthority(ctx,config.workspace),ownerKey});
       if(execution){
-        materialsRoot=execution.defaults.materials?.directory??materialsRoot;
         const human=readArkTaskSource(exec,createArkSessionAuthority(ctx,config.workspace));
         const instruction=human.rawText.replace(/`{3}[\s\S]*?`{3}|~{3}[\s\S]*?~{3}|^\s*>[^\n]*|“[^”]*”|《[^》]*》|"[^"\n]*"/gmu,' ');
         const publication=resolveTaskPublication(execution,{requestedPlatforms:p.data.args?.platforms,
           explicitNoPublish:/(?:不(?:要|用|必|需(?:要)?)?|别|勿|停止|取消)\s*(?:再|继续)?\s*发布|(?:只|仅)\s*剪辑/u.test(instruction)});
         p.data.publicationPlan=publication;
-        // Missing visibility is an unresolved branch, never an implicit PUBLIC choice.
-        const modes={...publication.publicationModes,...(p.data.args?.publicationModes??{})};
-        p.data.publicationUnavailable=[...publication.unsupported.map(platform=>({platform,code:'PLATFORM_UNAVAILABLE'})),
-          ...publication.platforms.filter(platform=>!modes[platform]?.visibility).map(platform=>({platform,code:'PUBLICATION_VISIBILITY_REQUIRED'}))];
-        if(p.data.args){p.data.args.platforms=publication.platforms.filter(platform=>modes[platform]?.visibility);
-          p.data.args.publicationModes=Object.fromEntries(p.data.args.platforms.map(platform=>[platform,modes[platform]]));
-          if(p.kind==='produce'&&p.data.args.outputDirectory===undefined&&execution.defaults.output?.directory)p.data.args.outputDirectory=execution.defaults.output.directory;}
+        p.data.publicationUnavailable=publication.unsupported.map(platform=>({platform,code:'PLATFORM_UNAVAILABLE'}));
+        // Existing publishing validates explicit modes; retired settings supply no defaults or gates.
+        if(p.data.args?.platforms){
+          p.data.args.platforms=publication.platforms;
+          if(p.data.args.publicationModes)p.data.args.publicationModes=Object.fromEntries(publication.platforms
+            .filter(platform=>Object.hasOwn(p.data.args.publicationModes,platform)).map(platform=>[platform,p.data.args.publicationModes[platform]]));
+        }
       }
       snapshot = buildTaskSettingsSnapshot({ task: { sessionId: exec.agent?.session?.id ?? null, sessionHandle: sid, pipelineId: p.id, taskId: read.value?.currentTask?.taskId ?? null },
         capturedBy, ownerKey, read: read.value, roles, unmatchedRoles: unmatched, catalogRevision,
@@ -720,7 +717,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
         // Bounded: a hung check must not hold the session's pipeline lock (it then counts as unavailable).
         const signal = exec.signal ? AbortSignal.any([exec.signal, AbortSignal.timeout(READINESS_TIMEOUT_MS)]) : AbortSignal.timeout(READINESS_TIMEOUT_MS);
         check();
-        const result = await Promise.race([service.check({ pipeline, ...(roles.length ? { roles: roles.slice(0, 8) } : {}), ...(materials === 'file' ? { materials } : {}) }, { signal, sessionId:session?.header?.id, assertCurrent:check, materialsDirectory }),
+        const result = await Promise.race([service.check({ pipeline, ...(roles.length ? { roles: roles.slice(0, 8) } : {}), ...(materials === 'file' ? { materials } : {}) }, { signal, sessionId:session?.header?.id, assertCurrent:check, materialsDirectory, outputDirectory:p?.data.args?.outputDirectory }),
           new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error('timeout'), { code: 'READINESS_TIMEOUT' })), READINESS_TIMEOUT_MS); timer.unref?.(); })]);
         check();
         if (result?.schema_version !== 'huizuo-readiness.v1' || !Array.isArray(result.items)) throw Object.assign(new Error('readiness'), { code: 'READINESS_INVALID' });
@@ -1000,10 +997,8 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
           throw Object.assign(new Error('TASK_STOPPED'),{code:'TASK_STOPPED'});
       };
       assertNotStopped();
-      const read=await step(exec,sid,rec,p,'settings-check','video_settings',{request:{action:'read',projection:'metadata'}});
-      if(!read.ok)throw Object.assign(new Error(read.message??read.code),{code:read.code});
       const owner=currentOwner();owner.assertCurrent();
-      assertTaskExecutionCurrent(snapshotOf(rec,p),{expectedSha256:p.data.settingsSnapshot.sha256,ownerKey:settingsHash(owner.accountOwner),settings:read.value.taskDefaults});
+      assertTaskExecutionCurrent(snapshotOf(rec,p),{expectedSha256:p.data.settingsSnapshot.sha256,ownerKey:settingsHash(owner.accountOwner)});
       assertNotStopped();
     }
     const localRender=p.kind==='produce'&&stage==='render'&&['video_settings','video_settings_render'].includes(name);
@@ -2716,7 +2711,8 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       if(typeof bindings?.prepareGenerationPostprocess!=='function')return failed('GENERATION_POSTPROCESS_UNAVAILABLE','本地后期入口暂不可用，源视频已保留。');
       postOwner=bindings.captureGenerationOwner();
       const plan=await bindings.prepareGenerationPostprocess(pp.durableJobId,{sessionId:exec.agent.session.id,signal:exec.signal});
-      postOwner.assertCurrent();
+      exec.signal?.throwIfAborted();originalCalls.get(sid)?.check(rec,p);postOwner.assertCurrent();
+      if(ctx.get('videoSettingsBindings')!==bindings)throw bindingError('VIDEO_SETTINGS_SERVICE_CHANGED');
       pp.sourceVersion=plan.sourceVersion??pp.sourceVersion;p.data.workId=plan.workId??p.data.workId;
       if(plan.subtitle!==undefined)pp.subtitle=plan.subtitle;
       if(!plan.request){pp.state='POSTPROCESS_SKIPPED';pp.canRetry=false;finish(sid,rec,p,'DONE');return postprocessReply(p,metadata);}

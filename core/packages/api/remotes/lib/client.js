@@ -8481,58 +8481,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				memberCharge: literal("UNKNOWN")
 			}).optional()
 		});
-		const TaskDirectoryWire = strictObject({
+		strictObject({
 			directory: generationText(4096).nullable(),
 			permissionRef: generationText(512).nullable()
-		});
-		const TaskDefaultsShapeWire = {
-			enabled: boolean(),
-			materials: TaskDirectoryWire,
-			output: TaskDirectoryWire,
-			accounts: array(strictObject({
-				platform: generationText(64),
-				accountId: generationText(256)
-			})).max(100),
-			budget: strictObject({
-				currency: literal("CNY"),
-				amountScale: literal(1e6),
-				perTaskUnits: string().regex(/^(0|[1-9][0-9]{0,38})$/).nullable(),
-				perDayUnits: string().regex(/^(0|[1-9][0-9]{0,38})$/).nullable(),
-				perMonthUnits: string().regex(/^(0|[1-9][0-9]{0,38})$/).nullable(),
-				timeZone: generationText(128).nullable()
-			}),
-			publication: strictObject({
-				platforms: array(generationText(64)).max(100),
-				visibility: array(strictObject({
-					platform: generationText(64),
-					value: _enum(["PUBLIC", "ONLY_SELF"])
-				})).max(100)
-			}),
-			roleRights: array(strictObject({
-				roleId: generationText(128),
-				roleRevision: generationHash,
-				face: boolean(),
-				voice: boolean()
-			})).max(100),
-			aiDisclosureAcknowledged: boolean()
-		};
-		const TaskDefaultsInputWire = strictObject(TaskDefaultsShapeWire);
-		const TaskDefaultsWire = strictObject({
-			...TaskDefaultsShapeWire,
-			revision: generationHash,
-			revocationRevision: generationInteger
-		});
-		const TaskSetupOptionsWire = strictObject({
-			platforms: array(strictObject({
-				id: generationText(64),
-				label: generationText(256),
-				visibility: array(_enum(["PUBLIC", "ONLY_SELF"]))
-			})).nullable(),
-			roles: array(strictObject({
-				id: generationText(128),
-				name: generationText(256),
-				roleRevision: generationHash
-			})).nullable()
 		});
 		const TaskReportBaseWire = strictObject({
 			schema: literal("huizuo-task-report.v1"),
@@ -8718,7 +8669,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				estimatedBytes: MediaDecimalWire
 			}))
 		});
-		const MediaReadinessWire = union([strictObject({
+		strictObject({
 			schemaVersion: literal(1),
 			state: _enum(["READY", "UNAVAILABLE"]),
 			platform: MediaReadyPlatformWire,
@@ -8745,7 +8696,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				volumes: array(MediaVolumeWire),
 				code: generationText(512)
 			})])
-		}).refine((value) => value.state === (value.platform.asr.state === "READY" && value.dependencies.state === "READY" && value.directories.every((row) => row.state === "READY") && value.disk.state === "READY" ? "READY" : "UNAVAILABLE")), strictObject({
+		}).refine((value) => value.state === (value.platform.asr.state === "READY" && value.dependencies.state === "READY" && value.directories.every((row) => row.state === "READY") && value.disk.state === "READY" ? "READY" : "UNAVAILABLE"));
+		strictObject({
 			schemaVersion: literal(1),
 			state: literal("UNAVAILABLE"),
 			platform: strictObject({
@@ -8761,40 +8713,6 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				state: literal("UNKNOWN"),
 				code: literal("MEDIA_READINESS_UNAVAILABLE")
 			})
-		})]);
-		const TaskDefaultsReadRequestWire = strictObject({
-			action: literal("readTaskDefaults"),
-			ownerEpoch: originalText,
-			includeMediaReadiness: literal(true).optional()
-		});
-		const TaskDefaultsSaveRequestWire = strictObject({
-			action: literal("saveTaskDefaults"),
-			ownerEpoch: originalText,
-			expectedRevision: generationHash,
-			settings: TaskDefaultsInputWire
-		});
-		const TaskDefaultsRevokeRequestWire = strictObject({
-			action: literal("revokeTaskDefaults"),
-			ownerEpoch: originalText,
-			expectedRevision: generationHash
-		});
-		const TaskDefaultsReadResultWire = strictObject({
-			ok: literal(true),
-			ownerKey: generationHash,
-			ownerEpoch: originalText,
-			defaultsRevision: generationText(512),
-			action: literal("readTaskDefaults"),
-			taskDefaults: TaskDefaultsWire,
-			taskSetupOptions: TaskSetupOptionsWire,
-			mediaReadiness: MediaReadinessWire.optional()
-		});
-		const TaskDefaultsWriteResultWire = strictObject({
-			ok: literal(true),
-			ownerKey: generationHash,
-			ownerEpoch: originalText,
-			defaultsRevision: generationText(512),
-			action: _enum(["saveTaskDefaults", "revokeTaskDefaults"]),
-			taskDefaults: TaskDefaultsWire
 		});
 		const StopTaskRequestWire = strictObject({
 			action: literal("stopTask"),
@@ -8999,9 +8917,6 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		let _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema$value;
 		const _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema = () => _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema$value ??= union([
 			PrepareSelectionFramesWire,
-			TaskDefaultsReadRequestWire,
-			TaskDefaultsSaveRequestWire,
-			TaskDefaultsRevokeRequestWire,
 			strictObject({
 				action: literal("readIdentity"),
 				traceId: string().regex(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/).optional()
@@ -9646,8 +9561,6 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		]);
 		let _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema$value;
 		const _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema = () => _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema$value ??= union([
-			TaskDefaultsReadResultWire,
-			TaskDefaultsWriteResultWire,
 			strictObject({
 				ok: literal(true),
 				action: literal("readIdentity"),
@@ -9973,9 +9886,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					}))
 				}), object({
 					"speechEvidence": union([
-						literal("UNKNOWN"),
 						literal("NO_AUDIO_STREAM"),
-						literal("EMPTY_TRANSCRIPTION_UNEXPLAINED")
+						literal("EMPTY_TRANSCRIPTION_UNEXPLAINED"),
+						literal("UNKNOWN")
 					]),
 					"wavSha256": string().optional(),
 					"transcriptSha256": string().optional()
@@ -10790,7 +10703,6 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						"version": number()
 					})])
 				})).optional(),
-				"taskDefaults": TaskDefaultsWire.optional(),
 				"styles": object({
 					"schemaVersion": literal(1),
 					"editing": object({
@@ -19252,9 +19164,6 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			object({
 				"ok": literal(false),
 				"action": union([
-					literal("readTaskDefaults"),
-					literal("saveTaskDefaults"),
-					literal("revokeTaskDefaults"),
 					literal("readIdentity"),
 					literal("readGenerationConcurrency"),
 					literal("saveGenerationConcurrency"),

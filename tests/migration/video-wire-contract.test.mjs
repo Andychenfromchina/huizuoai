@@ -804,21 +804,14 @@ const mediaReadinessResponse = mediaReadiness => ({
   publication:{platforms:[],visibility:[]},roleRights:[],aiDisclosureAcknowledged:false,revision:'b'.repeat(64),revocationRevision:0},
  taskSetupOptions:{platforms:null,roles:null},mediaReadiness
 });
-test('R68 media readiness preserves checked, unavailable and missing-binding evidence on both wire faces', () => {
+test('withdrawn setup responses are rejected on both wire faces, regardless of legacy readiness data', () => {
  for (const rows of descriptors) {
   const codec=rows.find(row=>row.method==='call').result.create();
-  for (const [name,readiness] of Object.entries(mediaReadinessFixtures)) {
-   const value=mediaReadinessResponse(readiness);assert.deepEqual(codec.parse(value),value,name);
-  }
- }
-});
-test('R68 media readiness rejects malformed, contradictory and unknown nested evidence', async t => {
- for (const entry of mediaReadinessInvalid) await t.test(entry.id,()=>{
-  for (const rows of descriptors) {
-   const codec=rows.find(row=>row.method==='call').result.create();
+  for (const [name,readiness] of Object.entries(mediaReadinessFixtures))
+   assert.equal(codec.safeParse(mediaReadinessResponse(readiness)).success,false,name);
+  for (const entry of mediaReadinessInvalid)
    assert.equal(codec.safeParse(mediaReadinessResponse(invalidMediaReadiness(entry))).success,false,entry.id);
-  }
- });
+ }
 });
 
 // UR30 original durable run through the existing report, not a second RPC.

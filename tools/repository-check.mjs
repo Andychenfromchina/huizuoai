@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { readFileSync, lstatSync, realpathSync, constants } from 'node:fs';
+import { readFileSync, lstatSync, realpathSync, constants, openSync, closeSync, fstatSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -30,7 +30,14 @@ function fontApproval(name) {
       license: root + 'LICENSE-NotoSansCJK-OFL-1.1.txt' };
   }
 }
-export function inspectFile(name, bytes, asset, licenseBytes) {
+// Exact previously signed source inputs only; this is not a Mach-O allowlist.
+const signedMediaPins = {
+  'build-inputs/signed-media/ffmpeg': [9457200, '99758c68e4631f60aaf8feb8ae5d753e070b4934a445023440dc9dc9f1970334'],
+  'build-inputs/signed-media/ffprobe': [9249040, 'd0090b80109e12b429e68394bfa48e7dc627d65e8479e1e82887a32f3ec428b3'],
+};
+const signedMediaSource = { path: 'provenance/signed-media-inputs.json', bytes: 9548,
+  sha256: 'f916c0e8003bfac177bf5c5cf2d1c1b1e7dc0cbd25f82cbfa2f702472a1706fd' };
+export function inspectFile(name, bytes, asset, licenseBytes, physical) {
   const findings = [];
   if (/(^|\/)(?:\.env(?:\..*)?|id_rsa|id_ed25519|cookies\.txt)$|\.(?:p12|pfx|key|pem|db(?:-wal|-shm)?|sqlite(?:3|-wal|-shm)?|jsonl)$/i.test(name))
     findings.push({path:name,rule:'forbidden-file'});
@@ -45,8 +52,17 @@ export function inspectFile(name, bytes, asset, licenseBytes) {
     && asset.source.licenseSha256 === licenseSha256
     && Buffer.isBuffer(licenseBytes) && licenseBytes.length === 4501
     && createHash('sha256').update(licenseBytes).digest('hex') === licenseSha256;
-  if (bytes.length > 8 * 1024 * 1024 && !approvedFont) findings.push({path:name,rule:'large-file'});
-  const classified = approvedFont || identityMatches
+  const media = signedMediaPins[name];
+  const approvedMedia = identityMatches && media && asset.format === 'macho' && asset.mode === '0755'
+    && asset.bytes === media[0] && asset.sha256 === media[1]
+    && bytes.subarray(0,4).equals(Buffer.from([207,250,237,254]))
+    && physical?.regular === true && physical.canonical === true && physical.nlink === 1 && physical.mode === 0o755
+    && asset.source?.kind === 'approved-k3-signed-media'
+    && ['path','bytes','sha256'].every(key => asset.source[key] === signedMediaSource[key])
+    && Buffer.isBuffer(licenseBytes) && licenseBytes.length === signedMediaSource.bytes
+    && createHash('sha256').update(licenseBytes).digest('hex') === signedMediaSource.sha256;
+  if (bytes.length > 8 * 1024 * 1024 && !approvedFont && !approvedMedia) findings.push({path:name,rule:'large-file'});
+  const classified = approvedFont || approvedMedia || identityMatches
     && ((asset.format === 'png' && name.endsWith('.png') && bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10])))
       || (asset.format === 'icns' && name.endsWith('.icns') && bytes.subarray(0, 4).toString() === 'icns')
       || (asset.format === 'ico' && name.endsWith('.ico') && bytes.length >= 6
@@ -60,28 +76,37 @@ export function inspectFile(name, bytes, asset, licenseBytes) {
   }
   return findings;
 }
+export function inspectPath(name, asset, root = process.cwd()) {
+  const path = resolve(root, name), before = lstatSync(path);
+  if (before.isSymbolicLink()) return [{path:name,rule:'symlink-requires-review'}];
+  const approved = fontApproval(name);
+  let evidence;
+  const evidenceName = approved?.license ?? (signedMediaPins[name] ? signedMediaSource.path : undefined);
+  if (evidenceName) {
+    const p = resolve(root, evidenceName);
+    try {
+      if (lstatSync(p).isFile() && realpathSync(p) === p && (!signedMediaPins[name] || lstatSync(p).nlink === 1))
+        evidence = readFileSync(p, {flag:constants.O_RDONLY | constants.O_NOFOLLOW});
+    } catch { /* Missing or aliased evidence cannot grant an exception. */ }
+  }
+  if (!signedMediaPins[name]) return inspectFile(name,readFileSync(path),asset,evidence);
+  if (!before.isFile() || realpathSync(path) !== path) return [{path:name,rule:'signed-media-path-identity'}];
+  const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const same = s => ['dev','ino','mode','nlink','size','mtimeMs','ctimeMs'].every(k=>s[k]===before[k]);
+    const body = readFileSync(fd);
+    if (!same(fstatSync(fd)) || !same(lstatSync(path)) || realpathSync(path)!==path)
+      return [{path:name,rule:'signed-media-path-identity'}];
+    return inspectFile(name,body,asset,evidence,{regular:true,canonical:true,nlink:before.nlink,mode:before.mode & 0o7777});
+  } finally { closeSync(fd); }
+}
 if (process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
   const names=[...new Set(execFileSync('git',['ls-files','-z','--cached','--others','--exclude-standard'],{encoding:'utf8',maxBuffer:32*1024*1024}).split('\0').filter(Boolean))].sort();
   const { assets } = JSON.parse(readFileSync(new URL('../provenance/static-assets.json', import.meta.url), 'utf8'));
   if (!Array.isArray(assets) || new Set(assets.map(row => row.path)).size !== assets.length) throw new Error('Invalid static asset inventory');
   const assetsByPath = new Map(assets.map(row => [row.path, row]));
   const findings=[];
-  for(const name of names) {
-    if(lstatSync(name).isSymbolicLink()) findings.push({path:name,rule:'symlink-requires-review'});
-    else {
-      const approved = fontApproval(name);
-      let licenseBytes;
-      if (approved) {
-        // Only read the fixed sibling license, never a path supplied by the inventory.
-        const path = resolve(approved.license);
-        try {
-          if (lstatSync(path).isFile() && realpathSync(path) === path)
-            licenseBytes = readFileSync(path, { flag: constants.O_RDONLY | constants.O_NOFOLLOW });
-        } catch { /* Missing, linked or unreadable licenses cannot grant an exception. */ }
-      }
-      findings.push(...inspectFile(name,readFileSync(name),assetsByPath.get(name),licenseBytes));
-    }
-  }
+  for(const name of names) findings.push(...inspectPath(name,assetsByPath.get(name)));
   const relevant=process.argv.includes('--secrets-only')?findings.filter(x=>x.rule!=='developer-home'):findings;
   console.log(JSON.stringify({files:names.length,findings:relevant},null,2));
   if(relevant.length) process.exitCode=1;

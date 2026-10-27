@@ -10,7 +10,8 @@ const authored = JSON.parse(readFileSync(new URL('../../provenance/authored-vide
 const schemaRows=authored.files.filter(row=>row.source==='core/packages/settings/video-settings/src/tool-schema.js');
 assert.equal(schemaRows.length,1);
 const schemaRow=schemaRows[0];
-assert.equal(schemaRow.previousRevision.sha256, 'b077b0fedf7b255720e8dc18c6539b2342024c679c4e5e2fad8888a410d49bba');
+assert.equal(schemaRow.previousRevision.sha256, '41a4257271f48eff0de96b106a7400c051cbdeb2bb4b573949cf12dcc463330e');
+assert.equal(schemaRow.previousRevision.previousRevision.sha256, 'b077b0fedf7b255720e8dc18c6539b2342024c679c4e5e2fad8888a410d49bba');
 assert.equal(Buffer.byteLength(referenceSource),schemaRow.bytes);
 assert.equal(createHash('sha256').update(referenceSource).digest('hex'),schemaRow.sha256);
 // Only schema definitions are evaluated; the frozen JS reference imports this constant.
@@ -48,48 +49,9 @@ const wireReport=()=>({schema:'huizuo-task-report.v1',task:{sessionId:'session',
  workId:'work',version:1,sourceRef:null,originalRequestId:'original',platform:null,url:null,
  cost:{amountUnits:null,currency:'CNY',amountScale:1000000,evidence:'UNKNOWN'},adaptations:[]}],
  stop:{requestedAt:'2026-10-23T00:00:00Z',localBarrierAt:'2026-10-23T00:00:01Z',remoteAccepted:false}});
-test('R68 native settings wire preserves exact setup and rejects extra input or invalid money and revisions',()=>{
- for(const face of wireFaces){
-  const codec=face.find(x=>x.method==='call').parameters[0].codec.create();
-  const request={action:'saveTaskDefaults',ownerEpoch:'epoch',expectedRevision:'a'.repeat(64),settings:wireDefaults()};
-  assert.deepEqual(codec.parse(request),request);
-  for(const change of [r=>r.extra=true,r=>r.settings.budget.privatePath='/private',r=>r.settings.budget.perTaskUnits='1.2',
-   r=>r.expectedRevision='old',r=>r.settings.roleRights=[{roleId:'role',roleRevision:'stale',face:true,voice:false}]]){
-   const bad=structuredClone(request);change(bad);assert.equal(codec.safeParse(bad).success,false);
-  }
-  for(const action of ['readTaskDefaults','revokeTaskDefaults']){
-   const r={action,ownerEpoch:'epoch',...(action==='readTaskDefaults'?{includeMediaReadiness:true}:{expectedRevision:'a'.repeat(64)})};
-   assert.deepEqual(codec.parse(r),r);assert.equal(codec.safeParse({...r,grant:true}).success,false);
-  }
- }
-});
-test('R68 native settings result preserves unavailable versus empty catalogues and rejects private catalogue fields',()=>{
- for(const face of wireFaces){
-  const codec=face.find(x=>x.method==='call').result.create();
-  const result={ok:true,action:'readTaskDefaults',ownerKey:'a'.repeat(64),ownerEpoch:'epoch',defaultsRevision:'video-defaults',
-   taskDefaults:storedDefaults(),taskSetupOptions:{platforms:null,roles:[]}};
-  assert.deepEqual(codec.parse(result),result);
-  result.taskSetupOptions={platforms:[],roles:null};assert.deepEqual(codec.parse(result),result);
-  result.taskSetupOptions={platforms:[{id:'douyin',label:'抖音',visibility:['ONLY_SELF']}],roles:[{id:'role',name:'角色',roleRevision:'b'.repeat(64)}]};
-  assert.deepEqual(codec.parse(result),result);
-  for(const change of [r=>r.taskSetupOptions.roles[0].privatePath='/private',r=>r.taskDefaults.revocationRevision=.5,
-   r=>r.taskSetupOptions.platforms[0].visibility=['PUBLIC_BY_DEFAULT'],r=>r.taskSetupOptions.roles[0].roleRevision='old']){
-   const bad=structuredClone(result);change(bad);assert.equal(codec.safeParse(bad).success,false);
-  }
- }
-});
-test('R68 setup media readiness remains a structured read-only result at both wire faces',async()=>{
- const {readMediaReadiness}=await import('../../app/input/packages/dsh-local-media-drawing/video-settings.mjs');
- const mediaReadiness=await readMediaReadiness({directories:{materials:null,output:null,storage:null},assertCurrent:async()=>{}});
- const result={ok:true,action:'readTaskDefaults',ownerKey:'a'.repeat(64),ownerEpoch:'epoch',defaultsRevision:'video-defaults',
-  taskDefaults:storedDefaults(),taskSetupOptions:{platforms:[],roles:[]},mediaReadiness};
- for(const face of wireFaces){const codec=face.find(x=>x.method==='call').result.create();assert.deepEqual(codec.parse(result),result);
-  for(const change of [r=>r.mediaReadiness.platform='READY',r=>r.mediaReadiness.dependencies.execute=true,
-   r=>r.mediaReadiness.disk.volumes='all-ready',r=>r.mediaReadiness.directories[0].permissionGranted=true]){
-   const bad=structuredClone(result);change(bad);assert.equal(codec.safeParse(bad).success,false);
-  }
- }
-});
+
+
+
 test('R68 stop wire requires exact locators and an explicit local barrier without manufacturing a remote cancellation',()=>{
  for(const face of wireFaces){
   const method=face.find(x=>x.method==='works'),input=method.parameters[0].codec.create(),output=method.result.create();
@@ -109,24 +71,15 @@ test('R68 stop wire requires exact locators and an explicit local barrier withou
   }
  }
 });
-test('R68 new UI action failures cross both boundaries and stay absent from the model schema',()=>{
- for(const face of wireFaces)for(const [method,actions] of [['call',['readTaskDefaults','saveTaskDefaults','revokeTaskDefaults']],['works',['stopTask']]]){
-  const output=face.find(x=>x.method===method).result.create();
-  for(const action of actions){const r={ok:false,action,error:{code:'TASK_CONTROL_UNAVAILABLE',message:'不可用',retryable:false}};assert.deepEqual(output.parse(r),r);}
- }
- const text=JSON.stringify(schema.videoSettingsParameters);
- for(const action of ['readTaskDefaults','saveTaskDefaults','revokeTaskDefaults','stopTask'])assert.equal(text.includes('"'+action+'"'),false);
-});
 
-test('R68 missing Host readiness binding preserves UNKNOWN without fabricated platform or disk proof',()=>{
- const mediaReadiness={schemaVersion:1,state:'UNAVAILABLE',platform:{installation:{state:'UNKNOWN'},asr:{state:'UNKNOWN'}},
-  dependencies:{state:'UNAVAILABLE',code:'MEDIA_READINESS_UNAVAILABLE'},directories:[],disk:{state:'UNKNOWN',code:'MEDIA_READINESS_UNAVAILABLE'}};
- const result={ok:true,action:'readTaskDefaults',ownerKey:'a'.repeat(64),ownerEpoch:'epoch',defaultsRevision:'video-defaults',
-  taskDefaults:storedDefaults(),taskSetupOptions:{platforms:null,roles:null},mediaReadiness};
- for(const face of wireFaces){const codec=face.find(x=>x.method==='call').result.create();assert.deepEqual(codec.parse(result),result);
-  for(const change of [r=>r.mediaReadiness.platform.asr.minimumMacOS=14,r=>r.mediaReadiness.disk.targetMet=true,
-   r=>r.mediaReadiness.dependencies.verification='PINNED_FILES_ONLY_INFERENCE_NOT_RUN']){
-   const bad=structuredClone(result);change(bad);assert.equal(codec.safeParse(bad).success,false);
+
+
+
+test('Owner removal: both generated wire faces reject retired setup requests and results',()=>{
+ for(const face of wireFaces){const input=face.find(x=>x.method==='call').parameters[0].codec.create(),output=face.find(x=>x.method==='call').result.create();
+  for(const action of ['readTaskDefaults','saveTaskDefaults','revokeTaskDefaults']){
+   assert.equal(input.safeParse({action,ownerEpoch:'epoch',expectedRevision:'a'.repeat(64),settings:wireDefaults()}).success,false);
+   assert.equal(output.safeParse({ok:true,action,ownerKey:'a'.repeat(64),ownerEpoch:'epoch',taskDefaults:storedDefaults()}).success,false);
   }
  }
 });

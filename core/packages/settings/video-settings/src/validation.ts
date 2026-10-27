@@ -5,7 +5,7 @@ import type { VideoSettingsError, VideoSettingsRequest } from './types.ts'
 import { videoSettingsParameters, videoSettingsRenderParameters, videoSettingsUiParameters } from './tool-schema.js'
 import { validateTarget } from './style.ts'
 import { isAbsolute, resolve } from 'node:path'
-import { VideoSettingsStoreError, validTaskDefaultsInput } from './store.ts'
+import { VideoSettingsStoreError } from './store.ts'
 
 export class RequestValidationError extends Error {
   readonly code = 'INVALID_REQUEST'
@@ -61,8 +61,6 @@ export function validateRequest(request: VideoSettingsRequest, tool?: {name: str
   const reject: (field: string, expected: string) => never = (field, expected) => invalidField(field, expected, requestValue(request, field))
   if (tool && (!tool.args || typeof tool.args !== 'object' || Array.isArray(tool.args) || Object.keys(tool.args).join() !== 'request'))
     reject('request', '仅包含 request 对象的工具参数')
-  if (tool && ['readTaskDefaults', 'saveTaskDefaults', 'revokeTaskDefaults'].includes(request?.action))
-    throw Object.assign(new Error('一次设置只能从设置页修改。'), { code: 'TASK_DEFAULTS_UI_ONLY' })
   const branch = branchFor(request?.action)
   if (!branch) reject('request.action', requestActions.join(' | '))
   if (tool && (tool.name === 'video_settings_render' ? request.action !== 'render' : request.action === 'render'))
@@ -86,8 +84,6 @@ export function validateRequest(request: VideoSettingsRequest, tool?: {name: str
       : violation.slice((match?.index ?? -1) + (match?.[0].length ?? 0)).trim()
     reject(field, expected || '符合该 action 的参数结构')
   }
-  if (request.action === 'saveTaskDefaults' && !validTaskDefaultsInput(request.settings))
-    reject('request.settings', '完整的一次设置；目录为规范绝对路径，金额为整数微元，账号和角色不可重复')
   const r = request as unknown as Record<string, any>
   const text = (value: unknown, field: string, max = 512) => {
     if (typeof value !== 'string' || !value.trim() || value.length > max || /[\u0000-\u001f\u007f]/u.test(value)) reject(field, '非空字符串，最多 ' + max + ' 字符且不含控制字符')
@@ -276,11 +272,11 @@ const mediaExpectations: Record<string, { expected: string }> = {
 export const errorMessages: Record<string, string> = {
   GENERATION_CONCURRENCY_CONFLICT: '并发设置已变化，请重新读取后保存。',
   GENERATION_CONCURRENCY_UI_ONLY: '请在设置中修改生成并发数。',
-  TASK_DEFAULTS_INVALID: "一次设置不完整或格式不符。",
-  TASK_DEFAULTS_CONFLICT: "一次设置已被更新。",
-  TASK_DEFAULTS_UI_ONLY: "此操作需要在设置页完成。",
-  TASK_DEFAULTS_CHANGED: "一次设置在任务期间发生变化。",
-  TASK_DEFAULTS_REVOKED: "一次设置的执行许可已撤销。",
+  TASK_DEFAULTS_INVALID: "历史设置模块已移除，请按当前任务核对材料与输出位置。",
+  TASK_DEFAULTS_CONFLICT: "历史设置模块已移除，请按当前任务核对材料与输出位置。",
+  TASK_DEFAULTS_UI_ONLY: "历史设置模块已移除，请按当前任务核对材料与输出位置。",
+  TASK_DEFAULTS_CHANGED: "历史设置模块已移除，请按当前任务核对材料与输出位置。",
+  TASK_DEFAULTS_REVOKED: "历史设置模块已移除，请按当前任务核对材料与输出位置。",
   TASK_EXECUTION_SOURCE_REQUIRED: "缺少可核验的当前用户任务。",
   TASK_EXECUTION_UNTRUSTED: "任务执行设置与当前用户不一致。",
   TASK_DEPENDENCY_FAILED: "前一步未完成，此项暂未执行。",

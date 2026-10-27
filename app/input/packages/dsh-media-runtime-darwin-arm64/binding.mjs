@@ -1,1 +1,1 @@
-export const manifestSha256 = '127e2bbabafaac8afe57fc424c3e7d8e29ca3d1c992182c487188f9d0e2d72bb';
+export const manifestSha256 = 'e31e480e1d598879ac5be45f0ef11f0b623b461f2eb11446c56526d0303221a0';

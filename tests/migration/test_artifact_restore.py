@@ -33,7 +33,7 @@ class RestoreTests(unittest.TestCase):
         with tarfile.open(self.archive, 'w:gz') as archive:
             for name, body, target in members:
                 item = tarfile.TarInfo(name)
-                item.mode = 0o755 if name.endswith('/node') else 0o644
+                item.mode = 0o755 if name.endswith(('/node', '/ffmpeg', '/ffprobe')) else 0o644
                 if target is None:
                     item.size = len(body)
                     archive.addfile(item, io.BytesIO(body))
@@ -135,6 +135,182 @@ class RestoreTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             restore.restore_archives([(self.archive, pin)], self.output)
         self.assertEqual((self.output / 'keep').read_text(), 'keep')
+
+
+    def signed_fixture(self):
+        prefix = 'baishang-entry/app/input/packages/dsh-media-runtime-darwin-arm64/bin'
+        old = {'ffmpeg': b'unsigned ffmpeg', 'ffprobe': b'unsigned ffprobe', 'baishang-media-helper': b'unchanged helper'}
+        pin = self.make([('runtime/' + name, body, None) for name, body in old.items()])
+        # Keep this existing archive fixture ordinary and inert; no native execution.
+        pin['id'] = 'ffmpeg-ffprobe'
+        rows = []
+        for name in ['ffmpeg', 'ffprobe']:
+            body = ('fixed signed ' + name).encode(); source = self.root / (name + '.signed')
+            source.write_bytes(body); source.chmod(0o755)
+            rows.append({'name': name, 'cacheFile': source.name, 'bytes': len(body),
+                         'sha256': hashlib.sha256(body).hexdigest(), 'mode': '0755',
+                         'previous': {'bytes': len(old[name]), 'sha256': hashlib.sha256(old[name]).hexdigest()}})
+        final = {**old, **{r['name']: (self.root/r['cacheFile']).read_bytes() for r in rows}}
+        pin['signedInputs'] = {'files': rows, 'treeSha256': restore.tree_identity([(n, hashlib.sha256(b).hexdigest()) for n,b in final.items()]),
+                               'bytes': sum(map(len, final.values())), 'entries': 3}
+        return pin, final
+
+    def test_exact_signed_inputs_reused_and_original_archive_preserved(self):
+        pin, final = self.signed_fixture(); original = self.archive.read_bytes()
+        result = restore.restore_archives([(self.archive,pin)],self.output,cache=self.root)
+        self.assertEqual(self.archive.read_bytes(), original)
+        for name, body in final.items(): self.assertEqual((self.output/'runtime'/name).read_bytes(), body)
+        self.assertEqual(result['artifacts'][0]['signedInputs']['treeSha256'],pin['signedInputs']['treeSha256'])
+
+    def test_bad_signed_cache_or_scope_rejected_before_output(self):
+        for mutation in ['hash','size','link','mode','missing','scope']:
+            with self.subTest(mutation=mutation):
+                pin, _ = self.signed_fixture(); row=pin['signedInputs']['files'][0]; p=self.root/row['cacheFile']
+                if mutation=='hash': row['sha256']='0'*64
+                if mutation=='size': row['bytes']+=1
+                if mutation=='link':
+                    p.rename(self.root/'target');p.symlink_to(self.root/'target')
+                if mutation=='mode': p.chmod(0o777)
+                if mutation=='missing':p.unlink()
+                if mutation=='scope':row['name']='../outside'
+                with self.assertRaises((ValueError,OSError)):restore.restore_archives([(self.archive,pin)],self.output,cache=self.root)
+                self.assertFalse(self.output.exists())
+                if p.is_symlink():p.unlink()
+
+
+
+class SignedSupplyTests(unittest.TestCase):
+    def setUp(self):
+        from unittest.mock import patch
+        self.temporary = tempfile.TemporaryDirectory(prefix='huizuo-signed-supply-test-')
+        self.addCleanup(self.temporary.cleanup)
+        self.root = pathlib.Path(self.temporary.name).resolve()
+        self.cache = self.root/'cache'
+        self.sources = self.root/'build-inputs/signed-media'
+        self.sources.mkdir(parents=True)
+        self.files = []
+        for name in ['ffmpeg','ffprobe']:
+            body=('fixed signed fixture '+name).encode()
+            source=self.sources/name;source.write_bytes(body);source.chmod(0o755)
+            self.files.append(dict(name=name,sourcePath='build-inputs/signed-media/'+name,
+                cacheFile=name+'-'+hashlib.sha256(body).hexdigest(),bytes=len(body),
+                sha256=hashlib.sha256(body).hexdigest(),mode='0755'))
+        self.archive=self.root/'test.tar.gz'
+        self.pin=RestoreTests.make(self,[('runtime/a',b'original archive',None)])
+        self.pin.update(id='ffmpeg-ffprobe',url='https://github.com/Andychenfromchina/huizuo/releases/download/fixed/test.tar.gz')
+        self.provenance=self.root/'provenance/signed-media-inputs.json'
+        self.provenance.parent.mkdir()
+        self.provenance.write_text(json.dumps({'sourceSupply':{'files':self.files}}))
+        self.pin['signedInputs']=dict(files=self.files,sourceProvenance=dict(path='provenance/signed-media-inputs.json',
+            bytes=self.provenance.stat().st_size,sha256=hashlib.sha256(self.provenance.read_bytes()).hexdigest()))
+        (self.root/'artifacts.lock.json').write_text(json.dumps({'release':{'tag':'fixed'},'artifacts':[self.pin]}))
+        self.cache.mkdir();(self.cache/self.archive.name).write_bytes(self.archive.read_bytes())
+        self.network=patch.object(download.subprocess,'run',side_effect=AssertionError('unexpected network'))
+        self.network.start();self.addCleanup(self.network.stop)
+
+    def run_download(self):
+        from unittest.mock import patch
+        with patch.object(download, "__file__", str(self.root/"tools/download-artifacts.py")):
+            download.download(self.cache)
+
+    def test_normal_entry_prepares_exact_inputs_without_redownloading(self):
+        original=self.archive.read_bytes()
+        self.run_download()
+        for r in self.files:
+            p=self.cache/r['cacheFile']
+            self.assertEqual(p.read_bytes(),(self.root/r['sourcePath']).read_bytes())
+            self.assertEqual(p.stat().st_mode&0o777,0o755)
+            self.assertEqual(p.stat().st_nlink,1)
+            self.assertNotEqual(p.stat().st_ino,(self.root/r['sourcePath']).stat().st_ino)
+        before={p.name:(p.stat().st_ino,p.stat().st_mtime_ns) for p in self.cache.iterdir()}
+        self.run_download()
+        self.assertEqual(before,{p.name:(p.stat().st_ino,p.stat().st_mtime_ns) for p in self.cache.iterdir()})
+        self.assertEqual((self.cache/self.archive.name).read_bytes(),original)
+
+    def test_invalid_source_or_provenance_stops_before_cache_inputs(self):
+        from unittest.mock import patch
+        import os
+        row=self.files[0];source=self.root/row['sourcePath'];body=source.read_bytes()
+        for change in ['missing','size','same-size-sha','mode','symlink','hardlink','parent-alias','source-path','provenance','provenance-link']:
+            with self.subTest(change=change):
+                original_lock=(self.root/'artifacts.lock.json').read_bytes()
+                original_provenance=self.provenance.read_bytes()
+                if change=='missing':source.unlink()
+                elif change=='size':source.write_bytes(body[:-1])
+                elif change=='same-size-sha':source.write_bytes(bytes([body[0]^1])+body[1:])
+                elif change=='mode':source.chmod(0o644)
+                elif change in ['symlink','hardlink']:
+                    other=self.root/'original';source.rename(other)
+                    source.symlink_to(other) if change=='symlink' else os.link(other,source)
+                elif change=='parent-alias':
+                    self.sources.rename(self.root/'actual-inputs');self.sources.symlink_to(self.root/'actual-inputs')
+                elif change=='source-path':
+                    lock=json.loads(original_lock);lock['artifacts'][0]['signedInputs']['files'][0]['sourcePath']='./'+row['sourcePath']
+                    (self.root/'artifacts.lock.json').write_text(json.dumps(lock))
+                elif change=='provenance':self.provenance.write_text('{}')
+                elif change=='provenance-link':
+                    self.provenance.rename(self.root/'provenance-original');self.provenance.symlink_to(self.root/'provenance-original')
+                with self.assertRaises((ValueError,OSError)):self.run_download()
+                self.assertFalse(any((self.cache/r['cacheFile']).exists() for r in self.files))
+                if change=='parent-alias':
+                    self.sources.unlink();(self.root/'actual-inputs').rename(self.sources)
+                if change in ['symlink','hardlink']:
+                    source.unlink();(self.root/'original').rename(source)
+                if self.provenance.is_symlink():self.provenance.unlink();(self.root/'provenance-original').rename(self.provenance)
+                source.write_bytes(body);source.chmod(0o755)
+                self.provenance.write_bytes(original_provenance)
+                (self.root/'artifacts.lock.json').write_bytes(original_lock)
+
+    def test_existing_wrong_cache_is_preserved_and_never_replaced(self):
+        import os
+        row=self.files[0];target=self.cache/row['cacheFile'];source=self.root/row['sourcePath']
+        for change in ['size','same-size-sha','mode','symlink','hardlink']:
+            with self.subTest(change=change):
+                body=source.read_bytes()
+                if change=='symlink':target.symlink_to(source)
+                elif change=='hardlink':os.link(source,target)
+                else:
+                    target.write_bytes(body[:-1] if change=='size' else bytes([body[0]^1])+body[1:] if change=='same-size-sha' else body)
+                    target.chmod(0o644 if change=='mode' else 0o755)
+                before=target.lstat()
+                with self.assertRaises((ValueError,OSError)):self.run_download()
+                self.assertEqual(before.st_ino,target.lstat().st_ino)
+                self.assertFalse((self.cache/self.files[1]['cacheFile']).exists())
+                target.unlink()
+
+
+    def test_actual_repository_inputs_prepare_cache_accepted_by_original_restore_guard(self):
+        from contextlib import ExitStack
+        lock=json.loads((ROOT/'artifacts.lock.json').read_bytes())
+        pin=next(p for p in lock['artifacts'] if p['id']=='ffmpeg-ffprobe')
+        cache=self.root/'actual-cache'
+        source_before=[(ROOT/r['sourcePath']).stat() for r in pin['signedInputs']['files']]
+        download.prepare_signed_inputs(ROOT,cache,lock)
+        with ExitStack() as stack:
+            opened=restore.signed_media_inputs(pin,cache,stack)
+            self.assertEqual(len(opened),2)
+            for source,handle,held,row in opened:
+                self.assertEqual(restore.file_hash(handle),row['sha256'])
+                self.assertEqual(held.st_size,row['bytes'])
+                self.assertEqual(held.st_mode&0o777,0o755)
+        for before,row in zip(source_before,pin['signedInputs']['files']):
+            after=(ROOT/row['sourcePath']).stat()
+            self.assertEqual(restore.file_identity(before),restore.file_identity(after))
+
+    def test_original_missing_archive_download_branch_is_preserved_after_input_preparation(self):
+        from unittest.mock import patch
+        (self.cache/self.archive.name).unlink()
+        calls=[]
+        def existing_download(argv,check):
+            self.assertTrue(check);calls.append(argv)
+            self.assertTrue(all((self.cache/r['cacheFile']).is_file() for r in self.files))
+            destination=pathlib.Path(argv[-1])/self.archive.name
+            destination.write_bytes(self.archive.read_bytes())
+        with patch.object(download.subprocess,'run',side_effect=existing_download):
+            self.run_download()
+        self.assertEqual(len(calls),1)
+        self.assertEqual(calls[0][:9],['gh','release','download','fixed','--repo','Andychenfromchina/huizuo','--pattern','test.tar.gz','--dir'])
+        self.assertEqual((self.cache/self.archive.name).read_bytes(),self.archive.read_bytes())
 
 
 if __name__ == '__main__':

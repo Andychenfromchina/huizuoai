@@ -225,7 +225,7 @@ test('both cover metadata chains bind the changed renderer and installed style',
   const writerPath = 'app/input/packages/dsh-local-media-drawing/writer_control.py';
   const writerRows = current.filter(row => row.role === 'writer-control-python');
   assert.deepEqual(writerRows, [{ role: 'writer-control-python', runtimeRelativePath: writerPath,
-    bytes: 51675, sha256: '56c4366a28d077a1de55fb72ca09d69bd20b1efc79b3750b7271aba5c37c3250' }]);
+    bytes: 51773, sha256: 'f656b58b6ad0238da648e37eb7ca5405c6ab213acf52c6d19067857c26dc1862' }]);
   assert.equal(writerRows[0].bytes, readFileSync(resolve(root, writerPath)).length);
   assert.equal(writerRows[0].sha256, sha(resolve(root, writerPath)));
   const previousWriter = { ...writerRows[0], bytes: 42478,

@@ -20,7 +20,6 @@ import { DELIVERY_PROJECTION_KEY, validDeliveryProjectionRecord, deliveryProject
 import { createHostRuns } from './input/guard/lib/host-runs.js';
 import { fileProtection, selectedOutputRoot, assertUserPath } from './input/guard/lib/policy.js';
 import { createGenerationPlanBindings } from './input/packages/dsh-character-settings/lib/plan.js';
-import { PLATFORM_REGISTRY, PLATFORMS } from './input/packages/dsh-platform-publish/lib/platform-registry.js';
 import { selectOriginalRun } from './agent-host/lib/pipelines.mjs';
 import { sessionHandle } from './agent-host/lib/telemetry.mjs';
 import { readArkTaskSource, createArkSessionAuthority } from './input/packages/dsh-ark-generation/lib/tools.js';
@@ -963,30 +962,6 @@ export function apply(ctx, config) {
       const result=access.selected.control.stop(target);access.check();
       await options.assertCurrent();access.check();return result;
     },
-    async readTaskSetupOptions(captured, options) {
-      const characters=ctx.get('characterSettings');
-      const check=()=>{
-        if(closed)fail('MEMBER_CHANGED');
-        captured.assertCurrent();options.signal?.throwIfAborted();options.assertCurrent();
-        if(serviceIdentity(ctx.get('characterSettings'))!==serviceIdentity(characters))fail('CHARACTER_SERVICE_CHANGED');
-      };
-      check();
-      const platforms=PLATFORMS.map(id=>({id,label:PLATFORM_REGISTRY[id].label??id,
-        visibility:(PLATFORM_REGISTRY[id].publicationModes?.implementedVisibility??[]).filter(value=>value==='PUBLIC'||value==='ONLY_SELF')}));
-      let roles=null;
-      if(typeof characters?.readDirectory==='function'){
-        let directory;
-        try { directory=await characters.readDirectory(captured); }
-        catch(e){check();ctx.logger?.warn?.('Task role catalogue unavailable: %s',e?.code??'READ_FAILED');}
-        check();
-        if(hash(directory?.revision)&&Array.isArray(directory?.config?.characters)){
-          const rows=directory.config.characters;
-          if(rows.every(row=>typeof row?.id==='string'&&row.id&&typeof row.name==='string'&&row.name))
-            roles=rows.map(row=>({id:row.id,name:row.name,roleRevision:directory.revision}));
-        }
-      }
-      check();return {platforms,roles};
-    },
     async captureLegacyGenerationGovernance(captured, control) {
       if (!outputPolicy) fail('GOVERNANCE_BLOCKED');
       return captureLegacyGenerationGovernance(outputPolicy.workspace, { signal: control.signal, assertCurrent() {
@@ -1709,12 +1684,6 @@ export function apply(ctx, config) {
         };
         const scopedCheck=async()=>{
           current();await check();current();
-          if(scope.snapshot.execution){
-            if(typeof read!=='function')fail('TASK_SETTINGS_UNAVAILABLE');
-            const result=await read.call(adapter,{action:'readTaskDefaults'},operationSignal);current();
-            if(result?.ok!==true)fail('TASK_SETTINGS_UNAVAILABLE');
-            scope.assertSettings(result.taskDefaults);
-          }
           current();
         };
         return scope.run(async()=>{
@@ -2091,7 +2060,8 @@ export function apply(ctx, config) {
       const check=async()=>{captured.assertCurrent();signal.throwIfAborted();if(closed)fail('VIDEO_SETTINGS_CLOSED');await options.assertCurrent();captured.assertCurrent();signal.throwIfAborted();};
       const attachments=ctx.attachments,storage=attachments.root;
       const current=async()=>{await check();if(serviceIdentity(ctx.attachments)!==serviceIdentity(attachments)||attachments.root!==storage)fail('SOURCE_SERVICE_CHANGED');};
-      return readMediaReadiness({directories:{materials:options.directories.materials,output:options.directories.output,storage:absolute(storage)?storage:null},asrRuntime,runtime,signal,assertCurrent:current});
+      const cwd=options.cwd??outputPolicy?.workspace,defaultOutput=options.directories.output==null&&typeof cwd==='string'&&absolute(cwd);
+      return readMediaReadiness({directories:{materials:options.directories.materials,output:defaultOutput?join(cwd,'media-output'):options.directories.output,storage:absolute(storage)?storage:null},defaultOutput,asrRuntime,runtime,signal,assertCurrent:current});
     },
     async fontCatalog(options) { return getVideoSettingsFontCatalog(options); },
     fontCoverage: checkVideoFontCoverage,

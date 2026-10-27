@@ -557,8 +557,8 @@ test('ingest closure binds both reviewed media files and rejects stale fixed pin
  const closure=await fs.readFile(join(root,'app/input/packages/dsh-local-media-drawing/ingest-closure.mjs'),'utf8');
  const roles=JSON.parse(closure.match(/^const ROLES = (.*);$/m)[1]);
  const expected=[
-  ['ffmpeg',9494136,'7cb8752179a695361fc3cd6e35b3b0c0359cebd1b771587dd3d422ec803ee2e9'],
-  ['ffprobe',9284760,'bce74cf7e41d9e3a5fd1921ef152215de62c677b38b87fc6796119096d699e95'],
+  ['ffmpeg',9457200,'99758c68e4631f60aaf8feb8ae5d753e070b4934a445023440dc9dc9f1970334'],
+  ['ffprobe',9249040,'d0090b80109e12b429e68394bfa48e7dc627d65e8479e1e82887a32f3ec428b3'],
  ];
  assert.deepEqual(roles.filter(r=>expected.some(([role])=>role===r.role)).map(r=>[r.role,r.bytes,r.sha256]),expected);
  const files=roles.map(({role,runtimeRelativePath,bytes,sha256})=>({role,path:'/fixture/'+runtimeRelativePath,bytes,sha256}));

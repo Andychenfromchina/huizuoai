@@ -1,4 +1,3 @@
-import type { TaskDefaults, TaskDefaultsInput } from './types.ts';
 import type { GenerationCostPolicyInput, Draft, JsonValue, RenderReceipt, RenderSnapshot, Style, Styles, TaskRef } from './types.ts';
 export interface TaskVersion {
     operationId?: string;
@@ -72,8 +71,8 @@ export interface VideoSettingsState {
     costPolicy?: GenerationCostPolicyInput & {
         revision: string;
     };
-    /** Optional in legacy documents. Changed settings revoke prior task captures without erasing them. */
-    taskDefaults?: TaskDefaults;
+    /** Retained historical data only; no reader, authority projection or execution consumer. */
+    taskDefaults?: unknown;
     /** Private Host migration in the same member document; never Remote-configurable. */
     generationGovernance?: GenerationGovernance;
     /** Member queue preference; unknown provider capacity still limits execution to one. */
@@ -112,12 +111,6 @@ export declare function memberGenerationConcurrency(state: VideoSettingsState): 
     revision: string;
 };
 export declare function validGenerationGovernance(value: unknown): value is GenerationGovernance;
-/** No automatic amounts, selected platforms, public visibility or permission grants. Reading legacy state is not a migration write. */
-export declare function memberTaskDefaults(state: VideoSettingsState): TaskDefaults;
-export declare function validTaskDefaultsInput(value: unknown): value is TaskDefaultsInput;
-/** Called only inside the existing store.update member lock after the engine's UI/owner checks. */
-export declare function updateTaskDefaults(state: VideoSettingsState, settings: TaskDefaultsInput, expectedRevision: string): TaskDefaults;
-export declare function revokeTaskDefaults(state: VideoSettingsState, expectedRevision: string): TaskDefaults;
 /** One file per verified member; callers never supply a path or a credential. */
 export declare class VideoSettingsStore {
     readonly root: string;
