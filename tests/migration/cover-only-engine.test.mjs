@@ -13,7 +13,7 @@ const canonicalJson=v=>v&&typeof v==='object'?Array.isArray(v)?'['+v.map(canonic
 const sha=v=>createHash('sha256').update(v).digest('hex'),styleSha256=v=>sha(canonicalJson(v));
 const fail=code=>{throw Object.assign(Error(code),{code})},safeText=v=>typeof v==='string'&&v.length>0;
 const globals={Buffer,readFile,writeFile,lstat,realpath,open,constants,resolve,join,relative,dirname,isAbsolute,createHash,
- canonicalJson,styleSha256,sha,fail,safeText,clone:structuredClone,checkTask:()=>{},readFlags:constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK,
+ canonicalJson,styleSha256,sha,fail,safeText,object:v=>v!==null&&typeof v==='object'&&!Array.isArray(v),clone:structuredClone,checkTask:()=>{},readFlags:constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK,
  within:(base,path)=>{const r=relative(base,path);return r!==''&&!r.startsWith('..')&&!isAbsolute(r)}};
 const pinStart=text.indexOf('export async function pinnedFile('),pinEnd=text.indexOf('\n}',pinStart)+2;
 globals.pinnedFile=vm.runInNewContext('('+stripTypeScriptTypes(text.slice(pinStart,pinEnd).replace('export ',''))+')',globals);
@@ -32,7 +32,7 @@ const edit={source:input.source,comparison:{frameRate:'30'},qc:{technical:{frame
 const editBytes=canonicalJson(edit);await writeFile(join(dir,'editing.json'),editBytes);
 const editingArtifact={kind:'receipt',role:'editing',path:'editing.json',sha256:sha(editBytes)};
 const encoded=canonicalJson(input);await writeFile(join(dir,'host-request.json'),encoded);await writeFile(join(dir,'snapshot.json'),canonicalJson(snapshot));
-const bound={task,cwd:dirname(dir),reservation:{version:1,status:'COMPLETED'},artifacts:[{path,sha256:sha(bytes),kind:'video'},{...editingArtifact,path:join(dir,'editing.json')}],
+const bound={task,cwd:dirname(dir),snapshot:{source:structuredClone(input.source)},reservation:{version:1,status:'COMPLETED'},artifacts:[{path,sha256:sha(bytes),kind:'video'},{...editingArtifact,path:join(dir,'editing.json')}],
  receipt:{session_id:task.sessionId,task_id:task.taskId,version:1,output_root:dir,request_sha256:sha(encoded),
  snapshot:{id:snapshot.id,sha256:snapshot.sha256,path:'snapshot.json',file_sha256:sha(canonicalJson(snapshot))},artifacts:[editingArtifact]}};
 function harness(){let checks=0;const reader=new Reader();reader.owned=()=>({cwd:dirname(dir)});
@@ -97,7 +97,7 @@ test('bound receipt maps 12→2 and 32→22, handles speed and rejects removed o
   {seconds:12,wrongSource:true,reject:true}, {seconds:12,wrongFinal:true,reject:true},
  ];
  try{for(const c of cases){
-  const i=structuredClone(input),e=structuredClone(edit),b=structuredClone(bound);i.source.frameSeconds=c.seconds;e.source=i.source;
+  const i=structuredClone(input),e=structuredClone(edit),b=structuredClone(bound);i.source.frameSeconds=c.seconds;b.snapshot.source=structuredClone(i.source);e.source=i.source;
   if(c.rate){e.qc.technical.frameRate=c.rate;i.editing.speed=2;e.settings={speed:2};}if(c.segments)e.segments=c.segments;if(c.count)e.qc.technical.frameCount=c.count;
   if(c.wrongSource)e.source={...i.source,sha256:'f'.repeat(64)};if(c.wrongFinal)e.artifacts[0].sha256='f'.repeat(64);
   const eb=canonicalJson(e),ib=canonicalJson(i);await writeFile(join(dir,'host-request.json'),ib);await writeFile(join(dir,'editing.json'),eb);
@@ -108,7 +108,7 @@ test('bound receipt maps 12→2 and 32→22, handles speed and rejects removed o
 
 test('a following title revision keeps already mapped final-video seconds without remapping',async()=>{
  const i=structuredClone(input),b=structuredClone(bound);i.source={kind:'video',path,sha256:sha(bytes),frameSeconds:22};
- delete i.clip;delete i.editing;delete i.subtitleRevision;b.receipt.artifacts=[];
+ delete i.clip;delete i.editing;delete i.subtitleRevision;b.receipt.artifacts=[];b.snapshot.source=structuredClone(i.source);
  const ib=canonicalJson(i);b.receipt.request_sha256=sha(ib);await writeFile(join(dir,'host-request.json'),ib);
  try{assert.equal((await harness().run(b)).source.frameSeconds,22);}finally{await writeFile(join(dir,'host-request.json'),encoded);}
 });
@@ -118,7 +118,7 @@ test('legacy clean-master reader maps the original cover frame before replacing 
  const i=structuredClone(input),b=structuredClone(bound),e=structuredClone(edit);
  const original=join(dir,'original.mp4');await writeFile(original,Buffer.from('original fixture'));
  i.source={kind:'video',path:original,sha256:sha(Buffer.from('original fixture')),frameSeconds:32};delete i.subtitleRevision;
- e.source=i.source;e.artifacts[0].role='edited-master';
+ b.snapshot.source=structuredClone(i.source);e.source=i.source;e.artifacts[0].role='edited-master';
  const refs=[{kind:'transcript',role:'mapped-transcript',path:'words.json',sha256:sha(Buffer.from('words'))},{kind:'audio',role:'edited-analysis',path:'analysis.wav',sha256:sha(Buffer.from('audio'))}];
  await writeFile(join(dir,'words.json'),'words');await writeFile(join(dir,'analysis.wav'),'audio');
  const eb=canonicalJson(e),ib=canonicalJson(i);await writeFile(join(dir,'host-request.json'),ib);await writeFile(join(dir,'editing.json'),eb);
@@ -144,7 +144,7 @@ async function receiptCase({legacy=false,mutate=()=>{},bytes:encode=canonicalJso
   refs=[{kind:'transcript',role:'mapped-transcript',path:'words.json',sha256:sha('words')},{kind:'audio',role:'edited-analysis',path:'analysis.wav',sha256:sha('audio')}];
   await writeFile(join(dir,'words.json'),'words');await writeFile(join(dir,'analysis.wav'),'audio');
  }
- e.source=i.source;mutate(i,e,b);
+ e.source=i.source;b.snapshot.source=structuredClone(i.source);mutate(i,e,b);
  const eb=encode(e),ib=canonicalJson(i),pin={...editingArtifact,sha256:sha(eb)};
  b.receipt.request_sha256=sha(ib);b.receipt.artifacts=[pin,...(legacy?[{...e.artifacts[0],kind:'master'},...refs]:[])];
  b.artifacts=legacy?b.receipt.artifacts.map(a=>({...a,path:join(dir,a.path)})):[{path,sha256:sha(bytes),kind:'video'},{...pin,path:join(dir,pin.path)}];
@@ -161,6 +161,13 @@ async function receiptCase({legacy=false,mutate=()=>{},bytes:encode=canonicalJso
 }
 for(const legacy of [false,true]){
  const branch=legacy?'legacy clean-master':'cover-only';
+ test(branch+' rejects missing or mismatched frozen source binding',async()=>{
+  for(const mutate of [
+   (_i,_e,b)=>{delete b.snapshot},(_i,_e,b)=>{b.snapshot=[]},
+   (_i,_e,b)=>{b.snapshot.source.sha256='f'.repeat(64)},
+   (i)=>{i.source={...i.source,frameSeconds:12}},
+  ])await receiptCase({legacy,mutate},async({run})=>assert.rejects(run(),{code:'RENDER_REQUEST_CHANGED'}));
+ });
  test(branch+' accepts the existing bounded receipt contract above 1 MiB with the same mapped frame',async()=>{
   for(const large of [false,true])await receiptCase({legacy,mutate(_i,e){
    if(large){e.segments=[{sourceStartFrame:300,sourceEndFrame:30300,outputStartFrame:0,outputEndFrame:30000}];e.qc.technical.frameCount=30000;

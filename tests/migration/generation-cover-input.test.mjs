@@ -827,10 +827,10 @@ test('N7 patchDraft returns the bounded field and expectation; unknown, sensitiv
  const patch=async p=>(await e.call({action:'patchDraft',ownerEpoch:'e1',ref,patch:p})).error;
  let err=await patch({title:{fontSizePx:-5}});
  assert.equal(err.code,'INVALID_REQUEST');assert.equal(err.field,'request.patch.title.fontSizePx',JSON.stringify(err));assert.equal(err.expected,'expected a number in 1..4096');
- err=await patch({title:{color:'/Users/private/secret.txt'}});
+ err=await patch({title:{color:'private/secret.txt'}});
  assert.equal(err.field,'request.patch.title.color');assert.equal(err.expected,'expected #RRGGBB');assert.doesNotMatch(JSON.stringify(err),/private|secret\.txt/);
  for(const key of ['apiKeyValue','secretThing','/etc/passwd','x'.repeat(300),'子段']){
-  err=await patch({title:{[key]:'/Users/private/value'}});
+  err=await patch({title:{[key]:'private/value'}});
   assert.equal(err.code,'INVALID_REQUEST');assert.doesNotMatch(JSON.stringify(err),/private|passwd|secret|apiKey|xxxxxxxxxx|子段/i,key);
   assert.ok(err.field.length<=240);assert.ok(err.expected.length<=200);
  }

@@ -217,7 +217,13 @@ async function relocatedCssProducer(t, directory) {
       fs.writeFileSync(file, source);
       const plugin = config.plugins.find(value => value.name === pluginName);
       const virtual = plugin.resolveId(file + (pluginName === 'dsh-css-text-inline' ? '?inline' : ''), undefined);
-      assert(virtual.includes(file), 'virtual identity retains the physical input');
+      const prefix = {
+        'dsh-css-modules-inline': '\0dsh-css:',
+        'dsh-css-global-inline': '\0dsh-global-css:',
+        'dsh-css-text-inline': '\0dsh-inline-css:',
+      }[pluginName];
+      assert.equal(virtual, prefix + relative.split(path.sep).join('/') + '.mjs',
+        'virtual identity is the exact repository path without the physical root');
       const watched = [];
       const code = await plugin.load.call({ addWatchFile(value) { watched.push(value); } }, virtual);
       assert.deepEqual(watched, [file], 'watch uses the physical file');
@@ -301,4 +307,67 @@ test('writer selector scope preserves its exact external evidence identity witho
     bytes: 4571,
     sha256: '7a57f50c9f01bcc1c82348698797182652de5ee3ff9040526a4eeaddb5c5ecd0',
   });
+});
+
+test('CSS virtual ids restore all three physical inputs and reject noncanonical or external paths', async t => {
+  const directory = cssFixture(t);
+  const producer = await relocatedCssProducer(t, directory);
+  const core = path.join(directory, 'core');
+  const importer = path.join(core, 'packages/client/ui-approval/lib/types/client/index.js');
+  for (const [pluginName, suffix] of [
+    ['dsh-css-modules-inline', '.module.css'],
+    ['dsh-css-global-inline', '.css'],
+    ['dsh-css-text-inline', '.css'],
+  ]) {
+    const relative = 'packages/client/ui-approval/src/client/style' + suffix;
+    const loaded = await producer.load(relative, '.root { color: red }', pluginName);
+    const plugin = producer.config.plugins.find(value => value.name === pluginName);
+    const query = pluginName === 'dsh-css-text-inline' ? '?inline' : '';
+    assert.equal(plugin.resolveId('./style' + suffix + query, importer), loaded.virtual,
+      'emitted importer recovers the same original source identity');
+    assert.throws(() => plugin.resolveId(path.join(directory, 'external' + suffix) + query, undefined),
+      /outside.*repository/i);
+    const colon = loaded.virtual.indexOf(':') + 1;
+    const prefix = loaded.virtual.slice(0, colon);
+    for (const bad of [
+      prefix + '../external.css.mjs',
+      prefix + loaded.file + '.mjs',
+      prefix + relative.replace('/src/', '/src/../src/') + '.mjs',
+      prefix + relative,
+    ]) {
+      await assert.rejects(plugin.load.call({
+        addWatchFile() { assert.fail('invalid identity must fail before watch or read'); },
+      }, bad), /CSS virtual/i);
+    }
+    const experimental = await producer.load('packages/experimental/private/src/style' + suffix,
+      '.root { color: red }', pluginName);
+    const isolation = producer.config.plugins.find(value => value.name === 'dsh-client-input-isolation');
+    assert.throws(() => isolation.generateBundle.call({
+      getModuleInfo() { assert.fail('experimental CSS must reject before module lookup'); },
+    }, {}, {
+      'client.js': { type: 'chunk', modules: { [experimental.virtual]: {} }, imports: [], dynamicImports: [] },
+    }), /experimental/);
+    assert.throws(() => producer.config.outputOptions.sourcemapPathTransform(
+      experimental.virtual, path.join(core, 'packages/client/ui-approval/lib/client.js.map')),
+    /experimental/);
+  }
+});
+
+test('relative CSS virtual ids preserve real ownership checks through stylesheet symlinks', async t => {
+  const directory = cssFixture(t);
+  const producer = await relocatedCssProducer(t, directory);
+  const target = await producer.load('packages/experimental/private/src/Target.module.css', '.root { color: red }');
+  fs.writeFileSync(path.join(path.dirname(target.file), '../package.json'),
+    JSON.stringify({ name: '@deepseek-ai/dsh-experimental-private' }));
+  const alias = path.join(directory, 'core/packages/client/ui-approval/src/Alias.module.css');
+  fs.mkdirSync(path.dirname(alias), { recursive: true });
+  fs.symlinkSync(target.file, alias);
+  const css = producer.config.plugins.find(value => value.name === 'dsh-css-modules-inline');
+  const virtual = css.resolveId(alias, undefined);
+  const isolation = producer.config.plugins.find(value => value.name === 'dsh-client-input-isolation');
+  assert.throws(() => isolation.generateBundle.call({
+    getModuleInfo() { assert.fail('symlink ownership must reject before module lookup'); },
+  }, {}, {
+    'client.js': { type: 'chunk', modules: { [virtual]: {} }, imports: [], dynamicImports: [] },
+  }), /experimental/);
 });
