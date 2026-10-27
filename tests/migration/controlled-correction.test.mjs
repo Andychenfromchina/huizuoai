@@ -68,11 +68,16 @@ test('actual validator, perform and normalizer permit one same-operation correct
 });
 test('a proven pre-dispatch correction preserves original identity, rejection and arguments',async()=>{
  const h=harness();const first=await h.call('produce_video',args);const before=structuredClone(h.records.get(SID));
+ assert.equal(before.settingsSnapshots[first.pipeline].schema,'huizuo-task-settings.v3');
  const corrected=await h.call('produce_video',{...args,title:'准确的本片主题'});
  assert.equal(corrected.status,'DONE',JSON.stringify(corrected));assert.equal(corrected.pipeline,first.pipeline);
  assert.equal(h.renders.length,2);assert.equal(h.renders[1].operationId,h.renders[0].operationId);
  assert.equal(h.renders[1].content.title,'准确的本片主题');
  const p=h.records.get(SID).pipelines[first.pipeline];assert.equal(p.data.corrections.length,1);
+ assert.deepEqual(Object.keys(h.records.get(SID).pipelines),Object.keys(before.pipelines));
+ assert.equal(p.data.inputRequestKey,before.pipelines[first.pipeline].data.inputRequestKey);
+ assert.deepEqual(p.data.task,before.pipelines[first.pipeline].data.task);
+ assert.deepEqual(h.records.get(SID).settingsSnapshots,before.settingsSnapshots);
  assert.deepEqual(p.data.corrections[0].originalArgs,args);
  assert.deepEqual(p.data.corrections[0].originalError,before.pipelines[first.pipeline].data.lastError);
  assert.equal(p.data.corrections[0].operationId,h.renders[0].operationId);
@@ -101,9 +106,12 @@ test('a correction cannot also change source, identity or unrelated requested be
  }
 });
 test('persisted rejection survives a restart, while a crashed dispatch stays query-only',async()=>{
- const h=harness();await h.call('produce_video',args);
+ const h=harness();const first=await h.call('produce_video',args);
  const resumed=harness({files:h.files,world:h.world,success:true});const r=await resumed.call('produce_video',{...args,title:'准确的本片主题'});
  assert.equal(r.status,'DONE',JSON.stringify(r));assert.equal(resumed.renders.length,1);
+ assert.equal(r.pipeline,first.pipeline);
+ assert.equal(resumed.renders[0].operationId,h.renders[0].operationId);
+ await resumed.call('produce_video',{...args,title:'准确的本片主题'});assert.equal(resumed.renders.length,1);
  const crashed=harness({onRender(){throw Error('connection disappeared');}});await crashed.call('produce_video',args);
  const unknown=harness({files:crashed.files,world:crashed.world,success:true});await unknown.call('produce_video',{...args,title:'准确的本片主题'});assert.equal(unknown.renders.length,0);
 });

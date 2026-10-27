@@ -12,8 +12,8 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const names = ['typert.host.js', 'typert.remote-client.js'];
 const marker = "import { z } from 'zod'\n";
 const sha = value => createHash('sha256').update(value).digest('hex');
-const baseSha = 'a35478cbf68004dde0b2dd87679941de1d5f6c4660faf12631954c4a74ff271d';
-const finalSha = '34a8fb81e64b1da479e421a67ea6cd4b568830462a918020273413b4a737070f';
+const baseSha = 'efc1f0fb60aad91a9ce5d70bf7be4766db441d2de8256174fe3aaef768b78e51';
+const finalSha = 'ef1674eea605573649558938929b5f50737e44c9792fa5fd3ab0e0702ca8ce24';
 const split = text => {
   assert.equal(text.split(marker).length, 2);
   const start = text.indexOf(marker) + marker.length;
@@ -42,7 +42,7 @@ test('normal workspace video wire finalization retains strict two-face failure a
   assert.equal(delta.baseBodySha256, baseSha);
   assert.equal(delta.finalBodySha256, finalSha);
   assert.equal(delta.edits.length, 410);
-  // H: the prior reviewed delta is retained byte-for-byte; only edit 0's bounded directory-code enum changed.
+  // Historical H rebase: the original reviewed delta and directory-code change remain bound.
   const media = delta.mediaReadinessDirectoryCodesRebase, prior = media.previousDelta;
   assert.equal(sha(JSON.stringify(prior, null, 2) + '\n'), media.previousDeltaSha256);
   assert.equal(media.previousDeltaSha256, 'f186b7c455424b1ad019527d4d491a9745786bfff514b9ea567ece4586356579');
@@ -52,8 +52,25 @@ test('normal workspace video wire finalization retains strict two-face failure a
     before: "code:z.enum(['MEDIA_DIRECTORY_CHANGED','MEDIA_DIRECTORY_UNAVAILABLE'])",
     after: "code:z.enum(['MEDIA_DIRECTORY_CHANGED','MEDIA_DIRECTORY_UNAVAILABLE','MEDIA_DIRECTORY_PERMISSION_DENIED','SOURCE_NOT_FOUND'])" });
   assert.equal(prior.edits[0].replacement.split(media.replacementChange.before).length, 2);
-  assert.deepEqual(delta.edits.map(edit => edit.replacement), prior.edits.map((edit, index) =>
-    index === 0 ? edit.replacement.replace(media.replacementChange.before, media.replacementChange.after) : edit.replacement));
+  assert.equal(media.newBase, 'a35478cbf68004dde0b2dd87679941de1d5f6c4660faf12631954c4a74ff271d');
+  assert.equal(media.newFinal, '34a8fb81e64b1da479e421a67ea6cd4b568830462a918020273413b4a737070f');
+  const previousReplacements = prior.edits.map((edit, index) =>
+    index === 0 ? edit.replacement.replace(media.replacementChange.before, media.replacementChange.after) : edit.replacement);
+  // Current Owner withdrawal changes exactly five replacements, retaining all other 405 replacement strings.
+  const removal = delta.onceSettingsRemoval;
+  assert.equal(removal.previousDeltaSha256, 'e815ee18c0e0f9744168603f4ea53b89ceda002c1fb9f7d6c43842df2e44f7f8');
+  assert.equal(removal.retainedEditCount, 410);
+  assert.deepEqual(removal.replacementChangeIndices, [0, 2, 23, 50, 323]);
+  assert.deepEqual(delta.edits.flatMap((edit, index) => edit.replacement === previousReplacements[index] ? [] : [index]), removal.replacementChangeIndices);
+  const retiredReplacementPins = {
+    0: '56de2a7ab8b2b5e59fc3f5a2d8751ffbc20ec1dc210253f7f4405fdae04d297a',
+    2: '4d70d9f31e23a2cc0aec6b594ef1d57d1f91d8902eaa9e7c3289642603d011a7',
+    23: '6a5a61b6ecd8bc6593f1021d666f82609f0fff65dd02606ec2e5f40cab7033ef',
+    50: 'f8513858f0cfe22a7a4e45a29edc0fe20bbd6bd39b4cefae3197e37228a08038',
+    323: 'c8189b1294ccfaadf040368cc337010491f4909d55e4e998bfe9f0c1b317dcc0',
+  };
+  for (const index of removal.replacementChangeIndices) assert.equal(sha(delta.edits[index].replacement), retiredReplacementPins[index]);
+  assert.doesNotMatch(delta.edits.map(edit => edit.replacement).join(''), /TaskDefaults|TaskSetupOptions|readTaskDefaults|saveTaskDefaults|revokeTaskDefaults/);
 
   async function fixture(name, mutate, expectedError) {
     const parent = process.env.VIDEO_WIRE_FIXTURE_ROOT || tmpdir();
@@ -84,6 +101,10 @@ test('normal workspace video wire finalization retains strict two-face failure a
           assert.equal(finalized.suffix, original.suffix);
           assert.equal(sha(finalized.body), finalSha);
         }
+        const reentry = spawnSync(process.execPath, [join(dir, 'tools/finalize-video-wire.mjs')], { encoding: 'utf8' });
+        assert.equal(reentry.error, undefined);assert.notEqual(reentry.status, 0);
+        assert.match(reentry.stderr, /fresh generated video wire base required/);
+        assert.deepEqual(await Promise.all(names.map(name => readFile(join(lib, name), 'utf8'))), after, 'reentry cannot rewrite either finalized face');
       }
       if (process.env.VIDEO_WIRE_FIXTURE_ROOT) await writeFile(join(dir, 'execution.json'), JSON.stringify({ status: run.status, signal: run.signal, stdout: run.stdout, stderr: run.stderr }, null, 2));
     } finally {

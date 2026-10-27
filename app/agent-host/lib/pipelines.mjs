@@ -1766,7 +1766,8 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       subtitles: a.subtitles ?? (a.trim ? Boolean(a.subtitleOnly || a.subtitleCues || a.subtitleTracks || a.subtitleFile) : true), covers: a.covers ?? null, ratio: a.subtitleRatio ?? null, cues: a.subtitleCues ?? null, ...(a.subtitleTracks!==undefined?{subtitleTracks:a.subtitleTracks}:{}), subtitleFile: a.subtitleFile ?? null, editing: a.editing ?? null, backgroundMusic: a.backgroundMusic ?? null, outputDirectory: a.outputDirectory ?? null, newVersion: a.newVersion ?? false });
     const selectedOriginal=originalCalls.get(sid)?.selected;
     const request = selectedOriginal?(rec.pipelines[selectedOriginal.pipelineId].data.inputRequestKey??requestKey(args)):requestKey(args);
-    const savedRequestKey=p=>executionOf(rec,p)&&p.data.inputRequestKey?p.data.inputRequestKey:requestKey(p.data.args);
+    // A proven, durably saved correction changes lookup arguments, not the original pipeline or operation.
+    const savedRequestKey=p=>executionOf(rec,p)&&p.data.inputRequestKey&&!p.data.corrections?.length?p.data.inputRequestKey:requestKey(p.data.args);
     const currentHumanSource = humanRequestSource(exec);
     const original = originalCalls.has(sid)?rec.pipelines[originalCalls.get(sid).selected.pipelineId]:latest(rec, 'produce', p => p.data.humanSource === currentHumanSource);
     if(original?.data.preMediaRecovery){

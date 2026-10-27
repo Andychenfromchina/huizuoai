@@ -168,7 +168,7 @@ test('original card scope rejects foreign missing ambiguous and rehashed history
  });
 });
 test('original card scope stays bound across display await and the second reservation read',async t=>{
- for(const kind of ['record','snapshot-object','scope-global','control-method','control-registration','adapter-method','adapter-service','owner-method','owner','human','cancel','revoke','defaults-revision','stop','replacement','reserve-drift','reserve-revoke'])await t.test(kind,async t=>{
+ for(const kind of ['record','snapshot-object','scope-global','control-method','control-registration','adapter-method','adapter-service','owner-method','owner','human','cancel','task','source','stop','replacement','reserve-drift','reserve-owner','reserve-human','reserve-cancel','reserve-task','reserve-source'])await t.test(kind,async t=>{
   const f=await cardScopeFixture(t,'reviseSubtitle');let fired=false;
   f.hook(async(stage,n)=>{
    if(fired||stage!==(kind.startsWith('reserve-')?'reserve':'observe'))return;fired=true;
@@ -180,18 +180,34 @@ test('original card scope stays bound across display await and the second reserv
    if(kind==='adapter-method')f.adapter.repairWork=async()=>{};
    if(kind==='adapter-service')f.services.videoSettings={...f.adapter};
    if(kind==='owner-method')f.f.bindings.captureGenerationOwner=()=>f.f.captured;
-   if(kind==='owner')f.f.active(false);
-   if(kind==='human')f.session.events[1].data.content[0].text='different human instruction';
-   if(kind==='cancel')f.f.signal.abort();
-   if(kind==='revoke')f.defaults.enabled=false;
-   if(kind==='defaults-revision')f.defaults.revocationRevision++;
+   if(kind==='owner'||kind==='reserve-owner')f.f.active(false);
+   if(kind==='human'||kind==='reserve-human')f.session.events[1].data.content[0].text='different human instruction';
+   if(kind==='cancel'||kind==='reserve-cancel')f.f.signal.abort();
+   if(kind==='task'||kind==='reserve-task')f.bound.task={...f.bound.task,taskId:'different-task'};
+   if(kind==='source'||kind==='reserve-source')f.bound.snapshot.source.sha256='f'.repeat(64);
    if(kind==='stop')f.pipeline.data.stop={requestedAt:'2026-10-26'};
    if(kind==='replacement')f.activeRequest.replacements[0].text='mutated after admission';
    if(kind==='reserve-drift')f.pipeline.data.settingsSnapshot.sha256='e'.repeat(64);
-   if(kind==='reserve-revoke')f.defaults.enabled=false;
   });
   await assert.rejects(f.run());assert.equal(fired,true);assert.equal(f.stats().allocations,0);
   assert.equal(f.state.works.work.versions.length,1);
+ });
+});
+test('retired setup fields do not revoke the original card task across either await',async t=>{
+ // Owner removed setup revocation; retain these exact old mutations as positive regressions.
+ for(const kind of ['revoke','defaults-revision','reserve-revoke'])await t.test(kind,async t=>{
+  const f=await cardScopeFixture(t,'reviseSubtitle'),snapshot=structuredClone(f.rec.settingsSnapshots[f.pipeline.id]);let fired=false;
+  f.hook(async stage=>{
+   if(fired||stage!==(kind==='reserve-revoke'?'reserve':'observe'))return;fired=true;
+   if(kind==='defaults-revision')f.defaults.revocationRevision++;else f.defaults.enabled=false;
+  });
+  await assert.rejects(f.run(),{code:'CONTROLLED_BEFORE_MEDIA'});assert.equal(fired,true);
+  assert.equal(f.stats().allocations,1);assert.equal(f.state.works.work.versions.length,2);
+  assert.deepEqual(f.rec.settingsSnapshots[f.pipeline.id],snapshot);
+  const saved=f.state.works.work.versions[1];
+  assert.equal(saved.snapshot.task.taskId,f.bound.task.taskId);
+  assert.equal(saved.snapshot.source.sha256,f.bound.snapshot.source.sha256);
+  assert.equal(saved.snapshot.subtitleDisplay.units[0].text,'您好');
  });
 });
 test('verified legacy card scope retains null display policy and missing scope stays untrusted',async t=>{
