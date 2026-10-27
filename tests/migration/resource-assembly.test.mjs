@@ -1,5 +1,22 @@
 import test from 'node:test';
 
+test('normal ASAR producer completes trailing renderer writes before returning for verification', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'huizuo-asar-completion-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const req = createRequire(new URL('../../core/apps/desktop/package.json', import.meta.url));
+  const asar = createRequire(req.resolve('app-builder-lib/package.json'))('@electron/asar');
+  const shell = join(root, 'shell'), archive = join(root, 'app.asar');
+  mkdirSync(join(shell, 'renderer'), { recursive: true });
+  const bodies = new Map([['main.js', Buffer.alloc(2 * 1024 * 1024, 65)]]);
+  for (let i = 0; i < 13; i++) bodies.set(`renderer/tail-${i}.js`, Buffer.alloc(4096 + i, 66 + i));
+  for (const [name, body] of bodies) writeFileSync(join(shell, name), body);
+  let writer;
+  const observed = { async createPackage(...args) { writer = await asar.createPackage(...args); return writer; } };
+  await assembly.createCompleteAsar(observed, shell, archive);
+  assert.equal(writer.closed, true, 'the archive writer must close before verification');
+  for (const [name, body] of bodies) assert.deepEqual(asar.extractFile(archive, name), body, name);
+});
+
 test('Owner D3b Node producer rejects changed inputs and linked files before any strip', async t => {
   const {preparePublicNode} = await import('../../tools/assemble-resources.mjs');
   const fs = await import('node:fs'), path = await import('node:path'), os = await import('node:os');

@@ -6,6 +6,7 @@ import { constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdt
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { finished } from 'node:stream/promises';
 import { auditBuildInputs } from './build-preflight.mjs';
 import { treeSha256 } from './gate-harness/lib/report.mjs';
 import { PRIVATE_CHARACTER_EVIDENCE, PRIVATE_CHARACTER_HISTORY, REQUIRED_LEGACY_HISTORY, publicExclusionReason, publicPackageManifest, checkPublicResources, checkPublicAsar, publicNonRuntimePath, PUBLIC_METADATA_PATH, publicMetadataBytes } from './public-resource-policy.mjs';
@@ -277,6 +278,11 @@ export function copyShellDependencies(source, target, ancestors = new Map(), rec
   return receipt;
 }
 
+export async function createCompleteAsar(asar, source, target) {
+  // ASAR 3.4.1 resolves with the ending WriteStream, before its pending writes close.
+  await finished(await asar.createPackage(source, target));
+}
+
 async function assemble({ output, cache, publicOutput = false, sourceFiles }) {
   if (`${process.platform}-${process.arch}` !== 'darwin-arm64') throw new Error('This pinned Resources target requires a darwin-arm64 build host');
   const listedSources = sourceFiles === undefined ? null : readResourceSourceFiles(repository, sourceFiles);
@@ -370,7 +376,7 @@ async function assemble({ output, cache, publicOutput = false, sourceFiles }) {
   const dependencies = copyShellDependencies(desktop, shell, new Map(), [], publicShell);
   const { prepareRuntimeManifests } = await import('../core/apps/desktop/scripts/prepare-runtime-manifests.ts');
   await prepareRuntimeManifests(shell);
-  await asar.createPackage(shell, join(output, 'app.asar'));
+  await createCompleteAsar(asar, shell, join(output, 'app.asar'));
   const publicAsarContent = publicOutput ? checkPublicAsar(join(output, 'app.asar'), dependencies) : null;
   if (publicAsarContent?.violations.length) throw new Error(`public ASAR gate blocked: ${JSON.stringify(publicAsarContent.violations)}`);
   for (const row of layout.renderer) {
