@@ -10,8 +10,12 @@ const authored = JSON.parse(readFileSync(new URL('../../provenance/authored-vide
 const schemaRows=authored.files.filter(row=>row.source==='core/packages/settings/video-settings/src/tool-schema.js');
 assert.equal(schemaRows.length,1);
 const schemaRow=schemaRows[0];
-assert.equal(schemaRow.previousRevision.sha256, '41a4257271f48eff0de96b106a7400c051cbdeb2bb4b573949cf12dcc463330e');
-assert.equal(schemaRow.previousRevision.previousRevision.sha256, 'b077b0fedf7b255720e8dc18c6539b2342024c679c4e5e2fad8888a410d49bba');
+const schemaHistory=[];
+for(let revision=schemaRow.previousRevision;revision;revision=revision.previousRevision)schemaHistory.push(revision);
+const previousSchemas=schemaHistory.filter(revision=>revision.sha256==='41a4257271f48eff0de96b106a7400c051cbdeb2bb4b573949cf12dcc463330e');
+assert.equal(previousSchemas.length,1,'The original R67 schema revision must remain uniquely bound beneath newer revisions');
+assert.equal(previousSchemas[0].sha256, '41a4257271f48eff0de96b106a7400c051cbdeb2bb4b573949cf12dcc463330e');
+assert.equal(previousSchemas[0].previousRevision.sha256, 'b077b0fedf7b255720e8dc18c6539b2342024c679c4e5e2fad8888a410d49bba');
 assert.equal(Buffer.byteLength(referenceSource),schemaRow.bytes);
 assert.equal(createHash('sha256').update(referenceSource).digest('hex'),schemaRow.sha256);
 // Only schema definitions are evaluated; the frozen JS reference imports this constant.

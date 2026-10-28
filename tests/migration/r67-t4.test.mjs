@@ -276,7 +276,8 @@ function asrHarness(change) {
  vm.createContext(scope);vm.runInContext(stripTypeScriptTypes('class Check {\n'+method+'\n}\nglobalThis.check=new Check()'),scope);
  const check=scope.check;
  check.owned=()=>{id.check();return session};
- check.store={read:async()=>{stats.reads++;return {}}};
+ check.store={read:async()=>assert.fail('ASR checks must use the read-only authority view'),
+  readAuthority:async(ownerKey,assertCurrent)=>{assert.equal(ownerKey,'owner');assertCurrent();stats.reads++;assertCurrent();return {}}};
  check.draft=()=>{if(draftChanged)scope.fail('DRAFT_CONFLICT')};
  check.authorizedSource=async()=>sourceChanged?{path:'/changed',sha256:'x'}:{path:'/original',sha256:'a'};
  check.bindings={runtime,asrRuntime,capabilities:async()=>({rendererIdentity:selection.rendererIdentity}),
@@ -320,9 +321,11 @@ if(!process.argv.includes('--list')) test('both dialogue compiler callers bind t
 
 if(!process.argv.includes('--list')) test('engine word-cut refusal exposes the same bounded source-clock details',()=>{
  const code=readFileSync(resolve(process.env.R67_CANONICAL_ROOT || source,'core/packages/settings/video-settings/src/engine.ts'),'utf8');
- const start=code.indexOf('    const clip=record.selection.request.clip,clock=');
- const block=code.slice(start,code.indexOf('    const duration=ranges.reduce',start));
- const fps=30000/1001,scope={record:{selection:{request:{},selected:{ingest:{clock:{frameCount:90,frameRate:{numerator:30000,denominator:1001}}}}}},context:{fps,sourceSha256:'a'.repeat(64),wavSha256:'e'.repeat(64)},
+ const start=code.indexOf('    const clip=record.selection.selected.content.subtitleCues?.length?');
+ const end=code.indexOf('    const duration=ranges.reduce',start);
+ assert.ok(start>=0&&end>start,'The current source-clock refusal block must be exercised');
+ const block=code.slice(start,end);
+ const fps=30000/1001,scope={record:{selection:{request:{},selected:{content:{},ingest:{clock:{frameCount:90,frameRate:{numerator:30000,denominator:1001}}}}}},context:{fps,sourceSha256:'a'.repeat(64),wavSha256:'e'.repeat(64)},
   plan:{ranges:[{startSeconds:.3001,endSeconds:.4}]},words:[{text:'二',startSeconds:.3,endSeconds:.4}],editingSelectionFrames:()=>[[8,12]],
   compileDialoguePlan:()=>{},fail:code=>{throw Object.assign(new Error(code),{code})},Rejected:class extends Error{constructor(code){super(code);this.code=code}}};
  vm.createContext(scope);
