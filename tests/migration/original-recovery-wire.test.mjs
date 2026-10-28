@@ -112,8 +112,13 @@ test('both native render faces keep the strict original writer selector distinct
   const codec=rows.find(row=>row.method==='call').parameters[0].codec.create();
   assert.deepEqual(codec.parse(render),render);
   const recovery={...render,writerContinuation:{...render.writerContinuation,recoveryOnly:true}};
-  assert.deepEqual(codec.parse(recovery),recovery);
+  // GEN2-F01: recoveryOnly is a render-level contract, never a writer selector field.
+  // The previous codec-only acceptance is retained in the frozen before/RED evidence.
+  assert.equal(codec.safeParse(recovery).success,false);
+  assert.equal(codec.safeParse({...recovery,recoveryOnly:true}).success,false);
+  assert.deepEqual(codec.parse({...render,recoveryOnly:true}),{...render,recoveryOnly:true});
   assert.equal(codec.safeParse({...recovery,writerContinuation:{...recovery.writerContinuation,recoveryOnly:false}}).success,false);
+  assert.equal(codec.safeParse({...recovery,writerContinuation:{...recovery.writerContinuation,recoveryOnly:'true'}}).success,false);
   for(const bad of [{recordId:'bad'},{preparedSha256:'bad'},{recordId:'A'.repeat(64)},{root:'/private'},{ready:true},{preparedSha256:17}])
    assert.equal(codec.safeParse({...render,writerContinuation:{...render.writerContinuation,...bad}}).success,false,JSON.stringify(bad));
   const both={...render,continuation:{expectedRevision:2,originalInputDigest:'a'.repeat(64),inputRevision:'b'.repeat(64),successorInputDigest:'c'.repeat(64)}};
@@ -170,6 +175,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 recoveryHooks({resolve(specifier,context,next){
  if(specifier==='@deepseek-ai/dsh-atomic-write')return {url:new URL('../../core/packages/util/atomic-write/lib/index.js',import.meta.url).href,shortCircuit:true};
+ if(specifier==='@deepseek-ai/dsh-tools')return {url:new URL('../../core/packages/core/tools/lib/types/json-schema.js',import.meta.url).href,shortCircuit:true};
  return next(specifier,context);
 },load(url,context,next){
  const loaded=next(url,context);
@@ -249,12 +255,17 @@ test('F20 real service preserves owner source cancellation identity and UI-only 
  });
 });
 
-test('F20 normal remotes bundle mounts the strict recovery contract used by the original panel',async()=>{
+async function normalRecoveryDescriptors(){
  let factory;const code=await readFile(new URL('../../core/packages/api/remotes/lib/client.js',import.meta.url),'utf8');
  new Function('window',code)({__ModuleLoader__:{load(v){factory=v.factory;}}});
  const exports=factory(id=>{throw Error('unexpected dependency '+id);}),contributions=[];
  const dispose=await exports.apply({remote:{$mount:async c=>{contributions.push(c);return ()=>{};}}});
- const methods=contributions.flatMap(c=>c.descriptors??[]).filter(r=>r.method==='works');assert.equal(methods.length,1);
+ const owners=contributions.filter(c=>c.descriptors?.some(r=>r.method==='works'));assert.equal(owners.length,1);
+ return {rows:owners[0].descriptors,dispose};
+}
+test('F20 normal remotes bundle mounts the strict recovery contract used by the original panel',async()=>{
+ const {rows,dispose}=await normalRecoveryDescriptors();
+ const methods=rows.filter(r=>r.method==='works');assert.equal(methods.length,1);
  const codec=methods[0].parameters[0].codec.create();
  for(const postprocess of [null,{workId:'work-original',version:1,durableJobId:'job-original'}]){
   const payload=await recoveryPanelPayload(postprocess);assert.deepEqual(codec.parse(payload),payload);
@@ -262,6 +273,59 @@ test('F20 normal remotes bundle mounts the strict recovery contract used by the 
   assert.equal(codec.safeParse({...payload,expectedObservation:'bad'}).success,false);
  }
  await dispose();
+});
+
+test('GEN2 render recovery agrees across normal remotes native faces and emitted Engine guards',async t=>{
+ const {validateRequest}=await import('../../core/packages/settings/video-settings/lib/types/validation.js');
+ const {VideoSettingsEngine}=await import('../../core/packages/settings/video-settings/lib/types/engine.js');
+ const bundle=await normalRecoveryDescriptors();t.after(bundle.dispose);
+ const plain={action:'render',ownerEpoch:'epoch',task,operationId:'original-render',targets:[{kind:'editing'}],content:{},source:{path:'/fixture/source.mp4',sha256:'d'.repeat(64)}};
+ const writer={...plain,writerContinuation:{recordId:'a'.repeat(64),preparedSha256:'b'.repeat(64)}};
+ const cases=[
+  ['ordinary',plain,true,true],['writer',writer,true,true],
+  ['top-level true',{...plain,recoveryOnly:true},true,true],['writer with top-level true',{...writer,recoveryOnly:true},true,true],
+  ...[true,false,'true'].map(flag=>['nested '+JSON.stringify(flag),{...writer,writerContinuation:{...writer.writerContinuation,recoveryOnly:flag}},false,false]),
+  ['both true',{...writer,recoveryOnly:true,writerContinuation:{...writer.writerContinuation,recoveryOnly:true}},false,false],
+  ['nested extra',{...writer,writerContinuation:{...writer.writerContinuation,extra:true}},false,false],
+  ['top-level false',{...plain,recoveryOnly:false},false,false],['top-level string',{...plain,recoveryOnly:'true'},false,false],
+  ['top-level extra',{...plain,extra:true},false,false],
+  // JSON-shape validation alone accepts these strings/selectors; the real render guard rejects them.
+  ['bad record hash',{...writer,writerContinuation:{...writer.writerContinuation,recordId:'bad'}},false,true],
+  ['bad prepared hash',{...writer,writerContinuation:{...writer.writerContinuation,preparedSha256:'bad'}},false,true],
+  ['uppercase hash',{...writer,writerContinuation:{...writer.writerContinuation,recordId:'A'.repeat(64)}},false,true],
+  ['conflicting selectors',{...writer,continuation:{expectedRevision:2,originalInputDigest:'a'.repeat(64),inputRevision:'b'.repeat(64),successorInputDigest:'c'.repeat(64)}},false,true],
+ ];
+ const cwd=await mkdtemp(join(tmpdir(),'recovery-contract-'));let allocations=0,downstream=0;
+ const captured={accountOwner:{platformOrigin:'https://original.invalid',memberId:'original'},ownerEpoch:'epoch',assertCurrent(){}};
+ const forbidden=async()=>{allocations++;throw Error('business boundary must not be crossed');};
+ const engine=new VideoSettingsEngine({root:cwd,captureOwner:()=>captured,checkRenderAdmission:forbidden,
+  reserveExecution:forbidden,ingestExecution:forbidden,prepareIngest:forbidden});
+ // Keep actual perform/dispatch/render and physical Store. Only the downstream business body is controlled.
+ engine.renderInternal=async()=>{downstream++;return {action:'render',render:{workId:'controlled',version:1}};};
+ t.after(async()=>{await engine.close();await rm(cwd,{recursive:true,force:true});});
+ const id=engine.identity(),before=await engine.store.read(id.ownerKey,id.check);
+ for(const [name,input,accepted,shapeAccepted] of cases)await t.test(name,async()=>{
+  let shape=true;try{validateRequest(input);}catch(error){shape=false;assert.equal(error.code,'INVALID_REQUEST');}
+  assert.equal(shape,shapeAccepted,'actual emitted validator');
+  downstream=0;
+  if(accepted){await engine.render(input,id,undefined,new AbortController().signal);assert.equal(downstream,1,'real render guard reaches controlled downstream');}
+  else{
+   const denied=await engine.call(input);assert.equal(denied.ok,false);
+   assert.equal(denied.error.code,shapeAccepted?'RENDER_WRITER_CONTINUATION_CONFLICT':'INVALID_REQUEST');
+   assert.equal(downstream,0,'invalid form cannot reach downstream business');
+  }
+  assert.equal(allocations,0);assert.deepEqual(await engine.store.read(id.ownerKey,id.check),before);
+  const observed=[];
+  for(const [face,rows] of [['host',descriptors[0]],['remote',descriptors[1]],['normal bundle',bundle.rows]]){
+   const codec=rows.find(row=>row.method==='call').parameters[0].codec.create();let dispatches=0;
+   const send=value=>{const decoded=codec.parse(value);dispatches++;return decoded;};
+   let decoded,thrown=false;try{decoded=send(input);}catch{thrown=true;}
+   if(!thrown)assert.deepEqual(decoded,input,face);
+   observed.push({face,accepted:!thrown,dispatches});
+  }
+  assert.deepEqual(observed,['host','remote','normal bundle'].map(face=>({face,accepted,dispatches:accepted?1:0})),
+   'all actual codecs agree; illegal input dispatches zero transport requests');
+ });
 });
 
 // F21 exercises the original ingress and physical ledgers. Only external ASR

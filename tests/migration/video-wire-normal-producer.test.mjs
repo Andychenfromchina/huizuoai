@@ -13,7 +13,7 @@ const names = ['typert.host.js', 'typert.remote-client.js'];
 const marker = "import { z } from 'zod'\n";
 const sha = value => createHash('sha256').update(value).digest('hex');
 const baseSha = 'ad003651fe3ac52fc2016db979883554238029d89fa22d97805f6c8e86a649f6';
-const finalSha = '29a81183179d342823cfce7c342015f9078ec84459ffb4b1311fc4cb65294a73';
+const finalSha = '9ae4b19d06f136ac6195fd1a856a18ac0d41ac4f65a9fd2f8cc6eb2688e95c7b';
 const split = text => {
   assert.equal(text.split(marker).length, 2);
   const start = text.indexOf(marker) + marker.length;
@@ -60,8 +60,17 @@ test('normal workspace video wire finalization retains strict two-face failure a
   const recovery = delta.build88RecoveryOnlyRebase;
   assert.equal(recovery.previousBase, 'efc1f0fb60aad91a9ce5d70bf7be4766db441d2de8256174fe3aaef768b78e51');
   assert.equal(recovery.previousFinal, 'ef1674eea605573649558938929b5f50737e44c9792fa5fd3ab0e0702ca8ce24');
-  assert.deepEqual(delta.edits.flatMap((edit,index)=>edit.replacement===recovery.previousEdits[index].replacement?[]:[index]),[17]);
-  assert.equal(delta.edits[17].replacement.replace(recovery.addedField,''),recovery.previousEdits[17].replacement);
+  // Preserve the prior recovery rebase as history; GEN2-F01 removes only its unsupported nested insertion.
+  const correction=delta.build88NestedRecoveryCorrection;
+  assert.equal(correction.finding,'GEN2-F01');assert.equal(correction.editIndex,17);
+  assert.equal(correction.previousFinalBodySha256,'29a81183179d342823cfce7c342015f9078ec84459ffb4b1311fc4cb65294a73');
+  const priorRecoveryEdits=delta.edits.map((edit,index)=>index===17?{...edit,replacement:correction.previousReplacement}:edit);
+  assert.deepEqual(priorRecoveryEdits.flatMap((edit,index)=>edit.replacement===recovery.previousEdits[index].replacement?[]:[index]),[17]);
+  assert.equal(priorRecoveryEdits[17].replacement.replace(recovery.addedField,''),recovery.previousEdits[17].replacement);
+  assert.equal(delta.edits[17].replacement,correction.previousReplacement.replace(recovery.addedField,''));
+  assert.equal(sha(delta.edits[17].replacement),correction.replacementSha256);
+  assert.deepEqual(delta.edits.flatMap((edit,index)=>edit.replacement===priorRecoveryEdits[index].replacement?[]:[index]),[17]);
+  assert.equal(correction.retainedEditCount,410);
   const historicalEdits = recovery.previousEdits;
   const removal = delta.onceSettingsRemoval;
   assert.equal(removal.previousDeltaSha256, 'e815ee18c0e0f9744168603f4ea53b89ceda002c1fb9f7d6c43842df2e44f7f8');

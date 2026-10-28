@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "kind": "CHECKED_CUMULATIVE_POST_GENERATION_DELTA",
   "baseBodySha256": "ad003651fe3ac52fc2016db979883554238029d89fa22d97805f6c8e86a649f6",
-  "finalBodySha256": "29a81183179d342823cfce7c342015f9078ec84459ffb4b1311fc4cb65294a73",
+  "finalBodySha256": "9ae4b19d06f136ac6195fd1a856a18ac0d41ac4f65a9fd2f8cc6eb2688e95c7b",
   "files": {
     "typert.host.js": {
       "referenceSha256": "b787d70835c74501d68e73f809c64c671d258b23260640229b2fa0debecf078d",
@@ -120,7 +120,7 @@
       "start": 14620,
       "end": 14728,
       "beforeSha256": "13c16d22eff01ec26b223525332d75262f034de5d1240f5471b7f96701214e93",
-      "replacement": "  'writerContinuation': z.strictObject({\n  'recordId': z.string().regex(/^[a-f0-9]{64}$/),\n  'preparedSha256': z.string().regex(/^[a-f0-9]{64}$/),\n  'recoveryOnly': z.literal(true).optional(),\n}).optional(),\n"
+      "replacement": "  'writerContinuation': z.strictObject({\n  'recordId': z.string().regex(/^[a-f0-9]{64}$/),\n  'preparedSha256': z.string().regex(/^[a-f0-9]{64}$/),\n}).optional(),\n"
     },
     {
       "start": 15549,
@@ -42958,5 +42958,18 @@
     ],
     "retainedEditCount": 410,
     "reason": "Preserve original strict schemas after normal source adds recoveryOnly; no guard bypass or output copying."
+  },
+  "build88NestedRecoveryCorrection": {
+    "finding": "GEN2-F01",
+    "previousDeltaSha256": "5b30b8911505868054ae577f45d1c3f909f680dd0f2121617d8467d384b62a5b",
+    "previousFinalBodySha256": "29a81183179d342823cfce7c342015f9078ec84459ffb4b1311fc4cb65294a73",
+    "editIndex": 17,
+    "previousReplacement": "  'writerContinuation': z.strictObject({\n  'recordId': z.string().regex(/^[a-f0-9]{64}$/),\n  'preparedSha256': z.string().regex(/^[a-f0-9]{64}$/),\n  'recoveryOnly': z.literal(true).optional(),\n}).optional(),\n",
+    "replacementSha256": "580c4cca51da204a00ff3176c8d0e04a6439d8df00d327b78632650129a3f50b",
+    "retainedEditCount": 410,
+    "changedReplacementIndices": [
+      17
+    ],
+    "reason": "Remove unsupported nested writerContinuation.recoveryOnly. The existing top-level literal-true recovery contract and Engine guards remain unchanged. Original 409 other cumulative replacements and all previous history retained."
   }
 }

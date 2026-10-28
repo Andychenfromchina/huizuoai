@@ -9395,6 +9395,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			strictObject({
 				"action": literal("render"),
 				"ownerEpoch": string(),
+				"recoveryOnly": literal(true).optional(),
 				"continuation": strictObject({
 					"expectedRevision": number().int().min(2).max(Number.MAX_SAFE_INTEGER),
 					"originalInputDigest": string().regex(/^[a-f0-9]{64}$/),
