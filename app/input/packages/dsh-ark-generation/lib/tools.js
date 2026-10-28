@@ -395,11 +395,23 @@ export function readArkTaskSource(exec, sessionAuthority) {
 export function readArkTaskIntent(exec, sessionAuthority) {
   const human=readArkTaskSource(exec,sessionAuthority);
   const text=human.requirements?.text??human.rawText,contextual=human.requirements!==undefined;
-  const quote=/(?:只|仅|先|单纯)(?:想|要|是|帮我|查询|看|问|了解|一下|询)?(?:询价|报价|价格|费用|成本)|quote[- ]?only|only (?:quote|price|estimate)/iu.test(text);
-  const cancel=/(?:取消|停止|暂停)(?:本次|这次|当前|原)?(?:生成|制作|任务|执行|提交)(?!字幕|封面|标题卡|文字)|^(?:取消|停止|暂停)[。！!\s]*$|(?:不要|别|不需要|暂不|先不)(?:再|实际|真的|立即)?(?:生成|制作|提交|执行|调用)(?!字幕|封面|标题卡|文字)|(?:do not|don't|never) (?:generate|submit|create)|\bcancel\b/iu.test(text);
+  const compact=text.replace(/[\s，,。；;:：！!？?]+/gu,'');
+  const quote=/(?:只|仅|先|单纯)(?:想|要|是|帮我|查询|看|问|了解|一下|询)?(?:询价|报价|价格|费用|成本)|quote[- ]?only|only (?:quote|price|estimate)/iu.test(text)||/(?:只|仅|先)(?:想|要|是|帮我|查询|看|问|了解|一下|询)?(?:询价|报价|价格|费用|成本)/u.test(compact);
+  const negatedGeneration=/(?:不要|不用|不需要|无需|不必|没必要|不想|不打算|不准备|别|暂不|先不|请勿|勿|不是让你|不是要你|不)(?:再|实际|真的|立即|马上|继续|现在|先|帮我|给我|替我|为我|请|你|去)*(?:生成|制作|做|创作|合成|产出|拍摄?|来|出)(?!字幕|封面|标题卡|文字|配乐)[^，,。；;:：！!？?\n]{0,40}?(?:视频|短剧|短片|影片|动画|片子|宣传片|广告片|微电影|MV)/iu.test(text.replace(/\s+/gu,''));
+  const cancel=negatedGeneration||/(?:取消|停止|暂停)(?:本次|这次|当前|原)?(?:生成|制作|任务|执行|提交)(?!字幕|封面|标题卡|文字)|^(?:取消|停止|暂停)[。！!\s]*$|(?:不要|别|不需要|暂不|先不)(?:再|实际|真的|立即)?(?:生成|制作|提交|执行|调用)(?!字幕|封面|标题卡|文字)|(?:do not|don't|never) (?:generate|submit|create|make|produce)|\bcancel\b/iu.test(text)||/(?:不要|别|不需要|暂不|先不)(?:再|实际|真的|立即)?(?:帮我|给我|替我|为我)?(?:拍摄?|来|出|生成|制作|提交|执行|调用|make|generate|create|produce)(?!字幕|封面|标题卡|文字)/iu.test(compact);
   if(contextual&&(quote||cancel))throw new ArkBridgeError('TASK_INTENT_UNCLEAR','当前实际用户任务未表达生成意图',409);
   if(quote||cancel)return {mode:quote?'quote':'cancel',source:{sessionId:human.sessionId,humanMessageId:human.humanMessageId,contentSha256:human.contentSha256}};
-  const generate=/(?:生成|制作|做|创作|合成|产出).*(?:视频|短剧|短片|影片|动画)|(?:视频|短剧|短片).*(?:生成|制作|做|创作)|(?:generate|create|make|produce).*(?:video|movie|clip|animation)|(?:Seedance|文生视频|图生视频)/isu.test(text);
+  // Paid admission cannot rely on the model picking the right tool for an edit or question.
+  // An introductory content clause is not an instruction to explain generation.
+  // Keep informational requests ahead of a later explicit generation clause.
+  const laterGeneration=/[，,。；;\n]\s*(?:请|帮我|给我|麻烦|再)*(?:生成|制作|做|创作|合成|产出|拍摄?|来|出)[^，,。；;\n]{0,40}?(?:视频|短剧|短片|影片|动画|片子|宣传片|广告片|微电影|MV)/iu.test(text);
+  const informational=/(?:如何|怎么|怎样)[^，,。；;\n]{0,20}(?:生成|制作|做|创作|拍摄?)[^，,。；;\n]{0,40}(?:视频|短剧|短片|影片|动画|片子|宣传片|广告片|微电影|MV)|(?:视频|短剧|短片|影片|动画|片子|宣传片|广告片|微电影|MV)\s*(?:的)?(?:流程|步骤|方法|原理|需要多久|要多久)|^(?:请|麻烦|帮我)*(?:教我|指导我|教一下)/iu.test(text);
+  const editOrQuestion=informational||(!laterGeneration&&/^(?:请|帮我|麻烦|给我|再|[，,:：\s])*(?:介绍|告诉)/u.test(text))
+    || /^(?:请|帮我|麻烦|给我|再|[，,:：\s])*(?:解释|说明|分析|看看|查看|问一下|问|剪辑|剪短|裁剪)|(?:什么意思|多少钱|需要什么|是否合适|如何拍|怎么拍|怎样拍)[？?。！!\s]*$/u.test(text)
+    || /(?:视频|短剧|短片|影片|动画|片子|宣传片|广告片|微电影|MV)\s*(?:的|[，,：:]\s*的)?\s*(?:字幕|封面|标题|配音)/iu.test(text)
+    || /(?:给|把).*(?:视频|短剧|短片|影片|动画|片子|宣传片|广告片|微电影|MV).*(?:加|做|制作|修改|调整|换)(?:一下|上)?\s*(?:字幕|封面|标题|配音)/iu.test(text)
+    || /^(?:please\s+)?(?:explain|describe|what|how)\b|^(?:make|create|produce)\s+(?:subtitles|captions|a cover)\b/iu.test(text);
+  const generate=!editOrQuestion&&/(?:生成|制作|做|创作|合成|产出).*(?:视频|短剧|短片|影片|动画|片子|宣传片|广告片|微电影|MV)|(?:视频|短剧|短片|片子|宣传片|广告片|微电影|MV).*(?:生成|制作|做|创作)|(?:^|[，,。；;:：！!？?\s]|请|帮我|给我|麻烦|用|让|再)(?:拍(?:摄)?(?:一|两|几)?(?:个|条|段|部|支)?(?![的得了过好完摄着])|(?:来|出)(?:一|两|几)?(?:个|条|段|部|支))[^，,。；;]{0,40}?(?:视频|短剧|短片|影片|动画|片子|宣传片|广告片|微电影|MV)|(?:generate|create|make|produce).*(?:video|movie|clip|animation)|(?:Seedance|文生视频|图生视频)/isu.test(text);
   if(!generate)throw new ArkBridgeError('TASK_INTENT_UNCLEAR','当前实际用户任务未表达生成意图',409);
   return {mode:'generate',source:generationHumanSource(human)};
 }

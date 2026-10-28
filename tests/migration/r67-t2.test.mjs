@@ -400,3 +400,22 @@ test('readiness original generation producer labels provider credential policy o
  assert.equal(api.readinessRefusal({...report,items:[{id:'credential',state:'blocked',code:'MISSING',page:'shell'}]}),null);
  }finally{hs.dispose();await ctx.fiber.dispose();}
 });
+
+test('B88 post-generation failure text keeps fees unknown internally without showing diagnostic codes',()=>{
+ const c=loadClient().workCardContracts;
+ for(const code of ['UNKNOWN','RENDER_TIMEOUT','POSTPROCESS_OUTCOME_UNKNOWN']){
+  const result=c.postprocessText({state:'FAILED',code,sourceVersion:1,resultVersion:null,canRetry:false});
+  assert.doesNotMatch(text(result)||String(result),/UNKNOWN|RENDER_TIMEOUT|POSTPROCESS_OUTCOME_UNKNOWN|CODE/);
+  assert.match(text(result)||String(result),/费用以原任务账单为准/);
+ }
+});
+
+test('B88 delivered-generation legacy failure card also retains source and fees without internal code',()=>{
+ const c=loadClient().workCardContracts,sha='a'.repeat(64);
+ const record={status:'PRODUCTION_FAILED',production:{tool:'host_generation_postprocess',video_sha256:sha,error_code:'RENDER_TIMEOUT'},files:[{kind:'video',sha256:sha}]};
+ assert.equal(c.deliveredSourceRecord(record),true);
+ assert.doesNotMatch(c.recordText(record).join(''),/RENDER_TIMEOUT|UNKNOWN|CODE/);
+ assert.match(c.recordText(record).join(''),/视频已生成，可以播放/);
+ assert.match(c.recordText(record).join(''),/费用以原任务账单为准/);
+ assert.equal(record.production.error_code,'RENDER_TIMEOUT');
+});

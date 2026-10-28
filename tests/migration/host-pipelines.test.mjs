@@ -15,6 +15,43 @@ test('actual editing pipeline captures snapshot and resumes without duplicate re
  const count=h.hostCalls('video_settings_render').length;const again=await h.produce(args);assert.equal(again.status,'DONE');assert.equal(h.hostCalls('video_settings_render').length,count);
  const status=await h.call('task_status');assert(status);assert.equal(w.published??0,0);
 });
+test('editing render binds its allocated task while retaining the pre-allocation snapshot',async t=>{
+ const w=createWorld(),h=createHost(mod,w);t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+ const execute=h.ctx.tools.execute;let observed=false;
+ h.ctx.tools.execute=async input=>{
+  if(input.name==='video_settings_render'){
+   const scope=globalThis[Symbol.for('huizuo.task-settings.scope.v1')],snapshot=scope.current();
+   assert.equal(snapshot.task.taskId,null);assert.equal(snapshot.capturedBy,'produce_video');
+   const before=JSON.stringify(snapshot),task=scope.task();
+   assert.equal(task.taskId,input.arguments.request.task.taskId);assert.equal(task.sessionId,input.arguments.request.task.sessionId);
+   await scope.assertCurrent();assert.equal(JSON.stringify(snapshot),before);observed=true;
+  }
+  return execute(input);
+ };
+ const result=await h.produce({source:'/materials/a.mp4',title:'fixture'});
+ assert.equal(result.status,'DONE',JSON.stringify(result));assert.equal(observed,true);
+});
+test('editing allocated task scope rejects drift before the renderer',async t=>{
+ for(const change of ['task','owner','stop','snapshot'])await t.test(change,async t=>{
+  const w=createWorld(),h=createHost(mod,w);t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+  const execute=h.ctx.tools.execute;let observed=false;
+  h.ctx.tools.execute=async input=>{
+   if(input.name==='video_settings_render'){
+    const scope=globalThis[Symbol.for('huizuo.task-settings.scope.v1')];
+    assert.equal(scope.task().taskId,input.arguments.request.task.taskId);observed=true;
+    const rec=h.records.get(SID),p=Object.values(rec.pipelines).find(p=>p.kind==='produce');
+    if(change==='task')p.data.task.taskId='foreign';
+    if(change==='owner')w.memberChanged=true;
+    if(change==='stop')p.data.stop={requestedAt:'stopped'};
+    if(change==='snapshot')rec.settingsSnapshots[p.id]={...rec.settingsSnapshots[p.id],capturedBy:'changed'};
+    await scope.assertCurrent();
+   }
+   return execute(input);
+  };
+  let result;try{result=await h.produce({source:'/materials/a.mp4',title:'fixture'});}catch(error){result={error};}
+  assert.equal(observed,true);assert.notEqual(result.status,'DONE');assert.equal(h.hostCalls('video_settings_render').length,0);
+ });
+});
 test('generation lifecycle uses fixed host stages, never a browser publication shortcut',async t=>{
  const w=createWorld(),h=createHost(mod,w,{text:'生成大陈的5秒视频'});t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
  const r=await h.call('seedance_generate',{characters:['大陈'],prompt:'fixture',duration_seconds:5});
@@ -691,11 +728,13 @@ function recoveringPostprocessHost(t,options={}) {
   }
   if(input.name==='video_settings'&&r?.action==='retryPreparation'){
    assert.equal(r.operationId,request.operationId);assert.equal(r.expectedAttemptId,'post-'+attempt);assert.deepEqual(r.task,request.task);
-   retries++;attempt++;if(options.alwaysFail)return failed();
+   options.onRetry?.();retries++;attempt++;if(options.alwaysFail)return failed();
   }
-  return execute(input);
+  const result=await execute(input);
+  if(input.name==='video_settings_render'&&String(r?.operationId).startsWith('generation-postprocess')&&result.isError)options.afterFailure?.(f);
+  return result;
  };
- return {...f,retries:()=>retries,request:()=>request,run:()=>f.h.call('seedance_generate',{characters:['大陈'],prompt:'fixture',duration_seconds:5})};
+ return {...f,retries:()=>retries,request:()=>request,run:()=>f.h.call('seedance_generate',{characters:['大陈'],prompt:'fixture',duration_seconds:5},{signal:options.signal})};
 }
 test('R68 native postprocess automatically recovers the delivered source without another generation',async t=>{
  const f=recoveringPostprocessHost(t),result=await f.run();
@@ -705,10 +744,11 @@ test('R68 native postprocess automatically recovers the delivered source without
  assert.equal(p.data.postprocess.recovery.requests.length,1);assert.equal(p.data.postprocess.recovery.requests[0].state,'SETTLED');
  assert.equal(p.data.postprocess.operationId,f.request().operationId);
 });
-test('R68 native postprocess stops at three settled attempts and does not replenish retries',async t=>{
+test('R68 native postprocess stops at two settled attempts and does not replenish retries',async t=>{
  const f=recoveringPostprocessHost(t,{alwaysFail:true}),result=await f.run();
- assert.equal(f.retries(),2);assert.equal(result.postprocess?.error?.code,'LOCAL_RECOVERY_EXHAUSTED');
- await f.run();assert.equal(f.retries(),2);assert.equal(f.w.prepares,1);assert.equal(f.w.executed,1);
+ assert.equal(f.retries(),1);assert.equal(result.postprocess?.error?.code,'POSTPROCESS_RETRY_EXHAUSTED');
+ await f.run();assert.equal(f.retries(),1);assert.equal(f.w.prepares,1);assert.equal(f.w.executed,1);
+ assert.doesNotMatch(result.message,/UNKNOWN|[A-Z]{2,}_[A-Z_]+|seedance_generate/);
 });
 test('R68 native postprocess refuses uncertain or mismatched original preparations',async t=>{
  for(const change of [p=>{p.processSettled=false;},p=>{p.task={...p.task,taskId:'foreign'};},p=>{p.operationId='foreign';},p=>{p.attempts=[];},p=>{p.cancelled=true;}]){
@@ -1985,8 +2025,34 @@ async function sharedFrameHost(t,{dropImage=false,changeOwner=false,validLedger=
   const value=await definition.execute(args,exec);return {value,content:definition.output.render(args,value),exec};};
  const commit=(callId,content)=>events.push({type:'tool/result',seq:events.length,data:{message:{role:'user',source:{kind:'tool',callId},
   content:[{type:'tool-result',toolCallId:callId,isError:false,content}]}}});
- return {...f,run,commit,children,updates,events,record:()=>structuredClone(record),disposals:()=>disposals,args};
+ return {...f,run,commit,children,updates,events,record:()=>structuredClone(record),mutateRecord:fn=>fn(record),disposals:()=>disposals,args};
 }
+test('selection frames accept fresh Cordis trace proxies but reject a changed query implementation',async t=>{
+ for(const changed of [false,true])await t.test(String(changed),async t=>{
+  const f=await sharedFrameHost(t),query=f.h.ctx.sessionQuery;
+  Object.defineProperty(f.h.ctx,'sessionQuery',{configurable:true,get:()=>new Proxy(query,{get(target,key){
+   if(key===Symbol.for('cordis.original'))return target;
+   const value=target[key];return typeof value==='function'?new Proxy(value,{}):value;
+  }})});
+  const execute=f.h.ctx.tools.execute;
+  f.h.ctx.tools.execute=async input=>{const result=await execute(input);
+   if(changed&&input.name==='video_settings'&&input.arguments.request.action==='prepareSelectionFrames')query.observeSession=async()=>{};
+   return result;
+  };
+  const result=await f.run('proxy-parent');
+  if(changed){assert.equal(result.value.error?.code,'SELECTION_PREPARATION_CHANGED');assert.equal(f.children.length,0);}
+  else{assert.equal(result.value.action,'selectionFrames');assert.equal(f.children.length,1);}
+ });
+});
+test('native frame output survives the real tool JSON snapshot before rendering images',async t=>{
+ const {snapshotJsonValue}=await import('../../core/packages/util/values/lib/index.js');
+ const f=await sharedFrameHost(t),result=await f.run('json-parent');
+ const detached=snapshotJsonValue(result.value);
+ assert.notEqual(detached,undefined,'tool values must be lossless JSON before output.render');
+ const content=f.h.ctx.tools.get('produce_video').output.render(f.args,detached);
+ assert.deepEqual(content,result.content);assert.equal(content.filter(b=>b.type==='image').length,1);
+ assert.equal(JSON.parse(content[0].text).selectionNativeImages,undefined,'image receipts are rendered as images');
+});
 test('shared native frame entry returns settled image blocks and same-parent replay never dispatches twice',async t=>{
  const f=await sharedFrameHost(t),first=await f.run('frame-parent');
  assert.equal(first.value.action,'selectionFrames');assert.equal(first.content.filter(b=>b.type==='image').length,1);
@@ -2152,6 +2218,54 @@ test('shared image consumer freezes only the exact choosing attempt with all loc
  assert.deepEqual(f.record().attempts[0].frameEvidence.planUse,{callId:'choice',assistantMessageSeq:1});
  assert.equal(f.renderCalls(),1);assert.equal(f.children.length,1);assert.ok(f.disposals()>=2);
 });
+test('shared image consumer distinguishes restart-reused attempt IDs by durable settlement sequence',async t=>{
+ const f=await sharedImageChoiceHost(t),choice=f.events.splice(1),old=structuredClone(choice[1]);
+ old.seq=2;old.data.attemptSeq=1;old.data.turn=1;
+ f.events.push(old);
+ choice.forEach(event=>event.seq+=2);
+ choice[0].data.requestTrace.canonicalPrefixLength=3;
+ choice[1].data.attemptSeq=3;choice[1].data.canonicalPrefixLength=3;
+ f.events.push(...choice);await f.choose();
+ assert.deepEqual(f.record().attempts[0].frameEvidence.planUse,{callId:'choice',assistantMessageSeq:3});
+ assert.equal(f.renderCalls(),1);assert.equal(f.children.length,1);
+});
+test('selection boundary correction retains the original image decision only after its exact pre-render rejection',async t=>{
+ for(const variant of ['valid','adopted-identical','adopted-drift','new-cover','other-error','already-adopted','trim',
+  'word-valid','word-start','word-no-change','word-too-large','word-adopted-identical','word-adopted-drift','word-new-cover','word-other-error','word-already-adopted','word-trim','word-new-dialogue'])await t.test(variant,async t=>{
+  const wordBoundary=variant.startsWith('word-'),kind=wordBoundary?variant.slice(5):variant;
+  const f=await sharedImageChoiceHost(t);await f.choose();
+  const {digest}=await import('../../app/input/packages/dsh-delivery-results/lib/work-store.js');
+  const content={transcriptRefs:[],wav:{sha256:'d'.repeat(64)}},sha=digest(content);
+  const frame=f.args.selectionPlan.evidenceFrames[0];
+  delete f.args.selectionPlan.basis;delete f.args.selectionPlan.evidenceFrames;
+  Object.assign(f.args.selectionPlan,{transcriptSha256:sha,cover:{frame,subtitle:'unchanged'},ranges:[{
+   startSeconds:0,endSeconds:wordBoundary?9.999999999999998:9.99999}]});
+  if(kind==='start')f.args.selectionPlan.ranges=[{startSeconds:0,endSeconds:.1},{startSeconds:.30000000000000004,endSeconds:10}];
+  f.events[1].data.message.content[0].arguments=JSON.stringify(f.args);f.events[3].data.arguments=JSON.stringify(f.args);
+  f.mutateRecord(r=>{delete r.selection.request.dialogueReview;if(!wordBoundary)r.selection.selected.content.subtitleCues=[{text:'locked',start:1,end:2}];
+   Object.assign(r.attempts[0],{status:'TRANSCRIBED_NOT_QC',hostAdopted:kind==='already-adopted',
+    result:{status:'TRANSCRIBED_NOT_QC',processSettled:true,emptyResult:false,content}});});
+  const p=Object.values(f.h.records.get(SID).pipelines).find(p=>p.kind==='produce');
+  delete p.data.selectionContext.basis;delete p.data.selectionContext.request.dialogueReview;p.status='RUNNING';delete p.data.lastError;delete p.data.selectionPlan;
+  f.events.push({type:'tool/result',seq:4,data:{message:{id:'rejected-plan',role:'tool',source:{kind:'tool',callId:'choice'},toolCallId:'choice',
+   content:[{type:'text',text:JSON.stringify({error:{code:kind==='other-error'?'UNKNOWN':wordBoundary?'SELECTION_CROSSES_WORD':'AUTHORED_SELECTION_MUST_PRESERVE_SOURCE'}})}]}}});
+  const later=structuredClone(f.events.slice(1,4));later.forEach(e=>e.seq+=4);
+  later[0].data.requestTrace.canonicalPrefixLength=5;later[0].data.requestTrace.attemptId='next-attempt';
+  later[0].data.message.content[0].id='next-choice';
+  later[1].data.attemptSeq=5;later[1].data.attemptId='next-attempt';later[1].data.canonicalPrefixLength=5;
+  later[2].data.callId='next-choice';
+  f.args.selectionPlan.ranges[0].endSeconds=kind==='start'?.1:kind==='trim'?9:kind==='no-change'?9.999999999999998:kind==='too-large'?9.9999999999:10;
+  if(kind==='start')f.args.selectionPlan.ranges[1].startSeconds=.3;
+  if(kind==='new-cover')f.args.selectionPlan.cover.subtitle='changed';
+  if(kind==='new-dialogue')f.args.selectionPlan.dialogue={changed:true};
+  if(kind.startsWith('adopted-'))f.mutateRecord(r=>{const {operationId,...plan}=f.args.selectionPlan;r.selectionPlan=structuredClone(plan);r.attempts[0].hostAdopted=true;
+   if(kind==='adopted-drift')r.selectionPlan.reason+=' drift';});
+  later[0].data.message.content[0].arguments=JSON.stringify(f.args);later[2].data.arguments=JSON.stringify(f.args);
+  f.events.push(...later);f.exec.callId='next-choice';const result=await f.choose();
+  assert.deepEqual(f.record().attempts[0].frameEvidence.planUse,{callId:'choice',assistantMessageSeq:1});
+  assert.equal(f.renderCalls(),['valid','adopted-identical','word-valid','word-start','word-adopted-identical'].includes(variant)?2:1,JSON.stringify(result));assert.equal(f.children.length,1);
+ });
+});
 test('shared image consumer refuses absent ambiguous late or mismatched choosing evidence',async t=>{
  const mutations={
   missing:d=>d.splice(2,1),
@@ -2309,7 +2423,10 @@ async function generationWaitingHost(t,{laterHuman=false}={}) {
     transcriptSha256:'f'.repeat(64),offset:0,nextOffset:1,segments:[{start:0,end:1,text:'原对白'}]};
    reads++;waiting=true;return {ok:true,action:'selectionPrepared',selection:structuredClone(context),humanSource:structuredClone(humanSource)};
   }
-  if(plan){plans++;assert.equal(plan.attemptId,context.attemptId);return {schema_version:'baishang-video-settings-render.v1',task_id:context.task.taskId,session_id:SESSION,
+  if(plan){const snapshot=mod.settings.currentTaskSettings();assert.ok(snapshot,'original generation render must retain its Host task scope');
+   assert.equal(snapshot.task.sessionId,context.task.sessionId);assert.equal(mod.settings.taskSettingsAccessor().task().taskId,context.task.taskId);
+   assert.equal(snapshot.task.taskId,null,'pre-generation snapshot remains frozen');
+   plans++;assert.equal(plan.attemptId,context.attemptId);return {schema_version:'baishang-video-settings-render.v1',task_id:context.task.taskId,session_id:SESSION,
    work_id:'work-gen',operation_id:context.operationId,version:2,output_root:'/out/work-gen',artifacts:[{kind:'video',role:'final',path:'v2.mp4'},{kind:'publish-manifest',path:'v2-manifest.json'}],checks:[]};}
   reads++;waiting=true;return {ok:true,action:'selectionPrepared',selection:structuredClone(context)};
  }});
@@ -2346,6 +2463,294 @@ test('later human resumes the original generation card claim and pages its selec
  assert.equal(current.data.postprocess.operationId,original.data.postprocess.operationId+'-recovery-1');
  const page=await f.h.call('produce_video',{selectionPage:{operationId:f.context().operationId,offset:1}});assert.equal(page.action,'selectionPrepared',JSON.stringify(page));
  assert.equal(f.h.hostCalls('video_settings_render').length,renders);assert.equal(f.w.prepares,1);assert.equal(f.w.executed,1);
+ f.h.human('继续原视频尚未完成的字幕封面');
+ const continued=await f.h.call('seedance_generate',{mode:'postprocess',jobId:original.data.durableJobId});
+ assert.equal(continued.action,'selectionPrepared',JSON.stringify(continued));
+ const continuedPage=await f.h.call('produce_video',{selectionPage:{operationId:f.context().operationId,offset:1}});
+ assert.equal(continuedPage.action,'selectionPrepared',JSON.stringify(continuedPage));
+ const resumed=Object.values(f.h.readRecord().pipelines).find(p=>p.id===original.id);
+ assert.equal(resumed.data.humanSource,human);assert.notEqual(resumed.data.postprocess.humanSource,current.data.postprocess.humanSource);
+ assert.equal(f.h.hostCalls('video_settings_render').length,renders);assert.equal(f.w.prepares,1);assert.equal(f.w.executed,1);
  f.h.human('另一个新任务');const rejected=await f.h.call('produce_video',{selectionPage:{operationId:f.context().operationId,offset:1}});
  assert.equal(rejected.error?.code,'PIPELINE_SOURCE_MISMATCH',JSON.stringify(rejected));assert.equal(f.w.executed,1);
+});
+
+test('B88 delivered generation retry has a short backoff and retains both failures with one original submit',async t=>{
+ let failedAt,retriedAt;
+ const f=recoveringPostprocessHost(t,{alwaysFail:true,afterFailure(){failedAt=performance.now();},onRetry(){retriedAt=performance.now();}});
+ const result=await f.run(),p=Object.values(f.h.readRecord().pipelines).find(p=>p.kind==='seedance');
+ assert.ok(retriedAt-failedAt>=150,'short backoff before the single retry');
+ assert.equal(f.retries(),1);assert.equal(f.w.prepares,1);assert.equal(f.w.executed,1);
+ assert.deepEqual(p.data.postprocess.failures.map(x=>x.code),['RENDER_TIMEOUT','RENDER_TIMEOUT']);
+ assert.equal(result.postprocess.attempt,2);assert.equal(result.postprocess.canRetry,false);
+ assert.equal(p.data.durableJobId,'job-1');assert.equal(p.data.taskId,'generation-1');
+ assert.doesNotMatch(result.message,/UNKNOWN|RENDER_TIMEOUT|POSTPROCESS_RETRY_EXHAUSTED/);
+});
+test('B88 retry rechecks the original source task work and version after backoff',async t=>{
+ for(const field of ['source','task','workId','sourceVersion'])await t.test(field,async t=>{
+  const f=recoveringPostprocessHost(t),base=f.h.services.get('videoSettingsBindings');let reads=0;
+  f.h.services.set('videoSettingsBindings',{...base,async prepareGenerationPostprocess(...args){
+   const plan=await base.prepareGenerationPostprocess(...args);
+   if(++reads===2){if(field==='source')plan.request.source.sha256='f'.repeat(64);else if(field==='task')plan.request.task.taskId='changed';else if(field==='workId')plan.workId='changed';else plan.sourceVersion++;}
+   return plan;
+  }});
+  const result=await f.run();assert.equal(result.postprocess?.error?.code,'POSTPROCESS_SOURCE_CHANGED');
+  assert.equal(f.retries(),0);assert.equal(f.w.prepares,1);assert.equal(f.w.executed,1);
+ });
+});
+test('B88 cancellation owner change and new human during backoff never dispatch a retry',async t=>{
+ for(const mode of ['cancel','owner','human'])await t.test(mode,async t=>{
+  const controller=new AbortController();
+  const f=recoveringPostprocessHost(t,{signal:controller.signal,afterFailure({w,h}){setTimeout(()=>{
+   if(mode==='cancel')controller.abort({kind:'user'});else if(mode==='owner')w.memberChanged=true;else h.human('开始另一个剪辑任务');
+  },0);}});
+  const result=await f.run();assert.notEqual(result.postprocess?.state,'POSTPROCESSED');
+  assert.equal(f.retries(),0);assert.equal(f.w.prepares,1);assert.equal(f.w.executed,1);
+ });
+});
+test('B88 actual Host generation completion after eleven minutes continues original postprocessing',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:Date.now()});
+ const f=recoveringPostprocessHost(t);
+ mod.index.apply(f.h.ctx,{userData:f.h.userData,workspace:'/ws',writeFile:async()=>{},readFile:()=> '{}',telemetry:{enabled:false}});
+ const pre=f.w.handlers['tools/pre-execute'].at(-1),work=f.w.handlers['tools/execute'].at(-1),post=f.w.handlers['tools/post-execute'].at(-1);
+ const execute=f.h.ctx.tools.execute;
+ f.h.ctx.tools.execute=async input=>{
+  const admission=await pre(input,async()=>({kind:'allow'}));assert.equal(admission.kind,'allow',JSON.stringify(admission));
+  return work(input,async()=>{
+   const result=await execute(input);
+   if(input.name==='ark_generation_complete')t.mock.timers.tick(660000);
+   await post(input,result,async()=>({kind:'accept'}));return result;
+  });
+ };
+ const result=await f.run();
+ assert.equal(result.postprocess?.state,'POSTPROCESSED',JSON.stringify(result));
+ assert.equal(f.w.prepares,1);assert.equal(f.w.executed,1);assert.equal(f.retries(),1);
+});
+
+async function queuedGenerationHost(t) {
+ t.mock.timers.enable({apis:['Date'],now:Date.now()});
+ const f=recoveringPostprocessHost(t),original=f.h.ctx.tools.execute;
+ let phase='QUEUED',revision=1,lastInput;
+ f.h.ctx.tools.execute=async input=>{
+  lastInput=input;const result=await original(input);
+  if(['ark_generation_execute','ark_generation_complete'].includes(input.name)){
+   const value={schema_version:'ark-durable-generation-receipt.v1',workId:'work-gen',version:'V1',task_id:'generation-1',job_path:'ark/job.json',
+    schemaVersion:1,durableJobId:'job-1',revision:revision++,phase,code:null,updatedAt:new Date().toISOString(),elapsedMs:0,
+    queuePosition:null,taskIdKnown:true,canCancel:phase!=='DELIVERED',providerOutcome:phase==='DELIVERED'?'SUCCEEDED':'UNKNOWN',providerBill:'UNKNOWN',memberCharge:'UNKNOWN',
+    ...(phase==='DELIVERED'?{video:{path:'/ws/ark/out/source.mp4'},qc:{duration_seconds:15}}:{})};
+   return {value,content:[{type:'text',text:JSON.stringify(value)}]};
+  }
+  return result;
+ };
+ mod.index.apply(f.h.ctx,{userData:f.h.userData,workspace:'/ws',writeFile:async()=>{},readFile:()=> '{}',telemetry:{enabled:false}});
+ const pre=f.w.handlers['tools/pre-execute'].at(-1),work=f.w.handlers['tools/execute'].at(-1),post=f.w.handlers['tools/post-execute'].at(-1),execute=f.h.ctx.tools.execute;
+ f.h.ctx.tools.execute=async input=>{
+  const admission=await pre(input,async()=>({kind:'allow'}));
+  if(admission.kind!=='allow')throw Object.assign(new Error(admission.reason),{code:admission.info.code});
+  return work(input,async()=>{const result=await execute(input);await post(input,result,async()=>({kind:'accept'}));return result;});
+ };
+ const call=f.h.call;
+ f.h.call=async(name,args,options)=>{
+  const value=await call(name,args,options);
+  if(lastInput)await post({...lastInput,name,arguments:args,parent:undefined},{value,content:[{type:'text',text:JSON.stringify(value)}]},async()=>({kind:'accept'}));
+  return value;
+ };
+ return {...f,setPhase(value){phase=value;}};
+}
+test('B88 actual Host phase progress can collect the same queued generation after twelve minutes',async t=>{
+ const f=await queuedGenerationHost(t);let result=await f.run();
+ for(const phase of ['GENERATING','DOWNLOADING','QC','DELIVERED']){
+  f.setPhase(phase);
+  t.mock.timers.tick(180000);
+  result=await f.h.call('seedance_generate',{jobPath:'ark/job.json'});
+  assert.notEqual(result.error?.code,'ORIGINAL_QUERY_WINDOW_EXHAUSTED',JSON.stringify(result));
+ }
+ assert.equal(result.postprocess?.state,'POSTPROCESSED',JSON.stringify(result));
+ assert.equal(f.w.prepares,1);assert.equal(f.w.executed,1);assert.equal(f.retries(),1);
+});
+
+test('B88 actual Host same-phase polling stops at ten idle minutes with no resubmit or postprocess',async t=>{
+ const f=await queuedGenerationHost(t);await f.run();
+ for(let i=0;i<3;i++){t.mock.timers.tick(180000);const r=await f.h.call('seedance_generate',{jobPath:'ark/job.json'});assert.notEqual(r.error?.code,'TASK_NO_PROGRESS');}
+ t.mock.timers.tick(60000);
+ const result=await f.h.call('seedance_generate',{jobPath:'ark/job.json'});
+ assert.equal(result.error?.code,'TASK_NO_PROGRESS',JSON.stringify(result));
+ assert.equal(f.w.prepares,1);assert.equal(f.w.executed,1);assert.equal(f.retries(),0);
+ assert.equal(f.h.hostCalls('video_settings_render').length,0);
+});
+
+test('B88 new human during original recovery read stops before retry and late retry result is not adopted',async t=>{
+ for(const boundary of ['readPreparation','retryPreparation'])await t.test(boundary,async t=>{
+  const f=recoveringPostprocessHost(t),execute=f.h.ctx.tools.execute;
+  f.h.ctx.tools.execute=async input=>{const result=await execute(input);
+   if(input.name==='video_settings'&&input.arguments?.request?.action===boundary)f.h.human('另一个新任务');
+   return result;
+  };
+  const result=await f.run();assert.notEqual(result.postprocess?.state,'POSTPROCESSED',JSON.stringify(result));
+  assert.equal(f.retries(),boundary==='readPreparation'?0:1);assert.equal(f.w.prepares,1);assert.equal(f.w.executed,1);
+ });
+});
+
+test('explicit original clipping continuation validates the preparation before binding a later human',async t=>{
+ const f=await sharedFrameHost(t);const context=f.context(),before=f.h.readRecord(),p=Object.values(before.pipelines).find(p=>p.kind==='produce');
+ const execute=f.h.ctx.tools.execute;
+ f.h.ctx.tools.execute=async input=>{
+  if(input.name==='video_settings'&&input.arguments.request.action==='readPreparation'){
+   const value={ok:true,selection:structuredClone(context)};return {value,content:[{type:'text',text:JSON.stringify(value)}]};
+  }
+  return execute(input);
+ };
+ f.h.human(`继续原剪辑任务。保持 operationId ${context.operationId}、attemptId ${context.attemptId}，复用原帧，不新建任务或发布。`);
+ const result=await f.run('later-bound-frames');
+ assert.equal(result.value.action,'selectionFrames',JSON.stringify(result.value));
+ const after=f.h.readRecord(),current=after.pipelines[p.id];
+ assert.equal(current.data.humanSource,p.data.humanSource);assert.equal(Object.keys(after.pipelines).length,Object.keys(before.pipelines).length);
+ assert.notEqual(current.data.selectionContinuation.humanSource,p.data.humanSource);
+ assert.equal(f.children.length,1);assert.equal(f.w.published??0,0);
+ f.h.human('另一个新任务');
+ assert.equal((await f.run('unrelated')).value.error?.code,'PIPELINE_SOURCE_MISMATCH');
+});
+test('explicit clipping continuation retains attempt source and stop rejection',async t=>{
+ for(const change of ['attempt','source','stop','id-prefix'])await t.test(change,async t=>{
+  const f=await sharedFrameHost(t),context=f.context(),execute=f.h.ctx.tools.execute;
+  if(change==='stop'){const r=f.h.records.get(SID);Object.values(r.pipelines).find(p=>p.kind==='produce').data.stop={requestedAt:new Date().toISOString()};f.h.records.save(SID,r);}
+  f.h.ctx.tools.execute=async input=>{
+   if(input.name==='video_settings'&&input.arguments.request.action==='readPreparation'){
+    const selection=structuredClone(context);if(change==='source')selection.sourceSha256='b'.repeat(64);
+    const value={ok:true,selection};return {value,content:[{type:'text',text:JSON.stringify(value)}]};
+   }return execute(input);
+  };
+  const attempt=change==='attempt'?'different-attempt':context.attemptId+(change==='id-prefix'?'-other':'');
+  f.h.human(`继续原剪辑任务。operationId ${context.operationId} attemptId ${attempt}`);
+  const result=await f.run('rejected-'+change);
+  assert.equal(result.value.error?.code,'PIPELINE_SOURCE_MISMATCH',JSON.stringify(result.value));assert.equal(f.children.length,0);
+ });
+});
+test('explicit clipping continuation recovers a settled frame disk check failure without repeating render',async t=>{
+ for(const claim of [false,true])await t.test(String(claim),async t=>{
+ const f=await sharedFrameHost(t),context=f.context(),rec=f.h.records.get(SID),p=Object.values(rec.pipelines).find(p=>p.kind==='produce');
+ p.status='NEEDS_ATTENTION';p.stage='selection-frames';
+ p.data.lastError={code:'EDIT_DISK_SPACE_CHECK_FAILED',retryable:false,execution:{state:'UNKNOWN'}};
+ p.steps.push({stage:'selection-frames',name:'video_settings',operationId:context.operationId,state:'FAILED',code:'EDIT_DISK_SPACE_CHECK_FAILED',toolOutcome:'RETURNED',at:new Date().toISOString(),end:new Date().toISOString()});
+ if(claim){p.data.lastError={code:'SELECTION_FRAME_OUTCOME_UNKNOWN',retryable:false,execution:{state:'UNKNOWN'}};p.steps.push({stage:'selection-frames',operationId:context.operationId,state:'FAILED',code:'SELECTION_FRAME_OUTCOME_UNKNOWN',toolOutcome:'RETURNED',end:new Date().toISOString()});}
+ f.h.records.save(SID,rec);const renderCount=f.h.hostCalls('video_settings_render').length;
+ const execute=f.h.ctx.tools.execute;
+ f.h.ctx.tools.execute=async input=>{
+  if(input.name==='video_settings'&&input.arguments.request.action==='readPreparation'){
+   const value={ok:true,selection:structuredClone(context)};return {value,content:[{type:'text',text:JSON.stringify(value)}]};
+  }return execute(input);
+ };
+ f.h.human(`继续原剪辑任务。operationId ${context.operationId} attemptId ${context.attemptId}`);
+ const result=await f.run('settled-frame-recovery');
+ assert.equal(result.value.action,'selectionFrames',JSON.stringify(result.value));
+ assert.equal(f.h.hostCalls('video_settings_render').length,renderCount);assert.equal(f.children.length,1);
+ assert(p.steps.some(s=>s.code==='EDIT_DISK_SPACE_CHECK_FAILED'&&s.state==='FAILED'));
+ });
+});
+test('explicit clipping continuation does not reopen unresolved or other frame failures',async t=>{
+ for(const [code,outcome] of [['EDIT_DISK_SPACE_CHECK_FAILED','REJECTED'],['SELECTION_FRAME_COMMIT_UNKNOWN','RETURNED'],['SELECTION_FRAME_OUTCOME_UNKNOWN','RETURNED']])await t.test(code+outcome,async t=>{
+  const f=await sharedFrameHost(t),context=f.context(),rec=f.h.records.get(SID),p=Object.values(rec.pipelines).find(p=>p.kind==='produce');
+  p.status='NEEDS_ATTENTION';p.data.lastError={code,retryable:false,execution:{state:'UNKNOWN'}};
+  p.steps.push({stage:'selection-frames',operationId:context.operationId,state:'FAILED',code,toolOutcome:outcome,end:new Date().toISOString()});
+  const execute=f.h.ctx.tools.execute;f.h.ctx.tools.execute=async input=>{
+   if(input.name==='video_settings'&&input.arguments.request.action==='readPreparation'){
+    const value={ok:true,selection:structuredClone(context)};return {value,content:[{type:'text',text:JSON.stringify(value)}]};
+   }return execute(input);
+  };
+  f.h.human(`继续原剪辑任务。operationId ${context.operationId} attemptId ${context.attemptId}`);
+  const result=await f.run('unresolved-frame-recovery');assert.equal(result.value.error?.code,code);assert.equal(f.children.length,0);
+ });
+});
+
+
+async function migratedSelectionHost(t,change) {
+ const f=await sharedFrameHost(t),context=f.context(),rec=f.h.records.get(SID),p=Object.values(rec.pipelines).find(p=>p.kind==='produce');
+ p.status='NEEDS_ATTENTION';p.data.lastError={code:'INVALID_REQUEST',retryable:false,execution:{state:'UNKNOWN'}};
+ p.steps.push({stage:'render',operationId:context.operationId,state:'STARTED',code:'INVALID_REQUEST',toolOutcome:'RETURNED',end:new Date().toISOString()});
+ if(change==='stop')p.data.stop={requestedAt:new Date().toISOString()};
+ f.h.records.save(SID,rec);
+ const selection={...structuredClone(context),operationId:'asr-migrate-test',attemptId:'migrated-attempt',transcriptSha256:'c'.repeat(64),wavSha256:'d'.repeat(64),
+  speechEvidence:'TRANSCRIBED',nextOffset:433,words:[]};delete selection.basis;delete selection.clockId;
+ selection.request={...selection.request,operationId:selection.operationId,asrLanguage:selection.request.asrLanguage??'auto'};
+ const preparation={requestedOperationId:context.operationId,operationId:selection.operationId,task:context.task,attemptId:selection.attemptId,
+  status:'TRANSCRIBED_NOT_QC',processSettled:true,cancelled:false,hostAdopted:false,render:null};
+ const binding=f.h.services.get('videoSettingsBindings');
+ const migratedRecord={operationId:selection.operationId,currentAttemptId:selection.attemptId,task:context.task,cancelled:false,render:null,
+  migrationFrom:{operationId:context.operationId,attemptId:context.attemptId},selection:{request:selection.request,selected:{ingest:{clock:{id:context.clockId}}}}};
+ if(change==='clock')migratedRecord.selection.selected.ingest.clock.id='other';
+ if(change==='migration-parent')migratedRecord.migrationFrom.attemptId='other';
+ f.h.services.set('videoSettingsBindings',{...binding,async asrPreparation(){
+  if(change==='service')f.h.services.set('videoSettingsBindings',binding);
+  return structuredClone(migratedRecord);
+ }});
+ if(change==='source')selection.sourceSha256='e'.repeat(64);
+ if(change==='request')selection.request.content={title:'other'};
+ if(change==='attempt')preparation.attemptId='other';
+ if(change==='link')preparation.requestedOperationId='other';
+ if(change==='cancel')preparation.cancelled=true;
+ if(change==='rendered')preparation.render={workId:'other',version:1};
+ if(change==='unsettled')preparation.processSettled=false;
+ if(change==='other-failure')p.data.lastError.code='RENDER_COMMIT_UNKNOWN';
+ const execute=f.h.ctx.tools.execute;
+ f.h.ctx.tools.execute=async input=>{
+  if(input.name==='video_settings'&&input.arguments.request.action==='readPreparation'){
+   if(change==='owner')f.w.memberChanged=true;
+   const value={action:'readPreparation',preparation,selection:structuredClone(selection)};
+   return {value,content:[{type:'text',text:JSON.stringify(value)}]};
+  }return execute(input);
+ };
+ f.h.human(change==='human'?'另一个任务':`继续原剪辑任务。operationId ${context.operationId} attemptId ${context.attemptId}`);
+ return {...f,p,context,selection,renderCount:f.h.hostCalls('video_settings_render').length};
+}
+test('explicit original selection page adopts a verified completed ASR migration without a new render',async t=>{
+ const f=await migratedSelectionHost(t),before=f.h.readRecord();
+ const result=await f.h.call('produce_video',{selectionPage:{operationId:f.context.operationId,attemptId:f.context.attemptId,offset:0}});
+ assert.equal(result.action,'selectionPrepared',JSON.stringify(result));assert.equal(result.selection.operationId,f.selection.operationId);
+ const after=f.h.readRecord(),p=after.pipelines[f.p.id];assert.equal(p.status,'RUNNING');assert.equal(p.data.selectionContext.attemptId,f.selection.attemptId);
+ assert.equal(p.data.humanSource,f.p.data.humanSource);assert.equal(p.data.selectionContinuation.previousFailure.code,'INVALID_REQUEST');
+ assert.deepEqual(Object.keys(after.pipelines),Object.keys(before.pipelines));assert.equal(f.h.hostCalls('video_settings_render').length,f.renderCount);
+ assert(p.steps.some(s=>s.code==='INVALID_REQUEST'));assert.equal(f.children.length,0);
+ const page=await f.h.call('produce_video',{selectionPage:{operationId:f.selection.operationId,offset:433}});
+ assert.equal(page.action,'selectionPrepared');assert.equal(f.h.hostCalls('video_settings_render').length,f.renderCount);
+});
+test('original adopted selection resumes a pre-reservation input rejection only after an absent execution lookup',async t=>{
+ const {createHash}=await import('node:crypto'),hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
+ for(const change of ['valid','absent','visible','reserved','plan','task','rendered','other-error','input-drift','owner-change','service-change'])await t.test(change,async t=>{
+  const f=await migratedSelectionHost(t);
+  await f.h.call('produce_video',{selectionPage:{operationId:f.context.operationId,attemptId:f.context.attemptId,offset:0}});
+  const p=f.h.records.get(SID).pipelines[f.p.id],task=p.data.task,plan={attemptId:f.selection.attemptId,transcriptSha256:f.selection.transcriptSha256,ranges:[{startSeconds:0,endSeconds:1}],reason:'same plan'};
+  const request={...f.selection.request,ownerEpoch:'epoch-1',selectionPlan:plan};
+  p.status='NEEDS_ATTENTION';p.data.lastError={code:change==='other-error'?'OUTCOME_UNKNOWN':change==='visible'?'VISIBLE_TEXT_MEANING_UNVERIFIED':'TASK_EXECUTION_UNTRUSTED',retryable:false};
+  const owner=f.h.services.get('videoSettingsBindings').captureGenerationOwner();
+  p.steps.push({stage:'render',operationId:f.selection.operationId,state:'STARTED',code:p.data.lastError.code,toolOutcome:'RETURNED',end:new Date().toISOString(),
+   renderInput:{request,requestSha256:hash(request),argsSha256:hash(p.data.args),humanSource:p.data.humanSource,ownerKey:hash(owner.accountOwner),settingsSha256:p.data.settingsSnapshot.sha256}});
+  const record={operationId:f.selection.operationId,currentAttemptId:f.selection.attemptId,task,cancelled:false,render:change==='rendered'?{}:null,
+   selectionPlan:change==='plan'?{...plan,reason:'changed'}:plan,attempts:[{attemptId:f.selection.attemptId,hostAdopted:true}]};
+  if(change==='task')record.task={...task,taskId:'other'};
+  const bindings=f.h.services.get('videoSettingsBindings');let lookups=0;
+  f.h.services.set('videoSettingsBindings',{...bindings,asrPreparation:async()=>structuredClone(record),lookupExecution:async()=>{
+   lookups++;if(change==='input-drift')p.data.args.selectionGoal='changed';if(change==='owner-change')f.w.memberChanged=true;
+   if(change==='service-change')f.h.services.set('videoSettingsBindings',bindings);
+   return change==='reserved'?{}:change==='absent'?undefined:null;
+  }});
+  const execute=f.h.ctx.tools.execute;f.h.ctx.tools.execute=async input=>{
+   if(input.name==='video_settings'&&input.arguments.request.action==='readPreparation'){
+    const value={action:'readPreparation',preparation:{operationId:f.selection.operationId,task,attemptId:f.selection.attemptId,status:'TRANSCRIBED_NOT_QC',
+     processSettled:true,cancelled:false,hostAdopted:true,render:null,attempts:[{attemptId:f.selection.attemptId}]},selection:structuredClone(f.selection)};
+    return {value,content:[{type:'text',text:JSON.stringify(value)}]};
+   }return execute(input);
+  };
+  let result;try{result=await f.h.call('produce_video',{selectionPage:{operationId:f.selection.operationId,offset:0}});}catch(error){result={error};}
+  assert.equal(result.action==='selectionPrepared',['valid','absent','visible'].includes(change),JSON.stringify(result));
+  assert.equal(f.h.hostCalls('video_settings_render').length,f.renderCount);if(['valid','absent','visible'].includes(change))assert.equal(lookups,1);
+ });
+});
+test('migrated original selection refuses unproven identity source outcome and cancellation',async t=>{
+ for(const change of ['source','request','attempt','link','cancel','rendered','unsettled','stop','human','owner','other-failure','clock','migration-parent','service'])await t.test(change,async t=>{
+  const f=await migratedSelectionHost(t,change);
+  const result=await f.h.call('produce_video',{selectionPage:{operationId:f.context.operationId,attemptId:f.context.attemptId,offset:0}});
+  assert.notEqual(result.action,'selectionPrepared',JSON.stringify(result));
+  assert.equal(f.h.readRecord().pipelines[f.p.id].data.selectionContext.operationId,f.context.operationId);
+  assert.equal(f.h.hostCalls('video_settings_render').length,f.renderCount);assert.equal(f.children.length,0);
+ });
 });

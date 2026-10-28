@@ -16,7 +16,7 @@ interface NativeMembershipModule {
     host: Duplex
     nativeInput: Readable
     nativeOutput: Writable
-    onUnavailable(): void
+    onUnavailable(details?: string): void
   }): { close(): void }
 }
 
@@ -372,7 +372,7 @@ export class DesktopHostProcess {
         host: channel,
         nativeInput: native.stdout,
         nativeOutput: native.stdin,
-        onUnavailable: () => { this.membershipUnavailable() },
+        onUnavailable: (details?: string) => { this.membershipUnavailable(details) },
       })
     }
   }
@@ -546,10 +546,35 @@ export class DesktopHostProcess {
     }
   }
 
-  private membershipUnavailable(): void {
-    // Never include frames, helper output, or credentials in a crash report.
+  private membershipUnavailable(details?: string): void {
+    // Never include frames, helper output, or credentials in a crash report. The relay's details name only the loss
+    // reason, the unfinished stage, the operation class and monotonic timings; anything else is dropped here.
     if (this.stopping) return
-    this.fail(new Error('desktop membership: secure storage channel was lost'))
+    const validDetails = (): boolean => {
+      if (typeof details !== 'string' || details.length > 400) return false
+      const entries = details.split(' ').map(token => token.split('='))
+      if (entries.some(pair => pair.length !== 2)) return false
+      const fields = new Map(entries.map(([key, value]) => [key, value]))
+      if (fields.size !== entries.length) return false
+      const reason = fields.get('reason') ?? '', stage = fields.get('stage') ?? ''
+      if (!['protocol', 'host', 'native-input', 'native-output', 'protocol-host', 'protocol-native', 'deadline'].includes(reason)
+        || !['idle', 'request-write', 'native-reply', 'host-write', 'settle'].includes(stage)) return false
+      const keys = ['reason', 'stage', 'completed', 'sinceLastMs']
+      if (stage !== 'idle') {
+        keys.push('op', 'id', 'elapsedMs', 'requestWrittenMs', 'nativeReplyMs', 'queued')
+        if (!['read', 'cas', 'credential'].includes(fields.get('op') ?? '') || !['0', '1'].includes(fields.get('queued') ?? '')) return false
+      }
+      if (reason === 'deadline') { if (stage === 'idle') return false; keys.push('timerLagMs') }
+      if (fields.size !== keys.length || keys.some(key => !fields.has(key))) return false
+      for (const key of keys.filter(key => !['reason', 'stage', 'op', 'queued'].includes(key))) {
+        const value = fields.get(key)!
+        if (value === '-' && ['sinceLastMs', 'requestWrittenMs', 'nativeReplyMs'].includes(key)) continue
+        if (!/^(0|[1-9][0-9]{0,15})$/.test(value) || !Number.isSafeInteger(Number(value)) || key === 'id' && Number(value) === 0) return false
+      }
+      return true
+    }
+    const safe = validDetails() ? ` (${details})` : ''
+    this.fail(new Error(`desktop membership: secure storage channel was lost${safe}`))
     this.child?.kill('SIGTERM')
     this.membershipRelay?.close()
     this.native?.stdin?.end()

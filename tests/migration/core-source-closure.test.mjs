@@ -502,10 +502,32 @@ test('R68 committed continuation sources retain independent reviewed pins and co
     assert.deepEqual(historicalEvidence, { ...evidence, blob });
     assert.equal(sha256(JSON.stringify(previous)), expected.previousRevisionJsonSha256);
     historicalRevision(current,finalSources[expected.path],expected.path);
-    assert.equal(current.evidence.request,'R68-T5-REMOVE-ONCE-SETTINGS-READINESS-20261027-R1');
-    const selected = ownerRemovalSources[expected.path], actual = fs.readFileSync(path.join(root, expected.path));
-    assert.equal(actual.length, selected.bytes); assert.equal(sha256(actual), selected.sha256);
-    assert.equal(current.bytes, selected.bytes); assert.equal(current.sha256, selected.sha256);
+    const ownerRemoval=historicalRevision(current,ownerRemovalSources[expected.path],expected.path);
+    assert.equal(ownerRemoval.evidence.request,'R68-T5-REMOVE-ONCE-SETTINGS-READINESS-20261027-R1');
+    const selected = {
+      'core/packages/settings/video-settings/src/engine.ts': {bytes:324576,sha256:'241b6c7b20b4e42fee260baa04f0275b198bb7cc0111c0b601d88bdf71512614'},
+      'core/packages/settings/video-settings/src/tool-schema.js': {bytes:41145,sha256:'9af9312b540169f26780c28f340363f99f25a44ec91efba7f71f9425a9baf646'},
+      'core/packages/settings/video-settings/src/types.ts': {bytes:67579,sha256:'98562b2e087dc29c337cfbda3371e8e95c1027af1ab452125411260b6afc45f6'},
+    }[expected.path], actual = fs.readFileSync(path.join(root, expected.path));
+    const integrated=historicalRevision(current,selected,expected.path);
+    assert.equal(integrated.evidence.request,'BUILD88_FULL_REAL_ENTRY_INTEGRATION_20261028');
+    const latest=expected.path==='core/packages/settings/video-settings/src/engine.ts'
+      ? {bytes:324606,sha256:'758c7e1954442a5e01434c81bf8ccc0905926fbbe122052891b8ceb557e0a7af'} : selected;
+    assert.equal(current.evidence.request,expected.path==='core/packages/settings/video-settings/src/engine.ts'
+      ? 'BUILD88_STABILITY_SUPPLEMENT_20261028' : 'BUILD88_FULL_REAL_ENTRY_INTEGRATION_20261028');
+    assert.equal(actual.length, latest.bytes); assert.equal(sha256(actual), latest.sha256);
+    assert.equal(current.bytes, latest.bytes); assert.equal(current.sha256, latest.sha256);
     assert.equal(current.origin.kind, 't5-r68-source-integration');
   }
+});
+
+test('Build88 membership diagnostics retains the prior Host source revision and binds the normal current source',()=>{
+ const origins=JSON.parse(fs.readFileSync(path.join(root,'provenance/core-source-origins.json'),'utf8'));
+ const integration=JSON.parse(fs.readFileSync(path.join(root,'provenance/r68-source-integration.json'),'utf8'));
+ const source='core/apps/desktop/src/host-process.ts',current=origins.files.find(row=>row.path===source).migrationRevision;
+ assert.deepEqual(current,integration.files.find(row=>row.path===source).current);
+ assert.equal(current.evidence.request,'BUILD88_STABILITY_SUPPLEMENT_20261028');
+ assert.equal(current.previousRevision.bytes,28391);assert.equal(current.previousRevision.sha256,'a387db3c9efeba8208f16e0f26fc50bb5112260150758e780509f023e35b2f2b');
+ const bytes=fs.readFileSync(path.join(root,source));assert.equal(bytes.length,30304);assert.equal(sha256(bytes),'cbf77ec6454c6201d1efe653539c3c85be3356156b1e0486a731468b2ef3cd96');
+ assert.equal(current.bytes,bytes.length);assert.equal(current.sha256,sha256(bytes));
 });

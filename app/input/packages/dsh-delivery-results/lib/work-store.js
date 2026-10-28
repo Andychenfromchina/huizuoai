@@ -212,6 +212,15 @@ export function validateSelectionPlan(record,plan) {
       range.endSeconds>record.selection.selected.ingest.clock.durationSeconds+1e-8)fail('SELECTION_PLAN_INVALID');
     end=range.endSeconds;
   }
+  // Reject authored timing changes before the Host freezes the image choice
+  // or the generation service consumes its local render claim.
+  if(record.selection.selected.content?.subtitleCues?.length){
+    const clock=record.selection.selected.ingest.clock,clip=record.selection.request.clip;
+    if(visual||(record.selection.selected.editing?.speed??1)!==1||plan.dialogue||plan.ranges.length!==1||plan.ranges[0].startSeconds!==0
+      ||Math.abs(plan.ranges[0].endSeconds-clock.durationSeconds)>1e-8
+      ||clip&&(clip.startSeconds!==0||Math.abs(clip.endSeconds-clock.durationSeconds)>clock.frameRate.denominator/clock.frameRate.numerator))
+      fail('AUTHORED_SELECTION_MUST_PRESERVE_SOURCE');
+  }
   if(visual||plan.cover!==undefined){
     const evidence=attempt.frameEvidence;
     validateFrameEvidence(record,attempt,evidence);
@@ -374,7 +383,8 @@ function validate(value, ownerKey) {
       if(version.postprocessRecovery!==undefined) {
         const recovery=version.postprocessRecovery;
         if(!object(recovery)||Object.keys(recovery).sort().join(',')!==['attempt','code','resultVersion','sourcePin','startedAt','state',
-          ...(recovery.selection===undefined?[]:['selection']),...(recovery.humanSource===undefined?[]:['humanSource'])].sort().join(',')||
+          ...(recovery.selection===undefined?[]:['selection']),...(recovery.humanSource===undefined?[]:['humanSource']),
+          ...(recovery.rejectedSelection===undefined?[]:['rejectedSelection'])].sort().join(',')||
           recovery.attempt!==1||!['RUNNING','COMPLETED','FAILED','WAITING_SELECTION'].includes(recovery.state)||
           !HASH.test(recovery.sourcePin??'')||!Number.isFinite(Date.parse(recovery.startedAt))||
           !(recovery.code===null||/^[A-Z0-9_:-]{1,100}$/.test(recovery.code??''))||
@@ -382,6 +392,10 @@ function validate(value, ownerKey) {
             ?recovery.code===null&&Number.isSafeInteger(recovery.resultVersion)&&recovery.resultVersion>version.version
             :recovery.resultVersion===null&&(recovery.state==='FAILED'?typeof recovery.code==='string':recovery.code===null))||
           version.kind!=='generate'||version.status!=='COMPLETED'||!version.durableGeneration)fail('LEDGER_CORRUPT');
+        if(recovery.rejectedSelection!==undefined&&(!object(recovery.rejectedSelection)
+          ||Object.keys(recovery.rejectedSelection).sort().join(',')!=='code,planDigest'
+          ||recovery.rejectedSelection.code!=='AUTHORED_SELECTION_MUST_PRESERVE_SOURCE'
+          ||!HASH.test(recovery.rejectedSelection.planDigest??'')||!recovery.selection||recovery.state==='WAITING_SELECTION'))fail('LEDGER_CORRUPT');
         if(recovery.humanSource!==undefined){
           const human=recovery.humanSource;
           if(!object(human)||Object.keys(human).sort().join(',')!=='contentSha256,cwd,humanMessageId,sessionId'
@@ -648,58 +662,12 @@ export function subtitleDisplayProjection(request, semanticUnits, displayUnits) 
 }
 
 
-// Default display projection only. Callers must separately verify original
-// human exceptions and keep the source text, timing and protocol untouched.
+// Owner policy: only sentence-ending periods, commas and question marks are
+// removed. All internal notation, numbers, percentages and units stay verbatim.
+// Callers identify semantic sentence ends without changing raw words or timing.
 export function displayTextWithoutPunctuation(raw) {
-  const reject = () => { throw Object.assign(new Error('Visible text meaning is not verified'), {code:'VISIBLE_TEXT_MEANING_UNVERIFIED'}); };
   if (typeof raw !== 'string' || !raw.isWellFormed() || [...raw].length > 4096
-    || /[\u0000-\u0009\u000b-\u001f\u007f]/u.test(raw)) reject();
-  const digits = '零一二三四五六七八九';
-  const integer = value => {
-    if (!/^(?:0|[1-9]\d{0,3})$/u.test(value)) reject();
-    let result = '', zero = false;
-    for (let i = 0; i < value.length; i++) {
-      const digit = Number(value[i]), place = value.length - i - 1;
-      if (!digit) { if (result) zero = true; continue; }
-      if (zero) result += '零';
-      zero = false;
-      result += digits[digit] + ['', '十', '百', '千'][place];
-    }
-    return (result || '零').replace(/^一十/u, '十');
-  };
-  let text = raw.replace(/\bcan't\b/gu, 'cannot').replace(/\bwon't\b/gu, 'will not')
-    .replace(/\b(?:[A-Z]\.){2,}(?![A-Za-z])/gu, value => value.replaceAll('.', ''));
-  if (/\p{N}[,，]\p{N}|(?<!\d)\.\p{N}/u.test(text)) reject();
-  let numericProjection = false;
-  text = text.replace(/-?\d+(?:[./-]\d+)*/gu, (value, offset, source) => {
-    if (!/[./-]/u.test(value)) return value;
-    // Reject identifiers, chained operators and unresolved numeric punctuation.
-    if (/[A-Za-z0-9_.\/+-]/u.test(source[offset - 1] || '')
-      || /[A-Za-z0-9_.\/+-]/u.test(source[offset + value.length] || '')) reject();
-    numericProjection = true;
-    let match;
-    if ((match = /^(-?)(\d+)\.(\d+)$/u.exec(value))) {
-      if (match[3].length > 12) reject();
-      return (match[1] ? '负' : '') + integer(match[2]) + '点' + [...match[3]].map(d => digits[Number(d)]).join('');
-    }
-    if ((match = /^(\d+)\/(\d+)$/u.exec(value))) {
-      const numerator = integer(match[1]), denominator = integer(match[2]);
-      if (Number(match[2]) === 0) reject();
-      return denominator + '分之' + numerator;
-    }
-    if ((match = /^(\d+)-(\d+)$/u.exec(value))) {
-      integer(match[1]); integer(match[2]);
-      if (Number(match[1]) > Number(match[2])) reject();
-      return match[1] + '到' + match[2];
-    }
-    if ((match = /^-(\d+)$/u.exec(value))) return '负' + integer(match[1]);
-    reject();
-  });
-  if (/[\p{L}\p{N}]\.[\p{L}\p{N}]|[A-Za-z][，,!?;][A-Za-z]/u.test(text)) reject();
-  if (numericProjection) text = text.replaceAll('，', ' ');
-  // Only ordinary sentence delimiters are removable. All remaining notation
-  // needs an independently verified equivalent instead of silently losing it.
-  text = text.replace(/[，。！？、；,.!?;]/gu, '');
-  if (/[\p{P}\p{Sm}\p{Sc}]/u.test(text)) reject();
-  return text;
+    || /[\u0000-\u0009\u000b-\u001f\u007f]/u.test(raw))
+    throw Object.assign(new Error('Visible text meaning is not verified'), {code:'VISIBLE_TEXT_MEANING_UNVERIFIED'});
+  return raw.replace(/[.,?。，？]+(?=[\p{P}\p{S} ]*(?:\n|$))/gu, '');
 }

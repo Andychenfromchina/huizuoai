@@ -31,7 +31,7 @@ export function createLoopGuard({ limit = LOOP_LIMIT, budget = STEP_BUDGET, onSt
     const t = s.task;
     if (!t) return null;
     if (t.stopped) return { code: 'TASK_STOPPED', reason: '任务已停止，未执行后续步骤。已受理的远端请求仍按原编号核对；不代表撤回或退款。' };
-    if (t.exhausted || t.idleSteps > taskBudget || now() - t.lastProgressAt >= NO_PROGRESS_WINDOW_MS) {
+    if (t.exhausted || t.idleSteps > taskBudget || !t.running.size && now() - t.lastProgressAt >= NO_PROGRESS_WINDOW_MS) {
       t.exhausted = true;
       return { code: 'TASK_NO_PROGRESS', reason: '任务没有取得新的有效进展，已结束自动推进。保留已有结果、原请求和失败原因，汇总未完成项；不得更换参数或请求编号重试。' };
     }
@@ -52,7 +52,7 @@ export function createLoopGuard({ limit = LOOP_LIMIT, budget = STEP_BUDGET, onSt
       if (typeof key !== 'string' || !key || !Array.isArray(progress) || progress.some(x => typeof x !== 'string')) throw new TypeError('Invalid Host task observation');
       const s = state(sid);
       let t = s.tasks.get(key);
-      if (!t) { t = { key, seen: new Set(), idleSteps: 0, lastProgressAt: now(), stopped: false, fails: new Map(), relayed: new Set() }; s.tasks.set(key, t); }
+      if (!t) { t = { key, seen: new Set(), running: new Set(), idleSteps: 0, lastProgressAt: now(), stopped: false, fails: new Map(), relayed: new Set() }; s.tasks.set(key, t); }
       s.task = t;
       taskStop(s); // Expiry is terminal even if a late observation arrives first.
       let advanced = false;
@@ -61,6 +61,21 @@ export function createLoopGuard({ limit = LOOP_LIMIT, budget = STEP_BUDGET, onSt
       t.stopped ||= stopped;
     },
     clearTask(sid) { state(sid).task = null; },
+    // Only the actual Host execute hook owns this lifetime. A closure remains
+    // bound to the original task even if another human task starts meanwhile.
+    beginTool(sid, { resetIdle = true } = {}) {
+      const s = state(sid), t = s.task;
+      if (!t || taskStop(s)) return () => {};
+      if (!t.running.size) t.busyStartedAt = now();
+      const token = {}; t.running.add(token);
+      return () => {
+        if (!t.running.delete(token)) return;
+        if (resetIdle) t.lastProgressAt = now();
+        // A completion query may block on real work, but a repeated phase is
+        // not progress: pause its occupied time without erasing prior idle time.
+        else if (!t.running.size) t.lastProgressAt = Math.min(now(), t.lastProgressAt + now() - t.busyStartedAt);
+      };
+    },
     stop(sid) { const t = state(sid).task; if (t) t.stopped = true; },
     humanMessage(sid) { const s = state(sid); s.steps = 0; s.budgetRelayed = false; s.relayed.clear(); },
     step(sid) { const s = state(sid); s.steps++; if (s.task) s.task.idleSteps++; return s.task ? !taskStop(s) : s.steps <= budget; },

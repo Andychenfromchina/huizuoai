@@ -133,6 +133,8 @@ export declare class VideoSettingsStore {
     private locked;
     private commit;
     read(ownerKey: string, assertCurrent: AssertCurrent): Promise<VideoSettingsState>;
+    /** Read-only authority view; every call still validates and reads the complete physical document. */
+    readAuthority(ownerKey: string, assertCurrent: AssertCurrent): Promise<VideoSettingsState>;
     update<T>(ownerKey: string, assertCurrent: AssertCurrent, change: (state: VideoSettingsState) => T | Promise<T>): Promise<T>;
     /** Read an existing immutable member snapshot; missing evidence is never replaced with defaults. */
     readSnapshot(ownerKey: string, assertCurrent: AssertCurrent, entry: TaskVersion, task: TaskRef): Promise<RenderSnapshot | undefined>;

@@ -83,6 +83,38 @@ export function transformPublicMetadata(entry) {
     beforeBytes: before.length, afterBytes: after.length, replacements: 30 }];
 }
 
+/** Bind the ASR inventory to the exact reviewed public-output transformations. */
+export function rebindPublicAsrManifest(entry, exclusions, textChanges) {
+  const base = 'app/input/packages/dsh-asr-runtime-darwin-arm64';
+  const file = resourcePath(entry, `${base}/manifest.json`);
+  const before = readFileSync(file), manifest = JSON.parse(before);
+  const excluded = new Map(exclusions.map(row => [row.path, row]));
+  const changed = new Map(textChanges.map(row => [row.path, row]));
+  for (const [section, prefix] of [['python', manifest.python.prefix], ['vendor', manifest.vendor.path]]) {
+    manifest[section].files = manifest[section].files.flatMap(row => {
+      const name = `${base}/${prefix}/${row.path}`, target = resourcePath(entry, name);
+      const removal = excluded.get(name), change = changed.get(name);
+      if (removal) {
+        if (!['DIST_INFO_RECORD_LOCAL_HOME', 'EXACT_NON_RUNTIME_PUBLIC_DOCUMENTATION'].includes(removal.reason)
+          || removal.sha256 !== row.sha256 || removal.bytes !== row.bytes || existsSync(target))
+          throw new Error(`public ASR exclusion binding mismatch: ${name}`);
+        return [];
+      }
+      const body = readFileSync(target), expected = change
+        ? { bytes: change.afterBytes, sha256: change.afterSha256 } : row;
+      if (change && (change.beforeSha256 !== row.sha256 || change.beforeBytes !== row.bytes)
+        || body.length !== expected.bytes || sha(body) !== expected.sha256)
+        throw new Error(`public ASR retained input mismatch: ${name}`);
+      return [{ ...row, bytes: expected.bytes, sha256: expected.sha256 }];
+    });
+  }
+  manifest.provenance = { ...manifest.provenance, publicSourceManifestSha256: sha(before) };
+  const after = Buffer.from(JSON.stringify(manifest, null, 2) + '\n');
+  writeFileSync(file, after);
+  return { path: `${base}/manifest.json`, beforeSha256: sha(before), afterSha256: sha(after),
+    beforeBytes: before.length, afterBytes: after.length };
+}
+
 
 /** Strip debug-map symbols only on the exact freshly restored public Node, before signing. */
 export function preparePublicNode(resources) {
@@ -385,6 +417,7 @@ async function assemble({ output, cache, publicOutput = false, sourceFiles }) {
   for (const [source, target] of [['BaishangAI.png', 'icon.png'], ['BaishangAI.icns', 'icon.icns']]) copyFile(join(desktop, 'resources', source), join(output, target));
   await prepareRuntimeManifests(join(entry, 'core'));
   const yaml = req('js-yaml');
+  if (publicOutput) publicTextChanges.push(rebindPublicAsrManifest(entry, publicExclusions, publicTextChanges));
   const profile = join(output, 'profile-templates/profile-cordis.patch.yml');
   writeFileSync(profile, yaml.dump(refreshProfileDigests(yaml.load(readFileSync(profile, 'utf8')), output), { noRefs: true, lineWidth: -1 }));
   const sourceRevision = `sha256:${(await treeSha256(entry)).sha256}`;

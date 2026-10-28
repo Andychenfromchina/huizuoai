@@ -288,6 +288,13 @@ function dependencyProjections(state: VideoSettingsState): Map<string, string> {
 function physical(info: BigIntStats): string {
   return [info.dev, info.ino, info.mode, info.uid, info.nlink, info.size, info.mtimeNs, info.ctimeNs].join(':')
 }
+function immutable<T>(value: T): T {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    for (const child of Object.values(value)) immutable(child)
+    Object.freeze(value)
+  }
+  return value
+}
 
 /** One file per verified member; callers never supply a path or a credential. */
 export class VideoSettingsStore {
@@ -472,19 +479,20 @@ export class VideoSettingsStore {
       fail('STORAGE_INVALID', 'storage.read.io')
     } finally { await handle?.close().catch(() => {}) }
   }
-  private async load(path: string): Promise<VideoSettingsState> {
+  private async load(path: string, borrow = false): Promise<VideoSettingsState> {
     let started=performance.now()
     const bytes = await this.readBytes(path)
     recordPerformance('settings.read',performance.now()-started);recordPerformance('settings.bytes',0,bytes?.length??0)
-    if (bytes === undefined) { this.lastRead = undefined; return initialState() }
+    if (bytes === undefined) { this.lastRead = undefined; return borrow ? immutable(initialState()) : initialState() }
     try {
       // Reuse one private parse only after a fresh complete physical read; never reuse authorization.
       if (this.lastRead?.path !== path || !bytes.equals(this.lastRead.bytes)) {
         started=performance.now();const parsed=JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
         recordPerformance('settings.parse',performance.now()-started);started=performance.now()
-        const state = validateState(parsed);recordPerformance('settings.validate',performance.now()-started)
+        const state = immutable(validateState(parsed));recordPerformance('settings.validate',performance.now()-started)
         this.lastRead = { path, bytes: Buffer.from(bytes), state }
       }else recordPerformance('settings.cache-hit')
+      if (borrow) return this.lastRead.state
       started=performance.now();const copy=structuredClone(this.lastRead.state);recordPerformance('settings.clone',performance.now()-started);return copy
     }
     catch (error) { if (error instanceof VideoSettingsStoreError) throw error; fail('STORAGE_INVALID', 'storage.decode') }
@@ -534,6 +542,14 @@ export class VideoSettingsStore {
     assertCurrent()
     const member = await this.prepare(ownerKey, false)
     const state = await this.load(join(member, 'state.json'))
+    assertCurrent()
+    return state
+  }
+  /** Read-only authority view; every call still validates and reads the complete physical document. */
+  async readAuthority(ownerKey: string, assertCurrent: AssertCurrent): Promise<VideoSettingsState> {
+    assertCurrent()
+    const member = await this.prepare(ownerKey, false)
+    const state = await this.load(join(member, 'state.json'), true)
     assertCurrent()
     return state
   }

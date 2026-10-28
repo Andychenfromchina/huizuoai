@@ -194,7 +194,8 @@ export interface BoundSource {
     kind: 'image' | 'video' | 'audio';
     frameSeconds?: number;
 }
-/** Final visible text defaults to no punctuation unless the original human explicitly requests it.
+/** Final visible text removes only sentence-final Chinese/English periods, commas and question marks.
+ * Preserve internal punctuation, percentages, decimals, units and other symbols; original human exceptions remain scoped.
  * Derive equivalent text before the applicable request is frozen; preserve raw evidence, timing and layout.
  * Existing pinned inputs and frozen content are not rewritten. No model-provided policy flag is authority. */
 export interface Content {
@@ -912,6 +913,8 @@ export type VideoSettingsRequest = {
 } | {
     action: 'render';
     ownerEpoch: string;
+    /** Recover the existing operation only; a missing reservation must never allocate or render. */
+    recoveryOnly?: true;
     /** A stored pre-media rejection permits at most one explicitly bound successor. */
     continuation?: {
         expectedRevision: number;

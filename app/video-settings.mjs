@@ -34,6 +34,19 @@ import { createMediaIngest, isIngestInitialPreflightRejection } from './input/pa
 import { INPUT_OPTIONS, sourceIsHdr } from './input/packages/dsh-local-media-drawing/ingest-contract.mjs';
 import { estimateMediaImport, estimateIngestDisk, estimateMediaDisk, checkMediaDisk, recheckMediaDisk, estimateRenderBudget } from './input/packages/dsh-local-media-drawing/media-disk.mjs';
 
+// Peer operations may join after this operation's preflight. Keep our original
+// identities first, capture the current peers, then use the unchanged strict
+// disk checker for every path and the combined per-volume byte requirement.
+export function recheckActiveMediaDisk(plans, previous, check = () => {}, concurrentPlans = []) {
+  const identities = [...previous.identities];
+  for (const plan of concurrentPlans) for (const {path} of plan.destinations) {
+    check();
+    let info; try { info = lstatSync(path); } catch { fail('EDIT_DISK_SPACE_CHECK_FAILED'); }
+    check(); identities.push({path, device:String(info.dev), inode:String(info.ino)});
+  }
+  return recheckMediaDisk([...plans, ...concurrentPlans], {...previous, identities}, check);
+}
+
 export const name = 'baishang-video-settings-bindings';
 export const inject = ['sessions', 'agents', 'attachments', 'fileUploads', 'sessionProjections'];
 const binary = () => z.object({ path: z.string().required(), sha256: z.string().pattern(/^[a-f0-9]{64}$/).required() }).required();
@@ -252,6 +265,7 @@ export function apply(ctx, config) {
   const asrOperations = new Map(), renderBudgets = new Map(), sourceDimensions = new WeakMap();
   const mediaBudgets = new Map();
   const taskControls = new Set();
+  let controlRegistrations=0,controlRemovals=0;
   let taskControlEpoch = 0;
   let resumeFlight=null;
   const resumeJobs=new Map();
@@ -555,7 +569,7 @@ export function apply(ctx, config) {
       if (opened.ino !== before.ino || opened.dev !== before.dev || opened.size !== before.size) fail('ASR_ANALYSIS_SOURCE_CHANGED');
       const contentHash = createHash('sha256');
       // Stream checks stay live; persisted grants are revalidated before opening and after the complete hash.
-      for await (const chunk of handle.createReadStream({ autoClose: false })) { await (scope.checkRead ?? scope.check)(); contentHash.update(chunk); }
+      for await (const chunk of handle.createReadStream({ autoClose: false, highWaterMark: 1024 * 1024 })) { await (scope.checkRead ?? scope.check)(); contentHash.update(chunk); }
       const after = await scope.checked(lstat(ref.path));
       if (after.ino !== before.ino || after.dev !== before.dev || after.size !== before.size || after.mtimeMs !== before.mtimeMs) fail('ASR_ANALYSIS_SOURCE_CHANGED');
       const sha256 = contentHash.digest('hex');
@@ -857,7 +871,9 @@ export function apply(ctx, config) {
           };
           agentCheck();
           const controls=[...taskControls].filter(c=>c.accepts?.(agent,selected.name));
-          if(controls.length!==1||typeof controls[0].resume!=='function')fail('ORIGINAL_PRESET_UNAVAILABLE');
+          if(controls.length!==1||typeof controls[0].resume!=='function'){
+            results.push({sessionId:id,status:'PENDING',reason:'ORIGINAL_PRESET_UNAVAILABLE',registeredControls:taskControls.size,controlRegistrations,controlRemovals,visibleTool:!!agent.ctx?.tools?.get?.(selected.name,agent),presetService:!!ctx.get('agentPresets'),admission:[...taskControls].map(c=>c.diagnoseAdmission?.(agent,selected.name)??null)});continue;
+          }
           const control=controls[0],abort=new AbortController(),off=jobs.attachController('huizuo-original-run');
           const admitted=()=>{agentCheck();if(!taskControls.has(control)||!control.accepts(agent,selected.name))fail('TASK_CONTROL_SERVICE_CHANGED');};
           let done,jobSignal;
@@ -888,7 +904,17 @@ export function apply(ctx, config) {
       }
       return {status:'OBSERVED',results};
     };
-    resumeFlight=operation().finally(()=>{resumeFlight=null;});return resumeFlight;
+    // Keep bounded codes for native lifecycle recovery, which has no model turn
+    // or tool message when admission refuses a session. Never store request text.
+    const observed=async result=>{
+      if(config.userData)try{await writeFile(join(config.userData,'agent-host','original-run-observation.json'),
+        JSON.stringify({at:new Date().toISOString(),cause:options?.cause,...result}),{mode:0o600});}catch{}
+      return result;
+    };
+    resumeFlight=operation().then(observed,async failure=>{
+      await observed({status:'STOPPED',reason:/^[A-Z][A-Z0-9_]{2,80}$/.test(failure?.code??'')?failure.code:'ORIGINAL_RESUME_UNAVAILABLE'});
+      throw failure;
+    }).finally(()=>{resumeFlight=null;});return resumeFlight;
   }
 
   async function taskControlAccess(target, options, allowStored = false) {
@@ -948,8 +974,8 @@ export function apply(ctx, config) {
     resumeOriginalRuns,
     registerTaskControl(control) {
       if(closed||typeof control?.read!=='function'||typeof control?.stop!=='function')fail('TASK_CONTROL_UNAVAILABLE');
-      taskControls.add(control);taskControlEpoch++;
-      return ()=>{if(taskControls.delete(control))taskControlEpoch++;};
+      taskControls.add(control);taskControlEpoch++;controlRegistrations++;
+      return ()=>{if(taskControls.delete(control)){taskControlEpoch++;controlRemovals++;}};
     },
     async readTaskReport(target, options) {
       const access=await taskControlAccess(target,options,true);
@@ -1025,7 +1051,7 @@ export function apply(ctx, config) {
         let releaseBudget=true;
         try{
           const disk=await checkMediaDisk(allDiskPlans(),check);await check();
-          const recheck=()=>recheckMediaDisk(allDiskPlans(),disk,scope.checkRead);
+          const recheck=()=>recheckActiveMediaDisk([plan],disk,scope.checkRead,allDiskPlans().filter(other=>other!==plan));
           recheck();
           await checked(hostRuns(selection.cwd,undefined,scope.checkRead));
           const root=join(selection.cwd,'media-output','selection-frames');
@@ -1043,14 +1069,51 @@ export function apply(ctx, config) {
             const claim=join(root,digest({ownerKey:record.ownerKey,task,operationId,attemptId,clockId:clock.id,requestedSeconds:time}));
             recheck();
             try{await checked(mkdir(claim,{mode:0o700}));}
-            catch(error){if(error.code==='EEXIST')fail('SELECTION_FRAME_OUTCOME_UNKNOWN');throw error;}
+            catch(error){
+              if(error.code!=='EEXIST')throw error;
+              // The old disk gate ran only before process dispatch. Its returned
+              // failure plus the untouched empty run can resume once; missing
+              // output alone, or any post-dispatch failure, is never proof.
+              let previousFailure,previousRun,claimInfo,runInfo;
+              try{
+                const journal=readOriginalJournal(sessionHandle(task.sessionId));
+                const matching=Object.values(journal.pipelines??{}).filter(p=>p.data?.selectionContext?.operationId===operationId);
+                const p=matching.length===1?matching[0]:null,c=p?.data.selectionContext;
+                if(!p||p.status!=='RUNNING'||p.data.stop||digest(p.data.task)!==digest(task)
+                  ||digest(c.task)!==digest(task)||c.attemptId!==attemptId||c.sourceSha256!==selection.selected.source.sha256||c.clockId!==clock.id)throw Error();
+                const steps=p.steps.filter(s=>s.stage==='selection-frames'&&s.operationId===operationId);
+                const failed=steps.filter(s=>s.code==='EDIT_DISK_SPACE_CHECK_FAILED');
+                if(failed.length!==1)throw Error();previousFailure=failed[0];
+                const after=steps.slice(steps.indexOf(previousFailure)+1),active=after.filter(s=>s.state==='STARTED'&&!s.end);
+                if(previousFailure.state!=='FAILED'||previousFailure.toolOutcome!=='RETURNED'||!previousFailure.end||active.length!==1
+                  ||after.some(s=>s!==active[0]&&(s.state!=='FAILED'||s.code!=='SELECTION_FRAME_OUTCOME_UNKNOWN'||s.toolOutcome!=='RETURNED'||!s.end)))throw Error();
+                claimInfo=await checked(lstat(claim));
+                const names=await checked(readdir(claim));
+                if(!claimInfo.isDirectory()||claimInfo.isSymbolicLink()||claimInfo.uid!==process.getuid()||(claimInfo.mode&0o077)
+                  ||await checked(realpath(claim))!==claim||names.length!==1||!/^run-[A-Za-z0-9]+$/.test(names[0]))throw Error();
+                previousRun=join(claim,names[0]);runInfo=await checked(lstat(previousRun));
+                if(!runInfo.isDirectory()||runInfo.isSymbolicLink()||runInfo.uid!==process.getuid()||(runInfo.mode&0o077)
+                  ||await checked(realpath(previousRun))!==previousRun||(await checked(readdir(previousRun))).length)throw Error();
+                const start=Date.parse(previousFailure.at),end=Date.parse(previousFailure.end);
+                if(!Number.isFinite(start)||!Number.isFinite(end)||end<start
+                  ||[claimInfo,runInfo].some(info=>info.birthtimeMs<start||info.ctimeMs>end||info.mtimeMs>end))throw Error();
+              }catch{await check();fail('SELECTION_FRAME_OUTCOME_UNKNOWN');}
+              recheck();await check();
+              const current=await checked(lstat(previousRun)),parent=await checked(lstat(claim));
+              if(current.dev!==runInfo.dev||current.ino!==runInfo.ino||current.ctimeMs!==runInfo.ctimeMs
+                ||parent.dev!==claimInfo.dev||parent.ino!==claimInfo.ino||parent.ctimeMs!==claimInfo.ctimeMs
+                ||(await checked(readdir(previousRun))).length)fail('SELECTION_FRAME_OUTCOME_UNKNOWN');
+              await checked(writeFile(join(claim,'preflight-recovery.json'),JSON.stringify({task,operationId,attemptId,clockId:clock.id,
+                requestedSeconds:time,source:selection.selected.source,previousFailure,previousRun,
+                status:'RETURNED_PRE_DISPATCH_DISK_FAILURE_REVALIDATED',at:new Date().toISOString()},null,2)+'\n',{flag:'wx',mode:0o600}));
+            }
             let runRoot,settled=false;
             try{
               const frameHost=await checked(hostRuns(selection.cwd,claim,scope.checkRead));recheck();runRoot=frameHost.allocate();
               const output=join(runRoot,'frame.png');
               await pinAnalysisFile(selection.selected.source,scope);await pinAnalysisFile(runtime.ffmpeg,scope);await check();recheck();
               const process=await runVideoSettingsProcess(runtime.ffmpeg.path,['-hide_banner','-nostdin','-v','info','-threads','1',
-                ...INPUT_OPTIONS,'-i',selection.selected.source.path,'-map','0:v:0','-vf','select=gte(t\\,'+String(time)+'),select=eq(n\\,0),showinfo',
+                '-copyts','-start_at_zero',...INPUT_OPTIONS,'-ss',String(time),'-i',selection.selected.source.path,'-map','0:v:0','-vf','select=gte(t\\,'+String(time)+'),select=eq(n\\,0),showinfo',
                 '-frames:v','1','-an','-threads','1','-c:v','png','-fs',String(128*1024*1024),'-f','image2','-n',output],
                 {signal,cwd:runRoot,timeoutMs:120000});
               settled=process.processControl?.directChildReaped===true&&process.processControl.closeObserved===true
@@ -1176,20 +1239,30 @@ export function apply(ctx, config) {
     },
     async readTaskDisplayInputs(input, captured, options) {
       const request = structuredClone(input);
-      const readHuman = bindings.readTaskDisplayHuman, allowPath = bindings.assertContentReadPath;
+      const readHuman = bindings.readTaskDisplayHuman, allowPath = bindings.assertContentReadPath, verifyIngest = bindings.verifyIngest;
       let proof, result, resultSha;
       const data = () => result && ({ human: result.human, taskSnapshotSha256: result.taskSnapshotSha256,
         source: result.source, wav: result.wav, pcm: result.pcm, documents: result.documents, units: result.units,
         content: result.content, subtitleDisplay: result.subtitleDisplay });
-      const check = () => {
+      // Each stream chunk and ingest tick retains owner, task, service and cancellation checks.
+      const quick = () => {
         captured.assertCurrent(); options.signal?.throwIfAborted(); controller.signal.throwIfAborted();
-        if (closed || bindings.readTaskDisplayHuman !== readHuman || bindings.assertContentReadPath !== allowPath)
+        if (closed || bindings.readTaskDisplayHuman !== readHuman || bindings.assertContentReadPath !== allowPath
+          || request.ingest !== undefined && bindings.verifyIngest !== verifyIngest)
           fail('DISPLAY_INPUT_SOURCE_CHANGED');
+        if (proof?.quickCheck) proof.quickCheck(); else proof?.check();
+      };
+      // At every file boundary: also the human proof and the complete result digest.
+      const check = () => {
+        quick();
         proof?.check();
         if (resultSha !== undefined && digest(data()) !== resultSha) fail('DISPLAY_INPUT_SOURCE_CHANGED');
       };
       const scope = {
         async check() { check(); await options.assertCurrent(); check(); },
+        // Stream chunks retain owner, task, service and cancellation checks;
+        // full persisted authority is checked at each file boundary.
+        checkRead: quick,
         async checked(promise) { const value = await promise; await this.check(); return value; }
       };
       await scope.check();
@@ -1204,21 +1277,28 @@ export function apply(ctx, config) {
         if (!current || current.taskSnapshotSha256 !== snapshotSha || digest(current.human) !== originalHuman)
           fail('DISPLAY_HUMAN_SOURCE_CHANGED');
       };
-      const pin = async ref => {
+      const pin = async (ref, sourceFile = false) => {
         if (!ref || !absolute(ref.path) || !hash(ref.sha256)) fail('DISPLAY_INPUT_INVALID');
         await scope.check();
-        await allowPath.call(bindings, ref.path);
+        if (sourceFile && request.ingest !== undefined) {
+          // A Host-produced cache file is read through its verified ingest receipt,
+          // never by relaxing the employee guard for the surrounding private directory.
+          const source = request.source, working = request.ingest?.workingSource;
+          if (typeof verifyIngest !== 'function' || !working || source.kind !== working.kind
+            || source.path !== working.path || source.sha256 !== working.sha256) fail('DISPLAY_INPUT_SOURCE_CHANGED');
+          await verifyIngest.call(bindings, request.ingest, { signal: options.signal, assertCurrent: () => scope.check(), assertTick: quick });
+        } else await allowPath.call(bindings, ref.path);
         await scope.check();
         return pinAnalysisFile(ref, scope);
       };
-      const source = await pin(request.source), content = request.content ?? {};
+      const source = await pin(request.source, true), content = request.content ?? {};
       if (Object.hasOwn(content, 'cues') || content.subtitleCues !== undefined && content.transcripts?.length) fail('DISPLAY_INPUT_INVALID');
       const refs = content.transcripts ?? [];
       if (!Array.isArray(refs) || (refs.length > 0) !== (content.wav !== undefined)
         || new Set(refs.map(ref => ref?.path)).size !== refs.length) fail('DISPLAY_INPUT_INVALID');
       const wav = content.wav === undefined ? undefined : await pin(content.wav);
       const pcm = wav === undefined ? undefined : await analysisPcm(wav, scope);
-      const documents = [], units = [];
+      const documents = [], units = [], transcriptSentenceEnds = [];
       let previousSample = 0;
       for (const ref of refs) {
         const pinned = await pin(ref);
@@ -1265,6 +1345,11 @@ export function apply(ctx, config) {
           units.push({ text: word.word, start: word.start, end: word.end,
             ...(word.layers === undefined ? {} : { layers: structuredClone(word.layers) }) });
           previousEnd = word.end;
+        }
+        let sentenceOffset = units.length - document.words.length;
+        for (const segment of document.segments ?? [{words:document.words}]) {
+          sentenceOffset += segment.words.length;
+          if (segment.words.length) transcriptSentenceEnds.push(sentenceOffset - 1);
         }
         documents.push(document);
       }
@@ -1328,22 +1413,21 @@ export function apply(ctx, config) {
           else if (!(field === 'subtitleText' && subtitleVerbatim === visible[field]))
             visible[field] = displayTextWithoutPunctuation(visible[field]);
         }
-        const displayed = semantic.map(unit => {
+        // Engine and independent reserve derive these global indices from the
+        // validated adopted dialogue plan; selected ranges need not include the full tail.
+        const sentenceEnds = showSubtitles ? request.sentenceEnds : undefined;
+        if (sentenceEnds !== undefined && (!Array.isArray(sentenceEnds)
+          || !sentenceEnds.length
+          || sentenceEnds.some((index, i, all) => !Number.isSafeInteger(index) || index < 0 || index >= semantic.length || i > 0 && index <= all[i - 1]))) fail('SUBTITLE_DISPLAY_INVALID');
+        const ends = sentenceEnds === undefined ? new Set(refs.length ? transcriptSentenceEnds : semantic.map((_, index) => index)) : new Set(sentenceEnds);
+        const displayed = semantic.map((unit, index) => {
+          const project = text => subtitleVerbatim === undefined && ends.has(index) ? displayTextWithoutPunctuation(text) : text;
           if (unit.layers) {
-            const layers = unit.layers.map(layer => ({ trackId: layer.trackId,
-              text: subtitleVerbatim === undefined ? displayTextWithoutPunctuation(layer.text) : layer.text }));
+            const layers = unit.layers.map(layer => ({ trackId: layer.trackId, text: project(layer.text) }));
             return { text: layers.map(layer => layer.text).join('\n'), layers };
           }
-          return { text: subtitleVerbatim === undefined ? displayTextWithoutPunctuation(unit.text) : unit.text };
+          return { text: project(unit.text) };
         });
-        // An ASR token boundary is not a semantic boundary: 3 / . / 5 must
-        // never become 35 merely because each token passed in isolation.
-        if(subtitleVerbatim===undefined)for(let i=1;i<semantic.length;i++){
-          const left=semantic[i-1],right=semantic[i];
-          if(left.layers||right.layers)continue;
-          if(displayTextWithoutPunctuation(left.text+right.text)!==displayed[i-1].text+displayed[i].text)
-            fail('VISIBLE_TEXT_MEANING_UNVERIFIED');
-        }
         const display = semantic.length ? subtitleDisplayProjection({
           mode: request.mode, snapshot: { ownerKey: digest(captured.accountOwner),
             sessionId: request.task.sessionId, taskId: request.task.taskId, operationId: request.operationId },
@@ -1354,7 +1438,7 @@ export function apply(ctx, config) {
       }
       const assertCurrent = async () => {
         await scope.check();
-        await pin(request.source);
+        await pin(request.source, true);
         if (content.wav !== undefined) await pin(content.wav);
         for (const ref of refs) await pin(ref);
         await freshHuman();
@@ -1371,13 +1455,19 @@ export function apply(ctx, config) {
       const key=Symbol.for('huizuo.task-settings.scope.v1'),global=globalThis[key];
       const scope=global?.schema==='huizuo-task-settings.v1'?global:ctx.get('taskSettings');
       if(typeof scope?.current!=='function')fail('TASK_SETTINGS_UNAVAILABLE');
-      const current=scope.current,assertScope=scope.assertCurrent,snapshot=current.call(scope),snapshotSha=snapshot?.sha256;
+      const current=scope.current,readTask=scope.task,assertScope=scope.assertCurrent,snapshot=current.call(scope),snapshotSha=snapshot?.sha256;
+      const boundTask=typeof readTask==='function'?readTask.call(scope):snapshot?.task;
       const reader=bindings.readDisplayHumanSource;
-      const check=()=>{
+      const quickCheck=()=>{
         captured.assertCurrent();owned.check();options.signal?.throwIfAborted();controller.signal.throwIfAborted();
         if(closed||owned.session.header.cwd!==cwd||scope.current!==current||current.call(scope)!==snapshot
           ||scope.assertCurrent!==assertScope||globalThis[key]!==global||(scope!==global&&ctx.get('taskSettings')!==scope)||bindings.readDisplayHumanSource!==reader)fail('TASK_SETTINGS_DRIFT');
-        if(!snapshot||snapshot.task?.sessionId!==requested.sessionId||snapshot.task?.taskId!==requested.taskId)fail('TASK_EXECUTION_UNTRUSTED');
+        if(scope.task!==readTask||(typeof readTask==='function'?readTask.call(scope):snapshot?.task)!==boundTask)fail('TASK_SETTINGS_DRIFT');
+        if(!snapshot||snapshot.task?.sessionId!==requested.sessionId||boundTask?.sessionId!==requested.sessionId||boundTask?.taskId!==requested.taskId
+          ||(snapshot.task.taskId===null?!['seedance_generate','produce_video'].includes(snapshot.capturedBy):snapshot.task.taskId!==requested.taskId))fail('TASK_EXECUTION_UNTRUSTED');
+      };
+      const check=()=>{
+        quickCheck();
         return taskExecutionFor(snapshot,{expectedSha256:snapshotSha,ownerKey:digest(captured.accountOwner)});
       };
       // The existing Host scope carries the original pipeline's frozen human
@@ -1386,8 +1476,8 @@ export function apply(ctx, config) {
       const assertCurrent=async()=>{check();await assertScope?.call(scope);check();await options.assertCurrent();check();};
       await assertCurrent();
       const expected={...snapshot.execution.humanSource,cwd};
-      const human=await reader.call(bindings,expected,captured,{...options,assertCurrent});
-      check();return {human,taskSnapshotSha256:snapshotSha,check};
+      const human=await reader.call(bindings,expected,captured,{...options,assertCurrent,frozenTaskSnapshot:snapshot});
+      check();return {human,taskSnapshotSha256:snapshotSha,check,quickCheck};
     },
     async readDisplayHumanSource(expected, captured, options) {
       const request=structuredClone(expected);
@@ -1395,16 +1485,28 @@ export function apply(ctx, config) {
         ||typeof request.humanMessageId!=='string'||!request.humanMessageId||!hash(request.contentSha256))fail('DISPLAY_HUMAN_SOURCE_INVALID');
       const names=['sessionQuery','workspaceRegistry','goals','videoSettingsBindings'];
       const services=names.map(name=>ctx.get(name)),[query,registry,goals,currentBindings]=services,epoch=sourceRegistration;
-      const watched=[[query,'observeSession'],[registry,'list'],[goals,'get'],
-        [currentBindings,typeof currentBindings?.captureGenerationOwner==='function'?'captureGenerationOwner':'captureOwner']];
+      // Scope proxies wrap methods on every read; pin the underlying implementation.
+      const implementations=services.map(serviceIdentity),[queryImpl,registryImpl,goalsImpl,bindingsImpl]=implementations;
+      const watched=[[queryImpl,'observeSession'],[registryImpl,'list'],[goalsImpl,'get'],
+        [bindingsImpl,typeof bindingsImpl?.captureGenerationOwner==='function'?'captureGenerationOwner':'captureOwner']];
       if(watched.some(([service,key])=>typeof service?.[key]!=='function'))fail('SOURCE_STATE_UNAVAILABLE');
       const methods=watched.map(([service,key])=>service[key]);
-      const captures=[currentBindings.captureOwner,currentBindings.captureGenerationOwner];
+      const captures=[bindingsImpl.captureOwner,bindingsImpl.captureGenerationOwner];
+      const frozen=options.frozenTaskSnapshot,key=Symbol.for('huizuo.task-settings.scope.v1'),global=globalThis[key];
+      const scope=frozen?(global?.schema==='huizuo-task-settings.v1'?global:ctx.get('taskSettings')):undefined;
+      const current=scope?.current;
       const check=()=>{
         captured.assertCurrent();options.signal?.throwIfAborted();controller.signal.throwIfAborted();
         if(closed||epoch!==sourceRegistration||names.some((name,i)=>serviceIdentity(ctx.get(name))!==serviceIdentity(services[i]))
           ||watched.some(([service,key],i)=>service[key]!==methods[i])
-          ||currentBindings.captureOwner!==captures[0]||currentBindings.captureGenerationOwner!==captures[1])fail('SOURCE_SERVICE_CHANGED');
+          ||bindingsImpl.captureOwner!==captures[0]||bindingsImpl.captureGenerationOwner!==captures[1])fail('SOURCE_SERVICE_CHANGED');
+        if(frozen){
+          const source=frozen.execution?.humanSource;
+          if(typeof current!=='function'||scope.current!==current||current.call(scope)!==frozen||globalThis[key]!==global
+            ||(scope!==global&&serviceIdentity(ctx.get('taskSettings'))!==serviceIdentity(scope))
+            ||source?.sessionId!==request.sessionId||source.humanMessageId!==request.humanMessageId||source.contentSha256!==request.contentSha256
+            ||!taskExecutionFor(frozen,{expectedSha256:frozen.sha256,ownerKey:digest(captured.accountOwner)}))fail('TASK_EXECUTION_UNTRUSTED');
+        }
       };
       let observation,authority;
       try {
@@ -1422,7 +1524,16 @@ export function apply(ctx, config) {
         identity();authority=createArkSessionAuthority(ctx,request.cwd);
         const read=()=>{
           identity();
-          const human=readArkTaskSource({agent:{session:observation},signal:options.signal},authority);
+          let session=observation;
+          if(frozen){
+            // Only display projection may read the frozen task's original user event.
+            // Live intent and followup authorization still read the current user.
+            const events=observation.events,matches=Array.isArray(events)?events.filter(e=>e.type==='user/message'&&e.data?.id===request.humanMessageId):[];
+            if(matches.length!==1||!Number.isSafeInteger(observation.inheritedEventCount)||observation.inheritedEventCount<0
+              ||!Number.isSafeInteger(matches[0].seq)||matches[0].seq<observation.inheritedEventCount)fail('DISPLAY_HUMAN_SOURCE_CHANGED');
+            session={header,events:events.filter(e=>e.seq<=matches[0].seq)};
+          }
+          const human=readArkTaskSource({agent:{session},signal:options.signal},authority);
           human.assertActivePlan?.();identity();
           if(human.sessionId!==request.sessionId||human.humanMessageId!==request.humanMessageId
             ||human.contentSha256!==request.contentSha256)fail('DISPLAY_HUMAN_SOURCE_CHANGED');
@@ -1511,11 +1622,12 @@ export function apply(ctx, config) {
       if(typeof result.assertCurrent!=='function')fail('EXECUTION_BINDING_CHANGED');
       return {...result,assertCurrent:async()=>{check();await result.assertCurrent();check();}};
     },
-    async reserveExecution(input, captured, caller) {
+    async reserveExecution(input, captured, caller, signal) {
       captured.assertCurrent();
       const service = ctx.get('videoWorks');
       if (typeof service?.reserveExecution !== 'function') fail('VIDEO_WORKS_UNAVAILABLE');
-      const result = await service.reserveExecution(input, caller, controller.signal);
+      // The caller's stop must reach the display proof reads; before this only service shutdown could stop them.
+      const result = await service.reserveExecution(input, caller, signal ? AbortSignal.any([controller.signal, signal]) : controller.signal);
       captured.assertCurrent();
       if (ctx.get('videoWorks') !== service) fail('VIDEO_WORKS_SERVICE_CHANGED');
       return result;
@@ -1574,9 +1686,10 @@ export function apply(ctx, config) {
       const execution = bound.executionBinding, receipt = bound.receipt;
       const durable = ctx.get('arkGenerationDurable');
       const postprocess=bound.status==='COMPLETED'&&bound.record?.status==='PRODUCTION_FAILED'&&
-        bound.record.production?.tool==='host_generation_delivery'&&!bound.postprocessRecovery&&
+        bound.record.production?.tool==='host_generation_delivery'&&(!bound.postprocessRecovery||
+          bound.postprocessRecovery.state==='RUNNING'&&!bound.postprocessRecovery.selection)&&
         typeof ctx.get('videoWorks')?.resumeGenerationPostprocess==='function'&&typeof bound.preparationBinding?.durableJobId==='string';
-      const resume = postprocess || bound.status !== 'COMPLETED' && typeof durable?.readOriginal === 'function' && typeof durable?.resumeOriginal === 'function' &&
+      const resume = postprocess || (bound.status !== 'COMPLETED' || !bound.record) && typeof durable?.readOriginal === 'function' && typeof durable?.resumeOriginal === 'function' &&
         (typeof bound.preparationBinding?.durableJobId === 'string' || typeof durable.adoptLegacyOriginal === 'function' &&
           execution?.schemaVersion === 1 && execution.version === 'V' + bound.reservation.version &&
           typeof execution.taskId === 'string' && execution.taskId !== 'UNKNOWN' &&
@@ -1669,7 +1782,7 @@ export function apply(ctx, config) {
         if (typeof adapter?.repairWork !== 'function') fail('LOCAL_REPAIR_UNAVAILABLE');
         // Only the private bound work from videoWorks may resolve the original
         // Host snapshot. Renderer arguments never select a pipeline or hash.
-        const epoch=taskControlEpoch,repair=adapter.repairWork,read=adapter.call;
+        const epoch=taskControlEpoch,implementation=serviceIdentity(adapter),repair=implementation.repairWork,read=implementation.call;
         const controls=[...taskControls].map(control=>({control,capture:control.captureWork}));
         const matches=controls.flatMap(({control,capture})=>typeof capture==='function'?[capture.call(control,bound)].filter(Boolean):[]);
         if(matches.length!==1)fail('TASK_EXECUTION_UNTRUSTED');
@@ -1678,7 +1791,7 @@ export function apply(ctx, config) {
           captured.assertCurrent();operationSignal.throwIfAborted();controller.signal.throwIfAborted();
           if(closed||taskControlEpoch!==epoch||digest(request)!==requestPin
             ||controls.some(({control,capture})=>!taskControls.has(control)||control.captureWork!==capture)
-            ||serviceIdentity(ctx.get('videoSettings'))!==serviceIdentity(adapter)||adapter.repairWork!==repair||adapter.call!==read)
+            ||serviceIdentity(ctx.get('videoSettings'))!==implementation||implementation.repairWork!==repair||implementation.call!==read)
             fail('VIDEO_SETTINGS_SERVICE_CHANGED');
           scope.check();
         };
@@ -1760,7 +1873,11 @@ export function apply(ctx, config) {
       if(![baseOperation,baseOperation+'-recovery-1'].includes(operationId))fail('GENERATION_POSTPROCESS_UNAVAILABLE');
       return {status:targets.length?'PENDING':'NOT_REQUESTED',presentation,subtitle,subtitleSource:subtitle==='REQUESTED'?(timed?'AUTHORED_TIMING_NOT_ASR':'LOCAL_ASR'):null,sourceVideo:source.path,
         ...(followup?{humanSource:structuredClone(followup)}:{}),
-        workId:b.workId,sourceVersion:version,...(bound.postprocessRecovery?.state==='WAITING_SELECTION'?{waitingSelection:true}:{}),
+        workId:b.workId,sourceVersion:version,...(bound.postprocessRecovery?.state==='WAITING_SELECTION'
+          ||bound.postprocessRecovery?.state==='FAILED'&&bound.postprocessRecovery.code==='AUTHORED_SELECTION_MUST_PRESERVE_SOURCE'
+            &&bound.postprocessRecovery.selection&&!bound.postprocessRecovery.rejectedSelection
+          ||bound.postprocessRecovery?.state==='FAILED'&&['INVALID_RENDER_FACTS','INVALID_STYLE','TASK_EXECUTION_UNTRUSTED','SOURCE_SERVICE_CHANGED','VIDEO_SETTINGS_FAILED'].includes(bound.postprocessRecovery.code)
+            &&bound.postprocessRecovery.selection?.planDigest&&bound.postprocessRecovery.rejectedSelection?.code==='AUTHORED_SELECTION_MUST_PRESERVE_SOURCE'?{waitingSelection:true}:{}),
         ...(targets.length?{request:{action:'render',ownerEpoch:owner.ownerEpoch,task:bound.task,
           operationId,targets,source,
           ...(needsCoverAnalysis?{selectionGoal:'阅读当前生成素材的全部转写并查看真实画面，保留完整原片和已有台词时码；只补齐缺少的封面文案与选帧，保留明确指定内容，不把创作台词当作实际语音识别或听辨证据。',
@@ -2142,7 +2259,7 @@ export function apply(ctx, config) {
               if(run)run.tmpIdentity={dev:info.dev,ino:info.ino};
               const tmpPlan={destinations:[{role:'owned-tmp-volume-budgeted-on-same-device-parent',path:tmp,estimatedBytes:0}]};
               const withTmp={...budget.diskBefore,identities:[...budget.diskBefore.identities,{path:tmp,device:String(info.dev),inode:String(info.ino)}]};
-              budget.diskLaunch=recheckMediaDisk(allDiskPlans().concat(tmpPlan),withTmp,remainingTimeoutMs);
+              budget.diskLaunch=recheckActiveMediaDisk([budget.diskPlan,tmpPlan],withTmp,remainingTimeoutMs,allDiskPlans().filter(other=>other!==budget.diskPlan));
             }
           },
         });

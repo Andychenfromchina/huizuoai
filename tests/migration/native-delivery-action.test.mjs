@@ -129,12 +129,13 @@ test('original WorkStore roundtrips strictly bound waiting and preserves legacy 
  }
 });
 
-async function waitingServiceFixture(t,{preparedByHost=false,missingPreparation=false}={}){
+async function waitingServiceFixture(t,{preparedByHost=false,missingPreparation=false,authored=false}={}){
  const {VideoWorkStore,digest,canonical,object,validateSelectionPlan,fail}=await import('../../app/input/packages/dsh-delivery-results/lib/work-store.js');
  const root=await mkdtemp(join(tmpdir(),'r68-waiting-consumer-'));await chmod(root,0o700);t.after(()=>rm(root,{recursive:true,force:true}));
  const store=new VideoWorkStore(root),owner='a'.repeat(64),task={sessionId:'session',taskId:'original'},sourceSha='c'.repeat(64),at=new Date(0).toISOString();
  const request={action:'render',task,operationId:preparedByHost?'generation-postprocess-'+digest(['durable-original','e'.repeat(64)]):'generation-postprocess-original-recovery-1',source:{path:join(root,'source.fixture'),sha256:sourceSha},content:{},targets:[{kind:'editing'}],selectionGoal:'分析原素材'};
  const selected={ingest:{clock:{durationSeconds:1}},source:{sha256:sourceSha}};
+ if(authored){selected.content={subtitleCues:[{text:'locked',start:0,end:1}]};selected.ingest.clock.frameRate={numerator:24,denominator:1};}
  const content={transcriptRefs:[],wav:{sha256:'d'.repeat(64)}};
  const prepared={ownerKey:owner,task,cwd:root,operationId:request.operationId,selection:{cwd:root,request,selected},cancelled:false,render:null,createdAt:at,updatedAt:at,currentAttemptId:'original-attempt',
   attempts:[{attemptId:'original-attempt',status:'TRANSCRIBED_NOT_QC',stage:'TRANSCRIPT_VALIDATING',errorCode:null,hostAdopted:false,startedAt:at,updatedAt:at,result:{status:'TRANSCRIBED_NOT_QC',processSettled:true,emptyResult:false,content}}]};prepared.intentDigest=digest(prepared.selection);
@@ -148,7 +149,7 @@ async function waitingServiceFixture(t,{preparedByHost=false,missingPreparation=
  const work={workId:'work',displayId:'fixture',task,cwd:root,grants:{},versions:[version]};
  if(preparedByHost)version.record={status:'COMPLETED'};
  await store.update(owner,()=>{},s=>{s.works.work=work;if(preparedByHost&&!missingPreparation)s.preparations={[digest(request.operationId)]:prepared};});
- let live=true,prepares=0,renders=0,inspects=0,mutateRead,humanLive=true,humanReads=0,revokeAtDelivery=false;
+ let live=true,prepares=0,renders=0,inspects=0,mutateRead,humanLive=true,humanReads=0,revokeAtDelivery=false,selectionFailure,adoptOnSelection=false;
  const humanSource={sessionId:task.sessionId,cwd:root,humanMessageId:'later-human',contentSha256:'1'.repeat(64)};
  const bindings={async readDisplayHumanSource(expected,_captured,options){await options.assertCurrent();if(!humanLive||digest(expected)!==digest(humanSource))fail('DISPLAY_HUMAN_SOURCE_CHANGED');return {...humanSource};},
   async prepareGenerationPostprocess(id,options){check();humanReads++;assert.equal(id,'durable-original');
@@ -163,19 +164,91 @@ async function waitingServiceFixture(t,{preparedByHost=false,missingPreparation=
  const onGenerationDelivered=async completion=>{
   if(revokeAtDelivery)humanLive=false;
   await completion.assertCurrent();
-  if(completion.selectionRequest){renders++;assert.deepEqual(completion.selectionRequest.task,task);return final;}
+  if(completion.selectionRequest){renders++;assert.deepEqual(completion.selectionRequest.task,task);
+   if(adoptOnSelection)await store.update(owner,check,s=>{const r=s.preparations[digest(request.operationId)];r.selectionPlan=structuredClone(completion.selectionRequest.selectionPlan);r.attempts.at(-1).hostAdopted=true;r.attempts.at(-1).evidence={};});
+   if(selectionFailure)fail(selectionFailure);return final;}
   prepares++;await store.update(owner,check,s=>{s.preparations??={};s.preparations[digest(request.operationId)]=structuredClone(prepared);});
   return {ok:true,action:'selectionPrepared',selection:structuredClone(context)};
  };
  const source=readFileSync(new URL('../../app/input/packages/dsh-delivery-results/lib/work-service.js',import.meta.url),'utf8');
  const start=source.indexOf('  async function readGenerationSelection('),end=source.indexOf('  async function registerGenerationCompletion(',start);
  const pinStart=source.indexOf('  function generationSourcePin('),pinEnd=source.indexOf('  function checkedGenerationSnapshot(',pinStart);
- const create=()=>new Function('capture','captureDurableDelivery','getPostprocessService','serviceIdentity','digest','fail','authorize','durableAuthorities','resolveToolResult','onGenerationDelivered','getBoundExecution','postprocessFailed','now','validateSelectionPlan',source.slice(pinStart,pinEnd)+source.slice(start,end)+'\nreturn resumeGenerationPostprocess;')(
-  ()=>({store,bindings,ownerKey:owner,ownerEpoch:'epoch',check,signal:new AbortController().signal}),async()=>managed,()=>service,v=>v,digest,fail,(w)=>{check();assert.deepEqual(w.task,task);},new WeakMap(),async()=>({task,work_ref:{workId:'work',version:1}}),onGenerationDelivered,async()=>({receipt:final}),v=>v.record?.status==='PRODUCTION_FAILED',Date.now,validateSelectionPlan);
+ const activeGenerationPostprocess=new Set();
+ // The real durable adapter pins getBoundExecution, including the recovery
+ // claim. A fixture that only checks membership hides self-invalidating writes.
+ const captureManaged=async()=>{
+  const pin=digest((await store.read(owner,check)).works.work.versions[0].postprocessRecovery??null);
+  return {...managed,async assertCurrent(){check();
+   if(digest((await store.read(owner,check)).works.work.versions[0].postprocessRecovery??null)!==pin)fail('EXECUTION_BINDING_CHANGED');
+  }};
+ };
+ const create=()=>new Function('capture','captureDurableDelivery','getPostprocessService','serviceIdentity','digest','fail','authorize','durableAuthorities','resolveToolResult','onGenerationDelivered','getBoundExecution','postprocessFailed','now','validateSelectionPlan','canonical','activeGenerationPostprocess',source.slice(pinStart,pinEnd)+source.slice(start,end)+'\nreturn resumeGenerationPostprocess;')(
+  ()=>({store,bindings,ownerKey:owner,ownerEpoch:'epoch',check,signal:new AbortController().signal}),captureManaged,()=>service,v=>v,digest,fail,(w)=>{check();assert.deepEqual(w.task,task);},new WeakMap(),async()=>({task,work_ref:{workId:'work',version:1}}),onGenerationDelivered,async()=>({receipt:final}),v=>v.record?.status==='PRODUCTION_FAILED',Date.now,validateSelectionPlan,canonical,activeGenerationPostprocess);
  const plan={attemptId:context.attemptId,transcriptSha256:context.transcriptSha256,ranges:[{startSeconds:0,endSeconds:1}],reason:'保留原片'};
  return {run:(p,h)=>create()('work',1,{sessionId:'session'},undefined,p,h),read:async()=> (await store.read(owner,check)).works.work.versions[0],plan,context,humanSource,
-  counts:()=>({prepares,renders,inspects,humanReads}),mutateRead:f=>{mutateRead=f;},revoke:()=>{live=false;},humanLive:v=>{humanLive=v;},revokeHumanAtDelivery:()=>{revokeAtDelivery=true;}};
+  adoptOnSelection:v=>{adoptOnSelection=v;},mutatePreparation:f=>store.update(owner,check,s=>f(s.preparations[digest(request.operationId)])),
+  counts:()=>({prepares,renders,inspects,humanReads}),mutateRead:f=>{mutateRead=f;},rejectSelection:code=>{selectionFailure=code;},revoke:()=>{live=false;},humanLive:v=>{humanLive=v;},revokeHumanAtDelivery:()=>{revokeAtDelivery=true;}};
 }
+
+test('original generation corrects one settled authored range rejection without a new preparation and retains the rejection',async t=>{
+ const f=await waitingServiceFixture(t);await f.run();
+ f.rejectSelection('AUTHORED_SELECTION_MUST_PRESERVE_SOURCE');
+ await assert.rejects(f.run(f.plan),{code:'AUTHORED_SELECTION_MUST_PRESERVE_SOURCE'});
+ const rejected=(await f.read()).postprocessRecovery;
+ assert.equal((await f.run()).action,'selectionPrepared');
+ f.mutateRead(r=>{r.preparation.processSettled=false;});
+ await assert.rejects(f.run(f.plan),{code:'SELECTION_PREPARATION_CHANGED'});
+ assert.deepEqual((await f.read()).postprocessRecovery,rejected);
+ f.mutateRead(undefined);f.rejectSelection(undefined);
+ assert.equal((await f.run(f.plan)).version,2);
+ const completed=(await f.read()).postprocessRecovery;
+ assert.deepEqual(completed.rejectedSelection,{code:rejected.code,planDigest:rejected.selection.planDigest});
+ assert.equal(f.counts().prepares,1);assert.equal(completed.state,'COMPLETED');
+ await assert.rejects(f.run(f.plan));assert.equal(f.counts().renders,2);
+});
+test('authored range validation occurs before consuming the generation selection claim',async t=>{
+ const f=await waitingServiceFixture(t,{authored:true});await f.run();const before=await f.read();
+ await assert.rejects(f.run({...f.plan,ranges:[{startSeconds:0,endSeconds:0.99999}]}),{code:'AUTHORED_SELECTION_MUST_PRESERVE_SOURCE'});
+ assert.deepEqual(await f.read(),before);assert.equal(f.counts().renders,0);
+});
+test('a settled working-clock rejection resumes only its unchanged plan before any media adoption',async t=>{
+ const f=await waitingServiceFixture(t,{authored:true});await f.run();
+ f.rejectSelection('AUTHORED_SELECTION_MUST_PRESERVE_SOURCE');await assert.rejects(f.run(f.plan),{code:'AUTHORED_SELECTION_MUST_PRESERVE_SOURCE'});
+ f.rejectSelection('INVALID_RENDER_FACTS');await assert.rejects(f.run(f.plan),{code:'INVALID_RENDER_FACTS'});
+ const failed=await f.read();
+ assert.equal((await f.run()).action,'selectionPrepared');
+ await assert.rejects(f.run({...f.plan,reason:'different plan'}),{code:'SELECTION_PREPARATION_CHANGED'});
+ assert.deepEqual(await f.read(),failed);
+ f.mutateRead(r=>{r.preparation.processSettled=false;});await assert.rejects(f.run(f.plan),{code:'SELECTION_PREPARATION_CHANGED'});
+ f.mutateRead(undefined);f.rejectSelection(undefined);assert.equal((await f.run(f.plan)).version,2);
+ assert.deepEqual((await f.read()).postprocessRecovery.rejectedSelection,failed.postprocessRecovery.rejectedSelection);
+ assert.equal(f.counts().prepares,1);assert.equal(f.counts().renders,3);
+});
+test('adopted authored selection resumes its identical pre-media failure without ASR or a new claim',async t=>{
+ const f=await waitingServiceFixture(t,{authored:true});await f.run();
+ f.rejectSelection('AUTHORED_SELECTION_MUST_PRESERVE_SOURCE');await assert.rejects(f.run(f.plan),{code:'AUTHORED_SELECTION_MUST_PRESERVE_SOURCE'});
+ f.adoptOnSelection(true);f.rejectSelection('INVALID_STYLE');await assert.rejects(f.run(f.plan),{code:'INVALID_STYLE'});
+ const failed=await f.read();assert.equal((await f.run()).action,'selectionPrepared');
+ await assert.rejects(f.run({...f.plan,reason:'changed'}),{code:'SELECTION_PREPARATION_CHANGED'});
+ await f.mutatePreparation(r=>{r.attempts.at(-1).hostAdopted=false;});
+ await assert.rejects(f.run(f.plan),{code:'SELECTION_PREPARATION_CHANGED'});
+ await f.mutatePreparation(r=>{r.attempts.at(-1).hostAdopted=true;});
+ f.rejectSelection('TASK_EXECUTION_UNTRUSTED');await assert.rejects(f.run(f.plan),{code:'TASK_EXECUTION_UNTRUSTED'});
+ f.rejectSelection('SOURCE_SERVICE_CHANGED');await assert.rejects(f.run(f.plan),{code:'SOURCE_SERVICE_CHANGED'});
+ f.rejectSelection('VIDEO_SETTINGS_FAILED');await assert.rejects(f.run(f.plan),{code:'VIDEO_SETTINGS_FAILED'});
+ f.rejectSelection(undefined);assert.equal((await f.run(f.plan)).version,2);
+ const completed=(await f.read()).postprocessRecovery;
+ assert.equal(completed.attempt,failed.postprocessRecovery.attempt);assert.equal(completed.startedAt,failed.postprocessRecovery.startedAt);
+ assert.deepEqual(completed.rejectedSelection,failed.postprocessRecovery.rejectedSelection);assert.equal(f.counts().prepares,1);
+});
+test('selection recovery never reopens other failures or a second authored rejection',async t=>{
+ for(const code of ['OTHER_FAILURE','AUTHORED_SELECTION_MUST_PRESERVE_SOURCE'])await t.test(code,async t=>{
+  const f=await waitingServiceFixture(t);await f.run();f.rejectSelection(code);await assert.rejects(f.run(f.plan),{code});
+  if(code==='AUTHORED_SELECTION_MUST_PRESERVE_SOURCE')await assert.rejects(f.run(f.plan),{code});
+  const failed=await f.read();await assert.rejects(f.run(),{code:'GENERATION_POSTPROCESS_RECOVERY_CONSUMED'});
+  assert.deepEqual(await f.read(),failed);assert.equal(f.counts().prepares,1);
+ });
+});
 
 test('later generation human is checked before the once claim and remains bound through waiting and plan consumption',async t=>{
  const f=await waitingServiceFixture(t),before=await f.read();

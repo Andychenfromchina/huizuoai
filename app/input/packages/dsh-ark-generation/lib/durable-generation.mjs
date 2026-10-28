@@ -353,7 +353,7 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
   function view(r) {
     return {
       durableJobId: r.sd_id, approvalId: r.approval_id, requestId:r.sd_request_intent===null?null:r.approval_id, requestIntent:r.sd_request_intent===null?null:JSON.parse(r.sd_request_intent),legacySource:r.sd_legacy_source===null?null:JSON.parse(r.sd_legacy_source), jobId:r.job_id, jobDigest: r.job_digest,
-      state: r.state, phase: r.sd_phase, sendFact: r.sd_send_fact, taskId: r.task_id,outputDir:r.output_dir,
+      state: r.state, phase: r.sd_phase, resumePhase: r.sd_resume_phase, sendFact: r.sd_send_fact, taskId: r.task_id,outputDir:r.output_dir,
       binding: JSON.parse(r.sd_binding), sourceRoot:r.sd_source_root, revision: r.sd_revision, nextAt: r.sd_next_at,
       deadlineAt: collectionDeadline(r), attempt: r.sd_attempt, providerRequestId: r.sd_request_id,
       delivery: r.sd_delivery === null ? null : JSON.parse(r.sd_delivery),

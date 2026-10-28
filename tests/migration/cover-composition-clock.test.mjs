@@ -47,9 +47,9 @@ console.log('actual composition → ingest → final worker cover contract PASS'
 
 // The migration restores original inputs and then enters the same composition/ingest block.
 const migrationStart=source.indexOf('    if(migration) {'),migrationEnd=source.indexOf('    assertOriginalColor(',migrationStart);
-const migrate=vm.runInNewContext(stripTypeScriptTypes('(async function(selected){const migration=true,request={targets:[]},caps={};'+source.slice(migrationStart,migrationEnd)+'return selected})'),{clone:structuredClone,executionAudio(){},validateStyles(){},fail:globals.fail});
+const migrate=vm.runInNewContext(stripTypeScriptTypes('(async function(selected,retry=null,failureObservation=undefined){const migration=true,request={targets:[]},caps={}; retry??={selection:{asrRuntime:{}}};'+source.slice(migrationStart,migrationEnd)+'return selected})'),{...globals,executionAudio(){},validateStyles(){}});
 for(const prior of [{ingest:{originalSource:first}},{composition:{source:first,output}}]){
- const restored=await migrate.call({fonts:async()=>[]},{source:{...output,frameSeconds:12},styles:{},...prior});
+ const restored=await migrate.call({fonts:async()=>[],bindings:{}},{source:{...output,frameSeconds:12},styles:{},...prior});
  assert.equal(restored.source.frameSeconds,12);assert.equal(restored.source.path,first.path);
  assert.equal(restored.ingest,undefined);assert.equal(restored.composition,undefined);
  if(prior.composition){const next=await instance.run(request,restored);assert.equal(next.source.frameSeconds,12);}
@@ -57,3 +57,28 @@ for(const prior of [{ingest:{originalSource:first}},{composition:{source:first,o
 
 const broll=structuredClone(request);broll.sourcePlan.mode='broll';broll.sourcePlan.clips=[{source:second,startSeconds:0,endSeconds:10,atSeconds:0}];
 assert.equal((await instance.run(broll,{source:{...first,frameSeconds:12},content:{title:'画面主题',subtitle:'具体说明'},styles:{}})).source.frameSeconds,12);
+
+// A corrected ASR manifest does not invalidate a successfully verified media ingest.
+const pin={path:'/unit/runtime',sha256:'1'.repeat(64)},mediaRuntime={ffmpeg:pin,ffprobe:pin};
+const oldAsr={worker:pin,producer:pin,runtimeManifest:{path:'/unit/asr.json',sha256:'2'.repeat(64)}};
+const newAsr={...oldAsr,runtimeManifest:{...oldAsr.runtimeManifest,sha256:'3'.repeat(64)}};
+const priorIngest={originalSource:first,workingSource:output,clock:{frameCount:600,durationSeconds:20}};
+for(const variant of ['corrected','changed-media','changed-worker','changed-producer','changed-path','unchanged-manifest','different-failure']){
+ const bindings={runtime:structuredClone(mediaRuntime),asrRuntime:structuredClone(newAsr)};
+ if(variant==='changed-media')bindings.runtime.ffmpeg.sha256='4'.repeat(64);
+ if(variant==='changed-worker')bindings.asrRuntime.worker={...pin,sha256:'4'.repeat(64)};
+ if(variant==='changed-producer')bindings.asrRuntime.producer={...pin,sha256:'4'.repeat(64)};
+ if(variant==='changed-path')bindings.asrRuntime.runtimeManifest.path='/unit/other.json';
+ if(variant==='unchanged-manifest')bindings.asrRuntime=oldAsr;
+ const recovered=await migrate.call({fonts:async()=>[],bindings},{source:{...output,frameSeconds:12},styles:{},ingest:structuredClone(priorIngest)},
+  {selection:{runtime:mediaRuntime,asrRuntime:oldAsr}}, {result:{code:variant==='different-failure'?'ASR_TIMEOUT':'ASR_RESOURCE_CHANGED'}});
+ if(variant==='corrected'){
+  assert.deepEqual(recovered.ingest,priorIngest);assert.equal(recovered.source.path,output.path);
+  let verifies=0,prepares=0;
+  const verifying=new C();verifying.bindings={verifyIngest:async ingest=>{verifies++;assert.deepEqual(ingest,priorIngest);},prepareIngest:async()=>{prepares++;throw Error('DUPLICATE_INGEST');}};
+  await verifying.run({targets,task:request.task},structuredClone(recovered));assert.equal(verifies,1);assert.equal(prepares,0);
+  verifying.bindings.verifyIngest=async()=>{throw Error('SOURCE_CHANGED')};
+  await assert.rejects(verifying.run({targets,task:request.task},structuredClone(recovered)),{message:'SOURCE_CHANGED'});assert.equal(prepares,0);
+ }else{assert.equal(recovered.ingest,undefined,variant);assert.equal(recovered.source.path,first.path,variant);}
+}
+console.log('corrected ASR manifest retains and verifies original ingest without relaunch PASS');

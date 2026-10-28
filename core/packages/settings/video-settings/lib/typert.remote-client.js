@@ -478,6 +478,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema = ()
 }), z.strictObject({
   'action': z.literal("render"),
   'ownerEpoch': z.string(),
+  'recoveryOnly': z.literal(true).optional(),
   'continuation': z.strictObject({
   'expectedRevision': z.number().int().min(2).max(Number.MAX_SAFE_INTEGER),
   'originalInputDigest': z.string().regex(/^[a-f0-9]{64}$/),
@@ -487,6 +488,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema = ()
   'writerContinuation': z.strictObject({
   'recordId': z.string().regex(/^[a-f0-9]{64}$/),
   'preparedSha256': z.string().regex(/^[a-f0-9]{64}$/),
+  'recoveryOnly': z.literal(true).optional(),
 }).optional(),
   'operationId': z.string().optional(),
   'task': z.object({

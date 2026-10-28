@@ -2522,8 +2522,9 @@ export async function createArkExecutor({
     }
     if(!durableStore||durableClosed)throw new ArkBridgeError('DELIVERY_CAPTURE_UNAVAILABLE','原任务交付服务不可用',409);
     const scope=captureOriginalScope({durableJobId}),original=durableStore.get(scope,durableJobId);
-    if(!['DELIVERED','DELIVERY_PENDING'].includes(original.phase))throw new ArkBridgeError('DELIVERY_CAPTURE_UNAVAILABLE','原任务尚未处于有效登记租约',409);
-    const phases=original.phase==='DELIVERY_PENDING'?['DELIVERY_PENDING','DELIVERED']:['DELIVERED'];
+    const retained=original.phase==='COLLECTION_STOPPED'&&original.resumePhase==='DELIVERY_PENDING'&&original.delivery;
+    if(!retained&&!['DELIVERED','DELIVERY_PENDING'].includes(original.phase))throw new ArkBridgeError('DELIVERY_CAPTURE_UNAVAILABLE','原任务尚未处于有效登记租约',409);
+    const phases=retained?['COLLECTION_STOPPED']:original.phase==='DELIVERY_PENDING'?['DELIVERY_PENDING','DELIVERED']:['DELIVERED'];
     const control={signal,assertCurrent(){
       signal?.throwIfAborted();
       if(durableClosed)throw new ArkBridgeError('DELIVERY_CAPTURE_UNAVAILABLE','原交付服务已关闭',409);
@@ -2538,7 +2539,8 @@ export async function createArkExecutor({
   async function captureDeliveryContext(context,{signal,callerCurrent,readOnly=false}) {
     const {control,checkCharacter,revalidateCharacter}=context;
     const initial=control.assertCurrent();
-    if(!['DELIVERY_PENDING','DELIVERED'].includes(initial.phase)||!initial.delivery)throw new ArkBridgeError('DELIVERY_CAPTURE_UNAVAILABLE','原任务尚无持久 QC 交付证据',409);
+    const retained=readOnly&&initial.phase==='COLLECTION_STOPPED'&&initial.resumePhase==='DELIVERY_PENDING';
+    if(!retained&&!['DELIVERY_PENDING','DELIVERED'].includes(initial.phase)||!initial.delivery)throw new ArkBridgeError('DELIVERY_CAPTURE_UNAVAILABLE','原任务尚无持久 QC 交付证据',409);
     const pins=[];
     let value,valueDigest;
     const check=()=>{

@@ -69,6 +69,74 @@ test('only fresh settled recoverable evidence enables original preparation retry
  assert.equal(observation.result.processSettled,true);assert.equal(signal.aborted,false);
  assert.deepEqual(f.record,before);assert.deepEqual(readFileSync(f.requestPath),f.originalBytes);
 });
+test('a settled startup failure can migrate only a corrected ASR manifest with the same worker',async t=>{
+ const f=fixture(t);f.setObservation({code:'ASR_RESOURCE_CHANGED'});
+ f.engine.bindings.asrRuntime=Object.fromEntries(Object.entries(f.record.selection.asrRuntime).map(([key,value])=>[key,{...value}]));
+ f.engine.bindings.asrRuntime.runtimeManifest.sha256='a'.repeat(64);
+ await f.retry();assert.equal(f.renderCalls.length,1);
+ assert.match(f.renderCalls[0][0].operationId,/^asr-migrate-/);
+ assert.deepEqual(f.renderCalls[0][0].task,f.record.task);
+ assert.equal(f.renderCalls[0][5],f.record);
+});
+for(const variant of ['unchanged manifest','changed worker','changed producer','changed manifest path']){
+ test('resource failure cannot migrate with '+variant,async t=>{
+  const f=fixture(t);f.setObservation({code:'ASR_RESOURCE_CHANGED'});
+  f.engine.bindings.asrRuntime=Object.fromEntries(Object.entries(f.record.selection.asrRuntime).map(([key,value])=>[key,{...value}]));
+  if(variant!=='unchanged manifest')f.engine.bindings.asrRuntime.runtimeManifest.sha256='a'.repeat(64);
+  if(variant==='changed worker')f.engine.bindings.asrRuntime.worker.sha256='b'.repeat(64);
+  if(variant==='changed producer')f.engine.bindings.asrRuntime.producer.sha256='b'.repeat(64);
+  if(variant==='changed manifest path')f.engine.bindings.asrRuntime.runtimeManifest.path+='.other';
+  await assert.rejects(f.retry(),{code:'ASR_RETRY_NOT_ALLOWED'});assert.equal(f.renderCalls.length,0);
+ });
+}
+
+const {createLocalAsrAdapter}=await import(new URL('app/input/preset/skills/video-ip-editing/scripts/asr-adapter.mjs',root));
+function manifestRecoveryFixture(t){
+ const cwd=realpathSync(mkdtempSync(join(tmpdir(),'r68-manifest-recovery-')));
+ t.after(()=>rmSync(cwd,{recursive:true,force:true}));
+ const file=(name,bytes)=>{const path=join(cwd,name);mkdirSync(dirname(path),{recursive:true});writeFileSync(path,bytes);return{path,sha256:digest(bytes),bytes:Buffer.byteLength(bytes)}};
+ const python=file('python/bin/python','fixture interpreter'),model=file('model.bin','fixture model');mkdirSync(join(cwd,'vendor'));
+ const worker=file('scripts/worker.py','fixture worker'),producer=file('scripts/transcribe_local_wav.py','fixture producer');
+ const manifest={schema:'huizuo-asr-runtime.v2',platform:process.platform,machine:process.arch,
+  python:{...python,path:'python/bin/python',prefix:'python'},vendor:{path:'vendor'},model:{...model,path:'model.bin'}};
+ const current={runtimeManifest:file('manifest.json',JSON.stringify(manifest)),worker,producer};
+ const historical=structuredClone(current);historical.runtimeManifest.sha256='f'.repeat(64);
+ const input=file('input.wav','controlled WAV fixture'),binding={ownerKey:'owner',sessionId:'session',taskId:'task',operationId:'original'};
+ const runsRoot=join(cwd,'runs'),attemptId='original-attempt',runRoot=join(runsRoot,digest(JSON.stringify(binding)).slice(0,32),attemptId);mkdirSync(runRoot,{recursive:true});
+ const request={schemaVersion:1,kind:'local-asr-preparation',binding,runtimeSha256:historical.runtimeManifest.sha256,
+  entrySha256:producer.sha256,input,outputRoot:runRoot,language:'auto',startSeconds:0,endSeconds:null};
+ const bytes=JSON.stringify(request,null,2)+'\n',requestRef={path:join(runRoot,'request.json'),sha256:digest(bytes),bytes:Buffer.byteLength(bytes)};writeFileSync(requestRef.path,bytes);
+ const failure={schemaVersion:1,status:'FAILED',code:'ASR_RESOURCE_CHANGED',requestSha256:requestRef.sha256,automaticRetry:false};
+ const receipt={schemaVersion:1,kind:'local-asr-process',binding,attemptId,requestSha256:requestRef.sha256,
+  startedAt:'2026-10-27T15:00:00Z',finishedAt:'2026-10-27T15:00:01Z',exitCode:1,exitSignal:null,code:null,spawned:true,
+  executable:python.path,cwd:runRoot,stdout:'',stderr:JSON.stringify(failure)+'\n',budget:{progressEvents:0},
+  args:['-I','-S','-B','-X','pycache_prefix='+join(cwd,'vendor','.no-bytecode'),worker.path,'--runtime-manifest',historical.runtimeManifest.path,
+   '--runtime-manifest-sha256',historical.runtimeManifest.sha256,'--entry-sha256',producer.sha256,'--request',requestRef.path,'--request-sha256',requestRef.sha256]};
+ const recover=()=>{writeFileSync(join(runRoot,'process.json'),JSON.stringify(receipt));return createLocalAsrAdapter({...current,runsRoot,assertCurrent:async()=>{}})
+  .recover({binding,attemptId,input},{historicalRuntime:historical,expectedRequest:requestRef,failureOnly:true})};
+ return{recover,current,historical,receipt,runRoot,requestRef,failure};
+}
+test('receipt-only recovery confirms the original pre-inference manifest failure',async t=>{
+ const f=manifestRecoveryFixture(t),before=readFileSync(f.requestRef.path);const result=await f.recover();
+ assert.equal(result.status,'FAILED');assert.equal(result.code,'ASR_RESOURCE_CHANGED');assert.equal(result.processSettled,true);
+ assert.equal(result.automaticRetry,false);assert.deepEqual(readFileSync(f.requestRef.path),before);
+});
+for(const variant of ['same manifest','changed worker','wrong executable','wrong argv','progress','stdout','signal','missing exit','raw result','transcript','failure file','unknown file']){
+ test('receipt-only manifest recovery rejects '+variant,async t=>{
+  const f=manifestRecoveryFixture(t);
+  if(variant==='same manifest')f.current.runtimeManifest={...f.historical.runtimeManifest};
+  if(variant==='changed worker')f.current.worker={...f.current.worker,sha256:'a'.repeat(64)};
+  if(variant==='wrong executable')f.receipt.executable='/other/python';
+  if(variant==='wrong argv')f.receipt.args.push('--other');
+  if(variant==='progress')f.receipt.budget.progressEvents=1;
+  if(variant==='stdout')f.receipt.stdout='inference started';
+  if(variant==='signal')f.receipt.exitSignal='SIGTERM';
+  if(variant==='missing exit')f.receipt.exitCode=null;
+  const outputs={'raw result':'raw-asr.json',transcript:'transcript.json','failure file':'asr-failure.json','unknown file':'unexpected'};
+  if(outputs[variant])writeFileSync(join(f.runRoot,outputs[variant]),JSON.stringify(variant==='failure file'?f.failure:{}));
+  const result=await f.recover();assert.equal(result.status,'UNKNOWN');assert.equal(result.processSettled,false);
+ });
+}
 for(const [name,change] of [
  ['unknown',f=>f.setObservation({status:'UNKNOWN'})],
  ['unsettled',f=>f.setObservation({processSettled:false})],

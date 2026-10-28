@@ -111,17 +111,17 @@ const source = {
 	description: "三选一：当前会话文件及哈希、内置样片、已绑定 sourceId。图片支持 PNG/JPEG/WebP，视频支持 MP4/MOV/M4V/WebM/MKV；用户选择代理清晰度时可用 LRF。"
 };
 const content = object$2({
-	title: text$3("封面主标题，最多 4096 个 Unicode 字符，仅允许 LF 换行；不会从设置样式推断文案。最终可见字幕、主标题和副标题默认不带标点；只有原用户明确要求使用或保留标点才按其指定范围覆盖。素材转录或模型自带标点不算指示。保留原换行和数字、缩写含义，3.5须等义写成三点五，不能变成35。"),
-	subtitle: text$3("封面副标题，最多 4096 个 Unicode 字符，仅允许 LF 换行。默认最终无标点；只有原用户明确要求使用或保留才覆盖。"),
-	subtitleText: text$3("字幕文本，最多 4096 个 Unicode 字符，仅允许 LF 换行。最终可见字幕、主标题和副标题默认不带标点；只有原用户明确要求使用或保留标点才按其指定范围覆盖。素材转录或模型自带标点不算指示。保留原换行和数字、缩写含义，3.5须等义写成三点五，不能变成35。"),
+	title: text$3("封面主标题，最多 4096 个 Unicode 字符，仅允许 LF 换行；不会从设置样式推断文案。最终可见字幕、主标题和副标题仅去掉句尾中英文句号、逗号、问号（。 . ， , ？ ?），保留句中标点、百分号、小数、单位和其他符号；只有原用户明确要求使用或保留标点才按其指定范围覆盖。素材转录或模型自带标点不算指示。保留原换行、3.5 等小数、百分号、单位和缩写，不改写原数字。"),
+	subtitle: text$3("封面副标题，最多 4096 个 Unicode 字符，仅允许 LF 换行。默认仅去掉句尾中英文句号、逗号、问号，保留句中标点、百分号、小数、单位和其他符号；只有原用户明确要求使用或保留才覆盖。"),
+	subtitleText: text$3("字幕文本，最多 4096 个 Unicode 字符，仅允许 LF 换行。最终可见字幕、主标题和副标题仅去掉句尾中英文句号、逗号、问号（。 . ， , ？ ?），保留句中标点、百分号、小数、单位和其他符号；只有原用户明确要求使用或保留标点才按其指定范围覆盖。素材转录或模型自带标点不算指示。保留原换行、3.5 等小数、百分号、单位和缩写，不改写原数字。"),
 	subtitleFile: {
 		...sourceFile,
-		description: "本机SRT/VTT字幕文件和实际哈希；保留原文件，解析原文与时间，不运行ASR。仅派生可见文本适用无标点规则，不改时间码、结构或哈希。"
+		description: "本机SRT/VTT字幕文件和实际哈希；保留原文件，解析原文与时间，不运行ASR。仅派生可见文本适用句尾中英文句号、逗号、问号去除规则，不改时间码、结构或哈希。"
 	},
 	subtitleCues: {
 		type: "array",
 		items: object$2({
-			text: text$3("明确字幕原文；默认派生无标点可见文本，原用户明确要求保留除外；保语义、换行和原证据。"),
+			text: text$3("明确字幕原文；默认仅去掉句尾中英文句号、逗号、问号，保留句中标点及百分号、小数、单位和其他符号，原用户明确要求保留除外；保语义、换行和原证据。"),
 			start: number$1("源视频起始秒数。"),
 			end: number$1("源视频结束秒数。"),
 			layers: {
@@ -200,7 +200,7 @@ const content = object$2({
 			"start",
 			"end"
 		]),
-		description: "已有明确时序的字幕；每层可见文字同样适用无标点规则，保原时间、顺序和布局，不冒充语音识别。"
+		description: "已有明确时序的字幕；每层可见文字同样适用句尾中英文句号、逗号、问号去除规则，保原时间、顺序和布局，不冒充语音识别。"
 	},
 	transcriptRefs: {
 		type: "array",
@@ -581,6 +581,11 @@ const videoSettingsParameters = object$2({ request: { oneOf: [
 const videoSettingsRenderParameters = object$2({ request: action("render", "按会员默认、任务覆盖和本次 draftRefs 冻结完整设置，执行本地渲染并交付新版本。纯封面仅表示本地图片产物；不发布、不调用付费生成。", {
 	task,
 	operationId: text$3("同一次明确制作的稳定操作 ID；重试必须沿用。省略时 Host 使用真实 tool call ID。"),
+	recoveryOnly: {
+		type: "boolean",
+		const: true,
+		description: "仅核验并恢复已有原操作的成品提交；无原预留即拒绝，不新建版本、不启动渲染。"
+	},
 	continuation: object$2({
 		expectedRevision: {
 			type: "integer",
@@ -853,13 +858,13 @@ const videoSettingsRenderParameters = object$2({ request: action("render", "按�
 						"type": "string",
 						"minLength": 1,
 						"maxLength": 4096,
-						"description": "根据本次最终保留内容提炼的主标题；原明确文案含义优先；默认无标点，原用户明确要求使用或保留除外。"
+						"description": "根据本次最终保留内容提炼的主标题；原明确文案含义优先；默认仅去掉句尾中英文句号、逗号、问号，保留句中标点及百分号、小数、单位和其他符号，原用户明确要求使用或保留除外。"
 					},
 					"subtitle": {
 						"type": "string",
 						"minLength": 1,
 						"maxLength": 4096,
-						"description": "根据本次保留内容提炼的副标题；是否需要由原预设决定；默认无标点，原用户明确要求使用或保留除外。"
+						"description": "根据本次保留内容提炼的副标题；是否需要由原预设决定；默认仅去掉句尾中英文句号、逗号、问号，保留句中标点及百分号、小数、单位和其他符号，原用户明确要求使用或保留除外。"
 					},
 					"frame": {
 						"type": "object",
@@ -943,13 +948,13 @@ const videoSettingsRenderParameters = object$2({ request: action("render", "按�
 						"type": "string",
 						"minLength": 1,
 						"maxLength": 4096,
-						"description": "根据本次最终保留内容提炼的主标题；原明确文案含义优先；默认无标点，原用户明确要求使用或保留除外。"
+						"description": "根据本次最终保留内容提炼的主标题；原明确文案含义优先；默认仅去掉句尾中英文句号、逗号、问号，保留句中标点及百分号、小数、单位和其他符号，原用户明确要求使用或保留除外。"
 					},
 					"subtitle": {
 						"type": "string",
 						"minLength": 1,
 						"maxLength": 4096,
-						"description": "根据本次保留内容提炼的副标题；是否需要由原预设决定；默认无标点，原用户明确要求使用或保留除外。"
+						"description": "根据本次保留内容提炼的副标题；是否需要由原预设决定；默认仅去掉句尾中英文句号、逗号、问号，保留句中标点及百分号、小数、单位和其他符号，原用户明确要求使用或保留除外。"
 					},
 					"frame": {
 						"type": "object",
@@ -1110,8 +1115,8 @@ const videoCardsParameters = object$2({ request: { oneOf: [
 			items: target
 		},
 		coverRevision: object$2({
-			title: text$3("新的封面主标题；非空，最多4096个Unicode字符，仅允许LF换行；新提供的可见文案默认无标点，原用户明确要求保留除外；省略保留原冻结文案"),
-			subtitle: text$3("新的封面副标题；非空，最多4096个Unicode字符，仅允许LF换行；新提供的可见文案默认无标点，原用户明确要求保留除外；省略保留原冻结文案"),
+			title: text$3("新的封面主标题；非空，最多4096个Unicode字符，仅允许LF换行；新提供的可见文案默认仅去掉句尾中英文句号、逗号、问号，保留句中标点及百分号、小数、单位和其他符号，原用户明确要求保留除外；省略保留原冻结文案"),
+			subtitle: text$3("新的封面副标题；非空，最多4096个Unicode字符，仅允许LF换行；新提供的可见文案默认仅去掉句尾中英文句号、逗号、问号，保留句中标点及百分号、小数、单位和其他符号，原用户明确要求保留除外；省略保留原冻结文案"),
 			frameSeconds: {
 				...number$1("已有成片中的选帧秒数；0有效；省略时沿用并映射原选帧，不把原素材秒数直接用于成片"),
 				minimum: 0
@@ -2508,6 +2513,13 @@ function physical(info) {
 		info.ctimeNs
 	].join(":");
 }
+function immutable(value) {
+	if (value && typeof value === "object" && !Object.isFrozen(value)) {
+		for (const child of Object.values(value)) immutable(child);
+		Object.freeze(value);
+	}
+	return value;
+}
 /** One file per verified member; callers never supply a path or a credential. */
 var VideoSettingsStore = class {
 	root;
@@ -2725,14 +2737,14 @@ var VideoSettingsStore = class {
 			await handle?.close().catch(() => {});
 		}
 	}
-	async load(path) {
+	async load(path, borrow = false) {
 		let started = performance.now();
 		const bytes = await this.readBytes(path);
 		recordPerformance("settings.read", performance.now() - started);
 		recordPerformance("settings.bytes", 0, bytes?.length ?? 0);
 		if (bytes === void 0) {
 			this.lastRead = void 0;
-			return initialState();
+			return borrow ? immutable(initialState()) : initialState();
 		}
 		try {
 			if (this.lastRead?.path !== path || !bytes.equals(this.lastRead.bytes)) {
@@ -2740,7 +2752,7 @@ var VideoSettingsStore = class {
 				const parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
 				recordPerformance("settings.parse", performance.now() - started);
 				started = performance.now();
-				const state = validateState(parsed);
+				const state = immutable(validateState(parsed));
 				recordPerformance("settings.validate", performance.now() - started);
 				this.lastRead = {
 					path,
@@ -2748,6 +2760,7 @@ var VideoSettingsStore = class {
 					state
 				};
 			} else recordPerformance("settings.cache-hit");
+			if (borrow) return this.lastRead.state;
 			started = performance.now();
 			const copy = structuredClone(this.lastRead.state);
 			recordPerformance("settings.clone", performance.now() - started);
@@ -2818,6 +2831,14 @@ var VideoSettingsStore = class {
 		assertCurrent();
 		const member = await this.prepare(ownerKey, false);
 		const state = await this.load(join(member, "state.json"));
+		assertCurrent();
+		return state;
+	}
+	/** Read-only authority view; every call still validates and reads the complete physical document. */
+	async readAuthority(ownerKey, assertCurrent) {
+		assertCurrent();
+		const member = await this.prepare(ownerKey, false);
+		const state = await this.load(join(member, "state.json"), true);
 		assertCurrent();
 		return state;
 	}
@@ -6114,7 +6135,7 @@ var VideoSettingsEngine = class {
 				"subtitle",
 				"frameSeconds"
 			]);
-			if (request.action !== "repair" || request.draftRefs?.length || request.targets?.some((target) => target.kind !== "cover")) fail("INVALID_REQUEST");
+			if (request.action !== "repair" || request.targets?.some((target) => target.kind !== "cover")) fail("INVALID_REQUEST");
 			for (const key of ["title", "subtitle"]) if (coverRevision[key] !== void 0) validateContentText(coverRevision[key], "request.coverRevision." + key, true);
 			if (coverRevision.frameSeconds !== void 0 && (!Number.isFinite(coverRevision.frameSeconds) || coverRevision.frameSeconds < 0)) fail("INVALID_REQUEST");
 		}
@@ -6268,8 +6289,8 @@ var VideoSettingsEngine = class {
 			if (input.mode !== "final" || input.snapshot.ownerKey !== id.ownerKey || !input.snapshot.sessionId) fail("SOURCE_NOT_AUTHORIZED");
 			const binding = input.snapshot.sourceBinding;
 			if (!binding || !("sourceId" in binding || "sessionId" in binding)) fail("SOURCE_NOT_AUTHORIZED");
-			const session = this.owned(id, input.snapshot.sessionId);
-			if (caller && this.owned(id, caller.sessionId).cwd !== session.cwd) fail("TASK_NOT_OWNED");
+			const session = this.owned(id, input.snapshot.sessionId, false);
+			if (caller && this.owned(id, caller.sessionId, false).cwd !== session.cwd) fail("TASK_NOT_OWNED");
 			await this.inputAccess(input, id, void 0, true, control.verifyBytes !== false);
 			await check();
 		})();
@@ -6335,6 +6356,7 @@ var VideoSettingsEngine = class {
 				sha256: source.sha256
 			},
 			redoOfVersion: request.version,
+			draftRefs: request.draftRefs ?? [],
 			...request.outputDirectory === void 0 ? {} : { outputDirectory: request.outputDirectory }
 		}, id, caller, signal, {
 			defaultsRevision: frozen.revision,
@@ -6776,7 +6798,8 @@ var VideoSettingsEngine = class {
 					"selectionPlan",
 					"dialogueReview",
 					"continuation",
-					"writerContinuation"
+					"writerContinuation",
+					"recoveryOnly"
 				],
 				artifact: ["previewId", "artifactPath"],
 				bindSource: [
@@ -7502,9 +7525,9 @@ var VideoSettingsEngine = class {
 			path: input.source.path,
 			sha256: input.source.sha256
 		}) !== canonicalJson(input.snapshot.ingest.workingSource)) fail("SOURCE_CHANGED");
-		const state = await this.store.read(id.ownerKey, id.check);
+		const state = await this.store.readAuthority(id.ownerKey, id.check);
 		if (caller) {
-			this.owned(id, caller.sessionId);
+			this.owned(id, caller.sessionId, false);
 			for (const ref of input.snapshot.draftRefs) {
 				if (!state.draftGrants?.[caller.sessionId]?.includes(ref.draftId)) fail("DRAFT_NOT_OWNED");
 				id.retainDependency?.(canonicalJson(["draft", ref.draftId]));
@@ -7516,7 +7539,7 @@ var VideoSettingsEngine = class {
 			}
 		}
 		const sessionId = input.snapshot.sessionId || caller?.sessionId;
-		if (sessionId) this.owned(id, sessionId);
+		if (sessionId) this.owned(id, sessionId, false);
 		const binding = input.snapshot.sourceBinding;
 		const caps = !binding || "sampleId" in binding ? !verifyBytes && authorityCaps ? authorityCaps : await this.bindings.capabilities() : void 0;
 		id.check();
@@ -7529,10 +7552,10 @@ var VideoSettingsEngine = class {
 			if (!caps?.samples.some((item) => item.sampleId === binding.sampleId && item.source.path === source.path && item.source.sha256 === source.sha256 && item.source.kind === source.kind)) fail("SOURCE_CHANGED");
 		} else if (binding && "sessionId" in binding) {
 			if (binding.sessionId !== sessionId || caller && caller.sessionId !== binding.sessionId) fail("SOURCE_NOT_AUTHORIZED");
-			this.owned(id, binding.sessionId);
+			this.owned(id, binding.sessionId, false);
 		} else if (!sample) if (sourceEntry) await this.authorizedSource(state, sourceEntry[0], id, caller, sessionId, verifyBytes);
 		else if (!sessionId) fail("SOURCE_NOT_AUTHORIZED");
-		else this.owned(id, sessionId);
+		else this.owned(id, sessionId, false);
 		if (input.snapshot.composition) {
 			const composition = input.snapshot.composition;
 			if (canonicalJson(composition.output) !== canonicalJson(input.snapshot.ingest?.originalSource)) fail("SOURCE_CHANGED");
@@ -7550,7 +7573,7 @@ var VideoSettingsEngine = class {
 		if (checkEditing) {
 			if (canonicalJson(await this.editing(state, frozenStyles(input.snapshot.styles, input.snapshot.targets), input.snapshot.targets, id, caller, sessionId, source.kind, verifyBytes) ?? null) !== canonicalJson(input.editing ?? null)) fail("SOURCE_CHANGED");
 		}
-		const current = await this.store.read(id.ownerKey, id.check);
+		const current = await this.store.readAuthority(id.ownerKey, id.check);
 		if (sourceEntry && canonicalJson(current.sources[sourceEntry[0]] ?? null) !== canonicalJson(sourceEntry[1])) fail("SOURCE_NOT_AUTHORIZED");
 		const music = input.snapshot.styles.editing?.audio.music;
 		if (checkEditing && music?.mode === "selected" && canonicalJson(current.sources[music.sourceId] ?? null) !== canonicalJson(state.sources[music.sourceId] ?? null)) fail("SOURCE_NOT_AUTHORIZED");
@@ -8622,7 +8645,8 @@ var VideoSettingsEngine = class {
 			task: selected.draft.task,
 			operationId: previewId,
 			source: clone(source),
-			content: clone(content)
+			content: clone(content),
+			...ingest ? { ingest: clone(ingest) } : {}
 		}, id.captured, {
 			signal,
 			assertCurrent: checkPreviewSource
@@ -8871,7 +8895,7 @@ var VideoSettingsEngine = class {
 					reason: "ASR_NORMALIZATION_REVISION_REQUIRED",
 					willRunInference: false
 				};
-				else if (!attempt.processing && this.bindings.asrRuntime && [
+				else if (!attempt.processing && this.bindings.asrRuntime && ([
 					"ASR_CHILD_START_FAILED",
 					"ASR_EXECUTABLE_MISSING",
 					"ASR_TIMEOUT",
@@ -8879,7 +8903,7 @@ var VideoSettingsEngine = class {
 					"ASR_PROGRESS_HANDLER_FAILED",
 					"RENDER_TIMEOUT",
 					"RENDER_LOG_LIMIT"
-				].includes(result.code ?? "")) recovery = {
+				].includes(result.code ?? "") || result.code === "ASR_RESOURCE_CHANGED" && runtime.runtimeManifest.path === this.bindings.asrRuntime.runtimeManifest.path && runtime.runtimeManifest.sha256 !== this.bindings.asrRuntime.runtimeManifest.sha256 && canonicalJson(runtime.worker) === canonicalJson(this.bindings.asrRuntime.worker) && canonicalJson(runtime.producer) === canonicalJson(this.bindings.asrRuntime.producer))) recovery = {
 					action: "retryInference",
 					reason: result.code,
 					willRunInference: true
@@ -8952,7 +8976,7 @@ var VideoSettingsEngine = class {
 		if (!failureOnly && historical && verifyMedia && canonicalJson((await this.bindings.capabilities()).rendererIdentity) !== canonicalJson(selection.rendererIdentity)) fail("RENDERER_CHANGED");
 		id.check();
 		signal.throwIfAborted();
-		const current = await this.store.read(id.ownerKey, id.check);
+		const current = await this.store.readAuthority(id.ownerKey, id.check);
 		for (const ref of selection.request.draftRefs ?? []) this.draft(current, ref, caller, id);
 		if (selection.sourceBinding && "sourceId" in selection.sourceBinding) {
 			const source = await this.authorizedSource(current, selection.sourceBinding.sourceId, id, caller, session.id, verifyMedia);
@@ -9159,15 +9183,23 @@ var VideoSettingsEngine = class {
 		const capabilities = await this.bindings.capabilities({ signal });
 		await check();
 		if (canonicalJson(capabilities.rendererIdentity) !== canonicalJson(record.selection.rendererIdentity)) fail("RENDERER_CHANGED");
+		const tick = async () => {
+			id.check();
+			signal.throwIfAborted();
+			const session = this.owned(id, record.task.sessionId, false);
+			if (record.cwd !== session.cwd || record.selection.cwd !== session.cwd || caller && caller.sessionId !== session.id || !this.writerQuiescent(record, id)) fail("SELECTION_PREPARATION_CHANGED");
+		};
 		await this.bindings.verifyIngest(ingest, {
 			signal,
-			assertCurrent: check
+			assertCurrent: check,
+			assertTick: tick
 		});
 		await check();
 		if (selected.composition) {
 			await this.bindings.verifyComposition(selected.composition, {
 				signal,
-				assertCurrent: check
+				assertCurrent: check,
+				assertTick: tick
 			});
 			await check();
 		}
@@ -9223,7 +9255,7 @@ var VideoSettingsEngine = class {
 			if ((record.selection.selected.editing?.speed ?? 1) !== 1 || plan.dialogue || plan.ranges.length !== 1 || plan.ranges[0].startSeconds !== 0 || Math.abs(plan.ranges[0].endSeconds - clock.durationSeconds) > 1e-8 || record.selection.request.clip && (record.selection.request.clip.startSeconds !== 0 || Math.abs(record.selection.request.clip.endSeconds - clock.durationSeconds) > 1 / context.fps)) fail("AUTHORED_SELECTION_MUST_PRESERVE_SOURCE");
 		}
 		if (request.dialogueReview && !plan.dialogue) fail("DIALOGUE_REVIEW_REQUIRED");
-		const clip = record.selection.request.clip, clock = record.selection.selected.ingest.clock, fps = context.fps;
+		const clip = record.selection.selected.content.subtitleCues?.length ? void 0 : record.selection.request.clip, clock = record.selection.selected.ingest.clock, fps = context.fps;
 		const ranges = editingSelectionFrames({
 			mode: "keep-words",
 			ranges: plan.ranges
@@ -9968,7 +10000,7 @@ var VideoSettingsEngine = class {
 		if (trusted) await trusted.assertCurrent();
 		const session = this.owned(id, request.task.sessionId), caps = await this.bindings.capabilities();
 		id.check();
-		const clip = this.clip(trusted?.clip ?? request.clip);
+		let clip = this.clip(trusted?.clip ?? request.clip);
 		if (request.outputDirectory !== void 0) {
 			if (!safeText(request.outputDirectory) || !isAbsolute(request.outputDirectory) || resolve(request.outputDirectory) !== request.outputDirectory) fail("OUTPUT_DIRECTORY_INVALID");
 			let existing = request.outputDirectory;
@@ -10002,7 +10034,7 @@ var VideoSettingsEngine = class {
 			sha256: trusted.source.sha256
 		} : void 0);
 		if (!renderSource || "sampleId" in renderSource || trusted?.sourceBinding && "sampleId" in trusted.sourceBinding) fail("SAMPLE_PREVIEW_ONLY");
-		const { ownerEpoch: _requestOwnerEpoch, ...originalRenderRequest } = request;
+		const { ownerEpoch: _requestOwnerEpoch, recoveryOnly, ...originalRenderRequest } = request;
 		const renderRequestDigest = styleSha256({
 			request: originalRenderRequest,
 			workActionRequest: trusted?.workActionRequest ?? null
@@ -10020,6 +10052,7 @@ var VideoSettingsEngine = class {
 			if (!object(saved)) fail("SNAPSHOT_MISMATCH");
 			return this.recoverPublication(request, previousExecution.reservation, previousExecution.requestDigest, saved.asr, id, caller, signal, trusted, previousExecution.assertCurrent, previousExecution.inputAuthorityRevision, previousExecution.inputUploadBindings, previousExecution.inputAuthorityDependencies);
 		}
+		if (recoveryOnly) fail("EXECUTION_BINDING_UNAVAILABLE");
 		const issuedState = await this.store.read(id.ownerKey, id.check);
 		id.check();
 		const issuedCwd = issuedState.tasks[taskKey(request.task)]?.issued?.cwd;
@@ -10054,6 +10087,7 @@ var VideoSettingsEngine = class {
 		}
 		if (!trusted && !retry && admission) await this.claimRender(request, id, caller, admission);
 		if (request.selectionPlan) retry = await this.completeSelection(request, retry, id, caller, signal);
+		if (retry?.selectionPlan && retry.selection.selected.content.subtitleCues?.length) clip = void 0;
 		const authority = await this.captureCommitAuthority(id, request.task.sessionId, caller, signal);
 		const commitAuthority = authority.guard;
 		id = authority.id;
@@ -10074,9 +10108,11 @@ var VideoSettingsEngine = class {
 				revision: trusted.defaultsRevision
 			} : await this.taskStyles(task, id, caller, request.redoOfVersion, request.targets, memberDefaults(current), renderSource);
 			let styles = clone(base.styles);
+			if (trusted?.editing === null && request.targets.every((target) => target.kind === "cover")) delete styles.editing;
 			if (!trusted && request.redoOfVersion === void 0) for (const [key, style] of Object.entries(task.overrides)) styles = setStyle(styles, targetFromKey(key), style);
 			for (const ref of request.draftRefs ?? []) {
 				const draft = this.draft(current, ref, caller, id);
+				if (trusted?.editing === null && request.targets.every((target) => target.kind === "cover") && (draft.scope !== "task" || canonicalJson(draft.task) !== canonicalJson(request.task) || draft.target.kind !== "cover" || !request.targets.some((target) => targetKey(target) === targetKey(draft.target)))) fail("INVALID_REQUEST");
 				styles = setStyle(styles, draft.target, draft.style);
 			}
 			for (const target of request.targets) if (target.kind === "editing" || target.kind === "subtitle" && target.ratio) styles = setStyle(styles, target, getStyle(styles, target));
@@ -10142,12 +10178,15 @@ var VideoSettingsEngine = class {
 			if (selected.styles.editing) delete selected.styles.editing.selection;
 		}
 		if (migration) {
-			selected.source = {
-				...clone(selected.composition?.source ?? selected.ingest?.originalSource ?? selected.source),
-				...selected.source.frameSeconds === void 0 ? {} : { frameSeconds: selected.source.frameSeconds }
-			};
-			delete selected.ingest;
-			delete selected.composition;
+			const oldAsr = retry.selection.asrRuntime, currentAsr = this.bindings.asrRuntime;
+			if (!(selected.ingest && !selected.composition && failureObservation?.result.code === "ASR_RESOURCE_CHANGED" && canonicalJson(retry.selection.runtime) === canonicalJson(this.bindings.runtime) && oldAsr.runtimeManifest.path === currentAsr?.runtimeManifest.path && oldAsr.runtimeManifest.sha256 !== currentAsr.runtimeManifest.sha256 && canonicalJson(oldAsr.worker) === canonicalJson(currentAsr.worker) && canonicalJson(oldAsr.producer) === canonicalJson(currentAsr.producer))) {
+				selected.source = {
+					...clone(selected.composition?.source ?? selected.ingest?.originalSource ?? selected.source),
+					...selected.source.frameSeconds === void 0 ? {} : { frameSeconds: selected.source.frameSeconds }
+				};
+				delete selected.ingest;
+				delete selected.composition;
+			}
 			executionAudio(selected.styles);
 			if (selected.editing && !Object.hasOwn(selected.editing.audio, "loudness")) {
 				if (!selected.styles.editing) fail("INVALID_STYLE");
@@ -10309,14 +10348,14 @@ var VideoSettingsEngine = class {
 			const original = history.frozen?.asr;
 			if (original && history.frozen?.version === request.redoOfVersion && canonicalJson([
 				selected.source,
-				selected.content.transcripts,
-				selected.content.wav,
+				selected.content.transcripts ?? null,
+				selected.content.wav ?? null,
 				selected.ingest ?? null,
 				selected.composition ?? null
 			]) === canonicalJson([
 				original.source,
-				original.content.transcripts,
-				original.content.wav,
+				original.content.transcripts ?? null,
+				original.content.wav ?? null,
 				original.ingest ?? null,
 				original.composition ?? null
 			])) {
@@ -10336,7 +10375,7 @@ var VideoSettingsEngine = class {
 			signal.throwIfAborted();
 			if (current.frozen?.version !== request.redoOfVersion || canonicalJson(current.frozen?.asr ?? null) !== canonicalJson(inherited)) fail("ASR_EVIDENCE_CONFLICT");
 		};
-		if (!trusted && selected.source.kind === "video" && (request.selectionGoal || request.targets.some((target) => target.kind === "subtitle") || selected.editing && selected.editing.pause !== "preserve") && !selected.content.transcripts?.length && !selected.content.wav && (request.selectionGoal || !selected.content.subtitleCues?.length)) {
+		if (!trusted && !retry?.selectionPlan && selected.source.kind === "video" && (request.selectionGoal || request.targets.some((target) => target.kind === "subtitle") || selected.editing && selected.editing.pause !== "preserve") && !selected.content.transcripts?.length && !selected.content.wav && (request.selectionGoal || !selected.content.subtitleCues?.length)) {
 			if (!this.bindings.asrRuntime) fail("INSTALLED_ASR_DEPENDENCY_UNBOUND");
 			const { ownerEpoch: _ownerEpoch, ...originalRequest } = request;
 			const selection = retry && !migration ? retry.selection : {
@@ -10393,6 +10432,8 @@ var VideoSettingsEngine = class {
 			operationId,
 			source: clone(selected.source),
 			content: clone(selected.content),
+			...dialoguePlan?.dialogue ? { sentenceEnds: dialoguePlan.dialogue.sentences.map((sentence) => sentence.lastWordIndex) } : {},
+			...selected.ingest ? { ingest: clone(selected.ingest) } : {},
 			...dialogueRevision ?? trusted?.subtitleRevision ? { subtitleRevision: clone(dialogueRevision ?? trusted?.subtitleRevision) } : {}
 		}, id.captured, {
 			signal,
@@ -10492,7 +10533,7 @@ var VideoSettingsEngine = class {
 					...trusted?.workActionRequest === void 0 ? {} : { workActionRequest: clone(trusted.workActionRequest) }
 				},
 				snapshot: clone(intent)
-			}, id.captured, caller);
+			}, id.captured, caller, signal);
 			id.check();
 			checkDisplay();
 			if (trusted) await trusted.assertCurrent();

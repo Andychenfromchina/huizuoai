@@ -111,6 +111,9 @@ test('both native render faces keep the strict original writer selector distinct
  for(const rows of descriptors){
   const codec=rows.find(row=>row.method==='call').parameters[0].codec.create();
   assert.deepEqual(codec.parse(render),render);
+  const recovery={...render,writerContinuation:{...render.writerContinuation,recoveryOnly:true}};
+  assert.deepEqual(codec.parse(recovery),recovery);
+  assert.equal(codec.safeParse({...recovery,writerContinuation:{...recovery.writerContinuation,recoveryOnly:false}}).success,false);
   for(const bad of [{recordId:'bad'},{preparedSha256:'bad'},{recordId:'A'.repeat(64)},{root:'/private'},{ready:true},{preparedSha256:17}])
    assert.equal(codec.safeParse({...render,writerContinuation:{...render.writerContinuation,...bad}}).success,false,JSON.stringify(bad));
   const both={...render,continuation:{expectedRevision:2,originalInputDigest:'a'.repeat(64),inputRevision:'b'.repeat(64),successorInputDigest:'c'.repeat(64)}};

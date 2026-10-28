@@ -289,6 +289,8 @@ export interface VideoSettingsBindings {
         assertCurrent(): Promise<void>;
     }>;
     readTaskDisplayInputs?(input: {
+        ingest?: MediaIngest;
+        sentenceEnds?: number[];
         mode: 'final' | 'preview';
         targets?: Target[];
         task: TaskRef;
@@ -305,7 +307,7 @@ export interface VideoSettingsBindings {
         check(): void;
         assertCurrent(): Promise<void>;
     }>;
-    reserveExecution?(input: ExecutionReservationInput, captured: CapturedOwner, caller?: Caller): Promise<ExecutionReservation>;
+    reserveExecution?(input: ExecutionReservationInput, captured: CapturedOwner, caller?: Caller, signal?: AbortSignal): Promise<ExecutionReservation>;
     lookupExecution?(input: {
         task: TaskRef;
         operationId: string;

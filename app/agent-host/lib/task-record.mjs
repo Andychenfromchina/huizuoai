@@ -123,7 +123,7 @@ function foldGenerationStatus(rec, args, value) {
   // A checked status updates the saved job, never a render, card, pipeline completion or new submission.
   Object.assign(job, { state: value.phase, durableRevision: value.revision, providerTaskIdKnown: value.taskIdKnown,
     providerOutcome: value.providerOutcome, providerBill: value.providerBill, memberCharge: value.memberCharge,
-    code: value.code, statusObservedAt: value.updatedAt });
+    code: value.code, statusObservedAt: value.updatedAt, progressPhase: value.phase });
 }
 
 function foldArk(rec, tool, args, v) {
@@ -138,6 +138,9 @@ function foldArk(rec, tool, args, v) {
   if (!jobPath) return;
   const j = rec.ark[jobPath] ?? {};
   if (v.schema_version === 'ark-durable-generation-receipt.v1') {
+    const {schema_version,workId,version,task_id,job_path,video,qc,...snapshot} = v;
+    delete j.progressPhase;
+    try { validateGenerationStatus(snapshot, v.durableJobId); j.progressPhase = snapshot.phase; } catch { /* no progress from malformed status */ }
     // Durable task_id is the local job, and phase is authoritative; it is not a supplier task ID.
     j.state = str(v.phase) ?? 'UNKNOWN';
     j.durableJobId = str(v.durableJobId) ?? j.durableJobId;
@@ -227,11 +230,20 @@ export function createTaskRecords({ userDataRoot, fsImpl } = {}) {
 
 // R68: pure views over the existing Host journal. Callers supply pipeline IDs
 // selected through the verified execution snapshot; model arguments never select them.
+export function generationProgressPhase(rec, p) {
+  const d = p?.data ?? {}, job = rec.ark?.[d.jobPath];
+  return p?.kind === 'seedance' && job?.durableJobId === d.durableJobId && job?.localJobId === d.taskId
+    && typeof d.durableJobId === 'string' && typeof d.taskId === 'string' && job.state === job.progressPhase
+    && ['QUEUED','GENERATING','DOWNLOADING','QC','DELIVERY_PENDING','DELIVERED'].includes(job.progressPhase)
+    ? job.progressPhase : null;
+}
 export function taskProgressFacts(rec, pipelineIds) {
   const facts = new Set();
   for (const id of pipelineIds) {
     const p = rec.pipelines?.[id]; if (!p) continue;
     const d = p.data ?? {}, prefix = p.kind + ':';
+    const phase = generationProgressPhase(rec,p);
+    if (phase) facts.add(prefix + 'phase:' + JSON.stringify([d.durableJobId,d.taskId,phase]));
     for (const step of p.steps ?? []) {
       if (!['DONE','PREPARED','APPLIED_VERIFIED'].includes(step.state)) continue;
       if (/^(hash|music-hash|music-bind|subtitle-file|source-hash|source-prepare|render|revise|prepare|freeze|execute|complete|postprocess|publish|composition-source-[0-9]+)$/.test(step.stage ?? ''))

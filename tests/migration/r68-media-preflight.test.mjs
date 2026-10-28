@@ -400,6 +400,21 @@ test('authored cover analysis refuses timing changes before adopting a selection
  assert.equal(commits,0);assert.equal(record.selection.selected.editing.speed,2);
  assert.equal(record.selection.selected.content.subtitleCues[0].end,4);
 });
+test('authored full-source cover analysis retains the final working frame across container duration rounding',async t=>{
+ const {engine}=await setupEngine(t),task={sessionId:'session',taskId:'authored-full'},hash='a'.repeat(64),duration=362/24;
+ const request={action:'render',task,operationId:'authored-full',targets:[{kind:'subtitle'}],selectionGoal:'read actual source',clip:{startSeconds:0,endSeconds:15.072},
+  selectionPlan:{attemptId:'attempt',transcriptSha256:hash,ranges:[{startSeconds:0,endSeconds:duration}],reason:'preserve the original'}};
+ const {selectionPlan,...original}=request;
+ const record={currentAttemptId:'attempt',operationId:request.operationId,task,selection:{request:original,selected:{styles:{},source:{},
+  content:{subtitleCues:[{text:'locked words',start:4,end:6.5}]},editing:{speed:1,targetDuration:{mode:'source'}},
+  ingest:{clock:{durationSeconds:duration,frameCount:362,frameRate:{numerator:24,denominator:1}}}}}};
+ engine.selectionEvidence=async()=>({context:{transcriptSha256:hash,fps:24,speed:1},words:[{startSeconds:4,endSeconds:6.5}],result:{warnings:[]}});
+ const committed=[];engine.asrRecord=async input=>{committed.push(input);return {...record,attempts:[{hostAdopted:true}]};};
+ await engine.completeSelection(request,record,{check(){}},undefined,new AbortController().signal);
+ assert.equal(committed[0].action,'plan');assert.deepEqual(committed[0].plan,selectionPlan);
+ assert.equal(committed[1].action,'adopt');assert.equal(request.clip.endSeconds,15.072);
+ assert.equal(record.selection.selected.content.subtitleCues[0].end,6.5);
+});
 
 
 test('normal render admission checks the original writer before minting any new pre-media proof',async t=>{
@@ -418,6 +433,33 @@ test('normal render admission checks the original writer before minting any new 
  assert.equal(seen.length,1);assert.deepEqual(seen[0],request);
  const id=engine.identity(),state=await engine.store.read(id.ownerKey,id.check);
  assert.equal(state.tasks[JSON.stringify(['session',task.taskId])]?.renderOperations,undefined);
+});
+
+test('adopted authored cover selection reaches rendering with its original ASR and every working frame',async t=>{
+ const task={sessionId:'session',taskId:'adopted-authored'},duration=362/24,targets=[{kind:'editing'},{kind:'subtitle'}];
+ let asrCalls=0,reserved,displayInput;
+ const {engine}=await setupEngine(t,{runtime:{},asrRuntime:{},
+  session:id=>id==='session'?{id,cwd:root,accountOwner:{platformOrigin:'https://r68.invalid',memberId:'r68-member'},currentTask:task}:undefined,
+  capabilities:async()=>({samples:[],rendererIdentity:{}}),verifyIngest:async(_input,options)=>options.assertCurrent(),
+  readTaskDisplayInputs:async input=>{displayInput=input;return null;},
+  reserveExecution:async input=>{reserved=input;throw Object.assign(Error('reservation boundary'),{code:'TEST_RESERVATION_BOUNDARY'});},
+  ingestExecution:async()=>{throw Error('no media effects');},
+ });
+ const styles=styleModule.createDefaultStyles(),id=engine.identity(),source={kind:'video',path:resolve(root,'unused-video.mp4'),sha256:'a'.repeat(64)};
+ styles.editing=styleModule.classicStyle({kind:'editing'});
+ const editing=await engine.editing({},styles,targets,id,undefined,'session','video');
+ const request={action:'render',task,operationId:'adopted-authored',targets,source:{path:source.path,sha256:source.sha256},content:{},selectionGoal:'cover only',clip:{startSeconds:0,endSeconds:15.072}};
+ const record={operationId:request.operationId,currentAttemptId:'attempt',selectionPlan:{ranges:[{startSeconds:0,endSeconds:duration}]},
+  attempts:[{hostAdopted:true,evidence:{operationId:request.operationId,attemptId:'attempt',status:'TRANSCRIBED_NOT_QC',semanticQC:'UNVERIFIED',warnings:[],emptyResult:false}}],
+  selection:{request,rendererIdentity:{},runtime:{},asrRuntime:{},selected:{styles,editing,source,fonts:[],defaultsRevision:'b'.repeat(64),content:{subtitleCues:[{text:'locked dialogue',start:4,end:6.5}]},
+   ingest:{workingSource:source,originalSource:source,clock:{frameCount:362,durationSeconds:duration,frameRate:{numerator:24,denominator:1}}}}}};
+ engine.prepareRenderAsr=async()=>{asrCalls++;throw Error('adopted analysis must not restart');};
+ await assert.rejects(engine.renderInternal(request,id,undefined,new AbortController().signal,undefined,record),{code:'TEST_RESERVATION_BOUNDARY'});
+ assert.deepEqual(displayInput.ingest,record.selection.selected.ingest);
+ assert.equal(asrCalls,0);assert.equal(reserved.snapshot.clip,undefined);
+ assert.deepEqual(reserved.snapshot.editing.selection.ranges,record.selectionPlan.ranges);
+ assert.equal(reserved.snapshot.content.subtitleCues[0].end,6.5);
+ assert.equal(request.clip.endSeconds,15.072);
 });
 
 // H: the real producer's missing / permission-denied directory rows survive the Host and remote codecs.
@@ -479,4 +521,29 @@ test('default output readiness permits only a missing leaf, never a dangling lin
  const explicit=await settings.readMediaReadiness({...args,defaultOutput:false});assert.equal(explicit.directories.find(x=>x.role==='output').code,'SOURCE_NOT_FOUND');
  await readinessFs.symlink(resolve(f.directory,'missing-target'),output);
  const linked=await settings.readMediaReadiness(args);assert.equal(linked.directories.find(x=>x.role==='output').code,'SOURCE_NOT_FOUND');
+});
+
+
+test('disk recheck includes new concurrent plans without changing the original destination identity',async t=>{
+ const source=readFileSync(resolve(root,'app/video-settings.mjs'),'utf8');
+ const body=source.slice(source.indexOf('export function recheckActiveMediaDisk('),source.indexOf('\nexport const name ='));
+ const recheckActiveMediaDisk=vm.runInNewContext(body.replace('export function','function')+';recheckActiveMediaDisk',{lstatSync:(await import('node:fs')).lstatSync,recheckMediaDisk:disk.recheckMediaDisk,fail:code=>{throw Object.assign(Error(code),{code});}});
+ const fs=await import('node:fs/promises');
+ const parent=await fs.realpath(await fs.mkdtemp(resolve(tmpdir(),'r68-disk-concurrency-')));
+ t.after(()=>fs.rm(parent,{recursive:true,force:true}));
+ const ownPath=resolve(parent,'own'),peerPath=resolve(parent,'peer');
+ await fs.mkdir(ownPath);await fs.mkdir(peerPath);
+ const own=disk.estimateMediaImport({sourceBytes:10,storagePath:ownPath});
+ const peer=disk.estimateMediaImport({sourceBytes:20,storagePath:peerPath});
+ const before=await disk.checkMediaDisk([own]);
+ assert.throws(()=>disk.recheckMediaDisk([own,peer],before),{code:'EDIT_DISK_SPACE_CHECK_FAILED'});
+ const after=recheckActiveMediaDisk([own],before,()=>{},[peer]);
+ assert.equal(after.volumes[0].estimatedBytes,'30');
+ assert.equal(after.volumes[0].requiredFreeBytes,String(36+67108864));
+ const low=disk.estimateMediaImport({sourceBytes:2**50,storagePath:peerPath});
+ assert.throws(()=>recheckActiveMediaDisk([own],before,()=>{},[low]),{code:'EDIT_DISK_SPACE_LOW'});
+ await fs.rename(peerPath,peerPath+'-old');await fs.symlink(peerPath+'-old',peerPath);
+ assert.throws(()=>recheckActiveMediaDisk([own],before,()=>{},[peer]),{code:'EDIT_DISK_SPACE_CHECK_FAILED'});
+ await fs.rename(ownPath,ownPath+'-old');await fs.mkdir(ownPath);
+ assert.throws(()=>recheckActiveMediaDisk([own],before,()=>{},[]),{code:'EDIT_DISK_SPACE_CHECK_FAILED'});
 });

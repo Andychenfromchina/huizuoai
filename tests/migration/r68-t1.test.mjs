@@ -1233,7 +1233,7 @@ test('R68 entry fence: original ToolRuntime identity replacement invalidates its
 
 // Original v6-create-consumer fixture adapted to the current prepare -> original
 // submit path. Only transport is substituted; no Host/profile/model/provider run.
-async function originalArkCreateFixture(t,{transportThrows=false,deny=false}={}){
+async function originalArkCreateFixture(t,{transportThrows=false,deny=false,readTaskIntent,humanSource,durationSeconds=5}={}){
  const fs=await import('node:fs'),path=await import('node:path'),os=await import('node:os');
  const {createHash}=await import('node:crypto');
  const {createArkExecutor,canonicalDigest}=await import('../../app/input/packages/dsh-ark-generation/lib/executor.js');
@@ -1258,7 +1258,7 @@ async function originalArkCreateFixture(t,{transportThrows=false,deny=false}={})
   character_id:'role-'+i,character_name:name,catalog_revision:'c'.repeat(64),image:{kind:'ark_person',reference_sha256:sha('image'+i)},
   voice:{kind:'ark_video_voice',reference_sha256:sha('voice'+i)},video_ready:true,credential_configured:true}));
  const rawText='甲和乙站在窗边说话，生成5秒视频。';
- const human={sessionId:'fixture-session',humanMessageId:'fixture-human',contentSha256:sha(rawText),rawText};
+ const human=humanSource??{sessionId:'fixture-session',humanMessageId:'fixture-human',contentSha256:sha(rawText),rawText};
  const intent={mode:'generate',source:generationHumanSource(human)},calls=[];
  const readContracts=()=>readBundledGenerationContracts(bundle,{now:at});
  // A controlled plan authority with independent current state, matching the
@@ -1300,11 +1300,19 @@ async function originalArkCreateFixture(t,{transportThrows=false,deny=false}={})
   job_id:'source-job',version:'V7',lines:['甲','乙'].map((name,i)=>({line_id:'line-'+i,character_name:name,start_ms:i*2200,
    end_ms:i*2200+2000,expected_text:'角色'+i+'说独立原文。'}))}));
  const prepared=await preparer.prepare({taskId:'fixture-task',version:'V7',characterNames:['甲','乙'],topic:'offline observation',
-  basePromptPath:'drafts/prompt.txt',dialoguePath:'drafts/dialogue.json',settings:{resolution:'720p',ratio:'9:16',duration_seconds:5,
-   fps_assumption:24,generate_audio:true,return_last_frame:false,output_format:'mp4',watermark:false}},{readHuman:()=>human});
+  basePromptPath:'drafts/prompt.txt',dialoguePath:'drafts/dialogue.json',settings:{resolution:'720p',ratio:'9:16',duration_seconds:durationSeconds,
+  fps_assumption:24,generate_audio:true,return_last_frame:false,output_format:'mp4',watermark:false}},{readHuman:()=>human});
  const locator={workId:'fixture-work',version:'V7',durableJobId:prepared.durable_job_id,expectedRevision:prepared.durable_revision};
- const submit=()=>{if(deny)revoked=true;return executor.durable.submitOriginal(locator,{assertCurrent:check,readTaskIntent:()=>intent});};
- return {executor,submit,calls,locator,ownerKey,denied,changePlan:()=>{currentPlan={...currentPlan,revision:2};}};
+ const submit=()=>{if(deny)revoked=true;return executor.durable.submitOriginal(locator,{assertCurrent:check,readTaskIntent:readTaskIntent??(()=>intent)});};
+ const executeTool=async exec=>{
+  const {registerGenerationTools,ARK_EXECUTE_TOOL}=await import('../../app/input/packages/dsh-ark-generation/lib/tools.js');
+  hostBinding.preparationPath=prepared.preparation_path;
+  const tools=new Map();
+  registerGenerationTools({tools:{register:tool=>tools.set(tool.name,tool)}},executor,workspace,undefined,undefined,
+   {sessionAuthority:{checkCurrent:check,captureCheck:()=>check}});
+  return tools.get(ARK_EXECUTE_TOOL).execute({jobPath:path.resolve(workspace,prepared.job_path)},exec);
+ };
+ return {executor,submit,executeTool,calls,locator,ownerKey,denied,workspace,changePlan:()=>{currentPlan={...currentPlan,revision:2};}};
 }
 
 test('R68 actual Create: durable admitted POST and throwing POST are counted without changing outcome',async t=>{
@@ -2192,4 +2200,175 @@ test('R67 membership feedback: completed native review '+fault+' inside execute 
  };
  const result=await f.execute(f.prepare('member_read',{}));
  assert.equal(f.trace.reviews,1);assert.equal(result.isError,true);assert.equal(f.trace.bodies,0);
+});
+
+test('B88 actual Host long work pauses idle and starts a fresh idle window at completion',async t=>{
+ let at=1000;t.mock.method(Date,'now',()=>at);
+ const f=await nativeHost(t),exec={agent:f.agent,name:'video_settings_render',arguments:{},parent:{},signal:f.controller.signal};
+ assert.equal((await f.pretool(exec,async()=>({kind:'allow'}))).kind,'allow');
+ const run=f.world.handlers['tools/execute'].at(-1);
+ await run(exec,async()=>{
+  at+=660000;
+  assert.equal((await f.pretool({...exec,name:'video_settings',arguments:{request:{action:'read'}}},async()=>({kind:'allow'}))).kind,'allow');
+  return {ok:true};
+ });
+ assert.equal((await f.pretool(exec,async()=>({kind:'allow'}))).kind,'allow','11-minute completion must permit postprocessing');
+ at+=599999;assert.equal((await f.pretool(exec,async()=>({kind:'allow'}))).kind,'allow');
+ at++;assert.equal((await f.pretool(exec,async()=>({kind:'allow'}))).info.code,'TASK_NO_PROGRESS');
+});
+test('live recovery: long preparation reads pause elapsed time without renewing idle progress',async t=>{
+ let at=1000;t.mock.method(Date,'now',()=>at);const f=await nativeHost(t);
+ const exec={agent:f.agent,name:'video_settings',arguments:{request:{action:'readPreparation'}},parent:{},signal:f.controller.signal};
+ await f.pretool(exec,async()=>({kind:'allow'}));at+=300000;
+ await f.world.handlers['tools/execute'].at(-1)(exec,async()=>{
+  at+=660000;
+  assert.equal((await f.pretool({...exec,name:'video_settings_render'},async()=>({kind:'allow'}))).kind,'allow');
+  return {ok:true};
+ });
+ const next={...exec,name:'video_settings_render'};
+ assert.equal((await f.pretool(next,async()=>({kind:'allow'}))).kind,'allow');
+ at+=299999;assert.equal((await f.pretool(next,async()=>({kind:'allow'}))).kind,'allow');
+ at++;assert.equal((await f.pretool(next,async()=>({kind:'allow'}))).info.code,'TASK_NO_PROGRESS');
+});
+test('B88 actual Host polling and wrapper calls cannot renew idle time',async t=>{
+ for(const name of ['ark_generation_status','ark_generation_complete','task_status','seedance_generate'])await t.test(name,async t=>{
+  let at=1000;t.mock.method(Date,'now',()=>at);const f=await nativeHost(t);
+  const exec={agent:f.agent,name,arguments:{phase:'GENERATING',executing:true},parent:{},signal:f.controller.signal};
+  await f.pretool(exec,async()=>({kind:'allow'}));
+  const run=f.world.handlers['tools/execute'].at(-1);
+  at+=300000;await run(exec,async()=>({ok:true}));at+=300000;
+  assert.equal((await f.pretool({...exec,name:'video_settings_render'},async()=>({kind:'allow'}))).info.code,'TASK_NO_PROGRESS');
+ });
+});
+test('B88 actual Host failed work ends the pause and cancellation remains terminal',async t=>{
+ for(const cancelled of [false,true])await t.test(String(cancelled),async t=>{
+  let at=1000;t.mock.method(Date,'now',()=>at);const f=await nativeHost(t);
+  const exec={agent:f.agent,name:'video_settings_render',arguments:{},parent:{},signal:f.controller.signal};
+  await f.pretool(exec,async()=>({kind:'allow'}));
+  await assert.rejects(f.world.handlers['tools/execute'].at(-1)(exec,async()=>{
+   at+=660000;if(cancelled)f.controller.abort({kind:'user'});throw Error('original failure');
+  }),/original failure/);
+  const next={...exec,signal:new AbortController().signal};
+  if(!cancelled)assert.equal((await f.pretool(next,async()=>({kind:'allow'}))).kind,'allow');
+  at+=600000;assert.equal((await f.pretool(next,async()=>({kind:'allow'}))).info.code,cancelled?'TASK_STOPPED':'TASK_NO_PROGRESS');
+ });
+});
+test('B88 validated original generation phases advance once; forged or repeated status does not',()=>{
+ const r=taskRecord.emptyRecord('s');r.ark['original.json']={durableJobId:'job-1',localJobId:'task-1'};
+ r.pipelines.p={id:'p',kind:'seedance',data:{durableJobId:'job-1',taskId:'task-1',workId:'work-1',jobPath:'original.json'},steps:[]};
+ let revision=0,previous=[];
+ const status=phase=>({schemaVersion:1,durableJobId:'job-1',revision:++revision,phase,code:null,updatedAt:new Date().toISOString(),
+  elapsedMs:revision*1000,queuePosition:null,taskIdKnown:true,canCancel:true,providerOutcome:'UNKNOWN',providerBill:'UNKNOWN',memberCharge:'UNKNOWN'});
+ for(const phase of ['QUEUED','GENERATING','DOWNLOADING','QC']){
+  const value=status(phase);taskRecord.applyResult(r,{tool:'ark_generation_status',args:{jobId:'job-1'},value});
+  const facts=taskRecord.taskProgressFacts(r,['p']);assert.notDeepEqual(facts,previous,phase);previous=facts;
+  taskRecord.applyResult(r,{tool:'ark_generation_status',args:{jobId:'job-1'},value:status(phase)});
+  assert.deepEqual(taskRecord.taskProgressFacts(r,['p']),facts,'same phase revision is not progress');
+ }
+ for(const value of [{...status('QUEUED'),extra:true},{...status('QUEUED'),durableJobId:'foreign'}]){
+  taskRecord.applyResult(r,{tool:'ark_generation_status',args:{jobId:'job-1'},value});
+  assert.deepEqual(taskRecord.taskProgressFacts(r,['p']),previous);
+ }
+});
+
+test('Owner P1 actual submit rejects cancellation and explanation before queue or Create',async t=>{
+ const {readArkTaskIntent}=await import('../../app/input/packages/dsh-ark-generation/lib/tools.js');
+ const {DatabaseSync}=await import('node:sqlite'),{join}=await import('node:path');
+ for(const text of ['不要帮我拍一条宣传片','请不要给我拍一条宣传片','别帮我来一支MV','先不要帮我出一部广告片',
+  '请介绍一下：拍一条宣传片的流程','请告诉我：拍一条广告片的流程是什么'])await t.test(text,async t=>{
+  const input={agent:{session:{header:{id:'fixture-session'},events:[
+   {seq:1,type:'turn/start',time:1,data:{turn:1}},
+   {seq:2,type:'user/message',time:2,data:{id:'human',role:'user',source:{kind:'user'},content:[{type:'text',text}]}}
+  ]}}};
+  const f=await originalArkCreateFixture(t,{readTaskIntent:()=>readArkTaskIntent(input)});
+  let result;try{result=await f.submit();}catch(error){assert.equal(error.code,'TASK_INTENT_UNCLEAR');}
+  assert.equal(f.calls.length,0,'no Create transport');
+  const db=new DatabaseSync(join(f.workspace,'approved/.ark-generation-consumption.sqlite'),{readOnly:true});
+  try{for(const row of db.prepare('SELECT sd_phase,sd_send_fact FROM ark_submissions').all()){
+   assert.notEqual(row.sd_phase,'QUEUED');assert.notEqual(row.sd_phase,'GENERATING');assert.notEqual(row.sd_send_fact,'INTENT_TO_SEND');
+  }}finally{db.close();}
+ });
+});
+
+test('Owner P1 registered execute keeps the six refusals out of the submission ledger',async t=>{
+ const {readArkTaskSource}=await import('../../app/input/packages/dsh-ark-generation/lib/tools.js');
+ const {DatabaseSync}=await import('node:sqlite'),{join}=await import('node:path');
+ const refusals=['不要帮我拍一条宣传片','请不要给我拍一条宣传片','别帮我来一支MV','先不要帮我出一部广告片',
+  '请介绍一下：拍一条宣传片的流程','请告诉我：拍一条广告片的流程是什么'];
+ const positives=['拍一条15秒宣传片','帮我拍一段15秒视频，加字幕和封面'];
+ for(const text of [...refusals,...positives])await t.test(text,async t=>{
+  const exec={agent:{session:{header:{id:'fixture-session'},events:[
+   {seq:1,type:'turn/start',time:1,data:{turn:1}},
+   {seq:2,type:'user/message',time:2,data:{id:'fixture-human',role:'user',source:{kind:'user'},content:[{type:'text',text}]}}
+  ]}}};
+  // Bind preparation and admission to the same human so a source-mismatch guard
+  // cannot hide an erroneous generate decision. Only the existing fake transport runs.
+  const f=await originalArkCreateFixture(t,{humanSource:readArkTaskSource(exec),durationSeconds:15});
+  const db=new DatabaseSync(join(f.workspace,'approved/.ark-generation-consumption.sqlite'),{readOnly:true});
+  try{
+   assert.equal(db.prepare('SELECT count(*) AS n FROM ark_submissions').get().n,0);
+   const run=()=>f.executeTool(exec);
+   if(positives.includes(text)){
+    const result=await run();assert.equal(result.phase,'GENERATING');
+    assert.equal(result.durableJobId,f.locator.durableJobId);
+    assert.equal(result.workId,f.locator.workId);assert.equal(result.version,f.locator.version);
+    await run();assert.equal(f.calls.length,1,'same request cannot submit twice');
+    assert.equal(db.prepare('SELECT count(*) AS n FROM ark_submissions').get().n,1);
+   }else{
+    if(text.startsWith('请介绍')||text.startsWith('请告诉'))await assert.rejects(run(),{code:'TASK_INTENT_UNCLEAR'});
+    else assert.equal((await run()).phase,'CANCELLED');
+    assert.equal(f.calls.length,0,'no Create transport');
+    assert.equal(db.prepare('SELECT count(*) AS n FROM ark_submissions').get().n,0,'no enqueue at all');
+   }
+  }finally{db.close();}
+ });
+});
+
+
+test('Build88 intent supplement reaches registered executor with no unintended queue or paid dispatch',async t=>{
+ const {readArkTaskSource}=await import('../../app/input/packages/dsh-ark-generation/lib/tools.js');
+ const {readFileSync}=await import('node:fs'),{DatabaseSync}=await import('node:sqlite'),{join}=await import('node:path');
+ const cases=JSON.parse(readFileSync(new URL('./fixtures/build88-intent-cases.json',import.meta.url),'utf8'));
+ const rows=new Map();
+ for(const [group,texts] of Object.entries(cases.supplied72))for(const text of texts){
+  if(!cases.deferredR69.includes(text))rows.set(text,['must_generate','t6_positive_generate'].includes(group));
+ }
+ for(const group of [cases.candidate39,cases.supplement])for(const [mode,texts] of Object.entries(group))
+  for(const text of texts)rows.set(text,mode==='GENERATE');
+ assert.equal(rows.size,75);
+ // Full positive language coverage remains in the classifier corpus. This
+ // original 15-second executor fixture uses the two T6 controls plus the mixed request.
+ const positiveControls=['拍一条15秒宣传片','帮我拍一段15秒视频，加字幕和封面','介绍一下我们的新品，生成一个15秒视频'];
+ const executionRows=[...rows].filter(([text,generate])=>!generate||positiveControls.includes(text));
+ assert.equal(executionRows.length,50);
+ for(const [text,generate] of executionRows)await t.test(text,async t=>{
+  const exec={agent:{session:{header:{id:'fixture-session'},events:[
+   {seq:1,type:'turn/start',time:1,data:{turn:1}},
+   {seq:2,type:'user/message',time:2,data:{id:'fixture-human',role:'user',source:{kind:'user'},content:[{type:'text',text}]}}
+  ]}}};
+  const f=await originalArkCreateFixture(t,{humanSource:readArkTaskSource(exec),durationSeconds:15}),effects=[];
+  f.executor.observeEffects(event=>effects.push(event));
+  const db=new DatabaseSync(join(f.workspace,'approved/.ark-generation-consumption.sqlite'),{readOnly:true});
+  try{
+   assert.equal(db.prepare('SELECT count(*) AS n FROM ark_submissions').get().n,0);
+   let result,error;try{result=await f.executeTool(exec);}catch(caught){error=caught;}
+   const ledgerRows=db.prepare('SELECT count(*) AS n FROM ark_submissions').get().n;
+   t.diagnostic(JSON.stringify({text,expected:generate?'generate':'refuse',phase:result?.phase??null,error:error?.code??null,
+    queueRows:ledgerRows,createTransportCalls:f.calls.length,paidDispatchEffects:effects.filter(e=>e.kind==='providerSubmissions').length}));
+   if(generate){
+    assert.ifError(error);assert.equal(result.phase,'GENERATING');
+    assert.equal(result.durableJobId,f.locator.durableJobId);assert.equal(result.workId,f.locator.workId);
+    assert.equal(result.version,f.locator.version);
+    await f.executeTool(exec);assert.equal(f.calls.length,1,'same original request submits once');
+    assert.equal(db.prepare('SELECT count(*) AS n FROM ark_submissions').get().n,1);
+    assert.equal(effects.filter(e=>e.kind==='providerSubmissions').length,1);
+   }else{
+    assert.equal(f.calls.length,0,'zero Create transport calls');
+    assert.equal(ledgerRows,0,'zero queue entries');
+    assert.deepEqual(effects,[],'zero actual executor paid dispatch effects');
+    if(error)assert.equal(error.code,'TASK_INTENT_UNCLEAR');
+    else assert.ok(['CANCELLED','QUOTE_ONLY'].includes(result.phase));
+   }
+  }finally{db.close();}
+ });
 });

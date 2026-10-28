@@ -3280,7 +3280,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
         : view.state === 'POSTPROCESSING' ? '源视频 ' + source + ' 已可播放。正在制作字幕封面…'
         : view.state === 'POSTPROCESSED' ? '字幕封面已完成：' + view.version + '（' + source + ' 保留在历史版本中）。'
         : view.state === 'POSTPROCESS_SKIPPED' ? '源视频 ' + source + ' 已可播放。本任务没有开启字幕和封面（在「短剧角色」的生成设置中）。'
-        : '源视频 ' + source + ' 可以正常播放；字幕封面制作失败。已生成的视频仍保留；费用以原任务账单为准。（CODE：' + view.code + '）';
+        : '源视频 ' + source + ' 可以正常播放；字幕封面制作失败。已生成的视频仍保留；费用以原任务账单为准。';
     }
     function PostprocessLine({ value, disabled, onShowVersion }) {
       if(!value)return null;
@@ -3300,10 +3300,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
     }
     function recordText(record) {
       if (!deliveredSourceRecord(record)) return PRODUCTION_TEXT[record?.status];
-      const code = typeof record.production.error_code === 'string' && /^[A-Z][A-Z0-9_]{0,99}$/.test(record.production.error_code)
-        ? record.production.error_code : null;
-      return ['视频已生成，可以播放。', '字幕和封面没有制作成功；已生成的视频仍保留；费用以原任务账单为准。'
-        + (code ? '（CODE：' + code + '）' : '')];
+      return ['视频已生成，可以播放。', '字幕和封面没有制作成功；已生成的视频仍保留；费用以原任务账单为准。'];
     }
 
     // D7-VC (chat D, FOLLOWUP-D-7 D7-2, SR-04, owner decision D1): one work's 生成方案 / 台词与分镜 / 视频模型,
@@ -3464,8 +3461,8 @@ function createOriginalRecoveryPanel({ React, readError }) {
         // Review fix: "will not be submitted" only while the Host has a registered pre-submit check (pending.guarded),
         // and only for versions the Host sees before the paid step (no execution binding, not at NEEDS_CONFIRMATION).
         view.pending && !view.pending.stale ? h('p', { className: 'bsdr-plan-pending' }, view.pending.guarded
-          ? 'V' + view.pending.version + ' 还没有确认付费。在这里保存修改后，V' + view.pending.version + ' 原来的准备不会再提交，需要按新方案重新准备和报价。原任务费用以账单为准。'
-          : 'V' + view.pending.version + ' 还没有确认付费。这里保存的修改用于本作品之后的生成；V' + view.pending.version + ' 已有的准备不受影响。') : null,
+          ? 'V' + view.pending.version + ' 还没有提交生成。在这里保存修改后，V' + view.pending.version + ' 原来的准备不会再提交，需要按新方案重新准备和报价。原任务费用以账单为准。'
+          : 'V' + view.pending.version + ' 还没有提交生成。这里保存的修改用于本作品之后的生成；V' + view.pending.version + ' 已有的准备不受影响。') : null,
         view.pending?.stale ? h('p', { className: 'bsdr-plan-pending', role: 'status' }, view.pending.guarded
           ? 'V' + view.pending.version + ' 的原准备早于方案修改，不会再提交；原任务费用以账单为准。在原对话中说「按新方案生成」，会按当前方案重新准备并重新报价。'
           : 'V' + view.pending.version + ' 的原准备早于方案修改，不受这次修改影响；当前方案用于本作品之后的生成。') : null,

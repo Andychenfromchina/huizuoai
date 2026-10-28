@@ -177,11 +177,11 @@ export function stepTools(world) {
   };
 }
 
-export function createHost(mod, world, { userData = mkdtempSync(join(tmpdir(), 'c11-')), text = '帮我剪辑一下这个视频', withServices = true, extraServices = {} } = {}) {
+export function createHost(mod, world, { userData = mkdtempSync(join(tmpdir(), 'c11-')), text = '帮我剪辑一下这个视频', withServices = true, extraServices = {}, workspace = '/ws' } = {}) {
   const registered = new Map(), guards = [], services = new Map(), tools = stepTools(world);
   const events = [{ type: 'turn/start', seq: 1, time: 1_000, data: { turn: 1 } },
     { type: 'user/message', seq: 2, time: 1_000, data: { id: 'human-1', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text }] } }];
-  const session = { id: SESSION, header: { id: SESSION, cwd: '/ws', accountOwner: { ...OWNER } }, snapshotEvents: () => events, isOwnSeq: () => true };
+  const session = { id: SESSION, header: { id: SESSION, cwd: workspace, accountOwner: { ...OWNER } }, snapshotEvents: () => events, isOwnSeq: () => true };
   const agent = { id: 'employee', session };
   let seq = 0;
   const execute = async input => {
@@ -232,12 +232,12 @@ export function createHost(mod, world, { userData = mkdtempSync(join(tmpdir(), '
   }
   for (const [name, value] of Object.entries(extraServices)) services.set(name, value);
   const records = mod.records.createTaskRecords({ userDataRoot: userData });
-  const config = { workspace: '/ws', writeFile: async (path, text) => { (world.written ??= []).push({ path, text }); }, readFile: () => '{}', ...(world.preset ? { preset: world.preset } : { preset: { resultLimit: 2000, loopLimit: 3, stepBudget: 60, effortRouting: { plan: 'max', relay: 'low' } } }) };
+  const config = { workspace, writeFile: async (path, text) => { (world.written ??= []).push({ path, text }); }, readFile: () => '{}', ...(world.preset ? { preset: world.preset } : { preset: { resultLimit: 2000, loopLimit: 3, stepBudget: 60, effortRouting: { plan: 'max', relay: 'low' } } }) };
   mod.pipelines.registerPipelines({ ctx, records, sidOf: () => SID, config });
-  const call = async (name, args = {}) => {
+  const call = async (name, args = {}, {signal} = {}) => {
     const def = registered.get(name);
     world.calls.push({ name, args: structuredClone(args), host: false });
-    return def.execute(args, { callId: 'call-' + (++seq), agent, token: { call: seq } });
+    return def.execute(args, { callId: 'call-' + (++seq), agent, token: { call: seq }, ...(signal?{signal}:{}) });
   };
   const human = t => { const n = events.length + 1; events.push({ type: 'turn/start', seq: n, time: 2_000 + n, data: { turn: n } }, { type: 'user/message', seq: n + 1, time: 2_000 + n, data: { id: 'human-' + n, role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: t }] } }); };
   const recordFile = join(userData, 'agent-host/task-records', SID + '.json');

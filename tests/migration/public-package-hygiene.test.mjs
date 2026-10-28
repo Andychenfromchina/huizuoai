@@ -1,4 +1,34 @@
 import test from 'node:test';
+test('public ASR manifest binds only exact exclusions and transformations while retaining runtime inputs',async t=>{
+ const {rebindPublicAsrManifest}=await import('../../tools/assemble-resources.mjs');
+ for(const mode of ['valid','wrong-reason','wrong-removal-sha','wrong-removal-size','still-present','wrong-before','wrong-after','missing-runtime','changed-runtime'])await t.test(mode,t=>{
+  const f=fixture(t),base='app/input/packages/dsh-asr-runtime-darwin-arm64',dir=join(f.root,base);
+  mkdirSync(join(dir,'python'),{recursive:true});mkdirSync(join(dir,'vendor'),{recursive:true});
+  const digest=b=>createHash('sha256').update(b).digest('hex'),row=(path,body)=>({path,bytes:Buffer.byteLength(body),sha256:digest(body)});
+  const removed=row('RECORD','old record'),old=row('METADATA','old metadata'),runtime=row('runtime.py','runtime code');
+  const before={python:{prefix:'python',files:[removed,runtime]},vendor:{path:'vendor',files:[old]},provenance:{original:'preserved'}};
+  const manifest=join(dir,'manifest.json'),encoded=JSON.stringify(before);writeFileSync(manifest,encoded);
+  writeFileSync(join(dir,'python/runtime.py'),'runtime code');writeFileSync(join(dir,'vendor/METADATA'),'new metadata');
+  const exclusions=[{path:base+'/python/RECORD',reason:'DIST_INFO_RECORD_LOCAL_HOME',bytes:removed.bytes,sha256:removed.sha256}];
+  const changes=[{path:base+'/vendor/METADATA',beforeBytes:old.bytes,beforeSha256:old.sha256,afterBytes:12,afterSha256:digest('new metadata')}];
+  if(mode==='wrong-reason')exclusions[0].reason='ANY_PRIVATE_FILE';
+  if(mode==='wrong-removal-sha')exclusions[0].sha256='0'.repeat(64);
+  if(mode==='wrong-removal-size')exclusions[0].bytes++;
+  if(mode==='still-present')writeFileSync(join(dir,'python/RECORD'),'old record');
+  if(mode==='wrong-before')changes[0].beforeSha256='0'.repeat(64);
+  if(mode==='wrong-after')changes[0].afterSha256='0'.repeat(64);
+  if(mode==='missing-runtime')rmSync(join(dir,'python/runtime.py'));
+  if(mode==='changed-runtime')writeFileSync(join(dir,'python/runtime.py'),'different code');
+  if(mode!=='valid'){
+   assert.throws(()=>rebindPublicAsrManifest(f.root,exclusions,changes));assert.equal(readFileSync(manifest,'utf8'),encoded);
+  }else{
+   const receipt=rebindPublicAsrManifest(f.root,exclusions,changes),after=JSON.parse(readFileSync(manifest,'utf8'));
+   assert.deepEqual(after.python.files,[runtime]);assert.deepEqual(after.vendor.files,[row('METADATA','new metadata')]);
+   assert.equal(after.provenance.original,'preserved');assert.equal(after.provenance.publicSourceManifestSha256,digest(encoded));
+   assert.equal(receipt.beforeSha256,digest(encoded));assert.equal(receipt.afterSha256,digest(readFileSync(manifest)));
+  }
+ });
+});
 
 test('Owner C02 original ASAR large packed and nested payloads stream through their exact member end', async t => {
   const f = fixture(t), input = join(f.dir, 'large-input'), outer = join(f.dir, 'outer');

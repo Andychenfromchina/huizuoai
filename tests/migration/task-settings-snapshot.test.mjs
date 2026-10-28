@@ -528,36 +528,22 @@ test('R10 private display identity: sparse semantic or display arrays and null l
 
 // Only the default text semantics here; human exceptions, file reads and
 // intent/reserve consumers are separate required integration checks.
-test('visible text semantics: original fixed Chinese English decimal fraction range and acronym examples',async t=>{
+test('visible text semantics: Owner sentence-ending punctuation policy preserves numbers and symbols',async t=>{
  const cases=[
-  ['zh_punctuation_newline','你好，世界！\n今天出发。','你好世界\n今天出发'],
-  ['en_punctuation_spacing','Hello, world! Ready? Yes; go.','Hello world Ready Yes go'],
-  ['decimal_meaning','温度为3.5度。','温度为三点五度'],
-  ['negative_fraction_range','-3.5度，完成3/5，范围10-12。','负三点五度 完成五分之三 范围10到12'],
-  ['english_apostrophe_acronym',"I can't visit the U.S. today.",'I cannot visit the US today'],
+  ['你好，世界。','你好，世界'],['Hello, world?','Hello, world'],
+  ['温度-3.5°C，完成3/5，80%，速度10m/s。','温度-3.5°C，完成3/5，80%，速度10m/s'],
+  ["I can't visit the U.S. today.","I can't visit the U.S. today"],
+  ['你好？！','你好！'],['A/B: C++','A/B: C++'],['1,000','1,000'],['v3.5','v3.5'],
+  ['你好。\n下一行？','你好\n下一行'],['百分比80%','百分比80%'],['完成12/25。','完成12/25'],
+  ['10-12。','10-12'],['3.5.','3.5'],['a.b','a.b'],['Hello,world','Hello,world'],
+  ['1，０００','1，０００'],['“你好？”','“你好”'],['测试：80%。','测试：80%'],
+  ['foo@example.com','foo@example.com'],["it's ready", "it's ready"],['！','！'],['……','……'],
  ];
- for(const [name,raw,expected] of cases)await t.test(name,()=>{
-  assert.equal(typeof selectionStore.displayTextWithoutPunctuation,'function');
-  assert.equal(selectionStore.displayTextWithoutPunctuation(raw),expected);
- });
+ for(const [raw,expected] of cases)await t.test(raw,()=>assert.equal(selectionStore.displayTextWithoutPunctuation(raw),expected));
 });
-test('visible text semantics: ambiguous notation is rejected instead of losing meaning',()=>{
- assert.equal(typeof selectionStore.displayTextWithoutPunctuation,'function');
- for(const raw of ['A/B: C++',"it's ready",'version v3.5','1,000','3/0','12-10','1.2.3','3.5.','3/5/7','x-y','foo@example.com','10000.5','😀'.repeat(4097),'\ud800','a\rb']){
-  assert.throws(()=>selectionStore.displayTextWithoutPunctuation(raw),{code:'VISIBLE_TEXT_MEANING_UNVERIFIED'},raw);
- }
-});
-test('visible text semantics: whitespace Unicode and punctuation-only content are preserved or projected without mutation',()=>{
- assert.equal(typeof selectionStore.displayTextWithoutPunctuation,'function');
- for(const [raw,expected] of [['！',''],[' \n你好！\n ',' \n你好\n '],['e\u0301，é。','e\u0301é'],['-12.05度。','负十二点零五度'],['完成12/25。','完成二十五分之十二'],['10-12。','10到12'],["We won't go.",'We will not go']]){
-  assert.equal(selectionStore.displayTextWithoutPunctuation(raw),expected);
- }
-});
-
-test('visible text semantics: review rejects unverified decimal and joined word boundaries',()=>{
- for(const raw of ['.5','３.５','a.b','Hello,world','a!b','1，０００']){
-  assert.throws(()=>selectionStore.displayTextWithoutPunctuation(raw),{code:'VISIBLE_TEXT_MEANING_UNVERIFIED'},raw);
- }
+test('visible text semantics: invalid Unicode controls and overflow remain rejected',()=>{
+ for(const raw of ['😀'.repeat(4097),'\ud800','a\rb',null])
+  assert.throws(()=>selectionStore.displayTextWithoutPunctuation(raw),{code:'VISIBLE_TEXT_MEANING_UNVERIFIED'});
 });
 
 test('display reserve consumer: independently derives projection before synchronous CAS',async t=>{
@@ -572,19 +558,19 @@ test('display reserve consumer: independently derives projection before synchron
   const task={sessionId:'s',taskId:'t'},op='same-operation',raw={title:'标题！',subtitleCues:[{text:'你好，',start:0,end:1}]};
   const selected={source:{kind:'video',path:'/original.mp4',sha256:'a'.repeat(64)},content:raw,styles:{},fonts:[]};
   const display={schemaVersion:1,basis:'AUTHORED_CUES',bindingSha256:'b'.repeat(64),units:[{sourceIndex:0,sourceSha256:'c'.repeat(64),text:'你好'}]};
-  const expected={...structuredClone(raw),title:'标题',transcripts:[],wav:{path:'/original.wav',sha256:'d'.repeat(64)}};
-  const attempt={hostAdopted:true,status:'TRANSCRIBED_NOT_QC',evidence:{original:true},result:{content:{transcriptRefs:[],wav:expected.wav}}};
+  const expected={...structuredClone(raw),title:'标题'},wav={path:'/original.wav',sha256:'d'.repeat(64)};
+  const attempt={hostAdopted:true,status:'TRANSCRIBED_NOT_QC',evidence:{original:true},result:{content:{transcriptRefs:[],wav}}};
   const preparation={task,cwd:'/cwd',cancelled:false,attempts:[attempt],selection:{selected,rendererIdentity:{},runtime:{},request:{targets:[]}}};
   const snapshot={task,source:selected.source,styles:{},fonts:[],content:expected,rendererIdentity:{},runtime:{},targets:[],draftRefs:[],asr:attempt.evidence,subtitleDisplay:display};
   if(kind==='altered-display')snapshot.subtitleDisplay={...display,units:[{...display.units[0],text:'tampered'}]};
   if(kind==='altered-title')snapshot.content={...expected,title:'forged'};
-  if(kind==='legacy-replay'){snapshot.content={...raw,transcripts:[],wav:expected.wav};delete snapshot.subtitleDisplay;}
+  if(kind==='legacy-replay'){snapshot.content={...raw,transcripts:[],wav};delete snapshot.subtitleDisplay;}
   if(kind==='cover-replay')delete snapshot.subtitleDisplay;
   const input={task,operationId:op,kind:'make',title:kind==='altered-label'?'forged-label':snapshot.content.title,requestDigest:sha(snapshot),snapshot};
   if(kind==='forged-raw-pin')input.identities={displayOriginalContentSha256:sha(raw)};
   const replay=['legacy-replay','display-replay','cover-replay'].includes(kind);
   const state={preparations:{[sha(op)]:preparation},operations:replay?{[sha(op)]:{digest:sha(input),workId:'w',version:1}}:{},works:{w:{workId:'w',task,cwd:'/cwd',versions:replay?[{version:1,snapshot:structuredClone(snapshot)}]:[]}},days:{}};
-  if(kind==='cover-replay')state.works.w.versions[0].identities={displayOriginalContentSha256:sha({...raw,transcripts:[],wav:expected.wav})};
+  if(kind==='cover-replay')state.works.w.versions[0].identities={displayOriginalContentSha256:sha(raw)};
   let reads=0,writes=0,asserts=0,checks=0,readBody;
   const bindings={async readTaskDisplayInputs(request,captured,options){
    reads++;readBody=structuredClone(request);await options.assertCurrent();
@@ -598,8 +584,8 @@ test('display reserve consumer: independently derives projection before synchron
   const run=factory(()=>auth,()=>{},x=>typeof x==='string'&&!!x,/^[a-f0-9]{64}$/,code=>{throw Error(code);},structuredClone,sha,(a,b)=>sha(a)===sha(b),x=>x.startsWith('/'),p=>structuredClone(p.selection.selected),()=>{},()=>{},(work,version,replayed)=>({replayed:!!replayed}),x=>x&&typeof x==='object',()=>({localDate:'2026-10-24'}),()=>0,()=> 'reservation',()=>{});
   if(['valid','legacy-replay','display-replay','cover-replay'].includes(kind)){
    assert.deepEqual(await run(input,undefined,new AbortController().signal),{replayed:replay});
-   if(kind==='valid')assert.equal(state.works.w.versions[0].identities.displayOriginalContentSha256,sha({...raw,transcripts:[],wav:expected.wav}));
-   if(kind==='valid'){assert.equal(reads,1);assert.ok(asserts&&checks);assert.equal(readBody.content.title,'标题！','reserve must reconstruct from original selection');}
+   if(kind==='valid')assert.equal(state.works.w.versions[0].identities.displayOriginalContentSha256,sha(raw));
+   if(kind==='valid'){assert.equal(reads,1);assert.ok(asserts&&checks);assert.deepEqual(readBody.content,raw,'reserve retains original authored cues without ASR analysis files');}
    else assert.equal(reads,0,'historical same-operation replay stays frozen');
   }else{
    await assert.rejects(run(input,undefined,new AbortController().signal),/DISPLAY_|ASR_|file-drift|OPERATION_/);
@@ -629,6 +615,44 @@ test('display reserve consumer: receipt comparison binds full display and inheri
  assert.throws(()=>inherited(record,attempt,original,r=>structuredClone(r.selection.selected),selectionStore.digest,c=>{throw Error(c)}),/ASR_SELECTION_CHANGED/);
 });
 
+
+test('file redo inherits pinned authored cues without requiring analysis files and retains legacy ASR records',async t=>{
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync(new URL('../../app/input/packages/dsh-delivery-results/lib/work-service.js',import.meta.url),'utf8');
+ const start=source.indexOf('  function sameAsrInputs('),end=source.indexOf('  async function failureObservation(',start);
+ const sha=selectionStore.digest,fail=code=>{throw Object.assign(Error(code),{code});};
+ const inherit=new Function('digest','asrReview','sameTask','selectedRenderInputs','preparationFields','object','text','fail',source.slice(start,end)+';return inheritedAsr;')(
+  sha,()=>{},(a,b)=>sha(a)===sha(b),r=>structuredClone(r.selection.selected),()=>{},v=>v&&typeof v==='object',v=>typeof v==='string'&&!!v,fail);
+ for(const kind of ['authored','legacy-authored','transcript','raw-pin','cue','source','asr','cancelled','unadopted','operation'])await t.test(kind,()=>{
+  const task={sessionId:'session',taskId:'task'},operationId='original',opKey=sha(operationId);
+  const media={kind:'video',path:'/source.mp4',sha256:'a'.repeat(64)},ingest={originalSource:media,workingSource:media};
+  const raw={title:'原题！',...(kind==='transcript'?{}:{subtitleCues:[{start:0,end:1,text:'原对白。'}]})};
+  const analysis={transcriptRefs:[{path:'/transcript.json',sha256:'b'.repeat(64)}],wav:{path:'/analysis.wav',sha256:'c'.repeat(64)}};
+  const content=['legacy-authored','transcript'].includes(kind)?{...raw,transcripts:analysis.transcriptRefs,wav:analysis.wav}:raw;
+  const evidence={operationId,attemptId:'attempt',warnings:[],status:'TRANSCRIBED_NOT_QC',semanticQC:'UNVERIFIED',emptyResult:false};
+  const record={ownerKey:'owner',task,cwd:'/cwd',operationId,currentAttemptId:'attempt',cancelled:false,
+   selection:{cwd:'/cwd',request:{task,operationId},sourceBinding:{sessionId:task.sessionId},selected:{source:media,content:raw,ingest}},
+   attempts:[{attemptId:'attempt',stage:'ADOPTED',status:'TRANSCRIBED_NOT_QC',hostAdopted:true,evidence,
+    result:{status:'TRANSCRIBED_NOT_QC',processSettled:true,emptyResult:false,warnings:[],content:analysis}}],
+   render:{workId:'work',version:1,reservationId:'reserved'}};
+  record.intentDigest=sha(record.selection);
+  const snapshot={task,source:media,content:{...content,title:'原题'},ingest,asr:evidence};
+  const original={version:1,operationId,reservationId:'reserved',snapshot,requestDigest:sha(snapshot),identities:{displayOriginalContentSha256:sha(content)}};
+  const work={workId:'work',task,cwd:'/cwd',versions:[original]},state={operations:{[opKey]:{workId:'work',version:1}},preparations:{[opKey]:record}};
+  if(kind==='raw-pin')original.identities.displayOriginalContentSha256='f'.repeat(64);
+  if(kind==='cue'){original.snapshot.content.subtitleCues=[{start:0,end:1,text:'伪造对白'}];original.requestDigest=sha(original.snapshot);}
+  if(kind==='source'){record.selection.selected.source={...media,sha256:'f'.repeat(64)};record.intentDigest=sha(record.selection);}
+  if(kind==='asr')record.attempts[0].evidence={...evidence,attemptId:'changed'};
+  if(kind==='cancelled')record.cancelled=true;
+  if(kind==='unadopted')record.attempts[0].hostAdopted=false;
+  if(kind==='operation')state.operations[opKey].workId='other';
+  const before=structuredClone({state,work});
+  const run=()=>inherit(state,work,original,{ownerKey:'owner',check(){}},structuredClone(snapshot));
+  if(['authored','legacy-authored','transcript'].includes(kind))assert.deepEqual(run().content,content);
+  else assert.throws(run,/ASR_(SELECTION_CHANGED|EVIDENCE_CONFLICT|PREPARATION_NOT_ADOPTED)/);
+  assert.deepEqual({state,work},before,'inheritance cannot rewrite historical evidence');
+ });
+});
 
 test('legacy authored reservation replay binds the original snapshot and synchronous current authority',async t=>{
  const {readFileSync}=await import('node:fs');

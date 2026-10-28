@@ -12,8 +12,8 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const names = ['typert.host.js', 'typert.remote-client.js'];
 const marker = "import { z } from 'zod'\n";
 const sha = value => createHash('sha256').update(value).digest('hex');
-const baseSha = 'efc1f0fb60aad91a9ce5d70bf7be4766db441d2de8256174fe3aaef768b78e51';
-const finalSha = 'ef1674eea605573649558938929b5f50737e44c9792fa5fd3ab0e0702ca8ce24';
+const baseSha = 'ad003651fe3ac52fc2016db979883554238029d89fa22d97805f6c8e86a649f6';
+const finalSha = '29a81183179d342823cfce7c342015f9078ec84459ffb4b1311fc4cb65294a73';
 const split = text => {
   assert.equal(text.split(marker).length, 2);
   const start = text.indexOf(marker) + marker.length;
@@ -57,11 +57,17 @@ test('normal workspace video wire finalization retains strict two-face failure a
   const previousReplacements = prior.edits.map((edit, index) =>
     index === 0 ? edit.replacement.replace(media.replacementChange.before, media.replacementChange.after) : edit.replacement);
   // Current Owner withdrawal changes exactly five replacements, retaining all other 405 replacement strings.
+  const recovery = delta.build88RecoveryOnlyRebase;
+  assert.equal(recovery.previousBase, 'efc1f0fb60aad91a9ce5d70bf7be4766db441d2de8256174fe3aaef768b78e51');
+  assert.equal(recovery.previousFinal, 'ef1674eea605573649558938929b5f50737e44c9792fa5fd3ab0e0702ca8ce24');
+  assert.deepEqual(delta.edits.flatMap((edit,index)=>edit.replacement===recovery.previousEdits[index].replacement?[]:[index]),[17]);
+  assert.equal(delta.edits[17].replacement.replace(recovery.addedField,''),recovery.previousEdits[17].replacement);
+  const historicalEdits = recovery.previousEdits;
   const removal = delta.onceSettingsRemoval;
   assert.equal(removal.previousDeltaSha256, 'e815ee18c0e0f9744168603f4ea53b89ceda002c1fb9f7d6c43842df2e44f7f8');
   assert.equal(removal.retainedEditCount, 410);
   assert.deepEqual(removal.replacementChangeIndices, [0, 2, 23, 50, 323]);
-  assert.deepEqual(delta.edits.flatMap((edit, index) => edit.replacement === previousReplacements[index] ? [] : [index]), removal.replacementChangeIndices);
+  assert.deepEqual(historicalEdits.flatMap((edit, index) => edit.replacement === previousReplacements[index] ? [] : [index]), removal.replacementChangeIndices);
   const retiredReplacementPins = {
     0: '56de2a7ab8b2b5e59fc3f5a2d8751ffbc20ec1dc210253f7f4405fdae04d297a',
     2: '4d70d9f31e23a2cc0aec6b594ef1d57d1f91d8902eaa9e7c3289642603d011a7',
@@ -69,7 +75,7 @@ test('normal workspace video wire finalization retains strict two-face failure a
     50: 'f8513858f0cfe22a7a4e45a29edc0fe20bbd6bd39b4cefae3197e37228a08038',
     323: 'c8189b1294ccfaadf040368cc337010491f4909d55e4e998bfe9f0c1b317dcc0',
   };
-  for (const index of removal.replacementChangeIndices) assert.equal(sha(delta.edits[index].replacement), retiredReplacementPins[index]);
+  for (const index of removal.replacementChangeIndices) assert.equal(sha(historicalEdits[index].replacement), retiredReplacementPins[index]);
   assert.doesNotMatch(delta.edits.map(edit => edit.replacement).join(''), /TaskDefaults|TaskSetupOptions|readTaskDefaults|saveTaskDefaults|revokeTaskDefaults/);
 
   async function fixture(name, mutate, expectedError) {

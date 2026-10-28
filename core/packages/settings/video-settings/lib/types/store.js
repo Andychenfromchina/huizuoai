@@ -258,6 +258,14 @@ function dependencyProjections(state) {
 function physical(info) {
     return [info.dev, info.ino, info.mode, info.uid, info.nlink, info.size, info.mtimeNs, info.ctimeNs].join(':');
 }
+function immutable(value) {
+    if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+        for (const child of Object.values(value))
+            immutable(child);
+        Object.freeze(value);
+    }
+    return value;
+}
 /** One file per verified member; callers never supply a path or a credential. */
 export class VideoSettingsStore {
     root;
@@ -506,14 +514,14 @@ export class VideoSettingsStore {
             await handle?.close().catch(() => { });
         }
     }
-    async load(path) {
+    async load(path, borrow = false) {
         let started = performance.now();
         const bytes = await this.readBytes(path);
         recordPerformance('settings.read', performance.now() - started);
         recordPerformance('settings.bytes', 0, bytes?.length ?? 0);
         if (bytes === undefined) {
             this.lastRead = undefined;
-            return initialState();
+            return borrow ? immutable(initialState()) : initialState();
         }
         try {
             // Reuse one private parse only after a fresh complete physical read; never reuse authorization.
@@ -522,12 +530,14 @@ export class VideoSettingsStore {
                 const parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
                 recordPerformance('settings.parse', performance.now() - started);
                 started = performance.now();
-                const state = validateState(parsed);
+                const state = immutable(validateState(parsed));
                 recordPerformance('settings.validate', performance.now() - started);
                 this.lastRead = { path, bytes: Buffer.from(bytes), state };
             }
             else
                 recordPerformance('settings.cache-hit');
+            if (borrow)
+                return this.lastRead.state;
             started = performance.now();
             const copy = structuredClone(this.lastRead.state);
             recordPerformance('settings.clone', performance.now() - started);
@@ -608,6 +618,14 @@ export class VideoSettingsStore {
         assertCurrent();
         const member = await this.prepare(ownerKey, false);
         const state = await this.load(join(member, 'state.json'));
+        assertCurrent();
+        return state;
+    }
+    /** Read-only authority view; every call still validates and reads the complete physical document. */
+    async readAuthority(ownerKey, assertCurrent) {
+        assertCurrent();
+        const member = await this.prepare(ownerKey, false);
+        const state = await this.load(join(member, 'state.json'), true);
         assertCurrent();
         return state;
     }

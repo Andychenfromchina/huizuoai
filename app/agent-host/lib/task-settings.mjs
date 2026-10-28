@@ -243,6 +243,7 @@ export function taskSettingsAccessor() {
     schema: TASK_SETTINGS_SCHEMA,
     run: (snapshot, fn, authority) => (snapshot && typeof snapshot === 'object' ? als.run({ snapshot, authority }, fn) : fn()),
     current: () => { const entry=als.getStore(); entry?.authority?.check(); return entry?.snapshot ?? null; },
+    task: () => { const entry=als.getStore(); entry?.authority?.check(); return entry?.authority?.task ?? entry?.snapshot?.task ?? null; },
     assertCurrent: async () => { const entry=als.getStore(); entry?.authority?.check(); await entry?.authority?.assertCurrent(); entry?.authority?.check(); },
     verify: verifyTaskSettingsSnapshot,
   });

@@ -73,7 +73,7 @@ export const HOST_ONLY_TOOLS = Object.freeze(['video_settings_render', 'video_ca
 const HOST_ONLY_REASON = name => `EMPLOYEE_TOOL_HOST_ONLY: ${name} 由 Host 流程调用，请改用 ${/^platform_publish/.test(name) ? 'publish / task_status' : /^ark_/.test(name) ? 'seedance_generate' : 'produce_video / task_status'}。`;
 
 export const name = 'baishang-agent-host';
-export const inject = ['tools', 'systemPrompt', 'sessions'];
+export const inject = ['tools', 'systemPrompt', 'sessions', 'sessionQuery'];
 
 const GUARD_PREFIX = /^Error:\s*(EMPLOYEE_[A-Z_]+|MAINTENANCE_[A-Z_]+)/;
 const textOf = content => (Array.isArray(content) ? content : []).filter(b => b?.type === 'text').map(b => b.text).join('');
@@ -214,7 +214,13 @@ export function apply(ctx, config = {}) {
 
   ctx.on('tools/execute', async (exec, next) => {
     started.set(exec, Date.now());
-    return next();
+    const binding = trustedTask(exec);
+    // Preparation reads verify the original media and can be long-running.
+    // Exclude their occupied time without crediting the same result as progress.
+    const preparationRead = exec.name === 'video_settings' && exec.arguments?.request?.action === 'readPreparation';
+    const finish = binding && (!originalRead(exec) || preparationRead) && !['task_status','produce_video','seedance_generate','publish'].includes(exec.name)
+      ? guard.beginTool(binding.sid, { resetIdle: !preparationRead && exec.name !== 'ark_generation_complete' }) : null;
+    try { return await next(); } finally { finish?.(); }
   });
 
   ctx.on('tools/post-execute', async (exec, result, next) => {
@@ -228,6 +234,9 @@ export function apply(ctx, config = {}) {
       let changed = false;
       // AG-03 record: from the full result, before anything is shortened.
       try { const rec = records.get(sid); applyResult(rec, { tool: exec.name, args: exec.arguments, value, isError: !!result.isError }); records.save(sid, rec); } catch { /* advisory */ }
+      // Observe completed Host progress now, rather than crediting an old result
+      // when the next poll happens minutes later.
+      trustedTask(exec);
       // AG-02 error shape.
       if (errorsOn) {
         const parameters = ctx.tools.get?.(exec.name, exec.agent)?.parameters;

@@ -4,7 +4,7 @@
  */
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { lstat, realpath, readFile, writeFile, mkdir } from 'node:fs/promises';
+import { lstat, realpath, readFile, writeFile, mkdir, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 
@@ -137,7 +137,7 @@ async function failureRecord(root, requestSha256, receipt) {
     try { failure = JSON.parse(last); } catch {}
   }
   if (failure?.schemaVersion === 1 && failure.status === 'FAILED' && failure.requestSha256 === requestSha256 &&
-      /^[A-Z][A-Z0-9_]{1,100}$/.test(failure.code)) return { code: failure.code,
+      /^[A-Z][A-Z0-9_]{1,100}$/.test(failure.code)) return { code: failure.code, receiptOnly: !filePresent,
         diagnostic: filePresent ? safeDiagnostic(failure.diagnostic, failure.code) : undefined };
   if (filePresent || failure?.schemaVersion === 1 && failure.status === 'FAILED') fail('ASR_FAILURE_BINDING_MISMATCH');
   return null;
@@ -355,10 +355,27 @@ export function createLocalAsrAdapter(configuration) {
     // Receipt-only recovery may authorize a fresh attempt after an upgrade, never
     // adopt old success or re-run a completed/uncertain producer.
     if (c.failureOnly) {
+      // A corrected manifest may recover a worker that failed before loading the
+      // producer. Require the original closed argv and unchanged worker/producer;
+      // any output or progress keeps an uncertain inference outcome blocked.
+      let correctedManifestFailure = false;
+      if (code === 'ASR_RESOURCE_CHANGED' && failure?.receiptOnly && processSettled && !processUnclear &&
+          exited && processReceipt.exitCode > 0 && processReceipt.exitSignal == null && processReceipt.code == null &&
+          processReceipt.stdout === '' && processReceipt.budget?.progressEvents === 0 &&
+          c.pins.runtimeManifest.path === config.runtimeManifest.path && c.pins.runtimeManifest.sha256 !== config.runtimeManifest.sha256 &&
+          same(c.pins.worker, config.worker) && same(c.pins.producer, config.producer) &&
+          same((await readdir(c.root)).sort(), ['process.json', 'request.json'])) {
+        const manifest = await pinnedJson(config.runtimeManifest);
+        if (!['huizuo-asr-runtime.v1','huizuo-asr-runtime.v2'].includes(manifest.schema) ||
+            manifest.platform !== process.platform || manifest.machine !== process.arch) fail('ASR_RUNTIME_PLATFORM_MISMATCH');
+        const runtime = await runtimeView(manifest, config.runtimeManifest.path);
+        await verify(runtime.python); await verify(config.worker); await verify(config.producer);
+        correctedManifestFailure = processOrigin(processReceipt, runtime, c.pins, c.root, c.requestRef);
+      }
       await assertCurrent(c.binding);
       const retryable = result === undefined && !processUnclear && processSettled &&
-        ['ASR_CHILD_START_FAILED','ASR_EXECUTABLE_MISSING','ASR_TIMEOUT','ASR_LOG_LIMIT',
-         'ASR_PROGRESS_HANDLER_FAILED','RENDER_TIMEOUT','RENDER_LOG_LIMIT'].includes(code);
+        (correctedManifestFailure || ['ASR_CHILD_START_FAILED','ASR_EXECUTABLE_MISSING','ASR_TIMEOUT','ASR_LOG_LIMIT',
+         'ASR_PROGRESS_HANDLER_FAILED','RENDER_TIMEOUT','RENDER_LOG_LIMIT'].includes(code));
       return {status:retryable?'FAILED':'UNKNOWN',code:retryable?code:'ASR_HISTORICAL_OUTCOME_UNCONFIRMED',
         automaticRetry:false,processSettled:retryable,runRoot:c.root,request:c.requestRef,binding:c.binding};
     }

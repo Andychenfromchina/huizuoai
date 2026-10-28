@@ -107,57 +107,81 @@ export function createNativeMembershipExchange(channel) {
  * @param {import('node:stream').Duplex} streams.host Child-owned duplex pipe.
  * @param {import('node:stream').Readable} streams.nativeInput Native parent's reply pipe.
  * @param {import('node:stream').Writable} streams.nativeOutput Existing native control-event pipe.
- * @param {() => void} streams.onUnavailable Stop this actual Host on channel loss.
+ * @param {(details: string) => void} streams.onUnavailable Stop this actual Host on channel loss. `details` names only
+ *   the loss reason, the unfinished stage, the operation class and monotonic timings; never frame content.
+ * @param {() => number} [streams.now] Monotonic clock in milliseconds (tests only).
  * @returns {{close: () => void}} Explicit close revokes without reporting a new failure.
  */
-export function relayNativeMembershipChannel({ host, nativeInput, nativeOutput, onUnavailable }) {
-  let closed = false, pending, lastId = 0, timer;
+export function relayNativeMembershipChannel({ host, nativeInput, nativeOutput, onUnavailable, now = () => performance.now() }) {
+  let closed = false, pending, lastId = 0, timer, completed = 0, lastSettledAt;
   let detachHost = () => {}, detachNative = () => {};
   const close = () => {
     if (closed) return;
     closed = true; pending = undefined; clearTimeout(timer);
     detachHost(); detachNative(); host.destroy();
-    nativeOutput.off('finish', lost); nativeOutput.off('close', lost);
-    if (nativeOutput.closed) nativeOutput.off('error', lost);
-    else nativeOutput.once('close', () => nativeOutput.off('error', lost));
+    nativeOutput.off('finish', lostOutput); nativeOutput.off('close', lostOutput);
+    if (nativeOutput.closed) nativeOutput.off('error', lostOutput);
+    else nativeOutput.once('close', () => nativeOutput.off('error', lostOutput));
   };
-  function lost() {
-    if (closed) return;
-    close();
-    try { onUnavailable(); } catch { /* The instance is already revoked; never expose callback details. */ }
+  // Which of the four relay stages was unfinished. A 60 s deadline covers all of them.
+  const stage = current => !current ? 'idle' : !current.requestWritten ? 'request-write'
+    : current.replyAt === undefined ? 'native-reply' : !current.replyWritten ? 'host-write' : 'settle';
+  const ms = value => value === undefined ? '-' : String(Math.max(0, Math.round(value)));
+  function details(reason) {
+    const at = now(), current = pending;
+    const parts = [`reason=${reason}`, `stage=${stage(current)}`, `completed=${completed}`,
+      `sinceLastMs=${ms(lastSettledAt === undefined ? undefined : at - lastSettledAt)}`];
+    if (current) parts.push(`op=${current.op}`, `id=${current.id}`, `elapsedMs=${ms(at - current.startedAt)}`,
+      `requestWrittenMs=${ms(current.requestWrittenAt === undefined ? undefined : current.requestWrittenAt - current.startedAt)}`,
+      `nativeReplyMs=${ms(current.replyAt === undefined ? undefined : current.replyAt - current.startedAt)}`,
+      `queued=${current.next ? 1 : 0}`);
+    // Observed callback delay does not distinguish event-loop delay, sleep or exchange latency.
+    if (reason === 'deadline' && current) parts.push(`timerLagMs=${ms(at - current.startedAt - DEADLINE_MS)}`);
+    return parts.join(' ');
   }
+  function lost(reason = 'protocol') {
+    if (closed) return;
+    const report = details(reason);
+    close();
+    try { onUnavailable(report); } catch { /* The instance is already revoked; never expose callback details. */ }
+  }
+  const lostHost = () => lost('host'), lostNative = () => lost('native-input'), lostOutput = () => lost('native-output');
+  // Only the operation class leaves this module: read, cas or credential. Never values, keys or replies.
+  const opClass = request => request?.op === 'read' || request?.op === 'cas' ? request.op : 'credential';
   function forward(frame) {
-    pending = { id: frame.id, writing: false, requestWritten: false, replyWritten: false, next: undefined };
-    timer = setTimeout(lost, DEADLINE_MS); timer.unref();
-    writeFrame(nativeOutput, { event: 'membership-store', ...frame }, lost, () => {
-      if (!closed) { pending.requestWritten = true; settleRelay(); }
+    pending = { id: frame.id, op: opClass(frame.request), startedAt: now(), requestWrittenAt: undefined, replyAt: undefined,
+      writing: false, requestWritten: false, replyWritten: false, next: undefined };
+    timer = setTimeout(() => lost('deadline'), DEADLINE_MS); timer.unref();
+    writeFrame(nativeOutput, { event: 'membership-store', ...frame }, lostOutput, () => {
+      if (!closed) { pending.requestWritten = true; pending.requestWrittenAt = now(); settleRelay(); }
     });
   }
   function settleRelay() {
     if (closed || !pending?.requestWritten || !pending.replyWritten) return;
     const next = pending.next; pending = undefined; clearTimeout(timer);
+    completed++; lastSettledAt = now();
     if (next) forward(next);
   }
-  nativeOutput.on('error', lost); nativeOutput.on('finish', lost); nativeOutput.on('close', lost);
+  nativeOutput.on('error', lostOutput); nativeOutput.on('finish', lostOutput); nativeOutput.on('close', lostOutput);
   detachHost = receiveFrames(host, frame => {
-    if (!requestFrame(frame) || frame.id <= lastId || (pending && (!pending.writing || pending.next))) { lost(); return; }
+    if (!requestFrame(frame) || frame.id <= lastId || (pending && (!pending.writing || pending.next))) { lost('protocol-host'); return; }
     lastId = frame.id;
     // A received reply can wake the Host before this process receives its write callback.
     // Hold at most that one successor; do not forward or grow a Writable queue yet.
     if (pending) pending.next = frame;
     else forward(frame);
-  }, lost);
+  }, lostHost);
   if (!closed) {
     detachNative = receiveFrames(nativeInput, frame => {
-      if (!replyFrame(frame) || !pending || pending.writing || frame.id !== pending.id) { lost(); return; }
-      pending.writing = true;
-      writeFrame(host, frame, lost, () => {
+      if (!replyFrame(frame) || !pending || pending.writing || frame.id !== pending.id) { lost('protocol-native'); return; }
+      pending.writing = true; pending.replyAt = now();
+      writeFrame(host, frame, lostHost, () => {
         if (closed) return;
         pending.replyWritten = true; settleRelay();
       });
-    }, lost);
+    }, lostNative);
   }
-  if (nativeOutput.destroyed || nativeOutput.writableEnded) lost();
+  if (nativeOutput.destroyed || nativeOutput.writableEnded) lostOutput();
   if (closed) { detachHost(); detachNative(); }
   return Object.freeze({ close });
 }

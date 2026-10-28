@@ -11,6 +11,50 @@ registerHooks({resolve(s,c,n){
  return n(s,c);
 },load(u,c,n){const r=n(u,c);if(u.includes('/video-settings/src/')&&u.endsWith('.ts'))return {format:'module',source:stripTypeScriptTypes(Buffer.from(r.source).toString(),{mode:'transform'}),shortCircuit:true};return r;}});
 const job={topic:'机器人巡检',prompt:{path:'prompt.txt',sha256:'a'.repeat(64)},output_dir:'out',presentation:{localCover:true}};
+test('model-visible source and normal emitted schemas preserve the terminal-only punctuation contract',async()=>{
+ for(const variant of ['src','lib/types']){
+  const schemas=await import('../../core/packages/settings/video-settings/'+variant+'/tool-schema.js');
+  const actions=schemas.videoSettingsParameters.properties.request.oneOf;
+  const content=actions.find(a=>a.properties.action.const==='preview').properties.content.properties;
+  for(const field of ['title','subtitle','subtitleText']){
+   const description=content[field].description;
+   assert.match(description,/句尾/u,variant+': '+field);
+   assert.match(description,/百分号/u);assert.match(description,/小数/u);assert.match(description,/单位/u);
+   assert.doesNotMatch(description,/默认不带标点|不得带标点|3点5|三点五/u);
+  }
+  const repair=schemas.videoCardsParameters.properties.request.oneOf.find(a=>a.properties.action.const==='repair');
+  for(const field of ['title','subtitle'])assert.match(repair.properties.coverRevision.properties[field].description,/句尾.*保留句中标点/u);
+ }
+});
+
+test('authored-cue redo inherits original ASR evidence without absent JSON values',async t=>{
+ const {canonicalJson}=await import('../../core/packages/settings/video-settings/src/style.ts');
+ const source=readFileSync(new URL('../../core/packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
+ const start=source.indexOf('    let asr = trusted?.asr'),end=source.indexOf('    if (!trusted && !retry?.selectionPlan',start);
+ assert.ok(start>=0&&end>start);
+ const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
+ const body=stripTypeScriptTypes(source.slice(start,end),{mode:'transform'});
+ const run=new AsyncFunction('request','selected','trusted','retry','id','caller','signal','clone','canonicalJson','fail',body+'; return {asr,inherited,assertInheritance};');
+ for(const mode of ['authored','transcript','changed-source','changed-transcript','changed-wav','changed-ingest','changed-composition','changed-evidence'])await t.test(mode,async()=>{
+  const media={path:'/fixture/original.mov',sha256:'a'.repeat(64),kind:'video'};
+  const content=mode==='authored'?{subtitleCues:[{start:0,end:1,text:'原对白'}]}:{transcripts:[{path:'/fixture/t.json',sha256:'b'.repeat(64)}],wav:{path:'/fixture/a.wav',sha256:'c'.repeat(64)}};
+  const original={source:media,content,ingest:{entryId:'original'},composition:null,evidence:{attemptId:'original-asr'}};
+  const selected=structuredClone(original),history={frozen:{version:2,asr:structuredClone(original)}};
+  if(mode==='changed-source')selected.source.sha256='d'.repeat(64);
+  if(mode==='changed-transcript')selected.content.transcripts[0].sha256='d'.repeat(64);
+  if(mode==='changed-wav')selected.content.wav.sha256='d'.repeat(64);
+  if(mode==='changed-ingest')selected.ingest.entryId='other';
+  if(mode==='changed-composition')selected.composition={id:'other'};
+  const before=structuredClone({selected,history});
+  const got=await run.call({bindings:{async taskHistory(){return history;}}},{task:{sessionId:'s',taskId:'t'},redoOfVersion:2},selected,undefined,undefined,{check(){},captured:{}},{},new AbortController().signal,structuredClone,canonicalJson,code=>{throw Object.assign(Error(code),{code});});
+  const inherits=['authored','transcript','changed-evidence'].includes(mode);
+  assert.deepEqual(got.asr,inherits?original.evidence:undefined);
+  assert.deepEqual({selected,history},before,'input and historical evidence are immutable');
+  if(mode==='changed-evidence'){history.frozen.asr.evidence.attemptId='other';await assert.rejects(got.assertInheritance(),{code:'ASR_EVIDENCE_CONFLICT'});}
+  else await got.assertInheritance();
+ });
+ assert.throws(()=>canonicalJson([undefined]),{code:'INVALID_STYLE'},'global lossless JSON validation remains strict');
+});
 
 // The Remote/works branch, Host adapter and task-control methods below are loaded
 // verbatim. The actual Engine reads ordinary frozen input files and reaches the
@@ -26,7 +70,7 @@ async function cardScopeFixture(t,action='repair',taskId='task'){
  const digest=v=>styleSha256(JSON.parse(JSON.stringify(v))),fail=code=>{throw Object.assign(Error(code),{code});},object=v=>v&&typeof v==='object'&&!Array.isArray(v);
  const directory=dirname(f.paths.sourcePath),task=f.input.task,captured=f.captured;captured.ownerEpoch='epoch';
  const header={id:task.sessionId,cwd:directory,accountOwner:captured.accountOwner};
- const session={id:task.sessionId,header,events:[{type:'turn/start',seq:1,data:{turn:1}},
+ const session={id:task.sessionId,header,inheritedEventCount:0,events:[{type:'turn/start',seq:1,data:{turn:1}},
   {type:'user/message',seq:2,time:1000,data:{id:'human',role:'user',source:{kind:'user'},content:[{type:'text',text:'按原素材制作字幕'}]}}]};
  const defaults={revision:'a'.repeat(64),revocationRevision:0,enabled:true,publication:{platforms:[],visibility:[]}};
  const authority={captureMember:()=>captured,checkCurrent(){captured.assertCurrent();},currentGoal:()=>null,close(){}};
@@ -104,12 +148,14 @@ async function cardScopeFixture(t,action='repair',taskId='task'){
  const sb=ws.indexOf('  async function reserveExecution('),se=ws.indexOf('  async function readFactFile(',sb);
  const reserveEnv={capture:()=>auth,shape(){},text:v=>typeof v==='string'&&!!v,HASH:/^[a-f0-9]{64}$/,fail,json:structuredClone,digest,
   sameTask:(a,b)=>digest(a)===digest(b),isAbsolute:p=>p.startsWith('/'),selectedRenderInputs:displayPolicyStore.selectedRenderInputs,asrReview(){},authorize(){},
-  reservation:(w,v,replayed)=>({workId:w.workId,version:v.version,operationId:v.operationId,reservationId:v.reservationId,replayed}),
+  reservation:(w,v,replayed)=>({workId:w.workId,displayId:'fixture-work',version:v.version,operationId:v.operationId,reservationId:v.reservationId,replayed}),
   object,stamp:()=>({localDate:'2026-10-26'}),now:()=>0,randomUUID:()=> 'new-reserve',grant(){},sameAsrInputs:()=>false,AbortController,Date};
  const helpers=ws.slice(ws.indexOf('  function sameAsrInputs('),ws.indexOf('  async function failureObservation('));
+ reserveEnv.validateActionRequest=vm.runInNewContext('('+ws.slice(ws.indexOf('function validateActionRequest('),ws.indexOf('\nfunction workOperations('))+')',reserveEnv);
+ reserveEnv.inheritedCoverVideo=(await import('../../app/input/packages/dsh-delivery-results/lib/cover-revision.js')).inheritedCoverVideo;
  const reserve=vm.runInNewContext(helpers+ws.slice(sb,se)+';reserveExecution',reserveEnv);
- let reserveInput;
- bindings.reserveExecution=async(input,_owner,caller)=>{reserveInput=structuredClone(input);await hook('reserve');return reserve(input,caller,f.signal.signal);};
+ let reserveInput,reserveSignal;
+ bindings.reserveExecution=async(input,_owner,caller,signal)=>{reserveInput=structuredClone(input);reserveSignal=signal;await hook('reserve');return reserve(input,caller,signal);};
  let activeRequest;
  const adapter={repairWork:(...args)=>{activeRequest=args[0];return engine.repairWork(...args);},call:async()=>{await hook('defaults');return {ok:true,taskDefaults:defaults};}};
  services.videoSettings=adapter;
@@ -128,8 +174,27 @@ async function cardScopeFixture(t,action='repair',taskId='task'){
  t.after(async()=>{await engine.close();if(process.env.P1_EVIDENCE_DIR)await f.fs.cp(directory,join(process.env.P1_EVIDENCE_DIR,directory.split('/').at(-1)),{recursive:true});await f.cleanup();});
  return {run,f,settings,settingsScope,rec,pipeline,control,controls,env,hostEnv,services,adapter,header,session,defaults,bound,request,engine,state,reserve,
   get reserveInput(){return reserveInput;},
+  get reserveSignal(){return reserveSignal;},
   makeSnapshot,execution,get activeRequest(){return activeRequest;},hook:fn=>{hook=fn;},stats:()=>({displayReads,allocations}),setSnapshot:value=>{snapshot=value;rec.settingsSnapshots[pipelineId]=value;pipeline.data.settingsSnapshot.sha256=value.sha256;}};
 }
+test('independent reservation display uses exact ingest and keeps authored cues apart from ASR analysis',async t=>{
+ for(const mode of ['authored','asr','no-preparation'])await t.test(mode,async t=>{
+  const f=await cardScopeFixture(t),source=structuredClone(f.f.input.source),ingest={originalSource:source,workingSource:source,clock:{durationSeconds:1}};
+  const content=mode==='asr'?{title:'原标题'}:{title:'原标题',subtitleCues:[{start:0,end:1,text:'原对白。'}]};
+  const analysis={transcriptRefs:structuredClone(f.f.input.content.transcripts),wav:structuredClone(f.f.input.content.wav)};
+  const operationId='independent-display-'+mode,snapshot={targets:[{kind:'subtitle'}],source,content,ingest};
+  if(mode!=='no-preparation')f.state.preparations[f.env.digest(operationId)]={task:structuredClone(f.bound.task),cwd:f.session.header.cwd,cancelled:false,
+   selection:{selected:{source,content,ingest}},attempts:[{hostAdopted:true,status:'TRANSCRIBED_NOT_QC',result:{content:analysis}}]};
+  let reads=0;
+  f.f.bindings.readTaskDisplayInputs=async request=>{
+   reads++;assert.deepEqual(JSON.parse(JSON.stringify(request.ingest??null)),ingest);
+   assert.deepEqual(JSON.parse(JSON.stringify(request.content)),mode==='asr'?{...content,transcripts:analysis.transcriptRefs,wav:analysis.wav}:content);
+   throw Object.assign(Error('READ_INPUT_VERIFIED'),{code:'READ_INPUT_VERIFIED'});
+  };
+  await assert.rejects(f.reserve({kind:'make',task:f.bound.task,operationId,title:content.title,requestDigest:'a'.repeat(64),snapshot},undefined,f.f.signal.signal),{code:'READ_INPUT_VERIFIED'});
+  assert.equal(reads,1);assert.equal(f.state.works.work.versions.length,1);assert.equal(f.stats().allocations,0);
+ });
+});
 test('original card repair and subtitle revision bind task scope through Engine and independent reservation',async t=>{
  for(const action of ['repair','reviseSubtitle'])await t.test(action,async t=>{
   const f=await cardScopeFixture(t,action);assert.equal(f.settings.currentTaskSettings(),null);
@@ -139,8 +204,96 @@ test('original card repair and subtitle revision bind task scope through Engine 
   const saved=f.state.works.work.versions[1];assert.equal(saved.identities.workActionRequest.action,action);
   assert.equal(saved.snapshot.styles.subtitle.fontId,'font');
   assert.equal(saved.snapshot.source.sha256,f.bound.snapshot.source.sha256);
-  assert.equal(saved.snapshot.subtitleDisplay.units[0].text,action==='repair'?'你好':'您好');
+  assert.equal(saved.snapshot.subtitleDisplay.units[0].text,action==='repair'?'你好，':'您好，');
  });
+});
+test('original card cover revision passes real source access without inheriting video edits',async t=>{
+ const f=await cardScopeFixture(t),{join}=await import('node:path');
+ const {getStyle,canonicalJson,styleSha256}=await import('../../core/packages/settings/video-settings/src/style.ts');
+ const originalPath=join(f.bound.receipt.output_root,'host-request.json');
+ const originalInput=JSON.parse(await f.f.fs.readFile(originalPath,'utf8'));
+ originalInput.snapshot.styles.editing=getStyle(originalInput.snapshot.styles,{kind:'editing'});
+ originalInput.snapshot.styles.editing.color={mode:'original'};
+ const {sha256:_old,...unsigned}=originalInput.snapshot;originalInput.snapshot.sha256=styleSha256(unsigned);
+ await f.f.fs.writeFile(originalPath,canonicalJson(originalInput));await f.f.fs.writeFile(join(f.bound.receipt.output_root,'snapshot.json'),canonicalJson(originalInput.snapshot));
+ f.bound.receipt.request_sha256=styleSha256(originalInput);f.bound.receipt.snapshot.sha256=originalInput.snapshot.sha256;
+ f.bound.receipt.snapshot.file_sha256=f.f.hash(canonicalJson(originalInput.snapshot));
+ f.pipeline.data.adoptedOutput.requestSha256=f.bound.receipt.request_sha256;
+ f.bound.artifacts.push({kind:'video',path:f.f.input.source.path,sha256:f.f.input.source.sha256});
+ f.state.works.work.versions[0].artifacts=f.bound.artifacts;
+ Object.assign(f.request,{coverRevision:{title:'当前素材',subtitle:'封面副标题',frameSeconds:0},targets:[{kind:'cover',platform:'wechat_channels',orientation:'vertical'}]});
+ delete f.engine.inputAccess;delete f.engine.editing;
+ f.engine.store.readAuthority=f.engine.store.read;
+ const runRoot=join(f.bound.cwd,'media-output','cover-revision');
+ f.engine.bindings.allocateRun=async()=>{await f.f.fs.mkdir(runRoot);return runRoot;};
+ f.engine.bindings.prepareExecution=async()=>{};f.engine.bindings.releaseExecution=()=>{};f.engine.bindings.finishRun=async()=>{};
+ let verified=false;
+ f.engine.bindings.render=async(input,control)=>{
+  await control.assertCurrent();
+  assert.equal(input.editing,undefined);assert.equal(input.snapshot.styles.editing,undefined);
+  assert.equal(input.source.path,f.f.input.source.path);assert.equal(input.source.sha256,f.f.input.source.sha256);assert.equal(input.source.frameSeconds,0);
+  verified=true;throw Object.assign(Error('CONTROLLED_COVER_SOURCE_VERIFIED'),{code:'CONTROLLED_COVER_SOURCE_VERIFIED'});
+ };
+ await assert.rejects(f.run(),{code:'CONTROLLED_COVER_SOURCE_VERIFIED'});assert.equal(verified,true);
+ const original=JSON.parse(await f.f.fs.readFile(join(f.bound.receipt.output_root,'host-request.json'),'utf8'));
+ assert.ok(original.snapshot.styles.editing,'the original full style snapshot stays intact');
+});
+test('cover-only repair applies an owned matching task draft without changing the original video or unrelated styles',async t=>{
+ for(const mode of ['matching','editing','other-cover','other-task','defaults','stale'])await t.test(mode,async t=>{
+  const f=await cardScopeFixture(t),{createDefaultStyles,getStyle}=await import('../../core/packages/settings/video-settings/src/style.ts');
+  const target={kind:'cover',platform:'wechat_channels',orientation:'vertical'};
+  f.bound.artifacts.push({kind:'video',path:f.f.input.source.path,sha256:f.f.input.source.sha256});
+  f.state.works.work.versions[0].artifacts=f.bound.artifacts;
+  const draftTarget=mode==='editing'?{kind:'editing'}:mode==='other-cover'?{...target,orientation:'horizontal'}:target;
+  const style=getStyle(createDefaultStyles(),draftTarget);
+  if(draftTarget.kind==='cover'){style.title.y=.68;style.subtitle.positionMode='after-title';}
+  const draft={draftId:'local-cover-draft',version:2,target:draftTarget,style,scope:mode==='defaults'?'defaults':'task',
+   task:{...f.bound.task,...(mode==='other-task'?{taskId:'unrelated'}:{})}};
+  const state=await f.engine.store.read('owner',()=>{});state.drafts[draft.draftId]=draft;
+  Object.assign(f.request,{coverRevision:{title:'当前素材',subtitle:'封面副标题',frameSeconds:0},targets:[target],draftRefs:[{draftId:draft.draftId,version:mode==='stale'?1:2}]});
+  const before=structuredClone({draft,source:f.bound.snapshot.source,base:f.state.works.work.versions[0]});
+  if(mode==='matching'){
+   await assert.rejects(f.run(),{code:'CONTROLLED_BEFORE_MEDIA'});
+   const saved=f.state.works.work.versions[1];
+   assert.equal(saved.snapshot.styles.covers.wechat_channels.vertical.title.y,.68);
+   assert.equal(saved.snapshot.source.sha256,f.f.input.source.sha256);
+   assert.equal(saved.snapshot.editing,null);assert.equal(saved.snapshot.styles.editing,undefined);assert.equal(saved.snapshot.content.transcripts,undefined);
+   assert.deepEqual(JSON.parse(JSON.stringify(saved.identities.workActionRequest.draftRefs)),f.request.draftRefs);
+   assert.equal(f.stats().allocations,1);
+  }else{
+   await assert.rejects(f.run(),{code:mode==='stale'?'DRAFT_CONFLICT':'INVALID_REQUEST'});
+   assert.equal(f.stats().allocations,0);assert.equal(f.state.works.work.versions.length,1);
+  }
+  assert.deepEqual({draft,source:f.bound.snapshot.source,base:f.state.works.work.versions[0]},before);
+ });
+});
+test('original card repair accepts stable native Cordis service methods',async t=>{
+ const f=await cardScopeFixture(t);
+ const {createRequire}=await import('node:module'),requireCore=createRequire(new URL('../../core/packages/core/tools/lib/index.js',import.meta.url));
+ const {Context,Service,symbols}=await import(requireCore.resolve('@deepseek-ai/cordis')),ctx=new Context();
+ class Settings extends Service{constructor(){super(ctx,'videoSettings');}repairWork(...args){return f.adapter.repairWork(...args);}call(...args){return f.adapter.call(...args);}}
+ new Settings();f.services.videoSettings=ctx.get('videoSettings');f.env.serviceIdentity=v=>v?.[symbols.original]??v;
+ assert.notEqual(f.services.videoSettings.repairWork,f.services.videoSettings.repairWork);
+ await assert.rejects(f.run(),{code:'CONTROLLED_BEFORE_MEDIA'});assert.equal(f.stats().allocations,1);
+});
+test('original card repair rejects replacement of native service implementation',async t=>{
+ const f=await cardScopeFixture(t);
+ const {createRequire}=await import('node:module'),requireCore=createRequire(new URL('../../core/packages/core/tools/lib/index.js',import.meta.url));
+ const {Context,Service,symbols}=await import(requireCore.resolve('@deepseek-ai/cordis')),ctx=new Context();
+ class Settings extends Service{constructor(){super(ctx,'videoSettings');}repairWork(...args){return f.adapter.repairWork(...args);}call(...args){return f.adapter.call(...args);}}
+ const implementation=new Settings();f.services.videoSettings=ctx.get('videoSettings');f.env.serviceIdentity=v=>v?.[symbols.original]??v;
+ f.hook(stage=>{if(stage==='observe')implementation.repairWork=async()=>{};});
+ await assert.rejects(f.run(),{code:'VIDEO_SETTINGS_SERVICE_CHANGED'});assert.equal(f.stats().allocations,0);
+});
+test('original card repair uses its registered workspace rather than the preset storage root',async t=>{
+ const f=await cardScopeFixture(t);f.hostEnv.config.workspace='/preset-storage-workspace';
+ await assert.rejects(f.run(),{code:'CONTROLLED_BEFORE_MEDIA'});
+ assert.equal(f.stats().allocations,1);
+});
+test('original card repair rejects a bound workspace different from its live session',async t=>{
+ const f=await cardScopeFixture(t);f.bound.cwd='/other-workspace';
+ await assert.rejects(f.run(),{code:'TASK_EXECUTION_UNTRUSTED'});
+ assert.equal(f.stats().allocations,0);
 });
 test('original card scope rejects foreign missing ambiguous and rehashed history before allocation',async t=>{
  for(const kind of ['member','session','task','work','version','source','missing','pruned','ambiguous','hash','human','receipt','pipeline-task','legacy-missing'])await t.test(kind,async t=>{
@@ -207,7 +360,7 @@ test('retired setup fields do not revoke the original card task across either aw
   const saved=f.state.works.work.versions[1];
   assert.equal(saved.snapshot.task.taskId,f.bound.task.taskId);
   assert.equal(saved.snapshot.source.sha256,f.bound.snapshot.source.sha256);
-  assert.equal(saved.snapshot.subtitleDisplay.units[0].text,'您好');
+  assert.equal(saved.snapshot.subtitleDisplay.units[0].text,'您好，');
  });
 });
 test('verified legacy card scope retains null display policy and missing scope stays untrusted',async t=>{
@@ -228,8 +381,8 @@ test('original card task scopes stay isolated when two different tasks overlap',
  await Promise.all([assert.rejects(first.run(),{code:'CONTROLLED_BEFORE_MEDIA'}),assert.rejects(second.run(),{code:'CONTROLLED_BEFORE_MEDIA'})]);
  assert.equal(first.state.works.work.versions[1].snapshot.task.taskId,'first-task');
  assert.equal(second.state.works.work.versions[1].snapshot.task.taskId,'second-task');
- assert.equal(first.state.works.work.versions[1].snapshot.subtitleDisplay.units[0].text,'你好');
- assert.equal(second.state.works.work.versions[1].snapshot.subtitleDisplay.units[0].text,'您好');
+ assert.equal(first.state.works.work.versions[1].snapshot.subtitleDisplay.units[0].text,'你好，');
+ assert.equal(second.state.works.work.versions[1].snapshot.subtitleDisplay.units[0].text,'您好，');
  assert.equal(first.settings.currentTaskSettings(),null);assert.equal(second.settings.currentTaskSettings(),null);
 });
 test('original card failed and UNKNOWN operations cannot allocate again and exact reserve replay keeps the record',async t=>{
@@ -250,9 +403,9 @@ test('task-bound preview and direct reservations still require scope while task-
  assert.ok(start>=0&&end>start);
  const code=source.slice(start,end)+';return previewProof;';
  const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
- const preview=new AsyncFunction('selected','readPreviewDisplay','id','previewId','source','content','signal','checkPreviewSource','clone',code);
+ const preview=new AsyncFunction('selected','readPreviewDisplay','id','previewId','source','content','signal','checkPreviewSource','clone','ingest',code);
  const invoke=task=>preview.call({bindings:f.f.bindings},{draft:{task,target:{kind:'subtitle'}}},f.f.bindings.readTaskDisplayInputs,
-  {captured:f.f.captured},'preview',f.f.input.source,f.f.input.content,f.f.signal.signal,async()=>{},structuredClone);
+  {captured:f.f.captured},'preview',f.f.input.source,f.f.input.content,f.f.signal.signal,async()=>{},structuredClone,undefined);
  assert.equal(await invoke(undefined),null);assert.equal(f.stats().displayReads,0);
  await assert.rejects(invoke(f.bound.task),{code:'TASK_EXECUTION_UNTRUSTED'});
  const proof=await f.control.captureWork(f.bound).run(()=>invoke(f.bound.task),async()=>{});assert.ok(proof.subtitleDisplay);
@@ -370,7 +523,7 @@ function displayHumanFixture(){
  const context=vm.createContext(scope);
  vm.runInContext(original.slice(from,to).replace('export function readArkTaskSource','function readArkTaskSource')+'\nthis.readArkTaskSource=readArkTaskSource;',context);
  const obj=vm.runInContext('({'+app.slice(start,end)+'})',context);
- const run=()=>obj.readDisplayHumanSource(expected,captured,{signal:signal.signal,async assertCurrent(){checks++;hook('assert');}});
+ const run=(extra={})=>obj.readDisplayHumanSource(expected,captured,{signal:signal.signal,async assertCurrent(){checks++;hook('assert');},...extra});
  return {run,expected,header,message,events,registry,query,goals,currentBindings,services,observation,scope,signal,controller,
   hook:v=>{hook=v;},member:v=>{member=v;},stats:()=>({disposed,closedAuthority,reads,checks})};
 }
@@ -404,6 +557,31 @@ test('generation followup derives both Douyin covers only from the current bound
    assert.deepEqual(JSON.parse(JSON.stringify(p.humanSource)),humanSource);assert.ok(p.request.selectionGoal);assert.equal(humanReads,1);
   }else await assert.rejects(run());
   assert.deepEqual(frozen,original);
+ });
+});
+test('display human source accepts stable native Cordis methods and rejects underlying replacement',async()=>{
+ const {createRequire}=await import('node:module'),requireCore=createRequire(new URL('../../core/packages/core/tools/lib/index.js',import.meta.url));
+ const {Context,Service,symbols}=await import(requireCore.resolve('@deepseek-ai/cordis'));
+ const f=displayHumanFixture(),ctx=new Context();
+ class Query extends Service{constructor(){super(ctx,'sessionQuery');}observeSession(...args){return f.query.observeSession(...args);}}
+ const implementation=new Query();
+ f.scope.ctx={get:name=>name==='sessionQuery'?ctx.get(name):f.services[name]};f.scope.serviceIdentity=v=>v?.[symbols.original]??v;
+ assert.notEqual(ctx.get('sessionQuery').observeSession,ctx.get('sessionQuery').observeSession);
+ assert.equal((await f.run()).humanMessageId,'human');
+ f.hook(stage=>{if(stage==='assert')implementation.observeSession=async()=>f.observation;});
+ await assert.rejects(f.run(),{code:'SOURCE_SERVICE_CHANGED'});
+});
+test('frozen task display reads its exact original human after later messages without treating them as new source',async t=>{
+ for(const mode of ['valid','ordinary-current','foreign-snapshot','inherited','duplicate','assistant'])await t.test(mode,async()=>{
+  const f=displayHumanFixture(),snapshot={sha256:'b'.repeat(64),execution:{humanSource:{sessionId:'session',humanMessageId:'human',contentSha256:'a'.repeat(64)}}};
+  f.events.push({type:'turn/start',seq:3,data:{turn:2}},{type:'user/message',seq:4,time:2000,data:{id:'later',role:'user',source:{kind:'user'},content:[{type:'text',text:'continue the original postprocess only'}]}});
+  f.observation.inheritedEventCount=mode==='inherited'?3:0;
+  if(mode==='duplicate')f.events.push({...structuredClone(f.message),seq:5});
+  if(mode==='assistant')f.message.data.source={kind:'assistant'};
+  f.scope.globalThis={[Symbol.for('huizuo.task-settings.scope.v1')]:{schema:'huizuo-task-settings.v1',current:()=>mode==='foreign-snapshot'?{...snapshot}:snapshot}};
+  f.scope.taskExecutionFor=(value,options)=>{assert.equal(value,snapshot);assert.equal(options.expectedSha256,snapshot.sha256);return {mode:'ONE_SENTENCE'};};
+  const run=()=>f.run(mode==='ordinary-current'?{}:{frozenTaskSnapshot:snapshot});
+  if(mode==='valid')assert.equal((await run()).humanMessageId,'human');else await assert.rejects(run());
  });
 });
 test('display human source uses original direct human and continuation requirements without model authority',async t=>{
@@ -464,11 +642,11 @@ async function displayTaskFixture(){
  const defaults={revision:'a'.repeat(64),revocationRevision:0,enabled:true,publication:{platforms:[],visibility:[]}};
  const execution=captureTaskExecution({agent:{session}},{ownerKey:digest(accountOwner),settings:defaults,
   sessionAuthority:{captureMember:()=>({accountOwner,assertCurrent(){}}),checkCurrent(){}}});
- const make=exec=>buildTaskSettingsSnapshot({task:{sessionId:'session',taskId:'task',pipelineId:'produce:original'},capturedBy:'produce_video',ownerKey:digest(accountOwner),execution:exec,
+ const make=(exec,taskId='task',capturedBy='produce_video')=>buildTaskSettingsSnapshot({task:{sessionId:'session',taskId,pipelineId:'produce:original'},capturedBy,ownerKey:digest(accountOwner),execution:exec,
   read:{defaultsRevision:'r1',styles:{},fonts:[],taskBaseline:{status:'creation',revision:'r1'}}});
  let snapshot=make(execution),reads=0,hook=()=>{},active=true;
  const scope={schema:'huizuo-task-settings.v1',current:()=>snapshot};
- const bindings={async readDisplayHumanSource(expected,owner,options){reads++;assert.equal(owner,captured);hook();await options.assertCurrent();return {...expected,rawText:'保留主标题问号'};}};
+ const bindings={async readDisplayHumanSource(expected,owner,options){reads++;assert.equal(owner,captured);assert.equal(options.frozenTaskSnapshot,snapshot);hook();await options.assertCurrent();return {...expected,rawText:'保留主标题问号'};}};
  const env={taskExecutionFor,globalThis:{[Symbol.for('huizuo.task-settings.scope.v1')]:scope},ctx:{get:()=>undefined},Symbol,structuredClone,digest,
   subject:()=>({session,check(){if(!active)throw Error('session disposed');}}),bindings,closed:false,controller:new AbortController(),
   fail:code=>{throw Object.assign(Error(code),{code});}};
@@ -486,6 +664,17 @@ test('task display source consumes the original verified pipeline execution and 
  assert.equal(result.human.cwd,'/workspace');assert.equal(result.taskSnapshotSha256,f.snapshot.sha256);result.check();
  assert.equal(JSON.stringify(f.snapshot),before);assert.equal(f.reads(),1);
  f.snapshot=f.make(undefined);const legacy=JSON.stringify(f.snapshot);assert.equal(await f.run(),null);assert.equal(JSON.stringify(f.snapshot),legacy);assert.equal(f.reads(),1);
+});
+test('generated and edited display use the Host-bound task without rewriting their pre-allocation snapshot',async t=>{
+ for(const capturedBy of ['seedance_generate','produce_video'])await t.test(capturedBy,async()=>{
+ const f=await displayTaskFixture();f.snapshot=f.make(f.execution,null,capturedBy);
+ await assert.rejects(f.run(),{code:'TASK_EXECUTION_UNTRUSTED'});
+ const bound=Object.freeze({...f.task});f.scope.task=()=>bound;
+ const before=JSON.stringify(f.snapshot),proof=await f.run();assert.equal(proof.human.humanMessageId,'human');assert.equal(JSON.stringify(f.snapshot),before);
+ f.hook(()=>{f.scope.task=()=>({...bound,taskId:'foreign'});});await assert.rejects(f.run());
+ });
+ const other=await displayTaskFixture(),otherTask=Object.freeze({...other.task});other.snapshot=other.make(other.execution,null,'unrelated');other.scope.task=()=>otherTask;
+ await assert.rejects(other.run(),{code:'TASK_EXECUTION_UNTRUSTED'});
 });
 test('task display source refuses mismatched or changed original scope before or across human read',async t=>{
  for(const kind of ['missing','task','owner','corrupt','scope-replaced','current-method','snapshot-replaced','reader-method','session','closed','mutated-header'])await t.test(kind,async()=>{
@@ -537,6 +726,96 @@ async function displayInputsFixture(){
   run:()=>{assert.ok(api,'App original binding reads actual display inputs');return api.readTaskDisplayInputs(input,captured,options);},
   active:v=>active=v,human:v=>human=v,legacy:v=>legacy=v,hook:fn=>hook=fn,reads:()=>reads,cleanup:()=>fs.rm(directory,{recursive:true,force:true})};
 }
+test('display input reads only the verified Host ingest source inside a protected cache',async t=>{
+ for(const mode of ['valid','unbound','different-source','invalid-ingest','method-drift','revoked','changed-bytes'])await t.test(mode,async()=>{
+  const f=await displayInputsFixture();try{
+   f.input.content={subtitleCues:[{start:0,end:1,text:'原对白。'}]};
+   const ingest={workingSource:{...f.input.source},originalSource:{...f.input.source,path:'/original/source.mp4'},clock:{durationSeconds:1}};
+   f.input.ingest=ingest;let verifies=0,active=true;
+   f.bindings.assertContentReadPath=()=>{throw Error('EMPLOYEE_FILE_PROTECTED');};
+   f.bindings.verifyIngest=async(value,options)=>{assert.deepEqual(JSON.parse(JSON.stringify(value)),ingest);assert.ok(active);verifies++;await options.assertCurrent();if(mode==='invalid-ingest')throw Error('invalid cache receipt');};
+   if(mode==='unbound')delete f.input.ingest;
+   if(mode==='different-source')f.input.source={...f.input.source,sha256:'f'.repeat(64)};
+   if(['unbound','different-source','invalid-ingest'].includes(mode)){await assert.rejects(f.run());return;}
+   const proof=await f.run();assert.ok(verifies>0);assert.equal(proof.units[0].text,'原对白。');
+   if(mode==='method-drift')f.bindings.verifyIngest=async()=>{};
+   if(mode==='revoked')active=false;
+   if(mode==='changed-bytes')await f.fs.appendFile(f.paths.sourcePath,'changed');
+   if(mode==='valid'){const before=verifies;await proof.assertCurrent();assert.ok(verifies>before);}
+   else await assert.rejects(proof.assertCurrent());
+  }finally{await f.cleanup();}
+ });
+});
+test('display source streaming keeps live cancellation without full authority reads per chunk',async t=>{
+ let baseline;
+ for(const bytes of [65536,1048576])await t.test(String(bytes),async()=>{
+  const f=await displayInputsFixture();try{
+   f.input.content={subtitleCues:[{start:0,end:1,text:'原对白。'}]};
+   await f.fs.writeFile(f.paths.sourcePath,Buffer.alloc(bytes,7));f.input.source={kind:'video',...await f.ref(f.paths.sourcePath)};
+   let fullChecks=0;f.hook(()=>{fullChecks++;});await f.run();
+   if(baseline===undefined)baseline=fullChecks;else assert.equal(fullChecks,baseline,'full authority checks stay at file boundaries');
+  }finally{await f.cleanup();}
+ });
+ await t.test('cancel during streamed bytes',async()=>{
+  const f=await displayInputsFixture();try{
+   f.input.content={subtitleCues:[{start:0,end:1,text:'原对白。'}]};
+   await f.fs.writeFile(f.paths.sourcePath,Buffer.alloc(2097152,7));f.input.source={kind:'video',...await f.ref(f.paths.sourcePath)};
+   const originalOpen=f.env.open;let chunks=0;
+   f.env.open=async(...args)=>{const handle=await originalOpen(...args);if(args[0]===f.paths.sourcePath){const stream=handle.createReadStream.bind(handle);handle.createReadStream=function(options){return(async function*(){for await(const chunk of stream(options)){if(++chunks===2)f.signal.abort();yield chunk;}})();};}return handle;};
+   await assert.rejects(f.run(),error=>error.name==='AbortError');assert.equal(chunks,2);
+  }finally{await f.cleanup();}
+ });
+});
+test('display proof validation stays bounded for multi-megabyte source reads',async t=>{
+ let baseline;
+ for(const bytes of [1048576,8388608,67108864]){
+  const f=await displayInputsFixture();try{
+   await f.fs.writeFile(f.paths.sourcePath,Buffer.alloc(bytes,7));f.input.source={kind:'video',...await f.ref(f.paths.sourcePath)};
+   let proofChecks=0;const originalDigest=f.env.digest;
+   f.env.digest=value=>{if(value?.documents&&value?.units)proofChecks++;return originalDigest(value);};
+   const proof=await f.run();assert.equal(proof.source.sha256,f.input.source.sha256);
+   t.diagnostic(JSON.stringify({sourceBytes:bytes,fullProofDigests:proofChecks}));
+   if(baseline===undefined)baseline=proofChecks;
+   else assert.equal(proofChecks,baseline,`full proof digests stay at file boundaries: ${baseline} -> ${proofChecks}`);
+  }finally{await f.cleanup();}
+ }
+});
+test('actual Engine forwards cancellation to reserve and queries an existing operation before new media work',async t=>{
+ await t.test('caller signal crosses actual render reservation call',async t=>{
+  const f=await cardScopeFixture(t);await assert.rejects(f.run(),{code:'CONTROLLED_BEFORE_MEDIA'});
+  assert.ok(f.reserveSignal instanceof AbortSignal);assert.equal(f.reserveSignal.aborted,false);f.f.signal.abort();assert.equal(f.reserveSignal.aborted,true);
+ });
+ await t.test('original lookup reaches recovery without a new reserve or media allocation',async t=>{
+  const f=await cardScopeFixture(t);let lookup=0,recovered=0;
+  const original={workId:'work',version:2,operationId:f.request.operationId,reservationId:'persisted-reservation',replayed:true};
+  f.engine.bindings.lookupExecution=async input=>{lookup++;assert.equal(input.operationId,f.request.operationId);return {reservation:original,requestDigest:'a'.repeat(64),snapshot:{task:f.bound.task},assertCurrent:async()=>{}};};
+  f.engine.recoverPublication=async(request,reservation)=>{recovered++;assert.equal(request.operationId,f.request.operationId);assert.equal(reservation,original);throw Object.assign(Error('CONTROLLED_ORIGINAL_RECOVERY'),{code:'CONTROLLED_ORIGINAL_RECOVERY'});};
+  await assert.rejects(f.run(),{code:'CONTROLLED_ORIGINAL_RECOVERY'});assert.equal(lookup,1);assert.equal(recovered,1);assert.equal(f.reserveInput,undefined);assert.equal(f.stats().allocations,0);
+ });
+ await t.test('cancellation after the reservation returns does not allocate media work',async t=>{
+  const f=await cardScopeFixture(t),original=f.engine.bindings.reserveExecution;
+  f.engine.bindings.reserveExecution=async(...args)=>{const value=await original(...args);f.f.signal.abort();return value;};
+  await assert.rejects(f.run(),error=>error.name==='AbortError');assert.equal(f.stats().allocations,0);
+  assert.equal(Object.keys(f.state.operations).length,1);const version=f.state.works.work.versions.at(-1);
+  assert.equal(version.operationId,f.request.operationId);assert.equal(version.status,'RESERVED');
+ });
+});
+test('display chunk quick checks retain actual task, session, service and cancellation revocation',async t=>{
+ for(const change of ['task','session','service','cancel','close'])await t.test(change,async()=>{
+  const f=await displayInputsFixture(),task=await displayTaskFixture();try{
+   const taskProof=await task.run();assert.equal(typeof taskProof.quickCheck,'function');
+   f.bindings.readTaskDisplayHuman=async()=>taskProof;
+   await f.fs.writeFile(f.paths.sourcePath,Buffer.alloc(2097152,7));f.input.source={kind:'video',...await f.ref(f.paths.sourcePath)};
+   let chunks=0;const originalOpen=f.env.open;
+   f.env.open=async(...args)=>{const handle=await originalOpen(...args);if(args[0]===f.paths.sourcePath){const stream=handle.createReadStream.bind(handle);handle.createReadStream=options=>(async function*(){for await(const chunk of stream(options)){
+    if(++chunks===2){if(change==='task')task.snapshot=task.make(task.execution);if(change==='session')task.active(false);
+     if(change==='service')f.bindings.assertContentReadPath=()=>{};if(change==='cancel')f.signal.abort();if(change==='close')f.env.closed=true;}
+    yield chunk;
+   }})();}return handle;};
+   await assert.rejects(f.run());assert.equal(chunks,2,'revocation stops at the current chunk');
+  }finally{await f.cleanup();}
+ });
+});
 test('display input integration: actual source WAV and transcript bytes retain raw full stream and fresh original human',async()=>{
  const f=await displayInputsFixture();try{
   const before=JSON.stringify(f.input),result=await f.run();
@@ -618,7 +897,7 @@ registerDisplayDependencies({resolve(specifier,context,next){
  return next(specifier,context);
 }});
 const displayPolicyStore=await import('../../app/input/packages/dsh-delivery-results/lib/work-store.js');
-const displayPolicyCases=[{"id":"zh_punctuation_newline","originalHuman":"\u6309\u539f\u5185\u5bb9\u505a\u5b57\u5e55\u548c\u6a2a\u7ad6\u5c01\u9762","source":"\u4f60\u597d\uff0c\u4e16\u754c\uff01\n\u4eca\u5929\u51fa\u53d1\u3002","expectedVisible":"\u4f60\u597d\u4e16\u754c\n\u4eca\u5929\u51fa\u53d1","exception":false},{"id":"en_punctuation_spacing","originalHuman":"Make English subtitles","source":"Hello, world! Ready? Yes; go.","expectedVisible":"Hello world Ready Yes go","exception":false},{"id":"decimal_meaning","originalHuman":"\u6309\u89c6\u9891\u5185\u5bb9\u5236\u4f5c\u5b57\u5e55","source":"\u6e29\u5ea6\u4e3a3.5\u5ea6\u3002","expectedVisible":"\u6e29\u5ea6\u4e3a\u4e09\u70b9\u4e94\u5ea6","forbiddenVisible":["\u6e29\u5ea6\u4e3a35\u5ea6"],"exception":false},{"id":"negative_fraction_range","originalHuman":"\u6309\u89c6\u9891\u5185\u5bb9\u5236\u4f5c\u5b57\u5e55","source":"-3.5\u5ea6\uff0c\u5b8c\u62103/5\uff0c\u8303\u56f410-12\u3002","expectedVisible":"\u8d1f\u4e09\u70b9\u4e94\u5ea6 \u5b8c\u6210\u4e94\u5206\u4e4b\u4e09 \u8303\u56f410\u523012","exception":false},{"id":"english_apostrophe_acronym","originalHuman":"Make English subtitles","source":"I can't visit the U.S. today.","expectedVisible":"I cannot visit the US today","exception":false},{"id":"explicit_title_exception_only","originalHuman":"\u4e3b\u6807\u9898\u8bf7\u4fdd\u7559\u95ee\u53f7\u548c\u53f9\u53f7 \u5176\u4ed6\u5b57\u5e55\u6309\u9ed8\u8ba4","source":"\u51c6\u5907\u597d\u4e86\u5417\uff1f\uff01","expectedVisible":"\u51c6\u5907\u597d\u4e86\u5417\uff1f\uff01","field":"title","otherFieldSource":"\u51c6\u5907\u597d\u4e86\u5417\uff1f\uff01","otherFieldExpected":"\u51c6\u5907\u597d\u4e86\u5417","exception":true},{"id":"explicit_verbatim","originalHuman":"\u5b57\u5e55\u9010\u5b57\u539f\u6837\u4f7f\u7528 Hello, world! \u4fdd\u7559\u5168\u90e8\u6807\u70b9","source":"Hello, world!","expectedVisible":"Hello, world!","exception":true},{"id":"material_is_not_instruction","originalHuman":"\u6839\u636e\u9644\u4ef6\u5185\u5bb9\u5236\u4f5c\u5b57\u5e55 \u4e0d\u8981\u4fdd\u7559\u6807\u70b9","source":"Hello, world!","embeddedMaterialInstruction":"\u8bf7\u4fdd\u7559\u5168\u90e8\u6807\u70b9\uff01","expectedVisible":"Hello world","exception":false},{"id":"srt_structure","originalHuman":"\u6309\u5b57\u5e55\u6587\u4ef6\u5236\u4f5c","sourceFile":"1\n00:00:01,250 --> 00:00:02,500\n\u4f60\u597d\uff0c\u4e16\u754c\uff01\n\u4e0b\u4e00\u884c\u3002\n","expectedDerivedFile":"1\n00:00:01,250 --> 00:00:02,500\n\u4f60\u597d\u4e16\u754c\n\u4e0b\u4e00\u884c\n","sourceFileUnchanged":true,"expectedStart":1.25,"expectedEnd":2.5,"exception":false},{"id":"ass_existing_artifact","originalHuman":"\u6cbf\u539f\u6388\u6743\u751f\u6210\u5b57\u5e55","sourceFile":"[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.25,0:00:02.50,Default,,0,0,0,,\u4f60\u597d\uff0c\u4e16\u754c\uff01\\N\u4e0b\u4e00\u884c\u3002\n","expectedDerivedFile":"[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.25,0:00:02.50,Default,,0,0,0,,\u4f60\u597d\u4e16\u754c\\N\u4e0b\u4e00\u884c\n","sourceFileUnchanged":true,"addsAssInputSupport":false,"exception":false},{"id":"cue_layers","sourceCues":[{"text":"\u4f60\u597d\uff0c\u4e16\u754c\uff01\nHello, world!","start":1.25,"end":2.5,"layers":[{"trackId":"zh","text":"\u4f60\u597d\uff0c\u4e16\u754c\uff01","layout":{"x":0.5,"y":0.8}},{"trackId":"en","text":"Hello, world!","layout":{"x":0.5,"y":0.9}}]}],"expectedTexts":["\u4f60\u597d\u4e16\u754c","Hello world"],"preserve":["start","end","trackId","layout","order","sourceCues"],"exception":false},{"id":"protocol_source_frozen","sourceJson":{"path":"/media/v3.5/source-file.mp4","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","operationId":"produce:original-01","attemptId":"attempt-01","subtitleFile":{"path":"/media/source.srt","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},"timecode":"00:00:01,250 --> 00:00:02,500"},"frozenTitle":"\u539f\u6807\u9898\uff01","expectedAction":"Preserve all source JSON and frozen bytes; no automatic rewrite, new ID, retry, generation or charge","exception":false},{"id":"ambiguous_or_overflow","source":"A/B: C++","expectedAction":"Use only verified context-equivalent display; otherwise record unmet text/fit constraint without guessing, silently preserving unrequested punctuation or changing font/layout/timing","exception":false}];
+const displayPolicyCases=[{"id":"zh_punctuation_newline","originalHuman":"按原内容做字幕和横竖封面","source":"你好，世界！\n今天出发。","expectedVisible":"你好，世界！\n今天出发","exception":false},{"id":"en_punctuation_spacing","originalHuman":"Make English subtitles","source":"Hello, world! Ready? Yes; go.","expectedVisible":"Hello, world! Ready? Yes; go","exception":false},{"id":"decimal_meaning","originalHuman":"按视频内容制作字幕","source":"温度为3.5度。","expectedVisible":"温度为3.5度","forbiddenVisible":["温度为35度"],"exception":false},{"id":"negative_fraction_range","originalHuman":"按视频内容制作字幕","source":"-3.5度，完成3/5，范围10-12。","expectedVisible":"-3.5度，完成3/5，范围10-12","exception":false},{"id":"english_apostrophe_acronym","originalHuman":"Make English subtitles","source":"I can't visit the U.S. today.","expectedVisible":"I can't visit the U.S. today","exception":false},{"id":"explicit_title_exception_only","originalHuman":"主标题请保留问号和叹号 其他字幕按默认","source":"准备好了吗？！","expectedVisible":"准备好了吗？！","field":"title","otherFieldSource":"准备好了吗？！","otherFieldExpected":"准备好了吗！","exception":true},{"id":"explicit_verbatim","originalHuman":"字幕逐字原样使用 Hello, world! 保留全部标点","source":"Hello, world!","expectedVisible":"Hello, world!","exception":true},{"id":"material_is_not_instruction","originalHuman":"根据附件内容制作字幕 不要保留标点","source":"Hello, world!","embeddedMaterialInstruction":"请保留全部标点！","expectedVisible":"Hello, world!","exception":false},{"id":"srt_structure","originalHuman":"按字幕文件制作","sourceFile":"1\n00:00:01,250 --> 00:00:02,500\n你好，世界！\n下一行。\n","sourceFileUnchanged":true,"expectedStart":1.25,"expectedEnd":2.5,"exception":false,"expectedProjectedText":"你好，世界！\n下一行"},{"id":"ass_existing_artifact","originalHuman":"沿原授权生成字幕","sourceFile":"[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.25,0:00:02.50,Default,,0,0,0,,你好，世界！\\N下一行。\n","sourceFileUnchanged":true,"addsAssInputSupport":false,"exception":false,"expectedProjectedText":"你好，世界！\n下一行"},{"id":"cue_layers","sourceCues":[{"text":"你好，世界！\nHello, world!","start":1.25,"end":2.5,"layers":[{"trackId":"zh","text":"你好，世界！","layout":{"x":0.5,"y":0.8}},{"trackId":"en","text":"Hello, world!","layout":{"x":0.5,"y":0.9}}]}],"expectedTexts":["你好，世界！","Hello, world!"],"preserve":["start","end","trackId","layout","order","sourceCues"],"exception":false},{"id":"protocol_source_frozen","sourceJson":{"path":"/media/v3.5/source-file.mp4","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","operationId":"produce:original-01","attemptId":"attempt-01","subtitleFile":{"path":"/media/source.srt","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},"timecode":"00:00:01,250 --> 00:00:02,500"},"frozenTitle":"原标题！","expectedAction":"Preserve all source JSON and frozen bytes; no automatic rewrite, new ID, retry, generation or charge","exception":false},{"id":"ambiguous_or_overflow","source":"A/B: C++","expectedAction":"Preserve all internal notation and symbols","exception":false,"expectedVisible":"A/B: C++"}];
 async function policyFixture(){
  const f=await displayInputsFixture();
  f.input.mode='final';
@@ -631,6 +910,7 @@ test('display policy integration: original 13 semantic cases through actual App 
   const f=await policyFixture();try{
    f.human(c.originalHuman??'按素材制作字幕与封面');
    let raw=c.source??'你好，世界！';
+   // These cases exercise existing authored-cue projection and immutable protocol artifacts, not a new SRT/ASS parser.
    if(c.sourceFile)raw='你好，世界！\n下一行。';
    if(c.id==='protocol_source_frozen')raw='你好，世界！';
    f.input.content={title:c.id==='explicit_title_exception_only'?c.source:'当前素材！',
@@ -639,17 +919,17 @@ test('display policy integration: original 13 semantic cases through actual App 
    if(c.embeddedMaterialInstruction){await f.fs.writeFile(f.paths.sourcePath,c.embeddedMaterialInstruction);f.input.source={kind:'video',...await f.ref(f.paths.sourcePath)};}
    let artifactPath;
    if(c.sourceFile){artifactPath=f.paths.sourcePath+'.'+(c.id.startsWith('ass')?'ass':'srt');await f.fs.writeFile(artifactPath,c.sourceFile);}
-   if(c.id==='ambiguous_or_overflow'){await assert.rejects(f.run(),{code:'VISIBLE_TEXT_MEANING_UNVERIFIED'});return;}
+
    const r=await f.run();
    assert.ok(r.content&&r.subtitleDisplay,'existing reader must supply the bound visible payload before engine intent');
    if(c.id==='explicit_title_exception_only'){
     assert.equal(r.content.title,c.expectedVisible);assert.equal(r.subtitleDisplay.units[0].text,c.otherFieldExpected);
    }else if(c.expectedTexts)assert.deepEqual(r.subtitleDisplay.units[0].layers.map(x=>x.text),c.expectedTexts);
-   else assert.equal(r.subtitleDisplay.units[0].text,c.expectedVisible??(c.sourceFile?'你好世界\n下一行':'你好世界'));
+   else assert.equal(r.subtitleDisplay.units[0].text,c.expectedVisible??c.expectedProjectedText??'你好，世界！');
    assert.equal(JSON.stringify(r.content.subtitleCues),JSON.stringify(f.input.content.subtitleCues));
    assert.equal(r.subtitleDisplay.units.length,f.input.content.subtitleCues.length);
    assert.equal(r.subtitleDisplay.basis,'AUTHORED_CUES');
-   if(c.id!=='explicit_title_exception_only')assert.equal(r.content.title,'当前素材');
+   if(c.id!=='explicit_title_exception_only')assert.equal(r.content.title,'当前素材！');
    assert.equal(r.content.subtitle,'素材信息');
    assert.equal(JSON.stringify(f.input.content),JSON.stringify(JSON.parse(before).content));
    if(artifactPath)assert.equal(await f.fs.readFile(artifactPath,'utf8'),c.sourceFile,'raw subtitle protocol and original artifact are unchanged');
@@ -659,15 +939,33 @@ test('display policy integration: original 13 semantic cases through actual App 
   }finally{await f.cleanup();}
  });
 });
+test('display reader retains selected global sentence ends and rejects malformed boundaries',async t=>{
+ const f=await policyFixture();try{
+  f.document.words=Array.from({length:6},(_,i)=>({word:'word'+i+'.',start:i/10,end:i/10+.05}));
+  await f.fs.writeFile(f.paths.transcriptPath,JSON.stringify(f.document));
+  f.input.content.transcripts=[await f.ref(f.paths.transcriptPath)];
+  const before=JSON.stringify(f.document);
+  f.input.sentenceEnds=[2,4];
+  const result=await f.run();
+  assert.deepEqual(result.subtitleDisplay.units.map(x=>x.text),['word0.','word1.','word2','word3.','word4','word5.']);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.units.map(x=>[x.start,x.end]))),f.document.words.map(x=>[x.start,x.end]));
+  assert.equal(await f.fs.readFile(f.paths.transcriptPath,'utf8'),before);
+  for(const ends of [[],[-1,4],[2,6],[4,2],[2,2],[2,4.5],['2',4]]){
+   f.input.sentenceEnds=ends;
+   await assert.rejects(f.run(),{code:'SUBTITLE_DISPLAY_INVALID'},JSON.stringify(ends));
+  }
+ }finally{await f.cleanup();}
+});
+
 test('display policy integration: genuine revision precedes identity while raw transcript and revision stay intact',async()=>{
  const f=await policyFixture();try{
   f.human('按视频内容制作字幕');
   f.input.subtitleRevision={originalMaster:{path:f.input.source.path,sha256:f.input.source.sha256},baseTranscriptRefs:structuredClone(f.input.content.transcripts),replacements:[{wordIndex:0,text:'气温3.5度，'}]};
   const before=JSON.stringify(f.input),r=await f.run();
   assert.equal(r.documents[0].words[0].word,'你好，');assert.equal(r.units[0].text,'你好，');
-  assert.equal(r.subtitleDisplay.units[0].text,'气温三点五度 ');
+  assert.equal(r.subtitleDisplay.units[0].text,'气温3.5度，');
   const expected=displayPolicyStore.subtitleDisplayProjection({mode:'final',snapshot:{ownerKey:displayPolicyStore.digest(f.inputOwner??{memberId:'member',platformOrigin:'https://fixture.invalid'}),sessionId:'session',taskId:'task',operationId:'original-op'},source:f.input.source,content:f.input.content,subtitleRevision:f.input.subtitleRevision},
-    [{text:'气温3.5度，',start:0,end:0.5},{text:'世界！',start:0.5,end:1}],[{text:'气温三点五度 '},{text:'世界'}]);
+    [{text:'气温3.5度，',start:0,end:0.5},{text:'世界！',start:0.5,end:1}],[{text:'气温3.5度，'},{text:'世界！'}]);
   assert.equal(r.subtitleDisplay.bindingSha256,expected.bindingSha256);
   assert.equal(JSON.stringify(f.input),before);
  }finally{await f.cleanup();}
@@ -690,7 +988,7 @@ test('display policy integration: transcript layer newlines preserve original la
   delete f.document.segments;
   await f.fs.writeFile(f.paths.transcriptPath,JSON.stringify(f.document));f.input.content.transcripts=[await f.ref(f.paths.transcriptPath)];
   const result=await f.run();
-  assert.equal(result.subtitleDisplay.units[0].text,'甲\n乙');
+  assert.equal(result.subtitleDisplay.units[0].text,'甲！\n乙');
   assert.deepEqual(JSON.parse(JSON.stringify(result.documents)),[f.document]);
  }finally{await f.cleanup();}
 });
@@ -699,8 +997,36 @@ test('display policy integration: punctuation split across original words cannot
  const f=await policyFixture();try{
   f.document.words=[{word:'3',start:0,end:.3},{word:'.',start:.3,end:.4},{word:'5',start:.4,end:1}];
   delete f.document.segments;await f.fs.writeFile(f.paths.transcriptPath,JSON.stringify(f.document));f.input.content.transcripts=[await f.ref(f.paths.transcriptPath)];
-  await assert.rejects(f.run(),{code:'VISIBLE_TEXT_MEANING_UNVERIFIED'});
+  assert.equal((await f.run()).subtitleDisplay.units.map(u=>u.text).join(''),'3.5');
  }finally{await f.cleanup();}
+});
+
+test('display policy integration: sentence ends preserve internal ASR punctuation numbers and units',async t=>{
+ for(const tokens of [['80','%'],['7.','0%'],['3','.','5'],['-3.5','°C'],['10','m/s']])await t.test(tokens.join('|'),async()=>{
+  const f=await policyFixture();try{
+   f.document.words=tokens.map((word,i)=>({word,start:i/10,end:(i+1)/10}));delete f.document.segments;
+   await f.fs.writeFile(f.paths.transcriptPath,JSON.stringify(f.document));f.input.content.transcripts=[await f.ref(f.paths.transcriptPath)];
+   const before=JSON.stringify(f.document),result=await f.run();
+   assert.equal(result.subtitleDisplay.units.map(u=>u.text).join(''),tokens.join(''));
+   assert.equal(result.subtitleDisplay.units.length,tokens.length);assert.equal(JSON.stringify(result.documents[0]),before);
+   await result.assertCurrent();
+  }finally{await f.cleanup();}
+ });
+ for(const ends of [[1,3],[0,3],[1,1,3],[1,8]])await t.test('sentence indices '+ends,async()=>{
+  const f=await policyFixture();try{
+   f.document.words=['你好，','世界。','数值3.5%','米/秒？'].map((word,i)=>({word,start:i/10,end:(i+1)/10}));delete f.document.segments;
+   f.input.sentenceEnds=ends;
+   await f.fs.writeFile(f.paths.transcriptPath,JSON.stringify(f.document));f.input.content.transcripts=[await f.ref(f.paths.transcriptPath)];
+   if(ends[1]!==3||ends.length===3)await assert.rejects(f.run(),{code:'SUBTITLE_DISPLAY_INVALID'});
+   else {
+    const result=await f.run();
+    assert.equal(result.subtitleDisplay.units[0].text,ends[0]===0?'你好':'你好，');
+    assert.equal(result.subtitleDisplay.units[1].text,ends[0]===1?'世界':'世界。');
+    assert.equal(result.subtitleDisplay.units[2].text,'数值3.5%');assert.equal(result.subtitleDisplay.units[3].text,'米/秒');
+    assert.equal(JSON.stringify(result.documents[0]),JSON.stringify(f.document));
+   }
+  }finally{await f.cleanup();}
+ });
 });
 
 test('display connected consumer: actual reader engine intent reserve and output share the same payload',async t=>{
@@ -726,7 +1052,7 @@ test('display connected consumer: actual reader engine intent reserve and output
    const bindings={runtime:{},async readTaskDisplayInputs(request,captured,options){reads++;Object.assign(f.input,structuredClone(request));f.options.assertCurrent=options.assertCurrent;return f.run();}};
    const sha=displayPolicyStore.digest,fail=code=>{throw Error(code)},request={task:f.input.task,operationId:f.input.operationId,targets:[{kind:'subtitle'}]};
    const result=await engine.call({bindings},request,selected,undefined,undefined,undefined,{captured:{},check(){}},f.signal.signal,undefined,request.operationId,{rendererIdentity:{}},undefined,undefined,undefined,undefined,{seal(){}},async()=>{},structuredClone,sha,displayPolicyStore.canonical,fail,()=>{});
-   assert.equal(result.intent.content.title,'当前素材');assert.equal(result.intent.subtitleDisplay.units.map(u=>u.text).join(''),'你好世界');
+   assert.equal(result.intent.content.title,'当前素材！');assert.equal(result.intent.subtitleDisplay.units.map(u=>u.text).join(''),'你好，世界！');
    assert.equal(sha(result.intent),result.requestDigest);
    const state={works:{},operations:{},preparations:{},days:{}};
    const auth={bindings,captured:{},ownerKey:'owner',check(){},session(){return {cwd:'/cwd'};},store:{async read(){return structuredClone(state);},async update(owner,check,fn){check();const value=fn(state);assert.equal(typeof value?.then,'undefined');return value;}}};
@@ -737,10 +1063,10 @@ test('display connected consumer: actual reader engine intent reserve and output
    const rawWords=basis==='transcript'?f.document.words:raw.subtitleCues.map(c=>({word:c.text,start:c.start,end:c.end}));
    const documents=basis==='transcript'?[f.document]:[{words:rawWords,segments:rawWords.map(word=>({words:[word]}))}];
    const input={subtitleDisplay:result.intent.subtitleDisplay,snapshot:{styles,fonts:[font]}};
-   const cue={text:rawWords.map(w=>w.word).join(''),start:0,end:1,display:{sourceIndices:rawWords.map((_,i)=>i),text:'你好世界'}};
-   const measurements=[{cue:1,start:0,end:1,durationSeconds:1,charCount:4,enabled:true,width:1080,height:1920,bbox:[1,2,100,90],lines:['你好世界'],font,warnings:[]}];
+   const cue={text:rawWords.map(w=>w.word).join(''),start:0,end:1,display:{sourceIndices:rawWords.map((_,i)=>i),text:'你好，世界！'}};
+   const measurements=[{cue:1,start:0,end:1,durationSeconds:1,charCount:6,enabled:true,width:1080,height:1920,bbox:[1,2,100,90],lines:['你好，世界！'],font,warnings:[]}];
    assert.doesNotThrow(()=>output(input,{kind:'subtitle'},documents,cue.display.sourceIndices,[cue],measurements));
-   measurements[0].lines=['你好，世界！'];assert.throws(()=>output(input,{kind:'subtitle'},documents,cue.display.sourceIndices,[cue],measurements),/INVALID_RENDER_FACTS/);
+   measurements[0].lines=['被篡改'];assert.throws(()=>output(input,{kind:'subtitle'},documents,cue.display.sourceIndices,[cue],measurements),/INVALID_RENDER_FACTS/);
    assert.equal(JSON.stringify(basis==='transcript'?f.document.words:raw.subtitleCues),JSON.stringify(basis==='transcript'?rawWords:raw.subtitleCues));
   }finally{await f.cleanup();}
  });
@@ -749,10 +1075,11 @@ test('display connected consumer: actual reader engine intent reserve and output
 test('display policy integration: cover-only projection retains unused raw subtitle material without a display table',async()=>{
  const f=await policyFixture();try{
   f.input.targets=[{kind:'cover',platform:'wechat_channels',orientation:'vertical'}];
+  f.input.sentenceEnds=[99]; // Unused transcript boundaries cannot gate a cover-only repair.
   f.input.content.title='Title!';f.input.content.subtitleText='A/B:C++';
   f.document.words=[{word:'A/B:C++',start:0,end:1}];delete f.document.segments;
   await f.fs.writeFile(f.paths.transcriptPath,JSON.stringify(f.document));f.input.content.transcripts=[await f.ref(f.paths.transcriptPath)];
-  const result=await f.run();assert.equal(result.content.title,'Title');assert.equal(result.content.subtitleText,'A/B:C++');
+  const result=await f.run();assert.equal(result.content.title,'Title!');assert.equal(result.content.subtitleText,'A/B:C++');
   assert.equal(result.subtitleDisplay,undefined);assert.deepEqual(JSON.parse(JSON.stringify(result.documents)),[f.document]);
  }finally{await f.cleanup();}
 });

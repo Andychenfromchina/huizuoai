@@ -79,9 +79,10 @@ test('a delivered generation receives only a cover render with frozen task style
   assert.ok(authorityChecks>beforeAuthority,'render ticks must still check current authority');
   return {action:'render',render:{version:2}};
  };
- const request={action:'repair',ownerEpoch:'epoch',workId:'work',version:1,operationId:'cover-new',coverRevision:{title:'新标题'}};
+ const request={action:'repair',ownerEpoch:'epoch',workId:'work',version:1,operationId:'cover-new',coverRevision:{title:'新标题'},draftRefs:[{draftId:'task-cover',version:2}]};
  const result=await instance.repairGeneratedCover(request,original,{ownerKey:'owner',check(){}},undefined,{assertCurrent:async()=>{authorityChecks++}},new AbortController().signal);
  assert.equal(result.version,2);assert.deepEqual(original,before);
+ assert.deepEqual(JSON.parse(JSON.stringify(rendered.request.draftRefs)),request.draftRefs);
  assert.equal(rendered.request.targets.length,1);assert.equal(rendered.request.targets[0].kind,'cover');
  assert.equal(rendered.trusted.source.path,path);assert.equal(rendered.trusted.source.frameSeconds,0);
  assert.equal(rendered.trusted.content.title,'新标题');assert.equal(rendered.trusted.content.subtitle,'保留副标题');

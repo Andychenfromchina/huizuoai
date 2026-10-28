@@ -276,3 +276,34 @@ test('a completed render whose final reply was interrupted is not rendered twice
   assert.equal(result.pipeline,original.id);assert.equal(result.status,'DONE');assert.equal(result.version,3);
   assert.deepEqual(h.calls.map(c=>c.stage),['read']);assert.equal(Object.keys(h.rec.pipelines).length,1);
 });
+
+
+test('cover-only task draft refs reach repair and participate in request identity',async()=>{
+ const h=harness([],{boundWork:true});
+ const args={coverOnly:true,covers:[{platform:'wechat_channels',orientation:'vertical'}],coverDraftRefs:[{draftId:'task-cover',version:2}]};
+ const first=await h.run(args),request=h.calls.find(c=>c.stage==='render').args.request;
+ assert.deepEqual(request.draftRefs,args.coverDraftRefs);
+ assert.deepEqual(request.coverRevision,{});
+ assert.deepEqual(request.targets,[{kind:'cover',platform:'wechat_channels',orientation:'vertical'}]);
+ assert.equal(first.video,'/download/original');
+ const count=h.calls.length;assert.equal((await h.run(args)).pipeline,first.pipeline);assert.equal(h.calls.length,count);
+ const next=await h.run({...args,coverDraftRefs:[{draftId:'task-cover',version:3}]});
+ assert.notEqual(next.pipeline,first.pipeline);
+ assert.equal(h.calls.filter(c=>c.stage==='render').length,2);
+ assert.equal(h.calls.some(c=>c.stage==='hash'||c.name==='video_settings_render'),false);
+});
+
+test('cover draft refs reject malformed and mixed requests before allocation',async()=>{
+ const base={coverOnly:true,covers:[{platform:'wechat_channels',orientation:'vertical'}],coverDraftRefs:[{draftId:'task-cover',version:2}]};
+ for(const change of [{coverOnly:false},{covers:[]},{coverDraftRefs:[]},{coverDraftRefs:[{draftId:'task-cover',version:0}]},
+  {coverDraftRefs:[{draftId:'task-cover',version:2,extra:true}]},{coverDraftRefs:[{draftId:'task-cover',version:2},{draftId:'task-cover',version:3}]},
+  {editing:{}},{subtitles:false},{subtitleCues:[]},{sourcePlan:{mode:'concat',clips:[]}},{selectionGoal:'剪辑'},{subtitleFixes:[]}]){
+  const h=harness([],{boundWork:true}),result=await h.run({...base,...change});
+  assert.equal(result.error?.code,'INVALID_REQUEST',JSON.stringify(change));assert.equal(h.calls.length,0);assert.deepEqual(h.rec.pipelines,{});
+ }
+});
+
+test('cover draft refs require a bound existing work instead of rendering a new source',async()=>{
+ const h=harness();const result=await h.run({...input,coverDraftRefs:[{draftId:'task-cover',version:2}],covers:[{platform:'wechat_channels',orientation:'vertical'}]});
+ assert.equal(result.error?.code,'COVER_BASE_REQUIRED');assert.equal(h.calls.some(c=>c.stage==='render'||c.stage==='hash'),false);
+});

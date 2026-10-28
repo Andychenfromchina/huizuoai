@@ -409,7 +409,7 @@ function validateActionRequest(request,withOwnerEpoch=true) {
   if(request.action==='repair') {
     if(request.coverRevision!==undefined){
       shape(request.coverRevision,[],['title','subtitle','frameSeconds']);
-      if(request.draftRefs?.length||request.targets?.some(t=>t.kind!=='cover'))fail('INVALID_REQUEST',400);
+      if(request.targets?.some(t=>t.kind!=='cover'))fail('INVALID_REQUEST',400);
       for(const key of ['title','subtitle']) {
         const value=request.coverRevision[key];
         if(value!==undefined&&(typeof value!=='string'||!value.trim()||[...value].length>4096||/[\u0000-\u0009\u000b-\u001f\u007f\ud800-\udfff]/u.test(value)))
@@ -499,9 +499,10 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
   let historyScope;
   const grantChanges = new Map();
   const registrations = new WeakMap(), durableAuthorities = new WeakMap();
+  const activeGenerationPostprocess = new Set();
   const captureDurableDelivery = createDurableWorkDelivery({captureDelivery:captureGenerationDelivery,workspaceRoot,pathPolicy});
   let closed = false;
-  function capture(caller, signal, generation = false) {
+  function capture(caller, signal, generation = false, includeTaskContext = true) {
     signal?.throwIfAborted();
     const bindings = getBindings();
     let captured;
@@ -515,7 +516,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     const session = sessionId => {
       check();
       let value;
-      try {value=bindings.session(sessionId);}catch {fail('SESSION_NOT_OWNED',403);}
+      try {value=bindings.session(sessionId,includeTaskContext);}catch {fail('SESSION_NOT_OWNED',403);}
       if (!value || value.id !== sessionId || !sameOwner(value.accountOwner, captured.accountOwner) || !isAbsolute(value.cwd ?? '')) fail('SESSION_NOT_OWNED', 403);
       check();
       return value;
@@ -1041,7 +1042,10 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     const linked=record.render;
     if(!linked||linked.workId!==work.workId||linked.version!==original.version||original.reservationId!==linked.reservationId)fail('ASR_EVIDENCE_CONFLICT');
     const selected=selectedRenderInputs(record),source=selected.source,
-      content={...selected.content,transcripts:attempt.result.content.transcriptRefs,wav:attempt.result.content.wav};
+      // New authored reservations pin cues alone; older reservations pinned the
+      // combined ASR inputs. Reconstruct the exact recorded contract for each.
+      content=selected.content.subtitleCues?.length&&original.identities?.displayOriginalContentSha256===digest(selected.content)
+        ?selected.content:{...selected.content,transcripts:attempt.result.content.transcriptRefs,wav:attempt.result.content.wav};
     const frozenContent=original.snapshot.content;
     const {title:rawTitle,subtitle:rawSubtitle,subtitleText:rawSubtitleText,...rawBody}=content;
     const {title:frozenTitle,subtitle:frozenSubtitle,subtitleText:frozenSubtitleText,...frozenBody}=frozenContent;
@@ -1083,7 +1087,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       const auth=capture(caller,signal),subject=auth.session(input.sessionId);
       if(caller&&caller.sessionId!==input.sessionId)fail('WORK_NOT_GRANTED',403);
       const check=()=>{auth.check();if(auth.session(input.sessionId).cwd!==subject.cwd)fail('WORKSPACE_CHANGED');};
-      const state=await auth.store.read(auth.ownerKey,check);check();
+      const state=await auth.store.readAuthority(auth.ownerKey,check);check();
       const records=Object.values(state.preparations??{}).filter(record=>record.task.sessionId===input.sessionId&&!record.migratedTo)
         .sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)||a.operationId.localeCompare(b.operationId)).slice(0,50);
       for(const record of records)for(const attempt of record.attempts)preparationFields(record,attempt,auth);
@@ -1103,7 +1107,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       return record;
     };
     if(input.action==='read') {
-      const state=await auth.store.read(auth.ownerKey,check);check();
+      const state=await auth.store.readAuthority(auth.ownerKey,check);check();
       let record=owned(state.preparations?.[opKey],true);
       const seen=new Set(),recoveryHistory=[];
       while(record){
@@ -1154,7 +1158,12 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
               !body.writer||body.failureObservation||body.processing||input.expectedAttemptId!==undefined)
               fail('ASR_MIGRATION_NOT_ALLOWED');
             await failureObservation(parent,previous,migration.failureObservation,auth);check();
-            if(!['ASR_CHILD_START_FAILED','ASR_EXECUTABLE_MISSING','ASR_TIMEOUT','ASR_LOG_LIMIT',
+            const oldRuntime=parent.selection.asrRuntime,newRuntime=body.selection.asrRuntime;
+            const correctedManifest=migration.failureObservation.result.code==='ASR_RESOURCE_CHANGED'
+              &&oldRuntime.runtimeManifest?.path===newRuntime.runtimeManifest?.path
+              &&oldRuntime.runtimeManifest?.sha256!==newRuntime.runtimeManifest?.sha256
+              &&digest(oldRuntime.worker)===digest(newRuntime.worker)&&digest(oldRuntime.producer)===digest(newRuntime.producer);
+            if(!correctedManifest&&!['ASR_CHILD_START_FAILED','ASR_EXECUTABLE_MISSING','ASR_TIMEOUT','ASR_LOG_LIMIT',
               'ASR_PROGRESS_HANDLER_FAILED','RENDER_TIMEOUT','RENDER_LOG_LIMIT'].includes(migration.failureObservation.result.code))
               fail('ASR_MIGRATION_NOT_ALLOWED');
             const original=structuredClone(parent.selection.request),next=structuredClone(body.selection.request);
@@ -1241,9 +1250,9 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     shape(input,['task','operationId','renderRequestDigest']);shape(input.task,['sessionId','taskId']);
     if(![input.task.sessionId,input.task.taskId,input.operationId].every(value=>text(value))||
       !HASH.test(input.renderRequestDigest??''))fail('INVALID_REQUEST',400);
-    const auth=capture(caller??{sessionId:input.task.sessionId},signal),subject=auth.session(input.task.sessionId);
+    const auth=capture(caller??{sessionId:input.task.sessionId},signal,false,false),subject=auth.session(input.task.sessionId);
     const cwd=subject.cwd,opKey=digest(input.operationId);
-    const state=await auth.store.read(auth.ownerKey,auth.check);auth.check();
+    const state=await auth.store.readAuthority(auth.ownerKey,auth.check);auth.check();
     if(auth.session(input.task.sessionId).cwd!==cwd)fail('WORKSPACE_CHANGED',403);
     const previous=state.operations[opKey];
     if(!previous)return undefined;
@@ -1262,7 +1271,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       const files=await verifiedArtifacts(work,{receipt:version.receipt},auth,version);
       access.assertFiles(files);await access.assertCurrent();
     }
-    const current=await auth.store.read(auth.ownerKey,auth.check),operation=current.operations[opKey];
+    const current=await auth.store.readAuthority(auth.ownerKey,auth.check),operation=current.operations[opKey];
     const selected=current.works[work.workId]?.versions.find(value=>value.version===version.version);
     if(!operation||digest(operation)!==digest(previous)||!selected||digest(selected)!==digest(version))fail('EXECUTION_BINDING_CHANGED',403);
     await access.assertCurrent();
@@ -1274,7 +1283,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     let currentAccess=access,currentVersionPin=digest(version);
     const assertCurrent=async()=>{
       access.check();
-      const current=await auth.store.read(auth.ownerKey,()=>access.check()),selectedWork=current.works[work.workId];
+      const current=await auth.store.readAuthority(auth.ownerKey,()=>access.check()),selectedWork=current.works[work.workId];
       const selected=selectedWork?.versions.find(value=>value.version===version.version);
       if(!selectedWork||!sameTask(selectedWork.task,work.task)||selectedWork.cwd!==work.cwd||auth.session(input.task.sessionId).cwd!==cwd||
         !selected||selected.status==='FAILED'||binding(selected)!==originalBinding||
@@ -1341,19 +1350,22 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
         if(typeof readDisplay!=='function')fail('DISPLAY_INPUT_READER_UNAVAILABLE');
         displayStatePin=digest(displayState(state));
         const preparation=state.preparations?.[opKey],attempt=preparation?.attempts.at(-1);
-        let source=body.snapshot?.source,content=body.snapshot?.content,subtitleRevision=body.snapshot?.subtitleRevision??undefined;
+        let source=body.snapshot?.source,content=body.snapshot?.content,ingest=body.snapshot?.ingest,subtitleRevision=body.snapshot?.subtitleRevision??undefined;
         if(preparation){
           if(!sameTask(preparation.task,body.task)||preparation.cwd!==subject.cwd||preparation.cancelled||
             !attempt?.hostAdopted||attempt.status!=='TRANSCRIBED_NOT_QC')fail('ASR_PREPARATION_NOT_ADOPTED');
           const selected=selectedRenderInputs(preparation);
-          source=selected.source;content={...selected.content,transcripts:attempt.result.content.transcriptRefs,wav:attempt.result.content.wav};
+          source=selected.source;ingest=selected.ingest;
+          // Authored timing is the render source; ASR remains analysis evidence.
+          content=selected.content.subtitleCues?.length?selected.content:
+            {...selected.content,transcripts:attempt.result.content.transcriptRefs,wav:attempt.result.content.wav};
           const replacements=(preparation.selectionPlan?.dialogue?.corrections??[])
             .filter(change=>change.evidence.kind!=='CONTEXT_ONLY'&&change.text!==change.originalText)
             .map(change=>({wordIndex:change.wordIndex,text:change.text}));
           subtitleRevision=replacements.length?{originalMaster:{path:source.path,sha256:source.sha256},baseTranscriptRefs:content.transcripts,replacements}:undefined;
         }
         displayProof=await readDisplay.call(auth.bindings,{mode:'final',targets:json(body.snapshot.targets),task:json(body.task),operationId:body.operationId,
-          source:json(source),content:json(content),...(subtitleRevision===undefined?{}:{subtitleRevision:json(subtitleRevision)})},
+          source:json(source),content:json(content),...((preparation?.selectionPlan??body.snapshot.dialoguePlan)?.dialogue?{sentenceEnds:(preparation?.selectionPlan??body.snapshot.dialoguePlan).dialogue.sentences.map(sentence=>sentence.lastWordIndex)}:{}),...(ingest?{ingest:json(ingest)}:{}),...(subtitleRevision===undefined?{}:{subtitleRevision:json(subtitleRevision)})},
           auth.captured,{signal:signal??new AbortController().signal,assertCurrent:async()=>{
             checkDisplay();if(auth.session(body.task.sessionId).cwd!==subject.cwd)fail('WORKSPACE_CHANGED');
           }});
@@ -2169,7 +2181,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     const current=service.status(event.durableJobId);validateGenerationStatus(current,event.durableJobId);auth.check();
     if(current.revision>event.revision)return;
     if(current.revision!==event.revision||current.phase!==event.phase||current.updatedAt!==event.updatedAt)fail('GENERATION_STATUS_INVALID');
-    const state=await auth.store.read(auth.ownerKey,auth.check);auth.check();
+    const state=await auth.store.readAuthority(auth.ownerKey,auth.check);auth.check();
     const matches=Object.values(state.works).flatMap(work=>work.legacy?[]:work.versions
       .filter(version=>version.kind==='generate'&&(version.preparationBinding?.durableJobId??legacyDurableJobId(version))===event.durableJobId)
       .map(version=>({work,version})));
@@ -3507,7 +3519,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       if(!text(selector.sessionId)||!text(selector.taskId)||caller?.sessionId!==selector.sessionId)fail('INVALID_REQUEST',400);
     } else if(!text(workId))fail('INVALID_REQUEST',400);
     if(!Number.isSafeInteger(version)||version<1)fail('INVALID_REQUEST',400);
-    let auth=capture(undefined,signal,true);const state=await auth.store.read(auth.ownerKey,auth.check);
+    let auth=capture(undefined,signal,true);const state=await auth.store.readAuthority(auth.ownerKey,auth.check);
     let work;
     if(selector) {
       const candidates=Object.values(state.works).filter(item=>sameTask(item.task,selector));
@@ -3613,11 +3625,18 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
   // One explicit local recovery uses the original delivered source. The durable
   // claim survives a double click or process exit; it never dispatches Create.
   async function resumeGenerationPostprocess(workId,number,caller,signal,selectionPlan,humanSource) {
+    const key=canonical([workId,number]);
+    if(activeGenerationPostprocess.has(key))fail('GENERATION_POSTPROCESS_RECOVERY_CONSUMED');
+    activeGenerationPostprocess.add(key);
+    try{return await continueGenerationPostprocess(workId,number,caller,signal,selectionPlan,humanSource);}
+    finally{activeGenerationPostprocess.delete(key);}
+  }
+  async function continueGenerationPostprocess(workId,number,caller,signal,selectionPlan,humanSource) {
     const auth=capture(caller,signal,true),state=await auth.store.read(auth.ownerKey,auth.check);
     const work=state.works[workId],version=work?.versions.find(v=>v.version===number);
     if(!version||version.kind!=='generate'||version.status!=='COMPLETED'||!version.preparationBinding?.durableJobId)fail('GENERATION_POSTPROCESS_UNAVAILABLE');
     authorize(work,auth);
-    const managed=await captureDurableDelivery(version.preparationBinding.durableJobId,auth);
+    let managed=await captureDurableDelivery(version.preparationBinding.durableJobId,auth);
     const originalCheck=auth.check;auth.check=()=>{originalCheck();managed.check();};
     durableAuthorities.set(auth,managed);managed.assertWork(work,version);
     await managed.assertCurrent();auth.check();
@@ -3659,12 +3678,20 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       });
       return read;
     }
-    const waiting=version.postprocessRecovery?.state==='WAITING_SELECTION'?version.postprocessRecovery:undefined;
+    const claim=version.postprocessRecovery;
+    const clockRejected=claim?.state==='FAILED'&&claim.code==='INVALID_RENDER_FACTS'
+      &&claim.rejectedSelection?.code==='AUTHORED_SELECTION_MUST_PRESERVE_SOURCE';
+    const adoptedRejected=claim?.state==='FAILED'&&['INVALID_STYLE','TASK_EXECUTION_UNTRUSTED','SOURCE_SERVICE_CHANGED','VIDEO_SETTINGS_FAILED'].includes(claim.code)
+      &&claim.rejectedSelection?.code==='AUTHORED_SELECTION_MUST_PRESERVE_SOURCE';
+    const correcting=claim?.state==='FAILED'&&claim.selection?.planDigest
+      &&(claim.code==='AUTHORED_SELECTION_MUST_PRESERVE_SOURCE'&&!claim.rejectedSelection||clockRejected||adoptedRejected);
+    const waiting=claim?.state==='WAITING_SELECTION'||correcting?claim:undefined;
     let selectionRequest;
     if(waiting) {
       if(waiting.sourcePin!==sourcePin)fail('EXECUTION_BINDING_CHANGED');
       const read=await readGenerationSelection(managed,work,version,auth,waiting.selection);
       if(selectionPlan===undefined)return {...read,...(followup?{humanSource:structuredClone(followup)}:{})};
+      if((clockRejected||adoptedRejected)&&digest(selectionPlan)!==waiting.selection.planDigest)fail('SELECTION_PREPARATION_CHANGED');
       selectionRequest={...read.selection.request,ownerEpoch:auth.ownerEpoch,selectionPlan};
     }else if(selectionPlan!==undefined)fail('SELECTION_PREPARATION_CHANGED');
     await auth.store.update(auth.ownerKey,auth.check,current=>{
@@ -3672,18 +3699,35 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       if(!selected||generationSourcePin(live,selected)!==sourcePin||(!waiting&&!postprocessFailed(selected)))fail('EXECUTION_BINDING_CHANGED');
       authorize(live,auth);managed.assertWork(live,selected);
       if(waiting) {
-        if(digest(selected.postprocessRecovery)!==digest(waiting)||waiting.selection.planDigest!==null)fail('GENERATION_POSTPROCESS_RECOVERY_CONSUMED');
+        if(digest(selected.postprocessRecovery)!==digest(waiting)||!correcting&&waiting.selection.planDigest!==null)fail('GENERATION_POSTPROCESS_RECOVERY_CONSUMED');
         const record=current.preparations?.[digest(waiting.selection.operationId)];
         if(!record||record.currentAttemptId!==waiting.selection.attemptId||record.cancelled||record.render
+          ||correcting&&(current.operations[digest(record.operationId)]||
+            (adoptedRejected?digest(record.selectionPlan??null)!==waiting.selection.planDigest||record.attempts.at(-1)?.hostAdopted!==true
+              :record.selectionPlan||record.attempts.at(-1)?.hostAdopted))
           ||digest(record.selection.request)!==waiting.selection.requestDigest)fail('SELECTION_PREPARATION_CHANGED');
         validateSelectionPlan(record,selectionPlan);
-        selected.postprocessRecovery={...waiting,state:'RUNNING',selection:{...waiting.selection,planDigest:digest(selectionPlan)}};
+        selected.postprocessRecovery={...waiting,state:'RUNNING',code:null,
+          ...(correcting&&!waiting.rejectedSelection?{rejectedSelection:{code:waiting.code,planDigest:waiting.selection.planDigest}}:{}),
+          selection:{...waiting.selection,planDigest:digest(selectionPlan)}};
       }else{
-        if(selected.postprocessRecovery)fail('GENERATION_POSTPROCESS_RECOVERY_CONSUMED');
-        selected.postprocessRecovery={attempt:1,sourcePin,state:'RUNNING',startedAt:new Date(now()).toISOString(),code:null,resultVersion:null,
+        const claim=selected.postprocessRecovery;
+        if(claim){
+          // A stopped Host may have committed the claim before it invoked the
+          // engine. The engine records its preparation before starting ASR.
+          // Continue only that unstarted operation, retaining the same claim.
+          const operationId='generation-postprocess-'+digest([managed.record.durableJobId,managed.record.jobDigest])+'-recovery-1';
+          if(claim.state!=='RUNNING'||claim.sourcePin!==sourcePin||claim.selection||
+            digest(claim)!==digest(version.postprocessRecovery??null)||current.preparations?.[digest(operationId)]||
+            current.operations?.[digest(operationId)])fail('GENERATION_POSTPROCESS_RECOVERY_CONSUMED');
+        }else selected.postprocessRecovery={attempt:1,sourcePin,state:'RUNNING',startedAt:new Date(now()).toISOString(),code:null,resultVersion:null,
           ...(followup?{humanSource:structuredClone(followup)}:{})};
       }
     });
+    // The claim is our own authorised write. Re-capture the work capability at
+    // its new revision; retain all original source, grant and receipt checks.
+    managed=await captureDurableDelivery(version.preparationBinding.durableJobId,{...auth,check:originalCheck});
+    durableAuthorities.set(auth,managed);managed.assertWork(work,version);
     try {
       const returned=await presentRegisteredGeneration(managed,work,version,auth,true,selectionRequest);
       if(returned?.ok===true&&returned.action==='selectionPrepared')return {...returned,...(followup?{humanSource:structuredClone(followup)}:{})};
