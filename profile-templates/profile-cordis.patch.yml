@@ -564,7 +564,7 @@
               bytes: 68816
               sha256: 9dc2566e636d2045153fcd456a745c2d1318ce94a0b3c6a0bb26884abb25cf9c
           implementation:
-            sha256: 5ea7fa99613304ded1d696d76475effd6435bbf696423cc3a4bc071ebb461f72
+            sha256: ee3ab6c3f3e201095ff92e80a7ac15536b3d88e4e1dadcd08d486bb90ef0666a
             files:
               - role: bundled-python
                 path: '{{appResources}}/baishang-entry/app/input/packages/dsh-asr-runtime-darwin-arm64/python/bin/python3.9'
@@ -1112,5 +1112,5 @@
                 sha256: 3b6f3347665cf84f489def4cb1a2ddfcc94855831fdd7c11af774a973ae8cd6e
               - role: writer-control-python
                 path: '{{appResources}}/baishang-entry/app/input/packages/dsh-local-media-drawing/writer_control.py'
-                bytes: 51945
-                sha256: 446ed6650747fbb8acef56b98cb1216c10e30a5fe8841a618e31401207f51d40
+                bytes: 52545
+                sha256: 490e16178876191c2ec288b04af92d8664ff522c3673f3519c1fb22448b07711

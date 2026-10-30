@@ -39,7 +39,7 @@ const signedMediaSource = { path: 'provenance/signed-media-inputs.json', bytes: 
   sha256: '04718ceb6d0650ae8cd93370871e5e52720c7033c0075ce03721baab59588759' };
 
 // Only the reviewed, exact Build89 paths in this pinned source record. No extension-wide exception.
-const r69InputSource = {"path":"provenance/r69-input-assets.json","bytes":215366,"sha256":"b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"};
+const r69InputSource = {"path":"provenance/r69-input-assets.json","bytes":215834,"sha256":"c8f96a75a6ce45bb6c1bf9da21940bf3b276ba22dacb941e6c17afb177fa4813"};
 const r69Proof = readFileSync(new URL('../' + r69InputSource.path, import.meta.url));
 if (r69Proof.length !== r69InputSource.bytes ||
     createHash('sha256').update(r69Proof).digest('hex') !== r69InputSource.sha256)

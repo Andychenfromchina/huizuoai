@@ -14,6 +14,8 @@ const marker = "import { z } from 'zod'\n";
 const sha = value => createHash('sha256').update(value).digest('hex');
 const baseSha = 'e7b68d77ad6146e4e0699c6c873a8e463c29a20ad246a3544793b34e8daa2a82';
 const finalSha = '9a073b25d23d70082716c4fcd384d02260e8411092788b3961a3020ea3129f9b';
+const currentBaseSha = 'b3bf4fd9081f13817a7362520230401c257fd7660fb4e6e07af4f491728256e5';
+const currentFinalSha = 'ad4c3c6f13b6583264950b7707b525cca1b466efc7c4116336fce94acfdba8e7';
 const split = text => {
   assert.equal(text.split(marker).length, 2);
   const start = text.indexOf(marker) + marker.length;
@@ -36,9 +38,54 @@ test('normal workspace video wire finalization retains strict two-face failure a
   const artifact = generator.generate(packages, ['host']).find(row => row.package === '@deepseek-ai/dsh-video-settings' && row.face === 'host');
   assert.ok(artifact?.remote);
   const generated = [artifact.js, artifact.remote.js];
-  assert.deepEqual(generated.map(text => sha(split(text).body)), [baseSha, baseSha]);
+  assert.deepEqual(generated.map(text => sha(split(text).body)), [currentBaseSha, currentBaseSha]);
   const script = await readFile(resolve(root, 'tools/finalize-video-wire.mjs'));
-  const delta = JSON.parse(await readFile(resolve(root, 'provenance/video-wire-delta.json'), 'utf8'));
+
+  // Bind both already-committed R69 rebases, then retain every older history check below.
+  const currentDelta = JSON.parse(await readFile(resolve(root, 'provenance/video-wire-delta.json'), 'utf8'));
+  assert.equal(currentDelta.baseBodySha256, currentBaseSha);
+  assert.equal(currentDelta.finalBodySha256, currentFinalSha);
+  assert.equal(currentDelta.edits.length, 411);
+  const coverRebase = currentDelta.r69ThreeToolCoverRebase;
+  const integrated = coverRebase.previousDelta;
+  assert.equal(sha(JSON.stringify(integrated, null, 2) + '\n'), '6f92982c3fb423000ee647f3ac665d2a0c61c61d09c962e4c897a22fa6f2ceeb');
+  assert.equal(integrated.baseBodySha256, '5aceaf5b04c377f5896bcb8bc899b7e5af18605e88243d12ebbbf2869f746f65');
+  assert.equal(integrated.finalBodySha256, '6523dd1d307adf09170ab69b77f6598b1584c13f15813f4b58e6583f057ba680');
+  const carriedEdits = currentDelta.edits.filter((_, index) => index !== 383);
+  assert.equal(carriedEdits.length, 410);
+  assert.deepEqual(carriedEdits.flatMap((edit, index) => edit.replacement === integrated.edits[index].replacement ? [] : [index]), [365, 366]);
+  assert.equal(coverRebase.retainedReplacementStrings, 408);
+  assert.deepEqual(coverRebase.changedReplacementIndexes, [365, 366]);
+  assert.equal(coverRebase.newStrictCoverSourcesEdit, 1);
+  for (const [index, digest] of Object.entries({
+    365: '433204fc7d752c175b662d190e10cfc3732e646cfd1ea84589a60ed2208f7244',
+    366: 'a0e6cc848e8f7533e67031a60d308019a235124481cd9e7a42ae77ffa9b437af',
+    383: '3aba709f499aaaef8d7a10d445b0110c5b118d60f3e8be8b935fbfdae47f302c',
+  })) assert.equal(sha(currentDelta.edits[index].replacement), digest);
+  // Recover the actual earlier raw body by reversing only the two recorded source insertions.
+  let previousRaw = split(generated[0]).body;
+  for (const change of [...coverRebase.rawChanges].reverse()) {
+    assert.equal(change.tag, 'insert');
+    assert.equal(previousRaw.slice(change.newStart, change.newEnd), change.after);
+    previousRaw = previousRaw.slice(0, change.newStart) + change.before + previousRaw.slice(change.newEnd);
+  }
+  assert.equal(sha(previousRaw), integrated.baseBodySha256);
+  const integratedRebase = integrated.r69IntegratedDProviderARebase;
+  const delta = Object.fromEntries(Object.entries(integrated)
+    .filter(([key]) => key !== 'r69IntegratedDProviderARebase')
+    .map(([key, value]) => [key, Object.hasOwn(integratedRebase.previous, key) ? integratedRebase.previous[key] : value]));
+  assert.equal(sha(JSON.stringify(delta, null, 2) + '\n'), integratedRebase.previousDeltaSha256);
+  assert.equal(integratedRebase.previousDeltaSha256, 'e903099691d54d8ca455c5f081470886e9a5d8ec96efaa42688bec6406877d13');
+  assert.deepEqual(integrated.edits.flatMap((edit, index) => edit.replacement === delta.edits[index].replacement ? [] : [index]), [1]);
+  assert.ok(integrated.edits[1].replacement.endsWith(delta.edits[1].replacement));
+  assert.equal(sha(integrated.edits[1].replacement), '69017f967dc9bc6dd7e92c3b42d7f9fc66abaf8432a815c11c492d3059e30d40');
+  const declarations = {
+    'typert.host.d.ts': artifact.dts,
+    'typert.remote-client.d.ts': artifact.remote.dts,
+    'typert.remote-client.d.ts.map': artifact.remote.dtsMap,
+  };
+  for (const [name, content] of Object.entries(declarations))
+    assert.equal(content, await readFile(resolve(core, 'packages/settings/video-settings/lib', name), 'utf8'), name);
   assert.equal(delta.baseBodySha256, baseSha);
   assert.equal(delta.finalBodySha256, finalSha);
   assert.equal(delta.edits.length, 410);
@@ -131,7 +178,7 @@ test('normal workspace video wire finalization retains strict two-face failure a
     await mkdir(lib, { recursive: true });
     await mkdir(join(dir, 'tools'));
     await mkdir(join(dir, 'provenance'));
-    const state = { files: [...generated], delta: structuredClone(delta) };
+    const state = { files: [...generated], delta: structuredClone(currentDelta) };
     mutate?.(state);
     for (let i = 0; i < names.length; i++) await writeFile(join(lib, names[i]), state.files[i]);
     await writeFile(join(dir, 'tools/finalize-video-wire.mjs'), script);
@@ -150,7 +197,8 @@ test('normal workspace video wire finalization retains strict two-face failure a
           const original = split(state.files[i]), finalized = split(after[i]);
           assert.equal(finalized.prefix, original.prefix);
           assert.equal(finalized.suffix, original.suffix);
-          assert.equal(sha(finalized.body), finalSha);
+          assert.equal(sha(finalized.body), currentFinalSha);
+          assert.equal(after[i], await readFile(resolve(core, 'packages/settings/video-settings/lib', names[i]), 'utf8'), 'normal producer and finalizer reproduce the committed face');
         }
         const reentry = spawnSync(process.execPath, [join(dir, 'tools/finalize-video-wire.mjs')], { encoding: 'utf8' });
         assert.equal(reentry.error, undefined);assert.notEqual(reentry.status, 0);

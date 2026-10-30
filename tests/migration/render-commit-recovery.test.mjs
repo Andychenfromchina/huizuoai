@@ -40,9 +40,18 @@ for(const mutation of ['none','commit-timeout','historical-request','actual-work
  };
  if(mutation==='historical-request'){
   await h.call('produce_video',{source:'/materials/a.mp4',title:'previous fixture',subtitles:false,editing:{pause:'preserve'}});
+  // Rule A treats this wording as continuation, not a new-task instruction.
+  // Changed arguments cannot replace the original UNKNOWN request.
+  const before=structuredClone(h.records.get(SID)),beforeCalls=renderCalls;
   h.human('继续当前素材的新剪辑 只出片不发布');
+  const held=await h.call('produce_video',{source:'/materials/a.mp4',title:'fixture',subtitles:false,editing:{pause:'preserve'}});
+  assert.equal(held.error.code,'PIPELINE_SOURCE_MISMATCH');assert.equal(renderCalls,beforeCalls);
+  assert.deepEqual(Object.keys(h.records.get(SID).pipelines),Object.keys(before.pipelines));
+  assert.deepEqual(h.records.get(SID).taskRuns,before.taskRuns);
+  h.human('请重新剪辑当前素材成视频，只出片，不发布');
  }
  await h.call('produce_video',{source:'/materials/a.mp4',title:'fixture',subtitles:false,editing:{pause:'preserve'}});
+ if(mutation==='historical-request')assert.equal(renderCalls,2,'the explicit new request must reach its own registered render');
  const initialCalls=renderCalls;recovering=true;
  let control;const base=h.services.get('videoSettingsBindings');h.services.set('videoSettingsBindings',{...base,registerTaskControl(c){control=c;return()=>{};}});await h.call('task_status');
  const agent={id:SESSION,session:h.ctx.sessions.get(SESSION)},rec=h.records.get(SID);

@@ -54,7 +54,7 @@ test('owner C01 normal dependency copy excludes maps before original ASAR creati
   const dependencies = assembly.copyShellDependencies(source, shell, new Map(), [], policy, root);
   assert.equal(policy.exclusions.length, 2);
   assert.deepEqual(policy.manifestChanges, []);
-  const archive = join(root, 'good.asar'); await asar.createPackage(shell, archive);
+  const archive = join(root, 'good.asar'); await assembly.createCompleteAsar(asar, shell, archive);
   assert.equal(checkPublicAsar(archive, dependencies).status, 'PUBLIC_ASAR_CONTENT_PASS');
   for (const prefix of ['node_modules/direct', 'node_modules/direct/node_modules/nested']) {
     assert.equal(asar.listPackage(archive).includes('/' + prefix + '/index.js.map'), false);
@@ -84,7 +84,7 @@ test('owner C01 real ASAR rejects direct and nested dependency maps without chan
       mkdirSync(join(shell, prefix), { recursive: true }); writeFileSync(join(shell, prefix, name), body);
     }
   }
-  const archive = join(root, 'bad.asar'); await asar.createPackage(shell, archive);
+  const archive = join(root, 'bad.asar'); await assembly.createCompleteAsar(asar, shell, archive);
   const result = checkPublicAsar(archive, dependencies);
   assert.equal(result.status, 'PUBLIC_ASAR_CONTENT_REJECTED');
   assert.deepEqual(result.violations.map(row => row.path).sort(),
@@ -398,7 +398,7 @@ test('v2 filesystem and actual ASAR member checks share exact private history an
     putLegacy(join(root, 'entry'));
     const shellHistory = join(root, 'shell', prefix, 'assets/builtin/history', legacySHA + '.json');
     mkdirSync(join(shellHistory, '..'), { recursive: true }); writeFileSync(shellHistory, legacyBytes);
-    await asar.createPackage(join(root, 'shell'), join(root, 'before.asar'));
+    await assembly.createCompleteAsar(asar, join(root, 'shell'), join(root, 'before.asar'));
     const fsRows = checkPublicResources(join(root, 'entry')).violations;
     const asarRows = checkPublicAsar(join(root, 'before.asar'), dependencies).violations;
     assert.equal(fsRows.length, 4); assert.deepEqual(asarRows.map(row => [row.source, row.reason]).sort(), fsRows.map(row => [row.path, row.reason]).sort());
@@ -407,7 +407,7 @@ test('v2 filesystem and actual ASAR member checks share exact private history an
       assert.equal(publicExclusionReason(source + '/' + name, readFileSync(join(root, 'shell', prefix, name))) !== null, true);
       rmSync(join(root, 'shell', prefix, name));
     }
-    await asar.createPackage(join(root, 'shell'), join(root, 'after.asar'));
+    await assembly.createCompleteAsar(asar, join(root, 'shell'), join(root, 'after.asar'));
     assert.equal(checkPublicResources(join(root, 'entry')).violations.length, 0);
     assert.equal(checkPublicAsar(join(root, 'after.asar'), dependencies).violations.length, 0);
     for (const name of keptNames) {
@@ -440,7 +440,7 @@ test('v2.1 public output removes only home-bearing RECORD files and retains exac
       mkdirSync(join(base, name, '..'), { recursive: true }); writeFileSync(join(base, name), body);
     }
     const before = readFileSync(join(root, 'shell', prefix, Object.keys(bodies)[0]));
-    await asar.createPackage(join(root, 'shell'), join(root, 'before.asar'));
+    await assembly.createCompleteAsar(asar, join(root, 'shell'), join(root, 'before.asar'));
     const violations = checkPublicAsar(join(root, 'before.asar'), dependencies).violations;
     assert.equal(violations.length, 1); assert.equal(violations[0].reason, 'DIST_INFO_RECORD_LOCAL_HOME');
     const removed = assembly.excludeRestoredPublicEvidence(join(root, 'entry'));
@@ -451,7 +451,7 @@ test('v2.1 public output removes only home-bearing RECORD files and retains exac
       if (reason) rmSync(join(root, 'shell', prefix, name));
       else assert.equal(readFileSync(join(root, 'entry', source, name), 'utf8'), body);
     }
-    await asar.createPackage(join(root, 'shell'), join(root, 'after.asar'));
+    await assembly.createCompleteAsar(asar, join(root, 'shell'), join(root, 'after.asar'));
     assert.equal(checkPublicAsar(join(root, 'after.asar'), dependencies).violations.length, 0);
     for (const [name, body] of Object.entries(bodies).slice(1))
       assert.equal(asar.extractFile(join(root, 'after.asar'), prefix + '/' + name).toString(), body);

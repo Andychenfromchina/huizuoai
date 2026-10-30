@@ -459,12 +459,14 @@ def main():
     parser.add_argument('--resume-sha256',help='ROOT-bound original partial seal SHA256')
     args=parser.parse_args()
     require(bool(args.resume_from)==bool(args.resume_sha256),'both original partial arguments required')
-    require(shutil.disk_usage(ROOT).free>=40*1024**3,'free space below 40GiB')
     env=normal_environment()
     # Fixed executable path from the normal Node environment; no test-mode flag.
     node=shutil.which('node');require(node is not None,'Node unavailable')
     admission=subprocess.run([node,str(ROOT/'tools/rebind-signed-inputs.mjs'),'--admit-rebound'if args.resume_from else '--admit',str(args.admission),args.sha256],cwd=ROOT,env=env,check=True,stdout=subprocess.PIPE)
     value=json.loads(admission.stdout)
+    # Readonly environment/admission refusals precede the write-capacity gate.
+    # apply_sources, begin_resume and every product child recheck it independently.
+    require(shutil.disk_usage(ROOT).free>=40*1024**3,'free space below 40GiB')
     with ExitStack() as stack:
         if args.resume_from:
             plan=prepare_resume(ROOT,value,args.resume_from,args.resume_sha256,args.admission,args.sha256,stack)

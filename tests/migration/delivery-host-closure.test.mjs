@@ -16,15 +16,21 @@ const read=name=>readFileSync(new URL(name,base),'utf8');
 
 test('registered HTTP playback reaches the identity-bound work resolver',async()=>{
   const source=read('index.js').replace(/^import .*;$/gm,'').replace(/^export /gm,'');
-  let options,worksOptions;const calls=[];
+  const {EDITOR_ROUTE}=await import(new URL('editor-http.js',base));
+  let options,worksOptions,editorOptions;const calls=[],routes=[],editorHandler=()=>{};
   const works={playbackFile:async(...args)=>{calls.push(args);return {bound:true};},captureReadAuthority:()=>({})};
   const apply=vm.runInNewContext(source+'\napply;',{
     createDeliveryPathPolicy:()=>({}),createDeliveryRegistry:()=>({}),createVideoWorks:o=>{worksOptions=o;return works;},
     createAutomaticDelivery:()=>({observe(){}}),createValidatorRunner:()=>()=>{},createDeliveryPreparationRunner:()=>()=>{},
     createDeliveryResultTool:()=>({}),createDeliveryResultRefresher:()=>()=>{},createActionHandler:(_r,o)=>{options=o;return ()=>{};},
     createDownloadHandler:()=>()=>{},ACTION_ROUTE:'/action',DOWNLOAD_ROUTE:'/download',
+    createEditorHandler:o=>{editorOptions=o;return editorHandler;},EDITOR_ROUTE,
   });
-  apply({provide(){},on(){},tools:{register(){}},effect:fn=>fn(),webServer:{register:()=>()=>{}},inject(){}});
+  apply({provide(){},on(){},tools:{register(){}},effect:fn=>fn(),webServer:{register:route=>{routes.push(route);return()=>{};}},inject(){}});
+  const editorRoutes=routes.filter(route=>route.path===EDITOR_ROUTE);
+  assert.equal(editorRoutes.length,1);assert.equal(editorRoutes[0].kind,'prefix');assert.equal(editorRoutes[0].handler,editorHandler);
+  assert.equal(typeof editorOptions.captureAuthority,'function');
+  assert.deepEqual(editorOptions.captureAuthority(),{});
   assert.equal(typeof options.resolvePlayback,'function');
   const request={ownerEpoch:'epoch',workId:'work',version:2},signal=new AbortController().signal;
   assert.deepEqual(await options.resolvePlayback(request,signal),{bound:true});assert.deepEqual(calls,[[request,signal]]);

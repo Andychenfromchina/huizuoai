@@ -1358,12 +1358,17 @@
           },
           {
             "path": "tools/rebind-signed-tools.py",
-            "bytes": 33631,
-            "sha256": "63cde127acad9c9f2840f372f90a5bae4565ae87dc697784fc5df689d534b0e3",
+            "bytes": 33794,
+            "sha256": "2c818a419facb66d5ff121c80282c92c6350785799cd19dc43ac9f3f60d28f2c",
             "previousRevision": {
               "path": "tools/rebind-signed-tools.py",
-              "bytes": 26274,
-              "sha256": "ec1a2fba97e90f0d64191a87191fa7f4aa9fc71092006f45cab1c563df8b7a09"
+              "bytes": 33631,
+              "sha256": "63cde127acad9c9f2840f372f90a5bae4565ae87dc697784fc5df689d534b0e3",
+              "previousRevision": {
+                "path": "tools/rebind-signed-tools.py",
+                "bytes": 26274,
+                "sha256": "ec1a2fba97e90f0d64191a87191fa7f4aa9fc71092006f45cab1c563df8b7a09"
+              }
             }
           }
         ],
@@ -2739,12 +2744,17 @@
           },
           {
             "path": "tools/rebind-signed-tools.py",
-            "bytes": 33631,
-            "sha256": "63cde127acad9c9f2840f372f90a5bae4565ae87dc697784fc5df689d534b0e3",
+            "bytes": 33794,
+            "sha256": "2c818a419facb66d5ff121c80282c92c6350785799cd19dc43ac9f3f60d28f2c",
             "previousRevision": {
               "path": "tools/rebind-signed-tools.py",
-              "bytes": 26274,
-              "sha256": "ec1a2fba97e90f0d64191a87191fa7f4aa9fc71092006f45cab1c563df8b7a09"
+              "bytes": 33631,
+              "sha256": "63cde127acad9c9f2840f372f90a5bae4565ae87dc697784fc5df689d534b0e3",
+              "previousRevision": {
+                "path": "tools/rebind-signed-tools.py",
+                "bytes": 26274,
+                "sha256": "ec1a2fba97e90f0d64191a87191fa7f4aa9fc71092006f45cab1c563df8b7a09"
+              }
             }
           }
         ],

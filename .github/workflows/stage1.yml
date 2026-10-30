@@ -25,6 +25,73 @@ jobs:
         run: |
           test "$(uname -m)" = arm64
           python3 tools/download-artifacts.py
+      - name: Bind exact private K3 signed Node test input
+        id: k3-node-fixture
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          fixture_dir=$(mktemp -d "$RUNNER_TEMP/huizuo-k3-signed-node-XXXXXX")
+          gh api repos/Andychenfromchina/huizuo > "$fixture_dir/repository.json"
+          gh api repos/Andychenfromchina/huizuo/releases/417088995 > "$fixture_dir/release.json"
+          python3 - "$fixture_dir" <<'CHECK'
+          import json,sys
+          from pathlib import Path
+          d=Path(sys.argv[1]);repo=json.loads((d/'repository.json').read_text());release=json.loads((d/'release.json').read_text())
+          assert repo['full_name']=='Andychenfromchina/huizuo' and repo['private'] is True
+          assert release['id']==417088995 and release['tag_name']=='runtime-b84-20261019' and release['prerelease'] is True and release['draft'] is False
+          rows=[r for r in release['assets'] if r['name']=='k3-b88-signed-node-353835932c33122c-fixture-r1.tar.gz']
+          assert len(rows)==1 and rows[0]['size']==36506878 and rows[0]['state']=='uploaded'
+          assert rows[0].get('digest') in (None,'sha256:b70d96607d0295aaa331de02c16017f8cb07f3a14ab8d03b87481692263d015f')
+          print(json.dumps({'releaseId':release['id'],'assetId':rows[0]['id'],'private':True}))
+          CHECK
+          gh release download runtime-b84-20261019 --repo Andychenfromchina/huizuo --pattern k3-b88-signed-node-353835932c33122c-fixture-r1.tar.gz --dir "$fixture_dir"
+          python3 - "$fixture_dir/k3-b88-signed-node-353835932c33122c-fixture-r1.tar.gz" "$fixture_dir/node" <<'RESTORE'
+          import hashlib,json,os,stat,sys,tarfile,subprocess
+          from pathlib import Path
+          archive=Path(sys.argv[1]).absolute();target=Path(sys.argv[2]).absolute()
+          assert archive.resolve(strict=True)==archive and target.parent.resolve(strict=True)==target.parent
+          def identity(s):return (s.st_dev,s.st_ino,s.st_size,s.st_mode,s.st_nlink,s.st_mtime_ns,s.st_ctime_ns)
+          def digest(f):
+           h=hashlib.sha256();n=0
+           while True:
+            b=f.read(1048576)
+            if not b:break
+            n+=len(b);h.update(b)
+           return n,h.hexdigest()
+          before=archive.lstat()
+          assert stat.S_ISREG(before.st_mode) and before.st_nlink==1
+          fd=os.open(archive,os.O_RDONLY|os.O_NOFOLLOW)
+          with os.fdopen(fd,'rb')as f:
+           assert identity(os.fstat(f.fileno()))==identity(before)
+           assert digest(f)==(36506878,'b70d96607d0295aaa331de02c16017f8cb07f3a14ab8d03b87481692263d015f')
+           f.seek(0)
+           with tarfile.open(fileobj=f,mode='r:gz')as tar:
+            members=tar.getmembers()
+            assert len(members)==1
+            m=members[0]
+            assert m.name=='node' and m.isfile() and not m.issym() and not m.islnk() and m.size==111941824 and m.mode==0o755 and not m.pax_headers
+            with tar.extractfile(m)as src,target.open('xb')as dst:
+             os.fchmod(dst.fileno(),0o755)
+             h=hashlib.sha256();n=0
+             while True:
+              b=src.read(1048576)
+              if not b:break
+              n+=len(b);h.update(b);dst.write(b)
+             dst.flush();os.fsync(dst.fileno())
+             assert (n,h.hexdigest())==(111941824,'353835932c33122c2f9388302811fef3a436d34c455a73d9d97bcb7b8a4386f2')
+           assert identity(os.fstat(f.fileno()))==identity(archive.lstat())==identity(before)
+          after=target.lstat();assert stat.S_ISREG(after.st_mode) and after.st_nlink==1 and stat.S_IMODE(after.st_mode)==0o755 and target.resolve(strict=True)==target
+          with target.open('rb')as f:assert digest(f)==(111941824,'353835932c33122c2f9388302811fef3a436d34c455a73d9d97bcb7b8a4386f2')
+          subprocess.run(['/usr/bin/codesign','--verify','--strict','--all-architectures','--verbose=4',str(target)],check=True)
+          details=subprocess.run(['/usr/bin/codesign','-d','--verbose=4',str(target)],check=True,capture_output=True,text=True)
+          for value in ['Authority=Developer ID Application: yongjun chen (2U769JZG33)','TeamIdentifier=2U769JZG33','(runtime)','Timestamp=']:
+           assert value in details.stderr
+          assert identity(target.lstat())==identity(after)
+          print(json.dumps({'path':str(target),'bytes':111941824,'sha256':'353835932c33122c2f9388302811fef3a436d34c455a73d9d97bcb7b8a4386f2','strictSignature':True,'executed':False}))
+          
+          RESTORE
+          printf 'signed-node=%s\n' "$fixture_dir/node" >> "$GITHUB_OUTPUT"
       - name: Complete build and generated-file verification
         id: build
         run: bash tools/build.sh
@@ -287,6 +354,7 @@ jobs:
           HUIZUO_PUBLIC_SCAN_LLVMLITE_FIXTURE: ${{ steps.test-runtime.outputs.HUIZUO_PUBLIC_SCAN_LLVMLITE_FIXTURE }}
           HUIZUO_PUBLIC_SCAN_LIBVIPS_FIXTURE: ${{ steps.test-runtime.outputs.HUIZUO_PUBLIC_SCAN_LIBVIPS_FIXTURE }}
           HUIZUO_PUBLIC_SCAN_NODE_FIXTURE: ${{ steps.test-runtime.outputs.HUIZUO_PUBLIC_SCAN_NODE_FIXTURE }}
+          HUIZUO_PUBLIC_SCAN_SIGNED_NODE_FIXTURE: ${{ steps.k3-node-fixture.outputs.signed-node }}
           HUIZUO_PUBLIC_SCAN_LO_INPUT: ${{ steps.test-runtime.outputs.HUIZUO_PUBLIC_SCAN_LO_INPUT }}
           HUIZUO_PUBLIC_SCAN_LO_ROOT: ${{ steps.test-runtime.outputs.HUIZUO_PUBLIC_SCAN_LO_ROOT }}
         run: npm test

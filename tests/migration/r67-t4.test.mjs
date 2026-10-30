@@ -176,7 +176,8 @@ code=(media/'render_editing.py').read_text();start=code.index('    clip = None\n
 import textwrap
 r=request();r['source']['frameSeconds']=.3;selection={'mode':'keep-words','ranges':[{'startSeconds':.3,'endSeconds':.4},{'startSeconds':1.3,'endSeconds':1.4}]};fps=30000/1001
 scope={**editing.__dict__,'request':r,'words':copy.deepcopy(words),'original_words':copy.deepcopy(words),'word_indices':list(range(4)),
- 'settings':{'selection':selection,'pace':'natural','pause':'preserve','targetDuration':{'mode':'source'}},'fps':fps,'fps_ratio':Fraction(30000,1001),'count':90,'duration':90/fps,'speed':1.5,'output_fps':fps*1.5,'analysis':array('h',[1])*48048}
+ 'settings':{'selection':selection,'pace':'natural','pause':'preserve','targetDuration':{'mode':'source'}},'fps':fps,'fps_ratio':Fraction(30000,1001),'count':90,'duration':90/fps,'speed':1.5,'output_fps':fps*1.5,'analysis':array('h',[1])*48048,'auto_editor':None}
+assert code.index('    auto_editor = None\n',code.index('def prepare_edit(')) < start
 exec(textwrap.dedent(code[start:end]),scope)
 assert scope['word_indices']==[1,3]
 expected=[((.3-8/fps)/1.5,(.4-8/fps)/1.5),((1.3-38/fps)/1.5+4/(fps*1.5),(1.4-38/fps)/1.5+4/(fps*1.5))]
@@ -929,7 +930,8 @@ scope={**editing.__dict__,'request':{'clip':{'startSeconds':.2,'endSeconds':.9},
  'duration':1,'fps':10,'fps_ratio':Fraction(10),'output_fps':20,'count':10,'speed':2,
  'words':copy.deepcopy(words),'original_words':copy.deepcopy(words),'word_indices':[0,1,2,3],
  'settings':{'selection':{'mode':'keep','ranges':[{'startSeconds':.2,'endSeconds':.4},{'startSeconds':.6,'endSeconds':.9}]},'pause':'preserve','pace':'natural','targetDuration':{'mode':'smart'},'speed':2},
- 'analysis':array('h',[2000])*16000,'transcripts':[plan],'dialogue':None}
+ 'analysis':array('h',[2000])*16000,'transcripts':[plan],'dialogue':None,'auto_editor':None}
+assert any(isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='auto_editor' for t in n.targets) and isinstance(n.value,ast.Constant) and n.value.value is None for n in fn.body[:start])
 exec(compile(ast.Module(body=fn.body[start:end],type_ignores=[]),str(path),'exec'),scope)
 assert scope['word_indices']==[1,3],scope['word_indices']
 units=[{'text':str(i)} for i in range(4)]

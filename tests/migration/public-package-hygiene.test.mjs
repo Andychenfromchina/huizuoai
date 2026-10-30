@@ -1,4 +1,6 @@
 import test from 'node:test';
+import { finished } from 'node:stream/promises';
+import { createCompleteAsar } from '../../tools/assemble-resources.mjs';
 test('public ASR manifest binds only exact exclusions and transformations while retaining runtime inputs',async t=>{
  const {rebindPublicAsrManifest}=await import('../../tools/assemble-resources.mjs');
  for(const mode of ['valid','wrong-reason','wrong-removal-sha','wrong-removal-size','still-present','wrong-before','wrong-after','missing-runtime','changed-runtime'])await t.test(mode,t=>{
@@ -36,8 +38,8 @@ test('Owner C02 original ASAR large packed and nested payloads stream through th
   const payload = join(input, 'model.bin'); writeFileSync(payload, ''); truncateSync(payload, 256 * 1024 * 1024 + 1);
   const h = createHash('sha256'), zero = Buffer.alloc(1024 * 1024);
   for (let i=0;i<256;i++) h.update(zero); h.update(Buffer.alloc(1)); const expected = h.digest('hex');
-  await asar.createPackage(input, join(outer, 'nested.asar'));
-  await asar.createPackage(outer, join(f.root, 'app.asar'));
+  await createCompleteAsar(asar, input, join(outer, 'nested.asar'));
+  await createCompleteAsar(asar, outer, join(f.root, 'app.asar'));
   const r = f.run([], 20000);
   assert.equal(r.status, 0); assert.deepEqual(r.report.notScanned, []);
   assert.deepEqual(r.report.largeFilesScanned, [{path:'app.asar!/nested.asar!/model.bin',bytes:256*1024*1024+1,sha256:expected}]);
@@ -123,6 +125,9 @@ const cli = new URL('../../tools/release/public_scan.py', import.meta.url).pathn
 const python = process.env.HUIZUO_TEST_PYTHON || 'python3';
 const req = createRequire(new URL('../../core/apps/desktop/package.json', import.meta.url));
 const asar = createRequire(req.resolve('app-builder-lib/package.json'))('@electron/asar');
+async function createAsarWithOptions(source, target, options) {
+  await finished(await asar.createPackageWithOptions(source, target, options));
+}
 const sha = b => createHash('sha256').update(b).digest('hex');
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'release-public-')); t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -176,7 +181,9 @@ test('public scan reads actual original ASAR nested member names and content, no
   writeFileSync(join(input, 'node_modules/pkg/assets/builtin/history/old.json'), 'ordinary');
   writeFileSync(join(input, 'node_modules/pkg/assets/builtin/authorization-new400.json'), 'ordinary');
   writeFileSync(join(input, 'node_modules/pkg/private.txt'), 'https://github.com/Andychenfromchina/huizuo/releases');
-  await asar.createPackage(input, join(f.root, 'app.asar'));
+  const writer = await asar.createPackage(input, join(f.root, 'app.asar'));
+  await finished(writer);
+  assert.equal(writer.closed, true, 'fixture ASAR must be complete before the synchronous scanner');
   const r = f.run(); assert.equal(r.status, 1);
   for (const kind of ['PRIVATE_HISTORY', 'PRIVATE_AUTHORIZATION', 'PRIVATE_HUIZUO_URL'])
     assert.ok(r.report.findings.some(x => x.kind === kind && x.path.startsWith('app.asar!/')), kind);
@@ -186,13 +193,13 @@ test('public scan accepts original ASAR legitimate members, unpacked bytes and c
   const f = fixture(t), input = join(f.dir, 'asar-input'); mkdirSync(join(input, 'lib'), { recursive: true });
   writeFileSync(join(input, 'lib/good.js'), 'export default 1;'); writeFileSync(join(input, 'native.node'), 'inert-native-fixture');
   symlinkSync('lib/good.js', join(input, 'alias.js'));
-  await asar.createPackageWithOptions(input, join(f.root, 'app.asar'), { unpack: '*.node' });
+  await createAsarWithOptions(input, join(f.root, 'app.asar'), { unpack: '*.node' });
   let r = f.run(); assert.equal(r.status, 0); assert.equal(r.report.verdict, 'CLEAN'); assert.ok(r.report.coverage.asarUnpacked >= 1);
   rmSync(join(f.root, 'app.asar.unpacked/native.node')); r = f.run(); assert.equal(r.status, 1); assert.ok(r.report.notScanned.length);
 });
 test('public scan refuses truncated, out-of-bounds, path-escaping and cyclic ASAR headers', async t => {
   const f = fixture(t), input = join(f.dir, 'asar-input'); mkdirSync(input); writeFileSync(join(input, 'a'), 'ok');
-  const archive = join(f.root, 'app.asar'); await asar.createPackage(input, archive); const original = readFileSync(archive);
+  const archive = join(f.root, 'app.asar'); await createCompleteAsar(asar, input, archive); const original = readFileSync(archive);
   function altered(edit) {
     const headerSize = original.readUInt32LE(4), jsonSize = original.readUInt32LE(12);
     const head = JSON.parse(original.subarray(16, 16 + jsonSize)); edit(head);
@@ -259,11 +266,11 @@ test('public scan mandatory four classes stay visible through original packed ne
     const archive = join(f.root, 'app.asar'); let rows;
     if (route === 'nested') {
       const outer = join(f.dir, 'outer'); mkdirSync(outer);
-      await asar.createPackage(input, join(outer, 'nested.asar')); await asar.createPackage(outer, archive);
+      await createCompleteAsar(asar, input, join(outer, 'nested.asar')); await createCompleteAsar(asar, outer, archive);
       rows = nonwaivableFixtures.map(row => ({ ...row, path: 'app.asar!/nested.asar!/' + row.path }));
     } else {
-      if (route === 'unpacked') await asar.createPackageWithOptions(input, archive, { unpack: '*' });
-      else await asar.createPackage(input, archive);
+      if (route === 'unpacked') await createAsarWithOptions(input, archive, { unpack: '*' });
+      else await createCompleteAsar(asar, input, archive);
       rows = nonwaivableFixtures.map(row => ({ ...row, path: 'app.asar!/' + row.path }));
       if (route === 'header') {
         const original = readFileSync(archive), head = JSON.parse(original.subarray(16, 16 + original.readUInt32LE(12)));
@@ -294,7 +301,7 @@ test('public scan benign custom marker allowance still needs exact evidence and 
 
 test('public scan retains secret checks on ASAR header metadata as well as nested payloads', async t => {
   const f = fixture(t), input = join(f.dir, 'asar-input'); mkdirSync(input); writeFileSync(join(input, 'safe.js'), 'safe');
-  const archive = join(f.root, 'app.asar'); await asar.createPackage(input, archive); const bytes = readFileSync(archive);
+  const archive = join(f.root, 'app.asar'); await createCompleteAsar(asar, input, archive); const bytes = readFileSync(archive);
   const head = JSON.parse(bytes.subarray(16, 16 + bytes.readUInt32LE(12)));
   head.metadata = { source: 'https://github.com/Andychenfromchina/huizuo/private-build' };
   const json = Buffer.from(JSON.stringify(head)), payload = 4 + Math.ceil(json.length / 4) * 4;
@@ -307,10 +314,10 @@ test('public scan retains secret checks on ASAR header metadata as well as neste
 test('public scan recursively inspects original nested ASAR and refuses unpacked root escape', async t => {
   const f = fixture(t), inner = join(f.dir, 'inner'), outer = join(f.dir, 'outer'); mkdirSync(inner); mkdirSync(outer);
   writeFileSync(join(inner, 'authorization-new400.json'), 'ordinary');
-  await asar.createPackage(inner, join(outer, 'nested.asar')); await asar.createPackage(outer, join(f.root, 'app.asar'));
+  await createCompleteAsar(asar, inner, join(outer, 'nested.asar')); await createCompleteAsar(asar, outer, join(f.root, 'app.asar'));
   const r = f.run(); assert.equal(r.status, 1); assert.ok(r.report.findings.some(x => x.path.includes('nested.asar!/') && x.kind === 'PRIVATE_AUTHORIZATION'));
   rmSync(join(f.root, 'app.asar')); writeFileSync(join(outer, 'native.node'), 'ordinary'); rmSync(join(outer, 'nested.asar'));
-  await asar.createPackageWithOptions(outer, join(f.root, 'app.asar'), { unpack: '*.node' });
+  await createAsarWithOptions(outer, join(f.root, 'app.asar'), { unpack: '*.node' });
   rmSync(join(f.root, 'app.asar.unpacked/native.node')); writeFileSync(join(f.dir, 'external'), 'ordinary');
   symlinkSync(join(f.dir, 'external'), join(f.root, 'app.asar.unpacked/native.node'));
   const bad = f.run(); assert.equal(bad.status, 1); assert.ok(bad.report.notScanned.length);
@@ -327,7 +334,7 @@ test('v2.1 release default requires physical exact legacy history and permits it
   f.put(legacyPath, legacyBytes);
   const input = join(f.dir, 'history-asar'), member = 'node_modules/dsh-character-settings/assets/builtin/history/' + legacySHA + '.json';
   mkdirSync(dirname(join(input, member)), { recursive: true }); writeFileSync(join(input, member), legacyBytes);
-  await asar.createPackage(input, join(f.root, 'app.asar'));
+  await createCompleteAsar(asar, input, join(f.root, 'app.asar'));
   r = f.run(); assert.equal(r.status, 0); assert.ok(r.report.coverage.asarMembers > 0);
   // The ASAR copy cannot substitute for the required physical loader path.
   rmSync(history); assert.equal(f.run().status, 1);
@@ -337,7 +344,7 @@ test('v2.1 release default requires physical exact legacy history and permits it
   assert.equal(f.run().status, 1); rmSync(history); f.put(legacyPath, legacyBytes);
   // Exact filename is not a content waiver; malicious bytes under it remain forbidden.
   writeFileSync(join(input, member), Buffer.concat([legacyBytes, Buffer.from('\nhttps://github.com/Andychenfromchina/huizuo/private')]));
-  await asar.createPackage(input, join(f.root, 'app.asar'));
+  await createCompleteAsar(asar, input, join(f.root, 'app.asar'));
   r = f.run(); assert.equal(r.status, 1);
   assert.ok(r.report.findings.some(x => x.kind === 'PRIVATE_HUIZUO_URL' && x.path.startsWith('app.asar!/')));
 });
@@ -356,8 +363,8 @@ test('v2.1 RECORD local home paths cannot be allowed in filesystem, packed or un
   const input = join(f.dir, 'record-asar'); mkdirSync(join(input, 'pkg-1.dist-info'), { recursive: true });
   writeFileSync(join(input, 'pkg-1.dist-info/RECORD'), body);
   for (const unpack of [false, true]) {
-    if (unpack) await asar.createPackageWithOptions(input, join(f.root, 'app.asar'), { unpack: '**/RECORD' });
-    else await asar.createPackage(input, join(f.root, 'app.asar'));
+    if (unpack) await createAsarWithOptions(input, join(f.root, 'app.asar'), { unpack: '**/RECORD' });
+    else await createCompleteAsar(asar, input, join(f.root, 'app.asar'));
     r = f.run(); assert.equal(r.status, 1);
     assert.ok(r.report.findings.some(x => x.kind === 'PRIVATE_RECORD_HOME' && x.path.startsWith('app.asar!/')));
   }
@@ -426,7 +433,7 @@ test('public scan checks alias hashes and ASAR extension without rescanning phys
   rmSync(join(f.root, 'debug.map'));
   const input = join(f.dir, 'archive-input'); mkdirSync(input);
   writeFileSync(join(input, 'authorization-fixture.json'), 'ordinary');
-  await asar.createPackage(input, join(f.root, 'archive.bin'));
+  await createCompleteAsar(asar, input, join(f.root, 'archive.bin'));
   symlinkSync('archive.bin', join(f.root, 'a-alias.asar'));
   symlinkSync('archive.bin', join(f.root, 'z-alias.asar'));
   r = f.run([], 5000);
@@ -542,8 +549,8 @@ test('Owner D3a native contracts do not transfer into packed unpacked or linked 
   mkdirSync(dirname(path),{recursive:true});writeFileSync(path,body);
   symlinkSync(row.path,join(input,'alias.so'));
   for (const unpacked of [false,true]) {
-    if (unpacked) await asar.createPackageWithOptions(input,join(f.root,'app.asar'),{unpack:'**/*.so'});
-    else await asar.createPackage(input,join(f.root,'app.asar'));
+    if (unpacked) await createAsarWithOptions(input,join(f.root,'app.asar'),{unpack:'**/*.so'});
+    else await createCompleteAsar(asar, input,join(f.root,'app.asar'));
     const r = f.run([],5000);
     assert.equal(r.status,1);assert.deepEqual(r.report.notScanned,[]);
     assert.deepEqual(r.report.classifications,[]);assert.deepEqual(r.report.accepted,[]);
@@ -954,8 +961,8 @@ test('Owner D2 libvips contract does not transfer to packed unpacked linked or n
  const target=join(input,row.path);mkdirSync(dirname(target),{recursive:true});writeFileSync(target,body);
  symlinkSync(row.path,join(input,'alias.dylib'));
  for(const unpacked of [false,true]){
-  if(unpacked)await asar.createPackageWithOptions(input,join(f.root,'app.asar'),{unpack:'libvips-cpp.8.18.3.dylib'});
-  else await asar.createPackage(input,join(f.root,'app.asar'));
+  if(unpacked)await createAsarWithOptions(input,join(f.root,'app.asar'),{unpack:'libvips-cpp.8.18.3.dylib'});
+  else await createCompleteAsar(asar, input,join(f.root,'app.asar'));
   const r=f.run([],15000);assert.equal(r.status,1);assert.deepEqual(r.report.notScanned,[]);
   assert.deepEqual(r.report.classifications,[]);assert.deepEqual(r.report.accepted,[]);
   for(const path of ['app.asar!/'+row.path,'app.asar!/alias.dylib'])
@@ -963,9 +970,9 @@ test('Owner D2 libvips contract does not transfer to packed unpacked linked or n
   if(unpacked)assert.ok(r.report.coverage.asarUnpacked>=1);
  }
  const outer=join(f.dir,'vips-nested');mkdirSync(outer);
- await asar.createPackage(input,join(outer,'nested.asar'));
+ await createCompleteAsar(asar, input,join(outer,'nested.asar'));
  // Add a separate nested fixture archive; retain the unpacked fixture above.
- await asar.createPackage(outer,join(f.root,'nested-container.asar'));
+ await createCompleteAsar(asar, outer,join(f.root,'nested-container.asar'));
  const r=f.run([],15000);assert.equal(r.status,1);assert.deepEqual(r.report.notScanned,[]);assert.deepEqual(r.report.classifications,[]);
  assert.ok(r.report.findings.some(x=>x.path==='nested-container.asar!/nested.asar!/'+row.path&&x.kind==='PRIVATE_KEY'));
 });

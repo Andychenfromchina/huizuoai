@@ -701,13 +701,19 @@ def continue_prepared(ctx, request):
     for key, role in (('ffmpeg', 'ffmpeg'), ('ffprobe', 'ffprobe'), ('bundledPython', 'bundled-python')):
         for runtime, rows in ((old['runtime'], old_rows), (b['runtime'], new_rows)):
             need(runtime[key] == {k: rows[role][k] for k in ('path', 'bytes', 'sha256')}, UNKNOWN)
-    # Only these exact historical -> fixed signed-input tuples can cross this boundary.
+    # Only these exact historical -> reviewed successor tuples can cross this boundary.
+    # Editing/settings are bound render dependencies, never an old media result;
+    # the original PREPARED/failed-before-READY proof below remains mandatory.
     # This preserves the protocol guard; it does not resume any abandoned business task.
     for role, old_size, old_sha, new_size, new_sha in (
         ('ffmpeg', 9457376, '5640ae6fc6f18dc95a871962e6c6c393daefa1fd83dbb42ab14a3248e4e3cafd',
          11727536, '00a5a0329d4e014b403fcaaa7404e48af0bd436e966ba3041a1359a2c21bde04'),
         ('ffprobe', 9249216, 'b6b159c07ffa6357d2d99c3f62c864c36a6395a5fe221657f9eba9b4af321311',
-         11519328, '61c38f568b7b9a57cda2d0b0d2313ede60bab858d6cdc83c813e6dba2bcc8cc8')):
+         11519328, '61c38f568b7b9a57cda2d0b0d2313ede60bab858d6cdc83c813e6dba2bcc8cc8'),
+        ('editing-python', 103337, '63767ac3845df061a6d8f9523cfbfb1c687a6baebd5e203e4e6e94108246b0a9',
+         105494, 'a2fd1fcaeb79b8bdd97320713d095bb0554e8d508b7b69b783a2341d8ec08b73'),
+        ('settings-python', 36005, '949566ca650a69e0e96e2e3de4f9e8be9e6c624de32f3a76723d2d1b8f7c6030',
+         36635, 'ab9559247364efc9af91e5d994646ddabfb62642f33b0e13eeeb39ddd5777b50')):
         need((old_rows[role]['bytes'], old_rows[role]['sha256']) == (old_size, old_sha)
              and (new_rows[role]['bytes'], new_rows[role]['sha256']) == (new_size, new_sha), UNKNOWN)
     for role, size, digest in (
@@ -715,7 +721,8 @@ def continue_prepared(ctx, request):
         ('ingest-python', 69311, '4d1d077f3ab18bd80eac7404a3800dae16b4bd3b8d5b6c855ab967669b3696c0')):
         need((old_rows[role]['bytes'], old_rows[role]['sha256']) == (size, digest), UNKNOWN)
     need(all(old_rows[k] == new_rows[k] for k in old_rows
-             if k not in ('writer-control-python', 'ingest-python', 'ffmpeg', 'ffprobe')), UNKNOWN)
+             if k not in ('writer-control-python', 'ingest-python', 'ffmpeg', 'ffprobe',
+                          'editing-python', 'settings-python')), UNKNOWN)
     need(all(old_rows[k]['path'] == new_rows[k]['path'] for k in old_rows), UNKNOWN)
     prepared = values['prepared']; launch = values['launch']; process = values['process']; outcome = values['outcome']; failure = values['stdout']
     need(prepared == {'protocolVersion': 1, 'bindingSha256': old_digest, 'binding': old, 'workerExecution': values['worker']['execution']}, UNKNOWN)

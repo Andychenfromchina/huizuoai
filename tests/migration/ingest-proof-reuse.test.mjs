@@ -247,7 +247,8 @@ before={x['path']:Path(x['path']).read_bytes() for x in files.values()};before[s
 original_values={k:json.loads(Path(v['path']).read_bytes()) for k,v in files.items()}
 negative_cases=('old-runtime-size','old-runtime-sha','old-runtime-path','old-runtime-new-media',
  'old-graph-size','old-graph-path','old-graph-extra','other-role-size','old-python-size',
- 'old-worker-runtime','old-worker-graph','new-media-size','new-media-sha','new-runtime-graph','new-duplicate-role','bundled-python')
+ 'old-worker-runtime','old-worker-graph','new-media-size','new-media-sha','new-runtime-graph','new-duplicate-role','bundled-python',
+ 'cross-owner','cross-operation') + tuple(layer+'-'+role+'-'+field for layer in ('old','new') for role in ('editing-python','settings-python') for field in ('bytes','sha256','path'))
 for mutation in negative_cases:
  vals=copy.deepcopy(original_values);prior=vals['prepared']['binding'];v=copy.deepcopy(q)
  oldrow=next(r for r in prior['implementation']['files'] if r['role']=='ffmpeg')
@@ -266,6 +267,14 @@ for mutation in negative_cases:
  if mutation=='new-media-sha':newrow['sha256']='0'*64;v['binding']['runtime']['ffmpeg']['sha256']='0'*64
  if mutation=='new-runtime-graph':v['binding']['runtime']['ffmpeg']['bytes']+=1
  if mutation=='new-duplicate-role':v['binding']['implementation']['files'].append(copy.deepcopy(newrow))
+ if mutation=='cross-owner':v['binding']['ownerKey']+='-other'
+ if mutation=='cross-operation':v['binding']['operationId']+='-other'
+ for layer,graph in [('old',prior),('new',v['binding'])]:
+  for role in ('editing-python','settings-python'):
+   row=next(r for r in graph['implementation']['files'] if r['role']==role)
+   for field in ('bytes','sha256','path'):
+    if mutation==layer+'-'+role+'-'+field:
+     row[field]=row[field]+1 if field=='bytes' else ('0'*64 if field=='sha256' else row[field]+'-other')
  vals['worker']['runtime']=copy.deepcopy(prior['runtime']);vals['worker']['implementation']=copy.deepcopy(prior['implementation'])
  if mutation=='old-worker-runtime':vals['worker']['runtime']['ffmpeg']=copy.deepcopy(b['runtime']['ffmpeg'])
  if mutation=='old-worker-graph':vals['worker']['implementation']=copy.deepcopy(b['implementation'])
@@ -497,6 +506,7 @@ async function normalWriterEntryFixture(t,local,sourcePath){
  const captured={accountOwner,ownerEpoch:request.ownerEpoch,generation:'fixture',assertCurrent(){}};
  const agent={id:SESSION,session},ctx={...host.ctx,agents:new Map([[SESSION,agent]])};
  const {readArkTaskSource,createArkSessionAuthority}=await import('../../app/input/packages/dsh-ark-generation/lib/tools.js');
+ const {sameIdentity}=await import('../../app/input/packages/dsh-delivery-results/lib/same-identity.js');
  const app=await fs.readFile(join(root,'app/video-settings.mjs'),'utf8');
  const start=app.indexOf('  async function inspectRenderWriter('),end=app.indexOf('  function resumeOriginalRuns(',start);
  const prepare=app.indexOf('    async prepareIngest(source, options) {'),prepareEnd=app.indexOf('    async verifyIngest(',prepare);
@@ -512,7 +522,7 @@ async function normalWriterEntryFixture(t,local,sourcePath){
   const context={...syncFs,...fs,constants,join,absolute:p=>typeof p==='string'&&p.startsWith('/'),AbortSignal,structuredClone,config:{root:local,userData:host.userData},ctx,closed:false,controller,
    captureOwner:()=>captured,subject:()=>({session,check(){}}),ownerMatches:(a,b)=>digest(a)===digest(b),digest,hash:v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v),
    writerControl:control,sessionHandle:()=>SID,selectOriginalRun:modules.pipelines.selectOriginalRun,
-   readArkTaskSource,createArkSessionAuthority,taskSnapshotPin:()=>()=>{},allDiskPlans:()=>[],mediaBudgets,writers,estimateIngestDisk,isIngestInitialPreflightRejection,mediaIngest,
+   readArkTaskSource,createArkSessionAuthority,sameIdentity,taskSnapshotPin:()=>()=>{},allDiskPlans:()=>[],mediaBudgets,writers,estimateIngestDisk,isIngestInitialPreflightRejection,mediaIngest,
    fail:code=>{throw Object.assign(Error(code),{code});}};
   const bindings=vm.runInNewContext(app.slice(app.indexOf('  function readOriginalJournal('),start)+app.slice(start,end)+'\n({checkRenderAdmission:inspectRenderWriter,'+app.slice(prepare,prepareEnd)+'})',context);
   const engine=new VideoSettingsEngine({root:join(local,'engine'),captureOwner:()=>captured,
@@ -544,6 +554,8 @@ async function normalWriterEntryFixture(t,local,sourcePath){
    renderRequest:{...input,writerContinuation:{...input.writerContinuation,recordId:'f'.repeat(64)}},captured,caller:{sessionId:SESSION}}));
   assert.equal(mediaBudgets.size,0,'rejected selector must not retain a new writer disk budget');
   const aborted=new AbortController();aborted.abort();assert.equal((await engine.call(input,{sessionId:SESSION},aborted.signal)).ok,false);
+  const admitted=await bindings.checkRenderAdmission(input,{captured,caller:{sessionId:SESSION},signal:controller.signal,assertCurrent:async()=>{}});
+  assert.equal(admitted.previous.recordId,previous.recordId,'the real App admission must reach the selected original record');
   const result=await engine.call(input,{sessionId:SESSION});
   assert.equal(result.error?.code,'EDIT_INGEST_WORKER_FAILED',JSON.stringify(result));
   assert.equal(result.error.preMediaRejection,undefined);assert.equal(JSON.stringify(host.readRecord()),before);

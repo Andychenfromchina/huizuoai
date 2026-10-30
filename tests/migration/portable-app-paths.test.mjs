@@ -225,7 +225,9 @@ test('both cover metadata chains bind the changed renderer and installed style',
   const writerPath = 'app/input/packages/dsh-local-media-drawing/writer_control.py';
   const writerRows = current.filter(row => row.role === 'writer-control-python');
   assert.deepEqual(writerRows, [{ role: 'writer-control-python', runtimeRelativePath: writerPath,
-    bytes: 51775, sha256: 'c153c9759548d27e71be770a8b99e0de257cb92ecc4fb3b1d4fa61b829ef47b3' }]);
+    bytes: 52545, sha256: '490e16178876191c2ec288b04af92d8664ff522c3673f3519c1fb22448b07711' }]);
+  // Prior exact writer revisions: 51775/c153c9759548d27e71be770a8b99e0de257cb92ecc4fb3b1d4fa61b829ef47b3
+  // and 51945/446ed6650747fbb8acef56b98cb1216c10e30a5fe8841a618e31401207f51d40; original sources remain frozen.
   assert.equal(writerRows[0].bytes, readFileSync(resolve(root, writerPath)).length);
   assert.equal(writerRows[0].sha256, sha(resolve(root, writerPath)));
   const previousWriter = { ...writerRows[0], bytes: 42478,
@@ -234,8 +236,18 @@ test('both cover metadata chains bind the changed renderer and installed style',
     ffmpeg: { bytes: 9457376, sha256: '5640ae6fc6f18dc95a871962e6c6c393daefa1fd83dbb42ab14a3248e4e3cafd' },
     ffprobe: { bytes: 9249216, sha256: 'b6b159c07ffa6357d2d99c3f62c864c36a6395a5fe221657f9eba9b4af321311' },
   };
+  const previousRender = {
+    'editing-python': { bytes: 103337, sha256: '63767ac3845df061a6d8f9523cfbfb1c687a6baebd5e203e4e6e94108246b0a9' },
+    'settings-python': { bytes: 36005, sha256: '949566ca650a69e0e96e2e3de4f9e8be9e6c624de32f3a76723d2d1b8f7c6030' },
+  };
+  for (const role of Object.keys(previousRender)) {
+    const row = current.find(item => item.role === role);
+    assert.equal(row.bytes, readFileSync(resolve(root, row.runtimeRelativePath)).length);
+    assert.equal(row.sha256, sha(resolve(root, row.runtimeRelativePath)));
+  }
   const previous = current.map(row => row.role === 'ingest-python' ? previousIngest :
     row.role === 'writer-control-python' ? previousWriter :
+      Object.hasOwn(previousRender, row.role) ? { ...row, ...previousRender[row.role] } :
       Object.hasOwn(previousMedia, row.role) ? { ...row, ...previousMedia[row.role] } : row);
   // Then restore the two font/subtitle identities to prove the original 130-row history.
   const unchangedRoles = previous.filter(row => !changed.has(row.role)).map(row =>

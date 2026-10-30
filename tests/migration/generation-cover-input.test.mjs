@@ -5,6 +5,7 @@ import {sameIdentity} from '../../app/input/packages/dsh-delivery-results/lib/sa
 globalThis.sameIdentity=sameIdentity;
 import {preparationInputV7} from '../../app/input/packages/dsh-ark-generation/lib/seedance-contract-v6.js';
 import {readFileSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
 import vm from 'node:vm';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {registerHooks,stripTypeScriptTypes} from 'node:module';
@@ -81,12 +82,12 @@ async function cardScopeFixture(t,action='repair',taskId='task'){
  const execution=settings.captureTaskExecution({agent:{session}},{ownerKey:digest(captured.accountOwner),settings:defaults,sessionAuthority:authority});
  const pipelineId='produce:original',handle='0123456789abcdef';
  const makeSnapshot=exec=>settings.buildTaskSettingsSnapshot({task:{...task,sessionHandle:handle,pipelineId},ownerKey:digest(captured.accountOwner),
-  capturedBy:'produce_video',execution:exec,read:{defaultsRevision:'frozen',styles:{},fonts:[]}});
+  capturedBy:'produce_video',execution:exec,read:{defaultsRevision:'e'.repeat(64),styles:{},fonts:[]}});
  let snapshot=makeSnapshot(execution),hook=async()=>{},displayReads=0,allocations=0;
  const styles=createDefaultStyles();styles.subtitle.fontId='font';const targets=[{kind:'subtitle'}];
  const outputRoot=join(directory,'media-output','original');await f.fs.mkdir(outputRoot,{recursive:true});
  const originalSnapshot={id:'snapshot',ownerKey:digest(captured.accountOwner),sessionId:task.sessionId,taskId:task.taskId,version:1,
-  defaultsRevision:'frozen',styles,targets,fonts:[{fontId:'font',path:join(directory,'font.otf'),sha256:'a'.repeat(64)}],
+  defaultsRevision:'e'.repeat(64),styles,targets,fonts:[{fontId:'font',path:join(directory,'font.otf'),sha256:'a'.repeat(64)}],
   sourceBinding:{sessionId:task.sessionId},rendererIdentity:{schemaVersion:1,files:[]},draftRefs:[]};
  originalSnapshot.sha256=digest(originalSnapshot);
  const originalInput={schemaVersion:1,mode:'final',snapshot:originalSnapshot,source:structuredClone(f.input.source),content:structuredClone(f.input.content),outputRoot,runtime:{}};
@@ -236,6 +237,27 @@ test('original card cover revision passes real source access without inheriting 
   await control.assertCurrent();
   assert.equal(input.editing,undefined);assert.equal(input.snapshot.styles.editing,undefined);
   assert.equal(input.source.path,f.f.input.source.path);assert.equal(input.source.sha256,f.f.input.source.sha256);assert.equal(input.source.frameSeconds,0);
+  const snapshot=input.snapshot,reserved=f.state.works.work.versions.at(-1);
+  assert.equal(input.mode,'final');
+  assert.equal(snapshot.ownerKey,f.env.digest(f.f.captured.accountOwner));
+  assert.equal(snapshot.sessionId,f.bound.task.sessionId);assert.equal(snapshot.taskId,f.bound.task.taskId);
+  assert.equal(snapshot.workId,f.state.works.work.workId);
+  for(const key of ['operationId','reservationId','version'])assert.equal(snapshot[key],reserved[key],key);
+  assert.equal(snapshot.defaultsRevision,originalInput.snapshot.defaultsRevision);
+  const {sha256,...unsignedSnapshot}=snapshot;assert.equal(sha256,styleSha256(unsignedSnapshot));
+  assert.deepEqual(JSON.parse(await f.f.fs.readFile(join(runRoot,'snapshot.json'),'utf8')),snapshot);
+  // Run the real worker's formal admission branch on the actual Engine-produced snapshot.
+  const formal=String.raw`import ast,json,math,re,sys
+from pathlib import Path
+snapshot=json.loads(sys.argv[2]);request={'mode':'final','snapshot':snapshot}
+tree=ast.parse(Path(sys.argv[1]).read_text())
+exec(compile(ast.Module(body=[next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='number')],type_ignores=[]),sys.argv[1],'exec'))
+fn=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='validate_request')
+gate=next(n for n in fn.body if isinstance(n,ast.If) and ast.unparse(n.test)=="request['mode'] == 'final'")
+exec(compile(ast.Module(body=[gate],type_ignores=[]),sys.argv[1],'exec'))
+`;
+  const checked=spawnSync('python3',['-B','-',new URL('../../app/input/packages/dsh-local-media-drawing/render_settings.py',import.meta.url).pathname,JSON.stringify(snapshot)],{input:formal,encoding:'utf8'});
+  assert.equal(checked.status,0,checked.stderr);
   verified=true;throw Object.assign(Error('CONTROLLED_COVER_SOURCE_VERIFIED'),{code:'CONTROLLED_COVER_SOURCE_VERIFIED'});
  };
  await assert.rejects(f.run(),{code:'CONTROLLED_COVER_SOURCE_VERIFIED'});assert.equal(verified,true);

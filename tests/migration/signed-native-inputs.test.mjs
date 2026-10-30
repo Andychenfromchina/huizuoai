@@ -116,7 +116,7 @@ test('portable input requires exact locked receipt provenance even before any bi
  f.put(join(f.dir,'artifacts.lock.json'),{});assert.equal(readPortableInputs(f.dir,false),null);assert.throws(()=>readPortableInputs(f.dir),/SIGNED_NATIVE_INPUT_REQUIRED/);
 });
 test('normal Python rebinder ordinary-file contracts preserve history and reject before writes',()=>{
- const result=spawnSync(process.env.HUIZUO_TEST_PYTHON||'python3',['-B','tests/migration/test_signed_tool_rebind.py'],{cwd:root,encoding:'utf8'});
+ const result=spawnSync(process.env.HUIZUO_TEST_PYTHON||'python3',['-B','tests/migration/test_signed_tool_rebind.py'],{cwd:root,encoding:'utf8',env:rebinderEnvironment()});
  assert.equal(result.status,0,result.stdout+result.stderr);
 });
 function rebinderEnvironment(){

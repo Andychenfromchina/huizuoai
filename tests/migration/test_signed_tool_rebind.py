@@ -24,6 +24,9 @@ RECEIPT_TESTS={'auto-editor':'tests/migration/auto-editor-receipt.test.mjs',
 
 class RebindContract(unittest.TestCase):
     def setUp(self):
+        # Ordinary-file unit fixtures use explicit space observations; real gates stay enabled.
+        space=patch.object(rebind.shutil,'disk_usage',return_value=type('Space',(),{'free':40*1024**3})())
+        space.start();self.addCleanup(space.stop)
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
         self.base=Path(self.temp.name).resolve();self.root=self.base/'ordinary-inputs';self.root.mkdir()
         self.evidence=self.base/'new-write-evidence'
@@ -177,6 +180,33 @@ class RebindContract(unittest.TestCase):
             with patch.object(rebind.shutil,'disk_usage',return_value=type('Space',(),{'free':40*1024**3-1})()),self.assertRaisesRegex(ValueError,'40GiB'):
                 rebind.apply_sources(self.root,plan,self.evidence)
         self.assertEqual(self.snapshot(),self.old);self.assertFalse(self.evidence.exists())
+
+
+    def test_low_space_still_checks_read_only_admission_before_write_gate(self):
+        argv=['rebind-signed-tools.py','--admission',str(self.base/'missing.json'),
+              '--sha256','a'*64,'--receipt-dir',str(self.evidence)]
+        # Dependency boundary only: the readonly admission deliberately refuses.
+        # No real source admission, signer, compiler or continuation is executed.
+        refused=subprocess.CalledProcessError(2,['fixture-readonly-admission'])
+        with patch.object(sys,'argv',argv),patch.object(rebind.shutil,'which',return_value='/fixture/node'), \
+             patch.object(rebind.shutil,'disk_usage',return_value=type('Space',(),{'free':40*1024**3-1})()), \
+             patch.object(rebind.subprocess,'run',side_effect=refused) as admission:
+            with self.assertRaises(subprocess.CalledProcessError):rebind.main()
+            self.assertEqual(admission.call_count,1)
+            self.assertEqual(admission.call_args.args[0][2],'--admit')
+        self.assertEqual(self.snapshot(),self.old);self.assertFalse(self.evidence.exists())
+
+    def test_low_space_blocks_resume_claim_and_each_product_child_without_writes(self):
+        claim=self.base/'never-consumed.json'
+        with patch.object(rebind.shutil,'disk_usage',return_value=type('Space',(),{'free':40*1024**3-1})()), \
+             patch.object(rebind.subprocess,'Popen') as child:
+            with self.assertRaisesRegex(ValueError,'40GiB'):
+                rebind.begin_resume(self.root,{'claim':claim},self.evidence)
+            with self.assertRaisesRegex(ValueError,'40GiB'):
+                rebind.normal_command(['/fixture/never-run'],self.evidence,0)
+            child.assert_not_called()
+        self.assertFalse(claim.exists());self.assertFalse(self.evidence.exists())
+        self.assertEqual(self.snapshot(),self.old)
 
     def test_loader_or_build_profile_override_is_rejected(self):
         for name in ['NODE_OPTIONS','NODE_PATH','PYTHONHOME','PYTHONPATH','DSH_CLIENT_TITLE','DSH_BUILD_CLIENT_PROFILE','HUIZUO_TEST_OVERRIDE']:

@@ -31,18 +31,36 @@ assert.equal(compositionCalls,1);assert.equal(result.source.frameSeconds,12);
 let post;try{validate(result.content,result.source,result.styles,targets)}catch(e){post=e.message;}
 assert.equal(post,undefined);
 // Execute the exact final-cover branch of the existing worker validation, not a renderer.
-const py=String.raw`import ast,json,sys,math
+const py=String.raw`import ast,json,sys,math,re
 from pathlib import Path
 request=json.loads(sys.argv[2]);snapshot=request['snapshot']
 tree=ast.parse(Path(sys.argv[1]).read_text())
 exec(compile(ast.Module(body=[next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='number')],type_ignores=[]),'<number>','exec'),globals())
 fn=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='validate_request')
-node=[n for n in fn.body if isinstance(n,ast.If) and isinstance(n.test,ast.Compare) and ast.unparse(n.test)=="request['mode'] == 'final'"][-1]
-try:exec(compile(ast.Module(body=[node],type_ignores=[]),sys.argv[1],'exec'),globals())
+nodes=[n for n in fn.body if isinstance(n,ast.If) and (ast.unparse(n.test)=="request['mode'] == 'final'" or ast.unparse(n.test).startswith("request['mode'] == 'final' and "))]
+assert len(nodes)==2
+try:exec(compile(ast.Module(body=nodes,type_ignores=[]),sys.argv[1],'exec'),globals())
 except ValueError as e:print(str(e))
 `;
-const worker=spawnSync('python3',['-B','-',root+'/app/input/packages/dsh-local-media-drawing/render_settings.py',JSON.stringify({mode:'final',source:result.source,content:result.content,snapshot:{targets,styles:{covers:{douyin:{vertical:{subtitle:{enabled:true}}}}}}})],{input:py,encoding:'utf8'});
-assert.equal(worker.status,0,worker.stderr);assert.equal(worker.stdout.trim(),'');
+const formalSnapshot={id:'unit-snapshot',ownerKey:'unit',sessionId:'unit',taskId:'unit',workId:'unit-work',operationId:'unit-operation',reservationId:'unit-reservation',version:1,sha256:'d'.repeat(64),defaultsRevision:'e'.repeat(64),targets,styles:{covers:{douyin:{vertical:{subtitle:{enabled:true}}}}}};
+const workerCheck=request=>{
+ const worker=spawnSync('python3',['-B','-',root+'/app/input/packages/dsh-local-media-drawing/render_settings.py',JSON.stringify(request)],{input:py,encoding:'utf8'});
+ assert.equal(worker.status,0,worker.stderr);return worker.stdout.trim();
+};
+const finalRequest={mode:'final',source:result.source,content:result.content,snapshot:formalSnapshot};
+assert.equal(workerCheck(finalRequest),'');
+for(const key of ['id','ownerKey','sessionId','taskId','workId','operationId','reservationId','version','sha256','defaultsRevision']){
+ const missing=structuredClone(finalRequest);delete missing.snapshot[key];
+ assert.equal(workerCheck(missing),'FORMAL_SNAPSHOT_REQUIRED: '+key);
+}
+for(const [key,value]of [['ownerKey',' '],['version',true],['sha256','bad'],['defaultsRevision','bad']]){
+ const invalid=structuredClone(finalRequest);invalid.snapshot[key]=value;
+ assert.equal(workerCheck(invalid),'FORMAL_SNAPSHOT_REQUIRED: '+key);
+}
+for(const [key,code]of [['title','COVER_TITLE_REQUIRED'],['subtitle','COVER_SUBTITLE_REQUIRED'],['frameSeconds','COVER_FRAME_REQUIRED']]){
+ const invalid=structuredClone(finalRequest);delete (key==='frameSeconds'?invalid.source:invalid.content)[key];
+ assert.equal(workerCheck(invalid),code);
+}
 console.log('actual composition → ingest → final worker cover contract PASS');
 
 // The migration restores original inputs and then enters the same composition/ingest block.
