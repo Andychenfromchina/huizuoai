@@ -65,7 +65,7 @@ function sameOrigin(req) {
   return typeof req.headers.host === "string" && req.headers.origin === `http://${req.headers.host}`;
 }
 
-function guardLocal(req, res, { write = false } = {}) {
+export function guardLocal(req, res, { write = false } = {}) {
   if (!loopbackHost(req) || !loopbackPeer(req)) {
     sendJson(res, 403, { ok: false, error: { code: "LOOPBACK_ONLY", message: "交付文件操作仅限本机" } });
     return false;
@@ -126,7 +126,7 @@ async function readJson(req) {
   return value;
 }
 
-function errorResponse(res, error, stage) {
+export function errorResponse(res, error, stage) {
   const known = error instanceof DeliveryResultError || error instanceof VideoWorksError;
   const detail=known&&error.code==='ACCESS_REVOKED'&&
     ['TOKEN_LOOKUP','AUTHORITY_BEFORE_HASH','AUTHORITY_AFTER_HASH','AUTHORITY_AFTER_NATIVE'].includes(stage)

@@ -19,7 +19,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validate } from './schema-check.mjs';
-import { OWNED_CODES, FAMILY_RULES, FAMILY_FALLBACK_MESSAGE, CONSENT_GATED, HOST_HINTS } from './error-catalog.mjs';
+import { OWNED_CODES, FAMILY_RULES, FAMILY_FALLBACK_MESSAGE, INTENT_TOOL_HINTS, HOST_HINTS } from './error-catalog.mjs';
 import { exampleFor } from './tool-examples.mjs';
 
 const CLOCK_FAILURE = 'EDIT_INGEST_CLOCK_INVALID';
@@ -235,7 +235,7 @@ export function normalizeToolResult({ tool, args, parameters, result }) {
     const err = toolError({ tool, family, code: returnedFailure ? (value.error.code ?? 'INVALID_REQUEST') : 'INVALID_REQUEST',
       message: `参数 ${field} 不符合要求（${v.rule === 'required' ? '缺少该字段' : v.rule === 'unknown-field' ? '不支持该字段' : '格式或取值不对'}）。`,
       field, expected: String(v.expected).slice(0, 400), received_type: v.received_type,
-      hint: (CONSENT_GATED[tool] ? CONSENT_GATED[tool] + ' ' : '') + (violations.length > 1 ? `先修正 ${field}；本次调用共有 ${violations.length} 处不符合：${violations.slice(0, 4).map(x => x.field).join('、')}。其他参数保持不变后重新调用。` : `修正 ${field} 后重新调用，其他参数保持不变。`),
+      hint: (INTENT_TOOL_HINTS[tool] ? INTENT_TOOL_HINTS[tool] + ' ' : '') + (violations.length > 1 ? `先修正 ${field}；本次调用共有 ${violations.length} 处不符合：${violations.slice(0, 4).map(x => x.field).join('、')}。其他参数保持不变后重新调用。` : `修正 ${field} 后重新调用，其他参数保持不变。`),
       retryable: true, example: exampleFor(tool, args) });
     const owner = returnedFailure ? value.error : result.error?.info;
     const context = errorContext(owner,owner?.diagnostics,ownCode);
@@ -253,8 +253,8 @@ export function normalizeToolResult({ tool, args, parameters, result }) {
 
   // 3) Thrown errors: recover the code dropped by "Error: <message>", keep the owner's text as detail.
   const code = parsed.code ?? null;
-  const gatedInput = CONSENT_GATED[tool] && validationLike && !HOST_HINTS[code];
-  const err = toolError({ tool, family, code, message: parsed.ownerMessage && parsed.ownerMessage !== code ? parsed.ownerMessage : undefined, ...(gatedInput ? { hint: CONSENT_GATED[tool] + ' 按 detail 修正输入后再调用。' } : {}) });
+  const gatedInput = INTENT_TOOL_HINTS[tool] && validationLike && !HOST_HINTS[code];
+  const err = toolError({ tool, family, code, message: parsed.ownerMessage && parsed.ownerMessage !== code ? parsed.ownerMessage : undefined, ...(gatedInput ? { hint: INTENT_TOOL_HINTS[tool] + ' 按 detail 修正输入后再调用。' } : {}) });
   const detail = parsed.detail && parsed.detail !== err.message ? parsed.detail.slice(0, 600) : undefined;
   return { ...result, isError: true, text: JSON.stringify({ ok: false, error: {...err,...errorContext(result.error?.info,result.error?.info?.diagnostics,code)}, ...(detail ? { detail } : {}) }) };
 }

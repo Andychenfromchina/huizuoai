@@ -26,12 +26,12 @@ function hooks(){
  useLayoutEffect(fn,deps){return React.useEffect(fn,deps);},useMemo(fn){cursor++;return fn();},useCallback(fn){cursor++;return fn;}};
  return {React,render(fn=renderFn){renderFn=fn;cursor=0;tree=fn();for(const f of effects.splice(0))f();return tree;},get tree(){return tree;},dispose(){for(const c of cells)c?.cleanup?.();}};
 }
-function client(React,fetch){
+function client(React,fetch,dependencies={}){
  let factory;const window={__ModuleLoader__:{load(entry){factory=entry.factory;}}};
  const source=readFileSync(clientPath,'utf8').replace('return module.exports;',
- 'Object.assign(module.exports,{DeliveryCard,LegacySessionCard,refreshFile,validRecord,WorkVideo,LegacyCardPanel,errorPresentation:VideoErrorPresentation,WorkTaskReport:typeof WorkTaskReport==="function"?WorkTaskReport:undefined,LegacyFilePreview:typeof LegacyFilePreview==="function"?LegacyFilePreview:undefined});return module.exports;');
+ 'Object.assign(module.exports,{RunReportCard,RunReportLive,DeliveryCard,LegacySessionCard,refreshFile,validRecord,WorkVideo,LegacyCardPanel,errorPresentation:VideoErrorPresentation,WorkTaskReport:typeof WorkTaskReport==="function"?WorkTaskReport:undefined,LegacyFilePreview:typeof LegacyFilePreview==="function"?LegacyFilePreview:undefined});return module.exports;');
  new Function('window','fetch',source)(window,fetch??(()=>{throw Error('Unexpected request');}));
- return factory(id=>id==='react'?React:id==='@deepseek-ai/dsh-client-store'?{defineStore:x=>x}:{});
+ return factory(id=>Object.hasOwn(dependencies,id)?dependencies[id]:id==='react'?React:id==='@deepseek-ai/dsh-client-store'?{defineStore:x=>x}:{});
 }
 function nodes(tree,predicate){const out=[];function visit(n){if(!n||typeof n!=='object')return;if(predicate(n))out.push(n);n.children?.forEach(visit);}visit(tree);return out;}
 const text=n=>typeof n==='string'?n:n?.children?.map(text).join('')??'';
@@ -452,13 +452,14 @@ test('R68 E card: completed pruned history retains saved attempts and never deri
  assert.ok(before.includes('记录耗时：'+report.run.time.elapsedMs+' 毫秒'));
  x.h.render();assert.equal(text(x.h.tree),before);x.h.dispose();
 });
-test('R68 E card: known empty fields and explicit zero cost differ from absent or unknown observations',t=>{
+test('R68 E card: known empty fields and a known cost differ from absent or unknown observations (R69 O12-A: no amount)',t=>{
  const f=savedRun(t);f.p.steps=[];const report=f.read();
  // Contract-level cost variants; the current Host producer itself still returns UNKNOWN.
  report.run.time.elapsedMs=null;report.run.cost={amountUnits:'0',currency:'CNY',amountScale:1000000,evidence:'PROVIDER'};
  const x=reportStopView({report});assert.match(text(x.h.tree),/尚无执行步骤记录/);
  assert.match(text(x.h.tree),/未记录失败原因/);assert.match(text(x.h.tree),/记录耗时：未记录/);
- assert.match(text(x.h.tree),/0 元（供应商费用记录）/);x.h.dispose();
+ // R69 owner O12-A (26 Oct): a known cost shows no amount, only where the bill is.
+ assert.match(text(x.h.tree),/费用以火山引擎账单为准/);assert.doesNotMatch(text(x.h.tree),/\d\s*元/);x.h.dispose();
  report.run.cost.evidence='UNKNOWN';const y=reportStopView({report});assert.doesNotMatch(text(y.h.tree),/0 元/);y.h.dispose();
 });
 test('R68 E card: stop receipt must preserve the same saved run and original sentence',async t=>{
@@ -1510,4 +1511,144 @@ test('Owner removal: mounted video page exposes styles and upload, no setup UI o
  const x=settingsTransport();
  for(const name of ['readTaskDefaults','saveTaskDefaults','revokeTaskDefaults','pickTaskDirectory','subscribeTaskSetupOptions'])assert.equal(x.main[name],undefined);
  assert.equal(x.rpc.length,0);assert.equal(typeof x.main.upload,'function');assert.equal(typeof x.main.saveDefault,'function');x.dispose();
+});
+
+
+const dReport = (revision=1,id='a'.repeat(64)) => ({
+ schema_version:'huizuo-run-report.v1',runId:id,parentRunId:null,revision,state:'DONE',
+ startedAt:'2026-10-29T00:00:00.000Z',updatedAt:'2026-10-29T00:01:00.000Z',finishedAt:'2026-10-29T00:01:00.000Z',
+ request:{sentence:'保存原作品',plan:[{stepId:'s1',kind:'edit',title:'保存'}]},
+ steps:[{stepId:'s1',kind:'edit',title:'保存',state:'DONE',startedAt:'2026-10-29T00:00:00.000Z',
+ finishedAt:'2026-10-29T00:01:00.000Z',autoRetries:0,paidJobIds:[],results:[],reason:null}],
+ cost:{jobs:[],total:{jobs:0,openJobs:0}},filled:{defaults:[],adaptations:[]},
+ actions:{stop:{available:false},account:{available:false}}
+});
+test('D live report subscribes before read and accepts committed terminal revisions without polling',async()=>{
+ const x=hooks(),c=client(x.React),calls=[],first=deferred(),second=deferred();let update,off=0;
+ const api={subscribe(fn){calls.push('subscribe');update=fn;return()=>off++;},
+ read(_request,signal){calls.push({signal});return calls.filter(v=>typeof v==='object').length===1?first.promise:second.promise;}};
+ x.render(()=>c.RunReportLive({runId:'a'.repeat(64),runReports:api}));
+ assert.equal(calls[0],'subscribe');
+ update({runId:'a'.repeat(64),revision:2});update({runId:'a'.repeat(64),revision:3});
+ assert.equal(calls.filter(v=>typeof v==='object').length,1,'at most one pending read');
+ first.resolve(dReport(1));await tick();x.render();assert.equal(x.tree.props.report.revision,1);
+ assert.equal(calls.filter(v=>typeof v==='object').length,2,'coalesce pending revisions');
+ second.resolve(dReport(3));await tick();x.render();assert.equal(x.tree.props.report.revision,3);
+ update({runId:'a'.repeat(64),revision:2});await tick();assert.equal(calls.filter(v=>typeof v==='object').length,2);
+ x.dispose();assert.equal(off,1);assert.ok(calls.filter(v=>typeof v==='object').every(v=>v.signal.aborted));
+});
+test('D live report clears old scope immediately and ignores late reads after disposal',async()=>{
+ const x=hooks(),c=client(x.React),late=deferred();let aSignal,bSignal;
+ const a={subscribe:()=>()=>{},read:async(_r,signal)=>{aSignal=signal;return dReport();}};
+ const b={subscribe:()=>()=>{},read:(_r,signal)=>{bSignal=signal;return late.promise;}};
+ x.render(()=>c.RunReportLive({runId:'a'.repeat(64),runReports:a}));await tick();x.render();assert.ok(x.tree.props.report);
+ x.render(()=>c.RunReportLive({runId:'a'.repeat(64),runReports:b}));assert.equal(x.tree.props.report,null);
+ assert.equal(aSignal.aborted,true);x.dispose();assert.equal(bSignal.aborted,true);
+ late.resolve(dReport(99));await tick();assert.equal(x.tree.props.report,null);
+});
+test('D native report references accept one JSON block among images and reject error or ambiguous payloads',()=>{
+ const c=client(hooks().React),read=c.runReportUi.runReportRefFromEvent;
+ const content=[{type:'image',data:'fixture'},{type:'text',text:JSON.stringify({runReport:{runId:'a'.repeat(64)}})}];
+ const event={type:'tool/result',seq:4,data:{turn:1,message:{role:'tool',source:{kind:'tool',callId:'call'},toolCallId:'call',content}}};
+ assert.equal(read(event)?.runId,'a'.repeat(64));
+ assert.equal(read({...event,data:{...event.data,message:{...event.data.message,isError:true}}}),null);
+ assert.equal(read({...event,data:{...event.data,message:{...event.data.message,content:[...content,content[1]]}}}),null);
+});
+test('D native live node exists before tool completion and hands its exact turn to the settled tail',()=>{
+ const d=client(hooks().React).runReportUi.runReportDefinition;
+ const start={type:'turn/start',seq:10,data:{turn:3}};
+ let state=d.start({}, {event:start});const context=()=>({state,key:'report:3',id:'3',start:{location:{kind:'turn',turn:3}}});
+ assert.equal(typeof d.buildViewNode,'function');
+ assert.equal(d.buildViewNode(context()).data.turn,3);
+ const end={type:'turn/end',seq:20,data:{turn:3}};
+ assert.equal(d.match(end)?.role,'end');state=d.update(context(),{event:end});
+ assert.equal(d.buildViewNode(context()),null);
+ assert.deepEqual(d.buildLocationData(context(),'turn').value,{turn:3,runs:[]});
+});
+
+test('D registered chat slot uses the native injected member hook and clears access on logout',()=>{
+ const x=hooks(),c=client(x.React),api={scopeKey:'scope'},calls=[];
+ let allowed=true;
+ const props={sessionId:'session',node:{data:{turn:2}},useMemberAccess:select=>select({allowed,ownerKey:'owner',generation:1}),
+ getRunReports:(...args)=>{calls.push(args);return api;},subscribeRunReportScope:()=>()=>{},openList(){}};
+ x.render(()=>c.runReportUi.RunReportSlot(props));
+ assert.equal(x.tree?.props?.turn,2);assert.equal(x.tree?.props?.runReports,api);assert.equal(calls[0][0],'session');
+ allowed=false;x.render();assert.equal(x.tree,null);x.dispose();
+});
+test('D report timeout aborts the original read and a manual reload remains explicit',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const x=hooks(),c=client(x.React),reads=[],pending=deferred();
+ const api={subscribe:()=>()=>{},read:(_request,signal)=>{reads.push(signal);return pending.promise;}};
+ x.render(()=>c.RunReportLive({runId:'a'.repeat(64),runReports:api}));
+ t.mock.timers.tick(5000);x.render();assert.equal(x.tree.props.failed,true);assert.equal(reads[0].aborted,true);
+ t.mock.timers.tick(10000);assert.equal(reads.length,1,'no polling or automatic retry');
+ x.tree.props.actions.reload();x.render();assert.equal(reads.length,2);x.dispose();
+ pending.resolve(dReport());await tick();assert.equal(reads[1].aborted,true);
+});
+test('D normal client registration routes only bound reports and rejects stale owner or service replies',async()=>{
+ const x=hooks(),slots=[],definitions=[],listeners=new Map(),cleanups=[];
+ const on=(name,fn)=>{const rows=listeners.get(name)??new Set();rows.add(fn);listeners.set(name,rows);return()=>rows.delete(fn);};
+ const emit=(name,event)=>{for(const fn of listeners.get(name)??[])fn(event);};
+ const store={defineStore(spec){return{create(){const state=spec.init();return{getSnapshot:()=>state,actions:Object.fromEntries(Object.entries(spec.actions).map(([k,fn])=>[k,(...args)=>fn(state,...args)]))};}};}};
+ const c=client(x.React,undefined,{'@deepseek-ai/dsh-client-store':store});
+ let access={allowed:true,ownerKey:'member',generation:1},mode='valid';
+ const calls=[],row=()=>({sessionId:'session',ownerKey:'owner',ownerEpoch:'epoch',origin:{turn:2,turnStartSeq:1,humanMessageId:'human',callId:'call'},report:dReport()});
+ const ctx={uiConversation:{events:{register:d=>definitions.push(d)}},
+ effect(fn,name){if(['video cards lifetime','video cards member selection'].includes(name))cleanups.push(fn());},
+ on,locale:{bind:()=>key=>key},uiWorkspace:{directoryAccess:{getSnapshot:()=>access,subscribe:fn=>on('member',fn)}},
+ sidebarRight:{closePanel(){}},slots:{inject(_n,fn){fn();},register(spec,Component){slots.push({spec,Component});}},
+ remote:{$on:on,videoSettings:{call:async()=>({ok:true,value:{ok:true,action:'readIdentity',ownerKey:'owner',ownerEpoch:'epoch'}}),
+ readRunReport:async(request)=>{calls.push(request);const value=row();
+ if(mode==='foreign')value.origin.turn=9;
+ if(mode==='epoch')value.ownerEpoch='foreign';
+ if(mode==='replace')ctx.remote.videoSettings={...ctx.remote.videoSettings};
+ return {ok:true,value:[value]};}}}};
+ c.apply(ctx);
+ assert.equal(definitions.filter(d=>d===c.runReportUi.runReportDefinition).length,1);
+ const live=slots.find(x=>x.spec.key==='run-report-live'),tail=slots.find(x=>x.spec.id?.endsWith('/run-report'));
+ assert.ok(live);assert.equal(live.Component,tail.Component);
+ const injected=live.spec.inject(),api=injected.getRunReports('session',access),signal=new AbortController().signal;
+ assert.deepEqual(await api.read({turn:2},signal),[dReport()]);
+ assert.deepEqual(calls,[{turn:2,sessionId:'session',ownerEpoch:'epoch'}]);
+ for(mode of ['foreign','epoch','replace'])await assert.rejects(api.read({turn:2},signal));
+ emit('connection/reset');mode='valid';const current=injected.getRunReports('session',access);
+ assert.notEqual(current,api);
+ const id=current.requestId('run:stop');assert.equal(id,current.requestId('run:stop'));
+ access={...access,generation:2};emit('member');await assert.rejects(current.read({turn:2},signal));
+ for(const cleanup of cleanups)cleanup?.();x.dispose();
+});
+
+test('D action UI rejects unbound receipts and keeps the UUID across uncertain replies',async()=>{
+ const x=hooks(),c=client(x.React),report=dReport(),ids=[],event={nativeEvent:{isTrusted:true}};let valid=false;
+ report.steps[0]={...report.steps[0],kind:'generate',results:[{kind:'work_version',workId:'work',displayId:'VC1',version:1,title:'original',regenerable:true}]};
+ const actions={regenerate:async req=>{ids.push(req.requestId);return valid?{runId:report.runId,requestId:req.requestId,newRunId:'b'.repeat(64),state:'ACCEPTED'}:{newRunId:'b'.repeat(64)};}};
+ const draw=()=>x.render(()=>c.RunReportCard({report,actions}));
+ draw();nodes(x.tree,n=>n.type==='button'&&text(n)==='重新生成')[0].props.onClick(event);await tick();draw();
+ assert.doesNotMatch(text(x.tree),/已开始重新生成/);assert.match(text(x.tree),/结果暂时无法确认/);
+ valid=true;nodes(x.tree,n=>n.type==='button'&&text(n)==='重新生成')[0].props.onClick(event);await tick();draw();
+ assert.equal(ids[0],ids[1]);assert.match(text(x.tree),/已开始重新生成/);
+ assert.equal(nodes(x.tree,n=>n.type==='button'&&text(n)==='重新生成')[0].props.disabled,true);x.dispose();
+});
+test('D stop UI requires exact run/request/revision and parent navigation uses the bound report parent',async()=>{
+ const x=hooks(),c=client(x.React),report={...dReport(),state:'RUNNING',finishedAt:null,parentRunId:'c'.repeat(64)},calls=[],opened=[];
+ report.actions.stop.available=true;
+ const actions={stop:async req=>{calls.push(req);return {runId:'wrong',requestId:req.requestId,state:'STOPPING',revision:2};},openRun:target=>opened.push(target)};
+ const draw=()=>x.render(()=>c.RunReportCard({report,actions}));draw();
+ nodes(x.tree,n=>n.type==='button'&&text(n)==='停止')[0].props.onClick({nativeEvent:{isTrusted:true}});await tick();draw();
+ assert.match(text(x.tree),/结果暂时无法确认/);assert.doesNotMatch(text(x.tree),/正在停止…/);
+ const parent=nodes(x.tree,n=>n.type==='button'&&text(n)==='查看原运行')[0];assert.ok(parent);
+ parent.props.onClick({nativeEvent:{isTrusted:false}});assert.equal(opened.length,0);
+ parent.props.onClick({nativeEvent:{isTrusted:true}});assert.deepEqual(opened,[{runId:report.parentRunId}]);x.dispose();
+});
+
+test('D known failed regenerate receipt keeps its child link and never offers a second worker',async()=>{
+ const x=hooks(),c=client(x.React),report=dReport(),opened=[],event={nativeEvent:{isTrusted:true}};let calls=0;
+ report.steps[0]={...report.steps[0],kind:'generate',results:[{kind:'work_version',workId:'work',displayId:'VC1',version:1,title:'original',regenerable:true}]};
+ const actions={openRun:target=>opened.push(target),regenerate:async req=>{calls++;return {runId:report.runId,requestId:req.requestId,newRunId:'b'.repeat(64),state:'FAILED'};}};
+ const draw=()=>x.render(()=>c.RunReportCard({report,actions}));draw();
+ nodes(x.tree,n=>n.type==='button'&&text(n)==='重新生成')[0].props.onClick(event);await tick();draw();
+ assert.doesNotMatch(text(x.tree),/已开始重新生成/);assert.match(text(x.tree),/未能启动/);
+ const button=nodes(x.tree,n=>n.type==='button'&&text(n)==='重新生成')[0];assert.equal(button.props.disabled,true);button.props.onClick(event);await tick();assert.equal(calls,1);
+ nodes(x.tree,n=>n.type==='button'&&text(n)==='查看新的运行')[0].props.onClick(event);
+ assert.deepEqual(opened,[{runId:'b'.repeat(64)}]);x.dispose();
 });

@@ -8,10 +8,8 @@
   "prompt_path": "voiceover-prompt.txt",
   "reference_audio": [
     {
-      "path": "authorized-reference.wav",
-      "sha256": "<64 lowercase hex>",
-      "rights_confirmed": true,
-      "consent_reference": "current-task-approval-id"
+      "path": "reference.wav",
+      "sha256": "<64 lowercase hex>"
     }
   ],
   "settings": {
@@ -27,14 +25,11 @@
     "timestamps": "output/voiceover-timestamps.json",
     "request_summary": "output/voiceover-request.json",
     "result_report": "output/voiceover-result.json"
-  },
-  "cost": {
-    "currency": "CNY",
-    "max_amount": 10,
-    "approval_required": true
   }
 }
 ```
+
+R69 (UR-12, UR-16): the job carries no consent record, budget or approval flag; an older job that still has `rights_confirmed`, `consent_reference` or `cost` is read and those fields are ignored.
 
 Paths are relative to the job file and every output must live under the explicit trusted root. Existing outputs are blocked. Prompt text and serialized job data are scanned for credential-like strings. The preset never reads RTF/key files; the external executor may only receive a credential through its process environment.
 

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "baseline": "b84",
   "digestAlgorithm": "gate-harness treeSha256: sorted relative path + NUL + file SHA256 or link:target + LF; modes excluded",
-  "status": "EIGHT_PRIVATE_ARTIFACTS_VERIFIED_LOCAL_ASSEMBLY_PASS",
+  "status": "EIGHT_ORIGINAL_ARCHIVES_WITH_SIGNED_REBUILD_INPUTS_PREPARED_ASSEMBLY_NOT_RUN",
   "artifacts": [
     {
       "id": "node-runtime",
@@ -55,9 +55,9 @@
         "files": [
           {
             "name": "ffmpeg",
-            "cacheFile": "ffmpeg-99758c68e4631f60aaf8feb8ae5d753e070b4934a445023440dc9dc9f1970334",
-            "bytes": 9457200,
-            "sha256": "99758c68e4631f60aaf8feb8ae5d753e070b4934a445023440dc9dc9f1970334",
+            "cacheFile": "ffmpeg-00a5a0329d4e014b403fcaaa7404e48af0bd436e966ba3041a1359a2c21bde04",
+            "bytes": 11727536,
+            "sha256": "00a5a0329d4e014b403fcaaa7404e48af0bd436e966ba3041a1359a2c21bde04",
             "mode": "0755",
             "previous": {
               "bytes": 9494136,
@@ -67,9 +67,9 @@
           },
           {
             "name": "ffprobe",
-            "cacheFile": "ffprobe-d0090b80109e12b429e68394bfa48e7dc627d65e8479e1e82887a32f3ec428b3",
-            "bytes": 9249040,
-            "sha256": "d0090b80109e12b429e68394bfa48e7dc627d65e8479e1e82887a32f3ec428b3",
+            "cacheFile": "ffprobe-61c38f568b7b9a57cda2d0b0d2313ede60bab858d6cdc83c813e6dba2bcc8cc8",
+            "bytes": 11519328,
+            "sha256": "61c38f568b7b9a57cda2d0b0d2313ede60bab858d6cdc83c813e6dba2bcc8cc8",
             "mode": "0755",
             "previous": {
               "bytes": 9284760,
@@ -78,13 +78,13 @@
             "sourcePath": "build-inputs/signed-media/ffprobe"
           }
         ],
-        "treeSha256": "cc31a0cbdd508d8db370189fb63c75df040a68f94204b35cd7abde376ac18237",
+        "treeSha256": "2322b3243ff31b62662610d73d42d4441629e0b77b79b02be4673251d406b43f",
         "entries": 3,
-        "bytes": 18758560,
+        "bytes": 23299184,
         "sourceProvenance": {
           "path": "provenance/signed-media-inputs.json",
-          "bytes": 9548,
-          "sha256": "f916c0e8003bfac177bf5c5cf2d1c1b1e7dc0cbd25f82cbfa2f702472a1706fd"
+          "bytes": 31350,
+          "sha256": "04718ceb6d0650ae8cd93370871e5e52720c7033c0075ce03721baab59588759"
         }
       }
     },
@@ -135,6 +135,144 @@
       "url": "https://github.com/Andychenfromchina/huizuo/releases/download/runtime-b84-20261019/b84-cover-fonts.tar.gz",
       "publicationStatus": "PUBLISHED_PRIVATE_VERIFIED",
       "assetId": 661112964
+    },
+    {
+      "id": "auto-editor",
+      "resourcePath": "baishang-entry/app/input/packages/dsh-auto-editor-runtime-darwin-arm64",
+      "archiveRoot": "dsh-auto-editor-runtime-darwin-arm64",
+      "treeSha256": "bb8d0b11deb9485b8c745a709c8605860465913a87814e4ed2ec04bc6100a8f9",
+      "entries": 66,
+      "bytes": 27669745,
+      "archiveSha256": "bbd862136df160fecde19df3e72003eb08ec493bc2125f8cff723564ffe42499",
+      "archiveBytes": 11422214,
+      "cacheFile": "dsh-auto-editor-runtime-darwin-arm64-0.1.0-auto-editor31.7.2.word-safe.3+k3.21f3d9369e80c211.tar.gz",
+      "localSource": "build-inputs/three-tools/dsh-auto-editor-runtime-darwin-arm64-0.1.0-auto-editor31.7.2.word-safe.3+k3.21f3d9369e80c211.tar.gz",
+      "publicationStatus": "PRIVATE_CHECKOUT_INPUT_PENDING_COMMIT_AND_CI",
+      "inputStage": "SIGNED_NATIVE_INPUTS_REBOUND_NOT_RELEASE",
+      "previousSourceInput": {
+        "id": "auto-editor",
+        "resourcePath": "baishang-entry/app/input/packages/dsh-auto-editor-runtime-darwin-arm64",
+        "archiveRoot": "dsh-auto-editor-runtime-darwin-arm64",
+        "treeSha256": "1a6ed4658770260389730cd56d7adb58d3a597559b89ee78a606bf46bd9cc857",
+        "entries": 65,
+        "bytes": 27792049,
+        "archiveSha256": "e4b6779203ad1c91239b66bbd13517d88ee8a9db77dc8212a08552e93bb8ef27",
+        "archiveBytes": 11566699,
+        "cacheFile": "dsh-auto-editor-runtime-darwin-arm64-0.1.0-auto-editor31.7.2.word-safe.3.tar.gz",
+        "localSource": "build-inputs/three-tools/dsh-auto-editor-runtime-darwin-arm64-0.1.0-auto-editor31.7.2.word-safe.3.tar.gz",
+        "publicationStatus": "PRIVATE_CHECKOUT_INPUT_PENDING_COMMIT_AND_CI",
+        "inputStage": "PRE_SIGN_INPUT_NOT_FINAL",
+        "previousSourceInput": {
+          "id": "auto-editor",
+          "resourcePath": "baishang-entry/app/input/packages/dsh-auto-editor-runtime-darwin-arm64",
+          "archiveRoot": "dsh-auto-editor-runtime-darwin-arm64",
+          "treeSha256": "f90e9c56de35d09afe04111ec2cd048d00689ba7be7ba8da1de56c81cf0705df",
+          "entries": 61,
+          "bytes": 27773061,
+          "archiveSha256": "99552b8d200e684f06728c85577f88c220e5dae7804316ec24f437b694a87e13",
+          "archiveBytes": 11559553,
+          "cacheFile": "dsh-auto-editor-runtime-darwin-arm64-0.1.0-auto-editor31.7.2.word-safe.2.tar.gz",
+          "localSource": "build-inputs/three-tools/dsh-auto-editor-runtime-darwin-arm64-0.1.0-auto-editor31.7.2.word-safe.2.tar.gz",
+          "publicationStatus": "PRIVATE_CHECKOUT_INPUT_PENDING_COMMIT_AND_CI",
+          "inputStage": "PRE_SIGN_INPUT_NOT_FINAL",
+          "previousSourceInput": {
+            "id": "auto-editor",
+            "resourcePath": "baishang-entry/app/input/packages/dsh-auto-editor-runtime-darwin-arm64",
+            "archiveRoot": "dsh-auto-editor-runtime-darwin-arm64",
+            "treeSha256": "f30ef5427844f0bf33a236dd14f32db37914a71f681d3196821ece76ae39795b",
+            "entries": 56,
+            "bytes": 27771977,
+            "archiveSha256": "e4f0f7f8184eb512ff8fe5170b7ccaaf301afc3d18dbd9953041bee2baa3d8dd",
+            "archiveBytes": 11466571,
+            "cacheFile": "dsh-auto-editor-runtime-darwin-arm64-0.1.0-auto-editor31.7.2.word-safe.1.tar.gz",
+            "localSource": "build-inputs/three-tools/dsh-auto-editor-runtime-darwin-arm64-0.1.0-auto-editor31.7.2.word-safe.1.tar.gz",
+            "publicationStatus": "LOCAL_PINNED_BUILD_INPUT"
+          },
+          "correspondingSource": {
+            "bytes": 72689642,
+            "sha256": "fc30f795657eb3b0a2b984bcc0be9d1fb98f69d020155c4e2ea24e4a3cdc3307",
+            "filename": "auto-editor-31.7.2-corresponding-source-input-r1.tar.gz"
+          }
+        },
+        "correspondingSource": {
+          "bytes": 72695950,
+          "sha256": "01905a7a6d65e8820248c33035ef151e0f85e9a90e5a2cbd2c180bbc6267f3da",
+          "filename": "auto-editor-31.7.2-corresponding-source-input-r2-macos13.tar.gz"
+        },
+        "minimumMacOS": "13.0"
+      },
+      "correspondingSource": {
+        "bytes": 72695950,
+        "sha256": "01905a7a6d65e8820248c33035ef151e0f85e9a90e5a2cbd2c180bbc6267f3da",
+        "filename": "auto-editor-31.7.2-corresponding-source-input-r2-macos13.tar.gz"
+      },
+      "minimumMacOS": "13.0",
+      "previousPackageVersion": "0.1.0-auto-editor31.7.2.word-safe.3",
+      "signedInputReceipt": {
+        "bytes": 3805,
+        "sha256": "b5af239b4fb64e15011cd2703c44be98c0e639186722b91e34ddb07ca8b259a1"
+      }
+    },
+    {
+      "id": "imagemagick",
+      "resourcePath": "baishang-entry/app/input/packages/dsh-imagemagick-runtime-darwin-arm64",
+      "archiveRoot": "dsh-imagemagick-runtime-darwin-arm64",
+      "treeSha256": "1c05109c3ac3c6537db76ed91fcdfc22f6d05e43ad27598fe04bcc97f1d209b4",
+      "entries": 17,
+      "bytes": 5938932,
+      "archiveSha256": "352a7bfd6e592c06aca5f1ad0cefd34b6978b33e918c6e0783c39682d33a1412",
+      "archiveBytes": 2450852,
+      "cacheFile": "dsh-imagemagick-runtime-darwin-arm64-0.1.0-imagemagick7.1.2-34.macos13.1+k3.95eeb56074ef7ecc.tar.gz",
+      "localSource": "build-inputs/three-tools/dsh-imagemagick-runtime-darwin-arm64-0.1.0-imagemagick7.1.2-34.macos13.1+k3.95eeb56074ef7ecc.tar.gz",
+      "publicationStatus": "PRIVATE_CHECKOUT_INPUT_PENDING_COMMIT_AND_CI",
+      "previousSourceInput": {
+        "id": "imagemagick",
+        "resourcePath": "baishang-entry/app/input/packages/dsh-imagemagick-runtime-darwin-arm64",
+        "archiveRoot": "dsh-imagemagick-runtime-darwin-arm64",
+        "treeSha256": "573a545f9e5598c6f2c588c6e18ee331fe9fdea269a1146390a76b02b1f5a7ff",
+        "entries": 16,
+        "bytes": 5950985,
+        "archiveSha256": "11b68f43005bacb2453027936400164f6c20ecff125cb26ad664b5910e7d4a4f",
+        "archiveBytes": 2469947,
+        "cacheFile": "dsh-imagemagick-runtime-darwin-arm64-0.1.0-imagemagick7.1.2-34.macos13.1.tar.gz",
+        "localSource": "build-inputs/three-tools/dsh-imagemagick-runtime-darwin-arm64-0.1.0-imagemagick7.1.2-34.macos13.1.tar.gz",
+        "publicationStatus": "PRIVATE_CHECKOUT_INPUT_PENDING_COMMIT_AND_CI",
+        "previousSourceInput": {
+          "id": "imagemagick",
+          "resourcePath": "baishang-entry/app/input/packages/dsh-imagemagick-runtime-darwin-arm64",
+          "archiveRoot": "dsh-imagemagick-runtime-darwin-arm64",
+          "treeSha256": "d35e77fd9b7b2ee6a47fb71e2fff4b600db765e788fbb8e148a57e9fc1aa92e9",
+          "entries": 16,
+          "bytes": 5982959,
+          "archiveSha256": "584769db9c6130589a777447c28d7d220d8bbc6bc054fb17473ef2c141edef4f",
+          "archiveBytes": 2467964,
+          "cacheFile": "dsh-imagemagick-runtime-darwin-arm64-0.1.0-imagemagick7.1.2-34.1.tar.gz",
+          "localSource": "build-inputs/three-tools/dsh-imagemagick-runtime-darwin-arm64-0.1.0-imagemagick7.1.2-34.1.tar.gz",
+          "publicationStatus": "PRIVATE_CHECKOUT_INPUT_PENDING_COMMIT_AND_CI"
+        },
+        "inputStage": "PRE_SIGN_INPUT_NOT_FINAL",
+        "minimumMacOS": "13.0"
+      },
+      "inputStage": "SIGNED_NATIVE_INPUTS_REBOUND_NOT_RELEASE",
+      "minimumMacOS": "13.0",
+      "previousPackageVersion": "0.1.0-imagemagick7.1.2-34.macos13.1",
+      "signedInputReceipt": {
+        "bytes": 3805,
+        "sha256": "b5af239b4fb64e15011cd2703c44be98c0e639186722b91e34ddb07ca8b259a1"
+      }
+    },
+    {
+      "id": "minipaint",
+      "resourcePath": "baishang-entry/app/input/packages/dsh-delivery-results/editor",
+      "archiveRoot": "minipaint",
+      "treeSha256": "54d0bbff88b93937c12babb9eb35a187bfd94b72630535bbb76b1ed0d6ad19a9",
+      "entries": 53,
+      "bytes": 39321505,
+      "archiveSha256": "1cc501627a8f05675a5a81f0552bbc8e7501aefc9be9a9d62dcaf36e04cbb3a6",
+      "archiveBytes": 32100367,
+      "cacheFile": "minipaint-4.14.3-huizuo-local-bridge.1.tar.gz",
+      "localSource": "build-inputs/three-tools/minipaint-4.14.3-huizuo-local-bridge.1.tar.gz",
+      "publicationStatus": "PRIVATE_CHECKOUT_INPUT_PENDING_COMMIT_AND_CI"
     }
   ],
   "unresolved": [],
@@ -182,5 +320,11 @@
       }
     }
   ],
-  "localAssemblyVerification": "provenance/source-build-verification.json"
+  "localAssemblyVerification": "provenance/source-build-verification.json",
+  "signedNativeInputs": {
+    "path": "provenance/signed-native-inputs.json",
+    "bytes": 1945,
+    "sha256": "83fc6e35dfc43b1db527009af702ee9d7e2d9162d6e8a1e613b1c5314e7bee4a",
+    "mode": "0644"
+  }
 }

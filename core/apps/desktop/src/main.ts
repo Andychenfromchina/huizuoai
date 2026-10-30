@@ -425,7 +425,7 @@ async function main(): Promise<void> {
     const host = new DesktopHostProcess(resources.node, resources.dsh, activeProject,
       hostInspectPort, { ...(strictLocalAcceptance ? {} : process.env), DSH_HOME: resources.dshHome }, onFailure,
       undefined,
-      resources, undefined, resources, strictLocalAcceptance, () => mainWindow)
+      resources, undefined, resources, strictLocalAcceptance)
     return {
       rootProcess: host,
       start: async () => {

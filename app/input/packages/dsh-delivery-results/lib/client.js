@@ -2856,7 +2856,119 @@ function createOriginalRecoveryPanel({ React, readError }) {
     Object.assign(zh, { subtitleInputInvalid: '每处字幕须为 1–120 个字符，不能包含控制字符；一次最多修改 500 处。' });
     Object.assign(en, { subtitleInputInvalid: 'Each change must contain 1–120 characters with no control characters; at most 500 changes per request.' });
 
-    function WorkMusic({ t, work, ownerEpoch, prepareWorkMusic, disabled, operation, leaveMusic, subtitleDirty, subtitleUncertain, renderUncertain, onBusy, onPending, onChanged, children }) {
+    async function openWorkCoverEditor(ctx,readWorks,selection,target,signal) {
+      const access=ctx.uiWorkspace.directoryAccess.getSnapshot();
+      const current=()=>{signal.throwIfAborted();const next=ctx.uiWorkspace.directoryAccess.getSnapshot();
+        if(!access.allowed||!next.allowed||next.generation!==access.generation||next.ownerKey!==access.ownerKey)throw Error('MEMBER_CHANGED');};
+      const selected=JSON.parse(JSON.stringify(selection));current();
+      const detail=await readWorks({action:'detail',projection:'basic',workId:selected.workId,version:selected.version},signal,selected.ownerEpoch);current();
+      const work=detail.work,task=work?.snapshot?.task;
+      if(work?.workId!==selected.workId||work.selectedVersion!==selected.version||work.sourceSessionId!==selected.sourceSessionId
+        ||(detail.localMediaOwnerEpoch??detail.ownerEpoch)!==selected.ownerEpoch||!work.sourceSessionAvailable
+        ||task?.sessionId!==selected.sourceSessionId||!productionText(task?.taskId)
+        ||!work.progress.actions.some(a=>a.action==='repair'&&a.enabled))throw Error('COVER_BASELINE_REQUIRED');
+      const candidates=(work.coverEditorSources??[]).filter(item=>canonical(item.target)===canonical(target));
+      if(candidates.length!==1)throw Error('COVER_BASELINE_REQUIRED');
+      const source=candidates[0],files=await verifyWorkFiles(readWorks,selected.workId,selected.version,signal,{ownerEpoch:selected.ownerEpoch});current();
+      const digest=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+      const read=async(sha,limit)=>{
+        const matches=files.files.filter(file=>file.sha256===sha);
+        if(matches.length!==1||matches[0].size>limit)throw Error('COVER_FILE_UNAVAILABLE');
+        const response=await fetch(matches[0].downloadUrl,{credentials:'same-origin',signal});current();
+        if(!response.ok)throw Error('COVER_FILE_UNAVAILABLE');
+        const bytes=await response.arrayBuffer();current();
+        if(bytes.byteLength>limit||await digest(bytes)!==sha)throw Error('COVER_FILE_CHANGED');current();return bytes;
+      };
+      const bytes=await read(source.sha256,8*1024*1024);
+      let project;
+      if(source.projectSha256){
+        const document=JSON.parse(new TextDecoder().decode(await read(source.projectSha256,16*1024*1024)));
+        if(document.schemaVersion!==1||document.imageSha256!==source.sha256)throw Error('COVER_PROJECT_BINDING_INVALID');
+        project=document.project;
+      }
+      const call=async payload=>{current();const response=await ctx.remote.videoSettings.call({...payload,ownerEpoch:selected.ownerEpoch},signal);current();
+        if(!response.ok||!response.value?.ok||response.value.ownerEpoch!==selected.ownerEpoch||response.value.ownerKey!==detail.ownerKey)
+          throw Error(response.value?.error?.code??response.error?.code??'COVER_DRAFT_UNAVAILABLE');
+        if(response.value.action!==payload.action)throw Error('ACTION_RESPONSE_MISMATCH');return response.value;};
+      const coverTarget={kind:'cover',...target};
+      let {draft}=await call({action:'openDraft',scope:'task',task,contextSessionId:task.sessionId,target:coverTarget});
+      const valid=d=>d?.scope==='task'&&canonical(d.task)===canonical(task)&&canonical(d.target)===canonical(coverTarget)
+        &&productionText(d.draftId)&&Number.isSafeInteger(d.version)&&d.version>0;
+      if(!valid(draft))throw Error('COVER_DRAFT_UNAVAILABLE');
+      if(canonical(draft.style.canvas)!==canonical(source.canvas)){
+        const previous=draft;
+        ({draft}=await call({action:'patchDraft',ref:{draftId:previous.draftId,version:previous.version},patch:{...previous.style,canvas:source.canvas}}));
+        if(!valid(draft)||draft.draftId!==previous.draftId||draft.version!==previous.version+1)throw Error('COVER_DRAFT_UNAVAILABLE');
+      }
+      const binding={ownerEpoch:selected.ownerEpoch,sessionId:task.sessionId,taskId:task.taskId,workId:selected.workId,workVersion:selected.version,
+        draftId:draft.draftId,draftVersion:draft.version,sourceSha256:source.sha256,target:{...target},canvas:{...source.canvas}};
+      const image=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(Error('COVER_FILE_UNAVAILABLE'));
+        reader.onload=()=>resolve(reader.result);reader.readAsDataURL(new Blob([bytes],{type:'image/png'}));});current();
+      let prepared;
+      return {binding,image,project,current,async prepare(exported){
+        current();if(prepared)return prepared;
+        if(canonical(exported.binding)!==canonical(binding)||exported.image?.type!=='image/png'
+          ||exported.image.size<1||exported.image.size>8*1024*1024||exported.project.size>16*1024*1024)throw Error('COVER_BINDING_INVALID');
+        const imageBytes=await exported.image.arrayBuffer();current();const imageSha256=await digest(imageBytes);
+        const envelope={schemaVersion:1,binding,imageSha256,project:JSON.parse(await exported.project.text())};
+        const imageFile=new File([imageBytes],'cover.png',{type:'image/png'});
+        const projectFile=new File([JSON.stringify(envelope)],'cover.huizuo-cover.json',{type:'application/json'});
+        if(projectFile.size>16*1024*1024||typeof ctx.fileUpload?.upload!=='function')throw Error('COVER_UPLOAD_UNAVAILABLE');
+        const upload=async file=>{current();const result=await ctx.fileUpload.upload(task.sessionId,file,file.name,signal);current();
+          if(!result?.ok||!productionText(result.value?.receiptId))throw Error(result?.error?.code??'COVER_UPLOAD_FAILED');return result.value.receiptId;};
+        const imageReceiptId=await upload(imageFile),projectReceiptId=await upload(projectFile);
+        const request={action:'repair',workId:selected.workId,version:selected.version,draftRefs:[{draftId:binding.draftId,version:binding.draftVersion}],
+          targets:[coverTarget],coverRevision:{editedCover:{imageReceiptId,projectReceiptId}}};
+        prepared={request,submit:()=>{current();return readWorks(request,signal,selected.ownerEpoch);}};
+        return prepared;
+      }};
+    }
+
+    function WorkCoverEditor({work,ownerEpoch,openWorkCover,disabled,operation,onBusy,onPending,onOpen,onChanged}) {
+      const [selected,setSelected]=React.useState(null),[busy,setBusy]=React.useState(false),[ready,setReady]=React.useState(false);
+      const [message,setMessage]=React.useState(null),[uncertain,setUncertain]=React.useState(false);
+      const frame=React.useRef(null),controller=React.useRef(null),opened=React.useRef(null),prepared=React.useRef(null);
+      React.useEffect(()=>()=>{controller.current?.abort();frame.current?.contentWindow?.HuizuoCoverEditor?.dispose();
+        if(operation.current===controller.current)operation.current=null;},[operation]);
+      const close=()=>{if(busy||uncertain)return;controller.current?.abort();frame.current?.contentWindow?.HuizuoCoverEditor?.dispose();
+        opened.current=null;prepared.current=null;setSelected(null);setReady(false);onOpen(false);};
+      const start=async source=>{
+        if(disabled||operation.current||selected)return;
+        const active=new AbortController();controller.current=active;operation.current=active;setBusy(true);onBusy(true);setMessage(null);onOpen(true);
+        try{opened.current=await openWorkCover({workId:work.workId,version:work.selectedVersion,sourceSessionId:work.sourceSessionId,ownerEpoch},source.target,active.signal);
+          if(!active.signal.aborted)setSelected(source);
+        }catch(error){if(!active.signal.aborted){setMessage(presentWorkError(error));onOpen(false);}}
+        finally{if(operation.current===active)operation.current=null;if(!active.signal.aborted){setBusy(false);onBusy(false);}}
+      };
+      const loaded=async()=>{
+        const active=controller.current,context=opened.current;if(!active||!context)return;
+        try{const api=frame.current?.contentWindow?.HuizuoCoverEditor;if(!api)throw Error('COVER_EDITOR_UNAVAILABLE');
+          context.current();await api.ready;context.current();await api.open({binding:context.binding,...(context.project?{project:context.project}:{image:context.image})});
+          context.current();setReady(true);
+        }catch(error){if(!active.signal.aborted)setMessage(presentWorkError(error));}
+      };
+      const save=async()=>{
+        if(!ready||busy||operation.current||!opened.current)return;
+        const active=controller.current;operation.current=active;setBusy(true);onBusy(true);setMessage(null);
+        try{if(!prepared.current)prepared.current=await opened.current.prepare(await frame.current.contentWindow.HuizuoCoverEditor.exportDraft());
+          const response=await prepared.current.submit();opened.current.current();
+          if(response.action!=='repair'||response.result?.work_id!==work.workId||!Number.isSafeInteger(response.result.version)||response.result.version<=work.selectedVersion)
+            throw Error('COVER_RESULT_UNCONFIRMED');
+          onPending(false);onOpen(false);onChanged(response.result.version);
+        }catch(error){if(!active.signal.aborted){const pending=prepared.current!==null;setUncertain(pending);onPending(pending);setMessage((pending?'保存结果未确认，请核对原操作；不会另建返修请求。':'封面尚未保存。')+' '+presentWorkError(error));}}
+        finally{if(operation.current===active)operation.current=null;if(!active.signal.aborted){setBusy(false);onBusy(false);}}
+      };
+      const available=work.sourceSessionAvailable&&work.progress.actions.some(a=>a.action==='repair'&&a.enabled)&&typeof openWorkCover==='function';
+      return h('section',{className:'bsdr-cover-editor','aria-busy':busy},h('h4',null,'编辑本作品封面'),
+        !selected?(work.coverEditorSources??[]).map(source=>h('button',{key:canonical(source.target),type:'button',disabled:disabled||busy||!available,onClick:()=>void start(source)},formatPlatform(source.target.platform)+' · '+(source.target.orientation==='vertical'?'竖版':'横版'))):null,
+        selected?h(React.Fragment,null,h('iframe',{ref:frame,title:'本作品封面编辑器',src:'/api/baishang/delivery-results/editor/index.html',
+          sandbox:'allow-scripts allow-same-origin allow-downloads',style:{width:'100%',height:'620px',border:0},onLoad:()=>void loaded()}),
+          h('button',{type:'button',disabled:!ready||busy,onClick:()=>void save()},uncertain?'核对原保存操作':'保存为新封面版本'),
+          h('button',{type:'button',disabled:busy||uncertain,onClick:close},'关闭编辑器')):null,
+        message?h('p',{role:'alert'},message):null);
+    }
+
+    function WorkMusic({ t, work, ownerEpoch, prepareWorkMusic, disabled, operation, leaveMusic, coverOpen, subtitleDirty, subtitleUncertain, renderUncertain, onBusy, onPending, onChanged, children }) {
       const original = work.snapshot?.styles?.editing?.audio?.music;
       const [music, setMusic] = React.useState(() => original?.mode === 'selected' ? { ...original } : { mode: 'none' });
       const [file, setFile] = React.useState(undefined);
@@ -2884,6 +2996,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
       // Identity loss bypasses the registered guard and clears the old owner view.
       React.useLayoutEffect(() => {
         const guard = (preserveSubtitle = false, preserveRender = false) => {
+          if(coverOpen){window.alert("请先保存或关闭封面编辑器。");return false;}
           if (operation.current || busy || uncertain) { window.alert(t('workMusicLeaveBlocked')); return false; }
           if (renderUncertain) {
             if (preserveRender) return true;
@@ -2899,12 +3012,12 @@ function createOriginalRecoveryPanel({ React, readError }) {
         };
         leaveMusic.current = guard;
         const unload = event => { event.preventDefault(); event.returnValue = ''; };
-        if (dirty || busy || uncertain || subtitleDirty || subtitleUncertain || renderUncertain) window.addEventListener('beforeunload', unload);
+        if (coverOpen || dirty || busy || uncertain || subtitleDirty || subtitleUncertain || renderUncertain) window.addEventListener('beforeunload', unload);
         return () => {
           if (leaveMusic.current === guard) leaveMusic.current = () => true;
           window.removeEventListener('beforeunload', unload);
         };
-      }, [dirty, busy, uncertain, subtitleDirty, subtitleUncertain, renderUncertain, operation, leaveMusic, t]);
+      }, [coverOpen, dirty, busy, uncertain, subtitleDirty, subtitleUncertain, renderUncertain, operation, leaveMusic, t]);
       const apply = async () => {
         if (!available || disabled || operation.current || (!dirty && !prepared.current)) return;
         if (!prepared.current && subtitleDirty && !window.confirm(t('workSubtitleDiscard'))) return;
@@ -2937,7 +3050,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
       return h('section', { className: 'bsdr-music', 'aria-labelledby': id + '-title', 'aria-busy': busy },
         h('div', { className: 'bsdr-work-scroll' }, children,
         h('h4', { id: id + '-title' }, t('workMusic')),
-        h('fieldset', { disabled: disabled || busy || uncertain || !available },
+        h('fieldset', { disabled: coverOpen || disabled || busy || uncertain || !available },
           h('div', { className: 'bsdr-music-row' },
             h('label', { htmlFor: id + '-file' }, t('chooseWorkMusic')),
             h('input', { id: id + '-file', ref: fileInput, type: 'file', accept: 'audio/*', onChange: event => {
@@ -2962,19 +3075,15 @@ function createOriginalRecoveryPanel({ React, readError }) {
         busy ? h('p', { role: 'status' }, t('workMusicPreparing')) : null,
         message ? h('p', { role: 'alert' }, message) : null),
         h('footer', { className: 'bsdr-actions' },
-          h('button', { type: 'button', disabled: disabled || busy || !available || (!dirty && !uncertain),
+          h('button', { type: 'button', disabled: coverOpen || disabled || busy || !available || (!dirty && !uncertain),
             onClick: () => { void apply(); } }, t(uncertain ? 'continueWorkMusic' : 'applyWorkMusic'))));
     }
 
     Object.assign(zh, { checkRecordedOperation: '核对原操作', checkRecordedHint: '沿用已记录请求核对回执，不发起新制作。', recordedUnavailable: '当前无法核对：请检查记录、会员、返修权限或未保存字幕。', recordedNoReceipt: '原操作尚无完成回执；未重新制作。', recordedUncertain: '原操作结果未确认；可再次核对同一条记录。' });
     Object.assign(en, { checkRecordedOperation: 'Check original operation', checkRecordedHint: 'Check the receipt with the recorded request; do not start a new render.', recordedUnavailable: 'Cannot check now. Review the record, membership, repair permission or unsaved subtitles.', recordedNoReceipt: 'The original operation has no completion receipt; no new render was started.', recordedUncertain: 'Original result is unconfirmed. You can check the same record again.' });
 
-    // T3 micro-CNY amounts stay decimal strings through display and comparison.
-    function formatMicroCny(value, maximumDigits = 40) {
-      if (typeof value !== 'string' || value.length > maximumDigits || !/^(0|[1-9][0-9]*)$/.test(value)) return 'UNKNOWN';
-      const padded = value.padStart(7, '0'), fraction = padded.slice(-6).replace(/0+$/, '');
-      return padded.slice(0, -6) + (fraction ? '.' + fraction : '');
-    }
+    // Owner O12-A (26 Oct): the card formats no money. A quote card (C keeps the R67 shape until R70) is only checked
+    // for its shape, so its model and specification can be shown; its estimate is never displayed.
     function generationQuoteView(card) {
       const estimate = card?.estimate;
       const amountValid = estimate?.basis === 'UNKNOWN'
@@ -2991,16 +3100,14 @@ function createOriginalRecoveryPanel({ React, readError }) {
         || !(card.expiresAt === null || typeof card.expiresAt === 'string' && Number.isFinite(Date.parse(card.expiresAt)))
         || card.requiresNativePaidConfirmation !== false
         || card.providerBill !== 'UNKNOWN' || card.memberCharge !== 'UNKNOWN')
-        return { state: 'UNKNOWN', amount: 'UNKNOWN' };
-      if (estimate.basis === 'UNKNOWN') return { state: 'CURRENT', amount: 'UNKNOWN', expiresAt: card.expiresAt };
-      const min = formatMicroCny(estimate.minUnits, estimate.minUnits.length), max = formatMicroCny(estimate.maxUnits, estimate.maxUnits.length);
-      return { state: 'CURRENT',
-        amount: min === max ? '¥' + max : '¥' + min + '–¥' + max, upperBound: '¥' + max,
-        expiresAt: card.expiresAt };
+        return { state: 'UNKNOWN' };
+      return { state: 'CURRENT', expiresAt: card.expiresAt };
     }
+    // R69 (UR-12, UR-16; R69-REPORT-CONTRACT §6): no phase waits for a payment confirmation or for rights. A legacy status
+    // naming such a phase is unreadable here and shows the fallback; chat C projects legacy rows as CANCELLED.
     const GENERATION_PHASE_TEXT = {
-      PREPARING: '准备中', WAITING_FOR_RIGHTS: '尚未提交', READY: '准备就绪',
-      QUEUED: '排队中', NEEDS_CONFIRMATION: '尚未提交', SUBMITTING: '正在提交',
+      PREPARING: '准备中', READY: '准备就绪',
+      QUEUED: '排队中', SUBMITTING: '正在提交',
       GENERATING: '生成中', DOWNLOADING: '下载中', QC: '质量检查中',
       DELIVERY_PENDING: '作品登记待确认', DELIVERED: '已交付', FAILED: '生成失败', QC_FAILED: '质量检查未通过',
       SUBMISSION_UNCERTAIN: '提交结果未知', COLLECTION_DEADLINE_REACHED: '本地收集期限已到',
@@ -3019,41 +3126,34 @@ function createOriginalRecoveryPanel({ React, readError }) {
         || (previous && (next.durableJobId !== previous.durableJobId || next.revision <= previous.revision))) return previous;
       return next;
     }
-    // Optional usage is display-only. Invalid or absent cost facts never block task controls.
+    // Optional usage (tokens) is display-only. Owner O12-A: no amount is computed or shown. Invalid or absent usage
+    // never blocks task controls.
     function generationUsageView(status) {
-      const empty = { completionTokens: null, totalTokens: null, referenceCost: null, source: null };
+      const empty = { completionTokens: null, totalTokens: null };
       if (!acceptGenerationStatus(null, status)) return empty;
-      const exact = (value, keys) => productionObject(value) && Object.keys(value).length === keys.length
-        && keys.every(key => Object.hasOwn(value, key));
       const usage = status.usage;
-      if (!exact(usage, ['completionTokens', 'totalTokens']) || !Number.isSafeInteger(usage.completionTokens) || usage.completionTokens < 0
+      if (!productionObject(usage) || Object.keys(usage).length !== 2 || !Object.hasOwn(usage, 'completionTokens') || !Object.hasOwn(usage, 'totalTokens')
+        || !Number.isSafeInteger(usage.completionTokens) || usage.completionTokens < 0
         || !(usage.totalTokens === null || Number.isSafeInteger(usage.totalTokens) && usage.totalTokens >= usage.completionTokens)) return empty;
-      const view = { ...empty, completionTokens: String(usage.completionTokens), totalTokens: usage.totalTokens === null ? null : String(usage.totalTokens) };
-      const cost = status.usageCost;
-      if (!exact(cost, ['schema_version', 'catalog_revision', 'catalog_sha256', 'model', 'resolution', 'input_video_ms',
-        'completion_tokens', 'rate_micro_cny_per_million', 'currency', 'amount_scale', 'amount_units', 'rounding', 'basis', 'scope', 'provider_bill'])
-        || cost.schema_version !== 'ark-usage-cost.v1' || !Number.isSafeInteger(cost.catalog_revision) || cost.catalog_revision < 1
-        || !productionSha(cost.catalog_sha256) || typeof cost.model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(cost.model)
-        || !['480p', '720p', '1080p', '4k'].includes(cost.resolution) || cost.input_video_ms !== 0
-        || cost.completion_tokens !== view.completionTokens
-        || !['completion_tokens', 'rate_micro_cny_per_million', 'amount_units'].every(key => typeof cost[key] === 'string' && /^(0|[1-9][0-9]{0,127})$/.test(cost[key]))
-        || cost.currency !== 'CNY' || cost.amount_scale !== 1000000 || cost.rounding !== 'CEILING_MICRO_CNY'
-        || cost.basis !== 'USAGE_AT_FROZEN_RATE' || cost.scope !== 'VIDEO_TOKENS_ONLY' || cost.provider_bill !== 'UNKNOWN') return view;
-      // The fixed Host/client codec validates the original rate calculation; the renderer only formats its amount.
-      return { ...view, referenceCost: '¥' + formatMicroCny(cost.amount_units, 128),
-        source: cost.model + ' · ' + cost.resolution + ' · 原任务价格目录第 ' + cost.catalog_revision + ' 版' };
+      return { completionTokens: String(usage.completionTokens), totalTokens: usage.totalTokens === null ? null : String(usage.totalTokens) };
     }
+    // R69 (C §4.2, D §6): the job's CostJob on the generation status. The card shows its state and, once held, the
+    // provider task number, so the member can find it in Volcengine's bill; never an amount.
+    function generationCostJob(status) {
+      // The status block carries no stepId (C §4.2); the run report adds it. The card checks the same closed shape.
+      const job = status?.cost;
+      return runCostJobShape(job !== null && typeof job === 'object' && !Object.hasOwn(job, 'stepId') ? { ...job, stepId: 'status' } : job) ? job : null;
+    }
+    // Owner O12-A: a quote card that still carries an estimate shows the model and specification only, never an amount.
     function GenerationCostCard({ card }) {
-      const view = generationQuoteView(card), display = view.state === 'CURRENT' ? card : undefined;
-      return h('section', { 'aria-label': '生成费用参考' },
-        h('h4', null, '生成费用参考'),
+      const display = generationQuoteView(card).state === 'CURRENT' ? card : undefined;
+      return h('section', { 'aria-label': '生成规格' },
+        h('h4', null, '生成规格'),
         h('dl', null,
           h('dt', null, '模型'), h('dd', null, display?.model ?? '未知'),
           h('dt', null, '供应商'), h('dd', null, display?.provider?.displayName ?? '未知'),
           h('dt', null, '规格'), h('dd', null, display?.spec ? display.spec.resolution + ' · ' + (display.spec.ratio === 'adaptive' ? '自适应画幅' : display.spec.ratio) + ' · ' + (display.spec.durationSeconds === -1 ? '自适应时长' : display.spec.durationSeconds + ' 秒') : '未知'),
-          h('dt', null, '角色'), h('dd', null, display?.characters.map(row => row.name + (row.usesVoice ? '（有声）' : '（无声）')).join('、') || '未指定'),
-          h('dt', null, '参考估价'), h('dd', null, view.amount === 'UNKNOWN' ? '未知' : view.amount)),
-        h('p', null, '估价仅供参考，不代表供应商账单或会员实际扣费，也不是实际扣费上限。'));
+          h('dt', null, '角色'), h('dd', null, display?.characters.map(row => row.name + (row.usesVoice ? '（有声）' : '（无声）')).join('、') || '未指定')));
     }
 
     function GenerationReadiness({ value, t }) {
@@ -3080,13 +3180,13 @@ function createOriginalRecoveryPanel({ React, readError }) {
       const stopped = React.useRef(false), actionOperation = React.useRef(null);
       const lifetime = React.useRef(null);
       const clearQuote = () => {
-        if (current.current?.quoteCard || current.current?.confirmationBinding) {
+        if (current.current?.quoteCard) {
           current.current = { status: current.current.status }; setGeneration(current.current);
         }
       };
       const clearUnconfirmed = () => {
         const value = current.current, status = value?.status;
-        if (status && (value.quoteCard || value.confirmationBinding || Object.hasOwn(status, 'usage') || Object.hasOwn(status, 'usageCost'))) {
+        if (status && (value.quoteCard || Object.hasOwn(status, 'usage') || Object.hasOwn(status, 'usageCost'))) {
           const { usage, usageCost, ...confirmedBase } = status;
           current.current = { status: confirmedBase }; setGeneration(current.current);
         }
@@ -3148,7 +3248,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
       const status = acceptGenerationStatus(null, generation?.status);
       if (!status) return h('p', { role: 'status' }, '生成进度 UNKNOWN');
       const usage = generationUsageView(status);
-      const estimate = generationQuoteView(generation.quoteCard).amount;
+      const job = generationCostJob(status);
       const checkedCancel = typeof actions?.cancel !== 'function' ? undefined : async request => {
         request.signal.throwIfAborted();
         try {
@@ -3197,8 +3297,10 @@ function createOriginalRecoveryPanel({ React, readError }) {
             + '：生成调度容量已占满，本任务尚未提交给供应商。') : null,
         status.phase === 'QUEUED' && typeof status.lifecycle?.queue?.blocked === 'string'
           ? h('p', { role: 'alert' }, '排队超过 2 分钟仍未提交（' + status.lifecycle.queue.blocked + '）。任务仍保留在原队列，尚未发送给供应商，也未产生供应商任务。') : null,
-        typeof status.lifecycle?.providerTaskId === 'string' && !status.recovery
-          ? h('p', null, '供应商任务：' + status.lifecycle.providerTaskId) : null,
+        // C §4.2 / D §6: the provider task number once held (from the CostJob, else the lifecycle record).
+        (job?.providerTaskId || typeof status.lifecycle?.providerTaskId === 'string') && !status.recovery
+          ? h('p', null, '任务编号 ' + (job?.providerTaskId ?? status.lifecycle.providerTaskId)) : null,
+        job?.status === 'UNKNOWN' ? h('p', { role: 'status' }, '结果待核对') : null,
         ['COLLECTION_STOPPED', 'COLLECTION_DEADLINE_REACHED', 'SUBMISSION_UNCERTAIN'].includes(status.phase)
           ? h('p', null, '已提交或发送结果不明的任务可能继续计费；停止本地等待不代表撤销供应商任务或退款。') : null,
         status.recovery?.reason ? h('section', { 'aria-label':'原任务问题回执' },
@@ -3210,22 +3312,395 @@ function createOriginalRecoveryPanel({ React, readError }) {
           h('p',null,'原任务、已收集文件和失败记录均保留。核实并修复所列卡点后，可选择“继续原任务收集”开启下一轮；不会重新创建生成任务。当前未确认修复时，无法继续交付。')) : null,
         status.phase === 'DELIVERY_PENDING' && status.code === 'SESSION_NOT_OWNED'
           ? h('p', null, '当前作品信息尚未确认，请查询原任务。') : null,
+        // Owner O12-A (26 Oct): no estimate and no cost in any state; usage is in tokens and the bill is Volcengine's.
         h('dl', null,
-          h('dt', null, '报价估价'), h('dd', null, estimate === 'UNKNOWN' ? '未知' : estimate),
           h('dt', null, '视频生成用量（token）'), h('dd', null, usage.completionTokens ?? '未知'),
-          h('dt', null, '总用量（token）'), h('dd', null, usage.totalTokens ?? '未知'),
-          h('dt', null, '用量参考费用'), h('dd', null, usage.referenceCost ?? '未知'),
-          h('dt', null, '供应商实际账单'), h('dd', null, '未知'),
-          h('dt', null, '会员实际扣费'), h('dd', null, '未知')),
-        usage.source ? h('p', null, usage.source + '。按原任务价格计算，仅含视频用量；不代表实际账单或扣费。') : null,
-        generation.quoteCard && ['READY', 'NEEDS_CONFIRMATION'].includes(status.phase)
+          h('dt', null, '总用量（token）'), h('dd', null, usage.totalTokens ?? '未知')),
+        generation.quoteCard && status.phase === 'READY'
           ? h(GenerationCostCard, { card: generation.quoteCard }) : null,
         status.canCancel ? h('button', { type: 'button',
           disabled: stopping || typeof actions?.cancel !== 'function', onClick: event => { void stop(event); } },
-          !status.taskIdKnown && ['PREPARING', 'WAITING_FOR_RIGHTS', 'READY', 'NEEDS_CONFIRMATION', 'QUEUED'].includes(status.phase)
+          !status.taskIdKnown && ['PREPARING', 'READY', 'QUEUED'].includes(status.phase)
             ? '取消未提交任务' : '停止本地收集') : null,
         h('button', { type: 'button', onClick: () => { void refresh(); } }, '查询原任务'),
         error ? h('p', { role: 'status' }, error) : null);
+    }
+
+    // R69 / UR-30 (chat D, R69-REPORT-CONTRACT.md v1.1 §4–§5a): the run report card. The Host builds the report
+    // (app/agent-host/lib/run-report.mjs); this card checks the same closed shape, derives only the display and sends
+    // the actions. Owner O12-A: no amount, estimate, price or balance anywhere on it. UR-12/UR-16: no wording about
+    // confirming, approving, limits, budgets, rights or consent. UR-24: a step shows chat A's reason, never a code.
+    const RUN_REPORT_SCHEMA = 'huizuo-run-report.v1';
+    const RUN_REPORT_ACCOUNT_SCHEMA = 'huizuo-seedance-account-view.v1';
+    const RUN_REPORT_KEY = 'baishang-run-report';
+    const RUN_REPORT_ID = /^[A-Za-z0-9._:-]{1,200}$/;
+    const RUN_REPORT_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
+    const RUN_STATE_TEXT = Object.freeze({ RUNNING: '进行中', STOPPING: '正在停止', DONE: '已完成', PARTIAL: '部分完成', FAILED: '未完成', STOPPED: '已停止' });
+    const RUN_FINAL_STATES = Object.freeze(['DONE', 'PARTIAL', 'FAILED', 'STOPPED']);
+    const RUN_STEP_KINDS = Object.freeze(['ingest', 'asr', 'edit', 'generate', 'postprocess', 'publish', 'other']);
+    const RUN_STEP_TEXT = Object.freeze({ PENDING: '等待中', RUNNING: '进行中', DONE: '已完成', FAILED: '未完成', SKIPPED: '已跳过', STOPPED: '已停止', UNKNOWN: '结果待核对' });
+    const RUN_STEP_REASON_STATES = Object.freeze(['FAILED', 'SKIPPED', 'STOPPED', 'UNKNOWN']);
+    const RUN_JOB_TEXT = Object.freeze({ QUEUED: '未提交', SUBMITTED: '生成中', COMPLETED: '已完成', NOT_CHARGED: '未提交成功（未产生费用）', UNKNOWN: '结果待核对' });
+    const RUN_PLATFORM_TEXT = Object.freeze({ douyin: '抖音', kuaishou: '快手', wechat_channels: '视频号' });
+    const RUN_POST_TEXT = Object.freeze({ PUBLISHING: '发布中', PUBLISHED: '已发布', PUBLISHED_VERIFIED: '已发布', FAILED: '发布未完成', UNKNOWN: '结果待核对' });
+    const RUN_NEXT_ACTION_KINDS = Object.freeze(['NONE', 'AUTO', 'CONTINUE', 'REGENERATE', 'OPEN_SETTINGS', 'RECHARGE', 'LOGIN', 'CONTACT_SUPPORT']);
+    const RUN_REQUEST_REF_REASONS = Object.freeze(['RESULT_UNCERTAIN', 'SERVICE_BUSY']);
+    const RUN_ACCOUNT_TASK_TEXT = Object.freeze({ succeeded: '已完成', failed: '失败', running: '生成中', queued: '排队中', cancelled: '已取消', expired: '已过期' });
+    const runExact = (value, required, optional = []) => value !== null && typeof value === 'object' && !Array.isArray(value)
+      && Object.keys(value).every(key => required.includes(key) || optional.includes(key)) && required.every(key => Object.hasOwn(value, key));
+    const runText = (value, max, min = 1) => typeof value === 'string' && value.length >= min && value.length <= max
+      && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value);
+    const runId = value => typeof value === 'string' && RUN_REPORT_ID.test(value);
+    const runTimeValue = (value, nullable = false) => nullable && value === null
+      || typeof value === 'string' && RUN_REPORT_TIME.test(value) && Number.isFinite(Date.parse(value));
+    const runInt = (value, min, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(value) && value >= min && value <= max;
+    const runList = (value, min, max, each) => Array.isArray(value) && value.length >= min && value.length <= max && value.every(each);
+    const runHttps = value => typeof value === 'string' && value.length <= 2048 && /^https:\/\/[^\s<>"'`]+$/.test(value);
+    function runReasonShape(value) {
+      return runExact(value, ['reasonId', 'text', 'nextAction', 'nextActionKind'], ['requestRef'])
+        && /^[A-Z][A-Z0-9_]{0,63}$/.test(value.reasonId) && runText(value.text, 1000) && runText(value.nextAction, 500, 0)
+        && RUN_NEXT_ACTION_KINDS.includes(value.nextActionKind)
+        && (!Object.hasOwn(value, 'requestRef') || RUN_REQUEST_REF_REASONS.includes(value.reasonId) && runId(value.requestRef));
+    }
+    function runResultShape(value) {
+      if (value?.kind === 'work_version') return runExact(value, ['kind', 'workId', 'displayId', 'version', 'title', 'regenerable'])
+        && runId(value.workId) && runText(value.displayId, 100) && runInt(value.version, 1) && runText(value.title, 500)
+        && typeof value.regenerable === 'boolean';
+      return value?.kind === 'post' && runExact(value, ['kind', 'platform', 'state', 'url', 'undo'])
+        && Object.hasOwn(RUN_PLATFORM_TEXT, value.platform) && Object.hasOwn(RUN_POST_TEXT, value.state)
+        && (value.url === null || runHttps(value.url))
+        && runExact(value.undo, ['available', 'release']) && value.undo.available === false && value.undo.release === 'R70';
+    }
+    function runCostJobShape(value) {
+      return runExact(value, ['jobId', 'stepId', 'provider', 'model', 'spec', 'requestRef', 'providerTaskId', 'usage', 'status', 'originalChecked', 'resubmissions'])
+        && runId(value.jobId) && runId(value.stepId) && runId(value.provider) && runText(value.model, 200) && runText(value.spec, 200)
+        && runId(value.requestRef) && Object.hasOwn(RUN_JOB_TEXT, value.status)
+        && (['SUBMITTED', 'COMPLETED'].includes(value.status) ? runId(value.providerTaskId) : value.providerTaskId === null)
+        && (value.usage === null || value.status === 'COMPLETED' && runExact(value.usage, ['completionTokens', 'totalTokens'])
+          && runInt(value.usage.completionTokens, 0) && runInt(value.usage.totalTokens, 0))
+        && typeof value.originalChecked === 'boolean' && runInt(value.resubmissions, 0, 2);
+    }
+    /** The closed shape of §2–§3 (rules 1, 2, 5–8). The Host also checks the derived fields; the card never derives facts. */
+    function runReportShape(value) {
+      if (!runExact(value, ['schema_version', 'runId', 'parentRunId', 'revision', 'state', 'startedAt', 'updatedAt', 'finishedAt',
+        'request', 'steps', 'cost', 'filled', 'actions']) || value.schema_version !== RUN_REPORT_SCHEMA
+        || !runId(value.runId) || !(value.parentRunId === null || runId(value.parentRunId)) || !runInt(value.revision, 1)
+        || !Object.hasOwn(RUN_STATE_TEXT, value.state) || !runTimeValue(value.startedAt) || !runTimeValue(value.updatedAt)
+        || !runTimeValue(value.finishedAt, true)) return false;
+      const request = value.request;
+      if (!runExact(request, ['sentence', 'plan']) || !runText(request.sentence, 2000)
+        || !runList(request.plan, 1, 64, row => runExact(row, ['stepId', 'kind', 'title']) && runId(row.stepId)
+          && RUN_STEP_KINDS.includes(row.kind) && runText(row.title, 500))
+        || new Set(request.plan.map(row => row.stepId)).size !== request.plan.length) return false;
+      if (!runExact(value.cost, ['jobs', 'total']) || !runList(value.cost.jobs, 0, 32, runCostJobShape)
+        || !runExact(value.cost.total, ['jobs', 'openJobs']) || !runInt(value.cost.total.jobs, 0, 32) || !runInt(value.cost.total.openJobs, 0, 32)) return false;
+      const jobs = new Map(value.cost.jobs.map(job => [job.jobId, job]));
+      if (jobs.size !== value.cost.jobs.length) return false;
+      if (!Array.isArray(value.steps) || value.steps.length !== request.plan.length || !value.steps.every((step, index) =>
+        runExact(step, ['stepId', 'kind', 'title', 'state', 'startedAt', 'finishedAt', 'autoRetries', 'paidJobIds', 'results', 'reason'])
+        && step.stepId === request.plan[index].stepId && step.kind === request.plan[index].kind && step.title === request.plan[index].title
+        && Object.hasOwn(RUN_STEP_TEXT, step.state) && runTimeValue(step.startedAt, true) && runTimeValue(step.finishedAt, true)
+        && runInt(step.autoRetries, 0, 100)
+        && runList(step.paidJobIds, 0, 32, id => jobs.get(id)?.stepId === step.stepId) && new Set(step.paidJobIds).size === step.paidJobIds.length
+        && runList(step.results, 0, 16, runResultShape)
+        && (RUN_STEP_REASON_STATES.includes(step.state) ? runReasonShape(step.reason) : step.reason === null))) return false;
+      if (value.cost.jobs.some(job => !value.steps.some(step => step.stepId === job.stepId && step.paidJobIds.includes(job.jobId)))) return false;
+      const filled = value.filled;
+      if (!runExact(filled, ['defaults', 'adaptations'])
+        || !runList(filled.defaults, 0, 64, row => runExact(row, ['field', 'label', 'value', 'source']) && runId(row.field)
+          && runText(row.label, 100) && runText(row.value, 500) && ['SETUP', 'BUILT_IN'].includes(row.source))
+        || !runList(filled.adaptations, 0, 64, row => runExact(row, ['field', 'label', 'from', 'to', 'rule', 'why'], ['omitted'])
+          && runId(row.field) && runText(row.label, 100) && runText(row.from, 500) && ['UR-15', 'UR-10'].includes(row.rule) && runText(row.why, 500)
+          && (Object.hasOwn(row, 'omitted') ? row.omitted === true && row.to === null : runText(row.to, 500)))) return false;
+      return runExact(value.actions, ['stop', 'account']) && runExact(value.actions.stop, ['available']) && typeof value.actions.stop.available === 'boolean'
+        && runExact(value.actions.account, ['available']) && typeof value.actions.account.available === 'boolean';
+    }
+    /** §4a: the next revision replaces the shown one only when it passes the closed shape, is the same run and is newer. */
+    function runReportView(previousAccepted, next) {
+      if (!runReportShape(next)) return previousAccepted ?? null;
+      if (previousAccepted && (next.runId !== previousAccepted.runId || next.revision <= previousAccepted.revision)) return previousAccepted;
+      return next;
+    }
+    function runAccountViewShape(value) {
+      return runExact(value, ['schema_version', 'readAt', 'window', 'complete', 'tasks', 'billingCentre', 'reason'])
+        && value.schema_version === RUN_REPORT_ACCOUNT_SCHEMA && runTimeValue(value.readAt)
+        && runExact(value.window, ['from', 'to']) && runTimeValue(value.window.from) && runTimeValue(value.window.to)
+        && typeof value.complete === 'boolean'
+        && runList(value.tasks, 0, 100, task => runExact(task, ['providerTaskId', 'createdAt', 'status', 'model', 'usage', 'jobId', 'runId'])
+          && runId(task.providerTaskId) && runTimeValue(task.createdAt) && runText(task.status, 40) && runText(task.model, 200)
+          && (task.usage === null || runExact(task.usage, ['completionTokens', 'totalTokens']) && runInt(task.usage.completionTokens, 0) && runInt(task.usage.totalTokens, 0))
+          && (task.jobId === null || runId(task.jobId)) && (task.runId === null || runId(task.runId)))
+        && runExact(value.billingCentre, ['label', 'url']) && runText(value.billingCentre.label, 100) && runHttps(value.billingCentre.url)
+        && (value.reason === null || runReasonShape(value.reason));
+    }
+    const runTrusted = event => event?.nativeEvent?.isTrusted === true;
+    const runReasonOf = value => runReasonShape(value) ? value : null;
+    function runClock(value) {
+      const date = new Date(value);
+      if (!Number.isFinite(date.getTime())) return '未记录';
+      const pad = number => String(number).padStart(2, '0');
+      return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate()) + ' ' + pad(date.getHours()) + ':' + pad(date.getMinutes());
+    }
+    function runDuration(from, to) {
+      const ms = Date.parse(to) - Date.parse(from);
+      if (!Number.isFinite(ms) || ms < 0) return null;
+      const seconds = Math.round(ms / 1000), hours = Math.floor(seconds / 3600), minutes = Math.floor(seconds % 3600 / 60), rest = seconds % 60;
+      return hours ? hours + ' 小时 ' + minutes + ' 分' : minutes ? minutes + ' 分 ' + rest + ' 秒' : rest + ' 秒';
+    }
+    function RunReason({ reason, role }) {
+      if (!reason) return null;
+      return h('p', { className: 'bsdr-run-reason', role },
+        h('span', null, reason.text), h('span', null, reason.nextAction),
+        reason.requestRef ? h('span', null, '原请求编号 ' + reason.requestRef) : null);
+    }
+    function RunAccountView({ view, runId: currentRunId }) {
+      return h('div', { className: 'bsdr-run-account', role: 'status' },
+        view.reason ? h(RunReason, { reason: view.reason }) : null,
+        view.tasks.length ? h('ul', null, view.tasks.map(task => h('li', { key: task.providerTaskId },
+          ['任务编号 ' + task.providerTaskId, runClock(task.createdAt), RUN_ACCOUNT_TASK_TEXT[task.status] ?? '其他',
+            task.usage ? '用量 ' + task.usage.totalTokens + ' tokens' : null,
+            task.runId !== null && task.runId === currentRunId ? '本次运行' : null].filter(Boolean).join(' · '))))
+          : view.reason ? null : h('p', null, '最近 7 天没有读到生成任务。'),
+        view.complete ? null : h('p', null, '列表可能不完整。'),
+        h('p', null, '费用以火山引擎账单为准。'),
+        h('a', { href: view.billingCentre.url, target: '_blank', rel: 'noreferrer noopener' }, '打开' + view.billingCentre.label));
+    }
+    /**
+     * RunReportCard({ report, failed, actions: { openCard, regenerate, stop, reload, openRun, account } }).
+     * `report` null: loading; `failed` true: unavailable. Every action needs a trusted click and is sent once per click;
+     * nothing asks the member a question and nothing is re-sent automatically (§5).
+     */
+    function RunReportCard({ report, failed = false, actions = {} }) {
+      const [regenerations, setRegenerations] = React.useState({});
+      const [stopState, setStopState] = React.useState(null);
+      const [account, setAccount] = React.useState(null);
+      const busy = React.useRef(null);
+      if (!busy.current) busy.current = { regenerate: new Set(), stop: false, account: false };
+      // A requestId is made once per request; an uncertain answer keeps it, so the member's next click is the same request.
+      const requestIds = React.useRef(null);
+      if (!requestIds.current) requestIds.current = new Map();
+      if (!report) return h('section', { className: 'bsdr-card bsdr-run-report', 'aria-label': '运行报告' },
+        failed ? h(React.Fragment, null, h('p', { role: 'status' }, '运行报告暂时无法读取'),
+          h('button', { type: 'button', onClick: event => { if (runTrusted(event)) actions.reload?.(); } }, '重新读取'))
+          : h('p', { role: 'status' }, '正在读取运行报告…'));
+      const final = RUN_FINAL_STATES.includes(report.state);
+      const jobs = report.cost?.jobs ?? [], total = report.cost?.total ?? { jobs: jobs.length, openJobs: 0 };
+      const requestId = key => { if (!requestIds.current.has(key)) requestIds.current.set(key, actions.requestId?.(key) ?? crypto.randomUUID()); return requestIds.current.get(key); };
+      const regenerate = async (event, step, item) => {
+        const key = 'regenerate:' + step.stepId + ':' + item.workId + ':' + item.version;
+        if (!runTrusted(event) || typeof actions.regenerate !== 'function' || busy.current.regenerate.has(key) || ['started','rejected'].includes(regenerations[key]?.state)) return;
+        busy.current.regenerate.add(key);
+        setRegenerations(current => ({ ...current, [key]: { state: 'pending' } }));
+        try {
+          const answer = await actions.regenerate({ runId: report.runId, stepId: step.stepId, workId: item.workId, version: item.version, requestId: requestId(key) });
+          if (!runExact(answer, ['runId','requestId','newRunId','state']) || !['ACCEPTED','FAILED'].includes(answer.state) || answer.runId !== report.runId
+            || answer.requestId !== requestId(key) || !/^[a-f0-9]{64}$/.test(answer.newRunId) || answer.newRunId === report.runId)
+            throw Error('RUN_REPORT_BINDING_INVALID');
+          setRegenerations(current => ({ ...current, [key]: { state: answer.state === 'ACCEPTED' ? 'started' : 'rejected', newRunId: answer.newRunId } }));
+        } catch (error) {
+          const reason = runReasonOf(error?.reason);
+          setRegenerations(current => ({ ...current, [key]: { state: 'failed', reason } }));
+        } finally { busy.current.regenerate.delete(key); }
+      };
+      const stop = async event => {
+        if (!runTrusted(event) || typeof actions.stop !== 'function' || busy.current.stop || stopState?.state === 'sent') return;
+        busy.current.stop = true; setStopState({ state: 'pending' });
+        // Stop is idempotent at the Host: a failed send keeps its requestId for the member's next click.
+        try {
+          const answer = await actions.stop({ runId: report.runId, requestId: requestId('stop') });
+          if (!runExact(answer, ['runId','requestId','state','revision']) || answer.runId !== report.runId
+            || answer.requestId !== requestId('stop') || !['STOPPING','STOPPED'].includes(answer.state) || !runInt(answer.revision, report.revision))
+            throw Error('RUN_REPORT_BINDING_INVALID');
+          setStopState({ state: 'sent' });
+        }
+        catch (error) { setStopState({ state: 'failed', reason: runReasonOf(error?.reason) }); busy.current.stop = false; }
+      };
+      const readAccount = async event => {
+        if (!runTrusted(event) || typeof actions.account !== 'function' || busy.current.account) return;
+        busy.current.account = true; setAccount({ state: 'reading' });
+        try {
+          const view = await actions.account({ runId: report.runId, requestId: crypto.randomUUID() });
+          setAccount(runAccountViewShape(view) ? { state: 'shown', view } : { state: 'failed', reason: null });
+        } catch (error) { setAccount({ state: 'failed', reason: runReasonOf(error?.reason) }); }
+        finally { busy.current.account = false; }
+      };
+      const stopAvailable = report.state === 'RUNNING' && report.actions?.stop?.available === true;
+      const held = jobs.some(job => ['SUBMITTED', 'COMPLETED'].includes(job.status));
+      const duration = final && report.finishedAt ? runDuration(report.startedAt, report.finishedAt) : null;
+      const filled = report.filled ?? { defaults: [], adaptations: [] };
+      return h('section', { className: 'bsdr-card bsdr-run-report', 'aria-label': '运行报告', 'data-run-id': report.runId },
+        h('header', null,
+          h('h4', null, '运行报告 · ' + RUN_STATE_TEXT[report.state]),
+          report.parentRunId ? h('button', { type: 'button', onClick: event => { if (runTrusted(event)) actions.openRun?.({ runId: report.parentRunId }); } }, '查看原运行') : null,
+          h('p', null, '开始：' + runClock(report.startedAt) + (duration ? ' · 用时 ' + duration : '')),
+          stopAvailable ? h('button', { type: 'button', disabled: stopState?.state === 'pending' || stopState?.state === 'sent',
+            onClick: event => { void stop(event); } }, '停止') : null,
+          stopState?.state === 'sent' && report.state === 'RUNNING' ? h('p', { role: 'status' }, '正在停止…') : null,
+          stopState?.state === 'failed' ? (stopState.reason ? h(RunReason, { reason: stopState.reason, role: 'alert' })
+            : h('p', { role: 'alert' }, '停止请求的结果暂时无法确认，可以再点一次「停止」，不会重复操作。')) : null,
+          ['STOPPING', 'STOPPED'].includes(report.state) && held
+            ? h('p', null, (report.state === 'STOPPED' ? '已停止' : '正在停止') + '；已提交的生成任务无法撤回，费用以火山引擎账单为准') : null),
+        h('section', { 'aria-label': '请求' }, h('h5', null, '请求'),
+          h('p', { style: { whiteSpace: 'pre-wrap' } }, report.request.sentence),
+          h('ol', null, report.request.plan.map(row => h('li', { key: row.stepId, 'data-plan-step': row.stepId }, row.title)))),
+        h('section', { 'aria-label': '每一步' }, h('h5', null, '每一步'),
+          h('ol', null, report.steps.map(step => h('li', { key: step.stepId, 'data-step': step.stepId },
+            h('p', null, h('strong', null, step.title), ' · ' + RUN_STEP_TEXT[step.state]),
+            step.autoRetries > 0 ? h('p', null, '已自动重试 ' + step.autoRetries + ' 次') : null,
+            step.results.map((item, index) => {
+              if (item.kind === 'post') return h('div', { key: 'post:' + index, className: 'bsdr-run-result' },
+                h('span', null, RUN_PLATFORM_TEXT[item.platform] + ' · ' + RUN_POST_TEXT[item.state]),
+                item.url ? h('a', { href: item.url, target: '_blank', rel: 'noreferrer noopener' }, '查看发布') : null,
+                h('span', { 'data-slot': 'post-undo' }));
+              const key = 'regenerate:' + step.stepId + ':' + item.workId + ':' + item.version, state = regenerations[key];
+              return h('div', { key: item.workId + ':' + item.version, className: 'bsdr-run-result' },
+                h('span', null, item.displayId + ' · V' + item.version + ' · ' + item.title),
+                h('button', { type: 'button', onClick: event => { if (runTrusted(event)) actions.openCard?.({ workId: item.workId, version: item.version }); } }, '打开卡片'),
+                item.regenerable && final ? h('button', { type: 'button', disabled: ['pending','started','rejected'].includes(state?.state),
+                  onClick: event => { void regenerate(event, step, item); } }, '重新生成') : null,
+                state?.state === 'started' ? h('p', { role: 'status' }, '已开始重新生成') : null,
+                state?.newRunId ? h('button', { type: 'button',
+                  onClick: event => { if (runTrusted(event)) actions.openRun?.({ runId: state.newRunId }); } }, '查看新的运行') : null,
+                state?.state === 'rejected' ? h('p', { role: 'alert' }, '重新生成未能启动，请查看新的运行记录。') : null,
+                state?.state === 'failed' ? (state.reason ? h(RunReason, { reason: state.reason, role: 'alert' })
+                  : h('p', { role: 'alert' }, '重新生成的结果暂时无法确认；再点「重新生成」会沿用同一个请求，不会重复生成。')) : null);
+            }),
+            RUN_STEP_REASON_STATES.includes(step.state) ? h(RunReason, { reason: step.reason }) : null)))),
+        h('section', { 'aria-label': '付费生成' }, h('h5', null, '付费生成'),
+          jobs.length ? h('ul', null, jobs.map(job => h('li', { key: job.jobId },
+            [job.model, job.spec, RUN_JOB_TEXT[job.status], job.providerTaskId ? '任务编号 ' + job.providerTaskId : null,
+              job.resubmissions > 0 ? '核对原任务后重新提交 ' + job.resubmissions + ' 次' : null].filter(Boolean).join(' · ')))) : null,
+          h('p', null, total.jobs === 0 ? '本次没有付费项目'
+            : '本次有 ' + total.jobs + ' 项付费生成' + (total.openJobs > 0 ? '，其中 ' + total.openJobs + ' 项结果待核对' : '')),
+          report.actions?.account?.available === true ? h('button', { type: 'button', disabled: account?.state === 'reading',
+            onClick: event => { void readAccount(event); } }, '查看费用/账户') : null,
+          account?.state === 'reading' ? h('p', { role: 'status' }, '正在读取最近的生成任务…') : null,
+          account?.state === 'failed' ? (account.reason ? h(RunReason, { reason: account.reason, role: 'alert' })
+            : h('p', { role: 'alert' }, '最近的生成任务暂时无法读取。')) : null,
+          account?.state === 'shown' ? h(RunAccountView, { view: account.view, runId: report.runId }) : null),
+        filled.defaults.length || filled.adaptations.length ? h('section', { 'aria-label': '自动补全与调整' }, h('h5', null, '自动补全与调整'),
+          h('ul', null,
+            filled.defaults.map(row => h('li', { key: 'default:' + row.field },
+              (row.source === 'SETUP' ? '使用设置中的默认值：' : '使用内置默认值：') + row.label + ' ' + row.value)),
+            filled.adaptations.map(row => h('li', { key: 'adaptation:' + row.field },
+              row.omitted ? row.label + '：' + row.from + ' 未使用（' + row.why + '）'
+                : row.label + '：' + row.from + ' → ' + row.to + '（' + row.why + '）'))))
+          : null);
+    }
+    // A native tool result may also contain images. Only its single explicit JSON reference is accepted.
+    function runReportRefFromEvent(event) {
+      const data = event?.data, message = data?.message, block = message?.content?.[0];
+      if (event?.type !== 'tool/result' || !runInt(event.seq, 0) || !runInt(data?.turn, 0)
+        || message?.source?.kind !== 'tool' || !runId(message.source.callId) || data.error !== undefined
+        || message.isError === true || block?.isError === true) return null;
+      const content = message.role === 'tool' && message.toolCallId === message.source.callId ? message.content
+        : message.role === 'user' && block?.type === 'tool-result' && block.toolCallId === message.source.callId ? block.content : null;
+      if (!Array.isArray(content) || content.length > 64) return null;
+      const candidates = content.filter(row => row?.type === 'text' && typeof row.text === 'string' && row.text.includes('"runReport"'));
+      if (candidates.length !== 1 || candidates[0].text.length > 200_000) return null;
+      let value; try { value = JSON.parse(candidates[0].text); } catch { return null; }
+      return runExact(value?.runReport, ['runId']) && runId(value.runReport.runId)
+        ? { seq: event.seq, turn: data.turn, runId: value.runReport.runId } : null;
+    }
+    const runReportDefinition = {
+      kind: RUN_REPORT_KEY, target: 'chat',
+      match: event => {
+        if (!runInt(event.data?.turn, 0)) return null;
+        if (event.type === 'turn/start') return { id: String(event.data.turn), role: 'start' };
+        if (event.type === 'turn/end') return { id: String(event.data.turn), role: 'end' };
+        return runReportRefFromEvent(event) ? { id: String(event.data.turn), role: 'update' } : null;
+      },
+      start: (_context, match) => ({ turn: match.event.data.turn, seq: match.event.seq, ended: false, runs: [] }),
+      update: ({ state }, { event }) => {
+        if (event.type === 'turn/end' && event.data?.turn === state.turn) return { ...state, ended: true };
+        const ref = runReportRefFromEvent(event);
+        if (!ref || ref.turn !== state.turn || state.runs.some(row => row.runId === ref.runId) || state.runs.length >= 16) return state;
+        return { ...state, runs: [...state.runs, { runId: ref.runId, seq: ref.seq }] };
+      },
+      buildViewNode: context => !context.state || context.state.ended ? null : {
+        key: context.key, kind: 'run-report-live', id: context.id, target: 'chat',
+        anchorSeq: context.state.seq + 0.1, location: context.start?.location ?? { kind: 'unresolved' },
+        visibility: 'visible', data: { turn: context.state.turn },
+      },
+      buildLocationData: ({ state }, scope) => scope === 'turn'
+        ? { kind: 'turn', turn: state.turn, key: RUN_REPORT_KEY, value: { turn: state.turn, runs: state.runs } } : null,
+    };
+    const RUN_REPORT_UNAVAILABLE_MS = 5000;
+    // Subscribe before the initial read; one in-flight read coalesces committed revisions, including terminal ones.
+    function RunReportLive({ runId: id, turn, runReports, openWork, onOpenRun }) {
+      const [shown, setShown] = React.useState(null), [failed, setFailed] = React.useState(false), [attempt, setAttempt] = React.useState(0);
+      const accepted = React.useRef(null);
+      const selector = id === undefined ? { turn } : { runId: id }, key = id ?? 'turn:' + turn;
+      const current = accepted.current?.api === runReports && accepted.current.key === key;
+      const rows = current && shown?.scope === accepted.current ? shown.rows : [];
+      React.useEffect(() => {
+        const control = new AbortController();
+        const scope = { api: runReports, key, rows: new Map() };
+        accepted.current = scope; setShown({ scope, rows: [] }); setFailed(false);
+        let reading = false, dirty = false;
+        const notified = new Map();
+        const read = async () => {
+          if (control.signal.aborted || typeof runReports?.read !== 'function') return;
+          if (reading) { dirty = true; return; }
+          reading = true;
+          do {
+            dirty = false;
+            const flight = new AbortController();
+            let timeout;
+            const cancel = () => { clearTimeout(timeout); flight.abort(control.signal.reason); };
+            control.signal.addEventListener('abort', cancel, { once: true });
+            timeout = setTimeout(() => {
+              if (!scope.rows.size) setFailed(true);
+              flight.abort(new Error('RUN_REPORT_READ_TIMEOUT'));
+            }, RUN_REPORT_UNAVAILABLE_MS);
+            try {
+              const value = await runReports.read(selector, flight.signal);
+              if (control.signal.aborted || flight.signal.aborted || accepted.current !== scope) return;
+              const next = Array.isArray(value) ? value : value ? [value] : [];
+              if (next.length > 16) throw new Error('RUN_REPORT_BINDING_INVALID');
+              for (const row of next) {
+                if (id !== undefined && row?.runId !== id) continue;
+                const view = runReportView(scope.rows.get(row?.runId), row);
+                if (view && (scope.rows.has(view.runId) || scope.rows.size < 16)) scope.rows.set(view.runId, view);
+              }
+              setShown({ scope, rows: [...scope.rows.values()] }); setFailed(false);
+            } catch { if (!control.signal.aborted && !scope.rows.size) setFailed(true); }
+            finally { clearTimeout(timeout); control.signal.removeEventListener('abort', cancel); flight.abort(); }
+          } while (dirty && !control.signal.aborted);
+          reading = false;
+        };
+        const off = runReports?.subscribe?.(event => {
+          if (!runId(event?.runId) || !runInt(event.revision, 1) || (id !== undefined && event.runId !== id)) return;
+          if (event.revision <= Math.max(scope.rows.get(event.runId)?.revision ?? 0, notified.get(event.runId) ?? 0)) return;
+          notified.set(event.runId, event.revision); void read();
+        });
+        void read();
+        return () => { control.abort(); off?.(); };
+      }, [id, turn, runReports, attempt]);
+      const card = report => h(RunReportCard, { key: report?.runId ?? key, report, failed: failed && !report, actions: {
+        reload: () => { setFailed(false); setAttempt(value => value + 1); },
+        requestId: action => runReports.requestId?.((report?.runId ?? key) + ':' + action),
+        openCard: target => openWork?.(target.workId, target.version),
+        openRun: target => onOpenRun?.(target.runId),
+        stop: request => runReports.stop(request),
+        regenerate: request => runReports.regenerate(request),
+        account: request => runReports.account(request),
+      } });
+      return id === undefined ? h(React.Fragment, null, rows.map(card)) : card(rows[0] ?? null);
+    }
+    /** Both live native nodes and settled tails use the exact Host origin turn, never "latest". */
+    function RunReportSlot(props) {
+      const owner = props.useMemberAccess(value => value);
+      const [selection, selectRun] = React.useState(null);
+      const [, refresh] = React.useState(0);
+      React.useEffect(() => props.subscribeRunReportScope?.(() => refresh(value => value + 1)), [props.subscribeRunReportScope]);
+      const data = props.node?.data ?? props.turn?.data?.get?.(RUN_REPORT_KEY);
+      const turn = data?.turn;
+      const api = owner?.allowed && runInt(turn, 0) ? props.getRunReports?.(props.sessionId, owner) : null;
+      if (!api) return null;
+      const scope = api.scopeKey + ':' + turn, selected = selection?.scope === scope ? selection.runId : undefined;
+      return h(RunReportLive, { key: scope + ':' + (selected ?? 'turn'), ...(selected ? { runId: selected } : { turn }),
+        runReports: api, openWork: props.openList, onOpenRun: runId => { if (/^[a-f0-9]{64}$/.test(runId)) selectRun({ scope, runId }); } });
     }
 
     function WorkVideo({playerRef,...props}){
@@ -3459,12 +3934,12 @@ function createOriginalRecoveryPanel({ React, readError }) {
         h('p', null, '这里保存的是本作品的生成方案，供本作品之后的生成使用；保存本身不会开始生成，也不会扣费。角色、字幕和封面开关在「短剧角色」中设置。'),
         // D8 (owner decision 19 Oct): the plan can still change before the first paid confirmation.
         // Review fix: "will not be submitted" only while the Host has a registered pre-submit check (pending.guarded),
-        // and only for versions the Host sees before the paid step (no execution binding, not at NEEDS_CONFIRMATION).
+        // and only for versions the Host sees before the paid step (no execution binding yet).
         view.pending && !view.pending.stale ? h('p', { className: 'bsdr-plan-pending' }, view.pending.guarded
-          ? 'V' + view.pending.version + ' 还没有提交生成。在这里保存修改后，V' + view.pending.version + ' 原来的准备不会再提交，需要按新方案重新准备和报价。原任务费用以账单为准。'
+          ? 'V' + view.pending.version + ' 还没有提交生成。在这里保存修改后，V' + view.pending.version + ' 原来的准备不会再提交，会按新方案重新准备。原任务费用以账单为准。'
           : 'V' + view.pending.version + ' 还没有提交生成。这里保存的修改用于本作品之后的生成；V' + view.pending.version + ' 已有的准备不受影响。') : null,
         view.pending?.stale ? h('p', { className: 'bsdr-plan-pending', role: 'status' }, view.pending.guarded
-          ? 'V' + view.pending.version + ' 的原准备早于方案修改，不会再提交；原任务费用以账单为准。在原对话中说「按新方案生成」，会按当前方案重新准备并重新报价。'
+          ? 'V' + view.pending.version + ' 的原准备早于方案修改，不会再提交；原任务费用以账单为准。在原对话中说「按新方案生成」，会按当前方案重新准备。'
           : 'V' + view.pending.version + ' 的原准备早于方案修改，不受这次修改影响；当前方案用于本作品之后的生成。') : null,
         inspection.unavailable ? h('p', { role: 'status' }, '暂时无法读取模型和规格选项（CODE：' + inspection.unavailable + '）。已有方案仍可查看和修改台词。') : null,
         h('fieldset', { className: 'bsdr-plan-spec', disabled: busy },
@@ -3614,11 +4089,9 @@ function createOriginalRecoveryPanel({ React, readError }) {
           h('p', null, '记录时间：' + (row.at ?? '未记录')))))
           : h('p', null, '未记录失败原因')));
     }
+    // Owner O12-A (26 Oct): the card shows no amount. A known cost points to Volcengine's bill; an unknown one says so.
     function taskReportCost(cost) {
-      if (cost.evidence === 'UNKNOWN' || cost.amountUnits === null) return '费用未知'
-      const amount = BigInt(cost.amountUnits), fraction = (amount % 1000000n).toString().padStart(6, '0').replace(/0+$/, '');
-      return (amount / 1000000n).toString() + (fraction ? '.' + fraction : '') + ' 元'
-        + (cost.evidence === 'PROVIDER' ? '（供应商费用记录）' : '（本地记账，供应商账单未确认）');
+      return cost.evidence === 'UNKNOWN' || cost.amountUnits === null ? '费用未知' : '费用以火山引擎账单为准';
     }
     function taskResultUrl(value) {
       try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password ? url.href : null; }
@@ -3698,7 +4171,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
     }
 
 
-    function WorkCard({ t, readWorks, readSourceConversation, returnSource, prepareWorkMusic, generationActions, leaveMusic, workId, initialVersion, onChanged, onVersionChange }) {
+    function WorkCard({ t, readWorks, readSourceConversation, returnSource, prepareWorkMusic, openWorkCover, generationActions, leaveMusic, workId, initialVersion, onChanged, onVersionChange }) {
       const localLeaveMusic = React.useRef(() => true);
       const musicGuard = leaveMusic ?? localLeaveMusic;
       const [version, setVersion] = React.useState(initialVersion);
@@ -3726,6 +4199,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
       const masterPlayer = React.useRef(null);
       React.useEffect(() => { setWordEdits({});setProofreadOffset(0); }, [workId, version]);
       const [actionBusy, setActionBusy] = React.useState(false);
+      const [coverOpen,setCoverOpen]=React.useState(false);
       const [musicBusy, setMusicBusy] = React.useState(false);
       const [musicPending, setMusicPending] = React.useState(false);
       const [actionMessage, setActionMessage] = React.useState(null);
@@ -4006,12 +4480,16 @@ function createOriginalRecoveryPanel({ React, readError }) {
           sectionError?.section===tab&&work.sections?.[tab]==='error'?h('div',{role:'alert'},sectionError.message,
             h('button',{type:'button',onClick:()=>setSectionRetry(value=>value+1)},t('retryRead'))):null,
           h('div', { className: 'bsdr-overview', hidden: tab !== 'overview' }, h(WorkMusic, {
-            key: work.workId + ':' + work.selectedVersion + ':' + ownerEpoch, t, work, ownerEpoch, prepareWorkMusic,
+            key: work.workId + ':' + work.selectedVersion + ':' + ownerEpoch, t, work, ownerEpoch, prepareWorkMusic, coverOpen,
             disabled: actionBusy || subtitleUncertain || renderUncertain || versionCommitUnknown, subtitleDirty: Object.keys(wordEdits).length > 0, subtitleUncertain, renderUncertain,
             operation: actionOperation, leaveMusic: musicGuard, onBusy: setMusicBusy, onPending: setMusicPending,
             onChanged: nextVersion => { setVersion(nextVersion); setRevision(value => value + 1); onChanged?.(workId, nextVersion); }
           }, tab === "overview" ? h(React.Fragment, null,
             h(WorkVideoPreview,{video,work,delivery,deliveryKey,reverifyFiles,t}),
+            h(WorkCoverEditor,{key:work.workId+':'+work.selectedVersion+':'+ownerEpoch,work,ownerEpoch,openWorkCover,
+              disabled:actionBusy||musicBusy||musicPending||subtitleUncertain||renderUncertain||versionCommitUnknown,
+              operation:actionOperation,onBusy:setMusicBusy,onPending:setMusicPending,onOpen:setCoverOpen,
+              onChanged:next=>{setCoverOpen(false);setVersion(next);setRevision(v=>v+1);onChanged?.(workId,next);}}),
             h(OriginalRecoveryPanel,{key:work.workId+':'+ownerEpoch,sessionId:work.sourceSessionId,disabled:versionCommitUnknown||actionBusy||musicBusy||musicPending||subtitleUncertain||renderUncertain,readWorks,openList:(id,number)=>{if(musicGuard.current()){setVersion(number);setRevision(v=>v+1);onVersionChange?.(id,number);}}}),
             // D7-VC (D7-1): the post-process is its own line under the playable source (SNAPSHOT-CONTRACT §3).
             h(PostprocessLine, { key: work.workId + ':' + work.selectedVersion, value: postprocess, workId: work.workId, ownerEpoch, readWorks,
@@ -4168,7 +4646,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
         actionMessage ? h("p", { role: actionMessage.error ? "alert" : "status" }, actionMessage.text) : null);
     }
 
-    const inject = ["slots", "locale", "uiConversation", "remote", "remote.videoSettings", "uiWorkspace", "fileUpload", "layout", "sidebarRight", "sessions"];
+    const inject = ["slots", "locale", "uiConversation", "remote", "remote.videoSettings", "remote.commands", "uiWorkspace", "fileUpload", "layout", "sidebarRight", "sessions"];
     // BEGIN PB-01 PUBLISH CONFIRM CARD
     // Publishing previews are read-only. Native human dialogue is the only
     // confirmation path; this renderer never creates or revokes authorization.
@@ -4540,6 +5018,20 @@ function createOriginalRecoveryPanel({ React, readError }) {
       buildLocationData:({state},scope)=>scope==="turn"&&state.failures.length
         ?{kind:"turn",turn:state.turn,key:TECHNICAL_FAILURE_KEY,value:state.failures}:null,
     };
+    // Diagnostics export (owner, 28 Oct): one click runs the Host's /diagnostics command for this session. The file
+    // holds build, task steps and error codes only (no keys, message text or media); the Host returns where it went.
+    function DiagnosticsExportButton({ sessionId, exportDiagnostics }) {
+      const [state, setState] = React.useState({ kind: "idle", text: "" });
+      if (typeof exportDiagnostics !== "function" || typeof sessionId !== "string" || !sessionId) return null;
+      const run = async () => {
+        setState({ kind: "busy", text: "" });
+        try { setState({ kind: "done", text: await exportDiagnostics(sessionId) }); }
+        catch { setState({ kind: "error", text: "诊断信息导出失败，原任务和记录未受影响。也可以在对话框输入 /diagnostics 再试。" }); }
+      };
+      return h("div", { className: "bsdr-diagnostics" },
+        h("button", { type: "button", disabled: state.kind === "busy", onClick: run }, state.kind === "busy" ? "正在导出诊断信息…" : "导出诊断信息"),
+        state.text ? h("p", { role: state.kind === "error" ? "alert" : "status" }, state.text) : null);
+    }
     function TechnicalFailureSlot(props) {
       const t=props.t??(key=>zh[key]);
       const failures=props.turn?.data?.get?.(TECHNICAL_FAILURE_KEY);
@@ -4557,17 +5049,22 @@ function createOriginalRecoveryPanel({ React, readError }) {
           f.code==="RENDER_TIMEOUT"?"technicalRenderTimeout":f.code==="ASR_TIMESTAMPS_INVALID"?"technicalAsrInvalid":"technicalSpecRejected")),
         f.provider?h("p",null,f.provider.code+" · "+f.provider.field+" · HTTP "+f.provider.httpStatus):null,
         h("p",null,t("technicalPreserved")),
-        h("p",null,t(f.name==="seedance_generate"?"technicalNoGeneration":"technicalNoEdit")))));
+        h("p",null,t(f.name==="seedance_generate"?"technicalNoGeneration":"technicalNoEdit")),
+        h(DiagnosticsExportButton,{sessionId:props.sessionId,exportDiagnostics:props.exportDiagnostics}))));
     }
     function apply(ctx) {
+      ctx.uiConversation.events.register(runReportDefinition);
       ctx.uiConversation.events.register(deliveryDefinition);
       ctx.uiConversation.events.register(publishConfirmDefinition);
       ctx.uiConversation.events.register(technicalFailureDefinition);
       ctx.effect(() => ctx.locale.register(NS, { zh, en }), "baishang-delivery-results: dictionaries");
       const pendingOperations = new Map();
       const sharedReads = new Map();
+      const runReportScopes = new Map(), runReportScopeListeners = new Set(), runReportRequests = new Map();
+      const subscribeRunReportScope = listener => { runReportScopeListeners.add(listener); return () => runReportScopeListeners.delete(listener); };
       let serviceEpoch = 0, disposed = false, worksLifetime = new AbortController(), generationLifetime = new AbortController();
       const invalidateWorks = reason => { serviceEpoch++; worksLifetime.abort(new Error(reason)); worksLifetime = new AbortController();
+        runReportScopes.clear(); for (const listener of runReportScopeListeners) listener();
         for(const [key,job] of sharedReads)if(!job.generation){job.controller.abort(new Error(reason));sharedReads.delete(key);} };
       const invalidateGeneration = reason => { generationLifetime.abort(new Error(reason)); generationLifetime = new AbortController();
         for(const [key,job] of sharedReads)if(job.generation){job.controller.abort(new Error(reason));sharedReads.delete(key);} };
@@ -4591,7 +5088,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
         request = { ...request };
         // Generation operations survive a same-account service refresh.
         // The local detail/files hint is never sent to Host and cannot relax a media mutation.
-        const generation = ['readGeneration', 'cancelGeneration', 'confirmGeneration', 'resumeGeneration'].includes(request.action)
+        const generation = ['readGeneration', 'cancelGeneration', 'resumeGeneration'].includes(request.action)
           || ['detail', 'files'].includes(request.action) && knownGeneration === true;
         signal = AbortSignal.any([signal, generation ? generationLifetime.signal : worksLifetime.signal].filter(Boolean));
         const repair = ['repair', 'reviseSubtitle'].includes(request.action);
@@ -4849,6 +5346,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
       };
       // Prepare only. The card must abort this signal when its selection changes,
       // and retain this same prepared request after an uncertain submission.
+      const openWorkCover=(selection,target,signal)=>openWorkCoverEditor(ctx,readWorks,selection,target,signal);
       const prepareWorkMusic = async (selection, music, signal, file) => {
         signal.throwIfAborted();
         const uploading = file !== undefined;
@@ -5023,7 +5521,58 @@ function createOriginalRecoveryPanel({ React, readError }) {
         receipt.state=value.state;
         return value;
       };
-      const injected = () => ({ readWorks, playWork, readSourceConversation, returnSource, prepareWorkMusic, generationActions, readPreparations, callPreparation, openList, openLegacy, registerLeaveGuard, beginNavigation,
+      const getRunReports = (sessionId, access) => {
+        if (!productionText(sessionId, 200) || !access.allowed) return null;
+        const scopeKey = JSON.stringify([sessionId, access.ownerKey, access.generation, serviceEpoch]);
+        if (runReportScopes.has(scopeKey)) return runReportScopes.get(scopeKey);
+        const epoch = serviceEpoch, service = serviceIdentity(ctx.remote.videoSettings), lifetime = worksLifetime.signal;
+        const perform = async (name, request, callerSignal) => {
+          const signal = AbortSignal.any([lifetime, callerSignal].filter(Boolean));
+          const current = () => {
+            signal.throwIfAborted();
+            const next = ctx.uiWorkspace.directoryAccess.getSnapshot();
+            if (disposed || epoch !== serviceEpoch || serviceIdentity(ctx.remote.videoSettings) !== service)
+              throw new Error('GENERATION_SERVICE_CHANGED');
+            if (!next.allowed || next.ownerKey !== access.ownerKey || next.generation !== access.generation) throw new Error('MEMBER_CHANGED');
+          };
+          current();
+          const identity = (await readHostIdentity({ action: 'readIdentity' }, signal, current)).value;
+          current();
+          const response = await ctx.remote.videoSettings[name]({ ...request, sessionId, ownerEpoch: identity.ownerEpoch }, signal);
+          current();
+          if (!response?.ok) throw workError(response?.error, 'RUN_REPORT_UNAVAILABLE');
+          const value = response.value;
+          if (name !== 'readRunReport') return value;
+          if (!Array.isArray(value) || value.length > 16) throw new Error('RUN_REPORT_BINDING_INVALID');
+          const seen = new Set();
+          for (const row of value) {
+            if (!runExact(row, ['sessionId','ownerKey','ownerEpoch','origin','report'])
+              || row.sessionId !== sessionId || row.ownerKey !== identity.ownerKey || row.ownerEpoch !== identity.ownerEpoch
+              || !runExact(row.origin, ['turn','turnStartSeq','humanMessageId','callId'])
+              || !runInt(row.origin.turn, 0) || !runInt(row.origin.turnStartSeq, 0)
+              || !runId(row.origin.humanMessageId) || !runId(row.origin.callId) || !runReportShape(row.report)
+              || (request.runId !== undefined ? row.report.runId !== request.runId : row.origin.turn !== request.turn)
+              || seen.has(row.report.runId)) throw new Error('RUN_REPORT_BINDING_INVALID');
+            seen.add(row.report.runId);
+          }
+          return request.runId !== undefined ? value[0]?.report ?? null : value.map(row => row.report);
+        };
+        const api = { scopeKey, read: (request, signal) => perform('readRunReport', request, signal),
+          subscribe: listener => ctx.remote.$on('runReport/updated', event => {
+            if (!lifetime.aborted) listener(event);
+          }),
+          requestId: action => {
+            const key = JSON.stringify([access.ownerKey, sessionId, action]);
+            if (!runReportRequests.has(key)) runReportRequests.set(key, crypto.randomUUID());
+            return runReportRequests.get(key);
+          },
+          stop: request => perform('stopRunReport', request),
+          regenerate: request => perform('regenerateRunReport', request),
+          account: request => perform('readRunReportAccount', request),
+        };
+        runReportScopes.set(scopeKey, api); return api;
+      };
+      const injected = () => ({ getRunReports, subscribeRunReportScope, readWorks, playWork, readSourceConversation, returnSource, prepareWorkMusic, openWorkCover, generationActions, readPreparations, callPreparation, openList, openLegacy, registerLeaveGuard, beginNavigation,
         retainLegacy: (sessionId, signal) => ctx.sessions.retain(sessionId, { source: 'videoCard', signal }),
         returnWorkspace: () => ctx.layout.selectPanel(null),
         hooks: { memberAccess: ctx.uiWorkspace.directoryAccess } });
@@ -5035,7 +5584,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
           const mediaChanged = changed || next.generation !== access.generation;
           access = next;
           if (mediaChanged) { invalidateWorks('MEMBER_CHANGED'); pendingOperations.clear(); asrRetryObservations.clear(); }
-          if (changed) { invalidateGeneration('MEMBER_CHANGED'); ctx.sidebarRight.closePanel(panelKey); view.actions.clear(); }
+          if (changed) { runReportRequests.clear(); invalidateGeneration('MEMBER_CHANGED'); ctx.sidebarRight.closePanel(panelKey); view.actions.clear(); }
         });
         return () => { off(); leaving = true; ctx.sidebarRight.closePanel(panelKey); view.actions.clear(); pendingOperations.clear(); asrRetryObservations.clear(); };
       }, "video cards member selection");
@@ -5050,6 +5599,12 @@ function createOriginalRecoveryPanel({ React, readError }) {
       ctx.slots.inject('video.card.legacy', () => ctx.slots.register({
         name: 'video.card.legacy', locale: NS,
       }, LegacySessionCard));
+      ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
+        name: 'conversation.chat.node', key: 'run-report-live', locale: NS, inject: injected,
+      }, RunReportSlot));
+      ctx.slots.inject('conversation.chat.turnTail', () => ctx.slots.register({
+        name: 'conversation.chat.turnTail', id: '@baishang-ai/dsh-delivery-results/run-report', order: -120, locale: NS, inject: injected,
+      }, RunReportSlot));
       ctx.slots.inject("conversation.chat.turnTail", () => ctx.slots.register({
         name: "conversation.chat.turnTail",
         id: "@baishang-ai/dsh-delivery-results",
@@ -5066,14 +5621,21 @@ function createOriginalRecoveryPanel({ React, readError }) {
       ctx.slots.inject("conversation.chat.turnTail",()=>ctx.slots.register({
         name:"conversation.chat.turnTail",id:"@baishang-ai/dsh-delivery-results/technical-failure",order:-105,locale:NS,
         // D7-VC (D7-4): a refusal item opens the page that fixes it (navigation only).
-        inject:()=>({openPage:page=>{if(Object.hasOwn(READINESS_PAGES,page))ctx.emit?.('settings/open-section',page);}}),
+        inject:()=>({openPage:page=>{if(Object.hasOwn(READINESS_PAGES,page))ctx.emit?.('settings/open-section',page);},
+          exportDiagnostics:async sessionId=>{
+            const result=await ctx.remote.commands.execute(sessionId,'/diagnostics',[]);
+            const output=result?.ok?result.value?.result:null;
+            if(!output||output.kind!=='success'||typeof output.text!=='string')throw new Error(output?.text??'DIAGNOSTICS_FAILED');
+            return output.text;
+          }}),
       },TechnicalFailureSlot));
     }
 
     exports.apply = apply;
     exports.technicalFailureUi = Object.freeze({Slot:TechnicalFailureSlot,technicalFailureFromEvent,readinessRefusal,ReadinessRefusal});
-    exports.generationUiContracts = Object.freeze({ formatMicroCny, generationQuoteView,
+    exports.generationUiContracts = Object.freeze({ generationQuoteView, generationCostJob,
       acceptGenerationStatus, generationUsageView, GenerationCostCard, GenerationReadiness, GenerationWorkProgress });
+    exports.runReportUi = Object.freeze({ RunReportCard, runReportView, RunReportSlot, runReportRefFromEvent, runReportDefinition });
     exports.publishConfirmationFromEvent = publishConfirmationFromEvent;
     exports.publishCardRows = publishCardRows;
     exports.publishScheduleText = publishScheduleText;

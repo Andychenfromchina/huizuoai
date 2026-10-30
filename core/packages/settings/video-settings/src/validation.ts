@@ -282,8 +282,6 @@ export const errorMessages: Record<string, string> = {
   TASK_DEPENDENCY_FAILED: "前一步未完成，此项暂未执行。",
   TASK_STOPPED: "任务已收到停止请求。",
   PLATFORM_UNAVAILABLE: "所选平台当前不可用。",
-  COST_POLICY_CONFLICT: '费用偏好已变化，请重新读取后保存。',
-  COST_POLICY_UI_ONLY: '请在设置中修改费用偏好。',
   EDIT_HDR_SOURCE_UNSUPPORTED: '该视频为 HDR 格式，请在相机中关闭 HDR 后重新拍摄，或导出 SDR 版本',
   EDIT_INGEST_CONTRACT_INVALID: '素材导入请求或校验记录不一致，已停止采用。',
   EDIT_INGEST_AUDIO_REQUIRED: '视频缺少可读取音轨，无法完成当前导入校验。',

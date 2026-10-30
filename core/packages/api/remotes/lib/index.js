@@ -48,6 +48,10 @@ const API_REMOTE_FORWARDED_EVENTS = [
 		mode: "emit"
 	},
 	{
+		event: "runReport/updated",
+		mode: "emit"
+	},
+	{
 		event: "cordis/request-run",
 		mode: "emit"
 	},

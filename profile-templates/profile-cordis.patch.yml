@@ -123,7 +123,6 @@
         workspaceRoot: '{{workspace}}'
         hostStateRoot: '{{userData}}/harness/baishang-ai/ark-generation'
         videoProviderStoragePath: '{{userData}}/harness/baishang-ai/video-providers.json'
-        rightsAuthorityPath: '{{userData}}/harness/baishang-ai/ark-generation/rights-authority.sqlite'
         generationContracts:
           bundleRoot: '{{appResources}}/baishang-entry'
           catalog:
@@ -140,20 +139,14 @@
           - ark-content-generation-cn-beijing.tos-cn-beijing.volces.com
           - ark-acg-cn-beijing.tos-cn-beijing.volces.com
         characterStoragePath: '{{userData}}/harness/baishang-ai/characters.json'
-        governancePath: '{{workspace}}/config/governance.yaml'
         ledgerPath: '{{workspace}}/approved/.ark-generation-consumption.sqlite'
         modelToolsEnabled: true
         legacyHttpRoutesEnabled: false
-        hostBudgetRequired: false
-        hardCapCny: null
-        paidGenerationAuthorization:
-          sourceId: user-model-authorization-20260915-r2
-          sourceSha256: 08ec81748e471fd4343d8351dd51a1880373f4c01c649f6c8f82e228488ad2db
         requestTimeoutMs: 30000
         ffmpegPath: '{{appResources}}/baishang-entry/app/input/packages/dsh-media-runtime-darwin-arm64/bin/ffmpeg'
-        ffmpegSha256: 99758c68e4631f60aaf8feb8ae5d753e070b4934a445023440dc9dc9f1970334
+        ffmpegSha256: 00a5a0329d4e014b403fcaaa7404e48af0bd436e966ba3041a1359a2c21bde04
         ffprobePath: '{{appResources}}/baishang-entry/app/input/packages/dsh-media-runtime-darwin-arm64/bin/ffprobe'
-        ffprobeSha256: d0090b80109e12b429e68394bfa48e7dc627d65e8479e1e82887a32f3ec428b3
+        ffprobeSha256: 61c38f568b7b9a57cda2d0b0d2313ede60bab858d6cdc83c813e6dba2bcc8cc8
     - id: preset-new-media
       name: '@deepseek-ai/dsh-agent-preset'
       config:
@@ -198,8 +191,6 @@
                 - ark_generation_prepare
                 - ark_generation_character_status
                 - ark_generation_status
-                - ark_generation_rights_confirm
-                - ark_generation_paid_authorize
                 - ark_generation_execute
                 - ark_generation_complete
                 - platform_publish_direct
@@ -554,26 +545,26 @@
         runtime:
           ffmpeg:
             path: '{{appResources}}/baishang-entry/app/input/packages/dsh-media-runtime-darwin-arm64/bin/ffmpeg'
-            sha256: 99758c68e4631f60aaf8feb8ae5d753e070b4934a445023440dc9dc9f1970334
+            sha256: 00a5a0329d4e014b403fcaaa7404e48af0bd436e966ba3041a1359a2c21bde04
           ffprobe:
             path: '{{appResources}}/baishang-entry/app/input/packages/dsh-media-runtime-darwin-arm64/bin/ffprobe'
-            sha256: d0090b80109e12b429e68394bfa48e7dc627d65e8479e1e82887a32f3ec428b3
+            sha256: 61c38f568b7b9a57cda2d0b0d2313ede60bab858d6cdc83c813e6dba2bcc8cc8
         ingest:
           runtime:
             ffmpeg:
               path: '{{appResources}}/baishang-entry/app/input/packages/dsh-media-runtime-darwin-arm64/bin/ffmpeg'
-              bytes: 9457200
-              sha256: 99758c68e4631f60aaf8feb8ae5d753e070b4934a445023440dc9dc9f1970334
+              bytes: 11727536
+              sha256: 00a5a0329d4e014b403fcaaa7404e48af0bd436e966ba3041a1359a2c21bde04
             ffprobe:
               path: '{{appResources}}/baishang-entry/app/input/packages/dsh-media-runtime-darwin-arm64/bin/ffprobe'
-              bytes: 9249040
-              sha256: d0090b80109e12b429e68394bfa48e7dc627d65e8479e1e82887a32f3ec428b3
+              bytes: 11519328
+              sha256: 61c38f568b7b9a57cda2d0b0d2313ede60bab858d6cdc83c813e6dba2bcc8cc8
             bundledPython:
               path: '{{appResources}}/baishang-entry/app/input/packages/dsh-asr-runtime-darwin-arm64/python/bin/python3.9'
               bytes: 68816
               sha256: 9dc2566e636d2045153fcd456a745c2d1318ce94a0b3c6a0bb26884abb25cf9c
           implementation:
-            sha256: 978420928ada624382583184b45e65e7dbd3e973796d222522b2baf601efd625
+            sha256: 5ea7fa99613304ded1d696d76475effd6435bbf696423cc3a4bc071ebb461f72
             files:
               - role: bundled-python
                 path: '{{appResources}}/baishang-entry/app/input/packages/dsh-asr-runtime-darwin-arm64/python/bin/python3.9'
@@ -605,16 +596,16 @@
                 sha256: 38ed6abb6a598c51a336823c17d621bb677ce63b390c2b0f6f0454bc9b473ff9
               - role: editing-python
                 path: '{{appResources}}/baishang-entry/app/input/packages/dsh-local-media-drawing/render_editing.py'
-                bytes: 103337
-                sha256: 63767ac3845df061a6d8f9523cfbfb1c687a6baebd5e203e4e6e94108246b0a9
+                bytes: 105494
+                sha256: a2fd1fcaeb79b8bdd97320713d095bb0554e8d508b7b69b783a2341d8ec08b73
               - role: ffmpeg
                 path: '{{appResources}}/baishang-entry/app/input/packages/dsh-media-runtime-darwin-arm64/bin/ffmpeg'
-                bytes: 9457200
-                sha256: 99758c68e4631f60aaf8feb8ae5d753e070b4934a445023440dc9dc9f1970334
+                bytes: 11727536
+                sha256: 00a5a0329d4e014b403fcaaa7404e48af0bd436e966ba3041a1359a2c21bde04
               - role: ffprobe
                 path: '{{appResources}}/baishang-entry/app/input/packages/dsh-media-runtime-darwin-arm64/bin/ffprobe'
-                bytes: 9249040
-                sha256: d0090b80109e12b429e68394bfa48e7dc627d65e8479e1e82887a32f3ec428b3
+                bytes: 11519328
+                sha256: 61c38f568b7b9a57cda2d0b0d2313ede60bab858d6cdc83c813e6dba2bcc8cc8
               - role: font-resources-python
                 path: '{{appResources}}/baishang-entry/app/input/packages/dsh-local-media-drawing/font_resources.py'
                 bytes: 14046
@@ -1113,13 +1104,13 @@
                 sha256: 252a838643cd3e7170d10733fa040997e0ff89208576d70bbcfca7b21289e163
               - role: settings-python
                 path: '{{appResources}}/baishang-entry/app/input/packages/dsh-local-media-drawing/render_settings.py'
-                bytes: 36005
-                sha256: 949566ca650a69e0e96e2e3de4f9e8be9e6c624de32f3a76723d2d1b8f7c6030
+                bytes: 36635
+                sha256: ab9559247364efc9af91e5d994646ddabfb62642f33b0e13eeeb39ddd5777b50
               - role: subtitle-python
                 path: '{{appResources}}/baishang-entry/app/input/packages/dsh-local-media-drawing/render_subtitle_png.py'
                 bytes: 101798
                 sha256: 3b6f3347665cf84f489def4cb1a2ddfcc94855831fdd7c11af774a973ae8cd6e
               - role: writer-control-python
                 path: '{{appResources}}/baishang-entry/app/input/packages/dsh-local-media-drawing/writer_control.py'
-                bytes: 51773
-                sha256: f656b58b6ad0238da648e37eb7ca5405c6ab213acf52c6d19067857c26dc1862
+                bytes: 51945
+                sha256: 446ed6650747fbb8acef56b98cb1216c10e30a5fe8841a618e31401207f51d40

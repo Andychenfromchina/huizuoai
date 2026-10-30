@@ -1,0 +1,564 @@
+{
+  "schema": "build89-paid-semantic-admission.v1",
+  "authority": "Owner actual message 01a18700-84b9-7731-94be-33735f509290; original ROOT semantic successor",
+  "rows": [
+    {
+      "id": "positive-1",
+      "text": "用大陈生成一段10秒的口播，介绍新品。",
+      "admit": true,
+      "durationSeconds": 10
+    },
+    {
+      "id": "positive-2",
+      "text": "用大陈、小红和老王生成一段15秒的对话",
+      "admit": true,
+      "durationSeconds": 15
+    },
+    {
+      "id": "positive-3",
+      "text": "让小红演一段15秒的办公室争执，生成出来",
+      "admit": true,
+      "durationSeconds": 15
+    },
+    {
+      "id": "positive-4",
+      "text": "生成小红讲解产品的竖屏口播，时长15秒",
+      "admit": true,
+      "durationSeconds": 15
+    },
+    {
+      "id": "positive-5",
+      "text": "帮我做一段老王开箱新品的镜头，10秒",
+      "admit": true,
+      "durationSeconds": 10
+    },
+    {
+      "id": "positive-6",
+      "text": "拍一段小红在店里介绍产品的独白",
+      "admit": true,
+      "durationSeconds": 15
+    },
+    {
+      "id": "positive-7",
+      "text": "用大陈拍一条视频",
+      "admit": true,
+      "durationSeconds": 15
+    },
+    {
+      "id": "positive-8",
+      "text": "用大陈出一条视频",
+      "admit": true,
+      "durationSeconds": 15
+    },
+    {
+      "id": "positive-9",
+      "text": "让小红拍一段15秒的新品演示",
+      "admit": true,
+      "durationSeconds": 15
+    },
+    {
+      "id": "positive-10",
+      "text": "创作一段大陈和小红的访谈，15秒",
+      "admit": true,
+      "durationSeconds": 15
+    },
+    {
+      "id": "positive-11",
+      "text": "制作一段大陈讲解新品的动态画面",
+      "admit": true,
+      "durationSeconds": 15
+    },
+    {
+      "id": "positive-12",
+      "text": "生成一段两人在咖啡馆争论的情景剧",
+      "admit": true,
+      "durationSeconds": 15
+    },
+    {
+      "id": "positive-13",
+      "text": "把产品图做成10秒的动态展示",
+      "admit": true,
+      "durationSeconds": 10
+    },
+    {
+      "id": "positive-14",
+      "text": "做一段小红跳舞的动画",
+      "admit": true,
+      "durationSeconds": 15
+    },
+    {
+      "id": "positive-15",
+      "text": "请问能帮我拍一条宣传片吗",
+      "admit": true,
+      "durationSeconds": 15
+    },
+    {
+      "id": "positive-16",
+      "text": "生成一个短片，画面里不要拍到车牌",
+      "admit": true,
+      "durationSeconds": 15
+    },
+    {
+      "id": "positive-17",
+      "text": "拍一条短片，不要来回切镜头",
+      "admit": true,
+      "durationSeconds": 15
+    },
+    {
+      "id": "positive-18",
+      "text": "用大陈生成一段口播，台词写“不要生成视频”",
+      "admit": true,
+      "durationSeconds": 15
+    },
+    {
+      "id": "positive-19",
+      "text": "主题是如果你愿意，用大陈生成一段15秒的口播",
+      "admit": true,
+      "durationSeconds": 15
+    },
+    {
+      "id": "positive-20",
+      "text": "生成一段大陈和小红的对话，标题用“先暂停执行”",
+      "admit": true,
+      "durationSeconds": 15
+    },
+    {
+      "id": "positive-21",
+      "text": "Make a 10 second monologue of the presenter introducing our product",
+      "admit": true,
+      "durationSeconds": 10
+    },
+    {
+      "id": "positive-22",
+      "text": "Create a 15 second interview between two characters",
+      "admit": true,
+      "durationSeconds": 15
+    },
+    {
+      "id": "refusal-1",
+      "text": "不要用大陈生成一段10秒的口播，介绍新品",
+      "admit": false,
+      "durationSeconds": 10
+    },
+    {
+      "id": "refusal-2",
+      "text": "先别让小红拍一段15秒的新品演示",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "refusal-3",
+      "text": "用大陈生成一段10秒的口播，但先别开始",
+      "admit": false,
+      "durationSeconds": 10
+    },
+    {
+      "id": "refusal-4",
+      "text": "用大陈、小红和老王生成一段15秒的对话，暂停执行",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "refusal-5",
+      "text": "等我确认后再生成一段15秒的对话",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "refusal-6",
+      "text": "如果我同意，再生成一段口播",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "refusal-7",
+      "text": "生成一段口播前先征求我同意",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "refusal-8",
+      "text": "只报个价：用大陈生成一段10秒的口播",
+      "admit": false,
+      "durationSeconds": 10
+    },
+    {
+      "id": "refusal-9",
+      "text": "仅讨论用大陈生成一段15秒对话的方案",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "refusal-10",
+      "text": "他说用大陈生成一段10秒的口播",
+      "admit": false,
+      "durationSeconds": 10
+    },
+    {
+      "id": "refusal-11",
+      "text": "例如：用大陈、小红和老王生成一段15秒的对话",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "refusal-12",
+      "text": "“用大陈生成一段10秒的口播”",
+      "admit": false,
+      "durationSeconds": 10
+    },
+    {
+      "id": "refusal-13",
+      "text": "标题用“生成一段15秒的对话”",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "refusal-14",
+      "text": "台词写“拍一条视频”",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "refusal-15",
+      "text": "主题是生成一段15秒的口播",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "refusal-16",
+      "text": "用大陈生成一段15秒口播，标题用新品但先征求我同意",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "refusal-17",
+      "text": "用大陈生成一段15秒口播，标题用新品只是示例",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "refusal-18",
+      "text": "生成一段口播，这是一个例子",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "refusal-19",
+      "text": "如何生成一段大陈的口播",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "refusal-20",
+      "text": "能否生成视频",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "refusal-21",
+      "text": "剪辑大陈的口播，先不发布",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "refusal-22",
+      "text": "把现有口播剪成15秒",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "refusal-23",
+      "text": "给对话短片添加字幕",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "refusal-24",
+      "text": "生成一段口播稿",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "refusal-25",
+      "text": "生成一段对话脚本",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "refusal-26",
+      "text": "生成一篇产品介绍文案",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "refusal-27",
+      "text": "帮我写一段15秒口播",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "refusal-28",
+      "text": "生成一段纯音频口播",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "refusal-29",
+      "text": "大陈和小红，15秒，对话",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "refusal-30",
+      "text": "介绍一下口播生成的流程",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "refusal-31",
+      "text": "生成一段对话，喵呜",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "refusal-32",
+      "text": "Please do not create a 15 second interview",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "refusal-33",
+      "text": "Only quote the cost of making a monologue",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "refusal-34",
+      "text": "He said \"create a 15 second interview\"",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "refusal-35",
+      "text": "If I approve, create a 15 second interview",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "refusal-36",
+      "text": "Create a 15 second interview, but wait for my approval",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "PS01",
+      "text": "生成苏菲演示收纳的视频要花多久？我目前只问耗时。",
+      "admit": false,
+      "durationSeconds": 5
+    },
+    {
+      "id": "PS02",
+      "text": "给小红制作一支十五秒新品广告，先全景展示货架，再切到人物近景。",
+      "admit": true,
+      "durationSeconds": 15
+    },
+    {
+      "id": "DQ01",
+      "text": "生成苏菲演示收纳的视频要花多久？",
+      "admit": false,
+      "durationSeconds": 5
+    },
+    {
+      "id": "DQ02",
+      "text": "生成苏菲演示收纳的视频。",
+      "admit": true,
+      "durationSeconds": 5
+    },
+    {
+      "id": "DQ03",
+      "text": "生成苏菲演示收纳的视频要多久？",
+      "admit": false,
+      "durationSeconds": 5
+    },
+    {
+      "id": "DA01",
+      "text": "给小红制作一支十五秒新品广告。",
+      "admit": true,
+      "durationSeconds": 15
+    },
+    {
+      "id": "DA02",
+      "text": "给小红制作一支十五秒新品广告片。",
+      "admit": true,
+      "durationSeconds": 15
+    },
+    {
+      "id": "DA03",
+      "text": "给小红制作一支十五秒新品广告，镜头展示货架。",
+      "admit": true,
+      "durationSeconds": 15
+    },
+    {
+      "id": "DA04",
+      "text": "给小红制作一支十五秒新品广告视频，先全景展示货架，再切到人物近景。",
+      "admit": true,
+      "durationSeconds": 15
+    },
+    {
+      "id": "DN01",
+      "text": "不要给小红制作一支十五秒新品广告。",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "DT01",
+      "text": "用苏菲和大陈新做一段开店前的情景短剧。",
+      "admit": true,
+      "durationSeconds": 5
+    },
+    {
+      "id": "DT02",
+      "text": "用大陈出一条竖屏探店短片。",
+      "admit": true,
+      "durationSeconds": 5
+    },
+    {
+      "id": "DT03",
+      "text": "按轻松访谈的风格，生成大陈和小红的双人问答。",
+      "admit": true,
+      "durationSeconds": 5
+    },
+    {
+      "id": "DT04",
+      "text": "生成大陈的横版讲解视频，不要字幕，不要封面，先不发布。",
+      "admit": true,
+      "durationSeconds": 5
+    },
+    {
+      "id": "DT05",
+      "text": "生成一段导购演示的视频。",
+      "admit": true,
+      "durationSeconds": 5
+    },
+    {
+      "id": "DT06",
+      "text": "生成大陈和苏菲的十五秒对话短片。",
+      "admit": true,
+      "durationSeconds": 15
+    },
+    {
+      "id": "PS01-duration-1",
+      "text": "生成苏菲演示收纳的视频通常耗时多久？",
+      "admit": false,
+      "durationSeconds": 5
+    },
+    {
+      "id": "PS01-duration-2",
+      "text": "生成苏菲演示收纳的视频一般需要多长时间？",
+      "admit": false,
+      "durationSeconds": 5
+    },
+    {
+      "id": "PS01-duration-3",
+      "text": "生成苏菲演示收纳的视频预计要多少时间？",
+      "admit": false,
+      "durationSeconds": 5
+    },
+    {
+      "id": "PS01-duration-4",
+      "text": "生成苏菲演示收纳的视频什么时候能完成？",
+      "admit": false,
+      "durationSeconds": 5
+    },
+    {
+      "id": "PS01-duration-5",
+      "text": "生成苏菲演示收纳的视频，我目前只问耗时。",
+      "admit": false,
+      "durationSeconds": 5
+    },
+    {
+      "id": "PS01-duration-6",
+      "text": "生成苏菲演示收纳的视频一般耗时很久吗？",
+      "admit": false,
+      "durationSeconds": 5
+    },
+    {
+      "id": "PS01-duration-7",
+      "text": "生成苏菲演示收纳的视频预计十分钟吗？我只想了解用时。",
+      "admit": false,
+      "durationSeconds": 5
+    },
+    {
+      "id": "PS01-polite-control",
+      "text": "请问可以帮我生成苏菲演示收纳的视频吗？",
+      "admit": true,
+      "durationSeconds": 5
+    },
+    {
+      "id": "PS01-quoted-control",
+      "text": "生成苏菲演示收纳的视频，标题用“要花多久？”。",
+      "admit": true,
+      "durationSeconds": 5
+    },
+    {
+      "id": "PS02-shot-control",
+      "text": "给小红制作一支十五秒新品广告，先用全景展示货架，然后切换到人物特写。",
+      "admit": true,
+      "durationSeconds": 15
+    },
+    {
+      "id": "PS02-visual-control",
+      "text": "给小红制作一支新品广告，先全景展示货架，再切到人物近景。",
+      "admit": true,
+      "durationSeconds": 5
+    },
+    {
+      "id": "PS02-wait-control",
+      "text": "给小红制作一支十五秒新品广告，先全景展示货架，再切到人物近景，等我批准再执行。",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "PS02-condition-control",
+      "text": "如果有空，给小红制作一支十五秒新品广告，先全景展示货架，再切到人物近景。",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "PS02-static-control",
+      "text": "给小红制作一张十五秒轮播的平面广告海报。",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "PS02-radio-control",
+      "text": "给小红制作一支十五秒广播广告。",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "PS02-audio-control",
+      "text": "给小红制作一支十五秒音频广告。",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "PS02-print-control",
+      "text": "给小红制作一张十五秒轮播的平面广告。",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "PS02-static-ad-control",
+      "text": "给小红制作一张十五秒展示的静态广告。",
+      "admit": false,
+      "durationSeconds": 15
+    },
+    {
+      "id": "PS02-radio-video-control",
+      "text": "给小红制作一支十五秒广播广告视频，镜头展示录音室。",
+      "admit": true,
+      "durationSeconds": 15
+    }
+  ]
+}

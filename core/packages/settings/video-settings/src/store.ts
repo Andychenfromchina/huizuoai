@@ -41,8 +41,8 @@ export interface GenerationGovernance {
   schema_version: 'ark-generation-governance.v1'
   migration_complete: true
   external_paid_generation_enabled: boolean
-  require_explicit_paid_generation_approval: true
-  allow_automatic_paid_retry: false
+  require_explicit_paid_generation_approval: boolean
+  allow_automatic_paid_retry: boolean
 }
 export interface VideoSettingsState {
   schemaVersion: 1
@@ -50,11 +50,11 @@ export interface VideoSettingsState {
   authorityRevision?: number
   /** Per-dependency stamps survive deletion, so an old execution cannot regain authority through ABA. */
   authorityGenerations?: Record<string, number>
-  /** Optional in legacy state; the default is always-confirm without a write. */
+  /** R69 / UR-12: retained historical data only; no reader, no budget and no confirmation. */
   costPolicy?: GenerationCostPolicyInput & { revision: string }
   /** Retained historical data only; no reader, authority projection or execution consumer. */
   taskDefaults?: unknown
-  /** Private Host migration in the same member document; never Remote-configurable. */
+  /** R69 / UR-12: retained historical data only (an old private migration); no reader and no paid gate. */
   generationGovernance?: GenerationGovernance
   /** Member queue preference; unknown provider capacity still limits execution to one. */
   generationConcurrency?: { maxConcurrent: number; revision: string }
@@ -104,11 +104,6 @@ export function validGenerationCostPolicy(value: unknown): value is GenerationCo
     && (value.mode === 'always' ? value.max_amount_units === null : value.mode === 'threshold'
       && typeof value.max_amount_units === 'string' && /^(0|[1-9][0-9]{0,38})$/.test(value.max_amount_units))
 }
-export function memberGenerationCostPolicy(state: VideoSettingsState): GenerationCostPolicyInput & { revision: string } {
-  if (state.costPolicy) return structuredClone(state.costPolicy)
-  const policy = { mode: 'always', currency: 'CNY', amount_scale: 1000000, max_amount_units: null } as const
-  return { ...policy, revision: styleSha256(policy) }
-}
 export function validGenerationConcurrency(value: unknown): value is number {
   return Number.isSafeInteger(value) && Number(value) >= 1
 }
@@ -120,7 +115,7 @@ export function validGenerationGovernance(value: unknown): value is GenerationGo
   return record(value) && Object.keys(value).sort().join(',') === 'allow_automatic_paid_retry,external_paid_generation_enabled,migration_complete,require_explicit_paid_generation_approval,schema_version'
     && value.schema_version === 'ark-generation-governance.v1' && value.migration_complete === true
     && typeof value.external_paid_generation_enabled === 'boolean'
-    && value.require_explicit_paid_generation_approval === true && value.allow_automatic_paid_retry === false
+    && typeof value.require_explicit_paid_generation_approval === 'boolean' && typeof value.allow_automatic_paid_retry === 'boolean'
 }
 
 function initialState(): VideoSettingsState {

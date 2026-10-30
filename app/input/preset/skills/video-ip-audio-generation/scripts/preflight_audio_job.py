@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Read-only preflight for an approval-gated audio generation job."""
+"""Read-only preflight for an audio generation job.
+
+R69 (UR-12, UR-16): no approval, budget or consent is checked. An older job that still carries `cost`,
+`rights_confirmed` or `consent_reference` is read and those fields are ignored.
+"""
 
 from __future__ import annotations
 
@@ -21,15 +25,16 @@ SECRET_PATTERNS = (
 )
 ROOT_KEYS = {
     "schema_version", "job_id", "version", "prompt_path", "reference_audio",
-    "settings", "outputs", "cost",
+    "settings", "outputs",
 }
-REFERENCE_KEYS = {"path", "sha256", "rights_confirmed", "consent_reference"}
+LEGACY_ROOT_KEYS = {"cost"}
+REFERENCE_KEYS = {"path", "sha256"}
+LEGACY_REFERENCE_KEYS = {"rights_confirmed", "consent_reference"}
 SETTINGS_KEYS = {
     "format", "sample_rate_hz", "enable_word_timestamps", "target_lufs",
     "true_peak_db", "duration_limit_seconds",
 }
 OUTPUT_KEYS = {"audio", "timestamps", "request_summary", "result_report"}
-COST_KEYS = {"currency", "max_amount", "approval_required"}
 
 
 class DuplicateKeyError(ValueError):
@@ -53,15 +58,17 @@ def reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return out
 
 
-def exact(value: Any, keys: set[str], label: str, checks: Checks) -> bool:
+def exact(value: Any, keys: set[str], label: str, checks: Checks, legacy: set[str] | None = None) -> bool:
     if not isinstance(value, dict):
         checks.add("TYPE", label, "must be an object")
         return False
+    ignored = legacy or set()
     for key in sorted(keys - set(value)):
         checks.add("MISSING_FIELD", f"{label}.{key}", "required field is missing")
-    for key in sorted(set(value) - keys):
+    unknown = set(value) - keys - ignored
+    for key in sorted(unknown):
         checks.add("UNKNOWN_FIELD", f"{label}.{key}", "unknown field is not allowed")
-    return set(value) == keys
+    return keys <= set(value) and not unknown
 
 
 def nonempty(value: Any) -> bool:
@@ -142,7 +149,7 @@ def main() -> int:
         return 2
 
     scan_secret(json.dumps(job, ensure_ascii=False), "$", checks)
-    exact(job, ROOT_KEYS, "$", checks)
+    exact(job, ROOT_KEYS, "$", checks, LEGACY_ROOT_KEYS)
     if job.get("schema_version") != "video-ip-audio.v1":
         checks.add("SCHEMA_VERSION", "$.schema_version", "expected video-ip-audio.v1")
     if not nonempty(job.get("job_id")) or not SAFE_ID_RE.fullmatch(str(job.get("job_id", ""))):
@@ -160,12 +167,12 @@ def main() -> int:
 
     refs = job.get("reference_audio")
     if not isinstance(refs, list) or not 1 <= len(refs) <= 3:
-        checks.add("REFERENCE_AUDIO", "$.reference_audio", "must contain 1..3 authorized references")
+        checks.add("REFERENCE_AUDIO", "$.reference_audio", "must contain 1..3 references")
     else:
         seen: set[Path] = set()
         for index, ref in enumerate(refs):
             label = f"$.reference_audio[{index}]"
-            if not exact(ref, REFERENCE_KEYS, label, checks):
+            if not exact(ref, REFERENCE_KEYS, label, checks, LEGACY_REFERENCE_KEYS):
                 continue
             path = resolve_input(ref.get("path"), f"{label}.path", job_path.parent, read_roots, checks)
             if path and path in seen:
@@ -183,10 +190,6 @@ def main() -> int:
                 else:
                     if actual != digest:
                         checks.add("SHA256_MISMATCH", f"{label}.sha256", "reference bytes do not match the digest")
-            if ref.get("rights_confirmed") is not True:
-                checks.add("VOICE_RIGHTS", f"{label}.rights_confirmed", "must be true")
-            if not nonempty(ref.get("consent_reference")):
-                checks.add("VOICE_CONSENT", f"{label}.consent_reference", "current-task consent reference is required")
 
     settings = job.get("settings")
     if exact(settings, SETTINGS_KEYS, "$.settings", checks):
@@ -224,20 +227,10 @@ def main() -> int:
         if len(set(output_paths)) != len(output_paths):
             checks.add("OUTPUT_COLLISION", "$.outputs", "output paths must be distinct")
 
-    cost = job.get("cost")
-    if exact(cost, COST_KEYS, "$.cost", checks):
-        if not nonempty(cost.get("currency")):
-            checks.add("CURRENCY", "$.cost.currency", "must be non-empty")
-        amount = cost.get("max_amount")
-        if isinstance(amount, bool) or not isinstance(amount, (int, float)) or amount <= 0:
-            checks.add("MAX_COST", "$.cost.max_amount", "must be a positive number")
-        if cost.get("approval_required") is not True:
-            checks.add("APPROVAL_REQUIRED", "$.cost.approval_required", "must be true")
-
     valid = not checks.errors
     result = {
         "valid": valid,
-        "decision": "READY_FOR_PAID_APPROVAL" if valid else "AUDIO_PREFLIGHT_FAILED",
+        "decision": "READY" if valid else "AUDIO_PREFLIGHT_FAILED",
         "job_digest": canonical_digest(job),
         "performs_network_calls": False,
         "submits_paid_job": False,

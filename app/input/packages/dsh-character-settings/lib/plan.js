@@ -145,7 +145,8 @@ export function createGenerationPlanBindings(ctx) {
       local.push(...capabilityReasons);
       if (!model) local.push("MODEL_UNSUPPORTED");
       if (!capabilities.resolutions.includes(plan.resolution) || !capabilities.ratios.includes(plan.ratio)) local.push("VIDEO_SPEC_UNSUPPORTED");
-      if (plan.duration.mode === "fixed" && (!Number.isInteger(plan.duration.seconds) || plan.duration.seconds < capabilities.minDurationSeconds || plan.duration.seconds > capabilities.maxDurationSeconds)) local.push("DURATION_UNSUPPORTED");
+      // R69 / UR-15 (C §3.2 F1–F2): a fixed duration is fitted at preparation (whole seconds, the model's range).
+      if (plan.duration.mode === "fixed" && !(Number.isFinite(plan.duration.seconds) && plan.duration.seconds > 0)) local.push("DURATION_UNSUPPORTED");
       if (plan.duration.mode === "auto" && !capabilities.autoDuration) local.push("DURATION_UNSUPPORTED");
       if (model && !model.formats.includes(plan.format)) local.push("VIDEO_SPEC_UNSUPPORTED");
       const taskType = model ? seedanceTaskTypeParameter(plan.provider.model, plan.taskType) : undefined;
@@ -246,7 +247,7 @@ export function createGenerationPlanBindings(ctx) {
       const defaults = options.defaults === undefined ? null : copyPlan(options.defaults);
       const names = selection.characterNames ?? [], normalize = name => name.normalize("NFKC").trim().toLocaleLowerCase("zh-CN");
       if(!Array.isArray(names)||!names.every(name=>safeText(name)&&name.length<=64)||new Set(names.map(normalize)).size!==names.length
-        ||selection.durationSeconds!==undefined&&(!Number.isSafeInteger(selection.durationSeconds)||selection.durationSeconds!==-1&&selection.durationSeconds<=0))fail("INVALID_GENERATION_PLAN");
+        ||selection.durationSeconds!==undefined&&(!Number.isFinite(selection.durationSeconds)||selection.durationSeconds!==-1&&selection.durationSeconds<=0))fail("INVALID_GENERATION_PLAN");
       const { captured, sessionId, signal } = options;
       const currentService=name=>new Proxy({}, {get(_target,key){const service=ctx.get(name);const value=service?.[key];return typeof value==='function'?value.bind(service):value;}});
       const providers=currentService('arkProviderConfigs'),roles=currentService('characterSettings');

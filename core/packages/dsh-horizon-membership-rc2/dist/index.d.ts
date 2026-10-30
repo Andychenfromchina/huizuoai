@@ -1,7 +1,7 @@
 /** Host-only membership composition for the native DeepSeek Messages adapter. */
 import { LlmAdapter, type GenerateOptions } from '@deepseek-ai/dsh-llm';
 import { type DeepSeekAdapterOptions, type DeepSeekConnectionOptions } from '@deepseek-ai/dsh-llm-deepseek';
-import { MembershipClient, type MembershipAuxiliaryAutoReview, type MembershipAuxiliaryCompaction, type MembershipMainTurn, type MembershipNativeCallContext, type MembershipParentOneShotTool, type MembershipPhaseObservation, type MembershipSession, type MembershipClientOptions } from '@horizon/harness-membership';
+import { getMembershipApiDiagnostic, MembershipClient, type MembershipAuxiliaryAutoReview, type MembershipAuxiliaryCompaction, type MembershipMainTurn, type MembershipNativeCallContext, type MembershipParentOneShotTool, type MembershipPhaseObservation, type MembershipSession, type MembershipClientOptions } from '@horizon/harness-membership';
 /** Atomic Host identity and private-storage paths for one membership runtime. */
 export interface MembershipMessagesHostOptions {
     platformBaseUrl: string;
@@ -38,6 +38,24 @@ export interface MembershipMessagesBinding extends MembershipMessagesCallbacks {
     } | undefined;
     /** Safe SDK observations associated with the currently executing native attempt. */
     onMembershipPhase?: (event: MembershipPhaseObservation, options: GenerateOptions, currentContext: MembershipNativeCallContext) => void | Promise<void>;
+    /** R69 UR-14 (option a): the step's request identity, minted by the Host before its first billing call. */
+    getRequestIdentity?: (options: GenerateOptions, currentContext: MembershipNativeCallContext) => {
+        requestId: string;
+        authorizationIdempotencyKey: string;
+        usageIdempotencyKey: string;
+    } | undefined;
+    /** R69 UR-14: what one attempt reached, handed to the Host (main-turn) before the call is closed. */
+    onAttemptFacts?: (facts: Readonly<MembershipAttemptFacts>) => void;
+}
+/** R69 UR-14: the facts of one native attempt, for the Host's check-the-original decision. Unknown stays unset. */
+export interface MembershipAttemptFacts {
+    sendingMarked: boolean;
+    providerContacted: boolean;
+    responseStatus: number | undefined;
+    usageObserved: boolean;
+    billing: ReturnType<typeof getMembershipApiDiagnostic>;
+    code: string | undefined;
+    requestId?: string;
 }
 /**
  * Construct one Messages membership SDK/store owner for a trusted Host.

@@ -1,6 +1,6 @@
+import { sameIdentity } from './same-identity.js';
 import { validProductionRecord } from './production-record.js';
 import { isAbsolute } from 'node:path';
-import { isDeepStrictEqual } from "node:util";
 import { DeliveryResultError, createDeliveryFileAccess } from "./files.js";
 import { deliveryProjectionRecordFromEvent, validContentBinding, isUnverifiedCover } from "./projection.js";
 import { validVideoIdentity } from "./video-identity.js";
@@ -207,7 +207,7 @@ export function createDeliveryResultRefresher(registry, validateDeliveryInput, r
     if(files.some(file=>!isAbsolute(file.relativePath)&&file.cwdReal!==(validatedAccess.workspaceRoot??source.session.cwd)))throw new DeliveryResultError('DELIVERY_WORKSPACE_MISMATCH','交付文件与原任务授权工作区不一致',403);
     signal?.throwIfAborted();
     const current = deliveryRecord(payload, files);
-    if (!isDeepStrictEqual(recordIdentity(current, previous), recordIdentity(previous))) {
+    if (!sameIdentity(recordIdentity(current, previous),recordIdentity(previous))) {
       throw new DeliveryResultError("DELIVERY_RECORD_CHANGED", "原交付报告或文件身份已改变，请重新生成交付结果", 409);
     }
     // No await may separate the final cancellation check from registration.

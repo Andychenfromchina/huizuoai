@@ -190,7 +190,7 @@ def editing_scratch(root, commands):
 
 @contextmanager
 def _legacy_editing_scratch(root, commands):
-    """Remove only this invocation's three WAV intermediates, through held directory FDs."""
+    """Remove only this invocation's four WAV intermediates, through held directory FDs."""
     tmp = root / "tmp"
     root_id = (root.stat().st_dev, root.stat().st_ino)
     if tmp.is_symlink() or not tmp.is_dir() or stat.S_IMODE(tmp.stat().st_mode) != 0o700:
@@ -223,7 +223,7 @@ def _legacy_editing_scratch(root, commands):
                     if (current.st_dev, current.st_ino) != (scratch_stat.st_dev, scratch_stat.st_ino):
                         raise ValueError("EDIT_SCRATCH_IDENTITY_CHANGED")
                     names = os.listdir(scratch_fd)
-                    allowed = {"source-analysis.wav", "source-audio.wav", "selected-music.wav"}
+                    allowed = {"source-analysis.wav", "source-audio.wav", "source-audio-completed.wav", "selected-music.wav"}
                     if set(names) - allowed:
                         raise ValueError("EDIT_SCRATCH_UNKNOWN_ENTRY")
                     sizes = {}
@@ -276,7 +276,7 @@ def validate_request(request):
         for key in ("sha256", "defaultsRevision"):
             if not isinstance(snapshot.get(key), str) or not re.fullmatch(r"[a-f0-9]{64}", snapshot[key]):
                 raise ValueError("FORMAL_SNAPSHOT_REQUIRED: " + key)
-    fields(request["content"], ("title", "subtitle", "subtitleText", "subtitleCues", "transcripts", "wav"), "content")
+    fields(request["content"], ("title", "subtitle", "subtitleText", "subtitleCues", "transcripts", "wav", "editedCover"), "content")
     fields(request["source"], ("path", "sha256", "bytes", "kind", "frameSeconds"), "source")
     if request["source"].get("kind") not in ("video", "image"):
         raise ValueError("INVALID_SOURCE_KIND")
@@ -306,7 +306,10 @@ def validate_request(request):
     validate_styles(snapshot)
     # Reject missing cover intent before allocating scratch or executing media.
     # A selected frame proves only coordinates, never a person's identity/quality.
-    if request["mode"] == "final":
+    if "editedCover" in request["content"]:
+        from edited_cover import validate_edited_cover
+        validate_edited_cover(request)
+    if request["mode"] == "final" and "editedCover" not in request["content"]:
         covers = [t for t in snapshot["targets"] if t["kind"] == "cover"]
         if covers:
             title = request["content"].get("title")
@@ -468,7 +471,7 @@ def render(request_path):
     cover_wrapper = None
     cover_preflights = {}
     for target in snapshot["targets"]:
-        if target["kind"] != "cover":
+        if target["kind"] != "cover" or "editedCover" in content:
             continue
         if cover_wrapper is None:
             cover_wrapper = runpy.run_path(str(ROOT / "video-ip-cover-packaging/scripts/render_default_covers.py"), run_name="bound_cover")
@@ -512,7 +515,7 @@ def render(request_path):
         content, revision_artifacts = prepare_subtitle_revision(request, root)
         artifacts.extend(revision_artifacts)
     rendered_source_sha = sha(source)
-    video_info = probe(source) if request["source"]["kind"] == "video" else None
+    video_info = probe(source) if request["source"]["kind"] == "video" and "editedCover" not in content else None
     frame_seconds = request["source"].get("frameSeconds", 0)
     if editing is not None and editing.get("cleanCoverFrame"):
         frame_seconds = edited_cover_seconds(request, editing)
@@ -520,7 +523,7 @@ def render(request_path):
         number(frame_seconds, "frameSeconds", 0, video_info[1])
         if frame_seconds >= video_info[1]:
             raise ValueError("FRAME_OUTSIDE_DURATION")
-    elif "frameSeconds" in request["source"]:
+    elif "frameSeconds" in request["source"] and "editedCover" not in content:
         raise ValueError("FRAME_REQUIRES_VIDEO")
     cover_source = source
     if video_info and any(t["kind"] == "cover" for t in snapshot["targets"]):
@@ -535,6 +538,11 @@ def render(request_path):
             if editing is None:
                 raise ValueError("EDITING_SETTINGS_REQUIRED")
             measurements.append({"target": target, "canvas": {"width": video_info[0][0], "height": video_info[0][1]}, "boxes": []})
+            continue
+        if target["kind"] == "cover" and "editedCover" in content:
+            from edited_cover import render_edited_cover
+            output,measurement=render_edited_cover(request,root,command)
+            artifacts.extend(output);measurements.append(measurement);stage_receipt(target)
             continue
         if target["kind"] == "cover":
             platform, orientation = target["platform"], target["orientation"]

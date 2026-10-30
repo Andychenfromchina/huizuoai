@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Offline validator for a redacted Ark Seedance human-video job."""
+"""Offline developer validator for a redacted historical (v2) Ark Seedance human-video job.
+
+R69 (UR-12, UR-16, contract §3.6): never called on the paid path, and it carries no approval, cost-cap or rights
+gate. A historical job's cost estimate and placeholders are informational; its rights file is not a consent check.
+"""
 
 from __future__ import annotations
 
@@ -14,14 +18,6 @@ import unicodedata
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
-
-
-def expected_rights_authorization_text(task_id: str, version: str, character_name: str) -> str:
-    return f"确认任务 {task_id} {version}：我确认拥有{character_name}形象与声音用于商业生成、传输和公开发布的合法权利，并同意本任务使用声音样本；这只是权利证明，不是平台上传或发布授权，且不泛化。"
-
-
-def expected_paid_authorization_text(job_id: str, job_digest: str, model: str, duration: int, resolution: str, ratio: str, max_amount: int) -> str:
-    return f"确认任务 {job_id}（job digest {job_digest}）使用模型 {model} 生成 {duration}秒 {resolution}/{ratio} 视频：已取消旧试验金额阈值，供应商按实际用量计费；仅一次 Create POST，禁止自动重试；SINGLE_USE；不授权任何平台上传或发布；并同意本任务形象与声音传输。"
 
 
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
@@ -53,9 +49,9 @@ TEXT_FREE_PROMPT_TAIL = "【机器策略固定约束，不得改写】\n" + "\n"
 
 ROOT_KEYS = {
     "schema_version", "job_id", "version", "topic", "provider", "docs_snapshot",
-    "character_binding", "policy_binding", "locked_dialogue", "prompt", "settings", "rights_attestation", "output_dir",
-    "cost", "approval", "retry",
+    "character_binding", "policy_binding", "locked_dialogue", "prompt", "settings", "output_dir", "retry",
 }
+# Historical fields beyond these (the cost estimate, placeholders, the rights file) are informational.
 
 REQUIRED_USER_DOCS = ["2607688", "2607689", "2291680", "2222480", "2298881", "2608626"]
 REQUIRED_OFFICIAL_SOURCES = [
@@ -75,7 +71,7 @@ REQUIRED_OFFICIAL_SOURCES = [
 
 # 供应商支持参数与任务规格分别校验；不再使用旧15/20秒试验集合。
 # 费用按官方公式 (输入视频秒数 + 输出秒数) × 宽 × 高 × fps ÷ 1024 派生；
-# max_amount 固定为 None，表示已取消金额门；新增规格无法可靠估价时用 None，不补零。
+# 估价仅供参考，从不作为提交门槛（R69 UR-12）；无法可靠估价时用 None，不补零。
 SEEDANCE_25_MODEL = "doubao-seedance-2-5-260628"
 SEEDANCE_20_MODEL = "doubao-seedance-2-0-260128"
 def _profiles(max_duration, unit_price):
@@ -83,7 +79,7 @@ def _profiles(max_duration, unit_price):
         "duration_seconds": duration,
         "estimated_completion_tokens": duration * 720 * 1280 * 24 // 1024,
         "estimated_amount": round(duration * 720 * 1280 * 24 / 1024 * unit_price / 1_000_000, 6),
-        "max_amount": None, "prompt_markers": [],
+        "prompt_markers": [],
     } for duration in range(4, max_duration + 1)}
 
 _PROFILES_25 = _profiles(30, 70)
@@ -125,7 +121,7 @@ def governed_profile(model: Any, duration: Any, settings=None) -> dict[str, Any]
         return None
     classic = resolution == "720p" and ratio == "9:16" and duration != -1
     known = selected_model["durations"].get(duration, {})
-    return {"duration_seconds": duration, "max_amount": None, "prompt_markers": [],
+    return {"duration_seconds": duration, "prompt_markers": [],
             "unit_price": selected_model["unit_price"] if classic else None,
             "estimated_completion_tokens": known.get("estimated_completion_tokens") if classic else None,
             "estimated_amount": known.get("estimated_amount") if classic else None}
@@ -432,7 +428,8 @@ def validate(job: Any, job_path: Path, workspace_root: Path, output_root: Path) 
             "submits_paid_job": False,
             "errors": [{"code": "TYPE", "path": "$", "message": "must be an object"}],
         }
-    exact_keys(job, ROOT_KEYS, "$", errors)
+    for key in sorted(ROOT_KEYS - set(job)):
+        record(errors, "MISSING_FIELD", f"$.{key}", "is required")
 
     if job.get("schema_version") != ARK_JOB_SCHEMA_VERSION:
         record(errors, "SCHEMA_VERSION", "$.schema_version", f"must equal {ARK_JOB_SCHEMA_VERSION}")
@@ -651,43 +648,6 @@ def validate(job: Any, job_path: Path, workspace_root: Path, output_root: Path) 
     elif selected_model is None:
         record(errors, "RUNTIME_SPEC", "$.settings.model", "must be a governed Seedance model")
 
-    rights = job.get("rights_attestation")
-    if exact_keys(rights, {"path", "sha256", "status"}, "$.rights_attestation", errors):
-        _, attestation = verify_hashed_file(rights, {"path", "sha256", "status"}, base, workspace_root, "$.rights_attestation", errors)
-        if rights["status"] != "CONFIRMED":
-            record(errors, "RIGHTS_NOT_CONFIRMED", "$.rights_attestation.status", "must equal CONFIRMED")
-        if not isinstance(attestation, dict):
-            record(errors, "RIGHTS_SCOPE", "$.rights_attestation.path", "must be a JSON object")
-        else:
-            if FORBIDDEN_TEXT.search(canonical_bytes(attestation).decode("utf-8")):
-                record(errors, "SENSITIVE_EVIDENCE", "$.rights_attestation.path", "contains a credential or raw provider asset reference")
-            attestation_keys = {"schema_version", "task_id", "version", "character_name", "confirmed_at", "source", "approval_channel", "human_message_id_sha256", "human_turn", "authorization_text", "authorization_sha256", "commercial_generation_and_publish_rights_confirmed", "voice_sample_use_confirmed", "do_not_generalize"}
-            exact_keys(attestation, attestation_keys, "rights_attestation", errors)
-            if attestation.get("schema_version") != "ark-human-video-rights.v2" or attestation.get("task_id") != job.get("job_id") or attestation.get("version") != job.get("version"):
-                record(errors, "RIGHTS_SCOPE", "$.rights_attestation.path", "must bind this exact job_id and version")
-            if attestation.get("character_name") != (binding or {}).get("character_name"):
-                record(errors, "RIGHTS_SCOPE", "$.rights_attestation.path", "must bind the selected character")
-            if attestation.get("source") != "dsh_host_current_turn_direct_human" or attestation.get("approval_channel") != "dsh-current-session-human-generation-rights" or attestation.get("do_not_generalize") is not True:
-                record(errors, "RIGHTS_SOURCE", "$.rights_attestation.path", "must be Host current-turn direct-human, task-specific, and non-generalizable")
-            if not isinstance(attestation.get("human_message_id_sha256"), str) or not HEX64.fullmatch(attestation["human_message_id_sha256"]):
-                record(errors, "RIGHTS_SOURCE", "rights_attestation.human_message_id_sha256", "must bind the Host human message digest")
-            if not isinstance(attestation.get("human_turn"), int) or isinstance(attestation.get("human_turn"), bool) or attestation["human_turn"] < 0:
-                record(errors, "RIGHTS_SOURCE", "rights_attestation.human_turn", "must bind a non-negative Host turn")
-            if attestation.get("commercial_generation_and_publish_rights_confirmed") is not True or attestation.get("voice_sample_use_confirmed") is not True:
-                record(errors, "RIGHTS_NOT_CONFIRMED", "$.rights_attestation.path", "commercial generation/publishing rights and voice use must both be true")
-            authorization_text = attestation.get("authorization_text")
-            if not isinstance(authorization_text, str) or not authorization_text.strip() or len(authorization_text) > 1000:
-                record(errors, "RIGHTS_TEXT", "rights_attestation.authorization_text", "must preserve the explicit user confirmation text")
-            elif authorization_text != expected_rights_authorization_text(job.get("job_id"), job.get("version"), (binding or {}).get("character_name")):
-                record(errors, "RIGHTS_TEXT", "rights_attestation.authorization_text", "must exactly bind task/version, commercial generation/transmission/publication rights, and state it is not platform-action authorization")
-            if not isinstance(attestation.get("authorization_sha256"), str) or not HEX64.fullmatch(attestation["authorization_sha256"]) or (isinstance(authorization_text, str) and attestation.get("authorization_sha256") != sha256_bytes(authorization_text.encode("utf-8"))):
-                record(errors, "RIGHTS_TEXT", "rights_attestation.authorization_sha256", "must bind authorization_text bytes")
-            confirmed_at = parse_time(attestation.get("confirmed_at"), "rights_attestation.confirmed_at", errors)
-            if confirmed_at is not None:
-                confirmed_utc = confirmed_at.astimezone(timezone.utc)
-                if confirmed_utc > now + timedelta(minutes=5):
-                    record(errors, "FUTURE_TIMESTAMP", "rights_attestation.confirmed_at", "cannot be in the future")
-
     output_dir = job.get("output_dir")
     if not isinstance(output_dir, str) or not output_dir.strip():
         record(errors, "OUTPUT_PATH", "$.output_dir", "must be a non-empty path")
@@ -707,34 +667,6 @@ def validate(job: Any, job_path: Path, workspace_root: Path, output_root: Path) 
                 elif any(target.iterdir()):
                     record(errors, "OUTPUT_NOT_EMPTY", "$.output_dir", "must be new or empty")
 
-    cost = job.get("cost")
-    cost_keys = {"currency", "unit_price_per_million_tokens", "estimated_completion_tokens", "estimated_amount", "max_amount", "actual_by_usage", "approval_required"}
-    if exact_keys(cost, cost_keys, "$.cost", errors):
-        duration = job_duration_seconds(job)
-        settings_value = job.get("settings") if isinstance(job.get("settings"), dict) else {}
-        selected_model = model_profile(settings_value.get("model"))
-        profile = governed_profile(settings_value.get("model"), duration, settings_value)
-        if profile is None or selected_model is None:
-            record(errors, "ESTIMATE", "$.cost", "cost requires a governed model + duration profile")
-        else:
-            expected_tokens = profile["estimated_completion_tokens"]
-            expected_amount = profile["estimated_amount"]
-            if cost.get("currency") != "CNY" or cost.get("unit_price_per_million_tokens") != profile["unit_price"]:
-                record(errors, "PRICE", "$.cost", f"must use the selected model official no-video-input price: CNY {selected_model['unit_price']}/million tokens")
-            estimated_amount = cost.get("estimated_amount")
-            amount_valid = isinstance(estimated_amount, (int, float)) and not isinstance(estimated_amount, bool)
-            if cost.get("estimated_completion_tokens") != expected_tokens or (estimated_amount is not None if expected_amount is None else not amount_valid or not math.isclose(float(estimated_amount), expected_amount, abs_tol=0.001)):
-                record(errors, "ESTIMATE", "$.cost", f"must use {expected_tokens} tokens and CNY {expected_amount}")
-            if cost.get("max_amount") is not None:
-                record(errors, "COST_CAP", "$.cost.max_amount", "cancelled pilot cap must be null; not zero cost")
-            if cost.get("actual_by_usage") is not True or cost.get("approval_required") is not True:
-                record(errors, "COST_POLICY", "$.cost", "actual_by_usage and approval_required must be true")
-
-    approval = job.get("approval")
-    if exact_keys(approval, {"status", "approval_id"}, "$.approval", errors):
-        if approval.get("status") != "PENDING" or approval.get("approval_id") is not None:
-            record(errors, "APPROVAL_STATE", "$.approval", "preflight job must remain PENDING with null approval_id")
-
     retry = job.get("retry")
     if exact_keys(retry, {"max_paid_submissions", "automatic_post_retry", "poll_get_retry", "reuse_successful_task"}, "$.retry", errors):
         expected_retry = {"max_paid_submissions": 1, "automatic_post_retry": False, "poll_get_retry": True, "reuse_successful_task": True}
@@ -751,7 +683,7 @@ def validate(job: Any, job_path: Path, workspace_root: Path, output_root: Path) 
         "job_id": job.get("job_id"),
         "job_digest": digest,
         "valid": not errors,
-        "status": "READY_FOR_PAID_APPROVAL" if not errors else "PREFLIGHT_BLOCKED",
+        "status": "READY" if not errors else "PREFLIGHT_BLOCKED",
         "performs_network_calls": False,
         "submits_paid_job": False,
         "errors": errors,

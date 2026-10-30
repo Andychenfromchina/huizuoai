@@ -440,14 +440,7 @@ async function main() {
 	const resourcesRoot = launchPath(process.argv[8]);
 	const workspaceRoot = launchPath(process.argv[9]);
 	let stopping;
-	const paidModule = await import(__rewriteRelativeImportExtension(pathToFileURL(join(entryRoot, "app", "seedance-native-confirmation.mjs")).href));
-	const nativePaidConfirmation = localAcceptanceMode === "strict-local" ? void 0 : paidModule.createNativePaidConfirmationHost({
-		send: (message) => send(message),
-		assertCurrent: () => {
-			if (stopping !== void 0 || !process.connected) throw new Error("PAID_CONFIRMATION_STALE");
-		}
-	});
-	const prepareHost = (await import(__rewriteRelativeImportExtension(pathToFileURL(join(entryRoot, "app", "electron-membership-startup.mjs")).href))).createElectronMembershipStartup(resourcesRoot, dshHome, workspaceRoot, localAcceptanceMode === "strict-local" ? { localAcceptanceMode } : { nativePaidConfirmation });
+	const prepareHost = (await import(__rewriteRelativeImportExtension(pathToFileURL(join(entryRoot, "app", "electron-membership-startup.mjs")).href))).createElectronMembershipStartup(resourcesRoot, dshHome, workspaceRoot, localAcceptanceMode === "strict-local" ? { localAcceptanceMode } : {});
 	const application = runProfile({
 		environment: localAcceptanceMode === "strict-local" ? createLaunchEnvironmentSnapshot([]) : loadLayeredEnv("dsh"),
 		profile: "desktop",
@@ -486,14 +479,12 @@ async function main() {
 		});
 	});
 	const stop = () => stopping ??= (async () => {
-		nativePaidConfirmation?.close();
 		await (await application.catch(() => void 0))?.shutdown.shutdown(0);
 		await send({ type: "shutdown-complete" });
 		if (process.connected) process.disconnect();
 	})();
 	process.on("message", (message) => {
 		if (typeof message !== "object" || message === null || !("type" in message)) return;
-		if (nativePaidConfirmation?.handle(message)) return;
 		if (message.type === "shutdown") {
 			stop();
 			return;

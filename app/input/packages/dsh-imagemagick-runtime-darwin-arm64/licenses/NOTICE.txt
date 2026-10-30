@@ -1,0 +1,5 @@
+ImageMagick is copyright ImageMagick Studio LLC and contributors.
+This software is based in part on the work of the Independent JPEG Group.
+This software uses the FreeType Project (https://freetype.org), under the FreeType License.
+PNG Reference Library is included under its license. System zlib is supplied by macOS.
+Fonts remain existing separately licensed product assets and are not redistributed in this runtime.

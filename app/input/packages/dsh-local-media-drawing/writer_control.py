@@ -221,7 +221,7 @@ def scratch(root, commands):
     need(info.st_uid == ctx['binding']['uid'] and stat.S_IMODE(info.st_mode) == 0o700)
     record = {'protocolVersion': VERSION, 'bindingSha256': ctx['bindingSha256'],
               'name': path.name, 'directory': describe(info),
-              'files': ['source-analysis.wav', 'source-audio.wav', 'selected-music.wav']}
+              'files': ['source-analysis.wav', 'source-audio.wav', 'source-audio-completed.wav', 'selected-music.wav']}
     write_leaf(ctx, 'scratch.json', record)
     try:
         yield path
@@ -275,7 +275,8 @@ def claim_cleanup(ctx, ready_sha):
                  and record['protocolVersion'] == VERSION and record['bindingSha256'] == ctx['bindingSha256']
                  and re.fullmatch(r'editing-[a-z0-9_]{8}', record['name'])
                  and names == [record['name']]
-                 and record['files'] == ['source-analysis.wav', 'source-audio.wav', 'selected-music.wav'], UNKNOWN)
+                 and record['files'] in (['source-analysis.wav', 'source-audio.wav', 'selected-music.wav'],
+                                         ['source-analysis.wav', 'source-audio.wav', 'source-audio-completed.wav', 'selected-music.wav']), UNKNOWN)
             scratch_fd = os.open(record['name'], os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=ctx['tmp'])
             node(os.fstat(scratch_fd), record['directory'], True, ctx['binding']['uid'])
             files = os.listdir(scratch_fd)
@@ -704,9 +705,9 @@ def continue_prepared(ctx, request):
     # This preserves the protocol guard; it does not resume any abandoned business task.
     for role, old_size, old_sha, new_size, new_sha in (
         ('ffmpeg', 9457376, '5640ae6fc6f18dc95a871962e6c6c393daefa1fd83dbb42ab14a3248e4e3cafd',
-         9457200, '99758c68e4631f60aaf8feb8ae5d753e070b4934a445023440dc9dc9f1970334'),
+         11727536, '00a5a0329d4e014b403fcaaa7404e48af0bd436e966ba3041a1359a2c21bde04'),
         ('ffprobe', 9249216, 'b6b159c07ffa6357d2d99c3f62c864c36a6395a5fe221657f9eba9b4af321311',
-         9249040, 'd0090b80109e12b429e68394bfa48e7dc627d65e8479e1e82887a32f3ec428b3')):
+         11519328, '61c38f568b7b9a57cda2d0b0d2313ede60bab858d6cdc83c813e6dba2bcc8cc8')):
         need((old_rows[role]['bytes'], old_rows[role]['sha256']) == (old_size, old_sha)
              and (new_rows[role]['bytes'], new_rows[role]['sha256']) == (new_size, new_sha), UNKNOWN)
     for role, size, digest in (

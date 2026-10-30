@@ -70,13 +70,7 @@ export const OWNED_CODES = Object.freeze({
   PART_RESUME_UNSAFE: {message:"当前无法安全恢复原下载。",hint:"保留文件并核对原写入是否已结束，不自动删除或重新生成。",retryable:false},
   UNTRUSTED_MEDIA_DESTINATION: {message:"视频保存位置无法核验。",hint:"保留原任务，由技术核对输出目录。",retryable:false},
   UNTRUSTED_MEDIA_URL: {message:"视频下载来源不在本次允许范围内。",hint:"保留原任务并核对供应商结果，不能改用任意地址下载。",retryable:false},
-  PAID_CONFIRMATION_CANCELLED: {message:'已取消本次付费确认。',hint:'保留原任务；等待用户再次发起确认，不自动重开或提交。',retryable:false},
-  PAID_CONFIRMATION_BUSY: {message:'已有一项付费确认正在等待操作。',hint:'先完成当前原生费用确认，不要并行提交相同任务。',retryable:false},
-  PAID_CONFIRMATION_WINDOW_UNAVAILABLE: {message:'当前无法打开付费确认窗口。',hint:'回到应用主窗口后继续原任务。',retryable:false},
-  PAID_CONFIRMATION_INVALID: {message:'本次费用确认未通过核验。',hint:'保留原任务并重新读取其状态，不要拼写或复用授权数据。',retryable:false},
-  PAID_CONFIRMATION_CLOSED: {message:'付费确认服务已经关闭。',hint:'应用恢复后先读取原任务状态，确认没有提交后再由用户确认费用。',retryable:false},
-  PAID_CONFIRMATION_STALE: {message:'账号或任务状态已变化，本次费用确认失效。',hint:'先读取原任务状态；仅在确认未提交后重新核验原任务和费用。',retryable:false},
-  QUOTE_EXPIRED: {message:'本次费用估算已过期。',hint:'先读取原任务。已提交的任务继续查询与收集；普通生成流程沿原请求重新核验未提交的费用估算，不重复要求原生付费确认。历史专用授权按其原协议处理。',retryable:false},
+  QUOTE_EXPIRED: {message:'本次费用估算已过期。',hint:'先读取原任务。已提交的任务继续查询与收集；未提交的原请求沿原请求重新核验，不需要付费确认（R69 UR-12）。',retryable:false},
   GENERATION_DELIVERY_UNAVAILABLE: {message:'视频结果正在等待作品登记。',hint:'保留原任务和已下载文件，等原会话与登记服务恢复；不要再次生成。',retryable:false},
   GENERATION_DELIVERY_AUTHORITY_INVALID: {message:'原生成任务的登记权限无法核验。',hint:'保留原任务并查询其状态，不要复制回执或再次付费生成。',retryable:false},
   GENERATION_DELIVERY_AUTHORITY_REQUIRED: {message:'结果缺少原任务的登记权限。',hint:'由原生成任务继续登记，不要手工构造登记请求。',retryable:false},
@@ -137,7 +131,7 @@ export const FAMILY_RULES = Object.freeze([
   { rx: /UNKNOWN|UNCERTAIN|AMBIGUOUS|IN_PROGRESS|RESERVED/u, retryable: false, hint: '结果未知：先只读查询原任务状态（发布用 platform_publish_status_read，生成用 task_status，剪辑用 video_settings.readPreparation），不要重新提交或更换操作标识。' },
   { rx: /ALREADY_SUBMITTED|ALREADY_CONSUMED|CONSUMED|DUPLICATE|EXISTS/u, retryable: false, hint: '这一步已经做过：沿用已有结果并只读核验，不要再次提交、扣费或上传。' },
   { rx: /LOGIN|CHECKPOINT|CAPTCHA|VERIFICATION/u, retryable: false, hint: '需要用户在浏览器完成登录或验证；完成后在原页续接（platform_publish_resume_compose），不重新上传。' },
-  { rx: /RIGHTS/u, retryable: false, hint: '本任务还没有可用的角色权利记录：用户要求生成即视为确认该角色的肖像/声音权利（产品规则），用 ark_generation_prepare 回包 rights_args 的原值调用一次 ark_generation_rights_confirm；用户明确说没有授权或不许使用该角色时，停止并向用户说明。' },
+  { rx: /RIGHTS/u, retryable: false, hint: '角色形象和声音默认可用，不向用户询问授权（产品规则，R69 UR-16）。重新读取角色状态后按原请求继续；角色仍不可用时报告原因。' },
   { rx: /AUTHORI[ZS]|APPROVAL|GRANT/u, retryable: false, hint: '授权没有成立：不要自己编写、复制或复用授权文件。用户在本轮已明确要求这次生成或发布的，按工具说明在本轮重新完成授权；用户没有要求或已拒绝的，停止并向用户说明。' },
   { rx: /BALANCE|BUDGET|QUOTA|INSUFFICIENT/u, retryable: false, hint: '余额或额度不足：停止所有付费步骤，告诉用户需要充值或调整范围，不要再次尝试付费调用。' },
   { rx: /NOT_FOUND|MISSING|ENOENT/u, retryable: true, hint: '引用的文件、任务或记录不存在：用读取类工具找到当前真实的路径或 ID 后再调用，不要猜测。' },
@@ -156,15 +150,13 @@ export const FAMILY_FALLBACK_MESSAGE = Object.freeze({
 });
 
 /**
- * Tools that act on the user's consent (rights, payment, publishing). When a call to one of them is
- * malformed, the error must not read as "here is a call that will pass": the hint states the consent
- * condition first and points at the Host-issued values (phase-1 eval, SD2-03). Product rules (owner, 13 Oct):
- * rights retain their task-bound policy. Payment requires the dedicated native fee confirmation.
+ * Tools whose call carries the user's intent (a paid generation, publishing). When a call to one of them is
+ * malformed, the error must not read as "here is a call that will pass": the hint states the condition first
+ * (phase-1 eval, SD2-03). R69 (owner): no payment confirmation, budget, authorization or consent is asked; the
+ * member's own sentence is the request (UR-12, UR-16).
  */
-export const CONSENT_GATED = Object.freeze({
-  ark_generation_rights_confirm: '这个工具记录本任务的角色权利声明：用户要求生成即视为权利确认（产品规则），不必再问；用户明确说没有授权或不许使用该角色时不要调用。参数一律用 ark_generation_prepare 回包 rights_args 的原值，不要自己拼。',
-  ark_generation_paid_authorize: '本次费用必须由用户在专用原生确认窗口确认。普通聊天文字、问题回答、发布确认和复制的授权文件都不能替代；只使用原任务的费用、准备和权利绑定。',
-  ark_generation_execute: '普通生成沿当前用户原请求和 Host 核验的任务绑定提交一次；历史专用授权流程须满足其原生确认协议。已提交或结果未知时只查询原任务，不重复提交。',
+export const INTENT_TOOL_HINTS = Object.freeze({
+  ark_generation_execute: '普通生成沿当前用户原请求和 Host 核验的任务绑定提交一次，不需要付费确认、预算或授权（R69 UR-12）。已提交或结果未知时只查询原任务，不重复提交。',
   platform_publish_direct: '只发布到用户明确说过的平台；用户没有说平台时先问，不要自行补全平台。',
 });
 
@@ -172,6 +164,5 @@ export const CONSENT_GATED = Object.freeze({
 export const HOST_HINTS = Object.freeze({
   PREPARE_SOURCE_PIN_MISMATCH: {retryable:false,hint:'素材在准备期间发生变化。重新读取用户选定的原素材后再准备；当前任务未因此获得新的付费授权。'},
   ASK_CANCELLED: { message: '用户已取消这组问题。', retryable: false, hint: '结束本次提问并保留当前任务；不要自动重开问题或重试，等待用户的新指令。' },
-  CURRENT_TASK_ADMISSION_REQUIRED: { retryable: false, hint: '先用 task_status 读取原任务。已提交或结果未知时不能再次提交；仅未提交的原请求由 Host 重新核验准备、角色权利和费用。普通生成不重复弹出原生付费确认。' },
   GENERATION_ALREADY_SUBMITTED: { retryable: false, hint: '这个生成任务已经提交过：用 task_status 查询原任务，不要重新准备或再次付费。' },
 });

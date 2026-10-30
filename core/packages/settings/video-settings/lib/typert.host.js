@@ -46,8 +46,39 @@ const generationRecovery=z.strictObject({
   workId:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/),version:generationVersion,
   sendFact:z.enum(['NOT_SENT','UNKNOWN','ACCEPTED','REJECTED'])
 }).refine(r=>r.roundStart<=r.failures.length&&r.failures.every((f,i)=>f.ordinal===i+1&&f.round<=r.round));
+// R69 (C §4.2): besides the C-9 lifecycle the Host has returned since R68, the status carries the closed `submission`
+// block and D's CostJob. Each mirrors dsh-delivery-results/lib/generation-status.js and cost-job.js; never an amount.
+const generationId=z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/);
+const generationLifecycle=z.strictObject({schemaVersion:z.literal(1),
+ state:z.enum(['PREPARED','CONFIRMED','QUEUED','SUBMITTING','SUBMITTED','POLLING','COLLECTING','DOWNLOADED','DELIVERED','CANCELLED','FAILED_NOT_SENT','FAILED','UNKNOWN_AFTER_SEND','STOPPED','COLLECTION_DEADLINE_REACHED']),
+ terminal:z.boolean(),occupiesCapacity:z.boolean(),
+ queue:z.union([z.strictObject({position:z.union([generationInteger.min(1),z.null()]),queuedMs:z.union([generationInteger,z.null()]),
+  reason:z.union([z.enum(['CAPACITY_FULL','FIFO_AHEAD','RETRY_BACKOFF','NOT_DISPATCHABLE_NO_REQUEST','DISPATCH_PENDING','QUEUE_POLICY_UNAVAILABLE']),z.null()]),
+  blocked:z.union([z.string().regex(/^QUEUE_BLOCKED:[A-Z][A-Z0-9_:]{1,160}$/),z.null()]),active:z.union([generationInteger,z.null()]),
+  capacity:z.union([generationInteger.min(1),z.null()]),checkedAt:z.union([generationTime,z.null()])}),z.null()]),
+ providerTaskId:z.union([generationId,z.null()]),deadlineAt:z.union([generationTime,z.null()])});
+const generationSubmission=z.strictObject({schemaVersion:z.literal(1),requestId:z.string(),attemptCount:generationInteger.min(1),
+ attempts:z.array(z.strictObject({n:generationInteger.min(1),at:generationTime,outcome:z.enum(['ACCEPTED','NOT_ACCEPTED_PROVEN','RATE_LIMITED','REJECTED','UNKNOWN']),
+  httpStatus:z.union([generationInteger.min(100).max(599),z.null()]),providerCode:z.union([z.string().regex(/^[A-Za-z][A-Za-z0-9._-]{0,79}$/),z.null()])})).min(1).max(10),
+ originalCheck:z.union([z.strictObject({verdict:z.enum(['PENDING','ACCEPTED','NOT_ACCEPTED','UNKNOWN']),checkedAt:generationTime,reads:generationInteger,
+  reason:z.enum(['SETTLING','EMPTY_WINDOW','SEED_MATCH','CANDIDATES_PRESENT','AMBIGUOUS_CANDIDATES','LIST_INCOMPLETE','LIST_UNTRUSTED','NO_POSITIVE_CONTROL','RETENTION_EXCEEDED'])}),z.null()]),
+ tasksCreated:z.union([z.literal(0),z.literal(1),z.null()])
+}).refine(s=>s.attempts.length<=s.attemptCount&&s.attempts.every((a,i)=>a.n===s.attemptCount-s.attempts.length+i+1)
+ &&(s.tasksCreated!==0||s.attempts.length===s.attemptCount&&s.attempts.every(a=>a.outcome==='NOT_ACCEPTED_PROVEN'||a.outcome==='REJECTED'))
+ &&(s.tasksCreated!==1||s.attempts.some(a=>a.outcome==='ACCEPTED')||s.originalCheck?.verdict==='ACCEPTED'));
+const generationCostJob=z.strictObject({jobId:generationId,provider:z.literal('volcengine-ark'),model:generationId,spec:z.string().min(1).max(200),
+ requestRef:z.string(),providerTaskId:z.union([generationId,z.null()]),
+ usage:z.union([z.strictObject({completionTokens:generationInteger,totalTokens:z.union([generationInteger,z.null()])}),z.null()]),
+ status:z.enum(['QUEUED','SUBMITTED','COMPLETED','NOT_CHARGED','UNKNOWN']),originalChecked:z.boolean(),resubmissions:generationInteger.max(2)});
+const generationCostFacts=v=>{
+ const s=v.submission??null,t=typeof v.lifecycle?.providerTaskId==='string'?v.lifecycle.providerTaskId:null;
+ const state=s?.tasksCreated===0?'NOT_CHARGED':t?(['SUCCEEDED','FAILED','EXPIRED','CANCELLED'].includes(v.providerOutcome)&&!['SUBMITTING','GENERATING','DOWNLOADING','QC'].includes(v.phase)?'COMPLETED':'SUBMITTED')
+  :v.phase==='SUBMISSION_UNCERTAIN'||s&&s.tasksCreated===null&&s.attempts.some(a=>a.outcome==='UNKNOWN')?'UNKNOWN':'QUEUED';
+ return {requestRef:s?.requestId??'request-'+v.durableJobId,status:state,providerTaskId:state==='SUBMITTED'||state==='COMPLETED'?t:null,
+  usage:state==='COMPLETED'&&v.usage!=null?{completionTokens:v.usage.completionTokens,totalTokens:v.usage.totalTokens}:null,originalChecked:s?.originalCheck!=null};
+};
 const WorkGenerationViewWire=z.strictObject({
- status:z.strictObject({schemaVersion:z.literal(1),durableJobId:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/),revision:generationInteger.min(1),phase:z.enum(["PREPARING","WAITING_FOR_RIGHTS","READY","QUEUED","NEEDS_CONFIRMATION","SUBMITTING","GENERATING","DOWNLOADING","QC","DELIVERY_PENDING","DELIVERED","SUBMISSION_UNCERTAIN","COLLECTION_STOPPED","COLLECTION_DEADLINE_REACHED","QC_FAILED","FAILED","CANCELLED"]),code:z.union([z.string().regex(/^[A-Z][A-Z0-9_]{0,99}$/),z.null()]),updatedAt:generationTime,elapsedMs:generationInteger,queuePosition:z.union([generationInteger.min(1),z.null()]),taskIdKnown:z.boolean(),canCancel:z.boolean(),providerOutcome:z.enum(['UNKNOWN','REJECTED','SUCCEEDED','FAILED','EXPIRED','CANCELLED']),providerError:z.union([z.strictObject({code:z.enum(["InvalidParameter", "InvalidRequest", "AuthenticationError", "PermissionDenied", "InvalidApiKey"]),field:z.enum(["submission", "model", "content", "resolution", "ratio", "duration", "generate_audio", "return_last_frame", "watermark", "output_format", "omni_reference_task_type"]),retryable:z.literal(false),httpStatus:z.union([z.literal(400),z.literal(401),z.literal(403),z.literal(422)])}),z.null()]).optional(),usage:z.union([z.strictObject({completionTokens:generationInteger,totalTokens:z.union([generationInteger,z.null()])}).refine(v=>v.totalTokens===null||v.totalTokens>=v.completionTokens),z.null()]).optional(),usageCost:z.union([z.strictObject({schema_version:z.literal('ark-usage-cost.v1'),catalog_revision:generationInteger.min(1),catalog_sha256:generationHash,model:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/),resolution:z.enum(['480p','720p','1080p','4k']),input_video_ms:z.number().finite().min(0),completion_tokens:z.string().max(128).regex(/^(0|[1-9][0-9]*)$/),rate_micro_cny_per_million:z.string().max(128).regex(/^(0|[1-9][0-9]*)$/),currency:z.literal('CNY'),amount_scale:z.literal(1000000),amount_units:z.string().max(128).regex(/^(0|[1-9][0-9]*)$/),rounding:z.literal('CEILING_MICRO_CNY'),basis:z.literal('USAGE_AT_FROZEN_RATE'),scope:z.literal('VIDEO_TOKENS_ONLY'),provider_bill:z.literal('UNKNOWN')}),z.null()]).optional(),recovery:generationRecovery.optional(),providerBill:z.literal('UNKNOWN'),memberCharge:z.literal('UNKNOWN')}).refine(v=>v.providerError==null||v.providerOutcome==='REJECTED'&&v.taskIdKnown===false).refine(v=>v.usageCost==null||v.usage!=null&&v.usageCost.completion_tokens===String(v.usage.completionTokens)&&/^(0|[1-9][0-9]*)$/.test(v.usageCost.completion_tokens)&&/^(0|[1-9][0-9]*)$/.test(v.usageCost.rate_micro_cny_per_million)&&v.usageCost.amount_units===((BigInt(v.usageCost.completion_tokens)*BigInt(v.usageCost.rate_micro_cny_per_million)+999999n)/1000000n).toString()),
+ status:z.strictObject({schemaVersion:z.literal(1),durableJobId:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/),revision:generationInteger.min(1),phase:z.enum(["PREPARING","READY","QUEUED","SUBMITTING","GENERATING","DOWNLOADING","QC","DELIVERY_PENDING","DELIVERED","SUBMISSION_UNCERTAIN","COLLECTION_STOPPED","COLLECTION_DEADLINE_REACHED","QC_FAILED","FAILED","CANCELLED"]),code:z.union([z.string().regex(/^[A-Z][A-Z0-9_]{0,99}$/),z.null()]),updatedAt:generationTime,elapsedMs:generationInteger,queuePosition:z.union([generationInteger.min(1),z.null()]),taskIdKnown:z.boolean(),canCancel:z.boolean(),providerOutcome:z.enum(['UNKNOWN','REJECTED','SUCCEEDED','FAILED','EXPIRED','CANCELLED']),providerError:z.union([z.strictObject({code:z.enum(["InvalidParameter", "InvalidRequest", "AuthenticationError", "PermissionDenied", "InvalidApiKey"]),field:z.enum(["submission", "model", "content", "resolution", "ratio", "duration", "generate_audio", "return_last_frame", "watermark", "output_format", "omni_reference_task_type"]),retryable:z.literal(false),httpStatus:z.union([z.literal(400),z.literal(401),z.literal(403),z.literal(422)])}),z.null()]).optional(),usage:z.union([z.strictObject({completionTokens:generationInteger,totalTokens:z.union([generationInteger,z.null()])}).refine(v=>v.totalTokens===null||v.totalTokens>=v.completionTokens),z.null()]).optional(),usageCost:z.union([z.strictObject({schema_version:z.literal('ark-usage-cost.v1'),catalog_revision:generationInteger.min(1),catalog_sha256:generationHash,model:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/),resolution:z.enum(['480p','720p','1080p','4k']),input_video_ms:z.number().finite().min(0),completion_tokens:z.string().max(128).regex(/^(0|[1-9][0-9]*)$/),rate_micro_cny_per_million:z.string().max(128).regex(/^(0|[1-9][0-9]*)$/),currency:z.literal('CNY'),amount_scale:z.literal(1000000),amount_units:z.string().max(128).regex(/^(0|[1-9][0-9]*)$/),rounding:z.literal('CEILING_MICRO_CNY'),basis:z.literal('USAGE_AT_FROZEN_RATE'),scope:z.literal('VIDEO_TOKENS_ONLY'),provider_bill:z.literal('UNKNOWN')}),z.null()]).optional(),recovery:generationRecovery.optional(),lifecycle:generationLifecycle.optional(),submission:generationSubmission.optional(),cost:generationCostJob.optional(),providerBill:z.literal('UNKNOWN'),memberCharge:z.literal('UNKNOWN')}).refine(v=>v.providerError==null||v.providerOutcome==='REJECTED'&&v.taskIdKnown===false).refine(v=>v.usageCost==null||v.usage!=null&&v.usageCost.completion_tokens===String(v.usage.completionTokens)&&/^(0|[1-9][0-9]*)$/.test(v.usageCost.completion_tokens)&&/^(0|[1-9][0-9]*)$/.test(v.usageCost.rate_micro_cny_per_million)&&v.usageCost.amount_units===((BigInt(v.usageCost.completion_tokens)*BigInt(v.usageCost.rate_micro_cny_per_million)+999999n)/1000000n).toString()).refine(v=>v.lifecycle?.queue==null||v.phase==='QUEUED').refine(v=>v.submission===undefined||v.submission.requestId==='request-'+v.durableJobId).refine(v=>{if(v.cost===undefined)return true;const f=generationCostFacts(v),c=v.cost;return c.jobId===v.durableJobId&&c.requestRef===f.requestRef&&c.status===f.status&&c.providerTaskId===f.providerTaskId&&JSON.stringify(c.usage)===JSON.stringify(f.usage)&&c.originalChecked===f.originalChecked;}),
  quoteCard:z.strictObject({schemaVersion:z.literal(1),kind:z.literal('seedance_quote'),jobId:generationText(),jobVersion:generationVersion,model:generationText(),provider:z.strictObject({displayName:generationText(64)}),spec:z.strictObject({resolution:generationText(),ratio:generationText(),durationSeconds:z.union([generationInteger.min(1),z.literal(-1)]),generateAudio:z.boolean()}),characters:z.array(z.strictObject({name:generationText(64),usesVoice:z.boolean()})),estimate:z.strictObject({currency:z.literal('CNY'),scale:z.literal(1000000),minUnits:generationUnits.nullable(),maxUnits:generationUnits.nullable(),basis:z.enum(['ESTIMATE_ONLY','UNKNOWN'])}).refine(v=>v.basis==='UNKNOWN'?v.minUnits===null&&v.maxUnits===null:v.minUnits!==null&&v.maxUnits!==null&&BigInt(v.minUnits)<=BigInt(v.maxUnits)),expiresAt:generationTime.nullable(),requiresNativePaidConfirmation:z.literal(false),providerBill:z.literal('UNKNOWN'),memberCharge:z.literal('UNKNOWN')}).optional(),
 });
 
@@ -131,6 +162,10 @@ let JsonValueRemoteCodec$schema$value
 const JsonValueRemoteCodec$schema = () => (JsonValueRemoteCodec$schema$value ??= z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema()))]))
 let JsonValueRemoteCodec$schema2$value
 const JsonValueRemoteCodec$schema2 = () => (JsonValueRemoteCodec$schema2$value ??= z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]))
+let JsonValueRemoteCodec$schema3$value
+const JsonValueRemoteCodec$schema3 = () => (JsonValueRemoteCodec$schema3$value ??= z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema3())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema3()))]))
+let JsonValueRemoteCodec$schema4$value
+const JsonValueRemoteCodec$schema4 = () => (JsonValueRemoteCodec$schema4$value ??= z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema4())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema4()))]))
 const DialoguePlanWire=z.strictObject({
  task:z.strictObject({sessionId:generationText(512),taskId:generationText(512)}),operationId:generationText(512),
  sourceSha256:generationHash,wavSha256:generationHash,coordinateSystem:z.literal('SOURCE_WAV_ABSOLUTE_SECONDS'),
@@ -163,8 +198,10 @@ const SpeechSelectionContextWire=z.strictObject({operationId:z.string(),task:z.s
 const VisualSelectionContextWire=SpeechSelectionContextWire.pick({operationId:true,task:true,attemptId:true,goal:true,sourceSha256:true,durationSeconds:true,fps:true,speed:true,targetDuration:true,request:true,semanticQC:true,coverRequirements:true}).extend({
  basis:z.literal('VISUAL_FRAMES'),coordinateSystem:z.literal('WORKING_SOURCE_SECONDS'),clockId:generationText(512),speechEvidence:z.enum(['UNKNOWN','TRANSCRIBED','NO_AUDIO_STREAM','EMPTY_TRANSCRIPTION_UNEXPLAINED'])});
 const SemanticSelectionContextWire=z.union([SpeechSelectionContextWire,VisualSelectionContextWire]);
+let JsonValueRemoteCodec$schema5$value
+const JsonValueRemoteCodec$schema5 = () => (JsonValueRemoteCodec$schema5$value ??= z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema5())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema5()))]))
 let _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema$value
-const _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema$value ??= z.union([PrepareSelectionFramesWire,z.strictObject({action:z.literal('readIdentity'),traceId:z.string().regex(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/).optional()}),z.strictObject({action:z.literal('readGenerationConcurrency'),ownerEpoch:z.string()}),z.strictObject({action:z.literal('saveGenerationConcurrency'),ownerEpoch:z.string(),expectedRevision:z.string().regex(/^[a-f0-9]{64}$/),maxConcurrent:generationInteger.min(1)}),z.strictObject({action:z.literal('readCostPolicy'),ownerEpoch:z.string()}),z.strictObject({action:z.literal('saveCostPolicy'),ownerEpoch:z.string(),expectedRevision:z.string().regex(/^[a-f0-9]{64}$/),policy:z.strictObject({mode:z.enum(['always','threshold']),currency:z.literal('CNY'),amount_scale:z.literal(1000000),max_amount_units:z.union([z.string().regex(/^(0|[1-9][0-9]{0,38})$/),z.null()])}).refine(p=>p.mode==='always'?p.max_amount_units===null:p.max_amount_units!==null)}),z.object({
+const _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema$value ??= z.union([PrepareSelectionFramesWire,z.strictObject({action:z.literal('readIdentity'),traceId:z.string().regex(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/).optional()}),z.strictObject({action:z.literal('readGenerationConcurrency'),ownerEpoch:z.string()}),z.strictObject({action:z.literal('saveGenerationConcurrency'),ownerEpoch:z.string(),expectedRevision:z.string().regex(/^[a-f0-9]{64}$/),maxConcurrent:generationInteger.min(1)}),z.object({
   'action': z.literal("readPreparation"),
   'selectionOffset':z.number().int().min(0).max(20000).optional(),
   'ownerEpoch': z.string(),
@@ -584,7 +621,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema = ()
   'sessionId': z.string(),
 })]))
 let _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema$value
-const _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_call_result$schema$value ??= z.union([z.strictObject({ok:z.literal(true),action:z.literal('readIdentity'),ownerKey:z.string(),ownerEpoch:z.string()}),z.strictObject({ok:z.literal(true),ownerKey:z.string(),ownerEpoch:z.string(),defaultsRevision:z.string(),action:z.literal('selectionPrepared'),selection:SemanticSelectionContextWire}),z.strictObject({ok:z.literal(true),ownerKey:z.string(),ownerEpoch:z.string(),defaultsRevision:z.string(),action:z.enum(['readGenerationConcurrency','saveGenerationConcurrency']),generationConcurrency:z.strictObject({ownerEpoch:z.string(),revision:z.string().regex(/^[a-f0-9]{64}$/),maxConcurrent:generationInteger.min(1),effectiveMaxConcurrent:generationInteger.min(1),verifiedProviderLimit:z.null()})}),z.strictObject({ok:z.literal(true),ownerKey:z.string(),ownerEpoch:z.string(),defaultsRevision:z.string(),action:z.enum(['readCostPolicy','saveCostPolicy']),costPolicy:z.strictObject({mode:z.enum(['always','threshold']),currency:z.literal('CNY'),amount_scale:z.literal(1000000),max_amount_units:z.union([z.string().regex(/^(0|[1-9][0-9]{0,38})$/),z.null()]),ownerEpoch:z.string(),revision:z.string().regex(/^[a-f0-9]{64}$/)}).refine(p=>p.mode==='always'?p.max_amount_units===null:p.max_amount_units!==null)}),z.intersection(z.intersection(z.object({
+const _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_call_result$schema$value ??= z.union([z.strictObject({ok:z.literal(true),action:z.literal('readIdentity'),ownerKey:z.string(),ownerEpoch:z.string()}),z.strictObject({ok:z.literal(true),ownerKey:z.string(),ownerEpoch:z.string(),defaultsRevision:z.string(),action:z.literal('selectionPrepared'),selection:SemanticSelectionContextWire}),z.strictObject({ok:z.literal(true),ownerKey:z.string(),ownerEpoch:z.string(),defaultsRevision:z.string(),action:z.enum(['readGenerationConcurrency','saveGenerationConcurrency']),generationConcurrency:z.strictObject({ownerEpoch:z.string(),revision:z.string().regex(/^[a-f0-9]{64}$/),maxConcurrent:generationInteger.min(1),effectiveMaxConcurrent:generationInteger.min(1),verifiedProviderLimit:z.null()})}),z.intersection(z.intersection(z.object({
   'ownerKey': z.string(),
   'ownerEpoch': z.string(),
   'defaultsRevision': z.string(),
@@ -643,10 +680,10 @@ const _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema = () => (
 }),
   'normalization': z.object({
   'mode': z.union([z.literal("none"), z.literal("vfr-cfr"), z.literal("hdr-sdr-cfr"), z.literal("timeline-cfr")]),
-  'parameters': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema3())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema3()))]),
+  'parameters': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema4())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema4()))]),
   'implementationSha256': z.string(),
   'cacheKey': z.union([z.literal(null), z.string()]),
-  'receipt': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema3())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema3()))]),
+  'receipt': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema4())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema4()))]),
 }),
 }),
   'coordinateSystem': z.literal("WORKING_SOURCE_SECONDS"),
@@ -749,10 +786,10 @@ const _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema = () => (
 }),
   'normalization': z.object({
   'mode': z.union([z.literal("none"), z.literal("vfr-cfr"), z.literal("hdr-sdr-cfr"), z.literal("timeline-cfr")]),
-  'parameters': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema3())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema3()))]),
+  'parameters': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema4())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema4()))]),
   'implementationSha256': z.string(),
   'cacheKey': z.union([z.literal(null), z.string()]),
-  'receipt': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema3())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema3()))]),
+  'receipt': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema4())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema4()))]),
 }),
 }),
   'coordinateSystem': z.literal("WORKING_SOURCE_SECONDS"),
@@ -6418,7 +6455,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema = () => (
 }).optional(),
 })), z.object({
   'ok': z.literal(false),
-  'action': z.union([z.literal('readIdentity'),z.literal('readGenerationConcurrency'), z.literal('saveGenerationConcurrency'), z.literal('readCostPolicy'), z.literal('saveCostPolicy'),z.literal('prepareSelectionFrames'), z.literal("readPreparation"), z.literal("retryPreparation"), z.literal("cancelPreparation"), z.literal("read"), z.literal("ensureTask"), z.literal("openDraft"), z.literal("preview"), z.literal("patchDraft"), z.literal("resetDraft"), z.literal("copyStyle"), z.literal("saveDefault"), z.literal("applyTask"), z.literal("render"), z.literal("artifact"), z.literal("bindSource"), z.literal("bindAudioSource"), z.literal("inspectPlan"), z.literal("bindContext")]),
+  'action': z.union([z.literal('readIdentity'),z.literal('readGenerationConcurrency'), z.literal('saveGenerationConcurrency'),z.literal('prepareSelectionFrames'), z.literal("readPreparation"), z.literal("retryPreparation"), z.literal("cancelPreparation"), z.literal("read"), z.literal("ensureTask"), z.literal("openDraft"), z.literal("preview"), z.literal("patchDraft"), z.literal("resetDraft"), z.literal("copyStyle"), z.literal("saveDefault"), z.literal("applyTask"), z.literal("render"), z.literal("artifact"), z.literal("bindSource"), z.literal("bindAudioSource"), z.literal("inspectPlan"), z.literal("bindContext")]),
   'error': z.object({
   'preMediaRejection': z.strictObject({
   'revision': z.number().int().min(2).max(Number.MAX_SAFE_INTEGER),
@@ -7187,8 +7224,75 @@ const _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema = () => (
   'version': z.number(),
 }).optional(),
 })]))
+let _deepseek_ai_dsh_video_settings_videoSettings_readRunReport_parameter_0$schema$value
+const _deepseek_ai_dsh_video_settings_videoSettings_readRunReport_parameter_0$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_readRunReport_parameter_0$schema$value ??= z.union([z.intersection(z.object({
+  'sessionId': z.string(),
+  'ownerEpoch': z.string(),
+}), z.object({
+  'runId': z.string(),
+  'turn': z.never().optional(),
+})), z.intersection(z.object({
+  'sessionId': z.string(),
+  'ownerEpoch': z.string(),
+}), z.object({
+  'turn': z.number(),
+  'runId': z.never().optional(),
+}))]))
+let _deepseek_ai_dsh_video_settings_videoSettings_readRunReport_result$schema$value
+const _deepseek_ai_dsh_video_settings_videoSettings_readRunReport_result$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_readRunReport_result$schema$value ??= z.array(z.object({
+  'sessionId': z.string(),
+  'ownerKey': z.string(),
+  'ownerEpoch': z.string(),
+  'origin': z.object({
+  'turn': z.number(),
+  'turnStartSeq': z.number(),
+  'humanMessageId': z.string(),
+  'callId': z.string(),
+}),
+  'report': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema5())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema5()))]),
+})))
+let _deepseek_ai_dsh_video_settings_videoSettings_readRunReportAccount_parameter_0$schema$value
+const _deepseek_ai_dsh_video_settings_videoSettings_readRunReportAccount_parameter_0$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_readRunReportAccount_parameter_0$schema$value ??= z.object({
+  'sessionId': z.string(),
+  'ownerEpoch': z.string(),
+  'runId': z.string(),
+  'requestId': z.string(),
+}))
+let _deepseek_ai_dsh_video_settings_videoSettings_readRunReportAccount_result$schema$value
+const _deepseek_ai_dsh_video_settings_videoSettings_readRunReportAccount_result$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_readRunReportAccount_result$schema$value ??= z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema()))]))
+let _deepseek_ai_dsh_video_settings_videoSettings_regenerateRunReport_parameter_0$schema$value
+const _deepseek_ai_dsh_video_settings_videoSettings_regenerateRunReport_parameter_0$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_regenerateRunReport_parameter_0$schema$value ??= z.object({
+  'stepId': z.string(),
+  'workId': z.string(),
+  'version': z.number(),
+  'sessionId': z.string(),
+  'ownerEpoch': z.string(),
+  'runId': z.string(),
+  'requestId': z.string(),
+}))
+let _deepseek_ai_dsh_video_settings_videoSettings_regenerateRunReport_result$schema$value
+const _deepseek_ai_dsh_video_settings_videoSettings_regenerateRunReport_result$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_regenerateRunReport_result$schema$value ??= z.object({
+  'runId': z.string(),
+  'requestId': z.string(),
+  'newRunId': z.string(),
+  'state': z.union([z.literal("FAILED"), z.literal("ACCEPTED")]),
+}))
+let _deepseek_ai_dsh_video_settings_videoSettings_stopRunReport_parameter_0$schema$value
+const _deepseek_ai_dsh_video_settings_videoSettings_stopRunReport_parameter_0$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_stopRunReport_parameter_0$schema$value ??= z.object({
+  'sessionId': z.string(),
+  'ownerEpoch': z.string(),
+  'runId': z.string(),
+  'requestId': z.string(),
+}))
+let _deepseek_ai_dsh_video_settings_videoSettings_stopRunReport_result$schema$value
+const _deepseek_ai_dsh_video_settings_videoSettings_stopRunReport_result$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_stopRunReport_result$schema$value ??= z.object({
+  'runId': z.string(),
+  'requestId': z.string(),
+  'state': z.union([z.literal("STOPPED"), z.literal("STOPPING")]),
+  'revision': z.number(),
+}))
 let _deepseek_ai_dsh_video_settings_videoSettings_works_parameter_0$schema$value
-const _deepseek_ai_dsh_video_settings_videoSettings_works_parameter_0$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_works_parameter_0$schema$value ??= z.union([originalRequest,z.strictObject({action:z.literal('readPlan'),ownerEpoch:z.string(),workId:generationText(512)}),z.strictObject({action:z.literal('savePlan'),ownerEpoch:z.string(),workId:generationText(512),expectedRevision:generationInteger,plan:z.lazy(()=>JsonValueRemoteCodec$schema())}),z.strictObject({action:z.literal('readGeneration'),ownerEpoch:z.string(),workId:z.string().min(1).max(512),version:z.number().int().min(1).max(9999),durableJobId:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/)}),z.strictObject({action:z.enum(['confirmGeneration','cancelGeneration']),ownerEpoch:z.string(),workId:z.string().min(1).max(512),version:z.number().int().min(1).max(9999),durableJobId:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/),expectedRevision:z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)}),z.object({
+const _deepseek_ai_dsh_video_settings_videoSettings_works_parameter_0$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_works_parameter_0$schema$value ??= z.union([originalRequest,z.strictObject({action:z.literal('readPlan'),ownerEpoch:z.string(),workId:generationText(512)}),z.strictObject({action:z.literal('savePlan'),ownerEpoch:z.string(),workId:generationText(512),expectedRevision:generationInteger,plan:z.lazy(()=>JsonValueRemoteCodec$schema())}),z.strictObject({action:z.literal('readGeneration'),ownerEpoch:z.string(),workId:z.string().min(1).max(512),version:z.number().int().min(1).max(9999),durableJobId:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/)}),z.strictObject({action:z.literal('cancelGeneration'),ownerEpoch:z.string(),workId:z.string().min(1).max(512),version:z.number().int().min(1).max(9999),durableJobId:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/),expectedRevision:z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)}),z.object({
   'action': z.literal("resumeGeneration"),
   'ownerEpoch': z.string(),
   'workId': z.string(),
@@ -7213,7 +7317,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_works_parameter_0$schema = (
 })),
 }), z.strictObject({
   'action': z.literal("repair"),
-  'coverRevision': z.strictObject({title:generationText(10000).optional(),subtitle:generationText(10000).optional(),frameSeconds:z.number().finite().min(0).optional()}).optional(),
+  'coverRevision': z.union([z.strictObject({title:generationText(10000).optional(),subtitle:generationText(10000).optional(),frameSeconds:z.number().finite().min(0).optional()}),z.strictObject({editedCover:z.strictObject({imageReceiptId:z.string().min(1).max(256).regex(/^[^\u0000-\u001f\u007f]+$/u),projectReceiptId:z.string().min(1).max(256).regex(/^[^\u0000-\u001f\u007f]+$/u)}).refine(r=>r.imageReceiptId!==r.projectReceiptId)})]).optional(),
   'ownerEpoch': z.string(),
   'workId': z.string(),
   'version': z.number(),
@@ -7235,7 +7339,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_works_parameter_0$schema = (
 }), z.object({
   'kind': z.literal("generation"),
 })])).optional(),
-}).refine(r=>r.coverRevision===undefined||(!r.draftRefs?.length&&(!r.targets||r.targets.length>0&&r.targets.every(t=>t.kind==='cover')))), StopTaskRequestWire, z.object({
+}).refine(r=>r.coverRevision===undefined||(r.coverRevision.editedCover?(r.draftRefs?.length===1&&r.targets?.length===1&&r.targets[0].kind==='cover'):(!r.draftRefs?.length&&(!r.targets||r.targets.length>0&&r.targets.every(t=>t.kind==='cover'))))), StopTaskRequestWire, z.object({
   'action': z.literal("sourceConversation"),
   'ownerEpoch': z.string(),
   'workId': z.string(),
@@ -7279,7 +7383,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_works_parameter_0$schema = (
   'sessionId': z.string(),
 })]))
 let _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema$value
-const _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_works_result$schema$value ??= z.union([originalList,originalInspection,z.strictObject({ok:z.literal(true),ownerKey:z.string(),ownerEpoch:z.string(),action:z.enum(['readGeneration','confirmGeneration','cancelGeneration']),result:z.strictObject({workId:z.string().min(1).max(512),version:z.number().int().min(1).max(9999),durableJobId:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/),generation:WorkGenerationViewWire})}),z.intersection(z.object({
+const _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_works_result$schema$value ??= z.union([originalList,originalInspection,z.strictObject({ok:z.literal(true),ownerKey:z.string(),ownerEpoch:z.string(),action:z.enum(['readGeneration','cancelGeneration']),result:z.strictObject({workId:z.string().min(1).max(512),version:z.number().int().min(1).max(9999),durableJobId:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/),generation:WorkGenerationViewWire})}),z.intersection(z.object({
   'ok': z.literal(true),
   'ownerKey': z.string(),
   'ownerEpoch': z.string(),
@@ -7315,6 +7419,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema = () => 
 }).extend({
   'action': z.literal("detail"),
   'work': z.object({
+  'coverEditorSources': z.array(z.strictObject({target:z.strictObject({platform:z.enum(['douyin','wechat_channels','xiaohongshu','kuaishou']),orientation:z.enum(['vertical','horizontal'])}),canvas:z.strictObject({width:z.number().int().min(1).max(4096),height:z.number().int().min(1).max(4096)}),sha256:z.string().regex(/^[a-f0-9]{64}$/u),projectSha256:z.string().regex(/^[a-f0-9]{64}$/u).nullable()})).max(10).optional(),
   'postprocess': currentPostprocess.nullable().optional(),
   'taskReport': TaskReportWire.optional(),
   'planAvailable': z.boolean().optional(),
@@ -7653,7 +7758,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema = () => 
   'result': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema()))]),
 })), z.object({
   'ok': z.literal(false),
-  'action': z.union([z.literal('stopTask'),z.literal('readPlan'),z.literal('savePlan'),z.literal('retryPostprocess'),z.literal('listOriginalRecovery'),z.literal('inspectOriginalRecovery'),z.literal('recoverOriginalRecovery'),z.literal('readGeneration'), z.literal('confirmGeneration'), z.literal('cancelGeneration'), z.literal("bindContext"), z.literal("resumeGeneration"), z.literal("readPublication"), z.literal("reviseSubtitle"), z.literal("repair"), z.literal("sourceConversation"), z.literal("list"), z.literal("detail"), z.literal("files"), z.literal("revokeGrant")]),
+  'action': z.union([z.literal('stopTask'),z.literal('readPlan'),z.literal('savePlan'),z.literal('retryPostprocess'),z.literal('listOriginalRecovery'),z.literal('inspectOriginalRecovery'),z.literal('recoverOriginalRecovery'),z.literal('readGeneration'), z.literal('cancelGeneration'), z.literal("bindContext"), z.literal("resumeGeneration"), z.literal("readPublication"), z.literal("reviseSubtitle"), z.literal("repair"), z.literal("sourceConversation"), z.literal("list"), z.literal("detail"), z.literal("files"), z.literal("revokeGrant")]),
   'error': z.object({
   'preMediaRejection': z.strictObject({
   'revision': z.number().int().min(2).max(Number.MAX_SAFE_INTEGER),
@@ -7717,7 +7822,111 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-video-settings/types#VideoSettingsResponse',
         create: _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema,
       },
-      sourceLocation: {"file":"packages/settings/video-settings/src/index.ts","line":81,"column":3},
+      sourceLocation: {"file":"packages/settings/video-settings/src/index.ts","line":78,"column":3},
+    },
+    {
+      id: '@deepseek-ai/dsh-video-settings#videoSettings/readRunReport',
+      service: 'videoSettings',
+      namespace: 'videoSettings',
+      method: 'readRunReport',
+      invocation: { kind: 'direct' },
+      parameters: [
+        {
+          name: 'request',
+          wire: 'request',
+          source: 'json',
+          codec: {
+            mode: 'strict',
+            typeSymbol: '@deepseek-ai/dsh-video-settings/types#RunReportSelector',
+            create: _deepseek_ai_dsh_video_settings_videoSettings_readRunReport_parameter_0$schema,
+          },
+        },
+      ],
+      cancellation: { parameter: 'signal' },
+      result: {
+        mode: 'strict',
+        typeSymbol: '@deepseek-ai/dsh-video-settings#videoSettings/readRunReport:result',
+        create: _deepseek_ai_dsh_video_settings_videoSettings_readRunReport_result$schema,
+      },
+      sourceLocation: {"file":"packages/settings/video-settings/src/index.ts","line":83,"column":3},
+    },
+    {
+      id: '@deepseek-ai/dsh-video-settings#videoSettings/readRunReportAccount',
+      service: 'videoSettings',
+      namespace: 'videoSettings',
+      method: 'readRunReportAccount',
+      invocation: { kind: 'direct' },
+      parameters: [
+        {
+          name: 'request',
+          wire: 'request',
+          source: 'json',
+          codec: {
+            mode: 'strict',
+            typeSymbol: '@deepseek-ai/dsh-video-settings/types#RunReportAccountRequest',
+            create: _deepseek_ai_dsh_video_settings_videoSettings_readRunReportAccount_parameter_0$schema,
+          },
+        },
+      ],
+      cancellation: { parameter: 'signal' },
+      result: {
+        mode: 'strict',
+        typeSymbol: '@deepseek-ai/dsh-video-settings/types#JsonValue',
+        create: _deepseek_ai_dsh_video_settings_videoSettings_readRunReportAccount_result$schema,
+      },
+      sourceLocation: {"file":"packages/settings/video-settings/src/index.ts","line":104,"column":3},
+    },
+    {
+      id: '@deepseek-ai/dsh-video-settings#videoSettings/regenerateRunReport',
+      service: 'videoSettings',
+      namespace: 'videoSettings',
+      method: 'regenerateRunReport',
+      invocation: { kind: 'direct' },
+      parameters: [
+        {
+          name: 'request',
+          wire: 'request',
+          source: 'json',
+          codec: {
+            mode: 'strict',
+            typeSymbol: '@deepseek-ai/dsh-video-settings/types#RunReportRegenerateRequest',
+            create: _deepseek_ai_dsh_video_settings_videoSettings_regenerateRunReport_parameter_0$schema,
+          },
+        },
+      ],
+      cancellation: { parameter: 'signal' },
+      result: {
+        mode: 'strict',
+        typeSymbol: '@deepseek-ai/dsh-video-settings/types#RunReportRegenerateResult',
+        create: _deepseek_ai_dsh_video_settings_videoSettings_regenerateRunReport_result$schema,
+      },
+      sourceLocation: {"file":"packages/settings/video-settings/src/index.ts","line":97,"column":3},
+    },
+    {
+      id: '@deepseek-ai/dsh-video-settings#videoSettings/stopRunReport',
+      service: 'videoSettings',
+      namespace: 'videoSettings',
+      method: 'stopRunReport',
+      invocation: { kind: 'direct' },
+      parameters: [
+        {
+          name: 'request',
+          wire: 'request',
+          source: 'json',
+          codec: {
+            mode: 'strict',
+            typeSymbol: '@deepseek-ai/dsh-video-settings/types#RunReportStopRequest',
+            create: _deepseek_ai_dsh_video_settings_videoSettings_stopRunReport_parameter_0$schema,
+          },
+        },
+      ],
+      cancellation: { parameter: 'signal' },
+      result: {
+        mode: 'strict',
+        typeSymbol: '@deepseek-ai/dsh-video-settings/types#RunReportStopResult',
+        create: _deepseek_ai_dsh_video_settings_videoSettings_stopRunReport_result$schema,
+      },
+      sourceLocation: {"file":"packages/settings/video-settings/src/index.ts","line":90,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-video-settings#videoSettings/works',
@@ -7743,7 +7952,7 @@ export const TYPERT = {
         typeSymbol: '@deepseek-ai/dsh-video-settings/types#VideoWorksResponse',
         create: _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema,
       },
-      sourceLocation: {"file":"packages/settings/video-settings/src/index.ts","line":135,"column":3},
+      sourceLocation: {"file":"packages/settings/video-settings/src/index.ts","line":160,"column":3},
     },
   ],
   model: {
@@ -7772,13 +7981,6 @@ export const TYPERT = {
           },
           {
             "kind": "method",
-            "name": "readGenerationGovernance",
-            "signature": "readGenerationGovernance(): ReturnType<VideoSettingsEngine['readGenerationGovernance']>",
-            "summary": "Private member governance for the trusted generation Host; no Remote decorator.",
-            "jsDoc": "/** Private member governance for the trusted generation Host; no Remote decorator. */"
-          },
-          {
-            "kind": "method",
             "name": "readGenerationPlanImpact",
             "signature": "readGenerationPlanImpact(configId: string, captured: { accountOwner: unknown; assertCurrent(): void }): ReturnType<VideoSettingsEngine['readGenerationPlanImpact']>",
             "summary": "Host-only current-member draft impact; no Remote method.",
@@ -7790,6 +7992,34 @@ export const TYPERT = {
             "signature": "@Remote call(request: VideoSettingsRequest, signal: AbortSignal): Promise<VideoSettingsResponse>",
             "summary": "Execute one current-member operation through the generated Remote namespace.",
             "jsDoc": "/** Execute one current-member operation through the generated Remote namespace. */"
+          },
+          {
+            "kind": "method",
+            "name": "readRunReport",
+            "signature": "@Remote readRunReport(request: RunReportSelector, signal: AbortSignal): Promise<RunReportEnvelope[]>",
+            "summary": "Exact owned journal projection; no model-tool registration or task activation.",
+            "jsDoc": "/** Exact owned journal projection; no model-tool registration or task activation. */"
+          },
+          {
+            "kind": "method",
+            "name": "stopRunReport",
+            "signature": "@Remote stopRunReport(request: RunReportStopRequest, signal: AbortSignal): Promise<RunReportStopResult>",
+            "summary": "Trusted UI endpoint; intentionally absent from model tools.",
+            "jsDoc": "/** Trusted UI endpoint; intentionally absent from model tools. */"
+          },
+          {
+            "kind": "method",
+            "name": "regenerateRunReport",
+            "signature": "@Remote regenerateRunReport(request: RunReportRegenerateRequest, signal: AbortSignal): Promise<RunReportRegenerateResult>",
+            "summary": "Fixed UI action; never a model tool.",
+            "jsDoc": "/** Fixed UI action; never a model tool. */"
+          },
+          {
+            "kind": "method",
+            "name": "readRunReportAccount",
+            "signature": "@Remote readRunReportAccount(request: RunReportAccountRequest, signal: AbortSignal): Promise<JsonValue>",
+            "summary": "Explicit UI-only account read; no model tool and no automatic subscription.",
+            "jsDoc": "/** Explicit UI-only account read; no model tool and no automatic subscription. */"
           },
           {
             "kind": "method",
@@ -8064,6 +8294,14 @@ export const TYPERT = {
             "declaration": "export interface DurationFailureDetails {\n    achievableMinSeconds: number;\n    achievableMaxSeconds: number;\n    requestedMinSeconds: number;\n    requestedMaxSeconds: number;\n    frameDurationSeconds: number;\n}"
           },
           {
+            "name": "EditedCover",
+            "declaration": "export interface EditedCover {\n    image: SourceFile;\n    project: SourceFile;\n    binding: EditedCoverBinding;\n}"
+          },
+          {
+            "name": "EditedCoverBinding",
+            "declaration": "export interface EditedCoverBinding {\n    ownerEpoch: string;\n    sessionId: string;\n    taskId: string;\n    workId: string;\n    workVersion: number;\n    draftId: string;\n    draftVersion: number;\n    sourceSha256: string;\n    target: { platform: string; orientation: Orientation; };\n    canvas: { width: number; height: number; };\n}"
+          },
+          {
             "name": "EditingEvidence",
             "declaration": "export interface EditingEvidence {\n    qc?: JsonValue;\n    pauseReducedSeconds?: number;\n    clip?: { requested: Clip | null; actualStartSeconds: number; actualEndSeconds: number; };\n    settings: RendererEditing;\n    source: SourceFile;\n    runtime: { ffmpeg: SourceFile; ffprobe: SourceFile; };\n    before: { durationSeconds: number; audioSamples: number; waveform: JsonValue; };\n    after: { durationSeconds: number; audioSamples: number; waveform: JsonValue; };\n    cuts: { sourceStartSeconds: number; sourceEndSeconds: number; }[];\n    segments: { sourceStartSeconds: number; sourceEndSeconds: number; outputStartSeconds: number; outputEndSeconds: number; }[];\n    subtitleMap: JsonValue;\n    color: { [key: string]: JsonValue; };\n    audio: { [key: string]: JsonValue; };\n    artifacts: { path: string; sha256: string; bytes: number; kind: string; }[];\n}"
           },
@@ -8132,8 +8370,8 @@ export const TYPERT = {
             "declaration": "export interface GenerationConcurrency {\n    ownerEpoch: string;\n    revision: string;\n    maxConcurrent: number;\n    effectiveMaxConcurrent: number;\n    verifiedProviderLimit: null;\n}"
           },
           {
-            "name": "GenerationCostPolicy",
-            "declaration": "export interface GenerationCostPolicy extends GenerationCostPolicyInput {\n    ownerEpoch: string;\n    revision: string;\n}"
+            "name": "GenerationCostJob",
+            "declaration": "export interface GenerationCostJob {\n    jobId: string;\n    provider: 'volcengine-ark';\n    model: string;\n    spec: string;\n    requestRef: string;\n    providerTaskId: string | null;\n    usage: { completionTokens: number; totalTokens: number | null; } | null;\n    status: 'QUEUED' | 'SUBMITTED' | 'COMPLETED' | 'NOT_CHARGED' | 'UNKNOWN';\n    originalChecked: boolean;\n    resubmissions: number;\n}"
           },
           {
             "name": "GenerationCostPolicyInput",
@@ -8141,7 +8379,7 @@ export const TYPERT = {
           },
           {
             "name": "GenerationGovernance",
-            "declaration": "export interface GenerationGovernance {\n    schema_version: 'ark-generation-governance.v1';\n    migration_complete: true;\n    external_paid_generation_enabled: boolean;\n    require_explicit_paid_generation_approval: true;\n    allow_automatic_paid_retry: false;\n}"
+            "declaration": "export interface GenerationGovernance {\n    schema_version: 'ark-generation-governance.v1';\n    migration_complete: true;\n    external_paid_generation_enabled: boolean;\n    require_explicit_paid_generation_approval: boolean;\n    allow_automatic_paid_retry: boolean;\n}"
           },
           {
             "name": "GenerationPatch",
@@ -8153,7 +8391,7 @@ export const TYPERT = {
           },
           {
             "name": "GenerationPreparationRequest",
-            "declaration": "export interface GenerationPreparationRequest {\n    cover?: { title?: string; subtitle?: string; frameSeconds?: number; };\n    settingsDraft: DraftRef & { ownerEpoch: string; };\n    task: TaskRef;\n    operationId: string;\n    topic: string;\n    basePromptPath: string;\n    dialoguePath?: string;\n    rightsPath?: string;\n}"
+            "declaration": "export interface GenerationPreparationRequest {\n    cover?: { title?: string; subtitle?: string; frameSeconds?: number; };\n    settingsDraft: DraftRef & { ownerEpoch: string; };\n    task: TaskRef;\n    operationId: string;\n    topic: string;\n    basePromptPath: string;\n    dialoguePath?: string;\n}"
           },
           {
             "name": "GenerationPresentation",
@@ -8173,7 +8411,11 @@ export const TYPERT = {
           },
           {
             "name": "GenerationStatusView",
-            "declaration": "export interface GenerationStatusView {\n    schemaVersion: 1;\n    durableJobId: string;\n    revision: number;\n    phase: 'PREPARING' | 'WAITING_FOR_RIGHTS' | 'READY' | 'QUEUED' | 'NEEDS_CONFIRMATION' | 'SUBMITTING' | 'GENERATING' | 'DOWNLOADING' | 'QC' | 'DELIVERY_PENDING' | 'DELIVERED' | 'SUBMISSION_UNCERTAIN' | 'COLLECTION_STOPPED' | 'COLLECTION_DEADLINE_REACHED' | 'QC_FAILED' | 'FAILED' | 'CANCELLED';\n    code: string | null;\n    updatedAt: string;\n    elapsedMs: number;\n    queuePosition: number | null;\n    taskIdKnown: boolean;\n    canCancel: boolean;\n    providerOutcome: 'UNKNOWN' | 'REJECTED' | 'SUCCEEDED' | 'FAILED' | 'EXPIRED' | 'CANCELLED';\n    providerError?: { code: 'InvalidParameter' | 'InvalidRequest' | 'AuthenticationError' | 'PermissionDenied' | 'InvalidApiKey'; field: 'submission' | 'model' | 'content' | 'resolution' | 'ratio' | 'duration' | 'generate_audio' | 'return_last_frame' | 'watermark' | 'output_format' | 'omni_reference_task_type'; retryable: false; httpStatus: 400 | 401 | 403 | 422; } | null;\n    usage?: { completionTokens: number; totalTokens: number | null; } | null;\n    usageCost?: GenerationUsageCost | null;\n    providerBill: 'UNKNOWN';\n    memberCharge: 'UNKNOWN';\n    recovery?: { schemaVersion: 1; round: number; roundStart: number; failures: { ordinal: number; round: number; phase: 'GENERATING' | 'DOWNLOADING' | 'QC' | 'DELIVERY_PENDING' | 'SUBMISSION_UNCERTAIN'; code: string; field: 'collection'; at: string; revision: number; reason?: 'LITERAL_NON_PUBLIC' | 'DNS_EMPTY' | 'DNS_NON_PUBLIC' | 'DNS_FAMILY_MISMATCH' | 'UNKNOWN'; resourceId?: 'video' | 'last_frame' | 'UNKNOWN'; }[]; reason: 'TWO_FAILURES' | 'RECOVERY_PREREQUISITE_REQUIRED' | 'OUTCOME_UNKNOWN' | null; providerTaskId: string | null; localTaskId: string; workId: string; version: string; sendFact: 'NOT_SENT' | 'UNKNOWN' | 'ACCEPTED' | 'REJECTED'; };\n}"
+            "declaration": "export interface GenerationStatusView {\n    schemaVersion: 1;\n    durableJobId: string;\n    revision: number;\n    phase: 'PREPARING' | 'READY' | 'QUEUED' | 'SUBMITTING' | 'GENERATING' | 'DOWNLOADING' | 'QC' | 'DELIVERY_PENDING' | 'DELIVERED' | 'SUBMISSION_UNCERTAIN' | 'COLLECTION_STOPPED' | 'COLLECTION_DEADLINE_REACHED' | 'QC_FAILED' | 'FAILED' | 'CANCELLED';\n    code: string | null;\n    updatedAt: string;\n    elapsedMs: number;\n    queuePosition: number | null;\n    taskIdKnown: boolean;\n    canCancel: boolean;\n    providerOutcome: 'UNKNOWN' | 'REJECTED' | 'SUCCEEDED' | 'FAILED' | 'EXPIRED' | 'CANCELLED';\n    providerError?: { code: 'InvalidParameter' | 'InvalidRequest' | 'AuthenticationError' | 'PermissionDenied' | 'InvalidApiKey'; field: 'submission' | 'model' | 'content' | 'resolution' | 'ratio' | 'duration' | 'generate_audio' | 'return_last_frame' | 'watermark' | 'output_format' | 'omni_reference_task_type'; retryable: false; httpStatus: 400 | 401 | 403 | 422; } | null;\n    usage?: { completionTokens: number; totalTokens: number | null; } | null;\n    usageCost?: GenerationUsageCost | null;\n    submission?: GenerationSubmission;\n    cost?: GenerationCostJob;\n    providerBill: 'UNKNOWN';\n    memberCharge: 'UNKNOWN';\n    recovery?: { schemaVersion: 1; round: number; roundStart: number; failures: { ordinal: number; round: number; phase: 'GENERATING' | 'DOWNLOADING' | 'QC' | 'DELIVERY_PENDING' | 'SUBMISSION_UNCERTAIN'; code: string; field: 'collection'; at: string; revision: number; reason?: 'LITERAL_NON_PUBLIC' | 'DNS_EMPTY' | 'DNS_NON_PUBLIC' | 'DNS_FAMILY_MISMATCH' | 'UNKNOWN'; resourceId?: 'video' | 'last_frame' | 'UNKNOWN'; }[]; reason: 'TWO_FAILURES' | 'RECOVERY_PREREQUISITE_REQUIRED' | 'OUTCOME_UNKNOWN' | null; providerTaskId: string | null; localTaskId: string; workId: string; version: string; sendFact: 'NOT_SENT' | 'UNKNOWN' | 'ACCEPTED' | 'REJECTED'; };\n}"
+          },
+          {
+            "name": "GenerationSubmission",
+            "declaration": "export interface GenerationSubmission {\n    schemaVersion: 1;\n    requestId: string;\n    attemptCount: number;\n    attempts: { n: number; at: string; outcome: 'ACCEPTED' | 'NOT_ACCEPTED_PROVEN' | 'RATE_LIMITED' | 'REJECTED' | 'UNKNOWN'; httpStatus: number | null; providerCode: string | null; }[];\n    originalCheck: { verdict: 'PENDING' | 'ACCEPTED' | 'NOT_ACCEPTED' | 'UNKNOWN'; checkedAt: string; reads: number; reason: 'SETTLING' | 'EMPTY_WINDOW' | 'SEED_MATCH' | 'CANDIDATES_PRESENT' | 'AMBIGUOUS_CANDIDATES' | 'LIST_INCOMPLETE' | 'LIST_UNTRUSTED' | 'NO_POSITIVE_CONTROL' | 'RETENTION_EXCEEDED'; } | null;\n    tasksCreated: 0 | 1 | null;\n}"
           },
           {
             "name": "GenerationUsageCost",
@@ -8449,7 +8691,7 @@ export const TYPERT = {
           },
           {
             "name": "RendererInput",
-            "declaration": "export interface RendererInput {\n    execution?: { schemaVersion: 1; scratchRoot: 'tmp'; budgetMs: number; remainingTimeoutMs: number; progressTimeoutMs?: number; };\n    editing?: RendererEditing;\n    clip?: Clip;\n    subtitleRevision?: SubtitleRevision;\n    subtitleDisplay?: SubtitleDisplayProjection;\n    schemaVersion: 1;\n    mode: 'preview' | 'final';\n    snapshot: RenderSnapshot;\n    source: SourceFile & { kind: 'image' | 'video'; frameSeconds?: number; };\n    content: Omit<Content, 'transcriptRefs'> & { transcripts?: SourceFile[]; wav?: SourceFile; };\n    outputRoot: string;\n    runtime: { ffmpeg: SourceFile; ffprobe: SourceFile; };\n}"
+            "declaration": "export interface RendererInput {\n    execution?: { schemaVersion: 1; scratchRoot: 'tmp'; budgetMs: number; remainingTimeoutMs: number; progressTimeoutMs?: number; };\n    editing?: RendererEditing;\n    clip?: Clip;\n    subtitleRevision?: SubtitleRevision;\n    subtitleDisplay?: SubtitleDisplayProjection;\n    schemaVersion: 1;\n    mode: 'preview' | 'final';\n    snapshot: RenderSnapshot;\n    source: SourceFile & { kind: 'image' | 'video'; frameSeconds?: number; };\n    content: Omit<Content, 'transcriptRefs'> & { transcripts?: SourceFile[]; wav?: SourceFile; editedCover?: EditedCover; };\n    outputRoot: string;\n    runtime: { ffmpeg: SourceFile; ffprobe: SourceFile; };\n}"
           },
           {
             "name": "RendererResult",
@@ -8522,6 +8764,34 @@ export const TYPERT = {
           {
             "name": "ResponseIdentity",
             "declaration": "export interface ResponseIdentity {\n    ownerKey: string;\n    ownerEpoch: string;\n    defaultsRevision: string;\n}"
+          },
+          {
+            "name": "RunReportAccountRequest",
+            "declaration": "export type RunReportAccountRequest = RunReportStopRequest;"
+          },
+          {
+            "name": "RunReportEnvelope",
+            "declaration": "export interface RunReportEnvelope {\n    sessionId: string;\n    ownerKey: string;\n    ownerEpoch: string;\n    origin: { turn: number; turnStartSeq: number; humanMessageId: string; callId: string; };\n    report: JsonValue;\n}"
+          },
+          {
+            "name": "RunReportRegenerateRequest",
+            "declaration": "export interface RunReportRegenerateRequest extends RunReportStopRequest {\n    stepId: string;\n    workId: string;\n    version: number;\n}"
+          },
+          {
+            "name": "RunReportRegenerateResult",
+            "declaration": "export interface RunReportRegenerateResult {\n    runId: string;\n    requestId: string;\n    newRunId: string;\n    state: 'ACCEPTED' | 'FAILED';\n}"
+          },
+          {
+            "name": "RunReportSelector",
+            "declaration": "export type RunReportSelector = { sessionId: string; ownerEpoch: string; } & ({ runId: string; turn?: never; } | { turn: number; runId?: never; });"
+          },
+          {
+            "name": "RunReportStopRequest",
+            "declaration": "export interface RunReportStopRequest {\n    sessionId: string;\n    ownerEpoch: string;\n    runId: string;\n    requestId: string;\n}"
+          },
+          {
+            "name": "RunReportStopResult",
+            "declaration": "export interface RunReportStopResult {\n    runId: string;\n    requestId: string;\n    state: 'STOPPING' | 'STOPPED';\n    revision: number;\n}"
           },
           {
             "name": "SampleAvailability",
@@ -8873,7 +9143,7 @@ export const TYPERT = {
           },
           {
             "name": "VideoSettingsEngine",
-            "declaration": "export class VideoSettingsEngine {\n    readonly store: VideoSettingsStore;\n    close(): Promise<void>;\n    captureGenerationQueuePolicy(scope: { ownerKey: string; }, control: { signal?: AbortSignal; assertCurrent(): void; }): Promise<{ configured: number; verifiedLimit: null; check(): void; assertCurrent(): Promise<void>; }>;\n    readGenerationConcurrency(): Promise<{ configured: number; verifiedLimit: null; }>;\n    readGenerationGovernance(): Promise<GenerationGovernance>;\n    readGenerationPlanImpact(configId: string, captured: { accountOwner: unknown; assertCurrent(): void; }): Promise<{ state: 'complete'; count: number; items: { draftId: string; name: string; reason: string; locator: { section: string; draftId: string; }; }[]; scope: string; }>;\n    call(request: VideoSettingsRequest, caller?: Caller, signal?: AbortSignal): Promise<VideoSettingsResponse>;\n    prepareGeneration(input: GenerationPreparationRequest | NamedGenerationPreparation, caller: Caller, control: { readHuman: () => unknown; signal?: AbortSignal; rightsRoot?: string; }): Promise<JsonValue>;\n    repairWork(request: Extract<VideoWorkActionRequest, { action: 'repair' | 'reviseSubtitle'; }>, bound: BoundVideoExecution, caller: Caller | undefined, control: { signal?: AbortSignal; assertCurrent(): Promise<void>; }): Promise<RenderReceipt>;\n    proofreadWork(bound: BoundVideoExecution, caller: Caller | undefined, control: WorkReadControl): Promise<WorkProofread>;\n    assertReportSource(input: RendererInput, caller: Caller | undefined, control: WorkReadControl & { verifyBytes?: boolean; }): Promise<void>;\n}"
+            "declaration": "export class VideoSettingsEngine {\n    readonly store: VideoSettingsStore;\n    close(): Promise<void>;\n    captureGenerationQueuePolicy(scope: { ownerKey: string; }, control: { signal?: AbortSignal; assertCurrent(): void; }): Promise<{ configured: number; verifiedLimit: null; check(): void; assertCurrent(): Promise<void>; }>;\n    readGenerationConcurrency(): Promise<{ configured: number; verifiedLimit: null; }>;\n    readGenerationPlanImpact(configId: string, captured: { accountOwner: unknown; assertCurrent(): void; }): Promise<{ state: 'complete'; count: number; items: { draftId: string; name: string; reason: string; locator: { section: string; draftId: string; }; }[]; scope: string; }>;\n    call(request: VideoSettingsRequest, caller?: Caller, signal?: AbortSignal): Promise<VideoSettingsResponse>;\n    prepareGeneration(input: GenerationPreparationRequest | NamedGenerationPreparation, caller: Caller, control: { readHuman: () => unknown; signal?: AbortSignal; rightsRoot?: string; }): Promise<JsonValue>;\n    repairWork(request: Extract<VideoWorkActionRequest, { action: 'repair' | 'reviseSubtitle'; }>, bound: BoundVideoExecution, caller: Caller | undefined, control: { signal?: AbortSignal; assertCurrent(): Promise<void>; }): Promise<RenderReceipt>;\n    proofreadWork(bound: BoundVideoExecution, caller: Caller | undefined, control: WorkReadControl): Promise<WorkProofread>;\n    assertReportSource(input: RendererInput, caller: Caller | undefined, control: WorkReadControl & { verifyBytes?: boolean; }): Promise<void>;\n}"
           },
           {
             "name": "VideoSettingsError",
@@ -8885,7 +9155,7 @@ export const TYPERT = {
           },
           {
             "name": "VideoSettingsRequest",
-            "declaration": "export type VideoSettingsRequest = { action: 'readIdentity'; traceId?: string; } | { action: 'readGenerationConcurrency'; ownerEpoch: string; } | { action: 'saveGenerationConcurrency'; ownerEpoch: string; expectedRevision: string; maxConcurrent: number; } | { action: 'readCostPolicy'; ownerEpoch: string; } | { action: 'saveCostPolicy'; ownerEpoch: string; expectedRevision: string; policy: GenerationCostPolicyInput; } | { action: 'prepareSelectionFrames'; ownerEpoch: string; task: TaskRef; operationId: string; expectedAttemptId: string; timestamps: number[]; } | { action: 'readPreparation'; selectionOffset?: number; ownerEpoch: string; task: TaskRef; operationId: string; } | { action: 'retryPreparation' | 'cancelPreparation'; ownerEpoch: string; task: TaskRef; operationId: string; expectedAttemptId: string; } | { action: 'read'; traceId?: string; projection?: 'metadata' | 'fonts' | 'capabilities' | 'generation' | 'preparations'; draftId?: string; sessionId?: string; includePersistenceBinding?: true; } | { action: 'ensureTask'; ownerEpoch: string; } | { action: 'openDraft'; ownerEpoch: string; target: Target; scope?: Scope; task?: TaskRef; contextSessionId?: string; } | { action: 'patchDraft'; ownerEpoch: string; ref: DraftRef; patch: StylePatch; } | { action: 'resetDraft'; ownerEpoch: string; ref: DraftRef; } | { action: 'copyStyle'; ownerEpoch: string; ref: DraftRef; targets: Target[]; } | { action: 'preview'; ownerEpoch: string; ref: DraftRef; content: Content; source?: Source; clip?: Clip; } | { action: 'saveDefault'; ownerEpoch: string; ref: DraftRef; expectedRevision: string; previewId?: string; } | { action: 'applyTask'; ownerEpoch: string; ref: DraftRef; task: TaskRef; previewId?: string; } | { action: 'render'; ownerEpoch: string; recoveryOnly?: true; continuation?: { expectedRevision: number; originalInputDigest: string; inputRevision: string; successorInputDigest: string; }; writerContinuation?: { recordId: string; preparedSha256: string; }; operationId?: string; task: TaskRef; draftRefs?: DraftRef[]; targets: Target[]; content: Content; source: Source; asrLanguage?: string; selectionGoal?: string; dialogueReview?: true; selectionPlan?: SemanticSelectionPlan; sourceTracks?: { video?: number; audio?: number; }; sourcePlan?: SourcePlan; clip?: Clip; redoOfVersion?: number; outputDirectory?: string; } | { action: 'artifact'; ownerEpoch: string; previewId: string; artifactPath: string; } | { action: 'bindSource'; ownerEpoch: string; sessionId: string; receiptId: string; frameSeconds?: number; } | { action: 'bindAudioSource'; ownerEpoch: string; sessionId: string; receiptId?: string; source?: SourceFile; } | { action: 'inspectPlan'; ownerEpoch: string; ref: DraftRef; sessionId?: string; } | { action: 'bindContext'; ownerEpoch: string; ref: DraftRef | null; sessionId: string; };"
+            "declaration": "export type VideoSettingsRequest = { action: 'readIdentity'; traceId?: string; } | { action: 'readGenerationConcurrency'; ownerEpoch: string; } | { action: 'saveGenerationConcurrency'; ownerEpoch: string; expectedRevision: string; maxConcurrent: number; } | { action: 'prepareSelectionFrames'; ownerEpoch: string; task: TaskRef; operationId: string; expectedAttemptId: string; timestamps: number[]; } | { action: 'readPreparation'; selectionOffset?: number; ownerEpoch: string; task: TaskRef; operationId: string; } | { action: 'retryPreparation' | 'cancelPreparation'; ownerEpoch: string; task: TaskRef; operationId: string; expectedAttemptId: string; } | { action: 'read'; traceId?: string; projection?: 'metadata' | 'fonts' | 'capabilities' | 'generation' | 'preparations'; draftId?: string; sessionId?: string; includePersistenceBinding?: true; } | { action: 'ensureTask'; ownerEpoch: string; } | { action: 'openDraft'; ownerEpoch: string; target: Target; scope?: Scope; task?: TaskRef; contextSessionId?: string; } | { action: 'patchDraft'; ownerEpoch: string; ref: DraftRef; patch: StylePatch; } | { action: 'resetDraft'; ownerEpoch: string; ref: DraftRef; } | { action: 'copyStyle'; ownerEpoch: string; ref: DraftRef; targets: Target[]; } | { action: 'preview'; ownerEpoch: string; ref: DraftRef; content: Content; source?: Source; clip?: Clip; } | { action: 'saveDefault'; ownerEpoch: string; ref: DraftRef; expectedRevision: string; previewId?: string; } | { action: 'applyTask'; ownerEpoch: string; ref: DraftRef; task: TaskRef; previewId?: string; } | { action: 'render'; ownerEpoch: string; recoveryOnly?: true; continuation?: { expectedRevision: number; originalInputDigest: string; inputRevision: string; successorInputDigest: string; }; writerContinuation?: { recordId: string; preparedSha256: string; }; operationId?: string; task: TaskRef; draftRefs?: DraftRef[]; targets: Target[]; content: Content; source: Source; asrLanguage?: string; selectionGoal?: string; dialogueReview?: true; selectionPlan?: SemanticSelectionPlan; sourceTracks?: { video?: number; audio?: number; }; sourcePlan?: SourcePlan; clip?: Clip; redoOfVersion?: number; outputDirectory?: string; } | { action: 'artifact'; ownerEpoch: string; previewId: string; artifactPath: string; } | { action: 'bindSource'; ownerEpoch: string; sessionId: string; receiptId: string; frameSeconds?: number; } | { action: 'bindAudioSource'; ownerEpoch: string; sessionId: string; receiptId?: string; source?: SourceFile; } | { action: 'inspectPlan'; ownerEpoch: string; ref: DraftRef; sessionId?: string; } | { action: 'bindContext'; ownerEpoch: string; ref: DraftRef | null; sessionId: string; };"
           },
           {
             "name": "VideoSettingsResponse",
@@ -8901,15 +9171,15 @@ export const TYPERT = {
           },
           {
             "name": "VideoSettingsSuccess",
-            "declaration": "export type VideoSettingsSuccess = ResponseIdentity & { ok: true; } & ({ action: 'readGenerationConcurrency' | 'saveGenerationConcurrency'; generationConcurrency: GenerationConcurrency; } | { action: 'readCostPolicy' | 'saveCostPolicy'; costPolicy: GenerationCostPolicy; } | { action: 'ensureTask'; currentTask: TaskRef; created: boolean; } | { action: 'selectionFramesPrepared'; selectionFrames: SelectionFrameContext; } | { action: 'readPreparation' | 'cancelPreparation' | 'retryPreparation'; preparation: AsrPreparationView | null; selection?: SemanticSelectionContext | VisualSelectionContext; render?: RenderReceipt; } | { action: 'read'; preparations?: AsrPreparationView[]; generationReadiness?: GenerationReadiness; styles: Styles; fonts: FontInfo[]; platforms: PlatformInfo[]; samples: SampleInfo[]; sampleAvailability: SampleAvailability; limits: Record<string, number>; draft?: Draft; currentTask: TaskRef | null; taskBaseline?: { status: 'creation' | 'execution' | 'adoption' | 'migration-required'; revision?: string; }; persistenceBinding?: { root: string; }; } | { action: 'openDraft'; draft: Draft; } | { action: 'patchDraft'; draft: Draft; changes: Change[]; } | { action: 'resetDraft'; draft: Draft; changes: Change[]; } | { action: 'copyStyle'; drafts: Draft[]; } | { action: 'preview'; draft: Draft; preview: Preview; } | { action: 'saveDefault'; draft: Draft; styles: Styles; changes: Change[]; } | { action: 'applyTask'; draft: Draft; } | { action: 'selectionPrepared'; selection: SemanticSelectionContext | VisualSelectionContext; } | { action: 'render'; render: RenderReceipt; } | { action: 'artifact'; mimeType: 'image/png' | 'image/jpeg' | 'image/webp' | 'video/mp4'; base64: string; } | { action: 'bindSource'; source: BoundSource; } | { action: 'bindAudioSource'; source: BoundSource; } | ({ action: 'inspectPlan'; draft: Draft; } & PlanInspection) | { action: 'bindContext'; context: VideoSettingsContext | null; draft?: Draft; });"
+            "declaration": "export type VideoSettingsSuccess = ResponseIdentity & { ok: true; } & ({ action: 'readGenerationConcurrency' | 'saveGenerationConcurrency'; generationConcurrency: GenerationConcurrency; } | { action: 'ensureTask'; currentTask: TaskRef; created: boolean; } | { action: 'selectionFramesPrepared'; selectionFrames: SelectionFrameContext; } | { action: 'readPreparation' | 'cancelPreparation' | 'retryPreparation'; preparation: AsrPreparationView | null; selection?: SemanticSelectionContext | VisualSelectionContext; render?: RenderReceipt; } | { action: 'read'; preparations?: AsrPreparationView[]; generationReadiness?: GenerationReadiness; styles: Styles; fonts: FontInfo[]; platforms: PlatformInfo[]; samples: SampleInfo[]; sampleAvailability: SampleAvailability; limits: Record<string, number>; draft?: Draft; currentTask: TaskRef | null; taskBaseline?: { status: 'creation' | 'execution' | 'adoption' | 'migration-required'; revision?: string; }; persistenceBinding?: { root: string; }; } | { action: 'openDraft'; draft: Draft; } | { action: 'patchDraft'; draft: Draft; changes: Change[]; } | { action: 'resetDraft'; draft: Draft; changes: Change[]; } | { action: 'copyStyle'; drafts: Draft[]; } | { action: 'preview'; draft: Draft; preview: Preview; } | { action: 'saveDefault'; draft: Draft; styles: Styles; changes: Change[]; } | { action: 'applyTask'; draft: Draft; } | { action: 'selectionPrepared'; selection: SemanticSelectionContext | VisualSelectionContext; } | { action: 'render'; render: RenderReceipt; } | { action: 'artifact'; mimeType: 'image/png' | 'image/jpeg' | 'image/webp' | 'video/mp4'; base64: string; } | { action: 'bindSource'; source: BoundSource; } | { action: 'bindAudioSource'; source: BoundSource; } | ({ action: 'inspectPlan'; draft: Draft; } & PlanInspection) | { action: 'bindContext'; context: VideoSettingsContext | null; draft?: Draft; });"
           },
           {
             "name": "VideoWorkActionRequest",
-            "declaration": "export type VideoWorkActionRequest = { action: 'resumeGeneration'; ownerEpoch: string; workId: string; version: number; } | { action: 'readPublication'; ownerEpoch: string; workId: string; version: number; platform: string; account: string; } | { action: 'reviseSubtitle'; ownerEpoch: string; workId: string; version: number; operationId: string; outputDirectory?: string; replacements: { wordIndex: number; text: string; }[]; } | { action: 'repair'; ownerEpoch: string; workId: string; version: number; operationId: string; outputDirectory?: string; draftRefs?: DraftRef[]; targets?: Target[]; coverRevision?: { title?: string; subtitle?: string; frameSeconds?: number; }; };"
+            "declaration": "export type VideoWorkActionRequest = { action: 'resumeGeneration'; ownerEpoch: string; workId: string; version: number; } | { action: 'readPublication'; ownerEpoch: string; workId: string; version: number; platform: string; account: string; } | { action: 'reviseSubtitle'; ownerEpoch: string; workId: string; version: number; operationId: string; outputDirectory?: string; replacements: { wordIndex: number; text: string; }[]; } | { action: 'repair'; ownerEpoch: string; workId: string; version: number; operationId: string; outputDirectory?: string; draftRefs?: DraftRef[]; targets?: Target[]; coverRevision?: { title?: string; subtitle?: string; frameSeconds?: number; editedCover?: { imageReceiptId: string; projectReceiptId: string; }; }; };"
           },
           {
             "name": "VideoWorkGenerationRequest",
-            "declaration": "export type VideoWorkGenerationRequest = { action: 'readGeneration'; ownerEpoch: string; workId: string; version: number; durableJobId: string; } | { action: 'confirmGeneration' | 'cancelGeneration'; ownerEpoch: string; workId: string; version: number; durableJobId: string; expectedRevision: number; };"
+            "declaration": "export type VideoWorkGenerationRequest = { action: 'readGeneration'; ownerEpoch: string; workId: string; version: number; durableJobId: string; } | { action: 'cancelGeneration'; ownerEpoch: string; workId: string; version: number; durableJobId: string; expectedRevision: number; };"
           },
           {
             "name": "VideoWorkGenerationResult",
@@ -8953,7 +9223,7 @@ export const TYPERT = {
           },
           {
             "name": "WorkDetail",
-            "declaration": "export interface WorkDetail extends WorkSummary {\n    postprocess?: WorkPostprocessView | null;\n    taskReport?: TaskExecutionReport;\n    sections?: { basic: 'ready'; readiness: 'unknown' | 'loading' | 'ready'; progress: 'unknown' | 'loading' | 'ready'; proofreading: 'unknown' | 'loading' | 'ready'; publishing: 'unknown' | 'loading' | 'ready'; };\n    generation?: WorkGenerationView;\n    planAvailable?: boolean;\n    selectedVersion: number | null;\n    outcome?: WorkOutcome;\n    snapshot: JsonValue;\n    identities: { [key: string]: JsonValue; };\n    readiness: { state: 'known' | 'unknown' | 'unavailable'; checks: PlanReadiness | null; reason: string | null; };\n    progress: { state: string; stage: string | null; providerTaskId: string | null; actions: WorkAction[]; };\n    proofread: { paging?: { offset: number; total: number; nextOffset: number | null; }; state: 'available' | 'unavailable'; master: WorkAsset | null; transcripts: WorkAsset[]; checks: WorkCheck[]; reason: string | null; sourceSha256: string | null; transcriptSha256s: string[]; words: WorkWord[]; };\n    publishing: { state: 'known' | 'unknown'; items: WorkPublication[]; reason: string | null; };\n    delivery: { state: 'available' | 'partial' | 'unavailable'; artifacts: WorkAsset[]; reason: string | null; };\n    diagnostics: { state: 'recorded' | 'unavailable'; items: WorkDiagnostic[]; reason: string | null; };\n    record: JsonValue;\n}"
+            "declaration": "export interface WorkDetail extends WorkSummary {\n    coverEditorSources?: { target: { platform: string; orientation: Orientation; }; canvas: { width: number; height: number; }; sha256: string; projectSha256: string | null; }[];\n    postprocess?: WorkPostprocessView | null;\n    taskReport?: TaskExecutionReport;\n    sections?: { basic: 'ready'; readiness: 'unknown' | 'loading' | 'ready'; progress: 'unknown' | 'loading' | 'ready'; proofreading: 'unknown' | 'loading' | 'ready'; publishing: 'unknown' | 'loading' | 'ready'; };\n    generation?: WorkGenerationView;\n    planAvailable?: boolean;\n    selectedVersion: number | null;\n    outcome?: WorkOutcome;\n    snapshot: JsonValue;\n    identities: { [key: string]: JsonValue; };\n    readiness: { state: 'known' | 'unknown' | 'unavailable'; checks: PlanReadiness | null; reason: string | null; };\n    progress: { state: string; stage: string | null; providerTaskId: string | null; actions: WorkAction[]; };\n    proofread: { paging?: { offset: number; total: number; nextOffset: number | null; }; state: 'available' | 'unavailable'; master: WorkAsset | null; transcripts: WorkAsset[]; checks: WorkCheck[]; reason: string | null; sourceSha256: string | null; transcriptSha256s: string[]; words: WorkWord[]; };\n    publishing: { state: 'known' | 'unknown'; items: WorkPublication[]; reason: string | null; };\n    delivery: { state: 'available' | 'partial' | 'unavailable'; artifacts: WorkAsset[]; reason: string | null; };\n    diagnostics: { state: 'recorded' | 'unavailable'; items: WorkDiagnostic[]; reason: string | null; };\n    record: JsonValue;\n}"
           },
           {
             "name": "WorkDiagnostic",
@@ -9018,6 +9288,26 @@ export const TYPERT = {
         "exportName": "VideoSettingsBindings",
         "members": [
           {
+            "kind": "method",
+            "name": "stopRunReport",
+            "signature": "stopRunReport?(request: RunReportStopRequest, signal: AbortSignal): Promise<RunReportStopResult>"
+          },
+          {
+            "kind": "method",
+            "name": "regenerateRunReport",
+            "signature": "regenerateRunReport?(request: RunReportRegenerateRequest, signal: AbortSignal): Promise<RunReportRegenerateResult>"
+          },
+          {
+            "kind": "method",
+            "name": "readRunReportAccount",
+            "signature": "readRunReportAccount?(request: RunReportAccountRequest, signal: AbortSignal): Promise<JsonValue>"
+          },
+          {
+            "kind": "method",
+            "name": "readRunReport",
+            "signature": "readRunReport?(request: RunReportSelector, signal: AbortSignal): Promise<RunReportEnvelope[]>"
+          },
+          {
             "kind": "property",
             "name": "root",
             "signature": "root: string"
@@ -9059,13 +9349,6 @@ export const TYPERT = {
           },
           {
             "kind": "method",
-            "name": "captureLegacyGenerationGovernance",
-            "signature": "captureLegacyGenerationGovernance?(captured: CapturedOwner, control: { signal: AbortSignal; assertCurrent(): void }): Promise<{ settings: GenerationGovernance; check(): void }>",
-            "summary": "One-time private migration from the App's fixed workspace configuration.",
-            "jsDoc": "/** One-time private migration from the App's fixed workspace configuration. */"
-          },
-          {
-            "kind": "method",
             "name": "generationReadiness",
             "signature": "generationReadiness?(captured: CapturedOwner, control: { signal: AbortSignal }): Promise<GenerationReadiness>"
           },
@@ -9102,6 +9385,11 @@ export const TYPERT = {
             "kind": "method",
             "name": "resolveUpload",
             "signature": "resolveUpload(sessionId: string, receiptId: string, verifyBytes?: boolean): Promise<{ path: string; sha256: string; kind: 'image' | 'video' | 'audio' }>"
+          },
+          {
+            "kind": "method",
+            "name": "resolveEditedCover",
+            "signature": "resolveEditedCover?(sessionId: string, receipts: {imageReceiptId:string;projectReceiptId:string}, expected: import('./types.ts').EditedCoverBinding): Promise<import('./types.ts').EditedCover>"
           },
           {
             "kind": "method",
@@ -9374,6 +9662,14 @@ export const TYPERT = {
             "declaration": "export interface DurationFailureDetails {\n    achievableMinSeconds: number;\n    achievableMaxSeconds: number;\n    requestedMinSeconds: number;\n    requestedMaxSeconds: number;\n    frameDurationSeconds: number;\n}"
           },
           {
+            "name": "EditedCover",
+            "declaration": "export interface EditedCover {\n    image: SourceFile;\n    project: SourceFile;\n    binding: EditedCoverBinding;\n}"
+          },
+          {
+            "name": "EditedCoverBinding",
+            "declaration": "export interface EditedCoverBinding {\n    ownerEpoch: string;\n    sessionId: string;\n    taskId: string;\n    workId: string;\n    workVersion: number;\n    draftId: string;\n    draftVersion: number;\n    sourceSha256: string;\n    target: { platform: string; orientation: Orientation; };\n    canvas: { width: number; height: number; };\n}"
+          },
+          {
             "name": "EditingEvidence",
             "declaration": "export interface EditingEvidence {\n    qc?: JsonValue;\n    pauseReducedSeconds?: number;\n    clip?: { requested: Clip | null; actualStartSeconds: number; actualEndSeconds: number; };\n    settings: RendererEditing;\n    source: SourceFile;\n    runtime: { ffmpeg: SourceFile; ffprobe: SourceFile; };\n    before: { durationSeconds: number; audioSamples: number; waveform: JsonValue; };\n    after: { durationSeconds: number; audioSamples: number; waveform: JsonValue; };\n    cuts: { sourceStartSeconds: number; sourceEndSeconds: number; }[];\n    segments: { sourceStartSeconds: number; sourceEndSeconds: number; outputStartSeconds: number; outputEndSeconds: number; }[];\n    subtitleMap: JsonValue;\n    color: { [key: string]: JsonValue; };\n    audio: { [key: string]: JsonValue; };\n    artifacts: { path: string; sha256: string; bytes: number; kind: string; }[];\n}"
           },
@@ -9410,12 +9706,8 @@ export const TYPERT = {
             "declaration": "export interface FontPin extends FontFace {\n    path: string;\n    sha256: string;\n    family: string;\n    style: string;\n}"
           },
           {
-            "name": "GenerationCostPolicyInput",
-            "declaration": "export interface GenerationCostPolicyInput {\n    mode: 'always' | 'threshold';\n    currency: 'CNY';\n    amount_scale: 1000000;\n    max_amount_units: string | null;\n}"
-          },
-          {
-            "name": "GenerationGovernance",
-            "declaration": "export interface GenerationGovernance {\n    schema_version: 'ark-generation-governance.v1';\n    migration_complete: true;\n    external_paid_generation_enabled: boolean;\n    require_explicit_paid_generation_approval: true;\n    allow_automatic_paid_retry: false;\n}"
+            "name": "GenerationCostJob",
+            "declaration": "export interface GenerationCostJob {\n    jobId: string;\n    provider: 'volcengine-ark';\n    model: string;\n    spec: string;\n    requestRef: string;\n    providerTaskId: string | null;\n    usage: { completionTokens: number; totalTokens: number | null; } | null;\n    status: 'QUEUED' | 'SUBMITTED' | 'COMPLETED' | 'NOT_CHARGED' | 'UNKNOWN';\n    originalChecked: boolean;\n    resubmissions: number;\n}"
           },
           {
             "name": "GenerationPatch",
@@ -9427,7 +9719,7 @@ export const TYPERT = {
           },
           {
             "name": "GenerationPreparationRequest",
-            "declaration": "export interface GenerationPreparationRequest {\n    cover?: { title?: string; subtitle?: string; frameSeconds?: number; };\n    settingsDraft: DraftRef & { ownerEpoch: string; };\n    task: TaskRef;\n    operationId: string;\n    topic: string;\n    basePromptPath: string;\n    dialoguePath?: string;\n    rightsPath?: string;\n}"
+            "declaration": "export interface GenerationPreparationRequest {\n    cover?: { title?: string; subtitle?: string; frameSeconds?: number; };\n    settingsDraft: DraftRef & { ownerEpoch: string; };\n    task: TaskRef;\n    operationId: string;\n    topic: string;\n    basePromptPath: string;\n    dialoguePath?: string;\n}"
           },
           {
             "name": "GenerationPreparationResult",
@@ -9451,7 +9743,11 @@ export const TYPERT = {
           },
           {
             "name": "GenerationStatusView",
-            "declaration": "export interface GenerationStatusView {\n    schemaVersion: 1;\n    durableJobId: string;\n    revision: number;\n    phase: 'PREPARING' | 'WAITING_FOR_RIGHTS' | 'READY' | 'QUEUED' | 'NEEDS_CONFIRMATION' | 'SUBMITTING' | 'GENERATING' | 'DOWNLOADING' | 'QC' | 'DELIVERY_PENDING' | 'DELIVERED' | 'SUBMISSION_UNCERTAIN' | 'COLLECTION_STOPPED' | 'COLLECTION_DEADLINE_REACHED' | 'QC_FAILED' | 'FAILED' | 'CANCELLED';\n    code: string | null;\n    updatedAt: string;\n    elapsedMs: number;\n    queuePosition: number | null;\n    taskIdKnown: boolean;\n    canCancel: boolean;\n    providerOutcome: 'UNKNOWN' | 'REJECTED' | 'SUCCEEDED' | 'FAILED' | 'EXPIRED' | 'CANCELLED';\n    providerError?: { code: 'InvalidParameter' | 'InvalidRequest' | 'AuthenticationError' | 'PermissionDenied' | 'InvalidApiKey'; field: 'submission' | 'model' | 'content' | 'resolution' | 'ratio' | 'duration' | 'generate_audio' | 'return_last_frame' | 'watermark' | 'output_format' | 'omni_reference_task_type'; retryable: false; httpStatus: 400 | 401 | 403 | 422; } | null;\n    usage?: { completionTokens: number; totalTokens: number | null; } | null;\n    usageCost?: GenerationUsageCost | null;\n    providerBill: 'UNKNOWN';\n    memberCharge: 'UNKNOWN';\n    recovery?: { schemaVersion: 1; round: number; roundStart: number; failures: { ordinal: number; round: number; phase: 'GENERATING' | 'DOWNLOADING' | 'QC' | 'DELIVERY_PENDING' | 'SUBMISSION_UNCERTAIN'; code: string; field: 'collection'; at: string; revision: number; reason?: 'LITERAL_NON_PUBLIC' | 'DNS_EMPTY' | 'DNS_NON_PUBLIC' | 'DNS_FAMILY_MISMATCH' | 'UNKNOWN'; resourceId?: 'video' | 'last_frame' | 'UNKNOWN'; }[]; reason: 'TWO_FAILURES' | 'RECOVERY_PREREQUISITE_REQUIRED' | 'OUTCOME_UNKNOWN' | null; providerTaskId: string | null; localTaskId: string; workId: string; version: string; sendFact: 'NOT_SENT' | 'UNKNOWN' | 'ACCEPTED' | 'REJECTED'; };\n}"
+            "declaration": "export interface GenerationStatusView {\n    schemaVersion: 1;\n    durableJobId: string;\n    revision: number;\n    phase: 'PREPARING' | 'READY' | 'QUEUED' | 'SUBMITTING' | 'GENERATING' | 'DOWNLOADING' | 'QC' | 'DELIVERY_PENDING' | 'DELIVERED' | 'SUBMISSION_UNCERTAIN' | 'COLLECTION_STOPPED' | 'COLLECTION_DEADLINE_REACHED' | 'QC_FAILED' | 'FAILED' | 'CANCELLED';\n    code: string | null;\n    updatedAt: string;\n    elapsedMs: number;\n    queuePosition: number | null;\n    taskIdKnown: boolean;\n    canCancel: boolean;\n    providerOutcome: 'UNKNOWN' | 'REJECTED' | 'SUCCEEDED' | 'FAILED' | 'EXPIRED' | 'CANCELLED';\n    providerError?: { code: 'InvalidParameter' | 'InvalidRequest' | 'AuthenticationError' | 'PermissionDenied' | 'InvalidApiKey'; field: 'submission' | 'model' | 'content' | 'resolution' | 'ratio' | 'duration' | 'generate_audio' | 'return_last_frame' | 'watermark' | 'output_format' | 'omni_reference_task_type'; retryable: false; httpStatus: 400 | 401 | 403 | 422; } | null;\n    usage?: { completionTokens: number; totalTokens: number | null; } | null;\n    usageCost?: GenerationUsageCost | null;\n    submission?: GenerationSubmission;\n    cost?: GenerationCostJob;\n    providerBill: 'UNKNOWN';\n    memberCharge: 'UNKNOWN';\n    recovery?: { schemaVersion: 1; round: number; roundStart: number; failures: { ordinal: number; round: number; phase: 'GENERATING' | 'DOWNLOADING' | 'QC' | 'DELIVERY_PENDING' | 'SUBMISSION_UNCERTAIN'; code: string; field: 'collection'; at: string; revision: number; reason?: 'LITERAL_NON_PUBLIC' | 'DNS_EMPTY' | 'DNS_NON_PUBLIC' | 'DNS_FAMILY_MISMATCH' | 'UNKNOWN'; resourceId?: 'video' | 'last_frame' | 'UNKNOWN'; }[]; reason: 'TWO_FAILURES' | 'RECOVERY_PREREQUISITE_REQUIRED' | 'OUTCOME_UNKNOWN' | null; providerTaskId: string | null; localTaskId: string; workId: string; version: string; sendFact: 'NOT_SENT' | 'UNKNOWN' | 'ACCEPTED' | 'REJECTED'; };\n}"
+          },
+          {
+            "name": "GenerationSubmission",
+            "declaration": "export interface GenerationSubmission {\n    schemaVersion: 1;\n    requestId: string;\n    attemptCount: number;\n    attempts: { n: number; at: string; outcome: 'ACCEPTED' | 'NOT_ACCEPTED_PROVEN' | 'RATE_LIMITED' | 'REJECTED' | 'UNKNOWN'; httpStatus: number | null; providerCode: string | null; }[];\n    originalCheck: { verdict: 'PENDING' | 'ACCEPTED' | 'NOT_ACCEPTED' | 'UNKNOWN'; checkedAt: string; reads: number; reason: 'SETTLING' | 'EMPTY_WINDOW' | 'SEED_MATCH' | 'CANDIDATES_PRESENT' | 'AMBIGUOUS_CANDIDATES' | 'LIST_INCOMPLETE' | 'LIST_UNTRUSTED' | 'NO_POSITIVE_CONTROL' | 'RETENTION_EXCEEDED'; } | null;\n    tasksCreated: 0 | 1 | null;\n}"
           },
           {
             "name": "GenerationUsageCost",
@@ -9567,7 +9863,7 @@ export const TYPERT = {
           },
           {
             "name": "RendererInput",
-            "declaration": "export interface RendererInput {\n    execution?: { schemaVersion: 1; scratchRoot: 'tmp'; budgetMs: number; remainingTimeoutMs: number; progressTimeoutMs?: number; };\n    editing?: RendererEditing;\n    clip?: Clip;\n    subtitleRevision?: SubtitleRevision;\n    subtitleDisplay?: SubtitleDisplayProjection;\n    schemaVersion: 1;\n    mode: 'preview' | 'final';\n    snapshot: RenderSnapshot;\n    source: SourceFile & { kind: 'image' | 'video'; frameSeconds?: number; };\n    content: Omit<Content, 'transcriptRefs'> & { transcripts?: SourceFile[]; wav?: SourceFile; };\n    outputRoot: string;\n    runtime: { ffmpeg: SourceFile; ffprobe: SourceFile; };\n}"
+            "declaration": "export interface RendererInput {\n    execution?: { schemaVersion: 1; scratchRoot: 'tmp'; budgetMs: number; remainingTimeoutMs: number; progressTimeoutMs?: number; };\n    editing?: RendererEditing;\n    clip?: Clip;\n    subtitleRevision?: SubtitleRevision;\n    subtitleDisplay?: SubtitleDisplayProjection;\n    schemaVersion: 1;\n    mode: 'preview' | 'final';\n    snapshot: RenderSnapshot;\n    source: SourceFile & { kind: 'image' | 'video'; frameSeconds?: number; };\n    content: Omit<Content, 'transcriptRefs'> & { transcripts?: SourceFile[]; wav?: SourceFile; editedCover?: EditedCover; };\n    outputRoot: string;\n    runtime: { ffmpeg: SourceFile; ffprobe: SourceFile; };\n}"
           },
           {
             "name": "RendererResult",
@@ -9600,6 +9896,34 @@ export const TYPERT = {
           {
             "name": "RenderWarning",
             "declaration": "export interface RenderWarning {\n    code: 'ASR_ACCURACY_UNVERIFIED' | 'BROWSER_PREVIEW_AUDIO_AAC_FORMAL_MASTER_PCM16' | 'PREVIEW_AUDIO_REENCODED_AAC_FORMAL_AUDIO_UNCHANGED' | 'SYNTHETIC_PREVIEW_NOT_ASR' | 'PRODUCIBLE_NOT_USED_BY_CURRENT_UPLOAD' | 'LOW_OR_MISSING_WORD_CONFIDENCE' | 'BLACK_SPAN' | 'FIRST_FRAME_BLACK' | 'SILENCE_SPAN' | 'CLIPPED_PCM_SAMPLES' | 'LOUDNESS_TARGET_MISSED';\n    message?: string;\n    target?: Target;\n}"
+          },
+          {
+            "name": "RunReportAccountRequest",
+            "declaration": "export type RunReportAccountRequest = RunReportStopRequest;"
+          },
+          {
+            "name": "RunReportEnvelope",
+            "declaration": "export interface RunReportEnvelope {\n    sessionId: string;\n    ownerKey: string;\n    ownerEpoch: string;\n    origin: { turn: number; turnStartSeq: number; humanMessageId: string; callId: string; };\n    report: JsonValue;\n}"
+          },
+          {
+            "name": "RunReportRegenerateRequest",
+            "declaration": "export interface RunReportRegenerateRequest extends RunReportStopRequest {\n    stepId: string;\n    workId: string;\n    version: number;\n}"
+          },
+          {
+            "name": "RunReportRegenerateResult",
+            "declaration": "export interface RunReportRegenerateResult {\n    runId: string;\n    requestId: string;\n    newRunId: string;\n    state: 'ACCEPTED' | 'FAILED';\n}"
+          },
+          {
+            "name": "RunReportSelector",
+            "declaration": "export type RunReportSelector = { sessionId: string; ownerEpoch: string; } & ({ runId: string; turn?: never; } | { turn: number; runId?: never; });"
+          },
+          {
+            "name": "RunReportStopRequest",
+            "declaration": "export interface RunReportStopRequest {\n    sessionId: string;\n    ownerEpoch: string;\n    runId: string;\n    requestId: string;\n}"
+          },
+          {
+            "name": "RunReportStopResult",
+            "declaration": "export interface RunReportStopResult {\n    runId: string;\n    requestId: string;\n    state: 'STOPPING' | 'STOPPED';\n    revision: number;\n}"
           },
           {
             "name": "SampleAvailability",
@@ -9711,15 +10035,15 @@ export const TYPERT = {
           },
           {
             "name": "VideoSettingsRequest",
-            "declaration": "export type VideoSettingsRequest = { action: 'readIdentity'; traceId?: string; } | { action: 'readGenerationConcurrency'; ownerEpoch: string; } | { action: 'saveGenerationConcurrency'; ownerEpoch: string; expectedRevision: string; maxConcurrent: number; } | { action: 'readCostPolicy'; ownerEpoch: string; } | { action: 'saveCostPolicy'; ownerEpoch: string; expectedRevision: string; policy: GenerationCostPolicyInput; } | { action: 'prepareSelectionFrames'; ownerEpoch: string; task: TaskRef; operationId: string; expectedAttemptId: string; timestamps: number[]; } | { action: 'readPreparation'; selectionOffset?: number; ownerEpoch: string; task: TaskRef; operationId: string; } | { action: 'retryPreparation' | 'cancelPreparation'; ownerEpoch: string; task: TaskRef; operationId: string; expectedAttemptId: string; } | { action: 'read'; traceId?: string; projection?: 'metadata' | 'fonts' | 'capabilities' | 'generation' | 'preparations'; draftId?: string; sessionId?: string; includePersistenceBinding?: true; } | { action: 'ensureTask'; ownerEpoch: string; } | { action: 'openDraft'; ownerEpoch: string; target: Target; scope?: Scope; task?: TaskRef; contextSessionId?: string; } | { action: 'patchDraft'; ownerEpoch: string; ref: DraftRef; patch: StylePatch; } | { action: 'resetDraft'; ownerEpoch: string; ref: DraftRef; } | { action: 'copyStyle'; ownerEpoch: string; ref: DraftRef; targets: Target[]; } | { action: 'preview'; ownerEpoch: string; ref: DraftRef; content: Content; source?: Source; clip?: Clip; } | { action: 'saveDefault'; ownerEpoch: string; ref: DraftRef; expectedRevision: string; previewId?: string; } | { action: 'applyTask'; ownerEpoch: string; ref: DraftRef; task: TaskRef; previewId?: string; } | { action: 'render'; ownerEpoch: string; recoveryOnly?: true; continuation?: { expectedRevision: number; originalInputDigest: string; inputRevision: string; successorInputDigest: string; }; writerContinuation?: { recordId: string; preparedSha256: string; }; operationId?: string; task: TaskRef; draftRefs?: DraftRef[]; targets: Target[]; content: Content; source: Source; asrLanguage?: string; selectionGoal?: string; dialogueReview?: true; selectionPlan?: SemanticSelectionPlan; sourceTracks?: { video?: number; audio?: number; }; sourcePlan?: SourcePlan; clip?: Clip; redoOfVersion?: number; outputDirectory?: string; } | { action: 'artifact'; ownerEpoch: string; previewId: string; artifactPath: string; } | { action: 'bindSource'; ownerEpoch: string; sessionId: string; receiptId: string; frameSeconds?: number; } | { action: 'bindAudioSource'; ownerEpoch: string; sessionId: string; receiptId?: string; source?: SourceFile; } | { action: 'inspectPlan'; ownerEpoch: string; ref: DraftRef; sessionId?: string; } | { action: 'bindContext'; ownerEpoch: string; ref: DraftRef | null; sessionId: string; };"
+            "declaration": "export type VideoSettingsRequest = { action: 'readIdentity'; traceId?: string; } | { action: 'readGenerationConcurrency'; ownerEpoch: string; } | { action: 'saveGenerationConcurrency'; ownerEpoch: string; expectedRevision: string; maxConcurrent: number; } | { action: 'prepareSelectionFrames'; ownerEpoch: string; task: TaskRef; operationId: string; expectedAttemptId: string; timestamps: number[]; } | { action: 'readPreparation'; selectionOffset?: number; ownerEpoch: string; task: TaskRef; operationId: string; } | { action: 'retryPreparation' | 'cancelPreparation'; ownerEpoch: string; task: TaskRef; operationId: string; expectedAttemptId: string; } | { action: 'read'; traceId?: string; projection?: 'metadata' | 'fonts' | 'capabilities' | 'generation' | 'preparations'; draftId?: string; sessionId?: string; includePersistenceBinding?: true; } | { action: 'ensureTask'; ownerEpoch: string; } | { action: 'openDraft'; ownerEpoch: string; target: Target; scope?: Scope; task?: TaskRef; contextSessionId?: string; } | { action: 'patchDraft'; ownerEpoch: string; ref: DraftRef; patch: StylePatch; } | { action: 'resetDraft'; ownerEpoch: string; ref: DraftRef; } | { action: 'copyStyle'; ownerEpoch: string; ref: DraftRef; targets: Target[]; } | { action: 'preview'; ownerEpoch: string; ref: DraftRef; content: Content; source?: Source; clip?: Clip; } | { action: 'saveDefault'; ownerEpoch: string; ref: DraftRef; expectedRevision: string; previewId?: string; } | { action: 'applyTask'; ownerEpoch: string; ref: DraftRef; task: TaskRef; previewId?: string; } | { action: 'render'; ownerEpoch: string; recoveryOnly?: true; continuation?: { expectedRevision: number; originalInputDigest: string; inputRevision: string; successorInputDigest: string; }; writerContinuation?: { recordId: string; preparedSha256: string; }; operationId?: string; task: TaskRef; draftRefs?: DraftRef[]; targets: Target[]; content: Content; source: Source; asrLanguage?: string; selectionGoal?: string; dialogueReview?: true; selectionPlan?: SemanticSelectionPlan; sourceTracks?: { video?: number; audio?: number; }; sourcePlan?: SourcePlan; clip?: Clip; redoOfVersion?: number; outputDirectory?: string; } | { action: 'artifact'; ownerEpoch: string; previewId: string; artifactPath: string; } | { action: 'bindSource'; ownerEpoch: string; sessionId: string; receiptId: string; frameSeconds?: number; } | { action: 'bindAudioSource'; ownerEpoch: string; sessionId: string; receiptId?: string; source?: SourceFile; } | { action: 'inspectPlan'; ownerEpoch: string; ref: DraftRef; sessionId?: string; } | { action: 'bindContext'; ownerEpoch: string; ref: DraftRef | null; sessionId: string; };"
           },
           {
             "name": "VideoWorkActionRequest",
-            "declaration": "export type VideoWorkActionRequest = { action: 'resumeGeneration'; ownerEpoch: string; workId: string; version: number; } | { action: 'readPublication'; ownerEpoch: string; workId: string; version: number; platform: string; account: string; } | { action: 'reviseSubtitle'; ownerEpoch: string; workId: string; version: number; operationId: string; outputDirectory?: string; replacements: { wordIndex: number; text: string; }[]; } | { action: 'repair'; ownerEpoch: string; workId: string; version: number; operationId: string; outputDirectory?: string; draftRefs?: DraftRef[]; targets?: Target[]; coverRevision?: { title?: string; subtitle?: string; frameSeconds?: number; }; };"
+            "declaration": "export type VideoWorkActionRequest = { action: 'resumeGeneration'; ownerEpoch: string; workId: string; version: number; } | { action: 'readPublication'; ownerEpoch: string; workId: string; version: number; platform: string; account: string; } | { action: 'reviseSubtitle'; ownerEpoch: string; workId: string; version: number; operationId: string; outputDirectory?: string; replacements: { wordIndex: number; text: string; }[]; } | { action: 'repair'; ownerEpoch: string; workId: string; version: number; operationId: string; outputDirectory?: string; draftRefs?: DraftRef[]; targets?: Target[]; coverRevision?: { title?: string; subtitle?: string; frameSeconds?: number; editedCover?: { imageReceiptId: string; projectReceiptId: string; }; }; };"
           },
           {
             "name": "VideoWorkGenerationRequest",
-            "declaration": "export type VideoWorkGenerationRequest = { action: 'readGeneration'; ownerEpoch: string; workId: string; version: number; durableJobId: string; } | { action: 'confirmGeneration' | 'cancelGeneration'; ownerEpoch: string; workId: string; version: number; durableJobId: string; expectedRevision: number; };"
+            "declaration": "export type VideoWorkGenerationRequest = { action: 'readGeneration'; ownerEpoch: string; workId: string; version: number; durableJobId: string; } | { action: 'cancelGeneration'; ownerEpoch: string; workId: string; version: number; durableJobId: string; expectedRevision: number; };"
           },
           {
             "name": "VideoWorkGenerationResult",
@@ -9755,7 +10079,7 @@ export const TYPERT = {
           },
           {
             "name": "WorkDetail",
-            "declaration": "export interface WorkDetail extends WorkSummary {\n    postprocess?: WorkPostprocessView | null;\n    taskReport?: TaskExecutionReport;\n    sections?: { basic: 'ready'; readiness: 'unknown' | 'loading' | 'ready'; progress: 'unknown' | 'loading' | 'ready'; proofreading: 'unknown' | 'loading' | 'ready'; publishing: 'unknown' | 'loading' | 'ready'; };\n    generation?: WorkGenerationView;\n    planAvailable?: boolean;\n    selectedVersion: number | null;\n    outcome?: WorkOutcome;\n    snapshot: JsonValue;\n    identities: { [key: string]: JsonValue; };\n    readiness: { state: 'known' | 'unknown' | 'unavailable'; checks: PlanReadiness | null; reason: string | null; };\n    progress: { state: string; stage: string | null; providerTaskId: string | null; actions: WorkAction[]; };\n    proofread: { paging?: { offset: number; total: number; nextOffset: number | null; }; state: 'available' | 'unavailable'; master: WorkAsset | null; transcripts: WorkAsset[]; checks: WorkCheck[]; reason: string | null; sourceSha256: string | null; transcriptSha256s: string[]; words: WorkWord[]; };\n    publishing: { state: 'known' | 'unknown'; items: WorkPublication[]; reason: string | null; };\n    delivery: { state: 'available' | 'partial' | 'unavailable'; artifacts: WorkAsset[]; reason: string | null; };\n    diagnostics: { state: 'recorded' | 'unavailable'; items: WorkDiagnostic[]; reason: string | null; };\n    record: JsonValue;\n}"
+            "declaration": "export interface WorkDetail extends WorkSummary {\n    coverEditorSources?: { target: { platform: string; orientation: Orientation; }; canvas: { width: number; height: number; }; sha256: string; projectSha256: string | null; }[];\n    postprocess?: WorkPostprocessView | null;\n    taskReport?: TaskExecutionReport;\n    sections?: { basic: 'ready'; readiness: 'unknown' | 'loading' | 'ready'; progress: 'unknown' | 'loading' | 'ready'; proofreading: 'unknown' | 'loading' | 'ready'; publishing: 'unknown' | 'loading' | 'ready'; };\n    generation?: WorkGenerationView;\n    planAvailable?: boolean;\n    selectedVersion: number | null;\n    outcome?: WorkOutcome;\n    snapshot: JsonValue;\n    identities: { [key: string]: JsonValue; };\n    readiness: { state: 'known' | 'unknown' | 'unavailable'; checks: PlanReadiness | null; reason: string | null; };\n    progress: { state: string; stage: string | null; providerTaskId: string | null; actions: WorkAction[]; };\n    proofread: { paging?: { offset: number; total: number; nextOffset: number | null; }; state: 'available' | 'unavailable'; master: WorkAsset | null; transcripts: WorkAsset[]; checks: WorkCheck[]; reason: string | null; sourceSha256: string | null; transcriptSha256s: string[]; words: WorkWord[]; };\n    publishing: { state: 'known' | 'unknown'; items: WorkPublication[]; reason: string | null; };\n    delivery: { state: 'available' | 'partial' | 'unavailable'; artifacts: WorkAsset[]; reason: string | null; };\n    diagnostics: { state: 'recorded' | 'unavailable'; items: WorkDiagnostic[]; reason: string | null; };\n    record: JsonValue;\n}"
           },
           {
             "name": "WorkDiagnostic",
@@ -9804,7 +10128,13 @@ export const TYPERT = {
         ]
       }
     ],
-    "events": [],
+    "events": [
+      {
+        "tags": [],
+        "name": "runReport/updated",
+        "signature": "'runReport/updated'(event: { runId: string; revision: number; }): void"
+      }
+    ],
     "objects": []
   },
 }

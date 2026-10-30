@@ -1,0 +1,19 @@
+{
+  "name": "@baishang-ai/dsh-auto-editor-runtime-darwin-arm64",
+  "version": "0.1.0-auto-editor31.7.2.word-safe.3+k3.21f3d9369e80c211",
+  "private": true,
+  "files": [
+    "bin/auto-editor",
+    "word_safe_auto_editor.py",
+    "licenses/**",
+    "build/**",
+    "runtime-manifest.json"
+  ],
+  "os": [
+    "darwin"
+  ],
+  "cpu": [
+    "arm64"
+  ],
+  "license": "SEE LICENSE IN licenses/"
+}

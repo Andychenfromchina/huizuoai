@@ -1017,62 +1017,11 @@ test('R68 external observer: replacement port and owner change cannot reuse a pr
  f.revoke();assert.equal(producer.snapshot(native.agent.session.id).providerSubmissions,null);assert.equal(f.calls(),0);
 });
 
-async function originalBudgetObserverFixture(t){
- const fs=await import('node:fs'),path=await import('node:path'),os=await import('node:os');
- const {DatabaseSync}=await import('node:sqlite');
- const {createHostBudgetController,canonicalDigest}=await import('../../app/input/packages/dsh-ark-generation/lib/executor.js');
- const root=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'r68-settlement-'));
- fs.chmodSync(root,0o700);
- const storagePath=path.join(root,'synthetic.sqlite'),grant={grantId:'offline-fixture',capFen:10000,authorizationSha256:'a'.repeat(64)};
- const controller=createHostBudgetController({storagePath,expectedGrant:grant,now:()=>100000,
-  authorizeOperator(operation,input){return {operation,inputSha256:canonicalDigest(input),authorizationSha256:grant.authorizationSha256,
-   sourceId:'OFFLINE_TEST_ONLY',proofSha256:canonicalDigest({operation,input})};}});
- controller.operator.registerGrant({grantId:grant.grantId,capFen:grant.capFen});
- const db=new DatabaseSync(storagePath);
- t.after(()=>{db.close();controller.close();fs.rmSync(root,{recursive:true,force:true});});
- return {controller,db,seed(id){
-  const input={operationId:id,provider:'test-provider',model:'test-model',jobDigest:canonicalDigest(id),providerTaskId:'provider-'+id,
-   actualCostFen:25,billingReceiptSha256:canonicalDigest('billing-'+id)};
-  // Only synthetic original UNCERTAIN rows, never a live budget admission or billing service.
-  db.prepare('INSERT INTO ark_budget_reservations '
-   +'(operation_id,grant_id,quote_id,provider,model,job_digest,max_cost_fen,state,created_at_ms) '
-   +"VALUES (?,?,?,?,?,?,?,'UNCERTAIN',?)").run(id,grant.grantId,'quote-'+id,input.provider,input.model,input.jobDigest,100,100000);
-  return input;
- }};
-}
-
-test('R68 external observer: legacy settlement emits only after commit, once, and does not claim current charge coverage',async t=>{
- const f=await originalBudgetObserverFixture(t),input=f.seed('settlement-1'),events=[],committed=[];
- const observer=f.controller.observeEffects(event=>{
-  events.push(event);committed.push(f.db.prepare('SELECT state FROM ark_budget_reservations WHERE operation_id=?').get(input.operationId).state);
- });
- assert.equal(f.controller.operator.settle(input).status,'SETTLED');
- assert.deepEqual(committed,['SETTLED']);assert.equal(events.length,1);assert.equal(events[0].sequence,1);
- assert.equal(events[0].kind,'charges');assert.equal(events[0].evidence,'LEGACY_LOCAL_SETTLEMENT_COMMITTED');
- assert.equal(events[0].requestId,input.operationId);assert.equal(events[0].actualCostFen,25);
- assert.equal(events[0].ownerKey,null);assert.equal(events[0].sessionId,null);
- assert.equal(f.controller.operator.settle(input).status,'ALREADY_SETTLED');assert.equal(events.length,1);
- assert.throws(()=>f.controller.operator.settle({...input,actualCostFen:26}));assert.equal(events.length,1);
- assert.equal(observer.read().coverage.charges.status,'UNKNOWN');
- observer.dispose();assert.equal(observer.read().active,false);
-});
-
-test('R68 external observer: rollback emits nothing and observer errors cannot undo successful settlement',async t=>{
- const f=await originalBudgetObserverFixture(t),input=f.seed('settlement-2'),events=[];
- const observer=f.controller.observeEffects(event=>{events.push(event);throw Error('receipt unavailable');});
- f.db.exec("CREATE TRIGGER reject_fixture_settlement BEFORE UPDATE ON ark_budget_reservations BEGIN SELECT RAISE(ABORT,'fixture rollback'); END");
- assert.throws(()=>f.controller.operator.settle(input),/fixture rollback/);assert.equal(events.length,0);
- assert.equal(f.db.prepare('SELECT state FROM ark_budget_reservations WHERE operation_id=?').get(input.operationId).state,'UNCERTAIN');
- f.db.exec('DROP TRIGGER reject_fixture_settlement');
- assert.equal(f.controller.operator.settle(input).status,'SETTLED');assert.equal(events.length,1);assert.equal(observer.read().failed,true);
- assert.equal(f.controller.operator.settle(input).status,'ALREADY_SETTLED');assert.equal(events.length,1);
-});
-
-test('R68 external observer: local legacy controller stays incompatible with normal paid authorization',async t=>{
- const f=await originalBudgetObserverFixture(t);
- const {createArkExecutor}=await import('../../app/input/packages/dsh-ark-generation/lib/executor.js');
- await assert.rejects(createArkExecutor({workspaceRoot:'/',hostBudgetController:f.controller,
-  paidGenerationAuthorization:{sourceId:'fixture',sourceSha256:'a'.repeat(64)}}),error=>error.code==='EXECUTOR_CONFIG');
+// R69 (C §1, UR-12): the Host budget controller and its legacy settlement are removed; nothing reserves or settles money.
+test('R69 external observer: the legacy budget controller and its settlement are removed (UR-12)',async()=>{
+ const executor=await import('../../app/input/packages/dsh-ark-generation/lib/executor.js');
+ for(const name of ['createHostBudgetController','openExistingHostBudgetController','readHostBudgetSummary'])
+  assert.equal(Object.hasOwn(executor,name),false,name);
 });
 
 test('R68 external observer: publisher contract reader retains original sequence and rejects historical UNKNOWN',async t=>{
@@ -1352,84 +1301,20 @@ test('R68 actual Create: changed current plan refuses the original POST before d
  await assert.rejects(f.submit(),{code:'WORK_PLAN_CHANGED'});assert.equal(f.calls.length,0);
 });
 
-// Original sealed v5 job files are immutable offline inputs. Only temporary docs
-// paths and their dependent hashes are derived; old claims are never replayed.
-async function originalArkLegacyCreateFixture(t,{transportThrows=false,refuse=false,cancel=false}={}){
+// R69 (C §1, UR-12): the approval-file Create path is removed. Without the durable Host the paid entry refuses before
+// any transport, and an approval file or a runtime authorization grants nothing.
+test('R69 actual Create: the approval-file path is removed; a non-durable execute or collect refuses with zero POST',async t=>{
  const fs=await import('node:fs'),path=await import('node:path'),os=await import('node:os');
- const {createHash}=await import('node:crypto');
- const {createArkExecutor,canonicalDigest}=await import('../../app/input/packages/dsh-ark-generation/lib/executor.js');
- const sha=value=>createHash('sha256').update(value).digest('hex');
- const source=path.resolve(import.meta.dirname,'../fixtures/ark-original-executor');
- const workspace=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'r68-legacy-create-'));
- for(const relative of fs.readdirSync(source,{recursive:true})){
-  const input=path.join(source,relative);if(!fs.statSync(input).isFile())continue;
-  // A new offline attempt starts with an empty output, never an old claimed ID.
-  if(relative.endsWith('/ark-output-claim.json'))continue;
-  const target=path.join(workspace,relative);fs.mkdirSync(path.dirname(target),{recursive:true});
-  fs.writeFileSync(target,fs.readFileSync(input),{mode:0o600,flag:'wx'});
- }
- const read=relative=>JSON.parse(fs.readFileSync(path.join(workspace,relative)));
- const write=(relative,value)=>{const bytes=Buffer.from(JSON.stringify(value,null,2)+'\n');fs.writeFileSync(path.join(workspace,relative),bytes);return bytes;};
- const jobPath='media-output/run-RhNwaw/job.json',approvalPath='approved/fixture-approval.json',docsPath='media-output/run-RhNwaw/task-docs.json';
- const docs=read(docsPath);docs.source_skill_index_path=path.join(workspace,'.dsh/skills/ark-seedance-video-generation/references/official-doc-index.json');
- const job=read(jobPath);job.docs_snapshot.index_sha256=sha(write(docsPath,docs));write(jobPath,job);
- const approval=read(approvalPath);approval.job_digest=canonicalDigest(job);approval.docs_index_sha256=job.docs_snapshot.index_sha256;
- const approvalBytes=write(approvalPath,approval);
- fs.mkdirSync(path.join(workspace,approval.output_dir),{recursive:true});
- const controller=new AbortController(),cancelReason=Error('original offline cancellation'),refusal=Error('original offline admission refused');
- const calls=[];let revalidations=0;
- const executor=await createArkExecutor({workspaceRoot:workspace,now:()=>Date.parse(approval.approved_at)+1000,
-  paidGenerationAuthorization:{sourceId:'offline-original-task',sourceSha256:'a'.repeat(64)},assertTaskAdmission:()=>true,
-  resolveProviderBinding:value=>value.provider_binding,readCharacterCatalogFingerprint:()=>'c'.repeat(64),
-  resolveVideoBinding:async(characterName,catalogRevision)=>{const i=job.character_bindings.findIndex(c=>c.character_name===characterName);
-   return {characterName,catalogRevision,personAssetId:'offline-image-'+i,voiceAssetId:'offline-voice-'+i};},
-  resolveCredential:async()=> 'offline-inert-value',assertRightsAuthority:async()=>true,assertCharacterAuthority:()=>{},
-  revalidateCharacterAuthority:async()=>{if(++revalidations===2){if(refuse)throw refusal;if(cancel)controller.abort(cancelReason);}},
-  probeVideo:async()=>{throw Error('unexpected probe');},decodeVideo:async()=>{throw Error('unexpected decode');},verifyImage:async()=>{},
-  fetchImpl:async(url,options)=>{assert.ok(url.endsWith('/contents/generations/tasks'));assert.equal(options.method,'POST');
-   calls.push({method:options.method});if(transportThrows)throw Error('offline transport unknown');
-   return new Response(JSON.stringify({id:'offline-legacy-task'}),{status:200});}});
- t.after(()=>executor.close());
- const rawText=approval.authorization_text;
- const human={sessionId:'offline-original-session',humanMessageId:'offline-original-message',turn:1,rawText,
-  capturedAt:approval.approved_at,contentSha256:sha(rawText)};
- const authorization=executor.authorizeCurrentTask(()=>human,approval,approvalBytes);
- return {executor,calls,approval,controller,cancelReason,
-  submit:()=>executor.execute({jobPath,approvalPath},authorization,{signal:controller.signal})};
-}
-test('R68 actual Create: legacy admitted POST and throwing POST are counted without changing outcome',async t=>{
- for(const transportThrows of [false,true])await t.test(transportThrows?'throw':'accepted',async t=>{
-  const f=await originalArkLegacyCreateFixture(t,{transportThrows}),events=[];
-  const observer=f.executor.observeEffects?.(e=>{events.push(e);});
-  const result=await f.submit();assert.equal(f.calls.length,1);
-  assert.equal(result.state,transportThrows?'SUBMISSION_UNCERTAIN':'SUBMITTED');assert.equal(result.paid_post_attempts,1);
-  assert.equal(events.length,1,'legacy actual admitted invocation must be observed');
-  assert.equal(events[0].evidence,'LEGACY_CREATE_TRANSPORT_INVOKED');assert.equal(events[0].requestId,f.approval.approval_id);
-  assert.equal(events[0].ownerKey,null);assert.equal(events[0].sessionId,null,'legacy attribution must stay unknown');
-  assert.equal(observer.read().sequence,1);assert.equal(Object.hasOwn(events[0],'body'),false);
-  await assert.rejects(f.submit());assert.equal(f.calls.length,1);assert.equal(events.length,1);
- });
-});
-test('R68 actual Create: legacy final admission refusal and cancellation have zero POST',async t=>{
- for(const cancel of [false,true])await t.test(cancel?'cancel':'refuse',async t=>{
-  const f=await originalArkLegacyCreateFixture(t,{refuse:!cancel,cancel}),events=[];
-  f.executor.observeEffects?.(e=>{events.push(e);});
-  const result=await f.submit();assert.equal(result.state,'FAILED');
-  assert.equal(result.outcome_code,cancel?'CANCELLED_BEFORE_CREATE_POST':'CREATE_DISPATCH_REFUSED');
-  assert.equal(result.paid_post_attempts,0);assert.equal(f.calls.length,0);assert.deepEqual(events,[]);
-  if(cancel)assert.equal(f.controller.signal.reason,f.cancelReason);
-  await assert.rejects(f.submit());assert.equal(f.calls.length,0);
- });
-});
-test('R68 actual Create: legacy observer writer failure preserves accepted and uncertain original results',async t=>{
- for(const transportThrows of [false,true])await t.test(transportThrows?'throw':'accepted',async t=>{
-  const f=await originalArkLegacyCreateFixture(t,{transportThrows}),events=[];
-  const observer=f.executor.observeEffects?.(event=>{events.push(event);throw Error('offline writer failed');});
-  const result=await f.submit();assert.equal(f.calls.length,1);
-  assert.equal(result.state,transportThrows?'SUBMISSION_UNCERTAIN':'SUBMITTED');assert.equal(result.paid_post_attempts,1);
-  assert.equal(events.length,1);assert.equal(observer.read().failed,true);
-  await assert.rejects(f.submit());assert.equal(f.calls.length,1);
- });
+ const {createArkExecutor}=await import('../../app/input/packages/dsh-ark-generation/lib/executor.js');
+ const workspace=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'r69-no-approval-'));
+ let calls=0;
+ const executor=await createArkExecutor({workspaceRoot:workspace,resolveCredential:async()=>{throw Error('credential must not be read');},
+  resolveVideoBinding:async()=>{throw Error('video must not be resolved');},fetchImpl:async()=>{calls++;throw Error('transport must not run');}});
+ t.after(async()=>{await executor.close();fs.rmSync(workspace,{recursive:true,force:true});});
+ for(const input of [{jobPath:'media-output/run/job.json',approvalPath:'approved/fixture-approval.json'},{jobPath:'media-output/run/job.json'}])
+  await assert.rejects(executor.execute(input,{channel:'dsh-current-session-human-paid-generation-approval'}),error=>error.code==='DURABLE_HOST_REQUIRED');
+ await assert.rejects(executor.pollAndFinalize({jobPath:'media-output/run/job.json'}),error=>error.code==='DURABLE_HOST_REQUIRED');
+ assert.equal(typeof executor.authorizeCurrentTask,'undefined');assert.equal(calls,0);
 });
 
 
@@ -2371,4 +2256,335 @@ test('Build88 intent supplement reaches registered executor with no unintended q
    }
   }finally{db.close();}
  });
+});
+
+test('Build89 semantic paid intent: registered execute shares actual intent and never duplicates Create',async t=>{
+ const {readArkTaskSource}=await import('../../app/input/packages/dsh-ark-generation/lib/tools.js');
+ const {DatabaseSync}=await import('node:sqlite'),{join}=await import('node:path');
+ const rows=JSON.parse(readFileSync(new URL('./fixtures/paid-semantic-admission-cases.json',import.meta.url),'utf8')).rows;
+ for(const row of rows)await t.test(row.id,async t=>{
+  const input={agent:{session:{header:{id:'fixture-session'},events:[
+   {seq:1,type:'turn/start',time:1,data:{turn:1}},
+   {seq:2,type:'user/message',time:2,data:{id:'fixture-human',role:'user',source:{kind:'user'},content:[{type:'text',text:row.text}]}}
+  ]}}};
+  const f=await originalArkCreateFixture(t,{humanSource:readArkTaskSource(input),durationSeconds:row.durationSeconds}),effects=[];
+  f.executor.observeEffects(event=>effects.push(event));const original=structuredClone(input.agent.session.events);
+  const db=new DatabaseSync(join(f.workspace,'approved/.ark-generation-consumption.sqlite'),{readOnly:true});
+  try{
+   assert.equal(db.prepare('SELECT count(*) AS n FROM ark_submissions').get().n,0);
+   let result,error;try{result=await f.executeTool(input);}catch(e){error=e;}
+   if(row.admit){
+    assert.equal(error,undefined);assert.equal(result.phase,'GENERATING');assert.equal(result.durableJobId,f.locator.durableJobId);
+    assert.equal(result.workId,f.locator.workId);assert.equal(result.version,f.locator.version);
+    await f.executeTool(input);assert.equal(f.calls.length,1);assert.equal(effects.length,1);
+    assert.equal(db.prepare('SELECT count(*) AS n FROM ark_submissions').get().n,1);
+   }else{
+    if(error)assert.equal(error.code,'TASK_INTENT_UNCLEAR');
+    else assert.notEqual(result.phase,'GENERATING');
+    assert.equal(f.calls.length,0);assert.equal(effects.length,0);assert.equal(db.prepare('SELECT count(*) AS n FROM ark_submissions').get().n,0);
+   }
+   assert.deepEqual(input.agent.session.events,original);
+   t.diagnostic(JSON.stringify({schema:'paid-semantic-create.v1',id:row.id,expected:row.admit,actualCreate:f.calls.length,ledgerRows:db.prepare('SELECT count(*) AS n FROM ark_submissions').get().n}));
+  }finally{db.close();}
+ });
+});
+test('Build89 semantic paid intent: UNKNOWN after admitted original transport never submits again',async t=>{
+ const {readArkTaskSource}=await import('../../app/input/packages/dsh-ark-generation/lib/tools.js');
+ const rows=JSON.parse(readFileSync(new URL('./fixtures/paid-semantic-admission-cases.json',import.meta.url),'utf8')).rows.filter(r=>['positive-1','positive-2','positive-7','PS02'].includes(r.id));
+ for(const row of rows)await t.test(row.id,async t=>{
+  const input={agent:{session:{header:{id:'fixture-session'},events:[
+   {seq:1,type:'turn/start',time:1,data:{turn:1}},
+   {seq:2,type:'user/message',time:2,data:{id:'fixture-human',role:'user',source:{kind:'user'},content:[{type:'text',text:row.text}]}}
+  ]}}};
+  const f=await originalArkCreateFixture(t,{humanSource:readArkTaskSource(input),durationSeconds:row.durationSeconds,transportThrows:true}),effects=[];
+  f.executor.observeEffects(event=>effects.push(event));
+  const first=await f.executeTool(input);assert.equal(first.phase,'SUBMISSION_UNCERTAIN');assert.equal(f.calls.length,1);
+  const second=await f.executeTool(input);assert.equal(second.phase,'SUBMISSION_UNCERTAIN');assert.equal(second.durableJobId,first.durableJobId);
+  assert.equal(f.calls.length,1);assert.equal(effects.length,1);assert.equal(second.providerOutcome,'UNKNOWN');
+ });
+});
+
+// D transport uses the original atomic task journal, never an event before the rename.
+import { mkdtempSync, writeFileSync, mkdirSync, renameSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+const { createTaskRecords } = taskRecord;
+const D_RUN = 'a'.repeat(64), D_OWNER = 'b'.repeat(64);
+function dRunRecord({ state = 'SUCCEEDED', ppState = 'SUCCEEDED', reasonCode = null, stop = null, costJob } = {}) {
+  const job = costJob === undefined ? { jobId: 'job-1', provider: 'volcengine-ark', model: 'doubao-seedance-2-0-260128', spec: '720p · 9:16 · 15 秒',
+    requestRef: 'request-job-1', providerTaskId: 'cgt-20261029-1', usage: { completionTokens: 108900, totalTokens: 108900 },
+    status: 'COMPLETED', originalChecked: false, resubmissions: 0 } : costJob;
+  return {
+    session: '0123456789abcdef', identity: { workId: 'work-1', displayId: 'VC-0001' },
+    pipelines: {
+      'seedance:k1': { kind: 'seedance', id: 'seedance:k1', status: 'DONE', steps: [], data: {
+        workId: 'work-1', version: 'V1', durableJobId: 'job-1', ...(job ? { costJob: job } : {}),
+        args: { topic: '大陈和小红' }, postprocess: { state: 'POSTPROCESSED', attempt: 2 },
+        preparationAdaptations: [{ subject: 'duration', kind: 'duration', reasons: ['DURATION_NOT_WHOLE_SECONDS'], from: 7.5, to: 8 },
+          { subject: 'prompt', kind: 'prompt', reasons: ['PROMPT_SCREEN_TEXT_REMOVED'], from: '屏幕上显示标题“今日拍摄安排”', to: '' },
+          { subject: 'reference:1', kind: 'image', reasons: ['MEDIA_UNDECODABLE'], from: 'a.heic', to: null, omitted: true }],
+        planAdaptations: [{ subject: 'settingsSnapshot', kind: 'size', reasons: ['SNAPSHOT_SPLIT'], from: 70000, to: 60000 }] } },
+    },
+    taskRuns: { [D_RUN]: {
+      schema: 'huizuo-task-run.v1', id: D_RUN, ownerKey: D_OWNER, sessionId: 'session-1', sessionHandle: '0123456789abcdef',
+      sentence: { text: '用大陈和小红生成一段15秒的对话短剧。', humanMessageId: 'm1', contentSha256: 'c'.repeat(64), capturedAt: '2026-10-29T01:00:00.000Z' },
+      plan: { source: 'HOST_PIPELINES', items: [{ id: 'seedance:k1', kind: 'seedance', title: null, generation: { duration: 15, ratio: '9:16' } }] },
+      bindings: [{ pipelineId: 'seedance:k1', taskId: 'task-1' }],
+      steps: [{ pipelineId: 'seedance:k1', callId: 'c1', stage: 'execute', tool: 'ark_generation_execute', state: 'STARTED',
+        startedAt: '2026-10-29T01:00:05.000Z', endedAt: '2026-10-29T01:03:00.000Z', reasonCode: null }],
+      result: { status: 'COMPLETED', stop, items: [
+        { id: 'seedance:k1', kind: 'generate', state, reasonCode, workId: 'work-1', version: 1, originalRequestId: 'job-1', platform: null, url: null },
+        { id: 'seedance:k1:postprocess', kind: 'edit', state: ppState, reasonCode: null, workId: 'work-1', version: 2, platform: null, url: null }] },
+      time: { startedAt: '2026-10-29T01:00:00.000Z', updatedAt: '2026-10-29T01:04:10.000Z', finishedAt: null, elapsedMs: 250000 },
+      cost: {}, failureReasons: [] } },
+  };
+}
+
+function journal(t, onReportsCommitted, fsImpl) {
+  const directory = mkdtempSync(join(tmpdir(), 'run-report-commit-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const records = createTaskRecords({ userDataRoot: directory, onReportsCommitted, fsImpl });
+  const rec = Object.assign(records.get('0123456789abcdef'), dRunRecord());
+  return { records, rec, directory, file: join(directory, 'agent-host', 'task-records', '0123456789abcdef.json') };
+}
+test('D report invalidation follows the actual rename, contains only runId/revision, and unchanged saves emit nothing', t => {
+  const events = [];
+  const f = journal(t, (sessionId, ownerKey, event) => {
+    const saved = JSON.parse(readFileSync(f.file, 'utf8'));
+    assert.equal(sessionId, 'session-1'); assert.equal(ownerKey, D_OWNER);
+    assert.deepEqual(Object.keys(event).sort(), ['revision', 'runId']);
+    assert.equal(saved.taskRuns[event.runId].report.revision, event.revision);
+    events.push(event);
+  });
+  assert.equal(f.records.save(f.rec.session, f.rec), true);
+  assert.deepEqual(events, [{ runId: D_RUN, revision: 1 }]);
+  assert.equal(f.records.save(f.rec.session, f.rec), true);
+  assert.equal(events.length, 1);
+  f.rec.pipelines['seedance:k1'].data.costJob.usage = { completionTokens: 108901, totalTokens: 108901 };
+  assert.equal(f.records.save(f.rec.session, f.rec), true);
+  assert.equal(events.length, 2); assert.equal(events[1].revision, 2);
+});
+test('D failed rename cannot expose an uncommitted report revision or event; actual stop facts remain in memory', t => {
+  let reject = false; const events = [];
+  const io = { readFileSync, writeFileSync, mkdirSync, renameSync(...args) {
+    if (reject) throw Object.assign(new Error('disk unavailable'), { code: 'EIO' });
+    return renameSync(...args);
+  } };
+  const f = journal(t, (...args) => events.push(args), io);
+  assert.equal(f.records.save(f.rec.session, f.rec), true);
+  const committed = structuredClone(f.rec.taskRuns[D_RUN].report);
+  reject = true;
+  f.rec.pipelines['seedance:k1'].data.stop = { requestedAt: '2026-10-29T01:01:00.000Z', localBarrierAt: null, remoteAccepted: true };
+  f.rec.pipelines['seedance:k1'].data.costJob.usage = { completionTokens: 108902, totalTokens: 108902 };
+  assert.equal(f.records.save(f.rec.session, f.rec), false);
+  assert.deepEqual(f.rec.taskRuns[D_RUN].report, committed);
+  assert.deepEqual(f.rec.runReport, committed);
+  assert.equal(events.length, 1);
+  assert.ok(f.rec.pipelines['seedance:k1'].data.stop, 'retain actual cancellation even when its save failed');
+  assert.deepEqual(createTaskRecords({ userDataRoot: f.directory }).get(f.rec.session).taskRuns[D_RUN].report, committed);
+  reject = false;
+  assert.equal(f.records.save(f.rec.session, f.rec), true);
+  assert.equal(f.rec.taskRuns[D_RUN].report.revision, committed.revision + 1);
+  assert.equal(events.length, 2);
+});
+test('D notification failure does not roll back the committed task record', t => {
+  const f = journal(t, () => { throw new Error('subscriber unavailable'); });
+  assert.equal(f.records.save(f.rec.session, f.rec), true);
+  assert.equal(JSON.parse(readFileSync(f.file, 'utf8')).taskRuns[D_RUN].report.revision, 1);
+});
+
+test('D report origin comes from the actual human event and native turn, not tool arguments', async t => {
+ const f=await runJournal(t);
+ const exec={agent:f.agent,callId:'actual-call',arguments:{turn:999,humanMessageId:'forged'}};
+ const origin=taskRecord.taskRunOrigin(exec,f.human);
+ assert.deepEqual(origin,{turn:1,turnStartSeq:1,humanMessageId:f.human.humanMessageId,callId:'actual-call'});
+ assert.equal(f.capture(),true);
+ assert.equal(taskRecord.captureTaskRun(f.rec,{...f.input,origin}),true);
+ const run=f.rec.taskRuns[f.input.execution.key];
+ assert.deepEqual(run.origin,origin);
+ assert.equal(taskRecord.captureTaskRun(f.rec,{...f.input,origin:{...origin,callId:'later-call'}}),false);
+ assert.deepEqual(run.origin,origin,'first real tool call owns the location');
+});
+test('D missing or mismatched native turn cannot invent a report origin',async t=>{
+ const f=await runJournal(t),exec={agent:f.agent,callId:'actual-call'};
+ assert.equal(taskRecord.taskRunOrigin(exec,{...f.human,humanMessageId:'missing'}),null);
+ assert.equal(taskRecord.taskRunOrigin({...exec,callId:undefined},f.human),null);
+ const session=f.agent.session,events=session.snapshotEvents();
+ events.splice(0,1);
+ assert.equal(taskRecord.taskRunOrigin(exec,f.human),null);
+});
+
+test('D actual pipeline control reads the exact owned run and native turn; no latest fallback or dispatch', async t => {
+ const {loadHost,createWorld,createHost,SESSION,OWNER,SID}=await import('./helpers/pipeline-fake-host.mjs');
+ const mod=await loadHost(fileURLToPath(new URL('../../',import.meta.url))),world=createWorld(),h=createHost(mod,world);
+ t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+ let control;
+ h.services.get('videoSettingsBindings').registerTaskControl=value=>{control=value;return()=>{};};
+ await h.produce({source:'/materials/a.mp4',title:'report fixture'});
+ const rec=h.records.get(SID),runs=Object.values(rec.taskRuns??{});
+ assert.ok(runs.length);const run=runs[0],calls=world.calls.length,request={sessionId:SESSION,runId:run.id};
+ const rows=control.readRunReport(request);
+ assert.equal(rows.length,1);assert.equal(rows[0].report.runId,run.id);
+ assert.equal(rows[0].ownerKey,mod.settings.sha256(OWNER));assert.equal(rows[0].sessionId,SESSION);
+ assert.equal(rows[0].origin.turn,1);
+ assert.deepEqual(control.readRunReport({sessionId:SESSION,runId:'f'.repeat(64)}),[]);
+ assert.deepEqual(control.readRunReport({sessionId:SESSION,turn:999}),[]);
+ assert.equal(control.readRunReport({sessionId:SESSION,turn:1}).length,1);
+ assert.deepEqual(control.readRunReport({sessionId:'foreign',runId:run.id}),[]);
+ rows[0].report.request.sentence='tampered';
+ assert.notEqual(control.readRunReport(request)[0].report.request.sentence,'tampered');
+ assert.equal(world.calls.length,calls,'read never dispatches tools');
+ world.memberChanged=true;
+ assert.throws(()=>control.readRunReport(request),/changed/);
+});
+
+test('D stop journals the exact request once and stays STOPPING until the actual pipeline closes',async t=>{
+ const {loadHost,createWorld,createHost,SESSION,SID}=await import('./helpers/pipeline-fake-host.mjs');
+ const mod=await loadHost(fileURLToPath(new URL('../../',import.meta.url))),world=createWorld(),h=createHost(mod,world);
+ t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+ let control,entered,release,workerSignal;
+ h.services.get('videoSettingsBindings').registerTaskControl=value=>{control=value;return()=>{};};
+ const ready=new Promise(resolve=>entered=resolve),original=h.ctx.tools.execute;
+ h.ctx.tools.execute=async input=>{
+  if(input.name!=='video_settings_render')return original(input);
+  workerSignal=input.signal;entered();
+  return new Promise((resolve,reject)=>{release=()=>reject(Object.assign(Error('closed'),{code:'TASK_STOPPED'}));});
+ };
+ const work=h.call('produce_video',{source:'/materials/a.mp4',title:'stop fixture'});await ready;
+ const rec=h.records.get(SID),run=Object.values(rec.taskRuns)[0],request={sessionId:SESSION,runId:run.id,requestId:'11111111-1111-4111-8111-111111111111'};
+ assert.equal(control.stopRunReport(request).state,'STOPPING');
+ assert.equal(workerSignal.aborted,true);
+ assert.equal(h.readRecord().runActions[request.requestId].runId,run.id);
+ assert.equal(control.stopRunReport(request).state,'STOPPING');
+ assert.equal(Object.keys(h.readRecord().runActions).length,1);
+ assert.equal(control.readRunReport({sessionId:SESSION,runId:run.id})[0].report.state,'STOPPING');
+ release();await work;await new Promise(resolve=>setImmediate(resolve));
+ const stopped=control.stopRunReport(request);
+ assert.equal(stopped.state,'STOPPED');assert.equal(stopped.requestId,request.requestId);
+ assert.ok(h.readRecord().taskRuns[run.id].stopCompletion.finishedAt);
+ assert.equal(control.readRunReport({sessionId:SESSION,runId:run.id})[0].report.state,'STOPPED');
+});
+
+async function dPaidHost(t) {
+ const {loadHost,createWorld,createHost,SESSION,SID}=await import('./helpers/pipeline-fake-host.mjs');
+ const mod=await loadHost(fileURLToPath(new URL('../../',import.meta.url))),world=createWorld({postprocess:{fail:0,presentation:{localSubtitles:false,localCover:false}}});
+ const h=createHost(mod,world,{text:'用大陈生成5秒的新品介绍视频'});
+ t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+ let control;h.services.get('videoSettingsBindings').registerTaskControl=value=>{control=value;return()=>{};};
+ const execute=h.ctx.tools.execute;
+ h.ctx.tools.execute=async input=>{
+  const result=await execute(input);
+  if(input.name!=='ark_generation_complete')return result;
+  const n=world.prepares,value={schema_version:'ark-durable-generation-receipt.v1',workId:'work-gen',version:'V'+n,
+   task_id:'generation-1',job_path:input.arguments.jobPath,video:{path:'/ws/ark/out/source.mp4'},qc:{duration_seconds:5},
+   schemaVersion:1,durableJobId:world.lastJobId,revision:3,phase:'DELIVERED',code:null,updatedAt:new Date().toISOString(),
+   elapsedMs:100,queuePosition:null,taskIdKnown:true,canCancel:false,providerOutcome:'SUCCEEDED',providerBill:'UNKNOWN',memberCharge:'UNKNOWN'};
+  return {value,content:[{type:'text',text:JSON.stringify(value)}]};
+ };
+ const args={characters:['大陈'],topic:'新品介绍',prompt:'大陈介绍新品',dialogue:[{speaker:'大陈',text:'欢迎来看新品。'}],duration_seconds:5};
+ const answer=await h.call('seedance_generate',args);
+ assert.equal(answer.status,'DONE',JSON.stringify(answer));
+ const rec=h.records.get(SID),run=Object.values(rec.taskRuns)[0],p=rec.pipelines[run.bindings[0].pipelineId];
+ // The original fake Host intentionally omits a delivery locator; bind its existing completed generation fixture.
+ p.data.workId='work-gen';p.data.version='V1';p.data.costJob=structuredClone(dRunRecord().pipelines['seedance:k1'].data.costJob);
+ h.records.save(SID,rec);
+ const agent={session:h.ctx.sessions.get(SESSION)},target={sessionId:SESSION,runId:run.id,stepId:p.id,workId:'work-gen',version:1,
+  requestId:'22222222-2222-4222-8222-222222222222'};
+ let reads=0;
+ const durable={readOriginal(input){reads++;assert.deepEqual(input,{workId:'work-gen',version:1,durableJobId:'job-1'});
+  return {...input,status:{phase:'DELIVERED',durableJobId:'job-1'}};}};
+ h.services.set('arkGenerationDurable',durable);
+ return {h,world,mod,rec,run,p,agent,target,durable,control,SESSION,SID,reads:()=>reads};
+}
+test('D regenerate persists one child before dispatch and same UUID never creates another paid job',async t=>{
+ const f=await dPaidHost(t);let starts=0,work;
+ const options={agent:f.agent,signal:new AbortController().signal,assertCurrent(){},start(run){starts++;work=Promise.resolve().then(()=>run(new AbortController().signal));}};
+ const before=structuredClone(f.p),parentBefore=structuredClone(f.run.sentence);
+ const answer=await f.control.regenerateRunReport(f.target,options);
+ assert.match(answer.newRunId,/^[a-f0-9]{64}$/);assert.notEqual(answer.newRunId,f.run.id);
+ assert.equal(answer.runId,f.run.id);assert.equal(answer.requestId,f.target.requestId);
+ assert.equal(f.h.readRecord().taskRuns[answer.newRunId].parentRunId,f.run.id);
+ assert.deepEqual(await f.control.regenerateRunReport(f.target,options),answer);
+ await work;
+ assert.equal(starts,1);assert.equal(f.world.prepares,2);assert.equal(f.world.executed,2);
+ const child=f.rec.taskRuns[answer.newRunId];assert.deepEqual(child.sentence,parentBefore);
+ assert.equal(child.parentRunId,f.run.id);assert.equal(child.origin.turn,f.run.origin.turn);
+ assert.deepEqual(f.p,before,'original pipeline remains untouched');
+ assert.equal(Object.keys(f.h.readRecord().runActions).length,1);
+ // A reload/lost reply looks up the same durable UUID instead of dispatching it again.
+ assert.deepEqual(await f.control.regenerateRunReport(f.target,options),answer);assert.equal(starts,1);
+ await assert.rejects(()=>f.control.regenerateRunReport({...f.target,version:2},options),/RUN_ACTION_CONFLICT/);
+ assert.equal(f.world.executed,2);
+});
+test('D regenerate rejects uncertain original, postprocess, invalid owner and unavailable journal before dispatch',async t=>{
+ for(const failure of ['unknown','postprocess','owner','save']){
+  const f=await dPaidHost(t);let starts=0;
+  if(failure==='unknown')f.durable.readOriginal=()=>({workId:'work-gen',version:1,durableJobId:'job-1',status:{phase:'SUBMISSION_UNCERTAIN',durableJobId:'job-1'}});
+  if(failure==='owner')f.world.memberChanged=true;
+  if(failure==='save')f.h.records.save=()=>false;
+  const request=failure==='postprocess'?{...f.target,stepId:f.target.stepId+':postprocess'}:f.target;
+  await assert.rejects(()=>f.control.regenerateRunReport(request,{agent:f.agent,assertCurrent(){},start(){starts++;}}));
+  assert.equal(starts,0);assert.equal(f.world.executed,1);assert.equal(f.world.prepares,1);
+ }
+});
+test('D regenerate start failure is recorded; a repeat only returns the original reserved child',async t=>{
+ const f=await dPaidHost(t);let starts=0;
+ const options={agent:f.agent,assertCurrent(){},start(){starts++;throw Object.assign(Error('worker unavailable'),{code:'RUN_WORKER_UNAVAILABLE'});}};
+ const answer=await f.control.regenerateRunReport(f.target,options);
+ assert.deepEqual(await f.control.regenerateRunReport(f.target,options),answer);assert.equal(starts,1);
+ assert.equal(f.world.executed,1);assert.equal(f.h.readRecord().runActions[f.target.requestId].error,'RUN_WORKER_UNAVAILABLE');assert.equal(answer.state,'FAILED');
+});
+test('D actual account pipeline joins only the exact owned local job and preserves unjoined provider rows',async t=>{
+ const f=await dPaidHost(t),signal=new AbortController().signal;let count=0;
+ f.durable.readAccountOriginal=async(input,control)=>{
+  count++;assert.equal(input.durableJobId,'job-1');assert.equal(input.workId,'work-gen');assert.equal(input.version,1);
+  control.assertCurrent();assert.equal(control.signal,signal);
+  return {tasks:[{jobId:'job-1',providerTaskId:'cgt-20261029-1',runId:null},{jobId:null,providerTaskId:'other-provider',runId:null}]};
+ };
+ const request={sessionId:f.SESSION,runId:f.run.id,requestId:f.target.requestId};
+ const value=await f.control.readRunReportAccount(request,{header:f.agent.session.header},{signal,assertCurrent(){}});
+ assert.equal(value.tasks[0].runId,f.run.id);assert.equal(value.tasks[1].runId,null);assert.equal(count,1);
+ assert.equal(f.world.executed,1);
+ f.durable.readAccountOriginal=async()=>{f.world.memberChanged=true;return {tasks:[]};};
+ await assert.rejects(()=>f.control.readRunReportAccount(request,{header:f.agent.session.header},{signal,assertCurrent(){}}),/changed/);
+});
+
+test('D regenerated task authority stays inside its fixed UI call and still checks the member',async t=>{
+ const f=await dPaidHost(t),tools=await import('../../app/input/packages/dsh-ark-generation/lib/tools.js');
+ f.h.human('先别生成，只查询原任务');
+ const authority=tools.createArkSessionAuthority(f.h.ctx,'/ws'),exec={agent:f.agent,arguments:{uiAction:f.target},uiAction:f.target};
+ assert.equal(tools.readArkTaskIntent(exec,authority).mode,'cancel','model arguments never grant UI authority');
+ const human={sessionId:f.SESSION,humanMessageId:f.run.sentence.humanMessageId,contentSha256:f.run.sentence.contentSha256,
+  rawText:f.run.sentence.text,capturedAt:f.run.sentence.capturedAt,turn:f.run.origin.turn};
+ let valid=true;const action={requestId:f.target.requestId,parentRunId:f.run.id,stepId:f.p.id,workId:'work-gen',version:1};
+ await tools.withRunReportRegeneration({agent:f.agent,human,action,check(){if(!valid)throw Error('revoked');}},async()=>{
+  assert.equal(tools.readArkTaskIntent(exec,authority).mode,'generate');
+  const captured=f.mod.settings.captureTaskExecution(exec,{sessionAuthority:authority,ownerKey:f.run.ownerKey});
+  assert.equal(captured.mode,'UI_REGENERATE');assert.notEqual(captured.key,f.run.id);
+  assert.throws(()=>f.mod.settings.buildTaskSettingsSnapshot({task:{sessionId:f.SESSION},ownerKey:f.run.ownerKey,
+   execution:structuredClone(captured)}),/TASK_EXECUTION_UNTRUSTED|工具参数/);
+  valid=false;assert.throws(()=>tools.readArkTaskIntent(exec,authority),/revoked/);
+ });
+ assert.equal(tools.readArkTaskIntent(exec,authority).mode,'cancel');
+});
+test('D account and regenerate bind the original Cordis service across contextual wrappers',async t=>{
+ const f=await dPaidHost(t),get=f.h.ctx.get;
+ f.h.ctx.get=name=>name==='arkGenerationDurable'?{[Symbol.for('cordis.original')]:f.durable,...f.durable}:get(name);
+ f.durable.readAccountOriginal=async(_input,control)=>{control.assertCurrent();return {tasks:[]};};
+ const account={sessionId:f.SESSION,runId:f.run.id,requestId:f.target.requestId};
+ assert.deepEqual((await f.control.readRunReportAccount(account,{header:f.agent.session.header},{assertCurrent(){}})).tasks,[]);
+ let work;const answer=await f.control.regenerateRunReport(f.target,{agent:f.agent,assertCurrent(){},start(run){work=run(new AbortController().signal);}});
+ await work;assert.equal(f.world.executed,2);assert.equal(answer.state,'ACCEPTED');
+});
+
+test('D reserved regeneration cancelled before dispatch records failure and cannot create on a repeat',async t=>{
+ const f=await dPaidHost(t);let execute,starts=0;
+ const options={agent:f.agent,assertCurrent(){},start(fn){starts++;execute=fn;}};
+ const answer=await f.control.regenerateRunReport(f.target,options);assert.equal(answer.state,'ACCEPTED');
+ const abort=new AbortController();abort.abort(Object.assign(Error('stopped'),{code:'TASK_STOPPED'}));
+ await assert.rejects(execute(abort.signal),/stopped/);
+ const repeated=await f.control.regenerateRunReport(f.target,options);
+ assert.equal(repeated.state,'FAILED');assert.equal(repeated.newRunId,answer.newRunId);
+ assert.equal(starts,1);assert.equal(f.world.executed,1);
+ assert.equal(f.h.readRecord().runActions[f.target.requestId].error,'TASK_STOPPED');
 });

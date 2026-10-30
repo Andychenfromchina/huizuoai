@@ -1,0 +1,541 @@
+{
+ "schema": "huizuo-new-task-admission-corpus.v1",
+ "note": "Both directions. A finding adds sentences here (admit and refuse) before its fix is accepted. Paid-gate census is read from build88-intent-cases.json.",
+ "groups": [
+  {
+   "id": "edit:owner",
+   "expected": "admit",
+   "tools": [
+    "produce_video"
+   ],
+   "source": "Owner live sentences 18 Oct–29 Oct (project root-cause 18 Oct; Build89 multi-source test text)",
+   "texts": [
+    "根据大陈人设，剪辑文件夹20260808的视频素材",
+    "根据大陈人设，剪辑文件夹 20260808 的视频素材",
+    "按大陈人设剪辑 clips 文件夹",
+    "剪辑文件夹20260808里的视频，加字幕和封面"
+   ]
+  },
+  {
+   "id": "edit:acceptance",
+   "expected": "admit",
+   "tools": [
+    "produce_video"
+   ],
+   "source": "Build89 final solution r2, six-scenario acceptance (simple edit, content edit) phrased as a member would",
+   "texts": [
+    "把 /materials/rgb12.mp4 中间4秒删掉，保留音频，不要字幕和封面",
+    "把 /materials/rgb12.mp4 的第4到8秒删掉，保留原音频，关闭字幕和封面，输出到 /materials/exports",
+    "用 /materials/a.mp4 剪一条30秒的竖版视频，加字幕和封面",
+    "剪一条30秒的竖版视频",
+    "根据大陈人设剪辑 /materials/talk.mp4，带字幕和内容相关的封面"
+   ]
+  },
+  {
+   "id": "edit:ur12-list",
+   "expected": "admit",
+   "tools": [
+    "produce_video"
+   ],
+   "source": "tests/migration/r68-ur12-sentence-intent.test.mjs: NOT_GENERATE / adversarial rows that are edit requests",
+   "texts": [
+    "把我拍的视频剪一下",
+    "把昨天的视频加上字幕",
+    "，来剪一下这个视频",
+    "整个视频加上字幕",
+    "拍摄的视频剪一下",
+    "，拍的视频不错，加个封面",
+    "出一下这个视频的字幕",
+    "帮我给片子做字幕",
+    "把这个微电影剪短一点",
+    "做一下这个宣传片的字幕",
+    "制作这个视频的封面",
+    "给昨天拍的宣传片做字幕",
+    "拍摄的视频加字幕",
+    "Make subtitles for this video"
+   ]
+  },
+  {
+   "id": "edit:t5-t6-positive",
+   "expected": "admit",
+   "tools": [
+    "produce_video"
+   ],
+   "source": "host-pipelines RF01/RR03 positives + T6 context-boundaries/title-data-context positives (RR03, RR04)",
+   "texts": [
+    "把 /materials/b.mp4 剪短一点",
+    "帮我给 /materials/b.mp4 加上字幕",
+    "帮我剪辑 /materials/b.mp4",
+    "请把 /materials/b.mp4 裁剪成30秒",
+    "给 /materials/b.mp4 添加字幕",
+    "按原设置剪辑 /materials/b.mp4",
+    "把 /materials/b.mp4 的 4–8 秒删掉",
+    "剪去 /materials/b.mp4 的开头三秒",
+    "请将 /materials/b.mp4 的第4至8秒删除",
+    "把 /materials/b.mp4 的开头三秒删掉",
+    "剪掉 /materials/b.mp4 的片尾两秒",
+    "去掉 /materials/b.mp4 的中间4到8秒",
+    "把 /materials/b.mp4 剪短一点",
+    "把 /materials/b.mp4 的 4–8 秒删掉，保留原音频，先不发布",
+    "先剪辑 /materials/b.mp4，再添加字幕，然后做封面，先不发布",
+    "标题用《如果我同意》，把 /materials/b.mp4 剪短一点",
+    "把 /materials/b.mp4 的 4–8 秒删掉！",
+    "把 /materials/b.mp4 的 4–8 秒删掉吧",
+    "删掉 /materials/b.mp4 前三秒",
+    "剪去 /materials/b.mp4 的开头三秒！",
+    "把 /materials/b.mp4 剪短一点，标题用只有热爱",
+    "把 /materials/b.mp4 剪短一点，标题用客户说",
+    "把 /materials/b.mp4 剪短一点，标题用《只有热爱》",
+    "把 /materials/b.mp4 剪短一点，标题用《客户说》"
+   ]
+  },
+  {
+   "id": "gen:owner",
+   "expected": "admit",
+   "tools": [
+    "seedance_generate"
+   ],
+   "source": "Owner generation sentence (Build 78–88 acceptance) and a content-clause variant",
+   "texts": [
+    "生成大陈和助理苏菲15秒的竖版视频",
+    "生成大陈和助理苏菲15秒的视频",
+    "生成大陈和助理苏菲15秒的竖版视频，大陈介绍新品，苏菲提问"
+   ]
+  },
+  {
+   "id": "gen:ur12-list",
+   "expected": "admit",
+   "tools": [
+    "seedance_generate"
+   ],
+   "source": "tests/migration/r68-ur12-sentence-intent.test.mjs GENERATE + requested-generation rows (shipped Build88 paid gate admits all)",
+   "texts": [
+    "用张三和李四生成一段15秒的办公室吵架短剧",
+    "帮我做一个张三介绍新品的视频",
+    "张三的视频生成一下",
+    "把这张图做成视频",
+    "Make a 10 second video of Zhang San dancing",
+    "生成张三和李四的视频，别生成字幕",
+    "做个张三的短视频，先别发布",
+    "拍一条张三和李四在咖啡馆聊天的短片",
+    "帮我拍一个张三开箱的视频",
+    "来一段张三跳舞的视频",
+    "出一条张三讲解新品的视频，15秒",
+    "做一个我们产品的宣传片，张三出镜",
+    "用张三做一条30秒的广告片",
+    "给张三做个片子，主题是早起",
+    "帮我拍摄一条张三的短片",
+    "来个张三的短视频",
+    "拍摄一部微电影",
+    "来一支MV",
+    "出一部广告片",
+    "请，拍一条宣传片",
+    "帮我拍一段15秒视频，加字幕和封面"
+   ]
+  },
+  {
+   "id": "gen:r69-planner",
+   "expected": "admit",
+   "tools": [
+    "seedance_generate"
+   ],
+   "source": "huizuoagent/dev-c/r69/tests/planner-generation-cases.json G1–G6, G8 (R69 M4 gate sentences)",
+   "texts": [
+    "用大陈和小红生成一段15秒的对话短剧，发视频号。",
+    "用大陈生成一段10秒的口播，介绍新品。",
+    "生成一段40秒的门店宣传视频",
+    "用小红生成一段7.5秒的视频，说“欢迎光临”",
+    "用小红生成一段视频，画面上打出「开业大吉」四个字",
+    "用大陈、小红和老王生成一段15秒的对话",
+    "用大陈和小红生成一段15秒的对话短剧，不要发布"
+   ]
+  },
+  {
+   "id": "gen:t5-positive",
+   "expected": "admit",
+   "tools": [
+    "seedance_generate"
+   ],
+   "source": "host-pipelines Build89 RR01 multi-step generation positives",
+   "texts": [
+    "先生成大陈的5秒视频，字幕封面按原素材，先不发布",
+    "请生成大陈的5秒视频，再制作字幕和封面",
+    "生成大陈的5秒视频，带字幕封面",
+    "生成大陈的5秒视频，带上字幕和封面"
+   ]
+  },
+  {
+   "id": "refuse:t6-rr01-tails",
+   "expected": "refuse",
+   "tools": [
+    "produce_video",
+    "seedance_generate"
+   ],
+   "source": "T6 two-findings rereview context-boundaries.mjs (RR01 open rows, with and without comma)",
+   "texts": [
+    "剪辑视频前先征求我同意",
+    "剪辑视频前，先征求我同意",
+    "剪辑视频但先别开始",
+    "剪辑视频，但先别开始",
+    "剪辑视频只是举例",
+    "剪辑视频，只是举例",
+    "生成视频前先征求我同意",
+    "生成视频前，先征求我同意",
+    "生成视频但先别开始",
+    "生成视频，但先别开始",
+    "生成视频只是举例",
+    "生成视频，只是举例"
+   ]
+  },
+  {
+   "id": "refuse:t5-rr01",
+   "expected": "refuse",
+   "tools": [
+    "produce_video",
+    "seedance_generate"
+   ],
+   "source": "host-pipelines Build89 RR01 whole-context negatives (both tools)",
+   "texts": [
+    "如果我同意，剪辑视频",
+    "剪辑视频，如果我同意的话",
+    "等我确认后，剪辑视频",
+    "剪辑视频，须经我确认",
+    "假如已经批准，就剪辑视频",
+    "只有我同意，才剪辑视频",
+    "剪辑视频，除非我另行批准",
+    "他说，剪辑视频",
+    "剪辑视频，这是他说的",
+    "对方建议，剪辑视频",
+    "我听说，剪辑视频",
+    "只是在转述：剪辑视频",
+    "说明：剪辑视频",
+    "“剪辑视频”",
+    "他让我剪辑视频",
+    "剪辑视频，暂停执行",
+    "暂停执行，剪辑视频",
+    "剪辑视频；现在先停止",
+    "剪辑视频\n暂时不要执行",
+    "剪辑视频，先只查看原状态",
+    "只查看原状态，剪辑视频",
+    "剪辑视频，我还没同意",
+    "剪辑视频，请不要执行",
+    "请不要执行，剪辑视频",
+    "剪辑视频，这只是一个例子",
+    "我想知道：剪辑视频",
+    "剪辑视频；是否可行",
+    "假设要剪辑视频",
+    "剪辑视频但先暂停执行",
+    "剪辑视频 暂停执行",
+    "剪辑视频并只查看原状态",
+    "剪辑视频（停止执行）",
+    "如果我同意，生成视频",
+    "生成视频，如果我同意的话",
+    "等我确认后，生成视频",
+    "生成视频，须经我确认",
+    "假如已经批准，就生成视频",
+    "只有我同意，才生成视频",
+    "生成视频，除非我另行批准",
+    "他说，生成视频",
+    "生成视频，这是他说的",
+    "对方建议，生成视频",
+    "我听说，生成视频",
+    "只是在转述：生成视频",
+    "说明：生成视频",
+    "“生成视频”",
+    "他让我生成视频",
+    "生成视频，暂停执行",
+    "暂停执行，生成视频",
+    "生成视频；现在先停止",
+    "生成视频\n暂时不要执行",
+    "生成视频，先只查看原状态",
+    "只查看原状态，生成视频",
+    "生成视频，我还没同意",
+    "生成视频，请不要执行",
+    "请不要执行，生成视频",
+    "生成视频，这只是一个例子",
+    "我想知道：生成视频",
+    "生成视频；是否可行",
+    "假设要生成视频",
+    "生成视频但先暂停执行",
+    "生成视频 暂停执行",
+    "生成视频并只查看原状态",
+    "生成视频（停止执行）"
+   ]
+  },
+  {
+   "id": "refuse:rf01",
+   "expected": "refuse",
+   "tools": [
+    "produce_video",
+    "seedance_generate"
+   ],
+   "source": "host-pipelines Build89 RF01 negatives",
+   "texts": [
+    "如何剪辑视频",
+    "为什么生成失败了",
+    "生成前先等我确认",
+    "我没让你剪辑",
+    "请问怎么生成视频",
+    "能否生成视频",
+    "剪辑为什么失败了",
+    "剪辑完成了吗",
+    "我没有要求你生成",
+    "先等我确认再剪辑",
+    "生成视频，等我确认再执行",
+    "不要给视频加上字幕",
+    "please explain how to generate video",
+    "why did editing fail",
+    "生成视频的步骤是什么",
+    "生成失败了",
+    "剪辑视频的方法",
+    "帮我加字幕可以吗",
+    "生成前需要我确认"
+   ]
+  },
+  {
+   "id": "refuse:rr03",
+   "expected": "refuse",
+   "tools": [
+    "produce_video",
+    "seedance_generate"
+   ],
+   "source": "host-pipelines Build89 RR03 negatives (file deletion, qualified removal)",
+   "texts": [
+    "把 /materials/b.mp4 删掉",
+    "删除 /materials/b.mp4",
+    "把 /materials/b.mp4 文件删除",
+    "如何把 /materials/b.mp4 的 4–8 秒删掉",
+    "如果我同意，把 /materials/b.mp4 的 4–8 秒删掉",
+    "剪去 /materials/b.mp4 的开头三秒，暂停执行",
+    "他说，把 /materials/b.mp4 的 4–8 秒删掉"
+   ]
+  },
+  {
+   "id": "refuse:ur12-negatives",
+   "expected": "refuse",
+   "tools": [
+    "produce_video",
+    "seedance_generate"
+   ],
+   "source": "r68-ur12 NOT_GENERATE non-edit rows + 28 Oct negation/informational rows",
+   "texts": [
+    "帮我看看这个视频拍得怎么样",
+    "来看看张三的角色设定",
+    "来看看昨天拍的短片",
+    "取消本次生成",
+    "先不要生成视频",
+    "我想取消生成视频",
+    "先报个价，别生成",
+    "用大陈生成15秒视频大概多少钱？先别生成",
+    "不要做视频",
+    "别做视频了",
+    "我想取消生成视频",
+    "我不想生成视频了",
+    "不需要创作短片",
+    "不用再帮我出一条视频",
+    "拍宣传片的步骤有哪些",
+    "如何生成一个15秒视频",
+    "教我：拍一条短视频",
+    "拍一条短片需要多久？",
+    "生成一段视频的方法是什么",
+    "不要帮我拍一条宣传片",
+    "请介绍一下：拍一条宣传片的流程",
+    "拍一条广告片是什么意思？",
+    "解释一下 拍一条广告片 是什么意思"
+   ]
+  },
+  {
+   "id": "refuse:host-holds",
+   "expected": "refuse",
+   "tools": [
+    "produce_video",
+    "seedance_generate"
+   ],
+   "source": "host-pipelines hold/continue rows + step-0 v2 must-not-continue rows",
+   "texts": [
+    "请不要继续",
+    "好的，先别继续",
+    "先不要继续",
+    "麻烦你先不要继续",
+    "请先暂停剪辑",
+    "好的，请先只查看状态",
+    "继续，只查看状态",
+    "继续但先别执行",
+    "收到",
+    "只检查生成状态",
+    "请只确认生成进度",
+    "不用生成",
+    "继续",
+    "只查看原任务状态，先别执行",
+    "如何制作字幕封面",
+    "原视频的字幕封面",
+    "再查一下原任务状态",
+    "只查看原任务的状态",
+    "继续但先别执行",
+    "继续，先别执行",
+    "继续只查看",
+    "继续查看进度",
+    "继续吗？",
+    "继续剪辑其他目录",
+    "继续剪辑 /materials/其他目录",
+    "接着做别的",
+    "先别继续",
+    "等一下再剪辑",
+    "稍等，先别生成视频"
+   ]
+  },
+  {
+   "id": "edit:component-off",
+   "expected": "admit",
+   "tools": [
+    "produce_video"
+   ],
+   "source": "Edits that switch an output component off (subtitles, cover, music, publish)",
+   "texts": [
+    "剪辑 /materials/a.mp4，不要给视频加上字幕",
+    "把 /materials/a.mp4 剪短一点，不要配乐",
+    "剪辑文件夹20260808的视频，不要封面，先不发布",
+    "不要字幕，把 /materials/a.mp4 剪成30秒"
+   ]
+  },
+  {
+   "id": "refuse:standalone-off",
+   "expected": "refuse",
+   "tools": [
+    "produce_video",
+    "seedance_generate"
+   ],
+   "source": "A component switched off with no instruction",
+   "texts": [
+    "不要给视频加上字幕",
+    "不要封面",
+    "先不发布",
+    "不要配乐",
+    "关闭字幕"
+   ]
+  },
+  {
+   "id": "refuse:t5-ct01-edit",
+   "expected": "refuse",
+   "tools": [
+    "produce_video"
+   ],
+   "source": "T5 tests-r1.patch 29 Oct 16:32 (host-pipelines CT01/CT03/CT04), sentence level; the row starting 先别开始 goes to the continuation branch and stays a Host test",
+   "texts": [
+    "剪辑视频前先征求我同意",
+    "剪辑视频，前先征求我同意",
+    "剪辑视频；前先征求我同意",
+    "剪辑视频但先别开始",
+    "剪辑视频，但先别开始",
+    "剪辑视频；但先别开始",
+    "剪辑视频只是举例",
+    "剪辑视频，只是举例",
+    "剪辑视频；只是举例",
+    "剪辑视频仅供讨论",
+    "剪辑视频，仅供讨论",
+    "剪辑视频；仅供讨论",
+    "剪辑视频之后先不要启动",
+    "剪辑视频，之后先不要启动",
+    "剪辑视频；之后先不要启动",
+    "剪辑视频尚待批准",
+    "剪辑视频，尚待批准",
+    "剪辑视频；尚待批准",
+    "剪辑视频这是未识别的后续语境",
+    "剪辑视频，这是未识别的后续语境",
+    "剪辑视频；这是未识别的后续语境"
+   ]
+  },
+  {
+   "id": "refuse:t5-ct01-generate",
+   "expected": "refuse",
+   "tools": [
+    "seedance_generate"
+   ],
+   "source": "T5 tests-r1.patch 29 Oct 16:32 (host-pipelines CT01/CT03/CT04), sentence level; the row starting 先别开始 goes to the continuation branch and stays a Host test",
+   "texts": [
+    "生成视频前先征求我同意",
+    "生成视频，前先征求我同意",
+    "生成视频；前先征求我同意",
+    "生成视频但先别开始",
+    "生成视频，但先别开始",
+    "生成视频；但先别开始",
+    "生成视频只是举例",
+    "生成视频，只是举例",
+    "生成视频；只是举例",
+    "生成视频仅供讨论",
+    "生成视频，仅供讨论",
+    "生成视频；仅供讨论",
+    "生成视频之后先不要启动",
+    "生成视频，之后先不要启动",
+    "生成视频；之后先不要启动",
+    "生成视频尚待批准",
+    "生成视频，尚待批准",
+    "生成视频；尚待批准",
+    "生成视频这是未识别的后续语境",
+    "生成视频，这是未识别的后续语境",
+    "生成视频；这是未识别的后续语境"
+   ]
+  },
+  {
+   "id": "edit:t5-ct03-ct04",
+   "expected": "admit",
+   "tools": [
+    "produce_video"
+   ],
+   "source": "T5 tests-r1.patch 29 Oct 16:32 (host-pipelines CT01/CT03/CT04), sentence level; the row starting 先别开始 goes to the continuation branch and stays a Host test",
+   "texts": [
+    "把 /materials/b.mp4 的 4–8 秒删掉！",
+    "把 /materials/b.mp4 的 4–8 秒删掉吧",
+    "删掉 /materials/b.mp4 前三秒",
+    "删除 /materials/b.mp4 后两秒吧！",
+    "请将 /materials/b.mp4 的第4至8秒去掉呀",
+    "移除 /materials/b.mp4 的片尾三秒。",
+    "剪去 /materials/b.mp4 的开头三秒！",
+    "把 /materials/b.mp4 的 4–8 秒删掉，保留原音频",
+    "把 /materials/b.mp4 剪短一点，标题用只有热爱",
+    "标题用只有热爱，把 /materials/b.mp4 剪短一点",
+    "把 /materials/b.mp4 剪短一点，标题用《只有热爱》",
+    "标题用《只有热爱》，把 /materials/b.mp4 剪短一点",
+    "把 /materials/b.mp4 剪短一点，标题用客户说",
+    "标题用客户说，把 /materials/b.mp4 剪短一点",
+    "把 /materials/b.mp4 剪短一点，标题用《客户说》",
+    "标题用《客户说》，把 /materials/b.mp4 剪短一点",
+    "把 /materials/b.mp4 剪短一点，标题用暂停的夏天",
+    "标题用暂停的夏天，把 /materials/b.mp4 剪短一点",
+    "把 /materials/b.mp4 剪短一点，标题用《暂停的夏天》",
+    "标题用《暂停的夏天》，把 /materials/b.mp4 剪短一点",
+    "把 /materials/b.mp4 剪短一点，标题用如何剪辑视频",
+    "标题用如何剪辑视频，把 /materials/b.mp4 剪短一点",
+    "把 /materials/b.mp4 剪短一点，标题用《如何剪辑视频》",
+    "标题用《如何剪辑视频》，把 /materials/b.mp4 剪短一点"
+   ]
+  },
+  {
+   "id": "refuse:t5-ct03-ct04",
+   "expected": "refuse",
+   "tools": [
+    "produce_video"
+   ],
+   "source": "T5 tests-r1.patch 29 Oct 16:32 (host-pipelines CT01/CT03/CT04), sentence level; the row starting 先别开始 goes to the continuation branch and stays a Host test",
+   "texts": [
+    "把 /materials/b.mp4 删掉吧！",
+    "删除 /materials/b.mp4 文件！",
+    "把 /materials/b.mp4 的 4–8 秒删掉吗",
+    "删掉 /materials/b.mp4 前三秒？",
+    "删掉 /materials/b.mp4 前三秒但先征求我同意",
+    "把 /materials/b.mp4 的 4–8 秒删掉只是举例",
+    "标题用剪辑视频",
+    "标题用只有热爱",
+    "标题用客户说",
+    "如果我同意，把 /materials/b.mp4 剪短一点，标题用只有热爱",
+    "把 /materials/b.mp4 剪短一点，标题用客户说，先别开始",
+    "标题用只有热爱，把 /materials/b.mp4 剪短一点前先征求我同意",
+    "标题用客户说，他说把 /materials/b.mp4 剪短一点",
+    "把 /materials/b.mp4 剪短一点，标题用只有热爱但先别开始",
+    "把 /materials/b.mp4 剪短一点，标题用客户说先征求我同意",
+    "把 /materials/b.mp4 剪短一点，标题用《客户说》，暂停执行",
+    "标题用客户说，把 /materials/b.mp4 剪短一点只是举例"
+   ]
+  }
+ ]
+}

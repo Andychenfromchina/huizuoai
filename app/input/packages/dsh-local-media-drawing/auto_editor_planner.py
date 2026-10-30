@@ -1,0 +1,58 @@
+"""Worker-side candidate planner; the existing Host owns task and output effects.
+
+Call only after the existing renderer has matched the bound ASR WAV PCM to the
+selected video's analysis PCM. The result is a proposal for the existing keep
+selection consumer. It does not replace a draft, render, or publish a video.
+"""
+import json
+from render_settings import checked
+from word_safe_auto_editor import protect_timeline
+
+
+def plan_auto_editor(source, auto_editor, words, *, fps, frame_count,
+                     words_source_identity, run):
+    """Use render_settings.command so cancellation, budget and logs stay shared."""
+    source_path = checked(source)
+    executable = checked(auto_editor)
+    identity = {"path": str(source_path), "sha256": source["sha256"],
+                "bytes": source_path.stat().st_size}
+    arguments = {"fps": fps, "frame_count": frame_count,
+                 "source_identity": identity,
+                 "words_source_identity": words_source_identity}
+    # Validate the independent source/word binding and all words before spawn.
+    protect_timeline({"version": "1", "source": identity["path"],
+                      "timebase": str(fps), "chunks": [[0, frame_count, 1]]},
+                     words, **arguments)
+    # v1 '-' is the upstream stdout path: no candidate file can overwrite an
+    # existing task artifact, and no separate subprocess implementation is used.
+    raw = run([str(executable), str(source_path),
+               "--edit", "audio:threshold=-35dB,stream=all", "--margin", "0.2s",
+               "--smooth", "0.3s,0.2s", "--export", "v1", "--output", "-",
+               "--no-cache", "--progress", "none"], "auto-editor-plan")
+    checked(source)
+    checked(auto_editor)
+    if not isinstance(raw, (str, bytes)) or len(raw) > 16 * 1024 * 1024:
+        raise ValueError("AUTO_EDITOR_PLAN_INVALID")
+    try:
+        timeline = json.loads(raw)
+    except (ValueError, UnicodeError):
+        raise ValueError("AUTO_EDITOR_PLAN_INVALID") from None
+    return protect_timeline(timeline, words, **arguments)
+
+
+def resolve_auto_editor():
+    """Only the exact pinned runtime; no PATH, shell or fallback download."""
+    from pathlib import Path
+    import stat
+    path = Path(__file__).resolve().parent.parent / "dsh-auto-editor-runtime-darwin-arm64/bin/auto-editor"
+    ref = {"path": str(path), "sha256": "21f3d9369e80c21189375f8cd49442c71e9c0e4f518430cc6ee898cdde913f99", "bytes": 27241808}
+    try:
+        info = path.lstat()
+        if (path.resolve() != path or info.st_nlink != 1 or
+                not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode) != 0o755 or
+                info.st_size != ref["bytes"]):
+            raise ValueError("AUTO_EDITOR_RUNTIME_UNAVAILABLE")
+        checked(ref)
+    except (OSError, ValueError):
+        raise ValueError("AUTO_EDITOR_RUNTIME_UNAVAILABLE") from None
+    return ref

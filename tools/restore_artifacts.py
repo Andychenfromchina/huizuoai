@@ -7,6 +7,7 @@ Requires Python 3.9+ and a pre-downloaded, private artifact cache.
 """
 import argparse
 from collections import deque
+from copy import copy
 from contextlib import ExitStack
 import hashlib
 import json
@@ -46,11 +47,17 @@ def tree_identity(rows):
 
 def inspect_archive(archive, pin, seen, symlinks):
     prefix = safe_name(pin['resourcePath'])
+    archive_prefix = safe_name(pin.get('archiveRoot', prefix))
     rows, members, size = [], [], 0
-    for member in archive:
-        name = safe_name(member.name)
-        if name != prefix and not name.startswith(prefix + '/'):
+    for original in archive:
+        name = safe_name(original.name)
+        if name != archive_prefix and not name.startswith(archive_prefix + '/'):
             raise ValueError('unsafe archive prefix')
+        # Fixed input archives keep their original bytes and relative links.
+        # Validate collisions/parents against the actual destination before writes.
+        member = copy(original)
+        name = prefix + name[len(archive_prefix):]
+        member.name = name
         if name in seen:
             raise ValueError('duplicate archive member')
         seen.add(name)
@@ -63,6 +70,8 @@ def inspect_archive(archive, pin, seen, symlinks):
                     or resolved in ('.', '..') or resolved.startswith('../')
                     or any(ord(c) < 32 for c in target)):
                 raise ValueError('unsafe symbolic link')
+            if archive_prefix != prefix and resolved != prefix and not resolved.startswith(prefix + '/'):
+                raise ValueError('unsafe relocated symbolic link')
             symlinks[name] = target
             rows.append((name[len(prefix) + 1:], 'link:' + target))
         elif member.isfile():
@@ -267,8 +276,8 @@ def main():
     lock = json.loads(args.lock.read_text())
     inputs = []
     for pin in lock['artifacts']:
-        filename = Path(urlsplit(pin['url']).path).name
-        if not filename or not filename.endswith('.tar.gz'):
+        filename = pin.get('cacheFile') or Path(urlsplit(pin['url']).path).name
+        if not filename or safe_name(filename) != Path(filename).name or not filename.endswith('.tar.gz'):
             raise ValueError('invalid artifact archive filename')
         inputs.append((args.cache / filename, pin))
     print(json.dumps(restore_archives(inputs, args.output, cache=args.cache), indent=2))

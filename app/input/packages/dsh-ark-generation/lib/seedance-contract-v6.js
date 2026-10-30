@@ -3,12 +3,9 @@ import { readFileSync } from 'node:fs';
 import { canonicalDigest, parseJsonNoDuplicates, validateLocalReferenceImage, containsPositiveSubtitleIntent,
   FORBIDDEN_POSITIVE_SUBTITLE_PHRASES, REQUIRED_TEXT_FREE_PROMPT_MARKERS, TEXT_FREE_PROMPT_TAIL, VIDEO_GENERATION_POLICY_SHA256 } from './executor.js';
 import { validateProviderBinding, sameProviderRequestBinding } from './provider-config.js';
-import { validateMemberCostPolicyBinding } from './seedance-policy.js';
 import { assertTrustedCatalog, contractError, decimalInteger, exactFields, quoteSeedance, timestamp, validateSeedanceSpec, seedanceModelCapabilities } from './seedance-catalog.js';
 
 export const JOB_V6 = 'ark-human-video-job.v6';
-export const RIGHTS_V4 = 'ark-human-video-rights.v4';
-export const APPROVAL_V3 = 'ark-paid-approval.v3';
 const hex = /^[a-f0-9]{64}$/;
 const id = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const badText = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
@@ -223,90 +220,12 @@ export function buildArkPayloadV6({job,providerBinding,prompt,lockedDialogueByte
     generate_audio:job.settings.generate_audio,return_last_frame:job.settings.return_last_frame,watermark:model.payload_fixed.watermark,
     ...(model.payload_fixed.omni_reference_task_type===null?{}:{omni_reference_task_type:model.payload_fixed.omni_reference_task_type})};
 }
-export function validateRightsV4(rights,job,now) {
-  exactFields(rights,['schema_version','job_id','version','owner_id','owner_generation','characters_sha256','characters','human_event_sha256','authorization_text','authorization_sha256','confirmed_at','scope'],'rights');
-  if (rights.schema_version !== RIGHTS_V4 || rights.job_id !== job.job_id || rights.version !== job.version
-      || rights.owner_id !== job.preparation.owner_id || rights.owner_generation !== job.preparation.owner_generation
-      || rights.characters_sha256 !== canonicalDigest(job.characters) || rights.scope !== 'TASK_ONLY'
-      || !Array.isArray(rights.characters) || rights.characters.length !== job.characters.length)
-    contractError('RIGHTS_NOT_CONFIRMED','rights');
-  digest(rights.human_event_sha256,'rights.human_event_sha256'); text(rights.authorization_text,'rights.authorization_text',8192);
-  // Preserve the existing UTF-8 text digest convention for human authorization evidence.
-  if (rights.authorization_sha256 !== createHash('sha256').update(rights.authorization_text,'utf8').digest('hex')) contractError('RIGHTS_NOT_CONFIRMED','rights.authorization_sha256');
-  assertSnapshotClock(rights.confirmed_at,now,'rights.confirmed_at');
-  for (const [i,c] of job.characters.entries()) {
-    const role = rights.characters[i];
-    exactFields(role,['character_id','image_rights_confirmed','voice_sample_use_confirmed'],'rights.characters['+i+']');
-    if (role.character_id !== c.character_id || role.image_rights_confirmed !== true || role.voice_sample_use_confirmed !== c.uses_voice)
-      contractError('RIGHTS_NOT_CONFIRMED','rights.characters['+i+']');
-  }
-  return rights;
-}
-/** T1 must additionally validate native human-event provenance and atomically consume the original nonce. */
-export function validateApprovalV3(approval, job, { now, ownerId, ownerGeneration, rightsSha256, currentPreparationSha256 }) {
-  exactFields(approval,['schema_version','approval_id','nonce','job_id','job_version','job_digest','preparation_sha256','quote_sha256','rights_sha256','owner_id','owner_generation','human_event_sha256','approved_at','expires_at','max_amount_units','currency','amount_scale','decision','scope','consumption'],'approval');
-  if (approval.schema_version !== APPROVAL_V3 || approval.decision !== 'APPROVED' || approval.scope !== 'PAID_VIDEO_GENERATION_ONLY'
-      || approval.consumption !== 'SINGLE_USE' || approval.currency !== 'CNY' || approval.amount_scale !== 1000000)
-    contractError('APPROVAL_SCOPE','approval');
-  safeId(approval.approval_id,'approval.approval_id');
-  if (typeof approval.nonce !== 'string' || !/^[A-Za-z0-9._-]{32,128}$/.test(approval.nonce)) contractError('INVALID_NONCE','approval.nonce');
-  digest(approval.human_event_sha256,'approval.human_event_sha256');
-  if (approval.job_id !== job.job_id || approval.job_version !== job.version || approval.job_digest !== canonicalDigest(job)
-      || approval.preparation_sha256 !== canonicalDigest(job.preparation) || approval.preparation_sha256 !== currentPreparationSha256
-      || approval.quote_sha256 !== canonicalDigest(job.cost) || approval.rights_sha256 !== rightsSha256
-      || approval.rights_sha256 !== job.rights_attestation.sha256)
-    contractError('APPROVAL_DRIFT','approval');
-  if (ownerId !== job.preparation.owner_id || ownerGeneration !== job.preparation.owner_generation
-      || approval.owner_id !== ownerId || approval.owner_generation !== ownerGeneration)
-    contractError('OWNER_CHANGED','approval.owner_id');
-  const approved = timestamp(approval.approved_at,'approval.approved_at'), expires = timestamp(approval.expires_at,'approval.expires_at');
-  if (!Number.isSafeInteger(now) || approved > now+300000 || approved < Date.parse(job.cost.created_at) || expires <= approved
-      || expires > Date.parse(job.cost.expires_at) || expires <= now || Date.parse(job.cost.expires_at) <= now)
-    contractError('APPROVAL_EXPIRED','approval.expires_at');
-  if (decimalInteger(approval.max_amount_units,'approval.max_amount_units') < decimalInteger(job.cost.estimated_max_units,'quote.estimated_max_units'))
-    contractError('COST_CAP','approval.max_amount_units');
-  return approval;
-}
-export function legacyRecoveryDisposition(job, submission) {
-  if (!['ark-human-video-job.v2','ark-human-video-job.v3','ark-human-video-job.v4','ark-human-video-job.v5','ark-human-video-job.v6'].includes(job?.schema_version))
-    contractError('INVALID_JOB','legacy.schema_version');
-  if (submission === null || submission === undefined) return Object.freeze({ action:'ADAPT_ORIGINAL_REQUEST', may_create:false });
-  if (submission.job_digest !== canonicalDigest(job)) contractError('APPROVAL_DRIFT','submission.job_digest');
-  // Submission is loaded by T1 from its owner-bound ledger; this function never searches or invents task IDs.
-  if (typeof submission.task_id === 'string' && submission.task_id.length > 0 && submission.task_id.length <= 256)
-    return Object.freeze({action:'COLLECT_ONLY',task_id:submission.task_id,may_create:false});
-  return Object.freeze({action:'UNKNOWN',may_create:false});
-}
-/** Data to bind inside the existing native human-event proof. This object alone is never authority. */
-export function paidConfirmationBinding(job, validation) {
-  validateJobV6(job,validation);
-  if (Date.parse(job.cost.expires_at) <= validation.now) contractError('QUOTE_EXPIRED','cost.expires_at');
-  return Object.freeze({
-    schema_version:'ark-native-paid-confirmation.v1', domain:'HUIZUO_SEEDANCE_PAID_GENERATION',
-    owner_id:job.preparation.owner_id, owner_generation:job.preparation.owner_generation,
-    job_id:job.job_id, job_version:job.version, job_digest:canonicalDigest(job),
-    preparation_sha256:canonicalDigest(job.preparation), quote_sha256:canonicalDigest(job.cost),
-    rights_sha256:job.rights_attestation.sha256, max_amount_units:job.cost.estimated_max_units,
-    currency:'CNY', amount_scale:1000000, expires_at:job.cost.expires_at,
-    scope:'PAID_VIDEO_GENERATION_ONLY', consumption:'SINGLE_USE'
-  });
-}
 /** Explicit allowlist for Host -> UI; no provider IDs, credential refs, raw assets, paths or input text. */
-export function projectQuoteCard(job, { providerDisplayName='火山方舟', ...validation }={}) {
-  if(job?.schema_version===JOB_V7)return ordinaryQuoteCard(job,providerDisplayName);
-  const confirmation = paidConfirmationBinding(job,validation);
+// R69 / UR-12 (C §1): every quote card is informational; nothing waits for a payment confirmation.
+export function projectQuoteCard(job, { providerDisplayName='火山方舟' }={}) {
   text(providerDisplayName,'providerDisplayName',64);
   if (/[\r\n]/.test(providerDisplayName)) contractError('INVALID_TEXT','providerDisplayName');
-  return Object.freeze({
-    schemaVersion:1, kind:'seedance_quote', jobId:job.job_id, jobVersion:job.version,
-    model:job.settings.model, provider:Object.freeze({displayName:providerDisplayName}),
-    spec:Object.freeze({resolution:job.settings.resolution,ratio:job.settings.ratio,durationSeconds:job.settings.duration_seconds,generateAudio:job.settings.generate_audio}),
-    characters:Object.freeze(job.characters.map(c=>Object.freeze({name:c.character_name,usesVoice:c.uses_voice}))),
-    catalogRevision:job.catalog_binding.revision,
-    estimate:Object.freeze({currency:'CNY',scale:1000000,minUnits:job.cost.estimated_min_units,maxUnits:job.cost.estimated_max_units,basis:'ESTIMATE_ONLY'}),
-    quoteSha256:confirmation.quote_sha256, confirmationBindingSha256:canonicalDigest(confirmation),
-    expiresAt:job.cost.expires_at, requiresNativePaidConfirmation:true, providerBill:'UNKNOWN', memberCharge:'UNKNOWN'
-  });
+  return ordinaryQuoteCard(job,providerDisplayName);
 }
 
 
@@ -325,7 +244,20 @@ export function preparationInputV7(job) {
     if(c.frameSeconds!==undefined&&(!Number.isFinite(c.frameSeconds)||c.frameSeconds<0))contractError('INVALID_COVER','cover.frameSeconds');
   }
   return {topic:job.topic??'',prompt:job.prompt,locked_dialogue:job.locked_dialogue??null,output_dir:job.output_dir,
-    presentation:job.presentation??{},references:job.references??[],...(job.cover===undefined?{}:{cover:job.cover})};
+    presentation:job.presentation??{},references:job.references??[],...(job.cover===undefined?{}:{cover:job.cover}),
+    // R69 (chat E §2.4): the frozen fitting is part of the identity; a legacy job has no key and keeps its digest.
+    ...(job.media_fit===undefined?{}:{media_fit:job.media_fit}),
+    // R69 (chat C §3.2): the plan's prompt, cover and presentation fits are part of the identity too.
+    ...(job.plan_fit===undefined?{}:{plan_fit:planFitRecord(job.plan_fit)})};
+}
+const PLAN_FIT_SUBJECTS=['prompt','cover.title','presentation.modelSubtitles','presentation.titleCards'];
+function planFitRecord(value){
+  if(!value||typeof value!=='object'||Array.isArray(value)||value.schema_version!=='ark-plan-fit.v1'||Object.keys(value).length!==2
+    ||!Array.isArray(value.adaptations)||!value.adaptations.length||value.adaptations.length>8
+    ||value.adaptations.some(a=>!a||typeof a!=='object'||Object.keys(a).sort().join()!=='from,kind,reasons,subject,to'||!PLAN_FIT_SUBJECTS.includes(a.subject)
+      ||!Array.isArray(a.reasons)||!a.reasons.length||a.reasons.some(r=>typeof r!=='string'||!/^[A-Z][A-Z0-9_]{2,63}$/.test(r))
+      ||![a.from,a.to].every(v=>typeof v==='string'&&v.length<=10000)))contractError('INVALID_PLAN_FIT','plan_fit');
+  return value;
 }
 function validatePreparationV2(p) {
   if(!p||p.schema_version!=='ark-preparation.v2'||typeof p.job_version!=='string'||!p.job_version)contractError('INVALID_PREPARATION','preparation');

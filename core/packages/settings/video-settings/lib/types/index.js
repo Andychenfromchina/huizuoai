@@ -43,13 +43,25 @@ let VideoSettingsService = (() => {
     let _classSuper = TypertRemoteService;
     let _instanceExtraInitializers = [];
     let _call_decorators;
+    let _readRunReport_decorators;
+    let _stopRunReport_decorators;
+    let _regenerateRunReport_decorators;
+    let _readRunReportAccount_decorators;
     let _works_decorators;
     return class VideoSettingsService extends _classSuper {
         static {
             const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(_classSuper[Symbol.metadata] ?? null) : void 0;
             _call_decorators = [Remote];
+            _readRunReport_decorators = [Remote];
+            _stopRunReport_decorators = [Remote];
+            _regenerateRunReport_decorators = [Remote];
+            _readRunReportAccount_decorators = [Remote];
             _works_decorators = [Remote];
             __esDecorate(this, null, _call_decorators, { kind: "method", name: "call", static: false, private: false, access: { has: obj => "call" in obj, get: obj => obj.call }, metadata: _metadata }, null, _instanceExtraInitializers);
+            __esDecorate(this, null, _readRunReport_decorators, { kind: "method", name: "readRunReport", static: false, private: false, access: { has: obj => "readRunReport" in obj, get: obj => obj.readRunReport }, metadata: _metadata }, null, _instanceExtraInitializers);
+            __esDecorate(this, null, _stopRunReport_decorators, { kind: "method", name: "stopRunReport", static: false, private: false, access: { has: obj => "stopRunReport" in obj, get: obj => obj.stopRunReport }, metadata: _metadata }, null, _instanceExtraInitializers);
+            __esDecorate(this, null, _regenerateRunReport_decorators, { kind: "method", name: "regenerateRunReport", static: false, private: false, access: { has: obj => "regenerateRunReport" in obj, get: obj => obj.regenerateRunReport }, metadata: _metadata }, null, _instanceExtraInitializers);
+            __esDecorate(this, null, _readRunReportAccount_decorators, { kind: "method", name: "readRunReportAccount", static: false, private: false, access: { has: obj => "readRunReportAccount" in obj, get: obj => obj.readRunReportAccount }, metadata: _metadata }, null, _instanceExtraInitializers);
             __esDecorate(this, null, _works_decorators, { kind: "method", name: "works", static: false, private: false, access: { has: obj => "works" in obj, get: obj => obj.works }, metadata: _metadata }, null, _instanceExtraInitializers);
             if (_metadata) Object.defineProperty(this, Symbol.metadata, { enumerable: true, configurable: true, writable: true, value: _metadata });
         }
@@ -103,10 +115,6 @@ let VideoSettingsService = (() => {
         readGenerationConcurrency() {
             return this.engine.readGenerationConcurrency();
         }
-        /** Private member governance for the trusted generation Host; no Remote decorator. */
-        readGenerationGovernance() {
-            return this.engine.readGenerationGovernance();
-        }
         /** Host-only current-member draft impact; no Remote method. */
         readGenerationPlanImpact(configId, captured) {
             return this.engine.readGenerationPlanImpact(configId, captured);
@@ -114,6 +122,34 @@ let VideoSettingsService = (() => {
         /** Execute one current-member operation through the generated Remote namespace. */
         call(request, signal) {
             return this.engine.call(request, undefined, signal);
+        }
+        /** Exact owned journal projection; no model-tool registration or task activation. */
+        readRunReport(request, signal) {
+            const handler = this.engine.bindings.readRunReport;
+            if (!handler)
+                throw Error('RUN_REPORT_UNAVAILABLE');
+            return handler(request, signal);
+        }
+        /** Trusted UI endpoint; intentionally absent from model tools. */
+        stopRunReport(request, signal) {
+            const handler = this.engine.bindings.stopRunReport;
+            if (!handler)
+                throw Error('RUN_WORKER_UNAVAILABLE');
+            return handler(request, signal);
+        }
+        /** Fixed UI action; never a model tool. */
+        regenerateRunReport(request, signal) {
+            const handler = this.engine.bindings.regenerateRunReport;
+            if (!handler)
+                throw Error('RUN_WORKER_UNAVAILABLE');
+            return handler(request, signal);
+        }
+        /** Explicit UI-only account read; no model tool and no automatic subscription. */
+        readRunReportAccount(request, signal) {
+            const handler = this.engine.bindings.readRunReportAccount;
+            if (!handler)
+                throw Error('ACCOUNT_QUERY_UNAVAILABLE');
+            return handler(request, signal);
         }
         /** Private Host completion retains the original session and live work authority. */
         async renderGenerationPostprocess(request, caller, control) {
@@ -129,7 +165,7 @@ let VideoSettingsService = (() => {
         /** Existing Ark tool only: its real execution supplies the human source and call identity. */
         prepareGeneration(args, exec, control) {
             if (!exec.agent || typeof exec.callId !== 'string' || !exec.callId || !args || typeof args !== 'object'
-                || Object.keys(args).some(key => !['settingsDraft', 'selection', 'topic', 'cover', 'basePromptPath', 'dialoguePath', 'rightsPath'].includes(key)))
+                || Object.keys(args).some(key => !['settingsDraft', 'selection', 'topic', 'cover', 'basePromptPath', 'dialoguePath'].includes(key)))
                 throw Error('GENERATION_TOOL_INPUT_INVALID');
             const sessionId = exec.agent.session.id;
             // One genuine tool call identifies one production intent; retries retain the same task and operation.

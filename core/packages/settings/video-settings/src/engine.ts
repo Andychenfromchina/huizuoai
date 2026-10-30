@@ -6,9 +6,10 @@ import { constants } from 'node:fs'
 import { mkdir, lstat, open, readFile, realpath, writeFile } from 'node:fs/promises'
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { validateContentText, safeError, safeValidationContext, invalidField, validateRequest, validationField, requestActions, RequestValidationError } from './validation.ts'
-import { VideoSettingsStore, memberGenerationCostPolicy, validGenerationCostPolicy, memberGenerationConcurrency, validGenerationConcurrency, validGenerationGovernance } from './store.ts'
-import { audioTailClockPolicy, verifyAudioTailClock, verifyAudioTailGraph, editingSelectionFrames, editingOutputAudio, verifySourceCopy } from './audio-tail-clock.ts'
-import type { VideoSettingsState, TaskState, StoredSource, GenerationGovernance } from './store.ts'
+import { VideoSettingsStore, memberGenerationConcurrency, validGenerationConcurrency } from './store.ts'
+import { audioTailClockPolicy, verifyAudioTailClock, verifyAudioTailGraph, editingSelectionFrames, editingOutputAudio, verifySourceCopy, verifyEditedCoverDecode } from './audio-tail-clock.ts'
+import type { RunReportSelector, RunReportEnvelope, RunReportStopRequest, RunReportStopResult, RunReportAccountRequest, RunReportRegenerateRequest, RunReportRegenerateResult } from './types.ts'
+import type { VideoSettingsState, TaskState, StoredSource } from './store.ts'
 import type { MediaReadiness, SemanticSelectionPlan, SemanticSelectionContext, VisualSelectionContext, SelectionFrameEvidence, GenerationReadiness, MediaComposition, MediaIngest, AsrReviewEvidence, AsrPreparationView, AsrDiagnostic } from './types.ts'
 import { canonicalJson, createDefaultStyles, styleSha256, validateStyles, validateTarget, getStyle, setStyle, patchStyle, copyStyle, styleChanges, targetKey, targetFromKey, subtitleDefaults } from './style.ts'
 import type { SubtitleStyle, EditingPreferences, RendererEditing, GenerationPlan, PlanInspection, ExecutionReservationInput, ExecutionReservation, ExecutionEvent, GenerationPreparationRequest, JsonValue, VideoWorkActionRequest, SubtitleRevision, WorkWord, VideoWorksRequest, VideoWorksResponse, Clip, Artifact, Content, Draft, DraftRef, FontPin, Preview, RenderFacts, RenderWarning, DurationFailureDetails, RenderReceipt, RenderSnapshot, RendererCapabilities, RendererInput, RendererResult, Source, SourceFile, Styles, Target, TaskRef, VideoSettingsContext, VideoSettingsRequest, VideoSettingsResponse, VideoSettingsSuccess } from './types.ts'
@@ -95,6 +96,10 @@ export type NamedGenerationPreparation = Omit<GenerationPreparationRequest, 'set
 }
 /** App-owned adapters use the existing membership, upload, renderer and Host-run owners. */
 export interface VideoSettingsBindings {
+  stopRunReport?(request: RunReportStopRequest, signal: AbortSignal): Promise<RunReportStopResult>
+  regenerateRunReport?(request: RunReportRegenerateRequest, signal: AbortSignal): Promise<RunReportRegenerateResult>
+  readRunReportAccount?(request: RunReportAccountRequest, signal: AbortSignal): Promise<JsonValue>
+  readRunReport?(request: RunReportSelector, signal: AbortSignal): Promise<RunReportEnvelope[]>
   root: string
   asrRuntime?: AsrRuntime
   asrPreparation?(input: JsonValue, captured: CapturedOwner, caller?: Caller, signal?: AbortSignal): Promise<AsrPreparationRecord | AsrPreparationRecord[] | null>
@@ -103,8 +108,6 @@ export interface VideoSettingsBindings {
   recoverAsr?(record: AsrPreparationRecord, options: AsrControl & { failureOnly?: boolean }): Promise<AsrResult>
   cancelAsr?(input: { task: TaskRef; operationId: string; attemptId: string }, captured: CapturedOwner): Promise<void>
   works?(request: VideoWorksRequest, caller?: { sessionId: string }, signal?: AbortSignal): Promise<VideoWorksResponse>
-  /** One-time private migration from the App's fixed workspace configuration. */
-  captureLegacyGenerationGovernance?(captured: CapturedOwner, control: { signal: AbortSignal; assertCurrent(): void }): Promise<{ settings: GenerationGovernance; check(): void }>
   generationReadiness?(captured: CapturedOwner, control: { signal: AbortSignal }): Promise<GenerationReadiness>
   /** Explicit setup refresh; the Host owns dependency pins and the attachment storage root. */
   mediaReadiness?(captured: CapturedOwner, control: { signal: AbortSignal; assertCurrent(): void;
@@ -115,6 +118,7 @@ export interface VideoSettingsBindings {
   assertContentReadPath(path: string): void
   session(id: string, includeTaskContext?: boolean): OwnedSession | undefined
   resolveUpload(sessionId: string, receiptId: string, verifyBytes?: boolean): Promise<{ path: string; sha256: string; kind: 'image' | 'video' | 'audio' }>
+  resolveEditedCover?(sessionId: string, receipts: {imageReceiptId:string;projectReceiptId:string}, expected: import('./types.ts').EditedCoverBinding): Promise<import('./types.ts').EditedCover>
   captureUploadAuthority?(sessionId: string, receiptId: string, expected?: JsonValue): { binding: JsonValue; check(): void }
   prepareGeneration?(plan: GenerationPlan, input: GenerationPreparationRequest, reservation: ExecutionReservation, options: { captured: CapturedOwner; signal?: AbortSignal; readHuman: () => unknown; sourceFiles: { basePrompt: SourceFile; dialogue?: SourceFile; rights?: SourceFile }; referenceBindings?: {sourceId:string;kind:string;path:string;role?:string}[] }): Promise<GenerationPreparationResult>
   resolveGenerationSelection?(selection: NamedGenerationPreparation['selection'], options: { captured: CapturedOwner; sessionId: string; signal: AbortSignal; defaults: GenerationPlan; readHuman: () => unknown }): Promise<{ plan: GenerationPlan; check(): void; assertCurrent(): Promise<void> }>
@@ -147,7 +151,7 @@ export interface VideoSettingsBindings {
   allocateRun(cwd: string, outputDirectory?: string): Promise<string>
   finishRun(cwd: string, outputRoot: string): Promise<void>
 }
-type Identity = { generation?: boolean; readOnlySource?: { sessionId: string; session(): OwnedSession }; ownerKey: string; ownerEpoch: string; captured: CapturedOwner; check(): void; retainUpload?(source: StoredSource): void; retainDependency?(key: string): void }
+type Identity = { generation?: boolean; readOnlySource?: { sessionId: string; session(): OwnedSession }; ownerKey: string; ownerEpoch: string; captured: CapturedOwner; check(): void; retainUpload?(source: Pick<StoredSource, 'sessionId' | 'receiptId' | 'scope'>): void; retainDependency?(key: string): void }
 type Caller = { sessionId: string; callId?: string; tool?: { name: string; args: unknown } }
 export interface BoundVideoExecution {
   task: TaskRef
@@ -340,6 +344,12 @@ export function materializeSelectionCover(record: AsrPreparationRecord, plan: Se
 export function validateCoverIntent(content: RendererInput['content'], source: RendererInput['source'], styles: Styles, targets: Target[]): void {
   const covers = targets.filter(target => target.kind === 'cover')
   if (!covers.length) return
+  if(content.editedCover){
+    const binding=content.editedCover.binding
+    if(targets.length!==1||covers.length!==1||canonicalJson(binding.target)!==canonicalJson({platform:covers[0]!.platform,orientation:covers[0]!.orientation})
+      ||canonicalJson(binding.canvas)!==canonicalJson((getStyle(styles,covers[0]!) as import('./types.ts').CoverStyle).canvas))fail('COVER_BINDING_INVALID')
+    return
+  }
   if (typeof content.title !== 'string' || !content.title.trim() || ['视频', '新作品'].includes(content.title.trim())) fail('COVER_TITLE_REQUIRED')
   if (covers.some(target => (getStyle(styles, target) as import('./types.ts').CoverStyle).subtitle.enabled)
     && (typeof content.subtitle !== 'string' || !content.subtitle.trim())) fail('COVER_SUBTITLE_REQUIRED')
@@ -453,6 +463,11 @@ function verifySubtitleDisplay(input: RendererInput, target: Target, documents: 
 function verifyCoverMeasurement(row: Record<string, unknown>, input: RendererInput, target: Target): void {
   const style = getStyle(input.snapshot.styles, target) as import('./types.ts').CoverStyle
   if (canonicalJson(row.canvas) !== canonicalJson(style.canvas) || !Array.isArray(row.text)) fail('INVALID_RENDER_FACTS')
+  if(input.content?.editedCover){
+    const edited=input.content.editedCover
+    if(canonicalJson(row.editedCover)!==canonicalJson(edited)||row.text.length!==0||!Array.isArray(row.boxes)||row.boxes.length!==0)fail('INVALID_RENDER_FACTS')
+    return
+  }
   const { width, height } = style.canvas
   const roles = ['title', ...(style.subtitle.enabled ? ['subtitle'] : [])]
   if (row.text.some(record => !object(record) || !roles.includes(String(record.role)))) fail('INVALID_RENDER_FACTS')
@@ -642,35 +657,6 @@ export class VideoSettingsEngine {
     const state = await this.store.read(id.ownerKey, id.check)
     id.check()
     return { configured: memberGenerationConcurrency(state).maxConcurrent, verifiedLimit: null }
-  }
-  /** Private Host only. A migrated member never reads the legacy YAML again. */
-  readGenerationGovernance(): Promise<GenerationGovernance> {
-    const operation = this.readGenerationGovernanceInternal()
-    this.operations.add(operation); void operation.finally(() => this.operations.delete(operation)).catch(() => {})
-    return operation
-  }
-  private async readGenerationGovernanceInternal(): Promise<GenerationGovernance> {
-    const id = this.identity()
-    let sourceCheck: (() => void) | undefined
-    const check = (): void => { id.check(); sourceCheck?.() }
-    const original = await this.store.read(id.ownerKey, check)
-    check()
-    if (original.generationGovernance) return clone(original.generationGovernance)
-    const migrated = await this.store.update(id.ownerKey, check, async state => {
-      if (!state.generationGovernance) {
-        if (!this.bindings.captureLegacyGenerationGovernance) fail('GOVERNANCE_BLOCKED')
-        const captured = await this.bindings.captureLegacyGenerationGovernance(id.captured, { signal: this.controller.signal, assertCurrent: id.check })
-        id.check()
-        if (!captured || typeof captured.check !== 'function' || !validGenerationGovernance(captured.settings)) fail('GOVERNANCE_BLOCKED')
-        sourceCheck = captured.check; check()
-        state.generationGovernance = clone(captured.settings)
-      }
-      return clone(state.generationGovernance)
-    })
-    const saved = await this.store.read(id.ownerKey, id.check)
-    id.check()
-    if (!saved.generationGovernance || canonicalJson(saved.generationGovernance) !== canonicalJson(migrated)) fail('GOVERNANCE_BLOCKED')
-    return clone(saved.generationGovernance)
   }
   private owned(id: Identity, sessionId: string, includeTaskContext = true): OwnedSession {
     id.check()
@@ -871,7 +857,7 @@ export class VideoSettingsEngine {
     return operation
   }
   private async prepareNamedGeneration(input: NamedGenerationPreparation, caller: Caller, control: { readHuman: () => unknown; signal?: AbortSignal; rightsRoot?: string }): Promise<JsonValue> {
-    exact(input, ['selection', 'task', 'operationId', 'topic', 'cover', 'basePromptPath', 'dialoguePath', 'rightsPath']); checkTask(input.task)
+    exact(input, ['selection', 'task', 'operationId', 'topic', 'cover', 'basePromptPath', 'dialoguePath']); checkTask(input.task)
     if (!this.bindings.resolveGenerationSelection || !caller || caller.sessionId !== input.task.sessionId || !safeText(input.operationId)
       || typeof control.readHuman !== 'function') fail('INVALID_REQUEST')
     const id = this.identity(true)
@@ -913,7 +899,7 @@ export class VideoSettingsEngine {
   }
   private async prepareGenerationInternal(input: GenerationPreparationRequest, caller: Caller, control: { readHuman: () => unknown; signal?: AbortSignal; rightsRoot?: string; assertCurrent?(): Promise<void> }): Promise<JsonValue> {
     if (!this.bindings.reserveExecution || !this.bindings.ingestExecution || !this.bindings.prepareGeneration) fail('GENERATION_PREPARATION_UNAVAILABLE')
-    exact(input, ['settingsDraft', 'task', 'operationId', 'topic', 'cover', 'basePromptPath', 'dialoguePath', 'rightsPath'])
+    exact(input, ['settingsDraft', 'task', 'operationId', 'topic', 'cover', 'basePromptPath', 'dialoguePath'])
     exact(input.settingsDraft, ['draftId', 'version', 'ownerEpoch']); checkTask(input.task)
     if (!caller || !safeText(caller.sessionId) || caller.sessionId !== input.task.sessionId || !safeText(input.operationId) || !safeText(input.topic) || typeof control.readHuman !== 'function') fail('INVALID_REQUEST')
     if (input.cover !== undefined) {
@@ -1039,11 +1025,12 @@ export class VideoSettingsEngine {
     if (bound.reservation.workId !== request.workId || bound.reservation.version !== request.version) fail('EXECUTION_BINDING_UNAVAILABLE')
     const coverRevision = request.action === 'repair' ? request.coverRevision : undefined
     if (coverRevision !== undefined) {
-      exact(coverRevision, ['title','subtitle','frameSeconds'])
+      exact(coverRevision, ['title','subtitle','frameSeconds','editedCover'])
       if (request.action !== 'repair' || request.targets?.some(target => target.kind !== 'cover')) fail('INVALID_REQUEST')
       for (const key of ['title','subtitle'] as const) if (coverRevision[key] !== undefined) validateContentText(coverRevision[key],'request.coverRevision.'+key,true)
       if (coverRevision.frameSeconds !== undefined && (!Number.isFinite(coverRevision.frameSeconds) || coverRevision.frameSeconds < 0)) fail('INVALID_REQUEST')
     }
+    if (coverRevision?.editedCover && !bound.receipt) fail('COVER_BASELINE_REQUIRED')
     if (coverRevision !== undefined && !bound.receipt && request.action === 'repair') return this.repairGeneratedCover(request, bound, id, caller, control, signal)
     const { task, input, source, content, sourceBinding, ingest, composition, access, retainInputs, proofread, revisionPlan } = await this.readWork(bound, id, caller, control, signal, request.action === 'reviseSubtitle', false, coverRevision !== undefined, coverRevision?.frameSeconds,
       request.action === 'repair' ? request.targets : undefined)
@@ -1054,6 +1041,9 @@ export class VideoSettingsEngine {
       for (const key of ['title','subtitle'] as const) if (coverRevision[key] !== undefined) content[key] = coverRevision[key]
       if (coverRevision.frameSeconds !== undefined) source.frameSeconds = coverRevision.frameSeconds
     }
+    const editedCover = coverRevision?.editedCover && request.action === 'repair'
+      ? await this.prepareEditedCover(request,bound,id,caller,access) : undefined
+    if(editedCover) content.editedCover = editedCover.value
     let subtitleRevision = revisionPlan && input.subtitleRevision ? clone(input.subtitleRevision) : undefined
     if (request.action === 'reviseSubtitle') {
       if (!proofread || !Array.isArray(request.replacements) || !request.replacements.length || request.replacements.length > 1000) fail('INVALID_REQUEST')
@@ -1107,7 +1097,8 @@ export class VideoSettingsEngine {
     { defaultsRevision: input.snapshot.defaultsRevision, styles: frozenStyles(input.snapshot.styles, targets), source, ...(ingest ? {ingest} : {}), ...(composition ? {composition} : {}), ...(sourceBinding ? { sourceBinding } : {}), content,
       // Single-final revisions reapply the original edit to the source; legacy revisions use their clean master.
       ...(coverRevision === undefined && input.clip ? {clip:clone(input.clip)} : {}), editing: coverRevision !== undefined ? null : revisionPlan ? request.action === 'reviseSubtitle' || !request.draftRefs?.length ? revisionPlan.editing : undefined : subtitleRevision ? null : undefined,
-      ...(subtitleRevision ? { subtitleRevision } : {}), ...(dialoguePlan ? {dialoguePlan} : {}), ...(coverRevision === undefined && bound.receipt?.facts?.asr ? { asr: clone(bound.receipt.facts.asr) } : {}), workActionRequest, assertCurrent: access, retainInputs })
+      ...(subtitleRevision ? { subtitleRevision } : {}), ...(dialoguePlan ? {dialoguePlan} : {}), ...(coverRevision === undefined && bound.receipt?.facts?.asr ? { asr: clone(bound.receipt.facts.asr) } : {}), workActionRequest, assertCurrent: editedCover ? async bytes=>{await access(bytes);await editedCover.check(bytes)} : access,
+      retainInputs: editedCover ? async retained=>{await retainInputs(retained);await editedCover.retain(retained)} : retainInputs })
     await access()
     if (payload.action !== 'render') fail('RENDER_FAILED')
     return payload.render
@@ -1141,6 +1132,36 @@ export class VideoSettingsEngine {
     })()
     this.operations.add(operation); void operation.finally(() => this.operations.delete(operation)).catch(() => {})
     return operation
+  }
+  private async prepareEditedCover(request: Extract<VideoWorkActionRequest,{action:'repair'}>, bound: BoundVideoExecution,
+    id: Identity, caller: Caller | undefined, access: (verifyBytes?:boolean)=>Promise<void>) {
+    const changes=request.coverRevision, uploads=changes?.editedCover, refs=request.draftRefs, targets=request.targets
+    if(caller?.tool||!changes||Object.keys(changes).join()!=='editedCover'||!uploads
+      ||Object.keys(uploads).sort().join()!=='imageReceiptId,projectReceiptId'
+      ||!Object.values(uploads).every(value=>safeText(value)&&value.length<=256)||uploads.imageReceiptId===uploads.projectReceiptId
+      ||refs?.length!==1||!safeText(refs[0]?.draftId)||!Number.isSafeInteger(refs[0]?.version)||refs[0]!.version<1
+      ||targets?.length!==1||targets[0]?.kind!=='cover'||!this.bindings.resolveEditedCover||!this.bindings.captureUploadAuthority)fail('COVER_BINDING_INVALID')
+    const target=targets[0], covers=bound.receipt?.artifacts.filter(item=>item.kind==='cover'&&item.platform===target.platform&&item.orientation===target.orientation)
+    if(covers?.length!==1)fail('COVER_BASELINE_REQUIRED')
+    const cover=covers[0]!
+    if(!('width'in cover)||!('height'in cover)||!Number.isSafeInteger(cover.width)||!Number.isSafeInteger(cover.height))fail('COVER_BINDING_INVALID')
+    const base={path:resolve(bound.receipt!.output_root,cover.path),sha256:cover.sha256}
+    if(!bound.artifacts.some(item=>item.sha256===base.sha256&&resolve(bound.cwd,item.path)===base.path))fail('COVER_BINDING_INVALID')
+    const expected: import('./types.ts').EditedCoverBinding={ownerEpoch:request.ownerEpoch,sessionId:bound.task.sessionId,taskId:bound.task.taskId,
+      workId:request.workId,workVersion:request.version,draftId:refs[0]!.draftId,draftVersion:refs[0]!.version,sourceSha256:cover.sha256,
+      target:{platform:target.platform!,orientation:target.orientation!},canvas:{width:cover.width!,height:cover.height!}}
+    const grants=Object.values(uploads).map(receipt=>this.bindings.captureUploadAuthority!(bound.task.sessionId,receipt))
+    const current=async()=>{id.check();await access(false);grants.forEach(g=>g.check());id.check()}
+    await current();this.bindings.assertContentReadPath(base.path);await pinnedFile(base,true);await current()
+    const value=await this.bindings.resolveEditedCover(bound.task.sessionId,uploads,expected)
+    if(canonicalJson(value.binding)!==canonicalJson(expected))fail('COVER_BINDING_INVALID')
+    await current()
+    const check=async(verifyBytes=true)=>{await current();if(verifyBytes)for(const pin of [base,value.image,value.project]){
+      this.bindings.assertContentReadPath(pin.path);await pinnedFile(pin,true);await current()
+    }}
+    await check()
+    return {value,check,retain:async(retained:Identity)=>{retained.check();for(const receiptId of Object.values(uploads))
+      retained.retainUpload?.({sessionId:bound.task.sessionId,receiptId});await current();retained.check()}}
   }
   /** A delivered provider video needs no render receipt or original ASR to receive its first cover. */
   private async repairGeneratedCover(request: Extract<VideoWorkActionRequest, {action:'repair'}>, bound: BoundVideoExecution, id: Identity,
@@ -1420,7 +1441,6 @@ export class VideoSettingsEngine {
       validateRequest(request, caller?.tool)
       const expected: Record<VideoSettingsRequest['action'], string[]> = {
         readGenerationConcurrency: [], saveGenerationConcurrency: ['maxConcurrent', 'expectedRevision'],
-        readCostPolicy: [], saveCostPolicy: ['policy', 'expectedRevision'],
         readPreparation: ['task', 'operationId', 'selectionOffset'], prepareSelectionFrames: ['task', 'operationId', 'expectedAttemptId', 'timestamps'], retryPreparation: ['task', 'operationId', 'expectedAttemptId'], cancelPreparation: ['task', 'operationId', 'expectedAttemptId'],
         readIdentity: ['traceId'], read: ['draftId', 'sessionId', 'includePersistenceBinding', 'projection', 'traceId'], ensureTask: [], openDraft: ['target', 'scope', 'task', 'contextSessionId'], patchDraft: ['ref', 'patch'], resetDraft: ['ref'], copyStyle: ['ref', 'targets'],
         preview: ['ref', 'content', 'source', 'clip'], saveDefault: ['ref', 'expectedRevision', 'previewId'], applyTask: ['ref', 'task', 'previewId'], render: ['task', 'draftRefs', 'targets', 'content', 'source', 'redoOfVersion', 'operationId', 'outputDirectory', 'asrLanguage', 'clip', 'sourceTracks', 'sourcePlan', 'selectionGoal', 'selectionPlan', 'dialogueReview', 'continuation', 'writerContinuation', 'recoveryOnly'],
@@ -1449,7 +1469,6 @@ export class VideoSettingsEngine {
       if (payload.action === 'read') return { ok: true, ownerKey: id.ownerKey, ownerEpoch: id.ownerEpoch, defaultsRevision: styleSha256(payload.styles), ...payload }
       const state = await this.store.read(id.ownerKey, id.check); id.check(); operationSignal.throwIfAborted()
       if ('generationConcurrency' in payload && memberGenerationConcurrency(state).revision !== payload.generationConcurrency.revision) fail('GENERATION_CONCURRENCY_CONFLICT')
-      if ('costPolicy' in payload && memberGenerationCostPolicy(state).revision !== payload.costPolicy.revision) fail('COST_POLICY_CONFLICT')
       return { ok: true, ownerKey: id.ownerKey, ownerEpoch: id.ownerEpoch, defaultsRevision: 'styles' in payload ? styleSha256(payload.styles) : memberDefaults(state).revision, ...payload } as VideoSettingsSuccess
     } catch (error) {
       const operationId = object(request) && 'operationId' in request ? request.operationId : undefined
@@ -1475,25 +1494,6 @@ export class VideoSettingsEngine {
         if (current.maxConcurrent !== request.maxConcurrent) state.generationConcurrency = {
           maxConcurrent: request.maxConcurrent,
           revision: styleSha256({ previous: current.revision, maxConcurrent: request.maxConcurrent }) }
-        return view(state)
-      })
-    }
-    if (request.action === 'readCostPolicy' || request.action === 'saveCostPolicy') {
-      if (caller) fail('COST_POLICY_UI_ONLY')
-      const check = (): void => { id.check(); signal.throwIfAborted() }
-      const view = (state: VideoSettingsState): Payload => ({ action: request.action,
-        costPolicy: { ...memberGenerationCostPolicy(state), ownerEpoch: id.ownerEpoch } })
-      if (request.action === 'readCostPolicy') {
-        const state = await this.store.read(id.ownerKey, check); check(); return view(state)
-      }
-      if (!validGenerationCostPolicy(request.policy) || !/^[a-f0-9]{64}$/.test(request.expectedRevision)) fail('INVALID_REQUEST')
-      return this.store.update(id.ownerKey, check, state => {
-        check()
-        const current = memberGenerationCostPolicy(state)
-        if (current.revision !== request.expectedRevision) fail('COST_POLICY_CONFLICT')
-        const { revision: previous, ...old } = current
-        if (canonicalJson(old) !== canonicalJson(request.policy)) state.costPolicy = {
-          ...clone(request.policy), revision: styleSha256({ previous, policy: request.policy }) }
         return view(state)
       })
     }
@@ -2019,6 +2019,12 @@ export class VideoSettingsEngine {
     await this.verifyRequest(input, requestSha256, result.requestFileSha256, id, caller, access)
     if (input.mode === 'final' || result.evidence) await this.evidence(result, input, 'render-result.json', id)
     await this.verifyArtifacts(result.artifacts, input, input.snapshot.targets, id)
+    if(input.content?.editedCover){
+      const edited=input.content.editedCover, images=result.artifacts.filter(a=>a.kind==='cover'),projects=result.artifacts.filter(a=>a.kind==='receipt'&&a.role==='cover-project')
+      if(images.length!==1||images[0]!.sha256!==edited.image.sha256||projects.length!==1||projects[0]!.sha256!==edited.project.sha256)fail('INVALID_RENDER_FACTS')
+      const measurement=(result.measurements.targets as unknown as Record<string,unknown>[]).find(item=>(item.target as Target).kind==='cover')
+      verifyEditedCoverDecode(edited,measurement,(result as unknown as Record<string,unknown>).commands)
+    }
     if (input.mode === 'final' || input.subtitleDisplay !== undefined) await this.verifySubtitleFacts(result.measurements, result.artifacts, input, requestSha256, id)
     if (input.editing && !result.editing) fail('RENDER_FAILED')
     if (result.editing) {

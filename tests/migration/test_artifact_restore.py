@@ -62,6 +62,94 @@ class RestoreTests(unittest.TestCase):
         self.assertEqual(result['artifacts'][0]['treeSha256'], pin['treeSha256'])
         self.assertFalse(result['applicationBuildVerified'])
 
+    def test_pinned_archive_root_relocates_without_repacking(self):
+        pin = self.make([('runtime/bin/node', b'original archive', None),
+                         ('runtime/current', b'', 'bin/node')])
+        pin.update(archiveRoot='runtime', resourcePath='baishang-entry/app/input/packages/tool')
+        before = self.archive.read_bytes()
+        result = restore.restore_archives([(self.archive, pin)], self.output)
+        base = self.output / pin['resourcePath']
+        self.assertEqual((base / 'bin/node').read_bytes(), b'original archive')
+        self.assertEqual((base / 'current').read_bytes(), b'original archive')
+        self.assertEqual(self.archive.read_bytes(), before)
+        self.assertEqual(result['artifacts'][0]['treeSha256'], pin['treeSha256'])
+        self.assertFalse((self.output / 'runtime').exists())
+
+    def test_relocated_archive_rejects_escape_and_duplicate_destination(self):
+        pin = self.make([('runtime/a', b'a', None)])
+        pin.update(archiveRoot='runtime', resourcePath='../escape')
+        with self.assertRaises(ValueError):
+            restore.restore_archives([(self.archive, pin)], self.output)
+        self.assertFalse(self.output.exists())
+        pin['resourcePath'] = 'safe/tool'
+        with self.assertRaisesRegex(ValueError, 'duplicate'):
+            restore.restore_archives([(self.archive, pin), (self.archive, pin)], self.output)
+        self.assertFalse(self.output.exists())
+        pin = self.make([('runtime/a', b'', '../outside')])
+        pin.update(archiveRoot='runtime', resourcePath='safe/tool')
+        with self.assertRaisesRegex(ValueError, 'symbolic link'):
+            restore.restore_archives([(self.archive, pin)], self.output)
+        self.assertFalse(self.output.exists())
+
+    def test_local_build_input_is_pinned_and_never_downloaded_or_overwritten(self):
+        pin = self.make([('runtime/a', b'local archive', None)])
+        root = self.root.resolve() / 'repo'
+        source = root / 'build-inputs/three-tools/test.tar.gz'
+        source.parent.mkdir(parents=True)
+        source.write_bytes(self.archive.read_bytes())
+        source.chmod(0o644)
+        pin.update(localSource='build-inputs/three-tools/test.tar.gz', cacheFile='test.tar.gz')
+        cache = self.root.resolve() / 'cache'
+        download.prepare_local_archive(root, cache, pin)
+        self.assertEqual((cache / 'test.tar.gz').read_bytes(), source.read_bytes())
+        download.prepare_local_archive(root, cache, pin)
+        (cache / 'test.tar.gz').write_bytes(b'bad cache preserved')
+        with self.assertRaises(ValueError):
+            download.prepare_local_archive(root, cache, pin)
+        self.assertEqual((cache / 'test.tar.gz').read_bytes(), b'bad cache preserved')
+        for source_name in ['../escape.tar.gz', '/tmp/escape.tar.gz', 'build-inputs/three-tools/../escape.tar.gz']:
+            with self.assertRaises(ValueError):
+                download.prepare_local_archive(root, cache, {**pin, 'localSource': source_name})
+
+
+    def test_checkout_includes_only_three_exact_tool_archives_and_excludes_generated_src(self):
+        import subprocess
+        lock=json.loads((ROOT/'artifacts.lock.json').read_bytes())
+        paths=[row['localSource'] for row in lock['artifacts'] if 'localSource' in row]
+        self.assertEqual(len(paths),3)
+        extras=['core/packages/settings/video-settings/src/types'+suffix
+                for suffix in ['.js','.js.map','.d.ts','.d.ts.map']]
+        unknown='build-inputs/three-tools/unreviewed.tar.gz'
+        result=subprocess.run(['git','--no-optional-locks','-c','core.excludesFile=/dev/null',
+            'check-ignore','--no-index','--stdin'],cwd=ROOT,input='\n'.join(paths+[unknown]+extras)+'\n',
+            text=True,capture_output=True,check=False)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(set(result.stdout.splitlines()),set([unknown]+extras))
+
+    def test_local_archive_rejects_missing_changed_and_aliased_source_before_cache_write(self):
+        import os
+        for change in ['missing','truncated','same-size','symlink','hardlink','parent-link','mode']:
+            with self.subTest(change=change), tempfile.TemporaryDirectory(prefix='huizuo-local-input-test-') as tmp:
+                root=pathlib.Path(tmp).resolve()
+                pin=self.make([('runtime/a',b'ordinary input',None)])
+                source=root/'build-inputs/three-tools/test.tar.gz'
+                source.parent.mkdir(parents=True)
+                source.write_bytes(self.archive.read_bytes());source.chmod(0o644)
+                pin.update(localSource='build-inputs/three-tools/test.tar.gz',cacheFile='test.tar.gz')
+                if change=='missing': source.unlink()
+                elif change=='truncated': source.write_bytes(source.read_bytes()[:-1])
+                elif change=='same-size':
+                    body=bytearray(source.read_bytes());body[-1]^=1;source.write_bytes(body)
+                elif change=='symlink':
+                    source.rename(root/'original');source.symlink_to(root/'original')
+                elif change=='hardlink': os.link(source,root/'alias')
+                elif change=='parent-link':
+                    source.parent.rename(root/'actual');source.parent.symlink_to(root/'actual')
+                elif change=='mode': source.chmod(0o600)
+                with self.assertRaises((ValueError,FileNotFoundError)):
+                    download.prepare_local_archive(root,root/'cache',pin)
+                self.assertFalse((root/'cache').exists())
+
     def test_bad_archive_hash_rejected_before_output_creation(self):
         pin = self.make([('runtime/a', b'a', None)])
         pin['archiveSha256'] = '0' * 64

@@ -7320,34 +7320,34 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			record(string(), lazy(() => JsonValueRemoteCodec$schema2$3()))
 		]);
 		let JsonValueRemoteCodec$schema3$value$2;
-		const JsonValueRemoteCodec$schema3$3 = () => JsonValueRemoteCodec$schema3$value$2 ??= union([
+		const JsonValueRemoteCodec$schema3$2 = () => JsonValueRemoteCodec$schema3$value$2 ??= union([
 			literal(null),
 			string(),
 			number(),
 			literal(false),
 			literal(true),
-			array(lazy(() => JsonValueRemoteCodec$schema3$3())),
-			record(string(), lazy(() => JsonValueRemoteCodec$schema3$3()))
+			array(lazy(() => JsonValueRemoteCodec$schema3$2())),
+			record(string(), lazy(() => JsonValueRemoteCodec$schema3$2()))
 		]);
-		let JsonValueRemoteCodec$schema4$value$2;
-		const JsonValueRemoteCodec$schema4$2 = () => JsonValueRemoteCodec$schema4$value$2 ??= union([
+		let JsonValueRemoteCodec$schema4$value$3;
+		const JsonValueRemoteCodec$schema4$3 = () => JsonValueRemoteCodec$schema4$value$3 ??= union([
 			literal(null),
 			string(),
 			number(),
 			literal(false),
 			literal(true),
-			array(lazy(() => JsonValueRemoteCodec$schema4$2())),
-			record(string(), lazy(() => JsonValueRemoteCodec$schema4$2()))
+			array(lazy(() => JsonValueRemoteCodec$schema4$3())),
+			record(string(), lazy(() => JsonValueRemoteCodec$schema4$3()))
 		]);
-		let JsonValueRemoteCodec$schema5$value$1;
-		const JsonValueRemoteCodec$schema5$1 = () => JsonValueRemoteCodec$schema5$value$1 ??= union([
+		let JsonValueRemoteCodec$schema5$value$2;
+		const JsonValueRemoteCodec$schema5$2 = () => JsonValueRemoteCodec$schema5$value$2 ??= union([
 			literal(null),
 			string(),
 			number(),
 			literal(false),
 			literal(true),
-			array(lazy(() => JsonValueRemoteCodec$schema5$1())),
-			record(string(), lazy(() => JsonValueRemoteCodec$schema5$1()))
+			array(lazy(() => JsonValueRemoteCodec$schema5$2())),
+			record(string(), lazy(() => JsonValueRemoteCodec$schema5$2()))
 		]);
 		let JsonValueRemoteCodec$schema6$value;
 		const JsonValueRemoteCodec$schema6 = () => JsonValueRemoteCodec$schema6$value ??= union([
@@ -7506,8 +7506,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				number(),
 				literal(false),
 				literal(true),
-				array(lazy(() => JsonValueRemoteCodec$schema5$1())),
-				record(string(), lazy(() => JsonValueRemoteCodec$schema5$1()))
+				array(lazy(() => JsonValueRemoteCodec$schema5$2())),
+				record(string(), lazy(() => JsonValueRemoteCodec$schema5$2()))
 			])
 		}), object({
 			"op": literal("unset"),
@@ -7649,8 +7649,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			number(),
 			literal(false),
 			literal(true),
-			array(lazy(() => JsonValueRemoteCodec$schema3$3())),
-			record(string(), lazy(() => JsonValueRemoteCodec$schema3$3()))
+			array(lazy(() => JsonValueRemoteCodec$schema3$2())),
+			record(string(), lazy(() => JsonValueRemoteCodec$schema3$2()))
 		]));
 		let _deepseek_ai_dsh_api_settings_controller_settings_replace_parameter_2$schema$value;
 		const _deepseek_ai_dsh_api_settings_controller_settings_replace_parameter_2$schema = () => _deepseek_ai_dsh_api_settings_controller_settings_replace_parameter_2$schema$value ??= union([_undefined(), number()]);
@@ -7664,8 +7664,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				number(),
 				literal(false),
 				literal(true),
-				array(lazy(() => JsonValueRemoteCodec$schema4$2())),
-				record(string(), lazy(() => JsonValueRemoteCodec$schema4$2()))
+				array(lazy(() => JsonValueRemoteCodec$schema4$3())),
+				record(string(), lazy(() => JsonValueRemoteCodec$schema4$3()))
 			]),
 			"value": union([
 				literal(null),
@@ -7673,8 +7673,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				number(),
 				literal(false),
 				literal(true),
-				array(lazy(() => JsonValueRemoteCodec$schema4$2())),
-				record(string(), lazy(() => JsonValueRemoteCodec$schema4$2()))
+				array(lazy(() => JsonValueRemoteCodec$schema4$3())),
+				record(string(), lazy(() => JsonValueRemoteCodec$schema4$3()))
 			]),
 			"base": union([
 				literal(null),
@@ -7682,8 +7682,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				number(),
 				literal(false),
 				literal(true),
-				array(lazy(() => JsonValueRemoteCodec$schema4$2())),
-				record(string(), lazy(() => JsonValueRemoteCodec$schema4$2()))
+				array(lazy(() => JsonValueRemoteCodec$schema4$3())),
+				record(string(), lazy(() => JsonValueRemoteCodec$schema4$3()))
 			]).optional(),
 			"user": union([
 				literal(null),
@@ -7691,8 +7691,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				number(),
 				literal(false),
 				literal(true),
-				array(lazy(() => JsonValueRemoteCodec$schema4$2())),
-				record(string(), lazy(() => JsonValueRemoteCodec$schema4$2()))
+				array(lazy(() => JsonValueRemoteCodec$schema4$3())),
+				record(string(), lazy(() => JsonValueRemoteCodec$schema4$3()))
 			]).optional(),
 			"applies": literal("live"),
 			"secrets": array(object({
@@ -8354,6 +8354,136 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				"REJECTED"
 			])
 		}).refine((r) => r.roundStart <= r.failures.length && r.failures.every((f, i) => f.ordinal === i + 1 && f.round <= r.round));
+		const generationId = string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/);
+		const generationLifecycle = strictObject({
+			schemaVersion: literal(1),
+			state: _enum([
+				"PREPARED",
+				"CONFIRMED",
+				"QUEUED",
+				"SUBMITTING",
+				"SUBMITTED",
+				"POLLING",
+				"COLLECTING",
+				"DOWNLOADED",
+				"DELIVERED",
+				"CANCELLED",
+				"FAILED_NOT_SENT",
+				"FAILED",
+				"UNKNOWN_AFTER_SEND",
+				"STOPPED",
+				"COLLECTION_DEADLINE_REACHED"
+			]),
+			terminal: boolean(),
+			occupiesCapacity: boolean(),
+			queue: union([strictObject({
+				position: union([generationInteger.min(1), _null()]),
+				queuedMs: union([generationInteger, _null()]),
+				reason: union([_enum([
+					"CAPACITY_FULL",
+					"FIFO_AHEAD",
+					"RETRY_BACKOFF",
+					"NOT_DISPATCHABLE_NO_REQUEST",
+					"DISPATCH_PENDING",
+					"QUEUE_POLICY_UNAVAILABLE"
+				]), _null()]),
+				blocked: union([string().regex(/^QUEUE_BLOCKED:[A-Z][A-Z0-9_:]{1,160}$/), _null()]),
+				active: union([generationInteger, _null()]),
+				capacity: union([generationInteger.min(1), _null()]),
+				checkedAt: union([generationTime, _null()])
+			}), _null()]),
+			providerTaskId: union([generationId, _null()]),
+			deadlineAt: union([generationTime, _null()])
+		});
+		const generationSubmission = strictObject({
+			schemaVersion: literal(1),
+			requestId: string(),
+			attemptCount: generationInteger.min(1),
+			attempts: array(strictObject({
+				n: generationInteger.min(1),
+				at: generationTime,
+				outcome: _enum([
+					"ACCEPTED",
+					"NOT_ACCEPTED_PROVEN",
+					"RATE_LIMITED",
+					"REJECTED",
+					"UNKNOWN"
+				]),
+				httpStatus: union([generationInteger.min(100).max(599), _null()]),
+				providerCode: union([string().regex(/^[A-Za-z][A-Za-z0-9._-]{0,79}$/), _null()])
+			})).min(1).max(10),
+			originalCheck: union([strictObject({
+				verdict: _enum([
+					"PENDING",
+					"ACCEPTED",
+					"NOT_ACCEPTED",
+					"UNKNOWN"
+				]),
+				checkedAt: generationTime,
+				reads: generationInteger,
+				reason: _enum([
+					"SETTLING",
+					"EMPTY_WINDOW",
+					"SEED_MATCH",
+					"CANDIDATES_PRESENT",
+					"AMBIGUOUS_CANDIDATES",
+					"LIST_INCOMPLETE",
+					"LIST_UNTRUSTED",
+					"NO_POSITIVE_CONTROL",
+					"RETENTION_EXCEEDED"
+				])
+			}), _null()]),
+			tasksCreated: union([
+				literal(0),
+				literal(1),
+				_null()
+			])
+		}).refine((s) => s.attempts.length <= s.attemptCount && s.attempts.every((a, i) => a.n === s.attemptCount - s.attempts.length + i + 1) && (s.tasksCreated !== 0 || s.attempts.length === s.attemptCount && s.attempts.every((a) => a.outcome === "NOT_ACCEPTED_PROVEN" || a.outcome === "REJECTED")) && (s.tasksCreated !== 1 || s.attempts.some((a) => a.outcome === "ACCEPTED") || s.originalCheck?.verdict === "ACCEPTED"));
+		const generationCostJob = strictObject({
+			jobId: generationId,
+			provider: literal("volcengine-ark"),
+			model: generationId,
+			spec: string().min(1).max(200),
+			requestRef: string(),
+			providerTaskId: union([generationId, _null()]),
+			usage: union([strictObject({
+				completionTokens: generationInteger,
+				totalTokens: union([generationInteger, _null()])
+			}), _null()]),
+			status: _enum([
+				"QUEUED",
+				"SUBMITTED",
+				"COMPLETED",
+				"NOT_CHARGED",
+				"UNKNOWN"
+			]),
+			originalChecked: boolean(),
+			resubmissions: generationInteger.max(2)
+		});
+		const generationCostFacts = (v) => {
+			const s = v.submission ?? null, t = typeof v.lifecycle?.providerTaskId === "string" ? v.lifecycle.providerTaskId : null;
+			const state = s?.tasksCreated === 0 ? "NOT_CHARGED" : t ? [
+				"SUCCEEDED",
+				"FAILED",
+				"EXPIRED",
+				"CANCELLED"
+			].includes(v.providerOutcome) && ![
+				"SUBMITTING",
+				"GENERATING",
+				"DOWNLOADING",
+				"QC"
+			].includes(v.phase) ? "COMPLETED" : "SUBMITTED" : v.phase === "SUBMISSION_UNCERTAIN" || s && s.tasksCreated === null && s.attempts.some((a) => a.outcome === "UNKNOWN") ? "UNKNOWN" : "QUEUED";
+			return {
+				requestRef: s?.requestId ?? "request-" + v.durableJobId,
+				status: state,
+				providerTaskId: state === "SUBMITTED" || state === "COMPLETED" ? t : null,
+				usage: state === "COMPLETED" && v.usage != null ? {
+					completionTokens: v.usage.completionTokens,
+					totalTokens: v.usage.totalTokens
+				} : null,
+				originalChecked: s?.originalCheck != null
+			};
+		};
 		const WorkGenerationViewWire = strictObject({
 			status: strictObject({
 				schemaVersion: literal(1),
@@ -8361,10 +8491,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				revision: generationInteger.min(1),
 				phase: _enum([
 					"PREPARING",
-					"WAITING_FOR_RIGHTS",
 					"READY",
 					"QUEUED",
-					"NEEDS_CONFIRMATION",
 					"SUBMITTING",
 					"GENERATING",
 					"DOWNLOADING",
@@ -8448,9 +8576,16 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					provider_bill: literal("UNKNOWN")
 				}), _null()]).optional(),
 				recovery: generationRecovery.optional(),
+				lifecycle: generationLifecycle.optional(),
+				submission: generationSubmission.optional(),
+				cost: generationCostJob.optional(),
 				providerBill: literal("UNKNOWN"),
 				memberCharge: literal("UNKNOWN")
-			}).refine((v) => v.providerError == null || v.providerOutcome === "REJECTED" && v.taskIdKnown === false).refine((v) => v.usageCost == null || v.usage != null && v.usageCost.completion_tokens === String(v.usage.completionTokens) && /^(0|[1-9][0-9]*)$/.test(v.usageCost.completion_tokens) && /^(0|[1-9][0-9]*)$/.test(v.usageCost.rate_micro_cny_per_million) && v.usageCost.amount_units === ((BigInt(v.usageCost.completion_tokens) * BigInt(v.usageCost.rate_micro_cny_per_million) + 999999n) / 1000000n).toString()),
+			}).refine((v) => v.providerError == null || v.providerOutcome === "REJECTED" && v.taskIdKnown === false).refine((v) => v.usageCost == null || v.usage != null && v.usageCost.completion_tokens === String(v.usage.completionTokens) && /^(0|[1-9][0-9]*)$/.test(v.usageCost.completion_tokens) && /^(0|[1-9][0-9]*)$/.test(v.usageCost.rate_micro_cny_per_million) && v.usageCost.amount_units === ((BigInt(v.usageCost.completion_tokens) * BigInt(v.usageCost.rate_micro_cny_per_million) + 999999n) / 1000000n).toString()).refine((v) => v.lifecycle?.queue == null || v.phase === "QUEUED").refine((v) => v.submission === void 0 || v.submission.requestId === "request-" + v.durableJobId).refine((v) => {
+				if (v.cost === void 0) return true;
+				const f = generationCostFacts(v), c = v.cost;
+				return c.jobId === v.durableJobId && c.requestRef === f.requestRef && c.status === f.status && c.providerTaskId === f.providerTaskId && JSON.stringify(c.usage) === JSON.stringify(f.usage) && c.originalChecked === f.originalChecked;
+			}),
 			quoteCard: strictObject({
 				schemaVersion: literal(1),
 				kind: literal("seedance_quote"),
@@ -8773,6 +8908,16 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			array(lazy(() => JsonValueRemoteCodec$schema2$2())),
 			record(string(), lazy(() => JsonValueRemoteCodec$schema2$2()))
 		]);
+		let JsonValueRemoteCodec$schema4$value$2;
+		const JsonValueRemoteCodec$schema4$2 = () => JsonValueRemoteCodec$schema4$value$2 ??= union([
+			literal(null),
+			string(),
+			number(),
+			literal(false),
+			literal(true),
+			array(lazy(() => JsonValueRemoteCodec$schema4$2())),
+			record(string(), lazy(() => JsonValueRemoteCodec$schema4$2()))
+		]);
 		const DialoguePlanWire = strictObject({
 			task: strictObject({
 				sessionId: generationText(512),
@@ -8914,6 +9059,16 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				"EMPTY_TRANSCRIPTION_UNEXPLAINED"
 			])
 		})]);
+		let JsonValueRemoteCodec$schema5$value$1;
+		const JsonValueRemoteCodec$schema5$1 = () => JsonValueRemoteCodec$schema5$value$1 ??= union([
+			literal(null),
+			string(),
+			number(),
+			literal(false),
+			literal(true),
+			array(lazy(() => JsonValueRemoteCodec$schema5$1())),
+			record(string(), lazy(() => JsonValueRemoteCodec$schema5$1()))
+		]);
 		let _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema$value;
 		const _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema = () => _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema$value ??= union([
 			PrepareSelectionFramesWire,
@@ -8930,21 +9085,6 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				ownerEpoch: string(),
 				expectedRevision: string().regex(/^[a-f0-9]{64}$/),
 				maxConcurrent: generationInteger.min(1)
-			}),
-			strictObject({
-				action: literal("readCostPolicy"),
-				ownerEpoch: string()
-			}),
-			strictObject({
-				action: literal("saveCostPolicy"),
-				ownerEpoch: string(),
-				expectedRevision: string().regex(/^[a-f0-9]{64}$/),
-				policy: strictObject({
-					mode: _enum(["always", "threshold"]),
-					currency: literal("CNY"),
-					amount_scale: literal(1e6),
-					max_amount_units: union([string().regex(/^(0|[1-9][0-9]{0,38})$/), _null()])
-				}).refine((p) => p.mode === "always" ? p.max_amount_units === null : p.max_amount_units !== null)
 			}),
 			object({
 				"action": literal("readPreparation"),
@@ -9590,21 +9730,6 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					verifiedProviderLimit: _null()
 				})
 			}),
-			strictObject({
-				ok: literal(true),
-				ownerKey: string(),
-				ownerEpoch: string(),
-				defaultsRevision: string(),
-				action: _enum(["readCostPolicy", "saveCostPolicy"]),
-				costPolicy: strictObject({
-					mode: _enum(["always", "threshold"]),
-					currency: literal("CNY"),
-					amount_scale: literal(1e6),
-					max_amount_units: union([string().regex(/^(0|[1-9][0-9]{0,38})$/), _null()]),
-					ownerEpoch: string(),
-					revision: string().regex(/^[a-f0-9]{64}$/)
-				}).refine((p) => p.mode === "always" ? p.max_amount_units === null : p.max_amount_units !== null)
-			}),
 			intersection(intersection(object({
 				"ownerKey": string(),
 				"ownerEpoch": string(),
@@ -9668,8 +9793,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 								number(),
 								literal(false),
 								literal(true),
-								array(lazy(() => JsonValueRemoteCodec$schema3())),
-								record(string(), lazy(() => JsonValueRemoteCodec$schema3()))
+								array(lazy(() => JsonValueRemoteCodec$schema4$2())),
+								record(string(), lazy(() => JsonValueRemoteCodec$schema4$2()))
 							]),
 							"implementationSha256": string(),
 							"cacheKey": union([literal(null), string()]),
@@ -9679,8 +9804,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 								number(),
 								literal(false),
 								literal(true),
-								array(lazy(() => JsonValueRemoteCodec$schema3())),
-								record(string(), lazy(() => JsonValueRemoteCodec$schema3()))
+								array(lazy(() => JsonValueRemoteCodec$schema4$2())),
+								record(string(), lazy(() => JsonValueRemoteCodec$schema4$2()))
 							])
 						})
 					}),
@@ -9801,8 +9926,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 								number(),
 								literal(false),
 								literal(true),
-								array(lazy(() => JsonValueRemoteCodec$schema3())),
-								record(string(), lazy(() => JsonValueRemoteCodec$schema3()))
+								array(lazy(() => JsonValueRemoteCodec$schema4$2())),
+								record(string(), lazy(() => JsonValueRemoteCodec$schema4$2()))
 							]),
 							"implementationSha256": string(),
 							"cacheKey": union([literal(null), string()]),
@@ -9812,8 +9937,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 								number(),
 								literal(false),
 								literal(true),
-								array(lazy(() => JsonValueRemoteCodec$schema3())),
-								record(string(), lazy(() => JsonValueRemoteCodec$schema3()))
+								array(lazy(() => JsonValueRemoteCodec$schema4$2())),
+								record(string(), lazy(() => JsonValueRemoteCodec$schema4$2()))
 							])
 						})
 					}),
@@ -19168,8 +19293,6 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					literal("readIdentity"),
 					literal("readGenerationConcurrency"),
 					literal("saveGenerationConcurrency"),
-					literal("readCostPolicy"),
-					literal("saveCostPolicy"),
 					literal("prepareSelectionFrames"),
 					literal("readPreparation"),
 					literal("retryPreparation"),
@@ -20410,6 +20533,89 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				}).optional()
 			})
 		]);
+		let _deepseek_ai_dsh_video_settings_videoSettings_readRunReport_parameter_0$schema$value;
+		const _deepseek_ai_dsh_video_settings_videoSettings_readRunReport_parameter_0$schema = () => _deepseek_ai_dsh_video_settings_videoSettings_readRunReport_parameter_0$schema$value ??= union([intersection(object({
+			"sessionId": string(),
+			"ownerEpoch": string()
+		}), object({
+			"runId": string(),
+			"turn": never().optional()
+		})), intersection(object({
+			"sessionId": string(),
+			"ownerEpoch": string()
+		}), object({
+			"turn": number(),
+			"runId": never().optional()
+		}))]);
+		let _deepseek_ai_dsh_video_settings_videoSettings_readRunReport_result$schema$value;
+		const _deepseek_ai_dsh_video_settings_videoSettings_readRunReport_result$schema = () => _deepseek_ai_dsh_video_settings_videoSettings_readRunReport_result$schema$value ??= array(object({
+			"sessionId": string(),
+			"ownerKey": string(),
+			"ownerEpoch": string(),
+			"origin": object({
+				"turn": number(),
+				"turnStartSeq": number(),
+				"humanMessageId": string(),
+				"callId": string()
+			}),
+			"report": union([
+				literal(null),
+				string(),
+				number(),
+				literal(false),
+				literal(true),
+				array(lazy(() => JsonValueRemoteCodec$schema5$1())),
+				record(string(), lazy(() => JsonValueRemoteCodec$schema5$1()))
+			])
+		}));
+		let _deepseek_ai_dsh_video_settings_videoSettings_readRunReportAccount_parameter_0$schema$value;
+		const _deepseek_ai_dsh_video_settings_videoSettings_readRunReportAccount_parameter_0$schema = () => _deepseek_ai_dsh_video_settings_videoSettings_readRunReportAccount_parameter_0$schema$value ??= object({
+			"sessionId": string(),
+			"ownerEpoch": string(),
+			"runId": string(),
+			"requestId": string()
+		});
+		let _deepseek_ai_dsh_video_settings_videoSettings_readRunReportAccount_result$schema$value;
+		const _deepseek_ai_dsh_video_settings_videoSettings_readRunReportAccount_result$schema = () => _deepseek_ai_dsh_video_settings_videoSettings_readRunReportAccount_result$schema$value ??= union([
+			literal(null),
+			string(),
+			number(),
+			literal(false),
+			literal(true),
+			array(lazy(() => JsonValueRemoteCodec$schema$2())),
+			record(string(), lazy(() => JsonValueRemoteCodec$schema$2()))
+		]);
+		let _deepseek_ai_dsh_video_settings_videoSettings_regenerateRunReport_parameter_0$schema$value;
+		const _deepseek_ai_dsh_video_settings_videoSettings_regenerateRunReport_parameter_0$schema = () => _deepseek_ai_dsh_video_settings_videoSettings_regenerateRunReport_parameter_0$schema$value ??= object({
+			"stepId": string(),
+			"workId": string(),
+			"version": number(),
+			"sessionId": string(),
+			"ownerEpoch": string(),
+			"runId": string(),
+			"requestId": string()
+		});
+		let _deepseek_ai_dsh_video_settings_videoSettings_regenerateRunReport_result$schema$value;
+		const _deepseek_ai_dsh_video_settings_videoSettings_regenerateRunReport_result$schema = () => _deepseek_ai_dsh_video_settings_videoSettings_regenerateRunReport_result$schema$value ??= object({
+			"runId": string(),
+			"requestId": string(),
+			"newRunId": string(),
+			"state": union([literal("FAILED"), literal("ACCEPTED")])
+		});
+		let _deepseek_ai_dsh_video_settings_videoSettings_stopRunReport_parameter_0$schema$value;
+		const _deepseek_ai_dsh_video_settings_videoSettings_stopRunReport_parameter_0$schema = () => _deepseek_ai_dsh_video_settings_videoSettings_stopRunReport_parameter_0$schema$value ??= object({
+			"sessionId": string(),
+			"ownerEpoch": string(),
+			"runId": string(),
+			"requestId": string()
+		});
+		let _deepseek_ai_dsh_video_settings_videoSettings_stopRunReport_result$schema$value;
+		const _deepseek_ai_dsh_video_settings_videoSettings_stopRunReport_result$schema = () => _deepseek_ai_dsh_video_settings_videoSettings_stopRunReport_result$schema$value ??= object({
+			"runId": string(),
+			"requestId": string(),
+			"state": union([literal("STOPPED"), literal("STOPPING")]),
+			"revision": number()
+		});
 		let _deepseek_ai_dsh_video_settings_videoSettings_works_parameter_0$schema$value;
 		const _deepseek_ai_dsh_video_settings_videoSettings_works_parameter_0$schema = () => _deepseek_ai_dsh_video_settings_videoSettings_works_parameter_0$schema$value ??= union([
 			originalRequest,
@@ -20433,7 +20639,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				durableJobId: string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/)
 			}),
 			strictObject({
-				action: _enum(["confirmGeneration", "cancelGeneration"]),
+				action: literal("cancelGeneration"),
 				ownerEpoch: string(),
 				workId: string().min(1).max(512),
 				version: number().int().min(1).max(9999),
@@ -20468,11 +20674,14 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}),
 			strictObject({
 				"action": literal("repair"),
-				"coverRevision": strictObject({
+				"coverRevision": union([strictObject({
 					title: generationText(1e4).optional(),
 					subtitle: generationText(1e4).optional(),
 					frameSeconds: number().finite().min(0).optional()
-				}).optional(),
+				}), strictObject({ editedCover: strictObject({
+					imageReceiptId: string().min(1).max(256).regex(/^[^\u0000-\u001f\u007f]+$/u),
+					projectReceiptId: string().min(1).max(256).regex(/^[^\u0000-\u001f\u007f]+$/u)
+				}).refine((r) => r.imageReceiptId !== r.projectReceiptId) })]).optional(),
 				"ownerEpoch": string(),
 				"workId": string(),
 				"version": number(),
@@ -20502,7 +20711,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					object({ "kind": literal("editing") }),
 					object({ "kind": literal("generation") })
 				])).optional()
-			}).refine((r) => r.coverRevision === void 0 || !r.draftRefs?.length && (!r.targets || r.targets.length > 0 && r.targets.every((t) => t.kind === "cover"))),
+			}).refine((r) => r.coverRevision === void 0 || (r.coverRevision.editedCover ? r.draftRefs?.length === 1 && r.targets?.length === 1 && r.targets[0].kind === "cover" : !r.draftRefs?.length && (!r.targets || r.targets.length > 0 && r.targets.every((t) => t.kind === "cover")))),
 			StopTaskRequestWire,
 			object({
 				"action": literal("sourceConversation"),
@@ -20567,11 +20776,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				ok: literal(true),
 				ownerKey: string(),
 				ownerEpoch: string(),
-				action: _enum([
-					"readGeneration",
-					"confirmGeneration",
-					"cancelGeneration"
-				]),
+				action: _enum(["readGeneration", "cancelGeneration"]),
 				result: strictObject({
 					workId: string().min(1).max(512),
 					version: number().int().min(1).max(9999),
@@ -20633,6 +20838,23 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}).extend({
 				"action": literal("detail"),
 				"work": object({
+					"coverEditorSources": array(strictObject({
+						target: strictObject({
+							platform: _enum([
+								"douyin",
+								"wechat_channels",
+								"xiaohongshu",
+								"kuaishou"
+							]),
+							orientation: _enum(["vertical", "horizontal"])
+						}),
+						canvas: strictObject({
+							width: number().int().min(1).max(4096),
+							height: number().int().min(1).max(4096)
+						}),
+						sha256: string().regex(/^[a-f0-9]{64}$/u),
+						projectSha256: string().regex(/^[a-f0-9]{64}$/u).nullable()
+					})).max(10).optional(),
 					"postprocess": currentPostprocess.nullable().optional(),
 					"taskReport": TaskReportWire.optional(),
 					"planAvailable": boolean().optional(),
@@ -21203,7 +21425,6 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					literal("inspectOriginalRecovery"),
 					literal("recoverOriginalRecovery"),
 					literal("readGeneration"),
-					literal("confirmGeneration"),
 					literal("cancelGeneration"),
 					literal("bindContext"),
 					literal("resumeGeneration"),
@@ -21315,61 +21536,176 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		]);
 		const TYPERT_REMOTE$19 = {
 			package: "@deepseek-ai/dsh-video-settings",
-			descriptors: [{
-				id: "@deepseek-ai/dsh-video-settings#videoSettings/call",
-				service: "videoSettings",
-				namespace: "videoSettings",
-				method: "call",
-				invocation: { kind: "direct" },
-				parameters: [{
-					name: "request",
-					wire: "request",
-					source: "json",
-					codec: {
+			descriptors: [
+				{
+					id: "@deepseek-ai/dsh-video-settings#videoSettings/call",
+					service: "videoSettings",
+					namespace: "videoSettings",
+					method: "call",
+					invocation: { kind: "direct" },
+					parameters: [{
+						name: "request",
+						wire: "request",
+						source: "json",
+						codec: {
+							mode: "strict",
+							typeSymbol: "@deepseek-ai/dsh-video-settings/types#VideoSettingsRequest",
+							create: _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema
+						}
+					}],
+					cancellation: { parameter: "signal" },
+					result: {
 						mode: "strict",
-						typeSymbol: "@deepseek-ai/dsh-video-settings/types#VideoSettingsRequest",
-						create: _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema
+						typeSymbol: "@deepseek-ai/dsh-video-settings/types#VideoSettingsResponse",
+						create: _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema
+					},
+					sourceLocation: {
+						"file": "packages/settings/video-settings/src/index.ts",
+						"line": 78,
+						"column": 3
 					}
-				}],
-				cancellation: { parameter: "signal" },
-				result: {
-					mode: "strict",
-					typeSymbol: "@deepseek-ai/dsh-video-settings/types#VideoSettingsResponse",
-					create: _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema
 				},
-				sourceLocation: {
-					"file": "packages/settings/video-settings/src/index.ts",
-					"line": 81,
-					"column": 3
-				}
-			}, {
-				id: "@deepseek-ai/dsh-video-settings#videoSettings/works",
-				service: "videoSettings",
-				namespace: "videoSettings",
-				method: "works",
-				invocation: { kind: "direct" },
-				parameters: [{
-					name: "request",
-					wire: "request",
-					source: "json",
-					codec: {
+				{
+					id: "@deepseek-ai/dsh-video-settings#videoSettings/readRunReport",
+					service: "videoSettings",
+					namespace: "videoSettings",
+					method: "readRunReport",
+					invocation: { kind: "direct" },
+					parameters: [{
+						name: "request",
+						wire: "request",
+						source: "json",
+						codec: {
+							mode: "strict",
+							typeSymbol: "@deepseek-ai/dsh-video-settings/types#RunReportSelector",
+							create: _deepseek_ai_dsh_video_settings_videoSettings_readRunReport_parameter_0$schema
+						}
+					}],
+					cancellation: { parameter: "signal" },
+					result: {
 						mode: "strict",
-						typeSymbol: "@deepseek-ai/dsh-video-settings/types#VideoWorksRequest",
-						create: _deepseek_ai_dsh_video_settings_videoSettings_works_parameter_0$schema
+						typeSymbol: "@deepseek-ai/dsh-video-settings#videoSettings/readRunReport:result",
+						create: _deepseek_ai_dsh_video_settings_videoSettings_readRunReport_result$schema
+					},
+					sourceLocation: {
+						"file": "packages/settings/video-settings/src/index.ts",
+						"line": 83,
+						"column": 3
 					}
-				}],
-				cancellation: { parameter: "signal" },
-				result: {
-					mode: "strict",
-					typeSymbol: "@deepseek-ai/dsh-video-settings/types#VideoWorksResponse",
-					create: _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema
 				},
-				sourceLocation: {
-					"file": "packages/settings/video-settings/src/index.ts",
-					"line": 135,
-					"column": 3
+				{
+					id: "@deepseek-ai/dsh-video-settings#videoSettings/readRunReportAccount",
+					service: "videoSettings",
+					namespace: "videoSettings",
+					method: "readRunReportAccount",
+					invocation: { kind: "direct" },
+					parameters: [{
+						name: "request",
+						wire: "request",
+						source: "json",
+						codec: {
+							mode: "strict",
+							typeSymbol: "@deepseek-ai/dsh-video-settings/types#RunReportAccountRequest",
+							create: _deepseek_ai_dsh_video_settings_videoSettings_readRunReportAccount_parameter_0$schema
+						}
+					}],
+					cancellation: { parameter: "signal" },
+					result: {
+						mode: "strict",
+						typeSymbol: "@deepseek-ai/dsh-video-settings/types#JsonValue",
+						create: _deepseek_ai_dsh_video_settings_videoSettings_readRunReportAccount_result$schema
+					},
+					sourceLocation: {
+						"file": "packages/settings/video-settings/src/index.ts",
+						"line": 104,
+						"column": 3
+					}
+				},
+				{
+					id: "@deepseek-ai/dsh-video-settings#videoSettings/regenerateRunReport",
+					service: "videoSettings",
+					namespace: "videoSettings",
+					method: "regenerateRunReport",
+					invocation: { kind: "direct" },
+					parameters: [{
+						name: "request",
+						wire: "request",
+						source: "json",
+						codec: {
+							mode: "strict",
+							typeSymbol: "@deepseek-ai/dsh-video-settings/types#RunReportRegenerateRequest",
+							create: _deepseek_ai_dsh_video_settings_videoSettings_regenerateRunReport_parameter_0$schema
+						}
+					}],
+					cancellation: { parameter: "signal" },
+					result: {
+						mode: "strict",
+						typeSymbol: "@deepseek-ai/dsh-video-settings/types#RunReportRegenerateResult",
+						create: _deepseek_ai_dsh_video_settings_videoSettings_regenerateRunReport_result$schema
+					},
+					sourceLocation: {
+						"file": "packages/settings/video-settings/src/index.ts",
+						"line": 97,
+						"column": 3
+					}
+				},
+				{
+					id: "@deepseek-ai/dsh-video-settings#videoSettings/stopRunReport",
+					service: "videoSettings",
+					namespace: "videoSettings",
+					method: "stopRunReport",
+					invocation: { kind: "direct" },
+					parameters: [{
+						name: "request",
+						wire: "request",
+						source: "json",
+						codec: {
+							mode: "strict",
+							typeSymbol: "@deepseek-ai/dsh-video-settings/types#RunReportStopRequest",
+							create: _deepseek_ai_dsh_video_settings_videoSettings_stopRunReport_parameter_0$schema
+						}
+					}],
+					cancellation: { parameter: "signal" },
+					result: {
+						mode: "strict",
+						typeSymbol: "@deepseek-ai/dsh-video-settings/types#RunReportStopResult",
+						create: _deepseek_ai_dsh_video_settings_videoSettings_stopRunReport_result$schema
+					},
+					sourceLocation: {
+						"file": "packages/settings/video-settings/src/index.ts",
+						"line": 90,
+						"column": 3
+					}
+				},
+				{
+					id: "@deepseek-ai/dsh-video-settings#videoSettings/works",
+					service: "videoSettings",
+					namespace: "videoSettings",
+					method: "works",
+					invocation: { kind: "direct" },
+					parameters: [{
+						name: "request",
+						wire: "request",
+						source: "json",
+						codec: {
+							mode: "strict",
+							typeSymbol: "@deepseek-ai/dsh-video-settings/types#VideoWorksRequest",
+							create: _deepseek_ai_dsh_video_settings_videoSettings_works_parameter_0$schema
+						}
+					}],
+					cancellation: { parameter: "signal" },
+					result: {
+						mode: "strict",
+						typeSymbol: "@deepseek-ai/dsh-video-settings/types#VideoWorksResponse",
+						create: _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema
+					},
+					sourceLocation: {
+						"file": "packages/settings/video-settings/src/index.ts",
+						"line": 160,
+						"column": 3
+					}
 				}
-			}]
+			]
 		};
 		//#endregion
 		//#region ../../document/office-to-pdf/lib/typert.remote-client.js
@@ -22640,14 +22976,14 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			record(string(), lazy(() => JsonValueRemoteCodec$schema2$1()))
 		]);
 		let JsonValueRemoteCodec$schema3$value$1;
-		const JsonValueRemoteCodec$schema3$2 = () => JsonValueRemoteCodec$schema3$value$1 ??= union([
+		const JsonValueRemoteCodec$schema3$1 = () => JsonValueRemoteCodec$schema3$value$1 ??= union([
 			literal(null),
 			string(),
 			number(),
 			literal(false),
 			literal(true),
-			array(lazy(() => JsonValueRemoteCodec$schema3$2())),
-			record(string(), lazy(() => JsonValueRemoteCodec$schema3$2()))
+			array(lazy(() => JsonValueRemoteCodec$schema3$1())),
+			record(string(), lazy(() => JsonValueRemoteCodec$schema3$1()))
 		]);
 		let JsonValueRemoteCodec$schema4$value$1;
 		const JsonValueRemoteCodec$schema4$1 = () => JsonValueRemoteCodec$schema4$value$1 ??= union([
@@ -22761,8 +23097,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			number(),
 			literal(false),
 			literal(true),
-			array(lazy(() => JsonValueRemoteCodec$schema3$2())),
-			record(string(), lazy(() => JsonValueRemoteCodec$schema3$2()))
+			array(lazy(() => JsonValueRemoteCodec$schema3$1())),
+			record(string(), lazy(() => JsonValueRemoteCodec$schema3$1()))
 		]);
 		let _deepseek_ai_dsh_cordis_host_runner_dynamicCordisRunner_invoke_result$schema$value;
 		const _deepseek_ai_dsh_cordis_host_runner_dynamicCordisRunner_invoke_result$schema = () => _deepseek_ai_dsh_cordis_host_runner_dynamicCordisRunner_invoke_result$schema$value ??= union([object({
@@ -25364,14 +25700,14 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			record(string(), lazy(() => JsonValueRemoteCodec$schema2()))
 		]);
 		let JsonValueRemoteCodec$schema3$value;
-		const JsonValueRemoteCodec$schema3$1 = () => JsonValueRemoteCodec$schema3$value ??= union([
+		const JsonValueRemoteCodec$schema3 = () => JsonValueRemoteCodec$schema3$value ??= union([
 			literal(null),
 			string(),
 			number(),
 			literal(false),
 			literal(true),
-			array(lazy(() => JsonValueRemoteCodec$schema3$1())),
-			record(string(), lazy(() => JsonValueRemoteCodec$schema3$1()))
+			array(lazy(() => JsonValueRemoteCodec$schema3())),
+			record(string(), lazy(() => JsonValueRemoteCodec$schema3()))
 		]);
 		let JsonValueRemoteCodec$schema4$value;
 		const JsonValueRemoteCodec$schema4 = () => JsonValueRemoteCodec$schema4$value ??= union([
@@ -25815,8 +26151,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						number(),
 						literal(false),
 						literal(true),
-						array(lazy(() => JsonValueRemoteCodec$schema3$1())),
-						record(string(), lazy(() => JsonValueRemoteCodec$schema3$1()))
+						array(lazy(() => JsonValueRemoteCodec$schema3())),
+						record(string(), lazy(() => JsonValueRemoteCodec$schema3()))
 					]).readonly(),
 					"ignorable": literal(true).readonly().optional(),
 					"sourceEventSeqs": union([
@@ -25825,8 +26161,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						number(),
 						literal(false),
 						literal(true),
-						array(lazy(() => JsonValueRemoteCodec$schema3$1())),
-						record(string(), lazy(() => JsonValueRemoteCodec$schema3$1()))
+						array(lazy(() => JsonValueRemoteCodec$schema3())),
+						record(string(), lazy(() => JsonValueRemoteCodec$schema3()))
 					]).readonly().optional(),
 					"surfaceOp": union([
 						literal(null),
@@ -25834,8 +26170,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						number(),
 						literal(false),
 						literal(true),
-						array(lazy(() => JsonValueRemoteCodec$schema3$1())),
-						record(string(), lazy(() => JsonValueRemoteCodec$schema3$1()))
+						array(lazy(() => JsonValueRemoteCodec$schema3())),
+						record(string(), lazy(() => JsonValueRemoteCodec$schema3()))
 					]).readonly().optional()
 				}).readonly()
 			}),
@@ -25865,8 +26201,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							number(),
 							literal(false),
 							literal(true),
-							array(lazy(() => JsonValueRemoteCodec$schema3$1())),
-							record(string(), lazy(() => JsonValueRemoteCodec$schema3$1()))
+							array(lazy(() => JsonValueRemoteCodec$schema3())),
+							record(string(), lazy(() => JsonValueRemoteCodec$schema3()))
 						]).readonly(),
 						"ignorable": literal(true).readonly().optional(),
 						"sourceEventSeqs": union([
@@ -25875,8 +26211,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							number(),
 							literal(false),
 							literal(true),
-							array(lazy(() => JsonValueRemoteCodec$schema3$1())),
-							record(string(), lazy(() => JsonValueRemoteCodec$schema3$1()))
+							array(lazy(() => JsonValueRemoteCodec$schema3())),
+							record(string(), lazy(() => JsonValueRemoteCodec$schema3()))
 						]).readonly().optional(),
 						"surfaceOp": union([
 							literal(null),
@@ -25884,8 +26220,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							number(),
 							literal(false),
 							literal(true),
-							array(lazy(() => JsonValueRemoteCodec$schema3$1())),
-							record(string(), lazy(() => JsonValueRemoteCodec$schema3$1()))
+							array(lazy(() => JsonValueRemoteCodec$schema3())),
+							record(string(), lazy(() => JsonValueRemoteCodec$schema3()))
 						]).readonly().optional()
 					}).readonly()
 				})).readonly(),
@@ -25900,8 +26236,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 								number(),
 								literal(false),
 								literal(true),
-								array(lazy(() => JsonValueRemoteCodec$schema3$1())),
-								record(string(), lazy(() => JsonValueRemoteCodec$schema3$1()))
+								array(lazy(() => JsonValueRemoteCodec$schema3())),
+								record(string(), lazy(() => JsonValueRemoteCodec$schema3()))
 							])).readonly(),
 							"next-step": array(union([
 								literal(null),
@@ -25909,8 +26245,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 								number(),
 								literal(false),
 								literal(true),
-								array(lazy(() => JsonValueRemoteCodec$schema3$1())),
-								record(string(), lazy(() => JsonValueRemoteCodec$schema3$1()))
+								array(lazy(() => JsonValueRemoteCodec$schema3())),
+								record(string(), lazy(() => JsonValueRemoteCodec$schema3()))
 							])).readonly()
 						}).optional(),
 						"agentPreset": union([literal(null), string()]).optional(),
@@ -26026,8 +26362,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						number(),
 						literal(false),
 						literal(true),
-						array(lazy(() => JsonValueRemoteCodec$schema3$1())),
-						record(string(), lazy(() => JsonValueRemoteCodec$schema3$1()))
+						array(lazy(() => JsonValueRemoteCodec$schema3())),
+						record(string(), lazy(() => JsonValueRemoteCodec$schema3()))
 					])).readonly()).readonly()
 				}).readonly(),
 				"assistantStream": object({
@@ -26044,8 +26380,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							number(),
 							literal(false),
 							literal(true),
-							array(lazy(() => JsonValueRemoteCodec$schema3$1())),
-							record(string(), lazy(() => JsonValueRemoteCodec$schema3$1()))
+							array(lazy(() => JsonValueRemoteCodec$schema3())),
+							record(string(), lazy(() => JsonValueRemoteCodec$schema3()))
 						])).readonly()
 					}).readonly().optional()
 				}).readonly().optional()
@@ -26073,8 +26409,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							number(),
 							literal(false),
 							literal(true),
-							array(lazy(() => JsonValueRemoteCodec$schema3$1())),
-							record(string(), lazy(() => JsonValueRemoteCodec$schema3$1()))
+							array(lazy(() => JsonValueRemoteCodec$schema3())),
+							record(string(), lazy(() => JsonValueRemoteCodec$schema3()))
 						]).readonly()
 					}),
 					object({

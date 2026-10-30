@@ -125,7 +125,7 @@ class GenerationPreflightTest(unittest.TestCase):
     def test_valid_job_is_ready_but_not_submitted(self) -> None:
         code, result = self.run_job()
         self.assertEqual(code, 0, result)
-        self.assertEqual(result["decision"], "READY_FOR_PAID_APPROVAL")
+        self.assertEqual(result["decision"], "READY")  # R69: no paid approval state
         self.assertFalse(result["performs_network_calls"])
         self.assertFalse(result["submits_paid_job"])
 

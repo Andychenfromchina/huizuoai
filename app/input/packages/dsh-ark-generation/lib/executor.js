@@ -9,9 +9,11 @@ import { promisify } from "node:util";
 import { validateProviderBinding } from "./provider-config.js";
 import { createDurableGenerationStore, createDurableCollector, effectiveConcurrency, redactProviderDiagnostic } from './durable-generation.mjs';
 import { watchdogVerdict } from './seedance-queue.mjs';
-import { APPROVAL_V3, buildArkPayloadV6, validateJobV6, validateRightsV4, validateApprovalV3,
+import { checkOriginalCreate, originalCheckInput, requestSeed } from './original-check.mjs';
+import { buildArkPayloadV6, validateJobV6,
   validatePromptV6, adaptUnsubmittedJobV7, preparationInputV7 } from './seedance-contract-v6.js';
-import {readBundledCatalog,usageCostSeedance} from './seedance-catalog.js';
+import {readBundledCatalog} from './seedance-catalog.js';
+import { projectCostJob } from '../../dsh-delivery-results/lib/cost-job.js';
 import { withMediaHeartbeat, downloadMedia as downloadDurableMedia, verifyDownload,
   commitDownloads as commitDurableDownloads, mediaResultUrl } from './download-media.js';
 
@@ -155,7 +157,6 @@ export async function waitForMediaProcess(pending) {
 const HEX64 = /^[0-9a-f]{64}$/;
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{2,127}$/;
 const SAFE_ASSET_ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$/;
-const SAFE_NONCE = /^[A-Za-z0-9._-]{32,128}$/;
 const CONTROL = /[\u0000-\u001f\u007f]/;
 const SENSITIVE = /asset:\/\/|\basset[-_][A-Za-z0-9][A-Za-z0-9._:-]{7,}\b|authorization\s*:\s*bearer|(?:api|secret)[_-]?key\s*[:=]|\bAKLT[A-Za-z0-9_-]{8,}/i;
 const JOB_KEYS = new Set([
@@ -171,23 +172,6 @@ const POLICY_TOP_LEVEL_KEYS = new Set([
   "schema_version", "policy_id", "version", "master_video", "final_video",
   "vision", "prompt_contract", "findings"
 ]);
-const APPROVAL_KEYS = new Set([
-  "schema_version", "approval_id", "job_id", "job_path", "job_digest", "character_name",
-  "character_catalog_revision", "model", "resolution", "ratio", "duration_seconds",
-  "rights_sha256", "docs_index_sha256", "output_dir", "max_amount_cny", "decision",
-  "scope", "source", "authorization_text", "approved_at", "expires_at",
-  "price_verified_at",
-  "unit_price_per_million_tokens", "pricing_source_url", "consumption", "nonce"
-]);
-const RUNTIME_AUTHORIZATION_KEYS = new Set([
-  "channel", "human_message_id", "turn", "captured_at", "authorization_text",
-  "approval_sha256", "authorization_text_sha256"
-]);
-export const ARK_DIRECT_HUMAN_APPROVAL_CHANNEL = "dsh-current-session-human-paid-generation-approval";
-export const ARK_HOST_BATCH_CHANNEL = "dsh-host-registered-campaign-bounded-job";
-const hostBudgetControllers = new WeakMap();
-const carriedTaskAuthorizations = new WeakMap();
-export const ARK_CARRIED_TASK_CHANNEL = "dsh-host-carried-user-task-authorization";
 export const GOVERNED_SOURCES = Object.freeze([
   { doc_id: "2607688", title: "Doubao Seedance 2.5 教程", url: "https://console.volcengine.com/ark/region:cn-beijing/docs/82379/2607688?lang=zh", purpose: "model capability and parameter limits" },
   { doc_id: "2607689", title: "Doubao Seedance 2.5 提示词指南", url: "https://console.volcengine.com/ark/region:cn-beijing/docs/82379/2607689?lang=zh", purpose: "reference binding and prompt structure" },
@@ -262,18 +246,6 @@ function canonical(value) {
   if (Array.isArray(value)) return value.map(canonical);
   if (!isRecord(value)) return value;
   return Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical(value[key])]));
-}
-
-export function normalizeHumanApprovalText(value) {
-  return typeof value === "string" ? value.normalize("NFKC").replace(/\r\n?/gu, "\n").trim() : "";
-}
-
-export function rightsAttestationAuthorizationText(taskId, version, characterName) {
-  return `确认任务 ${taskId} ${version}：我确认拥有${characterName}形象与声音用于商业生成、传输和公开发布的合法权利，并同意本任务使用声音样本；这只是权利证明，不是平台上传或发布授权，且不泛化。`;
-}
-
-export function paidApprovalAuthorizationText(job, jobDigest, profile) {
-  return `确认任务 ${job.job_id}（job digest ${jobDigest}）使用模型 ${job.settings.model} 生成 ${job.settings.duration_seconds}秒 ${job.settings.resolution}/${job.settings.ratio} 视频：已取消旧试验金额阈值，供应商按实际用量计费；仅一次 Create POST，禁止自动重试；SINGLE_USE；不授权任何平台上传或发布；并同意本任务形象与声音传输。`;
 }
 
 export function parseJsonNoDuplicates(text, label) {
@@ -863,12 +835,16 @@ export function validateCharacterIdentities(characters) {
   }
   if (characters[0].character_name.toLocaleLowerCase('zh-CN') === characters[1].character_name.toLocaleLowerCase('zh-CN') || characters[0].catalog_revision !== characters[1].catalog_revision) throw new ArkBridgeError("INVALID_BINDING", "Duplicate characters or inconsistent catalog revision",409);
 }
-export function dualRightsAuthorizationText(taskId,version,characters) {
-  validateCharacterIdentities(characters);
-  return `确认任务 ${taskId} ${version}：我确认拥有按顺序列明的${characters.map(c=>`${c.character_name}（角色库版本 ${c.catalog_revision}）`).join('、')}形象用于商业生成、传输和公开发布的合法权利，并同意本任务仅使用${characters[0].character_name}声音样本；这只是权利证明，不是平台上传或发布授权，且不泛化。`;
-}
-export function jobRightsAuthorizationText(job) {
-  return isDualJob(job) ? dualRightsAuthorizationText(job.job_id,job.version,characterIdentities(job)) : rightsAttestationAuthorizationText(job.job_id,job.version,job.character_binding.character_name);
+// R69 / UR-12 (C §1): an already-sent approval-era row is read for its identity only. It is never an authority to
+// send: nothing in this module creates, checks or renews an approval, a nonce, a budget or a consent.
+function legacyApprovalIdentity(approval) {
+  if (!isRecord(approval) || !['ark-paid-approval.v1','ark-paid-approval.v2'].includes(approval.schema_version)) throw new ArkBridgeError('RESUME_INPUT_DRIFT', '旧任务原记录格式不符', 409);
+  assertSafeId(approval.approval_id, 'approval_id');
+  assertSafeId(approval.job_id, 'approval.job_id');
+  assertHex(approval.job_digest, 'approval.job_digest');
+  for (const key of ['job_path', 'output_dir', 'model', 'resolution', 'ratio', 'character_name']) assertSafeText(approval[key], 'approval.' + key, 512);
+  if (!Number.isSafeInteger(approval.duration_seconds)) throw new ArkBridgeError('RESUME_INPUT_DRIFT', '旧任务原记录格式不符', 409);
+  return approval;
 }
 function approvalCharactersMatch(approval,job) {
   const primary=characterBindings(job)[0];
@@ -1012,7 +988,6 @@ export function validateJob(job, v6Validation) {
   assertHex(job.prompt.sha256, "prompt.sha256");
   exactKeys(job.rights_attestation, new Set(["path", "sha256", "status"]), "rights_attestation");
   assertHex(job.rights_attestation.sha256, "rights_attestation.sha256");
-  if (job.rights_attestation.status !== "CONFIRMED") throw new ArkBridgeError("RIGHTS_NOT_CONFIRMED", "job 未锁定本任务权利证明", 409);
   exactKeys(job.retry, new Set(["max_paid_submissions", "automatic_post_retry", "poll_get_retry", "reuse_successful_task"]), "retry");
   if (job.retry.max_paid_submissions !== 1 || job.retry.automatic_post_retry !== false || job.retry.poll_get_retry !== true || job.retry.reuse_successful_task !== true) {
     throw new ArkBridgeError("RETRY_POLICY", "只允许单次 POST，且禁止 POST 自动重试");
@@ -1030,216 +1005,8 @@ export function validateJob(job, v6Validation) {
   if (SENSITIVE.test(serialized)) throw new ArkBridgeError("SENSITIVE_JOB", "job 不得包含凭据或原始 Asset ID");
 }
 
-function assertAuthorizationText(text, label) {
-  if(typeof text !== 'string' || !text.trim() || text.length > 8192 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(text))
-    throw new ArkBridgeError('INVALID_AUTHORIZATION_TEXT', `${label}缺少有界真实授权原文`, 409);
-}
-
-function validateApproval(approval, now, hardCap, { allowExpired = false } = {}) {
-  const dual = approval?.schema_version === "ark-paid-approval.v2";
-  exactKeys(approval, dual ? new Set([...APPROVAL_KEYS,"characters"]) : APPROVAL_KEYS, "approval");
-  if (dual) { validateCharacterIdentities(approval.characters); if (approval.character_name !== approval.characters[0].character_name || approval.character_catalog_revision !== approval.characters[0].catalog_revision) throw new ArkBridgeError("CHARACTER_DRIFT","Primary character mismatch",409); }
-  if ((!dual && approval.schema_version !== "ark-paid-approval.v1") || approval.decision !== "APPROVED" || approval.scope !== "PAID_VIDEO_GENERATION_ONLY" || !["user_explicit_confirmation", "host_carried_user_authorization"].includes(approval.source) || approval.consumption !== "SINGLE_USE") {
-    throw new ArkBridgeError("APPROVAL_SCOPE", "批准不是当前任务的单次付费视频生成授权");
-  }
-  assertSafeId(approval.approval_id, "approval_id");
-  assertSafeId(approval.job_id, "approval.job_id");
-  assertHex(approval.job_digest, "approval.job_digest");
-  assertHex(approval.character_catalog_revision, "approval.character_catalog_revision");
-  assertHex(approval.rights_sha256, "approval.rights_sha256");
-  assertHex(approval.docs_index_sha256, "approval.docs_index_sha256");
-  assertSafeText(approval.character_name, "approval.character_name", 64);
-  assertAuthorizationText(approval.authorization_text, "approval.authorization_text");
-  if (typeof approval.nonce !== "string" || !SAFE_NONCE.test(approval.nonce)) throw new ArkBridgeError("INVALID_NONCE", "SINGLE_USE nonce 无效");
-  if (!Number.isInteger(approval.duration_seconds)) throw new ArkBridgeError("APPROVAL_PROFILE", "批准时长必须为受治理整数（不接受字符串）");
-  const approvalModelProfile = governedModelProfile(approval.model);
-  const approvalProfile = governedProfile(approval.model, approval.duration_seconds, approval);
-  if (approvalModelProfile === null || approvalProfile === null) {
-    throw new ArkBridgeError("APPROVAL_PROFILE", "批准未精确绑定受治理的 model + duration 规格");
-  }
-  if ((approval.unit_price_per_million_tokens !== null && approval.unit_price_per_million_tokens !== approvalProfile.unit_price_per_million_tokens) || approval.pricing_source_url !== approvalModelProfile.pricing_source_url) {
-    throw new ArkBridgeError("PRICE_NOT_VERIFIED", "批准未绑定当前官方单价", 409);
-  }
-  if (approval.max_amount_cny !== null) {
-    throw new ArkBridgeError("COST_CAP", "旧试验金额字段必须为 null；null 表示未设置金额门，不表示零费用");
-  }
-  const approved = parseTime(approval.approved_at, "approved_at");
-  const expires = parseTime(approval.expires_at, "expires_at");
-  const price = approval.unit_price_per_million_tokens === null && approval.price_verified_at === null ? approved : parseTime(approval.price_verified_at, "price_verified_at");
-  if (approved > now + 5 * 60_000 || price > now + 5 * 60_000 || expires <= approved || (!allowExpired && expires <= now)) {
-    throw new ArkBridgeError("APPROVAL_EXPIRED", "批准或价格快照已过期", 409);
-  }
-  if (SENSITIVE.test(JSON.stringify(approval))) throw new ArkBridgeError("SENSITIVE_APPROVAL", "批准文件不得包含凭据或原始 Asset ID");
-}
-
-function validateRuntimeAuthorization(runtime, job, approval, approvalBytes, carriedSource = null) {
-  const carried = carriedTaskAuthorizations.get(runtime);
-  if (carried !== undefined) {
-    if (carried.source !== carriedSource || carried.approvalSha256 !== fileDigest(approvalBytes) || carried.jobDigest !== canonicalDigest(job)) throw new ArkBridgeError("DIRECT_HUMAN_APPROVAL_DRIFT", "Host任务绑定或沿用授权已漂移", 409);
-    carried.recheck();
-    return carried.evidence;
-  }
-  if (carriedSource !== null) throw new ArkBridgeError("CURRENT_TASK_ADMISSION_REQUIRED", "沿用授权只接受 Host 当前任务能力，不回退旧人工对象", 409);
-  exactKeys(runtime, RUNTIME_AUTHORIZATION_KEYS, "runtime_authorization");
-  if (runtime.channel !== ARK_DIRECT_HUMAN_APPROVAL_CHANNEL ||
-      typeof runtime.human_message_id !== "string" || !runtime.human_message_id || runtime.human_message_id.length > 256 || CONTROL.test(runtime.human_message_id) ||
-      !Number.isSafeInteger(runtime.turn) || runtime.turn < 0 ||
-      typeof runtime.authorization_text !== "string" || runtime.authorization_text.length > 8192 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(runtime.authorization_text) ||
-      typeof runtime.approval_sha256 !== "string" || !HEX64.test(runtime.approval_sha256) ||
-      typeof runtime.authorization_text_sha256 !== "string" || !HEX64.test(runtime.authorization_text_sha256)) {
-    throw new ArkBridgeError("DIRECT_HUMAN_APPROVAL_REQUIRED", "Ark execute 缺少当前 turn 的 Host 人工批准绑定", 409);
-  }
-  const capturedAt = new Date(parseTime(runtime.captured_at, "runtime_authorization.captured_at")).toISOString();
-  const expectedAuthorizationSha = fileDigest(Buffer.from(approval.authorization_text, "utf8"));
-  if (runtime.approval_sha256 !== fileDigest(approvalBytes) || runtime.authorization_text_sha256 !== expectedAuthorizationSha ||
-      runtime.authorization_text !== approval.authorization_text || capturedAt !== approval.approved_at) {
-    throw new ArkBridgeError("DIRECT_HUMAN_APPROVAL_DRIFT", "当前人工事件与批准文件原文、时间或摘要不一致", 409);
-  }
-  return Object.freeze({
-    channel: runtime.channel,
-    human_message_id_sha256: fileDigest(Buffer.from(runtime.human_message_id, "utf8")),
-    human_turn: runtime.turn,
-    human_authorized_at: capturedAt,
-    human_authorization_sha256: expectedAuthorizationSha
-  });
-}
-
-export function validateRights(value, job, approval, now, { allowStale = false, secondaryVoice = false } = {}) {
-  if(['ark-human-video-job.v6','ark-human-video-job.v7'].includes(job?.schema_version)) {
-    if(approval.rights_sha256!==job.rights_attestation.sha256)throw new ArkBridgeError('APPROVAL_DRIFT','批准未绑定当前权利证明',409);
-    return validateRightsV4(value,job,now);
-  }
-  const dual = isDualJob(job);
-  const keys = new Set(["schema_version", "task_id", "version", "character_name", "confirmed_at", "source", "approval_channel", "human_message_id_sha256", "human_turn", "authorization_text", "authorization_sha256", "commercial_generation_and_publish_rights_confirmed", "voice_sample_use_confirmed", "do_not_generalize"]);
-  if (dual) keys.add("characters");
-  const dualVoiceRights = dual && value?.schema_version === "ark-human-video-rights.v4";
-  if (dualVoiceRights) keys.add("voice_characters");
-  exactKeys(value, keys, "rights_attestation");
-  if ((secondaryVoice && !dualVoiceRights) || (dualVoiceRights && canonicalDigest(value.voice_characters) !== canonicalDigest(characterBindings(job).map(role => role.character_name)))) throw new ArkBridgeError("RIGHTS_NOT_CONFIRMED", "双声必须绑定两名角色的声音权利，旧单声证明不可复用", 409);
-  if (dual) { validateCharacterIdentities(value.characters); if (value.character_name!==value.characters[0].character_name || canonicalDigest(value.characters)!==canonicalDigest(characterIdentities(job))) throw new ArkBridgeError("RIGHTS_NOT_CONFIRMED","Rights roles differ from job",409); }
-  assertAuthorizationText(value.authorization_text, "rights_attestation.authorization_text");
-  assertHex(value.human_message_id_sha256, "rights_attestation.human_message_id_sha256");
-  assertHex(value.authorization_sha256, "rights_attestation.authorization_sha256");
-  const confirmedAt = parseTime(value.confirmed_at, "rights_attestation.confirmed_at");
-  if (confirmedAt > now + 5 * 60_000 || value.schema_version !== (dualVoiceRights ? "ark-human-video-rights.v4" : dual ? "ark-human-video-rights.v3" : "ark-human-video-rights.v2") || value.task_id !== job.job_id || value.version !== job.version || (!dual && value.character_name !== job.character_binding.character_name) || value.source !== "dsh_host_current_turn_direct_human" || value.approval_channel !== "dsh-current-session-human-generation-rights" || !Number.isSafeInteger(value.human_turn) || value.human_turn < 0 || value.authorization_sha256 !== fileDigest(Buffer.from(value.authorization_text, "utf8")) || value.commercial_generation_and_publish_rights_confirmed !== true || value.voice_sample_use_confirmed !== true || value.do_not_generalize !== true) {
-    throw new ArkBridgeError("RIGHTS_NOT_CONFIRMED", "本任务形象、商业生成权利或声音同意未锁定", 409);
-  }
-  if (approval.rights_sha256 !== job.rights_attestation.sha256) throw new ArkBridgeError("APPROVAL_DRIFT", "批准未绑定当前权利证明", 409);
-}
-
-export async function validateDocsEvidence(workspace, jobDir, job, approval, now, { allowStale = false } = {}) {
-  validateJob(job); // Also validate the null-or-legacy reference contract for direct callers.
-  const taskFile = await readHashedReference(workspace, jobDir, { path: job.docs_snapshot.index_path, sha256: job.docs_snapshot.index_sha256 }, "docs_snapshot");
-  const snapshot = taskFile.value;
-  exactKeys(snapshot, new Set(["schema_version", "captured_at", "source_skill_index_path", "source_skill_index_sha256", "runtime_verification_required", "user_doc_ids", "verified_facts"]), "task_docs_snapshot");
-  if (snapshot.schema_version !== "ark-task-doc-snapshot.v1" || snapshot.captured_at !== job.docs_snapshot.captured_at || snapshot.runtime_verification_required !== true) {
-    throw new ArkBridgeError("DOC_SNAPSHOT", "任务官方资料快照版本或时间未锁定", 409);
-  }
-  assertHex(snapshot.source_skill_index_sha256, "task_docs_snapshot.source_skill_index_sha256");
-  if (JSON.stringify(snapshot.user_doc_ids) !== JSON.stringify(USER_SOURCE_IDS)) throw new ArkBridgeError("DOC_SNAPSHOT", "任务快照未绑定用户提供的六篇资料", 409);
-  const facts = snapshot.verified_facts;
-  exactKeys(facts, new Set(["model", "duration_seconds", "resolution", "ratio", "price_cny_per_million_tokens", "pricing_source_url", "input_video_seconds", "estimated_completion_tokens", "estimated_amount_cny", "post_auto_retry_allowed", "portrait_binding", "create_omni_reference_task_type"]), "task_docs_snapshot.verified_facts");
-  const factsModelProfile = governedModelProfile(job.settings.model);
-  const factsProfile = governedProfile(job.settings.model, job.settings.duration_seconds, job.settings);
-  if (factsModelProfile === null || factsProfile === null || facts.model !== job.settings.model || facts.duration_seconds !== job.settings.duration_seconds || facts.resolution !== job.settings.resolution || facts.ratio !== job.settings.ratio || facts.price_cny_per_million_tokens !== job.cost.unit_price_per_million_tokens || facts.pricing_source_url !== factsModelProfile.pricing_source_url || facts.input_video_seconds !== 0 || facts.estimated_completion_tokens !== job.cost.estimated_completion_tokens || facts.estimated_amount_cny !== job.cost.estimated_amount || facts.post_auto_retry_allowed !== false || facts.portrait_binding !== portraitBindingFact(characterBindings(job)[1]?.image_source!==undefined) || facts.create_omni_reference_task_type !== (factsModelProfile.create_omni_reference_task_type ?? "omitted")) {
-    throw new ArkBridgeError("DOC_SNAPSHOT", "任务快照事实与受治理 model + duration 契约不一致", 409);
-  }
-  const taskCaptured = parseTime(snapshot.captured_at, "task_docs_snapshot.captured_at");
-  if (taskCaptured > now + 5 * 60_000) throw new ArkBridgeError("STALE_RUNTIME_SNAPSHOT", "任务官方资料快照已过期", 409);
-
-  const expectedSource = resolve(workspace, ".dsh/skills/ark-seedance-video-generation/references/official-doc-index.json");
-  const statedSource = typeof snapshot.source_skill_index_path === "string" && isAbsolute(snapshot.source_skill_index_path)
-    ? await realpath(snapshot.source_skill_index_path).catch(() => null)
-    : null;
-  if (statedSource !== expectedSource) throw new ArkBridgeError("DOC_SOURCE_DRIFT", "任务快照未指向工作区内的权威 Skill 索引", 409);
-  const sourcePath = relativePosix(workspace, expectedSource);
-  const sourceFile = await readJsonFile(workspace, sourcePath, "official_skill_index");
-  if (fileDigest(sourceFile.bytes) !== snapshot.source_skill_index_sha256) throw new ArkBridgeError("DOC_SOURCE_DRIFT", "Skill 官方资料索引摘要已变更", 409);
-  const source = sourceFile.value;
-  exactKeys(source, new Set(["schema_version", "captured_at", "region", "runtime_verification_required", "sources", "verified_facts"]), "official_skill_index");
-  if (source.schema_version !== "ark-official-doc-index.v1" || source.region !== "cn-beijing" || source.runtime_verification_required !== true || !Array.isArray(source.sources)) throw new ArkBridgeError("DOC_SOURCE_DRIFT", "Skill 官方资料索引契约无效", 409);
-  const sourceCaptured = parseTime(source.captured_at, "official_skill_index.captured_at");
-  if (sourceCaptured > taskCaptured) throw new ArkBridgeError("STALE_RUNTIME_SNAPSHOT", "Skill 官方资料索引不得晚于任务快照", 409);
-  if (canonicalDigest(source.sources) !== canonicalDigest(GOVERNED_SOURCES)) throw new ArkBridgeError("DOC_SOURCE_DRIFT", "Skill 官方资料标题、URL、用途或顺序与受治理表不一致", 409);
-  const sourceFacts = source.verified_facts;
-  exactKeys(sourceFacts, new Set(["models", "create_endpoint", "post_auto_retry_allowed"]), "official_skill_index.verified_facts");
-  if (canonicalDigest(sourceFacts) !== canonicalDigest(GOVERNED_SOURCE_FACTS)) {
-    throw new ArkBridgeError("DOC_SOURCE_DRIFT", "任务快照与 Skill 权威索引的模型、价格或端点不一致", 409);
-  }
-  if (approval.docs_index_sha256 !== job.docs_snapshot.index_sha256 || approval.unit_price_per_million_tokens !== facts.price_cny_per_million_tokens || approval.pricing_source_url !== facts.pricing_source_url) {
-    throw new ArkBridgeError("APPROVAL_DRIFT", "批准未绑定当前官方资料和单价", 409);
-  }
-}
-
-async function readGovernanceEvidence(workspace, governancePath) {
-  const expected = resolve(workspace, "config/governance.yaml");
-  const stated = await realpath(governancePath).catch(() => null);
-  if (stated !== expected) throw new ArkBridgeError("GOVERNANCE_BLOCKED", "付费生成只允许绑定工作区固定 governance.yaml", 409);
-  const info = await lstat(stated).catch(() => null);
-  if (!info?.isFile() || info.isSymbolicLink() || info.size < 1 || info.size > 64 * 1024) {
-    throw new ArkBridgeError("GOVERNANCE_BLOCKED", "governance.yaml 不可用或不安全", 409);
-  }
-  const bytes = await readFile(stated);
-  const text = decodeUtf8(bytes, "governance.yaml");
-  const wanted = new Map([
-    ["external_paid_generation_enabled", null],
-    ["require_explicit_paid_generation_approval", null],
-    ["allow_automatic_paid_retry", null]
-  ]);
-  let inPermissions = false;
-  let inProduction = false;
-  for (const raw of text.split(/\r?\n/u)) {
-    if (/^permissions:\s*(?:#.*)?$/u.test(raw)) {
-      inPermissions = true;
-      inProduction = false;
-      continue;
-    }
-    if (/^[^\s#]/u.test(raw)) {
-      inPermissions = false;
-      inProduction = false;
-      continue;
-    }
-    if (inPermissions && /^  production:\s*(?:#.*)?$/u.test(raw)) {
-      inProduction = true;
-      continue;
-    }
-    if (inProduction && /^  [^\s#]/u.test(raw)) {
-      inProduction = false;
-      continue;
-    }
-    if (!inProduction) continue;
-    const match = raw.match(/^    (external_paid_generation_enabled|require_explicit_paid_generation_approval|allow_automatic_paid_retry):\s*(true|false)\s*(?:#.*)?$/u);
-    if (!match) continue;
-    if (wanted.get(match[1]) !== null) throw new ArkBridgeError("GOVERNANCE_BLOCKED", `governance.yaml 重复 ${match[1]}`, 409);
-    wanted.set(match[1], match[2] === "true");
-  }
-  if ([...wanted.values()].some((value) => value === null) || wanted.get("require_explicit_paid_generation_approval") !== true || wanted.get("allow_automatic_paid_retry") !== false) {
-    throw new ArkBridgeError("GOVERNANCE_BLOCKED", "付费生成治理必须要求精确人工批准且禁止自动付费重试", 409);
-  }
-  const standingEnabled = wanted.get("external_paid_generation_enabled");
-  return Object.freeze({
-    sha256: fileDigest(bytes),
-    external_paid_generation_enabled: standingEnabled,
-    authorization_basis: standingEnabled
-      ? "GOVERNANCE_ENABLED_PLUS_SINGLE_USE_TASK_APPROVAL"
-      : "SINGLE_USE_TASK_APPROVAL_OVERRIDE"
-  });
-}
-
-function budgetError(code, message) {
-  throw new ArkBridgeError(code, message, 409);
-}
-
-function budgetInteger(value, maximum, label, minimum = 1) {
-  if (!Number.isSafeInteger(value) || value < minimum || value > maximum) {
-    budgetError("BUDGET_INVALID_INPUT", `${label} 必须是界内整数`);
-  }
-}
-
 class SubmissionLedger {
-  constructor(path, { budgetRequired = false, now = () => Date.now() } = {}) {
-    this.budgetRequired = budgetRequired;
-    this.budgetNow = now;
+  constructor(path) {
     this.db = new DatabaseSync(path);
     this.db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;");
     this.db.exec(`CREATE TABLE IF NOT EXISTS ark_submissions (
@@ -1262,8 +1029,7 @@ class SubmissionLedger {
     if(!columns.has('sd_media'))this.db.exec('ALTER TABLE ark_submissions ADD COLUMN sd_media TEXT');
     this.db.exec("CREATE UNIQUE INDEX IF NOT EXISTS ark_submissions_job_digest_uq ON ark_submissions(job_digest)");
     this.db.exec("CREATE UNIQUE INDEX IF NOT EXISTS ark_submissions_output_dir_uq ON ark_submissions(output_dir)");
-    // The one row is shared by every consumer and persists across process restarts.
-    // Opening this ledger does NOT grant authority or replenish a budget.
+    // R69 / UR-12: historical budget tables of earlier builds are kept as they are; nothing reads or writes them.
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS ark_budget_admission_policy (
         singleton INTEGER PRIMARY KEY CHECK(singleton = 1), controller_id TEXT NOT NULL,
@@ -1300,166 +1066,11 @@ class SubmissionLedger {
     `);
   }
 
-  consume({ approvalId, nonce, jobId, jobDigest, outputDir, at, budget = null }) {
-    this.db.exec("BEGIN IMMEDIATE");
-    try {
-      const existing = this.db.prepare("SELECT approval_id, nonce, job_digest, output_dir, state, task_id FROM ark_submissions WHERE approval_id = ? OR nonce = ? OR job_digest = ? OR output_dir = ?").get(approvalId, nonce, jobDigest, outputDir);
-      if (existing) {
-        const code = existing.job_digest === jobDigest && existing.approval_id !== approvalId ? "JOB_ALREADY_CONSUMED" : existing.output_dir === outputDir && existing.approval_id !== approvalId ? "OUTPUT_ALREADY_CLAIMED" : "APPROVAL_ALREADY_CONSUMED";
-        throw new ArkBridgeError(code, `该付费 job 或批准已进入 ${existing.state}，不得再发 POST`, 409);
-      }
-      // Once a grant exists, even a legacy consumer cannot omit the shared budget.
-      if (budget !== null || this.budgetRequired || this.budgetGrant() !== undefined) {
-        if (budget === null) budgetError("BUDGET_QUOTE_REQUIRED", "提交前必须绑定 Host 已核最大费用与价格证据");
-        this.reserveInTransaction({ operationId: approvalId, jobDigest, ...budget });
-      }
-      this.db.prepare("INSERT INTO ark_submissions (approval_id, nonce, job_id, job_digest, output_dir, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'SUBMITTING', ?, ?)").run(approvalId, nonce, jobId, jobDigest, outputDir, at, at);
-      this.db.exec("COMMIT");
-    } catch (error) {
-      this.db.exec("ROLLBACK");
-      throw error;
-    }
-  }
-
-  budgetGrant() {
-    const grant = this.db.prepare("SELECT * FROM ark_budget_grants WHERE singleton = 1").get();
-    const expected = this.expectedBudget;
-    if (grant && expected && (grant.grant_id !== expected.grantId || grant.cap_fen !== expected.capFen || grant.authorization_sha256 !== expected.authorizationSha256)) {
-      budgetError("BUDGET_GRANT_DRIFT", "并发登记与本 Host 冻结授权不一致");
-    }
-    return grant;
-  }
-
-  budgetTransaction(operation) {
-    this.db.exec("BEGIN IMMEDIATE");
-    try {
-      const result = operation();
-      this.db.exec("COMMIT");
-      return result;
-    } catch (error) {
-      this.db.exec("ROLLBACK");
-      throw error;
-    }
-  }
-
-  budgetSummary() {
-    const grant = this.budgetGrant();
-    if (!grant) budgetError("BUDGET_GRANT_REQUIRED", "未登记 Host 批次授权");
-    const totals = this.db.prepare(`SELECT
-      COALESCE(SUM(CASE WHEN state = 'SETTLED' THEN actual_cost_fen ELSE 0 END), 0) AS spent_fen,
-      COALESCE(SUM(CASE WHEN state = 'RESERVED' THEN max_cost_fen ELSE 0 END), 0) AS reserved_fen,
-      COALESCE(SUM(CASE WHEN state = 'UNCERTAIN' THEN max_cost_fen ELSE 0 END), 0) AS uncertain_fen,
-      COUNT(*) AS operation_count FROM ark_budget_reservations`).get();
-    const usedFen = totals.spent_fen + totals.reserved_fen + totals.uncertain_fen;
-    return { grant_id: grant.grant_id, state: grant.state, cap_fen: grant.cap_fen,
-      authorization_sha256: grant.authorization_sha256, ...totals,
-      used_fen: usedFen, available_fen: Math.max(0, grant.cap_fen - usedFen) };
-  }
-
-  activeBudgetGrant() {
-    const grant = this.budgetGrant();
-    if (!grant) budgetError("BUDGET_GRANT_REQUIRED", "未登记 Host 批次授权");
-    if (grant.state !== "ACTIVE") budgetError("BUDGET_GRANT_INACTIVE", "授权已撤销或预算异常，禁止新调用");
-    return grant;
-  }
-
-  reserveInTransaction({ operationId, jobDigest, provider, model, quoteId }) {
-    assertSafeId(operationId, "budget.operationId");
-    assertHex(jobDigest, "budget.jobDigest");
-    assertSafeId(provider, "budget.provider");
-    assertSafeId(model, "budget.model");
-    assertSafeId(quoteId, "budget.quoteId");
-    const grant = this.activeBudgetGrant();
-    const quote = this.db.prepare("SELECT * FROM ark_budget_quotes WHERE quote_id = ?").get(quoteId);
-    if (!quote || quote.grant_id !== grant.grant_id || quote.provider !== provider || quote.model !== model || quote.job_digest !== jobDigest) {
-      budgetError("BUDGET_QUOTE_UNBOUND", "价格/费用上界未绑定当前 grant、provider、model 与 job digest");
-    }
-    if (quote.valid_until_ms <= this.budgetNow()) budgetError("BUDGET_QUOTE_EXPIRED", "可信价格/费用上界已过期");
-    if (this.db.prepare("SELECT operation_id FROM ark_budget_reservations WHERE operation_id = ? OR quote_id = ? OR (provider = ? AND job_digest = ?)").get(operationId, quoteId, provider, jobDigest)) {
-      budgetError("BUDGET_OPERATION_CONSUMED", "已有预留/消费，禁止新一轮或新技术重复调用");
-    }
-    const summary = this.budgetSummary();
-    if (summary.used_fen + quote.max_cost_fen >= grant.cap_fen) budgetError("BUDGET_EXHAUSTED", "达到或预计达到本批总额即停止");
-    if (!this.assertAdmission) budgetError("BUDGET_ADMISSION_UNKNOWN", "分阶段准入未绑定可信 Host 证明");
-    const admission = this.assertAdmission({ operationId, provider, model, jobDigest, quoteId, maxCostFen: quote.max_cost_fen, quoteValidUntilMs: quote.valid_until_ms }, "reserve");
-    this.db.prepare(`INSERT INTO ark_budget_reservations
-      (operation_id, grant_id, quote_id, provider, model, job_digest, max_cost_fen, state, created_at_ms)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 'RESERVED', ?)`).run(operationId, grant.grant_id, quoteId, provider, model, jobDigest, quote.max_cost_fen, this.budgetNow());
-    this.db.prepare("INSERT INTO ark_budget_admissions (operation_id, stage, estimated_cost_fen, evidence_sha256) VALUES (?, ?, ?, ?)")
-      .run(operationId, admission.stage, admission.estimatedCostFen, admission.proofSha256);
-    return { operation_id: operationId, max_cost_fen: quote.max_cost_fen, state: "RESERVED" };
-  }
-
-  beginBudgetDispatch(operationId, provider, model) {
-    return this.budgetTransaction(() => {
-      const grant = this.activeBudgetGrant();
-      const row = this.db.prepare(`SELECT r.*, q.price_evidence_sha256, q.valid_until_ms
-        FROM ark_budget_reservations r JOIN ark_budget_quotes q ON r.quote_id = q.quote_id
-        WHERE r.operation_id = ? AND r.provider = ? AND r.model = ?`).get(operationId, provider, model);
-      if (!row || row.grant_id !== grant.grant_id || row.state !== "RESERVED") budgetError("BUDGET_DISPATCH_CONSUMED", "调用未预留或已经进入一次发送窗口");
-      if (row.valid_until_ms <= this.budgetNow()) budgetError("BUDGET_QUOTE_EXPIRED", "POST 前价格/费用上界已过期");
-      if (!this.assertAdmission) budgetError("BUDGET_ADMISSION_UNKNOWN", "分阶段准入未绑定可信 Host 证明");
-      this.assertAdmission({ operationId, provider, model, jobDigest: row.job_digest, quoteId: row.quote_id, maxCostFen: row.max_cost_fen, quoteValidUntilMs: row.valid_until_ms }, "dispatch");
-      // This commit is the cancellation linearization point. A crash afterwards
-      // keeps the entire reserve uncertain, even if no provider task id exists.
-      this.db.prepare("UPDATE ark_budget_reservations SET state = 'UNCERTAIN', dispatched_at_ms = ? WHERE operation_id = ?").run(this.budgetNow(), operationId);
-      return Object.freeze({ operation_id: operationId, grant_id: grant.grant_id,
-        authorization_sha256: grant.authorization_sha256, provider, model, job_digest: row.job_digest,
-        max_cost_fen: row.max_cost_fen, price_evidence_sha256: row.price_evidence_sha256 });
-    });
-  }
-
   conflict({ approvalId, nonce, jobDigest, outputDir }) {
     const existing = this.db.prepare("SELECT approval_id, nonce, job_digest, output_dir, state, task_id FROM ark_submissions WHERE approval_id = ? OR nonce = ? OR job_digest = ? OR output_dir = ?").get(approvalId, nonce, jobDigest, outputDir);
     if (!existing) return null;
     const code = existing.job_digest === jobDigest && existing.approval_id !== approvalId ? "JOB_ALREADY_CONSUMED" : existing.output_dir === outputDir && existing.approval_id !== approvalId ? "OUTPUT_ALREADY_CLAIMED" : "APPROVAL_ALREADY_CONSUMED";
     return { ...existing, code };
-  }
-
-  transition(approvalId, from, to, { taskId = null, httpStatus = null, outcomeCode = null, at }) {
-    const result = this.db.prepare("UPDATE ark_submissions SET state = ?, task_id = ?, http_status = ?, outcome_code = ?, updated_at = ? WHERE approval_id = ? AND state = ?").run(to, taskId, httpStatus, outcomeCode, at, approvalId, from);
-    if (result.changes !== 1) throw new ArkBridgeError("STATE_CONFLICT", "付费提交状态冲突，禁止重投", 409);
-  }
-
-  recoverAcceptedTask(approvalId, jobDigest, taskId, at) {
-    const result = this.db.prepare("UPDATE ark_submissions SET state = 'SUBMITTED', task_id = ?, http_status = 200, outcome_code = 'TASK_ACCEPTED_RECOVERED', updated_at = ? WHERE approval_id = ? AND job_digest = ? AND state = 'SUBMITTING' AND task_id IS NULL").run(taskId, at, approvalId, jobDigest);
-    if (result.changes !== 1) throw new ArkBridgeError("STATE_CONFLICT", "已接受任务的恢复状态冲突", 409);
-  }
-
-  beginPolling(approvalId, at, nowMs, leaseMs) {
-    this.db.exec("BEGIN IMMEDIATE");
-    try {
-      const row = this.db.prepare("SELECT approval_id, job_id, job_digest, output_dir, state, task_id, poll_lease_token, poll_lease_expires_at FROM ark_submissions WHERE approval_id = ?").get(approvalId);
-      if (!row || !["SUBMITTED", "POLLING"].includes(row.state) || typeof row.task_id !== "string") {
-        throw new ArkBridgeError("TASK_NOT_POLLABLE", "批准尚无可查询的 Ark task ID", 409);
-      }
-      if (typeof row.poll_lease_token === "string" && Number.isInteger(row.poll_lease_expires_at) && row.poll_lease_expires_at > nowMs) {
-        throw new ArkBridgeError("POLL_IN_PROGRESS", "该 Ark 任务已有查询与下载流程在运行", 409);
-      }
-      const leaseToken = randomUUID();
-      const result = this.db.prepare("UPDATE ark_submissions SET state = 'POLLING', poll_lease_token = ?, poll_lease_expires_at = ?, updated_at = ? WHERE approval_id = ? AND state IN ('SUBMITTED', 'POLLING')").run(leaseToken, nowMs + leaseMs, at, approvalId);
-      if (result.changes !== 1) throw new ArkBridgeError("STATE_CONFLICT", "Ark 查询状态冲突", 409);
-      this.db.exec("COMMIT");
-      return { ...row, state: "POLLING", leaseToken };
-    } catch (error) {
-      this.db.exec("ROLLBACK");
-      throw error;
-    }
-  }
-
-  notePolling(approvalId, leaseToken, { httpStatus = null, outcomeCode = null, at, nowMs, leaseMs }) {
-    const result = this.db.prepare("UPDATE ark_submissions SET http_status = ?, outcome_code = ?, poll_lease_expires_at = ?, updated_at = ? WHERE approval_id = ? AND state = 'POLLING' AND poll_lease_token = ?").run(httpStatus, outcomeCode, nowMs + leaseMs, at, approvalId, leaseToken);
-    if (result.changes !== 1) throw new ArkBridgeError("STATE_CONFLICT", "Ark 查询状态冲突", 409);
-  }
-
-  releasePolling(approvalId, leaseToken, { httpStatus = null, outcomeCode = null, at }) {
-    const result = this.db.prepare("UPDATE ark_submissions SET http_status = ?, outcome_code = ?, poll_lease_token = NULL, poll_lease_expires_at = NULL, updated_at = ? WHERE approval_id = ? AND state = 'POLLING' AND poll_lease_token = ?").run(httpStatus, outcomeCode, at, approvalId, leaseToken);
-    if (result.changes !== 1) throw new ArkBridgeError("STATE_CONFLICT", "Ark 查询租约释放冲突", 409);
-  }
-
-  finishPolling(approvalId, leaseToken, to, { taskId, httpStatus = null, outcomeCode = null, at }) {
-    const result = this.db.prepare("UPDATE ark_submissions SET state = ?, task_id = ?, http_status = ?, outcome_code = ?, poll_lease_token = NULL, poll_lease_expires_at = NULL, updated_at = ? WHERE approval_id = ? AND state = 'POLLING' AND poll_lease_token = ?").run(to, taskId, httpStatus, outcomeCode, at, approvalId, leaseToken);
-    if (result.changes !== 1) throw new ArkBridgeError("STATE_CONFLICT", "Ark 查询终态冲突", 409);
   }
 
   get(approvalId) {
@@ -1512,350 +1123,6 @@ function createEffectObservers(captureSource) {
     },
     close() { closed = true; }
   };
-}
-
-export function createHostBudgetController({ storagePath, expectedGrant, authorizeOperator, now = () => Date.now() }) {
-  if (typeof storagePath !== "string" || !isAbsolute(storagePath) || typeof authorizeOperator !== "function" || typeof now !== "function") {
-    budgetError("BUDGET_HOST_CONFIG", "必须由 Host 配置唯一持久总账、可信操作入口与时钟");
-  }
-  exactKeys(expectedGrant, new Set(["grantId", "capFen", "authorizationSha256"]), "budget.expectedGrant");
-  assertSafeId(expectedGrant.grantId, "grantId");
-  assertHex(expectedGrant.authorizationSha256, "authorizationSha256");
-  budgetInteger(expectedGrant.capFen, 10000, "capFen");
-  const expected = Object.freeze({ ...expectedGrant });
-  const parent = realpathSync(dirname(storagePath));
-  if (parent !== dirname(storagePath) || (lstatSync(parent).mode & 0o077) !== 0) budgetError("BUDGET_HOST_CONFIG", "总账父路径必须已存在、私有且无链接别名");
-  try { closeSync(openSync(storagePath, "wx", 0o600)); } catch (error) { if (error?.code !== "EEXIST") throw error; }
-  try {
-    const info = lstatSync(storagePath);
-    if (info.isSymbolicLink() || !info.isFile() || info.nlink !== 1 || (info.mode & 0o077) !== 0) budgetError("BUDGET_HOST_CONFIG", "总账必须是私有常规非链接文件");
-  } catch (error) { if (error?.code !== "ENOENT") throw error; }
-  const clock = () => { const value = now(); budgetInteger(value, Number.MAX_SAFE_INTEGER, "now", 0); return value; };
-  const ledger = new SubmissionLedger(storagePath, { budgetRequired: true, now: clock });
-  const previous = ledger.budgetGrant();
-  if (previous && (previous.grant_id !== expected.grantId || previous.cap_fen !== expected.capFen || previous.authorization_sha256 !== expected.authorizationSha256)) {
-    ledger.close();
-    budgetError("BUDGET_GRANT_DRIFT", "已登记授权不能被新参数替换、增额或重置");
-  }
-  ledger.expectedBudget = expected;
-  const effects = createEffectObservers(() => () => ({
-    inventoryStatus: 'UNKNOWN', ownerKey: null, sourceEpoch: expected.grantId,
-    coverage: { charges: { status: 'UNKNOWN', source: 'legacy-local-settlement', reason: 'NOT_NORMAL_PROVIDER_CHARGE_COVERAGE' } }
-  }));
-  function operatorProof(operation, input) {
-    const proof = authorizeOperator(operation, structuredClone(input));
-    if (!isRecord(proof) || proof.operation !== operation || proof.inputSha256 !== canonicalDigest(input) || proof.authorizationSha256 !== expected.authorizationSha256 ||
-        typeof proof.sourceId !== "string" || !SAFE_ID.test(proof.sourceId) || typeof proof.proofSha256 !== "string" || !HEX64.test(proof.proofSha256)) {
-      budgetError("BUDGET_OPERATOR_REQUIRED", "未验证本操作的可信人工授权交接与精确输入摘要");
-    }
-    return proof;
-  }
-  // Host proof verifier is reused; no model flag or HTTP input can establish facts.
-  // Missing verifier evidence rejects both reserve and the final dispatch window.
-  function admissionPolicy() {
-    const policy = ledger.db.prepare("SELECT * FROM ark_budget_admission_policy WHERE singleton = 1").get();
-    if (!policy || policy.authorization_sha256 !== expected.authorizationSha256 ||
-        !Number.isSafeInteger(policy.issued_at_ms) || !Number.isSafeInteger(policy.expires_at_ms) ||
-        policy.issued_at_ms < 0 || policy.expires_at_ms - policy.issued_at_ms !== 86400000 ||
-        clock() < policy.issued_at_ms || clock() >= policy.expires_at_ms) {
-      budgetError("BUDGET_AUTHORIZATION_UNKNOWN_OR_EXPIRED", "原授权起点/24小时有效期未证明或已到期");
-    }
-    return policy;
-  }
-  function admissionRows() {
-    const rows = ledger.db.prepare(`SELECT r.*, a.stage, a.estimated_cost_fen FROM ark_budget_reservations r
-      LEFT JOIN ark_budget_admissions a ON a.operation_id = r.operation_id ORDER BY r.operation_id`).all();
-    if (rows.some(row => row.grant_id !== expected.grantId || ![1,2].includes(row.stage) ||
-        !["RESERVED", "UNCERTAIN", "SETTLED"].includes(row.state) ||
-        !Number.isSafeInteger(row.max_cost_fen) || row.max_cost_fen <= 0 ||
-        !Number.isSafeInteger(row.estimated_cost_fen) || row.estimated_cost_fen < 0 || row.estimated_cost_fen > 500 ||
-        (row.state === "SETTLED" && (!Number.isSafeInteger(row.actual_cost_fen) || row.actual_cost_fen < 0)))) {
-      budgetError("BUDGET_ADMISSION_UNKNOWN", "历史金额或阶段归属未知，不能补零");
-    }
-    return rows;
-  }
-  const costOf = row => row.state === "SETTLED" ? row.actual_cost_fen : row.max_cost_fen;
-  function admissionSnapshot() {
-    const policy = admissionPolicy(), rows = admissionRows();
-    const stage1 = rows.filter(row => row.stage === 1);
-    return { policy, rows, stage1, stage1Sha256: canonicalDigest(stage1) };
-  }
-  function controllerProof(operation, input) {
-    const proof = operatorProof(operation, input);
-    if (proof.controller !== controller) budgetError("BUDGET_ADMISSION_UNKNOWN", "证明未绑定同一 opaque controller");
-    return proof;
-  }
-  ledger.assertAdmission = (request, phase) => {
-    const { policy, rows, stage1, stage1Sha256 } = admissionSnapshot();
-    if (![1,2].includes(policy.stage)) budgetError("BUDGET_STAGE_STOPPED", "阶段0零请求");
-    const total = rows.reduce((n, row) => n + costOf(row), 0);
-    const stage1Cost = stage1.reduce((n, row) => n + costOf(row), 0);
-    const stage2Cost = rows.filter(row => row.stage === 2).reduce((n, row) => n + costOf(row), 0);
-    if (!Number.isSafeInteger(total) || !Number.isSafeInteger(stage1Cost) || !Number.isSafeInteger(stage2Cost)) budgetError("BUDGET_ADMISSION_UNKNOWN", "金额聚合不安全");
-    if (total + (phase === "reserve" ? request.maxCostFen : 0) >= expected.capFen) budgetError("BUDGET_EXHAUSTED", "达到或预计达到总上限即停止");
-    if (policy.stage === 1 && (stage1.length + (phase === "reserve" ? 1 : 0) > 3 ||
-        stage1Cost + (phase === "reserve" ? request.maxCostFen : 0) > 1000)) {
-      budgetError("BUDGET_STAGE1_LIMIT", "阶段1累计上限1000分且最多3请求");
-    }
-    if (policy.stage === 2 && stage2Cost + (phase === "reserve" ? request.maxCostFen : 0) > 9000) {
-      budgetError("BUDGET_STAGE2_LIMIT", "阶段2独立上限9000分，不能转入阶段1未花额度");
-    }
-    if (phase === "dispatch" && !rows.some(row => row.operation_id === request.operationId && row.stage === policy.stage)) {
-      budgetError("BUDGET_STAGE_MISMATCH", "请求属于其他阶段");
-    }
-    const input = { ...request, phase, stage: policy.stage, campaignId: expected.grantId,
-      authorizationSha256: expected.authorizationSha256, controllerId: policy.controller_id,
-      bindingSha256: policy.binding_sha256, stage1Sha256, reservationsSha256: canonicalDigest(rows), checkedAtMs: clock() };
-    const proof = controllerProof("admit", input), facts = proof.facts;
-    if (!isRecord(facts) || facts.owner !== "KNOWN" || facts.amounts !== "KNOWN" || facts.remoteInFlight !== "KNOWN_NONE" ||
-        facts.rollback !== "KNOWN" || facts.billingAssociation !== "KNOWN" || facts.actualModel !== "KNOWN" ||
-        facts.provider !== request.provider || facts.model !== request.model ||
-        !Number.isSafeInteger(facts.observedAtMs) || !Number.isSafeInteger(facts.validUntilMs) ||
-        facts.observedAtMs > input.checkedAtMs || facts.validUntilMs <= clock()) {
-      budgetError("BUDGET_ADMISSION_UNKNOWN", "owner/金额/远端/回退/计费关联/实际model证明不完整");
-    }
-    budgetInteger(facts.estimatedCostFen, 500, "estimatedCostFen", 0);
-    if (facts.estimatedCostFen > request.maxCostFen) budgetError("BUDGET_QUOTE_UNBOUND", "预估费用超过可信预留上界");
-    // Recheck original expiry after the synchronous verifier as well.
-    admissionPolicy();
-    // The bound quote snapshot belongs to this same BEGIN IMMEDIATE transaction.
-    // The synchronous verifier can consume time; its own deadline is not the quote deadline.
-    if (request.quoteValidUntilMs <= clock()) budgetError("BUDGET_QUOTE_EXPIRED", "admit证明返回后原报价已过期，禁止预留或派发");
-    return { stage: policy.stage, estimatedCostFen: facts.estimatedCostFen, proofSha256: proof.proofSha256 };
-  };
-  const operator = Object.freeze({
-    bindAdmissionAuthorization(input) {
-      exactKeys(input, new Set(["authorizationSha256", "issuedAtMs", "expiresAtMs"]), "budget.bindAdmissionAuthorization");
-      if (input.authorizationSha256 !== expected.authorizationSha256) budgetError("BUDGET_GRANT_DRIFT", "原授权不一致");
-      budgetInteger(input.issuedAtMs, Number.MAX_SAFE_INTEGER, "issuedAtMs", 0);
-      budgetInteger(input.expiresAtMs, Number.MAX_SAFE_INTEGER, "expiresAtMs");
-      if (input.expiresAtMs - input.issuedAtMs !== 86400000 || clock() < input.issuedAtMs || clock() >= input.expiresAtMs) {
-        budgetError("BUDGET_AUTHORIZATION_UNKNOWN_OR_EXPIRED", "只能绑定已证明的原24小时窗口");
-      }
-      controllerProof("bindAdmissionAuthorization", input);
-      return ledger.budgetTransaction(() => {
-        ledger.activeBudgetGrant();
-        const previous = ledger.db.prepare("SELECT * FROM ark_budget_admission_policy WHERE singleton = 1").get();
-        const digest = canonicalDigest(input);
-        if (previous) {
-          if (previous.binding_sha256 !== digest) budgetError("BUDGET_AUTHORIZATION_IMMUTABLE", "不得重建原起点/续期/换授权");
-          return { controllerId: previous.controller_id, status: "ALREADY_BOUND" };
-        }
-        if (admissionRows().length) budgetError("BUDGET_ADMISSION_UNKNOWN", "既有历史请求禁止重新绑定阶段");
-        const id = randomUUID();
-        ledger.db.prepare("INSERT INTO ark_budget_admission_policy VALUES (1, ?, ?, ?, ?, ?, 0, NULL)")
-          .run(id, expected.authorizationSha256, input.issuedAtMs, input.expiresAtMs, digest);
-        return { controllerId: id, status: "BOUND_STAGE0" };
-      });
-    },
-    admissionState() {
-      return ledger.budgetTransaction(() => {
-        const { policy, stage1, stage1Sha256 } = admissionSnapshot();
-        return { controllerId: policy.controller_id, stage: policy.stage, stage1Count: stage1.length, stage1Sha256 };
-      });
-    },
-    advanceStage(input) {
-      exactKeys(input, new Set(["stage", "acceptance"]), "budget.advanceStage");
-      if (![1,2].includes(input.stage)) budgetError("BUDGET_STAGE_MISMATCH", "阶段只能单向进入1或2");
-      controllerProof("advanceStage", input);
-      return ledger.budgetTransaction(() => {
-        const { policy, stage1, stage1Sha256 } = admissionSnapshot();
-        ledger.activeBudgetGrant();
-        if (input.stage !== policy.stage + 1) budgetError("BUDGET_STAGE_MISMATCH", "不得跳阶段/回退/重置计数");
-        if (input.stage === 1 && input.acceptance !== null) budgetError("BUDGET_STAGE_MISMATCH", "阶段1不接受代替阶段2的标记");
-        if (input.stage === 2) {
-          const a = input.acceptance;
-          exactKeys(a, new Set(["campaignId", "authorizationSha256", "controllerId", "stage1Sha256", "authorId", "reviewerId", "acceptedAtMs",
-            "modelSha256", "billingSha256", "receiptsSha256", "rollbackSha256"]), "budget.stage2Acceptance");
-          for (const key of ["stage1Sha256", "modelSha256", "billingSha256", "receiptsSha256", "rollbackSha256"]) assertHex(a[key], key);
-          assertSafeId(a.authorId, "authorId"); assertSafeId(a.reviewerId, "reviewerId");
-          if (a.authorId === a.reviewerId || a.campaignId !== expected.grantId || a.authorizationSha256 !== expected.authorizationSha256 ||
-              a.controllerId !== policy.controller_id || a.stage1Sha256 !== stage1Sha256 ||
-              !Number.isSafeInteger(a.acceptedAtMs) || a.acceptedAtMs < policy.issued_at_ms || a.acceptedAtMs > clock() ||
-              stage1.length < 1 || stage1.length > 3 || stage1.some(row => row.state !== "SETTLED") ||
-              stage1.reduce((n, row) => n + costOf(row), 0) > 1000) {
-            budgetError("BUDGET_STAGE2_ACCEPTANCE_REQUIRED", "阶段1完整独立接受回执未绑定本授权/controller/全量结果");
-          }
-        }
-        ledger.db.prepare("UPDATE ark_budget_admission_policy SET stage = ?, acceptance_sha256 = ? WHERE singleton = 1")
-          .run(input.stage, input.acceptance === null ? null : canonicalDigest(input.acceptance));
-        return { status: "STAGE_ADVANCED", stage: input.stage };
-      });
-    },
-    registerGrant(input) {
-      exactKeys(input, new Set(["grantId", "capFen"]), "budget.registerGrant");
-      if (input.grantId !== expected.grantId || input.capFen !== expected.capFen) budgetError("BUDGET_GRANT_DRIFT", "登记输入不等于 Host 冻结授权");
-      const proof = operatorProof("registerGrant", input);
-      return ledger.budgetTransaction(() => {
-        const grant = ledger.budgetGrant();
-        if (grant) {
-          if (grant.state !== "ACTIVE" || grant.source_id !== proof.sourceId) budgetError("BUDGET_GRANT_INACTIVE", "历史授权禁止换源或重新启用");
-          return { status: "ALREADY_REGISTERED", ...ledger.budgetSummary() };
-        }
-        ledger.db.prepare(`INSERT INTO ark_budget_grants
-          (singleton, grant_id, cap_fen, authorization_sha256, source_id, registration_proof_sha256, state, created_at_ms)
-          VALUES (1, ?, ?, ?, ?, ?, 'ACTIVE', ?)`).run(expected.grantId, expected.capFen, expected.authorizationSha256, proof.sourceId, proof.proofSha256, clock());
-        return { status: "REGISTERED", ...ledger.budgetSummary() };
-      });
-    },
-    registerQuote(input) {
-      exactKeys(input, new Set(["quoteId", "provider", "model", "jobDigest", "maxCostFen", "priceEvidenceSha256", "validUntilMs"]), "budget.registerQuote");
-      for (const key of ["quoteId", "provider", "model"]) assertSafeId(input[key], key);
-      assertHex(input.jobDigest, "jobDigest");
-      assertHex(input.priceEvidenceSha256, "priceEvidenceSha256");
-      budgetInteger(input.maxCostFen, expected.capFen, "maxCostFen");
-      budgetInteger(input.validUntilMs, Number.MAX_SAFE_INTEGER, "validUntilMs");
-      if (input.validUntilMs <= clock()) budgetError("BUDGET_QUOTE_EXPIRED", "报价已过期");
-      const proof = operatorProof("registerQuote", input);
-      return ledger.budgetTransaction(() => {
-        ledger.activeBudgetGrant();
-        ledger.db.prepare(`INSERT INTO ark_budget_quotes
-          (quote_id, grant_id, provider, model, job_digest, max_cost_fen, price_evidence_sha256, operator_proof_sha256, valid_until_ms)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(input.quoteId, expected.grantId, input.provider, input.model, input.jobDigest, input.maxCostFen, input.priceEvidenceSha256, proof.proofSha256, input.validUntilMs);
-        return { status: "QUOTE_REGISTERED", quote_id: input.quoteId };
-      });
-    },
-    revoke(input) {
-      exactKeys(input, new Set(["grantId"]), "budget.revoke");
-      if (input.grantId !== expected.grantId) budgetError("BUDGET_GRANT_DRIFT", "撤销目标不一致");
-      const proof = operatorProof("revoke", input);
-      return ledger.budgetTransaction(() => {
-        const grant = ledger.budgetGrant();
-        if (!grant) budgetError("BUDGET_GRANT_REQUIRED", "未登记授权");
-        if (grant.revocation_proof_sha256 === null) ledger.db.prepare("UPDATE ark_budget_grants SET state = CASE WHEN state = 'BREACHED' THEN state ELSE 'REVOKED' END, revocation_proof_sha256 = ? WHERE singleton = 1").run(proof.proofSha256);
-        return ledger.budgetSummary();
-      });
-    },
-    settle(input) {
-      exactKeys(input, new Set(["operationId", "provider", "model", "jobDigest", "providerTaskId", "actualCostFen", "billingReceiptSha256"]), "budget.settle");
-      for (const key of ["operationId", "provider", "model", "providerTaskId"]) assertSafeId(input[key], key);
-      assertHex(input.jobDigest, "jobDigest");
-      assertHex(input.billingReceiptSha256, "billingReceiptSha256");
-      budgetInteger(input.actualCostFen, 1_000_000_000, "actualCostFen", 0);
-      const proof = operatorProof("settle", input);
-      const result = ledger.budgetTransaction(() => {
-        const row = ledger.db.prepare("SELECT * FROM ark_budget_reservations WHERE operation_id = ?").get(input.operationId);
-        if (!row || row.provider !== input.provider || row.model !== input.model || row.job_digest !== input.jobDigest) budgetError("BUDGET_SETTLEMENT_UNBOUND", "结算未绑定原预留与供应商任务");
-        if (row.state === "SETTLED") {
-          if (row.actual_cost_fen !== input.actualCostFen || row.provider_task_id !== input.providerTaskId || row.billing_receipt_sha256 !== input.billingReceiptSha256) budgetError("BUDGET_SETTLEMENT_CONFLICT", "已结算金额/凭据不得替换");
-          return { status: "ALREADY_SETTLED", ...ledger.budgetSummary() };
-        }
-        if (row.state !== "UNCERTAIN") budgetError("BUDGET_NOT_DISPATCHED", "未进入发送窗口，不能以结算释放预留");
-        ledger.db.prepare(`UPDATE ark_budget_reservations SET state = 'SETTLED', actual_cost_fen = ?, provider_task_id = ?,
-          billing_receipt_sha256 = ?, settlement_proof_sha256 = ? WHERE operation_id = ?`).run(input.actualCostFen, input.providerTaskId, input.billingReceiptSha256, proof.proofSha256, input.operationId);
-        if (input.actualCostFen > row.max_cost_fen) ledger.db.prepare("UPDATE ark_budget_grants SET state = 'BREACHED' WHERE singleton = 1").run();
-        return { status: input.actualCostFen > row.max_cost_fen ? "COST_BOUND_BREACHED" : "SETTLED", ...ledger.budgetSummary() };
-      });
-      // budgetTransaction has committed. Idempotent reads and rollbacks emit nothing.
-      if (result.status !== 'ALREADY_SETTLED') effects.emit(() => ({ kind: 'charges', ownerKey: null, sessionId: null,
-        requestId: input.operationId, providerTaskId: input.providerTaskId, provider: input.provider,
-        evidence: 'LEGACY_LOCAL_SETTLEMENT_COMMITTED', actualCostFen: input.actualCostFen,
-        billingReceiptSha256: input.billingReceiptSha256, outcome: result.status }));
-      return result;
-    }
-  });
-  const controller = Object.freeze({
-    operator,
-    observeEffects: callback => effects.observe(callback),
-    forConsumer({ provider, model }) {
-      assertSafeId(provider, "provider"); assertSafeId(model, "model");
-      return Object.freeze({
-        reserve(input) {
-          exactKeys(input, new Set(["operationId", "jobDigest", "quoteId"]), "budget.reserve");
-          return ledger.budgetTransaction(() => ledger.reserveInTransaction({ ...input, provider, model }));
-        },
-        reserveAndConsume(input) {
-          exactKeys(input, new Set(["approvalId", "nonce", "jobId", "jobDigest", "outputDir", "quoteId"]), "budget.reserveAndConsume");
-          if (provider !== "volcengine-ark") budgetError("BUDGET_CONSUMER_SCOPE", "只有 Ark 使用其原有提交 claim");
-          for (const key of ["approvalId", "jobId"]) assertSafeId(input[key], key);
-          if (typeof input.nonce !== "string" || !SAFE_NONCE.test(input.nonce) || typeof input.outputDir !== "string" || !input.outputDir || input.outputDir.length > 4096 || CONTROL.test(input.outputDir) || isAbsolute(input.outputDir) || input.outputDir.split(/[\\/]/u).includes("..")) budgetError("BUDGET_INVALID_INPUT", "Ark claim 必须来自 Host 已校验 job 与输出绑定");
-          const { quoteId, ...claim } = input;
-          ledger.consume({ ...claim, at: new Date(clock()).toISOString(), budget: { quoteId, provider, model } });
-          return { status: "RESERVED_AND_CONSUMED", operation_id: input.approvalId };
-        },
-        beginDispatch(operationId) { return ledger.beginBudgetDispatch(operationId, provider, model); },
-        markUncertain(operationId) {
-          return ledger.budgetTransaction(() => {
-            const row = ledger.db.prepare("SELECT state FROM ark_budget_reservations WHERE operation_id = ? AND provider = ? AND model = ?").get(operationId, provider, model);
-            if (!row || row.state === "SETTLED") budgetError("BUDGET_STATE_CONFLICT", "预留不存在或已终结");
-            ledger.db.prepare("UPDATE ark_budget_reservations SET state = 'UNCERTAIN' WHERE operation_id = ?").run(operationId);
-            return ledger.budgetSummary();
-          });
-        },
-        query() { return ledger.budgetTransaction(() => ledger.budgetSummary()); }
-      });
-    },
-    close() { effects.close(); ledger.close(); }
-  });
-  hostBudgetControllers.set(controller, { ledger, expected });
-  return controller;
-}
-
-// Host-maintenance capability only: accepts an already-owned controller, never a
-// path or campaign binding. No registration, initialization or write transaction.
-export function readHostBudgetSummary(controller) {
-  const unknown = (reason) => Object.freeze({
-    schema: "baishang-owner-budget-summary.v1", status: "UNKNOWN", reason,
-    scope: "OWNER_LEDGER_ONLY", grant_id: "UNKNOWN", state: "UNKNOWN",
-    cap_fen: "UNKNOWN", spent_fen: "UNKNOWN", reserved_fen: "UNKNOWN",
-    uncertain_fen: "UNKNOWN", remaining_fen: "UNKNOWN", operation_count: "UNKNOWN",
-    remote_inflight: "UNKNOWN", reserved_operation_count: "UNKNOWN", uncertain_operation_count: "UNKNOWN"
-  });
-  const owner = hostBudgetControllers.get(controller);
-  if (!owner) return unknown("OWNER_UNAVAILABLE");
-  try {
-    // One statement gives the grant and aggregates the same SQLite read snapshot.
-    // Only aggregate data leaves this function; no receipt, task ID or auth hash.
-    const row = owner.ledger.db.prepare(`SELECT g.grant_id, g.state, g.cap_fen, g.authorization_sha256,
-      COALESCE(SUM(CASE WHEN r.state = 'SETTLED' THEN r.actual_cost_fen ELSE 0 END), 0) AS spent_fen,
-      COALESCE(SUM(CASE WHEN r.state = 'RESERVED' THEN r.max_cost_fen ELSE 0 END), 0) AS reserved_fen,
-      COALESCE(SUM(CASE WHEN r.state = 'UNCERTAIN' THEN r.max_cost_fen ELSE 0 END), 0) AS uncertain_fen,
-      COUNT(r.operation_id) AS operation_count,
-      COALESCE(SUM(CASE WHEN r.state = 'RESERVED' THEN 1 ELSE 0 END), 0) AS reserved_operation_count,
-      COALESCE(SUM(CASE WHEN r.state = 'UNCERTAIN' THEN 1 ELSE 0 END), 0) AS uncertain_operation_count,
-      COALESCE(SUM(CASE WHEN r.operation_id IS NOT NULL AND
-        (r.grant_id != g.grant_id OR r.state NOT IN ('SETTLED', 'RESERVED', 'UNCERTAIN') OR
-         (r.state = 'SETTLED' AND r.actual_cost_fen IS NULL)) THEN 1 ELSE 0 END), 0) AS invalid_count
-      FROM ark_budget_grants g LEFT JOIN ark_budget_reservations r ON 1 = 1
-      WHERE g.singleton = 1 GROUP BY g.singleton`).get();
-    if (!row) return unknown("GRANT_NOT_REGISTERED");
-    const expected = owner.expected;
-    if (row.grant_id !== expected.grantId || row.cap_fen !== expected.capFen || row.authorization_sha256 !== expected.authorizationSha256) {
-      return unknown("GRANT_IDENTITY_MISMATCH");
-    }
-    const values = [row.cap_fen, row.spent_fen, row.reserved_fen, row.uncertain_fen, row.operation_count, row.reserved_operation_count, row.uncertain_operation_count];
-    const used = row.spent_fen + row.reserved_fen + row.uncertain_fen;
-    if (row.invalid_count !== 0 || !["ACTIVE", "REVOKED", "BREACHED"].includes(row.state) ||
-        values.some(value => !Number.isSafeInteger(value) || value < 0) || !Number.isSafeInteger(used)) {
-      return unknown("INVALID_AGGREGATES");
-    }
-    return Object.freeze({
-      schema: "baishang-owner-budget-summary.v1", status: "KNOWN", reason: "REGISTERED_OWNER_SNAPSHOT",
-      scope: "OWNER_LEDGER_ONLY", grant_id: row.grant_id, state: row.state, cap_fen: row.cap_fen,
-      spent_fen: row.spent_fen, reserved_fen: row.reserved_fen, uncertain_fen: row.uncertain_fen,
-      remaining_fen: Math.max(0, row.cap_fen - used), operation_count: row.operation_count,
-      remote_inflight: "UNKNOWN", reserved_operation_count: row.reserved_operation_count, uncertain_operation_count: row.uncertain_operation_count
-    });
-  } catch {
-    // Closed owner, schema failure, lock/read errors: no raw errors or guessed zero.
-    return unknown("SUMMARY_READ_FAILED");
-  }
-}
-
-// Normal Host starts may reopen the one registered ledger, never bootstrap a
-// replacement allowance. Initial creation/registration is a separate operator
-// transaction; a lost file or an empty ledger is a recovery condition.
-export function openExistingHostBudgetController(options) {
-  if (!options || typeof options.storagePath !== "string" || !isAbsolute(options.storagePath)) budgetError("BUDGET_HOST_CONFIG", "必须绑定唯一 Host 持久总账路径");
-  try { lstatSync(options.storagePath); } catch (error) {
-    if (error?.code === "ENOENT") budgetError("BUDGET_LEDGER_RECOVERY_REQUIRED", "已登记总账缺失，禁止自动创建或重新授额");
-    throw error;
-  }
-  const controller = createHostBudgetController(options);
-  try {
-    if (!hostBudgetControllers.get(controller).ledger.budgetGrant()) budgetError("BUDGET_LEDGER_RECOVERY_REQUIRED", "启动总账没有既有授权，禁止自动登记补额");
-    return controller;
-  } catch (error) { controller.close(); throw error; }
 }
 
 async function openLedger(workspace, configuredPath) {
@@ -1912,22 +1179,6 @@ async function writeReceipt(outputDir, receipt, fileName = "ark-submission-recei
   }
 }
 
-function queryReceiptName() {
-  return `ark-query-${Date.now()}-${randomUUID()}.json`;
-}
-
-async function writeOutputClaim(outputDir, approval) {
-  return writeReceipt(outputDir, {
-    schema_version: "ark-output-claim.v1",
-    approval_id: approval.approval_id,
-    job_id: approval.job_id,
-    job_digest: approval.job_digest,
-    output_dir: approval.output_dir,
-    claimed_at: new Date().toISOString(),
-    immutable: true
-  }, "ark-output-claim.json");
-}
-
 async function confirmOutputClaim(workspace, outputDir, approval) {
   const claimPath = relativePosix(workspace, resolve(outputDir, "ark-output-claim.json"));
   const claim = (await readJsonFile(workspace, claimPath, "output_claim", outputDir)).value;
@@ -1951,54 +1202,6 @@ async function writeOrConfirmReceipt(workspace, outputDir, receipt, fileName, as
     if (canonicalDigest(existing) !== canonicalDigest(receipt)) throw new ArkBridgeError("RECEIPT_CONFLICT", `${fileName}与当前任务终态冲突`, 409);
     return true;
   }
-}
-
-function submissionReceipt(approval, state, { taskId = null, httpStatus = null, outcomeCode = null, approvalDigest, at, governance, humanAuthorization, paidPostAttempts = 1, providerRequestId = "UNKNOWN", apiModel = "UNKNOWN", voiceCharacters, lockedDialogueSha256 }) {
-  return {
-    schema_version: "ark-submission-receipt.v1",
-    ...(voiceCharacters ? {voice_characters:voiceCharacters,locked_dialogue_sha256:lockedDialogueSha256} : {}),
-    approval_id: approval.approval_id,
-    approval_digest: approvalDigest,
-    job_id: approval.job_id,
-    job_digest: approval.job_digest,
-    provider: "volcengine-ark",
-    state,
-    task_id: taskId,
-    http_status: httpStatus,
-    outcome_code: outcomeCode,
-    submitted_at: at,
-    provider_evidence: { ...generationProviderEvidence(approval, null, { model: apiModel }, providerRequestId), request_id_source: providerRequestId === "UNKNOWN" ? "UNKNOWN" : "ARK_CREATE_RESPONSE_HEADER" },
-    paid_post_attempts: paidPostAttempts,
-    automatic_post_retries: 0,
-    credential_resolution: "HOST_RUNTIME_ONLY",
-    model_access_verification: taskId === null ? "NOT_CONFIRMED" : "CREATE_ACCEPTED",
-    cloud_hard_spend_cap_enforced: false,
-    governance_sha256: governance.sha256,
-    governance_external_paid_generation_enabled: governance.external_paid_generation_enabled,
-    authorization_basis: governance.authorization_basis,
-    approval_channel: humanAuthorization.channel,
-    ...(humanAuthorization.channel === ARK_CARRIED_TASK_CHANNEL ? {
-      authorization_source_id: humanAuthorization.authorization_source_id,
-      authorization_source_sha256: humanAuthorization.authorization_source_sha256,
-      human_message_id_sha256: humanAuthorization.human_message_id_sha256,
-      human_turn: humanAuthorization.human_turn,
-      current_task_message_sha256: humanAuthorization.human_authorization_sha256,
-      session_id_sha256: humanAuthorization.session_id_sha256,
-      current_task_content_sha256: humanAuthorization.current_task_content_sha256
-    } : humanAuthorization.channel === ARK_HOST_BATCH_CHANNEL ? {
-      grant_id: humanAuthorization.grant_id,
-      batch_authorization_sha256: humanAuthorization.authorization_sha256,
-      quote_id: humanAuthorization.quote_id,
-      reserved_max_cost_fen: humanAuthorization.max_cost_fen,
-      price_evidence_sha256: humanAuthorization.price_evidence_sha256
-    } : {
-      human_message_id_sha256: humanAuthorization.human_message_id_sha256,
-      human_turn: humanAuthorization.human_turn,
-      human_authorized_at: humanAuthorization.human_authorized_at,
-      human_authorization_sha256: humanAuthorization.human_authorization_sha256
-    }),
-    contains_credentials_or_asset_ids: false
-  };
 }
 
 async function downloadMedia(options) {
@@ -2123,16 +1326,12 @@ export async function createArkExecutor({
   assertCharacterAuthority = null,
   revalidateCharacterAuthority = null,
   resolveLocalReferenceImage = null,
-  assertRightsAuthority,
+  // R69 (E §2.4): the selected role's own portrait as stored, { roleId, catalogRevision, sha256, bytes }, for the identity
+  // check of a fitted portrait at submit.
+  readCharacterReferenceSource = null,
   fetchImpl = globalThis.fetch,
   ledgerPath,
-  hostBudgetController,
-  hostBudgetRequired = false,
-  paidGenerationAuthorization = null,
-  assertTaskAdmission = null,
   durableHost = null,
-  governancePath = resolve(workspaceRoot, "config/governance.yaml"),
-  hardCapCny = DEFAULT_MAX_AMOUNT_CNY,
   requestTimeoutMs = 30_000,
   pollAttempts = 60,
   queryRetries = 3,
@@ -2148,34 +1347,8 @@ export async function createArkExecutor({
   ffmpegSha256,
   now = () => Date.now()
 }) {
-  // Restore the existing task-bound single-use path; explicit budget-required mounts remain guarded below.
-  if (paidGenerationAuthorization !== null) {
-    exactKeys(paidGenerationAuthorization, new Set(["sourceId", "sourceSha256"]), "paidGenerationAuthorization");
-    assertSafeText(paidGenerationAuthorization.sourceId, "paidGenerationAuthorization.sourceId", 256);
-    assertHex(paidGenerationAuthorization.sourceSha256, "paidGenerationAuthorization.sourceSha256");
-    paidGenerationAuthorization = Object.freeze({ ...paidGenerationAuthorization });
-    if (hostBudgetRequired || hostBudgetController !== undefined) throw new ArkBridgeError("EXECUTOR_CONFIG", "沿用用户任务授权不能同时挂旧试验预算", 500);
-  }
-  // Runtime dependency only: never read this verifier or an admission from JSON config/tool input.
-  function checkCurrentTask(readHuman, jobId, jobDigest) {
-    if (paidGenerationAuthorization === null || typeof assertTaskAdmission !== "function") throw new ArkBridgeError("CURRENT_TASK_ADMISSION_UNAVAILABLE", "Host 当前生成任务来源尚未接线；模型不能补造", 409);
-    if (typeof readHuman !== "function") throw new ArkBridgeError("TASK_CONTEXT_REQUIRED", "必须由 Host 重读当前会话", 409);
-    const human = readHuman();
-    human.assertActivePlan?.();
-    if (typeof human?.sessionId !== "string" || !human.sessionId || typeof human.humanMessageId !== "string" || !human.humanMessageId || !Number.isSafeInteger(human.turn) || human.turn < 0 || typeof human.rawText !== "string" || !human.rawText.trim() || !Number.isFinite(Date.parse(human.capturedAt)) || typeof human.contentSha256 !== "string" || !HEX64.test(human.contentSha256)) throw new ArkBridgeError("TASK_CONTEXT_REQUIRED", "缺少稳定 Host session/message/turn/附件来源", 409);
-    assertSafeText(jobId, "task.jobId", 128);
-    assertHex(jobDigest, "task.jobDigest");
-    const binding = Object.freeze({ workspaceRoot, sessionId: human.sessionId, humanMessageId: human.humanMessageId,
-      turn: human.turn, capturedAt: human.capturedAt, contentSha256: human.contentSha256,
-      textSha256: fileDigest(Buffer.from(human.rawText)), jobId, jobDigest,
-      ...(human.planContext ? {planContext:human.planContext} : {}),
-      authorizationSourceId: paidGenerationAuthorization.sourceId,
-      authorizationSourceSha256: paidGenerationAuthorization.sourceSha256 });
-    if (assertTaskAdmission(binding) !== true) throw new ArkBridgeError("CURRENT_TASK_ADMISSION_REQUIRED", "当前 Host 生成任务未关联这个 job 与授权来源", 409);
-    return binding;
-  }
   const workspace = await secureRoot(workspaceRoot);
-  if (typeof resolveCredential !== "function" || typeof resolveVideoBinding !== "function" || durableHost===null&&typeof assertRightsAuthority !== "function" || typeof fetchImpl !== "function") throw new ArkBridgeError("EXECUTOR_CONFIG", "执行桥依赖不完整", 500);
+  if (typeof resolveCredential !== "function" || typeof resolveVideoBinding !== "function" || typeof fetchImpl !== "function") throw new ArkBridgeError("EXECUTOR_CONFIG", "执行桥依赖不完整", 500);
   if (resolveProviderBinding !== null && typeof resolveProviderBinding !== "function") throw new ArkBridgeError("EXECUTOR_CONFIG", "Ark 配置身份解析未接线", 500);
   if (captureModelVerification !== null && typeof captureModelVerification !== "function") throw new ArkBridgeError("EXECUTOR_CONFIG", "模型验证回执接线无效", 500);
   if (assertCharacterAuthority !== null && typeof assertCharacterAuthority !== "function") throw new ArkBridgeError("EXECUTOR_CONFIG", "会员角色归属核验未接线", 500);
@@ -2204,11 +1377,9 @@ export async function createArkExecutor({
     if (typeof value !== "string" || !value.trim() || CONTROL.test(value)) throw new ArkBridgeError("CREDENTIAL_UNAVAILABLE", "任务原 Ark 配置凭据不可用", 409);
     return value;
   }
-  // Deprecated hardCapCny is ignored; historical ledgers are never rewritten.
   if (!Number.isInteger(requestTimeoutMs) || requestTimeoutMs < 1_000 || requestTimeoutMs > 120_000) throw new ArkBridgeError("EXECUTOR_CONFIG", "requestTimeoutMs 必须在 1-120 秒之间", 500);
   if (!Number.isInteger(pollAttempts) || pollAttempts < 1 || pollAttempts > 180 || !Number.isInteger(queryRetries) || queryRetries < 0 || queryRetries > 5 || !Number.isInteger(mediaRetries) || mediaRetries < 0 || mediaRetries > 3 || !Number.isInteger(pollLeaseMs) || pollLeaseMs < 5 * 60_000 || pollLeaseMs > 30 * 60_000) throw new ArkBridgeError("EXECUTOR_CONFIG", "查询、租约与下载重试上限无效", 500);
   if (typeof sleep !== "function" || typeof now !== "function") throw new ArkBridgeError("EXECUTOR_CONFIG", "时钟与有界查询依赖不完整", 500);
-  if (typeof governancePath !== "string" || !isAbsolute(governancePath)) throw new ArkBridgeError("EXECUTOR_CONFIG", "governancePath 必须是绝对路径", 500);
   const customQc = [probeVideo, decodeVideo, verifyImage].every((entry) => typeof entry === "function");
   if (!customQc && [probeVideo, decodeVideo, verifyImage].some((entry) => entry !== undefined)) throw new ArkBridgeError("EXECUTOR_CONFIG", "自定义 QC 依赖必须完整注入", 500);
   const customQcFunctions = customQc ? { probeVideo, decodeVideo, verifyImage } : null;
@@ -2222,16 +1393,11 @@ export async function createArkExecutor({
       verifyImage: (path, signal) => defaultVerifyImage(ffmpeg, path, signal)
     };
   };
-  const sharedBudget = hostBudgetController === undefined ? null : hostBudgetControllers.get(hostBudgetController);
-  if (typeof hostBudgetRequired !== "boolean" || (hostBudgetRequired && !sharedBudget)) throw new ArkBridgeError("BUDGET_HOST_CONFIG", "本批 Host 预算缺失，禁止回退旧版无预算执行路径", 409);
-  if (hostBudgetController !== undefined && !sharedBudget) throw new ArkBridgeError("BUDGET_HOST_CONFIG", "预算必须来自同一模块的 Host 构造期实例，不接受参数伪造", 409);
-  if (sharedBudget && ledgerPath !== undefined) throw new ArkBridgeError("BUDGET_HOST_CONFIG", "批次模式禁止另配第二份 ledgerPath", 409);
-  const batchMode = sharedBudget !== null;
-  if(durableHost!==null && (batchMode || ['captureScope','captureAuthority','runCollection','registerCompletion','verifyRegistration','notify'].some(key=>typeof durableHost[key]!=='function')||
+  if(durableHost!==null && (['captureScope','captureAuthority','runCollection','registerCompletion','verifyRegistration','notify'].some(key=>typeof durableHost[key]!=='function')||
     typeof durableHost.collectMedia!=='function'&&typeof durableHost.resolveMediaHosts!=='function')) {
     throw new ArkBridgeError('DURABLE_HOST_REQUIRED','持久生成必须由既有 Host 服务接线',409);
   }
-  const ledger = sharedBudget?.ledger ?? await openLedger(workspace, ledgerPath);
+  const ledger = await openLedger(workspace, ledgerPath);
   const durableStore=durableHost===null?null:createDurableGenerationStore(ledger,{now});
   const captureOriginalScope=selector=>typeof durableHost.captureOwnerScope==='function'
     ?durableStore.originalScope(durableHost.captureOwnerScope(),selector):durableHost.captureScope();
@@ -2256,7 +1422,6 @@ export async function createArkExecutor({
   const effectIdentity = record => ({ ownerKey: record.ownerKey ?? null, sessionId: record.binding?.sessionId ?? null,
     requestId: record.requestId ?? record.approvalId ?? null, durableJobId: record.durableJobId ?? null,
     intentId: record.requestIntent?.source?.humanMessageId ?? null, providerTaskId: record.taskId ?? null });
-  let legacySettlementObserver;
   const effects = createEffectObservers(() => {
     // Capture the original owner capability once; replacement owners never rebind this observer.
     const owner = durableHost?.captureOwnerScope?.();
@@ -2281,12 +1446,24 @@ export async function createArkExecutor({
         reason: complete ? null : 'UNBOUND_TRUNCATED_OR_ACTIVE_ORIGINAL_INVENTORY',
         coverage: { providerSubmissions: { status: complete ? 'KNOWN' : 'UNKNOWN', source: 'Ark.CreatePOST' },
           charges: { status: 'UNKNOWN', reason: 'AUTHORITATIVE_MEDIA_SETTLEMENT_COVERAGE_UNAVAILABLE' } },
-        legacySettlement: legacySettlementObserver?.read() ?? null };
+        legacySettlement: null };
     };
     const initial = read();
     return () => ({ ...read(), initialPending: initial.pending ?? null, initialUnreconciled: initial.unreconciled ?? null,
       initialInventoryComplete: initial.initialInventoryComplete === true });
   });
+  // R69 (C §4.2 v1.2, D §2): the status the card reads carries chat D's CostJob, derived from the same status and the
+  // frozen job's model and spec. Never an amount (owner O12-A). A job file that cannot be read leaves `cost` out.
+  function statusWithCost(scope,durableJobId,status){
+    let facts;
+    try{facts=durableStore.costFacts(scope,durableJobId);}catch{return status;}
+    if(!facts)return status;
+    try{
+      const pin=pinDeliveryFile(facts.jobPath,'job',facts.jobSha256),job=parseJsonNoDuplicates(decodeUtf8(pin.bytes,'job'),'job'),s=job.settings??{};
+      return Object.freeze({...status,cost:projectCostJob({status,quote:{model:s.model,spec:{resolution:s.resolution,ratio:s.ratio,durationSeconds:s.duration_seconds}},
+        resubmissions:facts.resubmissions})});
+    }catch{return status;}
+  }
   function trackConfirmation(pending) {
     confirmationOperations.add(pending);pending.then(()=>confirmationOperations.delete(pending),()=>confirmationOperations.delete(pending));return pending;
   }
@@ -2384,6 +1561,22 @@ export async function createArkExecutor({
       rolesSha256:s.characters_sha256,rightsSha256:input.rightsSha256??null,step:input.step,workId:b.workId,snapshot:s,preparationSha256:input.preparationSha256},current,hostBinding);
     return {durableJobId:saved.durableJobId,revision:saved.revision};
   }
+  // R69 / UR-15 + UR-16 (chat E §2.4): a fitted portrait is sent from the freeze folder (its sha256 is the job's
+  // reference_sha256), never re-fitted; identity: the selected role's own portrait still hashes to source_sha256, at the
+  // plan's role and catalog revision. The submit-time contract check stays (the fitted file is always a PNG in range).
+  async function readFittedReferenceImage(files,c){
+    const fitted=files.fittedRoleImages?.get(c.character_id);
+    if(!fitted||fitted.sha256!==c.image.reference_sha256||fitted.item.source?.sha256!==c.image.source_sha256)
+      throw new ArkBridgeError('CHARACTER_DRIFT','角色参考图适配记录与冻结任务不一致',409);
+    if(typeof readCharacterReferenceSource!=='function')throw new ArkBridgeError('LOCAL_REFERENCE_UNAVAILABLE','Host 角色参考图读取器未接线',409);
+    let source;
+    try{source=await readCharacterReferenceSource(c.character_name,c.catalog_revision);}
+    catch{throw new ArkBridgeError('LOCAL_REFERENCE_UNAVAILABLE','Host 角色参考图读取失败',409);}
+    if(source?.roleId!==c.character_id||source.catalogRevision!==c.catalog_revision||!Buffer.isBuffer(source.bytes)||fileDigest(source.bytes)!==c.image.source_sha256)
+      throw new ArkBridgeError('CHARACTER_DRIFT','角色参考图不是所选角色自己的文件',409);
+    return validateLocalReferenceImage({characterName:c.character_name,catalogRevision:c.catalog_revision,sha256:fitted.sha256,mimeType:'image/png',
+      size:fitted.bytes.length,bytes:fitted.bytes},c.character_name,c.catalog_revision);
+  }
   async function v6Files(jobPin,check) {
     const validation=await generationValidation(check);check();jobPin.check();
     const job=parseJsonNoDuplicates(decodeUtf8(jobPin.bytes,'job'),'job');validateJob(job,validation);
@@ -2392,41 +1585,19 @@ export async function createArkExecutor({
       const pin=pinDeliveryFile(resolve(dir,descriptor.path),label,descriptor.sha256);pins.push(pin);return pin;
     };
     const prompt=read(job.prompt,'prompt');
+    // R69 (E §2.4): a fitted role portrait is a frozen file of this job, pinned like the prompt (sha256 from media_fit).
+    const fittedRoleImages=new Map();
+    for(const item of job.media_fit?.items??[]){
+      if(typeof item?.subject!=='string'||!item.subject.startsWith('character:')||item.omitted||!item.fitted)continue;
+      const pin=read({path:item.fitted.path,sha256:item.fitted.sha256},'character-image');
+      fittedRoleImages.set(item.subject.slice('character:'.length),{bytes:pin.bytes,sha256:pin.sha256,item});
+    }
     const locked=job.locked_dialogue?read(job.locked_dialogue,'dialogue'):null;
     const dialogue=locked?parseJsonNoDuplicates(decodeUtf8(locked.bytes,'dialogue'),'dialogue'):null;
     validatePromptV6(decodeUtf8(prompt.bytes,'prompt'),dialogue,job,validation);
     const current=()=>{check();for(const pin of pins)pin.check();};current();
-    return {job,validation,prompt:decodeUtf8(prompt.bytes,'prompt'),lockedDialogueBytes:locked?.bytes??null,rights:null,check:current,
+    return {job,validation,prompt:decodeUtf8(prompt.bytes,'prompt'),lockedDialogueBytes:locked?.bytes??null,rights:null,check:current,fittedRoleImages,
       references:pins.map(pin=>({path:pin.actual,sha256:pin.sha256}))};
-  }
-  function batchAuthorizationFile(jobFile, allowClosed = false) {
-    const job = jobFile.value;
-    if (isDualJob(job)) throw new ArkBridgeError("DUAL_CHARACTER_BATCH_UNSUPPORTED","Dual-role jobs require current-plan authorization",409);
-    const grant = allowClosed ? ledger.budgetGrant() : ledger.activeBudgetGrant();
-    if (!grant) budgetError("BUDGET_GRANT_REQUIRED", "未登记本批 Host 授权");
-    const jobDigest = canonicalDigest(job);
-    const quote = ledger.db.prepare("SELECT * FROM ark_budget_quotes WHERE grant_id = ? AND provider = ? AND model = ? AND job_digest = ?").get(grant.grant_id, "volcengine-ark", job.settings.model, jobDigest);
-    if (!quote) budgetError("BUDGET_QUOTE_UNBOUND", "当前不可变 job 没有 Host 验证的最大费用与价格报价");
-    if (!allowClosed && quote.valid_until_ms <= now()) budgetError("BUDGET_QUOTE_EXPIRED", "当前报价已失效");
-    const approvalId = "ark-batch-" + canonicalDigest({ grantId: grant.grant_id, jobDigest }).slice(0, 40);
-    const profile = governedModelProfile(job.settings.model);
-    const approval = {
-      schema_version: "ark-host-batch-job-authorization.v1", source: "host_registered_campaign",
-      grant_id: grant.grant_id, authorization_sha256: grant.authorization_sha256,
-      quote_id: quote.quote_id, max_cost_fen: quote.max_cost_fen, price_evidence_sha256: quote.price_evidence_sha256,
-      approval_id: approvalId, nonce: canonicalDigest({ approvalId, source: grant.authorization_sha256 }),
-      consumption: "SINGLE_USE", scope: "PAID_VIDEO_GENERATION_ONLY",
-      job_id: job.job_id, job_path: relativePosix(workspace, jobFile.actual), job_digest: jobDigest,
-      character_name: characterBindings(job)[0].character_name, character_catalog_revision: characterBindings(job)[0].catalog_revision,
-      ...(isDualJob(job) ? {characters:characterIdentities(job)} : {}),
-      model: job.settings.model, resolution: job.settings.resolution, ratio: job.settings.ratio, duration_seconds: job.settings.duration_seconds,
-      rights_sha256: job.rights_attestation.sha256, docs_index_sha256: job.docs_snapshot.index_sha256,
-      output_dir: relativePosix(workspace, resolve(dirname(jobFile.actual), job.output_dir)),
-      max_amount_cny: job.cost.max_amount,
-      approved_at: new Date(grant.created_at_ms).toISOString(), expires_at: new Date(quote.valid_until_ms).toISOString(),
-      unit_price_per_million_tokens: profile.unit_price_per_million_tokens, pricing_source_url: profile.pricing_source_url
-    };
-    return { value: approval, bytes: Buffer.from(JSON.stringify(approval)), quote };
   }
   async function readCharacterStatuses(job,jobDir) {
     const files=[];
@@ -2474,22 +1645,6 @@ export async function createArkExecutor({
     return image;
   }
   let executeTail = Promise.resolve();
-  const recoverAcceptedTask = async (approval, approvedRoot, expectedTaskId = null) => {
-    const current = ledger.get(approval.approval_id);
-    if (!current || current.state !== "SUBMITTING" || current.task_id !== null) return current;
-    const recoveryName = `ark-task-recovery-${approval.approval_id}.json`;
-    const recoveryPath = relativePosix(workspace, resolve(approvedRoot, recoveryName));
-    const recovery = (await readJsonFile(workspace, recoveryPath, "task_recovery_receipt", approvedRoot)).value;
-    if (!isRecord(recovery) || recovery.schema_version !== "ark-submission-receipt.v1" || recovery.approval_id !== approval.approval_id || recovery.job_id !== approval.job_id || recovery.job_digest !== approval.job_digest || recovery.state !== "SUBMITTED" || typeof recovery.task_id !== "string" || !SAFE_ID.test(recovery.task_id) || SENSITIVE.test(JSON.stringify(recovery))) {
-      throw new ArkBridgeError("RECOVERY_RECEIPT_DRIFT", "已接受任务的恢复回执无效", 409);
-    }
-    if (expectedTaskId !== null && recovery.task_id !== expectedTaskId) throw new ArkBridgeError("RESUME_TASK_DRIFT", "恢复回执不属于原 task ID", 409);
-    assertCharacterAuthority?.();
-    ledger.recoverAcceptedTask(approval.approval_id, approval.job_digest, recovery.task_id, new Date(now()).toISOString());
-    return ledger.get(approval.approval_id);
-  };
-
-
   // Registration requires a live collector lease. Delivered artifacts reopen
   // their immutable original binding read-only, without creating a new lease.
   function pinDeliveryFile(raw,label,expectedSha256=null) {
@@ -2794,9 +1949,8 @@ export async function createArkExecutor({
         const providerUsage=controlledProviderUsage(result.usage);
         if(providerUsage) {
           const usage={completionTokens:providerUsage.completion_tokens,totalTokens:providerUsage.total_tokens??null};
-          let estimatedCost=null;
-          if(files?.validation.catalog){try{estimatedCost=usageCostSeedance(files.validation.catalog,job.settings,providerUsage);}catch{/* Informational estimate may be unavailable. */}}
-          control.saveUsage(usage,estimatedCost);
+          // R69 (owner O12-A): tokens only; no amount is computed for a job.
+          control.saveUsage(usage,null);
         }
         const mediaControl=Object.freeze({...control,assertCurrent:sourceCheck,
           current:()=>{sourceCheck();return control.assertCurrent();},
@@ -2833,9 +1987,42 @@ export async function createArkExecutor({
     return durableHost.runCollection(originalCollectionRecord(record),control,async()=>{
       control.assertCurrent();
       const scope=captureOriginalScope({durableJobId:record.durableJobId});assertOriginalScope(scope);
-      // A provider request ID or a similar list row is not an exact task binding.
-      // With no retained task ID there is no safe GET target; never scan or infer NOT_CREATED.
-      return {limitation:{code:'RECONCILIATION_BINDING_UNAVAILABLE',field:'submission',retryable:false}};
+      // R69 / UR-02 (C §5.3): check the original at Ark. Only a bounded proof of absence (two complete, trusted, positively
+      // controlled empty reads of the same attempt) lets the same request be sent again; only the request's own seed adopts
+      // a task; anything else stays unknown and is reported. A legacy approval-era row is never checked (never resent).
+      if(!record.requestIntent||typeof durableStore.originalCheckRow!=='function')
+        return {limitation:{code:'ORIGINAL_CHECK_NOT_APPLICABLE',field:'submission',retryable:false}};
+      const row=durableStore.originalCheckRow(scope,record.durableJobId);control.assertCurrent();
+      const jobPin=pinDeliveryFile(record.binding.jobPath,'job',record.binding.jobSha256);
+      const job=parseJsonNoDuplicates(decodeUtf8(jobPin.bytes,'job'),'job'),s=job.settings??{};
+      const dispatch=originalCheckInput(row,{requestTimeoutMs,spec:{resolution:s.resolution,ratio:s.ratio,duration:s.duration_seconds,generate_audio:s.generate_audio}});
+      const check=()=>{control.assertCurrent();jobPin.check();};
+      const provider=await providerForJob(job,check);check();
+      if(canonicalDigest(provider)!==scope.providerKey)throw new ArkBridgeError('PROVIDER_BINDING_DRIFT','原配置范围不一致',409);
+      const credential=await credentialForProvider(provider);check();
+      let skewMs=null;
+      // Ark's List: unfiltered (never by model: an endpoint ID or another spelling must still be seen), paged, last 7 days.
+      const listTasks=async({page_num,page_size})=>{
+        check();
+        const url=new URL(provider.baseUrl+'/contents/generations/tasks');
+        url.searchParams.set('page_num',String(page_num));url.searchParams.set('page_size',String(page_size));
+        const response=await fetchImpl(url.href,{method:'GET',redirect:'error',headers:{authorization:'Bearer '+credential},
+          signal:AbortSignal.any([control.signal??durableAbort.signal,AbortSignal.timeout(requestTimeoutMs)])});
+        const date=Date.parse(response.headers?.get?.('date')??'');if(skewMs===null&&Number.isFinite(date))skewMs=date-Date.now();
+        if(response.status!==200)throw new ArkBridgeError('QUERY_UNAVAILABLE','原任务列表暂不可读',409);
+        const value=await responseJson(response,8*1024*1024,'list_response');check();
+        return {total:value?.total,items:Array.isArray(value?.items)?value.items:null};
+      };
+      const now=Date.now(),held=durableStore.accountTasks(scope);
+      const previous=durableStore.originalCheck(scope,record.durableJobId);
+      const result=await checkOriginalCreate({dispatch,listTasks,boundTaskIds:new Set(held.map(x=>x.taskId)),
+        knownTaskIds:new Set(held.filter(x=>now-x.sentAtMs>=3_600_000&&now-x.sentAtMs<6*86_400_000).map(x=>x.taskId)),
+        previous,now,clockSkewMs:Number.isFinite(previous?.evidence?.clockSkewMs)?previous.evidence.clockSkewMs:0});
+      check();
+      result.evidence={...result.evidence,clockSkewMs:skewMs??0};
+      if(result.verdict==='ACCEPTED')return {...result,matches:[{id:result.taskId}],verifyCorrelation:()=>({approvalId:row.approval_id,jobDigest:row.job_digest,
+        providerKey:row.sd_provider,accountKey:row.sd_account,evidenceSha256:createHash('sha256').update(JSON.stringify(result.evidence)).digest('hex'),taskId:result.taskId})};
+      return result;
     });
   }
   function originalControl(control={}) {
@@ -2847,7 +2034,9 @@ export async function createArkExecutor({
     check();return {signal,assertCurrent:check};
   }
   async function readJobOriginal(input,control) {
-    exactKeys(input,new Set(['jobId']),'original_job_status');
+    exactKeys(input,new Set(isRecord(input)&&Object.hasOwn(input,'afterRevision')?['jobId','afterRevision']:['jobId']),'original_job_status');
+    if(Object.hasOwn(input,'afterRevision')&&(!Number.isSafeInteger(input.afterRevision)||input.afterRevision<1))
+      throw new ArkBridgeError('INVALID_TOOL_INPUT','原状态 revision 无效',400);
     const current=originalControl(control),jobId=input.jobId,scope=captureOriginalScope({durableJobId:jobId});
     const held=durableStore.preparationSource(scope,{durableJobId:jobId});
     const record=held?.hostBinding?{durableJobId:jobId,ownerKey:scope.ownerKey,binding:held.hostBinding}:durableStore.get(scope,jobId);
@@ -2855,7 +2044,11 @@ export async function createArkExecutor({
     return durableHost.runCollection(originalCollectionRecord(record),{signal:current.signal,assertCurrent:check},async()=>{
       check();assertOriginalScope(scope);
       if(held)pinDeliveryFile(held.input.descriptorPath,'preparation',held.input.descriptorSha256).check();
-      check();return {...durableStore.originalLocator(scope,jobId),status:durableStore.status(scope,jobId)};
+      const status=input.afterRevision===undefined?durableStore.status(scope,jobId):
+        await durableCollector.waitForRevision(scope,jobId,input.afterRevision,{signal:current.signal,assertCurrent:check});
+      check();assertOriginalScope(scope);
+      if(held)pinDeliveryFile(held.input.descriptorPath,'preparation',held.input.descriptorSha256).check();
+      check();return {...durableStore.originalLocator(scope,jobId),status};
     });
   }
   async function resumeOriginal(input,control) {
@@ -2881,7 +2074,7 @@ export async function createArkExecutor({
       const checked=async fn=>{check();const result=await fn();check();return result;};
       const job=parseJsonNoDuplicates(decodeUtf8(jobPin.bytes,'job'),'job'),approval=parseJsonNoDuplicates(decodeUtf8(approvalPin.bytes,'approval'),'approval');
       if(['ark-human-video-job.v6','ark-human-video-job.v7'].includes(job.schema_version))throw new ArkBridgeError('LEGACY_BINDING_MISMATCH','新任务必须使用原持久入口',409);
-      validateJob(job);validateApproval(approval,now(),hardCapCny,{allowExpired:true});check();
+      validateJob(job);legacyApprovalIdentity(approval);check();
       if(job.job_id!==bound.jobId||job.version!==input.version||canonicalDigest(job)!==bound.jobDigest||
           approval.approval_id!==bound.approvalId||approval.job_path!==bound.jobPath||approval.job_id!==job.job_id||approval.job_digest!==bound.jobDigest||
           !approvalCharactersMatch(approval,job)||approval.model!==job.settings.model||approval.resolution!==job.settings.resolution||
@@ -2902,7 +2095,7 @@ export async function createArkExecutor({
       check();return {...durableStore.originalLocator(scope,durableJobId),status:durableStore.status(scope,durableJobId)};
     });
   }
-  async function prepareCreate(jobPin,scope,check,signal) {
+  async function prepareCreate(jobPin,scope,check,signal,record=null) {
     assertOriginalScope(scope);
     const files=await v6Files(jobPin,check);files.check();const {job}=files;
     const owner=durableHost.readOwner?.();
@@ -2914,12 +2107,18 @@ export async function createArkExecutor({
     const bindings=[];const localImages=new Map();
     for(const c of job.characters){
       const bound=await checked(()=>resolveVideoBinding(c.character_name,c.catalog_revision,provider,{includeVoiceReference:c.uses_voice&&job.settings.generate_audio}));bindings.push(bound);
-      if(c.image?.kind==='local_reference_image')localImages.set(c.character_id,await checked(()=>readLocalReferenceImage(resolveLocalReferenceImage,c.character_name,c.catalog_revision)));
+      if(c.image?.kind==='local_reference_image')localImages.set(c.character_id,await checked(()=>c.image.source_sha256
+        ?readFittedReferenceImage(files,c):readLocalReferenceImage(resolveLocalReferenceImage,c.character_name,c.catalog_revision)));
     }
     const payload=buildArkPayload({job,providerBinding:provider,prompt:files.prompt,lockedDialogueBytes:files.lockedDialogueBytes,
-      bindings,localImages,v6Validation:files.validation}),body=serializeArkPayload(payload);
+      bindings,localImages,v6Validation:files.validation});
+    // R69 / UR-02 (C §5.3, owner O2): a task-intent request carries its own fixed seed. After a lost answer, a listed task
+    // is adopted only by this seed; the same request resent after a proven absence sends the same bytes.
+    const seed=record?.requestIntent&&typeof record.approvalId==='string'?requestSeed(record.approvalId):null;
+    if(seed!==null)payload.seed=seed;
+    const body=serializeArkPayload(payload);
     const requestEvidence={bodySha256:createHash('sha256').update(body).digest('hex'),model:payload.model,
-      content:payload.content.map((item,index)=>({index,type:item.type,role:item.role??null}))};
+      content:payload.content.map((item,index)=>({index,type:item.type,role:item.role??null})),...(seed===null?{}:{seed})};
     const diagnosticPrivateValues=payload.content.flatMap(item=>{
       const value=item.type==='text'?item.text:item[item.type]?.url;
       return typeof value==='string'?[value,...(value.startsWith('asset://')?[value.slice(8)]:[])]:[];
@@ -2950,7 +2149,7 @@ export async function createArkExecutor({
       token=durableStore.claim(scope,durableJobId,'create-'+randomUUID(),{dispatch:true,configured:queue.configured,verifiedLimit:queue.verifiedLimit,checkPolicy:queue.check});
       if(!token)return;
       await durableHost.runCollection(originalCollectionRecord(record),{signal,assertCurrent:check},async()=>{
-        check();const ready=await prepareCreate(jobPin,scope,check,signal);check();
+        check();const ready=await prepareCreate(jobPin,scope,check,signal,record);check();
         const credential=await credentialForProvider(ready.provider);check();
         await revalidateCharacterAuthority?.();check();await queue.assertCurrent();check();
         if(typeof durableHost.assertPreparationPlanCurrent!=='function')throw new ArkBridgeError('WORK_PLAN_CHECK_UNAVAILABLE','原作品方案核对不可用',409);
@@ -3100,7 +2299,9 @@ export async function createArkExecutor({
     const intent=typeof readTaskIntent==='function'?readTaskIntent():null;check();
     if(intent?.mode==='cancel'){durableCollector.cancel(scope,input.durableJobId);return {...locator,status:durableStore.status(scope,input.durableJobId)};}
     // Repeated generation is a read; explicit cancellation still stops queued or collecting work.
-    if(!(legacy?['READY','WAITING_FOR_RIGHTS','PREPARING','QUEUED','NEEDS_CONFIRMATION']:['READY','WAITING_FOR_PAYMENT']).includes(currentStatus.phase))return {...locator,status:currentStatus};
+    // R69 (C §4.2): an unsent legacy original is shown as CANCELLED / LEGACY_JOB_NOT_SENT; a generate request still converts it.
+    const shownPhase=currentStatus.code==='LEGACY_JOB_NOT_SENT'&&currentStatus.taskIdKnown===false?'NEEDS_CONFIRMATION':currentStatus.phase;
+    if(!(legacy?['READY','PREPARING','QUEUED','NEEDS_CONFIRMATION']:['READY','WAITING_FOR_PAYMENT']).includes(shownPhase))return {...locator,status:currentStatus};
     if(!held?.hostBinding||!legacy&&held.input.step!=='PREPARED_OFFLINE')throw new ArkBridgeError('PREPARATION_BINDING_DRIFT','原准备尚未完成',409);
     let source=held.hostBinding;
     if(typeof readTaskIntent!=='function')throw new ArkBridgeError('TASK_CONTEXT_REQUIRED','缺少实际用户任务来源',409);
@@ -3148,10 +2349,8 @@ export async function createArkExecutor({
   }
 
   const executor = {
-    get batchEnabled() { return batchMode; },
     async resumeExistingTask(input, { signal } = {}) {
       signal?.throwIfAborted();
-      if (batchMode) throw new ArkBridgeError("RESUME_BATCH_UNSUPPORTED", "此续接入口仅用于原普通任务", 409);
       const bound = resumeBinding(input);
       const receipt = await executor.pollAndFinalize({ jobPath: bound.jobPath, approvalPath: bound.approvalPath }, { signal, boundResume: bound });
       signal?.throwIfAborted();
@@ -3159,16 +2358,6 @@ export async function createArkExecutor({
         throw new ArkBridgeError("RESUME_COMPLETION_RECEIPT_MISSING", "原任务已终态但回执未可靠落盘，保留输出等待共享记录恢复", 409);
       }
       return { ...receipt, resume: { schemaVersion: 1, taskId: bound.taskId, paid_post_attempts: 0, automatic_post_retries: 0 } };
-    },
-    async inspectBatchJob(input) {
-      if (!batchMode) budgetError("BUDGET_HOST_CONFIG", "未挂载 Host 批次预算");
-      exactKeys(input, new Set(["jobPath"]), "batch_job");
-      const jobFile = await readJsonFile(workspace, input.jobPath, "job");
-      validateJob(jobFile.value);
-      const { value: approval } = batchAuthorizationFile(jobFile);
-      return { status: "HOST_BATCH_JOB_BOUND_NOT_SUBMITTED", grant_id: approval.grant_id, job_id: approval.job_id,
-        job_digest: approval.job_digest, quote_id: approval.quote_id, max_cost_fen: approval.max_cost_fen,
-        price_evidence_sha256: approval.price_evidence_sha256, authorization_channel: ARK_HOST_BATCH_CHANNEL };
     },
     async inspectGenerationPlan({ jobPath }, { signal } = {}) {
       signal?.throwIfAborted();
@@ -3194,8 +2383,6 @@ export async function createArkExecutor({
       const dual=isDualJob(job);
       const statuses = dual ? await readCharacterStatuses(job,jobDir) : [await readHashedReference(workspace,jobDir,{path:job.character_binding.status_path,sha256:job.character_binding.status_sha256},"character_status")];
       const rights = await readHashedReference(workspace, jobDir, { path: job.rights_attestation.path, sha256: job.rights_attestation.sha256 }, "rights_attestation");
-      if (dual) validateRights(rights.value,job,{rights_sha256:job.rights_attestation.sha256},now(),{secondaryVoice});
-      if (dual && await assertRightsAuthority({rightsPath:relativePosix(workspace,rights.actual),rightsSha256:job.rights_attestation.sha256,taskId:job.job_id,version:job.version,characterName:characterBindings(job)[0].character_name,authorizationSha256:rights.value.authorization_sha256,humanMessageIdSha256:rights.value.human_message_id_sha256,humanTurn:rights.value.human_turn,confirmedAt:rights.value.confirmed_at})!==true) throw new ArkBridgeError("HOST_RIGHTS_AUTHORITY_REQUIRED","Unregistered rights",409);
       const docs = await readHashedReference(workspace, jobDir, { path: job.docs_snapshot.index_path, sha256: job.docs_snapshot.index_sha256 }, "docs_snapshot");
       const roleFingerprint=characterCatalogFingerprint();
       const bindings=await resolveCharacters(job,signal,providerBinding), binding=bindings[0];
@@ -3220,31 +2407,7 @@ export async function createArkExecutor({
         referenceIdentitySha256: canonicalDigest(secondaryImage ? bindings.map((role,i)=>({...role,...(i===1?{image_source:characterBindings(job)[1].image_source}:{})})) : bindings.length===1?binding:bindings), prompt,
         references, outputDir: relativePosix(workspace, resolve(jobDir, job.output_dir)) };
     },
-    assertCurrentTask(readHuman, jobId, jobDigest) {
-      return checkCurrentTask(readHuman, jobId, jobDigest);
-    },
-    authorizeCurrentTask(readHuman, approval, approvalBytes) {
-      const binding = checkCurrentTask(readHuman, approval.job_id, approval.job_digest);
-      if (binding.capturedAt !== approval.approved_at || approval.source !== "host_carried_user_authorization") throw new ArkBridgeError("TASK_CONTEXT_REQUIRED", "批准与当前 Host 任务不一致", 409);
-      const recheck = () => {
-        const current = checkCurrentTask(readHuman, approval.job_id, approval.job_digest);
-        if (canonicalDigest(current) !== canonicalDigest(binding)) throw new ArkBridgeError("CURRENT_TASK_ADMISSION_DRIFT", "Host 当前任务来源已变化", 409);
-      };
-      const token = Object.freeze({ channel: ARK_CARRIED_TASK_CHANNEL });
-      carriedTaskAuthorizations.set(token, {
-        source: paidGenerationAuthorization, approvalSha256: fileDigest(approvalBytes), jobDigest: approval.job_digest, recheck,
-        evidence: Object.freeze({ channel: ARK_CARRIED_TASK_CHANNEL,
-          authorization_source_id: binding.authorizationSourceId,
-          authorization_source_sha256: binding.authorizationSourceSha256,
-          session_id_sha256: fileDigest(Buffer.from(binding.sessionId)),
-          current_task_content_sha256: binding.contentSha256,
-          human_message_id_sha256: fileDigest(Buffer.from(binding.humanMessageId)), human_turn: binding.turn,
-          human_authorized_at: binding.capturedAt, human_authorization_sha256: binding.textSha256,
-          job_digest: approval.job_digest })
-      });
-      return token;
-    },
-    async execute(input, runtimeAuthorization = null, control = {}) {
+    async execute(input, _unused = null, control = {}) {
       const {signal}=control;
       signal?.throwIfAborted();
       if(durableStore){
@@ -3262,188 +2425,8 @@ export async function createArkExecutor({
           {...control,assertCurrent:current});
         return {schema_version:'ark-durable-generation-receipt.v1',...result.status,workId:locator.workId,version:locator.version,task_id:value.job_id,job_path:input.jobPath};
       }
-      const { jobPath, approvalPath } = input;
-      if (batchMode) {
-        exactKeys(input, new Set(["jobPath"]), "batch_job");
-        if (runtimeAuthorization !== null) budgetError("BUDGET_RUNTIME_INPUT_REJECTED", "批次模式不接受模型提供的人类事件或授权对象");
-      }
-      let releaseExecution;
-      const currentGate = new Promise((resolveGate) => { releaseExecution = resolveGate; });
-      const previousGate = executeTail;
-      executeTail = currentGate;
-      await previousGate;
-      try {
-      const approvedRoot = resolve(workspace, "approved");
-      const jobFile = await readJsonFile(workspace, jobPath, "job");
-      const job = jobFile.value;
-      validateJob(job);
-      const approvalFile = batchMode ? batchAuthorizationFile(jobFile) : await readJsonFile(workspace, approvalPath, "approval", approvedRoot);
-      const approval = approvalFile.value;
-      let humanAuthorization;
-      if (batchMode) humanAuthorization = { channel: ARK_HOST_BATCH_CHANNEL, grant_id: approval.grant_id,
-        authorization_sha256: approval.authorization_sha256, quote_id: approval.quote_id,
-        max_cost_fen: approval.max_cost_fen, price_evidence_sha256: approval.price_evidence_sha256 };
-      else {
-        validateApproval(approval, now(), hardCapCny);
-        if (runtimeAuthorization === null) throw new ArkBridgeError("DIRECT_HUMAN_APPROVAL_REQUIRED", "Ark execute 不接受无 Host 当前 turn 人工绑定的 HTTP/脚本调用", 409);
-        humanAuthorization = validateRuntimeAuthorization(runtimeAuthorization, job, approval, approvalFile.bytes, paidGenerationAuthorization);
-      }
-
-      const jobRelative = relativePosix(workspace, jobFile.actual);
-      if (approval.job_path !== jobRelative || approval.job_id !== job.job_id || approval.job_digest !== canonicalDigest(job)) throw new ArkBridgeError("APPROVAL_DRIFT", "批准未绑定当前 job 字节", 409);
-      if (!approvalCharactersMatch(approval,job)) throw new ArkBridgeError("CHARACTER_DRIFT", "角色名或 catalog revision 已变更", 409);
-      if (approval.model !== job.settings.model || approval.resolution !== job.settings.resolution || approval.ratio !== job.settings.ratio || approval.duration_seconds !== job.settings.duration_seconds || approval.max_amount_cny !== job.cost.max_amount) throw new ArkBridgeError("APPROVAL_DRIFT", "批准规格或金额与 job 不一致", 409);
-      if (approval.docs_index_sha256 !== job.docs_snapshot.index_sha256) throw new ArkBridgeError("APPROVAL_DRIFT", "批准未绑定当前官方资料摘要", 409);
-      const providerBinding = await providerForJob(job);
-
-      const jobDir = dirname(jobFile.actual);
-      const { prompt, secondaryVoice } = await validateProductionPolicyAndPrompt({ workspace, jobDir, job });
-
-      const prior = ledger.conflict({ approvalId: approval.approval_id, nonce: approval.nonce, jobDigest: approval.job_digest, outputDir: approval.output_dir });
-      if (prior) throw new ArkBridgeError(prior.code, `该付费 job、输出目录或批准已进入 ${prior.state}，不得再发 POST`, 409);
-
-      await validateDocsEvidence(workspace, jobDir, job, approval, now());
-      // `external_paid_generation_enabled=false` disables standing/unapproved
-      // paid generation.  This executor accepts only an exact task-bound
-      // SINGLE_USE approval, records that narrow override in the receipt, and
-      // never asks operators to flip the long-lived flag.
-      const priorGovernance = await readGovernanceEvidence(workspace, governancePath);
-      const governance = batchMode ? { ...priorGovernance, authorization_basis: "HOST_REGISTERED_CAMPAIGN_BOUNDED_JOB" } : priorGovernance;
-      await readCharacterStatuses(job,jobDir);
-      const rightsFile = await readHashedReference(workspace, jobDir, { path: job.rights_attestation.path, sha256: job.rights_attestation.sha256 }, "rights_attestation");
-      validateRights(rightsFile.value, job, approval, now(), { secondaryVoice });
-      const hostRightsRecord = {
-        rightsPath: relativePosix(workspace, rightsFile.actual),
-        rightsSha256: job.rights_attestation.sha256,
-        taskId: job.job_id,
-        version: job.version,
-        characterName: characterBindings(job)[0].character_name,
-        authorizationSha256: fileDigest(Buffer.from(rightsFile.value.authorization_text, "utf8")),
-        humanMessageIdSha256: rightsFile.value.human_message_id_sha256,
-        humanTurn: rightsFile.value.human_turn,
-        confirmedAt: rightsFile.value.confirmed_at
-      };
-      if (await assertRightsAuthority(hostRightsRecord) !== true) {
-        throw new ArkBridgeError("HOST_RIGHTS_AUTHORITY_REQUIRED", "rights attestation 未命中 Host 私有 current-turn 权利登记，不信任 workspace 自述", 409);
-      }
-      await ensureQc();
-
-      const outputRaw = relativePosix(workspace, resolve(jobDir, job.output_dir));
-      if (approval.output_dir !== outputRaw) throw new ArkBridgeError("APPROVAL_DRIFT", "批准输出目录与 job 不一致", 409);
-      const output = await secureExistingPath(workspace, outputRaw, "output_dir");
-      if (!output.info.isDirectory()) throw new ArkBridgeError("INVALID_OUTPUT", "output_dir 不是目录");
-      if ((await readdir(output.actual)).length !== 0) throw new ArkBridgeError("OUTPUT_NOT_EMPTY", "输出目录必须是全新空目录", 409);
-
-      signal?.throwIfAborted();
-      const roleFingerprint=characterCatalogFingerprint();
-      const bindings=await resolveCharacters(job,signal,providerBinding), binding=bindings[0];
-      const secondaryImage=await resolveSecondaryImage(job,signal);
-      assertCharacterCatalogUnchanged(roleFingerprint);
-      signal?.throwIfAborted();
-      const payload = buildArkPayload({job,providerBinding,prompt,bindings,secondaryImage,secondaryVoice});
-      const requestBody=serializeArkPayload(payload);
-      const apiKey = await credentialForProvider(providerBinding);
-
-      await revalidateCharacterAuthority?.();
-      signal?.throwIfAborted();
-      assertCharacterCatalogUnchanged(roleFingerprint);
-      signal?.throwIfAborted();
-      if (!batchMode) validateRuntimeAuthorization(runtimeAuthorization, job, approval, approvalFile.bytes, paidGenerationAuthorization);
-      const approvalDigest = fileDigest(approvalFile.bytes);
-      const at = new Date(now()).toISOString();
-      ledger.consume({ approvalId: approval.approval_id, nonce: approval.nonce, jobId: job.job_id, jobDigest: approval.job_digest, outputDir: approval.output_dir, at,
-        budget: batchMode ? { quoteId: approval.quote_id, provider: "volcengine-ark", model: job.settings.model } : null });
-      try {
-        await writeOutputClaim(output.actual, approval);
-      } catch {
-        const failedAt = new Date(now()).toISOString();
-        ledger.transition(approval.approval_id, "SUBMITTING", "FAILED", { outcomeCode: "OUTPUT_CLAIM_FAILED", at: failedAt });
-        const receipt = submissionReceipt(approval, "FAILED", { outcomeCode: "OUTPUT_CLAIM_FAILED", approvalDigest, at: failedAt, governance, humanAuthorization, voiceCharacters:characterBindings(job).slice(0,secondaryVoice?2:1).map(role=>role.character_name), lockedDialogueSha256:job.locked_dialogue.sha256, paidPostAttempts: 0 });
-        const persisted = await writeReceipt(output.actual, receipt).then(() => true, () => false);
-        return { ...receipt, receipt_persisted: persisted };
-      }
-
-      let response, postStarted = false;
-      // Cancellation is checked in the same synchronous window as the only Create POST.
-      try {
-        await revalidateCharacterAuthority?.();
-        signal?.throwIfAborted();
-        assertCharacterCatalogUnchanged(roleFingerprint);
-        signal?.throwIfAborted();
-        if (!batchMode) validateRuntimeAuthorization(runtimeAuthorization, job, approval, approvalFile.bytes, paidGenerationAuthorization);
-        if (batchMode) ledger.beginBudgetDispatch(approval.approval_id, "volcengine-ark", job.settings.model);
-        postStarted = true;
-        const createUrl = `${providerBinding.baseUrl}/contents/generations/tasks`, createOptions = {
-          method: "POST",
-          redirect: "error",
-          headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
-          body: requestBody,
-          signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(requestTimeoutMs)]) : AbortSignal.timeout(requestTimeoutMs)
-        };
-        effects.emit(() => ({ kind: 'providerSubmissions', ownerKey: null, sessionId: null,
-          requestId: approval.approval_id, intentId: null, providerTaskId: null,
-          evidence: 'LEGACY_CREATE_TRANSPORT_INVOKED', outcome: 'UNKNOWN' }));
-        response = await fetchImpl(createUrl, createOptions);
-      } catch {
-        // The nonce is already consumed. Host callbacks can throw another
-        // module's error type; every refusal still needs a durable outcome.
-        const failedAt = new Date(now()).toISOString();
-        const state = postStarted ? "SUBMISSION_UNCERTAIN" : "FAILED";
-        const outcomeCode = postStarted ? "NETWORK_OR_REDIRECT_ERROR" : signal?.aborted ? "CANCELLED_BEFORE_CREATE_POST" : "CREATE_DISPATCH_REFUSED";
-        ledger.transition(approval.approval_id, "SUBMITTING", state, { outcomeCode, at: failedAt });
-        const receipt = submissionReceipt(approval, state, { outcomeCode, approvalDigest, at: failedAt, governance, humanAuthorization, voiceCharacters:characterBindings(job).slice(0,secondaryVoice?2:1).map(role=>role.character_name), lockedDialogueSha256:job.locked_dialogue.sha256, paidPostAttempts: postStarted ? 1 : 0 });
-        const persisted = await writeReceipt(output.actual, receipt).then(() => true, () => false);
-        return { ...receipt, receipt_persisted: persisted };
-      }
-
-      const providerRequestId = safeProviderField(response?.headers?.get?.("x-request-id") ?? response?.headers?.get?.("x-tt-logid"));
-      if (!response || response.ok !== true) {
-        const failedAt = new Date(now()).toISOString();
-        const status = Number.isInteger(response?.status) ? response.status : null;
-        const code = status === null ? "INVALID_RESPONSE" : `ARK_HTTP_${status}`;
-        const state = status === null || status === 408 || status === 429 || status >= 500 ? "SUBMISSION_UNCERTAIN" : "FAILED";
-        ledger.transition(approval.approval_id, "SUBMITTING", state, { httpStatus: status, outcomeCode: code, at: failedAt });
-        const receipt = submissionReceipt(approval, state, { httpStatus: status, outcomeCode: code, approvalDigest, at: failedAt, governance, humanAuthorization, voiceCharacters:characterBindings(job).slice(0,secondaryVoice?2:1).map(role=>role.character_name), lockedDialogueSha256:job.locked_dialogue.sha256, providerRequestId });
-        const persisted = await writeReceipt(output.actual, receipt).then(() => true, () => false);
-        return { ...receipt, receipt_persisted: persisted };
-      }
-
-      let result;
-      try {
-        result = await responseJson(response, 1024 * 1024, "create_response");
-      } catch {
-        result = null;
-      }
-      const taskId = isRecord(result) && typeof result.id === "string" && SAFE_ID.test(result.id) ? result.id : null;
-      if (!taskId) {
-        const uncertainAt = new Date(now()).toISOString();
-        ledger.transition(approval.approval_id, "SUBMITTING", "SUBMISSION_UNCERTAIN", { httpStatus: response.status, outcomeCode: "MISSING_TASK_ID", at: uncertainAt });
-        const receipt = submissionReceipt(approval, "SUBMISSION_UNCERTAIN", { httpStatus: response.status, outcomeCode: "MISSING_TASK_ID", approvalDigest, at: uncertainAt, governance, humanAuthorization, voiceCharacters:characterBindings(job).slice(0,secondaryVoice?2:1).map(role=>role.character_name), lockedDialogueSha256:job.locked_dialogue.sha256, providerRequestId, apiModel: safeProviderField(result?.model) });
-        const persisted = await writeReceipt(output.actual, receipt).then(() => true, () => false);
-        return { ...receipt, receipt_persisted: persisted };
-      }
-
-      const submittedAt = new Date(now()).toISOString();
-      const receipt = submissionReceipt(approval, "SUBMITTED", { taskId, httpStatus: response.status, outcomeCode: "TASK_ACCEPTED", approvalDigest, at: submittedAt, governance, humanAuthorization, voiceCharacters:characterBindings(job).slice(0,secondaryVoice?2:1).map(role=>role.character_name), lockedDialogueSha256:job.locked_dialogue.sha256, providerRequestId, apiModel: safeProviderField(result?.model) });
-      let ledgerRecorded = true;
-      try {
-        ledger.transition(approval.approval_id, "SUBMITTING", "SUBMITTED", { taskId, httpStatus: response.status, outcomeCode: "TASK_ACCEPTED", at: submittedAt });
-      } catch {
-        ledgerRecorded = false;
-      }
-      let persisted = false;
-      let recoveryPersisted = false;
-      if (ledgerRecorded) {
-        persisted = await writeOrConfirmReceipt(workspace, output.actual, receipt, "ark-submission-receipt.json").then(() => true, () => false);
-      } else {
-        const recoveryName = `ark-task-recovery-${approval.approval_id}.json`;
-        recoveryPersisted = await writeOrConfirmReceipt(workspace, approvedRoot, receipt, recoveryName).then(() => true, () => false);
-        persisted = await writeOrConfirmReceipt(workspace, output.actual, receipt, recoveryName).then(() => true, () => false);
-      }
-      return { ...receipt, state: ledgerRecorded ? "SUBMITTED" : "SUBMITTED_RECOVERY_ONLY", ledger_recorded: ledgerRecorded, receipt_persisted: persisted, recovery_persisted: ledgerRecorded || recoveryPersisted };
-      } finally {
-        releaseExecution();
-      }
+      // R69 / UR-12 (C §1): a paid request is only the durable task intent above; the approval-file path is removed.
+      throw new ArkBridgeError('DURABLE_HOST_REQUIRED', '付费生成只经由原持久任务入口', 409);
     },
     async pollAndFinalize(input, { signal, boundResume = null } = {}) {
       if(durableStore!==null){
@@ -3456,335 +2439,9 @@ export async function createArkExecutor({
         if(fileDigest(jobFile.bytes)!==binding.jobSha256||binding.approvalPath&&input.approvalPath!==undefined&&input.approvalPath!==binding.approvalPath)throw new ArkBridgeError('RESUME_INPUT_DRIFT','状态查询与原任务绑定不一致',409);
         return durableStore.status(scope,prior.sd_id);
       }
-      signal?.throwIfAborted();
-      assertCharacterAuthority?.();
-      // Runtime-only Host closure, captured before the operation's first await.
-      const recordModelVerification = captureModelVerification?.();
-      const { jobPath, approvalPath } = input;
-      if (batchMode) exactKeys(input, new Set(["jobPath"]), "batch_job");
-      const approvedRoot = resolve(workspace, "approved");
-      const jobFile = await readJsonFile(workspace, jobPath, "job");
-      const job = jobFile.value;
-      validateJob(job);
-      const approvalFile = batchMode ? batchAuthorizationFile(jobFile, true) : await readJsonFile(workspace, approvalPath, "approval", approvedRoot);
-      const approval = approvalFile.value;
-      if (!batchMode) validateApproval(approval, now(), hardCapCny, { allowExpired: true });
-      if (boundResume && (fileDigest(jobFile.bytes) !== boundResume.jobSha256 || canonicalDigest(job) !== boundResume.jobDigest ||
-          job.job_id !== boundResume.jobId || job.version !== boundResume.version ||
-          fileDigest(approvalFile.bytes) !== boundResume.approvalSha256 || approval.approval_id !== boundResume.approvalId)) {
-        throw new ArkBridgeError("RESUME_INPUT_DRIFT", "原任务或批准文件身份已变化", 409);
-      }
-      const jobRelative = relativePosix(workspace, jobFile.actual);
-      if (approval.job_path !== jobRelative || approval.job_id !== job.job_id || approval.job_digest !== canonicalDigest(job)) throw new ArkBridgeError("APPROVAL_DRIFT", "批准未绑定当前 job 字节", 409);
-      if (!approvalCharactersMatch(approval,job) || approval.model !== job.settings.model || approval.resolution !== job.settings.resolution || approval.ratio !== job.settings.ratio || approval.duration_seconds !== job.settings.duration_seconds || approval.max_amount_cny !== job.cost.max_amount) {
-        throw new ArkBridgeError("APPROVAL_DRIFT", "批准规格、角色或金额与 job 不一致", 409);
-      }
-      const jobDir = dirname(jobFile.actual);
-      const { secondaryVoice } = await validateProductionPolicyAndPrompt({ workspace, jobDir, job });
-      let record = ledger.get(approval.approval_id);
-      if (boundResume && (!record || record.state === "SUBMISSION_UNCERTAIN" ||
-          (record.task_id === null && record.state !== "SUBMITTING"))) {
-        throw new ArkBridgeError("RESUME_SUBMISSION_UNCERTAIN", "无已证实的原提交，禁止重建任务", 409);
-      }
-      const resumeProvider = boundResume ? await providerForJob(job) : null;
-      if (boundResume && canonicalDigest(resumeProvider) !== canonicalDigest(boundResume.providerBinding)) {
-        throw new ArkBridgeError("RESUME_PROVIDER_DRIFT", "续接记录不属于原 Ark 配置和凭据引用", 409);
-      }
-      if (boundResume && (record.job_id !== job.job_id || record.job_digest !== approval.job_digest || record.output_dir !== approval.output_dir)) {
-        throw new ArkBridgeError("RESUME_INPUT_DRIFT", "原ledger记录与任务不符", 409);
-      }
-      if (record?.state === "SUBMITTING" && record.task_id === null) record = await recoverAcceptedTask(approval, approvedRoot, boundResume?.taskId ?? null);
-      if (boundResume && record?.task_id !== boundResume.taskId) throw new ArkBridgeError("RESUME_TASK_DRIFT", "续接记录与原 ledger task ID 不符", 409);
-      if (boundResume && ["SUCCEEDED", "QC_FAILED", "FAILED", "EXPIRED", "CANCELLED"].includes(record?.state)) {
-        const terminalOutputRaw = relativePosix(workspace, resolve(jobDir, job.output_dir));
-        if (approval.output_dir !== terminalOutputRaw) throw new ArkBridgeError("APPROVAL_DRIFT", "批准输出目录与 job 不一致", 409);
-        const terminalOutput = await secureExistingPath(workspace, terminalOutputRaw, "output_dir");
-        if (!terminalOutput.info.isDirectory()) throw new ArkBridgeError("INVALID_OUTPUT", "output_dir 不是目录");
-        await confirmOutputClaim(workspace, terminalOutput.actual, approval);
-        const terminalReceipt = resolve(terminalOutput.actual, "ark-completion-receipt.json");
-        // Existence only selects a refusal reason; it never proves completion or repairs state.
-        const present = await lstat(terminalReceipt).then(() => true, error => { if (error.code === "ENOENT") return false; throw error; });
-        throw new ArkBridgeError(present ? "RESUME_TERMINAL_STATE" : "RESUME_TERMINAL_RECEIPT_MISSING",
-          "原任务已终态，须由共享任务记录核对既有交付证据；禁止重新生成或覆盖输出", 409);
-      }
-      if (!record || record.job_id !== job.job_id || record.job_digest !== approval.job_digest || record.output_dir !== approval.output_dir || !["SUBMITTED", "POLLING"].includes(record.state) || typeof record.task_id !== "string") {
-        throw new ArkBridgeError("TASK_NOT_POLLABLE", "没有与该批准绑定的可查询 task ID", 409);
-      }
-      const providerBinding = resumeProvider ?? await providerForJob(job);
-      await validateDocsEvidence(workspace, jobDir, job, approval, now(), { allowStale: true });
-      const rightsFile = await readHashedReference(workspace, jobDir, { path: job.rights_attestation.path, sha256: job.rights_attestation.sha256 }, "rights_attestation");
-      validateRights(rightsFile.value, job, approval, now(), { allowStale: true, secondaryVoice });
-      if (isDualJob(job)) {
-        await readCharacterStatuses(job,jobDir);
-        if (await assertRightsAuthority({rightsPath:relativePosix(workspace,rightsFile.actual),rightsSha256:job.rights_attestation.sha256,taskId:job.job_id,version:job.version,characterName:characterBindings(job)[0].character_name,authorizationSha256:rightsFile.value.authorization_sha256,humanMessageIdSha256:rightsFile.value.human_message_id_sha256,humanTurn:rightsFile.value.human_turn,confirmedAt:rightsFile.value.confirmed_at})!==true) throw new ArkBridgeError("HOST_RIGHTS_AUTHORITY_REQUIRED","Unregistered rights",409);
-      }
-      const outputRaw = relativePosix(workspace, resolve(jobDir, job.output_dir));
-      if (approval.output_dir !== outputRaw) throw new ArkBridgeError("APPROVAL_DRIFT", "批准输出目录与 job 不一致", 409);
-      const output = await secureExistingPath(workspace, outputRaw, "output_dir");
-      if (!output.info.isDirectory()) throw new ArkBridgeError("INVALID_OUTPUT", "output_dir 不是目录");
-      await confirmOutputClaim(workspace, output.actual, approval);
-      if (boundResume) {
-        const names = await readdir(output.actual);
-        if (names.some(name => name === "generated.mp4" || name.startsWith("last-frame.") || name === "ark-completion-receipt.json")) {
-          throw new ArkBridgeError("RESUME_OUTPUT_EVIDENCE_INCOMPLETE", "已有输出与未终态记录不一致，保留文件等待共享记录恢复", 409);
-        }
-      }
-      const qcFunctions = await ensureQc();
-      signal?.throwIfAborted();
-      const apiKey = await credentialForProvider(providerBinding);
-
-      const pollStartedMs = now();
-      const at = new Date(pollStartedMs).toISOString();
-      await revalidateCharacterAuthority?.();
-      assertCharacterAuthority?.();
-      const polling = ledger.beginPolling(approval.approval_id, at, pollStartedMs, pollLeaseMs);
-      if (boundResume && polling.task_id !== boundResume.taskId) {
-        ledger.releasePolling(approval.approval_id, polling.leaseToken, { outcomeCode: "RESUME_TASK_DRIFT", at });
-        throw new ArkBridgeError("RESUME_TASK_DRIFT", "领取查询租约时原 task ID 已变化", 409);
-      }
-      const taskId = polling.task_id;
-      const leaseToken = polling.leaseToken;
-      const approvalDigest = fileDigest(approvalFile.bytes);
-      const queryUrl = `${providerBinding.baseUrl}/contents/generations/tasks/${encodeURIComponent(taskId)}`;
-      let leaseHeld = true;
-      const noteLease = ({ httpStatus = null, outcomeCode = null, at: notedAt }) => ledger.notePolling(approval.approval_id, leaseToken, { httpStatus, outcomeCode, at: notedAt, nowMs: now(), leaseMs: pollLeaseMs });
-      const releaseLease = ({ httpStatus = null, outcomeCode = null, at: releasedAt }) => {
-        ledger.releasePolling(approval.approval_id, leaseToken, { httpStatus, outcomeCode, at: releasedAt });
-        leaseHeld = false;
-      };
-      const finishLease = (state, details) => {
-        ledger.finishPolling(approval.approval_id, leaseToken, state, details);
-        leaseHeld = false;
-      };
-      const heartbeat = async (outcomeCode) => {
-        await revalidateCharacterAuthority?.();
-        assertCharacterAuthority?.();
-        const heartbeatMs = now();
-        noteLease({ outcomeCode, at: new Date(heartbeatMs).toISOString() });
-      };
-      const mediaCollection=resourceId=>{
-        const read=()=>{
-          signal?.throwIfAborted();assertCharacterAuthority?.();
-          const row=ledger.db.prepare("SELECT sd_media FROM ark_submissions WHERE approval_id=? AND task_id=? AND state='POLLING' AND poll_lease_token=?")
-            .get(approval.approval_id,taskId,leaseToken);
-          if(!row)throw new ArkBridgeError('POLL_LEASE_LOST','Original task collector changed',409);
-          return row.sd_media===null?{resources:{},artifacts:null}:JSON.parse(row.sd_media);
-        };
-        return {taskId,resourceId,deadlineAt:null,resume:read().resources[resourceId],checkpoint:progress=>{
-          const media=read(),prior=media.resources[resourceId];
-          if(progress.taskId!==taskId||progress.resourceId!==resourceId)throw new ArkBridgeError('TASK_RESPONSE_DRIFT','Media task mismatch',409);
-          if(prior&&prior.temp!==progress.temp&&!progress.committed){media.retainedParts??=[];media.retainedParts.push(prior);}
-          media.resources[resourceId]=progress;
-          const changed=ledger.db.prepare("UPDATE ark_submissions SET sd_media=? WHERE approval_id=? AND task_id=? AND state='POLLING' AND poll_lease_token=?")
-            .run(JSON.stringify(media),approval.approval_id,taskId,leaseToken);
-          if(changed.changes!==1)throw new ArkBridgeError('POLL_LEASE_LOST','Original task collector changed',409);
-        }};
-      };
-
-      try {
-      for (let poll = 0; poll < pollAttempts; poll += 1) {
-        let result = null;
-        let queryRequestId = "UNKNOWN";
-        let statusCode = null;
-        let queryCode = "QUERY_RETRY_EXHAUSTED";
-        for (let retry = 0; retry <= queryRetries; retry += 1) {
-          queryRequestId = "UNKNOWN";
-          statusCode = null;
-          await heartbeat("QUERY_ACTIVE");
-          assertCharacterAuthority?.();
-          let response;
-          try {
-            signal?.throwIfAborted();
-            response = await fetchImpl(queryUrl, {
-              method: "GET",
-              redirect: "error",
-              headers: { authorization: `Bearer ${apiKey}` },
-              signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(requestTimeoutMs)]) : AbortSignal.timeout(requestTimeoutMs)
-            });
-          } catch {
-            signal?.throwIfAborted();
-            queryCode = "QUERY_NETWORK_ERROR";
-            if (retry < queryRetries) {
-              await sleep(250 * (2 ** retry));
-              continue;
-            }
-            break;
-          }
-          statusCode = Number.isInteger(response?.status) ? response.status : null;
-          queryRequestId = safeProviderField(response?.headers?.get?.("x-request-id") ?? response?.headers?.get?.("x-tt-logid"));
-          if (!response?.ok) {
-            queryCode = statusCode === null ? "QUERY_INVALID_RESPONSE" : `QUERY_HTTP_${statusCode}`;
-            if ((statusCode === 408 || statusCode === 429 || statusCode >= 500) && retry < queryRetries) {
-              await sleep(250 * (2 ** retry));
-              continue;
-            }
-            break;
-          }
-          try {
-            result = await responseJson(response, 1024 * 1024, "task_query");
-          } catch {
-            queryCode = "QUERY_INVALID_JSON";
-            if (retry < queryRetries) {
-              await sleep(250 * (2 ** retry));
-              continue;
-            }
-          }
-          if (result !== null) break;
-        }
-        if (!isRecord(result)) {
-          const checkedAt = new Date(now()).toISOString();
-          releaseLease({ httpStatus: statusCode, outcomeCode: queryCode, at: checkedAt });
-          const receipt = completionReceipt({ approval, approvalDigest, taskId, state: "POLLING", at: checkedAt, lockedDialogueSha256: job.locked_dialogue.sha256, voiceCharacters:characterBindings(job).slice(0,secondaryVoice?2:1).map(role=>role.character_name), providerEvidence: generationProviderEvidence(approval, null, null, queryRequestId), outcomeCode: queryCode });
-          const persisted = await writeReceipt(output.actual, receipt, queryReceiptName()).then(() => true, () => false);
-          return { ...receipt, receipt_persisted: persisted };
-        }
-        if ((result.id !== undefined && result.id !== taskId) || (result.model !== undefined && result.model !== job.settings.model && result.model !== (providerBinding.endpointId ?? job.settings.model))) {
-          throw new ArkBridgeError("TASK_RESPONSE_DRIFT", "Ark 查询回包的 task ID 或模型不匹配", 409);
-        }
-        const completionTokens = Number.isInteger(result.usage?.completion_tokens) && result.usage.completion_tokens >= 0 ? result.usage.completion_tokens : null;
-        const totalTokens = Number.isInteger(result.usage?.total_tokens) && result.usage.total_tokens >= (completionTokens ?? 0) ? result.usage.total_tokens : null;
-        const usage = completionTokens === null ? null : { completion_tokens: completionTokens, total_tokens: totalTokens };
-        const providerEvidence = generationProviderEvidence(approval, usage, result, queryRequestId);
-        const providerStatus = String(result.status ?? "").toLowerCase();
-        if (["queued", "running"].includes(providerStatus)) {
-          const checkedAt = new Date(now()).toISOString();
-          noteLease({ httpStatus: statusCode, outcomeCode: `ARK_${providerStatus.toUpperCase()}`, at: checkedAt });
-          if (poll + 1 >= pollAttempts) {
-            releaseLease({ httpStatus: statusCode, outcomeCode: "POLL_WINDOW_EXHAUSTED", at: checkedAt });
-            const receipt = completionReceipt({ approval, approvalDigest, taskId, state: "POLLING", at: checkedAt, lockedDialogueSha256: job.locked_dialogue.sha256, voiceCharacters:characterBindings(job).slice(0,secondaryVoice?2:1).map(role=>role.character_name), usage, providerEvidence, outcomeCode: "POLL_WINDOW_EXHAUSTED" });
-            const persisted = await writeReceipt(output.actual, receipt, queryReceiptName()).then(() => true, () => false);
-            return { ...receipt, receipt_persisted: persisted };
-          }
-          await sleep(Math.min(10_000, 1_000 * (2 ** Math.min(poll, 3))));
-          continue;
-        }
-        if (["failed", "expired", "cancelled"].includes(providerStatus)) {
-          const terminalAt = new Date(now()).toISOString();
-          const terminalState = providerStatus.toUpperCase();
-          finishLease(terminalState, { taskId, httpStatus: statusCode, outcomeCode: `ARK_${terminalState}`, at: terminalAt });
-          const receipt = completionReceipt({ approval, approvalDigest, taskId, state: terminalState, at: terminalAt, lockedDialogueSha256: job.locked_dialogue.sha256, voiceCharacters:characterBindings(job).slice(0,secondaryVoice?2:1).map(role=>role.character_name), usage, providerEvidence, outcomeCode: `ARK_${terminalState}` });
-          const persisted = await writeOrConfirmReceipt(workspace, output.actual, receipt, "ark-completion-receipt.json").then(() => true, () => false);
-          return { ...receipt, receipt_persisted: persisted };
-        }
-        if (providerStatus !== "succeeded") {
-          const checkedAt = new Date(now()).toISOString();
-          releaseLease({ httpStatus: statusCode, outcomeCode: "ARK_UNKNOWN_STATUS", at: checkedAt });
-          const receipt = completionReceipt({ approval, approvalDigest, taskId, state: "POLLING", at: checkedAt, lockedDialogueSha256: job.locked_dialogue.sha256, voiceCharacters:characterBindings(job).slice(0,secondaryVoice?2:1).map(role=>role.character_name), usage, providerEvidence, outcomeCode: "ARK_UNKNOWN_STATUS" });
-          const persisted = await writeReceipt(output.actual, receipt, queryReceiptName()).then(() => true, () => false);
-          return { ...receipt, receipt_persisted: persisted };
-        }
-
-        const qcErrors = [], qcWarnings = [];
-        const providerDuration = Number(result.duration);
-        if (result.resolution !== job.settings.resolution || (job.settings.ratio !== "adaptive" && result.ratio !== job.settings.ratio) || !Number.isFinite(providerDuration) || job.settings.duration_seconds > 0 && providerDuration !== job.settings.duration_seconds) qcWarnings.push("PROVIDER_METADATA_DIFFERENCE");
-
-        let videoDownload = null;
-        let frameDownload = null;
-        try {
-          videoDownload = await downloadMedia({
-            fetchImpl, rawUrl: mediaResultUrl(result,taskId,'video'), outputDir: output.actual,
-            fileName: "generated.mp4", kind: "video", collection:mediaCollection('video'),
-            sleep, heartbeat, signal, assertCurrent: assertCharacterAuthority
-          });
-        } catch (error) {
-          signal?.throwIfAborted();assertCharacterAuthority?.();
-          const blockedAt = new Date(now()).toISOString(),outcomeCode=error.code??"MEDIA_DOWNLOAD_FAILED";
-          releaseLease({outcomeCode, at: blockedAt});
-          const receipt = completionReceipt({approval,approvalDigest,taskId,state:"POLLING",at:blockedAt,lockedDialogueSha256:job.locked_dialogue.sha256,voiceCharacters:characterBindings(job).slice(0,secondaryVoice?2:1).map(role=>role.character_name),usage,providerEvidence,outcomeCode});
-          const persisted=await writeReceipt(output.actual,receipt,queryReceiptName()).then(()=>true,()=>false);
-          return {...receipt,receipt_persisted:persisted};
-        }
-        const optionalAbort=new AbortController(),optionalSignal=signal?AbortSignal.any([signal,optionalAbort.signal]):optionalAbort.signal;
-        let optionalDone=false,optionalError=null,frameDecodePassed=false;
-        const optional=Promise.resolve().then(async()=>{
-          const rawUrl=mediaResultUrl(result,taskId,'last_frame');
-          if(rawUrl===null){if(job.settings.return_last_frame)qcWarnings.push('LAST_FRAME_UNAVAILABLE');return null;}
-          const item=await downloadMedia({fetchImpl,rawUrl,outputDir:output.actual,fileName:'last-frame.png',kind:'last_frame',
-            collection:mediaCollection('last_frame'),retries:0,sleep,heartbeat,signal:optionalSignal,assertCurrent:assertCharacterAuthority});
-          await qcFunctions.verifyImage(item.temp,optionalSignal);
-          await verifyDownload(item,assertCharacterAuthority,optionalSignal);frameDecodePassed=true;return item;
-        }).catch(error=>{
-          if(/OWNER|MEMBER|TASK|BINDING|PROVIDER.*DRIFT/.test(error.code??''))optionalError=error;
-          else if(optionalAbort.signal.aborted&&!signal?.aborted)qcWarnings.push('LAST_FRAME_NOT_COLLECTED');
-          else if(signal?.aborted||/CANCEL|ABORT/.test(error.code??''))optionalError=error;
-          else qcWarnings.push('LAST_FRAME_NOT_COLLECTED');
-          return null;
-        }).finally(()=>{optionalDone=true;});
-
-        let probe = null;
-        let probePassed = false;
-        let decodePassed = false;
-        try {
-        try {
-          await heartbeat("VIDEO_PROBE_ACTIVE");
-          probe = await qcFunctions.probeVideo(videoDownload.temp, signal);
-          probePassed = true;
-        } catch (error) {
-          signal?.throwIfAborted();assertCharacterAuthority?.();qcErrors.push(error instanceof ArkBridgeError ? error.code : "VIDEO_QC_FAILED");
-        }
-        try {
-          await heartbeat("VIDEO_DECODE_ACTIVE");
-          await qcFunctions.decodeVideo(videoDownload.temp, signal);
-          decodePassed = true;
-        } catch (error) {
-          signal?.throwIfAborted();assertCharacterAuthority?.();qcErrors.push(error instanceof ArkBridgeError ? error.code : "VIDEO_DECODE_FAILED");
-        }
-        }finally{
-        if(!optionalDone)optionalAbort.abort(new ArkBridgeError('OPTIONAL_MEDIA_NOT_READY','Main video is ready',409));
-        frameDownload=await optional;
-        }
-        signal?.throwIfAborted();assertCharacterAuthority?.();if(optionalError)throw optionalError;
-        const mechanical = videoQc(probe, job.settings.duration_seconds === -1 ? providerDuration : job.settings.duration_seconds, job.settings);
-        qcErrors.push(...mechanical.errors);
-        let committedRecords;
-        try {
-          await heartbeat("OUTPUT_COMMIT_ACTIVE");
-          committedRecords = await commitDownloads(workspace, [videoDownload, frameDownload], assertCharacterAuthority);
-        } catch (error) {
-          const blockedAt = new Date(now()).toISOString();
-          const outcomeCode = error instanceof ArkBridgeError ? error.code : "OUTPUT_COMMIT_FAILED";
-          releaseLease({ httpStatus: statusCode, outcomeCode, at: blockedAt });
-          const localQc = { ...mechanical, passed: false, probe_passed: probePassed, complete_decode_passed: decodePassed, last_frame_decode_passed: frameDecodePassed, errors: [...new Set([...qcErrors, outcomeCode])] };
-          const receipt = completionReceipt({ approval, approvalDigest, taskId, state: "POLLING", at: blockedAt, lockedDialogueSha256: job.locked_dialogue.sha256, voiceCharacters:characterBindings(job).slice(0,secondaryVoice?2:1).map(role=>role.character_name), usage, providerEvidence, qc: localQc, outcomeCode });
-          const persisted = await writeReceipt(output.actual, receipt, queryReceiptName()).then(() => true, () => false);
-          return { ...receipt, receipt_persisted: persisted };
-        } finally {
-          await cleanupDownloads([videoDownload, frameDownload]);
-        }
-        const uniqueErrors = [...new Set(qcErrors)];
-        const qc = { ...mechanical, passed: uniqueErrors.length === 0, probe_passed: probePassed, complete_decode_passed: decodePassed, last_frame_decode_passed: frameDecodePassed, errors: uniqueErrors, warnings:[...new Set([...mechanical.warnings,...qcWarnings])] };
-        const videoRecord = committedRecords[0] ?? null;
-        const frameRecord = frameDownload === null ? null : committedRecords[1] ?? null;
-        const finalState = qc.passed ? "SUCCEEDED" : "QC_FAILED";
-        const completedAt = new Date(now()).toISOString();
-        const outcomeCode = qc.passed ? SOURCE_MECHANICAL_QC_PASSED : SOURCE_MECHANICAL_QC_FAILED;
-        finishLease(finalState, { taskId, httpStatus: statusCode, outcomeCode, at: completedAt });
-        const receipt = completionReceipt({ approval, approvalDigest, taskId, state: finalState, at: completedAt, lockedDialogueSha256: job.locked_dialogue.sha256, voiceCharacters:characterBindings(job).slice(0,secondaryVoice?2:1).map(role=>role.character_name), usage, providerEvidence, video: videoRecord, lastFrame: frameRecord, qc, outcomeCode });
-        const persisted = await writeOrConfirmReceipt(workspace, output.actual, receipt, "ark-completion-receipt.json").then(() => true, () => false);
-        // Missing/ambiguous identity, QC failure or an unpersisted receipt cannot verify a model.
-        // A metadata-write failure must not turn completed generation into a retry opportunity.
-        let modelVerification = { status: "unverified" };
-        if (persisted && finalState === "SUCCEEDED" && result.id === taskId && result.model === job.settings.model && recordModelVerification) {
-          try {
-            signal?.throwIfAborted();
-            await recordModelVerification({ binding: providerBinding, operationId: approval.approval_id, verifiedAt: Date.parse(completedAt) });
-            modelVerification = { status: "recorded" };
-          } catch {
-            modelVerification = { status: "unverified", code: "VERIFICATION_NOT_RECORDED" };
-          }
-        }
-        return { ...receipt, receipt_persisted: persisted, model_verification: modelVerification };
-      }
-      throw new ArkBridgeError("POLL_WINDOW_EXHAUSTED", "Ark 查询窗口已用尽", 409);
-      } finally {
-        if (leaseHeld) {
-          try {
-            releaseLease({ outcomeCode: "POLL_INTERRUPTED", at: new Date(now()).toISOString() });
-          } catch {
-            // The original error is more useful; an expired lease remains recoverable.
-          }
-        }
-      }
+      // R69 / UR-12 (C §1): an already-sent approval-era task is adopted into the durable collector
+      // (adoptLegacyOriginal) and collected there; there is no approval-file collection path.
+      throw new ArkBridgeError('DURABLE_HOST_REQUIRED', '原任务只经由持久收集读取', 409);
     },
     getSubmission(approvalId) {
       assertSafeId(approvalId, "approval_id");
@@ -3792,12 +2449,6 @@ export async function createArkExecutor({
     },
     captureDelivery: captureDurableDelivery,
     observeEffects(callback) {
-      if (!legacySettlementObserver && hostBudgetController) legacySettlementObserver = hostBudgetController.observeEffects(event => {
-        effects.emit(() => ({ kind: event.kind, ownerKey: event.ownerKey, sessionId: event.sessionId,
-          requestId: event.requestId, providerTaskId: event.providerTaskId, provider: event.provider,
-          evidence: event.evidence, actualCostFen: event.actualCostFen, billingReceiptSha256: event.billingReceiptSha256,
-          outcome: event.outcome, settlementSourceInstanceId: event.sourceInstanceId }));
-      });
       return effects.observe(callback);
     },
     hasActiveWork(){
@@ -3812,9 +2463,9 @@ export async function createArkExecutor({
     },
     close() {
       if(closePromise)return closePromise;
-      effects.close();legacySettlementObserver?.dispose();
+      effects.close();
       durableClosed=true;durableAbort.abort();
-      const finish=()=>{deliveryContexts.disable();if(!batchMode)ledger.close();};
+      const finish=()=>{deliveryContexts.disable();ledger.close();};
       if(durableCollector)return closePromise=executor.durable.stop().finally(finish);
       finish();return closePromise=Promise.resolve();
     }
@@ -3842,7 +2493,7 @@ export async function createArkExecutor({
     };
     executor.durable=Object.freeze({
       start:()=>durableCollector.start(),stop:async()=>{
-        effects.close();legacySettlementObserver?.dispose();
+        effects.close();
         durableClosed=true;durableAbort.abort();
         try{await durableCollector.stop();}
         catch(error){if(error!==durableAbort.signal.reason)throw error;}
@@ -3850,11 +2501,80 @@ export async function createArkExecutor({
       },
       tick:()=>durableCollector.tick(),idle:async()=>{await admissionsDrain;await durableCollector.idle();},
       status:jobId=>durableStore.status(captureOriginalScope({durableJobId:jobId}),jobId),
-      readOriginal:input=>{const scope=originalScope(input);return {...durableStore.originalLocator(scope,input.durableJobId),status:durableStore.status(scope,input.durableJobId)};},
+      readOriginal:input=>{const scope=originalScope(input);return {...durableStore.originalLocator(scope,input.durableJobId),
+        status:statusWithCost(scope,input.durableJobId,durableStore.status(scope,input.durableJobId))};},
       readJobOriginal:(input,control)=>trackConfirmation(readJobOriginal(input,control)),
       resumeOriginal:(input,control)=>trackConfirmation(resumeOriginal(input,control)),
       adoptLegacyOriginal:(input,control)=>trackConfirmation(adoptLegacyOriginal(input,control)),
       readOriginalQuote:(input,control)=>trackConfirmation(readOriginalQuote(input,control)),
+      // Explicit UI request only. Reuse the original provider/credential and one bounded List GET; never query price/balance.
+      readAccountOriginal:async(input,control)=>{
+        const scope=originalScope(input),check=()=>{
+          control.signal?.throwIfAborted();control.assertCurrent();scope.assertCurrent?.();assertOriginalScope(scope);
+        };
+        check();
+        const facts=durableStore.costFacts(scope,input.durableJobId);
+        const prepared=facts?null:durableStore.preparationSource(scope,{durableJobId:input.durableJobId});
+        if(!facts&&!prepared)throw new ArkBridgeError('QUERY_UNAVAILABLE','原任务配置暂不可读',409);
+        const pin=facts?pinDeliveryFile(facts.jobPath,'job',facts.jobSha256)
+          :pinDeliveryFile(prepared.input.descriptorPath,'preparation',prepared.input.descriptorSha256);
+        const data=parseJsonNoDuplicates(decodeUtf8(pin.bytes,'account_source'),'account_source');
+        const job=facts?data:data.job;
+        const jobPin=facts?pin:pinDeliveryFile(data.job_path,'job');
+        if(!facts&&canonicalDigest(parseJsonNoDuplicates(decodeUtf8(jobPin.bytes,'job'),'job'))!==canonicalDigest(job))
+          throw new ArkBridgeError('PREPARATION_DRIFT','原任务文件与准备不一致',409);
+        const current=()=>{check();pin.check();jobPin.check();};
+        const provider=await providerForJob(job,current);current();
+        if(canonicalDigest(provider)!==scope.providerKey)throw new ArkBridgeError('PROVIDER_BINDING_DRIFT','原配置范围不一致',409);
+        const credential=await credentialForProvider(provider);current();
+        const to=now(),from=to-7*86400000,tasks=[];
+        let complete=false,reason=null;
+        const text=(value,max)=>typeof value==='string'&&value.length>0&&value.length<=max&&!CONTROL.test(value);
+        const id=value=>text(value,200)&&/^[A-Za-z0-9._:-]+$/.test(value);
+        try{
+          const url=new URL(provider.baseUrl+'/contents/generations/tasks');
+          url.searchParams.set('page_num','1');url.searchParams.set('page_size','100');
+          const response=await fetchImpl(url.href,{method:'GET',redirect:'error',headers:{authorization:'Bearer '+credential},
+            signal:AbortSignal.any([control.signal??durableAbort.signal,AbortSignal.timeout(Math.min(requestTimeoutMs,15000))])});
+          current();
+          if(response.status!==200)throw new Error('ACCOUNT_QUERY_UNAVAILABLE');
+          const value=await responseJson(response,2*1024*1024,'account_response');current();
+          if(!Array.isArray(value?.items)||value.items.length>100||!Number.isSafeInteger(value.total)||value.total<value.items.length)
+            throw new Error('ACCOUNT_QUERY_INVALID');
+          complete=value.total===value.items.length;
+          const seen=new Set();
+          for(const row of value.items){
+            if(!id(row?.id)||seen.has(row.id)||!Number.isSafeInteger(row.created_at)||row.created_at<0||!text(row.model,200)
+              ||!['queued','running','cancelled','succeeded','failed','expired'].includes(row.status)){complete=false;continue;}
+            seen.add(row.id);
+            const created=row.created_at*1000;
+            if(created<from||created>=to)continue;
+            let usage=null;
+            if(row.usage!=null){
+              if(['completion_tokens','total_tokens'].every(key=>Number.isSafeInteger(row.usage[key])&&row.usage[key]>=0))
+                usage={completionTokens:row.usage.completion_tokens,totalTokens:row.usage.total_tokens};
+              else complete=false;
+            }
+            tasks.push({providerTaskId:row.id,createdAt:new Date(created).toISOString(),status:row.status,model:row.model,usage,jobId:null,runId:null});
+          }
+          const bound=new Map(durableStore.accountTaskBindings(scope,tasks.map(task=>task.providerTaskId)).map(row=>[row.taskId,row.jobId]));
+          for(const task of tasks)task.jobId=bound.get(task.providerTaskId)??null;
+          tasks.sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||a.providerTaskId.localeCompare(b.providerTaskId));
+        }catch{
+          current();complete=false;
+          reason={reasonId:'NETWORK_OFFLINE',text:'最近的生成任务暂时无法完整读取。',nextAction:'可稍后手动重新读取，费用以火山引擎账单为准。',nextActionKind:'NONE'};
+        }
+        current();
+        return {schema_version:'huizuo-seedance-account-view.v1',readAt:new Date(to).toISOString(),
+          window:{from:new Date(from).toISOString(),to:new Date(to).toISOString()},complete,tasks,
+          billingCentre:{label:'火山引擎费用中心',url:'https://console.volcengine.com/finance/account-overview'},reason};
+      },
+      cancelOriginalAndWait:async input=>{
+        const scope=originalScope(input,true);
+        await durableCollector.cancelAndWait(scope,input.durableJobId,input.expectedRevision);
+        scope.assertCurrent?.();
+        return {...durableStore.originalLocator(scope,input.durableJobId),status:durableStore.status(scope,input.durableJobId)};
+      },
       cancelOriginal:input=>{const scope=originalScope(input,true);durableCollector.cancel(scope,input.durableJobId,input.expectedRevision);return {...durableStore.originalLocator(scope,input.durableJobId),status:durableStore.status(scope,input.durableJobId)};},
       submitOriginal:(input,control)=>{
         const pending=executeTail.then(()=>submitOriginal(input,control));executeTail=pending.catch(()=>{});

@@ -60,12 +60,12 @@ import { readFileSync, realpathSync } from 'node:fs';
 const fontRoot = new URL('../../', import.meta.url);
 
 const signedMediaPins = {
-  ffmpeg: [9457200,'99758c68e4631f60aaf8feb8ae5d753e070b4934a445023440dc9dc9f1970334'],
-  ffprobe: [9249040,'d0090b80109e12b429e68394bfa48e7dc627d65e8479e1e82887a32f3ec428b3'],
+  ffmpeg: [11727536,'00a5a0329d4e014b403fcaaa7404e48af0bd436e966ba3041a1359a2c21bde04'],
+  ffprobe: [11519328,'61c38f568b7b9a57cda2d0b0d2313ede60bab858d6cdc83c813e6dba2bcc8cc8'],
 };
 const signedProvenance=()=>readFileSync(new URL('provenance/signed-media-inputs.json',fontRoot));
 const mediaAsset=name=>({path:'build-inputs/signed-media/'+name,bytes:signedMediaPins[name][0],sha256:signedMediaPins[name][1],
-  format:'macho',mode:'0755',source:{kind:'approved-k3-signed-media',path:'provenance/signed-media-inputs.json',
+  format:'macho',mode:'0755',source:{kind:'approved-signed-media-rebuild',path:'provenance/signed-media-inputs.json',
     bytes:signedProvenance().length,sha256:createHash('sha256').update(signedProvenance()).digest('hex')}});
 const mediaPhysical={regular:true,canonical:true,nlink:1,mode:0o755};
 test('only the two exact signed source inputs pass size and binary admission with their provenance',()=>{
@@ -82,6 +82,7 @@ test('signed input approval rejects forged inventory, bytes, source, aliases and
     ['build-inputs/signed-media/unknown',body,{...row,path:'build-inputs/signed-media/unknown'},proof,mediaPhysical],
     [row.path,body,{...row,format:'png'},proof,mediaPhysical],
     [row.path,body,{...row,source:{...row.source,kind:'other'}},proof,mediaPhysical],
+    [row.path,body,{...row,source:{...row.source,kind:'approved-k3-signed-media'}},proof,mediaPhysical],
     [row.path,body,row,Buffer.from('{}'),mediaPhysical],
     ...['regular','canonical','nlink','mode'].map(k=>[row.path,body,row,proof,{...mediaPhysical,[k]:k==='nlink'?2:k==='mode'?0o644:false}])
   ];
@@ -260,4 +261,76 @@ test('Gate2 ordinary and classified non-OTF large files remain rejected and secr
   const row = approvedFonts[0], body = Buffer.from(fontBytes(row)); Buffer.from(' ghp_' + 'X'.repeat(36) + ' ').copy(body, 100);
   const found = rules(row.path, body, { ...row, sha256: createHash('sha256').update(body).digest('hex') }, fontLicense(row));
   assert(found.includes('github-token')); assert(found.includes('large-file')); assert(found.includes('unclassified-binary'));
+});
+
+
+test('Build89 wire history fits the unchanged size limit with identical complete JSON semantics', async () => {
+  const {inspectPath}=await import('../../tools/repository-check.mjs');
+  const {fileURLToPath}=await import('node:url');
+  const bytes=readFileSync(new URL('provenance/video-wire-delta.json',fontRoot));
+  assert.equal(createHash('sha256').update(JSON.stringify(JSON.parse(bytes))).digest('hex'), '136299f773c01e75e74ac60252149bc09db19c2d0fb990551198d6a6e23471e7');
+  assert.deepEqual(inspectPath('provenance/video-wire-delta.json',undefined,fileURLToPath(fontRoot)),[]);
+});
+
+
+const build89Rows = JSON.parse(readFileSync(new URL('provenance/r69-input-assets.json', fontRoot))).assets;
+const build89Inventory = JSON.parse(readFileSync(new URL('provenance/static-assets.json', fontRoot))).assets;
+const build89Proof = () => readFileSync(new URL('provenance/r69-input-assets.json', fontRoot));
+const build89Asset = row => build89Inventory.find(asset => asset.path === row.path);
+const build89Physical = row => ({regular:true,canonical:true,nlink:1,mode:parseInt(row.mode,8),evidenceValid:true});
+test('Build89 exact input paths close only binary and size findings without exempting content checks', async () => {
+  const {inspectPath}=await import('../../tools/repository-check.mjs');
+  const {fileURLToPath}=await import('node:url');
+  const signedRevision=row=>row.path.startsWith('build-inputs/signed-native/')||/^build-inputs\/three-tools\/.*\+k3\.[a-f0-9]{16}\.tar\.gz$/.test(row.path);
+  assert.equal(build89Rows.filter(row=>!signedRevision(row)).length,32,'all original input paths remain represented');
+  const lock=JSON.parse(readFileSync(new URL('artifacts.lock.json',fontRoot)));
+  assert.equal(build89Rows.length,lock.signedNativeInputs?35:32,'only the two new archives and immutable decoder input are added after actual signing');
+  for (const row of build89Rows) {
+    const findings=inspectPath(row.path,build89Asset(row),fileURLToPath(fontRoot));
+    assert.deepEqual(findings.filter(x=>x.rule!=='developer-home'),[],row.path);
+    // A currently supplied HOME-bearing input is still rejected by the content rule.
+    const body=fontBytes(row), expected=[...body.toString('utf8').matchAll(/\/Users\/[\w.-]+\//g)].length;
+    assert.equal(findings.filter(x=>x.rule==='developer-home').length,expected,row.path);
+  }
+});
+test('Build89 admission rejects forged path, digest, format, source, proof and physical identity', () => {
+  for (const row of build89Rows.filter(row=>['macho','otf','tar-gzip','heic','jpeg'].includes(row.format))) {
+    const asset=build89Asset(row),body=fontBytes(row),proof=build89Proof(),physical=build89Physical(row);
+    const attempts=[
+      [row.path,body,undefined,proof,physical],
+      ['./'+row.path,body,{...asset,path:'./'+row.path},proof,physical],
+      [row.path,body,{...asset,format:'exe'},proof,physical],
+      [row.path,body,{...asset,source:{...asset.source,sha256:'0'.repeat(64)}},proof,physical],
+      [row.path,body,asset,Buffer.from('{}'),physical],
+      ...['regular','canonical','nlink','mode','evidenceValid'].map(k=>[row.path,body,asset,proof,{...physical,[k]:k==='nlink'?2:k==='mode'?0o600:false}]),
+    ];
+    for (const b of [body.subarray(0,body.length-1),Buffer.from(body)]) {
+      if(b.length===body.length)b[b.length-1]^=1;
+      attempts.push([row.path,b,{...asset,bytes:b.length,sha256:createHash('sha256').update(b).digest('hex')},proof,physical]);
+    }
+    for (const args of attempts) assert(inspectFile(...args).some(x=>['unclassified-binary','large-file'].includes(x.rule)),row.path);
+  }
+});
+test('Build89 real path boundary rejects aliases and missing license evidence',async()=>{
+  const {inspectPath}=await import('../../tools/repository-check.mjs');
+  const {mkdtempSync,mkdirSync,writeFileSync,chmodSync,symlinkSync,linkSync,renameSync,rmSync}=await import('node:fs');
+  const {tmpdir}=await import('node:os');const {join,dirname}=await import('node:path');
+  const row=build89Rows.find(row=>row.path.endsWith('/bin/magick')),asset=build89Asset(row);
+  for(const change of ['file-link','hardlink','parent-link','mode','proof-link','missing-license']){
+    const root=realpathSync(mkdtempSync(join(tmpdir(),'huizuo-build89-input-test-')));
+    try{
+      const path=join(root,row.path),proof=join(root,asset.source.path);
+      for(const item of [{path:row.path,body:fontBytes(row)},{path:asset.source.path,body:build89Proof()},...row.source.evidenceFiles.map(x=>({path:x.path,body:readFileSync(new URL(x.path,fontRoot))}))]){
+        const dest=join(root,item.path);mkdirSync(dirname(dest),{recursive:true});writeFileSync(dest,item.body);
+      }
+      chmodSync(path,parseInt(row.mode,8));
+      if(change==='file-link'){renameSync(path,join(root,'original'));symlinkSync(join(root,'original'),path);}
+      if(change==='hardlink')linkSync(path,join(root,'alias'));
+      if(change==='parent-link'){renameSync(dirname(path),join(root,'actual'));symlinkSync(join(root,'actual'),dirname(path));}
+      if(change==='mode')chmodSync(path,0o644);
+      if(change==='proof-link'){renameSync(proof,join(root,'proof'));symlinkSync(join(root,'proof'),proof);}
+      if(change==='missing-license')rmSync(join(root,row.source.evidenceFiles[0].path));
+      assert(inspectPath(row.path,asset,root).length>0,change);
+    }finally{rmSync(root,{recursive:true,force:true});}
+  }
 });

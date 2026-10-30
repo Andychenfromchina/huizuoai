@@ -7,6 +7,7 @@
 // the summary is re-sent to the model as runtime context whenever it changes, and again after a
 // compaction (the harness re-sends runtime context once earlier snapshots are summarised away).
 import { mkdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
+import { refreshRunReports } from './run-report-facts.mjs';
 import { join, isAbsolute } from 'node:path';
 import { validateGenerationStatus } from '../../input/packages/dsh-delivery-results/lib/generation-status.js';
 
@@ -155,7 +156,6 @@ function foldArk(rec, tool, args, v) {
     if (tool === 'ark_generation_execute') noteWrite(rec, 'generation_request', j.durableJobId ?? jobPath);
     return;
   }
-  if (tool === 'ark_generation_paid_authorize' && /AUTHORI/.test(status)) j.state = 'AUTHORIZED';
   if (tool === 'ark_generation_execute') {
     j.state = status || 'SUBMITTED';
     j.providerTaskId = str(pick(v, 'taskId', 'provider_task_id', 'task_id')) ?? j.providerTaskId;
@@ -206,23 +206,61 @@ export function renderSummary(rec) {
 }
 
 /** Disk-backed task summary. Pipeline dispatch requires a successful save. */
-export function createTaskRecords({ userDataRoot, fsImpl } = {}) {
+export function createTaskRecords({ userDataRoot, fsImpl, onReportsCommitted } = {}) {
   const dir = userDataRoot ? join(userDataRoot, 'agent-host', 'task-records') : null;
-  const cache = new Map(), unreadable = new Set();
+  const cache = new Map(), unreadable = new Set(), committedReports = new Map();
   const fileOf = h => dir && /^[0-9a-f]{16}$/.test(h) ? join(dir, h + '.json') : null;
   const io = fsImpl ?? { readFileSync, writeFileSync, mkdirSync, renameSync };
+  const reportFields = ['report', 'reportDigest', 'reportError'];
+  const projection = rec => structuredClone({
+    runs: Object.fromEntries(Object.entries(rec.taskRuns ?? {}).map(([id, run]) =>
+      [id, Object.fromEntries(reportFields.filter(key => Object.hasOwn(run, key)).map(key => [key, run[key]]))])),
+    ...(Object.hasOwn(rec, 'runReport') ? { latest: rec.runReport } : {}),
+  });
+  const restoreReports = (rec, saved) => {
+    for (const [id, run] of Object.entries(rec.taskRuns ?? {})) {
+      for (const key of reportFields) delete run[key];
+      Object.assign(run, structuredClone(saved?.runs[id] ?? {}));
+    }
+    delete rec.runReport;
+    if (saved && Object.hasOwn(saved, 'latest')) rec.runReport = structuredClone(saved.latest);
+  };
   return {
     get(handle) {
       if (cache.has(handle)) return cache.get(handle);
       let rec = emptyRecord(handle);
       try { const f = fileOf(handle); if (f) { const d = JSON.parse(io.readFileSync(f, 'utf8')); if (d?.schema !== TASK_RECORD_SCHEMA || d.session !== handle || !Array.isArray(d.versions) || !d.pipelines) throw Error('TASK_RECORD_INVALID'); validateTaskRuns(d); rec = d; } } catch (e) { if (e.code !== 'ENOENT') unreadable.add(handle); }
-      cache.set(handle, rec); if (cache.size > 64) cache.delete(cache.keys().next().value);
+      cache.set(handle, rec); committedReports.set(handle, projection(rec));
+      if (cache.size > 64) { const first = cache.keys().next().value; cache.delete(first); committedReports.delete(first); }
       return rec;
     },
     save(handle, rec) {
       rec.updatedAt = new Date().toISOString();
-      const f = fileOf(handle); if (!f || unreadable.has(handle)) return false;
-      try { syncTaskRuns(rec); io.mkdirSync(dir, { recursive: true, mode: 0o700 }); const tmp = f + '.tmp'; io.writeFileSync(tmp, JSON.stringify(rec), { mode: 0o600 }); io.renameSync(tmp, f); return true; } catch { return false; }
+      const saved = committedReports.get(handle), f = fileOf(handle);
+      if (!f || unreadable.has(handle)) { restoreReports(rec, saved); return false; }
+      try {
+        syncTaskRuns(rec);
+        io.mkdirSync(dir, { recursive: true, mode: 0o700 });
+        const tmp = f + '.tmp';
+        io.writeFileSync(tmp, JSON.stringify(rec), { mode: 0o600 });
+        io.renameSync(tmp, f);
+      } catch {
+        // Only the projection is rolled back. Actual cancellation/failure facts
+        // still fence subsequent work even when their durable write failed.
+        restoreReports(rec, saved); return false;
+      }
+      committedReports.set(handle, projection(rec));
+      for (const run of Object.values(rec.taskRuns ?? {})) {
+        if (!run.report || run.report.revision === saved?.runs[run.id]?.report?.revision) continue;
+        // Notification is invalidation only, after the original atomic rename.
+        // A subscriber failure never makes a committed operation look unsaved.
+        try {
+          const notified = onReportsCommitted?.(run.sessionId, run.ownerKey,
+            { runId: run.id, revision: run.report.revision });
+          if (notified && typeof notified.catch === 'function') notified.catch(() => {});
+        } catch { /* the next exact read can recover the committed report */ }
+      }
+      return true;
     },
   };
 }
@@ -412,11 +450,28 @@ function publicTaskRun(run) {
   const {schema,id,sentence,plan,steps,result,time,cost,failureReasons}=run;
   return structuredClone({schema,id,sentence,plan,steps,result,time,cost,failureReasons});
 }
+/** Locate the real user's native turn. Tool arguments never participate. */
+export function taskRunOrigin(exec, human) {
+  const session = exec?.agent?.session;
+  if (!session || session.id !== human?.sessionId || typeof exec.callId !== 'string' || !exec.callId || exec.callId.length > 200) return null;
+  const events = Array.isArray(session.events) ? session.events : session.snapshotEvents?.();
+  if (!Array.isArray(events)) return null;
+  const matches = events.filter(event => event?.type === 'user/message' && event.data?.id === human.humanMessageId
+    && event.data.role === 'user' && event.data.source?.kind === 'user' && Number.isSafeInteger(event.seq));
+  if (matches.length !== 1) return null;
+  const source = matches[0];
+  if (typeof session.isOwnSeq !== 'function' || !session.isOwnSeq(source.seq)) return null;
+  const turn = events.filter(event => event?.type === 'turn/start' && Number.isSafeInteger(event.seq) && event.seq < source.seq)
+    .sort((a, b) => b.seq - a.seq)[0];
+  if (!turn || !Number.isSafeInteger(turn.data?.turn) || turn.data.turn < 0
+    || events.some(event => event.type === 'turn/end' && event.seq > turn.seq && event.seq < source.seq)) return null;
+  return { turn: turn.data.turn, turnStartSeq: turn.seq, humanMessageId: human.humanMessageId, callId: exec.callId };
+}
 /** execution must be taskExecutionFor(snapshot, ...) at the caller, not model data.
  * This records evidence only; neither a saved run nor this helper grants dispatch authority. */
-export function captureTaskRun(rec, {snapshot, execution, expectedSha256, ownerKey, human}) {
+export function captureTaskRun(rec, {snapshot, execution, expectedSha256, ownerKey, human, origin}) {
   const e=snapshot?.execution, p=rec.pipelines?.[snapshot?.task?.pipelineId];
-  if (!execution || execution.mode !== 'ONE_SENTENCE' || execution.key !== e?.key || !RUN_HASH.test(execution.key)
+  if (!execution || !['ONE_SENTENCE','UI_REGENERATE'].includes(execution.mode) || execution.key !== e?.key || !RUN_HASH.test(execution.key)
     || snapshot.ownerKey !== ownerKey || !RUN_HASH.test(ownerKey ?? '') || snapshot.sha256 !== expectedSha256
     || !p || !['produce','seedance','publish'].includes(p.kind) || p.data?.settingsSnapshot?.sha256 !== expectedSha256
     || snapshot.task.sessionHandle !== rec.session || snapshot.task.sessionId !== human?.sessionId
@@ -428,14 +483,23 @@ export function captureTaskRun(rec, {snapshot, execution, expectedSha256, ownerK
   const previous=rec.taskRuns?.[execution.key];
   if (previous && (previous.ownerKey !== ownerKey || previous.sessionId !== human.sessionId
     || Object.keys(sentence).some(k=>previous.sentence[k] !== sentence[k]))) runFailure();
+  let originAdded = false;
+  if (origin) {
+    if (Object.keys(origin).sort().join(',') !== 'callId,humanMessageId,turn,turnStartSeq'
+      || origin.humanMessageId !== human.humanMessageId || !Number.isSafeInteger(origin.turn) || origin.turn < 0
+      || !Number.isSafeInteger(origin.turnStartSeq) || origin.turnStartSeq < 0
+      || typeof origin.callId !== 'string' || !origin.callId || origin.callId.length > 200) runFailure();
+    if (previous?.origin && ['turn','turnStartSeq','humanMessageId'].some(key => previous.origin[key] !== origin[key])) runFailure();
+    if (previous && !previous.origin) { previous.origin = structuredClone(origin); originAdded = true; }
+  }
   const existing=previous?.plan.items.find(row=>row.id===p.id);
   if (existing && existing.kind !== p.kind) runFailure();
-  if (existing?.settingsSha256 === expectedSha256) return false;
+  if (existing?.settingsSha256 === expectedSha256) return originAdded;
   const released=previous?.bindings.find(b=>b.pipelineId===p.id);
   if (existing && released?.released !== true) runFailure();
   const startedAt=iso(p.createdAt) ?? snapshot.capturedAt;
   const run=previous ?? {schema:RUN_SCHEMA,id:execution.key,ownerKey,sessionId:human.sessionId,sessionHandle:rec.session,
-    defaultsRevision:execution.defaultsRevision,sentence,plan:{source:'HOST_PIPELINES',items:[]},planHistory:[],bindings:[],steps:[],
+    defaultsRevision:execution.defaultsRevision,sentence,...(origin ? {origin:structuredClone(origin)} : {}),plan:{source:'HOST_PIPELINES',items:[]},planHistory:[],bindings:[],steps:[],
     result:{status:'RUNNING',items:[],stop:null},time:{startedAt,updatedAt:startedAt,finishedAt:null,elapsedMs:0},
     cost:unknownCost(),failureReasons:[]};
   const generation=snapshot.generationPlan?.plan, publication=p.data.publicationPlan;
@@ -513,6 +577,8 @@ function syncTaskRuns(rec) {
     // No authoritative per-run charge total exists here. Absence is never zero.
     run.cost=unknownCost();
   }
+  // R69 / UR-30: the member-facing run report of each run, kept current with the run (never throws).
+  refreshRunReports(rec);
 }
 /** Saved evidence only: exact owner and original card binding; never activates a session. */
 export function taskRunReport(rec,{ownerKey,target}) {

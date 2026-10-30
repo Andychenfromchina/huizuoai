@@ -1,5 +1,5 @@
 import { VideoSettingsStore } from './store.ts';
-import type { GenerationGovernance } from './store.ts';
+import type { RunReportSelector, RunReportEnvelope, RunReportStopRequest, RunReportStopResult, RunReportAccountRequest, RunReportRegenerateRequest, RunReportRegenerateResult } from './types.ts';
 import type { MediaReadiness, SemanticSelectionPlan, SelectionFrameEvidence, GenerationReadiness, MediaComposition, MediaIngest, AsrReviewEvidence, AsrPreparationView, AsrDiagnostic } from './types.ts';
 import type { RendererEditing, GenerationPlan, PlanInspection, ExecutionReservationInput, ExecutionReservation, ExecutionEvent, GenerationPreparationRequest, JsonValue, VideoWorkActionRequest, WorkWord, VideoWorksRequest, VideoWorksResponse, FontPin, RenderReceipt, RenderSnapshot, RendererCapabilities, RendererInput, RendererResult, SourceFile, Styles, Target, TaskRef, VideoSettingsContext, VideoSettingsRequest, VideoSettingsResponse } from './types.ts';
 export interface CapturedOwner {
@@ -197,6 +197,10 @@ export type NamedGenerationPreparation = Omit<GenerationPreparationRequest, 'set
 };
 /** App-owned adapters use the existing membership, upload, renderer and Host-run owners. */
 export interface VideoSettingsBindings {
+    stopRunReport?(request: RunReportStopRequest, signal: AbortSignal): Promise<RunReportStopResult>;
+    regenerateRunReport?(request: RunReportRegenerateRequest, signal: AbortSignal): Promise<RunReportRegenerateResult>;
+    readRunReportAccount?(request: RunReportAccountRequest, signal: AbortSignal): Promise<JsonValue>;
+    readRunReport?(request: RunReportSelector, signal: AbortSignal): Promise<RunReportEnvelope[]>;
     root: string;
     asrRuntime?: AsrRuntime;
     asrPreparation?(input: JsonValue, captured: CapturedOwner, caller?: Caller, signal?: AbortSignal): Promise<AsrPreparationRecord | AsrPreparationRecord[] | null>;
@@ -227,14 +231,6 @@ export interface VideoSettingsBindings {
     works?(request: VideoWorksRequest, caller?: {
         sessionId: string;
     }, signal?: AbortSignal): Promise<VideoWorksResponse>;
-    /** One-time private migration from the App's fixed workspace configuration. */
-    captureLegacyGenerationGovernance?(captured: CapturedOwner, control: {
-        signal: AbortSignal;
-        assertCurrent(): void;
-    }): Promise<{
-        settings: GenerationGovernance;
-        check(): void;
-    }>;
     generationReadiness?(captured: CapturedOwner, control: {
         signal: AbortSignal;
     }): Promise<GenerationReadiness>;
@@ -257,6 +253,10 @@ export interface VideoSettingsBindings {
         sha256: string;
         kind: 'image' | 'video' | 'audio';
     }>;
+    resolveEditedCover?(sessionId: string, receipts: {
+        imageReceiptId: string;
+        projectReceiptId: string;
+    }, expected: import('./types.ts').EditedCoverBinding): Promise<import('./types.ts').EditedCover>;
     captureUploadAuthority?(sessionId: string, receiptId: string, expected?: JsonValue): {
         binding: JsonValue;
         check(): void;
@@ -521,9 +521,6 @@ export declare class VideoSettingsEngine {
         verifiedLimit: null;
     }>;
     private readGenerationConcurrencyInternal;
-    /** Private Host only. A migrated member never reads the legacy YAML again. */
-    readGenerationGovernance(): Promise<GenerationGovernance>;
-    private readGenerationGovernanceInternal;
     private owned;
     private draft;
     private grant;
@@ -576,6 +573,7 @@ export declare class VideoSettingsEngine {
     assertReportSource(input: RendererInput, caller: Caller | undefined, control: WorkReadControl & {
         verifyBytes?: boolean;
     }): Promise<void>;
+    private prepareEditedCover;
     /** A delivered provider video needs no render receipt or original ASR to receive its first cover. */
     private repairGeneratedCover;
     private readWork;

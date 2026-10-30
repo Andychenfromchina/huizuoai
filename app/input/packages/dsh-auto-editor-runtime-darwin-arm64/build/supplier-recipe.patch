@@ -1,0 +1,42 @@
+--- a/ae.nimble
++++ b/ae.nimble
+@@ -164,8 +164,8 @@
+ )
+ let lamer = Package(
+   name: "lamer",
+-  sourceUrl: "https://github.com/basswood-io/lamer/archive/refs/tags/v3.101.0.tar.gz",
+-  sha256: "81839b16fdc401e20b73389d05f32a7656008f43bcb960feff290d6f08fc109e",
++  sourceUrl: "https://github.com/basswood-io/bwlame/archive/refs/tags/v3.101.0.tar.gz",
++  sha256: "506d8a6e855f59151a5407d848557f9ac10acad6ff61718c7b0b3441221bfe72",
+   buildSystem: "make",
+   ffFlag: "--enable-libmp3lame",
+ )
+@@ -243,8 +243,8 @@
+ )
+ let ffmpeg = Package(
+   name: "ffmpeg",
+-  sourceUrl: "https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz",
+-  sha256: "8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e",
++  sourceUrl: "https://codeload.github.com/FFmpeg/FFmpeg/tar.gz/refs/tags/n9.0.2",
++  sha256: "6e374ed621e48faa40639307dff48ba6fe574a509977956d2cce9669b7cc27e9",
+ )
+ 
+ proc selectPackages(kind: CrossKind = native): seq[Package] =
+@@ -275,6 +275,8 @@
+   package.sourceUrl.split("/")[^1]
+ 
+ func dirName(package: Package): string =
++  if package.name == "ffmpeg":
++    return "FFmpeg-n9.0.2"
+   if package.name == "libvpx":
+     return "libvpx-1.17.0"
+   if package.name == "libvpl":
+@@ -286,7 +288,7 @@
+   if package.name == "whisper":
+     return "whisper.cpp-1.9.4"
+   if package.name == "lamer":
+-    return "lamer-3.101.0"
++    return "bwlame-3.101.0"
+ 
+   var name = package.location
+   for ext in [".tar.gz", ".tar.xz", ".tar.bz2", ".orig"]:

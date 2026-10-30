@@ -58,8 +58,8 @@ export interface GenerationGovernance {
     schema_version: 'ark-generation-governance.v1';
     migration_complete: true;
     external_paid_generation_enabled: boolean;
-    require_explicit_paid_generation_approval: true;
-    allow_automatic_paid_retry: false;
+    require_explicit_paid_generation_approval: boolean;
+    allow_automatic_paid_retry: boolean;
 }
 export interface VideoSettingsState {
     schemaVersion: 1;
@@ -67,13 +67,13 @@ export interface VideoSettingsState {
     authorityRevision?: number;
     /** Per-dependency stamps survive deletion, so an old execution cannot regain authority through ABA. */
     authorityGenerations?: Record<string, number>;
-    /** Optional in legacy state; the default is always-confirm without a write. */
+    /** R69 / UR-12: retained historical data only; no reader, no budget and no confirmation. */
     costPolicy?: GenerationCostPolicyInput & {
         revision: string;
     };
     /** Retained historical data only; no reader, authority projection or execution consumer. */
     taskDefaults?: unknown;
-    /** Private Host migration in the same member document; never Remote-configurable. */
+    /** R69 / UR-12: retained historical data only (an old private migration); no reader and no paid gate. */
     generationGovernance?: GenerationGovernance;
     /** Member queue preference; unknown provider capacity still limits execution to one. */
     generationConcurrency?: {
@@ -102,9 +102,6 @@ export declare class VideoSettingsStoreError extends Error {
     constructor(code: string, field?: string | undefined);
 }
 export declare function validGenerationCostPolicy(value: unknown): value is GenerationCostPolicyInput;
-export declare function memberGenerationCostPolicy(state: VideoSettingsState): GenerationCostPolicyInput & {
-    revision: string;
-};
 export declare function validGenerationConcurrency(value: unknown): value is number;
 export declare function memberGenerationConcurrency(state: VideoSettingsState): {
     maxConcurrent: number;

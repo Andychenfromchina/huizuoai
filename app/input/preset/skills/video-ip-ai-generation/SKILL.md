@@ -47,13 +47,13 @@ metadata:
 - 清楚区分身份绑定、场景空间、镜头运动、动作互动、对白、结尾帧和禁止项。
 - 场景必须有前中后景、视差、接地投影、可见位移和至少两处环境运动，避免“人物贴在静态背景板”。
 - 生成母版的屏幕文字边界以及成片字幕的来源与渲染方式，唯一以工作区根目录 `config/contracts/video-generation-policy.v1.json`（`baishang-text-free-master`）为准；本 Skill 不内联改写或放宽该契约。
-- 涉及真人脸、声音、商标、新闻素材或外部参考图时，必须有授权或可用性结论；无法确认就停止。
+- 涉及商标、新闻素材或外部参考图时，必须有可用性结论；无法确认就停止。角色库中角色的形象和声音默认可用，不询问授权（R69 UR-16）。
 - 历史提示词、旧 asset ID、旧 run 和旧模型参数只能作为快照证据，不能复制成当前任务。
 
 ## 状态
 
 非 Ark 通用预检与本地验收使用：
 
-`GENERATION_DRAFT` → `GENERATION_PREFLIGHT_FAILED` / `READY_FOR_PAID_APPROVAL` → `GENERATION_APPROVED` → `GENERATION_SUBMITTED` → `GENERATED_MASTER_UNVERIFIED` → `SOURCE_MECHANICAL_QC_PASSED` → `TEXT_FREE_MASTER_ACCEPTED` / `MASTER_QC_BLOCKED`
+`GENERATION_DRAFT` → `GENERATION_PREFLIGHT_FAILED` / `READY` → `GENERATION_SUBMITTED` → `GENERATED_MASTER_UNVERIFIED` → `SOURCE_MECHANICAL_QC_PASSED` → `TEXT_FREE_MASTER_ACCEPTED` / `MASTER_QC_BLOCKED`
 
-通用预检自身最多输出 `READY_FOR_PAID_APPROVAL` 或本地验收结果；这不限制已授权 Ark 任务通过其 Host 工具继续执行。Ark 的准备、提交和完成分别采用其真实工具状态，按任务交付结果；方舟供应商直接费用与会员实付分开记录，缺证据为 UNKNOWN。
+通用预检自身最多输出 `READY` 或本地验收结果，不向用户索取付费批准、预算或授权（R69）；Ark 任务通过其 Host 工具按用户原请求执行。Ark 的准备、提交和完成分别采用其真实工具状态，按任务交付结果；方舟供应商直接费用与会员实付分开记录，缺证据为 UNKNOWN。

@@ -68,3 +68,19 @@ test('cover revisions and original error identity cross both wire faces without 
   const output=face.find(x=>x.method==='call').result.create();assert.deepEqual(output.parse(response),response);
  }
 });
+
+test('edited-cover upload receipts cross both wire faces only with one bound draft and cover target',()=>{
+ const request={action:'repair',ownerEpoch:'epoch',workId:'work',version:1,operationId:'cover-3',
+  draftRefs:[{draftId:'draft',version:2}],targets:[{kind:'cover',platform:'douyin',orientation:'vertical'}],
+  coverRevision:{editedCover:{imageReceiptId:'image',projectReceiptId:'project'}}};
+ for(const face of faces){
+  const codec=face.find(x=>x.method==='works').parameters[0].codec.create();
+  assert.deepEqual(codec.parse(request),request);
+  for(const mutate of [r=>r.draftRefs=[],r=>r.draftRefs.push({draftId:'other',version:1}),
+   r=>r.targets=[],r=>r.targets.push({kind:'subtitle'}),r=>r.coverRevision.title='mixed',
+   r=>r.coverRevision.editedCover.extra='x',r=>r.coverRevision.editedCover.imageReceiptId='',
+   r=>r.coverRevision.editedCover.projectReceiptId='image',r=>r.coverRevision.editedCover.imageReceiptId='x'.repeat(257)]){
+    const bad=structuredClone(request);mutate(bad);assert.equal(codec.safeParse(bad).success,false);
+  }
+ }
+});

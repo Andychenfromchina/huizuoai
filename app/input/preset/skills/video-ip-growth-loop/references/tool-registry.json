@@ -246,7 +246,7 @@
       "status": "enabled_local",
       "side_effects": ["local_report"],
       "direct_execution_exposed": true,
-      "required_gates": ["official_docs_snapshot", "character_revision", "redacted_asset_binding", "task_rights", "immutable_job_digest", "max_cost", "no_paid_post_retry"]
+      "required_gates": ["official_docs_snapshot", "character_revision", "redacted_asset_binding", "immutable_job_digest", "no_paid_post_retry"]
     },
     {
       "id": "ark.character.status",
@@ -257,26 +257,6 @@
       "side_effects": [],
       "direct_execution_exposed": true,
       "required_gates": ["scoped_new_media_only", "main_agent_only", "workspace_owner", "delegated_rejected_before_dependency_access", "credential_metadata_only", "no_raw_asset_ids", "no_credential_values", "fresh_captured_at"]
-    },
-    {
-      "id": "ark.rights.confirm",
-      "capability": "bind one current-turn direct-human rights sentence to one task/version and create Host-authoritative no-clobber rights evidence",
-      "implementation": "@baishang-ai/dsh-ark-generation:ark_generation_rights_confirm",
-      "origin": "dsh_host_scoped_tool",
-      "status": "approval_gated_write",
-      "side_effects": ["local_ledger_write", "local_output"],
-      "direct_execution_exposed": true,
-      "required_gates": ["scoped_new_media_only", "main_agent_only", "workspace_owner", "current_turn_exactly_one_direct_human_text", "exact_task_version_character_rights_text", "host_event_time_and_message_hash", "single_use_approval", "task_bound", "private_rights_authority", "private_authority_dir_0700_main_wal_shm_0600", "private_authority_permission_failure_closes_before_tool_or_consumption", "no_clobber", "zero_credential_role_network_access", "not_platform_action_authority"]
-    },
-    {
-      "id": "ark.paid.authorize",
-      "capability": "derive one immutable paid approval from a Host-authoritative rights row, final job digest and current-turn direct-human text",
-      "implementation": "@baishang-ai/dsh-ark-generation:ark_generation_paid_authorize",
-      "origin": "dsh_host_scoped_tool",
-      "status": "approval_gated_write",
-      "side_effects": ["local_output"],
-      "direct_execution_exposed": true,
-      "required_gates": ["scoped_new_media_only", "main_agent_only", "workspace_owner", "separate_turn_after_rights", "current_turn_exactly_one_direct_human_text", "host_rights_authority_match", "immutable_job_digest", "host_derived_time_nonce_digest_and_price", "single_use_approval", "task_bound", "max_cost", "no_clobber", "zero_credential_role_ledger_network_access", "no_platform_upload_or_publish_authority"]
     },
     {
       "id": "ark.generation.execute",

@@ -3,7 +3,7 @@ import { lstatSync, mkdirSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, normalize, relative } from 'node:path';
 import { beginRequestTransport, recordMembershipPhase, contentHasFile, LlmAdapter, LlmError, REQUEST_INPUT_BUDGET_EXCEEDED_CODE, } from '@deepseek-ai/dsh-llm';
 import { DeepSeekAdapter, PUBLIC_BASE_URL, deepSeekImageRequestPricing, } from '@deepseek-ai/dsh-llm-deepseek';
-import { beginMembershipPhase, copyMembershipApiDiagnostic, copyMembershipPhaseDiagnostic, getMembershipPhaseDiagnostic, observeMembershipPhase, createMembershipResolver, mapMessagesUsage, MembershipApiError, MembershipRequestBudgetError, MembershipClient, MEMBERSHIP_DEEPSEEK_MESSAGES_ENDPOINT, } from '@horizon/harness-membership';
+import { getMembershipApiDiagnostic, beginMembershipPhase, copyMembershipApiDiagnostic, copyMembershipPhaseDiagnostic, getMembershipPhaseDiagnostic, observeMembershipPhase, createMembershipResolver, mapMessagesUsage, MembershipApiError, MembershipRequestBudgetError, MembershipClient, MEMBERSHIP_DEEPSEEK_MESSAGES_ENDPOINT, } from '@horizon/harness-membership';
 import { FileMembershipStore } from '@horizon/harness-membership/file-store';
 const noRetry = Object.freeze({
     mode: 'normal',
@@ -250,6 +250,9 @@ class MembershipMessagesAdapter extends LlmAdapter {
         let onPhase;
         let responseReceived = false;
         let bodyPhase;
+        // R69 UR-14: what this attempt reached, for the main-turn's automatic retry (check-the-original).
+        const attemptFacts = { sendingMarked: false, providerContacted: false, responseStatus: undefined, usageObserved: false, billing: undefined, code: undefined };
+        const onAttemptFacts = this.binding.onAttemptFacts;
         const phaseOptions = () => ({
             onPhase,
             ...call === undefined ? {} : { requestId: call.requestId, billingAttemptId: call.billingAttemptId },
@@ -312,6 +315,8 @@ class MembershipMessagesAdapter extends LlmAdapter {
                     return observer?.(event, request.options, context);
                 };
                 const recovery = this.binding.getRecoveryRequest?.(request.options, context);
+                // R69 UR-14 (option a): the step's request identity, minted before its first billing call.
+                const identity = recovery === undefined ? this.binding.getRequestIdentity?.(request.options, context) : undefined;
                 check(request.signal);
                 // Reserve durably before authorization/Key, including across new adapter binds.
                 if (this.binding.providerAdmission !== undefined) {
@@ -337,7 +342,7 @@ class MembershipMessagesAdapter extends LlmAdapter {
                     messages: body.messages,
                     ...Array.isArray(body.tools) ? { tools: body.tools } : {},
                 }, { signal: request.signal, session, nativeContext: context, finalPayload: body, trustedImageEstimate,
-                    ...recovery === undefined ? {} : { recovery }, onPhase });
+                    ...recovery === undefined ? {} : { recovery }, ...identity === undefined ? {} : { identity }, onPhase });
                 check(request.signal);
                 const requestPayload = call.requestPayload;
                 if (requestPayload === undefined)
@@ -346,6 +351,7 @@ class MembershipMessagesAdapter extends LlmAdapter {
                 headers.set('x-api-key', call.apiKey);
                 headers.set('x-deepseek-harness-user-id', call.userId);
                 call.apiKey = '';
+                attemptFacts.sendingMarked = true;
                 await call.markSending();
                 check(request.signal);
                 const providerPhase = beginMembershipPhase('provider_fetch', phaseOptions());
@@ -360,7 +366,9 @@ class MembershipMessagesAdapter extends LlmAdapter {
                     };
                     request.signal.throwIfAborted();
                     const received = beginRequestTransport(request.options, 'membership-fetch', requestPayload);
+                    attemptFacts.providerContacted = true;
                     const response = await providerFetch(MEMBERSHIP_DEEPSEEK_MESSAGES_ENDPOINT, init);
+                    attemptFacts.responseStatus = response.status;
                     received(response);
                     providerPhase.finish(response.status);
                     responseReceived = true;
@@ -414,6 +422,7 @@ class MembershipMessagesAdapter extends LlmAdapter {
                     }
                     if (chunk.type === 'usage') {
                         usageObserved = true;
+                        attemptFacts.usageObserved = true;
                         if (call === undefined)
                             throw new MembershipApiError('REQUEST_STATE_CONFLICT', 409);
                         const raw = structuredClone(chunk.usage);
@@ -454,9 +463,21 @@ class MembershipMessagesAdapter extends LlmAdapter {
                     }
                     catch { /* Original failure and durable raw observations remain authoritative. */ }
                 }
+                attemptFacts.billing ??= getMembershipApiDiagnostic(findMembershipError(error) ?? error);
+                // The agent loop's failure record may keep only 'UNKNOWN'; the Host needs the real code.
+                if (typeof (findMembershipError(error) ?? error)?.code === 'string')
+                    attemptFacts.code ??= (findMembershipError(error) ?? error).code;
+                attemptFacts.usageObserved ||= rawUsageObserved;
                 throw sanitized(error);
             }
             finally {
+                // R69 UR-14: hand the facts to the Host (main-turn) before the call is closed.
+                // Without these facts the Host never resends a request that reached the model (it treats
+                // unknown as "may have been sent"), so a failure here can only make the retry more cautious.
+                try {
+                    onAttemptFacts?.(Object.freeze({ ...attemptFacts, requestId: call?.requestId }));
+                }
+                catch { /* see above */ }
                 const current = call;
                 if (current !== undefined && !usageDurable) {
                     if (!usageObserved) {

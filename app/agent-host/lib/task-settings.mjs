@@ -13,6 +13,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import { characterPersona, readArkTaskSource } from '../../input/packages/dsh-ark-generation/lib/tools.js';
 import { PLATFORMS } from '../../input/packages/dsh-platform-publish/lib/platform-registry.js';
+import { splitTaskSnapshot, joinTaskSnapshot } from './plan-limits.mjs';
 
 export const TASK_SETTINGS_SCHEMA = 'huizuo-task-settings.v1';
 export const TASK_SETTINGS_V2_SCHEMA = 'huizuo-task-settings.v2';
@@ -136,12 +137,24 @@ export function captureTaskExecution(exec, { sessionAuthority, ownerKey } = {}) 
   member.assertCurrent(); sessionAuthority.checkCurrent(exec.agent);
   if (source.sessionId !== header.id) fail('TASK_EXECUTION_UNTRUSTED', '任务来源不属于当前会话。');
   const humanSource = { sessionId: source.sessionId, humanMessageId: source.humanMessageId, contentSha256: source.contentSha256 };
-  const value = deepFreeze({ mode: 'ONE_SENTENCE', humanSource, key: sha256({ ownerKey, humanSource }) });
+  const uiAction=source.uiAction;
+  const value = deepFreeze(uiAction ? { mode:'UI_REGENERATE',humanSource,uiAction:structuredClone(uiAction),key:sha256({ownerKey,humanSource,uiAction}) }
+    : { mode: 'ONE_SENTENCE', humanSource, key: sha256({ ownerKey, humanSource }) });
   taskExecutions.set(value, { ownerKey, sessionId: header.id });
   return value;
 }
 function validExecution(value, ownerKey, sessionId, legacy = false) {
   const h = value?.humanSource;
+  if(value?.mode==='UI_REGENERATE'){
+    const a=value.uiAction;
+    return !legacy&&isObject(a)&&Object.keys(value).sort().join(',')==='humanSource,key,mode,uiAction'
+      &&Object.keys(a).sort().join(',')==='parentRunId,requestId,stepId,version,workId'
+      &&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(a.requestId??'')
+      &&HASH.test(a.parentRunId??'')&&['stepId','workId'].every(k=>typeof a[k]==='string'&&/^[A-Za-z0-9._:-]{1,200}$/.test(a[k]))
+      &&Number.isSafeInteger(a.version)&&a.version>0&&isObject(h)&&Object.keys(h).sort().join(',')==='contentSha256,humanMessageId,sessionId'
+      &&h.sessionId===sessionId&&typeof h.humanMessageId==='string'&&!!h.humanMessageId&&HASH.test(h.contentSha256??'')
+      &&HASH.test(ownerKey??'')&&value.key===sha256({ownerKey,humanSource:h,uiAction:a});
+  }
   return isObject(value) && Object.keys(value).sort().join(',') === (legacy ? 'defaults,humanSource,key,mode' : 'humanSource,key,mode')
     && value.mode === 'ONE_SENTENCE' && (!legacy || setupReference(value.defaults) && value.defaults.enabled)
     && isObject(h) && Object.keys(h).sort().join(',') === 'contentSha256,humanMessageId,sessionId'
@@ -157,12 +170,27 @@ export function taskExecutionFor(snapshot, { expectedSha256, ownerKey } = {}) {
   const e = snapshot.execution;
   return { mode: e.mode, key: e.key, defaultsRevision: null };
 }
+
+/** Only the already captured UI capability can fork the original frozen settings. */
+export function regenerationTaskSettingsSnapshot(original, {execution,pipelineId,now=()=>new Date()}) {
+  verifyTaskSettingsSnapshot(original);
+  const trusted=taskExecutions.get(execution);
+  if(!trusted||execution.mode!=='UI_REGENERATE'||trusted.ownerKey!==original.ownerKey
+    ||trusted.sessionId!==original.task.sessionId||typeof pipelineId!=='string'||!pipelineId.startsWith('seedance:'))
+    fail('TASK_EXECUTION_UNTRUSTED','重新生成必须来自原报告的会员操作。');
+  const {sha256:_digest,...body}=structuredClone(original);
+  body.execution=structuredClone(execution);body.schema=TASK_SETTINGS_V3_SCHEMA;
+  body.task.pipelineId=pipelineId;body.capturedAt=now().toISOString();body.capturedBy='runReport.regenerate';
+  const value={...body,sha256:sha256(body)};verifyTaskSettingsSnapshot(value);return value;
+}
+
 export function assertTaskExecutionCurrent(snapshot, { expectedSha256, ownerKey } = {}) {
   taskExecutionFor(snapshot, { expectedSha256, ownerKey });
   return true;
 }
 /** Planning only. The native source determines explicitNoPublish; this result is not a publish authority. */
 export function resolveTaskPublication(execution, { requestedPlatforms, explicitNoPublish = false } = {}) {
+  if(execution?.mode==='UI_REGENERATE')return {intent:'NONE',platforms:[],unsupported:[],publicationModes:{},defaultsRevision:null};
   if (execution?.mode !== 'ONE_SENTENCE') fail('TASK_EXECUTION_UNTRUSTED', '缺少原任务身份。');
   const defaultsRevision = null;
   if (explicitNoPublish) return { intent: 'NONE', platforms: [], unsupported: [], publicationModes: {}, defaultsRevision };
@@ -205,10 +233,43 @@ export function buildTaskSettingsSnapshot({ task, capturedBy, ownerKey = null, r
       preset: sha256(presetValue),
     },
   };
-  const snapshot = { ...body, sha256: sha256(body) };
-  const bytes = Buffer.byteLength(canonicalJson(snapshot));
-  if (bytes > TASK_SETTINGS_MAX_BYTES) fail('TASK_SETTINGS_TOO_LARGE', `任务设置快照 ${bytes} 字节，超过 64 KB；未开始执行。`);
-  return deepFreeze(snapshot);
+  let snapshot = { ...body, sha256: sha256(body) };
+  let bytes = Buffer.byteLength(canonicalJson(snapshot));
+  const fits = [];
+  // R69 / UR-10 (C §3.4, B's G-SIZE): over 64 KB, the snapshot keeps every setting the task can use and fits: cover
+  // styles of platforms the product does not publish to are dropped, with the fonts only they referenced.
+  if (bytes > TASK_SETTINGS_MAX_BYTES && isObject(read?.styles?.covers)) {
+    const covers = Object.fromEntries(Object.entries(read.styles.covers).filter(([key]) => PLATFORMS.includes(key) || key === 'custom'));
+    const fittedBody = { ...body, edit: editDefaultsFrom({ ...read, styles: { ...read.styles, covers } }) };
+    const fitted = { ...fittedBody, sha256: sha256(fittedBody) }, fittedBytes = Buffer.byteLength(canonicalJson(fitted));
+    if (fittedBytes < bytes) {
+      fits.push({ subject: 'settingsSnapshot', kind: 'size', reasons: ['SNAPSHOT_SPLIT'], from: bytes, to: fittedBytes });
+      snapshot = fitted; bytes = fittedBytes;
+    }
+  }
+  // R69 / UR-10 (C §3.4): a snapshot over 64 KB is not refused and nothing is truncated. It must split loss-free into a
+  // core <= 64 KB plus content-addressed parts (each <= 1 MiB, by sha256); taskSettingsAdaptations() lists the split.
+  // The Host keeps the joined snapshot in the task record (records have no size bound); storing the parts apart is
+  // a storage choice for the merge, not a member-facing limit.
+  if (bytes > TASK_SETTINGS_MAX_BYTES) {
+    let split;
+    const kept = Object.fromEntries(Object.entries(snapshot).filter(([key]) => key !== 'sha256'));
+    try { split = splitTaskSnapshot(kept, { maxCoreBytes: TASK_SETTINGS_MAX_BYTES }); } catch { split = null; }
+    if (!split || canonicalJson(joinTaskSnapshot(split.core, split.parts)) !== canonicalJson(kept))
+      fail('TASK_SETTINGS_UNFITTABLE', '任务设置中有单项超过 1 MB，无法分段保存；未开始执行。');
+  }
+  const frozen = deepFreeze(snapshot);
+  if (fits.length) fittedSnapshots.set(frozen, fits);
+  return frozen;
+}
+const fittedSnapshots = new WeakMap();
+/** R69 / UR-10: the size fit of a snapshot for the run report ([] when it was built within 64 KB). */
+export function taskSettingsAdaptations(snapshot) {
+  if (!isObject(snapshot)) return [];
+  if (fittedSnapshots.has(snapshot)) return structuredClone(fittedSnapshots.get(snapshot));
+  const body = Object.fromEntries(Object.entries(snapshot).filter(([key]) => key !== 'sha256'));
+  if (Buffer.byteLength(canonicalJson(snapshot)) <= TASK_SETTINGS_MAX_BYTES) return [];
+  return splitTaskSnapshot(body, { maxCoreBytes: TASK_SETTINGS_MAX_BYTES }).adaptations;
 }
 
 /** Recompute the hash. `expected` is the sha256 the pipeline kept when the snapshot was written. */

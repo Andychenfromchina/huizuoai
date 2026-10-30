@@ -14,7 +14,7 @@ function assertDirectoryChain(path) {
     if (at === parse(at).root) break;
   }
 }
-function readBound(path, maxBytes, executable = false) {
+export function readBound(path, maxBytes, executable = false) {
   let fd;
   try {
     assertDirectoryChain(dirname(path));

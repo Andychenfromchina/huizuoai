@@ -7,6 +7,9 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { finished } from 'node:stream/promises';
+import { resolveImageDecoder } from '../app/input/packages/dsh-media-runtime-darwin-arm64/image-decoder.mjs';
+import { imageDecoderBinding } from '../app/input/packages/dsh-media-runtime-darwin-arm64/image-decoder-binding.mjs';
+import { readBound } from '../app/input/packages/dsh-media-runtime-darwin-arm64/lib/resolve.mjs';
 import { auditBuildInputs } from './build-preflight.mjs';
 import { treeSha256 } from './gate-harness/lib/report.mjs';
 import { PRIVATE_CHARACTER_EVIDENCE, PRIVATE_CHARACTER_HISTORY, REQUIRED_LEGACY_HISTORY, publicExclusionReason, publicPackageManifest, checkPublicResources, checkPublicAsar, publicNonRuntimePath, PUBLIC_METADATA_PATH, publicMetadataBytes } from './public-resource-policy.mjs';
@@ -247,6 +250,21 @@ export function copyNativeAddon(source, entry, target) {
   return { path: name, sha256: sha(body), bytes: body.length, producer: 'core/native/system/scripts/build.ts --host-addon-only' };
 }
 
+/** Generated native output is ignored by Git; bind source and binary before packaging it. */
+export function copyImageDecoder(entry) {
+  const base = 'app/input/packages/dsh-media-runtime-darwin-arm64';
+  const executable = resolveImageDecoder(), pin = imageDecoderBinding;
+  const source = readBound(resourcePath(repository, base + '/' + pin.source), 1024 * 1024);
+  if (sha(source) !== pin.sourceSha256) throw new Error('image decoder source changed after build');
+  const name = base + '/' + pin.path, target = resourcePath(entry, name);
+  copyFile(executable.path, target);
+  const body = readBound(target, 4 * 1024 * 1024, true);
+  if (body.length !== pin.bytes || sha(body) !== pin.sha256) throw new Error('image decoder output mismatch');
+  resolveImageDecoder();
+  return { path: name, bytes: body.length, sha256: sha(body), sourceSha256: pin.sourceSha256,
+    producer: 'tools/build-image-decoder.mjs', decoder: pin.decoder };
+}
+
 function copyBuiltTree(source, target, copy = copyFile) {
   for (const item of readdirSync(source, { withFileTypes: true })) {
     if (item.isDirectory()) copyBuiltTree(join(source, item.name), join(target, item.name), copy);
@@ -379,6 +397,7 @@ async function assemble({ output, cache, publicOutput = false, sourceFiles }) {
     publicManifestChanges.push({ path: name, beforeSha256: sha(before), afterSha256: sha(after) });
   }
   const nativeAddon = copyNativeAddon(repository, entry, 'darwin-arm64');
+  const imageDecoder = copyImageDecoder(entry);
   for (const name of ['core/apps/web/dist', 'core/packages/client/ui-theme/lib/styles']) {
     copyBuiltTree(join(repository, name), resourcePath(entry, name), (source, target) => {
       if (!excludePublicFile(relative(repository, source))) copyFile(source, target);
@@ -434,7 +453,7 @@ async function assemble({ output, cache, publicOutput = false, sourceFiles }) {
   const membershipModuleLink = JSON.parse(execFileSync(process.execPath,
     [join(repository, 'tools/check-membership-startup.mjs'), entry], { encoding: 'utf8', timeout: 30_000 }));
   const identity = await treeSha256(output);
-  const receipt = { status: 'ASSEMBLED_RESOURCES_NOT_INSTALLED', output, buildId, identity, buildRecord, dependencies, nativeAddon,
+  const receipt = { status: 'ASSEMBLED_RESOURCES_NOT_INSTALLED', output, buildId, identity, buildRecord, dependencies, nativeAddon, imageDecoder,
     membershipModuleLink, publicDistribution: publicOutput ? { exclusions: publicExclusions, textChanges: publicTextChanges, node: publicNode, manifestChanges: publicManifestChanges,
       clientRecord: { kind: 'DERIVED_DISTRIBUTION_AFTER_DEBUG_MAP_EXCLUSION_NOT_RECOMPILED', original: buildRecord, assembled: assembledClientRecord },
       content: publicContent, asar: { exclusions: publicShell.exclusions, manifestChanges: publicShell.manifestChanges, content: publicAsarContent } } : null,

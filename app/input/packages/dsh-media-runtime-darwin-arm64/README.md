@@ -1,3 +1,17 @@
+# Subtitle and silence native runtime candidate (2026-10-29)
+
+Version `0.1.7-ffmpeg8.0.3.subtitle-silence.1` adds `ametadata`, `subtitles`, and `ass` filters, `subrip` and `ass` decoders, and `srt` and `ass` demuxers. Existing capabilities remain present in fresh tables from the signed binaries.
+
+libass 0.17.5, FreeType 2.15.0 (FTL), HarfBuzz 15.0.0 (Old MIT), and FriBidi 1.0.17 are linked statically. CoreText provides system font discovery; fontconfig and libunibreak are disabled. The package still requires macOS 15 or later because its unchanged helper retains that floor; FFmpeg and new dependencies target macOS 13. Meson, Ninja, and Python are build-only tools.
+
+The FFmpeg/FFprobe bytes are Developer ID signed and pinned by this manifest and binding. The helper is unchanged. Current evidence covers native compilation, 16/16 native regressions (109 commands), signature verification, current capability tables, and caption/silence tool retests of the pre-signing native build. Full application build checks, installation, launch, video-card business acceptance, and complete Chinese listening review are NOT_RUN. Rendering/probing does not establish business acceptance or listening quality.
+
+`build/recipe-subtitle-silence.json` records the current configure options, static dependency recipes, source pins, and relative evidence labels. Corresponding source archives and build records are retained with the build evidence; this does not claim a new GitHub source release. `licenses/SUBTITLE-SILENCE-NOTICES.txt` and the added original license copies describe the current dependency set. Portions of this software are copyright © 2026 The FreeType Project (https://freetype.org). All rights reserved.
+
+The material below is retained historical context. Its statements about ad-hoc-only signatures, absent libass, or prior acceptance describe those earlier candidates and are superseded by the current description above.
+
+---
+
 # Editing44 native audio specification candidate
 
 Adds pcm_s24le, pcm_s32le, pcm_f32le and alac encoder+decoder pairs to the fixed color runtime.

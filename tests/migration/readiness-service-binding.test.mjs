@@ -72,7 +72,7 @@ test('Owner removal: ordinary output default ignores historical setup and unknow
  r=await f.check({pipeline:'edit',materials:'file'});assert.equal(r.items.find(x=>x.id==='fonts').code,'FONT_UNAVAILABLE');
 });
 test('F05 ordinary produce and generation reach the mounted readiness before dispatch',async t=>{
- for(const name of ['produce_video','seedance_generate'])await t.test(name,async t=>{const f=await fixture(t);f.fonts([]);const world=createWorld(),host=createHost(mod,world,{extraServices:{baishangReadiness:f.service()},text:'剪辑此素材，先不发布'});t.after(()=>rm(host.userData,{recursive:true,force:true}));const result=await host.call(name,name==='produce_video'?{source:'/materials/clip.mp4'}:{characters:['大陈'],prompt:'fixture',duration_seconds:5});assert.equal(result.status,'NEEDS_ATTENTION');assert.equal(result.error.page,'video-settings');assert.equal(world.executed??0,0);assert.equal(world.submitted??0,0);});
+ for(const name of ['produce_video','seedance_generate'])await t.test(name,async t=>{const f=await fixture(t);f.fonts([]);const world=createWorld(),host=createHost(mod,world,{extraServices:{baishangReadiness:f.service()},text:name==='produce_video'?'剪辑此素材，先不发布':'生成大陈的5秒视频，先不发布'});t.after(()=>rm(host.userData,{recursive:true,force:true}));const result=await host.call(name,name==='produce_video'?{source:'/materials/clip.mp4'}:{characters:['大陈'],prompt:'fixture',duration_seconds:5});assert.equal(result.status,'NEEDS_ATTENTION');assert.equal(result.error.page,'video-settings');assert.equal(world.executed??0,0);assert.equal(world.submitted??0,0);});
 });
 test('F05 missing settings remains unknown and only requested roles are evaluated',async t=>{
  const f=await fixture(t);f.ctx.set('videoSettings',undefined);let r=await f.check({pipeline:'edit',materials:'file'});assert.notEqual(r.state,'ready');assert.equal(r.items.find(x=>x.id==='fonts').state,'unknown');
@@ -111,7 +111,7 @@ test('G1-F05-01 original business session failure stops both Host entries after 
    async modifyRecord(){credentialWrites++;throw Error('unexpected credential write');}});
   f.ctx.set('membershipSession',membership);f.ctx.reflect.notify(['membershipSession']);
   const originalBusiness=membership.captureBusinessSession(),currentAccount=f.b.captureGenerationOwner();
-  const world=createWorld(),host=createHost(mod,world,{extraServices:{baishangReadiness:f.service()},text:'剪辑此素材，先不发布'});
+  const world=createWorld(),host=createHost(mod,world,{extraServices:{baishangReadiness:f.service()},text:name==='produce_video'?'剪辑此素材，先不发布':'生成大陈的5秒视频，先不发布'});
   t.after(()=>rm(host.userData,{recursive:true,force:true}));
   // Keep the original inert downstream harness, but use the real account-owner adapter at the Host gate.
   host.services.set('videoSettingsBindings',{...host.services.get('videoSettingsBindings'),captureGenerationOwner:f.b.captureGenerationOwner});
@@ -435,5 +435,21 @@ test('RA06 legacy account compatibility still rejects unknown pages, unrelated a
   await routes.get(readinessPath+'last')(req,res);assert.equal(res.status,200);assert.equal(res.body.found,false);
   await f.check(request);assert.deepEqual(await readFile(lastFile(f)),bytes);
   await snapshotLast(f,'legacy-invalid-'+mode,{found:false,preserved:true});
+ });
+});
+
+test('explicit output reaches both readiness checks and rejects before settings allocation',async t=>{
+ for(const denied of [false,true])await t.test(String(denied),async t=>{
+  const seen=[],world=createWorld();
+  const service={async check(request,options){seen.push(options.outputDirectory);
+   return {schema_version:'huizuo-readiness.v1',state:denied?'blocked':'ready',
+    items:denied?[{id:'output_folder',state:'blocked',code:'MEDIA_DIRECTORY_PERMISSION_DENIED',page:'video-settings'}]:[]};}};
+  const host=createHost(mod,world,{extraServices:{baishangReadiness:service},text:'剪辑此素材，先不发布'});
+  t.after(()=>rm(host.userData,{recursive:true,force:true}));
+  const r=await host.call('produce_video',{source:'/materials/clip.mp4',outputDirectory:'/requested/exports',title:'fixture'});
+  assert.equal(seen[0],'/requested/exports');
+  if(denied){assert.equal(host.hostCalls('video_settings').length,0);assert.equal(host.hostCalls('video_settings_render').length,0);}
+  else{assert.equal(seen.length,2);assert.ok(seen.every(x=>x==='/requested/exports'));}
+  assert.equal(world.executed??0,0);assert.equal(world.published??0,0);
  });
 });

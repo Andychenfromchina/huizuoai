@@ -510,36 +510,52 @@ def disk_timeline(request, fps, frame_count, words):
     speed = number(editing.get("speed", 1), "speed", .25, 4)
     return {"outputDurationUpperBoundSeconds": sum(b - a for a, b in ranges) / fps / speed, "cueUpperBound": cues}
 
-def plan_cuts(pcm, words, fps, frame_count, settings, clip=None):
+def plan_cuts(pcm, words, fps, frame_count, settings, clip=None, *, candidate_cuts=None):
     first, last = clip if clip is not None else (0, frame_count)
     selected = selected_ranges(settings.get("selection"), fps, first, last)
     duration = sum(b - a for a, b in selected) / fps
-    spans = []
-    for start, end in selected:
-        sample_first, sample_last = round(start / fps * RATE), round(end / fps * RATE)
-        spans.extend((a + sample_first / RATE, b + sample_first / RATE) for a, b in quiet_spans(pcm[sample_first:sample_last]))
-    # A word with quiet consonants is still protected. Do not infer word safety from amplitude.
-    protected = [(max(0, w["start"] - .1), min(frame_count / fps, w["end"] + .1)) for w in words]
-    for left, right in protected:
-        reduced = []
+    if candidate_cuts is None:
+        spans = []
+        for start, end in selected:
+            sample_first, sample_last = round(start / fps * RATE), round(end / fps * RATE)
+            spans.extend((a + sample_first / RATE, b + sample_first / RATE) for a, b in quiet_spans(pcm[sample_first:sample_last]))
+        # A word with quiet consonants is still protected. Do not infer word safety from amplitude.
+        protected = [(max(0, w["start"] - .1), min(frame_count / fps, w["end"] + .1)) for w in words]
+        for left, right in protected:
+            reduced = []
+            for a, b in spans:
+                if b <= left or a >= right:
+                    reduced.append((a, b))
+                else:
+                    if a < left:
+                        reduced.append((a, left))
+                    if b > right:
+                        reduced.append((right, b))
+            spans = reduced
+        cuts = []
         for a, b in spans:
-            if b <= left or a >= right:
-                reduced.append((a, b))
-            else:
-                if a < left:
-                    reduced.append((a, left))
-                if b > right:
-                    reduced.append((right, b))
-        spans = reduced
-    cuts = []
-    for a, b in spans:
-        amount = max(0, b - a - PACE[settings["pace"]]) * PAUSE[settings["pause"]]
-        if b - a < .3 or amount <= 0:
-            continue
-        start = math.ceil((a + (b - a - amount) / 2) * fps - 1e-8)
-        end = math.floor((b - (b - a - amount) / 2) * fps + 1e-8)
-        if end > start:
-            cuts.append([start, end])
+            amount = max(0, b - a - PACE[settings["pace"]]) * PAUSE[settings["pause"]]
+            if b - a < .3 or amount <= 0:
+                continue
+            start = math.ceil((a + (b - a - amount) / 2) * fps - 1e-8)
+            end = math.floor((b - (b - a - amount) / 2) * fps + 1e-8)
+            if end > start:
+                cuts.append([start, end])
+    else:
+        # The bound Auto-Editor proposal already passed the word-margin guard.
+        # Intersect it with the user's selection; never run a second quiet pass.
+        cuts, previous = [], 0
+        for start, end in candidate_cuts:
+            if (type(start) is not int or type(end) is not int or
+                    not previous <= start < end <= frame_count or
+                    any(start / fps < w["end"] + .1 - 1e-8 and
+                        end / fps > w["start"] - .1 + 1e-8 for w in words)):
+                raise ValueError("AUTO_EDITOR_CUT_INVALID")
+            previous = end
+            for first, last in selected:
+                a, b = max(start, first), min(end, last)
+                if a < b:
+                    cuts.append([a, b])
     available = sum(b - a for a, b in cuts)
     target = settings["targetDuration"]
     if target["mode"] == "range":
@@ -1108,6 +1124,21 @@ def prepare_edit(request, root, command, *, scratch=None):
     elif request["mode"] == "final" and any(t["kind"] == "subtitle" for t in request["snapshot"]["targets"]):
         raise ValueError("EDIT_WORD_TIMELINE_REQUIRED")
     words = [copy.deepcopy(w) for t in transcripts for w in t["words"]]
+    auto_editor = None
+    if settings["pause"] != "preserve":
+        if synthetic_preview or authored_cues or not transcripts or any(is_synthetic_transcript(t) for t in transcripts):
+            raise ValueError("AUTO_EDITOR_BOUND_ASR_REQUIRED")
+        # The existing branch above matched the complete ASR WAV PCM to this
+        # video's analysis PCM, then checked every transcript's WAV SHA/samples.
+        from auto_editor_planner import plan_auto_editor, resolve_auto_editor
+        executable = resolve_auto_editor()
+        auto_editor = plan_auto_editor(request["source"], executable, words,
+            fps=str(fps_ratio), frame_count=count,
+            words_source_identity={"path": str(source), "sha256": request["source"]["sha256"],
+                                   "bytes": source.stat().st_size}, run=run)
+        auto_editor["runtime"] = executable
+        auto_editor["wordBinding"] = {"wav": content["wav"], "transcripts": content["transcripts"],
+                                     "samples": len(analysis), "pcmMatched": True}
     original_words = copy.deepcopy(words)
     dialogue = validate_dialogue_plan(request, original_words)
     word_indices = list(range(len(words)))
@@ -1146,7 +1177,9 @@ def prepare_edit(request, root, command, *, scratch=None):
                 raise word_cut_error(request, index, w, fps_ratio, settings["selection"]["ranges"], [(a / fps, b / fps) for a, b in retained])
         kept_indices = [i for i, w in enumerate(original_words) if any(w["start"] >= a and w["end"] <= b for a, b in speech_ranges)]
         words, original_words, word_indices = [words[i] for i in kept_indices], [original_words[i] for i in kept_indices], [word_indices[i] for i in kept_indices]
-    cuts, segments = plan_cuts(analysis, original_words, fps, count, settings, clip)
+    cuts, segments = plan_cuts(analysis, original_words, fps, count, settings, clip,
+        candidate_cuts=None if auto_editor is None else
+            [(cut["sourceStartFrame"], cut["sourceEndFrame"]) for cut in auto_editor["cuts"]])
     # Validate the selected source frame before audio processing or final encode.
     # The absent-frame fallback belongs to previews; formal covers require an
     # explicit frame in validate_request. Cover-only reads its existing video.
@@ -1555,7 +1588,7 @@ def prepare_edit(request, root, command, *, scratch=None):
                     "subtitle": subtitle["finalSubtitles"] if subtitle is not None else None,
                     "requestSha256": request["requestSha256"]}
     receipt = {"schemaVersion": 1, "settings": settings, "source": request["source"], "runtime": runtime,
-               "disk": disk, "pauseDetection": pause_detection, "encoding": encoding, "singleFinal": single_final,
+               "disk": disk, "pauseDetection": pause_detection, "autoEditor": auto_editor, "encoding": encoding, "singleFinal": single_final,
                "integratedSubtitle": subtitle, "qc": qc, "cleanCoverFrame": clean_cover,
                "technicalQc": {k: v for k, v in technical_qc_card.items() if not k.startswith("_")},
                "technicalQcNotRunReason": technical_qc_card.get("_reason"),

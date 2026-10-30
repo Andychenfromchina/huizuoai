@@ -1,7 +1,6 @@
 /** Electron Node-mode child lifecycle for the shared Web application. */
 
-import { spawn, type ChildProcess, type Serializable } from 'node:child_process'
-import { dialog, type BrowserWindow, type MessageBoxOptions, type MessageBoxReturnValue } from 'electron'
+import { spawn, type ChildProcess } from 'node:child_process'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Duplex, type Readable, type Writable } from 'node:stream'
@@ -18,19 +17,6 @@ interface NativeMembershipModule {
     nativeOutput: Writable
     onUnavailable(details?: string): void
   }): { close(): void }
-}
-
-interface NativePaidConfirmation {
-  handle(message: unknown): boolean
-  close(): void
-}
-interface NativePaidModule {
-  createNativePaidConfirmationMain(options: {
-    show(window: BrowserWindow, options: MessageBoxOptions): Promise<MessageBoxReturnValue>
-    getWindow(): BrowserWindow | undefined
-    assertCurrent(): void
-    send(message: Serializable): Promise<void>
-  }): NativePaidConfirmation
 }
 
 interface ReadyEvent {
@@ -198,7 +184,6 @@ export class DesktopHostProcess {
   private native: ChildProcess | undefined
   private nativeExit: Promise<void> | undefined
   private membershipRelay: { close(): void } | undefined
-  private nativePaidConfirmation: NativePaidConfirmation | undefined
   private launching: Promise<void> | undefined
   private stoppingPromise: Promise<void> | undefined
   private uncleanExit: DesktopHostUncleanExitError | undefined
@@ -246,7 +231,6 @@ export class DesktopHostProcess {
     private readonly onPlatformSession?: (session: PlatformSession | null) => void,
     private readonly membership?: DesktopMembershipResources,
     private readonly strictLocalAcceptance = false,
-    private readonly getGenerationWindow?: () => BrowserWindow | undefined,
   ) {
     // launch can fail before start() reaches the ready promise; retain its public rejection.
     void this.readyPromise.catch(() => undefined)
@@ -268,8 +252,6 @@ export class DesktopHostProcess {
     }
     const relayModule: NativeMembershipModule | undefined = membership === undefined || this.strictLocalAcceptance
       ? undefined : await import(pathToFileURL(join(membership.entryRoot, 'app', 'membership-native-channel.mjs')).href)
-    const paidModule: NativePaidModule | undefined = membership === undefined || this.strictLocalAcceptance
-      ? undefined : await import(pathToFileURL(join(membership.entryRoot, 'app', 'seedance-native-confirmation.mjs')).href)
     if (this.stopping) throw new Error('desktop host startup was cancelled')
     if (membership !== undefined && !this.strictLocalAcceptance) {
       const native = spawn(membership.helper, [], {
@@ -306,16 +288,6 @@ export class DesktopHostProcess {
       stdio: membership === undefined || this.strictLocalAcceptance ? ['ignore', 'pipe', 'pipe', 'ipc'] : ['ignore', 'pipe', 'pipe', 'ipc', 'pipe'],
     })
     this.child = child
-    this.nativePaidConfirmation = paidModule?.createNativePaidConfirmationMain({
-      show: (window, options) => dialog.showMessageBox(window, options),
-      getWindow: () => this.getGenerationWindow?.(),
-      assertCurrent: () => {
-        if (this.child !== child || this.readyChild !== child || !child.connected || this.failureReported || this.stopping) {
-          throw new Error('PAID_CONFIRMATION_STALE')
-        }
-      },
-      send: message => new Promise<void>((resolve, reject) => child.send(message, error => error === null ? resolve() : reject(error))),
-    })
     try {
       process.stdout.write(`${JSON.stringify(desktopLaunchIdentity(fileURLToPath(import.meta.url), entry,
         membership?.entryRoot ?? this.runtimeDir, child.pid, membership === undefined ? 'node_modules' : 'runtime'))}\n`)
@@ -324,14 +296,12 @@ export class DesktopHostProcess {
     child.stderr?.on('data', (chunk: string) => { this.stderr = (this.stderr + chunk).slice(-MAX_HOST_DIAGNOSTIC_CHARS) })
     child.stdout?.pipe(process.stdout)
     child.on('message', (message: unknown) => {
-      if (this.nativePaidConfirmation?.handle(message)) return
       if (!isDesktopHostEvent(message)) {
         this.fail(new Error('dsh desktop host sent an invalid IPC event'))
         child.kill('SIGTERM')
         return
       }
       if (message.type === 'ready') {
-        if (this.readyChild === child) this.nativePaidConfirmation?.close()
         this.readyChild = child
         this.readyGeneration += 1
         this.readyResolve({ url: message.url, injections: message.injections })
@@ -482,7 +452,6 @@ export class DesktopHostProcess {
    * other failures do not confirm exit.
    */
   stop(requireGraceful = false): Promise<void> {
-    this.nativePaidConfirmation?.close()
     this.stopping = true
     this.stoppingPromise ??= this.stopOwnedProcesses()
     return this.stoppingPromise.then(() => {
@@ -581,7 +550,6 @@ export class DesktopHostProcess {
   }
 
   private fail(error: Error): void {
-    this.nativePaidConfirmation?.close()
     this.onPlatformSession?.(null)
     this.readyReject(error)
     for (const request of this.controlRequests.values()) request.reject(error)

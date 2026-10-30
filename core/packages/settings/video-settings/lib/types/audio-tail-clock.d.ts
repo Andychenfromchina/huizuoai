@@ -15,5 +15,9 @@ export declare function verifySourceCopy(dataValue: unknown, requestValue: unkno
 export declare function verifyAudioTailGraph(dataValue: unknown, requestValue: unknown, graphText: unknown, commands?: unknown): void;
 export declare function editingSelectionFrames(value: unknown, fps: number, first: number, last: number): number[][];
 export declare function verifyAudioTailClock(dataValue: unknown, requestValue: unknown, boundAnalysisSamples?: number): number;
+/** Verify the new planner evidence; old producer identities retain their original contract. */
+export declare function verifyAutoEditorPlan(dataValue: unknown, requestValue: unknown, commandsValue: unknown): void;
+/** Exact decoder process facts for a bound manually edited cover. */
+export declare function verifyEditedCoverDecode(editedValue: unknown, measurementValue: unknown, commandsValue: unknown): void;
 export {};
 //# sourceMappingURL=audio-tail-clock.d.ts.map

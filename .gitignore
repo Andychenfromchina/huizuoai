@@ -32,3 +32,15 @@ core/native/system/.release/
 /core/.dsh-build/
 /core/packages/client/ui-theme/lib/styles/
 *.tsbuildinfo
+
+# Exact private checkout inputs; all other archives remain ignored.
+!/build-inputs/three-tools/dsh-auto-editor-runtime-darwin-arm64-0.1.0-auto-editor31.7.2.word-safe.3.tar.gz
+!/build-inputs/three-tools/dsh-imagemagick-runtime-darwin-arm64-0.1.0-imagemagick7.1.2-34.macos13.1.tar.gz
+!/build-inputs/three-tools/minipaint-4.14.3-huizuo-local-bridge.1.tar.gz
+# Incidental TypeScript output beside source; preserve locally, exclude delivery.
+/core/packages/settings/video-settings/src/types.js
+/core/packages/settings/video-settings/src/types.js.map
+/core/packages/settings/video-settings/src/types.d.ts
+/core/packages/settings/video-settings/src/types.d.ts.map
+!/build-inputs/three-tools/dsh-auto-editor-runtime-darwin-arm64-0.1.0-auto-editor31.7.2.word-safe.3+k3.21f3d9369e80c211.tar.gz
+!/build-inputs/three-tools/dsh-imagemagick-runtime-darwin-arm64-0.1.0-imagemagick7.1.2-34.macos13.1+k3.95eeb56074ef7ecc.tar.gz

@@ -8,6 +8,7 @@ import { safeError, RequestValidationError } from './validation.ts'
 import { VideoSettingsEngine } from './engine.ts'
 import type { VideoSettingsBindings, BoundVideoExecution, NamedGenerationPreparation } from './engine.ts'
 import type { VideoSettingsRequest, VideoSettingsResponse, VideoWorksRequest, VideoWorksResponse, VideoWorkActionRequest, RenderReceipt, GenerationPreparationRequest, JsonValue, WorkWord } from './types.ts'
+import type { RunReportSelector, RunReportEnvelope, RunReportStopRequest, RunReportStopResult, RunReportAccountRequest, RunReportRegenerateRequest, RunReportRegenerateResult } from './types.ts'
 import { videoSettingsParameters, videoSettingsRenderParameters, videoCardsParameters } from './tool-schema.js'
 
 export type * from './types.ts'
@@ -68,10 +69,6 @@ export class VideoSettingsService extends TypertRemoteService {
   readGenerationConcurrency(): ReturnType<VideoSettingsEngine['readGenerationConcurrency']> {
     return this.engine.readGenerationConcurrency()
   }
-  /** Private member governance for the trusted generation Host; no Remote decorator. */
-  readGenerationGovernance(): ReturnType<VideoSettingsEngine['readGenerationGovernance']> {
-    return this.engine.readGenerationGovernance()
-  }
   /** Host-only current-member draft impact; no Remote method. */
   readGenerationPlanImpact(configId: string, captured: { accountOwner: unknown; assertCurrent(): void }): ReturnType<VideoSettingsEngine['readGenerationPlanImpact']> {
     return this.engine.readGenerationPlanImpact(configId, captured)
@@ -80,6 +77,34 @@ export class VideoSettingsService extends TypertRemoteService {
   @Remote
   call(request: VideoSettingsRequest, signal: AbortSignal): Promise<VideoSettingsResponse> {
     return this.engine.call(request, undefined, signal)
+  }
+  /** Exact owned journal projection; no model-tool registration or task activation. */
+  @Remote
+  readRunReport(request: RunReportSelector, signal: AbortSignal): Promise<RunReportEnvelope[]> {
+    const handler = this.engine.bindings.readRunReport
+    if (!handler) throw Error('RUN_REPORT_UNAVAILABLE')
+    return handler(request, signal)
+  }
+  /** Trusted UI endpoint; intentionally absent from model tools. */
+  @Remote
+  stopRunReport(request: RunReportStopRequest, signal: AbortSignal): Promise<RunReportStopResult> {
+    const handler = this.engine.bindings.stopRunReport
+    if (!handler) throw Error('RUN_WORKER_UNAVAILABLE')
+    return handler(request, signal)
+  }
+  /** Fixed UI action; never a model tool. */
+  @Remote
+  regenerateRunReport(request: RunReportRegenerateRequest, signal: AbortSignal): Promise<RunReportRegenerateResult> {
+    const handler = this.engine.bindings.regenerateRunReport
+    if (!handler) throw Error('RUN_WORKER_UNAVAILABLE')
+    return handler(request, signal)
+  }
+  /** Explicit UI-only account read; no model tool and no automatic subscription. */
+  @Remote
+  readRunReportAccount(request: RunReportAccountRequest, signal: AbortSignal): Promise<JsonValue> {
+    const handler = this.engine.bindings.readRunReportAccount
+    if (!handler) throw Error('ACCOUNT_QUERY_UNAVAILABLE')
+    return handler(request, signal)
   }
   /** Private Host completion retains the original session and live work authority. */
   async renderGenerationPostprocess(request: Extract<VideoSettingsRequest, { action: 'render' }>,
@@ -95,7 +120,7 @@ export class VideoSettingsService extends TypertRemoteService {
   /** Existing Ark tool only: its real execution supplies the human source and call identity. */
   prepareGeneration(args: Omit<GenerationPreparationRequest, 'task' | 'operationId'> | Omit<NamedGenerationPreparation, 'task' | 'operationId'>, exec: ToolExecution, control: { readHuman: () => unknown; rightsRoot?: string }): Promise<JsonValue> {
     if (!exec.agent || typeof exec.callId !== 'string' || !exec.callId || !args || typeof args !== 'object'
-      || Object.keys(args).some(key => !['settingsDraft', 'selection', 'topic', 'cover', 'basePromptPath', 'dialoguePath', 'rightsPath'].includes(key))) throw Error('GENERATION_TOOL_INPUT_INVALID')
+      || Object.keys(args).some(key => !['settingsDraft', 'selection', 'topic', 'cover', 'basePromptPath', 'dialoguePath'].includes(key))) throw Error('GENERATION_TOOL_INPUT_INVALID')
     const sessionId = exec.agent.session.id
     // One genuine tool call identifies one production intent; retries retain the same task and operation.
     const taskId = `generation-${createHash('sha256').update(JSON.stringify([sessionId, exec.callId])).digest('hex').slice(0, 24)}`

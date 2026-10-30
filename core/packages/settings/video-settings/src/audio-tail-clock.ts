@@ -331,6 +331,7 @@ export function verifyAudioTailGraph(dataValue: unknown, requestValue: unknown, 
   const data = row(dataValue), request = row(requestValue)
   if (audioTailClockPolicy(row(request.snapshot).rendererIdentity) !== 'codec-peak-v1') return
   verifyNormalization(data, 'codec-peak-v1', request)
+  verifyAutoEditorPlan(data, request, commands)
   const audio = row(data.audio), loudness = row(audio.loudness), sound = row(row(data.settings).audio)
   const targets = row(sound.loudness), music = row(sound.music), encoding = row(data.encoding)
   const parts = (text: unknown): string[] => {
@@ -805,4 +806,71 @@ export function verifyAudioTailClock(dataValue: unknown, requestValue: unknown, 
   need(last.sourceEnd === sourceFrames && last.end === completed && last.start < original
     && ranges.slice(0, -1).every(range => range.end <= original))
   return fps
+}
+
+/** Verify the new planner evidence; old producer identities retain their original contract. */
+export function verifyAutoEditorPlan(dataValue: unknown, requestValue: unknown, commandsValue: unknown): void {
+  const data=row(dataValue), request=row(requestValue), identity=row(row(request.snapshot).rendererIdentity)
+  if(!list(identity.files).some(file=>row(file).path==='auto_editor_planner.py'))return
+  if(row(data.settings).pause==='preserve'){need(data.autoEditor===null);return}
+  const plan=row(data.autoEditor), source=row(request.source), bound=row(plan.sourceIdentity)
+  need(bound.path===source.path&&hash(bound.sha256)===source.sha256);int(bound.bytes,1)
+  const binding=row(plan.wordBinding), content=row(request.content)
+  need(binding.pcmMatched===true&&canonical(binding.wav)===canonical(content.wav)
+    &&canonical(binding.transcripts)===canonical(content.transcripts)&&list(binding.transcripts).length>0)
+  int(binding.samples,1,19200001)
+  const runtime=row(plan.runtime)
+  need(typeof runtime.path==='string'&&runtime.path.endsWith('/dsh-auto-editor-runtime-darwin-arm64/bin/auto-editor')
+    &&runtime.bytes===27241808&&runtime.sha256==='21f3d9369e80c21189375f8cd49442c71e9c0e4f518430cc6ee898cdde913f99')
+  const commands=list(commandsValue).map(row).filter(command=>command.stage==='editing-auto-editor-plan')
+  need(commands.length===1)
+  const command=commands[0]!, process=row(command.process)
+  need(command.exitCode===0&&command.timedOut===false&&process.writerState==='REAPED'&&process.exitCode===0&&process.signal===null
+    &&canonical(command.argv)===canonical([runtime.path,source.path,'--edit','audio:threshold=-35dB,stream=all','--margin','0.2s','--smooth','0.3s,0.2s','--export','v1','--output','-','--no-cache','--progress','none'])
+    &&typeof command.stdout==='string'&&command.stdout.length<=16*1024*1024)
+  let original:Row
+  try{original=row(JSON.parse(command.stdout as string))}catch{fail()}
+  const timeline=row(plan.timeline), summary=row(plan.summary), rateText=row(data.comparison).frameRate
+  if(typeof rateText!=='string'||!/^[1-9]\d*(?:\/[1-9]\d*)?$/.test(rateText))fail()
+  const [n,d='1']=rateText.split('/'),fps=Number(n)/Number(d)
+  finite(fps,1,120)
+  need(original.version==='1'&&original.source===source.path&&original.timebase===rateText
+    &&timeline.version==='1'&&timeline.source===source.path&&timeline.timebase===rateText)
+  const frames=int(summary.sourceFrames,1), cuts=list(plan.cuts).map(row), chunks=list(original.chunks)
+  let cursor=0
+  for(const value of chunks){const chunk=list(value);need(chunk.length===3&&chunk[0]===cursor)
+    cursor=int(chunk[1],cursor+1,frames);need(chunk[2]===1||chunk[2]===99999)}
+  need(cursor===frames&&cuts.length<=10000&&summary.wordMarginSeconds===.1&&summary.minimumCutSeconds===.3)
+  const words=list(row(data.subtitleMap).before).map(row)
+  need(words.length>0)
+  let removed=0;cursor=0
+  const expectedChunks:unknown[]=[]
+  for(const cut of cuts){
+    const a=int(cut.sourceStartFrame,cursor,frames),b=int(cut.sourceEndFrame,a+1,frames)
+    const originalChunk=list(chunks[int(cut.originalChunkIndex,0,chunks.length-1)])
+    need(originalChunk[2]===99999&&a>=Number(originalChunk[0])&&b<=Number(originalChunk[1])&&(b-a)/fps>=.3-1e-10)
+    for(const word of words){const left=finite(word.start,0,frames/fps),right=finite(word.end,left,frames/fps)
+      need(b/fps<=Math.max(0,left-.1)+1e-10||a/fps>=Math.min(frames/fps,right+.1)-1e-10)}
+    if(a>cursor)expectedChunks.push([cursor,a,1]);expectedChunks.push([a,b,99999]);cursor=b;removed+=b-a
+  }
+  if(cursor<frames)expectedChunks.push([cursor,frames,1])
+  need(canonical(timeline.chunks)===canonical(expectedChunks)&&summary.removedFrames===removed&&summary.outputFrames===frames-removed
+    &&summary.status===(cuts.length?'SAFE_CUTS_PLANNED':'NO_SAFE_CUTS'))
+  // Explicit selections and duration limits may consume only part of a safe cut.
+  let end=0
+  for(const value of list(data.cuts)){const cut=row(value),a=finite(cut.sourceStartSeconds,end,frames/fps),b=finite(cut.sourceEndSeconds,a,frames/fps)
+    need(b>a&&cuts.some(c=>a>=Number(c.sourceStartFrame)/fps-1e-10&&b<=Number(c.sourceEndFrame)/fps+1e-10));end=b}
+}
+
+/** Exact decoder process facts for a bound manually edited cover. */
+export function verifyEditedCoverDecode(editedValue: unknown, measurementValue: unknown, commandsValue: unknown): void {
+  const edited=row(editedValue), canvas=row(row(edited.binding).canvas), facts=row(row(measurementValue).imageMagick),runtime=row(facts.runtime)
+  const width=int(canvas.width,1,4096),height=int(canvas.height,1,4096),expected='PNG '+width+' '+height
+  need(typeof runtime.path==='string'&&runtime.path.endsWith('/dsh-imagemagick-runtime-darwin-arm64/bin/magick')
+    &&runtime.bytes===5860480&&runtime.sha256==='95eeb56074ef7ecc41ab24c5e8f4f9dbf28d5585649816db750b547c191b42fe'&&facts.decoded===expected)
+  const commands=list(commandsValue).map(row).filter(c=>c.stage==='edited-cover-imagemagick')
+  need(commands.length===1);const c=commands[0]!,p=row(c.process)
+  need(c.exitCode===0&&c.timedOut===false&&p.writerState==='REAPED'&&p.exitCode===0&&p.signal===null
+    &&typeof c.stdout==='string'&&c.stdout.trim()===expected
+    &&canonical(c.argv)===canonical([runtime.path,'-regard-warnings','-limit','memory','256MiB','-limit','map','0','-limit','disk','0','PNG:'+row(edited.image).path,'-format','%m %w %h','info:']))
 }

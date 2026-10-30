@@ -3,6 +3,8 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import * as Native from '@deepseek-ai/dsh-llm-deepseek';
 import { createMembershipHost, createMembershipDeepSeekAdapter } from '@baishang-ai/dsh-horizon-membership-rc2';
 import { createMembershipMainTurnScope } from './membership-main-turn.mjs';
+import { createAutoRetryStep } from './membership-auto-retry.mjs';
+import { getMembershipApiDiagnostic } from '@horizon/harness-membership';
 import { createMembershipWebSearchPlugin } from './membership-web-search.mjs';
 import { createMembershipOneQuestion } from './membership-one-question.mjs';
 import { isDeepStrictEqual } from 'node:util';
@@ -24,63 +26,15 @@ export function createDesktopDeepSeekEntry(options) {
     beginStream: captured => acceptance?.beginStream(captured),
     fail: captured => acceptance?.fail(captured),
     rejectAuxiliary: captured => acceptance?.rejectAuxiliary(captured),
-  }, async (captured, payload, assertCurrent, ctx) => {
-    // Only this still-open native step can rebuild its original body without a new prompt.
-    const questions = ctx.get('userQuestions');
-    if (localAcceptanceMode === 'strict-local' || !questions) return undefined;
-    const requestId = captured.membership.requestId;
-    const membershipPhases = [];
-    const phase = { requestId, billingAttemptId: captured.membership.billingAttemptId,
-      onPhase: event => { if (membershipPhases.length < 128) membershipPhases.push(event); } };
-    let original, state;
-    try {
-      const records = await observeMembershipPhase('request_recovery',
-        () => host.client.listDirectRequests({ signal: payload.signal }), phase);
-      assertCurrent();
-      original = records.find(record => record.requestId === requestId);
-      if (!original || original.lifecycle !== undefined || original.directResult !== undefined
-        || original.nativeContext?.sessionId !== captured.session.id
-        || !isDeepStrictEqual(original.nativeContext.mainTurn, captured.origin)
-        || original.nativeContext.purpose !== undefined || original.nativeContext.auxiliaryCompaction
-        || original.nativeContext.auxiliaryAutoReview || original.nativeContext.parentOneShotTool) return undefined;
-      state = await host.client.recoverRequest(requestId, { ...phase, signal: payload.signal });
-      assertCurrent();
-    } finally {
-      // The original attempt is already settled. Persist this independent query without rewriting its failure.
-      captured.session.append('request/recovery', { sessionId: captured.session.id, turn: payload.turn, step: payload.step, requestId,
-        ...(phase.billingAttemptId === undefined ? {} : { billingAttemptId: phase.billingAttemptId }), membershipPhases });
-    }
-    if (state.authorization.status !== 'authorized' || state.usage !== null
-      || Date.parse(state.authorization.expiresAt) <= Date.now()) return undefined;
-    const controller = new AbortController();
-    const abort = () => controller.abort(payload.signal.reason);
-    const invalidate = () => { try { assertCurrent(); } catch { controller.abort(); } };
-    const offDisplay = ctx.on('membership-session/display-updated', invalidate);
-    const offService = ctx.on('internal/service', name => { if (['membershipSession', 'agents', 'sessions'].includes(name)) invalidate(); });
-    const offDispose = ctx.effect(() => () => controller.abort());
-    payload.signal.addEventListener('abort', abort, { once: true });
-    try {
-      if (payload.signal.aborted) abort();
-      const id = 'membership-recover-' + requestId;
-      const answer = await questions.ask({ agent: payload.agent, signal: controller.signal, questions: [{
-        id, header: '继续原任务',
-        question: '是否在重新核对原授权后继续当前步骤？',
-        detail: '仅继续当前任务的原请求；素材、设置和已有结果保持原关联。选择停止会保留原失败记录。',
-        options: [{ label: '停止并保留结果' }, { label: '继续原请求' }],
-      }] });
-      controller.signal.throwIfAborted();
-      assertCurrent();
-      const selected = answer.answers?.filter(item => item.id === id);
-      if (selected?.length !== 1 || selected[0].custom
-        || selected[0].selected?.length !== 1 || selected[0].selected[0] !== '继续原请求') return undefined;
-      // beginCall re-queries authoritative state after the fresh single-use payload is prepared.
-      return Object.freeze({ requestId, nativeContext: original.nativeContext,
-        ...(original.parentTaskId === undefined ? {} : { parentTaskId: original.parentTaskId }) });
-    } finally {
-      payload.signal.removeEventListener('abort', abort);
-      offDisplay(); offService(); offDispose();
-    }
-  });
+  }, async (captured, payload, step, decision) => {
+    // R69 UR-14: record each failed attempt and the automatic decision; never ask the member.
+    if (localAcceptanceMode === 'strict-local') return;
+    const outcome = decision ?? step.outcome();
+    captured.session.append('request/recovery', { sessionId: captured.session.id, turn: payload.turn, step: payload.step,
+      requestId: step.requestId, automatic: true, action: outcome?.action ?? 'stop', ...(outcome?.reason ? { reason: outcome.reason } : {}),
+      ...(outcome?.closed?.length ? { closed: outcome.closed } : {}) });
+  }, Object.freeze({ createStep: () => createAutoRetryStep({ client: host.client,
+    getDiagnostic: getMembershipApiDiagnostic }) }));
   const snapshots = new AsyncLocalStorage();
   const getSession = () => {
     const current = mainTurns.getSession(), captured = snapshots.getStore();
@@ -188,6 +142,8 @@ export function createDesktopDeepSeekEntry(options) {
           getAuxiliaryAutoReview: mainTurns.getAuxiliaryAutoReview,
           getParentOneShotTool: mainTurns.getParentOneShotTool,
           getRecoveryRequest: mainTurns.getRecoveryRequest,
+          getRequestIdentity: mainTurns.getRequestIdentity,
+          onAttemptFacts: facts => mainTurns.recordAttemptFacts(facts),
           onMembershipPhase: event => mainTurns.recordMembershipPhase(event),
         }));
       },

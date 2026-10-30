@@ -27,3 +27,10 @@ for (const { target, bytes } of outputs) {
   writeFileSync(target, bytes);
 }
 console.log(JSON.stringify({ status: 'EMITTED_AUTHORED_SOURCE', outputs: outputs.map(({ row }) => row) }));
+
+// Keep the existing delivery receipt consumer on the same normally emitted helper.
+const clockSource=resolve(root,'core/packages/settings/video-settings/lib/types/audio-tail-clock.js');
+const clockTarget=resolve(root,'app/input/packages/dsh-delivery-results/lib/audio-tail-clock.js');
+if(!lstatSync(clockSource).isFile()||lstatSync(clockSource).isSymbolicLink()
+  ||!lstatSync(clockTarget).isFile()||lstatSync(clockTarget).isSymbolicLink())throw new Error('Invalid receipt helper output');
+writeFileSync(clockTarget,readFileSync(clockSource));

@@ -5146,7 +5146,7 @@ window.__ModuleLoader__.load({
 			readinessStoryboardTooLong: "Shorten the shots or increase the video duration within the model limits.",
 			readinessProviderUnverified: "Provider verification has not completed; local checks do not prove successful generation.",
 			readinessDetailsUnavailable: "A check has not passed. Review the corresponding settings.",
-			localReadinessScope: "Local readiness does not verify the provider or authorize paid generation.",
+			localReadinessScope: "Local readiness does not verify the provider or mean that generation has finished.",
 			resultSummaryUnavailable: "Result summary unavailable; see details",
 			discardChanges: "There are unsaved changes. Leave this page?",
 			ratioDraft: "Draft illustration",

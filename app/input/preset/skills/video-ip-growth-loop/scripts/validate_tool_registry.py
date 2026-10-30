@@ -30,8 +30,6 @@ DANGEROUS_EFFECTS = {
 }
 GOVERNED_SCOPED_DIRECT = {
     "ark.character.status": "ark_generation_character_status",
-    "ark.rights.confirm": "ark_generation_rights_confirm",
-    "ark.paid.authorize": "ark_generation_paid_authorize",
     "ark.generation.execute": "ark_generation_execute",
     "ark.generation.complete": "ark_generation_complete",
 }

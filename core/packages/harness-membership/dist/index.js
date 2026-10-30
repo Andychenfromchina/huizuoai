@@ -344,6 +344,37 @@ function acquireMessagesRequest(store, requestId) {
 }
 const apiDiagnostics = new WeakMap();
 const parseDiagnostics = new WeakMap();
+// R69 / UR-14: a transient failure of the billing authorization or the key fetch is retried here with the same request
+// (same request ID and idempotency keys; the server answers a repeat with the same authorization). The authorization is
+// also retried after a refused connection or a lost answer; the key only after a server's 429 or 5xx (a transport
+// failure there stays R68's primary failure). /v1/me keeps R68's own single re-read (B84) and is not retried here.
+const TRANSIENT_RETRY_OPERATIONS = new Set(['authorize', 'key']);
+const TRANSPORT_RETRY_OPERATIONS = new Set(['authorize']);
+const TRANSIENT_RETRY_DELAYS_MS = [250, 1_000, 2_000];
+const USAGE_FLUSH_DELAYS_MS = [5_000, 30_000, 120_000, 600_000];
+function transientRetryDelay(error, attempt, signal, transport = false) {
+    if (signal?.aborted || attempt > TRANSIENT_RETRY_DELAYS_MS.length)
+        return undefined;
+    const diagnostic = getMembershipApiDiagnostic(error);
+    if (diagnostic?.kind === 'transport')
+        return transport ? TRANSIENT_RETRY_DELAYS_MS[attempt - 1] : undefined;
+    if (diagnostic?.kind !== 'http' || diagnostic.httpStatus === undefined)
+        return undefined;
+    if (diagnostic.httpStatus === 429)
+        return Math.min(5_000, diagnostic.retryAfterSeconds !== undefined ? diagnostic.retryAfterSeconds * 1000 : TRANSIENT_RETRY_DELAYS_MS[attempt - 1]);
+    return diagnostic.httpStatus >= 500 && diagnostic.httpStatus <= 599 ? TRANSIENT_RETRY_DELAYS_MS[attempt - 1] : undefined;
+}
+function abortableDelay(ms, signal) {
+    return new Promise((resolve, reject) => {
+        if (signal?.aborted) {
+            reject(signal.reason);
+            return;
+        }
+        const onAbort = () => { clearTimeout(timer); reject(signal.reason); };
+        const timer = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);
+        signal?.addEventListener('abort', onAbort, { once: true });
+    });
+}
 /** Facts observed by this SDK instance, never inferred from remote error properties. */
 export function getMembershipApiDiagnostic(error) {
     return typeof error === 'object' && error !== null ? apiDiagnostics.get(error) : undefined;
@@ -653,6 +684,9 @@ export class MembershipClient {
     messagesAttributionContractVersion;
     messagesPayloads = new WeakMap();
     outboxFlushInProgress = false;
+    // R69 / UR-14: the automatic re-send of queued usage events (bounded backoff; never keeps the process alive).
+    usageFlushTimer;
+    usageFlushAttempt = 0;
     // ponytail: one Host owns this store; serialize its sends rather than adding a second queue.
     usageTail = Promise.resolve();
     receiptBindingCheck;
@@ -1248,7 +1282,18 @@ export class MembershipClient {
             if (isMessages && !release)
                 release = acquireMessagesRequest(this.options.requestStore, state.requestId);
             options = { ...options, requestId: state.requestId, billingAttemptId: state.attemptId };
-            const recovery = isMessages && saved ? await this.recoverRequest(saved.requestId, { ...options, session }) : undefined;
+            let recovery;
+            try {
+                recovery = isMessages && saved ? await this.recoverRequest(saved.requestId, { ...options, session }) : undefined;
+            }
+            catch (error) {
+                // R69 UR-14: the server has no record, so it never accepted the authorization. Authorize
+                // again under the saved idempotency keys (one authorization even if the first POST had landed).
+                if (!(error instanceof MembershipApiError && error.code === 'REQUEST_NOT_FOUND')
+                    || options.requireExisting || saved.lifecycle !== undefined || saved.authorizationId !== undefined)
+                    throw error;
+                recovery = undefined;
+            }
             assertRequestCurrent();
             if (recovery && (recovery.authorization.status !== 'authorized' || recovery.usage !== null
                 || Date.parse(recovery.authorization.expiresAt) <= Date.now()))
@@ -1703,8 +1748,12 @@ export class MembershipClient {
                     catch (error) {
                         if (!this.options.usageOutbox)
                             throw error;
+                        const failureClass = classifySettlementFailure(error);
+                        // R69 / UR-14: a queued settlement is re-sent automatically with its own idempotency key.
+                        if (failureClass !== 'permanent')
+                            this.scheduleUsageFlush();
                         return { settlementStatus: 'pending', queued: true,
-                            idempotencyKey: pendingEvent.idempotencyKey, failureClass: classifySettlementFailure(error) };
+                            idempotencyKey: pendingEvent.idempotencyKey, failureClass };
                     }
                 });
                 try {
@@ -1838,6 +1887,22 @@ export class MembershipClient {
             this.assertDirectSession(session);
         this.notifyBilling(event, 'settled', session);
         return result;
+    }
+    /** R69 / UR-14: re-send queued usage events automatically, with bounded backoff; a caller's flush still works. */
+    scheduleUsageFlush() {
+        if (!this.options.usageOutbox || this.usageFlushTimer !== undefined || this.usageFlushAttempt >= USAGE_FLUSH_DELAYS_MS.length)
+            return;
+        const delay = USAGE_FLUSH_DELAYS_MS[this.usageFlushAttempt++];
+        this.usageFlushTimer = setTimeout(() => {
+            this.usageFlushTimer = undefined;
+            this.flushUsageOutbox().then(result => {
+                if (result.remaining === 0)
+                    this.usageFlushAttempt = 0;
+                else if (result.failed > 0)
+                    this.scheduleUsageFlush();
+            }, () => this.scheduleUsageFlush());
+        }, delay);
+        this.usageFlushTimer.unref?.();
     }
     /** Flush the existing queue under the same send gate as first settlement and single-event replay. */
     async flushUsageOutbox() {
@@ -1993,21 +2058,46 @@ export class MembershipClient {
             : operation === 'usage' || operation === 'usage_received' ? 'settlement'
                 : ['verify_session', 'account_state', 'authorize', 'key', 'request_recovery', 'cancel', 'unknown']
                     .find(value => value === operation);
+        const retry = TRANSIENT_RETRY_OPERATIONS.has(operation), transport = TRANSPORT_RETRY_OPERATIONS.has(operation);
         if (!phase)
-            return this.requestOnce(path, init, needsAuth, memberId);
+            return retry ? this.withTransientRetry(init, () => this.requestOnce(path, init, needsAuth, memberId), transport)
+                : this.requestOnce(path, init, needsAuth, memberId);
         const observation = beginMembershipPhase(phase, init);
-        let httpStatus;
+        let httpStatus, attempts = 0;
         try {
-            const value = await this.requestOnce(path, { ...init, onRequestPhase: progress => {
-                    httpStatus = progress.httpStatus ?? httpStatus;
-                    return init.onRequestPhase?.(progress);
-                } }, needsAuth, memberId, error => observation.error(error));
+            const attempt = () => {
+                const n = ++attempts;
+                return this.requestOnce(path, { ...init, onRequestPhase: progress => {
+                        httpStatus = progress.httpStatus ?? httpStatus;
+                        return init.onRequestPhase?.(progress);
+                    } }, needsAuth, memberId, error => {
+                    const retrying = retry && transientRetryDelay(error, n, init.signal, transport) !== undefined;
+                    if (!retrying)
+                        observation.error(error);
+                    return retrying;
+                });
+            };
+            const value = retry ? await this.withTransientRetry(init, attempt, transport) : await attempt();
             observation.finish(httpStatus);
             return value;
         }
         catch (error) {
             observation.error(error);
             throw error;
+        }
+    }
+    /** R69 / UR-14: the same request again after a transient failure, bounded; the caller's abort always wins. */
+    async withTransientRetry(init, attempt, transport = false) {
+        for (let n = 1;; n += 1) {
+            try {
+                return await attempt();
+            }
+            catch (error) {
+                const delay = transientRetryDelay(error, n, init.signal, transport);
+                if (delay === undefined)
+                    throw error;
+                await (this.options.sleep ?? abortableDelay)(delay, init.signal);
+            }
         }
     }
     async requestOnce(path, init, needsAuth = true, memberId, reportError) {
@@ -2075,7 +2165,8 @@ export class MembershipClient {
         }
         catch (error) {
             attachApiDiagnostic(error, diagnostic);
-            reportError?.(error);
+            // R69 / UR-14: true when the SDK retries this request; the cleanup refresh then waits for the last attempt.
+            const retrying = reportError?.(error) === true;
             if (!captured) {
                 init.signal?.throwIfAborted();
                 if (error instanceof MembershipApiError) {
@@ -2085,7 +2176,7 @@ export class MembershipClient {
                 throw attachApiDiagnostic(error, diagnostic);
             }
             this.assertDirectSession(captured, init.signal);
-            if (path !== '/v1/harness/account-state' && init.refreshAccountStateOnError !== false) {
+            if (!retrying && path !== '/v1/harness/account-state' && init.refreshAccountStateOnError !== false) {
                 await boundedCleanup(signal => this.accountState({ session: captured, signal, phaseScope: 'cleanup',
                     onPhase: init.onPhase, requestId: init.requestId, billingAttemptId: init.billingAttemptId }), init.signal).catch(() => undefined);
             }
@@ -2323,7 +2414,7 @@ export function createMembershipResolver(client) {
         }
         const messagesPayload = client.directKeyEndpoint === MEMBERSHIP_DEEPSEEK_MESSAGES_ENDPOINT
             ? await client.prepareMessagesPayload(options.finalPayload ?? {}, { session, signal: options.signal,
-                onPhase: options.onPhase, requestId: options.recovery?.requestId, trustedImageEstimate: options.trustedImageEstimate }) : undefined;
+                onPhase: options.onPhase, requestId: options.recovery?.requestId ?? options.identity?.requestId, trustedImageEstimate: options.trustedImageEstimate }) : undefined;
         const finalPayload = messagesPayload?.requestSummary ?? options.finalPayload;
         const inputTokensEstimate = messagesPayload?.inputTokensEstimate ?? (finalPayload === undefined
             ? estimateHarnessInputTokens(request)
@@ -2348,7 +2439,11 @@ export function createMembershipResolver(client) {
             requestDigest,
             requestSummary: finalPayload ?? request,
             nativeContext: options.recovery?.nativeContext ?? options.nativeContext,
-            ...(options.recovery ? { requestId: options.recovery.requestId, parentTaskId: options.recovery.parentTaskId } : {}),
+            ...(options.recovery ? { requestId: options.recovery.requestId, parentTaskId: options.recovery.parentTaskId }
+                // R69 UR-14 (option a): the step's identity, minted before its first billing call.
+                : options.identity ? { requestId: options.identity.requestId,
+                    authorizationIdempotencyKey: options.identity.authorizationIdempotencyKey,
+                    usageIdempotencyKey: options.identity.usageIdempotencyKey } : {}),
             provider: 'deepseek',
             endpoint
         }, { signal: options.signal, session, messagesPayload, onPhase: options.onPhase, requireExisting: options.recovery !== undefined });

@@ -1,0 +1,8 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+test('completed audio tail is owned scratch; unknown, aliased and live-writer data stays protected',()=>{
+ const r=spawnSync('python3',['-B','-c',"\nimport sys,json,tempfile\nfrom pathlib import Path\nsys.path.insert(0,sys.argv[1])\nfrom render_settings import _legacy_editing_scratch\nfor kind in ['complete','unknown','live-writer','symlink']:\n with tempfile.TemporaryDirectory(prefix='editing-tail-cleanup-') as d:\n  root=Path(d);(root/'tmp').mkdir(mode=0o700)\n  commands=[{'process':{'pid':1,'writerState':'RUNNING' if kind=='live-writer' else 'REAPED'}}]\n  expected=kind!='complete'\n  try:\n   with _legacy_editing_scratch(root,commands) as scratch:\n    for name in ['source-analysis.wav','source-audio.wav','selected-music.wav','source-audio-completed.wav']:\n     (scratch/name).write_bytes(b'ordinary temporary WAV fixture')\n    if kind=='unknown':(scratch/'unowned.dat').write_bytes(b'preserve')\n    if kind=='symlink':\n     (scratch/'source-audio-completed.wav').unlink()\n     (scratch/'source-audio-completed.wav').symlink_to(root/'outside')\n   assert not expected,kind\n  except ValueError as e:\n   assert expected,(kind,str(e))\n   assert scratch.exists(),kind\n  facts=json.loads((root/'editing-cleanup.json').read_text())\n  if kind=='complete':\n   assert not scratch.exists()\n   assert 'source-audio-completed.wav' in facts['removedFiles'],facts\n  else:\n   assert facts['status']!='CLEANED',facts\n",fileURLToPath(new URL('../../app/input/packages/dsh-local-media-drawing/',import.meta.url))],{encoding:'utf8',timeout:30000});
+ assert.equal(r.status,0,r.stdout+'\n'+r.stderr);
+});

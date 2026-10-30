@@ -11,11 +11,13 @@ const ledger = path.join(root, 'provenance/core-source-origins.json');
 const sha256 = (body) => createHash('sha256').update(body).digest('hex');
 
 const r68Kinds = new Set(['t5-r68-source-integration', 't5-r68-gate2-source-integration', 't5-r68-gate2-client-dependency']);
+const build89Kind = 't5-build89-main-r69-normal-integration';
+const revisionKinds = new Set([...r68Kinds, build89Kind]);
 function historicalRevision(revision, historical, sourcePath) {
   const matches = [];
   while (revision) {
     if (revision.sha256 === historical.sha256 && revision.bytes === historical.bytes) matches.push(revision);
-    if (!r68Kinds.has(revision.origin?.kind)) break;
+    if (!revisionKinds.has(revision.origin?.kind)) break;
     assert.ok(revision.previousRevision, 'retain the historical source revision');
     revision = revision.previousRevision;
   }
@@ -150,7 +152,7 @@ test('recovered core inputs have exact bytes and repository-relative evidence', 
       assert.equal(expected.bytes, selected.bytes);
       assert.ok(selected.reason.length > 0);
       assert.ok(selected.previousRevision, 'retain original source or previous migration evidence');
-    } else if (r68Kinds.has(row.migrationRevision?.origin?.kind)) {
+    } else if (revisionKinds.has(row.migrationRevision?.origin?.kind)) {
       assert.equal(expected.origin.record, 'provenance/r68-source-integration.json');
       const record = JSON.parse(fs.readFileSync(path.join(root, expected.origin.record), 'utf8'));
       assert.equal(record.schemaVersion, 1);
@@ -167,7 +169,7 @@ test('recovered core inputs have exact bytes and repository-relative evidence', 
       const previous = entry.previous.migrationRevision ?? entry.previous;
       let revision = expected;
       const seen = new Set();
-      while (r68Kinds.has(revision?.origin?.kind)) {
+      while (revisionKinds.has(revision?.origin?.kind)) {
         assert.ok(!seen.has(revision), 'source history must not cycle');seen.add(revision);
         assert.ok(revision.previousRevision, 'retain each exact previous revision');
         assert.ok([row.sha256, previous.sha256, revision.previousRevision.sha256].includes(revision.origin.originalSourceSha256),
@@ -267,7 +269,9 @@ test('recovered core inputs have exact bytes and repository-relative evidence', 
       const original = execFileSync('git', ['show', `${row.origin.commit}:${row.path}`], { cwd: root });
       assert.equal(original.length, row.bytes, row.path);
       assert.equal(sha256(original), row.sha256, row.path);
-      assert.equal(row.migrationRevision?.origin?.kind, 't5-r67-source-integration');
+      const r67 = JSON.parse(fs.readFileSync(path.join(root,'provenance/r67-source-integration.json'),'utf8')).records.find(item=>item.path===row.path);
+      assert.ok(r67, 'original R67 source revision retained');
+      assert.equal(historicalRevision(row.migrationRevision,r67,row.path).origin.kind, 't5-r67-source-integration');
     } else {
       assert.equal(row.origin.kind, 'upstream-git');
       assert.equal(row.origin.commit, manifest.upstreamCommit);
@@ -353,7 +357,7 @@ test('T5 source intake retains exact sealed selection and original replacement h
   for (const row of intake.changes) {
     const revision = intake.migrationRevisions.find(item => item.target === row.target);
     const source = sources.files.find(item => item.path === row.target);
-    const current = r68Kinds.has(source?.migrationRevision?.origin?.kind)
+    const current = revisionKinds.has(source?.migrationRevision?.origin?.kind)
       ? source.migrationRevision : undefined;
     if (current) {
       assert.ok([row.sha256, (revision??row).sha256].includes(current.origin.originalSourceSha256));
@@ -513,11 +517,12 @@ test('R68 committed continuation sources retain independent reviewed pins and co
     assert.equal(integrated.evidence.request,'BUILD88_FULL_REAL_ENTRY_INTEGRATION_20261028');
     const latest=expected.path==='core/packages/settings/video-settings/src/engine.ts'
       ? {bytes:324606,sha256:'758c7e1954442a5e01434c81bf8ccc0905926fbbe122052891b8ceb557e0a7af'} : selected;
-    assert.equal(current.evidence.request,expected.path==='core/packages/settings/video-settings/src/engine.ts'
+    const historicalLatest=historicalRevision(current,latest,expected.path);
+    assert.equal(historicalLatest.evidence.request,expected.path==='core/packages/settings/video-settings/src/engine.ts'
       ? 'BUILD88_STABILITY_SUPPLEMENT_20261028' : 'BUILD88_FULL_REAL_ENTRY_INTEGRATION_20261028');
-    assert.equal(actual.length, latest.bytes); assert.equal(sha256(actual), latest.sha256);
-    assert.equal(current.bytes, latest.bytes); assert.equal(current.sha256, latest.sha256);
-    assert.equal(current.origin.kind, 't5-r68-source-integration');
+    assert.equal(historicalLatest.bytes, latest.bytes); assert.equal(historicalLatest.sha256, latest.sha256);
+    assert.equal(actual.length, current.bytes); assert.equal(sha256(actual), current.sha256);
+    assert.equal(historicalLatest.origin.kind, 't5-r68-source-integration');
   }
 });
 
@@ -526,8 +531,41 @@ test('Build88 membership diagnostics retains the prior Host source revision and 
  const integration=JSON.parse(fs.readFileSync(path.join(root,'provenance/r68-source-integration.json'),'utf8'));
  const source='core/apps/desktop/src/host-process.ts',current=origins.files.find(row=>row.path===source).migrationRevision;
  assert.deepEqual(current,integration.files.find(row=>row.path===source).current);
- assert.equal(current.evidence.request,'BUILD88_STABILITY_SUPPLEMENT_20261028');
- assert.equal(current.previousRevision.bytes,28391);assert.equal(current.previousRevision.sha256,'a387db3c9efeba8208f16e0f26fc50bb5112260150758e780509f023e35b2f2b');
- const bytes=fs.readFileSync(path.join(root,source));assert.equal(bytes.length,30304);assert.equal(sha256(bytes),'cbf77ec6454c6201d1efe653539c3c85be3356156b1e0486a731468b2ef3cd96');
+ const historical=historicalRevision(current,{bytes:30304,sha256:'cbf77ec6454c6201d1efe653539c3c85be3356156b1e0486a731468b2ef3cd96'},source);
+ assert.equal(historical.evidence.request,'BUILD88_STABILITY_SUPPLEMENT_20261028');
+ assert.equal(historical.previousRevision.bytes,28391);assert.equal(historical.previousRevision.sha256,'a387db3c9efeba8208f16e0f26fc50bb5112260150758e780509f023e35b2f2b');
+ const bytes=fs.readFileSync(path.join(root,source));
+ assert.equal(historical.bytes,30304);assert.equal(historical.sha256,'cbf77ec6454c6201d1efe653539c3c85be3356156b1e0486a731468b2ef3cd96');
  assert.equal(current.bytes,bytes.length);assert.equal(current.sha256,sha256(bytes));
+});
+
+test('Build89 current source rows bind normal integration while preserving the prior complete revisions',()=>{
+ const origins=JSON.parse(fs.readFileSync(ledger,'utf8'));
+ const integration=JSON.parse(fs.readFileSync(path.join(root,'provenance/r68-source-integration.json'),'utf8'));
+ const rows=origins.files.filter(row=>row.migrationRevision?.origin?.kind===build89Kind);
+ assert.equal(rows.length,13);
+ for(const row of rows){
+  const current=row.migrationRevision;
+  assert.deepEqual(integration.files.find(item=>item.path===row.path).current,current);
+  assert.equal(current.origin.originalSourceSha256,row.sha256);
+  assert.ok(current.previousRevision && current.previousRevision.origin,'complete original revision retained');
+  assert.notEqual(current.sha256,current.previousRevision.sha256);
+  const actual=fs.readFileSync(path.join(root,row.path));
+  assert.equal(actual.length,current.bytes);assert.equal(sha256(actual),current.sha256);
+  assert.equal(current.evidence.length,1);
+  const evidence=current.evidence[0];
+  assert.ok(!path.isAbsolute(evidence.path));
+  let original=current;
+  while(!original.evidence?.[0]?.path?.endsWith('/SOURCE-PROVENANCE-BINDINGS-R1.json')) {
+    assert.ok(original.previousRevision,'original integration revision retained');original=original.previousRevision;
+  }
+  const originalEvidence=original.evidence[0];
+  assert.equal(originalEvidence.bytes,5855);assert.equal(originalEvidence.sha256,'8be1b679eb2c41ff90c8846309a73888050f867d8d1169dc00a4c1d59a5ca4ee');
+  const expected=current===original?originalEvidence:
+    row.path.endsWith('/engine.ts')?{bytes:617,sha256:'54f746481c5361c0185aae8f2c0d3c732378fd6de609f3fb5e9ac5b6df716df9'}:
+    {bytes:1076,sha256:'8aa8b9cef5f836ff07ecb836751eab797f2a15aaf750878b3d393f010fd4b558'};
+  assert.equal(evidence.bytes,expected.bytes);assert.equal(evidence.sha256,expected.sha256);
+  if(current!==original)assert.equal(path.basename(evidence.path),row.path.endsWith('/engine.ts')?'THREE-TOOLS-SOURCE-PROVENANCE-BINDINGS-R2.json':'THREE-TOOLS-SOURCE-PROVENANCE-BINDINGS-R1.json');
+ }
+ assert.equal(origins.build89CurrentSourceIntegration.independentReview,'PENDING');
 });

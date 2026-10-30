@@ -7,11 +7,8 @@ import { createNativeSessionOwner } from './membership-session.mjs';
 import { installGenerationBootEntry } from './seedance-generation-host.mjs';
 
 /** Release input is public configuration; the credential channel is always inherited FD 4. */
-export function createElectronMembershipStartup(resourcesRoot, dshHome, workspaceRoot, { localAcceptanceMode, controlledAcceptance, nativePaidConfirmation } = {}) {
+export function createElectronMembershipStartup(resourcesRoot, dshHome, workspaceRoot, { localAcceptanceMode, controlledAcceptance } = {}) {
   if (controlledAcceptance !== undefined) throw new Error('MEMBERSHIP_ONE_QUESTION_LATE_ACTIVATION_REQUIRED');
-  if(nativePaidConfirmation!==undefined&&(localAcceptanceMode==='strict-local'||typeof nativePaidConfirmation.service?.confirm!=='function'||
-    typeof nativePaidConfirmation.service?.verify!=='function'||typeof nativePaidConfirmation.close!=='function'))
-    throw new Error('PAID_CONFIRMATION_INVALID');
   if (localAcceptanceMode !== undefined && localAcceptanceMode !== 'strict-local') {
     throw new Error('MEMBERSHIP_LOCAL_ACCEPTANCE_MODE_INVALID');
   }
@@ -38,10 +35,6 @@ export function createElectronMembershipStartup(resourcesRoot, dshHome, workspac
       const prepared = await prepare(hostCtx);
       try { generation = installGenerationBootEntry(hostCtx, { resourcesRoot, dshHome, workspaceRoot }); }
       catch (error) { await prepared.dispose(); throw error; }
-      if(nativePaidConfirmation!==undefined) {
-        try {hostCtx.provide('arkNativePaidConfirmation',nativePaidConfirmation.service);}
-        catch(error) {await prepared.dispose();throw error;}
-      }
       preparedHost = prepared;
       let disposing;
       return {
@@ -49,14 +42,13 @@ export function createElectronMembershipStartup(resourcesRoot, dshHome, workspac
         activateRootAcceptanceOnce: fixedIntent => prepared.activateRootAcceptanceOnce(fixedIntent),
         dispose() {
           return disposing ??= (async () => {
-            try { generation.close();nativePaidConfirmation?.close();await prepared.dispose(); }
+            try { generation.close();await prepared.dispose(); }
             finally { channel?.destroy(); }
           })();
         },
       };
     } catch (error) {
       generation?.close();
-      nativePaidConfirmation?.close();
       channel?.destroy();
       throw error;
     }

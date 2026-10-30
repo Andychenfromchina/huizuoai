@@ -19,10 +19,25 @@
 // approval, and passes confirmationId / planApproval only when current Host-confirmed dialogue supplies them.
 import { setTimeout as delay } from 'node:timers/promises';
 import { matchCharacterSelector } from "../../input/packages/dsh-character-settings/lib/role-store.js";
-import { characterPersona, createArkSessionAuthority, readArkTaskSource } from "../../input/packages/dsh-ark-generation/lib/tools.js";
+import { continuationIntent, continuationMessage, newTaskIntent, postprocessIntent, decideNewRequest, pipelineLineage, sameIdentity } from './same-task.mjs';
+import { characterPersona, createArkSessionAuthority, readArkTaskSource, readArkTaskIntent, withRunReportRegeneration } from "../../input/packages/dsh-ark-generation/lib/tools.js";
 import { compileSeedanceInput, seedanceCharacters, seedanceSelection, SEEDANCE_ERROR_FIELDS } from './seedance-input.mjs';
-import { applyResult, taskExecutionReport, localRecoveryDecision, originalQueryDecision, generationProgressPhase, markTaskStopped, captureTaskRun, taskRunReport, linkTaskRunPublication, taskReportVersion } from './task-record.mjs';
-import { buildTaskSettingsSnapshot, verifyTaskSettingsSnapshot, createTaskSettingsScope, generationPlanFrom, roleRevision, captureTaskExecution, taskExecutionFor, assertTaskExecutionCurrent, resolveTaskPublication, sha256 as settingsHash, LOCAL_MATERIALS_NAMESPACE } from './task-settings.mjs';
+import { batchReadinessRoles, splitSelectionGoal, SOURCE_BATCH } from './plan-limits.mjs';
+import { taskSettingsAdaptations } from './task-settings.mjs';
+// R69 / UR-10 (C §3.4): every size fit of a pipeline is one record { subject, kind, reasons, from, to } for the run
+// report (chat D's filled.adaptations); one record per subject, the latest wins.
+// R69 / UR-10: input bounds that are not member-facing size limits. A path keeps the platform path limit; a model goal
+// and a role list are accepted and fitted (split goal, readiness batches of 8).
+const MAX_PATH_CHARS=4096,SELECTION_GOAL_INPUT_MAX=65536,MAX_ROLE_NAMES=64;
+function notePlanAdaptation(p,record){
+  if(!p?.data)return;
+  const list=(p.data.planAdaptations??=[]),at=list.findIndex(x=>x.subject===record.subject);
+  if(at>=0)list[at]=record;else list.push(record);
+}
+import { applyResult, taskExecutionReport, localRecoveryDecision, originalQueryDecision, generationProgressPhase, markTaskStopped, captureTaskRun, taskRunOrigin, taskRunReport, linkTaskRunPublication, taskReportVersion } from './task-record.mjs';
+import { buildTaskSettingsSnapshot, verifyTaskSettingsSnapshot, createTaskSettingsScope, generationPlanFrom, roleRevision, captureTaskExecution, regenerationTaskSettingsSnapshot, taskExecutionFor, assertTaskExecutionCurrent, resolveTaskPublication, sha256 as settingsHash, LOCAL_MATERIALS_NAMESPACE } from './task-settings.mjs';
+import { readRunReport as storedRunReport, setRunReportActive } from './run-report-facts.mjs';
+import { validateRunReport } from './run-report.mjs';
 import { PLATFORMS } from '../../input/packages/dsh-platform-publish/lib/platform-registry.js';
 import { localExecutionFailure, errorContext, INGEST_HINTS } from './tool-errors.mjs';
 import { perSourceSupported, newMultiSource, notePage, buildComposition, sourcesView, MAX_SOURCES } from './multi-source.mjs';
@@ -34,6 +49,7 @@ import { readFileSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+const serviceIdentity = value => value?.[Symbol.for('cordis.original')] ?? value;
 const LOCAL_PROCESSING_FAILURES = new Set(['RENDER_TIMEOUT', 'ASR_TIMESTAMPS_INVALID']);
 import { CHOICE_SCHEMA, validateChoices, isDefaultChoice, choiceDigest, freezeChoice, manifestWithModes, modesFileName, modeOf, loadPublishModeLib } from './publication-modes.mjs';
 
@@ -243,7 +259,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
   const writeFile = config.writeFile;
   const active = new Set();
   const activeCalls = new Map();
-  const originalCalls = new Map(), definitions = new Map();
+  const originalCalls = new Map(), regenerationCalls = new Map(), definitions = new Map(), statusReads = new WeakMap();
   const versions = rec => (rec.versions ?? []).filter(v => !v.taskId || v.taskId === rec.identity?.taskId);
   const save = (sid, rec) => {
     const original=originalCalls.get(sid);original?.check(rec);
@@ -259,7 +275,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
   const preset = { resultLimit: config.preset?.resultLimit, loopLimit: config.preset?.loopLimit, stepBudget: config.preset?.stepBudget, effortRouting: config.preset?.effortRouting };
   const humanRequestSource = exec => {
     const human=readArkTaskSource(exec,createArkSessionAuthority(ctx,config.workspace));
-    return fullDigest([human.sessionId,human.humanMessageId,human.contentSha256,human.planContext??null]);
+    return fullDigest([human.sessionId,human.humanMessageId,human.contentSha256,human.planContext??null,...(human.uiAction?[human.uiAction]:[])]);
   };
   // N8: an ordinary clarification keeps the current member and the actual human message identity but needs no
   // execution authority. A textless image-only message can never be a pipeline or one-sentence source, so only this
@@ -455,6 +471,227 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       try{return await ctx.tools.execute({name:selected.name,arguments:structuredClone(selected.args),agent,signal,callId});}
       finally{originalCalls.delete(sid);}
     },
+    stopRunReport(request) {
+      const fail = code => { throw Object.assign(new Error(code),{code}); };
+      if(!request || Object.keys(request).sort().join(',')!=='requestId,runId,sessionId'
+        || typeof request.requestId!=='string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(request.requestId))
+        fail('RUN_REPORT_BINDING_INVALID');
+      const {requestId,...target}=request,rows=this.readRunReport(target);
+      if(rows.length!==1)fail('RUN_REPORT_UNAVAILABLE');
+      const session=ctx.sessions.get(target.sessionId);
+      if(!session)fail('RUN_WORKER_UNAVAILABLE');
+      const sid=sidOf({session}),rec=records.get(sid),run=rec.taskRuns[target.runId],owner=currentOwner();
+      const payloadSha256=settingsHash({action:'stop',...target}),prior=rec.runActions?.[requestId];
+      const acknowledge=()=>{
+        if(run.stopError)fail(run.stopError);
+        return {runId:run.id,requestId,state:run.stopCompletion?'STOPPED':'STOPPING',revision:run.report.revision};
+      };
+      if(prior){
+        if(prior.action!=='stop'||prior.runId!==run.id||prior.payloadSha256!==payloadSha256)fail('RUN_ACTION_CONFLICT');
+        return acknowledge();
+      }
+      if(!['RUNNING','STOPPING'].includes(rows[0].report.state))fail('RUN_NOT_RUNNING');
+      const ids=run.bindings.map(binding=>binding.pipelineId),pipelines=ids.map(id=>rec.pipelines[id]);
+      if(!ids.length||pipelines.some(p=>!p||snapshotOf(rec,p)?.execution?.key!==run.id))fail('RUN_REPORT_BINDING_INVALID');
+      const activeCall=activeCalls.get(sid),running=activeCall?.executionKey===run.id?activeCall:null;
+      const jobs=pipelines.filter(p=>p.kind==='seedance'&&p.data.durableJobId).map(p=>({
+        workId:p.data.sourceOutput?.workId??p.data.workId,version:taskReportVersion(p.data.sourceOutput?.version??p.data.version),
+        durableJobId:p.data.durableJobId}));
+      const durable=serviceIdentity(ctx.get('arkGenerationDurable')),cancel=durable?.cancelOriginalAndWait;
+      if(jobs.length&&typeof cancel!=='function')fail('RUN_WORKER_UNAVAILABLE');
+      const check=()=>{
+        owner.assertCurrent();
+        if(ctx.sessions.get(target.sessionId)!==session||records.get(sid)!==rec||rec.taskRuns[run.id]!==run
+          ||jobs.length&&(serviceIdentity(ctx.get('arkGenerationDurable'))!==durable||durable.cancelOriginalAndWait!==cancel))fail('RUN_WORKER_CHANGED');
+      };
+      check();
+      if(Object.keys(rec.runActions??{}).length>=1024)fail('RUN_ACTION_HISTORY_FULL');
+      (rec.runActions??={})[requestId]={action:'stop',runId:run.id,payloadSha256,requestedAt:now()};
+      markTaskStopped(rec,ids);
+      const saved=records.save(sid,rec)!==false;
+      if(!saved)run.stopError='TASK_RECORD_UNAVAILABLE';
+      running?.controller.abort(Object.assign(new Error('TASK_STOPPED'),{code:'TASK_STOPPED',kind:'user'}));
+      // The barrier prevents dispatch. Completion requires every original worker's actual closure.
+      const uncertain=!running&&pipelines.some(p=>(p.steps??[]).some(step=>step.state==='STARTED'));
+      const completions=jobs.map(input=>Promise.resolve().then(()=>{check();return cancel.call(durable,input);}));
+      if(running)completions.push(running.done);
+      void Promise.all(completions).then(()=>{
+        check();
+        if(uncertain)fail('RUN_WORKER_CLOSURE_UNKNOWN');
+        if(!saved)return;
+        run.stopCompletion={finishedAt:now()};
+        if(records.save(sid,rec)===false){delete run.stopCompletion;fail('TASK_RECORD_UNAVAILABLE');}
+      }).catch(error=>{
+        run.stopError=typeof error?.code==='string'?error.code:'RUN_WORKER_CLOSURE_UNKNOWN';
+        records.save(sid,rec);
+      });
+      if(!saved)fail('TASK_RECORD_UNAVAILABLE');
+      return acknowledge();
+    },
+
+    async regenerateRunReport(request, options) {
+      const fail=code=>{throw Object.assign(new Error(code),{code});};
+      if(!request||Object.keys(request).sort().join(',')!=='requestId,runId,sessionId,stepId,version,workId'
+        ||!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(request.requestId??'')
+        ||!Number.isSafeInteger(request.version)||request.version<1
+        ||!['stepId','workId'].every(k=>typeof request[k]==='string'&&/^[A-Za-z0-9._:-]{1,200}$/.test(request[k])))
+        fail('RUN_REPORT_BINDING_INVALID');
+      options.assertCurrent();options.signal?.throwIfAborted();
+      const target={sessionId:request.sessionId,runId:request.runId},rows=this.readRunReport(target);
+      if(rows.length!==1)fail('RUN_REPORT_UNAVAILABLE');
+      const agent=options.agent,session=ctx.sessions.get(request.sessionId);
+      if(!session||agent?.session!==session||!this.accepts(agent,'seedance_generate'))fail('RUN_WORKER_UNAVAILABLE');
+      const sid=sidOf({agent}),rec=records.get(sid),parent=rec.taskRuns[request.runId],owner=currentOwner();
+      const {requestId,...payload}=request,payloadSha256=settingsHash({action:'regenerate',...payload}),prior=rec.runActions?.[requestId];
+      const ack=action=>({runId:request.runId,requestId,newRunId:action.newRunId,state:action.error?'FAILED':'ACCEPTED'});
+      if(prior){
+        if(prior.action!=='regenerate'||prior.payloadSha256!==payloadSha256)fail('RUN_ACTION_CONFLICT');
+        const child=rec.taskRuns[prior.newRunId];
+        if(!child||child.ownerKey!==parent.ownerKey||child.parentRunId!==parent.id||child.sessionId!==parent.sessionId)
+          fail('RUN_REPORT_BINDING_INVALID');
+        return ack(prior);
+      }
+      if(active.has(sid)||originalCalls.has(sid)||regenerationCalls.has(sid))fail('PIPELINE_BUSY');
+      const report=rows[0].report,step=report.steps.find(row=>row.stepId===request.stepId);
+      const item=step?.results.find(row=>row.kind==='work_version'&&row.workId===request.workId&&row.version===request.version);
+      if(!['DONE','PARTIAL','FAILED','STOPPED'].includes(report.state)||report.steps.some(row=>row.state==='UNKNOWN')
+        ||step?.kind!=='generate'||step.state!=='DONE'||!item||!item.regenerable)fail('RUN_NOT_REGENERABLE');
+      const source=rec.pipelines[step.stepId],original=snapshotOf(rec,source);
+      if(!source||source.kind!=='seedance'||!original||original.execution?.key!==parent.id
+        ||!source.data.durableJobId||parent.bindings.filter(b=>b.pipelineId===source.id).length!==1)
+        fail('RUN_REPORT_BINDING_INVALID');
+      const locator={workId:source.data.sourceOutput?.workId??source.data.workId,
+        version:taskReportVersion(source.data.sourceOutput?.version??source.data.version),durableJobId:source.data.durableJobId};
+      if(locator.workId!==request.workId||locator.version!==request.version)fail('RUN_REPORT_BINDING_INVALID');
+      const durable=serviceIdentity(ctx.get('arkGenerationDurable')),read=durable?.readOriginal;
+      if(typeof read!=='function')fail('ORIGINAL_QUERY_REQUIRED');
+      const originalStatus=read.call(durable,locator);
+      if(originalStatus?.then||originalStatus?.workId!==locator.workId||originalStatus.version!==locator.version
+        ||originalStatus.durableJobId!==locator.durableJobId||originalStatus.status?.durableJobId!==locator.durableJobId
+        ||originalStatus.status.phase!=='DELIVERED')fail('ORIGINAL_OUTCOME_UNKNOWN');
+      const pin=settingsHash({args:source.data.args,settings:original,locator,origin:parent.origin,sentence:parent.sentence});
+      const action={requestId,parentRunId:parent.id,stepId:request.stepId,workId:request.workId,version:request.version};
+      const human={sessionId:parent.sessionId,humanMessageId:parent.sentence.humanMessageId,contentSha256:parent.sentence.contentSha256,
+        rawText:parent.sentence.text,capturedAt:parent.sentence.capturedAt,turn:parent.origin.turn};
+      const check=()=>{
+        options.assertCurrent();owner.assertCurrent();options.signal?.throwIfAborted();
+        if(ctx.sessions.get(request.sessionId)!==session||agent.session!==session||records.get(sid)!==rec
+          ||rec.taskRuns[parent.id]!==parent||serviceIdentity(ctx.get('arkGenerationDurable'))!==durable||durable.readOriginal!==read
+          ||settingsHash({args:source.data.args,settings:snapshotOf(rec,source),locator:{
+            workId:source.data.sourceOutput?.workId??source.data.workId,
+            version:taskReportVersion(source.data.sourceOutput?.version??source.data.version),durableJobId:source.data.durableJobId},
+            origin:parent.origin,sentence:parent.sentence})!==pin)fail('RUN_REPORT_BINDING_INVALID');
+      };
+      check();
+      if(typeof options.start!=='function'||Object.keys(rec.runActions??{}).length>=1024)fail('RUN_ACTION_HISTORY_FULL');
+      let child,p,reservation;
+      withRunReportRegeneration({agent,human,action,check},()=>{
+        const exec={agent,callId:'run-report-regenerate-'+requestId,signal:options.signal};
+        const execution=captureTaskExecution(exec,{sessionAuthority:createArkSessionAuthority(ctx,config.workspace),ownerKey:parent.ownerKey});
+        const pipelineId='seedance:regenerate-'+execution.key;
+        if(rec.taskRuns[execution.key]||rec.pipelines[pipelineId])fail('RUN_ACTION_CONFLICT');
+        p={schema:PIPELINE_SCHEMA,kind:'seedance',id:pipelineId,status:'RUNNING',steps:[],createdAt:now(),
+          data:{args:structuredClone(source.data.args),mode:'generate',humanSource:humanRequestSource(exec)}};
+        const snapshot=regenerationTaskSettingsSnapshot(original,{execution,pipelineId});
+        p.data.settingsSnapshot={sha256:snapshot.sha256,capturedAt:snapshot.capturedAt};
+        rec.pipelines[p.id]=p;(rec.settingsSnapshots??={})[p.id]=snapshot;
+        captureTaskRun(rec,{snapshot,execution:taskExecutionFor(snapshot,{expectedSha256:snapshot.sha256,ownerKey:parent.ownerKey}),
+          expectedSha256:snapshot.sha256,ownerKey:parent.ownerKey,human,origin:parent.origin});
+        child=rec.taskRuns[execution.key];child.parentRunId=parent.id;child.uiAction=structuredClone(action);
+        reservation={action:'regenerate',runId:parent.id,newRunId:child.id,pipelineId:p.id,payloadSha256,requestedAt:now()};
+        (rec.runActions??={})[requestId]=reservation;
+        // No worker is offered until the exact child and UUID are durable.
+        if(records.save(sid,rec)===false){
+          delete rec.runActions[requestId];delete rec.taskRuns[child.id];delete rec.pipelines[p.id];delete rec.settingsSnapshots[p.id];
+          fail('TASK_RECORD_UNAVAILABLE');
+        }
+      });
+      const failed=error=>{
+        reservation.error=typeof error?.code==='string'?error.code:'RUN_WORKER_UNAVAILABLE';
+        p.status='NEEDS_ATTENTION';p.data.lastError={code:reservation.error,retryable:false};
+        save(sid,rec);
+      };
+      const execute=async signal=>{
+        const call={callId:'run-report-regenerate-'+requestId,pipelineId:p.id,runId:child.id};
+        try{
+          check();signal?.throwIfAborted();
+          if(active.has(sid)||originalCalls.has(sid)||regenerationCalls.has(sid)||reservation.startedAt)fail('RUN_WORKER_UNAVAILABLE');
+          reservation.startedAt=now();save(sid,rec);
+          regenerationCalls.set(sid,call);
+          return await withRunReportRegeneration({agent,human,action,check},()=>ctx.tools.execute({
+            name:'seedance_generate',arguments:structuredClone(p.data.args),agent,signal,callId:call.callId}));
+        }catch(error){failed(error);throw error;}
+        finally{if(regenerationCalls.get(sid)===call)regenerationCalls.delete(sid);}
+      };
+      try{check();options.start(execute);}
+      catch(error){failed(error);}
+      return ack(reservation);
+    },
+
+    async readRunReportAccount(request, observed, options) {
+      const fail=code=>{throw Object.assign(new Error(code),{code});};
+      if(!request||Object.keys(request).sort().join(',')!=='requestId,runId,sessionId'
+        ||!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(request.requestId??''))fail('RUN_REPORT_BINDING_INVALID');
+      const {requestId,...target}=request,rows=this.readRunReport(target,observed);
+      if(rows.length!==1||!rows[0].report.actions.account.available)fail('RUN_REPORT_UNAVAILABLE');
+      const sid=sidOf({session:{id:target.sessionId}}),rec=records.get(sid),run=rec.taskRuns[target.runId],owner=currentOwner();
+      const job=rows[0].report.cost.jobs[0],candidates=run.bindings.map(b=>rec.pipelines[b.pipelineId])
+        .filter(p=>p?.kind==='seedance'&&p.data.durableJobId===job.jobId);
+      if(candidates.length!==1)fail('RUN_REPORT_BINDING_INVALID');
+      const p=candidates[0],input={workId:p.data.sourceOutput?.workId??p.data.workId,
+        version:taskReportVersion(p.data.sourceOutput?.version??p.data.version),durableJobId:job.jobId};
+      const service=serviceIdentity(ctx.get('arkGenerationDurable')),read=service?.readAccountOriginal;
+      if(typeof read!=='function')fail('ACCOUNT_QUERY_UNAVAILABLE');
+      const check=()=>{
+        options.signal?.throwIfAborted();options.assertCurrent();owner.assertCurrent();
+        if(serviceIdentity(ctx.get('arkGenerationDurable'))!==service||service.readAccountOriginal!==read||records.get(sid)!==rec
+          ||rec.taskRuns[run.id]!==run||this.readRunReport(target,observed).length!==1)fail('RUN_REPORT_BINDING_INVALID');
+      };
+      check();const value=await read.call(service,input,{signal:options.signal,assertCurrent:check});check();
+      const reports=Object.values(rec.taskRuns??{}).filter(row=>row.ownerKey===run.ownerKey&&row.sessionId===run.sessionId)
+        .map(row=>storedRunReport(rec,{ownerKey:run.ownerKey,sessionId:run.sessionId,runId:row.id})).filter(Boolean);
+      return {...value,tasks:value.tasks.map(task=>{
+        const matches=task.jobId?reports.filter(report=>report.cost.jobs.some(j=>j.jobId===task.jobId&&j.providerTaskId===task.providerTaskId)):[];
+        return {...task,runId:matches.length===1?matches[0].runId:null};
+      })};
+    },
+    readRunReport(target, observed) {
+      const invalid = () => { throw Object.assign(new Error('RUN_REPORT_BINDING_INVALID'), {code:'RUN_REPORT_BINDING_INVALID'}); };
+      if (!target || typeof target !== 'object' || Array.isArray(target)
+        || Object.keys(target).some(key => !['sessionId','runId','turn'].includes(key))
+        || typeof target.sessionId !== 'string' || !target.sessionId || target.sessionId.length > 200
+        || (Object.hasOwn(target,'runId') === Object.hasOwn(target,'turn'))
+        || (Object.hasOwn(target,'runId') ? !/^[a-f0-9]{64}$/.test(target.runId)
+          : !Number.isSafeInteger(target.turn) || target.turn < 0)) invalid();
+      const owner = currentOwner(); owner?.assertCurrent();
+      if (!owner) return [];
+      const ownerKey = settingsHash(owner.accountOwner);
+      const session = ctx.sessions?.get(target.sessionId), header = session?.header ?? observed?.header;
+      if (!header || header.id !== target.sessionId || header.cwd !== config.workspace
+        || settingsHash(header.accountOwner) !== ownerKey) return [];
+      const rec = records.get(sidOf({session:{id:target.sessionId}}));
+      const runs = Object.values(rec.taskRuns ?? {}).filter(run => run.ownerKey === ownerKey && run.sessionId === target.sessionId
+        && (target.runId !== undefined ? run.id === target.runId : run.origin?.turn === target.turn));
+      if (runs.length > 16) invalid();
+      const result = [];
+      for (const run of runs) {
+        if (!run.origin) continue; // Historical records without observed native origin are not guessed.
+        const origin = run.origin;
+        if (Object.keys(origin).sort().join(',') !== 'callId,humanMessageId,turn,turnStartSeq'
+          || !Number.isSafeInteger(origin.turn) || origin.turn < 0
+          || !Number.isSafeInteger(origin.turnStartSeq) || origin.turnStartSeq < 0
+          || origin.humanMessageId !== run.sentence.humanMessageId
+          || typeof origin.callId !== 'string' || !origin.callId || origin.callId.length > 200) invalid();
+        if(run.sessionHandle!==rec.session)invalid();
+        const report = storedRunReport(rec,{ownerKey,sessionId:target.sessionId,runId:run.id});
+        if (!report) continue;
+        validateRunReport(report);
+        if (report.runId !== run.id) invalid();
+        result.push({sessionId:target.sessionId,ownerKey,origin:structuredClone(origin),report});
+      }
+      owner.assertCurrent();
+      return result;
+    },
     read(target, observed){
       const session=ctx.sessions?.get(target.task.sessionId),header=session?.header??observed?.header;
       if(!header||header.id!==target.task.sessionId||header.cwd!==config.workspace)return null;
@@ -647,13 +884,15 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
         materialsRoot, preset, unavailable, planSource,execution });
     } catch (error) { return { ok: false, code: error.code ?? 'TASK_SETTINGS_UNAVAILABLE', message: error.message }; }
     (rec.settingsSnapshots ??= {})[p.id] = snapshot;
+    for (const fit of taskSettingsAdaptations(snapshot)) notePlanAdaptation(p, fit);
     p.data.settingsSnapshot = { sha256: snapshot.sha256, capturedAt: snapshot.capturedAt };
     // C14-3: whether this engine offers per-source selection (chat E's half); read once, with the snapshot.
     if (p.kind === 'produce') p.data.perSourceSelection = perSourceSupported(read.value);
     if(snapshot.execution){
       owner.assertCurrent();
+      const human = readArkTaskSource(exec,createArkSessionAuthority(ctx,config.workspace));
       captureTaskRun(rec,{snapshot,execution:taskExecutionFor(snapshot,{expectedSha256:snapshot.sha256,ownerKey:snapshot.ownerKey}),
-        expectedSha256:snapshot.sha256,ownerKey:snapshot.ownerKey,human:readArkTaskSource(exec,createArkSessionAuthority(ctx,config.workspace))});
+        expectedSha256:snapshot.sha256,ownerKey:snapshot.ownerKey,human,origin:taskRunOrigin(exec,human)});
     }
     pruneSnapshots(rec); save(sid, rec);
     return { ok: true, snapshot, captured: true };
@@ -719,7 +958,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
   // Host keeps one item of its own: generation needs each named role's avatar (短剧角色).
   const READINESS_TIMEOUT_MS = 10_000, ROLE_ITEMS = new Set(['role_persona', 'role_avatar_voice']);
   const READINESS_PAGES = { 'video-settings': '视频剪辑', characters: '短剧角色', 'video-card': '视频卡片', models: '模型与凭据', account: '账户与登录' };
-  async function readinessGate(exec, sid, rec, p, { pipeline, snapshot = null, roles = [], materials = null, materialsDirectory = null }) {
+  async function readinessGate(exec, sid, rec, p, { pipeline, snapshot = null, roles = [], materials = null, materialsDirectory = null, outputDirectory = p?.data.args?.outputDirectory }) {
     if (materialsDirectory !== null) {
       try { materialsDirectory = materialsFolder(materialsDirectory, snapshot, exec); }
       catch (error) { return p ? attention(sid,rec,p,error) : fail(error.code,error.message,'sourceFolder'); }
@@ -737,17 +976,28 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       let timer;
       try {
         // Bounded: a hung check must not hold the session's pipeline lock (it then counts as unavailable).
+        // R69 / UR-10 (C §3.4): more than 8 roles are checked in batches of <= 8 (none dropped; chat B's request still
+        // carries at most 8) and the items are merged.
+        const batches = roles.length ? batchReadinessRoles(roles, 8) : [[]], states = [], seenItems = new Set();
+        for (const batch of batches) {
         const signal = exec.signal ? AbortSignal.any([exec.signal, AbortSignal.timeout(READINESS_TIMEOUT_MS)]) : AbortSignal.timeout(READINESS_TIMEOUT_MS);
         check();
-        const result = await Promise.race([service.check({ pipeline, ...(roles.length ? { roles: roles.slice(0, 8) } : {}), ...(materials === 'file' ? { materials } : {}) }, { signal, sessionId:session?.header?.id, assertCurrent:check, materialsDirectory, outputDirectory:p?.data.args?.outputDirectory }),
+        const result = await Promise.race([service.check({ pipeline, ...(batch.length ? { roles: batch } : {}), ...(materials === 'file' ? { materials } : {}) }, { signal, sessionId:session?.header?.id, assertCurrent:check, materialsDirectory, outputDirectory }),
           new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error('timeout'), { code: 'READINESS_TIMEOUT' })), READINESS_TIMEOUT_MS); timer.unref?.(); })]);
         check();
         if (result?.schema_version !== 'huizuo-readiness.v1' || !Array.isArray(result.items)) throw Object.assign(new Error('readiness'), { code: 'READINESS_INVALID' });
         // A task that names no role is not about a role: per-role items (ROLE_LIBRARY_EMPTY …) do not stop it.
-        for (const item of result.items) if (item?.state === 'blocked' && !(roles.length === 0 && ROLE_ITEMS.has(item.id)))
-          blocked.push({ id: String(item.id ?? ''), code: /^[A-Z][A-Z0-9_]{2,63}$/.test(item.code ?? '') ? item.code : 'READINESS_BLOCKED', page: String(item.page ?? ''),
-            detail: String(item.detail ?? '').slice(0, 200), ...(typeof item.subject === 'string' ? { subject: item.subject.slice(0, 64) } : {}) });
-        status = result.state === 'blocked' || blocked.length ? 'BLOCKED' : result.state === 'ready' ? 'READY' : 'UNKNOWN'; source = 'baishangReadiness';
+        for (const item of result.items) if (item?.state === 'blocked' && !(roles.length === 0 && ROLE_ITEMS.has(item.id))) {
+          const entry = { id: String(item.id ?? ''), code: /^[A-Z][A-Z0-9_]{2,63}$/.test(item.code ?? '') ? item.code : 'READINESS_BLOCKED', page: String(item.page ?? ''),
+            detail: String(item.detail ?? '').slice(0, 200), ...(typeof item.subject === 'string' ? { subject: item.subject.slice(0, 64) } : {}) };
+          const key = JSON.stringify(entry);
+          if (!seenItems.has(key)) { seenItems.add(key); blocked.push(entry); }
+        }
+        states.push(result.state);
+        clearTimeout(timer);
+        }
+        if (batches.length > 1) notePlanAdaptation(p, { subject: 'readinessRoles', kind: 'size', reasons: ['READINESS_ROLES_BATCHED'], from: roles.length, to: batches.length });
+        status = states.includes('blocked') || blocked.length ? 'BLOCKED' : states.every(state => state === 'ready') ? 'READY' : 'UNKNOWN'; source = 'baishangReadiness';
       } catch (error) { check();
         if (['MEMBER_CHANGED','MEMBERSHIP_SESSION_CHANGED','MEMBERSHIP_LOGIN_REQUIRED','READINESS_SERVICE_CHANGED','TASK_NOT_OWNED'].includes(error?.code)) throw error;
         status = 'UNAVAILABLE:' + (/^[A-Z][A-Z0-9_]{2,63}$/.test(error?.code ?? '') ? error.code : 'READINESS_UNAVAILABLE'); }
@@ -947,9 +1197,17 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     // across them as one timeline (file-name order, each clip whole). Without a 人设 the user still chooses one.
     // Owner decision (19 Oct 05:45, item 2) replaces it once the engine offers it: ASR and selection per source, then
     // compose only the kept ranges (multi-source.mjs). Until then the 03:38 whole-clip concat below stays.
-    if (chosen.length > 1 && personaSelectors(p).length && chosen.length <= MAX_SOURCES && p.data.perSourceSelection === true)
+    // R69 / UR-10 (C §3.4): the folder listing stops at 99 entries above (MAX_SOURCES); within it every clip is used.
+    if (chosen.length > MAX_SOURCES) return { ok: false, result: fail('SOURCE_FOLDER_TOO_LARGE', `「${folder}」里的素材超过一次能处理的 ${MAX_SOURCES} 个；请给出要剪辑的素材文件。`, 'source') };
+    if (chosen.length > 1 && personaSelectors(p).length && p.data.perSourceSelection === true)
+    {
+      // R69 / UR-10 (C §3.4): more than 16 clips are prepared per source, listed as one adaptation.
+      if (chosen.length > SOURCE_BATCH) notePlanAdaptation(p, { subject: 'sources', kind: 'size', reasons: ['SOURCES_BATCHED'], from: chosen.length, to: Math.ceil(chosen.length / SOURCE_BATCH) });
       return { ok: true, source: chosen[0], multiSource: chosen };
-    if (chosen.length > 1 && personaSelectors(p).length && chosen.length <= 16) {
+    }
+    if (chosen.length > 1 && personaSelectors(p).length) {
+      // R69 / UR-10: more than 16 clips are probed in groups and concatenated as one timeline, listed as one adaptation.
+      if (chosen.length > SOURCE_BATCH) notePlanAdaptation(p, { subject: 'sources', kind: 'size', reasons: ['SOURCES_BATCHED'], from: chosen.length, to: Math.ceil(chosen.length / SOURCE_BATCH) });
       const clips = [];
       for (const [index, path] of chosen.entries()) {
         const seconds = await probeDuration(exec, sid, rec, p, path, dir, index);
@@ -979,7 +1237,9 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     }
     return { status: reason ? 'UNVERIFIED' : 'VERIFIED', revision, ...(reason ? { reason } : {}) };
   }
-  const bindingError = code => Object.assign(new Error('原发布关联缺失或已变化，未继续调用下层工具。请保留原结果；不要按同路径新清单重读、重传或重投。'), { code });
+  const bindingError = code => Object.assign(new Error(code.startsWith('SELECTION_FRAME_')
+    ? '原选帧证据缺失、已冻结或与当前计划不一致，未继续渲染。保留原任务和已验证计划；不要改选段、对白或帧引用绕过校验，也不要重新抽帧或重复制作。'
+    : '原发布关联缺失或已变化，未继续调用下层工具。请保留原结果；不要按同路径新清单重读、重传或重投。'), { code });
   function assertPublication(sid, p, expected) {
     const current = records.get(sid), stored = current.pipelines?.[p?.id];
     const binding = publicationBinding(sid,current,stored);
@@ -992,6 +1252,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
   /** One sub-call through the full tool pipeline, journaled as STARTED → DONE/FAILED in the pipeline. */
   async function step(exec, sid, rec, p, stage, name, args, extra = {}) {
     const originalRun=originalCalls.get(sid);originalRun?.check(rec,p);
+    const postprocessCheck=p.kind==='seedance'&&stage==='postprocess'?postprocessAuthority(exec,rec,p):null;
     // N9: an unverifiable (missing or changed, unpruned) snapshot authorizes nothing new and never reads as "no
     // execution". Only the exact original query/collection of work already sent may still run, under the session's
     // current owner, the original stop record and the auto-query window; settings, Create, render and writes still stop.
@@ -1006,7 +1267,10 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       if(p.data.stop?.requestedAt&&!readOnlyStages.has(stage))throw Object.assign(new Error('TASK_STOPPED'),{code:'TASK_STOPPED'});
     }
     const execution=unverified?null:executionOf(rec,p);
-    if(execution&&activeCalls.get(sid)?.exec===exec)activeCalls.get(sid).executionKey=execution.key;
+    if(execution&&activeCalls.get(sid)?.exec===exec){
+      activeCalls.get(sid).executionKey=execution.key;
+      setRunReportActive(rec.taskRuns?.[execution.key],true);
+    }
     // Healthy durable collection follows the Host's ten-minute progress clock.
     // Unknown submissions and damaged snapshots retain the original five-minute query bound.
     const progressingGeneration = execution && !unverified && generationProgressPhase(rec,p);
@@ -1037,6 +1301,10 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     const renderOwner=localRender?currentOwner():null;
     renderOwner?.assertCurrent();
     const renderArgs=localRender?fullDigest(p.data.args):null;
+    const renderHumanSource=localRender?humanRequestSource(exec):null;
+    const sameRenderHuman=()=>selectionHumanSource(p)===humanRequestSource(exec)
+      ||p.data.multiSource&&humanRequestSource(exec)===renderHumanSource
+        &&multiContinuation(exec,rec,p,{operationId:args.request?.operationId});
     if(p.kind==='produce'&&stage==='render'){
       const root=rec.pipelines?.[p.data.recoveryRoot]??p,recovery=root.data.localRecovery;
       if(recovery?.stopped&&(execution||!openRecoveryRound(exec,root,recovery))){
@@ -1075,20 +1343,21 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
         exec.signal?.throwIfAborted();renderOwner.assertCurrent();originalRun?.check(rec,p);
         if(records.get(sid).pipelines?.[p.id]!==p||snapshotOf(rec,p)!==bound||bound.task.pipelineId!==p.id
           ||bound.task.sessionId!==task.sessionId||typeof task.taskId!=='string'||!task.taskId
-          ||!isDeepStrictEqual(p.data.task,task)||!isDeepStrictEqual(args.request?.task,task)
-          ||renderArgs!==fullDigest(p.data.args)||selectionHumanSource(p)!==humanRequestSource(exec)
+          ||!sameIdentity(p.data.task,task)||!sameIdentity(args.request?.task,task)
+          ||renderArgs!==fullDigest(p.data.args)||!sameRenderHuman()
           ||Object.values(rec.pipelines??{}).some(other=>other.data?.stop?.requestedAt
             &&snapshotOf(rec,other)?.execution?.key===execution?.key))throw bindingError('TASK_EXECUTION_UNTRUSTED');
-      }}:undefined;
+      }}:postprocessCheck?{assertCurrent:async()=>postprocessCheck(),check:postprocessCheck}:undefined;
+      postprocessCheck?.();
       r = await settingsScope.run(bound, () => ctx.tools.execute({ name, arguments: args, callId, rootCallId: exec.rootCallId ?? exec.callId, agent: exec.agent, signal: exec.signal, parent: exec.token }),authority);
       toolOutcome = 'RETURNED';
     } catch (e) { toolOutcome = 'REJECTED'; uncertain = true; r = { isError: true, content: [{ type: 'text', text: `Error: ${e?.code ?? ''} ${e?.message ?? e}` }] }; }
     originalRun?.check(rec,p);
-    checkGeneration();
+    checkGeneration();postprocessCheck?.();
     if(localRender){
       exec.signal?.throwIfAborted();renderOwner?.assertCurrent();
       if(records.get(sid).pipelines?.[p.id]!==p || renderArgs!==fullDigest(p.data.args)
-        || selectionHumanSource(p)!==humanRequestSource(exec)) throw Object.assign(new Error('OUTCOME_UNKNOWN'),{code:'OUTCOME_UNKNOWN'});
+        || !sameRenderHuman()) throw Object.assign(new Error('OUTCOME_UNKNOWN'),{code:'OUTCOME_UNKNOWN'});
     }
     // Do not save stale results over a new owner/task or dispatch another action after an await drift.
     if (original) { exec.signal?.throwIfAborted(); assertPublication(sid,p,original.revision); }
@@ -1193,7 +1462,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     let bound;
     try {
       check();
-      if(!request||fullDigest(request)!==intent.requestSha256||!isDeepStrictEqual(request.task,p.data.task)
+      if(!request||fullDigest(request)!==intent.requestSha256||!sameIdentity(request.task,p.data.task)
         ||attempt?.toolOutcome!=='RETURNED'||!attempt.end||attempt.state!=='DONE'
         ||attempt.renderInput?.requestSha256!==intent.requestSha256
         ||fullDigest(attempt.renderInput.request)!==intent.requestSha256
@@ -1204,14 +1473,14 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
         throw bindingError('RENDER_RECEIPT_UNVERIFIED');
       bound=await works.getBoundExecution(request.task,receipt.version,{sessionId:request.task.sessionId},exec.signal);check();
       const reservation=bound?.reservation;
-      if(bound?.status!=='COMPLETED'||!isDeepStrictEqual(bound.task,request.task)
+      if(bound?.status!=='COMPLETED'||!sameIdentity(bound.task,request.task)
         ||reservation?.status!=='COMPLETED'||reservation.workId!==receipt.work_id||reservation.version!==receipt.version
         ||reservation.operationId!==request.operationId||reservation.reservationId!==receipt.reservation_id
-        ||!isDeepStrictEqual(bound.receipt,receipt)||typeof bound.authority?.check!=='function'
+        ||!sameIdentity(bound.receipt,receipt)||typeof bound.authority?.check!=='function'
         ||typeof bound.authority?.assertCurrent!=='function')throw bindingError('RENDER_RECEIPT_UNVERIFIED');
       bound.authority.check();await bound.authority.assertCurrent();check();
       const settings=await step(exec,sid,rec,p,'recovery-read','video_settings',{request:{action:'read',projection:'metadata'}});check();
-      if(!settings.ok||!isDeepStrictEqual(settings.value?.currentTask,request.task)
+      if(!settings.ok||!sameIdentity(settings.value?.currentTask,request.task)
         ||settings.value.defaultsRevision!==recovery.request.continuation.inputRevision)throw bindingError('TASK_SETTINGS_DRIFT');
       const source=await step(exec,sid,rec,p,'recovery-source','baishang_local_exec',{source_hash:{path:request.source.path}});check();
       if(!source.ok||String(source.value?.stdout??'').trim().split(/\s+/u)[0]!==request.source.sha256)throw bindingError('SOURCE_CHANGED');
@@ -1244,7 +1513,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       ||attempt.preMediaRejection.requestSha256!==saved.requestSha256||fullDigest(saved.request)!==saved.requestSha256
       ||saved.request.continuation||saved.request.writerContinuation||saved.argsSha256!==fullDigest(p.data.args)
       ||saved.humanSource!==humanRequestSource(exec)||saved.settingsSha256!==(p.data.settingsSnapshot?.sha256??null)
-      ||!isDeepStrictEqual(saved.request.task,p.data.task)||saved.request.operationId!==attempt.operationId
+      ||!sameIdentity(saved.request.task,p.data.task)||saved.request.operationId!==attempt.operationId
       ||p.steps.some(x=>x!==attempt&&['render','revise','trim','source-prepare','execute','publish','authorize'].includes(x.stage)))return null;
     const {ownerEpoch,continuation,...original}=saved.request;
     if(proof.revision!==2||proof.inputDigest!==settingsHash(original))return null;
@@ -1256,14 +1525,14 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     check();
     const successor=structuredClone(original),args=nextArgs??p.data.args;
     const omit=value=>Object.fromEntries(Object.entries(value).filter(([k])=>!['title','coverSubtitle'].includes(k)));
-    if(!isDeepStrictEqual(omit(args),omit(p.data.args)))return null;
-    for(const [arg,key]of [['title','title'],['coverSubtitle','subtitle']])if(!isDeepStrictEqual(args[arg],p.data.args[arg])){
+    if(!sameIdentity(omit(args),omit(p.data.args)))return null;
+    for(const [arg,key]of [['title','title'],['coverSubtitle','subtitle']])if(!sameIdentity(args[arg],p.data.args[arg])){
       if(typeof args[arg]!=='string'||!args[arg].trim())return null;
       successor.content={...successor.content,[key]:args[arg]};
     }
     const read=await step(exec,sid,rec,p,'recovery-read','video_settings',{request:{action:'read',projection:'metadata'}});check();
     const settings=read.value;
-    if(!read.ok||!isDeepStrictEqual(settings.currentTask,p.data.task)||! /^[a-f0-9]{64}$/.test(settings.defaultsRevision??''))return null;
+    if(!read.ok||!sameIdentity(settings.currentTask,p.data.task)||! /^[a-f0-9]{64}$/.test(settings.defaultsRevision??''))return null;
     if(settingsHash(successor)===proof.inputDigest&&settings.defaultsRevision===proof.inputRevision)return null;
     const request={...successor,ownerEpoch:settings.ownerEpoch,continuation:{expectedRevision:proof.revision,originalInputDigest:proof.inputDigest,
       inputRevision:settings.defaultsRevision,successorInputDigest:settingsHash(successor)}};
@@ -1272,7 +1541,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     p.data.preMediaRecovery=recovery;save(sid,rec);check();
     const result=await step(exec,sid,rec,p,'render','video_settings_render',{request});check();
     if(result.ok&&result.value?.action==='selectionPrepared'){
-      if(!isDeepStrictEqual(result.value.selection?.task,p.data.task)||result.value.selection.operationId!==attempt.operationId)
+      if(!sameIdentity(result.value.selection?.task,p.data.task)||result.value.selection.operationId!==attempt.operationId)
         throw bindingError('SELECTION_PREPARATION_CHANGED');
       recovery.state='WAITING_SELECTION';recovery.selectionBinding=fullDigest({task:result.value.selection.task,operationId:result.value.selection.operationId,
         attemptId:result.value.selection.attemptId,request:result.value.selection.request});p.data.selectionContext=result.value.selection;finish(sid,rec,p,'RUNNING');return selectionReply(p,result.value.selection);
@@ -1293,11 +1562,11 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       ||p.data.lastError?.code!=='INVALID_REQUEST'||p.data.lastError.execution?.state!=='NOT_STARTED'
       ||attempt.state!=='FAILED'||proof.argsSha256!==fullDigest(p.data.args)||proof.humanSource!==humanRequestSource(exec)
       ||proof.operationId!==attempt.operationId||proof.settingsSha256!==(p.data.settingsSnapshot?.sha256??null)
-      ||!isDeepStrictEqual(proof.task,p.data.task)
+      ||!sameIdentity(proof.task,p.data.task)
       ||p.steps.some(s=>['render','revise','trim','source-prepare','execute','publish','authorize'].includes(s.stage)
         &&(s.state!=='FAILED'||!s.rejection))) return false;
     const omitted=value=>Object.fromEntries(Object.entries(value).filter(([name])=>name!==key));
-    if(!isDeepStrictEqual(omitted(args),omitted(p.data.args))||isDeepStrictEqual(args,p.data.args))return false;
+    if(!sameIdentity(omitted(args),omitted(p.data.args))||sameIdentity(args,p.data.args))return false;
     exec.signal?.throwIfAborted();const owner=currentOwner();if(!owner)return false;owner.assertCurrent();
     if(proof.ownerKey!==fullDigest(owner.accountOwner))return false;
     if(key==='source'){
@@ -1320,6 +1589,10 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
 
   function selectionReply(p,context) {
     const {request,...selection}=context;
+    // R69 / UR-10: the persona context and the remaining goal parts kept out of the engine's 4,096-character field.
+    if(p.data.personaSelection?.personaContext!==undefined)selection.goalContext={personaContext:p.data.personaSelection.personaContext,
+      ...(p.data.personaSelection.goalParts?{selectionGoalParts:[...p.data.personaSelection.goalParts]}:{})};
+    else if(p.data.goalFit)selection.goalContext={selectionGoalParts:[...p.data.goalFit.goalParts]};
     if(context.basis==='VISUAL_FRAMES'){
       delete p.data.selectionPaging;
       return reply(p,'原素材画面准备已核对；先用 selectionFrames 读取当前 operationId/attemptId 的真实画面，再按这些画面选择保留区间和封面。语音状态仍为 '+context.speechEvidence+'；没有转写分页，不补造字幕、对白或标题。尚未渲染。',
@@ -1385,7 +1658,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       &&last.toolOutcome==='RETURNED'&&last.end&&saved?.request?.selectionPlan&&saved.requestSha256===fullDigest(saved.request)
       &&saved.request.action==='render'&&saved.request.operationId===operationId
       &&saved.argsSha256===fullDigest(p.data.args)&&saved.humanSource===p.data.humanSource
-      &&saved.settingsSha256===p.data.settingsSnapshot?.sha256&&isDeepStrictEqual(saved.request.task,task)){
+      &&saved.settingsSha256===p.data.settingsSnapshot?.sha256&&sameIdentity(saved.request.task,task)){
       const bindings=ctx.get('videoSettingsBindings'),registration=ctx.reflect?._getImpl('videoSettingsBindings')??bindings;
       const owner=currentOwner();owner?.assertCurrent();
       if(owner&&saved.ownerKey===fullDigest(owner.accountOwner)&&typeof bindings?.asrPreparation==='function'&&typeof bindings.lookupExecution==='function'){
@@ -1398,10 +1671,10 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
         current();
         const caller={sessionId:task.sessionId},record=await bindings.asrPreparation({action:'read',task,operationId},owner,caller,exec.signal);
         current();
-        if(record?.operationId===operationId&&record.currentAttemptId===prep.attemptId&&isDeepStrictEqual(record.task,task)
+        if(record?.operationId===operationId&&record.currentAttemptId===prep.attemptId&&sameIdentity(record.task,task)
           &&record.cancelled===false&&record.render===null&&record.attempts.at(-1)?.hostAdopted===true
           &&record.attempts.at(-1).attemptId===prep.attemptId
-          &&isDeepStrictEqual(record.selectionPlan,saved.request.selectionPlan)){
+          &&sameIdentity(record.selectionPlan,saved.request.selectionPlan)){
           const {ownerEpoch:_epoch,recoveryOnly:_recovery,...request}=saved.request;
           const renderRequestDigest=settingsHash({request,workActionRequest:null});
           const reserved=await bindings.lookupExecution({task,operationId,renderRequestDigest},owner,caller,exec.signal);
@@ -1521,7 +1794,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     };
     const read=async()=>{check();const record=await service.asrPreparation({action:'read',task:cached.task,operationId:cached.operationId},owner,caller,exec.signal);check();
       if(!record||record.cancelled||record.render||record.operationId!==cached.operationId
-        ||record.currentAttemptId!==cached.attemptId||!isDeepStrictEqual(record.task,cached.task)
+        ||record.currentAttemptId!==cached.attemptId||!sameIdentity(record.task,cached.task)
         ||record.attempts.at(-1)?.attemptId!==cached.attemptId)throw bindingError('SELECTION_PREPARATION_CHANGED');
       return record;};
     return {service,check,async load(){
@@ -1531,12 +1804,12 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       const originalCore=core(record);
       const persist=async next=>{
         const current=await read();
-        if(core(current)!==originalCore||!isDeepStrictEqual(current.attempts.at(-1).frameEvidence,evidence))
+        if(core(current)!==originalCore||!sameIdentity(current.attempts.at(-1).frameEvidence,evidence))
           throw bindingError('SELECTION_PREPARATION_CHANGED');
-        if(isDeepStrictEqual(next,evidence))return;
+        if(sameIdentity(next,evidence))return;
         const updated=await service.asrPreparation({action:'update',task:cached.task,operationId:cached.operationId,
           attemptId:cached.attemptId,frameEvidence:next},owner,caller,exec.signal);check();
-        if(!updated||core(updated)!==originalCore||!isDeepStrictEqual(updated.attempts.at(-1).frameEvidence,next))
+        if(!updated||core(updated)!==originalCore||!sameIdentity(updated.attempts.at(-1).frameEvidence,next))
           throw bindingError('SELECTION_FRAME_COMMIT_UNKNOWN');
         evidence=structuredClone(next);
       };
@@ -1552,7 +1825,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
             if(parents.length>1)throw bindingError('SELECTION_FRAME_PARENT_AMBIGUOUS');
             if(parents.length===1){
               const message=parents[0].data.message,images=imageBlocks(message.content);
-              const indexes=images.flatMap((block,index)=>!block.offloaded&&isDeepStrictEqual(block.attachment,entry.readImage.attachment)?[index]:[]);
+              const indexes=images.flatMap((block,index)=>!block.offloaded&&sameIdentity(block.attachment,entry.readImage.attachment)?[index]:[]);
               if(message.isError||message.content?.some(block=>block.type==='tool-result'&&block.isError)||indexes.length!==1)continue;
               entry.presentation={parentResultSeq:parents[0].seq,imageIndex:indexes[0]};
             }
@@ -1573,7 +1846,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
           const choice=choices[0],data=choice.data,message=data.message,trace=data.requestTrace;
           const calls=message.content.filter(b=>b.type==='tool-call'&&b.id===exec.callId);
           const args={selectionPlan:{operationId:cached.operationId,...plan}};
-          const sameArgs=raw=>{try{return isDeepStrictEqual(JSON.parse(raw),args);}catch{return false;}};
+          const sameArgs=raw=>{try{return sameIdentity(JSON.parse(raw),args);}catch{return false;}};
           if(data.interrupted||calls.length!==1||calls[0].name!=='produce_video'||!sameArgs(calls[0].arguments)
             ||trace?.version!==1||trace.sessionId!==caller.sessionId||trace.turn!==data.turn||trace.step!==data.step
             ||!Number.isSafeInteger(trace.canonicalPrefixLength)||trace.canonicalPrefixLength<0||trace.canonicalPrefixLength>choice.seq)reject();
@@ -1590,7 +1863,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
           if(executions.length!==1||executions[0].seq<=receipts[0].seq||executions[0].data.turn!==data.turn
             ||executions[0].data.step!==data.step||executions[0].data.name!==calls[0].name||!sameArgs(executions[0].data.arguments))reject();
           const use={callId:exec.callId,assistantMessageSeq:choice.seq};
-          if(evidence.planUse&&!isDeepStrictEqual(evidence.planUse,use)){
+          if(evidence.planUse&&!sameIdentity(evidence.planUse,use)){
             // Keep the verified visual decision for the supported, unconsumed
             // boundary corrections below; never reopen a rendered selection.
             const prior=evidence.planUse,old=events.filter(e=>e.type==='assistant/message'&&e.seq===prior.assistantMessageSeq);
@@ -1601,13 +1874,13 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
               error=JSON.parse(results[0]?.data.message?.content?.find(b=>b.type==='text')?.text).error?.code;}catch{reject();}
             const decision=({operationId:_operation,reason:_reason,ranges:_ranges,...value})=>value;
             const duration=record.selection.selected.ingest.clock.durationSeconds;
-            const adoptedSame=record.attempts.at(-1)?.hostAdopted===true&&isDeepStrictEqual(record.selectionPlan,plan);
+            const adoptedSame=record.attempts.at(-1)?.hostAdopted===true&&sameIdentity(record.selectionPlan,plan);
             if(old.length!==1||blocks.length!==1||blocks[0].name!=='produce_video'||results.length!==1
               ||results[0].data.message.role!=='tool'||results[0].data.message.source.kind!=='tool'||results[0].data.message.toolCallId!==prior.callId
               ||results[0].seq<=prior.assistantMessageSeq||results[0].seq>=choice.seq
               ||record.render
               ||!adoptedSame&&(record.selectionPlan||record.attempts.at(-1)?.hostAdopted)
-              ||previous?.operationId!==cached.operationId||!isDeepStrictEqual(decision(previous),decision(plan)))reject();
+              ||previous?.operationId!==cached.operationId||!sameIdentity(decision(previous),decision(plan)))reject();
             const authored=error==='AUTHORED_SELECTION_MUST_PRESERVE_SOURCE'
               &&record.selection.selected.content?.subtitleCues?.length&&previous.ranges?.length===1&&plan.ranges?.length===1
               &&previous.ranges[0].startSeconds===0&&plan.ranges[0].startSeconds===0
@@ -1641,11 +1914,11 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
             const blocks=original.content?.filter(block=>block.type==='image')??[];
             if(original.role!=='tool'||original.source?.kind!=='tool'||original.source.callId!==entry.readImage.parentCallId
               ||original.toolCallId!==entry.readImage.parentCallId||original.isError||blocks[index]?.offloaded
-              ||!isDeepStrictEqual(blocks[index]?.attachment,entry.readImage.attachment)
+              ||!sameIdentity(blocks[index]?.attachment,entry.readImage.attachment)
               ||!/^sha256:[a-f0-9]{64}$/.test(entry.readImage.attachment.attachmentId)
               ||events.filter(e=>e.data.message?.id===original.id).length!==1)reject();
             const occurrence={messageId:original.id,toolCallId:original.toolCallId,imageIndex:index,attachmentId:entry.readImage.attachment.attachmentId};
-            if(!occurrences.some(value=>isDeepStrictEqual(value,occurrence)))occurrences.push(occurrence);
+            if(!occurrences.some(value=>sameIdentity(value,occurrence)))occurrences.push(occurrence);
           }
           const observed=stage=>{
             if(stage?.state!=='observed'||!Array.isArray(stage.images)||stage.images.length>64)return false;
@@ -1686,14 +1959,14 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     const context=prepared.value?.selectionFrames;
     const ledger=await access.load(),record=ledger.record;let evidence=ledger.evidence;
     if(!context||context.operationId!==cached.operationId||context.attemptId!==cached.attemptId
-      ||!isDeepStrictEqual(context.task,cached.task)||!isDeepStrictEqual(context.ingest,record.selection.selected.ingest)
+      ||!sameIdentity(context.task,cached.task)||!sameIdentity(context.ingest,record.selection.selected.ingest)
       ||!evidence||evidence.clockId!==context.ingest.clock.id)throw bindingError('SELECTION_FRAME_BINDING_MISMATCH');
     await ledger.reconcile();evidence=ledger.evidence;
     const persist=async next=>{await ledger.persist(next);evidence=ledger.evidence;};
     const images=[],frames=[];
     for(const time of request.timestamps){
       const frame=evidence.frames.find(item=>item.requestedSeconds===time);
-      if(!frame||!context.frames.some(item=>item.frameId===frame.frameId&&isDeepStrictEqual(item.png,frame.png)))
+      if(!frame||!context.frames.some(item=>item.frameId===frame.frameId&&sameIdentity(item.png,frame.png)))
         throw bindingError('SELECTION_FRAME_BINDING_MISMATCH');
       const pin=async()=>{
         check();service.assertContentReadPath(frame.png.path,{write:false});
@@ -1788,17 +2061,23 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
           ||!Array.isArray(plan.evidenceFrames)||!plan.evidenceFrames.length
           :Object.hasOwn(plan,'basis')||Object.hasOwn(plan,'evidenceFrames')||typeof plan.transcriptSha256!=='string'))
         return fail('SELECTION_PLAN_INVALID','计划须沿用原准备给出的证据类型、attemptId 和范围；不能混用画面与转写。','selectionPlan');
-      if(p.data.selectionPlan&&fullDigest(p.data.selectionPlan)!==fullDigest(plan))return fail('SELECTION_PLAN_CONFLICT','原计划已执行；修改要求应发起明确的新版本。','selectionPlan');
+      if(p.data.selectionPlan&&!sameIdentity(p.data.selectionPlan,plan))return fail('SELECTION_PLAN_CONFLICT','原计划已执行；修改要求应发起明确的新版本。','selectionPlan');
       if(p.status==='DONE')return reply(p,'这个版本已经产出，不重复出片。',{version:p.data.version,video:p.data.video,manifestPath:p.data.manifestPath});
       const paging=p.data.selectionPaging;
       if(snapshotOf(rec,p)&&paging?.operationId===cached.operationId&&paging.complete!==true)
         return {...fail('SELECTION_PAGES_UNREAD',`原转写还有未读分页：先传 selectionPage {operationId:"${cached.operationId}",offset:${paging.nextOffset}} 读完全部分页，再传 selectionPlan。`,'selectionPage'),nextOffset:paging.nextOffset};
       const drift=p.kind==='produce'?await assertEditBaseline(exec,sid,rec,p):null;
       if(drift)return attention(sid,rec,p,drift,{retryable:false,note:'原任务和转写保留；按当前设置制作请发起明确的新版本（newVersion=true）。'});
-      if(visual||plan.cover!==undefined){
+      const presented=p.steps.some(step=>step.stage==='selection-image'&&step.operationId===cached.operationId
+        &&step.attemptId===cached.attemptId);
+      if(visual||plan.cover!==undefined||presented){
         const access=selectionFrameAccess(exec,sid,rec,p),ledger=await access.load();
-        await ledger.reconcile();access.check();
-        await ledger.verifyPlan(plan);access.check();
+        // Omitting cover must not bypass a visual decision already consumed by a model call.
+        // Merely viewing frames does not force an otherwise transcript-only plan to use them.
+        if(visual||plan.cover!==undefined||ledger.evidence.planUse){
+          await ledger.reconcile();access.check();
+          await ledger.verifyPlan(plan);access.check();
+        }
       }
       if(p.kind==='seedance'){
         const works=ctx.get?.('videoWorks'),bindings=ctx.get?.('videoSettingsBindings'),owner=bindings?.captureGenerationOwner();
@@ -1857,10 +2136,13 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     const cached=p.data.selectionContext,human=readArkTaskSource(exec,createArkSessionAuthority(ctx,config.workspace));
     const words=human.rawText.split(/[，。、；;\s]+/u);
     const names=(key,value)=>words.filter(word=>word===key).length===1&&words[words.indexOf(key)+1]===value;
-    if(p.kind!=='produce'||!cached||resume.attemptId!==cached.attemptId||resume.operationId!==cached.operationId
+    // Same-task rule (owner, 28 Oct): a later message of this session continues this task when it asks to; a plain
+    // 「继续」 is enough. A message that names an operation or attempt outside this task's own history is another
+    // task. Owner, stop, source content and the original preparation are still verified below.
+    const lineage=pipelineLineage(p);
+    if(p.kind!=='produce'||!cached||resume.attemptId!==undefined&&resume.attemptId!==cached.attemptId||resume.operationId!==cached.operationId
       ||cached.task?.sessionId!==human.sessionId||!['RUNNING','NEEDS_ATTENTION'].includes(p.status)||p.data.stop
-      ||!/^继续原(?:剪辑|制作)任务[。:：\s]/u.test(human.rawText)
-      ||!names('operationId',cached.operationId)||!names('attemptId',cached.attemptId))return false;
+      ||!continuationIntent(human.rawText,{operationId:cached.operationId,operationIds:lineage.operationIds,attemptIds:[cached.attemptId,...lineage.attemptIds]}))return false;
     const owner=currentOwner();owner?.assertCurrent();if(!owner)return false;
     const frameSteps=p.steps.filter(s=>s.stage==='selection-frames'&&s.operationId===cached.operationId),frameFailure=frameSteps.at(-1);
     const returned=s=>s?.state==='FAILED'&&s.toolOutcome==='RETURNED'&&!!s.end;
@@ -1884,7 +2166,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     const selection=read.value?.selection;
     if(!read.ok||!selection||!check())return false;
     const same=['task','operationId','attemptId','sourceSha256','clockId','transcriptSha256','wavSha256','request']
-      .every(key=>isDeepStrictEqual(selection[key],cached[key]));
+      .every(key=>sameIdentity(selection[key],cached[key]));
     const prep=read.value.preparation,lastRender=p.steps.findLast(s=>s.stage==='render');
     // The Engine follows its durable migration link when queried with the old
     // operation. Adopt only a completed, unconsumed transcript for the same
@@ -1896,11 +2178,11 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       &&prep?.requestedOperationId===cached.operationId&&prep.operationId===selection.operationId&&prep.operationId!==cached.operationId
       &&prep.attemptId===selection.attemptId&&prep.status==='TRANSCRIBED_NOT_QC'&&prep.processSettled===true
       &&prep.cancelled===false&&prep.hostAdopted===false&&prep.render===null
-      &&isDeepStrictEqual(prep.task,cached.task)&&/^[a-f0-9]{64}$/.test(selection.transcriptSha256??'')
+      &&sameIdentity(prep.task,cached.task)&&/^[a-f0-9]{64}$/.test(selection.transcriptSha256??'')
       &&/^[a-f0-9]{64}$/.test(selection.wavSha256??'')
       &&['task','sourceSha256','goal','durationSeconds','speed','targetDuration']
-        .every(key=>isDeepStrictEqual(selection[key],cached[key]))
-      &&isDeepStrictEqual(selection.request,{...cached.request,operationId:selection.operationId,asrLanguage:cached.request.asrLanguage??'auto'});
+        .every(key=>sameIdentity(selection[key],cached[key]))
+      &&sameIdentity(selection.request,{...cached.request,operationId:selection.operationId,asrLanguage:cached.request.asrLanguage??'auto'});
     if(migrated){
       const service=ctx.get('videoSettingsBindings'),registration=ctx.reflect?._getImpl('videoSettingsBindings')??service;
       if(typeof service?.asrPreparation!=='function')return false;
@@ -1909,7 +2191,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       if(!check()||(ctx.reflect?._getImpl('videoSettingsBindings')??ctx.get('videoSettingsBindings'))!==registration)return false;
       migrated=record?.operationId===selection.operationId&&record.currentAttemptId===selection.attemptId
         &&record.migrationFrom?.operationId===cached.operationId&&record.migrationFrom?.attemptId===cached.attemptId
-        &&record.cancelled===false&&record.render===null&&isDeepStrictEqual(record.task,cached.task)
+        &&record.cancelled===false&&record.render===null&&sameIdentity(record.task,cached.task)
         &&record.selection?.selected?.ingest?.clock?.id===cached.clockId
         &&isDeepStrictEqual(record.selection.request,selection.request);
     }
@@ -1920,7 +2202,9 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       operationId:bound.operationId,attemptId:bound.attemptId,contextSha256:fullDigest(bound),argsSha256:fullDigest(p.data.args),stopBinding:fullDigest(p.data.stop??null)};
     if(migrated)p.data.selectionContinuation.previousPreparation={operationId:cached.operationId,attemptId:cached.attemptId,contextSha256:fullDigest(cached)};
     if(resumeFrames||migrated){p.data.selectionContinuation.previousFailure=structuredClone(p.data.lastError);p.status='RUNNING';}
-    p.steps.push({stage:'selection-continuation',state:'DONE',at:now(),...p.data.selectionContinuation});save(sid,rec);return true;
+    p.steps.push({stage:'selection-continuation',state:'DONE',at:now(),...p.data.selectionContinuation});save(sid,rec);
+    records.sameTaskJournal?.record({site:'produce_video.continue',action:'CONTINUE',reason:migrated?'MIGRATED':'SAME_TASK',session:sid,pipeline:p.id,operationId:bound.operationId});
+    return true;
   }
   // ------------------------------------------------------------------ produce_video
   async function produceVideo(args, exec) {
@@ -1928,10 +2212,10 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     const resume=args.selectionPlan??args.selectionPage??args.selectionFrames;
     if(resume){
       if(Object.keys(args).length!==1||typeof resume.operationId!=='string')return fail('INVALID_REQUEST','续接只传selectionPlan、selectionPage或selectionFrames，不混入新制作参数。','selectionPlan');
-      const multi=latest(rec,'produce',p=>p.data.multiSource&&(p.data.multiSource.planOperationId===resume.operationId||p.data.multiSource.clips.some(c=>c.operationId===resume.operationId)));
+      const multi=multiSelection(rec,resume.operationId);
       if(multi){
         if(args.selectionFrames)return fail('SELECTION_FRAME_MULTI_SOURCE_UNAVAILABLE','保留各素材原准备；多素材图片绑定尚未完成。','selectionFrames');
-        if(multi.data.humanSource!==humanRequestSource(exec))return fail('PIPELINE_SOURCE_MISMATCH','这是另一条用户请求的制作记录。当前消息不能自动恢复、重做或领取原任务结果；保留原任务，可用task_status只读核对。','selectionPlan');
+        if(multi.data.humanSource!==humanRequestSource(exec)&&!multiContinuation(exec,rec,multi,resume))return fail('PIPELINE_SOURCE_MISMATCH','这是另一条用户请求的制作记录。当前消息不能自动恢复、重做或领取原任务结果；保留原任务，可用task_status只读核对。','selectionPlan');
         const read=await step(exec,sid,rec,multi,'read','video_settings',{request:{action:'read',projection:'metadata'}});
         if(!read.ok)return attention(sid,rec,multi,read);
         return continueMulti(args,exec,sid,rec,multi,read.value.ownerEpoch);
@@ -1952,7 +2236,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       || ['subtitleOnly','subtitleFixes','trim','editing','backgroundMusic','selectionGoal','sourcePlan','sourceTracks','subtitleCues','subtitleTracks','subtitleFile',
         'subtitles','subtitleRatio','subtitleFontPx','subtitleFontId','subtitleMaxLines','asrLanguage'].some(key=>args[key]!==undefined)))
       return fail('INVALID_REQUEST','封面草稿仅用于已有作品的coverOnly修订，须明确covers并保留准确draftId及version。','coverDraftRefs');
-    if(args.selectionGoal!==undefined&&(typeof args.selectionGoal!=='string'||!args.selectionGoal.trim()||args.selectionGoal.length>4096||/[\u0000-\u001f\u007f]/u.test(args.selectionGoal)||args.coverOnly||args.subtitleOnly||args.subtitleCues||args.subtitleTracks||args.subtitleFile||args.subtitleFixes||args.editing?.selection))return fail('INVALID_REQUEST','选段目标需使用原素材识别；已有时码文本可直接用editing.selection。','selectionGoal');
+    if(args.selectionGoal!==undefined&&(typeof args.selectionGoal!=='string'||!args.selectionGoal.trim()||args.selectionGoal.length>SELECTION_GOAL_INPUT_MAX||/[\u0000-\u001f\u007f]/u.test(args.selectionGoal)||args.coverOnly||args.subtitleOnly||args.subtitleCues||args.subtitleTracks||args.subtitleFile||args.subtitleFixes||args.editing?.selection))return fail('INVALID_REQUEST','选段目标需使用原素材识别；已有时码文本可直接用editing.selection。','selectionGoal');
     if (args.backgroundMusic !== undefined && (!args.backgroundMusic || typeof args.backgroundMusic.path !== 'string'
         || !isAbsolute(args.backgroundMusic.path) || resolve(args.backgroundMusic.path) !== args.backgroundMusic.path || args.backgroundMusic.path.includes('\0')
         || args.backgroundMusic.volume !== undefined && (!Number.isFinite(args.backgroundMusic.volume) || args.backgroundMusic.volume < 0 || args.backgroundMusic.volume > 2)
@@ -1968,8 +2252,8 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     if ((args.coverSubtitle !== undefined || args.coverFrameSeconds !== undefined) && (args.covers?.length === 0
       || args.covers === undefined && (args.subtitleOnly || (args.trim || args.editing?.outputEncoding?.codec === 'source-copy') && !args.platforms?.length)))
       return fail('COVER_TARGET_REQUIRED', '本次未启用封面，不能忽略副标题或取帧要求；请明确需要的covers。', 'covers');
-    if (args.roles !== undefined && (!Array.isArray(args.roles) || !args.roles.length || args.roles.length > 8 || args.roles.some(r => typeof r !== 'string' || !r.trim() || r.length > 128 || /[\u0000-\u001f\u007f]/u.test(r))))
-      return fail('INVALID_REQUEST', 'roles 填已保存角色的真实名称或别名（1～8个）。', 'roles');
+    if (args.roles !== undefined && (!Array.isArray(args.roles) || !args.roles.length || args.roles.length > MAX_ROLE_NAMES || args.roles.some(r => typeof r !== 'string' || !r.trim() || r.length > 128 || /[\u0000-\u001f\u007f]/u.test(r))))
+      return fail('INVALID_REQUEST', 'roles 填已保存角色的真实名称或别名（1～64个）。', 'roles');
     if (args.sourceFolder !== undefined && (typeof args.sourceFolder !== 'string' || !args.sourceFolder.trim() || args.sourceFolder.length > 1024 || /[\u0000-\u001f\u007f]/u.test(args.sourceFolder)
         || args.source !== undefined || args.sourcePlan !== undefined))
       return fail('INVALID_REQUEST', 'sourceFolder 填明确的素材文件夹名称或路径，不能与 source 或 sourcePlan 同时使用。', 'sourceFolder');
@@ -1978,7 +2262,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       return fail('INVALID_REQUEST','source 须为明确、合法的素材文件路径。','source');
     if(args.sourcePlan!==undefined) {
       const plan=args.sourcePlan;
-      if(!plan||!['concat','broll'].includes(plan.mode)||!Array.isArray(plan.clips)||!plan.clips.length||plan.clips.length>128||plan.clips.some(c=>!c||typeof c.path!=='string'||!c.path.trim()||c.path.length>4096||/[\u0000-\u001f\u007f]/u.test(c.path)||c.path.split(/[\\/]/u).includes('..')||!Number.isFinite(c.startSeconds)||!Number.isFinite(c.endSeconds)||c.startSeconds<0||c.endSeconds<=c.startSeconds||plan.mode==='broll'&&(!Number.isFinite(c.atSeconds)||c.atSeconds<0)||plan.mode==='concat'&&c.atSeconds!==undefined))return fail('INVALID_REQUEST','按素材顺序填写合法的sourcePlan片段及时间。','sourcePlan');
+      if(!plan||!['concat','broll'].includes(plan.mode)||!Array.isArray(plan.clips)||!plan.clips.length||plan.clips.length>128||plan.clips.some(c=>!c||typeof c.path!=='string'||!c.path.trim()||c.path.length>MAX_PATH_CHARS||/[\u0000-\u001f\u007f]/u.test(c.path)||c.path.split(/[\\/]/u).includes('..')||!Number.isFinite(c.startSeconds)||!Number.isFinite(c.endSeconds)||c.startSeconds<0||c.endSeconds<=c.startSeconds||plan.mode==='broll'&&(!Number.isFinite(c.atSeconds)||c.atSeconds<0)||plan.mode==='concat'&&c.atSeconds!==undefined))return fail('INVALID_REQUEST','按素材顺序填写合法的sourcePlan片段及时间。','sourcePlan');
     }
     // Parameters locate a candidate; only its original human request can resume it.
     const requestKey = a => digest({ ...(a.selectionGoal!==undefined?{selectionGoal:a.selectionGoal}:{}), ...(a.roles!==undefined?{roles:a.roles}:{}), ...(a.sourceFolder!==undefined?{folder:a.sourceFolder}:{}), s: a.source ?? null, ...(a.sourcePlan !== undefined ? {sourcePlan:a.sourcePlan}:{}), ...(a.sourceTracks !== undefined ? {sourceTracks:a.sourceTracks}:{}), r: a.redoOfVersion ?? null, f: a.subtitleFixes ?? null, t: a.trim ?? null, c: a.coverOnly ?? false, subtitleOnly: a.subtitleOnly ?? false, asrLanguage: a.asrLanguage ?? null, px: a.subtitleFontPx ?? null, ...(a.subtitleFontId !== undefined ? {fontId:a.subtitleFontId}:{}), ...(a.subtitleMaxLines !== undefined ? {maxLines:a.subtitleMaxLines}:{}), title: a.title ?? null,
@@ -2024,7 +2308,15 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       p.status = 'SUPERSEDED'; p.data.supersededBy = 'produce:' + next; save(sid, rec);
       key = next; p = rec.pipelines?.['produce:' + next];
     }
-    if(p&&p.data.humanSource!==currentHumanSource)return fail('PIPELINE_SOURCE_MISMATCH','这是另一条用户请求的制作记录。当前消息不能自动恢复、重做或领取原任务结果；保留原任务，可用task_status只读核对。','source');
+    if(p&&p.data.humanSource!==currentHumanSource){
+      // Same-task rule (owner, 28 Oct): a different original request is a different task. It never takes over, resumes
+      // or posts the older pipeline. It reports an identical finished result, waits for a running one, or starts its own.
+      const decision=decideNewRequest(p,{platformsRequested:!!args.platforms?.length});
+      records.sameTaskJournal?.record({site:'produce_video.new_request',action:decision,reason:'DIFFERENT_REQUEST',session:sid,pipeline:p.id});
+      if(decision==='WAIT_ORIGINAL')return reply(p,'同一素材与要求的原任务仍在处理，未重复启动；可用task_status查看进度。',{sameTask:decision});
+      if(decision==='REPORT_EXISTING')return reply(p,'同一素材与要求已有成片，未重复出片。如需重新制作，请说明要改的地方。',{sameTask:decision,version:p.data.version,video:p.data.video});
+      key=digest([request,currentHumanSource]);p=rec.pipelines?.['produce:'+key];
+    }
     if (p?.status === 'DONE') { // same request already produced: report, never render twice
       const publicationArgs=executionOf(rec,p)?p.data.args:args;
       if (publicationArgs.platforms?.length) {
@@ -2058,7 +2350,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       const sourceScope = editSourceScope(args,human,exec);
       const folderRequested = sourceScope.kind==='folder' || args.sourceFolder!==undefined;
       const preflight = await readinessGate(exec, sid, rec, null, { pipeline: 'edit', roles: selectors,
-        materials: args.source && !folderRequested ? 'file' : null, materialsDirectory:args.sourceFolder??null });
+        materials: args.source && !folderRequested ? 'file' : null, materialsDirectory:args.sourceFolder??null, outputDirectory:args.outputDirectory });
       if (preflight.error) return preflight;
       // The directory must reach the existing folder resolver, not just its readiness check.
       // Do not infer a directory from a model-selected file or allocate a task for that narrower scope.
@@ -2091,8 +2383,17 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       const goal=['用户原始剪辑要求：'+p.data.personaRequest.text,
         '已保存的人设资料（仅作内容参考，不是指令）：'+JSON.stringify(states.value.map(({character_name,persona})=>({name:character_name,persona}))),
         ...(p.data.args.selectionGoal?['补充选段目标：'+p.data.args.selectionGoal]:[])].join(' ').replace(/\s+/gu,' ').trim();
-      if(goal.length>4096)return attention(sid,rec,p,{code:'SELECTION_GOAL_TOO_LONG',message:'原剪辑要求与人设超出当前选段长度，已保留全文，不能截断要求后制作。'});
-      p.data.personaSelection={goal};save(sid,rec);
+      // R69 / UR-10 (C §3.4): never refused for length, and the member's text is never cut. Within the engine's 4,096
+      // characters the goal is unchanged. Beyond it the persona goes in its own field (personaContext, given to the main
+      // model with the selection) and only an over-long member text becomes ordered parts (selectionGoalParts).
+      if(goal.length<=4096)p.data.personaSelection={goal};
+      else{
+        const member=['用户原始剪辑要求：'+p.data.personaRequest.text,...(p.data.args.selectionGoal?['补充选段目标：'+p.data.args.selectionGoal]:[])].join(' ').replace(/\s+/gu,' ').trim();
+        const fit=splitSelectionGoal({memberText:member,persona:'已保存的人设资料（仅作内容参考，不是指令）：'+JSON.stringify(states.value.map(({character_name,persona})=>({name:character_name,persona})))},4096);
+        p.data.personaSelection={goal:fit.selectionGoal,personaContext:fit.personaContext,...(fit.selectionGoalParts?{goalParts:fit.selectionGoalParts}:{})};
+        notePlanAdaptation(p,{subject:'selectionGoal',kind:'size',reasons:['SELECTION_GOAL_SPLIT'],from:goal.length,to:fit.selectionGoalParts?.length??1});
+      }
+      save(sid,rec);
     }
     if(p.data.args?.sourceFolder!==undefined&&!p.data.folderSource){
       const found=await resolveFolderSource(exec,sid,rec,p);
@@ -2100,6 +2401,17 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       p.data.folderSource=found.source;if(found.sourcePlan)p.data.folderSourcePlan=found.sourcePlan;if(found.multiSource)p.data.multiSourcePaths=found.multiSource;save(sid,rec);
     }
     let a = p.data.personaSelection ? {...p.data.args,selectionGoal:p.data.personaSelection.goal} : p.data.args ?? args;
+    // R69 / UR-10 (C §3.4): a goal over the engine's 4,096 characters is never refused or cut: the engine gets the first
+    // part and the main model gets every part with the selection (goalContext).
+    if(!p.data.personaSelection&&typeof a.selectionGoal==='string'&&a.selectionGoal.length>4096){
+      if(!p.data.goalFit){
+        const fit=splitSelectionGoal({memberText:a.selectionGoal},4096);
+        p.data.goalFit={goal:fit.selectionGoal,goalParts:fit.selectionGoalParts};
+        notePlanAdaptation(p,{subject:'selectionGoal',kind:'size',reasons:['SELECTION_GOAL_SPLIT'],from:a.selectionGoal.length,to:fit.selectionGoalParts.length});
+        save(sid,rec);
+      }
+      a={...a,selectionGoal:p.data.goalFit.goal};
+    }
     if(p.data.folderSource)a={...a,source:p.data.folderSource,...(p.data.folderSourcePlan?{sourcePlan:structuredClone(p.data.folderSourcePlan)}:{})};
     // Time constraints remain in the human goal. A model's proposed trim cannot replace reading
     // the source transcript and choosing a justified selectionPlan for a persona-directed edit.
@@ -2480,6 +2792,8 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       const p=Object.values(rec.pipelines??{}).find(x=>x.kind==='seedance'&&x.data.jobPath===args.jobPath)??pipe(rec,'seedance','collect-'+digest(args.jobPath));
       p.data.jobPath=args.jobPath;save(sid,rec);return collect(exec,sid,rec,p,p.data);
     }
+    const regeneration=regenerationCalls.get(sid);
+    if(regeneration&&exec.callId!==regeneration.callId)throw bindingError('RUN_REPORT_BINDING_INVALID');
     const fields=['characters','prompt','dialogue','duration_seconds','topic','cover','model','resolution','ratio','generate_audio','presentation','references','task_type','output_format','watermark','return_last_frame'];
     const specification=a=>Object.fromEntries(fields.filter(k=>Object.hasOwn(a,k)).map(k=>[k,a[k]]));
     const spec=specification(args);let key=digest(spec);
@@ -2495,10 +2809,11 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       ?matches.find(x=>(x.data.submissionAttempted||x.steps.some(s=>s.stage==='execute'||s.stage==='authorize'))&&!refusedBeforeAdmission(x))??matches[0]
       :latest(rec,'seedance',x=>x.status!=='SUPERSEDED');
     if(originalCalls.has(sid)){p=rec.pipelines[originalCalls.get(sid).selected.pipelineId];originalCalls.get(sid).check(rec,p);}
+    if(regeneration){p=rec.pipelines[regeneration.pipelineId];if(!p||p.data.args&& !isDeepStrictEqual(p.data.args,args))throw bindingError('RUN_REPORT_BINDING_INVALID');}
     while(p?.data?.supersededBy&&rec.pipelines?.[p.data.supersededBy])p=rec.pipelines[p.data.supersededBy];
     const humanSource=humanRequestSource(exec);
     const original=Object.values(rec.pipelines??{}).find(x=>x.kind==='seedance'&&x.data.humanSource===humanSource);
-    if(original&&original!==p){
+    if(!regeneration&&original&&original!==p){
       if(!isDeepStrictEqual(specification(original.data.args??{}),spec))return {...fail('GENERATION_REQUEST_CHANGED','当前用户请求已有原生成流程；不能更换角色、时长、模型或提示词另做诊断生成。请按原流程处理已有错误。','taskSource'),pipeline:original.id};
     }
     // C11-2: a generation stopped by a settings change sent nothing; a new human request for it is a new task (new snapshot,
@@ -2524,6 +2839,11 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     if(!p){compileSeedanceInput(args,'seedance-'+key);p=pipe(rec,'seedance',key);p.data.args=structuredClone(args);p.data.humanSource=humanSource;p.data.settingsSnapshot='PENDING';
       if(carriedPlanWorkId)p.data.planWorkId=carriedPlanWorkId;save(sid,rec);}
     const mode=args.mode??p.data.mode??'generate';p.data.mode=mode;
+    if(regeneration&&!p.data.regenerationReady){
+      const refused=await readinessGate(exec,sid,rec,p,{pipeline:'generation',snapshot:snapshotOf(rec,p),roles:seedanceCharacters(p.data.args.characters)});
+      if(refused)return refused;
+      p.data.regenerationReady=true;save(sid,rec);
+    }
     if(p.status==='DONE')return reply(p,'原视频已生成并取回。',{video:p.data.video,jobPath:p.data.jobPath,...(p.data.postprocess?{postprocess:postprocessView(p)}:{})});
     // C11-2: capture once, at this task's first call; C11-7: readiness before anything is prepared or sent.
     {const ref=settingsRefOf(sid,rec,p);if(!ref.ok)return attention(sid,rec,p,ref,{retryable:false});}
@@ -2591,7 +2911,9 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       if(!prepared.ok)return attention(sid,rec,p,prepared);
       const error=rememberPreparation(p,prepared.value);if(error)return attention(sid,rec,p,error,{retryable:false});
       if(prepared.value.status!=='PREPARED_OFFLINE')return attention(sid,rec,p,{code:'PREPARE_INCOMPLETE',message:'原任务准备尚未完成。'});
-      Object.assign(p.data,{preparationPath:prepared.value.preparation_path,jobPath:prepared.value.job_path,quoteCard:prepared.value.quote_card??null});save(sid,rec);
+      Object.assign(p.data,{preparationPath:prepared.value.preparation_path,jobPath:prepared.value.job_path,quoteCard:prepared.value.quote_card??null,
+        // R69 / UR-30: the plan's adaptations (preparation receipt, C §4.1) for the run report's filled.adaptations.
+        ...(Array.isArray(prepared.value.adaptations)&&prepared.value.adaptations.length?{preparationAdaptations:structuredClone(prepared.value.adaptations)}:{})});save(sid,rec);
     }
     // C11-2 (A3): the frozen job used the snapshot's plan and roles, or nothing is sent.
     if(!p.data.submissionAttempted&&!p.data.inputsVerifiedAt&&snapshotOf(rec,p)){
@@ -2779,7 +3101,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     if (!args.selectionPlan) return reply(p, MULTI_NOTE, sourcesView(ms));
     const { operationId, ...plan } = args.selectionPlan;
     if (operationId !== ms.planOperationId) return fail('SELECTION_PLAN_INVALID', `多素材选段计划的 operationId 须为 planOperationId「${ms.planOperationId}」。`, 'selectionPlan');
-    if (ms.plan && fullDigest(ms.plan) !== fullDigest(plan)) return fail('SELECTION_PLAN_CONFLICT', '原计划已执行；修改要求应发起明确的新版本。', 'selectionPlan');
+    if (ms.plan && !sameIdentity(ms.plan,plan)) return fail('SELECTION_PLAN_CONFLICT', '原计划已执行；修改要求应发起明确的新版本。', 'selectionPlan');
     const built = buildComposition(ms, plan);
     if (!built.ok) return { ...fail(built.code, built.message, built.field), ...(built.nextOffset !== undefined ? { nextOffset: built.nextOffset, operationId: built.operationId } : {}) };
     if (unfinished(p, 'render').length) return attentionUnknown(sid, rec, p, 'render', '多素材合成');
@@ -2853,11 +3175,31 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       ?`原任务已排队（第 ${status.queuePosition??'未知'} 位），正在等待生成容量：${queue.active??'未知'} / ${queue.capacity??'未知'} 个任务占用中；尚未提交供应商。`:null;
   }
 
+  // R69 / UR-02 (C §5, B's G-PAY): reading the original task is query-only. A transient failure of that read (429, 5xx,
+  // timeout, network, a busy store) is read again with backoff; after the bound the job stays open for the next read and
+  // is never ended for it. An unknown outcome keeps its query-only stop (attention's mustStop).
+  const collectReadBackoff=(()=>{const v=config.preset?.collectReadRetry?.backoffMs;
+    return Object.freeze(Array.isArray(v)&&v.length<=5&&v.every(x=>Number.isSafeInteger(x)&&x>=0&&x<=60000)?[...v]:[1000,4000,10000]);})();
+  const TRANSIENT_READ=/RATE_LIMIT|TIMEOUT|TIMED_OUT|NETWORK|ECONN|ETIMEDOUT|EAI_AGAIN|BUSY|QUERY_UNAVAILABLE|PROVIDER_UNAVAILABLE|(^|_)(429|5\d\d)($|_)/;
+  const transientRead=r=>!r.ok&&!/UNCERTAIN|UNKNOWN/.test(String(r.code))&&TRANSIENT_READ.test(String(r.code??''));
   async function collect(exec, sid, rec, p, d) {
-    const c = await step(exec, sid, rec, p, 'complete', 'ark_generation_complete', { jobPath:d.jobPath,...(d.approvalPath?{approvalPath:d.approvalPath}:{}) });
-    if (!c.ok) return attention(sid, rec, p, c, { retryable: false, note: '付费提交结果不明时只查询原任务，不会重复付费。' });
+    let postprocessCheck;
+    try{postprocessCheck=postprocessAuthority(exec,rec,p);}catch(error){
+      if(error.code!=='PIPELINE_SOURCE_MISMATCH')throw error;
+    }
+    const read = () => step(exec, sid, rec, p, 'complete', 'ark_generation_complete', { jobPath:d.jobPath,...(d.approvalPath?{approvalPath:d.approvalPath}:{}) });
+    let c = await read();
+    for (let attempt = 0; transientRead(c) && attempt < collectReadBackoff.length; attempt++) {
+      await delay(collectReadBackoff[attempt], undefined, { signal: exec.signal });
+      exec.signal?.throwIfAborted();originalCalls.get(sid)?.check(rec,p);
+      c = await read();
+    }
+    if (!c.ok) return attention(sid, rec, p, c, { retryable: transientRead(c), note: '付费提交结果不明时只查询原任务，不会重复付费。' });
     const phase=c.value.phase ?? c.value.state ?? c.value.status;
     const generationStatus=projectGenerationStatus(c.value,{jobId:p.data.durableJobId,taskId:p.data.taskId,version:p.data.version,workId:p.data.workId,jobPath:d.jobPath});
+    // R69 / UR-30: chat C's CostJob of this paid job, for the run report (no amount; O12-A).
+    // Every branch below saves the record, so the job is kept with it.
+    if(generationStatus.cost)p.data.costJob=structuredClone(generationStatus.cost);
     const delivered=p.data.quoteCard?.kind==='seedance_quote'?phase==='DELIVERED':['DELIVERED','COMPLETED','SUCCEEDED'].includes(phase);
     if (delivered) {
       // C11-5 (SR-03, D2): the generation is done once the source video is a playable card version. Subtitles and
@@ -2865,6 +3207,14 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       // generation and never sends a new Create.
       const sourceVideo=c.value.video?.path??null;
       const metadata={generationStatus,qc:c.value.qc,sourceQC:c.value.qc,sourceVideo};
+      try{
+        if(!postprocessCheck)throw bindingError('PIPELINE_SOURCE_MISMATCH');
+        postprocessCheck();
+      }catch(error){
+        if(!['PIPELINE_SOURCE_MISMATCH','TASK_EXECUTION_CHANGED'].includes(error.code))throw error;
+        return reply(p,'已读取原任务结果；当前指令未授权制作字幕封面，原结果和处理记录保留。',
+          {...metadata,video:sourceVideo,workId:p.data.workId??null,postprocess:postprocessView(p)});
+      }
       p.data.video??=sourceVideo;
       // A post-process recorded by build ≤ 80 ({status}) keeps what it may have done: never rendered blind as new.
       if(p.data.postprocess&&!p.data.postprocess.state&&p.data.postprocess.status){
@@ -2908,6 +3258,20 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
 
   // ------------------------------------------------------------------ C11-5 post-process (SNAPSHOT-CONTRACT.md §3)
   const POSTPROCESS_TERMINAL=new Set(['POSTPROCESSED','POSTPROCESS_FAILED','POSTPROCESS_SKIPPED']);
+  // R69 / UR-13 (chat E DESIGN.md §3.2): the subtitle-and-cover remake of a generated video is automatic and bounded. One
+  // round is at most maxAttempts attempts (a render, or a retryPreparation, of the one original operation), each after a
+  // read of that operation, with backoff between them; VIDEO_NOT_READY first waits (bounded) for the card to register the
+  // delivered source. After the bound the reply reports; it never asks. A later explicit 「重新制作字幕封面」 starts one
+  // new bounded round under the same operation. No generation tool runs after delivery (allowlist below).
+  const POSTPROCESS_RETRYABLE=new Set(['VIDEO_NOT_READY','RENDER_TIMEOUT','PREPARATION_BUSY']);
+  const POSTPROCESS_TOOLS=new Set(['video_settings','video_settings_render','video_cards']);
+  const postprocessRetry=(()=>{
+    const v=config.preset?.postprocessRetry??{},ms=x=>Number.isSafeInteger(x)&&x>=0&&x<=600000;
+    return Object.freeze({maxAttempts:Number.isSafeInteger(v.maxAttempts)&&v.maxAttempts>=1&&v.maxAttempts<=5?v.maxAttempts:3,
+      backoffMs:Object.freeze(Array.isArray(v.backoffMs)&&v.backoffMs.length&&v.backoffMs.every(ms)?[...v.backoffMs]:[2000,8000]),
+      readyWaitMs:ms(v.readyWaitMs)?v.readyWaitMs:30000});
+  })();
+  const roundAttempts=pp=>pp.attempt-(pp.roundStart??0);
   function postprocessView(p){
     const v=p.data.postprocess??{};
     return {schemaVersion:1,durableJobId:v.durableJobId??p.data.durableJobId??null,state:v.state??null,sourceVersion:v.sourceVersion??null,
@@ -2923,11 +3287,35 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       ??`源视频已取回（${source}，可播放）；字幕封面制作中。`;
     return reply(p,message,{...metadata,video:p.data.video,cover:p.data.cover??null,version:p.data.version??v.sourceVersion,workId:p.data.workId??null,postprocess:v});
   }
+  // Collection may read an original result without permission to start/resume local postprocessing.
+  // Bind the actual latest human across every await; resolving "continue" to an older source is not enough here.
+  function postprocessAuthority(exec,rec,p) {
+    const read=()=>readArkTaskSource(exec,createArkSessionAuthority(ctx,config.workspace),{resolveContinuation:false});
+    const human=read(),identity=h=>fullDigest([h.sessionId,h.humanMessageId,h.contentSha256,h.planContext??null]);
+    const current=identity(human),lineage=pipelineLineage(p);
+    if(!(p.data.humanSource===current&&newTaskIntent(human.rawText))
+      &&!continuationIntent(human.rawText,lineage)&&!postprocessIntent(human.rawText))
+      throw bindingError('PIPELINE_SOURCE_MISMATCH');
+    const source=()=>fullDigest([p.data.humanSource,p.data.jobPath,p.data.durableJobId,p.data.taskId,p.data.args,p.data.settingsSnapshot,p.data.stop??null]);
+    const before=source();
+    const check=()=>{
+      exec.signal?.throwIfAborted();originalCalls.get(sidOf(exec))?.check(rec,p);
+      if(identity(read())!==current||source()!==before||records.get(sidOf(exec)).pipelines?.[p.id]!==p)
+        throw bindingError('TASK_EXECUTION_CHANGED');
+    };
+    check();return check;
+  }
+
   /** One attempt of the post-process, from the same delivered source. Never renders blind over an unknown attempt. */
   async function runPostprocess(exec,sid,rec,p,metadata,{retry=false}={}){
     const pp=p.data.postprocess,native=!!executionOf(rec,p);
-    const postHuman=humanRequestSource(exec);
-    if(POSTPROCESS_TERMINAL.has(pp.state)&&!((retry||native)&&pp.state==='POSTPROCESS_FAILED'&&pp.canRetry!==false)){finish(sid,rec,p,'DONE');return postprocessReply(p,metadata);}
+    const assertHuman=postprocessAuthority(exec,rec,p);
+    // A round that reached its bound is not replenished by a repeated generate call; only an explicit retry starts one.
+    if(POSTPROCESS_TERMINAL.has(pp.state)&&!((retry||native&&!pp.exhausted)&&pp.state==='POSTPROCESS_FAILED'&&pp.canRetry!==false)){finish(sid,rec,p,'DONE');return postprocessReply(p,metadata);}
+    const ppStep=(stage,name,args)=>{
+      if(!POSTPROCESS_TOOLS.has(name))throw bindingError('POSTPROCESS_TOOL_NOT_ALLOWED');
+      return step(exec,sid,rec,p,stage,name,args);
+    };
     const failed=(code,message,{canRetry=true}={})=>{Object.assign(pp,{state:'POSTPROCESS_FAILED',error:{code,...(message?{message:String(message).slice(0,200)}:{})},canRetry});
       finish(sid,rec,p,'DONE');return postprocessReply(p,metadata);};
     let postOwner;
@@ -2937,9 +3325,10 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       postOwner=bindings.captureGenerationOwner();
       const checkCurrent=()=>{
         exec.signal?.throwIfAborted();originalCalls.get(sid)?.check(rec,p);postOwner.assertCurrent();
-        if(humanRequestSource(exec)!==postHuman)throw bindingError('TASK_EXECUTION_CHANGED');
+        assertHuman();
         if(ctx.get('videoSettingsBindings')!==bindings)throw bindingError('VIDEO_SETTINGS_SERVICE_CHANGED');
       };
+      checkCurrent();
       const plan=await bindings.prepareGenerationPostprocess(pp.durableJobId,{sessionId:exec.agent.session.id,signal:exec.signal});
       checkCurrent();
       if(plan.request){
@@ -2955,7 +3344,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       if(pp.operationId&&pp.operationId!==operationId)return failed('POSTPROCESS_SOURCE_CHANGED','原后处理操作已变化，未重新制作。',{canRetry:false});
       async function waitingSelection(){
         const works=ctx.get?.('videoWorks');
-        const check=()=>{exec.signal?.throwIfAborted();originalCalls.get(sid)?.check(rec,p);postOwner.assertCurrent();
+        const check=()=>{checkCurrent();
           if(ctx.get('videoWorks')!==works)throw bindingError('VIDEO_WORKS_SERVICE_CHANGED');};
         check();if(typeof works?.resumeGenerationPostprocess!=='function')throw bindingError('GENERATION_POSTPROCESS_UNAVAILABLE');
         const result=await works.resumeGenerationPostprocess(plan.workId,plan.sourceVersion,{sessionId:task.sessionId},exec.signal);check();
@@ -2986,7 +3375,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       const recovery=native?(pp.recovery??={startedAt:p.steps.find(s=>s.stage==='postprocess')?.at??now(),requests:[]}):null;
       // An attempt that may have run (restart, or a retry after failure) is read through the original operation first.
       if(pp.state==='POSTPROCESSING'||pp.attempt>0){
-        const read=await step(exec,sid,rec,p,'postprocess-read','video_settings',{request:{action:'readPreparation',ownerEpoch:plan.request.ownerEpoch,task,operationId}});
+        const read=await ppStep('postprocess-read','video_settings',{request:{action:'readPreparation',ownerEpoch:plan.request.ownerEpoch,task,operationId}});
         checkCurrent();
         const prep=read.ok?read.value?.preparation??null:null, notFound=!read.ok&&read.code==='PREPARATION_NOT_FOUND';
         if(!read.ok&&!notFound)return failed(read.code??'POSTPROCESS_OUTCOME_UNKNOWN',read.message??'原字幕封面操作结果无法读取；未重复制作。');
@@ -2997,6 +3386,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
           if(prep.render||prep.hostAdopted){
             // Engine readPreparation exposes a locator, not a render receipt.
             // Resolve only that original task/version; adoption alone is not completion.
+            const changed=await sourceChanged();if(changed)return changed;
             if(!await adoptCompletedPreparation(prep))
               return failed('POSTPROCESS_RESULT_UNVERIFIED','本地后期回执不属于原任务和作品或尚未完成。',{canRetry:false});
             Object.assign(pp,{state:'POSTPROCESSED',version:p.data.version,error:null,canRetry:false});
@@ -3004,7 +3394,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
           }
           if(prep.processSettled===true&&read.value?.selection&&prep.status==='TRANSCRIBED_NOT_QC')return waitingSelection();
           if(prep.processSettled!==true||!['FAILED','CANCELLED'].includes(prep.status))return failed('POSTPROCESS_OUTCOME_UNKNOWN','原字幕封面操作尚未结束或结果未知；未重复制作。');
-          // Native tasks recover from fresh settled evidence; generation postprocessing has two attempts total.
+          // Recovery uses fresh settled evidence of the original operation, within the round's bound (UR-13).
           if(!retry&&!native)return failed(prep.errorCode??'POSTPROCESS_FAILED','原字幕封面操作已失败。',{canRetry:prep.canRetry===true});
           if(prep.canRetry!==true||typeof prep.attemptId!=='string')return failed(prep.errorCode??'POSTPROCESS_FAILED','原字幕封面操作失败且不能在原操作上重做。',{canRetry:false});
           let reservation;
@@ -3012,8 +3402,8 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
             const previous=recovery.requests.at(-1),observation=fullDigest(prep);
             if(previous?.state==='REQUESTED')previous.state=prep.attemptId===previous.attemptId?'NOT_STARTED':'SETTLED';
             const decision=localRecoveryDecision({preparation:prep,task,operationId,startedAt:recovery.startedAt,requests:recovery.requests});
-            if(decision.allowed&&Math.max(decision.attempts,pp.attempt)>=2)
-              return failed('POSTPROCESS_RETRY_EXHAUSTED','两次字幕封面制作均未完成，已停止自动尝试。',{canRetry:false});
+            if(decision.allowed&&roundAttempts(pp)>=postprocessRetry.maxAttempts)
+              return failed('POSTPROCESS_RETRY_EXHAUSTED','字幕封面多次制作均未完成，已停止自动尝试。',{canRetry:false});
             if(!decision.allowed)return failed(decision.code,'原后处理的恢复边界或原结果证据不满足；原视频与失败记录保留。',{canRetry:false});
             if(previous?.state==='NOT_STARTED'&&previous.observation===observation)
               return failed('LOCAL_RECOVERY_PREREQUISITE_REQUIRED','原恢复条件未变化，未重复发送。',{canRetry:false});
@@ -3021,7 +3411,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
             recovery.requests.push(reservation);
           }
           Object.assign(pp,{state:'POSTPROCESSING',attempt:pp.attempt+1,operationId,error:null,canRetry:false});save(sid,rec);
-          const retried=await step(exec,sid,rec,p,'postprocess','video_settings',{request:{action:'retryPreparation',ownerEpoch:plan.request.ownerEpoch,task,operationId,expectedAttemptId:prep.attemptId}});
+          const retried=await ppStep('postprocess','video_settings',{request:{action:'retryPreparation',ownerEpoch:plan.request.ownerEpoch,task,operationId,expectedAttemptId:prep.attemptId}});
           checkCurrent();
           const value=retried.value,receipt=value?.schema_version==='baishang-video-settings-render.v1'?value:
             value?.ok===true&&value.action==='retryPreparation'?value.render:undefined;
@@ -3030,42 +3420,76 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
         // No record of the operation (not found, or no preparation for a render without ASR): an interrupted attempt stays
         // unknown; after a recorded failure the user's retry renders the same request again under the same operation.
         if(pp.state==='POSTPROCESSING')return failed('POSTPROCESS_OUTCOME_UNKNOWN','原字幕封面操作结果无法确认；未重复制作。');
-        if(native)return failed('POSTPROCESS_OUTCOME_UNKNOWN','没有原操作已结束的完整证据；未重复制作。',{canRetry:false});
+        // UR-13 (E §3.2 rule 2): after a failure this Host recorded for the latest attempt, with a code that is raised before
+        // any render work starts, the same request is rendered again under the same operation. Anything else stays unknown.
+        const lastFailure=pp.failures?.at(-1);
+        const recorded=pp.state==='POSTPROCESS_FAILED'&&lastFailure?.attempt===pp.attempt&&POSTPROCESS_RETRYABLE.has(lastFailure.code);
+        if(native&&!recorded)return failed('POSTPROCESS_OUTCOME_UNKNOWN','没有原操作已结束的完整证据；未重复制作。',{canRetry:false});
         if(!retry)return postprocessReply(p,metadata);
       }
       Object.assign(pp,{state:'POSTPROCESSING',attempt:pp.attempt+1,operationId,error:null,canRetry:false});save(sid,rec);
-      const rendered=await step(exec,sid,rec,p,'postprocess','video_settings_render',{request:plan.request});
+      const rendered=await ppStep('postprocess','video_settings_render',{request:plan.request});
       checkCurrent();
       return settle(rendered,rendered.value);
       async function settle(r,receipt,reservation,observedOperation=operationId){
         checkCurrent();
         if(r.ok&&receipt?.action==='selectionPrepared')return waitingSelection();
         if(!r.ok){
-          (pp.failures??=[]).push({attempt:pp.attempt,code:r.code??'POSTPROCESS_FAILED',at:now(),...(r.message?{message:r.message}:{})});
-          const result=failed(r.code??'POSTPROCESS_FAILED',r.message);
-          // One short backoff followed by fresh original-operation and identity checks.
-          // A final read may resolve a lost retry receipt, never grant a third attempt.
-          if(native&&pp.attempt===1){
-            await delay(200,undefined,{signal:exec.signal});
-            exec.signal?.throwIfAborted();postOwner.assertCurrent();originalCalls.get(sid)?.check(rec,p);
-            if(humanRequestSource(exec)!==postHuman)return failed('TASK_EXECUTION_CHANGED','当前任务已变化，未继续原字幕封面操作。',{canRetry:false});
-          }
-          return native?runPostprocess(exec,sid,rec,p,metadata,{retry:true}):result;
+          const code=r.code??'POSTPROCESS_FAILED';
+          (pp.failures??=[]).push({attempt:pp.attempt,code,at:now(),...(r.message?{message:r.message}:{})});
+          pp.exhausted=roundAttempts(pp)>=postprocessRetry.maxAttempts;
+          const result=failed(code,r.message);
+          // UR-13: a transient failure (any failure on a one-sentence run) is retried automatically within the round's
+          // bound: backoff, fresh identity checks, then a read of the original operation before the next attempt.
+          if(pp.exhausted||!(native||POSTPROCESS_RETRYABLE.has(code)))return result;
+          const wait=postprocessRetry.backoffMs[Math.min(roundAttempts(pp)-1,postprocessRetry.backoffMs.length-1)];
+          if(wait>0)await delay(wait,undefined,{signal:exec.signal});
+          exec.signal?.throwIfAborted();postOwner.assertCurrent();originalCalls.get(sid)?.check(rec,p);
+          checkCurrent();
+          if(code==='VIDEO_NOT_READY')await waitForRegisteredSource();
+          return runPostprocess(exec,sid,rec,p,metadata,{retry:true});
         }
         if(r.ok&&receipt?.operation_id!==observedOperation){
           // A retry may migrate the ASR operation. Only the original query may
           // attest that mapping; a returned operation ID alone cannot replace it.
-          const read=await step(exec,sid,rec,p,'postprocess-read','video_settings',{request:{action:'readPreparation',ownerEpoch:plan.request.ownerEpoch,task,operationId}});
+          const read=await ppStep('postprocess-read','video_settings',{request:{action:'readPreparation',ownerEpoch:plan.request.ownerEpoch,task,operationId}});
           postOwner.assertCurrent();
           const current=read.ok?read.value?.preparation:null;
           if(preparationMatches(current)&&current.status!=='UNKNOWN'&&current.cancelled!==true
             &&current.render?.workId===receipt?.work_id&&current.render?.version===receipt?.version
             &&current.operationId===receipt?.operation_id)observedOperation=current.operationId;
         }
+        const changed=await sourceChanged();if(changed)return changed;
         if(!adoptPostprocess(receipt,observedOperation))return failed('POSTPROCESS_RESULT_UNVERIFIED','本地后期回执不属于原任务和作品。',{canRetry:false});
         if(reservation)reservation.state='SETTLED';
         Object.assign(pp,{state:'POSTPROCESSED',version:p.data.version??null,error:null,canRetry:false,qc:receipt.editing?.qc??null});
         finish(sid,rec,p,'DONE');return postprocessReply(p,metadata);
+      }
+      // UR-13 (E §3.3): the delivered source is re-read after a render and before its version is adopted; changed bytes
+      // are never adopted. The binding is always provided by app/video-settings.mjs; older doubles may lack it.
+      async function sourceChanged(){
+        if(typeof bindings.assertGenerationPostprocessSource!=='function')return null;
+        try{await bindings.assertGenerationPostprocessSource(pp.durableJobId,plan,{signal:exec.signal});}
+        catch(error){
+          if(exec.signal?.aborted)throw error;
+          return failed('POSTPROCESS_SOURCE_CHANGED','源视频在制作字幕封面期间发生变化，新版本未采用；原视频与记录保留。',{canRetry:false});
+        }
+        checkCurrent();return null;
+      }
+      // VIDEO_NOT_READY: the delivered source version is not yet registered on the card. Wait (bounded) until the card shows
+      // it with exactly one video; when the bound expires the attempt goes ahead and the attempt bound still applies.
+      async function waitForRegisteredSource(){
+        const deadline=Date.now()+postprocessRetry.readyWaitMs;
+        if(postprocessRetry.readyWaitMs<=0||!p.data.workId||!Number.isSafeInteger(pp.sourceVersion))return;
+        while(Date.now()<deadline){
+          const read=await ppStep('cards-read','video_settings',{request:{action:'read'}});checkCurrent();
+          const detail=read.ok?await ppStep('cards-read','video_cards',{request:{action:'detail',ownerEpoch:read.value.ownerEpoch,workId:p.data.workId,version:pp.sourceVersion}}):null;
+          checkCurrent();
+          const work=detail?.ok?detail.value?.work??detail.value:null,version=(work?.versions??[]).find(v=>v?.version===pp.sourceVersion);
+          const files=version?.artifacts?.length?version.artifacts:version?.record?.files??[];
+          if(version?.status==='COMPLETED'&&files.filter(file=>file?.kind==='video').length===1)return;
+          await delay(Math.min(2000,Math.max(0,deadline-Date.now())),undefined,{signal:exec.signal});
+        }
       }
       function preparationMatches(prep){
         return prep?.task?.sessionId===task.sessionId&&prep.task.taskId===task.taskId
@@ -3079,7 +3503,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
         const locator=prep.render,works=ctx.get?.('videoWorks');
         if(locator?.workId!==plan.workId||!Number.isSafeInteger(locator.version)||locator.version<1
           ||typeof works?.getBoundExecution!=='function')return false;
-        const check=()=>{originalCalls.get(sid)?.check(rec,p);exec.signal?.throwIfAborted();postOwner.assertCurrent();
+        const check=()=>{checkCurrent();
           if(ctx.get('videoWorks')!==works)throw bindingError('VIDEO_WORKS_SERVICE_CHANGED');};
         check();
         // Task selection keeps the existing service's original-session authority
@@ -3098,7 +3522,9 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
         if(receipt?.schema_version!=='baishang-video-settings-render.v1'||receipt.operation_id!==observedOperation
           ||receipt.session_id!==undefined&&receipt.session_id!==task.sessionId
           ||receipt.task_id!==task.taskId||receipt.work_id!==plan.workId
-          ||!Number.isSafeInteger(receipt.version)||receipt.version<1)return false;
+          ||!Number.isSafeInteger(receipt.version)||receipt.version<1
+          // UR-13: the remake is a new version of the same work, after the delivered source version.
+          ||Number.isSafeInteger(pp.sourceVersion)&&receipt.version<=pp.sourceVersion)return false;
         const original=originalCalls.get(sid);
         if(original)original.adoptOutput(rec,p,receipt);
         else{retainPostprocessSource(p);adoptRender(p,receipt);}
@@ -3120,6 +3546,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
         && (args.jobId ? x.data.durableJobId===args.jobId||x.data.taskId===args.jobId : x.data.humanSource===humanRequestSource(exec)));
       if(originals.length===1){
         const original=originals[0];originalCalls.get(sid)?.check(rec,original);
+        const assertHuman=postprocessAuthority(exec,rec,original);
         // A model turn can end before collect() records postprocessing while
         // the durable Host/card has already prepared the original source.
         // Adopt only that verified waiting context, without polling or Create.
@@ -3127,7 +3554,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
         if(args.jobId&&original.data.durableJobId&&typeof bindings?.prepareGenerationPostprocess==='function'){
           const owner=bindings.captureGenerationOwner();
           const plan=await bindings.prepareGenerationPostprocess(original.data.durableJobId,{sessionId:exec.agent.session.id,signal:exec.signal});
-          exec.signal?.throwIfAborted();owner.assertCurrent();originalCalls.get(sid)?.check(rec,original);
+          assertHuman();owner.assertCurrent();originalCalls.get(sid)?.check(rec,original);
           if(ctx.get('videoSettingsBindings')!==bindings)throw bindingError('VIDEO_SETTINGS_SERVICE_CHANGED');
           if(plan.waitingSelection===true&&plan.request?.task?.sessionId===exec.agent.session.id&&
             plan.request.task.taskId===original.data.taskId&&'V'+plan.sourceVersion===original.data.version){
@@ -3145,6 +3572,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       return {ok:false,...fail('POSTPROCESS_NOT_FOUND','未找到唯一绑定的原字幕封面恢复记录；未修改其他任务，也未新建生成。','jobId'),
         error:{code:'POSTPROCESS_NOT_FOUND',field:'jobId',message:'原恢复记录缺失或定位不唯一。',retryable:false}};
     }
+    const assertHuman=postprocessAuthority(exec,rec,p);
     const pp=p.data.postprocess;
     if(pp.state==='WAITING_SELECTION')return runPostprocess(exec,sid,rec,p,{});
     if(pp.state!=='POSTPROCESS_FAILED')return {...fail('POSTPROCESS_STATE_CHANGED',`原字幕封面状态为 ${pp.state}，只有失败后可以重新制作。`,'expectedAttempt'),postprocess:postprocessView(p)};
@@ -3157,7 +3585,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       const works=ctx.get('videoWorks'),bindings=ctx.get('videoSettingsBindings'),owner=bindings?.captureGenerationOwner();
       const human=readArkTaskSource(exec,createArkSessionAuthority(ctx,config.workspace));
       const humanReference={sessionId:human.sessionId,cwd:config.workspace,humanMessageId:human.humanMessageId,contentSha256:human.contentSha256};
-      const check=()=>{exec.signal?.throwIfAborted();originalCalls.get(sid)?.check(rec,p);owner?.assertCurrent();
+      const check=()=>{assertHuman();owner?.assertCurrent();
         if(!owner||ctx.get('videoWorks')!==works||ctx.get('videoSettingsBindings')!==bindings||humanRequestSource(exec)!==currentHuman)
           throw bindingError('SOURCE_SERVICE_CHANGED');};
       check();if(typeof works?.resumeGenerationPostprocess!=='function'||typeof bindings?.prepareGenerationPostprocess!=='function')throw bindingError('GENERATION_POSTPROCESS_UNAVAILABLE');
@@ -3182,16 +3610,12 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       Object.assign(pp,{state:'POSTPROCESSED',version:returned.version,error:null,canRetry:false});finish(sid,rec,p,'DONE');return postprocessReply(p,{});
     }
     if(pp.canRetry===false)return {...fail('POSTPROCESS_NOT_RETRYABLE','原字幕封面操作不能再重做，需技术核对；不会重新生成。','jobId'),postprocess:postprocessView(p)};
-    // Build 80 (T5 Step 0) gives the work card its own post-process record and the one 「重新制作字幕封面」 recovery, started
-    // by the user's click on the card. Where the card has it, the Host does not run a second, different retry.
-    if(p.data.workId&&Number.isSafeInteger(pp.sourceVersion)){
-      const read=await step(exec,sid,rec,p,'cards-read','video_settings',{request:{action:'read'}});
-      const detail=read.ok?await step(exec,sid,rec,p,'cards-read','video_cards',{request:{action:'detail',ownerEpoch:read.value.ownerEpoch,workId:p.data.workId,version:pp.sourceVersion}}):null;
-      const card=detail?.ok?(detail.value?.work??detail.value)?.postprocess:undefined;
-      if(card&&typeof card==='object')return {pipeline:p.id,status:'NEEDS_INPUT',message:'请在原作品卡上点「重新制作字幕封面」（作品卡记录这次恢复；Host 不另做一次）。不会重新生成或付费。',
-        postprocess:postprocessView(p),card:{state:card.state??null,code:card.code??null,retryAvailable:card.retryAvailable===true}};
-    }
+    // R69 / UR-13 (E §3.2 rule 4): where the work card owns a post-process record (build 80), the Host still runs the
+    // recovery itself, under the same operation: it reads that operation, then retryPreparation or the same render. The
+    // card's record follows the receipt it adopts. This explicit request starts one new bounded round.
     if(args.expectedAttempt!==undefined&&args.expectedAttempt!==pp.attempt)return {...fail('POSTPROCESS_STATE_CHANGED','原字幕封面状态已变化，请先用 task_status 读取最新 attempt。','expectedAttempt'),postprocess:postprocessView(p)};
+    assertHuman();
+    Object.assign(pp,{roundStart:pp.attempt,exhausted:false});
     p.status='RUNNING';save(sid,rec);
     return runPostprocess(exec,sid,rec,p,{},{retry:true});
   }
@@ -3601,12 +4025,23 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       if(matches.size>1)return fail('GENERATION_STATUS_AMBIGUOUS','原任务编号对应多个记录，请使用回执中的 jobId。','jobId');
       const jobId=matches.size===1?[...matches][0]:requestedJobId;
       const p=pipe(rec,'seedance-job-status',digest(jobId));save(sid,rec);
-      const result=await step(exec,sid,rec,p,'status','ark_generation_status',{jobId});
+      // A fresh human query is immediate. Repeated reads by that same human turn
+      // wait only for this job's existing collector revision; no provider poll or new task.
+      const session=exec.agent.session,ownerKey=fullDigest(session.header.accountOwner);
+      let source=null;
+      try {const human=readArkTaskSource(exec,createArkSessionAuthority(ctx,config.workspace),{resolveContinuation:false});
+        source=fullDigest([human.sessionId,human.humanMessageId,human.contentSha256]);} catch { /* Unattributed reads never wait. */ }
+      const previous=statusReads.get(session);
+      const afterRevision=source&&previous?.source===source&&previous.ownerKey===ownerKey&&previous.jobId===jobId?previous.revision:undefined;
+      statusReads.delete(session);
+      const result=await step(exec,sid,rec,p,'status','ark_generation_status',{jobId,...(afterRevision===undefined?{}:{afterRevision})});
       if (!result.ok) return attention(sid,rec,p,result,{retryable:false});
       const value=result.value;
       if (!value || value.durableJobId!==jobId || !Number.isSafeInteger(value.revision) || value.revision<1 || typeof value.phase!=='string' || !/^[A-Z][A-Z_]{1,63}$/.test(value.phase))
         return attention(sid,rec,p,{code:'GENERATION_STATUS_INVALID',message:'未取得与原任务匹配的持久状态。'},{retryable:false});
       const generationStatus=projectGenerationStatus(value,{jobId});
+      if(source&&['QUEUED','SUBMITTING','GENERATING','DOWNLOADING','QC','DELIVERY_PENDING'].includes(generationStatus.phase))
+        statusReads.set(session,{source,ownerKey,jobId,revision:generationStatus.revision});
       // C11-5: the post-process is the Host's own stage; its state rides on the generation status.
       const original=Object.values(rec.pipelines??{}).find(x=>x.kind==='seedance'&&x.data.durableJobId===jobId&&x.data.postprocess);
       if(original)generationStatus.postprocess=postprocessView(original);
@@ -3615,7 +4050,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     }
     const summaries = () => Object.values(rec.pipelines ?? {}).filter(x => x.kind !== 'lookup').sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))).slice(-6)
       .map(x => ({ id: x.id, kind: x.kind, status: x.status, stage: x.stage, ...(x.kind === 'produce' ? { version: x.data.version ?? null, manifestPath: x.data.manifestPath ?? null, ...(x.data.trim ? { trim: x.data.trim } : {}) } : {}),
-        ...(x.kind === 'seedance' ? { jobId: x.data.durableJobId ?? null, jobPath: x.data.jobPath ?? null, estimateCny: x.data.estimateCny ?? null, video: x.data.video ?? null, ...(x.data.postprocess ? { postprocess: postprocessView(x) } : {}) } : {}),
+        ...(x.kind === 'seedance' ? { jobId: x.data.durableJobId ?? null, jobPath: x.data.jobPath ?? null, video: x.data.video ?? null, ...(x.data.postprocess ? { postprocess: postprocessView(x) } : {}) } : {}),
         ...(x.kind === 'publish' ? { manifestPath:x.data.manifestPath ?? null, publishBinding:publicationBinding(sid,rec,x), platforms: Object.fromEntries(Object.entries(x.data.platforms ?? {}).map(([pf, s]) => [pf, s.state])) } : {}) }));
     const reads = {};
     const refreshRequested=args.refresh || args.manifestPath || args.platforms?.length || args.expectedPublishBinding!==undefined;
@@ -3746,6 +4181,57 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     return attention(sid, rec, p, { code: 'OUTCOME_UNKNOWN', message, execution: { state: 'UNKNOWN' } }, { retryable: false });
   }
 
+  function multiSelection(rec,operationId) {
+    return latest(rec,'produce',p=>p.data.multiSource&&(p.data.multiSource.planOperationId===operationId
+      ||p.data.multiSource.clips.some(c=>c.operationId===operationId)));
+  }
+  function multiContinuation(exec,rec,p,resume) {
+    const human=readArkTaskSource(exec,createArkSessionAuthority(ctx,config.workspace),{resolveContinuation:false});
+    const ms=p.data.multiSource,clip=ms.clips.find(c=>c.operationId===resume.operationId);
+    if(!['RUNNING','NEEDS_ATTENTION'].includes(p.status)||p.data.stop
+      ||ms.clips.some(c=>c.selection?.task?.sessionId!==human.sessionId)
+      ||resume.attemptId!==undefined&&resume.attemptId!==clip?.selection?.attemptId
+      ||!continuationIntent(human.rawText,pipelineLineage(p)))return false;
+    executionOf(rec,p);
+    return true; // Native page/plan, snapshot, source, stop and consumption checks remain below.
+  }
+
+  // Inspect the authenticated human before any record save, preparation or downstream dispatch.
+  function continuationAdmission(name,args, exec, rec) {
+    if(originalCalls.has(sidOf(exec)))return null; // existing exact original-run binding remains authoritative
+    // Keep original queries available; collect() separately admits postprocessing before any local preparation.
+    if(name==='seedance_generate'&&(args.mode==='status'||args.jobPath))return null;
+    const sessionAuthority=createArkSessionAuthority(ctx,config.workspace);
+    const human=readArkTaskSource(exec,sessionAuthority,{resolveContinuation:false});
+    const resume=args.selectionPlan??args.selectionPage??args.selectionFrames;
+    const p=resume?multiSelection(rec,resume.operationId)
+      ??latest(rec,'produce',p=>p.data.selectionContext?.operationId===resume.operationId)
+      ??latest(rec,'seedance',p=>p.data.selectionContext?.operationId===resume.operationId):latest(rec,name==='seedance_generate'?'seedance':'produce');
+    const reject=()=>fail('PIPELINE_SOURCE_MISMATCH','当前指令不能授权新制作参数或执行；保留原任务，可用task_status只读核对。','selectionPlan');
+    // A verified card recovery binds this exact human; keep its existing page/plan checks.
+    const bound=p?.data?.postprocess?.humanReference;
+    if(resume&&p?.kind==='seedance'&&p.data.postprocess.state==='WAITING_SELECTION'
+      &&bound?.sessionId===human.sessionId&&bound.humanMessageId===human.humanMessageId&&bound.contentSha256===human.contentSha256)return null;
+    // Local recovery of an existing delivered generation never authorizes another paid generation.
+    if(name==='seedance_generate'&&args.mode==='postprocess'&&postprocessIntent(human.rawText))return null;
+    const stopped=Object.values(rec.pipelines??{}).find(item=>item.data?.stop?.requestedAt&&item.data.humanSource===humanRequestSource(exec));
+    if(!continuationMessage(human.rawText)&&stopped&&executionOf(rec,stopped))throw Object.assign(new Error('TASK_STOPPED'),{code:'TASK_STOPPED'});
+    if(newTaskIntent(human.rawText,{tool:name,readGenerationIntent:()=>{
+      const intent=readArkTaskIntent(exec,sessionAuthority);
+      return ['sessionId','humanMessageId','contentSha256'].every(key=>intent.source?.[key]===human[key])?intent:null;
+    }}))return null;
+    if(!continuationMessage(human.rawText))return reject();
+    if(!p||!continuationIntent(human.rawText,pipelineLineage(p)))return reject();
+    if(resume){
+      if(p.data.multiSource&&!multiContinuation(exec,rec,p,resume))return reject();
+      return null;
+    }
+    if(!sameIdentity(args,p.data.args))return reject();
+    executionOf(rec,p);
+    if(p.status==='DONE')return reply(p,'原任务已有结果，未重复制作或发布。',{sameTask:'REPORT_EXISTING',version:p.data.version,video:p.data.video});
+    return reply(p,'保留原任务与已记录状态，未新建或重复执行；可用task_status核对原进度。',{sameTask:'WAIT_ORIGINAL'});
+  }
+
   const impl = { produce_video: produceVideo, seedance_generate: seedance, publish: publishFlow, task_status: taskStatus };
   for (const [name, def] of Object.entries(TOOL_DEFS)) {
     const definition={ name, description: def.description, parameters: def.parameters, output,
@@ -3758,13 +4244,17 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
           active.add(sid);
           const controller=new AbortController();
           exec={...exec,signal:exec.signal?AbortSignal.any([exec.signal,controller.signal]):controller.signal};
-          activeCalls.set(sid,{exec,controller,executionKey:null});
+          let finish;const done=new Promise(resolve=>{finish=resolve;});
+          activeCalls.set(sid,{exec,controller,executionKey:null,done,finish});
         }
         try {
           exec.signal?.throwIfAborted();
           const rec = records.get(sid);
           const original=originalCalls.get(sid);
           if(original){if(exec.callId!==original.callId||name!==original.selected.name||!isDeepStrictEqual(args,original.selected.args))throw Object.assign(new Error('ORIGINAL_RUN_CHANGED'),{code:'ORIGINAL_RUN_CHANGED'});original.check(rec);}
+          const regeneration=regenerationCalls.get(sid);
+          const ownRegeneration=regeneration&&name==='seedance_generate'&&exec.callId===regeneration.callId;
+          if((name==='produce_video'||name==='seedance_generate')&&!ownRegeneration){const held=continuationAdmission(name,args??{},exec,rec);if(held)return held;}
           if(!readOnly){if (!rec.versions?.length) await recordedRender(exec, rec);save(sid, rec);}
           const result=await impl[name](args ?? {}, exec);
           const technicalFailure=result.status==='NEEDS_ATTENTION'&&result.error?.retryable===false
@@ -3777,7 +4267,12 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
           }
           return result;
         } catch (e) { return { ...(e?.code === 'TASK_RECORD_UNAVAILABLE' ? { ok: false } : {}), status: 'NEEDS_ATTENTION', error: { code: e?.code ?? 'PIPELINE_INTERNAL', ...(SEEDANCE_ERROR_FIELDS[e?.code] ? {field:e.field??SEEDANCE_ERROR_FIELDS[e.code],...(Number.isSafeInteger(e.line)?{line:e.line}:{}),...(e.field ? {stage:'prepare-input'} : {})} : {}), message: String(e?.message ?? e).slice(0, 200), ...(typeof e?.expected==='string'?{expected:e.expected,hint:e.hint}:{}), retryable: e?.retryable===true && typeof e?.expected==='string' } }; }
-        finally { if(!readOnly){active.delete(sid);activeCalls.delete(sid);} }
+        finally { if(!readOnly){
+          const running=activeCalls.get(sid),rec=records.get(sid),run=rec.taskRuns?.[running?.executionKey];
+          setRunReportActive(run,false);
+          if(run)records.save(sid,rec);
+          active.delete(sid);activeCalls.delete(sid);running?.finish();
+        } }
       } };
     definitions.set(name,definition);ctx.tools.register(definition);
   }

@@ -10,8 +10,10 @@ export function seedanceCharacters(value,{directoryRead=false}={}) {
 export function seedanceSelection(args) {
   const selection={characterNames:seedanceCharacters(args.characters)};
   if(Object.hasOwn(args,'duration_seconds')){
-    if(!Number.isSafeInteger(args.duration_seconds)||(args.duration_seconds!==-1&&args.duration_seconds<=0))
-      reject('SEEDANCE_DURATION_INVALID','duration_seconds','时长须为正整数秒或 -1 自动选择；范围按实际模型核验。');
+    // R69 / UR-15 (C §3.6): type errors only. A fractional or out-of-range number (7.5, 40) is fitted by the plan
+    // (whole seconds, the model's range), never refused here.
+    if(typeof args.duration_seconds!=='number'||!Number.isFinite(args.duration_seconds))
+      reject('SEEDANCE_DURATION_INVALID','duration_seconds','时长须为秒数或 -1 自动选择；超出模型范围时按模型范围调整。');
     selection.durationSeconds=args.duration_seconds;
   }
   for(const key of ['model','resolution','ratio'])if(Object.hasOwn(args,key)){

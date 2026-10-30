@@ -23,7 +23,9 @@ const { createHostRuns } = await import('../../app/input/guard/lib/host-runs.js'
 const { ArkBridgeError } = await import('../../app/input/packages/dsh-ark-generation/lib/executor.js');
 const latch = () => { let resolve; return { promise: new Promise(r => { resolve = r; }), resolve }; };
 const A = { modelSubtitles: false, titleCards: false, localSubtitles: false, localCover: false };
-const B = { modelSubtitles: false, titleCards: true, localSubtitles: true, localCover: true };
+// R69 / UR-15 (C §3.2 F5): title cards are never model text (they go on the cover), so B differs from A by the local
+// subtitles and the local cover only.
+const B = { modelSubtitles: false, titleCards: false, localSubtitles: true, localCover: true };
 async function fixture(t) {
  const world = createWorld(); world.styles.generation.presentation = structuredClone(A);
  const host = createHost(mod, world, { text: '大陈站在窗边，生成5秒视频。' });
@@ -48,7 +50,9 @@ async function fixture(t) {
   executor: { durable: { async persistPreparation(_input, verify) { verify(); persisted++; await onSaved?.(); return { durableJobId: 'original-' + persisted, revision: 1 }; }, loadPreparation() {} } },
   generationProfile: { readContracts: contracts }, rightsAuthority: undefined,
   selectProvider: async () => { await beforeProvider?.(); check(); return provider; }, captureCharacterAuthority() {}, revalidateCharacterAuthority() {},
-  createGenerationPreparer: options => createGenerationPreparer({ ...options, now: () => at }) };
+  createGenerationPreparer: options => createGenerationPreparer({ ...options, now: () => at }),
+  // R69 (chat E §2.4): the registration also passes the media fitter and the role-portrait reader; neither is used here.
+  fitMedia: undefined, readCharacterReferenceImage: undefined };
  // Evaluate the exact ordinary registration assignment, including its actual
  // readPresentationDefaults callback; only surrounding services are controlled.
  const text = read(root + '/app/input/packages/dsh-ark-generation/lib/index.js');

@@ -19,12 +19,13 @@ import { mkdirSync, writeFileSync, appendFileSync, readFileSync } from 'node:fs'
 import { join, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
+import { scopeTarget } from '../../../core/packages/core/scope/lib/index.js';
 import { execFileSync } from 'node:child_process';
 import { assembledModelSelection } from '../../../core/packages/core/agent/lib/index.js';
 import { normalizeToolResult, localExecutionFailure, ERROR_SHAPE_VERSION } from './tool-errors.mjs';
 import { createTelemetry, sessionHandle } from './telemetry.mjs';
 import { shapeResultText, RESULT_LIMIT } from './result-shaper.mjs';
-import { createTaskRecords, applyResult, renderSummary, taskProgressFacts, markTaskStopped, captureTaskRun } from './task-record.mjs';
+import { createTaskRecords, applyResult, renderSummary, taskProgressFacts, markTaskStopped, captureTaskRun, taskRunOrigin } from './task-record.mjs';
 import { createLoopGuard } from './loop-guard.mjs';
 import { taskExecutionFor, sha256 as settingsHash } from './task-settings.mjs';
 import { createArkSessionAuthority, readArkTaskSource } from '../../input/packages/dsh-ark-generation/lib/tools.js';
@@ -32,6 +33,8 @@ import { registerPipelines, PIPELINE_TOOLS } from './pipelines.mjs';
 import { modelToolView } from './tool-views.mjs';
 import { authorize as authorizeMediaScope } from '../../input/packages/dsh-reference-media-analysis/lib/scope.js';
 import { registerArtifacts } from './artifacts.mjs';
+import { createSameTaskJournal } from './same-task.mjs';
+import { registerDiagnosticsExport } from './diagnostics-export.mjs';
 
 /** Employee intent tools and the six fixed roles; low-level business writes stay Host-only. */
 export const EMPLOYEE_CATALOG = Object.freeze(['produce_video', 'seedance_generate', 'publish', 'task_status', 'video_settings',
@@ -66,7 +69,7 @@ const isUserFork = (agents, agent) => {
 };
 /** Step tools the pipelines own: the model must not call them directly once the pipelines are on. */
 export const HOST_ONLY_TOOLS = Object.freeze(['video_settings_render', 'video_cards', 'delivery_result', 'baishang_local_exec', 'ark_generation_status',
-  'ark_generation_prepare', 'ark_generation_character_status', 'ark_generation_rights_confirm', 'ark_generation_paid_authorize',
+  'ark_generation_prepare', 'ark_generation_character_status',
   'ark_generation_execute', 'ark_generation_complete', 'platform_publish_direct', 'platform_publish_resume_compose',
   'platform_publish_status_read', 'platform_publish_reconcile_deleted_draft', 'baishang_media_prepare', 'baishang_media_export',
   'baishang_reference_media_wrapper', 'baishang_prompt_director_wrapper', 'baishang_av_qc_wrapper']);
@@ -87,7 +90,15 @@ export function apply(ctx, config = {}) {
   const limit = Number.isFinite(config.resultLimit) ? config.resultLimit : RESULT_LIMIT;
   let telemetry = null;
   try { if (config.userData) telemetry = createTelemetry({ userDataRoot: config.userData, enabled: config.telemetry?.enabled, retentionDays: config.telemetry?.retentionDays }); } catch { telemetry = null; }
-  const records = createTaskRecords({ userDataRoot: config.userData });
+  const records = createTaskRecords({ userDataRoot: config.userData, onReportsCommitted(sessionId, ownerKey, event) {
+    const session = ctx.sessions.get(sessionId);
+    if (session?.id !== sessionId || settingsHash(session.header?.accountOwner) !== ownerKey) return;
+    ctx.emit(scopeTarget(session, session), 'runReport/updated', event);
+  } });
+  // Same-task rule (owner, 28 Oct): one content-free journal of repaired or redirected tasks; the diagnostics export reads it.
+  const sameTaskJournal = createSameTaskJournal({ userDataRoot: config.userData });
+  try { Object.defineProperty(records, 'sameTaskJournal', { value: sameTaskJournal }); } catch { /* the rule still applies; only its journal is skipped */ }
+  if (config.diagnostics !== 'off') registerDiagnosticsExport(ctx, { userData: config.userData, records, journal: sameTaskJournal, sessionHandle });
   const guard = createLoopGuard({ limit: config.loopLimit, budget: config.stepBudget,
     onStop: s => { try { telemetry?.append({ kind: s.kind, session: currentSid, outcome: s.kind === 'loop_stop' ? 'blocked' : 'budget_stop', guardStop: { family: s.family, code: s.code, count: s.count } }); } catch { /* fail open */ } } });
   let currentSid = null;
@@ -131,7 +142,7 @@ export function apply(ctx, config = {}) {
     let capturedRun=false;
     for (const {p,execution} of selected) {
       const changed=captureTaskRun(rec,{snapshot:rec.settingsSnapshots[p.id],execution,
-        expectedSha256:p.data.settingsSnapshot.sha256,ownerKey,human});
+        expectedSha256:p.data.settingsSnapshot.sha256,ownerKey,human,origin:taskRunOrigin(exec,human)});
       capturedRun=changed||capturedRun;
     }
     if(capturedRun && records.save(sid,rec)===false)
@@ -283,7 +294,7 @@ export function apply(ctx, config = {}) {
   if (typeof ctx.tools?.register === 'function') registerArtifacts(ctx, {workspace:config.workspace, catalog:Array.isArray(config.catalog)?config.catalog:EMPLOYEE_CATALOG});
   let pipelinesOn = config.pipelines !== 'off' && typeof ctx.tools?.register === 'function' && typeof ctx.tools?.execute === 'function';
   if (pipelinesOn) {
-    try { registerPipelines({ ctx, records, sidOf, config: { workspace: config.workspace, writeFile, preset: { resultLimit: limit, loopLimit: config.loopLimit, stepBudget: config.stepBudget, effortRouting: config.effortRouting }, ...(config.readFile ? { readFile: config.readFile } : {}), ...(config.clock ? { clock: config.clock } : {}), ...(config.publishModeLibPath ? { publishModeLibPath: config.publishModeLibPath } : {}) }, turnOf: sid => humanTurns.get(sid) ?? 0 }); }
+    try { registerPipelines({ ctx, records, sidOf, config: { workspace: config.workspace, writeFile, preset: { resultLimit: limit, loopLimit: config.loopLimit, stepBudget: config.stepBudget, effortRouting: config.effortRouting, ...(config.postprocessRetry ? { postprocessRetry: config.postprocessRetry } : {}) }, ...(config.readFile ? { readFile: config.readFile } : {}), ...(config.clock ? { clock: config.clock } : {}), ...(config.publishModeLibPath ? { publishModeLibPath: config.publishModeLibPath } : {}) }, turnOf: sid => humanTurns.get(sid) ?? 0 }); }
     catch { pipelinesOn = false; /* without pipelines the step tools stay available */ }
   }
   // AG-07 catalog cut: only when the pipelines exist (otherwise the employee would lose its tools).

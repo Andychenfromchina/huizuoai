@@ -109,6 +109,15 @@ def check_rules(rules, candidate_dir):
                     data = json.load(f)
                 n = len(get_key(data, r['key']))
                 res.update(ok=n >= r.get('min', 0) and ('max' not in r or n <= r['max']), observed=n)
+            elif kind == 'text_absent' and 'file' in r:
+                if any(key in r for key in ('dir', 'pattern_files', 'pattern')):
+                    raise ValueError('file rule cannot mix recursive selectors')
+                path = rule_path(candidate_dir, relative_path(r['file']))
+                if not os.path.isfile(path):
+                    raise ValueError('rule file unavailable')
+                with open(path, 'rb') as f:
+                    hits = [r['file']] if r['text'].encode() in f.read() else []
+                res.update(ok=not hits, observed=hits, filesEvaluated=1, blockingReason=None)
             elif kind in ('glob_min_count', 'text_absent'):
                 base = rule_path(candidate_dir, r.get('dir', ''))
                 if not os.path.isdir(base):

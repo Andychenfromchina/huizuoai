@@ -1,5 +1,4 @@
 /** Electron Node-mode child lifecycle for the shared Web application. */
-import { type BrowserWindow } from 'electron';
 import type { PlatformSession } from '@deepseek-ai/dsh-deepseek-account';
 import { type RootAcceptanceIntent, type RootAcceptanceReceipt } from './membership-root-attempt.ts';
 /** What quitting now would affect, as reported by the Host. */
@@ -53,7 +52,6 @@ export declare class DesktopHostProcess {
     private readonly onPlatformSession?;
     private readonly membership?;
     private readonly strictLocalAcceptance;
-    private readonly getGenerationWindow?;
     private child;
     private readyChild;
     private readyGeneration;
@@ -61,7 +59,6 @@ export declare class DesktopHostProcess {
     private native;
     private nativeExit;
     private membershipRelay;
-    private nativePaidConfirmation;
     private launching;
     private stoppingPromise;
     private uncleanExit;
@@ -92,7 +89,7 @@ export declare class DesktopHostProcess {
     constructor(node: string, runtimeDir: string, projectDir: string, inspectPort?: number | undefined, environment?: NodeJS.ProcessEnv, onFailure?: ((error: Error) => void) | undefined, primaryRuntime?: string | undefined, packageManager?: {
         readonly pnpm: string;
         readonly nodeBin: string;
-    } | undefined, onPlatformSession?: ((session: PlatformSession | null) => void) | undefined, membership?: DesktopMembershipResources | undefined, strictLocalAcceptance?: boolean, getGenerationWindow?: (() => BrowserWindow | undefined) | undefined);
+    } | undefined, onPlatformSession?: ((session: PlatformSession | null) => void) | undefined, membership?: DesktopMembershipResources | undefined, strictLocalAcceptance?: boolean);
     /**
      * Start this child once and await its Web application URL.
      * @returns Ready facts supplied by the child after application startup.

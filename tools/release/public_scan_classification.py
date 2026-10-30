@@ -27,6 +27,11 @@ JOSE = 'baishang-entry/core/node_modules/.pnpm/jose@6.2.3/node_modules/jose/dist
 JOSE_SHA = 'b4e122bd70624cdbca8ca2e002e85540ac6f20e2c5c72c2b4b93e8e8ba4f2f5d'
 NODE = 'runtime/node/bin/node'
 NODE_SHA = 'ac8fcb90c2c2b1f1118a0759950905fa7996e7f74a615d1c815835accfd881f6'
+NODE_CONTRACTS = {
+    (NODE_SHA, 111958720): 'D3B_EXACT_PRESIGN_NODE_OPENSSL_DIRECTORIES',
+    ('353835932c33122c2f9388302811fef3a436d34c455a73d9d97bcb7b8a4386f2', 111941824):
+        'D3B_EXACT_K3_SIGNED_NODE_OPENSSL_DIRECTORIES',
+}
 NODE_WINDOWS = (
     (89735679, 89735775, '02ef7b134e61d680c00f85a668d5b4d9a7f2d6e4577ddd561cbd7d19e4f88fee'),
     (89735851, 89735933, '8bd9772c1d805e199b8c59b8ff71d8f8e923ece8c2f73c42a551baea86acdfcd'),
@@ -100,11 +105,11 @@ class Evidence:
               and rules.key_count == 1 and rules.key_offsets == [916]
               and hashlib.sha256(self.parts[0]).hexdigest() == 'fa8a1b92296fef4c8250ab4450faa90ad7ff1ee529635f5e6d12846b4f888155'):
             kind, contract = 'PRIVATE_KEY', 'D2_EXACT_JOSE_PKCS8_VALIDATION_GUARD'
-        elif (self.name == NODE and sha == NODE_SHA and self.offset == 111958720
+        elif (self.name == NODE and (sha, self.offset) in NODE_CONTRACTS
               and rules.home_count == 2 and rules.home_users == {'admin'}
               and all(hashlib.sha256(data).hexdigest() == expected
                       for data, (_, _, expected) in zip(self.parts, NODE_WINDOWS))):
-            kind, contract = 'HOME_PATH', 'D3B_EXACT_PRESIGN_NODE_OPENSSL_DIRECTORIES'
+            kind, contract = 'HOME_PATH', NODE_CONTRACTS[(sha, self.offset)]
         elif self.name in UPSTREAM_NATIVE:
             row = UPSTREAM_NATIVE[self.name]
             if row['kind'] == 'HOME_PATH':

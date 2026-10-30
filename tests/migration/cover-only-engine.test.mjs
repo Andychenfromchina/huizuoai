@@ -234,3 +234,26 @@ test('receipt mapper rejects invalid or mismatched rate/speed and malformed fram
   (_i,e)=>e.segments[0].sourceEndFrame+=.5,(_i,e)=>e.qc.technical.frameCount--,
  ])await receiptCase({mutate},async({run})=>assert.rejects(run()));
 });
+
+
+test('edited cover consumes two original upload grants and one exact base cover/draft, retaining the video',async()=>{
+ const a=text.indexOf('  private async prepareEditedCover('),b=text.indexOf('\n  /**',a);
+ assert.ok(a>=0);const C=vm.runInNewContext(stripTypeScriptTypes('class C {'+text.slice(a,b)+'};C'),{...globals});
+ const engine=new C(),coverPath=join(dir,'edited-base.png');await writeFile(coverPath,'base cover');
+ const cover={kind:'cover',path:'edited-base.png',sha256:sha('base cover'),platform:'douyin',orientation:'vertical',width:1080,height:1440};
+ const bnd={...structuredClone(bound),reservation:{...bound.reservation,workId:'work'},artifacts:[...bound.artifacts,{...cover,path:coverPath}],receipt:{...bound.receipt,artifacts:[cover]}};
+ const req={action:'repair',ownerEpoch:'epoch',workId:'work',version:1,operationId:'op',targets:[{kind:'cover',platform:'douyin',orientation:'vertical'}],
+  draftRefs:[{draftId:'draft',version:3}],coverRevision:{editedCover:{imageReceiptId:'i',projectReceiptId:'p'}}};
+ let revoked=false,calls=0;const checks=()=>{if(revoked)fail('MEMBER_CHANGED')};
+ engine.bindings={captureUploadAuthority:()=>({check:checks}),assertContentReadPath(){},resolveEditedCover:async(session,receipts,expected)=>{
+   calls++;assert.equal(session,task.sessionId);assert.equal(expected.sourceSha256,cover.sha256);assert.equal(expected.draftVersion,3);
+   return {binding:expected,image:{path:coverPath,sha256:cover.sha256},project:{path:coverPath,sha256:cover.sha256}};
+ }};
+ const before=structuredClone(bnd),result=await engine.prepareEditedCover(req,bnd,{check:checks},undefined,async()=>checks());
+ assert.equal(calls,1);assert.deepEqual(bnd,before);const retained=[];await result.retain({check:checks,retainUpload:s=>retained.push(s.receiptId)});
+ assert.deepEqual(retained,['i','p']);revoked=true;await assert.rejects(result.check(false),/MEMBER_CHANGED/);revoked=false;
+ for(const mutate of [r=>r.targets.push({kind:'editing'}),r=>r.draftRefs=[],r=>r.coverRevision.title='mixed']){
+  const r=structuredClone(req);mutate(r);await assert.rejects(engine.prepareEditedCover(r,bnd,{check:checks},undefined,async()=>{}));
+ }
+ await assert.rejects(engine.prepareEditedCover(req,bnd,{check:checks},{tool:{name:'model'}},async()=>{}));
+});

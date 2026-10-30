@@ -1,3 +1,4 @@
+import {createEditorHandler,EDITOR_ROUTE} from './editor-http.js';
 import { digest } from './work-store.js';
 import { createAutomaticDelivery } from './auto-delivery.js';
 import { createActionHandler, createDownloadHandler, ACTION_ROUTE, DOWNLOAD_ROUTE } from "./http.js";
@@ -170,6 +171,8 @@ export function apply(ctx, config = {}) {
     return query.readEvent(request, signal);
   }, {pathPolicy,captureAuthority:signal=>works.captureReadAuthority(undefined,signal)});
   ctx.effect(() => {
+    const disposeEditor = ctx.webServer.register({kind:'prefix',path:EDITOR_ROUTE,
+      handler:createEditorHandler({captureAuthority:()=>works.captureReadAuthority()})});
     const disposeAction = ctx.webServer.register({
       kind: "exact",
       path: ACTION_ROUTE,
@@ -183,6 +186,7 @@ export function apply(ctx, config = {}) {
     return async () => {
       works.close();
       await automatic.close();
+      disposeEditor?.();
       disposeAction?.();
       disposeDownload?.();
       registry.clear();

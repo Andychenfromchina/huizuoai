@@ -12,7 +12,8 @@
 // the read's `features.perSourceSelection === 1`.
 
 export const MULTI_SOURCE_SCHEMA = 'huizuo-multi-source.v1';
-export const MAX_SOURCES = 16;
+// R69 / UR-10 (C §3.4): up to the folder-listing limit (99), each source prepared on its own (was 16).
+export { MAX_SOURCES } from './plan-limits.mjs';
 
 /** Does this engine (a video_settings read value) offer per-source selection and kept-ranges composition? */
 export function perSourceSupported(readValue) {

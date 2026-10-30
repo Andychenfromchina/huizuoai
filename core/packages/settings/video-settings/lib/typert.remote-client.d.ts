@@ -3,15 +3,23 @@ import type {
   RemoteResult,
   TypertRemoteContribution,
 } from '@deepseek-ai/dsh-typert-protocol'
-import type { VideoSettingsRequest, VideoSettingsResponse, VideoWorksRequest, VideoWorksResponse } from '@deepseek-ai/dsh-video-settings/types'
+import type { JsonValue, RunReportAccountRequest, RunReportEnvelope, RunReportRegenerateRequest, RunReportRegenerateResult, RunReportSelector, RunReportStopRequest, RunReportStopResult, VideoSettingsRequest, VideoSettingsResponse, VideoWorksRequest, VideoWorksResponse } from '@deepseek-ai/dsh-video-settings/types'
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface TypertRemoteNamespace$766964656f53657474696e6773 {
     call: (request: VideoSettingsRequest, signal?: AbortSignal) => Promise<RemoteResult<VideoSettingsResponse>>
+    readRunReport: (request: RunReportSelector, signal?: AbortSignal) => Promise<RemoteResult<RunReportEnvelope[]>>
+    readRunReportAccount: (request: RunReportAccountRequest, signal?: AbortSignal) => Promise<RemoteResult<JsonValue>>
+    regenerateRunReport: (request: RunReportRegenerateRequest, signal?: AbortSignal) => Promise<RemoteResult<RunReportRegenerateResult>>
+    stopRunReport: (request: RunReportStopRequest, signal?: AbortSignal) => Promise<RemoteResult<RunReportStopResult>>
     works: (request: VideoWorksRequest, signal?: AbortSignal) => Promise<RemoteResult<VideoWorksResponse>>
   }
   interface TypertRemoteMap {
     'videoSettings/call': (request: VideoSettingsRequest, signal?: AbortSignal) => Promise<RemoteResult<VideoSettingsResponse>>
+    'videoSettings/readRunReport': (request: RunReportSelector, signal?: AbortSignal) => Promise<RemoteResult<RunReportEnvelope[]>>
+    'videoSettings/readRunReportAccount': (request: RunReportAccountRequest, signal?: AbortSignal) => Promise<RemoteResult<JsonValue>>
+    'videoSettings/regenerateRunReport': (request: RunReportRegenerateRequest, signal?: AbortSignal) => Promise<RemoteResult<RunReportRegenerateResult>>
+    'videoSettings/stopRunReport': (request: RunReportStopRequest, signal?: AbortSignal) => Promise<RemoteResult<RunReportStopResult>>
     'videoSettings/works': (request: VideoWorksRequest, signal?: AbortSignal) => Promise<RemoteResult<VideoWorksResponse>>
   }
   interface TypertRemoteNamespaceMap {

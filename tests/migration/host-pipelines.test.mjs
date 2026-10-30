@@ -221,7 +221,7 @@ async function nativeResumeFixture(t,{mode='native',fullHost=false,recover=false
  });
  const accessStart=src.indexOf('  async function taskControlAccess('),accessEnd=src.indexOf('  const bindings = Object.freeze({',accessStart);
  const subjectStart=src.indexOf('  function subject('),subjectEnd=src.indexOf('  function captureUploadAuthority(',subjectStart);
- const methodsStart=src.indexOf('    registerTaskControl('),methodsEnd=src.indexOf('    async captureLegacyGenerationGovernance(',methodsStart);
+ const methodsStart=src.indexOf('    registerTaskControl('),methodsEnd=src.indexOf('    assertContentReadPath(',methodsStart);
  assert.ok(accessStart>=0&&accessEnd>accessStart&&subjectStart>=0&&subjectEnd>subjectStart&&methodsEnd>methodsStart);
  const captured={accountOwner:owner,assertCurrent(){if(f.w.memberChanged)throw Object.assign(Error('MEMBER_CHANGED'),{code:'MEMBER_CHANGED'});}};
  const card=vm.runInNewContext(src.slice(subjectStart,subjectEnd)+src.slice(accessStart,accessEnd)+';({'+src.slice(methodsStart,methodsEnd)+'})',{
@@ -744,10 +744,12 @@ test('R68 native postprocess automatically recovers the delivered source without
  assert.equal(p.data.postprocess.recovery.requests.length,1);assert.equal(p.data.postprocess.recovery.requests[0].state,'SETTLED');
  assert.equal(p.data.postprocess.operationId,f.request().operationId);
 });
-test('R68 native postprocess stops at two settled attempts and does not replenish retries',async t=>{
+// R69 UR-13 (chat E DESIGN.md §3.2): one automatic round is three attempts (was two in R68); the reason of the last
+// failure is kept, and a repeated generate call does not start another round.
+test('R68 native postprocess stops at the round bound (R69: three attempts) and does not replenish retries',async t=>{
  const f=recoveringPostprocessHost(t,{alwaysFail:true}),result=await f.run();
- assert.equal(f.retries(),1);assert.equal(result.postprocess?.error?.code,'POSTPROCESS_RETRY_EXHAUSTED');
- await f.run();assert.equal(f.retries(),1);assert.equal(f.w.prepares,1);assert.equal(f.w.executed,1);
+ assert.equal(f.retries(),2);assert.equal(result.postprocess?.error?.code,'RENDER_TIMEOUT');assert.equal(result.postprocess?.attempt,3);
+ await f.run();assert.equal(f.retries(),2);assert.equal(f.w.prepares,1);assert.equal(f.w.executed,1);
  assert.doesNotMatch(result.message,/UNKNOWN|[A-Z]{2,}_[A-Z_]+|seedance_generate/);
 });
 test('R68 native postprocess refuses uncertain or mismatched original preparations',async t=>{
@@ -2479,10 +2481,11 @@ test('B88 delivered generation retry has a short backoff and retains both failur
  let failedAt,retriedAt;
  const f=recoveringPostprocessHost(t,{alwaysFail:true,afterFailure(){failedAt=performance.now();},onRetry(){retriedAt=performance.now();}});
  const result=await f.run(),p=Object.values(f.h.readRecord().pipelines).find(p=>p.kind==='seedance');
- assert.ok(retriedAt-failedAt>=150,'short backoff before the single retry');
- assert.equal(f.retries(),1);assert.equal(f.w.prepares,1);assert.equal(f.w.executed,1);
- assert.deepEqual(p.data.postprocess.failures.map(x=>x.code),['RENDER_TIMEOUT','RENDER_TIMEOUT']);
- assert.equal(result.postprocess.attempt,2);assert.equal(result.postprocess.canRetry,false);
+ assert.ok(retriedAt-failedAt>=150,'short backoff before each retry');
+ // R69 UR-13: three attempts per round; after the bound the explicit 「重新制作字幕封面」 can start one new round.
+ assert.equal(f.retries(),2);assert.equal(f.w.prepares,1);assert.equal(f.w.executed,1);
+ assert.deepEqual(p.data.postprocess.failures.map(x=>x.code),['RENDER_TIMEOUT','RENDER_TIMEOUT','RENDER_TIMEOUT']);
+ assert.equal(result.postprocess.attempt,3);assert.equal(result.postprocess.canRetry,true);assert.equal(p.data.postprocess.exhausted,true);
  assert.equal(p.data.durableJobId,'job-1');assert.equal(p.data.taskId,'generation-1');
  assert.doesNotMatch(result.message,/UNKNOWN|RENDER_TIMEOUT|POSTPROCESS_RETRY_EXHAUSTED/);
 });
@@ -2753,4 +2756,667 @@ test('migrated original selection refuses unproven identity source outcome and c
   assert.equal(f.h.readRecord().pipelines[f.p.id].data.selectionContext.operationId,f.context.operationId);
   assert.equal(f.h.hostCalls('video_settings_render').length,f.renderCount);assert.equal(f.children.length,0);
  });
+});
+
+// ---- Same-task rule (owner decision, 28 Oct 2026) -------------------------------------------------------------------
+// A later message continues the original task in the member's own words; a different request is its own task.
+const {createSameTaskJournal}=await import('../../app/agent-host/lib/same-task.mjs');
+const sameTaskPreparation=f=>{
+ const context=f.context(),execute=f.h.ctx.tools.execute;
+ f.h.ctx.tools.execute=async input=>{
+  if(input.name==='video_settings'&&input.arguments.request.action==='readPreparation'){
+   const value={ok:true,selection:structuredClone(context)};return {value,content:[{type:'text',text:JSON.stringify(value)}]};
+  }
+  return execute(input);
+ };
+ return context;
+};
+test('same-task rule: the member’s plain 继续 continues the original clipping without naming any id',async t=>{
+ for(const text of ['继续','继续剪辑','好的，继续原剪辑任务','请继续'])await t.test(text,async t=>{
+  const f=await sharedFrameHost(t);sameTaskPreparation(f);
+  Object.defineProperty(f.h.records,'sameTaskJournal',{value:createSameTaskJournal({userDataRoot:f.h.userData})});
+  const before=f.h.readRecord(),p=Object.values(before.pipelines).find(p=>p.kind==='produce');
+  f.h.human(text);
+  const result=await f.run('plain-continue');
+  assert.equal(result.value.action,'selectionFrames',JSON.stringify(result.value));
+  const after=f.h.readRecord(),current=after.pipelines[p.id];
+  assert.equal(current.data.humanSource,p.data.humanSource);
+  assert.equal(Object.keys(after.pipelines).length,Object.keys(before.pipelines).length);
+  assert.equal(f.children.length,1);assert.equal(f.w.published??0,0);
+  // A bare 「继续」 already resolves to the original message; every other wording is bound by the rule and journaled.
+  if(text!=='继续'){
+   assert.notEqual(current.data.selectionContinuation.humanSource,p.data.humanSource);
+   const journal=f.h.records.sameTaskJournal.read();
+   assert.equal(journal.at(-1)?.site,'produce_video.continue');assert.equal(journal.at(-1).pipeline,p.id);
+  }
+ });
+});
+test('same-task rule: another task, another id, a stop or a changed source still refuse the continuation',async t=>{
+ for(const change of ['other-task','other-operation','stop','source'])await t.test(change,async t=>{
+  const f=await sharedFrameHost(t),context=sameTaskPreparation(f),execute=f.h.ctx.tools.execute;
+  if(change==='stop'){const r=f.h.records.get(SID);Object.values(r.pipelines).find(p=>p.kind==='produce').data.stop={requestedAt:new Date().toISOString()};f.h.records.save(SID,r);}
+  if(change==='source')f.h.ctx.tools.execute=async input=>{
+   if(input.name==='video_settings'&&input.arguments.request.action==='readPreparation'){
+    const selection={...structuredClone(context),sourceSha256:'b'.repeat(64)};const value={ok:true,selection};
+    return {value,content:[{type:'text',text:JSON.stringify(value)}]};
+   }return execute(input);
+  };
+  f.h.human(change==='other-task'?'另一个新任务':change==='other-operation'?'继续原剪辑任务。operationId op-other':'继续剪辑');
+  const result=await f.run('refused-'+change);
+  assert.notEqual(result.value.action,'selectionFrames',JSON.stringify(result.value));
+  assert.ok(['PIPELINE_SOURCE_MISMATCH','TASK_STOPPED'].includes(result.value.error?.code),JSON.stringify(result.value));assert.equal(f.children.length,0);
+ });
+});
+test('same-task rule: a new request with the same parameters reports the finished result instead of refusing',async t=>{
+ const w=createWorld(),h=createHost(mod,w);t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+ Object.defineProperty(h.records,'sameTaskJournal',{value:createSameTaskJournal({userDataRoot:h.userData})});
+ const args={source:'/materials/a.mp4',title:'fixture'};
+ const first=await h.produce(args);assert.equal(first.status,'DONE',JSON.stringify(first));
+ const renders=h.hostCalls('video_settings_render').length,pipelines=Object.keys(h.readRecord().pipelines).length;
+ h.human('把这个视频再做一次');
+ const again=await h.produce(args);
+ assert.equal(again.error?.code,undefined,JSON.stringify(again));assert.equal(again.status,'DONE');assert.equal(again.sameTask,'REPORT_EXISTING');
+ assert.equal(h.hostCalls('video_settings_render').length,renders);assert.equal(Object.keys(h.readRecord().pipelines).length,pipelines);
+ assert.equal(w.published??0,0);assert.equal(h.records.sameTaskJournal.read().at(-1).action,'REPORT_EXISTING');
+});
+
+// Build89: exercise the registered tool, retaining original IDs and all paid/write counters.
+test('Build89: negated and read-only continuation never dispatches frame work',async t=>{
+ for(const text of ['继续但先别执行','继续，只查看状态','恢复但不要运行','continue, but do not execute',
+  '继续，先别执行','继续只查看','继续查看进度','继续吗？','继续剪辑其他目录','继续剪辑 /materials/其他目录','接着做别的','先别继续',
+  '继续，换一个目录','继续原剪辑任务。operationId other-op','继续原剪辑任务。attemptId other-attempt'])await t.test(text,async t=>{
+  const f=await sharedFrameHost(t);sameTaskPreparation(f);const before=f.h.readRecord();
+  f.h.human(text);const result=await f.run('b89-held-continuation');
+  assert.notEqual(result.value.action,'selectionFrames',JSON.stringify(result.value));
+  assert.equal(f.children.length,0);assert.equal(f.w.prepares??0,0);assert.equal(f.w.executed??0,0);assert.equal(f.w.published??0,0);
+  assert.deepEqual(Object.keys(f.h.readRecord().pipelines),Object.keys(before.pipelines));
+  assert.deepEqual(f.h.readRecord().taskRuns,before.taskRuns);
+  assert.deepEqual(f.h.readRecord().pipelines,before.pipelines);
+ });
+});
+test('Build89: unresolved or stopped original matching requests never become a new task',async t=>{
+ for(const status of ['UNKNOWN','NEEDS_ATTENTION','STOPPED','SUPERSEDED'])await t.test(status,async t=>{
+  const w=createWorld(),h=createHost(mod,w);t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+  const args={source:'/materials/a.mp4',title:'fixture'};await h.produce(args);
+  const rec=h.records.get(SID),p=Object.values(rec.pipelines).find(p=>p.kind==='produce');p.status=status;
+  p.data.lastError={code:'OUTCOME_UNKNOWN',retryable:false};if(status==='STOPPED')p.data.stop={requestedAt:'2026-10-29T00:00:00Z'};h.records.save(SID,rec);
+  const before=h.readRecord(),renders=h.hostCalls('video_settings_render').length,prepares=w.prepares??0,paid=w.executed??0;
+  h.human('继续，只查看状态');await h.produce(args);
+  assert.deepEqual(Object.keys(h.readRecord().pipelines),Object.keys(before.pipelines));
+  assert.deepEqual(h.readRecord().taskRuns,before.taskRuns);
+  assert.equal(h.hostCalls('video_settings_render').length,renders);assert.equal(w.prepares??0,prepares);assert.equal(w.executed??0,paid);assert.equal(w.published??0,0);
+ });
+});
+test('Build89: continuation cannot change source or directory and create another pipeline',async t=>{
+ for(const args of [{source:'/materials/b.mp4',title:'fixture'},{sourceFolder:'/other-materials',title:'fixture'}])await t.test(Object.keys(args)[0],async t=>{
+  const w=createWorld(),h=createHost(mod,w);t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+  await h.produce({source:'/materials/a.mp4',title:'fixture'});const before=h.readRecord(),renders=h.hostCalls('video_settings_render').length;
+  h.human('继续');await h.produce(args);
+  assert.deepEqual(Object.keys(h.readRecord().pipelines),Object.keys(before.pipelines));
+  assert.deepEqual(h.readRecord().taskRuns,before.taskRuns);
+  assert.equal(h.hostCalls('video_settings_render').length,renders);assert.equal(w.executed??0,0);assert.equal(w.published??0,0);
+ });
+});
+test('Build89: a distinct explicit source request retains the normal new-task path',async t=>{
+ const w=createWorld(),h=createHost(mod,w);t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+ await h.produce({source:'/materials/a.mp4',title:'fixture'});const before=Object.keys(h.readRecord().pipelines).length,renders=h.hostCalls('video_settings_render').length;
+ h.human('请剪辑另一个素材 /materials/b.mp4，先不发布');
+ const result=await h.produce({source:'/materials/b.mp4',title:'fixture'});
+ assert.equal(result.status,'DONE',JSON.stringify(result));assert.equal(Object.keys(h.readRecord().pipelines).length,before+1);
+ // The original subtitled flow has one prepare call and one render call.
+ assert.equal(h.hostCalls('video_settings_render').length,renders+2);assert.equal(w.executed??0,0);assert.equal(w.published??0,0);
+});
+
+test('original frame decision is retained when later ranges and dialogue change; refusal names selection evidence',async t=>{
+ const f=await sharedImageChoiceHost(t);await f.choose();
+ const p=Object.values(f.h.records.get(SID).pipelines).find(p=>p.kind==='produce');
+ p.status='RUNNING';delete p.data.lastError;delete p.data.selectionPlan;
+ const prior=structuredClone(f.record().attempts[0].frameEvidence.planUse);
+ const later=structuredClone(f.events.slice(1,4));later.forEach(e=>e.seq+=4);
+ later[0].data.requestTrace.canonicalPrefixLength=5;later[0].data.requestTrace.attemptId='later-model';
+ later[0].data.message.content[0].id='later-choice';
+ later[1].data.attemptSeq=5;later[1].data.attemptId='later-model';later[1].data.canonicalPrefixLength=5;
+ later[2].data.callId='later-choice';
+ f.events.push({type:'tool/result',seq:4,data:{message:{id:'original-rejection',role:'tool',source:{kind:'tool',callId:'choice'},toolCallId:'choice',
+  content:[{type:'text',text:JSON.stringify({error:{code:'SELECTION_CROSSES_WORD'}})}]}}});
+ f.args.selectionPlan.ranges=[{startSeconds:.2,endSeconds:.9}];
+ for(const e of [later[0].data.message.content[0],later[2].data])e.arguments=JSON.stringify(f.args);
+ f.events.push(...later);f.exec.callId='later-choice';
+ const result=await f.choose();
+ assert.equal(result.error.code,'SELECTION_FRAME_USE_UNVERIFIED');
+ assert.match(result.error.message,/选帧/);assert.doesNotMatch(result.error.message,/发布关联/);
+ assert.deepEqual(f.record().attempts[0].frameEvidence.planUse,prior);
+ assert.equal(f.renderCalls(),1);assert.equal(f.children.length,1);
+});
+test('generation status repeats wait on the previous revision only within the same human session and job',async t=>{
+ const status=job=>({schemaVersion:1,durableJobId:job,revision:7,phase:'GENERATING',code:'TASK_ACCEPTED',
+  updatedAt:'2026-10-29T00:59:52.112Z',elapsedMs:1000,queuePosition:null,taskIdKnown:true,canCancel:true,
+  providerOutcome:'UNKNOWN',providerBill:'UNKNOWN',memberCharge:'UNKNOWN'});
+ const w=createWorld({status:status('job-one')}),h=createHost(mod,w,{text:'查看原任务状态'});
+ t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+ const read=()=>h.call('task_status',{jobId:w.status.durableJobId});
+ await read();assert.deepEqual(h.hostCalls('ark_generation_status').at(-1).args,{jobId:'job-one'});
+ await read();assert.deepEqual(h.hostCalls('ark_generation_status').at(-1).args,{jobId:'job-one',afterRevision:7});
+ w.status={...w.status,revision:8};await read();
+ await read();assert.equal(h.hostCalls('ark_generation_status').at(-1).args.afterRevision,8);
+ h.human('再查一下原任务状态');await read();assert.deepEqual(h.hostCalls('ark_generation_status').at(-1).args,{jobId:'job-one'});
+ w.status=status('job-two');await read();assert.deepEqual(h.hostCalls('ark_generation_status').at(-1).args,{jobId:'job-two'});
+ w.status={...w.status,phase:'SUBMISSION_UNCERTAIN'};await read();await read();
+ assert.deepEqual(h.hostCalls('ark_generation_status').at(-1).args,{jobId:'job-two'});
+ assert.equal(w.prepares??0,0);assert.equal(w.executed??0,0);assert.equal(w.published??0,0);
+});
+
+test('a transcribed plan cannot omit cover to bypass its already frozen image decision',async t=>{
+ const f=await sharedImageChoiceHost(t);await f.choose();
+ const {digest}=await import('../../app/input/packages/dsh-delivery-results/lib/work-store.js');
+ const content={transcriptRefs:[],wav:{sha256:'d'.repeat(64)}},sha=digest(content);
+ const p=Object.values(f.h.records.get(SID).pipelines).find(p=>p.kind==='produce');
+ delete p.data.selectionContext.basis;delete p.data.selectionContext.request.dialogueReview;
+ p.status='RUNNING';delete p.data.lastError;delete p.data.selectionPlan;
+ f.mutateRecord(r=>{delete r.selection.request.dialogueReview;
+  Object.assign(r.attempts[0],{status:'TRANSCRIBED_NOT_QC',hostAdopted:false,
+   result:{status:'TRANSCRIBED_NOT_QC',processSettled:true,emptyResult:false,content}});});
+ const before=structuredClone(f.record().attempts[0].frameEvidence);
+ delete f.args.selectionPlan.basis;delete f.args.selectionPlan.evidenceFrames;
+ Object.assign(f.args.selectionPlan,{transcriptSha256:sha,ranges:[{startSeconds:.2,endSeconds:.9}]});
+ const result=await f.choose();
+ assert.equal(result.error?.code,'SELECTION_FRAME_USE_UNVERIFIED',JSON.stringify(result));
+ assert.deepEqual(f.record().attempts[0].frameEvidence,before);
+ assert.equal(f.renderCalls(),1);assert.equal(f.children.length,1);
+});
+
+test('viewed but unconsumed frames do not force a transcript-only selection to use a cover',async t=>{
+ const f=await sharedImageChoiceHost(t);
+ const {digest}=await import('../../app/input/packages/dsh-delivery-results/lib/work-store.js');
+ const content={transcriptRefs:[],wav:{sha256:'d'.repeat(64)}};
+ const p=Object.values(f.h.records.get(SID).pipelines).find(p=>p.kind==='produce');
+ delete p.data.selectionContext.basis;delete p.data.selectionContext.request.dialogueReview;
+ f.mutateRecord(r=>{delete r.selection.request.dialogueReview;
+  Object.assign(r.attempts[0],{status:'TRANSCRIBED_NOT_QC',hostAdopted:false,
+   result:{status:'TRANSCRIBED_NOT_QC',processSettled:true,emptyResult:false,content}});});
+ delete f.args.selectionPlan.basis;delete f.args.selectionPlan.evidenceFrames;
+ f.args.selectionPlan.transcriptSha256=digest(content);
+ await f.choose();assert.equal(f.renderCalls(),1);
+ assert.equal(f.record().attempts[0].frameEvidence.planUse,undefined);
+});
+
+test('Build89 T6 F01: polite holds, read-only and unknown messages cannot authorize replacement editing',async t=>{
+ for(const text of ['请不要继续','好的，先别继续','先不要继续','麻烦你先不要继续','请先暂停剪辑','好的，请先只查看状态',
+  'Please do not continue','Okay, please wait','继续，只查看状态','继续但先别执行','收到','这个是什么？','那件事呢','只检查生成状态','请只确认剪辑进度','解释一下生成原理','不执行，帮我检查生成状态','不用生成','不必继续'])await t.test(text,async t=>{
+  const w=createWorld(),h=createHost(mod,w);t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+  await h.produce({source:'/materials/a.mp4',title:'fixture'});
+  const before=h.readRecord(),calls=h.hostCalls().length;
+  h.human(text);const answer=await h.produce({source:'/materials/b.mp4',title:'replacement'});
+  assert.equal(answer.error?.code,'PIPELINE_SOURCE_MISMATCH',JSON.stringify(answer));
+  assert.deepEqual(h.readRecord(),before);assert.equal(h.hostCalls().length,calls);
+  assert.equal(w.prepares??0,0);assert.equal(w.executed??0,0);assert.equal(w.published??0,0);
+ });
+});
+test('Build89 T6 F02: generation admission rejects holds and replacement continuation before any preparation',async t=>{
+ for(const state of ['UNKNOWN','NEEDS_ATTENTION','STOPPED'])for(const text of ['继续，只查看状态','继续但先别执行','请不要继续','好的，先别继续','收到','只检查生成状态','请只确认生成进度','不用生成','继续'])await t.test(state+' '+text,async t=>{
+  const w=createWorld(),h=createHost(mod,w,{text:'生成大陈的5秒视频'});t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+  const args={characters:['大陈'],prompt:'fixture',duration_seconds:5};
+  await h.call('seedance_generate',args);
+  const rec=h.records.get(SID),p=Object.values(rec.pipelines).find(p=>p.kind==='seedance');assert.ok(p);p.status=state;
+  p.data.lastError={code:'OUTCOME_UNKNOWN',retryable:false};if(state==='STOPPED')p.data.stop={requestedAt:'2026-10-29T00:00:00Z'};
+  h.records.save(SID,rec);
+  const before=h.readRecord(),calls=h.hostCalls().length,prepares=w.prepares??0,paid=w.executed??0;
+  h.human(text);const answer=await h.call('seedance_generate',{...args,prompt:'model-replacement'});
+  assert.equal(answer.error?.code,'PIPELINE_SOURCE_MISMATCH',JSON.stringify(answer));
+  assert.deepEqual(h.readRecord(),before);assert.equal(h.hostCalls().length,calls);
+  assert.equal(w.prepares??0,prepares);assert.equal(w.executed??0,paid);assert.equal(w.published??0,0);
+ });
+});
+test('Build89 T6 F02: explicit new generation and original read-only entry points remain available',async t=>{
+ const w=createWorld(),h=createHost(mod,w,{text:'生成大陈的5秒视频'});t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+ const args={characters:['大陈'],prompt:'fixture',duration_seconds:5};await h.call('seedance_generate',args);
+ const before=Object.keys(h.readRecord().pipelines).length,prepared=w.prepares??0,paid=w.executed??0;
+ h.human('请制作另一段大陈的5秒视频');await h.call('seedance_generate',{...args,prompt:'another explicit request'});
+ assert.equal(Object.keys(h.readRecord().pipelines).length,before+1);assert.equal(w.prepares,prepared+1);assert.equal(w.executed,paid+1);
+ const latest=Object.values(h.readRecord().pipelines).filter(p=>p.kind==='seedance').at(-1);
+ h.human('只查看原任务的状态');
+ await h.call('seedance_generate',{jobPath:latest.data.jobPath});await h.call('seedance_generate',{mode:'status',characters:['大陈']});
+ assert.equal(w.prepares,prepared+1);assert.equal(w.executed,paid+1);assert.equal(w.published??0,0);
+});
+test('Build89 T6 F04: original multi-source pages and plan continue under their recorded lineage',async t=>{
+ for(const wording of ['plain','operation','attempt'])await t.test(wording,async t=>{
+  const w=createWorld({engine:{},pages:2,folders:{'/materials/clips':['A.mp4','B.mp4']}});
+  const h=createHost(mod,w,{text:'按大陈人设剪辑 clips 文件夹'});t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+  const first=await h.call('produce_video',{sourceFolder:'clips',roles:['大陈']});assert.equal(first.action,'selectionPrepared',JSON.stringify(first));
+  const p=h.records.get(SID).pipelines[first.pipeline],ms=p.data.multiSource,clip=ms.clips[0];
+  const renders=h.hostCalls('video_settings_render').length;
+  h.human(wording==='plain'?'继续':wording==='operation'?'继续原剪辑任务。operationId '+clip.operationId:'继续原剪辑任务。attemptId '+clip.selection.attemptId);
+  for(const c of ms.clips)for(const offset of [0,1]){
+   const page=await h.call('produce_video',{selectionPage:{operationId:c.operationId,attemptId:c.selection.attemptId,offset}});
+   assert.equal(page.action,'selectionPrepared',JSON.stringify(page));assert.equal(page.pipeline,first.pipeline);
+  }
+  assert.equal(h.hostCalls('video_settings_render').length,renders);
+  h.human(wording==='plain'?'继续':'继续原剪辑任务。operationId '+ms.planOperationId);
+  const plan={operationId:ms.planOperationId,reason:'保留各素材开场',parts:ms.clips.map(c=>({operationId:c.operationId,...c.selection,ranges:[{startSeconds:0,endSeconds:1}]}))};
+  const answer=await h.call('produce_video',{selectionPlan:plan});assert.equal(answer.status,'DONE',JSON.stringify(answer));assert.equal(answer.pipeline,first.pipeline);
+  assert.equal(Object.keys(h.readRecord().pipelines).length,1);assert.equal(h.hostCalls('video_settings_render').length,renders+1);
+  assert.equal(w.prepares??0,0);assert.equal(w.executed??0,0);assert.equal(w.published??0,0);
+ });
+});
+test('Build89 T6 F04: foreign multi-source lineage never dispatches a replacement page or plan',async t=>{
+ for(const change of ['named-operation','named-attempt','argument-operation','argument-attempt'])await t.test(change,async t=>{
+  const w=createWorld({engine:{},pages:2,folders:{'/materials/clips':['A.mp4','B.mp4']}});
+  const h=createHost(mod,w,{text:'按大陈人设剪辑 clips 文件夹'});t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+  const first=await h.call('produce_video',{sourceFolder:'clips',roles:['大陈']});assert.equal(first.action,'selectionPrepared',JSON.stringify(first));
+  const p=h.records.get(SID).pipelines[first.pipeline],clip=p.data.multiSource.clips[0],before=h.readRecord(),calls=h.hostCalls().length;
+  h.human(change==='named-operation'?'继续 operationId foreign-operation':change==='named-attempt'?'继续 attemptId foreign-attempt':'继续');
+  const answer=await h.call('produce_video',{selectionPage:{operationId:change==='argument-operation'?'foreign-operation':clip.operationId,
+   attemptId:change==='argument-attempt'?'foreign-attempt':clip.selection.attemptId,offset:1}});
+  assert.equal(answer.error?.code,'PIPELINE_SOURCE_MISMATCH',JSON.stringify(answer));assert.deepEqual(h.readRecord(),before);assert.equal(h.hostCalls().length,calls);
+ });
+});
+
+test('Build89 RF01 and RF03: actual command admission distinguishes inquiry and ordinary editing',async t=>{
+ const negative=['如何剪辑视频','为什么生成失败了','生成前先等我确认','我没让你剪辑','请问怎么生成视频','能否生成视频','剪辑为什么失败了','剪辑完成了吗','我没有要求你生成','先等我确认再剪辑','生成视频，等我确认再执行','不要给视频加上字幕','please explain how to generate video','why did editing fail','生成视频的步骤是什么','生成失败了','剪辑视频的方法','帮我加字幕可以吗','生成前需要我确认'];
+ for(const tool of ['produce_video','seedance_generate'])for(const text of negative)await t.test(tool+' '+text,async t=>{
+  const w=createWorld(),h=createHost(mod,w,{text:tool==='produce_video'?'帮我剪辑视频':'生成大陈的5秒视频'});
+  t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+  const args=tool==='produce_video'?{source:'/materials/a.mp4',title:'fixture'}:{characters:['大陈'],prompt:'fixture',duration_seconds:5};
+  if(tool==='produce_video')await h.produce(args);else await h.call(tool,args);
+  const before=h.readRecord(),calls=h.hostCalls().length,prepared=w.prepares??0,paid=w.executed??0;
+  h.human(text);await h.call(tool,tool==='produce_video'?{source:'/materials/b.mp4',title:'replacement'}:{...args,prompt:'replacement'});
+  assert.deepEqual(h.readRecord(),before);assert.equal(h.hostCalls().length,calls);
+  assert.equal(w.prepares??0,prepared);assert.equal(w.executed??0,paid);assert.equal(w.published??0,0);
+ });
+ for(const text of ['把 /materials/b.mp4 剪短一点','帮我给 /materials/b.mp4 加上字幕','帮我剪辑 /materials/b.mp4',
+  '请把 /materials/b.mp4 裁剪成30秒','给 /materials/b.mp4 添加字幕','按原设置剪辑 /materials/b.mp4'])await t.test(text,async t=>{
+  const w=createWorld(),h=createHost(mod,w,{text});t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+  const r=await h.produce({source:'/materials/b.mp4',title:'fixture'});
+  assert.equal(r.status,'DONE',JSON.stringify(r));assert.equal(h.hostCalls('video_settings_render').length,2);assert.equal(w.published??0,0);
+ });
+});
+
+async function rfCollectedHost(t) {
+ const w=createWorld(),h=createHost(mod,w,{text:'生成大陈的5秒视频，带字幕封面'});
+ t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+ await h.call('seedance_generate',{characters:['大陈'],prompt:'fixture',duration_seconds:5});
+ const rec=h.records.get(SID),p=Object.values(rec.pipelines).find(p=>p.kind==='seedance'),execute=h.ctx.tools.execute;let reads=0;
+ h.ctx.tools.execute=async input=>{
+  if(input.name==='ark_generation_complete'){reads++;
+   const value={schema_version:'ark-durable-generation-receipt.v1',workId:'work-gen',version:'V1',task_id:'generation-1',
+    job_path:p.data.jobPath,video:{path:'/ws/ark/out/source.mp4'},qc:{duration_seconds:5},schemaVersion:1,durableJobId:'job-1',
+    revision:3,phase:'DELIVERED',code:null,updatedAt:new Date().toISOString(),elapsedMs:1,queuePosition:null,taskIdKnown:true,
+    canCancel:false,providerOutcome:'SUCCEEDED',providerBill:'UNKNOWN',memberCharge:'UNKNOWN'};
+   return {value,content:[{type:'text',text:JSON.stringify(value)}]};
+  }
+  return execute(input);
+ };
+ const counters=()=>({pipelines:Object.keys(h.readRecord().pipelines).length,versions:h.readRecord().versions,
+  prepared:w.prepares??0,paid:w.executed??0,postprocessPrepared:w.postprocessPrepared??0,
+  render:h.hostCalls('video_settings_render').length,retry:h.hostCalls('video_settings').filter(c=>c.args.request?.action==='retryPreparation').length,
+  published:w.published??0});
+ return {w,h,rec,p,counters,reads:()=>reads,collect:()=>h.call('seedance_generate',{jobPath:p.data.jobPath})};
+}
+
+test('Build89 RF02: original collection is read-only under holds, including first, pending and failed postprocess',async t=>{
+ for(const state of [null,'WAITING_SELECTION','POSTPROCESS_FAILED'])for(const text of ['只查看原任务状态，先别执行','请不要继续','如何制作字幕封面','生成前先等我确认','我没让你剪辑','原视频的字幕封面'])await t.test((state??'FIRST')+' '+text,async t=>{
+  const f=await rfCollectedHost(t);
+  if(state)f.p.data.postprocess={schemaVersion:1,durableJobId:'job-1',state,sourceVersion:1,version:null,attempt:1,operationId:'original-op',error:{code:'ORIGINAL_FAILURE'},canRetry:state==='POSTPROCESS_FAILED'};
+  f.h.records.save(SID,f.rec);
+  const before=f.counters(),postprocess=structuredClone(f.p.data.postprocess),reads=f.reads();
+  f.h.human(text);const r=await f.collect();
+  assert.equal(r.generationStatus?.phase,'DELIVERED',JSON.stringify(r));
+  assert.equal(f.reads(),reads+1);
+  assert.deepEqual(f.counters(),before);assert.deepEqual(f.p.data.postprocess,postprocess);
+ });
+ for(const text of ['继续制作原视频的字幕封面','继续原视频尚未完成的字幕封面','制作字幕和抖音横竖封面','给原视频加上字幕','继续'])await t.test(text,async t=>{
+  const f=await rfCollectedHost(t),before=f.counters();f.h.human(text);const r=await f.collect();
+  assert.equal(r.postprocess?.state,'POSTPROCESSED',JSON.stringify(r));assert.equal(f.w.postprocessPrepared,1);
+  assert.equal(f.h.hostCalls('video_settings_render').length,before.render+1);
+  assert.equal(f.w.prepares,before.prepared);assert.equal(f.w.executed,before.paid);assert.equal(f.w.published??0,0);
+ });
+});
+
+test('Build89 RF02: current human and owner remain bound across postprocess awaits',async t=>{
+ for(const change of ['hold-after-prepare','new-command-after-prepare','owner-after-prepare','service-after-prepare','hold-inside-render'])await t.test(change,async t=>{
+  const f=await rfCollectedHost(t),bindings=f.h.services.get('videoSettingsBindings'),prepare=bindings.prepareGenerationPostprocess;
+  if(change!=='hold-inside-render')bindings.prepareGenerationPostprocess=async(...args)=>{
+   const r=await prepare(...args);
+   if(change==='owner-after-prepare')f.w.memberChanged=true;
+   else if(change==='service-after-prepare')f.h.services.set('videoSettingsBindings',{...bindings});
+   else f.h.human(change==='hold-after-prepare'?'请不要继续':'制作另一个视频的字幕封面');
+   return r;
+  };
+  if(change==='hold-inside-render'){
+   const execute=f.h.ctx.tools.execute;
+   f.h.ctx.tools.execute=async input=>{
+    if(input.name==='video_settings_render'){
+     f.h.human('只查看原任务状态，先别执行');
+     await mod.settings.taskSettingsAccessor().assertCurrent();
+    }
+    return execute(input);
+   };
+  }
+  const before=f.counters();await f.collect();
+  assert.equal(f.h.hostCalls('video_settings_render').length,before.render);assert.equal(f.w.published??0,0);
+  assert.equal(f.w.executed,before.paid);assert.deepEqual(f.h.readRecord().versions,before.versions);
+ });
+ for(const mode of ['hold','owner','new-command'])await t.test('retry-read '+mode,async t=>{
+  const f=recoveringPostprocessHost(t,{changePreparation(_prep,{h,w}){
+   if(mode==='owner')w.memberChanged=true;else h.human(mode==='hold'?'请不要继续':'制作另一个视频的字幕封面');
+  }});
+  await f.run();assert.equal(f.retries(),0);assert.equal(f.w.executed,1);assert.equal(f.w.published??0,0);
+ });
+});
+
+test('Build89 RF02: collection does not transfer write authority to a human arriving during its await',async t=>{
+ for(const text of ['请不要继续','继续制作原视频的字幕封面','生成另一个视频'])await t.test(text,async t=>{
+  const f=await rfCollectedHost(t),execute=f.h.ctx.tools.execute,before=f.counters();
+  f.h.ctx.tools.execute=async input=>{
+   const r=await execute(input);
+   if(input.name==='ark_generation_complete')f.h.human(text);
+   return r;
+  };
+  const r=await f.collect();assert.equal(r.generationStatus?.phase,'DELIVERED',JSON.stringify(r));
+  assert.deepEqual(f.counters(),before);assert.equal(f.p.data.postprocess,undefined);
+ });
+});
+test('Build89 RF02: explicit retry mode never treats a hold as a recovery claim',async t=>{
+ for(const state of ['POSTPROCESS_FAILED','WAITING_SELECTION'])for(const text of ['只查看原任务状态，先别执行','请不要继续'])await t.test(state+' '+text,async t=>{
+  const f=await rfCollectedHost(t);
+  f.p.data.postprocess={schemaVersion:1,durableJobId:'job-1',state,sourceVersion:1,version:null,attempt:1,operationId:'original-op',error:{code:'ORIGINAL_FAILURE'},canRetry:true};
+  f.h.records.save(SID,f.rec);const before=f.h.readRecord(),calls=f.h.hostCalls().length,counts=f.counters();
+  f.h.human(text);const r=await f.h.call('seedance_generate',{mode:'postprocess',jobId:'job-1',expectedAttempt:1});
+  assert.equal(r.error?.code,'PIPELINE_SOURCE_MISMATCH',JSON.stringify(r));
+  assert.deepEqual(f.h.readRecord(),before);assert.equal(f.h.hostCalls().length,calls);assert.deepEqual(f.counters(),counts);
+ });
+});
+
+test('Build89 RR01: whole human context survives clause order before editing or generation dispatch',async t=>{
+ for(const tool of ['produce_video','seedance_generate']){
+  const action=tool==='produce_video'?'剪辑视频':'生成视频';
+  for(const text of [
+   '如果我同意，'+action,action+'，如果我同意的话','等我确认后，'+action,action+'，须经我确认',
+   '假如已经批准，就'+action,'只有我同意，才'+action,action+'，除非我另行批准',
+   '他说，'+action,action+'，这是他说的','对方建议，'+action,'我听说，'+action,'只是在转述：'+action,
+   '说明：'+action,'“'+action+'”','他让我'+action,
+   action+'，暂停执行','暂停执行，'+action,action+'；现在先停止',action+'\n暂时不要执行',
+   action+'，先只查看原状态','只查看原状态，'+action,action+'，我还没同意',
+   action+'，请不要执行','请不要执行，'+action,action+'，这只是一个例子',
+   '我想知道：'+action,action+'；是否可行','假设要'+action,
+   action+'但先暂停执行',action+' 暂停执行',action+'并只查看原状态',action+'（停止执行）',
+   'if I agree, '+(tool==='produce_video'?'edit video':'generate video'),
+   (tool==='produce_video'?'edit video':'generate video')+', please pause'
+  ])await t.test(tool+' '+text,async t=>{
+   const w=createWorld(),h=createHost(mod,w,{text:tool==='produce_video'?'帮我剪辑视频':'生成大陈的5秒视频'});
+   t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+   const args=tool==='produce_video'?{source:'/materials/a.mp4',title:'fixture'}:{characters:['大陈'],prompt:'fixture',duration_seconds:5};
+   if(tool==='produce_video')await h.produce(args);else await h.call(tool,args);
+   const before=h.readRecord(),calls=h.hostCalls().length,prepared=w.prepares??0,executed=w.executed??0;
+   h.human(text);const answer=await h.call(tool,tool==='produce_video'?{source:'/materials/b.mp4',title:'fixture'}:{...args,prompt:'replacement'});
+   assert.equal(answer.error?.code,'PIPELINE_SOURCE_MISMATCH',JSON.stringify(answer));
+   assert.deepEqual(h.readRecord(),before);assert.equal(h.hostCalls().length,calls);
+   assert.equal(w.prepares??0,prepared);assert.equal(w.executed??0,executed);assert.equal(w.published??0,0);
+  });
+ }
+});
+
+test('Build89 RR03: ordinary segment deletion is editing admission, never file deletion authority',async t=>{
+ const commands=['把 /materials/b.mp4 的 4–8 秒删掉','剪去 /materials/b.mp4 的开头三秒',
+  '请将 /materials/b.mp4 的第4至8秒删除','把 /materials/b.mp4 的开头三秒删掉','剪掉 /materials/b.mp4 的片尾两秒',
+  '去掉 /materials/b.mp4 的中间4到8秒','把 /materials/b.mp4 剪短一点',
+  '把 /materials/b.mp4 的 4–8 秒删掉，保留原音频，先不发布',
+  '先剪辑 /materials/b.mp4，再添加字幕，然后做封面，先不发布',
+  '标题用《如果我同意》，把 /materials/b.mp4 剪短一点'];
+ for(const text of commands)await t.test(text,async t=>{
+  const w=createWorld(),h=createHost(mod,w);t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+  await h.produce({source:'/materials/a.mp4',title:'fixture'});
+  const count=Object.keys(h.readRecord().pipelines).length,render=h.hostCalls('video_settings_render').length;
+  h.human(text);const result=await h.produce({source:'/materials/b.mp4',title:'fixture'});
+  assert.equal(result.status,'DONE',JSON.stringify(result));assert.equal(Object.keys(h.readRecord().pipelines).length,count+1);
+  assert.equal(h.hostCalls('video_settings_render').length,render+2);assert.equal(w.published??0,0);
+ });
+ for(const text of ['把 /materials/b.mp4 删掉','删除 /materials/b.mp4','把 /materials/b.mp4 文件删除',
+  '如何把 /materials/b.mp4 的 4–8 秒删掉','如果我同意，把 /materials/b.mp4 的 4–8 秒删掉',
+  '剪去 /materials/b.mp4 的开头三秒，暂停执行','他说，把 /materials/b.mp4 的 4–8 秒删掉'])await t.test(text,async t=>{
+  const w=createWorld(),h=createHost(mod,w);t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+  await h.produce({source:'/materials/a.mp4',title:'fixture'});const before=h.readRecord(),calls=h.hostCalls().length;
+  h.human(text);const r=await h.produce({source:'/materials/b.mp4',title:'fixture'});
+  assert.equal(r.error?.code,'PIPELINE_SOURCE_MISMATCH',JSON.stringify(r));assert.deepEqual(h.readRecord(),before);
+  assert.equal(h.hostCalls().length,calls);assert.equal(w.published??0,0);
+ });
+});
+
+test('Build89 RR01: unconditional multi-step generation retains the original normal entry',async t=>{
+ for(const text of ['先生成大陈的5秒视频，字幕封面按原素材，先不发布','请生成大陈的5秒视频，再制作字幕和封面','生成大陈的5秒视频，带字幕封面','生成大陈的5秒视频，带上字幕和封面'])await t.test(text,async t=>{
+  const w=createWorld(),h=createHost(mod,w,{text});t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+  await h.call('seedance_generate',{characters:['大陈'],prompt:'fixture',duration_seconds:5});
+  assert.equal(Object.keys(h.readRecord().pipelines).length,1);assert.equal(w.prepares,1);assert.equal(w.executed,1);assert.equal(w.published??0,0);
+ });
+});
+
+
+test('Build89 CT01: action tails are consumed equally with and without clause punctuation',async t=>{
+ for(const tool of ['produce_video','seedance_generate']){
+  const action=tool==='produce_video'?'剪辑视频':'生成视频';
+  for(const suffix of ['前先征求我同意','但先别开始','只是举例','仅供讨论','之后先不要启动','尚待批准','这是未识别的后续语境'])
+   for(const separator of ['', '，','；'])await t.test(tool+' '+separator+suffix,async t=>{
+    const w=createWorld(),h=createHost(mod,w,{text:tool==='produce_video'?'帮我剪辑视频':'生成大陈的5秒视频'});
+    t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+    const args=tool==='produce_video'?{source:'/materials/a.mp4',title:'fixture'}:{characters:['大陈'],prompt:'fixture',duration_seconds:5};
+    await h.call(tool,args);
+    const before=h.readRecord(),calls=h.hostCalls().length,prepares=w.prepares??0,executes=w.executed??0;
+    h.human(action+separator+suffix);
+    const answer=await h.call(tool,tool==='produce_video'?{source:'/materials/b.mp4',title:'fixture'}:{...args,prompt:'replacement'});
+    assert.equal(answer.error?.code,'PIPELINE_SOURCE_MISMATCH',JSON.stringify(answer));
+    assert.deepEqual(h.readRecord(),before);assert.equal(h.hostCalls().length,calls);
+    assert.equal(w.prepares??0,prepares);assert.equal(w.executed??0,executes);assert.equal(w.published??0,0);
+   });
+ }
+});
+
+test('Build89 CT03: segment editing normalizes non-question endings and relative ranges',async t=>{
+ const positive=['把 /materials/b.mp4 的 4–8 秒删掉！','把 /materials/b.mp4 的 4–8 秒删掉吧',
+  '删掉 /materials/b.mp4 前三秒','删除 /materials/b.mp4 后两秒吧！',
+  '请将 /materials/b.mp4 的第4至8秒去掉呀','移除 /materials/b.mp4 的片尾三秒。',
+  '剪去 /materials/b.mp4 的开头三秒！','把 /materials/b.mp4 的 4–8 秒删掉，保留原音频'];
+ const negative=['把 /materials/b.mp4 删掉吧！','删除 /materials/b.mp4 文件！',
+  '把 /materials/b.mp4 的 4–8 秒删掉吗','删掉 /materials/b.mp4 前三秒？',
+  '删掉 /materials/b.mp4 前三秒但先征求我同意','把 /materials/b.mp4 的 4–8 秒删掉只是举例'];
+ for(const [allowed,text] of [...positive.map(x=>[true,x]),...negative.map(x=>[false,x])])await t.test(text,async t=>{
+  const w=createWorld(),h=createHost(mod,w);t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+  await h.produce({source:'/materials/a.mp4',title:'fixture'});const before=h.readRecord(),calls=h.hostCalls().length,render=h.hostCalls('video_settings_render').length;
+  h.human(text);const answer=await h.produce({source:'/materials/b.mp4',title:'fixture'});
+  if(allowed){assert.equal(answer.status,'DONE',JSON.stringify(answer));assert.equal(Object.keys(h.readRecord().pipelines).length,Object.keys(before.pipelines).length+1);assert.equal(h.hostCalls('video_settings_render').length,render+2);}
+  else{assert.equal(answer.error?.code,'PIPELINE_SOURCE_MISMATCH',JSON.stringify(answer));assert.deepEqual(h.readRecord(),before);assert.equal(h.hostCalls().length,calls);}
+  assert.equal(w.published??0,0);
+ });
+});
+
+test('Build89 CT04: title data is not execution authority or an instruction to stop',async t=>{
+ const action='把 /materials/b.mp4 剪短一点';
+ for(const title of ['只有热爱','客户说','暂停的夏天','如何剪辑视频','先不要说再见','先暂停执行'])
+  for(const quoted of [false,true])for(const titleFirst of [false,true])await t.test(title+' '+quoted+' '+titleFirst,async t=>{
+   const w=createWorld(),h=createHost(mod,w);t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+   await h.produce({source:'/materials/a.mp4',title:'fixture'});const before=h.readRecord(),render=h.hostCalls('video_settings_render').length;
+   const setting='标题用'+(quoted?'《'+title+'》':title);
+   h.human(titleFirst?setting+'，'+action:action+'，'+setting);
+   const answer=await h.produce({source:'/materials/b.mp4',title});
+   assert.equal(answer.status,'DONE',JSON.stringify(answer));assert.equal(Object.keys(h.readRecord().pipelines).length,Object.keys(before.pipelines).length+1);
+   assert.equal(h.hostCalls('video_settings_render').length,render+2);assert.equal(w.published??0,0);
+  });
+ for(const text of [
+  '标题用剪辑视频','标题用只有热爱','标题用客户说',
+  '如果我同意，'+action+'，标题用只有热爱',
+  action+'，标题用客户说，先别开始',
+  '标题用只有热爱，'+action+'前先征求我同意',
+  '标题用客户说，他说'+action,
+  action+'，标题用只有热爱但先别开始',
+  action+'，标题用客户说先征求我同意',
+  action+'，标题用《客户说》，暂停执行',
+  '先别开始，标题用《只有热爱》，'+action,
+  '标题用客户说，'+action+'只是举例'
+ ])await t.test(text,async t=>{
+  const w=createWorld(),h=createHost(mod,w);t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+  await h.produce({source:'/materials/a.mp4',title:'fixture'});const before=h.readRecord(),calls=h.hostCalls().length;
+  h.human(text);const answer=await h.produce({source:'/materials/b.mp4',title:'fixture'});
+  assert.equal(answer.error?.code,'PIPELINE_SOURCE_MISMATCH',JSON.stringify(answer));
+  assert.deepEqual(h.readRecord(),before);assert.equal(h.hostCalls().length,calls);assert.equal(w.published??0,0);
+ });
+});
+
+
+
+test('Build89 CA local admission uses member background and component settings without another confirmation',async t=>{
+ for(const text of ['根据大陈人设，剪辑文件夹20260808的视频素材',
+  '不要字幕，把 /materials/a.mp4 剪成30秒',
+  '把 /materials/a.mp4 中间4秒删掉，保留音频，不要字幕和封面',
+  '剪辑 /materials/a.mp4，不要给视频加上字幕'])await t.test(text,async t=>{
+  const folder=text.includes('文件夹');
+  const w=createWorld(folder?{engine:{},pages:2,folders:{'/materials/20260808':['A.mp4','B.mp4']}}:{});
+  const h=createHost(mod,w,{text});t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+  const before=structuredClone(h.ctx.sessions.get(SESSION).events);
+  if(folder){
+   const result=await h.call('produce_video',{sourceFolder:'20260808',roles:['大陈']});
+   assert.equal(result.action,'selectionPrepared',JSON.stringify(result));
+   assert.equal(h.readRecord().pipelines[result.pipeline].data.multiSource.clips.length,2);
+   const prepared=h.hostCalls('video_settings_render');assert.equal(prepared.length,2);
+   assert.ok(prepared.every(call=>call.args.request.selectionGoal&&!call.args.request.selectionPlan));
+   assert.equal(w.engine.composed,undefined);
+  }else{
+   const result=await h.produce({source:'/materials/a.mp4',title:'fixture'});
+   assert.equal(result.status,'DONE',JSON.stringify(result));
+   assert.equal(h.hostCalls('video_settings_render').length,2);
+  }
+  assert.deepEqual(h.ctx.sessions.get(SESSION).events,before);
+  assert.equal(w.executed??0,0);assert.equal(w.published??0,0);
+ });
+});
+
+test('Build89 CA paid admission uses the original gate on current human text before any dispatch',async t=>{
+ const yes=['拍一条大陈介绍新品的短片','来一段大陈跳舞的视频','生成大陈的5秒视频，主题是早起','用大陈拍一条视频','用大陈出一条视频'];
+ const no=['生成视频前先征求我同意','生成视频，这是一个例子','不要字幕','只报个价，别生成'];
+ for(const [allowed,text]of [...yes.map(text=>[true,text]),...no.map(text=>[false,text])])await t.test(text,async t=>{
+  const w=createWorld(),h=createHost(mod,w,{text:'生成大陈的5秒视频'});t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+  await h.call('seedance_generate',{characters:['大陈'],prompt:'original',duration_seconds:5});
+  h.human(text);
+  const before=h.readRecord(),messages=structuredClone(h.ctx.sessions.get(SESSION).events),calls=h.hostCalls().length,prepares=w.prepares??0,paid=w.executed??0;
+  const result=await h.call('seedance_generate',{characters:['大陈'],prompt:'生成大陈的5秒视频',duration_seconds:5});
+  if(allowed){assert.equal(w.prepares,prepares+1);assert.equal(w.executed,paid+1);}
+  else{assert.equal(result.error?.code,'PIPELINE_SOURCE_MISMATCH',JSON.stringify(result));assert.deepEqual(h.readRecord(),before);assert.equal(h.hostCalls().length,calls);assert.equal(w.prepares??0,prepares);assert.equal(w.executed??0,paid);}
+  assert.deepEqual(h.ctx.sessions.get(SESSION).events,messages);assert.equal(w.published??0,0);
+ });
+});
+
+test('Build89 semantic paid intent: real Host admission and dispatch retain the actual human',async t=>{
+ const {readFileSync}=await import('node:fs');
+ const rows=JSON.parse(readFileSync(new URL('./fixtures/paid-semantic-admission-cases.json',import.meta.url),'utf8')).rows;
+ for(const row of rows)await t.test(row.id,async t=>{
+  const w=createWorld(),h=createHost(mod,w,{text:'生成大陈的5秒视频'});t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+  await h.call('seedance_generate',{characters:['大陈'],prompt:'original',duration_seconds:5});
+  h.human(row.text);
+  const before=h.readRecord(),messages=structuredClone(h.ctx.sessions.get(SESSION).events),calls=h.hostCalls().length,prepares=w.prepares??0,paid=w.executed??0;
+  const result=await h.call('seedance_generate',{characters:['大陈'],prompt:'生成一段视频',duration_seconds:row.durationSeconds});
+  if(row.admit){assert.equal(w.prepares,prepares+1,JSON.stringify(result));assert.equal(w.executed,paid+1,JSON.stringify(result));}
+  else{assert.equal(result.error?.code,'PIPELINE_SOURCE_MISMATCH',JSON.stringify(result));assert.deepEqual(h.readRecord(),before);assert.equal(h.hostCalls().length,calls);assert.equal(w.prepares??0,prepares);assert.equal(w.executed??0,paid);}
+  assert.deepEqual(h.ctx.sessions.get(SESSION).events,messages);assert.equal(w.published??0,0);
+  t.diagnostic(JSON.stringify({schema:'paid-semantic-host.v1',id:row.id,expected:row.admit,prepareDelta:(w.prepares??0)-prepares,executeDelta:(w.executed??0)-paid,publish:0}));
+ });
+});
+
+
+// F3 uses the real registered tool entry and the existing offline Host fixture.
+async function regenerationAdmissionHost(t) {
+ const w=createWorld({postprocess:{fail:0,presentation:{localSubtitles:false,localCover:false}}});
+ const h=createHost(mod,w,{text:'用大陈生成5秒的新品介绍视频'});
+ t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+ let control;h.services.get('videoSettingsBindings').registerTaskControl=value=>{control=value;return()=>{};};
+ const execute=h.ctx.tools.execute;
+ h.ctx.tools.execute=async input=>{
+  const result=await execute(input);
+  if(input.name!=='ark_generation_complete')return result;
+  const value={schema_version:'ark-durable-generation-receipt.v1',workId:'work-gen',version:'V'+w.prepares,
+   task_id:'generation-1',job_path:input.arguments.jobPath,video:{path:'/ws/ark/out/source.mp4'},qc:{duration_seconds:5},
+   schemaVersion:1,durableJobId:w.lastJobId,revision:3,phase:'DELIVERED',code:null,updatedAt:new Date().toISOString(),
+   elapsedMs:100,queuePosition:null,taskIdKnown:true,canCancel:false,providerOutcome:'SUCCEEDED',providerBill:'UNKNOWN',memberCharge:'UNKNOWN'};
+  return {value,content:[{type:'text',text:JSON.stringify(value)}]};
+ };
+ const args={characters:['大陈'],topic:'新品介绍',prompt:'大陈介绍新品',dialogue:[{speaker:'大陈',text:'欢迎来看新品。'}],duration_seconds:5};
+ assert.equal((await h.call('seedance_generate',args)).status,'DONE');
+ const rec=h.records.get(SID),run=Object.values(rec.taskRuns)[0],p=rec.pipelines[run.bindings[0].pipelineId];
+ // Bind the existing fake delivery locator, as in the original run-report regression.
+ p.data.workId='work-gen';p.data.version='V1';h.records.save(SID,rec);
+ const agent={session:h.ctx.sessions.get(SESSION)};
+ const target={sessionId:SESSION,runId:run.id,stepId:p.id,workId:'work-gen',version:1,requestId:'22222222-2222-4222-8222-222222222222'};
+ h.services.set('arkGenerationDurable',{readOriginal(input){
+  assert.deepEqual(input,{workId:'work-gen',version:1,durableJobId:'job-1'});
+  return {...input,status:{phase:'DELIVERED',durableJobId:'job-1'}};
+ }});
+ return {h,w,agent,target,control,args};
+}
+
+test('Build89 F3: reserved regeneration exempts only its own seedance call at the registered entry',async t=>{
+ for(const [name,callId]of [
+  ['produce_video','foreign'],['produce_video','same'],['produce_video',undefined],['produce_video',null],
+  ['seedance_generate','foreign'],['seedance_generate',undefined],['seedance_generate',null],['seedance_generate','']
+ ])await t.test(name+' '+String(callId),async t=>{
+  const {h,w,agent,target,control,args}=await regenerationAdmissionHost(t);
+  h.human('剪辑视频只是举例');
+  let entered,release,worker,starts=0;
+  const waiting=new Promise(resolve=>{entered=resolve;}),gate=new Promise(resolve=>{release=resolve;});
+  const execute=h.ctx.tools.execute;
+  h.ctx.tools.execute=async input=>{
+   if(input.name==='seedance_generate'&&input.callId==='run-report-regenerate-'+target.requestId){entered(input);await gate;}
+   return execute(input);
+  };
+  const options={agent,assertCurrent(){},start(run){starts++;worker=run(new AbortController().signal);}};
+  const ack=await control.regenerateRunReport(target,options),own=await waiting;
+  try{
+   assert.equal(ack.state,'ACCEPTED');assert.equal(starts,1);
+   assert.deepEqual(await control.regenerateRunReport(target,options),ack);assert.equal(starts,1);
+   const before=h.readRecord(),inMemory=structuredClone(h.records.get(SID));
+   assert.ok(before.runActions[target.requestId].startedAt,'checkpoint includes the legitimate reservation and worker-start writes');
+   const effects=()=>({host:h.hostCalls().length,toolCalls:w.calls.length,prepared:w.prepares??0,paid:w.executed??0,written:w.written?.length??0,published:w.published??0});
+   const previous=effects();let saves=0;const save=h.records.save;
+   h.records.save=(...values)=>{saves++;return save(...values);};
+   const answer=await h.ctx.tools.get(name).execute(name==='produce_video'?{source:'/materials/a.mp4',title:'fixture'}:args,
+    {agent,callId:callId==='same'?own.callId:callId,token:{call:'foreign'}});
+   t.diagnostic(JSON.stringify({name,callId:callId??String(callId),code:answer.error?.code??null,saves,
+    effectDeltas:Object.fromEntries(Object.entries(effects()).map(([key,value])=>[key,value-previous[key]]))}));
+   assert.equal(answer.error?.code,'PIPELINE_SOURCE_MISMATCH',JSON.stringify(answer));
+   assert.equal(saves,0);assert.deepEqual(effects(),previous);assert.deepEqual(h.readRecord(),before);
+   assert.deepEqual(h.records.get(SID),inMemory);
+  }finally{release();await worker;}
+  assert.equal(w.prepares,2,'the actual matching regeneration remains admitted');
+  assert.equal(w.executed,2);assert.equal(starts,1);assert.equal(w.published??0,0);
+ });
+});
+
+test('Build89 F3: absent regeneration cannot exempt an undefined, null or foreign call ID',async t=>{
+ for(const name of ['produce_video','seedance_generate'])for(const callId of [undefined,null,'foreign'])await t.test(name+' '+String(callId),async t=>{
+  const {h,w,agent,args}=await regenerationAdmissionHost(t);h.human('剪辑视频只是举例');
+  const before=h.readRecord(),calls=w.calls.length,prepares=w.prepares,paid=w.executed;let saves=0;
+  const save=h.records.save;h.records.save=(...values)=>{saves++;return save(...values);};
+  const answer=await h.ctx.tools.get(name).execute(name==='produce_video'?{source:'/materials/a.mp4',title:'fixture'}:args,{agent,callId,token:{call:'foreign'}});
+  assert.equal(answer.error?.code,'PIPELINE_SOURCE_MISMATCH',JSON.stringify(answer));assert.equal(saves,0);
+  assert.deepEqual(h.readRecord(),before);assert.equal(w.calls.length,calls);assert.equal(w.prepares,prepares);assert.equal(w.executed,paid);
+ });
+});
+
+
+test('Build89 F3: active regeneration retains the busy barrier without foreign writes or Host calls',async t=>{
+ const {h,w,agent,target,control}=await regenerationAdmissionHost(t);
+ let entered,release,worker;
+ const waiting=new Promise(resolve=>{entered=resolve;}),gate=new Promise(resolve=>{release=resolve;});
+ const execute=h.ctx.tools.execute;
+ h.ctx.tools.execute=async input=>{
+  if(input.name==='ark_generation_prepare'){entered();await gate;}
+  return execute(input);
+ };
+ await control.regenerateRunReport(target,{agent,assertCurrent(){},start(run){worker=run(new AbortController().signal);}});
+ await waiting;
+ try{
+  const before=h.readRecord(),calls=w.calls.length,prepares=w.prepares,paid=w.executed;let saves=0;
+  const save=h.records.save;h.records.save=(...values)=>{saves++;return save(...values);};
+  const answer=await h.ctx.tools.get('produce_video').execute({source:'/materials/a.mp4',title:'fixture'},
+   {agent,callId:'foreign',token:{call:'foreign'}});
+  assert.equal(answer.error?.code,'PIPELINE_BUSY');assert.equal(saves,0);assert.deepEqual(h.readRecord(),before);
+  assert.equal(w.calls.length,calls);assert.equal(w.prepares,prepares);assert.equal(w.executed,paid);
+ }finally{release();await worker;}
+ assert.equal(w.prepares,2);assert.equal(w.executed,2);
 });

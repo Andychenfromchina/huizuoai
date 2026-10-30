@@ -557,8 +557,8 @@ test('ingest closure binds both reviewed media files and rejects stale fixed pin
  const closure=await fs.readFile(join(root,'app/input/packages/dsh-local-media-drawing/ingest-closure.mjs'),'utf8');
  const roles=JSON.parse(closure.match(/^const ROLES = (.*);$/m)[1]);
  const expected=[
-  ['ffmpeg',9457200,'99758c68e4631f60aaf8feb8ae5d753e070b4934a445023440dc9dc9f1970334'],
-  ['ffprobe',9249040,'d0090b80109e12b429e68394bfa48e7dc627d65e8479e1e82887a32f3ec428b3'],
+  ['ffmpeg',11727536,'00a5a0329d4e014b403fcaaa7404e48af0bd436e966ba3041a1359a2c21bde04'],
+  ['ffprobe',11519328,'61c38f568b7b9a57cda2d0b0d2313ede60bab858d6cdc83c813e6dba2bcc8cc8'],
  ];
  assert.deepEqual(roles.filter(r=>expected.some(([role])=>role===r.role)).map(r=>[r.role,r.bytes,r.sha256]),expected);
  const files=roles.map(({role,runtimeRelativePath,bytes,sha256})=>({role,path:'/fixture/'+runtimeRelativePath,bytes,sha256}));
@@ -568,6 +568,8 @@ test('ingest closure binds both reviewed media files and rejects stale fixed pin
  const binding={runtime,implementation:{files,sha256:implementationIdentity(files).sha256}};
  assert.deepEqual(validateIngestBinding(binding),binding);
  for(const [role,bytes,sha256] of [
+  ['ffmpeg',9457200,'99758c68e4631f60aaf8feb8ae5d753e070b4934a445023440dc9dc9f1970334'],
+  ['ffprobe',9249040,'d0090b80109e12b429e68394bfa48e7dc627d65e8479e1e82887a32f3ec428b3'],
   ['ffmpeg',9457376,'5640ae6fc6f18dc95a871962e6c6c393daefa1fd83dbb42ab14a3248e4e3cafd'],
   ['ffprobe',9249216,'b6b159c07ffa6357d2d99c3f62c864c36a6395a5fe221657f9eba9b4af321311'],
  ]){

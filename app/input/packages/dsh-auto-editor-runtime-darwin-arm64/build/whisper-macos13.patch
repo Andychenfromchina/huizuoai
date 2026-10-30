@@ -1,0 +1,17 @@
+--- a/ggml/src/ggml-blas/CMakeLists.txt
++++ b/ggml/src/ggml-blas/CMakeLists.txt
+@@ -16,8 +16,12 @@
+                             )
+ 
+     if (${GGML_BLAS_VENDOR} MATCHES "Apple")
+-        add_compile_definitions(ACCELERATE_NEW_LAPACK)
+-        add_compile_definitions(ACCELERATE_LAPACK_ILP64)
++        # The new Accelerate BLAS ABI is available only from macOS 13.3.
++        # Keep Apple's legacy BLAS ABI when building for earlier deployment targets.
++        if (NOT CMAKE_OSX_DEPLOYMENT_TARGET OR CMAKE_OSX_DEPLOYMENT_TARGET VERSION_GREATER_EQUAL "13.3")
++            add_compile_definitions(ACCELERATE_NEW_LAPACK)
++            add_compile_definitions(ACCELERATE_LAPACK_ILP64)
++        endif()
+         add_compile_definitions(GGML_BLAS_USE_ACCELERATE)
+     elseif ("${BLAS_INCLUDE_DIRS}" STREQUAL "")
+         # BLAS_INCLUDE_DIRS is missing in FindBLAS.cmake.

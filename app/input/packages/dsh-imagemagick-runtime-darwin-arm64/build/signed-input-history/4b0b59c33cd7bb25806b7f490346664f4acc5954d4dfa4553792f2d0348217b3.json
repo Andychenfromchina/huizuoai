@@ -1,0 +1,88 @@
+{
+  "schema": "huizuo-imagemagick-runtime.v1",
+  "version": "7.1.2-34-huizuo.macos13.1",
+  "architecture": "arm64",
+  "minimumMacOS": "13.0",
+  "binary": {
+    "path": "bin/magick",
+    "bytes": 5876392,
+    "sha256": "e6c70f258e99d53d0aa72af9e9b2fbeb19d9571d1e9104f93abd7c401500229a",
+    "signature": "LINKER_ADHOC_ONLY",
+    "preDeveloperIDSigningSha256": "e6c70f258e99d53d0aa72af9e9b2fbeb19d9571d1e9104f93abd7c401500229a"
+  },
+  "archives": [
+    {
+      "name": "libpng16.a",
+      "sha256": "5d4ca105d7e35e60ababa9731a3a2e3c82de8e8b635bb94d3426189c7d906c4b",
+      "bytes": 289328
+    },
+    {
+      "name": "libjpeg.a",
+      "sha256": "0051c506b539d38f11d4dabd13836f4bb6eff4612064b5ddecef949aa2e9494c",
+      "bytes": 819976
+    },
+    {
+      "name": "libfreetype.a",
+      "sha256": "fde788f6af20585300b717142db0681e8944c6b4b9808e34bda9d44089da94cf",
+      "bytes": 922440
+    }
+  ],
+  "features": [
+    "PNG",
+    "JPEG",
+    "FreeType CJK text",
+    "crop",
+    "resize",
+    "composite",
+    "gradient"
+  ],
+  "otherFormats": "Not claimed by this cover-runtime acceptance; product image ingestion keeps its existing six-format chain.",
+  "dynamicDependencies": [
+    "/usr/lib/libz.1.dylib",
+    "/usr/lib/libSystem.B.dylib",
+    "/usr/lib/libc++.1.dylib"
+  ],
+  "environment": "No fixed prefix, Homebrew, MAGICK_HOME or third-party dylib needed; explicit product font path required.",
+  "scope": "PRE_SIGN_INPUT_NOT_FINAL: linker adhoc only; Developer ID signing and notarization NOT_RUN. Local CLI acceptance only; installed App, video card and actual macOS13 machine acceptance NOT_RUN.",
+  "sourceArchives": [
+    {
+      "bytes": 10261000,
+      "sha256": "55fe0ec246245b46c429f9e6bc65294ad4a78a66b88abd9817971ca157856323",
+      "name": "ImageMagick-7.1.2-34.tar.xz"
+    },
+    {
+      "bytes": 2549854,
+      "sha256": "c27ad72a68da151177929aa969ae773a2da5ac2af9ce946079314fdac8cece7f",
+      "name": "libjpeg-turbo-3.2.1.tar.gz"
+    },
+    {
+      "bytes": 1074540,
+      "sha256": "d80dd2a38a37f803cb9b6ac7b14bd6e74ddc3b654780a8380bdf93523fdb4389",
+      "name": "libpng-1.6.59.tar.xz"
+    },
+    {
+      "bytes": 2716928,
+      "sha256": "93cd47eb719c325107f2d3cf087d06299e944c3b48a40b55537302304dea1dd5",
+      "name": "freetype-2.15.0.tar.xz"
+    }
+  ],
+  "sourceBuild": {
+    "minimumMacOS": "13.0",
+    "allThirdPartyStaticLibrariesRebuilt": true,
+    "machOLoadCommandsPatched": false,
+    "reuseOfOldMacOS15Objects": false,
+    "actualObjectInspection": "853 objects across 11 native/library files, all minimum <=13.0",
+    "buildFlags": "MACOSX_DEPLOYMENT_TARGET=13.0; CFLAGS/CXXFLAGS/LDFLAGS include -mmacosx-version-min=13.0; CMake target 13.0; existing file-prefix mapping retained",
+    "distributionReview": "REVIEW_PENDING"
+  },
+  "acceptance": {
+    "originalChinesePortraitAndLandscape": "PASS",
+    "pngJpegRoundTrip": "PASS",
+    "chineseSpaceRelocation": "PASS",
+    "allFiveDecodedOutputsIdenticalToPriorAcceptance": true,
+    "actualMacOS13Machine": "NOT_RUN",
+    "installedApp": "NOT_RUN",
+    "videoCard": "NOT_RUN",
+    "finalAppSigningNotarization": "NOT_RUN"
+  }
+}

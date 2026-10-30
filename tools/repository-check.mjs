@@ -30,13 +30,51 @@ function fontApproval(name) {
       license: root + 'LICENSE-NotoSansCJK-OFL-1.1.txt' };
   }
 }
-// Exact previously signed source inputs only; this is not a Mach-O allowlist.
+// Exact signed native rebuild inputs only; this is not a Mach-O allowlist.
 const signedMediaPins = {
-  'build-inputs/signed-media/ffmpeg': [9457200, '99758c68e4631f60aaf8feb8ae5d753e070b4934a445023440dc9dc9f1970334'],
-  'build-inputs/signed-media/ffprobe': [9249040, 'd0090b80109e12b429e68394bfa48e7dc627d65e8479e1e82887a32f3ec428b3'],
+  'build-inputs/signed-media/ffmpeg': [11727536, '00a5a0329d4e014b403fcaaa7404e48af0bd436e966ba3041a1359a2c21bde04'],
+  'build-inputs/signed-media/ffprobe': [11519328, '61c38f568b7b9a57cda2d0b0d2313ede60bab858d6cdc83c813e6dba2bcc8cc8'],
 };
-const signedMediaSource = { path: 'provenance/signed-media-inputs.json', bytes: 9548,
-  sha256: 'f916c0e8003bfac177bf5c5cf2d1c1b1e7dc0cbd25f82cbfa2f702472a1706fd' };
+const signedMediaSource = { path: 'provenance/signed-media-inputs.json', bytes: 31350,
+  sha256: '04718ceb6d0650ae8cd93370871e5e52720c7033c0075ce03721baab59588759' };
+
+// Only the reviewed, exact Build89 paths in this pinned source record. No extension-wide exception.
+const r69InputSource = {"path":"provenance/r69-input-assets.json","bytes":215366,"sha256":"b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"};
+const r69Proof = readFileSync(new URL('../' + r69InputSource.path, import.meta.url));
+if (r69Proof.length !== r69InputSource.bytes ||
+    createHash('sha256').update(r69Proof).digest('hex') !== r69InputSource.sha256)
+  throw new Error('Build89 input classification provenance changed');
+const r69InputRows = new Map(JSON.parse(r69Proof).assets.map(row => [row.path, row]));
+function inputFormat(bytes, format) {
+  const hex = (offset, value) => bytes.subarray(offset, offset + value.length / 2).equals(Buffer.from(value, 'hex'));
+  switch (format) {
+    case 'macho': return hex(0, 'cffaedfe');
+    case 'otf': return bytes.subarray(0, 4).toString() === 'OTTO';
+    case 'png': return hex(0, '89504e470d0a1a0a');
+    case 'jpeg': return hex(0, 'ffd8ff');
+    case 'gif': return ['GIF87a', 'GIF89a'].includes(bytes.subarray(0, 6).toString());
+    case 'bmp': return bytes.subarray(0, 2).toString() === 'BM';
+    case 'tiff': return hex(0, '49492a00') || hex(0, '4d4d002a');
+    case 'webp': return bytes.subarray(0, 4).toString() === 'RIFF' && bytes.subarray(8, 12).toString() === 'WEBP';
+    case 'heic': return bytes.subarray(4, 8).toString() === 'ftyp' && ['heic', 'heix', 'mif1'].includes(bytes.subarray(8, 12).toString());
+    case 'avif': return bytes.subarray(4, 8).toString() === 'ftyp' && ['avif', 'avis'].includes(bytes.subarray(8, 12).toString());
+    case 'tar-gzip': return hex(0, '1f8b08');
+    default: return false;
+  }
+}
+function checkedOrdinary(path) {
+  const before = lstatSync(path);
+  if (!before.isFile() || before.nlink !== 1 || realpathSync(path) !== path) throw new Error('input alias');
+  const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const same = s => ['dev', 'ino', 'mode', 'nlink', 'size', 'mtimeMs', 'ctimeMs'].every(k => s[k] === before[k]);
+    if (!same(fstatSync(fd))) throw new Error('input changed before read');
+    const bytes = readFileSync(fd);
+    if (!same(fstatSync(fd)) || !same(lstatSync(path)) || realpathSync(path) !== path) throw new Error('input changed');
+    return {bytes, stat: before};
+  } finally { closeSync(fd); }
+}
+
 export function inspectFile(name, bytes, asset, licenseBytes, physical) {
   const findings = [];
   if (/(^|\/)(?:\.env(?:\..*)?|id_rsa|id_ed25519|cookies\.txt)$|\.(?:p12|pfx|key|pem|db(?:-wal|-shm)?|sqlite(?:3|-wal|-shm)?|jsonl)$/i.test(name))
@@ -57,12 +95,20 @@ export function inspectFile(name, bytes, asset, licenseBytes, physical) {
     && asset.bytes === media[0] && asset.sha256 === media[1]
     && bytes.subarray(0,4).equals(Buffer.from([207,250,237,254]))
     && physical?.regular === true && physical.canonical === true && physical.nlink === 1 && physical.mode === 0o755
-    && asset.source?.kind === 'approved-k3-signed-media'
+    && asset.source?.kind === 'approved-signed-media-rebuild'
     && ['path','bytes','sha256'].every(key => asset.source[key] === signedMediaSource[key])
     && Buffer.isBuffer(licenseBytes) && licenseBytes.length === signedMediaSource.bytes
     && createHash('sha256').update(licenseBytes).digest('hex') === signedMediaSource.sha256;
-  if (bytes.length > 8 * 1024 * 1024 && !approvedFont && !approvedMedia) findings.push({path:name,rule:'large-file'});
-  const classified = approvedFont || approvedMedia || identityMatches
+  const input = r69InputRows.get(name);
+  const approvedInput = identityMatches && input && asset.format === input.format && asset.mode === input.mode
+    && asset.bytes === input.bytes && asset.sha256 === input.sha256 && inputFormat(bytes, input.format)
+    && asset.source?.kind === 'reviewed-build89-input'
+    && ['path', 'bytes', 'sha256'].every(key => asset.source[key] === r69InputSource[key])
+    && Buffer.isBuffer(licenseBytes) && licenseBytes.equals(r69Proof)
+    && physical?.regular === true && physical.canonical === true && physical.nlink === 1
+    && physical.mode === parseInt(input.mode, 8) && physical.evidenceValid === true;
+  if (bytes.length > 8 * 1024 * 1024 && !approvedFont && !approvedMedia && !approvedInput) findings.push({path:name,rule:'large-file'});
+  const classified = approvedFont || approvedMedia || approvedInput || !input && identityMatches
     && ((asset.format === 'png' && name.endsWith('.png') && bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10])))
       || (asset.format === 'icns' && name.endsWith('.icns') && bytes.subarray(0, 4).toString() === 'icns')
       || (asset.format === 'ico' && name.endsWith('.ico') && bytes.length >= 6
@@ -79,6 +125,19 @@ export function inspectFile(name, bytes, asset, licenseBytes, physical) {
 export function inspectPath(name, asset, root = process.cwd()) {
   const path = resolve(root, name), before = lstatSync(path);
   if (before.isSymbolicLink()) return [{path:name,rule:'symlink-requires-review'}];
+  const input = r69InputRows.get(name);
+  if (input) {
+    try {
+      const proof = checkedOrdinary(resolve(root, r69InputSource.path)).bytes;
+      const evidenceValid = proof.equals(r69Proof) && input.source.evidenceFiles.every(row => {
+        const result = checkedOrdinary(resolve(root, row.path)).bytes;
+        return result.length === row.bytes && createHash('sha256').update(result).digest('hex') === row.sha256;
+      });
+      const held = checkedOrdinary(path);
+      return inspectFile(name, held.bytes, asset, proof, {regular:true, canonical:true,
+        nlink:held.stat.nlink, mode:held.stat.mode & 0o7777, evidenceValid});
+    } catch { return [{path:name,rule:'build89-input-path-or-evidence'}]; }
+  }
   const approved = fontApproval(name);
   let evidence;
   const evidenceName = approved?.license ?? (signedMediaPins[name] ? signedMediaSource.path : undefined);

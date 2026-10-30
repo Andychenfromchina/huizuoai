@@ -1,4 +1,4 @@
-/** Replay the source-reviewed cumulative B84 wire delta after normal Typert generation. */
+/** Replay the source-reviewed cumulative B84 wire delta (rebased for R69, see r69PaidPathRebase) after normal Typert generation. */
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, lstatSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -9,7 +9,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const delta = JSON.parse(readFileSync(new URL('../provenance/video-wire-delta.json', import.meta.url), 'utf8'));
 const names = ['typert.host.js', 'typert.remote-client.js'];
 if (delta.schemaVersion !== 1 || JSON.stringify(Object.keys(delta.files)) !== JSON.stringify(names)) throw new Error('invalid video wire delta');
-if (delta.finalBodySha256 !== '9ae4b19d06f136ac6195fd1a856a18ac0d41ac4f65a9fd2f8cc6eb2688e95c7b') throw new Error('unreviewed cumulative video wire contract');
+if (delta.finalBodySha256 !== 'ad4c3c6f13b6583264950b7707b525cca1b466efc7c4116336fce94acfdba8e7') throw new Error('unreviewed cumulative video wire contract');
 const marker = "import { z } from 'zod'\n";
 const outputs = names.map(name => {
   const path = resolve(root, 'core/packages/settings/video-settings/lib', name);

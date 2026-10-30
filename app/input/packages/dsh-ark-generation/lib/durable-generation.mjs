@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 // C-9 (chat C): the one Seedance state machine: transitions, journal, capacity predicate, queue diagnosis.
 import { assertTransition, transitionTriggerSql, isTransition, journalAppend, journalEntry, OCCUPIES_SQL, DISPATCHABLE_SQL,
   COLLECTION_DEADLINE_MS, lifecycleView, preparationState, queueDiagnosis, sameVerdict } from './seedance-queue.mjs';
@@ -249,6 +249,45 @@ export function classifyCreateOutcome(result, verifyNotSent = () => false) {
  * Extends the existing SubmissionLedger connection. Does not open a database,
  * resolve credentials, scan historical data, create jobs or grant authorization.
  */
+// R69 / UR-02 (C §5.4): what the row keeps of a check. `result` is checkOriginalCreate's result (the next `previous`).
+function originalCheckRecord(result, at) {
+  const evidence = result?.evidence ?? {};
+  const reads = Array.isArray(evidence.emptyReads) ? evidence.emptyReads.length : 0;
+  return JSON.stringify({ verdict: result.verdict, reason: result.reason, checkedAt: new Date(at).toISOString(), reads: Math.max(1, reads),
+    evidenceSha256: createHash('sha256').update(JSON.stringify(evidence)).digest('hex'),
+    result: JSON.parse(JSON.stringify({ verdict: result.verdict, ...(result.taskId ? { taskId: result.taskId } : {}), reason: result.reason, evidence })) });
+}
+const ATTEMPT_OUTCOME = { TASK_ACCEPTED: 'ACCEPTED', TASK_ACCEPTED_RECOVERED: 'ACCEPTED', CREATE_REJECTED: 'REJECTED',
+  CREATE_NOT_SENT_PROVEN: 'NOT_ACCEPTED_PROVEN', ORIGINAL_CHECKED_NOT_ACCEPTED: 'NOT_ACCEPTED_PROVEN', PAID_RESUBMIT_LIMIT: 'NOT_ACCEPTED_PROVEN',
+  CREATE_RATE_LIMITED: 'RATE_LIMITED' };
+/**
+ * R69 / UR-02 (C §4.2): the closed `submission` block of a task-intent request: every POST (the last ≤ 10, numbered up to
+ * the exact count), its settled outcome, the last original check, and tasksCreated (1 once a task is held, 0 only when every
+ * attempt is proven not accepted or rejected, null otherwise: never a zero for an unknown).
+ */
+function submissionView(r) {
+  if (r.sd_request_intent === null || r.approval_id !== 'request-' + r.sd_id) return {};
+  let journal; try { journal = JSON.parse(r.sd_journal ?? '[]'); } catch { return {}; }
+  if (!Array.isArray(journal)) return {};
+  const attempts = [];
+  for (const entry of journal) {
+    if (entry?.code === 'CREATE_DISPATCH_INTENT') { attempts.push({ at: entry.at, outcome: 'UNKNOWN', httpStatus: null, providerCode: null }); continue; }
+    const last = attempts.at(-1);
+    if (last && Object.hasOwn(ATTEMPT_OUTCOME, entry?.code)) last.outcome = ATTEMPT_OUTCOME[entry.code];
+  }
+  const count = Math.max(r.sd_dispatches ?? 0, attempts.length);
+  if (!count || !attempts.length) return {};
+  const latest = attempts.at(-1);
+  if (Number.isSafeInteger(r.http_status)) latest.httpStatus = r.http_status;
+  if (latest.outcome === 'REJECTED') { try { latest.providerCode = JSON.parse(r.sd_error)?.code ?? null; } catch { latest.providerCode = null; } }
+  const shown = attempts.slice(-10).map((a, i, list) => ({ n: count - list.length + i + 1, at: a.at, outcome: a.outcome, httpStatus: a.httpStatus,
+    providerCode: typeof a.providerCode === 'string' && /^[A-Za-z][A-Za-z0-9._-]{0,79}$/.test(a.providerCode) ? a.providerCode : null }));
+  let check = null;
+  try { const v = r.sd_original_check === null ? null : JSON.parse(r.sd_original_check); if (v) check = { verdict: v.verdict, checkedAt: v.checkedAt, reads: v.reads, reason: v.reason }; } catch { check = null; }
+  const complete = attempts.length === count;
+  const tasksCreated = r.task_id !== null ? 1 : complete && attempts.every(a => ['NOT_ACCEPTED_PROVEN', 'REJECTED'].includes(a.outcome)) ? 0 : null;
+  return { submission: { schemaVersion: 1, requestId: r.approval_id, attemptCount: count, attempts: shown, originalCheck: check, tasksCreated } };
+}
 export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
   const db = ledger?.db;
   if (!db?.prepare || !db?.exec) fail('DURABLE_LEDGER_REQUIRED');
@@ -271,7 +310,10 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
       sd_remote_done: 'INTEGER NOT NULL DEFAULT 0', sd_error: 'TEXT', sd_delivery: 'TEXT', sd_recovery: 'TEXT',
       sd_request_id: 'TEXT', sd_correlation: 'TEXT', sd_provider_outcome: "TEXT NOT NULL DEFAULT 'UNKNOWN'", sd_request_evidence:'TEXT',
       sd_preparation_id:'TEXT',sd_admission:'TEXT',sd_request_intent:'TEXT',sd_dispatch_token:'TEXT',sd_legacy_source:'TEXT',sd_media:'TEXT',sd_usage:'TEXT',sd_usage_cost:'TEXT',sd_resume_phase:'TEXT',sd_source_root:'TEXT',
-      sd_journal:'TEXT',sd_queue:'TEXT' // C-9: transition journal; last queue diagnosis (additive, nullable)
+      sd_journal:'TEXT',sd_queue:'TEXT', // C-9: transition journal; last queue diagnosis (additive, nullable)
+      // R69 / UR-02 (C §5.4): automatic resubmits after a proven "not accepted" (0–2), the last original-check verdict,
+      // and the exact number of POSTs of this request (the journal keeps only its last 64 entries).
+      sd_resubmits:'INTEGER NOT NULL DEFAULT 0',sd_original_check:'TEXT',sd_dispatches:'INTEGER NOT NULL DEFAULT 0'
     };
     for (const [name, type] of Object.entries(columns)) {
       if (!existing.has(name)) db.exec('ALTER TABLE ark_submissions ADD COLUMN ' + name + ' ' + type);
@@ -459,16 +501,16 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
 
   const store = {
     enqueue(scope, input, verifyAdmission) {
-      const request=Object.hasOwn(input??{},'requestId');
-      closed(input,request?['durableJobId','requestId','requestKey','jobId','jobDigest','outputDir','binding','preparationId','intent']:
-        ['durableJobId','approvalId','nonce','jobId','jobDigest','outputDir','binding','budget','preparationId','admission']);
-      const intent=request?requestIntent(input.intent):null;
-      // Existing column names are historical. A normal request stores no approval or native proof.
-      if(request)input={...input,approvalId:input.requestId,nonce:input.requestKey,budget:null};
+      // R69 / UR-12 (C §1): a paid request is only the member's task intent. The approval-era form (approval id, nonce,
+      // Host budget, native admission) is no longer accepted. Existing column names are historical; nothing stores an
+      // approval, a budget or a native proof.
+      closed(input,['durableJobId','requestId','requestKey','jobId','jobDigest','outputDir','binding','preparationId','intent']);
+      const intent=requestIntent(input.intent);
+      input={...input,approvalId:input.requestId,nonce:input.requestKey};
       for (const key of ['durableJobId','approvalId','nonce','jobId']) id(input[key], key);
       digest(input.jobDigest, 'jobDigest'); relative(input.outputDir, 'outputDir');
       const binding = bindings(input.binding);
-      const admission=request?null:admissionFacts(input.admission);id(input.preparationId,'preparationId');
+      const admission=null;id(input.preparationId,'preparationId');
       return scopedWrite(scope, () => {
         const old = db.prepare('SELECT * FROM ark_submissions WHERE approval_id=? OR nonce=? OR job_digest=? OR output_dir=?')
           .get(input.approvalId, input.nonce, input.jobDigest, input.outputDir);
@@ -479,23 +521,16 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
               old.sd_preparation_id===input.preparationId&&old.sd_admission===admission&&old.sd_request_intent===intent) return view(old);
           fail('APPROVAL_ALREADY_CONSUMED');
         }
-        if(request&&db.prepare('SELECT sd_id FROM ark_submissions WHERE sd_owner=? AND sd_scope=? AND sd_request_intent=?')
+        if(db.prepare('SELECT sd_id FROM ark_submissions WHERE sd_owner=? AND sd_scope=? AND sd_request_intent=?')
           .get(scope.ownerKey,scope.recoveryScope,intent))fail('GENERATION_REQUEST_ALREADY_SUBMITTED','taskSource');
         const preparation=store.preparation(scope,input.preparationId),p=preparation.input;
         if(p.step!=='PREPARED_OFFLINE'||p.durableJobId!==input.durableJobId||p.snapshot.job_id!==input.jobId||
-          p.snapshot.job_version!==input.binding.version||p.sessionId!==input.binding.sessionId||p.taskId!==input.binding.taskId||p.workId!==input.binding.workId||
-          !request&&(p.preparationSha256!==input.admission.preparationSha256||p.rightsSha256!==input.admission.rightsSha256))fail('PREPARATION_BINDING_DRIFT');
-        if(!request&&input.admission.expiresAtMs<=timestamp())fail('PAID_APPROVAL_EXPIRED');
+          p.snapshot.job_version!==input.binding.version||p.sessionId!==input.binding.sessionId||p.taskId!==input.binding.taskId||p.workId!==input.binding.workId)fail('PREPARATION_BINDING_DRIFT');
         // The existing Host checks the actual task source and account in this transaction.
         synchronousCheck(verifyAdmission,input,preparation);
-        // Reuse the original budget transaction; never create a parallel reservation.
-        if (input.budget !== null || ledger.budgetRequired || ledger.budgetGrant?.() !== undefined) {
-          if (!input.budget || typeof ledger.reserveInTransaction !== 'function') fail('BUDGET_QUOTE_REQUIRED');
-          ledger.reserveInTransaction({ ...input.budget, operationId: input.approvalId, jobDigest: input.jobDigest });
-        }
         const at = new Date(timestamp()).toISOString();
         // C-9: the admitted request is the confirmation; it is journaled as PREPARED → CONFIRMED → QUEUED.
-        const journal=journalAppend(journalAppend(null,{rev:preparation.revision+1,at,from:'PREPARED',to:'CONFIRMED',phase:[null,null],sendFact:'NOT_SENT',code:request?'TASK_INTENT_ADMITTED':'PAID_APPROVAL_ADMITTED'}),
+        const journal=journalAppend(journalAppend(null,{rev:preparation.revision+1,at,from:'PREPARED',to:'CONFIRMED',phase:[null,null],sendFact:'NOT_SENT',code:'TASK_INTENT_ADMITTED'}),
           {rev:preparation.revision+1,at,from:'CONFIRMED',to:'QUEUED',phase:[null,'QUEUED'],sendFact:'NOT_SENT',code:'QUEUED'});
         db.prepare(`INSERT INTO ark_submissions
           (approval_id,nonce,job_id,job_digest,output_dir,state,created_at,updated_at,
@@ -584,6 +619,10 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
       // the same uncertainty without changing raw evidence, leases or revisions.
       if (legacy) r = {...r, sd_send_fact:'UNKNOWN', sd_error:null, sd_deadline:deadline ?? 0,
         sd_phase:deadline === null ? 'COLLECTION_STOPPED' : deadline <= timestamp() ? 'COLLECTION_DEADLINE_REACHED' : 'SUBMISSION_UNCERTAIN'};
+      // R69 (UR-12, UR-16; C §4.2): an approval-era row that was never sent waits for no confirmation. It is shown as
+      // CANCELLED / LEGACY_JOB_NOT_SENT (never sent, nothing charged); a new generate request still converts it.
+      const legacyUnsent = !legacy && r.sd_phase === 'NEEDS_CONFIRMATION' && r.sd_send_fact === 'NOT_SENT' && r.task_id === null;
+      if (legacyUnsent) r = {...r, sd_phase:'CANCELLED'};
       const queuePosition = r.sd_phase === 'QUEUED' ? db.prepare("SELECT count(*) AS n FROM ark_submissions WHERE sd_owner=? AND sd_provider=? AND sd_scope=? AND sd_account=? AND sd_phase='QUEUED' AND rowid<=?").get(...scopeArgs(scope),scope.accountKey,r.queue_order).n : null;
       const history=legacyHistory(r);
       let error;try{error=r.sd_error===null?null:JSON.parse(r.sd_error);}catch(e){if(!history)throw e;error=null;}
@@ -593,7 +632,7 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
       const lifecycle=lifecycleView(r,{now:timestamp(),position:queuePosition});
       if (legacy) lifecycle.deadlineAt = deadline === null ? null : new Date(deadline).toISOString();
       return Object.freeze({ schemaVersion:1, durableJobId:r.sd_id, revision:r.sd_revision, phase:r.sd_phase,
-        code:legacy ? r.sd_phase : history ? (['SUBMISSION_UNCERTAIN','COLLECTION_STOPPED','COLLECTION_DEADLINE_REACHED'].includes(r.sd_phase)?r.sd_phase:r.outcome_code) : r.sd_provider_outcome==='REJECTED'?r.outcome_code:error ? error.code : lifecycle.queue?.blocked ? 'QUEUE_BLOCKED' : r.outcome_code, updatedAt:r.updated_at,
+        code:legacyUnsent ? 'LEGACY_JOB_NOT_SENT' : legacy ? r.sd_phase : history ? (['SUBMISSION_UNCERTAIN','COLLECTION_STOPPED','COLLECTION_DEADLINE_REACHED'].includes(r.sd_phase)?r.sd_phase:r.outcome_code) : r.sd_provider_outcome==='REJECTED'?r.outcome_code:error ? error.code : lifecycle.queue?.blocked ? 'QUEUE_BLOCKED' : r.outcome_code, updatedAt:r.updated_at,
         ...(r.sd_provider_outcome==='REJECTED'?{providerError}:{}),
         elapsedMs:Math.max(0,timestamp()-(Number.isSafeInteger(r.sd_first_intent)&&r.sd_first_intent>=0?r.sd_first_intent:Number.isSafeInteger(Date.parse(r.created_at))?Date.parse(r.created_at):timestamp())), queuePosition,
         taskIdKnown:r.task_id!==null, canCancel:['QUEUED','NEEDS_CONFIRMATION','SUBMITTING',...ACTIVE].includes(r.sd_phase),
@@ -601,7 +640,7 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
         ...(r.sd_recovery===null?{}:{recovery:{...JSON.parse(r.sd_recovery),providerTaskId:r.task_id,localTaskId:r.job_id,
           workId:JSON.parse(r.sd_binding).workId,version:JSON.parse(r.sd_binding).version,sendFact:r.sd_send_fact}}),
         usage:r.sd_usage===null?null:JSON.parse(r.sd_usage),usageCost:r.sd_usage_cost===null?null:JSON.parse(r.sd_usage_cost),
-        providerBill:'UNKNOWN', memberCharge:'UNKNOWN', lifecycle });
+        providerBill:'UNKNOWN', memberCharge:'UNKNOWN', lifecycle, ...submissionView(r) });
     },
     claim(scope, jobId, serviceId, { dispatch = false, configured = 2, verifiedLimit = null, checkPolicy = () => {} } = {}) {
       id(serviceId, 'serviceId');
@@ -683,7 +722,10 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
     beginDispatch(scope, token, assertFreshAdmission, requestEvidence = null) {
       if(typeof assertFreshAdmission!=='function')fail('DURABLE_AUTHORITY_REQUIRED');
       if(requestEvidence!==null){
-        closed(requestEvidence,['bodySha256','model','content']);digest(requestEvidence.bodySha256,'request.bodySha256');id(requestEvidence.model,'request.model');
+        // R69 (C §5.3, owner O2): the request's own seed, sent in Create, is the only evidence that adopts a task after a lost answer.
+        closed(requestEvidence,Object.hasOwn(requestEvidence,'seed')?['bodySha256','model','content','seed']:['bodySha256','model','content']);
+        digest(requestEvidence.bodySha256,'request.bodySha256');id(requestEvidence.model,'request.model');
+        if(Object.hasOwn(requestEvidence,'seed'))integer(requestEvidence.seed,'request.seed',0,2147483647);
         if(!Array.isArray(requestEvidence.content)||requestEvidence.content.length>64)fail('DURABLE_INPUT_INVALID');
         requestEvidence.content.forEach((item,index)=>{closed(item,['index','type','role']);
           if(item.index!==index||!['text','image_url','video_url','audio_url'].includes(item.type)||![null,'first_frame','last_frame','reference_image','reference_video','reference_audio'].includes(item.role))fail('DURABLE_INPUT_INVALID');});
@@ -697,6 +739,7 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
         // C-9: the 24 h absolute collection deadline starts at this send intent (then COLLECTION_DEADLINE_REACHED / UNKNOWN).
         // Not from an earlier intent that was proven not sent: a re-send must never start with a deadline already past.
         change(r,{sd_send_fact:'DISPATCH_INTENT',sd_dispatch_token:token.token,sd_first_intent:start,sd_deadline:timestamp()+COLLECTION_DEADLINE_MS,outcome_code:'CREATE_DISPATCH_INTENT',
+          sd_dispatches:(r.sd_dispatches??0)+1,
           sd_request_evidence:requestEvidence===null?null:JSON.stringify(requestEvidence)});
         return view(row(scope,token.jobId));
       });
@@ -758,7 +801,7 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
         change(r,{state:'QUEUED',sd_phase:'QUEUED'});return view(row(scope,jobId));
       });
     },
-    reconcile(scope, token, matches, verifyCorrelation) {
+    reconcile(scope, token, matches, verifyCorrelation, check = null) {
       return scopedWrite(scope,()=>{
         const r=current(scope,token);
         if(r.sd_phase!=='SUBMISSION_UNCERTAIN'||r.task_id!==null)fail('DURABLE_STATE_CONFLICT');
@@ -769,9 +812,79 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
           change(r,{sd_next_at:timestamp()+60_000,outcome_code:'RECONCILIATION_UNKNOWN',...releaseValues()});return view(row(scope,token.jobId));
         }
         change(r,{state:'SUBMITTED',task_id:evidence.taskId,sd_send_fact:'ACCEPTED',sd_phase:'GENERATING',
-          sd_correlation:evidence.evidenceSha256,sd_next_at:timestamp(),outcome_code:'TASK_ACCEPTED_RECOVERED',...releaseValues()});
+          sd_correlation:evidence.evidenceSha256,sd_next_at:timestamp(),outcome_code:'TASK_ACCEPTED_RECOVERED',
+          ...(check?{sd_original_check:originalCheckRecord(check,timestamp())}:{}),...releaseValues()});
         return view(row(scope,token.jobId));
       });
+    },
+    // R69 / UR-02 (C §5.4): a bounded proof that Ark created nothing for this attempt (§5.3 rule 6). The same request goes
+    // back to the queue once more (same request ID, job digest, seed and output claim; the dispatcher sends the same
+    // body); after two automatic resubmits it ends FAILED / PAID_RESUBMIT_LIMIT. A legacy row is never moved.
+    provenNotAccepted(scope, token, result) {
+      return scopedWrite(scope,()=>{
+        const r=current(scope,token);
+        if(r.sd_phase!=='SUBMISSION_UNCERTAIN'||r.task_id!==null||r.sd_request_intent===null||r.sd_legacy_source!==null
+          ||!['UNKNOWN','DISPATCH_INTENT'].includes(r.sd_send_fact))fail('DURABLE_STATE_CONFLICT');
+        const resubmits=r.sd_resubmits??0,evidence=result?.evidence;
+        if(result?.verdict!=='NOT_ACCEPTED'||result.reason!=='EMPTY_WINDOW'||evidence?.attempt!==resubmits+1
+          ||!Array.isArray(evidence.emptyReads)||evidence.emptyReads.length<2)fail('ORIGINAL_CHECK_UNPROVEN');
+        const check=originalCheckRecord(result,timestamp());
+        if(resubmits>=2){
+          change(r,{state:'FAILED',sd_phase:'FAILED',sd_send_fact:'NOT_SENT',sd_original_check:check,http_status:null,
+            sd_error:safeError({code:'PAID_RESUBMIT_LIMIT',field:'submission',retryable:false}),outcome_code:'PAID_RESUBMIT_LIMIT',...releaseValues()});
+        }else{
+          // The 429/5xx facts of the earlier attempt stay in the journal and the check record, not on the row, so the
+          // requeued request is not mistaken for an R64 rate-limit row.
+          change(r,{state:'QUEUED',sd_phase:'QUEUED',sd_send_fact:'NOT_SENT',sd_next_at:timestamp(),sd_deadline:null,http_status:null,
+            sd_resubmits:resubmits+1,sd_original_check:check,sd_error:null,outcome_code:'ORIGINAL_CHECKED_NOT_ACCEPTED',...releaseValues()});
+        }
+        return view(row(scope,token.jobId));
+      });
+    },
+    // R69 / UR-02: a PENDING or UNKNOWN verdict keeps the row uncertain (no resubmit, no adoption) and is read again on the
+    // backoff; the verdict is kept for the next check of the same attempt (§5.3 rule 6 needs the earlier empty read).
+    originalChecked(scope, token, result) {
+      return scopedWrite(scope,()=>{
+        const r=current(scope,token);
+        if(r.sd_phase!=='SUBMISSION_UNCERTAIN'||r.task_id!==null)fail('DURABLE_STATE_CONFLICT');
+        if(!['PENDING','UNKNOWN'].includes(result?.verdict))fail('DURABLE_INPUT_INVALID');
+        change(r,{sd_original_check:originalCheckRecord(result,timestamp()),sd_next_at:timestamp()+(result.verdict==='PENDING'?30_000:60_000),
+          outcome_code:result.verdict==='PENDING'?'ORIGINAL_CHECK_PENDING':'ORIGINAL_CHECK_UNKNOWN',...releaseValues()});
+        return view(row(scope,token.jobId));
+      });
+    },
+    /** R69 (C §4.2): what the status `cost` block needs beyond the status itself: the frozen job and the resubmits. */
+    costFacts(scope, jobId) {
+      if(!db.prepare('SELECT sd_id FROM ark_submissions WHERE sd_id=?').get(jobId))return null;
+      const r=row(scope,jobId),binding=JSON.parse(r.sd_binding);
+      return Object.freeze({jobPath:binding.jobPath,jobSha256:binding.jobSha256,resubmissions:r.sd_resubmits??0});
+    },
+    /** The row facts originalCheckInput reads (§5.3), and nothing else. */
+    originalCheckRow(scope, jobId) {
+      const r=row(scope,jobId);
+      return Object.freeze({approval_id:r.approval_id,job_digest:r.job_digest,sd_provider:r.sd_provider,sd_account:r.sd_account,
+        sd_journal:r.sd_journal,sd_resubmits:r.sd_resubmits??0,sd_request_evidence:r.sd_request_evidence,sd_request_intent:r.sd_request_intent});
+    },
+    /** Every task ID this credential's ledger holds, with its first send time: the bound set and the positive control (§5.3 rules 4–5). */
+    accountTasks(scope) {
+      authority(scope);
+      return db.prepare('SELECT task_id,sd_first_intent,created_at FROM ark_submissions WHERE sd_owner=? AND sd_account=? AND task_id IS NOT NULL').all(scope.ownerKey,scope.accountKey)
+        .map(r=>({taskId:r.task_id,sentAtMs:Number.isSafeInteger(r.sd_first_intent)?r.sd_first_intent:Date.parse(r.created_at)}));
+    },
+    /** Exact ID join for an explicit account read; no rows or state are changed. */
+    accountTaskBindings(scope, taskIds) {
+      authority(scope);
+      if(!Array.isArray(taskIds)||taskIds.length>100||taskIds.some(id=>typeof id!=='string'||id.length>200))fail('ACCOUNT_QUERY_INVALID');
+      const select=db.prepare('SELECT sd_id FROM ark_submissions WHERE sd_owner=? AND sd_provider=? AND sd_account=? AND task_id=?');
+      return taskIds.map(taskId=>{
+        const rows=select.all(scope.ownerKey,scope.providerKey,scope.accountKey,taskId);
+        return {taskId,jobId:rows.length===1?rows[0].sd_id:null};
+      });
+    },
+    /** The last original-check result of a row, as checkOriginalCreate's `previous`. */
+    originalCheck(scope, jobId) {
+      const r=row(scope,jobId);
+      try{const value=r.sd_original_check===null?null:JSON.parse(r.sd_original_check);return value?.result??null;}catch{return null;}
     },
     checkpoint(scope, token, phase, delivery = null) {
       if(!['DOWNLOADING','QC','DELIVERY_PENDING'].includes(phase))fail('DURABLE_PHASE_INVALID');
@@ -1017,11 +1130,13 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
       const p=store.preparation(scope,preparationId),jobId=p.input.durableJobId;
       if(db.prepare('SELECT sd_id FROM ark_submissions WHERE sd_id=?').get(jobId))return store.status(scope,jobId);
       const r=db.prepare('SELECT updated_at FROM ark_preparations WHERE preparation_id=?').get(preparationId);
-      const phases={DRAFT_COMPILED:'PREPARING',WAITING_FOR_RIGHTS:'WAITING_FOR_RIGHTS',PREPARED_OFFLINE:'READY',CANCELLED:'CANCELLED',REFERENCE_DURATION_REJECTED:'FAILED'};
-      return Object.freeze({schemaVersion:1,durableJobId:jobId,revision:p.revision,phase:phases[p.input.step],code:p.input.step==='REFERENCE_DURATION_REJECTED'?'REFERENCE_DURATION_UNSUPPORTED':null,
+      // R69 (UR-16; C §4.2): a historical preparation that waited for rights is shown as CANCELLED / LEGACY_JOB_NOT_SENT.
+      const step=p.input.step==='WAITING_FOR_RIGHTS'?'CANCELLED':p.input.step;
+      const phases={DRAFT_COMPILED:'PREPARING',PREPARED_OFFLINE:'READY',CANCELLED:'CANCELLED',REFERENCE_DURATION_REJECTED:'FAILED'};
+      return Object.freeze({schemaVersion:1,durableJobId:jobId,revision:p.revision,phase:phases[step],code:p.input.step==='WAITING_FOR_RIGHTS'?'LEGACY_JOB_NOT_SENT':step==='REFERENCE_DURATION_REJECTED'?'REFERENCE_DURATION_UNSUPPORTED':null,
         updatedAt:new Date(r.updated_at).toISOString(),elapsedMs:Math.max(0,timestamp()-Date.parse(p.input.snapshot.created_at)),
-        queuePosition:null,taskIdKnown:false,canCancel:!['CANCELLED','REFERENCE_DURATION_REJECTED'].includes(p.input.step),providerOutcome:'UNKNOWN',usage:null,usageCost:null,providerBill:'UNKNOWN',memberCharge:'UNKNOWN',
-        lifecycle:{schemaVersion:1,state:preparationState(p.input.step),terminal:['CANCELLED','REFERENCE_DURATION_REJECTED'].includes(p.input.step),occupiesCapacity:false,queue:null,providerTaskId:null,deadlineAt:null}});
+        queuePosition:null,taskIdKnown:false,canCancel:!['CANCELLED','REFERENCE_DURATION_REJECTED'].includes(step),providerOutcome:'UNKNOWN',usage:null,usageCost:null,providerBill:'UNKNOWN',memberCharge:'UNKNOWN',
+        lifecycle:{schemaVersion:1,state:preparationState(step),terminal:['CANCELLED','REFERENCE_DURATION_REJECTED'].includes(step),occupiesCapacity:false,queue:null,providerTaskId:null,deadlineAt:null}});
     },
     advancePreparation(scope, preparationId, revision, {step,rightsSha256}, assertRevalidated, hostBinding) {
       if(typeof assertRevalidated!=='function')fail('DURABLE_AUTHORITY_REQUIRED');
@@ -1050,11 +1165,12 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
  */
 export function createDurableCollector({ store, captureScope, captureOwnerScope, collect, reconcile, verifyRegistration, notify = () => {}, beforeDrain, captureQueuePolicy,
   configured = 2, verifiedLimit = null, setTimer = setTimeout, clearTimer = clearTimeout }) {
-  const serviceId=randomUUID(),active=new Map(),sentRevision=new Map(),continuations=new Map();
+  const serviceId=randomUUID(),active=new Map(),sentRevision=new Map(),continuations=new Map(),readers=new Set();
   let started=false,closed=false,timer=null,draining=null,stopping=null;
   async function publish(scope,jobId,signal){
     if(closed)return;
     authority(scope);const event=store.status(scope,jobId);
+    for(const reader of [...readers])if(reader.jobId===jobId)reader.wake();
     if((sentRevision.get(jobId)??0)>=event.revision)return;
     const check=()=>{if(closed)fail('DURABLE_SERVICE_CLOSED');signal?.throwIfAborted();authority(scope);};
     check();await notify(event,{...scope,signal,assertCurrent:check});if(closed)return;
@@ -1075,7 +1191,10 @@ export function createDurableCollector({ store, captureScope, captureOwnerScope,
         if(!reconcile){store.defer(scope,token,{code:'RECONCILIATION_UNAVAILABLE',field:'submission',retryable:false});await publish(scope,job.durableJobId,abort.signal);return;}
         const result=await reconcile(job,control);check();
         if(result?.limitation)store.defer(scope,token,result.limitation,60_000);
-        else store.reconcile(scope,token,result.matches,result.verifyCorrelation);
+        // R69 / UR-02 (C §5.4): the original check's verdict decides; only a proven absence requeues the same request.
+        else if(result?.verdict==='NOT_ACCEPTED')store.provenNotAccepted(scope,token,result);
+        else if(result?.verdict==='PENDING'||result?.verdict==='UNKNOWN')store.originalChecked(scope,token,result);
+        else store.reconcile(scope,token,result?.matches,result?.verifyCorrelation,result?.verdict?result:null);
       }else{
         const result=await collect(job,control);check();
         if(result?.outcome)store.finish(scope,token,result.outcome,result.registration??null,verifyRegistration);
@@ -1142,6 +1261,34 @@ export function createDurableCollector({ store, captureScope, captureOwnerScope,
     timer?.unref?.();
   }
   return Object.freeze({
+    // Reuse collector transitions, with one bounded reread if notification is lost.
+    // No collection, submit, resume or cancellation is initiated by a status wait.
+    waitForRevision(scope,jobId,afterRevision,{signal,assertCurrent}={}) {
+      id(jobId,'jobId');integer(afterRevision,'afterRevision',1);
+      return new Promise((resolve,reject)=>{
+        let settled=false,timeout=null;
+        const reader={jobId,wake:force=>{
+          if(settled)return;
+          try{
+            if(closed)fail('DURABLE_SERVICE_CLOSED');
+            signal?.throwIfAborted();authority(scope);synchronousCheck(assertCurrent);
+            const value=store.status(scope,jobId);
+            if(value.revision<afterRevision)fail('GENERATION_STATUS_REVISION_REGRESSED');
+            const active=['QUEUED','SUBMITTING','GENERATING','DOWNLOADING','QC','DELIVERY_PENDING'].includes(value.phase);
+            if(force||value.revision!==afterRevision||!active)finish(null,value);
+          }catch(error){finish(error);}
+        }};
+        const finish=(error,value)=>{if(settled)return;settled=true;readers.delete(reader);
+          if(timeout!==null)clearTimer(timeout);signal?.removeEventListener('abort',abort);
+          error?reject(error):resolve(value);};
+        const abort=()=>reader.wake();
+        reader.wake();if(settled)return;
+        readers.add(reader);signal?.addEventListener('abort',abort,{once:true});
+        timeout=setTimer(()=>reader.wake(true),15000);
+        // Recheck after subscribing so a transition between the first read and subscription is not lost.
+        reader.wake();
+      });
+    },
     tick,
     hasActiveWork(){
       // Keep retiring callbacks counted until their actual promise closes, even
@@ -1159,6 +1306,7 @@ export function createDurableCollector({ store, captureScope, captureOwnerScope,
     stop(){
       if(stopping)return stopping;
       closed=true;if(timer!==null)clearTimer(timer);
+      for(const reader of [...readers])reader.wake();
       const pending=draining,tasks=[...active.values()];
       stopping=Promise.resolve().then(async()=>{
         for(const task of tasks)task.abort.abort();
@@ -1166,7 +1314,19 @@ export function createDurableCollector({ store, captureScope, captureOwnerScope,
       });
       return stopping;
     },
-    cancel(scope,jobId,expectedRevision){const result=store.cancel(scope,jobId,expectedRevision);active.get(jobId)?.abort.abort();return result;}
+    async cancelAndWait(scope,jobId,expectedRevision){
+      authority(scope);
+      const task=active.get(jobId);
+      const result=store.cancel(scope,jobId,expectedRevision);
+      task?.abort.abort();
+      for(const reader of [...readers])if(reader.jobId===jobId)reader.wake();
+      if(task)await task.promise;
+      authority(scope);
+      if(active.has(jobId))fail('DURABLE_WORKER_BUSY');
+      return result;
+    },
+    cancel(scope,jobId,expectedRevision){const result=store.cancel(scope,jobId,expectedRevision);active.get(jobId)?.abort.abort();
+      for(const reader of [...readers])if(reader.jobId===jobId)reader.wake();return result;}
   });
 }
 

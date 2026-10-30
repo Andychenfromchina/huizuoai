@@ -12,8 +12,8 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const names = ['typert.host.js', 'typert.remote-client.js'];
 const marker = "import { z } from 'zod'\n";
 const sha = value => createHash('sha256').update(value).digest('hex');
-const baseSha = 'ad003651fe3ac52fc2016db979883554238029d89fa22d97805f6c8e86a649f6';
-const finalSha = '9ae4b19d06f136ac6195fd1a856a18ac0d41ac4f65a9fd2f8cc6eb2688e95c7b';
+const baseSha = 'e7b68d77ad6146e4e0699c6c873a8e463c29a20ad246a3544793b34e8daa2a82';
+const finalSha = '9a073b25d23d70082716c4fcd384d02260e8411092788b3961a3020ea3129f9b';
 const split = text => {
   assert.equal(text.split(marker).length, 2);
   const start = text.indexOf(marker) + marker.length;
@@ -42,6 +42,42 @@ test('normal workspace video wire finalization retains strict two-face failure a
   assert.equal(delta.baseBodySha256, baseSha);
   assert.equal(delta.finalBodySha256, finalSha);
   assert.equal(delta.edits.length, 410);
+  // R69 paid-path rebase (Build 89): the B88 delta is rebuilt from the record and bound by its exact bytes; every earlier
+  // history check below runs on it unchanged.
+  const r69 = delta.r69PaidPathRebase;
+  assert.equal(r69.previousDeltaSha256, 'eee8f03cd514502481556b803badd92741799bee0619850ffc52353859d6faeb');
+  assert.equal(r69.previousBase, 'ad003651fe3ac52fc2016db979883554238029d89fa22d97805f6c8e86a649f6');
+  assert.equal(r69.previousFinal, '9ae4b19d06f136ac6195fd1a856a18ac0d41ac4f65a9fd2f8cc6eb2688e95c7b');
+  assert.equal(r69.newBase, baseSha);
+  assert.equal(r69.newFinal, finalSha);
+  assert.equal(r69.retainedEditCount, 410);
+  assert.equal(r69.previousRanges.length, 410);
+  assert.deepEqual(r69.rebasedPreimageIndices, [2, 23, 323, 363, 384, 403, 404]);
+  assert.deepEqual(r69.replacementChangeIndices, [0, 2, 23, 323, 363, 377, 404]);
+  const b88 = {};
+  for (const [key, value] of Object.entries(delta)) {
+    if (key === 'r69PaidPathRebase') continue;
+    b88[key] = key === 'baseBodySha256' ? r69.previousBase : key === 'finalBodySha256' ? r69.previousFinal
+      : key === 'files' ? r69.previousFiles
+      : key === 'edits' ? r69.previousRanges.map(([start, end, beforeSha256], index) => ({ start, end, beforeSha256,
+        replacement: Object.hasOwn(r69.previousReplacements, String(index)) ? r69.previousReplacements[index] : value[index].replacement }))
+      : value;
+  }
+  assert.equal(sha(JSON.stringify(b88, null, 2) + '\n'), r69.previousDeltaSha256);
+  assert.deepEqual(Object.keys(r69.previousReplacements).map(Number), r69.replacementChangeIndices);
+  assert.deepEqual(delta.edits.flatMap((edit, index) => edit.replacement === b88.edits[index].replacement ? [] : [index]), r69.replacementChangeIndices);
+  const r69ReplacementPins = {
+    0: '6ccbe9df2e1aee3cd1eb51ff6583a6449870ade99477b73e36e052ffa7151fef',
+    2: '77c95a0a7f5145eca7909751080a4d60c209c4179b67c0317c0b1534c1c4d9f7',
+    23: 'ba96a6cb07e57fc247ad545e588c4bea36410743a77aee986073565eef06c3f1',
+    323: '57fecaf20467f3ef56088ed836f6c4217ce4d60049b458739975cf8bf8cc81ce',
+    363: 'ad8f916bc7b9befeb863d8715dd801f545bc31bbe4403fa9650db6d9e2528d26',
+    377: '79cbca75c7fdcb674a89d2414c2ba12326a4c5aa0ff2fe4f3b6ae732dabdedf4',
+    404: '27ff86f04973a43deb646829f83090cb936dfadde410ac5ccaf3ae0461c28cab',
+  };
+  for (const index of r69.replacementChangeIndices) assert.equal(sha(delta.edits[index].replacement), r69ReplacementPins[index]);
+  assert.doesNotMatch(delta.edits.map(edit => edit.replacement).join(''), /readCostPolicy|saveCostPolicy|costPolicy|confirmGeneration|WAITING_FOR_RIGHTS|NEEDS_CONFIRMATION/);
+  assert.match(b88.edits[0].replacement, /WAITING_FOR_RIGHTS/, 'the B88 history still holds the retired phases');
   // Historical H rebase: the original reviewed delta and directory-code change remain bound.
   const media = delta.mediaReadinessDirectoryCodesRebase, prior = media.previousDelta;
   assert.equal(sha(JSON.stringify(prior, null, 2) + '\n'), media.previousDeltaSha256);
@@ -64,12 +100,12 @@ test('normal workspace video wire finalization retains strict two-face failure a
   const correction=delta.build88NestedRecoveryCorrection;
   assert.equal(correction.finding,'GEN2-F01');assert.equal(correction.editIndex,17);
   assert.equal(correction.previousFinalBodySha256,'29a81183179d342823cfce7c342015f9078ec84459ffb4b1311fc4cb65294a73');
-  const priorRecoveryEdits=delta.edits.map((edit,index)=>index===17?{...edit,replacement:correction.previousReplacement}:edit);
+  const priorRecoveryEdits=b88.edits.map((edit,index)=>index===17?{...edit,replacement:correction.previousReplacement}:edit);
   assert.deepEqual(priorRecoveryEdits.flatMap((edit,index)=>edit.replacement===recovery.previousEdits[index].replacement?[]:[index]),[17]);
   assert.equal(priorRecoveryEdits[17].replacement.replace(recovery.addedField,''),recovery.previousEdits[17].replacement);
-  assert.equal(delta.edits[17].replacement,correction.previousReplacement.replace(recovery.addedField,''));
-  assert.equal(sha(delta.edits[17].replacement),correction.replacementSha256);
-  assert.deepEqual(delta.edits.flatMap((edit,index)=>edit.replacement===priorRecoveryEdits[index].replacement?[]:[index]),[17]);
+  assert.equal(b88.edits[17].replacement,correction.previousReplacement.replace(recovery.addedField,''));
+  assert.equal(sha(b88.edits[17].replacement),correction.replacementSha256);
+  assert.deepEqual(b88.edits.flatMap((edit,index)=>edit.replacement===priorRecoveryEdits[index].replacement?[]:[index]),[17]);
   assert.equal(correction.retainedEditCount,410);
   const historicalEdits = recovery.previousEdits;
   const removal = delta.onceSettingsRemoval;
@@ -85,7 +121,7 @@ test('normal workspace video wire finalization retains strict two-face failure a
     323: 'c8189b1294ccfaadf040368cc337010491f4909d55e4e998bfe9f0c1b317dcc0',
   };
   for (const index of removal.replacementChangeIndices) assert.equal(sha(historicalEdits[index].replacement), retiredReplacementPins[index]);
-  assert.doesNotMatch(delta.edits.map(edit => edit.replacement).join(''), /TaskDefaults|TaskSetupOptions|readTaskDefaults|saveTaskDefaults|revokeTaskDefaults/);
+  assert.doesNotMatch(b88.edits.map(edit => edit.replacement).join(''), /TaskDefaults|TaskSetupOptions|readTaskDefaults|saveTaskDefaults|revokeTaskDefaults/);
 
   async function fixture(name, mutate, expectedError) {
     const parent = process.env.VIDEO_WIRE_FIXTURE_ROOT || tmpdir();

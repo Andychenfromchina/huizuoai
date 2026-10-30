@@ -1,0 +1,27 @@
+--- a/config.nims
++++ b/config.nims
+@@ -132,11 +132,11 @@
+     # Apple SpeechAnalyzer backend for `whisper <file> apple` (macOS 26+ only).
+     let osMajor = (try: parseInt(majorVer) except ValueError: 0)
+     if osVerCode == 0 and osMajor >= 26:
+-      # Deployment target 14 (matching the C side) so release binaries still
++      # Deployment target 13 (matching the C side) so release binaries still
+       # launch on pre-26 macOS; the shim weak-links Speech's new symbols.
+       let shim = gorgeEx("[ build/lib/libae_speech.a -nt src/ae_speech.swift ] || " &
+         "(mkdir -p build/lib && swiftc -O -parse-as-library -emit-library -static " &
+-        "-target $(uname -m)-apple-macos14.0 " &
++        "-target $(uname -m)-apple-macos13.0 " &
+         "-o build/lib/libae_speech.a src/ae_speech.swift)")
+       if shim.exitCode == 0:
+         switch("define", "appleSpeech")
+--- a/src/ae_speech.swift
++++ b/src/ae_speech.swift
+@@ -8,7 +8,7 @@
+ 
+ typealias SegCb = @convention(c) (UnsafeMutableRawPointer?, UnsafeMutablePointer<CChar>?, Int64, Int64) -> Void
+ 
+-// Compiled with a macOS 14 deployment target so release binaries still launch
++// Compiled with a macOS 13 deployment target so release binaries still launch
+ // on older systems (Speech's new symbols get weak-linked); the #available
+ // guards below make `apple` fail cleanly there instead.
+ // Holds only the resolved locale: a SpeechTranscriber's `results` stream ends

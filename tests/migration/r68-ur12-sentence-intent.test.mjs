@@ -94,19 +94,26 @@ for(const text of ['拍一条15秒宣传片','帮我拍一段15秒视频，加�
  test('Owner P1 positive admission: '+text,()=>assert.equal(intent(text),'generate'));
 
 
-test('Build88 original 72 and candidate 39 intent census keeps three safe refusals deferred to R69',t=>{
+test('Build89 Owner decision admits all original paid census requests while retaining historical deferrals',t=>{
  const cases=JSON.parse(readFileSync(new URL('./fixtures/build88-intent-cases.json',import.meta.url),'utf8'));
  const observed=[],failures=[];
  for(const [group,texts] of Object.entries(cases.supplied72))for(const text of texts){
   const actual=intent(text),expected=['must_generate','t6_positive_generate'].includes(group)?'generate':'refuse';
   const deferred=cases.deferredR69.includes(text),matches=expected==='generate'?actual==='generate':actual!=='generate';
   observed.push({group,text,expected,actual,deferredR69:deferred,matches});
-  if(!matches&&!deferred)failures.push(text);
+  if(!matches)failures.push(text);
  }
- t.diagnostic(JSON.stringify({supplied72:observed,scopedRows:69,deferredR69:observed.filter(r=>r.deferredR69)}));
+ t.diagnostic(JSON.stringify({supplied72:observed,scopedRows:72,historicalDeferredR69:observed.filter(r=>r.deferredR69)}));
  assert.equal(observed.length,72);assert.deepEqual(failures,[]);
- for(const text of cases.deferredR69)assert.notEqual(intent(text),'generate','deferred safe refusal remains recorded');
+ for(const text of cases.deferredR69)assert.equal(intent(text),'generate','Owner semantic-generation decision supersedes this historical refusal');
  for(const group of [cases.candidate39,cases.supplement])for(const [mode,texts] of Object.entries(group))for(const text of texts)
   if(mode==='GENERATE')assert.equal(intent(text),'generate',text);else assert.notEqual(intent(text),'generate',text);
 });
 
+
+test('Build89 semantic paid intent: actual shared classifier uses complete human requests',t=>{
+ const rows=JSON.parse(readFileSync(new URL('./fixtures/paid-semantic-admission-cases.json',import.meta.url),'utf8')).rows;
+ const results=rows.map(row=>({...row,actual:intent(row.text)}));
+ t.diagnostic(JSON.stringify({schema:'paid-semantic-direction.v1',layer:'readArkTaskIntent',results:results.map(r=>({id:r.id,expected:r.admit,actual:r.actual,pass:(r.actual==='generate')===r.admit}))}));
+ assert.deepEqual(results.filter(r=>(r.actual==='generate')!==r.admit).map(r=>({text:r.text,expected:r.admit,actual:r.actual})),[]);
+});

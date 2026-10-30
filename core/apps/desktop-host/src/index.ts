@@ -17,7 +17,7 @@ import { createRootAcceptanceControl } from './root-acceptance.ts'
 import { installDesktopQuitInspection } from './quit-inspection.ts'
 import { installOfficeEngineResolution } from './office-engine.ts'
 import { assertLocalAcceptancePaths, parseLocalAcceptanceMode } from './local-acceptance.ts'
-import type { MembershipStartupModule, NativePaidConfirmation } from './startup-contract.ts'
+import type { MembershipStartupModule } from './startup-contract.ts'
 
 function launchPath(value: string | undefined): string {
   if (value === undefined || !isAbsolute(value) || resolve(value) !== value || value.includes('\0')) {
@@ -46,18 +46,11 @@ async function main(): Promise<void> {
   const resourcesRoot = launchPath(process.argv[8])
   const workspaceRoot = launchPath(process.argv[9])
   let stopping: Promise<void> | undefined
-  const paidModule: { createNativePaidConfirmationHost(options: { send: (message: object) => Promise<void>; assertCurrent: () => void }): NativePaidConfirmation } = await import(
-    pathToFileURL(join(entryRoot, 'app', 'seedance-native-confirmation.mjs')).href
-  )
-  const nativePaidConfirmation = localAcceptanceMode === 'strict-local' ? undefined : paidModule.createNativePaidConfirmationHost({
-    send: message => send(message),
-    assertCurrent: () => { if (stopping !== undefined || !process.connected) throw new Error('PAID_CONFIRMATION_STALE') },
-  })
   const membership: MembershipStartupModule = await import(
     pathToFileURL(join(entryRoot, 'app', 'electron-membership-startup.mjs')).href
   )
   const prepareHost = membership.createElectronMembershipStartup(resourcesRoot, dshHome, workspaceRoot,
-    localAcceptanceMode === 'strict-local' ? { localAcceptanceMode } : { nativePaidConfirmation })
+    localAcceptanceMode === 'strict-local' ? { localAcceptanceMode } : {})
   const application = runProfile({
     environment: localAcceptanceMode === 'strict-local' ? createLaunchEnvironmentSnapshot([]) : loadLayeredEnv('dsh'),
     profile: 'desktop',
@@ -89,7 +82,6 @@ async function main(): Promise<void> {
     process.send(message, (error) => { if (error === null) resolve(); else reject(error) })
   })
   const stop = (): Promise<void> => stopping ??= (async () => {
-    nativePaidConfirmation?.close()
     // Startup failure is reported by main; shutdown only owns a tree that booted.
     const running = await application.catch(() => undefined)
     await running?.shutdown.shutdown(0)
@@ -98,7 +90,6 @@ async function main(): Promise<void> {
   })()
   process.on('message', (message: unknown) => {
     if (typeof message !== 'object' || message === null || !('type' in message)) return
-    if (nativePaidConfirmation?.handle(message)) return
     if (message.type === 'shutdown') { void stop(); return }
     if (message.type === 'root-acceptance-bind' || message.type === 'root-acceptance-trigger') {
       // Invoke immediately: the private handler spends its latch before its first await.

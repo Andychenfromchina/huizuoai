@@ -64,88 +64,47 @@ function fixture(t) {
  t.after(() => { hs.dispose(); carrier?.abort(Error('fixture cleanup')); f.dispose(); });
  return f;
 }
-// Execute the exact original recovery callback, preserving its builder and response
-// consumer. Host composition/transport and read-only membership queries are inert.
-function recovery(f) {
+// Rebased for R69 (UR-14, chat A): R68's F10 recovery question is removed. The Host recovers a failed membership step
+// automatically (same request ID, bounded) and records each decision; it never asks the member. The callback below is
+// the exact one membership-runtime.mjs passes to the main-turn scope.
+function automaticRecovery({ localAcceptanceMode } = {}) {
  const text = source(root + '/app/membership-runtime.mjs');
- const start = text.indexOf('async (captured, payload, assertCurrent, ctx) => {');
- const end = text.indexOf('\n  });\n  const snapshots', start);
- assert(start > 0 && end > start);
- const failure = { type: 'assistant/failure', requestId: 'request-original', fee: 'UNKNOWN' };
- const events = [structuredClone(failure)], nativeContext = { sessionId: 'session-original', mainTurn: { turn: 3, step: 1 } };
- const original = { requestId: 'request-original', parentTaskId: 'task-original', nativeContext };
- const queries = [], host = { client: { async listDirectRequests() { queries.push('list'); return [original]; }, async recoverRequest(id) { queries.push(id); return { authorization: { status: 'authorized', expiresAt: '2099-01-01T00:00:00Z' }, usage: null }; } } };
- const callback = new Function('host', 'observeMembershipPhase', 'localAcceptanceMode', 'isDeepStrictEqual', 'return (' + text.slice(start, end + 4) + ')')(host, (_phase, fn) => fn(), undefined, isDeepStrictEqual);
- const controller = new AbortController(), listeners = new Map();
- let current = true, request;
- const ctx = { get: () => ({ ask(input) { request = input; return f.start(input.questions, input.signal); } }),
-  on(name, fn) { listeners.set(name, fn); return () => listeners.delete(name); }, effect(fn) { const cleanup = fn(); return cleanup; } };
- const captured = { membership: { requestId: original.requestId, billingAttemptId: 'attempt-original' }, session: { id: nativeContext.sessionId, append(type, data) { events.push({ type, data }); } }, origin: nativeContext.mainTurn };
- const promise = callback(captured, { signal: controller.signal, turn: 3, step: 1, agent: {} }, () => { if (!current) throw Error('MEMBERSHIP_SESSION_CHANGED'); }, ctx);
- promise.catch(() => {});
- return { promise, queries, events, original, failure, controller, get request() { return request; }, revoke() { current = false; listeners.get('membership-session/display-updated')?.(); } };
+ const start = text.indexOf('async (captured, payload, step, decision) => {');
+ const end = text.indexOf('\n  }, Object.freeze({ createStep:', start);
+ assert(start > 0 && end > start, 'the automatic recovery callback moved; update this test (it does not pass by absence)');
+ return new Function('localAcceptanceMode', 'return (' + text.slice(start, end + 4) + ')')(localAcceptanceMode);
 }
-const nodes = tree => { const out = []; const visit = x => { if (!x || typeof x !== 'object') return; out.push(x); [x.props?.children].flat(Infinity).forEach(visit); }; visit(tree); return out; };
-const answer = (pending, selected = ['继续原请求'], extra = {}) => ({ answers: [{ id: pending.questions[0].id, selected, ...extra }] });
+const recoveryInput = () => {
+ const events = [];
+ const captured = { session: { id: 'session-original', append(type, data) { events.push({ type, data }); } } };
+ return { events, captured, payload: { turn: 3, step: 1 } };
+};
 
-test('F10 original Host recovery and actual card submit one explicit choice with original ID/context and retained failure', async t => {
- const f = fixture(t), h = recovery(f); await tick();
- const tree = f.render(), button = nodes(tree).find(n => n.props.children === 'recovery.continue');
- assert(button, 'recovery must have one explicit original-request button');
- assert.equal(nodes(tree).some(n => ['textarea', 'input'].includes(n.type)), false);
- button.props.onClick(); button.props.onClick();
- const result = await h.promise;
- assert.deepEqual(result, h.original); assert.deepEqual(h.events[0], h.failure);
- assert.deepEqual(h.queries, ['list', 'request-original']); assert.equal(f.delegated, 0); assert.equal(f.removed, 1);
- await assert.rejects(f.pending.answer(answer(f.pending)), /settled/);
+test('R69 UR-14: a failed membership step is recovered automatically; the decision is recorded and nothing is asked', async () => {
+ const { events, captured, payload } = recoveryInput(), callback = automaticRecovery();
+ const step = { requestId: 'request-original', outcome() { throw Error('the given decision wins'); } };
+ assert.equal(await callback(captured, payload, step, { action: 'retry', reason: 'SERVICE_BUSY' }), undefined);
+ assert.deepEqual(events, [{ type: 'request/recovery', data: { sessionId: 'session-original', turn: 3, step: 1,
+  requestId: 'request-original', automatic: true, action: 'retry', reason: 'SERVICE_BUSY' } }]);
+ const closed = recoveryInput();
+ await callback(closed.captured, closed.payload, { requestId: 'request-original', outcome: () => ({ action: 'stop', closed: ['attempt-1'] }) });
+ assert.deepEqual(closed.events[0].data, { sessionId: 'session-original', turn: 3, step: 1, requestId: 'request-original',
+  automatic: true, action: 'stop', closed: ['attempt-1'] });
+ const none = recoveryInput();
+ await callback(none.captured, none.payload, { requestId: 'request-original', outcome: () => undefined });
+ assert.equal(none.events[0].data.action, 'stop', 'no outcome is recorded as a stop, never as a retry');
 });
 
-for (const boundary of ['mainView', 'account ABA', 'generation', 'binding', 'signal', 'plugin', 'card', 'host owner']) test('F10 ' + boundary + ' ends the original presentation and cannot delegate or revive a late handler', async t => {
- const f = fixture(t), h = recovery(f); await tick();
- const tree = f.render(), button = nodes(tree).find(n => n.props.children === 'recovery.continue');
- if (boundary === 'mainView') { f.retained.set({ retainedBy: { mainView: 0 } }); f.retained.set({ retainedBy: { mainView: 1 } }); }
- if (boundary === 'account ABA') { f.access.set({ allowed: true, ownerKey: 'member-B', generation: '2' }); f.access.set({ allowed: true, ownerKey: 'member-A', generation: '1' }); }
- if (boundary === 'generation') f.access.set({ allowed: true, ownerKey: 'member-A', generation: '2' });
- if (boundary === 'binding') f.replaceBinding();
- if (boundary === 'signal') h.controller.abort();
- if (boundary === 'plugin') await f.close();
- if (boundary === 'card') f.hs.dispose();
- if (boundary === 'host owner') h.revoke();
- button?.props.onClick();
- const late = await f.pending.answer(answer(f.pending)).then(() => 'answered', () => 'refused');
- assert.equal(late, 'refused'); await assert.rejects(h.promise); assert.equal(f.delegated, 0);
- assert.deepEqual(h.events[0], h.failure); assert.equal(f.removed, 1);
- assert.equal(f.access.listeners + f.list.listeners + f.retained.listeners, 0);
+test('R69 UR-14: strict-local acceptance records nothing', async () => {
+ const { events, captured, payload } = recoveryInput();
+ await automaticRecovery({ localAcceptanceMode: 'strict-local' })(captured, payload, { requestId: 'r', outcome: () => ({ action: 'retry' }) });
+ assert.deepEqual(events, []);
 });
 
-test('F10 unavailable or malformed original recovery questions are terminal before another listener can own them', async t => {
- for (const variant of ['missing signal', 'no owner', 'no session', 'multi', 'wrong label', 'two questions']) {
-  const f = fixture(t), h = recovery(f); await tick();
-  const questions = structuredClone(h.request.questions); f.pending.abort(Error('first fixture closed')); await assert.rejects(h.promise);
-  if (variant === 'no owner') f.access.set({ allowed: true, ownerKey: null, generation: '2' });
-  if (variant === 'no session') f.ctx.sessions.scopeOf = () => undefined;
-  if (variant === 'multi') questions[0].multiSelect = true;
-  if (variant === 'wrong label') questions[0].options[1].label = 'new request';
-  if (variant === 'two questions') questions.push(structuredClone(questions[0]));
-  const result = f.start(questions, variant === 'missing signal' ? null : f.controller.signal);
-  await assert.rejects(result); assert.equal(f.delegated, 0);
- }
-});
-
-test('F10 malformed selections cannot resume; stop remains one response preserving the original request', async t => {
- for (const variant of ['wrong ID', 'custom', 'skip', 'multi', 'duplicate', 'stop']) {
-  const f = fixture(t), h = recovery(f); await tick();
-  const value = answer(f.pending);
-  if (variant === 'wrong ID') value.answers[0].id = 'membership-recover-other';
-  if (variant === 'custom') value.answers[0].custom = 'continue';
-  if (variant === 'skip') value.answers[0].selected = [];
-  if (variant === 'multi') value.answers[0].selected.push('停止并保留结果');
-  if (variant === 'duplicate') value.answers.push(structuredClone(value.answers[0]));
-  if (variant === 'stop') value.answers[0].selected = ['停止并保留结果'];
-  if (variant === 'stop') { await f.pending.answer(value); assert.equal(await h.promise, undefined); }
-  else { await assert.rejects(f.pending.answer(value)); f.pending.abort(Error('invalid selection closed')); await assert.rejects(h.promise); }
-  assert.deepEqual(h.events[0], h.failure); assert.deepEqual(h.queries, ['list', 'request-original']); assert.equal(f.delegated, 0);
- }
+test('R69 UR-14: the Host has no recovery question any more (no ask, no continue-original prompt)', () => {
+ const text = source(root + '/app/membership-runtime.mjs');
+ assert.doesNotMatch(text, /\.ask\(|userQuestions|是否在重新核对原授权后继续当前步骤|继续原请求/u);
+ assert.match(text, /createAutoRetryStep/u);
 });
 
 test('F10 ordinary generic and plan-review delegation, session drafts and original choice remain intact', async t => {
@@ -158,14 +117,4 @@ test('F10 ordinary generic and plan-review delegation, session drafts and origin
   const second = f.start([question]); await f.pending.answer({ answers: [{ id: 'ordinary', selected: ['yes'] }] });
   assert.deepEqual(await second, { answers: [{ id: 'ordinary', selected: ['yes'] }] });
  }
-});
-
-test('F10 a failed current-binding read cannot revive the same question when the read becomes available', async t => {
- const f = fixture(t), h = recovery(f); await tick();
- const binding = f.ctx.sessions.binding;
- f.ctx.sessions.binding = () => { throw Error('binding unavailable'); };
- await assert.rejects(f.pending.answer(answer(f.pending)), /binding unavailable/);
- f.ctx.sessions.binding = binding;
- await assert.rejects(f.pending.answer(answer(f.pending)));
- await assert.rejects(h.promise); assert.equal(f.delegated, 0); assert.deepEqual(h.events[0], h.failure);
 });

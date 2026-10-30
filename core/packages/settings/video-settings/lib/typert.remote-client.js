@@ -46,8 +46,39 @@ const generationRecovery=z.strictObject({
   workId:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/),version:generationVersion,
   sendFact:z.enum(['NOT_SENT','UNKNOWN','ACCEPTED','REJECTED'])
 }).refine(r=>r.roundStart<=r.failures.length&&r.failures.every((f,i)=>f.ordinal===i+1&&f.round<=r.round));
+// R69 (C §4.2): besides the C-9 lifecycle the Host has returned since R68, the status carries the closed `submission`
+// block and D's CostJob. Each mirrors dsh-delivery-results/lib/generation-status.js and cost-job.js; never an amount.
+const generationId=z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/);
+const generationLifecycle=z.strictObject({schemaVersion:z.literal(1),
+ state:z.enum(['PREPARED','CONFIRMED','QUEUED','SUBMITTING','SUBMITTED','POLLING','COLLECTING','DOWNLOADED','DELIVERED','CANCELLED','FAILED_NOT_SENT','FAILED','UNKNOWN_AFTER_SEND','STOPPED','COLLECTION_DEADLINE_REACHED']),
+ terminal:z.boolean(),occupiesCapacity:z.boolean(),
+ queue:z.union([z.strictObject({position:z.union([generationInteger.min(1),z.null()]),queuedMs:z.union([generationInteger,z.null()]),
+  reason:z.union([z.enum(['CAPACITY_FULL','FIFO_AHEAD','RETRY_BACKOFF','NOT_DISPATCHABLE_NO_REQUEST','DISPATCH_PENDING','QUEUE_POLICY_UNAVAILABLE']),z.null()]),
+  blocked:z.union([z.string().regex(/^QUEUE_BLOCKED:[A-Z][A-Z0-9_:]{1,160}$/),z.null()]),active:z.union([generationInteger,z.null()]),
+  capacity:z.union([generationInteger.min(1),z.null()]),checkedAt:z.union([generationTime,z.null()])}),z.null()]),
+ providerTaskId:z.union([generationId,z.null()]),deadlineAt:z.union([generationTime,z.null()])});
+const generationSubmission=z.strictObject({schemaVersion:z.literal(1),requestId:z.string(),attemptCount:generationInteger.min(1),
+ attempts:z.array(z.strictObject({n:generationInteger.min(1),at:generationTime,outcome:z.enum(['ACCEPTED','NOT_ACCEPTED_PROVEN','RATE_LIMITED','REJECTED','UNKNOWN']),
+  httpStatus:z.union([generationInteger.min(100).max(599),z.null()]),providerCode:z.union([z.string().regex(/^[A-Za-z][A-Za-z0-9._-]{0,79}$/),z.null()])})).min(1).max(10),
+ originalCheck:z.union([z.strictObject({verdict:z.enum(['PENDING','ACCEPTED','NOT_ACCEPTED','UNKNOWN']),checkedAt:generationTime,reads:generationInteger,
+  reason:z.enum(['SETTLING','EMPTY_WINDOW','SEED_MATCH','CANDIDATES_PRESENT','AMBIGUOUS_CANDIDATES','LIST_INCOMPLETE','LIST_UNTRUSTED','NO_POSITIVE_CONTROL','RETENTION_EXCEEDED'])}),z.null()]),
+ tasksCreated:z.union([z.literal(0),z.literal(1),z.null()])
+}).refine(s=>s.attempts.length<=s.attemptCount&&s.attempts.every((a,i)=>a.n===s.attemptCount-s.attempts.length+i+1)
+ &&(s.tasksCreated!==0||s.attempts.length===s.attemptCount&&s.attempts.every(a=>a.outcome==='NOT_ACCEPTED_PROVEN'||a.outcome==='REJECTED'))
+ &&(s.tasksCreated!==1||s.attempts.some(a=>a.outcome==='ACCEPTED')||s.originalCheck?.verdict==='ACCEPTED'));
+const generationCostJob=z.strictObject({jobId:generationId,provider:z.literal('volcengine-ark'),model:generationId,spec:z.string().min(1).max(200),
+ requestRef:z.string(),providerTaskId:z.union([generationId,z.null()]),
+ usage:z.union([z.strictObject({completionTokens:generationInteger,totalTokens:z.union([generationInteger,z.null()])}),z.null()]),
+ status:z.enum(['QUEUED','SUBMITTED','COMPLETED','NOT_CHARGED','UNKNOWN']),originalChecked:z.boolean(),resubmissions:generationInteger.max(2)});
+const generationCostFacts=v=>{
+ const s=v.submission??null,t=typeof v.lifecycle?.providerTaskId==='string'?v.lifecycle.providerTaskId:null;
+ const state=s?.tasksCreated===0?'NOT_CHARGED':t?(['SUCCEEDED','FAILED','EXPIRED','CANCELLED'].includes(v.providerOutcome)&&!['SUBMITTING','GENERATING','DOWNLOADING','QC'].includes(v.phase)?'COMPLETED':'SUBMITTED')
+  :v.phase==='SUBMISSION_UNCERTAIN'||s&&s.tasksCreated===null&&s.attempts.some(a=>a.outcome==='UNKNOWN')?'UNKNOWN':'QUEUED';
+ return {requestRef:s?.requestId??'request-'+v.durableJobId,status:state,providerTaskId:state==='SUBMITTED'||state==='COMPLETED'?t:null,
+  usage:state==='COMPLETED'&&v.usage!=null?{completionTokens:v.usage.completionTokens,totalTokens:v.usage.totalTokens}:null,originalChecked:s?.originalCheck!=null};
+};
 const WorkGenerationViewWire=z.strictObject({
- status:z.strictObject({schemaVersion:z.literal(1),durableJobId:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/),revision:generationInteger.min(1),phase:z.enum(["PREPARING","WAITING_FOR_RIGHTS","READY","QUEUED","NEEDS_CONFIRMATION","SUBMITTING","GENERATING","DOWNLOADING","QC","DELIVERY_PENDING","DELIVERED","SUBMISSION_UNCERTAIN","COLLECTION_STOPPED","COLLECTION_DEADLINE_REACHED","QC_FAILED","FAILED","CANCELLED"]),code:z.union([z.string().regex(/^[A-Z][A-Z0-9_]{0,99}$/),z.null()]),updatedAt:generationTime,elapsedMs:generationInteger,queuePosition:z.union([generationInteger.min(1),z.null()]),taskIdKnown:z.boolean(),canCancel:z.boolean(),providerOutcome:z.enum(['UNKNOWN','REJECTED','SUCCEEDED','FAILED','EXPIRED','CANCELLED']),providerError:z.union([z.strictObject({code:z.enum(["InvalidParameter", "InvalidRequest", "AuthenticationError", "PermissionDenied", "InvalidApiKey"]),field:z.enum(["submission", "model", "content", "resolution", "ratio", "duration", "generate_audio", "return_last_frame", "watermark", "output_format", "omni_reference_task_type"]),retryable:z.literal(false),httpStatus:z.union([z.literal(400),z.literal(401),z.literal(403),z.literal(422)])}),z.null()]).optional(),usage:z.union([z.strictObject({completionTokens:generationInteger,totalTokens:z.union([generationInteger,z.null()])}).refine(v=>v.totalTokens===null||v.totalTokens>=v.completionTokens),z.null()]).optional(),usageCost:z.union([z.strictObject({schema_version:z.literal('ark-usage-cost.v1'),catalog_revision:generationInteger.min(1),catalog_sha256:generationHash,model:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/),resolution:z.enum(['480p','720p','1080p','4k']),input_video_ms:z.number().finite().min(0),completion_tokens:z.string().max(128).regex(/^(0|[1-9][0-9]*)$/),rate_micro_cny_per_million:z.string().max(128).regex(/^(0|[1-9][0-9]*)$/),currency:z.literal('CNY'),amount_scale:z.literal(1000000),amount_units:z.string().max(128).regex(/^(0|[1-9][0-9]*)$/),rounding:z.literal('CEILING_MICRO_CNY'),basis:z.literal('USAGE_AT_FROZEN_RATE'),scope:z.literal('VIDEO_TOKENS_ONLY'),provider_bill:z.literal('UNKNOWN')}),z.null()]).optional(),recovery:generationRecovery.optional(),providerBill:z.literal('UNKNOWN'),memberCharge:z.literal('UNKNOWN')}).refine(v=>v.providerError==null||v.providerOutcome==='REJECTED'&&v.taskIdKnown===false).refine(v=>v.usageCost==null||v.usage!=null&&v.usageCost.completion_tokens===String(v.usage.completionTokens)&&/^(0|[1-9][0-9]*)$/.test(v.usageCost.completion_tokens)&&/^(0|[1-9][0-9]*)$/.test(v.usageCost.rate_micro_cny_per_million)&&v.usageCost.amount_units===((BigInt(v.usageCost.completion_tokens)*BigInt(v.usageCost.rate_micro_cny_per_million)+999999n)/1000000n).toString()),
+ status:z.strictObject({schemaVersion:z.literal(1),durableJobId:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/),revision:generationInteger.min(1),phase:z.enum(["PREPARING","READY","QUEUED","SUBMITTING","GENERATING","DOWNLOADING","QC","DELIVERY_PENDING","DELIVERED","SUBMISSION_UNCERTAIN","COLLECTION_STOPPED","COLLECTION_DEADLINE_REACHED","QC_FAILED","FAILED","CANCELLED"]),code:z.union([z.string().regex(/^[A-Z][A-Z0-9_]{0,99}$/),z.null()]),updatedAt:generationTime,elapsedMs:generationInteger,queuePosition:z.union([generationInteger.min(1),z.null()]),taskIdKnown:z.boolean(),canCancel:z.boolean(),providerOutcome:z.enum(['UNKNOWN','REJECTED','SUCCEEDED','FAILED','EXPIRED','CANCELLED']),providerError:z.union([z.strictObject({code:z.enum(["InvalidParameter", "InvalidRequest", "AuthenticationError", "PermissionDenied", "InvalidApiKey"]),field:z.enum(["submission", "model", "content", "resolution", "ratio", "duration", "generate_audio", "return_last_frame", "watermark", "output_format", "omni_reference_task_type"]),retryable:z.literal(false),httpStatus:z.union([z.literal(400),z.literal(401),z.literal(403),z.literal(422)])}),z.null()]).optional(),usage:z.union([z.strictObject({completionTokens:generationInteger,totalTokens:z.union([generationInteger,z.null()])}).refine(v=>v.totalTokens===null||v.totalTokens>=v.completionTokens),z.null()]).optional(),usageCost:z.union([z.strictObject({schema_version:z.literal('ark-usage-cost.v1'),catalog_revision:generationInteger.min(1),catalog_sha256:generationHash,model:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/),resolution:z.enum(['480p','720p','1080p','4k']),input_video_ms:z.number().finite().min(0),completion_tokens:z.string().max(128).regex(/^(0|[1-9][0-9]*)$/),rate_micro_cny_per_million:z.string().max(128).regex(/^(0|[1-9][0-9]*)$/),currency:z.literal('CNY'),amount_scale:z.literal(1000000),amount_units:z.string().max(128).regex(/^(0|[1-9][0-9]*)$/),rounding:z.literal('CEILING_MICRO_CNY'),basis:z.literal('USAGE_AT_FROZEN_RATE'),scope:z.literal('VIDEO_TOKENS_ONLY'),provider_bill:z.literal('UNKNOWN')}),z.null()]).optional(),recovery:generationRecovery.optional(),lifecycle:generationLifecycle.optional(),submission:generationSubmission.optional(),cost:generationCostJob.optional(),providerBill:z.literal('UNKNOWN'),memberCharge:z.literal('UNKNOWN')}).refine(v=>v.providerError==null||v.providerOutcome==='REJECTED'&&v.taskIdKnown===false).refine(v=>v.usageCost==null||v.usage!=null&&v.usageCost.completion_tokens===String(v.usage.completionTokens)&&/^(0|[1-9][0-9]*)$/.test(v.usageCost.completion_tokens)&&/^(0|[1-9][0-9]*)$/.test(v.usageCost.rate_micro_cny_per_million)&&v.usageCost.amount_units===((BigInt(v.usageCost.completion_tokens)*BigInt(v.usageCost.rate_micro_cny_per_million)+999999n)/1000000n).toString()).refine(v=>v.lifecycle?.queue==null||v.phase==='QUEUED').refine(v=>v.submission===undefined||v.submission.requestId==='request-'+v.durableJobId).refine(v=>{if(v.cost===undefined)return true;const f=generationCostFacts(v),c=v.cost;return c.jobId===v.durableJobId&&c.requestRef===f.requestRef&&c.status===f.status&&c.providerTaskId===f.providerTaskId&&JSON.stringify(c.usage)===JSON.stringify(f.usage)&&c.originalChecked===f.originalChecked;}),
  quoteCard:z.strictObject({schemaVersion:z.literal(1),kind:z.literal('seedance_quote'),jobId:generationText(),jobVersion:generationVersion,model:generationText(),provider:z.strictObject({displayName:generationText(64)}),spec:z.strictObject({resolution:generationText(),ratio:generationText(),durationSeconds:z.union([generationInteger.min(1),z.literal(-1)]),generateAudio:z.boolean()}),characters:z.array(z.strictObject({name:generationText(64),usesVoice:z.boolean()})),estimate:z.strictObject({currency:z.literal('CNY'),scale:z.literal(1000000),minUnits:generationUnits.nullable(),maxUnits:generationUnits.nullable(),basis:z.enum(['ESTIMATE_ONLY','UNKNOWN'])}).refine(v=>v.basis==='UNKNOWN'?v.minUnits===null&&v.maxUnits===null:v.minUnits!==null&&v.maxUnits!==null&&BigInt(v.minUnits)<=BigInt(v.maxUnits)),expiresAt:generationTime.nullable(),requiresNativePaidConfirmation:z.literal(false),providerBill:z.literal('UNKNOWN'),memberCharge:z.literal('UNKNOWN')}).optional(),
 });
 
@@ -131,6 +162,10 @@ let JsonValueRemoteCodec$schema$value
 const JsonValueRemoteCodec$schema = () => (JsonValueRemoteCodec$schema$value ??= z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema()))]))
 let JsonValueRemoteCodec$schema2$value
 const JsonValueRemoteCodec$schema2 = () => (JsonValueRemoteCodec$schema2$value ??= z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema2()))]))
+let JsonValueRemoteCodec$schema3$value
+const JsonValueRemoteCodec$schema3 = () => (JsonValueRemoteCodec$schema3$value ??= z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema3())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema3()))]))
+let JsonValueRemoteCodec$schema4$value
+const JsonValueRemoteCodec$schema4 = () => (JsonValueRemoteCodec$schema4$value ??= z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema4())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema4()))]))
 const DialoguePlanWire=z.strictObject({
  task:z.strictObject({sessionId:generationText(512),taskId:generationText(512)}),operationId:generationText(512),
  sourceSha256:generationHash,wavSha256:generationHash,coordinateSystem:z.literal('SOURCE_WAV_ABSOLUTE_SECONDS'),
@@ -163,8 +198,10 @@ const SpeechSelectionContextWire=z.strictObject({operationId:z.string(),task:z.s
 const VisualSelectionContextWire=SpeechSelectionContextWire.pick({operationId:true,task:true,attemptId:true,goal:true,sourceSha256:true,durationSeconds:true,fps:true,speed:true,targetDuration:true,request:true,semanticQC:true,coverRequirements:true}).extend({
  basis:z.literal('VISUAL_FRAMES'),coordinateSystem:z.literal('WORKING_SOURCE_SECONDS'),clockId:generationText(512),speechEvidence:z.enum(['UNKNOWN','TRANSCRIBED','NO_AUDIO_STREAM','EMPTY_TRANSCRIPTION_UNEXPLAINED'])});
 const SemanticSelectionContextWire=z.union([SpeechSelectionContextWire,VisualSelectionContextWire]);
+let JsonValueRemoteCodec$schema5$value
+const JsonValueRemoteCodec$schema5 = () => (JsonValueRemoteCodec$schema5$value ??= z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema5())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema5()))]))
 let _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema$value
-const _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema$value ??= z.union([PrepareSelectionFramesWire,z.strictObject({action:z.literal('readIdentity'),traceId:z.string().regex(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/).optional()}),z.strictObject({action:z.literal('readGenerationConcurrency'),ownerEpoch:z.string()}),z.strictObject({action:z.literal('saveGenerationConcurrency'),ownerEpoch:z.string(),expectedRevision:z.string().regex(/^[a-f0-9]{64}$/),maxConcurrent:generationInteger.min(1)}),z.strictObject({action:z.literal('readCostPolicy'),ownerEpoch:z.string()}),z.strictObject({action:z.literal('saveCostPolicy'),ownerEpoch:z.string(),expectedRevision:z.string().regex(/^[a-f0-9]{64}$/),policy:z.strictObject({mode:z.enum(['always','threshold']),currency:z.literal('CNY'),amount_scale:z.literal(1000000),max_amount_units:z.union([z.string().regex(/^(0|[1-9][0-9]{0,38})$/),z.null()])}).refine(p=>p.mode==='always'?p.max_amount_units===null:p.max_amount_units!==null)}),z.object({
+const _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema$value ??= z.union([PrepareSelectionFramesWire,z.strictObject({action:z.literal('readIdentity'),traceId:z.string().regex(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/).optional()}),z.strictObject({action:z.literal('readGenerationConcurrency'),ownerEpoch:z.string()}),z.strictObject({action:z.literal('saveGenerationConcurrency'),ownerEpoch:z.string(),expectedRevision:z.string().regex(/^[a-f0-9]{64}$/),maxConcurrent:generationInteger.min(1)}),z.object({
   'action': z.literal("readPreparation"),
   'selectionOffset':z.number().int().min(0).max(20000).optional(),
   'ownerEpoch': z.string(),
@@ -584,7 +621,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema = ()
   'sessionId': z.string(),
 })]))
 let _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema$value
-const _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_call_result$schema$value ??= z.union([z.strictObject({ok:z.literal(true),action:z.literal('readIdentity'),ownerKey:z.string(),ownerEpoch:z.string()}),z.strictObject({ok:z.literal(true),ownerKey:z.string(),ownerEpoch:z.string(),defaultsRevision:z.string(),action:z.literal('selectionPrepared'),selection:SemanticSelectionContextWire}),z.strictObject({ok:z.literal(true),ownerKey:z.string(),ownerEpoch:z.string(),defaultsRevision:z.string(),action:z.enum(['readGenerationConcurrency','saveGenerationConcurrency']),generationConcurrency:z.strictObject({ownerEpoch:z.string(),revision:z.string().regex(/^[a-f0-9]{64}$/),maxConcurrent:generationInteger.min(1),effectiveMaxConcurrent:generationInteger.min(1),verifiedProviderLimit:z.null()})}),z.strictObject({ok:z.literal(true),ownerKey:z.string(),ownerEpoch:z.string(),defaultsRevision:z.string(),action:z.enum(['readCostPolicy','saveCostPolicy']),costPolicy:z.strictObject({mode:z.enum(['always','threshold']),currency:z.literal('CNY'),amount_scale:z.literal(1000000),max_amount_units:z.union([z.string().regex(/^(0|[1-9][0-9]{0,38})$/),z.null()]),ownerEpoch:z.string(),revision:z.string().regex(/^[a-f0-9]{64}$/)}).refine(p=>p.mode==='always'?p.max_amount_units===null:p.max_amount_units!==null)}),z.intersection(z.intersection(z.object({
+const _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_call_result$schema$value ??= z.union([z.strictObject({ok:z.literal(true),action:z.literal('readIdentity'),ownerKey:z.string(),ownerEpoch:z.string()}),z.strictObject({ok:z.literal(true),ownerKey:z.string(),ownerEpoch:z.string(),defaultsRevision:z.string(),action:z.literal('selectionPrepared'),selection:SemanticSelectionContextWire}),z.strictObject({ok:z.literal(true),ownerKey:z.string(),ownerEpoch:z.string(),defaultsRevision:z.string(),action:z.enum(['readGenerationConcurrency','saveGenerationConcurrency']),generationConcurrency:z.strictObject({ownerEpoch:z.string(),revision:z.string().regex(/^[a-f0-9]{64}$/),maxConcurrent:generationInteger.min(1),effectiveMaxConcurrent:generationInteger.min(1),verifiedProviderLimit:z.null()})}),z.intersection(z.intersection(z.object({
   'ownerKey': z.string(),
   'ownerEpoch': z.string(),
   'defaultsRevision': z.string(),
@@ -643,10 +680,10 @@ const _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema = () => (
 }),
   'normalization': z.object({
   'mode': z.union([z.literal("none"), z.literal("vfr-cfr"), z.literal("hdr-sdr-cfr"), z.literal("timeline-cfr")]),
-  'parameters': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema3())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema3()))]),
+  'parameters': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema4())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema4()))]),
   'implementationSha256': z.string(),
   'cacheKey': z.union([z.literal(null), z.string()]),
-  'receipt': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema3())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema3()))]),
+  'receipt': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema4())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema4()))]),
 }),
 }),
   'coordinateSystem': z.literal("WORKING_SOURCE_SECONDS"),
@@ -749,10 +786,10 @@ const _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema = () => (
 }),
   'normalization': z.object({
   'mode': z.union([z.literal("none"), z.literal("vfr-cfr"), z.literal("hdr-sdr-cfr"), z.literal("timeline-cfr")]),
-  'parameters': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema3())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema3()))]),
+  'parameters': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema4())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema4()))]),
   'implementationSha256': z.string(),
   'cacheKey': z.union([z.literal(null), z.string()]),
-  'receipt': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema3())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema3()))]),
+  'receipt': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema4())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema4()))]),
 }),
 }),
   'coordinateSystem': z.literal("WORKING_SOURCE_SECONDS"),
@@ -6418,7 +6455,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema = () => (
 }).optional(),
 })), z.object({
   'ok': z.literal(false),
-  'action': z.union([z.literal('readIdentity'),z.literal('readGenerationConcurrency'), z.literal('saveGenerationConcurrency'), z.literal('readCostPolicy'), z.literal('saveCostPolicy'),z.literal('prepareSelectionFrames'), z.literal("readPreparation"), z.literal("retryPreparation"), z.literal("cancelPreparation"), z.literal("read"), z.literal("ensureTask"), z.literal("openDraft"), z.literal("preview"), z.literal("patchDraft"), z.literal("resetDraft"), z.literal("copyStyle"), z.literal("saveDefault"), z.literal("applyTask"), z.literal("render"), z.literal("artifact"), z.literal("bindSource"), z.literal("bindAudioSource"), z.literal("inspectPlan"), z.literal("bindContext")]),
+  'action': z.union([z.literal('readIdentity'),z.literal('readGenerationConcurrency'), z.literal('saveGenerationConcurrency'),z.literal('prepareSelectionFrames'), z.literal("readPreparation"), z.literal("retryPreparation"), z.literal("cancelPreparation"), z.literal("read"), z.literal("ensureTask"), z.literal("openDraft"), z.literal("preview"), z.literal("patchDraft"), z.literal("resetDraft"), z.literal("copyStyle"), z.literal("saveDefault"), z.literal("applyTask"), z.literal("render"), z.literal("artifact"), z.literal("bindSource"), z.literal("bindAudioSource"), z.literal("inspectPlan"), z.literal("bindContext")]),
   'error': z.object({
   'preMediaRejection': z.strictObject({
   'revision': z.number().int().min(2).max(Number.MAX_SAFE_INTEGER),
@@ -7187,8 +7224,75 @@ const _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema = () => (
   'version': z.number(),
 }).optional(),
 })]))
+let _deepseek_ai_dsh_video_settings_videoSettings_readRunReport_parameter_0$schema$value
+const _deepseek_ai_dsh_video_settings_videoSettings_readRunReport_parameter_0$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_readRunReport_parameter_0$schema$value ??= z.union([z.intersection(z.object({
+  'sessionId': z.string(),
+  'ownerEpoch': z.string(),
+}), z.object({
+  'runId': z.string(),
+  'turn': z.never().optional(),
+})), z.intersection(z.object({
+  'sessionId': z.string(),
+  'ownerEpoch': z.string(),
+}), z.object({
+  'turn': z.number(),
+  'runId': z.never().optional(),
+}))]))
+let _deepseek_ai_dsh_video_settings_videoSettings_readRunReport_result$schema$value
+const _deepseek_ai_dsh_video_settings_videoSettings_readRunReport_result$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_readRunReport_result$schema$value ??= z.array(z.object({
+  'sessionId': z.string(),
+  'ownerKey': z.string(),
+  'ownerEpoch': z.string(),
+  'origin': z.object({
+  'turn': z.number(),
+  'turnStartSeq': z.number(),
+  'humanMessageId': z.string(),
+  'callId': z.string(),
+}),
+  'report': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema5())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema5()))]),
+})))
+let _deepseek_ai_dsh_video_settings_videoSettings_readRunReportAccount_parameter_0$schema$value
+const _deepseek_ai_dsh_video_settings_videoSettings_readRunReportAccount_parameter_0$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_readRunReportAccount_parameter_0$schema$value ??= z.object({
+  'sessionId': z.string(),
+  'ownerEpoch': z.string(),
+  'runId': z.string(),
+  'requestId': z.string(),
+}))
+let _deepseek_ai_dsh_video_settings_videoSettings_readRunReportAccount_result$schema$value
+const _deepseek_ai_dsh_video_settings_videoSettings_readRunReportAccount_result$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_readRunReportAccount_result$schema$value ??= z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema()))]))
+let _deepseek_ai_dsh_video_settings_videoSettings_regenerateRunReport_parameter_0$schema$value
+const _deepseek_ai_dsh_video_settings_videoSettings_regenerateRunReport_parameter_0$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_regenerateRunReport_parameter_0$schema$value ??= z.object({
+  'stepId': z.string(),
+  'workId': z.string(),
+  'version': z.number(),
+  'sessionId': z.string(),
+  'ownerEpoch': z.string(),
+  'runId': z.string(),
+  'requestId': z.string(),
+}))
+let _deepseek_ai_dsh_video_settings_videoSettings_regenerateRunReport_result$schema$value
+const _deepseek_ai_dsh_video_settings_videoSettings_regenerateRunReport_result$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_regenerateRunReport_result$schema$value ??= z.object({
+  'runId': z.string(),
+  'requestId': z.string(),
+  'newRunId': z.string(),
+  'state': z.union([z.literal("FAILED"), z.literal("ACCEPTED")]),
+}))
+let _deepseek_ai_dsh_video_settings_videoSettings_stopRunReport_parameter_0$schema$value
+const _deepseek_ai_dsh_video_settings_videoSettings_stopRunReport_parameter_0$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_stopRunReport_parameter_0$schema$value ??= z.object({
+  'sessionId': z.string(),
+  'ownerEpoch': z.string(),
+  'runId': z.string(),
+  'requestId': z.string(),
+}))
+let _deepseek_ai_dsh_video_settings_videoSettings_stopRunReport_result$schema$value
+const _deepseek_ai_dsh_video_settings_videoSettings_stopRunReport_result$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_stopRunReport_result$schema$value ??= z.object({
+  'runId': z.string(),
+  'requestId': z.string(),
+  'state': z.union([z.literal("STOPPED"), z.literal("STOPPING")]),
+  'revision': z.number(),
+}))
 let _deepseek_ai_dsh_video_settings_videoSettings_works_parameter_0$schema$value
-const _deepseek_ai_dsh_video_settings_videoSettings_works_parameter_0$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_works_parameter_0$schema$value ??= z.union([originalRequest,z.strictObject({action:z.literal('readPlan'),ownerEpoch:z.string(),workId:generationText(512)}),z.strictObject({action:z.literal('savePlan'),ownerEpoch:z.string(),workId:generationText(512),expectedRevision:generationInteger,plan:z.lazy(()=>JsonValueRemoteCodec$schema())}),z.strictObject({action:z.literal('readGeneration'),ownerEpoch:z.string(),workId:z.string().min(1).max(512),version:z.number().int().min(1).max(9999),durableJobId:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/)}),z.strictObject({action:z.enum(['confirmGeneration','cancelGeneration']),ownerEpoch:z.string(),workId:z.string().min(1).max(512),version:z.number().int().min(1).max(9999),durableJobId:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/),expectedRevision:z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)}),z.object({
+const _deepseek_ai_dsh_video_settings_videoSettings_works_parameter_0$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_works_parameter_0$schema$value ??= z.union([originalRequest,z.strictObject({action:z.literal('readPlan'),ownerEpoch:z.string(),workId:generationText(512)}),z.strictObject({action:z.literal('savePlan'),ownerEpoch:z.string(),workId:generationText(512),expectedRevision:generationInteger,plan:z.lazy(()=>JsonValueRemoteCodec$schema())}),z.strictObject({action:z.literal('readGeneration'),ownerEpoch:z.string(),workId:z.string().min(1).max(512),version:z.number().int().min(1).max(9999),durableJobId:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/)}),z.strictObject({action:z.literal('cancelGeneration'),ownerEpoch:z.string(),workId:z.string().min(1).max(512),version:z.number().int().min(1).max(9999),durableJobId:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/),expectedRevision:z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)}),z.object({
   'action': z.literal("resumeGeneration"),
   'ownerEpoch': z.string(),
   'workId': z.string(),
@@ -7213,7 +7317,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_works_parameter_0$schema = (
 })),
 }), z.strictObject({
   'action': z.literal("repair"),
-  'coverRevision': z.strictObject({title:generationText(10000).optional(),subtitle:generationText(10000).optional(),frameSeconds:z.number().finite().min(0).optional()}).optional(),
+  'coverRevision': z.union([z.strictObject({title:generationText(10000).optional(),subtitle:generationText(10000).optional(),frameSeconds:z.number().finite().min(0).optional()}),z.strictObject({editedCover:z.strictObject({imageReceiptId:z.string().min(1).max(256).regex(/^[^\u0000-\u001f\u007f]+$/u),projectReceiptId:z.string().min(1).max(256).regex(/^[^\u0000-\u001f\u007f]+$/u)}).refine(r=>r.imageReceiptId!==r.projectReceiptId)})]).optional(),
   'ownerEpoch': z.string(),
   'workId': z.string(),
   'version': z.number(),
@@ -7235,7 +7339,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_works_parameter_0$schema = (
 }), z.object({
   'kind': z.literal("generation"),
 })])).optional(),
-}).refine(r=>r.coverRevision===undefined||(!r.draftRefs?.length&&(!r.targets||r.targets.length>0&&r.targets.every(t=>t.kind==='cover')))), StopTaskRequestWire, z.object({
+}).refine(r=>r.coverRevision===undefined||(r.coverRevision.editedCover?(r.draftRefs?.length===1&&r.targets?.length===1&&r.targets[0].kind==='cover'):(!r.draftRefs?.length&&(!r.targets||r.targets.length>0&&r.targets.every(t=>t.kind==='cover'))))), StopTaskRequestWire, z.object({
   'action': z.literal("sourceConversation"),
   'ownerEpoch': z.string(),
   'workId': z.string(),
@@ -7279,7 +7383,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_works_parameter_0$schema = (
   'sessionId': z.string(),
 })]))
 let _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema$value
-const _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_works_result$schema$value ??= z.union([originalList,originalInspection,z.strictObject({ok:z.literal(true),ownerKey:z.string(),ownerEpoch:z.string(),action:z.enum(['readGeneration','confirmGeneration','cancelGeneration']),result:z.strictObject({workId:z.string().min(1).max(512),version:z.number().int().min(1).max(9999),durableJobId:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/),generation:WorkGenerationViewWire})}),z.intersection(z.object({
+const _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema = () => (_deepseek_ai_dsh_video_settings_videoSettings_works_result$schema$value ??= z.union([originalList,originalInspection,z.strictObject({ok:z.literal(true),ownerKey:z.string(),ownerEpoch:z.string(),action:z.enum(['readGeneration','cancelGeneration']),result:z.strictObject({workId:z.string().min(1).max(512),version:z.number().int().min(1).max(9999),durableJobId:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/),generation:WorkGenerationViewWire})}),z.intersection(z.object({
   'ok': z.literal(true),
   'ownerKey': z.string(),
   'ownerEpoch': z.string(),
@@ -7315,6 +7419,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema = () => 
 }).extend({
   'action': z.literal("detail"),
   'work': z.object({
+  'coverEditorSources': z.array(z.strictObject({target:z.strictObject({platform:z.enum(['douyin','wechat_channels','xiaohongshu','kuaishou']),orientation:z.enum(['vertical','horizontal'])}),canvas:z.strictObject({width:z.number().int().min(1).max(4096),height:z.number().int().min(1).max(4096)}),sha256:z.string().regex(/^[a-f0-9]{64}$/u),projectSha256:z.string().regex(/^[a-f0-9]{64}$/u).nullable()})).max(10).optional(),
   'postprocess': currentPostprocess.nullable().optional(),
   'taskReport': TaskReportWire.optional(),
   'planAvailable': z.boolean().optional(),
@@ -7653,7 +7758,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema = () => 
   'result': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonValueRemoteCodec$schema())), z.record(z.string(), z.lazy(() => JsonValueRemoteCodec$schema()))]),
 })), z.object({
   'ok': z.literal(false),
-  'action': z.union([z.literal('stopTask'),z.literal('readPlan'),z.literal('savePlan'),z.literal('retryPostprocess'),z.literal('listOriginalRecovery'),z.literal('inspectOriginalRecovery'),z.literal('recoverOriginalRecovery'),z.literal('readGeneration'), z.literal('confirmGeneration'), z.literal('cancelGeneration'), z.literal("bindContext"), z.literal("resumeGeneration"), z.literal("readPublication"), z.literal("reviseSubtitle"), z.literal("repair"), z.literal("sourceConversation"), z.literal("list"), z.literal("detail"), z.literal("files"), z.literal("revokeGrant")]),
+  'action': z.union([z.literal('stopTask'),z.literal('readPlan'),z.literal('savePlan'),z.literal('retryPostprocess'),z.literal('listOriginalRecovery'),z.literal('inspectOriginalRecovery'),z.literal('recoverOriginalRecovery'),z.literal('readGeneration'), z.literal('cancelGeneration'), z.literal("bindContext"), z.literal("resumeGeneration"), z.literal("readPublication"), z.literal("reviseSubtitle"), z.literal("repair"), z.literal("sourceConversation"), z.literal("list"), z.literal("detail"), z.literal("files"), z.literal("revokeGrant")]),
   'error': z.object({
   'preMediaRejection': z.strictObject({
   'revision': z.number().int().min(2).max(Number.MAX_SAFE_INTEGER),
@@ -7714,7 +7819,111 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-video-settings/types#VideoSettingsResponse',
         create: _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema,
       },
-      sourceLocation: {"file":"packages/settings/video-settings/src/index.ts","line":81,"column":3},
+      sourceLocation: {"file":"packages/settings/video-settings/src/index.ts","line":78,"column":3},
+    },
+    {
+      id: '@deepseek-ai/dsh-video-settings#videoSettings/readRunReport',
+      service: 'videoSettings',
+      namespace: 'videoSettings',
+      method: 'readRunReport',
+      invocation: { kind: 'direct' },
+      parameters: [
+        {
+          name: 'request',
+          wire: 'request',
+          source: 'json',
+          codec: {
+            mode: 'strict',
+            typeSymbol: '@deepseek-ai/dsh-video-settings/types#RunReportSelector',
+            create: _deepseek_ai_dsh_video_settings_videoSettings_readRunReport_parameter_0$schema,
+          },
+        },
+      ],
+      cancellation: { parameter: 'signal' },
+      result: {
+        mode: 'strict',
+        typeSymbol: '@deepseek-ai/dsh-video-settings#videoSettings/readRunReport:result',
+        create: _deepseek_ai_dsh_video_settings_videoSettings_readRunReport_result$schema,
+      },
+      sourceLocation: {"file":"packages/settings/video-settings/src/index.ts","line":83,"column":3},
+    },
+    {
+      id: '@deepseek-ai/dsh-video-settings#videoSettings/readRunReportAccount',
+      service: 'videoSettings',
+      namespace: 'videoSettings',
+      method: 'readRunReportAccount',
+      invocation: { kind: 'direct' },
+      parameters: [
+        {
+          name: 'request',
+          wire: 'request',
+          source: 'json',
+          codec: {
+            mode: 'strict',
+            typeSymbol: '@deepseek-ai/dsh-video-settings/types#RunReportAccountRequest',
+            create: _deepseek_ai_dsh_video_settings_videoSettings_readRunReportAccount_parameter_0$schema,
+          },
+        },
+      ],
+      cancellation: { parameter: 'signal' },
+      result: {
+        mode: 'strict',
+        typeSymbol: '@deepseek-ai/dsh-video-settings/types#JsonValue',
+        create: _deepseek_ai_dsh_video_settings_videoSettings_readRunReportAccount_result$schema,
+      },
+      sourceLocation: {"file":"packages/settings/video-settings/src/index.ts","line":104,"column":3},
+    },
+    {
+      id: '@deepseek-ai/dsh-video-settings#videoSettings/regenerateRunReport',
+      service: 'videoSettings',
+      namespace: 'videoSettings',
+      method: 'regenerateRunReport',
+      invocation: { kind: 'direct' },
+      parameters: [
+        {
+          name: 'request',
+          wire: 'request',
+          source: 'json',
+          codec: {
+            mode: 'strict',
+            typeSymbol: '@deepseek-ai/dsh-video-settings/types#RunReportRegenerateRequest',
+            create: _deepseek_ai_dsh_video_settings_videoSettings_regenerateRunReport_parameter_0$schema,
+          },
+        },
+      ],
+      cancellation: { parameter: 'signal' },
+      result: {
+        mode: 'strict',
+        typeSymbol: '@deepseek-ai/dsh-video-settings/types#RunReportRegenerateResult',
+        create: _deepseek_ai_dsh_video_settings_videoSettings_regenerateRunReport_result$schema,
+      },
+      sourceLocation: {"file":"packages/settings/video-settings/src/index.ts","line":97,"column":3},
+    },
+    {
+      id: '@deepseek-ai/dsh-video-settings#videoSettings/stopRunReport',
+      service: 'videoSettings',
+      namespace: 'videoSettings',
+      method: 'stopRunReport',
+      invocation: { kind: 'direct' },
+      parameters: [
+        {
+          name: 'request',
+          wire: 'request',
+          source: 'json',
+          codec: {
+            mode: 'strict',
+            typeSymbol: '@deepseek-ai/dsh-video-settings/types#RunReportStopRequest',
+            create: _deepseek_ai_dsh_video_settings_videoSettings_stopRunReport_parameter_0$schema,
+          },
+        },
+      ],
+      cancellation: { parameter: 'signal' },
+      result: {
+        mode: 'strict',
+        typeSymbol: '@deepseek-ai/dsh-video-settings/types#RunReportStopResult',
+        create: _deepseek_ai_dsh_video_settings_videoSettings_stopRunReport_result$schema,
+      },
+      sourceLocation: {"file":"packages/settings/video-settings/src/index.ts","line":90,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-video-settings#videoSettings/works',
@@ -7740,7 +7949,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-video-settings/types#VideoWorksResponse',
         create: _deepseek_ai_dsh_video_settings_videoSettings_works_result$schema,
       },
-      sourceLocation: {"file":"packages/settings/video-settings/src/index.ts","line":135,"column":3},
+      sourceLocation: {"file":"packages/settings/video-settings/src/index.ts","line":160,"column":3},
     },
   ],
 }

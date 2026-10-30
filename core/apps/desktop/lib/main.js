@@ -6803,7 +6803,6 @@ var DesktopHostProcess = class {
 	onPlatformSession;
 	membership;
 	strictLocalAcceptance;
-	getGenerationWindow;
 	child;
 	readyChild;
 	readyGeneration = 0;
@@ -6811,7 +6810,6 @@ var DesktopHostProcess = class {
 	native;
 	nativeExit;
 	membershipRelay;
-	nativePaidConfirmation;
 	launching;
 	stoppingPromise;
 	uncleanExit;
@@ -6842,7 +6840,7 @@ var DesktopHostProcess = class {
 	* @param membership - Signed helper and immutable product roots; the product shell always supplies these.
 	* @param strictLocalAcceptance - Explicit product-layout acceptance without the native membership channel.
 	*/
-	constructor(node, runtimeDir, projectDir, inspectPort, environment = process.env, onFailure, primaryRuntime, packageManager, onPlatformSession, membership, strictLocalAcceptance = false, getGenerationWindow) {
+	constructor(node, runtimeDir, projectDir, inspectPort, environment = process.env, onFailure, primaryRuntime, packageManager, onPlatformSession, membership, strictLocalAcceptance = false) {
 		this.node = node;
 		this.runtimeDir = runtimeDir;
 		this.projectDir = projectDir;
@@ -6854,7 +6852,6 @@ var DesktopHostProcess = class {
 		this.onPlatformSession = onPlatformSession;
 		this.membership = membership;
 		this.strictLocalAcceptance = strictLocalAcceptance;
-		this.getGenerationWindow = getGenerationWindow;
 		this.readyPromise.catch(() => void 0);
 	}
 	/**
@@ -6869,7 +6866,6 @@ var DesktopHostProcess = class {
 		const membership = this.membership;
 		if (this.strictLocalAcceptance && membership === void 0) throw new Error("desktop strict-local acceptance requires product membership resources");
 		const relayModule = membership === void 0 || this.strictLocalAcceptance ? void 0 : await import(__rewriteRelativeImportExtension$1(pathToFileURL(join(membership.entryRoot, "app", "membership-native-channel.mjs")).href));
-		const paidModule = membership === void 0 || this.strictLocalAcceptance ? void 0 : await import(__rewriteRelativeImportExtension$1(pathToFileURL(join(membership.entryRoot, "app", "seedance-native-confirmation.mjs")).href));
 		if (this.stopping) throw new Error("desktop host startup was cancelled");
 		if (membership !== void 0 && !this.strictLocalAcceptance) {
 			const native = spawn(membership.helper, [], {
@@ -6924,14 +6920,6 @@ var DesktopHostProcess = class {
 			]
 		});
 		this.child = child;
-		this.nativePaidConfirmation = paidModule?.createNativePaidConfirmationMain({
-			show: (window, options) => dialog.showMessageBox(window, options),
-			getWindow: () => this.getGenerationWindow?.(),
-			assertCurrent: () => {
-				if (this.child !== child || this.readyChild !== child || !child.connected || this.failureReported || this.stopping) throw new Error("PAID_CONFIRMATION_STALE");
-			},
-			send: (message) => new Promise((resolve, reject) => child.send(message, (error) => error === null ? resolve() : reject(error)))
-		});
 		try {
 			process.stdout.write(`${JSON.stringify(desktopLaunchIdentity(fileURLToPath(import.meta.url), entry, membership?.entryRoot ?? this.runtimeDir, child.pid, membership === void 0 ? "node_modules" : "runtime"))}\n`);
 		} catch (_diagnosticError) {}
@@ -6941,14 +6929,12 @@ var DesktopHostProcess = class {
 		});
 		child.stdout?.pipe(process.stdout);
 		child.on("message", (message) => {
-			if (this.nativePaidConfirmation?.handle(message)) return;
 			if (!isDesktopHostEvent(message)) {
 				this.fail(/* @__PURE__ */ new Error("dsh desktop host sent an invalid IPC event"));
 				child.kill("SIGTERM");
 				return;
 			}
 			if (message.type === "ready") {
-				if (this.readyChild === child) this.nativePaidConfirmation?.close();
 				this.readyChild = child;
 				this.readyGeneration += 1;
 				this.readyResolve({
@@ -7118,7 +7104,6 @@ var DesktopHostProcess = class {
 	* other failures do not confirm exit.
 	*/
 	stop(requireGraceful = false) {
-		this.nativePaidConfirmation?.close();
 		this.stopping = true;
 		this.stoppingPromise ??= this.stopOwnedProcesses();
 		return this.stoppingPromise.then(() => {
@@ -7241,7 +7226,6 @@ var DesktopHostProcess = class {
 		this.native?.stdin?.end();
 	}
 	fail(error) {
-		this.nativePaidConfirmation?.close();
 		this.onPlatformSession?.(null);
 		this.readyReject(error);
 		for (const request of this.controlRequests.values()) request.reject(error);
@@ -14063,7 +14047,7 @@ async function main() {
 		const host = new DesktopHostProcess(resources.node, resources.dsh, activeProject, hostInspectPort, {
 			...strictLocalAcceptance ? {} : process.env,
 			DSH_HOME: resources.dshHome
-		}, onFailure, void 0, resources, void 0, resources, strictLocalAcceptance, () => mainWindow);
+		}, onFailure, void 0, resources, void 0, resources, strictLocalAcceptance);
 		return {
 			rootProcess: host,
 			start: async () => {

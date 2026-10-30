@@ -1,0 +1,656 @@
+{
+  "schema_version": "huizuo-native-build-recipe.v1",
+  "version": "0.1.7-ffmpeg8.0.3.subtitle-silence.1",
+  "ffmpeg_version": "8.0.3-huizuo.11-subtitle-silence",
+  "layout": {
+    "root": "${BUILD_ROOT}",
+    "ffmpeg_source": "${FFMPEG_SOURCE}",
+    "build_tools": "${PYTHON_TOOLS}"
+  },
+  "label_policy": "Variable and build-evidence paths are relocatable labels for retained inputs, not claims that sources or build tools are installed inside this runtime package.",
+  "target": "darwin-arm64",
+  "build_minimum_macos": "13.0",
+  "package_minimum_macos": "15.0",
+  "sdk": "26.5",
+  "ffmpeg_source": {
+    "url": "https://ffmpeg.org/releases/ffmpeg-8.0.3.tar.xz",
+    "sha256": "6136812ea6d4e68bdba27e33c2a94382711cdf4f8602ffef056ff792bd6f9818",
+    "signature_verified": false,
+    "key_fingerprint": "FCF986EA15E6E293A5644F10B4322F04D67658D8",
+    "modified": true,
+    "patch_sha256": "5dbd727cbcecb78212fe6e836d08519519fab7fb66f9c73f1c8cf46c6aea157d",
+    "compiled_source_sha256": "b8d274bc735cf97a9f86a4148abf3b714462378d7c078c88962a979c31948469",
+    "upstream_commit": "ecc7eb519ec8a6625eaec5bb6ba0607980d43c82",
+    "signature_basis": "All 9893 source leaves rechecked against fixed provenance before and after this build; source unchanged; no new download or GPG verification.",
+    "compiled_source_archive": {
+      "path": "historical-builds/T5-official-electron-desktop-r1/next-build-lgpl-runtime-skills-rollback-20261012-r1/sources/ffmpeg-8.0.3-huizuo-modified-source.tar.gz",
+      "bytes": 17477558,
+      "sha256": "96319c2706d19436f5d337f15c4f6981f35d10075a6fae65a425739559e0ff2b",
+      "mode": "0644"
+    }
+  },
+  "reused_static_dependencies": {
+    "openh264": {
+      "version": "2.6.0",
+      "commit": "652bdb7719f30b52b08e506645a7322ff1b2cc6f",
+      "url": "https://codeload.github.com/cisco/openh264/tar.gz/652bdb7719f30b52b08e506645a7322ff1b2cc6f",
+      "sha256": "7a060916a9fcb63ba51d83a4f2388660c0b58797be547c4fa5c52e8d65660a85",
+      "license": "BSD-2-Clause",
+      "linkage": "static",
+      "commercial_patent_coverage": "NOT_DETERMINED_INTERNAL_CANDIDATE_ONLY"
+    },
+    "zimg": {
+      "version": "3.0.6",
+      "commit": "f819b14e8f39d1282400b0d9543e8ef73c1b2bbd",
+      "url": "https://codeload.github.com/sekrit-twc/zimg/tar.gz/f819b14e8f39d1282400b0d9543e8ef73c1b2bbd",
+      "sha256": "4dc9faba466bce429226f0f5454cb7948ec2b70f6b5b6de383898227b38e51da",
+      "license": "WTFPL-2.0",
+      "linkage": "static",
+      "build": "Native make adaptation of upstream generic/ARMSIMD lists, C++14, arm64, target13.0; no source edits"
+    }
+  },
+  "new_static_dependencies": [
+    {
+      "name": "libass",
+      "version": "0.17.5",
+      "url": "https://github.com/libass/libass/releases/download/0.17.5/libass-0.17.5.tar.xz",
+      "sha256": "2dca25c0e0c837ddf00b52011b3f82cac1e4ddd3ad018227806b0c2288864acc",
+      "bytes": 460148,
+      "license": "ISC",
+      "linkage": "static",
+      "source_archive": "sources/libass-0.17.5.tar.xz",
+      "configure_options": [
+        "--prefix=${BUILD_ROOT}/build/stage",
+        "--libdir=lib",
+        "--default-library=static",
+        "--buildtype=release",
+        "--wrap-mode=nodownload",
+        "-Dauto_features=disabled",
+        "-Dfontconfig=disabled",
+        "-Dcoretext=enabled",
+        "-Dlibunibreak=disabled",
+        "-Dasm=enabled"
+      ],
+      "setup": [
+        "python3",
+        "-m",
+        "mesonbuild.mesonmain",
+        "setup",
+        "${BUILD_ROOT}/build/libass",
+        "${BUILD_ROOT}/sources/libass-0.17.5",
+        "--prefix=${BUILD_ROOT}/build/stage",
+        "--libdir=lib",
+        "--default-library=static",
+        "--buildtype=release",
+        "--wrap-mode=nodownload",
+        "-Dauto_features=disabled",
+        "-Dfontconfig=disabled",
+        "-Dcoretext=enabled",
+        "-Dlibunibreak=disabled",
+        "-Dasm=enabled"
+      ],
+      "compile": [
+        "python3",
+        "-m",
+        "mesonbuild.mesonmain",
+        "compile",
+        "-C",
+        "${BUILD_ROOT}/build/libass",
+        "-j",
+        "4"
+      ],
+      "install": [
+        "python3",
+        "-m",
+        "mesonbuild.mesonmain",
+        "install",
+        "-C",
+        "${BUILD_ROOT}/build/libass",
+        "--no-rebuild"
+      ]
+    },
+    {
+      "name": "harfbuzz",
+      "version": "15.0.0",
+      "url": "https://github.com/harfbuzz/harfbuzz/releases/download/15.0.0/harfbuzz-15.0.0.tar.xz",
+      "sha256": "968536e9abd782f07f7954044c0c4020199fcdd39b41d221ec42d2a3be4a44df",
+      "bytes": 20396372,
+      "license": "Old MIT",
+      "linkage": "static",
+      "source_archive": "sources/harfbuzz-15.0.0.tar.xz",
+      "configure_options": [
+        "--prefix=${BUILD_ROOT}/build/stage",
+        "--libdir=lib",
+        "--default-library=static",
+        "--buildtype=release",
+        "--wrap-mode=nodownload",
+        "-Dauto_features=disabled",
+        "-Dfreetype=disabled",
+        "-Draster=disabled",
+        "-Dvector=disabled",
+        "-Dgpu=disabled",
+        "-Dsubset=disabled",
+        "-Dtests=disabled",
+        "-Dutilities=disabled",
+        "-Ddocs=disabled"
+      ],
+      "setup": [
+        "python3",
+        "-m",
+        "mesonbuild.mesonmain",
+        "setup",
+        "${BUILD_ROOT}/build/harfbuzz",
+        "${BUILD_ROOT}/sources/harfbuzz-15.0.0",
+        "--prefix=${BUILD_ROOT}/build/stage",
+        "--libdir=lib",
+        "--default-library=static",
+        "--buildtype=release",
+        "--wrap-mode=nodownload",
+        "-Dauto_features=disabled",
+        "-Dfreetype=disabled",
+        "-Draster=disabled",
+        "-Dvector=disabled",
+        "-Dgpu=disabled",
+        "-Dsubset=disabled",
+        "-Dtests=disabled",
+        "-Dutilities=disabled",
+        "-Ddocs=disabled"
+      ],
+      "compile": [
+        "python3",
+        "-m",
+        "mesonbuild.mesonmain",
+        "compile",
+        "-C",
+        "${BUILD_ROOT}/build/harfbuzz",
+        "-j",
+        "4"
+      ],
+      "install": [
+        "python3",
+        "-m",
+        "mesonbuild.mesonmain",
+        "install",
+        "-C",
+        "${BUILD_ROOT}/build/harfbuzz",
+        "--no-rebuild"
+      ]
+    },
+    {
+      "name": "fribidi",
+      "version": "1.0.17",
+      "url": "https://github.com/fribidi/fribidi/releases/download/v1.0.17/fribidi-1.0.17.tar.xz",
+      "sha256": "6949dcde27d41cebad1fd741fcafc36d55a1020d2d872d4a6eb3914caabbada2",
+      "bytes": 1203284,
+      "license": "LGPL-2.1-or-later",
+      "linkage": "static",
+      "source_archive": "sources/fribidi-1.0.17.tar.xz",
+      "configure_options": [
+        "--prefix=${BUILD_ROOT}/build/stage",
+        "--libdir=lib",
+        "--default-library=static",
+        "--buildtype=release",
+        "--wrap-mode=nodownload",
+        "-Dauto_features=disabled",
+        "-Ddocs=false",
+        "-Dbin=false",
+        "-Dtests=false"
+      ],
+      "setup": [
+        "python3",
+        "-m",
+        "mesonbuild.mesonmain",
+        "setup",
+        "${BUILD_ROOT}/build/fribidi",
+        "${BUILD_ROOT}/sources/fribidi-1.0.17",
+        "--prefix=${BUILD_ROOT}/build/stage",
+        "--libdir=lib",
+        "--default-library=static",
+        "--buildtype=release",
+        "--wrap-mode=nodownload",
+        "-Dauto_features=disabled",
+        "-Ddocs=false",
+        "-Dbin=false",
+        "-Dtests=false"
+      ],
+      "compile": [
+        "python3",
+        "-m",
+        "mesonbuild.mesonmain",
+        "compile",
+        "-C",
+        "${BUILD_ROOT}/build/fribidi",
+        "-j",
+        "4"
+      ],
+      "install": [
+        "python3",
+        "-m",
+        "mesonbuild.mesonmain",
+        "install",
+        "-C",
+        "${BUILD_ROOT}/build/fribidi",
+        "--no-rebuild"
+      ]
+    },
+    {
+      "name": "freetype",
+      "version": "2.15.0",
+      "url": "https://master.dl.sourceforge.net/project/freetype/freetype2/2.15.0/freetype-2.15.0.tar.xz",
+      "sha256": "93cd47eb719c325107f2d3cf087d06299e944c3b48a40b55537302304dea1dd5",
+      "bytes": 2716928,
+      "license": "FTL",
+      "linkage": "static",
+      "source_archive": "sources/freetype-2.15.0.tar.xz",
+      "configure_options": [
+        "--prefix=${BUILD_ROOT}/build/stage",
+        "--libdir=lib",
+        "--default-library=static",
+        "--buildtype=release",
+        "--wrap-mode=nodownload",
+        "-Dauto_features=disabled",
+        "-Dharfbuzz=disabled",
+        "-Dpng=disabled",
+        "-Dbrotli=disabled",
+        "-Dbzip2=disabled",
+        "-Dzlib=internal",
+        "-Dhvf=disabled"
+      ],
+      "setup": [
+        "python3",
+        "-m",
+        "mesonbuild.mesonmain",
+        "setup",
+        "${BUILD_ROOT}/build/freetype",
+        "${BUILD_ROOT}/sources/freetype-2.15.0",
+        "--prefix=${BUILD_ROOT}/build/stage",
+        "--libdir=lib",
+        "--default-library=static",
+        "--buildtype=release",
+        "--wrap-mode=nodownload",
+        "-Dauto_features=disabled",
+        "-Dharfbuzz=disabled",
+        "-Dpng=disabled",
+        "-Dbrotli=disabled",
+        "-Dbzip2=disabled",
+        "-Dzlib=internal",
+        "-Dhvf=disabled"
+      ],
+      "compile": [
+        "python3",
+        "-m",
+        "mesonbuild.mesonmain",
+        "compile",
+        "-C",
+        "${BUILD_ROOT}/build/freetype",
+        "-j",
+        "4"
+      ],
+      "install": [
+        "python3",
+        "-m",
+        "mesonbuild.mesonmain",
+        "install",
+        "-C",
+        "${BUILD_ROOT}/build/freetype",
+        "--no-rebuild"
+      ]
+    }
+  ],
+  "dependency_build_order": [
+    "fribidi",
+    "harfbuzz",
+    "freetype",
+    "libass"
+  ],
+  "build_tools": [
+    {
+      "name": "meson",
+      "version": "1.12.1",
+      "url": "https://files.pythonhosted.org/packages/57/99/36cd25f9598eef70db97577440a70a360af505f6f01c2338a18d1556079c/meson-1.12.1-py3-none-any.whl",
+      "sha256": "930bc7542cbd9f57009e182fd014eba48cf1a0180a7b9006d2d32d8f168d8b02",
+      "scope": "build_only_not_shipped"
+    },
+    {
+      "name": "ninja",
+      "version": "1.13.2",
+      "url": "https://files.pythonhosted.org/packages/b5/b8/90a9518f2264637084d6199bc20c2f3fb97fefc4c474d277720150c3bd6d/ninja-1.13.2-py3-none-macosx_10_9_universal2.whl",
+      "sha256": "fd82e26c0706ad4ab88e5fdd26f3fab0a987a90f810160f6c322e752c6af298b",
+      "scope": "build_only_not_shipped"
+    },
+    {
+      "name": "pkgconf",
+      "version": "3.0.7",
+      "scope": "reused_build_only_not_shipped"
+    }
+  ],
+  "dependency_build_environment": {
+    "CC": "/usr/bin/clang",
+    "CXX": "/usr/bin/clang++",
+    "CFLAGS": "-mmacosx-version-min=13.0 -ffile-prefix-map=${BUILD_ROOT}=huizuo-media-build",
+    "CXXFLAGS": "-mmacosx-version-min=13.0 -ffile-prefix-map=${BUILD_ROOT}=huizuo-media-build",
+    "LDFLAGS": "-mmacosx-version-min=13.0",
+    "PKG_CONFIG": "${BUILD_ROOT}/build/pkgconf",
+    "PKG_CONFIG_LIBDIR": "${BUILD_ROOT}/build/stage/lib/pkgconfig",
+    "PKG_CONFIG_PATH": "",
+    "PKG_CONFIG_SYSROOT_DIR": "",
+    "SOURCE_DATE_EPOCH": "1793232000",
+    "MACOSX_DEPLOYMENT_TARGET": "13.0",
+    "SDKROOT": "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk",
+    "PYTHONPATH": "${PYTHON_TOOLS}",
+    "PYTHONDONTWRITEBYTECODE": "1",
+    "PATH": "${PYTHON_TOOLS}/bin:${PYTHON_BIN}:/usr/bin:/bin:${PATH}"
+  },
+  "prepare": "Reuse the pinned OpenH264/zimg static stage from the historical prefix-map build, rebase only its .pc prefix to ${BUILD_ROOT}/build/stage, then build the four new dependencies. Do not use the macOS26 FreeType bottle.",
+  "ffmpeg_configure": [
+    "--extra-version=huizuo.11-subtitle-silence",
+    "--prefix=/dsh-media-runtime",
+    "--arch=arm64",
+    "--target-os=darwin",
+    "--cc=/Library/Developer/CommandLineTools/usr/bin/clang",
+    "--cxx=/Library/Developer/CommandLineTools/usr/bin/clang++",
+    "--sysroot=/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk",
+    "--disable-everything",
+    "--disable-autodetect",
+    "--disable-doc",
+    "--disable-debug",
+    "--disable-shared",
+    "--enable-static",
+    "--disable-network",
+    "--disable-devices",
+    "--disable-avdevice",
+    "--disable-ffplay",
+    "--disable-gpl",
+    "--disable-nonfree",
+    "--disable-version3",
+    "--enable-ffmpeg",
+    "--enable-ffprobe",
+    "--enable-pthreads",
+    "--enable-zlib",
+    "--enable-videotoolbox",
+    "--enable-protocol=file,pipe,fd",
+    "--enable-demuxer=mov,wav,concat,image2,image2pipe,mp3,flac,ogg,matroska,srt,ass",
+    "--enable-decoder=h264,aac,pcm_s16le,png,mjpeg,mpeg4,hevc,mp3float,flac,opus,vorbis,vp8,vp9,pcm_s24le,pcm_s32le,pcm_f32le,alac,subrip,ass",
+    "--enable-parser=h264,aac,hevc,mpegaudio,flac,opus,vorbis,vp8,vp9",
+    "--enable-encoder=png,wrapped_avframe,pcm_s16le,aac,h264_videotoolbox,mpeg4,libopenh264,rawvideo,hevc_videotoolbox,pcm_s24le,pcm_s32le,pcm_f32le,alac",
+    "--enable-muxer=image2,image2pipe,null,mov,mp4,wav,rawvideo,pcm_s16le",
+    "--enable-filter=select,scale,showinfo,format,aformat,aresample,null,anull,concat,setpts,asetpts,overlay,volume,amix,fade,afade,fps,trim,atrim,crop,transpose,hflip,vflip,rotate,colorlevels,curves,hue,colorchannelmixer,gblur,avgblur,loudnorm,ebur128,astats,alimiter,blackdetect,silencedetect,zscale,tonemap,colorspace,pad,ashowinfo,atempo,ametadata,subtitles,ass",
+    "--extra-cflags=-mmacosx-version-min=13.0 @../prefix-map.rsp",
+    "--extra-ldflags=-mmacosx-version-min=13.0",
+    "--enable-bsf=h264_mp4toannexb,h264_metadata",
+    "--enable-libopenh264",
+    "--pkg-config=../pkgconf",
+    "--pkg-config-flags=--static --dont-define-prefix",
+    "--enable-libzimg",
+    "--enable-libass"
+  ],
+  "ffmpeg_cwd": "${BUILD_ROOT}/build/ffmpeg",
+  "ffmpeg_source_changes": false,
+  "ffmpeg_build": [
+    "make",
+    "-j4",
+    "ffmpeg",
+    "ffprobe"
+  ],
+  "ffmpeg_environment": {
+    "PKG_CONFIG_LIBDIR": "${BUILD_ROOT}/build/stage/lib/pkgconfig",
+    "PKG_CONFIG_PATH": "",
+    "PKG_CONFIG_SYSROOT_DIR": "",
+    "SOURCE_DATE_EPOCH": "1793232000",
+    "MACOSX_DEPLOYMENT_TARGET": "13.0",
+    "SDKROOT": "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk",
+    "PKG_CONFIG": "${BUILD_ROOT}/build/pkgconf"
+  },
+  "prefix_map_response_file": [
+    "-ffile-prefix-map=${FFMPEG_SOURCE}=ffmpeg-8.0.3",
+    "-ffile-prefix-map=${BUILD_ROOT}=huizuo-media-build"
+  ],
+  "capability_delta": {
+    "filters": [
+      "ametadata",
+      "ass",
+      "subtitles"
+    ],
+    "decoders": [
+      "ass",
+      "subrip"
+    ],
+    "demuxers": [
+      "ass",
+      "srt"
+    ]
+  },
+  "capability_evidence": {
+    "version": {
+      "path": "build-evidence/HUIZUO-MEDIA-RUNTIME-FIX-20261029/receipts/signed-capability-version.txt",
+      "sha256": "82cb924f5a188da71a7668e853ee877010e87d8870ce6197114ceaf34f76a992",
+      "bytes": 2208,
+      "exit_code": 0
+    },
+    "filters": {
+      "path": "build-evidence/HUIZUO-MEDIA-RUNTIME-FIX-20261029/receipts/signed-capability-filters.txt",
+      "sha256": "427dd13dd4695e06a46ad31c2d6ae36e3a3829d0bb3611d768c37d8291aec81e",
+      "bytes": 3736,
+      "exit_code": 0
+    },
+    "encoders": {
+      "path": "build-evidence/HUIZUO-MEDIA-RUNTIME-FIX-20261029/receipts/signed-capability-encoders.txt",
+      "sha256": "acad71c7ca2b454d452d52e48c23cecebb95a38cb398dd379081971bff31ab4d",
+      "bytes": 1116,
+      "exit_code": 0
+    },
+    "decoders": {
+      "path": "build-evidence/HUIZUO-MEDIA-RUNTIME-FIX-20261029/receipts/signed-capability-decoders.txt",
+      "sha256": "090ca28fc580b4f0b4d807eac9771945d3a63062351a7f0e6bf7fc38e7fc0cc1",
+      "bytes": 1399,
+      "exit_code": 0
+    },
+    "demuxers": {
+      "path": "build-evidence/HUIZUO-MEDIA-RUNTIME-FIX-20261029/receipts/signed-capability-demuxers.txt",
+      "sha256": "cf658c79966c49e4d6a6b229e83f715d87b2863e7501b18ea2ab720f3d991aa3",
+      "bytes": 539,
+      "exit_code": 0
+    },
+    "muxers": {
+      "path": "build-evidence/HUIZUO-MEDIA-RUNTIME-FIX-20261029/receipts/signed-capability-muxers.txt",
+      "sha256": "ed98452ca88882978b38d97e58f848ea2c33d9cf8cb1d34beb8eb12bec96df94",
+      "bytes": 411,
+      "exit_code": 0
+    },
+    "protocols": {
+      "path": "build-evidence/HUIZUO-MEDIA-RUNTIME-FIX-20261029/receipts/signed-capability-protocols.txt",
+      "sha256": "3a88daf75abf92b7a99a836659eb95eacc8e46aad267143a50ad06a7f2f27e6c",
+      "bytes": 79,
+      "exit_code": 0
+    },
+    "devices": {
+      "path": "build-evidence/HUIZUO-MEDIA-RUNTIME-FIX-20261029/receipts/signed-capability-devices.txt",
+      "sha256": "575991d9fa771e7a0f6bbb86eab2eaab165bc6a6a4e4aa5cbf2cd8595f98322f",
+      "bytes": 62,
+      "exit_code": 0
+    },
+    "bsfs": {
+      "path": "build-evidence/HUIZUO-MEDIA-RUNTIME-FIX-20261029/receipts/signed-capability-bsfs.txt",
+      "sha256": "6f6c19a514ae0c3598fa195a131a8ff132e24b8b49413841f73b96badd2e8782",
+      "bytes": 101,
+      "exit_code": 0
+    },
+    "buildconf": {
+      "path": "build-evidence/HUIZUO-MEDIA-RUNTIME-FIX-20261029/receipts/signed-capability-buildconf.txt",
+      "sha256": "ee13a2397000e4eb712a8482b099408901eb03dca00dadf901238425311432b1",
+      "bytes": 1988,
+      "exit_code": 0
+    },
+    "L": {
+      "path": "build-evidence/HUIZUO-MEDIA-RUNTIME-FIX-20261029/receipts/signed-capability-L.txt",
+      "sha256": "a0abd25510978f275a835fce3f90affce1d580efdc7b37edc17b7a57b2e9e9fd",
+      "bytes": 684,
+      "exit_code": 0
+    }
+  },
+  "signed_outputs": {
+    "ffmpeg": {
+      "sha256": "00a5a0329d4e014b403fcaaa7404e48af0bd436e966ba3041a1359a2c21bde04",
+      "bytes": 11727536,
+      "pre_sign_sha256": "19f38a064e9c7f4460205bafced03318fda7cc4448b20210259f2db618ab3436",
+      "signature": "Developer ID Application",
+      "team_identifier": "2U769JZG33"
+    },
+    "ffprobe": {
+      "sha256": "61c38f568b7b9a57cda2d0b0d2313ede60bab858d6cdc83c813e6dba2bcc8cc8",
+      "bytes": 11519328,
+      "pre_sign_sha256": "533fbf9de9e357dd867a37f0c09bb8e77aec9a8d9ac396843931f346e060a6a2",
+      "signature": "Developer ID Application",
+      "team_identifier": "2U769JZG33"
+    }
+  },
+  "acceptance": {
+    "native_build": "PASS",
+    "developer_id_signing": "PASS",
+    "signed_capability_tables": "PASS",
+    "tool_retests": {
+      "caption.py": "PASS_NATIVE_RENDER_AND_PROBE",
+      "silence.py": "PASS_NATIVE_RENDER_PROBE_AND_DECODE"
+    },
+    "tool_retest_binary_scope": "Pre-signing native binaries from this exact build; signed candidate separately probed and resolved. No claim of post-signing full tool replay.",
+    "full_product_build_and_checks": "NOT_RUN",
+    "installation": "NOT_RUN",
+    "launch": "NOT_RUN",
+    "video_card_business_acceptance": "NOT_RUN",
+    "complete_chinese_listening_review": "NOT_RUN",
+    "publication": "NOT_RUN",
+    "native_regression": {
+      "status": "PASS",
+      "tests": 16,
+      "passed": 16,
+      "failed": 0,
+      "native_commands": 109,
+      "binary_scope": "Pre-signing native build; signed binaries separately verified and resolved.",
+      "historical_expected_decoder_mismatch": "Original 15/16 result retained; current 16/16 run asserts newly authorized ass/subrip while preserving original media behavior assertions."
+    }
+  },
+  "evidence_root": "build-evidence/HUIZUO-MEDIA-RUNTIME-FIX-20261029",
+  "evidence": {
+    "receipts/dependency-sources.json": {
+      "path": "build-evidence/HUIZUO-MEDIA-RUNTIME-FIX-20261029/receipts/dependency-sources.json",
+      "sha256": "004b739ab181a3b881b4b031026cf17460cb17dd41d45925a2ee89796b2cba73"
+    },
+    "receipts/source-before.json": {
+      "path": "build-evidence/HUIZUO-MEDIA-RUNTIME-FIX-20261029/receipts/source-before.json",
+      "sha256": "d9f56acd427e344d57959fdfde39578062424b43dca3cc08dd4d5540dd1eae07"
+    },
+    "receipts/native-recipe.json": {
+      "path": "build-evidence/HUIZUO-MEDIA-RUNTIME-FIX-20261029/receipts/native-recipe.json",
+      "sha256": "8bfa57aa3e756c38e04c96c98298aa76a83ae9696d7df77940cced83ce260c73"
+    },
+    "receipts/native-built.json": {
+      "path": "build-evidence/HUIZUO-MEDIA-RUNTIME-FIX-20261029/receipts/native-built.json",
+      "sha256": "a50a6b42f62d07836f38dd1df2d1985ab01961509147a5e14fa5d3e04d796483"
+    },
+    "receipts/native-inspect.json": {
+      "path": "build-evidence/HUIZUO-MEDIA-RUNTIME-FIX-20261029/receipts/native-inspect.json",
+      "sha256": "5723e665e920694645bba250f9b70b03267216309c2020a4f0317a90e7d99402"
+    },
+    "receipts/native-signing.json": {
+      "path": "build-evidence/HUIZUO-MEDIA-RUNTIME-FIX-20261029/receipts/native-signing.json",
+      "sha256": "dcc3070d087261f41242d67e736901eb81b09ade876eea84f2b89058b6aabc3e"
+    },
+    "retest/caption.json": {
+      "path": "build-evidence/HUIZUO-MEDIA-RUNTIME-FIX-20261029/retest/caption.json",
+      "sha256": "dea7270dde0f79cb427ffc9e3794ee7cac84e5598ec519c2b5d7ec6d88b50705"
+    },
+    "retest/caption-cjk.json": {
+      "path": "build-evidence/HUIZUO-MEDIA-RUNTIME-FIX-20261029/retest/caption-cjk.json",
+      "sha256": "81b8af639b028006964297e43bb4fde0e24eeb549878b7989c7b5e9065686b1d"
+    },
+    "retest/silence-render.json": {
+      "path": "build-evidence/HUIZUO-MEDIA-RUNTIME-FIX-20261029/retest/silence-render.json",
+      "sha256": "ed2840ea530fe66f8c2bd051b0592b9611121f56cff4a908584f1feef031ecab"
+    },
+    "retest/verification.json": {
+      "path": "build-evidence/HUIZUO-MEDIA-RUNTIME-FIX-20261029/retest/verification.json",
+      "sha256": "20736729b18c68471633ded663310aa0d2780bc7736c59aefa8ea36454166447"
+    },
+    "native-regression/INDEPENDENT-RESULT.json": {
+      "path": "build-evidence/HUIZUO-MEDIA-RUNTIME-FIX-20261029/native-regression/INDEPENDENT-RESULT.json",
+      "sha256": "0899f783a30ba96d77c39e9798dfb127a14fc0e43afe2cb3ef35666344b0b2a9"
+    },
+    "native-regression/CURRENT-EXECUTION.json": {
+      "path": "build-evidence/HUIZUO-MEDIA-RUNTIME-FIX-20261029/native-regression/CURRENT-EXECUTION.json",
+      "sha256": "47bcf070713835c3a86cf6da32322215978d0d1db12c3191f09554c1d78d0c75"
+    }
+  },
+  "source_delivery": "Pinned third-party source archives retained locally; public release upload and independent reproducible rebuild NOT_RUN.",
+  "license_copies": [
+    {
+      "source": "sources/libass-0.17.5/COPYING",
+      "target": "licenses/LIBASS-COPYING.txt",
+      "sha256": "f7e30699d02798351e7f839e3d3bfeb29ce65e44efa7735c225464c4fd7dfe9c",
+      "copy": "complete_original_file"
+    },
+    {
+      "source": "sources/harfbuzz-15.0.0/COPYING",
+      "target": "licenses/HARFBUZZ-COPYING.txt",
+      "sha256": "ba8f810f2455c2f08e2d56bb49b72f37fcf68f1f4fade38977cfd7372050ad64",
+      "copy": "complete_original_file"
+    },
+    {
+      "source": "sources/harfbuzz-15.0.0/src/ms-use/COPYING",
+      "target": "licenses/HARFBUZZ-MS-USE-COPYING.txt",
+      "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+      "copy": "complete_original_file"
+    },
+    {
+      "source": "sources/fribidi-1.0.17/COPYING",
+      "target": "licenses/FRIBIDI-COPYING.LGPLv2.1",
+      "sha256": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95",
+      "copy": "complete_original_file"
+    },
+    {
+      "source": "sources/freetype-2.15.0/LICENSE.TXT",
+      "target": "licenses/FREETYPE-LICENSE.TXT",
+      "sha256": "bd36c8b474855fa294c2ec5c184544478ef3720aad37d65a6296a4f264fd2d3b",
+      "copy": "complete_original_file"
+    },
+    {
+      "source": "sources/freetype-2.15.0/docs/FTL.TXT",
+      "target": "licenses/FREETYPE-FTL.TXT",
+      "sha256": "5a5ee54c5001bbad1cdc1a57cc3dd4c42199b2da09d39c7ee41fab002d02967f",
+      "copy": "complete_original_file"
+    },
+    {
+      "source": "sources/freetype-2.15.0/src/bdf/README",
+      "target": "licenses/FREETYPE-BDF-NOTICES.txt",
+      "sha256": "7984455e7e5a9faba3797c8bf095fbe10cc846316b7320aff8c58402e22b82fe",
+      "copy": "complete_original_file"
+    },
+    {
+      "source": "sources/freetype-2.15.0/src/pcf/README",
+      "target": "licenses/FREETYPE-PCF-NOTICES.txt",
+      "sha256": "18d9782898d9eac04476e2f744678137b2a889689ed3e923e052fc396a86f86b",
+      "copy": "complete_original_file"
+    },
+    {
+      "source": "sources/fribidi-1.0.17/gen.tab/unidata/ReadMe.txt",
+      "target": "licenses/UNICODE-DATA-README.txt",
+      "sha256": "b0ea442f29dee90584aacd3665a6e1ce87ffc917a4d31f34e1916d2d6f7f9205",
+      "copy": "complete_original_file"
+    }
+  ],
+  "initial_unset_environment": [
+    "CFLAGS",
+    "CXXFLAGS",
+    "CPPFLAGS",
+    "LDFLAGS",
+    "MAKEFLAGS",
+    "ARCHFLAGS"
+  ],
+  "ffmpeg_unset_environment": [
+    "CFLAGS",
+    "CXXFLAGS",
+    "LDFLAGS",
+    "CC",
+    "CXX"
+  ],
+  "source_verification_scope": "Historical source/archive identity retained. This build verified the 9893 original FFmpeg source leaves before compilation; independent review rechecked the unchanged source after compilation. Source signatures were not newly verified."
+}

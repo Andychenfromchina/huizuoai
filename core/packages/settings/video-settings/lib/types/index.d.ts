@@ -5,6 +5,7 @@ import { TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol';
 import { VideoSettingsEngine } from './engine.ts';
 import type { VideoSettingsBindings, BoundVideoExecution, NamedGenerationPreparation } from './engine.ts';
 import type { VideoSettingsRequest, VideoSettingsResponse, VideoWorksRequest, VideoWorksResponse, VideoWorkActionRequest, RenderReceipt, GenerationPreparationRequest, JsonValue, WorkWord } from './types.ts';
+import type { RunReportSelector, RunReportEnvelope, RunReportStopRequest, RunReportStopResult, RunReportAccountRequest, RunReportRegenerateRequest, RunReportRegenerateResult } from './types.ts';
 export type * from './types.ts';
 export { profileVideoRequest, recordPerformance, videoCorrelationId, validVideoTrace } from './performance.ts';
 export type { VideoSettingsBindings } from './engine.ts';
@@ -23,8 +24,6 @@ export declare class VideoSettingsService extends TypertRemoteService {
     captureGenerationQueuePolicy(...args: Parameters<VideoSettingsEngine['captureGenerationQueuePolicy']>): ReturnType<VideoSettingsEngine['captureGenerationQueuePolicy']>;
     /** Fresh current-member queue preference; private Host method, never a Remote endpoint. */
     readGenerationConcurrency(): ReturnType<VideoSettingsEngine['readGenerationConcurrency']>;
-    /** Private member governance for the trusted generation Host; no Remote decorator. */
-    readGenerationGovernance(): ReturnType<VideoSettingsEngine['readGenerationGovernance']>;
     /** Host-only current-member draft impact; no Remote method. */
     readGenerationPlanImpact(configId: string, captured: {
         accountOwner: unknown;
@@ -32,6 +31,14 @@ export declare class VideoSettingsService extends TypertRemoteService {
     }): ReturnType<VideoSettingsEngine['readGenerationPlanImpact']>;
     /** Execute one current-member operation through the generated Remote namespace. */
     call(request: VideoSettingsRequest, signal: AbortSignal): Promise<VideoSettingsResponse>;
+    /** Exact owned journal projection; no model-tool registration or task activation. */
+    readRunReport(request: RunReportSelector, signal: AbortSignal): Promise<RunReportEnvelope[]>;
+    /** Trusted UI endpoint; intentionally absent from model tools. */
+    stopRunReport(request: RunReportStopRequest, signal: AbortSignal): Promise<RunReportStopResult>;
+    /** Fixed UI action; never a model tool. */
+    regenerateRunReport(request: RunReportRegenerateRequest, signal: AbortSignal): Promise<RunReportRegenerateResult>;
+    /** Explicit UI-only account read; no model tool and no automatic subscription. */
+    readRunReportAccount(request: RunReportAccountRequest, signal: AbortSignal): Promise<JsonValue>;
     /** Private Host completion retains the original session and live work authority. */
     renderGenerationPostprocess(request: Extract<VideoSettingsRequest, {
         action: 'render';

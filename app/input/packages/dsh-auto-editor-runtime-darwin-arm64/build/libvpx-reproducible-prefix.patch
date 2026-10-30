@@ -1,0 +1,10 @@
+--- a/configure
++++ b/configure
+@@ -838,6 +838,7 @@
+ ##
+ CONFIGURE_ARGS="$@"
+ process "$@"
++CONFIGURE_ARGS=$(printf '%s' "$CONFIGURE_ARGS" | sed 's@--prefix=[^ ]*@--prefix=build@g')
+ print_webm_license ${BUILD_PFX}vpx_config.c "/*" " */"
+ cat <<EOF >> ${BUILD_PFX}vpx_config.c
+ #include "vpx/vpx_codec.h"

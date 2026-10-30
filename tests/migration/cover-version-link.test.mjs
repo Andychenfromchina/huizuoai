@@ -44,3 +44,24 @@ test('card titles follow the completed cover version while old versions and fail
  assert.deepEqual(work,before);
  work.versions[1].status='FAILED';assert.equal(summary(work,true).title,'原标题');
 });
+
+test('edited cover versions bind the selected draft and base image and retain the original video',()=>{
+ const make=()=>{const w=fixture(),v=w.versions[1],image={path:'media-output/base/cover.png',kind:'image',sha256:'c'.repeat(64)};
+ w.versions[0].artifacts.push(image);
+ v.identities.workActionRequest.coverRevision={editedCover:{imageReceiptId:'image',projectReceiptId:'project'}};
+ v.identities.workActionRequest.draftRefs=[{draftId:'draft',version:3}];
+ v.snapshot.content={editedCover:{binding:{workId:'work',workVersion:1,draftId:'draft',draftVersion:3,target:v.snapshot.targets[0],sourceSha256:image.sha256},
+ image:{sha256:'b'.repeat(64)},project:{sha256:'d'.repeat(64)}}};
+ v.artifacts.push({path:'media-output/new/cover.json',kind:'receipt',role:'cover-project',sha256:'d'.repeat(64)});
+ return w;};
+ const w=make(),before=structuredClone(w);
+ assert.equal(inheritedCoverVideo(w,w.versions[1]).artifact.sha256,video.sha256);assert.deepEqual(w,before);
+ for(const mutate of [
+ w=>w.versions[1].snapshot.content.editedCover.binding.workVersion=9,
+ w=>w.versions[1].snapshot.content.editedCover.binding.draftVersion=4,
+ w=>w.versions[1].snapshot.content.editedCover.binding.sourceSha256='e'.repeat(64),
+ w=>w.versions[1].snapshot.content.editedCover.project.sha256='e'.repeat(64),
+ w=>w.versions[1].identities.workActionRequest.draftRefs=[],
+ w=>w.versions[1].identities.workActionRequest.coverRevision.title='mixed'
+ ]){const bad=make();mutate(bad);assert.throws(()=>inheritedCoverVideo(bad,bad.versions[1]),{code:'COVER_VERSION_BINDING_INVALID'});}
+});

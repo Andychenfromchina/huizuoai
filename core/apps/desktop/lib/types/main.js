@@ -397,7 +397,7 @@ async function main() {
     const platformView = new DesktopPlatformView(join(app.getAppPath(), 'lib', 'preload-platform-account.cjs'), () => locale.id === 'zh-CN' ? 'zh_CN' : 'en_US', process.platform === 'win32' ? 'win32' : 'darwin');
     const backend = new DesktopBackendController((onFailure) => {
         const hostInspectPort = developmentHostInspectPort(development && !strictLocalAcceptance);
-        const host = new DesktopHostProcess(resources.node, resources.dsh, activeProject, hostInspectPort, { ...(strictLocalAcceptance ? {} : process.env), DSH_HOME: resources.dshHome }, onFailure, undefined, resources, undefined, resources, strictLocalAcceptance, () => mainWindow);
+        const host = new DesktopHostProcess(resources.node, resources.dsh, activeProject, hostInspectPort, { ...(strictLocalAcceptance ? {} : process.env), DSH_HOME: resources.dshHome }, onFailure, undefined, resources, undefined, resources, strictLocalAcceptance);
         return {
             rootProcess: host,
             start: async () => {

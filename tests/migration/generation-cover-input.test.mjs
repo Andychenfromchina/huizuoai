@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {sameIdentity} from '../../app/input/packages/dsh-delivery-results/lib/same-identity.js';
+// Service code extracted below calls the shared same-task identity helper (owner rule, 28 Oct); expose it to those functions.
+globalThis.sameIdentity=sameIdentity;
 import {preparationInputV7} from '../../app/input/packages/dsh-ark-generation/lib/seedance-contract-v6.js';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import {AsyncLocalStorage} from 'node:async_hooks';
 import {registerHooks,stripTypeScriptTypes} from 'node:module';
 registerHooks({resolve(s,c,n){
  if(s==='@deepseek-ai/dsh-atomic-write')return {url:new URL('../../core/packages/util/atomic-write/lib/index.js',import.meta.url).href,shortCircuit:true};
@@ -104,7 +108,7 @@ async function cardScopeFixture(t,action='repair',taskId='task'){
  bindings.captureOwner=()=>captured;bindings.captureGenerationOwner=()=>captured;
  const app=readFileSync(new URL('../../app/video-settings.mjs',import.meta.url),'utf8');
  const take=(start,end)=>app.slice(app.indexOf(start),app.indexOf(end,app.indexOf(start)));
- const env={globalThis,Symbol,structuredClone,AbortController,AbortSignal,Map,Set,Buffer,console,taskControls:controls,taskControlEpoch:0,
+ const env={sameIdentity,globalThis,Symbol,structuredClone,AbortController,AbortSignal,Map,Set,Buffer,console,taskControls:controls,taskControlEpoch:0,
   ctx:{get:n=>services[n]},bindings,closed:false,controller,sourceRegistration:0,asrRegistration:0,serviceIdentity:v=>v,
   subject:()=>({session,check(){captured.assertCurrent();if(header.id!==task.sessionId)fail('TASK_NOT_OWNED');}}),
   ownerMatches:(a,b)=>digest(a)===digest(b),absolute:p=>typeof p==='string'&&p.startsWith('/'),hash:v=>/^[a-f0-9]{64}$/.test(v??''),
@@ -118,7 +122,7 @@ async function cardScopeFixture(t,action='repair',taskId='task'){
  f.env.digest=digest;
  const pipelineCode=readFileSync(new URL('../../app/agent-host/lib/pipelines.mjs',import.meta.url),'utf8');
  const a=pipelineCode.indexOf('  const taskControl={'),b=pipelineCode.indexOf('\n  function registerTaskControl()',a);
- const hostEnv={ctx:{get:n=>services[n],sessions:{get:id=>id===task.sessionId?session:undefined}},config:{workspace:directory},
+ const hostEnv={sameIdentity,ctx:{get:n=>services[n],sessions:{get:id=>id===task.sessionId?session:undefined}},config:{workspace:directory},
   records,sidOf:()=>handle,settingsScope,currentOwner:()=>captured,settingsHash:digest,fullDigest:v=>f.hash(JSON.stringify(v)),structuredClone,globalThis,Symbol,
   taskReportVersion:v=>Number(String(v).replace(/^V/,'')),taskExecutionFor:settings.taskExecutionFor,
   assertTaskExecutionCurrent:settings.assertTaskExecutionCurrent,verifyTaskSettingsSnapshot:settings.verifyTaskSettingsSnapshot};
@@ -146,7 +150,7 @@ async function cardScopeFixture(t,action='repair',taskId='task'){
   store:{async read(){return structuredClone(state);},async update(_owner,check,fn){check();return fn(state);}}};
  const ws=readFileSync(new URL('../../app/input/packages/dsh-delivery-results/lib/work-service.js',import.meta.url),'utf8');
  const sb=ws.indexOf('  async function reserveExecution('),se=ws.indexOf('  async function readFactFile(',sb);
- const reserveEnv={capture:()=>auth,shape(){},text:v=>typeof v==='string'&&!!v,HASH:/^[a-f0-9]{64}$/,fail,json:structuredClone,digest,
+ const reserveEnv={sameIdentity,capture:()=>auth,shape(){},text:v=>typeof v==='string'&&!!v,HASH:/^[a-f0-9]{64}$/,fail,json:structuredClone,digest,
   sameTask:(a,b)=>digest(a)===digest(b),isAbsolute:p=>p.startsWith('/'),selectedRenderInputs:displayPolicyStore.selectedRenderInputs,asrReview(){},authorize(){},
   reservation:(w,v,replayed)=>({workId:w.workId,displayId:'fixture-work',version:v.version,operationId:v.operationId,reservationId:v.reservationId,replayed}),
   object,stamp:()=>({localDate:'2026-10-26'}),now:()=>0,randomUUID:()=> 'new-reserve',grant(){},sameAsrInputs:()=>false,AbortController,Date};
@@ -429,7 +433,7 @@ test('the postprocess request uses frozen cover text and frame and never adds a 
  const authority={assertCurrent:async()=>{}},record={ownerKey:'owner',binding,jobDigest:'digest'};
  let frozen={...job,schema_version:'ark-human-video-job.v7',settings:{ratio:'9:16',generate_audio:false},cover:{title:'机器人巡检现场',subtitle:'逐段查看车间',frameSeconds:0}};
  const video={path:'final.mp4',sha256:hash};const delivery={...authority,assertFiles:async()=>{},record,receipt:{value:{video,qc:{duration_seconds:10}}}};
- const obj=vm.runInNewContext('({'+code.slice(start,end)+'})',{
+ const obj=vm.runInNewContext('({'+code.slice(start,end)+'})',{sameIdentity,
   captureGenerationOwner:()=>({assertCurrent(){},accountOwner:{}}),ctx:{get:name=>name==='videoWorks'?{getBoundExecution:async()=>({authority,task:{taskId:'task',sessionId:'session'},reservation:{workId:'work',operationId:'op',reservationId:'reserve'}})}:{captureDelivery:async()=>delivery}},
   controller:new AbortController(),outputPolicy:{workspace:'/fixture'},digest:value=>value===frozen?'digest':'owner',
   fail:code=>{throw Object.assign(Error(code),{code})},readPreparationFile:()=>({sha256:hash,value:frozen,sourcePath:'/fixture/job'}),resolve:(a,b)=>a+'/'+b,
@@ -463,7 +467,7 @@ function selectionFrameAppFixture(){
  const bindings={asrPreparation:async input=>{assert.equal(input.action,'read');return structuredClone(record);}};
  const scope={task,operationId:'original',attemptId:'attempt',selection,captured:{accountOwner:{},assertCurrent(){}},caller:undefined,signal,
   check:async()=>{checks++;},checkRead:()=>{},checked:async value=>await value};
- const obj=vm.runInNewContext('({'+code.slice(start,end)+'})',{
+ const obj=vm.runInNewContext('({'+code.slice(start,end)+'})',{sameIdentity,
   asrOperation:(input,options,execute)=>{assert.equal(options.mediaOnly,true);return execute(scope);},
   bindings,structuredClone,digest:value=>JSON.stringify(value),hash:v=>/^[a-f0-9]{64}$/.test(v??''),
   pinAnalysisFile:async ref=>{pins++;return {...ref,bytes:100};},
@@ -512,7 +516,7 @@ function displayHumanFixture(){
  const currentBindings={captureOwner:()=>captured};
  const services={sessionQuery:query,workspaceRegistry:registry,goals,videoSettingsBindings:currentBindings};
  const controller=new AbortController(),signal=new AbortController();
- const scope={ctx:{get:n=>services[n]},closed:false,sourceRegistration:0,controller,structuredClone,Symbol,
+ const scope={AsyncLocalStorage,sameIdentity,ctx:{get:n=>services[n]},closed:false,sourceRegistration:0,controller,structuredClone,Symbol,
   absolute:p=>typeof p==='string'&&p.startsWith('/'),hash:v=>/^[a-f0-9]{64}$/.test(v??''),
   serviceIdentity:v=>v,ownerMatches:(a,b)=>JSON.stringify(a)===JSON.stringify(b),digest:v=>JSON.stringify(v),
   fail:code=>{throw Object.assign(Error(code),{code});},
@@ -521,7 +525,7 @@ function displayHumanFixture(){
   ArkBridgeError:class extends Error {constructor(code,message){super(message);this.code=code;}}
  };
  const context=vm.createContext(scope);
- vm.runInContext(original.slice(from,to).replace('export function readArkTaskSource','function readArkTaskSource')+'\nthis.readArkTaskSource=readArkTaskSource;',context);
+ vm.runInContext(original.slice(from,to).replace('export function withRunReportRegeneration','function withRunReportRegeneration').replace('export function readArkTaskSource','function readArkTaskSource')+'\nthis.readArkTaskSource=readArkTaskSource;',context);
  const obj=vm.runInContext('({'+app.slice(start,end)+'})',context);
  const run=(extra={})=>obj.readDisplayHumanSource(expected,captured,{signal:signal.signal,async assertCurrent(){checks++;hook('assert');},...extra});
  return {run,expected,header,message,events,registry,query,goals,currentBindings,services,observation,scope,signal,controller,
@@ -543,7 +547,7 @@ test('generation followup derives both Douyin covers only from the current bound
   const bound={authority,task:{taskId:'task',sessionId:'session'},reservation:{workId:'work',operationId:'generate',reservationId:'reserve'},preparationBinding:{cwd:'/workspace'},
    ...(kind==='existing-claim'?{postprocessRecovery:{humanSource:{...humanSource,humanMessageId:'previous'},state:'RUNNING'}}:{})};
   let humanReads=0;
-  const obj=vm.runInNewContext('({'+code.slice(start,end)+'})',{
+  const obj=vm.runInNewContext('({'+code.slice(start,end)+'})',{sameIdentity,
    captureGenerationOwner:()=>({assertCurrent(){},accountOwner:{}}),ctx:{get:name=>name==='videoWorks'?{getBoundExecution:async()=>bound}:{captureDelivery:async()=>delivery}},
    bindings:{readDisplayHumanSource:async(expected,_captured,options)=>{humanReads++;assert.deepEqual(JSON.parse(JSON.stringify(expected)),f.expected);await options.assertCurrent();return f.run();}},
    controller:new AbortController(),outputPolicy:{workspace:'/workspace'},structuredClone,digest:v=>JSON.stringify(v)==='{}'?'owner':JSON.stringify(v),
@@ -647,7 +651,7 @@ async function displayTaskFixture(){
  let snapshot=make(execution),reads=0,hook=()=>{},active=true;
  const scope={schema:'huizuo-task-settings.v1',current:()=>snapshot};
  const bindings={async readDisplayHumanSource(expected,owner,options){reads++;assert.equal(owner,captured);assert.equal(options.frozenTaskSnapshot,snapshot);hook();await options.assertCurrent();return {...expected,rawText:'保留主标题问号'};}};
- const env={taskExecutionFor,globalThis:{[Symbol.for('huizuo.task-settings.scope.v1')]:scope},ctx:{get:()=>undefined},Symbol,structuredClone,digest,
+ const env={sameIdentity,taskExecutionFor,globalThis:{[Symbol.for('huizuo.task-settings.scope.v1')]:scope},ctx:{get:()=>undefined},Symbol,structuredClone,digest,
   subject:()=>({session,check(){if(!active)throw Error('session disposed');}}),bindings,closed:false,controller:new AbortController(),
   fail:code=>{throw Object.assign(Error(code),{code});}};
  const code=readFileSync(new URL('../../app/video-settings.mjs',import.meta.url),'utf8');
@@ -719,7 +723,7 @@ async function displayInputsFixture(){
  const first=app.indexOf('  async function pinAnalysisFile('),last=app.indexOf('\n  async function analyseAsr(',first);
  assert.ok(first>=0&&last>first);
  const start=app.indexOf('    async readTaskDisplayInputs('),end=app.indexOf('\n    async readTaskDisplayHuman(',start);
- const env={...fs,constants,createHash,Buffer,TextDecoder,structuredClone,Set,Number,JSON,Array,digest,hash:v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v),
+ const env={sameIdentity,...fs,constants,createHash,Buffer,TextDecoder,structuredClone,Set,Number,JSON,Array,digest,hash:v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v),
   absolute:p=>typeof p==='string'&&p.startsWith('/')&&!p.includes('\0'),fail:code=>{throw Object.assign(Error(code),{code});},bindings,closed:false,controller};
  const api=start<0?null:vm.runInNewContext('(()=>{'+app.slice(first,last)+';return ({'+app.slice(start,end)+'});})()',env);
  return {input,document,fs,paths:{sourcePath,wavPath,transcriptPath},wav,ref,hash,bindings,env,signal,options,captured,api,
@@ -1099,7 +1103,7 @@ test('generated source baseline evidence requires the original durable work and 
   const fail=code=>{throw Object.assign(Error(code),{code});};
   const auth={check(){checks++;if(mode==='foreign-owner')fail('MEMBER_CHANGED');},session:()=>({cwd:'/workspace'}),
    store:{read:async()=>({works:{original:work},preparations:{}})}};
-  const f=vm.runInNewContext(source.slice(start,end)+';readTaskSettings',{
+  const f=vm.runInNewContext(source.slice(start,end)+';readTaskSettings',{sameIdentity,
    shape(){},text:v=>typeof v==='string'&&!!v,fail,capture:()=>auth,object:v=>!!v&&typeof v==='object',
    sameTask:(a,b)=>a.sessionId===b.sessionId&&a.taskId===b.taskId,digest:JSON.stringify,authorize:()=>auth.check(),
    historicalWorkspaceRead:()=>false,originalLocalConversation:()=>false,HASH:/^[a-f0-9]{64}$/,
@@ -1128,7 +1132,7 @@ test('missing generated cover inputs prepare actual analysis while retaining aut
  const dialogue={lines:[{expected_text:'原来写好的台词',start_ms:0,end_ms:4000}]};
  const authority={assertCurrent:async()=>{}},delivery={...authority,assertFiles:async()=>{},record:{ownerKey:'owner',binding,jobDigest:'digest'},
   receipt:{value:{video:{path:'final.mp4',sha256:hash},qc:{duration_seconds:10}}}};
- const obj=vm.runInNewContext('({'+code.slice(start,end)+'})',{
+ const obj=vm.runInNewContext('({'+code.slice(start,end)+'})',{sameIdentity,
   captureGenerationOwner:()=>({assertCurrent(){},accountOwner:{}}),ctx:{get:name=>name==='videoWorks'?{
    getBoundExecution:async()=>({authority,task,reservation:{workId:'work',operationId:'op',reservationId:'reserve'}})}:{captureDelivery:async()=>delivery}},
   controller:new AbortController(),outputPolicy:{workspace:'/fixture'},digest:v=>v===frozen?'digest':'owner',

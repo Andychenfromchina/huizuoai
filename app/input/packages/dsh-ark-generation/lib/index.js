@@ -2,8 +2,6 @@ import { matchCharacterSelector } from "../../dsh-character-settings/lib/role-st
 import { readBuiltinPreview } from "../../dsh-character-settings/lib/builtin-assets.js";
 import { createHostRuns } from '../../../guard/lib/host-runs.js';
 import { createGenerationEntry } from "./generation-entry.js";
-import { captureGenerationCostPolicy } from './generation-cost-policy.mjs';
-import { bindMemberCostPolicySnapshot } from './seedance-policy.js';
 import { captureGenerationProfile } from './generation-profile.mjs';
 import { homedir } from "node:os";
 import { createHash } from "node:crypto";
@@ -12,12 +10,12 @@ import { constants, openSync, closeSync, fstatSync, lstatSync, readFileSync, rea
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { ArkBridgeError, canonicalDigest, characterBindings, createArkExecutor, validateLocalReferenceImage, SEEDANCE_20_MODEL } from "./executor.js";
 import { resolveExposureMode } from "./exposure.js";
-import { createArkSessionAuthority, createCharacterStatusReader, createRightsAuthorityStore, registerGenerationTools, characterPersona } from "./tools.js";
-import { claimArkMount, openCampaign } from "./campaign.js";
+import { createArkSessionAuthority, createCharacterStatusReader, registerGenerationTools, characterPersona } from "./tools.js";
 import { createVideoProviderStore, VIDEO_PROVIDER_ROUTE, validateProviderBinding } from "./provider-config.js";
 import { createVideoProviderRoute } from "./provider-route.js";
 import { createPublicAssetService, PublicAssetError } from "./public-assets.js";
 import { createGenerationPreparer, generationSettingsCapabilities, readPreparationFile } from "./prepare.js";
+import { createMediaFitter } from "./media-fit.mjs";
 
 export const name = "baishang-ark-generation";
 export const inject = ["webServer", "credentials", "tools", "commands", "agents", "goals", "sessions"];
@@ -101,75 +99,30 @@ function send(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
-async function readBody(req) {
-  if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) throw new ArkBridgeError("CONTENT_TYPE", "请求必须使用 JSON", 415);
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of req) {
-    size += chunk.length;
-    if (size > MAX_BODY_BYTES) throw new ArkBridgeError("BODY_TOO_LARGE", "请求体过大", 413);
-    chunks.push(chunk);
-  }
-  try {
-    const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-    if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).length !== 2 || typeof body.jobPath !== "string" || typeof body.approvalPath !== "string") throw new Error("contract");
-    return body;
-  } catch {
-    throw new ArkBridgeError("INVALID_REQUEST", "请求体只允许 jobPath 与 approvalPath", 400);
-  }
-}
-
-export function createRouteHandler(executor, operation = "execute") {
+// R69 / UR-12 (C §1): the approval-file HTTP bridge is removed. A mount without model tools keeps its routes so an old
+// caller gets a clear refusal; no body is read and nothing is sent. The durable task intent is the only paid path.
+export function createRouteHandler(_executor, _operation = "execute") {
   return async (req, res) => {
     if (!loopback(req) || !sameOrigin(req)) {
       send(res, 403, { ok: false, error: { code: "LOCAL_SAME_ORIGIN_ONLY", message: "执行桥仅限 DSH 本机同源调用" } });
       return;
     }
-    if (req.method !== "POST") {
-      send(res, 405, { ok: false, error: { code: "METHOD_NOT_ALLOWED", message: "只允许 POST" } });
-      return;
-    }
-    try {
-      const input = await readBody(req);
-      const receipt = operation === "complete" ? await executor.pollAndFinalize(input) : await executor.execute(input);
-      send(res, 200, { ok: true, receipt });
-    } catch (error) {
-      const known = error instanceof ArkBridgeError;
-      send(res, known ? error.status : 500, { ok: false, error: { code: known ? error.code : "INTERNAL", message: known ? error.message : "方舟提交桥执行失败" } });
-    }
+    send(res, 410, { ok: false, error: { code: "DURABLE_HOST_REQUIRED", message: "旧的执行入口已移除；生成按当前任务的原请求提交" } });
   };
 }
 
+// R69 / UR-12 (C §1): no Host spending limit, batch or carried-authorization mount. Without a durable Host the paid entry
+// refuses (DURABLE_HOST_REQUIRED); the durable task-intent mount below is the paid path.
 export async function apply(ctx, config = {}) {
-  if (config.hostCampaign !== undefined) {
-    if (config.hostBudgetRequired !== true || config.modelToolsEnabled !== true || config.legacyHttpRoutesEnabled !== false) throw new TypeError("Host campaign requires exactly the scoped budget-required tool mount and zero legacy routes");
-    const campaign = openCampaign(config.hostCampaign);
-    try { return await mount(ctx, config, campaign.controller, () => campaign.close()); }
-    catch (error) { campaign.close(); throw error; }
-  }
   return mount(ctx, config);
 }
 
-// Called only by a Host bootstrap plugin holding the opaque shared controller.
-// A JSON/YAML config or a model tool cannot construct that runtime capability.
-export async function applyWithHostBudget(ctx, config, hostBudgetController) {
-  if (hostBudgetController === undefined) throw new TypeError("Host-owned budget controller is required");
-  return mount(ctx, { ...config, hostBudgetRequired: true }, hostBudgetController);
-}
-
-// Host bootstrap supplies a synchronous matcher against its existing trusted task record.
-// Until that producer is wired, the ordinary carried-authority mount refuses generation.
-export async function applyWithHostTaskAdmission(ctx, config, assertTaskAdmission) {
-  if (typeof assertTaskAdmission !== "function" || config?.paidGenerationAuthorization == null) throw new TypeError("Host task admission verifier and carried authorization source are required");
-  return mount(ctx, config, undefined, () => {}, assertTaskAdmission);
-}
-
 export async function applyWithGenerationEntry(ctx, config, durableHost = null) {
-  if (!ctx.commands || config.paidGenerationAuthorization == null || config.modelToolsEnabled !== true || config.legacyHttpRoutesEnabled !== false || config.hostBudgetRequired === true || config.hostCampaign !== undefined) throw new TypeError("Trusted generation entry requires the scoped carried-authority tools mount");
-  return mount(ctx, config, undefined, () => {}, null, true, durableHost);
+  if (!ctx.commands || config.modelToolsEnabled !== true || config.legacyHttpRoutesEnabled !== false) throw new TypeError("Trusted generation entry requires the scoped tools mount");
+  return mount(ctx, config, true, durableHost);
 }
 
-async function mount(ctx, config, hostBudgetController, closeCampaign = () => {}, assertTaskAdmission = null, withGenerationEntry = false, durableHost = null) {
+async function mount(ctx, config, withGenerationEntry = false, durableHost = null) {
   if(durableHost!==null&&['notify','assertProfile'].some(key=>typeof durableHost[key]!=='function'))throw new TypeError('Durable generation requires private Host functions, never JSON configuration');
   const generationProfile=durableHost===null?null:captureGenerationProfile(config,()=>durableHost.assertProfile(config));
   let generationContracts=null, generationContractsError;
@@ -177,12 +130,10 @@ async function mount(ctx, config, hostBudgetController, closeCampaign = () => {}
     try { generationContracts=await generationProfile.readContracts(); }
     catch(error) { generationProfile.check();generationContractsError=error; }
   }
-  if (config.hostBudgetRequired === true && hostBudgetController === undefined) throw new TypeError("Host-owned budget bootstrap is not ready; legacy paid fallback is disabled");
   const exposure = resolveExposureMode(ctx, config);
   const workspaceRoot = absoluteSetting(config.workspaceRoot, undefined, "workspaceRoot");
   const recoveryScope = 'workspace-'+canonicalDigest(realpathSync(workspaceRoot));
   const hostStateRoot = absoluteSetting(config.hostStateRoot, DEFAULT_HOST_STATE_ROOT, "hostStateRoot");
-  const rightsAuthorityPath = absoluteSetting(config.rightsAuthorityPath, join(hostStateRoot, "rights-authority.sqlite"), "rightsAuthorityPath");
   const sessionAuthority = createArkSessionAuthority(ctx, workspaceRoot);
   let disposed = false;
   const characterOperations = new AsyncLocalStorage();
@@ -430,31 +381,21 @@ async function mount(ctx, config, hostBudgetController, closeCampaign = () => {}
     return validateLocalReferenceImage({characterName:name,catalogRevision:revision,sha256:image.metadata.sha256,
       mimeType:image.metadata.mimeType,size:image.metadata.size,bytes:image.bytes},name,revision,expected);
   };
-  const releaseMount = claimArkMount(hostBudgetController !== undefined, workspaceRoot);
-  let executor, rightsAuthority, generationEntry, preparationRuns, preparationService;
+  // R69 / UR-15 + UR-16 (chat E §2.4): the selected role's own portrait, as the role library stores it (PNG, JPEG or WebP);
+  // the plan fits a copy and binds both hashes. The role is the one the original plan selected, at its catalog revision.
+  const readCharacterReferenceImage = async (name) => {
+    const scope=characterScope(),selected=await selectedPreparationRole(name);
+    if(!selected)throw new ArkBridgeError('CHARACTER_DRIFT','缺少原作品选中角色',409);
+    const image=await roleStore.readReferenceImage(selected.roleId);scope.assertCurrent();
+    if(!Buffer.isBuffer(image?.bytes))throw new ArkBridgeError('LOCAL_REFERENCE_UNAVAILABLE','角色没有本地参考图',409);
+    return {roleId:selected.roleId,catalogRevision:selected.catalogRevision,sha256:createHash('sha256').update(image.bytes).digest('hex'),
+      mimeType:image.metadata?.mimeType??null,size:image.bytes.length,bytes:image.bytes};
+  };
+  // The pinned bundled ffmpeg (the same binary and sha256 the media runtime uses) drives the plan-time fitter.
+  const fitMedia = typeof config.ffmpegPath === 'string' && /^[a-f0-9]{64}$/.test(config.ffmpegSha256 ?? '')
+    ? createMediaFitter({ ffmpeg: { path: optionalAbsoluteSetting(config.ffmpegPath, 'ffmpegPath'), sha256: config.ffmpegSha256 } }) : undefined;
+  let executor, generationEntry, preparationRuns, preparationService;
   const registrations=new WeakMap();
-  async function captureCurrentCostPolicy(control) {
-    const scope=characterScope(),service=ctx.get('videoSettings'),registration=ctx.reflect?._getImpl('videoSettings');
-    const identity=serviceIdentity(service);
-    const check=()=>{
-      control.signal?.throwIfAborted();scope.assertCurrent();
-      const current=control.assertCurrent();
-      if(current?.then)Promise.resolve(current).catch(()=>{});
-      if(current===false||current?.then)throw new ArkBridgeError('PREPARE_CURRENT_BINDING_REQUIRED','原任务绑定核验必须同步完成',409);
-      if(disposed||!registration||ctx.reflect?._getImpl('videoSettings')!==registration||serviceIdentity(ctx.get('videoSettings'))!==identity||serviceIdentity(registration.value)!==identity)
-        throw new ArkBridgeError('COST_POLICY_SERVICE_CHANGED','当前费用偏好服务已变化，请重新确认',409);
-    };
-    check();
-    const preference=await captureGenerationCostPolicy({service,ownerKey:canonicalDigest(scope.captured.accountOwner),
-      ownerEpoch:scope.captured.ownerEpoch,assertCurrent:check,signal:control.signal});
-    preference.check();
-    return Object.freeze({...preference,binding:bindMemberCostPolicySnapshot(preference.policy,{
-      ownerKey:canonicalDigest(scope.captured.accountOwner),ownerEpoch:preference.policy.ownerEpoch})});
-  }
-  async function captureMemberCostPolicy(control) {
-    const captured=await captureCurrentCostPolicy(control);
-    return Object.freeze({binding:captured.binding,check:captured.check,assertCurrent:captured.assertCurrent});
-  }
   // Submit the actual user request once; subsequent calls read its persisted state.
   async function runCurrentGeneration(input, control, confirm) {
     return runPreparationOperation({jobPath:input.jobPath},async()=>{
@@ -487,7 +428,7 @@ async function mount(ctx, config, hostBudgetController, closeCampaign = () => {}
         workId:source.workId,version:'V'+source.version,task_id:job.job_id,job_path:input.jobPath,...delivered};
     });
   }
-  const requestCurrentPaidConfirmation=(input,control)=>runCurrentGeneration(input,control,true);
+  const submitCurrentGeneration=(input,control)=>runCurrentGeneration(input,control,true);
   const readCurrentGeneration=(input,control)=>runCurrentGeneration(input,control,false);
   function readGenerationOwner() {
     const scope=characterScope(),member=ctx.get('membershipSession');scope.assertCurrent();
@@ -579,7 +520,6 @@ async function mount(ctx, config, hostBudgetController, closeCampaign = () => {}
   }
   const durableRuntime=durableHost===null?null:{
     readContracts:()=>generationProfile.readContracts(),readOwner:readGenerationOwner,
-    captureCostPolicy:captureCurrentCostPolicy,
     capturePreparation(){const scope=characterScope();scope.assertCurrent();if(!scope.preparationBinding)throw new ArkBridgeError('PREPARATION_BINDING_REQUIRED','缺少原作品准备归属',409);
       return {binding:scope.preparationBinding,assertCurrent:scope.assertCurrent};},
     captureAuthority:()=>characterScope().assertCurrent,
@@ -616,7 +556,6 @@ async function mount(ctx, config, hostBudgetController, closeCampaign = () => {}
       return issued.captured.works.verifyGenerationRegistration(registration,record,scope)===true;
     }
   };
-  if (withGenerationEntry) assertTaskAdmission = binding => generationEntry?.matches(binding) === true;
   let cleanupPromise;
   const cleanup = () => {
     if (cleanupPromise) return cleanupPromise;
@@ -633,9 +572,6 @@ async function mount(ctx, config, hostBudgetController, closeCampaign = () => {}
       await Promise.allSettled([...pendingOperations]);
       await attempt(() => preparationService?.close());
       await attempt(() => executor?.close());
-      await attempt(() => rightsAuthority?.close());
-      await attempt(closeCampaign);
-      await attempt(releaseMount);
       if (errors.length === 1) throw errors[0];
       if (errors.length > 1) throw new AggregateError(errors, "Ark generation cleanup failed");
     });
@@ -643,16 +579,9 @@ async function mount(ctx, config, hostBudgetController, closeCampaign = () => {}
   };
   try {
     preparationRuns = withGenerationEntry ? createHostRuns(join(workspaceRoot, "media-output")) : undefined;
-    rightsAuthority = durableHost===null?await createRightsAuthorityStore(rightsAuthorityPath):Object.freeze({
-      register(){throw new ArkBridgeError('RIGHTS_CONFIRMATION_REMOVED','普通生成不需要单独权利确认',409);},
-      matches(){return false;},close(){}
-    });
     executor = await createArkExecutor({
       workspaceRoot,
       ledgerPath: config.ledgerPath === undefined ? undefined : absoluteSetting(config.ledgerPath, undefined, "ledgerPath"),
-      hostBudgetController,
-      hostBudgetRequired: config.hostBudgetRequired,
-      governancePath: config.governancePath === undefined ? undefined : absoluteSetting(config.governancePath, undefined, "governancePath"),
       resolveProviderBinding,
       captureModelVerification: () => {
         // Capture before any task/credential/query await, never under a replacement service.
@@ -690,13 +619,10 @@ async function mount(ctx, config, hostBudgetController, closeCampaign = () => {}
         return {...resolved,...(scope.preparationBinding?{characterId:resolved.roleId}:{}),...(duration===undefined?{}:{voiceDurationSeconds:duration})};
       },
       resolveLocalReferenceImage,
+      readCharacterReferenceSource: readCharacterReferenceImage,
       readCharacterCatalogFingerprint: () => characterFingerprint(),
       assertCharacterAuthority: () => { characterScope(); },
       revalidateCharacterAuthority,
-      assertRightsAuthority: (record) => rightsAuthority.matches(record),
-      hardCapCny: config.hardCapCny,
-      paidGenerationAuthorization: config.paidGenerationAuthorization,
-      assertTaskAdmission,
       durableHost:durableRuntime,
       requestTimeoutMs: config.requestTimeoutMs,
       ffprobePath: optionalAbsoluteSetting(config.ffprobePath, "ffprobePath"),
@@ -704,7 +630,7 @@ async function mount(ctx, config, hostBudgetController, closeCampaign = () => {}
       ffmpegPath: optionalAbsoluteSetting(config.ffmpegPath, "ffmpegPath"),
       ffmpegSha256: config.ffmpegSha256
     });
-    for (const method of ['resumeExistingTask','inspectBatchJob','inspectGenerationPlan','execute','pollAndFinalize']) {
+    for (const method of ['resumeExistingTask','inspectGenerationPlan','execute','pollAndFinalize']) {
       const operation = executor[method].bind(executor);
       executor[method] = (...args) => runCharacterOperation(() => runPreparationOperation(args[0], () => operation(...args)));
     }
@@ -756,9 +682,9 @@ async function mount(ctx, config, hostBudgetController, closeCampaign = () => {}
       validateSelection: (input, captured, options) => publicOperation('validateSelection', [input], captured, options)
     }));
     if (withGenerationEntry) generationEntry = createGenerationEntry(ctx, {
-      workspaceRoot, authorizationSource: config.paidGenerationAuthorization,
+      workspaceRoot,
       inspectPlan: (input, control) => executor.inspectGenerationPlan(input, control), runCharacterOperation, sessionAuthority,
-      requestPaidConfirmation:durableHost===null?null:requestCurrentPaidConfirmation
+      submitGeneration:durableHost===null?null:submitCurrentGeneration
     });
     // Register the existing model tools under their current Host task authority.
     if (exposure.modelToolsEnabled) {
@@ -817,7 +743,14 @@ async function mount(ctx, config, hostBudgetController, closeCampaign = () => {}
         const scope=characterScope(),selected=await selectedPreparationRole(name);
         if(!selected)throw new ArkBridgeError('CHARACTER_DRIFT','缺少原作品选中角色',409);
         const bound=await roleStore.resolveVideoBinding(selected.roleId,selected.catalogRevision,provider.configId,provider.credentialRef);scope.assertCurrent();
-        const image=localReferenceImage?await resolveLocalReferenceImage(name,selected.catalogRevision):null;scope.assertCurrent();
+        // R69 / UR-15 (E §2.4): a role with only a local portrait (no Ark person asset) is generated with that portrait. With
+        // the fitter wired, the binding names the role's own file as stored; the plan fits a copy at freeze time.
+        let image=null;
+        if(fitMedia!==undefined&&(localReferenceImage||!bound.personAssetId)){
+          const own=await readCharacterReferenceImage(name).catch(error=>{if(error?.code==='CHARACTER_DRIFT')throw error;return null;});
+          image=own?{sha256:own.sha256}:null;
+        }else if(localReferenceImage)image=await resolveLocalReferenceImage(name,selected.catalogRevision);
+        scope.assertCurrent();
         const credential=await providerStore.describeBinding(provider,scope.captured);scope.assertCurrent();
         await revalidateCharacterAuthority();scope.assertCurrent();
         const hash=value=>createHash('sha256').update(value).digest('hex');
@@ -827,7 +760,7 @@ async function mount(ctx, config, hostBudgetController, closeCampaign = () => {}
           voice:bound.voiceAssetId?{kind:'ark_video_voice',reference_sha256:hash(bound.voiceAssetId)}:null,
           video_ready:Boolean(bound.voiceAssetId&&(image||bound.personAssetId)),credential_configured:credential?.configured===true};
       };
-      preparationService = preparationRuns && executor.durable ? createGenerationPreparer({workspaceRoot,readCharacterBinding,readCharacterDirectory,readOwner:readGenerationOwner,captureMemberCostPolicy,
+      preparationService = preparationRuns && executor.durable ? createGenerationPreparer({workspaceRoot,readCharacterBinding,readCharacterDirectory,readOwner:readGenerationOwner,
         async readPresentationDefaults() {
           const owner=captureGenerationOwner(),settings=ctx.get('videoSettings');
           owner.assertCurrent();
@@ -845,7 +778,8 @@ async function mount(ctx, config, hostBudgetController, closeCampaign = () => {}
           return result.styles.generation?.presentation??{};
         },
         readContracts:()=>generationProfile.readContracts(),savePreparation:(input,check)=>executor.durable.persistPreparation(input,check),
-        loadPreparation:path=>executor.durable.loadPreparation(path),rightsAuthority,runs:preparationRuns,selectProvider,captureCharacterAuthority,revalidateCharacterAuthority}) : undefined;
+        loadPreparation:path=>executor.durable.loadPreparation(path),runs:preparationRuns,selectProvider,captureCharacterAuthority,revalidateCharacterAuthority,
+        ...(fitMedia?{fitMedia,readCharacterReferenceImage}:{readCharacterReferenceImage})}) : undefined;
       if (preparationService) ctx.provide("arkGenerationSettings", Object.freeze({
         capabilities:()=>{
           generationProfile.check();
@@ -856,25 +790,6 @@ async function mount(ctx, config, hostBudgetController, closeCampaign = () => {}
           try{await generationProfile.readContracts();owner.assertCurrent();return {policy:{state:'ready',code:null},catalog:{state:'ready',code:null}};}
           catch{owner.assertCurrent();return {policy:{state:'unknown',code:'GENERATION_POLICY_UNAVAILABLE'},catalog:{state:'unknown',code:'GENERATION_CATALOG_UNAVAILABLE'}};}
         },
-        captureRightsPreparation:(preparationPath,control)=>runCharacterOperation(()=>runPreparationOperation({preparationPath},async()=>{
-          const scope=characterScope();
-          if(scope.preparationBinding?.preparationPath!==preparationPath||typeof control?.assertCurrent!=='function')
-            throw new ArkBridgeError('PREPARATION_BINDING_DRIFT','权利捕获必须来自原作品准备',409);
-          const capture=await preparationService.captureRightsPreparation(preparationPath,{...control,sourceRoot:preparationSourceRoot(),
-            assertCurrent:()=>{scope.assertCurrent();const value=control.assertCurrent();if(value?.then)Promise.resolve(value).catch(()=>{});if(value?.then||value===false)throw new ArkBridgeError('PREPARE_CURRENT_BINDING_REQUIRED','原任务绑定核验必须同步完成',409);}});
-          // The caller checks before/after file write and registration after this
-          // API returns. Preserve both private contexts, retaining their live guards.
-          const runCaptured=AsyncLocalStorage.snapshot();
-          const check=()=>runCaptured(()=>{
-            scope.assertCurrent();capture.check();
-            const held=executor.durable.loadPreparation(preparationPath);
-            if(!held||held.durableJobId!==capture.durableJobId||held.revision!==capture.revision||
-                held.descriptorSha256!==capture.descriptorSha256||held.preparationSha256!==capture.preparationSha256)
-              throw new ArkBridgeError('PREPARATION_BINDING_DRIFT','原权利捕获的持久准备记录已变化',409);
-            scope.assertCurrent();
-          });
-          check();return Object.freeze({...capture,check});
-        },control)),
         prepare: (input, control) => {
           if (disposed) throw new ArkBridgeError("PREPARE_SERVICE_CLOSED", "Ark 准备服务已关闭", 409);
           return runCharacterOperation(() => runPreparationOperation(input, () => preparationService.prepareSettings(input, { ...control, sourceRoot: preparationSourceRoot() }),control));
@@ -884,7 +799,7 @@ async function mount(ctx, config, hostBudgetController, closeCampaign = () => {}
           return runCharacterOperation(() => runPreparationOperation({preparationPath}, () => preparationService.prepare({preparationPath}, { ...control, sourceRoot: preparationSourceRoot() }),control));
         }
       }));
-      registerGenerationTools(ctx, executor, workspaceRoot, readCharacterStatus, rightsAuthority, { batchMode: hostBudgetController !== undefined, carriedAuthorization: config.paidGenerationAuthorization != null, preparationRuns, resolveLocalReferenceImage, selectProvider, captureMemberCostPolicy, preparationService, submitGeneration:durableHost===null?undefined:requestCurrentPaidConfirmation, requestPaidConfirmation:durableHost===null?undefined:requestCurrentPaidConfirmation, readGeneration:durableHost===null?undefined:readCurrentGeneration, runCharacterOperation, runPreparationOperation, sessionAuthority, revalidateCharacterAuthority, assertCharacterAuthority: () => { characterScope(); } });
+      registerGenerationTools(ctx, executor, workspaceRoot, readCharacterStatus, null, { preparationRuns, resolveLocalReferenceImage, selectProvider, preparationService, readGeneration:durableHost===null?undefined:readCurrentGeneration, runCharacterOperation, runPreparationOperation, sessionAuthority, revalidateCharacterAuthority, assertCharacterAuthority: () => { characterScope(); } });
     }
     executor.durable?.start();
   } catch (error) {

@@ -10,9 +10,7 @@
     "./executor": "./lib/executor.js",
     "./exposure": "./lib/exposure.js",
     "./tools": "./lib/tools.js",
-    "./campaign": "./lib/campaign.js",
     "./package.json": "./package.json",
-    "./budget-summary-service": "./lib/budget-summary-service.js",
     "./client": "./lib/client.js",
     "./integrated-generation-entry": "./lib/integrated-generation-entry.mjs"
   },
@@ -23,7 +21,7 @@
     "README.md"
   ],
   "scripts": {
-    "check": "node --check lib/index.js && node --check lib/executor.js && node --check lib/exposure.js && node --check lib/tools.js && node --check lib/campaign.js",
+    "check": "node --check lib/index.js && node --check lib/executor.js && node --check lib/exposure.js && node --check lib/tools.js",
     "test": "node --test"
   },
   "peerDependencies": {

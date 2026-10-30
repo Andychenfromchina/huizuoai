@@ -13,7 +13,7 @@ export function inheritedCoverVideo(work,version,{pending=false}={}) {
       ||request.operationId!==current.operationId||!Number.isSafeInteger(current.baseVersion)||current.baseVersion<1||current.baseVersion>=current.version
       ||!snapshot?.targets?.length||snapshot.targets.some(t=>t.kind!=='cover')
       ||['editing','clip','composition','subtitleRevision','dialoguePlan','asr'].some(k=>snapshot[k]!=null)
-      ||Object.keys(snapshot.content??{}).some(k=>!['title','subtitle'].includes(k))
+      ||Object.keys(snapshot.content??{}).some(k=>!['title','subtitle','editedCover'].includes(k))
       ||current.artifacts?.some(a=>a.kind==='video'))reject();
     chain.push(current);
     const base=work.versions.find(v=>v.version===current.baseVersion);
@@ -22,6 +22,17 @@ export function inheritedCoverVideo(work,version,{pending=false}={}) {
       const expected=request.coverRevision[key]??base.snapshot?.content?.[key]??base.snapshot?.cover?.[key]??(key==='title'?base.snapshot?.topic:undefined);
       if(expected!==undefined&&snapshot.content?.[key]!==expected)reject();
     }
+    const edited=snapshot.content?.editedCover;
+    if(edited!==undefined){
+      const binding=edited.binding,refs=request.draftRefs,target=snapshot.targets[0];
+      if(!request.coverRevision.editedCover||Object.keys(request.coverRevision).join()!=='editedCover'||snapshot.targets.length!==1
+        ||refs?.length!==1||binding?.workId!==work.workId||binding.workVersion!==current.baseVersion
+        ||binding.draftId!==refs[0].draftId||binding.draftVersion!==refs[0].version
+        ||binding.target?.platform!==target.platform||binding.target?.orientation!==target.orientation
+        ||!base.artifacts?.some(a=>a.sha256===binding.sourceSha256&&['image','cover'].includes(a.kind))
+        ||!current.artifacts?.some(a=>a.sha256===edited.image?.sha256&&['image','cover'].includes(a.kind))
+        ||!current.artifacts?.some(a=>a.sha256===edited.project?.sha256))reject();
+    }else if(request.coverRevision.editedCover!==undefined)reject();
     if(request.coverRevision.frameSeconds!==undefined&&snapshot.source?.frameSeconds!==request.coverRevision.frameSeconds)reject();
     current=base;
   }

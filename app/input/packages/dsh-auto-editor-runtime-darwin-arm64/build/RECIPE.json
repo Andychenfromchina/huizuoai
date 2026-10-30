@@ -1,0 +1,26 @@
+{
+  "supplierVersion": "31.7.2",
+  "compiler": "Nim 2.2.12 arm64",
+  "compilerArchiveSha256": "130a43eff76c1c3cc78b89329a7efd892c1f65839dbc6d8e53651f3f77516fe5",
+  "minimumMacOS": "13.0",
+  "cCompiler": "Apple clang from the existing Command Line Tools",
+  "steps": [
+    "Apply macos13-source.patch to the original Auto-Editor tree. Add whisper-macos13.patch as patches/whisper.patch before makeffTask; the existing unpack step applies it.",
+    "Build whisper with macOS deployment target 13.0 and -Werror=unguarded-availability-new -Werror=unguarded-availability; retain all original backend features.",
+    "Apply supplier-recipe.patch to ae.nimble and add libvpx-reproducible-prefix.patch as patches/libvpx.patch.",
+    "Supply the exact source archives listed in runtime-manifest.json to ffmpeg_sources; retain the full upstream dependency set.",
+    "Set CFLAGS/CXXFLAGS to -O2 -mmacosx-version-min=13.0 -ffile-prefix-map=BUILD_ROOT=auto-editor-source; set MACOSX_DEPLOYMENT_TARGET=13.0.",
+    "Run the upstream makeffTask with NimScript and existing cmake/meson/ninja/pkg-config tools.",
+    "Compile src/main.nim with -d:danger -d:flto, the collected nimcrypto 0.7.3 source path, the same prefix map and macOS deployment flags.",
+    "Run the upstream macOS strip -ur step. No Developer ID signing or notarization was performed."
+  ],
+  "newSourceChanges": [
+    "Swift shim deployment target 13.0; all macOS26 availability guards and weak links retained.",
+    "Apple Accelerate legacy BLAS ABI selected only for targets below macOS13.3; newer targets retain upstream ILP64 ABI.",
+    "Compiler file-prefix mapping removes Opus assertion build locations.",
+    "libvpx configure source normalizes only the retained install-prefix diagnostic; complete configure invocation is retained in external build evidence.",
+    "Two source archive identities are explicitly updated to the existing official tag sources, retaining original expected digests and failed fetch evidence."
+  ],
+  "repeatBuildBitIdentity": "NOT_RUN",
+  "distributionReview": "REVIEW_PENDING"
+}

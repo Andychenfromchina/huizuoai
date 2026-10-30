@@ -96,12 +96,43 @@ def prepare_signed_inputs(root, cache, lock):
         check_held(root / proof['path'], provenance, provenance_stat)
 
 
+
+def prepare_local_archive(root, cache, pin):
+    """Use a committed, exact build input; this branch never opens a network."""
+    relative = safe_name(pin['localSource'])
+    name = safe_name(pin['cacheFile'])
+    if (relative != 'build-inputs/three-tools/' + name or '/' in name
+            or not name.endswith('.tar.gz') or any(c in name for c in '*?[]%')):
+        raise ValueError('invalid local artifact input')
+    cache = cache.absolute()
+    if cache.resolve() != cache:
+        raise ValueError('artifact cache path alias')
+    with ExitStack() as stack:
+        source = root / relative
+        ref = {'bytes': pin['archiveBytes'], 'sha256': pin['archiveSha256']}
+        handle, held = checked_input(source, ref, stack, 0o644)
+        cache.mkdir(parents=True, exist_ok=True)
+        target = cache / name
+        if os.path.lexists(target):
+            checked_input(target, ref, stack, 0o644)
+        else:
+            with target.open('xb') as output:
+                os.fchmod(output.fileno(), 0o644)
+                shutil.copyfileobj(handle, output, 1024 * 1024)
+                output.flush(); os.fsync(output.fileno())
+            checked_input(target, ref, stack, 0o644)
+        check_held(source, handle, held)
+
 def download(cache):
     root = Path(__file__).resolve().parent.parent
     lock = json.loads((root / 'artifacts.lock.json').read_text())
     prepare_signed_inputs(root, cache, lock)
     cache.mkdir(parents=True, exist_ok=True)
     for pin in lock['artifacts']:
+        if 'localSource' in pin:
+            prepare_local_archive(root, cache, pin)
+            print(json.dumps({'artifact': pin['id'], 'archiveSha256': pin['archiveSha256'], 'verified': True, 'source': 'LOCAL_PINNED_BUILD_INPUT'}))
+            continue
         url = urlsplit(pin['url'])
         parts = url.path.split('/')
         if (url.scheme != 'https' or url.netloc != 'github.com' or url.query or url.fragment

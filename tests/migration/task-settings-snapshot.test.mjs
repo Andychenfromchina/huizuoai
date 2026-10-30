@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {sameIdentity} from '../../app/input/packages/dsh-delivery-results/lib/same-identity.js';
+// Service code extracted below calls the shared same-task identity helper (owner rule, 28 Oct); expose it to those functions.
+globalThis.sameIdentity=sameIdentity;
 import {registerHooks} from 'node:module';
 // Match the existing canonical Host tests' workspace dependency resolution.
 registerHooks({resolve(specifier,context,next){
@@ -46,10 +49,16 @@ test('old task and disk reload retain frozen metadata; a new task sees the chang
   assert.throws(() => verifyTaskSettingsSnapshot(corrupt, s.sha256), { code: 'TASK_SETTINGS_DRIFT' });
   assert.throws(() => verifyTaskSettingsSnapshot(null, s.sha256), { code: 'TASK_SETTINGS_UNAVAILABLE' });
 });
-test('actual selected settings over 64 KiB still refuse without truncation', () => {
+// R69 / UR-10 (C §3.4): over 64 KiB is fitted (a <= 64 KiB core plus content-addressed parts), never refused, never truncated.
+test('actual selected settings over 64 KiB are fitted within 64 KiB (covers of platforms the product does not publish to are dropped), never truncated or refused', async () => {
+  const { taskSettingsAdaptations } = await import('../../app/agent-host/lib/task-settings.mjs');
   const i = input();
   for (let n=0;n<788;n++) i.read.styles.covers['platform'+n] = { vertical: { title: { fontId: i.read.fonts[n].fontId } } };
-  assert.throws(() => buildTaskSettingsSnapshot(i), { code: 'TASK_SETTINGS_TOO_LARGE' });
+  const s = buildTaskSettingsSnapshot(i);
+  // R69 (B's G-SIZE): the cover styles of platforms the product does not publish to are dropped, with their fonts.
+  assert.ok(Buffer.byteLength(canonicalJson(s)) <= 64 * 1024);
+  assert.equal(verifyTaskSettingsSnapshot(s, s.sha256), true);
+  assert.ok(taskSettingsAdaptations(s).some(a => a.reasons.includes('SNAPSHOT_SPLIT')));
 });
 
 

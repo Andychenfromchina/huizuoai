@@ -184,23 +184,23 @@ test('R68 Host releases only the original zero-write ingest rejection and retain
 
 function taskControlBindingFixture({stored=false}={}){
  const src=readFileSync(new URL('app/video-settings.mjs',root),'utf8'),start=src.indexOf('  async function taskControlAccess('),end=src.indexOf('  const bindings = Object.freeze({',start);
- const methodStart=src.indexOf('    registerTaskControl('),methodEnd=src.indexOf('    async captureLegacyGenerationGovernance(',methodStart);
+ const methodStart=src.indexOf('    registerTaskControl('),methodEnd=src.indexOf('    assertContentReadPath(',methodStart);
  assert.ok(start>=0&&end>start&&methodStart>=0&&methodEnd>methodStart,'App-owned task controls must connect existing pipeline to work detail');
  let current=true;const controller=new AbortController(),captured={assertCurrent(){if(!current)throw Object.assign(Error('member'),{code:'MEMBER_CHANGED'});}},controls=new Set();
  const header={id:'session',cwd:'/ws',accountOwner:{memberId:'member',platformOrigin:'https://member.invalid'}};
- captured.accountOwner=header.accountOwner;
+ captured.accountOwner=header.accountOwner;captured.ownerEpoch="fixture-owner-epoch";
  let disposed=0;const observations=[],query={async observeSession(id,opts){observations.push({id,opts});return {header,[Symbol.dispose](){disposed++;}};}};
  const registry={archivedSessionIds:[],list:()=>[{id:'workspace',path:'/ws',sessionIds:['session']}]};
  const services={sessionQuery:query,workspaceRegistry:registry};
  const ctx={sessions:{get:()=>stored?undefined:{id:'session',header}},get:name=>services[name]};
  const binding=vm.runInNewContext(src.slice(start,end)+';({'+src.slice(methodStart,methodEnd)+'})',{
   taskControls:controls,taskControlEpoch:0,controlRegistrations:0,controlRemovals:0,closed:false,controller,hash:v=>/^[a-f0-9]{64}$/.test(v??''),
-  ctx,sourceRegistration:0,serviceIdentity:v=>v,absolute:p=>typeof p==='string'&&isAbsolute(p)&&resolve(p)===p,
+  ctx,captureOwner:()=>captured,structuredClone,AbortController,AbortSignal,sourceRegistration:0,serviceIdentity:v=>v,absolute:p=>typeof p==='string'&&isAbsolute(p)&&resolve(p)===p,
   ownerMatches:(a,b)=>a?.memberId===b?.memberId&&a?.platformOrigin===b?.platformOrigin,
   subject:()=>{if(stored)throw Object.assign(Error('not owned'),{code:'TASK_NOT_OWNED'});return {session:{header},check:()=>captured.assertCurrent()};},fail:code=>{throw Object.assign(Error(code),{code});}
  });
  const target={task:{sessionId:'session',taskId:'task'},workId:'work',version:1},signal=new AbortController();
- return {binding,target,header,query,registry,services,observations,disposed:()=>disposed,options:{captured,signal:signal.signal,assertCurrent:async()=>captured.assertCurrent()},revoke:()=>{current=false;},abort:()=>signal.abort()};
+ return {binding,target,header,query,registry,services,ctx,observations,disposed:()=>disposed,options:{captured,signal:signal.signal,assertCurrent:async()=>captured.assertCurrent()},revoke:()=>{current=false;},abort:()=>signal.abort()};
 }
 
 function originalResumeFixture(){
@@ -795,7 +795,9 @@ async function gate2SelectionChain(t) {
  const ctx={agents:{get:()=>agent},get:()=>service,reflect:{_getImpl:name=>{if(!registrations.has(name))registrations.set(name,{});return registrations.get(name);}},on:()=>()=>{}};
  const failure=code=>{throw Object.assign(Error(code),{code});};
  let runNumber=0;
- const globals={...fs,constants,Buffer,AbortController,AbortSignal,process,structuredClone,createHash,join,digest:value=>digest(structuredClone(value)),
+ // Same-task batch 2: the sliced App code calls the shared identity rule (a module import in video-settings.mjs).
+ const {sameIdentity}=await import('../../app/input/packages/dsh-delivery-results/lib/same-identity.js');
+ const globals={...fs,constants,Buffer,AbortController,AbortSignal,process,structuredClone,createHash,join,sameIdentity,digest:value=>digest(structuredClone(value)),
   runtime,asrRuntime:{},controller,ctx,asrOperations,writers,mediaBudgets,bindings:appBindings,INPUT_OPTIONS:[],
   asrKey:(task,op,attempt)=>digest([task,op,attempt]),serviceIdentity:x=>x,
   subject:()=>({session,check(){captured.assertCurrent();if(!permission)failure('SOURCE_NOT_AUTHORIZED');}}),
@@ -1113,4 +1115,95 @@ test('corrected ASR manifest migration crosses the real work service with origin
    assert.deepEqual(await f.store.read(original.ownerKey,()=>{}),before,'failed migration cannot write either preparation');
   }
  });
+});
+
+test('D Remote read selects exact run or turn through original live and cold owned session control',async()=>{
+ for(const stored of [false,true]){
+  const f=taskControlBindingFixture({stored}),runId='a'.repeat(64),origin={turn:4,turnStartSeq:6,humanMessageId:'m1',callId:'c1'};
+  let reads=0,stops=0;
+  f.binding.registerTaskControl({read:()=>null,stop:()=>{stops++;},readRunReport(target,source){
+   reads++;assert.equal(source.header,f.header);assert.equal(target.sessionId,'session');
+   assert.equal(Object.hasOwn(target,'ownerEpoch'),false);
+   return [{sessionId:'session',ownerKey:'b'.repeat(64),origin,report:{runId,revision:2}}];
+  }});
+  for(const selector of [{runId},{turn:4}]){
+   const rows=await f.binding.readRunReport({sessionId:'session',ownerEpoch:'fixture-owner-epoch',...selector},f.options.signal);
+   assert.equal(rows.length,1);assert.equal(rows[0].ownerEpoch,'fixture-owner-epoch');
+   assert.equal(rows[0].report.runId,runId);
+  }
+  assert.equal(reads,2);assert.equal(stops,0);assert.equal(f.disposed(),stored?2:0);
+ }
+});
+test('D Remote read rejects stale identity, extra fields and conflicting selectors before dispatch',async()=>{
+ const f=taskControlBindingFixture();let reads=0;
+ f.binding.registerTaskControl({read:()=>null,stop(){},readRunReport(){reads++;return[];}});
+ const base={sessionId:'session',ownerEpoch:'fixture-owner-epoch',runId:'a'.repeat(64)};
+ for(const request of [{...base,ownerEpoch:'old'},{...base,ownerKey:'forged'},{...base,turn:1},{...base,runId:'../file'}]){
+  await assert.rejects(f.binding.readRunReport(request,f.options.signal));
+ }
+ assert.equal(reads,0);f.revoke();
+ await assert.rejects(f.binding.readRunReport(base,f.options.signal));assert.equal(reads,0);
+});
+test('D cold read rechecks member and control lifecycle after observation and disposes every result',async()=>{
+ for(const change of ['member','control','query','abort']){
+  const f=taskControlBindingFixture({stored:true});let reads=0;
+  const off=f.binding.registerTaskControl({read:()=>null,stop(){},readRunReport(){reads++;return[];}});
+  const original=f.query.observeSession;
+  f.query.observeSession=async(...args)=>{const result=await original(...args);
+   if(change==='member')f.revoke();if(change==='control')off();if(change==='query')f.services.sessionQuery={};
+   if(change==='abort')f.abort();return result;};
+  await assert.rejects(f.binding.readRunReport({sessionId:'session',ownerEpoch:'fixture-owner-epoch',turn:4},f.options.signal));
+  assert.equal(reads,0);assert.equal(f.disposed(),1);
+ }
+});
+
+test('D Remote stop retains exact owner/run/request and never grants cold report execution',async()=>{
+ for(const stored of [false,true]){
+  const f=taskControlBindingFixture({stored}),runId='a'.repeat(64),requestId='11111111-1111-4111-8111-111111111111';let stops=0;
+  f.binding.registerTaskControl({read:()=>null,stop(){throw Error('legacy route');},readRunReport:()=>[{report:{runId}}],
+   stopRunReport(request){stops++;assert.equal(request.runId,runId);assert.equal(request.requestId,requestId);
+    return {runId,requestId,state:'STOPPING',revision:2};}});
+  const request={sessionId:'session',ownerEpoch:'fixture-owner-epoch',runId,requestId};
+  if(stored){await assert.rejects(f.binding.stopRunReport(request,f.options.signal));assert.equal(stops,0);}
+  else{assert.equal((await f.binding.stopRunReport(request,f.options.signal)).state,'STOPPING');assert.equal(stops,1);}
+  await assert.rejects(f.binding.stopRunReport({...request,ownerEpoch:'old'},f.options.signal));
+ }
+});
+
+test('D Remote account is explicit, permits owned cold reads and rechecks ownership after the account GET',async()=>{
+ for(const stored of [false,true]){
+  const f=taskControlBindingFixture({stored}),runId='a'.repeat(64),requestId='11111111-1111-4111-8111-111111111111';
+  let calls=0,change=false;
+  f.binding.registerTaskControl({read:()=>null,stop(){throw Error('unexpected stop');},readRunReport:()=>[{report:{runId}}],
+   async readRunReportAccount(request,source,options){
+    calls++;assert.equal(source.header,f.header);assert.equal(request.runId,runId);assert.equal(request.requestId,requestId);
+    options.assertCurrent();if(change)f.revoke();return {schema_version:'huizuo-seedance-account-view.v1',tasks:[]};
+   }});
+  assert.equal(calls,0);
+  const request={sessionId:'session',ownerEpoch:'fixture-owner-epoch',runId,requestId};
+  assert.equal((await f.binding.readRunReportAccount(request,f.options.signal)).tasks.length,0);assert.equal(calls,1);
+  change=true;await assert.rejects(f.binding.readRunReportAccount(request,f.options.signal));assert.equal(calls,2);
+  assert.equal(f.disposed(),stored?2:0);
+ }
+});
+
+test('D Remote regenerate reserves through native maintenance and does not tie a committed worker to the read request',async()=>{
+ const f=taskControlBindingFixture(),runId='a'.repeat(64),newRunId='b'.repeat(64),requestId='33333333-3333-4333-8333-333333333333';
+ let claimed=false,published=false,dispatched=0,hooks,finished,detach=0;
+ const agent={session:{header:f.header},runMaintenance(fn,check){check();claimed=true;return fn(new AbortController().signal);}};
+ f.ctx.sessions.get=()=>agent.session;f.ctx.agents={get:()=>agent,withInitiator:(value,fn)=>{assert.equal(value,agent);return fn();}};
+ f.services.jobs={attachController:()=>()=>{detach++;},start(spec){assert.equal(spec.owner,'session');hooks=spec.run();assert.equal(claimed,true);published=true;return'owned-job';}};
+ const control={read:()=>null,stop(){},readRunReport:()=>[{report:{runId}}],accepts:()=>true,
+  async regenerateRunReport(request,options){
+   assert.equal(request.runId,runId);assert.equal(request.requestId,requestId);assert.equal(options.agent,agent);
+   options.assertCurrent();options.start(async signal=>{options.assertCurrent();signal.throwIfAborted();assert.equal(published,true);
+    dispatched++;await new Promise(resolve=>{finished=resolve;});options.assertCurrent();signal.throwIfAborted();return {value:{status:'DONE'}};});
+   return {runId,requestId,newRunId,state:'ACCEPTED'};
+  }};
+ f.binding.registerTaskControl(control);
+ const request={sessionId:'session',ownerEpoch:'fixture-owner-epoch',runId,stepId:'seedance:one',workId:'work',version:1,requestId};
+ const response=await f.binding.regenerateRunReport(request,f.options.signal);
+ assert.equal(response.newRunId,newRunId);assert.equal(dispatched,1);
+ f.abort();finished();assert.equal((await hooks.done).status,'completed');assert.equal(detach,1);
+ await assert.rejects(f.binding.regenerateRunReport({...request,ownerEpoch:'old'},new AbortController().signal));
 });

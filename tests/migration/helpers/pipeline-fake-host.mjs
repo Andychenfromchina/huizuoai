@@ -57,8 +57,10 @@ const ok = value => ({ content: [{ type: 'text', text: JSON.stringify(value) }],
 const err = (code, message = code) => ({ isError: true, content: [{ type: 'text', text: `Error: ${code}: ${message}` }], error: { info: { code } } });
 
 function receipt(world, request, extra = {}) {
-  const version = world.nextVersion++;
   const work = String(request.operationId ?? '').startsWith('generation-postprocess') ? 'work-gen' : 'work-1';
+  // A post-process render of a delivered generation (V1) is a new version after it, as the real engine numbers it.
+  if (work === 'work-gen' && world.nextVersion < 2) world.nextVersion = 2;
+  const version = world.nextVersion++;
   return { schema_version: 'baishang-video-settings-render.v1', operation_id: request.operationId, version, work_id: work, task_id: request.task?.taskId,
     output_root: '/out/work-1', artifacts: [{ kind: 'video', role: 'final', path: `v${version}.mp4` }, { kind: 'cover', path: `v${version}-cover.png` },
       { kind: 'publish-manifest', note: 'publish-manifest', path: `v${version}-manifest.json` }], checks: [{ name: 'qc', status: 'PASS' }], ...extra };
@@ -232,7 +234,9 @@ export function createHost(mod, world, { userData = mkdtempSync(join(tmpdir(), '
   }
   for (const [name, value] of Object.entries(extraServices)) services.set(name, value);
   const records = mod.records.createTaskRecords({ userDataRoot: userData });
-  const config = { workspace, writeFile: async (path, text) => { (world.written ??= []).push({ path, text }); }, readFile: () => '{}', ...(world.preset ? { preset: world.preset } : { preset: { resultLimit: 2000, loopLimit: 3, stepBudget: 60, effortRouting: { plan: 'max', relay: 'low' } } }) };
+  const config = { workspace, writeFile: async (path, text) => { (world.written ??= []).push({ path, text }); }, readFile: () => '{}', ...(world.preset ? { preset: world.preset } : { preset: { resultLimit: 2000, loopLimit: 3, stepBudget: 60, effortRouting: { plan: 'max', relay: 'low' },
+    // R69 UR-13: the post-process retry knobs, with short backoff (200 ms) and no card wait, so the fake Host's runs stay fast.
+    postprocessRetry: { maxAttempts: 3, backoffMs: [200, 200], readyWaitMs: 0 } } }) };
   mod.pipelines.registerPipelines({ ctx, records, sidOf: () => SID, config });
   const call = async (name, args = {}, {signal} = {}) => {
     const def = registered.get(name);

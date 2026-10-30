@@ -41,12 +41,6 @@ export function validGenerationCostPolicy(value) {
         && (value.mode === 'always' ? value.max_amount_units === null : value.mode === 'threshold'
             && typeof value.max_amount_units === 'string' && /^(0|[1-9][0-9]{0,38})$/.test(value.max_amount_units));
 }
-export function memberGenerationCostPolicy(state) {
-    if (state.costPolicy)
-        return structuredClone(state.costPolicy);
-    const policy = { mode: 'always', currency: 'CNY', amount_scale: 1000000, max_amount_units: null };
-    return { ...policy, revision: styleSha256(policy) };
-}
 export function validGenerationConcurrency(value) {
     return Number.isSafeInteger(value) && Number(value) >= 1;
 }
@@ -58,7 +52,7 @@ export function validGenerationGovernance(value) {
     return record(value) && Object.keys(value).sort().join(',') === 'allow_automatic_paid_retry,external_paid_generation_enabled,migration_complete,require_explicit_paid_generation_approval,schema_version'
         && value.schema_version === 'ark-generation-governance.v1' && value.migration_complete === true
         && typeof value.external_paid_generation_enabled === 'boolean'
-        && value.require_explicit_paid_generation_approval === true && value.allow_automatic_paid_retry === false;
+        && typeof value.require_explicit_paid_generation_approval === 'boolean' && typeof value.allow_automatic_paid_retry === 'boolean';
 }
 function initialState() {
     const styles = createDefaultStyles();

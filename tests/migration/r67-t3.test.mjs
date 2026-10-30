@@ -53,6 +53,8 @@ function setup({child=false,headers={},globals={},catalog,records}={}){
   createTaskRecords:()=>records??({get:()=>({}),save(){}}),applyResult(){},renderSummary:()=>'',createLoopGuard,
   createArkSessionAuthority,readArkTaskSource,taskExecutionFor,settingsHash,taskProgressFacts,markTaskStopped,
   registerPipelines(){},PIPELINE_TOOLS:['produce_video','seedance_generate','publish','task_status'],
+  // Same-task rule and diagnostics export (28 Oct): component stubs for the two new agent-host imports.
+  createSameTaskJournal:()=>({record:()=>false,read:()=>[]}),registerDiagnosticsExport:()=>false,
   ...views,authorizeMediaScope,registerArtifacts:artifacts.registerArtifacts,
  });
  host.apply(ctx,{workspace:repo,writeFile(){throw Error('NO_WRITES_IN_COMPONENT_TEST')},...(catalog?{catalog}:{})});
@@ -119,7 +121,7 @@ test('J user fork keeps main-only one-sentence paid execution and Host-only paid
   assert.throws(()=>captureTaskExecution(exec,{sessionAuthority:authority,ownerKey:'a'.repeat(64),settings}),e=>e.code==='TASK_EXECUTION_SOURCE_REQUIRED');
  }
  assert.equal(member,0);
- for(const name of ['ark_generation_paid_authorize','ark_generation_execute','platform_publish_direct','video_settings_render','video_cards'])
+ for(const name of ['ark_generation_execute','platform_publish_direct','video_settings_render','video_cards'])
   assert.match(f.h.guards.at(-1)({...f.h.exec,name}),/HOST_ONLY/);
 });
 test('Host-only wrappers allow only the actual one-wrapper child registry; hostile and nested scope denied',()=>{

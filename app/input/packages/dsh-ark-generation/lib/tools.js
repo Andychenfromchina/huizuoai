@@ -1,6 +1,6 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import {validateGenerationStatus} from '../../dsh-delivery-results/lib/generation-status.js';
 import { createGenerationPreparer, generationHumanSource } from './prepare.js';
-import { validateRightsV4 } from './seedance-contract-v6.js';
 import { createHash, randomUUID } from "node:crypto";
 import { chmodSync, lstatSync, realpathSync, constants, openSync, closeSync, fstatSync, writeFileSync, fsyncSync, unlinkSync } from "node:fs";
 import { chmod, lstat, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -8,14 +8,12 @@ import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import {
-  ARK_DIRECT_HUMAN_APPROVAL_CHANNEL,
-  isDualJob, characterBindings, characterIdentities, validateCharacterIdentities, validateRights,
+  isDualJob, characterBindings, characterIdentities, validateCharacterIdentities,
   REFERENCE_RATE_VERIFIED_AT,
   ArkBridgeError,
   canonicalDigest,
   governedModelProfile,
   governedProfile,
-  paidApprovalAuthorizationText,
   validateJob,
   validateArkProviderBinding,
   validateProductionPolicyAndPrompt
@@ -23,11 +21,8 @@ import {
 
 export const ARK_CHARACTER_STATUS_TOOL = "ark_generation_character_status";
 export const ARK_STATUS_TOOL = "ark_generation_status";
-export const ARK_RIGHTS_CONFIRM_TOOL = "ark_generation_rights_confirm";
-export const ARK_PAID_AUTHORIZE_TOOL = "ark_generation_paid_authorize";
 export const ARK_EXECUTE_TOOL = "ark_generation_execute";
 export const ARK_COMPLETE_TOOL = "ark_generation_complete";
-export const ARK_DIRECT_HUMAN_RIGHTS_CHANNEL = "dsh-current-session-human-generation-rights";
 
 const CONTROL = /[\u0000-\u001f\u007f]/u;
 const SENSITIVE = /asset:\/\/|\basset[-_][A-Za-z0-9][A-Za-z0-9._:-]{7,}\b|authorization\s*:\s*bearer|(?:api|secret)[_-]?key\s*[:=]|\bAKLT[A-Za-z0-9_-]{8,}/iu;
@@ -37,10 +32,6 @@ const workspacePathProperty = {
   type: "string",
   minLength: 1,
   pattern: "^(?!/)(?!workspace:)(?!.*(?:^|/)\\.\\.(?:/|$))[^\\u0000-\\u001f\\u007f]+$"
-};
-const approvedPathProperty = {
-  ...workspacePathProperty,
-  pattern: "^(?!.*(?:^|/)\\.\\.(?:/|$))approved/[^\\u0000-\\u001f\\u007f]+$"
 };
 const genericOutput = {
   schema: { type: "object", additionalProperties: true },
@@ -101,20 +92,6 @@ export function owner(exec, workspaceRoot, sessionAuthority) {
   sessionAuthority.checkCurrent(exec.agent);
 }
 
-function exactPaths(args) {
-  if (!isRecord(args) || Object.keys(args).length !== 2 ||
-      typeof args.jobPath !== "string" || typeof args.approvalPath !== "string" ||
-      Object.keys(args).some((key) => !["jobPath", "approvalPath"].includes(key))) {
-    throw new ArkBridgeError("INVALID_TOOL_INPUT", "只允许 jobPath 与 approvalPath", 400);
-  }
-  if (isAbsolute(args.jobPath) || isAbsolute(args.approvalPath) ||
-      args.jobPath.split(/[\\/]/u).includes("..") || args.approvalPath.split(/[\\/]/u).includes("..") ||
-      !args.approvalPath.replaceAll("\\", "/").startsWith("approved/")) {
-    throw new ArkBridgeError("INVALID_TOOL_INPUT", "jobPath 必须在工作区内，approvalPath 必须在 approved/ 内", 400);
-  }
-  return args;
-}
-
 function inside(root, candidate) {
   const rel = relative(root, candidate);
   return rel === "" || (!rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel));
@@ -122,205 +99,6 @@ function inside(root, candidate) {
 
 function sha(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
-}
-
-function rightsAuthorityPermissionError(message, cause) {
-  const error = new ArkBridgeError("RIGHTS_AUTHORITY_PERMISSIONS", message, 500);
-  if (cause !== undefined) error.cause = cause;
-  return error;
-}
-
-function secureRightsAuthorityFiles(safePath, chmodFile, { requireMain, requireSidecars }) {
-  const parent = dirname(safePath);
-  const entries = [
-    { path: safePath, label: "main", required: requireMain },
-    { path: `${safePath}-wal`, label: "wal", required: requireSidecars },
-    { path: `${safePath}-shm`, label: "shm", required: requireSidecars }
-  ];
-  let mainExists = false;
-  let sidecarExists = false;
-  const observed = [];
-  for (const entry of entries) {
-    let before;
-    try {
-      before = lstatSync(entry.path);
-    } catch (error) {
-      if (error?.code === "ENOENT" && !entry.required) continue;
-      if (error?.code === "ENOENT") throw rightsAuthorityPermissionError(`rights authority ${entry.label} file is required before use`, error);
-      throw rightsAuthorityPermissionError(`rights authority ${entry.label} file cannot be inspected`, error);
-    }
-    if (entry.label === "main") mainExists = true;
-    else sidecarExists = true;
-    if (before.isSymbolicLink() || !before.isFile()) {
-      throw rightsAuthorityPermissionError(`rights authority ${entry.label} must be a canonical regular non-symlink file`);
-    }
-    let actual;
-    try {
-      actual = realpathSync(entry.path);
-    } catch (error) {
-      throw rightsAuthorityPermissionError(`rights authority ${entry.label} canonical path cannot be resolved`, error);
-    }
-    if (actual !== entry.path || dirname(actual) !== parent) {
-      throw rightsAuthorityPermissionError(`rights authority ${entry.label} resolved outside its canonical path`);
-    }
-    observed.push(entry);
-  }
-  if (!mainExists && sidecarExists) {
-    throw rightsAuthorityPermissionError("rights authority sidecars cannot exist without the main database");
-  }
-  for (const entry of observed) {
-    try {
-      chmodFile(entry.path, 0o600);
-    } catch (error) {
-      throw rightsAuthorityPermissionError(`rights authority ${entry.label} permissions cannot be secured`, error);
-    }
-    let after;
-    try {
-      after = lstatSync(entry.path);
-    } catch (error) {
-      throw rightsAuthorityPermissionError(`rights authority ${entry.label} disappeared during permission repair`, error);
-    }
-    if (after.isSymbolicLink() || !after.isFile() || (after.mode & 0o777) !== 0o600) {
-      throw rightsAuthorityPermissionError(`rights authority ${entry.label} must remain a 0600 regular non-symlink file`);
-    }
-  }
-}
-
-const legacyRightsKeys = ['rightsPath','rightsSha256','taskId','version','characterName','authorizationSha256','humanMessageIdSha256','humanTurn','confirmedAt'];
-const v4RightsKeys = ['rightsPath','rightsSha256','taskId','version','ownerId','ownerGeneration','charactersSha256','humanEventSha256','authorizationSha256','confirmedAt'];
-function rightsAuthorityRecord(record) {
-  const v4 = isRecord(record) && Object.hasOwn(record,'ownerId');
-  const keys = v4 ? v4RightsKeys : legacyRightsKeys;
-  if (!isRecord(record) || ![Object.prototype,null].includes(Object.getPrototypeOf(record))
-      || Reflect.ownKeys(record).length !== keys.length || keys.some(key=>!Object.hasOwn(record,key))
-      || Object.values(Object.getOwnPropertyDescriptors(record)).some(d=>!d.enumerable || !Object.hasOwn(d,'value'))
-      || typeof record.rightsPath !== 'string' || !record.rightsPath || record.rightsPath.length>4096
-      || record.rightsPath.startsWith('/') || record.rightsPath.includes('\\') || CONTROL.test(record.rightsPath)
-      || record.rightsPath.split('/').some(part=>!part||part==='.'||part==='..')
-      || typeof record.taskId!=='string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{2,127}$/.test(record.taskId)
-      || typeof record.version!=='string' || !/^V[1-9][0-9]{0,3}$/.test(record.version)
-      || ['rightsSha256','authorizationSha256',...(v4?['ownerId','charactersSha256','humanEventSha256']:['humanMessageIdSha256'])]
-        .some(key=>typeof record[key]!=='string'||!HEX64.test(record[key]))
-      || typeof record.confirmedAt!=='string'||!Number.isFinite(Date.parse(record.confirmedAt))
-      || (v4 ? !Number.isSafeInteger(record.ownerGeneration)||record.ownerGeneration<0
-        : typeof record.characterName!=='string'||!record.characterName.trim()||record.characterName.length>64||CONTROL.test(record.characterName)
-          ||!Number.isSafeInteger(record.humanTurn)||record.humanTurn<0))
-    throw new ArkBridgeError('RIGHTS_AUTHORITY_CONFIG','Host rights authority record is invalid',409);
-  return JSON.stringify(Object.fromEntries(keys.map(key=>[key,record[key]])));
-}
-const rightsTable = name => `CREATE TABLE ${name} (
-  rights_path TEXT PRIMARY KEY, rights_sha256 TEXT NOT NULL UNIQUE,
-  task_id TEXT NOT NULL, version TEXT NOT NULL, record_json TEXT NOT NULL,
-  created_at TEXT NOT NULL, UNIQUE(task_id,version)
-) STRICT`;
-function ensureRightsAuthoritySchema(db) {
-  const tables=db.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all().map(row=>row.name);
-  if(!tables.length){db.exec(rightsTable('ark_rights_authorities'));return;}
-  if(JSON.stringify(tables)!==JSON.stringify(['ark_rights_authorities']))throw new ArkBridgeError('RIGHTS_AUTHORITY_CONFIG','Unknown rights authority tables',409);
-  const columns=db.prepare('PRAGMA table_info(ark_rights_authorities)').all();
-  const current=['rights_path','rights_sha256','task_id','version','record_json','created_at'];
-  const legacy=['rights_path','rights_sha256','task_id','version','character_name','authorization_sha256','human_message_id_sha256','human_turn','confirmed_at','created_at'];
-  const names=columns.map(row=>row.name),isCurrent=JSON.stringify(names)===JSON.stringify(current);
-  const expected=isCurrent?current:legacy;
-  const shape=columns.map(row=>[row.name,row.type,row.notnull,row.pk,row.dflt_value]);
-  const expectedShape=expected.map(name=>[name,name==='human_turn'?'INTEGER':'TEXT',1,name==='rights_path'?1:0,null]);
-  const table=db.prepare("PRAGMA table_list('ark_rights_authorities')").all();
-  const sql=db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='ark_rights_authorities'").get()?.sql;
-  const normalize=sql=>sql.replace('CREATE TABLE "ark_rights_authorities"','CREATE TABLE ark_rights_authorities').replace(/\s+/g,' ').replace(/\s*,\s*/g,',').trim();
-  const legacySql='CREATE TABLE ark_rights_authorities ( rights_path TEXT PRIMARY KEY, rights_sha256 TEXT NOT NULL UNIQUE, task_id TEXT NOT NULL, version TEXT NOT NULL, character_name TEXT NOT NULL, authorization_sha256 TEXT NOT NULL, human_message_id_sha256 TEXT NOT NULL, human_turn INTEGER NOT NULL, confirmed_at TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(task_id, version) ) STRICT';
-  const indexes=db.prepare("PRAGMA index_list('ark_rights_authorities')").all().map(row=>({
-    unique:row.unique,origin:row.origin,partial:row.partial,
-    columns:db.prepare("PRAGMA index_info('"+row.name.replaceAll("'","''")+"')").all().map(column=>column.name)
-  }));
-  const expectedIndexes=[{unique:1,origin:'pk',partial:0,columns:['rights_path']},{unique:1,origin:'u',partial:0,columns:['rights_sha256']},{unique:1,origin:'u',partial:0,columns:['task_id','version']}];
-  const indexShape=values=>values.map(row=>JSON.stringify(row)).sort().join('\n');
-  if(JSON.stringify(shape)!==JSON.stringify(expectedShape)||table.length!==1||table[0].strict!==1||table[0].wr!==0||table[0].ncol!==expected.length
-    ||typeof sql!=='string'||normalize(sql)!==normalize(isCurrent?rightsTable('ark_rights_authorities'):legacySql)
-    ||indexShape(indexes)!==indexShape(expectedIndexes)
-    ||db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type IN ('trigger','view')").get().n!==0)
-    throw new ArkBridgeError('RIGHTS_AUTHORITY_CONFIG','Unknown rights authority schema',409);
-  if(isCurrent)return;
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    db.exec(rightsTable('ark_rights_authorities_v2_migration'));
-    db.exec(`INSERT INTO ark_rights_authorities_v2_migration
-      SELECT rights_path,rights_sha256,task_id,version,
-        json_object('rightsPath',rights_path,'rightsSha256',rights_sha256,'taskId',task_id,'version',version,
-          'characterName',character_name,'authorizationSha256',authorization_sha256,
-          'humanMessageIdSha256',human_message_id_sha256,'humanTurn',human_turn,'confirmedAt',confirmed_at),created_at
-      FROM ark_rights_authorities`);
-    db.exec('DROP TABLE ark_rights_authorities; ALTER TABLE ark_rights_authorities_v2_migration RENAME TO ark_rights_authorities; COMMIT');
-  } catch(error) { db.exec('ROLLBACK'); throw error; }
-}
-
-export async function createRightsAuthorityStore(storagePath, { chmodFile = chmodSync } = {}) {
-  if (typeof storagePath !== "string" || !isAbsolute(storagePath)) throw new ArkBridgeError("RIGHTS_AUTHORITY_CONFIG", "rights authority path must be absolute", 500);
-  if (typeof chmodFile !== "function") throw new ArkBridgeError("RIGHTS_AUTHORITY_CONFIG", "rights authority chmod dependency must be a function", 500);
-  const parent = dirname(storagePath);
-  await mkdir(parent, { recursive: true, mode: 0o700 });
-  await chmod(parent, 0o700);
-  const parentActual = await realpath(parent);
-  const safePath = resolve(parentActual, storagePath.slice(parent.length + 1));
-  try {
-    const existing = await lstat(safePath);
-    if (existing.isSymbolicLink() || !existing.isFile()) throw new ArkBridgeError("RIGHTS_AUTHORITY_CONFIG", "rights authority store must be a regular file", 500);
-  } catch (error) {
-    if (error?.code !== "ENOENT") throw error;
-  }
-  secureRightsAuthorityFiles(safePath, chmodFile, { requireMain: false, requireSidecars: false });
-  let db;
-  let closed = false;
-  const closeDatabase = () => {
-    if (closed || db === undefined) return;
-    closed = true;
-    db.close();
-  };
-  const guardTransaction = () => {
-    if (closed) throw new ArkBridgeError("RIGHTS_AUTHORITY_CLOSED", "rights authority store is closed", 500);
-    try {
-      secureRightsAuthorityFiles(safePath, chmodFile, { requireMain: true, requireSidecars: true });
-    } catch (error) {
-      try { closeDatabase(); } catch {}
-      throw error;
-    }
-  };
-  try {
-    db = new DatabaseSync(safePath);
-    // Secure the main file before WAL mode can create sidecars. SQLite derives
-    // newly-created WAL/SHM modes from the already-secured main database.
-    secureRightsAuthorityFiles(safePath, chmodFile, { requireMain: true, requireSidecars: false });
-    db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;");
-    ensureRightsAuthoritySchema(db);
-    // First-open schema creation materializes WAL/SHM. Repair and verify all
-    // three live files before any authority row can be read or consumed.
-    secureRightsAuthorityFiles(safePath, chmodFile, { requireMain: true, requireSidecars: true });
-  } catch (error) {
-    try { closeDatabase(); } catch {}
-    throw error;
-  }
-  return Object.freeze({
-    register(record) {
-      guardTransaction();
-      const value=rightsAuthorityRecord(record);
-      try {
-        db.prepare('INSERT INTO ark_rights_authorities (rights_path,rights_sha256,task_id,version,record_json,created_at) VALUES (?,?,?,?,?,?)')
-          .run(record.rightsPath,record.rightsSha256,record.taskId,record.version,value,new Date().toISOString());
-      } catch {
-        throw new ArkBridgeError("RIGHTS_ALREADY_CONFIRMED", "该 task/version、路径或 rights digest 已有 Host 确认，禁止覆盖", 409);
-      }
-    },
-    matches(record) {
-      guardTransaction();
-      let expected;
-      try { expected=rightsAuthorityRecord(record); } catch { return false; }
-      const row=db.prepare('SELECT task_id,version,record_json FROM ark_rights_authorities WHERE rights_path=? AND rights_sha256=?').get(record.rightsPath,record.rightsSha256);
-      if(!row || row.task_id!==record.taskId || row.version!==record.version)return false;
-      try { return rightsAuthorityRecord(JSON.parse(row.record_json))===row.record_json && row.record_json===expected; } catch { return false; }
-    },
-    close() { closeDatabase(); },
-    schemaVersion: "baishang-ark-rights-authority.v2",
-    storagePath: safePath
-  });
 }
 
 const DIRECT_HUMAN_SOURCE_KEYS = new Set(["kind", "rpcId", "clientTimeZone"]);
@@ -348,7 +126,20 @@ function sessionEvents(session) {
 
 // The agent resolves user intent; Host binds that decision to a genuine current
 // user source or the existing active goal. No phrase classifier grants authority.
-export function readArkTaskSource(exec, sessionAuthority) {
+
+// A fixed, member-owned Remote action may repeat one completed paid step.
+// This process-local capability is never read from tool arguments or persisted as a human event.
+const runReportRegenerations = new AsyncLocalStorage();
+export function withRunReportRegeneration({agent, human, action, check}, operation) {
+  if(typeof check!=='function'||typeof operation!=='function'||!agent?.session||human?.sessionId!==agent.session.header?.id)
+    throw new ArkBridgeError('RUN_REPORT_BINDING_INVALID','原报告身份不匹配',409);
+  check();
+  return runReportRegenerations.run({agent,human:structuredClone(human),action:structuredClone(action),check},operation);
+}
+
+export function readArkTaskSource(exec, sessionAuthority, { resolveContinuation = true } = {}) {
+  const ui=runReportRegenerations.getStore();
+  if(ui&&ui.agent===exec?.agent){ui.check();exec.signal?.throwIfAborted();return {...structuredClone(ui.human),uiAction:structuredClone(ui.action)};}
   sessionAuthority?.checkCurrent?.(exec?.agent);
   const session=exec?.agent?.session,events=sessionEvents(session);
   if (!Array.isArray(events)) throw new ArkBridgeError('TASK_CONTEXT_REQUIRED','缺少实际用户任务记录',409);
@@ -356,7 +147,7 @@ export function readArkTaskSource(exec, sessionAuthority) {
   let event=humans.at(-1),planContext,assertActivePlan;
   const textOf=event=>(event?.data?.content??[]).filter(p=>p?.type==='text'&&typeof p.text==='string').map(p=>p.text).join('\n').trim();
   const continuation=/^(?:继续(?:生成|制作)?|接着(?:生成|制作)?|继续吧|continue|go on|proceed)[。！!.\s]*$/iu;
-  if(event&&continuation.test(textOf(event)))event=humans.findLast(e=>e.seq<event.seq&&!continuation.test(textOf(e)))??event;
+  if(resolveContinuation&&event&&continuation.test(textOf(event)))event=humans.findLast(e=>e.seq<event.seq&&!continuation.test(textOf(e)))??event;
   const trigger=events.findLast(e=>e?.type==='user/message'&&e.data?.role==='user'&&e.data?.source?.kind==='goal');
   if(trigger&&(!event||trigger.seq>event.seq)) {
     const goal=sessionAuthority?.currentGoal?.(exec.agent),source=trigger.data.source;
@@ -392,199 +183,75 @@ export function readArkTaskSource(exec, sessionAuthority) {
 }
 
 /** Host reads actual user text; tool arguments cannot manufacture a submit decision. */
+// One paid-generation decision for both Host admission and the registered executor.
+// Classify command clauses; quoted/labelled copy is data, never a submit instruction.
+function generationRequestMode(text) {
+  if(typeof text!=='string'||!text.trim()||text.length>4000)return null;
+  const quoted=text.normalize('NFC').replace(/「[^」]*」|『[^』]*』|《[^》]*》|"[^"]*"|“[^”]*”|‘[^’]*’/gu,'\uE000');
+  const clauses=[];
+  for(const part of quoted.split(/[，,。；;\n]+|(?=(?:标题|主题|台词|文案)(?:用|写|为|是|设为|设置为|改为|按|[:：]))/u)){
+    const clause=part.trim().replace(/[！!。\s吧呀啊啦哦]+$/u,'');
+    if(!clause)continue;
+    const data=/^(?:标题|主题|台词|文案|旁白|字幕(?:封面)?|封面(?:标题|副标题)?)(?:用|写|为|是|设为|设置为|改为|按|[:：])(.+)$/u.exec(clause);
+    if(data){
+      const value=data[1].trim().replace(/^(?:先|请|暂时)?(?:暂停|停止)(?:执行|任务)/u,'\uE000');
+      if(/^.+?(?:(?:但|不过|然而|并且|而且|然后|随后|先|暂时|现在|必须|需要)\s*(?:先|请|暂时)?(?:别|不|勿|征求|确认|批准|等待|等我|暂停|停止|取消|只查看|仅查看|开始|执行)|只是|仅供|暂停(?:执行|任务)|停止(?:执行|任务))/u.test(value))return null;
+      continue;
+    }
+    // Output exclusions constrain the requested content; they do not cancel production.
+    if(/^(?:(?:画面|镜头|视频)(?:里|中)?(?:面)?)?(?:不要|别)(?:拍到|出现|露出|展示|显示|包含|带有|来回切镜头)/u.test(clause)
+      ||/^(?:不要|别)(?:做|生成|拍)(?:得|的)太(?:长|短|快|慢)$/u.test(clause))continue;
+    const work=clause.replace(/(?:不要|不用|不需要|无需|别|不|关闭|取消|先不|先别|暂不)(?:再)?(?:帮我|给我)?(?:(?:给|为|把)[^，,。；;\n]{0,12}?)?(?:生成|添加|加|带|做|制作|要|配|出)?(?:上)?(?:字幕|封面|标题卡?|配音|配乐|背景音乐|音乐|水印|发布|上传)(?:(?:和|与|及|、|或)(?:字幕|封面|标题卡?|配音|配乐|背景音乐|音乐|水印))*/gu,' ').trim();
+    if(work&&work!=='\uE000')clauses.push(work);
+  }
+  const value=clauses.join('，'),compact=value.replace(/\s+/gu,'');
+  if(!value)return null;
+  if(clauses.some(c=>/^(?:请)?(?:不要|不用|不需要|无需|不必|别|暂不|先不|请勿|勿)[：:]?$/u.test(c)))return 'cancel';
+  if(/(?:只|仅|先|单纯)(?:想|要|是|帮我|查询|看|问|了解|一下|询)?(?:询价|报价|价格|费用|成本)|quote[- ]?only|only\s*(?:quote|price|estimate)/iu.test(compact))return 'quote';
+  if(/(?:没(?:有)?|未|并未|不曾)(?:让|叫|请|要求|授权)/u.test(value))return null;
+  if(/(?:不要|不用|不需要|无需|不必|没必要|不想|不打算|不准备|别|暂不|先不|请勿|勿|不是让你|不是要你|不)(?:再|实际|真的|立即|马上|继续|现在|先|帮我|给我|替我|为我|请|你|去)*(?:生成|制作|做|创作|合成|产出|拍摄?|来|出|剪辑|渲染|处理|执行|运行|开始|启动)(?![得到掉了过])/u.test(compact)
+    ||/(?:取消|停止|暂停)(?:本次|这次|当前|原)?(?:生成|制作|任务|执行|提交)(?!字幕|封面)|^(?:取消|停止|暂停)[。！!\s]*$|(?:do not|don't|never)\s+(?:generate|submit|create|make|produce)|\bcancel\b/iu.test(value))return 'cancel';
+  if(/如何|怎么|怎样|为什么|为何|是否|能否|可否|可不可以|能不能|多少钱|什么意思|多久|多长时间|多少时间|什么时候|何时|\b(?:explain|how|why|what)\b/iu.test(value)
+    ||/(?:视频|短剧|短片|影片|动画|片子|宣传片|广告片|微电影|MV|口播|对话|生成|制作)\s*(?:的)?(?:流程|步骤|方法|原理|需要多久|要多久)|(?:需要什么|是否合适)[？?。！!\s]*$|(?:失败|报错|成功|完成)了?[？?，。\s]*$|^(?:请|麻烦|帮我)*(?:教我|指导我|教一下)/u.test(value))return null;
+  if(/(?:只|仅)(?:想|要)?(?:问(?:一下)?|询问|咨询|了解)(?:一下)?(?:耗时|用时|时长|时间|进度)|(?:耗时|用时|花时间)[^，,。；;\n]{0,16}[吗么？?]/u.test(value))return null;
+  if(/如果|假如|假设|要是|倘若|除非|只有.{0,20}才|一旦|若我|若你|未(?:经|获)|尚未|尚待|须经|需经|征求|还没同意|(?:等|待)(?:我|你|用户)?.{0,6}(?:确认|同意|批准)|\b(?:if|unless|provided that)\b/iu.test(value)
+    ||/(?:我|你|他|她|他们|她们|别人|有人|对方|客户|老板|同事)(?:说|提到|表示|建议|让我|叫我|要我|让你|叫你)|听说|据说|转述|引用|原话|只是|仅供|举例|例子|比如|例如|我想(?:知道|了解|问)|(?:^|[，,])(?:说明|解释|示例|备注|注释)[:：]|\b(?:he said|she said|they said|quoted|for example|only discuss)\b/iu.test(value)
+    ||/(?:这|那|此|该)(?:个|条|段|句|些)?(?:只|仅|也|就|都)?(?:是|为|属于|算)/u.test(value)
+    ||/(?:暂停|暂缓|停止|取消)(?:本次|这次|当前|原)?(?:执行|运行|制作|生成|剪辑|渲染|处理|任务|操作|提交|一下|[，。\s）)]|$)|(?:只|仅)(?:想|要)?(?:查看|查询|检查|确认|读|看|询价|报价|讨论)|(?:先|只|仅).{0,4}(?:报价|询价)|(?:等一下|稍等|等等)|(?:先别|先不要|暂时不要|暂时别|别急着|先不)(?:开始|执行|运行|启动|提交|动手?|做|剪|生成|制作|处理|渲染)|\b(?:pause|stop|wait|only\s+(?:read|check|view|quote))\b/iu.test(value))return null;
+  // A request for text/audio or an edit of existing footage is not a request for new video.
+  if(/(?:口播稿|脚本|剧本|文案|台词稿|对话稿|纯音频|仅音频|只要音频|语音文件|录音文件)/u.test(value)
+    ||/^(?:请|帮我|麻烦|给我|再|来|[，,:：\s])*(?:写|解释|说明|分析|看看|查看|问一下|问(?!(?:能|可以)(?:帮我|给我))|剪(?:辑|短|一下|好|成|去|掉)|裁剪)/u.test(value)
+    ||/(?:视频|短剧|短片|影片|动画|片子|宣传片|广告片|微电影|MV)\s*(?:的|[，,：:]\s*的)?\s*(?:字幕|封面|标题|配音)/iu.test(value)
+    ||/(?:给|把).*(?:视频|短剧|短片|影片|动画|片子|宣传片|广告片|微电影|MV|口播).*(?:加|做|制作|修改|调整|换|剪)(?:一下|上)?\s*(?:字幕|封面|标题|配音|短|成)/u.test(value)
+    ||/^(?:make|create|produce)\s+(?:subtitles|captions|a cover)\b/iu.test(value))return null;
+  const command=/^(?:(?:首先|然后|随后|再)[，,：:\s]*)?(?:(?:请问)?(?:能|可以)?(?:帮我|给我)|请|麻烦|帮我|给我|再|先|现在|我想|我要|请问|[，,:：\s])*(?:(?:用|让|由|给|为|把)[^，,。；;！？?]{1,80}?)?(?:生成|制作|做|创作|合成|产出|拍摄?|来|出)(?![的得了过好完着摄])/u;
+  const english=/^(?:please\s+)?(?:generate|create|make|produce|film|shoot)\b/iu;
+  const objectFirst=/^(?!.*(?:解释|说明|介绍一下|告诉)).*(?:视频|短剧|短片|片子|宣传片|广告片|微电影|MV)(?:请|帮我|给我)?(?:生成|制作|做|创作)(?:一下|出来|好)?[？?吗\s]*$/iu;
+  const actions=clauses.map(c=>command.test(c)||english.test(c)||objectFirst.test(c));
+  const first=actions.indexOf(true);if(first<0)return null;
+  // Shot descriptions are content constraints, including an ordered change of framing.
+  const shot=/^(?:(?:先|再|然后|随后|接着|最后)\s*)?(?:(?:用|以)\s*)?(?:(?:全景|远景|中景|近景|特写)(?:镜头)?(?:展示|拍摄|呈现|表现|介绍|讲解)|(?:切到|切换到|转到|推近到?|拉远到?)[^，,。；;！？?]{0,40}(?:全景|远景|中景|近景|特写))/u;
+  // Describe the requested audiovisual result using format, performance or timed visual structure.
+  const audiovisual=/(?:视频|短视频|短剧|短片|影片|动画|片子|宣传片|广告片|微电影|MV|口播|对话|对白|独白|访谈|采访|情景剧|脱口秀|镜头|动态(?:画面|展示)|跳舞|出镜|开箱|新品演示)|\b(?:video|movie|clip|animation|monologue|dialogue|interview)\b/iu.test(value)
+    ||/(?:秒|second|分钟).*(?:画面|横屏|竖屏|表演|演(?:一段|一场|出|绎)|讲解|演示)|(?:画面|横屏|竖屏|表演|演(?:一段|一场|出|绎)|讲解|演示).*(?:秒|second|分钟)/iu.test(value);
+  // Duration alone does not make an explicitly audio or static advertisement a video.
+  const audiovisualAd=!/(?:广播|电台|音频|声音|静态|平面|图文|图片)广告(?:[，,]|$)/u.test(value)
+    &&(/(?:秒|second|分钟)[^，,。；;！？?]{0,40}广告(?:[，,]|$)/iu.test(value)
+      ||/广告(?:[，,]|$)/u.test(value)&&clauses.some(c=>shot.test(c)));
+  if(!audiovisual&&!audiovisualAd)return null;
+  const content=/^[\p{L}\p{N}_ -]{0,20}(?:介绍|讲解|讲述|提问|回答|展示|演示|宣传|跳舞|聊天|出镜|出场|对话|说\s*\uE000|画面|镜头|场景|背景)/u;
+  const follow=/^(?:根据|按照?|依照|(?:保留|保持|沿用|复用)|比例|时长|分辨率|尺寸|画质|格式|音量|语速|字幕|封面|输出|导出|保存|存到|放到|节奏|风格|色调|滤镜|转场|特效|要求|[数\d一二三四五六七八九十半两]+(?:\.\d+)?\s*(?:秒|分钟)|(?:加上?|添加|带上?|制作|做)(?:字幕|封面)|(?:发|发布)到|发视频号|介绍|讲解|讲述|提问|回答|展示|演示|宣传|跳舞|聊天|出镜|出场|对话|说\s*\uE000|画面|镜头|场景|背景|主题|台词|文案|尽快|马上|立即|谢谢|辛苦|拜托)/u;
+  if(clauses.some((c,i)=>i>first&&!actions[i]&&!follow.test(c)&&!content.test(c)&&!shot.test(c)&&c!=='\uE000'))return null;
+  return 'generate';
+}
+
+/** Host and executor read the same actual user instruction; tool arguments cannot manufacture a submit decision. */
 export function readArkTaskIntent(exec, sessionAuthority) {
   const human=readArkTaskSource(exec,sessionAuthority);
-  const text=human.requirements?.text??human.rawText,contextual=human.requirements!==undefined;
-  const compact=text.replace(/[\s，,。；;:：！!？?]+/gu,'');
-  const quote=/(?:只|仅|先|单纯)(?:想|要|是|帮我|查询|看|问|了解|一下|询)?(?:询价|报价|价格|费用|成本)|quote[- ]?only|only (?:quote|price|estimate)/iu.test(text)||/(?:只|仅|先)(?:想|要|是|帮我|查询|看|问|了解|一下|询)?(?:询价|报价|价格|费用|成本)/u.test(compact);
-  const negatedGeneration=/(?:不要|不用|不需要|无需|不必|没必要|不想|不打算|不准备|别|暂不|先不|请勿|勿|不是让你|不是要你|不)(?:再|实际|真的|立即|马上|继续|现在|先|帮我|给我|替我|为我|请|你|去)*(?:生成|制作|做|创作|合成|产出|拍摄?|来|出)(?!字幕|封面|标题卡|文字|配乐)[^，,。；;:：！!？?\n]{0,40}?(?:视频|短剧|短片|影片|动画|片子|宣传片|广告片|微电影|MV)/iu.test(text.replace(/\s+/gu,''));
-  const cancel=negatedGeneration||/(?:取消|停止|暂停)(?:本次|这次|当前|原)?(?:生成|制作|任务|执行|提交)(?!字幕|封面|标题卡|文字)|^(?:取消|停止|暂停)[。！!\s]*$|(?:不要|别|不需要|暂不|先不)(?:再|实际|真的|立即)?(?:生成|制作|提交|执行|调用)(?!字幕|封面|标题卡|文字)|(?:do not|don't|never) (?:generate|submit|create|make|produce)|\bcancel\b/iu.test(text)||/(?:不要|别|不需要|暂不|先不)(?:再|实际|真的|立即)?(?:帮我|给我|替我|为我)?(?:拍摄?|来|出|生成|制作|提交|执行|调用|make|generate|create|produce)(?!字幕|封面|标题卡|文字)/iu.test(compact);
-  if(contextual&&(quote||cancel))throw new ArkBridgeError('TASK_INTENT_UNCLEAR','当前实际用户任务未表达生成意图',409);
-  if(quote||cancel)return {mode:quote?'quote':'cancel',source:{sessionId:human.sessionId,humanMessageId:human.humanMessageId,contentSha256:human.contentSha256}};
-  // Paid admission cannot rely on the model picking the right tool for an edit or question.
-  // An introductory content clause is not an instruction to explain generation.
-  // Keep informational requests ahead of a later explicit generation clause.
-  const laterGeneration=/[，,。；;\n]\s*(?:请|帮我|给我|麻烦|再)*(?:生成|制作|做|创作|合成|产出|拍摄?|来|出)[^，,。；;\n]{0,40}?(?:视频|短剧|短片|影片|动画|片子|宣传片|广告片|微电影|MV)/iu.test(text);
-  const informational=/(?:如何|怎么|怎样)[^，,。；;\n]{0,20}(?:生成|制作|做|创作|拍摄?)[^，,。；;\n]{0,40}(?:视频|短剧|短片|影片|动画|片子|宣传片|广告片|微电影|MV)|(?:视频|短剧|短片|影片|动画|片子|宣传片|广告片|微电影|MV)\s*(?:的)?(?:流程|步骤|方法|原理|需要多久|要多久)|^(?:请|麻烦|帮我)*(?:教我|指导我|教一下)/iu.test(text);
-  const editOrQuestion=informational||(!laterGeneration&&/^(?:请|帮我|麻烦|给我|再|[，,:：\s])*(?:介绍|告诉)/u.test(text))
-    || /^(?:请|帮我|麻烦|给我|再|[，,:：\s])*(?:解释|说明|分析|看看|查看|问一下|问|剪辑|剪短|裁剪)|(?:什么意思|多少钱|需要什么|是否合适|如何拍|怎么拍|怎样拍)[？?。！!\s]*$/u.test(text)
-    || /(?:视频|短剧|短片|影片|动画|片子|宣传片|广告片|微电影|MV)\s*(?:的|[，,：:]\s*的)?\s*(?:字幕|封面|标题|配音)/iu.test(text)
-    || /(?:给|把).*(?:视频|短剧|短片|影片|动画|片子|宣传片|广告片|微电影|MV).*(?:加|做|制作|修改|调整|换)(?:一下|上)?\s*(?:字幕|封面|标题|配音)/iu.test(text)
-    || /^(?:please\s+)?(?:explain|describe|what|how)\b|^(?:make|create|produce)\s+(?:subtitles|captions|a cover)\b/iu.test(text);
-  const generate=!editOrQuestion&&/(?:生成|制作|做|创作|合成|产出).*(?:视频|短剧|短片|影片|动画|片子|宣传片|广告片|微电影|MV)|(?:视频|短剧|短片|片子|宣传片|广告片|微电影|MV).*(?:生成|制作|做|创作)|(?:^|[，,。；;:：！!？?\s]|请|帮我|给我|麻烦|用|让|再)(?:拍(?:摄)?(?:一|两|几)?(?:个|条|段|部|支)?(?![的得了过好完摄着])|(?:来|出)(?:一|两|几)?(?:个|条|段|部|支))[^，,。；;]{0,40}?(?:视频|短剧|短片|影片|动画|片子|宣传片|广告片|微电影|MV)|(?:generate|create|make|produce).*(?:video|movie|clip|animation)|(?:Seedance|文生视频|图生视频)/isu.test(text);
-  if(!generate)throw new ArkBridgeError('TASK_INTENT_UNCLEAR','当前实际用户任务未表达生成意图',409);
-  return {mode:'generate',source:generationHumanSource(human)};
-}
-
-function safeRightsArgs(args) {
-  const keys=['preparationPath','taskId','version','rightsPath','preparationSha256','characters'];
-  if(!isRecord(args)||Object.keys(args).length!==keys.length||Object.keys(args).some(key=>!keys.includes(key))||
-      typeof args.taskId!=='string'||!/^[A-Za-z0-9][A-Za-z0-9._-]{2,127}$/u.test(args.taskId)||
-      typeof args.version!=='string'||!/^V[1-9][0-9]{0,3}$/u.test(args.version)||!HEX64.test(args.preparationSha256)||
-      !Array.isArray(args.characters)||args.characters.length<1||args.characters.length>2)
-    throw new ArkBridgeError('INVALID_TOOL_INPUT','权利确认需要原准备记录及完整角色绑定',400);
-  for(const key of ['rightsPath','preparationPath']) {
-    const path=args[key];
-    if(typeof path!=='string'||!path||CONTROL.test(path)||path.includes('\\')||isAbsolute(path)||
-        path.split('/').some(part=>!part||part==='.'||part==='..')||!path.startsWith('media-output/'))
-      throw new ArkBridgeError('INVALID_TOOL_INPUT','权利确认路径必须是原Host准备位置',400);
-  }
-  if(!args.rightsPath.endsWith('/rights-attestation.json')||!args.rightsPath.split('/').includes(args.taskId)||
-      !args.preparationPath.endsWith('/preparation.json'))
-    throw new ArkBridgeError('INVALID_TOOL_INPUT','权利确认路径无效',400);
-  for(const role of args.characters) {
-    const keys=['characterId','characterName','catalogRevision','usesVoice'];
-    if(!isRecord(role)||Object.keys(role).length!==4||Object.keys(role).some(key=>!keys.includes(key))||
-        typeof role.characterId!=='string'||!role.characterId||role.characterId.length>200||CONTROL.test(role.characterId)||
-        typeof role.characterName!=='string'||!role.characterName.trim()||role.characterName.length>64||CONTROL.test(role.characterName)||SENSITIVE.test(role.characterName)||
-        !HEX64.test(role.catalogRevision)||typeof role.usesVoice!=='boolean')
-      throw new ArkBridgeError('INVALID_TOOL_INPUT','权利确认角色绑定无效',400);
-  }
-  return structuredClone(args);
-}
-
-// The original preparer validates run/source/role ownership. Pin the output
-// directory as well, then complete the exclusive local write without yielding.
-function writeRightsAttestation(workspaceRoot, relativePath, bytes, check, register) {
-  const root=realpathSync(workspaceRoot),destination=resolve(root,relativePath);
-  if(!inside(root,destination))throw new ArkBridgeError('RIGHTS_OUTPUT_PATH','权利文件越界',409);
-  const paths=[root];let current=root;
-  for(const part of relativePath.split('/').slice(0,-1)){current=resolve(current,part);paths.push(current);}
-  const dirs=paths.map(path=>{const st=lstatSync(path);if(!st.isDirectory()||st.isSymbolicLink()||realpathSync(path)!==path)
-    throw new ArkBridgeError('RIGHTS_OUTPUT_PATH','权利目录不可用',409);return {path,dev:st.dev,ino:st.ino};});
-  const checkDirs=()=>{
-    if(realpathSync(workspaceRoot)!==root)throw new ArkBridgeError('RIGHTS_OUTPUT_PATH','原工作区已变化',409);
-    for(const d of dirs){const st=lstatSync(d.path);if(!st.isDirectory()||st.isSymbolicLink()||st.dev!==d.dev||st.ino!==d.ino||realpathSync(d.path)!==d.path)
-      throw new ArkBridgeError('RIGHTS_OUTPUT_PATH','原权利目录已变化',409);}
-  };
-  check();checkDirs();
-  let fd,owned;
-  const sameFile=()=>{
-    const st=lstatSync(destination),opened=fstatSync(fd);
-    return st.isFile()&&!st.isSymbolicLink()&&st.nlink===1&&opened.nlink===1&&st.dev===owned.dev&&st.ino===owned.ino&&opened.dev===owned.dev&&opened.ino===owned.ino;
-  };
-  try {
-    try{fd=openSync(destination,constants.O_WRONLY|constants.O_CREAT|constants.O_EXCL|constants.O_NOFOLLOW,0o600);}
-    catch(error){throw new ArkBridgeError(error.code==='EEXIST'?'RIGHTS_OUTPUT_EXISTS':'RIGHTS_OUTPUT_PATH','权利文件必须新建，禁止覆盖',409);}
-    owned=fstatSync(fd);
-    if(!owned.isFile()||owned.nlink!==1||(owned.mode&0o777)!==0o600)throw new ArkBridgeError('RIGHTS_OUTPUT_PATH','权利文件身份无效',409);
-    check();checkDirs();
-    writeFileSync(fd,bytes);fsyncSync(fd);
-    check();checkDirs();
-    if(!sameFile())throw new ArkBridgeError('RIGHTS_OUTPUT_PATH','权利文件身份已变化',409);
-    register();
-  } catch(error) {
-    // Never remove a substituted file, symlink, or someone else's inode.
-    if(owned){try{checkDirs();if(sameFile())unlinkSync(destination);}catch{}}
-    throw error;
-  } finally {if(fd!==undefined)closeSync(fd);}
-}
-
-export function createRightsConfirmTool(rightsAuthority, workspaceRoot, readCharacterStatus, sessionAuthority,
-  {assertCharacterAuthority,revalidateCharacterAuthority,getGenerationSettings,getGenerationSettingsRegistration}={}) {
-  return {
-    name:ARK_RIGHTS_CONFIRM_TOOL,
-    description:'Record the genuine current user or active Host goal rights statement for the original prepared task and ordered roles. Use the exact rights_args from its preparation receipt. Never invent consent. This records task-only image/voice rights; it does not authorize payment or call a provider.',
-    parameters:{type:'object',additionalProperties:false,properties:{
-      preparationPath:workspacePathProperty,taskId:{type:'string',minLength:3,maxLength:128},
-      version:{type:'string',pattern:'^V[1-9][0-9]{0,3}$'},rightsPath:workspacePathProperty,
-      preparationSha256:{type:'string',pattern:'^[a-f0-9]{64}$'},
-      characters:{type:'array',minItems:1,maxItems:2,items:{type:'object',additionalProperties:false,
-        properties:{characterId:{type:'string',minLength:1,maxLength:200},characterName:{type:'string',minLength:1,maxLength:64},
-          catalogRevision:{type:'string',pattern:'^[a-f0-9]{64}$'},usesVoice:{type:'boolean'}},
-        required:['characterId','characterName','catalogRevision','usesVoice']}}
-    },required:['preparationPath','taskId','version','rightsPath','preparationSha256','characters']},
-    output:genericOutput,
-    async execute(args,exec) {
-      owner(exec,workspaceRoot,sessionAuthority);assertCharacterAuthority?.();
-      const input=safeRightsArgs(args),human=readArkTaskSource(exec,sessionAuthority),humanDigest=canonicalDigest(human);
-      const service=getGenerationSettings?.(),registration=getGenerationSettingsRegistration?.(),identity=serviceIdentity(service);
-      if(!registration||serviceIdentity(registration.value)!==identity||typeof service?.captureRightsPreparation!=='function')
-        throw new ArkBridgeError('PREPARATION_BINDING_UNAVAILABLE','原任务权利捕获服务未接线',409);
-      const check=()=>{
-        owner(exec,workspaceRoot,sessionAuthority);assertCharacterAuthority?.();exec.signal?.throwIfAborted();
-        if(getGenerationSettingsRegistration()!==registration||serviceIdentity(getGenerationSettings())!==identity||serviceIdentity(registration.value)!==identity)
-          throw new ArkBridgeError('PREPARATION_BINDING_UNAVAILABLE','原任务权利捕获服务已变化',409);
-        if(canonicalDigest(readArkTaskSource(exec,sessionAuthority))!==humanDigest)
-          throw new ArkBridgeError('RIGHTS_SOURCE_DRIFT','真实用户任务来源已变化',409);
-      };
-      const capture=await service.captureRightsPreparation(input.preparationPath,{
-        signal:exec.signal,assertCurrent:check,readHuman:()=>{check();return readArkTaskSource(exec,sessionAuthority);}
-      });
-      check();
-      if(!capture||typeof capture.check!=='function'||!Object.isFrozen(capture)||!Object.isFrozen(capture.job))
-        throw new ArkBridgeError('PREPARATION_BINDING_DRIFT','缺少原任务私有准备捕获',409);
-      const current=()=>{check();const result=capture.check();if(result?.then)Promise.resolve(result).catch(()=>{});
-        if(result?.then||result===false)throw new ArkBridgeError('PREPARATION_BINDING_DRIFT','准备归属必须同步核验',409);};
-      current();
-      const job=capture.job,expected={preparationPath:capture.preparationPath,taskId:job.job_id,version:job.version,
-        rightsPath:capture.rightsPath,preparationSha256:capture.preparationSha256,
-        characters:job.characters.map(c=>({characterId:c.character_id,characterName:c.character_name,catalogRevision:c.catalog_revision,usesVoice:c.uses_voice}))};
-      if(canonicalDigest(input)!==canonicalDigest(expected)||canonicalDigest(job.preparation)!==capture.preparationSha256||
-          job.schema_version!=='ark-human-video-job.v6')
-        throw new ArkBridgeError('PREPARATION_BINDING_DRIFT','权利参数不属于原任务准备',409);
-      const attestation={schema_version:'ark-human-video-rights.v4',job_id:job.job_id,version:job.version,
-        owner_id:job.preparation.owner_id,owner_generation:job.preparation.owner_generation,
-        characters_sha256:canonicalDigest(job.characters),characters:job.characters.map(c=>({
-          character_id:c.character_id,image_rights_confirmed:true,voice_sample_use_confirmed:c.uses_voice})),
-        human_event_sha256:humanDigest,authorization_text:human.rawText,authorization_sha256:sha(Buffer.from(human.rawText,'utf8')),
-        confirmed_at:human.capturedAt,scope:'TASK_ONLY'};
-      validateRightsV4(attestation,job,Date.now());
-      const bytes=Buffer.from(JSON.stringify(attestation,null,2)+'\n','utf8');
-      const record={rightsPath:capture.rightsPath,rightsSha256:sha(bytes),taskId:job.job_id,version:job.version,
-        ownerId:job.preparation.owner_id,ownerGeneration:job.preparation.owner_generation,
-        charactersSha256:attestation.characters_sha256,humanEventSha256:humanDigest,
-        authorizationSha256:attestation.authorization_sha256,confirmedAt:human.capturedAt};
-      await revalidateCharacterAuthority?.();current();
-      writeRightsAttestation(workspaceRoot,capture.rightsPath,bytes,current,()=>{
-        current();const result=rightsAuthority.register(record);
-        if(result?.then){Promise.resolve(result).catch(()=>{});throw new ArkBridgeError('RIGHTS_AUTHORITY_CONFIG','权利登记必须同步完成',500);}
-      });
-      return {schema_version:'ark-rights-confirmation-receipt.v1',status:'RIGHTS_CONFIRMED_BY_HOST',
-        task_id:job.job_id,version:job.version,rights_path:record.rightsPath,rights_sha256:record.rightsSha256,
-        preparation_path:capture.preparationPath,preparation_sha256:capture.preparationSha256,
-        durable_job_id:capture.durableJobId,durable_revision:capture.revision,
-        characters:input.characters,confirmed_at:human.capturedAt,authority_schema:rightsAuthority.schemaVersion,
-        contains_credentials_or_asset_ids:false};
-    },
-    presentCall:args=>({card:'generic',title:'锁定本任务形象与声音权利',kind:'write',rawInput:args})
-  };
-}
-
-
-async function directHumanRuntimeAuthorization(exec, workspaceRoot, approvalPath, sessionAuthority) {
-  const human = readArkTaskSource(exec, sessionAuthority);
-  const workspaceActual = await realpath(workspaceRoot);
-  const approvedRoot = await realpath(resolve(workspaceActual, "approved"));
-  const stated = resolve(workspaceActual, approvalPath);
-  if (!inside(approvedRoot, stated)) throw new ArkBridgeError("INVALID_TOOL_INPUT", "approvalPath 必须在 approved/ 内", 400);
-  const actual = await realpath(stated).catch(() => null);
-  const info = actual === null ? null : await lstat(actual).catch(() => null);
-  if (actual === null || !inside(approvedRoot, actual) || !info?.isFile() || info.isSymbolicLink() || info.size < 2 || info.size > 64 * 1024) {
-    throw new ArkBridgeError("DIRECT_HUMAN_APPROVAL_FILE", "批准文件不可用或不安全", 409);
-  }
-  const bytes = await readFile(actual);
-  let approval;
-  try {
-    approval = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-  } catch {
-    throw new ArkBridgeError("DIRECT_HUMAN_APPROVAL_FILE", "批准文件不是有效 UTF-8 JSON", 409);
-  }
-  if (!isRecord(approval) || !["ark-paid-approval.v1","ark-paid-approval.v2"].includes(approval.schema_version) || approval.source !== "user_explicit_confirmation" || approval.consumption !== "SINGLE_USE" || typeof approval.authorization_text !== "string" || typeof approval.approved_at !== "string") {
-    throw new ArkBridgeError("DIRECT_HUMAN_APPROVAL_FILE", "批准文件缺少单次人工授权契约", 409);
-  }
-  if (human.rawText !== approval.authorization_text || human.capturedAt !== approval.approved_at) {
-    throw new ArkBridgeError("DIRECT_HUMAN_APPROVAL_DRIFT", "当前人工原话/时间与批准文件不符", 409);
-  }
-  return Object.freeze({
-    channel: ARK_DIRECT_HUMAN_APPROVAL_CHANNEL,
-    human_message_id: human.humanMessageId,
-    turn: human.turn,
-    captured_at: human.capturedAt,
-    authorization_text: human.rawText,
-    approval_sha256: sha(bytes),
-    authorization_text_sha256: sha(Buffer.from(approval.authorization_text, "utf8"))
-  });
+  const mode=human.uiAction?'generate':generationRequestMode(human.requirements?.text??human.rawText);
+  if(!mode||human.requirements!==undefined&&mode!=='generate')
+    throw new ArkBridgeError('TASK_INTENT_UNCLEAR','当前实际用户任务未表达生成意图',409);
+  return {mode,source:mode==='generate'?generationHumanSource(human):{sessionId:human.sessionId,humanMessageId:human.humanMessageId,contentSha256:human.contentSha256}};
 }
 
 async function readSafeWorkspaceJson(workspaceRoot, path, label, requiredRoot) {
@@ -613,150 +280,8 @@ function generationControl(exec,workspaceRoot,sessionAuthority,human) {
   assertCurrent();return {signal:exec.signal,assertCurrent};
 }
 
-export { paidApprovalAuthorizationText };
-
-export function createPaidAuthorizeTool(workspaceRoot, rightsAuthority, { carriedAuthorization = false, executor, sessionAuthority, assertCharacterAuthority, revalidateCharacterAuthority, requestPaidConfirmation } = {}) {
-  return {
-    name: ARK_PAID_AUTHORIZE_TOOL,
-    description: "For a current v6 job, request the dedicated native paid confirmation and dispatch its original durable task once. Text and paths do not grant payment; repeated calls only read an already admitted task. For legacy jobs: " + (carriedAuthorization ? "Bind existing Host-recorded user authorization to the current task and immutable job without asking for a repeated approval phrase. Inputs are paths only; Host derives digest, spec, current task event and a single-use nonce. No credential or provider call occurs." : "Create one no-clobber task-bound approval from the actual user task or active Host goal; no exact sentence or extra confirmation is required."),
-    parameters: {
-      type: "object", additionalProperties: false,
-      properties: { jobPath: workspacePathProperty, approvalPath: approvedPathProperty },
-      required: ["jobPath", "approvalPath"]
-    },
-    output: genericOutput,
-    async execute(args, exec) {
-      owner(exec, workspaceRoot, sessionAuthority);
-      assertCharacterAuthority?.();
-      exec.signal?.throwIfAborted();
-      const input = exactPaths(args);
-      const human = readArkTaskSource(exec, sessionAuthority);
-      const jobFile = await readSafeWorkspaceJson(workspaceRoot, input.jobPath, "jobPath");
-      const workspaceActual = await realpath(workspaceRoot);
-      const job = jobFile.value;
-      if(job?.schema_version==='ark-human-video-job.v6'){
-        if(typeof requestPaidConfirmation!=='function')throw new ArkBridgeError('NATIVE_PAID_PROOF_REQUIRED','当前原生确认入口不可用',409);
-        const control=generationControl(exec,workspaceRoot,sessionAuthority,human);
-        control.assertCurrent();
-        const result=await requestPaidConfirmation({jobPath:input.jobPath,jobDigest:canonicalDigest(job)},control);
-        control.assertCurrent();return result;
-      }
-      try {
-        validateJob(job);
-      } catch (error) {
-        if (error instanceof ArkBridgeError && error.code === "MACHINE_POLICY_BINDING") throw error;
-        throw new ArkBridgeError("PAID_AUTH_JOB_INVALID", "job 未满足 ark-human-video-job.v2 与受治理 model + duration 契约", 409);
-      }
-      const jobDirectory = dirname(jobFile.actual);
-      const {secondaryVoice}=await validateProductionPolicyAndPrompt({ workspace: workspaceActual, jobDir: jobDirectory, job });
-      const settings = job?.settings;
-      const modelProfile = governedModelProfile(settings?.model);
-      const durationProfile = governedProfile(settings?.model, settings?.duration_seconds, settings);
-      if (!isRecord(job) || modelProfile === null || durationProfile === null) {
-        throw new ArkBridgeError("PAID_AUTH_JOB_INVALID", "job 未满足受治理 model + duration 批准契约", 409);
-      }
-      const jobDigest = canonicalDigest(job);
-      const readHuman = () => { assertCharacterAuthority?.(); owner(exec, workspaceRoot, sessionAuthority); exec.signal?.throwIfAborted(); return readArkTaskSource(exec, sessionAuthority); };
-      if (carriedAuthorization) executor.assertCurrentTask(readHuman, job.job_id, jobDigest);
-      const expectedText = human.rawText;
-      if (![characterBindings(job)[0].catalog_revision, job.rights_attestation.sha256, job.docs_snapshot.index_sha256].every((value) => typeof value === "string" && HEX64.test(value)) || job.cost.max_amount !== durationProfile.max_amount_cny || (job.cost.unit_price_per_million_tokens !== null && job.cost.unit_price_per_million_tokens !== durationProfile.unit_price_per_million_tokens)) {
-        throw new ArkBridgeError("PAID_AUTH_JOB_INVALID", "job 摘要、价格或本地阈值未锁定", 409);
-      }
-      if (typeof job.rights_attestation.path !== "string") throw new ArkBridgeError("PAID_AUTH_RIGHTS_UNTRUSTED", "job 未引用 Host rights attestation", 409);
-      const rightsRelative = relative(workspaceActual, resolve(dirname(jobFile.actual), job.rights_attestation.path)).split(sep).join("/");
-      const rightsFile = await readSafeWorkspaceJson(workspaceRoot, rightsRelative, "rights_attestation");
-      const rights = rightsFile.value;
-      if (isDualJob(job)) {
-      try { validateRights(rights,job,{rights_sha256:job.rights_attestation.sha256},Date.parse(human.capturedAt),{secondaryVoice}); }
-      catch { throw new ArkBridgeError("PAID_AUTH_RIGHTS_UNTRUSTED","Invalid task rights",409); }
-      const rightsConfirmedMs = Date.parse(rights.confirmed_at);
-      const paidCapturedMs = Date.parse(human.capturedAt);
-      const paidMessageSha256 = sha(Buffer.from(human.humanMessageId, "utf8"));
-      if (sha(rightsFile.bytes)!==job.rights_attestation.sha256 || rightsConfirmedMs>Date.now()+300000 ||
-          rightsAuthority.matches({rightsPath:rightsRelative,rightsSha256:job.rights_attestation.sha256,taskId:job.job_id,version:job.version,characterName:characterBindings(job)[0].character_name,authorizationSha256:rights.authorization_sha256,humanMessageIdSha256:rights.human_message_id_sha256,humanTurn:rights.human_turn,confirmedAt:rights.confirmed_at})!==true) {
-        throw new ArkBridgeError("PAID_AUTH_RIGHTS_UNTRUSTED","Rights provenance is not trusted",409);
-      }
-      } else {
-      const rightsKeys = ["schema_version", "task_id", "version", "character_name", "confirmed_at", "source", "approval_channel", "human_message_id_sha256", "human_turn", "authorization_text", "authorization_sha256", "commercial_generation_and_publish_rights_confirmed", "voice_sample_use_confirmed", "do_not_generalize"];
-      const rightsKeysExact = isRecord(rights) && Object.keys(rights).length === rightsKeys.length && Object.keys(rights).every((key) => rightsKeys.includes(key));
-      const rightsConfirmedMs = Date.parse(rights?.confirmed_at);
-      const paidCapturedMs = Date.parse(human.capturedAt);
-      const paidMessageSha256 = sha(Buffer.from(human.humanMessageId, "utf8"));
-      if (!rightsKeysExact || sha(rightsFile.bytes) !== job.rights_attestation.sha256 || rights?.schema_version !== "ark-human-video-rights.v2" || rights?.source !== "dsh_host_current_turn_direct_human" || rights?.approval_channel !== ARK_DIRECT_HUMAN_RIGHTS_CHANNEL || rights?.task_id !== job.job_id || rights?.version !== job.version || rights?.character_name !== job.character_binding.character_name || typeof rights.authorization_text !== "string" || !rights.authorization_text.trim() || !HEX64.test(rights.human_message_id_sha256) || !Number.isSafeInteger(rights.human_turn) || rights.human_turn < 0 || !Number.isFinite(rightsConfirmedMs) || rightsConfirmedMs > Date.now()+300000 || rights.authorization_sha256 !== sha(Buffer.from(rights.authorization_text, "utf8")) || rights.commercial_generation_and_publish_rights_confirmed !== true || rights.voice_sample_use_confirmed !== true || rights.do_not_generalize !== true ||
-          rightsAuthority.matches({ rightsPath: rightsRelative, rightsSha256: job.rights_attestation.sha256, taskId: job.job_id, version: job.version, characterName: job.character_binding.character_name, authorizationSha256: sha(Buffer.from(rights.authorization_text, "utf8")), humanMessageIdSha256: rights.human_message_id_sha256, humanTurn: rights.human_turn, confirmedAt: rights.confirmed_at }) !== true) {
-        throw new ArkBridgeError("PAID_AUTH_RIGHTS_UNTRUSTED", "付费批准前必须命中 Host 私有 rights authority，workspace 自述无效", 409);
-      }
-      }
-      const approvedRoot = await realpath(resolve(workspaceActual, "approved"));
-      const approvalDestination = resolve(workspaceActual, input.approvalPath);
-      if (!inside(approvedRoot, approvalDestination)) throw new ArkBridgeError("INVALID_TOOL_INPUT", "approvalPath 必须在 approved/ 内", 400);
-      const approvalParent = await realpath(dirname(approvalDestination)).catch(() => null);
-      if (approvalParent === null || !inside(approvedRoot, approvalParent)) throw new ArkBridgeError("PAID_AUTH_OUTPUT_PATH", "approvalPath 父目录不存在或不安全", 409);
-      const outputAbsolute = resolve(jobDirectory, job.output_dir);
-      if (!inside(workspaceActual, outputAbsolute)) throw new ArkBridgeError("PAID_AUTH_JOB_INVALID", "job.output_dir 越界", 409);
-      const approvedAtMs = Date.parse(human.capturedAt);
-      const approval = {
-        schema_version: isDualJob(job) ? "ark-paid-approval.v2" : "ark-paid-approval.v1",
-        ...(isDualJob(job) ? {characters:characterIdentities(job)} : {}),
-        approval_id: `ark-paid-${jobDigest.slice(0, 32)}`,
-        job_id: job.job_id,
-        job_path: input.jobPath.replaceAll("\\", "/"),
-        job_digest: jobDigest,
-        character_name: characterBindings(job)[0].character_name,
-        character_catalog_revision: characterBindings(job)[0].catalog_revision,
-        model: settings.model,
-        resolution: settings.resolution,
-        ratio: settings.ratio,
-        duration_seconds: settings.duration_seconds,
-        rights_sha256: job.rights_attestation.sha256,
-        docs_index_sha256: job.docs_snapshot.index_sha256,
-        output_dir: relative(workspaceActual, outputAbsolute).split(sep).join("/"),
-        max_amount_cny: null,
-        decision: "APPROVED",
-        scope: "PAID_VIDEO_GENERATION_ONLY",
-        source: carriedAuthorization ? "host_carried_user_authorization" : "user_explicit_confirmation",
-        authorization_text: expectedText,
-        approved_at: human.capturedAt,
-        expires_at: new Date(Math.max(Date.now(), approvedAtMs) + 60 * 60_000).toISOString(),
-        price_verified_at: job.cost.unit_price_per_million_tokens === null ? null : REFERENCE_RATE_VERIFIED_AT,
-        unit_price_per_million_tokens: job.cost.unit_price_per_million_tokens,
-        pricing_source_url: modelProfile.pricing_source_url,
-        consumption: "SINGLE_USE",
-        nonce: `ark-${randomUUID()}`
-      };
-      const bytes = Buffer.from(`${JSON.stringify(approval, null, 2)}\n`, "utf8");
-      await revalidateCharacterAuthority?.();
-      if(realpathSync(workspaceRoot)!==workspaceActual || realpathSync(dirname(approvalDestination))!==approvalParent) throw new ArkBridgeError('PAID_AUTH_OUTPUT_PATH','approvalPath 父目录已变化',409);
-      assertCharacterAuthority?.();
-      exec.signal?.throwIfAborted();
-      if (carriedAuthorization) executor.authorizeCurrentTask(readHuman, approval, bytes);
-      try {
-        await writeFile(approvalDestination, bytes, { mode: 0o600, flag: "wx" });
-      } catch {
-        throw new ArkBridgeError("PAID_APPROVAL_EXISTS", "approvalPath 已存在，Host 禁止覆盖或第二次授权", 409);
-      }
-      try {
-        assertCharacterAuthority?.();
-        exec.signal?.throwIfAborted();
-      } catch (error) {
-        await rm(approvalDestination, { force: true }).catch(() => {});
-        throw error;
-      }
-      return {
-        schema_version: "ark-paid-authorization-receipt.v1", status: "PAID_APPROVAL_CREATED_BY_HOST",
-        approval_path: input.approvalPath.replaceAll("\\", "/"), approval_sha256: sha(bytes),
-        approval_id: approval.approval_id, job_id: approval.job_id, job_digest: jobDigest,
-        model: approval.model, duration_seconds: approval.duration_seconds, billing_notice: "方舟直接计费，费用请到方舟查看",
-        approved_at: approval.approved_at, expires_at: approval.expires_at,
-        consumption: "SINGLE_USE", next_tool: ARK_EXECUTE_TOOL, contains_nonce_or_credentials: false
-      };
-    },
-    presentCall: (args) => ({ card: "generic", title: "生成 Host 一次性付费批准", kind: "write", rawInput: args })
-  };
-}
-
 export const ARK_PREPARE_TOOL = 'ark_generation_prepare';
-export function createPrepareTool({workspaceRoot,readCharacterStatus,rightsAuthority,runs,resolveLocalReferenceImage,selectProvider,readCharacterBinding,readCharacterDirectory,readOwner,readContracts,savePreparation,loadPreparation,captureMemberCostPolicy,captureCharacterAuthority,revalidateCharacterAuthority,sessionAuthority,getVideoSettings,getVideoSettingsRegistration,preparer=createGenerationPreparer({workspaceRoot,rightsAuthority,runs,selectProvider,readCharacterBinding,readCharacterDirectory,readOwner,readContracts,savePreparation,loadPreparation,captureMemberCostPolicy,captureCharacterAuthority,revalidateCharacterAuthority})}) {
+export function createPrepareTool({workspaceRoot,readCharacterStatus,runs,resolveLocalReferenceImage,selectProvider,readCharacterBinding,readCharacterDirectory,readOwner,readContracts,savePreparation,loadPreparation,captureCharacterAuthority,revalidateCharacterAuthority,sessionAuthority,getVideoSettings,getVideoSettingsRegistration,preparer=createGenerationPreparer({workspaceRoot,runs,selectProvider,readCharacterBinding,readCharacterDirectory,readOwner,readContracts,savePreparation,loadPreparation,captureCharacterAuthority,revalidateCharacterAuthority})}) {
   const managedRoot=realpathSync(workspaceRoot);
   const sourceTextPathProperty={...workspacePathProperty,
     pattern:"^[^\\u0000-\\u001f\\u007f]+$",
@@ -782,7 +307,7 @@ export function createPrepareTool({workspaceRoot,readCharacterStatus,rightsAutho
           if(canonicalDigest(readHuman())!==source)throw new ArkBridgeError('PREPARE_SOURCE_DRIFT','实际用户任务已变化',409);
           if(error?.code!=='GENERATION_PLAN_NOT_READY')throw error;
           return {ok:false,error:{code:error.code,message:'原生成计划尚未准备完成，请按具体阻断原因处理。',field:'prepare',retryable:false,
-            hint:'保留角色、规格和原请求；按返回的原因定位配置或实现问题，不通过更换主角、缩短时长或反复报价绕过。未返回的任务和费用状态保持未知。',diagnostics:error.diagnostics}};
+            hint:'保留角色、规格和原请求；按返回的原因定位配置或实现问题。时长、参考素材和请求大小由计划自动适配并在报告中列出；不更换主角。未返回的任务和费用状态保持未知。',diagnostics:error.diagnostics}};
         }
         control.assertCurrent();
         if(canonicalDigest(readHuman())!==source)throw new ArkBridgeError('PREPARE_SOURCE_DRIFT','实际用户任务已变化',409);
@@ -928,15 +453,23 @@ export function createGenerationStatusTool(ctx) {
   return {
     name:ARK_STATUS_TOOL,
     description:'Read local status of the original opaque durableJobId. No preparation, confirmation, provider request, new task or retry.',
-    parameters:{type:'object',additionalProperties:false,properties:{jobId:{type:'string',minLength:1,maxLength:200,pattern:'^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$'}},required:['jobId']},
+    parameters:{type:'object',additionalProperties:false,properties:{jobId:{type:'string',minLength:1,maxLength:200,pattern:'^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$'},afterRevision:{type:'integer',minimum:1,description:'Host-only previous revision; bounded wait for the original local collector, never a provider query.'}},required:['jobId']},
     output:genericOutput,
     async execute(args,exec) {
-      if(!isRecord(args)||Object.keys(args).length!==1||typeof args.jobId!=='string'||!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(args.jobId))
+      if(!isRecord(args)||Object.keys(args).some(k=>!['jobId','afterRevision'].includes(k))||typeof args.jobId!=='string'||!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(args.jobId)
+        ||Object.hasOwn(args,'afterRevision')&&(!Number.isSafeInteger(args.afterRevision)||args.afterRevision<1))
         throw new ArkBridgeError('INVALID_TOOL_INPUT','只允许原任务 jobId',400);
       const {service,check}=captureMemberRead(ctx,exec,'arkGenerationDurable','readJobOriginal',()=>{
         if(closed)throw new ArkBridgeError('GENERATION_READ_SERVICE_UNAVAILABLE','本地读取服务已关闭',409);
       });
-      const result=await service.readJobOriginal({jobId:args.jobId},{signal:exec?.signal,assertCurrent:check});check();
+      const read=service.readJobOriginal,agent=exec?.agent,session=agent?.session,header=session?.header,sessionId=session?.id,headerId=header?.id,cwd=header?.cwd;
+      const current=()=>{check();
+        if(exec?.agent!==agent||agent?.session!==session||session?.header!==header||session?.id!==sessionId||header?.id!==headerId||header?.cwd!==cwd)
+          throw new ArkBridgeError('MEMBER_SESSION_UNAVAILABLE','原状态读取会话已变化',409);
+        if(serviceIdentity(ctx.get('arkGenerationDurable'))!==serviceIdentity(service)||service.readJobOriginal!==read)
+        throw new ArkBridgeError('GENERATION_READ_SERVICE_UNAVAILABLE','原状态读取服务已变化',409);};
+      current();
+      const result=await read.call(service,{jobId:args.jobId,...(args.afterRevision===undefined?{}:{afterRevision:args.afterRevision})},{signal:exec?.signal,assertCurrent:current});current();
       if(result?.durableJobId!==args.jobId)throw new ArkBridgeError('GENERATION_STATUS_INVALID','原任务状态不匹配',409);
       const status=validateGenerationStatus(result.status,args.jobId);check();
       return structuredClone(status);
@@ -964,32 +497,30 @@ function createBoundExecutionTool({name, operation, executor, workspaceRoot, pre
 
 // Host-selected schema only; the executor independently validates its opaque controller.
 // Do not inspect executor properties before a tool's owner/input checks have run.
-export function registerGenerationTools(ctx, executor, workspaceRoot, readCharacterStatus, rightsAuthority, { batchMode = false, carriedAuthorization = false, preparationRuns, resolveLocalReferenceImage, selectProvider, readCharacterBinding, readCharacterDirectory, readOwner, readContracts, savePreparation, loadPreparation, captureMemberCostPolicy, captureCharacterAuthority, preparationService: providedPreparationService, requestPaidConfirmation, readGeneration, runCharacterOperation = operation => operation(), runPreparationOperation = (_input, operation) => operation(), assertCharacterAuthority, revalidateCharacterAuthority, sessionAuthority = createArkSessionAuthority(ctx, workspaceRoot) } = {}) {
-  if (typeof carriedAuthorization !== "boolean") throw new ArkBridgeError("EXECUTOR_CONFIG", "carriedAuthorization must be selected by Host", 500);
-  if (typeof batchMode !== "boolean") throw new ArkBridgeError("BUDGET_HOST_CONFIG", "工具批次模式必须由 Host 显式指定布尔值", 500);
+export function registerGenerationTools(ctx, executor, workspaceRoot, readCharacterStatus, _unused = null, { preparationRuns, resolveLocalReferenceImage, selectProvider, readCharacterBinding, readCharacterDirectory, readOwner, readContracts, savePreparation, loadPreparation, captureCharacterAuthority, preparationService: providedPreparationService, readGeneration, runCharacterOperation = operation => operation(), runPreparationOperation = (_input, operation) => operation(), assertCharacterAuthority, revalidateCharacterAuthority, sessionAuthority = createArkSessionAuthority(ctx, workspaceRoot) } = {}) {
   if (!ctx?.tools || typeof ctx.tools.register !== "function") throw new ArkBridgeError("TOOLS_SERVICE_REQUIRED", "Ark 模型工具必须挂载在 new-media scoped tools 服务", 500);
-  const preparationService = providedPreparationService ?? (preparationRuns ? createGenerationPreparer({workspaceRoot,rightsAuthority,runs:preparationRuns,selectProvider,readCharacterBinding,readCharacterDirectory,readOwner,readContracts,savePreparation,loadPreparation,captureMemberCostPolicy,captureCharacterAuthority,revalidateCharacterAuthority}) : undefined);
+  const preparationService = providedPreparationService ?? (preparationRuns ? createGenerationPreparer({workspaceRoot,runs:preparationRuns,selectProvider,readCharacterBinding,readCharacterDirectory,readOwner,readContracts,savePreparation,loadPreparation,captureCharacterAuthority,revalidateCharacterAuthority}) : undefined);
   const tools = [
     createGenerationStatusTool(ctx),
     createCharacterStatusTool(readCharacterStatus, workspaceRoot, sessionAuthority, ctx),
     createBoundExecutionTool({
       name: ARK_EXECUTE_TOOL,
-      description: batchMode ? "Use the Host-registered campaign and trusted job quote; atomically reserve shared integer-fen budget and consume the job before one Create POST. No per-job phrase or caller-supplied approval is accepted. Uncertain billing retains the full reserve; POST is never retried." : "For v6, only read the original durable task; payment and one dispatch occur in the native confirmation tool. For legacy jobs, consume one exact SINGLE_USE ark-paid-approval.v1 and submit its digest-bound Seedance job through the Host bridge. This is a paid external write: it allows one Create POST only, never retries POST, and returns SUBMISSION_UNCERTAIN on an ambiguous response.",
+      description: "Submit the prepared original request once, as the member's own task asked (R69: no approval, payment phrase, budget or consent). A quote-only or cancelled task never submits. Never retries a Create POST; an unclear answer is checked at Ark before anything is sent again.",
       operation: "execute",
-      batchMode, carriedAuthorization, sessionAuthority, readGeneration,
+      sessionAuthority, readGeneration,
       executor,
       workspaceRoot
     }),
     createBoundExecutionTool({
       name: ARK_COMPLETE_TOOL,
-      description: "For v6, read the original durable task and its verified delivery; the background collector owns collection and registration. For legacy jobs, poll only an already journaled Ark task ID, download fixed-origin media and run deterministic QC. It never creates or retries a paid task and requires the same job and approval binding.",
+      description: "Read the original durable task and its verified delivery; the background collector owns collection and registration. It never creates or retries a paid task.",
       operation: "complete",
-      batchMode, carriedAuthorization, sessionAuthority, preparationService, readGeneration,
+      sessionAuthority, preparationService, readGeneration,
       executor,
       workspaceRoot
     })
   ];
-  if (preparationRuns) tools.unshift(createPrepareTool({workspaceRoot,readCharacterStatus,rightsAuthority,runs:preparationRuns,resolveLocalReferenceImage,selectProvider,preparer:preparationService,sessionAuthority,getVideoSettings:()=>ctx.get('videoSettings'),getVideoSettingsRegistration:()=>ctx.reflect?._getImpl('videoSettings')}));
+  if (preparationRuns) tools.unshift(createPrepareTool({workspaceRoot,readCharacterStatus,runs:preparationRuns,resolveLocalReferenceImage,selectProvider,preparer:preparationService,sessionAuthority,getVideoSettings:()=>ctx.get('videoSettings'),getVideoSettingsRegistration:()=>ctx.reflect?._getImpl('videoSettings')}));
   for (const tool of tools) {
     const execute = tool.execute;
     if (![ARK_CHARACTER_STATUS_TOOL, ARK_STATUS_TOOL].includes(tool.name)) tool.execute = (...args) => runCharacterOperation(() => sessionAuthority.run ? sessionAuthority.run(args[1]?.agent, () => runPreparationOperation(args[0], () => execute(...args))) : execute(...args));

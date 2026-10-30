@@ -103,7 +103,9 @@ export function mountReadiness(ctx,bindings,{root}={}){
 // Preserve the original request equivalence: role order, case and NFKC do not
 // change the last-result key; workId is validated but does not select a cache.
 const nameKey=value=>value.normalize('NFKC').trim().toLocaleLowerCase('zh-CN');
-function parseRequest(value){
+// R69 / UR-10 (C §3.4): exported so the Host's role batches can be checked against chat B's request contract
+// (still at most 8 roles per request).
+export function parseRequest(value){
   if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!['pipeline','materials','roles','workId'].includes(key))||
     !['edit','generation'].includes(value.pipeline)||value.materials!==undefined&&!['file','folder'].includes(value.materials)||
     value.roles!==undefined&&(!Array.isArray(value.roles)||value.roles.length>8||value.roles.some(x=>typeof x!=='string'||!x.trim()||x.length>128))||

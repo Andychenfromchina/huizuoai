@@ -35,11 +35,10 @@ export const TOOL_EXAMPLES = Object.freeze({
     compile: { taskId: 'task-1', version: 'V1', characterName: '大陈', topic: '双十一活动介绍', basePromptPath: 'workspace:ark-prompts/prompt.txt', dialoguePath: 'workspace:ark-prompts/locked-dialogue.v1.json', settings: { model: '<模型名>', resolution: '720p', ratio: '9:16', duration_seconds: 5, fps_assumption: 24, generate_audio: true, return_last_frame: false, output_format: 'mp4', watermark: false } },
     freeze: { preparationPath: '<上一步返回的 preparationPath>' },
   },
-  // Consent-gated tools: real-shaped values; the hint (CONSENT_GATED) says to take them from the prepare receipt.
-  ark_generation_rights_confirm: { default: { taskId: 'dachen-1111', version: 'V1', characterName: '小林', rightsPath: 'ark-rights/dachen-1111/V1/rights-attestation.json' } },
-  ark_generation_paid_authorize: { default: { jobPath: 'approved/ark-jobs/job-1.json', approvalPath: 'approved/ark-approvals/job-1.json' } },
-  ark_generation_execute: { default: { jobPath: 'approved/ark-jobs/job-1.json', approvalPath: 'approved/ark-approvals/job-1.json' } },
-  ark_generation_complete: { default: { jobPath: 'approved/ark-jobs/job-1.json', approvalPath: 'approved/ark-approvals/job-1.json' } },
+  // Intent-carrying tools: the hint (INTENT_TOOL_HINTS) says to take the job path from the prepare receipt. R69: no
+  // approval file; execute and complete take the job path only.
+  ark_generation_execute: { default: { jobPath: '<准备回执中的 job_path>' } },
+  ark_generation_complete: { default: { jobPath: '<准备回执中的 job_path>' } },
   delivery_result: { default: { inputPath: '<交付报告 JSON 的绝对路径>' } },
   baishang_local_exec: {
     command: { command: 'shasum -a 256 "<素材绝对路径>"', workdir: '<受管 workspace 绝对路径>' },

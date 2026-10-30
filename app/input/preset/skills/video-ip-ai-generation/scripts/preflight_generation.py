@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Fail-closed, read-only preflight for a paid video-generation job."""
+"""Fail-closed, read-only preflight for a video-generation job.
+
+R69 (UR-12, UR-16): no approval, budget or rights flag is checked. An older job that still carries `cost` or an
+asset's `rights_confirmed` is read and those fields are ignored.
+"""
 
 from __future__ import annotations
 
@@ -26,8 +30,9 @@ SECRET_PATTERNS = (
 )
 ROOT_KEYS = {
     "schema_version", "job_id", "version", "topic", "provider_snapshot",
-    "policy_binding", "locked_dialogue", "settings", "scene", "video_prompt_path", "assets", "output_dir", "cost", "retry",
+    "policy_binding", "locked_dialogue", "settings", "scene", "video_prompt_path", "assets", "output_dir", "retry",
 }
+LEGACY_ROOT_KEYS = {"cost"}
 POLICY_BINDING_KEYS = {"path", "sha256", "schema_version", "version"}
 FILE_BINDING_KEYS = {"path", "sha256"}
 LOCKED_DIALOGUE_KEYS = {"schema_version", "job_id", "version", "lines"}
@@ -62,7 +67,6 @@ ASSET_KEYS = {"role", "reference", "path", "sha256", "rights_confirmed"}
 PROVIDER_KEYS = {
     "captured_at", "scene_model", "video_model", "runtime_verification_required",
 }
-COST_KEYS = {"currency", "max_amount", "approval_required"}
 RETRY_KEYS = {"max_paid_submissions", "reuse_successful_task"}
 
 
@@ -387,7 +391,7 @@ def main() -> int:
         return 2
 
     scan_text(json.dumps(job, ensure_ascii=False), "$", checks)
-    exact_keys(job, ROOT_KEYS, "$", checks)
+    exact_keys(job, ROOT_KEYS, "$", checks, optional=LEGACY_ROOT_KEYS)
     if job.get("schema_version") != "video-ip-generation.v2":
         checks.error("SCHEMA_VERSION", "$.schema_version", "expected video-ip-generation.v2; v1 cannot authorize a new paid job")
     if not nonempty(job.get("job_id")) or not SAFE_ID_RE.fullmatch(str(job.get("job_id", ""))):
@@ -481,15 +485,13 @@ def main() -> int:
         roles: set[str] = set()
         for index, asset in enumerate(assets):
             label = f"$.assets[{index}]"
-            if not exact_keys(asset, {"role", "rights_confirmed"}, label, checks, optional={"reference", "path", "sha256"}):
+            if not exact_keys(asset, {"role"}, label, checks, optional={"reference", "path", "sha256", "rights_confirmed"}):
                 continue
             role = asset.get("role")
             if not nonempty(role) or role in roles:
                 checks.error("ASSET_ROLE", f"{label}.role", "role must be non-empty and unique")
             else:
                 roles.add(role)
-            if asset.get("rights_confirmed") is not True:
-                checks.error("RIGHTS", f"{label}.rights_confirmed", "must be true")
             has_reference = nonempty(asset.get("reference"))
             has_path = nonempty(asset.get("path"))
             if has_reference == has_path:
@@ -523,27 +525,17 @@ def main() -> int:
     else:
         checks.error("OUTPUT_DIR", "$.output_dir", "must be a non-empty path")
 
-    cost = job.get("cost")
-    if exact_keys(cost, COST_KEYS, "$.cost", checks):
-        if not nonempty(cost.get("currency")):
-            checks.error("CURRENCY", "$.cost.currency", "must be non-empty")
-        amount = cost.get("max_amount")
-        if isinstance(amount, bool) or not isinstance(amount, (int, float)) or amount <= 0:
-            checks.error("MAX_COST", "$.cost.max_amount", "must be a positive number")
-        if cost.get("approval_required") is not True:
-            checks.error("APPROVAL_REQUIRED", "$.cost.approval_required", "must be true")
-
     retry = job.get("retry")
     if exact_keys(retry, RETRY_KEYS, "$.retry", checks):
         if retry.get("max_paid_submissions") != 1:
-            checks.error("PAID_RETRY", "$.retry.max_paid_submissions", "must be 1; another paid submission needs a new approval")
+            checks.error("PAID_RETRY", "$.retry.max_paid_submissions", "must be 1; the same request is never submitted twice")
         if retry.get("reuse_successful_task") is not True:
             checks.error("TASK_REUSE", "$.retry.reuse_successful_task", "must be true")
 
     valid = not checks.errors
     result = {
         "valid": valid,
-        "decision": "READY_FOR_PAID_APPROVAL" if valid else "GENERATION_PREFLIGHT_FAILED",
+        "decision": "READY" if valid else "GENERATION_PREFLIGHT_FAILED",
         "job_digest": canonical_digest(job),
         "performs_network_calls": False,
         "submits_paid_job": False,

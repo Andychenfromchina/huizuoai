@@ -11,12 +11,8 @@ export interface RootAcceptanceIntent {
 }
 export type RootAcceptanceReceipt = Omit<RootAcceptanceIntent, 'route'> & { readonly state: 'armed' }
 export type RootAcceptanceActivator = (intent: RootAcceptanceIntent) => Promise<RootAcceptanceReceipt>
-export interface NativePaidConfirmation {
-  handle(message: unknown): boolean
-  close(): void
-}
 export interface MembershipStartupModule {
   createElectronMembershipStartup(resourcesRoot: string, dshHome: string, workspaceRoot: string,
-    options: { localAcceptanceMode?: 'strict-local'; nativePaidConfirmation?: NativePaidConfirmation | undefined }):
+    options: { localAcceptanceMode?: 'strict-local' }):
     PrepareHost & { activateRootAcceptanceOnce: RootAcceptanceActivator }
 }

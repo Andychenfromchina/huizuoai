@@ -1038,3 +1038,101 @@ test('Owner TAIL01 exact LibreOffice exception retains raw evidence and refuses 
   const after=lstatSync(candidate.path);
   for(const k of ['dev','ino','mode','size','nlink','mtimeMs','ctimeMs'])assert.equal(after[k],original[k],k);
 });
+
+
+test('Owner K3 signed Node exact pairs preserve presign classification and reject guard deviations', () => {
+  const unsigned = process.env.HUIZUO_PUBLIC_SCAN_NODE_FIXTURE;
+  const signed = process.env.HUIZUO_PUBLIC_SCAN_SIGNED_NODE_FIXTURE;
+  assert.ok(unsigned && signed, 'Use the exact unsigned and K3 signed Node evidence files; never execute them.');
+  const script = [
+    'import copy,hashlib,importlib.util,json,os,sys',
+    'cli,unsigned,signed=sys.argv[1:]',
+    'spec=importlib.util.spec_from_file_location("scanner",cli);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)',
+    'name="runtime/node/bin/node";windows=[89735679,89735851]',
+    'rows=[(signed,111941824,"353835932c33122c2f9388302811fef3a436d34c455a73d9d97bcb7b8a4386f2","D3B_EXACT_K3_SIGNED_NODE_OPENSSL_DIRECTORIES"),(unsigned,111958720,"ac8fcb90c2c2b1f1118a0759950905fa7996e7f74a615d1c815835accfd881f6","D3B_EXACT_PRESIGN_NODE_OPENSSL_DIRECTORIES")]',
+    'def measure(path,flip=None,limit=None,extra=b""):',
+    ' r=m.ContentRules(m.DEFAULT_MARKERS,name);h=hashlib.sha256();size=reads=eof=0',
+    ' with open(path,"rb")as f:',
+    '  while True:',
+    '   chunk=f.read(1024*1024);reads+=1',
+    '   if not chunk:eof+=1;break',
+    '   if limit is not None:chunk=chunk[:max(0,limit-size)]',
+    '   if flip is not None and size<=flip<size+len(chunk):',
+    '    b=bytearray(chunk);b[flip-size]^=1;chunk=bytes(b)',
+    '   h.update(chunk);r.feed(chunk);size+=len(chunk)',
+    ' h.update(extra);r.feed(extra);r.finish()',
+    ' return r,h.hexdigest(),dict(bytes=size+len(extra),reads=reads,eof=eof)',
+    'for index,(path,size,expected,contract) in enumerate(rows):',
+    ' before=os.stat(path);r,actual,read=measure(path)',
+    ' assert actual==expected and read["bytes"]==size and read["eof"]==1',
+    ' assert r.home_count==2 and r.home_users=={"admin"} and r.home_offsets==[89735692,89735851]',
+    ' result=r.evidence.classify(actual,r);assert result is not None, "exact signed Node is unclassified"',
+    ' assert result["kind"]=="HOME_PATH" and result["path"]==name and result["contract"]==contract',
+    ' other=rows[1-index]',
+    ' for badsha in ["0"*64,other[2]]:assert r.evidence.classify(badsha,r) is None',
+    ' for badsize in [size-1,other[1]]:',
+    '  q=copy.deepcopy(r);q.evidence.offset=badsize;assert q.evidence.classify(actual,q) is None',
+    ' for badpath in ["unknown-node.js","runtime/node/bin/./node","Runtime/node/bin/node","app.asar!/"+name]:',
+    '  q=copy.deepcopy(r);q.evidence.name=badpath;assert q.evidence.classify(actual,q) is None',
+    ' q=copy.deepcopy(r);q.home_count+=1;assert q.evidence.classify(actual,q) is None',
+    ' q=copy.deepcopy(r);q.home_users={"other"};assert q.evidence.classify(actual,q) is None',
+    ' for part in range(2):',
+    '  q=copy.deepcopy(r);q.evidence.parts[part][0]^=1;assert q.evidence.classify(actual,q) is None',
+    ' # Guard perturbations above are separate from these real mutated byte streams; no hash is mocked.',
+    ' for flip in [0,*windows]:',
+    '  q,changed,observed=measure(path,flip=flip);assert changed!=actual and q.evidence.classify(changed,q) is None',
+    ' q,changed,observed=measure(path,limit=size-1);assert observed["bytes"]==size-1 and q.evidence.classify(changed,q) is None',
+    ' q,changed,observed=measure(path,extra=b"/Us' + 'ers/other/x\\x00");assert q.home_count==3 and q.home_users=={"admin","other"} and q.evidence.classify(changed,q) is None',
+    ' after=os.stat(path)',
+    ' assert (before.st_dev,before.st_ino,before.st_mode,before.st_nlink,before.st_size,before.st_mtime_ns,before.st_ctime_ns)==(after.st_dev,after.st_ino,after.st_mode,after.st_nlink,after.st_size,after.st_mtime_ns,after.st_ctime_ns)',
+    ' print(json.dumps(dict(contract=contract,sha256=actual,read=read,guardCases=["crossSHA","crossLength","wrongSHA","wrongLength","path","count","users","bothWindows"],realByteMutations=5,sourceUnchanged=True)))',
+  ].join('\n');
+  const argv = ['-B', '-c', script, cli, unsigned, signed], startedAt = new Date().toISOString(), at = performance.now();
+  const r = spawnSync(python, argv, {encoding:'utf8',timeout:90000});
+  console.log(JSON.stringify({fixtureUnit:'K3_Node_exact_stream_and_guards',pid:r.pid,argv:[python,...argv],
+    cwd:process.cwd(),startedAt,completedAt:new Date().toISOString(),durationMs:Math.round(performance.now()-at),
+    exitCode:r.status,signal:r.signal,stdout:r.stdout,stderr:r.stderr}));
+  assert.equal(r.signal,null); assert.equal(r.status,0,r.stderr);
+});
+
+test('Owner K3 signed Node fixture CLI keeps aliases and independent mandatory payloads blocked', t => {
+  const source = process.env.HUIZUO_PUBLIC_SCAN_SIGNED_NODE_FIXTURE;
+  assert.ok(source, 'Use the exact K3 signed Node fixture; never execute it.');
+  const expected = '353835932c33122c2f9388302811fef3a436d34c455a73d9d97bcb7b8a4386f2';
+  const before = lstatSync(source);
+  assert.ok(before.isFile()); assert.equal(before.nlink,1); assert.equal(before.size,111941824);
+  const f=fixture(t), physical='runtime/node/bin/node', target=join(f.root,physical);
+  mkdirSync(dirname(target),{recursive:true});copyFileSync(source,target,constants.COPYFILE_EXCL);
+  const copied=lstatSync(target);
+  assert.equal(copied.nlink,1);assert.ok(copied.ino!==before.ino || copied.dev!==before.dev);
+  assert.equal(copied.mode&0o777,before.mode&0o777);
+  const exact=f.run([],15000);
+  assert.equal(exact.status,0);assert.deepEqual(exact.report.notScanned,[]);
+  assert.deepEqual(exact.report.classifications.map(x=>[x.path,x.kind,x.sha256,x.contract]),
+    [[physical,'HOME_PATH',expected,'D3B_EXACT_K3_SIGNED_NODE_OPENSSL_DIRECTORIES']]);
+  symlinkSync(physical,join(f.root,'unknown-signed-node.js'));
+  const aliases=f.run([],15000);
+  assert.equal(aliases.status,1);assert.deepEqual(aliases.report.notScanned,[]);
+  assert.ok(aliases.report.findings.some(x=>x.path==='unknown-signed-node.js'&&x.kind==='HOME_PATH'&&x.sha256===expected));
+  assert.equal(aliases.report.classifications.length,1);
+  rmSync(join(f.root,'unknown-signed-node.js'));
+  const {privateKey}=generateKeyPairSync('rsa',{modulusLength:1024});
+  const key=privateKey.export({type:'pkcs8',format:'pem'});
+  const token='sk-'+'z'.repeat(40), privateURL='https://github.com/Andychenfromchina/'+'huizuo/private';
+  const payload=[key,token,privateURL,'COORD-NEXT-IMPROVEMENTS'].join('\n');
+  f.put('independent.txt',payload);
+  const independent=f.run([],15000);
+  assert.equal(independent.status,1);assert.equal(independent.report.classifications.length,1);
+  for(const kind of ['PRIVATE_KEY','TOKEN_LIKE','PRIVATE_HUIZUO_URL','PRIVATE_MARKER'])
+    assert.ok(independent.report.findings.some(x=>x.path==='independent.txt'&&x.kind===kind),kind);
+  rmSync(join(f.root,'independent.txt'));appendFileSync(target,payload);
+  const changed=f.run([],15000);
+  assert.equal(changed.status,1);assert.deepEqual(changed.report.classifications,[]);
+  assert.deepEqual(changed.report.accepted,[]);assert.deepEqual(changed.report.notScanned,[]);
+  for(const kind of ['HOME_PATH','PRIVATE_KEY','TOKEN_LIKE','PRIVATE_HUIZUO_URL','PRIVATE_MARKER'])
+    assert.ok(changed.report.findings.some(x=>x.path===physical&&x.kind===kind),kind);
+  for(const result of [independent,changed])for(const secret of [key,token,privateURL])
+    assert.equal(result.text.includes(secret),false);
+  const after=lstatSync(source);
+  for(const field of ['dev','ino','size','mode','nlink','mtimeMs','ctimeMs'])assert.equal(after[field],before[field],field);
+});

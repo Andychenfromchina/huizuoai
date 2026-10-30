@@ -23,8 +23,8 @@ export const BUSINESS_TOOLS = new Set([
   'platform_publish_direct', 'platform_publish_resume_compose', 'platform_publish_status_read',
   'platform_publish_reconcile_deleted_draft', 'platform_creator_read',
   'platform_creator_login_checkpoint_resume', 'platform_account_identity_read',
-  'ark_generation_prepare', 'ark_generation_character_status', 'ark_generation_status', 'ark_generation_rights_confirm',
-  'ark_generation_paid_authorize', 'ark_generation_execute', 'ark_generation_complete',
+  'ark_generation_prepare', 'ark_generation_character_status', 'ark_generation_status',
+  'ark_generation_execute', 'ark_generation_complete',
   // AG-01 (chat C, phase 3): Host pipelines in agent-host; they call the step tools above as sub-calls.
   'produce_video', 'seedance_generate', 'publish', 'task_status', 'employee_artifact', 'media_evidence',
 ]);

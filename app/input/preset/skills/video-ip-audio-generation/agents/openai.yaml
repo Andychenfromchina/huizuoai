@@ -1,4 +1,4 @@
 interface:
   display_name: "AI音频生成"
   short_description: "以环境变量凭证和干跑优先方式准备配音生成与字级时间戳任务"
-  default_prompt: "使用 $video-ip-audio-generation 准备配音任务，先干跑并核对授权、参考音频和输出路径。"
+  default_prompt: "使用 $video-ip-audio-generation 准备配音任务，先干跑并核对参考音频和输出路径。"

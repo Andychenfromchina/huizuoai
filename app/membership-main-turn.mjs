@@ -5,7 +5,9 @@ import { isAgentLoopRequest, getCompactionRequestOrigin, getAutoReviewRequestOri
 
 const seq = value => Number.isSafeInteger(value) && value >= 0;
 
-export function createMembershipMainTurnScope(getSession, getSessionGeneration, acceptance, recovery) {
+// R69 UR-14: `autoRetry.createStep()` gives each agent-loop step one request identity (minted before its
+// first billing call) and the automatic retry policy (app/membership-auto-retry.mjs). No member question.
+export function createMembershipMainTurnScope(getSession, getSessionGeneration, acceptance, recovery, autoRetry) {
   const storage = new AsyncLocalStorage();
   const attempts = new WeakMap();
   function current() {
@@ -36,6 +38,18 @@ export function createMembershipMainTurnScope(getSession, getSessionGeneration, 
       if (captured.membership.used) throw new Error('MEMBERSHIP_RECOVERY_ALREADY_USED');
       captured.membership.used = true;
       return descriptor;
+    },
+    /** R69 UR-14: the current step's request identity for the resolver (rc2 binding.getRequestIdentity). */
+    getRequestIdentity() {
+      current();
+      return storage.getStore()?.membership?.step?.identity();
+    },
+    /** R69 UR-14: the outcome of an agent's current step, for the run report (UR-30). */
+    getStepOutcome(agent) { return attempts.get(agent)?.membership?.step?.outcome(); },
+    /** R69 UR-14: what the failed attempt reached (rc2 binding.onAttemptFacts). */
+    recordAttemptFacts(facts) {
+      const captured = storage.getStore();
+      if (captured?.membership) captured.membership.facts = facts;
     },
     getProviderSubject() {
       current();
@@ -164,17 +178,19 @@ export function createMembershipMainTurnScope(getSession, getSessionGeneration, 
         }
         if (captured.agent && captured.origin && isAgentLoopRequest(options)) {
           const prior = attempts.get(captured.agent);
-          let descriptor;
+          let descriptor, step;
           if (prior?.membership?.retry) {
             if (prior.owner !== owner || prior.generation !== generation || prior.session !== captured.session
               || prior.origin.turnStartSeq !== captured.origin.turnStartSeq
               || prior.origin.stepStartSeq !== captured.origin.stepStartSeq) {
               throw new Error('MEMBERSHIP_RECOVERY_CONTEXT_CHANGED');
             }
-            descriptor = prior.membership.retry;
+            ({ descriptor, step } = prior.membership.retry);
             delete prior.membership.retry;
           }
-          captured = Object.freeze({ ...captured, membership: { recovery: descriptor } });
+          step ??= autoRetry?.createStep();
+          step?.attemptStarted();
+          captured = Object.freeze({ ...captured, membership: { recovery: descriptor, step } });
           attempts.set(captured.agent, captured);
         }
         // Unknown origin is deliberate; even auxiliary calls retain their original owner.
@@ -188,7 +204,12 @@ export function createMembershipMainTurnScope(getSession, getSessionGeneration, 
               });
             } catch (error) { acceptance?.fail(captured); throw error; }
             const invoke = (method, args) => storage.run(captured, async () => {
-              try { return await iterator[method](...args); }
+              try {
+                const result = await iterator[method](...args);
+                // R69 UR-14: the step finished; its outcome (attempts, closed versions) goes to the report.
+                if (method === 'next' && result?.done) captured.membership?.step?.onSuccess();
+                return result;
+              }
               catch (error) { acceptance?.fail(captured); throw error; }
             });
             return {
@@ -202,10 +223,11 @@ export function createMembershipMainTurnScope(getSession, getSessionGeneration, 
       }, { prepend: true });
       const errorDispose = ctx.on('agent/request-error', async (payload, next) => {
         const captured = attempts.get(payload.agent);
-        if (!recovery || !captured?.membership?.requestId || captured.membership.conflict
-          || captured.membership.recovery || captured.membership.recoveryChecked || captured.origin?.turn !== payload.turn
-          || !seq(captured.origin.stepStartSeq) || payload.provider !== 'deepseek-official'
-          || payload.signal.aborted || ['ABORTED', 'TIMEOUT'].includes(payload.failure.code)) return next();
+        const step = captured?.membership?.step;
+        // R69 UR-14: every billing or model failure of the step goes through the automatic policy; the
+        // step always has a request ID (minted before its first billing call), so there is no "no ID" case.
+        if (!step || captured.membership.conflict || captured.origin?.turn !== payload.turn
+          || !seq(captured.origin.stepStartSeq) || payload.provider !== 'deepseek-official' || payload.signal.aborted) return next();
         const assertCurrent = () => {
           const boundary = ctx.get('sessionProjections')?.stateOf(captured.session, 'turnBoundary');
           if (getSession() !== captured.owner || captured.owner?.accessToken !== captured.accessToken
@@ -219,16 +241,18 @@ export function createMembershipMainTurnScope(getSession, getSessionGeneration, 
             || boundary.lastStepBoundary?.kind !== 'start') throw new Error('MEMBERSHIP_RECOVERY_CONTEXT_CHANGED');
           payload.signal.throwIfAborted();
         };
-        captured.membership.recoveryChecked = true;
+        let decision;
         try {
           assertCurrent();
-          const descriptor = await recovery(captured, payload, assertCurrent, ctx);
+          decision = await step.onFailure(payload.failure, captured.membership.facts ?? {}, { signal: payload.signal });
           assertCurrent();
-          if (descriptor) {
-            captured.membership.retry = descriptor;
-            return { kind: 'retry' };
-          }
-        } catch { /* The original settled failure remains the request outcome. */ }
+        } catch { decision = undefined; /* The original settled failure remains the request outcome. */ }
+        // Every attempt, retried or not, is recorded under the step's request ID (UR-14 "no dead versions").
+        try { await recovery?.(captured, payload, step, decision); } catch { /* recording never changes the outcome */ }
+        if (decision?.action === 'retry') {
+          captured.membership.retry = { step };
+          return { kind: 'retry' };
+        }
         return next();
       }, { prepend: true });
       return () => { errorDispose(); streamDispose(); admissionDispose(); toolDispose(); };

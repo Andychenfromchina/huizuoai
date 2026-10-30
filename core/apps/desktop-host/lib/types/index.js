@@ -47,14 +47,8 @@ async function main() {
     const resourcesRoot = launchPath(process.argv[8]);
     const workspaceRoot = launchPath(process.argv[9]);
     let stopping;
-    const paidModule = await import(__rewriteRelativeImportExtension(pathToFileURL(join(entryRoot, 'app', 'seedance-native-confirmation.mjs')).href));
-    const nativePaidConfirmation = localAcceptanceMode === 'strict-local' ? undefined : paidModule.createNativePaidConfirmationHost({
-        send: message => send(message),
-        assertCurrent: () => { if (stopping !== undefined || !process.connected)
-            throw new Error('PAID_CONFIRMATION_STALE'); },
-    });
     const membership = await import(__rewriteRelativeImportExtension(pathToFileURL(join(entryRoot, 'app', 'electron-membership-startup.mjs')).href));
-    const prepareHost = membership.createElectronMembershipStartup(resourcesRoot, dshHome, workspaceRoot, localAcceptanceMode === 'strict-local' ? { localAcceptanceMode } : { nativePaidConfirmation });
+    const prepareHost = membership.createElectronMembershipStartup(resourcesRoot, dshHome, workspaceRoot, localAcceptanceMode === 'strict-local' ? { localAcceptanceMode } : {});
     const application = runProfile({
         environment: localAcceptanceMode === 'strict-local' ? createLaunchEnvironmentSnapshot([]) : loadLayeredEnv('dsh'),
         profile: 'desktop',
@@ -88,7 +82,6 @@ async function main() {
             reject(error); });
     });
     const stop = () => stopping ??= (async () => {
-        nativePaidConfirmation?.close();
         // Startup failure is reported by main; shutdown only owns a tree that booted.
         const running = await application.catch(() => undefined);
         await running?.shutdown.shutdown(0);
@@ -98,8 +91,6 @@ async function main() {
     })();
     process.on('message', (message) => {
         if (typeof message !== 'object' || message === null || !('type' in message))
-            return;
-        if (nativePaidConfirmation?.handle(message))
             return;
         if (message.type === 'shutdown') {
             void stop();

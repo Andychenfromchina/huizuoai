@@ -352,29 +352,488 @@
     },
     {
       "path": "build-inputs/signed-media/ffmpeg",
-      "bytes": 9457200,
-      "sha256": "99758c68e4631f60aaf8feb8ae5d753e070b4934a445023440dc9dc9f1970334",
+      "bytes": 11727536,
+      "sha256": "00a5a0329d4e014b403fcaaa7404e48af0bd436e966ba3041a1359a2c21bde04",
       "format": "macho",
       "mode": "0755",
       "source": {
-        "kind": "approved-k3-signed-media",
+        "kind": "approved-signed-media-rebuild",
         "path": "provenance/signed-media-inputs.json",
-        "bytes": 9548,
-        "sha256": "f916c0e8003bfac177bf5c5cf2d1c1b1e7dc0cbd25f82cbfa2f702472a1706fd"
+        "bytes": 31350,
+        "sha256": "04718ceb6d0650ae8cd93370871e5e52720c7033c0075ce03721baab59588759"
       }
     },
     {
       "path": "build-inputs/signed-media/ffprobe",
-      "bytes": 9249040,
-      "sha256": "d0090b80109e12b429e68394bfa48e7dc627d65e8479e1e82887a32f3ec428b3",
+      "bytes": 11519328,
+      "sha256": "61c38f568b7b9a57cda2d0b0d2313ede60bab858d6cdc83c813e6dba2bcc8cc8",
       "format": "macho",
       "mode": "0755",
       "source": {
-        "kind": "approved-k3-signed-media",
+        "kind": "approved-signed-media-rebuild",
         "path": "provenance/signed-media-inputs.json",
-        "bytes": 9548,
-        "sha256": "f916c0e8003bfac177bf5c5cf2d1c1b1e7dc0cbd25f82cbfa2f702472a1706fd"
+        "bytes": 31350,
+        "sha256": "04718ceb6d0650ae8cd93370871e5e52720c7033c0075ce03721baab59588759"
+      }
+    },
+    {
+      "path": "app/input/packages/dsh-auto-editor-runtime-darwin-arm64/bin/auto-editor",
+      "bytes": 27241808,
+      "sha256": "21f3d9369e80c21189375f8cd49442c71e9c0e4f518430cc6ee898cdde913f99",
+      "format": "macho",
+      "mode": "0755",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "app/input/packages/dsh-delivery-results/editor/fonts/NotoSansCJKsc-Black.otf",
+      "bytes": 17797908,
+      "sha256": "2267c4a0312d267dff8c0d1609948f7d949a3da8be3e126f5e2690cb9cc883b4",
+      "format": "otf",
+      "mode": "0644",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "app/input/packages/dsh-delivery-results/editor/fonts/NotoSansCJKsc-Medium.otf",
+      "bytes": 16523632,
+      "sha256": "ca094f6b0001fb048ca39ddd797a0cdb0179e1e55c6561e111c49c3e6a61d7b7",
+      "format": "otf",
+      "mode": "0644",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "app/input/packages/dsh-delivery-results/editor/images/favicon.png",
+      "bytes": 4557,
+      "sha256": "10f9d4453abcd61027ff3b1887095a51cc07c5be6497b21851c49c73675191c8",
+      "format": "png",
+      "mode": "0644",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "app/input/packages/dsh-delivery-results/editor/images/icons/external.png",
+      "bytes": 122,
+      "sha256": "963dfbe509bdc120d63cedf360444dbdf21bc07a893140054463707e207f98f7",
+      "format": "png",
+      "mode": "0644",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "app/input/packages/dsh-delivery-results/editor/images/icons/gradient.png",
+      "bytes": 265,
+      "sha256": "46970c34d16330c00d331530ad80e70d08437e0562e30f500ed07f3461a7afd4",
+      "format": "png",
+      "mode": "0644",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "app/input/packages/dsh-delivery-results/editor/images/icons/grid.png",
+      "bytes": 84,
+      "sha256": "bc894cbcd7ed2e435ef168dd287df31ae5073bcdd3179434dc4e6752fb6f373c",
+      "format": "png",
+      "mode": "0644",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "app/input/packages/dsh-delivery-results/editor/images/logo-colors.png",
+      "bytes": 5665,
+      "sha256": "2879253f9e57d5141e0839c0d941fe40812358808f0dce7cfa3f7672a40e41fe",
+      "format": "png",
+      "mode": "0644",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "app/input/packages/dsh-delivery-results/editor/images/manifest/144x144.png",
+      "bytes": 6708,
+      "sha256": "5ecfbbc14873b0113d22b8beee7ddd2a2fc71c060927b4cc16182eb65acbe7af",
+      "format": "png",
+      "mode": "0644",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "app/input/packages/dsh-delivery-results/editor/images/manifest/168x168.png",
+      "bytes": 7826,
+      "sha256": "741790cbc6f7a1afa9449cd6f2f7a0836a5f0bba1ed41a711a964439defddc66",
+      "format": "png",
+      "mode": "0644",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "app/input/packages/dsh-delivery-results/editor/images/manifest/192x192.png",
+      "bytes": 9291,
+      "sha256": "5821ae6c9fc01dd8cc6955234c885840947960cad9f813b8ce1c3dbc17e4b08a",
+      "format": "png",
+      "mode": "0644",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "app/input/packages/dsh-delivery-results/editor/images/manifest/48x48.png",
+      "bytes": 2270,
+      "sha256": "68863b50ee8f8c2ddcb489f5c704ebb44b85c04f5549432fb5ae6e80e7eebc0d",
+      "format": "png",
+      "mode": "0644",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "app/input/packages/dsh-delivery-results/editor/images/manifest/72x72.png",
+      "bytes": 3362,
+      "sha256": "c6937704510112024984e8ec598b1e971f279f0a2d5081768000efe6b9b861e7",
+      "format": "png",
+      "mode": "0644",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "app/input/packages/dsh-delivery-results/editor/images/manifest/96x96.png",
+      "bytes": 4341,
+      "sha256": "a4262a274cd25ae5f5d19f6ea4ad727508414b00ddc9be33e28fbb84f44a08ad",
+      "format": "png",
+      "mode": "0644",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "app/input/packages/dsh-delivery-results/editor/images/preview.gif",
+      "bytes": 3261996,
+      "sha256": "e0939d6b135f04fd9fca773e729b641520a9ceb6b9476b5a91890081fcab73c4",
+      "format": "gif",
+      "mode": "0644",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "app/input/packages/dsh-delivery-results/editor/images/preview.jpg",
+      "bytes": 202750,
+      "sha256": "a0570aa01532917be820a37994710cf09b6eba198bf9543c27be938c5f09e60a",
+      "format": "jpeg",
+      "mode": "0644",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "app/input/packages/dsh-imagemagick-runtime-darwin-arm64/bin/magick",
+      "bytes": 5860480,
+      "sha256": "95eeb56074ef7ecc41ab24c5e8f4f9dbf28d5585649816db750b547c191b42fe",
+      "format": "macho",
+      "mode": "0755",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "app/input/packages/dsh-media-runtime-darwin-arm64/bin/huizuo-image-decode",
+      "bytes": 54112,
+      "sha256": "b3a0ab59cf06df278d9302b8faa9ec72227b21611731ea05030313d9ccbfb645",
+      "format": "macho",
+      "mode": "0755",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "tests/migration/fixtures/r69-media/reference-1200x900.tiff",
+      "bytes": 237818,
+      "sha256": "9b235cc98ac0b5d44893e9bd202306435ffdb609fcd76eae354d689314fc4651",
+      "format": "tiff",
+      "mode": "0644",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "tests/migration/fixtures/r69-media/reference-1280x960.heic",
+      "bytes": 59584,
+      "sha256": "e4941d6702a14ec2b11147d0104f1b3c3c6a4e459a30bb9bd4d2b1960d6a76f1",
+      "format": "heic",
+      "mode": "0644",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "tests/migration/fixtures/r69-media/reference-1536x1152-grid.heic",
+      "bytes": 67173,
+      "sha256": "3824fcb27523feeea81107591be814fda8999e8ec6c47c88cac0a6c7bb09c1f1",
+      "format": "heic",
+      "mode": "0644",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "tests/migration/fixtures/r69-media/reference-480x360.bmp",
+      "bytes": 518454,
+      "sha256": "780a7b8c62c0e6f5fcb62b1fb9a915323be8ee31e7042649de1e34d2024a1c4d",
+      "format": "bmp",
+      "mode": "0644",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "tests/migration/fixtures/r69-media/reference-640x480.gif",
+      "bytes": 24019,
+      "sha256": "e8de969d5acfb871c0904e8626c7ca37679970ae5f48bc892c8d4c6a675ade43",
+      "format": "gif",
+      "mode": "0644",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "tests/migration/fixtures/r69-media/reference-800x600-irot90.heic",
+      "bytes": 2028,
+      "sha256": "32599cbbe62ac1946c62cedfb4019d5172f7410a37940d1f3369bd47e113f942",
+      "format": "heic",
+      "mode": "0644",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "tests/migration/fixtures/r69-media/reference-800x600.avif",
+      "bytes": 5201,
+      "sha256": "be6356a66b5bb62c10b4a309cc174ffbbd1550c609bd608af4d8634ec4dce74f",
+      "format": "avif",
+      "mode": "0644",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "tests/migration/fixtures/r69-media/reference-jpeg-named.png",
+      "bytes": 96455,
+      "sha256": "3471cb8e6bc810c1372913ae05691dd36f5af43ccf81b042db89aa8cb09c8133",
+      "format": "jpeg",
+      "mode": "0644",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "tests/migration/fixtures/r69-media/role-1600x1200.jpg",
+      "bytes": 96455,
+      "sha256": "3471cb8e6bc810c1372913ae05691dd36f5af43ccf81b042db89aa8cb09c8133",
+      "format": "jpeg",
+      "mode": "0644",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "tests/migration/fixtures/r69-media/role-7000x2000.webp",
+      "bytes": 273528,
+      "sha256": "9f065445be6d5d870bd3c0cff086e576aa438871149e5cb095893311d31e58d2",
+      "format": "webp",
+      "mode": "0644",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "tests/migration/fixtures/r69-media/role-800x600-alpha.webp",
+      "bytes": 70,
+      "sha256": "7e20a39e6d2bfeed48615a3f3558e67c53d56965843274d3e041ea324e9afcdf",
+      "format": "webp",
+      "mode": "0644",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "build-inputs/three-tools/dsh-auto-editor-runtime-darwin-arm64-0.1.0-auto-editor31.7.2.word-safe.3.tar.gz",
+      "bytes": 11566699,
+      "sha256": "e4b6779203ad1c91239b66bbd13517d88ee8a9db77dc8212a08552e93bb8ef27",
+      "format": "tar-gzip",
+      "mode": "0644",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "build-inputs/three-tools/dsh-imagemagick-runtime-darwin-arm64-0.1.0-imagemagick7.1.2-34.macos13.1.tar.gz",
+      "bytes": 2469947,
+      "sha256": "11b68f43005bacb2453027936400164f6c20ecff125cb26ad664b5910e7d4a4f",
+      "format": "tar-gzip",
+      "mode": "0644",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "build-inputs/three-tools/minipaint-4.14.3-huizuo-local-bridge.1.tar.gz",
+      "bytes": 32100367,
+      "sha256": "1cc501627a8f05675a5a81f0552bbc8e7501aefc9be9a9d62dcaf36e04cbb3a6",
+      "format": "tar-gzip",
+      "mode": "0644",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "build-inputs/three-tools/dsh-auto-editor-runtime-darwin-arm64-0.1.0-auto-editor31.7.2.word-safe.3+k3.21f3d9369e80c211.tar.gz",
+      "bytes": 11422214,
+      "sha256": "bbd862136df160fecde19df3e72003eb08ec493bc2125f8cff723564ffe42499",
+      "format": "tar-gzip",
+      "mode": "0644",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "build-inputs/three-tools/dsh-imagemagick-runtime-darwin-arm64-0.1.0-imagemagick7.1.2-34.macos13.1+k3.95eeb56074ef7ecc.tar.gz",
+      "bytes": 2450852,
+      "sha256": "352a7bfd6e592c06aca5f1ad0cefd34b6978b33e918c6e0783c39682d33a1412",
+      "format": "tar-gzip",
+      "mode": "0644",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
+      }
+    },
+    {
+      "path": "build-inputs/signed-native/huizuo-image-decode-b3a0ab59cf06df278d9302b8faa9ec72227b21611731ea05030313d9ccbfb645",
+      "bytes": 54112,
+      "sha256": "b3a0ab59cf06df278d9302b8faa9ec72227b21611731ea05030313d9ccbfb645",
+      "format": "macho",
+      "mode": "0755",
+      "source": {
+        "kind": "reviewed-build89-input",
+        "path": "provenance/r69-input-assets.json",
+        "bytes": 215366,
+        "sha256": "b8b25cd4ab26f72a6467de76087ab27abd730d5989aeaa6fd3e98cff1cf13867"
       }
     }
-  ]
+  ],
+  "previousRevision": {
+    "bytes": 32298,
+    "sha256": "4a1e829c3de9dc9d9159ef316fde655678178d394de9b9cbf2389a79d2217d3b"
+  }
 }

@@ -1,0 +1,19 @@
+{
+  "name": "@baishang-ai/dsh-imagemagick-runtime-darwin-arm64",
+  "version": "0.1.0-imagemagick7.1.2-34.macos13.1+k3.95eeb56074ef7ecc",
+  "private": true,
+  "type": "module",
+  "files": [
+    "bin/*",
+    "licenses/*",
+    "runtime-manifest.json",
+    "README.md"
+  ],
+  "os": [
+    "darwin"
+  ],
+  "cpu": [
+    "arm64"
+  ],
+  "license": "ImageMagick AND libpng-2.0 AND IJG AND FTL"
+}

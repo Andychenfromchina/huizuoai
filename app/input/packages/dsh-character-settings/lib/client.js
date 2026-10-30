@@ -735,7 +735,6 @@ window.__ModuleLoader__.load({
       assetSavedPlaceholder: "已安全绑定；输入新 ID 可替换",
       clearBinding: "清除绑定",
       undoClear: "撤销清除",
-      rightsNote: "角色资产就绪仅表示配置完整，不代表 API 调用、付费生成或平台发布已获批准。",
       saveRole: "保存角色",
       deleteRole: "删除角色",
       confirmDelete: "确认删除",
@@ -853,8 +852,8 @@ window.__ModuleLoader__.load({
     Object.assign(en, { publicRebindExisting: "Check and rebind current configuration", publicChooseTag: "Choose tags", publicCustomTag: "Custom tag", publicAddTag: "Add tag", publicRemoveTag: "Remove tag", publicTagPending: "Add this tag first, or clear the input.", publicTagNatural: "Natural", publicTagFriendly: "Friendly", publicTagClear: "Clear" });
     Object.assign(zh, { roleSearch: '搜索角色名称或简介', roleNoMatch: '没有匹配的角色，当前草稿仍保留', roleAdvanced: '高级绑定设置', roleAI: 'AI 修改角色', roleAIUnavailable: '角色专属 AI 修改入口暂不可用，可直接编辑并保存当前角色。', roleImageMissing: '角色图片暂不可用' });
     Object.assign(en, { roleSearch: 'Search character name or introduction', roleNoMatch: 'No matching characters; the current draft is retained', roleAdvanced: 'Advanced bindings', roleAI: 'Edit character with AI', roleAIUnavailable: 'Character-specific AI editing is unavailable. Edit and save this character directly.', roleImageMissing: 'Character image unavailable', description: 'Character introduction', rolesTitle: 'Character library' });
-    Object.assign(zh, { roleSearch: "搜索角色名称或备注", roleAllStatus: "全部状态", roleStatus_ready: "本地配置可用", roleStatus_incomplete: "本地配置待补全", roleStatus_unknown: "配置状态未知", roleCategory_all: "全部角色", roleCategory_public: "公共虚拟角色", roleCategory_real: "真人角色", roleCategory_unknown: "类别未标识", roleSelect: "选择角色", roleEdit: "编辑角色", roleDetails: "角色详情", roleReturn: "返回角色库", roleAddReal: "添加真人角色", roleRealUnavailable: "真人创建接口尚未接入，暂不可添加。未标识类别的角色仍可在全部角色中查看。", roleNoResults: "没有符合条件的角色", rolePickVisible: "请选择当前列表中的角色", roleNoImage: "暂无角色图片", roleAuthorization: "授权状态", roleAuthorizationUnknown: "未核验", roleLocalReference: "本地参考图", roleHasReference: "已保存参考图", roleProvider: "方舟配置", roleProviderUnknown: "配置待核对", roleSelectionExpired: "所选角色已失效，请返回角色库重新选择。", roleSavedBoundary: "保存角色不会自动生成视频。本地配置状态不代表授权或实际调用已验证。" });
-    Object.assign(en, { roleSearch: "Search character names or notes", roleAllStatus: "All statuses", roleStatus_ready: "Local configuration available", roleStatus_incomplete: "Local configuration incomplete", roleStatus_unknown: "Configuration status unknown", roleCategory_all: "All characters", roleCategory_public: "Public virtual characters", roleCategory_real: "Real-person characters", roleCategory_unknown: "Category not identified", roleSelect: "Select character", roleEdit: "Edit character", roleDetails: "Character details", roleReturn: "Back to character library", roleAddReal: "Add real-person character", roleRealUnavailable: "Real-person creation is not connected. Characters without a category remain under All characters.", roleNoResults: "No matching characters", rolePickVisible: "Select a character from the current list", roleNoImage: "No character image", roleAuthorization: "Authorization", roleAuthorizationUnknown: "Not verified", roleLocalReference: "Local reference image", roleHasReference: "Reference image saved", roleProvider: "Ark configuration", roleProviderUnknown: "Configuration needs checking", roleSelectionExpired: "This character is no longer available. Return to the library and select another.", roleSavedBoundary: "Saving a character does not generate video. Local configuration status does not verify authorization or actual calls." });
+    Object.assign(zh, { roleSearch: "搜索角色名称或备注", roleAllStatus: "全部状态", roleStatus_ready: "本地配置可用", roleStatus_incomplete: "本地配置待补全", roleStatus_unknown: "配置状态未知", roleCategory_all: "全部角色", roleCategory_public: "公共虚拟角色", roleCategory_real: "真人角色", roleCategory_unknown: "类别未标识", roleSelect: "选择角色", roleEdit: "编辑角色", roleDetails: "角色详情", roleReturn: "返回角色库", roleAddReal: "添加真人角色", roleRealUnavailable: "真人创建接口尚未接入，暂不可添加。未标识类别的角色仍可在全部角色中查看。", roleNoResults: "没有符合条件的角色", rolePickVisible: "请选择当前列表中的角色", roleNoImage: "暂无角色图片", roleLocalReference: "本地参考图", roleHasReference: "已保存参考图", roleProvider: "方舟配置", roleProviderUnknown: "配置待核对", roleSelectionExpired: "所选角色已失效，请返回角色库重新选择。", roleSavedBoundary: "保存角色不会自动生成视频。本地配置状态不代表实际调用已验证。" });
+    Object.assign(en, { roleSearch: "Search character names or notes", roleAllStatus: "All statuses", roleStatus_ready: "Local configuration available", roleStatus_incomplete: "Local configuration incomplete", roleStatus_unknown: "Configuration status unknown", roleCategory_all: "All characters", roleCategory_public: "Public virtual characters", roleCategory_real: "Real-person characters", roleCategory_unknown: "Category not identified", roleSelect: "Select character", roleEdit: "Edit character", roleDetails: "Character details", roleReturn: "Back to character library", roleAddReal: "Add real-person character", roleRealUnavailable: "Real-person creation is not connected. Characters without a category remain under All characters.", roleNoResults: "No matching characters", rolePickVisible: "Select a character from the current list", roleNoImage: "No character image", roleLocalReference: "Local reference image", roleHasReference: "Reference image saved", roleProvider: "Ark configuration", roleProviderUnknown: "Configuration needs checking", roleSelectionExpired: "This character is no longer available. Return to the library and select another.", roleSavedBoundary: "Saving a character does not generate video. Local configuration status does not verify actual calls." });
     Object.assign(zh, { roleLocalState: "本地配置", roleActualCall: "实际调用", rolePortraitAsset: "人像素材", roleVideoVoice: "视频参考声音", roleRecheckHint: "更换方舟配置或 Key 后，关联角色需重新核验。" });
     Object.assign(en, { roleLocalState: "Local configuration", roleActualCall: "Actual calls", rolePortraitAsset: "Portrait asset", roleVideoVoice: "Video reference voice", roleRecheckHint: "Recheck associated characters after changing the Ark configuration or Key." });
     Object.assign(zh, { roleCardType_public: "公共角色", roleCardType_unknown: "未分类" });
@@ -994,7 +993,7 @@ window.__ModuleLoader__.load({
       .bs-reference-meta{margin:3px 0 10px;color:var(--dsw-alias-label-quaternary,#999fa8);font-size:10px;line-height:15px}
       .bs-reference-actions{display:flex;flex-wrap:wrap;gap:7px}.bs-reference-actions .bs-button{height:32px;padding:0 10px;font-size:11px}
       .bs-file-input{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
-      .bs-rights-note{margin:10px 0 0;color:var(--dsw-alias-label-quaternary,#999fa8);font-size:10px;line-height:16px}
+      .bs-form-note{margin:10px 0 0;color:var(--dsw-alias-label-quaternary,#999fa8);font-size:10px;line-height:16px}
       .bs-editor-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:20px;padding-top:16px;border-top:1px solid var(--dsw-alias-border-l2,#e8e9ec)}
       .bs-actions-right{display:flex;gap:8px;margin-left:auto}
       .bs-empty{min-height:360px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;color:var(--dsw-alias-label-tertiary,#7c828c)}
@@ -1529,7 +1528,6 @@ window.__ModuleLoader__.load({
             h("p", null, t(videoConfigState === "error" ? "videoLoadFailed" : builtin ? "roleDefaultUnavailable" : "videoOldBinding")),
             h("button", { type: "button", className: "bs-text-action", disabled, onClick: () => openSection("models") }, t("roleOpenModels"))) : null,
           issues.length ? h("div", { className: "bs-role-detail-warning", role: "status" }, issues.map(reason => h("p", { key: reason }, reasonText(reason)))) : null,
-          category !== "public" ? h("p", { className: "bs-section-copy" }, t("roleAuthorization") + ": " + t("roleAuthorizationUnknown")) : null,
           h("section", { className: "bs-role-materials", "aria-label": t("roleAppearanceAndVoice") },
             h("h4", null, t("roleAppearanceAndVoice")),
             h("div", { className: "bs-role-material-row" }, h("span", null, t("rolePortraitAsset")),
@@ -3187,8 +3185,8 @@ window.__ModuleLoader__.load({
             h(RoleTags, { draft, setDraft, disabled: manualBusy, t }),
             field(t("publicNotes"), h("textarea", { className: "bs-textarea", value: draft.usageNotes ?? "", disabled: manualBusy,
               onChange: event => updateDraft("usageNotes", event.target.value) }))),
-          !ready && draft.builtinAssets?.source !== BUILTIN_SOURCE ? h("p", { className: "bs-rights-note" }, t(draft.roleType === "real" ? "realIncomplete" : "readiness")) : null,
-          h("p", { className: "bs-rights-note" }, t("rightsNote"))),
+          !ready && draft.builtinAssets?.source !== BUILTIN_SOURCE ? h("p", { className: "bs-form-note" }, t(draft.roleType === "real" ? "realIncomplete" : "readiness")) : null,
+          null),
           h("div", { className: "bs-editor-actions" },
             !newRole ? h("button", {
               className: `bs-button bs-button-danger${deleteArmed ? " is-confirm" : ""}`,

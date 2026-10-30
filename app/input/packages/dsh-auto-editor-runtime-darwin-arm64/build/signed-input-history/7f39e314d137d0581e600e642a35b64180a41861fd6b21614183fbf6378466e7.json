@@ -1,0 +1,420 @@
+{
+  "schema": "huizuo-auto-editor-runtime-candidate.v1",
+  "version": "31.7.2",
+  "upstreamRelease": "https://github.com/WyattBlue/auto-editor/releases/tag/31.7.2",
+  "architecture": "arm64",
+  "binaryMinimumMacOS": "13.0",
+  "productMinimumMacOS": "13.0",
+  "binary": {
+    "path": "bin/auto-editor",
+    "bytes": 27382728,
+    "sha256": "7ffc4bef4037654d1f4c38b33c9f9da66ab2682d855dd918c67f29d688948894",
+    "buildKind": "original-supplier-source-rebuild",
+    "signature": "adhoc linker signature; Developer ID signing NOT_RUN",
+    "supersedesSignedBinarySha256": "4599d56a35542604f9f67760fe3a92ac49aa3533d89235cd567cec614bffdafc",
+    "supersedesMacOS15RebuildSha256": "e321ee7f63130612356bb3071568dd49cb62e0d982ba2d4a8f4eab21bf326313"
+  },
+  "planning": {
+    "cutSentinel": 99999,
+    "v1Timebase": "rational frames",
+    "wordMarginSeconds": 0.1,
+    "minimumCutSeconds": 0.3,
+    "adapterSha256": "84e516af113638713359d63715e55e55c8cf96bb66be73acb43ac2a4f6c9cf33",
+    "signedOriginalPlanReproduced": true,
+    "rebuiltOriginalPlanReproduced": true
+  },
+  "productUse": "Candidate timeline only; use verified ASR word binding and existing selection.keep/render/subtitle/card chain.",
+  "thirdParty": {
+    "components": [
+      {
+        "name": "lamer",
+        "sourceUrl": "https://github.com/basswood-io/bwlame/archive/refs/tags/v3.101.0.tar.gz",
+        "sourceArchiveBytes": 404521,
+        "sourceArchiveSha256": "506d8a6e855f59151a5407d848557f9ac10acad6ff61718c7b0b3441221bfe72",
+        "sourceBundleMember": "sources/lamer/source.archive",
+        "originalRecipeSha256": "81839b16fdc401e20b73389d05f32a7656008f43bcb960feff290d6f08fc109e",
+        "matchesOriginalRecipeDigest": false,
+        "notices": [
+          {
+            "path": "licenses/lamer/0-LICENSE",
+            "bytes": 26517,
+            "sha256": "246041b6ecf9bc32d718a62c57877c78b5eb397b6467e74ed7ae2626ab189c30"
+          }
+        ]
+      },
+      {
+        "name": "opus",
+        "sourceUrl": "https://ftp.osuosl.org/pub/xiph/releases/opus/opus-1.6.1.tar.gz",
+        "sourceArchiveBytes": 10472813,
+        "sourceArchiveSha256": "6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1",
+        "sourceBundleMember": "sources/opus/source.archive",
+        "originalRecipeSha256": "6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1",
+        "matchesOriginalRecipeDigest": true,
+        "notices": [
+          {
+            "path": "licenses/opus/0-AUTHORS",
+            "bytes": 239,
+            "sha256": "f9fd849e652219ce98e008303370b352d37663d0ffb27b8dc514ad93c9c7438b"
+          },
+          {
+            "path": "licenses/opus/1-COPYING",
+            "bytes": 1945,
+            "sha256": "01e1167d54a096d123cf6dfbbeb19587278845c6481d2d66d545669846079551"
+          }
+        ]
+      },
+      {
+        "name": "libvpx",
+        "sourceUrl": "https://github.com/webmproject/libvpx/archive/refs/tags/v1.17.0.tar.gz",
+        "sourceArchiveBytes": 5670546,
+        "sourceArchiveSha256": "1020f184046187baa2985dbde38e0691f49c44088bca7a1842b0236c6081dc0a",
+        "sourceBundleMember": "sources/libvpx/source.archive",
+        "originalRecipeSha256": "1020f184046187baa2985dbde38e0691f49c44088bca7a1842b0236c6081dc0a",
+        "matchesOriginalRecipeDigest": true,
+        "notices": [
+          {
+            "path": "licenses/libvpx/0-AUTHORS",
+            "bytes": 9579,
+            "sha256": "8a98b560e5314713550e6d3ba2d8acf3ef54dfc870fc448bef08a7c57648a0bd"
+          },
+          {
+            "path": "licenses/libvpx/1-LICENSE",
+            "bytes": 1537,
+            "sha256": "8267348d5af1262c11d1a08de2f5afc77457755f1ac658627dd9acf71011d615"
+          },
+          {
+            "path": "licenses/libvpx/2-PATENTS",
+            "bytes": 1436,
+            "sha256": "cc3273e0694ea5896145e0677699b53471b03ea43021ddc50e7923fbb9f5023c"
+          },
+          {
+            "path": "licenses/libvpx/3-LICENSE",
+            "bytes": 1475,
+            "sha256": "9702de7e4117a8e2b20dafab11ffda58c198aede066406496bef670d40a22138"
+          },
+          {
+            "path": "licenses/libvpx/4-AUTHORS.TXT",
+            "bytes": 137,
+            "sha256": "3edb5f5496bfff3d6d4a62fa75fe996b814920d0d6e348c2e65c589e7ac5d177"
+          },
+          {
+            "path": "licenses/libvpx/5-LICENSE.TXT",
+            "bytes": 1496,
+            "sha256": "5aec868f669e384a22372a4e8a1a6cd7d44c64cd451f960ca69cc170d1e13acf"
+          },
+          {
+            "path": "licenses/libvpx/6-PATENTS.TXT",
+            "bytes": 1436,
+            "sha256": "cc3273e0694ea5896145e0677699b53471b03ea43021ddc50e7923fbb9f5023c"
+          },
+          {
+            "path": "licenses/libvpx/7-LICENSE",
+            "bytes": 1506,
+            "sha256": "2b2cc1180c7e6988328ad2033b04b80117419db9c4c584918bbb3cfec7e9364f"
+          },
+          {
+            "path": "licenses/libvpx/8-LICENSE",
+            "bytes": 1069,
+            "sha256": "d7dd0396ec46975e1bf9093680068ef301bc0ed204603e623a6f7073ab922ab1"
+          },
+          {
+            "path": "licenses/libvpx/9-LICENSE",
+            "bytes": 936,
+            "sha256": "719d8fa235f2068e0ae6d6a7dceb0a7720d7840f0f0ebed29957989e6ded3cd8"
+          }
+        ]
+      },
+      {
+        "name": "dav1d",
+        "sourceUrl": "https://code.videolan.org/videolan/dav1d/-/archive/1.5.4/dav1d-1.5.4.tar.bz2",
+        "sourceArchiveBytes": 1228274,
+        "sourceArchiveSha256": "2abfb0c89212e6e4733a54e0ae509ec00a5b845a6360946f918806e14aedb011",
+        "sourceBundleMember": "sources/dav1d/source.archive",
+        "originalRecipeSha256": "2abfb0c89212e6e4733a54e0ae509ec00a5b845a6360946f918806e14aedb011",
+        "matchesOriginalRecipeDigest": true,
+        "notices": [
+          {
+            "path": "licenses/dav1d/0-COPYING",
+            "bytes": 1317,
+            "sha256": "dd92c3c2247c5651606fc23a5e2d6a1ebc5ace9a3e49cbde0e12f05ad1cb1ee5"
+          },
+          {
+            "path": "licenses/dav1d/1-PATENTS",
+            "bytes": 5730,
+            "sha256": "335eca574598bf4ca181b12f708d6669e5a5e78c8e1513e5b35fa1f03901484b"
+          }
+        ]
+      },
+      {
+        "name": "libsvtav1",
+        "sourceUrl": "https://gitlab.com/AOMediaCodec/SVT-AV1/-/archive/v4.2.0/SVT-AV1-v4.2.0.tar.bz2",
+        "sourceArchiveBytes": 10334915,
+        "sourceArchiveSha256": "512f2ea5649e3e76c2dddcc25c2556fb67a9582baaab207c9c96161c94659dad",
+        "sourceBundleMember": "sources/libsvtav1/source.archive",
+        "originalRecipeSha256": "512f2ea5649e3e76c2dddcc25c2556fb67a9582baaab207c9c96161c94659dad",
+        "matchesOriginalRecipeDigest": true,
+        "notices": [
+          {
+            "path": "licenses/libsvtav1/0-LICENSE-BSD2.md",
+            "bytes": 1316,
+            "sha256": "c582fcbeb9cf972a60d298bfaf41dc5adff2dd14208946edcb9bb56a281e8438"
+          },
+          {
+            "path": "licenses/libsvtav1/1-LICENSE.md",
+            "bytes": 1709,
+            "sha256": "0acc2fcb27472bdc9aaf8b71f37055bbdac4f54671b7d922f241bd7fcd0dd3e6"
+          },
+          {
+            "path": "licenses/libsvtav1/2-PATENTS.md",
+            "bytes": 5767,
+            "sha256": "20678ab10402659106dc4c147c97b2a6e94b5c0695415e15a8f195ebc3547922"
+          },
+          {
+            "path": "licenses/libsvtav1/3-LICENSE",
+            "bytes": 1506,
+            "sha256": "043dcfd059386f9facd376351b2bd79325778744aa442177390cdfcca54babed"
+          },
+          {
+            "path": "licenses/libsvtav1/4-LICENSE",
+            "bytes": 2247,
+            "sha256": "c0f99a208799ca20c9ccf31a30533d49334eb458dca5a3d14f9afe3e884e5d7d"
+          }
+        ]
+      },
+      {
+        "name": "whisper",
+        "sourceUrl": "https://github.com/ggml-org/whisper.cpp/archive/refs/tags/v1.9.4.tar.gz",
+        "sourceArchiveBytes": 9353438,
+        "sourceArchiveSha256": "57e280cee375ab02425b806ad5146b99f6eb9357e3c2b31357c8a6af2e2e44ae",
+        "sourceBundleMember": "sources/whisper/source.archive",
+        "originalRecipeSha256": "57e280cee375ab02425b806ad5146b99f6eb9357e3c2b31357c8a6af2e2e44ae",
+        "matchesOriginalRecipeDigest": true,
+        "notices": [
+          {
+            "path": "licenses/whisper/0-AUTHORS",
+            "bytes": 21736,
+            "sha256": "09800c8c5bdf54bcfd65d869c85ea1b1756016f15798bef9e706ca390ab04f12"
+          },
+          {
+            "path": "licenses/whisper/1-LICENSE",
+            "bytes": 1078,
+            "sha256": "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d"
+          },
+          {
+            "path": "licenses/whisper/2-LICENSE",
+            "bytes": 1069,
+            "sha256": "3fa8d70be1f0deb5fb971a9c36cfbdcdc904fa46646560f9ac859494b40248b6"
+          },
+          {
+            "path": "licenses/whisper/3-LICENSE.md",
+            "bytes": 1052,
+            "sha256": "d33e835c372360941e425214c06c2063f7058d850b9a0153d5a624c1cab9bf31"
+          },
+          {
+            "path": "licenses/whisper/4-LICENSE",
+            "bytes": 1279,
+            "sha256": "fff3c2ad5a861a1dedc227f08afca28a12bd6fd80a11e0095901262c4fe61d16"
+          },
+          {
+            "path": "licenses/whisper/5-LICENSE",
+            "bytes": 1279,
+            "sha256": "fff3c2ad5a861a1dedc227f08afca28a12bd6fd80a11e0095901262c4fe61d16"
+          },
+          {
+            "path": "licenses/whisper/6-LICENSE",
+            "bytes": 1279,
+            "sha256": "fff3c2ad5a861a1dedc227f08afca28a12bd6fd80a11e0095901262c4fe61d16"
+          }
+        ]
+      },
+      {
+        "name": "x264",
+        "sourceUrl": "https://code.videolan.org/videolan/x264/-/archive/b35605ace3ddf7c1a5d67a2eb553f034aef41d55/x264-b35605ace3ddf7c1a5d67a2eb553f034aef41d55.tar.bz2",
+        "sourceArchiveBytes": 848719,
+        "sourceArchiveSha256": "6eeb82934e69fd51e043bd8c5b0d152839638d1ce7aa4eea65a3fedcf83ff224",
+        "sourceBundleMember": "sources/x264/source.archive",
+        "originalRecipeSha256": "6eeb82934e69fd51e043bd8c5b0d152839638d1ce7aa4eea65a3fedcf83ff224",
+        "matchesOriginalRecipeDigest": true,
+        "notices": [
+          {
+            "path": "licenses/x264/0-AUTHORS",
+            "bytes": 1999,
+            "sha256": "783150c1bef404fc7140924f3006eff27c940ea73ef38b3bc76fcb9c173229a5"
+          },
+          {
+            "path": "licenses/x264/1-COPYING",
+            "bytes": 17992,
+            "sha256": "32b1062f7da84967e7019d01ab805935caa7ab7321a7ced0e30ebe75e5df1670"
+          }
+        ]
+      },
+      {
+        "name": "x265",
+        "sourceUrl": "https://github.com/Multicorewareinc/x265/releases/download/4.3/x265_4.3.tar.gz",
+        "sourceArchiveBytes": 2052112,
+        "sourceArchiveSha256": "83c53e4c8bbb8f1e33ed59e10a7d621d1d7801ca853910c3eb41f038b8ffb121",
+        "sourceBundleMember": "sources/x265/source.archive",
+        "originalRecipeSha256": "83c53e4c8bbb8f1e33ed59e10a7d621d1d7801ca853910c3eb41f038b8ffb121",
+        "matchesOriginalRecipeDigest": true,
+        "notices": [
+          {
+            "path": "licenses/x265/0-COPYING",
+            "bytes": 18120,
+            "sha256": "d8afb1bcc7a2cfc603683b168d6987ef0a48e59e0da3693bf55c5d33b67e2b49"
+          },
+          {
+            "path": "licenses/x265/1-LICENSE.txt",
+            "bytes": 849,
+            "sha256": "47f15d63e82eb8a4de6e46471d5f96cf6d052fd5355944a002c3157880248b69"
+          },
+          {
+            "path": "licenses/x265/2-LICENSE.txt",
+            "bytes": 1057,
+            "sha256": "950e288a2548cb33f6a90d23958806b0803f510ab17c600d661619a73ae3a6c8"
+          }
+        ]
+      },
+      {
+        "name": "zlib",
+        "sourceUrl": "https://zlib.net/zlib-1.3.2.tar.gz",
+        "sourceArchiveBytes": 1502830,
+        "sourceArchiveSha256": "bb329a0a2cd0274d05519d61c667c062e06990d72e125ee2dfa8de64f0119d16",
+        "sourceBundleMember": "sources/zlib/source.archive",
+        "originalRecipeSha256": "bb329a0a2cd0274d05519d61c667c062e06990d72e125ee2dfa8de64f0119d16",
+        "matchesOriginalRecipeDigest": true,
+        "notices": [
+          {
+            "path": "licenses/zlib/0-LICENSE",
+            "bytes": 1002,
+            "sha256": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2"
+          },
+          {
+            "path": "licenses/zlib/1-LICENSE_1_0.txt",
+            "bytes": 1359,
+            "sha256": "36266a8fd073568394cb81cdb2b124f7fdae2c64c1a7ed09db34b4d22efa2951"
+          },
+          {
+            "path": "licenses/zlib/2-LICENSE.Info-Zip",
+            "bytes": 3509,
+            "sha256": "fc686023047ce5ce3a18a9b8a777156f0e475929d3de06bac279f3c025d2b2ca"
+          }
+        ]
+      },
+      {
+        "name": "ffmpeg",
+        "sourceUrl": "https://codeload.github.com/FFmpeg/FFmpeg/tar.gz/refs/tags/n9.0.2",
+        "sourceArchiveBytes": 17319950,
+        "sourceArchiveSha256": "6e374ed621e48faa40639307dff48ba6fe574a509977956d2cce9669b7cc27e9",
+        "sourceBundleMember": "sources/ffmpeg/source.archive",
+        "originalRecipeSha256": "8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e",
+        "matchesOriginalRecipeDigest": false,
+        "notices": [
+          {
+            "path": "licenses/ffmpeg/0-COPYING.GPLv2",
+            "bytes": 18092,
+            "sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643"
+          },
+          {
+            "path": "licenses/ffmpeg/1-COPYING.GPLv3",
+            "bytes": 35147,
+            "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+          },
+          {
+            "path": "licenses/ffmpeg/2-COPYING.LGPLv2.1",
+            "bytes": 26517,
+            "sha256": "246041b6ecf9bc32d718a62c57877c78b5eb397b6467e74ed7ae2626ab189c30"
+          },
+          {
+            "path": "licenses/ffmpeg/3-COPYING.LGPLv3",
+            "bytes": 7651,
+            "sha256": "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768"
+          },
+          {
+            "path": "licenses/ffmpeg/4-LICENSE.md",
+            "bytes": 4346,
+            "sha256": "2e1d16c72fd74e12063776371da757322f8b77589386532f4fd8634bde7de1af"
+          }
+        ]
+      },
+      {
+        "name": "auto-editor",
+        "sourceUrl": "https://codeload.github.com/WyattBlue/auto-editor/tar.gz/refs/tags/31.7.2",
+        "sourceArchiveBytes": 12017293,
+        "sourceArchiveSha256": "8dd70c1f56b2533995249f2029ba807e9f630355514994aca8ca65ba88bebf89",
+        "sourceBundleMember": "sources/auto-editor/source.archive",
+        "originalRecipeSha256": null,
+        "matchesOriginalRecipeDigest": null,
+        "notices": [
+          {
+            "path": "licenses/auto-editor/0-LICENSE",
+            "bytes": 1210,
+            "sha256": "ca2abdf695884c77ea4b4a5b64ca7b732d9d9dbade4eebc1c2e76c53e9e3bc83"
+          },
+          {
+            "path": "licenses/auto-editor/1-license.nim",
+            "bytes": 4442,
+            "sha256": "ee7a51341d4823c2e8b12b47eb18ded5c9d85c9b64ddd7f54406a3395c7adf15"
+          },
+          {
+            "path": "licenses/auto-editor/2-LICENSE",
+            "bytes": 1211,
+            "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+          },
+          {
+            "path": "licenses/auto-editor/3-LICENSE",
+            "bytes": 1101,
+            "sha256": "575aa5d3809bdc35ae7ff6d068675e9cb3b494f9eb3f017aa71aa38576c56749"
+          },
+          {
+            "path": "licenses/auto-editor/4-LICENSE",
+            "bytes": 1058,
+            "sha256": "8dc0d2b430622fdd68b781dd3b5fee08db4c976bc8903c80a274ff8044d73738"
+          }
+        ]
+      },
+      {
+        "name": "nimcrypto",
+        "sourceUrl": "https://codeload.github.com/cheatfate/nimcrypto/tar.gz/refs/tags/v0.7.3",
+        "sourceArchiveBytes": 2231138,
+        "sourceArchiveSha256": "67fe3100593ce1fa89f73b4571241f200e53611401991fa99431c7ce1c80054d",
+        "sourceBundleMember": "sources/nimcrypto/source.archive",
+        "originalRecipeSha256": null,
+        "matchesOriginalRecipeDigest": null,
+        "notices": [
+          {
+            "path": "licenses/nimcrypto/0-LICENSE",
+            "bytes": 1071,
+            "sha256": "a31b6ee2f39dc2bcaa3515656c867743f907cd5d6fc836c9bacbd113b20f04ab"
+          }
+        ]
+      }
+    ],
+    "notPureUnlicense": true,
+    "actualStaticLinkageIndependentlyRebuilt": true,
+    "distributionReview": "REVIEW_PENDING",
+    "sourceBundle": {
+      "filename": "auto-editor-31.7.2-corresponding-source-input-r2-macos13.tar.gz",
+      "bytes": 72695950,
+      "sha256": "01905a7a6d65e8820248c33035ef151e0f85e9a90e5a2cbd2c180bbc6267f3da",
+      "scope": "Companion input delivered separately; not yet published or committed."
+    },
+    "sourceDifferences": [
+      "LAMER renamed repository archive differs from the old recipe digest; exact new and original identities retained.",
+      "FFmpeg official n9.0.2 tag archive used after original release tarball TLS failure; not claimed byte-identical to the release tarball."
+    ],
+    "upstreamFFmpegPatchRetained": true,
+    "nimStandardLibraryNotice": "licenses/Nim-MIT.txt"
+  },
+  "status": "SOURCE_REBUILT_INPUT_NOT_DEVELOPER_ID_SIGNED_NOT_APP_ACCEPTED",
+  "humanListening": "NOT_RUN_FOR_NEW_BINARY",
+  "productIntegrated": false,
+  "finalAppAccepted": false,
+  "macOS13MachineTested": false,
+  "compatibility": {
+    "objectMetadata": "PASS: 1818 library/executable objects plus 137 Nim objects at or below macOS13.0",
+    "unguardedAvailability": "Initial two BLAS warnings corrected by source patch; rebuilt whisper with availability errors enabled and zero warnings",
+    "actualMacOS13Execution": "NOT_RUN",
+    "machOPatching": false
+  },
+  "previousManifestSha256": "771e4bf5cc827ac9d16e94f408ccce2498469f53a51789e9b676c4c40e7f21bc"
+}

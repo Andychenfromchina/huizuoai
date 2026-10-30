@@ -63,7 +63,7 @@ class AudioPreflightTest(unittest.TestCase):
     def test_valid_job_stays_before_paid_execution(self) -> None:
         code, result = self.run_job()
         self.assertEqual(code, 0, result)
-        self.assertEqual(result["decision"], "READY_FOR_PAID_APPROVAL")
+        self.assertEqual(result["decision"], "READY")
         self.assertEqual(result["credential_source"], "environment_only_at_external_adapter")
         self.assertFalse(result["submits_paid_job"])
 
@@ -75,11 +75,14 @@ class AudioPreflightTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("OUTPUT_EXISTS", {e["code"] for e in result["errors"]})
 
-    def test_missing_consent_is_blocked(self) -> None:
-        self.job["reference_audio"][0]["consent_reference"] = ""
+    def test_no_consent_budget_or_approval_is_required(self) -> None:
+        # Rebased for R69 (UR-12, UR-16): a reference needs no consent record and the job no budget or approval flag.
+        del self.job["reference_audio"][0]["rights_confirmed"]
+        del self.job["reference_audio"][0]["consent_reference"]
+        del self.job["cost"]
         code, result = self.run_job()
-        self.assertEqual(code, 2)
-        self.assertIn("VOICE_CONSENT", {e["code"] for e in result["errors"]})
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result["decision"], "READY")
 
     def test_wrong_type_enum_returns_structured_failure(self) -> None:
         self.job["version"] = []

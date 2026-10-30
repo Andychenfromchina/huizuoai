@@ -359,6 +359,8 @@ export type MembershipClientOptions = {
     getSession?: () => MembershipSession | undefined;
     getSessionGeneration?: () => number;
     fetch?: typeof globalThis.fetch;
+    /** R69 / UR-14: the wait between transient retries (default: a real abortable timer); tests inject their clock. */
+    sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
     usageOutbox?: UsageOutbox;
     requestStore?: RequestStateStore;
     /** Only tests or explicitly offline prototypes may opt out of restart safety. */
@@ -599,6 +601,8 @@ export declare class MembershipClient {
     private readonly messagesAttributionContractVersion;
     private readonly messagesPayloads;
     private outboxFlushInProgress;
+    private usageFlushTimer;
+    private usageFlushAttempt;
     private usageTail;
     private receiptBindingCheck?;
     private readonly activeRequestIds;
@@ -738,6 +742,8 @@ export declare class MembershipClient {
     private makeCall;
     flushUsage(event: UsageEventPayload, capturedSession?: MembershipDirectSession): Promise<UsageSettlementResult>;
     private flushUsageLocked;
+    /** R69 / UR-14: re-send queued usage events automatically, with bounded backoff; a caller's flush still works. */
+    private scheduleUsageFlush;
     /** Flush the existing queue under the same send gate as first settlement and single-event replay. */
     flushUsageOutbox(): Promise<{
         deadLettered?: number | undefined;
@@ -773,6 +779,8 @@ export declare class MembershipClient {
     private currentMemberId;
     private assertMember;
     private request;
+    /** R69 / UR-14: the same request again after a transient failure, bounded; the caller's abort always wins. */
+    private withTransientRetry;
     private requestOnce;
 }
 export declare class MembershipApiError extends Error {
@@ -837,5 +845,11 @@ export declare function createMembershipResolver(client: MembershipClient): (con
     finalPayload?: Readonly<Record<string, unknown>>;
     /** Host-derived native pricing; never read from UI, payload, or server response fields. */
     trustedImageEstimate?: MembershipImageInputEstimate;
+    /** R69 UR-14 (option a): the step's request identity, minted by the Host before its first billing call. */
+    identity?: {
+        requestId: string;
+        authorizationIdempotencyKey: string;
+        usageIdempotencyKey: string;
+    };
 }) => Promise<MembershipCall>;
 export { MembershipProxyClient, normalizeMembershipNativeContext, type ProxyRequestResult } from './proxy.js';

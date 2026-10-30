@@ -404,6 +404,14 @@ export interface SubtitleDisplayProjection {
         layers?: { trackId: string; text: string }[];
     }[];
 }
+export interface EditedCoverBinding {
+    ownerEpoch: string; sessionId: string; taskId: string; workId: string; workVersion: number;
+    draftId: string; draftVersion: number; sourceSha256: string;
+    target: {platform: string; orientation: Orientation}; canvas: {width:number; height:number};
+}
+export interface EditedCover {
+    image: SourceFile; project: SourceFile; binding: EditedCoverBinding;
+}
 export interface RendererInput {
     /** Host-only execution budget; excluded from stable operation intent. */
     execution?: {
@@ -429,6 +437,8 @@ export interface RendererInput {
     content: Omit<Content, 'transcriptRefs'> & {
         transcripts?: SourceFile[];
         wav?: SourceFile;
+        /** Host-resolved original-session uploads for one explicit cover revision. */
+        editedCover?: EditedCover;
     };
     /** Newly allocated absolute output directory; only the Host sets it. */
     outputRoot: string;
@@ -650,10 +660,6 @@ export interface GenerationCostPolicyInput {
     amount_scale: 1000000;
     max_amount_units: string | null;
 }
-export interface GenerationCostPolicy extends GenerationCostPolicyInput {
-    ownerEpoch: string;
-    revision: string;
-}
 export interface GenerationReadinessCheck {
     state: 'ready' | 'blocked' | 'unknown';
     code: string | null;
@@ -688,14 +694,6 @@ export type VideoSettingsRequest = {
     ownerEpoch: string;
     expectedRevision: string;
     maxConcurrent: number;
-} | {
-    action: 'readCostPolicy';
-    ownerEpoch: string;
-} | {
-    action: 'saveCostPolicy';
-    ownerEpoch: string;
-    expectedRevision: string;
-    policy: GenerationCostPolicyInput;
 } | {
     action: 'prepareSelectionFrames';
     ownerEpoch: string;
@@ -1001,9 +999,6 @@ export type VideoSettingsSuccess = ResponseIdentity & {
 } & ({
     action: 'readGenerationConcurrency' | 'saveGenerationConcurrency';
     generationConcurrency: GenerationConcurrency;
-} | {
-    action: 'readCostPolicy' | 'saveCostPolicy';
-    costPolicy: GenerationCostPolicy;
 } | {
     action: 'ensureTask';
     currentTask: TaskRef;
@@ -1444,7 +1439,6 @@ export interface GenerationPreparationRequest {
     topic: string;
     basePromptPath: string;
     dialoguePath?: string;
-    rightsPath?: string;
 }
 export interface ExecutionEvent {
     eventId: string;
@@ -1481,12 +1475,45 @@ export interface WorkSummary {
     status: string;
     versions: WorkVersionSummary[];
 }
+/** R69 / UR-02 (C §4.2): the closed submission block of one paid request, as generation-status.js validates it. */
+export interface GenerationSubmission {
+    schemaVersion: 1;
+    requestId: string;
+    attemptCount: number;
+    attempts: {
+        n: number;
+        at: string;
+        outcome: 'ACCEPTED' | 'NOT_ACCEPTED_PROVEN' | 'RATE_LIMITED' | 'REJECTED' | 'UNKNOWN';
+        httpStatus: number | null;
+        providerCode: string | null;
+    }[];
+    originalCheck: {
+        verdict: 'PENDING' | 'ACCEPTED' | 'NOT_ACCEPTED' | 'UNKNOWN';
+        checkedAt: string;
+        reads: number;
+        reason: 'SETTLING' | 'EMPTY_WINDOW' | 'SEED_MATCH' | 'CANDIDATES_PRESENT' | 'AMBIGUOUS_CANDIDATES' | 'LIST_INCOMPLETE' | 'LIST_UNTRUSTED' | 'NO_POSITIVE_CONTROL' | 'RETENTION_EXCEEDED';
+    } | null;
+    tasksCreated: 0 | 1 | null;
+}
+/** R69 (C §4.2 v1.2, R69-REPORT-CONTRACT §2): one paid job as the card and the run report show it; never an amount. */
+export interface GenerationCostJob {
+    jobId: string;
+    provider: 'volcengine-ark';
+    model: string;
+    spec: string;
+    requestRef: string;
+    providerTaskId: string | null;
+    usage: { completionTokens: number; totalTokens: number | null } | null;
+    status: 'QUEUED' | 'SUBMITTED' | 'COMPLETED' | 'NOT_CHARGED' | 'UNKNOWN';
+    originalChecked: boolean;
+    resubmissions: number;
+}
 /** Safe T1 durable status and trusted T3 display data; no native proof crosses Remote. */
 export interface GenerationStatusView {
     schemaVersion: 1;
     durableJobId: string;
     revision: number;
-    phase: 'PREPARING' | 'WAITING_FOR_RIGHTS' | 'READY' | 'QUEUED' | 'NEEDS_CONFIRMATION' | 'SUBMITTING' | 'GENERATING' | 'DOWNLOADING' | 'QC' | 'DELIVERY_PENDING' | 'DELIVERED' | 'SUBMISSION_UNCERTAIN' | 'COLLECTION_STOPPED' | 'COLLECTION_DEADLINE_REACHED' | 'QC_FAILED' | 'FAILED' | 'CANCELLED';
+    phase: 'PREPARING' | 'READY' | 'QUEUED' | 'SUBMITTING' | 'GENERATING' | 'DOWNLOADING' | 'QC' | 'DELIVERY_PENDING' | 'DELIVERED' | 'SUBMISSION_UNCERTAIN' | 'COLLECTION_STOPPED' | 'COLLECTION_DEADLINE_REACHED' | 'QC_FAILED' | 'FAILED' | 'CANCELLED';
     code: string | null;
     updatedAt: string;
     elapsedMs: number;
@@ -1494,6 +1521,8 @@ export interface GenerationStatusView {
     taskIdKnown: boolean;
     canCancel: boolean;
     providerOutcome: 'UNKNOWN' | 'REJECTED' | 'SUCCEEDED' | 'FAILED' | 'EXPIRED' | 'CANCELLED';
+    /** Final provider rejection only. Retryable 429/5xx attempts remain in submission.attempts
+     * and lifecycle.queue (RETRY_BACKOFF), with original-task reconciliation before another Create. */
     providerError?: {
         code: 'InvalidParameter' | 'InvalidRequest' | 'AuthenticationError' | 'PermissionDenied' | 'InvalidApiKey';
         field: 'submission' | 'model' | 'content' | 'resolution' | 'ratio' | 'duration' | 'generate_audio' | 'return_last_frame' | 'watermark' | 'output_format' | 'omni_reference_task_type';
@@ -1502,6 +1531,12 @@ export interface GenerationStatusView {
     } | null;
     usage?: { completionTokens: number; totalTokens: number | null } | null;
     usageCost?: GenerationUsageCost | null;
+    /** R69 (C §4.2 v1.2, D's CostJob): the no-double-charge facts of this paid job, derived from this status. No amount,
+     * currency or estimate (owner O12-A). */
+    /** R69 / UR-02 (C §4.2): every POST of this paid request (the last ≤ 10, numbered up to attemptCount), the last check
+     * of the original task, and tasksCreated (1 once a task is held, 0 only when no attempt was accepted, null otherwise). */
+    submission?: GenerationSubmission;
+    cost?: GenerationCostJob;
     providerBill: 'UNKNOWN';
     memberCharge: 'UNKNOWN';
     recovery?: {
@@ -1560,30 +1595,13 @@ export interface GenerationQuoteCard {
     providerBill: 'UNKNOWN';
     memberCharge: 'UNKNOWN';
 }
-/** Private Host binding. Never part of WorkGenerationView or a renderer request. */
-export interface GenerationConfirmationBinding {
-    schema_version: 'ark-native-paid-confirmation.v1';
-    domain: 'HUIZUO_SEEDANCE_PAID_GENERATION';
-    owner_id: string;
-    owner_generation: number;
-    job_id: string;
-    job_version: string;
-    job_digest: string;
-    preparation_sha256: string;
-    quote_sha256: string;
-    rights_sha256: string;
-    max_amount_units: string;
-    currency: 'CNY';
-    amount_scale: 1000000;
-    expires_at: string;
-    scope: 'PAID_VIDEO_GENERATION_ONLY';
-    consumption: 'SINGLE_USE';
-}
 export interface WorkGenerationView {
     status: GenerationStatusView;
     quoteCard?: GenerationQuoteCard;
 }
 export interface WorkDetail extends WorkSummary {
+    coverEditorSources?: {target: {platform:string;orientation:Orientation}; canvas:{width:number;height:number}; sha256:string; projectSha256:string|null}[];
+
     /** Read-only state of postprocessing for this exact selected source version. */
     postprocess?: WorkPostprocessView | null;
     taskReport?: TaskExecutionReport;
@@ -1803,7 +1821,7 @@ export type VideoWorkActionRequest = {
     draftRefs?: DraftRef[];
     targets?: Target[];
     /** Only new cover files; the completed base version supplies the unchanged playable video. */
-    coverRevision?: { title?: string; subtitle?: string; frameSeconds?: number };
+    coverRevision?: { title?: string; subtitle?: string; frameSeconds?: number; editedCover?: {imageReceiptId:string; projectReceiptId:string} };
 };
 /** UI control uses only the original work locator and revision; native proof stays in Host. */
 export type VideoWorkGenerationRequest = {
@@ -1813,7 +1831,7 @@ export type VideoWorkGenerationRequest = {
     version: number;
     durableJobId: string;
 } | {
-    action: 'confirmGeneration' | 'cancelGeneration';
+    action: 'cancelGeneration';
     ownerEpoch: string;
     workId: string;
     version: number;
@@ -2008,3 +2026,25 @@ export type SourceConversation = {
     status: 'archived' | 'missing' | 'unbound' | 'unknown' | 'forbidden';
     reason: string;
 };
+
+// Reports are validated by the Host's shared v1 report validator before transport.
+export type RunReportSelector = { sessionId: string; ownerEpoch: string } &
+  ({ runId: string; turn?: never } | { turn: number; runId?: never })
+export interface RunReportEnvelope {
+  sessionId: string; ownerKey: string; ownerEpoch: string
+  origin: { turn: number; turnStartSeq: number; humanMessageId: string; callId: string }
+  report: JsonValue
+}
+declare module '@deepseek-ai/cordis' {
+  interface Events {
+    'runReport/updated'(event: { runId: string; revision: number }): void
+  }
+}
+
+export interface RunReportStopRequest { sessionId: string; ownerEpoch: string; runId: string; requestId: string }
+export interface RunReportStopResult { runId: string; requestId: string; state: 'STOPPING' | 'STOPPED'; revision: number }
+
+/** Explicit account list read, never a price or billing API request. */
+export type RunReportAccountRequest = RunReportStopRequest
+export interface RunReportRegenerateRequest extends RunReportStopRequest { stepId: string; workId: string; version: number }
+export interface RunReportRegenerateResult { runId: string; requestId: string; newRunId: string; state: 'ACCEPTED' | 'FAILED' }

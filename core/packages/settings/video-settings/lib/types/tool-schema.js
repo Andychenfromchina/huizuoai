@@ -208,21 +208,12 @@ export const videoSettingsUiParameters = [
         expectedRevision: text('最近读取的并发设置 revision'),
         maxConcurrent: { type: 'integer', minimum: 1, maximum: 32 }
     }, ['expectedRevision', 'maxConcurrent']),
-    action('readCostPolicy', 'UI 读取当前会员费用偏好；不授予付费权限', {}, []),
-    action('saveCostPolicy', 'UI 保存当前会员费用偏好；不授予付费权限', {
-        expectedRevision: text('最近读取的费用偏好 revision'),
-        policy: object({ mode: choice('always', 'threshold'), currency: {const:'CNY'}, amount_scale: {const:1000000},
-            max_amount_units: {oneOf:[text('精确的非负整数微元'),{type:'null'}]} }, ['mode','currency','amount_scale','max_amount_units'])
-    }, ['expectedRevision','policy']),
     action('bindSource', 'UI 上传回执绑定', { sessionId: text('会话 ID'), receiptId: text('上传回执'), frameSeconds }, ['sessionId', 'receiptId']),
     action('bindContext', 'UI 草稿上下文', { sessionId: text('会话 ID'), ref: { oneOf: [draftRef, { type: 'null' }] } }, ['sessionId', 'ref']),
 ];
 export const requestExamples = {
     readGenerationConcurrency: {action:'readGenerationConcurrency',ownerEpoch:'<read.ownerEpoch>'},
     saveGenerationConcurrency: {action:'saveGenerationConcurrency',ownerEpoch:'<read.ownerEpoch>',expectedRevision:'<generationConcurrency.revision>',maxConcurrent:1},
-    readCostPolicy: {action:'readCostPolicy',ownerEpoch:'<read.ownerEpoch>'},
-    saveCostPolicy: {action:'saveCostPolicy',ownerEpoch:'<read.ownerEpoch>',expectedRevision:'<costPolicy.revision>',
-        policy:{mode:'always',currency:'CNY',amount_scale:1000000,max_amount_units:null}},
     "read": {
         "action": "read"
     },

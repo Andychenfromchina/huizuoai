@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, rmSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, rmSync, symlinkSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
@@ -25,9 +25,11 @@ function fixture(t) {
     const startedAt = new Date().toISOString(), at = performance.now();
     const result = spawnSync(python, argv, { encoding: 'utf8', env: { ...process.env, verify_deps_before_run: '', PYTHONDONTWRITEBYTECODE: '1' } });
     let report; try { report = JSON.parse(readFileSync(out)); } catch {}
-    console.log(JSON.stringify({ fixtureCLI: 'carry_forward', pid: result.pid, argv: [python, ...argv], cwd: process.cwd(),
-      startedAt, durationMs: Math.round(performance.now() - at), exitCode: result.status, signal: result.signal,
-      env: { verify_deps_before_run: '', PYTHONDONTWRITEBYTECODE: '1' }, stdout: result.stdout, stderr: result.stderr, report }));
+    console.log(JSON.stringify({ fixtureCLI: 'carry_forward', pid: result.pid, controllerPid: process.pid, argv: [python, ...argv], cwd: process.cwd(),
+      startedAt, endedAt: new Date().toISOString(), durationMs: Math.round(performance.now() - at), exitCode: result.status, signal: result.signal,
+      stdin: 'empty pipe; no input supplied', env: { verify_deps_before_run: '', PYTHONDONTWRITEBYTECODE: '1',
+        GIT_OPTIONAL_LOCKS: process.env.GIT_OPTIONAL_LOCKS, npm_config_offline: process.env.npm_config_offline,
+        COREPACK_ENABLE_NETWORK: process.env.COREPACK_ENABLE_NETWORK }, stdout: result.stdout, stderr: result.stderr, report }));
     assert.equal(result.signal, null); assert.ok(report, result.stderr); return { ...result, report };
   }
   return { root, baseline, candidate, approval, run };
@@ -131,3 +133,89 @@ test('carry-forward evaluates both nonempty baselines with SAME and approved CHA
   assert.equal(first.report.rows.CHANGED_APPROVED.length, 1); assert.deepEqual(next.report.rows.SAME, ['entry.js']);
 });
 
+for (const scope of ['rules', 'repoRules']) {
+  test('carry-forward single-file text_absent evaluates the exact lock with unrelated directory links: ' + scope, t => {
+    const f = fixture(t), dir = scope === 'rules' ? f.candidate : join(f.root, 'repo');
+    if (scope === 'repoRules') mkdirSync(dir);
+    writeFileSync(join(f.candidate, 'entry.js'), 'old');
+    mkdirSync(join(dir, 'dependencies'));
+    symlinkSync('dependencies', join(dir, 'unrelated-link'));
+    // A similarly named dependency lock is outside this explicit single-file requirement.
+    writeFileSync(join(dir, 'dependencies', 'artifacts.lock.json'), 'Existing 200 portraits');
+    const rule = { kind: 'text_absent', file: 'artifacts.lock.json', text: 'Existing 200 portraits' };
+    for (const content of ['r68-character600', '']) {
+      writeFileSync(join(dir, 'artifacts.lock.json'), content);
+      const r = f.run({ [scope]: [rule] }, scope === 'repoRules' ? ['--repo-dir', dir] : []);
+      assert.equal(r.status, 0);
+      assert.equal(r.report.verdict, 'PASS');
+      assert.equal(r.report.invariants[0].filesEvaluated, 1);
+      assert.deepEqual(r.report.invariants[0].observed, []);
+      assert.equal(r.report.invariants[0].ok, true);
+      assert.equal(r.report.invariants[0].scope, scope === 'repoRules' ? 'repo' : undefined);
+    }
+  });
+
+  test('carry-forward single-file text_absent preserves strict input and content failures: ' + scope, async t => {
+    const cases = [
+      ['old lock text', 'artifacts.lock.json', 'old'],
+      ['missing file', 'missing.json'],
+      ['empty path', ''], ['null path', null], ['numeric path', 1],
+      ['root path', '.'], ['parent escape', '../review.txt'], ['absolute path', '/tmp/artifacts.lock.json'],
+      ['nested parent', 'nested/../artifacts.lock.json'], ['empty component', 'nested//lock.json'],
+      ['backslash path', 'nested\\lock.json'], ['colon path', 'drive:lock.json'], ['NUL path', 'bad\0lock.json'],
+      ['directory target', 'dependencies'], ['broken link', 'broken.json'],
+      ['escaping file link', 'escape.json'], ['escaping parent link', 'outside/review.txt'],
+      ['unreadable file', 'unreadable.json'],
+      ['mixed dir even empty', 'artifacts.lock.json', undefined, { dir: '' }],
+      ['mixed file pattern', 'artifacts.lock.json', undefined, { pattern_files: '*.json' }],
+      ['mixed glob pattern', 'artifacts.lock.json', undefined, { pattern: '*' }]
+    ];
+    for (const [name, file, content, extra] of cases) await t.test(name, t => {
+      const f = fixture(t), dir = scope === 'rules' ? f.candidate : join(f.root, 'repo');
+      if (scope === 'repoRules') mkdirSync(dir);
+      writeFileSync(join(f.candidate, 'entry.js'), 'old');
+      mkdirSync(join(dir, 'dependencies'));
+      writeFileSync(join(dir, 'artifacts.lock.json'), content === 'old' ? 'Existing 200 portraits' : 'r68-character600');
+      symlinkSync('missing-target', join(dir, 'broken.json'));
+      symlinkSync('../review.txt', join(dir, 'escape.json'));
+      symlinkSync('..', join(dir, 'outside'));
+      const argv = scope === 'repoRules' ? ['--repo-dir', dir] : [];
+      if (name === 'unreadable file') {
+        const unreadable = join(dir, 'unreadable.json');
+        writeFileSync(unreadable, 'r68-character600'); chmodSync(unreadable, 0);
+        // Keep input comparison valid so the rule itself encounters the unreadable target.
+        const manifest = join(f.root, 'candidate-manifest.json');
+        writeFileSync(manifest, JSON.stringify({ 'entry.js': sha('old') }));
+        argv.push('--candidate', manifest, '--candidate-dir', f.candidate);
+      }
+      const r = f.run({ [scope]: [{ kind: 'text_absent', file, text: 'Existing 200 portraits', ...extra }] },
+        argv);
+      assert.equal(r.status, 1); assert.equal(r.report.verdict, 'BLOCKED');
+      assert.equal(r.report.invariants[0].ok, false);
+      if (content === 'old') {
+        assert.equal(r.report.invariants[0].filesEvaluated, 1);
+        assert.deepEqual(r.report.invariants[0].observed, ['artifacts.lock.json']);
+      } else {
+        assert.match(r.report.invariants[0].observed, /^ERROR /);
+      }
+    });
+  });
+
+  test('carry-forward recursive rules still block unassessed directory links: ' + scope, t => {
+    const f = fixture(t), dir = scope === 'rules' ? f.candidate : join(f.root, 'repo');
+    if (scope === 'repoRules') mkdirSync(dir);
+    writeFileSync(join(f.candidate, 'entry.js'), 'old');
+    writeFileSync(join(dir, 'artifacts.lock.json'), 'r68-character600');
+    mkdirSync(join(dir, 'dependencies'));
+    symlinkSync('dependencies', join(dir, 'unrelated-link'));
+    for (const rule of [
+      { kind: 'text_absent', dir: '', pattern_files: 'artifacts.lock.json', text: 'Existing 200 portraits' },
+      { kind: 'glob_min_count', dir: '', pattern: 'artifacts.lock.json', min: 1 }
+    ]) {
+      const r = f.run({ [scope]: [rule] }, scope === 'repoRules' ? ['--repo-dir', dir] : []);
+      assert.equal(r.status, 1);
+      assert.equal(r.report.invariants[0].ok, false);
+      assert.equal(r.report.invariants[0].observed, 'ERROR ValueError');
+    }
+  });
+}

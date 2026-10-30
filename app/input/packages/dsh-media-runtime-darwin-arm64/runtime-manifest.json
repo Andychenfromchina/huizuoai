@@ -1,19 +1,19 @@
 {
   "schema_version": "baishang-media-runtime.v1",
-  "version": "0.1.7-ffmpeg8.0.3.audio-spec-candidate.1",
+  "version": "0.1.7-ffmpeg8.0.3.subtitle-silence.1",
   "target": "darwin-arm64",
   "minimum_macos": "15.0",
   "distribution": "LGPL_ONLY_NO_NONFREE",
   "binaries": {
     "ffmpeg": {
       "path": "bin/ffmpeg",
-      "sha256": "99758c68e4631f60aaf8feb8ae5d753e070b4934a445023440dc9dc9f1970334",
-      "size": 9457200
+      "sha256": "00a5a0329d4e014b403fcaaa7404e48af0bd436e966ba3041a1359a2c21bde04",
+      "size": 11727536
     },
     "ffprobe": {
       "path": "bin/ffprobe",
-      "sha256": "d0090b80109e12b429e68394bfa48e7dc627d65e8479e1e82887a32f3ec428b3",
-      "size": 9249040
+      "sha256": "61c38f568b7b9a57cda2d0b0d2313ede60bab858d6cdc83c813e6dba2bcc8cc8",
+      "size": 11519328
     },
     "helper": {
       "path": "bin/baishang-media-helper",
@@ -21,7 +21,7 @@
       "size": 52320
     }
   },
-  "ffmpeg_version": "8.0.3-huizuo.10-audio-spec-candidate",
+  "ffmpeg_version": "8.0.3-huizuo.11-subtitle-silence",
   "source": {
     "url": "https://ffmpeg.org/releases/ffmpeg-8.0.3.tar.xz",
     "sha256": "6136812ea6d4e68bdba27e33c2a94382711cdf4f8602ffef056ff792bd6f9818",
@@ -46,11 +46,13 @@
       "afade",
       "aformat",
       "alimiter",
+      "ametadata",
       "amix",
       "anull",
       "aresample",
       "asetpts",
       "ashowinfo",
+      "ass",
       "astats",
       "atempo",
       "atrim",
@@ -81,6 +83,7 @@
       "setpts",
       "showinfo",
       "silencedetect",
+      "subtitles",
       "tonemap",
       "transpose",
       "trim",
@@ -107,6 +110,7 @@
     "decoders": [
       "aac",
       "alac",
+      "ass",
       "flac",
       "h263",
       "h264",
@@ -120,11 +124,13 @@
       "pcm_s24le",
       "pcm_s32le",
       "png",
+      "subrip",
       "vorbis",
       "vp8",
       "vp9"
     ],
     "demuxers": [
+      "ass",
       "concat",
       "flac",
       "image2",
@@ -133,6 +139,7 @@
       "mov,mp4,m4a,3gp,3g2,mj2",
       "mp3",
       "ogg",
+      "srt",
       "wav"
     ],
     "muxers": [
@@ -145,6 +152,14 @@
       "s16le",
       "wav"
     ],
+    "devices": [],
+    "bsfs": [
+      "aac_adtstoasc",
+      "h264_metadata",
+      "h264_mp4toannexb",
+      "vp9_superframe",
+      "vp9_superframe_split"
+    ],
     "protocols": {
       "input": [
         "fd",
@@ -156,22 +171,14 @@
         "file",
         "pipe"
       ]
-    },
-    "devices": [],
-    "bsfs": [
-      "aac_adtstoasc",
-      "h264_metadata",
-      "h264_mp4toannexb",
-      "vp9_superframe",
-      "vp9_superframe_split"
-    ]
+    }
   },
-  "execution_dependencies": "STATIC_FFMPEG_OPENH264_ZIMG_PLUS_MACOS_SYSTEM_LIBRARIES_ONLY",
+  "execution_dependencies": "STATIC_FFMPEG_OPENH264_ZIMG_LIBASS_FREETYPE_HARFBUZZ_FRIBIDI_PLUS_MACOS_SYSTEM_LIBRARIES_ONLY",
   "python_required": false,
   "network_protocols": false,
   "build_minimum_macos": "13.0",
   "build_sdk": "26.5",
-  "acceptance_scope": "PREFIXMAP_RAW_NATIVE_REGRESSION_AND_FIXED_METADATA_BINDING_ONLY_SIGN_INSTALL_LIVE_NOT_RUN",
+  "acceptance_scope": "NATIVE_BUILD_SIGNED_BINDING_AND_TWO_TOOL_RETESTS_ONLY_INSTALL_AND_BUSINESS_NOT_RUN",
   "dependency_sources": {
     "openh264": {
       "version": "2.6.0",
@@ -190,9 +197,91 @@
       "license": "WTFPL-2.0",
       "linkage": "static",
       "build": "Native make adaptation of upstream generic/ARMSIMD lists, C++14, arm64, target13.0; no source edits"
+    },
+    "libass": {
+      "version": "0.17.5",
+      "url": "https://github.com/libass/libass/releases/download/0.17.5/libass-0.17.5.tar.xz",
+      "sha256": "2dca25c0e0c837ddf00b52011b3f82cac1e4ddd3ad018227806b0c2288864acc",
+      "bytes": 460148,
+      "license": "ISC",
+      "linkage": "static"
+    },
+    "harfbuzz": {
+      "version": "15.0.0",
+      "url": "https://github.com/harfbuzz/harfbuzz/releases/download/15.0.0/harfbuzz-15.0.0.tar.xz",
+      "sha256": "968536e9abd782f07f7954044c0c4020199fcdd39b41d221ec42d2a3be4a44df",
+      "bytes": 20396372,
+      "license": "Old MIT",
+      "linkage": "static"
+    },
+    "fribidi": {
+      "version": "1.0.17",
+      "url": "https://github.com/fribidi/fribidi/releases/download/v1.0.17/fribidi-1.0.17.tar.xz",
+      "sha256": "6949dcde27d41cebad1fd741fcafc36d55a1020d2d872d4a6eb3914caabbada2",
+      "bytes": 1203284,
+      "license": "LGPL-2.1-or-later",
+      "linkage": "static"
+    },
+    "freetype": {
+      "version": "2.15.0",
+      "url": "https://master.dl.sourceforge.net/project/freetype/freetype2/2.15.0/freetype-2.15.0.tar.xz",
+      "sha256": "93cd47eb719c325107f2d3cf087d06299e944c3b48a40b55537302304dea1dd5",
+      "bytes": 2716928,
+      "license": "FTL",
+      "linkage": "static"
     }
   },
   "capability_evidence": {
+    "version": "82cb924f5a188da71a7668e853ee877010e87d8870ce6197114ceaf34f76a992",
+    "filters": "427dd13dd4695e06a46ad31c2d6ae36e3a3829d0bb3611d768c37d8291aec81e",
+    "encoders": "acad71c7ca2b454d452d52e48c23cecebb95a38cb398dd379081971bff31ab4d",
+    "decoders": "090ca28fc580b4f0b4d807eac9771945d3a63062351a7f0e6bf7fc38e7fc0cc1",
+    "demuxers": "cf658c79966c49e4d6a6b229e83f715d87b2863e7501b18ea2ab720f3d991aa3",
+    "muxers": "ed98452ca88882978b38d97e58f848ea2c33d9cf8cb1d34beb8eb12bec96df94",
+    "protocols": "3a88daf75abf92b7a99a836659eb95eacc8e46aad267143a50ad06a7f2f27e6c",
+    "devices": "575991d9fa771e7a0f6bbb86eab2eaab165bc6a6a4e4aa5cbf2cd8595f98322f",
+    "bsfs": "6f6c19a514ae0c3598fa195a131a8ff132e24b8b49413841f73b96badd2e8782",
+    "buildconf": "ee13a2397000e4eb712a8482b099408901eb03dca00dadf901238425311432b1",
+    "L": "a0abd25510978f275a835fce3f90affce1d580efdc7b37edc17b7a57b2e9e9fd",
+    "basis": "Fresh tables from the Developer ID signed candidate; build/recipe-subtitle-silence.json records evidence labels and hashes."
+  },
+  "product_implementation_status": "Candidate native runtime only. FFmpeg Skill caption and silence tool retests completed; application assembly, installation, video-card business acceptance and listening review remain separate pending gates.",
+  "build_delta": {
+    "from_ffmpeg_version": "8.0.3-huizuo.10-audio-spec-candidate",
+    "added": {
+      "filters": [
+        "ametadata",
+        "ass",
+        "subtitles"
+      ],
+      "decoders": [
+        "ass",
+        "subrip"
+      ],
+      "demuxers": [
+        "ass",
+        "srt"
+      ]
+    },
+    "source_change": false,
+    "recipe": "build/recipe-subtitle-silence.json"
+  },
+  "audio_representation_support": {
+    "pcm_wav_mov": [
+      "s16le",
+      "s24le",
+      "s32le",
+      "f32le"
+    ],
+    "alac_mp4_lossless_integer_bits": [
+      16,
+      24
+    ],
+    "alac_preserve_source_s32_or_float": false,
+    "alac_encoder_boundary": "S32P encoded as24-bit; float requires integer conversion. Verified limitation, not original-precision preservation.",
+    "sample_scope": "10001 frames/channel; PCM stereo48000; ALAC16 mono44100 and ALAC24 stereo48000; finite float32 including signed zero."
+  },
+  "historical_capability_evidence": {
     "filters": "3d67bc7af4aeb9cd6a834a55e7e1697eac5b049cf33707c45fc04d3f91f6f686",
     "encoders": "acad71c7ca2b454d452d52e48c23cecebb95a38cb398dd379081971bff31ab4d",
     "decoders": "9c8eb7577d76073e2ca692d0f873354fc240c3aa4924a33eddc019a2d1fa2cbf",
@@ -204,8 +293,7 @@
     "bsfs": "6f6c19a514ae0c3598fa195a131a8ff132e24b8b49413841f73b96badd2e8782",
     "historical_tables_basis": "Prior audio-spec capability tables retained; original source and generated component configuration byte-identical in prefix-map rebuild. Current raw native regression: 16 passed, 109 commands; not product integration."
   },
-  "product_implementation_status": "T4 native dependency only. T5 selects original-spec PCM vs supported integer ALAC and owns Engine/render/commit/card adoption; ROOT owns signing/install and later human acceptance.",
-  "build_delta": {
+  "historical_build_delta": {
     "from_ffmpeg_version": "8.0.3-huizuo.9-color-metadata-candidate",
     "added": {
       "encoders": [
@@ -233,19 +321,30 @@
       "signedRelease": false
     }
   },
-  "audio_representation_support": {
-    "pcm_wav_mov": [
-      "s16le",
-      "s24le",
-      "s32le",
-      "f32le"
-    ],
-    "alac_mp4_lossless_integer_bits": [
-      16,
-      24
-    ],
-    "alac_preserve_source_s32_or_float": false,
-    "alac_encoder_boundary": "S32P encoded as24-bit; float requires integer conversion. Verified limitation, not original-precision preservation.",
-    "sample_scope": "10001 frames/channel; PCM stereo48000; ALAC16 mono44100 and ALAC24 stereo48000; finite float32 including signed zero."
-  }
+  "current_acceptance": {
+    "native_build": "PASS",
+    "developer_id_signing": "PASS",
+    "signed_capability_tables": "PASS",
+    "tool_retests": {
+      "caption.py": "PASS_NATIVE_RENDER_AND_PROBE",
+      "silence.py": "PASS_NATIVE_RENDER_PROBE_AND_DECODE"
+    },
+    "tool_retest_binary_scope": "Pre-signing native binaries from this exact build; signed candidate separately probed and resolved. No claim of post-signing full tool replay.",
+    "full_product_build_and_checks": "NOT_RUN",
+    "installation": "NOT_RUN",
+    "launch": "NOT_RUN",
+    "video_card_business_acceptance": "NOT_RUN",
+    "complete_chinese_listening_review": "NOT_RUN",
+    "publication": "NOT_RUN",
+    "native_regression": {
+      "status": "PASS",
+      "tests": 16,
+      "passed": 16,
+      "failed": 0,
+      "native_commands": 109,
+      "binary_scope": "Pre-signing native build; signed binaries separately verified and resolved.",
+      "historical_expected_decoder_mismatch": "Original 15/16 result retained; current 16/16 run asserts newly authorized ass/subrip while preserving original media behavior assertions."
+    }
+  },
+  "build_recipe_sha256": "b641c0404b211f7b9a888e26373e05d38181ad1e0b7ed12dfd11f7bacd691acf"
 }

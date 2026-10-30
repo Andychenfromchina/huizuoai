@@ -1,4 +1,5 @@
 import {fail,object,HASH} from './work-store.js';
+import {COST_JOB_KEYS,costJobFacts} from './cost-job.js';
 const fields=['schemaVersion','durableJobId','revision','phase','code','updatedAt','elapsedMs','queuePosition','taskIdKnown','canCancel','providerOutcome','providerBill','memberCharge'];
 const costFields=['schema_version','catalog_revision','catalog_sha256','model','resolution','input_video_ms','completion_tokens','rate_micro_cny_per_million','currency','amount_scale','amount_units','rounding','basis','scope','provider_bill'];
 const integer=v=>Number.isSafeInteger(v)&&v>=0;
@@ -6,9 +7,11 @@ const decimal=v=>typeof v==='string'&&v.length<=128&&/^(0|[1-9][0-9]*)$/.test(v)
 const exact=(v,keys)=>object(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 /** Shared current-status boundary for work UI, background progress, and the Host-only status tool. */
 export function validateGenerationStatus(status,durableJobId) {
- const keys=[...fields,...(['usage','usageCost','providerError','recovery','lifecycle'].filter(k=>Object.hasOwn(status??{},k)))];
+ const keys=[...fields,...(['usage','usageCost','providerError','recovery','lifecycle','submission','cost'].filter(k=>Object.hasOwn(status??{},k)))];
  if(!exact(status,keys)||status.schemaVersion!==1||status.durableJobId!==durableJobId||(!integer(status.revision)||status.revision<1)||!integer(status.elapsedMs)||
-  !['PREPARING','WAITING_FOR_RIGHTS','READY','QUEUED','NEEDS_CONFIRMATION','SUBMITTING','GENERATING','DOWNLOADING','QC','DELIVERY_PENDING','DELIVERED','SUBMISSION_UNCERTAIN','COLLECTION_STOPPED','COLLECTION_DEADLINE_REACHED','QC_FAILED','FAILED','CANCELLED'].includes(status.phase)||
+  // R69 (UR-12, UR-16; C §4.2): no phase waits for a payment confirmation or for rights. A legacy row is projected as
+  // CANCELLED / LEGACY_JOB_NOT_SENT (never sent, nothing charged), so these names never reach the card.
+  !['PREPARING','READY','QUEUED','SUBMITTING','GENERATING','DOWNLOADING','QC','DELIVERY_PENDING','DELIVERED','SUBMISSION_UNCERTAIN','COLLECTION_STOPPED','COLLECTION_DEADLINE_REACHED','QC_FAILED','FAILED','CANCELLED'].includes(status.phase)||
   !(status.code===null||typeof status.code==='string'&&/^[A-Z][A-Z0-9_]{0,99}$/.test(status.code))||
   typeof status.updatedAt!=='string'||!Number.isFinite(Date.parse(status.updatedAt))||
   !(status.queuePosition===null||integer(status.queuePosition)&&status.queuePosition>0)||
@@ -69,6 +72,39 @@ export function validateGenerationStatus(status,durableJobId) {
   if(cost.amount_units!==((BigInt(cost.completion_tokens)*BigInt(cost.rate_micro_cny_per_million)+999999n)/1000000n).toString())
    fail('GENERATION_STATUS_INVALID');
  }
+ // R69 / UR-02 (C §4.2): one closed `submission` block per paid request. The attempts are the last ≤ 10, numbered up to the
+ // exact attemptCount; tasksCreated is 1 once a task is held, 0 only when every attempt is proven not accepted or rejected,
+ // and null otherwise (never a zero for an unknown).
+ const sub=status.submission;
+ if(sub!==undefined){
+  const date=v=>typeof v==='string'&&Number.isFinite(Date.parse(v));
+  if(!exact(sub,['schemaVersion','requestId','attemptCount','attempts','originalCheck','tasksCreated'])||sub.schemaVersion!==1
+   ||sub.requestId!=='request-'+durableJobId||!integer(sub.attemptCount)||sub.attemptCount<1
+   ||!Array.isArray(sub.attempts)||sub.attempts.length<1||sub.attempts.length>10||sub.attempts.length>sub.attemptCount
+   ||!sub.attempts.every((a,i)=>exact(a,['n','at','outcome','httpStatus','providerCode'])&&a.n===sub.attemptCount-sub.attempts.length+i+1&&date(a.at)
+     &&SUBMISSION_OUTCOMES.includes(a.outcome)&&(a.httpStatus===null||integer(a.httpStatus)&&a.httpStatus>=100&&a.httpStatus<=599)
+     &&(a.providerCode===null||typeof a.providerCode==='string'&&/^[A-Za-z][A-Za-z0-9._-]{0,79}$/.test(a.providerCode)))
+   ||!(sub.originalCheck===null||exact(sub.originalCheck,['verdict','checkedAt','reads','reason'])&&ORIGINAL_VERDICTS.includes(sub.originalCheck.verdict)
+     &&date(sub.originalCheck.checkedAt)&&integer(sub.originalCheck.reads)&&ORIGINAL_REASONS.includes(sub.originalCheck.reason))
+   ||![0,1,null].includes(sub.tasksCreated)
+   ||sub.tasksCreated===0&&(sub.attempts.length!==sub.attemptCount||!sub.attempts.every(a=>['NOT_ACCEPTED_PROVEN','REJECTED'].includes(a.outcome)))
+   ||sub.tasksCreated===1&&!sub.attempts.some(a=>a.outcome==='ACCEPTED')&&sub.originalCheck?.verdict!=='ACCEPTED')fail('GENERATION_STATUS_INVALID');
+ }
+ // R69 (C §4.2 v1.2, D §2): chat D's CostJob, derived by projectCostJob from this same status; no amount, currency or
+ // estimate (owner O12-A). It must agree with `submission`, `lifecycle` and `usage`.
+ const job=status.cost;
+ if(job!==undefined){
+  const derived=costJobFacts(status);
+  if(!exact(job,COST_JOB_KEYS)||job.jobId!==durableJobId||job.provider!=='volcengine-ark'
+   ||typeof job.model!=='string'||!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(job.model)||typeof job.spec!=='string'||!job.spec||job.spec.length>200
+   ||job.requestRef!==derived.requestRef||job.status!==derived.status||job.providerTaskId!==derived.providerTaskId
+   ||JSON.stringify(job.usage)!==JSON.stringify(derived.usage)||job.originalChecked!==derived.originalChecked
+   ||!integer(job.resubmissions)||job.resubmissions>2)fail('GENERATION_STATUS_INVALID');
+ }
  return status;
 }
+const SUBMISSION_OUTCOMES=['ACCEPTED','NOT_ACCEPTED_PROVEN','RATE_LIMITED','REJECTED','UNKNOWN'];
+const ORIGINAL_VERDICTS=['PENDING','ACCEPTED','NOT_ACCEPTED','UNKNOWN'];
+const ORIGINAL_REASONS=['SETTLING','EMPTY_WINDOW','SEED_MATCH','CANDIDATES_PRESENT','AMBIGUOUS_CANDIDATES','LIST_INCOMPLETE','LIST_UNTRUSTED','NO_POSITIVE_CONTROL','RETENTION_EXCEEDED'];
+export { projectCostJob } from './cost-job.js';
 
