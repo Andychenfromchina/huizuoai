@@ -194,6 +194,39 @@ test('public manifest drops development-only exports without stubbing runtime ex
   assert.ok(input.exports['./src/*']);
 });
 
+for (const archive of [false, true]) {
+  test('public map detector distinguishes comments from strings in ' + (archive ? 'ASAR' : 'Resources'), async t => {
+    const root = mkdtempSync(join(tmpdir(), 'huizuo-inline-map-'));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const shell = join(root, 'shell'); mkdirSync(shell);
+    const benign = [
+      readFileSync(new URL('../../app/input/packages/dsh-delivery-results/editor/dist/bundle.js', import.meta.url), 'utf8'),
+      'const text = "//# sourceMappingURL=data:application/json;base64,e30=";',
+      'const text = `/*# sourceMappingURL=data:application/json;base64,e30= */`;',
+      String.raw`const pattern = /\/\/# sourceMappingURL=data:/;`,
+      'const value = 1;\n//# sourceMappingURL=file.js.map',
+    ];
+    const blocked = [
+      '//# sourceMappingURL=data:application/json;base64,e30=',
+      'const value = 1; /*# sourceMappingURL=data:application/json;base64,e30= */',
+      'const text = `${1 /*# sourceMappingURL=data:application/json;base64,e30= */}`;',
+      '#!/usr/bin/env node\n//@ sourceMappingURL=data:application/json;base64,e30=',
+    ];
+    const req = createRequire(new URL('../../core/apps/desktop/package.json', import.meta.url));
+    const asar = createRequire(req.resolve('app-builder-lib/package.json'))('@electron/asar');
+    for (const [i, text] of [...benign, ...blocked].entries()) {
+      writeFileSync(join(shell, 'main.js'), text);
+      let result;
+      if (archive) {
+        const file = join(root, `${i}.asar`);
+        await assembly.createCompleteAsar(asar, shell, file);
+        result = checkPublicAsar(file, []);
+      } else result = checkPublicResources(shell);
+      assert.equal(result.violations.some(row => row.reason === 'INLINE_WORKSPACE_SOURCE_MAP'), i >= benign.length, `case ${i}`);
+    }
+  });
+}
+
 test('public assertion inspects nested files and rejects inline maps while ignoring dependency links', () => {
   const root = mkdtempSync(join(tmpdir(), 'huizuo-resource-public-'));
   try {

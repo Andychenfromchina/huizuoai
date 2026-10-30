@@ -19,6 +19,7 @@
     "data_namespace_version": "baishang-electron-v1",
     "arch": "arm64",
     "minimum_macos": "15.0",
+    "buildNumber": "89",
     "launch": {
       "profileName": "desktop",
       "host": "127.0.0.1",

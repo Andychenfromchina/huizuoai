@@ -1047,16 +1047,26 @@ test('Owner TAIL01 exact LibreOffice exception retains raw evidence and refuses 
 });
 
 
-test('Owner K3 signed Node exact pairs preserve presign classification and reject guard deviations', () => {
+// Keep the existing CI fixture contract; a local successor run supplies its exact fixture separately.
+const signedVariant = process.env.HUIZUO_PUBLIC_SCAN_BUILD89_SIGNED_NODE_FIXTURE === undefined
+  ?
+  { label: 'signed', environment: 'HUIZUO_PUBLIC_SCAN_SIGNED_NODE_FIXTURE',
+    sha256: '353835932c33122c2f9388302811fef3a436d34c455a73d9d97bcb7b8a4386f2',
+    contract: 'D3B_EXACT_K3_SIGNED_NODE_OPENSSL_DIRECTORIES' }
+  :
+  { label: 'Build89 signed', environment: 'HUIZUO_PUBLIC_SCAN_BUILD89_SIGNED_NODE_FIXTURE',
+    sha256: '9224078cd68ef2b7fe74b40eb1664f106e23dfd25dc488e1bdf94e3bb7884c8c',
+    contract: 'D3B_EXACT_K3_BUILD89_SIGNED_NODE_OPENSSL_DIRECTORIES' };
+test(`Owner K3 ${signedVariant.label} Node exact pairs preserve presign classification and reject guard deviations`, () => {
   const unsigned = process.env.HUIZUO_PUBLIC_SCAN_NODE_FIXTURE;
-  const signed = process.env.HUIZUO_PUBLIC_SCAN_SIGNED_NODE_FIXTURE;
+  const signed = process.env[signedVariant.environment];
   assert.ok(unsigned && signed, 'Use the exact unsigned and K3 signed Node evidence files; never execute them.');
   const script = [
     'import copy,hashlib,importlib.util,json,os,sys',
     'cli,unsigned,signed=sys.argv[1:]',
     'spec=importlib.util.spec_from_file_location("scanner",cli);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)',
     'name="runtime/node/bin/node";windows=[89735679,89735851]',
-    'rows=[(signed,111941824,"353835932c33122c2f9388302811fef3a436d34c455a73d9d97bcb7b8a4386f2","D3B_EXACT_K3_SIGNED_NODE_OPENSSL_DIRECTORIES"),(unsigned,111958720,"ac8fcb90c2c2b1f1118a0759950905fa7996e7f74a615d1c815835accfd881f6","D3B_EXACT_PRESIGN_NODE_OPENSSL_DIRECTORIES")]',
+    `rows=[(signed,111941824,${JSON.stringify(signedVariant.sha256)},${JSON.stringify(signedVariant.contract)}),(unsigned,111958720,"ac8fcb90c2c2b1f1118a0759950905fa7996e7f74a615d1c815835accfd881f6","D3B_EXACT_PRESIGN_NODE_OPENSSL_DIRECTORIES")]`,
     'def measure(path,flip=None,limit=None,extra=b""):',
     ' r=m.ContentRules(m.DEFAULT_MARKERS,name);h=hashlib.sha256();size=reads=eof=0',
     ' with open(path,"rb")as f:',
@@ -1102,10 +1112,10 @@ test('Owner K3 signed Node exact pairs preserve presign classification and rejec
   assert.equal(r.signal,null); assert.equal(r.status,0,r.stderr);
 });
 
-test('Owner K3 signed Node fixture CLI keeps aliases and independent mandatory payloads blocked', t => {
-  const source = process.env.HUIZUO_PUBLIC_SCAN_SIGNED_NODE_FIXTURE;
+test(`Owner K3 ${signedVariant.label} Node fixture CLI keeps aliases and independent mandatory payloads blocked`, t => {
+  const source = process.env[signedVariant.environment];
   assert.ok(source, 'Use the exact K3 signed Node fixture; never execute it.');
-  const expected = '353835932c33122c2f9388302811fef3a436d34c455a73d9d97bcb7b8a4386f2';
+  const expected = signedVariant.sha256;
   const before = lstatSync(source);
   assert.ok(before.isFile()); assert.equal(before.nlink,1); assert.equal(before.size,111941824);
   const f=fixture(t), physical='runtime/node/bin/node', target=join(f.root,physical);
@@ -1116,7 +1126,7 @@ test('Owner K3 signed Node fixture CLI keeps aliases and independent mandatory p
   const exact=f.run([],15000);
   assert.equal(exact.status,0);assert.deepEqual(exact.report.notScanned,[]);
   assert.deepEqual(exact.report.classifications.map(x=>[x.path,x.kind,x.sha256,x.contract]),
-    [[physical,'HOME_PATH',expected,'D3B_EXACT_K3_SIGNED_NODE_OPENSSL_DIRECTORIES']]);
+    [[physical,'HOME_PATH',expected,signedVariant.contract]]);
   symlinkSync(physical,join(f.root,'unknown-signed-node.js'));
   const aliases=f.run([],15000);
   assert.equal(aliases.status,1);assert.deepEqual(aliases.report.notScanned,[]);

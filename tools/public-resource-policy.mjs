@@ -86,6 +86,24 @@ export function publicPackageManifest(manifest) {
   return result;
 }
 
+/** Parse only potential matches so strings, regexes and template text are not treated as comments. */
+function hasInlineSourceMap(body) {
+  const text = body.toString('utf8');
+  const positions = [...text.matchAll(/[#@]\s*sourceMappingURL\s*=\s*data:/g)].map(match => match.index);
+  if (!positions.length) return false;
+  const ts = createRequire(join(repository, 'core/package.json'))('typescript');
+  const source = ts.createSourceFile('public-output.js', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+  if (source.parseDiagnostics.length) throw new Error('Cannot classify source-map comments in invalid JavaScript');
+  const pending = [source];
+  while (pending.length) {
+    const node = pending.pop(), children = node.getChildren(source);
+    if (children.length) pending.push(...children);
+    // Token-leading trivia contains comments and whitespace, never literal contents.
+    else if (positions.some(position => position >= node.getFullStart() && position < node.getStart(source))) return true;
+  }
+  return false;
+}
+
 /** Inspect real files, never traverse dependency links. Third-party dependencies retain their licenses/source. */
 export function checkPublicResources(entry) {
   const violations = [];
@@ -102,7 +120,7 @@ export function checkPublicResources(entry) {
         const reason = publicExclusionReason(name, body);
         if (reason) violations.push({ path: name, reason, bytes: body.length, sha256: digest(body) });
         else if (/\.tsx?$/.test(name) && !name.endsWith('.d.ts')) upstreamTypeScriptRetained++;
-        if (/\.[cm]?js$/.test(name) && /[#@]\s*sourceMappingURL\s*=\s*data:/.test(body.toString('utf8'))) {
+        if (/\.[cm]?js$/.test(name) && hasInlineSourceMap(body)) {
           violations.push({ path: name, reason: 'INLINE_WORKSPACE_SOURCE_MAP' });
         }
       }
@@ -140,7 +158,7 @@ export function checkPublicAsar(archive, dependencies) {
     const reason = publicExclusionReason(source, body);
     if (reason) violations.push({ path, source, reason, bytes: body.length, sha256: digest(body) });
     if (!source.split('/').includes('node_modules') && /\.[cm]?js$/.test(path)
-      && /[#@]\s*sourceMappingURL\s*=\s*data:/.test(body.toString('utf8'))) violations.push({ path, source, reason: 'INLINE_WORKSPACE_SOURCE_MAP' });
+      && hasInlineSourceMap(body)) violations.push({ path, source, reason: 'INLINE_WORKSPACE_SOURCE_MAP' });
   }
   return { status: violations.length ? 'PUBLIC_ASAR_CONTENT_REJECTED' : 'PUBLIC_ASAR_CONTENT_PASS', filesChecked, violations };
 }
