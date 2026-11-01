@@ -63,6 +63,7 @@ export declare const zh: {
     'message.turnProcess.deepDivingFor': string;
     'message.turnProcess.took': string;
     'message.turnProcess.failed': string;
+    'message.turnProcess.slowResponse': string;
     'view.chat': string;
     'image.open': string;
     'image.loading': string;
@@ -301,6 +302,7 @@ export declare const en: {
     'message.turnProcess.deepDivingFor': string;
     'message.turnProcess.took': string;
     'message.turnProcess.failed': string;
+    'message.turnProcess.slowResponse': string;
     'view.chat': string;
     'image.open': string;
     'image.loading': string;

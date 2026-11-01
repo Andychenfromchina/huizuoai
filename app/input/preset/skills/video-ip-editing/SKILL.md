@@ -27,7 +27,7 @@ metadata:
 
 ## 当前员工公开入口（优先于下文内部参考）
 
-当前员工公开 `produce_video` 与 `task_status` 时，正式剪辑、字幕和封面只调用 `produce_video({source:原素材绝对路径,title:标题,...当前公开参数})`，原任务进度和失败先用 `task_status` 查询；设置读取仍用公开的 `video_settings`。不编造任务或重试标识，不因一次失败改名、复制素材或新建任务绕过原操作。已完成结果复用，未知结果不重放。
+当前员工公开 `produce_video` 与 `task_status` 时，正式剪辑、字幕和封面只调用 `produce_video({source:原素材绝对路径,title:标题,...当前公开参数})`，原任务进度和失败先用 `task_status` 查询；设置读取仍用公开的 `video_settings`。封面主标题不超过6个字（标点不计，如“今年能赚到钱的不到一成”写成“仅一成能赚钱”），完整意思放进封面副标题或平台文案；用户明确给定的原文照用（Owner 31 Oct）。不编造任务或重试标识，不因一次失败改名、复制素材或新建任务绕过原操作。已完成结果复用，未知结果不重放。
 
 `video_settings_render`、`baishang_local_exec`、`baishang_media_prepare`、`delivery_result` 等由 Host 流程内部调用；未出现在模型工具目录不等于 App 没装 FFmpeg/ffprobe，也不能用裸命令或 PATH 搜索推断内置能力缺失。内置媒体运行时由 Host 按固定路径和 SHA 绑定，不要求用户另装工具。以下底层参数与 worker 说明是 Host 内部契约／旧分支参考，不是让员工绕过 `produce_video` 的操作指南；只有当前会话实际公开相应旧工具时，才适用对应旧分支。
 
@@ -47,7 +47,7 @@ metadata:
 
 新的内容选段由 Host 实际探测与转写后返回 `selectionPrepared`；主模型读完分页、形成有依据的计划并续接，直至当前任务真实终态。只有素材歧义、路径不可读或必需输入缺失才提出对应问题。工具失败时保留原任务，不改成代理/截短/纯字幕来掩盖失败。
 
-真人台词进入字幕前，按[台词智能纠错与智能分句](references/archive-editing-lessons.md#台词智能纠错与智能分句)核对识别文字、语义和词界：纠正有依据的识别错误，按完整语意、真实停顿及当前字幕设置分句，保留原意和原声。文字替换与分句时码调整分别处理；无法核实的词不猜改，不能把机械换行称为智能分句。当前首次最终制作通过 `selectionPlan.dialogue` 同时提交有依据的纠错和语义分句：沿原 `selectionPrepared` 读完全部分页，保留原词索引及本次任务、源视频、WAV、operationId 绑定，再提交完整句界。已实际听辨或用户确认的修订才应用；仅上下文推测用 `CONTEXT_ONLY` 保留原文。不能把 `subtitleFixes`、`subtitleCues` 等返修参数混进选段续接，也不能改写原ASR。具体字段与验收边界见上述参考。
+真人台词进入字幕前，按[台词智能纠错与智能分句](references/archive-editing-lessons.md#台词智能纠错与智能分句)核对识别文字、语义和词界：纠正有依据的识别错误，按完整语意、真实停顿及当前字幕设置分句，保留原意和原声。文字替换与分句时码调整分别处理；无法核实的词不猜改，不能把机械换行称为智能分句。当前首次最终制作通过 `selectionPlan.dialogue` 同时提交有依据的纠错和语义分句：沿原 `selectionPrepared` 读完全部分页，保留原词索引及本次任务、源视频、WAV、operationId 绑定，再提交完整句界。实际听辨或用户确认的修订保留原证据。仅对上下文明确支持的普通词使用 CONTEXT_ONLY，并标 evidence.context=COMMON_WORD；等长汉字1—4字、改1—2字、不改否定词、不引入或替换为数字、全计划不超过8项时才应用。人名、地名、品牌等专名标 PROTECTED_ENTITY，金额标 AMOUNT，不确定标 UNCERTAIN；这些及未分类项只保留审计，不改原文。标注是模型判断，不是自动专名识别或听音证据；原词与时码不变。不能把 `subtitleFixes`、`subtitleCues` 等返修参数混进选段续接，也不能改写原ASR。具体字段与验收边界见上述参考。
 
 ## 开始前
 

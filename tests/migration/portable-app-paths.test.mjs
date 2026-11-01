@@ -225,7 +225,9 @@ test('both cover metadata chains bind the changed renderer and installed style',
   const writerPath = 'app/input/packages/dsh-local-media-drawing/writer_control.py';
   const writerRows = current.filter(row => row.role === 'writer-control-python');
   assert.deepEqual(writerRows, [{ role: 'writer-control-python', runtimeRelativePath: writerPath,
-    bytes: 52545, sha256: '490e16178876191c2ec288b04af92d8664ff522c3673f3519c1fb22448b07711' }]);
+    bytes: 54929, sha256: 'b0d3f7ffc185c5eeb1dd27d96c597e813f21759acb0edaef3600364357748d33' }]);
+  // Prior R6 writer: 53940/8028f610bca8ab706b93aebbe923f0c828e47786a39ca5adaedf630382871f9e.
+  // Prior Build89 writer: 52545/490e16178876191c2ec288b04af92d8664ff522c3673f3519c1fb22448b07711.
   // Prior exact writer revisions: 51775/c153c9759548d27e71be770a8b99e0de257cb92ecc4fb3b1d4fa61b829ef47b3
   // and 51945/446ed6650747fbb8acef56b98cb1216c10e30a5fe8841a618e31401207f51d40; original sources remain frozen.
   assert.equal(writerRows[0].bytes, readFileSync(resolve(root, writerPath)).length);
@@ -265,8 +267,9 @@ test('both cover metadata chains bind the changed renderer and installed style',
   assert.equal(fixed128.length, 128);
   assert.equal(jsonSha(fixed128), '4804e70de0e5e7f5af5fe9aba97ed0603e5814dedd7a84246ffec91a8a7ca898');
   const subtitle = current.find(row => row.role === 'subtitle-python');
-  assert.equal(subtitle.bytes, 101798);
-  assert.equal(subtitle.sha256, '3b6f3347665cf84f489def4cb1a2ddfcc94855831fdd7c11af774a973ae8cd6e');
+  // Build89 subtitle pin remains the historical predecessor: 101798/3b6f3347665cf84f489def4cb1a2ddfcc94855831fdd7c11af774a973ae8cd6e.
+  assert.equal(subtitle.bytes, 103990);
+  assert.equal(subtitle.sha256, '10dc54e73a15b3482780e03e9072c08ff6ab8cc47079e875298224c29e0f8c45');
   for (const row of current.filter(row => bundledChanged.has(row.role))) {
     const file = resolve(root, row.runtimeRelativePath);
     assert.equal(row.sha256, sha(file), row.role);

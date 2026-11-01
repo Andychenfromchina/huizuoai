@@ -82,6 +82,18 @@ test('F05 missing settings remains unknown and only requested roles are evaluate
  r=await f.check({pipeline:'generation',roles:['选择角色']});const selected=r.items.filter(x=>x.id.startsWith('role_'));assert.equal(selected.length,2);assert.ok(selected.every(x=>x.subject==='选择角色'&&x.state==='ready'));
  r=await f.check({pipeline:'generation',roles:['无关角色']});assert.equal(r.items.find(x=>x.id==='role_avatar_voice').state,'blocked');
 });
+
+test('PRD selected available font needs no recommendation label; missing required settings blocks',async t=>{
+ const f=await fixture(t),requirements={fontIds:['latin-fixture'],asr:false,autoEditor:false};
+ f.fonts([{fontId:'latin-fixture',family:'Latin fixture',available:true,chineseRecommended:false}]);
+ let r=await f.check({pipeline:'edit',materials:'file'},{requirements});
+ assert.equal(r.items.find(x=>x.id==='fonts').state,'ready');
+ f.fonts([]);r=await f.check({pipeline:'edit',materials:'file'},{requirements});
+ assert.equal(r.items.find(x=>x.id==='fonts').code,'FONT_UNAVAILABLE');
+ f.ctx.set('videoSettings',undefined);r=await f.check({pipeline:'edit',materials:'file'},{requirements});
+ assert.equal(r.items.find(x=>x.id==='task_capabilities')?.code,'TASK_READINESS_UNVERIFIED');
+ assert.equal(r.items.find(x=>x.id==='task_capabilities')?.state,'blocked');
+});
 test('F05 suspended settings rejects original service ABA and changed session owner',async t=>{
  for(const mode of ['service','session'])await t.test(mode,async t=>{const f=await fixture(t),entered=defer(),gate=defer();f.barrier(async()=>{entered.resolve();await gate.promise;});const p=f.check({pipeline:'edit'});const rejected=assert.rejects(p);await entered.promise;if(mode==='service'){const old=f.ctx.get('videoSettings');f.ctx.set('videoSettings',{});f.ctx.reflect.notify(['videoSettings']);f.ctx.set('videoSettings',old);f.ctx.reflect.notify(['videoSettings']);}else f.session.header={...f.session.header,accountOwner:{...OWNER,memberId:'other'}};gate.resolve();await rejected;});
 });
@@ -158,7 +170,7 @@ test('P1-1 actual produce entry resolves the requested folder before mounted rea
   if(mode==='missing')selected='missing';if(mode==='symlink'){await fs.symlink(folder,join(f.dir,'link'));selected='link';}
   const promises=(await import('node:fs')).promises,opendir=promises.opendir,opened=[];
   promises.opendir=async function(path,...args){opened.push(path);if(mode==='permission'&&path===folder)throw Object.assign(Error('denied'),{code:'EACCES'});return opendir.call(this,path,...args);};
-  let result;try{result=await host.call('produce_video',{sourceFolder:selected});}finally{promises.opendir=opendir;}
+  let result;try{result=await host.call('produce_video',{sourceFolder:selected,editing:{selection:{mode:'source-copy'}},subtitles:false,covers:[]});}finally{promises.opendir=opendir;}
   const good=['relative','absolute','frozen','traversal','outside','unconfigured'].includes(mode);
   if(good){assert.ok(host.hostCalls('glob').length>0,JSON.stringify(result));assert.ok(host.hostCalls('glob').every(x=>x.args.path===folder));assert.ok(directories.length>=2);assert.ok(directories.every(p=>p===folder));}
   else{assert.equal(host.hostCalls('glob').length,0);assert.equal(host.hostCalls('video_settings_render').length,0);
@@ -452,4 +464,16 @@ test('explicit output reaches both readiness checks and rejects before settings 
   else{assert.equal(seen.length,2);assert.ok(seen.every(x=>x==='/requested/exports'));}
   assert.equal(world.executed??0,0);assert.equal(world.published??0,0);
  });
+});
+
+test('task readiness checks only selected fonts and exposes required ASR before media work',async t=>{
+ const f=await fixture(t);f.fonts([{fontId:'classic-subtitle',available:true,chineseRecommended:true}]);
+ const requirements={fontIds:['classic-subtitle'],asr:false,autoEditor:false};
+ const plain=await f.check({pipeline:'edit',materials:'file'},{requirements});
+ assert.equal(plain.items.find(x=>x.id==='fonts').state,'ready');
+ const speech=await f.check({pipeline:'edit',materials:'file'},{requirements:{...requirements,asr:true}});
+ assert.equal(speech.items.find(x=>x.id==='asr')?.state,'blocked');
+ assert.equal(plain.items.some(x=>x.id==='asr'),false);
+ const noText=await f.check({pipeline:'edit',materials:'file'},{requirements:{...requirements,fontIds:[]}});
+ assert.equal(noText.items.find(x=>x.id==='fonts').code,'FONTS_NOT_REQUIRED');
 });

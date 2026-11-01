@@ -2807,11 +2807,13 @@ export function createKuaishouDriver({ session, clock = () => Date.now(), postSu
           // Round 8 (B2): a refused SUBMIT_CLICKED claim keeps its own code.
           notApplied.code = isAdapterStepHookFailure(error) ? error.code : "KUAISHOU_SUBMIT_CREATOR_RECHECK_UNVERIFIED";
           notApplied.outcome = "DEFINITIVE_NOT_APPLIED";
+          notApplied.clickMayHaveBeenSent = false;
           throw notApplied;
         }
         const uncertain = new Error(String(error?.message || error));
         uncertain.code = typeof error?.code === "string" ? error.code : "KUAISHOU_SUBMIT_RESULT_UNCERTAIN";
         uncertain.outcome = "UNCERTAIN";
+        uncertain.clickMayHaveBeenSent = true;
         // Round 6 (B3): keep the per-read diagnostic (live run ed10bf reported it as null).
         if (error?.receiptDiagnostic) uncertain.receiptDiagnostic = error.receiptDiagnostic;
         throw uncertain;

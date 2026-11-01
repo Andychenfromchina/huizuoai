@@ -1,5 +1,12 @@
 import type { DialoguePlan, SemanticSelectionContext, SemanticSelectionPlan, WorkWord } from './types.ts'
 
+/** Host cover/evidence fields stay on its plan, outside the renderer dialogue protocol. */
+export function projectDialoguePlan(plan: SemanticSelectionPlan | undefined): SemanticSelectionPlan | undefined {
+  if (!plan?.dialogue) return undefined
+  const { attemptId, transcriptSha256, ranges, reason, dialogue } = plan
+  return { attemptId, transcriptSha256, ranges, reason, dialogue }
+}
+
 const reject = (): never => { throw Object.assign(new Error('DIALOGUE_PLAN_INVALID'), { code: 'DIALOGUE_PLAN_INVALID' }) }
 const fields = (value: unknown, keys: string[]): value is Record<string, unknown> => {
   if (!value || typeof value !== 'object' || Array.isArray(value)
@@ -9,12 +16,32 @@ const fields = (value: unknown, keys: string[]): value is Record<string, unknown
 const text = (value: unknown, max: number): value is string => typeof value === 'string'
   && value.trim().length > 0 && value.length <= max && !/[\u0000-\u001f\u007f]/u.test(value)
 
+export const CONTEXT_CORRECTION_LIMIT = 8
+const contextKinds = ['COMMON_WORD', 'PROTECTED_ENTITY', 'AMOUNT', 'UNCERTAIN']
+/** Context classification is the model's claim, never proof of listening or confirmation. */
+export function contextCorrectionApplies(original: string, replacement: string, context?: string): boolean {
+  if (context !== 'COMMON_WORD') return false
+  const han = /^[\u{3007}\u{3400}-\u{4dbf}\u{4e00}-\u{9fff}\u{f900}-\u{faff}\u{20000}-\u{3134f}]+$/u
+  const before = [...original], after = [...replacement]
+  if (!han.test(original) || !han.test(replacement) || before.length < 1 || before.length > 4
+    || before.length !== after.length) return false
+  let changes = 0
+  for (let i = 0; i < before.length; i++) {
+    if (before[i] === after[i]) continue
+    if ('不没未无别非莫勿否'.includes(before[i]!) || '不没未无别非莫勿否'.includes(after[i]!)
+      || '〇零一二两三四五六七八九十百千万亿'.includes(after[i]!)) return false
+    changes++
+  }
+  return changes >= 1 && changes <= 2
+}
+
 /** Review changes text only. Original ASR words, boundaries and uncertainty remain evidence. */
 export function compileDialoguePlan(plan: DialoguePlan, context: Pick<SemanticSelectionContext,
   'task' | 'operationId' | 'sourceSha256' | 'wavSha256'>, words: WorkWord[],
   ranges?: SemanticSelectionPlan['ranges']): {wordIndex:number;text:string}[] {
   fields(plan, ['task','operationId','sourceSha256','wavSha256','coordinateSystem','corrections','sentences',
-    ...(plan && Object.hasOwn(plan,'coverage') ? ['coverage'] : [])])
+    ...(plan && Object.hasOwn(plan,'coverage') ? ['coverage'] : []),
+    ...(plan && Object.hasOwn(plan,'contextProposalCount') ? ['contextProposalCount'] : [])])
   fields(plan.task, ['sessionId','taskId'])
   if (plan.task.sessionId !== context.task.sessionId || plan.task.taskId !== context.task.taskId
     || plan.operationId !== context.operationId || plan.sourceSha256 !== context.sourceSha256
@@ -48,17 +75,21 @@ export function compileDialoguePlan(plan: DialoguePlan, context: Pick<SemanticSe
   if (next !== expected.length) reject()
   const allowed = new Set(expected)
   const replacements: {wordIndex:number;text:string}[] = [], seen = new Set<number>()
+  const currentContextual = plan.corrections.filter(c => c?.evidence?.kind === 'CONTEXT_ONLY' && c.text !== c.originalText).length
+  const contextual = plan.contextProposalCount ?? currentContextual
+  if (!Number.isSafeInteger(contextual) || contextual < currentContextual || contextual > 1000) reject()
   for (const change of plan.corrections) {
     fields(change, ['wordIndex','originalText','text','evidence'])
-    fields(change.evidence, ['kind','note'])
+    fields(change.evidence, ['kind','note', ...(change.evidence && Object.hasOwn(change.evidence,'context') ? ['context'] : [])])
     const index = change.wordIndex
     if (!Number.isSafeInteger(index) || !allowed.has(index) || seen.has(index)
       || change.originalText !== words[index]!.text || !text(change.text,120)
       || !text(change.evidence.note,1024)
-      || !['AUDIO_REVIEW','USER_CONFIRMED','CONTEXT_ONLY'].includes(change.evidence.kind)) reject()
+      || !['AUDIO_REVIEW','USER_CONFIRMED','CONTEXT_ONLY'].includes(change.evidence.kind)
+      || (change.evidence.context !== undefined && (change.evidence.kind !== 'CONTEXT_ONLY' || !contextKinds.includes(change.evidence.context)))) reject()
     seen.add(index)
-    // Context alone is a suggestion, not proof of what the speaker said.
-    if (change.evidence.kind !== 'CONTEXT_ONLY' && change.text !== change.originalText)
+    if (change.text !== change.originalText && (change.evidence.kind !== 'CONTEXT_ONLY'
+      || contextual <= CONTEXT_CORRECTION_LIMIT && contextCorrectionApplies(change.originalText, change.text, change.evidence.context)))
       replacements.push({wordIndex:index,text:change.text})
   }
   return replacements

@@ -9,6 +9,7 @@
  * @module @deepseek-ai/dsh-tool-fs-search/glob
  */
 import { sep } from 'node:path';
+import { createHash } from 'node:crypto';
 import { defineTool } from '@deepseek-ai/dsh-tools';
 import { runRipgrep, toWorkdirRelative, trySaveFormattedResult } from "./search-core.js";
 import { globSearchMeta, searchViewFromMeta } from "./presentation.js";
@@ -42,7 +43,20 @@ export function parseGlobArgs(args) {
         throw new Error('pattern must be a non-empty string');
     if (args.path !== undefined && args.path.trim().length === 0)
         throw new Error('path must be a non-empty string when given');
-    return { pattern: args.pattern, ...args.path !== undefined ? { path: args.path } : {} };
+    if (args.cursor !== undefined && !/^(?:start|[a-f0-9]{64}:[1-9][0-9]*)$/u.test(args.cursor))
+        throw new Error('invalid glob cursor');
+    return { pattern: args.pattern, ...args.path !== undefined ? { path: args.path } : {}, ...args.cursor !== undefined ? { cursor: args.cursor } : {} };
+}
+/** A cursor binds the whole observed list; changes stop pagination before callers act. */
+export function pagedGlob(paths, root, pattern, cursor, maxResults) {
+    const listingSha256 = createHash('sha256').update(JSON.stringify({ root, pattern, paths })).digest('hex');
+    const offset = cursor === 'start' ? 0 : Number(cursor.split(':')[1]);
+    if (!Number.isSafeInteger(offset) || offset < 0 || offset > paths.length
+        || cursor !== 'start' && cursor !== `${listingSha256}:${offset}`)
+        throw new Error('GLOB_LISTING_CHANGED');
+    const next = Math.min(paths.length, offset + maxResults);
+    return { root, paths: paths.slice(offset, next), listingSha256, total: paths.length,
+        nextCursor: next < paths.length ? `${listingSha256}:${next}` : null };
 }
 /**
  * Build the fixed `rg --files` argv for one `glob` call. Every
@@ -277,6 +291,7 @@ export function applyGlobTool(ctx, caps) {
                     + 'A pattern with no "/" matches the basename at any depth, so "*" and "*.ts" both search the whole tree; include a separator to anchor the depth.',
             },
             path: { type: 'string', description: 'Directory to search in. Defaults to the session workspace; a relative path resolves against it.' },
+            cursor: { type: 'string', description: 'Use "start" for complete stable pagination, then the exact nextCursor until null. A changed listing stops the read.' },
         },
         timeoutMs: caps.timeoutMs,
         output: {
@@ -286,9 +301,13 @@ export function applyGlobTool(ctx, caps) {
                 properties: {
                     root: { type: 'string', required: true },
                     paths: { type: 'array', required: true, items: { type: 'string' } },
+                    listingSha256: { type: 'string' },
+                    total: { type: 'number' },
+                    nextCursor: { oneOf: [{ type: 'string' }, { type: 'null' }] },
                 },
             },
-            render: (_args, value) => [{ type: 'text', text: renderGlobPaths(value.paths, caps, value.root) }],
+            render: (_args, value) => [{ type: 'text', text: renderGlobPaths(value.paths, caps, value.root)
+                        + (value.nextCursor ? `\nNext page cursor: ${value.nextCursor}` : '') }],
             presentationMeta: (_args, value) => {
                 const page = globCardPage(value.paths, caps, value.root);
                 return globSearchMeta({ items: page.items, truncated: page.truncated, seen: value.paths.length }, caps.maxMetaBytes);
@@ -298,8 +317,6 @@ export function applyGlobTool(ctx, caps) {
             const input = parseGlobArgs(args);
             const run = await runRipgrep(ctx, exec, 'glob', buildGlobCommand(input), caps.rawOutputMaxBytes, caps.graceMs, caps.stderrMaxBytes);
             const root = input.path === undefined ? '.' : toWorkdirRelative(input.path, run.workdir);
-            if (run.noMatches)
-                return { root, paths: [] };
             const all = [];
             for (const line of run.stdout.split('\n')) {
                 if (line.length === 0)
@@ -307,7 +324,7 @@ export function applyGlobTool(ctx, caps) {
                 const displayPath = toWorkdirRelative(line, run.workdir);
                 all.push(displayPath);
             }
-            return { root, paths: all };
+            return input.cursor === undefined ? { root, paths: all } : pagedGlob(all, root, input.pattern, input.cursor, caps.maxResults);
         },
         presentCall: presentGlobCall,
         presentResult: presentGlobResult,

@@ -514,7 +514,7 @@ test('CG-F02 direct and selection require actual structured receipt and original
  }
 });
 test('CG-F03 direct recovery retains requested publishing and does not declare local render the whole request',async()=>{
- const f=await cgStart({input:{platforms:['douyin'],publicationModes:{douyin:{visibility:'PUBLIC'}}}});
+ const f=await cgStart({input:{platformCopy:{douyin:{title:'本片主题',description:'依据保留素材撰写的发布正文'}},platforms:['douyin'],publicationModes:{douyin:{visibility:'PUBLIC'}}}});
  const result=await f.next();const p=f.h.records.get(SID).pipelines[f.first.pipeline];
  assert.notEqual(p.status,'DONE',JSON.stringify(result));assert.equal(p.data.preMediaRecovery.state,'COMPLETED');
  assert.deepEqual(p.data.args.publicationModes,f.input.publicationModes);assert.equal(f.h.renders.length,2);
@@ -601,7 +601,7 @@ test('CG-F03 publication follows original journal once and interrupted submit st
     return {value:{platforms:{douyin:{state:'SUBMITTED'}}}};
    }
   };
-  const f=await cgStart({selection,input:{platforms:['douyin'],publicationModes:{douyin:{visibility:'PUBLIC'}}},onTool,
+  const f=await cgStart({selection,input:{platformCopy:{douyin:{title:'本片主题',description:'依据保留素材撰写的发布正文'}},platforms:['douyin'],publicationModes:{douyin:{visibility:'PUBLIC'}}},onTool,
    afterSave:(row,files)=>{if(!captured&&Object.values(row.pipelines).some(p=>p.kind==='publish'&&p.steps.some(s=>s.name==='platform_publish_direct'&&s.state==='STARTED'&&!s.end)))captured=new Map(files);}
   });
   const waiting=await f.next(),result=selection?await f.h.call('produce_video',cgPlan(waiting.selection)):waiting;

@@ -1085,6 +1085,7 @@ var ReactLoopAgent = class {
 					turn,
 					reason: turnEnds
 				});
+				await this.loopCtx.sessions.flush(this.session);
 			} catch (error) {
 				this.throwError(error);
 			}

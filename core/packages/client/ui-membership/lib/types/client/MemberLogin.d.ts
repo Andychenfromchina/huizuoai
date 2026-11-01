@@ -7,7 +7,7 @@ export declare function MemberAccess(props: LoginProps & {
 }): import("react").JSX.Element;
 /** A guest workspace contains no business controls or prior account content. */
 export declare function MemberLoginWorkspace(props: LoginProps): import("react").JSX.Element;
-/** Password entry is local and discarded on close, tab change, identity change and submit. */
+/** Keep a manual draft through validation; discard it on close, cancellation or successful authentication. */
 export declare function MemberLoginDialog({ useMembership, memberActions, t, onClose }: LoginProps & {
     onClose: () => void;
 }): import("react").JSX.Element;

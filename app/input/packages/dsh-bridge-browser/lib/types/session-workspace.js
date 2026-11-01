@@ -58,7 +58,7 @@ export function withSessionWorkspace(api, workspacePath, warn) {
         async call(call) {
             if (call.method !== 'session.create' || !isRecord(call.payload))
                 return api.call(call);
-            if (call.payload.workspaceId !== undefined)
+            if (call.payload.workspaceId !== undefined || call.payload.cwd !== undefined)
                 return api.call(call);
             const workspaceId = await ensureWorkspace();
             if (workspaceId === undefined)

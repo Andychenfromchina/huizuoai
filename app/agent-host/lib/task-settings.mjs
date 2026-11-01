@@ -1,3 +1,4 @@
+import {generationPostprocessSpec} from '../../input/packages/dsh-ark-generation/lib/seedance-contract-v6.js';
 // SR-01 (FOLLOWUP-C-11, C11-2): one immutable settings snapshot per task (one Host pipeline), captured once at the
 // task's first produce_video / seedance_generate call and stored in the Host task record. Contract:
 // dev-c/settings-c11/SNAPSHOT-CONTRACT.md (huizuo-task-settings.v1).
@@ -337,4 +338,45 @@ export function createTaskSettingsScope({ records } = {}) {
     },
     verify: (snapshot, expected) => verifyTaskSettingsSnapshot(snapshot, expected),
   });
+}
+
+/** Effective producer defaults, shared with the early dependency check. */
+// Build90 (port of claude-b89-hf12, B11): 抖音 takes a vertical and a horizontal cover and a rendered work has no
+// portrait-as-landscape substitute for it, so a default edit that posts to 抖音 renders both.
+export function effectiveEditRequest(args={}, previousCovers) {
+  const sourceCopy=args.editing?.outputEncoding?.codec==='source-copy';
+  const subtitles=args.subtitles??(sourceCopy?false:args.trim?Boolean(args.subtitleOnly||args.subtitleCues||args.subtitleTracks||args.subtitleFile):true);
+  // Authored subtitle timing belongs to the original media; keep it unless the
+  // request explicitly selects a different pause policy, which the renderer validates.
+  const authoredCues=Boolean(args.subtitleCues||args.subtitleTracks||args.subtitleFile);
+  let editing=args.trim&&args.editing===undefined?{pause:'preserve',audio:{loudness:{enabled:false}}}
+    :(!subtitles||authoredCues)&&args.editing?.pause===undefined?{...args.editing,pause:'preserve'}:args.editing;
+  if(sourceCopy)editing={...editing,pause:editing?.pause??'preserve',color:editing?.color??{mode:'original'},audio:{originalEnabled:true,originalVolume:1,music:{mode:'none'},...editing?.audio,loudness:{enabled:false,integratedLufs:-16,truePeakDbtp:-1.5,lra:11,...editing?.audio?.loudness}}};
+  const covers=args.covers??(args.subtitleOnly||(sourceCopy||args.trim)&&!args.platforms?.length?[]:
+    args.platforms?.length?args.platforms.flatMap(platform=>platform==='douyin'?[{platform,orientation:'vertical'},{platform,orientation:'horizontal'}]:[{platform,orientation:'vertical'}]):previousCovers??[{platform:'douyin',orientation:'vertical'},{platform:'douyin',orientation:'horizontal'}]);
+  return {sourceCopy,subtitles,editing,covers};
+}
+/** Execution still validates every frozen renderer input and dependency. */
+export function requiredEditCapabilities(args={},edit,{coverRevision=false}={}){
+  if(!edit)return {fontIds:[],asr:false,autoEditor:false};
+  const {sourceCopy,subtitles,editing,covers}=effectiveEditRequest(args);
+  const ids=new Set(),add=id=>{if(typeof id==='string'&&id)ids.add(id);};
+  if(subtitles&&!args.coverOnly&&!coverRevision){const style=edit.subtitleRatios?.[args.subtitleRatio]??edit.subtitle;add(args.subtitleFontId??style?.fontId);}
+  for(const target of covers){const style=edit.covers?.[target.platform]?.[target.orientation];
+    if(style?.title?.enabled!==false)add(style?.title?.fontId);if(style?.subtitle?.enabled)add(style.subtitle.fontId);}
+  const pause=editing?.pause??edit.editing?.pause;
+  const autoEditor=!coverRevision&&!sourceCopy&&typeof pause==='string'&&pause!=='preserve';
+  return {fontIds:[...ids],asr:!coverRevision&&!sourceCopy&&Boolean(args.selectionGoal||((!args.trim&&subtitles||autoEditor)&&!args.subtitleCues&&!args.subtitleTracks&&!args.subtitleFile&&!args.subtitleFixes)),autoEditor};
+}
+
+export function requiredGenerationCapabilities(job, lines, edit) {
+  const spec=generationPostprocessSpec(job,lines);
+  if(!spec.targets.length)return {fontIds:[],asr:false,autoEditor:false};
+  const args={subtitles:spec.subtitle==='REQUESTED',subtitleRatio:job.settings.ratio,
+    covers:spec.targets.filter(t=>t.kind==='cover').map(({kind,...target})=>target)};
+  const fonts=requiredEditCapabilities(args,edit).fontIds;
+  // Unlike ordinary produce, generation postprocessing preserves the captured
+  // editing styles even when only a cover or subtitles are requested.
+  const autoEditor=typeof edit?.editing?.pause==='string'&&edit.editing.pause!=='preserve';
+  return {fontIds:fonts,autoEditor,asr:spec.needsCoverAnalysis||!spec.subtitleCues&&(spec.subtitle==='REQUESTED'||autoEditor)};
 }

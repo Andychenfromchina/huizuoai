@@ -4611,6 +4611,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				literal("requestSms"),
 				literal("login"),
 				literal("loginPassword"),
+				literal("loginSaved"),
+				literal("forgetSavedAccount"),
 				literal("refresh"),
 				literal("logout")
 			]),
@@ -4625,6 +4627,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					literal("requestSms"),
 					literal("login"),
 					literal("loginPassword"),
+					literal("loginSaved"),
+					literal("forgetSavedAccount"),
 					literal("refresh"),
 					literal("logout")
 				]),
@@ -4643,6 +4647,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					literal("requestSms"),
 					literal("login"),
 					literal("loginPassword"),
+					literal("loginSaved"),
+					literal("forgetSavedAccount"),
 					literal("refresh"),
 					literal("logout")
 				]),
@@ -4727,6 +4733,27 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			"memberId": string(),
 			"revision": number()
 		});
+		let _deepseek_ai_dsh_client_ui_membership_membership_forgetSavedAccount_parameter_0$schema$value;
+		const _deepseek_ai_dsh_client_ui_membership_membership_forgetSavedAccount_parameter_0$schema = () => _deepseek_ai_dsh_client_ui_membership_membership_forgetSavedAccount_parameter_0$schema$value ??= string();
+		let _deepseek_ai_dsh_client_ui_membership_membership_forgetSavedAccount_parameter_1$schema$value;
+		const _deepseek_ai_dsh_client_ui_membership_membership_forgetSavedAccount_parameter_1$schema = () => _deepseek_ai_dsh_client_ui_membership_membership_forgetSavedAccount_parameter_1$schema$value ??= union([literal(null), string()]);
+		let _deepseek_ai_dsh_client_ui_membership_membership_forgetSavedAccount_parameter_2$schema$value;
+		const _deepseek_ai_dsh_client_ui_membership_membership_forgetSavedAccount_parameter_2$schema = () => _deepseek_ai_dsh_client_ui_membership_membership_forgetSavedAccount_parameter_2$schema$value ??= union([_undefined(), object({
+			"id": string(),
+			"scope": string(),
+			"method": union([
+				literal("requestSms"),
+				literal("login"),
+				literal("loginPassword"),
+				literal("loginSaved"),
+				literal("forgetSavedAccount"),
+				literal("refresh"),
+				literal("logout")
+			]),
+			"expectedMemberId": union([literal(null), string()])
+		})]);
+		let _deepseek_ai_dsh_client_ui_membership_membership_forgetSavedAccount_result$schema$value;
+		const _deepseek_ai_dsh_client_ui_membership_membership_forgetSavedAccount_result$schema = () => _deepseek_ai_dsh_client_ui_membership_membership_forgetSavedAccount_result$schema$value ??= _void();
 		let _deepseek_ai_dsh_client_ui_membership_membership_getDisplay_result$schema$value;
 		const _deepseek_ai_dsh_client_ui_membership_membership_getDisplay_result$schema = () => _deepseek_ai_dsh_client_ui_membership_membership_getDisplay_result$schema$value ??= object({
 			"schemaVersion": literal(1),
@@ -4743,6 +4770,15 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			"notificationVersion": literal(1).optional(),
 			"identityScope": string().optional(),
 			"priorLogoutRecoveryAvailable": boolean().optional(),
+			"rememberedAccounts": array(object({
+				"id": string(),
+				"maskedPhone": string(),
+				"lastUsedAt": string(),
+				"needsPassword": boolean(),
+				"current": boolean().optional()
+			})).optional(),
+			"passwordStorageStatus": union([literal("saved"), literal("not_saved")]).optional(),
+			"sessionPersistence": literal("temporary").optional(),
 			"identity": union([literal(null), object({
 				"memberId": string(),
 				"maskedPhone": string()
@@ -4778,6 +4814,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				literal("requestSms"),
 				literal("login"),
 				literal("loginPassword"),
+				literal("loginSaved"),
+				literal("forgetSavedAccount"),
 				literal("refresh"),
 				literal("logout")
 			]),
@@ -4793,6 +4831,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						literal("requestSms"),
 						literal("login"),
 						literal("loginPassword"),
+						literal("loginSaved"),
+						literal("forgetSavedAccount"),
 						literal("refresh"),
 						literal("logout")
 					]),
@@ -4808,6 +4848,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						literal("requestSms"),
 						literal("login"),
 						literal("loginPassword"),
+						literal("loginSaved"),
+						literal("forgetSavedAccount"),
 						literal("refresh"),
 						literal("logout")
 					]),
@@ -4854,6 +4896,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						literal("requestSms"),
 						literal("login"),
 						literal("loginPassword"),
+						literal("loginSaved"),
+						literal("forgetSavedAccount"),
 						literal("refresh"),
 						literal("logout")
 					]),
@@ -5120,6 +5164,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				literal("requestSms"),
 				literal("login"),
 				literal("loginPassword"),
+				literal("loginSaved"),
+				literal("forgetSavedAccount"),
 				literal("refresh"),
 				literal("logout")
 			]),
@@ -5141,6 +5187,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				literal("requestSms"),
 				literal("login"),
 				literal("loginPassword"),
+				literal("loginSaved"),
+				literal("forgetSavedAccount"),
 				literal("refresh"),
 				literal("logout")
 			]),
@@ -5152,8 +5200,41 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			literal(false),
 			literal(true)
 		]);
+		let _deepseek_ai_dsh_client_ui_membership_membership_loginPassword_parameter_5$schema$value;
+		const _deepseek_ai_dsh_client_ui_membership_membership_loginPassword_parameter_5$schema = () => _deepseek_ai_dsh_client_ui_membership_membership_loginPassword_parameter_5$schema$value ??= union([
+			_undefined(),
+			literal(false),
+			literal(true)
+		]);
 		let _deepseek_ai_dsh_client_ui_membership_membership_loginPassword_result$schema$value;
 		const _deepseek_ai_dsh_client_ui_membership_membership_loginPassword_result$schema = () => _deepseek_ai_dsh_client_ui_membership_membership_loginPassword_result$schema$value ??= _void();
+		let _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_parameter_0$schema$value;
+		const _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_parameter_0$schema = () => _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_parameter_0$schema$value ??= string();
+		let _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_parameter_1$schema$value;
+		const _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_parameter_1$schema = () => _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_parameter_1$schema$value ??= union([literal(null), string()]);
+		let _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_parameter_2$schema$value;
+		const _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_parameter_2$schema = () => _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_parameter_2$schema$value ??= union([_undefined(), object({
+			"id": string(),
+			"scope": string(),
+			"method": union([
+				literal("requestSms"),
+				literal("login"),
+				literal("loginPassword"),
+				literal("loginSaved"),
+				literal("forgetSavedAccount"),
+				literal("refresh"),
+				literal("logout")
+			]),
+			"expectedMemberId": union([literal(null), string()])
+		})]);
+		let _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_parameter_3$schema$value;
+		const _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_parameter_3$schema = () => _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_parameter_3$schema$value ??= union([
+			_undefined(),
+			literal(false),
+			literal(true)
+		]);
+		let _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_result$schema$value;
+		const _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_result$schema = () => _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_result$schema$value ??= _void();
 		let _deepseek_ai_dsh_client_ui_membership_membership_logout_parameter_0$schema$value;
 		const _deepseek_ai_dsh_client_ui_membership_membership_logout_parameter_0$schema = () => _deepseek_ai_dsh_client_ui_membership_membership_logout_parameter_0$schema$value ??= union([literal(null), string()]);
 		let _deepseek_ai_dsh_client_ui_membership_membership_logout_parameter_1$schema$value;
@@ -5164,6 +5245,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				literal("requestSms"),
 				literal("login"),
 				literal("loginPassword"),
+				literal("loginSaved"),
+				literal("forgetSavedAccount"),
 				literal("refresh"),
 				literal("logout")
 			]),
@@ -5264,6 +5347,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				literal("requestSms"),
 				literal("login"),
 				literal("loginPassword"),
+				literal("loginSaved"),
+				literal("forgetSavedAccount"),
 				literal("refresh"),
 				literal("logout")
 			]),
@@ -5304,6 +5389,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				literal("requestSms"),
 				literal("login"),
 				literal("loginPassword"),
+				literal("loginSaved"),
+				literal("forgetSavedAccount"),
 				literal("refresh"),
 				literal("logout")
 			]),
@@ -5742,7 +5829,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/client/ui-membership/src/host.ts",
-						"line": 133,
+						"line": 153,
 						"column": 9
 					}
 				},
@@ -5778,7 +5865,57 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/client/ui-membership/src/host.ts",
-						"line": 203,
+						"line": 246,
+						"column": 9
+					}
+				},
+				{
+					id: "@deepseek-ai/dsh-client-ui-membership#membership/forgetSavedAccount",
+					service: "membershipController",
+					namespace: "membership",
+					method: "forgetSavedAccount",
+					invocation: { kind: "direct" },
+					parameters: [
+						{
+							name: "accountId",
+							wire: "accountId",
+							source: "json",
+							codec: {
+								mode: "strict",
+								typeSymbol: "@deepseek-ai/dsh-client-ui-membership#membership/forgetSavedAccount:accountId",
+								create: _deepseek_ai_dsh_client_ui_membership_membership_forgetSavedAccount_parameter_0$schema
+							}
+						},
+						{
+							name: "expectedMemberId",
+							wire: "expectedMemberId",
+							source: "json",
+							codec: {
+								mode: "strict",
+								typeSymbol: "@deepseek-ai/dsh-client-ui-membership#membership/forgetSavedAccount:expectedMemberId",
+								create: _deepseek_ai_dsh_client_ui_membership_membership_forgetSavedAccount_parameter_1$schema
+							}
+						},
+						{
+							name: "operation",
+							wire: "operation",
+							source: "json",
+							acceptsUndefined: true,
+							codec: {
+								mode: "strict",
+								typeSymbol: "@deepseek-ai/dsh-client-ui-membership/types#MembershipOperationRef",
+								create: _deepseek_ai_dsh_client_ui_membership_membership_forgetSavedAccount_parameter_2$schema
+							}
+						}
+					],
+					result: {
+						mode: "strict",
+						typeSymbol: "@deepseek-ai/dsh-client-ui-membership#membership/forgetSavedAccount:result",
+						create: _deepseek_ai_dsh_client_ui_membership_membership_forgetSavedAccount_result$schema
+					},
+					sourceLocation: {
+						"file": "packages/client/ui-membership/src/host.ts",
+						"line": 237,
 						"column": 9
 					}
 				},
@@ -5796,7 +5933,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/client/ui-membership/src/host.ts",
-						"line": 100,
+						"line": 120,
 						"column": 3
 					}
 				},
@@ -5823,7 +5960,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/client/ui-membership/src/host.ts",
-						"line": 106,
+						"line": 126,
 						"column": 9
 					}
 				},
@@ -5872,7 +6009,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/client/ui-membership/src/host.ts",
-						"line": 263,
+						"line": 306,
 						"column": 9
 					}
 				},
@@ -5931,7 +6068,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/client/ui-membership/src/host.ts",
-						"line": 258,
+						"line": 301,
 						"column": 9
 					}
 				},
@@ -5991,7 +6128,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/client/ui-membership/src/host.ts",
-						"line": 176,
+						"line": 196,
 						"column": 9
 					}
 				},
@@ -6053,6 +6190,17 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 								typeSymbol: "@deepseek-ai/dsh-client-ui-membership#membership/loginPassword:acknowledgeUnconfirmedLogout",
 								create: _deepseek_ai_dsh_client_ui_membership_membership_loginPassword_parameter_4$schema
 							}
+						},
+						{
+							name: "rememberPassword",
+							wire: "rememberPassword",
+							source: "json",
+							acceptsUndefined: true,
+							codec: {
+								mode: "strict",
+								typeSymbol: "@deepseek-ai/dsh-client-ui-membership#membership/loginPassword:rememberPassword",
+								create: _deepseek_ai_dsh_client_ui_membership_membership_loginPassword_parameter_5$schema
+							}
 						}
 					],
 					result: {
@@ -6062,7 +6210,68 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/client/ui-membership/src/host.ts",
-						"line": 183,
+						"line": 203,
+						"column": 9
+					}
+				},
+				{
+					id: "@deepseek-ai/dsh-client-ui-membership#membership/loginSaved",
+					service: "membershipController",
+					namespace: "membership",
+					method: "loginSaved",
+					invocation: { kind: "direct" },
+					parameters: [
+						{
+							name: "accountId",
+							wire: "accountId",
+							source: "json",
+							codec: {
+								mode: "strict",
+								typeSymbol: "@deepseek-ai/dsh-client-ui-membership#membership/loginSaved:accountId",
+								create: _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_parameter_0$schema
+							}
+						},
+						{
+							name: "expectedMemberId",
+							wire: "expectedMemberId",
+							source: "json",
+							codec: {
+								mode: "strict",
+								typeSymbol: "@deepseek-ai/dsh-client-ui-membership#membership/loginSaved:expectedMemberId",
+								create: _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_parameter_1$schema
+							}
+						},
+						{
+							name: "operation",
+							wire: "operation",
+							source: "json",
+							acceptsUndefined: true,
+							codec: {
+								mode: "strict",
+								typeSymbol: "@deepseek-ai/dsh-client-ui-membership/types#MembershipOperationRef",
+								create: _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_parameter_2$schema
+							}
+						},
+						{
+							name: "acknowledgeUnconfirmedLogout",
+							wire: "acknowledgeUnconfirmedLogout",
+							source: "json",
+							acceptsUndefined: true,
+							codec: {
+								mode: "strict",
+								typeSymbol: "@deepseek-ai/dsh-client-ui-membership#membership/loginSaved:acknowledgeUnconfirmedLogout",
+								create: _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_parameter_3$schema
+							}
+						}
+					],
+					result: {
+						mode: "strict",
+						typeSymbol: "@deepseek-ai/dsh-client-ui-membership#membership/loginSaved:result",
+						create: _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_result$schema
+					},
+					sourceLocation: {
+						"file": "packages/client/ui-membership/src/host.ts",
+						"line": 222,
 						"column": 9
 					}
 				},
@@ -6099,7 +6308,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/client/ui-membership/src/host.ts",
-						"line": 252,
+						"line": 295,
 						"column": 9
 					}
 				},
@@ -6135,7 +6344,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/client/ui-membership/src/host.ts",
-						"line": 268,
+						"line": 311,
 						"column": 9
 					}
 				},
@@ -6184,7 +6393,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/client/ui-membership/src/host.ts",
-						"line": 216,
+						"line": 259,
 						"column": 9
 					}
 				},
@@ -6220,7 +6429,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/client/ui-membership/src/host.ts",
-						"line": 208,
+						"line": 251,
 						"column": 9
 					}
 				},
@@ -6257,7 +6466,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/client/ui-membership/src/host.ts",
-						"line": 246,
+						"line": 289,
 						"column": 9
 					}
 				},
@@ -6316,7 +6525,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/client/ui-membership/src/host.ts",
-						"line": 225,
+						"line": 268,
 						"column": 9
 					}
 				},
@@ -6366,7 +6575,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/client/ui-membership/src/host.ts",
-						"line": 169,
+						"line": 189,
 						"column": 9
 					}
 				},
@@ -6435,7 +6644,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/client/ui-membership/src/host.ts",
-						"line": 279,
+						"line": 322,
 						"column": 9
 					}
 				},
@@ -6484,7 +6693,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					},
 					sourceLocation: {
 						"file": "packages/client/ui-membership/src/host.ts",
-						"line": 273,
+						"line": 316,
 						"column": 9
 					}
 				}
@@ -8748,8 +8957,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			code: generationText(512)
 		})]);
 		const MediaReadyPlatformWire = strictObject({
-			installation: mediaPlatformCheckWire(13),
-			asr: mediaPlatformCheckWire(14)
+			installation: mediaPlatformCheckWire(15),
+			asr: mediaPlatformCheckWire(15)
 		});
 		const MediaDecimalWire = string().regex(/^(0|[1-9][0-9]*)$/);
 		const MediaDirectoryWire = union([
@@ -8928,6 +9137,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			wavSha256: generationHash,
 			coordinateSystem: literal("SOURCE_WAV_ABSOLUTE_SECONDS"),
 			coverage: _enum(["all-words", "selected-ranges"]).optional(),
+			contextProposalCount: generationInteger.max(1e3).optional(),
 			corrections: array(strictObject({
 				wordIndex: generationInteger.max(19999),
 				originalText: generationText(4096),
@@ -8938,14 +9148,20 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						"USER_CONFIRMED",
 						"CONTEXT_ONLY"
 					]),
-					note: generationText(1024)
-				})
+					note: generationText(1024),
+					context: _enum([
+						"COMMON_WORD",
+						"PROTECTED_ENTITY",
+						"AMOUNT",
+						"UNCERTAIN"
+					]).optional()
+				}).refine((e) => e.context === void 0 || e.kind === "CONTEXT_ONLY")
 			})).max(1e3),
 			sentences: array(strictObject({
 				firstWordIndex: generationInteger.max(19999),
 				lastWordIndex: generationInteger.max(19999)
 			})).min(1).max(2e4)
-		}).refine((p) => p.sentences.every((s, i) => s.lastWordIndex >= s.firstWordIndex && (p.coverage === "selected-ranges" ? i === 0 || s.firstWordIndex > p.sentences[i - 1].lastWordIndex : s.firstWordIndex === (i ? p.sentences[i - 1].lastWordIndex + 1 : 0))) && new Set(p.corrections.map((c) => c.wordIndex)).size === p.corrections.length && (p.coverage !== "selected-ranges" || p.corrections.every((c) => p.sentences.some((s) => s.firstWordIndex <= c.wordIndex && c.wordIndex <= s.lastWordIndex))));
+		}).refine((p) => p.sentences.every((s, i) => s.lastWordIndex >= s.firstWordIndex && (p.coverage === "selected-ranges" ? i === 0 || s.firstWordIndex > p.sentences[i - 1].lastWordIndex : s.firstWordIndex === (i ? p.sentences[i - 1].lastWordIndex + 1 : 0))) && new Set(p.corrections.map((c) => c.wordIndex)).size === p.corrections.length && (p.contextProposalCount === void 0 || p.contextProposalCount >= p.corrections.filter((c) => c.evidence.kind === "CONTEXT_ONLY" && c.text !== c.originalText).length) && (p.coverage !== "selected-ranges" || p.corrections.every((c) => p.sentences.some((s) => s.firstWordIndex <= c.wordIndex && c.wordIndex <= s.lastWordIndex))));
 		const VideoErrorDetailsWire = strictObject({
 			requiredBytes: generationInteger.optional(),
 			availableBytes: generationInteger.optional(),
@@ -8989,7 +9205,25 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			expectedAttemptId: generationText(64),
 			timestamps: array(number().finite().min(0)).min(1).max(6)
 		}).refine((r) => r.timestamps.every((v, i) => i === 0 || v > r.timestamps[i - 1]));
+		const PlatformCopyTextWire = (max) => string().min(1).max(max).regex(/^[^\u0000-\u0008\u000b-\u001f\u007f]+$/).refine((v) => v.trim().length > 0);
+		const PlatformCopyTitleWire = PlatformCopyTextWire(4096).refine((v) => !/[\r\n]/u.test(v));
+		const PlatformCopyWire = strictObject({
+			douyin: strictObject({
+				title: PlatformCopyTitleWire,
+				description: PlatformCopyTextWire(16e3),
+				lead: PlatformCopyTitleWire.optional()
+			}).optional(),
+			wechat_channels: strictObject({
+				title: PlatformCopyTitleWire,
+				description: PlatformCopyTextWire(16e3)
+			}).optional(),
+			kuaishou: strictObject({
+				title: PlatformCopyTitleWire,
+				description: PlatformCopyTextWire(16e3)
+			}).optional()
+		}).refine((v) => Object.keys(v).length > 0);
 		const SpeechSelectionPlanWire = strictObject({
+			platformCopy: PlatformCopyWire.optional(),
 			cover: SelectionCoverWire.optional(),
 			attemptId: string().min(1).max(64),
 			transcriptSha256: generationHash,
@@ -9457,6 +9691,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					"version": number()
 				}),
 				"content": object({
+					"platformCopy": PlatformCopyWire.optional(),
 					"title": string().optional(),
 					"subtitle": string().optional(),
 					"subtitleText": string().optional(),
@@ -9536,6 +9771,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				"action": literal("render"),
 				"ownerEpoch": string(),
 				"recoveryOnly": literal(true).optional(),
+				"sourceCopy": literal(true).optional(),
 				"continuation": strictObject({
 					"expectedRevision": number().int().min(2).max(Number.MAX_SAFE_INTEGER),
 					"originalInputDigest": string().regex(/^[a-f0-9]{64}$/),
@@ -9576,6 +9812,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					object({ "kind": literal("generation") })
 				])),
 				"content": object({
+					"platformCopy": PlatformCopyWire.optional(),
 					"title": string().optional(),
 					"subtitle": string().optional(),
 					"subtitleText": string().optional(),
@@ -9628,6 +9865,16 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					startSeconds: number(),
 					endSeconds: number()
 				}).optional(),
+				"selectionSources": array(strictObject({
+					operationId: string().min(1).max(128),
+					attemptId: string().min(1).max(64),
+					transcriptSha256: generationHash,
+					ranges: array(strictObject({
+						startSeconds: number().min(0),
+						endSeconds: number().positive()
+					})).min(1).max(128),
+					dialogue: DialoguePlanWire.optional()
+				})).min(1).max(128).optional(),
 				"sourcePlan": strictObject({
 					mode: _enum(["concat", "broll"]),
 					clips: array(strictObject({
@@ -10723,6 +10970,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					"catalog",
 					"ffmpeg"
 				].every((k) => v[k].state === "ready")).optional(),
+				"features": strictObject({ perSourceSelection: literal(1) }).optional(),
 				"preparations": array(object({
 					"operationId": string(),
 					"task": object({

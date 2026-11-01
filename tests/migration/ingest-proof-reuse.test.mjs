@@ -248,7 +248,7 @@ original_values={k:json.loads(Path(v['path']).read_bytes()) for k,v in files.ite
 negative_cases=('old-runtime-size','old-runtime-sha','old-runtime-path','old-runtime-new-media',
  'old-graph-size','old-graph-path','old-graph-extra','other-role-size','old-python-size',
  'old-worker-runtime','old-worker-graph','new-media-size','new-media-sha','new-runtime-graph','new-duplicate-role','bundled-python',
- 'cross-owner','cross-operation') + tuple(layer+'-'+role+'-'+field for layer in ('old','new') for role in ('editing-python','settings-python') for field in ('bytes','sha256','path'))
+ 'cross-owner','cross-operation') + tuple(layer+'-'+role+'-'+field for layer in ('old','new') for role in ('editing-python','settings-python','subtitle-python') for field in ('bytes','sha256','path'))
 for mutation in negative_cases:
  vals=copy.deepcopy(original_values);prior=vals['prepared']['binding'];v=copy.deepcopy(q)
  oldrow=next(r for r in prior['implementation']['files'] if r['role']=='ffmpeg')
@@ -270,7 +270,7 @@ for mutation in negative_cases:
  if mutation=='cross-owner':v['binding']['ownerKey']+='-other'
  if mutation=='cross-operation':v['binding']['operationId']+='-other'
  for layer,graph in [('old',prior),('new',v['binding'])]:
-  for role in ('editing-python','settings-python'):
+  for role in ('editing-python','settings-python','subtitle-python'):
    row=next(r for r in graph['implementation']['files'] if r['role']==role)
    for field in ('bytes','sha256','path'):
     if mutation==layer+'-'+role+'-'+field:

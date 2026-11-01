@@ -68,12 +68,12 @@ test('same-volume in-flight imports are aggregated with one shared headroom',asy
  assert.equal(r.volumes.length,1);assert.equal(r.volumes[0].estimatedBytes,'30');
  assert.equal(r.volumes[0].requiredFreeBytes,String(36+67108864));
 });
-test('settings distinguish macOS13 installation from native-arm64 macOS14 ASR',()=>{
+test('settings report the current native package minimum truthfully; macOS13 target remains unsupported',()=>{
  need('mediaPlatformReadiness',settings);
  const read=(platform,architecture,kernelRelease)=>settings.mediaPlatformReadiness({platform,architecture,kernelRelease});
- const m13=read('darwin','arm64','22.6.0'),m14=read('darwin','arm64','23.0.0');
- assert.equal(m13.installation.state,'READY');assert.equal(m13.asr.code,'ASR_MACOS_14_REQUIRED');
- assert.equal(m14.asr.state,'READY');assert.equal(m14.installation.minimumMacOS,13);assert.equal(m14.asr.minimumMacOS,14);
+ const m13=read('darwin','arm64','22.6.0'),m14=read('darwin','arm64','23.0.0'),m15=read('darwin','arm64','24.0.0');
+ assert.equal(m13.installation.state,'UNAVAILABLE');assert.equal(m13.asr.code,'ASR_MACOS_15_REQUIRED');
+ assert.equal(m14.asr.state,'UNAVAILABLE');assert.equal(m15.installation.minimumMacOS,15);assert.equal(m15.asr.minimumMacOS,15);assert.equal(m15.asr.state,'READY');
  for(const x of [read('darwin','x64','24.0.0'),read('linux','arm64','23.0.0'),read('darwin','arm64','unknown')])
   assert.notEqual(x.asr.state,'READY');
 });

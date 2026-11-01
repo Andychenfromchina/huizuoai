@@ -32,7 +32,7 @@
 - 仅改文字且保留现有时间：用当前公开 `produce_video.subtitleFixes`，优先精确 `wordIndex`，索引来自本作品版本的实际校对词序列；不能把另一版或源ASR索引直接搬入。同一个错词多处出现时只改已核的目标，避免不分语境全量替换。
 - 分句、合并、增删或改显示时段：当前入口允许时，用完整 `subtitleCues:[{text,start,end},...]`，包含全部保留字幕，采用该入口要求的源时间。多素材先核组合时间，不混用各原片秒数；多轨返修传完整 `subtitleTracks`，不丢掉其他轨。仅做cue内排版换行不等于改变词级时间。
 - 首次最终制作：当前 `selectionPlan.dialogue` 已接入“读全片→纠错/分句→首次最终编码”。从原 `selectionPrepared` 和全部分页取 `task`、`operationId`、`sourceSha256`、`wavSha256`，坐标固定为 `SOURCE_WAV_ABSOLUTE_SECONDS`。用 `sentences:[{firstWordIndex,lastWordIndex}]` 按语意连续覆盖全部原词，选段仍由 `ranges` 独立确定；不得切进一个词的时间范围。
-- 纠错写入同一 `dialogue.corrections`，逐项保留 `wordIndex`、`originalText`、`text` 和 `evidence:{kind,note}`。只有实际音频复核的 `AUDIO_REVIEW` 或真实用户确认的 `USER_CONFIRMED` 才应用；上下文疑点记为 `CONTEXT_ONLY`，保留原文。没有纠错时传空数组，但仍提交完整分句。不能为通过校验编造听辨或用户确认；简繁字形处理也保留来源、原词和修订记录，缺字时不能静默换字体或删字。
+- 纠错写入同一 `dialogue.corrections`，逐项保留 `wordIndex`、`originalText`、`text` 和 `evidence:{kind,note}`。实际音频复核和真实用户确认保留原证据。`CONTEXT_ONLY` 必须用 `evidence.context` 区分普通词 COMMON_WORD、专名 PROTECTED_ENTITY、金额 AMOUNT 和不确定 UNCERTAIN；仅普通词在等长汉字1—4字、改1—2字、不改否定词、不引入或替换为数字、全计划最多8项的守卫内应用。三家→商家可以应用；乾隆→干隆等专名不得标成普通词，缺少分类或不确定时保留原文。这是模型语义分类，不是自动识别人名，不可冒充听音或用户确认。没有纠错时传空数组，但仍提交完整分句。不能为通过校验编造听辨或用户确认；简繁字形处理也保留来源、原词和修订记录，缺字时不能静默换字体或删字。
 - 续接不另混传 `subtitleFixes`、`subtitleCues`，不改写原ASR、摘要或词时间，也不更换请求绕过人设选段。Host 将已冻结的纠错编译为首次渲染修订，并核对登记、原词时码和最终字幕；方案提交本身不等于渲染完成，未实际视听仍不能宣布台词准确性验收通过。
 - 已完成作品返修沿同一作品的受支持版本入口，保留原素材、旧版、现有选段、速度、音轨、封面及设置；若当前接口不能保持这些要求，交技术处理，不默默还原成全片或丢失剪辑。未知/失败原任务先查状态，不能以纠错或分句为由换身份重试。
 - 验收看实际成片：修订词与声音一致，无错漏/重复，断句语意完整，字头字尾和每个切点同步，字幕单层且不越界。文本方案、结构检查、技术QC分别记录；未看听成片时保留内容验收未执行状态。

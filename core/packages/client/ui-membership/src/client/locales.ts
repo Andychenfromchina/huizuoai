@@ -2,6 +2,15 @@
 
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
+  "member.loginFailed": "登录失败",
+  "member.remember.temporary": "系统安全存储当前不可用。本次登录仅在应用内有效，账号密码未保存；重新打开后请手动登录。",
+  "member.remember.password": "在此设备安全保存账号密码",
+  "member.remember.accounts": "本机保存的账号",
+  "member.remember.continue": "使用此账号继续",
+  "member.remember.needsPassword": "已保存的密码需要更新，请重新输入账号密码。",
+  "member.remember.forget": "忘记本机账号",
+  "member.remember.saved": "账号密码已保存到系统安全存储。",
+  "member.remember.not_saved": "本次未保存账号密码；已保存的账号保持不变。",
   "member.billingRefresh.refreshing": "正在刷新已确认余额与账单；不会重新调用模型。",
   "member.billingRefresh.failed": "余额刷新未完成，保留上次确认的余额；请重新读取账户，勿重复生成。",
   "member.priorLogout.explanation": "上次会话的服务端退出尚未确认。继续会保留这条未确认记录，并重新验证你的账号密码；这不代表旧会话已退出。",
@@ -395,6 +404,15 @@ export type MembershipKey = keyof typeof zh
 
 /** English dictionary, checked complete against the zh key set. */
 export const en = {
+  "member.loginFailed": "Sign-in failed",
+  "member.remember.temporary": "System secure storage is unavailable. This session lasts only while the app is open; credentials were not saved. Log in manually after reopening.",
+  "member.remember.password": "Save account and password securely on this device",
+  "member.remember.accounts": "Accounts saved on this device",
+  "member.remember.continue": "Continue with this account",
+  "member.remember.needsPassword": "The saved password needs updating. Enter your account and password again.",
+  "member.remember.forget": "Forget this account on this device",
+  "member.remember.saved": "Account and password saved in system secure storage.",
+  "member.remember.not_saved": "Account and password were not saved this time. Existing saved accounts are unchanged.",
   "member.billingRefresh.refreshing": "Refreshing confirmed wallet and ledger data without calling the model again.",
   "member.billingRefresh.failed": "Wallet refresh failed; the last confirmed balance remains visible. Recheck the account; do not generate again.",
   "member.priorLogout.explanation": "The previous session's server sign-out is unconfirmed. Continuing preserves that record and verifies your account and password again; it does not confirm that the old session has ended.",

@@ -511,17 +511,16 @@ async function publisherObserverFixture({adapter,taskStates,context}={}) {
  const vm=await import('node:vm'),fs=await import('node:fs/promises'),path=await import('node:path');
  const {AsyncLocalStorage}=await import('node:async_hooks'),{randomUUID}=await import('node:crypto');
  const base=new URL('app/input/packages/dsh-platform-publish/lib/',root);
+ const {createHostManifestAccess}=await import(new URL('host-manifest.js',base));
  const contracts=await import(new URL('contracts.js',base)),registry=await import(new URL('platform-registry.js',base));
  const state=await import(new URL('publish-task-state.js',base)),lifecycle=await import(new URL('publish-operation-lifecycle.js',base));
  const intent=await import(new URL('intent-brand.js',base));
  const full=readFileSync(new URL('direct-human-publisher.js',base),'utf8');
  let source=full.slice(full.indexOf('export function createDirectHumanPublisher(')).replace('export function','function')
   .replaceAll('import.meta.url',JSON.stringify(new URL('direct-human-publisher.js',base).href));
- const marker=source.includes('    ...api,\n    observeEffects,')
-  ?'    ...api,\n    observeEffects,\n    prepareConfirmationCard:':'    ...api,\n    prepareConfirmationCard:';
+ const marker='    prepareConfirmationCard:';
  assert.ok(source.includes(marker));
- source=source.replace(marker,'    ...api,\n'+(source.includes('    observeEffects,')?'    observeEffects,\n':'')
-  +'    boundaryForTest: (method,request,authority={},options={}) => '
+ source=source.replace(marker,'    boundaryForTest: (method,request,authority={},options={}) => '
   +(source.includes('function runEffectOperation(')?'runEffectOperation':'operations.run')
   +'(options.signal, () => withTaskStateContext(authority,async()=>{const bound=await adapterOrGetter();return bound[method](request);}),options.assertActivePlan),\n    prepareConfirmationCard:');
  const scope={...fs,...path,...contracts,...registry,...state,...lifecycle,...intent,AsyncLocalStorage,randomUUID,Buffer,AbortController,AbortSignal,
@@ -547,7 +546,7 @@ async function publisherObserverFixture({adapter,taskStates,context}={}) {
  const mountFull=readFileSync(new URL('index.js',base),'utf8');
  const mountSource=mountFull.slice(mountFull.indexOf('export async function mountPublisher(')).replace('export async function','async function')
   .replaceAll('import.meta.url',JSON.stringify(new URL('index.js',base).href));
- const mount=vm.runInNewContext(mountSource+'\nmountPublisher;',{...contracts,readFileSync,URL,
+ const mount=vm.runInNewContext(mountSource+'\nmountPublisher;',{...contracts,readFileSync,URL,createHostManifestAccess,
   createPublishSessionAuthority:()=>({captureMember:()=>member}),createPublishConsent:()=>({drain:async()=>{}}),
   createDirectHumanPublishTool:()=>({}),createDirectHumanResumeComposeTool:()=>({}),createPublishStatusReadTool:()=>({}),
   createDeletedDraftReconcileTool:()=>({}),withCodedErrors:x=>x});
@@ -683,6 +682,7 @@ async function publisherInventoryFixture() {
  const vm=await import('node:vm'),fs=await import('node:fs/promises'),fsSync=await import('node:fs'),path=await import('node:path');
  const {AsyncLocalStorage}=await import('node:async_hooks'),{randomUUID}=await import('node:crypto');
  const base=new URL('app/input/packages/dsh-platform-publish/lib/',root);
+ const {createHostManifestAccess}=await import(new URL('host-manifest.js',base));
  const contracts=await import(new URL('contracts.js',base)),registry=await import(new URL('platform-registry.js',base));
  const state=await import(new URL('publish-task-state.js',base)),lifecycle=await import(new URL('publish-operation-lifecycle.js',base));
  const intent=await import(new URL('intent-brand.js',base));
@@ -727,9 +727,9 @@ async function publisherInventoryFixture() {
  const full=readFileSync(new URL('direct-human-publisher.js',base),'utf8');
  let source=full.slice(full.indexOf('export function createDirectHumanPublisher(')).replace('export function','function')
   .replaceAll('import.meta.url',JSON.stringify(new URL('direct-human-publisher.js',base).href));
- const marker=source.includes('    ...api,\n    observeEffects,')?'    ...api,\n    observeEffects,\n    prepareConfirmationCard:':'    ...api,\n    prepareConfirmationCard:';
- source=source.replace(marker,'    ...api,\n'+(source.includes('    observeEffects,')?'    observeEffects,\n':'')
-  +'    boundaryForTest: (method,request,authority) => '+(source.includes('function runEffectOperation(')?'runEffectOperation':'operations.run')
+ const marker='    prepareConfirmationCard:';
+ assert.ok(source.includes(marker));
+ source=source.replace(marker,'    boundaryForTest: (method,request,authority) => '+(source.includes('function runEffectOperation(')?'runEffectOperation':'operations.run')
   +'(undefined, () => withTaskStateContext(authority,async()=>{const bound=await adapterOrGetter();return bound[method](request);})),\n    prepareConfirmationCard:');
  const create=vm.runInNewContext(source+'\ncreateDirectHumanPublisher;',{...fs,...path,...contracts,...registry,...state,...lifecycle,...intent,
   AsyncLocalStorage,randomUUID,Buffer,AbortController,AbortSignal,readFileSync,URL,BOUND_ADAPTERS:new Map(),effectiveCopyLimits(){},
@@ -741,7 +741,7 @@ async function publisherInventoryFixture() {
  const mountFull=readFileSync(new URL('index.js',base),'utf8');
  const mountSource=mountFull.slice(mountFull.indexOf('export async function mountPublisher(')).replace('export async function','async function')
   .replaceAll('import.meta.url',JSON.stringify(new URL('index.js',base).href));
- const mount=vm.runInNewContext(mountSource+'\nmountPublisher;',{...contracts,...binding,SessionAccessScope,isDirectHumanSource,
+ const mount=vm.runInNewContext(mountSource+'\nmountPublisher;',{...contracts,...binding,SessionAccessScope,isDirectHumanSource,createHostManifestAccess,
   readFileSync,realpathSync:fsSync.realpathSync,lstatSync:fsSync.lstatSync,URL,Buffer,
   createPublishConsent:()=>({drain:async()=>{}}),createDirectHumanPublishTool:()=>({}),createDirectHumanResumeComposeTool:()=>({}),
   createPublishStatusReadTool:()=>({}),createDeletedDraftReconcileTool:()=>({}),withCodedErrors:x=>x});
@@ -1272,7 +1272,7 @@ async function accountSwitchHarness({ui=false}={}) {
   }
   const {createRoot}=desktop('react-dom/client');({Simulate}=desktop('react-dom/test-utils'));
   const {MemberAccess}=actual('core/packages/client/ui-membership/src/client/MemberLogin.tsx',{
-   './session-display.ts':mirrorModule,'./MemberSessionPanel.tsx':{MemberLoginCancellation:()=>null},
+   './session-display.ts':mirrorModule,'./MemberSessionPanel.tsx':{MemberLoginCancellation:()=>null,RememberedMemberAccounts:()=>null},
    './MemberConnectionCheck.tsx':{MemberConnectionCheck:()=>null},'./MemberSurface.tsx':{MemberBrandMark:()=>null},
    './MemberLogin.module.css':{default:new Proxy({},{get:(_,key)=>String(key)})},
    '@deepseek-ai/dsh-client-ui-primitives':{Modal:({children})=>children,IconFolderOpenOutlineRegular:()=>null},
@@ -1323,7 +1323,7 @@ test('R68 account switch: wrong password then correct login parks the original d
   assert.match(h.container.textContent,/original A draft/);await h.signedOut();await h.openDialog();await h.submit('fixture-wrong');
   const failed=h.mirror.source.getSnapshot();assert.equal(failed.display.status,'error');assert.equal(failed.error,'MEMBERSHIP_LOGIN_CREDENTIALS_INVALID');
   assert.equal(h.workspace.accountOwner,'fixture-A');assert.equal(h.rebindings.length,0);h.unchanged();
-  assert.deepEqual({...h.record.retention.retainedBy},{mainView:1});assert.equal(h.container.querySelector('#member-login-password').value,'');
+  assert.deepEqual({...h.record.retention.retainedBy},{mainView:1});assert.equal(h.container.querySelector('#member-login-password').value,'fixture-wrong','FR01 retains the entered draft after a rejected login');
   await h.submit('fixture-correct');
   assert.equal(h.mirror.directoryAccess.getSnapshot().allowed,true,'correct retry from error must safely rebind');
   assert.equal(h.mirror.source.getSnapshot().observedIdentityChange,false);assert.equal(h.workspace.accountOwner,'fixture-B');

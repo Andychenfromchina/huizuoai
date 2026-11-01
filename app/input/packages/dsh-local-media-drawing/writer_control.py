@@ -195,8 +195,13 @@ def writer_fds(argv):
     executable = str(argv[0]); refs = ctx['binding']['runtime']
     expected = next((refs[k] for k in ('ffmpeg', 'ffprobe') if refs[k]['path'] == executable), None)
     if expected is None:
-        poison(ctx, 'UNREGISTERED_EXECUTABLE')
-        raise ValueError(UNKNOWN)
+        # Planner and writer use the same shipped capability, including its full
+        # byte identity. An arbitrary executable cannot opt into this branch.
+        candidate = Path(__file__).resolve().parent.parent / 'dsh-auto-editor-runtime-darwin-arm64/bin/auto-editor'
+        if executable != str(candidate):
+            raise ValueError('EDIT_WRITER_EXECUTABLE_UNREGISTERED')
+        from auto_editor_planner import resolve_auto_editor
+        expected = resolve_auto_editor()
     need(ingest.hash_file(executable, ctx['budget'], 'writer-executable') == expected, UNKNOWN)
     state(ctx, 'SPAWNING')
     ctx['spawnPermit'] = executable
@@ -701,6 +706,17 @@ def continue_prepared(ctx, request):
     for key, role in (('ffmpeg', 'ffmpeg'), ('ffprobe', 'ffprobe'), ('bundledPython', 'bundled-python')):
         for runtime, rows in ((old['runtime'], old_rows), (b['runtime'], new_rows)):
             need(runtime[key] == {k: rows[role][k] for k in ('path', 'bytes', 'sha256')}, UNKNOWN)
+    # Keep the accepted Build89 successor and bind this PRD successor exactly.
+    # An arbitrary render/subtitle change cannot inherit the old pre-worker proof.
+    render_pair = tuple(value for role in ('editing-python', 'subtitle-python')
+                        for value in (new_rows[role]['bytes'], new_rows[role]['sha256']))
+    need(render_pair in (
+        (105494, 'a2fd1fcaeb79b8bdd97320713d095bb0554e8d508b7b69b783a2341d8ec08b73',
+         101798, '3b6f3347665cf84f489def4cb1a2ddfcc94855831fdd7c11af774a973ae8cd6e'),
+        (105676, 'deb1fa1e7686ec763163c5de88f73fd275802dff8249e69f8762426cc2294f56', 101808, 'e256d328fbef89f9343f5c58bd018c42ce2d12d507d6ae614e3af273a4b30089'),
+        (105676, 'deb1fa1e7686ec763163c5de88f73fd275802dff8249e69f8762426cc2294f56', 103990, '10dc54e73a15b3482780e03e9072c08ff6ab8cc47079e875298224c29e0f8c45')), UNKNOWN)
+    need((old_rows['subtitle-python']['bytes'], old_rows['subtitle-python']['sha256']) ==
+         (101798, '3b6f3347665cf84f489def4cb1a2ddfcc94855831fdd7c11af774a973ae8cd6e'), UNKNOWN)
     # Only these exact historical -> reviewed successor tuples can cross this boundary.
     # Editing/settings are bound render dependencies, never an old media result;
     # the original PREPARED/failed-before-READY proof below remains mandatory.
@@ -714,15 +730,25 @@ def continue_prepared(ctx, request):
          105494, 'a2fd1fcaeb79b8bdd97320713d095bb0554e8d508b7b69b783a2341d8ec08b73'),
         ('settings-python', 36005, '949566ca650a69e0e96e2e3de4f9e8be9e6c624de32f3a76723d2d1b8f7c6030',
          36635, 'ab9559247364efc9af91e5d994646ddabfb62642f33b0e13eeeb39ddd5777b50')):
+        if role == 'editing-python':
+            new_size, new_sha = render_pair[:2]
+        if role == 'settings-python' and render_pair[-2:] == (103990, '10dc54e73a15b3482780e03e9072c08ff6ab8cc47079e875298224c29e0f8c45'):
+            new_size, new_sha = 37909, '9c0bb04a9cd95d1999b6032ba40a6981f9050f50f04fe2663cfe1b2392884a4c'
         need((old_rows[role]['bytes'], old_rows[role]['sha256']) == (old_size, old_sha)
              and (new_rows[role]['bytes'], new_rows[role]['sha256']) == (new_size, new_sha), UNKNOWN)
     for role, size, digest in (
         ('writer-control-python', 42478, 'e5768a9eb28a3066f9ad95604bf5c73fe83fec5bd710646f156d20a8cace6291'),
         ('ingest-python', 69311, '4d1d077f3ab18bd80eac7404a3800dae16b4bd3b8d5b6c855ab967669b3696c0')):
         need((old_rows[role]['bytes'], old_rows[role]['sha256']) == (size, digest), UNKNOWN)
+    need((old_rows['dialogue-plan-python']['bytes'], old_rows['dialogue-plan-python']['sha256']) ==
+         (4803, 'da2260d9d39a27441e2545da88e80d5dd02cd43ce78b3e464c93aee9e136ff2e'), UNKNOWN)
+    need((new_rows['dialogue-plan-python']['bytes'], new_rows['dialogue-plan-python']['sha256']) in (
+        (4803, 'da2260d9d39a27441e2545da88e80d5dd02cd43ce78b3e464c93aee9e136ff2e'),
+        (6144, '00f9029f842233c615bd094c10235042e90d54dc5951360a22c874003bc76f6d'),
+        (6371, 'ea6b54334c17e5856654bc0eee4e68afdea63a26b8f726396fe41bcd805a4987')), UNKNOWN)
     need(all(old_rows[k] == new_rows[k] for k in old_rows
              if k not in ('writer-control-python', 'ingest-python', 'ffmpeg', 'ffprobe',
-                          'editing-python', 'settings-python')), UNKNOWN)
+                          'editing-python', 'settings-python', 'subtitle-python', 'dialogue-plan-python')), UNKNOWN)
     need(all(old_rows[k]['path'] == new_rows[k]['path'] for k in old_rows), UNKNOWN)
     prepared = values['prepared']; launch = values['launch']; process = values['process']; outcome = values['outcome']; failure = values['stdout']
     need(prepared == {'protocolVersion': 1, 'bindingSha256': old_digest, 'binding': old, 'workerExecution': values['worker']['execution']}, UNKNOWN)

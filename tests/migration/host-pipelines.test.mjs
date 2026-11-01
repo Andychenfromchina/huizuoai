@@ -407,7 +407,7 @@ test('UR06 linked publication retains original intent and queries uncertain outc
   if(input.name==='platform_publish_status_read'){reads++;const value={state:'NOT_SUBMITTED',platform:'douyin'};return{value,content:[{type:'text',text:JSON.stringify(value)}]};}
   return execute(input);
  };
- await h.produce({source:'/materials/a.mp4',title:'fixture',subtitles:false,platforms:['douyin'],publicationModes:{douyin:{visibility:'PUBLIC'}}});
+ await h.produce({platformCopy:{douyin:{title:'本片主题',description:'依据保留素材撰写的发布正文'}},source:'/materials/a.mp4',title:'fixture',subtitles:false,platforms:['douyin'],publicationModes:{douyin:{visibility:'PUBLIC'}}});
  assert.equal(submits,1);
  const base=h.services.get('videoSettingsBindings');h.services.set('videoSettingsBindings',{...base,registerTaskControl(c){control=c;return()=>{};}});await h.call('task_status');
  const agent={id:SESSION,session:h.ctx.sessions.get(SESSION)},rec=h.records.get(SID),run=Object.values(rec.taskRuns)[0];
@@ -860,7 +860,7 @@ test('R68 native P01 only-edit overrides publishing defaults before dispatch',as
 });
 test('R68 native P19 quoted title is data and does not cancel explicit publishing',async t=>{
  const {h}=setupHost(t,'标题用《不发布的三种误区》，把素材甲剪好发到抖音。');
- await h.produce({source:'/materials/a.mp4',title:'不发布的三种误区',coverSubtitle:'原素材副标题',coverFrameSeconds:0,subtitles:false,platforms:['douyin']});
+ await h.produce({platformCopy:{douyin:{title:'本片主题',description:'依据保留素材撰写的发布正文'}},source:'/materials/a.mp4',title:'不发布的三种误区',coverSubtitle:'原素材副标题',coverFrameSeconds:0,subtitles:false,platforms:['douyin']});
  const p=Object.values(h.readRecord().pipelines).find(p=>p.kind==='produce');
  assert.deepEqual(p.data.publicationPlan.platforms,['douyin']);assert.equal(h.hostCalls('platform_publish_direct').length,1);
 });
@@ -870,7 +870,7 @@ test('L produce with platforms reports its adopted render apart from the publica
  for(const subtitles of [false,true])await t.test(String(subtitles),async t=>{
   const {h}=setupHost(t,'把素材甲剪好发到抖音。'),execute=h.ctx.tools.execute,receipts=[];
   h.ctx.tools.execute=async input=>{const r=await execute(input);if(input.name==='video_settings_render'&&r.value?.schema_version==='baishang-video-settings-render.v1')receipts.push(structuredClone(r.value));return r;};
-  const r=await h.produce({source:'/materials/a.mp4',title:'fixture',coverSubtitle:'原素材副标题',coverFrameSeconds:0,subtitles,platforms:['douyin']});
+  const r=await h.produce({platformCopy:{douyin:{title:'本片主题',description:'依据保留素材撰写的发布正文'}},source:'/materials/a.mp4',title:'fixture',coverSubtitle:'原素材副标题',coverFrameSeconds:0,subtitles,platforms:['douyin']});
   // Both paths use the ordinary publisher, with no visibility supplied by retired defaults.
   // Its card is still a publication outcome, never a completed render claim.
   assert.equal(receipts.length,1,JSON.stringify(r));assert.equal(h.hostCalls('platform_publish_direct').length,1,JSON.stringify(r));
@@ -879,7 +879,7 @@ test('L produce with platforms reports its adopted render apart from the publica
   assert.equal(p.status,'DONE');assert.deepEqual(r.produced.adoptedOutput,p.data.adoptedOutput);
   assert.equal(r.produced.version,receipts[0].version);assert.equal(r.produced.adoptedOutput.version,receipts[0].version);
   assert.equal(r.produced.adoptedOutput.operationId,receipts[0].operation_id);assert.equal(r.produced.adoptedOutput.workId,receipts[0].work_id);
-  const again=await h.produce({source:'/materials/a.mp4',title:'fixture',coverSubtitle:'原素材副标题',coverFrameSeconds:0,subtitles,platforms:['douyin']});
+  const again=await h.produce({platformCopy:{douyin:{title:'本片主题',description:'依据保留素材撰写的发布正文'}},source:'/materials/a.mp4',title:'fixture',coverSubtitle:'原素材副标题',coverFrameSeconds:0,subtitles,platforms:['douyin']});
   assert.equal(receipts.length,1,JSON.stringify(again));assert.equal(again.produced,undefined);
  });
 });
@@ -915,7 +915,7 @@ test('R68 E publish flow saves its exact original run link before any publicatio
   }
   return execute(input);
  };
- await h.produce({source:'/materials/a.mp4',title:'fixture',coverSubtitle:'原素材副标题',coverFrameSeconds:0,subtitles:false,platforms:['douyin']});
+ await h.produce({platformCopy:{douyin:{title:'本片主题',description:'依据保留素材撰写的发布正文'}},source:'/materials/a.mp4',title:'fixture',coverSubtitle:'原素材副标题',coverFrameSeconds:0,subtitles:false,platforms:['douyin']});
  assert.equal(checked,true);const report=(await h.call('task_status')).taskReport;
  assert.equal(report.run.id,Object.values(h.readRecord().taskRuns)[0].id);
  assert.equal(report.run.plan.items.filter(p=>p.kind==='publish').length,1);
@@ -1235,7 +1235,7 @@ test('R67 cover-only title rejection is durable and reaches ordinary Host teleme
   assert.equal(p.status,'NEEDS_ATTENTION');assert.equal(p.stage,value.stage);
   assert.equal(p.data.lastError.code,value.error.code);assert.deepEqual(p.data.lastError.execution,value.error.execution);
   assert.equal(p.data.lastError.retryable,false);assert.deepEqual(p.data.args,args);
-  assert.deepEqual(p.data.covers,[{platform:'douyin',orientation:'vertical'}]);
+  assert.deepEqual(p.data.covers,[{platform:'douyin',orientation:'vertical'},{platform:'douyin',orientation:'horizontal'}]);
   assert.equal(p.data.title,undefined);assert.equal(p.data.selectionContext,undefined);
   assert.equal(p.data.version,undefined);assert.equal(p.data.manifestPath,undefined);assert.equal(p.data.video,undefined);
   assert.equal(p.steps.some(s=>['hash','render','source-prepare','selection-read','publish'].includes(s.stage)),false);
@@ -1400,7 +1400,7 @@ test('R67 journal save failure reaches ordinary native Host normalization teleme
  assert.deepEqual(Object.keys(saved.pipelines),[first.id]);assert.equal(Object.keys(saved.taskRuns).length,1);
  assert.deepEqual(first.data.args,saved.pipelines[first.id].data.args);
  for(const key of Object.keys(args))assert.deepEqual(first.data.args[key],args[key]);
- assert.deepEqual(first.data.covers,[{platform:'douyin',orientation:'vertical'}]);
+ assert.deepEqual(first.data.covers,[{platform:'douyin',orientation:'vertical'},{platform:'douyin',orientation:'horizontal'}]);
  assert.deepEqual(first.data.task,f.w.task);assert.equal(first.data.task.taskId,saved.identity.taskId);assert.equal(first.data.task.sessionId,saved.identity.sessionId);
  assert.deepEqual(first.data.settingsSnapshot,saved.pipelines[first.id].data.settingsSnapshot);
  assert.notEqual(saved.pipelines[first.id].data.lastError?.code,'COVER_TITLE_REQUIRED');
@@ -2233,7 +2233,7 @@ test('shared image consumer distinguishes restart-reused attempt IDs by durable 
 });
 test('selection boundary correction retains the original image decision only after its exact pre-render rejection',async t=>{
  for(const variant of ['valid','adopted-identical','adopted-drift','new-cover','other-error','already-adopted','trim',
-  'word-valid','word-start','word-no-change','word-too-large','word-adopted-identical','word-adopted-drift','word-new-cover','word-other-error','word-already-adopted','word-trim','word-new-dialogue'])await t.test(variant,async t=>{
+  'word-valid','word-start','word-no-change','word-too-large','word-adopted-identical','word-adopted-drift','word-new-cover','word-other-error','word-already-adopted','word-trim','word-new-dialogue','word-real-boundary','word-false-boundary','dialogue-fix'])await t.test(variant,async t=>{
   const wordBoundary=variant.startsWith('word-'),kind=wordBoundary?variant.slice(5):variant;
   const f=await sharedImageChoiceHost(t);await f.choose();
   const {digest}=await import('../../app/input/packages/dsh-delivery-results/lib/work-store.js');
@@ -2243,14 +2243,17 @@ test('selection boundary correction retains the original image decision only aft
   Object.assign(f.args.selectionPlan,{transcriptSha256:sha,cover:{frame,subtitle:'unchanged'},ranges:[{
    startSeconds:0,endSeconds:wordBoundary?9.999999999999998:9.99999}]});
   if(kind==='start')f.args.selectionPlan.ranges=[{startSeconds:0,endSeconds:.1},{startSeconds:.30000000000000004,endSeconds:10}];
+  if(kind.includes('boundary'))f.args.selectionPlan.ranges[0].endSeconds=9.6;
   f.events[1].data.message.content[0].arguments=JSON.stringify(f.args);f.events[3].data.arguments=JSON.stringify(f.args);
   f.mutateRecord(r=>{delete r.selection.request.dialogueReview;if(!wordBoundary)r.selection.selected.content.subtitleCues=[{text:'locked',start:1,end:2}];
+   if(kind.includes('boundary')){r.selection.selected.source={sha256:'a'.repeat(64)};r.selection.selected.ingest.clock.frameRate={numerator:30,denominator:1};}
    Object.assign(r.attempts[0],{status:'TRANSCRIBED_NOT_QC',hostAdopted:kind==='already-adopted',
     result:{status:'TRANSCRIBED_NOT_QC',processSettled:true,emptyResult:false,content}});});
   const p=Object.values(f.h.records.get(SID).pipelines).find(p=>p.kind==='produce');
   delete p.data.selectionContext.basis;delete p.data.selectionContext.request.dialogueReview;p.status='RUNNING';delete p.data.lastError;delete p.data.selectionPlan;
   f.events.push({type:'tool/result',seq:4,data:{message:{id:'rejected-plan',role:'tool',source:{kind:'tool',callId:'choice'},toolCallId:'choice',
-   content:[{type:'text',text:JSON.stringify({error:{code:kind==='other-error'?'UNKNOWN':wordBoundary?'SELECTION_CROSSES_WORD':'AUTHORED_SELECTION_MUST_PRESERVE_SOURCE'}})}]}}});
+   content:[{type:'text',text:JSON.stringify({error:{code:variant==='dialogue-fix'?'DIALOGUE_PLAN_INVALID':kind==='other-error'?'UNKNOWN':wordBoundary?'SELECTION_CROSSES_WORD':'AUTHORED_SELECTION_MUST_PRESERVE_SOURCE',
+    ...(kind.includes('boundary')?{details:{sourceSha256:f.record().selection.selected.source.sha256,wavSha256:'d'.repeat(64),coordinateSystem:'SOURCE_WAV_ABSOLUTE_SECONDS',wordStart:9.5,wordEnd:10,frameRate:'30/1'}}:{})}})}]}}});
   const later=structuredClone(f.events.slice(1,4));later.forEach(e=>e.seq+=4);
   later[0].data.requestTrace.canonicalPrefixLength=5;later[0].data.requestTrace.attemptId='next-attempt';
   later[0].data.message.content[0].id='next-choice';
@@ -2260,12 +2263,15 @@ test('selection boundary correction retains the original image decision only aft
   if(kind==='start')f.args.selectionPlan.ranges[1].startSeconds=.3;
   if(kind==='new-cover')f.args.selectionPlan.cover.subtitle='changed';
   if(kind==='new-dialogue')f.args.selectionPlan.dialogue={changed:true};
+  if(kind==='false-boundary')f.args.selectionPlan.ranges[0].endSeconds=9.8;
+  if(variant==='dialogue-fix'){f.args.selectionPlan.ranges[0].endSeconds=9.99999;f.args.selectionPlan.dialogue={corrected:true};}
   if(kind.startsWith('adopted-'))f.mutateRecord(r=>{const {operationId,...plan}=f.args.selectionPlan;r.selectionPlan=structuredClone(plan);r.attempts[0].hostAdopted=true;
    if(kind==='adopted-drift')r.selectionPlan.reason+=' drift';});
   later[0].data.message.content[0].arguments=JSON.stringify(f.args);later[2].data.arguments=JSON.stringify(f.args);
   f.events.push(...later);f.exec.callId='next-choice';const result=await f.choose();
   assert.deepEqual(f.record().attempts[0].frameEvidence.planUse,{callId:'choice',assistantMessageSeq:1});
-  assert.equal(f.renderCalls(),['valid','adopted-identical','word-valid','word-start','word-adopted-identical'].includes(variant)?2:1,JSON.stringify(result));assert.equal(f.children.length,1);
+  if(variant==='dialogue-fix')assert.equal(result.error.code,'DIALOGUE_PLAN_INVALID','same frames may be reused, but the real dialogue validator must still reject an invalid correction');
+  assert.equal(f.renderCalls(),['valid','adopted-identical','word-valid','word-start','word-adopted-identical','word-real-boundary'].includes(variant)?2:1,JSON.stringify(result));assert.equal(f.children.length,1);
  });
 });
 test('shared image consumer refuses absent ambiguous late or mismatched choosing evidence',async t=>{
@@ -2978,6 +2984,23 @@ test('Build89 T6 F02: explicit new generation and original read-only entry point
  await h.call('seedance_generate',{jobPath:latest.data.jobPath});await h.call('seedance_generate',{mode:'status',characters:['大陈']});
  assert.equal(w.prepares,prepared+1);assert.equal(w.executed,paid+1);assert.equal(w.published??0,0);
 });
+test('folder discovery follows every stable page before preparing sources',async t=>{
+ const files=Array.from({length:105},(_,i)=>String(i).padStart(3,'0')+'.mp4');
+ const w=createWorld({engine:{},globPages:true,folders:{'/materials/clips':files}});
+ const h=createHost(mod,w,{text:'按大陈人设剪辑 clips 文件夹'});t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+ const answer=await h.call('produce_video',{sourceFolder:'clips',roles:['大陈']});
+ assert.equal(answer.action,'selectionPrepared',JSON.stringify(answer));
+ assert.deepEqual(h.readRecord().pipelines[answer.pipeline].data.multiSource.clips.map(c=>c.name),files);
+ assert.equal(h.hostCalls('glob').length,2);assert.equal(h.hostCalls('video_settings_render').length,105);
+ const ms=h.records.get(SID).pipelines[answer.pipeline].data.multiSource;h.human('继续');
+ for(const clip of ms.clips)for(const offset of [0,1])await h.call('produce_video',{selectionPage:{operationId:clip.operationId,attemptId:clip.selection.attemptId,offset}});
+ const finished=await h.call('produce_video',{selectionPlan:{operationId:ms.planOperationId,reason:'保留已逐源分析的相关片段',parts:ms.clips.map(c=>({operationId:c.operationId,attemptId:c.selection.attemptId,transcriptSha256:c.selection.transcriptSha256,ranges:[{startSeconds:0,endSeconds:1}]}))}});
+ assert.equal(finished.status,'DONE',JSON.stringify(finished));assert.equal(finished.pipeline,answer.pipeline);
+ const composed=h.hostCalls('video_settings_render').at(-1).args.request;
+ assert.equal(composed.selectionSources.length,105);assert.equal(composed.sourcePlan.clips.length,105);
+ assert.equal(h.hostCalls('video_settings_render').length,106);assert.equal(w.executed??0,0);assert.equal(w.published??0,0);
+});
+
 test('Build89 T6 F04: original multi-source pages and plan continue under their recorded lineage',async t=>{
  for(const wording of ['plain','operation','attempt'])await t.test(wording,async t=>{
   const w=createWorld({engine:{},pages:2,folders:{'/materials/clips':['A.mp4','B.mp4']}});
@@ -3419,4 +3442,25 @@ test('Build89 F3: active regeneration retains the busy barrier without foreign w
   assert.equal(w.calls.length,calls);assert.equal(w.prepares,prepares);assert.equal(w.executed,paid);
  }finally{release();await worker;}
  assert.equal(w.prepares,2);assert.equal(w.executed,2);
+});
+
+// The real Engine returns a selection preparation for the composed source before rendering.
+test('multi-source composition enters normal original-selection continuation without a second composition',async t=>{
+ const w=createWorld({engine:{compositeSelection:true},pages:1,folders:{'/materials/clips':['A.mp4','B.mp4']}});
+ const h=createHost(mod,w,{text:'剪辑 clips 文件夹，加字幕，不要封面'});t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+ const args={sourceFolder:'clips',coverPlatforms:[]};const first=await h.call('produce_video',args);
+ assert.equal(first.action,'selectionPrepared',JSON.stringify(first));
+ const p=h.records.get(SID).pipelines[first.pipeline],ms=p.data.multiSource;
+ for(const clip of ms.clips){const page=await h.call('produce_video',{selectionPage:{operationId:clip.operationId,offset:0}});assert.equal(page.action,'selectionPrepared',JSON.stringify(page));}
+ const plan={operationId:ms.planOperationId,reason:'保留各素材开场',parts:ms.clips.map(c=>({operationId:c.operationId,...c.selection,ranges:[{startSeconds:0,endSeconds:1}]}))};
+ const prepared=await h.call('produce_video',{selectionPlan:plan});
+ assert.equal(prepared.action,'selectionPrepared',JSON.stringify(prepared));assert.equal(ms.state,'COMPOSED');
+ const dispatched=h.hostCalls('video_settings_render').length;
+ const page=await h.call('produce_video',{selectionPage:{operationId:ms.planOperationId,offset:0}});
+ assert.equal(page.action,'selectionPrepared',JSON.stringify(page));assert.equal(page.pipeline,first.pipeline);
+ assert.equal(h.hostCalls('video_settings_render').length,dispatched,'reading composed selection cannot compose or prepare sources again');
+ const s=page.selection,done=await h.call('produce_video',{selectionPlan:{operationId:ms.planOperationId,attemptId:s.attemptId,transcriptSha256:s.transcriptSha256,ranges:[{startSeconds:0,endSeconds:1}],reason:'保留合成片开场'}});
+ assert.equal(done.status,'DONE',JSON.stringify(done));assert.equal(done.pipeline,first.pipeline);
+ assert.equal(Object.keys(h.readRecord().pipelines).length,1);assert.equal(w.engine.composed.selectionSources.length,2);
+ assert.equal(w.prepares??0,0);assert.equal(w.executed??0,0);assert.equal(w.published??0,0);
 });

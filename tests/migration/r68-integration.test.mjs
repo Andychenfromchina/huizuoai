@@ -587,11 +587,12 @@ test('shared empty settled recognition permits visual inspection without changin
 
 test('display engine consumer: actual pre-intent branch binds original input proof and full projection',async t=>{
  const source=readFileSync(new URL('../../core/packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
- const start=source.indexOf('    const dialoguePlan=retry?.selectionPlan?.dialogue?'),end=source.indexOf('    let reservation:',start);
+ const start=source.indexOf('    const dialoguePlan=projectDialoguePlan('),end=source.indexOf('    let reservation:',start);
  assert.ok(start>=0&&end>start);
  const code=ts.transpileModule('async function body(){'+source.slice(start,end)+'\nreturn {intent,requestDigest};}',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText.replace(/^(?:"use strict";\n)?async function body\(\) \{\n/u,'').replace(/\n\}\s*$/u,'');
  const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
- const execute=new AsyncFunction('request','selected','retry','trusted','dialogueRevision','id','signal','caller','operationId','caps','clip','sourceInspection','inherited','asr','authority','checkIngestAccess','clone','styleSha256','canonicalJson','fail','validateCoverIntent',code);
+ const {projectDialoguePlan}=await import('../../core/packages/settings/video-settings/lib/types/dialogue.js');
+ const execute=new AsyncFunction('request','selected','retry','trusted','dialogueRevision','id','signal','caller','operationId','caps','clip','sourceInspection','inherited','asr','authority','checkIngestAccess','clone','styleSha256','canonicalJson','fail','validateCoverIntent','projectDialoguePlan',code);
  const sha=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
  for(const kind of ['projection','drift','legacy'])await t.test(kind,async()=>{
   let reads=0,sealed=0,checks=0;
@@ -603,7 +604,7 @@ test('display engine consumer: actual pre-intent branch binds original input pro
    await options.assertCurrent();
    return kind==='legacy'?null:{content:{...structuredClone(input.content),title:'标题'},subtitleDisplay:structuredClone(display),check(){checks++;},async assertCurrent(){checks++;if(kind==='drift')throw Error('changed');}};
   }};
-  const run=()=>execute.call({bindings},request,selected,undefined,undefined,undefined,{captured:{},check(){}},new AbortController().signal,undefined,'original-op',{rendererIdentity:{}},undefined,undefined,undefined,undefined,{seal(){sealed++;}},async()=>{},structuredClone,sha,JSON.stringify,code=>{throw Error(code);},()=>{});
+  const run=()=>execute.call({bindings},request,selected,undefined,undefined,undefined,{captured:{},check(){}},new AbortController().signal,undefined,'original-op',{rendererIdentity:{}},undefined,undefined,undefined,undefined,{seal(){sealed++;}},async()=>{},structuredClone,sha,JSON.stringify,code=>{throw Error(code);},()=>{},projectDialoguePlan);
   if(kind==='drift'){await assert.rejects(run(),/changed/);assert.equal(sealed,0);return;}
   const result=await run();assert.equal(reads,1,'the existing engine must read current human/material before intent');
   assert.equal(sealed,1);
@@ -627,13 +628,15 @@ test('display output consumer: raw groups, global indices, layers and measuremen
   const words=[{word:'甲，',start:0,end:.2},{word:'乙！',start:.2,end:.4},{word:'丙',start:.4,end:.6}];
   const units=words.map((w,i)=>({sourceIndex:i,sourceSha256:'b'.repeat(64),text:w.word.replace(/[，！]/gu,'')}));
   const input={subtitleDisplay:{units},snapshot:{styles:{subtitle:style},fonts:[font]}};
-  const documents=[{words}],indices=[0,1,2],cues=[{text:'甲，乙！',start:0,end:.4,display:{sourceIndices:[0,1],text:'甲乙'}},{text:'丙',start:.4,end:.6,display:{sourceIndices:[2],text:'丙'}}];
+  // The shared bounded line choice keeps the indivisible words/times and
+  // balances these two lines instead of the old greedy trailing single word.
+  const documents=[{words}],indices=[0,1,2],cues=[{text:'甲，',start:0,end:.2,display:{sourceIndices:[0],text:'甲'}},{text:'乙！丙',start:.2,end:.6,display:{sourceIndices:[1,2],text:'乙丙'}}];
   const measure=cues.map((c,i)=>({cue:i+1,start:c.start,end:c.end,durationSeconds:c.end-c.start,charCount:[...c.display.text].length,enabled:true,width:1080,height:1920,bbox:[1,2,100,90],lines:[c.display.text],font,warnings:[]}));
   return {input,documents,indices,cues,measure};
  }
  const changes={
-  rawText:f=>f.cues[0].text='甲乙',
-  regroup:f=>{f.cues[0].display.sourceIndices=[0];},
+  rawText:f=>f.cues[0].text='甲',
+  regroup:f=>{f.cues[0].display.sourceIndices=[0,1];},
   display:f=>f.cues[0].display.text='wrong',
   timing:f=>f.cues[0].end=.5,
   dropped:f=>{f.cues.pop();f.measure.pop();},
@@ -660,7 +663,7 @@ test('display output consumer: raw groups, global indices, layers and measuremen
   f.documents=[{words:[{word:'甲！\n乙？',start:0,end:.4,layers}]}];f.indices=[2];
   f.input.subtitleDisplay.units[2]={sourceIndex:2,text:'甲\n乙',layers:[{trackId:'top',text:'甲'},{trackId:'bottom',text:'乙'}]};
   f.cues=[{text:'甲！\n乙？',start:0,end:.4,layers,display:{sourceIndices:[2],text:'甲\n乙',layers:f.input.subtitleDisplay.units[2].layers}}];
-  f.measure=[{...f.measure[0],charCount:3,lines:['甲','乙'],layers:layers.map((l,i)=>({...f.measure[0],trackId:l.trackId,text:i?'乙':'甲',layout:l.layout,lines:[i?'乙':'甲']}))}];
+  f.measure=[{...f.measure[0],end:.4,durationSeconds:.4,charCount:3,lines:['甲','乙'],layers:layers.map((l,i)=>({...f.measure[0],end:.4,durationSeconds:.4,trackId:l.trackId,text:i?'乙':'甲',layout:l.layout,lines:[i?'乙':'甲']}))}];
   delete f.measure[0].font;
   assert.doesNotThrow(()=>validate(f.input,{},f.documents,f.indices,f.cues,f.measure));
   f.measure[0].bbox=[0,0,2000,2000];assert.throws(()=>validate(f.input,{},f.documents,f.indices,f.cues,f.measure),/INVALID_RENDER_FACTS/);
@@ -668,8 +671,9 @@ test('display output consumer: raw groups, global indices, layers and measuremen
  });
  await t.test('transcript/segment boundaries reset raw groups with original nonzero indices',()=>{
   const f=fixture();f.documents=[{words:[f.documents[0].words[0]],segments:[{words:[f.documents[0].words[0]]}]},{words:[f.documents[0].words[2]]}];f.indices=[0,2];
-  f.cues=[{text:'甲，',start:0,end:.2,display:{sourceIndices:[0],text:'甲'}},f.cues[1]];
+  f.cues=[{text:'甲，',start:0,end:.2,display:{sourceIndices:[0],text:'甲'}},{text:'丙',start:.4,end:.6,display:{sourceIndices:[2],text:'丙'}}];
   f.measure[0]={...f.measure[0],end:.2,durationSeconds:.2,charCount:1,lines:['甲']};
+  f.measure[1]={...f.measure[1],start:.4,end:.6,durationSeconds:.6-.4,charCount:1,lines:['丙']};
   assert.doesNotThrow(()=>validate(f.input,{},f.documents,f.indices,f.cues,f.measure));
  });
 });

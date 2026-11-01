@@ -14,7 +14,7 @@ const globals={clone:structuredClone,canonicalJson:JSON.stringify,fail:code=>{th
  finiteRange:(v,a,b)=>typeof v==='number'&&Number.isFinite(v)&&v>=a&&v<=b,
  getStyle:()=>({subtitle:{enabled:true}})};
 const validate=vm.runInNewContext('('+stripTypeScriptTypes(source.slice(validationStart,validationEnd).replace('export ',''))+')',globals);
-const C=vm.runInNewContext(stripTypeScriptTypes('class C {async run(request,selected) { const retry=null,migration=false,trusted=null,signal=new AbortController().signal,operationId="unit-concat",checkIngestAccess=async()=>{},tickIngestAccess=()=>{},id={ownerKey:"unit",check(){}},caps={},caller=undefined,session={id:"unit"};'+source.slice(start,end)+';return selected;}};C'),{...globals,AbortController});
+const C=vm.runInNewContext(stripTypeScriptTypes('class C {async run(request,selected) { const retry=null,migration=false,trusted=null,signal=new AbortController().signal,operationId="unit-concat",sourceSelections=undefined,checkIngestAccess=async()=>{},tickIngestAccess=()=>{},id={ownerKey:"unit",check(){}},caps={},caller=undefined,session={id:"unit"};'+source.slice(start,end)+';return selected;}};C'),{...globals,AbortController});
 const instance=new C();
 const first={kind:'video',path:'/unit/first.mp4',sha256:'a'.repeat(64)},second={kind:'video',path:'/unit/second.mp4',sha256:'b'.repeat(64)};
 const output={kind:'video',path:'/unit/composed.mp4',sha256:'c'.repeat(64)};

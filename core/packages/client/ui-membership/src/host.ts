@@ -12,7 +12,7 @@ function rejected(reason: MembershipFailureReason = 'MEMBERSHIP_SESSION_UNAVAILA
 function record(value: unknown): Record<string, unknown> { if (!value || typeof value !== 'object' || Array.isArray(value)) throw rejected(); return value as Record<string,unknown> }
 function string(value: unknown): string { if (typeof value !== 'string' || value.length > 200) throw rejected();return value }
 function decimal(value: unknown): string { const s=string(value);if (!/^-?\d+(?:\.\d+)?$/.test(s)) throw rejected();return s }
-const operationMethods: readonly MembershipOperationMethod[] = ['requestSms','login','loginPassword','refresh','logout']
+const operationMethods: readonly MembershipOperationMethod[] = ['requestSms','login','loginPassword','loginSaved','forgetSavedAccount','refresh','logout']
 function scope(value: unknown): string { const result=string(value);if(!result)throw rejected();return result }
 /** Reject malformed references before invoking the owner; preserve the caller's exact identity. */
 function operationRef(value: unknown, method?: MembershipOperationMethod, expectedMemberId?: string | null): MembershipOperationRef {
@@ -32,7 +32,7 @@ export function safeOperation(value: unknown, ref: MembershipOperationRef): Memb
   const settledScope=scope(v.settledScope)
   if(v.state==='failed') {
     const reason=failures.find(item=>item===v.reason)
-    if(!reason || (reason==='MEMBERSHIP_LOGIN_CANCELLED' && ref.method!=='login' && ref.method!=='loginPassword'))throw rejected()
+    if(!reason || (reason==='MEMBERSHIP_LOGIN_CANCELLED' && !['login','loginPassword','loginSaved'].includes(ref.method)))throw rejected()
     return {ref,state:'failed',settledScope,reason}
   }
   if(v.state!=='succeeded')throw rejected()
@@ -66,6 +66,26 @@ export function safeDisplay(value: unknown): MembershipDisplay {
   if (base.status==='signed_out' && v.reason!==undefined) {
     if(v.reason!=='login_required' && v.reason!=='session_expired')throw rejected()
     base.reason=v.reason
+  }
+  if(v.rememberedAccounts!==undefined) {
+    if(!Array.isArray(v.rememberedAccounts)||v.rememberedAccounts.length>16)throw rejected()
+    const ids=new Set<string>()
+    base.rememberedAccounts=v.rememberedAccounts.map(value=>{
+      const account=record(value),id=string(account.id),maskedPhone=string(account.maskedPhone),lastUsedAt=string(account.lastUsedAt)
+      if(!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)||ids.has(id)
+        ||!/^1\d{2}\*{4}\d{4}$/.test(maskedPhone)||!Number.isFinite(Date.parse(lastUsedAt))||typeof account.needsPassword!=='boolean'
+        ||account.current!==undefined&&typeof account.current!=='boolean')throw rejected()
+      ids.add(id)
+      return {id,maskedPhone,lastUsedAt,needsPassword:account.needsPassword,...account.current===undefined?{}:{current:account.current}}
+    })
+  }
+  if(v.passwordStorageStatus!==undefined) {
+    if(v.passwordStorageStatus!=='saved'&&v.passwordStorageStatus!=='not_saved')throw rejected()
+    base.passwordStorageStatus=v.passwordStorageStatus
+  }
+  if(v.sessionPersistence!==undefined) {
+    if(v.sessionPersistence!=='temporary')throw rejected()
+    base.sessionPersistence='temporary'
   }
   if (base.status!=='authenticated') return base
   if (v.billingRefreshStatus !== undefined) {
@@ -150,7 +170,7 @@ export class MembershipController extends TypertRemoteService {
       if(!current())return project(unknown)
       const echo=operationRef(value.ref)
       if(echo.id!==captured.id || echo.scope!==captured.scope || echo.method!==captured.method || echo.expectedMemberId!==captured.expectedMemberId)return project(unknown)
-      const login=captured.method==='login' || captured.method==='loginPassword'
+      const login=['login','loginPassword','loginSaved'].includes(captured.method)
       if((value.decision==='requested' && !login)
         || (value.decision==='not_cancellable' && (value.reason==='method_not_supported'?login:!login)))throw rejected('MEMBERSHIP_READ_CONTRACT_INVALID')
       let safe: MembershipCancelResult
@@ -180,9 +200,11 @@ export class MembershipController extends TypertRemoteService {
   }
   /** Password goes only to the trusted Host owner; no credential response crosses Remote. */
   @Remote
-  async loginPassword(phone: string, password: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean): Promise<void> {
+  async loginPassword(phone: string, password: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean, rememberPassword?: boolean): Promise<void> {
     const captured=this.captureOperation(operation,'loginPassword',expectedMemberId)
     const raw=this.ctx.invocation?.request.args.acknowledgeUnconfirmedLogout
+    if((rememberPassword!==undefined&&typeof rememberPassword!=='boolean')
+      ||this.ctx.invocation&&this.ctx.invocation.request.args.rememberPassword!==rememberPassword)throw rejected('MEMBERSHIP_LOGIN_INPUT_INVALID')
     if((acknowledgeUnconfirmedLogout!==undefined && typeof acknowledgeUnconfirmedLogout!=='boolean')
       || (this.ctx.invocation && (raw!==acknowledgeUnconfirmedLogout || (raw!==undefined && typeof raw!=='boolean')))
       || (acknowledgeUnconfirmedLogout===true && (!captured || expectedMemberId!==null)))throw rejected('MEMBERSHIP_LOGIN_INPUT_INVALID')
@@ -192,10 +214,31 @@ export class MembershipController extends TypertRemoteService {
       if(acknowledgeUnconfirmedLogout===true) {
         const display=safeDisplay(owner.getDisplay())
         if(display.priorLogoutRecoveryAvailable!==true || display.operationScope!==captured!.scope)throw rejected('MEMBERSHIP_SESSION_CHANGED')
-        await owner.loginPassword(phone,password,expectedMemberId,captured,true)
-      } else if(acknowledgeUnconfirmedLogout===false) {
-        await owner.loginPassword(phone,password,expectedMemberId,captured,false)
-      } else await (captured?owner.loginPassword(phone,password,expectedMemberId,captured):owner.loginPassword(phone,password,expectedMemberId))
+      }
+      await owner.loginPassword(phone,password,expectedMemberId,captured,acknowledgeUnconfirmedLogout,rememberPassword)
+    },captured)
+  }
+  @Remote
+  async loginSaved(accountId: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean): Promise<void> {
+    const captured=this.captureOperation(operation,'loginSaved',expectedMemberId)
+    if(typeof accountId!=='string'||(acknowledgeUnconfirmedLogout!==undefined&&typeof acknowledgeUnconfirmedLogout!=='boolean')
+      ||this.ctx.invocation&&this.ctx.invocation.request.args.acknowledgeUnconfirmedLogout!==acknowledgeUnconfirmedLogout
+      ||acknowledgeUnconfirmedLogout===true&&(!captured||expectedMemberId!==null))throw rejected('MEMBERSHIP_LOGIN_INPUT_INVALID')
+    await this.invoke(async owner=>{
+      if(typeof owner.loginSaved!=='function')throw rejected('MEMBERSHIP_PASSWORD_LOGIN_UNAVAILABLE')
+      if(acknowledgeUnconfirmedLogout===true) {
+        const display=safeDisplay(owner.getDisplay())
+        if(display.priorLogoutRecoveryAvailable!==true||display.operationScope!==captured!.scope)throw rejected('MEMBERSHIP_SESSION_CHANGED')
+      }
+      await owner.loginSaved(accountId,expectedMemberId,captured,acknowledgeUnconfirmedLogout)
+    },captured)
+  }
+  @Remote
+  async forgetSavedAccount(accountId: string, expectedMemberId: string | null, operation?: MembershipOperationRef): Promise<void> {
+    const captured=this.captureOperation(operation,'forgetSavedAccount',expectedMemberId)
+    await this.invoke(async owner=>{
+      if(typeof owner.forgetSavedAccount!=='function')throw rejected('MEMBERSHIP_PASSWORD_LOGIN_UNAVAILABLE')
+      await owner.forgetSavedAccount(accountId,expectedMemberId,captured)
     },captured)
   }
   /** Check the captured identity, wallet and account using read-only SDK requests. */

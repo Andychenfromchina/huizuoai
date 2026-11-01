@@ -5,6 +5,7 @@ import type {} from '@deepseek-ai/dsh-typert-protocol'
 
 export type MembershipStatus = 'unavailable' | 'verifying' | 'signed_out' | 'error' | 'authenticated'
 export type MembershipEffectiveStatus = 'active' | 'balance_paused' | 'service_opening' | 'manual_frozen' | 'disabled' | 'freeze_reason_unknown'
+export interface RememberedMembershipAccount { id: string; maskedPhone: string; lastUsedAt: string; needsPassword: boolean; current?: boolean }
 export interface MembershipDisplay {
   schemaVersion: 1
   revision: number
@@ -17,6 +18,9 @@ export interface MembershipDisplay {
   identityScope?: string
   /** Host-verified token-free prior logout may be archived only after explicit confirmation. */
   priorLogoutRecoveryAvailable?: boolean
+  rememberedAccounts?: RememberedMembershipAccount[]
+  passwordStorageStatus?: 'saved' | 'not_saved'
+  sessionPersistence?: 'temporary'
   identity: { memberId: string; maskedPhone: string } | null
   availableCny: string | null
   /** A billing read failure preserves the last confirmed wallet; it is not a model retry. */
@@ -33,7 +37,7 @@ export type MembershipFailureReason = 'MEMBERSHIP_LOGIN_CANCELLED' | 'MEMBERSHIP
   | 'INVALID_LEDGER_CURSOR' | 'INVALID_LEDGER_QUERY' | 'INVALID_LEDGER_ID'
 
 /** Only new operations carry a caller-preserved reference; legacy unknowns have none. */
-export type MembershipOperationMethod = 'requestSms' | 'login' | 'loginPassword' | 'refresh' | 'logout'
+export type MembershipOperationMethod = 'requestSms' | 'login' | 'loginPassword' | 'loginSaved' | 'forgetSavedAccount' | 'refresh' | 'logout'
 export interface MembershipOperationRef {
   id: string
   scope: string
@@ -148,7 +152,9 @@ export interface MembershipSessionOwner {
   cancelOperation?(ref: MembershipOperationRef): unknown
   requestSms(phone: string, expectedMemberId: string | null, operation?: MembershipOperationRef): Promise<unknown>
   login(phone: string, code: string, expectedMemberId: string | null, operation?: MembershipOperationRef): Promise<void>
-  loginPassword?(phone: string, password: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean): Promise<void>
+  loginPassword?(phone: string, password: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean, rememberPassword?: boolean): Promise<void>
+  loginSaved?(accountId: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean): Promise<void>
+  forgetSavedAccount?(accountId: string, expectedMemberId: string | null, operation?: MembershipOperationRef): Promise<unknown>
   refresh(expectedMemberId: string | null, operation?: MembershipOperationRef): Promise<void>
   logout(expectedMemberId: string | null, operation?: MembershipOperationRef): Promise<unknown>
   ledgerPage(filters: MemberLedgerQuery, cursor: string | undefined, expectedMemberId: string, expectedRevision: number): Promise<unknown>

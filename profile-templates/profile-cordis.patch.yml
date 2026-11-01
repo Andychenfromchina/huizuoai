@@ -564,7 +564,7 @@
               bytes: 68816
               sha256: 9dc2566e636d2045153fcd456a745c2d1318ce94a0b3c6a0bb26884abb25cf9c
           implementation:
-            sha256: ee3ab6c3f3e201095ff92e80a7ac15536b3d88e4e1dadcd08d486bb90ef0666a
+            sha256: df18627ebec94ac4b4144202b00ba8a781e6f100e5460a72bce063e23661fd8c
             files:
               - role: bundled-python
                 path: '{{appResources}}/baishang-entry/app/input/packages/dsh-asr-runtime-darwin-arm64/python/bin/python3.9'
@@ -588,16 +588,16 @@
                 sha256: 07ad2b7c3b3bde02e06ae529e5eb22bdc59b7133d0c304d18c58cc3cc50e5a4b
               - role: dialogue-plan-python
                 path: '{{appResources}}/baishang-entry/app/input/packages/dsh-local-media-drawing/dialogue_plan.py'
-                bytes: 4803
-                sha256: da2260d9d39a27441e2545da88e80d5dd02cd43ce78b3e464c93aee9e136ff2e
+                bytes: 6371
+                sha256: ea6b54334c17e5856654bc0eee4e68afdea63a26b8f726396fe41bcd805a4987
               - role: draw-python
                 path: '{{appResources}}/baishang-entry/app/input/packages/dsh-local-media-drawing/draw.py'
                 bytes: 5245
                 sha256: 38ed6abb6a598c51a336823c17d621bb677ce63b390c2b0f6f0454bc9b473ff9
               - role: editing-python
                 path: '{{appResources}}/baishang-entry/app/input/packages/dsh-local-media-drawing/render_editing.py'
-                bytes: 105494
-                sha256: a2fd1fcaeb79b8bdd97320713d095bb0554e8d508b7b69b783a2341d8ec08b73
+                bytes: 105676
+                sha256: deb1fa1e7686ec763163c5de88f73fd275802dff8249e69f8762426cc2294f56
               - role: ffmpeg
                 path: '{{appResources}}/baishang-entry/app/input/packages/dsh-media-runtime-darwin-arm64/bin/ffmpeg'
                 bytes: 11727536
@@ -1104,13 +1104,13 @@
                 sha256: 252a838643cd3e7170d10733fa040997e0ff89208576d70bbcfca7b21289e163
               - role: settings-python
                 path: '{{appResources}}/baishang-entry/app/input/packages/dsh-local-media-drawing/render_settings.py'
-                bytes: 36635
-                sha256: ab9559247364efc9af91e5d994646ddabfb62642f33b0e13eeeb39ddd5777b50
+                bytes: 37909
+                sha256: 9c0bb04a9cd95d1999b6032ba40a6981f9050f50f04fe2663cfe1b2392884a4c
               - role: subtitle-python
                 path: '{{appResources}}/baishang-entry/app/input/packages/dsh-local-media-drawing/render_subtitle_png.py'
-                bytes: 101798
-                sha256: 3b6f3347665cf84f489def4cb1a2ddfcc94855831fdd7c11af774a973ae8cd6e
+                bytes: 103990
+                sha256: 10dc54e73a15b3482780e03e9072c08ff6ab8cc47079e875298224c29e0f8c45
               - role: writer-control-python
                 path: '{{appResources}}/baishang-entry/app/input/packages/dsh-local-media-drawing/writer_control.py'
-                bytes: 52545
-                sha256: 490e16178876191c2ec288b04af92d8664ff522c3673f3519c1fb22448b07711
+                bytes: 54929
+                sha256: b0d3f7ffc185c5eeb1dd27d96c597e813f21759acb0edaef3600364357748d33

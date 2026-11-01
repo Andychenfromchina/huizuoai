@@ -1844,7 +1844,8 @@ var SessionHistoryController = class {
 			if (session.id !== target) return;
 			buffered.pushBack({
 				type: "event",
-				event
+				event,
+				session
 			});
 			notify();
 		}, { global: true });
@@ -1853,7 +1854,8 @@ var SessionHistoryController = class {
 			const suffix = session.snapshotEvents(snapshotCursor === void 0 ? session.firstLiveSeq : SessionLogOffset(snapshotCursor + 1));
 			for (let index = suffix.length - 1; index >= 0; index -= 1) buffered.pushFront({
 				type: "event",
-				event: suffix[index]
+				event: suffix[index],
+				session
 			});
 			notify();
 		}, { global: true });
@@ -1926,6 +1928,7 @@ var SessionHistoryController = class {
 					const expectedSeq = SessionSeq(nextOffset);
 					if (item.event.seq < expectedSeq) continue;
 					if (item.event.seq !== expectedSeq) throw new RemoteError("gateway/internal", `session event stream skipped seq ${String(expectedSeq)}`, {});
+					if (item.event.type === "turn/end") await this.flushTerminal(item.session, signal);
 					nextOffset = SessionLogOffset(nextOffset + 1);
 					yield entryFor(item.event);
 				}
@@ -1943,6 +1946,14 @@ var SessionHistoryController = class {
 			disposeAssistantStream?.();
 		}
 	}
+	/** A terminal crosses the existing durability boundary before it leaves this reader. */
+	async flushTerminal(session, signal) {
+		signal.throwIfAborted();
+		if (this.ctx.sessions.get(session.id) !== session) throw new RemoteError("gateway/internal", "session changed before terminal checkpoint", {});
+		await this.ctx.sessions.flush(session);
+		signal.throwIfAborted();
+		if (this.ctx.sessions.get(session.id) !== session) throw new RemoteError("gateway/internal", "session changed during terminal checkpoint", {});
+	}
 	async sourceFor(address, signal, withProjections) {
 		const sessionId = addressId(address);
 		try {
@@ -1956,6 +1967,11 @@ var SessionHistoryController = class {
 			}
 			try {
 				validateAddress(address, observation.header, observation.inheritedEventCount, observation.projections);
+				if (observation.source === "live" && observation.events.some((event) => event.type === "turn/end")) {
+					const session = this.ctx.sessions.get(sessionId);
+					if (session === void 0 || session.header !== observation.header) throw new RemoteError("gateway/internal", "session changed before history checkpoint", {});
+					await this.flushTerminal(session, signal);
+				}
 			} catch (error) {
 				observation[Symbol.dispose]();
 				throw error;

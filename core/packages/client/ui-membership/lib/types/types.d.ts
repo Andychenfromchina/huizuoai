@@ -1,5 +1,12 @@
 export type MembershipStatus = 'unavailable' | 'verifying' | 'signed_out' | 'error' | 'authenticated';
 export type MembershipEffectiveStatus = 'active' | 'balance_paused' | 'service_opening' | 'manual_frozen' | 'disabled' | 'freeze_reason_unknown';
+export interface RememberedMembershipAccount {
+    id: string;
+    maskedPhone: string;
+    lastUsedAt: string;
+    needsPassword: boolean;
+    current?: boolean;
+}
 export interface MembershipDisplay {
     schemaVersion: 1;
     revision: number;
@@ -12,6 +19,9 @@ export interface MembershipDisplay {
     identityScope?: string;
     /** Host-verified token-free prior logout may be archived only after explicit confirmation. */
     priorLogoutRecoveryAvailable?: boolean;
+    rememberedAccounts?: RememberedMembershipAccount[];
+    passwordStorageStatus?: 'saved' | 'not_saved';
+    sessionPersistence?: 'temporary';
     identity: {
         memberId: string;
         maskedPhone: string;
@@ -39,7 +49,7 @@ export interface MembershipLogoutResult {
 }
 export type MembershipFailureReason = 'MEMBERSHIP_LOGIN_CANCELLED' | 'MEMBERSHIP_PASSWORD_LOGIN_UNAVAILABLE' | 'MEMBERSHIP_CREDENTIALS_UNAVAILABLE' | 'MEMBERSHIP_SESSION_CHANGED' | 'MEMBERSHIP_PHONE_INVALID' | 'MEMBERSHIP_LOGIN_INPUT_INVALID' | 'MEMBERSHIP_SMS_UNAVAILABLE' | 'MEMBERSHIP_SESSION_UNAVAILABLE' | 'MEMBERSHIP_LOGIN_CREDENTIALS_INVALID' | 'MEMBERSHIP_PASSWORD_SETUP_REQUIRED' | 'MEMBERSHIP_LOGIN_DENIED' | 'MEMBERSHIP_LOGOUT_UNCONFIRMED' | 'MEMBERSHIP_SESSION_EXPIRED' | 'MEMBERSHIP_CREDENTIAL_INVALID' | 'MEMBERSHIP_LOGIN_REQUIRED' | 'MEMBERSHIP_READ_SESSION_CHANGED' | 'MEMBERSHIP_READ_ABORTED' | 'MEMBERSHIP_LEDGER_QUERY_INVALID' | 'MEMBERSHIP_LEDGER_CURSOR_INVALID' | 'MEMBERSHIP_LEDGER_ID_INVALID' | 'MEMBERSHIP_READ_CONTRACT_INVALID' | 'MEMBERSHIP_READ_FAILED' | 'LEDGER_ENTRY_NOT_FOUND' | 'MEMBERSHIP_USAGE_RECOVERY_UNAVAILABLE' | 'MEMBERSHIP_USAGE_RECOVERY_FAILED' | 'INVALID_LEDGER_CURSOR' | 'INVALID_LEDGER_QUERY' | 'INVALID_LEDGER_ID';
 /** Only new operations carry a caller-preserved reference; legacy unknowns have none. */
-export type MembershipOperationMethod = 'requestSms' | 'login' | 'loginPassword' | 'refresh' | 'logout';
+export type MembershipOperationMethod = 'requestSms' | 'login' | 'loginPassword' | 'loginSaved' | 'forgetSavedAccount' | 'refresh' | 'logout';
 export interface MembershipOperationRef {
     id: string;
     scope: string;
@@ -345,7 +355,9 @@ export interface MembershipSessionOwner {
     cancelOperation?(ref: MembershipOperationRef): unknown;
     requestSms(phone: string, expectedMemberId: string | null, operation?: MembershipOperationRef): Promise<unknown>;
     login(phone: string, code: string, expectedMemberId: string | null, operation?: MembershipOperationRef): Promise<void>;
-    loginPassword?(phone: string, password: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean): Promise<void>;
+    loginPassword?(phone: string, password: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean, rememberPassword?: boolean): Promise<void>;
+    loginSaved?(accountId: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean): Promise<void>;
+    forgetSavedAccount?(accountId: string, expectedMemberId: string | null, operation?: MembershipOperationRef): Promise<unknown>;
     refresh(expectedMemberId: string | null, operation?: MembershipOperationRef): Promise<void>;
     logout(expectedMemberId: string | null, operation?: MembershipOperationRef): Promise<unknown>;
     ledgerPage(filters: MemberLedgerQuery, cursor: string | undefined, expectedMemberId: string, expectedRevision: number): Promise<unknown>;

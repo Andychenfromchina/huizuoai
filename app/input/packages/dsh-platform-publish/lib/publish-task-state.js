@@ -497,6 +497,22 @@ export function createPublishTaskStateStore({ hostStateRoot, clock = Date.now })
     });
   }
 
+  // A pre-call claim is not a click. Only the same admitted invocation's native
+  // refusal may close it; the generic transition table remains monotonic.
+  async function noteSubmitNotApplied(taskId, platform, admitted, error) {
+    if (error?.outcome !== 'DEFINITIVE_NOT_APPLIED' || error?.clickMayHaveBeenSent !== false) return null;
+    return serial(`${taskId}:${platform}`, async () => {
+      const record = await get(taskId, platform);
+      if (!record || record.state !== 'SUBMIT_CLICKED' || record.revision !== admitted?.revision ||
+          record.task_id !== admitted.task_id || record.platform !== admitted.platform ||
+          record.intent_id !== admitted.intent_id || record.submit_actions !== 1) return null;
+      return save({ ...record, state: 'FAILED_NO_WRITE', publication: 'NOT_SUBMITTED',
+        submit_not_applied: true, revision: record.revision + 1, updated_at: now(),
+        history: [...record.history, { from: record.state, to: 'FAILED_NO_WRITE', at: now(),
+          reason: 'SUBMIT_CLICK_PROVEN_NOT_DISPATCHED' }].slice(-40) });
+    });
+  }
+
   /** Move forward through the compose steps up to `to` (each step is a listed transition). */
   async function advanceTo(taskId, platform, to, { reason = null } = {}) {
     return serial(`${taskId}:${platform}`, async () => {
@@ -759,7 +775,7 @@ export function createPublishTaskStateStore({ hostStateRoot, clock = Date.now })
     });
   }
 
-  return Object.freeze({ get, open: openTask, bootstrap, transition, advanceTo, beginAction, list, recordsForWork, maySubmittedForWork, blockedForWork, observeListRead, notePublication, useRepair,
+  return Object.freeze({ get, open: openTask, bootstrap, transition, advanceTo, beginAction, noteSubmitNotApplied, list, recordsForWork, maySubmittedForWork, blockedForWork, observeListRead, notePublication, useRepair,
     supportHoldsForWork, recordError, clearSupportHold, root });
 }
 
@@ -786,7 +802,7 @@ export function guardAdapterWithTaskState(adapter, store, resolveTask, observeEf
     if (typeof adapter[method] !== 'function') continue;
     wrapped[method] = async function guarded(request, ...rest) {
       const task = await resolveTask(request, method);
-      await admitTaskAction(store, task, action);
+      const admitted = await admitTaskAction(store, task, action);
       let result;
       try {
         const delegate = adapter[method];
@@ -803,7 +819,11 @@ export function guardAdapterWithTaskState(adapter, store, resolveTask, observeEf
         // Any other upload failure stays FILE_SELECTED: only the same page may continue (never a new selection).
         if (action === 'SELECT_FILE' && noFileSelected(error))
           await store.transition(task.taskId, task.platform, 'FAILED_NO_WRITE', { reason: String(error?.code ?? 'NO_WRITE') }).catch(() => {});
-        if (action === 'CLICK_SUBMIT') await store.transition(task.taskId, task.platform, 'UNKNOWN_AFTER_SUBMIT', { reason: 'SUBMIT_ERROR' }).catch(() => {});
+        if (action === 'CLICK_SUBMIT') {
+          const noSubmit = await store.noteSubmitNotApplied?.(task.taskId, task.platform, admitted, error).catch(() => null);
+          if (!noSubmit) await store.transition(task.taskId, task.platform, 'UNKNOWN_AFTER_SUBMIT', { reason: 'SUBMIT_ERROR' }).catch(() => {});
+          else if (typeof store.recordError === 'function') await store.recordError(task.taskId, task.platform, error, { action }).catch(() => {});
+        }
         // The same error twice stops the platform (counted only before a possible submit).
         else if (typeof store.recordError === 'function') await store.recordError(task.taskId, task.platform, error, { action }).catch(() => {});
         throw error;
@@ -890,7 +910,7 @@ export function confirmedPublication(result) {
 
 const NO_WRITE_REFUSALS = new Set(['PUBLISH_TASK_STATE_UNAUTHORIZED', 'PUBLISH_TASK_ACTION_INVALID', 'PUBLISH_TASK_STATE_KEY_INVALID',
   'PUBLISH_TASK_ATTEMPTS_EXHAUSTED', 'PUBLISH_TASK_NEEDS_SUPPORT', 'PUBLISH_TASK_REPAIR_USED']);
-const SUBMITTED_STATUSES = new Set(['SUBMITTED', 'SUBMITTED_PRESENT', 'SUBMITTED_UNDER_REVIEW', 'SUBMITTED_VERIFIED',
+const SUBMITTED_STATUSES = new Set(['SUBMITTED', 'SUBMITTED_PROCESSING', 'SUBMITTED_PRESENT', 'SUBMITTED_UNDER_REVIEW', 'SUBMITTED_VERIFIED',
   'SCHEDULED_SUBMITTED_VERIFIED', 'PRIVATE_SUBMITTED_VERIFIED', 'PLATFORM_REJECTED', 'MANAGEMENT_UNDER_REVIEW', 'MANAGEMENT_PUBLISHED', 'MANAGEMENT_REJECTED']);
 const PUBLICATION = new Set(['NOT_SUBMITTED', 'UNDER_REVIEW', 'SCHEDULED', 'PUBLISHED', 'REJECTED', 'REMOVED', 'UNKNOWN']);
 function publicationOf(record, result, state) {
@@ -934,16 +954,28 @@ export function deriveOverall(platforms, { card = false, login = false } = {}) {
  * Interface v0.2 §2: the state of a platform that has no stored record (a task
  * started before PB-09, or a publisher without the store), from today's result.
  */
+// These read receipts establish neither absence nor a resumable original page.
+// Keep the durable attempt untouched, but never expose a writable next action.
+export function uncertainStatusRead(result) {
+  if (!isRecord(result)) return false;
+  return /^(UNRESOLVED|READ_UNCERTAIN|MATCH_REQUIRES_REVIEW|REMOTE_EFFECT_PRESENT|UPLOAD_ACTIVE)$/u.test(String(result.status ?? result.state ?? ''))
+    || result.inspection?.remote_effect === 'UNKNOWN'
+    || result.inspection?.evidence?.complete === false
+    || result.inspection?.read_completed === false;
+}
+
 export function stateFromLegacyResult(result) {
   if (!isRecord(result)) return 'PREFLIGHT';
   const status = String(result.status ?? '');
   if (result.final_publication_verified === true) return 'VERIFIED';
   if (SUBMITTED_STATUSES.has(status)) return 'SUBMITTED';
+  if (uncertainStatusRead(result)) return 'UNKNOWN_AFTER_SUBMIT';
   // The state machine refused before the adapter ran. Refusals that prove nothing
   // was started end with no write; every other refusal (an unreadable or
   // conflicting record, a possible submit, a page in an unknown state) is read only.
   if (typeof result.code === 'string' && result.code.startsWith('PUBLISH_TASK_'))
     return NO_WRITE_REFUSALS.has(result.code) ? 'FAILED_NO_WRITE' : 'UNKNOWN_AFTER_SUBMIT';
+  if (['LOGIN_REQUIRED','CHROME_REQUIRED'].includes(status)&&result.external_effect==='NOT_ATTEMPTED'&&result.submit_attempted===false&&result.upload_attempted===false)return 'PREFLIGHT';
   if (result.external_effect === 'NOT_ATTEMPTED') return 'FAILED_NO_WRITE';
   if (result.submit_attempted === true || result.submit_attempted === null || result.next_action === 'OBSERVE_EXISTING_TASK') return 'UNKNOWN_AFTER_SUBMIT';
   if (result.upload_attempted === true) return 'FILE_SELECTED';
@@ -961,13 +993,18 @@ export function publishTaskResult({ taskId = null, platforms, records = {}, resu
   for (const platform of platforms) {
     const record = records[platform] ?? null;
     const result = results[platform] ?? null;
-    const state = record?.state ?? (result ? stateFromLegacyResult(result) : 'PREFLIGHT');
+    const state = uncertainStatusRead(result) && !['SUBMITTED', 'VERIFIED'].includes(record?.state)
+      ? 'UNKNOWN_AFTER_SUBMIT' : record?.state ?? (result ? stateFromLegacyResult(result) : 'PREFLIGHT');
     const fixInput = state === 'FAILED_NO_WRITE' && (result?.external_effect === 'NOT_ATTEMPTED' ||
       /INPUT|INVALID|COPY_LIMIT|MANIFEST|SCHEDULE_NOT_OFFERED/u.test(String(result?.code ?? '')));
     const stuck = Boolean(record?.needs_support) || result?.code === 'PUBLISH_TASK_NEEDS_SUPPORT';
     const view = { state, may_have_submitted: MAY_HAVE_SUBMITTED_STATES.includes(state), publication: publicationOf(record, result, state),
       next: stuck && !MAY_HAVE_SUBMITTED_STATES.includes(state) ? 'NEEDS_SUPPORT' : fixInput ? 'FIX_INPUT'
         : nextFor(state, { card: Boolean(card) && state === 'PREFLIGHT', login: Boolean(login) && state === 'PREFLIGHT' }) };
+    if (state === 'FAILED_NO_WRITE' && record?.submit_not_applied === true) {
+      view.external_effect = 'NOT_APPLIED';
+      view.intent_id = record.intent_id;
+    }
     if (result && typeof result.status === 'string') view.platform_state = result.status.slice(0, 60);
     // R12A A12-2: the visibility read back on the confirmed row, next to publication (仅自己可见 never reads as plain public).
     const visibility = view.may_have_submitted ? (confirmedPublication(result)?.visibility ?? record?.visibility ?? null) : null;

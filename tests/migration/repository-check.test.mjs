@@ -268,8 +268,17 @@ test('Build89 wire history fits the unchanged size limit with identical complete
   const {inspectPath}=await import('../../tools/repository-check.mjs');
   const {fileURLToPath}=await import('node:url');
   const bytes=readFileSync(new URL('provenance/video-wire-delta.json',fontRoot));
-  assert.equal(createHash('sha256').update(JSON.stringify(JSON.parse(bytes))).digest('hex'), '136299f773c01e75e74ac60252149bc09db19c2d0fb990551198d6a6e23471e7');
+  const current=JSON.parse(bytes), previousRef=current.build90ContinuationRebase.previousRef;
+  assert.equal(previousRef.path,'provenance/build90-wire-continuation-previous.json');
+  const previousBytes=readFileSync(new URL(previousRef.path,fontRoot));
+  assert.equal(previousBytes.length,previousRef.bytes);
+  assert.equal(createHash('sha256').update(previousBytes).digest('hex'),previousRef.sha256);
+  const beforeContinuation={...current,...JSON.parse(previousBytes)};delete beforeContinuation.build90ContinuationRebase;
+  const beforeBuild90={...beforeContinuation,...beforeContinuation.build90CopyRebase.previous};delete beforeBuild90.build90CopyRebase;
+  const historical={...beforeBuild90,...beforeBuild90.oneSentencePRDRebase.previous};delete historical.oneSentencePRDRebase;
+  assert.equal(createHash('sha256').update(JSON.stringify(historical)).digest('hex'), '136299f773c01e75e74ac60252149bc09db19c2d0fb990551198d6a6e23471e7');
   assert.deepEqual(inspectPath('provenance/video-wire-delta.json',undefined,fileURLToPath(fontRoot)),[]);
+  assert.deepEqual(inspectPath(previousRef.path,undefined,fileURLToPath(fontRoot)),[]);
 });
 
 

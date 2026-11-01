@@ -686,13 +686,13 @@ var TypertGatewayService = class extends Service {
 			};
 		}, "typert-gateway: invocation admission");
 	}
-	captureInvocation(endpoint) {
+	async captureInvocation(endpoint) {
 		const registration = this.invocationGuard;
 		const unavailable = () => {
 			throw new TypertGatewayError("gateway/invocation-unavailable", endpoint, "application invocation admission is unavailable");
 		};
 		if (registration === void 0 && this.invocationGuardRequired) unavailable();
-		const check = registration?.capture(endpoint);
+		const check = await registration?.capture(endpoint);
 		const assertCurrent = () => {
 			if (this.invocationGuard !== registration || registration === void 0 && this.invocationGuardRequired) unavailable();
 			check?.();
@@ -1120,7 +1120,14 @@ var TypertGatewayService = class extends Service {
 	/** `control` fails the logical stream when an uplink item is rejected; unary calls hand over an inert one. */
 	async prepareInvocation(request, control) {
 		const endpoint = endpointOf(request.namespace, request.method);
-		const assertCurrent = this.captureInvocation(endpoint);
+		const signal = methodSignal(request, control);
+		if (signal.aborted) throw remoteCancelled(endpoint, signal.reason);
+		const assertAdmission = await this.captureInvocation(endpoint);
+		const assertCurrent = () => {
+			assertAdmission();
+			if (signal.aborted) throw remoteCancelled(endpoint, signal.reason);
+		};
+		assertCurrent();
 		let invocation;
 		try {
 			const descriptor = this.resolveDescriptor(request.namespace, request.method, endpoint);
@@ -1132,7 +1139,6 @@ var TypertGatewayService = class extends Service {
 			validateBinding(receiver, descriptor.service, descriptor.namespace, endpoint);
 			const args = await Promise.all(descriptor.parameters.map((parameter) => this.resolveParameter(parameter, request.args, endpoint)));
 			assertCurrent();
-			const signal = methodSignal(request, control);
 			invocation = new GatewayInvocation({
 				namespace: request.namespace,
 				method: request.method,

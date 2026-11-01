@@ -47,7 +47,7 @@ test('pipeline attention persists validation context and remains NEEDS_ATTENTION
  const end=source.indexOf('  function attentionUnknown(',start);
  let saved;
  const attention=vm.runInNewContext('('+source.slice(start,end).trim()+')',{errorContext,INGEST_HINTS,SEEDANCE_ERROR_FIELDS:{},structuredClone,finish:(sid,rec,p,status,data)=>{saved={status,data};}});
- const result=attention('session',{}, {id:'original',kind:'produce',stage:'render',data:{}},failure);
+ const result=attention('session',{}, {id:'original',kind:'produce',stage:'render',steps:[],data:{}},failure);
  assert.equal(result.pipeline,'original');assert.equal(result.status,'NEEDS_ATTENTION');assert.equal(result.error.retryable,false);
  for(const key of ['field','expected','received_type','stage'])assert.equal(result.error[key],failure[key]);
  assert.equal(saved.status,'NEEDS_ATTENTION');assert.equal(saved.data.lastError.received_type,'null');

@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { taskClauses, isTaskPublishClause } from '../../dsh-delivery-results/lib/task-language.js';
 import {validateGenerationStatus} from '../../dsh-delivery-results/lib/generation-status.js';
 import { createGenerationPreparer, generationHumanSource } from './prepare.js';
 import { createHash, randomUUID } from "node:crypto";
@@ -187,9 +188,8 @@ export function readArkTaskSource(exec, sessionAuthority, { resolveContinuation 
 // Classify command clauses; quoted/labelled copy is data, never a submit instruction.
 function generationRequestMode(text) {
   if(typeof text!=='string'||!text.trim()||text.length>4000)return null;
-  const quoted=text.normalize('NFC').replace(/「[^」]*」|『[^』]*』|《[^》]*》|"[^"]*"|“[^”]*”|‘[^’]*’/gu,'\uE000');
   const clauses=[];
-  for(const part of quoted.split(/[，,。；;\n]+|(?=(?:标题|主题|台词|文案)(?:用|写|为|是|设为|设置为|改为|按|[:：]))/u)){
+  for(const part of taskClauses(text)){
     const clause=part.trim().replace(/[！!。\s吧呀啊啦哦]+$/u,'');
     if(!clause)continue;
     const data=/^(?:标题|主题|台词|文案|旁白|字幕(?:封面)?|封面(?:标题|副标题)?)(?:用|写|为|是|设为|设置为|改为|按|[:：])(.+)$/u.exec(clause);
@@ -241,7 +241,7 @@ function generationRequestMode(text) {
   if(!audiovisual&&!audiovisualAd)return null;
   const content=/^[\p{L}\p{N}_ -]{0,20}(?:介绍|讲解|讲述|提问|回答|展示|演示|宣传|跳舞|聊天|出镜|出场|对话|说\s*\uE000|画面|镜头|场景|背景)/u;
   const follow=/^(?:根据|按照?|依照|(?:保留|保持|沿用|复用)|比例|时长|分辨率|尺寸|画质|格式|音量|语速|字幕|封面|输出|导出|保存|存到|放到|节奏|风格|色调|滤镜|转场|特效|要求|[数\d一二三四五六七八九十半两]+(?:\.\d+)?\s*(?:秒|分钟)|(?:加上?|添加|带上?|制作|做)(?:字幕|封面)|(?:发|发布)到|发视频号|介绍|讲解|讲述|提问|回答|展示|演示|宣传|跳舞|聊天|出镜|出场|对话|说\s*\uE000|画面|镜头|场景|背景|主题|台词|文案|尽快|马上|立即|谢谢|辛苦|拜托)/u;
-  if(clauses.some((c,i)=>i>first&&!actions[i]&&!follow.test(c)&&!content.test(c)&&!shot.test(c)&&c!=='\uE000'))return null;
+  if(clauses.some((c,i)=>i>first&&!actions[i]&&!follow.test(c)&&!isTaskPublishClause(c)&&!content.test(c)&&!shot.test(c)&&c!=='\uE000'))return null;
   return 'generate';
 }
 
@@ -290,7 +290,7 @@ export function createPrepareTool({workspaceRoot,readCharacterStatus,runs,resolv
   const selection={type:'object',additionalProperties:false,properties:{characterNames:{type:'array',items:{type:'string'},uniqueItems:true},durationSeconds:{type:'integer'},model:{type:'string'},resolution:{type:'string'},ratio:{type:'string'},generateAudio:{type:'boolean'},watermark:{type:'boolean'},returnLastFrame:{type:'boolean'},format:{type:'string',enum:['mp4','mov']},references:{type:'array',items:{type:'object',additionalProperties:false,properties:{sourceId:{type:'string'},kind:{type:'string',enum:['image','video','audio']},role:{type:'string',enum:['first_frame','last_frame','reference_image','reference_video','reference_audio']}},required:['sourceId','kind']}},presentation,taskType:{type:'string',enum:['auto','reference','edit','extend']}}};
   return {name:ARK_PREPARE_TOOL,
     description:'Prepare the actual user generation with existing account settings. Dialogue and named roles are optional. Saved presentation defaults change only when the actual human request explicitly changes them; model flags alone are not authority. Saves the original request; no provider call, quote approval or rights confirmation.',
-    parameters:{type:'object',additionalProperties:false,properties:{selection,settingsDraft:{type:'object',additionalProperties:false,properties:{draftId:{type:'string'},ownerEpoch:{type:'string'},version:{type:'integer'}},required:['draftId','ownerEpoch','version']},topic:{type:'string'},cover:{type:'object',additionalProperties:false,properties:{title:{type:'string',minLength:1},subtitle:{type:'string',minLength:1},frameSeconds:{type:'number',minimum:0}}},basePromptPath:{type:'string'},dialoguePath:{type:'string'},preparationPath:{type:'string'}},oneOf:[{required:['selection','topic','basePromptPath'],not:{anyOf:[{required:['settingsDraft']},{required:['preparationPath']}]}},{required:['settingsDraft','topic','basePromptPath'],not:{anyOf:[{required:['selection']},{required:['preparationPath']}]}},{required:['preparationPath'],not:{anyOf:[{required:['selection']},{required:['settingsDraft']}]}}]},
+    parameters:{type:'object',additionalProperties:false,properties:{selection,settingsDraft:{type:'object',additionalProperties:false,properties:{draftId:{type:'string'},ownerEpoch:{type:'string'},version:{type:'integer'}},required:['draftId','ownerEpoch','version']},topic:{type:'string'},platformCopy:{"type":"object","additionalProperties":false,"minProperties":1,"properties":{"douyin":{"type":"object","additionalProperties":false,"required":["title","description"],"properties":{"title":{"type":"string","minLength":1,"maxLength":4096},"description":{"type":"string","minLength":1,"maxLength":16000},"lead":{"type":"string","minLength":1,"maxLength":4096}}},"wechat_channels":{"type":"object","additionalProperties":false,"required":["title","description"],"properties":{"title":{"type":"string","minLength":1,"maxLength":4096},"description":{"type":"string","minLength":1,"maxLength":16000}}},"kuaishou":{"type":"object","additionalProperties":false,"required":["title","description"],"properties":{"title":{"type":"string","minLength":1,"maxLength":4096},"description":{"type":"string","minLength":1,"maxLength":16000}}}},"description":"按该次创作内容编写各目标平台独立标题与正文，冻结到原 job，由正常后期写出带哈希的清单；不是发布授权。"},cover:{type:'object',additionalProperties:false,properties:{title:{type:'string',minLength:1},subtitle:{type:'string',minLength:1},frameSeconds:{type:'number',minimum:0}}},basePromptPath:{type:'string'},dialoguePath:{type:'string'},preparationPath:{type:'string'}},oneOf:[{required:['selection','topic','basePromptPath'],not:{anyOf:[{required:['settingsDraft']},{required:['preparationPath']}]}},{required:['settingsDraft','topic','basePromptPath'],not:{anyOf:[{required:['selection']},{required:['preparationPath']}]}},{required:['preparationPath'],not:{anyOf:[{required:['selection']},{required:['settingsDraft']}]}}]},
     output:genericOutput,
     async execute(args,exec) {
       owner(exec,workspaceRoot,sessionAuthority);

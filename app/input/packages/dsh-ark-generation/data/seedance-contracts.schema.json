@@ -1036,6 +1036,79 @@
         },
         "topic": {
           "type": "string"
+        },
+        "platformCopy": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "douyin": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "title",
+                "description"
+              ],
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "description": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 16000
+                },
+                "lead": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                }
+              }
+            },
+            "wechat_channels": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "title",
+                "description"
+              ],
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "description": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 16000
+                }
+              }
+            },
+            "kuaishou": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "title",
+                "description"
+              ],
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "description": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 16000
+                }
+              }
+            }
+          },
+          "description": "按该次创作内容编写各目标平台独立标题与正文，冻结到原 job，由正常后期写出带哈希的清单；不是发布授权。"
         }
       }
     }

@@ -8,8 +8,8 @@ export const SELECTION_GOAL_LIMIT = 4096;
 export const SNAPSHOT_CORE_BYTES = 65536;
 export const SNAPSHOT_PART_BYTES = 1048576;
 export const SOURCE_BATCH = 16;
-/** The folder-listing limit: a 人设 folder may hold up to this many sources (was 16); they are prepared in groups. */
-export const MAX_SOURCES = 99;
+/** Resource bound after complete directory pagination; preparation still runs in bounded groups. */
+export const MAX_SOURCES = 1000;
 
 const fail = (code, message) => { throw Object.assign(new Error(code + ': ' + message), { code, status: 409, retryable: false }); };
 const roleKey = name => String(name).normalize('NFKC').trim().toLowerCase();

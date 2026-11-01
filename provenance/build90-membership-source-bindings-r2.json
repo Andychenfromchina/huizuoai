@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "scope": "Build90 M23 actual carrier cancellation successor",
+  "previousBinding": {
+    "path": "provenance/build90-membership-source-bindings-r1.json",
+    "bytes": 64991,
+    "sha256": "b2b248b57730c3b76d6053d6ade8affc3538a688d47592e6b655352f1c653af5"
+  },
+  "files": [
+    {
+      "path": "core/packages/api/gateway/src/index.ts",
+      "bytes": 69422,
+      "sha256": "20628c1c2d85c31ca0fcf384dde379719d4f62da138b1aecbc1c61791404b00b",
+      "reason": "M23: real request carrier cancellation remains checked before and after shared authentication admission and endpoint dispatch.",
+      "previousRevision": {
+        "bytes": 69224,
+        "sha256": "a619903f6b302e4cbb0a6eb528401ed6ef45ff99843a209a7960b1bbd2c0ed25",
+        "reason": "FR04 M23: await the same owner guarded single-flight authentication before first endpoint dispatch; retain cancellation and after-call checks.",
+        "origin": {
+          "kind": "architect-one-sentence-prd-integration",
+          "record": "provenance/r68-source-integration.json",
+          "originalSourceSha256": "f482f091131e5933cab89ff949f5792e0c57e6af863f62274da6bab456a8adea"
+        },
+        "evidence": [
+          {
+            "path": "provenance/build90-membership-source-bindings-r1.json",
+            "bytes": 64991,
+            "sha256": "b2b248b57730c3b76d6053d6ade8affc3538a688d47592e6b655352f1c653af5"
+          }
+        ],
+        "previousRevision": {
+          "path": "core/packages/api/gateway/src/index.ts",
+          "bytes": 69113,
+          "sha256": "f482f091131e5933cab89ff949f5792e0c57e6af863f62274da6bab456a8adea",
+          "origin": {
+            "kind": "t7-verified-t5-source-input",
+            "delivery": "T5-source-build-inputs-20261020T095959Z",
+            "path": "sources/historical-inputs/core/packages/api/gateway/src/index.ts",
+            "acceptance": "UNVERIFIED_HISTORICAL_INPUT"
+          }
+        }
+      }
+    }
+  ],
+  "reviewApproved": false,
+  "releaseApproved": false,
+  "releaseUsable": false
+}

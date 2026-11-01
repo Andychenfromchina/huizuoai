@@ -610,6 +610,44 @@ def validate_subtitle_display(request, words):
     return copy.deepcopy(units)
 
 
+# Preserve original words, timing and hard sentence/pause/layer boundaries.
+# Among the minimum number of lines, avoid orphan/particle starts where possible.
+# The Host verifier uses the same capacity-bounded dynamic program (no long-run fallback).
+_SUBTITLE_PARTICLES = frozenset('吗嘛呢吧啊呀啦了的么哦喔呗嗎麼唄')
+_SUBTITLE_PUNCT = frozenset(',.?!;:，。？！、；：…—"“”\'‘’()（）《》 ')
+
+
+def _subtitle_core(text):
+    return ''.join(c for c in text if c not in _SUBTITLE_PUNCT)
+
+
+def _subtitle_pieces(texts, gaps, capacity):
+    lengths = [len(t) for t in texts]
+    cores = [_subtitle_core(t) for t in texts]
+    best = [(0, 0, 0, 0, 0)] + [None] * len(texts)
+    prior = [0] * (len(texts) + 1)
+    for end in range(1, len(texts) + 1):
+        size, core_size = 0, 0
+        for start in range(end - 1, -1, -1):
+            size += lengths[start]
+            core_size += len(cores[start])
+            if size > capacity and end - start > 1:
+                break
+            bad = int(not cores[start] or cores[start] in _SUBTITLE_PARTICLES or core_size <= 1)
+            joint = int(len(cores[start - 1]) >= 2) + int(len(cores[start]) >= 2) if start else 0
+            old = best[start]
+            score = (old[0] + 1, old[1] + bad, old[2] - joint,
+                     old[3] - (gaps[start] if start else 0), old[4] + size * size)
+            if best[end] is None or score < best[end]:
+                best[end], prior[end] = score, start
+    pieces, end = [], len(texts)
+    while end:
+        start = prior[end]
+        pieces.append((start, end))
+        end = start
+    return pieces[::-1]
+
+
 def timeline_cues(transcripts, settings=None, *, allow_empty=False, display_units=None, source_indices=None):
     """Group unchanged semantic words first, then attach bound display copies.
 
@@ -651,7 +689,6 @@ def timeline_cues(transcripts, settings=None, *, allow_empty=False, display_unit
         if not isinstance(words, list):
             raise ValueError('SUBTITLE_WORDS_REQUIRED')
         previous = first / 16000
-        cue = None
         boundaries, position = set(), 0
         if 'segments' in transcript:
             flattened = []
@@ -661,6 +698,7 @@ def timeline_cues(transcripts, settings=None, *, allow_empty=False, display_unit
                 position += len(segment['words'])
             if flattened != words:
                 raise ValueError('SUBTITLE_SEGMENT_WORD_MISMATCH')
+        runs = []
         for word_index, word in enumerate(words):
             text, start, end = word.get('word'), word.get('start'), word.get('end')
             if (not isinstance(text, str) or not text.strip() or len(text) > 4096 or
@@ -669,20 +707,25 @@ def timeline_cues(transcripts, settings=None, *, allow_empty=False, display_unit
                     start < previous - 1e-8 or end <= start or end > last / 16000 + 1e-8):
                 raise ValueError('SUBTITLE_WORD_TIMING_OR_TEXT_INVALID')
             # Never invent per-character timing to split one ASR word.
-            if cue is None or 'layers' in word or 'layers' in cue or word_index in boundaries or len(cue['text'] + text) > capacity or start - previous > 0.25:
-                cue = {'text': text, 'start': start, 'end': end, **({'layers': word['layers']} if 'layers' in word else {})}
-                cues.append(cue)
-                groups.append([])
-            else:
-                cue['text'] += text
-                cue['end'] = end
+            # Build90 (claude-b89-hf13 port): hard breaks first (sentence boundary, pause, layered cue); lines are chosen below.
+            if not runs or 'layers' in word or 'layers' in runs[-1][-1][0] or word_index in boundaries or start - previous > 0.25:
+                runs.append([])
+            display_index = None
             if display_units is not None:
                 _display_require(position_in_source < len(source_indices))
-                groups[-1].append(source_indices[position_in_source])
+                display_index = source_indices[position_in_source]
+            runs[-1].append((word, text, start, end, display_index))
             position_in_source += 1
             if word.get('probability', 0) < 0.5:
                 warnings.add('LOW_OR_MISSING_WORD_CONFIDENCE')
             previous = end
+        for run in runs:
+            gaps = [0] + [math.floor((run[i][2] - run[i - 1][3]) * 1000 + 0.5) for i in range(1, len(run))]
+            for a, b in _subtitle_pieces([item[1] for item in run], gaps, capacity):
+                items, first_word = run[a:b], run[a][0]
+                cues.append({'text': ''.join(item[1] for item in items), 'start': items[0][2], 'end': items[-1][3],
+                             **({'layers': first_word['layers']} if 'layers' in first_word else {})})
+                groups.append([item[4] for item in items] if display_units is not None else [])
     if not cues and not allow_empty:
         raise ValueError('SUBTITLE_EMPTY_TRANSCRIPT')
     if display_units is not None:
@@ -857,11 +900,11 @@ def owned_media_process(argv, budget, stage, facts, *, stream_stdout=None, frame
         return min(deadline, budget.get('progressDeadline', deadline) if tracked else deadline) - time.monotonic()
     try:
         remaining_timeout(budget, stage)
-        # Mark before construction: an interrupted constructor may have spawned
-        # without returning a usable handle. That case must stay UNKNOWN.
-        facts['writerState'] = 'UNKNOWN'
         import writer_control
         inherited = writer_control.writer_fds(argv)
+        # Registration/identity rejection above proves this child never started.
+        # Only an interrupted Popen constructor can have spawned without a handle.
+        facts['writerState'] = 'UNKNOWN'
         child = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, pass_fds=inherited)
         pid = child.pid
         if type(pid) is not int or pid <= 0:

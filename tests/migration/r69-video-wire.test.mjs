@@ -159,3 +159,45 @@ for (const [face, rows] of Object.entries(faces)) {
     assert.deepEqual(codec(rows, 'call', 'result').parse(value), value);
   });
 }
+
+for(const [face,rows] of Object.entries(faces))test(`PRD per-source input retains its closed shape through ${face}`,()=>{
+ const input=codec(rows,'call');const source={path:'/ordinary/原素材 A.mp4',sha256:'a'.repeat(64)};
+ const request={action:'render',ownerEpoch:'epoch',task:{sessionId:'session',taskId:'task'},targets:[{kind:'editing'}],content:{},source,
+  operationId:'composed',selectionSources:Array.from({length:105},(_,i)=>({operationId:'source-'+i,attemptId:'attempt',transcriptSha256:'b'.repeat(64),ranges:[{startSeconds:0,endSeconds:1}]})),
+  sourcePlan:{mode:'concat',clips:Array.from({length:105},()=>({source,startSeconds:0,endSeconds:1}))}};
+ assert.deepEqual(input.parse(request),request);
+ for(const mutate of [r=>r.selectionSources[0].trust=true,r=>r.selectionSources[0].transcriptSha256='bad',r=>r.selectionSources[0].ranges[0].privatePath='/private',r=>r.selectionSources=Array(129).fill(r.selectionSources[0])]){
+  const changed=structuredClone(request);mutate(changed);assert.equal(input.safeParse(changed).success,false);
+ }
+});
+
+
+for (const [face, rows] of Object.entries(faces)) {
+  test(`Build90 platform copy (${face}): separate authored bodies survive render and selection codecs`, () => {
+    const call=codec(rows,'call');
+    const platformCopy={douyin:{title:'现场步骤',description:'先固定底座\n再检查连接',lead:'两个步骤'},wechat_channels:{title:'安装顺序',description:'视频号的独立正文'}};
+    const input={action:'render',ownerEpoch:'epoch',task:{sessionId:'session',taskId:'task'},operationId:'render-op',targets:[{kind:'subtitle'}],source:{sourceId:'source'},content:{platformCopy}};
+    assert.deepEqual(call.parse(input),input);
+    const plan={attemptId:'attempt',transcriptSha256:'a'.repeat(64),ranges:[{startSeconds:0,endSeconds:2}],reason:'完整操作步骤',platformCopy};
+    assert.deepEqual(call.parse({...input,selectionPlan:plan}),{...input,selectionPlan:plan});
+    for(const bad of [{},{other:platformCopy.douyin},{douyin:{title:'缺正文'}},{douyin:{...platformCopy.douyin,extra:true}},{wechat_channels:{...platformCopy.wechat_channels,lead:'错误平台字段'}},{douyin:{...platformCopy.douyin,title:'两\n行'}},{douyin:{...platformCopy.douyin,description:'   '}}]) {
+      assert.equal(call.safeParse({...input,content:{platformCopy:bad}}).success,false);
+      assert.equal(call.safeParse({...input,selectionPlan:{...plan,platformCopy:bad}}).success,false);
+    }
+  });
+  test(`Build90 continuation (${face}): copy-only flag and guarded context audit survive the actual codecs`,()=>{
+    const call=codec(rows,'call'), task={sessionId:'session',taskId:'task'};
+    const input={action:'render',ownerEpoch:'epoch',task,operationId:'render-op',targets:[{kind:'editing'}],source:{sourceId:'source'},content:{platformCopy:{douyin:{title:'现场步骤',description:'先固定底座，再检查连接'}}},sourceCopy:true};
+    assert.deepEqual(call.parse(input),input);
+    assert.equal(call.safeParse({...input,sourceCopy:false}).success,false);
+    assert.equal(call.safeParse({...input,editing:{outputEncoding:{codec:'source-copy'}}}).success,false);
+    const dialogue={task,operationId:'render-op',sourceSha256:'b'.repeat(64),wavSha256:'c'.repeat(64),coordinateSystem:'SOURCE_WAV_ABSOLUTE_SECONDS',contextProposalCount:1,
+      corrections:[{wordIndex:0,originalText:'三家',text:'商家',evidence:{kind:'CONTEXT_ONLY',context:'COMMON_WORD',note:'上下文判断，不是听音证据'}}],sentences:[{firstWordIndex:0,lastWordIndex:0}]};
+    const request={...input,sourceCopy:undefined,targets:[{kind:'subtitle'}],selectionPlan:{attemptId:'a',transcriptSha256:'a'.repeat(64),ranges:[{startSeconds:0,endSeconds:1}],reason:'完整词界',dialogue}};
+    delete request.sourceCopy;
+    assert.deepEqual(call.parse(request),request);
+    for(const count of [-1,0,1.5,1001])assert.equal(call.safeParse({...request,selectionPlan:{...request.selectionPlan,dialogue:{...dialogue,contextProposalCount:count}}}).success,false);
+    for(const evidence of [{kind:'AUDIO_REVIEW',context:'COMMON_WORD',note:'错误分类'},{kind:'CONTEXT_ONLY',context:'invented',note:'错误分类'}])
+      assert.equal(call.safeParse({...request,selectionPlan:{...request.selectionPlan,dialogue:{...dialogue,corrections:[{...dialogue.corrections[0],evidence}]}}}).success,false);
+  });
+}

@@ -1,5 +1,5 @@
 /** Actual startup factory; imports the same SDK view as the existing native consumer. */
-import { MembershipClient, getMembershipApiDiagnostic } from '../core/node_modules/@horizon/harness-membership/dist/index.js';
+import { MembershipClient, getMembershipApiDiagnostic } from '../core/packages/harness-membership/dist/index.js';
 import { createSessionOwner, LOGIN_DIAGNOSTIC_STAGES, LOGIN_DIAGNOSTIC_CODES } from './session-owner.mjs';
 import { createMembershipOSStore } from './membership-os-store.mjs';
 import { createNativeMembershipExchange } from './membership-native-channel.mjs';
@@ -242,6 +242,50 @@ async function writeMembershipDiagnosticReceipt(hostCtx, value) {
   }
 }
 
+/** Non-secret restore permission. Passwords/tokens remain in Keychain or Host memory only. */
+export function createMembershipRestoreFence(hostCtx, origin, selectedHome) {
+  const valid = value => value === 'blocked' || typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
+  async function location() {
+    const homePath = hostCtx.get('dshHomePath');
+    const currentHome = typeof homePath === 'function' ? homePath() : undefined;
+    if (currentHome !== undefined && selectedHome !== undefined && currentHome !== selectedHome) throw new Error('MEMBERSHIP_RESTORE_FENCE_CHANGED');
+    const home = currentHome ?? selectedHome, stat = await receiptDirectory(home, { owned: true });
+    return { home, stat, path: join(home, 'membership-restore-state.json') };
+  }
+  async function read() {
+    const item = await location();
+    let handle;
+    try { handle = await open(item.path, constants.O_RDONLY | constants.O_NOFOLLOW); }
+    catch (error) { if (error?.code === 'ENOENT') return null; throw error; }
+    try {
+      const stat = await handle.stat();
+      if (!stat.isFile() || stat.nlink !== 1 || stat.uid !== process.getuid() || (stat.mode & 0o777) !== 0o600 || stat.size > 1024) throw new Error('MEMBERSHIP_RESTORE_FENCE_INVALID');
+      const bytes = await handle.readFile('utf8'), after = await handle.stat(), named = await lstat(item.path);
+      if (stat.size !== after.size || stat.mtimeMs !== after.mtimeMs || stat.ctimeMs !== after.ctimeMs
+        || named.dev !== stat.dev || named.ino !== stat.ino || named.isSymbolicLink()) throw new Error('MEMBERSHIP_RESTORE_FENCE_CHANGED');
+      const value = JSON.parse(bytes);
+      if (!value || Object.keys(value).sort().join(',') !== 'origin,restore,schemaVersion'
+        || value.schemaVersion !== 1 || value.origin !== origin || !valid(value.restore)) throw new Error('MEMBERSHIP_RESTORE_FENCE_INVALID');
+      return value.restore;
+    } finally { await handle.close(); }
+  }
+  return Object.freeze({ read, async write(value) {
+    if (!valid(value)) throw new Error('MEMBERSHIP_RESTORE_FENCE_INVALID');
+    const item = await location();
+    await read();
+    await writeFileAtomic(item.path, JSON.stringify({ schemaVersion: 1, origin, restore: value }) + '\n', { mode: 0o600, dirMode: 0o700 });
+    const handle = await open(item.path, constants.O_RDONLY | constants.O_NOFOLLOW);
+    try { await handle.sync(); } finally { await handle.close(); }
+    const directory = await open(item.home, constants.O_RDONLY | constants.O_NOFOLLOW);
+    try {
+      const stat = await directory.stat();
+      if (stat.dev !== item.stat.dev || stat.ino !== item.stat.ino) throw new Error('MEMBERSHIP_RESTORE_FENCE_CHANGED');
+      await directory.sync();
+    } finally { await directory.close(); }
+    if (await read() !== value) throw new Error('MEMBERSHIP_RESTORE_FENCE_CHANGED');
+  } });
+}
+
 /** @param {object} hostCtx Native pre-Include context. @param {object} options Trusted release selection. @returns {object} Empty owner until credentials and identity verification complete. */
 export function createNativeSessionOwner(hostCtx, options, nativeChannel) {
   const { localAcceptanceMode } = options;
@@ -254,7 +298,7 @@ export function createNativeSessionOwner(hostCtx, options, nativeChannel) {
   // Its possession does not prove native authentication or OS-store readiness.
   if (callMode === 'direct_key') {
     if (!nativeChannel && localAcceptanceMode !== 'strict-local') throw new Error('MEMBERSHIP_OS_STORE_NOT_WIRED');
-    return createDirectSessionOwner(hostCtx, platformBaseUrl, nativeChannel, localAcceptanceMode);
+    return createDirectSessionOwner(hostCtx, platformBaseUrl, nativeChannel, localAcceptanceMode, options.dshHome);
   }
   if (callMode !== 'platform_proxy') throw new Error('MEMBERSHIP_CALL_MODE_REQUIRED');
   let owner;
@@ -282,7 +326,7 @@ export function createNativeSessionOwner(hostCtx, options, nativeChannel) {
 }
 
 /** Bind the original identity owner to one launch endpoint; no global credentials provider. */
-async function createDirectSessionOwner(hostCtx, platformBaseUrl, channel, localAcceptanceMode) {
+async function createDirectSessionOwner(hostCtx, platformBaseUrl, channel, localAcceptanceMode, selectedHome) {
   const strictLocal = localAcceptanceMode === 'strict-local';
   if (strictLocal) channel = undefined;
   let owner, store, transport, sharedExchange, credentialStore, inner, fiber, closed = false;
@@ -331,7 +375,9 @@ async function createDirectSessionOwner(hostCtx, platformBaseUrl, channel, local
     if (!strictLocal) {
       transport = createNativeMembershipExchange(channel);
       sharedExchange = serializeNativeExchange(transport.exchange);
-      store = createMembershipOSStore({ exchange: sharedExchange.exchange, onRecordUpdated: (key, mutationIdentity) => owner.recordUpdated(key, mutationIdentity) });
+      store = createMembershipOSStore({ exchange: sharedExchange.exchange,
+        restoreFence: createMembershipRestoreFence(hostCtx, new URL(platformBaseUrl).origin, selectedHome),
+        onRecordUpdated: (key, mutationIdentity) => owner.recordUpdated(key, mutationIdentity) });
       if (channel.destroyed || channel.readableEnded) throw new Error('MEMBERSHIP_NATIVE_CHANNEL_UNAVAILABLE');
       credentialStore = createCredentialOSStore(hostCtx, sharedExchange.exchange);
       // Capability loss leaves the new service unavailable; no fallback or login-store reuse.

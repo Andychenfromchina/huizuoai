@@ -1268,20 +1268,22 @@ function managementTimestampMatchesSubmission(value, submittedAt, observedAt) {
   return Number.isFinite(timestamp) && timestamp >= submittedAt - 120_000 && timestamp <= observedAt + 60_000;
 }
 
-function visibleWechatManagementEvidence(list, input, observedAt, submittedAt = null) {
+function visibleWechatManagementEvidence(list, input, observedAt, submittedAt = null, baselineComplete = false) {
   if (list?.matches?.length !== 1 || list.inspectionComplete !== true || list.listRootVerified !== true ||
       list.rowsScopedToList !== true || list.rowsTruncated !== false || list.rawVisibleRowCount !== list.rowCount ||
       list.loginBlocked === true || list.operatorBlocked === true || list.loadingOrErrorVisible === true) return null;
   const row = list.matches[0];
-  if (row.thumbnailPresent !== true || row.publishedAtEvidenceValid !== true ||
+  const processing = baselineComplete && Number.isFinite(submittedAt) && observedAt >= submittedAt && observedAt - submittedAt <= 120_000 &&
+    row.status === 'UNDER_REVIEW' && row.publishedAtCandidateCount === 0 && !row.publishedAtText;
+  if (row.thumbnailPresent !== true || (!processing && row.publishedAtEvidenceValid !== true) ||
       !["PUBLISHED", "UNDER_REVIEW", "REJECTED", "UNKNOWN"].includes(row.status)) return null;
   const timestampMatches = submittedAt !== null &&
     managementTimestampMatchesSubmission(row.publishedAtText, submittedAt, observedAt);
-  if (submittedAt !== null && !timestampMatches) return null;
+  if (submittedAt !== null && !processing && !timestampMatches) return null;
   return {
     schema_version: "baishang-visible-management-evidence.v1",
     platform: WECHAT_CHANNELS_PLATFORM,
-    proof_scope: "VISIBLE_MANAGEMENT_ROW",
+    proof_scope: processing ? "SUBMITTED_PROCESSING_ROW" : "VISIBLE_MANAGEMENT_ROW",
     // This proof scope deliberately does not rely on the platform's hidden
     // identifier; a separately available ID remains in the legacy envelope.
     row_identity: null,
@@ -1290,15 +1292,16 @@ function visibleWechatManagementEvidence(list, input, observedAt, submittedAt = 
     row_text: row.text,
     row_text_sha256: row.digest,
     thumbnail_present: true,
-    published_at_text: row.publishedAtText,
-    published_at_candidate_count: 1,
+    published_at_text: processing ? null : row.publishedAtText,
+    published_at_candidate_count: processing ? 0 : 1,
     observed_at: new Date(observedAt).toISOString(),
     page_url: LIST_URL,
     match_count: 1,
     source: submittedAt === null ? "STATUS_READ" : "POST_SUBMIT",
     submission_correlation: submittedAt === null ? null : {
       submitted_at: new Date(submittedAt).toISOString(), baseline_match_count: 0,
-      baseline_negative_proof: true, timestamp_matches_submission: true
+      baseline_negative_proof: true, timestamp_matches_submission: !processing,
+      ...(processing ? { click_confirmed:true, baseline_inspection_complete:true, post_submit_inspection_complete:true } : {})
     }
   };
 }
@@ -3365,6 +3368,8 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
       } else {
       if(!firstCover) {
       await clickText(session, created.page, created.frame, "编辑", {
+        assertActive: input.assertActive,
+        onBeforeMutation: input.assertActive,
         selectorCandidates: [...wechatLookupParts(WX_COVER_EDIT_BUTTON), ...wechatLookupParts(WX_COVER_EDIT_BUTTON_WRAP)] // Round 5 (B5): from the map
       });
       snapshot = await poll(
@@ -4035,7 +4040,11 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
       const verifiedRow = verifiedRows[0];
       const observedIdentity = stableWechatRowIdentity(verifiedRow);
       const visibleEvidence = preSubmitMatches.length === 0
-        ? visibleWechatManagementEvidence(list, creatorInput, timing.now(), submittedAt) : null;
+        ? visibleWechatManagementEvidence(list, creatorInput, timing.now(), submittedAt,
+          attestation.list.inspectionComplete === true && attestation.list.listRootVerified === true &&
+          attestation.list.rowsScopedToList === true && attestation.list.rowsTruncated === false &&
+          attestation.list.rawVisibleRowCount === attestation.list.rowCount) : null;
+      const processing = visibleEvidence?.proof_scope === 'SUBMITTED_PROCESSING_ROW';
       // A 定时 post: the one new row (no match before the click) shows exactly
       // the scheduled time that was read back before the click.
       const scheduledLabel = draft.scheduleText ? wechatScheduledRowLabel(draft.scheduleText) : null;
@@ -4060,7 +4069,7 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
       }
       // Keep the original ID-based envelope untouched. A DOM without a hidden
       // platform ID gets a separate visible-row proof, never a synthetic ID.
-      const finalManagement = observedIdentity !== null && !submittedPresent && !scheduledRow
+      const finalManagement = observedIdentity !== null && !submittedPresent && !scheduledRow && !processing
         ? finalWechatManagementEnvelope(verifiedRow, observedState) : {};
       const submissionRef = operationRef("submit", input);
       await closeOwnedActionPage(session, draft.page).catch(() => {});

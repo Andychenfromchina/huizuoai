@@ -9,12 +9,14 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
   interface TypertRemoteNamespace$6d656d62657273686970 {
     cancelOperation: (ref: MembershipOperationRef) => Promise<RemoteResult<MembershipCancelResult>>
     checkConnection: (expectedMemberId: string, expectedRevision: number) => Promise<RemoteResult<MembershipConnectionCheckResult>>
+    forgetSavedAccount: (accountId: string, expectedMemberId: string | null, operation?: MembershipOperationRef) => Promise<RemoteResult<void>>
     getDisplay: () => Promise<RemoteResult<MembershipDisplay>>
     getOperation: (ref: MembershipOperationRef) => Promise<RemoteResult<MembershipOperationOutcome>>
     ledgerDetail: (id: string, expectedMemberId: string, expectedRevision: number) => Promise<RemoteResult<MemberLedgerDetailResult>>
     ledgerPage: (filters: MemberLedgerQuery, cursor: string | null, expectedMemberId: string, expectedRevision: number) => Promise<RemoteResult<MemberLedgerPageResult>>
     login: (phone: string, code: string, expectedMemberId: string | null, operation?: MembershipOperationRef) => Promise<RemoteResult<void>>
-    loginPassword: (phone: string, password: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean) => Promise<RemoteResult<void>>
+    loginPassword: (phone: string, password: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean, rememberPassword?: boolean) => Promise<RemoteResult<void>>
+    loginSaved: (accountId: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean) => Promise<RemoteResult<void>>
     logout: (expectedMemberId: string | null, operation?: MembershipOperationRef) => Promise<RemoteResult<MembershipLogoutResult>>
     notifications: (expectedMemberId: string, expectedRevision: number) => Promise<RemoteResult<MemberNotificationsResult>>
     readUsageReceipt: (requestId: string, expectedMemberId: string, expectedRevision: number) => Promise<RemoteResult<MembershipUsageReceiptResult>>
@@ -28,12 +30,14 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
   interface TypertRemoteMap {
     'membership/cancelOperation': (ref: MembershipOperationRef) => Promise<RemoteResult<MembershipCancelResult>>
     'membership/checkConnection': (expectedMemberId: string, expectedRevision: number) => Promise<RemoteResult<MembershipConnectionCheckResult>>
+    'membership/forgetSavedAccount': (accountId: string, expectedMemberId: string | null, operation?: MembershipOperationRef) => Promise<RemoteResult<void>>
     'membership/getDisplay': () => Promise<RemoteResult<MembershipDisplay>>
     'membership/getOperation': (ref: MembershipOperationRef) => Promise<RemoteResult<MembershipOperationOutcome>>
     'membership/ledgerDetail': (id: string, expectedMemberId: string, expectedRevision: number) => Promise<RemoteResult<MemberLedgerDetailResult>>
     'membership/ledgerPage': (filters: MemberLedgerQuery, cursor: string | null, expectedMemberId: string, expectedRevision: number) => Promise<RemoteResult<MemberLedgerPageResult>>
     'membership/login': (phone: string, code: string, expectedMemberId: string | null, operation?: MembershipOperationRef) => Promise<RemoteResult<void>>
-    'membership/loginPassword': (phone: string, password: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean) => Promise<RemoteResult<void>>
+    'membership/loginPassword': (phone: string, password: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean, rememberPassword?: boolean) => Promise<RemoteResult<void>>
+    'membership/loginSaved': (accountId: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean) => Promise<RemoteResult<void>>
     'membership/logout': (expectedMemberId: string | null, operation?: MembershipOperationRef) => Promise<RemoteResult<MembershipLogoutResult>>
     'membership/notifications': (expectedMemberId: string, expectedRevision: number) => Promise<RemoteResult<MemberNotificationsResult>>
     'membership/readUsageReceipt': (requestId: string, expectedMemberId: string, expectedRevision: number) => Promise<RemoteResult<MembershipUsageReceiptResult>>

@@ -331,16 +331,17 @@ function inside(root, path) {
   return rel === "" || (!rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel));
 }
 
-async function loadManifest(workspaceRoot, manifestPath, frozenBytes = null) {
+async function readManifest(workspaceRoot, manifestPath, frozenBytes = null, hostAccess = null) {
   const relativePath = safeRelativeManifestPath(manifestPath);
-  const path = resolve(workspaceRoot, relativePath);
-  if (!inside(workspaceRoot, path)) fail("DIRECT_PUBLISH_MANIFEST_PATH_INVALID", "manifestPath逃逸工作区", 400);
-  const info = frozenBytes === null ? await lstat(path).catch(() => null) : null;
-  if (frozenBytes === null && (!info || !info.isFile() || info.isSymbolicLink())) {
+  const bound = await hostAccess?.resolve(relativePath, frozenBytes);
+  const path = bound?.path ?? resolve(workspaceRoot, relativePath);
+  if (!bound && !inside(workspaceRoot, path)) fail("DIRECT_PUBLISH_MANIFEST_PATH_INVALID", "manifestPath逃逸工作区", 400);
+  const info = !bound && frozenBytes === null ? await lstat(path).catch(() => null) : null;
+  if (!bound && frozenBytes === null && (!info || !info.isFile() || info.isSymbolicLink())) {
     fail("DIRECT_PUBLISH_MANIFEST_MISSING", "当前内容清单不存在或不是常规文件", 404);
   }
   let value;
-  const bytes = frozenBytes ?? await readFile(path);
+  const bytes = bound?.bytes ?? frozenBytes ?? await readFile(path);
   try {
     value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   } catch {
@@ -352,6 +353,13 @@ async function loadManifest(workspaceRoot, manifestPath, frozenBytes = null) {
   // Its publication_modes contract already covers every platform it lists (per-platform entries are checked per request).
   assertSchedulesOffered({ publication_modes: value.publication_modes });
   assertManifestPublicationModes(value);
+  if (bound && frozenBytes === null) {
+    for (const platform of PLATFORMS) for (const kind of ['video','copy','portrait','landscape']) {
+      const asset = sourceAsset(value, platform, kind);
+      if (typeof asset?.path === 'string') bound.assertAssetPath(resolve(dirname(path), asset.path));
+    }
+    await bound.assertCurrent();
+  }
   return {
     path,
     relativePath,
@@ -359,6 +367,7 @@ async function loadManifest(workspaceRoot, manifestPath, frozenBytes = null) {
     bytes,
     manifest: value,
     digest: bytesDigest(bytes),
+    ...(bound ? { assertCurrent:bound.assertCurrent, assertAssetPath:bound.assertAssetPath, hostBound:true } : {}),
   };
 }
 
@@ -384,7 +393,7 @@ function choiceMismatch(code, message) {
 // platform only after the upload); a fresh one is kept, so repeated card calls show the same time.
 const FROZEN_SCHEDULE_REFRESH_MS = 30 * 60_000;
 async function applyPublicationChoiceToManifest(workspaceRoot, clock, { manifestPath, platforms = null, publicationModes, confirming = false, write = true },
-  { locked = null } = {}) {
+  { locked = null, loadManifest = readManifest } = {}) {
   if (publicationModes === undefined) return { applied: [], unchanged: [] };
   if (!isRecord(publicationModes) || !Object.keys(publicationModes).length)
     choiceMismatch('PUBLICATION_MODE_INVALID', 'publicationModes必须是按平台的发布方式；未生成确认卡');
@@ -429,6 +438,7 @@ async function applyPublicationChoiceToManifest(workspaceRoot, clock, { manifest
   }
   if (!Object.keys(changed).length) return { applied: [], unchanged };
   if (!write) return { applied: [], pending: Object.keys(changed), unchanged };
+  if (loaded.hostBound) choiceMismatch('PUBLICATION_MODE_MISMATCH', '发布方式必须沿原Host任务派生新清单；未修改原作品清单');
   // The manifest's folder, resolved, must be inside the workspace (no symlinked folder out of it).
   const [realBase, realRoot] = await Promise.all([realpath(loaded.baseDir), realpath(workspaceRoot)]);
   if (!inside(realRoot, realBase)) choiceMismatch('DIRECT_PUBLISH_MANIFEST_PATH_INVALID', 'manifestPath逃逸工作区；未写入发布方式');
@@ -495,8 +505,15 @@ function sourceAsset(manifest, platform, kind) {
 }
 
 async function resolveManifestAsset(loaded, platform, kind) {
+  await loaded.assertCurrent?.();
   const sealed = loaded.snapshotAssets?.[kind];
-  if (!loaded.snapshotAssets) return resolveAsset(loaded.baseDir, sourceAsset(loaded.manifest, platform, kind), `${platform}.${kind}`);
+  if (!loaded.snapshotAssets) {
+    const source = sourceAsset(loaded.manifest, platform, kind);
+    if (typeof source?.path === 'string') loaded.assertAssetPath?.(resolve(loaded.baseDir, source.path));
+    const asset = await resolveAsset(loaded.baseDir, source, `${platform}.${kind}`);
+    loaded.assertAssetPath?.(asset.path); await loaded.assertCurrent?.();
+    return asset;
+  }
   if (loaded.snapshotPlatform !== platform || !sealed || !HEX64.test(sealed.sha256 ?? '') ||
       !Number.isSafeInteger(sealed.byteSize) || sealed.byteSize < 0 || typeof sealed.path !== 'string' || !inside(loaded.snapshotRoot, sealed.path) ||
       await realpath(sealed.path) !== join(await realpath(loaded.snapshotRoot), relative(loaded.snapshotRoot, sealed.path)))
@@ -1326,36 +1343,43 @@ export function validateVisibleManagementEvidence(value, { platform, workMatchTe
   const e = plainOwnDataSnapshot(value);
   const registration = getPlatformRegistration(platform);
   const clean = v => typeof v === 'string' ? v.normalize('NFKC').replace(/\s+/gu,' ').trim() : '';
+  const processing = e?.proof_scope === 'SUBMITTED_PROCESSING_ROW';
   if (!e || e.schema_version !== 'baishang-visible-management-evidence.v1' ||
-      e.platform !== platform || !registration || e.proof_scope !== 'VISIBLE_MANAGEMENT_ROW' ||
+      e.platform !== platform || !registration || (!processing && e.proof_scope !== 'VISIBLE_MANAGEMENT_ROW') ||
       e.row_identity !== null || e.match_count !== 1 || e.thumbnail_present !== true ||
       !['PUBLISHED','UNDER_REVIEW','REJECTED','UNKNOWN'].includes(e.management_status) ||
       e.source !== source || !['STATUS_READ','POST_SUBMIT'].includes(source) ||
       typeof e.row_text !== 'string' || e.row_text.length > 12000 || CONTROL.test(e.row_text) ||
       !clean(workMatchText) || clean(e.work_match_text) !== clean(workMatchText) || !clean(e.row_text).includes(clean(workMatchText)) ||
       !HEX64.test(e.row_text_sha256 ?? '') || bytesDigest(Buffer.from(e.row_text,'utf8')) !== e.row_text_sha256 ||
-      e.published_at_candidate_count !== 1 || safePublishedAtText(e.published_at_text) === null ||
       e.page_url !== registration.origin + registration.managementPath ||
       typeof e.observed_at !== 'string' || !Number.isFinite(Date.parse(e.observed_at)) ||
       Date.parse(e.observed_at) > now + 5000 || now - Date.parse(e.observed_at) > 120000) return null;
+  if (processing) {
+    if (!['douyin','wechat_channels'].includes(platform) || source !== 'POST_SUBMIT' || e.management_status !== 'UNDER_REVIEW' ||
+        e.published_at_text !== null || e.published_at_candidate_count !== 0) return null;
+  } else if (e.published_at_candidate_count !== 1 || safePublishedAtText(e.published_at_text) === null) return null;
   let correlation = null;
   if (source === 'POST_SUBMIT') {
     const c = plainOwnDataSnapshot(e.submission_correlation);
     if (!c || typeof c.submitted_at !== 'string' || !Number.isFinite(Date.parse(c.submitted_at)) ||
-        c.baseline_match_count !== 0 || c.baseline_negative_proof !== true || c.timestamp_matches_submission !== true ||
+        c.baseline_match_count !== 0 || c.baseline_negative_proof !== true || c.timestamp_matches_submission !== !processing ||
         Date.parse(c.submitted_at) > Date.parse(e.observed_at) + 1000 ||
         Date.parse(e.observed_at) - Date.parse(c.submitted_at) > 120000) return null;
-    correlation = { submitted_at:c.submitted_at, baseline_match_count:0, baseline_negative_proof:true, timestamp_matches_submission:true };
+    if (processing && (c.click_confirmed !== true || c.baseline_inspection_complete !== true || c.post_submit_inspection_complete !== true)) return null;
+    correlation = { submitted_at:c.submitted_at, baseline_match_count:0, baseline_negative_proof:true, timestamp_matches_submission:!processing,
+      ...(processing ? { click_confirmed:true, baseline_inspection_complete:true, post_submit_inspection_complete:true } : {}) };
   } else if (e.submission_correlation !== null) return null;
   return { schema_version:e.schema_version, platform, proof_scope:e.proof_scope, row_identity:null,
     management_status:e.management_status, work_match_text:e.work_match_text, row_text:e.row_text,
     row_text_sha256:e.row_text_sha256, thumbnail_present:true, published_at_text:e.published_at_text,
-    published_at_candidate_count:1, observed_at:e.observed_at, page_url:e.page_url, match_count:1, source,
+    published_at_candidate_count:processing ? 0 : 1, observed_at:e.observed_at, page_url:e.page_url, match_count:1, source,
     submission_correlation:correlation };
 }
 
 function visibleEvidenceStatus(e) {
-  return e?.management_status === 'PUBLISHED' ? 'PUBLISHED_VERIFIED'
+  return e?.proof_scope === 'SUBMITTED_PROCESSING_ROW' ? 'SUBMITTED_PROCESSING'
+    : e?.management_status === 'PUBLISHED' ? 'PUBLISHED_VERIFIED'
     : e?.management_status === 'UNDER_REVIEW' ? 'SUBMITTED_UNDER_REVIEW'
     : e?.management_status === 'REJECTED' ? 'PLATFORM_REJECTED'
     : e ? 'SUBMITTED_PRESENT' : null;
@@ -1365,9 +1389,12 @@ function visibleSubmissionEnvelope(platform, submission, sealedAssets, upload, w
   const evidence = validateVisibleManagementEvidence(submission?.visibleManagementEvidence,
     { platform, workMatchText, source:'POST_SUBMIT', now });
   if (!evidence || (evidence.management_status !== 'REJECTED' && submission?.accepted !== true)) return null;
+  const coverEvidence = safeCoverEvidence(platform,sealedAssets,upload,submission);
+  const processing = evidence.proof_scope === 'SUBMITTED_PROCESSING_ROW';
+  if (processing && !completeCoverEvidence(platform, coverEvidence)) return null;
   return { managementStatus:evidence.management_status, managementRow:null, managementRowIdentity:null,
     managementEvidence:null, visibleManagementEvidence:evidence,
-    coverEvidence:safeCoverEvidence(platform,sealedAssets,upload,submission),
+    coverEvidence, ...(processing ? { processing:true } : {}),
     platformRejected:evidence.management_status === 'REJECTED' };
 }
 
@@ -2185,7 +2212,7 @@ function activePlanCheck(authority) {
   // A cancel typed in chat after the click stops the run before its next adapter step.
   const cancel = verifiedApprovalOf(authority)?.assertNotCancelled;
   if (typeof cancel !== 'function') return plan;
-  return async () => { await plan?.(); await cancel(); };
+  return async (platform) => { await plan?.(); await cancel({platform}); };
 }
 
 function stablePlainJson(value) {
@@ -2682,6 +2709,9 @@ async function confirmationCardFacts(loaded, platforms, adapter, hostStateRoot =
 
 export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapter: adapterOrGetter, clock = Date.now, copyLimits = undefined,
   requireVerifiedIntent = true, taskStates: suppliedTaskStates = undefined } = {}) {
+  let hostManifestAccess = null;
+  const loadManifest = (root, path, frozenBytes = null) => readManifest(root, path, frozenBytes, hostManifestAccess);
+  const readOriginal = run => hostManifestAccess ? hostManifestAccess.readOnly(run) : run();
   for (const platform of PLATFORMS) effectiveCopyLimits(platform, copyLimits);
   if (typeof workspaceRoot !== "string" || !isAbsolute(workspaceRoot) ||
       typeof hostStateRoot !== "string" || !isAbsolute(hostStateRoot) ||
@@ -2698,7 +2728,10 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
   let effectAdapter, effectAdapterSeen = false, effectSourceChanged = false;
   function runEffectOperation(signal, operation, assertActivePlan) {
     pendingOperations++; operationSequence++;
-    const result = operations.run(signal, operation, assertActivePlan);
+    const result = operations.run(signal, operation, async platform => {
+      await assertActivePlan?.(platform);
+      await hostManifestAccess?.assertCurrent();
+    });
     result.then(() => { pendingOperations--; operationSequence++; }, () => { pendingOperations--; operationSequence++; });
     return result;
   }
@@ -3046,6 +3079,51 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
     if(proof.value.prior_state_sha256!==stored.state.previous_state_sha256)
       fail('DELETED_DRAFT_PROOF_NOT_PERSISTED','收口证明未绑定最终状态前态',409);
     return {persisted:true,path:proof.path,sha256:proof.sha256};
+  }
+
+  // Read through the publisher's existing index and receipts. This is neither
+  // absence evidence nor retry permission; reconcileDeletedDraft still owns both.
+  async function readReuploadBinding(input) {
+    const args=exactPlainObject(input,['manifestPath','platform',...(Object.hasOwn(input??{},'intentId')?['intentId']:[])]);
+    if(!args||typeof args.manifestPath!=='string'||!getPlatformRegistration(args.platform)
+      ||args.intentId!==undefined&&!HEX64.test(args.intentId))fail('REUPLOAD_BINDING_INVALID','需要原作品和平台绑定',400);
+    operations.check();
+    if(pendingOperations)fail('REUPLOAD_EXECUTION_ACTIVE','原发布调用尚未终结，不能重传',409);
+    const loaded=await loadManifest(workspaceRoot,args.manifestPath);
+    const video=await resolveManifestAsset(loaded,args.platform,'video');
+    let intentId=args.intentId;
+    if(!intentId){
+      const scope=await composeBindings.inspectScope({intent_id:'0'.repeat(64),platform:args.platform,
+        package_id:loaded.manifest.package_id,source_video_sha256:video.sha256});
+      if(scope.code!=='COMPOSE_PAGE_BINDING_SCOPE_UNRESOLVED'||scope.blocker?.platform!==args.platform
+        ||!HEX64.test(scope.blocker.intent_id??''))fail('REUPLOAD_ORIGINAL_BINDING_REQUIRED','未找到唯一可核对的原页面绑定',409);
+      intentId=scope.blocker.intent_id;
+    }
+    const stored=await composeBindings.loadByIntentPlatform({intent_id:intentId,platform:args.platform});
+    const original=await taskReceipt(intentId),child=original?.task_child;
+    const rootId=child?.root_id??intentId;
+    if(!original||!HEX64.test(rootId)||original.intent_id!==intentId||original.manifest_sha256!==loaded.digest
+      ||original.package_id!==loaded.manifest.package_id||original.source_video_sha256!==video.sha256
+      ||!original.requested_platforms?.includes(args.platform)||original.results?.[args.platform]?.submit_attempted!==false
+      ||child&&(child.intent_id!==intentId||child.platform!==args.platform||child.manifest_sha256!==loaded.digest
+        ||child.package_id!==loaded.manifest.package_id||child.source_video_sha256!==video.sha256)
+      ||stored.owner.package_id!==loaded.manifest.package_id||stored.owner.source_video_sha256!==video.sha256
+      ||stored.owner.origin!==PLATFORM_ORIGINS[args.platform]||stored.state.submit_attempt_count!==0)
+      fail('REUPLOAD_BINDING_REFUSED','原作品版本或明确未提交证明不符，保留原状态',409);
+    const row=await taskStates?.get(rootId,args.platform);
+    if(!row||row.intent_id!==intentId||row.submit_actions!==0||row.publication!=='NOT_SUBMITTED'||row.needs_support
+      ||!['PREFLIGHT','FILE_SELECTED','UPLOADED','FORM_FILLED','FAILED_NO_WRITE'].includes(row.state)
+      ||row.work?.package_id!==loaded.manifest.package_id||row.work?.video_sha256!==video.sha256)
+      fail('REUPLOAD_TASK_NOT_UNSUBMITTED','原平台仍有未决提交、停止或任务绑定缺失',409);
+    const closed=stored.state.state==='TERMINAL'
+      ?await abandonedTaskPage(intentId,args.platform,loaded.manifest.package_id,video.sha256):null;
+    if(!closed&&!['OWNED','FILE_BOUND','PREPARED'].includes(stored.state.state))
+      fail('REUPLOAD_BINDING_REFUSED','原页面尚不能按未提交方式收口',409);
+    operations.check();
+    return {schema_version:'baishang-reupload-binding.v1',platform:args.platform,intent_id:intentId,task_intent_id:rootId,
+      manifest_sha256:loaded.digest,package_id:loaded.manifest.package_id,source_video_sha256:video.sha256,
+      state:stored.state.state,revision:stored.state.revision,abandonment_proof:closed,
+      upload_attempted:false,submit_attempted:false,external_writes_performed:false,publication_or_retry_permission:false};
   }
 
   async function boundDraftCleanupSource(authority,stored,original=null) {
@@ -3776,6 +3854,12 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
     return null;
   }
 
+  async function saveTaskResult(intentId, result) {
+    const root=join(hostStateRoot,'publish-task-results');await ensurePrivateDirectory(root);
+    const path=join(root,`${intentId}.json`),temp=join(root,`${intentId}-${randomUUID()}.tmp`);
+    await writeFile(temp,`${JSON.stringify(result,null,2)}\n`,{flag:'wx',mode:0o600});await rename(temp,path);return path;
+  }
+
   async function executeTask(input, authority) {
     operations.check();
     const planContext = planContextFromAuthority(authority);
@@ -3887,6 +3971,22 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
         source&&old.source_video_sha256&&!taskSourceMatches(old)))
       fail('DIRECT_PUBLISH_TASK_SOURCE_MISMATCH','同一消息不能替换为另一条视频',409);
     await ensurePrivateDirectory(join(hostStateRoot, 'compose-page-bindings'));
+    const approval=verifiedApprovalOf(authority),waiting=approval?.deferred_platforms??{};
+    const originalPlatforms=revision?.originalTask.requested_platforms??previousTask?.requested_platforms??prior?.requested_platforms
+      ??(Object.keys(waiting).length?approval.platforms:requested);
+    if(!Array.isArray(originalPlatforms)||!platformSubset(requested,originalPlatforms)
+      ||Object.keys(waiting).some(p=>!originalPlatforms.includes(p)||requested.includes(p)))
+      fail('DIRECT_PUBLISH_PLATFORM_SCOPE_MISMATCH','预检平台范围与原授权不一致',409);
+    const waitingResult=platform=>({status:waiting[platform]??'LOGIN_REQUIRED',code:waiting[platform]??'LOGIN_REQUIRED',
+      external_effect:'NOT_ATTEMPTED',upload_attempted:false,submit_attempted:false,next_action:'WAIT_FOR_LOGIN'});
+    // Persist the full original task before any ready platform can write. A
+    // crash cannot forget its deferred platforms or turn a prior UNKNOWN into 0.
+    if(!previousTask&&Object.keys(waiting).length)await saveTaskResult(intentId,{
+      schema_version:'baishang-publish-task-result.v1',intent_id:intentId,package_id:loaded.manifest.package_id,
+      ...(planContext?{plan_context:planContext}:{}),source_video_sha256:source?.sha256??null,
+      manifest_path:loaded.relativePath,manifest_sha256:loaded.digest,requested_platforms:originalPlatforms,
+      requested_publication_modes:publicationModesForReceipt(loaded.manifest,originalPlatforms),
+      results:Object.fromEntries(Object.keys(waiting).map(p=>[p,waitingResult(p)])),status:'PREFLIGHT_PARTIAL',child_intents:{}});
     const results = {}, scopes = {}, trace = [], fresh = [], prepared={},children={},abandoned={},retired={},prefile={};
     let effectObservationIncomplete = false;
     const stageEffects = result => Object.fromEntries(['upload_attempted','submit_attempted'].map(key =>
@@ -4265,14 +4365,14 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
     // A narrowed execution does not shrink the durable original task. Retain
     // omitted platforms' observed results; deferral is scope, not a new claim
     // that an earlier submit/UNKNOWN did not happen. These reads use no adapter.
-    const taskPlatforms=revision?.originalTask.requested_platforms??requested;
+    const taskPlatforms=originalPlatforms;
     const deferred=taskPlatforms.filter(p=>!requested.includes(p));
     const latestTask=deferred.length?await taskReceipt(intentId,true):null;
     assertStoredPlan(planContext, latestTask);
     if(latestTask&&(latestTask.package_id!==loaded.manifest.package_id||!taskSourceMatches(latestTask)))
       fail('DIRECT_PUBLISH_TASK_SOURCE_MISMATCH','待续平台的原任务来源不一致',409);
     for(const platform of deferred) {
-      let retained=latestTask?.results?.[platform]??previousTask?.results?.[platform]??revision.originalTask.results[platform];
+      let retained=latestTask?.results?.[platform]??previousTask?.results?.[platform]??revision?.originalTask.results[platform]??waitingResult(platform);
       for(let attempt=1;attempt<=3;attempt++) {
         const child=await taskChild(intentId,platform,attempt);if(!child)break;
         assertStoredPlan(planContext, child);
@@ -4318,11 +4418,7 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
       additional_human_confirmation_requested:false, repeated_upload_performed:trace.some(item=>item.action==='RETRY_PROVEN_ZERO_EFFECT'),
       user_cleared_page_restart_performed:trace.some(item=>item.action==='RESTART_CLEARED_ORIGINAL_PAGE'),
       recovery_policy:'RESUME_ORIGINAL_PAGE_NO_REPEATED_SUBMIT'};
-    const resultRoot=join(hostStateRoot,'publish-task-results');
-    await ensurePrivateDirectory(resultRoot);
-    const resultPath=join(resultRoot,`${intentId}.json`), tempPath=join(resultRoot,`${intentId}-${randomUUID()}.tmp`);
-    await writeFile(tempPath,`${JSON.stringify(taskResult,null,2)}\n`,{flag:'wx',mode:0o600});
-    await rename(tempPath,resultPath);
+    const resultPath=await saveTaskResult(intentId,taskResult);
     return {...taskResult,task_result_path:resultPath};
   }
 
@@ -4586,6 +4682,8 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
         const claim = JSON.parse(await readFile(join(root, 'direct-human-claims', `${intentId}.json`), 'utf8'));
         if (Array.isArray(claim?.requested_platforms) && claim.requested_platforms.length) return valid(claim.requested_platforms);
       } catch { /* try root */ }
+      const original=await taskReceipt(intentId,true);
+      if(Array.isArray(original?.requested_platforms)&&original.requested_platforms.length)return valid(original.requested_platforms);
       try {
         const names = (await readdir(join(root, 'publish-task-children', intentId))).filter(n => /^[a-z_]+-\d+\.json$/u.test(n));
         const found = valid(names.map(n => n.replace(/-\d+\.json$/u, '')));
@@ -5967,7 +6065,7 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
         }
         if (result === undefined) {
           try {
-            await operations.checkActive();
+            await operations.checkActive(platform);
             stored = await composeBindings.claimSubmitAttempt(bindingInputFromOwner(stored.owner), {
               expected_revision: stored.state.revision,
               video_file_binding_sha256: stored.state.video_file_binding_sha256,
@@ -6009,7 +6107,7 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
             result = {
               status: finalEnvelope?.platformRejected === true
                 ? "PLATFORM_REJECTED"
-                : (finalEnvelope !== null ? "SUBMITTED" : "SUBMISSION_UNCONFIRMED"),
+                : (finalEnvelope?.processing ? "SUBMITTED_PROCESSING" : finalEnvelope !== null ? "SUBMITTED" : "SUBMISSION_UNCONFIRMED"),
               upload_ref: resumed.uploadRef,
               submission_ref: typeof submission?.submissionRef === "string" &&
                   submission.submissionRef.length <= 600 && !CONTROL.test(submission.submissionRef)
@@ -6397,7 +6495,7 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
               let publicationModePreflight = null;
               if (getPlatformRegistration(platform)) {
                 try {
-                  await operations.checkActive();
+                  await operations.checkActive(platform);
                   publicationModePreflight = await publicationPreflight(adapter, operationBase, preparedBinding, upload.uploadRef, clock);
                 } catch (error) {
                   results[platform] = {
@@ -6411,7 +6509,7 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
               }
               let submitClaimed = false;
               try {
-                await operations.checkActive();
+                await operations.checkActive(platform);
                 await lifecycle.claimSubmitAttempt();
                 submitClaimed = true;
                 const submitStartedAt = clock();
@@ -6436,7 +6534,7 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
                 results[platform] = {
                   status: finalEnvelope?.platformRejected === true
                     ? "PLATFORM_REJECTED"
-                    : (finalEnvelope !== null ? "SUBMITTED" : "SUBMISSION_UNCONFIRMED"),
+                    : (finalEnvelope?.processing ? "SUBMITTED_PROCESSING" : finalEnvelope !== null ? "SUBMITTED" : "SUBMISSION_UNCONFIRMED"),
                   upload_ref: upload.uploadRef ?? null,
                   submission_ref: typeof submission?.submissionRef === "string" &&
                       submission.submissionRef.length <= 600 && !CONTROL.test(submission.submissionRef)
@@ -6508,7 +6606,7 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
         if (!stagingRetained) await rm(stagingRoot, { recursive: true, force: true }).catch(() => {});
       }
 
-      const submitted = requested.filter((platform) => results[platform]?.status === "SUBMITTED");
+      const submitted = requested.filter((platform) => ['SUBMITTED','SUBMITTED_PROCESSING'].includes(results[platform]?.status));
       const uploadAttempted = requested.some((platform) => results[platform]?.upload_attempted === true);
       const submitAttempted = requested.some((platform) => results[platform]?.submit_attempted === true);
       const receipt = {
@@ -6560,17 +6658,23 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
   });
   return Object.freeze({
     ...api,
+    bindHostManifestAccess(access) {
+      if (hostManifestAccess || typeof access?.resolve !== 'function' || typeof access?.readOnly !== 'function')
+        throw new TypeError('Host manifest access may be bound only once');
+      hostManifestAccess = access;
+    },
     observeEffects,
     prepareConfirmationCard: (input, { signal } = {}) => operations.run(signal, () => api.prepareConfirmationCard(input)),
     readManifestBinding: (manifestPath, platforms) => api.readManifestBinding(manifestPath, platforms),
-    applyPublicationChoice: (input) => applyPublicationChoiceToManifest(workspaceRoot, clock, input, { locked: platform => modeLocked(input?.manifestPath, platform) }),
+    applyPublicationChoice: (input) => applyPublicationChoiceToManifest(workspaceRoot, clock, input, { loadManifest, locked: platform => modeLocked(input?.manifestPath, platform) }),
     taskOrigin: (intentId) => api.taskOrigin(intentId),
     taskPlatforms: (intentId) => api.taskPlatforms(intentId),
     runTask: (input, authority, { signal } = {}) => runEffectOperation(signal, () => (assertVerified(authority, input?.platforms ?? null), withTaskStateContext(authority, () => api.runTask(input, authority))), activePlanCheck(authority)),
     reconcileDeletedDraft: (input, authority, { signal } = {}) => operations.run(signal, () => api.reconcileDeletedDraft(input, authority), activePlanCheck(authority)),
     readStatus: (input, { signal } = {}) => operations.run(signal, () => api.readStatus(input)),
-    readFollowupStatus: (input, { signal } = {}) => operations.run(signal, () => readFollowupStatus(input)),
-    readOriginalPublicationStatus: (input, { signal } = {}) => operations.run(signal, () => readOriginalPublicationStatus(input)),
+    readFollowupStatus: (input, { signal } = {}) => operations.run(signal, () => readOriginal(() => readFollowupStatus(input))),
+    readOriginalPublicationStatus: (input, { signal } = {}) => operations.run(signal, () => readOriginal(() => readOriginalPublicationStatus(input))),
+    readReuploadBinding: (input, {signal} = {}) => operations.run(signal, () => readReuploadBinding(input)),
     resumeCompose: (input, authority, { signal } = {}) => runEffectOperation(signal, () => (assertVerified(authority, [input?.platform]), withTaskStateContext(authority, () => api.resumeCompose(input, authority))), activePlanCheck(authority)),
     publish: (input, authority, internalToken, { signal } = {}) => runEffectOperation(signal, () => (assertVerified(authority, input?.platforms ?? null), withTaskStateContext(authority, () => api.publish(input, authority, internalToken))), activePlanCheck(authority)),
     taskStates,

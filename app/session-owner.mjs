@@ -7,6 +7,25 @@ const emptyDisplay = (status, reason) => Object.freeze({ status, identity: null,
 const failure = code => Object.assign(new Error(code), { code });
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 
+// Private Keychain payload only. Public presentation selects metadata explicitly below.
+function loginAccounts(record) {
+  const accounts = record?.payload?.loginAccounts;
+  if (accounts === undefined) return [];
+  if (!Array.isArray(accounts) || accounts.length > 16) throw failure('MEMBERSHIP_CREDENTIAL_INVALID');
+  const ids = new Set(), members = new Set();
+  for (const account of accounts) {
+    if (!account || Object.keys(account).sort().join(',') !== 'id,lastUsedAt,memberId,needsPassword,password,phone'
+      || !uuid(account.id) || ids.has(account.id) || typeof account.memberId !== 'string' || !account.memberId
+      || account.memberId.length > 200 || members.has(account.memberId) || typeof account.phone !== 'string' || !/^1\d{10}$/.test(account.phone)
+      || typeof account.password !== 'string' || account.password.length < 1 || account.password.length > 128
+      || typeof account.needsPassword !== 'boolean' || typeof account.lastUsedAt !== 'string'
+      || !Number.isFinite(Date.parse(account.lastUsedAt))) throw failure('MEMBERSHIP_CREDENTIAL_INVALID');
+    ids.add(account.id); members.add(account.memberId);
+  }
+  return structuredClone(accounts);
+}
+const retainedAccounts = record => record?.payload?.loginAccounts === undefined ? {} : { loginAccounts: loginAccounts(record) };
+
 export const LOGIN_DIAGNOSTIC_STAGES = Object.freeze(['admission', 'preflight', 'cleanup_read', 'cleanup_write',
   'cleanup_revoke', 'cleanup_finalize', 'cleanup_archive', 'cleanup_fence', 'password', 'identity', 'commit', 'readback', 'restore_read']);
 export const LOGIN_DIAGNOSTIC_CODES = Object.freeze([
@@ -24,6 +43,7 @@ export const LOGIN_DIAGNOSTIC_CODES = Object.freeze([
   'MEMBERSHIP_STORE_WRITE_READBACK_MISMATCH', 'MEMBERSHIP_STORE_LOCK_BUSY', 'MEMBERSHIP_STORE_LOCK_UNAVAILABLE',
   'MEMBERSHIP_STORE_INTERNAL_ERROR', 'MEMBERSHIP_STORE_PROTOCOL', 'MEMBERSHIP_STORE_UNCONFIRMED',
   'MEMBERSHIP_STORE_UNAVAILABLE', 'MEMBERSHIP_STORE_SCOPE', 'MEMBERSHIP_LOGOUT_RECOVERY_UNAVAILABLE',
+  'MEMBERSHIP_STORE_RESTORE_FENCE',
 ]);
 
 /**
@@ -47,7 +67,7 @@ export function createSessionOwner(options) {
     notificationVersion: 1, identityScope: identityScope() });
   const reads = new Set();
   let listProxyRequests, listDirectRequests, recoverOriginalUsage, usageReceipts;
-  let billingFlight;
+  let billingFlight, expiredIdentity, authenticationRecovery;
   const operationNonce = randomUUID(), definiteFailures = new WeakSet();
   let operationSerial = 0, operationSlot, legacyInFlight = false;
   const restoreDiagnostic = {};
@@ -109,7 +129,7 @@ export function createSessionOwner(options) {
       void Promise.resolve(onLoginDiagnostic(Object.freeze(record))).catch(() => {});
     } catch { /* Diagnostic failure must never change identity, persistence or retry semantics. */ }
   }
-  const operationMethods = ['requestSms', 'login', 'loginPassword', 'refresh', 'logout'];
+  const operationMethods = ['requestSms', 'login', 'loginPassword', 'loginSaved', 'forgetSavedAccount', 'refresh', 'logout'];
   const operationScope = () => `${operationNonce}:${generation}:${storeVersion}:${operationSerial}`;
   function operationRef(value) {
     if (!value || typeof value !== 'object' || Array.isArray(value)
@@ -153,7 +173,7 @@ export function createSessionOwner(options) {
       reportLoginFailure({ ref: { method } }, error, 'admission');
       throw error;
     };
-    const recoverLogout = acknowledgeUnconfirmedLogout && ref !== undefined && method === 'loginPassword'
+    const recoverLogout = acknowledgeUnconfirmedLogout && ref !== undefined && ['loginPassword', 'loginSaved'].includes(method)
       && expectedMemberId === null && priorLogoutRecoveryAvailable();
     if (legacyInFlight || operationSlot?.state === 'pending' || (operationSlot?.state === 'unknown' && !recoverLogout)) {
       rejectAdmission(failure('MEMBERSHIP_SESSION_CHANGED'));
@@ -177,7 +197,7 @@ export function createSessionOwner(options) {
     operationSlot = entry;
     try {
       const result = await execute(entry);
-      if (method === 'logout' && result.remote === 'unconfirmed') entry.state = 'unknown';
+      if (['logout', 'forgetSavedAccount'].includes(method) && result?.remote === 'unconfirmed') entry.state = 'unknown';
       else {
         const value = Object.freeze(method === 'requestSms' ? { kind: 'sms', sent: true, expiresAt: result.expiresAt }
           : method === 'logout' ? { kind: 'logout', local: 'signed_out', remote: result.remote } : { kind: 'none' });
@@ -207,7 +227,7 @@ export function createSessionOwner(options) {
     const result = (decision, reason) => Object.freeze({ ref: captured, decision, ...(reason ? { reason } : {}) });
     if (outcome.state === 'unknown') return result('unknown');
     if (outcome.state !== 'pending') return result('settled');
-    if (!['login', 'loginPassword'].includes(entry.ref.method)) return result('not_cancellable', 'method_not_supported');
+    if (!['login', 'loginPassword', 'loginSaved'].includes(entry.ref.method)) return result('not_cancellable', 'method_not_supported');
     if (entry.cancelRequested) return result('requested');
     if (!entry.cleanupConfirmed) return result('not_cancellable', 'cleanup_pending');
     if (entry.commitStarted) return result('not_cancellable', 'commit_started');
@@ -235,7 +255,12 @@ export function createSessionOwner(options) {
   }
 
   function invalidate(status, reason) {
+    // Only a locally observed expiry of this verified member permits automatic
+    // saved-account authentication. Logout, attach and every other invalidation clear it.
+    const expired = reason === 'session_expired' && session
+      ? {memberId:session.memberId,token:session.accessToken,service:credentials,version:storeVersion} : undefined;
     generation += 1;
+    expiredIdentity = expired ? {...expired,generation} : undefined;
     for (const read of reads) read.abort();
     controller?.abort();
     controller = undefined;
@@ -256,6 +281,34 @@ export function createSessionOwner(options) {
   function current() {
     if (session && expiry <= Date.now()) invalidate('signed_out', 'session_expired');
     return session;
+  }
+  function ensureAuthenticated() {
+    if (closed || localAcceptanceMode === 'strict-local') return Promise.reject(failure('MEMBERSHIP_LOGIN_REQUIRED'));
+    if (current() && display.status === 'authenticated') return Promise.resolve();
+    const prior = authenticationRecovery;
+    if (prior && (prior.entry ? ownsOperation(prior.entry) && prior.entry.state === 'pending'
+      : expiredIdentity === prior.expired && prior.expired.generation === generation)) return prior.promise;
+    const expired = expiredIdentity;
+    if (!expired || expired.service !== credentials || expired.version !== storeVersion || expired.generation !== generation
+      || observedRecord?.payload?.accessToken !== expired.token || signedOut(observedRecord))
+      return Promise.reject(failure('MEMBERSHIP_LOGIN_REQUIRED'));
+    const account = loginAccounts(observedRecord).find(value => value.memberId === expired.memberId && !value.needsPassword);
+    if (!account) return Promise.reject(failure('MEMBERSHIP_LOGIN_REQUIRED'));
+    const flight = {expired};
+    authenticationRecovery = flight;
+    flight.promise = Promise.resolve().then(() => {
+      if (expiredIdentity !== expired || credentials !== expired.service || generation !== expired.generation || storeVersion !== expired.version)
+        throw failure('MEMBERSHIP_SESSION_CHANGED');
+      const ref = {id:randomUUID(),scope:operationScope(),method:'loginSaved',expectedMemberId:null};
+      return trackOperation(ref,'loginSaved',null,entry => {
+        flight.entry = entry;
+        return loginMember(account.phone,account.password,null,true,entry,false,true,account);
+      });
+    }).then(() => {
+      if (closed || credentials !== expired.service || session?.memberId !== expired.memberId || display.status !== 'authenticated')
+        throw failure('MEMBERSHIP_SESSION_CHANGED');
+    }).finally(() => { if (authenticationRecovery === flight) authenticationRecovery = undefined; });
+    return flight.promise;
   }
   function check(expectedMemberId, entry) {
     const reject = entry ? knownFailure : failure;
@@ -300,7 +353,7 @@ export function createSessionOwner(options) {
     if (!Number.isFinite(expiry) || expiry <= Date.now()) throw failure('MEMBERSHIP_SESSION_EXPIRED');
     session = Object.freeze({ memberId: data.user.id, accessToken: token });
     // Explicit field selection: never pass SDK account/wallet or raw phone objects to React.
-    setDisplay({ status: 'authenticated',
+    setDisplay({ status: 'authenticated', ...(service.storageKind === 'memory-session' ? { sessionPersistence: 'temporary' } : {}),
       identity: Object.freeze({ memberId: data.user.id, maskedPhone: /^1\d{10}$/.test(data.user.phone) ? `${data.user.phone.slice(0, 3)}****${data.user.phone.slice(-4)}` : '****' }),
       availableCny: data.wallet.availableCny,
       account: accountDisplay(data) });
@@ -378,7 +431,7 @@ export function createSessionOwner(options) {
         const cancelled = error?.code === 'MEMBERSHIP_LOGIN_CANCELLED' && definiteFailures.has(error)
           && ownsOperation(entry) && entry.cleanupConfirmed && !entry.commitStarted;
         const priorLogoutUnconfirmed = error?.code === 'MEMBERSHIP_LOGOUT_UNCONFIRMED' && definiteFailures.has(error)
-          && ownsOperation(entry) && entry.ref.method === 'loginPassword' && entry.loginStage === 'cleanup_read'
+          && ownsOperation(entry) && ['loginPassword', 'loginSaved'].includes(entry.ref.method) && entry.loginStage === 'cleanup_read'
           && !entry.cleanupConfirmed && !entry.commitStarted;
         if (ticket === generation) invalidateForOperation(cancelled || priorLogoutUnconfirmed ? 'signed_out' : 'error', entry,
           cancelled || priorLogoutUnconfirmed ? 'login_required' : undefined);
@@ -418,17 +471,17 @@ export function createSessionOwner(options) {
     } finally { writing = false; endOperationWrite(entry, mutate); }
   }
   function priorLogoutRecoveryAvailable() {
-    const completedLogout = operationSlot?.state === 'unknown' && operationSlot.ref.method === 'logout'
+    const completedLogout = operationSlot?.state === 'unknown' && ['logout', 'forgetSavedAccount'].includes(operationSlot.ref.method)
       && ownsOperation(operationSlot) && operationSlot.completedLogoutMarker !== undefined
       && isDeepStrictEqual(operationSlot.completedLogoutMarker, observedRecord);
     return !closed && !!credentials && display.status === 'signed_out' && !session && !legacyInFlight && !controller && !revocationController
       && operationSlot?.state !== 'pending' && (operationSlot?.state !== 'unknown' || completedLogout) && signedOut(observedRecord)
       && !['revoked', 'not_requested'].includes(observedRecord.payload.revocation);
   }
-  async function removeCredential(ticket, service, entry, acknowledgeUnconfirmedLogout = false) {
+  async function removeCredential(ticket, service, entry, acknowledgeUnconfirmedLogout = false, manualSnapshot) {
     const expected = structuredClone(observedRecord);
     if (entry) entry.loginStage = 'cleanup_read';
-    const previous = await service.readRecord(RECORD_KEY);
+    const previous = manualSnapshot ? structuredClone(manualSnapshot.record) : await service.readRecord(RECORD_KEY);
     active(ticket, service);
     if (!isDeepStrictEqual(previous, expected)) throw failure('MEMBERSHIP_SESSION_CHANGED');
     if (signedOut(previous)) {
@@ -465,7 +518,7 @@ export function createSessionOwner(options) {
     if (previous) token = tokenFrom(previous);
     // modifyRecord(undefined) is a no-op and native deleteRecord has no CAS seam.
     // A token-free tombstone revokes only this snapshot under the same native lock.
-    const tombstone = { kind: 'grant', payload: { origin, signedOut: true, operationId: randomUUID(),
+    const tombstone = { kind: 'grant', payload: { ...retainedAccounts(previous), origin, signedOut: true, operationId: randomUUID(),
       revocation: token ? 'pending' : 'not_requested' } };
     if (entry) entry.loginStage = 'cleanup_write';
     await replaceCredential(ticket, service, expected, tombstone, undefined, entry);
@@ -562,7 +615,7 @@ export function createSessionOwner(options) {
           if (error?.status !== 401 || error?.code !== 'MEMBERSHIP_LOGIN_REQUIRED') throw error;
           facts.verify = 'auth_rejected';
           const tombstone = { kind: 'grant', payload: {
-            origin, signedOut: true, operationId: randomUUID(), revocation: 'not_requested', reason: 'server_rejected',
+            ...retainedAccounts(record), origin, signedOut: true, operationId: randomUUID(), revocation: 'not_requested', reason: 'server_rejected',
           } };
           // restore already owns the identity queue; do not enqueue and await itself.
           await replaceCredential(ticket, service, record, tombstone, version, entry);
@@ -594,22 +647,31 @@ export function createSessionOwner(options) {
     return result;
   }
 
-  function loginMember(phone, secret, expectedMemberId, passwordLogin, entry, acknowledgeUnconfirmedLogout = false) {
+  function loginMember(phone, secret, expectedMemberId, passwordLogin, entry, acknowledgeUnconfirmedLogout = false, rememberPassword = false, savedAccount) {
     check(expectedMemberId, entry);
     const reject = entry ? knownFailure : failure;
     if (typeof phone !== 'string' || !/^1\d{10}$/.test(phone) || typeof secret !== 'string'
       || (passwordLogin ? secret.length < 1 || secret.length > 128 : !/^\d{6}$/.test(secret))) {
       throw reject('MEMBERSHIP_LOGIN_INPUT_INVALID');
     }
-    if (passwordLogin && (typeof client.passwordLogin !== 'function' || credentials.storageKind !== 'macos-keychain')) {
+    if (passwordLogin && (typeof client.passwordLogin !== 'function' || credentials.storageKind !== 'macos-keychain'
+      && !(credentials.storageKind === 'memory-session' && typeof credentials.beginManualLogin === 'function'))) {
       throw reject('MEMBERSHIP_PASSWORD_LOGIN_UNAVAILABLE');
     }
     const reportConfirmed = passwordLogin ? outcomeDiagnostic('membership.login.persistence_confirmed') : undefined;
     return run('verifying', async (ticket, service) => {
       try {
+        let manualSnapshot;
+        if (typeof service.beginManualLogin === 'function') {
+          const version = storeVersion, record = await service.beginManualLogin();
+          active(ticket, service); checkLoginOperation(entry);
+          if (version !== storeVersion) throw failure('MEMBERSHIP_SESSION_CHANGED');
+          observedRecord = structuredClone(record);
+          manualSnapshot = { record };
+        }
         // A failed switch must not restore the previous member at the next launch.
-        const { remote, tombstone, recoveryAcknowledged, existingUnconfirmed } =
-          await removeCredential(ticket, service, entry, acknowledgeUnconfirmedLogout);
+        let { remote, tombstone, recoveryAcknowledged, existingUnconfirmed } =
+          await removeCredential(ticket, service, entry, acknowledgeUnconfirmedLogout, manualSnapshot);
         active(ticket, service);
         checkLoginOperation(entry);
         if (remote === 'unconfirmed' && !recoveryAcknowledged) {
@@ -636,11 +698,19 @@ export function createSessionOwner(options) {
               || (error.status === 403 && error.code === 'MEMBER_ACCOUNT_FROZEN');
             const reason = error.code === 'MEMBER_CREDENTIALS_INVALID' ? 'MEMBERSHIP_LOGIN_CREDENTIALS_INVALID'
               : error.code === 'MEMBER_PASSWORD_SETUP_REQUIRED' ? 'MEMBERSHIP_PASSWORD_SETUP_REQUIRED' : 'MEMBERSHIP_LOGIN_DENIED';
+            if (denied && error.code !== 'MEMBER_ACCOUNT_FROZEN' && savedAccount) {
+              const accounts = loginAccounts(tombstone);
+              const selected = accounts.find(account => account.id === savedAccount.id);
+              if (!selected || !isDeepStrictEqual(selected, savedAccount)) throw failure('MEMBERSHIP_SESSION_CHANGED');
+              selected.needsPassword = true;
+              const marked = { ...tombstone, payload: { ...tombstone.payload, loginAccounts: accounts } };
+              await replaceCredential(ticket, service, tombstone, marked, undefined, entry);
+              tombstone = marked;
+            }
             throw (denied ? knownFailure : failure)(reason);
           }
           throw failure('MEMBERSHIP_PASSWORD_LOGIN_UNAVAILABLE');
         } finally {
-          secret = undefined;
           if (entry?.controller === loggingIn) entry.controller = undefined;
         }
         active(ticket, service);
@@ -656,24 +726,46 @@ export function createSessionOwner(options) {
         const data = await verify(token, ticket, service, login.user?.id, entry);
         checkLoginOperation(entry);
         if (data.user.phone !== phone) throw failure('MEMBERSHIP_LOGIN_DENIED');
+        if (savedAccount && data.user.id !== savedAccount.memberId) throw failure('MEMBERSHIP_SESSION_CHANGED');
         if (expiresAt !== undefined && Date.parse(expiresAt) <= Date.now()) throw failure('MEMBERSHIP_SESSION_EXPIRED');
         // Conservative boundary: the provider's internal read/CAS has no cancellation seam.
         checkLoginOperation(entry);
         if (entry) entry.commitStarted = true;
         if (entry) entry.loginStage = 'commit';
-        await replaceCredential(ticket, service, tombstone,
-          { kind: 'grant', payload: { origin, accessToken: token, ...(expiresAt === undefined ? {} : { expiresAt }) } }, undefined, entry);
+        const accounts = loginAccounts(tombstone);
+        let saved = false;
+        if (passwordLogin && rememberPassword && service.storageKind === 'macos-keychain') {
+          const index = accounts.findIndex(account => account.memberId === data.user.id);
+          if (index >= 0 || accounts.length < 16) {
+            const account = { id: index >= 0 ? accounts[index].id : randomUUID(), memberId: data.user.id,
+              phone, password: secret, lastUsedAt: new Date().toISOString(), needsPassword: false };
+            if (index >= 0) accounts[index] = account; else accounts.push(account);
+            saved = true;
+          }
+        }
+        secret = undefined;
+        let next = { kind: 'grant', payload: { origin, accessToken: token, ...(expiresAt === undefined ? {} : { expiresAt }),
+          ...(accounts.length || tombstone.payload.loginAccounts !== undefined ? { loginAccounts: accounts } : {}) } };
+        await replaceCredential(ticket, service, tombstone, next, undefined, entry);
         active(ticket, service);
+        if (saved && service.storageKind !== 'macos-keychain') {
+          // Native denial may arrive only at CAS. Do not present a RAM-only password as saved.
+          const { loginAccounts: unused, ...payload } = next.payload;
+          const temporary = { kind: 'grant', payload: { ...payload, ...retainedAccounts(tombstone) } };
+          await replaceCredential(ticket, service, next, temporary, undefined, entry);
+          next = temporary; saved = false;
+        }
         const version = storeVersion;
         if (entry) entry.loginStage = 'readback';
         const stored = await service.readRecord(RECORD_KEY);
         active(ticket, service);
-        if (version !== storeVersion || tokenFrom(stored) !== token || stored.payload.expiresAt !== expiresAt) {
+        if (version !== storeVersion || !isDeepStrictEqual(stored, next)) {
           throw failure('MEMBERSHIP_SESSION_CHANGED');
         }
         // This confirms only the completed CAS/readback, not future restoration or disk flush.
-        reportConfirmed?.({ outcome: 'readback_confirmed', expiry: expiryClass(expiresAt) });
+        if (service.storageKind === 'macos-keychain') reportConfirmed?.({ outcome: 'readback_confirmed', expiry: expiryClass(expiresAt) });
         publish(data, token, ticket, service, expiresAt);
+        if (rememberPassword) setDisplay({ ...display, passwordStorageStatus: saved ? 'saved' : 'not_saved' });
       } catch (error) {
         reportLoginFailure(entry, error);
         if (entry?.cancelRequested) checkLoginOperation(entry);
@@ -695,7 +787,7 @@ export function createSessionOwner(options) {
         active(invalidationTicket, service);
         if (version !== storeVersion) throw failure('MEMBERSHIP_SESSION_CHANGED');
         await replaceCredential(invalidationTicket, service, expected, { kind: 'grant', payload: {
-          origin, signedOut: true, operationId: randomUUID(), revocation: 'not_requested', reason: 'server_rejected',
+          ...retainedAccounts(expected), origin, signedOut: true, operationId: randomUUID(), revocation: 'not_requested', reason: 'server_rejected',
         } }, version);
         active(invalidationTicket, service);
         setDisplay(emptyDisplay('signed_out', 'login_required'));
@@ -1116,6 +1208,7 @@ export function createSessionOwner(options) {
     },
     checkConnection,
     getSession: current,
+    ensureAuthenticated,
     /** Host-only new-business admission. Keep the returned check across awaits;
      * call it immediately before dispatch. Existing result/recovery handling stays separate. */
     captureBusinessSession() {
@@ -1139,6 +1232,9 @@ export function createSessionOwner(options) {
     /** Host-only epoch for rejecting an old adapter call even after an A -> B -> A switch. */
     getSessionGeneration() { current(); return generation; },
     getDisplay() { current(); return closed ? display : Object.freeze({ ...display, operationScope: operationScope(),
+      rememberedAccounts: loginAccounts(observedRecord).map(({ id, memberId, phone, lastUsedAt, needsPassword }) =>
+        Object.freeze({ id, maskedPhone: `${phone.slice(0, 3)}****${phone.slice(-4)}`, lastUsedAt, needsPassword,
+          current: display.status === 'authenticated' && memberId === session?.memberId })),
       priorLogoutRecoveryAvailable: priorLogoutRecoveryAvailable() }); },
     getOperation,
     cancelOperation,
@@ -1210,7 +1306,8 @@ export function createSessionOwner(options) {
       return trackOperation(operation, 'login', expectedMemberId, entry => loginMember(phone, code, expectedMemberId, false, entry));
     },
     /** Password and returned Bearer stay in the Host; renderer receives only completion. */
-    loginPassword(phone, password, expectedMemberId, operation, acknowledgeUnconfirmedLogout) {
+    loginPassword(phone, password, expectedMemberId, operation, acknowledgeUnconfirmedLogout, rememberPassword = false) {
+      if (typeof rememberPassword !== 'boolean') return Promise.reject(failure('MEMBERSHIP_LOGIN_INPUT_INVALID'));
       if (acknowledgeUnconfirmedLogout !== undefined && typeof acknowledgeUnconfirmedLogout !== 'boolean') {
         return Promise.reject(failure('MEMBERSHIP_LOGIN_INPUT_INVALID'));
       }
@@ -1218,7 +1315,51 @@ export function createSessionOwner(options) {
         return Promise.reject(failure('MEMBERSHIP_SESSION_CHANGED'));
       }
       return trackOperation(operation, 'loginPassword', expectedMemberId,
-        entry => loginMember(phone, password, expectedMemberId, true, entry, acknowledgeUnconfirmedLogout), acknowledgeUnconfirmedLogout);
+        entry => loginMember(phone, password, expectedMemberId, true, entry, acknowledgeUnconfirmedLogout, rememberPassword), acknowledgeUnconfirmedLogout);
+    },
+    loginSaved(accountId, expectedMemberId, operation, acknowledgeUnconfirmedLogout) {
+      if (!uuid(accountId) || acknowledgeUnconfirmedLogout !== undefined && typeof acknowledgeUnconfirmedLogout !== 'boolean') {
+        return Promise.reject(failure('MEMBERSHIP_LOGIN_INPUT_INVALID'));
+      }
+      if (acknowledgeUnconfirmedLogout && (!operation || expectedMemberId !== null || !priorLogoutRecoveryAvailable())) {
+        return Promise.reject(failure('MEMBERSHIP_SESSION_CHANGED'));
+      }
+      return trackOperation(operation, 'loginSaved', expectedMemberId, entry => {
+        check(expectedMemberId, entry);
+        const account = loginAccounts(observedRecord).find(item => item.id === accountId);
+        if (!account || account.needsPassword) throw knownFailure('MEMBERSHIP_LOGIN_CREDENTIALS_INVALID');
+        return loginMember(account.phone, account.password, expectedMemberId, true, entry, acknowledgeUnconfirmedLogout, true, account);
+      }, acknowledgeUnconfirmedLogout);
+    },
+    forgetSavedAccount(accountId, expectedMemberId, operation) {
+      return trackOperation(operation, 'forgetSavedAccount', expectedMemberId, entry => {
+        check(expectedMemberId, entry);
+        const account = loginAccounts(observedRecord).find(item => item.id === accountId);
+        if (!uuid(accountId) || !account) throw knownFailure('MEMBERSHIP_LOGIN_INPUT_INVALID');
+        const currentMember = session?.memberId;
+        return run('verifying', async (ticket, service) => {
+          let record = observedRecord, remote = 'not_requested';
+          if (account.memberId === currentMember) {
+            const cleared = await removeCredential(ticket, service, entry);
+            record = cleared.tombstone; remote = cleared.remote;
+          }
+          const next = { ...record, payload: { ...record.payload,
+            loginAccounts: loginAccounts(record).filter(item => item.id !== accountId) } };
+          await replaceCredential(ticket, service, record, next, undefined, entry);
+          active(ticket, service);
+          const version = storeVersion, stored = await service.readRecord(RECORD_KEY);
+          active(ticket, service);
+          if (version !== storeVersion || !isDeepStrictEqual(stored, next)) throw failure('MEMBERSHIP_SESSION_CHANGED');
+          if (currentMember && account.memberId !== currentMember) {
+            const token = tokenFrom(stored), data = await verify(token, ticket, service, currentMember, entry);
+            publish(data, token, ticket, service, stored.payload.expiresAt);
+          } else {
+            setDisplay(emptyDisplay('signed_out', 'login_required'));
+            if (entry && remote === 'unconfirmed') entry.completedLogoutMarker = structuredClone(next);
+          }
+          return { remote };
+        }, entry);
+      });
     },
     refresh(expectedMemberId, operation) {
       return trackOperation(operation, 'refresh', expectedMemberId, entry => { check(expectedMemberId, entry); return restore(expectedMemberId ?? undefined, entry); });

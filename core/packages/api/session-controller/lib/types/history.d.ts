@@ -27,6 +27,8 @@ export declare class SessionHistoryController {
      * @returns a complete opening snapshot followed by gap-free durable events and opted-in assistant frames.
      */
     follow(request: SessionFollowRequest, signal: AbortSignal): AsyncIterable<SessionFollowFrame>;
+    /** A terminal crosses the existing durability boundary before it leaves this reader. */
+    private flushTerminal;
     private sourceFor;
 }
 //# sourceMappingURL=history.d.ts.map

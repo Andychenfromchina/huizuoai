@@ -147,7 +147,7 @@ export function apply(ctx, config = {}) {
     }
     if(capturedRun && records.save(sid,rec)===false)
       throw Object.assign(new Error('TASK_RECORD_UNAVAILABLE'),{code:'TASK_RECORD_UNAVAILABLE'});
-    const binding = {sid,key,ids,rec};
+    const binding = {sid,key,ids,rec,originMessageId:human.humanMessageId};
     // The session journal also retains native user cancellation across Host
     // reloads or a failed task-record save. A different human task has a new source.
     const session = exec.agent.session;
@@ -194,9 +194,14 @@ export function apply(ctx, config = {}) {
     try {
       const sid = sessionHandle(args?.agent?.session?.id ?? args?.messages?.[0]?.sessionId); currentSid = sid ?? currentSid;
       if (sid) {
-        if (args?.step === 1 && (args.messages ?? []).some(m => m?.role === 'user' && !/runtime-context|tool/.test(String(m?.source?.kind ?? '')))) { guard.humanMessage(sid); humanTurns.set(sid, (humanTurns.get(sid) ?? 0) + 1); }
         lastStep.set(sid, args?.step ?? null);
-        trustedTask(args);
+        const binding = trustedTask(args);
+        if (args?.step === 1 && (args.messages ?? []).some(m => m?.role === 'user' && !/runtime-context|tool/.test(String(m?.source?.kind ?? '')))) {
+          const direct = binding ? readArkTaskSource(args, sessionAuthority, {resolveContinuation:false}) : null;
+          guard.humanMessage(sid, direct && !direct.planContext && !direct.uiAction
+            ? {key:binding.key,messageId:direct.humanMessageId,originMessageId:binding.originMessageId} : {});
+          humanTurns.set(sid, (humanTurns.get(sid) ?? 0) + 1);
+        }
         guard.step(sid);
         const stop = guard.stepDecision(sid);
         if (stop) return {kind:'reject',reason:stop.reason};

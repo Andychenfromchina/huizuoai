@@ -87,7 +87,7 @@ export function compileGenerationSettings(input,{catalog}={}) {
   });
   const fit=durationFit.adaptation?{requested:durationFit.adaptation.requested,fitted:durationFit.adaptation.fitted,reasons:[...durationFit.adaptation.reasons]}:null;
   return {generationDigest:canonicalDigest(g),providerBinding,characters,adaptations:fit?[durationAdaptation(fit)]:[],args:{
-    taskId:input.taskId,version:input.version,topic:input.topic??'',...(input.cover===undefined?{}:{cover:structuredClone(input.cover)}),basePromptPath:input.basePromptPath,
+    taskId:input.taskId,version:input.version,topic:input.topic??'',...(input.cover===undefined?{}:{cover:structuredClone(input.cover)}),...(input.platformCopy===undefined?{}:{platformCopy:structuredClone(input.platformCopy)}),basePromptPath:input.basePromptPath,
     ...(input.dialoguePath===undefined?{}:{dialoguePath:input.dialoguePath}),providerConfigId:providerBinding.configId,
     characterNames:characters.map(c=>c.character_name),settings,references,presentation:resolvePresentation(g.presentation),
     ...(fit?{durationFit:fit}:{})}};
@@ -420,7 +420,7 @@ export function createGenerationPreparer({workspaceRoot,runs,selectProvider,read
       if(references.some(r=>r.kind==='video'))settings.input_video_ms=references.filter(r=>r.kind==='video').reduce((n,r)=>n+(r.durationSeconds??0)*1000,0);
       const lockedBytes=jsonBytes(dialogue);
       const job={schema_version:JOB_V7,job_id:args.taskId,version:args.version,topic:args.topic??'',provider:'volcengine-ark',provider_binding:provider,
-        characters,settings,presentation,...(cover===undefined?{}:{cover}),references,prompt:{path:'prompt.txt',sha256:hash(prompt)},locked_dialogue:{path:'locked-dialogue.v2.json',sha256:hash(lockedBytes)},output_dir:rel(freezeDir,output)};
+        characters,settings,presentation,...(cover===undefined?{}:{cover}),...(args.platformCopy===undefined?{}:{platformCopy:structuredClone(args.platformCopy)}),references,prompt:{path:'prompt.txt',sha256:hash(prompt)},locked_dialogue:{path:'locked-dialogue.v2.json',sha256:hash(lockedBytes)},output_dir:rel(freezeDir,output)};
       // R69 (E §2.4): every fitting is frozen with the job and bound into its preparation identity (input_sha256), so a
       // resubmission sends exactly the fitted bytes. Present only when something was fitted.
       if(planAdaptations.length)job.plan_fit={schema_version:'ark-plan-fit.v1',adaptations:planAdaptations};

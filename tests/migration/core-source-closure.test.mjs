@@ -12,7 +12,9 @@ const sha256 = (body) => createHash('sha256').update(body).digest('hex');
 
 const r68Kinds = new Set(['t5-r68-source-integration', 't5-r68-gate2-source-integration', 't5-r68-gate2-client-dependency']);
 const build89Kind = 't5-build89-main-r69-normal-integration';
-const revisionKinds = new Set([...r68Kinds, build89Kind]);
+const prdKind='architect-one-sentence-prd-integration';
+const revisionKinds = new Set([...r68Kinds, build89Kind, prdKind]);
+const acceptedBuild89=revision=>{while(revision?.origin?.kind===prdKind)revision=revision.previousRevision;return revision?.origin?.kind===build89Kind?revision:null;};
 function historicalRevision(revision, historical, sourcePath) {
   const matches = [];
   while (revision) {
@@ -539,19 +541,19 @@ test('Build88 membership diagnostics retains the prior Host source revision and 
  assert.equal(current.bytes,bytes.length);assert.equal(current.sha256,sha256(bytes));
 });
 
-test('Build89 current source rows bind normal integration while preserving the prior complete revisions',()=>{
+test('accepted Build89 source rows remain in exact history and current integration binds actual bytes',()=>{
  const origins=JSON.parse(fs.readFileSync(ledger,'utf8'));
  const integration=JSON.parse(fs.readFileSync(path.join(root,'provenance/r68-source-integration.json'),'utf8'));
- const rows=origins.files.filter(row=>row.migrationRevision?.origin?.kind===build89Kind);
+ const rows=origins.files.filter(row=>acceptedBuild89(row.migrationRevision));
  assert.equal(rows.length,13);
  for(const row of rows){
-  const current=row.migrationRevision;
-  assert.deepEqual(integration.files.find(item=>item.path===row.path).current,current);
+  const current=acceptedBuild89(row.migrationRevision),latest=row.migrationRevision;
+  assert.deepEqual(integration.files.find(item=>item.path===row.path).current,latest);
   assert.equal(current.origin.originalSourceSha256,row.sha256);
   assert.ok(current.previousRevision && current.previousRevision.origin,'complete original revision retained');
   assert.notEqual(current.sha256,current.previousRevision.sha256);
   const actual=fs.readFileSync(path.join(root,row.path));
-  assert.equal(actual.length,current.bytes);assert.equal(sha256(actual),current.sha256);
+  assert.equal(actual.length,latest.bytes);assert.equal(sha256(actual),latest.sha256);
   assert.equal(current.evidence.length,1);
   const evidence=current.evidence[0];
   assert.ok(!path.isAbsolute(evidence.path));

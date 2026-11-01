@@ -118,7 +118,7 @@ const mediaPlatformCheckWire=minimumMacOS=>z.union([
  z.strictObject({minimumMacOS:z.literal(minimumMacOS),state:z.literal('READY'),code:z.null()}),
  z.strictObject({minimumMacOS:z.literal(minimumMacOS),state:z.literal('UNAVAILABLE'),code:generationText(512)})
 ]);
-const MediaReadyPlatformWire=z.strictObject({installation:mediaPlatformCheckWire(13),asr:mediaPlatformCheckWire(14)});
+const MediaReadyPlatformWire=z.strictObject({installation:mediaPlatformCheckWire(15),asr:mediaPlatformCheckWire(15)});
 const MediaDecimalWire=z.string().regex(/^(0|[1-9][0-9]*)$/);
 const MediaDirectoryWire=z.union([
  z.strictObject({role:z.enum(['materials','output','storage']),path:z.null(),state:z.literal('NOT_CONFIGURED'),code:z.literal('MEDIA_DIRECTORY_NOT_CONFIGURED')}),
@@ -169,12 +169,13 @@ const JsonValueRemoteCodec$schema4 = () => (JsonValueRemoteCodec$schema4$value ?
 const DialoguePlanWire=z.strictObject({
  task:z.strictObject({sessionId:generationText(512),taskId:generationText(512)}),operationId:generationText(512),
  sourceSha256:generationHash,wavSha256:generationHash,coordinateSystem:z.literal('SOURCE_WAV_ABSOLUTE_SECONDS'),
- coverage:z.enum(['all-words','selected-ranges']).optional(),
+ coverage:z.enum(['all-words','selected-ranges']).optional(),contextProposalCount:generationInteger.max(1000).optional(),
  corrections:z.array(z.strictObject({wordIndex:generationInteger.max(19999),originalText:generationText(4096),text:generationText(120),
- evidence:z.strictObject({kind:z.enum(['AUDIO_REVIEW','USER_CONFIRMED','CONTEXT_ONLY']),note:generationText(1024)})})).max(1000),
+ evidence:z.strictObject({kind:z.enum(['AUDIO_REVIEW','USER_CONFIRMED','CONTEXT_ONLY']),note:generationText(1024),context:z.enum(['COMMON_WORD','PROTECTED_ENTITY','AMOUNT','UNCERTAIN']).optional()}).refine(e=>e.context===undefined||e.kind==='CONTEXT_ONLY')})).max(1000),
  sentences:z.array(z.strictObject({firstWordIndex:generationInteger.max(19999),lastWordIndex:generationInteger.max(19999)})).min(1).max(20000)
 }).refine(p=>p.sentences.every((s,i)=>s.lastWordIndex>=s.firstWordIndex&&(p.coverage==='selected-ranges'?(i===0||s.firstWordIndex>p.sentences[i-1].lastWordIndex):s.firstWordIndex===(i?p.sentences[i-1].lastWordIndex+1:0)))
  &&new Set(p.corrections.map(c=>c.wordIndex)).size===p.corrections.length
+ &&(p.contextProposalCount===undefined||p.contextProposalCount>=p.corrections.filter(c=>c.evidence.kind==='CONTEXT_ONLY'&&c.text!==c.originalText).length)
  &&(p.coverage!=='selected-ranges'||p.corrections.every(c=>p.sentences.some(s=>s.firstWordIndex<=c.wordIndex&&c.wordIndex<=s.lastWordIndex))));
 const VideoErrorDetailsWire=z.strictObject({
  requiredBytes:generationInteger.optional(),availableBytes:generationInteger.optional(),
@@ -191,7 +192,10 @@ const SelectionCoverWire=z.strictObject({title:generationText(10000).optional(),
 const SelectionCoverRequirementsWire=z.strictObject({title:z.boolean(),subtitle:z.boolean(),frame:z.boolean()});
 const PrepareSelectionFramesWire=z.strictObject({action:z.literal('prepareSelectionFrames'),ownerEpoch:generationText(512),task:originalTask,operationId:generationText(512),expectedAttemptId:generationText(64),
  timestamps:z.array(z.number().finite().min(0)).min(1).max(6)}).refine(r=>r.timestamps.every((v,i)=>i===0||v>r.timestamps[i-1]));
-const SpeechSelectionPlanWire=z.strictObject({cover:SelectionCoverWire.optional(),attemptId:z.string().min(1).max(64),transcriptSha256:generationHash,ranges:z.array(z.strictObject({startSeconds:z.number().finite().min(0),endSeconds:z.number().finite().positive()})).min(1).max(1000),reason:generationText(4096),dialogue:DialoguePlanWire.optional()});
+const PlatformCopyTextWire=(max)=>z.string().min(1).max(max).regex(/^[^\u0000-\u0008\u000b-\u001f\u007f]+$/).refine(v=>v.trim().length>0);
+const PlatformCopyTitleWire=PlatformCopyTextWire(4096).refine(v=>!/[\r\n]/u.test(v));
+const PlatformCopyWire=z.strictObject({douyin:z.strictObject({title:PlatformCopyTitleWire,description:PlatformCopyTextWire(16000),lead:PlatformCopyTitleWire.optional()}).optional(),wechat_channels:z.strictObject({title:PlatformCopyTitleWire,description:PlatformCopyTextWire(16000)}).optional(),kuaishou:z.strictObject({title:PlatformCopyTitleWire,description:PlatformCopyTextWire(16000)}).optional()}).refine(v=>Object.keys(v).length>0);
+const SpeechSelectionPlanWire=z.strictObject({platformCopy:PlatformCopyWire.optional(),cover:SelectionCoverWire.optional(),attemptId:z.string().min(1).max(64),transcriptSha256:generationHash,ranges:z.array(z.strictObject({startSeconds:z.number().finite().min(0),endSeconds:z.number().finite().positive()})).min(1).max(1000),reason:generationText(4096),dialogue:DialoguePlanWire.optional()});
 const VisualSelectionPlanWire=SpeechSelectionPlanWire.omit({transcriptSha256:true,dialogue:true}).extend({basis:z.literal('VISUAL_FRAMES'),evidenceFrames:z.array(SelectionCoverFrameWire).min(1).max(6)});
 const SemanticSelectionPlanWire=z.union([SpeechSelectionPlanWire,VisualSelectionPlanWire]);
 const SpeechSelectionContextWire=z.strictObject({operationId:z.string(),task:z.strictObject({sessionId:z.string(),taskId:z.string()}),attemptId:z.string(),goal:generationText(4096),transcriptSha256:generationHash,sourceSha256:generationHash,wavSha256:generationHash,durationSeconds:z.number().positive(),fps:z.number().positive(),speed:z.number().min(.25).max(4),targetDuration:z.lazy(()=>JsonValueRemoteCodec$schema2()),words:z.array(z.strictObject({wordIndex:z.number().int().min(0),text:z.string(),startSeconds:z.number().min(0),endSeconds:z.number().positive()})).max(1000),offset:z.number().int().min(0),nextOffset:z.number().int().min(0).nullable(),totalWords:z.number().int().min(1).max(20000),request:z.lazy(()=>JsonValueRemoteCodec$schema2()),semanticQC:z.literal('UNVERIFIED'),coverRequirements:SelectionCoverRequirementsWire.optional()});
@@ -459,6 +463,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema = ()
   'version': z.number(),
 }),
   'content': z.object({
+  'platformCopy': PlatformCopyWire.optional(),
   'title': z.string().optional(),
   'subtitle': z.string().optional(),
   'subtitleText': z.string().optional(),
@@ -516,6 +521,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema = ()
   'action': z.literal("render"),
   'ownerEpoch': z.string(),
   'recoveryOnly': z.literal(true).optional(),
+  'sourceCopy': z.literal(true).optional(),
   'continuation': z.strictObject({
   'expectedRevision': z.number().int().min(2).max(Number.MAX_SAFE_INTEGER),
   'originalInputDigest': z.string().regex(/^[a-f0-9]{64}$/),
@@ -548,6 +554,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema = ()
   'kind': z.literal("generation"),
 })])),
   'content': z.object({
+  'platformCopy': PlatformCopyWire.optional(),
   'title': z.string().optional(),
   'subtitle': z.string().optional(),
   'subtitleText': z.string().optional(),
@@ -578,6 +585,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_call_parameter_0$schema = ()
 }))]),
   'redoOfVersion': z.number().optional(),
   'clip': z.strictObject({startSeconds:z.number(),endSeconds:z.number()}).optional(),
+  'selectionSources': z.array(z.strictObject({operationId:z.string().min(1).max(128),attemptId:z.string().min(1).max(64),transcriptSha256:generationHash,ranges:z.array(z.strictObject({startSeconds:z.number().min(0),endSeconds:z.number().positive()})).min(1).max(128),dialogue:DialoguePlanWire.optional()})).min(1).max(128).optional(),
   'sourcePlan': z.strictObject({mode:z.enum(['concat','broll']),clips:z.array(z.strictObject({source:z.strictObject({path:z.string(),sha256:z.string()}),startSeconds:z.number().min(0),endSeconds:z.number().positive(),atSeconds:z.number().min(0).optional(),sourceTracks:z.strictObject({video:z.number().int().min(1).max(1024).optional(),audio:z.number().int().min(1).max(1024).optional()}).optional()})).min(1).max(128)}).optional(),
   'sourceTracks': z.strictObject({video:z.number().int().min(1).max(1024).optional(),audio:z.number().int().min(1).max(1024).optional()}).refine(x=>x.video!==undefined||x.audio!==undefined).optional(),
   'clip': z.strictObject({startSeconds:z.number(),endSeconds:z.number()}).optional(),
@@ -1145,6 +1153,7 @@ const _deepseek_ai_dsh_video_settings_videoSettings_call_result$schema = () => (
 'ok': z.literal(true),
 'action': z.literal("read"),
 'generationReadiness': z.strictObject({schemaVersion:z.literal(1),localState:z.enum(['ready','blocked']),provider:z.strictObject({state:z.enum(['ready','blocked','unknown']),code:z.union([z.null(),z.enum(["PROVIDER_REQUIRED","PROVIDER_SERVICE_UNAVAILABLE","PROVIDER_BINDING_UNAVAILABLE","CREDENTIAL_NOT_CONFIGURED","CREDENTIAL_PRESENCE_UNKNOWN","ROLE_REQUIRED","ROLE_ASSETS_INCOMPLETE","ROLE_SERVICE_UNAVAILABLE","GENERATION_POLICY_UNAVAILABLE","GENERATION_CATALOG_UNAVAILABLE","CATALOG_EXPIRED","CATALOG_SIGNATURE_INVALID","CATALOG_ROLLBACK","MACHINE_POLICY_DIGEST_MISMATCH","DOC_SOURCE_DRIFT","SNAPSHOT_CLOCK_SKEW","GENERATION_PROFILE_UNTRUSTED","FFMPEG_UNAVAILABLE"])])}).refine(v=>(v.state==='ready')===(v.code===null)),credential:z.strictObject({state:z.enum(['ready','blocked','unknown']),code:z.union([z.null(),z.enum(["PROVIDER_REQUIRED","PROVIDER_SERVICE_UNAVAILABLE","PROVIDER_BINDING_UNAVAILABLE","CREDENTIAL_NOT_CONFIGURED","CREDENTIAL_PRESENCE_UNKNOWN","ROLE_REQUIRED","ROLE_ASSETS_INCOMPLETE","ROLE_SERVICE_UNAVAILABLE","GENERATION_POLICY_UNAVAILABLE","GENERATION_CATALOG_UNAVAILABLE","CATALOG_EXPIRED","CATALOG_SIGNATURE_INVALID","CATALOG_ROLLBACK","MACHINE_POLICY_DIGEST_MISMATCH","DOC_SOURCE_DRIFT","SNAPSHOT_CLOCK_SKEW","GENERATION_PROFILE_UNTRUSTED","FFMPEG_UNAVAILABLE"])])}).refine(v=>(v.state==='ready')===(v.code===null)),roles:z.strictObject({state:z.enum(['ready','blocked','unknown']),code:z.union([z.null(),z.enum(["PROVIDER_REQUIRED","PROVIDER_SERVICE_UNAVAILABLE","PROVIDER_BINDING_UNAVAILABLE","CREDENTIAL_NOT_CONFIGURED","CREDENTIAL_PRESENCE_UNKNOWN","ROLE_REQUIRED","ROLE_ASSETS_INCOMPLETE","ROLE_SERVICE_UNAVAILABLE","GENERATION_POLICY_UNAVAILABLE","GENERATION_CATALOG_UNAVAILABLE","CATALOG_EXPIRED","CATALOG_SIGNATURE_INVALID","CATALOG_ROLLBACK","MACHINE_POLICY_DIGEST_MISMATCH","DOC_SOURCE_DRIFT","SNAPSHOT_CLOCK_SKEW","GENERATION_PROFILE_UNTRUSTED","FFMPEG_UNAVAILABLE"])]),readyCount:z.number().int().nonnegative().max(10000),totalCount:z.number().int().nonnegative().max(10000)}).refine(v=>v.readyCount<=v.totalCount&&(v.state==='ready')===(v.code===null)&&(v.state==='ready'?(v.totalCount===0||v.readyCount>0):v.readyCount===0)),policy:z.strictObject({state:z.enum(['ready','blocked','unknown']),code:z.union([z.null(),z.enum(["PROVIDER_REQUIRED","PROVIDER_SERVICE_UNAVAILABLE","PROVIDER_BINDING_UNAVAILABLE","CREDENTIAL_NOT_CONFIGURED","CREDENTIAL_PRESENCE_UNKNOWN","ROLE_REQUIRED","ROLE_ASSETS_INCOMPLETE","ROLE_SERVICE_UNAVAILABLE","GENERATION_POLICY_UNAVAILABLE","GENERATION_CATALOG_UNAVAILABLE","CATALOG_EXPIRED","CATALOG_SIGNATURE_INVALID","CATALOG_ROLLBACK","MACHINE_POLICY_DIGEST_MISMATCH","DOC_SOURCE_DRIFT","SNAPSHOT_CLOCK_SKEW","GENERATION_PROFILE_UNTRUSTED","FFMPEG_UNAVAILABLE"])])}).refine(v=>(v.state==='ready')===(v.code===null)),catalog:z.strictObject({state:z.enum(['ready','blocked','unknown']),code:z.union([z.null(),z.enum(["PROVIDER_REQUIRED","PROVIDER_SERVICE_UNAVAILABLE","PROVIDER_BINDING_UNAVAILABLE","CREDENTIAL_NOT_CONFIGURED","CREDENTIAL_PRESENCE_UNKNOWN","ROLE_REQUIRED","ROLE_ASSETS_INCOMPLETE","ROLE_SERVICE_UNAVAILABLE","GENERATION_POLICY_UNAVAILABLE","GENERATION_CATALOG_UNAVAILABLE","CATALOG_EXPIRED","CATALOG_SIGNATURE_INVALID","CATALOG_ROLLBACK","MACHINE_POLICY_DIGEST_MISMATCH","DOC_SOURCE_DRIFT","SNAPSHOT_CLOCK_SKEW","GENERATION_PROFILE_UNTRUSTED","FFMPEG_UNAVAILABLE"])])}).refine(v=>(v.state==='ready')===(v.code===null)),ffmpeg:z.strictObject({state:z.enum(['ready','blocked','unknown']),code:z.union([z.null(),z.enum(["PROVIDER_REQUIRED","PROVIDER_SERVICE_UNAVAILABLE","PROVIDER_BINDING_UNAVAILABLE","CREDENTIAL_NOT_CONFIGURED","CREDENTIAL_PRESENCE_UNKNOWN","ROLE_REQUIRED","ROLE_ASSETS_INCOMPLETE","ROLE_SERVICE_UNAVAILABLE","GENERATION_POLICY_UNAVAILABLE","GENERATION_CATALOG_UNAVAILABLE","CATALOG_EXPIRED","CATALOG_SIGNATURE_INVALID","CATALOG_ROLLBACK","MACHINE_POLICY_DIGEST_MISMATCH","DOC_SOURCE_DRIFT","SNAPSHOT_CLOCK_SKEW","GENERATION_PROFILE_UNTRUSTED","FFMPEG_UNAVAILABLE"])])}).refine(v=>(v.state==='ready')===(v.code===null)),providerVerification:z.literal('NOT_RUN')}).refine(v=>(v.localState==='ready')===['provider','credential','policy','catalog','ffmpeg'].every(k=>v[k].state==='ready')).optional(),
+'features': z.strictObject({perSourceSelection:z.literal(1)}).optional(),
 'preparations': z.array(z.object({
   'operationId': z.string(),
   'task': z.object({

@@ -12,6 +12,7 @@ import { APP_ROOT_PATH } from "./adapters/adapter-bundle.js";
 import { createDirectHumanPublisher } from "./direct-human-publisher.js";
 import { createPublishTaskStateStore } from "./publish-task-state.js";
 import { createPublishSessionAuthority } from "./publish-session-authority.js";
+import { createHostManifestAccess } from './host-manifest.js';
 import { createPublishIntentAuthority } from "./publish-intent.js";
 import { configurePublishTargetPaths } from "./publish-targets.js";
 import { createSessionNotifier } from "./session-notify.js";
@@ -24,6 +25,7 @@ import {
   createDirectHumanResumeComposeTool,
   createPublishStatusReadTool,
   createDeletedDraftReconcileTool,
+  owner as assertPublishOwner,
   withCodedErrors,
 } from "./tools.js";
 
@@ -237,6 +239,8 @@ function registerConfirmationRoutes(ctx, intentAuthority, workspaceRoot, { publi
 export async function mountPublisher(ctx, publisher, workspaceRoot, closeAdapter, intentAuthority, { followups = null, preflight = null, loginWatcher = null, notifyConsent = null, stopNotifications = () => {} } = {}) {
   const sessionAuthority=createPublishSessionAuthority(ctx);
   let closing;
+  const hostManifests = createHostManifestAccess(ctx, sessionAuthority, () => Boolean(closing));
+  publisher.bindHostManifestAccess?.(hostManifests);
   const original = value => value?.[Symbol.for('cordis.original')] ?? value;
   let authorityEpoch = 0, nativeSequence = 0;
   ctx.on?.('internal/service', name => {
@@ -246,7 +250,37 @@ export async function mountPublisher(ctx, publisher, workspaceRoot, closeAdapter
   // Host-only observation port. T3 admits the member/work/version binding and
   // owns the result event/CAS; this service grants no publication capability.
   const readback = Object.freeze({
+    // Render receipts carry absolute paths. Translate only at the trusted Host
+    // boundary, using this publisher's root (which need not be the chat cwd).
+    // Public tools retain their relative-path contract and all file checks.
+    manifestPathForHost(path) {
+      if (closing || typeof path !== 'string' || !isAbsolute(path) || resolve(path) !== path)
+        throw new PlatformBridgeError('DIRECT_PUBLISH_MANIFEST_PATH_INVALID', '清单路径不属于当前发布工作区', 400);
+      const result = relative(workspaceRoot, path);
+      if (!result || result === '..' || result.startsWith('..'+sep) || isAbsolute(result))
+        throw new PlatformBridgeError('DIRECT_PUBLISH_MANIFEST_PATH_INVALID', '清单路径不属于当前发布工作区', 400);
+      return result;
+    },
+    withManifestForHost(path, exec, binding, run) {
+      let relativePath;
+      try { relativePath = readback.manifestPathForHost(path); }
+      catch (error) {
+        if (typeof path !== 'string' || !isAbsolute(path) || resolve(path) !== path || closing
+          || typeof publisher.bindHostManifestAccess !== 'function') throw error;
+        return hostManifests.withManifest(path, exec, binding, run);
+      }
+      return run(relativePath);
+    },
     readOriginalPublicationStatus: (binding, options) => publisher.readOriginalPublicationStatus(binding, options),
+    async readReuploadBinding(input, exec) {
+      if(closing)throw new PlatformBridgeError('PUBLISHER_CLOSING','发布器正在关闭',409);
+      assertPublishOwner(exec,workspaceRoot,sessionAuthority);
+      const member=sessionAuthority.captureMember(exec);member.assertCurrent();
+      const result=await publisher.readReuploadBinding(input,{signal:exec.signal});
+      member.assertCurrent();
+      if(closing)throw new PlatformBridgeError('PUBLISHER_CLOSING','发布器正在关闭',409);
+      return result;
+    },
     ...(typeof publisher.observeEffects !== 'function' ? {} : { observeEffects(callback) {
       if (typeof callback !== 'function') throw new TypeError('observeEffects requires a synchronous callback');
       let failed = false, unattributed = 0, member = null, ownerKey = null, mountModuleSha256 = null;

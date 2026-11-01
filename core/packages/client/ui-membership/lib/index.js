@@ -106,6 +106,8 @@ const operationMethods = [
 	"requestSms",
 	"login",
 	"loginPassword",
+	"loginSaved",
+	"forgetSavedAccount",
 	"refresh",
 	"logout"
 ];
@@ -144,7 +146,11 @@ function safeOperation(value, ref) {
 	const settledScope = scope(v.settledScope);
 	if (v.state === "failed") {
 		const reason = failures.find((item) => item === v.reason);
-		if (!reason || reason === "MEMBERSHIP_LOGIN_CANCELLED" && ref.method !== "login" && ref.method !== "loginPassword") throw rejected();
+		if (!reason || reason === "MEMBERSHIP_LOGIN_CANCELLED" && ![
+			"login",
+			"loginPassword",
+			"loginSaved"
+		].includes(ref.method)) throw rejected();
 		return {
 			ref,
 			state: "failed",
@@ -213,6 +219,30 @@ function safeDisplay(value) {
 		if (v.reason !== "login_required" && v.reason !== "session_expired") throw rejected();
 		base.reason = v.reason;
 	}
+	if (v.rememberedAccounts !== void 0) {
+		if (!Array.isArray(v.rememberedAccounts) || v.rememberedAccounts.length > 16) throw rejected();
+		const ids = /* @__PURE__ */ new Set();
+		base.rememberedAccounts = v.rememberedAccounts.map((value) => {
+			const account = record(value), id = string(account.id), maskedPhone = string(account.maskedPhone), lastUsedAt = string(account.lastUsedAt);
+			if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id) || ids.has(id) || !/^1\d{2}\*{4}\d{4}$/.test(maskedPhone) || !Number.isFinite(Date.parse(lastUsedAt)) || typeof account.needsPassword !== "boolean" || account.current !== void 0 && typeof account.current !== "boolean") throw rejected();
+			ids.add(id);
+			return {
+				id,
+				maskedPhone,
+				lastUsedAt,
+				needsPassword: account.needsPassword,
+				...account.current === void 0 ? {} : { current: account.current }
+			};
+		});
+	}
+	if (v.passwordStorageStatus !== void 0) {
+		if (v.passwordStorageStatus !== "saved" && v.passwordStorageStatus !== "not_saved") throw rejected();
+		base.passwordStorageStatus = v.passwordStorageStatus;
+	}
+	if (v.sessionPersistence !== void 0) {
+		if (v.sessionPersistence !== "temporary") throw rejected();
+		base.sessionPersistence = "temporary";
+	}
 	if (base.status !== "authenticated") return base;
 	if (v.billingRefreshStatus !== void 0) {
 		if (v.billingRefreshStatus !== "refreshing" && v.billingRefreshStatus !== "ready" && v.billingRefreshStatus !== "failed") throw rejected();
@@ -248,6 +278,8 @@ let MembershipController = (() => {
 	let _requestSms_decorators;
 	let _login_decorators;
 	let _loginPassword_decorators;
+	let _loginSaved_decorators;
+	let _forgetSavedAccount_decorators;
 	let _checkConnection_decorators;
 	let _recoverUsage_decorators;
 	let _readUsageReceipt_decorators;
@@ -268,6 +300,8 @@ let MembershipController = (() => {
 			_requestSms_decorators = [Remote];
 			_login_decorators = [Remote];
 			_loginPassword_decorators = [Remote];
+			_loginSaved_decorators = [Remote];
+			_forgetSavedAccount_decorators = [Remote];
 			_checkConnection_decorators = [Remote];
 			_recoverUsage_decorators = [Remote];
 			_readUsageReceipt_decorators = [Remote];
@@ -342,6 +376,28 @@ let MembershipController = (() => {
 				access: {
 					has: (obj) => "loginPassword" in obj,
 					get: (obj) => obj.loginPassword
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _loginSaved_decorators, {
+				kind: "method",
+				name: "loginSaved",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "loginSaved" in obj,
+					get: (obj) => obj.loginSaved
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _forgetSavedAccount_decorators, {
+				kind: "method",
+				name: "forgetSavedAccount",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "forgetSavedAccount" in obj,
+					get: (obj) => obj.forgetSavedAccount
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
@@ -564,7 +620,11 @@ let MembershipController = (() => {
 				if (!current()) return project(unknown);
 				const echo = operationRef(value.ref);
 				if (echo.id !== captured.id || echo.scope !== captured.scope || echo.method !== captured.method || echo.expectedMemberId !== captured.expectedMemberId) return project(unknown);
-				const login = captured.method === "login" || captured.method === "loginPassword";
+				const login = [
+					"login",
+					"loginPassword",
+					"loginSaved"
+				].includes(captured.method);
 				if (value.decision === "requested" && !login || value.decision === "not_cancellable" && (value.reason === "method_not_supported" ? login : !login)) throw rejected("MEMBERSHIP_READ_CONTRACT_INVALID");
 				let safe;
 				if (value.decision === "requested" || value.decision === "settled" || value.decision === "unknown") safe = {
@@ -604,9 +664,10 @@ let MembershipController = (() => {
 			await this.invoke((owner) => captured ? owner.login(phone, code, expectedMemberId, captured) : owner.login(phone, code, expectedMemberId), captured);
 		}
 		/** Password goes only to the trusted Host owner; no credential response crosses Remote. */
-		async loginPassword(phone, password, expectedMemberId, operation, acknowledgeUnconfirmedLogout) {
+		async loginPassword(phone, password, expectedMemberId, operation, acknowledgeUnconfirmedLogout, rememberPassword) {
 			const captured = this.captureOperation(operation, "loginPassword", expectedMemberId);
 			const raw = this.ctx.invocation?.request.args.acknowledgeUnconfirmedLogout;
+			if (rememberPassword !== void 0 && typeof rememberPassword !== "boolean" || this.ctx.invocation && this.ctx.invocation.request.args.rememberPassword !== rememberPassword) throw rejected("MEMBERSHIP_LOGIN_INPUT_INVALID");
 			if (acknowledgeUnconfirmedLogout !== void 0 && typeof acknowledgeUnconfirmedLogout !== "boolean" || this.ctx.invocation && (raw !== acknowledgeUnconfirmedLogout || raw !== void 0 && typeof raw !== "boolean") || acknowledgeUnconfirmedLogout === true && (!captured || expectedMemberId !== null)) throw rejected("MEMBERSHIP_LOGIN_INPUT_INVALID");
 			if (!captured && (typeof phone !== "string" || !/^1\d{10}$/.test(phone) || typeof password !== "string" || !password.length)) throw rejected("MEMBERSHIP_LOGIN_INPUT_INVALID");
 			await this.invoke(async (owner) => {
@@ -614,9 +675,27 @@ let MembershipController = (() => {
 				if (acknowledgeUnconfirmedLogout === true) {
 					const display = safeDisplay(owner.getDisplay());
 					if (display.priorLogoutRecoveryAvailable !== true || display.operationScope !== captured.scope) throw rejected("MEMBERSHIP_SESSION_CHANGED");
-					await owner.loginPassword(phone, password, expectedMemberId, captured, true);
-				} else if (acknowledgeUnconfirmedLogout === false) await owner.loginPassword(phone, password, expectedMemberId, captured, false);
-				else await (captured ? owner.loginPassword(phone, password, expectedMemberId, captured) : owner.loginPassword(phone, password, expectedMemberId));
+				}
+				await owner.loginPassword(phone, password, expectedMemberId, captured, acknowledgeUnconfirmedLogout, rememberPassword);
+			}, captured);
+		}
+		async loginSaved(accountId, expectedMemberId, operation, acknowledgeUnconfirmedLogout) {
+			const captured = this.captureOperation(operation, "loginSaved", expectedMemberId);
+			if (typeof accountId !== "string" || acknowledgeUnconfirmedLogout !== void 0 && typeof acknowledgeUnconfirmedLogout !== "boolean" || this.ctx.invocation && this.ctx.invocation.request.args.acknowledgeUnconfirmedLogout !== acknowledgeUnconfirmedLogout || acknowledgeUnconfirmedLogout === true && (!captured || expectedMemberId !== null)) throw rejected("MEMBERSHIP_LOGIN_INPUT_INVALID");
+			await this.invoke(async (owner) => {
+				if (typeof owner.loginSaved !== "function") throw rejected("MEMBERSHIP_PASSWORD_LOGIN_UNAVAILABLE");
+				if (acknowledgeUnconfirmedLogout === true) {
+					const display = safeDisplay(owner.getDisplay());
+					if (display.priorLogoutRecoveryAvailable !== true || display.operationScope !== captured.scope) throw rejected("MEMBERSHIP_SESSION_CHANGED");
+				}
+				await owner.loginSaved(accountId, expectedMemberId, captured, acknowledgeUnconfirmedLogout);
+			}, captured);
+		}
+		async forgetSavedAccount(accountId, expectedMemberId, operation) {
+			const captured = this.captureOperation(operation, "forgetSavedAccount", expectedMemberId);
+			await this.invoke(async (owner) => {
+				if (typeof owner.forgetSavedAccount !== "function") throw rejected("MEMBERSHIP_PASSWORD_LOGIN_UNAVAILABLE");
+				await owner.forgetSavedAccount(accountId, expectedMemberId, captured);
 			}, captured);
 		}
 		/** Check the captured identity, wallet and account using read-only SDK requests. */

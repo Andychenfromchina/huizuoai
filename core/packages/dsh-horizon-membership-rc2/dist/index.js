@@ -250,6 +250,8 @@ class MembershipMessagesAdapter extends LlmAdapter {
         let onPhase;
         let responseReceived = false;
         let bodyPhase;
+        const responseStop = new AbortController();
+        let responseClosed = false;
         // R69 UR-14: what this attempt reached, for the main-turn's automatic retry (check-the-original).
         const attemptFacts = { sendingMarked: false, providerContacted: false, responseStatus: undefined, usageObserved: false, billing: undefined, code: undefined };
         const onAttemptFacts = this.binding.onAttemptFacts;
@@ -258,6 +260,7 @@ class MembershipMessagesAdapter extends LlmAdapter {
             ...call === undefined ? {} : { requestId: call.requestId, billingAttemptId: call.billingAttemptId },
         });
         const check = (signal) => {
+            responseStop.signal.throwIfAborted();
             client.assertDirectSession(session, signal);
             assertProviderCurrent?.();
         };
@@ -307,7 +310,8 @@ class MembershipMessagesAdapter extends LlmAdapter {
                 if (dispatched)
                     throw new MembershipApiError('REQUEST_NOT_RESUMABLE', 409);
                 dispatched = true;
-                check(request.signal);
+                const signal = AbortSignal.any([request.signal, responseStop.signal]);
+                check(signal);
                 const context = nativeContext(request.options, this.binding);
                 const observer = this.binding.onMembershipPhase;
                 onPhase = event => {
@@ -317,11 +321,11 @@ class MembershipMessagesAdapter extends LlmAdapter {
                 const recovery = this.binding.getRecoveryRequest?.(request.options, context);
                 // R69 UR-14 (option a): the step's request identity, minted before its first billing call.
                 const identity = recovery === undefined ? this.binding.getRequestIdentity?.(request.options, context) : undefined;
-                check(request.signal);
+                check(signal);
                 // Reserve durably before authorization/Key, including across new adapter binds.
                 if (this.binding.providerAdmission !== undefined) {
-                    assertProviderCurrent = await observeMembershipPhase('provider_admission', () => this.binding.providerAdmission.reserve(context, request.signal), phaseOptions());
-                    check(request.signal);
+                    assertProviderCurrent = await observeMembershipPhase('provider_admission', () => this.binding.providerAdmission.reserve(context, signal), phaseOptions());
+                    check(signal);
                 }
                 if (request.endpoint !== MEMBERSHIP_DEEPSEEK_MESSAGES_ENDPOINT
                     || request.connection.baseURL !== PUBLIC_BASE_URL) {
@@ -336,14 +340,26 @@ class MembershipMessagesAdapter extends LlmAdapter {
                     occurrences: images.length,
                     visualTokens: prices.reduce((total, price) => total + price.visualTokens, 0),
                 };
-                call = await resolve({ maxTokens: body.max_tokens, baseURL: request.connection.baseURL }, {
+                const resolved = await resolve({ maxTokens: body.max_tokens, baseURL: request.connection.baseURL }, {
                     model: body.model,
                     maxTokens: body.max_tokens,
                     messages: body.messages,
                     ...Array.isArray(body.tools) ? { tools: body.tools } : {},
-                }, { signal: request.signal, session, nativeContext: context, finalPayload: body, trustedImageEstimate,
+                }, { signal, session, nativeContext: context, finalPayload: body, trustedImageEstimate,
                     ...recovery === undefined ? {} : { recovery }, ...identity === undefined ? {} : { identity }, onPhase });
-                check(request.signal);
+                // A non-cooperative preparation may finish after local cancellation.
+                // Close only that original call; never let it enter a later dispatch.
+                if (responseClosed) {
+                    try {
+                        await resolved.cancel();
+                    }
+                    catch { /* Retain the original hold on uncertainty. */ }
+                    resolved.apiKey = '';
+                    resolved.dispose();
+                    throw responseStop.signal.reason ?? new MembershipApiError('MEMBERSHIP_REQUEST_ABORTED', 499);
+                }
+                call = resolved;
+                check(signal);
                 const requestPayload = call.requestPayload;
                 if (requestPayload === undefined)
                     throw new MembershipApiError('MEMBERSHIP_MESSAGES_PAYLOAD_REQUIRED', 412);
@@ -353,21 +369,22 @@ class MembershipMessagesAdapter extends LlmAdapter {
                 call.apiKey = '';
                 attemptFacts.sendingMarked = true;
                 await call.markSending();
-                check(request.signal);
+                check(signal);
                 const providerPhase = beginMembershipPhase('provider_fetch', phaseOptions());
                 try {
                     const init = {
                         method: 'POST',
                         body: requestPayload,
                         headers,
-                        signal: request.signal,
+                        signal,
                         credentials: 'omit',
                         redirect: 'error',
                     };
-                    request.signal.throwIfAborted();
+                    signal.throwIfAborted();
                     const received = beginRequestTransport(request.options, 'membership-fetch', requestPayload);
                     attemptFacts.providerContacted = true;
                     const response = await providerFetch(MEMBERSHIP_DEEPSEEK_MESSAGES_ENDPOINT, init);
+                    check(signal);
                     attemptFacts.responseStatus = response.status;
                     received(response);
                     providerPhase.finish(response.status);
@@ -381,16 +398,89 @@ class MembershipMessagesAdapter extends LlmAdapter {
                 }
             },
         });
-        const readResponse = async function* (source) {
+        const readResponse = async function* (source, parent) {
             const iterator = source[Symbol.asyncIterator]();
             let done = false;
+            let lastProgress = performance.now();
+            let idleTimer;
+            let recovery;
+            let recoveryTimer;
+            const stopParent = () => responseStop.abort(parent?.reason ?? new LlmError('Membership request aborted', 'ABORTED'));
+            parent?.addEventListener('abort', stopParent, { once: true });
+            if (parent?.aborted)
+                stopParent();
+            const resetIdle = () => {
+                clearTimeout(idleTimer);
+                lastProgress = performance.now();
+                idleTimer = setTimeout(() => responseStop.abort(new MembershipApiError('MEMBERSHIP_RESPONSE_NO_PROGRESS', 504)), 600_000);
+            };
+            resetIdle();
+            // Existing SDK GET validates the same request, captured owner and billing
+            // contract. A successful status read is evidence, never content progress.
+            const checkTimer = setInterval(() => {
+                if (responseClosed || responseStop.signal.aborted)
+                    return;
+                try {
+                    check(parent);
+                }
+                catch (error) {
+                    responseStop.abort(error);
+                    return;
+                }
+                if (performance.now() - lastProgress < 60_000 || call === undefined || recovery !== undefined)
+                    return;
+                const reader = new AbortController();
+                recovery = reader;
+                const timer = setTimeout(() => reader.abort(new MembershipApiError('MEMBERSHIP_READ_ABORTED', 504)), 15_000);
+                recoveryTimer = timer;
+                void client.recoverRequest(call.requestId, {
+                    session, signal: AbortSignal.any([reader.signal, responseStop.signal]),
+                    ...phaseOptions(), onPhase: event => {
+                        if (!responseClosed && !responseStop.signal.aborted && !reader.signal.aborted)
+                            onPhase?.(event);
+                    },
+                }).then(status => {
+                    if (responseClosed || responseStop.signal.aborted || reader.signal.aborted)
+                        return;
+                    check(parent);
+                    if (status.usage !== null || ['cancelled', 'expired', 'settled'].includes(status.authorization.status)) {
+                        responseStop.abort(new MembershipApiError('MEMBERSHIP_RESPONSE_RECONCILIATION_REQUIRED', 409));
+                    }
+                }).catch(error => {
+                    if (responseClosed || responseStop.signal.aborted)
+                        return;
+                    try {
+                        check(parent);
+                    }
+                    catch (stale) {
+                        responseStop.abort(stale);
+                        return;
+                    }
+                    // A failed read cannot prove the model failed; revoked identity can.
+                    if (error instanceof MembershipApiError && [401, 403].includes(error.status))
+                        responseStop.abort(error);
+                }).finally(() => {
+                    clearTimeout(timer);
+                    if (recovery === reader) {
+                        recovery = undefined;
+                        recoveryTimer = undefined;
+                    }
+                });
+            }, 60_000);
             try {
+                check(parent);
                 while (!done) {
                     if (responseReceived)
                         bodyPhase = beginMembershipPhase('response_body', phaseOptions());
                     let next;
+                    let rejectStopped;
                     try {
-                        next = await iterator.next();
+                        check(parent);
+                        next = await new Promise((resolve, reject) => {
+                            rejectStopped = () => reject(responseStop.signal.reason);
+                            responseStop.signal.addEventListener('abort', rejectStopped, { once: true });
+                            void iterator.next().then(resolve, reject);
+                        });
                         bodyPhase?.finish();
                     }
                     catch (error) {
@@ -398,22 +488,40 @@ class MembershipMessagesAdapter extends LlmAdapter {
                         throw error;
                     }
                     finally {
+                        if (rejectStopped !== undefined)
+                            responseStop.signal.removeEventListener('abort', rejectStopped);
                         bodyPhase = undefined;
                     }
                     done = next.done === true;
-                    if (!next.done)
-                        yield next.value;
+                    if (!next.done) {
+                        const chunk = next.value;
+                        if ((chunk.type === 'text-delta' || chunk.type === 'reasoning-delta') && chunk.text.length > 0
+                            || chunk.type === 'tool-call-delta' && chunk.argumentsDelta.length > 0)
+                            resetIdle();
+                        yield chunk;
+                    }
                 }
             }
             finally {
-                if (!done)
-                    await iterator.return?.();
+                responseClosed = true;
+                clearTimeout(idleTimer);
+                clearInterval(checkTimer);
+                clearTimeout(recoveryTimer);
+                recovery?.abort(new MembershipApiError('MEMBERSHIP_READ_ABORTED', 499));
+                parent?.removeEventListener('abort', stopParent);
+                if (!done) {
+                    const closing = iterator.return?.();
+                    if (responseStop.signal.aborted)
+                        void closing?.catch(() => { });
+                    else
+                        await closing;
+                }
             }
         };
-        const wrap = async function* (source) {
+        const wrap = async function* (source, signal) {
             let stale;
             try {
-                for await (const chunk of readResponse(source)) {
+                for await (const chunk of readResponse(source, signal)) {
                     try {
                         check();
                     }
@@ -433,7 +541,9 @@ class MembershipMessagesAdapter extends LlmAdapter {
                             }
                             const mapped = mapMessagesUsage(raw);
                             settlementAttempted = true;
-                            await call.settleUsage(mapped);
+                            // Completion depends on durable usage, not on the settlement network.
+                            // The original outbox keeps the same request, hold and idempotency key.
+                            await call.settleUsage(mapped, { deferSettlement: true });
                             usageDurable = true;
                         }
                         catch (error) {
@@ -458,7 +568,7 @@ class MembershipMessagesAdapter extends LlmAdapter {
             catch (error) {
                 if (call !== undefined && !usageDurable && !settlementAttempted && rawUsageObserved) {
                     try {
-                        await call.settleUsage({}, { rawMessagesUsage: rawUsage });
+                        await call.settleUsage({}, { rawMessagesUsage: rawUsage, deferSettlement: true });
                         usageDurable = true;
                     }
                     catch { /* Original failure and durable raw observations remain authoritative. */ }
@@ -512,14 +622,14 @@ class MembershipMessagesAdapter extends LlmAdapter {
                     throw new MembershipApiError('REQUEST_NOT_RESUMABLE', 409);
                 used = true;
                 assertNoRawFiles(options);
-                return bound.wrap(prepared.stream(options));
+                return bound.wrap(prepared.stream(options), options.signal);
             },
         };
     }
     async *stream(options) {
         assertNoRawFiles(options);
         const bound = this.bind();
-        yield* bound.wrap(bound.adapter.stream(options));
+        yield* bound.wrap(bound.adapter.stream(options), options.signal);
     }
 }
 /**

@@ -5592,6 +5592,7 @@ window.__ModuleLoader__.load({
 			"message.turnProcess.deepDivingFor": "深度求索中，用时{duration}",
 			"message.turnProcess.took": "用时 {duration}",
 			"message.turnProcess.failed": "处理失败",
+			"message.turnProcess.slowResponse": "响应较慢，正在确认进度",
 			"view.chat": "对话",
 			"image.open": "查看大图",
 			"image.loading": "加载图片…",
@@ -5828,6 +5829,7 @@ window.__ModuleLoader__.load({
 			"message.turnProcess.deepDivingFor": "Deep diving for {duration}",
 			"message.turnProcess.took": "Took {duration}",
 			"message.turnProcess.failed": "Failed",
+			"message.turnProcess.slowResponse": "Response is taking longer; checking progress",
 			"view.chat": "Chat",
 			"image.open": "View full image",
 			"image.loading": "Loading image…",
@@ -6525,8 +6527,9 @@ window.__ModuleLoader__.load({
 			const reason = turn.end?.data.reason.kind;
 			const elapsedMs = turn.start === void 0 ? void 0 : Math.max(1e3, (turn.end?.time ?? now) - turn.start.time);
 			const duration = elapsedMs === void 0 ? void 0 : running ? formatLiveRunDuration(elapsedMs, t) : formatRunDuration(elapsedMs, t);
-			const label = running ? duration === void 0 ? t("chat.deepDiving") : t("message.turnProcess.deepDivingFor", { duration }) : reason === "aborted" ? t("message.stopped") : reason === "error" ? t("message.turnProcess.failed") : duration === void 0 ? t("message.turnProcess.worked") : t("message.turnProcess.took", { duration });
-			const announcement = running ? t("chat.deepDiving") : reason === "aborted" ? t("message.stopped") : reason === "error" ? t("message.turnProcess.failed") : t("message.turnProcess.worked");
+			const slowResponse = running && (elapsedMs ?? 0) >= 3e4 && !turnProcess.hasContent && node.data.messageCount === 0 && node.data.toolCallCount === 0 && node.data.subagentCount === 0;
+			const label = running ? slowResponse ? `${t("message.turnProcess.slowResponse")} · ${duration}` : duration === void 0 ? t("chat.deepDiving") : t("message.turnProcess.deepDivingFor", { duration }) : reason === "aborted" ? t("message.stopped") : reason === "error" ? t("message.turnProcess.failed") : duration === void 0 ? t("message.turnProcess.worked") : t("message.turnProcess.took", { duration });
+			const announcement = running ? t(slowResponse ? "message.turnProcess.slowResponse" : "chat.deepDiving") : reason === "aborted" ? t("message.stopped") : reason === "error" ? t("message.turnProcess.failed") : t("message.turnProcess.worked");
 			return (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsx)("span", {
 				className: accessibility_module_css_default.visuallyHidden,
 				role: "status",

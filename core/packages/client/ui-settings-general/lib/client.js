@@ -908,9 +908,21 @@ window.__ModuleLoader__.load({
 		* @returns the current release label, or nothing when build metadata is absent.
 		*/
 		function CurrentVersionRow({ t }) {
+			const version = "0.1.7-rc.2";
+			const [buildNumber, setBuildNumber] = (0, react.useState)();
+			(0, react.useEffect)(() => {
+				let live = true;
+				const carrier = globalThis.dshDesktop;
+				if (carrier?.protocolVersion === 1) carrier.runtimeIdentity?.read().then((identity) => {
+					if (live && identity.status === "recorded" && typeof identity.buildNumber === "string" && /^\d{1,20}$/u.test(identity.buildNumber)) setBuildNumber(identity.buildNumber);
+				}).catch(() => {});
+				return () => {
+					live = false;
+				};
+			}, []);
 			return (0, react_jsx_runtime.jsx)("div", {
 				className: CurrentVersionRow_module_css_default.row,
-				children: t("general.currentVersion", { version: "0.1.7-rc.2" })
+				children: t("general.currentVersion", { version: buildNumber === void 0 ? version : `${version}-${buildNumber}` })
 			});
 		}
 		//#endregion

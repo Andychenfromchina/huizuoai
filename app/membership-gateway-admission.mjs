@@ -5,6 +5,7 @@ export const name = 'membership-gateway-admission';
 export const inject = ['typertGateway'];
 const identityEndpoints = new Set([
   'membership/getDisplay', 'membership/getOperation', 'membership/cancelOperation', 'membership/loginPassword', 'membership/refresh', 'membership/logout',
+  'membership/loginSaved', 'membership/forgetSavedAccount',
 ]);
 function rejected(reason) {
   return new RemoteError('membership/rejected', 'Membership operation unavailable.', { reason });
@@ -82,11 +83,19 @@ export function apply(ctx) {
     const ownerValue = implementation?.value, registration = ownerRegistration;
     const owner = ctx.get('membershipSession');
     if (!implementation || typeof owner?.captureBusinessSession !== 'function') throw rejected('MEMBERSHIP_LOGIN_REQUIRED');
-    const captured = safeCheck(() => owner.captureBusinessSession());
-    return () => {
+    const capture = () => {
       if (registration !== ownerRegistration || ctx.reflect._getImpl('membershipSession') !== implementation
         || implementation.value !== ownerValue) throw rejected('MEMBERSHIP_SESSION_CHANGED');
-      safeCheck(() => captured.assertCurrent());
+      const captured = safeCheck(() => owner.captureBusinessSession());
+      return () => {
+        if (registration !== ownerRegistration || ctx.reflect._getImpl('membershipSession') !== implementation
+          || implementation.value !== ownerValue) throw rejected('MEMBERSHIP_SESSION_CHANGED');
+        safeCheck(() => captured.assertCurrent());
+      };
     };
+    if (typeof owner.ensureAuthenticated !== 'function' || owner.getSession?.()) return capture();
+    return owner.ensureAuthenticated().then(capture, error => {
+      throw rejected(error?.code === 'MEMBERSHIP_SESSION_CHANGED' ? 'MEMBERSHIP_SESSION_CHANGED' : 'MEMBERSHIP_LOGIN_REQUIRED');
+    });
   }));
 }

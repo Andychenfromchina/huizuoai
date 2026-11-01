@@ -14,8 +14,8 @@ const marker = "import { z } from 'zod'\n";
 const sha = value => createHash('sha256').update(value).digest('hex');
 const baseSha = 'e7b68d77ad6146e4e0699c6c873a8e463c29a20ad246a3544793b34e8daa2a82';
 const finalSha = '9a073b25d23d70082716c4fcd384d02260e8411092788b3961a3020ea3129f9b';
-const currentBaseSha = 'b3bf4fd9081f13817a7362520230401c257fd7660fb4e6e07af4f491728256e5';
-const currentFinalSha = 'ad4c3c6f13b6583264950b7707b525cca1b466efc7c4116336fce94acfdba8e7';
+const currentBaseSha = '8467a974b2cc0c7b61310af01553109a469dee20fd2c6829c01c4a8d2e8bf29b';
+const currentFinalSha = '8b13592477183a3cf6a906926e0db4589ce26a61c9892c4e51fefdde8132ca85';
 const split = text => {
   assert.equal(text.split(marker).length, 2);
   const start = text.indexOf(marker) + marker.length;
@@ -45,13 +45,37 @@ test('normal workspace video wire finalization retains strict two-face failure a
   const currentDelta = JSON.parse(await readFile(resolve(root, 'provenance/video-wire-delta.json'), 'utf8'));
   assert.equal(currentDelta.baseBodySha256, currentBaseSha);
   assert.equal(currentDelta.finalBodySha256, currentFinalSha);
-  assert.equal(currentDelta.edits.length, 411);
-  const coverRebase = currentDelta.r69ThreeToolCoverRebase;
+  assert.equal(currentDelta.edits.length, 408);
+  const continuationRebase=currentDelta.build90ContinuationRebase;
+  assert.equal(continuationRebase.previousRef.path,'provenance/build90-wire-continuation-previous.json');
+  const previousBytes=await readFile(resolve(root,continuationRebase.previousRef.path));
+  assert.equal(previousBytes.length,continuationRebase.previousRef.bytes);
+  assert.equal(sha(previousBytes),continuationRebase.previousRef.sha256);
+  const copyDelta={...currentDelta,...JSON.parse(previousBytes)};delete copyDelta.build90ContinuationRebase;
+  assert.equal(sha(JSON.stringify(copyDelta)+'\n'),continuationRebase.previousDeltaSha256);
+  assert.equal(continuationRebase.previousDeltaSha256,'bb9f3775030521c9ff1acd33aefdc84382bd85adb4227ee6080b6bc9a2736ef6');
+  assert.equal(copyDelta.baseBodySha256,'50b25309e708dda70863615936491b17a925b430de1f3d67d391b3c212fbeca9');
+  assert.equal(copyDelta.finalBodySha256,'369027b70dc7a421283ffd7a0641182896f62d8246f3241d5fd1d91774820b17');
+  assert.equal(continuationRebase.rawChanges.length,5);assert.equal(continuationRebase.finalChanges.length,4);
+  const copyRebase=copyDelta.build90CopyRebase;
+  const prdDelta={...copyDelta,...copyRebase.previous};delete prdDelta.build90CopyRebase;
+  assert.equal(sha(JSON.stringify(prdDelta)+'\n'),copyRebase.previousDeltaSha256);
+  assert.equal(copyRebase.previousDeltaSha256,'5d15afae9ef79dbb844671ea95cc5b534639f78c76f04849ad0f9aa09e9441a3');
+  assert.equal(prdDelta.baseBodySha256,'17868fccfee9f986230949120b6e6af42c4e324699761927079d10b3deea8704');
+  assert.equal(prdDelta.finalBodySha256,'3fbacb3235066bb07d6aefb26744b2eced6bef1e510467644a09537566219c51');
+  assert.equal(prdDelta.edits.length,406);
+  assert.equal(copyRebase.rawChanges.length,4);assert.equal(copyRebase.finalChanges.length,3);
+  const prdRebase=prdDelta.oneSentencePRDRebase;
+  const coverDelta={...prdDelta,...prdRebase.previous};delete coverDelta.oneSentencePRDRebase;
+  assert.equal(coverDelta.baseBodySha256,'b3bf4fd9081f13817a7362520230401c257fd7660fb4e6e07af4f491728256e5');
+  assert.equal(coverDelta.finalBodySha256,'ad4c3c6f13b6583264950b7707b525cca1b466efc7c4116336fce94acfdba8e7');
+  assert.equal(coverDelta.edits.length,411);
+  const coverRebase = prdDelta.r69ThreeToolCoverRebase;
   const integrated = coverRebase.previousDelta;
   assert.equal(sha(JSON.stringify(integrated, null, 2) + '\n'), '6f92982c3fb423000ee647f3ac665d2a0c61c61d09c962e4c897a22fa6f2ceeb');
   assert.equal(integrated.baseBodySha256, '5aceaf5b04c377f5896bcb8bc899b7e5af18605e88243d12ebbbf2869f746f65');
   assert.equal(integrated.finalBodySha256, '6523dd1d307adf09170ab69b77f6598b1584c13f15813f4b58e6583f057ba680');
-  const carriedEdits = currentDelta.edits.filter((_, index) => index !== 383);
+  const carriedEdits = coverDelta.edits.filter((_, index) => index !== 383);
   assert.equal(carriedEdits.length, 410);
   assert.deepEqual(carriedEdits.flatMap((edit, index) => edit.replacement === integrated.edits[index].replacement ? [] : [index]), [365, 366]);
   assert.equal(coverRebase.retainedReplacementStrings, 408);
@@ -61,9 +85,24 @@ test('normal workspace video wire finalization retains strict two-face failure a
     365: '433204fc7d752c175b662d190e10cfc3732e646cfd1ea84589a60ed2208f7244',
     366: 'a0e6cc848e8f7533e67031a60d308019a235124481cd9e7a42ae77ffa9b437af',
     383: '3aba709f499aaaef8d7a10d445b0110c5b118d60f3e8be8b935fbfdae47f302c',
-  })) assert.equal(sha(currentDelta.edits[index].replacement), digest);
+  })) assert.equal(sha(coverDelta.edits[index].replacement), digest);
   // Recover the actual earlier raw body by reversing only the two recorded source insertions.
   let previousRaw = split(generated[0]).body;
+  for(const change of [...continuationRebase.rawChanges].reverse()){
+    assert.equal(change.tag,'insert');assert.equal(previousRaw.slice(change.newStart,change.newEnd),change.after);
+    previousRaw=previousRaw.slice(0,change.newStart)+change.before+previousRaw.slice(change.newEnd);
+  }
+  assert.equal(sha(previousRaw),copyDelta.baseBodySha256);
+  for(const change of [...copyRebase.rawChanges].reverse()){
+    assert.equal(change.tag,'insert');assert.equal(previousRaw.slice(change.newStart,change.newEnd),change.after);
+    previousRaw=previousRaw.slice(0,change.newStart)+change.before+previousRaw.slice(change.newEnd);
+  }
+  assert.equal(sha(previousRaw),prdDelta.baseBodySha256);
+  for(const change of [...prdRebase.rawChanges].reverse()){
+    assert.equal(previousRaw.slice(change.newStart,change.newEnd),change.after);
+    previousRaw=previousRaw.slice(0,change.newStart)+change.before+previousRaw.slice(change.newEnd);
+  }
+  assert.equal(sha(previousRaw),coverDelta.baseBodySha256);
   for (const change of [...coverRebase.rawChanges].reverse()) {
     assert.equal(change.tag, 'insert');
     assert.equal(previousRaw.slice(change.newStart, change.newEnd), change.after);
@@ -198,6 +237,22 @@ test('normal workspace video wire finalization retains strict two-face failure a
           assert.equal(finalized.prefix, original.prefix);
           assert.equal(finalized.suffix, original.suffix);
           assert.equal(sha(finalized.body), currentFinalSha);
+          let priorFinal=finalized.body;
+          for(const change of [...continuationRebase.finalChanges].reverse()){
+            assert.equal(priorFinal.slice(change.newStart,change.newEnd),change.after);
+            priorFinal=priorFinal.slice(0,change.newStart)+change.before+priorFinal.slice(change.newEnd);
+          }
+          assert.equal(sha(priorFinal),copyDelta.finalBodySha256,'all prior copy contracts retained outside exact continuation fields');
+          for(const change of [...copyRebase.finalChanges].reverse()){
+            assert.equal(priorFinal.slice(change.newStart,change.newEnd),change.after);
+            priorFinal=priorFinal.slice(0,change.newStart)+change.before+priorFinal.slice(change.newEnd);
+          }
+          assert.equal(sha(priorFinal),prdDelta.finalBodySha256,'all prior PRD contracts retained outside exact copy fields');
+          for(const change of [...prdRebase.finalChanges].reverse()){
+            assert.equal(priorFinal.slice(change.newStart,change.newEnd),change.after);
+            priorFinal=priorFinal.slice(0,change.newStart)+change.before+priorFinal.slice(change.newEnd);
+          }
+          assert.equal(sha(priorFinal),coverDelta.finalBodySha256,'all prior wire bytes outside the exact PRD changes remain');
           assert.equal(after[i], await readFile(resolve(core, 'packages/settings/video-settings/lib', names[i]), 'utf8'), 'normal producer and finalizer reproduce the committed face');
         }
         const reentry = spawnSync(process.execPath, [join(dir, 'tools/finalize-video-wire.mjs')], { encoding: 'utf8' });

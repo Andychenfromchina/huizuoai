@@ -236,7 +236,43 @@ export function resolvePresentation(value={}) {
       ||Object.values(value).some(v=>typeof v!=='boolean'))contractError('INVALID_PRESENTATION','presentation');
   return {modelSubtitles:false,titleCards:false,localSubtitles:value.modelSubtitles===true?false:true,localCover:true,...value};
 }
+/** Same frozen job selects postprocessing at pre-dispatch and delivery. */
+export function generationPostprocessSpec(job, lines=[], {durationSeconds=job.settings?.duration_seconds,followup=false}={}) {
+  const presentation=resolvePresentation(followup?{...job.presentation,localSubtitles:true,localCover:true}:job.presentation);
+  lines=lines.filter(line=>typeof line.expected_text==='string'&&line.expected_text.trim());
+  let previous=0;
+  const timed=lines.length>0&&lines.every(line=>{
+    const valid=Number.isFinite(line.start_ms)&&Number.isFinite(line.end_ms)&&line.start_ms>=previous&&line.end_ms>line.start_ms
+      &&line.end_ms<=durationSeconds*1000&&!/[\u0000-\u001f\u007f]/u.test(line.expected_text);
+    previous=line.end_ms;return valid;
+  });
+  const subtitle=presentation.localSubtitles?lines.length?(job.settings.generate_audio?'REQUESTED':'NO_AUDIO_SOURCE'):'NO_DIALOGUE':'DISABLED';
+  // Only cues actually emitted in request.content can replace local ASR.
+  const subtitleCues=subtitle==='REQUESTED'&&timed?lines.map(line=>({text:line.expected_text,start:line.start_ms/1000,end:line.end_ms/1000})):undefined;
+  const ratio=job.settings.ratio,cover=job.cover??{};
+  const targets=[...(subtitle==='REQUESTED'?[{kind:'subtitle',...(['16:9','9:16','1:1','4:3','3:4','21:9'].includes(ratio)?{ratio}:{})}]:[]),
+    ...(presentation.localCover?(followup?['horizontal','vertical']:['vertical']).map(orientation=>({kind:'cover',platform:'douyin',orientation})):[])];
+  const needsCoverAnalysis=presentation.localCover&&(cover.subtitle===undefined||cover.frameSeconds===undefined);
+  if(needsCoverAnalysis)targets.unshift({kind:'editing'});
+  // A copy-only delivery uses the existing render/writer path with its source retained.
+  if(job.platformCopy!==undefined&&!targets.length)targets.push({kind:'editing'});
+  return {presentation,subtitle,subtitleCues,timed,targets,needsCoverAnalysis};
+}
 export function preparationInputV7(job) {
+  if(job.platformCopy!==undefined){
+    const copies=job.platformCopy;
+    if(!copies||typeof copies!=='object'||Array.isArray(copies)||!Object.keys(copies).length
+      ||Object.keys(copies).some(p=>!['douyin','wechat_channels','kuaishou'].includes(p)))contractError('PLATFORM_COPY_INVALID','platformCopy');
+    for(const [platform,fields]of Object.entries(copies)){
+      if(!fields||typeof fields!=='object'||Array.isArray(fields)
+        ||Object.keys(fields).some(k=>!(platform==='douyin'?['title','description','lead']:['title','description']).includes(k)))contractError('PLATFORM_COPY_INVALID','platformCopy.'+platform);
+      for(const key of ['title','description',...(fields.lead===undefined?[]:['lead'])]){
+        const value=fields[key];
+        if(typeof value!=='string'||!value.trim()||value.length>(key==='description'?16000:4096)
+          ||/[\u0000-\u0008\u000b-\u001f\u007f]/u.test(value)||key!=='description'&&/[\r\n]/u.test(value))contractError('PLATFORM_COPY_INVALID','platformCopy.'+platform+'.'+key);
+      }
+    }
+  }
   if(job.cover!==undefined){
     const c=job.cover;
     if(!c||typeof c!=='object'||Array.isArray(c)||Object.keys(c).some(k=>!['title','subtitle','frameSeconds'].includes(k)))contractError('INVALID_COVER','cover');
@@ -245,6 +281,7 @@ export function preparationInputV7(job) {
   }
   return {topic:job.topic??'',prompt:job.prompt,locked_dialogue:job.locked_dialogue??null,output_dir:job.output_dir,
     presentation:job.presentation??{},references:job.references??[],...(job.cover===undefined?{}:{cover:job.cover}),
+    ...(job.platformCopy===undefined?{}:{platformCopy:job.platformCopy}),
     // R69 (chat E §2.4): the frozen fitting is part of the identity; a legacy job has no key and keeps its digest.
     ...(job.media_fit===undefined?{}:{media_fit:job.media_fit}),
     // R69 (chat C §3.2): the plan's prompt, cover and presentation fits are part of the identity too.

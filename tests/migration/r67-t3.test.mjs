@@ -136,7 +136,7 @@ test('Host-only wrappers allow only the actual one-wrapper child registry; hosti
 });
 test('compact model fields preserve the registered produce schema and the cover field documentation',()=>{
  const full=fs.readFileSync(path.join(repo,'app/agent-host/lib/pipelines.mjs'),'utf8');
- const part=full.slice(full.indexOf('export const TOOL_DEFS ='),full.indexOf('export const PIPELINE_TOOLS'));
+ const part=full.slice(full.indexOf('const platformCopyFields ='),full.indexOf('export const PIPELINE_TOOLS'));
  const defs=vm.runInNewContext(part.replace('export const','const')+';TOOL_DEFS',{PLATFORMS:['douyin','wechat_channels','kuaishou'],S:{str:(description,extra={})=>({type:'string',description,...extra}),platforms:{}},CHOICE_SCHEMA:{},PUBLISH_BINDING_SCHEMA:{}});
  const raw={name:'produce_video',description:defs.produce_video.description,parameters:defs.produce_video.parameters},compact=views.modelToolView(raw);
  assert.deepEqual(Object.keys(compact.parameters.properties).sort(),Object.keys(raw.parameters.properties).sort());

@@ -42,6 +42,7 @@
       - `selectionPlan.dialogue.corrections[].evidence`（必填）：object。
         - `selectionPlan.dialogue.corrections[].evidence.kind`（必填）："AUDIO_REVIEW" | "USER_CONFIRMED" | "CONTEXT_ONLY"。
         - `selectionPlan.dialogue.corrections[].evidence.note`（必填）：string（minLength=1，maxLength=1024）。
+        - `selectionPlan.dialogue.corrections[].evidence.context`：CONTEXT_ONLY 的语义分类：COMMON_WORD | PROTECTED_ENTITY | AMOUNT | UNCERTAIN。仅对上下文明确支持的普通词使用 CONTEXT_ONLY，并标 evidence.context=COMMON_WORD；等长汉字1—4字、改1—2字、不改否定词、不引入或替换为数字、全计划不超过8项时才应用。人名、地名、品牌等专名标 PROTECTED_ENTITY，金额标 AMOUNT，不确定标 UNCERTAIN；这些及未分类项只保留审计，不改原文。标注是模型判断，不是自动专名识别或听音证据；原词与时码不变。
     - `selectionPlan.dialogue.sentences`（必填）：array<object>（minItems=1，maxItems=20000）。
       - `selectionPlan.dialogue.sentences[].firstWordIndex`（必填）：integer（minimum=0，maximum=19999）。
       - `selectionPlan.dialogue.sentences[].lastWordIndex`（必填）：integer（minimum=0，maximum=19999）。

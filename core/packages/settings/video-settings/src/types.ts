@@ -199,6 +199,7 @@ export interface BoundSource {
  * Derive equivalent text before the applicable request is frozen; preserve raw evidence, timing and layout.
  * Existing pinned inputs and frozen content are not rewritten. No model-provided policy flag is authority. */
 export interface Content {
+    platformCopy?: Partial<Record<'douyin' | 'wechat_channels' | 'kuaishou', {title:string;description:string;lead?:string}>>;
     title?: string;
     subtitle?: string;
     subtitleText?: string;
@@ -586,8 +587,8 @@ export type MediaReadiness = {
     /** READY describes this inspection; targetMet:false is still allowed. Task writes recheck estimates. */
     state: 'READY' | 'UNAVAILABLE';
     platform: {
-        installation: MediaReadinessPlatformCheck & { minimumMacOS: 13 };
-        asr: MediaReadinessPlatformCheck & { minimumMacOS: 14 };
+        installation: MediaReadinessPlatformCheck & { minimumMacOS: 15 };
+        asr: MediaReadinessPlatformCheck & { minimumMacOS: 15 };
     };
     dependencies: MediaReadinessDependencies;
     /** Host emits the three roles once each; the wire also checks this invariant. */
@@ -768,6 +769,8 @@ export type VideoSettingsRequest = {
     ownerEpoch: string;
     /** Recover the existing operation only; a missing reservation must never allocate or render. */
     recoveryOnly?: true;
+    /** Preserve the complete original video/audio while materializing only publication copy. */
+    sourceCopy?: true;
     /** A stored pre-media rejection permits at most one explicitly bound successor. */
     continuation?: { expectedRevision: number; originalInputDigest: string; inputRevision: string; successorInputDigest: string };
     /** Select an original writer record; never supplies retry authority or private paths. */
@@ -783,7 +786,8 @@ export type VideoSettingsRequest = {
     dialogueReview?: true;
     selectionPlan?: SemanticSelectionPlan;
     sourceTracks?: { video?: number; audio?: number };
-    sourcePlan?: SourcePlan;
+    sourcePlan?: SourcePlan
+    selectionSources?: Array<{operationId:string;attemptId:string;transcriptSha256:string;ranges:Array<{startSeconds:number;endSeconds:number}>;dialogue?:NonNullable<SemanticSelectionPlan['dialogue']>}>;
     clip?: Clip;
     redoOfVersion?: number;
     outputDirectory?: string;
@@ -855,8 +859,11 @@ export interface DialoguePlan {
     coordinateSystem: 'SOURCE_WAV_ABSOLUTE_SECONDS';
     /** Omission retains full-source review; selected-ranges binds to this selection plan's ranges. */
     coverage?: 'all-words' | 'selected-ranges';
+    /** Retain the original proposal budget when a later explicit revision replaces a proposal. */
+    contextProposalCount?: number;
     corrections: {wordIndex:number;originalText:string;text:string;evidence:{
-        kind:'AUDIO_REVIEW'|'USER_CONFIRMED'|'CONTEXT_ONLY'|'EXPLICIT_REVISION';note:string}}[];
+        kind:'AUDIO_REVIEW'|'USER_CONFIRMED'|'CONTEXT_ONLY'|'EXPLICIT_REVISION';note:string;
+        context?:'COMMON_WORD'|'PROTECTED_ENTITY'|'AMOUNT'|'UNCERTAIN'}}[];
     sentences: {firstWordIndex:number;lastWordIndex:number}[];
 }
 /** A Host-issued frame reference in the original preparation attempt; never a path or source hash. */
@@ -930,6 +937,7 @@ export type SelectionFrameContext = {
 );
 export type SemanticSelectionPlan = {
     cover?: SelectionCover;
+    platformCopy?: Content['platformCopy'];
     attemptId: string;
     ranges: {startSeconds:number;endSeconds:number}[];
     reason: string;
@@ -1013,6 +1021,7 @@ export type VideoSettingsSuccess = ResponseIdentity & {
     render?: RenderReceipt;
 } | {
     action: 'read';
+    features?: {perSourceSelection:1};
     preparations?: AsrPreparationView[];
     generationReadiness?: GenerationReadiness;
     styles: Styles;
@@ -1430,6 +1439,7 @@ export interface ExecutionReservation {
 }
 /** Host-only input from the existing generation preparation tool, not a Remote action. */
 export interface GenerationPreparationRequest {
+    platformCopy?: Content['platformCopy'];
     cover?: { title?: string; subtitle?: string; frameSeconds?: number };
     settingsDraft: DraftRef & {
         ownerEpoch: string;

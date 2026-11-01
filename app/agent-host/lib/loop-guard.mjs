@@ -32,6 +32,7 @@ export function createLoopGuard({ limit = LOOP_LIMIT, budget = STEP_BUDGET, onSt
     if (!t) return null;
     if (t.stopped) return { code: 'TASK_STOPPED', reason: '任务已停止，未执行后续步骤。已受理的远端请求仍按原编号核对；不代表撤回或退款。' };
     if (t.exhausted || t.idleSteps > taskBudget || !t.running.size && now() - t.lastProgressAt >= NO_PROGRESS_WINDOW_MS) {
+      t.exhaustedBy ??= t.idleSteps > taskBudget ? 'steps' : 'idle';
       t.exhausted = true;
       return { code: 'TASK_NO_PROGRESS', reason: '任务没有取得新的有效进展，已结束自动推进。保留已有结果、原请求和失败原因，汇总未完成项；不得更换参数或请求编号重试。' };
     }
@@ -47,7 +48,7 @@ export function createLoopGuard({ limit = LOOP_LIMIT, budget = STEP_BUDGET, onSt
 
   return {
     // Private Host entry, never sourced from tool arguments. Rebinding the same
-    // task, a human "continue", or a repeated observation cannot erase a stop.
+    // task or a repeated observation cannot erase a stop.
     observeTask(sid, { key, progress = [], stopped = false }) {
       if (typeof key !== 'string' || !key || !Array.isArray(progress) || progress.some(x => typeof x !== 'string')) throw new TypeError('Invalid Host task observation');
       const s = state(sid);
@@ -77,7 +78,21 @@ export function createLoopGuard({ limit = LOOP_LIMIT, budget = STEP_BUDGET, onSt
       };
     },
     stop(sid) { const t = state(sid).task; if (t) t.stopped = true; },
-    humanMessage(sid) { const s = state(sid); s.steps = 0; s.budgetRelayed = false; s.relayed.clear(); },
+    humanMessage(sid, {key, messageId, originMessageId} = {}) {
+      const s = state(sid); s.steps = 0; s.budgetRelayed = false; s.relayed.clear();
+      const t = s.task;
+      // Only the Host's current owner/source binding can renew idle time.
+      // Replayed source messages, other tasks, explicit stops and spent budgets
+      // retain their barriers; failure counts and remote outcomes never reset.
+      if (!t || t.key !== key || typeof messageId !== 'string' || !messageId ||
+          typeof originMessageId !== 'string' || !originMessageId || messageId === originMessageId ||
+          messageId === t.lastHumanMessageId) return;
+      t.lastHumanMessageId = messageId;
+      taskStop(s);
+      if (t.stopped || t.running.size || t.idleSteps > taskBudget || t.exhaustedBy === 'steps') return;
+      t.lastProgressAt = now();
+      if (t.exhaustedBy === 'idle') { t.exhausted = false; delete t.exhaustedBy; t.relayed.delete('TASK_NO_PROGRESS'); }
+    },
     step(sid) { const s = state(sid); s.steps++; if (s.task) s.task.idleSteps++; return s.task ? !taskStop(s) : s.steps <= budget; },
     steps(sid) { return state(sid).steps; },
     stepDecision(sid) {

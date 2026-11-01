@@ -170,19 +170,22 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region lib/types/client/MemberSessionPanel.js
-		/** Password form state is local to the mounted form; submission clears it immediately. */
+		/** Manual password drafts stay local and survive correctable authentication failures. */
 		/** Only the Host authenticates and validates account-state. */
 		function MemberSessionPanel({ useMembership, memberActions, t }) {
 			const session = useMembership((state) => state), owner = session.display.identity?.memberId ?? null;
 			const [phone, setPhone] = (0, react.useState)(""), [password, setPassword] = (0, react.useState)("");
+			const [rememberPassword, setRememberPassword] = (0, react.useState)(false);
+			const [unexpectedFailure, setUnexpectedFailure] = (0, react.useState)(false);
+			const submitted = (0, react.useRef)(false);
 			const available = session.display.status === "signed_out" || session.display.status === "error", busy = !!session.busy || !!session.recovery || session.display.status === "verifying";
 			const validPhone = /^1\d{10}$/.test(phone);
 			(0, react.useEffect)(() => {
-				setPassword("");
+				if (owner !== null || session.error === "MEMBERSHIP_LOGIN_CANCELLED" || session.cancelStatus === "requested") setPassword("");
 			}, [
-				session.display.revision,
-				session.display.status,
-				owner
+				owner,
+				session.error,
+				session.cancelStatus
 			]);
 			return (0, react_jsx_runtime.jsxs)("section", {
 				className: "member-topup-panel",
@@ -191,20 +194,28 @@ window.__ModuleLoader__.load({
 					(0, react_jsx_runtime.jsx)(MemberSessionStatus, {
 						useMembership,
 						memberActions,
-						t
+						t,
+						loginFailed: unexpectedFailure
 					}),
 					!owner && (0, react_jsx_runtime.jsxs)("form", {
 						className: "member-password-form",
 						onSubmit: (event) => {
 							event.preventDefault();
-							if (validPhone && password.length && !busy && available && memberActions.loginPassword) {
-								const entered = password;
-								setPassword("");
-								memberActions.loginPassword(phone, entered, owner);
-							}
+							if (!validPhone || !password.length || busy || !available || submitted.current || !memberActions.loginPassword) return;
+							submitted.current = true;
+							setUnexpectedFailure(false);
+							const login = memberActions.loginPassword;
+							(async () => {
+								try {
+									await (rememberPassword ? login(phone, password, owner, void 0, true) : login(phone, password, owner));
+								} catch {
+									setUnexpectedFailure(true);
+								} finally {
+									submitted.current = false;
+								}
+							})();
 						},
 						children: [
-							(0, react_jsx_runtime.jsx)("p", { children: t("member.existingPasswordLogin") }),
 							(0, react_jsx_runtime.jsxs)("label", { children: [t("member.phone"), (0, react_jsx_runtime.jsx)("input", {
 								type: "tel",
 								inputMode: "numeric",
@@ -212,10 +223,7 @@ window.__ModuleLoader__.load({
 								maxLength: 11,
 								value: phone,
 								disabled: !available || busy,
-								onChange: (event) => {
-									setPhone(event.target.value);
-									setPassword("");
-								}
+								onChange: (event) => setPhone(event.target.value)
 							})] }),
 							(0, react_jsx_runtime.jsxs)("label", { children: [t("member.password"), (0, react_jsx_runtime.jsx)("input", {
 								type: "password",
@@ -224,18 +232,25 @@ window.__ModuleLoader__.load({
 								disabled: !available || busy,
 								onChange: (event) => setPassword(event.target.value)
 							})] }),
+							(0, react_jsx_runtime.jsxs)("label", { children: [(0, react_jsx_runtime.jsx)("input", {
+								type: "checkbox",
+								checked: rememberPassword,
+								disabled: busy,
+								onChange: (event) => setRememberPassword(event.target.checked)
+							}), t("member.remember.password")] }),
 							(0, react_jsx_runtime.jsx)("button", {
 								type: "submit",
 								className: "primary-button",
 								disabled: !available || busy || !validPhone || !password.length || !memberActions.loginPassword,
 								children: session.busy ? t("member.busy") : t("member.login")
-							}),
-							!memberActions.loginPassword && (0, react_jsx_runtime.jsx)("p", {
-								role: "status",
-								children: t("member.error.MEMBERSHIP_PASSWORD_LOGIN_UNAVAILABLE")
-							}),
-							(0, react_jsx_runtime.jsx)("p", { children: t("member.smsRecoveryUnavailable") })
+							})
 						]
+					}),
+					(0, react_jsx_runtime.jsx)(RememberedMemberAccounts, {
+						useMembership,
+						memberActions,
+						t,
+						onSelect: () => setPassword("")
 					}),
 					owner && (0, react_jsx_runtime.jsx)("button", {
 						type: "button",
@@ -247,11 +262,23 @@ window.__ModuleLoader__.load({
 			});
 		}
 		/** Show only Host-confirmed reasons; general failures do not diagnose a remote network or service. */
-		function MemberSessionStatus({ useMembership, memberActions, t }) {
+		function MemberSessionStatus({ useMembership, memberActions, t, loginFailed = false }) {
 			const session = useMembership((state) => state), display = session.display;
-			const account = display.status === "authenticated" && display.identity ? display.account : void 0;
+			if (display.status !== "authenticated" || !display.identity) return !session.busy && display.status !== "verifying" && session.recovery !== "checking" && session.recovery !== "owner_verifying" && session.recovery !== "operation_pending" && session.recovery !== "operation_checking" && (loginFailed || session.error && session.error !== "MEMBERSHIP_LOGIN_CANCELLED" || session.recovery || display.status === "error" || display.status === "unavailable") ? (0, react_jsx_runtime.jsx)("p", {
+				role: "alert",
+				children: t("member.loginFailed")
+			}) : null;
+			const account = display.account;
 			const next = account?.nextAction;
 			return (0, react_jsx_runtime.jsxs)("div", { children: [
+				display.sessionPersistence === "temporary" && (0, react_jsx_runtime.jsx)("p", {
+					role: "status",
+					children: t("member.remember.temporary")
+				}),
+				display.passwordStorageStatus && (0, react_jsx_runtime.jsx)("p", {
+					role: "status",
+					children: t(`member.remember.${display.passwordStorageStatus}`)
+				}),
 				(0, react_jsx_runtime.jsx)(MemberConnectionCheck, {
 					useMembership,
 					memberActions,
@@ -259,7 +286,7 @@ window.__ModuleLoader__.load({
 				}),
 				(0, react_jsx_runtime.jsx)("p", {
 					role: "status",
-					children: t(display.status === "signed_out" && display.reason ? `member.sessionReason.${display.reason}` : `member.session.${display.status}`)
+					children: t("member.session.authenticated")
 				}),
 				account && (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsx)("p", { children: t(`member.state.${account.effectiveStatus}`) }), !account.canLogin && (0, react_jsx_runtime.jsx)("p", { children: t("member.memberAccessRestricted") })] }),
 				display.billingRefreshStatus === "refreshing" && (0, react_jsx_runtime.jsx)("p", {
@@ -289,13 +316,63 @@ window.__ModuleLoader__.load({
 					role: "status",
 					children: t(`member.recovery.${session.recovery}`)
 				}),
-				(session.recovery || display.status === "error" || display.status === "unavailable") && (0, react_jsx_runtime.jsx)("button", {
+				session.recovery && (0, react_jsx_runtime.jsx)("button", {
 					type: "button",
 					disabled: session.recovery === "checking" || session.recovery === "operation_checking" || session.recovery === "operation_unrecoverable" || !memberActions.recheck,
 					onClick: () => void memberActions.recheck?.(),
 					children: t(session.recovery === "operation_pending" || session.recovery === "operation_unconfirmed" || session.recovery === "operation_checking" ? "member.checkOperation" : "member.recheckIdentity")
 				})
 			] });
+		}
+		/** Only opaque account references and masked metadata enter the shared account chooser. */
+		function RememberedMemberAccounts({ useMembership, memberActions, t, loginDisabled = false, acknowledgedLogoutScope, onSelect }) {
+			const session = useMembership((state) => state), display = session.display, owner = display.identity?.memberId ?? null;
+			const accounts = display.rememberedAccounts ?? [], submitted = (0, react.useRef)(false);
+			const [pending, setPending] = (0, react.useState)(false), [failed, setFailed] = (0, react.useState)(false);
+			const busy = pending || !!session.busy || !!session.recovery || display.status === "verifying";
+			const run = (action) => {
+				if (busy || submitted.current) return;
+				submitted.current = true;
+				setPending(true);
+				setFailed(false);
+				Promise.resolve().then(action).catch(() => setFailed(true)).finally(() => {
+					submitted.current = false;
+					setPending(false);
+				});
+			};
+			if (!accounts.length) return null;
+			return (0, react_jsx_runtime.jsxs)("section", {
+				"aria-label": t("member.remember.accounts"),
+				children: [
+					(0, react_jsx_runtime.jsx)("p", { children: t("member.remember.accounts") }),
+					accounts.map((account) => (0, react_jsx_runtime.jsxs)("div", { children: [
+						(0, react_jsx_runtime.jsx)("span", { children: account.maskedPhone }),
+						account.needsPassword && (0, react_jsx_runtime.jsx)("p", {
+							role: "status",
+							children: t("member.remember.needsPassword")
+						}),
+						(!owner || account.current === false) && (0, react_jsx_runtime.jsx)("button", {
+							type: "button",
+							disabled: busy || loginDisabled || account.needsPassword || !memberActions.loginSaved,
+							onClick: () => run(async () => {
+								onSelect?.();
+								await memberActions.loginSaved(account.id, owner, acknowledgedLogoutScope);
+							}),
+							children: t("member.remember.continue")
+						}),
+						(0, react_jsx_runtime.jsx)("button", {
+							type: "button",
+							disabled: busy || !memberActions.forgetSavedAccount,
+							onClick: () => run(() => memberActions.forgetSavedAccount(account.id, owner)),
+							children: t("member.remember.forget")
+						})
+					] }, account.id)),
+					failed && (0, react_jsx_runtime.jsx)("p", {
+						role: "alert",
+						children: t(owner ? "member.error.MEMBERSHIP_SESSION_UNAVAILABLE" : "member.loginFailed")
+					})
+				]
+			});
 		}
 		/** All login surfaces consume the same cancellation presentation; no ref enters React. */
 		function MemberLoginCancellation({ useMembership, memberActions, t }) {
@@ -1451,7 +1528,11 @@ window.__ModuleLoader__.load({
 				await this.load(true);
 			}
 			isLoginPending() {
-				return this.operation?.ref?.method === "login" || this.operation?.ref?.method === "loginPassword";
+				return !!this.operation?.ref && [
+					"login",
+					"loginPassword",
+					"loginSaved"
+				].includes(this.operation.ref.method);
 			}
 			/** Request a decision on the original ref. Only load(true) may release its fence. */
 			async cancelLogin() {
@@ -1566,7 +1647,7 @@ window.__ModuleLoader__.load({
 							return;
 						}
 						terminal = evidence;
-					} else if (evidence.state === "unknown" && ref.method === "logout") {
+					} else if (evidence.state === "unknown" && ["logout", "forgetSavedAccount"].includes(ref.method)) {
 						pending.state = "unknown";
 						checkPriorLogout = true;
 					} else {
@@ -1609,7 +1690,11 @@ window.__ModuleLoader__.load({
 				const memberId = display.status === "authenticated" ? display.identity?.memberId : void 0;
 				if (memberId !== void 0) this.firstVerifiedMemberId ??= memberId;
 				let workspaceRebound = false;
-				if (memberId !== void 0 && memberId !== this.firstVerifiedMemberId && this.firstVerifiedMemberId !== null && terminal?.state === "succeeded" && pending?.fromGuest && pending.ref?.expectedMemberId === null && (pending.ref.method === "login" || pending.ref.method === "loginPassword")) {
+				if (memberId !== void 0 && memberId !== this.firstVerifiedMemberId && this.firstVerifiedMemberId !== null && terminal?.state === "succeeded" && pending?.ref && (pending.fromGuest && pending.ref.expectedMemberId === null && [
+					"login",
+					"loginPassword",
+					"loginSaved"
+				].includes(pending.ref.method) || pending.ref.method === "loginSaved" && pending.ref.expectedMemberId === this.firstVerifiedMemberId)) {
 					let rebound = false;
 					try {
 						rebound = this.rebindWorkspace?.(this.firstVerifiedMemberId, memberId) === true;
@@ -1750,11 +1835,20 @@ window.__ModuleLoader__.load({
 				await this.perform("login", "login", expectedMemberId, (ref) => this.ctx.remote.membership.login(phone, code, expectedMemberId, ref));
 			}
 			/** Passwords remain in the original call closure, never in the pending operation. */
-			async loginPassword(phone, password, expectedMemberId, acknowledgedLogoutScope) {
+			async loginPassword(phone, password, expectedMemberId, acknowledgedLogoutScope, rememberPassword) {
 				const view = this.source.getSnapshot(), eligibleScope = priorLogoutRecoveryScope(view);
 				if (acknowledgedLogoutScope !== void 0 && (expectedMemberId !== null || acknowledgedLogoutScope !== eligibleScope)) return;
 				if (view.display.priorLogoutRecoveryAvailable === true && acknowledgedLogoutScope === void 0) return;
-				await this.perform("login", "loginPassword", expectedMemberId, (ref) => acknowledgedLogoutScope === void 0 ? this.ctx.remote.membership.loginPassword(phone, password, expectedMemberId, ref, void 0) : this.ctx.remote.membership.loginPassword(phone, password, expectedMemberId, ref, true));
+				await this.perform("login", "loginPassword", expectedMemberId, (ref) => this.ctx.remote.membership.loginPassword(phone, password, expectedMemberId, ref, acknowledgedLogoutScope === void 0 ? void 0 : true, rememberPassword));
+			}
+			async loginSaved(accountId, expectedMemberId, acknowledgedLogoutScope) {
+				const view = this.source.getSnapshot(), eligibleScope = priorLogoutRecoveryScope(view);
+				if (acknowledgedLogoutScope !== void 0 && (expectedMemberId !== null || acknowledgedLogoutScope !== eligibleScope)) return;
+				if (view.display.priorLogoutRecoveryAvailable === true && acknowledgedLogoutScope === void 0) return;
+				await this.perform("login", "loginSaved", expectedMemberId, (ref) => this.ctx.remote.membership.loginSaved(accountId, expectedMemberId, ref, acknowledgedLogoutScope === void 0 ? void 0 : true));
+			}
+			async forgetSavedAccount(accountId, expectedMemberId) {
+				await this.perform("refresh", "forgetSavedAccount", expectedMemberId, (ref) => this.ctx.remote.membership.forgetSavedAccount(accountId, expectedMemberId, ref));
 			}
 			/** Capture expectedMemberId at the action boundary, never from a late response. */
 			async refresh(expectedMemberId) {
@@ -1916,12 +2010,22 @@ window.__ModuleLoader__.load({
 			}, [unlocked, owner]);
 			return (0, react_jsx_runtime.jsxs)("div", {
 				className: MemberLogin_module_css_default.access,
-				children: [owner !== null && (0, react_jsx_runtime.jsx)("div", {
+				children: [owner !== null && (0, react_jsx_runtime.jsxs)("div", {
 					ref: retained,
 					hidden: !unlocked,
 					"aria-hidden": !unlocked || void 0,
 					className: MemberLogin_module_css_default.retained,
-					children: props.children
+					children: [
+						display.sessionPersistence === "temporary" && (0, react_jsx_runtime.jsx)("p", {
+							role: "status",
+							children: props.t("member.remember.temporary")
+						}),
+						display.passwordStorageStatus === "not_saved" && (0, react_jsx_runtime.jsx)("p", {
+							role: "status",
+							children: props.t("member.remember.not_saved")
+						}),
+						props.children
+					]
 				}, owner), !unlocked && (verifiedOwner !== null && owner !== null ? (0, react_jsx_runtime.jsxs)("div", {
 					className: MemberLogin_module_css_default.switching,
 					role: "status",
@@ -2021,25 +2125,7 @@ window.__ModuleLoader__.load({
 						(0, react_jsx_runtime.jsx)("p", {
 							className: MemberLogin_module_css_default.hint,
 							role: "status",
-							children: t(session.display.status === "signed_out" ? "member.entry.loginHint" : session.display.status === "verifying" ? "member.entry.restoring" : "member.entry.connectionUnknown")
-						}),
-						(0, react_jsx_runtime.jsx)(MemberLoginCancellation, { ...props }),
-						session.recovery && (0, react_jsx_runtime.jsx)("p", {
-							className: MemberLogin_module_css_default.hint,
-							role: "status",
-							children: t(`member.recovery.${session.recovery}`)
-						}),
-						(session.recovery || session.display.status === "error" || session.display.status === "unavailable") && props.memberActions.recheck && (0, react_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: MemberLogin_module_css_default.retry,
-							disabled: session.recovery === "checking" || session.recovery === "operation_checking" || session.recovery === "operation_unrecoverable",
-							onClick: () => void props.memberActions.recheck?.(),
-							children: t(session.recovery === "operation_pending" || session.recovery === "operation_unconfirmed" || session.recovery === "operation_checking" ? "member.checkOperation" : "member.recheckIdentity")
-						}),
-						(session.display.status === "error" || session.display.status === "unavailable") && (0, react_jsx_runtime.jsx)(MemberConnectionCheck, { ...props }),
-						session.display.status === "signed_out" && session.display.reason && (0, react_jsx_runtime.jsx)("p", {
-							className: MemberLogin_module_css_default.hint,
-							children: t(`member.sessionReason.${session.display.reason}`)
+							children: t(session.display.status === "verifying" ? "member.entry.restoring" : "member.entry.loginHint")
 						})
 					]
 				})]
@@ -2048,12 +2134,13 @@ window.__ModuleLoader__.load({
 				onClose: close
 			})] });
 		}
-		/** Password entry is local and discarded on close, tab change, identity change and submit. */
+		/** Keep a manual draft through validation; discard it on close, cancellation or successful authentication. */
 		function MemberLoginDialog({ useMembership, memberActions, t, onClose }) {
 			const session = useMembership((state) => state);
 			const [tab, setTab] = (0, react.useState)("login");
 			const [phone, setPhone] = (0, react.useState)(""), [password, setPassword] = (0, react.useState)("");
 			const [shown, setShown] = (0, react.useState)(false), [agreed, setAgreed] = (0, react.useState)(false);
+			const [rememberPassword, setRememberPassword] = (0, react.useState)(false);
 			const [unexpectedFailure, setUnexpectedFailure] = (0, react.useState)(false);
 			const [acknowledgedSnapshot, setAcknowledgedSnapshot] = (0, react.useState)();
 			const [legal, setLegal] = (0, react.useState)(null);
@@ -2064,9 +2151,15 @@ window.__ModuleLoader__.load({
 			const busy = !!session.busy || !!session.recovery || session.display.status === "verifying" || confirmationRequired;
 			const available = session.display.status === "signed_out" || session.display.status === "error";
 			(0, react.useEffect)(() => {
-				setPassword("");
-				setShown(false);
-			}, [session.display.revision, session.display.status]);
+				if (session.display.status === "authenticated" || session.error === "MEMBERSHIP_LOGIN_CANCELLED" || session.cancelStatus === "requested") {
+					setPassword("");
+					setShown(false);
+				}
+			}, [
+				session.display.status,
+				session.error,
+				session.cancelStatus
+			]);
 			(0, react.useEffect)(() => {
 				if (session.display.status === "authenticated" && session.display.identity) onClose();
 			}, [
@@ -2105,6 +2198,7 @@ window.__ModuleLoader__.load({
 				setTab(next);
 				setPassword("");
 				setShown(false);
+				setRememberPassword(false);
 				setLegal(null);
 				setAcknowledgedSnapshot(void 0);
 			};
@@ -2153,11 +2247,6 @@ window.__ModuleLoader__.load({
 								children: t(`member.entry.${id}`)
 							}, id))
 						}),
-						(0, react_jsx_runtime.jsx)(MemberLoginCancellation, {
-							useMembership,
-							memberActions,
-							t
-						}),
 						(0, react_jsx_runtime.jsx)("div", {
 							role: "tabpanel",
 							id: "member-login-panel",
@@ -2180,10 +2269,9 @@ window.__ModuleLoader__.load({
 									submitted.current = true;
 									setUnexpectedFailure(false);
 									const entered = password, acknowledged = acknowledgedSnapshot === session ? recoveryScope : void 0;
-									setPassword("");
 									setShown(false);
 									setAcknowledgedSnapshot(void 0);
-									(acknowledged === void 0 ? memberActions.loginPassword(phone, entered, null) : memberActions.loginPassword(phone, entered, null, acknowledged)).catch(() => {
+									(rememberPassword ? memberActions.loginPassword(phone, entered, null, acknowledged, true) : acknowledged === void 0 ? memberActions.loginPassword(phone, entered, null) : memberActions.loginPassword(phone, entered, null, acknowledged)).catch(() => {
 										setUnexpectedFailure(true);
 									}).finally(() => {
 										submitted.current = false;
@@ -2198,7 +2286,6 @@ window.__ModuleLoader__.load({
 											className: MemberLogin_module_css_default.primary,
 											onClick: () => {
 												setAcknowledgedSnapshot(session);
-												setPassword("");
 												setShown(false);
 											},
 											children: t("member.priorLogout.confirm")
@@ -2223,10 +2310,7 @@ window.__ModuleLoader__.load({
 											placeholder: t("member.entry.phonePlaceholder"),
 											value: phone,
 											disabled: !available || busy,
-											onChange: (event) => {
-												setPhone(event.target.value);
-												setPassword("");
-											}
+											onChange: (event) => setPhone(event.target.value)
 										})]
 									}),
 									(0, react_jsx_runtime.jsx)("label", {
@@ -2287,35 +2371,35 @@ window.__ModuleLoader__.load({
 											})
 										]
 									}),
+									(0, react_jsx_runtime.jsxs)("label", {
+										className: MemberLogin_module_css_default.agreement,
+										children: [(0, react_jsx_runtime.jsx)("input", {
+											type: "checkbox",
+											checked: rememberPassword,
+											disabled: busy,
+											onChange: (event) => setRememberPassword(event.target.checked)
+										}), t("member.remember.password")]
+									}),
+									(0, react_jsx_runtime.jsx)(RememberedMemberAccounts, {
+										useMembership,
+										memberActions,
+										t,
+										loginDisabled: !agreed || busy,
+										...acknowledgedSnapshot === session && recoveryScope !== void 0 ? { acknowledgedLogoutScope: recoveryScope } : {},
+										onSelect: () => {
+											setPassword("");
+											setShown(false);
+										}
+									}),
 									legal && (0, react_jsx_runtime.jsx)("p", {
 										role: "status",
 										className: MemberLogin_module_css_default.note,
 										children: t("member.entry.legalUnavailable")
 									}),
-									unexpectedFailure && (0, react_jsx_runtime.jsx)("p", {
+									!session.busy && session.display.status !== "verifying" && session.recovery !== "checking" && session.recovery !== "owner_verifying" && session.recovery !== "operation_pending" && session.recovery !== "operation_checking" && (unexpectedFailure || session.error && session.error !== "MEMBERSHIP_LOGIN_CANCELLED" || session.recovery || session.display.status === "error" || session.display.status === "unavailable") && (0, react_jsx_runtime.jsx)("p", {
 										role: "alert",
 										className: MemberLogin_module_css_default.note,
-										children: t("member.error.MEMBERSHIP_SESSION_UNAVAILABLE")
-									}),
-									session.recovery && (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsx)("p", {
-										role: "status",
-										className: MemberLogin_module_css_default.note,
-										children: t(`member.recovery.${session.recovery}`)
-									}), (0, react_jsx_runtime.jsx)("button", {
-										type: "button",
-										disabled: session.recovery === "checking" || session.recovery === "operation_checking" || session.recovery === "operation_unrecoverable" || !memberActions.recheck,
-										onClick: () => void memberActions.recheck?.(),
-										children: t(session.recovery === "operation_pending" || session.recovery === "operation_unconfirmed" || session.recovery === "operation_checking" ? "member.checkOperation" : "member.recheckIdentity")
-									})] }),
-									session.error && session.error !== "MEMBERSHIP_LOGIN_CANCELLED" && (0, react_jsx_runtime.jsx)("p", {
-										role: "alert",
-										className: MemberLogin_module_css_default.note,
-										children: t(`member.error.${session.error}`)
-									}),
-									(!available || !memberActions.loginPassword) && (0, react_jsx_runtime.jsx)("p", {
-										role: "status",
-										className: MemberLogin_module_css_default.note,
-										children: t(session.busy ? "member.entry.restoring" : "member.entry.connectionUnknown")
+										children: t("member.loginFailed")
 									}),
 									(0, react_jsx_runtime.jsx)("button", {
 										type: "submit",
@@ -3145,6 +3229,8 @@ window.__ModuleLoader__.load({
 				recheck: display.recheck.bind(display),
 				cancelLogin: display.cancelLogin.bind(display),
 				loginPassword: display.loginPassword.bind(display),
+				loginSaved: display.loginSaved.bind(display),
+				forgetSavedAccount: display.forgetSavedAccount.bind(display),
 				requestSms: display.requestSms.bind(display),
 				login: display.login.bind(display),
 				refresh: display.refresh.bind(display),
@@ -3252,6 +3338,15 @@ window.__ModuleLoader__.load({
 		/** `membership` namespace dictionaries for shell controls and global panels. */
 		/** Simplified Chinese dictionary (the key-set source of truth). */
 		const zh = {
+			"member.loginFailed": "登录失败",
+			"member.remember.temporary": "系统安全存储当前不可用。本次登录仅在应用内有效，账号密码未保存；重新打开后请手动登录。",
+			"member.remember.password": "在此设备安全保存账号密码",
+			"member.remember.accounts": "本机保存的账号",
+			"member.remember.continue": "使用此账号继续",
+			"member.remember.needsPassword": "已保存的密码需要更新，请重新输入账号密码。",
+			"member.remember.forget": "忘记本机账号",
+			"member.remember.saved": "账号密码已保存到系统安全存储。",
+			"member.remember.not_saved": "本次未保存账号密码；已保存的账号保持不变。",
 			"member.billingRefresh.refreshing": "正在刷新已确认余额与账单；不会重新调用模型。",
 			"member.billingRefresh.failed": "余额刷新未完成，保留上次确认的余额；请重新读取账户，勿重复生成。",
 			"member.priorLogout.explanation": "上次会话的服务端退出尚未确认。继续会保留这条未确认记录，并重新验证你的账号密码；这不代表旧会话已退出。",
@@ -3634,6 +3729,15 @@ window.__ModuleLoader__.load({
 		};
 		/** English dictionary, checked complete against the zh key set. */
 		const en = {
+			"member.loginFailed": "Sign-in failed",
+			"member.remember.temporary": "System secure storage is unavailable. This session lasts only while the app is open; credentials were not saved. Log in manually after reopening.",
+			"member.remember.password": "Save account and password securely on this device",
+			"member.remember.accounts": "Accounts saved on this device",
+			"member.remember.continue": "Continue with this account",
+			"member.remember.needsPassword": "The saved password needs updating. Enter your account and password again.",
+			"member.remember.forget": "Forget this account on this device",
+			"member.remember.saved": "Account and password saved in system secure storage.",
+			"member.remember.not_saved": "Account and password were not saved this time. Existing saved accounts are unchanged.",
 			"member.billingRefresh.refreshing": "Refreshing confirmed wallet and ledger data without calling the model again.",
 			"member.billingRefresh.failed": "Wallet refresh failed; the last confirmed balance remains visible. Recheck the account; do not generate again.",
 			"member.priorLogout.explanation": "The previous session's server sign-out is unconfirmed. Continuing preserves that record and verifies your account and password again; it does not confirm that the old session has ended.",

@@ -31,7 +31,7 @@ export function defaultRoles() {
 export function createWorld(overrides = {}) {
   const world = {
     styles: { subtitle: { fontSizePx: 64, fontId: 'font-1' }, subtitleRatios: { '16:9': { fontSizePx: 40 } },
-      covers: { douyin: { vertical: { title: {} }, horizontal: { title: {} } } },
+      covers: { douyin: { vertical: { title: { fontId: 'font-1' } }, horizontal: { title: { fontId: 'font-1' } } } },
       editing: { pace: 'natural', pause: 'moderate', targetDuration: { mode: 'smart' }, color: { mode: 'original' }, audio: { originalEnabled: true, originalVolume: 1 } },
       generation: { provider: { configId: 'cfg-1', credentialRef: 'cred-ref-1' }, ratio: '9:16', duration: 5, presentation: {} } },
     fonts: [{ fontId: 'font-1', family: 'Noto Sans CJK SC', available: true }],
@@ -61,6 +61,8 @@ function receipt(world, request, extra = {}) {
   // A post-process render of a delivered generation (V1) is a new version after it, as the real engine numbers it.
   if (work === 'work-gen' && world.nextVersion < 2) world.nextVersion = 2;
   const version = world.nextVersion++;
+  (world.workSnapshots ??= new Map()).set(work+':'+version, structuredClone({ task: request.task ?? world.task,
+    styles: world.styles, targets: request.targets ?? [{kind:'cover',platform:'douyin',orientation:'vertical'}] }));
   return { schema_version: 'baishang-video-settings-render.v1', operation_id: request.operationId, version, work_id: work, task_id: request.task?.taskId,
     output_root: '/out/work-1', artifacts: [{ kind: 'video', role: 'final', path: `v${version}.mp4` }, { kind: 'cover', path: `v${version}-cover.png` },
       { kind: 'publish-manifest', note: 'publish-manifest', path: `v${version}-manifest.json` }], checks: [{ name: 'qc', status: 'PASS' }], ...extra };
@@ -80,6 +82,10 @@ export function stepTools(world) {
   return {
     video_settings(args) {
       const r = args.request ?? {};
+      // Older tests seed an existing vertical-cover task directly. Preserve that
+      // fixture's initial task styles; subsequent default changes cannot rewrite it.
+      if (r.action === 'read' && world.task && !world.seededTaskSnapshot) world.seededTaskSnapshot = structuredClone({
+        task: world.task, styles: world.styles, targets: [{kind:'cover',platform:'douyin',orientation:'vertical'}] });
       if (r.action === 'read') return ok({ ok: true, action: 'read', ownerEpoch: 'epoch-1', styles: structuredClone(world.styles), defaultsRevision: world.revision(), fonts: structuredClone(world.fonts),
         currentTask: world.task, currentWork: null, ...(world.task ? { taskBaseline: structuredClone(world.baseline) } : {}), ...(world.engine ? { features: { perSourceSelection: 1 } } : {}) });
       // C14-3 test double of chat E's per-source engine: each source's own preparation and pages.
@@ -116,7 +122,14 @@ export function stepTools(world) {
         if (world.postprocess.fail > 0) { world.postprocess.fail--; return err('RENDER_TIMEOUT', '本地后期超时'); }
         return ok(receipt(world, r));
       }
-      if (world.engine && r.selectionSources) { world.engine.composed = structuredClone(r); world.lastRender = structuredClone(r); return ok(receipt(world, r)); }
+      if (world.engine && r.selectionSources) {
+        world.engine.composed = structuredClone(r); world.lastRender = structuredClone(r);
+        if(world.engine.compositeSelection&&!r.selectionPlan){
+          (world.engine.preps??=new Map()).set(r.operationId,structuredClone(r));
+          return ok({action:'selectionPrepared',selection:{...engineSelection(r,0),request:structuredClone(r)}});
+        }
+        return ok(receipt(world, r));
+      }
       if (world.engine && r.selectionGoal && !r.selectionPlan) {
         if (world.engine.crashOn === r.operationId) { world.engine.crashOn = null; (world.engine.preps ??= new Map()).set(r.operationId, structuredClone(r)); throw new Error('host crashed mid-call'); }
         (world.engine.preps ??= new Map()).set(r.operationId, structuredClone(r)); (world.engine.prepared ??= []).push(r.operationId);
@@ -132,6 +145,11 @@ export function stepTools(world) {
       return ok(receipt(world, r));
     },
     video_cards(args) {
+      const r=args.request;
+      if(r?.action==='detail'&&r.projection==='basic'){
+        const snapshot=world.workSnapshots?.get(r.workId+':'+r.version)??world.seededTaskSnapshot;
+        return ok({ok:true,work:{workId:r.workId,selectedVersion:r.version,sourceSessionId:snapshot?.task?.sessionId,snapshot:structuredClone(snapshot??null)}});
+      }
       // world.cardPostprocess: a build-80 card that carries its own post-process record (T5 Step 0).
       if (args.request?.action === 'detail' && world.cardPostprocess) return ok({ ok: true, work: { workId: args.request.workId, version: args.request.version, postprocess: world.cardPostprocess } });
       return ok({ ok: true, items: [], cards: [] });
@@ -151,6 +169,11 @@ export function stepTools(world) {
       const files = world.folders[args.path] ?? [];
       const inWs = args.path.startsWith('/ws/'), rel = p => (inWs ? p.slice('/ws/'.length) : p);
       const value = { root: rel(args.path), paths: files.map(f => rel(join(args.path, f))) };
+      if(world.globPages){
+        const listingSha256=sha(JSON.stringify(value)),offset=args.cursor==='start'?0:Number(args.cursor?.split(':')[1]??0);
+        return ok({...value,paths:value.paths.slice(offset,offset+100),listingSha256,total:value.paths.length,
+          nextCursor:offset+100<value.paths.length?`${listingSha256}:${offset+100}`:null});
+      }
       if (world.globText) return { content: [{ type: 'text', text: value.paths.length ? value.paths.join('\n') : 'No files found' }] };
       return ok(value);
     },

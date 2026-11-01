@@ -22,7 +22,9 @@ export type MemberActions = {
     /** Read original operation evidence when referenced, otherwise the current display; never repeat a mutation. */
     recheck?: () => Promise<void>;
     cancelLogin?: () => Promise<void>;
-    loginPassword?: (phone: string, password: string, expectedMemberId: string | null, acknowledgedLogoutScope?: string) => Promise<void>;
+    loginPassword?: (phone: string, password: string, expectedMemberId: string | null, acknowledgedLogoutScope?: string, rememberPassword?: boolean) => Promise<void>;
+    loginSaved?: (accountId: string, expectedMemberId: string | null, acknowledgedLogoutScope?: string) => Promise<void>;
+    forgetSavedAccount?: (accountId: string, expectedMemberId: string | null) => Promise<void>;
     requestSms?: (phone: string, expectedMemberId: string | null) => Promise<void>;
     login?: (phone: string, code: string, expectedMemberId: string | null) => Promise<void>;
     refresh?: (expectedMemberId: string | null) => Promise<void>;

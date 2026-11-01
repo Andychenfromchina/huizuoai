@@ -3571,6 +3571,68 @@
         "delivery": "T5-source-build-inputs-20261020T095959Z",
         "path": "sources/historical-inputs/core/packages/api/gateway/src/index.ts",
         "acceptance": "UNVERIFIED_HISTORICAL_INPUT"
+      },
+      "migrationRevision": {
+        "bytes": 69422,
+        "sha256": "20628c1c2d85c31ca0fcf384dde379719d4f62da138b1aecbc1c61791404b00b",
+        "reason": "M23: real request carrier cancellation remains checked before and after shared authentication admission and endpoint dispatch.",
+        "origin": {
+          "kind": "architect-one-sentence-prd-integration",
+          "record": "provenance/r68-source-integration.json",
+          "originalSourceSha256": "f482f091131e5933cab89ff949f5792e0c57e6af863f62274da6bab456a8adea"
+        },
+        "evidence": [
+          {
+            "path": "provenance/build90-membership-source-bindings-r3.json",
+            "bytes": 5056,
+            "sha256": "b5b0ad158a49953c1d7b1789db1c50526e1aa41a7e79f8c9879bdf117f5aba11"
+          }
+        ],
+        "previousRevision": {
+          "bytes": 69422,
+          "sha256": "20628c1c2d85c31ca0fcf384dde379719d4f62da138b1aecbc1c61791404b00b",
+          "reason": "M23: real request carrier cancellation remains checked before and after shared authentication admission and endpoint dispatch.",
+          "origin": {
+            "kind": "architect-one-sentence-prd-integration",
+            "record": "provenance/r68-source-integration.json",
+            "originalSourceSha256": "a619903f6b302e4cbb0a6eb528401ed6ef45ff99843a209a7960b1bbd2c0ed25"
+          },
+          "evidence": [
+            {
+              "path": "provenance/build90-membership-source-bindings-r2.json",
+              "bytes": 2031,
+              "sha256": "01d112c0151dc4eff96fa6ec635d012c7a9a7590c3769a83180646f62355d308"
+            }
+          ],
+          "previousRevision": {
+            "bytes": 69224,
+            "sha256": "a619903f6b302e4cbb0a6eb528401ed6ef45ff99843a209a7960b1bbd2c0ed25",
+            "reason": "FR04 M23: await the same owner guarded single-flight authentication before first endpoint dispatch; retain cancellation and after-call checks.",
+            "origin": {
+              "kind": "architect-one-sentence-prd-integration",
+              "record": "provenance/r68-source-integration.json",
+              "originalSourceSha256": "f482f091131e5933cab89ff949f5792e0c57e6af863f62274da6bab456a8adea"
+            },
+            "evidence": [
+              {
+                "path": "provenance/build90-membership-source-bindings-r1.json",
+                "bytes": 64991,
+                "sha256": "b2b248b57730c3b76d6053d6ade8affc3538a688d47592e6b655352f1c653af5"
+              }
+            ],
+            "previousRevision": {
+              "path": "core/packages/api/gateway/src/index.ts",
+              "bytes": 69113,
+              "sha256": "f482f091131e5933cab89ff949f5792e0c57e6af863f62274da6bab456a8adea",
+              "origin": {
+                "kind": "t7-verified-t5-source-input",
+                "delivery": "T5-source-build-inputs-20261020T095959Z",
+                "path": "sources/historical-inputs/core/packages/api/gateway/src/index.ts",
+                "acceptance": "UNVERIFIED_HISTORICAL_INPUT"
+              }
+            }
+          }
+        }
       }
     },
     {
@@ -3615,6 +3677,34 @@
         "delivery": "T5-source-build-inputs-20261020T095959Z",
         "path": "sources/historical-inputs/core/packages/api/gateway/src/types.ts",
         "acceptance": "UNVERIFIED_HISTORICAL_INPUT"
+      },
+      "migrationRevision": {
+        "bytes": 8769,
+        "sha256": "e4ed1d0ebb590a92eb4cce4a58870546cd3c28dcc319a41812ed51eac7b08bc9",
+        "reason": "FR04 M23: await the same owner guarded single-flight authentication before first endpoint dispatch; retain cancellation and after-call checks.",
+        "origin": {
+          "kind": "architect-one-sentence-prd-integration",
+          "record": "provenance/r68-source-integration.json",
+          "originalSourceSha256": "fd750c24aca25342c63a66115fe95936e0b143760a5be934205c58819b8a2d07"
+        },
+        "evidence": [
+          {
+            "path": "provenance/build90-membership-source-bindings-r1.json",
+            "bytes": 64991,
+            "sha256": "b2b248b57730c3b76d6053d6ade8affc3538a688d47592e6b655352f1c653af5"
+          }
+        ],
+        "previousRevision": {
+          "path": "core/packages/api/gateway/src/types.ts",
+          "bytes": 8745,
+          "sha256": "fd750c24aca25342c63a66115fe95936e0b143760a5be934205c58819b8a2d07",
+          "origin": {
+            "kind": "t7-verified-t5-source-input",
+            "delivery": "T5-source-build-inputs-20261020T095959Z",
+            "path": "sources/historical-inputs/core/packages/api/gateway/src/types.ts",
+            "acceptance": "UNVERIFIED_HISTORICAL_INPUT"
+          }
+        }
       }
     },
     {
@@ -4290,6 +4380,34 @@
         "delivery": "T5-source-build-inputs-20261020T095959Z",
         "path": "sources/historical-inputs/core/packages/api/session-controller/src/history.ts",
         "acceptance": "UNVERIFIED_HISTORICAL_INPUT"
+      },
+      "migrationRevision": {
+        "bytes": 17825,
+        "sha256": "71f85e54f0adb47679885fc3e5e0ebbf29da2af731beff9671b9c4a949122f19",
+        "reason": "FR03: persist original master-task terminal before stream/snapshot visibility; preserve original session and partial outcomes.",
+        "origin": {
+          "kind": "architect-one-sentence-prd-integration",
+          "record": "provenance/r68-source-integration.json",
+          "originalSourceSha256": "e8a82e5d80717ecea57bf66935ce3c14acdf03a397ff10274d594dbe0b2bd62b"
+        },
+        "evidence": [
+          {
+            "path": "provenance/build90-membership-source-bindings-r1.json",
+            "bytes": 64991,
+            "sha256": "b2b248b57730c3b76d6053d6ade8affc3538a688d47592e6b655352f1c653af5"
+          }
+        ],
+        "previousRevision": {
+          "path": "core/packages/api/session-controller/src/history.ts",
+          "bytes": 16629,
+          "sha256": "e8a82e5d80717ecea57bf66935ce3c14acdf03a397ff10274d594dbe0b2bd62b",
+          "origin": {
+            "kind": "t7-verified-t5-source-input",
+            "delivery": "T5-source-build-inputs-20261020T095959Z",
+            "path": "sources/historical-inputs/core/packages/api/session-controller/src/history.ts",
+            "acceptance": "UNVERIFIED_HISTORICAL_INPUT"
+          }
+        }
       }
     },
     {
@@ -8074,6 +8192,34 @@
         "repository": "deepseek-ai/deepseek-harness",
         "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
         "path": "packages/client/ui-chat/src/client/chat/TurnProcessNodeView.tsx"
+      },
+      "migrationRevision": {
+        "bytes": 3625,
+        "sha256": "a1901a35670749db94acf86ed8272b11bbb10ede3609de4e34e9ae9082640487",
+        "reason": "FR03: show bounded slow-response indication from actual task timestamps without fabricating a terminal result.",
+        "origin": {
+          "kind": "architect-one-sentence-prd-integration",
+          "record": "provenance/r68-source-integration.json",
+          "originalSourceSha256": "731a879e517c9ff28c7d833863e774745666cffe3a2fd2f9aa3fff1adcbc4a17"
+        },
+        "evidence": [
+          {
+            "path": "provenance/build90-membership-source-bindings-r1.json",
+            "bytes": 64991,
+            "sha256": "b2b248b57730c3b76d6053d6ade8affc3538a688d47592e6b655352f1c653af5"
+          }
+        ],
+        "previousRevision": {
+          "path": "core/packages/client/ui-chat/src/client/chat/TurnProcessNodeView.tsx",
+          "bytes": 3302,
+          "sha256": "731a879e517c9ff28c7d833863e774745666cffe3a2fd2f9aa3fff1adcbc4a17",
+          "origin": {
+            "kind": "upstream-git",
+            "repository": "deepseek-ai/deepseek-harness",
+            "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
+            "path": "packages/client/ui-chat/src/client/chat/TurnProcessNodeView.tsx"
+          }
+        }
       }
     },
     {
@@ -8800,13 +8946,30 @@
         "acceptance": "UNVERIFIED_HISTORICAL_INPUT"
       },
       "migrationRevision": {
-        "sha256": "016a92bf0548ffe5b818559c8b66a093d83060f088a68047933182a7c0dcbdc3",
-        "bytes": 28872,
-        "reason": "Keep cumulative membership translations and add B84 retry inspection feedback.",
+        "bytes": 29033,
+        "sha256": "0fb9b6774d8e4a97cf5a89d467afb4627ceb09bd333a872fe367fd276d22a9aa",
+        "reason": "FR03: show bounded slow-response indication from actual task timestamps without fabricating a terminal result.",
         "origin": {
-          "kind": "t7-cumulative-source-repair",
-          "selection": "provenance/t7-cumulative-repairs.json",
-          "originalSourceSha256": "9ab6c15c9c0c483c9b55523c3774d9cafa746959b197e602231ecabaeadc99b3"
+          "kind": "architect-one-sentence-prd-integration",
+          "record": "provenance/r68-source-integration.json",
+          "originalSourceSha256": "016a92bf0548ffe5b818559c8b66a093d83060f088a68047933182a7c0dcbdc3"
+        },
+        "evidence": [
+          {
+            "path": "provenance/build90-membership-source-bindings-r1.json",
+            "bytes": 64991,
+            "sha256": "b2b248b57730c3b76d6053d6ade8affc3538a688d47592e6b655352f1c653af5"
+          }
+        ],
+        "previousRevision": {
+          "sha256": "016a92bf0548ffe5b818559c8b66a093d83060f088a68047933182a7c0dcbdc3",
+          "bytes": 28872,
+          "reason": "Keep cumulative membership translations and add B84 retry inspection feedback.",
+          "origin": {
+            "kind": "t7-cumulative-source-repair",
+            "selection": "provenance/t7-cumulative-repairs.json",
+            "originalSourceSha256": "9ab6c15c9c0c483c9b55523c3774d9cafa746959b197e602231ecabaeadc99b3"
+          }
         }
       }
     },
@@ -11493,6 +11656,66 @@
         "mapSha256": "4f21f5ecbd01f557d9d1dcab98421713cdb7a365616142cfa007f007fed350a4",
         "sourceIndex": 9,
         "sourcePath": "packages/client/ui-membership/src/client/MemberLogin.tsx"
+      },
+      "migrationRevision": {
+        "bytes": 13209,
+        "sha256": "06b45e14cfbf62485cfc00a6f00d9f1f3ebcf938e1b0e99a58634ba9c0cf7c8d",
+        "reason": "Owner login presentation: remove explanatory recovery UI, concise failed sign-in label, preserve real pending state; exact original T6/ROOT accepted U and final U2 source.",
+        "origin": {
+          "kind": "architect-owner-login-presentation-scoped-integration",
+          "originalSourceSha256": "7d3e96bd7ab331ce495128258e9861bb9d2520e33598a5f1fa6fdf8d059f16c1"
+        },
+        "evidence": [
+          {
+            "path": "../../outputs/HUIZUO-ONE-SENTENCE-PRD-20261031/ROOT-T6-BUILD90-LOGIN-PRESENTATION-R2-REVIEW-INTAKE-r1.json",
+            "bytes": 18628,
+            "sha256": "2bd80a9ec9d8f76fb863de9c395266bc366c9f4df157688c2d59f3dc76918066"
+          },
+          {
+            "path": "../../outputs/HUIZUO-ONE-SENTENCE-PRD-20261031/T6-BUILD90-LOGIN-PRESENTATION-REVIEW-r2/FINAL.json",
+            "bytes": 2930,
+            "sha256": "84ab64ab8d69f4ac59c577111a2c73e3da3e7dbe7a48a1e7bd922600a729f6c4"
+          },
+          {
+            "path": "../../outputs/HUIZUO-MEMBERSHIP-LOGIN-AND-TASK-RECOVERY-PRD-20261101/ARCHITECT-BUILD90-LOGIN-PRESENTATION-r2/FINAL.json",
+            "bytes": 6930,
+            "sha256": "8f6a4963cd050f3510c4e3b13c6462010f48d0a09cfe348857a8d39fb9db50ef"
+          },
+          {
+            "path": "../../outputs/HUIZUO-MEMBERSHIP-LOGIN-AND-TASK-RECOVERY-PRD-20261101/ARCHITECT-BUILD90-LOGIN-PRESENTATION-r1/FINAL.json",
+            "bytes": 5180,
+            "sha256": "342e8097a98325da8fb628561aa2345854c16d2104618df3d6bee81f9a43ed84"
+          }
+        ],
+        "previousRevision": {
+          "bytes": 14910,
+          "sha256": "667003d1f4458ef62fe95b4473be4e665b93b245383d1c711b2da625f9b98321",
+          "reason": "FR01/FR04: preserve manual login draft; use existing guarded saved-account operations and masked UI, temporary-session notice and owner-bound workspace rebind.",
+          "origin": {
+            "kind": "architect-one-sentence-prd-integration",
+            "record": "provenance/r68-source-integration.json",
+            "originalSourceSha256": "7d3e96bd7ab331ce495128258e9861bb9d2520e33598a5f1fa6fdf8d059f16c1"
+          },
+          "evidence": [
+            {
+              "path": "provenance/build90-membership-source-bindings-r1.json",
+              "bytes": 64991,
+              "sha256": "b2b248b57730c3b76d6053d6ade8affc3538a688d47592e6b655352f1c653af5"
+            }
+          ],
+          "previousRevision": {
+            "path": "core/packages/client/ui-membership/src/client/MemberLogin.tsx",
+            "bytes": 13805,
+            "sha256": "7d3e96bd7ab331ce495128258e9861bb9d2520e33598a5f1fa6fdf8d059f16c1",
+            "origin": {
+              "kind": "b84-sourcemap-content",
+              "map": "baishang-entry/core/packages/client/ui-membership/lib/client.js.map",
+              "mapSha256": "4f21f5ecbd01f557d9d1dcab98421713cdb7a365616142cfa007f007fed350a4",
+              "sourceIndex": 9,
+              "sourcePath": "packages/client/ui-membership/src/client/MemberLogin.tsx"
+            }
+          }
+        }
       }
     },
     {
@@ -11505,6 +11728,66 @@
         "mapSha256": "4f21f5ecbd01f557d9d1dcab98421713cdb7a365616142cfa007f007fed350a4",
         "sourceIndex": 2,
         "sourcePath": "packages/client/ui-membership/src/client/MemberSessionPanel.tsx"
+      },
+      "migrationRevision": {
+        "bytes": 8935,
+        "sha256": "1917968020392a053a6487c33c584864f256ef9cd4ef15d5c0a6ea0def06801b",
+        "reason": "Owner login presentation: remove explanatory recovery UI, concise failed sign-in label, preserve real pending state; exact original T6/ROOT accepted U and final U2 source.",
+        "origin": {
+          "kind": "architect-owner-login-presentation-scoped-integration",
+          "originalSourceSha256": "ec2f849d68ff75e4f8a7639ac38edc534aaf691eebbcbc6befadd8e06ec6bc8e"
+        },
+        "evidence": [
+          {
+            "path": "../../outputs/HUIZUO-ONE-SENTENCE-PRD-20261031/ROOT-T6-BUILD90-LOGIN-PRESENTATION-R2-REVIEW-INTAKE-r1.json",
+            "bytes": 18628,
+            "sha256": "2bd80a9ec9d8f76fb863de9c395266bc366c9f4df157688c2d59f3dc76918066"
+          },
+          {
+            "path": "../../outputs/HUIZUO-ONE-SENTENCE-PRD-20261031/T6-BUILD90-LOGIN-PRESENTATION-REVIEW-r2/FINAL.json",
+            "bytes": 2930,
+            "sha256": "84ab64ab8d69f4ac59c577111a2c73e3da3e7dbe7a48a1e7bd922600a729f6c4"
+          },
+          {
+            "path": "../../outputs/HUIZUO-MEMBERSHIP-LOGIN-AND-TASK-RECOVERY-PRD-20261101/ARCHITECT-BUILD90-LOGIN-PRESENTATION-r2/FINAL.json",
+            "bytes": 6930,
+            "sha256": "8f6a4963cd050f3510c4e3b13c6462010f48d0a09cfe348857a8d39fb9db50ef"
+          },
+          {
+            "path": "../../outputs/HUIZUO-MEMBERSHIP-LOGIN-AND-TASK-RECOVERY-PRD-20261101/ARCHITECT-BUILD90-LOGIN-PRESENTATION-r1/FINAL.json",
+            "bytes": 5180,
+            "sha256": "342e8097a98325da8fb628561aa2345854c16d2104618df3d6bee81f9a43ed84"
+          }
+        ],
+        "previousRevision": {
+          "bytes": 8655,
+          "sha256": "7a1e872bdbfb53b319f8d031d102689a744e748eff4734c26cb0c32072e4e8a8",
+          "reason": "FR01/FR04: preserve manual login draft; use existing guarded saved-account operations and masked UI, temporary-session notice and owner-bound workspace rebind.",
+          "origin": {
+            "kind": "architect-one-sentence-prd-integration",
+            "record": "provenance/r68-source-integration.json",
+            "originalSourceSha256": "ec2f849d68ff75e4f8a7639ac38edc534aaf691eebbcbc6befadd8e06ec6bc8e"
+          },
+          "evidence": [
+            {
+              "path": "provenance/build90-membership-source-bindings-r1.json",
+              "bytes": 64991,
+              "sha256": "b2b248b57730c3b76d6053d6ade8affc3538a688d47592e6b655352f1c653af5"
+            }
+          ],
+          "previousRevision": {
+            "path": "core/packages/client/ui-membership/src/client/MemberSessionPanel.tsx",
+            "bytes": 5781,
+            "sha256": "ec2f849d68ff75e4f8a7639ac38edc534aaf691eebbcbc6befadd8e06ec6bc8e",
+            "origin": {
+              "kind": "b84-sourcemap-content",
+              "map": "baishang-entry/core/packages/client/ui-membership/lib/client.js.map",
+              "mapSha256": "4f21f5ecbd01f557d9d1dcab98421713cdb7a365616142cfa007f007fed350a4",
+              "sourceIndex": 2,
+              "sourcePath": "packages/client/ui-membership/src/client/MemberSessionPanel.tsx"
+            }
+          }
+        }
       }
     },
     {
@@ -11576,6 +11859,66 @@
         "mapSha256": "4f21f5ecbd01f557d9d1dcab98421713cdb7a365616142cfa007f007fed350a4",
         "sourceIndex": 14,
         "sourcePath": "packages/client/ui-membership/src/client/locales.ts"
+      },
+      "migrationRevision": {
+        "bytes": 56988,
+        "sha256": "5bdb59baf991385fce9e3c3debfbb70fb11610d74a5c57a3192cfc95fea16ade",
+        "reason": "Owner login presentation: remove explanatory recovery UI, concise failed sign-in label, preserve real pending state; exact original T6/ROOT accepted U and final U2 source.",
+        "origin": {
+          "kind": "architect-owner-login-presentation-scoped-integration",
+          "originalSourceSha256": "03482ca83b1b5f7e5e6c8b34aadbaef643b6227e8988f5bcb22f59b61fe9d536"
+        },
+        "evidence": [
+          {
+            "path": "../../outputs/HUIZUO-ONE-SENTENCE-PRD-20261031/ROOT-T6-BUILD90-LOGIN-PRESENTATION-R2-REVIEW-INTAKE-r1.json",
+            "bytes": 18628,
+            "sha256": "2bd80a9ec9d8f76fb863de9c395266bc366c9f4df157688c2d59f3dc76918066"
+          },
+          {
+            "path": "../../outputs/HUIZUO-ONE-SENTENCE-PRD-20261031/T6-BUILD90-LOGIN-PRESENTATION-REVIEW-r2/FINAL.json",
+            "bytes": 2930,
+            "sha256": "84ab64ab8d69f4ac59c577111a2c73e3da3e7dbe7a48a1e7bd922600a729f6c4"
+          },
+          {
+            "path": "../../outputs/HUIZUO-MEMBERSHIP-LOGIN-AND-TASK-RECOVERY-PRD-20261101/ARCHITECT-BUILD90-LOGIN-PRESENTATION-r2/FINAL.json",
+            "bytes": 6930,
+            "sha256": "8f6a4963cd050f3510c4e3b13c6462010f48d0a09cfe348857a8d39fb9db50ef"
+          },
+          {
+            "path": "../../outputs/HUIZUO-MEMBERSHIP-LOGIN-AND-TASK-RECOVERY-PRD-20261101/ARCHITECT-BUILD90-LOGIN-PRESENTATION-r1/FINAL.json",
+            "bytes": 5180,
+            "sha256": "342e8097a98325da8fb628561aa2345854c16d2104618df3d6bee81f9a43ed84"
+          }
+        ],
+        "previousRevision": {
+          "bytes": 56906,
+          "sha256": "f0ddadc90bf08694f0603ddccf516285e86d10f78d6163d456a15a1567c9d8df",
+          "reason": "FR01/FR04: preserve manual login draft; use existing guarded saved-account operations and masked UI, temporary-session notice and owner-bound workspace rebind.",
+          "origin": {
+            "kind": "architect-one-sentence-prd-integration",
+            "record": "provenance/r68-source-integration.json",
+            "originalSourceSha256": "03482ca83b1b5f7e5e6c8b34aadbaef643b6227e8988f5bcb22f59b61fe9d536"
+          },
+          "evidence": [
+            {
+              "path": "provenance/build90-membership-source-bindings-r1.json",
+              "bytes": 64991,
+              "sha256": "b2b248b57730c3b76d6053d6ade8affc3538a688d47592e6b655352f1c653af5"
+            }
+          ],
+          "previousRevision": {
+            "path": "core/packages/client/ui-membership/src/client/locales.ts",
+            "bytes": 55469,
+            "sha256": "03482ca83b1b5f7e5e6c8b34aadbaef643b6227e8988f5bcb22f59b61fe9d536",
+            "origin": {
+              "kind": "b84-sourcemap-content",
+              "map": "baishang-entry/core/packages/client/ui-membership/lib/client.js.map",
+              "mapSha256": "4f21f5ecbd01f557d9d1dcab98421713cdb7a365616142cfa007f007fed350a4",
+              "sourceIndex": 14,
+              "sourcePath": "packages/client/ui-membership/src/client/locales.ts"
+            }
+          }
+        }
       }
     },
     {
@@ -11600,6 +11943,35 @@
         "mapSha256": "4f21f5ecbd01f557d9d1dcab98421713cdb7a365616142cfa007f007fed350a4",
         "sourceIndex": 0,
         "sourcePath": "packages/client/ui-membership/src/client/membership.ts"
+      },
+      "migrationRevision": {
+        "bytes": 4094,
+        "sha256": "3c3b620ab32faf55be42ffab6dc593db614622d93a2f8a12ce7bfe6c9acc09f9",
+        "reason": "FR01/FR04: preserve manual login draft; use existing guarded saved-account operations and masked UI, temporary-session notice and owner-bound workspace rebind.",
+        "origin": {
+          "kind": "architect-one-sentence-prd-integration",
+          "record": "provenance/r68-source-integration.json",
+          "originalSourceSha256": "820f5a55d09d7feb742aa613e02c907caec53d7b6080f965709366fc041b85cf"
+        },
+        "evidence": [
+          {
+            "path": "provenance/build90-membership-source-bindings-r1.json",
+            "bytes": 64991,
+            "sha256": "b2b248b57730c3b76d6053d6ade8affc3538a688d47592e6b655352f1c653af5"
+          }
+        ],
+        "previousRevision": {
+          "path": "core/packages/client/ui-membership/src/client/membership.ts",
+          "bytes": 3854,
+          "sha256": "820f5a55d09d7feb742aa613e02c907caec53d7b6080f965709366fc041b85cf",
+          "origin": {
+            "kind": "b84-sourcemap-content",
+            "map": "baishang-entry/core/packages/client/ui-membership/lib/client.js.map",
+            "mapSha256": "4f21f5ecbd01f557d9d1dcab98421713cdb7a365616142cfa007f007fed350a4",
+            "sourceIndex": 0,
+            "sourcePath": "packages/client/ui-membership/src/client/membership.ts"
+          }
+        }
       }
     },
     {
@@ -11612,6 +11984,35 @@
         "mapSha256": "4f21f5ecbd01f557d9d1dcab98421713cdb7a365616142cfa007f007fed350a4",
         "sourceIndex": 13,
         "sourcePath": "packages/client/ui-membership/src/client/register-membership.ts"
+      },
+      "migrationRevision": {
+        "bytes": 7568,
+        "sha256": "f0fc14b9c2c7a6c7336799211dcf5c970b76968a3aae0a39b5d60bd6b4f14d35",
+        "reason": "FR01/FR04: preserve manual login draft; use existing guarded saved-account operations and masked UI, temporary-session notice and owner-bound workspace rebind.",
+        "origin": {
+          "kind": "architect-one-sentence-prd-integration",
+          "record": "provenance/r68-source-integration.json",
+          "originalSourceSha256": "cb5cac973f8411ec82841810841e221c99da1985db6d2320d149cb842bee63b9"
+        },
+        "evidence": [
+          {
+            "path": "provenance/build90-membership-source-bindings-r1.json",
+            "bytes": 64991,
+            "sha256": "b2b248b57730c3b76d6053d6ade8affc3538a688d47592e6b655352f1c653af5"
+          }
+        ],
+        "previousRevision": {
+          "path": "core/packages/client/ui-membership/src/client/register-membership.ts",
+          "bytes": 7460,
+          "sha256": "cb5cac973f8411ec82841810841e221c99da1985db6d2320d149cb842bee63b9",
+          "origin": {
+            "kind": "b84-sourcemap-content",
+            "map": "baishang-entry/core/packages/client/ui-membership/lib/client.js.map",
+            "mapSha256": "4f21f5ecbd01f557d9d1dcab98421713cdb7a365616142cfa007f007fed350a4",
+            "sourceIndex": 13,
+            "sourcePath": "packages/client/ui-membership/src/client/register-membership.ts"
+          }
+        }
       }
     },
     {
@@ -11626,24 +12027,41 @@
         "sourcePath": "packages/client/ui-membership/src/client/session-display.ts"
       },
       "migrationRevision": {
-        "bytes": 27658,
-        "sha256": "eb58b475c09afedea7c39da3ad1b4be5e87f82bcad6325aa3c14f4c15467d673",
-        "reason": "R68 R384 Gate2 exact adopted shared/account/R10 source; normal integrated emission and review pending.",
+        "bytes": 28659,
+        "sha256": "3d45d434b561c5461fb9034685540d0bb81f40a0243d50357ae8a8919c02d919",
+        "reason": "FR01/FR04: preserve manual login draft; use existing guarded saved-account operations and masked UI, temporary-session notice and owner-bound workspace rebind.",
         "origin": {
-          "kind": "t5-r68-gate2-source-integration",
+          "kind": "architect-one-sentence-prd-integration",
           "record": "provenance/r68-source-integration.json",
-          "originalSourceSha256": "ed0dd2346d750d581af130d77d0bd9ee9b77ee5013e9172dad038877cf324e20"
+          "originalSourceSha256": "eb58b475c09afedea7c39da3ad1b4be5e87f82bcad6325aa3c14f4c15467d673"
         },
+        "evidence": [
+          {
+            "path": "provenance/build90-membership-source-bindings-r1.json",
+            "bytes": 64991,
+            "sha256": "b2b248b57730c3b76d6053d6ade8affc3538a688d47592e6b655352f1c653af5"
+          }
+        ],
         "previousRevision": {
-          "path": "core/packages/client/ui-membership/src/client/session-display.ts",
-          "bytes": 27618,
-          "sha256": "ed0dd2346d750d581af130d77d0bd9ee9b77ee5013e9172dad038877cf324e20",
+          "bytes": 27658,
+          "sha256": "eb58b475c09afedea7c39da3ad1b4be5e87f82bcad6325aa3c14f4c15467d673",
+          "reason": "R68 R384 Gate2 exact adopted shared/account/R10 source; normal integrated emission and review pending.",
           "origin": {
-            "kind": "b84-sourcemap-content",
-            "map": "baishang-entry/core/packages/client/ui-membership/lib/client.js.map",
-            "mapSha256": "4f21f5ecbd01f557d9d1dcab98421713cdb7a365616142cfa007f007fed350a4",
-            "sourceIndex": 8,
-            "sourcePath": "packages/client/ui-membership/src/client/session-display.ts"
+            "kind": "t5-r68-gate2-source-integration",
+            "record": "provenance/r68-source-integration.json",
+            "originalSourceSha256": "ed0dd2346d750d581af130d77d0bd9ee9b77ee5013e9172dad038877cf324e20"
+          },
+          "previousRevision": {
+            "path": "core/packages/client/ui-membership/src/client/session-display.ts",
+            "bytes": 27618,
+            "sha256": "ed0dd2346d750d581af130d77d0bd9ee9b77ee5013e9172dad038877cf324e20",
+            "origin": {
+              "kind": "b84-sourcemap-content",
+              "map": "baishang-entry/core/packages/client/ui-membership/lib/client.js.map",
+              "mapSha256": "4f21f5ecbd01f557d9d1dcab98421713cdb7a365616142cfa007f007fed350a4",
+              "sourceIndex": 8,
+              "sourcePath": "packages/client/ui-membership/src/client/session-display.ts"
+            }
           }
         }
       }
@@ -11670,14 +12088,31 @@
         "acceptance": "COMPONENT_ONLY_NOT_FULL_BUILD"
       },
       "migrationRevision": {
-        "bytes": 29343,
-        "sha256": "58dbf1f7b9aa520e141505bcaab82f47d16a69f2959046c812255be91d151aaf",
-        "reason": "Restore the cumulative source chain whose original generated runtime was bound to fixed B84.",
+        "bytes": 32219,
+        "sha256": "387c66540ebfd0e396135fc7f248874fbb6e1c96b4861b0d2ed1dde1056414bc",
+        "reason": "FR01/FR04: preserve manual login draft; use existing guarded saved-account operations and masked UI, temporary-session notice and owner-bound workspace rebind.",
         "origin": {
-          "kind": "t7-b84-cumulative-source",
-          "selection": "provenance/client-source-closure.json",
-          "delivery": "login-denied-repair-20261012-r1",
-          "originalSourceSha256": "a5d563684584653dcfeb20ed8b05452ad02ab216190e980c7edfc4ce425dbba0"
+          "kind": "architect-one-sentence-prd-integration",
+          "record": "provenance/r68-source-integration.json",
+          "originalSourceSha256": "58dbf1f7b9aa520e141505bcaab82f47d16a69f2959046c812255be91d151aaf"
+        },
+        "evidence": [
+          {
+            "path": "provenance/build90-membership-source-bindings-r1.json",
+            "bytes": 64991,
+            "sha256": "b2b248b57730c3b76d6053d6ade8affc3538a688d47592e6b655352f1c653af5"
+          }
+        ],
+        "previousRevision": {
+          "bytes": 29343,
+          "sha256": "58dbf1f7b9aa520e141505bcaab82f47d16a69f2959046c812255be91d151aaf",
+          "reason": "Restore the cumulative source chain whose original generated runtime was bound to fixed B84.",
+          "origin": {
+            "kind": "t7-b84-cumulative-source",
+            "selection": "provenance/client-source-closure.json",
+            "delivery": "login-denied-repair-20261012-r1",
+            "originalSourceSha256": "a5d563684584653dcfeb20ed8b05452ad02ab216190e980c7edfc4ce425dbba0"
+          }
         }
       }
     },
@@ -11703,14 +12138,31 @@
         "acceptance": "UNVERIFIED_HISTORICAL_INPUT"
       },
       "migrationRevision": {
-        "bytes": 13500,
-        "sha256": "9103af96de9ee2f1b5a849d79b1be5752d3ff14c0b5845dcccaac2b0ab529153",
-        "reason": "Restore the cumulative source chain whose original generated runtime was bound to fixed B84.",
+        "bytes": 14131,
+        "sha256": "d5b96ce36c653ac8d4f60d0696422053f0aa802fb72834ae0c075fa8c6e7516e",
+        "reason": "FR01/FR04: preserve manual login draft; use existing guarded saved-account operations and masked UI, temporary-session notice and owner-bound workspace rebind.",
         "origin": {
-          "kind": "t7-b84-cumulative-source",
-          "selection": "provenance/client-source-closure.json",
-          "delivery": "login-denied-repair-20261012-r1",
-          "originalSourceSha256": "39579151df59bbc5027f829a23f3216868af1c28ab374fab38f32eff25bc1aa6"
+          "kind": "architect-one-sentence-prd-integration",
+          "record": "provenance/r68-source-integration.json",
+          "originalSourceSha256": "9103af96de9ee2f1b5a849d79b1be5752d3ff14c0b5845dcccaac2b0ab529153"
+        },
+        "evidence": [
+          {
+            "path": "provenance/build90-membership-source-bindings-r1.json",
+            "bytes": 64991,
+            "sha256": "b2b248b57730c3b76d6053d6ade8affc3538a688d47592e6b655352f1c653af5"
+          }
+        ],
+        "previousRevision": {
+          "bytes": 13500,
+          "sha256": "9103af96de9ee2f1b5a849d79b1be5752d3ff14c0b5845dcccaac2b0ab529153",
+          "reason": "Restore the cumulative source chain whose original generated runtime was bound to fixed B84.",
+          "origin": {
+            "kind": "t7-b84-cumulative-source",
+            "selection": "provenance/client-source-closure.json",
+            "delivery": "login-denied-repair-20261012-r1",
+            "originalSourceSha256": "39579151df59bbc5027f829a23f3216868af1c28ab374fab38f32eff25bc1aa6"
+          }
         }
       }
     },
@@ -15824,6 +16276,35 @@
         "mapSha256": "65085686404856f6b934fba0e579efd61f322e339bb2207840e429376c8cc906",
         "sourceIndex": 8,
         "sourcePath": "packages/client/ui-settings-general/src/client/CurrentVersionRow.tsx"
+      },
+      "migrationRevision": {
+        "bytes": 1572,
+        "sha256": "345883d437719a14b6c10d1fd06d4477900de952f5b17d9a56fce37ea9183aa2",
+        "reason": "Owner Build90: display actual authoritative build number with version; no hardcoded build or updater-version change.",
+        "origin": {
+          "kind": "architect-one-sentence-prd-integration",
+          "record": "provenance/r68-source-integration.json",
+          "originalSourceSha256": "1b363fa12a68958c44871f83f06ad4b321c7a56d5ca33cb2e5ccbbfe2a0afc58"
+        },
+        "evidence": [
+          {
+            "path": "provenance/build90-membership-source-bindings-r1.json",
+            "bytes": 64991,
+            "sha256": "b2b248b57730c3b76d6053d6ade8affc3538a688d47592e6b655352f1c653af5"
+          }
+        ],
+        "previousRevision": {
+          "path": "core/packages/client/ui-settings-general/src/client/CurrentVersionRow.tsx",
+          "bytes": 728,
+          "sha256": "1b363fa12a68958c44871f83f06ad4b321c7a56d5ca33cb2e5ccbbfe2a0afc58",
+          "origin": {
+            "kind": "b84-sourcemap-content",
+            "map": "baishang-entry/core/packages/client/ui-settings-general/lib/client.js.map",
+            "mapSha256": "65085686404856f6b934fba0e579efd61f322e339bb2207840e429376c8cc906",
+            "sourceIndex": 8,
+            "sourcePath": "packages/client/ui-settings-general/src/client/CurrentVersionRow.tsx"
+          }
+        }
       }
     },
     {
@@ -22905,23 +23386,57 @@
         "acceptance": "UNVERIFIED_HISTORICAL_INPUT"
       },
       "migrationRevision": {
-        "bytes": 30970,
-        "sha256": "7f09b6ecf379e096ad40c1c59193435e6f04885e8f1b296aab989a7ae24a9787",
-        "reason": "R68 ROOT-fixed image R2 exact eight sources plus original gen-persistence-catalog runtime output. Preserve prior source history. Normal compiler/native AgentLoop verification pending; not installed acceptance.",
+        "bytes": 31026,
+        "sha256": "6c324289c9ec4113b39d2b6b09af7cc5f21b3062b3a75de2aa1e9087414fc4e6",
+        "reason": "FR03: persist original master-task terminal before stream/snapshot visibility; preserve original session and partial outcomes.",
         "origin": {
-          "kind": "t5-r68-source-integration",
+          "kind": "architect-one-sentence-prd-integration",
           "record": "provenance/r68-source-integration.json",
           "originalSourceSha256": "3d2f6a0638667482eb7827074ea1e9981a37389d91928fee64b985ebd9db32ed"
         },
+        "evidence": [
+          {
+            "path": "provenance/build90-membership-source-bindings-r3.json",
+            "bytes": 5056,
+            "sha256": "b5b0ad158a49953c1d7b1789db1c50526e1aa41a7e79f8c9879bdf117f5aba11"
+          }
+        ],
         "previousRevision": {
-          "path": "core/packages/core/agent-loop/src/agent.ts",
-          "bytes": 30211,
-          "sha256": "3d2f6a0638667482eb7827074ea1e9981a37389d91928fee64b985ebd9db32ed",
+          "bytes": 31026,
+          "sha256": "6c324289c9ec4113b39d2b6b09af7cc5f21b3062b3a75de2aa1e9087414fc4e6",
+          "reason": "FR03: persist original master-task terminal before stream/snapshot visibility; preserve original session and partial outcomes.",
           "origin": {
-            "kind": "t7-verified-t5-source-input",
-            "delivery": "T5-source-build-inputs-20261020T095959Z",
-            "path": "sources/historical-inputs/core/packages/core/agent-loop/src/agent.ts",
-            "acceptance": "UNVERIFIED_HISTORICAL_INPUT"
+            "kind": "architect-one-sentence-prd-integration",
+            "record": "provenance/r68-source-integration.json",
+            "originalSourceSha256": "7f09b6ecf379e096ad40c1c59193435e6f04885e8f1b296aab989a7ae24a9787"
+          },
+          "evidence": [
+            {
+              "path": "provenance/build90-membership-source-bindings-r1.json",
+              "bytes": 64991,
+              "sha256": "b2b248b57730c3b76d6053d6ade8affc3538a688d47592e6b655352f1c653af5"
+            }
+          ],
+          "previousRevision": {
+            "bytes": 30970,
+            "sha256": "7f09b6ecf379e096ad40c1c59193435e6f04885e8f1b296aab989a7ae24a9787",
+            "reason": "R68 ROOT-fixed image R2 exact eight sources plus original gen-persistence-catalog runtime output. Preserve prior source history. Normal compiler/native AgentLoop verification pending; not installed acceptance.",
+            "origin": {
+              "kind": "t5-r68-source-integration",
+              "record": "provenance/r68-source-integration.json",
+              "originalSourceSha256": "3d2f6a0638667482eb7827074ea1e9981a37389d91928fee64b985ebd9db32ed"
+            },
+            "previousRevision": {
+              "path": "core/packages/core/agent-loop/src/agent.ts",
+              "bytes": 30211,
+              "sha256": "3d2f6a0638667482eb7827074ea1e9981a37389d91928fee64b985ebd9db32ed",
+              "origin": {
+                "kind": "t7-verified-t5-source-input",
+                "delivery": "T5-source-build-inputs-20261020T095959Z",
+                "path": "sources/historical-inputs/core/packages/core/agent-loop/src/agent.ts",
+                "acceptance": "UNVERIFIED_HISTORICAL_INPUT"
+              }
+            }
           }
         }
       }
@@ -28821,6 +29336,34 @@
         "repository": "deepseek-ai/deepseek-harness",
         "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
         "path": "packages/fs/tool-fs-search/src/glob.ts"
+      },
+      "migrationRevision": {
+        "bytes": 18608,
+        "sha256": "c2223885245d1d7e4ae9f5adf09f20d2963771c101b5ea9a933c2d3ffaa2855e",
+        "reason": "One-sentence PRD: exact dialogue projection, native per-source selection and paged directory contracts; local source candidate only.",
+        "origin": {
+          "kind": "architect-one-sentence-prd-integration",
+          "record": "provenance/r68-source-integration.json",
+          "originalSourceSha256": "37c85bc8f63e925cdab8c63e11e28b8420cbb4560a03efb87cf4a2a45b6dae6e"
+        },
+        "evidence": [
+          {
+            "path": "provenance/one-sentence-prd-source-bindings.json",
+            "bytes": 1127,
+            "sha256": "064c9d7a50a4ac97caf92a8ede3a5000264523ea1f6717157d28be67306012a3"
+          }
+        ],
+        "previousRevision": {
+          "path": "core/packages/fs/tool-fs-search/src/glob.ts",
+          "bytes": 17144,
+          "sha256": "37c85bc8f63e925cdab8c63e11e28b8420cbb4560a03efb87cf4a2a45b6dae6e",
+          "origin": {
+            "kind": "upstream-git",
+            "repository": "deepseek-ai/deepseek-harness",
+            "commit": "477b4f420553e8a52c2fbccc464d7561b239c443",
+            "path": "packages/fs/tool-fs-search/src/glob.ts"
+          }
+        }
       }
     },
     {
@@ -35043,269 +35586,337 @@
         "sourceSelection": "provenance/authored-video-inputs.json"
       },
       "migrationRevision": {
-        "bytes": 326787,
-        "sha256": "b03d5ece993aaf3d3016d2a1d112454451941ec130b5e95220c723d653f017fe",
-        "reason": "Build89 accepted three-tool integration: bound edited cover receipts, current work and draft checks; preserve original source and complete revision history.",
+        "bytes": 338310,
+        "sha256": "ea6c116524ed188afd31370f609fa56b92f3f1683f9c0c9ba7d4e8661f7181dc",
+        "reason": "Build90 continuation: exact copy-only render contract and context-correction revision audit budget; normal source and wire adoption, not App or live acceptance.",
         "origin": {
-          "kind": "t5-build89-main-r69-normal-integration",
+          "kind": "architect-one-sentence-prd-integration",
           "record": "provenance/r68-source-integration.json",
-          "originalSourceSha256": "9ff09606f6dfead40c89ce05bd45f6a4f7aec64e51b29050caaae90a2e4051dd"
+          "originalSourceSha256": "125642e367e15531df31cca9fa0782bf007dc2d35a5d28942de6b63ce98acf1c"
         },
         "evidence": [
           {
-            "bytes": 617,
-            "sha256": "54f746481c5361c0185aae8f2c0d3c732378fd6de609f3fb5e9ac5b6df716df9",
-            "path": "../../outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/r69-priority-execution-20261029-r1/t5-build89-main-r69-addon-d-mediafit-integration-20261029-r1/THREE-TOOLS-SOURCE-PROVENANCE-BINDINGS-R2.json"
+            "path": "provenance/build90-membership-source-bindings-r4.json",
+            "bytes": 55756,
+            "sha256": "ccfa2fd098953fe1dce4f90a4723e790e5769375fde18eefcec7c2d11b147b0a"
           }
         ],
         "previousRevision": {
-          "bytes": 326511,
-          "sha256": "a99d83e41607d3cb397d08ebcd0c2f8a1d5593d81c716822a81851bc1061eab1",
-          "reason": "Build89 accepted three-tool integration: bound edited cover receipts, current work and draft checks; preserve original source and complete revision history.",
+          "bytes": 337623,
+          "sha256": "125642e367e15531df31cca9fa0782bf007dc2d35a5d28942de6b63ce98acf1c",
+          "reason": "Build90 HF9/B8/B34: retain real render commands and emit verified per-work video plus platform copy through existing producer, artifact proof and closed tool contracts.",
           "origin": {
-            "kind": "t5-build89-main-r69-normal-integration",
+            "kind": "architect-one-sentence-prd-integration",
             "record": "provenance/r68-source-integration.json",
-            "originalSourceSha256": "9ff09606f6dfead40c89ce05bd45f6a4f7aec64e51b29050caaae90a2e4051dd"
+            "originalSourceSha256": "82251b1f3adfb759150a70b2818c86697a16ef74ac177702cc32ea897d9ef0aa"
           },
           "evidence": [
             {
-              "bytes": 1076,
-              "sha256": "8aa8b9cef5f836ff07ecb836751eab797f2a15aaf750878b3d393f010fd4b558",
-              "path": "../../outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/r69-priority-execution-20261029-r1/t5-build89-main-r69-addon-d-mediafit-integration-20261029-r1/THREE-TOOLS-SOURCE-PROVENANCE-BINDINGS-R1.json"
+              "path": "provenance/build90-membership-source-bindings-r1.json",
+              "bytes": 64991,
+              "sha256": "b2b248b57730c3b76d6053d6ade8affc3538a688d47592e6b655352f1c653af5"
             }
           ],
           "previousRevision": {
-            "bytes": 321749,
-            "sha256": "acbd9d3b42b1dc956cc75d225edcf76d0ef72f2ee9f8acbdc228163dd7cdec59",
-            "reason": "Build89 normal main R69/addon/D and providerError A integration; source and producer observations are distinct from T6, full CI and installed business acceptance.",
+            "bytes": 331461,
+            "sha256": "82251b1f3adfb759150a70b2818c86697a16ef74ac177702cc32ea897d9ef0aa",
+            "reason": "T6 R3: original per-source word validation before compose admission; scoped correction without replay.",
             "origin": {
-              "kind": "t5-build89-main-r69-normal-integration",
+              "kind": "architect-one-sentence-prd-integration",
               "record": "provenance/r68-source-integration.json",
               "originalSourceSha256": "9ff09606f6dfead40c89ce05bd45f6a4f7aec64e51b29050caaae90a2e4051dd"
             },
             "evidence": [
               {
-                "path": "../../outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/r69-priority-execution-20261029-r1/t5-build89-main-r69-addon-d-mediafit-integration-20261029-r1/SOURCE-PROVENANCE-BINDINGS-R1.json",
-                "bytes": 5855,
-                "sha256": "8be1b679eb2c41ff90c8846309a73888050f867d8d1169dc00a4c1d59a5ca4ee"
+                "path": "provenance/one-sentence-prd-t6-r1-source-bindings.json",
+                "bytes": 1358,
+                "sha256": "f5c7c4ab08f3731cffd64e24a8006acca54f244e3a5225452da2f16233414bb1"
               }
             ],
             "previousRevision": {
-              "bytes": 324606,
-              "sha256": "758c7e1954442a5e01434c81bf8ccc0905926fbbe122052891b8ceb557e0a7af",
-              "reason": "Build88 minimal stability supplement: retain quick task authority, propagate reservation cancellation, and sanitize membership diagnostics. Normal Host compiler/generator/finalizers and scoped regressions are recorded separately; no full CI, installed runtime or business acceptance is asserted.",
+              "bytes": 330835,
+              "sha256": "5482c93d415289863a65bfb3ee02448ffb1fdd91d090b349a38d97f35f1fe379",
+              "reason": "One-sentence PRD: exact dialogue projection, native per-source selection and paged directory contracts; local source candidate only.",
               "origin": {
-                "kind": "t5-r68-source-integration",
+                "kind": "architect-one-sentence-prd-integration",
                 "record": "provenance/r68-source-integration.json",
                 "originalSourceSha256": "9ff09606f6dfead40c89ce05bd45f6a4f7aec64e51b29050caaae90a2e4051dd"
               },
+              "evidence": [
+                {
+                  "path": "provenance/one-sentence-prd-source-bindings.json",
+                  "bytes": 1127,
+                  "sha256": "064c9d7a50a4ac97caf92a8ede3a5000264523ea1f6717157d28be67306012a3"
+                }
+              ],
               "previousRevision": {
-                "bytes": 324576,
-                "sha256": "241b6c7b20b4e42fee260baa04f0275b198bb7cc0111c0b601d88bdf71512614",
-                "reason": "Build88 cumulative real-entry R1-R53 integration and scoped T6 findings correction. Normal Host compiler/generator/finalizers and scoped regressions are recorded separately; no full CI, installed runtime or business acceptance is asserted.",
+                "bytes": 326787,
+                "sha256": "b03d5ece993aaf3d3016d2a1d112454451941ec130b5e95220c723d653f017fe",
+                "reason": "Build89 accepted three-tool integration: bound edited cover receipts, current work and draft checks; preserve original source and complete revision history.",
                 "origin": {
-                  "kind": "t5-r68-source-integration",
+                  "kind": "t5-build89-main-r69-normal-integration",
                   "record": "provenance/r68-source-integration.json",
                   "originalSourceSha256": "9ff09606f6dfead40c89ce05bd45f6a4f7aec64e51b29050caaae90a2e4051dd"
                 },
+                "evidence": [
+                  {
+                    "bytes": 617,
+                    "sha256": "54f746481c5361c0185aae8f2c0d3c732378fd6de609f3fb5e9ac5b6df716df9",
+                    "path": "../../outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/r69-priority-execution-20261029-r1/t5-build89-main-r69-addon-d-mediafit-integration-20261029-r1/THREE-TOOLS-SOURCE-PROVENANCE-BINDINGS-R2.json"
+                  }
+                ],
                 "previousRevision": {
-                  "bytes": 321316,
-                  "sha256": "140f7899260da3e07f0fa83bed0b13cee46249bf903739d4f99c9ea7411d7a3d",
-                  "reason": "Owner removed once-settings UI and every live consumer; current-task output and legacy font alias handling retained. Targeted source verification only; new whole build, CI, signed App and live acceptance pending.",
+                  "bytes": 326511,
+                  "sha256": "a99d83e41607d3cb397d08ebcd0c2f8a1d5593d81c716822a81851bc1061eab1",
+                  "reason": "Build89 accepted three-tool integration: bound edited cover receipts, current work and draft checks; preserve original source and complete revision history.",
                   "origin": {
-                    "kind": "t5-r68-source-integration",
+                    "kind": "t5-build89-main-r69-normal-integration",
                     "record": "provenance/r68-source-integration.json",
                     "originalSourceSha256": "9ff09606f6dfead40c89ce05bd45f6a4f7aec64e51b29050caaae90a2e4051dd"
                   },
+                  "evidence": [
+                    {
+                      "bytes": 1076,
+                      "sha256": "8aa8b9cef5f836ff07ecb836751eab797f2a15aaf750878b3d393f010fd4b558",
+                      "path": "../../outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/r69-priority-execution-20261029-r1/t5-build89-main-r69-addon-d-mediafit-integration-20261029-r1/THREE-TOOLS-SOURCE-PROVENANCE-BINDINGS-R1.json"
+                    }
+                  ],
                   "previousRevision": {
-                    "bytes": 323383,
-                    "sha256": "e9ac5f40f094bb3ce78d010fa908cfbf53dc1a5e7e904a0f721e457e337f7d72",
-                    "reason": "R68 integrated B1v2 and B2-B5 source correction in an independent complete repository copy. Normal outputs and original T6 review are separate evidence; this source revision does not assert full CI or release acceptance.",
+                    "bytes": 321749,
+                    "sha256": "acbd9d3b42b1dc956cc75d225edcf76d0ef72f2ee9f8acbdc228163dd7cdec59",
+                    "reason": "Build89 normal main R69/addon/D and providerError A integration; source and producer observations are distinct from T6, full CI and installed business acceptance.",
                     "origin": {
-                      "kind": "t5-r68-source-integration",
+                      "kind": "t5-build89-main-r69-normal-integration",
                       "record": "provenance/r68-source-integration.json",
                       "originalSourceSha256": "9ff09606f6dfead40c89ce05bd45f6a4f7aec64e51b29050caaae90a2e4051dd"
                     },
+                    "evidence": [
+                      {
+                        "path": "../../outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/r69-priority-execution-20261029-r1/t5-build89-main-r69-addon-d-mediafit-integration-20261029-r1/SOURCE-PROVENANCE-BINDINGS-R1.json",
+                        "bytes": 5855,
+                        "sha256": "8be1b679eb2c41ff90c8846309a73888050f867d8d1169dc00a4c1d59a5ca4ee"
+                      }
+                    ],
                     "previousRevision": {
-                      "bytes": 321467,
-                      "sha256": "e30409d7d984f32ef2ccc97884fb4d41ee455a8a2c4cf1a098ad02987011d7b1",
-                      "reason": "R68 R384 final reviewed source adoption; source only and unbuilt, generated outputs NOT_SYNCED. Historical build evidence does not verify this revision.",
+                      "bytes": 324606,
+                      "sha256": "758c7e1954442a5e01434c81bf8ccc0905926fbbe122052891b8ceb557e0a7af",
+                      "reason": "Build88 minimal stability supplement: retain quick task authority, propagate reservation cancellation, and sanitize membership diagnostics. Normal Host compiler/generator/finalizers and scoped regressions are recorded separately; no full CI, installed runtime or business acceptance is asserted.",
                       "origin": {
                         "kind": "t5-r68-source-integration",
                         "record": "provenance/r68-source-integration.json",
                         "originalSourceSha256": "9ff09606f6dfead40c89ce05bd45f6a4f7aec64e51b29050caaae90a2e4051dd"
                       },
                       "previousRevision": {
-                        "bytes": 319175,
-                        "sha256": "29bf6a0a87bb6862ca04515a52edfcf2033da1a0d98f6aa31ffba19e019ac594",
-                        "reason": "R68 R384 reviewed continuation source integration committed in 993b836; source only, successor full build and CI remain pending.",
+                        "bytes": 324576,
+                        "sha256": "241b6c7b20b4e42fee260baa04f0275b198bb7cc0111c0b601d88bdf71512614",
+                        "reason": "Build88 cumulative real-entry R1-R53 integration and scoped T6 findings correction. Normal Host compiler/generator/finalizers and scoped regressions are recorded separately; no full CI, installed runtime or business acceptance is asserted.",
                         "origin": {
                           "kind": "t5-r68-source-integration",
                           "record": "provenance/r68-source-integration.json",
                           "originalSourceSha256": "9ff09606f6dfead40c89ce05bd45f6a4f7aec64e51b29050caaae90a2e4051dd"
                         },
                         "previousRevision": {
-                          "bytes": 312074,
-                          "sha256": "bc05960b03c052bcb4ce979d5b1b646bd9e1a74c5fe318c058865ca85c391aee",
-                          "reason": "R68 Gate2 original T6 G2-F01 scoped own-commit repair; current normal emission/review pending.",
+                          "bytes": 321316,
+                          "sha256": "140f7899260da3e07f0fa83bed0b13cee46249bf903739d4f99c9ea7411d7a3d",
+                          "reason": "Owner removed once-settings UI and every live consumer; current-task output and legacy font alias handling retained. Targeted source verification only; new whole build, CI, signed App and live acceptance pending.",
                           "origin": {
-                            "kind": "t5-r68-gate2-source-integration",
+                            "kind": "t5-r68-source-integration",
                             "record": "provenance/r68-source-integration.json",
                             "originalSourceSha256": "9ff09606f6dfead40c89ce05bd45f6a4f7aec64e51b29050caaae90a2e4051dd"
                           },
                           "previousRevision": {
-                            "bytes": 311862,
-                            "sha256": "e7eceb9bb1c53a0b5988907d41cd68cda8f711c003f7be7335db8b42d8dbf826",
-                            "reason": "R68 Gate2 original T6 G2-F01 scoped own-commit repair; current normal emission/review pending.",
+                            "bytes": 323383,
+                            "sha256": "e9ac5f40f094bb3ce78d010fa908cfbf53dc1a5e7e904a0f721e457e337f7d72",
+                            "reason": "R68 integrated B1v2 and B2-B5 source correction in an independent complete repository copy. Normal outputs and original T6 review are separate evidence; this source revision does not assert full CI or release acceptance.",
                             "origin": {
-                              "kind": "t5-r68-gate2-source-integration",
+                              "kind": "t5-r68-source-integration",
                               "record": "provenance/r68-source-integration.json",
                               "originalSourceSha256": "9ff09606f6dfead40c89ce05bd45f6a4f7aec64e51b29050caaae90a2e4051dd"
                             },
                             "previousRevision": {
-                              "bytes": 310984,
-                              "sha256": "5486654653e3928bec775a0e6b8ecf292a1dd22fe567bbdbb6b1bd84127c9ce3",
-                              "reason": "R68 R384 Gate2 exact adopted shared/account/R10 source; normal integrated emission and review pending.",
+                              "bytes": 321467,
+                              "sha256": "e30409d7d984f32ef2ccc97884fb4d41ee455a8a2c4cf1a098ad02987011d7b1",
+                              "reason": "R68 R384 final reviewed source adoption; source only and unbuilt, generated outputs NOT_SYNCED. Historical build evidence does not verify this revision.",
                               "origin": {
-                                "kind": "t5-r68-gate2-source-integration",
+                                "kind": "t5-r68-source-integration",
                                 "record": "provenance/r68-source-integration.json",
                                 "originalSourceSha256": "9ff09606f6dfead40c89ce05bd45f6a4f7aec64e51b29050caaae90a2e4051dd"
                               },
                               "previousRevision": {
-                                "bytes": 286476,
-                                "sha256": "63fc0cc5a4fb7355747ea8f1135fbafcf1826622b0dfc3176ec2d568dff8cbe9",
-                                "reason": "R68 R384 adopted source integration; source only, current build not yet verified.",
+                                "bytes": 319175,
+                                "sha256": "29bf6a0a87bb6862ca04515a52edfcf2033da1a0d98f6aa31ffba19e019ac594",
+                                "reason": "R68 R384 reviewed continuation source integration committed in 993b836; source only, successor full build and CI remain pending.",
                                 "origin": {
                                   "kind": "t5-r68-source-integration",
                                   "record": "provenance/r68-source-integration.json",
                                   "originalSourceSha256": "9ff09606f6dfead40c89ce05bd45f6a4f7aec64e51b29050caaae90a2e4051dd"
                                 },
                                 "previousRevision": {
-                                  "bytes": 283520,
-                                  "sha256": "908494abae5a03a62ba4b892f59a3951e445131ca6d4d5ee2cf44526e6c97486",
-                                  "reason": "R67 R4 R350: bounded cover receipt reading, bound frame-rate domain and closed diagnostic projection; source only.",
+                                  "bytes": 312074,
+                                  "sha256": "bc05960b03c052bcb4ce979d5b1b646bd9e1a74c5fe318c058865ca85c391aee",
+                                  "reason": "R68 Gate2 original T6 G2-F01 scoped own-commit repair; current normal emission/review pending.",
                                   "origin": {
-                                    "kind": "t5-r67-source-integration",
-                                    "originalSourceSha256": "9ff09606f6dfead40c89ce05bd45f6a4f7aec64e51b29050caaae90a2e4051dd",
-                                    "record": "provenance/r67-source-integration.json"
+                                    "kind": "t5-r68-gate2-source-integration",
+                                    "record": "provenance/r68-source-integration.json",
+                                    "originalSourceSha256": "9ff09606f6dfead40c89ce05bd45f6a4f7aec64e51b29050caaae90a2e4051dd"
+                                  },
+                                  "previousRevision": {
+                                    "bytes": 311862,
+                                    "sha256": "e7eceb9bb1c53a0b5988907d41cd68cda8f711c003f7be7335db8b42d8dbf826",
+                                    "reason": "R68 Gate2 original T6 G2-F01 scoped own-commit repair; current normal emission/review pending.",
+                                    "origin": {
+                                      "kind": "t5-r68-gate2-source-integration",
+                                      "record": "provenance/r68-source-integration.json",
+                                      "originalSourceSha256": "9ff09606f6dfead40c89ce05bd45f6a4f7aec64e51b29050caaae90a2e4051dd"
+                                    },
+                                    "previousRevision": {
+                                      "bytes": 310984,
+                                      "sha256": "5486654653e3928bec775a0e6b8ecf292a1dd22fe567bbdbb6b1bd84127c9ce3",
+                                      "reason": "R68 R384 Gate2 exact adopted shared/account/R10 source; normal integrated emission and review pending.",
+                                      "origin": {
+                                        "kind": "t5-r68-gate2-source-integration",
+                                        "record": "provenance/r68-source-integration.json",
+                                        "originalSourceSha256": "9ff09606f6dfead40c89ce05bd45f6a4f7aec64e51b29050caaae90a2e4051dd"
+                                      },
+                                      "previousRevision": {
+                                        "bytes": 286476,
+                                        "sha256": "63fc0cc5a4fb7355747ea8f1135fbafcf1826622b0dfc3176ec2d568dff8cbe9",
+                                        "reason": "R68 R384 adopted source integration; source only, current build not yet verified.",
+                                        "origin": {
+                                          "kind": "t5-r68-source-integration",
+                                          "record": "provenance/r68-source-integration.json",
+                                          "originalSourceSha256": "9ff09606f6dfead40c89ce05bd45f6a4f7aec64e51b29050caaae90a2e4051dd"
+                                        },
+                                        "previousRevision": {
+                                          "bytes": 283520,
+                                          "sha256": "908494abae5a03a62ba4b892f59a3951e445131ca6d4d5ee2cf44526e6c97486",
+                                          "reason": "R67 R4 R350: bounded cover receipt reading, bound frame-rate domain and closed diagnostic projection; source only.",
+                                          "origin": {
+                                            "kind": "t5-r67-source-integration",
+                                            "originalSourceSha256": "9ff09606f6dfead40c89ce05bd45f6a4f7aec64e51b29050caaae90a2e4051dd",
+                                            "record": "provenance/r67-source-integration.json"
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "evidence": {
+                                  "commit": "993b8363390f7a122dc3cd975cc2b542d62b07f8",
+                                  "tree": "78bb6ae5ee840f8ff779a93a037ce1d48d4aa9c6",
+                                  "blob": "1b0c94dae818a3aad9a2d45e5ad016d8ddebe11d",
+                                  "sourceManifest": {
+                                    "kind": "external-evidence",
+                                    "artifact": "SOURCE-MANIFEST-R1.json",
+                                    "bytes": 62063,
+                                    "sha256": "9b0a1f1deaaf75349a0f8c39ef6dc6a44ef8945c0d5821b77c50376b378730a0"
+                                  },
+                                  "rootFreeze": {
+                                    "kind": "external-evidence",
+                                    "artifact": "FREEZE.json",
+                                    "bytes": 62257,
+                                    "sha256": "d53b63dc7d5d8e9217a001e86d4e316f77e16f9b1c86ebac5e561340e0a3a517"
+                                  },
+                                  "commitPatch": {
+                                    "kind": "external-evidence",
+                                    "artifact": "EXACT-COMMIT-DIFF.stdout",
+                                    "bytes": 5771300,
+                                    "sha256": "11a7586bb38e98df319229bac428e5c15888755ecaa4376f372402877c73af7e"
                                   }
                                 }
+                              },
+                              "evidence": {
+                                "rootIntake": {
+                                  "kind": "external-evidence",
+                                  "artifact": "root-intake/g4-geometry-preview-legacy-repair-intake-r1/INTAKE.json",
+                                  "bytes": 684107,
+                                  "sha256": "f4400075b1dd10741a6ab65fc04401e63255847646e5f23d5697e9fbe89d3fa8"
+                                },
+                                "rootReview": {
+                                  "kind": "external-evidence",
+                                  "artifact": "root-intake/g4-geometry-preview-legacy-review-intake-r1/INTAKE.json",
+                                  "bytes": 594759,
+                                  "sha256": "31cdcbd87caf00a5191d3fd587cf5f61353a20456df9e4173bbd4de4ce162384"
+                                }
                               }
+                            },
+                            "evidence": {
+                              "request": "OWNER_FULL_COPY_INTEGRATED_DELIVERY",
+                              "sourceBinding": {
+                                "kind": "external-evidence",
+                                "artifact": "INTEGRATED-SOURCE-BINDINGS.json",
+                                "bytes": 19733,
+                                "sha256": "85e70f83aba441d3b8e2e8df6e23e8930085d91f8be8c3eca1268949dc573795"
+                              }
+                            }
+                          },
+                          "evidence": {
+                            "request": "R68-T5-REMOVE-ONCE-SETTINGS-READINESS-20261027-R1",
+                            "sourceBinding": {
+                              "kind": "external-evidence",
+                              "artifact": "once-settings-removal-readiness-20261027-r1/SOURCE-REVISION-BINDINGS.json",
+                              "bytes": 1456,
+                              "sha256": "4dff9edfcbc10cdf13ca92f70351d2326870d34e3b47c590a9f4ebefa8902bc9"
                             }
                           }
                         },
                         "evidence": {
-                          "commit": "993b8363390f7a122dc3cd975cc2b542d62b07f8",
-                          "tree": "78bb6ae5ee840f8ff779a93a037ce1d48d4aa9c6",
-                          "blob": "1b0c94dae818a3aad9a2d45e5ad016d8ddebe11d",
-                          "sourceManifest": {
+                          "request": "BUILD88_FULL_REAL_ENTRY_INTEGRATION_20261028",
+                          "sourceBinding": {
                             "kind": "external-evidence",
-                            "artifact": "SOURCE-MANIFEST-R1.json",
-                            "bytes": 62063,
-                            "sha256": "9b0a1f1deaaf75349a0f8c39ef6dc6a44ef8945c0d5821b77c50376b378730a0"
+                            "artifact": "build88-full-real-entry-integration-20261028-r1/SOURCE-REVISION-BINDINGS.json",
+                            "bytes": 829,
+                            "sha256": "cfe735ee35a8d7b8633f5b906e80c9d460359e6a5daecf28d20ac709d6c4599e"
                           },
-                          "rootFreeze": {
+                          "cumulativeHandoff": {
                             "kind": "external-evidence",
-                            "artifact": "FREEZE.json",
-                            "bytes": 62257,
-                            "sha256": "d53b63dc7d5d8e9217a001e86d4e316f77e16f9b1c86ebac5e561340e0a3a517"
+                            "artifact": "../../../../../../huizuopublish/R68-LIVE15-REAL-ENTRY-HOTFIX-20261027T1548Z/FULL-REAL-ENTRY-BUILD88-HANDOFF-20261028T063700Z/SOURCE-CONTEXT-FRESH.json",
+                            "bytes": 23966,
+                            "sha256": "27dfb97302593b8fa801f5a47e534c9edeeb0a531509c5ef6150b8628a2d6c81"
                           },
-                          "commitPatch": {
+                          "normalHostPipeline": {
                             "kind": "external-evidence",
-                            "artifact": "EXACT-COMMIT-DIFF.stdout",
-                            "bytes": 5771300,
-                            "sha256": "11a7586bb38e98df319229bac428e5c15888755ecaa4376f372402877c73af7e"
+                            "artifact": "build88-full-real-entry-integration-20261028-r1/process/normal-host-pipeline/PROCESS.json",
+                            "bytes": 2325,
+                            "sha256": "e759b2ec2cf383553f4eabc0ca60e7ee8ee606112eeb77295df0f93022c844b8"
+                          },
+                          "scopedRegression": {
+                            "kind": "external-evidence",
+                            "artifact": "build88-full-real-entry-integration-20261028-r1/process/current-history-r2/PROCESS.json",
+                            "bytes": 2492,
+                            "sha256": "dcef0e0c4a27a6e2edff1d4266c521c0cec547753d28b59d25597c39502f410c"
                           }
                         }
                       },
                       "evidence": {
-                        "rootIntake": {
+                        "request": "BUILD88_STABILITY_SUPPLEMENT_20261028",
+                        "sourceBinding": {
                           "kind": "external-evidence",
-                          "artifact": "root-intake/g4-geometry-preview-legacy-repair-intake-r1/INTAKE.json",
-                          "bytes": 684107,
-                          "sha256": "f4400075b1dd10741a6ab65fc04401e63255847646e5f23d5697e9fbe89d3fa8"
+                          "artifact": "build88-stability-supplement-20261028-r1/SOURCE-REVISION-BINDINGS.json",
+                          "bytes": 653,
+                          "sha256": "e704e0119c775e8cc64cad77bc64a1109f99fc334d4247702f82f66c8a7d49bf"
                         },
-                        "rootReview": {
+                        "authority": {
                           "kind": "external-evidence",
-                          "artifact": "root-intake/g4-geometry-preview-legacy-review-intake-r1/INTAKE.json",
-                          "bytes": 594759,
-                          "sha256": "31cdcbd87caf00a5191d3fd587cf5f61353a20456df9e4173bbd4de4ce162384"
+                          "artifact": "build88-stability-supplement-20261028-r1/AUTHORITY.json",
+                          "bytes": 25570,
+                          "sha256": "55295250ff26192aa490c5361b25827ac4679e8974199b5083efedcb803e0d63"
+                        },
+                        "normalHostPipeline": {
+                          "kind": "external-evidence",
+                          "artifact": "build88-stability-supplement-20261028-r1/process/normal-host-pipeline/PROCESS.json",
+                          "bytes": 2300,
+                          "sha256": "2df6cd455b0c877576a85a8dda90e9fe398f5ffa8d7403a50147440a58e0e1c6"
+                        },
+                        "scopedRegression": {
+                          "kind": "external-evidence",
+                          "artifact": "build88-stability-supplement-20261028-r1/process/green-source-stability-r2/PROCESS.json",
+                          "bytes": 2716,
+                          "sha256": "eeceb473f5a3cf0ea722acdb4f2b629bfba2682930579ba9d5cab400977648e7"
                         }
                       }
-                    },
-                    "evidence": {
-                      "request": "OWNER_FULL_COPY_INTEGRATED_DELIVERY",
-                      "sourceBinding": {
-                        "kind": "external-evidence",
-                        "artifact": "INTEGRATED-SOURCE-BINDINGS.json",
-                        "bytes": 19733,
-                        "sha256": "85e70f83aba441d3b8e2e8df6e23e8930085d91f8be8c3eca1268949dc573795"
-                      }
-                    }
-                  },
-                  "evidence": {
-                    "request": "R68-T5-REMOVE-ONCE-SETTINGS-READINESS-20261027-R1",
-                    "sourceBinding": {
-                      "kind": "external-evidence",
-                      "artifact": "once-settings-removal-readiness-20261027-r1/SOURCE-REVISION-BINDINGS.json",
-                      "bytes": 1456,
-                      "sha256": "4dff9edfcbc10cdf13ca92f70351d2326870d34e3b47c590a9f4ebefa8902bc9"
                     }
                   }
-                },
-                "evidence": {
-                  "request": "BUILD88_FULL_REAL_ENTRY_INTEGRATION_20261028",
-                  "sourceBinding": {
-                    "kind": "external-evidence",
-                    "artifact": "build88-full-real-entry-integration-20261028-r1/SOURCE-REVISION-BINDINGS.json",
-                    "bytes": 829,
-                    "sha256": "cfe735ee35a8d7b8633f5b906e80c9d460359e6a5daecf28d20ac709d6c4599e"
-                  },
-                  "cumulativeHandoff": {
-                    "kind": "external-evidence",
-                    "artifact": "../../../../../../huizuopublish/R68-LIVE15-REAL-ENTRY-HOTFIX-20261027T1548Z/FULL-REAL-ENTRY-BUILD88-HANDOFF-20261028T063700Z/SOURCE-CONTEXT-FRESH.json",
-                    "bytes": 23966,
-                    "sha256": "27dfb97302593b8fa801f5a47e534c9edeeb0a531509c5ef6150b8628a2d6c81"
-                  },
-                  "normalHostPipeline": {
-                    "kind": "external-evidence",
-                    "artifact": "build88-full-real-entry-integration-20261028-r1/process/normal-host-pipeline/PROCESS.json",
-                    "bytes": 2325,
-                    "sha256": "e759b2ec2cf383553f4eabc0ca60e7ee8ee606112eeb77295df0f93022c844b8"
-                  },
-                  "scopedRegression": {
-                    "kind": "external-evidence",
-                    "artifact": "build88-full-real-entry-integration-20261028-r1/process/current-history-r2/PROCESS.json",
-                    "bytes": 2492,
-                    "sha256": "dcef0e0c4a27a6e2edff1d4266c521c0cec547753d28b59d25597c39502f410c"
-                  }
-                }
-              },
-              "evidence": {
-                "request": "BUILD88_STABILITY_SUPPLEMENT_20261028",
-                "sourceBinding": {
-                  "kind": "external-evidence",
-                  "artifact": "build88-stability-supplement-20261028-r1/SOURCE-REVISION-BINDINGS.json",
-                  "bytes": 653,
-                  "sha256": "e704e0119c775e8cc64cad77bc64a1109f99fc334d4247702f82f66c8a7d49bf"
-                },
-                "authority": {
-                  "kind": "external-evidence",
-                  "artifact": "build88-stability-supplement-20261028-r1/AUTHORITY.json",
-                  "bytes": 25570,
-                  "sha256": "55295250ff26192aa490c5361b25827ac4679e8974199b5083efedcb803e0d63"
-                },
-                "normalHostPipeline": {
-                  "kind": "external-evidence",
-                  "artifact": "build88-stability-supplement-20261028-r1/process/normal-host-pipeline/PROCESS.json",
-                  "bytes": 2300,
-                  "sha256": "2df6cd455b0c877576a85a8dda90e9fe398f5ffa8d7403a50147440a58e0e1c6"
-                },
-                "scopedRegression": {
-                  "kind": "external-evidence",
-                  "artifact": "build88-stability-supplement-20261028-r1/process/green-source-stability-r2/PROCESS.json",
-                  "bytes": 2716,
-                  "sha256": "eeceb473f5a3cf0ea722acdb4f2b629bfba2682930579ba9d5cab400977648e7"
                 }
               }
             }
@@ -35436,319 +36047,130 @@
         "sourceSelection": "provenance/authored-video-inputs.json"
       },
       "migrationRevision": {
-        "bytes": 40290,
-        "sha256": "3dae1498e518de0b56851928f1bffd7b65f36bc0d38b075fb091985482532c5c",
-        "reason": "Build89 normal main R69/addon/D and providerError A integration; source and producer observations are distinct from T6, full CI and installed business acceptance.",
+        "bytes": 42764,
+        "sha256": "9338f335960d082c4d13a35ee7365280ca22eea253eb497e5ecdc8f79266459f",
+        "reason": "Build90 continuation: exact copy-only render contract and context-correction revision audit budget; normal source and wire adoption, not App or live acceptance.",
         "origin": {
-          "kind": "t5-build89-main-r69-normal-integration",
+          "kind": "architect-one-sentence-prd-integration",
           "record": "provenance/r68-source-integration.json",
-          "originalSourceSha256": "a3962c4382d8ed7fe0a4d66e52f7cede1bb2e5a4821dd982f5b3a8f8ba76eb12"
+          "originalSourceSha256": "c3514e4ae45ddbbe14663a6a7b15ff8f052d7205d62af980879fcbd733a9ed84"
         },
         "evidence": [
           {
-            "path": "../../outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/r69-priority-execution-20261029-r1/t5-build89-main-r69-addon-d-mediafit-integration-20261029-r1/SOURCE-PROVENANCE-BINDINGS-R1.json",
-            "bytes": 5855,
-            "sha256": "8be1b679eb2c41ff90c8846309a73888050f867d8d1169dc00a4c1d59a5ca4ee"
+            "path": "provenance/build90-membership-source-bindings-r4.json",
+            "bytes": 55756,
+            "sha256": "ccfa2fd098953fe1dce4f90a4723e790e5769375fde18eefcec7c2d11b147b0a"
           }
         ],
         "previousRevision": {
-          "bytes": 41145,
-          "sha256": "9af9312b540169f26780c28f340363f99f25a44ec91efba7f71f9425a9baf646",
-          "reason": "Build88 cumulative real-entry R1-R53 integration and scoped T6 findings correction. Normal Host compiler/generator/finalizers and scoped regressions are recorded separately; no full CI, installed runtime or business acceptance is asserted.",
+          "bytes": 41924,
+          "sha256": "c3514e4ae45ddbbe14663a6a7b15ff8f052d7205d62af980879fcbd733a9ed84",
+          "reason": "Build90 HF9/B8/B34: retain real render commands and emit verified per-work video plus platform copy through existing producer, artifact proof and closed tool contracts.",
           "origin": {
-            "kind": "t5-r68-source-integration",
+            "kind": "architect-one-sentence-prd-integration",
             "record": "provenance/r68-source-integration.json",
-            "originalSourceSha256": "a3962c4382d8ed7fe0a4d66e52f7cede1bb2e5a4821dd982f5b3a8f8ba76eb12"
+            "originalSourceSha256": "3348c8316bb27455e8e76b938828768db2a4c8a13a62f858be5277ec9932952f"
           },
+          "evidence": [
+            {
+              "path": "provenance/build90-membership-source-bindings-r1.json",
+              "bytes": 64991,
+              "sha256": "b2b248b57730c3b76d6053d6ade8affc3538a688d47592e6b655352f1c653af5"
+            }
+          ],
           "previousRevision": {
-            "bytes": 39850,
-            "sha256": "231e1a61fa902eb6942613cacedd54397a01018bb199bc21805dc76131f151c3",
-            "reason": "Owner removed once-settings UI and every live consumer; current-task output and legacy font alias handling retained. Targeted source verification only; new whole build, CI, signed App and live acceptance pending.",
+            "bytes": 41009,
+            "sha256": "3348c8316bb27455e8e76b938828768db2a4c8a13a62f858be5277ec9932952f",
+            "reason": "One-sentence PRD: exact dialogue projection, native per-source selection and paged directory contracts; local source candidate only.",
             "origin": {
-              "kind": "t5-r68-source-integration",
+              "kind": "architect-one-sentence-prd-integration",
               "record": "provenance/r68-source-integration.json",
               "originalSourceSha256": "a3962c4382d8ed7fe0a4d66e52f7cede1bb2e5a4821dd982f5b3a8f8ba76eb12"
             },
+            "evidence": [
+              {
+                "path": "provenance/one-sentence-prd-source-bindings.json",
+                "bytes": 1127,
+                "sha256": "064c9d7a50a4ac97caf92a8ede3a5000264523ea1f6717157d28be67306012a3"
+              }
+            ],
             "previousRevision": {
-              "bytes": 40497,
-              "sha256": "41a4257271f48eff0de96b106a7400c051cbdeb2bb4b573949cf12dcc463330e",
-              "reason": "R68 R384 reviewed continuation source integration committed in 993b836; source only, successor full build and CI remain pending.",
+              "bytes": 40290,
+              "sha256": "3dae1498e518de0b56851928f1bffd7b65f36bc0d38b075fb091985482532c5c",
+              "reason": "Build89 normal main R69/addon/D and providerError A integration; source and producer observations are distinct from T6, full CI and installed business acceptance.",
               "origin": {
-                "kind": "t5-r68-source-integration",
+                "kind": "t5-build89-main-r69-normal-integration",
                 "record": "provenance/r68-source-integration.json",
                 "originalSourceSha256": "a3962c4382d8ed7fe0a4d66e52f7cede1bb2e5a4821dd982f5b3a8f8ba76eb12"
               },
+              "evidence": [
+                {
+                  "path": "../../outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/r69-priority-execution-20261029-r1/t5-build89-main-r69-addon-d-mediafit-integration-20261029-r1/SOURCE-PROVENANCE-BINDINGS-R1.json",
+                  "bytes": 5855,
+                  "sha256": "8be1b679eb2c41ff90c8846309a73888050f867d8d1169dc00a4c1d59a5ca4ee"
+                }
+              ],
               "previousRevision": {
-                "bytes": 39985,
-                "sha256": "91f53a5145232997d981c4d8cff327d61c154356fe926a86fa377f3b2ea6b4e2",
-                "reason": "R68 R384 Gate2 exact adopted shared/account/R10 source; normal integrated emission and review pending.",
+                "bytes": 41145,
+                "sha256": "9af9312b540169f26780c28f340363f99f25a44ec91efba7f71f9425a9baf646",
+                "reason": "Build88 cumulative real-entry R1-R53 integration and scoped T6 findings correction. Normal Host compiler/generator/finalizers and scoped regressions are recorded separately; no full CI, installed runtime or business acceptance is asserted.",
                 "origin": {
-                  "kind": "t5-r68-gate2-source-integration",
+                  "kind": "t5-r68-source-integration",
                   "record": "provenance/r68-source-integration.json",
                   "originalSourceSha256": "a3962c4382d8ed7fe0a4d66e52f7cede1bb2e5a4821dd982f5b3a8f8ba76eb12"
                 },
                 "previousRevision": {
-                  "bytes": 34386,
-                  "sha256": "b077b0fedf7b255720e8dc18c6539b2342024c679c4e5e2fad8888a410d49bba",
-                  "reason": "R68 R384 adopted source integration; source only, current build not yet verified.",
+                  "bytes": 39850,
+                  "sha256": "231e1a61fa902eb6942613cacedd54397a01018bb199bc21805dc76131f151c3",
+                  "reason": "Owner removed once-settings UI and every live consumer; current-task output and legacy font alias handling retained. Targeted source verification only; new whole build, CI, signed App and live acceptance pending.",
                   "origin": {
                     "kind": "t5-r68-source-integration",
                     "record": "provenance/r68-source-integration.json",
                     "originalSourceSha256": "a3962c4382d8ed7fe0a4d66e52f7cede1bb2e5a4821dd982f5b3a8f8ba76eb12"
                   },
                   "previousRevision": {
-                    "bytes": 33739,
-                    "sha256": "ecfc176ddd3012246ae68ba0210dd8fefa8259bea3a3ac508721f834ee471b2c",
-                    "reason": "R67 canonical source integration: focused runtime, cover, error and skill-routing fixes; source result only.",
+                    "bytes": 40497,
+                    "sha256": "41a4257271f48eff0de96b106a7400c051cbdeb2bb4b573949cf12dcc463330e",
+                    "reason": "R68 R384 reviewed continuation source integration committed in 993b836; source only, successor full build and CI remain pending.",
                     "origin": {
-                      "kind": "t5-r67-source-integration",
-                      "originalSourceSha256": "a3962c4382d8ed7fe0a4d66e52f7cede1bb2e5a4821dd982f5b3a8f8ba76eb12",
-                      "record": "provenance/r67-source-integration.json"
-                    }
-                  }
-                }
-              },
-              "evidence": {
-                "commit": "993b8363390f7a122dc3cd975cc2b542d62b07f8",
-                "tree": "78bb6ae5ee840f8ff779a93a037ce1d48d4aa9c6",
-                "blob": "2d3570d029ffa1b35fc1eb2c22c06f1d6d846964",
-                "sourceManifest": {
-                  "kind": "external-evidence",
-                  "artifact": "SOURCE-MANIFEST-R1.json",
-                  "bytes": 62063,
-                  "sha256": "9b0a1f1deaaf75349a0f8c39ef6dc6a44ef8945c0d5821b77c50376b378730a0"
-                },
-                "rootFreeze": {
-                  "kind": "external-evidence",
-                  "artifact": "FREEZE.json",
-                  "bytes": 62257,
-                  "sha256": "d53b63dc7d5d8e9217a001e86d4e316f77e16f9b1c86ebac5e561340e0a3a517"
-                },
-                "commitPatch": {
-                  "kind": "external-evidence",
-                  "artifact": "EXACT-COMMIT-DIFF.stdout",
-                  "bytes": 5771300,
-                  "sha256": "11a7586bb38e98df319229bac428e5c15888755ecaa4376f372402877c73af7e"
-                }
-              }
-            },
-            "evidence": {
-              "request": "R68-T5-REMOVE-ONCE-SETTINGS-READINESS-20261027-R1",
-              "sourceBinding": {
-                "kind": "external-evidence",
-                "artifact": "once-settings-removal-readiness-20261027-r1/SOURCE-REVISION-BINDINGS.json",
-                "bytes": 1456,
-                "sha256": "4dff9edfcbc10cdf13ca92f70351d2326870d34e3b47c590a9f4ebefa8902bc9"
-              }
-            }
-          },
-          "evidence": {
-            "request": "BUILD88_FULL_REAL_ENTRY_INTEGRATION_20261028",
-            "sourceBinding": {
-              "kind": "external-evidence",
-              "artifact": "build88-full-real-entry-integration-20261028-r1/SOURCE-REVISION-BINDINGS.json",
-              "bytes": 829,
-              "sha256": "cfe735ee35a8d7b8633f5b906e80c9d460359e6a5daecf28d20ac709d6c4599e"
-            },
-            "cumulativeHandoff": {
-              "kind": "external-evidence",
-              "artifact": "../../../../../../huizuopublish/R68-LIVE15-REAL-ENTRY-HOTFIX-20261027T1548Z/FULL-REAL-ENTRY-BUILD88-HANDOFF-20261028T063700Z/SOURCE-CONTEXT-FRESH.json",
-              "bytes": 23966,
-              "sha256": "27dfb97302593b8fa801f5a47e534c9edeeb0a531509c5ef6150b8628a2d6c81"
-            },
-            "normalHostPipeline": {
-              "kind": "external-evidence",
-              "artifact": "build88-full-real-entry-integration-20261028-r1/process/normal-host-pipeline/PROCESS.json",
-              "bytes": 2325,
-              "sha256": "e759b2ec2cf383553f4eabc0ca60e7ee8ee606112eeb77295df0f93022c844b8"
-            },
-            "scopedRegression": {
-              "kind": "external-evidence",
-              "artifact": "build88-full-real-entry-integration-20261028-r1/process/current-history-r2/PROCESS.json",
-              "bytes": 2492,
-              "sha256": "dcef0e0c4a27a6e2edff1d4266c521c0cec547753d28b59d25597c39502f410c"
-            }
-          }
-        }
-      }
-    },
-    {
-      "path": "core/packages/settings/video-settings/src/types.ts",
-      "bytes": 49541,
-      "sha256": "27afdf97b293987c47c4bdd98aa857295d5ffc8d780f0302aef87203d854a35c",
-      "origin": {
-        "kind": "b84-canonical-video-input",
-        "baseline": "huizuo-consolidated-build84-20261019-r50-startup-dependency-r1",
-        "referencePath": "core/packages/settings/video-settings/src/types.ts",
-        "sourceSelection": "provenance/authored-video-inputs.json"
-      },
-      "migrationRevision": {
-        "bytes": 70467,
-        "sha256": "77a76b8d60e0e96952588256013749ca8b6a181f1e230fae0486abaf16956831",
-        "reason": "Build89 accepted three-tool integration: bound edited cover receipts, current work and draft checks; preserve original source and complete revision history.",
-        "origin": {
-          "kind": "t5-build89-main-r69-normal-integration",
-          "record": "provenance/r68-source-integration.json",
-          "originalSourceSha256": "27afdf97b293987c47c4bdd98aa857295d5ffc8d780f0302aef87203d854a35c"
-        },
-        "evidence": [
-          {
-            "bytes": 1076,
-            "sha256": "8aa8b9cef5f836ff07ecb836751eab797f2a15aaf750878b3d393f010fd4b558",
-            "path": "../../outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/r69-priority-execution-20261029-r1/t5-build89-main-r69-addon-d-mediafit-integration-20261029-r1/THREE-TOOLS-SOURCE-PROVENANCE-BINDINGS-R1.json"
-          }
-        ],
-        "previousRevision": {
-          "bytes": 69717,
-          "sha256": "3858b57f6f7b669dbe0e269c1adb4198d26a32e5bab762057111ee506ac54a4c",
-          "reason": "Build89 normal main R69/addon/D and providerError A integration; source and producer observations are distinct from T6, full CI and installed business acceptance.",
-          "origin": {
-            "kind": "t5-build89-main-r69-normal-integration",
-            "record": "provenance/r68-source-integration.json",
-            "originalSourceSha256": "27afdf97b293987c47c4bdd98aa857295d5ffc8d780f0302aef87203d854a35c"
-          },
-          "evidence": [
-            {
-              "path": "../../outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/r69-priority-execution-20261029-r1/t5-build89-main-r69-addon-d-mediafit-integration-20261029-r1/SOURCE-PROVENANCE-BINDINGS-R1.json",
-              "bytes": 5855,
-              "sha256": "8be1b679eb2c41ff90c8846309a73888050f867d8d1169dc00a4c1d59a5ca4ee"
-            }
-          ],
-          "previousRevision": {
-            "bytes": 67579,
-            "sha256": "98562b2e087dc29c337cfbda3371e8e95c1027af1ab452125411260b6afc45f6",
-            "reason": "Build88 cumulative real-entry R1-R53 integration and scoped T6 findings correction. Normal Host compiler/generator/finalizers and scoped regressions are recorded separately; no full CI, installed runtime or business acceptance is asserted.",
-            "origin": {
-              "kind": "t5-r68-source-integration",
-              "record": "provenance/r68-source-integration.json",
-              "originalSourceSha256": "27afdf97b293987c47c4bdd98aa857295d5ffc8d780f0302aef87203d854a35c"
-            },
-            "previousRevision": {
-              "bytes": 67327,
-              "sha256": "17342ce25af949b9d5a73de153d8c2d04282d108d82123632139edaa359df1f0",
-              "reason": "Owner removed once-settings UI and every live consumer; current-task output and legacy font alias handling retained. Targeted source verification only; new whole build, CI, signed App and live acceptance pending.",
-              "origin": {
-                "kind": "t5-r68-source-integration",
-                "record": "provenance/r68-source-integration.json",
-                "originalSourceSha256": "27afdf97b293987c47c4bdd98aa857295d5ffc8d780f0302aef87203d854a35c"
-              },
-              "previousRevision": {
-                "bytes": 70924,
-                "sha256": "86ecf024237082cfe9939bd2027ecf47d748dd87a994dc880c28406f299eb513",
-                "reason": "R68 integrated B1v2 and B2-B5 source correction in an independent complete repository copy. Normal outputs and original T6 review are separate evidence; this source revision does not assert full CI or release acceptance.",
-                "origin": {
-                  "kind": "t5-r68-source-integration",
-                  "record": "provenance/r68-source-integration.json",
-                  "originalSourceSha256": "27afdf97b293987c47c4bdd98aa857295d5ffc8d780f0302aef87203d854a35c"
-                },
-                "previousRevision": {
-                  "bytes": 70865,
-                  "sha256": "e1164f01114ed4b84755fb7eaa395f33747928ca74b6dc871279633d6035d5f9",
-                  "reason": "R68 B86 F20/F21 original recovery observation request and selected-work postprocess display source successor; scoped offline producers/tests only, no full build or installed acceptance.",
-                  "origin": {
-                    "kind": "t5-r68-source-integration",
-                    "record": "provenance/r68-source-integration.json",
-                    "originalSourceSha256": "27afdf97b293987c47c4bdd98aa857295d5ffc8d780f0302aef87203d854a35c"
-                  },
-                  "previousRevision": {
-                    "bytes": 69763,
-                    "sha256": "17c093f34f31312b3ebb7c7082aa7eb32273d1e600ef1b4ae9a60b457d883bac",
-                    "reason": "R68 Gate2 exact T3 browser-safe native attachment type and existing workspace project reference; normal compilation pending.",
-                    "origin": {
-                      "kind": "t5-r68-gate2-client-dependency",
+                      "kind": "t5-r68-source-integration",
                       "record": "provenance/r68-source-integration.json",
-                      "originalSourceSha256": "27afdf97b293987c47c4bdd98aa857295d5ffc8d780f0302aef87203d854a35c"
+                      "originalSourceSha256": "a3962c4382d8ed7fe0a4d66e52f7cede1bb2e5a4821dd982f5b3a8f8ba76eb12"
                     },
                     "previousRevision": {
-                      "bytes": 69797,
-                      "sha256": "8fa9a5983865ee45c60e474671cd1f83b3d62e4673f43b289fd5d8fee98b9256",
+                      "bytes": 39985,
+                      "sha256": "91f53a5145232997d981c4d8cff327d61c154356fe926a86fa377f3b2ea6b4e2",
                       "reason": "R68 R384 Gate2 exact adopted shared/account/R10 source; normal integrated emission and review pending.",
                       "origin": {
                         "kind": "t5-r68-gate2-source-integration",
                         "record": "provenance/r68-source-integration.json",
-                        "originalSourceSha256": "27afdf97b293987c47c4bdd98aa857295d5ffc8d780f0302aef87203d854a35c"
+                        "originalSourceSha256": "a3962c4382d8ed7fe0a4d66e52f7cede1bb2e5a4821dd982f5b3a8f8ba76eb12"
                       },
                       "previousRevision": {
-                        "bytes": 63506,
-                        "sha256": "f97cf37fd5cb09423ed2d815448da1785eecf245ff14e64fe34ad2587ca3979c",
-                        "reason": "R68 original T3 source-r6 seven-category original run types; normal build pending.",
+                        "bytes": 34386,
+                        "sha256": "b077b0fedf7b255720e8dc18c6539b2342024c679c4e5e2fad8888a410d49bba",
+                        "reason": "R68 R384 adopted source integration; source only, current build not yet verified.",
                         "origin": {
                           "kind": "t5-r68-source-integration",
                           "record": "provenance/r68-source-integration.json",
-                          "originalSourceSha256": "27afdf97b293987c47c4bdd98aa857295d5ffc8d780f0302aef87203d854a35c"
+                          "originalSourceSha256": "a3962c4382d8ed7fe0a4d66e52f7cede1bb2e5a4821dd982f5b3a8f8ba76eb12"
                         },
                         "previousRevision": {
-                          "bytes": 61860,
-                          "sha256": "62ad080e018a52bb709c6d9f72744d007a14e7e6b5cc907272c3d5fc0d555c4d",
-                          "reason": "R68 R384 original T3 source-r5, precise MediaReadiness and browser-safe type leaf; normal build acceptance recorded separately.",
+                          "bytes": 33739,
+                          "sha256": "ecfc176ddd3012246ae68ba0210dd8fefa8259bea3a3ac508721f834ee471b2c",
+                          "reason": "R67 canonical source integration: focused runtime, cover, error and skill-routing fixes; source result only.",
                           "origin": {
-                            "kind": "t5-r68-source-integration",
-                            "record": "provenance/r68-source-integration.json",
-                            "originalSourceSha256": "27afdf97b293987c47c4bdd98aa857295d5ffc8d780f0302aef87203d854a35c"
-                          },
-                          "previousRevision": {
-                            "bytes": 59593,
-                            "sha256": "2d3536983d238121cf40126942727294a61cd4553dee9e2f361d48b27c72d56b",
-                            "reason": "R68 R384 adopted source integration; source only, current build not yet verified.",
-                            "origin": {
-                              "kind": "t5-r68-source-integration",
-                              "record": "provenance/r68-source-integration.json",
-                              "originalSourceSha256": "27afdf97b293987c47c4bdd98aa857295d5ffc8d780f0302aef87203d854a35c"
-                            },
-                            "previousRevision": {
-                              "bytes": 58830,
-                              "sha256": "3749e63d7eabd030f7a8b479e59ecf09614651f8a66221b0987b43b00a0ed49a",
-                              "reason": "R68 R384 adopted source integration; source only, current build not yet verified.",
-                              "origin": {
-                                "kind": "t5-r68-source-integration",
-                                "record": "provenance/r68-source-integration.json",
-                                "originalSourceSha256": "27afdf97b293987c47c4bdd98aa857295d5ffc8d780f0302aef87203d854a35c"
-                              },
-                              "previousRevision": {
-                                "bytes": 54074,
-                                "sha256": "b17da9d70c2edb6697bfdbdfbb4aaafd18952e6531d7839c295d99fd788652ff",
-                                "reason": "R67 canonical source integration: focused runtime, cover, error and skill-routing fixes; source result only.",
-                                "origin": {
-                                  "kind": "t5-r67-source-integration",
-                                  "originalSourceSha256": "27afdf97b293987c47c4bdd98aa857295d5ffc8d780f0302aef87203d854a35c",
-                                  "record": "provenance/r67-source-integration.json"
-                                }
-                              }
-                            }
+                            "kind": "t5-r67-source-integration",
+                            "originalSourceSha256": "a3962c4382d8ed7fe0a4d66e52f7cede1bb2e5a4821dd982f5b3a8f8ba76eb12",
+                            "record": "provenance/r67-source-integration.json"
                           }
                         }
                       }
-                    }
-                  },
-                  "evidence": {
-                    "kind": "external-evidence",
-                    "request": "R68-B86-F20-F21-RECOVERY-CONTRACT-DISPLAY-AND-PRIVATE-METADATA-20261025-R1",
-                    "sourcePatchBinding": {
-                      "scope": {
-                        "artifact": "ROOT-T5-PROMPT.txt",
-                        "bytes": 9045,
-                        "sha256": "eed668d6865780b820de888848420dd453f79eaff5e02f5412a9ccd84751a6e3"
-                      },
-                      "before": {
-                        "artifact": "source-before/core/packages/settings/video-settings/src/types.ts",
-                        "bytes": 70237,
-                        "sha256": "4566b166c47a9c8084a1719e04370e3e3b7678f74b170016b6bacf6a370d04bd"
-                      },
-                      "after": {
-                        "artifact": "TYPES-SOURCE-AFTER.ts",
-                        "bytes": 70865,
-                        "sha256": "e1164f01114ed4b84755fb7eaa395f33747928ca74b6dc871279633d6035d5f9"
-                      },
-                      "patch": {
-                        "artifact": "TYPES-SOURCE-PATCH.diff",
-                        "bytes": 3730,
-                        "sha256": "d6921f08c5ced1c4415516604182a009e096754b78d4041f2735d3478b085195"
-                      }
                     },
-                    "previousCurrentEvidence": {
+                    "evidence": {
                       "commit": "993b8363390f7a122dc3cd975cc2b542d62b07f8",
                       "tree": "78bb6ae5ee840f8ff779a93a037ce1d48d4aa9c6",
-                      "blob": "85a9a3e8e08730d90ae181622b9828743d35f286",
+                      "blob": "2d3570d029ffa1b35fc1eb2c22c06f1d6d846964",
                       "sourceManifest": {
                         "kind": "external-evidence",
                         "artifact": "SOURCE-MANIFEST-R1.json",
@@ -35768,53 +36190,344 @@
                         "sha256": "11a7586bb38e98df319229bac428e5c15888755ecaa4376f372402877c73af7e"
                       }
                     }
+                  },
+                  "evidence": {
+                    "request": "R68-T5-REMOVE-ONCE-SETTINGS-READINESS-20261027-R1",
+                    "sourceBinding": {
+                      "kind": "external-evidence",
+                      "artifact": "once-settings-removal-readiness-20261027-r1/SOURCE-REVISION-BINDINGS.json",
+                      "bytes": 1456,
+                      "sha256": "4dff9edfcbc10cdf13ca92f70351d2326870d34e3b47c590a9f4ebefa8902bc9"
+                    }
                   }
                 },
                 "evidence": {
-                  "request": "OWNER_FULL_COPY_INTEGRATED_DELIVERY",
+                  "request": "BUILD88_FULL_REAL_ENTRY_INTEGRATION_20261028",
                   "sourceBinding": {
                     "kind": "external-evidence",
-                    "artifact": "INTEGRATED-SOURCE-BINDINGS.json",
-                    "bytes": 19733,
-                    "sha256": "85e70f83aba441d3b8e2e8df6e23e8930085d91f8be8c3eca1268949dc573795"
+                    "artifact": "build88-full-real-entry-integration-20261028-r1/SOURCE-REVISION-BINDINGS.json",
+                    "bytes": 829,
+                    "sha256": "cfe735ee35a8d7b8633f5b906e80c9d460359e6a5daecf28d20ac709d6c4599e"
+                  },
+                  "cumulativeHandoff": {
+                    "kind": "external-evidence",
+                    "artifact": "../../../../../../huizuopublish/R68-LIVE15-REAL-ENTRY-HOTFIX-20261027T1548Z/FULL-REAL-ENTRY-BUILD88-HANDOFF-20261028T063700Z/SOURCE-CONTEXT-FRESH.json",
+                    "bytes": 23966,
+                    "sha256": "27dfb97302593b8fa801f5a47e534c9edeeb0a531509c5ef6150b8628a2d6c81"
+                  },
+                  "normalHostPipeline": {
+                    "kind": "external-evidence",
+                    "artifact": "build88-full-real-entry-integration-20261028-r1/process/normal-host-pipeline/PROCESS.json",
+                    "bytes": 2325,
+                    "sha256": "e759b2ec2cf383553f4eabc0ca60e7ee8ee606112eeb77295df0f93022c844b8"
+                  },
+                  "scopedRegression": {
+                    "kind": "external-evidence",
+                    "artifact": "build88-full-real-entry-integration-20261028-r1/process/current-history-r2/PROCESS.json",
+                    "bytes": 2492,
+                    "sha256": "dcef0e0c4a27a6e2edff1d4266c521c0cec547753d28b59d25597c39502f410c"
                   }
                 }
-              },
-              "evidence": {
-                "request": "R68-T5-REMOVE-ONCE-SETTINGS-READINESS-20261027-R1",
-                "sourceBinding": {
-                  "kind": "external-evidence",
-                  "artifact": "once-settings-removal-readiness-20261027-r1/SOURCE-REVISION-BINDINGS.json",
-                  "bytes": 1456,
-                  "sha256": "4dff9edfcbc10cdf13ca92f70351d2326870d34e3b47c590a9f4ebefa8902bc9"
-                }
               }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "core/packages/settings/video-settings/src/types.ts",
+      "bytes": 49541,
+      "sha256": "27afdf97b293987c47c4bdd98aa857295d5ffc8d780f0302aef87203d854a35c",
+      "origin": {
+        "kind": "b84-canonical-video-input",
+        "baseline": "huizuo-consolidated-build84-20261019-r50-startup-dependency-r1",
+        "referencePath": "core/packages/settings/video-settings/src/types.ts",
+        "sourceSelection": "provenance/authored-video-inputs.json"
+      },
+      "migrationRevision": {
+        "bytes": 71250,
+        "sha256": "dc1f12efc7b5375356d665dcbaa5be2e1e81c47990d969728aac7bc1380d9c1f",
+        "reason": "Build90 continuation: exact copy-only render contract and context-correction revision audit budget; normal source and wire adoption, not App or live acceptance.",
+        "origin": {
+          "kind": "architect-one-sentence-prd-integration",
+          "record": "provenance/r68-source-integration.json",
+          "originalSourceSha256": "9eb58b507d420d1afe9fb5ef56aee0bffcc8b53d35d93152f650c07a7cb45562"
+        },
+        "evidence": [
+          {
+            "path": "provenance/build90-membership-source-bindings-r4.json",
+            "bytes": 55756,
+            "sha256": "ccfa2fd098953fe1dce4f90a4723e790e5769375fde18eefcec7c2d11b147b0a"
+          }
+        ],
+        "previousRevision": {
+          "bytes": 70880,
+          "sha256": "9eb58b507d420d1afe9fb5ef56aee0bffcc8b53d35d93152f650c07a7cb45562",
+          "reason": "Build90 HF9/B8/B34: retain real render commands and emit verified per-work video plus platform copy through existing producer, artifact proof and closed tool contracts.",
+          "origin": {
+            "kind": "architect-one-sentence-prd-integration",
+            "record": "provenance/r68-source-integration.json",
+            "originalSourceSha256": "fae7e99419962dc4dc873a415fac73b19f064ea7345dc4fb6b968d1e4340d38b"
+          },
+          "evidence": [
+            {
+              "path": "provenance/build90-membership-source-bindings-r1.json",
+              "bytes": 64991,
+              "sha256": "b2b248b57730c3b76d6053d6ade8affc3538a688d47592e6b655352f1c653af5"
+            }
+          ],
+          "previousRevision": {
+            "bytes": 70709,
+            "sha256": "fae7e99419962dc4dc873a415fac73b19f064ea7345dc4fb6b968d1e4340d38b",
+            "reason": "One-sentence PRD: exact dialogue projection, native per-source selection and paged directory contracts; local source candidate only.",
+            "origin": {
+              "kind": "architect-one-sentence-prd-integration",
+              "record": "provenance/r68-source-integration.json",
+              "originalSourceSha256": "27afdf97b293987c47c4bdd98aa857295d5ffc8d780f0302aef87203d854a35c"
             },
-            "evidence": {
-              "request": "BUILD88_FULL_REAL_ENTRY_INTEGRATION_20261028",
-              "sourceBinding": {
-                "kind": "external-evidence",
-                "artifact": "build88-full-real-entry-integration-20261028-r1/SOURCE-REVISION-BINDINGS.json",
-                "bytes": 829,
-                "sha256": "cfe735ee35a8d7b8633f5b906e80c9d460359e6a5daecf28d20ac709d6c4599e"
+            "evidence": [
+              {
+                "path": "provenance/one-sentence-prd-source-bindings.json",
+                "bytes": 1127,
+                "sha256": "064c9d7a50a4ac97caf92a8ede3a5000264523ea1f6717157d28be67306012a3"
+              }
+            ],
+            "previousRevision": {
+              "bytes": 70467,
+              "sha256": "77a76b8d60e0e96952588256013749ca8b6a181f1e230fae0486abaf16956831",
+              "reason": "Build89 accepted three-tool integration: bound edited cover receipts, current work and draft checks; preserve original source and complete revision history.",
+              "origin": {
+                "kind": "t5-build89-main-r69-normal-integration",
+                "record": "provenance/r68-source-integration.json",
+                "originalSourceSha256": "27afdf97b293987c47c4bdd98aa857295d5ffc8d780f0302aef87203d854a35c"
               },
-              "cumulativeHandoff": {
-                "kind": "external-evidence",
-                "artifact": "../../../../../../huizuopublish/R68-LIVE15-REAL-ENTRY-HOTFIX-20261027T1548Z/FULL-REAL-ENTRY-BUILD88-HANDOFF-20261028T063700Z/SOURCE-CONTEXT-FRESH.json",
-                "bytes": 23966,
-                "sha256": "27dfb97302593b8fa801f5a47e534c9edeeb0a531509c5ef6150b8628a2d6c81"
-              },
-              "normalHostPipeline": {
-                "kind": "external-evidence",
-                "artifact": "build88-full-real-entry-integration-20261028-r1/process/normal-host-pipeline/PROCESS.json",
-                "bytes": 2325,
-                "sha256": "e759b2ec2cf383553f4eabc0ca60e7ee8ee606112eeb77295df0f93022c844b8"
-              },
-              "scopedRegression": {
-                "kind": "external-evidence",
-                "artifact": "build88-full-real-entry-integration-20261028-r1/process/current-history-r2/PROCESS.json",
-                "bytes": 2492,
-                "sha256": "dcef0e0c4a27a6e2edff1d4266c521c0cec547753d28b59d25597c39502f410c"
+              "evidence": [
+                {
+                  "bytes": 1076,
+                  "sha256": "8aa8b9cef5f836ff07ecb836751eab797f2a15aaf750878b3d393f010fd4b558",
+                  "path": "../../outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/r69-priority-execution-20261029-r1/t5-build89-main-r69-addon-d-mediafit-integration-20261029-r1/THREE-TOOLS-SOURCE-PROVENANCE-BINDINGS-R1.json"
+                }
+              ],
+              "previousRevision": {
+                "bytes": 69717,
+                "sha256": "3858b57f6f7b669dbe0e269c1adb4198d26a32e5bab762057111ee506ac54a4c",
+                "reason": "Build89 normal main R69/addon/D and providerError A integration; source and producer observations are distinct from T6, full CI and installed business acceptance.",
+                "origin": {
+                  "kind": "t5-build89-main-r69-normal-integration",
+                  "record": "provenance/r68-source-integration.json",
+                  "originalSourceSha256": "27afdf97b293987c47c4bdd98aa857295d5ffc8d780f0302aef87203d854a35c"
+                },
+                "evidence": [
+                  {
+                    "path": "../../outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/r69-priority-execution-20261029-r1/t5-build89-main-r69-addon-d-mediafit-integration-20261029-r1/SOURCE-PROVENANCE-BINDINGS-R1.json",
+                    "bytes": 5855,
+                    "sha256": "8be1b679eb2c41ff90c8846309a73888050f867d8d1169dc00a4c1d59a5ca4ee"
+                  }
+                ],
+                "previousRevision": {
+                  "bytes": 67579,
+                  "sha256": "98562b2e087dc29c337cfbda3371e8e95c1027af1ab452125411260b6afc45f6",
+                  "reason": "Build88 cumulative real-entry R1-R53 integration and scoped T6 findings correction. Normal Host compiler/generator/finalizers and scoped regressions are recorded separately; no full CI, installed runtime or business acceptance is asserted.",
+                  "origin": {
+                    "kind": "t5-r68-source-integration",
+                    "record": "provenance/r68-source-integration.json",
+                    "originalSourceSha256": "27afdf97b293987c47c4bdd98aa857295d5ffc8d780f0302aef87203d854a35c"
+                  },
+                  "previousRevision": {
+                    "bytes": 67327,
+                    "sha256": "17342ce25af949b9d5a73de153d8c2d04282d108d82123632139edaa359df1f0",
+                    "reason": "Owner removed once-settings UI and every live consumer; current-task output and legacy font alias handling retained. Targeted source verification only; new whole build, CI, signed App and live acceptance pending.",
+                    "origin": {
+                      "kind": "t5-r68-source-integration",
+                      "record": "provenance/r68-source-integration.json",
+                      "originalSourceSha256": "27afdf97b293987c47c4bdd98aa857295d5ffc8d780f0302aef87203d854a35c"
+                    },
+                    "previousRevision": {
+                      "bytes": 70924,
+                      "sha256": "86ecf024237082cfe9939bd2027ecf47d748dd87a994dc880c28406f299eb513",
+                      "reason": "R68 integrated B1v2 and B2-B5 source correction in an independent complete repository copy. Normal outputs and original T6 review are separate evidence; this source revision does not assert full CI or release acceptance.",
+                      "origin": {
+                        "kind": "t5-r68-source-integration",
+                        "record": "provenance/r68-source-integration.json",
+                        "originalSourceSha256": "27afdf97b293987c47c4bdd98aa857295d5ffc8d780f0302aef87203d854a35c"
+                      },
+                      "previousRevision": {
+                        "bytes": 70865,
+                        "sha256": "e1164f01114ed4b84755fb7eaa395f33747928ca74b6dc871279633d6035d5f9",
+                        "reason": "R68 B86 F20/F21 original recovery observation request and selected-work postprocess display source successor; scoped offline producers/tests only, no full build or installed acceptance.",
+                        "origin": {
+                          "kind": "t5-r68-source-integration",
+                          "record": "provenance/r68-source-integration.json",
+                          "originalSourceSha256": "27afdf97b293987c47c4bdd98aa857295d5ffc8d780f0302aef87203d854a35c"
+                        },
+                        "previousRevision": {
+                          "bytes": 69763,
+                          "sha256": "17c093f34f31312b3ebb7c7082aa7eb32273d1e600ef1b4ae9a60b457d883bac",
+                          "reason": "R68 Gate2 exact T3 browser-safe native attachment type and existing workspace project reference; normal compilation pending.",
+                          "origin": {
+                            "kind": "t5-r68-gate2-client-dependency",
+                            "record": "provenance/r68-source-integration.json",
+                            "originalSourceSha256": "27afdf97b293987c47c4bdd98aa857295d5ffc8d780f0302aef87203d854a35c"
+                          },
+                          "previousRevision": {
+                            "bytes": 69797,
+                            "sha256": "8fa9a5983865ee45c60e474671cd1f83b3d62e4673f43b289fd5d8fee98b9256",
+                            "reason": "R68 R384 Gate2 exact adopted shared/account/R10 source; normal integrated emission and review pending.",
+                            "origin": {
+                              "kind": "t5-r68-gate2-source-integration",
+                              "record": "provenance/r68-source-integration.json",
+                              "originalSourceSha256": "27afdf97b293987c47c4bdd98aa857295d5ffc8d780f0302aef87203d854a35c"
+                            },
+                            "previousRevision": {
+                              "bytes": 63506,
+                              "sha256": "f97cf37fd5cb09423ed2d815448da1785eecf245ff14e64fe34ad2587ca3979c",
+                              "reason": "R68 original T3 source-r6 seven-category original run types; normal build pending.",
+                              "origin": {
+                                "kind": "t5-r68-source-integration",
+                                "record": "provenance/r68-source-integration.json",
+                                "originalSourceSha256": "27afdf97b293987c47c4bdd98aa857295d5ffc8d780f0302aef87203d854a35c"
+                              },
+                              "previousRevision": {
+                                "bytes": 61860,
+                                "sha256": "62ad080e018a52bb709c6d9f72744d007a14e7e6b5cc907272c3d5fc0d555c4d",
+                                "reason": "R68 R384 original T3 source-r5, precise MediaReadiness and browser-safe type leaf; normal build acceptance recorded separately.",
+                                "origin": {
+                                  "kind": "t5-r68-source-integration",
+                                  "record": "provenance/r68-source-integration.json",
+                                  "originalSourceSha256": "27afdf97b293987c47c4bdd98aa857295d5ffc8d780f0302aef87203d854a35c"
+                                },
+                                "previousRevision": {
+                                  "bytes": 59593,
+                                  "sha256": "2d3536983d238121cf40126942727294a61cd4553dee9e2f361d48b27c72d56b",
+                                  "reason": "R68 R384 adopted source integration; source only, current build not yet verified.",
+                                  "origin": {
+                                    "kind": "t5-r68-source-integration",
+                                    "record": "provenance/r68-source-integration.json",
+                                    "originalSourceSha256": "27afdf97b293987c47c4bdd98aa857295d5ffc8d780f0302aef87203d854a35c"
+                                  },
+                                  "previousRevision": {
+                                    "bytes": 58830,
+                                    "sha256": "3749e63d7eabd030f7a8b479e59ecf09614651f8a66221b0987b43b00a0ed49a",
+                                    "reason": "R68 R384 adopted source integration; source only, current build not yet verified.",
+                                    "origin": {
+                                      "kind": "t5-r68-source-integration",
+                                      "record": "provenance/r68-source-integration.json",
+                                      "originalSourceSha256": "27afdf97b293987c47c4bdd98aa857295d5ffc8d780f0302aef87203d854a35c"
+                                    },
+                                    "previousRevision": {
+                                      "bytes": 54074,
+                                      "sha256": "b17da9d70c2edb6697bfdbdfbb4aaafd18952e6531d7839c295d99fd788652ff",
+                                      "reason": "R67 canonical source integration: focused runtime, cover, error and skill-routing fixes; source result only.",
+                                      "origin": {
+                                        "kind": "t5-r67-source-integration",
+                                        "originalSourceSha256": "27afdf97b293987c47c4bdd98aa857295d5ffc8d780f0302aef87203d854a35c",
+                                        "record": "provenance/r67-source-integration.json"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "evidence": {
+                          "kind": "external-evidence",
+                          "request": "R68-B86-F20-F21-RECOVERY-CONTRACT-DISPLAY-AND-PRIVATE-METADATA-20261025-R1",
+                          "sourcePatchBinding": {
+                            "scope": {
+                              "artifact": "ROOT-T5-PROMPT.txt",
+                              "bytes": 9045,
+                              "sha256": "eed668d6865780b820de888848420dd453f79eaff5e02f5412a9ccd84751a6e3"
+                            },
+                            "before": {
+                              "artifact": "source-before/core/packages/settings/video-settings/src/types.ts",
+                              "bytes": 70237,
+                              "sha256": "4566b166c47a9c8084a1719e04370e3e3b7678f74b170016b6bacf6a370d04bd"
+                            },
+                            "after": {
+                              "artifact": "TYPES-SOURCE-AFTER.ts",
+                              "bytes": 70865,
+                              "sha256": "e1164f01114ed4b84755fb7eaa395f33747928ca74b6dc871279633d6035d5f9"
+                            },
+                            "patch": {
+                              "artifact": "TYPES-SOURCE-PATCH.diff",
+                              "bytes": 3730,
+                              "sha256": "d6921f08c5ced1c4415516604182a009e096754b78d4041f2735d3478b085195"
+                            }
+                          },
+                          "previousCurrentEvidence": {
+                            "commit": "993b8363390f7a122dc3cd975cc2b542d62b07f8",
+                            "tree": "78bb6ae5ee840f8ff779a93a037ce1d48d4aa9c6",
+                            "blob": "85a9a3e8e08730d90ae181622b9828743d35f286",
+                            "sourceManifest": {
+                              "kind": "external-evidence",
+                              "artifact": "SOURCE-MANIFEST-R1.json",
+                              "bytes": 62063,
+                              "sha256": "9b0a1f1deaaf75349a0f8c39ef6dc6a44ef8945c0d5821b77c50376b378730a0"
+                            },
+                            "rootFreeze": {
+                              "kind": "external-evidence",
+                              "artifact": "FREEZE.json",
+                              "bytes": 62257,
+                              "sha256": "d53b63dc7d5d8e9217a001e86d4e316f77e16f9b1c86ebac5e561340e0a3a517"
+                            },
+                            "commitPatch": {
+                              "kind": "external-evidence",
+                              "artifact": "EXACT-COMMIT-DIFF.stdout",
+                              "bytes": 5771300,
+                              "sha256": "11a7586bb38e98df319229bac428e5c15888755ecaa4376f372402877c73af7e"
+                            }
+                          }
+                        }
+                      },
+                      "evidence": {
+                        "request": "OWNER_FULL_COPY_INTEGRATED_DELIVERY",
+                        "sourceBinding": {
+                          "kind": "external-evidence",
+                          "artifact": "INTEGRATED-SOURCE-BINDINGS.json",
+                          "bytes": 19733,
+                          "sha256": "85e70f83aba441d3b8e2e8df6e23e8930085d91f8be8c3eca1268949dc573795"
+                        }
+                      }
+                    },
+                    "evidence": {
+                      "request": "R68-T5-REMOVE-ONCE-SETTINGS-READINESS-20261027-R1",
+                      "sourceBinding": {
+                        "kind": "external-evidence",
+                        "artifact": "once-settings-removal-readiness-20261027-r1/SOURCE-REVISION-BINDINGS.json",
+                        "bytes": 1456,
+                        "sha256": "4dff9edfcbc10cdf13ca92f70351d2326870d34e3b47c590a9f4ebefa8902bc9"
+                      }
+                    }
+                  },
+                  "evidence": {
+                    "request": "BUILD88_FULL_REAL_ENTRY_INTEGRATION_20261028",
+                    "sourceBinding": {
+                      "kind": "external-evidence",
+                      "artifact": "build88-full-real-entry-integration-20261028-r1/SOURCE-REVISION-BINDINGS.json",
+                      "bytes": 829,
+                      "sha256": "cfe735ee35a8d7b8633f5b906e80c9d460359e6a5daecf28d20ac709d6c4599e"
+                    },
+                    "cumulativeHandoff": {
+                      "kind": "external-evidence",
+                      "artifact": "../../../../../../huizuopublish/R68-LIVE15-REAL-ENTRY-HOTFIX-20261027T1548Z/FULL-REAL-ENTRY-BUILD88-HANDOFF-20261028T063700Z/SOURCE-CONTEXT-FRESH.json",
+                      "bytes": 23966,
+                      "sha256": "27dfb97302593b8fa801f5a47e534c9edeeb0a531509c5ef6150b8628a2d6c81"
+                    },
+                    "normalHostPipeline": {
+                      "kind": "external-evidence",
+                      "artifact": "build88-full-real-entry-integration-20261028-r1/process/normal-host-pipeline/PROCESS.json",
+                      "bytes": 2325,
+                      "sha256": "e759b2ec2cf383553f4eabc0ca60e7ee8ee606112eeb77295df0f93022c844b8"
+                    },
+                    "scopedRegression": {
+                      "kind": "external-evidence",
+                      "artifact": "build88-full-real-entry-integration-20261028-r1/process/current-history-r2/PROCESS.json",
+                      "bytes": 2492,
+                      "sha256": "dcef0e0c4a27a6e2edff1d4266c521c0cec547753d28b59d25597c39502f410c"
+                    }
+                  }
+                }
               }
             }
           }
@@ -35832,57 +36545,74 @@
         "sourceSelection": "provenance/authored-video-inputs.json"
       },
       "migrationRevision": {
-        "bytes": 37762,
-        "sha256": "b1fd265385a6343655f80170fed09b154df8ff2e00671e24fb80a7a5b12fc895",
-        "reason": "Build89 normal main R69/addon/D and providerError A integration; source and producer observations are distinct from T6, full CI and installed business acceptance.",
+        "bytes": 38423,
+        "sha256": "b5fb4cbfd523fd3a928b67075652ac89060d31a824f0f6f36c1080d5db8eae94",
+        "reason": "Build90 continuation: exact copy-only render contract and context-correction revision audit budget; normal source and wire adoption, not App or live acceptance.",
         "origin": {
-          "kind": "t5-build89-main-r69-normal-integration",
+          "kind": "architect-one-sentence-prd-integration",
           "record": "provenance/r68-source-integration.json",
-          "originalSourceSha256": "25d247703a58d86c0541b872a8a622230c2958736d252ca406d80f2554a18189"
+          "originalSourceSha256": "b1fd265385a6343655f80170fed09b154df8ff2e00671e24fb80a7a5b12fc895"
         },
         "evidence": [
           {
-            "path": "../../outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/r69-priority-execution-20261029-r1/t5-build89-main-r69-addon-d-mediafit-integration-20261029-r1/SOURCE-PROVENANCE-BINDINGS-R1.json",
-            "bytes": 5855,
-            "sha256": "8be1b679eb2c41ff90c8846309a73888050f867d8d1169dc00a4c1d59a5ca4ee"
+            "path": "provenance/build90-membership-source-bindings-r4.json",
+            "bytes": 55756,
+            "sha256": "ccfa2fd098953fe1dce4f90a4723e790e5769375fde18eefcec7c2d11b147b0a"
           }
         ],
         "previousRevision": {
-          "bytes": 37904,
-          "sha256": "bd83a951aca861a59ca8d9fe3b87f89e2ef9a881e238a54a801211bf8ce15f71",
-          "reason": "Owner removed once-settings UI and every live consumer; current-task output and legacy font alias handling retained. Targeted source verification only; new whole build, CI, signed App and live acceptance pending.",
+          "bytes": 37762,
+          "sha256": "b1fd265385a6343655f80170fed09b154df8ff2e00671e24fb80a7a5b12fc895",
+          "reason": "Build89 normal main R69/addon/D and providerError A integration; source and producer observations are distinct from T6, full CI and installed business acceptance.",
           "origin": {
-            "kind": "t5-r68-source-integration",
+            "kind": "t5-build89-main-r69-normal-integration",
             "record": "provenance/r68-source-integration.json",
             "originalSourceSha256": "25d247703a58d86c0541b872a8a622230c2958736d252ca406d80f2554a18189"
           },
+          "evidence": [
+            {
+              "path": "../../outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/r69-priority-execution-20261029-r1/t5-build89-main-r69-addon-d-mediafit-integration-20261029-r1/SOURCE-PROVENANCE-BINDINGS-R1.json",
+              "bytes": 5855,
+              "sha256": "8be1b679eb2c41ff90c8846309a73888050f867d8d1169dc00a4c1d59a5ca4ee"
+            }
+          ],
           "previousRevision": {
-            "bytes": 38168,
-            "sha256": "d40bb9df9dfa6627c818e8fd9c464490ea55b18934ef96449ad8f6a05739e667",
-            "reason": "R68 R384 adopted source integration; source only, current build not yet verified.",
+            "bytes": 37904,
+            "sha256": "bd83a951aca861a59ca8d9fe3b87f89e2ef9a881e238a54a801211bf8ce15f71",
+            "reason": "Owner removed once-settings UI and every live consumer; current-task output and legacy font alias handling retained. Targeted source verification only; new whole build, CI, signed App and live acceptance pending.",
             "origin": {
               "kind": "t5-r68-source-integration",
               "record": "provenance/r68-source-integration.json",
               "originalSourceSha256": "25d247703a58d86c0541b872a8a622230c2958736d252ca406d80f2554a18189"
             },
             "previousRevision": {
-              "bytes": 37021,
-              "sha256": "278654792559a7b28021b58c8f5bedd61e488d77bedd26c349401a8df024f8be",
-              "reason": "R67 canonical source integration: focused runtime, cover, error and skill-routing fixes; source result only.",
+              "bytes": 38168,
+              "sha256": "d40bb9df9dfa6627c818e8fd9c464490ea55b18934ef96449ad8f6a05739e667",
+              "reason": "R68 R384 adopted source integration; source only, current build not yet verified.",
               "origin": {
-                "kind": "t5-r67-source-integration",
-                "originalSourceSha256": "25d247703a58d86c0541b872a8a622230c2958736d252ca406d80f2554a18189",
-                "record": "provenance/r67-source-integration.json"
+                "kind": "t5-r68-source-integration",
+                "record": "provenance/r68-source-integration.json",
+                "originalSourceSha256": "25d247703a58d86c0541b872a8a622230c2958736d252ca406d80f2554a18189"
+              },
+              "previousRevision": {
+                "bytes": 37021,
+                "sha256": "278654792559a7b28021b58c8f5bedd61e488d77bedd26c349401a8df024f8be",
+                "reason": "R67 canonical source integration: focused runtime, cover, error and skill-routing fixes; source result only.",
+                "origin": {
+                  "kind": "t5-r67-source-integration",
+                  "originalSourceSha256": "25d247703a58d86c0541b872a8a622230c2958736d252ca406d80f2554a18189",
+                  "record": "provenance/r67-source-integration.json"
+                }
               }
-            }
-          },
-          "evidence": {
-            "request": "R68-T5-REMOVE-ONCE-SETTINGS-READINESS-20261027-R1",
-            "sourceBinding": {
-              "kind": "external-evidence",
-              "artifact": "once-settings-removal-readiness-20261027-r1/SOURCE-REVISION-BINDINGS.json",
-              "bytes": 1456,
-              "sha256": "4dff9edfcbc10cdf13ca92f70351d2326870d34e3b47c590a9f4ebefa8902bc9"
+            },
+            "evidence": {
+              "request": "R68-T5-REMOVE-ONCE-SETTINGS-READINESS-20261027-R1",
+              "sourceBinding": {
+                "kind": "external-evidence",
+                "artifact": "once-settings-removal-readiness-20261027-r1/SOURCE-REVISION-BINDINGS.json",
+                "bytes": 1456,
+                "sha256": "4dff9edfcbc10cdf13ca92f70351d2326870d34e3b47c590a9f4ebefa8902bc9"
+              }
             }
           }
         }
@@ -42890,29 +43620,46 @@
         "note": "Retained input before R5 repair, not runtime acceptance"
       },
       "migrationRevision": {
-        "bytes": 164263,
-        "sha256": "51a10f702d1d3720a39754cbd8cc1e939f851daace0474026ed188570c6ebe8b",
-        "reason": "Build89 normal main R69/addon/D and providerError A integration; source and producer observations are distinct from T6, full CI and installed business acceptance.",
+        "bytes": 164586,
+        "sha256": "986b910971b488ec7c8e62b1c5796ab42373d98255b137845e670f3e0faaa150",
+        "reason": "FR03: defer completed usage settlement to the existing same-key durable outbox and bound fee HTTP calls without blocking master-task terminal.",
         "origin": {
-          "kind": "t5-build89-main-r69-normal-integration",
+          "kind": "architect-one-sentence-prd-integration",
           "record": "provenance/r68-source-integration.json",
-          "originalSourceSha256": "2d4b22a4cd0ebd90d46f54bebe43bd7bfdb1938d00d2149d6d896d432f624d0e"
+          "originalSourceSha256": "51a10f702d1d3720a39754cbd8cc1e939f851daace0474026ed188570c6ebe8b"
         },
         "evidence": [
           {
-            "path": "../../outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/r69-priority-execution-20261029-r1/t5-build89-main-r69-addon-d-mediafit-integration-20261029-r1/SOURCE-PROVENANCE-BINDINGS-R1.json",
-            "bytes": 5855,
-            "sha256": "8be1b679eb2c41ff90c8846309a73888050f867d8d1169dc00a4c1d59a5ca4ee"
+            "path": "provenance/build90-membership-source-bindings-r1.json",
+            "bytes": 64991,
+            "sha256": "b2b248b57730c3b76d6053d6ade8affc3538a688d47592e6b655352f1c653af5"
           }
         ],
         "previousRevision": {
-          "bytes": 158520,
-          "sha256": "9da801d6e97ff97162f97ec6d3c0ac737bd331530b156d21567597e190f04a05",
-          "reason": "Restore cumulative B84 membership implementation from R13 source, retaining later verification read retry and readDirectRequest.",
+          "bytes": 164263,
+          "sha256": "51a10f702d1d3720a39754cbd8cc1e939f851daace0474026ed188570c6ebe8b",
+          "reason": "Build89 normal main R69/addon/D and providerError A integration; source and producer observations are distinct from T6, full CI and installed business acceptance.",
           "origin": {
-            "kind": "t5-r67-source-integration",
-            "selection": "provenance/r67-source-integration.json",
+            "kind": "t5-build89-main-r69-normal-integration",
+            "record": "provenance/r68-source-integration.json",
             "originalSourceSha256": "2d4b22a4cd0ebd90d46f54bebe43bd7bfdb1938d00d2149d6d896d432f624d0e"
+          },
+          "evidence": [
+            {
+              "path": "../../outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/r69-priority-execution-20261029-r1/t5-build89-main-r69-addon-d-mediafit-integration-20261029-r1/SOURCE-PROVENANCE-BINDINGS-R1.json",
+              "bytes": 5855,
+              "sha256": "8be1b679eb2c41ff90c8846309a73888050f867d8d1169dc00a4c1d59a5ca4ee"
+            }
+          ],
+          "previousRevision": {
+            "bytes": 158520,
+            "sha256": "9da801d6e97ff97162f97ec6d3c0ac737bd331530b156d21567597e190f04a05",
+            "reason": "Restore cumulative B84 membership implementation from R13 source, retaining later verification read retry and readDirectRequest.",
+            "origin": {
+              "kind": "t5-r67-source-integration",
+              "selection": "provenance/r67-source-integration.json",
+              "originalSourceSha256": "2d4b22a4cd0ebd90d46f54bebe43bd7bfdb1938d00d2149d6d896d432f624d0e"
+            }
           }
         }
       }
@@ -42927,29 +43674,46 @@
         "note": "Retained input before R5 repair, not runtime acceptance"
       },
       "migrationRevision": {
-        "bytes": 28243,
-        "sha256": "9a15d5da0d8a071c33457268f6888399d901d9c0f026d2cf32223435f4a6584d",
-        "reason": "Build89 normal main R69/addon/D and providerError A integration; source and producer observations are distinct from T6, full CI and installed business acceptance.",
+        "bytes": 32964,
+        "sha256": "0f405c41ec310f23cb1dc9e5a6ad2267f14079031a94539e5267c5bca4d0ae88",
+        "reason": "FR03/M17: preserve terminal usage through existing deferred settlement and distinguish real progress from heartbeat for bounded original-request observation.",
         "origin": {
-          "kind": "t5-build89-main-r69-normal-integration",
+          "kind": "architect-one-sentence-prd-integration",
           "record": "provenance/r68-source-integration.json",
-          "originalSourceSha256": "3f56f1df587d6cdeec0d5d048a623c7c6b50c760e19f6b10b31c2f8f27607336"
+          "originalSourceSha256": "9a15d5da0d8a071c33457268f6888399d901d9c0f026d2cf32223435f4a6584d"
         },
         "evidence": [
           {
-            "path": "../../outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/r69-priority-execution-20261029-r1/t5-build89-main-r69-addon-d-mediafit-integration-20261029-r1/SOURCE-PROVENANCE-BINDINGS-R1.json",
-            "bytes": 5855,
-            "sha256": "8be1b679eb2c41ff90c8846309a73888050f867d8d1169dc00a4c1d59a5ca4ee"
+            "path": "provenance/build90-membership-source-bindings-r1.json",
+            "bytes": 64991,
+            "sha256": "b2b248b57730c3b76d6053d6ade8affc3538a688d47592e6b655352f1c653af5"
           }
         ],
         "previousRevision": {
-          "bytes": 25687,
-          "sha256": "7302ef60a597eb18cb0521c7d974113ffeda5c8730f9a80cf6207bc243334894",
-          "reason": "Restore cumulative B84 membership implementation from R13 source, retaining later verification read retry and readDirectRequest.",
+          "bytes": 28243,
+          "sha256": "9a15d5da0d8a071c33457268f6888399d901d9c0f026d2cf32223435f4a6584d",
+          "reason": "Build89 normal main R69/addon/D and providerError A integration; source and producer observations are distinct from T6, full CI and installed business acceptance.",
           "origin": {
-            "kind": "t5-r67-source-integration",
-            "selection": "provenance/r67-source-integration.json",
+            "kind": "t5-build89-main-r69-normal-integration",
+            "record": "provenance/r68-source-integration.json",
             "originalSourceSha256": "3f56f1df587d6cdeec0d5d048a623c7c6b50c760e19f6b10b31c2f8f27607336"
+          },
+          "evidence": [
+            {
+              "path": "../../outputs/MEMBERSHIP-PRODUCT-PLAN-20260922-001/execution/COORD-NEXT-IMPROVEMENTS-20260926-r1/r69-priority-execution-20261029-r1/t5-build89-main-r69-addon-d-mediafit-integration-20261029-r1/SOURCE-PROVENANCE-BINDINGS-R1.json",
+              "bytes": 5855,
+              "sha256": "8be1b679eb2c41ff90c8846309a73888050f867d8d1169dc00a4c1d59a5ca4ee"
+            }
+          ],
+          "previousRevision": {
+            "bytes": 25687,
+            "sha256": "7302ef60a597eb18cb0521c7d974113ffeda5c8730f9a80cf6207bc243334894",
+            "reason": "Restore cumulative B84 membership implementation from R13 source, retaining later verification read retry and readDirectRequest.",
+            "origin": {
+              "kind": "t5-r67-source-integration",
+              "selection": "provenance/r67-source-integration.json",
+              "originalSourceSha256": "3f56f1df587d6cdeec0d5d048a623c7c6b50c760e19f6b10b31c2f8f27607336"
+            }
           }
         }
       }
@@ -49058,5 +49822,16 @@
     "independentReview": "PENDING",
     "fullCI": "NOT_RUN",
     "installedBusiness": "NOT_RUN"
+  },
+  "oneSentencePRDSourceIntegration": {
+    "request": "ONE_SENTENCE_PRD_20261031",
+    "independentReview": "PENDING",
+    "sourceFiles": 5,
+    "evidence": {
+      "path": "provenance/one-sentence-prd-t6-r1-source-bindings.json",
+      "bytes": 1358,
+      "sha256": "f5c7c4ab08f3731cffd64e24a8006acca54f244e3a5225452da2f16233414bb1"
+    },
+    "revision": "T6 findings rework R3"
   }
 }

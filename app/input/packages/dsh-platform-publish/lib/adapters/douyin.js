@@ -600,22 +600,25 @@ function finalManagementEnvelope(row, managementStatus) {
 function visibleManagementEvidence(row, workMatch, nowMs, source, submissionCorrelation = null, privateListed = false) {
   // privateListed: only the 仅自己可见 submit path passes it (douyinPrivateRowListed).
   const managementStatus = privateListed && douyinPrivateRowListed(row) ? "PUBLISHED" : classifyManagementStatus(row);
+  const processing = !privateListed && source === 'POST_SUBMIT' && managementStatus === 'UNDER_REVIEW' &&
+    !normalize(row?.publishedAtText, 120) && submissionCorrelation?.click_confirmed === true &&
+    submissionCorrelation.baseline_inspection_complete === true && submissionCorrelation.post_submit_inspection_complete === true;
   if (!matchesWork(row, workMatch) || row?.thumbnailPresent !== true ||
-      !validPublishedAtText(row?.publishedAtText) ||
+      (!processing && !validPublishedAtText(row?.publishedAtText)) ||
       !["PUBLISHED", "UNDER_REVIEW", "REJECTED"].includes(managementStatus)) return null;
   const rowText = [row.title, row.description, row.statusText, row.publishedAtText].filter(Boolean).join(" ");
   return {
     schema_version: "baishang-visible-management-evidence.v1",
     platform: PLATFORM,
-    proof_scope: "VISIBLE_MANAGEMENT_ROW",
+    proof_scope: processing ? "SUBMITTED_PROCESSING_ROW" : "VISIBLE_MANAGEMENT_ROW",
     row_identity: null,
     management_status: managementStatus,
     work_match_text: normalize(workMatch.text, 300),
     row_text: rowText,
     row_text_sha256: textSha256(rowText),
     thumbnail_present: true,
-    published_at_text: row.publishedAtText,
-    published_at_candidate_count: 1,
+    published_at_text: processing ? null : row.publishedAtText,
+    published_at_candidate_count: processing ? 0 : 1,
     observed_at: new Date(nowMs).toISOString(),
     page_url: `${ORIGIN}/creator-micro/content/manage`,
     match_count: 1,
@@ -5841,6 +5844,13 @@ export function createDouyinDriver({ session, clock = Date.now, postSubmitTimeou
           publishedMs >= Math.floor(submittedAtMs / 60_000) * 60_000 &&
           publishedMs <= clockNow(clock) + 120_000;
       };
+      const completeRows = evidence => evidence?.list_root_verified === true && evidence.rows_scoped_to_list === true &&
+        evidence.rows_truncated === false && Number.isInteger(evidence.raw_visible_row_count) &&
+        evidence.raw_visible_row_count >= 0 && evidence.raw_visible_row_count === evidence.management_row_count;
+      const processingNewAfterSubmit = row => (prepared.visibility ?? 'PUBLIC') === 'PUBLIC' && baselineNegative &&
+        completeRows(preSubmitCreator.evidence) && completeRows(postSubmitCreator?.evidence) && rows.length === 1 &&
+        Number.isFinite(submittedAtMs) && clockNow(clock) >= submittedAtMs && clockNow(clock) - submittedAtMs <= 120_000 &&
+        classifyManagementStatus(row) === 'UNDER_REVIEW' && row.thumbnailPresent === true && !normalize(row.publishedAtText, 120);
       try {
         for (let attempt = 0; attempt < 3 && postRemaining() > 0; attempt += 1) {
           if (attempt > 0 && postSubmitPages.has("manage")) {
@@ -5875,7 +5885,7 @@ export function createDouyinDriver({ session, clock = Date.now, postSubmitTimeou
             if (!matchesWork(row, input.plan.work_match)) return false;
             const identity = stableRowIdentity(row);
             return identity !== null ? !prepared.baselineMatchingRowIdentities.includes(identity)
-              : visibleNewAfterSubmit(row);
+              : visibleNewAfterSubmit(row) || processingNewAfterSubmit(row);
           });
           if (matchingNewRows.length > 1) break;
           if (matchingNewRows.length === 1 &&
@@ -5894,7 +5904,8 @@ export function createDouyinDriver({ session, clock = Date.now, postSubmitTimeou
       const managementScreenshotEvidence = postSubmitCreator?.evidence?.screenshot ?? null;
       if (matchingNewRows.length !== 1) throw new Error("douyin management page did not expose exactly one newly appeared target row");
       const matched = matchingNewRows[0];
-      if (isTodayLabel(matched.publishedAtText, clockNow(clock)) !== true) {
+      const processing = processingNewAfterSubmit(matched);
+      if (!processing && isTodayLabel(matched.publishedAtText, clockNow(clock)) !== true) {
         throw new Error("douyin newly appeared target row is not explicitly dated today");
       }
       if (!matched.thumbnailPresent) throw new Error("douyin newly appeared target row has no visible thumbnail");
@@ -5909,15 +5920,16 @@ export function createDouyinDriver({ session, clock = Date.now, postSubmitTimeou
         throw new Error(`douyin matching row has an unconfirmed management state: ${managementStatus}`);
       }
       const hasStableIdentity = stableRowIdentity(matched) !== null;
-      const visibleResult = !hasStableIdentity ? visibleManagementEvidence(matched, input.plan.work_match,
+      const visibleResult = !hasStableIdentity || processing ? visibleManagementEvidence(matched, input.plan.work_match,
         clockNow(clock), "POST_SUBMIT", {submitted_at: new Date(submittedAtMs).toISOString(),
           baseline_match_count: 0, baseline_negative_proof: baselineNegative,
-          timestamp_matches_submission: visibleNewAfterSubmit(matched)},
+          timestamp_matches_submission: !processing && visibleNewAfterSubmit(matched),
+          ...(processing ? { click_confirmed:true, baseline_inspection_complete:true, post_submit_inspection_complete:true } : {})},
           (prepared.visibility ?? "PUBLIC") !== "PUBLIC") : null;
-      if (!hasStableIdentity && (!visibleResult || !managementScreenshotEvidence)) {
+      if ((!hasStableIdentity || processing) && (!visibleResult || !managementScreenshotEvidence)) {
         throw new Error("douyin visible management result lacks a screenshot or correlated submit evidence");
       }
-      const { managementRowIdentity, managementRow, managementEvidence } = hasStableIdentity
+      const { managementRowIdentity, managementRow, managementEvidence } = hasStableIdentity && !processing
         ? finalManagementEnvelope(matched, managementStatus)
         : {managementRowIdentity: null, managementRow: matched, managementEvidence: null};
       const submissionRef = makeRef(

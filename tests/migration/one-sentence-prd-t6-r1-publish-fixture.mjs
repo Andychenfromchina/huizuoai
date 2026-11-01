@@ -1,0 +1,78 @@
+import {mod,createWorld,createHost,SESSION,platform} from './one-sentence-prd-t6-r1-modules.mjs';
+import {mkdtempSync,mkdirSync,writeFileSync,rmSync,realpathSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+const {createDirectHumanPublisher}=await platform('direct-human-publisher.js');
+const {createDirectHumanPublishTool}=await platform('tools.js');
+const {createPublishPreflight}=await platform('publish-preflight.js');
+const {createPublishConsent}=await platform('publish-consent.js');
+const {createPublishIntentAuthority}=await platform('publish-intent.js');
+const {createPublishSessionAuthority}=await platform('publish-session-authority.js');
+const {getPlatformRegistration}=await platform('platform-registry.js');
+const {bytesDigest}=await platform('contracts.js');
+
+export function publishFixture(t,text,{platforms=['douyin'],loggedIn={},onUpload=async()=>{},unknown=[]}={}) {
+  const assets=realpathSync(mkdtempSync(join(tmpdir(),'one-sentence-prd-t6-r1-publish-')));
+  const world=createWorld(),host=createHost(mod,world,{text,workspace:assets});
+  const session=host.ctx.sessions.get(SESSION),agent={id:SESSION,session},counts={confirm:0,upload:[],submit:[],login:[],preflight:[],grant:0};
+  host.ctx.agents={get:id=>id===SESSION?agent:undefined,roots:()=>[agent]};host.ctx.effect=fn=>fn();
+  const member=()=>({accountOwner:{...session.header.accountOwner},assertCurrent(){if(world.memberChanged)throw Object.assign(Error('MEMBER_CHANGED'),{code:'MEMBER_CHANGED'});}});
+  host.services.set('membershipSession',{captureBusinessSession:member});
+  const grants=new Map();host.services.set('credentials',{readRecord:async key=>grants.get(key),
+    modifyRecord:async(key,fn)=>{counts.grant++;grants.set(key,fn(grants.get(key)));}});
+  const sessionAuthority=createPublishSessionAuthority(host.ctx),originalIntent=createPublishIntentAuthority({hostStateRoot:host.userData});
+  const intentAuthority={...originalIntent,async confirm(...args){counts.confirm++;return originalIntent.confirm(...args);}};
+  const consent=createPublishConsent({ctx:host.ctx,sessionAuthority,intentAuthority});
+  // Only browser/CDP/remote site operations below are fixtures. The complete
+  // publisher, consent, preflight, lifecycle and file-backed ledgers are real.
+  const adapter={platforms:['douyin','kuaishou'],
+    async preflight({platform,origin}) {counts.preflight.push(platform);return {loggedIn:loggedIn[platform]!==false,canPublish:true,
+      accountName:'fixture-user',evidence:{url:origin,checkedAt:new Date().toISOString()}};},
+    async openLoginPage({platform}) {counts.login.push(platform);return {opened:true};},
+    async upload(input) {
+      counts.upload.push({platform:input.platform,intentId:input.intentId});
+      await onUpload({input,host,world,counts});
+      const lifecycle=input.composePageLifecycle;
+      await lifecycle.recordOwned({target_id:'fixture-'+input.platform,origin:input.origin,
+        path:input.platform==='douyin'?'/creator-micro/content/upload':'/article/publish/video'});
+      await lifecycle.recordFileBound({video_file_binding_sha256:input.sealedAssets.video.sha256});
+      await lifecycle.recordPrepared({fixture:true,platform:input.platform});
+      return {uploadRef:'fixture-upload-'+input.platform};
+    },
+    async submit(input) {
+      counts.submit.push({platform:input.platform,intentId:input.intentId});
+      if(unknown.includes(input.platform))throw Object.assign(Error('fixture response lost'),{code:'SITE_RESPONSE_UNKNOWN',outcome:'UNCERTAIN'});
+      const now=new Date().toISOString(),registration=getPlatformRegistration(input.platform),text=input.plan.work_match.text;
+      return {accepted:true,visibleManagementEvidence:{schema_version:'baishang-visible-management-evidence.v1',
+        platform:input.platform,proof_scope:'VISIBLE_MANAGEMENT_ROW',row_identity:null,match_count:1,thumbnail_present:true,
+        management_status:'PUBLISHED',source:'POST_SUBMIT',row_text:text,row_text_sha256:bytesDigest(Buffer.from(text)),
+        work_match_text:text,published_at_candidate_count:1,published_at_text:'2026-10-31 12:00',
+        page_url:registration.origin+registration.managementPath,observed_at:now,
+        submission_correlation:{submitted_at:now,baseline_match_count:0,baseline_negative_proof:true,timestamp_matches_submission:true}}};
+    },
+  };
+  const preflight=createPublishPreflight({adapter,fetchImpl:async()=>({ok:true,json:async()=>({webSocketDebuggerUrl:'ws://127.0.0.1/fixture'})})});
+  const publisher=createDirectHumanPublisher({workspaceRoot:assets,hostStateRoot:host.userData,adapter});
+  const tool=createDirectHumanPublishTool(publisher,assets,sessionAuthority,intentAuthority,{consent,preflight});
+  const exec={agent,callId:'original-publish',signal:new AbortController().signal};
+  const work=join(assets,'work');mkdirSync(work);
+  const put=(name,bytes)=>{writeFileSync(join(work,name),bytes);return {path:name,sha256:bytesDigest(Buffer.from(bytes))};};
+  const video=put('v1.mp4','inert media fixture'),cover=put('cover.png','inert cover fixture');
+  const copy=put('copy.json',JSON.stringify({title:'契约回归',lead:'同一作品',description:'测试夹具正文'}));
+  const manifestPath='work/v1-manifest.json';
+  writeFileSync(join(assets,manifestPath),JSON.stringify({package_id:'one-sentence-original-work',video,
+    covers:{portrait_3_4:cover,landscape_4_3:cover},platforms:Object.fromEntries(platforms.map(p=>[p,{copy}]))}));
+  const execute=host.ctx.tools.execute;
+  host.ctx.tools.execute=async input=>{
+    if(input.name===tool.name) {const value=await tool.execute(input.arguments,exec);return {value,content:[{type:'text',text:JSON.stringify(value)}]};}
+    const value=await execute(input);
+    if(input.name==='video_settings_render'&&value.value?.schema_version==='baishang-video-settings-render.v1') {
+      value.value.output_root=work;value.content=[{type:'text',text:JSON.stringify(value.value)}];
+    }
+    return value;
+  };
+  t.after(async()=>{await publisher.close();rmSync(host.userData,{recursive:true,force:true});rmSync(assets,{recursive:true,force:true});});
+  return {host,world,counts,publisher,tool,exec,consent,grants,loggedIn,manifestPath,
+    direct:args=>tool.execute({manifestPath,platforms,...args},exec),
+    produce:args=>host.produce({source:'/materials/a.mp4',title:'素材标题',platforms,...args})};
+}

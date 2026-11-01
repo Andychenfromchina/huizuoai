@@ -2057,7 +2057,11 @@ export class MembershipClient {
             await observeMembershipPhase('usage_persistence', async () => { await this.options.usageOutbox?.enqueue(pendingEvent); }, phase);
             await saveLifecycle('usage_received');
             this.notifyBilling(pendingEvent, 'usage_pending', session);
-            if (options.deferSettlement) return {settlementStatus:'pending' as const,queued:true as const,idempotencyKey:pendingEvent.idempotencyKey,failureClass:'unknown' as const};
+            if (options.deferSettlement) {
+              // Incomplete raw frames remain pending until the native DONE boundary.
+              if (pendingEvent.usageEvidenceStatus !== 'pending' && hasCompleteUsage(pendingEvent.usage)) this.scheduleUsageFlush();
+              return {settlementStatus:'pending' as const,queued:true as const,idempotencyKey:pendingEvent.idempotencyKey,failureClass:'unknown' as const};
+            }
             try {
               if (session) this.assertDirectSession(session);
               const record = await observeMembershipPhase('usage_persistence', () => this.usageRecord(pendingEvent.requestId), phase);
@@ -2072,7 +2076,7 @@ export class MembershipClient {
               }
               await this.request<AuthorizationLifecycleResponse>(
                 `/v1/billing/authorizations/${authorizationId}/usage-received`,
-                { ...phase, method: 'POST', body: {}, session }, true, state.memberId
+                { ...phase, method: 'POST', body: {}, session, signal: AbortSignal.timeout(10_000) }, true, state.memberId
               ).catch(() => undefined);
               if (session) this.assertDirectSession(session);
               const result = await observeMembershipPhase('settlement', () => this.flushUsageLocked(pendingEvent, session), phase);
@@ -2135,7 +2139,7 @@ export class MembershipClient {
     let result: unknown, httpStatus: number | undefined;
     try {
       result = await this.request<unknown>('/v1/billing/usage-events', {
-        method: 'POST', body: event, session, usageBodyText: archive?.bodyText,
+        method: 'POST', body: event, session, usageBodyText: archive?.bodyText, signal: AbortSignal.timeout(10_000),
         onRequestPhase: phase => { if (phase.httpStatus !== undefined) httpStatus = phase.httpStatus; },
       }, true, event.memberId);
     } catch (error) {

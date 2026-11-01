@@ -12,7 +12,7 @@ import { release } from 'node:os';
 import z from '@deepseek-ai/schemastery';
 import yaml from 'js-yaml';
 import { readPreparationFile } from './input/packages/dsh-ark-generation/lib/prepare.js';
-import { resolvePresentation } from './input/packages/dsh-ark-generation/lib/seedance-contract-v6.js';
+import { resolvePresentation, generationPostprocessSpec } from './input/packages/dsh-ark-generation/lib/seedance-contract-v6.js';
 import { symbols } from '@deepseek-ai/cordis';
 import { createUserMessage } from '@deepseek-ai/dsh-llm';
 import { readMediaReadiness, getVideoSettingsCapabilities, getVideoSettingsFontCatalog, checkVideoFontCoverage, renderVideoSettings, renderRequestSha256, runVideoSettingsProcess, requiresVideoExecution, prepareVideoSettings } from './input/packages/dsh-local-media-drawing/video-settings.mjs';
@@ -26,6 +26,7 @@ import { sessionHandle } from './agent-host/lib/telemetry.mjs';
 import { readArkTaskSource, createArkSessionAuthority } from './input/packages/dsh-ark-generation/lib/tools.js';
 import { taskExecutionFor } from './agent-host/lib/task-settings.mjs';
 import { subtitleDisplayProjection, displayTextWithoutPunctuation } from './input/packages/dsh-delivery-results/lib/work-store.js';
+import { simplifiedDisplayText, simplifiedDisplayTexts } from './input/packages/dsh-delivery-results/lib/simplified-display.js';
 
 import { validateIngestBinding } from './input/packages/dsh-local-media-drawing/ingest-closure.mjs';
 import { writePublicationManifest, publicationFileIdentity } from './input/packages/dsh-delivery-results/lib/artifact-publication.js';
@@ -1473,6 +1474,7 @@ export function apply(ctx, config) {
           else if (!(field === 'subtitleText' && subtitleVerbatim === visible[field]))
             visible[field] = displayTextWithoutPunctuation(visible[field]);
         }
+        if (showSubtitles && subtitleVerbatim === undefined && typeof visible.subtitleText === 'string') visible.subtitleText = simplifiedDisplayText(visible.subtitleText);
         // Engine and independent reserve derive these global indices from the
         // validated adopted dialogue plan; selected ranges need not include the full tail.
         const sentenceEnds = showSubtitles ? request.sentenceEnds : undefined;
@@ -1480,13 +1482,14 @@ export function apply(ctx, config) {
           || !sentenceEnds.length
           || sentenceEnds.some((index, i, all) => !Number.isSafeInteger(index) || index < 0 || index >= semantic.length || i > 0 && index <= all[i - 1]))) fail('SUBTITLE_DISPLAY_INVALID');
         const ends = sentenceEnds === undefined ? new Set(refs.length ? transcriptSentenceEnds : semantic.map((_, index) => index)) : new Set(sentenceEnds);
+        const simplified = subtitleVerbatim === undefined ? simplifiedDisplayTexts(semantic.map(unit => unit.text)) : null;
         const displayed = semantic.map((unit, index) => {
           const project = text => subtitleVerbatim === undefined && ends.has(index) ? displayTextWithoutPunctuation(text) : text;
           if (unit.layers) {
-            const layers = unit.layers.map(layer => ({ trackId: layer.trackId, text: project(layer.text) }));
+            const layers = unit.layers.map(layer => ({ trackId: layer.trackId, text: project(subtitleVerbatim === undefined ? simplifiedDisplayText(layer.text) : layer.text) }));
             return { text: layers.map(layer => layer.text).join('\n'), layers };
           }
-          return { text: project(unit.text) };
+          return { text: project(simplified?.[index] ?? unit.text) };
         });
         const display = semantic.length ? subtitleDisplayProjection({
           mode: request.mode, snapshot: { ownerKey: digest(captured.accountOwner),
@@ -1920,27 +1923,11 @@ export function apply(ctx, config) {
         if(!/^(?:请\s*)?(?:制作|添加|加上|需要)\s*字幕\s*(?:和|及|与|、)\s*抖音\s*(?:横竖|横版和竖版)\s*封面[。！!]?$/u.test(human.rawText?.normalize('NFKC').trim()??''))
           fail('GENERATION_POSTPROCESS_HUMAN_SCOPE_UNVERIFIED');
       }
-      const presentation=resolvePresentation(followup?{...job.presentation,localSubtitles:true,localCover:true}:job.presentation),dialogue=job.locked_dialogue
-        ?readPreparationFile(dirname(frozen.sourcePath),job.locked_dialogue.path,{json:true}):null;
+      const dialogue=job.locked_dialogue?readPreparationFile(dirname(frozen.sourcePath),job.locked_dialogue.path,{json:true}):null;
       if(dialogue&&dialogue.sha256!==job.locked_dialogue.sha256)fail('SOURCE_CHANGED');
-      const lines=(dialogue?.value?.lines??[]).filter(line=>typeof line.expected_text==='string'&&line.expected_text.trim());
-      const hasDialogue=lines.length>0;
-      let previous=0;
-      const timed=lines.length>0&&lines.every(line=>{
-        const valid=Number.isFinite(line.start_ms)&&Number.isFinite(line.end_ms)&&line.start_ms>=previous&&line.end_ms>line.start_ms
-          &&line.end_ms<=delivery.receipt.value.qc.duration_seconds*1000&&!/[\u0000-\u001f\u007f]/u.test(line.expected_text);
-        previous=line.end_ms;return valid;
-      });
-      const subtitleCues=timed?lines.map(line=>({text:line.expected_text,start:line.start_ms/1000,end:line.end_ms/1000})):undefined;
-      const subtitle=presentation.localSubtitles
-        ?hasDialogue?(job.settings.generate_audio?'REQUESTED':'NO_AUDIO_SOURCE'):'NO_DIALOGUE'
-        :'DISABLED';
-      const ratio=job.settings.ratio;
-      const targets=[...(subtitle==='REQUESTED'?[{kind:'subtitle',...(['16:9','9:16','1:1','4:3','3:4','21:9'].includes(ratio)?{ratio}:{})}]:[]),
-        ...(presentation.localCover?(followup?['horizontal','vertical']:['vertical']).map(orientation=>({kind:'cover',platform:'douyin',orientation})):[])];
+      const {presentation,subtitle,subtitleCues,timed,targets,needsCoverAnalysis}=generationPostprocessSpec(job,dialogue?.value?.lines??[],
+        {durationSeconds:delivery.receipt.value.qc.duration_seconds,followup:!!followup});
       const cover=job.cover??{},title=cover.title??job.topic;
-      const needsCoverAnalysis=presentation.localCover&&(cover.subtitle===undefined||cover.frameSeconds===undefined);
-      if(needsCoverAnalysis)targets.unshift({kind:'editing'});
       if(presentation.localCover&&(typeof title!=='string'||!title.trim()))fail('COVER_TITLE_REQUIRED');
       const source={path:resolve(outputPolicy.workspace,video.path),sha256:video.sha256,...(cover.frameSeconds===undefined?{}:{frameSeconds:cover.frameSeconds})};
       await delivery.assertFiles([{path:video.path,sha256:video.sha256,kind:'video'}]);check();
@@ -1958,9 +1945,10 @@ export function apply(ctx, config) {
             &&bound.postprocessRecovery.selection?.planDigest&&bound.postprocessRecovery.rejectedSelection?.code==='AUTHORED_SELECTION_MUST_PRESERVE_SOURCE'?{waitingSelection:true}:{}),
         ...(targets.length?{request:{action:'render',ownerEpoch:owner.ownerEpoch,task:bound.task,
           operationId,targets,source,
+          ...(job.platformCopy!==undefined&&!presentation.localCover&&subtitle!=='REQUESTED'?{sourceCopy:true}:{}),
           ...(needsCoverAnalysis?{selectionGoal:'阅读当前生成素材的全部转写并查看真实画面，保留完整原片和已有台词时码；只补齐缺少的封面文案与选帧，保留明确指定内容，不把创作台词当作实际语音识别或听辨证据。',
             clip:{startSeconds:0,endSeconds:delivery.receipt.value.qc.duration_seconds}}:{}),
-          content:{...(title?{title}:{}),...(cover.subtitle===undefined?{}:{subtitle:cover.subtitle}),...(subtitle==='REQUESTED'&&subtitleCues?{subtitleCues}:{})}}}:{})};
+          content:{...(title?{title}:{}),...(cover.subtitle===undefined?{}:{subtitle:cover.subtitle}),...(subtitle==='REQUESTED'&&subtitleCues?{subtitleCues}:{}),...(job.platformCopy===undefined?{}:{platformCopy:structuredClone(job.platformCopy)})}}}:{})};
     },
     async prepareGeneration(plan, input, reservation, { captured, signal, readHuman, sourceFiles, referenceBindings }) {
       captured.assertCurrent(); signal?.throwIfAborted();
@@ -2013,7 +2001,7 @@ export function apply(ctx, config) {
         workId: reservation.workId, version: reservation.version, operationId: reservation.operationId,
         reservationId: reservation.reservationId, requestDigest: originalWork.requestDigest };
       const receipt = await service.prepare({ generation: plan, providerBinding: resolved.providerBinding, roleBindings,
-        taskId: input.task.taskId, version: `V${reservation.version}`, topic: input.topic, ...(input.cover===undefined?{}:{cover:structuredClone(input.cover)}),
+        taskId: input.task.taskId, version: `V${reservation.version}`, topic: input.topic, ...(input.cover===undefined?{}:{cover:structuredClone(input.cover)}),...(input.platformCopy===undefined?{}:{platformCopy:structuredClone(input.platformCopy)}),
         // The Engine has resolved and checked both managed and session-relative inputs.
         basePromptPath: pinnedSources.basePrompt.path, ...(input.dialoguePath===undefined?{}:{dialoguePath:pinnedSources.dialogue.path}),
         ...(referenceBindings?.length?{referenceBindings:structuredClone(referenceBindings)}:{}),
@@ -2257,7 +2245,7 @@ export function apply(ctx, config) {
       const attachments=ctx.attachments,storage=attachments.root;
       const current=async()=>{await check();if(serviceIdentity(ctx.attachments)!==serviceIdentity(attachments)||attachments.root!==storage)fail('SOURCE_SERVICE_CHANGED');};
       const cwd=options.cwd??outputPolicy?.workspace,defaultOutput=options.directories.output==null&&typeof cwd==='string'&&absolute(cwd);
-      return readMediaReadiness({directories:{materials:options.directories.materials,output:defaultOutput?join(cwd,'media-output'):options.directories.output,storage:absolute(storage)?storage:null},defaultOutput,asrRuntime,runtime,signal,assertCurrent:current});
+      return readMediaReadiness({directories:{materials:options.directories.materials,output:defaultOutput?join(cwd,'media-output'):options.directories.output,storage:absolute(storage)?storage:null},defaultOutput,asrRuntime,runtime,requirements:options.requirements,signal,assertCurrent:current});
     },
     async fontCatalog(options) { return getVideoSettingsFontCatalog(options); },
     fontCoverage: checkVideoFontCoverage,

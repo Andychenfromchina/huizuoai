@@ -8,6 +8,7 @@
 // This module is pure: no I/O except the content-free repair journal at the end.
 import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { taskClauses, isTaskPublishClause } from '../../input/packages/dsh-delivery-results/lib/task-language.js';
 
 export const SAME_TASK_SCHEMA = 'huizuo-same-task.v1';
 /** Scopes in which any identity difference is refused, never repaired. */
@@ -106,10 +107,9 @@ export function newTaskIntent(text, {tool='produce_video',readGenerationIntent}=
     // The shared real-user intent reader owns paid admission for Host and executor.
     try{return typeof readGenerationIntent==='function'&&readGenerationIntent()?.mode==='generate';}catch{return false;}
   }
-  const quoted=raw.replace(/「[^」]*」|『[^』]*』|《[^》]*》|"[^"]*"|“[^”]*”|‘[^’]*’/gu,'\uE000');
   const clauses=[];
-  for(const part of quoted.split(/[，,。；;\n]+|(?=(?:标题|主题|台词|文案)(?:用|写|为|是|设为|设置为|改为|按|[:：]))/u)){
-    const clause=part.trim().replace(/^(?:首先|然后|随后|再)\s*/u,'').replace(POLITE_HEAD,'').replace(/[！!。\s吧呀啊啦哦]+$/u,'');
+  for(const part of taskClauses(raw)){
+    const clause=part.replace(POLITE_HEAD,'').replace(/[！!。\s吧呀啊啦哦]+$/u,'');
     if(!clause)continue;
     const data=/^(?:标题|主题|台词|文案|旁白|字幕(?:封面)?|封面(?:标题|副标题)?)(?:用|写|为|是|设为|设置为|改为|按|[:：])(.+)$/u.exec(clause);
     if(data){
@@ -135,17 +135,17 @@ export function newTaskIntent(text, {tool='produce_video',readGenerationIntent}=
   const setting=/^(?:(?:只|仅)出片$|只剪辑|仅剪辑|(?:带上?|附带|加上?|添加|制作|做)(?:字幕|封面)|(?:保留|保持|沿用|复用)|(?:比例|时长|分辨率|尺寸|画质|格式|音量|语速|字幕|封面|输出|导出|保存|存到|放到|节奏|风格|色调|滤镜|转场|特效)|(?:不|不要|无需)(?:发布|重新发布|重复发布|新建任务|重新生成)|(?:发|发布)到|发视频号|[\d一二三四五六七八九十半两]+(?:\.\d+)?\s*(?:秒|分钟)|(?:尽快|马上|立即|谢谢|辛苦|拜托)$)/u;
   const background=/^(?:根据|按照?|依照)[\p{L}\p{N}_ -]{1,80}(?:人设|方案|设置)$/u;
   const content=/^(?:[\p{L}\p{N}_ -]{0,20})?(?:介绍|讲解|讲述|提问|回答|展示|演示|宣传|跳舞|聊天|出镜|出场|对话|说\s*\uE000|画面|镜头|场景|背景|主题|台词|文案)/u;
-  const edit=/剪辑|压缩到|缩短|精简|剪(?:短|好|成|去|掉|出|个|条|段|一下|一[条段个])|裁剪|裁成|截取|合成|渲染|重做|再做|重新做|修改|修正|调整|(?:加|添加|配|做|出|制作|生成)(?:一下|上|个|好)?.{0,12}?(?:字幕|封面)|(?:制作|生成|做).{0,80}(?:视频|短片|宣传片)|\b(?:edit|shorten|trim|cut)\b|\bmake\s+(?:subtitles|captions|a cover)\b/iu;
+  const edit=/剪辑|压缩到|缩短|精简|剪(?:这个视频|这段视频|视频|素材|短|好|成|去|掉|出|个|条|段|一下|一[条段个])|裁剪|裁成|截取|合成|渲染|重做|再做|重新做|修改|修正|调整|(?:加|添加|配|做|出|制作|生成)(?:一下|上|个|好)?.{0,12}?(?:字幕|封面)|(?:制作|生成|做).{0,80}(?:视频|短片|宣传片)|\b(?:edit|shorten|trim|cut)\b|\bmake\s+(?:subtitles|captions|a cover)\b/iu;
   const remove=/删掉|删除|去掉|移除|剪掉|裁掉/u;
   const segment=/(?:第|前|后|开头|片头|片尾|结尾|中间)?\s*[\d一二三四五六七八九十百半两]+(?:\.\d+)?\s*(?:[-–—~～至到]\s*[\d一二三四五六七八九十百半两]+(?:\.\d+)?)?\s*(?:秒|分钟)/u;
-  const end=/(?:视频(?:素材)?|短片|宣传片|微电影|片子|素材(?:[甲乙丙丁A-Za-z0-9]+)?|字幕(?:和封面)?|封面|文件夹|目录|\.mp4|\.mov|\.mkv|\.webm|\.avi|\.m4v|一点|一下|一次|秒(?:的)?(?:横屏|竖屏|横版|竖版)?|分钟|删掉|删除|去掉|移除|剪掉|裁掉|剪去|剪好|抖音|快手|小红书|视频号|B站|\uE000|video|clip)$/iu;
+  const end=/(?:视频(?:素材)?|短片|宣传片|微电影|片子|口播|素材(?:[甲乙丙丁A-Za-z0-9]+)?|字幕(?:和封面)?|封面|文件夹|目录|\.mp4|\.mov|\.mkv|\.webm|\.avi|\.m4v|一点|一下|一次|秒(?:的)?(?:横屏|竖屏|横版|竖版)?|分钟|删掉|删除|去掉|移除|剪掉|裁掉|剪去|剪好|剪辑|抖音|快手|小红书|视频号|B站|\uE000|video|clip)$/iu;
   let action=false;
   const firstAction=work.findIndex(c=>(edit.test(c)||(remove.test(c)&&segment.test(c)))&&end.test(c));
   for(const [index,clause] of work.entries()){
     if(index<firstAction||background.test(clause)||clause==='\uE000')continue;
     const edits=edit.test(clause)||(remove.test(clause)&&segment.test(clause));
     if(edits&&end.test(clause)){action=true;continue;}
-    if(setting.test(clause))continue;
+    if(setting.test(clause)||isTaskPublishClause(clause))continue;
     if(action&&content.test(clause))continue;
     return false; // a recognized prefix cannot discard an unknown action tail or later clause
   }

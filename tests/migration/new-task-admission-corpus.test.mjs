@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import {registerHooks} from 'node:module';
 registerHooks({resolve(specifier,context,next){
  if(specifier==='@deepseek-ai/dsh-atomic-write')return {url:new URL('../../core/packages/util/atomic-write/lib/index.js',import.meta.url).href,shortCircuit:true};
+ if(specifier==='@deepseek-ai/dsh-session-query')return {url:new URL('../../core/packages/session-query/session-query/lib/index.js',import.meta.url).href,shortCircuit:true};
  return next(specifier,context);
 }});
 const { readArkTaskIntent } = await import('../../app/input/packages/dsh-ark-generation/lib/tools.js');
@@ -21,6 +22,19 @@ const paidObservations=new Map();
 const newTaskIntent = (text, {tool}={}) => admission(text,{tool,readGenerationIntent:()=>{
  try{const result=readArkTaskIntent(exec(text));paidObservations.set(text,result.mode);return result;}catch(error){paidObservations.set(text,error.code);throw error;}
 }});
+
+test('one sentence keeps production and its connected publishing clauses', async()=>{
+ const {isHumanPublishTask}=await import('../../app/input/packages/dsh-platform-publish/lib/publish-consent.js');
+ for(const connector of ['并','并且','然后','随后','同时','接着','之后','最后']){
+  for(const [tool,action] of [['seedance_generate','生成15秒竖屏视频'],['produce_video','把这个视频剪好']]){
+   const text=action+'，'+connector+'发到抖音和快手';
+   assert.equal(newTaskIntent(text,{tool}),true,text);
+   assert.equal(isHumanPublishTask(text),true,text);
+  }
+ }
+ for(const text of ['只剪辑，不发布','生成视频，先不要发布','把文案改成“发布到抖音”','解释如何生成视频然后发布到抖音','如果效果好，然后发布到抖音'])
+  assert.equal(isHumanPublishTask(text),false,text);
+});
 
 const corpus = JSON.parse(readFileSync(new URL('./fixtures/new-task-admission-corpus.json', import.meta.url), 'utf8'));
 const census = JSON.parse(readFileSync(new URL('./fixtures/build88-intent-cases.json', import.meta.url), 'utf8'));

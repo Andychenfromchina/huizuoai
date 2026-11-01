@@ -1,11 +1,14 @@
 import test from 'node:test';
+import {simplifiedDisplayText,simplifiedDisplayTexts} from '../../app/input/packages/dsh-delivery-results/lib/simplified-display.js';
 import assert from 'node:assert/strict';
 import {sameIdentity} from '../../app/input/packages/dsh-delivery-results/lib/same-identity.js';
 // Service code extracted below calls the shared same-task identity helper (owner rule, 28 Oct); expose it to those functions.
 globalThis.sameIdentity=sameIdentity;
-import {preparationInputV7} from '../../app/input/packages/dsh-ark-generation/lib/seedance-contract-v6.js';
+import {preparationInputV7,generationPostprocessSpec} from '../../app/input/packages/dsh-ark-generation/lib/seedance-contract-v6.js';
 import {readFileSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import {projectDialoguePlan} from '../../core/packages/settings/video-settings/src/dialogue.ts';
 import vm from 'node:vm';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {registerHooks,stripTypeScriptTypes} from 'node:module';
@@ -16,6 +19,31 @@ registerHooks({resolve(s,c,n){
  return n(s,c);
 },load(u,c,n){const r=n(u,c);if(u.includes('/video-settings/src/')&&u.endsWith('.ts'))return {format:'module',source:stripTypeScriptTypes(Buffer.from(r.source).toString(),{mode:'transform'}),shortCircuit:true};return r;}});
 const job={topic:'机器人巡检',prompt:{path:'prompt.txt',sha256:'a'.repeat(64)},output_dir:'out',presentation:{localCover:true}};
+test('Engine projects a Host selection with cover evidence into the real Python dialogue protocol',()=>{
+ const source=readFileSync(new URL('../../core/packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
+ const start=source.indexOf('    const dialoguePlan='),end=source.indexOf('    const readDisplay =',start);
+ assert.ok(start>=0&&end>start);
+ const run=new Function('retry','trusted','selected','canonicalJson','fail','projectDialoguePlan',
+  stripTypeScriptTypes(source.slice(start,end),{mode:'transform'})+'; return dialoguePlan;');
+ const task={sessionId:'s',taskId:'t'},content={transcripts:[{path:'/words.json',sha256:'b'.repeat(64)}],wav:{path:'/audio.wav',sha256:'c'.repeat(64)}};
+ const ranges=[{startSeconds:0,endSeconds:1}],plan={attemptId:'attempt',transcriptSha256:'placeholder',ranges,reason:'真实开场',
+  cover:{title:'真实标题',frame:{path:'/frame.png',sha256:'d'.repeat(64)}},evidenceFrames:[{path:'/frame.png',sha256:'d'.repeat(64)}],
+  dialogue:{task,operationId:'op',sourceSha256:'a'.repeat(64),wavSha256:content.wav.sha256,coordinateSystem:'SOURCE_WAV_ABSOLUTE_SECONDS',corrections:[],sentences:[{firstWordIndex:0,lastWordIndex:0}]}};
+ const before=structuredClone(plan),selected={editing:{selection:{mode:'keep-words',ranges}}};
+ for(const [retry,trusted] of [[{selectionPlan:plan},undefined],[undefined,{dialoguePlan:plan}]]){
+  const projected=run(retry,trusted,selected,JSON.stringify,code=>{throw Error(code)},projectDialoguePlan);
+  const result=spawnSync('python3',['-B','-c',`
+import sys,json,hashlib
+sys.path.insert(0,sys.argv[1])
+from dialogue_plan import validate_dialogue_plan
+request=json.load(sys.stdin)
+request['snapshot']['dialoguePlan']['transcriptSha256']=hashlib.sha256(json.dumps({'transcriptRefs':request['content']['transcripts'],'wav':request['content']['wav']},sort_keys=True,separators=(',',':'),ensure_ascii=False).encode()).hexdigest()
+validate_dialogue_plan(request,[{'word':'开场','start':0,'end':1}])
+`,fileURLToPath(new URL('../../app/input/packages/dsh-local-media-drawing/',import.meta.url))],{encoding:'utf8',input:JSON.stringify({mode:'final',source:{sha256:'a'.repeat(64)},content,editing:selected.editing,snapshot:{...task,operationId:'op',dialoguePlan:projected}})});
+  assert.equal(result.status,0,result.stdout+result.stderr);
+ }
+ assert.deepEqual(plan,before,'projection must not discard Host cover or evidence');
+});
 test('model-visible source and normal emitted schemas preserve the terminal-only punctuation contract',async()=>{
  for(const variant of ['src','lib/types']){
   const schemas=await import('../../core/packages/settings/video-settings/'+variant+'/tool-schema.js');
@@ -459,7 +487,7 @@ test('the postprocess request uses frozen cover text and frame and never adds a 
   captureGenerationOwner:()=>({assertCurrent(){},accountOwner:{}}),ctx:{get:name=>name==='videoWorks'?{getBoundExecution:async()=>({authority,task:{taskId:'task',sessionId:'session'},reservation:{workId:'work',operationId:'op',reservationId:'reserve'}})}:{captureDelivery:async()=>delivery}},
   controller:new AbortController(),outputPolicy:{workspace:'/fixture'},digest:value=>value===frozen?'digest':'owner',
   fail:code=>{throw Object.assign(Error(code),{code})},readPreparationFile:()=>({sha256:hash,value:frozen,sourcePath:'/fixture/job'}),resolve:(a,b)=>a+'/'+b,
-  resolvePresentation:v=>v,captureOwner:()=>({ownerEpoch:'epoch',assertCurrent(){}}),dirname:()=>'/fixture',
+  resolvePresentation:v=>v,generationPostprocessSpec,captureOwner:()=>({ownerEpoch:'epoch',assertCurrent(){}}),dirname:()=>'/fixture',
  });
  const get=()=>obj.prepareGenerationPostprocess('durable',{sessionId:'session',signal:new AbortController().signal});
  const result=await get();assert.equal(result.request.content.title,frozen.cover.title);assert.equal(result.request.content.subtitle,frozen.cover.subtitle);assert.equal(result.request.source.frameSeconds,0);
@@ -574,7 +602,7 @@ test('generation followup derives both Douyin covers only from the current bound
    bindings:{readDisplayHumanSource:async(expected,_captured,options)=>{humanReads++;assert.deepEqual(JSON.parse(JSON.stringify(expected)),f.expected);await options.assertCurrent();return f.run();}},
    controller:new AbortController(),outputPolicy:{workspace:'/workspace'},structuredClone,digest:v=>JSON.stringify(v)==='{}'?'owner':JSON.stringify(v),
    fail:code=>{throw Object.assign(Error(code),{code});},readPreparationFile:(_root,path)=>({sha256:h,sourcePath:'/workspace/job',value:path==='job'?frozen:{lines:[{start_ms:0,end_ms:5000,expected_text:'已锁定的原对白'}]}}),
-   resolve:(a,b)=>a+'/'+b,dirname:()=>'/workspace',resolvePresentation:v=>v,captureOwner:()=>({ownerEpoch:'epoch',assertCurrent(){}}),
+   resolve:(a,b)=>a+'/'+b,dirname:()=>'/workspace',resolvePresentation:v=>v,generationPostprocessSpec,captureOwner:()=>({ownerEpoch:'epoch',assertCurrent(){}}),
   });
   const run=()=>obj.prepareGenerationPostprocess('durable',{sessionId:'session',signal:new AbortController().signal,humanSource});
   if(kind==='both'){
@@ -745,7 +773,7 @@ async function displayInputsFixture(){
  const first=app.indexOf('  async function pinAnalysisFile('),last=app.indexOf('\n  async function analyseAsr(',first);
  assert.ok(first>=0&&last>first);
  const start=app.indexOf('    async readTaskDisplayInputs('),end=app.indexOf('\n    async readTaskDisplayHuman(',start);
- const env={sameIdentity,...fs,constants,createHash,Buffer,TextDecoder,structuredClone,Set,Number,JSON,Array,digest,hash:v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v),
+ const env={sameIdentity,...fs,constants,createHash,Buffer,TextDecoder,structuredClone,Set,Number,JSON,Array,digest,simplifiedDisplayText,simplifiedDisplayTexts,hash:v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v),
   absolute:p=>typeof p==='string'&&p.startsWith('/')&&!p.includes('\0'),fail:code=>{throw Object.assign(Error(code),{code});},bindings,closed:false,controller};
  const api=start<0?null:vm.runInNewContext('(()=>{'+app.slice(first,last)+';return ({'+app.slice(start,end)+'});})()',env);
  return {input,document,fs,paths:{sourcePath,wavPath,transcriptPath},wav,ref,hash,bindings,env,signal,options,captured,api,
@@ -1059,10 +1087,11 @@ test('display connected consumer: actual reader engine intent reserve and output
  const {createRequire}=await import('node:module'),ts=createRequire(new URL('../../core/packages/client/ui-settings-video/package.json',import.meta.url))('typescript');
  const engineSource=readFileSync(new URL('../../core/packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
  const serviceSource=readFileSync(new URL('../../app/input/packages/dsh-delivery-results/lib/work-service.js',import.meta.url),'utf8');
- const begin=engineSource.indexOf('    const dialoguePlan=retry?.selectionPlan?.dialogue?'),finish=engineSource.indexOf('    let reservation:',begin);
+ const begin=engineSource.indexOf('    const dialoguePlan='),finish=engineSource.indexOf('    let reservation:',begin);
+ assert.ok(begin>=0&&finish>begin,'read the actual renderer input boundary');
  const compiled=ts.transpileModule('async function body(){'+engineSource.slice(begin,finish)+'\nreturn {intent,requestDigest};}',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText.replace(/^(?:"use strict";\n)?async function body\(\) \{\n/u,'').replace(/\n\}\s*$/u,'');
  const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
- const engine=new AsyncFunction('request','selected','retry','trusted','dialogueRevision','id','signal','caller','operationId','caps','clip','sourceInspection','inherited','asr','authority','checkIngestAccess','clone','styleSha256','canonicalJson','fail','validateCoverIntent',compiled);
+ const engine=new AsyncFunction('request','selected','retry','trusted','dialogueRevision','id','signal','caller','operationId','caps','clip','sourceInspection','inherited','asr','authority','checkIngestAccess','clone','styleSha256','canonicalJson','fail','validateCoverIntent','projectDialoguePlan',compiled);
  const sb=serviceSource.indexOf('  async function reserveExecution('),se=serviceSource.indexOf('  async function readFactFile(',sb);
  const serviceFactory=new Function('capture','shape','text','HASH','fail','json','digest','sameTask','isAbsolute','selectedRenderInputs','asrReview','authorize','reservation','object','stamp','now','randomUUID','grant',serviceSource.slice(sb,se)+'\nreturn reserveExecution;');
  const ob=engineSource.indexOf('function verifySubtitleDisplay('),oe=engineSource.indexOf('function verifyCoverMeasurement(',ob);
@@ -1077,7 +1106,7 @@ test('display connected consumer: actual reader engine intent reserve and output
    let reads=0;
    const bindings={runtime:{},async readTaskDisplayInputs(request,captured,options){reads++;Object.assign(f.input,structuredClone(request));f.options.assertCurrent=options.assertCurrent;return f.run();}};
    const sha=displayPolicyStore.digest,fail=code=>{throw Error(code)},request={task:f.input.task,operationId:f.input.operationId,targets:[{kind:'subtitle'}]};
-   const result=await engine.call({bindings},request,selected,undefined,undefined,undefined,{captured:{},check(){}},f.signal.signal,undefined,request.operationId,{rendererIdentity:{}},undefined,undefined,undefined,undefined,{seal(){}},async()=>{},structuredClone,sha,displayPolicyStore.canonical,fail,()=>{});
+   const result=await engine.call({bindings},request,selected,undefined,undefined,undefined,{captured:{},check(){}},f.signal.signal,undefined,request.operationId,{rendererIdentity:{}},undefined,undefined,undefined,undefined,{seal(){}},async()=>{},structuredClone,sha,displayPolicyStore.canonical,fail,()=>{},projectDialoguePlan);
    assert.equal(result.intent.content.title,'当前素材！');assert.equal(result.intent.subtitleDisplay.units.map(u=>u.text).join(''),'你好，世界！');
    assert.equal(sha(result.intent),result.requestDigest);
    const state={works:{},operations:{},preparations:{},days:{}};
@@ -1159,7 +1188,7 @@ test('missing generated cover inputs prepare actual analysis while retaining aut
    getBoundExecution:async()=>({authority,task,reservation:{workId:'work',operationId:'op',reservationId:'reserve'}})}:{captureDelivery:async()=>delivery}},
   controller:new AbortController(),outputPolicy:{workspace:'/fixture'},digest:v=>v===frozen?'digest':'owner',
   fail:code=>{throw Object.assign(Error(code),{code})},readPreparationFile:(_base,path)=>({sha256:hash,value:path==='job'?frozen:dialogue,sourcePath:'/fixture/job'}),
-  resolve:(a,b)=>a+'/'+b,resolvePresentation:v=>v,captureOwner:()=>({ownerEpoch:'epoch',assertCurrent(){}}),dirname:()=>'/fixture',
+  resolve:(a,b)=>a+'/'+b,resolvePresentation:v=>v,generationPostprocessSpec,captureOwner:()=>({ownerEpoch:'epoch',assertCurrent(){}}),dirname:()=>'/fixture',
  });
  const before=JSON.stringify(frozen),value=await obj.prepareGenerationPostprocess('durable',{sessionId:'session',signal:new AbortController().signal});
  assert.equal(typeof value.request.selectionGoal,'string');assert.match(value.request.selectionGoal,/完整/);
@@ -1302,3 +1331,14 @@ test('B-I4 an explicit coverRevision.frameSeconds of 0 is the frame used, never 
  assert.equal(value.source.frameSeconds,0);assert.equal(value.source.sha256,sha(master));
 });
 }
+
+test('display policy: Traditional characters are shown Simplified, verbatim member text is not (Build90, claude-b89-hf13 port)',async()=>{
+ const f=await policyFixture();try{
+  f.human('按素材制作字幕与封面');
+  f.input.content={title:'当前素材！',subtitle:'素材信息。',subtitleCues:[{text:'你還有錢嗎？樂觀一點',start:0,end:1}]};
+  const before=JSON.stringify(f.input.content);
+  const r=await f.run();
+  assert.equal(r.subtitleDisplay.units[0].text,'你还有钱吗？乐观一点');
+  assert.equal(JSON.stringify(f.input.content),before,'authored cues and their artifacts are unchanged');
+ }finally{await f.cleanup();}
+});

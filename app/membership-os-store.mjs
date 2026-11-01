@@ -1,5 +1,6 @@
 /** Host-only protocol adapter. Not registered until helper/OS adoption gates pass. */
 import { TextDecoder } from 'node:util';
+import { createHash } from 'node:crypto';
 
 const KEY = 'membership-session/member';
 const ORIGIN = 'https://bot8.ssslemon.com';
@@ -28,9 +29,17 @@ function decode(value) {
  * A confirmed committed write notifies with the exact mutate function identity;
  * discovery and failed writes notify without an identity. This remains Host-only.
  */
-export function createMembershipOSStore({ exchange, onRecordUpdated }) {
+export function createMembershipOSStore({ exchange, onRecordUpdated, restoreFence }) {
   if (typeof exchange !== 'function' || typeof onRecordUpdated !== 'function') throw failure('UNAVAILABLE', 'not_attempted');
   let queue = Promise.resolve(), closed = false, observed = false, lastRaw;
+  let temporary = false, memoryRecord, memoryReadable = false;
+  const digest = raw => createHash('sha256').update(raw ?? '').digest('hex');
+  const denied = error => !!restoreFence && error?.commit === 'not_attempted'
+    && ['MEMBERSHIP_STORE_ACCESS_DENIED', 'MEMBERSHIP_STORE_OS_ERROR'].includes(error.code);
+  async function fence(value, commit = 'not_attempted') {
+    try { await restoreFence.write(value); }
+    catch { throw failure('RESTORE_FENCE', commit); }
+  }
   const notify = mutationIdentity => {
     try { Promise.resolve(onRecordUpdated(KEY, mutationIdentity)).catch(() => {}); }
     catch { /* Presentation notification cannot turn an acknowledged write into failure. */ }
@@ -73,7 +82,15 @@ export function createMembershipOSStore({ exchange, onRecordUpdated }) {
     throw failure('PROTOCOL', input.op === 'cas' ? 'unknown' : 'not_attempted');
   }
   async function read() {
-    const value = await request({ op: 'read' });
+    if (temporary) return { raw: null, record: structuredClone(memoryRecord) };
+    let value;
+    try { value = await request({ op: 'read' }); }
+    catch (error) {
+      if (!denied(error)) throw error;
+      memoryRecord = observed && lastRaw ? decode(lastRaw) : undefined;
+      temporary = true; observed = false; lastRaw = undefined;
+      return { raw: null, record: structuredClone(memoryRecord) };
+    }
     const changed = observed && value.raw !== lastRaw;
     observed = true; lastRaw = value.raw;
     // Discovery is immediate, not a claim of an OS cross-process notification.
@@ -81,8 +98,22 @@ export function createMembershipOSStore({ exchange, onRecordUpdated }) {
     return value;
   }
   return Object.freeze({
-    storageKind: 'macos-keychain', // Interface tag only; this module proves no OS capability.
-    readRecord(key) { return enqueue(key, async () => (await read()).record); },
+    get storageKind() { return temporary ? 'memory-session' : 'macos-keychain'; },
+    ...(restoreFence ? { beginManualLogin() { return enqueue(KEY, async () => {
+      await fence('blocked'); memoryReadable = false;
+      return (await read()).record;
+    }); } } : {}),
+    readRecord(key) { return enqueue(key, async () => {
+      const value = await read();
+      if (temporary) return memoryReadable ? value.record : undefined;
+      if (!restoreFence) return value.record;
+      let permitted;
+      try { permitted = await restoreFence.read(); }
+      catch { throw failure('RESTORE_FENCE', 'not_attempted'); }
+      // A temporary/manual session must never resurrect a pre-existing native grant on restart.
+      if (permitted !== null && permitted !== digest(value.raw)) return undefined;
+      return value.record;
+    }); },
     modifyRecord(key, mutate) {
       return enqueue(key, async () => {
         if (typeof mutate !== 'function') throw failure('INVALID_REQUEST', 'not_attempted');
@@ -93,11 +124,21 @@ export function createMembershipOSStore({ exchange, onRecordUpdated }) {
         let nextRaw;
         try { nextRaw = Buffer.from(JSON.stringify(next), 'utf8').toString('base64'); decode(nextRaw); }
         catch { throw failure('INVALID_REQUEST', 'not_attempted'); }
+        if (restoreFence) await fence('blocked');
+        if (temporary) {
+          memoryRecord = structuredClone(next); memoryReadable = true; notify(mutate); return;
+        }
         try {
           const result = await request({ op: 'cas', expectedBase64: current.raw, nextBase64: nextRaw });
+          if (restoreFence) await fence(digest(nextRaw), 'unknown');
           observed = true; lastRaw = nextRaw;
           if (result.status === 'committed') notify(mutate);
         } catch (error) {
+          if (denied(error)) {
+            // Only a proven non-write may become a Host-memory session. Lost ACKs never do.
+            temporary = true; memoryRecord = structuredClone(next); memoryReadable = true;
+            observed = false; lastRaw = undefined; notify(mutate); return;
+          }
           // Conflict, denial or a lost ACK invalidates the owner's old snapshot.
           // No automatic reread/retry/write-back is permitted after a failed CAS.
           observed = false; lastRaw = undefined; notify();
@@ -105,6 +146,6 @@ export function createMembershipOSStore({ exchange, onRecordUpdated }) {
         }
       });
     },
-    async dispose() { closed = true; await queue; observed = false; lastRaw = undefined; },
+    async dispose() { closed = true; await queue; observed = false; lastRaw = undefined; memoryRecord = undefined; },
   });
 }

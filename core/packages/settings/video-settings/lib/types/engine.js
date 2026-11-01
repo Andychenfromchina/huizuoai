@@ -1,6 +1,7 @@
 /** Member-owned settings, drafts, frozen render inputs and verified local results. */
 import { randomUUID, createHash } from 'node:crypto';
-import { compileDialoguePlan } from "./dialogue.js";
+import { compileDialoguePlan, projectDialoguePlan } from "./dialogue.js";
+import { classicEditing } from './editing.js';
 import { profileVideoRequest, recordPerformance } from "./performance.js";
 import { constants } from 'node:fs';
 import { mkdir, lstat, open, readFile, realpath, writeFile } from 'node:fs/promises';
@@ -174,8 +175,28 @@ const technicalWarningMessages = {
     CLIPPED_PCM_SAMPLES: '解码音频出现满幅采样，请检查削波失真。',
     LOUDNESS_TARGET_MISSED: '成片响度或真峰值未达到设定目标，请检查声音。',
 };
+export function validatePlatformCopy(value) {
+    exact(value, ['douyin', 'wechat_channels', 'kuaishou']);
+    if (!Object.keys(value).length)
+        fail('PLATFORM_COPY_INVALID');
+    for (const [platform, fields] of Object.entries(value)) {
+        exact(fields, platform === 'douyin' ? ['title', 'description', 'lead'] : ['title', 'description']);
+        for (const key of ['title', 'description', ...(fields.lead === undefined ? [] : ['lead'])]) {
+            const text = fields[key];
+            if (typeof text !== 'string' || !text.trim() || text.length > (key === 'description' ? 16000 : 4096)
+                || /[\u0000-\u0008\u000b-\u001f\u007f]/u.test(text) || key !== 'description' && /[\r\n]/u.test(text))
+                fail('PLATFORM_COPY_INVALID');
+        }
+    }
+}
 export function materializeSelectionCover(record, plan) {
     const selected = clone(record.selection.selected);
+    if (plan.platformCopy !== undefined) {
+        validatePlatformCopy(plan.platformCopy);
+        if (selected.content.platformCopy !== undefined && canonicalJson(selected.content.platformCopy) !== canonicalJson(plan.platformCopy))
+            fail('PLATFORM_COPY_CONFLICT');
+        selected.content.platformCopy = clone(plan.platformCopy);
+    }
     if (plan.cover === undefined)
         return selected;
     exact(plan.cover, ['title', 'subtitle', 'frame']);
@@ -231,6 +252,46 @@ function verifySubtitleDisplay(input, target, documents, sourceIndices, cues, me
     if (input.subtitleDisplay === undefined)
         return;
     function bad() { return fail('INVALID_RENDER_FACTS'); }
+    // Same word-boundary, capacity-bounded line choice as the renderer. Short
+    // indivisible sentences may have no orphan-free solution; never invent timing.
+    const particles = new Set(Array.from('吗嘛呢吧啊呀啦了的么哦喔呗嗎麼唄'));
+    const punctuation = new Set(Array.from(',.?!;:，。？！、；：…—"“”\'‘’()（）《》 '));
+    const less = (a, b) => {
+        for (let i = 0; i < a.length; i++)
+            if (a[i] !== b[i])
+                return a[i] < b[i];
+        return false;
+    };
+    function subtitlePieces(texts, gaps, capacity) {
+        const lengths = texts.map(text => [...text].length);
+        const cores = texts.map(text => [...text].filter(c => !punctuation.has(c)).join(''));
+        const best = [[0, 0, 0, 0, 0]];
+        const prior = [];
+        for (let end = 1; end <= texts.length; end++) {
+            let size = 0, coreSize = 0;
+            for (let start = end - 1; start >= 0; start--) {
+                size += lengths[start];
+                coreSize += [...cores[start]].length;
+                if (size > capacity && end - start > 1)
+                    break;
+                const bad = !cores[start] || particles.has(cores[start]) || coreSize <= 1 ? 1 : 0;
+                const joint = start ? Number([...cores[start - 1]].length >= 2) + Number([...cores[start]].length >= 2) : 0;
+                const old = best[start];
+                const score = [old[0] + 1, old[1] + bad, old[2] - joint, old[3] - (start ? gaps[start] : 0), old[4] + size * size];
+                if (!best[end] || less(score, best[end])) {
+                    best[end] = score;
+                    prior[end] = start;
+                }
+            }
+        }
+        const pieces = [];
+        for (let end = texts.length; end > 0;) {
+            const start = prior[end];
+            pieces.push([start, end]);
+            end = start;
+        }
+        return pieces.reverse();
+    }
     const style = getStyle(input.snapshot.styles, target);
     const units = input.subtitleDisplay.units;
     if (!Array.isArray(cues) || !Array.isArray(measurements) || !Array.isArray(units)
@@ -262,7 +323,8 @@ function verifySubtitleDisplay(input, target, documents, sourceIndices, cues, me
             if (canonicalJson(flat) !== canonicalJson(words))
                 bad();
         }
-        let cue, previous = 0;
+        let previous = 0;
+        const runs = [];
         for (const [index, word] of words.entries()) {
             if (!object(word) || typeof word.word !== 'string' || typeof word.start !== 'number' || typeof word.end !== 'number'
                 || !Number.isFinite(word.start) || !Number.isFinite(word.end) || word.end <= word.start || word.start < previous - 1e-8)
@@ -270,25 +332,26 @@ function verifySubtitleDisplay(input, target, documents, sourceIndices, cues, me
             const sourceIndex = sourceIndices[position++], unit = sourceIndex === undefined ? undefined : units[sourceIndex];
             if (!unit || typeof unit.text !== 'string')
                 bad();
-            if (!cue || Object.hasOwn(word, 'layers') || Object.hasOwn(cue, 'layers') || boundaries.has(index)
-                || [...(cue.text + word.word)].length > capacity || word.start - previous > .25) {
-                cue = { text: word.word, start: word.start, end: word.end,
-                    ...(Object.hasOwn(word, 'layers') ? { layers: word.layers } : {}), display: { sourceIndices: [], text: '' } };
-                expected.push(cue);
-            }
-            else {
-                cue.text += word.word;
-                cue.end = word.end;
-            }
-            cue.display.sourceIndices.push(sourceIndex);
-            cue.display.text += unit.text;
-            if (Object.hasOwn(cue, 'layers')) {
-                if (cue.display.sourceIndices.length !== 1 || !Array.isArray(unit.layers))
-                    bad();
-                cue.display.layers = unit.layers;
-            }
+            // A run is what the old greedy filled; inside a run the lines are cut at sentence-aware points.
+            if (!runs.length || Object.hasOwn(word, 'layers') || Object.hasOwn(runs[runs.length - 1].at(-1).word, 'layers')
+                || boundaries.has(index) || word.start - previous > .25)
+                runs.push([]);
+            runs[runs.length - 1].push({ word: word, sourceIndex: sourceIndex, unit: unit });
             previous = word.end;
         }
+        for (const run of runs)
+            for (const [a, b] of subtitlePieces(run.map(item => item.word.word), run.map((item, i) => i ? Math.floor((item.word.start - run[i - 1].word.end) * 1e3 + .5) : 0), capacity)) {
+                const items = run.slice(a, b), first = items[0].word;
+                const cue = { text: items.map(item => item.word.word).join(''), start: first.start, end: items[items.length - 1].word.end,
+                    ...(Object.hasOwn(first, 'layers') ? { layers: first.layers } : {}),
+                    display: { sourceIndices: items.map(item => item.sourceIndex), text: items.map(item => item.unit.text).join('') } };
+                if (Object.hasOwn(cue, 'layers')) {
+                    if (cue.display.sourceIndices.length !== 1 || !Array.isArray(items[0].unit.layers))
+                        bad();
+                    cue.display.layers = items[0].unit.layers;
+                }
+                expected.push(cue);
+            }
     }
     if (position !== sourceIndices.length)
         bad();
@@ -549,6 +612,7 @@ export class VideoSettingsEngine {
     bootId = randomUUID();
     operations = new Set();
     controller = new AbortController();
+    selectionInputRejections = new WeakSet();
     preMediaRejections = new WeakMap();
     asrOperations = new Map();
     constructor(bindings) {
@@ -882,7 +946,7 @@ export class VideoSettingsEngine {
         return operation;
     }
     async prepareNamedGeneration(input, caller, control) {
-        exact(input, ['selection', 'task', 'operationId', 'topic', 'cover', 'basePromptPath', 'dialoguePath']);
+        exact(input, ['selection', 'task', 'operationId', 'topic', 'cover', 'platformCopy', 'basePromptPath', 'dialoguePath']);
         checkTask(input.task);
         if (!this.bindings.resolveGenerationSelection || !caller || caller.sessionId !== input.task.sessionId || !safeText(input.operationId)
             || typeof control.readHuman !== 'function')
@@ -937,11 +1001,13 @@ export class VideoSettingsEngine {
     async prepareGenerationInternal(input, caller, control) {
         if (!this.bindings.reserveExecution || !this.bindings.ingestExecution || !this.bindings.prepareGeneration)
             fail('GENERATION_PREPARATION_UNAVAILABLE');
-        exact(input, ['settingsDraft', 'task', 'operationId', 'topic', 'cover', 'basePromptPath', 'dialoguePath']);
+        exact(input, ['settingsDraft', 'task', 'operationId', 'topic', 'cover', 'platformCopy', 'basePromptPath', 'dialoguePath']);
         exact(input.settingsDraft, ['draftId', 'version', 'ownerEpoch']);
         checkTask(input.task);
         if (!caller || !safeText(caller.sessionId) || caller.sessionId !== input.task.sessionId || !safeText(input.operationId) || !safeText(input.topic) || typeof control.readHuman !== 'function')
             fail('INVALID_REQUEST');
+        if (input.platformCopy !== undefined)
+            validatePlatformCopy(input.platformCopy);
         if (input.cover !== undefined) {
             exact(input.cover, ['title', 'subtitle', 'frameSeconds']);
             for (const key of ['title', 'subtitle'])
@@ -1169,9 +1235,10 @@ export class VideoSettingsEngine {
             dialogue.operationId = request.operationId;
             const { words } = await this.readTranscriptWords(content.transcripts, content.wav, path => readFile(path, { flag: readFlags }), access);
             const old = new Map(dialogue.corrections.map(c => [c.wordIndex, c]));
+            dialogue.contextProposalCount ??= dialogue.corrections.filter(c => c.evidence.kind === 'CONTEXT_ONLY' && c.text !== c.originalText).length;
             dialogue.corrections = (subtitleRevision?.replacements ?? []).map(change => {
                 const previous = old.get(change.wordIndex);
-                return previous?.text === change.text && previous.evidence.kind !== 'CONTEXT_ONLY' ? previous :
+                return previous?.text === change.text && input.subtitleRevision?.replacements.some(c => c.wordIndex === change.wordIndex && c.text === change.text) ? previous :
                     { wordIndex: change.wordIndex, originalText: words[change.wordIndex].text, text: change.text,
                         evidence: { kind: 'EXPLICIT_REVISION', note: '已授权作品字幕修订请求；未声明已听辨音频' } };
             });
@@ -1512,7 +1579,20 @@ export class VideoSettingsEngine {
                 fail('REVISION_ORIGINAL_MASTER_REQUIRED');
             for (const artifact of receipt.artifacts)
                 await artifactPin(artifact);
-            const data = await this.verifyArtifacts(receipt.artifacts, input, input.snapshot.targets, id);
+            let commands;
+            const resultPin = receipt.facts?.rendererResult;
+            if (resultPin) {
+                if (resultPin.path !== 'render-result.json')
+                    fail('INVALID_RENDER_EVIDENCE');
+                const original = await this.evidenceJson({ ...resultPin, path: resolve(input.outputRoot, resultPin.path) }, id);
+                if (original.status !== 'RENDERED_LOCAL' || original.requestSha256 !== receipt.request_sha256
+                    || original.requestSha256 !== this.bindings.requestSha256(input) || original.snapshotId !== input.snapshot.id
+                    || original.snapshotSha256 !== input.snapshot.sha256 || original.sourceSha256 !== input.source.sha256
+                    || canonicalJson(original.artifacts) !== canonicalJson(receipt.artifacts))
+                    fail('INVALID_RENDER_EVIDENCE');
+                commands = original.commands;
+            }
+            const data = await this.verifyArtifacts(receipt.artifacts, input, input.snapshot.targets, id, commands);
             const mapping = data?.subtitleMap;
             if (!object(mapping) || !Array.isArray(mapping.after) || !Array.isArray(mapping.wordIndices))
                 fail('TRANSCRIPT_NOT_AVAILABLE');
@@ -1659,7 +1739,7 @@ export class VideoSettingsEngine {
                 readGenerationConcurrency: [], saveGenerationConcurrency: ['maxConcurrent', 'expectedRevision'],
                 readPreparation: ['task', 'operationId', 'selectionOffset'], prepareSelectionFrames: ['task', 'operationId', 'expectedAttemptId', 'timestamps'], retryPreparation: ['task', 'operationId', 'expectedAttemptId'], cancelPreparation: ['task', 'operationId', 'expectedAttemptId'],
                 readIdentity: ['traceId'], read: ['draftId', 'sessionId', 'includePersistenceBinding', 'projection', 'traceId'], ensureTask: [], openDraft: ['target', 'scope', 'task', 'contextSessionId'], patchDraft: ['ref', 'patch'], resetDraft: ['ref'], copyStyle: ['ref', 'targets'],
-                preview: ['ref', 'content', 'source', 'clip'], saveDefault: ['ref', 'expectedRevision', 'previewId'], applyTask: ['ref', 'task', 'previewId'], render: ['task', 'draftRefs', 'targets', 'content', 'source', 'redoOfVersion', 'operationId', 'outputDirectory', 'asrLanguage', 'clip', 'sourceTracks', 'sourcePlan', 'selectionGoal', 'selectionPlan', 'dialogueReview', 'continuation', 'writerContinuation', 'recoveryOnly'],
+                preview: ['ref', 'content', 'source', 'clip'], saveDefault: ['ref', 'expectedRevision', 'previewId'], applyTask: ['ref', 'task', 'previewId'], render: ['task', 'draftRefs', 'targets', 'content', 'source', 'redoOfVersion', 'operationId', 'outputDirectory', 'asrLanguage', 'clip', 'sourceTracks', 'sourcePlan', 'selectionSources', 'selectionGoal', 'selectionPlan', 'dialogueReview', 'continuation', 'writerContinuation', 'recoveryOnly', 'sourceCopy'],
                 artifact: ['previewId', 'artifactPath'], bindSource: ['sessionId', 'receiptId', 'frameSeconds'], bindAudioSource: ['sessionId', 'receiptId', 'source'], inspectPlan: ['ref', 'sessionId'], bindContext: ['ref', 'sessionId'],
             };
             if (!object(request) || !Object.hasOwn(expected, request.action))
@@ -1703,7 +1783,7 @@ export class VideoSettingsEngine {
         catch (error) {
             const operationId = object(request) && 'operationId' in request ? request.operationId : undefined;
             const context = safeValidationContext({ code: 'INVALID_REQUEST', stage: request?.action, operationId, execution: { state: dispatched ? 'UNKNOWN' : 'NOT_STARTED' } });
-            return { ok: false, action: requestActions.includes(request?.action) ? request.action : 'read', error: { ...safeError(error, !dispatched || request?.action === 'patchDraft'), ...context, ...(error instanceof Error && this.preMediaRejections.has(error) ? { preMediaRejection: this.preMediaRejections.get(error) } : {}) }, ...(error instanceof Rejected && error.draft ? { draft: error.draft } : {}), ...(error instanceof Rejected && error.current ? { current: error.current } : {}) };
+            return { ok: false, action: requestActions.includes(request?.action) ? request.action : 'read', error: { ...safeError(error, !dispatched || request?.action === 'patchDraft'), ...context, ...(error instanceof Error && this.selectionInputRejections.has(error) ? { execution: { state: 'NOT_STARTED' } } : {}), ...(error instanceof Error && this.preMediaRejections.has(error) ? { preMediaRejection: this.preMediaRejections.get(error) } : {}) }, ...(error instanceof Rejected && error.draft ? { draft: error.draft } : {}), ...(error instanceof Rejected && error.current ? { current: error.current } : {}) };
         }
     }
     async dispatch(request, id, caller, signal) {
@@ -1819,7 +1899,7 @@ export class VideoSettingsEngine {
                     taskBaseline = { status: 'migration-required' };
                 }
             }
-            return { action: 'read', ...(generationReadiness ? { generationReadiness } : {}), ...(preparations ? { preparations } : {}), styles: memberDefaults(state).styles, fonts: resolvedFontCatalog(caps?.fonts ?? []).map(({ fontId, family, style, faceIndex, available, reason, label, chineseRecommended, glyphSample, glyphCheck, missingGlyphs }) => ({ fontId, family, style, faceIndex, ...(label !== undefined ? { label } : {}), chineseRecommended: chineseRecommended === true, glyphSample: glyphSample ?? '', glyphCheck: glyphCheck ?? 'UNVERIFIED', missingGlyphs: missingGlyphs ?? [], available: available !== false, ...(reason ? { reason } : {}) })),
+            return { action: 'read', features: { perSourceSelection: 1 }, ...(generationReadiness ? { generationReadiness } : {}), ...(preparations ? { preparations } : {}), styles: memberDefaults(state).styles, fonts: resolvedFontCatalog(caps?.fonts ?? []).map(({ fontId, family, style, faceIndex, available, reason, label, chineseRecommended, glyphSample, glyphCheck, missingGlyphs }) => ({ fontId, family, style, faceIndex, ...(label !== undefined ? { label } : {}), chineseRecommended: chineseRecommended === true, glyphSample: glyphSample ?? '', glyphCheck: glyphCheck ?? 'UNVERIFIED', missingGlyphs: missingGlyphs ?? [], available: available !== false, ...(reason ? { reason } : {}) })),
                 platforms: Object.keys(state.styles.covers).map(platform => ({ id: platform, label: { douyin: '抖音', wechat_channels: '微信视频号', kuaishou: '快手' }[platform] ?? platform, covers: { vertical: { production: true, upload: ['douyin', 'wechat_channels', 'kuaishou'].includes(platform) }, horizontal: { production: true, upload: platform === 'douyin' } } })),
                 sampleAvailability: caps ? (caps.sampleAvailability ?? { status: 'UNAVAILABLE', code: 'ARK_SAMPLE_SOURCE_UNVERIFIED' }) : { status: 'UNKNOWN', code: null }, limits: caps?.limits ?? {}, samples: (caps?.samples ?? []).map(sample => ({ sampleId: sample.sampleId, label: sample.label, kind: sample.source.kind, provenance: sample.provenance ?? 'UNVERIFIED' })), ...(draft ? { draft } : {}), currentTask, ...(taskBaseline ? { taskBaseline } : {}),
                 ...(includePersistenceBinding ? { persistenceBinding: { root: this.store.root } } : {}) };
@@ -2287,7 +2367,9 @@ export class VideoSettingsEngine {
         await pinnedFile(file);
     }
     async content(content, id, caller, source, caps) {
-        exact(content, ['title', 'subtitle', 'subtitleText', 'subtitleCues', 'subtitleFile', 'transcriptRefs', 'wav']);
+        exact(content, ['title', 'subtitle', 'subtitleText', 'subtitleCues', 'subtitleFile', 'transcriptRefs', 'wav', 'platformCopy']);
+        if (content.platformCopy !== undefined)
+            validatePlatformCopy(content.platformCopy);
         if (content.subtitleFile) {
             const file = content.subtitleFile;
             exact(file, ['path', 'sha256']);
@@ -2483,7 +2565,8 @@ export class VideoSettingsEngine {
         await this.verifyRequest(input, requestSha256, result.requestFileSha256, id, caller, access);
         if (input.mode === 'final' || result.evidence)
             await this.evidence(result, input, 'render-result.json', id);
-        await this.verifyArtifacts(result.artifacts, input, input.snapshot.targets, id);
+        const commands = result.commands;
+        await this.verifyArtifacts(result.artifacts, input, input.snapshot.targets, id, commands);
         if (input.content?.editedCover) {
             const edited = input.content.editedCover, images = result.artifacts.filter(a => a.kind === 'cover'), projects = result.artifacts.filter(a => a.kind === 'receipt' && a.role === 'cover-project');
             if (images.length !== 1 || images[0].sha256 !== edited.image.sha256 || projects.length !== 1 || projects[0].sha256 !== edited.project.sha256)
@@ -2492,14 +2575,13 @@ export class VideoSettingsEngine {
             verifyEditedCoverDecode(edited, measurement, result.commands);
         }
         if (input.mode === 'final' || input.subtitleDisplay !== undefined)
-            await this.verifySubtitleFacts(result.measurements, result.artifacts, input, requestSha256, id);
+            await this.verifySubtitleFacts(result.measurements, result.artifacts, input, requestSha256, id, undefined, commands);
         if (input.editing && !result.editing)
             fail('RENDER_FAILED');
         if (result.editing) {
             const evidence = result.editing;
             const singleFinal = artifactsHaveSingleFinal(result.artifacts);
             if (singleFinal) {
-                const commands = result.commands;
                 if (audioTailClockPolicy(input.snapshot.rendererIdentity) === 'codec-peak-v1' && !Array.isArray(commands))
                     fail('INVALID_RENDER_FACTS');
                 const recorded = await this.singleFinalEvidence(result.artifacts, input, requestSha256, id, commands);
@@ -2574,7 +2656,7 @@ export class VideoSettingsEngine {
             fail('INVALID_RENDER_EVIDENCE');
         return value;
     }
-    async verifyArtifacts(artifacts, input, targets, id) {
+    async verifyArtifacts(artifacts, input, targets, id, commands) {
         if (!Array.isArray(artifacts) || artifacts.length < 1 || artifacts.length > 48)
             fail('RENDER_FAILED');
         const seen = new Set();
@@ -2605,6 +2687,18 @@ export class VideoSettingsEngine {
             if (artifact.bytes !== undefined && (!Number.isSafeInteger(artifact.bytes) || artifact.bytes < 0 || (await lstat(resolve(input.outputRoot, artifact.path))).size !== artifact.bytes))
                 fail('SOURCE_CHANGED');
         }
+        const copies = input.content.platformCopy ?? {}, declared = artifacts.filter(artifact => artifact.role === 'platform-copy');
+        if (declared.length !== Object.keys(copies).length)
+            fail('PLATFORM_COPY_ARTIFACT_INVALID');
+        for (const [platform, fields] of Object.entries(copies)) {
+            const matches = declared.filter(artifact => artifact.kind === 'receipt' && artifact.platform === platform && artifact.path === `publish-copy-${platform}.json`);
+            if (matches.length !== 1)
+                fail('PLATFORM_COPY_ARTIFACT_INVALID');
+            const bytes = await readFile(resolve(input.outputRoot, matches[0].path), { flag: readFlags });
+            id.check();
+            if (bytes.length > 100000 || sha(bytes) !== matches[0].sha256 || canonicalJson(JSON.parse(bytes.toString())) !== canonicalJson(fields))
+                fail('PLATFORM_COPY_ARTIFACT_INVALID');
+        }
         for (const target of targets) {
             if (!artifacts.some(artifact => target.kind === 'cover'
                 ? artifact.kind === 'cover' && artifact.platform === target.platform && artifact.orientation === target.orientation
@@ -2630,7 +2724,7 @@ export class VideoSettingsEngine {
                 fail('ARTIFACT_PARENT_MISMATCH');
         this.verifyParents(artifacts, input);
         if (singles.length)
-            return this.singleFinalEvidence(artifacts, input, this.bindings.requestSha256(input), id);
+            return this.singleFinalEvidence(artifacts, input, this.bindings.requestSha256(input), id, commands);
     }
     /** Verify the new producer graph through its declared, hashed receipt; legacy graphs keep their old path. */
     async singleFinalEvidence(artifacts, input, digest, id, commands) {
@@ -3049,7 +3143,7 @@ export class VideoSettingsEngine {
         void graph;
         return data;
     }
-    async verifySubtitleFacts(measurements, artifacts, input, requestSha256, id, requiredTargets = input.snapshot.targets) {
+    async verifySubtitleFacts(measurements, artifacts, input, requestSha256, id, requiredTargets = input.snapshot.targets, commands) {
         boundedJson(measurements);
         if (!object(measurements) || !Array.isArray(measurements.targets) || measurements.targets.length > 10)
             fail('INVALID_RENDER_FACTS');
@@ -3072,7 +3166,7 @@ export class VideoSettingsEngine {
             fail('INVALID_RENDER_FACTS');
         const rows = measurements.targets.filter(row => object(row) && object(row.target) && row.target.kind === 'subtitle');
         if (artifacts.some(artifact => artifact.renderGraphVersion === 1)) {
-            const evidence = await this.singleFinalEvidence(artifacts, input, requestSha256, id);
+            const evidence = await this.singleFinalEvidence(artifacts, input, requestSha256, id, commands);
             const subtitle = evidence.integratedSubtitle;
             for (const row of rows) {
                 if (!object(row) || !object(subtitle) || canonicalJson(row.subtitle) !== canonicalJson(subtitle.measurements)
@@ -3226,12 +3320,12 @@ export class VideoSettingsEngine {
             const pin = await this.evidence(stage, input, `render-stage-${String(index + 1).padStart(2, '0')}.json`, id);
             const artifacts = stage.artifacts;
             completed.push(target);
-            await this.verifyArtifacts(artifacts, input, completed, id);
+            await this.verifyArtifacts(artifacts, input, completed, id, stage.commands);
             if (!artifacts.some(artifact => target.kind === 'cover' ? artifact.kind === 'cover' && artifact.platform === target.platform && artifact.orientation === target.orientation
                 : target.kind === 'editing' ? editedArtifact(artifact) : artifact.kind === 'video' && artifact.role !== 'edited-master')
                 || previous.some(artifact => !artifacts.some(item => canonicalJson(item) === canonicalJson(artifact))))
                 fail('INVALID_RENDER_EVIDENCE');
-            await this.verifySubtitleFacts(stage.measurements, artifacts, input, requestSha256, id, completed);
+            await this.verifySubtitleFacts(stage.measurements, artifacts, input, requestSha256, id, completed, stage.commands);
             previous = artifacts;
             verified.push(boundedJson({ ...stage, evidence: pin }));
         }
@@ -3783,9 +3877,66 @@ export class VideoSettingsEngine {
         await check();
         return context;
     }
+    async checkedSelectionSources(request, id, caller, signal) {
+        const parts = request.selectionSources, plan = request.sourcePlan;
+        if (!Array.isArray(parts) || !parts.length || parts.length > 128 || plan?.mode !== 'concat' || request.clip || request.sourceTracks)
+            fail('SELECTION_PLAN_INVALID');
+        const clips = [], identities = new Map();
+        for (const part of parts) {
+            exact(part, ['operationId', 'attemptId', 'transcriptSha256', 'ranges', 'dialogue']);
+            if (!safeText(part.operationId, 128) || part.operationId === request.operationId || !Array.isArray(part.ranges) || !part.ranges.length)
+                fail('SELECTION_PLAN_INVALID');
+            const record = await this.asrRecord({ action: 'read', task: request.task, operationId: part.operationId }, id, caller, signal);
+            if (!record || record.cancelled || record.render || record.currentAttemptId !== part.attemptId || !record.selection?.selected?.ingest || !this.writerQuiescent(record, id))
+                fail('SELECTION_PREPARATION_CHANGED');
+            const { context, words } = await this.selectionEvidence(record, id, caller, signal);
+            if (part.transcriptSha256 !== context.transcriptSha256)
+                fail('SELECTION_TRANSCRIPT_CHANGED');
+            if (record.selection.request.dialogueReview && !part.dialogue)
+                fail('DIALOGUE_REVIEW_REQUIRED');
+            if (part.dialogue)
+                compileDialoguePlan(part.dialogue, context, words, part.ranges);
+            const ingest = record.selection.selected.ingest, fps = ingest.clock.frameRate.numerator / ingest.clock.frameRate.denominator;
+            let end = 0;
+            for (const range of part.ranges) {
+                exact(range, ['startSeconds', 'endSeconds']);
+                if (!Number.isFinite(range.startSeconds) || !Number.isFinite(range.endSeconds) || range.startSeconds < end
+                    || range.endSeconds <= range.startSeconds || range.endSeconds > ingest.clock.durationSeconds + 1e-8)
+                    fail('SELECTION_PLAN_INVALID');
+                // The compositor keeps complete CFR frames. Validate those exact inward
+                // edges against the original words, not only the requested decimals.
+                const a = Math.ceil(range.startSeconds * fps - 1e-8) / fps, b = Math.floor(range.endSeconds * fps + 1e-8) / fps;
+                if (b <= a || !words.some(word => word.startSeconds >= a - 1e-8 && word.endSeconds <= b + 1e-8))
+                    fail('SELECTION_PLAN_EMPTY_SPEECH');
+                if (words.some(word => (a > word.startSeconds + 1e-8 && a < word.endSeconds - 1e-8) || (b > word.startSeconds + 1e-8 && b < word.endSeconds - 1e-8)))
+                    fail('SELECTION_CROSSES_WORD');
+                clips.push({ source: clone(ingest.originalSource), ingest: clone(ingest), ...range });
+                if (clips.length > 128)
+                    fail('SELECTION_PLAN_INVALID');
+                end = range.endSeconds;
+            }
+            identities.set(part.operationId, styleSha256(record));
+        }
+        const expected = clips.map(({ source, startSeconds, endSeconds }) => ({ source: { path: source.path, sha256: source.sha256 }, startSeconds, endSeconds }));
+        if (canonicalJson(expected) !== canonicalJson(plan.clips))
+            fail('SELECTION_SOURCE_MISMATCH');
+        const assertCurrent = async () => {
+            id.check();
+            signal.throwIfAborted();
+            for (const [operationId, digest] of identities) {
+                const record = await this.asrRecord({ action: 'read', task: request.task, operationId }, id, caller, signal);
+                if (!record || record.cancelled || record.render || !this.writerQuiescent(record, id) || styleSha256(record) !== digest)
+                    fail('SELECTION_PREPARATION_CHANGED');
+            }
+            id.check();
+            signal.throwIfAborted();
+        };
+        await assertCurrent();
+        return { clips, assertCurrent };
+    }
     async completeSelection(request, record, id, caller, signal) {
         const plan = request.selectionPlan;
-        exact(plan, ['attemptId', 'transcriptSha256', 'ranges', 'reason', 'dialogue', 'cover']);
+        exact(plan, ['attemptId', 'transcriptSha256', 'ranges', 'reason', 'dialogue', 'cover', 'platformCopy']);
         if ('basis' in plan)
             fail('SELECTION_VISUAL_RENDER_UNAVAILABLE');
         if (plan.attemptId !== record.currentAttemptId || !safeText(plan.reason, 4096) || !Array.isArray(plan.ranges) || !plan.ranges.length || plan.ranges.length > 1000)
@@ -4057,7 +4208,8 @@ export class VideoSettingsEngine {
     async claimRender(request, id, caller, admission) {
         const { ownerEpoch: _epoch, continuation, ...input } = request;
         const inputDigest = styleSha256(input);
-        const sourceDigest = styleSha256({ task: request.task, source: request.source, sourcePlan: request.sourcePlan ?? null,
+        const { frameSeconds: _frame, ...source } = request.source ?? {};
+        const sourceDigest = styleSha256({ task: request.task, source, sourcePlan: request.sourcePlan ?? null,
             sourceTracks: request.sourceTracks ?? null, redoOfVersion: request.redoOfVersion ?? null });
         const revision = await this.store.update(id.ownerKey, id.check, async (state) => {
             const task = await this.task(state, id, request.task, caller);
@@ -4174,9 +4326,19 @@ export class VideoSettingsEngine {
             platforms[artifact.platform] ??= { covers: {} };
             platforms[artifact.platform].covers[artifact.orientation === 'vertical' ? 'portrait_3_4' : 'landscape_4_3'] = { path: artifact.path, sha256: artifact.sha256, orientation: artifact.orientation, snapshot_sha256: input.snapshot.sha256 };
         }
+        for (const artifact of artifacts.filter(item => item.role === 'platform-copy')) {
+            platforms[artifact.platform] ??= { covers: {} };
+            platforms[artifact.platform].copy = { path: artifact.path, sha256: artifact.sha256 };
+        }
         const linkage = { work_id: reservation.workId, display_id: reservation.displayId,
             operation_id: reservation.operationId, reservation_id: reservation.reservationId };
-        const manifest = { ...linkage, schema_version: 'baishang-video-settings-manifest.v1', package_id: request.task.taskId, session_id: request.task.sessionId, task_id: request.task.taskId, version, redo_of_version: request.redoOfVersion ?? null, snapshot, request_sha256: requestSha256, artifacts, platforms, facts, ...(result.editing ? { editing: result.editing } : {}) };
+        // The publisher consumes the selected output pin, never the original source.
+        const finals = artifacts.filter(item => item.kind === 'video' && item.role !== 'edited-master');
+        const videos = finals.length ? finals : artifacts.filter(item => ['video', 'master'].includes(item.kind) && item.role === 'edited-master');
+        if (videos.length > 1)
+            fail('PUBLICATION_VIDEO_AMBIGUOUS');
+        const video = videos[0] ? { path: videos[0].path, sha256: videos[0].sha256 } : undefined;
+        const manifest = { ...linkage, schema_version: 'baishang-video-settings-manifest.v1', package_id: request.task.taskId, session_id: request.task.sessionId, task_id: request.task.taskId, version, redo_of_version: request.redoOfVersion ?? null, snapshot, request_sha256: requestSha256, artifacts, platforms, facts, ...(video ? { video } : {}), ...(result.editing ? { editing: result.editing } : {}) };
         const manifestBytes = canonicalJson(manifest);
         const receipt = { ...linkage, schema_version: 'baishang-video-settings-render.v1', session_id: request.task.sessionId, task_id: request.task.taskId, version, redo_of_version: request.redoOfVersion ?? null, snapshot, request_sha256: requestSha256, output_root: runRoot, artifacts, manifest_path: 'manifest.json', manifest_sha256: sha(manifestBytes), facts, ...(result.editing ? { editing: clone(result.editing) } : {}) };
         return { receipt, manifest: manifestBytes };
@@ -4390,6 +4552,19 @@ export class VideoSettingsEngine {
                 fail('ASR_PREPARATION_QUERY_REQUIRED');
             }
         }
+        // Validate each original source before claiming the compose operation. A
+        // deterministic word-boundary rejection has no writer/admission to replay.
+        let sourceSelections;
+        if (request.selectionSources) {
+            try {
+                sourceSelections = await this.checkedSelectionSources(request, id, caller, signal);
+            }
+            catch (error) {
+                if (error instanceof Rejected && error.code === 'SELECTION_CROSSES_WORD')
+                    this.selectionInputRejections.add(error);
+                throw error;
+            }
+        }
         if (!trusted && !retry && this.bindings.checkRenderAdmission) {
             await this.bindings.checkRenderAdmission(request, { captured: id.captured, ...(caller ? { caller } : {}), signal, assertCurrent: id.check });
             id.check();
@@ -4430,6 +4605,12 @@ export class VideoSettingsEngine {
                 styles = setStyle(styles, draft.target, draft.style);
             }
             // Materialize requested editing and subtitle ratios so new frozen requests never depend on a later default.
+            if (request.sourceCopy) {
+                const editing = classicEditing();
+                editing.pause = 'preserve';
+                editing.audio.loudness.enabled = false;
+                styles = setStyle(styles, { kind: 'editing' }, { ...editing, outputEncoding: { codec: 'source-copy' } });
+            }
             for (const target of request.targets)
                 if (target.kind === 'editing' || target.kind === 'subtitle' && target.ratio)
                     styles = setStyle(styles, target, getStyle(styles, target));
@@ -4503,6 +4684,8 @@ export class VideoSettingsEngine {
         const checkIngestAccess = async () => {
             id.check();
             signal.throwIfAborted();
+            if (sourceSelections)
+                await sourceSelections.assertCurrent();
             const current = ingestAccessState ?? await this.store.read(id.ownerKey, id.check);
             for (const ref of request.draftRefs ?? [])
                 this.draft(current, ref, caller, id);
@@ -4544,7 +4727,7 @@ export class VideoSettingsEngine {
                 fail('EDIT_COMPOSITION_INVALID');
             const primarySource = { kind: 'video', path: selected.source.path, sha256: selected.source.sha256 };
             const primaryInfo = await this.bindings.inspectSource(primarySource, { signal, assertCurrent: checkIngestAccess, ...(request.sourceTracks ? { sourceTracks: request.sourceTracks } : {}) });
-            const primary = await this.bindings.prepareIngest(primarySource, { signal, assertCurrent: checkIngestAccess, assertTick: tickIngestAccess, operationId: operationId + ':composition-primary', durationSeconds: primaryInfo.durationSeconds, ...(request.sourceTracks ? { sourceTracks: request.sourceTracks } : {}) });
+            const primary = sourceSelections ? clone(sourceSelections.clips[0].ingest) : await this.bindings.prepareIngest(primarySource, { signal, assertCurrent: checkIngestAccess, assertTick: tickIngestAccess, operationId: operationId + ':composition-primary', durationSeconds: primaryInfo.durationSeconds, ...(request.sourceTracks ? { sourceTracks: request.sourceTracks } : {}) });
             const clips = [];
             for (const clip of request.sourcePlan.clips) {
                 const state = await this.store.read(id.ownerKey, id.check);
@@ -4554,7 +4737,10 @@ export class VideoSettingsEngine {
                 const pin = { kind: 'video', path: source.path, sha256: source.sha256 };
                 const same = canonicalJson(pin) === canonicalJson(primarySource) && canonicalJson(clip.sourceTracks ?? null) === canonicalJson(request.sourceTracks ?? null);
                 const info = same ? primaryInfo : await this.bindings.inspectSource(pin, { signal, assertCurrent: checkIngestAccess, ...(clip.sourceTracks ? { sourceTracks: clip.sourceTracks } : {}) });
-                const ingest = same ? primary : await this.bindings.prepareIngest(pin, { signal, assertCurrent: checkIngestAccess, assertTick: tickIngestAccess, operationId: operationId + ':composition-clip-' + clips.length, durationSeconds: info.durationSeconds, ...(clip.sourceTracks ? { sourceTracks: clip.sourceTracks } : {}) });
+                const evidence = sourceSelections?.clips[clips.length];
+                if (evidence && (evidence.source.path !== pin.path || evidence.source.sha256 !== pin.sha256))
+                    fail('SELECTION_SOURCE_MISMATCH');
+                const ingest = evidence ? clone(evidence.ingest) : same ? primary : await this.bindings.prepareIngest(pin, { signal, assertCurrent: checkIngestAccess, assertTick: tickIngestAccess, operationId: operationId + ':composition-clip-' + clips.length, durationSeconds: info.durationSeconds, ...(clip.sourceTracks ? { sourceTracks: clip.sourceTracks } : {}) });
                 clips.push({ source: pin, ingest, startSeconds: clip.startSeconds, endSeconds: clip.endSeconds, ...(clip.atSeconds === undefined ? {} : { atSeconds: clip.atSeconds }) });
             }
             if (request.sourcePlan.mode === 'concat' && canonicalJson(clips[0]?.source) !== canonicalJson(primarySource))
@@ -4637,7 +4823,7 @@ export class VideoSettingsEngine {
         }
         if (!trusted && (!retry || request.selectionPlan && canonicalJson(retry.selection.rendererIdentity) === canonicalJson(caps.rendererIdentity)))
             await this.resolveDefaultFontFallback(request, selected, caps, id, signal);
-        const dialoguePlan = retry?.selectionPlan?.dialogue ? retry.selectionPlan : trusted?.dialoguePlan;
+        const dialoguePlan = projectDialoguePlan(retry?.selectionPlan?.dialogue ? retry.selectionPlan : trusted?.dialoguePlan);
         if (dialoguePlan && canonicalJson(selected.editing?.selection) !== canonicalJson({ mode: 'keep-words', ranges: dialoguePlan.ranges }))
             fail('DIALOGUE_SELECTION_CHANGED');
         const readDisplay = this.bindings.readTaskDisplayInputs;

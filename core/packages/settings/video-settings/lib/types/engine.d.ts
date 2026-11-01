@@ -1,7 +1,7 @@
 import { VideoSettingsStore } from './store.ts';
 import type { RunReportSelector, RunReportEnvelope, RunReportStopRequest, RunReportStopResult, RunReportAccountRequest, RunReportRegenerateRequest, RunReportRegenerateResult } from './types.ts';
 import type { MediaReadiness, SemanticSelectionPlan, SelectionFrameEvidence, GenerationReadiness, MediaComposition, MediaIngest, AsrReviewEvidence, AsrPreparationView, AsrDiagnostic } from './types.ts';
-import type { RendererEditing, GenerationPlan, PlanInspection, ExecutionReservationInput, ExecutionReservation, ExecutionEvent, GenerationPreparationRequest, JsonValue, VideoWorkActionRequest, WorkWord, VideoWorksRequest, VideoWorksResponse, FontPin, RenderReceipt, RenderSnapshot, RendererCapabilities, RendererInput, RendererResult, SourceFile, Styles, Target, TaskRef, VideoSettingsContext, VideoSettingsRequest, VideoSettingsResponse } from './types.ts';
+import type { RendererEditing, GenerationPlan, PlanInspection, ExecutionReservationInput, ExecutionReservation, ExecutionEvent, GenerationPreparationRequest, JsonValue, VideoWorkActionRequest, WorkWord, VideoWorksRequest, VideoWorksResponse, Content, FontPin, RenderReceipt, RenderSnapshot, RendererCapabilities, RendererInput, RendererResult, SourceFile, Styles, Target, TaskRef, VideoSettingsContext, VideoSettingsRequest, VideoSettingsResponse } from './types.ts';
 export interface CapturedOwner {
     accountOwner: {
         platformOrigin: string;
@@ -488,6 +488,7 @@ type WorkProofread = {
 };
 /** Re-hash the opened canonical regular file; a swapped FIFO must never block. */
 export declare function pinnedFile(file: SourceFile, allowHardlinks?: boolean): Promise<void>;
+export declare function validatePlatformCopy(value: NonNullable<Content['platformCopy']>): void;
 export declare function materializeSelectionCover(record: AsrPreparationRecord, plan: SemanticSelectionPlan): RenderSelection;
 export declare function validateCoverIntent(content: RendererInput['content'], source: RendererInput['source'], styles: Styles, targets: Target[]): void;
 /** The same engine serves Remote and model tools; callers cannot select an owner or store path. */
@@ -497,6 +498,7 @@ export declare class VideoSettingsEngine {
     private readonly bootId;
     private readonly operations;
     private readonly controller;
+    private readonly selectionInputRejections;
     private readonly preMediaRejections;
     private readonly asrOperations;
     constructor(bindings: VideoSettingsBindings);
@@ -613,6 +615,7 @@ export declare class VideoSettingsEngine {
     private observePreparation;
     private selectionEvidence;
     private preparedSelectionContext;
+    private checkedSelectionSources;
     private completeSelection;
     private preparationAction;
     private prepareRenderAsr;

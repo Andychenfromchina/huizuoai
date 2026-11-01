@@ -110,7 +110,33 @@ const source = {
 	],
 	description: "三选一：当前会话文件及哈希、内置样片、已绑定 sourceId。图片支持 PNG/JPEG/WebP，视频支持 MP4/MOV/M4V/WebM/MKV；用户选择代理清晰度时可用 LRF。"
 };
+const platformCopyFields = (lead) => object$2({
+	title: {
+		...text$3("依据本片实际内容拟定的本平台标题；保留用户明确文案。"),
+		minLength: 1,
+		maxLength: 4096
+	},
+	description: {
+		...text$3("本平台独立正文，可含换行和话题；不以作品名或占位文案代替。"),
+		minLength: 1,
+		maxLength: 16e3
+	},
+	...lead ? { lead: {
+		...text$3("可选的抖音引导语。"),
+		minLength: 1,
+		maxLength: 4096
+	} } : {}
+}, ["title", "description"]);
+const platformCopy = {
+	...object$2({
+		douyin: platformCopyFields(true),
+		wechat_channels: platformCopyFields(false),
+		kuaishou: platformCopyFields(false)
+	}, [], "主模型按本次实际内容逐平台拟定；由原渲染 worker 与成片一并写出并绑定哈希，无需提供文件路径。"),
+	minProperties: 1
+};
 const content = object$2({
+	platformCopy,
 	title: text$3("封面主标题，最多 4096 个 Unicode 字符，仅允许 LF 换行；不会从设置样式推断文案。最终可见字幕、主标题和副标题仅去掉句尾中英文句号、逗号、问号（。 . ， , ？ ?），保留句中标点、百分号、小数、单位和其他符号；只有原用户明确要求使用或保留标点才按其指定范围覆盖。素材转录或模型自带标点不算指示。保留原换行、3.5 等小数、百分号、单位和缩写，不改写原数字。"),
 	subtitle: text$3("封面副标题，最多 4096 个 Unicode 字符，仅允许 LF 换行。默认仅去掉句尾中英文句号、逗号、问号，保留句中标点、百分号、小数、单位和其他符号；只有原用户明确要求使用或保留才覆盖。"),
 	subtitleText: text$3("字幕文本，最多 4096 个 Unicode 字符，仅允许 LF 换行。最终可见字幕、主标题和副标题仅去掉句尾中英文句号、逗号、问号（。 . ， , ？ ?），保留句中标点、百分号、小数、单位和其他符号；只有原用户明确要求使用或保留标点才按其指定范围覆盖。素材转录或模型自带标点不算指示。保留原换行、3.5 等小数、百分号、单位和缩写，不改写原数字。"),
@@ -586,6 +612,11 @@ const videoSettingsRenderParameters = object$2({ request: action("render", "按�
 		const: true,
 		description: "仅核验并恢复已有原操作的成品提交；无原预留即拒绝，不新建版本、不启动渲染。"
 	},
+	sourceCopy: {
+		type: "boolean",
+		const: true,
+		description: "仅为现有视频写出发布文案，保留完整原画面和音频。只允许单一 editing 目标和 content.platformCopy，不混用草稿、选段、字幕、合成或重做。"
+	},
 	continuation: object$2({
 		expectedRevision: {
 			type: "integer",
@@ -804,6 +835,16 @@ const videoSettingsRenderParameters = object$2({ request: action("render", "按�
 											"type": "string",
 											"minLength": 1,
 											"maxLength": 1024
+										},
+										"context": {
+											"type": "string",
+											"enum": [
+												"COMMON_WORD",
+												"PROTECTED_ENTITY",
+												"AMOUNT",
+												"UNCERTAIN"
+											],
+											"description": "CONTEXT_ONLY 必须标注语义类型；仅 COMMON_WORD 可在词长、改字数、否定词、数字和最多8项守卫内应用。人名地名品牌专名标 PROTECTED_ENTITY，金额标 AMOUNT，不确定标 UNCERTAIN。不得宣称已听音或用户确认。"
 										}
 									},
 									"required": ["kind", "note"]
@@ -1041,6 +1082,31 @@ const videoSettingsRenderParameters = object$2({ request: action("render", "按�
 	"source"
 ]) }, ["request"]);
 /** Card reads expose only session-granted works; UI owns grant mutations. */
+for (const plan of videoSettingsRenderParameters.properties.request.properties.selectionPlan.oneOf) plan.properties.platformCopy = platformCopy;
+const speechSelection = videoSettingsRenderParameters.properties.request.properties.selectionPlan.oneOf[0].properties;
+speechSelection.dialogue.properties.contextProposalCount = {
+	type: "integer",
+	minimum: 0,
+	maximum: 1e3,
+	description: "原上下文建议数量；后继修订仅保留该计数，不减少计数来启用原未采用的建议。"
+};
+videoSettingsRenderParameters.properties.request.properties.selectionSources = {
+	type: "array",
+	minItems: 1,
+	maxItems: 128,
+	items: object$2({
+		operationId: text$3("原素材准备 operationId"),
+		attemptId: speechSelection.attemptId,
+		transcriptSha256: speechSelection.transcriptSha256,
+		ranges: speechSelection.ranges,
+		dialogue: speechSelection.dialogue
+	}, [
+		"operationId",
+		"attemptId",
+		"transcriptSha256",
+		"ranges"
+	])
+};
 const videoCardsParameters = object$2({ request: { oneOf: [
 	action("list", "分页列出当前会话已授权作品。", {
 		sort: choice$2("newest", "oldest"),
@@ -2998,6 +3064,22 @@ function validateRequest(request, tool) {
 	});
 	if (r.action === "render" && targets.filter((target) => target.kind === "subtitle").length > 1) reject("request.targets", "一次制作最多一个字幕比例");
 	if (r.action === "render" && targets.some((target) => target.kind === "generation")) reject("request.targets", "本地字幕、剪辑或封面；生成方案使用 inspectPlan");
+	if (r.sourceCopy !== void 0 && (r.sourceCopy !== true || targets.length !== 1 || targets[0].kind !== "editing" || Object.keys(targets[0]).join(",") !== "kind" || !r.content?.platformCopy || !Object.keys(r.content.platformCopy).length || Object.keys(r.content).some((key) => ![
+		"title",
+		"subtitle",
+		"platformCopy"
+	].includes(key)) || [
+		"draftRefs",
+		"clip",
+		"sourceTracks",
+		"sourcePlan",
+		"selectionSources",
+		"selectionGoal",
+		"selectionPlan",
+		"dialogueReview",
+		"redoOfVersion",
+		"asrLanguage"
+	].some((key) => r[key] !== void 0))) reject("request.sourceCopy", "仅完整原视频和发布文案，不包含草稿、选段、字幕、合成或重做设置");
 	if (r.source) {
 		if ("path" in r.source) file(r.source, "request.source");
 		else if ("sourceId" in r.source) text(r.source.sourceId, "request.source.sourceId");
@@ -3442,6 +3524,18 @@ Object.assign(errorMessages, {
 });
 //#endregion
 //#region lib/types/dialogue.js
+/** Host cover/evidence fields stay on its plan, outside the renderer dialogue protocol. */
+function projectDialoguePlan(plan) {
+	if (!plan?.dialogue) return void 0;
+	const { attemptId, transcriptSha256, ranges, reason, dialogue } = plan;
+	return {
+		attemptId,
+		transcriptSha256,
+		ranges,
+		reason,
+		dialogue
+	};
+}
 const reject = () => {
 	throw Object.assign(/* @__PURE__ */ new Error("DIALOGUE_PLAN_INVALID"), { code: "DIALOGUE_PLAN_INVALID" });
 };
@@ -3450,6 +3544,26 @@ const fields = (value, keys) => {
 	return true;
 };
 const text = (value, max) => typeof value === "string" && value.trim().length > 0 && value.length <= max && !/[\u0000-\u001f\u007f]/u.test(value);
+const contextKinds = [
+	"COMMON_WORD",
+	"PROTECTED_ENTITY",
+	"AMOUNT",
+	"UNCERTAIN"
+];
+/** Context classification is the model's claim, never proof of listening or confirmation. */
+function contextCorrectionApplies(original, replacement, context) {
+	if (context !== "COMMON_WORD") return false;
+	const han = /^[\u{3007}\u{3400}-\u{4dbf}\u{4e00}-\u{9fff}\u{f900}-\u{faff}\u{20000}-\u{3134f}]+$/u;
+	const before = [...original], after = [...replacement];
+	if (!han.test(original) || !han.test(replacement) || before.length < 1 || before.length > 4 || before.length !== after.length) return false;
+	let changes = 0;
+	for (let i = 0; i < before.length; i++) {
+		if (before[i] === after[i]) continue;
+		if ("不没未无别非莫勿否".includes(before[i]) || "不没未无别非莫勿否".includes(after[i]) || "〇零一二两三四五六七八九十百千万亿".includes(after[i])) return false;
+		changes++;
+	}
+	return changes >= 1 && changes <= 2;
+}
 /** Review changes text only. Original ASR words, boundaries and uncertainty remain evidence. */
 function compileDialoguePlan(plan, context, words, ranges) {
 	fields(plan, [
@@ -3460,7 +3574,8 @@ function compileDialoguePlan(plan, context, words, ranges) {
 		"coordinateSystem",
 		"corrections",
 		"sentences",
-		...plan && Object.hasOwn(plan, "coverage") ? ["coverage"] : []
+		...plan && Object.hasOwn(plan, "coverage") ? ["coverage"] : [],
+		...plan && Object.hasOwn(plan, "contextProposalCount") ? ["contextProposalCount"] : []
 	]);
 	fields(plan.task, ["sessionId", "taskId"]);
 	if (plan.task.sessionId !== context.task.sessionId || plan.task.taskId !== context.task.taskId || plan.operationId !== context.operationId || plan.sourceSha256 !== context.sourceSha256 || plan.wavSha256 !== context.wavSha256 || plan.coordinateSystem !== "SOURCE_WAV_ABSOLUTE_SECONDS" || !Array.isArray(plan.corrections) || plan.corrections.length > 1e3 || !Array.isArray(plan.sentences) || !plan.sentences.length || plan.sentences.length > 2e4) reject();
@@ -3487,6 +3602,9 @@ function compileDialoguePlan(plan, context, words, ranges) {
 	if (next !== expected.length) reject();
 	const allowed = new Set(expected);
 	const replacements = [], seen = /* @__PURE__ */ new Set();
+	const currentContextual = plan.corrections.filter((c) => c?.evidence?.kind === "CONTEXT_ONLY" && c.text !== c.originalText).length;
+	const contextual = plan.contextProposalCount ?? currentContextual;
+	if (!Number.isSafeInteger(contextual) || contextual < currentContextual || contextual > 1e3) reject();
 	for (const change of plan.corrections) {
 		fields(change, [
 			"wordIndex",
@@ -3494,15 +3612,19 @@ function compileDialoguePlan(plan, context, words, ranges) {
 			"text",
 			"evidence"
 		]);
-		fields(change.evidence, ["kind", "note"]);
+		fields(change.evidence, [
+			"kind",
+			"note",
+			...change.evidence && Object.hasOwn(change.evidence, "context") ? ["context"] : []
+		]);
 		const index = change.wordIndex;
 		if (!Number.isSafeInteger(index) || !allowed.has(index) || seen.has(index) || change.originalText !== words[index].text || !text(change.text, 120) || !text(change.evidence.note, 1024) || ![
 			"AUDIO_REVIEW",
 			"USER_CONFIRMED",
 			"CONTEXT_ONLY"
-		].includes(change.evidence.kind)) reject();
+		].includes(change.evidence.kind) || change.evidence.context !== void 0 && (change.evidence.kind !== "CONTEXT_ONLY" || !contextKinds.includes(change.evidence.context))) reject();
 		seen.add(index);
-		if (change.evidence.kind !== "CONTEXT_ONLY" && change.text !== change.originalText) replacements.push({
+		if (change.text !== change.originalText && (change.evidence.kind !== "CONTEXT_ONLY" || contextual <= 8 && contextCorrectionApplies(change.originalText, change.text, change.evidence.context))) replacements.push({
 			wordIndex: index,
 			text: change.text
 		});
@@ -5102,8 +5224,36 @@ const technicalWarningMessages = {
 	CLIPPED_PCM_SAMPLES: "解码音频出现满幅采样，请检查削波失真。",
 	LOUDNESS_TARGET_MISSED: "成片响度或真峰值未达到设定目标，请检查声音。"
 };
+function validatePlatformCopy(value) {
+	exact(value, [
+		"douyin",
+		"wechat_channels",
+		"kuaishou"
+	]);
+	if (!Object.keys(value).length) fail("PLATFORM_COPY_INVALID");
+	for (const [platform, fields] of Object.entries(value)) {
+		exact(fields, platform === "douyin" ? [
+			"title",
+			"description",
+			"lead"
+		] : ["title", "description"]);
+		for (const key of [
+			"title",
+			"description",
+			...fields.lead === void 0 ? [] : ["lead"]
+		]) {
+			const text = fields[key];
+			if (typeof text !== "string" || !text.trim() || text.length > (key === "description" ? 16e3 : 4096) || /[\u0000-\u0008\u000b-\u001f\u007f]/u.test(text) || key !== "description" && /[\r\n]/u.test(text)) fail("PLATFORM_COPY_INVALID");
+		}
+	}
+}
 function materializeSelectionCover(record, plan) {
 	const selected = clone(record.selection.selected);
+	if (plan.platformCopy !== void 0) {
+		validatePlatformCopy(plan.platformCopy);
+		if (selected.content.platformCopy !== void 0 && canonicalJson(selected.content.platformCopy) !== canonicalJson(plan.platformCopy)) fail("PLATFORM_COPY_CONFLICT");
+		selected.content.platformCopy = clone(plan.platformCopy);
+	}
 	if (plan.cover === void 0) return selected;
 	exact(plan.cover, [
 		"title",
@@ -5153,6 +5303,53 @@ function verifySubtitleDisplay(input, target, documents, sourceIndices, cues, me
 	function bad() {
 		return fail("INVALID_RENDER_FACTS");
 	}
+	const particles = new Set(Array.from("吗嘛呢吧啊呀啦了的么哦喔呗嗎麼唄"));
+	const punctuation = new Set(Array.from(",.?!;:，。？！、；：…—\"“”'‘’()（）《》 "));
+	const less = (a, b) => {
+		for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i];
+		return false;
+	};
+	function subtitlePieces(texts, gaps, capacity) {
+		const lengths = texts.map((text) => [...text].length);
+		const cores = texts.map((text) => [...text].filter((c) => !punctuation.has(c)).join(""));
+		const best = [[
+			0,
+			0,
+			0,
+			0,
+			0
+		]];
+		const prior = [];
+		for (let end = 1; end <= texts.length; end++) {
+			let size = 0, coreSize = 0;
+			for (let start = end - 1; start >= 0; start--) {
+				size += lengths[start];
+				coreSize += [...cores[start]].length;
+				if (size > capacity && end - start > 1) break;
+				const bad = !cores[start] || particles.has(cores[start]) || coreSize <= 1 ? 1 : 0;
+				const joint = start ? Number([...cores[start - 1]].length >= 2) + Number([...cores[start]].length >= 2) : 0;
+				const old = best[start];
+				const score = [
+					old[0] + 1,
+					old[1] + bad,
+					old[2] - joint,
+					old[3] - (start ? gaps[start] : 0),
+					old[4] + size * size
+				];
+				if (!best[end] || less(score, best[end])) {
+					best[end] = score;
+					prior[end] = start;
+				}
+			}
+		}
+		const pieces = [];
+		for (let end = texts.length; end > 0;) {
+			const start = prior[end];
+			pieces.push([start, end]);
+			end = start;
+		}
+		return pieces.reverse();
+	}
 	const style = getStyle(input.snapshot.styles, target);
 	const units = input.subtitleDisplay.units;
 	if (!Array.isArray(cues) || !Array.isArray(measurements) || !Array.isArray(units) || sourceIndices.some((index, i) => !Number.isSafeInteger(index) || index < 0 || index >= units.length || i > 0 && index <= sourceIndices[i - 1] || units[index]?.sourceIndex !== index)) bad();
@@ -5176,34 +5373,37 @@ function verifySubtitleDisplay(input, target, documents, sourceIndices, cues, me
 			}
 			if (canonicalJson(flat) !== canonicalJson(words)) bad();
 		}
-		let cue, previous = 0;
+		let previous = 0;
+		const runs = [];
 		for (const [index, word] of words.entries()) {
 			if (!object(word) || typeof word.word !== "string" || typeof word.start !== "number" || typeof word.end !== "number" || !Number.isFinite(word.start) || !Number.isFinite(word.end) || word.end <= word.start || word.start < previous - 1e-8) bad();
 			const sourceIndex = sourceIndices[position++], unit = sourceIndex === void 0 ? void 0 : units[sourceIndex];
 			if (!unit || typeof unit.text !== "string") bad();
-			if (!cue || Object.hasOwn(word, "layers") || Object.hasOwn(cue, "layers") || boundaries.has(index) || [...cue.text + word.word].length > capacity || word.start - previous > .25) {
-				cue = {
-					text: word.word,
-					start: word.start,
-					end: word.end,
-					...Object.hasOwn(word, "layers") ? { layers: word.layers } : {},
-					display: {
-						sourceIndices: [],
-						text: ""
-					}
-				};
-				expected.push(cue);
-			} else {
-				cue.text += word.word;
-				cue.end = word.end;
-			}
-			cue.display.sourceIndices.push(sourceIndex);
-			cue.display.text += unit.text;
-			if (Object.hasOwn(cue, "layers")) {
-				if (cue.display.sourceIndices.length !== 1 || !Array.isArray(unit.layers)) bad();
-				cue.display.layers = unit.layers;
-			}
+			if (!runs.length || Object.hasOwn(word, "layers") || Object.hasOwn(runs[runs.length - 1].at(-1).word, "layers") || boundaries.has(index) || word.start - previous > .25) runs.push([]);
+			runs[runs.length - 1].push({
+				word,
+				sourceIndex,
+				unit
+			});
 			previous = word.end;
+		}
+		for (const run of runs) for (const [a, b] of subtitlePieces(run.map((item) => item.word.word), run.map((item, i) => i ? Math.floor((item.word.start - run[i - 1].word.end) * 1e3 + .5) : 0), capacity)) {
+			const items = run.slice(a, b), first = items[0].word;
+			const cue = {
+				text: items.map((item) => item.word.word).join(""),
+				start: first.start,
+				end: items[items.length - 1].word.end,
+				...Object.hasOwn(first, "layers") ? { layers: first.layers } : {},
+				display: {
+					sourceIndices: items.map((item) => item.sourceIndex),
+					text: items.map((item) => item.unit.text).join("")
+				}
+			};
+			if (Object.hasOwn(cue, "layers")) {
+				if (cue.display.sourceIndices.length !== 1 || !Array.isArray(items[0].unit.layers)) bad();
+				cue.display.layers = items[0].unit.layers;
+			}
+			expected.push(cue);
 		}
 	}
 	if (position !== sourceIndices.length) bad();
@@ -5452,6 +5652,7 @@ var VideoSettingsEngine = class {
 	bootId = randomUUID();
 	operations = /* @__PURE__ */ new Set();
 	controller = new AbortController();
+	selectionInputRejections = /* @__PURE__ */ new WeakSet();
 	preMediaRejections = /* @__PURE__ */ new WeakMap();
 	asrOperations = /* @__PURE__ */ new Map();
 	constructor(bindings) {
@@ -5849,6 +6050,7 @@ var VideoSettingsEngine = class {
 			"operationId",
 			"topic",
 			"cover",
+			"platformCopy",
 			"basePromptPath",
 			"dialoguePath"
 		]);
@@ -5947,6 +6149,7 @@ var VideoSettingsEngine = class {
 			"operationId",
 			"topic",
 			"cover",
+			"platformCopy",
 			"basePromptPath",
 			"dialoguePath"
 		]);
@@ -5957,6 +6160,7 @@ var VideoSettingsEngine = class {
 		]);
 		checkTask(input.task);
 		if (!caller || !safeText(caller.sessionId) || caller.sessionId !== input.task.sessionId || !safeText(input.operationId) || !safeText(input.topic) || typeof control.readHuman !== "function") fail("INVALID_REQUEST");
+		if (input.platformCopy !== void 0) validatePlatformCopy(input.platformCopy);
 		if (input.cover !== void 0) {
 			exact(input.cover, [
 				"title",
@@ -6246,9 +6450,10 @@ var VideoSettingsEngine = class {
 			dialogue.operationId = request.operationId;
 			const { words } = await this.readTranscriptWords(content.transcripts, content.wav, (path) => readFile(path, { flag: readFlags }), access);
 			const old = new Map(dialogue.corrections.map((c) => [c.wordIndex, c]));
+			dialogue.contextProposalCount ??= dialogue.corrections.filter((c) => c.evidence.kind === "CONTEXT_ONLY" && c.text !== c.originalText).length;
 			dialogue.corrections = (subtitleRevision?.replacements ?? []).map((change) => {
 				const previous = old.get(change.wordIndex);
-				return previous?.text === change.text && previous.evidence.kind !== "CONTEXT_ONLY" ? previous : {
+				return previous?.text === change.text && input.subtitleRevision?.replacements.some((c) => c.wordIndex === change.wordIndex && c.text === change.text) ? previous : {
 					wordIndex: change.wordIndex,
 					originalText: words[change.wordIndex].text,
 					text: change.text,
@@ -6687,7 +6892,18 @@ var VideoSettingsEngine = class {
 		if (singleFinal && checkEditing) {
 			if (input.source.kind !== "video" || !input.content.subtitleCues?.length && (!input.content.wav || !input.content.transcripts?.length) || !receipt.artifacts.some((item) => item.kind === "receipt" && item.role === "editing")) fail("REVISION_ORIGINAL_MASTER_REQUIRED");
 			for (const artifact of receipt.artifacts) await artifactPin(artifact);
-			const mapping = (await this.verifyArtifacts(receipt.artifacts, input, input.snapshot.targets, id))?.subtitleMap;
+			let commands;
+			const resultPin = receipt.facts?.rendererResult;
+			if (resultPin) {
+				if (resultPin.path !== "render-result.json") fail("INVALID_RENDER_EVIDENCE");
+				const original = await this.evidenceJson({
+					...resultPin,
+					path: resolve(input.outputRoot, resultPin.path)
+				}, id);
+				if (original.status !== "RENDERED_LOCAL" || original.requestSha256 !== receipt.request_sha256 || original.requestSha256 !== this.bindings.requestSha256(input) || original.snapshotId !== input.snapshot.id || original.snapshotSha256 !== input.snapshot.sha256 || original.sourceSha256 !== input.source.sha256 || canonicalJson(original.artifacts) !== canonicalJson(receipt.artifacts)) fail("INVALID_RENDER_EVIDENCE");
+				commands = original.commands;
+			}
+			const mapping = (await this.verifyArtifacts(receipt.artifacts, input, input.snapshot.targets, id, commands))?.subtitleMap;
 			if (!object(mapping) || !Array.isArray(mapping.after) || !Array.isArray(mapping.wordIndices)) fail("TRANSCRIPT_NOT_AVAILABLE");
 			revisionPlan = {
 				editing: input.editing ? clone(input.editing) : null,
@@ -6924,12 +7140,14 @@ var VideoSettingsEngine = class {
 					"clip",
 					"sourceTracks",
 					"sourcePlan",
+					"selectionSources",
 					"selectionGoal",
 					"selectionPlan",
 					"dialogueReview",
 					"continuation",
 					"writerContinuation",
-					"recoveryOnly"
+					"recoveryOnly",
+					"sourceCopy"
 				],
 				artifact: ["previewId", "artifactPath"],
 				bindSource: [
@@ -7007,6 +7225,7 @@ var VideoSettingsEngine = class {
 				error: {
 					...safeError(error, !dispatched || request?.action === "patchDraft"),
 					...context,
+					...error instanceof Error && this.selectionInputRejections.has(error) ? { execution: { state: "NOT_STARTED" } } : {},
 					...error instanceof Error && this.preMediaRejections.has(error) ? { preMediaRejection: this.preMediaRejections.get(error) } : {}
 				},
 				...error instanceof Rejected && error.draft ? { draft: error.draft } : {},
@@ -7167,6 +7386,7 @@ var VideoSettingsEngine = class {
 			}
 			return {
 				action: "read",
+				features: { perSourceSelection: 1 },
 				...generationReadiness ? { generationReadiness } : {},
 				...preparations ? { preparations } : {},
 				styles: memberDefaults(state).styles,
@@ -7756,8 +7976,10 @@ var VideoSettingsEngine = class {
 			"subtitleCues",
 			"subtitleFile",
 			"transcriptRefs",
-			"wav"
+			"wav",
+			"platformCopy"
 		]);
+		if (content.platformCopy !== void 0) validatePlatformCopy(content.platformCopy);
 		if (content.subtitleFile) {
 			const file = content.subtitleFile;
 			exact(file, ["path", "sha256"]);
@@ -8002,19 +8224,19 @@ var VideoSettingsEngine = class {
 		if (result.status !== "RENDERED_LOCAL" || result.snapshotId !== input.snapshot.id || result.snapshotSha256 !== input.snapshot.sha256 || result.sourceSha256 !== input.source.sha256 || result.requestSha256 !== requestSha256 || !Array.isArray(result.artifacts) || !result.artifacts.length) fail("RENDER_FAILED");
 		await this.verifyRequest(input, requestSha256, result.requestFileSha256, id, caller, access);
 		if (input.mode === "final" || result.evidence) await this.evidence(result, input, "render-result.json", id);
-		await this.verifyArtifacts(result.artifacts, input, input.snapshot.targets, id);
+		const commands = result.commands;
+		await this.verifyArtifacts(result.artifacts, input, input.snapshot.targets, id, commands);
 		if (input.content?.editedCover) {
 			const edited = input.content.editedCover, images = result.artifacts.filter((a) => a.kind === "cover"), projects = result.artifacts.filter((a) => a.kind === "receipt" && a.role === "cover-project");
 			if (images.length !== 1 || images[0].sha256 !== edited.image.sha256 || projects.length !== 1 || projects[0].sha256 !== edited.project.sha256) fail("INVALID_RENDER_FACTS");
 			verifyEditedCoverDecode(edited, result.measurements.targets.find((item) => item.target.kind === "cover"), result.commands);
 		}
-		if (input.mode === "final" || input.subtitleDisplay !== void 0) await this.verifySubtitleFacts(result.measurements, result.artifacts, input, requestSha256, id);
+		if (input.mode === "final" || input.subtitleDisplay !== void 0) await this.verifySubtitleFacts(result.measurements, result.artifacts, input, requestSha256, id, void 0, commands);
 		if (input.editing && !result.editing) fail("RENDER_FAILED");
 		if (result.editing) {
 			const evidence = result.editing;
 			const singleFinal = artifactsHaveSingleFinal(result.artifacts);
 			if (singleFinal) {
-				const commands = result.commands;
 				if (audioTailClockPolicy(input.snapshot.rendererIdentity) === "codec-peak-v1" && !Array.isArray(commands)) fail("INVALID_RENDER_FACTS");
 				const recorded = await this.singleFinalEvidence(result.artifacts, input, requestSha256, id, commands);
 				const comparable = {
@@ -8089,7 +8311,7 @@ var VideoSettingsEngine = class {
 		if (!object(value)) fail("INVALID_RENDER_EVIDENCE");
 		return value;
 	}
-	async verifyArtifacts(artifacts, input, targets, id) {
+	async verifyArtifacts(artifacts, input, targets, id, commands) {
 		if (!Array.isArray(artifacts) || artifacts.length < 1 || artifacts.length > 48) fail("RENDER_FAILED");
 		const seen = /* @__PURE__ */ new Set();
 		for (const artifact of artifacts) {
@@ -8122,6 +8344,15 @@ var VideoSettingsEngine = class {
 			id.check();
 			if (artifact.bytes !== void 0 && (!Number.isSafeInteger(artifact.bytes) || artifact.bytes < 0 || (await lstat(resolve(input.outputRoot, artifact.path))).size !== artifact.bytes)) fail("SOURCE_CHANGED");
 		}
+		const copies = input.content.platformCopy ?? {}, declared = artifacts.filter((artifact) => artifact.role === "platform-copy");
+		if (declared.length !== Object.keys(copies).length) fail("PLATFORM_COPY_ARTIFACT_INVALID");
+		for (const [platform, fields] of Object.entries(copies)) {
+			const matches = declared.filter((artifact) => artifact.kind === "receipt" && artifact.platform === platform && artifact.path === `publish-copy-${platform}.json`);
+			if (matches.length !== 1) fail("PLATFORM_COPY_ARTIFACT_INVALID");
+			const bytes = await readFile(resolve(input.outputRoot, matches[0].path), { flag: readFlags });
+			id.check();
+			if (bytes.length > 1e5 || sha(bytes) !== matches[0].sha256 || canonicalJson(JSON.parse(bytes.toString())) !== canonicalJson(fields)) fail("PLATFORM_COPY_ARTIFACT_INVALID");
+		}
 		for (const target of targets) {
 			if (!artifacts.some((artifact) => target.kind === "cover" ? artifact.kind === "cover" && artifact.platform === target.platform && artifact.orientation === target.orientation : target.kind === "editing" ? editedArtifact(artifact) : target.kind === "subtitle" && artifact.kind === "video" && artifact.role !== "edited-master")) fail("RENDER_TARGET_INCOMPLETE");
 			if (target.kind !== "subtitle" || !target.ratio) continue;
@@ -8134,7 +8365,7 @@ var VideoSettingsEngine = class {
 		const master = artifacts.find((artifact) => artifact.role === "edited-master");
 		for (const artifact of artifacts.filter((item) => item.kind === "video" && item.role === "final-video")) if (master && artifact.parentSha256 !== master.sha256 || !master && artifact.parentSha256 !== void 0 && artifact.parentSha256 !== input.source.sha256) fail("ARTIFACT_PARENT_MISMATCH");
 		this.verifyParents(artifacts, input);
-		if (singles.length) return this.singleFinalEvidence(artifacts, input, this.bindings.requestSha256(input), id);
+		if (singles.length) return this.singleFinalEvidence(artifacts, input, this.bindings.requestSha256(input), id, commands);
 	}
 	/** Verify the new producer graph through its declared, hashed receipt; legacy graphs keep their old path. */
 	async singleFinalEvidence(artifacts, input, digest, id, commands) {
@@ -8493,7 +8724,7 @@ var VideoSettingsEngine = class {
 		}
 		return data;
 	}
-	async verifySubtitleFacts(measurements, artifacts, input, requestSha256, id, requiredTargets = input.snapshot.targets) {
+	async verifySubtitleFacts(measurements, artifacts, input, requestSha256, id, requiredTargets = input.snapshot.targets, commands) {
 		boundedJson(measurements);
 		if (!object(measurements) || !Array.isArray(measurements.targets) || measurements.targets.length > 10) fail("INVALID_RENDER_FACTS");
 		const seen = /* @__PURE__ */ new Set();
@@ -8508,7 +8739,7 @@ var VideoSettingsEngine = class {
 		if (requiredTargets.some((target) => target.kind === "cover" && !seen.has(canonicalJson(target)))) fail("INVALID_RENDER_FACTS");
 		const rows = measurements.targets.filter((row) => object(row) && object(row.target) && row.target.kind === "subtitle");
 		if (artifacts.some((artifact) => artifact.renderGraphVersion === 1)) {
-			const evidence = await this.singleFinalEvidence(artifacts, input, requestSha256, id);
+			const evidence = await this.singleFinalEvidence(artifacts, input, requestSha256, id, commands);
 			const subtitle = evidence.integratedSubtitle;
 			for (const row of rows) if (!object(row) || !object(subtitle) || canonicalJson(row.subtitle) !== canonicalJson(subtitle.measurements) || canonicalJson(row.encoding) !== canonicalJson(evidence.encoding)) fail("INVALID_RENDER_FACTS");
 			if (requiredTargets.some((target) => target.kind === "subtitle") && rows.length !== 1) fail("INVALID_RENDER_FACTS");
@@ -8620,9 +8851,9 @@ var VideoSettingsEngine = class {
 			const pin = await this.evidence(stage, input, `render-stage-${String(index + 1).padStart(2, "0")}.json`, id);
 			const artifacts = stage.artifacts;
 			completed.push(target);
-			await this.verifyArtifacts(artifacts, input, completed, id);
+			await this.verifyArtifacts(artifacts, input, completed, id, stage.commands);
 			if (!artifacts.some((artifact) => target.kind === "cover" ? artifact.kind === "cover" && artifact.platform === target.platform && artifact.orientation === target.orientation : target.kind === "editing" ? editedArtifact(artifact) : artifact.kind === "video" && artifact.role !== "edited-master") || previous.some((artifact) => !artifacts.some((item) => canonicalJson(item) === canonicalJson(artifact)))) fail("INVALID_RENDER_EVIDENCE");
-			await this.verifySubtitleFacts(stage.measurements, artifacts, input, requestSha256, id, completed);
+			await this.verifySubtitleFacts(stage.measurements, artifacts, input, requestSha256, id, completed, stage.commands);
 			previous = artifacts;
 			verified.push(boundedJson({
 				...stage,
@@ -9327,6 +9558,75 @@ var VideoSettingsEngine = class {
 		await check();
 		return context;
 	}
+	async checkedSelectionSources(request, id, caller, signal) {
+		const parts = request.selectionSources, plan = request.sourcePlan;
+		if (!Array.isArray(parts) || !parts.length || parts.length > 128 || plan?.mode !== "concat" || request.clip || request.sourceTracks) fail("SELECTION_PLAN_INVALID");
+		const clips = [], identities = /* @__PURE__ */ new Map();
+		for (const part of parts) {
+			exact(part, [
+				"operationId",
+				"attemptId",
+				"transcriptSha256",
+				"ranges",
+				"dialogue"
+			]);
+			if (!safeText(part.operationId, 128) || part.operationId === request.operationId || !Array.isArray(part.ranges) || !part.ranges.length) fail("SELECTION_PLAN_INVALID");
+			const record = await this.asrRecord({
+				action: "read",
+				task: request.task,
+				operationId: part.operationId
+			}, id, caller, signal);
+			if (!record || record.cancelled || record.render || record.currentAttemptId !== part.attemptId || !record.selection?.selected?.ingest || !this.writerQuiescent(record, id)) fail("SELECTION_PREPARATION_CHANGED");
+			const { context, words } = await this.selectionEvidence(record, id, caller, signal);
+			if (part.transcriptSha256 !== context.transcriptSha256) fail("SELECTION_TRANSCRIPT_CHANGED");
+			if (record.selection.request.dialogueReview && !part.dialogue) fail("DIALOGUE_REVIEW_REQUIRED");
+			if (part.dialogue) compileDialoguePlan(part.dialogue, context, words, part.ranges);
+			const ingest = record.selection.selected.ingest, fps = ingest.clock.frameRate.numerator / ingest.clock.frameRate.denominator;
+			let end = 0;
+			for (const range of part.ranges) {
+				exact(range, ["startSeconds", "endSeconds"]);
+				if (!Number.isFinite(range.startSeconds) || !Number.isFinite(range.endSeconds) || range.startSeconds < end || range.endSeconds <= range.startSeconds || range.endSeconds > ingest.clock.durationSeconds + 1e-8) fail("SELECTION_PLAN_INVALID");
+				const a = Math.ceil(range.startSeconds * fps - 1e-8) / fps, b = Math.floor(range.endSeconds * fps + 1e-8) / fps;
+				if (b <= a || !words.some((word) => word.startSeconds >= a - 1e-8 && word.endSeconds <= b + 1e-8)) fail("SELECTION_PLAN_EMPTY_SPEECH");
+				if (words.some((word) => a > word.startSeconds + 1e-8 && a < word.endSeconds - 1e-8 || b > word.startSeconds + 1e-8 && b < word.endSeconds - 1e-8)) fail("SELECTION_CROSSES_WORD");
+				clips.push({
+					source: clone(ingest.originalSource),
+					ingest: clone(ingest),
+					...range
+				});
+				if (clips.length > 128) fail("SELECTION_PLAN_INVALID");
+				end = range.endSeconds;
+			}
+			identities.set(part.operationId, styleSha256(record));
+		}
+		if (canonicalJson(clips.map(({ source, startSeconds, endSeconds }) => ({
+			source: {
+				path: source.path,
+				sha256: source.sha256
+			},
+			startSeconds,
+			endSeconds
+		}))) !== canonicalJson(plan.clips)) fail("SELECTION_SOURCE_MISMATCH");
+		const assertCurrent = async () => {
+			id.check();
+			signal.throwIfAborted();
+			for (const [operationId, digest] of identities) {
+				const record = await this.asrRecord({
+					action: "read",
+					task: request.task,
+					operationId
+				}, id, caller, signal);
+				if (!record || record.cancelled || record.render || !this.writerQuiescent(record, id) || styleSha256(record) !== digest) fail("SELECTION_PREPARATION_CHANGED");
+			}
+			id.check();
+			signal.throwIfAborted();
+		};
+		await assertCurrent();
+		return {
+			clips,
+			assertCurrent
+		};
+	}
 	async completeSelection(request, record, id, caller, signal) {
 		const plan = request.selectionPlan;
 		exact(plan, [
@@ -9335,7 +9635,8 @@ var VideoSettingsEngine = class {
 			"ranges",
 			"reason",
 			"dialogue",
-			"cover"
+			"cover",
+			"platformCopy"
 		]);
 		if ("basis" in plan) fail("SELECTION_VISUAL_RENDER_UNAVAILABLE");
 		if (plan.attemptId !== record.currentAttemptId || !safeText(plan.reason, 4096) || !Array.isArray(plan.ranges) || !plan.ranges.length || plan.ranges.length > 1e3) fail("SELECTION_PLAN_INVALID");
@@ -9755,9 +10056,10 @@ var VideoSettingsEngine = class {
 	async claimRender(request, id, caller, admission) {
 		const { ownerEpoch: _epoch, continuation, ...input } = request;
 		const inputDigest = styleSha256(input);
+		const { frameSeconds: _frame, ...source } = request.source ?? {};
 		const sourceDigest = styleSha256({
 			task: request.task,
-			source: request.source,
+			source,
 			sourcePlan: request.sourcePlan ?? null,
 			sourceTracks: request.sourceTracks ?? null,
 			redoOfVersion: request.redoOfVersion ?? null
@@ -9891,12 +10193,26 @@ var VideoSettingsEngine = class {
 				snapshot_sha256: input.snapshot.sha256
 			};
 		}
+		for (const artifact of artifacts.filter((item) => item.role === "platform-copy")) {
+			platforms[artifact.platform] ??= { covers: {} };
+			platforms[artifact.platform].copy = {
+				path: artifact.path,
+				sha256: artifact.sha256
+			};
+		}
 		const linkage = {
 			work_id: reservation.workId,
 			display_id: reservation.displayId,
 			operation_id: reservation.operationId,
 			reservation_id: reservation.reservationId
 		};
+		const finals = artifacts.filter((item) => item.kind === "video" && item.role !== "edited-master");
+		const videos = finals.length ? finals : artifacts.filter((item) => ["video", "master"].includes(item.kind) && item.role === "edited-master");
+		if (videos.length > 1) fail("PUBLICATION_VIDEO_AMBIGUOUS");
+		const video = videos[0] ? {
+			path: videos[0].path,
+			sha256: videos[0].sha256
+		} : void 0;
 		const manifestBytes = canonicalJson({
 			...linkage,
 			schema_version: "baishang-video-settings-manifest.v1",
@@ -9910,6 +10226,7 @@ var VideoSettingsEngine = class {
 			artifacts,
 			platforms,
 			facts,
+			...video ? { video } : {},
 			...result.editing ? { editing: result.editing } : {}
 		});
 		return {
@@ -10176,6 +10493,13 @@ var VideoSettingsEngine = class {
 				fail("ASR_PREPARATION_QUERY_REQUIRED");
 			}
 		}
+		let sourceSelections;
+		if (request.selectionSources) try {
+			sourceSelections = await this.checkedSelectionSources(request, id, caller, signal);
+		} catch (error) {
+			if (error instanceof Rejected && error.code === "SELECTION_CROSSES_WORD") this.selectionInputRejections.add(error);
+			throw error;
+		}
 		if (!trusted && !retry && this.bindings.checkRenderAdmission) {
 			await this.bindings.checkRenderAdmission(request, {
 				captured: id.captured,
@@ -10214,6 +10538,15 @@ var VideoSettingsEngine = class {
 				const draft = this.draft(current, ref, caller, id);
 				if (trusted?.editing === null && request.targets.every((target) => target.kind === "cover") && (draft.scope !== "task" || canonicalJson(draft.task) !== canonicalJson(request.task) || draft.target.kind !== "cover" || !request.targets.some((target) => targetKey(target) === targetKey(draft.target)))) fail("INVALID_REQUEST");
 				styles = setStyle(styles, draft.target, draft.style);
+			}
+			if (request.sourceCopy) {
+				const editing = classicEditing();
+				editing.pause = "preserve";
+				editing.audio.loudness.enabled = false;
+				styles = setStyle(styles, { kind: "editing" }, {
+					...editing,
+					outputEncoding: { codec: "source-copy" }
+				});
 			}
 			for (const target of request.targets) if (target.kind === "editing" || target.kind === "subtitle" && target.ratio) styles = setStyle(styles, target, getStyle(styles, target));
 			executionAudio(styles);
@@ -10300,6 +10633,7 @@ var VideoSettingsEngine = class {
 		const checkIngestAccess = async () => {
 			id.check();
 			signal.throwIfAborted();
+			if (sourceSelections) await sourceSelections.assertCurrent();
 			const current = ingestAccessState ?? await this.store.read(id.ownerKey, id.check);
 			for (const ref of request.draftRefs ?? []) this.draft(current, ref, caller, id);
 			if (this.owned(id, request.task.sessionId, false).cwd !== session.cwd) fail("TASK_WORKSPACE_CHANGED");
@@ -10335,7 +10669,7 @@ var VideoSettingsEngine = class {
 				assertCurrent: checkIngestAccess,
 				...request.sourceTracks ? { sourceTracks: request.sourceTracks } : {}
 			});
-			const primary = await this.bindings.prepareIngest(primarySource, {
+			const primary = sourceSelections ? clone(sourceSelections.clips[0].ingest) : await this.bindings.prepareIngest(primarySource, {
 				signal,
 				assertCurrent: checkIngestAccess,
 				assertTick: tickIngestAccess,
@@ -10359,7 +10693,9 @@ var VideoSettingsEngine = class {
 					assertCurrent: checkIngestAccess,
 					...clip.sourceTracks ? { sourceTracks: clip.sourceTracks } : {}
 				});
-				const ingest = same ? primary : await this.bindings.prepareIngest(pin, {
+				const evidence = sourceSelections?.clips[clips.length];
+				if (evidence && (evidence.source.path !== pin.path || evidence.source.sha256 !== pin.sha256)) fail("SELECTION_SOURCE_MISMATCH");
+				const ingest = evidence ? clone(evidence.ingest) : same ? primary : await this.bindings.prepareIngest(pin, {
 					signal,
 					assertCurrent: checkIngestAccess,
 					assertTick: tickIngestAccess,
@@ -10518,7 +10854,7 @@ var VideoSettingsEngine = class {
 			await checkIngestAccess();
 		}
 		if (!trusted && (!retry || request.selectionPlan && canonicalJson(retry.selection.rendererIdentity) === canonicalJson(caps.rendererIdentity))) await this.resolveDefaultFontFallback(request, selected, caps, id, signal);
-		const dialoguePlan = retry?.selectionPlan?.dialogue ? retry.selectionPlan : trusted?.dialoguePlan;
+		const dialoguePlan = projectDialoguePlan(retry?.selectionPlan?.dialogue ? retry.selectionPlan : trusted?.dialoguePlan);
 		if (dialoguePlan && canonicalJson(selected.editing?.selection) !== canonicalJson({
 			mode: "keep-words",
 			ranges: dialoguePlan.ranges

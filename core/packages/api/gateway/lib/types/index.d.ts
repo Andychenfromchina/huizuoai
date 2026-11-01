@@ -73,7 +73,7 @@ export declare class TypertGatewayService extends Service implements TypertGatew
     private captureEventRegistration;
     private eventAdmission;
     /** Install one application policy in the caller's Cordis lifetime. */
-    registerInvocationGuard(capture: (endpoint: string) => () => void): () => void;
+    registerInvocationGuard(capture: (endpoint: string) => (() => void) | Promise<() => void>): () => void;
     private captureInvocation;
     /**
      * Register the Gateway against the active Typert registry.

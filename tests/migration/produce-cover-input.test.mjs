@@ -10,7 +10,7 @@ registerHooks({resolve(specifier,context,next){
   if(specifier==='@deepseek-ai/dsh-atomic-write')return {url:new URL('../../core/packages/util/atomic-write/lib/index.js',import.meta.url).href,shortCircuit:true};
   return next(specifier,context);
 }});
-const {verifyTaskSettingsSnapshot,taskExecutionFor,sha256:settingsHash}=await import('../../app/agent-host/lib/task-settings.mjs');
+const {verifyTaskSettingsSnapshot,taskExecutionFor,effectiveEditRequest,requiredEditCapabilities,sha256:settingsHash}=await import('../../app/agent-host/lib/task-settings.mjs');
 
 const source=readFileSync(new URL('../../app/agent-host/lib/pipelines.mjs',import.meta.url),'utf8');
 // Evaluate the actual snapshot/execution helpers; legacy fixtures have no execution snapshot.
@@ -26,7 +26,7 @@ const input={source:'/materials/source.mp4',title:'凌晨两点，教AI说不',c
 function harness(initial=[],options={}){
   const rec={pipelines:Object.fromEntries(initial.map(p=>[p.id,structuredClone(p)]))},calls=[];
   const produce=vm.runInNewContext(executionHelpers+'\n('+source.slice(start,end)+')',{
-    verifyTaskSettingsSnapshot,taskExecutionFor,settingsHash,originalCalls:new Map(),
+    verifyTaskSettingsSnapshot,taskExecutionFor,effectiveEditRequest,requiredEditCapabilities,settingsHash,originalCalls:new Map(),
     sidOf:()=>task.sessionId,records:{get:()=>rec},isAbsolute,resolve,digest,structuredClone,
     humanRequestSource:()=> 'human',readArkTaskSource:()=>({rawText:'制作同片封面'}),
     createArkSessionAuthority:()=>({}),ctx:{},config:{workspace:'/materials'},
@@ -54,6 +54,13 @@ function harness(initial=[],options={}){
       calls.push(plain({stage,name,args}));
       if(stage==='read')return {ok:true,value:{ownerEpoch:'epoch',currentTask:task,currentWork:{latestVersion:2,...(options.boundWork?{workId:'work-1'}:{})}}};
       if(stage==='cards')return {ok:true,value:{items:[]}};
+      if(stage==='cards-read'&&args.request.action==='detail')return {ok:true,value:{work:{workId:'work-1',selectedVersion:2,
+        snapshot:{task,styles:{covers:{douyin:{vertical:{title:{fontId:'original-font'}}},wechat_channels:{vertical:{title:{fontId:'original-font'}}}}},
+          targets:[{kind:'cover',platform:'douyin',orientation:'vertical'}]}}}};
+      if(stage==='settings-check'&&args.request.action==='read'&&args.request.draftId){
+        const ref=p.data.args.coverDraftRefs.find(ref=>ref.draftId===args.request.draftId);
+        return {ok:true,value:{draft:{...ref,scope:'task',task,target:{kind:'cover',...p.data.args.covers[0]},style:{title:{fontId:'draft-font'}}}}};
+      }
       if(stage==='cover-files')return {ok:true,value:{files:[{kind:'video',sha256:'f'.repeat(64),downloadUrl:'/download/original'}]}};
       if(stage==='hash')return {ok:true,value:{stdout:'a'.repeat(64)}};
       if(stage==='render'){p.steps.push({stage,state:'DONE'});return {ok:true,value:{version:3,manifestPath:'/output/manifest.json'}};}
@@ -199,7 +206,7 @@ test('requesting the already effective title after a partial cover revision only
 test('normal production passes cover content and frame choice through the same renderer',async()=>{
   const h=harness();await h.run({...input,coverOnly:false,coverSubtitle:'正常制作副标题',coverFrameSeconds:0});
   const request=h.calls.find(c=>c.stage==='render').args.request;
-  assert.deepEqual(request.targets.map(t=>t.kind),['editing','subtitle','cover']);
+  assert.deepEqual(request.targets.map(t=>t.kind),['editing','subtitle','cover','cover']);
   assert.equal(request.content.title,input.title);
   assert.equal(request.content.subtitle,'正常制作副标题');
   assert.equal(request.source.frameSeconds,0);

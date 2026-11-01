@@ -1048,7 +1048,19 @@ test('Owner TAIL01 exact LibreOffice exception retains raw evidence and refuses 
 
 
 // Keep the existing CI fixture contract; a local successor run supplies its exact fixture separately.
-const signedVariant = process.env.HUIZUO_PUBLIC_SCAN_BUILD89_SIGNED_NODE_FIXTURE === undefined
+const signedVariant = process.env.HUIZUO_PUBLIC_SCAN_BUILD90_LOGIN_SIGNED_NODE_FIXTURE !== undefined
+  ? { label: 'Build90 login-repair signed', environment: 'HUIZUO_PUBLIC_SCAN_BUILD90_LOGIN_SIGNED_NODE_FIXTURE',
+    sha256: 'a7112b0be7af435b122ff71a839c32be3879daf16a8813489dfd1d45b275f266',
+    contract: 'D3B_EXACT_K3_BUILD90_LOGIN_REPAIR_SIGNED_NODE_OPENSSL_DIRECTORIES' }
+  : process.env.HUIZUO_PUBLIC_SCAN_BUILD90_SIGNED_NODE_FIXTURE !== undefined
+  ? { label: 'Build90 signed', environment: 'HUIZUO_PUBLIC_SCAN_BUILD90_SIGNED_NODE_FIXTURE',
+    sha256: '6f0ae229efa25949376880ba32f3783e204a894b229ae58484e2ea19eac39ca9',
+    contract: 'D3B_EXACT_K3_BUILD90_SIGNED_NODE_OPENSSL_DIRECTORIES' }
+  : process.env.HUIZUO_PUBLIC_SCAN_R6_SIGNED_NODE_FIXTURE !== undefined
+  ? { label: 'R6 signed', environment: 'HUIZUO_PUBLIC_SCAN_R6_SIGNED_NODE_FIXTURE',
+    sha256: 'c7ec1c36eb553d42940e761c0961741e4c4482198dfea1ba7e9ba23a4ed6c60f',
+    contract: 'D3B_EXACT_K3_R6_SIGNED_NODE_OPENSSL_DIRECTORIES' }
+  : process.env.HUIZUO_PUBLIC_SCAN_BUILD89_SIGNED_NODE_FIXTURE === undefined
   ?
   { label: 'signed', environment: 'HUIZUO_PUBLIC_SCAN_SIGNED_NODE_FIXTURE',
     sha256: '353835932c33122c2f9388302811fef3a436d34c455a73d9d97bcb7b8a4386f2',

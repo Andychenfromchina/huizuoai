@@ -19,9 +19,9 @@ export function createPublishOperationLifecycle() {
     if (stop.signal.aborted || scope.getStore()?.signal.aborted) throw cancelled();
   }
 
-  async function checkActive() {
+  async function checkActive(platform) {
     check();
-    await scope.getStore()?.assertActivePlan?.();
+    await scope.getStore()?.assertActivePlan?.(platform);
     check();
   }
 
@@ -50,20 +50,21 @@ export function createPublishOperationLifecycle() {
     if (adapter == null || typeof adapter !== "object") return adapter;
     return Object.fromEntries(Object.entries(adapter).map(([name, value]) => [name,
       typeof value !== "function" || name === "close" ? value : async function (input, ...args) {
-        await checkActive();
+        const active=()=>checkActive(input?.platform);
+        await active();
         const signal = scope.getStore()?.signal;
         // Admitted adapter work is awaited, never raced away. Existing drivers
         // may finish their bounded transaction; no subsequent operation starts.
         let request = input;
         if (input && typeof input === "object") {
           request = { ...input, signal };
-          // Submit drivers recheck after their awaited guards and at transport dispatch.
-          if (name === "submit") request.assertActive = checkActive;
+          // Drivers recheck after awaited UI guards and at transport dispatch.
+          if (["submit", "upload", "completeBoundCompose"].includes(name)) request.assertActive = active;
           if (name === "completeBoundCompose" || typeof input.beforeBoundComposeMutation === "function") {
             request.beforeBoundComposeMutation = async (...mutationArgs) => {
-              await checkActive();
+              await active();
               const result = await input.beforeBoundComposeMutation?.(...mutationArgs);
-              await checkActive();
+              await active();
               return result;
             };
           }

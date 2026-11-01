@@ -29,7 +29,9 @@ export declare class MembershipController extends TypertRemoteService {
     /** ROOT verifies and persists a login. This adapter receives no token or raw identity response. */
     login(phone: string, code: string, expectedMemberId: string | null, operation?: MembershipOperationRef): Promise<void>;
     /** Password goes only to the trusted Host owner; no credential response crosses Remote. */
-    loginPassword(phone: string, password: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean): Promise<void>;
+    loginPassword(phone: string, password: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean, rememberPassword?: boolean): Promise<void>;
+    loginSaved(accountId: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean): Promise<void>;
+    forgetSavedAccount(accountId: string, expectedMemberId: string | null, operation?: MembershipOperationRef): Promise<void>;
     /** Check the captured identity, wallet and account using read-only SDK requests. */
     checkConnection(expectedMemberId: string, expectedRevision: number): Promise<MembershipConnectionCheckResult>;
     /** Explicitly attempt recovery for this identity; this receipt does not confirm settlement or an empty queue. */

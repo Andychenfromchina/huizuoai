@@ -48,6 +48,7 @@ export interface GlobToolCaps {
 export interface GlobInput {
     pattern: string;
     path?: string;
+    cursor?: string;
 }
 /**
  * Validate value constraints the schema DSL can't express: a non-blank
@@ -57,10 +58,15 @@ export interface GlobInput {
  * @param args - the schema-validated `glob` arguments.
  * @returns the accepted input, unchanged.
  */
-export declare function parseGlobArgs(args: {
-    pattern: string;
-    path?: string;
-}): GlobInput;
+export declare function parseGlobArgs(args: GlobInput): GlobInput;
+/** A cursor binds the whole observed list; changes stop pagination before callers act. */
+export declare function pagedGlob(paths: string[], root: string, pattern: string, cursor: string, maxResults: number): {
+    root: string;
+    paths: string[];
+    listingSha256: string;
+    total: number;
+    nextCursor: string | null;
+};
 /**
  * Build the fixed `rg --files` argv for one `glob` call. Every
  * model-controlled value ({@link GlobInput.pattern}, {@link GlobInput.path})

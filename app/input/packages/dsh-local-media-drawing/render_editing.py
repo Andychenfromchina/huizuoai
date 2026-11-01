@@ -947,6 +947,11 @@ def prepare_edit(request, root, command, *, scratch=None):
     if request["source"]["kind"] != "video":
         raise ValueError("EDIT_VIDEO_REQUIRED")
     settings = settings_of(request)
+    executable = None
+    if settings["pause"] != "preserve":
+        # Check only the capability this edit needs, before decoding full media.
+        from auto_editor_planner import resolve_auto_editor
+        executable = resolve_auto_editor()
     speed = settings.get("speed", 1)
     output_encoding = settings.get("outputEncoding", {})
     output_depth = output_encoding.get("bitDepth", 8)
@@ -1130,8 +1135,7 @@ def prepare_edit(request, root, command, *, scratch=None):
             raise ValueError("AUTO_EDITOR_BOUND_ASR_REQUIRED")
         # The existing branch above matched the complete ASR WAV PCM to this
         # video's analysis PCM, then checked every transcript's WAV SHA/samples.
-        from auto_editor_planner import plan_auto_editor, resolve_auto_editor
-        executable = resolve_auto_editor()
+        from auto_editor_planner import plan_auto_editor
         auto_editor = plan_auto_editor(request["source"], executable, words,
             fps=str(fps_ratio), frame_count=count,
             words_source_identity={"path": str(source), "sha256": request["source"]["sha256"],

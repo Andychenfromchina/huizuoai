@@ -162,7 +162,7 @@ export interface TypertGateway {
    * @param capture - captures one original identity before asynchronous dispatch.
    * @returns disposer invalidating the registration and its captured operations.
    */
-  registerInvocationGuard(capture: (endpoint: string) => () => void): () => void
+  registerInvocationGuard(capture: (endpoint: string) => (() => void) | Promise<() => void>): () => void
 
   /** Install one application event policy; withdrawal invalidates every retained ticket. */
   registerRemoteEventGuard(guard: TypertRemoteEventGuard): () => void

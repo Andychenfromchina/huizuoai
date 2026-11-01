@@ -8,6 +8,9 @@ import json
 from render_settings import checked
 from word_safe_auto_editor import protect_timeline
 
+# Updated by the ordinary signed-tool rebinder; the manifest must agree.
+_AUTO_EDITOR_RUNTIME = {"sha256": "21f3d9369e80c21189375f8cd49442c71e9c0e4f518430cc6ee898cdde913f99", "bytes": 27241808}
+
 
 def plan_auto_editor(source, auto_editor, words, *, fps, frame_count,
                      words_source_identity, run):
@@ -43,16 +46,25 @@ def plan_auto_editor(source, auto_editor, words, *, fps, frame_count,
 def resolve_auto_editor():
     """Only the exact pinned runtime; no PATH, shell or fallback download."""
     from pathlib import Path
-    import stat
-    path = Path(__file__).resolve().parent.parent / "dsh-auto-editor-runtime-darwin-arm64/bin/auto-editor"
-    ref = {"path": str(path), "sha256": "21f3d9369e80c21189375f8cd49442c71e9c0e4f518430cc6ee898cdde913f99", "bytes": 27241808}
+    import re, stat
+    root = Path(__file__).resolve().parent.parent / "dsh-auto-editor-runtime-darwin-arm64"
+    path = root / "bin/auto-editor"
     try:
+        manifest = json.loads((root / "runtime-manifest.json").read_text())
+        binary = manifest["binary"]
+        if (manifest["schema"] != "huizuo-auto-editor-runtime-candidate.v1"
+                or manifest["architecture"] != "arm64" or binary["path"] != "bin/auto-editor"
+                or {k: binary.get(k) for k in ("sha256", "bytes")} != _AUTO_EDITOR_RUNTIME
+                or type(binary["bytes"]) is not int or binary["bytes"] <= 0
+                or not isinstance(binary["sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", binary["sha256"])):
+            raise ValueError("AUTO_EDITOR_RUNTIME_UNAVAILABLE")
+        ref = {"path": str(path), "sha256": binary["sha256"], "bytes": binary["bytes"]}
         info = path.lstat()
         if (path.resolve() != path or info.st_nlink != 1 or
                 not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode) != 0o755 or
                 info.st_size != ref["bytes"]):
             raise ValueError("AUTO_EDITOR_RUNTIME_UNAVAILABLE")
         checked(ref)
-    except (OSError, ValueError):
+    except (OSError, ValueError, KeyError, TypeError):
         raise ValueError("AUTO_EDITOR_RUNTIME_UNAVAILABLE") from None
     return ref

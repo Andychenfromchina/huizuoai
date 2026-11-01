@@ -41,24 +41,36 @@ export function mountReadiness(ctx,bindings,{root}={}){
     };
     check();return {signal,check,wait,captured};
   };
-  const service=Object.freeze({async check(request,options={}){
+  const service=Object.freeze({requirementsVersion:1,async check(request,options={}){
     request=parseRequest(request);options={...options};
+    const required=options.requirements;
+    if(required!==undefined&&(!required||Object.keys(required).some(key=>!['fontIds','asr','autoEditor'].includes(key))
+      ||!Array.isArray(required.fontIds)||required.fontIds.length>128||required.fontIds.some(id=>typeof id!=='string'||!id||id.length>256)
+      ||typeof required.asr!=='boolean'||typeof required.autoEditor!=='boolean'))fail('READINESS_INVALID');
     const {signal,check,wait,captured}=capture(options);
     check();const services=Object.fromEntries(names.map(name=>[name,ctx.get(name)])),items=[];let settings;
     try{settings=await wait(()=>services.videoSettings?.call?.({action:'read',projection:'fonts',...(options.sessionId?{sessionId:options.sessionId}:{})},signal));}
     catch{check();}
-    if(settings?.ok!==true){items.push(item('fonts','unknown','FONTS_UNCHECKED'),item('materials_folder','unknown','MATERIALS_UNCHECKED'));}
+    if(settings?.ok!==true){
+      items.push(item('fonts','unknown','FONTS_UNCHECKED'),item('materials_folder','unknown','MATERIALS_UNCHECKED'));
+      if(required&&(required.fontIds.length||required.asr||required.autoEditor))items.push(item('task_capabilities','blocked','TASK_READINESS_UNVERIFIED'));
+    }
     else{
       const wanted=new Set(),add=id=>{if(typeof id==='string'&&id)wanted.add(id);};
+      if(required)required.fontIds.forEach(add);
+      else{
       for(const sub of [settings.styles?.subtitle,...Object.values(settings.styles?.subtitleRatios??{})])if(sub?.enabled)add(sub.fontId);
       for(const platform of Object.values(settings.styles?.covers??{}))for(const cover of [platform?.vertical,platform?.horizontal]){add(cover?.title?.fontId);if(cover?.subtitle?.enabled)add(cover.subtitle.fontId);}
+      }
       const fonts=settings.fonts,available=new Set((fonts??[]).filter(x=>x.available!==false).map(x=>x.fontId));
-      items.push(!Array.isArray(fonts)?item('fonts','unknown','FONTS_UNCHECKED'):[...wanted].some(id=>!available.has(id))?item('fonts','blocked','FONT_UNAVAILABLE'):
-        !fonts.some(x=>x.available!==false&&x.chineseRecommended===true)?item('fonts','blocked','FONT_NO_CHINESE'):item('fonts','ready','FONTS_AVAILABLE'));
+      items.push(required&&!wanted.size?item('fonts','ready','FONTS_NOT_REQUIRED'):!Array.isArray(fonts)?item('fonts','unknown','FONTS_UNCHECKED'):[...wanted].some(id=>!available.has(id))?item('fonts','blocked','FONT_UNAVAILABLE'):
+        !required&&!fonts.some(x=>x.available!==false&&x.chineseRecommended===true)?item('fonts','blocked','FONT_NO_CHINESE'):item('fonts','ready','FONTS_AVAILABLE'));
       let media;
-      try{media=await wait(()=>bindings.mediaReadiness(captured,{signal,assertCurrent:check,cwd:services.sessions?.get(options.sessionId)?.header?.cwd,directories:{
+      try{media=await wait(()=>bindings.mediaReadiness(captured,{signal,assertCurrent:check,cwd:services.sessions?.get(options.sessionId)?.header?.cwd,...(required?{requirements:required}:{}),directories:{
         materials:options.materialsDirectory??services.baishangLocalMaterials?.get?.('baishang-local-materials')?.root??null,
         output:options.outputDirectory??null}}));}catch{check();}
+      for(const [needed,id,row] of [[required?.asr,'asr',media?.dependencies],[required?.autoEditor,'auto_editor',media?.autoEditor]])if(needed)
+        items.push(item(id,row?.state==='READY'?'ready':'blocked',codeOf(row?.code,row?.state==='READY'?'DEPENDENCY_READY':'MEDIA_DEPENDENCY_UNAVAILABLE')));
       for(const [role,id] of [['materials','materials_folder'],['output','output_folder'],['storage','storage']]){
         if(role==='materials'&&(request.materials==='file'||request.pipeline==='generation')){items.push(item(id,'unknown','MATERIALS_FOLDER_NOT_USED'));continue;}
         const row=media?.directories?.find(x=>x.role===role);

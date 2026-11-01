@@ -5,7 +5,7 @@ let _deepseek_ai_dsh_client_ui_membership_membership_cancelOperation_parameter_0
 const _deepseek_ai_dsh_client_ui_membership_membership_cancelOperation_parameter_0$schema = () => (_deepseek_ai_dsh_client_ui_membership_membership_cancelOperation_parameter_0$schema$value ??= z.object({
   'id': z.string(),
   'scope': z.string(),
-  'method': z.union([z.literal("requestSms"), z.literal("login"), z.literal("loginPassword"), z.literal("refresh"), z.literal("logout")]),
+  'method': z.union([z.literal("requestSms"), z.literal("login"), z.literal("loginPassword"), z.literal("loginSaved"), z.literal("forgetSavedAccount"), z.literal("refresh"), z.literal("logout")]),
   'expectedMemberId': z.union([z.literal(null), z.string()]),
 }))
 let _deepseek_ai_dsh_client_ui_membership_membership_cancelOperation_result$schema$value
@@ -13,7 +13,7 @@ const _deepseek_ai_dsh_client_ui_membership_membership_cancelOperation_result$sc
   'ref': z.object({
   'id': z.string(),
   'scope': z.string(),
-  'method': z.union([z.literal("requestSms"), z.literal("login"), z.literal("loginPassword"), z.literal("refresh"), z.literal("logout")]),
+  'method': z.union([z.literal("requestSms"), z.literal("login"), z.literal("loginPassword"), z.literal("loginSaved"), z.literal("forgetSavedAccount"), z.literal("refresh"), z.literal("logout")]),
   'expectedMemberId': z.union([z.literal(null), z.string()]),
 }),
   'decision': z.union([z.literal("requested"), z.literal("unknown"), z.literal("settled")]),
@@ -21,7 +21,7 @@ const _deepseek_ai_dsh_client_ui_membership_membership_cancelOperation_result$sc
   'ref': z.object({
   'id': z.string(),
   'scope': z.string(),
-  'method': z.union([z.literal("requestSms"), z.literal("login"), z.literal("loginPassword"), z.literal("refresh"), z.literal("logout")]),
+  'method': z.union([z.literal("requestSms"), z.literal("login"), z.literal("loginPassword"), z.literal("loginSaved"), z.literal("forgetSavedAccount"), z.literal("refresh"), z.literal("logout")]),
   'expectedMemberId': z.union([z.literal(null), z.string()]),
 }),
   'decision': z.literal("not_cancellable"),
@@ -69,6 +69,19 @@ const _deepseek_ai_dsh_client_ui_membership_membership_checkConnection_result$sc
   'memberId': z.string(),
   'revision': z.number(),
 }))
+let _deepseek_ai_dsh_client_ui_membership_membership_forgetSavedAccount_parameter_0$schema$value
+const _deepseek_ai_dsh_client_ui_membership_membership_forgetSavedAccount_parameter_0$schema = () => (_deepseek_ai_dsh_client_ui_membership_membership_forgetSavedAccount_parameter_0$schema$value ??= z.string())
+let _deepseek_ai_dsh_client_ui_membership_membership_forgetSavedAccount_parameter_1$schema$value
+const _deepseek_ai_dsh_client_ui_membership_membership_forgetSavedAccount_parameter_1$schema = () => (_deepseek_ai_dsh_client_ui_membership_membership_forgetSavedAccount_parameter_1$schema$value ??= z.union([z.literal(null), z.string()]))
+let _deepseek_ai_dsh_client_ui_membership_membership_forgetSavedAccount_parameter_2$schema$value
+const _deepseek_ai_dsh_client_ui_membership_membership_forgetSavedAccount_parameter_2$schema = () => (_deepseek_ai_dsh_client_ui_membership_membership_forgetSavedAccount_parameter_2$schema$value ??= z.union([z.undefined(), z.object({
+  'id': z.string(),
+  'scope': z.string(),
+  'method': z.union([z.literal("requestSms"), z.literal("login"), z.literal("loginPassword"), z.literal("loginSaved"), z.literal("forgetSavedAccount"), z.literal("refresh"), z.literal("logout")]),
+  'expectedMemberId': z.union([z.literal(null), z.string()]),
+})]))
+let _deepseek_ai_dsh_client_ui_membership_membership_forgetSavedAccount_result$schema$value
+const _deepseek_ai_dsh_client_ui_membership_membership_forgetSavedAccount_result$schema = () => (_deepseek_ai_dsh_client_ui_membership_membership_forgetSavedAccount_result$schema$value ??= z.void())
 let _deepseek_ai_dsh_client_ui_membership_membership_getDisplay_result$schema$value
 const _deepseek_ai_dsh_client_ui_membership_membership_getDisplay_result$schema = () => (_deepseek_ai_dsh_client_ui_membership_membership_getDisplay_result$schema$value ??= z.object({
   'schemaVersion': z.literal(1),
@@ -79,6 +92,15 @@ const _deepseek_ai_dsh_client_ui_membership_membership_getDisplay_result$schema 
   'notificationVersion': z.literal(1).optional(),
   'identityScope': z.string().optional(),
   'priorLogoutRecoveryAvailable': z.boolean().optional(),
+  'rememberedAccounts': z.array(z.object({
+  'id': z.string(),
+  'maskedPhone': z.string(),
+  'lastUsedAt': z.string(),
+  'needsPassword': z.boolean(),
+  'current': z.boolean().optional(),
+})).optional(),
+  'passwordStorageStatus': z.union([z.literal("saved"), z.literal("not_saved")]).optional(),
+  'sessionPersistence': z.literal("temporary").optional(),
   'identity': z.union([z.literal(null), z.object({
   'memberId': z.string(),
   'maskedPhone': z.string(),
@@ -99,7 +121,7 @@ let _deepseek_ai_dsh_client_ui_membership_membership_getOperation_parameter_0$sc
 const _deepseek_ai_dsh_client_ui_membership_membership_getOperation_parameter_0$schema = () => (_deepseek_ai_dsh_client_ui_membership_membership_getOperation_parameter_0$schema$value ??= z.object({
   'id': z.string(),
   'scope': z.string(),
-  'method': z.union([z.literal("requestSms"), z.literal("login"), z.literal("loginPassword"), z.literal("refresh"), z.literal("logout")]),
+  'method': z.union([z.literal("requestSms"), z.literal("login"), z.literal("loginPassword"), z.literal("loginSaved"), z.literal("forgetSavedAccount"), z.literal("refresh"), z.literal("logout")]),
   'expectedMemberId': z.union([z.literal(null), z.string()]),
 }))
 let _deepseek_ai_dsh_client_ui_membership_membership_getOperation_result$schema$value
@@ -107,7 +129,7 @@ const _deepseek_ai_dsh_client_ui_membership_membership_getOperation_result$schem
   'ref': z.object({
   'id': z.string(),
   'scope': z.string(),
-  'method': z.union([z.literal("requestSms"), z.literal("login"), z.literal("loginPassword"), z.literal("refresh"), z.literal("logout")]),
+  'method': z.union([z.literal("requestSms"), z.literal("login"), z.literal("loginPassword"), z.literal("loginSaved"), z.literal("forgetSavedAccount"), z.literal("refresh"), z.literal("logout")]),
   'expectedMemberId': z.union([z.literal(null), z.string()]),
 }),
   'state': z.union([z.literal("pending"), z.literal("unknown")]),
@@ -115,7 +137,7 @@ const _deepseek_ai_dsh_client_ui_membership_membership_getOperation_result$schem
   'ref': z.object({
   'id': z.string(),
   'scope': z.string(),
-  'method': z.union([z.literal("requestSms"), z.literal("login"), z.literal("loginPassword"), z.literal("refresh"), z.literal("logout")]),
+  'method': z.union([z.literal("requestSms"), z.literal("login"), z.literal("loginPassword"), z.literal("loginSaved"), z.literal("forgetSavedAccount"), z.literal("refresh"), z.literal("logout")]),
   'expectedMemberId': z.union([z.literal(null), z.string()]),
 }),
   'state': z.literal("failed"),
@@ -125,7 +147,7 @@ const _deepseek_ai_dsh_client_ui_membership_membership_getOperation_result$schem
   'ref': z.object({
   'id': z.string(),
   'scope': z.string(),
-  'method': z.union([z.literal("requestSms"), z.literal("login"), z.literal("loginPassword"), z.literal("refresh"), z.literal("logout")]),
+  'method': z.union([z.literal("requestSms"), z.literal("login"), z.literal("loginPassword"), z.literal("loginSaved"), z.literal("forgetSavedAccount"), z.literal("refresh"), z.literal("logout")]),
   'expectedMemberId': z.union([z.literal(null), z.string()]),
 }),
   'state': z.literal("succeeded"),
@@ -292,7 +314,7 @@ let _deepseek_ai_dsh_client_ui_membership_membership_login_parameter_3$schema$va
 const _deepseek_ai_dsh_client_ui_membership_membership_login_parameter_3$schema = () => (_deepseek_ai_dsh_client_ui_membership_membership_login_parameter_3$schema$value ??= z.union([z.undefined(), z.object({
   'id': z.string(),
   'scope': z.string(),
-  'method': z.union([z.literal("requestSms"), z.literal("login"), z.literal("loginPassword"), z.literal("refresh"), z.literal("logout")]),
+  'method': z.union([z.literal("requestSms"), z.literal("login"), z.literal("loginPassword"), z.literal("loginSaved"), z.literal("forgetSavedAccount"), z.literal("refresh"), z.literal("logout")]),
   'expectedMemberId': z.union([z.literal(null), z.string()]),
 })]))
 let _deepseek_ai_dsh_client_ui_membership_membership_login_result$schema$value
@@ -307,20 +329,37 @@ let _deepseek_ai_dsh_client_ui_membership_membership_loginPassword_parameter_3$s
 const _deepseek_ai_dsh_client_ui_membership_membership_loginPassword_parameter_3$schema = () => (_deepseek_ai_dsh_client_ui_membership_membership_loginPassword_parameter_3$schema$value ??= z.union([z.undefined(), z.object({
   'id': z.string(),
   'scope': z.string(),
-  'method': z.union([z.literal("requestSms"), z.literal("login"), z.literal("loginPassword"), z.literal("refresh"), z.literal("logout")]),
+  'method': z.union([z.literal("requestSms"), z.literal("login"), z.literal("loginPassword"), z.literal("loginSaved"), z.literal("forgetSavedAccount"), z.literal("refresh"), z.literal("logout")]),
   'expectedMemberId': z.union([z.literal(null), z.string()]),
 })]))
 let _deepseek_ai_dsh_client_ui_membership_membership_loginPassword_parameter_4$schema$value
 const _deepseek_ai_dsh_client_ui_membership_membership_loginPassword_parameter_4$schema = () => (_deepseek_ai_dsh_client_ui_membership_membership_loginPassword_parameter_4$schema$value ??= z.union([z.undefined(), z.literal(false), z.literal(true)]))
+let _deepseek_ai_dsh_client_ui_membership_membership_loginPassword_parameter_5$schema$value
+const _deepseek_ai_dsh_client_ui_membership_membership_loginPassword_parameter_5$schema = () => (_deepseek_ai_dsh_client_ui_membership_membership_loginPassword_parameter_5$schema$value ??= z.union([z.undefined(), z.literal(false), z.literal(true)]))
 let _deepseek_ai_dsh_client_ui_membership_membership_loginPassword_result$schema$value
 const _deepseek_ai_dsh_client_ui_membership_membership_loginPassword_result$schema = () => (_deepseek_ai_dsh_client_ui_membership_membership_loginPassword_result$schema$value ??= z.void())
+let _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_parameter_0$schema$value
+const _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_parameter_0$schema = () => (_deepseek_ai_dsh_client_ui_membership_membership_loginSaved_parameter_0$schema$value ??= z.string())
+let _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_parameter_1$schema$value
+const _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_parameter_1$schema = () => (_deepseek_ai_dsh_client_ui_membership_membership_loginSaved_parameter_1$schema$value ??= z.union([z.literal(null), z.string()]))
+let _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_parameter_2$schema$value
+const _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_parameter_2$schema = () => (_deepseek_ai_dsh_client_ui_membership_membership_loginSaved_parameter_2$schema$value ??= z.union([z.undefined(), z.object({
+  'id': z.string(),
+  'scope': z.string(),
+  'method': z.union([z.literal("requestSms"), z.literal("login"), z.literal("loginPassword"), z.literal("loginSaved"), z.literal("forgetSavedAccount"), z.literal("refresh"), z.literal("logout")]),
+  'expectedMemberId': z.union([z.literal(null), z.string()]),
+})]))
+let _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_parameter_3$schema$value
+const _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_parameter_3$schema = () => (_deepseek_ai_dsh_client_ui_membership_membership_loginSaved_parameter_3$schema$value ??= z.union([z.undefined(), z.literal(false), z.literal(true)]))
+let _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_result$schema$value
+const _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_result$schema = () => (_deepseek_ai_dsh_client_ui_membership_membership_loginSaved_result$schema$value ??= z.void())
 let _deepseek_ai_dsh_client_ui_membership_membership_logout_parameter_0$schema$value
 const _deepseek_ai_dsh_client_ui_membership_membership_logout_parameter_0$schema = () => (_deepseek_ai_dsh_client_ui_membership_membership_logout_parameter_0$schema$value ??= z.union([z.literal(null), z.string()]))
 let _deepseek_ai_dsh_client_ui_membership_membership_logout_parameter_1$schema$value
 const _deepseek_ai_dsh_client_ui_membership_membership_logout_parameter_1$schema = () => (_deepseek_ai_dsh_client_ui_membership_membership_logout_parameter_1$schema$value ??= z.union([z.undefined(), z.object({
   'id': z.string(),
   'scope': z.string(),
-  'method': z.union([z.literal("requestSms"), z.literal("login"), z.literal("loginPassword"), z.literal("refresh"), z.literal("logout")]),
+  'method': z.union([z.literal("requestSms"), z.literal("login"), z.literal("loginPassword"), z.literal("loginSaved"), z.literal("forgetSavedAccount"), z.literal("refresh"), z.literal("logout")]),
   'expectedMemberId': z.union([z.literal(null), z.string()]),
 })]))
 let _deepseek_ai_dsh_client_ui_membership_membership_logout_result$schema$value
@@ -410,7 +449,7 @@ let _deepseek_ai_dsh_client_ui_membership_membership_refresh_parameter_1$schema$
 const _deepseek_ai_dsh_client_ui_membership_membership_refresh_parameter_1$schema = () => (_deepseek_ai_dsh_client_ui_membership_membership_refresh_parameter_1$schema$value ??= z.union([z.undefined(), z.object({
   'id': z.string(),
   'scope': z.string(),
-  'method': z.union([z.literal("requestSms"), z.literal("login"), z.literal("loginPassword"), z.literal("refresh"), z.literal("logout")]),
+  'method': z.union([z.literal("requestSms"), z.literal("login"), z.literal("loginPassword"), z.literal("loginSaved"), z.literal("forgetSavedAccount"), z.literal("refresh"), z.literal("logout")]),
   'expectedMemberId': z.union([z.literal(null), z.string()]),
 })]))
 let _deepseek_ai_dsh_client_ui_membership_membership_refresh_result$schema$value
@@ -444,7 +483,7 @@ let _deepseek_ai_dsh_client_ui_membership_membership_requestSms_parameter_2$sche
 const _deepseek_ai_dsh_client_ui_membership_membership_requestSms_parameter_2$schema = () => (_deepseek_ai_dsh_client_ui_membership_membership_requestSms_parameter_2$schema$value ??= z.union([z.undefined(), z.object({
   'id': z.string(),
   'scope': z.string(),
-  'method': z.union([z.literal("requestSms"), z.literal("login"), z.literal("loginPassword"), z.literal("refresh"), z.literal("logout")]),
+  'method': z.union([z.literal("requestSms"), z.literal("login"), z.literal("loginPassword"), z.literal("loginSaved"), z.literal("forgetSavedAccount"), z.literal("refresh"), z.literal("logout")]),
   'expectedMemberId': z.union([z.literal(null), z.string()]),
 })]))
 let _deepseek_ai_dsh_client_ui_membership_membership_requestSms_result$schema$value
@@ -777,7 +816,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-client-ui-membership/types#MembershipCancelResult',
         create: _deepseek_ai_dsh_client_ui_membership_membership_cancelOperation_result$schema,
       },
-      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":133,"column":9},
+      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":153,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-client-ui-membership#membership/checkConnection',
@@ -812,7 +851,53 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-client-ui-membership/types#MembershipConnectionCheckResult',
         create: _deepseek_ai_dsh_client_ui_membership_membership_checkConnection_result$schema,
       },
-      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":203,"column":9},
+      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":246,"column":9},
+    },
+    {
+      id: '@deepseek-ai/dsh-client-ui-membership#membership/forgetSavedAccount',
+      service: 'membershipController',
+      namespace: 'membership',
+      method: 'forgetSavedAccount',
+      invocation: { kind: 'direct' },
+      parameters: [
+        {
+          name: 'accountId',
+          wire: 'accountId',
+          source: 'json',
+          codec: {
+            mode: 'strict',
+            typeSymbol: '@deepseek-ai/dsh-client-ui-membership#membership/forgetSavedAccount:accountId',
+            create: _deepseek_ai_dsh_client_ui_membership_membership_forgetSavedAccount_parameter_0$schema,
+          },
+        },
+        {
+          name: 'expectedMemberId',
+          wire: 'expectedMemberId',
+          source: 'json',
+          codec: {
+            mode: 'strict',
+            typeSymbol: '@deepseek-ai/dsh-client-ui-membership#membership/forgetSavedAccount:expectedMemberId',
+            create: _deepseek_ai_dsh_client_ui_membership_membership_forgetSavedAccount_parameter_1$schema,
+          },
+        },
+        {
+          name: 'operation',
+          wire: 'operation',
+          source: 'json',
+          acceptsUndefined: true,
+          codec: {
+            mode: 'strict',
+            typeSymbol: '@deepseek-ai/dsh-client-ui-membership/types#MembershipOperationRef',
+            create: _deepseek_ai_dsh_client_ui_membership_membership_forgetSavedAccount_parameter_2$schema,
+          },
+        },
+      ],
+      result: {
+        mode: 'strict',
+        typeSymbol: '@deepseek-ai/dsh-client-ui-membership#membership/forgetSavedAccount:result',
+        create: _deepseek_ai_dsh_client_ui_membership_membership_forgetSavedAccount_result$schema,
+      },
+      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":237,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-client-ui-membership#membership/getDisplay',
@@ -827,7 +912,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-client-ui-membership/types#MembershipDisplay',
         create: _deepseek_ai_dsh_client_ui_membership_membership_getDisplay_result$schema,
       },
-      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":100,"column":3},
+      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":120,"column":3},
     },
     {
       id: '@deepseek-ai/dsh-client-ui-membership#membership/getOperation',
@@ -852,7 +937,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-client-ui-membership/types#MembershipOperationOutcome',
         create: _deepseek_ai_dsh_client_ui_membership_membership_getOperation_result$schema,
       },
-      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":106,"column":9},
+      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":126,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-client-ui-membership#membership/ledgerDetail',
@@ -897,7 +982,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-client-ui-membership/types#MemberLedgerDetailResult',
         create: _deepseek_ai_dsh_client_ui_membership_membership_ledgerDetail_result$schema,
       },
-      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":263,"column":9},
+      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":306,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-client-ui-membership#membership/ledgerPage',
@@ -952,7 +1037,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-client-ui-membership/types#MemberLedgerPageResult',
         create: _deepseek_ai_dsh_client_ui_membership_membership_ledgerPage_result$schema,
       },
-      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":258,"column":9},
+      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":301,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-client-ui-membership#membership/login',
@@ -1008,7 +1093,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-client-ui-membership#membership/login:result',
         create: _deepseek_ai_dsh_client_ui_membership_membership_login_result$schema,
       },
-      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":176,"column":9},
+      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":196,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-client-ui-membership#membership/loginPassword',
@@ -1069,13 +1154,81 @@ export const TYPERT_REMOTE = {
             create: _deepseek_ai_dsh_client_ui_membership_membership_loginPassword_parameter_4$schema,
           },
         },
+        {
+          name: 'rememberPassword',
+          wire: 'rememberPassword',
+          source: 'json',
+          acceptsUndefined: true,
+          codec: {
+            mode: 'strict',
+            typeSymbol: '@deepseek-ai/dsh-client-ui-membership#membership/loginPassword:rememberPassword',
+            create: _deepseek_ai_dsh_client_ui_membership_membership_loginPassword_parameter_5$schema,
+          },
+        },
       ],
       result: {
         mode: 'strict',
         typeSymbol: '@deepseek-ai/dsh-client-ui-membership#membership/loginPassword:result',
         create: _deepseek_ai_dsh_client_ui_membership_membership_loginPassword_result$schema,
       },
-      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":183,"column":9},
+      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":203,"column":9},
+    },
+    {
+      id: '@deepseek-ai/dsh-client-ui-membership#membership/loginSaved',
+      service: 'membershipController',
+      namespace: 'membership',
+      method: 'loginSaved',
+      invocation: { kind: 'direct' },
+      parameters: [
+        {
+          name: 'accountId',
+          wire: 'accountId',
+          source: 'json',
+          codec: {
+            mode: 'strict',
+            typeSymbol: '@deepseek-ai/dsh-client-ui-membership#membership/loginSaved:accountId',
+            create: _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_parameter_0$schema,
+          },
+        },
+        {
+          name: 'expectedMemberId',
+          wire: 'expectedMemberId',
+          source: 'json',
+          codec: {
+            mode: 'strict',
+            typeSymbol: '@deepseek-ai/dsh-client-ui-membership#membership/loginSaved:expectedMemberId',
+            create: _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_parameter_1$schema,
+          },
+        },
+        {
+          name: 'operation',
+          wire: 'operation',
+          source: 'json',
+          acceptsUndefined: true,
+          codec: {
+            mode: 'strict',
+            typeSymbol: '@deepseek-ai/dsh-client-ui-membership/types#MembershipOperationRef',
+            create: _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_parameter_2$schema,
+          },
+        },
+        {
+          name: 'acknowledgeUnconfirmedLogout',
+          wire: 'acknowledgeUnconfirmedLogout',
+          source: 'json',
+          acceptsUndefined: true,
+          codec: {
+            mode: 'strict',
+            typeSymbol: '@deepseek-ai/dsh-client-ui-membership#membership/loginSaved:acknowledgeUnconfirmedLogout',
+            create: _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_parameter_3$schema,
+          },
+        },
+      ],
+      result: {
+        mode: 'strict',
+        typeSymbol: '@deepseek-ai/dsh-client-ui-membership#membership/loginSaved:result',
+        create: _deepseek_ai_dsh_client_ui_membership_membership_loginSaved_result$schema,
+      },
+      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":222,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-client-ui-membership#membership/logout',
@@ -1111,7 +1264,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-client-ui-membership/types#MembershipLogoutResult',
         create: _deepseek_ai_dsh_client_ui_membership_membership_logout_result$schema,
       },
-      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":252,"column":9},
+      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":295,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-client-ui-membership#membership/notifications',
@@ -1146,7 +1299,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-client-ui-membership/types#MemberNotificationsResult',
         create: _deepseek_ai_dsh_client_ui_membership_membership_notifications_result$schema,
       },
-      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":268,"column":9},
+      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":311,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-client-ui-membership#membership/readUsageReceipt',
@@ -1191,7 +1344,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-client-ui-membership/types#MembershipUsageReceiptResult',
         create: _deepseek_ai_dsh_client_ui_membership_membership_readUsageReceipt_result$schema,
       },
-      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":216,"column":9},
+      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":259,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-client-ui-membership#membership/recoverUsage',
@@ -1226,7 +1379,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-client-ui-membership/types#MembershipUsageRecoveryResult',
         create: _deepseek_ai_dsh_client_ui_membership_membership_recoverUsage_result$schema,
       },
-      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":208,"column":9},
+      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":251,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-client-ui-membership#membership/refresh',
@@ -1262,7 +1415,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-client-ui-membership#membership/refresh:result',
         create: _deepseek_ai_dsh_client_ui_membership_membership_refresh_result$schema,
       },
-      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":246,"column":9},
+      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":289,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-client-ui-membership#membership/replayFinalizedUsage',
@@ -1317,7 +1470,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-client-ui-membership/types#MembershipUsageReplayResult',
         create: _deepseek_ai_dsh_client_ui_membership_membership_replayFinalizedUsage_result$schema,
       },
-      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":225,"column":9},
+      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":268,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-client-ui-membership#membership/requestSms',
@@ -1363,7 +1516,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-client-ui-membership/types#MembershipSmsResult',
         create: _deepseek_ai_dsh_client_ui_membership_membership_requestSms_result$schema,
       },
-      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":169,"column":9},
+      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":189,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-client-ui-membership#membership/turnRequestLedgerPage',
@@ -1428,7 +1581,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-client-ui-membership/types#MemberTurnRequestLedgerPageResult',
         create: _deepseek_ai_dsh_client_ui_membership_membership_turnRequestLedgerPage_result$schema,
       },
-      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":279,"column":9},
+      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":322,"column":9},
     },
     {
       id: '@deepseek-ai/dsh-client-ui-membership#membership/turnRequests',
@@ -1473,7 +1626,7 @@ export const TYPERT_REMOTE = {
         typeSymbol: '@deepseek-ai/dsh-client-ui-membership/types#MemberTurnRequestsResult',
         create: _deepseek_ai_dsh_client_ui_membership_membership_turnRequests_result$schema,
       },
-      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":273,"column":9},
+      sourceLocation: {"file":"packages/client/ui-membership/src/host.ts","line":316,"column":9},
     },
   ],
 }

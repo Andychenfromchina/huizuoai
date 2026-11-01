@@ -70,7 +70,9 @@ export declare class MembershipSessionDisplay {
     /** The Host owns authentication, persistence and attributable completion evidence. */
     login(phone: string, code: string, expectedMemberId: string | null): Promise<void>;
     /** Passwords remain in the original call closure, never in the pending operation. */
-    loginPassword(phone: string, password: string, expectedMemberId: string | null, acknowledgedLogoutScope?: string): Promise<void>;
+    loginPassword(phone: string, password: string, expectedMemberId: string | null, acknowledgedLogoutScope?: string, rememberPassword?: boolean): Promise<void>;
+    loginSaved(accountId: string, expectedMemberId: string | null, acknowledgedLogoutScope?: string): Promise<void>;
+    forgetSavedAccount(accountId: string, expectedMemberId: string | null): Promise<void>;
     /** Capture expectedMemberId at the action boundary, never from a late response. */
     refresh(expectedMemberId: string | null): Promise<void>;
     /** Unknown remote revocation cannot be promoted to a successful operation. */

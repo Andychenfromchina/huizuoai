@@ -417,6 +417,7 @@ export class ReactLoopAgent implements Agent {
       try {
         // oxlint-disable-next-line typescript/no-non-null-assertion -- every exit assigns a turn ending
         this.session.append('turn/end', { turn, reason: turnEnds! })
+        await this.loopCtx.sessions.flush(this.session)
       } catch (error: unknown) {
         this.throwError(error)
       }

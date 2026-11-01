@@ -341,7 +341,7 @@ if(!process.argv.includes('--list')) test('engine word-cut refusal exposes the s
 if(!process.argv.includes('--list')) test('T5 shared compiler agrees on original-index selected coverage',t=>{
  const shared=readFileSync(resolve(source,'core/packages/settings/video-settings/src/dialogue.ts'),'utf8');
  t.diagnostic('sharedDialogueSha256='+createHash('sha256').update(shared).digest('hex'));
- const scope={};vm.createContext(scope);vm.runInContext(stripTypeScriptTypes(shared.replace('export function compileDialoguePlan','function compileDialoguePlan')),scope);
+ const scope={};vm.createContext(scope);vm.runInContext(stripTypeScriptTypes(shared.replace(/export (?=function |const )/g,'')),scope);
  const context={task:{sessionId:'s',taskId:'t'},operationId:'op',sourceSha256:'a',wavSha256:'b'},words=[.1,.3,1.1,1.3].map((start,i)=>({text:String(i),startSeconds:start,endSeconds:start+.1}));
  const plan={...context,coordinateSystem:'SOURCE_WAV_ABSOLUTE_SECONDS',corrections:[],sentences:[{firstWordIndex:0,lastWordIndex:3}]};
  assert.equal(scope.compileDialoguePlan(plan,context,words).length,0);

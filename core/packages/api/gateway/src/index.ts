@@ -227,7 +227,7 @@ export class TypertGatewayService extends Service implements TypertGateway {
   private remoteEvents: RegisteredRemoteEventSource | undefined
   private readonly remoteEventClients = new Map<RemoteEventClientId, RemoteEventClient>()
   private readonly pendingRemoteEvents = new Map<RemoteEventId, PendingRemoteEvent>()
-  private invocationGuard: { readonly capture: (endpoint: string) => () => void } | undefined
+  private invocationGuard: { readonly capture: (endpoint: string) => (() => void) | Promise<() => void> } | undefined
   private invocationGuardRequired = false
 
   get hasInvocationGuard(): boolean { return this.invocationGuard !== undefined }
@@ -304,7 +304,7 @@ export class TypertGatewayService extends Service implements TypertGateway {
   }
 
   /** Install one application policy in the caller's Cordis lifetime. */
-  registerInvocationGuard(capture: (endpoint: string) => () => void): () => void {
+  registerInvocationGuard(capture: (endpoint: string) => (() => void) | Promise<() => void>): () => void {
     return this.ctx.effect(() => {
       if (this.invocationGuard !== undefined) throw new Error('typert gateway: invocation guard already registered')
       const registration = { capture }
@@ -316,13 +316,13 @@ export class TypertGatewayService extends Service implements TypertGateway {
     }, 'typert-gateway: invocation admission')
   }
 
-  private captureInvocation(endpoint: string): () => void {
+  private async captureInvocation(endpoint: string): Promise<() => void> {
     const registration = this.invocationGuard
     const unavailable = (): never => {
       throw new TypertGatewayError('gateway/invocation-unavailable', endpoint, 'application invocation admission is unavailable')
     }
     if (registration === undefined && this.invocationGuardRequired) unavailable()
-    const check = registration?.capture(endpoint)
+    const check = await registration?.capture(endpoint)
     const assertCurrent = (): void => {
       if (this.invocationGuard !== registration || (registration === undefined && this.invocationGuardRequired)) unavailable()
       check?.()
@@ -857,7 +857,14 @@ export class TypertGatewayService extends Service implements TypertGateway {
     control: AbortController,
   ): Promise<PreparedInvocation> {
     const endpoint = endpointOf(request.namespace, request.method)
-    const assertCurrent = this.captureInvocation(endpoint)
+    const signal = methodSignal(request, control)
+    if (signal.aborted) throw remoteCancelled(endpoint, signal.reason)
+    const assertAdmission = await this.captureInvocation(endpoint)
+    const assertCurrent = (): void => {
+      assertAdmission()
+      if (signal.aborted) throw remoteCancelled(endpoint, signal.reason)
+    }
+    assertCurrent()
     let invocation: GatewayInvocation | undefined
     try {
       const descriptor = this.resolveDescriptor(request.namespace, request.method, endpoint)
@@ -876,7 +883,6 @@ export class TypertGatewayService extends Service implements TypertGateway {
       const args = await Promise.all(descriptor.parameters.map(parameter =>
         this.resolveParameter(parameter, request.args, endpoint)))
       assertCurrent()
-      const signal = methodSignal(request, control)
       invocation = new GatewayInvocation(
         { namespace: request.namespace, method: request.method, args: request.args },
         descriptor.service,

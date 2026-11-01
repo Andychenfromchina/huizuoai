@@ -31,14 +31,17 @@ export const TurnProcessNodeView = memo(function TurnProcessNodeView({
     : Math.max(1000, (turn.end?.time ?? now) - turn.start.time)
   const duration = elapsedMs === undefined ? undefined
     : running ? formatLiveRunDuration(elapsedMs, t) : formatRunDuration(elapsedMs, t)
+  const slowResponse = running && (elapsedMs ?? 0) >= 30_000 && !turnProcess.hasContent
+    && node.data.messageCount === 0 && node.data.toolCallCount === 0 && node.data.subagentCount === 0
   // Other end reasons retain elapsed time; only cancellation and failure replace it.
   const label = running
-    ? duration === undefined ? t('chat.deepDiving') : t('message.turnProcess.deepDivingFor', { duration })
+    ? slowResponse ? `${t('message.turnProcess.slowResponse')} · ${duration}`
+      : duration === undefined ? t('chat.deepDiving') : t('message.turnProcess.deepDivingFor', { duration })
     : reason === 'aborted' ? t('message.stopped')
       : reason === 'error' ? t('message.turnProcess.failed')
         : duration === undefined ? t('message.turnProcess.worked')
           : t('message.turnProcess.took', { duration })
-  const announcement = running ? t('chat.deepDiving')
+  const announcement = running ? t(slowResponse ? 'message.turnProcess.slowResponse' : 'chat.deepDiving')
     : reason === 'aborted' ? t('message.stopped')
       : reason === 'error' ? t('message.turnProcess.failed')
         : t('message.turnProcess.worked')

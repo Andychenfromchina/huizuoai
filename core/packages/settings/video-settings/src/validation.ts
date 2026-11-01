@@ -111,6 +111,12 @@ export function validateRequest(request: VideoSettingsRequest, tool?: {name: str
   })
   if (r.action === 'render' && targets.filter((target: {kind: string}) => target.kind === 'subtitle').length > 1) reject('request.targets', '一次制作最多一个字幕比例')
   if (r.action === 'render' && targets.some((target: {kind: string}) => target.kind === 'generation')) reject('request.targets', '本地字幕、剪辑或封面；生成方案使用 inspectPlan')
+  if (r.sourceCopy !== undefined && (r.sourceCopy !== true || targets.length !== 1
+    || targets[0].kind !== 'editing' || Object.keys(targets[0]).join(',') !== 'kind'
+    || !r.content?.platformCopy || !Object.keys(r.content.platformCopy).length
+    || Object.keys(r.content).some(key => !['title','subtitle','platformCopy'].includes(key))
+    || ['draftRefs','clip','sourceTracks','sourcePlan','selectionSources','selectionGoal','selectionPlan','dialogueReview','redoOfVersion','asrLanguage'].some(key => r[key] !== undefined)))
+    reject('request.sourceCopy', '仅完整原视频和发布文案，不包含草稿、选段、字幕、合成或重做设置')
   if (r.source) {
     if ('path' in r.source) file(r.source, 'request.source')
     else if ('sourceId' in r.source) text(r.source.sourceId, 'request.source.sourceId')

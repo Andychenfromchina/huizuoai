@@ -1,18 +1,17 @@
 // Chat C, FOLLOWUP-C-14 (C14-3): a 人设 edit of a folder with several clips, per the owner's decision of 19 Oct 05:45
 // (OWNER-DECISIONS-20261019-0545.md item 2): ASR and selection per source, then compose only the kept ranges.
 // Design: dev-c/settings-c12/DESIGN-MULTI-CLIP.md. Chat C's half: the produce_video lifecycle. Chat E's half (the engine)
-// answers DESIGN §3 in MULTI-CLIP-CONTRACT.md; until it lands, `perSourceSupported` is false and pipelines.mjs keeps the
-// 03:38 whole-clip concat path.
+// answers DESIGN §3 through the same original preparations and source clocks. Missing support fails before work.
 //
 // The engine is reached only through three calls (the interface the test double implements):
 //   prepare(index, request)            one source's selection preparation   → { action:'selectionPrepared', selection }
 //   page(index, operationId, offset)   one page of that source's transcript → { selection }
 //   compose(request)                   one render of the kept ranges        → baishang-video-settings-render.v1 receipt
-// Provisional field names, for chat E to confirm or rename (DESIGN §3.2): the render request's `selectionSources`, and
+// Integrated field names (DESIGN §3.2): the render request's `selectionSources`, and
 // the read's `features.perSourceSelection === 1`.
 
 export const MULTI_SOURCE_SCHEMA = 'huizuo-multi-source.v1';
-// R69 / UR-10 (C §3.4): up to the folder-listing limit (99), each source prepared on its own (was 16).
+// The task collection limit is independent of each directory page; sources prepare in bounded groups.
 export { MAX_SOURCES } from './plan-limits.mjs';
 
 /** Does this engine (a video_settings read value) offer per-source selection and kept-ranges composition? */
@@ -50,7 +49,7 @@ export function buildComposition(ms, plan) {
   const unread = ms.clips.find(clip => clip.paging.complete !== true);
   if (unread) return { ok: false, code: 'SELECTION_PAGES_UNREAD', field: 'selectionPage', nextOffset: unread.paging.nextOffset ?? 0, operationId: unread.operationId,
     message: `素材「${unread.name}」的转写还有未读分页：先传 selectionPage {operationId:"${unread.operationId}",offset:${unread.paging.nextOffset ?? 0}} 读完每个素材的全部分页，再传 selectionPlan。` };
-  if (!Array.isArray(plan?.parts) || !plan.parts.length || plan.parts.length > 64 || typeof plan.reason !== 'string' || !plan.reason.trim())
+  if (!Array.isArray(plan?.parts) || !plan.parts.length || plan.parts.length > 128 || typeof plan.reason !== 'string' || !plan.reason.trim())
     return { ok: false, code: 'SELECTION_PLAN_INVALID', field: 'selectionPlan', message: '多素材选段需要 reason 和按时间线顺序的 parts（每段注明素材的 operationId）。' };
   const clips = [], selectionSources = [];
   for (const [i, part] of plan.parts.entries()) {

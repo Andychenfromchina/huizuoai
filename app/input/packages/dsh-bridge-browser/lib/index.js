@@ -1882,7 +1882,7 @@ function withSessionWorkspace(api, workspacePath, warn) {
 	return {
 		async call(call) {
 			if (call.method !== "session.create" || !isRecord(call.payload)) return api.call(call);
-			if (call.payload.workspaceId !== void 0) return api.call(call);
+			if (call.payload.workspaceId !== void 0 || call.payload.cwd !== void 0) return api.call(call);
 			const workspaceId = await ensureWorkspace();
 			if (workspaceId === void 0) return api.call(call);
 			const payload = {

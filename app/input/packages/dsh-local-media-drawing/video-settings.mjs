@@ -197,10 +197,10 @@ export function mediaPlatformReadiness({platform,architecture,kernelRelease}) {
   const kernel=parsed?Number(kernelRelease.split('.')[0]):null;
   const code=platform!=='darwin'?'MEDIA_MACOS_REQUIRED':architecture!=='arm64'?'MEDIA_NATIVE_ARM64_REQUIRED'
     :kernel===null?'MEDIA_OS_VERSION_UNKNOWN':null;
-  return {installation:{minimumMacOS:13,state:!code&&kernel>=22?'READY':'UNAVAILABLE',
-      code:code??(kernel<22?'MEDIA_MACOS_13_REQUIRED':null)},
-    asr:{minimumMacOS:14,state:!code&&kernel>=23?'READY':'UNAVAILABLE',
-      code:code??(kernel<23?'ASR_MACOS_14_REQUIRED':null)}};
+  return {installation:{minimumMacOS:15,state:!code&&kernel>=24?'READY':'UNAVAILABLE',
+      code:code??(kernel<24?'MEDIA_MACOS_15_REQUIRED':null)},
+    asr:{minimumMacOS:15,state:!code&&kernel>=24?'READY':'UNAVAILABLE',
+      code:code??(kernel<24?'ASR_MACOS_15_REQUIRED':null)}};
 }
 async function readinessDirectory(directory,write,check) {
   await check();
@@ -225,7 +225,7 @@ async function readinessPin(ref,check) {
   if(!sameFileIdentity(before,await fs.lstat(ref.path)))fail('RESOURCE_CHANGED');
   return actual;
 }
-async function readinessTree(root,files,check) {
+async function readinessTree(root,files,check,aliases=[]) {
   if(!Array.isArray(files)||!files.length||files.length>100000)fail('INSTALLED_ASR_DEPENDENCY_UNBOUND');
   const names=new Set();
   for(const ref of files) {
@@ -234,21 +234,46 @@ async function readinessTree(root,files,check) {
       ||!Number.isSafeInteger(ref.bytes)||ref.bytes<0)fail('ASR_RUNTIME_FILE_INVALID');
     names.add(ref.path);
   }
-  const observed=[];
+  // Match the pinned ASR worker's exact-tree contract: only manifest-declared,
+  // root-contained, unchained aliases are allowed. Never follow them in the walk.
+  if(!Array.isArray(aliases)||aliases.length>100000)fail('ASR_RUNTIME_ALIAS_INVALID');
+  const declared=new Map();
+  for(const alias of aliases){
+    const relative=alias?.path,target=alias?.target;
+    if(typeof relative!=='string'||!relative||relative.includes('\\')||relative.includes('\0')
+      ||relative.split('/').some(p=>!p||p==='.'||p==='..')||names.has(relative)||declared.has(relative)
+      ||typeof target!=='string'||!target||path.isAbsolute(target)||target.includes('\\')||target.includes('\0'))
+      fail('ASR_RUNTIME_ALIAS_INVALID');
+    declared.set(relative,target);
+  }
+  const observed=[],observedAliases=new Set();
   const walk=async dir=>{
     await check();
     if(await fs.realpath(dir)!==dir||(await fs.lstat(dir)).isSymbolicLink())fail('ASR_RUNTIME_ROOT_INVALID');
     for(const entry of await fs.readdir(dir,{withFileTypes:true})){
       const file=path.join(dir,entry.name);
-      if(entry.isSymbolicLink())fail('ASR_RUNTIME_ROOT_INVALID');
-      if(entry.isDirectory())await walk(file);
+      if(entry.isSymbolicLink()){
+        const name=path.relative(root,file),target=await fs.readlink(file);
+        if(declared.get(name)!==target)fail('ASR_RUNTIME_SYMLINK');
+        const terminal=path.resolve(path.dirname(file),target);
+        if((terminal!==root&&!terminal.startsWith(root+path.sep))||await fs.realpath(terminal)!==terminal)
+          fail('ASR_RUNTIME_ALIAS_INVALID');
+        const info=await fs.lstat(terminal);
+        if(!info.isFile()&&!info.isDirectory())fail('ASR_RUNTIME_ALIAS_INVALID');
+        // Ask the filesystem to dereference the original alias: resolve/realpath
+        // can hide an invalid file/.. or link/.. component before checking it.
+        const actual=await fs.stat(file);
+        if(actual.dev!==info.dev||actual.ino!==info.ino)fail('ASR_RUNTIME_ALIAS_INVALID');
+        observedAliases.add(name);
+      }else if(entry.isDirectory())await walk(file);
       else if(entry.isFile())observed.push(path.relative(root,file));
       else fail('ASR_RUNTIME_FILE_INVALID');
     }
   };
   const inventory=async()=>{
-    observed.length=0;await walk(root);
-    if(observed.length!==names.size||observed.some(name=>!names.has(name)))fail('ASR_RUNTIME_CHANGED');
+    observed.length=0;observedAliases.clear();await walk(root);
+    if(observed.length!==names.size||observed.some(name=>!names.has(name))
+      ||observedAliases.size!==declared.size)fail('ASR_RUNTIME_CHANGED');
   };
   await inventory();
   for(const ref of files)await readinessPin({...ref,path:path.join(root,ref.path)},check);
@@ -273,7 +298,7 @@ async function readinessDependencies(asrRuntime,runtime,check) {
     return path.join(base,value);
   };
   const prefix=relative(manifest.python?.prefix),vendor=relative(manifest.vendor?.path);
-  await readinessTree(prefix,manifest.python?.files,check);
+  await readinessTree(prefix,manifest.python?.files,check,manifest.python?.excludedSystemAliases);
   await readinessTree(vendor,manifest.vendor?.files,check);
   await readinessPin({path:relative(manifest.python?.path),sha256:manifest.python?.sha256},check);
   for(const executable of [runtime.ffmpeg.path,runtime.ffprobe.path,relative(manifest.python.path)]){
@@ -284,15 +309,34 @@ async function readinessDependencies(asrRuntime,runtime,check) {
   return {state:'READY',code:null,verification:'PINNED_FILES_ONLY_INFERENCE_NOT_RUN'};
 }
 /** Setup inspection only. Every execution still checks current identity, permission, runtime and free space. */
-export async function readMediaReadiness({directories,defaultOutput=false,asrRuntime,runtime,signal,assertCurrent}) {
+export async function verifyAutoEditorRuntime(root,check) {
+  await check();
+  const manifestPath=path.join(root,'runtime-manifest.json'),before=await fs.lstat(manifestPath);
+  if(!before.isFile()||before.isSymbolicLink()||before.nlink!==1||before.size>1024*1024||await fs.realpath(manifestPath)!==manifestPath)fail('AUTO_EDITOR_RUNTIME_UNAVAILABLE');
+  const manifest=JSON.parse(await fs.readFile(manifestPath,'utf8')),binary=manifest.binary;
+  if(manifest.schema!=='huizuo-auto-editor-runtime-candidate.v1'||manifest.architecture!=='arm64'
+    ||binary?.path!=='bin/auto-editor'||!Number.isSafeInteger(binary.bytes)||binary.bytes<=0||!/^[a-f0-9]{64}$/.test(binary.sha256??''))fail('AUTO_EDITOR_RUNTIME_UNAVAILABLE');
+  const file=path.join(root,binary.path),stat=await fs.lstat(file);
+  if(!stat.isFile()||stat.isSymbolicLink()||stat.nlink!==1||(stat.mode&0o777)!==0o755||stat.size!==binary.bytes)fail('AUTO_EDITOR_RUNTIME_UNAVAILABLE');
+  await readinessPin({path:file,sha256:binary.sha256},check);
+  if(!sameFileIdentity(before,await fs.lstat(manifestPath)))fail('AUTO_EDITOR_RUNTIME_UNAVAILABLE');
+  return {state:'READY',code:null,verification:'BYTES_VERIFIED_NOT_EXECUTED'};
+}
+export async function readMediaReadiness({directories,defaultOutput=false,asrRuntime,runtime,requirements,signal,assertCurrent}) {
   const check=async()=>{signal?.throwIfAborted();await assertCurrent();signal?.throwIfAborted();};
   await check();
   const platform=mediaPlatformReadiness({platform:process.platform,architecture:process.arch,kernelRelease:os.release()});
   let dependencies={state:'UNAVAILABLE',code:'INSTALLED_ASR_DEPENDENCY_UNBOUND',verification:'NOT_RUN'};
-  if(asrRuntime&&runtime&&platform.asr.state==='READY'){
+  if(requirements?.asr===false)dependencies={state:'NOT_REQUIRED',code:'ASR_NOT_REQUIRED',verification:'NOT_RUN'};
+  else if(asrRuntime&&runtime&&platform.asr.state==='READY'){
     try{dependencies=await readinessDependencies(asrRuntime,runtime,check);}
     catch(error){await check();dependencies={state:'UNAVAILABLE',code:/^[A-Z0-9_]+$/.test(error.code??'')?error.code:'MEDIA_DEPENDENCY_UNAVAILABLE',verification:'FAILED'};}
   }else if(asrRuntime&&runtime)dependencies.code=platform.asr.code;
+  let autoEditor;
+  if(requirements?.autoEditor){
+    try{autoEditor=await verifyAutoEditorRuntime(path.join(path.dirname(ROOT),'dsh-auto-editor-runtime-darwin-arm64'),check);}
+    catch(error){await check();autoEditor={state:'UNAVAILABLE',code:'AUTO_EDITOR_RUNTIME_UNAVAILABLE',verification:'FAILED'};}
+  }
   const rows=[];
   for(const role of ['materials','output','storage']){
     const directory=directories?.[role];
@@ -323,9 +367,9 @@ export async function readMediaReadiness({directories,defaultOutput=false,asrRun
     catch(error){await check();disk={state:'UNAVAILABLE',targetFreeBytes:MEDIA_FREE_SPACE_TARGET_BYTES,volumes:error.disk??[],code:error.code??'EDIT_DISK_SPACE_CHECK_FAILED'};}
   }
   await check();
-  return {schemaVersion:1,state:platform.asr.state==='READY'&&dependencies.state==='READY'
+  return {schemaVersion:1,state:(requirements?.asr===false||platform.asr.state==='READY'&&dependencies.state==='READY')&&(!requirements?.autoEditor||autoEditor?.state==='READY')
     &&rows.every(row=>row.state==='READY')&&disk.state==='READY'?'READY':'UNAVAILABLE',
-    platform,dependencies,directories:rows,disk};
+    platform,dependencies,...(autoEditor?{autoEditor}:{}),directories:rows,disk};
 }
 
 export async function getVideoSettingsCapabilities({fontPaths=[],signal}={}) {

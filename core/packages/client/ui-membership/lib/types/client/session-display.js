@@ -100,7 +100,7 @@ export class MembershipSessionDisplay {
     /** Explicit recovery reads only the original operation evidence and current display. */
     async recheck() { await this.load(true); }
     isLoginPending() {
-        return this.operation?.ref?.method === 'login' || this.operation?.ref?.method === 'loginPassword';
+        return !!this.operation?.ref && ['login', 'loginPassword', 'loginSaved'].includes(this.operation.ref.method);
     }
     /** Request a decision on the original ref. Only load(true) may release its fence. */
     async cancelLogin() {
@@ -218,7 +218,7 @@ export class MembershipSessionDisplay {
                 }
                 terminal = evidence;
             }
-            else if (evidence.state === 'unknown' && ref.method === 'logout') {
+            else if (evidence.state === 'unknown' && ['logout', 'forgetSavedAccount'].includes(ref.method)) {
                 // UNKNOWN revocation is not success. The Host may nevertheless prove
                 // that local credentials were cleared and offer its existing ACK flow.
                 pending.state = 'unknown';
@@ -280,12 +280,14 @@ export class MembershipSessionDisplay {
         if (memberId !== undefined)
             this.firstVerifiedMemberId ??= memberId;
         let workspaceRebound = false;
-        // A login from a verified guest screen (signed out or error) may replace the owner only after
+        // A guest login or explicit saved-account switch may replace the owner only after
         // its exact Host operation has settled and the old workspace has been parked.
         // A refresh, unsolicited display, failed login or uncertain operation cannot.
         if (memberId !== undefined && memberId !== this.firstVerifiedMemberId && this.firstVerifiedMemberId !== null
-            && terminal?.state === 'succeeded' && pending?.fromGuest && pending.ref?.expectedMemberId === null
-            && (pending.ref.method === 'login' || pending.ref.method === 'loginPassword')) {
+            && terminal?.state === 'succeeded' && pending?.ref
+            && ((pending.fromGuest && pending.ref.expectedMemberId === null
+                && ['login', 'loginPassword', 'loginSaved'].includes(pending.ref.method))
+                || (pending.ref.method === 'loginSaved' && pending.ref.expectedMemberId === this.firstVerifiedMemberId))) {
             let rebound = false;
             try {
                 rebound = this.rebindWorkspace?.(this.firstVerifiedMemberId, memberId) === true;
@@ -446,15 +448,24 @@ export class MembershipSessionDisplay {
         await this.perform('login', 'login', expectedMemberId, ref => this.ctx.remote.membership.login(phone, code, expectedMemberId, ref));
     }
     /** Passwords remain in the original call closure, never in the pending operation. */
-    async loginPassword(phone, password, expectedMemberId, acknowledgedLogoutScope) {
+    async loginPassword(phone, password, expectedMemberId, acknowledgedLogoutScope, rememberPassword) {
         const view = this.source.getSnapshot(), eligibleScope = priorLogoutRecoveryScope(view);
         if (acknowledgedLogoutScope !== undefined && (expectedMemberId !== null || acknowledgedLogoutScope !== eligibleScope))
             return;
         if (view.display.priorLogoutRecoveryAvailable === true && acknowledgedLogoutScope === undefined)
             return;
-        await this.perform('login', 'loginPassword', expectedMemberId, ref => acknowledgedLogoutScope === undefined
-            ? this.ctx.remote.membership.loginPassword(phone, password, expectedMemberId, ref, undefined)
-            : this.ctx.remote.membership.loginPassword(phone, password, expectedMemberId, ref, true));
+        await this.perform('login', 'loginPassword', expectedMemberId, ref => this.ctx.remote.membership.loginPassword(phone, password, expectedMemberId, ref, acknowledgedLogoutScope === undefined ? undefined : true, rememberPassword));
+    }
+    async loginSaved(accountId, expectedMemberId, acknowledgedLogoutScope) {
+        const view = this.source.getSnapshot(), eligibleScope = priorLogoutRecoveryScope(view);
+        if (acknowledgedLogoutScope !== undefined && (expectedMemberId !== null || acknowledgedLogoutScope !== eligibleScope))
+            return;
+        if (view.display.priorLogoutRecoveryAvailable === true && acknowledgedLogoutScope === undefined)
+            return;
+        await this.perform('login', 'loginSaved', expectedMemberId, ref => this.ctx.remote.membership.loginSaved(accountId, expectedMemberId, ref, acknowledgedLogoutScope === undefined ? undefined : true));
+    }
+    async forgetSavedAccount(accountId, expectedMemberId) {
+        await this.perform('refresh', 'forgetSavedAccount', expectedMemberId, ref => this.ctx.remote.membership.forgetSavedAccount(accountId, expectedMemberId, ref));
     }
     /** Capture expectedMemberId at the action boundary, never from a late response. */
     async refresh(expectedMemberId) {

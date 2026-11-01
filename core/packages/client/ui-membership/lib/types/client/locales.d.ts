@@ -1,6 +1,15 @@
 /** `membership` namespace dictionaries for shell controls and global panels. */
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export declare const zh: {
+    "member.loginFailed": string;
+    "member.remember.temporary": string;
+    "member.remember.password": string;
+    "member.remember.accounts": string;
+    "member.remember.continue": string;
+    "member.remember.needsPassword": string;
+    "member.remember.forget": string;
+    "member.remember.saved": string;
+    "member.remember.not_saved": string;
     "member.billingRefresh.refreshing": string;
     "member.billingRefresh.failed": string;
     "member.priorLogout.explanation": string;
@@ -385,6 +394,15 @@ export declare const zh: {
 export type MembershipKey = keyof typeof zh;
 /** English dictionary, checked complete against the zh key set. */
 export declare const en: {
+    "member.loginFailed": string;
+    "member.remember.temporary": string;
+    "member.remember.password": string;
+    "member.remember.accounts": string;
+    "member.remember.continue": string;
+    "member.remember.needsPassword": string;
+    "member.remember.forget": string;
+    "member.remember.saved": string;
+    "member.remember.not_saved": string;
     "member.billingRefresh.refreshing": string;
     "member.billingRefresh.failed": string;
     "member.priorLogout.explanation": string;

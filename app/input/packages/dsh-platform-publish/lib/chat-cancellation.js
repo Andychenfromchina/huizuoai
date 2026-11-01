@@ -1,3 +1,4 @@
+import {taskClauses,isTaskPublishNegation} from '../../dsh-delivery-results/lib/task-language.js';
 // Product decision (12 Oct 2026): after the user clicks Publish, typing a cancel
 // in the chat (for example 取消) revokes that approval on the Host. No further
 // upload or submit starts; a platform that may already have been submitted stays
@@ -20,8 +21,27 @@ const CANCEL_WORDS = new RegExp([
 const NEGATED_CANCEL = /(?:不要|不用|无需|無需|不必|没有|沒有|别|別|勿)\s*(?:取消|撤[销銷回]|暂停|暫停|停止)/gu;
 
 export function isChatCancellation(text) {
-  const value = String(text ?? '').replace(NEGATED_CANCEL, ' ');
-  return CANCEL_WORDS.test(value);
+  return taskClauses(String(text??'')).some(clause=>{
+    if(/^(?:标题|主题|台词|文案|描述|字幕)(?:用|写|为|是|设为|设置为|改为|按|[:：])/u.test(clause))return false;
+    const value=clause.replace(NEGATED_CANCEL,' ');
+    return CANCEL_WORDS.test(value)||isTaskPublishNegation(value);
+  });
+}
+
+// null means no cancellation; null platforms means the whole task. A named
+// cancellation does not revoke the other platforms' original authority.
+export function chatCancellationScope(text) {
+  const names=[['douyin',/抖音|douyin/iu],['kuaishou',/快手|kuaishou/iu],['wechat_channels',/视频号|wechat[ _]?channels/iu]];
+  const platforms=new Set();let found=false;
+  for(const clause of taskClauses(String(text??'')).flatMap(part=>part.split(/但是|但|而|不过/u))){
+    if(!isChatCancellation(clause))continue;
+    const selected=names.filter(([,pattern])=>pattern.test(clause)).map(([name])=>name);
+    if(!selected.length&&/(?:[发發][布佈]?|上[传傳])(?:到|至)\s*\S/u.test(clause)&&!/(?:全部|所有|任何|各个|各個)平台/u.test(clause))continue;
+    found=true;
+    if(!selected.length||/全部|所有|整个|本次任务|本任务|发布授权/u.test(clause))return {platforms:null};
+    selected.forEach(p=>platforms.add(p));
+  }
+  return found?{platforms:[...platforms]}:null;
 }
 
 // Texts the user gave as answers to the agent's native ask_user_question
@@ -55,17 +75,18 @@ function questionAnswerTexts(events) {
  * @param {(event:object)=>boolean} isHuman   direct human message, not agent or tool output
  * @param {(event:object)=>string} textOf
  */
-export function chatCancellationAfterClick(events, { cardId, clickedAtMs }, isHuman, textOf) {
+export function chatCancellationAfterClick(events, { cardId, clickedAtMs, platform }, isHuman, textOf) {
   if (!Array.isArray(events)) return null;
   const marker = events.find(event => event?.type === 'user/message' && event.data?.source?.kind === 'publish-confirmation' &&
     event.data.source.cardId === cardId && event.data.source.decision === 'CONFIRMED' && Number.isSafeInteger(event.seq));
   const after = event => (marker ? Number.isSafeInteger(event.seq) && event.seq > marker.seq
     : Number.isSafeInteger(event.time) && event.time > clickedAtMs);
+  const matches=text=>{const scope=chatCancellationScope(text);return scope&&(scope.platforms===null||platform&&scope.platforms.includes(platform));};
   for (const event of events) {
-    if (isHuman(event) && after(event) && isChatCancellation(textOf(event))) return event;
+    if (isHuman(event) && after(event) && matches(textOf(event))) return event;
   }
   for (const { event, text } of questionAnswerTexts(events)) {
-    if (after(event) && isChatCancellation(text)) return event;
+    if (after(event) && matches(text)) return event;
   }
   return null;
 }

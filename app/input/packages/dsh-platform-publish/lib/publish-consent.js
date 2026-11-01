@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { canonicalDigest, PlatformBridgeError, isRecord, normalizeHumanCommandText } from './contracts.js';
 import { isDirectHumanSource, publishEventText } from './publish-task-dialogue-authority.js';
 import { sessionEvents } from './publish-session-authority.js';
-import { isChatCancellation } from './chat-cancellation.js';
+import { isChatCancellation, chatCancellationScope } from './chat-cancellation.js';
+import { isTaskPublishClause } from '../../dsh-delivery-results/lib/task-language.js';
 
 const SCHEMA = 'publish-user-consent.v1';
 const fail = (code, message) => { throw new PlatformBridgeError(code, message, 409); };
@@ -25,16 +26,16 @@ export function publishConsentDecision(text) {
     || /^(?:请)?(?:不要再|不再)(?:记住|自动)(?:我的)?发布授权$/u.test(command)) return 'REVOKE';
   if (/^(?:(?:好的?|可以|没问题|嗯)[，,\s]*)?(?:请|现在|直接|马上|立即)?(?:确认发布|同意发布|可以发布|可以发了|发布|发|发吧|发出去|开始发布|按上面的发|按这个方案发布|就这样发布|照这个发|确认|同意|可以|好|好的|没问题)(?:吧|了)?$/u.test(command)
     || /^(?:ok[ ,]*)?(?:yes[ ,]*)?(?:go ahead(?: and (?:publish|post)(?: it)?)?|(?:please )?(?:publish|post)(?: it)?(?: now)?)$/iu.test(command)) return 'APPROVE';
-  if (isChatCancellation(command)) return 'CANCEL';
+  if (isChatCancellation(command)) {const scope=chatCancellationScope(command);return !scope?null:scope.platforms===null?'CANCEL':'CANCEL_PLATFORMS';}
   return null;
 }
 
-export function isHumanPublishTask(text) {
+function humanPublishCommand(text) {
   // The caller has already resolved the native human task source. Inspect its
   // instructions, not the formatting/materials in that message; leave the full
   // original text and digest bound to the task. A short consent reply has a
   // deliberately different grammar (publishConsentDecision stays unchanged).
-  const command = normalizeHumanCommandText(text)
+  return normalizeHumanCommandText(text)
     .replace(/```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)/gu, ' ')
     .replace(/^\s*>[^\n]*(?:\n|$)/gmu, ' ')
     .replace(/<(attachment|untrusted_text|file|document)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/giu, ' ')
@@ -42,14 +43,22 @@ export function isHumanPublishTask(text) {
     .replace(/^\s*(?:附件(?:正文|内容)?|原文|引用)\s*[:：][\s\S]*$/gmu, '')
     .replace(/(?:^|[\n,，;；])\s*(?:标题|文案|描述|title|caption)\s*(?:是|为|[:：])[^\n]*/giu, ' ')
     .trim();
+}
+
+export function isHumanPublishTask(text) {
+  const command = humanPublishCommand(text);
   if (!command || isChatCancellation(command) || publishConsentDecision(command) === 'REVOKE') return false;
   if (/^(?:(?:请|帮我|麻烦|先|仅|只)\s*)*(?:阅读|看看|看一下|解释|分析|总结|翻译|告诉我|教我|说明|预览)|^(?:publish|post|upload)\s*\(/iu.test(command)) return false;
   if (/[?？]|(?:如何|怎么|怎样|是否|能否|可否|能不能|要不要|可不可以|需不需要)[^。!！\n]*(?:发布|发到|发出去|上传)|(?:发布|发到|发出去|上传)[^。!！\n]*(?:吗|么|呢)(?:\s|[。!！]|$)/u.test(command)
     || /(?:仅|只)(?:需要|需|要)?(?:准备|生成|制作|预览)|(?:准备|生成|制作)[^。!！\n]*(?:预览|草稿)|\b(?:only\s+(?:prepare|preview|draft)|(?:how|whether|can|should)\b[^.!\n]*\b(?:publish|post|upload))\b/iu.test(command)) return false;
   if (publishConsentDecision(command) === 'APPROVE') return /发布|发|\b(?:publish|post)\b/iu.test(command);
-  return /^(?:请|帮我|麻烦|现在|把|将|给我|直接|不要等了|继续|发布|上传|发到|按|每天|每周|每隔|定时|please\b|publish\b|post\b|upload\b)/iu.test(command)
-    && /(?:发布|发到|发一下|发出去|直接发|上传.{0,40}(?:平台|抖音|快手|视频号)|\b(?:publish|post|upload)\b)/iu.test(command)
-    && !/(?:不要|禁止|不能|别|不许|暂不|先不)\s*(?:再|自动|直接)?\s*(?:发布|发到|上传)|\b(?:don't|do not|never)\s+(?:publish|post|upload)\b/iu.test(command);
+  if (/(?:不要|禁止|不能|别|不许|暂不|先不)\s*(?:再|自动|直接)?\s*(?:发布|发到|上传)|\b(?:don't|do not|never)\s+(?:publish|post|upload)\b/iu.test(command)
+    || /如果|假如|假设|要是|除非|比如|例如|转述|引用|听说|据说|(?:他|她|客户|老板)(?:说|要求)|\b(?:if|unless|for example)\b/iu.test(command)) return false;
+  return command.split(/[，,；;。\n]+/u).some(isTaskPublishClause);
+}
+
+export function isDirectHumanPublishTask(text) {
+  return isHumanPublishTask(text) && /(?:直接|马上|立即)(?:发布|发到|发出去|发)|\b(?:publish|post)\b.*\bnow\b/iu.test(humanPublishCommand(text));
 }
 
 /** Uses the existing Host grant-record store, exclusively our non-secret namespace.
@@ -57,8 +66,8 @@ export function isHumanPublishTask(text) {
  * Records are settings; each actual task still mints an in-memory signed intent.
  */
 export function createPublishConsent({ ctx, sessionAuthority, intentAuthority }) {
-  const pending = new Map(), confirmed = new Map(), active = new Map(), seen = new Map();
-  const queues = new Map(), failures = new Map(), versions = new Map(), cancelled = new Map();
+  const pending = new Map(), cards = new Map(), active = new Map(), seen = new Map();
+  const queues = new Map(), failures = new Map(), versions = new Map(), cancelled = new Map(), cancelledPlatforms = new Map();
   const epoch = key => versions.get(key) ?? 0;
   const bump = key => versions.set(key, epoch(key) + 1);
   function capture(exec) {
@@ -101,7 +110,7 @@ export function createPublishConsent({ ctx, sessionAuthority, intentAuthority })
         textSha256: canonicalDigest(publishEventText(event)) } };
     await member.store.modifyRecord(member.key, previous => {
       member.assertCurrent();
-      value.ask_each_time = !enabled || (!forceRemember && previous?.payload?.ask_each_time === true);
+      value.ask_each_time = !enabled || (!forceRemember && previous?.payload?.enabled !== true);
       value.enabled = enabled && !value.ask_each_time;
       value.plans = enabled && previous?.kind === 'grant' ? previous.payload.plans ?? [] : [];
       if (enabled && planCard?.scope.kind === 'PLAN') value.plans = [...value.plans.filter(p => p.goal_id !== planCard.scope.plan.goal_id),
@@ -131,6 +140,13 @@ export function createPublishConsent({ ctx, sessionAuthority, intentAuthority })
     if (event.seq <= (seen.get(session.id) ?? -1)) return Promise.resolve();
     seen.set(session.id, event.seq);
     const decision = publishConsentDecision(publishEventText(event));
+    if(decision==='CANCEL_PLATFORMS'){
+      const scope=chatCancellationScope(publishEventText(event));
+      const rows=cancelledPlatforms.get(session.id)??new Map();
+      for(const platform of scope.platforms)rows.set(platform,event.seq);
+      cancelledPlatforms.set(session.id,rows);
+      return Promise.resolve();
+    }
     const waiting = pending.get(session.id);
     if (!decision) {
       // A later reply to an unrelated question must not silently approve an old preview.
@@ -143,8 +159,8 @@ export function createPublishConsent({ ctx, sessionAuthority, intentAuthority })
     if (!approving) {
       cancelled.set(session.id, event.seq);
       if (decision === 'REVOKE') bump(member.key);
-      for (const [id, entry] of confirmed) if (entry.key === member.key &&
-        (decision === 'REVOKE' || entry.card.session_id === session.id)) confirmed.delete(id);
+      for (const [id, entry] of cards) if (entry.key === member.key &&
+        (decision === 'REVOKE' || entry.card.session_id === session.id)) cards.delete(id);
       for (const [id, entry] of active) if (entry.key === member.key && (decision === 'REVOKE' || entry.sessionId === session.id)) {
         void intentAuthority.revokeInChat({ intentId: id, messageId: event.data.id }).catch(error => failures.set(member.key, error));
       }
@@ -163,14 +179,18 @@ export function createPublishConsent({ ctx, sessionAuthority, intentAuthority })
       } else {
         if (waiting.confirmed) return;
         waiting.member.assertCurrent();
-        const remembered = await save(member, true, session, event, waiting.card, decision === 'APPROVE_AND_REMEMBER');
+        const remember = decision === 'APPROVE_AND_REMEMBER';
+        const remembered = remember || waiting.card.scope.kind === 'PLAN'
+          ? await save(member, true, session, event, waiting.card, remember)
+          : await read(member);
         waiting.member.assertCurrent();
         await intentAuthority.confirm({ cardId: waiting.card.card_id, sessionId: session.id, platforms: waiting.card.platforms,
+          approval: remember ? 'CONVERSATION' : 'ONCE',
           clickingUser: { id: member.accountOwner.memberId, channel: 'native-user-message' } });
         waiting.confirmed = true;
         waiting.confirmationSeq = event.seq;
-        waiting.revision = remembered.revision;
-        confirmed.set(waiting.card.card_id, waiting);
+        waiting.revision = remembered?.revision ?? null;
+        cards.set(waiting.card.card_id, waiting);
       }
     });
   }
@@ -186,41 +206,52 @@ export function createPublishConsent({ ctx, sessionAuthority, intentAuthority })
   }
   function rememberPending(exec, member, card) {
     member.assertCurrent();
-    pending.set(exec.agent.id, { key: member.key, member, card, afterSeq: Math.max(-1, ...sessionEvents(exec.agent.session).map(e => e.seq)), confirmed: false });
+    const entry = { key: member.key, member, card, afterSeq: Math.max(-1, ...sessionEvents(exec.agent.session).map(e => e.seq)), confirmed: false };
+    pending.set(exec.agent.id, entry);
+    cards.set(card.card_id, entry);
   }
   function pendingCard(exec, member, args) {
     // A later resume/cleanup preview may replace the pending reply, but an
     // explicitly named, already-confirmed task retains its original authority.
-    const entry = (args.confirmationId && confirmed.get(args.confirmationId)) ?? pending.get(exec.agent.id);
+    const entry = (args.confirmationId && cards.get(args.confirmationId)) ?? pending.get(exec.agent.id);
     if (!entry || entry.key !== member.key || entry.card.session_id !== exec.agent.id) return null;
     entry.member.assertCurrent();
     const latest = sessionEvents(exec.agent.session)?.findLast(e => nativeEvent(exec, e));
     if (entry.confirmed && !args.confirmationId && latest?.seq > entry.confirmationSeq) return null;
     if (args.manifestPath !== entry.card.manifest_path) return null;
     if (args.confirmationId && args.confirmationId !== entry.card.card_id) fail('PUBLISH_CARD_SESSION_MISMATCH', '发布确认不属于当前待发布作品');
+    if (!entry.confirmed && pending.get(exec.agent.id) !== entry) {
+      // Reopening an original preview only waits for a new reply. It cannot
+      // treat an earlier unrelated "yes" as approval of this card.
+      entry.afterSeq = Math.max(-1, ...sessionEvents(exec.agent.session).map(e => e.seq));
+      pending.set(exec.agent.id, entry);
+    }
     return entry;
   }
   async function bind(exec, member, intent, remembered) {
     member.assertCurrent();
     const version = epoch(member.key), sessionId = exec.agent.id, cancelSeq = cancelled.get(sessionId) ?? -1;
     active.set(intent.intent_id, { key: member.key, sessionId });
-    const assertCurrent = async () => {
+    const assertCurrent = async ({platform}={}) => {
       member.assertCurrent();
       await queues.get(member.key);
       if (failures.has(member.key)) throw failures.get(member.key);
       if (epoch(member.key) !== version || (cancelled.get(sessionId) ?? -1) > cancelSeq)
         fail('PUBLISH_CANCELLED_IN_CHAT', '用户已取消本次发布或撤销发布授权');
+      assertTaskActive(exec,intent.origin.human_message_id,platform);
       const current = await read(member);
-      if (!current || current.enabled !== remembered?.enabled || current.revision !== remembered?.revision)
+      // No saved preference is valid for a direct, task-scoped instruction.
+      // A newly saved/revoked preference still invalidates an in-flight binding.
+      if ((current?.enabled ?? null) !== (remembered?.enabled ?? null) || (current?.revision ?? null) !== (remembered?.revision ?? null))
         fail('PUBLISH_CONSENT_REVOKED', '记住的发布授权已撤销或变更');
       member.assertCurrent();
     };
     await assertCurrent();
     return assertCurrent;
   }
-  function assertTaskActive(exec, humanMessageId) {
-    const seq = cancelled.get(exec.agent.id);
-    if (seq !== undefined) {
+  function assertTaskActive(exec, humanMessageId, platform) {
+    const seq = Math.max(cancelled.get(exec.agent.id)??-1,platform?(cancelledPlatforms.get(exec.agent.id)?.get(platform)??-1):-1);
+    if (seq >= 0) {
       const event = sessionEvents(exec.agent.session)?.find(e => e.data?.id === humanMessageId);
       if (!event || event.seq <= seq) fail('PUBLISH_CANCELLED_IN_CHAT', '用户已取消本次任务，请等待新的发布请求');
     }

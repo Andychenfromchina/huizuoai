@@ -132,8 +132,9 @@ export const WECHAT_MANAGEMENT_HOVER_EXPRESSION = `(({expectedRowText,phase='MEN
   const r=rect(target);
   return point(target,r.left+r.width/2,r.top+r.height/2);
 })`;
-export const WECHAT_CONTROL_EXPRESSION = `(({action,text,selectors,dialogOnly,marker})=>{
+export const WECHAT_CONTROL_EXPRESSION = `(({action,text,selectors,dialogOnly,marker,pointer})=>{
   const property='__baishangDefaultControl';
+  const attribute='data-baishang-cover-control';
   const norm=v=>String(v||'').replace(/\\s+/g,' ').trim();
   const visible=n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return n.isConnected===true && !n.hidden && s.display!=='none' && s.visibility!=='hidden' && r.width>0 && r.height>0;};
   const enabled=n=>n.disabled!==true && n.getAttribute?.('aria-disabled')!=='true' && !/(?:^|\\s)disabled(?:\\s|$)/i.test(String(n.className||''));
@@ -147,14 +148,23 @@ export const WECHAT_CONTROL_EXPRESSION = `(({action,text,selectors,dialogOnly,ma
   const eligible=nodes.filter(n=>visible(n)&&enabled(n)&&norm(n.innerText||n.textContent)===text);
   const result={candidateCount:eligible.length,totalCount:nodes.length,matchedCount:nodes.filter(n=>norm(n.innerText||n.textContent)===text).length,
     markerConflict:eligible.some(n=>Object.hasOwn(n,property)),reason:eligible.length===1?'UNIQUE':eligible.length>1?'AMBIGUOUS':'NO_ELIGIBLE',dialogCount:dialogs.length,valid:false};
-  if(action==='CLEANUP') {for(const n of nodes) if(n[property]===marker) delete n[property];return result;}
+  if(action==='CLEANUP') {for(const n of nodes) if(n[property]===marker) {delete n[property];if(n.getAttribute(attribute)===marker)n.removeAttribute(attribute);}return result;}
   if(eligible.length!==1) return result;
   const node=eligible[0];
   if(action==='INSPECT') {result.valid=!result.markerConflict;if(result.markerConflict)result.reason='MARKER_CONFLICT';return result;}
   if(action==='BIND') {
-    if(Object.hasOwn(node,property)) return result;
+    if(Object.hasOwn(node,property) || pointer && node.hasAttribute(attribute)) return result;
     Object.defineProperty(node,property,{value:marker,configurable:true});
+    if(pointer) node.setAttribute(attribute,marker);
   } else if(node[property]!==marker) return result;
+  if(pointer) {
+    if(node.getAttribute(attribute)!==marker) return result;
+    if(action==='CHECK') {
+      const r=node.getBoundingClientRect(),root=node.getRootNode?.();
+      const hit=(typeof root?.elementFromPoint==='function'?root:document).elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+      if(!hit || !node.contains(hit)) return result;
+    }
+  }
   result.valid=true;
   if(action==='CLICK') {delete node[property];node.click();result.clicked=true;}
   return result;
@@ -2294,8 +2304,8 @@ export function createCdpSession({
   }
 
   const wechatControlBindings=new WeakMap();
-  async function resolveWechatControl({page,frame,text,selectorCandidates,dialogOnly=false,inspectOnly=false}) {
-    const args={text,selectors:Array.isArray(selectorCandidates)&&selectorCandidates.length?selectorCandidates:['button','[role="button"]','a','label'],dialogOnly,marker:randomUUID()};
+  async function resolveWechatControl({page,frame,text,selectorCandidates,dialogOnly=false,inspectOnly=false,pointer=false}) {
+    const args={text,selectors:Array.isArray(selectorCandidates)&&selectorCandidates.length?selectorCandidates:['button','[role="button"]','a','label'],dialogOnly,marker:randomUUID(),pointer};
     const state=await evaluateDefaultFrame({page,frame,expression:WECHAT_CONTROL_EXPRESSION,args:{...args,action:inspectOnly?'INSPECT':'BIND'},label:inspectOnly?'wechat.control.inspect':'wechat.control.bind'});
     if(inspectOnly) return {binding:null,readOnly:true,candidateCount:state?.candidateCount??null,
       connected:state?.valid===true,visible:state?.valid===true,disabled:state?.valid!==true,textMatched:state?.valid===true,
@@ -2323,9 +2333,10 @@ export function createCdpSession({
     }
     if (typeof text !== "string" || !text.trim()) throw new TypeError("text is required");
     if(first?.frame && isBoundWechatFrame(first.frame) && supportsDirectWechatCdp(page)) {
-      const resolved=await resolveWechatControl({...options,page,frame:first.frame,text});
+      const pointer=text==='编辑' && options.dialogOnly!==true && options.selectorCandidates?.some(selector=>selector.includes('.edit-btn'));
+      const resolved=await resolveWechatControl({...options,page,frame:first.frame,text,pointer});
       if(!resolved.binding) return false;
-      return clickResolvedControl(resolved.binding,{expectedText:text,onBeforeMutation:options.onBeforeMutation??null});
+      return clickResolvedControl(resolved.binding,{expectedText:text,onBeforeMutation:options.onBeforeMutation??null,assertActive:options.assertActive??null});
     }
     const onBeforeMutation = options?.onBeforeMutation ?? null;
     if (onBeforeMutation !== null && typeof onBeforeMutation !== "function") {
@@ -2529,15 +2540,52 @@ export function createCdpSession({
         args:{...raw.args,action},label:'wechat.control.'+action.toLowerCase(),
         ...(action === 'CLICK' ? { assertActive } : {})});
       let clickStarted=false;
+      const handles=[];
       try {
         if(expectedText!==raw.args.text || (await turn('CHECK'))?.valid!==true) return false;
+        if(raw.args.pointer) {
+          // Wujie may project this same control into the outer shadow tree.
+          // Cross that seam only with the original default-context random marker.
+          const selector=`[data-baishang-cover-control="${raw.args.marker}"]`;
+          const target=boundWechatFrameTarget(raw.page,raw.frame);
+          let found=await target.locator(selector).elementHandles();
+          handles.push(...found);
+          if(found.length===0) {found=await raw.page.locator(selector).elementHandles();handles.push(...found);}
+          if(found.length!==1) return false;
+          const [handle]=found;
+          await handle.hover({timeout:5000});
+          await onBeforeMutation?.();
+          await assertActive?.();
+          if((await turn('CHECK'))?.valid!==true) return false;
+          boundWechatFrameTarget(raw.page,raw.frame);
+          await assertActive?.();
+          if((await turn('CHECK'))?.valid!==true) return false;
+          const held=await handle.evaluate((node,{marker,text})=>{
+            const rect=node.getBoundingClientRect(),style=getComputedStyle(node);
+            return node.isConnected===true && node.__baishangDefaultControl===marker
+              && node.getAttribute('data-baishang-cover-control')===marker
+              && String(node.innerText||node.textContent||'').replace(/\s+/g,' ').trim()===text
+              && node.disabled!==true && node.getAttribute('aria-disabled')!=='true'
+              && style.display!=='none' && style.visibility!=='hidden' && rect.width>0 && rect.height>0;
+          },{marker:raw.args.marker,text:expectedText});
+          if(!held) return false;
+          // Both final control reads can yield; revoke before dispatch, not after it.
+          await assertActive?.();
+          boundWechatFrameTarget(raw.page,raw.frame);
+          clickStarted=true;
+          await handle.click({timeout:5000});
+          return true;
+        }
         await onBeforeMutation?.();
         clickStarted=true;
         return (await turn('CLICK'))?.clicked===true;
       } catch(error) {
         if(clickStarted) throw bridgeUncertainError('WECHAT_CONTROL_CLICK_UNCERTAIN','原页控件点击结果未确认');
         throw error;
-      } finally { await turn('CLEANUP').catch(()=>{}); }
+      } finally {
+        await turn('CLEANUP').catch(()=>{});
+        await Promise.all(handles.map(handle=>handle.dispose().catch(()=>{})));
+      }
     }
     if (!binding?.locator || !binding?.handle || typeof binding.token !== "string") return false;
     const { locator, handle, token } = binding;

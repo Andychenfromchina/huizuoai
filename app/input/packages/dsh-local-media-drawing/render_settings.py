@@ -177,6 +177,23 @@ def write_json(path, value):
         json.dump(value, handle, ensure_ascii=False, indent=2)
         handle.write("\n")
 
+def publication_copy_artifacts(root, copies):
+    fields(copies, ("douyin", "wechat_channels", "kuaishou"), "platformCopy")
+    if not copies:
+        raise ValueError("PLATFORM_COPY_INVALID")
+    artifacts = []
+    for platform, copy in copies.items():
+        fields(copy, ("title", "description", "lead") if platform == "douyin" else ("title", "description"), "platformCopy." + platform)
+        for key in ("title", "description", *(("lead",) if "lead" in copy else ())):
+            text = copy.get(key)
+            if not isinstance(text, str) or not text.strip() or len(text) > (16000 if key == "description" else 4096) or re.search(r"[\x00-\x08\x0b-\x1f\x7f]", text) or key != "description" and ("\n" in text or "\r" in text):
+                raise ValueError("PLATFORM_COPY_INVALID")
+        path = root / ("publish-copy-" + platform + ".json")
+        write_json(path, copy)
+        artifacts.append({"kind":"receipt", "role":"platform-copy", "platform":platform,
+                          "path":path.name, "sha256":sha(path), "bytes":path.stat().st_size})
+    return artifacts
+
 def is_synthetic_transcript(transcript):
     return (transcript.get("synthetic") is True or transcript.get("provenance") in
             ("SYNTHETIC_PREVIEW_NOT_ASR", "SYNTHETIC_TRANSCRIPT_NOT_ASR"))
@@ -276,7 +293,7 @@ def validate_request(request):
         for key in ("sha256", "defaultsRevision"):
             if not isinstance(snapshot.get(key), str) or not re.fullmatch(r"[a-f0-9]{64}", snapshot[key]):
                 raise ValueError("FORMAL_SNAPSHOT_REQUIRED: " + key)
-    fields(request["content"], ("title", "subtitle", "subtitleText", "subtitleCues", "transcripts", "wav", "editedCover"), "content")
+    fields(request["content"], ("title", "subtitle", "subtitleText", "subtitleCues", "transcripts", "wav", "editedCover", "platformCopy"), "content")
     fields(request["source"], ("path", "sha256", "bytes", "kind", "frameSeconds"), "source")
     if request["source"].get("kind") not in ("video", "image"):
         raise ValueError("INVALID_SOURCE_KIND")
@@ -402,6 +419,8 @@ def render(request_path):
         checked(ref)
     runtime = request["runtime"]
     commands, artifacts, measurements, warnings = [], [], [], []
+    if "platformCopy" in request["content"]:
+        artifacts.extend(publication_copy_artifacts(root, request["content"]["platformCopy"]))
     def stage_receipt(target, stage_measurements=None):
         # Append-only completed-stage facts survive a later preview/extract failure.
         result = {"schemaVersion": 1, "status": "RENDERED_LOCAL", "mode": request["mode"],
@@ -414,7 +433,7 @@ def render(request_path):
                 "target": target, "requestSha256": request["requestSha256"], "mode": request["mode"]},
             "artifacts": list(artifacts), "measurements": {"targets": list(
                 measurements if stage_measurements is None else stage_measurements)},
-            "asrAccuracy": "UNVERIFIED", "warnings": list(warnings)}
+            "asrAccuracy": "UNVERIFIED", "warnings": list(warnings), "commands": list(commands)}
         write_json(root / ("render-stage-%02d.json" % (len(list(root.glob("render-stage-*.json"))) + 1)), result)
     def command(argv, label, **options):
         if budget is not None and "progressTimeoutMs" in budget and str(argv[0]) == runtime["ffmpeg"]["path"] and "-filters" not in argv:
