@@ -13,8 +13,8 @@ function invalid(message) {
 const SERIALIZED_FIELD = /["“](?:title|short_title|shortTitle|lead|description|body|hashtags|source)["”]\s*[:：]/u;
 const INTERNAL_VALUE = /(?:NOT_APPLICABLE_REAL_FOOTAGE|PLATFORM_UI_REQUIRED|HUMAN_REAL_FOOTAGE_EDIT)/u;
 
-// Validate field shape, not the vocabulary or punctuation chosen by the user.
-export function assertPublishCopyFields({ title, description, lead }) {
+// Validate field shape; the product additionally requires punctuation-free WeChat short titles.
+export function assertPublishCopyFields({ title, description, lead }, platform) {
   for (const [field, value] of Object.entries({ title, description, ...(lead === undefined ? {} : { lead }) })) {
     if (typeof value !== 'string' || !value.trim() ||
         /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200b\ufeff]/u.test(value)) {
@@ -27,9 +27,25 @@ export function assertPublishCopyFields({ title, description, lead }) {
   if (/[\r\n]/u.test(title) || (lead !== undefined && /[\r\n]/u.test(lead))) {
     invalid('标题和首句必须是单行字段；多行内容请放入正文');
   }
+  if (platform === 'wechat_channels' && /\p{P}/u.test(title)) {
+    invalid('视频号短标题按本产品规则不得含标点，请改为不含标点的短标题，使用空格分隔。');
+  }
 }
 
-export function readStructuredPublishCopy(platform, text) {
+const titleWords = new Intl.Segmenter('zh', {granularity:'word'});
+
+export function wechatShortTitle(title) {
+  const limit = getPlatformRegistration('wechat_channels').copyLimits.short_title.max;
+  const characters = Array.from(title);
+  if (characters.length <= limit) return title;
+  const prefix = characters.slice(0,limit).join('');
+  const clause = prefix.match(/^(.*\S)\s+/u)?.[1];
+  if (clause) return clause;
+  const wholeWords = Array.from(titleWords.segment(title)).filter(part => part.index + part.segment.length <= prefix.length);
+  return wholeWords.map(part => part.segment).join('').trim() || prefix.trim();
+}
+
+export function readStructuredPublishCopy(platform, text, { validatePublication = true } = {}) {
   let value;
   // Text that opens like a JSON document or code fence but does not parse is
   // truncated/garbled transport, never plain viewer copy.
@@ -43,7 +59,7 @@ export function readStructuredPublishCopy(platform, text) {
     ? value.short_title ?? value.shortTitle ?? value.title : value.title;
   let description = value.description ?? value.body;
   const lead = platform === 'douyin' ? value.lead : undefined;
-  assertPublishCopyFields({ title, description, lead });
+  assertPublishCopyFields({ title, description, lead }, validatePublication ? platform : undefined);
   if (value.hashtags !== undefined) {
     if (!Array.isArray(value.hashtags)) invalid('hashtags 必须是话题字符串数组');
     const seen = new Set(description.match(/#[^#\s]+/gu) ?? []);
@@ -57,7 +73,7 @@ export function readStructuredPublishCopy(platform, text) {
     if (added.length) description = `${description.trim()}\n${added.join(' ')}`;
   }
   // Only viewer-facing fields cross the boundary; source and other metadata stay local.
-  return { title: title.trim(), description: description.replace(/\r\n?/gu, '\n').trim(), ...(lead === undefined ? {} : { lead: lead.trim() }) };
+  return { title: platform === 'wechat_channels' && validatePublication ? wechatShortTitle(title.trim()) : title.trim(), description: description.replace(/\r\n?/gu, '\n').trim(), ...(lead === undefined ? {} : { lead: lead.trim() }) };
 }
 
 const codePoints = value => Array.from(value ?? '').length;

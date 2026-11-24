@@ -1,10 +1,15 @@
+// stage2-r68 migration note: adapted from the R71 source tree
+// (tests/migration/character-resources/runtime-resolution.mjs, sha256 d9da2336…).
+// The only change is the createRequire anchor below: the R71 tree resolves test-time
+// bare specifiers from core/package.json (its core/ subproject); the candidate has no
+// core/ layer, so the repository-root package.json is the resolution anchor instead.
 import { registerHooks, createRequire } from 'node:module';
 import fs from 'node:fs';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 export const canonicalRoot = fileURLToPath(new URL('../../../', import.meta.url));
 const base = pathToFileURL(canonicalRoot).href, roots = new Set(), seen = new Map();
-const require = createRequire(canonicalRoot + 'core/package.json'), sha = b => createHash('sha256').update(b).digest('hex');
+const require = createRequire(canonicalRoot + 'package.json'), sha = b => createHash('sha256').update(b).digest('hex');
 export function registerFixtureRoot(root) { roots.add(pathToFileURL(root + '/').href); }
 if (process.env.HUIZUO_CHARACTER_FIXTURE_ROOT) registerFixtureRoot(process.env.HUIZUO_CHARACTER_FIXTURE_ROOT);
 registerHooks({

@@ -7,8 +7,8 @@
 //
 // This module is pure: no I/O except the content-free repair journal at the end.
 import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync } from 'node:fs';
-import { join } from 'node:path';
-import { taskClauses, isTaskPublishClause } from '../../input/packages/dsh-delivery-results/lib/task-language.js';
+import { basename, join } from 'node:path';
+import { taskClauses, isTaskPublishClause, TASK_PUBLISH_NEGATION } from '../../input/packages/dsh-delivery-results/lib/task-language.js';
 
 export const SAME_TASK_SCHEMA = 'huizuo-same-task.v1';
 /** Scopes in which any identity difference is refused, never repaired. */
@@ -49,37 +49,52 @@ export function compareTask(recorded = {}, current = {}) {
 
 // A later human message continues the original task only when it says so. A new, different request never takes over
 // an old task: it is its own task.
-// A plain continuation: a continue word at the start, then only what names this same task. Anything else after it (a
-// hold such as 「先别执行」, a read-only ask such as 「只查看」, a question, another folder, source or path) is not a
-// continuation and cannot fall through to new-task authority (owner, 29 Oct, step 0).
+// Continuation wording selects an existing task; its original arguments, snapshot and source remain authoritative.
+// Explicit holds, questions and replacement material do not authorize that continuation.
 const CONTINUE_HEAD = /^(?:(?:好的?|好吧|嗯|行|那就?)[，,。\s]*)?(?:请|麻烦你?|帮我)?\s*(?:继续|接着|恢复|重新试一?次|再试一?次|重试一?次?)/u;
+const EDIT_ACTION=/剪辑|压缩到|缩短|精简|剪(?:这个视频|这段视频|视频|素材|短|好|成|去|掉|出|个|条|段|一下|一[条段个])|裁剪|裁成|截取|合成|渲染|重做|再做|重新做|修改|修正|调整|(?:加|添加|配|做|出|制作|生成)(?:一下|上|个|好)?[^，。；;\n]*?(?:字幕|封面)|(?:制作|生成|做)[^，。；;\n]*(?:视频|短片|宣传片)|\b(?:edit|shorten|trim|cut)\b|\bmake\s+(?:subtitles|captions|a cover)\b/iu;
 const CONTINUE_EN = /^(?:ok(?:ay)?[,\s]+)?(?:please\s+)?(?:go on|continue|resume|retry)(?:\s+(?:the\s+)?(?:original\s+)?(?:task|job|edit(?:ing)?|generation))?(?:\s+please)?[\s.!]*$/iu;
-const SAME_TASK_WORDS = ['不新建任务或发布', '不新建任务和发布', '不要新建任务', '不新建任务', '不重新发布', '不发布',
-  '复用原来的帧', '复用原帧', '复用原素材', '沿用原设置', '原剪辑任务', '原生成任务', '原来的任务', '刚才的任务', '之前的任务', '上次的任务',
-  '原任务', '原剪辑', '原生成', '原来的', '剪辑', '生成', '制作', '处理', '渲染', '任务', '下去', '做完', '跑完', '完成', '一下', '一次',
-  '保持', '做', '剪', '弄', '吧', '呀', '啊', '哈'];
-const SAME_TASK_TAIL = new RegExp(SAME_TASK_WORDS.map(w => w.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')).join('|'), 'gu');
-const PUNCTUATION = /[\s，,。.、；;：:！!~～]+/gu;
 const NAMED = /\b(operationId|attemptId)\s*[:：=]?\s*([A-Za-z0-9][A-Za-z0-9._:-]{2,199})/gu;
+const LOCAL_COMPONENT_HOLD = /(?:禁止|不能|不许|不需要|不必|无需|不用|不要|别|先不|不)(?:再|重新|继续)?(?:做|制作|执行|渲染|处理|添加|加上?)?(?:本地)?(?:后期|字幕|封面)|(?:后期|字幕|封面)(?:先|暂时)?(?:禁止|不能|不许|不需要|不必|无需|不用|不要|别|先不|不)(?:再|重新|继续)?(?:做|制作|处理|渲染|执行|添加|加上?)/u;
 /**
  * Does `text` ask to continue the task identified by {operationId, attemptIds}? A plain 「继续」 does. A message that
  * names an operation or attempt must name one in this task's history; naming another one is a different task.
  */
-export function continuationIntent(text, { operationId = null, operationIds = [], attemptIds = [] } = {}) {
+export function continuationIntent(text, { operationId = null, operationIds = [], attemptIds = [], boundStoppedSource } = {}) {
   if (typeof text !== 'string') return false;
   const trimmed = text.normalize('NFC').trim();
   if (!trimmed || trimmed.length > 4000) return false;
   if (CONTINUE_EN.test(trimmed)) return true;
-  const head = CONTINUE_HEAD.exec(trimmed);
-  if (!head) return false;
+  const clauses=taskClauses(trimmed,{splitDataLabels:false});
+  // A later member turn may name the work explicitly or put the continuation after a completed step.
+  if(!CONTINUE_HEAD.test(trimmed)&&!(boundStoppedSource!==undefined&&clauses.some(clause=>
+    CONTINUE_HEAD.test(clause.split('后').at(-1).trim())||boundStoppedSource&&EDIT_ACTION.test(clause))))return false;
   const operations = [operationId, ...operationIds].filter(Boolean);
   for (const [, kind, id] of trimmed.matchAll(NAMED)) {
     if (kind === 'operationId' && !operations.includes(id)) return false;
     if (kind === 'attemptId' && !attemptIds.includes(id)) return false;
   }
-  // Only the same task may follow the continue word: its own ids, words naming it, particles and punctuation.
-  const rest = trimmed.slice(head[0].length).replace(NAMED, ' ').replace(SAME_TASK_TAIL, ' ').replace(PUNCTUATION, '');
-  return rest === '';
+  // Do not require every explanatory word to be in a vocabulary list. The caller
+  // still resolves one original task and compares its saved arguments and source.
+  // A complete prohibition on extra tasks/publication is not a hold on this original task.
+  const extraActionHold=/^(?:不要|不用|无需|不必|别|不|勿|禁止|暂不)(?:再|重新|重复)?新建任务(?:(?:或|和)发布)?[！!\s]*$/u;
+  const commands=clauses.map(c=>c.replace(CONTINUE_HEAD,'').trim().replace(TASK_PUBLISH_NEGATION,'').trim()).filter(c=>!extraActionHold.test(c));
+  let rest=commands.join('，').replace(NAMED,' ');
+  if(typeof boundStoppedSource==='string'&&boundStoppedSource){
+    for(const path of [boundStoppedSource,basename(boundStoppedSource)]){
+      rest=rest.replaceAll(path,(match,start,text)=>{
+        const end=start+match.length;
+        return (start===0||/[\s，、（(]/u.test(text[start-1]))&&(end===text.length||/[\s，、）)]/u.test(text[end]))?' ':match;
+      });
+    }
+    if(rest.includes(boundStoppedSource))return false;
+  }
+  if(commands.some(heldTask)||LOCAL_COMPONENT_HOLD.test(rest)||/[?？]|如何|怎么|为什么|是否|能否|可否|可以吗/u.test(rest)
+    ||/如果|假如|假设|要是|除非|未经|未获|须经|需经|征求|(?:等|待)(?:我|你|用户)?.*(?:确认|同意|批准)/u.test(rest)
+    ||/暂停|暂缓|停止|取消/u.test(rest)
+    ||/(?:另一个|另一条|另一段|下一条|下一段|其他|新的?|别的)(?:任务|视频|素材|源|目录|文件夹)|(?:做|处理)别的|(?:换用|更换|替换|改用|换一?个)(?:原)?(?:视频|素材|源|目录|文件夹)|(?:改成|改为|换成|新增|加入)/u.test(rest)
+    ||/(?:^|[\s，。；])(?:[\/~]|[A-Za-z]:[\\])|\.(?:mp4|mov|mkv|webm|avi|m4v)\b/iu.test(rest))return false;
+  return true;
 }
 
 // These checks only narrow admission. The original owner/source/execution guards still authorize work.
@@ -99,19 +114,21 @@ export function continuationMessage(text) {
 }
 // Require an imperative clause, not an action word mentioned in a question or explanation.
 // Existing owner, source, task and paid-generation checks still apply after this narrow admission.
-export function newTaskIntent(text, {tool='produce_video',readGenerationIntent}={}) {
+export function newTaskIntent(text, {tool='produce_video',readGenerationIntent,questionAnswers=[],revision,existingTask=false}={}) {
   const raw=taskText(text);
-  if(!raw||raw.length>4000||!['produce_video','seedance_generate'].includes(tool)
-    ||CONTINUE_HEAD.test(raw.replace(POLITE_HEAD,''))||/^(?:(?:ok(?:ay)?[,\s]+)?(?:please\s+)?)?(?:go on|continue|resume|retry)\b/iu.test(raw))return false;
+  if(!raw||raw.length>4000||!['produce_video','seedance_generate'].includes(tool))return false;
+  const nextGeneration=tool==='seedance_generate'&&CONTINUE_HEAD.test(raw.replace(POLITE_HEAD,''))
+    &&/下一[条段]/u.test(taskClauses(raw)[0]??'')&&!/[?？]/u.test(taskClauses(raw).join('，'));
+  if(!existingTask&&!nextGeneration&&(CONTINUE_HEAD.test(raw.replace(POLITE_HEAD,''))||/^(?:(?:ok(?:ay)?[,\s]+)?(?:please\s+)?)?(?:go on|continue|resume|retry)\b/iu.test(raw)))return false;
   if(tool==='seedance_generate'){
     // The shared real-user intent reader owns paid admission for Host and executor.
     try{return typeof readGenerationIntent==='function'&&readGenerationIntent()?.mode==='generate';}catch{return false;}
   }
   const clauses=[];
-  for(const part of taskClauses(raw)){
+  for(const part of taskClauses(raw,{splitDataLabels:revision!=='copy'})){
     const clause=part.replace(POLITE_HEAD,'').replace(/[！!。\s吧呀啊啦哦]+$/u,'');
     if(!clause)continue;
-    const data=/^(?:标题|主题|台词|文案|旁白|字幕(?:封面)?|封面(?:标题|副标题)?)(?:用|写|为|是|设为|设置为|改为|按|[:：])(.+)$/u.exec(clause);
+    const data=/^(?:(?:标题|主题|台词|文案|旁白|字幕(?:封面)?|封面(?:标题|副标题)?)(?:用|写|为|是|设为|设置为|改为|按|[:：])|[大小]字(?:用|写|为|是|设为|设置为|改为|按|[:：])?)(.+)$/u.exec(clause);
     if(data){
       // The leading value is data, including a literal title such as "先暂停执行".
       // A subsequent restriction cannot be swallowed into that value.
@@ -120,10 +137,40 @@ export function newTaskIntent(text, {tool='produce_video',readGenerationIntent}=
     }
     clauses.push(clause);
   }
+  // A bounded revision authorizes only its named component. Provenance, questions
+  // and whole-task holds below still apply; explanatory prose is not another command.
+  let target=revision==='cover'?'封面':revision==='subtitle'?'字幕':revision==='copy'?'(?:平台文案|发布文案|(?:抖音|快手|(?:微信)?视频号)(?:发布)?(?:短标题|标题|正文|描述|文案))':null;
+  if(revision!==undefined&&!target)return false;
+  if(target){
+    const action='(?:重新(?:生成|制作|渲染)|修复|重做|修改|修正|'+(revision==='copy'?'修订|':'')+'调整|校对|重出|生成|制作|渲染|改|做|修)';
+    const negative='(?:先|暂时)?(?:不要|不用|不需要|无需|不必|别|不|禁止|不能|不许|暂不|先不|请勿|勿)(?:再|重新|继续)?';
+    const object='(?:原|当前|本次|这次|这个|这些|本轮|新)?'+target;
+    const denied=new RegExp(negative+action+'[^，。；;\\n]{0,16}?'+object+'(?:和(?:字幕|封面))?(?:了|吧)?$|'+object+negative+action+'(?:了|吧)?$|'+negative+'(?:把|将)'+object+action+'(?:了|吧)?$','u');
+    const command='^(?:(?:本轮|本次|这次|现在|请|只|仅|帮我|需要|要)\\s*)*'+action+'[^，。；;\\n]{0,80}?';
+    const copyHold=revision==='copy'?new RegExp(negative+'修订(?:了|吧)?$|(?:暂停|暂缓|停止|取消)(?:本次|这次|当前|原)?(?:本地)?(?:文案)?修订(?:了|吧)?$','u'):null;
+    // Check both a multi-object prohibition and each complete parallel restriction.
+    if(clauses.some(clause=>[clause,...clause.split('、')].some(part=>{
+      const text=part.replace(/\s+/gu,'');return denied.test(text)||copyHold?.test(text);
+    })))return false;
+    const objectFirst=revision==='copy'?new RegExp('^(?:(?:请|只|仅|帮我)\\s*)*(?:把|将)(?:原|当前|这个)?(?:作品|视频)?(?:的)?'+target+'(?:修改|修正|修订|调整|改|设置|设)为','u'):null;
+    if(!clauses.some(clause=>new RegExp(command+target,'u').test(clause)||objectFirst?.test(clause))){
+      if(clauses.some(clause=>new RegExp(command+'(?:字幕|封面)','u').test(clause)))return false;
+      target=null; // Ordinary production commands retain the existing full-clause parser.
+    }
+  }
   // Turning off an output component is a setting, not a cancellation of the edit.
   const componentOff=/(?:不要|不用|不需要|无需|别|不|关闭|取消|先不|先别|暂不)(?:再)?(?:帮我|给我)?(?:(?:给|为|把)[^，,。；;\n]{0,12}?)?(?:生成|添加|加|带|做|制作|要|配|出)?(?:上)?(?:字幕|封面|标题卡?|配音|配乐|背景音乐|音乐|水印|发布|上传)(?:(?:和|与|及|、|或)(?:字幕|封面|标题卡?|配音|配乐|背景音乐|音乐|水印))*/gu;
-  const work=clauses.map(c=>c.replace(componentOff,' ').trim()).filter(Boolean);
-  const value=work.join('，');
+  const work=clauses.map(c=>{
+    // A stop after this local revision completes does not withhold that revision.
+    if(target&&revision==='copy'&&/^完成(?:本次|这次|当前)?(?:本地)?(?:文案)?修订后/u.test(c))c=c.replace(/(?:即|就|再)?停止$/u,'');
+    return c.replace(componentOff,' ').trim();
+  }).filter(c=>c&&!(target
+    &&c.split('、').map(part=>part.replace(/\s+/gu,'')).every(part=>!part
+      ||/^(?:不要|不用|无需|不)(?:再|重新|重复)?(?:生成新?视频|(?:运行|执行)?ASR|(?:提交|调用)供应商(?:任务)?)$/iu.test(part)
+      ||(revision==='copy'&&/^(?:不要|不用|无需|不)(?:再|重新|重复)?(?:启动|运行|执行)?(?:新的?|付费)*(?:视频生成|生成视频)$/u.test(part))
+      ||(target==='封面'&&/^(?:不要|不用|无需|不)(?:再|重新|重复)?剪辑$/u.test(part)))));
+  const answers=questionAnswers.flatMap(row=>row.answers.flatMap(answer=>[...answer.selected,...(answer.text?[answer.text]:[])]));
+  const value=[...work,...answers].join('，');
   if(!value||/如何|怎么|怎样|为什么|为何|是否|能否|可否|可不可以|能不能|多少钱|多久|什么意思|\b(?:explain|how|why|what)\b/iu.test(value)
     ||(tool==='produce_video'&&/[?？]|吗(?:[，。！!\s]|$)/u.test(value))
     ||/(?:视频|短剧|短片|影片|动画|片子|宣传片|广告片|微电影|MV|剪辑|生成|制作)\s*(?:的)?(?:流程|步骤|方法|原理)(?:是什么|有哪些|[，。\s]*$)|(?:失败|报错|成功|完成)了?[，。\s]*$|^(?:请|麻烦|帮我)*(?:教我|指导我|教一下)/u.test(value)
@@ -132,36 +179,46 @@ export function newTaskIntent(text, {tool='produce_video',readGenerationIntent}=
     ||/(?:这|那|此|该)(?:个|条|段|句|些)?(?:只|仅|也|就|都)?(?:是|为|属于|算)/u.test(value)
     ||/(?:暂停|暂缓|停止|取消)(?:本次|这次|当前|原)?(?:执行|运行|制作|生成|剪辑|渲染|处理|任务|操作|提交|一下|[，。\s）)]|$)|(?:只|仅)(?:想|要)?(?:查看|查询|检查|确认|读|看|询价|报价)|(?:先|只|仅).{0,4}(?:报价|询价)|(?:等一下|稍等|等等)|(?:先别|先不要|暂时不要|暂时别|别急着|先不)(?:开始|执行|运行|启动|提交|动手?|做|剪|生成|制作|处理|渲染)|(?:^|[，,])(?:来|帮我|请)?(?:看看|看一下|查看|查询|检查)|\b(?:pause|stop|wait|cancel|do not|don't|never|only\s+(?:read|check|view|quote))\b/iu.test(value)
     ||/(?:没(?:有)?|未|并未|不曾)(?:让|叫|请|要求|授权)|(?:不要|不用|不需要|无需|不必|没必要|不想|不打算|不准备|别|暂不|先不|请勿|勿|不是让你|不是要你|不)(?:再|实际|真的|立即|马上|继续|现在|先|帮我|给我|替我|为我|请|你|去)*(?:生成|制作|做|创作|合成|产出|拍摄?|来|出|剪辑|剪|渲染|处理|执行|运行|开始|启动)(?![得到掉了过])/u.test(value.replace(/\s+/gu,'')))return false;
-  const setting=/^(?:(?:只|仅)出片$|只剪辑|仅剪辑|(?:带上?|附带|加上?|添加|制作|做)(?:字幕|封面)|(?:保留|保持|沿用|复用)|(?:比例|时长|分辨率|尺寸|画质|格式|音量|语速|字幕|封面|输出|导出|保存|存到|放到|节奏|风格|色调|滤镜|转场|特效)|(?:不|不要|无需)(?:发布|重新发布|重复发布|新建任务|重新生成)|(?:发|发布)到|发视频号|[\d一二三四五六七八九十半两]+(?:\.\d+)?\s*(?:秒|分钟)|(?:尽快|马上|立即|谢谢|辛苦|拜托)$)/u;
-  const background=/^(?:根据|按照?|依照)[\p{L}\p{N}_ -]{1,80}(?:人设|方案|设置)$/u;
-  const content=/^(?:[\p{L}\p{N}_ -]{0,20})?(?:介绍|讲解|讲述|提问|回答|展示|演示|宣传|跳舞|聊天|出镜|出场|对话|说\s*\uE000|画面|镜头|场景|背景|主题|台词|文案)/u;
-  const edit=/剪辑|压缩到|缩短|精简|剪(?:这个视频|这段视频|视频|素材|短|好|成|去|掉|出|个|条|段|一下|一[条段个])|裁剪|裁成|截取|合成|渲染|重做|再做|重新做|修改|修正|调整|(?:加|添加|配|做|出|制作|生成)(?:一下|上|个|好)?.{0,12}?(?:字幕|封面)|(?:制作|生成|做).{0,80}(?:视频|短片|宣传片)|\b(?:edit|shorten|trim|cut)\b|\bmake\s+(?:subtitles|captions|a cover)\b/iu;
+  if(target)return true;
+  if(existingTask)return work.some(clause=>clause!=='\uE000');
+  // A submitted native form can complete an explicit request to create a task.
+  // Only selected answer text is an instruction; question prose/unselected options
+  // remain data, and publication retains its own consent and duplicate guards.
+  if (answers.length && /^(?:(?:根据|按照?).{1,40})?(?:创建|建立|设置|安排)(?:一个|一项|这个|该)?(?:自动化|定时|每日|每天|周期)?任务$/u.test(work.join('，'))) {
+    return answers.some(answer => {
+      const parts=answer.replace(/\s*[（(]推荐[）)]\s*$/u,'').split(/\s*(?:→|->)\s*/u);
+      return parts.some(part=>newTaskIntent(part))
+        &&parts.every(part=>newTaskIntent(part)||/^(?:自动)?(?:挑选?|选择|选取)素材$|^(?:自动|定时)?发布(?:成片|视频)?$/u.test(part));
+    });
+  }
   const remove=/删掉|删除|去掉|移除|剪掉|裁掉/u;
   const segment=/(?:第|前|后|开头|片头|片尾|结尾|中间)?\s*[\d一二三四五六七八九十百半两]+(?:\.\d+)?\s*(?:[-–—~～至到]\s*[\d一二三四五六七八九十百半两]+(?:\.\d+)?)?\s*(?:秒|分钟)/u;
-  const end=/(?:视频(?:素材)?|短片|宣传片|微电影|片子|口播|素材(?:[甲乙丙丁A-Za-z0-9]+)?|字幕(?:和封面)?|封面|文件夹|目录|\.mp4|\.mov|\.mkv|\.webm|\.avi|\.m4v|一点|一下|一次|秒(?:的)?(?:横屏|竖屏|横版|竖版)?|分钟|删掉|删除|去掉|移除|剪掉|裁掉|剪去|剪好|剪辑|抖音|快手|小红书|视频号|B站|\uE000|video|clip)$/iu;
-  let action=false;
-  const firstAction=work.findIndex(c=>(edit.test(c)||(remove.test(c)&&segment.test(c)))&&end.test(c));
-  for(const [index,clause] of work.entries()){
-    if(index<firstAction||background.test(clause)||clause==='\uE000')continue;
-    const edits=edit.test(clause)||(remove.test(clause)&&segment.test(clause));
-    if(edits&&end.test(clause)){action=true;continue;}
-    if(setting.test(clause)||isTaskPublishClause(clause))continue;
-    if(action&&content.test(clause))continue;
-    return false; // a recognized prefix cannot discard an unknown action tail or later clause
-  }
-  return action;
+  const end=/(?:视频(?:素材)?|短片|宣传片|微电影|片子|成片|口播|素材(?:[甲乙丙丁A-Za-z0-9]+)?|字幕(?:和封面)?|封面|文件夹|目录|\.mp4|\.mov|\.mkv|\.webm|\.avi|\.m4v|一点|一下|一次|秒(?:的)?(?:横屏|竖屏|横版|竖版)?|分钟|删掉|删除|去掉|移除|剪掉|裁掉|剪去|剪好|剪辑|抖音|快手|小红书|视频号|B站|\uE000|video|clip)$/iu;
+  // Local production needs an affirmative action, not a prescribed grammar for
+  // every subsequent detail. Explicit holds, questions and untrusted quotations
+  // were checked above; execution still binds the actual owner/source/request.
+  return work.some(clause=>(EDIT_ACTION.test(clause)||(remove.test(clause)&&segment.test(clause)))&&end.test(clause));
 }
 
 /** A later instruction for the original video's captions/cover, not a new generation or a different source. */
 export function postprocessIntent(text) {
   const value=taskText(text);
-  if(!value||value.length>4000||heldTask(value)||/[?？]|如何|怎么|为什么|是否|能否|可否/u.test(value))return false;
-  const polite=value.replace(POLITE_HEAD,''),continued=CONTINUE_HEAD.test(polite);
-  const command=polite.replace(CONTINUE_HEAD,'');
-  // A bare description is not a command. Object-first commands must explicitly name the original video.
-  if(!continued&&!/^(?:重新制作|制作|重做|做|添加|加上?|处理|完成|(?:给|为|把)原(?:视频|任务|片)(?:的)?(?:制作|添加|加上?|处理))/u.test(command))return false;
-  if(!/(?:字幕|封面)/u.test(command))return false;
-  return command.replace(/(?:重新制作|尚未完成|还未完成|还没完成|未完成|原视频|原任务|原片|字幕|封面|抖音|横竖|横版|竖版|制作|重做|添加|加上|处理|完成|给|为|把|加|做|的|和|与|及|吧|一下)/gu,'').replace(PUNCTUATION,'')==='';
+  if(!value||value.length>4000)return false;
+  // The caller binds the original job and source. A restriction on a different
+  // stage does not withdraw a separate, explicit local captions/cover command.
+  const clauses=taskClauses(value,{splitDataLabels:false}).map(c=>c.replace(POLITE_HEAD,'').trim());
+  const otherStage=/^(?:(?:本轮|本次|这次|现在)\s*)*(?:不要|不用|无需|不必|别|不|勿|禁止|暂不)(?:再|重新|重复|新)?(?:付费生成(?:新?视频)?|生成(?:新?视频)?|新建供应商(?:订单|任务)|提交供应商(?:订单|任务)|发布|上传|改计划)[！!\s]*$/u;
+  const work=clauses.filter(c=>!otherStage.test(c)),command=work.join('，');
+  if(!command||work.some(c=>heldTask(c.replace(CONTINUE_HEAD,'')))||heldTask(command)||/[?？]|如何|怎么|为什么|是否|能否|可否|可以吗/u.test(command)
+    ||/如果|假如|假设|要是|除非|只有.{0,20}才|未经|未获|(?:尚未|尚待|还没).{0,12}(?:确认|同意|批准|授权)|须经|需经|征求|还没同意|(?:等|待)(?:我|你|用户)?.{0,8}(?:确认|同意|批准)/u.test(command)
+    ||/(?:没(?:有)?|未|并未|不曾)(?:同意|批准|授权)|(?:需要|须要|必须).{0,8}(?:确认|同意|批准|授权)/u.test(command)
+    ||/(?:引用|转述|据说|听说|仅供|举例|例如|比如)|(?:他说|她说|客户说|老板说)/u.test(command)
+    ||/(?:另一个|另一条|另一段|下一条|下一段|其他|新的?)(?:源视频|视频|素材)|(?:换用|更换|替换)(?:原)?(?:视频|素材|源)/u.test(command)
+    ||LOCAL_COMPONENT_HOLD.test(command)
+    ||work.some(c=>/^(?:请|本轮|本次|现在)?(?:禁止|不能|不许)(?:再|继续|重新)?(?:开始|执行|运行|渲染|制作|处理)[！!\s]*$/u.test(c))
+    ||/(?:暂停|暂缓|停止|取消)(?:本次|这次|当前|原)?(?:本地)?(?:后期|制作|处理|执行|任务|操作)|(?:先别|先不要|暂时别|先不)(?:开始|执行|渲染|制作|处理)/u.test(command))return false;
+  // The existing local action and its components may occupy different sentences.
+  return /(?:字幕|封面|本地后期)/u.test(command)&&work.some(c=>/^(?:继续|完成|重新制作|制作|重做|做|添加|加上?|处理|(?:给|为|把)(?:原|刚才(?:生成的)?|这(?:个|条)?|本(?:次|条)(?:生成的)?|已生成的)(?:视频|任务|片)(?:的)?(?:制作|添加|加上?|处理|完成))/u.test(c));
 }
 
 /** Every operation and attempt id this pipeline has recorded: its operation history. */

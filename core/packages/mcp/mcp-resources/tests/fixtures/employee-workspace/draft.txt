@@ -1,1 +1,0 @@
-Synthetic employee draft for metadata-only path checks.

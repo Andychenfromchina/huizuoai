@@ -18,12 +18,11 @@ def _text(value, limit):
     return isinstance(value, str) and bool(value.strip()) and len(value) <= limit and not re.search(r"[\x00-\x1f\x7f]", value)
 
 
-CONTEXT_CORRECTION_LIMIT = 8
 CONTEXT_KINDS = ("COMMON_WORD", "PROTECTED_ENTITY", "AMOUNT", "UNCERTAIN")
 
 
 def context_correction_applies(original, replacement, context=None):
-    if context != "COMMON_WORD":
+    if context not in ("COMMON_WORD", "PROTECTED_ENTITY"):
         return False
     han = r"[\u3007\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003134f]+"
     if not re.fullmatch(han, original) or not re.fullmatch(han, replacement) or not 1 <= len(original) <= 4 or len(original) != len(replacement):
@@ -92,7 +91,7 @@ def validate_dialogue_plan(request, words):
         _require("context" not in evidence or evidence["kind"] == "CONTEXT_ONLY" and evidence["context"] in CONTEXT_KINDS)
         seen.add(index)
         if change["text"] != change["originalText"] and (evidence["kind"] != "CONTEXT_ONLY"
-                or contextual <= CONTEXT_CORRECTION_LIMIT and context_correction_applies(change["originalText"], change["text"], evidence.get("context"))):
+                or context_correction_applies(change["originalText"], change["text"], evidence.get("context"))):
             replacements.append({"wordIndex": index, "text": change["text"]})
     revision = request.get("subtitleRevision")
     _require((revision is None and not replacements) or isinstance(revision, dict) and revision.get("replacements") == replacements)

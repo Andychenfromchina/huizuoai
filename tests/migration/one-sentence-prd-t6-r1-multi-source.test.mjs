@@ -1,3 +1,8 @@
+// stage2-r75 migration note: adapted from the R71 source tree
+// (tests/migration/one-sentence-prd-t6-r1-multi-source.test.mjs, sha256 16b5675b…).
+// The only change is the 1 core/packages→packages location: the R71 tree keeps
+// it under core/, the candidate keeps it at the repository root (no core/ layer).
+// All assertions, fixtures and imports are otherwise byte-identical to the R71 test.
 import {root,mod,createHost,createWorld,SESSION,SID,OWNER} from './one-sentence-prd-t6-r1-modules.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -5,7 +10,7 @@ import {mkdtempSync,realpathSync,mkdirSync,writeFileSync,readFileSync,rmSync} fr
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createHash} from 'node:crypto';
-const {VideoSettingsEngine}=await import(new URL('core/packages/settings/video-settings/src/engine.ts',root));
+const {VideoSettingsEngine}=await import(new URL('packages/settings/video-settings/src/engine.ts',root));
 const {compositionPlan}=await import(new URL('app/input/packages/dsh-local-media-drawing/media-composition.mjs',root));
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const ok=value=>({value,content:[{type:'text',text:JSON.stringify(value)}]});

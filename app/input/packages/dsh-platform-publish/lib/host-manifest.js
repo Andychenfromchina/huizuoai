@@ -12,7 +12,7 @@ const identity = value => value?.[Symbol.for('cordis.original')] ?? value;
 const reject = () => { throw new PlatformBridgeError('DIRECT_PUBLISH_MANIFEST_PATH_INVALID', '清单未绑定当前任务的已授权作品版本', 400); };
 const hash = value => /^[a-f0-9]{64}$/.test(value ?? '');
 const text = value => typeof value === 'string' && value.length > 0 && value.length <= 300 && !/[\x00-\x1f\x7f]/.test(value);
-const encode = row => HOST_MANIFEST_PREFIX + Buffer.from(JSON.stringify(row)).toString('base64url') + '.json';
+export const encodeHostManifestReference = row => HOST_MANIFEST_PREFIX + Buffer.from(JSON.stringify(row)).toString('base64url') + '.json';
 
 async function bytesAt(path) {
   if (!isAbsolute(path) || resolve(path) !== path || await realpath(path) !== path) reject();
@@ -26,7 +26,7 @@ async function bytesAt(path) {
   } finally { await file.close(); }
 }
 
-function contentWithoutModes(value) {
+export function contentWithoutModes(value) {
   const copy = structuredClone(value);
   delete copy.publication_modes;
   for (const plan of Object.values(copy.platforms ?? {}))
@@ -42,7 +42,7 @@ export function createHostManifestAccess(ctx, sessionAuthority, isClosed) {
     if (!active || isClosed() || !active.readOnly && active.reference !== reference) reject();
     let row;
     try { row = JSON.parse(Buffer.from(reference.slice(HOST_MANIFEST_PREFIX.length, -5), 'base64url').toString()); } catch { reject(); }
-    if (!Array.isArray(row) || row.length !== 6 || encode(row) !== reference) reject();
+    if (!Array.isArray(row) || row.length !== 6 || encodeHostManifestReference(row) !== reference) reject();
     const [sessionId, taskId, workId, version, fileName, sha256] = row;
     if (![sessionId, taskId, workId, fileName].every(text) || !Number.isSafeInteger(version) || version < 1
       || fileName !== basename(fileName) || /[\\/]/.test(fileName) || !hash(sha256)) reject();
@@ -86,7 +86,9 @@ export function createHostManifestAccess(ctx, sessionAuthority, isClosed) {
       }
     }
     await assertCurrent();
-    return { path, bytes, assertCurrent, assertAssetPath: path => paths.assertContentReadPath(path) };
+    return { path, bytes, assertCurrent, assertAssetPath: path => paths.assertContentReadPath(path),
+      workRevision: structuredClone({task,workId,version,baseVersion:receipt.redo_of_version??null,request:bound.identities?.workActionRequest??null,
+        ...(hash(bound.snapshot?.ingest?.originalSource?.sha256)?{sourceSha256:bound.snapshot.ingest.originalSource.sha256}:{})}) };
   }
   return Object.freeze({
     resolve: resolveReference,
@@ -98,7 +100,7 @@ export function createHostManifestAccess(ctx, sessionAuthority, isClosed) {
       if (!agent || identity(agent.session) !== identity(exec.agent.session)) reject();
       const member = sessionAuthority.captureMember({ ...exec, agent });
       if (binding.sessionId !== agent.session.id || !hash(binding.sha256)) reject();
-      const reference = encode([binding.sessionId,binding.taskId,binding.workId,binding.version,basename(path),binding.sha256]);
+      const reference = encodeHostManifestReference([binding.sessionId,binding.taskId,binding.workId,binding.version,basename(path),binding.sha256]);
       const active = { reference, member, signal:exec.signal };
       return scope.run(active, async () => {
         const loaded = await resolveReference(reference);

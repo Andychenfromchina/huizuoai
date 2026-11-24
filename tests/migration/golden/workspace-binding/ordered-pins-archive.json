@@ -1,0 +1,52 @@
+{
+  "schema": "huizuo-golden-workspace-binding-fixture.v1",
+  "class": "ordered-pins-archive",
+  "synthetic": true,
+  "byteOrigin": "real-write-path",
+  "description": "First boot over a stored session history: the real registry bootstrap groups sessions by canonical cwd into workspaces (beta first — its newest session is newer), accounting each workspace newest-first (s2 before s1). Then through the live registry: s1 pinned, s2 pinned (pin order is most-recent-first), then s2 archived — the archive write drops the pin in the same durable write and keeps the workspace accounting slot.",
+  "workspaceDirs": [
+    "workspaces/alpha",
+    "workspaces/beta"
+  ],
+  "sessions": [
+    {
+      "id": "golden-ws-s1",
+      "cwdKey": "workspaces/alpha",
+      "createdAt": 100
+    },
+    {
+      "id": "golden-ws-s2",
+      "cwdKey": "workspaces/alpha",
+      "createdAt": 200
+    },
+    {
+      "id": "golden-ws-s3",
+      "cwdKey": "workspaces/beta",
+      "createdAt": 300
+    }
+  ],
+  "sandboxRootAtGeneration": "/private/var/folders/gf/pwsdn9l145b66dkjd8tqw2s00000gn/T/golden-wsb-gen-Ug2oRt",
+  "unitText": "{\n  \"unit\": {\n    \"name\": \"workspace\",\n    \"version\": 2\n  },\n  \"global\": {\n    \"initialized\": true,\n    \"workspaceIds\": [\n      \"2e3c1d87-940e-486c-a352-167a26412c84\",\n      \"236f796e-8f30-4613-8395-2cd0d8a50932\"\n    ],\n    \"archivedSessionIds\": [\n      \"golden-ws-s2\"\n    ],\n    \"pinnedSessionIds\": [\n      \"golden-ws-s1\"\n    ]\n  },\n  \"tables\": {\n    \"workspaces\": {\n      \"2e3c1d87-940e-486c-a352-167a26412c84\": {\n        \"path\": \"/private/var/folders/gf/pwsdn9l145b66dkjd8tqw2s00000gn/T/golden-wsb-gen-Ug2oRt/workspaces/beta\",\n        \"title\": \"beta\",\n        \"sessionIds\": [\n          \"golden-ws-s3\"\n        ],\n        \"createdAt\": \"1970-01-01T00:00:00.300Z\",\n        \"updatedAt\": \"1970-01-01T00:00:00.300Z\"\n      },\n      \"236f796e-8f30-4613-8395-2cd0d8a50932\": {\n        \"path\": \"/private/var/folders/gf/pwsdn9l145b66dkjd8tqw2s00000gn/T/golden-wsb-gen-Ug2oRt/workspaces/alpha\",\n        \"title\": \"alpha\",\n        \"sessionIds\": [\n          \"golden-ws-s2\",\n          \"golden-ws-s1\"\n        ],\n        \"createdAt\": \"1970-01-01T00:00:00.200Z\",\n        \"updatedAt\": \"1970-01-01T00:00:00.200Z\"\n      }\n    }\n  }\n}\n",
+  "expect": {
+    "boot": "ok",
+    "order": [
+      "2e3c1d87-940e-486c-a352-167a26412c84",
+      "236f796e-8f30-4613-8395-2cd0d8a50932"
+    ],
+    "membership": {
+      "236f796e-8f30-4613-8395-2cd0d8a50932": [
+        "golden-ws-s2",
+        "golden-ws-s1"
+      ],
+      "2e3c1d87-940e-486c-a352-167a26412c84": [
+        "golden-ws-s3"
+      ]
+    },
+    "archived": [
+      "golden-ws-s2"
+    ],
+    "pinned": [
+      "golden-ws-s1"
+    ]
+  }
+}

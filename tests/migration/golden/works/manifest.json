@@ -1,0 +1,147 @@
+{
+  "schema": "huizuo-golden-work-fixture.v1",
+  "class": "manifest",
+  "synthetic": true,
+  "description": "Completed version whose render receipt pins the manifest (path + sha256), the snapshot pin and the declared video/cover artifacts; recovery keeps every pin byte-exact and the receipt bound to its version operation and number.",
+  "ownerKey": "7ff0daf83bdad6b0e66484bd924c1ec3040b072cab88a313987ca993f9899797",
+  "ledger": {
+    "days": {},
+    "events": {},
+    "operations": {},
+    "ownerKey": "7ff0daf83bdad6b0e66484bd924c1ec3040b072cab88a313987ca993f9899797",
+    "revision": 1,
+    "schemaVersion": 1,
+    "works": {
+      "golden-work-manifest": {
+        "cwd": "/golden/cwd",
+        "displayId": "GOLDEN-9002",
+        "grants": {
+          "session": {
+            "enabled": true,
+            "revision": 1
+          }
+        },
+        "task": {
+          "sessionId": "golden-session-works",
+          "taskId": "golden-task-works"
+        },
+        "versions": [
+          {
+            "artifacts": [
+              {
+                "bytes": 2000,
+                "height": 1920,
+                "kind": "video",
+                "parentSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "path": "/golden/out/final.mp4",
+                "renderGraphVersion": 1,
+                "role": "final-video",
+                "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "width": 1080
+              },
+              {
+                "bytes": 1000,
+                "height": 1440,
+                "kind": "cover",
+                "orientation": "vertical",
+                "path": "/golden/out/cover.png",
+                "platform": "douyin",
+                "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "width": 1080
+              }
+            ],
+            "kind": "make",
+            "operationId": "golden-op-manifest",
+            "receipt": {
+              "artifacts": [
+                {
+                  "bytes": 2000,
+                  "height": 1920,
+                  "kind": "video",
+                  "parentSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "path": "/golden/out/final.mp4",
+                  "renderGraphVersion": 1,
+                  "role": "final-video",
+                  "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "width": 1080
+                },
+                {
+                  "bytes": 1000,
+                  "height": 1440,
+                  "kind": "cover",
+                  "orientation": "vertical",
+                  "path": "/golden/out/cover.png",
+                  "platform": "douyin",
+                  "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "width": 1080
+                }
+              ],
+              "editing": {
+                "artifacts": [],
+                "integratedSubtitle": {
+                  "path": "/golden/out/final.mp4",
+                  "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "status": "RENDERED_LOCAL"
+                },
+                "qc": {
+                  "semantic": "UNVERIFIED"
+                },
+                "schemaVersion": 1
+              },
+              "manifest_path": "/golden/out/manifest.json",
+              "manifest_sha256": "6666666666666666666666666666666666666666666666666666666666666666",
+              "operation_id": "golden-op-manifest",
+              "output_root": "/golden/out",
+              "redo_of_version": null,
+              "request_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+              "schema_version": "baishang-video-settings-render.v1",
+              "session_id": "golden-session-works",
+              "snapshot": {
+                "file_sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+                "id": "golden-snapshot-1",
+                "path": "/golden/out/snapshot.json",
+                "sha256": "4444444444444444444444444444444444444444444444444444444444444444"
+              },
+              "task_id": "golden-task-works",
+              "version": 1
+            },
+            "requestDigest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "reservationId": "golden-res-m",
+            "status": "COMPLETED",
+            "version": 1
+          }
+        ],
+        "workId": "golden-work-manifest"
+      }
+    }
+  },
+  "expect": {
+    "revision": 1,
+    "works": {
+      "golden-work-manifest": {
+        "versions": [
+          [
+            1,
+            "COMPLETED"
+          ]
+        ],
+        "receipt": {
+          "version": 1,
+          "manifestPath": "/golden/out/manifest.json",
+          "manifestSha256": "6666666666666666666666666666666666666666666666666666666666666666",
+          "artifacts": [
+            [
+              "video",
+              "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            ],
+            [
+              "cover",
+              "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            ]
+          ]
+        }
+      }
+    },
+    "integratedSubtitle": "RENDERED_LOCAL"
+  }
+}

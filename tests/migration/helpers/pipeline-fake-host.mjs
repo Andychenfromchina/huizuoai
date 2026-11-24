@@ -5,7 +5,20 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
+import { registerHooks } from 'node:module';
 import { pathToFileURL } from 'node:url';
+
+let legacyLayoutHooksInstalled = false;
+function installLegacyLayoutHooks() {
+  if (legacyLayoutHooksInstalled) return;
+  legacyLayoutHooksInstalled = true;
+  registerHooks({ resolve(specifier, context, next) {
+    // The R71 source tree has core/packages and core/vendor beside app; the
+    // candidate source tree flattens those two roots without changing the App layout.
+    const mapped = specifier.replace('core/packages/', 'packages/').replace('core/vendor/', 'vendor/');
+    return next(mapped, context);
+  } });
+}
 
 export const SID = 'a1b2c3d4e5f60718';          // session handle (task-record file name)
 export const SESSION = 'session-c11';
@@ -13,6 +26,7 @@ export const OWNER = Object.freeze({ memberId: 'member-1', platformOrigin: 'http
 const sha = v => createHash('sha256').update(typeof v === 'string' ? v : JSON.stringify(v)).digest('hex');
 
 export async function loadHost(entry) {
+  installLegacyLayoutHooks();
   const lib = join(entry, 'app/agent-host/lib');
   const imp = f => import(pathToFileURL(join(lib, f)).href);
   return { pipelines: await imp('pipelines.mjs'), records: await imp('task-record.mjs'), settings: await imp('task-settings.mjs'), index: await imp('index.mjs'),
@@ -31,7 +45,8 @@ export function defaultRoles() {
 export function createWorld(overrides = {}) {
   const world = {
     styles: { subtitle: { fontSizePx: 64, fontId: 'font-1' }, subtitleRatios: { '16:9': { fontSizePx: 40 } },
-      covers: { douyin: { vertical: { title: { fontId: 'font-1' } }, horizontal: { title: { fontId: 'font-1' } } } },
+      covers: Object.fromEntries(['douyin', 'wechat_channels', 'kuaishou'].map(platform => [platform,
+        { vertical: { title: { fontId: 'font-1' } }, horizontal: { title: { fontId: 'font-1' } } }])),
       editing: { pace: 'natural', pause: 'moderate', targetDuration: { mode: 'smart' }, color: { mode: 'original' }, audio: { originalEnabled: true, originalVolume: 1 } },
       generation: { provider: { configId: 'cfg-1', credentialRef: 'cred-ref-1' }, ratio: '9:16', duration: 5, presentation: {} } },
     fonts: [{ fontId: 'font-1', family: 'Noto Sans CJK SC', available: true }],
@@ -47,6 +62,10 @@ export function createWorld(overrides = {}) {
     onPrepare: null,
     readiness: null,            // baishangReadiness.check implementation (READINESS-CONTRACT v1), or null (service absent)
     nextVersion: 1,
+    // The legacy in-memory manifest has no video pin. Real-file identity and failure cases
+    // are covered by subtitle-publish-gate.test.mjs with the incident render evidence.
+    readFile: path => String(path).endsWith('editing/subtitle-coverage-report.v1.json')
+      ? JSON.stringify({ schema: 'subtitle-coverage-report.v1', verdict: 'OK', coverageRatio: 1, uncoveredRegions: [], scriptInferred: { count: 0 } }) : '{}',
     ...overrides,
   };
   world.revision = () => sha(world.styles);
@@ -65,7 +84,8 @@ function receipt(world, request, extra = {}) {
     styles: world.styles, targets: request.targets ?? [{kind:'cover',platform:'douyin',orientation:'vertical'}] }));
   return { schema_version: 'baishang-video-settings-render.v1', operation_id: request.operationId, version, work_id: work, task_id: request.task?.taskId,
     output_root: '/out/work-1', artifacts: [{ kind: 'video', role: 'final', path: `v${version}.mp4` }, { kind: 'cover', path: `v${version}-cover.png` },
-      { kind: 'publish-manifest', note: 'publish-manifest', path: `v${version}-manifest.json` }], checks: [{ name: 'qc', status: 'PASS' }], ...extra };
+      { kind: 'publish-manifest', note: 'publish-manifest', path: `v${version}-manifest.json` },
+      ...(world.subtitleCoverageText ? [{ kind: 'receipt', role: 'subtitle-coverage', path: 'editing/subtitle-coverage-report.v1.json', sha256: sha(world.subtitleCoverageText) }] : [])], checks: [{ name: 'qc', status: 'PASS' }], ...extra };
 }
 
 /** Host step tools (what the pipelines call through ctx.tools.execute with parent set). */
@@ -191,7 +211,7 @@ export function stepTools(world) {
     ark_generation_execute(args) {
       if (world.executeFails?.length) { const code = world.executeFails.shift(); (world.refusedJobs ??= []).push(args.jobPath); return err(code, '执行未接受'); }
       world.executed = (world.executed ?? 0) + 1; (world.executedJobs ??= []).push(args.jobPath); return ok({ ok: true }); },
-    ark_generation_complete() { return ok({ phase: 'DELIVERED', durableJobId: world.lastJobId ?? 'job-1', revision: 3, video: { path: '/ws/ark/out/source.mp4' }, qc: { duration_seconds: 5 } }); },
+    ark_generation_complete() { return ok(world.completeReceipt ?? { phase: 'DELIVERED', durableJobId: world.lastJobId ?? 'job-1', revision: 3, video: { path: '/ws/ark/out/source.mp4' }, qc: { duration_seconds: 5 } }); },
     ark_generation_status() { return ok(world.status ?? { durableJobId: world.lastJobId ?? 'job-1', revision: 3, phase: 'DELIVERED', providerBill: 'UNKNOWN', memberCharge: 'UNKNOWN' }); },
     ark_generation_character_status() {
       return ok({ schema_version: 'baishang-character-directory.v1', catalog_revision: 'c'.repeat(64), characters: world.roles.map(r => ({ character_id: r.id, character_name: r.name,
@@ -210,12 +230,23 @@ export function createHost(mod, world, { userData = mkdtempSync(join(tmpdir(), '
   const agent = { id: 'employee', session };
   let seq = 0;
   const execute = async input => {
-    world.calls.push({ name: input.name, args: structuredClone(input.arguments), host: input.parent !== undefined, bound: globalThis[Symbol.for('huizuo.task-settings.scope.v1')]?.current?.()?.sha256 ?? null });
-    for (const g of guards) { const reason = g({ ...input, agent }); if (reason) return err('GUARD', reason); }
-    if (registered.has(input.name) && input.parent === undefined) { const v = await registered.get(input.name).execute(input.arguments, { ...input, agent }); return ok(v); }
-    const tool = tools[input.name];
-    if (!tool) return err('TOOL_NOT_FOUND', input.name);
-    return tool(input.arguments ?? {});
+    const batch = input.calls !== undefined;
+    const calls = batch ? input.calls : [{ id: input.callId, name: input.name, arguments: JSON.stringify(input.arguments) }];
+    const results = [];
+    for (const block of calls) {
+      const current = { ...input, name: block.name, callId: block.id,
+        arguments: typeof block.arguments === 'string' ? JSON.parse(block.arguments) : block.arguments };
+      world.calls.push({ name: current.name, args: structuredClone(current.arguments), host: current.parent !== undefined, bound: globalThis[Symbol.for('huizuo.task-settings.scope.v1')]?.current?.()?.sha256 ?? null });
+      let result;
+      for (const g of guards) { const reason = g({ ...current, agent }); if (reason) { result = err('GUARD', reason); break; } }
+      if (result === undefined && registered.has(current.name) && current.parent === undefined) result = ok(await registered.get(current.name).execute(current.arguments, { ...current, agent }));
+      if (result === undefined) {
+        const tool = tools[current.name];
+        result = tool ? await tool(current.arguments ?? {}) : err('TOOL_NOT_FOUND', current.name);
+      }
+      results.push({ callId: block.id, result });
+    }
+    return batch ? { results, additionalContexts: [], concluded: false } : results[0].result;
   };
   const ctx = {
     tools: { register(def) { registered.set(def.name, def); return () => {}; }, guard(fn) { guards.push(fn); return () => {}; }, get: n => registered.get(n), execute },
@@ -257,7 +288,9 @@ export function createHost(mod, world, { userData = mkdtempSync(join(tmpdir(), '
   }
   for (const [name, value] of Object.entries(extraServices)) services.set(name, value);
   const records = mod.records.createTaskRecords({ userDataRoot: userData });
-  const config = { workspace, writeFile: async (path, text) => { (world.written ??= []).push({ path, text }); }, readFile: () => '{}', ...(world.preset ? { preset: world.preset } : { preset: { resultLimit: 2000, loopLimit: 3, stepBudget: 60, effortRouting: { plan: 'max', relay: 'low' },
+  const config = { workspace, writeFile: async (path, text) => { (world.written ??= []).push({ path, text }); },
+    readFile: path => world.subtitleCoverageText && String(path).endsWith('editing/subtitle-coverage-report.v1.json') ? world.subtitleCoverageText : (world.readFile ?? (() => '{}'))(path),
+    ...(world.preset ? { preset: world.preset } : { preset: { resultLimit: 2000, loopLimit: 3, stepBudget: 60, effortRouting: { plan: 'max', relay: 'low' },
     // R69 UR-13: the post-process retry knobs, with short backoff (200 ms) and no card wait, so the fake Host's runs stay fast.
     postprocessRetry: { maxAttempts: 3, backoffMs: [200, 200], readyWaitMs: 0 } } }) };
   mod.pipelines.registerPipelines({ ctx, records, sidOf: () => SID, config });

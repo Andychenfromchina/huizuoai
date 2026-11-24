@@ -30,4 +30,4 @@ Host 校验当前身份和素材，完成 `reserveExecution`，冻结所选比�
 
 公开 reviseSubtitle 的 wordIndex 取当前 proofread.words 可见有序序列，Host 再映射回原转写并合并已有修订；同一词最新修订生效。每次 1～1000 个不重复索引，合并后仍最多 1000 个；文字非空、无控制字符且每项最多 120 个 Unicode 码点。源仍为已授权原始/工作素材，不由调用方选择带字幕成品。
 
-交付沿既有 delivery_result({inputPath})：报告提供真实 task_id、显式 Vn 和匹配的成片工件，由配套 Host 按[原始回执附件合同](references/video-settings-requests.md#host-原始回执附件)核对原请求、快照、editing 回执、唯一成片和字幕，并向新准备报告加入原 run 的渲染凭据。内部 reportArtifacts 不是公开参数；不手填 owner/权限、不猜 render-result 路径、不重写 JSON 或借另一 run 补证据。该配套合同已获源码采用；实际运行版本和本次交付仍以当前 Host 返回的回执为准，普通视频卡验收单独记录。技术 QC、字幕同步/语义/听辨、人工验收和平台发布分别报告，不把技术 PASS 写成制作全部完成。
+交付由 Host 内部 `delivery_result({inputPath})` 处理，不是员工公开调用入口：正式流水线报告提供真实 task_id、显式 Vn 和匹配的成片工件，由配套 Host 按[原始回执附件合同](references/video-settings-requests.md#host-原始回执附件)核对原请求、快照、editing 回执、唯一成片和字幕，并向新准备报告加入原 run 的渲染凭据。内部 reportArtifacts 不是公开参数；不手填 owner/权限、不猜 render-result 路径、不重写 JSON 或借另一 run 补证据。手工补充原卡没有公开入口时保留原卡、证据与缺口。该配套合同已获源码采用；实际运行版本和本次交付仍以当前 Host 返回的回执为准，普通视频卡验收单独记录。技术 QC、字幕同步/语义/听辨、人工验收和平台发布分别报告，不把技术 PASS 写成制作全部完成。

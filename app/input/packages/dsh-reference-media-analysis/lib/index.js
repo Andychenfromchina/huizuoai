@@ -9,8 +9,9 @@ import { inputSchemas, fail } from './contracts.js';
 export const name='baishang-reference-media-analysis';
 export const inject=['tools','baishangLocalMaterials','attachments'];
 const routes={baishang_media_prepare:'prepare',baishang_reference_media_wrapper:'reference',baishang_prompt_director_wrapper:'prompt',baishang_av_qc_wrapper:'qc',baishang_media_export:'export'};
-export function registerPlanningTools(ctx,{workspaceRoot,getRoot,mediaProcessesAllowed=true,pathProtection}) {
+export function registerPlanningTools(ctx,{workspaceRoot,getRoot,mediaProcessesAllowed=true,pathProtection,enabledTools=Object.keys(routes)}) {
   if(typeof mediaProcessesAllowed!=='boolean')fail('MEDIA_PROCESS_CAPABILITY_CONFIG_INVALID');
+  if(!Array.isArray(enabledTools)||enabledTools.length===0||new Set(enabledTools).size!==enabledTools.length||enabledTools.some(name=>!Object.hasOwn(routes,name)))fail('MEDIA_TOOL_SELECTION_INVALID');
   if(typeof workspaceRoot!=='string'||!isAbsolute(workspaceRoot)||resolve(workspaceRoot)!==workspaceRoot||/[\0\r\n]/u.test(workspaceRoot))fail('MEDIA_WORKSPACE_REQUIRED');
   if(pathProtection!==undefined&&(!pathProtection||typeof pathProtection!=='object'||Array.isArray(pathProtection)||
     Object.keys(pathProtection).some(key=>!['workspaceRoot','appDataRoot','readOnlyPaths','readProtectedPaths'].includes(key))||
@@ -20,6 +21,7 @@ export function registerPlanningTools(ctx,{workspaceRoot,getRoot,mediaProcessesA
   catch{fail('MEDIA_PATH_PROTECTION_CONFIG_INVALID');}
   const pipeline=createPipeline({getRoot,outputRoot:join(workspaceRoot,'media-output'),protection});
   for(const [toolName,method]of Object.entries(routes)){
+    if(!enabledTools.includes(toolName))continue;
     const mainOnly=method==='prepare'||method==='export';
     const definition={name:toolName,description:mainOnly?'主员工本地素材绑定或派生工件读取；prepare 接受规范绝对路径或当前会话目录相对 media_path+media_sha256，或仅 attachment_id 绑定当前会话实际视频附件，三者互斥；第三模式仅 local_exec_call_id+local_exec_media_path（该已完成run内相对mp4/mov）+media_sha256，local_exec_call_id 必须是当前会话生成该文件的 baishang_local_exec 原始 tool/call 的 callId（如 call_...），不是 output_root 的 run-... 目录名；须真实 COMPLETED/exit_code=0 回执。渲染成功但尾随命令导致整次 FAILED 也不能直接准入，不能自填output_root或状态。材料路径模式可加 asr_transcript_path（已结束run内绝对JSON）、asr_transcript_sha256、asr_media_offset_seconds（连续1x声明偏移）；外部成果目录还须 asr_local_exec_call_id 绑定当前会话真实已完成的 local_exec 原call，同run JSON/WAV；不能与人工transcript_path或attachment_id混用。ASR来源和时间映射仅保留声明，不等于语音准确或同源已核验。不上传、不发布。':'单角色确定性本地证据处理；不提供通用 Skill、路径、命令、浏览器、付费或发布能力。',parameters:inputSchemas[method],
       output:{schema:{type:'object'},render:(_args,value)=>[{type:'text',text:JSON.stringify(value)}]},
@@ -71,6 +73,6 @@ export function apply(ctx,config={}){
   if(typeof config.workspaceRoot!=='string')fail('MEDIA_WORKSPACE_REQUIRED');
   // Read the Host-owned source on every operation; rc2 SettingsForms does not
   // expose the legacy settings.get namespace API or own another root value.
-  const pipeline=registerPlanningTools(ctx,{workspaceRoot:config.workspaceRoot,mediaProcessesAllowed:config.mediaProcessesAllowed,pathProtection:config.pathProtection,getRoot:()=>ctx.baishangLocalMaterials.get('baishang-local-materials')?.root ?? config.workspaceRoot});
+  const pipeline=registerPlanningTools(ctx,{workspaceRoot:config.workspaceRoot,mediaProcessesAllowed:config.mediaProcessesAllowed,pathProtection:config.pathProtection,enabledTools:config.enabledTools,getRoot:()=>ctx.baishangLocalMaterials.get('baishang-local-materials')?.root});
   ctx.effect(()=>()=>pipeline.close(),'baishang-reference-media-analysis: clear ephemeral references');
 }

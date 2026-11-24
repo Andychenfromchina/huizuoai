@@ -1,3 +1,10 @@
+// stage2-r81 migration note: adapted from the R71 source tree
+// (tests/migration/cover-source-clock.test.mjs, sha256 962ea469733f3e808951616996d5358299e5bc9eec95f35dbc918aa069aff6fa).
+// Candidate-only loader adaptations: core/packages -> packages; resolve
+// atomic-write to its candidate lib/types build; resolve dsh-tools and its
+// two direct runtime imports to candidate official TypeScript sources.
+// The test-local TypeScript loader covers exactly those added sources.
+// Test assertions, fixtures, Python coordinate checks and product files are unchanged.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
@@ -5,14 +12,15 @@ import {registerHooks,stripTypeScriptTypes} from 'node:module';
 import {mkdtemp,realpath,writeFile,readFile,rm,cp} from 'node:fs/promises';
 import {join,basename} from 'node:path';
 import {tmpdir} from 'node:os';
+import {fileURLToPath} from 'node:url';
 registerHooks({resolve(s,c,n){
- const aliases={'@deepseek-ai/dsh-atomic-write':'core/packages/util/atomic-write/lib/index.js','@deepseek-ai/dsh-tools':'core/packages/core/tools/lib/types/json-schema.js'};
+ const aliases={'@deepseek-ai/dsh-atomic-write':'packages/util/atomic-write/lib/types/index.js','@deepseek-ai/dsh-tools':'packages/core/tools/src/json-schema.ts','@deepseek-ai/dsh-llm':'packages/llm/llm/src/error.ts','@deepseek-ai/dsh-util-values':'packages/util/values/src/index.ts'};
  if(aliases[s])return {url:new URL('../../'+aliases[s],import.meta.url).href,shortCircuit:true};
- if(s==='./types.js'&&c.parentURL?.endsWith('/video-settings/src/tool-schema.js'))return {url:new URL('../../core/packages/settings/video-settings/src/types.ts',import.meta.url).href,shortCircuit:true};return n(s,c);
-},load(u,c,n){const r=n(u,c);if(u.includes('/video-settings/src/')&&u.endsWith('.ts'))return {format:'module',source:stripTypeScriptTypes(Buffer.from(r.source).toString(),{mode:'transform'}),shortCircuit:true};return r;}});
-const {VideoSettingsEngine,validateCoverIntent}=await import(process.env.P1_ENGINE_MODULE??'../../core/packages/settings/video-settings/src/engine.ts');
-const {VideoSettingsStore}=await import('../../core/packages/settings/video-settings/src/store.ts');
-const {getStyle,styleSha256,canonicalJson}=await import('../../core/packages/settings/video-settings/src/style.ts');
+ if(s==='./types.js'&&c.parentURL?.endsWith('/video-settings/src/tool-schema.js'))return {url:new URL('../../packages/settings/video-settings/src/types.ts',import.meta.url).href,shortCircuit:true};return n(s,c);
+},load(u,c,n){const r=n(u,c);if((u.includes('/video-settings/src/')||u.includes('/packages/core/tools/src/')||u.endsWith('/packages/llm/llm/src/error.ts')||u.endsWith('/packages/util/values/src/index.ts'))&&u.endsWith('.ts'))return {format:'module',source:stripTypeScriptTypes(Buffer.from(r.source).toString(),{mode:'transform'}),shortCircuit:true};return r;}});
+const {VideoSettingsEngine,validateCoverIntent}=await import(process.env.P1_ENGINE_MODULE??'../../packages/settings/video-settings/src/engine.ts');
+const {VideoSettingsStore}=await import('../../packages/settings/video-settings/src/store.ts');
+const {getStyle,styleSha256,canonicalJson}=await import('../../packages/settings/video-settings/src/style.ts');
 const {createHash}=await import('node:crypto');
 async function previewInput(t,frameSeconds,kind='video',clipped=false){
  const dir=await realpath(await mkdtemp(join(tmpdir(),'cover-preview-')));
@@ -39,7 +47,7 @@ async function previewInput(t,frameSeconds,kind='video',clipped=false){
  return captured;
 }
 
-const media=new URL('../../app/input/packages/dsh-local-media-drawing/',import.meta.url).pathname;
+const media=fileURLToPath(new URL('../../app/input/packages/dsh-local-media-drawing/',import.meta.url));
 const prelude=String.raw`
 import sys, math, ast
 from pathlib import Path

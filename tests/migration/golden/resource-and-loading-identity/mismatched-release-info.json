@@ -1,0 +1,53 @@
+{
+  "schema": "huizuo-golden-resource-identity-fixture.v1",
+  "class": "mismatched-release-info",
+  "synthetic": true,
+  "byteOrigin": "real-write-path (sealed with execution), then release-info written with a different synthetic buildId",
+  "description": "A sealed tree whose release-info.json names a different buildId than the descriptor execution record. Recovery must report `mismatch` with a null buildNumber and the descriptor-side buildId — never guessing a core/app version — while the descriptor still reads, verifies, and launches `recorded`: the launch identity surface does not consult release-info.",
+  "files": {
+    "baishang-entry/desktop-runtime.json": "{\n  \"schemaVersion\": 1,\n  \"release\": {\n    \"schemaVersion\": 1,\n    \"version\": \"1.0.0\",\n    \"nodeVersion\": \"24.17.0\",\n    \"pnpmVersion\": \"11.7.0\",\n    \"hostProtocolVersion\": 4\n  },\n  \"platform\": \"darwin\",\n  \"arch\": \"arm64\",\n  \"sharedPackages\": [\n    {\n      \"name\": \"@deepseek-ai/cordis\",\n      \"version\": \"1.0.0\",\n      \"path\": \"node_modules/@deepseek-ai/cordis\"\n    },\n    {\n      \"name\": \"@deepseek-ai/dsh\",\n      \"version\": \"1.0.0\",\n      \"path\": \"node_modules/@deepseek-ai/dsh\"\n    },\n    {\n      \"name\": \"@deepseek-ai/dsh-base\",\n      \"version\": \"1.0.0\",\n      \"path\": \"node_modules/@deepseek-ai/dsh-base\"\n    },\n    {\n      \"name\": \"@deepseek-ai/dsh-desktop-host\",\n      \"version\": \"1.0.0\",\n      \"path\": \"node_modules/@deepseek-ai/dsh-desktop-host\"\n    },\n    {\n      \"name\": \"@deepseek-ai/dsh-web-app\",\n      \"version\": \"1.0.0\",\n      \"path\": \"node_modules/@deepseek-ai/dsh-web-app\"\n    }\n  ],\n  \"files\": [\n    {\n      \"path\": \"node_modules/@deepseek-ai/cordis/index.js\",\n      \"bytes\": 27,\n      \"sha256\": \"d6d0c8ab29e52bb0b0ba1e233a6a3a9ba1c8c0c32ebe42a5b8e102e54cd0e5e9\",\n      \"executable\": false\n    },\n    {\n      \"path\": \"node_modules/@deepseek-ai/cordis/package.json\",\n      \"bytes\": 87,\n      \"sha256\": \"224dbb165f6a51dc7815a17f4773ef0e65f7d92cd7d4bebc745118bbf19ae64c\",\n      \"executable\": false\n    },\n    {\n      \"path\": \"node_modules/@deepseek-ai/dsh-base/bundle.yml\",\n      \"bytes\": 3,\n      \"sha256\": \"37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570\",\n      \"executable\": false\n    },\n    {\n      \"path\": \"node_modules/@deepseek-ai/dsh-base/index.js\",\n      \"bytes\": 27,\n      \"sha256\": \"d6d0c8ab29e52bb0b0ba1e233a6a3a9ba1c8c0c32ebe42a5b8e102e54cd0e5e9\",\n      \"executable\": false\n    },\n    {\n      \"path\": \"node_modules/@deepseek-ai/dsh-base/package.json\",\n      \"bytes\": 131,\n      \"sha256\": \"e08b2b01f9ecace9020388730612d0fb950b50a5e0f525b3ed03951fceec9d21\",\n      \"executable\": false\n    },\n    {\n      \"path\": \"node_modules/@deepseek-ai/dsh-desktop-host/index.js\",\n      \"bytes\": 27,\n      \"sha256\": \"d6d0c8ab29e52bb0b0ba1e233a6a3a9ba1c8c0c32ebe42a5b8e102e54cd0e5e9\",\n      \"executable\": false\n    },\n    {\n      \"path\": \"node_modules/@deepseek-ai/dsh-desktop-host/lib/cli.js\",\n      \"bytes\": 0,\n      \"sha256\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\n      \"executable\": false\n    },\n    {\n      \"path\": \"node_modules/@deepseek-ai/dsh-desktop-host/lib/index.js\",\n      \"bytes\": 0,\n      \"sha256\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\n      \"executable\": false\n    },\n    {\n      \"path\": \"node_modules/@deepseek-ai/dsh-desktop-host/package.json\",\n      \"bytes\": 97,\n      \"sha256\": \"ac6597e2ee8144ab0197784942874d3c640cfe3b364bf03f4ded305c7d1efd18\",\n      \"executable\": false\n    },\n    {\n      \"path\": \"node_modules/@deepseek-ai/dsh-web-app/bundle.yml\",\n      \"bytes\": 3,\n      \"sha256\": \"37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570\",\n      \"executable\": false\n    },\n    {\n      \"path\": \"node_modules/@deepseek-ai/dsh-web-app/index.js\",\n      \"bytes\": 27,\n      \"sha256\": \"d6d0c8ab29e52bb0b0ba1e233a6a3a9ba1c8c0c32ebe42a5b8e102e54cd0e5e9\",\n      \"executable\": false\n    },\n    {\n      \"path\": \"node_modules/@deepseek-ai/dsh-web-app/package.json\",\n      \"bytes\": 134,\n      \"sha256\": \"541fc6057c59627514f4dbf6966cf56991938558985daa0d2f2c18f28ad3ee18\",\n      \"executable\": false\n    },\n    {\n      \"path\": \"node_modules/@deepseek-ai/dsh/index.js\",\n      \"bytes\": 27,\n      \"sha256\": \"d6d0c8ab29e52bb0b0ba1e233a6a3a9ba1c8c0c32ebe42a5b8e102e54cd0e5e9\",\n      \"executable\": false\n    },\n    {\n      \"path\": \"node_modules/@deepseek-ai/dsh/package.json\",\n      \"bytes\": 238,\n      \"sha256\": \"262bb66b1b98e85d3ed00929d0e9cbb48231ceb3389737b92c62826f6e4b9e97\",\n      \"executable\": false\n    },\n    {\n      \"path\": \"package.json\",\n      \"bytes\": 18,\n      \"sha256\": \"1239d4d885dcad42201a27ed9324f8f0f760b78700d8db9ced39a511cffe7eae\",\n      \"executable\": false\n    },\n    {\n      \"path\": \"product/skills/demo/SKILL.md\",\n      \"bytes\": 121,\n      \"sha256\": \"7777a956343ef03f573d5fec2f17a5a98a1703690dd1ba72ab02741cf5c050e8\",\n      \"executable\": false\n    },\n    {\n      \"path\": \"product/skills/demo/references/rules.md\",\n      \"bytes\": 16,\n      \"sha256\": \"459e17744db2d50e5d3ee0abc51479d51b406514252c61ce12d6043eaac07266\",\n      \"executable\": false\n    },\n    {\n      \"path\": \"product/skills/demo/unused.md\",\n      \"bytes\": 28,\n      \"sha256\": \"d2e5bfcabdf722d380ce3cd2b980dcc950aa581cd14016c41371c8505d5bff1a\",\n      \"executable\": false\n    }\n  ],\n  \"execution\": {\n    \"buildId\": \"huizuo-source-golden0001\",\n    \"sourceRevision\": \"sha256:aa55aa55aa55\",\n    \"rulesRevision\": \"golden-rules-2026-11-07\",\n    \"patchIds\": [\n      \"golden-patch-01\"\n    ],\n    \"skillRoots\": [\n      \"product/skills\"\n    ],\n    \"toolInterfaceVersions\": {\n      \"skill\": \"1\"\n    },\n    \"skillSetSha256\": \"ad3cb9b100cd7f4c157d6db3c3861f7aa9918aad59d9196f0fba6ff46422c5ac\",\n    \"skills\": [\n      {\n        \"name\": \"demo\",\n        \"path\": \"product/skills/demo/SKILL.md\",\n        \"bodySha256\": \"7777a956343ef03f573d5fec2f17a5a98a1703690dd1ba72ab02741cf5c050e8\",\n        \"referenceSetSha256\": \"3371c775539a259ea29015075587e77a48df98f07f84c913cb2c4d88ed218fc6\",\n        \"interfaceVersion\": \"1\",\n        \"references\": [\n          {\n            \"path\": \"product/skills/demo/references/rules.md\",\n            \"sha256\": \"459e17744db2d50e5d3ee0abc51479d51b406514252c61ce12d6043eaac07266\"\n          }\n        ]\n      }\n    ]\n  }\n}\n",
+    "baishang-entry/node_modules/@deepseek-ai/cordis/index.js": "export const identity = {}\n",
+    "baishang-entry/node_modules/@deepseek-ai/cordis/package.json": "{\"name\":\"@deepseek-ai/cordis\",\"version\":\"1.0.0\",\"type\":\"module\",\"exports\":\"./index.js\"}",
+    "baishang-entry/node_modules/@deepseek-ai/dsh/index.js": "export const identity = {}\n",
+    "baishang-entry/node_modules/@deepseek-ai/dsh/package.json": "{\"name\":\"@deepseek-ai/dsh\",\"version\":\"1.0.0\",\"type\":\"module\",\"exports\":\"./index.js\",\"dependencies\":{\"@deepseek-ai/dsh-desktop-host\":\"1.0.0\",\"@deepseek-ai/dsh-base\":\"1.0.0\",\"@deepseek-ai/dsh-web-app\":\"1.0.0\",\"@deepseek-ai/cordis\":\"1.0.0\"}}",
+    "baishang-entry/node_modules/@deepseek-ai/dsh-base/bundle.yml": "[]\n",
+    "baishang-entry/node_modules/@deepseek-ai/dsh-base/index.js": "export const identity = {}\n",
+    "baishang-entry/node_modules/@deepseek-ai/dsh-base/package.json": "{\"name\":\"@deepseek-ai/dsh-base\",\"version\":\"1.0.0\",\"type\":\"module\",\"exports\":\"./index.js\",\"dsh\":{\"bundle\":{\"patch\":\"./bundle.yml\"}}}",
+    "baishang-entry/node_modules/@deepseek-ai/dsh-desktop-host/index.js": "export const identity = {}\n",
+    "baishang-entry/node_modules/@deepseek-ai/dsh-desktop-host/lib/cli.js": "",
+    "baishang-entry/node_modules/@deepseek-ai/dsh-desktop-host/lib/index.js": "",
+    "baishang-entry/node_modules/@deepseek-ai/dsh-desktop-host/package.json": "{\"name\":\"@deepseek-ai/dsh-desktop-host\",\"version\":\"1.0.0\",\"type\":\"module\",\"exports\":\"./index.js\"}",
+    "baishang-entry/node_modules/@deepseek-ai/dsh-web-app/bundle.yml": "[]\n",
+    "baishang-entry/node_modules/@deepseek-ai/dsh-web-app/index.js": "export const identity = {}\n",
+    "baishang-entry/node_modules/@deepseek-ai/dsh-web-app/package.json": "{\"name\":\"@deepseek-ai/dsh-web-app\",\"version\":\"1.0.0\",\"type\":\"module\",\"exports\":\"./index.js\",\"dsh\":{\"bundle\":{\"patch\":\"./bundle.yml\"}}}",
+    "baishang-entry/package.json": "{\"type\":\"module\"}\n",
+    "baishang-entry/product/skills/demo/references/rules.md": "golden rules v1\n",
+    "baishang-entry/product/skills/demo/SKILL.md": "---\nname: demo\ndescription: Golden demo skill\nmetadata:\n  executionReferences:\n    - references/rules.md\n---\nGolden body\n",
+    "baishang-entry/product/skills/demo/unused.md": "not an execution dependency\n",
+    "release-info.json": "{\n  \"buildNumber\": \"91\",\n  \"buildId\": \"huizuo-source-golden9999\",\n  \"sourceRevision\": \"sha256:aa55aa55aa55\"\n}\n"
+  },
+  "links": {},
+  "expect": {
+    "identity": {
+      "status": "mismatch",
+      "buildNumber": null,
+      "buildId": "huizuo-source-golden0001"
+    },
+    "launchDescriptorState": "recorded",
+    "links": [],
+    "execution": "present",
+    "executionBuildId": "huizuo-source-golden0001",
+    "launchBuild": {
+      "buildId": "huizuo-source-golden0001",
+      "sourceRevision": "sha256:aa55aa55aa55",
+      "patchIds": [
+        "golden-patch-01"
+      ],
+      "rulesRevision": "golden-rules-2026-11-07",
+      "skillSetSha256": "ad3cb9b100cd7f4c157d6db3c3861f7aa9918aad59d9196f0fba6ff46422c5ac",
+      "toolInterfaceVersions": {
+        "skill": "1"
+      }
+    }
+  }
+}

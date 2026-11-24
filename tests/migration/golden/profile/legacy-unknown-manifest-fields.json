@@ -1,0 +1,33 @@
+{
+  "schema": "huizuo-golden-profile-fixture.v1",
+  "class": "legacy-unknown-manifest-fields",
+  "synthetic": true,
+  "byteOrigin": "real-write-path, then dsh.profile.futureFlag and a top-level futureTopLevel added to package.json (documented simulation of a writer generation carrying fields this reader does not know)",
+  "description": "A healthy initProfile manifest with two unknown fields layered on. Recovery must read the profile normally, keep both unknown fields in the parsed manifest, and perform no write: unknown fields are preserved, never read as corruption and never silently dropped.",
+  "profileName": "desktop",
+  "files": {
+    "cordis.patch.yml": "# Your patch layer for this dsh profile, applied after every bundle layer:\n# a top-level YAML array of loader patch entries (id-targeted config\n# overrides, disables, and insert lists; `!!js` expressions allowed).\n[]\n",
+    "package.json": "{\n  \"name\": \"dsh-profile-desktop\",\n  \"private\": true,\n  \"dependencies\": {},\n  \"dsh\": {\n    \"profile\": {\n      \"bundles\": [\n        \"@deepseek-ai/dsh-base\",\n        \"@deepseek-ai/dsh-web-app\"\n      ],\n      \"futureFlag\": true\n    }\n  },\n  \"futureTopLevel\": true\n}\n",
+    "pnpm-workspace.yaml": "packages:\n  - .\n\nnodeLinker: hoisted\nautoInstallPeers: false\n"
+  },
+  "modes": {},
+  "expect": {
+    "load": "ok",
+    "writeOnLoad": "none",
+    "skippedBundles": [
+      "@deepseek-ai/dsh-base",
+      "@deepseek-ai/dsh-web-app"
+    ],
+    "skipReasonPattern": "cannot resolve profile bundle",
+    "preservedUnknownFields": [
+      [
+        "futureTopLevel",
+        true
+      ],
+      [
+        "dsh.profile.futureFlag",
+        true
+      ]
+    ]
+  }
+}

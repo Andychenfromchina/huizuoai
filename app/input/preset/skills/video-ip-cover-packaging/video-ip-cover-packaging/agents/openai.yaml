@@ -1,0 +1,4 @@
+interface:
+  display_name: "视频IP封面字幕包装"
+  short_description: "按锁定标准制作字幕、竖横封面和抖音视频号快手逐平台包装"
+  default_prompt: "使用 $video-ip-cover-packaging 从最终成片制作锁定字幕、3比4与4比3封面、9比16海报和逐平台文案。"

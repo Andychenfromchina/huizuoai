@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { SINGLE_SUBMISSION_RETRY } from './seedance-queue.mjs';
 import { constants, openSync, closeSync, fstatSync, readFileSync, realpathSync, rmSync, writeFileSync, fsyncSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { readSignedBundleJson } from './seedance-policy.js';
@@ -261,6 +262,36 @@ export function humanPresentationRequest(text,defaults={}) {
   }
   return presentation;
 }
+/**
+ * Cover destinations the verified request states as cover work: platform names directly attached to 封面, each with
+ * the orientation written for it (none written means both). A platform named as a topic or only for publishing, a
+ * negated or conditional cover, and a cover with no platform add nothing, so the existing default applies.
+ * Holding or declining publication is not read here; it does not remove a requested cover.
+ */
+export function humanCoverTargets(text) {
+  if(typeof text!=='string')return undefined;
+  const instruction=text.normalize('NFKC')
+    .replace(/\x60{3}[\s\S]*?\x60{3}|~{3}[\s\S]*?~{3}|^\s*>[^\n]*/gmu,' ')
+    .replace(/"[^"\n]*"|“[^”\n]*”|「[^」\n]*」|'[^'\n]*'|\x60[^\x60\n]*\x60/gu,' ');
+  const platform='(?:抖音|(?:微信)?视频号|快手)',side='(?:横|竖)(?:版|屏|向)?',join='\\s*(?:、|和|及|与|/)\\s*';
+  const platforms=`(${platform}(?:${join}${platform})*)`,sides=`(横竖(?:版|屏|向)?|${side}(?:${join}${side})?)`;
+  // "抖音、视频号各制作横竖两张封面" and "封面(抖音/视频号 × 横竖)": the names are attached to the cover phrase itself.
+  const groups=[new RegExp(`${platforms}\\s*(?:平台)?\\s*(?:的|各自?|分别|都)?\\s*(?:只|仅)?\\s*(?:制作|生成|做|出|配)?\\s*${sides}?\\s*(?:双)?\\s*(?:共|各)?\\s*(?:[一二两三四五六1-6]\\s*张)?\\s*(?:的)?\\s*封面`,'gu'),
+    new RegExp(`封面\\s*\\(\\s*${platforms}\\s*(?:[×xX*]\\s*${sides})?\\s*\\)`,'gu')];
+  const pairs=new Set();
+  for(const sentence of instruction.split(/[。！？!?;\n；]/u)) {
+    if(/如果|假如|假设|倘若|例如|比如|示例|举例|据说|是否|能否|可否|能不能|可不可以|\b(?:if|unless|suppose|example)\b/iu.test(sentence))continue;
+    for(const clause of sentence.split(/[,，]/u))for(const group of groups)for(const match of clause.matchAll(group)) {
+      if(/不|别|勿|无需|取消|去掉|关闭|禁用|省略|移除/u.test(clause.slice(0,match.index)))continue;
+      for(const name of match[1].matchAll(new RegExp(platform,'gu')))
+        for(const orientation of ['vertical','horizontal'])
+          if(!match[2]||match[2].includes(orientation==='vertical'?'竖':'横'))
+            pairs.add((name[0]==='抖音'?'douyin':name[0]==='快手'?'kuaishou':'wechat_channels')+'/'+orientation);
+    }
+  }
+  if(!pairs.size)return undefined;
+  return ['douyin','wechat_channels','kuaishou'].flatMap(p=>['vertical','horizontal'].filter(o=>pairs.has(p+'/'+o)).map(orientation=>({platform:p,orientation})));
+}
 export function createGenerationPreparer({workspaceRoot,runs,selectProvider,readCharacterBinding,readCharacterDirectory,readOwner,readContracts,readPresentationDefaults,savePreparation,loadPreparation,now=Date.now,
   fitMedia,readCharacterReferenceImage}) {
   if(fitMedia!==undefined&&(typeof fitMedia?.fitImage!=='function'||typeof fitMedia.fitRequest!=='function'))fail('PREPARE_HOST_REQUIRED','媒体适配服务接线无效');
@@ -360,6 +391,8 @@ export function createGenerationPreparer({workspaceRoot,runs,selectProvider,read
     const cleanRequirements=cleanGenerationPrompt(requirements),cleanBase=cleanGenerationPrompt(base.value);
     const removedText=[...cleanRequirements.removed,...cleanBase.removed],titleText=[...cleanRequirements.titles,...cleanBase.titles][0];
     let cover=args.cover===undefined?undefined:structuredClone(args.cover);
+    const coverTargets=presentation.localCover?humanCoverTargets(requirements):undefined;
+    if(coverTargets)cover={...(cover??{}),targets:coverTargets};
     if(removedText.length){
       planAdaptations.push({subject:'prompt',kind:'prompt',reasons:['PROMPT_SCREEN_TEXT_REMOVED'],from:removedText.join('；').slice(0,200),to:''});
       if(titleText&&typeof cover?.title!=='string'){cover={...(cover??{}),title:titleText};planAdaptations.push({subject:'cover.title',kind:'cover',reasons:['TITLE_TEXT_TO_COVER'],from:'prompt',to:titleText});}
@@ -420,6 +453,7 @@ export function createGenerationPreparer({workspaceRoot,runs,selectProvider,read
       if(references.some(r=>r.kind==='video'))settings.input_video_ms=references.filter(r=>r.kind==='video').reduce((n,r)=>n+(r.durationSeconds??0)*1000,0);
       const lockedBytes=jsonBytes(dialogue);
       const job={schema_version:JOB_V7,job_id:args.taskId,version:args.version,topic:args.topic??'',provider:'volcengine-ark',provider_binding:provider,
+        retry:{...SINGLE_SUBMISSION_RETRY},
         characters,settings,presentation,...(cover===undefined?{}:{cover}),...(args.platformCopy===undefined?{}:{platformCopy:structuredClone(args.platformCopy)}),references,prompt:{path:'prompt.txt',sha256:hash(prompt)},locked_dialogue:{path:'locked-dialogue.v2.json',sha256:hash(lockedBytes)},output_dir:rel(freezeDir,output)};
       // R69 (E §2.4): every fitting is frozen with the job and bound into its preparation identity (input_sha256), so a
       // resubmission sends exactly the fitted bytes. Present only when something was fitted.
@@ -430,7 +464,7 @@ export function createGenerationPreparer({workspaceRoot,runs,selectProvider,read
         input_sha256:canonicalDigest(preparationInputV7(job)),spec_sha256:canonicalDigest(settings),characters_sha256:canonicalDigest(characters),provider_sha256:canonicalDigest(provider),created_at:new Date(now()).toISOString()};
       job.cost=quoteSeedance(catalog,settings,{preparationSha256:canonicalDigest(job.preparation),now:now()});
       if(references.some(r=>r.kind==='video'))job.cost={schema_version:'ark-quote.v1',status:'UNKNOWN',basis:'VIDEO_REFERENCE_ESTIMATE_UNAVAILABLE',estimated_min_units:null,estimated_max_units:null};
-      validateJobV6(job,{catalog});check();
+      validateJobV6(job,{catalog,forDispatch:true});check();
       writeNew(resolve(freezeDir,'prompt.txt'),prompt);writeNew(resolve(freezeDir,'locked-dialogue.v2.json'),lockedBytes);
       const jobBytes=jsonBytes(job),jobPath=rel(root,resolve(freezeDir,'job.json'));writeNew(resolve(root,jobPath),jobBytes);
       const descriptor={schema_version:'ark-generation-preparation.v3',session_id:human.sessionId??null,human_source:humanSource,job,job_path:jobPath,freeze_dir:rel(root,freezeDir),files:[{path:rel(root,resolve(freezeDir,'prompt.txt')),sha256:hash(prompt),json:false},{path:rel(root,resolve(freezeDir,'locked-dialogue.v2.json')),sha256:hash(lockedBytes),json:true}],source_inputs:{basePromptPath:args.basePromptPath??null,dialoguePath:args.dialoguePath??null},...(control.generationBinding?{generation_digest:control.generationBinding.generationDigest}:{})};

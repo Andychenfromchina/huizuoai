@@ -40,7 +40,7 @@ function validRenderBinding(render, record) {
       !productionText(render.snapshot.path,1024) || !productionSha(render.snapshot.sha256) ||
       !productionSha(render.snapshot.file_sha256) || !productionObject(render.manifest) ||
       !productionText(render.manifest.path,1024) || !productionSha(render.manifest.sha256) ||
-      !Array.isArray(render.artifacts) || !render.artifacts.length || render.artifacts.length > 24 ||
+      !Array.isArray(render.artifacts) || !render.artifacts.length ||
       new Set(render.artifacts.map(a=>a?.path)).size !== render.artifacts.length || !validArtifactGraph(render.artifacts,render.source_sha256)) return false;
   return render.artifacts.every(a => productionObject(a) && ['video','master','cover','preview','audio','transcript','subtitle','receipt'].includes(a.kind) &&
     productionText(a.path,1024) && productionSha(a.sha256) &&
@@ -78,7 +78,7 @@ export function validProductionRecord(record) {
   if (!(p.specs === null || (productionObject(p.specs) && Number.isFinite(p.specs.duration) && p.specs.duration > 0 &&
       Number.isSafeInteger(p.specs.width) && p.specs.width > 0 &&
       Number.isSafeInteger(p.specs.height) && p.specs.height > 0 && productionText(p.specs.video_codec, 64)))) return false;
-  if (!Array.isArray(record.files) || record.files.length > 24 || record.files.some(f => !productionObject(f) ||
+  if (!Array.isArray(record.files) || record.files.some(f => !productionObject(f) ||
       !['label', 'path', 'name', 'kind', 'mime', 'icon', 'token'].every(k => productionText(f[k], 1024)) || !productionSha(f.sha256) ||
       !Number.isSafeInteger(f.size) || f.size < 0 || !Number.isSafeInteger(f.mtimeMs) || f.mtimeMs < 0)) return false;
   if (!(p.video_sha256 === null || (productionSha(p.video_sha256) && record.files.some(f => f.kind === 'video' && f.sha256 === p.video_sha256)))) return false;

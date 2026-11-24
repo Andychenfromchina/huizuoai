@@ -14,6 +14,7 @@ export const BUSINESS_TOOLS = new Set([
   'read', 'read_image', 'glob', 'grep', 'web_search', 'web_fetch',
   'skill', 'ask_user_question', 'todo_write', 'get_goal', 'create_goal', 'update_goal',
   'exit_plan_mode',
+  'schedule_create', 'schedule_list', 'schedule_view', 'schedule_edit',
   'research_agent', 'fact_check_agent', 'platform_copy_agent',
   'reference_analysis_agent', 'prompt_director_agent', 'av_qc_agent',
   'local_materials_memory', 'delivery_result', 'architecture_audit',
@@ -117,22 +118,31 @@ export function fileProtection(config, workspace, userHome = homedir()) {
     if (!Array.isArray(paths) || paths.some(value => typeof value !== 'string' || !isAbsolute(value) || value !== resolve(value) || /[\0\r\n]/u.test(value))) throw Error('EMPLOYEE_PROTECTED_PATH_INVALID');
     configured[key] = paths;
   }
+  const internalDataRoot = join(userHome, 'Library/Application Support/BaishangAI');
   const readProtectedPaths = ['.dsh', '.codex', '.ssh', '.config', '.local', '.secrets',
     'Library/Keychains', 'Library/Cookies', 'Library/Application Support/Google/Chrome',
-    'Library/Application Support/Microsoft Edge', 'Library/Safari'].map(p => join(userHome, p));
+    'Library/Application Support/Microsoft Edge', 'Library/Safari',
+    join(internalDataRoot, 'membership-os-store-v1'),
+    join(internalDataRoot, 'official-electron/profile-v1/baishang-electron-v1/harness/profiles'),
+    join(internalDataRoot, 'official-electron/profile-v1/baishang-electron-v1/harness/baishang-ai/members'),
+    join(internalDataRoot, 'official-electron/profile-v1/baishang-electron-v1/harness/baishang-ai/horizon-membership'),
+    join(internalDataRoot, 'official-electron/profile-v1/baishang-electron-v1/harness/baishang-ai/video-providers.json'),
+  ].map(p => p.startsWith(userHome) ? p : join(userHome, p));
   readProtectedPaths.push(...configured.readProtectedPaths);
   const runtime = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
-  const writeProtectedPaths = [...readProtectedPaths, runtime,
-    ...['.git', '.dsh'].map(p => join(workspace, p)), ...configured.readOnlyPaths];
   const appDataRoot = config.appDataRoot;
   if (appDataRoot !== undefined && (typeof appDataRoot !== 'string' || !isAbsolute(appDataRoot) || appDataRoot !== resolve(appDataRoot))) throw Error('EMPLOYEE_PROTECTED_PATH_INVALID');
-  const internalDataRoot = join(userHome, 'Library/Application Support/BaishangAI');
+  const writeProtectedPaths = [...readProtectedPaths, runtime,
+    ...['.git', '.dsh'].map(p => join(workspace, p)), ...configured.readOnlyPaths];
   return {appDataRoot, internalDataRoot, readProtectedPaths: Object.freeze(readProtectedPaths), writeProtectedPaths: Object.freeze(writeProtectedPaths)};
 }
 
 export function assertUserPath(policy, value, {write = false, directory = false, allowMissing = false, recursive = directory} = {}) {
   if (!policy || typeof value !== 'string' || !isAbsolute(value) || value !== resolve(value) || /[\0\r\n]/u.test(value)) throw Error('EMPLOYEE_FILE_PATH_INVALID');
-  if ((policy.internalDataRoot && within(policy.internalDataRoot, value) || policy.appDataRoot && within(policy.appDataRoot, value)) && !(typeof policy.workspace === 'string' && within(policy.workspace, value))) throw Error('EMPLOYEE_FILE_PROTECTED');
+  // Ordinary logs are readable; private roots never become writable outside the selected workspace.
+  if (write && (policy.internalDataRoot && within(policy.internalDataRoot, value)
+    || policy.appDataRoot && within(policy.appDataRoot, value))
+    && !(typeof policy.workspace === 'string' && within(policy.workspace, value))) throw Error('EMPLOYEE_FILE_PROTECTED');
   if (write && isHostRunPath(value)) throw Error('EMPLOYEE_ORIGINAL_READ_ONLY');
   const protectedPaths = write ? policy.writeProtectedPaths : policy.readProtectedPaths;
   if (protectedPaths?.some(p => within(p, value) || (recursive && within(value, p)))) throw Error('EMPLOYEE_FILE_PROTECTED');
@@ -181,7 +191,7 @@ export function workspaceFileGuardReason(exec, policy, mcpGranted = false) {
     const scan = exec.name === 'glob' || exec.name === 'grep';
     const value = exec.arguments?.file_path ?? exec.arguments?.path ?? (scan ? exec.agent?.session?.header?.cwd ?? policy.workspace : undefined);
     const base = exec.agent?.session?.header?.cwd ?? policy.workspace;
-    if (typeof value !== 'string' || !value || /[\0\r\n]/u.test(value)) throw Error();
+    if (typeof value !== 'string' || !value || /[\0\r\n]/u.test(value)) throw Error('EMPLOYEE_FILE_PATH_INVALID');
     const full = isAbsolute(value) ? value : resolve(base, value);
     // AG-06: skill tests and history are not model-readable (ED-14/PB-11 rule); the skill itself is.
     if (isSkillHistoryPath(full)) return SKILL_HISTORY_DENIED;
@@ -189,5 +199,10 @@ export function workspaceFileGuardReason(exec, policy, mcpGranted = false) {
     const directory = exec.name === 'glob' || (exec.name === 'grep' && lstatSync(full).isDirectory());
     assertUserPath(policy, full, {write: ['write', 'edit'].includes(exec.name), directory, allowMissing: exec.name === 'write'});
     return undefined;
-  } catch { return 'EMPLOYEE_FILE_UNAVAILABLE: 请核对本地路径和macOS访问权限；凭据、会员私有记录及运行文件受保护。'; }
+  } catch (error) {
+    if (error.code === 'ENOENT') return 'ENOENT: 指定路径不存在，请从原任务或作品记录取得实际文件位置。';
+    if (error.code === 'EACCES' || error.code === 'EPERM') return `${error.code}: macOS 拒绝了本次文件访问，请核对该路径的系统访问权限。`;
+    if (/^EMPLOYEE_[A-Z_]+$/.test(error.message)) return `${error.message}: 文件检查未通过。`;
+    return `${/^[A-Z][A-Z0-9_]+$/.test(error.code) ? error.code : 'EMPLOYEE_FILE_UNAVAILABLE'}: 本次文件读取未完成，请核对原路径及实际错误。`;
+  }
 }

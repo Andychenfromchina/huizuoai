@@ -1,0 +1,28 @@
+{
+  "schema": "huizuo-golden-plugin-state-fixture.v1",
+  "class": "corrupt-manifest-refused-isolated",
+  "synthetic": true,
+  "byteOrigin": "real-write-path (initProfile + setProfileVersionExemption grant), then package.json truncated mid-document (documented synthetic corruption of the declaration set)",
+  "description": "A profile whose package.json is not valid JSON. Recovery must fail loud: loadProfile propagates the raw JSON SyntaxError (never wrapped, never read as empty, never repaired in place), while the sibling state files stay readable on their own — the enablement layer still parses and the compatibility grant still reads back — and no byte of the medium is rewritten by any of the reads.",
+  "profileName": "desktop",
+  "files": {
+    "compatibility.json": "{\n  \"@acme/dsh-legacy@1.0.0\": [\n    \"0.2.2-rc.1\"\n  ]\n}\n",
+    "cordis.patch.yml": "# Your patch layer for this dsh profile, applied after every bundle layer:\n# a top-level YAML array of loader patch entries (id-targeted config\n# overrides, disables, and insert lists; `!!js` expressions allowed).\n[]\n",
+    "package.json": "{\n  \"name\": \"dsh-profile-desktop\",\n  \"private\": true,\n  \"dependencies\": {},\n  ",
+    "pnpm-workspace.yaml": "packages:\n  - .\n\nnodeLinker: hoisted\nautoInstallPeers: false\n"
+  },
+  "modes": {
+    "compatibility.json": "600"
+  },
+  "expect": {
+    "manifestCorrupt": "SyntaxError",
+    "siblingReads": {
+      "patchParses": [],
+      "exemptions": {
+        "@acme/dsh-legacy@1.0.0": [
+          "0.2.2-rc.1"
+        ]
+      }
+    }
+  }
+}

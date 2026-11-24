@@ -1,0 +1,115 @@
+{
+  "schema": "huizuo-golden-billing-fixture.v1",
+  "class": "owner",
+  "synthetic": true,
+  "description": "Member-bound read path: the reader is constructed for one memberId and only ever surfaces the rows the service returned for that identity; a detail answer naming another item id is refused, and server fields outside the wire whitelist are dropped at the boundary.",
+  "contractVersion": "2026-09-23.member-ledger.1",
+  "memberId": "golden-member",
+  "query": {
+    "from": "2026-10-01",
+    "to": "2026-10-31",
+    "limit": 20
+  },
+  "wire": {
+    "page": {
+      "contractVersion": "2026-09-23.member-ledger.1",
+      "items": [
+        {
+          "id": "aa000001-0000-4000-8000-000000000001",
+          "type": "topup",
+          "kind": "wallet_topup",
+          "description": "golden synthetic topup",
+          "amountCny": "10",
+          "direction": "credit",
+          "balanceAfterCny": "10",
+          "balanceAfterSource": "recorded",
+          "status": "completed",
+          "occurredAt": "2026-10-21T02:00:00.000Z",
+          "timezone": "Asia/Shanghai",
+          "referenceNo": "golden-topup-1",
+          "authorizationId": null,
+          "requestId": null,
+          "usageEventId": null,
+          "parentTaskId": null,
+          "parentTaskSource": "not_recorded",
+          "associationStatus": "not_applicable",
+          "settlementStatus": "not_applicable",
+          "chargedCny": null,
+          "internalNote": "server-private-field"
+        }
+      ],
+      "nextCursor": null,
+      "hasMore": false,
+      "pageExtra": "server-private"
+    },
+    "notifications": {
+      "contractVersion": "1.0",
+      "notifications": [
+        {
+          "id": "aa000901-0000-4000-8000-000000000901",
+          "code": "TOPUP_SUCCEEDED",
+          "type": "billing",
+          "payload": {
+            "action": "top_up",
+            "scope": "account",
+            "message": "黄金合成充值到账",
+            "reason": "golden synthetic"
+          },
+          "createdAt": "2026-10-21T02:02:00.000Z",
+          "acknowledgedAt": null,
+          "resolvedAt": null
+        }
+      ]
+    }
+  },
+  "expect": {
+    "page": {
+      "contractVersion": "2026-09-23.member-ledger.1",
+      "items": [
+        {
+          "id": "aa000001-0000-4000-8000-000000000001",
+          "type": "topup",
+          "kind": "wallet_topup",
+          "description": "golden synthetic topup",
+          "amountCny": "10",
+          "direction": "credit",
+          "balanceAfterCny": "10",
+          "balanceAfterSource": "recorded",
+          "status": "completed",
+          "occurredAt": "2026-10-21T02:00:00.000Z",
+          "timezone": "Asia/Shanghai",
+          "referenceNo": "golden-topup-1",
+          "authorizationId": null,
+          "requestId": null,
+          "usageEventId": null,
+          "parentTaskId": null,
+          "parentTaskSource": "not_recorded",
+          "associationStatus": "not_applicable",
+          "settlementStatus": "not_applicable",
+          "chargedCny": null
+        }
+      ],
+      "nextCursor": null,
+      "hasMore": false
+    },
+    "notifications": {
+      "contractVersion": "1.0",
+      "notifications": [
+        {
+          "id": "aa000901-0000-4000-8000-000000000901",
+          "code": "TOPUP_SUCCEEDED",
+          "type": "billing",
+          "payload": {
+            "action": "top_up",
+            "scope": "account",
+            "message": "黄金合成充值到账",
+            "reason": "golden synthetic"
+          },
+          "createdAt": "2026-10-21T02:02:00.000Z",
+          "acknowledgedAt": null,
+          "resolvedAt": null
+        }
+      ]
+    }
+  }
+}

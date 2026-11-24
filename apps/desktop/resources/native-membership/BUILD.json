@@ -1,0 +1,35 @@
+{
+  "desktopMacOS": "15.0",
+  "inputs": [
+    {
+      "bytes": 22144,
+      "path": "/Users/andy/Documents/Kimi/Workspaces/汇作AI技术/migration/workstreams/build91-repair-r1/candidate/apps/desktop/resources/native-membership/MembershipStore.swift",
+      "sha256": "2c2480a7b39b307ec419eab46e18a7cf796da5504f6887934f41f60f5e49e905"
+    },
+    {
+      "bytes": 21162,
+      "path": "/Users/andy/Documents/Kimi/Workspaces/汇作AI技术/migration/workstreams/build91-repair-r1/candidate/apps/desktop/resources/native-membership/CredentialStore.swift",
+      "sha256": "aed28f6559e1460897c33f2601e43d4c967b42a15693c1337a9c3a93c525197c"
+    },
+    {
+      "bytes": 13533,
+      "path": "/Users/andy/Documents/Kimi/Workspaces/汇作AI技术/migration/workstreams/build91-repair-r1/candidate/apps/desktop/resources/native-membership/MembershipPipe.swift",
+      "sha256": "e3665fbe73b4d54f7b344079292f884763f41bc1065c8189bac0bdecd3a574ef"
+    },
+    {
+      "bytes": 2243,
+      "path": "/Users/andy/Documents/Kimi/Workspaces/汇作AI技术/migration/workstreams/build91-repair-r1/candidate/apps/desktop/resources/native-membership/main.swift",
+      "sha256": "b3ae83916b24d62cd2e027cc884b04c140035288d24006d78cf1b326071c2774"
+    }
+  ],
+  "installed": "NOT_RUN",
+  "minimumHelperMacOS": "13.5",
+  "productionHelper": {
+    "bytes": 273112,
+    "path": "/Users/andy/Documents/Chats/outputs/HUIZUO-MEMBER-PLATFORM-PROXY-PRD-20261107/editing-generation-repair-20261113-r1/three-task-closure-20261114-r1/round-r25/native-build/BaishangMembershipStore",
+    "sha256": "7f7af6e289714e05982e095ac88b2a4eda9b7ba96819345fa0bcf26640a50fde"
+  },
+  "schemaVersion": 1,
+  "signedSelfCheck": "NOT_RUN",
+  "status": "COMPILED_NOT_DEVELOPER_ID_SIGNED"
+}

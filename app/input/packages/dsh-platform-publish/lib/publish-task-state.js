@@ -191,7 +191,7 @@ export const PUBLISH_TASK_TRANSITIONS = Object.freeze({
   FORM_FILLED: Object.freeze(['SUBMIT_CLICKED', 'FAILED_NO_WRITE']),
   SUBMIT_CLICKED: Object.freeze(['SUBMITTED', 'VERIFIED', 'UNKNOWN_AFTER_SUBMIT']),
   SUBMITTED: Object.freeze(['VERIFIED']),
-  UNKNOWN_AFTER_SUBMIT: Object.freeze(['SUBMITTED', 'VERIFIED']),
+  UNKNOWN_AFTER_SUBMIT: Object.freeze(['FILE_SELECTED', 'UPLOADED', 'COVERS_APPLIED', 'FORM_FILLED', 'SUBMIT_CLICKED', 'SUBMITTED', 'VERIFIED']),
   VERIFIED: Object.freeze([]),
   FAILED_NO_WRITE: Object.freeze([]),
 });
@@ -199,7 +199,7 @@ export const PUBLISH_TASK_TRANSITIONS = Object.freeze({
 export const MAY_HAVE_SUBMITTED_STATES = Object.freeze(['SUBMIT_CLICKED', 'SUBMITTED', 'VERIFIED', 'UNKNOWN_AFTER_SUBMIT']);
 const BEFORE_SUBMIT = new Set(['FILE_SELECTED', 'UPLOADED', 'COVERS_APPLIED', 'FORM_FILLED']);
 const ORDER = ['FILE_SELECTED', 'UPLOADED', 'COVERS_APPLIED', 'FORM_FILLED'];
-const MAX_ATTEMPTS = 3; // the executor's own limit for proven zero-effect child intents
+const MAX_ATTEMPTS = 3; // historical basis for the two automatic repair error deferrals below
 // Owner decision (14 Oct, 08:24): PB-09 stops a platform after the same error twice.
 export const SAME_ERROR_LIMIT = 2;
 // R9A C1 (owner, 14 Oct ~11:55): the executor's designed repairs get their try before the
@@ -221,7 +221,7 @@ export const DESIGNED_REPAIRS = Object.freeze({
   EXISTING_COVER_EXACT_PIXEL_CHECK_REQUIRED: Object.freeze({ platform: 'wechat_channels', codes: ['WECHAT_COVER_PREVIEW_PROVENANCE_UNVERIFIED'], tries: 2 }),
   // ... then the confirm-only step, once.
   EXISTING_COVER_CONFIRM_ONLY: Object.freeze({ platform: 'wechat_channels', codes: ['WECHAT_COVER_PREVIEW_PROVENANCE_UNVERIFIED'], tries: 1, after: 'EXISTING_COVER_EXACT_PIXEL_CHECK_REQUIRED' }),
-  // The executor's zero-effect retries: at most 3 attempts in all, so 2 retries.
+  // Defer two automatic zero-effect repair errors; this is not a cap on confirmed task audits.
   ZERO_EFFECT_RETRY: Object.freeze({ platform: '*', codes: '*', zeroEffectOnly: true, tries: MAX_ATTEMPTS - 1 }),
 });
 function repairsFor(platform, code, zeroEffect) {
@@ -301,13 +301,14 @@ const ACTIONS_BY_STATE = Object.freeze({
   SUBMIT_CLICKED: ['STATUS_READ'],
   SUBMITTED: ['STATUS_READ'],
   VERIFIED: ['STATUS_READ'],
-  UNKNOWN_AFTER_SUBMIT: ['STATUS_READ'],
+  UNKNOWN_AFTER_SUBMIT: ['SELECT_FILE', 'CONTINUE_COMPOSE', 'PRESUBMIT_CHECK', 'CLICK_SUBMIT', 'STATUS_READ'],
   FAILED_NO_WRITE: ['STATUS_READ'],
 });
 
 /** Interface §4: what the caller does next, by state. */
 export function nextFor(state, { login = false, card = false, stuck = false } = {}) {
-  if (MAY_HAVE_SUBMITTED_STATES.includes(state)) return ['SUBMITTED', 'VERIFIED'].includes(state) ? 'NONE' : 'STATUS_READ_ONLY';
+  if (state === 'READ_UNCERTAIN') return 'CONTINUE';
+  if (MAY_HAVE_SUBMITTED_STATES.includes(state)) return ['SUBMITTED', 'VERIFIED'].includes(state) ? 'NONE' : 'RESUME';
   // Owner decision (14 Oct, 08:24): the same error twice stops the platform; only support can continue it.
   if (stuck) return 'NEEDS_SUPPORT';
   if (state === 'FAILED_NO_WRITE') return 'NEW_CARD';
@@ -428,7 +429,7 @@ export function createPublishTaskStateStore({ hostStateRoot, clock = Date.now })
   /**
    * PREFLIGHT, once a card click or an approved plan authorises the task. A task
    * platform has one record; the executor may start a new attempt (a new child
-   * intent, at most 3) only after the current attempt ended with no write: the
+   * intent) only after the current attempt ended with no write: the
    * record is FAILED_NO_WRITE, or `retired(oldIntentId)` gives the executor's own
    * durable proof (a zero-effect receipt, or a page retired with no submit). Any
    * other new attempt keeps the current record (and its file selection is then
@@ -453,7 +454,6 @@ export function createPublishTaskStateStore({ hostStateRoot, clock = Date.now })
         if (BEFORE_SUBMIT.has(existing.state) && typeof retired === 'function' && await retired(existing.intent_id))
           existing = await transitionNow(existing, 'FAILED_NO_WRITE', 'RETIRED_WITHOUT_SUBMIT');
         if (existing.state !== 'FAILED_NO_WRITE') return existing;
-        if (existing.attempt >= MAX_ATTEMPTS) fail('PUBLISH_TASK_ATTEMPTS_EXHAUSTED', '该平台已用完三次无写入重试；请生成新的发布确认卡', 409);
       }
       if (!isRecord(authorization) || !['CARD', 'PLAN', 'CONVERSATION', 'TEST'].includes(authorization.kind) ||
           (authorization.kind !== 'TEST' && !/^[0-9a-f]{32}$/u.test(authorization.intent_id ?? '')))
@@ -742,7 +742,7 @@ export function createPublishTaskStateStore({ hostStateRoot, clock = Date.now })
    * Host only (support), never a model tool: lift the stop for a work version on a
    * platform. Its counted errors are kept in the history and counting starts again.
    */
-  async function clearSupportHold(work, platform, { reason, assertCurrent = () => {} } = {}) {
+  async function clearSupportHold(work, platform, { reason, taskId = null, assertCurrent = () => {} } = {}) {
     if (typeof reason !== 'string' || !reason.trim()) fail('PUBLISH_TASK_STATE_UNAUTHORIZED', '解除停止需要技术支持写明原因', 400);
     if (!workKeyOf(work ?? {})) fail('PUBLISH_TASK_STATE_KEY_INVALID', '解除停止需要作品包与视频指纹', 400);
     // R9A C3 (review): the whole lift runs under the work lock that recordError takes, so a stop
@@ -750,7 +750,7 @@ export function createPublishTaskStateStore({ hostStateRoot, clock = Date.now })
     return serial(`work:${workKeyOf(work)}:${platform}`, async () => {
       const cleared = [];
       // A record that may have submitted is never touched (read only; its errors stay as evidence).
-      const records = (await recordsForWork(work, platform)).filter(r => !r.unreadable && !MAY_HAVE_SUBMITTED_STATES.includes(r.state));
+      const records = (await recordsForWork(work, platform)).filter(r => !r.unreadable && (!taskId || r.task_id === taskId) && !MAY_HAVE_SUBMITTED_STATES.includes(r.state));
       // R9A C3: a lift allows exactly one new attempt: the code that stopped the platform is "armed",
       // so the same error once more stops it again. Used repair tries stay used.
       const armed = [...new Set(records.map(r => r.needs_support?.code).filter(Boolean))];
@@ -760,7 +760,7 @@ export function createPublishTaskStateStore({ hostStateRoot, clock = Date.now })
         const saved = await serial(`${record.task_id}:${platform}`, async () => {
           const current = await get(record.task_id, platform);
           if (!current || MAY_HAVE_SUBMITTED_STATES.includes(current.state)) return null;
-          assertCurrent();
+          await assertCurrent();
           const lift = { at: now(), reason: String(reason).slice(0, 60), codes: armed };
           const errors = current.errors ?? [];
           return save({ ...current, needs_support: null, errors: errors.filter(e => !armed.includes(e.code)), revision: current.revision + 1, updated_at: now(),
@@ -964,6 +964,14 @@ export function uncertainStatusRead(result) {
     || result.inspection?.read_completed === false;
 }
 
+// An incomplete page read cannot undo an original record that proves no submit.
+// Projected rows carry may_have_submitted; durable PB-09 rows carry submit_actions.
+export function provenUnsubmittedState(record) {
+  return isRecord(record) && ['PREFLIGHT', ...BEFORE_SUBMIT, 'FAILED_NO_WRITE'].includes(record.state)
+    && record.publication === 'NOT_SUBMITTED'
+    && (record.submit_actions === 0 || record.may_have_submitted === false);
+}
+
 export function stateFromLegacyResult(result) {
   if (!isRecord(result)) return 'PREFLIGHT';
   const status = String(result.status ?? '');
@@ -993,7 +1001,10 @@ export function publishTaskResult({ taskId = null, platforms, records = {}, resu
   for (const platform of platforms) {
     const record = records[platform] ?? null;
     const result = results[platform] ?? null;
-    const state = uncertainStatusRead(result) && !['SUBMITTED', 'VERIFIED'].includes(record?.state)
+    const zeroWriteRead = !record && result?.status === 'READ_UNCERTAIN' && result.external_writes_performed === false
+      && result.submit_attempted !== true && result.upload_attempted !== true && !(result.submit_actions > 0)
+      && result.may_have_submitted !== true && result.compose_scope?.status !== 'BLOCKED';
+    const state = zeroWriteRead ? 'READ_UNCERTAIN' : uncertainStatusRead(result) && !provenUnsubmittedState(record) && !['SUBMITTED', 'VERIFIED'].includes(record?.state)
       ? 'UNKNOWN_AFTER_SUBMIT' : record?.state ?? (result ? stateFromLegacyResult(result) : 'PREFLIGHT');
     const fixInput = state === 'FAILED_NO_WRITE' && (result?.external_effect === 'NOT_ATTEMPTED' ||
       /INPUT|INVALID|COPY_LIMIT|MANIFEST|SCHEDULE_NOT_OFFERED/u.test(String(result?.code ?? '')));
@@ -1053,13 +1064,11 @@ export function validatePublishTaskResult(value) {
     else if (view.may_have_submitted !== MAY_HAVE_SUBMITTED_STATES.includes(view.state)) bad(`${at}.may_have_submitted`, 'must match state');
     if (!PUBLICATION.has(view.publication)) bad(`${at}.publication`, 'publication value');
     if (!NEXT.includes(view.next)) bad(`${at}.next`, 'next value');
-    if (view.may_have_submitted && ['CONTINUE', 'RESUME', 'NEW_CARD', 'CONFIRM_CARD'].includes(view.next)) bad(`${at}.next`, 'no write after a possible submit');
     if (view.next === 'NEEDS_SUPPORT' && view.error?.retryable === true) bad(`${at}.error.retryable`, 'never true when NEEDS_SUPPORT');
     if (view.platform_state !== undefined && typeof view.platform_state !== 'string') bad(`${at}.platform_state`, 'string');
     if (view.visibility !== undefined && !['ONLY_SELF', 'PUBLIC'].includes(view.visibility)) bad(`${at}.visibility`, 'ONLY_SELF|PUBLIC');
     if (view.error !== undefined) {
       if (!isRecord(view.error) || typeof view.error.code !== 'string' || typeof view.error.message !== 'string') bad(`${at}.error`, '{code, message, retryable}');
-      else if (view.error.retryable === true && (view.may_have_submitted || view.state === 'UNKNOWN_AFTER_SUBMIT')) bad(`${at}.error.retryable`, 'never true after a possible submit');
     }
   }
   for (const key of ['manifestPath', 'receipt_path', 'next', 'via']) if (value[key] !== undefined && typeof value[key] !== 'string') bad(key, 'string');

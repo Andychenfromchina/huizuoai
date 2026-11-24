@@ -9,7 +9,7 @@
 // Before any retry the original is checked with billing (UR-02). The billing state is the authority:
 //   - no record, or "authorized" (the "sending" mark never landed): the model cannot have the request;
 //   - "sending" / "unknown" / "expired": the model may have it. Resend only on positive proof that it
-//     does not: the attempt never started the model call, or the model answered 429/5xx with no usage.
+//     does not: the attempt never started the model call, or the model explicitly refused it with 429 and no usage.
 //     Missing or partial facts are never proof.
 //   - usage present: accepted and charged. Never resend.
 // When the answer stays uncertain, the original ID is kept and reported. No question, no button.
@@ -26,9 +26,9 @@ export const AUTO_RETRY_POLICY = Object.freeze({
 export const BILLING_TRANSIENT_CODES = Object.freeze(['SERVICE_NOT_READY', 'INTERNAL_ERROR', 'RATE_LIMITED',
   'TOO_MANY_REQUESTS', 'RATE_LIMIT_EXCEEDED', 'PROXY_UPSTREAM_RATE_LIMITED', 'MEMBER_IN_FLIGHT_LIMIT_EXCEEDED']);
 /** Model (provider) codes that mean the provider answered with an error status. */
-export const MODEL_REJECTED_CODES = Object.freeze(['RATE_LIMIT', 'SERVER']);
+export const MODEL_REJECTED_CODES = Object.freeze(['RATE_LIMIT', 'HTTP_429']);
 /** Codes never retried automatically: the member, the account or the request must change first. */
-export const NEVER_RETRY = /^(ABORTED|AUTH|QUOTA|INVALID_REQUEST|REQUEST_TOO_LARGE|UNSUPPORTED_CONTENT|UNSUPPORTED_REASONING_EFFORT|REQUEST_EXTENSION|INSUFFICIENT_MEMBER_BALANCE|RECHARGE_REQUIRED|MEMBER_RECHARGE_REQUIRED|MEMBERSHIP_LOGIN_REQUIRED|MEMBERSHIP_SESSION_REQUIRED|MEMBERSHIP_ACCOUNT_MISMATCH|MEMBERSHIP_NOT_ACTIVE|MEMBER_ACCOUNT_FROZEN|ACCOUNT_RESTRICTED|MODEL_NOT_SUPPORTED|USAGE_\w+|MEMBERSHIP_USAGE_\w+|REQUEST_ID_REUSED|REQUEST_STATE_CONFLICT|AUTHORIZATION_IDEMPOTENCY_\w+)$/u;
+export const NEVER_RETRY = /^(ABORTED|AUTH|QUOTA|PROVIDER_AUTH|PROVIDER_QUOTA|PROVIDER_CONTEXT_WINDOW_EXCEEDED|INVALID_REQUEST|REQUEST_TOO_LARGE|UNSUPPORTED_CONTENT|UNSUPPORTED_REASONING_EFFORT|REQUEST_EXTENSION|INSUFFICIENT_MEMBER_BALANCE|RECHARGE_REQUIRED|MEMBER_RECHARGE_REQUIRED|MEMBERSHIP_LOGIN_REQUIRED|MEMBERSHIP_SESSION_REQUIRED|MEMBERSHIP_ACCOUNT_MISMATCH|MEMBERSHIP_NOT_ACTIVE|MEMBER_ACCOUNT_FROZEN|ACCOUNT_RESTRICTED|MODEL_NOT_SUPPORTED|USAGE_\w+|MEMBERSHIP_USAGE_\w+|REQUEST_ID_REUSED|REQUEST_STATE_CONFLICT|AUTHORIZATION_IDEMPOTENCY_\w+)$/u;
 
 const own = (value, name) => { try { const d = Object.getOwnPropertyDescriptor(value, name); return d && 'value' in d ? d.value : undefined; } catch { return undefined; } };
 function causeCodes(error) {
@@ -46,6 +46,7 @@ function causeCodes(error) {
  *   billing           harness-membership's API diagnostic of a billing failure
  *   code              the failure's own code (the agent loop's record may say only 'UNKNOWN')
  *   aborted           the member or the Host stopped the step
+ *   transportCauseCodes  the `code`s on the rejected model fetch's cause chain (no response headers arrived)
  * A fact that is missing is unknown, never "no".
  */
 export function classifyFailure(error, facts = {}) {
@@ -58,14 +59,20 @@ export function classifyFailure(error, facts = {}) {
   const status = Number.isInteger(facts.responseStatus) ? facts.responseStatus : undefined;
   const retryAfterMs = Number.isFinite(failure?.providerRetryAfterMs) ? failure.providerRetryAfterMs
     : Number.isFinite(diagnostic?.retryAfterSeconds) ? diagnostic.retryAfterSeconds * 1000 : undefined;
-  const base = { code, status, retryAfterMs };
+  // The adapter's error and the agent loop's failure record carry no `cause`; the adapter reports the
+  // rejected fetch's own cause codes in the facts (rc2 transportCauseCodes).
+  const causes = [...causeCodes(error), ...(Array.isArray(facts.transportCauseCodes) ? facts.transportCauseCodes : [])]
+    .filter(c => typeof c === 'string');
+  // Where the attempt stopped, for the step's receipt: this is a model-request stage, never a tool or post-processing one.
+  const stage = facts.providerContacted === true ? (status === undefined ? 'model_request' : 'model_response')
+    : facts.providerContacted === false ? 'before_model_request' : 'unknown';
+  const base = { code, status, retryAfterMs, stage, causes: causes.filter(c => c !== raw && c !== code) };
   if (facts.aborted === true || code === 'ABORTED' || own(error, 'name') === 'AbortError') return { ...base, kind: 'aborted' };
   if (facts.providerContacted === true) {
-    // The model answered with 429/5xx, and positively no usage arrived: the model did not accept it.
-    if (status !== undefined && (status === 429 || status >= 500) && facts.usageObserved === false
-      && (MODEL_REJECTED_CODES.includes(code) || /^HTTP_(429|5\d\d)$/u.test(code))) return { ...base, kind: 'model_rejected' };
+    // A 5xx can follow an accepted request. Only an explicit rate-limit rejection proves non-acceptance here.
+    if (status === 429 && facts.usageObserved === false && MODEL_REJECTED_CODES.includes(code)) return { ...base, kind: 'model_rejected' };
     if (status === undefined && facts.usageObserved === false
-      && causeCodes(error).some(c => ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN'].includes(c))) return { ...base, kind: 'model_not_sent' };
+      && causes.some(c => ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN'].includes(c))) return { ...base, kind: 'model_not_sent' };
     if (NEVER_RETRY.test(code) && status !== undefined && status < 500 && status !== 429) return { ...base, kind: 'never' };
     return { ...base, kind: 'model_uncertain' };      // sent, and accepted or unanswered: never resend
   }
@@ -103,8 +110,10 @@ export function createAutoRetryStep(options) {
   const backoff = n => Math.min(policy.maxDelayMs, policy.baseDelayMs * 2 ** Math.max(0, n - 1));
   const stop = (reason, failure, extra = {}) => {
     result = Object.freeze({ action: 'stop', reason, code: failure?.code ?? null, requestId: stepRequestId,
-      currentRequestId: current.requestId, attempts: attempts.length, closed: [...closed], ...extra });
-    log({ event: 'membership_auto_retry_stop', requestId: stepRequestId, reason, code: failure?.code ?? null, attempts: attempts.length });
+      currentRequestId: current.requestId, attempts: attempts.length, closed: [...closed],
+      stage: failure?.stage ?? null, transportCauseCodes: [...(failure?.causes ?? [])], ...extra });
+    log({ event: 'membership_auto_retry_stop', requestId: stepRequestId, reason, code: failure?.code ?? null, attempts: attempts.length,
+      stage: result.stage, transportCauseCodes: result.transportCauseCodes });
     return result;
   };
   const keep = (failure, reason = 'RESULT_UNCERTAIN') => stop(reason, failure, { ref: current.requestId });
@@ -113,10 +122,10 @@ export function createAutoRetryStep(options) {
   const retry = (delayMs, verdict) => Object.freeze({ action: 'retry', delayMs, identity: current, verdict });
 
   /** Ask billing what happened to the current request. */
-  async function checkOriginal(signal) {
+  async function checkOriginal(signal, onPhase) {
     for (let n = 1; ; n++) {
       try {
-        const state = await client.recoverRequest(current.requestId, { signal });
+        const state = await client.recoverRequest(current.requestId, { signal, onPhase });
         const status = state.authorization?.status;
         if (state.usage !== null && state.usage !== undefined || ['usage_received', 'settled'].includes(status)) return { verdict: 'charged', status, state };
         if (status === 'authorized') return { verdict: Date.parse(state.authorization.expiresAt) > now() ? 'authorized' : 'authorized_expired', status, state };
@@ -144,18 +153,27 @@ export function createAutoRetryStep(options) {
      * After a failed attempt: { action: 'retry', delayMs, identity } once the original is checked and
      * the wait is over; or { action: 'stop', reason, requestId, ref?, closed }.
      */
-    async onFailure(error, facts = {}, { signal } = {}) {
+    async onFailure(error, facts = {}, { signal, onPhase } = {}) {
       firstFailureAt ??= now();
       const f = classifyFailure(error, facts);
       if (f.kind === 'aborted') return stop('STOPPED', f);
+      // Server-proxy IDs and billing are minted by the proxy client, not this direct-key retry step.
+      // Unknown route failures also stay closed: never fall back to direct-key retry on a lookup error.
+      if (facts.usageAuthority === 'server_proxy' || facts.usageAuthority === 'unknown') {
+        return keep(f, 'PROXY_RESULT_REQUIRES_RECONCILIATION');
+      }
       if (f.kind === 'never') return stop(null, f);             // the reason comes from the code (UR-24)
-      if (f.kind === 'model_uncertain') { close('model_response_lost'); return keep(f); }
+      if (f.kind === 'model_uncertain') {
+        const original = await checkOriginal(signal, onPhase);
+        close(original.verdict === 'charged' ? 'charged_original_kept' : 'model_response_lost', original.status);
+        return keep(f);
+      }
       if (attempts.length >= policy.maxAttempts) return keep(f, 'SERVICE_BUSY');
       const delayMs = Math.max(backoff(attempts.length), f.retryAfterMs ?? 0);
       if (delayMs > remaining()) return keep(f, 'SERVICE_BUSY');
       try { await sleep(delayMs, signal); signal?.throwIfAborted?.(); } catch { return stop('STOPPED', f); }
       let check;
-      try { check = await checkOriginal(signal); } catch { return stop('STOPPED', f); }
+      try { check = await checkOriginal(signal, onPhase); } catch { return stop('STOPPED', f); }
       const provenNotSent = facts.providerContacted === false || f.kind === 'model_rejected' || f.kind === 'model_not_sent';
       const reason = f.kind === 'model_rejected' ? `provider_http_${f.status}` : 'not_sent';
       switch (check.verdict) {

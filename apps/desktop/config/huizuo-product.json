@@ -1,0 +1,60 @@
+{
+  "schema": "huizuo-product-packaging.v1",
+  "adapterVersion": 1,
+  "appId": "ai.baishang.desktop",
+  "productName": "汇作AI",
+  "windowsProductName": "百商AI",
+  "artifactStem": "huizuo",
+  "employeeVersion": "0.2.2.1.107",
+  "buildNumber": "107",
+  "upstreamVersion": "0.2.2-rc.1",
+  "upstreamCommit": "66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db",
+  "sourceVersionPolicySha256": "922b5696eebb1478c001c15c3af3a834d7da5a263d2d64ed576aaf6baeefff62",
+  "namespacePolicy": "fresh-isolated",
+  "dataNamespaceVersion": "baishang-electron-v1",
+  "minimumMacOS": "15.0",
+  "membership": {
+    "mode": "direct_key",
+    "platformBaseUrl": "https://bot8.ssslemon.com",
+    "messagesAttributionContractVersion": "bot8-5341641a-member-prefix-v1"
+  },
+  "updates": {
+    "mode": "unconfigured"
+  },
+  "rulesRevision": "c1a3782abcf8babad87e8a95be8e00aed756a79c98d03a069036d828aee51cf3",
+  "patchIds": [
+    "stage3-r109",
+    "huizuo-product-adapter-v1"
+  ],
+  "toolInterfaceVersions": {
+    "chat": "chat-text-v1",
+    "messages": "messages-v1",
+    "messagesAttribution": "bot8-5341641a-member-prefix-v1",
+    "billing": "actual-charge-no-hold-v1"
+  },
+  "icons": {
+    "png": "resources/BaishangAI.png",
+    "icns": "resources/BaishangAI.icns",
+    "pngSha256": "7d3ef406eadb0ab6ff2ff543c89764a61d5f824950b2194f4e73694686347ceb",
+    "icnsSha256": "d27fc563febfd53ee5bfa6de3b72cc3e48092fa4083d1b19a6256c8a9f1f5ef1"
+  },
+  "nativeHelper": {
+    "bundleId": "ai.baishang.desktop.membership-store",
+    "teamId": "2U769JZG33",
+    "signingStatus": "COMPILED_NOT_DEVELOPER_ID_SIGNED",
+    "executableSha256": "7f7af6e289714e05982e095ac88b2a4eda9b7ba96819345fa0bcf26640a50fde",
+    "infoPlistSha256": "bb1805a58a9e295dc2d8fda7b1cb351bd1c493c11882a33a62c35dbdcad1f86a",
+    "infoPlistSourceFile": "resources/membership-helper-Info.plist",
+    "compilerReceipt": "resources/native-membership/BUILD.json",
+    "compilerReceiptSha256": "51a5824949a43ab7a7cba12fe06ecfd3c41bfd96d7c2b67996de1bcfd1c64e43",
+    "entitlementsFile": "resources/membership-helper-entitlements.plist",
+    "provisioningProfileFile": "resources/membership-helper-embedded.provisionprofile",
+    "provisioningProfileSha256": "f70d6718c0ff85ab4fc71136193d58836d7a8c1716398e42d9d4adbfe662a9a3",
+    "compilerInputs": {
+      "resources/native-membership/MembershipStore.swift": "2c2480a7b39b307ec419eab46e18a7cf796da5504f6887934f41f60f5e49e905",
+      "resources/native-membership/CredentialStore.swift": "aed28f6559e1460897c33f2601e43d4c967b42a15693c1337a9c3a93c525197c",
+      "resources/native-membership/MembershipPipe.swift": "e3665fbe73b4d54f7b344079292f884763f41bc1065c8189bac0bdecd3a574ef",
+      "resources/native-membership/main.swift": "b3ae83916b24d62cd2e027cc884b04c140035288d24006d78cf1b326071c2774"
+    }
+  }
+}

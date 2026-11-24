@@ -31,8 +31,9 @@ export async function* emptyBridgeUplink(): AsyncIterable<never> {}
 
 /** Structural subset of dsh 0.1.2's Host Connection service. */
 export interface HostConnectionLike {
+  readonly browserPeer: import('@deepseek-ai/dsh-client-connection').PeerScope
   createSharedFetchHandler(channel: '/api'): {
-    fetch(request: Request): Promise<Response>
+    fetch(request: Request, peer: import('@deepseek-ai/dsh-client-connection').PeerScope): Promise<Response>
   }
 }
 
@@ -66,6 +67,7 @@ export function createRemoteHostApi(
 
 class RemoteHostApi implements BrowserHostApi {
   private readonly fetchHandler: ReturnType<HostConnectionLike['createSharedFetchHandler']>
+  private readonly peer: HostConnectionLike['browserPeer']
   private readonly extensionSessions = new ExtensionSessionRegistry()
   /** Last known session/follow tip per Session; drives session/page throughSeq. */
   private readonly historyCursors = new Map<string, number>()
@@ -75,6 +77,7 @@ class RemoteHostApi implements BrowserHostApi {
     private readonly gateway: TypertGatewayLike,
     connection: HostConnectionLike,
   ) {
+    this.peer = connection.browserPeer
     this.fetchHandler = connection.createSharedFetchHandler('/api')
   }
 
@@ -97,6 +100,7 @@ class RemoteHostApi implements BrowserHostApi {
         namespace: target.namespace,
         method: target.method,
         args: target.args,
+        peer: this.peer,
         signal: call.signal,
       })
       // Only claim ownership after a successful create/prompt. A failed prompt
@@ -119,6 +123,7 @@ class RemoteHostApi implements BrowserHostApi {
       this.sendRemoteEventResult.bind(this),
       this.extensionSessions,
       this.noteHistoryCursor.bind(this),
+      this.peer,
       signal,
     )
     const previous = this.activeEvents
@@ -164,13 +169,14 @@ class RemoteHostApi implements BrowserHostApi {
               ...(maxMessages === undefined ? {} : { maxMessages }),
             },
           },
+          peer: this.peer,
           signal: call.signal,
         })
         return { ok: true, value: historyPageValue(page) }
       }
 
       const snapshot = this.activeEvents === undefined
-        ? await oneShotSessionSnapshot(this.gateway, sessionId, call.signal, maxMessages)
+        ? await oneShotSessionSnapshot(this.gateway, sessionId, this.peer, call.signal, maxMessages)
         : await this.activeEvents.openSessionHistory(sessionId, call.signal, maxMessages)
       this.noteHistoryCursor(sessionId, snapshot.cursor)
       return { ok: true, value: historyValue(snapshot) }
@@ -187,7 +193,7 @@ class RemoteHostApi implements BrowserHostApi {
     const cached = this.historyCursors.get(sessionId)
     if (cached !== undefined) return cached
     const snapshot = this.activeEvents === undefined
-      ? await oneShotSessionSnapshot(this.gateway, sessionId, signal)
+      ? await oneShotSessionSnapshot(this.gateway, sessionId, this.peer, signal)
       : await this.activeEvents.openSessionHistory(sessionId, signal)
     this.noteHistoryCursor(sessionId, snapshot.cursor)
     const throughSeq = this.historyCursors.get(sessionId)
@@ -209,7 +215,7 @@ class RemoteHostApi implements BrowserHostApi {
     try {
       const controller = new AbortController()
       const signal = AbortSignal.any([call.signal, controller.signal])
-      const source = await this.gateway.wireStream.open('workspace/follow', { args: {} }, emptyBridgeUplink(), undefined, signal)
+      const source = await this.gateway.wireStream.open('workspace/follow', { args: {} }, emptyBridgeUplink(), this.peer, signal)
       const iterator = source[Symbol.asyncIterator]()
       try {
         const first = await iterator.next()
@@ -252,7 +258,7 @@ class RemoteHostApi implements BrowserHostApi {
       }),
       signal,
     })
-    const response = await this.fetchHandler.fetch(request)
+    const response = await this.fetchHandler.fetch(request, this.peer)
     if (!response.ok) {
       throw new Error(`$events/result transport failed with HTTP ${String(response.status)}: ${await response.text()}`)
     }
@@ -297,6 +303,7 @@ type RemoteEventOutcome =
 class EventGeneration {
   private readonly lifetime = new AbortController()
   private readonly signal: AbortSignal
+  private readonly peer: HostConnectionLike['browserPeer']
   private readonly queue = new AsyncEventQueue()
   private readonly tasks = new Set<Promise<void>>()
   private readonly pendingQuestions = new Map<string, PendingQuestion>()
@@ -311,8 +318,10 @@ class EventGeneration {
     private readonly sendResult: SendRemoteEventResult,
     private readonly extensionSessions: ExtensionSessionRegistry,
     private readonly onHistoryCursor: (sessionId: string, cursor: number) => void,
+    peer: HostConnectionLike['browserPeer'],
     outerSignal: AbortSignal,
   ) {
+    this.peer = peer
     this.signal = AbortSignal.any([outerSignal, this.lifetime.signal])
   }
 
@@ -385,7 +394,7 @@ class EventGeneration {
           },
         },
         emptyBridgeUplink(),
-        undefined,
+        this.peer,
         signal,
       )
       const iterator = source[Symbol.asyncIterator]()
@@ -457,7 +466,7 @@ class EventGeneration {
 
   private async pumpRemoteEvents(): Promise<void> {
     try {
-      const source = await this.gateway.wireStream.open('$events', { args: {} }, emptyBridgeUplink(), undefined, this.signal)
+      const source = await this.gateway.wireStream.open('$events', { args: {} }, emptyBridgeUplink(), this.peer, this.signal)
       let ready = false
       for await (const value of source) {
         if (!ready) {
@@ -647,6 +656,7 @@ function invokeTarget(call: HostRpcCall): InvokeTarget | { readonly error: HostR
 async function oneShotSessionSnapshot(
   gateway: TypertGatewayLike,
   sessionId: string,
+  peer: HostConnectionLike['browserPeer'],
   outerSignal: AbortSignal,
   maxMessages?: number,
 ): Promise<SessionSnapshot> {
@@ -663,7 +673,7 @@ async function oneShotSessionSnapshot(
       },
     },
     emptyBridgeUplink(),
-    undefined,
+    peer,
     signal,
   )
   const iterator = source[Symbol.asyncIterator]()

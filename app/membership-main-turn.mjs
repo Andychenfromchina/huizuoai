@@ -7,14 +7,22 @@ const seq = value => Number.isSafeInteger(value) && value >= 0;
 
 // R69 UR-14: `autoRetry.createStep()` gives each agent-loop step one request identity (minted before its
 // first billing call) and the automatic retry policy (app/membership-auto-retry.mjs). No member question.
-export function createMembershipMainTurnScope(getSession, getSessionGeneration, acceptance, recovery, autoRetry) {
+export function createMembershipMainTurnScope(getSession, getSessionGeneration, acceptance, recovery, autoRetry, platformOrigin) {
   const storage = new AsyncLocalStorage();
   const attempts = new WeakMap();
+  let host;
   function current() {
     const owner = getSession(), captured = storage.getStore();
     if (captured && (owner !== captured.owner || owner?.accessToken !== captured.accessToken
       || getSessionGeneration() !== captured.generation)) throw new Error('MEMBERSHIP_TURN_OWNER_CHANGED');
     captured?.checkOrigin?.();
+    // Every member read of an Agent's work passes here first. The Session's stored owner, not whoever is
+    // signed in when a queued turn wakes, is the only member that work may use. The signed-in member and the
+    // platform this Host was launched against are the trusted side of the comparison.
+    const stored = owner && host?.get('agents')?.currentInitiator()?.session.header.accountOwner;
+    if (stored && (stored.memberId !== owner.memberId || platformOrigin !== undefined && stored.platformOrigin !== platformOrigin)) {
+      throw new Error('MEMBERSHIP_SESSION_OWNER_MISMATCH');
+    }
     return owner;
   }
   return Object.freeze({
@@ -81,6 +89,7 @@ export function createMembershipMainTurnScope(getSession, getSessionGeneration, 
       return captured.parentOneShotTool;
     },
     install(ctx) {
+      host = ctx;
       const subject = (owner, generation, sessionId) => {
         const currentAgent = ctx.get('agents')?.currentInitiator();
         const session = sessionId === undefined ? currentAgent?.session : ctx.get('sessions')?.get(sessionId);
@@ -149,7 +158,7 @@ export function createMembershipMainTurnScope(getSession, getSessionGeneration, 
             sessionRegistration: ctx.reflect._getImpl('sessions'), sessionService: ctx.reflect._getImpl('sessions')?.value });
         }
         const review = getAutoReviewRequestOrigin(options);
-        if (review && options.purpose === undefined && options.sessionId === review.sessionId
+        if (review && options.purpose === 'auto-review' && options.sessionId === review.sessionId
           && owner?.memberId && owner.accessToken) {
           if (isAgentLoopRequest(options) || compaction) throw new Error('MEMBERSHIP_REVIEW_ORIGIN_CONFLICT');
           const { sessionId, ...facts } = review;
@@ -244,11 +253,11 @@ export function createMembershipMainTurnScope(getSession, getSessionGeneration, 
         let decision;
         try {
           assertCurrent();
-          decision = await step.onFailure(payload.failure, captured.membership.facts ?? {}, { signal: payload.signal });
+          decision = await step.onFailure(payload.failure, captured.membership.facts ?? {}, {
+            signal: payload.signal, onPhase: event => recovery?.(captured, payload, event),
+          });
           assertCurrent();
         } catch { decision = undefined; /* The original settled failure remains the request outcome. */ }
-        // Every attempt, retried or not, is recorded under the step's request ID (UR-14 "no dead versions").
-        try { await recovery?.(captured, payload, step, decision); } catch { /* recording never changes the outcome */ }
         if (decision?.action === 'retry') {
           captured.membership.retry = { step };
           return { kind: 'retry' };

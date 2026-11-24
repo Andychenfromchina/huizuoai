@@ -983,8 +983,14 @@ export function verifyAutoEditorPlan(dataValue, requestValue, commandsValue) {
         fail();
     const [n, d = '1'] = rateText.split('/'), fps = Number(n) / Number(d);
     finite(fps, 1, 120);
-    need(original.version === '1' && original.source === source.path && original.timebase === rateText
-        && timeline.version === '1' && timeline.source === source.path && timeline.timebase === rateText);
+    need(original.version === '1' && original.source === source.path && timeline.version === '1' && timeline.source === source.path);
+    // Auto-editor preserves n/1 while the renderer's Fraction serialization reduces it.
+    for (const value of [original.timebase, timeline.timebase]) {
+        if (typeof value !== 'string' || !/^[1-9]\d*(?:\/[1-9]\d*)?$/.test(value))
+            fail();
+        const [vn, vd = '1'] = value.split('/');
+        need(BigInt(vn) * BigInt(d) === BigInt(n) * BigInt(vd));
+    }
     const frames = int(summary.sourceFrames, 1), cuts = list(plan.cuts).map(row), chunks = list(original.chunks);
     let cursor = 0;
     for (const value of chunks) {

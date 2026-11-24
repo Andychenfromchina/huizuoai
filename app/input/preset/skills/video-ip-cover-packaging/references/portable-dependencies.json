@@ -8,7 +8,7 @@
       "id": "canonical_renderer",
       "source": "R67 classic-fit outlined text bounds; previous renderer lineage retained in source history",
       "installed_path": "assets/render_covers.py",
-      "sha256": "6449255925ac68440ebb0951b64445014636ed5b2617cccca8f6718cb1eb973b",
+      "sha256": "4c542141f36397d2955a48af68748622949c466b8d20c334351dfccc779df21a",
       "license": "WORKSPACE_SOURCE_NO_INDEPENDENT_OPEN_SOURCE_LICENSE_DECLARED",
       "target_system_bundled": false,
       "included": true

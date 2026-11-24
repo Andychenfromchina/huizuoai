@@ -8,6 +8,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { validateDefaultMediaManifest } from './default-media-samples.mjs';
 import { recordPerformance, videoCorrelationId } from '../dsh-delivery-results/lib/performance.js';
+import { MEDIA_MANIFEST_PATH, MEDIA_FONT_ROOT, mediaResource, assertMediaPhysicalFile } from './media-resources.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 export const limits = Object.freeze({
@@ -74,7 +75,7 @@ function sameFileIdentity(before, after) { return after.isFile() && !after.isSym
 function fileIdentity(filename, stat) { return { path: filename, ...Object.fromEntries(identityKeys.map(key => [key, stat[key]])) }; }
 async function python() {
   try {
-    const dependencies = JSON.parse(await fs.readFile(path.join(ROOT, 'video-ip-cover-packaging/references/portable-dependencies.json'), 'utf8'));
+    const dependencies = JSON.parse(await fs.readFile(MEDIA_MANIFEST_PATH, 'utf8'));
     if (!Array.isArray(dependencies.dependencies)) fail('MEDIA_PYTHON_UNAVAILABLE');
     const bundled = dependencies.dependencies.filter(item => item?.id === 'bundled_python');
     if (bundled.length) {
@@ -84,12 +85,12 @@ async function python() {
         || ref.path !== 'dsh-asr-runtime-darwin-arm64/python/bin/python3.9'
         || !Number.isSafeInteger(ref.size) || ref.size <= 0) fail('MEDIA_PYTHON_UNAVAILABLE');
       const filename = path.resolve(packagesRoot, ref.path);
-      if (await fs.realpath(filename) !== filename) fail('MEDIA_PYTHON_UNAVAILABLE');
+      await assertMediaPhysicalFile(filename);
       const before = await fs.lstat(filename);
       const interpreter = await verify({ path: filename, sha256: ref.sha256, bytes: ref.size });
       const after = await fs.lstat(filename);
-      if (before.dev !== after.dev || before.ino !== after.ino || before.size !== after.size || before.mtimeMs !== after.mtimeMs
-        || !after.isFile() || after.isSymbolicLink() || await fs.realpath(filename) !== filename) fail('MEDIA_PYTHON_UNAVAILABLE');
+      if (before.dev !== after.dev || before.ino !== after.ino || before.size !== after.size || before.mtimeMs !== after.mtimeMs) fail('MEDIA_PYTHON_UNAVAILABLE');
+      await assertMediaPhysicalFile(filename);
       return interpreter;
     }
     // Legacy frozen packages alone may retain the original strict reference.
@@ -155,21 +156,20 @@ export async function getVideoSettingsFontCatalog({fontPaths=[],signal}={}){
   const paths=[...new Set(fontPaths)].sort(),key=JSON.stringify(paths);
   return sharedResourceRead('fonts:'+key,signal,async sharedSignal=>{
     // Reject unregistered input before stat/realpath/read of any caller path.
-    const manifest=JSON.parse(await fs.readFile(path.join(ROOT,'video-ip-cover-packaging/references/portable-dependencies.json'),'utf8'));
-    const fontRoot=path.join(ROOT,'video-ip-cover-packaging/assets/fonts');
+    const manifest=JSON.parse(await fs.readFile(MEDIA_MANIFEST_PATH,'utf8'));
+    const fontRoot=MEDIA_FONT_ROOT;
     const declared=new Set();
     for(const role of ['title_font','subtitle_font','video_subtitle_font']){
       const rows=Array.isArray(manifest.dependencies)?manifest.dependencies.filter(r=>r?.id===role):[];
       if(rows.length!==1||rows[0].included!==true||typeof rows[0].installed_path!=='string'||path.isAbsolute(rows[0].installed_path))fail('FONT_UNAVAILABLE');
-      const filename=path.resolve(ROOT,'video-ip-cover-packaging',rows[0].installed_path);
+      const filename=mediaResource(rows[0].installed_path);
       if(!filename.startsWith(fontRoot+path.sep))fail('FONT_UNAVAILABLE');
       declared.add(filename);
     }
     if(paths.some(p=>!declared.has(p)))fail('FONT_UNAVAILABLE');
     for(const filename of declared){
       sharedSignal.throwIfAborted();
-      let actual;try{actual=await fs.realpath(filename)}catch{fail('FONT_UNAVAILABLE')}
-      if(actual!==filename)fail('FONT_UNAVAILABLE');
+      try{await assertMediaPhysicalFile(filename)}catch{fail('FONT_UNAVAILABLE')}
     }
     const roots=[ROOT,path.resolve(ROOT,'../../../../desktop-runtime.json'),path.resolve(ROOT,'../dsh-asr-runtime-darwin-arm64/python/bin/python3.9')];
     const stamp=await resourceStamp(roots,sharedSignal),cached=fontCatalogs.get(key);
@@ -225,7 +225,7 @@ async function readinessPin(ref,check) {
   if(!sameFileIdentity(before,await fs.lstat(ref.path)))fail('RESOURCE_CHANGED');
   return actual;
 }
-async function readinessTree(root,files,check,aliases=[]) {
+async function readinessTree(root,files,check,aliases=[],hashFiles=true) {
   if(!Array.isArray(files)||!files.length||files.length>100000)fail('INSTALLED_ASR_DEPENDENCY_UNBOUND');
   const names=new Set();
   for(const ref of files) {
@@ -276,10 +276,65 @@ async function readinessTree(root,files,check,aliases=[]) {
       ||observedAliases.size!==declared.size)fail('ASR_RUNTIME_CHANGED');
   };
   await inventory();
+  if(!hashFiles)return; // R71 E1: inventory is light; the full hash runs once per process in the background.
   for(const ref of files)await readinessPin({...ref,path:path.join(root,ref.path)},check);
   await inventory();
 }
+const asrFullVerifications=new Map();
+function asrFullVerification(asrRuntime,runtime){
+  const key=asrRuntime.runtimeManifest.path+'\n'+asrRuntime.runtimeManifest.sha256;
+  let row=asrFullVerifications.get(key);
+  if(!row){
+    row={state:'RUNNING',code:null,runtime};asrFullVerifications.set(key,row);
+    row.done=readinessDependenciesFull(asrRuntime,runtime,async()=>{}).then(()=>{row.state='VERIFIED';},
+      error=>{row.state='FAILED';row.code=/^[A-Z0-9_]+$/.test(error?.code??'')?error.code:'MEDIA_DEPENDENCY_UNAVAILABLE';});
+  }
+  return row;
+}
+export function asrRuntimeVerification(asrRuntime,runtime){
+  if(runtime)return asrFullVerification(asrRuntime,runtime);
+  return asrFullVerifications.get(asrRuntime.runtimeManifest.path+'\n'+asrRuntime.runtimeManifest.sha256);
+}
+export function prewarmMediaReadiness({asrRuntime,runtime}={}){
+  if(!asrRuntime||!runtime||process.platform!=='darwin'||process.arch!=='arm64')return null;
+  return asrFullVerification(asrRuntime,runtime).done.then(()=>undefined);
+}
 async function readinessDependencies(asrRuntime,runtime,check) {
+  if(!asrRuntime||!runtime)fail('INSTALLED_ASR_DEPENDENCY_UNBOUND');
+  const full=asrFullVerification(asrRuntime,runtime);
+  if(full.state==='FAILED')fail(full.code);
+  for(const ref of [runtime.ffmpeg,runtime.ffprobe,asrRuntime.runtimeManifest,asrRuntime.worker,asrRuntime.producer])
+    await readinessPin(ref,check);
+  const manifestPin=asrRuntime.runtimeManifest;
+  const info=await fs.lstat(manifestPin.path);
+  if(info.size>16*1024*1024)fail('ASR_RUNTIME_FILE_INVALID');
+  const raw=await fs.readFile(manifestPin.path);await check();
+  if(createHash('sha256').update(raw).digest('hex')!==manifestPin.sha256)fail('ASR_RUNTIME_CHANGED');
+  const manifest=JSON.parse(raw);
+  if(manifest.schema!=='huizuo-asr-runtime.v2'||manifest.platform!==process.platform||manifest.machine!==process.arch)
+    fail('ASR_RUNTIME_PLATFORM_MISMATCH');
+  const base=path.dirname(manifestPin.path);
+  const relative=value=>{
+    if(typeof value!=='string'||!value||value.includes('\\')||value.includes('\0')
+      ||value.split('/').some(part=>!part||part==='.'||part==='..'))fail('ASR_RUNTIME_FILE_INVALID');
+    return path.join(base,value);
+  };
+  const prefix=relative(manifest.python?.prefix),vendor=relative(manifest.vendor?.path);
+  await readinessTree(prefix,manifest.python?.files,check,manifest.python?.excludedSystemAliases,false);
+  await readinessTree(vendor,manifest.vendor?.files,check,undefined,false);
+  await readinessPin({path:relative(manifest.python?.path),sha256:manifest.python?.sha256},check);
+  for(const executable of [runtime.ffmpeg.path,runtime.ffprobe.path,relative(manifest.python.path)]){
+    await check();await fs.access(executable,constants.R_OK|constants.X_OK);await check();
+  }
+  const model=relative(manifest.model?.path),modelInfo=await fs.lstat(model);await check();
+  if(!modelInfo.isFile()||await fs.realpath(model)!==model||manifest.model?.bytes!==undefined&&modelInfo.size!==manifest.model.bytes)fail('RESOURCE_CHANGED');
+  for(const ref of [asrRuntime.runtimeManifest,asrRuntime.worker,asrRuntime.producer])await readinessPin(ref,check);
+  if(full.state==='FAILED')fail(full.code);
+  // Keep the existing public readiness/wire contract while the separately observable full verification runs.
+  // Rendering still performs its own pinned checks; an in-flight background hash is not reported as VERIFIED.
+  return {state:'READY',code:null,verification:'PINNED_FILES_ONLY_INFERENCE_NOT_RUN'};
+}
+async function readinessDependenciesFull(asrRuntime,runtime,check) {
   if(!asrRuntime||!runtime)fail('INSTALLED_ASR_DEPENDENCY_UNBOUND');
   for(const ref of [runtime.ffmpeg,runtime.ffprobe,asrRuntime.runtimeManifest,asrRuntime.worker,asrRuntime.producer])
     await readinessPin(ref,check);
@@ -323,8 +378,11 @@ export async function verifyAutoEditorRuntime(root,check) {
   return {state:'READY',code:null,verification:'BYTES_VERIFIED_NOT_EXECUTED'};
 }
 export async function readMediaReadiness({directories,defaultOutput=false,asrRuntime,runtime,requirements,signal,assertCurrent}) {
-  const check=async()=>{signal?.throwIfAborted();await assertCurrent();signal?.throwIfAborted();};
-  await check();
+  const fullCheck=async()=>{signal?.throwIfAborted();await assertCurrent();signal?.throwIfAborted();};
+  // R71 E1: abort is checked each time, but the full owner/session check is bounded, first and always last.
+  let lastFull=-Infinity;
+  const check=async()=>{signal?.throwIfAborted();if(performance.now()-lastFull<100)return;await fullCheck();lastFull=performance.now();};
+  await fullCheck();lastFull=performance.now();
   const platform=mediaPlatformReadiness({platform:process.platform,architecture:process.arch,kernelRelease:os.release()});
   let dependencies={state:'UNAVAILABLE',code:'INSTALLED_ASR_DEPENDENCY_UNBOUND',verification:'NOT_RUN'};
   if(requirements?.asr===false)dependencies={state:'NOT_REQUIRED',code:'ASR_NOT_REQUIRED',verification:'NOT_RUN'};
@@ -366,7 +424,7 @@ export async function readMediaReadiness({directories,defaultOutput=false,asrRun
         code:null,scope:'SETUP_HEADROOM_ONLY_TASK_REQUIRED_BYTES_CHECKED_BEFORE_WRITE'};}
     catch(error){await check();disk={state:'UNAVAILABLE',targetFreeBytes:MEDIA_FREE_SPACE_TARGET_BYTES,volumes:error.disk??[],code:error.code??'EDIT_DISK_SPACE_CHECK_FAILED'};}
   }
-  await check();
+  await fullCheck();
   return {schemaVersion:1,state:(requirements?.asr===false||platform.asr.state==='READY'&&dependencies.state==='READY')&&(!requirements?.autoEditor||autoEditor?.state==='READY')
     &&rows.every(row=>row.state==='READY')&&disk.state==='READY'?'READY':'UNAVAILABLE',
     platform,dependencies,...(autoEditor?{autoEditor}:{}),directories:rows,disk};

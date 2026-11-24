@@ -19,7 +19,7 @@ export const FOLLOWUP_DELAYS_MS = Object.freeze([30 * 60_000, 2 * 3_600_000, 24 
 export const FOLLOWUP_STATES = Object.freeze({ ACTIVE: 'ACTIVE', FINAL: 'FINAL', ENDED: 'ENDED' });
 export const FOLLOWUP_OUTCOMES = Object.freeze({
   PUBLISHED: 'PUBLISHED', REJECTED: 'REJECTED', REMOVED: 'REMOVED',
-  UNDER_REVIEW: 'UNDER_REVIEW', NOT_FOUND_YET: 'NOT_FOUND_YET', READ_UNCERTAIN: 'READ_UNCERTAIN',
+  SUBMITTED_PRESENT: 'SUBMITTED_PRESENT', UNDER_REVIEW: 'UNDER_REVIEW', NOT_FOUND_YET: 'NOT_FOUND_YET', READ_UNCERTAIN: 'READ_UNCERTAIN',
   // Round 3: a 定时 post listed before its time (WeChat 将于…发表). Not final.
   SCHEDULED: 'SCHEDULED',
 });
@@ -30,13 +30,13 @@ const FINAL_OUTCOMES = new Set(['PUBLISHED', 'REJECTED', 'REMOVED']);
 const HEX64 = /^[0-9a-f]{64}$/u;
 const PLATFORM_NAMES = { douyin: '抖音', wechat_channels: '视频号', kuaishou: '快手' };
 const OUTCOME_TEXT = { SCHEDULED: '已定时', PUBLISHED: '已发布', REJECTED: '未通过平台审核', REMOVED: '稿件已删除或下架（已从平台作品列表中消失）',
-  UNDER_REVIEW: '仍在审核中', NOT_FOUND_YET: '作品列表里暂未看到', READ_UNCERTAIN: '这次没能读到平台状态' };
+  SUBMITTED_PRESENT: '已在作品列表，公开状态待核实', UNDER_REVIEW: '仍在审核中', NOT_FOUND_YET: '作品列表里暂未看到', READ_UNCERTAIN: '这次没能读到平台状态' };
 
 // One follow-up per submit: plan runs and retries share a root intent, so the
 // platform's own child intent (when the result names it) is part of the key.
 const followupId = (rootIntentId, platform, childIntentId = null) =>
   createHash('sha256').update(childIntentId ? `${rootIntentId}:${platform}:${childIntentId}` : `${rootIntentId}:${platform}`).digest('hex');
-const PRESENT_OUTCOMES = ['UNDER_REVIEW', 'PUBLISHED', 'REJECTED', 'SCHEDULED'];
+const PRESENT_OUTCOMES = ['SUBMITTED_PRESENT', 'UNDER_REVIEW', 'PUBLISHED', 'REJECTED', 'SCHEDULED'];
 const scheduleText = iso => {
   const at = new Date(iso);
   if (!Number.isFinite(at.getTime())) return null;
@@ -71,7 +71,8 @@ export function classifyStatusRead(read, { seenBefore = false, platform = read?.
   const beforeSchedule = Number.isFinite(Date.parse(scheduledAt ?? '')) && Number.isFinite(now) && now < Date.parse(scheduledAt);
   if (beforeSchedule && inspection.read_completed === true && inspection.session_verified === true &&
       inspection.operator_verified === true && inspection.duplicate_found === true) return 'SCHEDULED';
-  if (['SUBMITTED_UNDER_REVIEW', 'SUBMITTED_PRESENT'].includes(visible)) return 'UNDER_REVIEW';
+  if (visible === 'SUBMITTED_PRESENT') return visible;
+  if (visible === 'SUBMITTED_UNDER_REVIEW') return 'UNDER_REVIEW';
   if (completeAbsentRead(inspection, platform)) return seenBefore ? 'REMOVED' : 'NOT_FOUND_YET';
   const completed = inspection.read_completed === true && inspection.session_verified === true && inspection.operator_verified === true;
   if (completed && inspection.duplicate_found === false) return 'NOT_FOUND_YET';

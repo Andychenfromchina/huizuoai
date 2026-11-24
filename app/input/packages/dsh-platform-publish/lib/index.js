@@ -30,7 +30,7 @@ import {
 } from "./tools.js";
 
 export const name = "baishang-platform-publish";
-export const inject = ["tools", "agents", "sessions", "goals", "credentials", "membershipSession"];
+export const inject = ["tools", "agents", "sessions", "goals", "credentials", "membershipSession", "publishPlanSecrets"];
 
 // No developer-machine defaults: the workspace comes from Host config, Host state
 // defaults under the home folder.
@@ -177,9 +177,16 @@ export async function apply(ctx, config = {}) {
     // PB-06: sourced limits not yet in the registry may be supplied by Host config.
     ...(config.copyLimits === undefined ? {} : { copyLimits: config.copyLimits }),
   });
+  const secrets = ctx.get?.('publishPlanSecrets');
+  const currentSecrets = () => {
+    const current = ctx.get?.('publishPlanSecrets');
+    if (!secrets || (current?.[Symbol.for('cordis.original')] ?? current) !== (secrets?.[Symbol.for('cordis.original')] ?? secrets))
+      throw new PlatformBridgeError('PUBLISH_PLAN_STORE_UNAVAILABLE', '计划授权安全存储不可用', 503);
+    return secrets;
+  };
   const intentAuthority = createPublishIntentAuthority({ hostStateRoot,
-    // Optional persistent key (e.g. OS keychain via the desktop shell); default is per-process.
-    ...(typeof config.publishIntentSecretProvider === "function" ? { secretProvider: config.publishIntentSecretProvider } : {}) });
+    secretProvider: () => currentSecrets().read(),
+    planRevocations: { has: (id, pin) => currentSecrets().isRevoked(id, pin), revoke: (id, pin) => currentSecrets().revoke(id, pin) } });
   // Wakes the employee (agent.followup) for card clicks, follow-up results and detected logins.
   const notifications = new AbortController();
   ctx.effect(() => () => notifications.abort(), "baishang-platform-publish: stop notifications");

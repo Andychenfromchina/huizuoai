@@ -99,12 +99,7 @@ def bottom_gradient(w, h, strength=165, start=0.5):
 
 
 def draw_outlined(draw, xy, text, font, fill, outline=(18, 18, 18), r=3):
-    x, y = xy
-    for dx in range(-r, r + 1):
-        for dy in range(-r, r + 1):
-            if dx * dx + dy * dy >= r:
-                draw.text((x + dx, y + dy), text, font=font, fill=outline)
-    draw.text((x, y), text, font=font, fill=fill)
+    draw.text(xy, text, font=font, fill=fill, stroke_width=r, stroke_fill=outline)
 
 
 _draw_ink_outlined = draw_outlined
@@ -216,23 +211,17 @@ def _wrapped_lines(draw, text, font, width, radius):
 
 def _ink_bbox(text, font, radius):
     """Measure the real outlined alpha, padded so the measurement cannot clip."""
-    box = font.getbbox(text)
-    padding = radius + 4
+    box = font.getbbox(text, stroke_width=radius)
+    padding = 4
     width, height = max(1, box[2] - box[0] + padding * 2), max(1, box[3] - box[1] + padding * 2)
     if width * height > 16777216 or max(width, height) > 32768:
         raise ValueError("TEXT_MASK_RESOURCE_LIMIT")
     mask = Image.new("L", (width, height), 0)
     offset = (padding - box[0], padding - box[1])
-    ImageDraw.Draw(mask).text(offset, text, font=font, fill=255)
+    _draw_ink_outlined(ImageDraw.Draw(mask), offset, text, font, 255, 255, radius)
     visible = mask.getbbox()
     if visible is None:
         return None
-    # draw_outlined translates this same glyph by integer offsets. Its offset
-    # set reaches both +/-radius extremes on each axis, so the union's bbox
-    # is the real glyph bbox expanded by radius; final drawing stays unchanged.
-    if radius > 0:
-        visible = (visible[0] - radius, visible[1] - radius,
-                   visible[2] + radius, visible[3] + radius)
     if min(visible[:2]) <= 0 or visible[2] >= width or visible[3] >= height:
         raise ValueError("TEXT_MASK_CLIPPED")
     return (visible[0] - offset[0], visible[1] - offset[1], visible[2] - offset[0], visible[3] - offset[1])
@@ -279,9 +268,8 @@ def _configured_layout(draw, text, spec, role, settings, W, H, title_layout=None
         visible = (settings["titleAnchor"] == "visible-center" or
                    (role == "subtitle" and spec["positionMode"] == "absolute"))
         if role == "subtitle" and spec["positionMode"] == "after-title":
-            # gapEm measures empty space between outlined ink, not baselines.
-            y = (title_layout["bounds"][3] + math.ceil(title_layout["fontSize"] * spec["gapEm"])
-                 - min(b[1] + i * line_step for i, b in ink_lines))
+            # Preserve the configured line spacing from the last title origin.
+            y = title_layout["lastDrawY"] + math.floor(title_layout["fontSize"] * spec["gapEm"])
         elif visible:
             y = H * spec["y"] - (min(b[1] + i * line_step for i, b in ink_lines) +
                                     max(b[3] + i * line_step for i, b in ink_lines)) / 2
@@ -310,10 +298,10 @@ def _configured_layout(draw, text, spec, role, settings, W, H, title_layout=None
         in_canvas = bounds[0] >= 0 and bounds[1] >= 0 and bounds[2] <= W and bounds[3] <= H
         in_safe = bounds[0] >= safe_x and bounds[1] >= safe_y and bounds[2] <= W - safe_x and bounds[3] <= H - safe_y
         in_width = all(b[2] - b[0] <= max_width for b in visible_boxes)
-        # classic-fit is already an automatic size policy. Its advance-width
-        # estimate must also fit the measured outlined ink, including bearings.
-        auto_fit = settings["overflow"] == "fit-font" or spec["sizeMode"] == "classic-fit"
-        if not auto_fit or (in_canvas and in_safe and in_width):
+        # Width fitting does not authorize a second resize for vertical placement.
+        fit_width = spec["sizeMode"] == "classic-fit" and (not in_width or bounds[0] < safe_x or bounds[2] > W - safe_x)
+        fit_overflow = settings["overflow"] == "fit-font" and not (in_canvas and in_safe and in_width)
+        if not (fit_width or fit_overflow):
             break
         if font.size <= 1:
             raise ValueError("TEXT_CANNOT_FIT: " + role)
@@ -366,6 +354,18 @@ def measure_configured(title, subtitle, W, H, settings, require_quality=False):
                                  "canvas": {"width": W, "height": H},
                                  "safeInset": settings["safeInset"], "textMaxWidth": settings["textMaxWidth"]}
                 raise error
+        if (len(layouts) == 2
+                and settings["title"]["sizeMode"] == settings["subtitle"]["sizeMode"] == "classic-fit"
+                and settings["title"]["fontSizePx"] > settings["subtitle"]["fontSizePx"]
+                and layouts[0][0]["fontSize"] < layouts[1][0]["fontSize"]):
+            error = ValueError("COVER_TEXT_QUALITY_FAILED")
+            error.details = {"stage": "cover", "failures": [{
+                "code": "COVER_TITLE_HIERARCHY_INVERTED",
+                "configuredFontSizePx": {"title": settings["title"]["fontSizePx"], "subtitle": settings["subtitle"]["fontSizePx"]},
+                "measuredFontSizePx": {"title": layouts[0][0]["fontSize"], "subtitle": layouts[1][0]["fontSize"]},
+                "hint": "请缩短封面主标题后重新检查，保留已设置的字体、描边和版式。"}],
+                "canvas": {"width": W, "height": H}}
+            raise error
     return layouts
 
 

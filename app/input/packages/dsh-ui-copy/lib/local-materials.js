@@ -6,7 +6,7 @@ export const LOCAL_MATERIALS_NAMESPACE = "baishang-local-materials";
 export const LOCAL_MATERIALS_FIELD = "root";
 export const LOCAL_MATERIALS_TOOL = "local_materials_memory";
 export const LOCAL_MATERIALS_CONTEXT = "baishang:local-materials-memory";
-export const DEFAULT_LOCAL_MATERIALS_ROOT = join(homedir(), "Documents", "百商本地素材");
+export const DEFAULT_LOCAL_MATERIALS_ROOT = join(homedir(), "Downloads");
 
 const CONTROL = /[\u0000-\u001f\u007f]/u;
 const MAX_PATH_LENGTH = 4096;

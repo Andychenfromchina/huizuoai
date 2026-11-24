@@ -1,3 +1,9 @@
+// stage2-r78 migration note: adapted from the R71 source tree
+// (tests/migration/clean-frame-render-receipt.test.mjs, sha256 e2783b8975cc5c13483856e2a1bb5d095b382e0821127491a0211bc6398a513d).
+// The only change is the atomic-write resolve-hook target:
+// ../../core/packages/util/atomic-write/lib/index.js (R71 layout) ->
+// ../../packages/util/atomic-write/lib/types/index.js (candidate-local tsc emit).
+// Assertions, fixture data and all other bytes are unchanged.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,realpath,writeFile,rm,mkdir} from 'node:fs/promises';
@@ -7,7 +13,7 @@ import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import {registerHooks} from 'node:module';
 registerHooks({resolve(specifier,context,next){
- if(specifier==='@deepseek-ai/dsh-atomic-write')return {url:new URL('../../core/packages/util/atomic-write/lib/index.js',import.meta.url).href,shortCircuit:true};
+ if(specifier==='@deepseek-ai/dsh-atomic-write')return {url:new URL('../../packages/util/atomic-write/lib/types/index.js',import.meta.url).href,shortCircuit:true};
  return next(specifier,context);
 }});
 const {readRenderReceipt}=await import('../../app/input/packages/dsh-delivery-results/lib/render-receipt.js');

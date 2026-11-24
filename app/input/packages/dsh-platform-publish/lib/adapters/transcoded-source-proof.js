@@ -99,13 +99,36 @@ export async function readCurrentTranscodedPreview() {
   let url;try{url=new URL(source);}catch{return {status:'PREVIEW_URL_BLOCKED'};}
   if(url.protocol!=='https:'||url.hostname!=='video-cn.douyin.com'||url.username||url.password||(url.port&&url.port!=='443'))return {status:'PREVIEW_URL_BLOCKED'};
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000);
+  const diagnostics={stage:'INITIAL_RANGE',initial_http_status:null,continuation_http_status:null,whole_http_status:null,continuation_reads:0,content_range_exposed:null,error_name:null,video:null};
+  const observed=value=>({...value,read_diagnostics:diagnostics});
   try {
+    // Capture only the current element and its existing video resource entry,
+    // before our diagnostic fetch. No URL, response headers or error text leaves the page.
+    try {
+      const integer=(v,max)=>Number.isSafeInteger(v)&&v>=0&&v<=max?v:null;
+      const buffered=node.buffered,ranges=[];
+      for(let i=0;i<Math.min(buffered?.length??0,8);i++){
+        const start=buffered.start(i),end=buffered.end(i);
+        if(Number.isFinite(start)&&Number.isFinite(end)&&start>=0&&end>=start)ranges.push({start,end});
+      }
+      const entries=typeof performance?.getEntriesByName==='function'?performance.getEntriesByName(source,'resource').filter(e=>e.initiatorType==='video'):[];
+      const last=entries.at(-1),srcHash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(source));
+      diagnostics.video={ready_state:integer(node.readyState,4),network_state:integer(node.networkState,3),
+        error_code:node.error&&integer(node.error.code,4)>0?node.error.code:null,
+        cross_origin:['anonymous','use-credentials'].includes(node.crossOrigin)?node.crossOrigin:null,
+        buffered:ranges,buffered_range_count:integer(buffered?.length,Number.MAX_SAFE_INTEGER),
+        src_sha256:Array.from(new Uint8Array(srcHash),n=>n.toString(16).padStart(2,'0')).join(''),
+        resource_timing:{matching_video_entries:entries.length,response_status:integer(last?.responseStatus,599)>=100?last.responseStatus:null,
+          transfer_size:integer(last?.transferSize,Number.MAX_SAFE_INTEGER),encoded_body_size:integer(last?.encodedBodySize,Number.MAX_SAFE_INTEGER),decoded_body_size:integer(last?.decodedBodySize,Number.MAX_SAFE_INTEGER)}};
+    } catch { /* Optional browser metadata cannot change the content-proof path. */ }
     const response=await fetch(source,{method:'GET',credentials:'omit',redirect:'error',mode:'cors',signal:controller.signal,headers:{Range:'bytes=0-33554431'}});
-    if(![200,206].includes(response.status)||!response.body?.getReader)return {status:'PREVIEW_READ_FAILED',http_status:response.status};
+    diagnostics.initial_http_status=response.status;
+    if(![200,206].includes(response.status)||!response.body?.getReader)return observed({status:'PREVIEW_READ_FAILED',http_status:response.status});
     const reader=response.body.getReader(),chunks=[];let size=0;
-    for(;;){const chunk=await reader.read();if(chunk.done)break;size+=chunk.value.byteLength;if(size>33554432){await reader.cancel();return {status:'PREVIEW_TOO_LARGE'};}chunks.push(chunk.value);}
-    if(!size)return {status:'PREVIEW_EMPTY'};
+    for(;;){const chunk=await reader.read();if(chunk.done)break;size+=chunk.value.byteLength;if(size>33554432){await reader.cancel();return observed({status:'PREVIEW_TOO_LARGE'});}chunks.push(chunk.value);}
+    if(!size)return observed({status:'PREVIEW_EMPTY'});
     const range=response.headers.get('content-range');
+    diagnostics.content_range_exposed=range!==null;
     let continuation_reads=0;
     if(response.status===206&&range===null) {
       // Round 2 (live, 13 Oct 2026): the CDN may answer one chunk without an
@@ -113,40 +136,45 @@ export async function readCurrentTranscodedPreview() {
       // server has nothing more (416 / empty), so a chunk is never taken as
       // the whole file.
       for(;continuation_reads<64;continuation_reads++) {
+        diagnostics.stage='CONTINUATION_RANGE';
+        diagnostics.continuation_reads=continuation_reads+1;
         const next=await fetch(source,{method:'GET',credentials:'omit',redirect:'error',mode:'cors',signal:controller.signal,headers:{Range:`bytes=${size}-33554431`}});
+        diagnostics.continuation_http_status=next.status;
         if(next.status===416)break;
         if(next.status!==206||!next.body?.getReader) {
           // A ranged continuation is refused: read the whole file once without a Range header.
+          diagnostics.stage='WHOLE';
           const whole=await fetch(source,{method:'GET',credentials:'omit',redirect:'error',mode:'cors',signal:controller.signal,cache:'no-store'});
-          if(whole.status!==200||!whole.body?.getReader)return {status:'PREVIEW_READ_FAILED',http_status:next.status,whole_http_status:whole.status};
+          diagnostics.whole_http_status=whole.status;
+          if(whole.status!==200||!whole.body?.getReader)return observed({status:'PREVIEW_READ_FAILED',http_status:next.status,whole_http_status:whole.status});
           const all=whole.body.getReader();chunks.length=0;size=0;
-          for(;;){const chunk=await all.read();if(chunk.done)break;size+=chunk.value.byteLength;if(size>33554432){await all.cancel();return {status:'PREVIEW_TOO_LARGE'};}chunks.push(chunk.value);}
+          for(;;){const chunk=await all.read();if(chunk.done)break;size+=chunk.value.byteLength;if(size>33554432){await all.cancel();return observed({status:'PREVIEW_TOO_LARGE'});}chunks.push(chunk.value);}
           continuation_reads=-1;break;
         }
         const more=next.body.getReader();let got=0;
-        for(;;){const chunk=await more.read();if(chunk.done)break;got+=chunk.value.byteLength;size+=chunk.value.byteLength;if(size>33554432){await more.cancel();return {status:'PREVIEW_TOO_LARGE'};}chunks.push(chunk.value);}
+        for(;;){const chunk=await more.read();if(chunk.done)break;got+=chunk.value.byteLength;size+=chunk.value.byteLength;if(size>33554432){await more.cancel();return observed({status:'PREVIEW_TOO_LARGE'});}chunks.push(chunk.value);}
         if(!got)break;
       }
     }
-    if(response.status===206&&range!==null&&range!==`bytes 0-${size-1}/${size}`)return {status:'PREVIEW_PARTIAL'};
+    if(response.status===206&&range!==null&&range!==`bytes 0-${size-1}/${size}`)return observed({status:'PREVIEW_PARTIAL'});
     const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
     const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
     const after=nodes();
-    if(location.origin!=='https://creator.douyin.com'||location.pathname!=='/creator-micro/content/post/video'||after.length!==1||after[0]!==node||String(node.currentSrc||node.src||'')!==source)return {status:'SOURCE_DRIFT'};
+    if(location.origin!=='https://creator.douyin.com'||location.pathname!=='/creator-micro/content/post/video'||after.length!==1||after[0]!==node||String(node.currentSrc||node.src||'')!==source)return observed({status:'SOURCE_DRIFT'});
     let binary='';for(let i=0;i<size;i+=16384)binary+=String.fromCharCode(...bytes.subarray(i,i+16384));
-    return {status:'CURRENT_PREVIEW_READ',sha256:digest,size,base64:btoa(binary),http_status:response.status,content_range_exposed:range!==null,continuation_reads};
-  }catch{return {status:'PREVIEW_CORS_OR_NETWORK_UNAVAILABLE'};}finally{clearTimeout(timer);}
+    return observed({status:'CURRENT_PREVIEW_READ',sha256:digest,size,base64:btoa(binary),http_status:response.status,content_range_exposed:range!==null,continuation_reads});
+  }catch(error){diagnostics.error_name=['AbortError','TypeError'].includes(error?.name)?error.name:'OTHER';return observed({status:'PREVIEW_CORS_OR_NETWORK_UNAVAILABLE'});}finally{clearTimeout(timer);}
 }
 
 const verifiedPages=new WeakMap();
 export async function verifyCurrentTranscodedPreview(page,sealed) {
   const current=await page.evaluate(readCurrentTranscodedPreview);
   if(current?.status!=='CURRENT_PREVIEW_READ'||!Number.isSafeInteger(current.size)||current.size<1||current.size>33554432||
-    typeof current.base64!=='string'||current.base64.length>44739244)return {...failure(current?.status??'PREVIEW_READ_FAILED'),http_status:Number.isInteger(current?.http_status)?current.http_status:null,whole_http_status:Number.isInteger(current?.whole_http_status)?current.whole_http_status:null};
+    typeof current.base64!=='string'||current.base64.length>44739244)return {...failure(current?.status??'PREVIEW_READ_FAILED'),http_status:Number.isInteger(current?.http_status)?current.http_status:null,whole_http_status:Number.isInteger(current?.whole_http_status)?current.whole_http_status:null,read_diagnostics:current?.read_diagnostics??null};
   const bytes=Buffer.from(current.base64,'base64');
   if(bytes.length!==current.size||hash(bytes)!==current.sha256)return failure('TRANSPORT_SHA_DRIFT');
   const cache=verifiedPages.get(page);
-  if(cache&&Date.now()-cache.time<600000&&cache.source===sealed.sha256&&cache.preview===current.sha256)return cache.proof;
+  if(cache&&Date.now()-cache.time<600000&&cache.source===sealed.sha256&&cache.preview===current.sha256)return {...cache.proof,read_diagnostics:current.read_diagnostics??null};
   const proof=await verifyTranscodedSource({sourcePath:sealed.path,sourceSha256:sealed.sha256,previewBytes:bytes,previewSha256:current.sha256});
   if(proof.status==='CONTENT_CORRESPONDENCE_VERIFIED') {
     // Decoding can take time. Rebind the exact current resource bytes before
@@ -155,7 +183,7 @@ export async function verifyCurrentTranscodedPreview(page,sealed) {
     if(after?.status!=='CURRENT_PREVIEW_READ'||after.sha256!==current.sha256||after.size!==current.size)return failure('SOURCE_DRIFT_AFTER_DECODE');
     verifiedPages.set(page,{time:Date.now(),source:sealed.sha256,preview:current.sha256,proof});
   }
-  return {...proof,http_status:current.http_status,content_range_exposed:current.content_range_exposed??null,continuation_reads:current.continuation_reads??0,source_sha256:sealed.sha256,preview_sha256:current.sha256,preview_size:current.size};
+  return {...proof,read_diagnostics:current.read_diagnostics??null,http_status:current.http_status,content_range_exposed:current.content_range_exposed??null,continuation_reads:current.continuation_reads??0,source_sha256:sealed.sha256,preview_sha256:current.sha256,preview_size:current.size};
 }
 
 export function compareVideoFrame(a, b) {

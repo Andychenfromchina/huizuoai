@@ -6,6 +6,7 @@ import {createHash} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {assertUserPath,fileProtection} from '../../input/guard/lib/policy.js';
 import {validateSchema,inputSchemas} from '../../input/packages/dsh-reference-media-analysis/lib/contracts.js';
+import {executeNestedTool} from './tool-batch.mjs';
 
 const ENTRY=resolve(dirname(fileURLToPath(import.meta.url)),'../../..');
 const SKILLS=join(ENTRY,'app/input/preset/skills');
@@ -129,7 +130,7 @@ export function registerArtifacts(ctx,{workspace,catalog=[]}){
    validateSchema(inputSchemas[args.action],args.input);const bound=ownerScope(ctx,exec,workspace),input=structuredClone(args.input);
    const call=async(name,arguments_,suffix)=>{
     bound.check();let result;
-    try{result=await ctx.tools.execute({name,arguments:arguments_,callId:exec.callId+suffix,rootCallId:exec.rootCallId??exec.callId,parent:exec.token,agent:exec.agent,signal:exec.signal});}
+    try{result=await executeNestedTool(ctx,{name,arguments:arguments_,callId:exec.callId+suffix,rootCallId:exec.rootCallId??exec.callId,parent:exec.token,toolSet:exec.toolSet,agent:exec.agent,signal:exec.signal});}
     finally{bound.check();}
     if(result?.isError||result?.value?.ok===false){
      let failure=result.error?.info??result.value?.error;

@@ -13,11 +13,14 @@ export const FAMILIES = Object.freeze({
   agent:      { dirs: ['app/agent-host/lib'] },
   host:       { dirs: ['app'], shallow: true },               // app/*.mjs (membership-*, session-owner, video-settings host …)
   local:      { dirs: ['app/input/packages/dsh-local-media-drawing'], shallow: true },
-  video:      { dirs: ['core/packages/settings/video-settings/src', 'core/packages/client/ui-settings-video/src/client'] },
+  video:      { dirs: [
+    ['packages/settings/video-settings/src', 'core/packages/settings/video-settings/src'],
+    ['packages/client/ui-settings-video/src/client', 'core/packages/client/ui-settings-video/src/client'],
+  ] },
   // Each entry may list alternatives (first that exists): repository path, then installed-package paths.
   membership: { dirs: [
-    ['core/packages/harness-membership/dist', 'app/node_modules/@horizon/harness-membership/dist', 'node_modules/@horizon/harness-membership/dist'],
-    ['core/packages/dsh-horizon-membership-rc2/dist', 'app/node_modules/@baishang-ai/dsh-horizon-membership-rc2/dist', 'node_modules/@baishang-ai/dsh-horizon-membership-rc2/dist'],
+    ['packages/harness-membership/dist', 'core/packages/harness-membership/dist', 'app/node_modules/@horizon/harness-membership/dist', 'node_modules/@horizon/harness-membership/dist'],
+    ['packages/dsh-horizon-membership-rc2/dist', 'core/packages/dsh-horizon-membership-rc2/dist', 'app/node_modules/@baishang-ai/dsh-horizon-membership-rc2/dist', 'node_modules/@baishang-ai/dsh-horizon-membership-rc2/dist'],
   ] },
 });
 

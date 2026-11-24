@@ -1,0 +1,55 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/session/session-format-v4-to-v5/README.md
+/:
+  en: 24ca02e25e18505a
+  zh: 5846708a140f911f
+/deepseek-ai-dsh-session-format-v4-to-v5:
+  en: 5c911c36fc777867
+  zh: 523c41bb93008361
+/deepseek-ai-dsh-session-format-v4-to-v5/summary:
+  en: ac14efa2533c9114
+  zh: d3969e8b42448796
+/deepseek-ai-dsh-session-format-v4-to-v5/table-of-contents:
+  en: bb0e1d3717b6c8df
+  zh: d60fcda35ffd74a1
+/deepseek-ai-dsh-session-format-v4-to-v5/use-this-package:
+  en: a22f9d3225382296
+  zh: 4c42d71f4d807f39
+/deepseek-ai-dsh-session-format-v4-to-v5/v4-to-v5-specification:
+  en: 10a29d4cf16d11d3
+  zh: 070e107e58ab915e
+/deepseek-ai-dsh-session-format-v4-to-v5/v4-to-v5-specification/header-and-ownership:
+  en: 6a00e31b034f0397
+  zh: 62dd5dfee85f45c6
+/deepseek-ai-dsh-session-format-v4-to-v5/v4-to-v5-specification/delivery-generations:
+  en: a44b9223b5471862
+  zh: d3922c34c19ff22f
+/deepseek-ai-dsh-session-format-v4-to-v5/v4-to-v5-specification/legacy-ark-command-results:
+  en: eb28c1ef80d21b78
+  zh: bb67b0876c682b0a
+/deepseek-ai-dsh-session-format-v4-to-v5/v4-to-v5-specification/source-audit-and-refusal:
+  en: 9b2112d1c6c1bf16
+  zh: 1fbe92b8b4898176
+/deepseek-ai-dsh-session-format-v4-to-v5/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-session-format-v4-to-v5/model-experience/historical-restoration:
+  en: e63dd8ef6de7cf7c
+  zh: f1e356f01b601079
+/deepseek-ai-dsh-session-format-v4-to-v5/model-experience/historical-restoration/what-the-model-sees:
+  en: 02b11a177c2b2c17
+  zh: 3950d36152b818aa
+/deepseek-ai-dsh-session-format-v4-to-v5/model-experience/historical-restoration/token-effect:
+  en: adb2bef43125d1df
+  zh: 86a8a6084a0c63d3
+/deepseek-ai-dsh-session-format-v4-to-v5/model-experience/historical-restoration/kv-cache-effect:
+  en: 143ddba012e03d0c
+  zh: 3a129f619b9edecb
+/deepseek-ai-dsh-session-format-v4-to-v5/known-limitations-and-deferred-work:
+  en: 0a0c4e31dc14e78c
+  zh: 71e44764116cb6e0
+/deepseek-ai-dsh-session-format-v4-to-v5/known-limitations-and-deferred-work/dev-note:
+  en: 0a1253c6f7b5e8b9
+  zh: 9f56528562c7c914

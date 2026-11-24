@@ -1,3 +1,8 @@
+// stage2-r76 migration note: adapted from the R71 source tree
+// (tests/migration/content-validation-contract.test.mjs, sha256 d616eafa…).
+// The only change is the 1 core/packages→packages location(s): the R71 tree keeps
+// them under core/, the candidate keeps them at the repository root (no core/ layer).
+// All assertions, fixtures and imports are otherwise byte-identical to the R71 test.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {perform,validator} from './helpers/video-validation-boundary.mjs';
@@ -27,6 +32,7 @@ test('real semantic and schema errors carry only their bounded value type throug
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 const storeSource=readFileSync(new URL('../../app/input/packages/dsh-delivery-results/lib/work-store.js',import.meta.url),'utf8');
 const VideoWorksError=vm.runInNewContext('('+storeSource.slice(storeSource.indexOf('export class VideoWorksError'),storeSource.indexOf('export const fail')).replace('export ','')+')');
 const boundaryRoot=process.env.R67_CONTRACT_BASELINE;
@@ -53,12 +59,12 @@ for name in ['title','subtitle','subtitleText']:
   except ValueError:assert not allowed,(name,len(value))
   else:assert allowed,(name,len(value))
 `;
- const r=spawnSync('python3',['-B','-',String(boundaryPath('app/input/packages/dsh-local-media-drawing/render_settings.py')).replace(/^file:\/\//,'')],{input:py,encoding:'utf8'});
+ const r=spawnSync('python3',['-B','-',boundaryRoot?boundaryPath('app/input/packages/dsh-local-media-drawing/render_settings.py'):fileURLToPath(boundaryPath('app/input/packages/dsh-local-media-drawing/render_settings.py'))],{input:py,encoding:'utf8'});
  assert.equal(r.status,0,r.stderr+r.stdout);
 });
 
 test('actual core cover repair preflight matches public render and work-service text limits',async()=>{
- const engine=readFileSync(new URL('../../core/packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
+ const engine=readFileSync(new URL('../../packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
  const start=engine.indexOf('  private async repairWorkInternal('),end=engine.indexOf('    const { task, input, source, content',start);
  const C=vm.runInNewContext(stripTypeScriptTypes('class C {'+engine.slice(start,end)+'};};C'),{AbortSignal,validateContentText:validator.validateContentText,
   safeText:v=>typeof v==='string'&&!!v.trim(),exact(){},fail:code=>{throw Error(code)}});

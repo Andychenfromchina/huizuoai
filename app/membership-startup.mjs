@@ -1,19 +1,19 @@
 /** Trusted pre-Include caller; the injected native producer owns identity. */
 import { installDeepSeekBootEntry } from './model-settings-only.mjs';
 
-export function createMembershipStartup(selection, createSessionOwner, { localAcceptanceMode, controlledAcceptance } = {}) {
+export function createMembershipStartup(selection, createSessionOwner, { localAcceptanceMode, controlledAcceptance, apiFetch } = {}) {
   if (controlledAcceptance !== undefined) throw new Error('MEMBERSHIP_ONE_QUESTION_LATE_ACTIVATION_REQUIRED');
   if (localAcceptanceMode !== undefined && localAcceptanceMode !== 'strict-local') {
     throw new Error('MEMBERSHIP_LOCAL_ACCEPTANCE_MODE_INVALID');
   }
   const selected = { ...selection }, mode = selected.mode;
   if (mode === 'native' || mode === 'byok') return undefined;
-  if (mode !== 'direct_key') throw new Error('MEMBERSHIP_MESSAGES_DIRECT_KEY_REQUIRED');
+  if (!['direct_key', 'platform_proxy'].includes(mode)) throw new Error('MEMBERSHIP_CALL_MODE_REQUIRED');
   if (typeof createSessionOwner !== 'function') throw new Error('MEMBERSHIP_SESSION_PRODUCER_NOT_WIRED');
   return async hostCtx => {
     const owner = await createSessionOwner(hostCtx, {
       platformBaseUrl: selected.platformBaseUrl, dshHome: selected.dshHome, callMode: mode,
-      localAcceptanceMode,
+      localAcceptanceMode, apiFetch,
     });
     let entry, released = false;
     try {
@@ -22,19 +22,20 @@ export function createMembershipStartup(selection, createSessionOwner, { localAc
       }
       if (typeof owner.getSessionGeneration !== 'function') throw new Error('MEMBERSHIP_SESSION_GENERATION_NOT_WIRED');
       if (typeof owner.captureBusinessSession !== 'function') throw new Error('MEMBERSHIP_BUSINESS_SESSION_NOT_WIRED');
-      if (typeof owner.bindDirectRequests !== 'function') throw new Error('MEMBERSHIP_REQUEST_READER_INVALID');
+      if (typeof owner.bindMembershipRequests !== 'function') throw new Error('MEMBERSHIP_REQUEST_READER_INVALID');
       if (typeof owner.bindUsageReceipts !== 'function') throw new Error('MEMBERSHIP_USAGE_RECEIPT_UNAVAILABLE');
       if (typeof owner.bindUsageRecovery !== 'function') throw new Error('MEMBERSHIP_USAGE_RECOVERY_UNAVAILABLE');
       if (typeof owner.billingStateChanged !== 'function') throw new Error('MEMBERSHIP_BILLING_REFRESH_UNAVAILABLE');
       entry = installDeepSeekBootEntry(hostCtx, { ...selected,
-        localAcceptanceMode,
+        localAcceptanceMode, apiFetch,
         sessionOwner: owner,
         captureBusinessSession() { assertReady(); return owner.captureBusinessSession(); },
         getSession: () => owner.getSession(), getSessionGeneration: () => owner.getSessionGeneration(),
         onBillingStateChanged: event => owner.billingStateChanged(event),
       });
       await entry.ready;
-      owner.bindDirectRequests(entry.listDirectRequests);
+      if (typeof entry.listMembershipRequests !== 'function') throw new Error('MEMBERSHIP_REQUEST_READER_INVALID');
+      owner.bindMembershipRequests(entry.listMembershipRequests);
       owner.bindUsageReceipts({ read: entry.readUsageReceipt, replay: entry.replayFinalizedUsage });
       owner.bindUsageRecovery(entry.recoverUsage);
     } catch (error) {

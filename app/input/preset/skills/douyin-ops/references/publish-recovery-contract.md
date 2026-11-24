@@ -42,16 +42,16 @@
 | 审核中、处理中或已提交 | `SUBMITTED_NOT_FINAL` | 停止写入，只读观察 |
 | 平台明确驳回 | `REJECTED` | 停止写入，报告原因；新版本需新指令 |
 | 上传或转码仍在进行 | `UPLOAD_IN_PROGRESS` | 停止写入，只读观察 |
-| submit 点击、响应或入库结果不确定 | `SUBMIT_UNCERTAIN` | 停止写入，实时管理页对账；禁止重提 |
+| submit 点击、响应或入库结果不确定 | `SUBMIT_UNCERTAIN` | 先实时管理页对账；允许按原绑定续接并单独核验 |
 | 目标作品、草稿、已选文件或进度存在 | `REMOTE_EFFECT_PRESENT` | 停止新上传，核验现有远端状态 |
 | 多个上传页、失败卡或目标匹配行 | `MULTI_SURFACE_AMBIGUOUS` | 停止写入，不选择、不关闭、不重载标签页 |
 | 管理列表不完整、不稳定或不可达 | `VERIFICATION_BLOCKED` | 停止写入，保留证据 |
 | 登录、二维码、验证码或风控 | `HUMAN_CHECKPOINT_REQUIRED` | 停止写入，等待人工处理 |
 | 素材、manifest、文案或封面漂移 | `LOCAL_BINDING_DRIFT` | 停止写入，不自动替换素材 |
-| 无法归类 | `UNKNOWN` | 停止写入 |
+| 无法归类 | `UNKNOWN` | 保留原记录，允许按原绑定再次调用并单独核验 |
 | 已使用一次补传预算 | `RETRY_EXHAUSTED` | 停止写入 |
 
-`UNDER_REVIEW` 不是失败，平台审核延迟不能通过重新上传解决。允许持续执行的只有无副作用的只读状态观察；它必须使用有界间隔和观察截止时间，不得把轮询升级为上传或提交。
+`UNDER_REVIEW` 不是失败，平台审核延迟不能通过重新上传解决。可先以有界间隔和观察截止时间进行只读状态观察；UNKNOWN 也允许按原绑定再次调用，不能把 UNKNOWN 当成永久禁止续接或另造新任务。
 
 ## 恢复回执最小字段
 

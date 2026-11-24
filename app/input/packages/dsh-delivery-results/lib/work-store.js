@@ -6,6 +6,7 @@ import { lstat, mkdir, open } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { withFileLock, writeFileAtomic } from '@deepseek-ai/dsh-atomic-write';
 import { recordPerformance } from './performance.js';
+import { checkSelectionPlan, checkDialoguePlan, planRejectionError, visualFullSourceProjection } from '../../../../../core/packages/settings/video-settings/src/selection-plan-contract.js';
 
 export class VideoWorksError extends Error {
   constructor(code, status = 409) { super(code); this.name = 'VideoWorksError'; this.code = code; this.status = status; this.retryable = false; }
@@ -69,8 +70,7 @@ export function validatePreparationBinding(binding, work, version, code = 'PREPA
     roleIds.add(role.roleId);
   }
 }
-// Structural ledger validation only. Native image delivery and request-surface
-// proof are checked by the original Host before these private fields are written.
+// Frame identity and timing are execution facts; presentation metadata is history.
 export function validateFrameEvidence(record, attempt, evidence, previous) {
   const exact = (v, required, optional = []) => object(v) &&
     required.every(k => Object.hasOwn(v, k)) && Object.keys(v).every(k => required.includes(k) || optional.includes(k));
@@ -84,25 +84,7 @@ export function validateFrameEvidence(record, attempt, evidence, previous) {
     positive(clock?.frameRate?.numerator) && positive(clock?.frameRate?.denominator) &&
     positive(clock?.frameCount) && Number.isFinite(clock?.durationSeconds) && clock.durationSeconds > 0 &&
     Array.isArray(evidence.frames) && evidence.frames.length <= 6);
-  const frameIds = new Set(), frameIndexes = new Set(), requestedTimes = new Set(), childCalls = new Set();
-  const receipt = (image, presentation, parentCallId) => {
-    if (image !== undefined) {
-      const ref = image?.attachment;
-      require(exact(image, ['callId','parentCallId','attachment']) && text(image.callId) && text(image.parentCallId) &&
-        image.callId !== image.parentCallId && (parentCallId === undefined || image.parentCallId === parentCallId) &&
-        !childCalls.has(image.callId) && exact(ref, ['attachmentId','mediaType','bytes','width','height'], ['name','originalDimensions']) &&
-        text(ref.attachmentId) && ['image/png','image/jpeg','image/webp','image/gif'].includes(ref.mediaType) &&
-        [ref.bytes,ref.width,ref.height].every(positive));
-      childCalls.add(image.callId);
-      if (ref.name !== undefined) require(text(ref.name) && !/[\\/]/u.test(ref.name));
-      if (ref.originalDimensions !== undefined) require(exact(ref.originalDimensions, ['width','height']) &&
-        [ref.originalDimensions.width,ref.originalDimensions.height].every(positive));
-    }
-    if (presentation !== undefined) require(image !== undefined &&
-      exact(presentation, ['parentResultSeq','imageIndex']) &&
-      Number.isSafeInteger(presentation.parentResultSeq) && presentation.parentResultSeq >= 0 &&
-      Number.isSafeInteger(presentation.imageIndex) && presentation.imageIndex >= 0);
-  };
+  const frameIds = new Set(), frameIndexes = new Set(), requestedTimes = new Set();
   for (const frame of evidence.frames) {
     require(exact(frame, ['frameId','requestedSeconds','observedFrameIndex','observedSeconds','png'], ['readImage','presentation','additionalPresentations']) &&
       HASH.test(frame.frameId ?? '') && Number.isFinite(frame.requestedSeconds) && frame.requestedSeconds >= 0 &&
@@ -120,100 +102,44 @@ export function validateFrameEvidence(record, attempt, evidence, previous) {
       requestedSeconds:frame.requestedSeconds,observedFrameIndex:frame.observedFrameIndex,
       observedSeconds:frame.observedSeconds,png:frame.png}));
     frameIds.add(frame.frameId);frameIndexes.add(frame.observedFrameIndex);requestedTimes.add(frame.requestedSeconds);
-    receipt(frame.readImage, frame.presentation);
-    if (frame.additionalPresentations !== undefined) {
-      require(frame.readImage !== undefined && Array.isArray(frame.additionalPresentations) && frame.additionalPresentations.length <= 2);
-      const parents = new Set([frame.readImage.parentCallId]);
-      for (const entry of frame.additionalPresentations) {
-        require(exact(entry, ['parentCallId'], ['readImage','presentation']) && text(entry.parentCallId) && !parents.has(entry.parentCallId));
-        parents.add(entry.parentCallId);
-        receipt(entry.readImage, entry.presentation, entry.parentCallId);
-      }
-    }
   }
-  if (evidence.planUse !== undefined) require(exact(evidence.planUse, ['callId','assistantMessageSeq']) &&
-    text(evidence.planUse.callId) && Number.isSafeInteger(evidence.planUse.assistantMessageSeq) &&
-    evidence.planUse.assistantMessageSeq >= 0 && evidence.frames.some(frame =>
-      [frame, ...(frame.additionalPresentations ?? [])].some(entry =>
-        entry.presentation && entry.presentation.parentResultSeq < evidence.planUse.assistantMessageSeq)));
   if (previous !== undefined) {
     validateFrameEvidence(record, attempt, previous);
-    if (previous.planUse !== undefined) {
-      // Even formerly absent receipts stay absent after the choosing request.
-      require(canonical(evidence) === canonical(previous));
-      return;
-    }
     require(evidence.clockId === previous.clockId && canonical(evidence.coverRequirements) === canonical(previous.coverRequirements) &&
       evidence.frames.length >= previous.frames.length);
     for (const [index, old] of previous.frames.entries()) {
       const frame = evidence.frames[index];
-      for (const key of ['frameId','requestedSeconds','observedFrameIndex','observedSeconds','png','readImage','presentation'])
+      for (const key of ['frameId','requestedSeconds','observedFrameIndex','observedSeconds','png'])
         if (old[key] !== undefined) require(canonical(frame[key] ?? null) === canonical(old[key]));
-      if (old.additionalPresentations !== undefined) {
-        require(Array.isArray(frame.additionalPresentations) && frame.additionalPresentations.length >= old.additionalPresentations.length);
-        for (const [slot, prior] of old.additionalPresentations.entries()) {
-          const entry = frame.additionalPresentations[slot];
-          for (const key of ['parentCallId','readImage','presentation'])
-            if (prior[key] !== undefined) require(canonical(entry[key] ?? null) === canonical(prior[key]));
-        }
-      }
     }
   }
 }
 
 export function validateSelectionPlan(record,plan) {
-  const attempt=record.attempts.at(-1);let end=0;
-  const visual=plan?.basis==='VISUAL_FRAMES';
-  const keys=['attemptId','ranges','reason',...(visual?['basis','evidenceFrames']:['transcriptSha256']),
-    ...(Object.hasOwn(plan??{},'dialogue')?['dialogue']:[]),...(Object.hasOwn(plan??{},'cover')?['cover']:[])];
-  if(!object(plan)||Object.keys(plan).sort().join(',')!==keys.sort().join(',')||
-    plan.attemptId!==record.currentAttemptId||attempt?.attemptId!==record.currentAttemptId||
-    typeof plan.reason!=='string'||!plan.reason.trim()||plan.reason.length>4096||/[\u0000-\u001f\u007f]/u.test(plan.reason)||
-    typeof record.selection.request.selectionGoal!=='string'||!record.selection.request.selectionGoal.trim()||
-    !Array.isArray(plan.ranges)||!plan.ranges.length||plan.ranges.length>1000)fail('SELECTION_PLAN_INVALID');
-  if(visual){
-    if(Object.hasOwn(plan,'dialogue')||attempt.result?.status==='TRANSCRIBED_NOT_QC'&&attempt.result.emptyResult===false||
-      !Array.isArray(plan.evidenceFrames)||!plan.evidenceFrames.length||plan.evidenceFrames.length>6)fail('SELECTION_PLAN_INVALID');
-  }else if(!HASH.test(plan.transcriptSha256??'')||attempt.result?.status!=='TRANSCRIBED_NOT_QC'||
-    attempt.result.processSettled!==true||attempt.result.emptyResult!==false||
-    digest(attempt.result.content)!==plan.transcriptSha256)fail('SELECTION_PLAN_INVALID');
-  // Visual analysis does not discharge a later render's original dialogue or
-  // subtitle obligations. The speech plan retains its existing dialogue gate.
-  if(!visual&&record.selection.request.dialogueReview===true&&plan.dialogue===undefined)fail('DIALOGUE_REVIEW_REQUIRED');
-  if(plan.dialogue!==undefined){
-    const d=plan.dialogue,exact=(v,keys)=>object(v)&&Object.keys(v).sort().join(',')===[...keys].sort().join(',');
-    const text=(v,max)=>typeof v==='string'&&v.trim()&&v.length<=max&&!/[\u0000-\u001f\u007f]/u.test(v);
-    const coverage=d.coverage===undefined?'all-words':d.coverage;
-    if(!exact(d,['task','operationId','sourceSha256','wavSha256','coordinateSystem','corrections','sentences',...(Object.hasOwn(d,'coverage')?['coverage']:[])])
-      ||!['all-words','selected-ranges'].includes(coverage)
-      ||!exact(d.task,['sessionId','taskId'])||canonical(d.task)!==canonical(record.task)||d.operationId!==record.operationId
-      ||d.sourceSha256!==record.selection.selected.source.sha256||d.wavSha256!==attempt.result.content.wav.sha256
-      ||d.coordinateSystem!=='SOURCE_WAV_ABSOLUTE_SECONDS'||!Array.isArray(d.corrections)||d.corrections.length>1000
-      ||!Array.isArray(d.sentences)||!d.sentences.length||d.sentences.length>20000)fail('DIALOGUE_PLAN_INVALID');
-    let next=0;
-    for(const sentence of d.sentences){
-      if(!exact(sentence,['firstWordIndex','lastWordIndex'])||!Number.isSafeInteger(sentence.firstWordIndex)
-        ||(coverage==='all-words'?sentence.firstWordIndex!==next:sentence.firstWordIndex<next)
-        ||!Number.isSafeInteger(sentence.lastWordIndex)||sentence.lastWordIndex<sentence.firstWordIndex||sentence.lastWordIndex>=20000)fail('DIALOGUE_PLAN_INVALID');
-      next=sentence.lastWordIndex+1;
+  const attempt=record.attempts.at(-1),visual=plan?.basis==='VISUAL_FRAMES';
+  try {
+    checkSelectionPlan(plan,{attemptId:record.currentAttemptId,durationSeconds:record.selection.selected.ingest.clock.durationSeconds});
+    if(attempt?.attemptId!==record.currentAttemptId||typeof record.selection.request.selectionGoal!=='string'||!record.selection.request.selectionGoal.trim())fail('SELECTION_PLAN_INVALID');
+    if(visual){
+      if(Object.hasOwn(plan,'dialogue')||attempt.result?.status==='TRANSCRIBED_NOT_QC'&&attempt.result.emptyResult===false)fail('SELECTION_PLAN_INVALID');
+    }else if(attempt.result?.status!=='TRANSCRIBED_NOT_QC'||attempt.result.processSettled!==true||attempt.result.emptyResult!==false||
+      digest(attempt.result.content)!==plan.transcriptSha256)fail('SELECTION_PLAN_INVALID');
+    // Visual analysis does not discharge a later render's original dialogue or
+    // subtitle obligations. The speech plan retains its existing dialogue gate.
+    if(!visual&&record.selection.request.dialogueReview===true&&plan.dialogue===undefined)fail('DIALOGUE_REVIEW_REQUIRED');
+    if(plan.dialogue!==undefined){
+      const wavSha256=attempt.result?.content?.wav?.sha256,sourceSha256=record.selection.selected.source?.sha256;
+      if(!HASH.test(sourceSha256??''))throw planRejectionError('DIALOGUE_PLAN_INVALID','selectionPlan.dialogue.sourceSha256','原素材的哈希绑定尚未就绪，不能校对对白');
+      if(!HASH.test(wavSha256??''))throw planRejectionError('DIALOGUE_PLAN_INVALID','selectionPlan.dialogue.wavSha256','当前转写的 WAV 证据尚未就绪，不能校对对白');
+      checkDialoguePlan(plan.dialogue,{task:record.task,operationId:record.operationId,sourceSha256,wavSha256},null,plan.ranges);
     }
-    const seen=new Set();
-    for(const c of d.corrections){
-      if(!exact(c,['wordIndex','originalText','text','evidence'])||!Number.isSafeInteger(c.wordIndex)||c.wordIndex<0||c.wordIndex>=next||seen.has(c.wordIndex)
-        ||!d.sentences.some(s=>c.wordIndex>=s.firstWordIndex&&c.wordIndex<=s.lastWordIndex)
-        ||!text(c.originalText,4096)||!text(c.text,120)||!exact(c.evidence,['kind','note'])
-        ||!['AUDIO_REVIEW','USER_CONFIRMED','CONTEXT_ONLY'].includes(c.evidence.kind)||!text(c.evidence.note,1024))fail('DIALOGUE_PLAN_INVALID');
-      seen.add(c.wordIndex);
-    }
+  } catch(error) {
+    // Keep the store's public error type while retaining the shared, bounded plan reason for the Host.
+    if(error?.planRejection===true&&typeof error.code==='string'&&/^[A-Z][A-Z0-9_]{2,99}$/u.test(error.code))
+      throw Object.assign(new VideoWorksError(error.code),error);
+    throw error;
   }
-  for(const range of plan.ranges){
-    if(!object(range)||Object.keys(range).sort().join(',')!=='endSeconds,startSeconds'||
-      !Number.isFinite(range.startSeconds)||!Number.isFinite(range.endSeconds)||range.startSeconds<end||range.endSeconds<=range.startSeconds||
-      range.endSeconds>record.selection.selected.ingest.clock.durationSeconds+1e-8)fail('SELECTION_PLAN_INVALID');
-    end=range.endSeconds;
-  }
-  // Reject authored timing changes before the Host freezes the image choice
-  // or the generation service consumes its local render claim.
+  // Keep authored timing unchanged before the original render claim is consumed.
   if(record.selection.selected.content?.subtitleCues?.length){
     const clock=record.selection.selected.ingest.clock,clip=record.selection.request.clip;
     if(visual||(record.selection.selected.editing?.speed??1)!==1||plan.dialogue||plan.ranges.length!==1||plan.ranges[0].startSeconds!==0
@@ -224,17 +150,12 @@ export function validateSelectionPlan(record,plan) {
   if(visual||plan.cover!==undefined){
     const evidence=attempt.frameEvidence;
     validateFrameEvidence(record,attempt,evidence);
-    if(!evidence.planUse)fail('SELECTION_FRAME_NOT_PRESENTED');
     const seen=new Set();
     const boundFrame=ref=>{
       if(!object(ref)||Object.keys(ref).sort().join(',')!=='attemptId,frameId,operationId'||
         ref.operationId!==record.operationId||ref.attemptId!==record.currentAttemptId)fail('SELECTION_FRAME_BINDING_MISMATCH');
       const frame=evidence.frames.find(f=>f.frameId===ref.frameId);
-      // The ledger checks receipt ordering only. Host verification must still
-      // prove that the choosing request retained a qualifying image occurrence.
-      if(!frame?.readImage||![frame,...(frame.additionalPresentations??[])].some(entry=>
-        entry.presentation&&entry.presentation.parentResultSeq<evidence.planUse.assistantMessageSeq)||
-        !plan.ranges.some(r=>frame.observedSeconds>=r.startSeconds&&frame.observedSeconds<r.endSeconds))fail('SELECTION_FRAME_NOT_PRESENTED');
+      if(!frame||!plan.ranges.some(r=>frame.observedSeconds>=r.startSeconds&&frame.observedSeconds<r.endSeconds))fail('SELECTION_FRAME_BINDING_MISMATCH');
       return frame;
     };
     if(visual)for(const ref of plan.evidenceFrames){
@@ -262,23 +183,32 @@ export function selectedRenderInputs(record) {
   if(plan===undefined)return selected;
   validateSelectionPlan(record,plan);
   if(!selected.editing||!selected.styles.editing)fail('SELECTION_PREPARATION_UNAVAILABLE');
-  selected.editing.selection={mode:'keep-words',ranges:structuredClone(plan.ranges)};
+  const visual=plan.basis==='VISUAL_FRAMES';
+  selected.editing.selection={mode:visual?'keep':'keep-words',ranges:structuredClone(visualFullSourceProjection(record.selection.request,record.selection.selected,plan)?.ranges??plan.ranges)};
   selected.styles.editing.selection=structuredClone(selected.editing.selection);
+  if(visual){selected.editing.pause='preserve';selected.styles.editing.pause='preserve';}
   for(const key of ['title','subtitle'])if(plan.cover?.[key]!==undefined)selected.content[key]=plan.cover[key];
+  // Match the Engine's materializeSelectionCover: platform copy is final content,
+  // while the renderer dialogue projection still excludes all planning-only fields.
+  if(plan.platformCopy!==undefined){
+    if(selected.content.platformCopy!==undefined&&canonical(selected.content.platformCopy)!==canonical(plan.platformCopy))fail('ASR_SELECTION_CHANGED');
+    selected.content.platformCopy=structuredClone(plan.platformCopy);
+  }
   if(plan.cover?.frame){
     const frame=record.attempts.at(-1).frameEvidence.frames.find(f=>f.frameId===plan.cover.frame.frameId);
     selected.source.frameSeconds=frame.observedSeconds;
   }
   return selected;
 }
-const MAX_BYTES = 32 * 1024 * 1024;
+// Parsed ledgers kept in memory between calls. A member's ledger itself has no size ceiling here.
+const CACHE_BYTES = 64 * 1024 * 1024;
 const parsedLedgers=new Map();
 const ledgerIdentity=info=>['dev','ino','size','mode','uid','gid','nlink','mtimeNs','ctimeNs','birthtimeNs'].map(key=>String(info[key])).join(':');
 const immutable=value=>{const pending=[value];while(pending.length){const next=pending.pop();if(next&&typeof next==='object'&&!Object.isFrozen(next)){for(const child of Object.values(next))pending.push(child);Object.freeze(next);}}return value;};
 function retainLedger(path,entry){
   parsedLedgers.delete(path);parsedLedgers.set(path,entry);
   let bytes=0;for(const row of parsedLedgers.values())bytes+=row.bytes;
-  while(parsedLedgers.size>4||bytes>MAX_BYTES*2){const oldest=parsedLedgers.keys().next().value;bytes-=parsedLedgers.get(oldest).bytes;parsedLedgers.delete(oldest);}
+  while(parsedLedgers.size>4||bytes>CACHE_BYTES){const oldest=parsedLedgers.keys().next().value;bytes-=parsedLedgers.get(oldest).bytes;parsedLedgers.delete(oldest);}
 }
 const initial = ownerKey => ({ schemaVersion: 1, ownerKey, revision: 0, days: {}, works: {}, operations: {}, events: {} });
 function validate(value, ownerKey) {
@@ -468,7 +398,7 @@ export class VideoWorkStore {
       try {
         const started=performance.now(),before = await lstat(path,{bigint:true});
         observed = true;
-        if (!before.isFile() || before.isSymbolicLink() || before.nlink !== 1n || (before.mode & 0o077n) || before.size > BigInt(MAX_BYTES)) fail('STORAGE_UNSAFE');
+        if (!before.isFile() || before.isSymbolicLink() || before.nlink !== 1n || (before.mode & 0o077n)) fail('STORAGE_UNSAFE');
         const identity=ledgerIdentity(before),cached=parsedLedgers.get(path);
         const result=state=>{if(borrow)return state;const start=performance.now(),copy=structuredClone(state);recordPerformance('ledger.clone',performance.now()-start);return copy;};
         if(cached?.ownerKey===ownerKey&&cached.identity===identity){
@@ -478,7 +408,7 @@ export class VideoWorkStore {
         parsedLedgers.delete(path);recordPerformance('ledger.cache-miss');
         handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
         const stat = await handle.stat({bigint:true});
-        if (!stat.isFile() || (stat.mode & 0o077n) || stat.nlink > 1n || stat.size > BigInt(MAX_BYTES)) fail('STORAGE_UNSAFE');
+        if (!stat.isFile() || (stat.mode & 0o077n) || stat.nlink > 1n) fail('STORAGE_UNSAFE');
         if (ledgerIdentity(stat)!==identity || stat.nlink === 0n) continue;
         if (stat.nlink !== 1n) fail('STORAGE_UNSAFE');
         const bytes = Buffer.alloc(Number(stat.size) + 1);
@@ -488,7 +418,6 @@ export class VideoWorkStore {
           if (!result.bytesRead) break;
           size += result.bytesRead;
         }
-        if (size > MAX_BYTES) fail('LEDGER_LIMIT');
         if(size!==Number(stat.size)||ledgerIdentity(await handle.stat({bigint:true}))!==identity||ledgerIdentity(await lstat(path,{bigint:true}))!==identity)continue;
         recordPerformance('ledger.read',performance.now()-started);recordPerformance('ledger.bytes',0,size);
         let start=performance.now();
@@ -543,7 +472,6 @@ export class VideoWorkStore {
             state.revision++;
             validate(state, ownerKey);
             const bytes = canonical(state) + '\n';
-            if (Buffer.byteLength(bytes) > MAX_BYTES) fail('LEDGER_LIMIT');
             await this.load(path, ownerKey); // Refuse a replaced linked target.
             check();
             await writeFileAtomic(path, bytes, { mode: 0o600, dirMode: 0o700, assertCurrent: check });
@@ -563,6 +491,7 @@ export class VideoWorkStore {
       }, { waitMs: 10000 });
     } catch (error) {
       if (error instanceof VideoWorksError || (error === mutationError && error?.code && !/^E[A-Z]+$/.test(error.code))) throw error;
+      if (error?.code === 'FILE_LOCK_TIMEOUT') fail('LOCK_BUSY');
       fail('WRITE_FAILED');
     }
   }

@@ -9,14 +9,14 @@ import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 const root=new URL('../../',import.meta.url);
 registerHooks({resolve(s,c,n){
- const aliases={'@deepseek-ai/dsh-atomic-write':'core/packages/util/atomic-write/lib/index.js','@deepseek-ai/dsh-tools':'core/packages/core/tools/lib/types/json-schema.js'};
+ const aliases={'@deepseek-ai/dsh-atomic-write':'packages/util/atomic-write/lib/types/index.js','@deepseek-ai/dsh-tools':'packages/core/tools/src/json-schema.ts','@deepseek-ai/dsh-llm':'packages/llm/llm/src/error.ts','@deepseek-ai/dsh-util-values':'packages/util/values/src/index.ts'};
  if(aliases[s])return {url:new URL(aliases[s],root).href,shortCircuit:true};
- if(s==='./types.js'&&c.parentURL?.endsWith('/video-settings/src/tool-schema.js'))return {url:new URL('core/packages/settings/video-settings/src/types.ts',root).href,shortCircuit:true};
+ if(s==='./types.js'&&c.parentURL?.endsWith('/video-settings/src/tool-schema.js'))return {url:new URL('packages/settings/video-settings/src/types.ts',root).href,shortCircuit:true};
  return n(s,c);
-},load(u,c,n){const r=n(u,c);if(u.includes('/video-settings/src/')&&u.endsWith('.ts'))return {format:'module',source:stripTypeScriptTypes(u.endsWith('/engine.ts')&&process.env.RNI_ENGINE_SOURCE?readFileSync(process.env.RNI_ENGINE_SOURCE,'utf8'):Buffer.from(r.source).toString(),{mode:'transform'}),shortCircuit:true};return r;}});
-const {VideoSettingsEngine}=await import(process.env.P1_ENGINE_MODULE??'../../core/packages/settings/video-settings/src/engine.ts');
-const {VideoSettingsStore}=await import('../../core/packages/settings/video-settings/src/store.ts');
-const {createDefaultStyles,getStyle,canonicalJson,styleSha256}=await import('../../core/packages/settings/video-settings/src/style.ts');
+},load(u,c,n){const r=n(u,c);if((u.includes('/video-settings/src/')||u.includes('/packages/core/tools/src/')||u.endsWith('/packages/llm/llm/src/error.ts')||u.endsWith('/packages/util/values/src/index.ts'))&&u.endsWith('.ts'))return {format:'module',source:stripTypeScriptTypes(u.endsWith('/engine.ts')&&process.env.RNI_ENGINE_SOURCE?readFileSync(process.env.RNI_ENGINE_SOURCE,'utf8'):Buffer.from(r.source).toString(),{mode:'transform'}),shortCircuit:true};return r;}});
+const {VideoSettingsEngine}=await import(process.env.P1_ENGINE_MODULE??'../../packages/settings/video-settings/src/engine.ts');
+const {VideoSettingsStore}=await import('../../packages/settings/video-settings/src/store.ts');
+const {createDefaultStyles,getStyle,canonicalJson,styleSha256}=await import('../../packages/settings/video-settings/src/style.ts');
 const {createHash}=await import('node:crypto');
 const hash=v=>createHash('sha256').update(v).digest('hex');
 const clockId='c'.repeat(64),pcmSha='d'.repeat(64),owner='a'.repeat(64);
@@ -235,7 +235,7 @@ exec(textwrap.dedent(s[a:b]),ns)
 a=s.index('    encoding.update(previewVideoEncodeCount=');b=s.index('    single_final = ',a)
 exec(textwrap.dedent(s[a:b]),ns)
 print(json.dumps({'commands':calls,'encoding':ns['encoding']}))`;
- const producer=new URL('../../app/input/packages/dsh-local-media-drawing/render_editing.py',import.meta.url).pathname;
+ const producer=fileURLToPath(new URL('../../app/input/packages/dsh-local-media-drawing/render_editing.py',import.meta.url));
  const py=spawnSync(process.env.HUIZUO_TEST_PYTHON??'python3',['-I','-B','-c',python,producer,JSON.stringify({root:input.outputRoot,ffmpeg:input.runtime.ffmpeg.path,source:input.source.path,output:data.encoding.outputPath,pcm,codec,audio:audioCodec,encoding:data.encoding,color:tags})],{encoding:'utf8',timeout:10000});
  assert.equal(py.status,0,py.stderr);const produced=JSON.parse(py.stdout);Object.assign(data.encoding,produced.encoding);
  const ffmpeg=input.runtime.ffmpeg.path,base=[ffmpeg,'-hide_banner','-nostdin','-v','error','-n','-filter_complex_threads','1'];
@@ -258,7 +258,7 @@ print(json.dumps({'commands':calls,'encoding':ns['encoding']}))`;
  await rebind();
  return {...f,commands,graph,rebind,after,before,
   read:()=>f.engine.singleFinalEvidence(artifacts,input,styleSha256(input),f.id,commands),
-  graphRead:async()=>{const {verifyAudioTailGraph}=await import(process.env.P1_AUDIO_MODULE??'../../core/packages/settings/video-settings/src/audio-tail-clock.ts');return verifyAudioTailGraph(data,input,graph,commands);}};
+  graphRead:async()=>{const {verifyAudioTailGraph}=await import(process.env.P1_AUDIO_MODULE??'../../packages/settings/video-settings/src/audio-tail-clock.ts');return verifyAudioTailGraph(data,input,graph,commands);}};
 }
 
 test('HEVC preview producer counts pass the original Engine evidence consumer for both native audio branches',async t=>{
@@ -315,4 +315,23 @@ test('preview branches reject rehashed count codec command parent and decode sub
   if(name==='source')proof.originalSource={...proof.originalSource,sha256:'0'.repeat(64)};
   await f.rebind();await assert.rejects(f.read(),/INVALID_RENDER_FACTS/);
  });
+});
+
+// Retained actual producer graph: auto-editor serialized 24/1, while the same
+// rendering pipeline normalized the receipt comparison clock to 24. No media runs.
+const actualTimebase=JSON.parse(readFileSync(process.env.R39_TREE?join(process.env.R39_TREE,'tests/migration/fixtures/auto-editor-timebase-1122.json'):new URL('./fixtures/auto-editor-timebase-1122.json',import.meta.url),'utf8'));
+const {verifyAudioTailGraph:verifyActualTimebase}=await import(process.env.P1_AUDIO_MODULE??'../../packages/settings/video-settings/src/audio-tail-clock.ts');
+const checkActualTimebase=f=>verifyActualTimebase(f.receipt,f.request,f.graph,f.commands);
+test('actual 1122 retained output accepts equivalent auto-editor rational timebase',()=>{
+ assert.equal(JSON.parse(actualTimebase.commands.find(c=>c.stage==='editing-auto-editor-plan').stdout).timebase,'24/1');
+ assert.equal(actualTimebase.receipt.comparison.frameRate,'24');
+ assert.doesNotThrow(()=>checkActualTimebase(actualTimebase));
+ const f=structuredClone(actualTimebase);f.receipt.autoEditor.timeline.timebase='48/2';assert.doesNotThrow(()=>checkActualTimebase(f));
+});
+for(const value of ['25/1','24000/1001','24/0','0','-24','24.0','NaN',null])test('actual 1122 output rejects changed or invalid auto-editor rate '+String(value),()=>{
+ const f=structuredClone(actualTimebase),c=f.commands.find(c=>c.stage==='editing-auto-editor-plan'),raw=JSON.parse(c.stdout);raw.timebase=value;c.stdout=JSON.stringify(raw);
+ assert.throws(()=>checkActualTimebase(f),/INVALID_RENDER_FACTS/);
+});
+test('actual 1122 output keeps timeline rate and source binding',()=>{
+ for(const key of ['timebase','source']){const f=structuredClone(actualTimebase);f.receipt.autoEditor.timeline[key]=key==='timebase'?'25':'/other-source.mov';assert.throws(()=>checkActualTimebase(f),/INVALID_RENDER_FACTS/);}
 });

@@ -37,9 +37,9 @@ export const REASONS = Object.freeze({
   MEMBERSHIP_ACCOUNT:  { text: '会员账号当前不可用（未开通、已到期或受限）。', nextAction: '在会员中心查看账号状态，处理后说「继续」。', nextActionKind: 'OPEN_SETTINGS' },
   PLATFORM_LOGIN:      { text: '发布平台需要重新登录或验证，或当前登录的不是要发布的账号。', nextAction: '在浏览器里登录正确的账号并完成验证后说「继续发布」。', nextActionKind: 'LOGIN' },
   BROWSER_CLOSED:      { text: '发布用的浏览器没有打开或连接已断开。', nextAction: '打开 Chrome 后说「继续发布」。', nextActionKind: 'CONTINUE' },
-  PUBLISH_NOT_DONE:    { text: '发布没有完成，已填写的页面和完成的步骤都已保留。', nextAction: '说「继续发布」，会从原页面接着做。', nextActionKind: 'CONTINUE' },
+  PUBLISH_NOT_DONE:    { text: '发布没有完成，已填写的页面和完成的步骤都已保留。', nextAction: '沿原发布请求和已有页面继续，已提交的平台核对原结果。', nextActionKind: 'CONTINUE' },
   GENERATION_NOT_DONE: { text: '视频生成没有完成，已核对原任务，不会重复扣费。', nextAction: '说「重新生成」。', nextActionKind: 'REGENERATE' },
-  SOURCE_MISSING:      { text: '找不到要用的素材或文件，可能已被移动或删除。', nextAction: '把素材放回原处或重新选择后说「继续」。', nextActionKind: 'CONTINUE' },
+  SOURCE_MISSING:      { text: '当前路径下找不到要用的素材或文件。', nextAction: '按原任务或作品记录重新定位素材后继续。', nextActionKind: 'CONTINUE' },
   SOURCE_CHANGED:      { text: '素材在处理过程中被改动了，为避免用错版本已停下。', nextAction: '确认素材不再改动后说「继续」。', nextActionKind: 'CONTINUE' },
   INPUT_UNSUPPORTED:   { text: '素材或内容不符合要求（格式、时长、大小或生成服务的内容要求）。', nextAction: '换一个符合要求的素材或修改描述后再试。', nextActionKind: 'REGENERATE' },
   DISK_FULL:           { text: '电脑存储空间不足。', nextAction: '清理磁盘空间后说「继续」。', nextActionKind: 'CONTINUE' },
@@ -49,6 +49,28 @@ export const REASONS = Object.freeze({
   APP_PROBLEM:         { text: '汇作内部检查没有通过，这一步已停下，已有结果都已保留。', nextAction: '把这份报告发给客服。', nextActionKind: 'CONTACT_SUPPORT' },
   REMOVED:             { text: '这一步已不再需要（付费确认、授权和同意环节已取消）。', nextAction: '无需操作。', nextActionKind: 'NONE' },
   GENERIC:             { text: '这一步没有完成，原因已记录。', nextAction: '把这份报告发给客服。', nextActionKind: 'CONTACT_SUPPORT' },
+  // R71 (PRD v0.2 R6 and §5, §6; R71-REASONS-ADDENDUM.md). No new nextActionKind: D's client list is unchanged.
+  PLAN_NEEDS_FIX:      { text: '剪辑方案有一处不符合要求，转写和素材都已保留。', nextAction: '在原任务里修正后继续，沿用已有素材和转写。', nextActionKind: 'CONTINUE' },
+  CUT_INSIDE_WORD:     { text: '有个切点落在一句话的词中间，转写和素材都已保留。', nextAction: '说「继续」，会把切点移到词与词之间。', nextActionKind: 'CONTINUE' },
+  COVER_TITLE_MISSING: { text: '封面还缺主标题，视频和已完成的步骤都已保留。', nextAction: '说「继续」，会按本片内容补上标题。', nextActionKind: 'CONTINUE' },
+  POST_COPY_MISSING:   { text: '发布用的标题和正文还没写齐，素材和剪辑方案都已保留。', nextAction: '说「继续」，会按素材内容补齐。', nextActionKind: 'CONTINUE' },
+  SOURCE_RECORD_NEEDS_FIX: { text: '原素材处理记录与当前任务或运行组件未对应。', nextAction: '核对原操作和素材处理记录，修正后沿原任务继续。', nextActionKind: 'CONTINUE' },
+  PREVIEW_QUERY_NEEDS_FIX: { text: '本次抖音发布预览查询的参数不完整或不匹配。', nextAction: '按原发布记录修正查询参数，重新读取已有预览。', nextActionKind: 'CONTINUE' },
+  SHORT_TITLE_NEEDS_FIX: { text: '视频号短标题含有标点，需要去掉标点。', nextAction: '去掉短标题中的标点，保留原任务和其他文案继续。', nextActionKind: 'CONTINUE' },
+  READINESS_SLOW:      { text: '开工前的检查超过了10秒，这次还没开始。', nextAction: '稍后再说一次同样的要求。', nextActionKind: 'CONTINUE' },
+  READINESS_UNVERIFIED:{ text: '开工前没能确认字体、语音识别或剪辑组件可用，这次还没开始。', nextAction: '稍后再说一次同样的要求。', nextActionKind: 'CONTINUE' },
+  RECORD_NOT_SAVED:    { text: '任务记录没能保存，后面的步骤没有继续，已完成的部分都已保留。', nextAction: '说「继续」再试一次，仍不行就把报告发给客服。', nextActionKind: 'CONTINUE' },
+  RECORD_NO_ACCESS:    { text: '汇作没有权限写入任务记录，后面的步骤没有继续。', nextAction: '检查汇作数据文件夹的权限后说「继续」。', nextActionKind: 'CONTINUE' },
+  PARTIAL_DELIVERY:    { text: '部分交付：视频可以播放，要求的字幕或封面还打不开。', nextAction: '说「继续」补做缺少的部分。', nextActionKind: 'CONTINUE' },
+  PARTIAL_DELIVERY_COVER:    { text: '部分交付：视频可以播放，封面还打不开。', nextAction: '说「继续」补做封面。', nextActionKind: 'CONTINUE' },
+  PARTIAL_DELIVERY_SUBTITLE: { text: '部分交付：视频可以播放，字幕还打不开。', nextAction: '说「继续」补做字幕。', nextActionKind: 'CONTINUE' },
+  DELIVERY_UNVERIFIED: { text: '待核实：成片文件缺失、损坏或与原任务对不上，没有补卡。', nextAction: '在作品页查看这条任务后说「重新核对」。', nextActionKind: 'CONTINUE' },
+  DELIVERY_CHECK_SLOW: { text: '待核实：核对成片超过了60秒，还没有补卡。', nextAction: '无需操作，下次打开作品页会再核对。', nextActionKind: 'AUTO' },
+  ORDER_PENDING:       { text: '原订单结果待核实，可在此查看进度。', nextAction: '说「查看结果」，只查原订单，不会重新下单。', nextActionKind: 'CONTINUE' },
+  TASK_HALTED:         { text: '此任务已停止，可查看已有结果。', nextAction: '需要时在作品页查看已有结果。', nextActionKind: 'NONE' },
+  CHOOSE_TASK:         { text: '有几个任务都可以继续，请选择要继续的任务。', nextAction: '在列表里选一个，只会继续所选的任务。', nextActionKind: 'CONTINUE' },
+  NO_TASK_TO_CONTINUE: { text: '当前会话没有可继续的任务。', nextAction: '说出要做的事，会作为新任务开始。', nextActionKind: 'NONE' },
+  CONTINUE_REQUIRED:   { text: '原任务已保留，启动或唤醒不会自动继续制作。', nextAction: '在原会话或作品页明确说「继续」。', nextActionKind: 'CONTINUE' },
 });
 /** Reasons that come from a step's outcome rather than from a code (UR-14), and the fallback. */
 export const OUTCOME_ONLY = Object.freeze(['AUTO_RETRIED']);
@@ -108,10 +130,15 @@ export const RULES = Object.freeze([
  * - Certificate and TLS failures are not fixed by the member's network.
  */
 export const EXPLICIT = Object.freeze({
+  PIPELINE_SOURCE_MISMATCH: 'PLAN_NEEDS_FIX', SELECTION_FRAME_USE_UNVERIFIED: 'PLAN_NEEDS_FIX',
+  TASK_EXECUTION_UNTRUSTED: 'PLAN_NEEDS_FIX', DIRECT_PUBLISH_TASK_REQUIRED: 'PUBLISH_NOT_DONE',
+  INGEST_PRODUCER_BINDING_CHANGED: 'SOURCE_RECORD_NEEDS_FIX', TASK_STATUS_PREVIEW_ARGUMENTS: 'PREVIEW_QUERY_NEEDS_FIX',
+  WECHAT_SHORT_TITLE_PUNCTUATION_INVALID: 'SHORT_TITLE_NEEDS_FIX',
   CREATE_RATE_LIMITED: 'SERVICE_BUSY',
   AUTHORIZATION_EXPIRED: 'SERVICE_BUSY', AUTHORIZATION_NOT_FOUND: 'SERVICE_BUSY', REQUEST_NOT_FOUND: 'SERVICE_BUSY',
   AUTHORIZATION_PROFILE_CHANGED: 'SERVICE_BUSY', MEMBERSHIP_DIRECT_STREAM_FAILED: 'SERVICE_BUSY', MEMBER_IN_FLIGHT_LIMIT_EXCEEDED: 'SERVICE_BUSY',
   REQUEST_ID_REUSED: 'APP_PROBLEM', REQUEST_STATE_CONFLICT: 'RESULT_UNCERTAIN', USAGE_EVIDENCE_INCOMPLETE: 'RESULT_UNCERTAIN',
+  PROXY_SETTLEMENT_NOT_FINAL: 'RESULT_UNCERTAIN',
   MEMBERSHIP_PROVIDER_TRANSPORT_FAILED: 'RESULT_UNCERTAIN', TRANSPORT: 'RESULT_UNCERTAIN',
   MEMBERSHIP_NATIVE_TRANSPORT_CONFLICT: 'APP_PROBLEM', METHOD_NOT_ALLOWED: 'APP_PROBLEM',
   CERT_HAS_EXPIRED: 'APP_PROBLEM', DEPTH_ZERO_SELF_SIGNED_CERT: 'APP_PROBLEM', ERR_TLS_CERT_ALTNAME_INVALID: 'APP_PROBLEM', UNABLE_TO_VERIFY_LEAF_SIGNATURE: 'APP_PROBLEM',
@@ -140,7 +167,49 @@ export const EXPLICIT = Object.freeze({
   ORIGINAL_CHECKED_NOT_ACCEPTED: 'GENERATION_NOT_DONE', PAID_RESUBMIT_LIMIT: 'GENERATION_NOT_DONE', LEGACY_JOB_NOT_SENT: 'GENERATION_NOT_DONE',
   PLAN_FIT_INVARIANT: 'APP_PROBLEM', MODEL_CAPABILITY_UNVERIFIED: 'APP_PROBLEM', UNBOUND_PROVIDER_TASK: 'APP_PROBLEM',
   ROLE_NOT_FOUND: 'SOURCE_MISSING', ROLE_AMBIGUOUS: 'INPUT_UNSUPPORTED', ROLE_NOT_READY: 'INPUT_UNSUPPORTED', ROLE_CAPACITY_EXCEEDED: 'INPUT_UNSUPPORTED',
+  // R71 (PRD v0.2 R6): the refusals of the 3 Nov live tests. A plan the model can fix before any work is AUTO; the cause
+  // of a readiness or record failure refines the reason at runtime (CAUSES below).
+  DIALOGUE_PLAN_INVALID: 'PLAN_NEEDS_FIX', SELECTION_PLAN_INVALID: 'PLAN_NEEDS_FIX', SELECTION_PLAN_EMPTY_SPEECH: 'PLAN_NEEDS_FIX',
+  SELECTION_CROSSES_WORD: 'CUT_INSIDE_WORD', COVER_TITLE_REQUIRED: 'COVER_TITLE_MISSING', PLATFORM_COPY_REQUIRED: 'POST_COPY_MISSING',
+  TASK_READINESS_UNVERIFIED: 'READINESS_UNVERIFIED', READINESS_TIMEOUT: 'READINESS_SLOW', TASK_RECORD_UNAVAILABLE: 'RECORD_NOT_SAVED',
+  // R71 (PRD §5, §6): chat D's delivery-check outcomes and chat C's resolver, by the codes proposed in R71-REASONS-ADDENDUM.md.
+  DELIVERY_PARTIAL: 'PARTIAL_DELIVERY', DELIVERY_NEEDS_REVIEW: 'DELIVERY_UNVERIFIED', DELIVERY_CHECK_TIMEOUT: 'DELIVERY_CHECK_SLOW',
+  DELIVERY_OUTSIDE_PENDING: 'ORDER_PENDING', DELIVERY_TASK_ENDED: 'TASK_HALTED',
+  CARD_EVIDENCE_SAVE_FAILED: 'RECORD_NOT_SAVED', DELIVERY_TRIGGER_FAILED: 'DELIVERY_UNVERIFIED',
+  // Chat C's resolver (R71-RESUME-CONTRACT §1, §7): its codes as C names them.
+  RESUME_CHOICE_REQUIRED: 'CHOOSE_TASK', RESUME_CHOICE_UNCLEAR: 'CHOOSE_TASK', RESUME_NO_TASK: 'NO_TASK_TO_CONTINUE',
+  CARD_TASK_STOPPED: 'TASK_HALTED', CARD_TASK_FINISHED: 'ALREADY_DONE', CARD_NOT_IN_SESSION: 'NO_TASK_TO_CONTINUE', RESUME_AGENT_UNAVAILABLE: 'STOPPED',
+  ORIGINAL_CONFIRMATION_REQUIRED: 'CONTINUE_REQUIRED',
+  DELIVERY_MODE_CHANGED: 'DELIVERY_UNVERIFIED', DELIVERY_MODE_OFF: 'DELIVERY_UNVERIFIED',
+  TASK_RECORD_UNREADABLE: 'APP_PROBLEM', TASK_RECORD_VERSION_UNSUPPORTED: 'APP_PROBLEM',
 });
+
+/**
+ * R71: a cause refines the reason of a code (TASK_READINESS_UNVERIFIED, TASK_RECORD_UNAVAILABLE, DELIVERY_PARTIAL). The
+ * cause is the bounded `{ code }` the Host carries (tool-errors.mjs r6Cause), or D's `missing` list; never a path.
+ */
+export const CAUSES = Object.freeze({
+  TASK_READINESS_UNVERIFIED: cause => cause?.code === 'READINESS_TIMEOUT' ? 'READINESS_SLOW' : 'READINESS_UNVERIFIED',
+  TASK_RECORD_UNAVAILABLE: cause => {
+    const c = String(cause?.code ?? '');
+    if (/^(ENOSPC|EDQUOT)$|DISK_FULL|NO_SPACE/u.test(c)) return 'DISK_FULL';
+    if (/^(EACCES|EPERM|EROFS)$|PERMISSION|READ_ONLY/u.test(c)) return 'RECORD_NO_ACCESS';
+    if (/^TASK_RECORD_(?:UNREADABLE|VERSION_UNSUPPORTED)$/u.test(c)) return 'APP_PROBLEM';
+    if (/_INVALID$|_MISMATCH$|_CONFLICT$/u.test(c)) return 'APP_PROBLEM';
+    return 'RECORD_NOT_SAVED';
+  },
+  DELIVERY_PARTIAL: (cause, { missing } = {}) => {
+    const set = new Set(Array.isArray(missing) ? missing : []);
+    return set.size === 1 && set.has('cover') ? 'PARTIAL_DELIVERY_COVER' : set.size === 1 && set.has('subtitle') ? 'PARTIAL_DELIVERY_SUBTITLE' : 'PARTIAL_DELIVERY';
+  },
+});
+/**
+ * Reasons that never stand for a step whose execution state is UNKNOWN (UR-02): the readiness reasons say the task did
+ * not start, and the plan reasons say the plan can be fixed in place. With UNKNOWN they read RESULT_UNCERTAIN. Their
+ * texts make no claim about execution otherwise, so a caller that passes no state still gets a true sentence.
+ */
+export const NOT_STARTED_REASONS = Object.freeze(['PLAN_NEEDS_FIX', 'CUT_INSIDE_WORD', 'POST_COPY_MISSING', 'COVER_TITLE_MISSING', 'READINESS_SLOW', 'READINESS_UNVERIFIED',
+  'SOURCE_RECORD_NEEDS_FIX', 'PREVIEW_QUERY_NEEDS_FIX', 'SHORT_TITLE_NEEDS_FIX']);
 
 /**
  * v1.1 (E -> A, C -> A): member text for the plan's adaptation codes (E DESIGN §2.5, C §3.2 and §3.4). They are not
@@ -217,8 +286,14 @@ const view = (id, requestRef) => Object.freeze(REQUEST_REF_REASONS.includes(id) 
  * missing codes map to GENERIC and are logged once as { event: 'member_reason_unknown_code', code }.
  * `requestRef` (v1.1) is kept only for REQUEST_REF_REASONS and only when it has the ID shape.
  */
-export function reasonFor(code, { log = defaultLog, byCode = loadTable(), requestRef } = {}) {
-  let known = typeof code === 'string' && Object.hasOwn(byCode, code) ? byCode[code] : undefined;
+export function reasonFor(code, { log = defaultLog, byCode = loadTable(), requestRef, cause, execution, missing } = {}) {
+  // R71: EXPLICIT is the source the table is computed from; reading it first keeps a new entry effective before T5
+  // regenerates member-reasons.generated.json.
+  let known = typeof code === 'string' && Object.hasOwn(EXPLICIT, code) ? EXPLICIT[code]
+    : typeof code === 'string' && Object.hasOwn(byCode, code) ? byCode[code] : undefined;
+  if (known && typeof code === 'string' && Object.hasOwn(CAUSES, code)) known = CAUSES[code](cause, { missing }) ?? known;
+  const state = typeof execution === 'string' ? execution : execution?.state;
+  if (known && state === 'UNKNOWN' && NOT_STARTED_REASONS.includes(known)) known = 'RESULT_UNCERTAIN';
   // R69 (C §1, §2): a historical generation row may carry a code of the removed paid-path machinery (approval, native
   // confirmation, budget, rights). Current code no longer produces it, so the table does not list it; it reads as removed.
   if (known === undefined && typeof code === 'string' && ruleReason(code, ['ark']) === 'REMOVED') known = 'REMOVED';
@@ -258,3 +333,54 @@ export function adaptationWhy(reasons, { log = defaultLog } = {}) {
   return texts.length ? texts.join('；') : ADAPTATION_FALLBACK;
 }
 export function _resetForTests() { table = null; logged.clear(); }
+
+/**
+ * R71 (PRD v0.2 §5): what the member sees when 「继续」 or the delivery check settles a task. These are status lines,
+ * not failure reasons; chat C (resume replies) and chat D (视频卡片, 「需要你处理」) show `text` word for word.
+ * RESUMING is composed from fixed step words only: feedbackFor('RESUMING', { kept: ['subtitle', 'plan'], next: 'cover' })
+ * gives 「字幕和剪辑方案已保留，正在继续制作封面。」.
+ */
+export const MEMBER_FEEDBACK = Object.freeze({
+  OPENED_LAST:   { text: '已打开上次的成片。' },
+  CARD_RESTORED: { text: '成片已找回，已补上视频卡片。' },
+  RESUMING:      { text: null },
+  ORDER_PENDING: { text: '原订单结果待核实，可在此查看进度。', reasonId: 'ORDER_PENDING' },
+  TASK_HALTED:   { text: '此任务已停止，可查看已有结果。', reasonId: 'TASK_HALTED' },
+  PARTIAL:       { text: null, reasonId: 'PARTIAL_DELIVERY' },
+  NEEDS_REVIEW:  { text: null, reasonId: 'DELIVERY_UNVERIFIED' },
+  CHOOSE_TASK:   { text: '请选择要继续的任务。', reasonId: 'CHOOSE_TASK' },
+  NO_TASK:       { text: '当前会话没有可继续的任务。', reasonId: 'NO_TASK_TO_CONTINUE' },
+});
+/**
+ * Step words for RESUMING: what was kept (noun) and what continues (verb phrase). The keys are C's stepOutcomes steps
+ * (R71-RESUME-CONTRACT §3: asr, cutPlan, render, subtitles, cover; seedance prepare, collect, postprocess) plus card,
+ * and the short aliases transcript, plan, subtitle.
+ */
+export const STEP_KEPT = Object.freeze({ asr: '转写', cutPlan: '剪辑方案', subtitles: '字幕', cover: '封面', render: '成片', card: '视频卡片',
+  prepare: '生成准备', collect: '取回的视频', postprocess: '后期处理', transcript: '转写', plan: '剪辑方案', subtitle: '字幕' });
+export const STEP_NEXT = Object.freeze({ asr: '转写', cutPlan: '确定剪辑方案', subtitles: '制作字幕', cover: '制作封面', render: '制作成片', card: '补上视频卡片',
+  prepare: '生成准备', collect: '取回视频', postprocess: '后期处理', transcript: '转写', plan: '确定剪辑方案', subtitle: '制作字幕' });
+const joinZh = words => words.length <= 1 ? (words[0] ?? '') : words.length === 2 ? `${words[0]}和${words[1]}` : `${words.slice(0, -1).join('、')}和${words.at(-1)}`;
+/**
+ * The member text of one feedback state: { feedbackId, text, reason? }. PARTIAL and NEEDS_REVIEW carry their Reason
+ * (D's `Outcome.reason`), so the text is the reason's own text. An unknown state or step returns null; it never invents text.
+ */
+export function feedbackFor(state, { kept = [], next, missing } = {}) {
+  if (!Object.hasOwn(MEMBER_FEEDBACK, state)) return null;
+  if (state === 'RESUMING') {
+    const keptWords = [...new Set((Array.isArray(kept) ? kept : []).map(k => STEP_KEPT[k] ?? null))];
+    if (!keptWords.length || keptWords.some(w => !w) || !Object.hasOwn(STEP_NEXT, next) || keptWords.includes(STEP_KEPT[next])) return null;
+    return Object.freeze({ feedbackId: state, text: `${joinZh(keptWords)}已保留，正在继续${STEP_NEXT[next]}。` });
+  }
+  const entry = MEMBER_FEEDBACK[state];
+  const reasonId = state === 'PARTIAL' ? CAUSES.DELIVERY_PARTIAL(null, { missing }) : entry.reasonId;
+  const reason = reasonId ? { reasonId, ...REASONS[reasonId] } : undefined;
+  return Object.freeze({ feedbackId: state, text: entry.text ?? reason.text, ...(reason ? { reason: Object.freeze(reason) } : {}) });
+}
+/** R71: D's delivery-check outcome kinds (R71-DELIVERY-QUEUE-CONTRACT §3) to the Reason D stores in `Outcome.reason`. */
+export const DELIVERY_OUTCOME_REASON = Object.freeze({ PARTIAL: 'DELIVERY_PARTIAL', NEEDS_REVIEW: 'DELIVERY_NEEDS_REVIEW', OUTSIDE_PENDING: 'DELIVERY_OUTSIDE_PENDING', ENDED: 'DELIVERY_TASK_ENDED' });
+export function deliveryReason(kind, { missing, cause, timeout = false, log } = {}) {
+  if (kind === 'NEEDS_REVIEW' && timeout) return reasonFor('DELIVERY_CHECK_TIMEOUT', { ...(log ? { log } : {}) });
+  const code = DELIVERY_OUTCOME_REASON[kind];
+  return code ? reasonFor(code, { missing, cause, ...(log ? { log } : {}) }) : null;
+}

@@ -12,6 +12,7 @@ import time
 import uuid
 from fractions import Fraction
 from pathlib import Path
+from media_resource_paths import media_resource
 
 SAFE = 2 ** 53 - 1
 # RIFF32 chunk capacity minus the existing64KiB header allowance; PCM is streamed/mapped.
@@ -276,12 +277,14 @@ def implementation_paths(runtime):
         ('draw-python', 'draw.py'), ('ingest-python', 'render_ingest.py'),
         ('settings-python', 'render_settings.py'), ('subtitle-python', 'render_subtitle_png.py'),
         ('font-resources-python', 'font_resources.py'),
+        ('media-resources-python', 'media_resource_paths.py'),
         ('dialogue-plan-python', 'dialogue_plan.py'),
-        ('writer-control-python', 'writer_control.py'), ('editing-python', 'render_editing.py'),
-        ('cover-wrapper-python', 'video-ip-cover-packaging/scripts/render_default_covers.py'),
-        ('cover-renderer-python', 'video-ip-cover-packaging/assets/render_covers.py'),
-        ('cover-profile-json', 'video-ip-cover-packaging/references/default-cover-style.json'),
-        ('dependencies-json', 'video-ip-cover-packaging/references/portable-dependencies.json'))}
+        ('writer-control-python', 'writer_control.py'), ('editing-python', 'render_editing.py'))}
+    paths.update({role: media_resource(relative) for role, relative in (
+        ('cover-wrapper-python', 'scripts/render_default_covers.py'),
+        ('cover-renderer-python', 'assets/render_covers.py'),
+        ('cover-profile-json', 'references/default-cover-style.json'),
+        ('dependencies-json', 'references/portable-dependencies.json'))})
     paths.update({'ffmpeg': Path(runtime['ffmpeg']['path']),
                   'ffprobe': Path(runtime['ffprobe']['path']),
                   'bundled-python': Path(sys.executable).resolve(strict=True)})
@@ -309,6 +312,7 @@ def implementation_paths(runtime):
     for module_name, role in (('render_ingest', 'ingest-python'),
                               ('render_subtitle_png', 'subtitle-python'),
                               ('font_resources', 'font-resources-python'),
+                              ('media_resource_paths', 'media-resources-python'),
                               ('dialogue_plan', 'dialogue-plan-python'),
                               ('writer_control', 'writer-control-python'),
                               ('render_editing', 'editing-python')):

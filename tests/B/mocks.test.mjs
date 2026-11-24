@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 import { startMockServer, MEMBER, issuedKeyFor, ARK_KEY } from '../../tools/gate-harness/lib/mock-server.mjs';
 
 const TREE = process.env.HARNESS_TEST_TREE;
@@ -67,7 +67,7 @@ test('faults: billing outage drops bot8; provider transport hits agent steps onl
 
 test('Ark task lifecycle: queued → running → succeeded with a video URL on an allowed media host; failure fault', async () => {
   let now = 1_000_000;
-  const mock = await startMockServer({ strictKeys: false, clock: () => now, fixtureVideo: new URL(import.meta.url).pathname });
+  const mock = await startMockServer({ strictKeys: false, clock: () => now, fixtureVideo: fileURLToPath(import.meta.url) });
   try {
     const { id } = await (await fetch(at(mock, 'ark.cn-beijing.volces.com', '/api/v3/contents/generations/tasks'), { method: 'POST', body: '{}' })).json();
     const get = async () => (await fetch(at(mock, 'ark.cn-beijing.volces.com', `/api/v3/contents/generations/tasks/${id}`))).json();
@@ -157,8 +157,8 @@ test('a HEAD to the billing origin (chat A\'s start-down health check) is answer
 });
 
 test('the Ark mock delivers the clip in the ratio the job asked for', async () => {
-  const here = new URL(import.meta.url).pathname;
-  const mock = await startMockServer({ strictKeys: false, clock: () => 10_000_000, fixtureVideo: { '9:16': here, '16:9': new URL('./guard.test.mjs', import.meta.url).pathname } });
+  const here = fileURLToPath(import.meta.url);
+  const mock = await startMockServer({ strictKeys: false, clock: () => 10_000_000, fixtureVideo: { '9:16': here, '16:9': fileURLToPath(new URL('./guard.test.mjs', import.meta.url)) } });
   try {
     const create = async (ratio) => (await (await fetch(at(mock, 'ark.cn-beijing.volces.com', '/api/v3/contents/generations/tasks'), { method: 'POST', body: JSON.stringify({ ratio }) })).json()).id;
     const a = await create('16:9'), b = await create('9:16');

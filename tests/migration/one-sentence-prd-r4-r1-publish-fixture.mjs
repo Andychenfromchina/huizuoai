@@ -19,8 +19,8 @@ export async function mountFixture(f,root=f.exec.agent.session.header.cwd) {
  ctx.tools.execute=async input=>{
   if(input.name.startsWith('platform_publish_')){
    dispatch.push({name:input.name,arguments:structuredClone(input.arguments)});
-   const value=await ctx.tools.get(input.name).execute(input.arguments,f.exec);
-   return value?.isError?value:{value,content:[{type:'text',text:JSON.stringify(value)}]};
+   const value=await ctx.tools.get(input.name).execute(input.arguments,f.exec),result=value?.isError?value:{value,content:[{type:'text',text:JSON.stringify(value)}]};
+   return {results:[{callId:input.calls[0].id,result}],additionalContexts:[],concluded:false};
   }
   return original(input);
  };

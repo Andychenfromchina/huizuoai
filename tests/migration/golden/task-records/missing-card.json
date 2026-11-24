@@ -1,0 +1,81 @@
+{
+  "schema": "huizuo-golden-task-record-fixture.v1",
+  "class": "missing-card",
+  "synthetic": true,
+  "description": "Produce pipeline DONE with rendered evidence but no delivery card: the card step is NOT_STARTED and recovery is RUN_LOCAL; a missing card never reads as delivered.",
+  "handle": "a100000000000006",
+  "record": {
+    "schema": "huizuo-task-record.v1",
+    "session": "a100000000000006",
+    "updatedAt": "2025-10-20T22:40:00.000Z",
+    "identity": {
+      "sessionId": "golden-session-missing-card",
+      "taskId": "golden-task-6",
+      "workId": "golden-work-6",
+      "latestVersion": 2
+    },
+    "versions": [
+      {
+        "version": 2,
+        "taskId": "golden-task-6",
+        "sessionId": "golden-session-missing-card",
+        "workId": "golden-work-6",
+        "outputRoot": "/golden/out6",
+        "video": "/golden/out6/v2.mp4",
+        "manifestPath": "/golden/out6/v2-manifest.json",
+        "redoOf": null
+      }
+    ],
+    "publish": {},
+    "ark": {},
+    "delivery": null,
+    "lastOutputRoot": null,
+    "receipts": [],
+    "writes": [],
+    "pipelines": {
+      "produce-1": {
+        "id": "produce-1",
+        "kind": "produce",
+        "status": "DONE",
+        "createdAt": "2025-10-20T22:40:01.000Z",
+        "updatedAt": "2025-10-20T22:40:08.000Z",
+        "steps": [
+          {
+            "stage": "render",
+            "name": "video_settings_render",
+            "state": "DONE",
+            "at": "2025-10-20T22:40:02.000Z",
+            "end": "2025-10-20T22:40:07.000Z",
+            "callId": "call-1",
+            "operationId": "golden-op-6"
+          }
+        ],
+        "data": {
+          "workId": "golden-work-6",
+          "version": 2,
+          "manifestPath": "/golden/out6/v2-manifest.json",
+          "video": "/golden/out6/v2.mp4"
+        }
+      }
+    }
+  },
+  "expect": {
+    "stepOutcomes": {
+      "pipelineId": "produce-1",
+      "resumeAction": "RUN_LOCAL",
+      "resumeFrom": "card",
+      "steps": {
+        "asr": "NOT_REQUESTED",
+        "cutPlan": "NOT_REQUESTED",
+        "render": "DONE",
+        "subtitles": "NOT_REQUESTED",
+        "cover": "NOT_REQUESTED",
+        "card": "NOT_STARTED"
+      }
+    },
+    "report": {
+      "status": "COMPLETED",
+      "itemState": "SUCCEEDED"
+    }
+  }
+}

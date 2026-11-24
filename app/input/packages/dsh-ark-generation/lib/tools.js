@@ -1,5 +1,7 @@
+import { taskQuestionAnswers, taskQuestionText } from '../../dsh-delivery-results/lib/task-question-source.js';
+import { readScheduledTaskSource } from '../../dsh-delivery-results/lib/schedule-task-source.js';
+import { continuationIntent } from '../../../../agent-host/lib/same-task.mjs';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { taskClauses, isTaskPublishClause } from '../../dsh-delivery-results/lib/task-language.js';
 import {validateGenerationStatus} from '../../dsh-delivery-results/lib/generation-status.js';
 import { createGenerationPreparer, generationHumanSource } from './prepare.js';
 import { createHash, randomUUID } from "node:crypto";
@@ -77,6 +79,40 @@ export function createArkSessionAuthority(ctx, workspaceRoot) {
     isRuntimeRoot(agent) { try {capture(agent);return true;} catch {return false;} },
     captureMember(exec) { const scope=capture(exec?.agent);return {accountOwner:scope.captured.accountOwner,assertCurrent:scope.check}; },
     currentGoal(agent) { capture(agent).check();return ctx.get('goals')?.get(agent); },
+    currentScheduleDelivery(agent,messageId) {
+      capture(agent).check();
+      if(ctx.agents?.get?.(agent.id)!==agent||ctx.sessions?.get?.(agent.id)!==agent.session)return undefined;
+      return ctx.get('schedule')?.captureDelivery(agent.id,messageId);
+    },
+    isTaskContinuation(agent,text) {
+      const captured=capture(agent);captured.check();
+      const scope=globalThis[Symbol.for('huizuo.task-settings.scope.v1')],snapshot=scope?.current?.(),task=snapshot?.task;
+      if(scope?.schema!=='huizuo-task-settings.v1'||snapshot?.capturedBy!=='produce_video'
+        ||task?.sessionId!==agent?.session?.header?.id||typeof task.taskId!=='string'||typeof task.pipelineId!=='string'
+        ||ctx.agents?.get?.(agent.id)!==agent||ctx.sessions?.get?.(agent.id)!==agent.session)return false;
+      const session=agent.session,events=sessionEvents(session);
+      if(!Array.isArray(events)||typeof session.isOwnSeq!=='function')return false;
+      // The frozen Host task and its own returned preparation supply the IDs;
+      // text naming an arbitrary operation cannot extend a schedule's authority.
+      for(const event of events.toReversed()) {
+        const message=event.data?.message;
+        if(event.type!=='tool/result'||!session.isOwnSeq(event.seq)||message?.role!=='tool'||message.isError!==false
+          ||message.source?.kind!=='tool'||message.source.callId!==message.toolCallId
+          ||!Array.isArray(message.content)||message.content.length!==1||message.content[0]?.type!=='text')continue;
+        let value;try{value=JSON.parse(message.content[0].text);}catch{continue;}
+        if(value?.pipeline!==task.pipelineId||value.action!=='selectionPrepared'||value.status!=='RUNNING')continue;
+        const calls=events.filter(row=>row.type==='tool/call'&&row.data?.callId===message.toolCallId);
+        const results=events.filter(row=>row.type==='tool/result'&&row.data?.message?.source?.callId===message.toolCallId);
+        const selection=value.selection;
+        if(calls.length!==1||results.length!==1||!session.isOwnSeq(calls[0].seq)||calls[0].seq>=event.seq
+          ||calls[0].data.name!=='produce_video'||calls[0].data.turn!==event.data.turn||calls[0].data.step!==event.data.step
+          ||selection?.task?.sessionId!==task.sessionId||selection.task.taskId!==task.taskId
+          ||typeof selection.operationId!=='string'||!selection.operationId||typeof selection.attemptId!=='string'||!selection.attemptId)return false;
+        captured.check();if(scope.current()!==snapshot)return false;
+        return continuationIntent(text,{operationId:selection.operationId,attemptIds:[selection.attemptId]});
+      }
+      return false;
+    },
     assertWorkspaceBinding(agent) { capture(agent).check();return true; },
     sourceRoot(agent) { capture(agent).check();return agent.session.header.cwd ?? workspaceRoot; },
     currentSubject(agent) { const scope=capture(agent);return {sessionId:agent.session.header.id,cwd:agent.session.header.cwd??workspaceRoot,check:scope.check}; },
@@ -125,6 +161,8 @@ function sessionEvents(session) {
   }
 }
 
+// Synchronous native question answers belong to the human request that caused
+// those questions. Model prose and arbitrary tool output are not user answers.
 // The agent resolves user intent; Host binds that decision to a genuine current
 // user source or the existing active goal. No phrase classifier grants authority.
 
@@ -145,12 +183,13 @@ export function readArkTaskSource(exec, sessionAuthority, { resolveContinuation 
   const session=exec?.agent?.session,events=sessionEvents(session);
   if (!Array.isArray(events)) throw new ArkBridgeError('TASK_CONTEXT_REQUIRED','缺少实际用户任务记录',409);
   const humans=events.filter(e=>e?.type==='user/message'&&e.data?.role==='user'&&directHumanSource(e.data?.source));
-  let event=humans.at(-1),planContext,assertActivePlan;
+  const scheduled=readScheduledTaskSource(exec,sessionAuthority,directHumanSource,text=>sessionAuthority?.isTaskContinuation?.(exec.agent,text)===true);
+  let event=scheduled?.origin.event??humans.at(-1),planContext=scheduled?.planContext,assertActivePlan=scheduled?.assertActivePlan;
   const textOf=event=>(event?.data?.content??[]).filter(p=>p?.type==='text'&&typeof p.text==='string').map(p=>p.text).join('\n').trim();
   const continuation=/^(?:继续(?:生成|制作)?|接着(?:生成|制作)?|继续吧|continue|go on|proceed)[。！!.\s]*$/iu;
-  if(resolveContinuation&&event&&continuation.test(textOf(event)))event=humans.findLast(e=>e.seq<event.seq&&!continuation.test(textOf(e)))??event;
+  if(!scheduled&&resolveContinuation&&event&&continuation.test(textOf(event)))event=humans.findLast(e=>e.seq<event.seq&&!continuation.test(textOf(e)))??event;
   const trigger=events.findLast(e=>e?.type==='user/message'&&e.data?.role==='user'&&e.data?.source?.kind==='goal');
-  if(trigger&&(!event||trigger.seq>event.seq)) {
+  if(!scheduled&&trigger&&(!event||trigger.seq>event.seq)) {
     const goal=sessionAuthority?.currentGoal?.(exec.agent),source=trigger.data.source;
     const valid=value=>value&&value.id===source.goalId&&value.revision===source.revision&&value.phase==='active'&&value.activation==='armed';
     if(!valid(goal))throw new ArkBridgeError('TASK_CONTEXT_REQUIRED','当前目标计划已失效',409);
@@ -172,6 +211,17 @@ export function readArkTaskSource(exec, sessionAuthority, { resolveContinuation 
     throw new ArkBridgeError('TASK_CONTEXT_REQUIRED','任务缺少真实文本、消息身份或时间',409);
   const human={humanMessageId:message.id,sessionId:session.header.id,contentSha256:canonicalDigest({source:message.source,content:message.content}),
     turn,capturedAt:new Date(event.time).toISOString(),rawText,...(planContext?{planContext}:{})};
+  const questionAnswers = taskQuestionAnswers(session, events, event, turn);
+  if (questionAnswers.length) {
+    human.questionAnswers = questionAnswers;
+    human.contentSha256 = canonicalDigest({source:message.source,content:message.content,questionAnswers});
+    human.requirements = {humanMessageId:message.id,contentSha256:human.contentSha256,
+      text:taskQuestionText(rawText, questionAnswers)};
+  }
+  if (scheduled && scheduled.origin.text !== taskQuestionText(rawText, questionAnswers)) {
+    human.contentSha256 = canonicalDigest({source:message.source,content:message.content,questionAnswers,scheduleRequirements:scheduled.origin.text});
+    human.requirements = {humanMessageId:message.id,contentSha256:human.contentSha256,text:scheduled.origin.text};
+  }
   if(/^(?:重建|重做|重新(?:生成|制作))[。！!\s]*$/u.test(rawText)){
     const previous=humans.findLast(e=>e.seq<event.seq);
     // Retain current identity and raw text; bind adjacent requirements separately.
@@ -183,75 +233,14 @@ export function readArkTaskSource(exec, sessionAuthority, { resolveContinuation 
   return human;
 }
 
-/** Host reads actual user text; tool arguments cannot manufacture a submit decision. */
-// One paid-generation decision for both Host admission and the registered executor.
-// Classify command clauses; quoted/labelled copy is data, never a submit instruction.
-function generationRequestMode(text) {
-  if(typeof text!=='string'||!text.trim()||text.length>4000)return null;
-  const clauses=[];
-  for(const part of taskClauses(text)){
-    const clause=part.trim().replace(/[！!。\s吧呀啊啦哦]+$/u,'');
-    if(!clause)continue;
-    const data=/^(?:标题|主题|台词|文案|旁白|字幕(?:封面)?|封面(?:标题|副标题)?)(?:用|写|为|是|设为|设置为|改为|按|[:：])(.+)$/u.exec(clause);
-    if(data){
-      const value=data[1].trim().replace(/^(?:先|请|暂时)?(?:暂停|停止)(?:执行|任务)/u,'\uE000');
-      if(/^.+?(?:(?:但|不过|然而|并且|而且|然后|随后|先|暂时|现在|必须|需要)\s*(?:先|请|暂时)?(?:别|不|勿|征求|确认|批准|等待|等我|暂停|停止|取消|只查看|仅查看|开始|执行)|只是|仅供|暂停(?:执行|任务)|停止(?:执行|任务))/u.test(value))return null;
-      continue;
-    }
-    // Output exclusions constrain the requested content; they do not cancel production.
-    if(/^(?:(?:画面|镜头|视频)(?:里|中)?(?:面)?)?(?:不要|别)(?:拍到|出现|露出|展示|显示|包含|带有|来回切镜头)/u.test(clause)
-      ||/^(?:不要|别)(?:做|生成|拍)(?:得|的)太(?:长|短|快|慢)$/u.test(clause))continue;
-    const work=clause.replace(/(?:不要|不用|不需要|无需|别|不|关闭|取消|先不|先别|暂不)(?:再)?(?:帮我|给我)?(?:(?:给|为|把)[^，,。；;\n]{0,12}?)?(?:生成|添加|加|带|做|制作|要|配|出)?(?:上)?(?:字幕|封面|标题卡?|配音|配乐|背景音乐|音乐|水印|发布|上传)(?:(?:和|与|及|、|或)(?:字幕|封面|标题卡?|配音|配乐|背景音乐|音乐|水印))*/gu,' ').trim();
-    if(work&&work!=='\uE000')clauses.push(work);
-  }
-  const value=clauses.join('，'),compact=value.replace(/\s+/gu,'');
-  if(!value)return null;
-  if(clauses.some(c=>/^(?:请)?(?:不要|不用|不需要|无需|不必|别|暂不|先不|请勿|勿)[：:]?$/u.test(c)))return 'cancel';
-  if(/(?:只|仅|先|单纯)(?:想|要|是|帮我|查询|看|问|了解|一下|询)?(?:询价|报价|价格|费用|成本)|quote[- ]?only|only\s*(?:quote|price|estimate)/iu.test(compact))return 'quote';
-  if(/(?:没(?:有)?|未|并未|不曾)(?:让|叫|请|要求|授权)/u.test(value))return null;
-  if(/(?:不要|不用|不需要|无需|不必|没必要|不想|不打算|不准备|别|暂不|先不|请勿|勿|不是让你|不是要你|不)(?:再|实际|真的|立即|马上|继续|现在|先|帮我|给我|替我|为我|请|你|去)*(?:生成|制作|做|创作|合成|产出|拍摄?|来|出|剪辑|渲染|处理|执行|运行|开始|启动)(?![得到掉了过])/u.test(compact)
-    ||/(?:取消|停止|暂停)(?:本次|这次|当前|原)?(?:生成|制作|任务|执行|提交)(?!字幕|封面)|^(?:取消|停止|暂停)[。！!\s]*$|(?:do not|don't|never)\s+(?:generate|submit|create|make|produce)|\bcancel\b/iu.test(value))return 'cancel';
-  if(/如何|怎么|怎样|为什么|为何|是否|能否|可否|可不可以|能不能|多少钱|什么意思|多久|多长时间|多少时间|什么时候|何时|\b(?:explain|how|why|what)\b/iu.test(value)
-    ||/(?:视频|短剧|短片|影片|动画|片子|宣传片|广告片|微电影|MV|口播|对话|生成|制作)\s*(?:的)?(?:流程|步骤|方法|原理|需要多久|要多久)|(?:需要什么|是否合适)[？?。！!\s]*$|(?:失败|报错|成功|完成)了?[？?，。\s]*$|^(?:请|麻烦|帮我)*(?:教我|指导我|教一下)/u.test(value))return null;
-  if(/(?:只|仅)(?:想|要)?(?:问(?:一下)?|询问|咨询|了解)(?:一下)?(?:耗时|用时|时长|时间|进度)|(?:耗时|用时|花时间)[^，,。；;\n]{0,16}[吗么？?]/u.test(value))return null;
-  if(/如果|假如|假设|要是|倘若|除非|只有.{0,20}才|一旦|若我|若你|未(?:经|获)|尚未|尚待|须经|需经|征求|还没同意|(?:等|待)(?:我|你|用户)?.{0,6}(?:确认|同意|批准)|\b(?:if|unless|provided that)\b/iu.test(value)
-    ||/(?:我|你|他|她|他们|她们|别人|有人|对方|客户|老板|同事)(?:说|提到|表示|建议|让我|叫我|要我|让你|叫你)|听说|据说|转述|引用|原话|只是|仅供|举例|例子|比如|例如|我想(?:知道|了解|问)|(?:^|[，,])(?:说明|解释|示例|备注|注释)[:：]|\b(?:he said|she said|they said|quoted|for example|only discuss)\b/iu.test(value)
-    ||/(?:这|那|此|该)(?:个|条|段|句|些)?(?:只|仅|也|就|都)?(?:是|为|属于|算)/u.test(value)
-    ||/(?:暂停|暂缓|停止|取消)(?:本次|这次|当前|原)?(?:执行|运行|制作|生成|剪辑|渲染|处理|任务|操作|提交|一下|[，。\s）)]|$)|(?:只|仅)(?:想|要)?(?:查看|查询|检查|确认|读|看|询价|报价|讨论)|(?:先|只|仅).{0,4}(?:报价|询价)|(?:等一下|稍等|等等)|(?:先别|先不要|暂时不要|暂时别|别急着|先不)(?:开始|执行|运行|启动|提交|动手?|做|剪|生成|制作|处理|渲染)|\b(?:pause|stop|wait|only\s+(?:read|check|view|quote))\b/iu.test(value))return null;
-  // A request for text/audio or an edit of existing footage is not a request for new video.
-  if(/(?:口播稿|脚本|剧本|文案|台词稿|对话稿|纯音频|仅音频|只要音频|语音文件|录音文件)/u.test(value)
-    ||/^(?:请|帮我|麻烦|给我|再|来|[，,:：\s])*(?:写|解释|说明|分析|看看|查看|问一下|问(?!(?:能|可以)(?:帮我|给我))|剪(?:辑|短|一下|好|成|去|掉)|裁剪)/u.test(value)
-    ||/(?:视频|短剧|短片|影片|动画|片子|宣传片|广告片|微电影|MV)\s*(?:的|[，,：:]\s*的)?\s*(?:字幕|封面|标题|配音)/iu.test(value)
-    ||/(?:给|把).*(?:视频|短剧|短片|影片|动画|片子|宣传片|广告片|微电影|MV|口播).*(?:加|做|制作|修改|调整|换|剪)(?:一下|上)?\s*(?:字幕|封面|标题|配音|短|成)/u.test(value)
-    ||/^(?:make|create|produce)\s+(?:subtitles|captions|a cover)\b/iu.test(value))return null;
-  const command=/^(?:(?:首先|然后|随后|再)[，,：:\s]*)?(?:(?:请问)?(?:能|可以)?(?:帮我|给我)|请|麻烦|帮我|给我|再|先|现在|我想|我要|请问|[，,:：\s])*(?:(?:用|让|由|给|为|把)[^，,。；;！？?]{1,80}?)?(?:生成|制作|做|创作|合成|产出|拍摄?|来|出)(?![的得了过好完着摄])/u;
-  const english=/^(?:please\s+)?(?:generate|create|make|produce|film|shoot)\b/iu;
-  const objectFirst=/^(?!.*(?:解释|说明|介绍一下|告诉)).*(?:视频|短剧|短片|片子|宣传片|广告片|微电影|MV)(?:请|帮我|给我)?(?:生成|制作|做|创作)(?:一下|出来|好)?[？?吗\s]*$/iu;
-  const actions=clauses.map(c=>command.test(c)||english.test(c)||objectFirst.test(c));
-  const first=actions.indexOf(true);if(first<0)return null;
-  // Shot descriptions are content constraints, including an ordered change of framing.
-  const shot=/^(?:(?:先|再|然后|随后|接着|最后)\s*)?(?:(?:用|以)\s*)?(?:(?:全景|远景|中景|近景|特写)(?:镜头)?(?:展示|拍摄|呈现|表现|介绍|讲解)|(?:切到|切换到|转到|推近到?|拉远到?)[^，,。；;！？?]{0,40}(?:全景|远景|中景|近景|特写))/u;
-  // Describe the requested audiovisual result using format, performance or timed visual structure.
-  const audiovisual=/(?:视频|短视频|短剧|短片|影片|动画|片子|宣传片|广告片|微电影|MV|口播|对话|对白|独白|访谈|采访|情景剧|脱口秀|镜头|动态(?:画面|展示)|跳舞|出镜|开箱|新品演示)|\b(?:video|movie|clip|animation|monologue|dialogue|interview)\b/iu.test(value)
-    ||/(?:秒|second|分钟).*(?:画面|横屏|竖屏|表演|演(?:一段|一场|出|绎)|讲解|演示)|(?:画面|横屏|竖屏|表演|演(?:一段|一场|出|绎)|讲解|演示).*(?:秒|second|分钟)/iu.test(value);
-  // Duration alone does not make an explicitly audio or static advertisement a video.
-  const audiovisualAd=!/(?:广播|电台|音频|声音|静态|平面|图文|图片)广告(?:[，,]|$)/u.test(value)
-    &&(/(?:秒|second|分钟)[^，,。；;！？?]{0,40}广告(?:[，,]|$)/iu.test(value)
-      ||/广告(?:[，,]|$)/u.test(value)&&clauses.some(c=>shot.test(c)));
-  if(!audiovisual&&!audiovisualAd)return null;
-  const content=/^[\p{L}\p{N}_ -]{0,20}(?:介绍|讲解|讲述|提问|回答|展示|演示|宣传|跳舞|聊天|出镜|出场|对话|说\s*\uE000|画面|镜头|场景|背景)/u;
-  const follow=/^(?:根据|按照?|依照|(?:保留|保持|沿用|复用)|比例|时长|分辨率|尺寸|画质|格式|音量|语速|字幕|封面|输出|导出|保存|存到|放到|节奏|风格|色调|滤镜|转场|特效|要求|[数\d一二三四五六七八九十半两]+(?:\.\d+)?\s*(?:秒|分钟)|(?:加上?|添加|带上?|制作|做)(?:字幕|封面)|(?:发|发布)到|发视频号|介绍|讲解|讲述|提问|回答|展示|演示|宣传|跳舞|聊天|出镜|出场|对话|说\s*\uE000|画面|镜头|场景|背景|主题|台词|文案|尽快|马上|立即|谢谢|辛苦|拜托)/u;
-  if(clauses.some((c,i)=>i>first&&!actions[i]&&!follow.test(c)&&!isTaskPublishClause(c)&&!content.test(c)&&!shot.test(c)&&c!=='\uE000'))return null;
-  return 'generate';
-}
-
-/** Host and executor read the same actual user instruction; tool arguments cannot manufacture a submit decision. */
+/**
+ * The model has already selected this execution tool from the user's instruction.
+ * Host binds that call to the authenticated human message for the task journal;
+ * it does not run a second natural-language intent classifier.
+ */
 export function readArkTaskIntent(exec, sessionAuthority) {
   const human=readArkTaskSource(exec,sessionAuthority);
-  const mode=human.uiAction?'generate':generationRequestMode(human.requirements?.text??human.rawText);
-  if(!mode||human.requirements!==undefined&&mode!=='generate')
-    throw new ArkBridgeError('TASK_INTENT_UNCLEAR','当前实际用户任务未表达生成意图',409);
-  return {mode,source:mode==='generate'?generationHumanSource(human):{sessionId:human.sessionId,humanMessageId:human.humanMessageId,contentSha256:human.contentSha256}};
+  return {mode:'generate',source:generationHumanSource(human)};
 }
 
 async function readSafeWorkspaceJson(workspaceRoot, path, label, requiredRoot) {
@@ -301,7 +290,10 @@ export function createPrepareTool({workspaceRoot,readCharacterStatus,runs,resolv
         const service=getVideoSettings?.();
         if(typeof service?.prepareGeneration!=='function')throw new ArkBridgeError('GENERATION_SETTINGS_UNAVAILABLE','Host生成准备服务暂不可用',409);
         let receipt;
-        try { receipt=await service.prepareGeneration(args,exec,{readHuman,rightsRoot:workspaceRoot}); }
+        // The Host engine hashes each reread with its strict JSON codec. Every reread still runs the plan's own
+        // check; the engine receives the verified plain record, without the callable authority attached to it.
+        const readVerified=()=>{const human=readHuman();human.assertActivePlan?.();return {...human};};
+        try { receipt=await service.prepareGeneration(args,exec,{readHuman:readVerified,rightsRoot:workspaceRoot}); }
         catch(error) {
           control.assertCurrent();
           if(canonicalDigest(readHuman())!==source)throw new ArkBridgeError('PREPARE_SOURCE_DRIFT','实际用户任务已变化',409);

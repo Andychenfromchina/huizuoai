@@ -882,7 +882,7 @@
           "strategies": [
             {
               "kind": "attr",
-              "css": "input[placeholder=\"搜索作品\"]"
+              "css": "input[placeholder=\"搜索作品\"], input[placeholder=\"搜索作品标题、正文\"]"
             }
           ],
           "visible": false,

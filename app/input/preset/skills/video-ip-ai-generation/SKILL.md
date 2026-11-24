@@ -19,7 +19,7 @@ metadata:
 
 # AI 视频生成编排
 
-本 Skill 编排生成输入并区分两条已有入口：Ark 真人角色任务使用下方 Host 流程，其他受支持的本地素材适配器使用通用预检流程。文档本身不授予付费权限、不读取密钥文件；外部调用必须绑定当前具体任务与真实用户授权。
+本 Skill 只编排当前实际支持的生成入口：Ark 真人角色任务使用下方公开 `seedance_generate` Host 流程。其他本地素材适配器和独立音频路径目前仅提供预检，不构成第二条视频生成入口；需要新的供应商入口时另行实现和验收。文档本身不授予付费权限、不读取密钥文件；外部调用必须绑定当前具体任务与真实用户授权。
 
 当任务使用汇作AI角色目录中的方舟真人视频形象或声音 Asset ID 时，不要把内部 ID 填入本 Skill 的本地素材契约；改为在通用内容编排后 handoff 到 `$ark-seedance-video-generation`，由其使用独立的脱敏任务、角色目录 revision 和服务端私密绑定。
 
@@ -27,7 +27,7 @@ metadata:
 
 当前主员工使用公开 `seedance_generate`：按真实任务传角色名、prompt、dialogue、topic、duration_seconds；只询价用 mode=quote，已有提交只用原 jobPath 查询。角色资产、权利、付费与任务身份由现有 Host 绑定，不手写凭证、不填内部 Asset ID。结果未知保留原操作，查询状态用 `task_status`，不重复付费。缺少角色或必要任务事实时明确说明，不猜账号或修改密钥。
 
-后续剪辑/封面用已有公开 `produce_video` 与当前冻结设置；复用 Host 返回的原产物和实际机械检查结果。该入口不等于语义、口型、OCR 或 ASR 全项验收；没有实际对应证据就写 NOT_RUN/UNKNOWN，质量要求和内容缺陷不因改入口而豁免。
+用户自然要求继续刚才生成视频的字幕封面时，用原回执的 `seedance_generate({jobPath:原任务路径})` 承接原生成任务已有的本地后期准备；按返回的原 selection 上下文读取素材，再用 `produce_video` 的 `selectionPlan` 续作。后期已完成后的剪辑或平台封面修订才直接使用 `produce_video`，复用该作品、冻结设置和实际机械检查结果。该入口不等于语义、口型、OCR 或 ASR 全项验收；没有实际对应证据就写 NOT_RUN/UNKNOWN，质量要求和内容缺陷不因改入口而豁免。
 
 公开模式的准确字段及原操作恢复边界见 `$ark-seedance-video-generation`。后期的 `cover`、`presentation` 不得塞入 `mode=postprocess`；`mode=status` 只查角色，生成状态用 `task_status`。缺后期记录或执行 UNKNOWN 时保留原生成及失败，交技术沿原操作恢复，不要求用户另存路径作为正常承接，也不建议新建同参数请求。
 
@@ -52,8 +52,8 @@ metadata:
 
 ## 状态
 
-非 Ark 通用预检与本地验收使用：
+历史非 Ark 通用预检与本地验收记录使用：
 
 `GENERATION_DRAFT` → `GENERATION_PREFLIGHT_FAILED` / `READY` → `GENERATION_SUBMITTED` → `GENERATED_MASTER_UNVERIFIED` → `SOURCE_MECHANICAL_QC_PASSED` → `TEXT_FREE_MASTER_ACCEPTED` / `MASTER_QC_BLOCKED`
 
-通用预检自身最多输出 `READY` 或本地验收结果，不向用户索取付费批准、预算或授权（R69）；Ark 任务通过其 Host 工具按用户原请求执行。Ark 的准备、提交和完成分别采用其真实工具状态，按任务交付结果；方舟供应商直接费用与会员实付分开记录，缺证据为 UNKNOWN。
+这些状态只解释既有预检和历史回执，不表示当前员工另有视频生成工具。通用预检自身最多输出 `READY` 或本地验收结果，不向用户索取付费批准、预算或授权（R69）；Ark 任务通过其 Host 工具按用户原请求执行。Ark 的准备、提交和完成分别采用其真实工具状态，按任务交付结果；方舟供应商直接费用与会员实付分开记录，缺证据为 UNKNOWN。

@@ -18,7 +18,7 @@ function mintAndTake(intent) {
   return fixed;
 }
 
-export function createMembershipOneQuestion(options, allowance, getProviderSubject) {
+export function createMembershipOneQuestion(options, allowance, getProviderSubject, resolveRoute) {
   if (options.controlledAcceptance !== undefined) throw new Error('MEMBERSHIP_ONE_QUESTION_LATE_ACTIVATION_REQUIRED');
   if (!allowance || !['read', 'arm', 'admit', 'consume'].every(name => typeof allowance[name] === 'function')) {
     throw new Error('MEMBERSHIP_ONE_QUESTION_STORE_REQUIRED');
@@ -80,14 +80,14 @@ export function createMembershipOneQuestion(options, allowance, getProviderSubje
     if (target && related(captured, target.intent)) stopTarget();
     throw error(reason);
   }
-  // A retained controlled turn does not own a new manual transaction in another session.
+  // A retained controlled turn does not own an independently proven compaction in another session.
   // Only the original native request and its still-open own start can establish that exception.
-  function independentManualCompaction(captured) {
+  function independentCompaction(captured) {
     const request = captured.compactionRequest, origin = getCompactionRequestOrigin(request);
     if (!origin) return false;
     assertInstalled();
     const session = provenSession(captured), auxiliary = captured.auxiliaryCompaction;
-    if (origin.ownerTurn !== null || !session || session.id === retained.binding.sessionId
+    if (!session || session.id === retained.binding.sessionId
       || captured.owner !== options.getSession() || captured.generation !== options.getSessionGeneration()
       || session.header !== captured.sessionHeader || request.purpose !== 'compaction'
       || ctx.reflect._getImpl('sessions') !== captured.sessionRegistration
@@ -96,12 +96,17 @@ export function createMembershipOneQuestion(options, allowance, getProviderSubje
       || captured.origin !== undefined || captured.mainTurn !== undefined
       || captured.auxiliaryAutoReview || captured.auxiliaryWebSearch || captured.parentOneShotTool
       || captured.purpose !== undefined && captured.purpose !== 'compaction'
-      || !auxiliary || auxiliary.ownerTurn !== null || auxiliary.compactionId !== origin.compactionId
+      || !auxiliary || !isDeepStrictEqual(auxiliary.ownerTurn, origin.ownerTurn) || auxiliary.compactionId !== origin.compactionId
       || auxiliary.startSeq !== origin.startSeq || !sequence(origin.startSeq)
       || !session.isOwnSeq(origin.startSeq)) return false;
     const start = session.eventAt(origin.startSeq);
     if (start?.type !== 'compaction/start' || start.data.compactionId !== origin.compactionId
-      || start.data.turn !== null) return false;
+      || start.data.turn !== (origin.ownerTurn?.turn ?? null)) return false;
+    if (origin.ownerTurn !== null) {
+      const boundary = ctx.get('sessionProjections')?.stateOf(session, 'turnBoundary');
+      if (!sequence(boundary?.lastStepStartSeq) || boundary.lastStepStartSeq >= origin.startSeq
+        || !liveNativeTurn(captured, { ...origin.ownerTurn, stepStartSeq: boundary.lastStepStartSeq })) return false;
+    }
     for (let seq = origin.startSeq + 1; seq < session.seq; seq++) {
       const event = session.eventAt(seq);
       if (!event || ['compaction/start', 'compaction/summary', 'compaction/end', 'session/end-seed', 'turn/start', 'turn/end'].includes(event.type)) return false;
@@ -201,7 +206,7 @@ export function createMembershipOneQuestion(options, allowance, getProviderSubje
     if (!retained || captured?.owner?.memberId !== retained.binding.memberId
       || platformOrigin !== retained.binding.platformOrigin) return;
     if (related(captured, retained.binding)) throw error('RETAINED');
-    if (independentManualCompaction(captured) || independentNativeTool(captured)) return;
+    if (independentCompaction(captured) || independentNativeTool(captured)) return;
     const origin = captured.origin ?? captured.mainTurn;
     if (captured.purpose !== undefined || captured.auxiliaryCompaction || captured.auxiliaryAutoReview
       || captured.auxiliaryWebSearch || captured.parentOneShotTool || captured.oneShotAdmission
@@ -380,12 +385,15 @@ export function createMembershipOneQuestion(options, allowance, getProviderSubje
           || !['controlId', 'memberId', 'sessionId'].every(key => nonempty(intent[key]))
           || Object.keys(intent.releaseRef).length !== 3 || !nonempty(intent.releaseRef.path)
           || !sequence(intent.releaseRef.bytes) || !/^[a-f0-9]{64}$/.test(intent.releaseRef.sha256)
-          || intent.platformOrigin !== platformOrigin || intent.route !== 'direct_key:messages'
+          || intent.platformOrigin !== platformOrigin || !['direct_key:messages', 'platform_proxy:messages'].includes(intent.route)
           || options.localAcceptanceMode !== undefined) throw error('INTENT_INVALID');
         if ((inflight.get(intent.sessionId) ?? 0) > 0) throw error('PROMPT_BUSY');
         await ready;
         assertInstalled();
         if (target.phase !== 'activating' || retained) throw error('ACTIVATION_UNAVAILABLE');
+        const route = resolveRoute ? await resolveRoute()
+          : options.mode === 'platform_proxy' ? 'platform_proxy:messages' : 'direct_key:messages';
+        if (!['direct_key:messages', 'platform_proxy:messages'].includes(route) || intent.route !== route) throw error('INTENT_INVALID');
         const business = options.captureBusinessSession();
         business.assertCurrent();
         const owner = options.getSession(), generation = options.getSessionGeneration();
@@ -415,7 +423,7 @@ export function createMembershipOneQuestion(options, allowance, getProviderSubje
           checkActivation();
           const consumedIntent = mintAndTake(intent);
           target.binding = Object.freeze({ controlId: consumedIntent.controlId, ownerId: randomUUID(), platformOrigin,
-            route: 'direct_key:messages', memberId: owner.memberId, sessionId: session.id, generation });
+            route, memberId: owner.memberId, sessionId: session.id, generation });
           await allowance.arm(target.binding);
           checkActivation();
           target.phase = 'armed';

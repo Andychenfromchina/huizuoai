@@ -1951,12 +1951,14 @@ function createRemoteHostApi(gateway, connection) {
 var RemoteHostApi = class {
 	gateway;
 	fetchHandler;
+	peer;
 	extensionSessions = new ExtensionSessionRegistry();
 	/** Last known session/follow tip per Session; drives session/page throughSeq. */
 	historyCursors = /* @__PURE__ */ new Map();
 	activeEvents;
 	constructor(gateway, connection) {
 		this.gateway = gateway;
+		this.peer = connection.browserPeer;
 		this.fetchHandler = connection.createSharedFetchHandler("/api");
 	}
 	async call(call) {
@@ -1976,6 +1978,7 @@ var RemoteHostApi = class {
 				namespace: target.namespace,
 				method: target.method,
 				args: target.args,
+				peer: this.peer,
 				signal: call.signal
 			});
 			if (call.method === "session.create" || call.method === "session.prompt") {
@@ -1995,7 +1998,7 @@ var RemoteHostApi = class {
 		}
 	}
 	async *events(signal) {
-		const generation = new EventGeneration(this.gateway, this.sendRemoteEventResult.bind(this), this.extensionSessions, this.noteHistoryCursor.bind(this), signal);
+		const generation = new EventGeneration(this.gateway, this.sendRemoteEventResult.bind(this), this.extensionSessions, this.noteHistoryCursor.bind(this), this.peer, signal);
 		const previous = this.activeEvents;
 		this.activeEvents = generation;
 		await previous?.dispose();
@@ -2043,11 +2046,12 @@ var RemoteHostApi = class {
 							beforeSeq,
 							...maxMessages === void 0 ? {} : { maxMessages }
 						} },
+						peer: this.peer,
 						signal: call.signal
 					}))
 				};
 			}
-			const snapshot = this.activeEvents === void 0 ? await oneShotSessionSnapshot(this.gateway, sessionId, call.signal, maxMessages) : await this.activeEvents.openSessionHistory(sessionId, call.signal, maxMessages);
+			const snapshot = this.activeEvents === void 0 ? await oneShotSessionSnapshot(this.gateway, sessionId, this.peer, call.signal, maxMessages) : await this.activeEvents.openSessionHistory(sessionId, call.signal, maxMessages);
 			this.noteHistoryCursor(sessionId, snapshot.cursor);
 			return {
 				ok: true,
@@ -2067,7 +2071,7 @@ var RemoteHostApi = class {
 	async historyThroughSeq(sessionId, signal) {
 		const cached = this.historyCursors.get(sessionId);
 		if (cached !== void 0) return cached;
-		const snapshot = this.activeEvents === void 0 ? await oneShotSessionSnapshot(this.gateway, sessionId, signal) : await this.activeEvents.openSessionHistory(sessionId, signal);
+		const snapshot = this.activeEvents === void 0 ? await oneShotSessionSnapshot(this.gateway, sessionId, this.peer, signal) : await this.activeEvents.openSessionHistory(sessionId, signal);
 		this.noteHistoryCursor(sessionId, snapshot.cursor);
 		const throughSeq = this.historyCursors.get(sessionId);
 		if (throughSeq === void 0) throw new TypeError("session/follow snapshot did not provide a usable history cursor");
@@ -2082,7 +2086,7 @@ var RemoteHostApi = class {
 		try {
 			const controller = new AbortController();
 			const signal = AbortSignal.any([call.signal, controller.signal]);
-			const iterator = (await this.gateway.wireStream.open("workspace/follow", { args: {} }, /* @__PURE__ */ emptyBridgeUplink(), void 0, signal))[Symbol.asyncIterator]();
+			const iterator = (await this.gateway.wireStream.open("workspace/follow", { args: {} }, /* @__PURE__ */ emptyBridgeUplink(), this.peer, signal))[Symbol.asyncIterator]();
 			try {
 				const first = await iterator.next();
 				if (first.done || !isWorkspaceBaseline(first.value)) throw new TypeError("workspace/follow did not begin with a baseline");
@@ -2125,7 +2129,7 @@ var RemoteHostApi = class {
 			}),
 			signal
 		});
-		const response = await this.fetchHandler.fetch(request);
+		const response = await this.fetchHandler.fetch(request, this.peer);
 		if (!response.ok) throw new Error(`$events/result transport failed with HTTP ${String(response.status)}: ${await response.text()}`);
 		const envelope = await response.json();
 		if (!isRecord(envelope) || envelope.type !== "server-response" || envelope.rpcId !== rpcId || !isRecord(envelope.result) || typeof envelope.result.ok !== "boolean") throw new TypeError("$events/result returned an invalid server-response");
@@ -2145,6 +2149,7 @@ var EventGeneration = class {
 	onHistoryCursor;
 	lifetime = new AbortController();
 	signal;
+	peer;
 	queue = new AsyncEventQueue();
 	tasks = /* @__PURE__ */ new Set();
 	pendingQuestions = /* @__PURE__ */ new Map();
@@ -2153,11 +2158,12 @@ var EventGeneration = class {
 	followedSessionId;
 	followRevision = 0;
 	disposed = false;
-	constructor(gateway, sendResult, extensionSessions, onHistoryCursor, outerSignal) {
+	constructor(gateway, sendResult, extensionSessions, onHistoryCursor, peer, outerSignal) {
 		this.gateway = gateway;
 		this.sendResult = sendResult;
 		this.extensionSessions = extensionSessions;
 		this.onHistoryCursor = onHistoryCursor;
+		this.peer = peer;
 		this.signal = AbortSignal.any([outerSignal, this.lifetime.signal]);
 	}
 	start() {
@@ -2215,7 +2221,7 @@ var EventGeneration = class {
 					sessionId
 				},
 				...maxMessages === void 0 ? {} : { maxMessages }
-			} } }, /* @__PURE__ */ emptyBridgeUplink(), void 0, signal))[Symbol.asyncIterator]();
+			} } }, /* @__PURE__ */ emptyBridgeUplink(), this.peer, signal))[Symbol.asyncIterator]();
 			const first = await iterator.next();
 			if (first.done || !isSessionSnapshot(first.value)) {
 				await iterator.return?.();
@@ -2274,7 +2280,7 @@ var EventGeneration = class {
 	}
 	async pumpRemoteEvents() {
 		try {
-			const source = await this.gateway.wireStream.open("$events", { args: {} }, /* @__PURE__ */ emptyBridgeUplink(), void 0, this.signal);
+			const source = await this.gateway.wireStream.open("$events", { args: {} }, /* @__PURE__ */ emptyBridgeUplink(), this.peer, this.signal);
 			let ready = false;
 			for await (const value of source) {
 				if (!ready) {
@@ -2464,7 +2470,7 @@ function invokeTarget(call) {
 		} };
 	}
 }
-async function oneShotSessionSnapshot(gateway, sessionId, outerSignal, maxMessages) {
+async function oneShotSessionSnapshot(gateway, sessionId, peer, outerSignal, maxMessages) {
 	const controller = new AbortController();
 	const signal = AbortSignal.any([outerSignal, controller.signal]);
 	const iterator = (await gateway.wireStream.open("session/follow", { args: { request: {
@@ -2473,7 +2479,7 @@ async function oneShotSessionSnapshot(gateway, sessionId, outerSignal, maxMessag
 			sessionId
 		},
 		...maxMessages === void 0 ? {} : { maxMessages }
-	} } }, /* @__PURE__ */ emptyBridgeUplink(), void 0, signal))[Symbol.asyncIterator]();
+	} } }, /* @__PURE__ */ emptyBridgeUplink(), peer, signal))[Symbol.asyncIterator]();
 	try {
 		const first = await iterator.next();
 		if (first.done || !isSessionSnapshot(first.value)) throw new TypeError("session/follow did not begin with a snapshot");
@@ -2724,9 +2730,7 @@ async function apply(ctx, config) {
 	const connection = ctx.get("connection");
 	if (gateway === void 0 || !hasRemoteWireStream(gateway)) throw new Error("bridge-browser: dsh 0.1.7-rc.2 or a compatible newer runtime is required (Gateway wireStream unavailable)");
 	if (connection == null || typeof connection.createSharedFetchHandler !== "function") throw new Error("bridge-browser: dsh connection service is required");
-	const tokenRes = await resolveToken(resolved.token);
-	await ensureRemoteEventSource(ctx, gateway);
-	mountBridge(ctx, resolved, tokenRes, createRemoteHostApi(gateway, connection));
+	mountBridge(ctx, resolved, await resolveToken(resolved.token), createRemoteHostApi(gateway, connection));
 }
 function mountBridge(ctx, resolved, tokenRes, hostApi) {
 	const api = withSessionDeferral(withSessionWorkspace(hostApi, resolved.sessionWorkspacePath, (message) => {
@@ -2822,29 +2826,6 @@ function mountBridge(ctx, resolved, tokenRes, hostApi) {
 /** Check the minimum supported Gateway contract before mounting the bridge. */
 function hasRemoteWireStream(gateway) {
 	return gateway != null && typeof gateway.invoke === "function" && gateway.wireStream != null && typeof gateway.wireStream.open === "function" && typeof gateway.wireStream.failure === "function";
-}
-/**
-* Packaged-profile compatibility fallback.
-*
-* A profile may list api-remotes but leave its `$events` source
-* unregistered. Remove this function, its call above, and the direct
-* dsh-api-remotes dependency once the profile reliably owns registration.
-*/
-async function ensureRemoteEventSource(ctx, gateway) {
-	const controller = new AbortController();
-	let iterator;
-	try {
-		iterator = (await gateway.wireStream.open("$events", { args: {} }, /* @__PURE__ */ emptyBridgeUplink(), void 0, controller.signal))[Symbol.asyncIterator]();
-		const first = await iterator.next();
-		if (!first.done && isRecord(first.value) && first.value.type === "ready") return;
-		throw new TypeError("dsh $events stream did not begin with a ready frame");
-	} catch (error) {
-		if (gateway.wireStream.failure(error).code !== "gateway/service-unavailable") throw error;
-	} finally {
-		controller.abort(/* @__PURE__ */ new Error("dsh $events readiness probe completed"));
-		await iterator?.return?.();
-	}
-	(await import("@deepseek-ai/dsh-api-remotes")).apply(ctx);
 }
 //#endregion
 export { Config, apply, assertPositiveInteger, browserSystemPrompt, inject, name, resolveConfig };

@@ -1,3 +1,8 @@
+// stage2-r61 migration note: adapted from the R71 source tree
+// (tests/migration/validation-error-context.test.mjs, sha256 bcbc41d9…).
+// The only change is the three video-settings source locations: the R71 tree keeps
+// them under core/packages/, the candidate keeps them at packages/ (no core/ layer).
+// All assertions and the tool-errors import are byte-identical to the R71 test.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -46,7 +51,9 @@ test('pipeline attention persists validation context and remains NEEDS_ATTENTION
  const start=source.indexOf('  function attention(sid,');
  const end=source.indexOf('  function attentionUnknown(',start);
  let saved;
- const attention=vm.runInNewContext('('+source.slice(start,end).trim()+')',{errorContext,INGEST_HINTS,SEEDANCE_ERROR_FIELDS:{},structuredClone,finish:(sid,rec,p,status,data)=>{saved={status,data};}});
+ const planStart=source.indexOf('  const PLAN_INPUT_CODES =');
+ assert.ok(planStart>=0&&planStart<start,'the actual plan-field guard must be included with attention');
+ const attention=vm.runInNewContext(source.slice(planStart,start)+'\n('+source.slice(start,end).trim()+')',{errorContext,INGEST_HINTS,SEEDANCE_ERROR_FIELDS:{},structuredClone,unfinished:()=>[],finish:(sid,rec,p,status,data)=>{saved={status,data};}});
  const result=attention('session',{}, {id:'original',kind:'produce',stage:'render',steps:[],data:{}},failure);
  assert.equal(result.pipeline,'original');assert.equal(result.status,'NEEDS_ATTENTION');assert.equal(result.error.retryable,false);
  for(const key of ['field','expected','received_type','stage'])assert.equal(result.error[key],failure[key]);
@@ -55,7 +62,7 @@ test('pipeline attention persists validation context and remains NEEDS_ATTENTION
 });
 
 test('shared runtime projection retains diagnostics and UNKNOWN without granting a retry',()=>{
- const source=readFileSync(new URL('../../core/packages/settings/video-settings/src/validation.ts',import.meta.url),'utf8');
+ const source=readFileSync(new URL('../../packages/settings/video-settings/src/validation.ts',import.meta.url),'utf8');
  const start=source.indexOf('export function safeValidationContext('),end=source.indexOf('export function safeError(',start);
  assert.ok(start>=0);
  const project=vm.runInNewContext('('+stripTypeScriptTypes(source.slice(start,end).replace('export ',''))+')');
@@ -67,10 +74,10 @@ test('shared runtime projection retains diagnostics and UNKNOWN without granting
 });
 
 test('the actual dispatch boundary attaches the original operation and suppresses UNKNOWN retry',async()=>{
- const validation=readFileSync(new URL('../../core/packages/settings/video-settings/src/validation.ts',import.meta.url),'utf8');
+ const validation=readFileSync(new URL('../../packages/settings/video-settings/src/validation.ts',import.meta.url),'utf8');
  const v=validation.indexOf('export function safeValidationContext('),ve=validation.indexOf('export function safeError(',v);
  const project=vm.runInNewContext('('+stripTypeScriptTypes(validation.slice(v,ve).replace('export ',''))+')');
- const source=readFileSync(new URL('../../core/packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
+ const source=readFileSync(new URL('../../packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
  const start=source.indexOf('  private async perform('),end=source.indexOf('  private async dispatch(',start);
  class Rejected extends Error {}
  const C=vm.runInNewContext(stripTypeScriptTypes('class C {'+source.slice(start,end)+'};C'),{performance,recordPerformance(){},object:v=>v!==null&&typeof v==='object',

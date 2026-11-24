@@ -1,0 +1,83 @@
+{
+  "schema": "huizuo-golden-task-record-fixture.v1",
+  "class": "running",
+  "synthetic": true,
+  "description": "Seedance generation with prepare/order proven DONE and no delivered video yet; the remaining collect step is local, so recovery is RUN_LOCAL; the member summary lists the unfinished pipeline.",
+  "handle": "a100000000000002",
+  "record": {
+    "schema": "huizuo-task-record.v1",
+    "session": "a100000000000002",
+    "updatedAt": "2025-10-20T22:40:00.000Z",
+    "identity": {
+      "sessionId": "golden-session-running",
+      "taskId": "golden-task-2"
+    },
+    "versions": [],
+    "publish": {},
+    "ark": {
+      "ark/golden-job-2.json": {
+        "state": "GENERATING",
+        "durableJobId": "golden-durable-2",
+        "localJobId": "golden-local-2",
+        "durableRevision": 2,
+        "providerTaskIdKnown": false,
+        "providerOutcome": "UNKNOWN",
+        "progressPhase": "GENERATING"
+      }
+    },
+    "delivery": null,
+    "lastOutputRoot": null,
+    "receipts": [],
+    "writes": [],
+    "pipelines": {
+      "seedance-1": {
+        "id": "seedance-1",
+        "kind": "seedance",
+        "status": "RUNNING",
+        "createdAt": "2025-10-20T22:40:01.000Z",
+        "updatedAt": "2025-10-20T22:40:06.000Z",
+        "steps": [
+          {
+            "stage": "prepare",
+            "name": "ark_generation_prepare",
+            "state": "DONE",
+            "at": "2025-10-20T22:40:02.000Z",
+            "end": "2025-10-20T22:40:03.000Z",
+            "callId": "call-1"
+          },
+          {
+            "stage": "execute",
+            "name": "ark_generation_execute",
+            "state": "DONE",
+            "at": "2025-10-20T22:40:04.000Z",
+            "end": "2025-10-20T22:40:05.000Z",
+            "callId": "call-2"
+          }
+        ],
+        "data": {
+          "jobPath": "ark/golden-job-2.json",
+          "durableJobId": "golden-durable-2",
+          "taskId": "golden-local-2"
+        }
+      }
+    }
+  },
+  "expect": {
+    "stepOutcomes": {
+      "pipelineId": "seedance-1",
+      "resumeAction": "RUN_LOCAL",
+      "resumeFrom": "collect",
+      "steps": {
+        "prepare": "DONE",
+        "order": "DONE",
+        "collect": "NOT_STARTED",
+        "postprocess": "NOT_REQUESTED",
+        "card": "NOT_STARTED"
+      }
+    },
+    "progressPhase": "GENERATING",
+    "summaryIncludes": [
+      "历史未完成流程：seedance_generate RUNNING"
+    ]
+  }
+}

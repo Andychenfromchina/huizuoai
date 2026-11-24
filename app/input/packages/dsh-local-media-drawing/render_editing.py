@@ -15,7 +15,7 @@ import sys
 import wave
 from pathlib import Path
 from PIL import Image, ImageStat
-from render_settings import checked, sha, write_json, number, enum, flag, fields, is_synthetic_transcript
+from render_settings import checked, sha, write_json, number, enum, flag, fields, is_synthetic_transcript, subtitle_style
 from render_subtitle_png import (validate_subtitle_display, timeline_cues, zero_origin_clock, square_pixel_geometry, select_video_stream,
     source_color, color_options, disk_budget, png_sequence, available_filters, require_filters,
     final_encode, delivery_encoding, audio_encoding, loudness_pass, technical_qc, snapshot_binding)
@@ -407,6 +407,11 @@ def quiet_spans(pcm, threshold_dbfs=None):
         spans.append((start / RATE, len(pcm) / RATE))
     return spans
 
+def time_before(left, right):
+    """Compare transcript seconds without treating IEEE roundoff as a speech cut."""
+    return left < right and right - left > 4 * max(math.ulp(left), math.ulp(right))
+
+
 def word_cut_error(request, index, word, fps, requested, aligned, code="EDIT_WORD_CROSSES_CUT"):
     """Keep the refusal; report source coordinates without text or private paths."""
     relevant_requested = [r for r in requested if r["startSeconds"] <= word["end"] and r["endSeconds"] >= word["start"]]
@@ -484,7 +489,7 @@ def selected_ranges(selection, fps, first, last):
     return selected
 
 def disk_timeline(request, fps, frame_count, words):
-    """Proven retained upper bound before quiet-span cuts, on the worker clock."""
+    """Retained duration and display-page upper bounds before quiet-span cuts."""
     duration = frame_count / fps
     first, last = 0, frame_count
     if request.get("clip") is not None:
@@ -500,13 +505,23 @@ def disk_timeline(request, fps, frame_count, words):
     speech = ([(r["startSeconds"], r["endSeconds"]) for r in selection["ranges"]]
               if selection is not None and selection["mode"] == "keep-words" else [(a / fps, b / fps) for a, b in ranges])
     cues = 0
-    if any(t["kind"] == "subtitle" for t in request["snapshot"]["targets"]):
-        for word in words:
+    target = next((t for t in request["snapshot"]["targets"] if t["kind"] == "subtitle"), None)
+    if target is not None:
+        authored = bool(request.get("content", {}).get("subtitleCues"))
+        if authored:
+            style = subtitle_style(request["snapshot"], target)
+            capacity = style["maxCharsPerLine"] * style["maxLines"]
+        units = request.get("subtitleDisplay", {}).get("units", [])
+        for index, word in enumerate(words):
             a = number(word["start"], "word.start", 0, math.inf)
             b = number(word["end"], "word.end", a, math.inf)
             if b <= a:
                 raise ValueError("INVALID_TRANSCRIPT")
-            cues += int(any(a < right and b > left for left, right in speech))
+            pages = 1
+            if authored and "layers" not in word:
+                visible = units[index]["text"] if index < len(units) else word["text"]
+                pages = max(1, math.ceil(max(len(word["text"]), len(visible)) / capacity))
+            cues += pages * int(any(a < right and b > left for left, right in speech))
     speed = number(editing.get("speed", 1), "speed", .25, 4)
     return {"outputDurationUpperBoundSeconds": sum(b - a for a, b in ranges) / fps / speed, "cueUpperBound": cues}
 
@@ -1168,7 +1183,7 @@ def prepare_edit(request, root, command, *, scratch=None):
         for index, w in zip(word_indices, original_words):
             if w["start"] < first / fps < w["end"] or w["start"] < last / fps < w["end"]:
                 raise word_cut_error(request, index, w, fps_ratio, [selection], [(first / fps, last / fps)], "CLIP_EDGE_CROSSES_WORD")
-        indices = [i for i, w in enumerate(original_words) if w["start"] >= first / fps and w["end"] <= last / fps]
+        indices = [i for i, w in enumerate(original_words) if not time_before(w["start"], first / fps) and not time_before(last / fps, w["end"])]
         words, original_words = [words[i] for i in indices], [original_words[i] for i in indices]
         word_indices = indices
         clip = (first, last)
@@ -1177,9 +1192,9 @@ def prepare_edit(request, root, command, *, scratch=None):
         speech_ranges = ([(r["startSeconds"], r["endSeconds"]) for r in settings["selection"]["ranges"]]
                          if settings["selection"]["mode"] == "keep-words" else [(a / fps, b / fps) for a, b in retained])
         for index, w in zip(word_indices, original_words):
-            if any(w["start"] < edge < w["end"] for a, b in speech_ranges for edge in (a, b)):
+            if any(time_before(w["start"], edge) and time_before(edge, w["end"]) for a, b in speech_ranges for edge in (a, b)):
                 raise word_cut_error(request, index, w, fps_ratio, settings["selection"]["ranges"], [(a / fps, b / fps) for a, b in retained])
-        kept_indices = [i for i, w in enumerate(original_words) if any(w["start"] >= a and w["end"] <= b for a, b in speech_ranges)]
+        kept_indices = [i for i, w in enumerate(original_words) if any(not time_before(w["start"], a) and not time_before(b, w["end"]) for a, b in speech_ranges)]
         words, original_words, word_indices = [words[i] for i in kept_indices], [original_words[i] for i in kept_indices], [word_indices[i] for i in kept_indices]
     cuts, segments = plan_cuts(analysis, original_words, fps, count, settings, clip,
         candidate_cuts=None if auto_editor is None else
@@ -1371,7 +1386,7 @@ def prepare_edit(request, root, command, *, scratch=None):
                     "source": {"samples": round(output_duration * RATE), "sha256": sha(analysis_wav)},
                     "words": mapped_words, "segments": mapped_segments}
         cues, cue_warnings = timeline_cues([cue_plan], style, allow_empty=True,
-                                                display_units=display_units, source_indices=word_indices)
+                                                display_units=display_units, source_indices=word_indices, authored=bool(authored_cues))
         if not style["enabled"]:
             cues = []
         subtitle_folder = folder / "subtitle-assets"
@@ -1495,11 +1510,21 @@ def prepare_edit(request, root, command, *, scratch=None):
     subtitle_path = None
     if subtitle is not None:
         subtitle_path = folder / "final-subtitles.json"
+        # A supplied SRT or a member's correction can also have authored timing.
+        # Count only retained lines matching the original generation script and its timing.
+        if subtitle["cues"] and authored_cues and request.get("lockedDialogue"):
+            script = json.loads(checked(request["lockedDialogue"]).read_text(encoding="utf-8"))
+            lines = {(line.get("expected_text"), line.get("start_ms"), line.get("end_ms")) for line in script["lines"]}
+            matched = sum((authored_cues[i]["text"], round(authored_cues[i]["start"] * 1000),
+                           round(authored_cues[i]["end"] * 1000)) in lines for i in set(word_indices))
+            if matched:
+                subtitle["scriptInferred"] = {"count": matched, "notice": f"含 {matched} 句按剧本推定字幕，未经听辨核验"}
         write_json(subtitle_path, {"schemaVersion": 1, "status": "SUBTITLE_DATA_NOT_QC",
             "binding": subtitle["binding"], "transcripts": content.get("transcripts", []),
             "wavSha256": sha(output_wav), "words": mapped_words, "videoSha256": sha(edited),
             "cues": [{**cue, "png": str(Path(cue["png"]).relative_to(folder))}
                      for cue in subtitle["cues"]],
+            **({"scriptInferred": subtitle["scriptInferred"]} if "scriptInferred" in subtitle else {}),
             "subtitleSemantic": "UNVERIFIED", "readability": "UNVERIFIED"})
         subtitle.update(status="RENDERED_LOCAL", finalSubtitles={"path": str(subtitle_path),
                         "sha256": sha(subtitle_path)}, videoSha256=sha(edited))

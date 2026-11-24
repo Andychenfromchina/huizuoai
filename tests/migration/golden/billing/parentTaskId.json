@@ -1,0 +1,161 @@
+{
+  "schema": "huizuo-golden-billing-fixture.v1",
+  "class": "parentTaskId",
+  "synthetic": true,
+  "description": "The member ledger carries no parent-task association: parentTaskId is always null and parentTaskSource always not_recorded, on both the item and its request block (the UI renders this as 未记录).",
+  "contractVersion": "2026-09-23.member-ledger.1",
+  "memberId": "golden-member",
+  "query": {
+    "from": "2026-10-01",
+    "to": "2026-10-31",
+    "limit": 20
+  },
+  "wire": {
+    "details": {
+      "aa000003-0000-4000-8000-000000000003": {
+        "contractVersion": "2026-09-23.member-ledger.1",
+        "item": {
+          "id": "aa000003-0000-4000-8000-000000000003",
+          "type": "realtime_debit",
+          "kind": "model_usage",
+          "description": "golden synthetic row",
+          "amountCny": "-0.006",
+          "direction": "debit",
+          "balanceAfterCny": "9.994",
+          "balanceAfterSource": "recorded",
+          "status": "completed",
+          "occurredAt": "2026-10-21T02:00:00.000Z",
+          "timezone": "Asia/Shanghai",
+          "referenceNo": "golden-ref-1",
+          "authorizationId": "aa000101-0000-4000-8000-000000000101",
+          "requestId": "aa000201-0000-4000-8000-000000000201",
+          "usageEventId": "aa000301-0000-4000-8000-000000000301",
+          "parentTaskId": null,
+          "parentTaskSource": "not_recorded",
+          "associationStatus": "matched",
+          "settlementStatus": "finalized",
+          "chargedCny": "0.006"
+        },
+        "request": {
+          "authorizationId": "aa000101-0000-4000-8000-000000000101",
+          "requestId": "aa000201-0000-4000-8000-000000000201",
+          "parentTaskId": null,
+          "parentTaskSource": "not_recorded",
+          "model": "deepseek-flash",
+          "provider": "deepseek",
+          "usageAuthority": "client_reported",
+          "status": "completed",
+          "createdAt": "2026-10-21T01:59:50.000Z",
+          "sendingAt": "2026-10-21T01:59:55.000Z",
+          "usageReceivedAt": "2026-10-21T02:00:00.000Z",
+          "settledAt": "2026-10-21T02:00:01.000Z",
+          "expiresAt": "2026-10-22T02:00:50.000Z"
+        },
+        "usage": {
+          "source": "usage_event",
+          "eventId": "aa000301-0000-4000-8000-000000000301",
+          "requestId": "aa000201-0000-4000-8000-000000000201",
+          "counters": {
+            "prompt_tokens": 5,
+            "completion_tokens": 1,
+            "prompt_cache_hit_tokens": 3,
+            "prompt_cache_miss_tokens": 2
+          },
+          "occurredAt": "2026-10-21T02:00:00.000Z",
+          "settlementStatus": "finalized",
+          "reason": null
+        },
+        "usageUnavailableReason": null,
+        "pricing": {
+          "source": "stored_authorization_snapshot",
+          "provenance": "original_or_legacy_backfill",
+          "pricingVersion": "golden-pricing-v1",
+          "multiplier": "1.25",
+          "currency": "CNY",
+          "unit": "token",
+          "snapshotHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "pricingAt": "2026-10-21T01:59:50.000Z",
+          "rates": {
+            "inputCacheHitNanoyuanPerMillion": "400",
+            "inputCacheMissNanoyuanPerMillion": "2000",
+            "outputNanoyuanPerMillion": "6000"
+          }
+        },
+        "reconciliation": null
+      }
+    }
+  },
+  "expect": {
+    "detail": {
+      "contractVersion": "2026-09-23.member-ledger.1",
+      "item": {
+        "id": "aa000003-0000-4000-8000-000000000003",
+        "type": "realtime_debit",
+        "kind": "model_usage",
+        "description": "golden synthetic row",
+        "amountCny": "-0.006",
+        "direction": "debit",
+        "balanceAfterCny": "9.994",
+        "balanceAfterSource": "recorded",
+        "status": "completed",
+        "occurredAt": "2026-10-21T02:00:00.000Z",
+        "timezone": "Asia/Shanghai",
+        "referenceNo": "golden-ref-1",
+        "authorizationId": "aa000101-0000-4000-8000-000000000101",
+        "requestId": "aa000201-0000-4000-8000-000000000201",
+        "usageEventId": "aa000301-0000-4000-8000-000000000301",
+        "parentTaskId": null,
+        "parentTaskSource": "not_recorded",
+        "associationStatus": "matched",
+        "settlementStatus": "finalized",
+        "chargedCny": "0.006"
+      },
+      "request": {
+        "authorizationId": "aa000101-0000-4000-8000-000000000101",
+        "requestId": "aa000201-0000-4000-8000-000000000201",
+        "parentTaskId": null,
+        "parentTaskSource": "not_recorded",
+        "model": "deepseek-flash",
+        "provider": "deepseek",
+        "usageAuthority": "client_reported",
+        "status": "completed",
+        "createdAt": "2026-10-21T01:59:50.000Z",
+        "sendingAt": "2026-10-21T01:59:55.000Z",
+        "usageReceivedAt": "2026-10-21T02:00:00.000Z",
+        "settledAt": "2026-10-21T02:00:01.000Z",
+        "expiresAt": "2026-10-22T02:00:50.000Z"
+      },
+      "usage": {
+        "source": "usage_event",
+        "eventId": "aa000301-0000-4000-8000-000000000301",
+        "requestId": "aa000201-0000-4000-8000-000000000201",
+        "counters": {
+          "prompt_tokens": 5,
+          "completion_tokens": 1,
+          "prompt_cache_hit_tokens": 3,
+          "prompt_cache_miss_tokens": 2
+        },
+        "occurredAt": "2026-10-21T02:00:00.000Z",
+        "settlementStatus": "finalized",
+        "reason": null
+      },
+      "usageUnavailableReason": null,
+      "pricing": {
+        "source": "stored_authorization_snapshot",
+        "provenance": "original_or_legacy_backfill",
+        "pricingVersion": "golden-pricing-v1",
+        "multiplier": "1.25",
+        "currency": "CNY",
+        "unit": "token",
+        "snapshotHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "pricingAt": "2026-10-21T01:59:50.000Z",
+        "rates": {
+          "inputCacheHitNanoyuanPerMillion": "400",
+          "inputCacheMissNanoyuanPerMillion": "2000",
+          "outputNanoyuanPerMillion": "6000"
+        }
+      },
+      "reconciliation": null
+    }
+  }
+}

@@ -30,6 +30,14 @@
 //
 // Not-sent is only ever proven by the trusted transport (classifyCreateOutcome); a query miss proves nothing.
 
+// Ordinary jobs retain one Create; only a persisted UNKNOWN can be retried explicitly.
+export const SINGLE_SUBMISSION_RETRY = Object.freeze({max_paid_submissions:1,automatic_post_retry:false,poll_get_retry:true,reuse_successful_task:true});
+export function isSingleSubmissionRetry(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) &&
+    Object.keys(value).length === Object.keys(SINGLE_SUBMISSION_RETRY).length &&
+    Object.entries(SINGLE_SUBMISSION_RETRY).every(([key, expected]) => Object.hasOwn(value,key) && value[key] === expected);
+}
+
 export const STATE_MACHINE_SCHEMA = 'huizuo-seedance-lifecycle.v1';
 export const PUBLIC_STATES = Object.freeze(['PREPARED', 'CONFIRMED', 'QUEUED', 'SUBMITTING', 'SUBMITTED', 'POLLING', 'COLLECTING',
   'DOWNLOADED', 'DELIVERED', 'CANCELLED', 'FAILED_NOT_SENT', 'FAILED', 'UNKNOWN_AFTER_SEND', 'STOPPED', 'COLLECTION_DEADLINE_REACHED']);

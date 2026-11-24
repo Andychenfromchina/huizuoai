@@ -3,7 +3,7 @@ import { canonicalDigest, PlatformBridgeError, isRecord, normalizeHumanCommandTe
 import { isDirectHumanSource, publishEventText } from './publish-task-dialogue-authority.js';
 import { sessionEvents } from './publish-session-authority.js';
 import { isChatCancellation, chatCancellationScope } from './chat-cancellation.js';
-import { isTaskPublishClause } from '../../dsh-delivery-results/lib/task-language.js';
+import { isTaskPublishClause, taskClauses } from '../../dsh-delivery-results/lib/task-language.js';
 
 const SCHEMA = 'publish-user-consent.v1';
 const fail = (code, message) => { throw new PlatformBridgeError(code, message, 409); };
@@ -17,8 +17,18 @@ export function publishDecisionText(text) {
   return text.trim().replace(/[。！!，,；;]+$/gu, '').trim();
 }
 
-export function publishConsentDecision(text) {
-  const command = publishDecisionText(text);
+export function publishConsentDecision(text, platforms) {
+  let command = publishDecisionText(text);
+  // A reply may repeat the destinations on the visible preview. Keep that
+  // ordinary wording within the existing card rather than losing the reply.
+  const destination = command.match(/^(.*?)(?:到|至)\s*(.+)$/u);
+  if (destination) {
+    const names = {抖音:'douyin',快手:'kuaishou',视频号:'wechat_channels',微信视频号:'wechat_channels'};
+    const selected = destination[2].split(/[、,，和与及/]+/u).map(name => names[name.trim()]);
+    if (!platforms?.length || selected.some(name => !platforms.includes(name))
+      || platforms.some(name => !selected.includes(name))) return null;
+    command = destination[1].trim();
+  }
   if (!command) return null;
   if (/^(?:确认发布[，,\s]*)?(?:以后|今后)?(?:记住(?:我的)?发布授权|发布不用再确认|发布无需再次确认)$/u.test(command)) return 'APPROVE_AND_REMEMBER';
   if (/^(?:请)?(?:撤销|取消|收回)(?:我(?:的)?)?(?:已记住的|记住的|自动|长期|所有)?发布授权$/u.test(command)
@@ -43,6 +53,43 @@ function humanPublishCommand(text) {
     .replace(/^\s*(?:附件(?:正文|内容)?|原文|引用)\s*[:：][\s\S]*$/gmu, '')
     .replace(/(?:^|[\n,，;；])\s*(?:标题|文案|描述|title|caption)\s*(?:是|为|[:：])[^\n]*/giu, ' ')
     .trim();
+}
+
+// P-1 (round 4, review): which platforms start ticked on a card is the Host's
+// reading of the user's own message, never the employee's argument alone. It is
+// deliberately narrow: a platform starts ticked only when the user asked to publish
+// there (「发到抖音和快手」「发布这条视频到抖音」「快手也发」) or said every platform
+// (「三个平台」). A message with a negation or an exclusion ticks nothing. A miss
+// only means the user ticks it; a wrong tick is what this must avoid.
+const PLATFORM_WORDS = Object.freeze([['wechat_channels', '微信视频号|视频号|wechat[ _]?channels'], ['douyin', '抖音|douyin'], ['kuaishou', '快手|kuaishou']]);
+const NAMES = PLATFORM_WORDS.map(([, words]) => words).join('|');
+// Names may also be written back to back with no separator (「发布抖音视频号快手」).
+const NAME_LIST = `(?:${NAMES})(?:(?:\\s*[、,，和与及跟/]\\s*)?(?:${NAMES}))*`;
+const EVERY_PLATFORM = /(?:全部|所有|三个|3个|每个|各个)平台|(?<![安完健齐])全平台/u;
+const DESTINATION = `(?:${NAME_LIST}|${EVERY_PLATFORM.source})`;
+const PUBLISH_THEN_NAMES = new RegExp(`(?:发布|发|上传|投)(?:[^，。！？,.!?、；;\\n]{0,8}?(?:到|去|在|上))?\\s*(${DESTINATION})`, 'giu');
+const NAMES_THEN_PUBLISH = new RegExp(`(${DESTINATION})\\s*(?:都|也|再|上)?\\s*(?:发布|发|上传)`, 'giu');
+const NOT_THERE = /不要|不用|不发|别发|先别|除了|其他|其它|以外|之外|除去|排除/u;
+export function platformsNamedByUser(text, offered, { requireAction = false } = {}) {
+  if (typeof text !== 'string' || !Array.isArray(offered)) return [];
+  if (requireAction) {
+    const commands = [];
+    for (const clause of taskClauses(humanPublishCommand(text), { splitDataLabels: false })) {
+      const hold = chatCancellationScope(clause);
+      if (hold?.platforms === null) return [];
+      if (hold) offered = offered.filter(platform => !hold.platforms.includes(platform));
+      else if (!NOT_THERE.test(clause) || PLATFORM_WORDS.some(([, words]) => new RegExp(words, 'iu').test(clause))) commands.push(clause);
+    }
+    text = commands.join('，');
+  }
+  if (NOT_THERE.test(text)) return [];
+  if (!requireAction && EVERY_PLATFORM.test(text)) return [...offered];
+  const named = new Set();
+  for (const pattern of [PUBLISH_THEN_NAMES, NAMES_THEN_PUBLISH]) for (const match of text.matchAll(pattern)) {
+    if (EVERY_PLATFORM.test(match[1])) return [...offered];
+    for (const [platform, words] of PLATFORM_WORDS) if (new RegExp(words, 'iu').test(match[1])) named.add(platform);
+  }
+  return offered.filter(platform => named.has(platform));
 }
 
 export function isHumanPublishTask(text) {
@@ -139,7 +186,8 @@ export function createPublishConsent({ ctx, sessionAuthority, intentAuthority })
     // snapshotEvents may return new objects; the Host's append sequence is stable.
     if (event.seq <= (seen.get(session.id) ?? -1)) return Promise.resolve();
     seen.set(session.id, event.seq);
-    const decision = publishConsentDecision(publishEventText(event));
+    const waiting = pending.get(session.id);
+    const decision = publishConsentDecision(publishEventText(event), waiting?.card.platforms);
     if(decision==='CANCEL_PLATFORMS'){
       const scope=chatCancellationScope(publishEventText(event));
       const rows=cancelledPlatforms.get(session.id)??new Map();
@@ -147,7 +195,6 @@ export function createPublishConsent({ ctx, sessionAuthority, intentAuthority })
       cancelledPlatforms.set(session.id,rows);
       return Promise.resolve();
     }
-    const waiting = pending.get(session.id);
     if (!decision) {
       // A later reply to an unrelated question must not silently approve an old preview.
       if (waiting && !waiting.confirmed && waiting.key === member.key && event.seq > waiting.afterSeq) pending.delete(session.id);
@@ -204,21 +251,26 @@ export function createPublishConsent({ ctx, sessionAuthority, intentAuthority })
     member.assertCurrent();
     return { member, remembered: await read(member) };
   }
-  function rememberPending(exec, member, card) {
+  function rememberPending(exec, member, card, scheduleExecution = null) {
     member.assertCurrent();
-    const entry = { key: member.key, member, card, afterSeq: Math.max(-1, ...sessionEvents(exec.agent.session).map(e => e.seq)), confirmed: false };
+    const entry = { key: member.key, member, card, afterSeq: Math.max(-1, ...sessionEvents(exec.agent.session).map(e => e.seq)), confirmed: false,
+      scheduleExecution };
     pending.set(exec.agent.id, entry);
     cards.set(card.card_id, entry);
+    return entry;
   }
   function pendingCard(exec, member, args) {
     // A later resume/cleanup preview may replace the pending reply, but an
     // explicitly named, already-confirmed task retains its original authority.
     const entry = (args.confirmationId && cards.get(args.confirmationId)) ?? pending.get(exec.agent.id);
-    if (!entry || entry.key !== member.key || entry.card.session_id !== exec.agent.id) return null;
+    if (!entry) {
+      if (args.confirmationId) fail('PUBLISH_CARD_NOT_FOUND', '确认卡不存在或已失效（Host 重启后需重新生成）');
+      return null;
+    }
+    if (entry.key !== member.key || entry.card.session_id !== exec.agent.id) return null;
     entry.member.assertCurrent();
     const latest = sessionEvents(exec.agent.session)?.findLast(e => nativeEvent(exec, e));
     if (entry.confirmed && !args.confirmationId && latest?.seq > entry.confirmationSeq) return null;
-    if (args.manifestPath !== entry.card.manifest_path) return null;
     if (args.confirmationId && args.confirmationId !== entry.card.card_id) fail('PUBLISH_CARD_SESSION_MISMATCH', '发布确认不属于当前待发布作品');
     if (!entry.confirmed && pending.get(exec.agent.id) !== entry) {
       // Reopening an original preview only waits for a new reply. It cannot

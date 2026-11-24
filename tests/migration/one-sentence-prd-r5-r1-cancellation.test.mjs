@@ -25,7 +25,7 @@ for(const [name,text,cancelled] of cases)test('R5-01 native material and running
    // message arrives after the real publisher's wall-clock approval.
    event.time=Date.now()+1;}
  }});
- const result=await f.direct();assert.equal(event.data.role,'user');assert.ok(isDirectHumanSource(event.data.source));assert.equal(publishEventText(event),text.normalize('NFKC'));
+ const result=await f.confirmed();assert.equal(event.data.role,'user');assert.ok(isDirectHumanSource(event.data.source));assert.equal(publishEventText(event),text.normalize('NFKC'));
  const native={...event,seq:11,time:1001},marker={type:'user/message',seq:10,time:1000,data:{source:{kind:'publish-confirmation',cardId:'native-boundary',decision:'CONFIRMED'}}};
  const matched=['douyin','kuaishou'].filter(platform=>chatCancellationAfterClick([marker,native],{cardId:'native-boundary',clickedAtMs:1000,platform},
   e=>e.type==='user/message'&&e.data.role==='user'&&isDirectHumanSource(e.data.source),publishEventText));
@@ -38,7 +38,7 @@ for(const [name,text,cancelled] of cases)test('R5-01 native material and running
 
 test('R5-01 material cannot erase or resubmit an original UNKNOWN',async t=>{
  const f=publishFixture(t,'发布到抖音和快手',{platforms:['douyin','kuaishou'],unknown:['douyin']});
- const first=await f.direct(),before=await f.publisher.taskStates.list(first.intent_id);
+ const first=await f.confirmed(),before=await f.publisher.taskStates.list(first.intent_id);
  assert.ok(before.some(x=>x.platform==='douyin'&&x.state==='UNKNOWN_AFTER_SUBMIT'));assert.equal(count(f,'submit','douyin'),1);
  f.host.human('```\n'+withdrawal+'\n```');f.exec.agent.session.snapshotEvents().at(-1).time=Date.now()+1;
  await f.direct({taskIntentId:first.intent_id}).catch(()=>{});

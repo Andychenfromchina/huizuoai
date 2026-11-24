@@ -49,17 +49,17 @@ export function readinessFixture(t,{asr='ready',autoEditor='ready',presentation=
  assert.equal(host.ctx.get('baishangReadiness').requirementsVersion,1);
  const execute=host.ctx.tools.execute;
  host.ctx.tools.execute=async input=>{
-  const result=await execute(input);
-  if(input.name==='ark_generation_prepare'&&result.value?.job_path){
+  const result=await execute(input),settled=result.results[0].result;
+  if(input.name==='ark_generation_prepare'&&settled.value?.job_path){
    // Offline preparation boundary only: preserve the Host's actual dialogue
    // file and pin a physical job so the real final pre-dispatch check reads it.
    const draft=world.written.find(x=>x.path.endsWith('/dialogue-draft.json'));
    const dialogue=pin('ark/dialogue.json',timedDialogue?JSON.stringify({lines:[{expected_text:'现有锁定台词',start_ms:0,end_ms:1000}]}):draft.text),frozen=world.prepareBound;
    const job={schema_version:'ark-human-video-job.v7',...(jobCover?{cover:jobCover}:{}),presentation:structuredClone(frozen.generationPlan.presentation),settings:{ratio:'9:16',duration_seconds:5,generate_audio:true},
     locked_dialogue:{path:'dialogue.json',sha256:dialogue.sha256}};
-   const pinned=pin(result.value.job_path,JSON.stringify(job));
-   result.value.job_sha256=pinned.sha256;result.value.job_digest=mod.settings.sha256(job);
-   result.content=[{type:'text',text:JSON.stringify(result.value)}];
+   const pinned=pin(settled.value.job_path,JSON.stringify(job));
+   settled.value.job_sha256=pinned.sha256;settled.value.job_digest=mod.settings.sha256(job);
+   settled.content=[{type:'text',text:JSON.stringify(settled.value)}];
    await afterPrepare({asrRuntime});
   }
   return result;

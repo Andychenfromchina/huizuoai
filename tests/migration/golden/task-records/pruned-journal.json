@@ -1,0 +1,68 @@
+{
+  "schema": "huizuo-golden-task-record-fixture.v1",
+  "class": "pruned-journal",
+  "synthetic": true,
+  "description": "Produce pipeline whose short journal was pruned (stepsPruned) with the selection plan retained: ASR/cut plan read DONE, the pruned render reads UNKNOWN and outside, so recovery is READ_ORIGINAL — never \"not started\".",
+  "handle": "a100000000000007",
+  "record": {
+    "schema": "huizuo-task-record.v1",
+    "session": "a100000000000007",
+    "updatedAt": "2025-10-20T22:40:00.000Z",
+    "identity": {
+      "sessionId": "golden-session-pruned",
+      "taskId": "golden-task-7"
+    },
+    "versions": [],
+    "publish": {},
+    "ark": {},
+    "delivery": null,
+    "lastOutputRoot": null,
+    "receipts": [],
+    "writes": [],
+    "pipelines": {
+      "produce-1": {
+        "id": "produce-1",
+        "kind": "produce",
+        "status": "RUNNING",
+        "createdAt": "2025-10-20T22:40:01.000Z",
+        "updatedAt": "2025-10-20T22:40:06.000Z",
+        "steps": [],
+        "data": {
+          "stepsPruned": true,
+          "selectionContext": {
+            "basis": "TEXT",
+            "operationId": "golden-op-7",
+            "attemptId": "golden-attempt-7",
+            "transcriptSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+          },
+          "selectionPlan": {
+            "attemptId": "golden-attempt-7",
+            "transcriptSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "ranges": [
+              {
+                "startSeconds": 0,
+                "endSeconds": 1
+              }
+            ],
+            "reason": "golden synthetic selection"
+          }
+        }
+      }
+    }
+  },
+  "expect": {
+    "stepOutcomes": {
+      "pipelineId": "produce-1",
+      "resumeAction": "READ_ORIGINAL",
+      "resumeFrom": "render",
+      "steps": {
+        "asr": "DONE",
+        "cutPlan": "DONE",
+        "render": "UNKNOWN",
+        "subtitles": "NOT_STARTED",
+        "cover": "NOT_REQUESTED",
+        "card": "NOT_STARTED"
+      }
+    }
+  }
+}

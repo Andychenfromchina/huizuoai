@@ -1,6 +1,7 @@
 import { PLATFORM_ORIGINS } from "../platform-registry.js";
 import { WX } from "./wechat-selectors.js";
 import { selectorRuntimeFor } from "./selector-map.js";
+import { PREFLIGHT_PAGES } from "./preflight.js";
 import { consoleErrorsSince, networkErrorsSince, recordPageConsole } from './failure-bundle.js';
 import { createHash, randomUUID } from "node:crypto";
 import { chmod, lstat, mkdir, open, realpath, unlink } from "node:fs/promises";
@@ -74,6 +75,7 @@ const kuaishouManagementCss = () => {
     worksRoot: ["works_root"], list: ["list"], row: ["row"], emptyRegion: ["empty_region"], emptyTips: ["empty_tips"], privacyLabel: ["row_privacy_label"],
     // Round 5 (B5)
     searchBox: ["search_box"], activeTab: ["active_tab"], dateInputs: ["date_range_inputs"],
+    status: ["row_status"], time: ["row_date"],
   });
   return { ...css, rowClass: singleClassName(css.row) };
 };
@@ -148,6 +150,20 @@ export const WECHAT_CONTROL_EXPRESSION = `(({action,text,selectors,dialogOnly,ma
   const eligible=nodes.filter(n=>visible(n)&&enabled(n)&&norm(n.innerText||n.textContent)===text);
   const result={candidateCount:eligible.length,totalCount:nodes.length,matchedCount:nodes.filter(n=>norm(n.innerText||n.textContent)===text).length,
     markerConflict:eligible.some(n=>Object.hasOwn(n,property)),reason:eligible.length===1?'UNIQUE':eligible.length>1?'AMBIGUOUS':'NO_ELIGIBLE',dialogCount:dialogs.length,valid:false};
+  if(action==='INSPECT') {
+    const matched=nodes.filter(n=>norm(n.innerText||n.textContent)===text),only=matched.length===1?matched[0]:null;
+    result.selectorCounts=selectors.map(selector=>root.querySelectorAll(selector).length);
+    result.visible=only?visible(only):null;result.enabled=only?enabled(only):null;
+    result.markerConflict=only?Object.hasOwn(only,property)||pointer&&only.hasAttribute(attribute):false;
+    result.pointerHit=null;result.pointerSurface=null;
+    if(pointer&&only&&visible(only)&&enabled(only)) {
+      const target=only.closest('.vertical-img-wrap'),r=only.getBoundingClientRect(),surface=target?.getRootNode?.()??document;
+      result.pointerSurface=surface===document?'DOCUMENT':'SHADOW_ROOT';
+      if(target&&typeof surface.elementFromPoint==='function') {const hit=surface.elementFromPoint(r.left+r.width/2,r.top+r.height/2);result.pointerHit=!!hit&&target.contains(hit);}
+    }
+    result.reason=eligible.length!==1?result.reason:result.markerConflict?'MARKER_CONFLICT':pointer&&result.pointerHit===null?'HIT_TEST_UNAVAILABLE':pointer&&!result.pointerHit?'POINTER_OBSCURED':'UNIQUE';
+    result.valid=result.reason==='UNIQUE';return result;
+  }
   if(action==='CLEANUP') {for(const n of nodes) if(n[property]===marker) {delete n[property];if(n.getAttribute(attribute)===marker)n.removeAttribute(attribute);}return result;}
   if(eligible.length!==1) return result;
   const node=eligible[0];
@@ -160,9 +176,11 @@ export const WECHAT_CONTROL_EXPRESSION = `(({action,text,selectors,dialogOnly,ma
   if(pointer) {
     if(node.getAttribute(attribute)!==marker) return result;
     if(action==='CHECK') {
-      const r=node.getBoundingClientRect(),root=node.getRootNode?.();
+      // The platform label is pointer-events:none; its cover parent owns the real hit area.
+      const target=node.closest('.vertical-img-wrap'),r=node.getBoundingClientRect(),root=target?.getRootNode?.();
+      if(!target)return result;
       const hit=(typeof root?.elementFromPoint==='function'?root:document).elementFromPoint(r.left+r.width/2,r.top+r.height/2);
-      if(!hit || !node.contains(hit)) return result;
+      if(!hit || !target.contains(hit)) return result;
     }
   }
   result.valid=true;
@@ -199,12 +217,13 @@ function navigationFailure(error) {
   return bridgeUncertainError("CDP_NAVIGATION_FAILED", "页面导航未确认；只读核对原任务页面，不自动重放操作");
 }
 
-function assertNavigationTarget(page, target) {
+function assertNavigationTarget(page, target, loginLanding) {
   const expected = new URL(target);
   if (!alive(page)) throw bridgeUncertainError("CDP_NAVIGATION_DISCONNECTED", "导航后页面已关闭；保留原任务，不自动重放操作");
   let current;
   try { current = new URL(page.url()); } catch { throw navigationFailure(null); }
   if (current.origin !== expected.origin) throw bridgeUncertainError("CDP_NAVIGATION_ORIGIN_DRIFT", "导航结果不在预期平台来源，尚未判定登录状态");
+  if (loginLanding !== undefined && current.href === loginLanding) return;
   if (current.pathname !== expected.pathname || current.search !== expected.search || current.hash !== expected.hash || current.username || current.password) {
     throw bridgeUncertainError("CDP_NAVIGATION_ROUTE_DRIFT", "导航结果不在预期页面，尚未判定登录状态；保留原任务并只读核验");
   }
@@ -1718,6 +1737,10 @@ export function createCdpSession({
     if (typeof purpose !== "string" || !/^[a-z0-9][a-z0-9-]{0,79}$/.test(purpose)) {
       throw new TypeError("inspection purpose must be a safe kebab-case identifier");
     }
+    // Only registered login inspection may follow its exact login landing; DOM evidence still decides login status.
+    const loginLanding = Object.entries(PREFLIGHT_PAGES).find(([platform, entry]) => entry.origin === origin
+      && (purpose === `${platform.replace(/_/g, "-")}-preflight` && target === entry.url
+        || purpose === `${platform.replace(/_/g, "-")}-login` && target === entry.loginUrl))?.[1].loginUrl;
     const ctx = await context(signal);
     checkConnection(signal);
     // Uncertain-outcome inspection must never navigate an operator-owned tab:
@@ -1731,7 +1754,7 @@ export function createCdpSession({
       signal?.throwIfAborted();
       await page.goto(target, { waitUntil: "domcontentloaded", timeout }).catch((error) => { throw navigationFailure(error); });
       signal?.throwIfAborted();
-      assertNavigationTarget(page, target);
+      assertNavigationTarget(page, target, loginLanding);
       return { page, purpose, createdForInspection: true };
     } catch (error) {
       inspectionPages.delete(page);
@@ -2305,12 +2328,16 @@ export function createCdpSession({
 
   const wechatControlBindings=new WeakMap();
   async function resolveWechatControl({page,frame,text,selectorCandidates,dialogOnly=false,inspectOnly=false,pointer=false}) {
+    if(inspectOnly)pointer=text==='编辑'&&!dialogOnly&&selectorCandidates?.some(selector=>selector.includes('.edit-btn'));
     const args={text,selectors:Array.isArray(selectorCandidates)&&selectorCandidates.length?selectorCandidates:['button','[role="button"]','a','label'],dialogOnly,marker:randomUUID(),pointer};
     const state=await evaluateDefaultFrame({page,frame,expression:WECHAT_CONTROL_EXPRESSION,args:{...args,action:inspectOnly?'INSPECT':'BIND'},label:inspectOnly?'wechat.control.inspect':'wechat.control.bind'});
     if(inspectOnly) return {binding:null,readOnly:true,candidateCount:state?.candidateCount??null,
       connected:state?.valid===true,visible:state?.valid===true,disabled:state?.valid!==true,textMatched:state?.valid===true,
       observation:{total_count:state?.totalCount??null,matched_count:state?.matchedCount??null,eligible_count:state?.candidateCount??null,
-        marker_conflict:state?.markerConflict===true,reason:state?.reason??'UNAVAILABLE'}};
+        marker_conflict:state?.markerConflict===true,reason:state?.reason??'UNAVAILABLE',
+        default_context_verified:true,frame_name:wechatDefaultFrameBindings.get(frame)?.expectedName??null,frame_path:wechatDefaultFrameBindings.get(frame)?.expectedPath??null,
+        selector_counts:state?.selectorCounts??null,visible:state?.visible??null,enabled:state?.enabled??null,
+        pointer_hit:state?.pointerHit??null,pointer_surface:state?.pointerSurface??null,first_failed_check:state?.valid===true?null:state?.reason??'UNAVAILABLE'}};
     if(state?.valid!==true) return {binding:null,candidateCount:state?.candidateCount??0,connected:false,visible:false,disabled:true,textMatched:false};
     const binding=Object.freeze({});wechatControlBindings.set(binding,{page,frame,args});
     return {binding,candidateCount:1,connected:true,visible:true,disabled:false,textMatched:true};
@@ -2529,6 +2556,89 @@ export function createCdpSession({
     return resolved;
   }
 
+  async function clickWechatCoverPointer({ page, frame, marker, expectedText, onBeforeMutation, assertActive }) {
+    const binding = wechatDefaultFrameBindings.get(frame);
+    if (!binding || binding.page !== page) return false;
+    const contexts = new Map();
+    const created = event => { if (Number.isInteger(event?.context?.id)) contexts.set(event.context.id, event.context); };
+    const destroyed = event => contexts.delete(event?.executionContextId);
+    const cleared = () => contexts.clear();
+    const cdp = await page.context().newCDPSession(page);
+    let objectId = null;
+    try {
+      cdp.on('Runtime.executionContextCreated', created);
+      cdp.on('Runtime.executionContextDestroyed', destroyed);
+      cdp.on('Runtime.executionContextsCleared', cleared);
+      await cdp.send('Page.enable');
+      await cdp.send('Runtime.enable');
+      await cdp.send('DOM.enable');
+      const tree = await cdp.send('Page.getFrameTree');
+      const frames = [];
+      const visit = node => {
+        if (!node) return;
+        const url = new URL(node.frame.url);
+        if (node.frame.name === binding.expectedName && url.origin === binding.expectedOrigin && url.pathname === binding.expectedPath && !url.username && !url.password) frames.push(node.frame.id);
+        for (const child of node.childFrames ?? []) visit(child);
+      };
+      visit(tree.frameTree);
+      const candidates = frames.length === 1 ? [...contexts.values()].filter(context => context.auxData?.isDefault === true && context.auxData.frameId === frames[0] && context.origin === binding.expectedOrigin) : [];
+      if (candidates.length !== 1) return false;
+      const selector = `[data-baishang-cover-control="${marker}"]`;
+      const resolved = await cdp.send('Runtime.evaluate', {
+        expression: `document.querySelector(${JSON.stringify(selector)})`,
+        contextId: candidates[0].id, returnByValue: false,
+      });
+      if (typeof resolved.result?.objectId !== 'string') return false;
+      objectId = resolved.result.objectId;
+      await cdp.send('DOM.scrollIntoViewIfNeeded', { objectId });
+      const read = async () => {
+        const response = await cdp.send('Runtime.callFunctionOn', {
+          objectId,
+          functionDeclaration: `function({ marker, text }) {
+            const rect = this.getBoundingClientRect(), style = getComputedStyle(this), target = this.closest('.vertical-img-wrap');
+            if (!target) return { valid: false };
+            const root = target.getRootNode?.() ?? document;
+            const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+            const hit = root.elementFromPoint?.(x, y), view = this.ownerDocument.defaultView;
+            const valid = this.isConnected === true && this.__baishangDefaultControl === marker
+              && this.getAttribute('data-baishang-cover-control') === marker
+              && String(this.innerText || this.textContent || '').replace(/\s+/g, ' ').trim() === text
+              && this.disabled !== true && this.getAttribute('aria-disabled') !== 'true'
+              && style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 0 && rect.height > 0
+              && Number.isFinite(x) && Number.isFinite(y) && x >= 0 && y >= 0 && x < view.innerWidth && y < view.innerHeight
+              && Boolean(hit && target.contains(hit));
+            return { valid, x, y };
+          }`,
+          arguments: [{ value: { marker, text: expectedText } }], returnByValue: true,
+        });
+        return response.result?.value;
+      };
+      const initial = await read();
+      if (initial?.valid !== true) return false;
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: initial.x, y: initial.y });
+      await onBeforeMutation?.();
+      await assertActive?.();
+      boundWechatFrameTarget(page, frame);
+      const held = await read();
+      if (held?.valid !== true) return false;
+      await assertActive?.();
+      boundWechatFrameTarget(page, frame);
+      try {
+        await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: held.x, y: held.y, button: 'left', buttons: 1, clickCount: 1 });
+        await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: held.x, y: held.y, button: 'left', buttons: 0, clickCount: 1 });
+      } catch (error) {
+        throw bridgeUncertainError('WECHAT_CONTROL_CLICK_UNCERTAIN', '原页控件点击结果未确认');
+      }
+      return true;
+    } finally {
+      if (objectId) await cdp.send('Runtime.releaseObject', { objectId }).catch(() => {});
+      cdp.off?.('Runtime.executionContextCreated', created);
+      cdp.off?.('Runtime.executionContextDestroyed', destroyed);
+      cdp.off?.('Runtime.executionContextsCleared', cleared);
+      await cdp.detach?.().catch(() => {});
+    }
+  }
+
   async function clickResolvedControl(binding, { expectedText, onBeforeMutation = null, assertActive = null } = {}) {
     if (onBeforeMutation !== null && typeof onBeforeMutation !== "function") throw new TypeError("onBeforeMutation must be a function");
     if (assertActive !== null && typeof assertActive !== "function") throw new TypeError("assertActive must be a function");
@@ -2542,39 +2652,11 @@ export function createCdpSession({
       let clickStarted=false;
       const handles=[];
       try {
-        if(expectedText!==raw.args.text || (await turn('CHECK'))?.valid!==true) return false;
+        // Validate the bound node before hover scrolls it into view; hit-test after hover.
+        if(expectedText!==raw.args.text || (await turn(raw.args.pointer?'CHECK_BINDING':'CHECK'))?.valid!==true) return false;
         if(raw.args.pointer) {
-          // Wujie may project this same control into the outer shadow tree.
-          // Cross that seam only with the original default-context random marker.
-          const selector=`[data-baishang-cover-control="${raw.args.marker}"]`;
-          const target=boundWechatFrameTarget(raw.page,raw.frame);
-          let found=await target.locator(selector).elementHandles();
-          handles.push(...found);
-          if(found.length===0) {found=await raw.page.locator(selector).elementHandles();handles.push(...found);}
-          if(found.length!==1) return false;
-          const [handle]=found;
-          await handle.hover({timeout:5000});
-          await onBeforeMutation?.();
-          await assertActive?.();
-          if((await turn('CHECK'))?.valid!==true) return false;
-          boundWechatFrameTarget(raw.page,raw.frame);
-          await assertActive?.();
-          if((await turn('CHECK'))?.valid!==true) return false;
-          const held=await handle.evaluate((node,{marker,text})=>{
-            const rect=node.getBoundingClientRect(),style=getComputedStyle(node);
-            return node.isConnected===true && node.__baishangDefaultControl===marker
-              && node.getAttribute('data-baishang-cover-control')===marker
-              && String(node.innerText||node.textContent||'').replace(/\s+/g,' ').trim()===text
-              && node.disabled!==true && node.getAttribute('aria-disabled')!=='true'
-              && style.display!=='none' && style.visibility!=='hidden' && rect.width>0 && rect.height>0;
-          },{marker:raw.args.marker,text:expectedText});
-          if(!held) return false;
-          // Both final control reads can yield; revoke before dispatch, not after it.
-          await assertActive?.();
-          boundWechatFrameTarget(raw.page,raw.frame);
-          clickStarted=true;
-          await handle.click({timeout:5000});
-          return true;
+          return await clickWechatCoverPointer({ page: raw.page, frame: raw.frame,
+            marker: raw.args.marker, expectedText, onBeforeMutation, assertActive });
         }
         await onBeforeMutation?.();
         clickStarted=true;
@@ -3018,6 +3100,7 @@ export function createCdpSession({
     const markedLocator = locator;
     let cdp;
     let fileBinding = null;
+    let inputHandles = [], exactInputHandle = null;
     try {
       try {
         cdp = await page.context().newCDPSession(page);
@@ -3079,6 +3162,18 @@ export function createCdpSession({
 
       const initiallyResolvedNode = await resolveMarkedBackendNode();
       assertMarkedInputReady(await readMarkedInputState());
+      if (captureBinding) {
+        inputHandles = await markedLocator.elementHandles();
+        const exact = [];
+        for (const handle of inputHandles) {
+          if (await handle.evaluate((node, options) => node.isConnected === true &&
+              node.getAttribute?.("data-baishang-cdp-upload") === options.marker &&
+              node[options.property] === options.marker,
+            { marker, property: FILE_INPUT_TOKEN_PROPERTY })) exact.push(handle);
+        }
+        if (exact.length !== 1) throw bridgeError("CDP_FILE_INPUT_BINDING_DRIFT", "目标文件输入框的原节点引用已漂移");
+        exactInputHandle = exact[0];
+      }
       await onBeforeMutation?.();
       assertTargetLive?.();
       const finallyResolvedNode = await resolveMarkedBackendNode();
@@ -3101,7 +3196,8 @@ export function createCdpSession({
         throw bridgeUncertainError("CDP_FILE_INPUT_POST_GUARD_UNCONFIRMED", "文件输入命令已发送但后置校验未通过");
       }
       if (captureBinding) {
-        fileBinding = await markedLocator.evaluateAll(async (candidateNodes, options) => {
+        const readBinding = async (candidates, options) => {
+          const candidateNodes = Array.isArray(candidates) ? candidates : [candidates];
           const markedNodes = candidateNodes.filter((node) =>
             node.getAttribute?.("data-baishang-cdp-upload") === options.marker &&
             node[options.property] === options.marker
@@ -3147,7 +3243,9 @@ export function createCdpSession({
             captured: true,
             read_error_code: null
           };
-        }, { marker, requireUnique, property: FILE_INPUT_TOKEN_PROPERTY }).catch(() => ({
+        };
+        const options = { marker, requireUnique, property: FILE_INPUT_TOKEN_PROPERTY };
+        const unread = () => ({
           schema_version: "cdp-file-input-binding.v1",
           proof_scope: "EXACT_MARKED_NODE_POST_DOM_SET",
           candidate_input_count: 0,
@@ -3158,9 +3256,28 @@ export function createCdpSession({
           observed_sha256: null,
           captured: false,
           read_error_code: "CDP_FILE_BINDING_READ_FAILED"
-        }));
+        });
+        fileBinding = await markedLocator.evaluateAll(readBinding, options).catch(unread);
+        // A SPA may remove the selected input synchronously. Only the exact
+        // pre-command node can supply its retained FileList; an observed empty,
+        // multiple or ambiguous list never acquires a replacement proof.
+        if (exactInputHandle && fileBinding.captured === false &&
+            ["CDP_FILE_BINDING_DETACHED", "CDP_FILE_BINDING_READ_FAILED"].includes(fileBinding.read_error_code)) {
+          const replacementsEmpty = await markedLocator.evaluateAll(nodes => nodes.length <= 1 &&
+            nodes.every(node => node.files?.length === 0)).catch(() => false);
+          if (replacementsEmpty) fileBinding = await exactInputHandle.evaluate(readBinding, options).catch(unread);
+        }
       }
     } finally {
+      await Promise.all(inputHandles.map(async (handle) => {
+        try {
+          await handle.evaluate((node, options) => {
+            if (node.getAttribute?.("data-baishang-cdp-upload") === options.marker) node.removeAttribute("data-baishang-cdp-upload");
+            if (node[options.property] === options.marker) delete node[options.property];
+          }, { marker, property: FILE_INPUT_TOKEN_PROPERTY });
+        } catch { /* Cleanup cannot turn an unconfirmed selection into success. */ }
+        finally { await handle.dispose().catch(() => {}); }
+      }));
       await markedLocator.evaluateAll((nodes, options) => {
         for (const node of nodes) {
           if (node.getAttribute?.("data-baishang-cdp-upload") === options.marker) {
@@ -3581,7 +3698,7 @@ export function createCdpSession({
     if (current.origin !== "https://cp.kuaishou.com" || current.pathname !== "/article/manage/video") {
       throw bridgeError("KUAISHOU_MANAGEMENT_ROUTE_INVALID", "快手作品管理读取只允许固定官方作品管理路径");
     }
-    const matchNeedle = typeof needle === "string" && needle.trim() ? needle.trim() : null;
+    const matchNeedle = typeof needle === "string" && needle.trim() ? needle.replace(/\s+/g, " ").trim() : null;
     const filter=kuaishouManagementFilterBindings.get(target);
     // Round 3 (PB-02): list, row and row-label lookups come from selectors/kuaishou.v1.json.
     const css = kuaishouManagementCss();
@@ -3636,15 +3753,16 @@ export function createCdpSession({
       const search=worksRoot?Array.from(worksRoot.querySelectorAll(css.searchBox)).filter(visible):[];
       const activeTabs=worksRoot?Array.from(worksRoot.querySelectorAll(css.activeTab)).filter(visible):[];
       const dateInputs=worksRoot?Array.from(worksRoot.querySelectorAll(css.dateInputs)).filter(visible):[];
-      const queryBound=typeof filterQuery==='string'&&filterQuery.length>=2&&search.length===1&&search[0].value===filterQuery&&
-        activeTabs.length===1&&normalize(activeTabs[0].innerText)==='全部作品'&&dateInputs.length===2&&
+      const allStatusScope=activeTabs.length===1&&normalize(activeTabs[0].innerText)==='全部作品'&&dateInputs.length===2&&
         dateInputs.every(n=>n.value==='')&&rootText.includes('365天');
+      const queryBound=typeof filterQuery==='string'&&filterQuery.length>=2&&search.length===1&&search[0].value===filterQuery&&allStatusScope;
+      const fullListScope=filterQuery===null&&search.length===1&&search[0].value===''&&allStatusScope;
       const emptyRegions=worksRoot?Array.from(worksRoot.querySelectorAll(css.emptyRegion)).filter(visible).filter(n=>n.parentElement===worksRoot):[];
       const emptyTips=emptyRegions.length===1?Array.from(emptyRegions[0].querySelectorAll(css.emptyTips)).filter(visible):[];
-      const explicitFilteredEmpty=queryBound&&totals.length===1&&totals[0]===0&&visibleVideoItems.length===0&&
+      const explicitScopedEmpty=(queryBound||fullListScope)&&totals.length===1&&totals[0]===0&&visibleVideoItems.length===0&&
         worksRoots.length===1&&mainLists.length===0&&emptyRegions.length===1&&emptyTips.length===1&&
         normalize(emptyTips[0].innerText||emptyTips[0].textContent)==='暂无相关搜索结果';
-      const structureVerified = explicitFilteredEmpty||(worksRoots.length === 1 && mainLists.length === 1 &&
+      const structureVerified = explicitScopedEmpty||(worksRoots.length === 1 && mainLists.length === 1 &&
         membershipComplete && rowEvidenceComplete);
       const scopedNodes = structureVerified ? directRows : [];
       const allRows = scopedNodes.map((node, index) => {
@@ -3654,16 +3772,26 @@ export function createCdpSession({
         const image = node.querySelector("img");
         // A leading 00:24 is video duration, not the publication clock. Only
         // dated/today labels count; conflicting timestamps remain ambiguous.
-        const times = [...text.matchAll(/\d{4}[-/年]\d{1,2}[-/月]\d{1,2}日?\s+\d{1,2}:\d{2}(?::\d{2})?|(?:今天|昨日|昨天)\s+\d{1,2}:\d{2}(?::\d{2})?|\d{1,2}月\d{1,2}日\s+\d{1,2}:\d{2}/gu)];
+        const dateNodes = Array.from(node.querySelectorAll(css.time)).filter(visible);
+        const statusNodes = Array.from(node.querySelectorAll(css.status)).filter(visible);
+        const timeText = dateNodes.length ? dateNodes.map(n => normalize(n.innerText || n.textContent)).join(' ') : statusNodes.length ? '' : text;
+        const times = [...timeText.matchAll(/\d{4}[-/年]\d{1,2}[-/月]\d{1,2}日?\s+\d{1,2}:\d{2}(?::\d{2})?|(?:今天|昨日|昨天)\s+\d{1,2}:\d{2}(?::\d{2})?|\d{1,2}月\d{1,2}日\s+\d{1,2}:\d{2}/gu)];
         const publishedAtText = times.length === 1 ? times[0][0] : '';
-        const beforeTime = times.length === 1 ? text.slice(0, times[0].index).trimEnd() : '';
-        const statusText = beforeTime.match(/(?:^|\s)(审核未通过|发布失败|已下架|已发布|已发表|审核中|处理中|待审核|原创审核中|草稿)$/u)?.[1] ?? '';
+        let beforeTime = times.length === 1 ? text.slice(0, text.indexOf(publishedAtText)).trimEnd() : '';
+        if (dateNodes.length === 1 && statusNodes.length === 0) {
+          const beforeDate = document.createRange();
+          beforeDate.selectNodeContents(node);
+          beforeDate.setEndBefore(dateNodes[0]);
+          beforeTime = normalize(beforeDate.toString());
+        }
+        const statusText = statusNodes.length ? (statusNodes.length === 1 ? normalize(statusNodes[0].innerText || statusNodes[0].textContent) : '')
+          : beforeTime.match(/(?:^|\s)(审核未通过|发布失败|已下架|已发布|已发表|审核中|处理中|待审核|原创审核中|草稿)$/u)?.[1] ?? '';
         return {
           rowKey: node.getAttribute("data-id") || node.id || href.split("?")[0] || `row-${index + 1}`,
           title: text,
           description: text,
           statusText,
-          statusSource: statusText ? 'PUBLISH_TIME_ADJACENT_LABEL' : null,
+          statusSource: statusText ? (statusNodes.length ? 'ROW_STATUS_ELEMENT' : 'PUBLISH_TIME_ADJACENT_LABEL') : null,
           publishedAtText,
           publishedAtTexts: times.map(match => match[0]),
           publishedAtCandidateCount: times.length,
@@ -3693,11 +3821,13 @@ export function createCdpSession({
         rowLevel: true,
         listRootVerified: structureVerified,
         rowsScopedToList: structureVerified,
-        emptyScopedToList: explicitFilteredEmpty,
+        emptyScopedToList: explicitScopedEmpty,
         rowDomMounted: structureVerified && scopedNodes.length > 0,
-        emptyStateVisible: explicitFilteredEmpty,
-        resultSetComplete:totals.length===1&&totals[0]===directRows.length&&structureVerified&&
-          (!filterQuery||(queryBound&&(explicitFilteredEmpty||directRows.every(n=>normalize(n.innerText||'').includes(filterQuery))))),
+        emptyStateVisible: explicitScopedEmpty,
+        // Search can match tokens rather than a contiguous phrase. Census
+        // completeness describes the scoped rows, not the search semantics.
+        resultSetComplete:totals.length===1&&totals[0]===directRows.length&&structureVerified&&(queryBound||fullListScope),
+        full_list_scope_verified:fullListScope,
         total_result_count:totals.length===1?totals[0]:null,
         filter_query_bound:queryBound,
         loginBlocked,
@@ -4073,7 +4203,7 @@ export function createCdpSession({
             .filter(visible)
             .filter((candidate) => classTokens(candidate).some((name) => name.startsWith("info-status-")))
           : [];
-        const exactStatusPattern = /^(?:审核中|处理中|待审核|原创审核中|已发布|已发表|审核未通过|发布失败|已下架|草稿)$/;
+        const exactStatusPattern = /^(?:审核中|处理中|待审核|原创审核中|已发布|已发表|审核未通过|发布失败|已下架|草稿|流量减少)$/;
         const exactStatusNodes = statusCandidates.filter((candidate) =>
           exactStatusPattern.test(normalize(candidate.innerText || candidate.textContent || ""))
         );

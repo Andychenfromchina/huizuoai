@@ -1,9 +1,10 @@
-import argparse, hashlib, json, runpy, sys, time, importlib.util
+import argparse, hashlib, json, os, runpy, sys, time, importlib.util
 from pathlib import Path
 # Fixed sibling dependency root only. Launch with the declared interpreter -I -B.
 ingest_started=time.monotonic()
 root=Path(__file__).resolve().parent
 sys.path.insert(0, str(root))
+from media_resource_paths import MANIFEST_PATH, COVER_SCRIPT_PATH
 import writer_control
 ingest_started=writer_control.entry_started(ingest_started)
 p=argparse.ArgumentParser(allow_abbrev=False)
@@ -16,7 +17,7 @@ def preflight():
     # Same-host support only: exact declared interpreter and sibling CP39 vendor.
     if sys.version_info[:2] != (3, 9) or not sys.flags.isolated or not sys.dont_write_bytecode:
         raise ValueError('MEDIA_PYTHON39_ISOLATED_REQUIRED')
-    manifest=json.loads((root/'video-ip-cover-packaging/references/portable-dependencies.json').read_text())
+    manifest=json.loads(MANIFEST_PATH.read_text())
     bundled=[item for item in manifest['dependencies'] if item.get('id')=='bundled_python']
     if bundled:
         if len(bundled) != 1 or any(item.get('id')=='existing_python' for item in manifest['dependencies']):
@@ -38,7 +39,7 @@ def preflight():
         python_ref=next(item for item in manifest['dependencies'] if item['id']=='existing_python')
         declared=Path(python_ref['path']).resolve(strict=True)
     executable=Path(sys.executable).resolve(strict=True)
-    if executable != declared or hashlib.sha256(executable.read_bytes()).hexdigest() != python_ref['sha256']:
+    if not os.path.samefile(executable, declared) or hashlib.sha256(executable.read_bytes()).hexdigest() != python_ref['sha256']:
         raise ValueError('MEDIA_PYTHON_BINDING_MISMATCH')
     try:
         if a.kind == 'ingest' or writer_control.active():
@@ -88,6 +89,6 @@ elif a.kind in ('subtitle','subtitle-timeline'):
 else:
     # load_dependencies validates fixed renderer/font SHAs before rendering;
     # in-process main avoids the old optional preflight subprocess launcher.
-    script=root/'video-ip-cover-packaging/scripts/render_default_covers.py'
+    script=COVER_SCRIPT_PATH
     sys.argv=[str(script),*remaining]
     runpy.run_path(str(script),run_name='bound_cover')['main']()

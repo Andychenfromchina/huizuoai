@@ -6,20 +6,20 @@ import { localExec } from './local-exec.js';
 
 export const name = 'baishang-employee-runtime-guard';
 export const inject = ['tools', 'systemPrompt'];
-const MEDIA_WORKFLOW = '正式剪辑、字幕和封面使用当前公开的 produce_video，查询原任务用 task_status；Host 在内部调用已绑定的 FFmpeg/ffprobe、Python 和 video_settings_render/baishang_local_exec，不要求员工直接调用这些底层工具。底层工具未出现在当前目录不等于 App 未内置运行时，裸命令或 PATH 找不到也不是缺安装的证据。仅在当前会话确实公开 baishang_local_exec 的旧分支按其契约使用。遇到 EDIT_INGEST_CLOCK_INVALID、EDIT_INGEST_AUDIO_COPY_UNSUPPORTED 或 EDIT_INGEST_WORKER_FAILED，保留原素材和原任务，报告实际错误及已有诊断交技术处理；不要让用户反复改名、复制、手工转码或安装 FFmpeg，不绕过校验，也不声称已完成。';
+const MEDIA_WORKFLOW = '正式剪辑、字幕和封面可使用 produce_video 或当前公开的 video_settings_render/baishang_local_exec，查询原任务用 task_status；Host 内置并绑定 FFmpeg/ffprobe 与 Python，底层工具未出现在当前目录不等于 App 未内置运行时，裸命令或 PATH 找不到也不是缺安装的证据。遇到 EDIT_INGEST_CLOCK_INVALID、EDIT_INGEST_AUDIO_COPY_UNSUPPORTED 或 EDIT_INGEST_WORKER_FAILED，保留原素材和原任务，报告实际错误及已有诊断；不要让用户反复改名、复制、手工转码或安装 FFmpeg，不绕过校验，也不声称已完成。';
 export const EMPLOYEE_BOUNDARY = '业务员工只生产内容，不承担软件维护。不得自行改插件、npm安装、改Profile/Preset或停止、重启Host。' +
   '未支持的软件异常保留原任务和页面证据；仅在当前目录确有baishang_maintenance_handoff时调用交接，否则说明维护回执未生成，不虚报技术已接单；不要换命令绕过。' + MEDIA_WORKFLOW +
   '本地素材目录仅为默认采集位置，不是访问白名单。读取与剪辑输入可来自macOS允许访问的任意本地目录；不绕过系统权限。read/read_image/glob/grep使用原生文件访问机制，员工插件不叠加读取白名单或审批；保留原素材和旧产物。默认产物按任务整理，显式 outputDirectory 可直接使用用户指定的普通目录，不要求搬工作区或另开路径审批。结果中的output_root是本次产物位置；失败产物保留。不提供后台或PTY工具。' +
-  '本机访问沿macOS实际权限执行。工具中断且结果未知时先只读核对，不自动重传、重发或重试进程操作。';
+  '本机访问沿macOS实际权限执行。工具中断且结果未知时保留原记录，允许按原任务和参数再次调用，新的执行结果单独核验。';
 
 export function apply(ctx, config = {}) {
   if (!scopeOf(ctx) || typeof ctx.tools.guard !== 'function') throw Error('EMPLOYEE_SCOPED_RUNTIME_GUARD_REQUIRED');
-  // The optional service can arrive later; until then no MCP tool can expand this guard.
-  ctx.inject(['mcpResources'], inner => {
-    try { inner.mcpResources.authorizeTools(config.mcpTools ?? []); }
-    catch { inner.mcpResources.authorizeTools([]); }
-  });
-  const mcpGranted = exec => ctx.get('mcpResources')?.hasToolGrant(exec?.agent, exec?.name) === true;
+  // Current MCP resources do not expose a grant service. Never reinterpret a
+  // requested grant as access or invoke methods retired by the new Core.
+  if (config.mcpTools !== undefined && (!Array.isArray(config.mcpTools) || config.mcpTools.length !== 0)) {
+    throw Error('MCP_TOOL_GRANTS_UNSUPPORTED');
+  }
+  const mcpGranted = () => false;
   const {mcpTools: _mcpTools, ...localConfig} = config;
   if (config.workspaceFilesOnly === true) {
     let filePolicy, mediaPolicy, unavailable;

@@ -1,0 +1,46 @@
+{
+  "schema": "huizuo-golden-user-patch-fixture.v1",
+  "class": "home-layer-overrides-profile-layer",
+  "synthetic": true,
+  "byteOrigin": "real-write-path (profile layer: initProfile + writePluginEnabled) + synthetic user-authored home layer (the Harness-home cordis.patch.yml is a user-authored file with no product writer)",
+  "description": "The profile layer disables agent-loop; the Harness-home layer re-enables it for every profile on the machine. readProfilePatches stacks bundle layers, then the profile layer, then the home layer, then launch overlays, then the telemetry switch (app-boot profile-context), so the home patch is applied last and wins. Pins: the exact two-patch order, the composed row ending enabled, and the home layer being optional — a missing home file is no layer, never an error (loadOptionalPatches returns undefined).",
+  "profileName": "desktop",
+  "files": {
+    "cordis.patch.yml": "# Your patch layer for this dsh profile, applied after every bundle layer:\n# a top-level YAML array of loader patch entries (id-targeted config\n# overrides, disables, and insert lists; `!!js` expressions allowed).\n[ { id: agent-loop, disabled: true } ]\n",
+    "package.json": "{\n  \"name\": \"dsh-profile-desktop\",\n  \"private\": true,\n  \"dependencies\": {},\n  \"dsh\": {\n    \"profile\": {\n      \"bundles\": [\n        \"@deepseek-ai/dsh-base\",\n        \"@deepseek-ai/dsh-web-app\"\n      ]\n    }\n  }\n}\n",
+    "pnpm-workspace.yaml": "packages:\n  - .\n\nnodeLinker: hoisted\nautoInstallPeers: false\n"
+  },
+  "modes": {
+    "cordis.patch.yml": "600"
+  },
+  "homeFiles": {
+    "cordis.patch.yml": "# Machine-local overrides: applied over every profile on this machine.\n- id: agent-loop\n  disabled: false\n"
+  },
+  "expect": {
+    "profilePatches": [
+      {
+        "id": "agent-loop",
+        "disabled": true
+      }
+    ],
+    "patchOrder": [
+      {
+        "id": "agent-loop",
+        "disabled": true
+      },
+      {
+        "id": "agent-loop",
+        "disabled": false
+      }
+    ],
+    "homeWins": {
+      "disabled": false
+    },
+    "homeOptional": [
+      {
+        "id": "agent-loop",
+        "disabled": true
+      }
+    ]
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "schema": "huizuo-golden-workspace-binding-fixture.v1",
+  "class": "corrupt-pending-refused",
+  "synthetic": true,
+  "byteOrigin": "real-write-path, then a pendingMutation delete marker injected for an id still present in the registry order (documented synthetic corruption of an otherwise healthy document)",
+  "description": "One healthy workspace, then a pending-delete marker naming its id while the registry order still contains that id. Startup recovery only completes a mutation the durable state explicitly names; this divergence is unexplained, so boot refuses and the medium is never rewritten.",
+  "workspaceDirs": [
+    "workspaces/alpha"
+  ],
+  "sessions": [],
+  "sandboxRootAtGeneration": "/private/var/folders/gf/pwsdn9l145b66dkjd8tqw2s00000gn/T/golden-wsb-gen-EyAv3R",
+  "unitText": "{\n  \"unit\": {\n    \"name\": \"workspace\",\n    \"version\": 2\n  },\n  \"global\": {\n    \"initialized\": true,\n    \"workspaceIds\": [\n      \"33be108b-c31e-4bef-bf75-2dd47bf2d367\"\n    ],\n    \"archivedSessionIds\": [],\n    \"pinnedSessionIds\": [],\n    \"pendingMutation\": {\n      \"operation\": \"delete\",\n      \"workspaceId\": \"33be108b-c31e-4bef-bf75-2dd47bf2d367\"\n    }\n  },\n  \"tables\": {\n    \"workspaces\": {\n      \"33be108b-c31e-4bef-bf75-2dd47bf2d367\": {\n        \"path\": \"/private/var/folders/gf/pwsdn9l145b66dkjd8tqw2s00000gn/T/golden-wsb-gen-EyAv3R/workspaces/alpha\",\n        \"title\": \"Alpha\",\n        \"sessionIds\": [],\n        \"createdAt\": \"2026-11-06T18:39:38.150Z\",\n        \"updatedAt\": \"2026-11-06T18:39:38.150Z\"\n      }\n    }\n  }\n}\n",
+  "expect": {
+    "boot": "refused",
+    "messagePattern": "still present in registry order"
+  }
+}

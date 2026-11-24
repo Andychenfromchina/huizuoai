@@ -479,7 +479,7 @@ test('normal schema and emitted Engine App entry reach the original full writer 
 
 async function normalWriterEntryFixture(t,local,sourcePath){
  const {registerHooks}=await import('node:module');
- registerHooks({resolve(name,context,next){if(name==='@deepseek-ai/dsh-atomic-write')return {url:pathToFileURL(join(root,'core/packages/util/atomic-write/lib/index.js')).href,shortCircuit:true};return next(name,context);}});
+ registerHooks({resolve(name,context,next){if(name==='@deepseek-ai/dsh-atomic-write')return {url:pathToFileURL(join(root,'packages/util/atomic-write/lib/index.js')).href,shortCircuit:true};return next(name,context);}});
  const {loadHost,createWorld,createHost,SESSION,SID}=await import('./helpers/pipeline-fake-host.mjs');
  const modules=await loadHost(root),world=createWorld({materialsRoot:local}),host=createHost(modules,world,{userData:join(local,'host-journal'),text:'剪辑此素材，先不发布'});
  t.after(()=>fs.rm(host.userData,{recursive:true,force:true}));
@@ -512,9 +512,9 @@ async function normalWriterEntryFixture(t,local,sourcePath){
  const prepare=app.indexOf('    async prepareIngest(source, options) {'),prepareEnd=app.indexOf('    async verifyIngest(',prepare);
  const {isIngestInitialPreflightRejection}=await import('../../app/input/packages/dsh-local-media-drawing/media-ingest.mjs');
  const {estimateIngestDisk}=await import('../../app/input/packages/dsh-local-media-drawing/media-disk.mjs');
- const {VideoSettingsEngine}=await import('../../core/packages/settings/video-settings/lib/types/engine.js');
- const {videoSettingsRenderParameters}=await import('../../core/packages/settings/video-settings/lib/types/tool-schema.js');
- const {validateJsonSchemaValue}=await import('../../core/packages/core/tools/lib/types/json-schema.js');
+ const {VideoSettingsEngine}=await import('../../packages/settings/video-settings/lib/types/engine.js');
+ const {videoSettingsRenderParameters}=await import('../../packages/settings/video-settings/lib/types/tool-schema.js');
+ const {validateJsonSchemaValue}=await import('../../packages/core/tools/lib/types/json-schema.js');
  const validate=value=>validateJsonSchemaValue(videoSettingsRenderParameters,value).length===0;
  return {ownerKey,request,async run({source,control,mediaIngest,previous}){
   const controller=new AbortController(),mediaBudgets=new Map(),writers=new Set();

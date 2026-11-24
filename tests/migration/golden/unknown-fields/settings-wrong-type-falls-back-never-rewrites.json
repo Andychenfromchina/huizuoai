@@ -1,0 +1,22 @@
+{
+  "schema": "huizuo-golden-unknown-fields-fixture.v1",
+  "class": "settings-wrong-type-falls-back-never-rewrites",
+  "synthetic": true,
+  "byteOrigin": "real-write-path default bytes, then one documented user edit turning updates.allowTestAuthPopupWindow into the string \"yes\" (a plausible hand-edit mistake)",
+  "description": "A settings document whose one known field carries a non-boolean value. The real reader rejects the document, falls back to the defaults, emits exactly one console.warn with the stable fallback phrase, and never rewrites or re-modes the medium. (The updates-not-an-object variant funnels through the same catch-all: defaults plus one warning, no rewrite.)",
+  "layout": "desktop-settings",
+  "files": {
+    "desktop/settings.json": "{\n  \"updates\": {\n    \"allowTestAuthPopupWindow\": \"yes\"\n  }\n}\n"
+  },
+  "modes": {
+    "desktop/settings.json": "600"
+  },
+  "expect": {
+    "settings": {
+      "updates": {
+        "allowTestAuthPopupWindow": false
+      }
+    },
+    "warn": 1
+  }
+}

@@ -7,13 +7,14 @@ import { createHash } from 'node:crypto';
 import { dirname, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 export const root = fileURLToPath(new URL('../../', import.meta.url));
-const desktop = createRequire(join(root, 'core/apps/desktop/package.json'));
-const core = createRequire(join(root, 'core/package.json'));
-const sourceDependencies = createRequire(join(root, 'core/packages/client/ui-settings-video/package.json'));
+const coreRoot = root;
+const desktop = createRequire(join(coreRoot, 'apps/desktop/package.json'));
+const core = createRequire(join(coreRoot, 'package.json'));
+const sourceDependencies = createRequire(join(coreRoot, 'packages/client/ui-settings-video/package.json'));
 const ts = sourceDependencies('typescript');
 export const React = desktop('react');
-const store = await import('../../core/packages/client/store/lib/index.js');
-const crypto = await import('../../core/packages/util/crypto/lib/index.js');
+const store = await import('../../packages/client/store/lib/index.js');
+const crypto = await import('../../packages/util/crypto/lib/index.js');
 export const sourceBindings = new Map();
 process.once('exit', () => console.log('T5_SOURCE_BINDINGS ' + JSON.stringify([...sourceBindings.values()])));
 export const deferred = () => {
@@ -24,7 +25,7 @@ export const deferred = () => {
 export function sourceModules(extra = {}) {
   const cache = new Map();
   function actual(path) {
-    path = resolve(root, path);
+    path = path.startsWith('core/') ? resolve(coreRoot, path.slice(5)) : resolve(root, path);
     if (cache.has(path)) return cache.get(path).exports;
     const bytes = readFileSync(path);
     sourceBindings.set(path, { path, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') });

@@ -1,0 +1,26 @@
+{
+  "schema": "huizuo-golden-profile-fixture.v1",
+  "class": "fresh-init-from-template",
+  "synthetic": true,
+  "byteOrigin": "real-write-path",
+  "description": "Custom profile `desktop` created by the real initializeProfileFromDefault from the shipped web template (staging directory + atomic swap; the web template carries the R71 product bundle tuple @deepseek-ai/dsh-base + @deepseek-ai/dsh-web-app), then first boot via the real prepareProfile, which rewrites cordis.yml to the canonical empty root. The bundles are not installed in this offline sandbox, so load reports them as skipped with the resolution diagnostic; on a real installation the same bytes resolve. Pins: exact four-file bytes after first boot, no staging leftover, template patch layer parses to an empty list, re-running initProfile is a byte-preserving no-op, and a clean load writes nothing.",
+  "profileName": "desktop",
+  "files": {
+    "cordis.patch.yml": "# Your patch layer for this dsh profile, applied after every bundle layer:\n# a top-level YAML array of loader patch entries (id-targeted config\n# overrides, disables, and insert lists; `!!js` expressions allowed).\n[]\n",
+    "cordis.yml": "# dsh profile root — an empty entry list. The tree is composed as patches:\n# each bundle in package.json's dsh.profile.bundles, then cordis.patch.yml, then any\n# --patch overlays. Edit cordis.patch.yml, not this file.\n[]\n",
+    "package.json": "{\n  \"name\": \"dsh-profile-desktop\",\n  \"private\": true,\n  \"dependencies\": {},\n  \"dsh\": {\n    \"profile\": {\n      \"bundles\": [\n        \"@deepseek-ai/dsh-base\",\n        \"@deepseek-ai/dsh-web-app\"\n      ]\n    }\n  }\n}\n",
+    "pnpm-workspace.yaml": "packages:\n  - .\n\nnodeLinker: hoisted\nautoInstallPeers: false\n"
+  },
+  "modes": {},
+  "expect": {
+    "load": "ok",
+    "writeOnLoad": "none",
+    "skippedBundles": [
+      "@deepseek-ai/dsh-base",
+      "@deepseek-ai/dsh-web-app"
+    ],
+    "skipReasonPattern": "cannot resolve profile bundle",
+    "initRerunNoop": true,
+    "emptyRootParses": true
+  }
+}

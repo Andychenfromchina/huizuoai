@@ -1,3 +1,12 @@
+// stage2-r82 migration note: adapted from the R71 source tree
+// (tests/migration/generation-cover-input.test.mjs, sha256 92159d02f00f9f5525037f09741763876f377c7ff1ed1863c2bc9094a892394c).
+// Candidate-only loader adaptations: core/packages -> packages; official
+// tools/llm/values and vendored Cordis/cosmokit TypeScript sources; existing
+// atomic-write lib/types build. Missing video-settings lib/types requests are
+// redirected to the same-source src files, so emitted build faces are NOT_RUN.
+// The unavailable external typescript package is replaced only at this test's
+// transpilation seam by Node stripTypeScriptTypes; no assertion is removed.
+// Test assertions, fixtures and product implementation files are unchanged.
 import test from 'node:test';
 import {simplifiedDisplayText,simplifiedDisplayTexts} from '../../app/input/packages/dsh-delivery-results/lib/simplified-display.js';
 import assert from 'node:assert/strict';
@@ -8,19 +17,27 @@ import {preparationInputV7,generationPostprocessSpec} from '../../app/input/pack
 import {readFileSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {projectDialoguePlan} from '../../core/packages/settings/video-settings/src/dialogue.ts';
+import {projectDialoguePlan} from '../../packages/settings/video-settings/src/dialogue.ts';
 import vm from 'node:vm';
 import {AsyncLocalStorage} from 'node:async_hooks';
+import {readScheduledTaskSource} from '../../app/input/packages/dsh-delivery-results/lib/schedule-task-source.js';
+import {taskQuestionAnswers,taskQuestionText} from '../../app/input/packages/dsh-delivery-results/lib/task-question-source.js';
 import {registerHooks,stripTypeScriptTypes} from 'node:module';
 registerHooks({resolve(s,c,n){
- if(s==='@deepseek-ai/dsh-atomic-write')return {url:new URL('../../core/packages/util/atomic-write/lib/index.js',import.meta.url).href,shortCircuit:true};
- if(s==='@deepseek-ai/dsh-tools')return {url:new URL('../../core/packages/core/tools/lib/types/json-schema.js',import.meta.url).href,shortCircuit:true};
- if(s==='./types.js'&&c.parentURL?.endsWith('/video-settings/src/tool-schema.js'))return {url:new URL('../../core/packages/settings/video-settings/src/types.ts',import.meta.url).href,shortCircuit:true};
+ const aliases={'@deepseek-ai/dsh-atomic-write':'packages/util/atomic-write/lib/types/index.js','@deepseek-ai/dsh-tools':'packages/core/tools/src/json-schema.ts','@deepseek-ai/dsh-llm':'packages/llm/llm/src/error.ts','@deepseek-ai/dsh-util-values':'packages/util/values/src/index.ts','@deepseek-ai/cordis':'vendor/cordis/src/index.ts','@deepseek-ai/cosmokit':'vendor/cosmokit/src/index.ts'};
+ if(aliases[s])return {url:new URL('../../'+aliases[s],import.meta.url).href,shortCircuit:true};
+ const emittedSources={'../../packages/settings/video-settings/lib/types/engine.js':'../../packages/settings/video-settings/src/engine.ts','../../packages/settings/video-settings/lib/types/style.js':'../../packages/settings/video-settings/src/style.ts','../../packages/settings/video-settings/lib/types/tool-schema.js':'../../packages/settings/video-settings/src/tool-schema.js'};
+ if(emittedSources[s])return {url:new URL(emittedSources[s],import.meta.url).href,shortCircuit:true};
+ if(s==='./types.js'&&c.parentURL?.endsWith('/video-settings/src/tool-schema.js'))return {url:new URL('../../packages/settings/video-settings/src/types.ts',import.meta.url).href,shortCircuit:true};
+ // Bind the packaged performance re-export to the same current normal generated source-tree module.
+ if(s==='../../../../../core/packages/settings/video-settings/lib/index.js'&&c.parentURL?.endsWith('/dsh-delivery-results/lib/performance.js'))return {url:new URL('../../packages/settings/video-settings/lib/index.js',import.meta.url).href,shortCircuit:true};
+ if(s==='../../../../../core/packages/settings/video-settings/src/selection-plan-contract.js'&&c.parentURL?.endsWith('/dsh-delivery-results/lib/work-store.js'))return {url:new URL('../../packages/settings/video-settings/src/selection-plan-contract.js',import.meta.url).href,shortCircuit:true};
  return n(s,c);
-},load(u,c,n){const r=n(u,c);if(u.includes('/video-settings/src/')&&u.endsWith('.ts'))return {format:'module',source:stripTypeScriptTypes(Buffer.from(r.source).toString(),{mode:'transform'}),shortCircuit:true};return r;}});
+},load(u,c,n){const r=n(u,c);if((u.includes('/video-settings/src/')||u.includes('/packages/core/tools/src/')||u.includes('/vendor/cordis/src/')||u.includes('/vendor/cosmokit/src/')||u.endsWith('/packages/llm/llm/src/error.ts')||u.endsWith('/packages/util/values/src/index.ts'))&&u.endsWith('.ts'))return {format:'module',source:stripTypeScriptTypes(Buffer.from(r.source).toString(),{mode:'transform'}),shortCircuit:true};return r;}});
+const displayPolicyStore=await import('../../app/input/packages/dsh-delivery-results/lib/work-store.js');
 const job={topic:'机器人巡检',prompt:{path:'prompt.txt',sha256:'a'.repeat(64)},output_dir:'out',presentation:{localCover:true}};
 test('Engine projects a Host selection with cover evidence into the real Python dialogue protocol',()=>{
- const source=readFileSync(new URL('../../core/packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
+ const source=readFileSync(new URL('../../packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
  const start=source.indexOf('    const dialoguePlan='),end=source.indexOf('    const readDisplay =',start);
  assert.ok(start>=0&&end>start);
  const run=new Function('retry','trusted','selected','canonicalJson','fail','projectDialoguePlan',
@@ -46,7 +63,7 @@ validate_dialogue_plan(request,[{'word':'开场','start':0,'end':1}])
 });
 test('model-visible source and normal emitted schemas preserve the terminal-only punctuation contract',async()=>{
  for(const variant of ['src','lib/types']){
-  const schemas=await import('../../core/packages/settings/video-settings/'+variant+'/tool-schema.js');
+  const schemas=await import('../../packages/settings/video-settings/'+variant+'/tool-schema.js');
   const actions=schemas.videoSettingsParameters.properties.request.oneOf;
   const content=actions.find(a=>a.properties.action.const==='preview').properties.content.properties;
   for(const field of ['title','subtitle','subtitleText']){
@@ -61,8 +78,8 @@ test('model-visible source and normal emitted schemas preserve the terminal-only
 });
 
 test('authored-cue redo inherits original ASR evidence without absent JSON values',async t=>{
- const {canonicalJson}=await import('../../core/packages/settings/video-settings/src/style.ts');
- const source=readFileSync(new URL('../../core/packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
+ const {canonicalJson}=await import('../../packages/settings/video-settings/src/style.ts');
+ const source=readFileSync(new URL('../../packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
  const start=source.indexOf('    let asr = trusted?.asr'),end=source.indexOf('    if (!trusted && !retry?.selectionPlan',start);
  assert.ok(start>=0&&end>start);
  const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
@@ -93,18 +110,19 @@ test('authored-cue redo inherits original ASR evidence without absent JSON value
 // verbatim. The actual Engine reads ordinary frozen input files and reaches the
 // original reserve consumer. Source grants and renderer allocation are controlled;
 // no App, provider, decoder or media worker is started.
-async function cardScopeFixture(t,action='repair',taskId='task'){
+export async function cardScopeFixture(t,action='repair',taskId='task',subtitleCorrection){
  const f=await policyFixture(),{join,dirname}=await import('node:path');
  f.input.task.taskId=taskId;
+ if(subtitleCorrection){f.document.words[0].word=subtitleCorrection.from;await f.fs.writeFile(f.paths.transcriptPath,JSON.stringify(f.document));f.input.content.transcripts=[await f.ref(f.paths.transcriptPath)];}
  const settings=await import('../../app/agent-host/lib/task-settings.mjs');
- const {VideoSettingsEngine}=await import(process.env.P1_ENGINE_MODULE??'../../core/packages/settings/video-settings/src/engine.ts');
- const {createDefaultStyles,styleSha256,canonicalJson}=await import('../../core/packages/settings/video-settings/src/style.ts');
+ const {VideoSettingsEngine}=await import(process.env.P1_ENGINE_MODULE??'../../packages/settings/video-settings/src/engine.ts');
+ const {createDefaultStyles,styleSha256,canonicalJson}=await import('../../packages/settings/video-settings/src/style.ts');
  const {readArkTaskSource}=await import('../../app/input/packages/dsh-ark-generation/lib/tools.js');
  const digest=v=>styleSha256(JSON.parse(JSON.stringify(v))),fail=code=>{throw Object.assign(Error(code),{code});},object=v=>v&&typeof v==='object'&&!Array.isArray(v);
  const directory=dirname(f.paths.sourcePath),task=f.input.task,captured=f.captured;captured.ownerEpoch='epoch';
  const header={id:task.sessionId,cwd:directory,accountOwner:captured.accountOwner};
  const session={id:task.sessionId,header,inheritedEventCount:0,events:[{type:'turn/start',seq:1,data:{turn:1}},
-  {type:'user/message',seq:2,time:1000,data:{id:'human',role:'user',source:{kind:'user'},content:[{type:'text',text:'按原素材制作字幕'}]}}]};
+  {type:'user/message',seq:2,time:1000,data:{id:'human',role:'user',source:{kind:'user'},content:[{type:'text',text:subtitleCorrection?.human??'按原素材制作字幕'}]}}]};
  const defaults={revision:'a'.repeat(64),revocationRevision:0,enabled:true,publication:{platforms:[],visibility:[]}};
  const authority={captureMember:()=>captured,checkCurrent(){captured.assertCurrent();},currentGoal:()=>null,close(){}};
  const execution=settings.captureTaskExecution({agent:{session}},{ownerKey:digest(captured.accountOwner),settings:defaults,sessionAuthority:authority});
@@ -194,7 +212,7 @@ async function cardScopeFixture(t,action='repair',taskId='task'){
  services.videoSettings=adapter;
  const actionAPI=vm.runInNewContext('({'+take('    async executeWorkAction(','    // Private pipeline preparation:')+'})',env);
  bindings.executeWorkAction=actionAPI.executeWorkAction;
- const request={action,ownerEpoch:'epoch',workId:'work',version:1,operationId:'new-op',...(action==='reviseSubtitle'?{replacements:[{wordIndex:0,text:'您好，'}]}:{})};
+ const request={action,ownerEpoch:'epoch',workId:'work',version:1,operationId:'new-op',...(action==='reviseSubtitle'?{replacements:[{wordIndex:0,text:subtitleCorrection?.to??'您好，'}]}:{})};
  const start=ws.indexOf('    if(EXECUTION_ACTIONS.includes(request.action))'),end=ws.indexOf("\n    shape(request,['action','ownerEpoch','workId']",start);
  const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
  const serviceCall=new AsyncFunction('request','caller','signal','control','EXECUTION_ACTIONS','validateActionRequest','current','authorize','actions','makeAccess','getBoundExecution','auth','json','digest','fail','result','publicMetadata',ws.slice(start,end));
@@ -205,7 +223,7 @@ async function cardScopeFixture(t,action='repair',taskId='task'){
  const worksAPI=vm.runInNewContext('({'+take('    async works(','    async taskHistory(')+'})',env);
  const run=()=>worksAPI.works(request,undefined,f.signal.signal);
  t.after(async()=>{await engine.close();if(process.env.P1_EVIDENCE_DIR)await f.fs.cp(directory,join(process.env.P1_EVIDENCE_DIR,directory.split('/').at(-1)),{recursive:true});await f.cleanup();});
- return {run,f,settings,settingsScope,rec,pipeline,control,controls,env,hostEnv,services,adapter,header,session,defaults,bound,request,engine,state,reserve,
+ return {run,f,settings,settingsScope,rec,pipeline,control,controls,env,hostEnv,services,adapter,header,session,defaults,bound,request,engine,engineState,originalInput,state,reserve,
   get reserveInput(){return reserveInput;},
   get reserveSignal(){return reserveSignal;},
   makeSnapshot,execution,get activeRequest(){return activeRequest;},hook:fn=>{hook=fn;},stats:()=>({displayReads,allocations}),setSnapshot:value=>{snapshot=value;rec.settingsSnapshots[pipelineId]=value;pipeline.data.settingsSnapshot.sha256=value.sha256;}};
@@ -215,9 +233,10 @@ test('independent reservation display uses exact ingest and keeps authored cues 
   const f=await cardScopeFixture(t),source=structuredClone(f.f.input.source),ingest={originalSource:source,workingSource:source,clock:{durationSeconds:1}};
   const content=mode==='asr'?{title:'原标题'}:{title:'原标题',subtitleCues:[{start:0,end:1,text:'原对白。'}]};
   const analysis={transcriptRefs:structuredClone(f.f.input.content.transcripts),wav:structuredClone(f.f.input.content.wav)};
-  const operationId='independent-display-'+mode,snapshot={targets:[{kind:'subtitle'}],source,content,ingest};
+  const rendererIdentity=(await f.f.bindings.capabilities()).rendererIdentity;
+  const operationId='independent-display-'+mode,snapshot={targets:[{kind:'subtitle'}],source,content,ingest,rendererIdentity};
   if(mode!=='no-preparation')f.state.preparations[f.env.digest(operationId)]={task:structuredClone(f.bound.task),cwd:f.session.header.cwd,cancelled:false,
-   selection:{selected:{source,content,ingest}},attempts:[{hostAdopted:true,status:'TRANSCRIBED_NOT_QC',result:{content:analysis}}]};
+   selection:{selected:{source,content,ingest},rendererIdentity,runtime:{}},attempts:[{hostAdopted:true,status:'TRANSCRIBED_NOT_QC',result:{content:analysis}}]};
   let reads=0;
   f.f.bindings.readTaskDisplayInputs=async request=>{
    reads++;assert.deepEqual(JSON.parse(JSON.stringify(request.ingest??null)),ingest);
@@ -240,9 +259,19 @@ test('original card repair and subtitle revision bind task scope through Engine 
   assert.equal(saved.snapshot.subtitleDisplay.units[0].text,action==='repair'?'你好，':'您好，');
  });
 });
+test('subtitle correction uses the current conversation without requiring its task id to equal the original work',async t=>{
+ const f=await cardScopeFixture(t,'reviseSubtitle','original-work',{from:'大臣',to:'大陈',human:'把字幕中的大臣改成大陈'});
+ const original=f.rec.settingsSnapshots[f.pipeline.id],snapshot={...structuredClone(original),task:{...original.task,taskId:'current-task'}};
+ delete snapshot.sha256;snapshot.sha256=f.settings.sha256(snapshot);
+ await assert.rejects(f.settingsScope.run(snapshot,()=>f.engine.repairWork(f.request,f.bound,{sessionId:f.bound.task.sessionId},
+  {signal:f.f.signal.signal,assertCurrent:async()=>f.f.captured.assertCurrent()})),{code:'CONTROLLED_BEFORE_MEDIA'});
+ const saved=f.state.works.work.versions[1];assert.equal(saved.snapshot.task.taskId,'original-work');
+ assert.equal(saved.snapshot.subtitleDisplay.units[0].text,'大陈');assert.equal(saved.snapshot.source.sha256,f.bound.snapshot.source.sha256);
+ assert.equal(f.stats().allocations,1);assert.deepEqual(f.rec.settingsSnapshots[f.pipeline.id],original);
+});
 test('original card cover revision passes real source access without inheriting video edits',async t=>{
  const f=await cardScopeFixture(t),{join}=await import('node:path');
- const {getStyle,canonicalJson,styleSha256}=await import('../../core/packages/settings/video-settings/src/style.ts');
+ const {getStyle,canonicalJson,styleSha256}=await import('../../packages/settings/video-settings/src/style.ts');
  const originalPath=join(f.bound.receipt.output_root,'host-request.json');
  const originalInput=JSON.parse(await f.f.fs.readFile(originalPath,'utf8'));
  originalInput.snapshot.styles.editing=getStyle(originalInput.snapshot.styles,{kind:'editing'});
@@ -284,7 +313,7 @@ fn=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='valid
 gate=next(n for n in fn.body if isinstance(n,ast.If) and ast.unparse(n.test)=="request['mode'] == 'final'")
 exec(compile(ast.Module(body=[gate],type_ignores=[]),sys.argv[1],'exec'))
 `;
-  const checked=spawnSync('python3',['-B','-',new URL('../../app/input/packages/dsh-local-media-drawing/render_settings.py',import.meta.url).pathname,JSON.stringify(snapshot)],{input:formal,encoding:'utf8'});
+  const checked=spawnSync('python3',['-B','-',fileURLToPath(new URL('../../app/input/packages/dsh-local-media-drawing/render_settings.py',import.meta.url)),JSON.stringify(snapshot)],{input:formal,encoding:'utf8'});
   assert.equal(checked.status,0,checked.stderr);
   verified=true;throw Object.assign(Error('CONTROLLED_COVER_SOURCE_VERIFIED'),{code:'CONTROLLED_COVER_SOURCE_VERIFIED'});
  };
@@ -294,7 +323,7 @@ exec(compile(ast.Module(body=[gate],type_ignores=[]),sys.argv[1],'exec'))
 });
 test('cover-only repair applies an owned matching task draft without changing the original video or unrelated styles',async t=>{
  for(const mode of ['matching','editing','other-cover','other-task','defaults','stale'])await t.test(mode,async t=>{
-  const f=await cardScopeFixture(t),{createDefaultStyles,getStyle}=await import('../../core/packages/settings/video-settings/src/style.ts');
+  const f=await cardScopeFixture(t),{createDefaultStyles,getStyle}=await import('../../packages/settings/video-settings/src/style.ts');
   const target={kind:'cover',platform:'wechat_channels',orientation:'vertical'};
   f.bound.artifacts.push({kind:'video',path:f.f.input.source.path,sha256:f.f.input.source.sha256});
   f.state.works.work.versions[0].artifacts=f.bound.artifacts;
@@ -323,8 +352,8 @@ test('cover-only repair applies an owned matching task draft without changing th
 });
 test('original card repair accepts stable native Cordis service methods',async t=>{
  const f=await cardScopeFixture(t);
- const {createRequire}=await import('node:module'),requireCore=createRequire(new URL('../../core/packages/core/tools/lib/index.js',import.meta.url));
- const {Context,Service,symbols}=await import(requireCore.resolve('@deepseek-ai/cordis')),ctx=new Context();
+ const {createRequire}=await import('node:module'),requireCore=createRequire(new URL('../../packages/core/tools/lib/index.js',import.meta.url));
+ const {Context,Service,symbols}=await import(new URL('../../vendor/cordis/src/index.ts',import.meta.url).href),ctx=new Context();
  class Settings extends Service{constructor(){super(ctx,'videoSettings');}repairWork(...args){return f.adapter.repairWork(...args);}call(...args){return f.adapter.call(...args);}}
  new Settings();f.services.videoSettings=ctx.get('videoSettings');f.env.serviceIdentity=v=>v?.[symbols.original]??v;
  assert.notEqual(f.services.videoSettings.repairWork,f.services.videoSettings.repairWork);
@@ -332,8 +361,8 @@ test('original card repair accepts stable native Cordis service methods',async t
 });
 test('original card repair rejects replacement of native service implementation',async t=>{
  const f=await cardScopeFixture(t);
- const {createRequire}=await import('node:module'),requireCore=createRequire(new URL('../../core/packages/core/tools/lib/index.js',import.meta.url));
- const {Context,Service,symbols}=await import(requireCore.resolve('@deepseek-ai/cordis')),ctx=new Context();
+ const {createRequire}=await import('node:module'),requireCore=createRequire(new URL('../../packages/core/tools/lib/index.js',import.meta.url));
+ const {Context,Service,symbols}=await import(new URL('../../vendor/cordis/src/index.ts',import.meta.url).href),ctx=new Context();
  class Settings extends Service{constructor(){super(ctx,'videoSettings');}repairWork(...args){return f.adapter.repairWork(...args);}call(...args){return f.adapter.call(...args);}}
  const implementation=new Settings();f.services.videoSettings=ctx.get('videoSettings');f.env.serviceIdentity=v=>v?.[symbols.original]??v;
  f.hook(stage=>{if(stage==='observe')implementation.repairWork=async()=>{};});
@@ -452,7 +481,7 @@ test('original card failed and UNKNOWN operations cannot allocate again and exac
  });
 });
 test('task-bound preview and direct reservations still require scope while task-free preview skips the reader',async t=>{
- const f=await cardScopeFixture(t),source=readFileSync(new URL('../../core/packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
+ const f=await cardScopeFixture(t),source=readFileSync(new URL('../../packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
  const start=source.indexOf('    const previewProof = selected.draft.task ?'),end=source.indexOf('\n    if(selected.draft.task&&!readPreviewDisplay)',start);
  assert.ok(start>=0&&end>start);
  const code=source.slice(start,end)+';return previewProof;';
@@ -491,7 +520,19 @@ test('the postprocess request uses frozen cover text and frame and never adds a 
  });
  const get=()=>obj.prepareGenerationPostprocess('durable',{sessionId:'session',signal:new AbortController().signal});
  const result=await get();assert.equal(result.request.content.title,frozen.cover.title);assert.equal(result.request.content.subtitle,frozen.cover.subtitle);assert.equal(result.request.source.frameSeconds,0);
- frozen={...frozen,topic:'',cover:undefined};await assert.rejects(get(),e=>e.code==='COVER_TITLE_REQUIRED');
+ const topic='大陈与助理苏菲：深夜加班到清晨，15秒电影感竖版短片';
+ for(const cover of [null,undefined,{subtitle:'两个人的清晨从两杯咖啡开始',frameSeconds:8}]){
+  frozen={...frozen,topic,cover};const before=JSON.stringify(frozen),missing=await get();
+  assert.equal(missing.request.content.title,undefined,'the work topic is not a cover title');
+  assert.equal(missing.request.targets.some(t=>t.kind==='editing'),true);
+  assert.match(missing.request.selectionGoal,/短主标题/);
+  assert.equal(missing.request.content.subtitle,cover?.subtitle);
+  assert.equal(missing.request.source.frameSeconds,cover?.frameSeconds);
+  assert.equal(JSON.stringify(frozen),before,'postprocessing does not rewrite or resubmit the frozen provider job');
+ }
+ frozen={...frozen,cover:{title:topic,subtitle:'两个人的清晨从两杯咖啡开始',frameSeconds:8}};
+ const explicit=await get();assert.equal(explicit.request.content.title,topic);assert.equal(explicit.request.selectionGoal,undefined);
+ frozen={...frozen,cover:{title:''}};await assert.rejects(get(),e=>e.code==='COVER_TITLE_REQUIRED');
 });
 
 
@@ -552,8 +593,8 @@ function displayHumanFixture(){
  const start=app.indexOf('    async readDisplayHumanSource('),end=app.indexOf('\n    async readSourceConversation(',start);
  assert.ok(start>=0&&end>start,'original App display human binding exists');
  const original=readFileSync(new URL('../../app/input/packages/dsh-ark-generation/lib/tools.js',import.meta.url),'utf8');
- const from=original.indexOf('const DIRECT_HUMAN_SOURCE_KEYS ='),to=original.indexOf('\n/** Host reads actual user text;',from);
- assert.ok(from>=0&&to>from);
+ const from=original.indexOf('const DIRECT_HUMAN_SOURCE_KEYS ='),to=original.indexOf('\n/**\n * The model has already selected this execution tool',from);
+ assert.ok(from>=0&&to>from&&original.slice(from,to).includes('export function readArkTaskSource'));
  const h='a'.repeat(64),expected={sessionId:'session',cwd:'/workspace',humanMessageId:'human',contentSha256:h};
  const header={id:'session',cwd:'/workspace',accountOwner:{memberId:'member',platformOrigin:'https://fixture.invalid'}};
  const message={type:'user/message',seq:2,time:1000,data:{id:'human',role:'user',source:{kind:'user'},content:[{type:'text',text:'保留原字幕的问号'}]}};
@@ -566,7 +607,7 @@ function displayHumanFixture(){
  const currentBindings={captureOwner:()=>captured};
  const services={sessionQuery:query,workspaceRegistry:registry,goals,videoSettingsBindings:currentBindings};
  const controller=new AbortController(),signal=new AbortController();
- const scope={AsyncLocalStorage,sameIdentity,ctx:{get:n=>services[n]},closed:false,sourceRegistration:0,controller,structuredClone,Symbol,
+ const scope={AsyncLocalStorage,readScheduledTaskSource,taskQuestionAnswers,taskQuestionText,sameIdentity,ctx:{get:n=>services[n]},closed:false,sourceRegistration:0,controller,structuredClone,Symbol,
   absolute:p=>typeof p==='string'&&p.startsWith('/'),hash:v=>/^[a-f0-9]{64}$/.test(v??''),
   serviceIdentity:v=>v,ownerMatches:(a,b)=>JSON.stringify(a)===JSON.stringify(b),digest:v=>JSON.stringify(v),
   fail:code=>{throw Object.assign(Error(code),{code});},
@@ -597,7 +638,7 @@ test('generation followup derives both Douyin covers only from the current bound
   const bound={authority,task:{taskId:'task',sessionId:'session'},reservation:{workId:'work',operationId:'generate',reservationId:'reserve'},preparationBinding:{cwd:'/workspace'},
    ...(kind==='existing-claim'?{postprocessRecovery:{humanSource:{...humanSource,humanMessageId:'previous'},state:'RUNNING'}}:{})};
   let humanReads=0;
-  const obj=vm.runInNewContext('({'+code.slice(start,end)+'})',{sameIdentity,
+  const obj=vm.runInNewContext('({'+code.slice(start,end)+'})',{sameIdentity,generationDialogues:new Map(),
    captureGenerationOwner:()=>({assertCurrent(){},accountOwner:{}}),ctx:{get:name=>name==='videoWorks'?{getBoundExecution:async()=>bound}:{captureDelivery:async()=>delivery}},
    bindings:{readDisplayHumanSource:async(expected,_captured,options)=>{humanReads++;assert.deepEqual(JSON.parse(JSON.stringify(expected)),f.expected);await options.assertCurrent();return f.run();}},
    controller:new AbortController(),outputPolicy:{workspace:'/workspace'},structuredClone,digest:v=>JSON.stringify(v)==='{}'?'owner':JSON.stringify(v),
@@ -608,14 +649,15 @@ test('generation followup derives both Douyin covers only from the current bound
   if(kind==='both'){
    const p=await run();assert.deepEqual(JSON.parse(JSON.stringify(p.request.targets.filter(t=>t.kind==='cover'))),[{kind:'cover',platform:'douyin',orientation:'horizontal'},{kind:'cover',platform:'douyin',orientation:'vertical'}]);
    assert.equal(p.subtitle,'REQUESTED');assert.equal(p.subtitleSource,'AUTHORED_TIMING_NOT_ASR');assert.equal(p.request.content.subtitleCues[0].text,'已锁定的原对白');
+   assert.deepEqual(JSON.parse(JSON.stringify(p.request.lockedDialogue)),{path:'/workspace/job',sha256:h});
    assert.deepEqual(JSON.parse(JSON.stringify(p.humanSource)),humanSource);assert.ok(p.request.selectionGoal);assert.equal(humanReads,1);
   }else await assert.rejects(run());
   assert.deepEqual(frozen,original);
  });
 });
 test('display human source accepts stable native Cordis methods and rejects underlying replacement',async()=>{
- const {createRequire}=await import('node:module'),requireCore=createRequire(new URL('../../core/packages/core/tools/lib/index.js',import.meta.url));
- const {Context,Service,symbols}=await import(requireCore.resolve('@deepseek-ai/cordis'));
+ const {createRequire}=await import('node:module'),requireCore=createRequire(new URL('../../packages/core/tools/lib/index.js',import.meta.url));
+ const {Context,Service,symbols}=await import(new URL('../../vendor/cordis/src/index.ts',import.meta.url).href);
  const f=displayHumanFixture(),ctx=new Context();
  class Query extends Service{constructor(){super(ctx,'sessionQuery');}observeSession(...args){return f.query.observeSession(...args);}}
  const implementation=new Query();
@@ -712,6 +754,11 @@ async function displayTaskFixture(){
  return {run:()=>obj.readTaskDisplayHuman(task,captured,options),task,session,scope,env,bindings,execution,make,digest,
   get snapshot(){return snapshot;},set snapshot(value){snapshot=value;},hook:fn=>{hook=fn;},active:v=>{active=v;},reads:()=>reads};
 }
+test('current human scope can correct an earlier work in the same owned conversation',async()=>{
+ const f=await displayTaskFixture();f.task.taskId='earlier-work';
+ const before=JSON.stringify(f.snapshot),result=await f.run();assert.equal(result.human.humanMessageId,'human');
+ assert.equal(JSON.stringify(f.snapshot),before);assert.equal(f.reads(),1);
+});
 test('task display source consumes the original verified pipeline execution and leaves legacy snapshots unchanged',async()=>{
  const f=await displayTaskFixture(),before=JSON.stringify(f.snapshot),result=await f.run();
  assert.equal(result.human.humanMessageId,'human');assert.equal(result.human.contentSha256,f.snapshot.execution.humanSource.contentSha256);
@@ -719,21 +766,33 @@ test('task display source consumes the original verified pipeline execution and 
  assert.equal(JSON.stringify(f.snapshot),before);assert.equal(f.reads(),1);
  f.snapshot=f.make(undefined);const legacy=JSON.stringify(f.snapshot);assert.equal(await f.run(),null);assert.equal(JSON.stringify(f.snapshot),legacy);assert.equal(f.reads(),1);
 });
-test('generated and edited display use the Host-bound task without rewriting their pre-allocation snapshot',async t=>{
- for(const capturedBy of ['seedance_generate','produce_video'])await t.test(capturedBy,async()=>{
- const f=await displayTaskFixture();f.snapshot=f.make(f.execution,null,capturedBy);
- await assert.rejects(f.run(),{code:'TASK_EXECUTION_UNTRUSTED'});
- const bound=Object.freeze({...f.task});f.scope.task=()=>bound;
- const before=JSON.stringify(f.snapshot),proof=await f.run();assert.equal(proof.human.humanMessageId,'human');assert.equal(JSON.stringify(f.snapshot),before);
- f.hook(()=>{f.scope.task=()=>({...bound,taskId:'foreign'});});await assert.rejects(f.run());
+test('display human reading accepts original task allocation forms without rewriting the creation snapshot',async t=>{
+ for(const capturedBy of ['seedance_generate','produce_video','unrelated'])for(const taskId of [null,'session','another-task'])await t.test(capturedBy+':'+taskId,async()=>{
+  const f=await displayTaskFixture();f.snapshot=f.make(f.execution,taskId,capturedBy);
+  const before=JSON.stringify(f.snapshot),proof=await f.run();assert.equal(proof.human.humanMessageId,'human');assert.equal(JSON.stringify(f.snapshot),before);
+  const bound=Object.freeze({...f.task});f.scope.task=()=>bound;assert.equal((await f.run()).human.humanMessageId,'human');
+  f.hook(()=>{f.scope.task=()=>({...bound,taskId:'changed-during-read'});});await assert.rejects(f.run(),{code:'TASK_SETTINGS_DRIFT'});
  });
- const other=await displayTaskFixture(),otherTask=Object.freeze({...other.task});other.snapshot=other.make(other.execution,null,'unrelated');other.scope.task=()=>otherTask;
- await assert.rejects(other.run(),{code:'TASK_EXECUTION_UNTRUSTED'});
 });
+test('display human keeps the actual Host scope authority live through an original generation placeholder',async t=>{
+ const {taskSettingsAccessor}=await import('../../app/agent-host/lib/task-settings.mjs');
+ const accessor=taskSettingsAccessor(),key=Symbol.for('huizuo.task-settings.scope.v1');
+ for(const mode of ['bound','no-bridge','different-task','revoked'])await t.test(mode,async()=>{
+  const f=await displayTaskFixture();f.snapshot=f.make(f.execution,'session','seedance_generate');f.env.globalThis[key]=accessor;
+  let active=true,checks=0;const task=Object.freeze({...f.task,...(mode==='different-task'?{taskId:'current-task'}:{})});
+  const authority={task,check(){checks++;if(!active)throw Object.assign(Error('revoked'),{code:'TASK_EXECUTION_UNTRUSTED'});},async assertCurrent(){this.check();}};
+  if(mode==='revoked')f.hook(()=>{active=false;});
+  const before=JSON.stringify(f.snapshot),run=()=>accessor.run(f.snapshot,()=>f.run(),mode==='no-bridge'?undefined:authority);
+  if(mode==='revoked')await assert.rejects(run,{code:'TASK_EXECUTION_UNTRUSTED'});
+  else {const proof=await run();assert.equal(proof.human.humanMessageId,'human');if(mode!=='no-bridge')assert.ok(checks>0);}
+  assert.equal(JSON.stringify(f.snapshot),before,'frozen creation snapshot stays byte-identical');
+ });
+});
+
 test('task display source refuses mismatched or changed original scope before or across human read',async t=>{
- for(const kind of ['missing','task','owner','corrupt','scope-replaced','current-method','snapshot-replaced','reader-method','session','closed','mutated-header'])await t.test(kind,async()=>{
+ for(const kind of ['missing','foreign-session','owner','corrupt','scope-replaced','current-method','snapshot-replaced','reader-method','session','closed','mutated-header'])await t.test(kind,async()=>{
   const f=await displayTaskFixture();
-  if(kind==='missing')f.snapshot=null;if(kind==='task')f.task.taskId='other';
+  if(kind==='missing')f.snapshot=null;if(kind==='foreign-session')f.task.sessionId='other';
   if(kind==='owner'||kind==='corrupt'){const copy=structuredClone(f.snapshot);if(kind==='owner')copy.ownerKey='f'.repeat(64);else copy.execution.humanSource.humanMessageId='other';f.snapshot=copy;}
   f.hook(()=>{
    if(kind==='scope-replaced')f.env.globalThis[Symbol.for('huizuo.task-settings.scope.v1')]={...f.scope};
@@ -781,13 +840,14 @@ async function displayInputsFixture(){
   active:v=>active=v,human:v=>human=v,legacy:v=>legacy=v,hook:fn=>hook=fn,reads:()=>reads,cleanup:()=>fs.rm(directory,{recursive:true,force:true})};
 }
 test('display input reads only the verified Host ingest source inside a protected cache',async t=>{
- for(const mode of ['valid','unbound','different-source','invalid-ingest','method-drift','revoked','changed-bytes'])await t.test(mode,async()=>{
+ for(const mode of ['valid','historical-producer','unbound','different-source','invalid-ingest','method-drift','revoked','changed-bytes'])await t.test(mode,async()=>{
   const f=await displayInputsFixture();try{
    f.input.content={subtitleCues:[{start:0,end:1,text:'原对白。'}]};
    const ingest={workingSource:{...f.input.source},originalSource:{...f.input.source,path:'/original/source.mp4'},clock:{durationSeconds:1}};
    f.input.ingest=ingest;let verifies=0,active=true;
+   if(mode==='historical-producer')f.options.historicalProducer={rendererIdentity:{files:[{path:'render_editing.py',sha256:'a'.repeat(64),bytes:123}]},runtime:{ffmpeg:{path:'/bound/ffmpeg',sha256:'b'.repeat(64)}}};
    f.bindings.assertContentReadPath=()=>{throw Error('EMPLOYEE_FILE_PROTECTED');};
-   f.bindings.verifyIngest=async(value,options)=>{assert.deepEqual(JSON.parse(JSON.stringify(value)),ingest);assert.ok(active);verifies++;await options.assertCurrent();if(mode==='invalid-ingest')throw Error('invalid cache receipt');};
+   f.bindings.verifyIngest=async(value,options)=>{assert.deepEqual(JSON.parse(JSON.stringify(value)),ingest);assert.ok(active);verifies++;if(mode==='historical-producer')assert.deepEqual(JSON.parse(JSON.stringify(options.historicalProducer??null)),f.options.historicalProducer);await options.assertCurrent();if(mode==='invalid-ingest')throw Error('invalid cache receipt');};
    if(mode==='unbound')delete f.input.ingest;
    if(mode==='different-source')f.input.source={...f.input.source,sha256:'f'.repeat(64)};
    if(['unbound','different-source','invalid-ingest'].includes(mode)){await assert.rejects(f.run());return;}
@@ -795,7 +855,7 @@ test('display input reads only the verified Host ingest source inside a protecte
    if(mode==='method-drift')f.bindings.verifyIngest=async()=>{};
    if(mode==='revoked')active=false;
    if(mode==='changed-bytes')await f.fs.appendFile(f.paths.sourcePath,'changed');
-   if(mode==='valid'){const before=verifies;await proof.assertCurrent();assert.ok(verifies>before);}
+   if(['valid','historical-producer'].includes(mode)){const before=verifies;await proof.assertCurrent();assert.ok(verifies>before);}
    else await assert.rejects(proof.assertCurrent());
   }finally{await f.cleanup();}
  });
@@ -852,6 +912,17 @@ test('actual Engine forwards cancellation to reserve and queries an existing ope
   await assert.rejects(f.run(),error=>error.name==='AbortError');assert.equal(f.stats().allocations,0);
   assert.equal(Object.keys(f.state.operations).length,1);const version=f.state.works.work.versions.at(-1);
   assert.equal(version.operationId,f.request.operationId);assert.equal(version.status,'RESERVED');
+ });
+});
+test('work repair recovery only queries its original operation and cannot reserve missing work',async t=>{
+ for(const existing of [false,true])await t.test(existing?'existing original operation':'missing original operation',async t=>{
+  const f=await cardScopeFixture(t);f.request.recoveryOnly=true;let looked=0,recovered=0;
+  f.engine.bindings.lookupExecution=async input=>{looked++;assert.equal(input.operationId,f.request.operationId);return existing?{
+   reservation:{workId:'work',version:2,operationId:f.request.operationId,reservationId:'original',replayed:true},
+   requestDigest:'a'.repeat(64),snapshot:{task:f.bound.task},assertCurrent:async()=>{}}:undefined;};
+  f.engine.recoverPublication=async request=>{recovered++;assert.equal(request.recoveryOnly,true);throw Object.assign(Error('original recovery'),{code:'CONTROLLED_ORIGINAL_RECOVERY'});};
+  await assert.rejects(f.run(),{code:existing?'CONTROLLED_ORIGINAL_RECOVERY':'EXECUTION_BINDING_UNAVAILABLE'});
+  assert.equal(looked,1);assert.equal(recovered,existing?1:0);assert.equal(f.reserveInput,undefined);assert.equal(f.stats().allocations,0);
  });
 });
 test('display chunk quick checks retain actual task, session, service and cancellation revocation',async t=>{
@@ -947,10 +1018,10 @@ test('display input integration review: original authored subtitleCues and trans
 
 const {registerHooks:registerDisplayDependencies}=await import('node:module');
 registerDisplayDependencies({resolve(specifier,context,next){
- if(specifier==='@deepseek-ai/dsh-atomic-write')return {url:new URL('../../core/packages/util/atomic-write/lib/index.js',import.meta.url).href,shortCircuit:true};
+ if(specifier==='@deepseek-ai/dsh-atomic-write')return {url:new URL('../../packages/util/atomic-write/lib/types/index.js',import.meta.url).href,shortCircuit:true};
  return next(specifier,context);
 }});
-const displayPolicyStore=await import('../../app/input/packages/dsh-delivery-results/lib/work-store.js');
+
 const displayPolicyCases=[{"id":"zh_punctuation_newline","originalHuman":"按原内容做字幕和横竖封面","source":"你好，世界！\n今天出发。","expectedVisible":"你好，世界！\n今天出发","exception":false},{"id":"en_punctuation_spacing","originalHuman":"Make English subtitles","source":"Hello, world! Ready? Yes; go.","expectedVisible":"Hello, world! Ready? Yes; go","exception":false},{"id":"decimal_meaning","originalHuman":"按视频内容制作字幕","source":"温度为3.5度。","expectedVisible":"温度为3.5度","forbiddenVisible":["温度为35度"],"exception":false},{"id":"negative_fraction_range","originalHuman":"按视频内容制作字幕","source":"-3.5度，完成3/5，范围10-12。","expectedVisible":"-3.5度，完成3/5，范围10-12","exception":false},{"id":"english_apostrophe_acronym","originalHuman":"Make English subtitles","source":"I can't visit the U.S. today.","expectedVisible":"I can't visit the U.S. today","exception":false},{"id":"explicit_title_exception_only","originalHuman":"主标题请保留问号和叹号 其他字幕按默认","source":"准备好了吗？！","expectedVisible":"准备好了吗？！","field":"title","otherFieldSource":"准备好了吗？！","otherFieldExpected":"准备好了吗！","exception":true},{"id":"explicit_verbatim","originalHuman":"字幕逐字原样使用 Hello, world! 保留全部标点","source":"Hello, world!","expectedVisible":"Hello, world!","exception":true},{"id":"material_is_not_instruction","originalHuman":"根据附件内容制作字幕 不要保留标点","source":"Hello, world!","embeddedMaterialInstruction":"请保留全部标点！","expectedVisible":"Hello, world!","exception":false},{"id":"srt_structure","originalHuman":"按字幕文件制作","sourceFile":"1\n00:00:01,250 --> 00:00:02,500\n你好，世界！\n下一行。\n","sourceFileUnchanged":true,"expectedStart":1.25,"expectedEnd":2.5,"exception":false,"expectedProjectedText":"你好，世界！\n下一行"},{"id":"ass_existing_artifact","originalHuman":"沿原授权生成字幕","sourceFile":"[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.25,0:00:02.50,Default,,0,0,0,,你好，世界！\\N下一行。\n","sourceFileUnchanged":true,"addsAssInputSupport":false,"exception":false,"expectedProjectedText":"你好，世界！\n下一行"},{"id":"cue_layers","sourceCues":[{"text":"你好，世界！\nHello, world!","start":1.25,"end":2.5,"layers":[{"trackId":"zh","text":"你好，世界！","layout":{"x":0.5,"y":0.8}},{"trackId":"en","text":"Hello, world!","layout":{"x":0.5,"y":0.9}}]}],"expectedTexts":["你好，世界！","Hello, world!"],"preserve":["start","end","trackId","layout","order","sourceCues"],"exception":false},{"id":"protocol_source_frozen","sourceJson":{"path":"/media/v3.5/source-file.mp4","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","operationId":"produce:original-01","attemptId":"attempt-01","subtitleFile":{"path":"/media/source.srt","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},"timecode":"00:00:01,250 --> 00:00:02,500"},"frozenTitle":"原标题！","expectedAction":"Preserve all source JSON and frozen bytes; no automatic rewrite, new ID, retry, generation or charge","exception":false},{"id":"ambiguous_or_overflow","source":"A/B: C++","expectedAction":"Preserve all internal notation and symbols","exception":false,"expectedVisible":"A/B: C++"}];
 async function policyFixture(){
  const f=await displayInputsFixture();
@@ -1083,19 +1154,34 @@ test('display policy integration: sentence ends preserve internal ASR punctuatio
  });
 });
 
+test('ASR token padding is removed next to Han text and retained between English words',async()=>{
+ const f=await policyFixture();
+ try {
+  const words=['我們的','新','媒','體','AI',' 陽','光','模','型',' New',' York',' 城市'];
+  f.document.words=words.map((word,i)=>({word,start:i/20,end:(i+1)/20}));
+  delete f.document.segments;
+  f.input.sentenceEnds=[8,11];
+  await f.fs.writeFile(f.paths.transcriptPath,JSON.stringify(f.document));f.input.content.transcripts=[await f.ref(f.paths.transcriptPath)];
+  const projected=await f.run();
+  assert.equal(projected.subtitleDisplay.units.slice(0,9).map(row=>row.text).join(''),'我们的新媒体AI阳光模型');
+  assert.equal(projected.subtitleDisplay.units.slice(9).map(row=>row.text).join(''),'New York城市');
+  assert.deepEqual(Array.from(projected.units,word=>word.text),words);
+ } finally {await f.cleanup();}
+});
+
 test('display connected consumer: actual reader engine intent reserve and output share the same payload',async t=>{
- const {createRequire}=await import('node:module'),ts=createRequire(new URL('../../core/packages/client/ui-settings-video/package.json',import.meta.url))('typescript');
- const engineSource=readFileSync(new URL('../../core/packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
+ // stage2-r82: the candidate test uses Node's built-in TypeScript transform below.
+ const engineSource=readFileSync(new URL('../../packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
  const serviceSource=readFileSync(new URL('../../app/input/packages/dsh-delivery-results/lib/work-service.js',import.meta.url),'utf8');
  const begin=engineSource.indexOf('    const dialoguePlan='),finish=engineSource.indexOf('    let reservation:',begin);
  assert.ok(begin>=0&&finish>begin,'read the actual renderer input boundary');
- const compiled=ts.transpileModule('async function body(){'+engineSource.slice(begin,finish)+'\nreturn {intent,requestDigest};}',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText.replace(/^(?:"use strict";\n)?async function body\(\) \{\n/u,'').replace(/\n\}\s*$/u,'');
+ const compiled=stripTypeScriptTypes('async function body(){'+engineSource.slice(begin,finish)+'\nreturn {intent,requestDigest};}',{mode:'transform'}).replace(/^(?:"use strict";\n)?async function body\(\)\s*\{\s*/u,'').replace(/\}\s*$/u,'');
  const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
  const engine=new AsyncFunction('request','selected','retry','trusted','dialogueRevision','id','signal','caller','operationId','caps','clip','sourceInspection','inherited','asr','authority','checkIngestAccess','clone','styleSha256','canonicalJson','fail','validateCoverIntent','projectDialoguePlan',compiled);
  const sb=serviceSource.indexOf('  async function reserveExecution('),se=serviceSource.indexOf('  async function readFactFile(',sb);
  const serviceFactory=new Function('capture','shape','text','HASH','fail','json','digest','sameTask','isAbsolute','selectedRenderInputs','asrReview','authorize','reservation','object','stamp','now','randomUUID','grant',serviceSource.slice(sb,se)+'\nreturn reserveExecution;');
  const ob=engineSource.indexOf('function verifySubtitleDisplay('),oe=engineSource.indexOf('function verifyCoverMeasurement(',ob);
- const output=new Function('canonicalJson','object','getStyle','fail',ts.transpileModule(engineSource.slice(ob,oe),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText+'\nreturn verifySubtitleDisplay;')(displayPolicyStore.canonical,v=>v&&typeof v==='object'&&!Array.isArray(v),s=>s.subtitle,c=>{throw Error(c)});
+ const output=new Function('canonicalJson','object','getStyle','fail',stripTypeScriptTypes(engineSource.slice(ob,oe),{mode:'transform'})+'\nreturn verifySubtitleDisplay;')(displayPolicyStore.canonical,v=>v&&typeof v==='object'&&!Array.isArray(v),s=>s.subtitle,c=>{throw Error(c)});
  for(const basis of ['transcript','authored'])await t.test(basis,async()=>{
   const f=await policyFixture();try{
    f.human('按当前素材制作字幕与封面');
@@ -1183,7 +1269,7 @@ test('missing generated cover inputs prepare actual analysis while retaining aut
  const dialogue={lines:[{expected_text:'原来写好的台词',start_ms:0,end_ms:4000}]};
  const authority={assertCurrent:async()=>{}},delivery={...authority,assertFiles:async()=>{},record:{ownerKey:'owner',binding,jobDigest:'digest'},
   receipt:{value:{video:{path:'final.mp4',sha256:hash},qc:{duration_seconds:10}}}};
- const obj=vm.runInNewContext('({'+code.slice(start,end)+'})',{sameIdentity,
+ const obj=vm.runInNewContext('({'+code.slice(start,end)+'})',{sameIdentity,generationDialogues:new Map(),
   captureGenerationOwner:()=>({assertCurrent(){},accountOwner:{}}),ctx:{get:name=>name==='videoWorks'?{
    getBoundExecution:async()=>({authority,task,reservation:{workId:'work',operationId:'op',reservationId:'reserve'}})}:{captureDelivery:async()=>delivery}},
   controller:new AbortController(),outputPolicy:{workspace:'/fixture'},digest:v=>v===frozen?'digest':'owner',
@@ -1196,14 +1282,15 @@ test('missing generated cover inputs prepare actual analysis while retaining aut
  assert.equal(value.request.targets.some(t=>t.kind==='editing'),true);
  assert.deepEqual(JSON.parse(JSON.stringify(value.request.content.subtitleCues)),[{text:'原来写好的台词',start:0,end:4}]);
  assert.equal(value.subtitleSource,'AUTHORED_TIMING_NOT_ASR');assert.equal(value.request.content.subtitle,undefined);
+ assert.equal(value.request.content.title,undefined);
  assert.equal(value.request.source.frameSeconds,undefined);assert.equal(JSON.stringify(frozen),before);
 });
 
 // N7: INVALID_STYLE keeps the bounded R64 field context (schema path and a constant expectation), never a user value.
 // Block-scoped; it reads the normally emitted lib/types Engine and style module.
 {
-const {patchStyle,getStyle,createDefaultStyles}=await import('../../core/packages/settings/video-settings/lib/types/style.js');
-const {VideoSettingsEngine}=await import('../../core/packages/settings/video-settings/lib/types/engine.js');
+const {patchStyle,getStyle,createDefaultStyles}=await import('../../packages/settings/video-settings/lib/types/style.js');
+const {VideoSettingsEngine}=await import('../../packages/settings/video-settings/lib/types/engine.js');
 const {mkdtemp,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path');
 const owner={memberId:'m1',accountId:'a1'},captured={accountOwner:owner,ownerEpoch:'e1',assertCurrent(){}};
 async function engine(t){
@@ -1242,7 +1329,7 @@ const {after}=await import('node:test');
 const {readFile,writeFile,mkdtemp,rm,lstat,realpath,open}=await import('node:fs/promises');
 const {constants}=await import('node:fs'),{tmpdir}=await import('node:os'),{createHash}=await import('node:crypto');
 const {resolve,join,relative,dirname,isAbsolute}=await import('node:path');
-const text=await readFile(new URL('../../core/packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
+const text=await readFile(new URL('../../packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
 const canonicalJson=v=>v&&typeof v==='object'?Array.isArray(v)?'['+v.map(canonicalJson).join(',')+']':'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canonicalJson(v[k])).join(',')+'}':JSON.stringify(v);
 const sha=v=>createHash('sha256').update(v).digest('hex'),styleSha256=v=>sha(canonicalJson(v));
 const fail=code=>{throw Object.assign(Error(code),{code})},safeText=v=>typeof v==='string'&&v.length>0;
@@ -1341,4 +1428,55 @@ test('display policy: Traditional characters are shown Simplified, verbatim memb
   assert.equal(r.subtitleDisplay.units[0].text,'你还有钱吗？乐观一点');
   assert.equal(JSON.stringify(f.input.content),before,'authored cues and their artifacts are unchanged');
  }finally{await f.cleanup();}
+});
+
+test('card streaming checks keep the task live without rehashing the card on each stream chunk',async t=>{
+ const f=await cardScopeFixture(t),digest=f.hostEnv.fullDigest;let pins=0;
+ f.hostEnv.fullDigest=value=>{if(value===f.bound||value===f.pipeline)pins++;return digest(value);};
+ const owned=f.control.captureWork(f.bound),shared=f.settings.taskSettingsAccessor();
+ await owned.run(async()=>{
+  const start=pins;
+  for(let i=0;i<25;i++){assert.equal(shared.current(),owned.snapshot);assert.equal(shared.task().taskId,f.bound.task.taskId);}
+  assert.equal(pins,start,'the immutable input was already checked at the file boundary');
+  f.pipeline.data.stop={requestedAt:'now'};
+  assert.throws(()=>shared.current(),{code:'TASK_EXECUTION_UNTRUSTED'});
+ },async()=>{});
+});
+
+test('the prepare adapter forwards platformCopy, which the tool schema offers and the engine accepts',async()=>{
+ const {createHash}=await import('node:crypto');
+ const source=readFileSync(new URL('../../packages/settings/video-settings/src/index.ts',import.meta.url),'utf8');
+ const start=source.indexOf('  prepareGeneration(args:'),end=source.indexOf('\n  }\n',start);
+ assert.ok(start>=0&&end>start);
+ const Adapter=new Function('createHash',stripTypeScriptTypes('class Adapter {\n'+source.slice(start,end)+'\n  }\n}',{mode:'transform'})+'; return Adapter;')(createHash);
+ const adapter=new Adapter(),calls=[];adapter.engine={prepareGeneration:(...values)=>{calls.push(values);return Promise.resolve({ok:true});}};
+ const exec={agent:{session:{id:'session-a'}},callId:'call-a'},readHuman=()=>({}),platformCopy={douyin:{title:'标题',description:'简介'}};
+ assert.deepEqual(await adapter.prepareGeneration({selection:{},topic:'主题',platformCopy},exec,{readHuman}),{ok:true});
+ assert.deepEqual(calls[0][0].platformCopy,platformCopy);assert.equal(calls[0][0].operationId,'call-a');assert.equal(calls[0][2].readHuman,readHuman);
+ assert.throws(()=>adapter.prepareGeneration({selection:{},unexpected:true},exec,{readHuman}),/GENERATION_TOOL_INPUT_INVALID/);
+});
+
+// 107 field failure after offline prepare: a schedule plan is identified by the SHA-256 of its saved definition,
+// a goal plan by a positive integer revision. The durable request intent validates each by its own kind, on the
+// first save and when a stored intent is read back for reconciliation.
+test('durable request intent keeps each plan kind\'s own revision identity on first save and reload',()=>{
+ const source=readFileSync(new URL('../../app/input/packages/dsh-ark-generation/lib/durable-generation.mjs',import.meta.url),'utf8');
+ const slice=(from,to)=>{const start=source.indexOf(from),end=source.indexOf(to,start+from.length);assert.ok(start>=0&&end>start,from);return source.slice(start,end);};
+ const requestIntent=new Function(slice('const HEX =','\nconst ACTIVE')+'\n'+slice('export class DurableGenerationError','function relative(').replace('export class','class')
+  +slice('function requestIntent(value)','function preparationSnapshot(')+'; return requestIntent;')();
+ const base={sessionId:'session-a',humanMessageId:'human-a',contentSha256:'a'.repeat(64)};
+ const intent=plan=>({mode:'generate',source:{...base,...plan}});
+ const schedule={planId:'schedule:schedule-97eb635e',planRevision:'b'.repeat(64)},goal={planId:'goal-1',planRevision:3};
+ for(const plan of [schedule,goal,{}]){
+  const stored=requestIntent(intent(plan));
+  // Reconciliation re-derives the intent from the stored JSON and compares it with the current one.
+  assert.equal(requestIntent(JSON.parse(stored)),stored);
+  assert.deepEqual(JSON.parse(stored).source,{...base,...plan});
+ }
+ // A different revision of the same plan is a different intent, so it cannot pass as the stored one.
+ assert.notEqual(requestIntent(intent({...schedule,planRevision:'c'.repeat(64)})),requestIntent(intent(schedule)));
+ assert.notEqual(requestIntent(intent({...goal,planRevision:4})),requestIntent(intent(goal)));
+ for(const malformed of [{...schedule,planRevision:3},{...schedule,planRevision:'B'.repeat(64)},{...schedule,planRevision:'b'.repeat(63)},
+  {...goal,planRevision:'b'.repeat(64)},{...goal,planRevision:0},{...goal,planRevision:'3'},{planId:'goal-1'},{planRevision:3}])
+  assert.throws(()=>requestIntent(intent(malformed)),{code:'DURABLE_INPUT_INVALID'},JSON.stringify(malformed));
 });

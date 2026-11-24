@@ -1,0 +1,101 @@
+{
+  "schema": "huizuo-golden-task-record-fixture.v1",
+  "class": "completed",
+  "synthetic": true,
+  "description": "Finished produce pipeline: render DONE with evidence, subtitles/cover/card DONE; recovery decides nothing left to run; the report is COMPLETED with cost evidence UNKNOWN (unverified cost is never zero).",
+  "handle": "a100000000000001",
+  "record": {
+    "schema": "huizuo-task-record.v1",
+    "session": "a100000000000001",
+    "updatedAt": "2025-10-20T22:40:00.000Z",
+    "identity": {
+      "sessionId": "golden-session-completed",
+      "taskId": "golden-task-1",
+      "workId": "golden-work-1",
+      "displayId": "GOLDEN-0001",
+      "latestVersion": 1
+    },
+    "versions": [
+      {
+        "version": 1,
+        "taskId": "golden-task-1",
+        "sessionId": "golden-session-completed",
+        "workId": "golden-work-1",
+        "outputRoot": "/golden/out",
+        "video": "/golden/out/v1.mp4",
+        "manifestPath": "/golden/out/v1-manifest.json",
+        "redoOf": null
+      }
+    ],
+    "publish": {},
+    "ark": {},
+    "delivery": {
+      "status": "REGISTERED",
+      "at": "2025-10-20T22:40:09.000Z"
+    },
+    "lastOutputRoot": null,
+    "receipts": [],
+    "writes": [],
+    "pipelines": {
+      "produce-1": {
+        "id": "produce-1",
+        "kind": "produce",
+        "status": "DONE",
+        "createdAt": "2025-10-20T22:40:01.000Z",
+        "updatedAt": "2025-10-20T22:40:08.000Z",
+        "steps": [
+          {
+            "stage": "render",
+            "name": "video_settings_render",
+            "state": "DONE",
+            "at": "2025-10-20T22:40:02.000Z",
+            "end": "2025-10-20T22:40:07.000Z",
+            "callId": "call-1",
+            "operationId": "golden-op-1"
+          }
+        ],
+        "data": {
+          "workId": "golden-work-1",
+          "version": 1,
+          "manifestPath": "/golden/out/v1-manifest.json",
+          "video": "/golden/out/v1.mp4",
+          "checks": "subtitle:pass",
+          "cover": "/golden/out/v1-cover.png",
+          "coverSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "deliveryCard": {
+            "workId": "golden-work-1",
+            "version": 1,
+            "recordDigest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+          }
+        }
+      }
+    }
+  },
+  "expect": {
+    "stepOutcomes": {
+      "pipelineId": "produce-1",
+      "resumeAction": "NONE",
+      "resumeFrom": null,
+      "steps": {
+        "asr": "NOT_REQUESTED",
+        "cutPlan": "NOT_REQUESTED",
+        "render": "DONE",
+        "subtitles": "DONE",
+        "cover": "DONE",
+        "card": "DONE"
+      }
+    },
+    "report": {
+      "status": "COMPLETED",
+      "itemState": "SUCCEEDED"
+    },
+    "summaryIncludes": [
+      "任务：",
+      "交付卡：REGISTERED"
+    ],
+    "summaryExcludes": [
+      "历史未完成流程",
+      "待处理"
+    ]
+  }
+}

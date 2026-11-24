@@ -1,0 +1,28 @@
+{
+  "schema": "huizuo-golden-user-patch-fixture.v1",
+  "class": "corrupt-home-layer-fail-loud",
+  "synthetic": true,
+  "byteOrigin": "real-write-path (profile layer) + synthetic user-authored home bytes, then one documented replacement with unparsable YAML (documented synthetic corruption of the home layer)",
+  "description": "The Harness-home patch layer is present but unparsable. A present patch file that cannot apply is a misconfiguration and must fail loud at boot, never be silently skipped (loadOptionalPatches contract): both the direct loader and the launcher's readProfilePatches throw the parse diagnostic. The profile layer is unaffected and still parses; neither layer's bytes are ever rewritten by a refused read.",
+  "profileName": "desktop",
+  "files": {
+    "cordis.patch.yml": "# Your patch layer for this dsh profile, applied after every bundle layer:\n# a top-level YAML array of loader patch entries (id-targeted config\n# overrides, disables, and insert lists; `!!js` expressions allowed).\n[ { id: agent-loop, disabled: true } ]\n",
+    "package.json": "{\n  \"name\": \"dsh-profile-desktop\",\n  \"private\": true,\n  \"dependencies\": {},\n  \"dsh\": {\n    \"profile\": {\n      \"bundles\": [\n        \"@deepseek-ai/dsh-base\",\n        \"@deepseek-ai/dsh-web-app\"\n      ]\n    }\n  }\n}\n",
+    "pnpm-workspace.yaml": "packages:\n  - .\n\nnodeLinker: hoisted\nautoInstallPeers: false\n"
+  },
+  "modes": {
+    "cordis.patch.yml": "600"
+  },
+  "homeFiles": {
+    "cordis.patch.yml": "invalid: [unclosed\n"
+  },
+  "expect": {
+    "homeCorrupt": "failed to parse patches ",
+    "profilePatches": [
+      {
+        "id": "agent-loop",
+        "disabled": true
+      }
+    ]
+  }
+}

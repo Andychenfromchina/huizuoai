@@ -1,3 +1,9 @@
+// stage2-r80 migration note: adapted from the R71 source tree
+// (tests/migration/cover-only-engine.test.mjs, sha256 805f47d814b10d748c0e763d797708f54d580498cc6848ea35720680ba76dbab).
+// The only executable change is the video-settings engine path:
+// core/packages/settings/video-settings/src/engine.ts (R71 layout) ->
+// packages/settings/video-settings/src/engine.ts (candidate layout).
+// Assertions and all other bytes are unchanged.
 import test,{after} from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -8,7 +14,8 @@ import {resolve,join,relative,dirname,isAbsolute} from 'node:path';
 import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {stripTypeScriptTypes} from 'node:module';
-const text=await readFile(new URL('../../core/packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
+import {fileURLToPath} from 'node:url';
+const text=await readFile(new URL('../../packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
 const canonicalJson=v=>v&&typeof v==='object'?Array.isArray(v)?'['+v.map(canonicalJson).join(',')+']':'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canonicalJson(v[k])).join(',')+'}':JSON.stringify(v);
 const sha=v=>createHash('sha256').update(v).digest('hex'),styleSha256=v=>sha(canonicalJson(v));
 const fail=code=>{throw Object.assign(Error(code),{code})},safeText=v=>typeof v==='string'&&v.length>0;
@@ -80,6 +87,9 @@ test('a delivered generation receives only a cover render with frozen task style
   return {action:'render',render:{version:2}};
  };
  const request={action:'repair',ownerEpoch:'epoch',workId:'work',version:1,operationId:'cover-new',coverRevision:{title:'新标题'},draftRefs:[{draftId:'task-cover',version:2}]};
+ await assert.rejects(instance.repairGeneratedCover({...request,coverRevision:{}},original,{ownerKey:'owner',check(){}},undefined,
+  {assertCurrent:async()=>{authorityChecks++}},new AbortController().signal),e=>e.code==='COVER_TITLE_REQUIRED');
+ assert.equal(rendered,undefined,'a work topic alone must not authorize drawing a cover title');
  const result=await instance.repairGeneratedCover(request,original,{ownerKey:'owner',check(){}},undefined,{assertCurrent:async()=>{authorityChecks++}},new AbortController().signal);
  assert.equal(result.version,2);assert.deepEqual(original,before);
  assert.deepEqual(JSON.parse(JSON.stringify(rendered.request.draftRefs)),request.draftRefs);
@@ -219,7 +229,7 @@ print(json.dumps({'seconds':frame_seconds,'frame':selection['outputFrame']}))
 for(const [rate,out,speed] of [['120','240',2],['120','360',3],['120','480',4],['30000/1001','90000/1001',3],['30000/1001','7500/1001',.25]])test('source '+rate+' × '+speed+' agrees across inner mapper, outer consumer and both receipt readers',async()=>{
  const num=s=>{const[n,d=1]=s.split('/').map(Number);return n/d},sourceFps=num(rate),outputFps=num(out);
  const a=Math.ceil(10*sourceFps-1e-8),b=Math.ceil(40*sourceFps-1e-8),segments=[{sourceStartFrame:a,sourceEndFrame:b,outputStartFrame:0,outputEndFrame:b-a}];
- const p=spawnSync('python3',['-B','-',new URL('../../app/input/packages/dsh-local-media-drawing/',import.meta.url).pathname,JSON.stringify({sourceRate:rate,outputRate:out,segments,count:b-a})],{input:clocks,encoding:'utf8'});
+ const p=spawnSync('python3',['-B','-',fileURLToPath(new URL('../../app/input/packages/dsh-local-media-drawing/',import.meta.url)),JSON.stringify({sourceRate:rate,outputRate:out,segments,count:b-a})],{input:clocks,encoding:'utf8'});
  assert.equal(p.status,0,p.stderr);const actual=JSON.parse(p.stdout),frame=Math.ceil(32*sourceFps-1e-8)-a;
  assert.equal(actual.frame,frame);assert.equal(actual.seconds,frame/outputFps);
  for(const legacy of [false,true])await receiptCase({legacy,mutate(i,e){i.editing.speed=speed;e.settings.speed=speed;e.comparison.frameRate=rate;e.qc.technical.frameRate=out;e.segments=segments;e.qc.technical.frameCount=b-a;}},async({run})=>assert.equal((await run()).source.frameSeconds,actual.seconds));

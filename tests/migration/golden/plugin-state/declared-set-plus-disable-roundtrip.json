@@ -1,0 +1,65 @@
+{
+  "schema": "huizuo-golden-plugin-state-fixture.v1",
+  "class": "declared-set-plus-disable-roundtrip",
+  "synthetic": true,
+  "byteOrigin": "real-write-path",
+  "description": "Profile `desktop` initialized by the real initProfile, then the declaration set extended as a real installation records it: the exact-save dependency record `@acme/dsh-extra`: `1.4.2` and the bundle selection append, both persisted by the real plugin-manager saveManifest (atomic, mode 0600 — the bundles-array append is selectBundle's documented transformation applied by hand because constructing the Cordis-hosted service needs pnpm and a live loader, an offline boundary), then the real writePluginEnabled disable of the bundle's row. Pins: exact bytes with 0600 modes, the manifest round-trip through readProfileManifest, the skipped-bundle set and offline resolution diagnostics in declaration order, the enablement layer parse, the composition warning for the row whose bundle cannot resolve offline (the enablement bytes are kept, never pruned), a clean load performing no writes, and the full redundant-disable → enable → re-disable round trip through the real writer.",
+  "profileName": "desktop",
+  "files": {
+    "cordis.patch.yml": "# Your patch layer for this dsh profile, applied after every bundle layer:\n# a top-level YAML array of loader patch entries (id-targeted config\n# overrides, disables, and insert lists; `!!js` expressions allowed).\n[ { id: acme-extra-row, disabled: true } ]\n",
+    "package.json": "{\n  \"name\": \"dsh-profile-desktop\",\n  \"private\": true,\n  \"dependencies\": {\n    \"@acme/dsh-extra\": \"1.4.2\"\n  },\n  \"dsh\": {\n    \"profile\": {\n      \"bundles\": [\n        \"@deepseek-ai/dsh-base\",\n        \"@deepseek-ai/dsh-web-app\",\n        \"@acme/dsh-extra\"\n      ]\n    }\n  }\n}\n",
+    "pnpm-workspace.yaml": "packages:\n  - .\n\nnodeLinker: hoisted\nautoInstallPeers: false\n"
+  },
+  "modes": {
+    "cordis.patch.yml": "600",
+    "package.json": "600"
+  },
+  "expect": {
+    "load": "ok",
+    "writeOnLoad": "none",
+    "layers": [],
+    "skippedBundles": [
+      "@deepseek-ai/dsh-base",
+      "@deepseek-ai/dsh-web-app",
+      "@acme/dsh-extra"
+    ],
+    "skipReasonIncludes": {
+      "@deepseek-ai/dsh-base": [
+        "cannot resolve profile bundle"
+      ],
+      "@deepseek-ai/dsh-web-app": [
+        "cannot resolve profile bundle"
+      ],
+      "@acme/dsh-extra": [
+        "cannot resolve profile bundle"
+      ]
+    },
+    "manifest": {
+      "bundles": [
+        "@deepseek-ai/dsh-base",
+        "@deepseek-ai/dsh-web-app",
+        "@acme/dsh-extra"
+      ],
+      "dependencies": {
+        "@acme/dsh-extra": "1.4.2"
+      }
+    },
+    "patchParses": [
+      {
+        "id": "acme-extra-row",
+        "disabled": true
+      }
+    ],
+    "compose": {
+      "warnings": [
+        "patch: entry \"acme-extra-row\" not found"
+      ],
+      "entries": []
+    },
+    "writerRoundTrip": {
+      "id": "acme-extra-row",
+      "name": "@acme/dsh-extra",
+      "enabledBytes": "# Your patch layer for this dsh profile, applied after every bundle layer:\n# a top-level YAML array of loader patch entries (id-targeted config\n# overrides, disables, and insert lists; `!!js` expressions allowed).\n[ { id: acme-extra-row, disabled: false } ]\n"
+    }
+  }
+}

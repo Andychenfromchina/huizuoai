@@ -1,0 +1,170 @@
+{
+  "schema": "huizuo-golden-work-fixture.v1",
+  "class": "subtitle-cover-plan",
+  "synthetic": true,
+  "description": "Subtitled selection with an authored cover plan and one presented frame of evidence: recovery keeps the plan and frame evidence byte-exact, selectedRenderInputs projects the authored title/subtitle and the keep-words range, and a range that no longer preserves the source is refused.",
+  "ownerKey": "7ff0daf83bdad6b0e66484bd924c1ec3040b072cab88a313987ca993f9899797",
+  "ledger": {
+    "days": {},
+    "events": {},
+    "operations": {},
+    "ownerKey": "7ff0daf83bdad6b0e66484bd924c1ec3040b072cab88a313987ca993f9899797",
+    "preparations": {
+      "fb827c7019502769fe1f540686bf16ca71e6e579f5b8e51436ca7ff336fb88fd": {
+        "attempts": [
+          {
+            "attemptId": "golden-attempt-1",
+            "errorCode": null,
+            "frameEvidence": {
+              "clockId": "golden-clock",
+              "coverRequirements": {
+                "frame": false,
+                "subtitle": true,
+                "title": true
+              },
+              "frames": [
+                {
+                  "frameId": "414b3764c69ac745a2c57b24af74a08b80aaef9809126bdc6fc840ae708ebd58",
+                  "observedFrameIndex": 50,
+                  "observedSeconds": 2,
+                  "png": {
+                    "bytes": 1000,
+                    "height": 1920,
+                    "path": "/golden/frame.png",
+                    "sha256": "7777777777777777777777777777777777777777777777777777777777777777",
+                    "width": 1080
+                  },
+                  "presentation": {
+                    "imageIndex": 0,
+                    "parentResultSeq": 2
+                  },
+                  "readImage": {
+                    "attachment": {
+                      "attachmentId": "golden-att-1",
+                      "bytes": 1000,
+                      "height": 1920,
+                      "mediaType": "image/png",
+                      "width": 1080
+                    },
+                    "callId": "golden-call-read-1",
+                    "parentCallId": "golden-call-parent-1"
+                  },
+                  "requestedSeconds": 2
+                }
+              ],
+              "planUse": {
+                "assistantMessageSeq": 5,
+                "callId": "golden-call-plan-1"
+              }
+            },
+            "hostAdopted": false,
+            "result": {
+              "content": {
+                "format": "golden-transcript",
+                "text": "黄金第一句。黄金第二句。"
+              },
+              "emptyResult": false,
+              "processSettled": true,
+              "status": "TRANSCRIBED_NOT_QC"
+            },
+            "stage": "ADOPTED",
+            "startedAt": "2025-10-20T22:40:01.000Z",
+            "status": "TRANSCRIBED_NOT_QC",
+            "updatedAt": "2025-10-20T22:40:02.000Z"
+          }
+        ],
+        "cancelled": false,
+        "createdAt": "2025-10-20T22:40:00.000Z",
+        "currentAttemptId": "golden-attempt-1",
+        "cwd": "/golden/cwd",
+        "intentDigest": "20c38b614ee8cfd028687907ef1d5bf40d925a87ccf4bc232fb42414c2ad244b",
+        "operationId": "golden-op-subtitle-cover",
+        "ownerKey": "7ff0daf83bdad6b0e66484bd924c1ec3040b072cab88a313987ca993f9899797",
+        "render": null,
+        "selection": {
+          "cwd": "/golden/cwd",
+          "request": {
+            "operationId": "golden-op-subtitle-cover",
+            "selectionGoal": "黄金合成字幕封面目标",
+            "task": {
+              "sessionId": "golden-session-works",
+              "taskId": "golden-task-works"
+            }
+          },
+          "selected": {
+            "content": {
+              "subtitle": "原始副标题",
+              "subtitleCues": [
+                {
+                  "end": 10,
+                  "start": 0,
+                  "text": "黄金第一句。黄金第二句。"
+                }
+              ],
+              "title": "原始标题"
+            },
+            "editing": {},
+            "ingest": {
+              "clock": {
+                "durationSeconds": 10,
+                "frameCount": 250,
+                "frameRate": {
+                  "denominator": 1,
+                  "numerator": 25
+                },
+                "id": "golden-clock"
+              },
+              "workingSource": {
+                "kind": "video",
+                "path": "/golden/source.mp4",
+                "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            },
+            "source": {
+              "kind": "video",
+              "path": "/golden/source.mp4",
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "styles": {
+              "editing": {}
+            }
+          }
+        },
+        "selectionPlan": {
+          "attemptId": "golden-attempt-1",
+          "cover": {
+            "subtitle": "黄金副标题",
+            "title": "黄金标题"
+          },
+          "ranges": [
+            {
+              "endSeconds": 10,
+              "startSeconds": 0
+            }
+          ],
+          "reason": "黄金合成字幕封面",
+          "transcriptSha256": "6224cf2eaf5dd1a092216cff5cca7d8cf6ec1924cda13973888d35778120413c"
+        },
+        "task": {
+          "sessionId": "golden-session-works",
+          "taskId": "golden-task-works"
+        },
+        "updatedAt": "2025-10-20T22:40:03.000Z"
+      }
+    },
+    "revision": 1,
+    "schemaVersion": 1,
+    "works": {}
+  },
+  "expect": {
+    "revision": 1,
+    "preparations": {
+      "fb827c7019502769fe1f540686bf16ca71e6e579f5b8e51436ca7ff336fb88fd": {
+        "cover": {
+          "title": "黄金标题",
+          "subtitle": "黄金副标题"
+        }
+      }
+    }
+  }
+}

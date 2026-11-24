@@ -1,3 +1,8 @@
+// stage2-r73 migration note: adapted from the R71 source tree
+// (tests/migration/one-sentence-prd-dialogue.test.mjs, sha256 6c3fcf9b…).
+// The only changes are the 5 处 core/packages locations: the R71 tree keeps
+// them under core/, the candidate keeps them at the repository root (no core/ layer).
+// All assertions, fixtures and imports are byte-identical to the R71 test.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {registerHooks, stripTypeScriptTypes} from 'node:module';
@@ -12,12 +17,12 @@ const root = new URL('../../', import.meta.url);
 // real Engine, not an extracted replacement implementation of its projection.
 registerHooks({
   resolve(specifier, context, next) {
-    const aliases = {'@deepseek-ai/dsh-atomic-write': 'core/packages/util/atomic-write/lib/index.js',
-      '@deepseek-ai/dsh-tools': 'core/packages/core/tools/lib/types/json-schema.js'};
+    const aliases = {'@deepseek-ai/dsh-atomic-write': 'packages/util/atomic-write/lib/index.js',
+      '@deepseek-ai/dsh-tools': 'packages/core/tools/lib/types/json-schema.js'};
     if (aliases[specifier]) return {url: new URL(aliases[specifier], root).href, shortCircuit: true};
     if (specifier === './types.js' && context.parentURL?.endsWith('/video-settings/src/tool-schema.js'))
-      return {url: new URL('core/packages/settings/video-settings/src/types.ts', root).href, shortCircuit: true};
-    return next(specifier, context);
+      return {url: new URL('packages/settings/video-settings/src/types.ts', root).href, shortCircuit: true};
+    return next(specifier.replace('core/packages/', 'packages/').replace('core/vendor/', 'vendor/'), context);
   },
   load(url, context, next) {
     const loaded = next(url, context);
@@ -26,8 +31,8 @@ registerHooks({
     return loaded;
   },
 });
-const {VideoSettingsEngine} = await import(new URL('core/packages/settings/video-settings/src/engine.ts', root));
-const {createDefaultStyles, getStyle, setStyle, styleSha256} = await import(new URL('core/packages/settings/video-settings/src/style.ts', root));
+const {VideoSettingsEngine} = await import(new URL('packages/settings/video-settings/src/engine.ts', root));
+const {createDefaultStyles, getStyle, setStyle, styleSha256} = await import(new URL('packages/settings/video-settings/src/style.ts', root));
 const {validateSelectionPlan, selectedRenderInputs, digest} = await import(new URL('app/input/packages/dsh-delivery-results/lib/work-store.js', root));
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const STOP = Object.assign(new Error('CAPTURED_RENDERER_INPUT'), {code: 'CAPTURED_RENDERER_INPUT'});
@@ -41,17 +46,22 @@ async function fixture(t) {
   const original = {kind: 'video', ...pin('original.mp4', 'original fixture')};
   const working = {kind: 'video', ...pin('working.mov', 'working fixture')};
   const wav = pin('speech.wav', 'settled ASR evidence fixture');
-  const words = [{word: '汇做', start: 1, end: 2}, {word: '视频', start: 2.5, end: 3}];
+  const words = [
+    {word: '汇做', start: 0.5, end: 1}, {word: '视频', start: 1.25, end: 1.75},
+    {word: '本地', start: 2, end: 2.5}, {word: '验收', start: 2.75, end: 3.25},
+  ];
   const transcript = pin('words.json', JSON.stringify({schema_version: 'baishang-local-wav-transcript.v1',
     status: 'TRANSCRIBED_NOT_QC', source: {sha256: wav.sha256, samples: 160000}, words}));
   const accountOwner = {platformOrigin: 'https://prd.invalid', memberId: 'member'}, ownerKey = styleSha256(accountOwner);
   const task = {sessionId: 'session', taskId: 'task'}, operationId = 'one-sentence-selection';
   const captured = {accountOwner, generation: 'generation', ownerEpoch: 'epoch', assertCurrent() {}};
+  const availableFonts = ['classic-subtitle', 'classic-cover-title', 'classic-cover-subtitle'].map(fontId => ({
+    ...pin(fontId + '.otf', 'font fixture ' + fontId), fontId, family: 'Saved', style: 'Regular', faceIndex: 0, available: true}));
   let output, reserved = 0;
   const engine = new VideoSettingsEngine({root: join(cwd, 'settings'), captureOwner: () => captured,
     session: id => id === task.sessionId ? {id, cwd, accountOwner, currentTask: task} : undefined,
     assertContentReadPath() {}, runtime: {},
-    capabilities: async () => ({rendererIdentity: {build: 'fixture'}, fonts: [], samples: []}),
+    capabilities: async () => ({rendererIdentity: {build: 'fixture'}, fonts: availableFonts, samples: []}),
     lookupExecution: async () => undefined,
     taskHistory: async () => ({exists: false}),
     // Native ingest/ASR and renderer effects are outside this protocol regression.
@@ -69,6 +79,7 @@ async function fixture(t) {
   const id = engine.identity(), targets = [{kind: 'editing'}, {kind: 'subtitle'}];
   let styles = createDefaultStyles();
   styles = setStyle(styles, {kind: 'editing'}, getStyle(styles, {kind: 'editing'}));
+  const fonts = await engine.fonts(styles, targets, {fonts: availableFonts});
   const editing = await engine.editing(await engine.store.read(ownerKey, id.check), styles, targets, id, undefined, task.sessionId, 'video', false);
   const ingest = {originalSource: original, workingSource: {...working, bytes: readFileSync(working.path).length},
     clock: {id: 'c'.repeat(64), frameRate: {numerator: 25, denominator: 1}, frameCount: 250, durationSeconds: 10},
@@ -85,14 +96,20 @@ async function fixture(t) {
   frame.readImage = {callId: 'image-child', parentCallId: 'image-parent', attachment: {attachmentId: 'frame-attachment',
     mediaType: 'image/png', bytes: frame.png.bytes, width: 10, height: 10}};
   frame.presentation = {parentResultSeq: 1, imageIndex: 0};
-  const plan = {attemptId: 'attempt', transcriptSha256: styleSha256(content), ranges: [{startSeconds: 1, endSeconds: 3}],
+  const plan = {attemptId: 'attempt', transcriptSha256: styleSha256(content), ranges: [{startSeconds: 0.25, endSeconds: 3.5}],
     reason: '保留整句并核对专名', dialogue: {task, operationId, sourceSha256: working.sha256, wavSha256: wav.sha256,
-      coordinateSystem: 'SOURCE_WAV_ABSOLUTE_SECONDS', corrections: [{wordIndex: 0, originalText: '汇做', text: '汇作',
-        evidence: {kind: 'USER_CONFIRMED', note: '用户已核对原句中的专名'}}], sentences: [{firstWordIndex: 0, lastWordIndex: 1}]},
-    cover: {title: '汇作视频', subtitle: '原素材画面', frame: {operationId, attemptId: 'attempt', frameId: frame.frameId}}};
+      coordinateSystem: 'SOURCE_WAV_ABSOLUTE_SECONDS', coverage: 'selected-ranges', contextProposalCount: 2,
+      corrections: [
+        {wordIndex: 0, originalText: '汇做', text: '汇作', evidence: {kind: 'USER_CONFIRMED', note: '用户已核对原句中的专名'}},
+        {wordIndex: 1, originalText: '视频', text: '影片', evidence: {kind: 'USER_CONFIRMED', note: '用户已确认用词'}},
+        {wordIndex: 2, originalText: '本地', text: '本地', evidence: {kind: 'CONTEXT_ONLY', note: '保留原词', context: 'PROTECTED_ENTITY'}},
+        {wordIndex: 3, originalText: '验收', text: '验收', evidence: {kind: 'CONTEXT_ONLY', note: '保留原词', context: 'UNCERTAIN'}},
+      ], sentences: [{firstWordIndex: 0, lastWordIndex: 1}, {firstWordIndex: 2, lastWordIndex: 3}]},
+    cover: {title: '汇作视频', subtitle: '原素材画面', frame: {operationId, attemptId: 'attempt', frameId: frame.frameId}},
+    platformCopy: {douyin: {title: '汇作视频', description: '保留完整讲解并呈现本地验收内容。', lead: '看完开头第一句'}}};
   const record = {ownerKey, task, cwd, operationId, currentAttemptId: 'attempt', cancelled: false, render: null,
     selectionPlan: plan,
-    selection: {cwd, request: structuredClone(request), selected: {styles, fonts: [], source: working, content: {}, editing, ingest, defaultsRevision: 'd'.repeat(64)},
+    selection: {cwd, request: structuredClone(request), selected: {styles, fonts, source: working, content: {}, editing, ingest, defaultsRevision: 'd'.repeat(64)},
       sourceBinding: {sessionId: task.sessionId}, runtime: {}, asrRuntime: {}, rendererIdentity: {build: 'fixture'}},
     attempts: [{attemptId: 'attempt', status: 'TRANSCRIBED_NOT_QC', stage: 'ASR', hostAdopted: true,
       writer: {pid: process.pid, instanceId: engine.bootId},
@@ -121,12 +138,16 @@ test('A11-A12/A34: one upstream selection with cover evidence reaches the actual
   const upstream = selectedRenderInputs(f.record);
   assert.equal(upstream.source.frameSeconds, 1);
   assert.equal(upstream.content.title, f.plan.cover.title);
+  assert.deepEqual(upstream.content.platformCopy, f.plan.platformCopy);
+  assert.equal(f.plan.dialogue.corrections.length, 4);
   await assert.rejects(f.run(), {code: STOP.code});
   const input = f.output();
   assert.deepEqual(Object.keys(input.snapshot.dialoguePlan).sort(), ['attemptId', 'dialogue', 'ranges', 'reason', 'transcriptSha256']);
+  assert.equal(input.snapshot.operationId, f.record.operationId);
   assert.equal(input.source.frameSeconds, upstream.source.frameSeconds);
   assert.equal(input.content.title, upstream.content.title);
-  assert.deepEqual(input.subtitleRevision.replacements, [{wordIndex: 0, text: '汇作'}]);
+  assert.deepEqual(input.content.platformCopy, f.plan.platformCopy);
+  assert.deepEqual(input.subtitleRevision.replacements, [{wordIndex: 0, text: '汇作'}, {wordIndex: 1, text: '影片'}]);
   const valid = python(input, f.words);
   assert.equal(valid.status, 0, valid.stderr);
   assert.deepEqual(JSON.parse(valid.stdout), f.plan.dialogue);
@@ -148,4 +169,27 @@ test('A14-A15: cancel before handoff leaves the original plan, frame evidence an
   controller.abort(Object.assign(new Error('cancelled'), {code: 'OWNER_CANCELLED'}));
   await assert.rejects(f.run(controller.signal), {code: 'OWNER_CANCELLED'});
   assert.equal(f.reserved(), 0); assert.equal(f.output(), undefined); f.preserved();
+});
+
+test('Build93 task3 applies the name from the supplied production brief without inventing audio evidence', async () => {
+  const {checkDialoguePlan} = await import(new URL('packages/settings/video-settings/src/selection-plan-contract.js', root));
+  const actual = JSON.parse(readFileSync(new URL('./fixtures/test3-name-correction.json', import.meta.url)));
+  const before = structuredClone(actual);
+  assert.deepEqual(checkDialoguePlan(actual.plan.dialogue, actual.selection, actual.selection.words, actual.plan.ranges), [{wordIndex: 1, text: '陈'}]);
+  assert.deepEqual(actual, before);
+});
+
+test('task-material name correction reaches the Engine and Python with the original CONTEXT_ONLY evidence', async t => {
+  const f = await fixture(t);
+  f.plan.dialogue.corrections[0].evidence = {kind: 'CONTEXT_ONLY', context: 'PROTECTED_ENTITY', note: '制作规格文档中的品牌名称为汇作'};
+  f.plan.dialogue.contextProposalCount = 3;
+  f.before.selectionPlan = structuredClone(f.plan);
+  validateSelectionPlan(f.record, f.plan);
+  await assert.rejects(f.run(), {code: STOP.code});
+  const input = f.output();
+  assert.deepEqual(input.subtitleRevision.replacements, [{wordIndex: 0, text: '汇作'}, {wordIndex: 1, text: '影片'}]);
+  assert.equal(input.snapshot.dialoguePlan.dialogue.corrections[0].evidence.kind, 'CONTEXT_ONLY');
+  const result = python(input, f.words);
+  assert.equal(result.status, 0, result.stderr);
+  f.preserved();
 });

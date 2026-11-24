@@ -40,6 +40,14 @@ function clip(s, n) { return s.length <= n ? s : s.slice(0, n) + `…(+${s.lengt
 function leaves(value, path = [], out = []) {
   if (path.length > 6) return out;
   if (Array.isArray(value)) {
+    if (path.join('.') === 'work.progress.actions') {
+      out.push({path, value:value.filter(item=>item?.enabled===true).map(({action,enabled})=>({action,enabled})), p:110});
+      return out;
+    }
+    if (path.slice(0,-1).join('.') === 'work.snapshot.dialoguePlan.dialogue' && ['sentences','corrections'].includes(path.at(-1))) {
+      out.push({path:[...path.slice(0,-1),path.at(-1)+'_count'],value:value.length,p:110});
+      return out;
+    }
     out.push({ path: [...path, '_count'], value: value.length, p: priority(path, 0) + 5 });
     value.slice(0, 6).forEach((v, i) => leaves(v, [...path, i], out));
     return out;

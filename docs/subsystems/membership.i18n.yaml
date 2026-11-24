@@ -1,0 +1,13 @@
+# Bilingual-pair consistency record for membership.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/subsystems/membership.md
+/membership-presentation:
+  en: 533528d706b9742a
+  zh: 8c5767580f1485d0
+/membership-presentation/operations-and-identity:
+  en: 6478fb3bccb281a8
+  zh: b28488f8ec41a9e5
+/membership-presentation/reads-and-recovery:
+  en: f0231483c57eeb4d
+  zh: ab3cce80b317945a

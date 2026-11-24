@@ -144,3 +144,17 @@ test('M26 cancellation after manual cleanup preserves only old saved account and
  const before=structuredClone(h.auth);await h.reopen();assert.equal(h.owner.getDisplay().status,'signed_out');assert.deepEqual(h.auth,before);
 });
 
+
+test('a disconnected helper after CAS is reconciled by reading the same record, without another write', async t => {
+  const h = await fixture(t, { record: null });
+  h.beforeCas = request => {
+    h.raw = request.nextBase64;
+    h.nativeWrites++;
+    throw new Error('MEMBERSHIP_NATIVE_CHANNEL_UNAVAILABLE');
+  };
+  const next = originalGrant();
+  await h.store.modifyRecord(key, () => next);
+  assert.equal(h.nativeWrites, 1);
+  assert.deepEqual(await h.store.readRecord(key), next);
+  assert.equal(h.fenceState, digest(h.raw));
+});

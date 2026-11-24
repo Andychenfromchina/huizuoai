@@ -15,8 +15,9 @@ export type TypertGatewayLike = Pick<import('@deepseek-ai/dsh-api-gateway').Type
 export declare function emptyBridgeUplink(): AsyncIterable<never>;
 /** Structural subset of dsh 0.1.2's Host Connection service. */
 export interface HostConnectionLike {
+    readonly browserPeer: import('@deepseek-ai/dsh-client-connection').PeerScope;
     createSharedFetchHandler(channel: '/api'): {
-        fetch(request: Request): Promise<Response>;
+        fetch(request: Request, peer: import('@deepseek-ai/dsh-client-connection').PeerScope): Promise<Response>;
     };
 }
 /** Build the dsh 0.1.2 Host implementation. */

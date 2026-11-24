@@ -1,5 +1,5 @@
 # Shared subtitle pixels for single-frame previews and timed video overlays.
-import argparse, hashlib, json, math, subprocess, wave, io, re, os, stat, struct, time, shutil, selectors, sys, copy
+import argparse, ctypes, hashlib, json, math, subprocess, wave, io, re, os, stat, struct, time, shutil, selectors, sys, copy
 from pathlib import Path
 from fractions import Fraction
 from PIL import Image, ImageDraw
@@ -611,9 +611,9 @@ def validate_subtitle_display(request, words):
 
 
 # Preserve original words, timing and hard sentence/pause/layer boundaries.
-# Among the minimum number of lines, avoid orphan/particle starts where possible.
-# The Host verifier uses the same capacity-bounded dynamic program (no long-run fallback).
+# Avoid connector/orphan boundaries first, then minimize lines. The Host verifier uses the same dynamic program.
 _SUBTITLE_PARTICLES = frozenset('吗嘛呢吧啊呀啦了的么哦喔呗嗎麼唄')
+_SUBTITLE_LINKERS = frozenset('跟和與与及並并而而且然後然后之後因为因為所以按照根據根据把被從从到對对讓让將将')
 _SUBTITLE_PUNCT = frozenset(',.?!;:，。？！、；：…—"“”\'‘’()（）《》 ')
 
 
@@ -621,9 +621,51 @@ def _subtitle_core(text):
     return ''.join(c for c in text if c not in _SUBTITLE_PUNCT)
 
 
+_ICU = None
+
+
+def _subtitle_word_boundaries(texts):
+    global _ICU
+    if _ICU is None:
+        _ICU = ctypes.CDLL('/usr/lib/libicucore.dylib')
+        _ICU.ubrk_open.restype = ctypes.c_void_p
+        _ICU.ubrk_open.argtypes = [ctypes.c_int, ctypes.c_char_p,
+                                   ctypes.POINTER(ctypes.c_uint16), ctypes.c_int32,
+                                   ctypes.POINTER(ctypes.c_int)]
+        _ICU.ubrk_first.restype = _ICU.ubrk_next.restype = ctypes.c_int32
+        _ICU.ubrk_first.argtypes = _ICU.ubrk_next.argtypes = [ctypes.c_void_p]
+        _ICU.ubrk_close.argtypes = [ctypes.c_void_p]
+    text = ''.join(texts)
+    if not text:
+        return {0}
+    raw = text.encode('utf-16-le')
+    units = (ctypes.c_uint16 * (len(raw) // 2)).from_buffer_copy(raw)
+    status = ctypes.c_int(0)
+    iterator = _ICU.ubrk_open(1, b'zh', units, len(units), ctypes.byref(status))
+    if not iterator or status.value > 0:
+        raise RuntimeError('SUBTITLE_WORD_SEGMENTATION_FAILED')
+    try:
+        positions = []
+        offset = _ICU.ubrk_next(iterator)
+        while offset != -1:
+            positions.append(offset)
+            offset = _ICU.ubrk_next(iterator)
+    finally:
+        _ICU.ubrk_close(iterator)
+    code_units = [0]
+    for character in text:
+        code_units.append(code_units[-1] + (2 if ord(character) > 0xffff else 1))
+    indexes = {units: index for index, units in enumerate(code_units)}
+    return {indexes[position] for position in positions}
+
+
 def _subtitle_pieces(texts, gaps, capacity):
     lengths = [len(t) for t in texts]
     cores = [_subtitle_core(t) for t in texts]
+    boundaries = _subtitle_word_boundaries(texts)
+    offsets = [0]
+    for length in lengths:
+        offsets.append(offsets[-1] + length)
     best = [(0, 0, 0, 0, 0)] + [None] * len(texts)
     prior = [0] * (len(texts) + 1)
     for end in range(1, len(texts) + 1):
@@ -634,9 +676,12 @@ def _subtitle_pieces(texts, gaps, capacity):
             if size > capacity and end - start > 1:
                 break
             bad = int(not cores[start] or cores[start] in _SUBTITLE_PARTICLES or core_size <= 1)
+            bad += int(start and offsets[start] not in boundaries)
+            bad += 2 * int(end > start + 1 and cores[end - 1] in _SUBTITLE_LINKERS)
+            bad += int(end > start + 2 and cores[end - 2] in _SUBTITLE_LINKERS and len(cores[end - 1]) <= 1)
             joint = int(len(cores[start - 1]) >= 2) + int(len(cores[start]) >= 2) if start else 0
             old = best[start]
-            score = (old[0] + 1, old[1] + bad, old[2] - joint,
+            score = (old[0] + bad, old[1] + 1, old[2] - joint,
                      old[3] - (gaps[start] if start else 0), old[4] + size * size)
             if best[end] is None or score < best[end]:
                 best[end], prior[end] = score, start
@@ -648,11 +693,13 @@ def _subtitle_pieces(texts, gaps, capacity):
     return pieces[::-1]
 
 
-def timeline_cues(transcripts, settings=None, *, allow_empty=False, display_units=None, source_indices=None):
+def timeline_cues(transcripts, settings=None, *, allow_empty=False, display_units=None, source_indices=None, authored=False):
     """Group unchanged semantic words first, then attach bound display copies.
 
     Accept only explicit absolute coordinates on the same full WAV. Gaps stay
     gaps. Window-edge/low-confidence speech stays flagged, never called QC.
+    Authored sentences paginate within their supplied interval when they exceed
+    the saved line capacity; source words and ASR word timings remain unchanged.
     """
     style = CLASSIC if settings is None else settings
     capacity = style['maxCharsPerLine'] * style['maxLines']
@@ -707,8 +754,8 @@ def timeline_cues(transcripts, settings=None, *, allow_empty=False, display_unit
                     start < previous - 1e-8 or end <= start or end > last / 16000 + 1e-8):
                 raise ValueError('SUBTITLE_WORD_TIMING_OR_TEXT_INVALID')
             # Never invent per-character timing to split one ASR word.
-            # Build90 (claude-b89-hf13 port): hard breaks first (sentence boundary, pause, layered cue); lines are chosen below.
-            if not runs or 'layers' in word or 'layers' in runs[-1][-1][0] or word_index in boundaries or start - previous > 0.25:
+            # Sentence and layer boundaries are hard; pauses only guide the semantic split below.
+            if not runs or 'layers' in word or 'layers' in runs[-1][-1][0] or word_index in boundaries:
                 runs.append([])
             display_index = None
             if display_units is not None:
@@ -721,7 +768,8 @@ def timeline_cues(transcripts, settings=None, *, allow_empty=False, display_unit
             previous = end
         for run in runs:
             gaps = [0] + [math.floor((run[i][2] - run[i - 1][3]) * 1000 + 0.5) for i in range(1, len(run))]
-            for a, b in _subtitle_pieces([item[1] for item in run], gaps, capacity):
+            layout_texts = [display_units[item[4]]['text'] if display_units is not None and not authored else item[1] for item in run]
+            for a, b in _subtitle_pieces(layout_texts, gaps, capacity):
                 items, first_word = run[a:b], run[a][0]
                 cues.append({'text': ''.join(item[1] for item in items), 'start': items[0][2], 'end': items[-1][3],
                              **({'layers': first_word['layers']} if 'layers' in first_word else {})})
@@ -735,6 +783,24 @@ def timeline_cues(transcripts, settings=None, *, allow_empty=False, display_unit
             if 'layers' in cue:
                 _display_require(len(indices) == 1)
                 cue['display']['layers'] = copy.deepcopy(display_units[indices[0]]['layers'])
+    if authored:
+        # Authored cues provide sentence times, not ASR word times. Paginate only
+        # their display inside that interval; leave the source words untouched.
+        pages = []
+        for cue in cues:
+            visible = cue.get('display', {}).get('text', cue['text'])
+            basis = max((cue['text'], visible), key=len)
+            # Punctuation supplies a display-break preference, not a word timestamp.
+            pieces = (_subtitle_pieces(list(basis), [int(i > 0 and basis[i - 1] in _SUBTITLE_PUNCT) for i in range(len(basis))], capacity)
+                      if 'layers' not in cue and len(basis) > capacity else [(0, len(basis))])
+            for a, b in pieces:
+                page = {**cue, 'text': cue['text'][len(cue['text']) * a // len(basis):len(cue['text']) * b // len(basis)],
+                        'start': cue['start'] if a == 0 else cue['start'] + (cue['end'] - cue['start']) * a / len(basis),
+                        'end': cue['end'] if b == len(basis) else cue['start'] + (cue['end'] - cue['start']) * b / len(basis)}
+                if 'display' in cue:
+                    page['display'] = {**cue['display'], 'text': visible[len(visible) * a // len(basis):len(visible) * b // len(basis)]}
+                pages.append(page)
+        cues = pages
     return cues, sorted(warnings)
 
 

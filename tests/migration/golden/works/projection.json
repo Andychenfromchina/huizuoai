@@ -1,0 +1,139 @@
+{
+  "schema": "huizuo-golden-work-fixture.v1",
+  "class": "projection",
+  "synthetic": true,
+  "description": "Subtitle display projection pinned for both bases: AUTHORED_CUES (preview over authored cues, punctuation-light display text) and TRANSCRIPT_WORDS (final over pinned transcript + WAV evidence); the binding digest commits to owner, task, operation, source pin and every unit.",
+  "cases": [
+    {
+      "name": "authored-cues-preview",
+      "request": {
+        "mode": "preview",
+        "snapshot": {
+          "ownerKey": "7ff0daf83bdad6b0e66484bd924c1ec3040b072cab88a313987ca993f9899797",
+          "sessionId": "golden-session-works",
+          "taskId": "golden-task-works"
+        },
+        "content": {
+          "subtitleCues": [
+            {
+              "text": "黄金第一句。",
+              "start": 0,
+              "end": 2
+            },
+            {
+              "text": "黄金第二句？",
+              "start": 2,
+              "end": 4
+            }
+          ]
+        },
+        "source": {
+          "path": "/golden/source.mp4",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "kind": "video"
+        }
+      },
+      "semanticUnits": [
+        {
+          "text": "黄金第一句。",
+          "start": 0,
+          "end": 2
+        },
+        {
+          "text": "黄金第二句？",
+          "start": 2,
+          "end": 4
+        }
+      ],
+      "displayUnits": [
+        {
+          "text": "黄金第一句"
+        },
+        {
+          "text": "黄金第二句"
+        }
+      ],
+      "expect": {
+        "basis": "AUTHORED_CUES",
+        "bindingSha256": "d4535110f28fb9928b0d1c715dbc02ea0297d03163945eae65550a3261fa0fac",
+        "units": [
+          {
+            "sourceIndex": 0,
+            "sourceSha256": "27b888009192610030b93f69f4676ac22e30b16add2a1ca163f4d22358948d9e",
+            "text": "黄金第一句"
+          },
+          {
+            "sourceIndex": 1,
+            "sourceSha256": "98136d1c87eb90f664027c7b5fd20ced5da77196276bbc05475a7c160075640e",
+            "text": "黄金第二句"
+          }
+        ]
+      }
+    },
+    {
+      "name": "transcript-words-final",
+      "request": {
+        "mode": "final",
+        "snapshot": {
+          "ownerKey": "7ff0daf83bdad6b0e66484bd924c1ec3040b072cab88a313987ca993f9899797",
+          "sessionId": "golden-session-works",
+          "taskId": "golden-task-works",
+          "operationId": "golden-op-projection"
+        },
+        "content": {
+          "transcripts": [
+            {
+              "path": "/golden/transcript.json",
+              "sha256": "8888888888888888888888888888888888888888888888888888888888888888"
+            }
+          ],
+          "wav": {
+            "path": "/golden/audio.wav",
+            "sha256": "9999999999999999999999999999999999999999999999999999999999999999"
+          }
+        },
+        "source": {
+          "path": "/golden/source.mp4",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "kind": "video"
+        }
+      },
+      "semanticUnits": [
+        {
+          "text": "黄金第一句。",
+          "start": 0,
+          "end": 2
+        },
+        {
+          "text": "黄金第二句。",
+          "start": 2,
+          "end": 4
+        }
+      ],
+      "displayUnits": [
+        {
+          "text": "黄金第一句。"
+        },
+        {
+          "text": "黄金第二句。"
+        }
+      ],
+      "expect": {
+        "basis": "TRANSCRIPT_WORDS",
+        "bindingSha256": "f8f156de50504fe6f5c403ba278105cf709b969f43e15852b05144f8a4d74cbd",
+        "units": [
+          {
+            "sourceIndex": 0,
+            "sourceSha256": "27b888009192610030b93f69f4676ac22e30b16add2a1ca163f4d22358948d9e",
+            "text": "黄金第一句。"
+          },
+          {
+            "sourceIndex": 1,
+            "sourceSha256": "e768aeccda44142bb48a92aa8a3b65edada569eb2485650465ba4b42846863d6",
+            "text": "黄金第二句。"
+          }
+        ]
+      }
+    }
+  ]
+}

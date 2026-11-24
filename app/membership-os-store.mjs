@@ -53,10 +53,25 @@ export function createMembershipOSStore({ exchange, onRecordUpdated, restoreFenc
     queue = result.catch(() => {});
     return result;
   }
-  async function request(input) {
-    let reply;
+  async function request(input, allowReconnect = true) {
+    let reply, disconnected = false;
     try { reply = await exchange(input); }
-    catch { throw failure('UNCONFIRMED', input.op === 'cas' ? 'unknown' : 'not_attempted'); }
+    catch (error) {
+      if (!allowReconnect || error?.message !== 'MEMBERSHIP_NATIVE_CHANNEL_UNAVAILABLE') {
+        throw failure('UNCONFIRMED', input.op === 'cas' ? 'unknown' : 'not_attempted');
+      }
+      disconnected = true;
+    }
+    if (disconnected) {
+      if (input.op === 'read') return request(input, false);
+      // A disconnected helper may have written the grant. Reconcile the exact record with
+      // a read from the replacement signed helper before acknowledging the original CAS.
+      const actual = await request({ op: 'read' }, false).catch(() => undefined);
+      if (actual?.raw === input.nextBase64) {
+        return { status: input.expectedBase64 === input.nextBase64 ? 'unchanged' : 'committed', commit: 'confirmed' };
+      }
+      throw failure('UNCONFIRMED', input.op === 'cas' ? 'unknown' : 'not_attempted');
+    }
     // Do not attach raw output, input, transport exception or a cause to errors.
     if (!reply || typeof reply.stdout !== 'string' || Buffer.byteLength(reply.stdout) > 65536) {
       throw failure('PROTOCOL', input.op === 'cas' ? 'unknown' : 'not_attempted');

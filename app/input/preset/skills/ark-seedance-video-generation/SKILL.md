@@ -13,9 +13,11 @@ description: Prepare and generate video using the current user's Ark configurati
 
 准备器首次生成 v7 原任务并返回 PREPARED_OFFLINE；准备本身不调用供应商。价格缺失或过期显示未知，不阻止有效请求。后续提交、恢复、取消均使用原持久任务定位；提交结果未知时只能核对原任务，不能自动重新 Create。
 
+原视频已生成、用户要求继续完成字幕封面时，使用原回执的 `seedance_generate({jobPath:原任务路径})` 承接已有本地后期准备。Host 核对当前用户要求和原任务，返回 selection 上下文后，按该上下文读取素材，再用 `produce_video` 的 `selectionPlan` 续作。后期已完成后的封面修订沿同作品完成版处理。
+
 公开参数按模式分开：角色目录查询只传 `seedance_generate({mode:"status",characters:[角色名]})`；生成任务和后期进度用 `task_status({jobId:原回执值})`。只有原后期记录明确允许恢复时，使用 `seedance_generate({mode:"postprocess",jobId:原回执值,expectedAttempt:原回执的postprocess.attempt})`；没有 attempt 不猜数值，不附带 `cover`、`presentation` 或 `jobPath`。原作品卡已有恢复记录时沿该卡的既有恢复入口处理，不另起平行后期。
 
-`POSTPROCESS_NOT_FOUND` 表示原承接记录缺失，不是重新生成或让用户另存搬片的正常入口。`OUTCOME_UNKNOWN`、`RENDER_COMMIT_UNKNOWN` 或 `LOCAL_COMMIT_REQUIRES_TECHNICAL_RECOVERY` 时保留原任务、源视频、失败与费用未知，使用原 ID 只读核对并交技术定位实际提交边界；未找到文件或未观察到进程不证明未执行。不能向用户推荐新建同参数请求、改参数绕开原任务或把确认当作消除重复执行风险。生成成功与字幕/封面失败分别报告。
+`POSTPROCESS_NOT_FOUND` 表示原承接记录缺失，不是重新生成或让用户另存搬片的正常入口。`OUTCOME_UNKNOWN`、`RENDER_COMMIT_UNKNOWN` 或 `LOCAL_COMMIT_REQUIRES_TECHNICAL_RECOVERY` 时保留原任务、源视频、失败与费用未知，使用原 ID 核对后允许按原参数再次调用；Host 追加新尝试并分别核验实际提交、费用与作品结果，不改参数绕开原任务或伪造完成。生成成功与字幕/封面失败分别报告。
 
 
 最终可见字幕及主副标题（含横竖封面）默认不带标点，只有原用户明确要求使用或保留时才按指定范围覆盖；素材转录、模型文本或 job.topic 自带标点不算指示。按当前内容作无标点等义表达，保留数字与缩写意义（3.5不能删成35），原文、原转录与时间码保留。沿既有准备/派生/冻结入口处理，不改字体、字重、时序和布局；旧冻结任务不覆写、不换ID重跑。已生成画面文字须核真实成片，提示词说明不等于达成；不会为消除已烙印标点重新付费生成。

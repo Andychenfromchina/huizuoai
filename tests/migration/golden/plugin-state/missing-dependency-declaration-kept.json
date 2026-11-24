@@ -1,0 +1,66 @@
+{
+  "schema": "huizuo-golden-plugin-state-fixture.v1",
+  "class": "missing-dependency-declaration-kept",
+  "synthetic": true,
+  "byteOrigin": "real-write-path",
+  "description": "A profile whose declaration set is complete — `@acme/dsh-ghost`: `2.0.1` in `dependencies`, the bundle in `dsh.profile.bundles`, a real disable of its row in cordis.patch.yml — but whose node_modules is absent (the durable shape of a profile preserved or synced without its installed tree; every byte written by the real initProfile/saveManifest/writePluginEnabled, no package bytes recorded because none exist). Pins: the load succeeds and skips the ghost with the resolution diagnostic naming the bundle and the `dsh plugin --profile desktop install` remedy, the manifest and enablement bytes are never rewritten or pruned by the load, composition warns exactly `patch: entry \"ghost-row\" not found` and never throws, and the management read of the missing dependency throws the resolution diagnostic rather than reading the absence as emptiness.",
+  "profileName": "desktop",
+  "files": {
+    "cordis.patch.yml": "# Your patch layer for this dsh profile, applied after every bundle layer:\n# a top-level YAML array of loader patch entries (id-targeted config\n# overrides, disables, and insert lists; `!!js` expressions allowed).\n[ { id: ghost-row, disabled: true } ]\n",
+    "package.json": "{\n  \"name\": \"dsh-profile-desktop\",\n  \"private\": true,\n  \"dependencies\": {\n    \"@acme/dsh-ghost\": \"2.0.1\"\n  },\n  \"dsh\": {\n    \"profile\": {\n      \"bundles\": [\n        \"@deepseek-ai/dsh-base\",\n        \"@deepseek-ai/dsh-web-app\",\n        \"@acme/dsh-ghost\"\n      ]\n    }\n  }\n}\n",
+    "pnpm-workspace.yaml": "packages:\n  - .\n\nnodeLinker: hoisted\nautoInstallPeers: false\n"
+  },
+  "modes": {
+    "cordis.patch.yml": "600",
+    "package.json": "600"
+  },
+  "expect": {
+    "load": "ok",
+    "writeOnLoad": "none",
+    "layers": [],
+    "skippedBundles": [
+      "@deepseek-ai/dsh-base",
+      "@deepseek-ai/dsh-web-app",
+      "@acme/dsh-ghost"
+    ],
+    "skipReasonIncludes": {
+      "@deepseek-ai/dsh-base": [
+        "cannot resolve profile bundle"
+      ],
+      "@deepseek-ai/dsh-web-app": [
+        "cannot resolve profile bundle"
+      ],
+      "@acme/dsh-ghost": [
+        "cannot resolve profile bundle",
+        "\"@acme/dsh-ghost\"",
+        "dsh plugin --profile desktop install"
+      ]
+    },
+    "manifest": {
+      "bundles": [
+        "@deepseek-ai/dsh-base",
+        "@deepseek-ai/dsh-web-app",
+        "@acme/dsh-ghost"
+      ],
+      "dependencies": {
+        "@acme/dsh-ghost": "2.0.1"
+      }
+    },
+    "patchParses": [
+      {
+        "id": "ghost-row",
+        "disabled": true
+      }
+    ],
+    "compose": {
+      "warnings": [
+        "patch: entry \"ghost-row\" not found"
+      ],
+      "entries": []
+    },
+    "bundleManifestThrows": {
+      "name": "@acme/dsh-ghost",
+      "includes": "cannot resolve profile bundle"
+    }
+  }
+}

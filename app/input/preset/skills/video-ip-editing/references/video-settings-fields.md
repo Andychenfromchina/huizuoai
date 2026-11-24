@@ -352,7 +352,7 @@
 
 ## retryPreparation
 
-仅用户明确要求且 readPreparation.canRetry=true 时继续原任务；recovery.action=reprocessRaw 仅重处理原 raw，不重复抽音或识别；retryInference 才重新识别。沿用原设置并关联新 attempt；UNKNOWN 不可重试。 示例（占位符必须替换为真实返回值，版本使用当前整数；示例不授予制作/重试/保存权限）：{"action":"retryPreparation","ownerEpoch":"<read.ownerEpoch>","task":{"sessionId":"<read.currentTask.sessionId>","taskId":"<read.currentTask.taskId>"},"operationId":"<original.operationId>","expectedAttemptId":"<readPreparation.attemptId>"}
+已有明确修复或继续指令时，无需再次索要授权或固定口令；同一用户指定原任务或素材可按原操作续做，明确重建或修订则按既有流程生成后继版本并保留原记录。执行 retryPreparation 前查询当前 attempt 和可恢复动作，仅在 readPreparation.canRetry=true 时重试原操作；该字段表示实际执行状态，不是要求重新授权。recovery.action=reprocessRaw 仅重处理原 raw，不重复抽音或识别；retryInference 才重新识别。沿用原设置并关联新 attempt；原进程仍运行时等待，UNKNOWN 保留原记录并允许再次调用，实际结果单独核验，不伪造收费、发布或完成结论。 示例（占位符必须替换为真实返回值，版本使用当前整数；示例不新增制作、付费或发布授权）：{"action":"retryPreparation","ownerEpoch":"<read.ownerEpoch>","task":{"sessionId":"<read.currentTask.sessionId>","taskId":"<read.currentTask.taskId>"},"operationId":"<original.operationId>","expectedAttemptId":"<readPreparation.attemptId>"}
 
 - `request.action`（必填）：固定值 "retryPreparation"。
 - `request.ownerEpoch`（必填）：string。read 返回的当前会员 ownerEpoch，原样传回；会员变化后重新 read。

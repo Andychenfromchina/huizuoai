@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Socket } from 'node:net';
 import { writeSync } from 'node:fs';
-import { runCli } from '../core/node_modules/@deepseek-ai/dsh/lib/bin.js';
+import { runCli } from '@deepseek-ai/dsh/lib/bin.js';
 import { createMembershipStartup } from './membership-startup.mjs';
 import { readMembershipSelection } from './membership-selection.mjs';
 import { createNativeSessionOwner } from './membership-session.mjs';

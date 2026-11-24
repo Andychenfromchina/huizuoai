@@ -59,10 +59,8 @@ export const PLATFORM_REGISTRY = Object.freeze({
       implementedSchedules: Object.freeze(['IMMEDIATE', 'TWENTY_FOUR_HOURS_LATER_ASIA_SHANGHAI', 'ONE_CALENDAR_MONTH_LATER_ASIA_SHANGHAI']),
     }),
     copyLimits: copyLimits({
-      // Product owner, 13 Oct 2026: no short-title warning. The create page no
-      // longer states 6-16 (placeholder 填写短标题有机会获得更多流量), so the
-      // field has no sourced limit and is not checked.
-      short_title: OPEN,
+      // The creator form reports 标题超过16字限制 for a longer short title.
+      short_title: { max: 16, source: 'wechat-create-page-2026-11-21' },
       description: { max: 2000, source: OFFICIAL }, topic_count: OPEN, topic_length: OPEN,
     }),
     loadDriver: async options => (await import('./adapters/wechat-channels.js')).createWechatChannelsDriver(options),

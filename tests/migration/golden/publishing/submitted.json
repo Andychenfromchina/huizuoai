@@ -1,0 +1,254 @@
+{
+  "schema": "huizuo-golden-publishing-fixture.v1",
+  "class": "submitted",
+  "synthetic": true,
+  "description": "Fully submitted batch: all three platforms SUBMITTED with management evidence (douyin PUBLISHED, wechat_channels UNDER_REVIEW, kuaishou PUBLISHED); run closed SUBMITTED_ALL with outcome THREE_PLATFORM_SUBMITTED_WITH_REVIEW_PENDING. No row ever claims final publication verified.",
+  "ledgerSchemaVersion": "10",
+  "ledgerFile": "submitted.ledger.sqlite",
+  "ledgerSha256": "45b66ecaaff2de944be2501a6d7e6359f4ddac731a07bdc6407089377e0d9d39",
+  "approvalId": "golden-approval-submitted",
+  "packageId": "golden-package-submitted",
+  "expect": {
+    "run": {
+      "approval_id": "golden-approval-submitted",
+      "approval_record_digest": "facc63bf2409e337e091caefc88eda32bdc61459040c847782dd5987b6fd6272",
+      "approval_envelope_digest": "21995907503df2e98e2d4d0f7fb096c5e19b8f4edb955f2e14bc0ec771f28269",
+      "authorization_id": "golden-authorization-submitted",
+      "nonce": "golden-nonce-submitted-0123456789abcdef0123456789",
+      "job_id": "golden-job-submitted",
+      "job_digest": "b7d4d33f127663074decb5382b384e99fce46585d1f774a44374c71ebf2b3071",
+      "package_id": "golden-package-submitted",
+      "package_digest": "733183b767206217dbe6ee15bacce7e3a317ca8d8859111d388629d7281c47ae",
+      "output_dir": "golden/output/submitted",
+      "session_call_id": "golden-call-submitted",
+      "session_root_call_id": "golden-root-call",
+      "approval_channel": "offline-test-only",
+      "state": "SUBMITTED_ALL",
+      "current_platform": null,
+      "outcome_code": "THREE_PLATFORM_SUBMITTED_WITH_REVIEW_PENDING",
+      "lease_owner": "golden-host",
+      "lease_epoch": 2,
+      "created_at": "2025-10-20T22:40:00.600Z",
+      "updated_at": "2025-10-20T22:40:00.700Z"
+    },
+    "actions": [
+      {
+        "approval_id": "golden-approval-submitted",
+        "platform": "douyin",
+        "upload_attempts": 1,
+        "submit_attempts": 1,
+        "state": "SUBMITTED",
+        "upload_ref": "golden-upload-submitted-douyin",
+        "submission_ref": "golden-submission-submitted-douyin",
+        "management_status": "PUBLISHED",
+        "management_evidence_summary": {
+          "schema_version": "baishang-platform-management-evidence-summary.v1",
+          "platform": "douyin",
+          "status": "PUBLISHED",
+          "row_digest": "e4d4d120189075bf282b64bb246df261d61e4bf7cdaf6cafca30d0c47ea386dd",
+          "status_text": "夹具管理页状态:douyin:PUBLISHED",
+          "adapter_evidence_digest": "2e5b1e1a58e79f2f8a09aab630f3d4e13b083f29bda62bb50172673e36b614c1"
+        },
+        "final_publication_verified": false,
+        "outcome_code": "SUBMIT_MANAGEMENT_PUBLISHED",
+        "updated_at": "2025-10-20T22:40:00.613Z"
+      },
+      {
+        "approval_id": "golden-approval-submitted",
+        "platform": "wechat_channels",
+        "upload_attempts": 1,
+        "submit_attempts": 1,
+        "state": "SUBMITTED",
+        "upload_ref": "golden-upload-submitted-wechat_channels",
+        "submission_ref": "golden-submission-submitted-wechat_channels",
+        "management_status": "UNDER_REVIEW",
+        "management_evidence_summary": {
+          "schema_version": "baishang-platform-management-evidence-summary.v1",
+          "platform": "wechat_channels",
+          "status": "UNDER_REVIEW",
+          "row_digest": "209b2cb1ff8b33afc4f1b1ad8a1e31bb34fa190394e9595f95d9fc853148065d",
+          "status_text": "夹具管理页状态:wechat_channels:UNDER_REVIEW",
+          "adapter_evidence_digest": "88dde9fbff685ee959230b8407ff4f5ef281c4f7dd6a4f07030dc61cf6c733c6"
+        },
+        "final_publication_verified": false,
+        "outcome_code": "SUBMIT_MANAGEMENT_UNDER_REVIEW",
+        "updated_at": "2025-10-20T22:40:00.623Z"
+      },
+      {
+        "approval_id": "golden-approval-submitted",
+        "platform": "kuaishou",
+        "upload_attempts": 1,
+        "submit_attempts": 1,
+        "state": "SUBMITTED",
+        "upload_ref": "golden-upload-submitted-kuaishou",
+        "submission_ref": "golden-submission-submitted-kuaishou",
+        "management_status": "PUBLISHED",
+        "management_evidence_summary": {
+          "schema_version": "baishang-platform-management-evidence-summary.v1",
+          "platform": "kuaishou",
+          "status": "PUBLISHED",
+          "row_digest": "a5b5eb948a3a7b8ee97ac30cd117593d74ab70dd3490485eaa2310e69a890f15",
+          "status_text": "夹具管理页状态:kuaishou:PUBLISHED",
+          "adapter_evidence_digest": "bd58e4dd42c17229b63ba95af8e16bc74da35778056d80c1bdda8ac878b8f27d"
+        },
+        "final_publication_verified": false,
+        "outcome_code": "SUBMIT_MANAGEMENT_PUBLISHED",
+        "updated_at": "2025-10-20T22:40:00.633Z"
+      }
+    ],
+    "claims": [
+      {
+        "platform": "douyin",
+        "account": "golden-douyin-account",
+        "asset_sha256": "d4fbe5c1aecc60eaeb3be186eac9d4d911d9cb3a9ce0e0505203343a8fb72025",
+        "approval_id": "golden-approval-submitted",
+        "package_id": "golden-package-submitted",
+        "claimed_at": "2025-10-20T22:40:00.600Z"
+      },
+      {
+        "platform": "wechat_channels",
+        "account": "golden-wechat_channels-account",
+        "asset_sha256": "114220a4b6983507e658343e0dbb750c3d24522795e6f3aa0c23bbb5147b8614",
+        "approval_id": "golden-approval-submitted",
+        "package_id": "golden-package-submitted",
+        "claimed_at": "2025-10-20T22:40:00.600Z"
+      },
+      {
+        "platform": "kuaishou",
+        "account": "golden-kuaishou-account",
+        "asset_sha256": "f55804210b5d641083c9bc67d4ff0563a93fc666a0353ff9611e345def144b5f",
+        "approval_id": "golden-approval-submitted",
+        "package_id": "golden-package-submitted",
+        "claimed_at": "2025-10-20T22:40:00.600Z"
+      }
+    ],
+    "events": [
+      {
+        "event_id": 1,
+        "approval_id": "golden-approval-submitted",
+        "event_type": "AUTHORIZATION_CONSUMED",
+        "platform": null,
+        "phase": null,
+        "outcome_code": null,
+        "recorded_at": "2025-10-20T22:40:00.600Z"
+      },
+      {
+        "event_id": 2,
+        "approval_id": "golden-approval-submitted",
+        "event_type": "EXTERNAL_OPERATION_STARTED",
+        "platform": "douyin",
+        "phase": "UPLOAD",
+        "outcome_code": null,
+        "recorded_at": "2025-10-20T22:40:00.610Z"
+      },
+      {
+        "event_id": 3,
+        "approval_id": "golden-approval-submitted",
+        "event_type": "EXTERNAL_OPERATION_ACCEPTED",
+        "platform": "douyin",
+        "phase": "UPLOAD",
+        "outcome_code": "UPLOAD_ACCEPTED",
+        "recorded_at": "2025-10-20T22:40:00.611Z"
+      },
+      {
+        "event_id": 4,
+        "approval_id": "golden-approval-submitted",
+        "event_type": "EXTERNAL_OPERATION_STARTED",
+        "platform": "douyin",
+        "phase": "SUBMIT",
+        "outcome_code": null,
+        "recorded_at": "2025-10-20T22:40:00.612Z"
+      },
+      {
+        "event_id": 5,
+        "approval_id": "golden-approval-submitted",
+        "event_type": "EXTERNAL_OPERATION_ACCEPTED",
+        "platform": "douyin",
+        "phase": "SUBMIT",
+        "outcome_code": "SUBMIT_MANAGEMENT_PUBLISHED",
+        "recorded_at": "2025-10-20T22:40:00.613Z"
+      },
+      {
+        "event_id": 6,
+        "approval_id": "golden-approval-submitted",
+        "event_type": "EXTERNAL_OPERATION_STARTED",
+        "platform": "wechat_channels",
+        "phase": "UPLOAD",
+        "outcome_code": null,
+        "recorded_at": "2025-10-20T22:40:00.620Z"
+      },
+      {
+        "event_id": 7,
+        "approval_id": "golden-approval-submitted",
+        "event_type": "EXTERNAL_OPERATION_ACCEPTED",
+        "platform": "wechat_channels",
+        "phase": "UPLOAD",
+        "outcome_code": "UPLOAD_ACCEPTED",
+        "recorded_at": "2025-10-20T22:40:00.621Z"
+      },
+      {
+        "event_id": 8,
+        "approval_id": "golden-approval-submitted",
+        "event_type": "EXTERNAL_OPERATION_STARTED",
+        "platform": "wechat_channels",
+        "phase": "SUBMIT",
+        "outcome_code": null,
+        "recorded_at": "2025-10-20T22:40:00.622Z"
+      },
+      {
+        "event_id": 9,
+        "approval_id": "golden-approval-submitted",
+        "event_type": "EXTERNAL_OPERATION_ACCEPTED",
+        "platform": "wechat_channels",
+        "phase": "SUBMIT",
+        "outcome_code": "SUBMIT_MANAGEMENT_UNDER_REVIEW",
+        "recorded_at": "2025-10-20T22:40:00.623Z"
+      },
+      {
+        "event_id": 10,
+        "approval_id": "golden-approval-submitted",
+        "event_type": "EXTERNAL_OPERATION_STARTED",
+        "platform": "kuaishou",
+        "phase": "UPLOAD",
+        "outcome_code": null,
+        "recorded_at": "2025-10-20T22:40:00.630Z"
+      },
+      {
+        "event_id": 11,
+        "approval_id": "golden-approval-submitted",
+        "event_type": "EXTERNAL_OPERATION_ACCEPTED",
+        "platform": "kuaishou",
+        "phase": "UPLOAD",
+        "outcome_code": "UPLOAD_ACCEPTED",
+        "recorded_at": "2025-10-20T22:40:00.631Z"
+      },
+      {
+        "event_id": 12,
+        "approval_id": "golden-approval-submitted",
+        "event_type": "EXTERNAL_OPERATION_STARTED",
+        "platform": "kuaishou",
+        "phase": "SUBMIT",
+        "outcome_code": null,
+        "recorded_at": "2025-10-20T22:40:00.632Z"
+      },
+      {
+        "event_id": 13,
+        "approval_id": "golden-approval-submitted",
+        "event_type": "EXTERNAL_OPERATION_ACCEPTED",
+        "platform": "kuaishou",
+        "phase": "SUBMIT",
+        "outcome_code": "SUBMIT_MANAGEMENT_PUBLISHED",
+        "recorded_at": "2025-10-20T22:40:00.633Z"
+      },
+      {
+        "event_id": 14,
+        "approval_id": "golden-approval-submitted",
+        "event_type": "BATCH_SUBMITTED_ALL",
+        "platform": null,
+        "phase": null,
+        "outcome_code": "THREE_PLATFORM_SUBMITTED_WITH_REVIEW_PENDING",
+        "recorded_at": "2025-10-20T22:40:00.700Z"
+      }
+    ]
+  }
+}

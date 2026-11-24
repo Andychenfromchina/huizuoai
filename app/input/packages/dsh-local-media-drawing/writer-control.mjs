@@ -387,12 +387,12 @@ export function createWriterControl(configuration,{runProcess=runMediaProcess}={
  }
  async function confirmArtifacts(recordId,options) {
   options={...options};
-  const context=await publicationContext(recordId,options),{recordPath,controlPath,b,prepared,accepted,pub,files,current,records}=context;
+  const context=await publicationContext(recordId,options),{recordPath,controlPath,b,prepared,accepted,pub,files,current,tick,records}=context;
   const names=await readdir(recordPath);
   if(names.includes('artifacts-request.json'))return verifiedConfirmation(context); // Completed proof only; never re-claim.
   need(!names.includes('artifacts-accepted.json'),UNKNOWN);
-  const actual=(await artifactPin(join(b.runRoot,'render-result.json'),current,true)).value;
-  need(equal(await collectArtifactFiles(b.runRoot,actual,current),files),UNKNOWN);
+  const actual=(await artifactPin(join(b.runRoot,'render-result.json'),current,true,tick)).value;
+  need(equal(await collectArtifactFiles(b.runRoot,actual,current,tick),files),UNKNOWN);
   integer(options.budgetMs,1,2700000);
   const request={schemaVersion:2,protocolVersion:2,action:'confirm-artifacts',binding:b,
    execution:{budgetMs:options.budgetMs,remainingTimeoutMs:Math.min(options.budgetMs,options.remaining(),integer(prepared.workerExecution.remainingTimeoutMs,1,2700000))},
@@ -415,11 +415,56 @@ export function createWriterControl(configuration,{runProcess=runMediaProcess}={
   let saveError;try{await durable(join(recordPath,'artifacts-process.json'),run,ARTIFACT_LIMIT*2+65536);}catch(error){saveError=error;}
   await current();if(run.error||run.exitCode!==0||run.signal)throw Object.assign(new Error(run.error??UNKNOWN),{code:run.error??UNKNOWN,...(saveError?{secondary:[{stage:'artifacts-process',code:saveError.code??'WRITE_FAILED'}]}:{})});
   if(saveError)throw saveError;need(knownClosure(run.processControl),UNKNOWN);
-  const proof=await artifactPin(join(controlPath,'artifacts-confirmed.json'),current,true);
+  const proof=await artifactPin(join(controlPath,'artifacts-confirmed.json'),current,true,tick);
   need(equal(parseProtocol(run.stdout,ARTIFACT_LIMIT),proof.value),UNKNOWN);
   // No cyclic pin: the accepted receipt contains only the verified durable Python proof pin.
   return verifiedConfirmation(context,true);
  }
- return {launch,inspectContinuation,continuePrepared,claim,confirmArtifacts,readArtifactConfirmation,recoverArtifactConfirmation};
+ // A new revision may read the failed input after its original controlled worker
+ // closed. This does not claim/delete its scratch or authorize reusing its run.
+ async function assertFailedSettings({recordRoot,ownerKey,operationId,runRoot,check,signal}) {
+  text(ownerKey);text(operationId);await owned(recordRoot,true);
+  const recordId=sha256(encode({ownerKey,operationId,kind:'settings'})),recordPath=join(recordRoot,recordId);
+  await owned(recordPath,true);
+  const prepared=await read(join(recordPath,'prepared.json'),check),b=prepared.value.binding,digest=bindingSha(b);
+  need(prepared.value.protocolVersion===1&&prepared.value.bindingSha256===digest&&b.ownerKey===ownerKey&&b.operationId===operationId
+   &&b.uid===process.geteuid()&&b.worker.kind==='settings'&&b.runRoot===runRoot&&b.worker.request.path===join(runRoot,'render-request.json'),UNKNOWN);
+  await recheck(b,check);
+  const accepted=await read(join(recordPath,'accepted.json'),check),outcome=await read(join(recordPath,'outcome.json'),check);
+  const control=join(runRoot,'.writer-control'),ready=await read(join(control,'ready.json'),check),state=await read(join(control,'state.json'),check);
+  const rejected=state.value.phase==='UNKNOWN';
+  const endName=rejected?'unknown.json':'terminal.json',end=await read(join(control,endName),check);
+  need([accepted,outcome,ready,state,end].every(row=>row.value.protocolVersion===1&&row.value.bindingSha256===digest)
+   &&accepted.value.recordId===recordId&&accepted.value.readySha256===ready.sha256&&ready.value.phase==='READY'&&equal(ready.value.lock,b.lock)
+   &&outcome.value.readyAccepted===true&&outcome.value.exitCode===1&&outcome.value.signal===null&&outcome.value.error===null
+   &&knownClosure(outcome.value.processControl),UNKNOWN);
+  if(rejected){
+   // The audit hook raised before Popen. Previously admitted children inherited the original lock.
+   need(end.value.reason==='UNAUDITED_SPAWN:subprocess.Popen'&&ready.value.pid===outcome.value.processControl.processGroup,UNKNOWN);
+   const python=config.runtime.bundledPython;await verifyBuildPin(python,check);
+   const proof=await runProcess(python.path,['-I','-B','-c',[
+    'import fcntl, os, sys',
+    'fd = os.open(sys.argv[1], os.O_RDONLY | os.O_NOFOLLOW)',
+    'fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)',
+    'stat = os.fstat(fd)',
+    'sys.exit(0 if (stat.st_dev, stat.st_ino) == tuple(map(int, sys.argv[2:])) else 1)',
+   ].join('\n'),join(control,'writer.lock'),String(b.lock.dev),String(b.lock.ino)],{signal,cwd:runRoot,timeoutMs:10000});
+   await check();need(proof.exitCode===0&&!proof.error&&!proof.signal,UNKNOWN);
+  }else need(state.value.phase==='TERMINAL'&&outcome.value.cleanupEligible===true&&equal(outcome.value.secondary,[])
+   &&end.value.primaryType==='ValueError'&&end.value.primaryExitCode===null&&end.value.scratchDisposition==='REQUIRES_SEPARATE_EXCLUSIVE_CLAIM'
+   &&!(await readdir(control)).includes('unknown.json'),UNKNOWN);
+  const worker=await artifactPin(b.worker.request.path,check,true),host=await artifactPin(join(runRoot,'host-request.json'),check,true);
+  need(equal(b.worker.request,{path:worker.pin.path,bytes:worker.pin.bytes,sha256:worker.pin.sha256})
+   &&worker.value.requestSha256===host.pin.sha256,UNKNOWN);
+  await recheck(b,check);
+  for(const [path,original] of [[join(recordPath,'prepared.json'),prepared],[join(recordPath,'accepted.json'),accepted],[join(recordPath,'outcome.json'),outcome],
+   [join(control,'ready.json'),ready],[join(control,'state.json'),state],[join(control,endName),end]])
+   need((await read(path,check)).sha256===original.sha256,UNKNOWN);
+  const files=await readdir(runRoot);
+  need(equal((await readdir(recordPath)).sort(),['accepted.json','outcome.json','prepared.json'])
+   &&!files.includes('render-result.json')&&!files.includes('manifest.json'),UNKNOWN);
+  await check();
+ }
+ return {launch,inspectContinuation,continuePrepared,claim,confirmArtifacts,readArtifactConfirmation,recoverArtifactConfirmation,assertFailedSettings};
 }
 

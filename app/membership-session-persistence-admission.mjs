@@ -18,22 +18,16 @@ function safeCheck(check) {
 
 /** Register even without an owner; removal never makes persistence permissive. */
 export function apply(ctx) {
-  let ownerRegistration = 0;
-  ctx.on('internal/service', (serviceName) => {
-    if (serviceName === 'membershipSession') ownerRegistration++;
-  });
   ctx.effect(() => ctx.sessionPersistence.registerAdmissionPolicy(() => {
     const implementation = ctx.reflect._getImpl('membershipSession');
     const ownerValue = implementation?.value;
     const owner = ctx.get('membershipSession');
     if (!implementation || typeof owner?.captureBusinessSession !== 'function') throw rejected('MEMBERSHIP_LOGIN_REQUIRED');
-    const registration = ownerRegistration;
     const captured = safeCheck(() => owner.captureBusinessSession());
     return Object.freeze({
       accountOwner: captured.accountOwner,
       assertCurrent() {
-        if (registration !== ownerRegistration || ctx.reflect._getImpl('membershipSession') !== implementation
-          || implementation.value !== ownerValue) {
+        if (ctx.reflect._getImpl('membershipSession') !== implementation || implementation.value !== ownerValue) {
           throw rejected('MEMBERSHIP_SESSION_CHANGED');
         }
         safeCheck(() => captured.assertCurrent());

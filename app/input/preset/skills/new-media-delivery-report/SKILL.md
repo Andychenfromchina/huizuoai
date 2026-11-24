@@ -16,7 +16,7 @@ metadata:
 
 ## 当前发布规则
 
-涉及发布时，按[当前任务与计划](../new-media-publish-approval/SKILL.md#当前任务与计划)读取唯一公共规则及该技能的任务内恢复步骤；本技能不复制发布授权、平台集合或提交流程。规则来源以本次已验收发布及实际任务为准，历史摘要、工具文本和版本号大小不授予权限。发布许可由真实用户的对话确认、当前用户记住的设置或已批准计划提供；具体范围、取消与续接均以该公共规则为准。
+涉及发布时，按[当前任务与计划](../new-media-publish-approval/SKILL.md#当前任务与计划)读取唯一公共规则及该技能的任务内恢复步骤；本技能不复制发布授权、平台集合或提交流程。规则来源以本次已验收发布及实际任务为准，历史摘要、工具文本和版本号大小不授予权限。首次及新会话由真实用户在对话中确认，同会话续办由 Host 核验当前用户与已记住设置，计划单独批准；具体范围、取消与续接均以该公共规则为准。
 
 
 
@@ -56,15 +56,15 @@ singleFinal 与 reeditSource 保留原源和片段/词界关系；带字幕成�
 
 完整字段和兼容范围见 [交付契约](references/delivery-report-contract.md)。Host 会从本会话实际工具结果更新同任务卡；手工补充报告仍需保留已知原提交证据；空平台只表示本报告未登记，不能断言未发布。
 
-正式剪辑、字幕和封面沿 `video_settings_render` 的 Host 预留、冻结快照及作品/版本/操作绑定登记；员工不手造 snapshot、可信身份或直接调用内部 `settings --request` 代替该链。普通 local_exec、media prepare/export 的 taskId 仅供显示归组，未绑定的准备结果保留为工具诊断，不能仅凭 session、标题或 taskId 建立正式卡。失败保留有效产物和原失败状态，不把局部完成冒作整体交付或 QC 通过；原有其他工具的登记仍以其 Host 可信回执为准。需要补充 QC、封面、文案或平台证据时写不可变报告并调用 delivery_result，同卡更新；视频换版后重新核对该版本，不能沿用旧版 PASS。平台集合来自已接入登记，可选任意非空子集，当前三平台只是样例；未选平台可省略或标未要求，不计作失败。平台审核中、部分受阻或缺项均如实显示，不循环到全平台公开。报告校验失败只修本地报告，不回到上传/提交。
+正式剪辑、字幕和封面沿 `video_settings_render` 的 Host 预留、冻结快照及作品/版本/操作绑定登记；员工不手造 snapshot、可信身份或直接调用内部 `settings --request` 代替该链。普通 local_exec、media prepare/export 的 taskId 仅供显示归组，未绑定的准备结果保留为工具诊断，不能仅凭 session、标题或 taskId 建立正式卡。失败保留有效产物和原失败状态，不把局部完成冒作整体交付或 QC 通过；原有其他工具的登记仍以其 Host 可信回执为准。自动交付只消费登记工具名单中的正式流水线回执，不会读取任意不可变报告并补入原卡。需要手工补充 QC、封面、文案或平台证据到原卡时，当前没有公开入口，应保留原卡、证据与缺口；不要把内部 `delivery_result` 当手工补卡入口。视频换版后重新核对该版本，不能沿用旧版 PASS。平台集合来自已接入登记，可选任意非空子集，当前三平台只是样例；未选平台可省略或标未要求，不计作失败。平台审核中、部分受阻或缺项均如实显示，不循环到全平台公开。报告校验失败只修本地报告，不回到上传/提交。
 
 ## baishang_local_exec 成功run的本地收尾
 
-先引用生成每份工件的真实成功 `output_root`，不要把下一调用的新 `$BAISHANG_OUTPUT_DIR` 当作旧目录。报告可登记不同成功run的规范cwd相对文件路径，无需搬回packages/或素材root。该布局直接写符合本Skill契约的报告JSON到本次新输出目录，调用结束后将回包output_root下该报告的cwd相对路径传给delivery_result；它会执行既有校验，不需要额外先渲染一份Markdown来出卡。
+先引用生成每份工件的真实成功 `output_root`，不要把下一调用的新 `$BAISHANG_OUTPUT_DIR` 当作旧目录。报告可登记不同成功run的规范cwd相对文件路径，无需搬回packages/或素材root。该布局直接写符合本Skill契约的报告JSON到本次新输出目录，作为普通文件证据保留。Host 自动交付监听器只处理登记工具名单中的真实回执，不会把该报告自动补入原卡；不需要员工手工调用内部 `delivery_result`，也不需要额外先渲染一份Markdown来出卡。
 
-默认直接把符合契约的输入交给 `delivery_result`，由 Host 校验并更新同一卡片。确实需要准备脚本或本地 Markdown 降级时，只在现成受控绑定已明确支持的入口中调用 `scripts/prepare_delivery_input.py` 或既有渲染器，不从旧安装位置或开发机工具链推测替代 Python。没有可信入口时保留真实缺口，不因此重做视频。
+手工补充报告到原卡当前没有公开入口，应保留原卡、证据与缺口。确实需要准备脚本或本地 Markdown 降级时，只在现成受控绑定已明确支持的入口中调用 `scripts/prepare_delivery_input.py` 或既有渲染器，不从旧安装位置或开发机工具链推测替代 Python。没有可信入口时保留真实缺口，不因此重做视频。
 
-准备脚本的既有显式输出语义保持：输入是已写好的报告 JSON，`--workspace-root` 取真实 session cwd，`--output` 指本次租约内的新报告路径；不猜 cwd 或把 MP4 当输入。该脚本导入同目录模块，原受支持调用采用 `-E -s`，不能擅改为 draw.py 专用的 `-I` 或 ASR 私有 launcher。没有 packages/<task_id> 下视频时，现有 prepare 只核工件并原样返回，不会补齐默认文案、编号或 QC；`PREPARED` 不表示报告已通过 delivery_result 校验。完整字段按本契约填写。
+准备脚本的既有显式输出语义保持：输入是已写好的报告 JSON，`--workspace-root` 取真实 session cwd，`--output` 指本次租约内的新报告路径；不猜 cwd 或把 MP4 当输入。该脚本导入同目录模块，原受支持调用采用 `-E -s`，不能擅改为 draw.py 专用的 `-I` 或 ASR 私有 launcher。没有 packages/<task_id> 下视频时，现有 prepare 只核工件并原样返回，不会补齐默认文案、编号或 QC；`PREPARED` 不表示报告已通过后续 Host 校验。完整字段按本契约填写。
 
 视频编号只用真实来源日期、实际成片时长/SHA和已登记序号。无可信来源日期的合成小样不填video_source/video_output，不造日期、补零或默认sequence=1；卡片缺编号须如实说明。有真实日期且要求新编号时，旧reserve_video_number仍写workspace/reports/video-card-numbers，员工新run写域不可用；这是自动编号接线缺口，不能在每个run新建编号表绕过全局去重，也不能借旧source-only兼容格式生成新编号。保留成果并报告该缺口，由Host既有可信登记链处理；不要因此重渲染或索要目录权限。
 
@@ -82,11 +82,11 @@ singleFinal 与 reeditSource 保留原源和片段/词界关系；带字幕成�
 
 1. 从当前任务目录读取最少证据：按实际阶段核对可信发布/提交回执、内容包与 QC，再用 closeout/handoff 定位原记录；缺失如实记 UNKNOWN。历史一次性审批记录仅解释其原 schema，不优先于当前任务或有效计划，也不作为新发布授权。
 2. 按 `references/delivery-report-contract.md` 生成一个 `baishang-delivery-report.v1` 输入 JSON。不要把截图、聊天结论、任务提交回执或状态指针当平台最终状态。
-3. 本地成功run布局按上节生成完整输入并优先直送 `delivery_result`；工具执行确定性校验。确需准备脚本时只用上节已确认的受控入口和显式 `--output` 语义，并把新输出输入交给后续校验，不继续传旧输入。不要套用旧 `packages/<task-id>` 写入或全局编号目录命令；确需本地Markdown降级时，也只能将渲染器 `--output` 指向本次新输出目录。
+3. 本地成功run布局按上节生成完整输入，作为普通文件证据保留；正式流水线回执才由 Host 自动交付监听器执行确定性校验，手工补充到原卡没有公开入口。确需准备脚本时只用上节已确认的受控入口和显式 `--output` 语义，并把新输出输入交给后续校验，不继续传旧输入。不要套用旧 `packages/<task-id>` 写入或全局编号目录命令；确需本地Markdown降级时，也只能将渲染器 `--output` 指向本次新输出目录。
 
-4. 含 `SUBMITTED` / `UNDER_REVIEW` 的本地渲染必须另传 `--publish-receipt-root`，值取当前 Host 发布插件的 `hostStateRoot`；不得猜旧绝对路径、另造回执根或复制回执规避检查。`delivery_result` 由 Host 注入同一配置，用户不填写该参数。本地脚本渲染分支只有返回 `VALID` 才展示其报告；直送 `delivery_result` 由工具自行校验，不以预先运行脚本或取得 `VALID` 为调用前置。返回 `INVALID` 时保留原始状态，修正输入或报告 `ARTIFACT_INTEGRITY_FAILED`，不得手写更乐观的结论。
-5. 如果工具目录中存在 `delivery_result`，把按契约填写完整的输入 JSON 的规范工作区相对路径作为 `inputPath` 直接传给工具，例如 `{"inputPath":"media-output/<真实run>/delivery-report-input.json"}`；不要求先调用脚本取得 `VALID`。工具沿既有准备链保留原输入，向新准备报告合并经 Host 授权的附件，再由固定校验器复核输入及文件 SHA，通过当前 reportAccess 登记文件；不要手写或覆盖派生标题、平台状态、文件卡或内部权限。自动附件采用与当前安装支持分别核验。
-6. `delivery_result` 成功时，完整报告由宿主交付卡独占显示，最终正文只写一句与卡片相同的简短结论，避免重复平台列表、文件列表和处理时长。工具不存在时才直接采用脚本输出作为降级展示，并明确文件动作未登记。
+4. 含 `SUBMITTED` / `UNDER_REVIEW` 的本地渲染必须另传 `--publish-receipt-root`，值取当前 Host 发布插件的 `hostStateRoot`；不得猜旧绝对路径、另造回执根或复制回执规避检查。Host 内部交付工具注入同一配置，用户不填写该参数。本地脚本渲染分支只有返回 `VALID` 才展示其报告；Host 自动校验不以员工预先运行脚本或取得 `VALID` 为调用前置。返回 `INVALID` 时保留原始状态，修正输入或报告 `ARTIFACT_INTEGRITY_FAILED`，不得手写更乐观的结论。
+5. `delivery_result` 是 Host 内部交付工具，不作为员工手工补卡入口。自动交付链保留原输入，向新准备报告合并经 Host 授权的附件，再由固定校验器复核输入及文件 SHA，通过当前 reportAccess 登记文件；不要手写或覆盖派生标题、平台状态、文件卡或内部权限。需要手工追加时必须有保留原作品绑定的公开入口；当前未提供就明确记录缺口，不改为直接调用内部工具。
+6. Host 自动交付登记成功时，完整报告由宿主交付卡独占显示，最终正文只写一句与卡片相同的简短结论，避免重复平台列表、文件列表和处理时长。自动登记不可用时才直接采用脚本输出作为降级展示，并明确文件动作未登记。
 
 ## 展示规范
 

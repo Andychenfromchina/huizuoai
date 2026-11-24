@@ -1,4 +1,4 @@
 interface:
   display_name: "三平台顺畅发布"
   short_description: "统筹抖音、视频号和快手的自然语言发布，独立推进并保留已完成步骤"
-  default_prompt: "使用 $tri-platform-new-media-ops 完成当前作品在用户指定平台的发布任务，自动续接缺失步骤，不重发已完成平台，不反复询问。"
+  default_prompt: "使用 $tri-platform-new-media-ops 完成当前作品在用户指定平台的原发布任务，沿原用户明确要求的任务续接缺失步骤，不重发已完成平台。不因首次、新会话或正常重启重复确认；真实账号、内容或范围变化需核对，已提交或 UNKNOWN 保持只读，不把授权记忆当作任意新发布授权。"

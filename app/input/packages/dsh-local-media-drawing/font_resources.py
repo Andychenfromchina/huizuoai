@@ -6,6 +6,7 @@ import json
 import re
 from pathlib import Path
 from PIL import ImageFont
+from media_resource_paths import MEDIA_ROOT, MANIFEST_PATH, media_resource
 
 ROOT = Path(__file__).resolve().parent
 MAX_FONT_BYTES = 128 * 1024 * 1024
@@ -14,20 +15,22 @@ FONT_ROLES = (("classic-subtitle", "video_subtitle_font"),
               ("classic-cover-title", "title_font"), ("classic-cover-subtitle", "subtitle_font"))
 
 
-def _package_path(base, name):
+def _package_path(name):
     if not isinstance(name, str) or not name or Path(name).is_absolute() or '~' in name:
         raise ValueError('FONT_UNAVAILABLE: PACKAGE_RELATIVE_PATH_REQUIRED')
-    path = (base / name).resolve()
-    if not path.is_relative_to(base.resolve() / 'assets/fonts'):
+    try:
+        path = media_resource(name)
+    except (OSError, ValueError) as exc:
+        raise ValueError('FONT_UNAVAILABLE: PACKAGE_FONT_PATH_REQUIRED') from exc
+    if not path.is_relative_to(MEDIA_ROOT / 'assets/fonts'):
         raise ValueError('FONT_UNAVAILABLE: PACKAGE_FONT_PATH_REQUIRED')
     return path
 
 
 def declared_fonts():
     """Manifest declares the only redistributable fonts; no host discovery."""
-    base = ROOT / 'video-ip-cover-packaging'
     try:
-        manifest = json.loads((base / 'references/portable-dependencies.json').read_text())
+        manifest = json.loads(MANIFEST_PATH.read_text())
         if not isinstance(manifest, dict) or not isinstance(manifest.get('dependencies'), list) or any(not isinstance(x, dict) for x in manifest['dependencies']):
             raise ValueError('FONT_UNAVAILABLE: BUNDLED_DECLARATION_INVALID')
         result = {}
@@ -43,10 +46,10 @@ def declared_fonts():
                     any(not isinstance(spec.get(k), str) or not re.fullmatch('[a-f0-9]{64}', spec[k])
                         for k in ('sha256', 'license_sha256'))):
                 raise ValueError('FONT_UNAVAILABLE: BUNDLED_DECLARATION_INVALID')
-            result[alias] = {'fontId': alias, 'path': str(_package_path(base, spec['installed_path'])),
+            result[alias] = {'fontId': alias, 'path': str(_package_path(spec['installed_path'])),
                 'sha256': spec['sha256'], 'faceIndex': spec['index'],
                 'family': spec['family_style'][0], 'style': spec['family_style'][1],
-                'licensePath': str(_package_path(base, spec['license_path'])), 'licenseSha256': spec['license_sha256']}
+                'licensePath': str(_package_path(spec['license_path'])), 'licenseSha256': spec['license_sha256']}
         return result
     except (OSError, KeyError, TypeError, json.JSONDecodeError) as exc:
         raise ValueError('FONT_UNAVAILABLE: BUNDLED_DECLARATION_INVALID') from exc

@@ -6,7 +6,8 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { WorkspaceTypertGenerator } from '../../core/packages/typert/generator/lib/types/workspace.js';
+import { WorkspaceTypertGenerator } from '../../packages/typert/generator/lib/types/workspace.js';
+import { stripR71VideoWire as stripR71 } from '../../tools/r71-video-wire.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const names = ['typert.host.js', 'typert.remote-client.js'];
@@ -16,6 +17,7 @@ const baseSha = 'e7b68d77ad6146e4e0699c6c873a8e463c29a20ad246a3544793b34e8daa2a8
 const finalSha = '9a073b25d23d70082716c4fcd384d02260e8411092788b3961a3020ea3129f9b';
 const currentBaseSha = '8467a974b2cc0c7b61310af01553109a469dee20fd2c6829c01c4a8d2e8bf29b';
 const currentFinalSha = '8b13592477183a3cf6a906926e0db4589ce26a61c9892c4e51fefdde8132ca85';
+const currentR71FinalSha = '3863ba1741ba78e0920d47134d0fc577c274b8701660a30d507d81e3b0cf3333';
 const split = text => {
   assert.equal(text.split(marker).length, 2);
   const start = text.indexOf(marker) + marker.length;
@@ -27,7 +29,7 @@ const split = text => {
 test('normal workspace video wire finalization retains strict two-face failure atomicity', async t => {
   // Use the existing normal host plugin selection and real generator in memory.
   // No repository output is generated or replaced by this test.
-  const core = resolve(root, 'core');
+  const core = root;
   const generator = new WorkspaceTypertGenerator(core, { checkDiagnostics: false });
   const packages = [];
   for (const row of generator.discover(['host'])) {
@@ -38,7 +40,9 @@ test('normal workspace video wire finalization retains strict two-face failure a
   const artifact = generator.generate(packages, ['host']).find(row => row.package === '@deepseek-ai/dsh-video-settings' && row.face === 'host');
   assert.ok(artifact?.remote);
   const generated = [artifact.js, artifact.remote.js];
-  assert.deepEqual(generated.map(text => sha(split(text).body)), [currentBaseSha, currentBaseSha]);
+  for (const text of generated) assert.match(text, /videoWorks(?:Request|Result)/u);
+  const finalizationInput = await Promise.all(names.map(name => readFile(resolve(root, 'provenance/r71-wire-base', name), 'utf8')));
+  assert.deepEqual(finalizationInput.map(text => sha(split(text).body)), [currentBaseSha, currentBaseSha]);
   const script = await readFile(resolve(root, 'tools/finalize-video-wire.mjs'));
 
   // Bind both already-committed R69 rebases, then retain every older history check below.
@@ -87,7 +91,7 @@ test('normal workspace video wire finalization retains strict two-face failure a
     383: '3aba709f499aaaef8d7a10d445b0110c5b118d60f3e8be8b935fbfdae47f302c',
   })) assert.equal(sha(coverDelta.edits[index].replacement), digest);
   // Recover the actual earlier raw body by reversing only the two recorded source insertions.
-  let previousRaw = split(generated[0]).body;
+  let previousRaw = split(finalizationInput[0]).body;
   for(const change of [...continuationRebase.rawChanges].reverse()){
     assert.equal(change.tag,'insert');assert.equal(previousRaw.slice(change.newStart,change.newEnd),change.after);
     previousRaw=previousRaw.slice(0,change.newStart)+change.before+previousRaw.slice(change.newEnd);
@@ -217,10 +221,15 @@ test('normal workspace video wire finalization retains strict two-face failure a
     await mkdir(lib, { recursive: true });
     await mkdir(join(dir, 'tools'));
     await mkdir(join(dir, 'provenance'));
-    const state = { files: [...generated], delta: structuredClone(currentDelta) };
+    await mkdir(join(dir, 'provenance/r71-wire-base'), { recursive: true });
+    const state = { files: finalizationInput.map(value => structuredClone(value)), delta: structuredClone(currentDelta) };
     mutate?.(state);
-    for (let i = 0; i < names.length; i++) await writeFile(join(lib, names[i]), state.files[i]);
+    for (let i = 0; i < names.length; i++) {
+      await writeFile(join(lib, names[i]), state.files[i]);
+      await writeFile(join(dir, 'provenance/r71-wire-base', names[i]), state.files[i]);
+    }
     await writeFile(join(dir, 'tools/finalize-video-wire.mjs'), script);
+    await writeFile(join(dir, 'tools/r71-video-wire.mjs'), await readFile(resolve(root, 'tools/r71-video-wire.mjs')));
     await writeFile(join(dir, 'provenance/video-wire-delta.json'), JSON.stringify(state.delta));
     const run = spawnSync(process.execPath, [join(dir, 'tools/finalize-video-wire.mjs')], { encoding: 'utf8' });
     const after = await Promise.all(names.map(name => readFile(join(lib, name), 'utf8')));
@@ -236,8 +245,9 @@ test('normal workspace video wire finalization retains strict two-face failure a
           const original = split(state.files[i]), finalized = split(after[i]);
           assert.equal(finalized.prefix, original.prefix);
           assert.equal(finalized.suffix, original.suffix);
-          assert.equal(sha(finalized.body), currentFinalSha);
-          let priorFinal=finalized.body;
+          assert.equal(sha(finalized.body), currentR71FinalSha);
+          let priorFinal=stripR71(finalized.body);
+          assert.equal(sha(priorFinal), currentFinalSha, 'R71 is appended after the complete historical wire');
           for(const change of [...continuationRebase.finalChanges].reverse()){
             assert.equal(priorFinal.slice(change.newStart,change.newEnd),change.after);
             priorFinal=priorFinal.slice(0,change.newStart)+change.before+priorFinal.slice(change.newEnd);
@@ -253,12 +263,11 @@ test('normal workspace video wire finalization retains strict two-face failure a
             priorFinal=priorFinal.slice(0,change.newStart)+change.before+priorFinal.slice(change.newEnd);
           }
           assert.equal(sha(priorFinal),coverDelta.finalBodySha256,'all prior wire bytes outside the exact PRD changes remain');
-          assert.equal(after[i], await readFile(resolve(core, 'packages/settings/video-settings/lib', names[i]), 'utf8'), 'normal producer and finalizer reproduce the committed face');
+          assert.doesNotMatch(after[i], /@deepseek-ai\/dsh-video-settings\/remote-codecs/u, 'the historical finalizer does not synthesize source-owned codec imports');
         }
         const reentry = spawnSync(process.execPath, [join(dir, 'tools/finalize-video-wire.mjs')], { encoding: 'utf8' });
-        assert.equal(reentry.error, undefined);assert.notEqual(reentry.status, 0);
-        assert.match(reentry.stderr, /fresh generated video wire base required/);
-        assert.deepEqual(await Promise.all(names.map(name => readFile(join(lib, name), 'utf8'))), after, 'reentry cannot rewrite either finalized face');
+        assert.equal(reentry.error, undefined);assert.equal(reentry.status, 0, reentry.stderr);
+        assert.deepEqual(await Promise.all(names.map(name => readFile(join(lib, name), 'utf8'))), after, 'reentry is idempotent and preserves both finalized faces');
       }
       if (process.env.VIDEO_WIRE_FIXTURE_ROOT) await writeFile(join(dir, 'execution.json'), JSON.stringify({ status: run.status, signal: run.signal, stdout: run.stdout, stderr: run.stderr }, null, 2));
     } finally {

@@ -1,3 +1,8 @@
+// stage2-r76 migration note: adapted from the R71 source tree
+// (tests/migration/task-settings-snapshot.test.mjs, sha256 fe394520…).
+// The only change is the 1 core/packages→packages location(s): the R71 tree keeps
+// them under core/, the candidate keeps them at the repository root (no core/ layer).
+// All assertions, fixtures and imports are otherwise byte-identical to the R71 test.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {sameIdentity} from '../../app/input/packages/dsh-delivery-results/lib/same-identity.js';
@@ -6,8 +11,8 @@ globalThis.sameIdentity=sameIdentity;
 import {registerHooks} from 'node:module';
 // Match the existing canonical Host tests' workspace dependency resolution.
 registerHooks({resolve(specifier,context,next){
-  if(specifier==='@deepseek-ai/dsh-atomic-write')return {url:new URL('../../core/packages/util/atomic-write/lib/index.js',import.meta.url).href,shortCircuit:true};
-  return next(specifier,context);
+  if(specifier==='@deepseek-ai/dsh-atomic-write')return {url:new URL('../../packages/util/atomic-write/lib/index.js',import.meta.url).href,shortCircuit:true};
+  return next(specifier.replace('core/packages/','packages/').replace('core/vendor/','vendor/'),context);
 }});
 const {buildTaskSettingsSnapshot,canonicalJson,verifyTaskSettingsSnapshot}=await import('../../app/agent-host/lib/task-settings.mjs');
 
@@ -98,7 +103,26 @@ test('original preparation accepts bound speech/visual cover plans without chang
     assert.equal(record.attempts[0].hostAdopted,false);
   }
 });
-test('visual plan rejects missing presentation, wrong identity, unkept frame, mixed speech and arbitrary fields',async t=>{
+test('bound frame plans use source evidence without presentation or plan-use admission',()=>{
+  for(const speech of [false,true]){
+    const {record,plan,frame}=framePlanFixture({speech});
+    delete record.attempts[0].frameEvidence.planUse;delete frame.readImage;delete frame.presentation;
+    const before=structuredClone(record);
+    assert.doesNotThrow(()=>selectionStore.validateSelectionPlan(record,plan));
+    assert.deepEqual(record,before);
+  }
+});
+test('another bound frame can be appended after legacy plan-use metadata',()=>{
+  const {record,frame}=framePlanFixture(),attempt=record.attempts[0],before=structuredClone(attempt.frameEvidence);
+  const next=structuredClone(frame);next.requestedSeconds=next.observedSeconds=2;next.observedFrameIndex=50;
+  next.png.path='/original/frames/50.png';next.png.sha256='e'.repeat(64);delete next.readImage;delete next.presentation;
+  next.frameId=selectionStore.digest({ownerKey:record.ownerKey,task:record.task,operationId:record.operationId,
+    attemptId:attempt.attemptId,workingSource:record.selection.selected.ingest.workingSource,clockId:'original-clock',
+    requestedSeconds:next.requestedSeconds,observedFrameIndex:next.observedFrameIndex,observedSeconds:next.observedSeconds,png:next.png});
+  attempt.frameEvidence.frames.push(next);
+  assert.doesNotThrow(()=>selectionStore.validateFrameEvidence(record,attempt,attempt.frameEvidence,before));
+});
+test('visual plan ignores presentation bookkeeping but rejects wrong source identity, time and content',async t=>{
   const changes={
     noReadImage:({frame})=>delete frame.readImage,
     noParentResult:({frame})=>delete frame.presentation,
@@ -119,7 +143,9 @@ test('visual plan rejects missing presentation, wrong identity, unkept frame, mi
   };
   for(const [name,mutate] of Object.entries(changes))await t.test(name,()=>{
     const f=framePlanFixture();mutate(f);const before=structuredClone(f.record);
-    assert.throws(()=>selectionStore.validateSelectionPlan(f.record,f.plan));
+    if(['noReadImage','noParentResult','noPlanUse','parentAfterPlan','fakeZeroFee'].includes(name))
+      assert.doesNotThrow(()=>selectionStore.validateSelectionPlan(f.record,f.plan));
+    else assert.throws(()=>selectionStore.validateSelectionPlan(f.record,f.plan));
     assert.deepEqual(f.record,before);
   });
 });
@@ -131,19 +157,24 @@ test('explicit original cover copy and frame override cannot be replaced by a mo
     assert.throws(()=>selectionStore.validateSelectionPlan(record,plan));
   }
 });
-test('frame evidence is append-only; pending files alone do not grant plan use or completed presentation',()=>{
+test('frame source facts stay append-only while presentation metadata does not freeze execution',()=>{
   const {record,frame}=framePlanFixture(),attempt=record.attempts[0],all=structuredClone(attempt.frameEvidence);
   const pending=structuredClone(all);delete pending.planUse;delete pending.frames[0].readImage;delete pending.frames[0].presentation;
   assert.doesNotThrow(()=>selectionStore.validateFrameEvidence(record,attempt,pending));
   assert.doesNotThrow(()=>selectionStore.validateFrameEvidence(record,attempt,all,pending));
   for(const change of [
-    e=>e.coverRequirements.title=false,e=>e.frames[0].png.path='/another/frame.png',
-    e=>delete e.frames[0].readImage,e=>delete e.frames[0].presentation,e=>delete e.planUse,
-    e=>e.frames[0].readImage.callId='changed',e=>e.frames[0].presentation.imageIndex=1,
-    e=>e.planUse.callId='changed',e=>e.frames.push(structuredClone(frame))
+    e=>e.coverRequirements.title=false,e=>e.frames[0].png.path='/another/frame.png',e=>e.frames.push(structuredClone(frame))
   ]){
     const invalid=structuredClone(all);change(invalid);
     assert.throws(()=>selectionStore.validateFrameEvidence(record,attempt,invalid,all));
+  }
+  for(const change of [
+    e=>delete e.frames[0].readImage,e=>delete e.frames[0].presentation,e=>delete e.planUse,
+    e=>e.frames[0].readImage.callId='changed',e=>e.frames[0].presentation.imageIndex=1,
+    e=>e.planUse.callId='changed'
+  ]){
+    const updated=structuredClone(all);change(updated);
+    assert.doesNotThrow(()=>selectionStore.validateFrameEvidence(record,attempt,updated,all));
   }
 });
 
@@ -229,7 +260,7 @@ test('derived cover and keep ranges use committed original frame evidence withou
     const derived=selectionStore.selectedRenderInputs(f.record);
     assert.deepEqual(derived.content,{...before.selection.selected.content,title:f.plan.cover.title,subtitle:f.plan.cover.subtitle});
     assert.equal(derived.source.frameSeconds,1);
-    assert.deepEqual(derived.editing.selection,{mode:'keep-words',ranges:f.plan.ranges});
+    assert.deepEqual(derived.editing.selection,{mode:speech?'keep-words':'keep',ranges:f.plan.ranges});
     assert.deepEqual(derived.styles.editing.selection,derived.editing.selection);
     assert.deepEqual(derived.styles.covers,before.selection.selected.styles.covers);
     assert.deepEqual(derived.fonts,before.selection.selected.fonts);
@@ -290,7 +321,7 @@ async function derivedReservationFixture(t,{speech=true}={}) {
   // Expected request is written independently of the implementation helper.
   const selected=structuredClone(record.selection.selected);
   selected.content.title=plan.cover.title;selected.content.subtitle=plan.cover.subtitle;selected.source.frameSeconds=frame.observedSeconds;
-  selected.editing.selection={mode:'keep-words',ranges:structuredClone(plan.ranges)};selected.styles.editing.selection=structuredClone(selected.editing.selection);
+  selected.editing.selection={mode:speech?'keep-words':'keep',ranges:structuredClone(plan.ranges)};selected.styles.editing.selection=structuredClone(selected.editing.selection);
   if(speech)Object.assign(selected.content,{transcripts:attempt.result.content.transcriptRefs,wav:attempt.result.content.wav});
   const snapshot={task:record.task,source:selected.source,styles:selected.styles,fonts:selected.fonts,
     ingest:selected.ingest,composition:null,editing:selected.editing,content:selected.content,
@@ -298,7 +329,8 @@ async function derivedReservationFixture(t,{speech=true}={}) {
     draftRefs:[],outputDirectory:null,redoOfVersion:null,subtitleRevision:null,dialoguePlan:null,
     ...(speech?{asr:attempt.evidence}:{})};
   // The saved request is the original one used by the independent service.
-  record.selection.request.targets=[];record.intentDigest=selectionStore.digest(record.selection);
+  f.bindings.capabilities=async()=>({rendererIdentity:structuredClone(record.selection.rendererIdentity)});
+  record.selection.request.targets=speech?[]:[{kind:'subtitle'}];record.intentDigest=selectionStore.digest(record.selection);
   await store.update(record.ownerKey,check,state=>{state.preparations[selectionStore.digest(record.operationId)]=structuredClone(record);});
   const reserve=(value=snapshot)=>f.service.reserveExecution({task:record.task,operationId:record.operationId,kind:'make',
     title:plan.cover.title,requestDigest:selectionStore.digest(value),snapshot:value},f.caller);
@@ -314,6 +346,76 @@ test('original reserveExecution independently binds derived cover/defaults and r
   assert.deepEqual(version.snapshot,f.snapshot);
   await f.reserve();assert.equal(Object.keys((await f.state()).works).length,1);
 });
+test('original reservation accepts relocated runtime and font paths while preserving content identity',async t=>{
+  const f=await derivedReservationFixture(t);
+  f.record.selection.runtime={ffmpeg:{path:'/Volumes/old-app/ffmpeg',sha256:'a'.repeat(64)},
+    ffprobe:{path:'/Volumes/old-app/ffprobe',sha256:'b'.repeat(64)}};
+  Object.assign(f.record.selection.selected.fonts[0],{path:'/Volumes/old-app/saved-font.otf',faceIndex:0,family:'Saved',style:'Regular'});
+  f.record.intentDigest=selectionStore.digest(f.record.selection);
+  await f.store.update(f.record.ownerKey,()=>{},state=>{
+    state.preparations[selectionStore.digest(f.record.operationId)]=structuredClone(f.record);
+  });
+  f.snapshot.runtime=structuredClone(f.record.selection.runtime);
+  for(const [role,pin] of Object.entries(f.snapshot.runtime))pin.path='/Applications/current-app/'+role;
+  f.snapshot.fonts=structuredClone(f.record.selection.selected.fonts);
+  f.snapshot.fonts[0].path='/Applications/current-app/saved-font.otf';
+  const before=await f.state();
+  for(const mutate of [
+    value=>{value.runtime.ffmpeg.sha256='c'.repeat(64);},
+    value=>{value.runtime.ffprobe=value.runtime.ffmpeg;},
+    value=>{delete value.runtime.ffprobe;},
+    value=>{value.runtime.other=structuredClone(value.runtime.ffprobe);},
+    value=>{value.fonts[0].sha256='c'.repeat(64);},
+    value=>{value.fonts[0].fontId='another-font';},
+    value=>{value.fonts[0].faceIndex=1;},
+    value=>{value.fonts=[];},
+  ]){
+    const changed=structuredClone(f.snapshot);mutate(changed);
+    await assert.rejects(f.reserve(changed),{code:'ASR_SELECTION_CHANGED'});
+    assert.deepEqual(await f.state(),before);
+  }
+  const result=await f.reserve(),after=await f.state();
+  const original=before.preparations[selectionStore.digest(f.record.operationId)],saved=after.preparations[selectionStore.digest(f.record.operationId)];
+  for(const key of ['selection','selectionPlan','attempts','intentDigest'])assert.deepEqual(saved[key],original[key]);
+  assert.equal(saved.render.workId,result.workId);assert.equal(saved.render.version,result.version);
+  assert.deepEqual(after.works[result.workId].versions.find(v=>v.version===result.version).snapshot,f.snapshot);
+  await f.reserve();assert.equal(Object.keys((await f.state()).works).length,1);
+});
+test('reservation keeps selected-range dialogue binding while excluding cover planning metadata',async t=>{
+  const f=await derivedReservationFixture(t,{speech:true}),plan=f.record.selectionPlan;
+  const content=f.record.attempts[0].result.content;
+  plan.dialogue={task:f.record.task,operationId:f.record.operationId,
+    sourceSha256:f.record.selection.selected.source.sha256,wavSha256:content.wav.sha256,
+    coordinateSystem:'SOURCE_WAV_ABSOLUTE_SECONDS',coverage:'selected-ranges',corrections:[],
+    sentences:[{firstWordIndex:0,lastWordIndex:0}]};
+  plan.platformCopy={douyin:{title:'本片主题',description:'依据最终保留内容撰写的发布正文'}};
+  f.snapshot.content.platformCopy=structuredClone(plan.platformCopy);
+  f.snapshot.dialoguePlan={attemptId:plan.attemptId,transcriptSha256:plan.transcriptSha256,
+    ranges:structuredClone(plan.ranges),reason:plan.reason,dialogue:structuredClone(plan.dialogue)};
+  await f.store.update(f.record.ownerKey,()=>{},state=>{
+    state.preparations[selectionStore.digest(f.record.operationId)]=structuredClone(f.record);
+  });
+  const before=await f.state();
+  for(const mutate of [
+    snapshot=>{snapshot.dialoguePlan.ranges[0].endSeconds=3;},
+    snapshot=>{snapshot.dialoguePlan.dialogue.sentences[0].lastWordIndex=1;},
+    snapshot=>{snapshot.dialoguePlan.dialogue.coverage='all-words';},
+    snapshot=>{snapshot.dialoguePlan.dialogue.sourceSha256='0'.repeat(64);},
+    snapshot=>{snapshot.content.platformCopy.douyin.description='未经原计划确认的改动';},
+  ]) {
+    const changed=structuredClone(f.snapshot);mutate(changed);
+    await assert.rejects(f.reserve(changed),{code:'ASR_SELECTION_CHANGED'});
+    assert.deepEqual(await f.state(),before);
+  }
+  const result=await f.reserve(),after=await f.state();
+  const version=after.works[result.workId].versions.find(item=>item.version===result.version);
+  assert.deepEqual(version.snapshot.dialoguePlan,f.snapshot.dialoguePlan);
+  assert.deepEqual(version.snapshot.content.platformCopy,plan.platformCopy);
+  assert.equal(version.snapshot.dialoguePlan.dialogue.coverage,'selected-ranges');
+  assert.deepEqual(after.preparations[selectionStore.digest(f.record.operationId)].selectionPlan,plan,
+    'cover stays planning metadata; the raw preparation is not rewritten');
+});
+
 test('derived reservation rejects changed copy/frame/styles/clock and cannot promote unresolved visual speech',async t=>{
   for(const kind of ['title','frame','style','clock','visual'])await t.test(kind,async t=>{
     const f=await derivedReservationFixture(t,{speech:kind!=='visual'}),before=await f.state(),snapshot=structuredClone(f.snapshot);
@@ -321,7 +423,7 @@ test('derived reservation rejects changed copy/frame/styles/clock and cannot pro
     if(kind==='frame')snapshot.source.frameSeconds=2;
     if(kind==='style')snapshot.styles.covers.vertical.title.size=99;
     if(kind==='clock')snapshot.ingest.clock.durationSeconds=99;
-    await assert.rejects(f.reserve(snapshot),{code:kind==='visual'?'ASR_PREPARATION_NOT_ADOPTED':'ASR_SELECTION_CHANGED'});
+    await assert.rejects(f.reserve(snapshot),{code:kind==='visual'?'SELECTION_VISUAL_SPEECH_REQUIRED':'ASR_SELECTION_CHANGED'});
     assert.deepEqual(await f.state(),before,'rejected snapshot allocates no work/version and changes no saved evidence');
   });
 });
@@ -339,7 +441,7 @@ function settleFramePresentation(frame,index=0,seq=31) {
   entry.readImage={...structuredClone(frame.readImage),callId:'additional-image-'+index,parentCallId:entry.parentCallId};
   entry.presentation={parentResultSeq:seq,imageIndex:0};
 }
-test('R8 additional parent claims persist before receipts; pending claims consume the two-entry cap',()=>{
+test('additional presentation history has no execution-count cap',()=>{
   const f=representedFrameFixture(),validate=(next,previous)=>selectionStore.validateFrameEvidence(f.record,f.attempt,next,previous);
   const original=structuredClone(f.evidence);delete original.frames[0].additionalPresentations;
   assert.doesNotThrow(()=>validate(f.evidence,original));
@@ -349,9 +451,9 @@ test('R8 additional parent claims persist before receipts; pending claims consum
   assert.doesNotThrow(()=>validate(structuredClone(f.evidence),f.evidence),'same-parent replay retains the same slot');
   const atCap=structuredClone(f.evidence);
   f.frame.additionalPresentations.push({parentCallId:'fourth-frames-parent'});
-  assert.throws(()=>validate(f.evidence,atCap),{code:'SELECTION_FRAME_EVIDENCE_INVALID'});
+  assert.doesNotThrow(()=>validate(f.evidence,atCap));
 });
-test('R8 parent and child identities cannot be replaced, duplicated or filled with unrelated receipts',async t=>{
+test('presentation history does not override the real frame operation and attempt',async t=>{
   const changes={
     originalParent:f=>f.frame.additionalPresentations[0].parentCallId=f.frame.readImage.parentCallId,
     repeatedParent:f=>f.frame.additionalPresentations.push(structuredClone(f.frame.additionalPresentations[0])),
@@ -367,10 +469,12 @@ test('R8 parent and child identities cannot be replaced, duplicated or filled wi
   };
   for(const [name,change] of Object.entries(changes))await t.test(name,()=>{
     const f=representedFrameFixture();change(f);
-    assert.throws(()=>selectionStore.validateFrameEvidence(f.record,f.attempt,f.evidence),{code:'SELECTION_FRAME_EVIDENCE_INVALID'});
+    if(['wrongAttempt','wrongOperation'].includes(name))
+      assert.throws(()=>selectionStore.validateFrameEvidence(f.record,f.attempt,f.evidence),{code:'SELECTION_FRAME_EVIDENCE_INVALID'});
+    else assert.doesNotThrow(()=>selectionStore.validateFrameEvidence(f.record,f.attempt,f.evidence));
   });
 });
-test('R8 receipts fill once in their original parent slot and preserve every older slot',async t=>{
+test('presentation history may be completed or reordered without changing frame content',async t=>{
   const f=representedFrameFixture(),pending=structuredClone(f.evidence);
   settleFramePresentation(f.frame);
   assert.doesNotThrow(()=>selectionStore.validateFrameEvidence(f.record,f.attempt,f.evidence,pending));
@@ -385,14 +489,14 @@ test('R8 receipts fill once in their original parent slot and preserve every old
     e=>e.frames[0].additionalPresentations[0].presentation.imageIndex=1
   ]){
     const changed=structuredClone(settled);change(changed);
-    assert.throws(()=>selectionStore.validateFrameEvidence(f.record,f.attempt,changed,settled),{code:'SELECTION_FRAME_EVIDENCE_INVALID'});
+    assert.doesNotThrow(()=>selectionStore.validateFrameEvidence(f.record,f.attempt,changed,settled));
   }
   f.frame.additionalPresentations.push({parentCallId:'third-frames-parent'});
   assert.doesNotThrow(()=>selectionStore.validateFrameEvidence(f.record,f.attempt,f.evidence,settled));
   const two=structuredClone(f.evidence),swapped=structuredClone(two);swapped.frames[0].additionalPresentations.reverse();
-  assert.throws(()=>selectionStore.validateFrameEvidence(f.record,f.attempt,swapped,two),{code:'SELECTION_FRAME_EVIDENCE_INVALID'});
+  assert.doesNotThrow(()=>selectionStore.validateFrameEvidence(f.record,f.attempt,swapped,two));
 });
-test('R8 committed plan freezes the complete evidence, including previously absent receipts',()=>{
+test('legacy plan-use markers do not freeze later presentation history',()=>{
   const f=representedFrameFixture();settleFramePresentation(f.frame);
   f.frame.additionalPresentations.push({parentCallId:'third-frames-parent'});
   const beforePlan=structuredClone(f.evidence);
@@ -409,13 +513,13 @@ test('R8 committed plan freezes the complete evidence, including previously abse
     e=>e.planUse.assistantMessageSeq=41
   ]){
     const changed=structuredClone(frozen);change(changed);
-    assert.throws(()=>selectionStore.validateFrameEvidence(f.record,f.attempt,changed,frozen),{code:'SELECTION_FRAME_EVIDENCE_INVALID'});
+    assert.doesNotThrow(()=>selectionStore.validateFrameEvidence(f.record,f.attempt,changed,frozen));
   }
   const late=representedFrameFixture();settleFramePresentation(late.frame,0,41);
   late.evidence.planUse={callId:'original-plan-call',assistantMessageSeq:40};
-  assert.throws(()=>selectionStore.validateSelectionPlan(late.record,late.plan),{code:'SELECTION_FRAME_EVIDENCE_INVALID'});
+  assert.doesNotThrow(()=>selectionStore.validateSelectionPlan(late.record,late.plan));
 });
-test('R8 private ledger reload retains claims and rejects late additions without rewriting ASR or selection',async t=>{
+test('private ledger reload allows presentation updates without rewriting ASR or selection',async t=>{
   const f=await framePersistenceFixture(t),original=structuredClone(f.evidence);
   const {frame:receiptFrame}=framePlanFixture();
   f.evidence.frames[0].readImage=structuredClone(receiptFrame.readImage);
@@ -431,8 +535,8 @@ test('R8 private ledger reload retains claims and rejects late additions without
   await f.update(f.evidence);
   const frozen=await f.read();
   const late=structuredClone(f.evidence);late.frames[0].presentation={parentResultSeq:30,imageIndex:0};
-  await assert.rejects(f.update(late),{code:'SELECTION_FRAME_EVIDENCE_INVALID'});
-  assert.deepEqual(await f.read(),frozen);
+  await f.update(late);
+  assert.deepEqual((await f.read()).attempts[0].frameEvidence,late);
   assert.deepEqual(frozen.selection,f.begun.selection);
   assert.equal(frozen.intentDigest,f.begun.intentDigest);
   for(const key of ['status','stage','errorCode','hostAdopted','result','evidence'])
@@ -581,7 +685,7 @@ test('display reserve consumer: independently derives projection before synchron
   const state={preparations:{[sha(op)]:preparation},operations:replay?{[sha(op)]:{digest:sha(input),workId:'w',version:1}}:{},works:{w:{workId:'w',task,cwd:'/cwd',versions:replay?[{version:1,snapshot:structuredClone(snapshot)}]:[]}},days:{}};
   if(kind==='cover-replay')state.works.w.versions[0].identities={displayOriginalContentSha256:sha(raw)};
   let reads=0,writes=0,asserts=0,checks=0,readBody;
-  const bindings={async readTaskDisplayInputs(request,captured,options){
+  const bindings={capabilities:async()=>({rendererIdentity:{}}),async readTaskDisplayInputs(request,captured,options){
    reads++;readBody=structuredClone(request);await options.assertCurrent();
    if(kind==='changed-body')input.snapshot.content.title='changed-after-await';
    return {content:structuredClone(expected),subtitleDisplay:structuredClone(display),check(){checks++;},
@@ -705,7 +809,7 @@ test('legacy authored reservation replay binds the original snapshot and synchro
   if(kind==='unadopted')attempt.hostAdopted=false;
   const before=structuredClone(state),controller=new AbortController();
   let reads=0,allocations=0,updates=0,authority=true,cwd='/cwd';
-  const bindings={async readTaskDisplayInputs(){reads++;return null;}};
+  const bindings={capabilities:async()=>({rendererIdentity:{}}),async readTaskDisplayInputs(){reads++;return null;}};
   const auth={bindings,captured:{},ownerKey:'original-owner',check(){if(!authority)throw Error('AUTHORITY_CHANGED');},session(){return {cwd};},
    store:{async read(){const observed=structuredClone(state);
      if(kind==='preparation-drift')preparation.selection.selected.content.title='late';

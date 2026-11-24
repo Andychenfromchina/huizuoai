@@ -1,0 +1,152 @@
+{
+  "schema": "huizuo-golden-session-fixture.v1",
+  "class": "invalid-unsupported",
+  "synthetic": true,
+  "description": "Incompatible or malformed records that recovery must refuse before execution; unknown required records are never replayed.",
+  "knownEventTypes": [
+    "turn/start",
+    "turn/end",
+    "step/start",
+    "step/end",
+    "user/message",
+    "assistant/message",
+    "session/end-seed",
+    "compaction/start",
+    "compaction/summary",
+    "compaction/end",
+    "session-log-deepseek/delivery-accepted"
+  ],
+  "cases": [
+    {
+      "name": "unsupported-format-version-6",
+      "errorClass": "SessionFormatError",
+      "messagePattern": "expected format v5 header"
+    },
+    {
+      "name": "v4-header-carrying-owner",
+      "errorClass": "SessionFormatError",
+      "messagePattern": "format v4 header has unexpected field accountOwner"
+    },
+    {
+      "name": "unknown-required-event-refused",
+      "errorClass": "SessionFormatUnsupportedMigrationError",
+      "messagePattern": "unknown event type \"future/required\""
+    },
+    {
+      "name": "non-canonical-owner-origin",
+      "errorClass": "SessionFormatError",
+      "messagePattern": "platformOrigin must be a canonical HTTPS or loopback HTTP origin"
+    },
+    {
+      "name": "foreign-current-delivery-marker",
+      "errorClass": "SessionFormatError",
+      "messagePattern": "current-generation delivery marker names the wrong Session"
+    },
+    {
+      "name": "owner-shape-violation",
+      "errorClass": "TypeError",
+      "messagePattern": "accountOwner must contain only platformOrigin and a non-empty memberId"
+    }
+  ],
+  "payloads": {
+    "unsupported-format-version-6": {
+      "type": "session",
+      "version": 6,
+      "id": "golden-v6",
+      "createdAt": 1761000000000,
+      "cwd": "/golden-workspace",
+      "isSeeded": false,
+      "delegationDepth": 0
+    },
+    "v4-header-carrying-owner": {
+      "version": 4,
+      "id": "golden-v4-owned",
+      "createdAt": 1761000000000,
+      "cwd": "/golden-workspace",
+      "isSeeded": false,
+      "delegationDepth": 0,
+      "accountOwner": {
+        "platformOrigin": "https://account-a.golden.invalid",
+        "memberId": "golden-member-a"
+      }
+    },
+    "unknown-required-event-refused": {
+      "header": {
+        "version": 5,
+        "id": "golden-invalid-unknown",
+        "createdAt": 1761000000000,
+        "cwd": "/golden-workspace",
+        "isSeeded": false,
+        "delegationDepth": 0
+      },
+      "inheritedEventCount": 0,
+      "events": [
+        {
+          "type": "future/required",
+          "seq": 0,
+          "time": 1761000001000,
+          "data": {
+            "note": "golden unknown required record"
+          }
+        }
+      ]
+    },
+    "non-canonical-owner-origin": {
+      "version": 5,
+      "id": "golden-bad-owner",
+      "createdAt": 1761000000000,
+      "cwd": "/golden-workspace",
+      "isSeeded": false,
+      "delegationDepth": 0,
+      "accountOwner": {
+        "platformOrigin": "http://evil.golden.invalid",
+        "memberId": "m"
+      }
+    },
+    "foreign-current-delivery-marker": {
+      "header": {
+        "version": 5,
+        "id": "golden-invalid-delivery",
+        "createdAt": 1761000000000,
+        "cwd": "/golden-workspace",
+        "isSeeded": false,
+        "delegationDepth": 0
+      },
+      "inheritedEventCount": 0,
+      "events": [
+        {
+          "type": "turn/start",
+          "seq": 0,
+          "time": 1761000001000,
+          "data": {
+            "turn": 1
+          }
+        },
+        {
+          "type": "session-log-deepseek/delivery-accepted",
+          "seq": 1,
+          "time": 1761000001001,
+          "data": {
+            "sessionId": "golden-other-session",
+            "throughSeq": 0,
+            "sessionFormatVersion": 5
+          }
+        },
+        {
+          "type": "turn/end",
+          "seq": 2,
+          "time": 1761000001002,
+          "data": {
+            "turn": 1,
+            "reason": {
+              "kind": "completed"
+            }
+          }
+        }
+      ]
+    },
+    "owner-shape-violation": {
+      "platformOrigin": "https://account-a.golden.invalid"
+    }
+  }
+}

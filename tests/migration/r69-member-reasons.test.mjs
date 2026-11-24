@@ -41,7 +41,8 @@ test('UR-24: the member reasons module exists in the target', async () => {
 test('UR-24: about 20 reasons, each one plain Chinese sentence and one next action, no consent prompt', async () => {
   const { REASONS } = await importTarget('app', 'agent-host', 'lib', 'member-reasons.mjs');
   const ids = Object.keys(REASONS);
-  assert.ok(ids.length >= 18 && ids.length <= 24, `${ids.length} reasons`);
+  // R71 (R71-REASONS-ADDENDUM.md): 17 reasons for R6 and the PRD v0.2 resume and delivery states join the 22 of R69.
+  assert.ok(ids.length >= 18 && ids.length <= 44, `${ids.length} reasons`);
   for (const id of ['AUTO_RETRIED', 'SERVICE_BUSY', 'RESULT_UNCERTAIN', 'BALANCE_LOW', 'PLATFORM_LOGIN', 'REMOVED', 'GENERIC']) assert.ok(REASONS[id], id);
   const KINDS = ['NONE', 'AUTO', 'CONTINUE', 'REGENERATE', 'OPEN_SETTINGS', 'RECHARGE', 'LOGIN', 'CONTACT_SUPPORT'];   // D's R69-REPORT-CONTRACT §2 (v1.1)
   for (const [id, r] of Object.entries(REASONS)) {

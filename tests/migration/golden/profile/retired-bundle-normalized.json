@@ -1,0 +1,28 @@
+{
+  "schema": "huizuo-golden-profile-fixture.v1",
+  "class": "retired-bundle-normalized",
+  "synthetic": true,
+  "byteOrigin": "real-write-path, then @deepseek-ai/dsh-experimental-schedule-bundle inserted between the two product bundles in package.json (documented simulation of a profile written before the retirement)",
+  "description": "A profile whose manifest still lists the retired schedule bundle between the two product bundles. The real loadProfile drops retired bundles through writeProfileManifest: the rewritten manifest equals the healthy bytes exactly (order of the surviving bundles preserved, no other field touched), and the retired bundle never reaches resolution.",
+  "profileName": "desktop",
+  "files": {
+    "cordis.patch.yml": "# Your patch layer for this dsh profile, applied after every bundle layer:\n# a top-level YAML array of loader patch entries (id-targeted config\n# overrides, disables, and insert lists; `!!js` expressions allowed).\n[]\n",
+    "package.json": "{\n  \"name\": \"dsh-profile-desktop\",\n  \"private\": true,\n  \"dependencies\": {},\n  \"dsh\": {\n    \"profile\": {\n      \"bundles\": [\n        \"@deepseek-ai/dsh-base\",\n        \"@deepseek-ai/dsh-experimental-schedule-bundle\",\n        \"@deepseek-ai/dsh-web-app\"\n      ]\n    }\n  }\n}\n",
+    "pnpm-workspace.yaml": "packages:\n  - .\n\nnodeLinker: hoisted\nautoInstallPeers: false\n"
+  },
+  "modes": {},
+  "expect": {
+    "load": "ok",
+    "writeOnLoad": "normalize-retired",
+    "skippedBundles": [
+      "@deepseek-ai/dsh-base",
+      "@deepseek-ai/dsh-web-app"
+    ],
+    "skipReasonPattern": "cannot resolve profile bundle",
+    "normalizedManifestText": "{\n  \"name\": \"dsh-profile-desktop\",\n  \"private\": true,\n  \"dependencies\": {},\n  \"dsh\": {\n    \"profile\": {\n      \"bundles\": [\n        \"@deepseek-ai/dsh-base\",\n        \"@deepseek-ai/dsh-web-app\"\n      ]\n    }\n  }\n}\n",
+    "bundlesAfter": [
+      "@deepseek-ai/dsh-base",
+      "@deepseek-ai/dsh-web-app"
+    ]
+  }
+}

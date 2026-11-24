@@ -1,0 +1,77 @@
+{
+  "schema": "huizuo-golden-task-record-fixture.v1",
+  "class": "unknown",
+  "synthetic": true,
+  "description": "Seedance order journaled STARTED with a durable id but no proven outcome: the order step is UNKNOWN and outside, so recovery is READ_ORIGINAL — the original attempt is read, never redone.",
+  "handle": "a100000000000005",
+  "record": {
+    "schema": "huizuo-task-record.v1",
+    "session": "a100000000000005",
+    "updatedAt": "2025-10-20T22:40:00.000Z",
+    "identity": {
+      "sessionId": "golden-session-unknown",
+      "taskId": "golden-task-5"
+    },
+    "versions": [],
+    "publish": {},
+    "ark": {
+      "ark/golden-job-5.json": {
+        "state": "SUBMITTING",
+        "durableJobId": "golden-durable-5",
+        "localJobId": "golden-local-5",
+        "durableRevision": 1,
+        "providerTaskIdKnown": false,
+        "providerOutcome": "UNKNOWN"
+      }
+    },
+    "delivery": null,
+    "lastOutputRoot": null,
+    "receipts": [],
+    "writes": [],
+    "pipelines": {
+      "seedance-1": {
+        "id": "seedance-1",
+        "kind": "seedance",
+        "status": "RUNNING",
+        "createdAt": "2025-10-20T22:40:01.000Z",
+        "updatedAt": "2025-10-20T22:40:04.000Z",
+        "steps": [
+          {
+            "stage": "prepare",
+            "name": "ark_generation_prepare",
+            "state": "DONE",
+            "at": "2025-10-20T22:40:02.000Z",
+            "end": "2025-10-20T22:40:03.000Z",
+            "callId": "call-1"
+          },
+          {
+            "stage": "execute",
+            "name": "ark_generation_execute",
+            "state": "STARTED",
+            "at": "2025-10-20T22:40:03.500Z",
+            "callId": "call-2"
+          }
+        ],
+        "data": {
+          "jobPath": "ark/golden-job-5.json",
+          "durableJobId": "golden-durable-5",
+          "taskId": "golden-local-5"
+        }
+      }
+    }
+  },
+  "expect": {
+    "stepOutcomes": {
+      "pipelineId": "seedance-1",
+      "resumeAction": "READ_ORIGINAL",
+      "resumeFrom": "order",
+      "steps": {
+        "prepare": "DONE",
+        "order": "UNKNOWN",
+        "collect": "NOT_STARTED",
+        "postprocess": "NOT_REQUESTED",
+        "card": "NOT_STARTED"
+      }
+    }
+  }
+}

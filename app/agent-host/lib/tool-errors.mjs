@@ -18,8 +18,10 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { constants as osConstants } from 'node:os';
 import { validate } from './schema-check.mjs';
-import { OWNED_CODES, FAMILY_RULES, FAMILY_FALLBACK_MESSAGE, INTENT_TOOL_HINTS, HOST_HINTS } from './error-catalog.mjs';
+import { OWNED_CODES, FAMILY_RULES, FAMILY_FALLBACK_MESSAGE, INTENT_TOOL_HINTS, HOST_HINTS, R6_CODES, NOT_STARTED_BY_CONSTRUCTION,
+  NOT_STARTED_NOTE, GENERIC_MESSAGES, composeCodeMessage, executionOf } from './error-catalog.mjs';
 import { exampleFor } from './tool-examples.mjs';
 
 const CLOCK_FAILURE = 'EDIT_INGEST_CLOCK_INVALID';
@@ -53,17 +55,84 @@ function selectionErrorDetails(details) {
   if (details.automaticSnap === 'NOT_APPLIED') out.automaticSnap = details.automaticSnap;
   return Object.keys(out).length ? out : undefined;
 }
+// R71 (PRD v0.2 R6, chat A): a refusal never reaches the agent as the generic fallback, an empty message or the bare code.
+const CODE_ONLY = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/u;
+const GENERIC_HINTS = new Set(['核对当前任务和素材；保留原操作标识及错误记录。', '原请求执行结果未知；保留原任务和参数，只读核对原操作，不重新提交。']);
+/** True when `message` says nothing a member or the agent can act on. */
+export function isGenericMessage(message, code) {
+  if (typeof message !== 'string' || !message.trim()) return true;   // toolError: no owner message at all
+  const text = message.trim();
+  return text === code || CODE_ONLY.test(text) || GENERIC_MESSAGES.includes(text) || Object.values(FAMILY_FALLBACK_MESSAGE).includes(text);
+}
+const R6_FIELD = /^[A-Za-z][A-Za-z0-9_]*(?:(?:\.[A-Za-z][A-Za-z0-9_]*)|(?:\[[0-9]{1,6}\]))*$/u;
+const safeField = v => typeof v === 'string' && v.length <= 200 && R6_FIELD.test(v) ? v : undefined;
+// A site's hint or expected crosses only when it holds no path, stack frame, URL or credential-like token.
+const UNSAFE_TEXT = /[\u0000-\u001f\u007f]|(?:^|[\s（(「:：=])[~.]?\/[\w.-]|\\[\w.-]|[A-Za-z]:\\|\.(?:m?js|ts|py|json):\d|https?:\/\/|\b(?:sk|pk|rk)-[A-Za-z0-9_-]{6,}|\b(?:bearer|token|secret|password|cookie|authorization)\b\s*[:=]?\s*\S{6,}/iu;
+const safeText = (v, max) => typeof v === 'string' && v.trim().length > 0 && v.length <= max && !UNSAFE_TEXT.test(v) ? v : undefined;
+// HF2: 「［诊断 READINESS_TIMEOUT｜Error:timeout｜10003ms］」; HF1-DIAG: 「［诊断 TASK_RUN_BINDING_INVALID｜<frames>｜<message>］」.
+const DIAG = /［诊断\s*([A-Z][A-Z0-9_]{2,79})(?=｜|］|$)([^］]*)(］?)/u;   // the closing ］ may be cut off
+/** The bounded cause of TASK_RECORD_UNAVAILABLE / TASK_READINESS_UNVERIFIED: {code, elapsedMs?}, never a path or a stack. */
+export function r6Cause(error) {
+  const code = v => typeof v === 'string' && /^[A-Z][A-Z0-9_]{2,79}$/u.test(v) ? v : undefined;
+  const fromObject = [error?.cause, error?.saveFailure, error?.readinessFailure].find(c => c && typeof c === 'object' && code(c.code));
+  if (fromObject) return { code: fromObject.code, ...(Number.isSafeInteger(fromObject.elapsedMs) && fromObject.elapsedMs >= 0 ? { elapsedMs: fromObject.elapsedMs } : {}) };
+  for (const text of [error?.detail, error?.message]) {
+    const m = typeof text === 'string' ? text.match(DIAG) : null;
+    const ms = m && m[3] ? m[2].match(/｜([0-9]{1,7})ms$/u) : null;
+    if (m) return { code: m[1], ...(ms ? { elapsedMs: Number(ms[1]) } : {}) };
+  }
+  return undefined;
+}
+/**
+ * R6 context: field, expected, hint, retryable, execution and cause for the codes in R6_CODES with `fill`, and a
+ * specific message in place of a generic one for every code. The site's own values win; execution is never invented
+ * except for a code raised before any work by construction (NOT_STARTED_BY_CONSTRUCTION).
+ */
+function r6Context(error, code, execution) {
+  const entry = Object.hasOwn(R6_CODES, code) ? R6_CODES[code] : null;
+  const out = {};
+  let state = execution.execution?.state;
+  if (!state && NOT_STARTED_BY_CONSTRUCTION.includes(code)) { state = 'NOT_STARTED'; out.execution = { state }; }
+  // Only a message the site actually sent can be replaced; an absent one is no claim (the Harness `info` of a thrown
+  // error usually carries only { code }, and normalizeToolResult has the owner's text from the thrown string).
+  const generic = typeof error?.message === 'string' && isGenericMessage(error.message, code);
+  if (entry?.fill) {
+    out.field = safeField(error?.field) ?? entry.field;
+    out.expected = (safeText(error?.expected, 400) && !/[/\\]/u.test(error.expected) ? error.expected : undefined) ?? entry.expected;
+    const own = safeText(error?.hint, 1000);
+    out.hint = own && !GENERIC_HINTS.has(own) ? own : state === 'NOT_STARTED' && entry.notStartedHint ? entry.notStartedHint : entry.hint;
+    if (state === 'NOT_STARTED') out.retryable = entry.retryable === true;
+    if (state === 'UNKNOWN') { out.retryable = true; out.hint = '原请求结果未知已保留；允许按原任务和参数再次调用，新的执行结果单独核验。'; }
+    const cause = r6Cause(error);
+    if (cause && ['TASK_RECORD_UNAVAILABLE', 'TASK_READINESS_UNVERIFIED'].includes(code)) out.cause = cause;
+  }
+  if (generic) {
+    const text = entry?.message ?? OWNED_CODES[code]?.message ?? HOST_HINTS[code]?.message ?? composeCodeMessage(code);
+    if (text) out.message = state === 'NOT_STARTED' && executionOf(code) !== 'UNKNOWN' && !/未开始|没有开始|未知/u.test(text) ? text + NOT_STARTED_NOTE : text;
+  }
+  return out;
+}
 // Only bounded protocol metadata crosses this boundary, never raw worker output, argv or file contents.
 export function errorContext(error, diagnostics, code = error?.code) {
   const execution=['NOT_STARTED','UNKNOWN'].includes(error?.execution?.state)?{execution:{state:error.execution.state}}:{};
+  const r6 = error && typeof error === 'object' ? r6Context(error, code, execution) : {};
+  return { ...errorContextBase(error, diagnostics, code, execution), ...r6 };
+}
+function errorContextBase(error, diagnostics, code, execution) {
+  if (code === 'WRITE_FAILED' && typeof error?.field === 'string') {
+    const field = /^storage\.(lock|commit)(?:\.([A-Z][A-Z0-9_]{0,63}))?$/.exec(error.field);
+    if (field && (!field[2] || Object.hasOwn(osConstants.errno, field[2])
+      || field[1] === 'lock' && field[2] === 'FILE_LOCK_TIMEOUT' || field[1] === 'commit' && field[2] === 'WRITE_FAILED'))
+      return {...execution,field:error.field};
+  }
   if (code === 'COVER_FRAME_REQUIRED') return {...execution, field:'source.frameSeconds',
     expected:'当前素材内明确选帧：普通制作按原素材，拼接按组合源，纯封面修订按已有成片', retryable:false};
   if (['INVALID_REQUEST','INVALID_INPUT','INVALID_ARGS','INPUT_INVALID'].includes(code)) {
     const out = {...execution};
     if (typeof error?.operationId === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$/.test(error.operationId)) out.operationId = error.operationId;
     if (execution.execution?.state === 'UNKNOWN') {
-      out.retryable = false;
-      out.hint = '原请求执行结果未知；保留原任务和参数，只读核对原操作，不重新提交。';
+      out.retryable = true;
+      out.hint = '原请求结果未知已保留；允许按原任务和参数再次调用，新的执行结果单独核验。';
     }
     if (typeof error?.field === 'string' && error.field.length <= 200
       && /^[A-Za-z][A-Za-z0-9_]*(?:(?:\.[A-Za-z][A-Za-z0-9_]*)|(?:\[[0-9]{1,6}\]))*$/.test(error.field)) out.field = error.field;
@@ -76,11 +145,14 @@ export function errorContext(error, diagnostics, code = error?.code) {
   if (['EDIT_WORD_CROSSES_CUT','SELECTION_CROSSES_WORD','CLIP_EDGE_CROSSES_WORD'].includes(code)) {
     const details = selectionErrorDetails(error?.details), out = {...execution,...(details ? {details} : {})};
     if (code === 'SELECTION_CROSSES_WORD' && execution.execution?.state === 'NOT_STARTED'
-      && /^selectionPlan\.ranges\[[0-9]{1,4}\]\.(?:startSeconds|endSeconds)$/.test(error?.field ?? '')
+      // Multi-source validation reports the aggregate ranges field; neither form exposes source content.
+      && /^selectionPlan\.ranges(?:\[[0-9]{1,4}\]\.(?:startSeconds|endSeconds))?$/.test(error?.field ?? '')
       && typeof error.expected === 'string' && error.expected.length <= 400
       && typeof error.hint === 'string' && error.hint.length <= 1000)
       Object.assign(out,{field:error.field,expected:error.expected,hint:error.hint});
-    if (execution.execution?.state === 'UNKNOWN') Object.assign(out,{retryable:false,hint:'原请求执行结果未知；保留原任务和参数，只读核对原操作。'});
+    if (code === 'SELECTION_CROSSES_WORD' && execution.execution?.state === 'NOT_STARTED'
+      && out.hint?.startsWith('原请求执行结果未知')) out.hint = R6_CODES.SELECTION_CROSSES_WORD.hint;
+    if (execution.execution?.state === 'UNKNOWN') Object.assign(out,{retryable:true,hint:'原请求结果未知已保留；允许按原任务和参数再次调用，新的执行结果单独核验。'});
     return out;
   }
   if (code === 'REFERENCE_DURATION_UNSUPPORTED') return {field:'reference.durationSeconds'};
@@ -159,7 +231,7 @@ export function localExecutionFailure(tool, value) {
     || !['FAILED', 'CANCELLED', 'TIMED_OUT'].includes(value?.status)) return null;
   const code = typeof value.error_code === 'string' && value.error_code.length <= 128 && CODE_RX.test(value.error_code)
     ? value.error_code : 'EMPLOYEE_LOCAL_EXEC_' + value.status;
-  return { code, retryable: false, hint: '保留原任务、output_root 和失败记录；不要自动重跑，结果不明时只读核对原尝试。' };
+  return { code, retryable: /UNKNOWN|UNCERTAIN|TIMEOUT/u.test(code), hint: '保留原任务、output_root 和失败记录；不自动重跑，结果不明时允许显式再次调用并单独核验。' };
 }
 
 /** Recover {code, message} from build 31's thrown-error text "Error: <message>" or "Error: CODE: detail". */
@@ -178,17 +250,20 @@ function ruleFor(code) { return FAMILY_RULES.find(r => r.rx.test(code ?? '')); }
 
 /** Build the standard error object. */
 export function toolError({ tool, code, message, field = null, expected = null, received_type = null, hint, retryable, example = null, family = familyOf(tool ?? '') }) {
-  const own = OWNED_CODES[code] ?? HOST_HINTS[code];
+  const own = OWNED_CODES[code] ?? R6_CODES[code] ?? HOST_HINTS[code];
   const rule = ruleFor(code);
-  let msg = message ?? own?.message ?? FAMILY_FALLBACK_MESSAGE[family] ?? FAMILY_FALLBACK_MESSAGE.core;
+  // R71 (R6): a generic owner message, the bare code or a family fallback is replaced by the code's own text.
+  let msg = (isGenericMessage(message, code) ? undefined : message) ?? own?.message ?? composeCodeMessage(code) ?? FAMILY_FALLBACK_MESSAGE[family] ?? FAMILY_FALLBACK_MESSAGE.core;
   if (!msg || msg === code) msg = FAMILY_FALLBACK_MESSAGE[family] ?? FAMILY_FALLBACK_MESSAGE.core;
   return {
     code: code ?? `${family.toUpperCase()}_FAILED`,
     message: msg,
     field, expected, received_type,
-    hint: hint ?? own?.hint ?? rule?.hint ?? '保留当前任务和已有成果，向用户说明这一步没有完成及原因；同一错误没有新变化时不要重复调用。',
+    hint: (GENERIC_HINTS.has(hint) ? undefined : hint) ?? own?.hint ?? rule?.hint ?? '保留当前任务和已有成果，向用户说明这一步没有完成及原因；同一错误没有新变化时不要重复调用。',
     // A code with its own entry is retryable only when that entry says so; family rules apply to unknown codes only.
-    retryable: retryable ?? own?.retryable ?? (own ? false : rule?.retryable) ?? false,
+    // R6 entries leave this as on 801b1202 (the family rule for a code with no state); errorContext then sets true for
+    // NOT_STARTED and true for UNKNOWN. A thrown plan refusal with no state therefore stays as retryable as before.
+    retryable: retryable ?? code !== 'MEMBERSHIP_INSUFFICIENT_BALANCE',
     example,
   };
 }
@@ -214,7 +289,7 @@ export function normalizeToolResult({ tool, args, parameters, result }) {
   const ownCode = parsed.code;
   if (Object.hasOwn(INGEST_HINTS, ownCode)) {
     const e = returnedFailure ? value.error : result.error?.info;
-    const context = errorContext(e, e?.diagnostics ?? value?.diagnostics, ownCode);
+    const { message: _ingestMessage, ...context } = errorContext(e, e?.diagnostics ?? value?.diagnostics, ownCode);
     const messages = { EDIT_INGEST_CONTRACT_INVALID:'素材导入协议字段校验未通过，原操作记录已保留。', EDIT_DURATION_OR_FRAME_LIMIT:'视频时长或帧数超过当前有界处理范围。', EDIT_AUDIO_RESOURCE_LIMIT:'音轨解码超出当前 RIFF 格式容量。', EMPLOYEE_H264_FILE_SIZE_LIMIT:'文件大小超过本次本地处理上限。', EDIT_INGEST_CLOCK_INVALID: '素材时间轴校验未通过，工作副本尚未获确认。',
       EDIT_INGEST_AUDIO_COPY_UNSUPPORTED: '工作副本音轨无法通过原样复制校验，已停止采用。',
       EDIT_INGEST_WORKER_FAILED: '素材导入进程未返回有效结果，请查看原操作记录。' };
@@ -238,14 +313,14 @@ export function normalizeToolResult({ tool, args, parameters, result }) {
       hint: (INTENT_TOOL_HINTS[tool] ? INTENT_TOOL_HINTS[tool] + ' ' : '') + (violations.length > 1 ? `先修正 ${field}；本次调用共有 ${violations.length} 处不符合：${violations.slice(0, 4).map(x => x.field).join('、')}。其他参数保持不变后重新调用。` : `修正 ${field} 后重新调用，其他参数保持不变。`),
       retryable: true, example: exampleFor(tool, args) });
     const owner = returnedFailure ? value.error : result.error?.info;
-    const context = errorContext(owner,owner?.diagnostics,ownCode);
+    const { message: _validationMessage, ...context } = errorContext(owner,owner?.diagnostics,ownCode);
     return { ...result, text: JSON.stringify({ ok: false, error: {...err,...context}, ...(violations.length > 1 ? { more_fields: violations.slice(1, 6).map(x => ({ field: x.field, expected: String(x.expected).slice(0, 160), received_type: x.received_type })) } : {}) }) };
   }
 
   // 2) Returned failure objects (video-settings ED-12 shape): keep owner fields, complete the rest.
   if (returnedFailure) {
     const e = value.error;
-    const context = errorContext(e,e.diagnostics,e.code);
+    const { message: _returnedMessage, ...context } = errorContext(e,e.diagnostics,e.code);
     const validation = ['INVALID_REQUEST','INVALID_INPUT','INVALID_ARGS','INPUT_INVALID'].includes(e.code);
     const err = toolError({ tool, family, code: e.code, message: e.message !== e.code ? e.message : undefined, field: (validation ? context.field : e.field) ?? null, expected: (validation ? context.expected : e.expected) ?? null, received_type: null, hint: e.hint, retryable: typeof e.retryable === 'boolean' ? e.retryable : undefined, example: e.retryable === true ? exampleFor(tool, args) : null });
     return { ...result, text: JSON.stringify({ ...value, error: {...err,...context} }) };
@@ -256,5 +331,6 @@ export function normalizeToolResult({ tool, args, parameters, result }) {
   const gatedInput = INTENT_TOOL_HINTS[tool] && validationLike && !HOST_HINTS[code];
   const err = toolError({ tool, family, code, message: parsed.ownerMessage && parsed.ownerMessage !== code ? parsed.ownerMessage : undefined, ...(gatedInput ? { hint: INTENT_TOOL_HINTS[tool] + ' 按 detail 修正输入后再调用。' } : {}) });
   const detail = parsed.detail && parsed.detail !== err.message ? parsed.detail.slice(0, 600) : undefined;
-  return { ...result, isError: true, text: JSON.stringify({ ok: false, error: {...err,...errorContext(result.error?.info,result.error?.info?.diagnostics,code)}, ...(detail ? { detail } : {}) }) };
+  const { message: _thrownMessage, ...thrownContext } = errorContext(result.error?.info,result.error?.info?.diagnostics,code);
+  return { ...result, isError: true, text: JSON.stringify({ ok: false, error: {...err,...thrownContext}, ...(detail ? { detail } : {}) }) };
 }

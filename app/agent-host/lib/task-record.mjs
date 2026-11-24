@@ -101,13 +101,21 @@ function foldPublish(rec, tool, args, v) {
     if (!PLATFORM_CN[pf] || !r || typeof r !== 'object') return;
     const state = String(pick(r, 'state', 'status') ?? 'UNKNOWN');
     const prev = rec.publish[pf] ?? {};
-    rec.publish[pf] = { state, intentId: str(pick(r, 'intent_id', 'intentId')) ?? prev.intentId, manifestPath: manifest ?? prev.manifestPath, next: str(r.next) ?? undefined, at: new Date().toISOString() };
-    if (DONE_PUBLISH.test(state) && !DONE_PUBLISH.test(String(prev.state ?? ''))) noteWrite(rec, 'publish_submit', pf);
+    const reportedIntent = str(pick(r, 'intent_id', 'intentId')) ?? str(args.intentId);
+    const sameAttempt = reportedIntent ? reportedIntent === prev.intentId : manifest && manifest === prev.manifestPath;
+    if (tool === 'platform_publish_status_read' && sameAttempt &&
+        /^(READ_UNCERTAIN|UNKNOWN|UNRESOLVED|MANAGEMENT_INSPECTED)$/.test(state) &&
+        /^(SUBMITTED(?:_.*)?|UNDER_REVIEW|SCHEDULED|PUBLISHED|PUBLISHED_VERIFIED|VERIFIED|PLATFORM_REJECTED|REMOVED)$/.test(prev.state)) {
+      prev.lastRead = { state, at: new Date().toISOString() };
+      return;
+    }
+    rec.publish[pf] = { state, intentId: reportedIntent ?? prev.intentId, manifestPath: manifest ?? prev.manifestPath, next: str(r.next) ?? undefined, at: new Date().toISOString() };
+    if (tool !== 'platform_publish_status_read' && DONE_PUBLISH.test(state) && !DONE_PUBLISH.test(String(prev.state ?? ''))) noteWrite(rec, 'publish_submit', pf);
   };
   if (perPlatform) for (const [pf, r] of Object.entries(perPlatform)) one(pf, r);
   else if (v.platform || args.platform) one(v.platform ?? args.platform, v);
   // huizuo-publish-task.v1 (PB-09): task_id is the root intent; build 31: task_intent_id / intent_id.
-  const root = v.schema_version === 'huizuo-publish-task.v1' ? str(v.task_id) : (str(v.task_intent_id) ?? str(v.intent_id));
+  const root = v.schema_version === 'huizuo-publish-task.v1' ? str(v.task_id) : (str(v.task_intent_id) ?? str(v.publish_task?.task_id) ?? (tool === 'platform_publish_status_read' ? undefined : str(v.intent_id)));
   if (root) rec.publishTaskId = root;
 }
 
@@ -168,14 +176,15 @@ function foldArk(rec, tool, args, v) {
 function noteWrite(rec, kind, target) { rec.writes.push({ kind, target: String(target ?? ''), at: new Date().toISOString() }); if (rec.writes.length > 50) rec.writes.splice(0, rec.writes.length - 50); }
 
 /** The per-turn summary the model sees (Chinese, ≤ 700 characters). Empty until a Host tool has reported a task. */
-export function renderSummary(rec) {
+export function renderSummary(rec, { readFailure = null } = {}) {
+  if (readFailure) return `历史任务记录需要技术核对（${readFailure.code}）；未按空历史处理，未新建、恢复或覆盖原任务。`;
   const id = rec.identity ?? {};
   const lines = [];
   if (id.taskId || id.workId) lines.push(`任务：${[id.taskId && `taskId=${id.taskId}`, id.sessionId && `sessionId=${id.sessionId}`, id.workId && `作品 ${id.displayId ?? id.workId}`, id.latestVersion && `最新 v${id.latestVersion}`, id.ownerEpoch && `ownerEpoch=${id.ownerEpoch}`].filter(Boolean).join('，')}`);
   const last = rec.versions?.filter(v => !v.taskId || v.taskId === id.taskId).at(-1);
   if (last) lines.push(`v${last.version} 成片：${last.video ?? '见回执'}；发布清单：${last.manifestPath ?? '见回执'}`);
   const pubs = Object.entries(rec.publish ?? {});
-  if (pubs.length) lines.push('发布：' + pubs.map(([pf, p]) => `${PLATFORM_CN[pf]} ${p.state}${p.next ? ` next=${p.next}` : ''}${p.intentId ? `（intent ${p.intentId.slice(0, 12)}…）` : ''}`).join('；'));
+  if (pubs.length) lines.push('发布：' + pubs.map(([pf, p]) => `${PLATFORM_CN[pf]} ${p.state}${p.lastRead ? `（最近查询 ${p.lastRead.state} ${p.lastRead.at}）` : ''}${p.next ? ` next=${p.next}` : ''}${p.intentId ? `（intent ${p.intentId.slice(0, 12)}…）` : ''}`).join('；'));
   const pipelines = Object.values(rec.pipelines ?? {});
   const rejected = pipelines.filter(x => x.kind === 'seedance' && x.data?.lastError?.code === 'CREATE_REJECTED' && x.data.lastError.retryable === false);
   const jobs = Object.entries(rec.ark ?? {}).filter(([k]) => k !== 'preparation').map(([path, job]) => {
@@ -183,9 +192,10 @@ export function renderSummary(rec) {
     // Old summaries stored a local ID as a supplier ID. Correct only the view, using the linked original record.
     if (rejected.includes(original)) return [path, { ...job, state: 'FAILED', providerTaskId: undefined }];
     if (original && job.providerTaskId && job.providerTaskId === original.data.taskId) return [path, { ...job, state: 'UNKNOWN', providerTaskId: undefined }];
-    return [path, job];
+    return [path, original&&job.state==='DELIVERED'&&job.durableJobId===original.data.durableJobId
+      &&!original.data.postprocess&&!original.data.stop?{...job,localPostprocessUnloaded:true}:job];
   });
-  if (jobs.length) lines.push('生成：' + jobs.map(([jp, j]) => `${jp} ${j.state ?? ''}${j.providerTaskId ? ` 供应商任务 ${j.providerTaskId}` : ''}${j.video ? ' 已取回' : ''}`).join('；'));
+  if (jobs.length) lines.push('生成：' + jobs.map(([jp, j]) => `${jp} ${j.state ?? ''}${j.providerTaskId ? ` 供应商任务 ${j.providerTaskId}` : ''}${j.video ? ' 已取回' : ''}${j.localPostprocessUnloaded?'；原生成后期记录未载入，字幕封面沿此原任务承接':''}`).join('；'));
   if (rec.ark?.preparation && !jobs.length) lines.push(`生成准备：${rec.ark.preparation.path} ${rec.ark.preparation.status}`);
   if (rec.delivery) lines.push(`交付卡：${rec.delivery.status}`);
   // AG-01: pipelines that have not finished (the Host resumes them when the same tool is called again).
@@ -209,6 +219,16 @@ export function renderSummary(rec) {
 export function createTaskRecords({ userDataRoot, fsImpl, onReportsCommitted } = {}) {
   const dir = userDataRoot ? join(userDataRoot, 'agent-host', 'task-records') : null;
   const cache = new Map(), unreadable = new Set(), committedReports = new Map();
+  // R71 C1 (PRD R1.1, port of claude-b90-hf1-diag): the last reason save() returned false for a handle. Diagnostics only:
+  // a code, a short message and file:line frames; never record content.
+  const saveFailures = new Map(), readFailures = new Map(), recoveries = new Map();
+  // R71 C1 (PRD R1.2): a save refused by the record's own invariants (syncTaskRuns) leaves a cached record that can never
+  // be saved again. The next get() of that handle reloads the last durable record instead of returning the wedged one.
+  const invalidCached = new Set();
+  const failureOf = e => ({ code: typeof e?.code === 'string' ? e.code.slice(0, 80) : String(e?.name ?? 'ERROR').slice(0, 80),
+    message: String(e?.message ?? e).slice(0, 160),
+    frames: String(e?.stack ?? '').split('\n').slice(1).map(l => (l.match(/([A-Za-z0-9._-]+\.m?js):(\d+):\d+/u) ?? []).slice(1, 3).join(':')).filter(Boolean).slice(0, 4).join(','),
+    at: new Date().toISOString() });
   const fileOf = h => dir && /^[0-9a-f]{16}$/.test(h) ? join(dir, h + '.json') : null;
   const io = fsImpl ?? { readFileSync, writeFileSync, mkdirSync, renameSync };
   const reportFields = ['report', 'reportDigest', 'reportError'];
@@ -227,28 +247,74 @@ export function createTaskRecords({ userDataRoot, fsImpl, onReportsCommitted } =
   };
   return {
     get(handle) {
-      if (cache.has(handle)) return cache.get(handle);
+      if (cache.has(handle) && !invalidCached.has(handle)) return cache.get(handle);
+      // R71 C1: reset a wedged cached record to the durable one, IN PLACE: every holder of the record object sees the reset,
+      // so no stale copy can later be saved over it. Only local stop barriers (and their persistence failures) are carried
+      // over, so a stop the member asked for is never lost; every other unsaved change is discarded. Unsaved changes never
+      // include an outside dispatch: pipelines journal a step (STARTED) and save before dispatching it, so a dispatch whose
+      // save failed never ran, and one whose result save failed is STARTED on disk (read, never redone).
+      const wedged = invalidCached.has(handle) ? cache.get(handle) : null;
+      const barriers = wedged ? Object.entries(wedged.pipelines ?? {}).filter(([, p]) => p?.data?.stop?.requestedAt)
+        .map(([id, p]) => [id, structuredClone(p.data.stop), p.data.stopPersistenceFailure ? structuredClone(p.data.stopPersistenceFailure) : null]) : [];
+      if (wedged) { cache.delete(handle); invalidCached.delete(handle); unreadable.delete(handle); }
       let rec = emptyRecord(handle);
-      try { const f = fileOf(handle); if (f) { const d = JSON.parse(io.readFileSync(f, 'utf8')); if (d?.schema !== TASK_RECORD_SCHEMA || d.session !== handle || !Array.isArray(d.versions) || !d.pipelines) throw Error('TASK_RECORD_INVALID'); validateTaskRuns(d); rec = d; } } catch (e) { if (e.code !== 'ENOENT') unreadable.add(handle); }
+      try {
+        const f = fileOf(handle);
+        if (f) {
+          const d = JSON.parse(io.readFileSync(f, 'utf8'));
+          if (d?.schema !== TASK_RECORD_SCHEMA) throw Object.assign(new Error('Unsupported task record version'), { code: 'TASK_RECORD_VERSION_UNSUPPORTED' });
+          if (d.session !== handle || !Array.isArray(d.versions) || !d.pipelines) throw Object.assign(new Error('Invalid task record'), { code: 'TASK_RECORD_INVALID' });
+          validateTaskRuns(d); rec = d;
+        }
+        unreadable.delete(handle); readFailures.delete(handle);
+      } catch (e) {
+        if (e.code !== 'ENOENT') {
+          unreadable.add(handle);
+          const code = ['TASK_RECORD_VERSION_UNSUPPORTED', 'TASK_RECORD_INVALID', 'TASK_RUN_BINDING_INVALID'].includes(e.code) ? e.code : 'TASK_RECORD_UNREADABLE';
+          readFailures.set(handle, failureOf({ code, message: '', stack: e.stack }));
+        }
+      }
+      if (wedged) {
+        for (const key of Object.keys(wedged)) delete wedged[key];
+        Object.assign(wedged, rec); rec = wedged;
+        for (const [id, stop, persistence] of barriers) {
+          const d = rec.pipelines?.[id]?.data; if (!d) continue; // a pipeline never saved never dispatched anything
+          d.stop ??= stop; if (persistence) d.stopPersistenceFailure ??= persistence;
+        }
+        recoveries.set(handle, { reloaded: true, cause: saveFailures.get(handle)?.code ?? null, at: new Date().toISOString() });
+      }
       cache.set(handle, rec); committedReports.set(handle, projection(rec));
       if (cache.size > 64) { const first = cache.keys().next().value; cache.delete(first); committedReports.delete(first); }
       return rec;
     },
+    /** Bounded read diagnostics; the original record stays untouched and is never represented as verified empty history. */
+    lastReadFailure(handle) { return readFailures.has(handle) ? { ...readFailures.get(handle) } : null; },
     save(handle, rec) {
       rec.updatedAt = new Date().toISOString();
       const saved = committedReports.get(handle), f = fileOf(handle);
-      if (!f || unreadable.has(handle)) { restoreReports(rec, saved); return false; }
+      // R71 C1: an object the cache no longer holds for this handle is stale; never let it overwrite the durable record.
+      if (cache.has(handle) && cache.get(handle) !== rec) { saveFailures.set(handle, failureOf({ code: 'TASK_RECORD_STALE', message: '' })); return false; }
+      if (!f || unreadable.has(handle)) { saveFailures.set(handle, failureOf({ code: !f ? 'TASK_RECORD_PATH_UNAVAILABLE' : 'TASK_RECORD_UNREADABLE', message: '' })); restoreReports(rec, saved); return false; }
+      try { syncTaskRuns(rec); }
+      catch (invariantError) {
+        // R71 C1: the record breaks its own invariants. Keep the cause and reload the durable record at the next get().
+        saveFailures.set(handle, failureOf(invariantError));
+        if (cache.get(handle) === rec) invalidCached.add(handle);
+        restoreReports(rec, saved); return false;
+      }
       try {
-        syncTaskRuns(rec);
         io.mkdirSync(dir, { recursive: true, mode: 0o700 });
         const tmp = f + '.tmp';
         io.writeFileSync(tmp, JSON.stringify(rec), { mode: 0o600 });
         io.renameSync(tmp, f);
-      } catch {
+      } catch (saveError) {
+        // R71 C1: an I/O failure keeps the (valid) cached record; only the cause is kept.
+        saveFailures.set(handle, failureOf(saveError));
         // Only the projection is rolled back. Actual cancellation/failure facts
         // still fence subsequent work even when their durable write failed.
         restoreReports(rec, saved); return false;
       }
+      saveFailures.delete(handle); recoveries.delete(handle); if (cache.get(handle) === rec) invalidCached.delete(handle);
       committedReports.set(handle, projection(rec));
       for (const run of Object.values(rec.taskRuns ?? {})) {
         if (!run.report || run.report.revision === saved?.runs[run.id]?.report?.revision) continue;
@@ -262,9 +328,102 @@ export function createTaskRecords({ userDataRoot, fsImpl, onReportsCommitted } =
       }
       return true;
     },
+    /** Cold read for original-run fences: never returns or mutates the cached record. */
+    readFresh(handle) { const f = fileOf(handle); return f ? JSON.parse(io.readFileSync(f, 'utf8')) : null; },
+    /** R71 C1: why the last save of this handle returned false ({code, message, frames, at}), or null after a good save. */
+    lastSaveFailure(handle) { return saveFailures.has(handle) ? { ...saveFailures.get(handle) } : null; },
+    /** R71 C1: set when get() replaced a wedged cached record with the durable one ({reloaded, cause, at}). */
+    lastRecovery(handle) { return recoveries.has(handle) ? { ...recoveries.get(handle) } : null; },
   };
 }
 
+
+// R71 C3 (PRD R3): a proven outcome per step, derived from the existing Host journal only (pipelines[id].steps and
+// pipelines[id].data). Nothing is stored separately, so there is one source of truth. An outside step (the render commit,
+// the paid order) whose outcome is unknown is READ_ORIGINAL: it is read, never redone.
+const STEP_DONE = new Set(['DONE','PREPARED','APPLIED_VERIFIED']);
+const journalState = step => !step ? 'NOT_STARTED'
+  : STEP_DONE.has(step.state) ? 'DONE'
+  : step.execution?.state === 'NOT_STARTED' ? 'NOT_STARTED'
+  : step.state === 'STARTED' || step.execution?.state === 'UNKNOWN' ? 'UNKNOWN'
+  : 'FAILED';
+export function stepOutcomes(rec, pipelineId) {
+  const p = rec?.pipelines?.[pipelineId];
+  if (!p || !['produce','seedance'].includes(p.kind)) return null;
+  const d = p.data ?? {}, journal = Array.isArray(p.steps) ? p.steps : [];
+  const last = stage => journal.findLast(s => s.stage === stage);
+  const runId = Object.values(rec.taskRuns ?? {}).find(r => r?.plan?.items?.some(i => i.id === p.id))?.id ?? null;
+  const row = (step, state, outside, evidence = null, at = null) => ({ step, state, outside, evidence, at });
+  const steps = [];
+  if (p.kind === 'produce') {
+    const ctx = d.selectionContext, visual = ctx?.basis === 'VISUAL_FRAMES', selecting = !!ctx || typeof d.args?.selectionGoal === 'string';
+    const rendered = typeof d.workId === 'string' && Number.isSafeInteger(d.version) && d.version > 0 && typeof d.manifestPath === 'string';
+    // A 'render' step that returned selectionPrepared (PREPARED) is the selection preparation (ASR), not the render.
+    const renderStep = journal.findLast(s => (s.stage === 'render'||d.args?.subtitleFixes&&s.stage==='revise') && s.state !== 'PREPARED'), plan = d.selectionPlan ?? renderStep?.renderInput?.request?.selectionPlan;
+    steps.push(!selecting || visual ? row('asr', 'NOT_REQUESTED', false)
+      : typeof ctx?.transcriptSha256 === 'string' ? row('asr', 'DONE', false, { operationId: ctx.operationId, attemptId: ctx.attemptId, transcriptSha256: ctx.transcriptSha256 })
+      : row('asr', journalState(last('selection-read')) === 'UNKNOWN' ? 'UNKNOWN' : 'NOT_STARTED', false));
+    steps.push(!selecting ? row('cutPlan', 'NOT_REQUESTED', false)
+      : plan ? row('cutPlan', 'DONE', false, { operationId: ctx?.operationId ?? null, attemptId: plan.attemptId ?? null })
+      : row('cutPlan', 'NOT_STARTED', false));
+    const renderState = rendered ? 'DONE' : !renderStep && d.stepsPruned === true && plan ? 'UNKNOWN' : journalState(renderStep);
+    steps.push(row('render', renderState, true, rendered ? { workId: d.workId, version: d.version, manifestPath: d.manifestPath, manifestSha256: d.manifestSha256 ?? null, video: d.video ?? null, videoSha256: d.videoSha256 ?? null } : null, renderStep?.end ?? renderStep?.at ?? null));
+    const finished = p.status === 'DONE', deliveryCard = d.deliveryCard;
+    const carded = rendered && deliveryCard?.workId === d.workId && deliveryCard?.version === d.version && /^[a-f0-9]{64}$/u.test(deliveryCard?.recordDigest ?? '');
+    const checks = String(d.checks ?? ''), subtitleCheck = /(?:^|\s)[^\s:]*subtitle[^\s:]*:(\S+)/iu.exec(checks);
+    steps.push(!rendered ? row('subtitles', 'NOT_STARTED', false)
+      : subtitleCheck ? row('subtitles', /^(?:pass|passed|ok|done)$/iu.test(subtitleCheck[1]) ? 'DONE' : finished ? 'NOT_REQUESTED' : 'FAILED', false, { check: subtitleCheck[0].trim() })
+      : row('subtitles', 'NOT_REQUESTED', false));
+    const coverWanted = d.args?.cover !== undefined || plan?.cover !== undefined || d.covers !== undefined;
+    steps.push(typeof d.cover === 'string' && d.cover ? row('cover', 'DONE', false, { cover: d.cover, coverSha256: d.coverSha256 ?? null })
+      : !coverWanted || finished ? row('cover', 'NOT_REQUESTED', false, coverWanted ? { unverified: true } : null) : row('cover', rendered ? 'FAILED' : 'NOT_STARTED', false));
+    steps.push(row('card', carded ? 'DONE' : 'NOT_STARTED', false, carded ? structuredClone(deliveryCard) : null));
+  } else {
+    // The journal keeps 80 steps (pipelines.mjs step()); a pruned prepare/execute is never read as "not started".
+    const pruned = d.stepsPruned === true;
+    const prepared = typeof d.jobPath === 'string';
+    steps.push(row('prepare', prepared ? 'DONE' : journalState(last('prepare')), false, prepared ? { jobPath: d.jobPath } : null));
+    const execute = last('execute'), ordered = typeof d.durableJobId === 'string', executed = journalState(execute);
+    // An order with a durable id exists at the provider side or may: DONE when the execute step proved it, else UNKNOWN.
+    const orderState = ordered ? (executed === 'DONE' || typeof d.video === 'string' ? 'DONE' : 'UNKNOWN')
+      : executed === 'NOT_STARTED' && pruned && prepared ? 'UNKNOWN' : executed;
+    steps.push(row('order', orderState, true, ordered ? { durableJobId: d.durableJobId, taskId: d.taskId ?? null } : null, execute?.end ?? execute?.at ?? null));
+    const collected = typeof d.video === 'string';
+    steps.push(row('collect', collected ? 'DONE' : journalState(last('complete')), false, collected ? { video: d.video } : null));
+    const pp = d.postprocess?.state;
+    steps.push(row('postprocess', pp === undefined ? 'NOT_REQUESTED' : ['POSTPROCESSED','DONE'].includes(pp) ? 'DONE' : pp === 'POSTPROCESS_FAILED' ? 'FAILED' : 'NOT_STARTED', false));
+    const card = d.deliveryCard, carded = typeof d.workId === 'string' && Number.isSafeInteger(d.version) && d.version > 0
+      && card?.workId === d.workId && card?.version === d.version && /^[a-f0-9]{64}$/u.test(card?.recordDigest ?? '');
+    steps.push(row('card', carded ? 'DONE' : 'NOT_STARTED', false, carded ? structuredClone(card) : null));
+  }
+  const next = steps.find(s => s.state !== 'DONE' && s.state !== 'NOT_REQUESTED') ?? null;
+  const stopped = !!d.stop || ['STOPPED','SUPERSEDED'].includes(p.status);
+  // These exact cover-only reads returned before a new version existed. Re-read with the saved arguments;
+  // other validation failures, unknown reads and already allocated outputs stay held.
+  const coverPending = p.status === 'NEEDS_ATTENTION' && d.args?.coverOnly === true
+    && d.workId === undefined && d.version === undefined && d.manifestPath === undefined && d.lastError?.retryable === false;
+  const initialCoverBaseRead = coverPending && d.coverBase === undefined && d.lastError.code === 'COVER_BASE_REQUIRED'
+    && journal.some(s => s.stage === 'cards' && s.state === 'FAILED' && s.code === 'INVALID_RENDER_FACTS')
+    && journal.every(s => ['settings-capture','read'].includes(s.stage) && s.state === 'DONE'
+      || s.stage === 'cards' && (s.state === 'DONE'
+        || s.state === 'FAILED' && s.code === 'INVALID_RENDER_FACTS' && s.toolOutcome === 'RETURNED' && s.execution === undefined && typeof s.end === 'string'));
+  const boundCoverVersionRead = coverPending && d.lastError.code === 'COVER_VERSION_BINDING_INVALID'
+    && typeof d.coverBase?.workId === 'string' && Number.isSafeInteger(d.coverBase.version) && d.coverBase.version > 0
+    && typeof d.task?.sessionId === 'string' && typeof d.task.taskId === 'string'
+    && journal.some(s => s.stage === 'render' && s.state === 'FAILED' && s.code === 'COVER_VERSION_BINDING_INVALID')
+    && journal.every(s => ['settings-capture','read','cards-read'].includes(s.stage) && s.state === 'DONE'
+      || s.stage === 'cards' && (s.state === 'DONE'
+        || s.state === 'FAILED' && s.code === 'INVALID_RENDER_FACTS' && s.toolOutcome === 'RETURNED' && s.execution === undefined && typeof s.end === 'string')
+      || s.stage === 'render' && s.state === 'FAILED' && s.code === 'COVER_VERSION_BINDING_INVALID'
+        && s.toolOutcome === 'RETURNED' && s.execution === undefined && typeof s.end === 'string');
+  const coverBaseRead = initialCoverBaseRead || boundCoverVersionRead;
+  const resumeAction = stopped ? 'STOPPED' : !next ? 'NONE'
+    : coverBaseRead ? 'READ_ORIGINAL'
+    : next.outside && next.state === 'UNKNOWN' ? 'READ_ORIGINAL'
+    : p.status === 'NEEDS_INPUT' || d.lastError?.retryable === false || next.state === 'FAILED' && d.lastError?.retryable !== true ? 'NEEDS_PERSON'
+    : 'RUN_LOCAL';
+  return { schema: 'huizuo-step-outcomes.v1', pipelineId: p.id, runId, kind: p.kind, steps, resumeFrom: next?.step ?? null, resumeAction };
+}
 
 // R68: pure views over the existing Host journal. Callers supply pipeline IDs
 // selected through the verified execution snapshot; model arguments never select them.
@@ -532,7 +691,10 @@ function syncTaskRuns(rec) {
       if (!p || p.id!==planned.id || p.kind!==planned.kind) runFailure();
       const binding=run.bindings.find(b=>b.pipelineId===p.id);
       if (!binding) runFailure();
-      const released=d?.settingsSnapshot==='PENDING' && d.readiness?.status==='BLOCKED'
+      // R71 C1 (port of claude-b90-hf2): readinessGate releases the snapshot for any refusal it records (BLOCKED, or
+      // UNAVAILABLE:* with an unverified-capability item); both are the same released start, never an execution.
+      const released=d?.settingsSnapshot==='PENDING' && (d.readiness?.status==='BLOCKED'
+          || Array.isArray(d.readiness?.blocked) && d.readiness.blocked.length>0)
         && !(p.steps??[]).some(s=>['render','revise','trim','execute','publish','authorize','source-prepare','postprocess'].includes(s.stage));
       if(binding.parentPipelineId) {
         if(p.kind!=='publish' || !run.plan.items.some(row=>row.id===binding.parentPipelineId)

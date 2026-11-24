@@ -1,0 +1,32 @@
+{
+  "schema": "huizuo-golden-unknown-fields-fixture.v1",
+  "class": "settings-unknown-fields-preserved",
+  "synthetic": true,
+  "byteOrigin": "real-write-path default bytes, then one documented user edit adding an unknown top-level field (futureShellFlag) and an unknown nested field (updates.futureUpdatePolicy), simulating a document written by a newer shell generation",
+  "description": "A user-authored settings document carrying fields this reader generation does not know, at top level and inside updates. The real reader picks the known field, returns exactly the DesktopSettings shape (unknown fields never leak into the result), warns nothing — unknown fields are not an error — and never rewrites or re-modes the medium, so the unknown bytes survive the read verbatim.",
+  "layout": "desktop-settings",
+  "files": {
+    "desktop/settings.json": "{\n  \"updates\": {\n    \"allowTestAuthPopupWindow\": false,\n    \"futureUpdatePolicy\": \"automatic\"\n  },\n  \"futureShellFlag\": true\n}\n"
+  },
+  "modes": {
+    "desktop/settings.json": "600"
+  },
+  "expect": {
+    "settings": {
+      "updates": {
+        "allowTestAuthPopupWindow": false
+      }
+    },
+    "warn": 0,
+    "preservedUnknownFields": [
+      [
+        "futureShellFlag",
+        true
+      ],
+      [
+        "updates.futureUpdatePolicy",
+        "automatic"
+      ]
+    ]
+  }
+}

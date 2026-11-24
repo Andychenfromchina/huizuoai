@@ -1,0 +1,31 @@
+{
+  "schema": "huizuo-golden-workspace-binding-fixture.v1",
+  "class": "legacy-pre-set-fields",
+  "synthetic": true,
+  "byteOrigin": "real-write-path, then archivedSessionIds/pinnedSessionIds removed from the global document (documented simulation of a writer generation predating the two display-set fields)",
+  "description": "One bootstrap-grouped workspace accounting one stored session, written healthy, then the global document stripped of archivedSessionIds/pinnedSessionIds. Recovery must parse the record unchanged and default both sets to empty — a pre-field medium is never read as corrupt or as empty history.",
+  "workspaceDirs": [
+    "workspaces/alpha"
+  ],
+  "sessions": [
+    {
+      "id": "golden-ws-s1",
+      "cwdKey": "workspaces/alpha"
+    }
+  ],
+  "sandboxRootAtGeneration": "/private/var/folders/gf/pwsdn9l145b66dkjd8tqw2s00000gn/T/golden-wsb-gen-aLgZog",
+  "unitText": "{\n  \"unit\": {\n    \"name\": \"workspace\",\n    \"version\": 2\n  },\n  \"global\": {\n    \"initialized\": true,\n    \"workspaceIds\": [\n      \"e653bc26-9d2f-4cfc-8c84-5488885e7a5c\"\n    ]\n  },\n  \"tables\": {\n    \"workspaces\": {\n      \"e653bc26-9d2f-4cfc-8c84-5488885e7a5c\": {\n        \"path\": \"/private/var/folders/gf/pwsdn9l145b66dkjd8tqw2s00000gn/T/golden-wsb-gen-aLgZog/workspaces/alpha\",\n        \"title\": \"alpha\",\n        \"sessionIds\": [\n          \"golden-ws-s1\"\n        ],\n        \"createdAt\": \"1970-01-01T00:00:01.000Z\",\n        \"updatedAt\": \"1970-01-01T00:00:01.000Z\"\n      }\n    }\n  }\n}\n",
+  "expect": {
+    "boot": "ok",
+    "order": [
+      "e653bc26-9d2f-4cfc-8c84-5488885e7a5c"
+    ],
+    "membership": {
+      "e653bc26-9d2f-4cfc-8c84-5488885e7a5c": [
+        "golden-ws-s1"
+      ]
+    },
+    "archived": [],
+    "pinned": []
+  }
+}

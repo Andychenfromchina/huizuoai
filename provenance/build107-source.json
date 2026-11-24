@@ -1,0 +1,29 @@
+{
+  "release": "0.2.2.1.107-r9b1",
+  "githubReleaseTag": "B107",
+  "githubRepository": "Andychenfromchina/huizuo",
+  "sourceRevision": "sha256:2af830b84ffd91070d16b26924a7893c4c7c7a57b70766a89a35d0ff37b4be4f",
+  "coreCommit": "66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db",
+  "candidateSourceManifestSha256": "210566eaeb92d6479336962d6a6ccd57c9609a5ce9902f51a588f96e5c8b27e8",
+  "candidateSourceManifestEntries": 41321,
+  "githubExportManifest": "provenance/build107-source-manifest-github.tsv",
+  "githubExportManifestSha256": "c69b04b3d14b8545aaf183ed187efb26c0fe771eb845ff8189eac3619fa03c7e",
+  "githubExportFileEntries": 22735,
+  "sourceRoot": "migration/workstreams/build91-repair-r1/candidate",
+  "excludedFromGitHubSource": [
+    "node_modules and node_modules-r109-exact-closure",
+    "generated apps/*/lib, apps/*/dist, packages/*/*/lib and unrelated packages/*/*/dist, tsbuildinfo and build caches",
+    "runtime model, vendor, Python and executable payloads under app/input/packages/*-runtime-darwin-arm64"
+  ],
+  "releaseEvidence": {
+    "deliveryManifest": "release-0.2.2.1.107-r9b1/kimi-notary-20261123-r1/DELIVERY-GITHUB.json",
+    "dmgSha256": "a6d54ebda717c7ec7e4683364ff36d61e689d366ce22ff270fb6882cb63fec4b",
+    "notarization": "Accepted",
+    "staple": "PASS"
+  },
+  "sourceNormalization": "trimmed trailing blank lines and trailing whitespace reported by git diff --check",
+  "includedGeneratedSurfaces": [
+    "packages/harness-membership/dist and packages/dsh-horizon-membership-rc2/dist are included because workspace typecheck and package exports require these release-bound interfaces",
+    "apps/desktop/scripts/verify-huizuo-ingest.d.mts is included beside its source module"
+  ]
+}

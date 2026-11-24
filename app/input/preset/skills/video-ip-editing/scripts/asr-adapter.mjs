@@ -7,6 +7,7 @@ import { createReadStream } from 'node:fs';
 import { lstat, realpath, readFile, writeFile, mkdir, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { isDeepStrictEqual } from 'node:util';
 
 const sha = value => createHash('sha256').update(value).digest('hex');
 const jsonBytes = value => Buffer.from(JSON.stringify(value, null, 2) + '\n');
@@ -105,7 +106,7 @@ async function directory(dir) {
   if (!path.isAbsolute(dir) || await realpath(dir) !== dir || !(await lstat(dir)).isDirectory()) fail('ASR_OUTPUT_ROOT_INVALID');
 }
 
-async function runtimeView(runtime, manifestPath) {
+async function runtimeView(runtime, manifestPath, installedManifestPath = manifestPath) {
   if (runtime.schema !== 'huizuo-asr-runtime.v2') return runtime;
   const root = path.dirname(manifestPath), view = structuredClone(runtime);
   for (const [section, fields] of [['python', ['path', 'prefix']], ['vendor', ['path']], ['model', ['path']]]) {
@@ -114,11 +115,11 @@ async function runtimeView(runtime, manifestPath) {
       const relative = view[section][field];
       if (typeof relative !== 'string' || !relative || relative.startsWith('/') || relative.includes('\\') || relative.includes('\0')
           || relative.split('/').some(part => !part || part === '.' || part === '..')) fail('ASR_RUNTIME_FILE_INVALID');
-      const resolved = path.join(root, relative);
-      if (!resolved.startsWith(root + path.sep) || await realpath(resolved) !== resolved) fail('ASR_RUNTIME_ROOT_INVALID');
+      const installedRoot = path.dirname(installedManifestPath), resolved = path.join(installedRoot, relative);
+      if (!resolved.startsWith(installedRoot + path.sep) || await realpath(resolved) !== resolved) fail('ASR_RUNTIME_ROOT_INVALID');
       const info = await lstat(resolved), isDirectory = field === 'prefix' || section === 'vendor';
       if (isDirectory ? !info.isDirectory() : !info.isFile()) fail('ASR_RUNTIME_ROOT_INVALID');
-      view[section][field] = resolved;
+      view[section][field] = path.join(root, relative);
     }
   }
   return view;
@@ -227,7 +228,7 @@ export function createLocalAsrAdapter(configuration) {
   const config = structuredClone({ runtimeManifest: configuration.runtimeManifest,
     worker: configuration.worker, producer: configuration.producer, runsRoot: configuration.runsRoot });
 
-  async function context(parameters, { historicalRuntime, expectedRequest, parent, query = false, failureOnly = false } = {}) {
+  async function context(parameters, { historicalRuntime, expectedRequest, expectedResult, parent, query = false, failureOnly = false } = {}) {
     const p = structuredClone(parameters);
     const binding = {};
     for (const key of ['ownerKey', 'sessionId', 'taskId', 'operationId']) {
@@ -247,9 +248,9 @@ export function createLocalAsrAdapter(configuration) {
     if (failureOnly && (!query || !historicalRuntime || parent)) fail('ASR_HISTORICAL_QUERY_ONLY');
     let runtime;
     if (!failureOnly) {
-    const declaredRuntime = await pinnedJson(pins.runtimeManifest);
+    const declaredRuntime = await pinnedJson({...pins.runtimeManifest,path:config.runtimeManifest.path});
     if (!['huizuo-asr-runtime.v1', 'huizuo-asr-runtime.v2'].includes(declaredRuntime.schema) || process.platform !== 'darwin' || declaredRuntime.platform !== process.platform || declaredRuntime.machine !== process.arch) fail('ASR_RUNTIME_PLATFORM_MISMATCH');
-    runtime = await runtimeView(declaredRuntime, pins.runtimeManifest.path);
+    runtime = await runtimeView(declaredRuntime, pins.runtimeManifest.path, config.runtimeManifest.path);
     // Interpreter identity is checked BEFORE executing it, not just by itself.
     if (!historicalRuntime) { await verify(runtime.python); await verify(pins.worker); await verify(pins.producer); }
     if (path.dirname(pins.worker.path) !== path.dirname(pins.producer.path) || path.basename(pins.producer.path) !== 'transcribe_local_wav.py') fail('ASR_PRODUCER_PATH_INVALID');
@@ -269,7 +270,8 @@ export function createLocalAsrAdapter(configuration) {
       await pinnedJson(expectedRequest, 65536);
     }
     await assertCurrent(binding);
-    return { pins, runtime, binding, attemptId: p.attemptId, root, operationRoot, request, requestRef, bytes, failureOnly };
+    return { pins, runtime, binding, attemptId: p.attemptId, root, operationRoot, request, requestRef, bytes, failureOnly,
+      expectedResult: expectedResult === undefined ? undefined : structuredClone(expectedResult) };
   }
 
   async function verifyParent(parent, c) {
@@ -291,10 +293,11 @@ export function createLocalAsrAdapter(configuration) {
         !same(request.binding, c.binding) || !same(request.input, c.request.input) ||
         request.language !== c.request.language || request.startSeconds !== c.request.startSeconds ||
         request.endSeconds !== c.request.endSeconds) fail('ASR_REPROCESS_PARENT_BINDING_MISMATCH');
-    const manifest = await pinnedJson(parent.runtimeManifest);
+    const manifestPath = parent.runtimeManifest.sha256 === config.runtimeManifest.sha256 ? config.runtimeManifest.path : parent.runtimeManifest.path;
+    const manifest = await pinnedJson({...parent.runtimeManifest,path:manifestPath});
     if (!['huizuo-asr-runtime.v1', 'huizuo-asr-runtime.v2'].includes(manifest.schema) ||
         manifest.platform !== process.platform || manifest.machine !== process.arch) fail('ASR_RUNTIME_PLATFORM_MISMATCH');
-    const runtime = await runtimeView(manifest, parent.runtimeManifest.path);
+    const runtime = await runtimeView(manifest, parent.runtimeManifest.path, manifestPath);
     if (!same(runtime.model, parent.model) || runtime.model.sha256 !== c.runtime.model.sha256) fail('ASR_REPROCESS_MODEL_MISMATCH');
     const receipt = await pinnedJson(parent.process);
     // Pins and the closed process argv establish provenance; argv alone cannot
@@ -352,9 +355,23 @@ export function createLocalAsrAdapter(configuration) {
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;
     }
-    // Receipt-only recovery may authorize a fresh attempt after an upgrade, never
-    // adopt old success or re-run a completed/uncertain producer.
-    if (c.failureOnly) {
+    // A renderer-only upgrade does not invalidate an already recorded empty
+    // transcript. Verify its historical producer and exited process before the
+    // ordinary artifact checks; no historical executable is ever started.
+    let historicalEmpty = false;
+    if (c.failureOnly && result !== undefined && c.expectedResult?.status === 'TRANSCRIBED_NOT_QC'
+        && c.expectedResult.emptyResult === true && c.expectedResult.processSettled === true) {
+      const manifestPath = c.pins.runtimeManifest.sha256 === config.runtimeManifest.sha256 ? config.runtimeManifest.path : c.pins.runtimeManifest.path;
+      const manifest = await pinnedJson({...c.pins.runtimeManifest,path:manifestPath});
+      if (!['huizuo-asr-runtime.v1','huizuo-asr-runtime.v2'].includes(manifest.schema)
+          || manifest.platform !== process.platform || manifest.machine !== process.arch) fail('ASR_RUNTIME_PLATFORM_MISMATCH');
+      c.runtime = await runtimeView(manifest, c.pins.runtimeManifest.path, manifestPath);
+      for (const key of ['worker','producer']) await verify({...c.pins[key],path:c.pins[key].sha256 === config[key].sha256 ? config[key].path : c.pins[key].path});
+      historicalEmpty = processBound && processSettled && !processUnclear && !code && exited
+        && processReceipt.exitCode === 0 && !signalled && processOrigin(processReceipt, c.runtime, c.pins, c.root, c.requestRef);
+    }
+    // Other historical outcomes retain the receipt-only retry boundary.
+    if (c.failureOnly && !historicalEmpty) {
       // A corrected manifest may recover a worker that failed before loading the
       // producer. Require the original closed argv and unchanged worker/producer;
       // any output or progress keeps an uncertain inference outcome blocked.
@@ -395,6 +412,11 @@ export function createLocalAsrAdapter(configuration) {
           transcript.timeline?.coordinate_system !== 'SOURCE_WAV_ABSOLUTE_SECONDS' || !Array.isArray(transcript.words) ||
           result.words !== transcript.words.length || !same(result.recognition, transcript.asr_result) ||
           transcript.normalizationRevision !== result.normalizationRevision) fail('ASR_TRANSCRIPT_BINDING_MISMATCH');
+      if (historicalEmpty && (transcript.words.length !== 0 || !isDeepStrictEqual(c.expectedResult.binding, c.binding, true)
+          || c.expectedResult.request?.path !== c.requestRef.path || c.expectedResult.request.sha256 !== c.requestRef.sha256
+          || !isDeepStrictEqual(c.expectedResult.content, {transcriptRefs:[{path:result.transcript.path,sha256:result.transcript.sha256}],
+            wav:{path:c.request.input.path,sha256:c.request.input.sha256}}, true)
+          || !isDeepStrictEqual(c.expectedResult.recognition, transcript.asr_result, true))) fail('ASR_HISTORICAL_RESULT_CHANGED');
     }
     await assertCurrent(c.binding);
     // A committed artifact is evidence of work, not permission to override a stop.

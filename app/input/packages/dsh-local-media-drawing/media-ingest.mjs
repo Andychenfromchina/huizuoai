@@ -2,7 +2,7 @@ import { physicalPath, verifyIngestPin } from './media-files.mjs';
 export { physicalPath, verifyIngestPin } from './media-files.mjs';
 import { estimateIngestDisk, checkMediaDisk } from './media-disk.mjs';
 import { mkdir, writeFile, open, lstat } from 'node:fs/promises';
-import { constants } from 'node:fs';
+import { constants, openSync, fstatSync, readFileSync, closeSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -43,13 +43,42 @@ export function ingestVerificationRequest(ingest,request,producer) {
       const old=recorded.get(file.path.slice(prefix.length));
       if(old)files.push({...file,bytes:old.bytes,sha256:old.sha256});
     }else{
-      require(['bundled-python','ffmpeg','ffprobe'].includes(file.role));
-      if(file.role!=='bundled-python')require(equal(producer.runtime[file.role],{path:file.path,sha256:file.sha256}));
-      files.push({...file});
+      require(['bundled-python','ffmpeg','ffprobe','cover-profile-json','cover-renderer-python','cover-wrapper-python','dependencies-json'].includes(file.role));
+      if(['ffmpeg','ffprobe'].includes(file.role))require(equal(producer.runtime[file.role],{path:file.path,sha256:file.sha256}));
+      const relative={'cover-renderer-python':'video-ip-cover-packaging/assets/render_covers.py',
+        'cover-wrapper-python':'video-ip-cover-packaging/scripts/render_default_covers.py'}[file.role];
+      const old=relative&&recorded.get(relative);
+      files.push(old?{...file,bytes:old.bytes,sha256:old.sha256}:{...file});
     }
   }
   // Unknown/changed old roles, including a different Python build, cannot match this digest.
-  const identity=implementationIdentity(files);
+  let identity=implementationIdentity(files);
+  if(identity.sha256!==ingest.normalization.implementationSha256){
+    // Older renderer identities omitted these external declarations. Replay only
+    // their declared renderer pin; the original complete digest must still match.
+    const oldRenderer=recorded.get('video-ip-cover-packaging/assets/render_covers.py');
+    const currentRenderer=request.implementation.files.find(file=>file.role==='cover-renderer-python');
+    require(oldRenderer&&currentRenderer&&oldRenderer.sha256!==currentRenderer.sha256);
+    for(const role of ['cover-profile-json','dependencies-json']){
+      const file=files.find(file=>file.role===role);require(file&&realpathSync(file.path)===file.path);
+      const fd=openSync(file.path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
+      let bytes;
+      try{const info=fstatSync(fd);require(info.isFile()&&info.size===file.bytes&&info.size<=1024*1024);bytes=readFileSync(fd);}finally{closeSync(fd);}
+      require(bytes.length===file.bytes&&sha256(bytes)===file.sha256);
+      const text=bytes.toString('utf8'),declaration=JSON.parse(text);
+      if(role==='cover-profile-json')require(declaration.schema==='baishang-default-cover-style.v1'
+        &&declaration.renderer?.path==='../assets/render_covers.py'&&declaration.renderer.sha256===currentRenderer.sha256);
+      else{
+        const renderers=Array.isArray(declaration.dependencies)?declaration.dependencies.filter(item=>item.id==='canonical_renderer'):[];
+        require(declaration.schema==='baishang-portable-cover-dependencies.v1'&&renderers.length===1
+          &&renderers[0].installed_path==='assets/render_covers.py'&&renderers[0].sha256===currentRenderer.sha256);
+      }
+      require(Buffer.from(text).equals(bytes)&&text.split(currentRenderer.sha256).length===2);
+      const historical=Buffer.from(text.replace(currentRenderer.sha256,oldRenderer.sha256));
+      Object.assign(file,{bytes:historical.length,sha256:sha256(historical)});
+    }
+    identity=implementationIdentity(files);
+  }
   require(identity.sha256===ingest.normalization.implementationSha256);
   return {...request,implementation:{sha256:identity.sha256,files}};
 }

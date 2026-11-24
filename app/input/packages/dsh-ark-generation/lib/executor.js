@@ -8,7 +8,7 @@ import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path
 import { promisify } from "node:util";
 import { validateProviderBinding } from "./provider-config.js";
 import { createDurableGenerationStore, createDurableCollector, effectiveConcurrency, redactProviderDiagnostic } from './durable-generation.mjs';
-import { watchdogVerdict } from './seedance-queue.mjs';
+import { watchdogVerdict, SINGLE_SUBMISSION_RETRY } from './seedance-queue.mjs';
 import { checkOriginalCreate, originalCheckInput, requestSeed } from './original-check.mjs';
 import { buildArkPayloadV6, validateJobV6,
   validatePromptV6, adaptUnsubmittedJobV7, preparationInputV7 } from './seedance-contract-v6.js';
@@ -989,8 +989,8 @@ export function validateJob(job, v6Validation) {
   exactKeys(job.rights_attestation, new Set(["path", "sha256", "status"]), "rights_attestation");
   assertHex(job.rights_attestation.sha256, "rights_attestation.sha256");
   exactKeys(job.retry, new Set(["max_paid_submissions", "automatic_post_retry", "poll_get_retry", "reuse_successful_task"]), "retry");
-  if (job.retry.max_paid_submissions !== 1 || job.retry.automatic_post_retry !== false || job.retry.poll_get_retry !== true || job.retry.reuse_successful_task !== true) {
-    throw new ArkBridgeError("RETRY_POLICY", "只允许单次 POST，且禁止 POST 自动重试");
+  if (job.retry.max_paid_submissions !== SINGLE_SUBMISSION_RETRY.max_paid_submissions || job.retry.automatic_post_retry !== false || job.retry.poll_get_retry !== true || job.retry.reuse_successful_task !== true) {
+    throw new ArkBridgeError("RETRY_POLICY", "UNKNOWN 可显式再次提交，禁止 POST 自动重试");
   }
   exactKeys(job.cost, new Set(["currency", "unit_price_per_million_tokens", "estimated_completion_tokens", "estimated_amount", "max_amount", "actual_by_usage", "approval_required"]), "cost");
   // New BYOK jobs carry no local pricing. Keep exact legacy values readable for original-job recovery.
@@ -1398,7 +1398,7 @@ export async function createArkExecutor({
     throw new ArkBridgeError('DURABLE_HOST_REQUIRED','持久生成必须由既有 Host 服务接线',409);
   }
   const ledger = await openLedger(workspace, ledgerPath);
-  const durableStore=durableHost===null?null:createDurableGenerationStore(ledger,{now});
+  const durableStore=durableHost===null?null:createDurableGenerationStore(ledger,{now,readRetryPolicy:readFrozenRetryPolicy});
   const captureOriginalScope=selector=>typeof durableHost.captureOwnerScope==='function'
     ?durableStore.originalScope(durableHost.captureOwnerScope(),selector):durableHost.captureScope();
   const assertOriginalScope=original=>{
@@ -1577,9 +1577,9 @@ export async function createArkExecutor({
     return validateLocalReferenceImage({characterName:c.character_name,catalogRevision:c.catalog_revision,sha256:fitted.sha256,mimeType:'image/png',
       size:fitted.bytes.length,bytes:fitted.bytes},c.character_name,c.catalog_revision);
   }
-  async function v6Files(jobPin,check) {
+  async function v6Files(jobPin,check,{forDispatch=false}={}) {
     const validation=await generationValidation(check);check();jobPin.check();
-    const job=parseJsonNoDuplicates(decodeUtf8(jobPin.bytes,'job'),'job');validateJob(job,validation);
+    const job=parseJsonNoDuplicates(decodeUtf8(jobPin.bytes,'job'),'job');validateJob(job,{...validation,forDispatch});
     const pins=[jobPin],dir=dirname(jobPin.actual);
     const read=(descriptor,label)=>{
       const pin=pinDeliveryFile(resolve(dir,descriptor.path),label,descriptor.sha256);pins.push(pin);return pin;
@@ -1661,6 +1661,14 @@ export async function createArkExecutor({
     if(expectedSha256!==null&&sha256!==expectedSha256)throw new ArkBridgeError('DELIVERY_FILE_DRIFT',label+'内容已变化',409);
     const check=()=>{if(fileDigest(read())!==sha256)throw new ArkBridgeError('DELIVERY_FILE_DRIFT',label+'内容已变化',409);};
     return {actual,bytes,sha256,check};
+  }
+  // Use the original frozen job, not mutable UI/config policy, before each Create claim and dispatch intent.
+  function readFrozenRetryPolicy(record) {
+    const pin=pinDeliveryFile(record.binding.jobPath,'job',record.binding.jobSha256);
+    const job=parseJsonNoDuplicates(decodeUtf8(pin.bytes,'job'),'job');
+    if(job.job_id!==record.jobId||job.version!==record.binding.version||canonicalDigest(job)!==record.jobDigest)
+      throw new ArkBridgeError('PREPARATION_BINDING_DRIFT','原任务身份与冻结文件不一致',409);
+    pin.check();return job.retry;
   }
   function sameDeliveryFacts(current,original) {
     return ['durableJobId','approvalId','requestId','jobId','jobDigest','taskId','outputDir',
@@ -1987,9 +1995,9 @@ export async function createArkExecutor({
     return durableHost.runCollection(originalCollectionRecord(record),control,async()=>{
       control.assertCurrent();
       const scope=captureOriginalScope({durableJobId:record.durableJobId});assertOriginalScope(scope);
-      // R69 / UR-02 (C §5.3): check the original at Ark. Only a bounded proof of absence (two complete, trusted, positively
-      // controlled empty reads of the same attempt) lets the same request be sent again; only the request's own seed adopts
-      // a task; anything else stays unknown and is reported. A legacy approval-era row is never checked (never resent).
+      // Check the original at Ark. A bounded proof of absence records NOT_ACCEPTED without another Create;
+      // only the request's own seed adopts a task. Anything else stays UNKNOWN and is reported.
+      // A legacy approval-era row is never checked or resent.
       if(!record.requestIntent||typeof durableStore.originalCheckRow!=='function')
         return {limitation:{code:'ORIGINAL_CHECK_NOT_APPLICABLE',field:'submission',retryable:false}};
       const row=durableStore.originalCheckRow(scope,record.durableJobId);control.assertCurrent();
@@ -2097,7 +2105,7 @@ export async function createArkExecutor({
   }
   async function prepareCreate(jobPin,scope,check,signal,record=null) {
     assertOriginalScope(scope);
-    const files=await v6Files(jobPin,check);files.check();const {job}=files;
+    const files=await v6Files(jobPin,check,{forDispatch:true});files.check();const {job}=files;
     const owner=durableHost.readOwner?.();
     if(owner?.ownerId!==scope.ownerKey||owner.ownerId!==job.preparation.owner_id)
       throw new ArkBridgeError('OWNER_CHANGED','原会员代次已变化',409);
@@ -2224,17 +2232,31 @@ export async function createArkExecutor({
   function originalClaimMatches(claim,record) {
     const historical=record.legacySource,approvalId=historical?.approvalId??(record.requestId?null:record.approvalId);
     const identity=claim.schema_version==='ark-output-claim.v2'
-      ?claim.request_id===record.requestId&&claim.job_digest===record.jobDigest
+      ?claim.request_id===record.requestId&&(claim.job_digest===record.jobDigest||
+        historical?.retryPolicyUpgrade===true&&claim.job_digest===historical.jobDigest&&canonicalDigest(claim)===canonicalDigest(historical.claim))
       :claim.schema_version==='ark-output-claim.v1'&&typeof approvalId==='string'&&claim.approval_id===approvalId&&
         claim.job_digest===(historical?.jobDigest??record.jobDigest)&&claim.immutable===true;
     return identity&&claim.job_id===record.jobId&&resolve(workspace,claim.output_dir)===resolve(workspace,record.outputDir);
   }
-  async function convertOriginalUnsent(scope,held,revision,intent,check) {
+  function needsRetryPolicyUpgrade(held) {
+    if(held?.input.snapshot.schema_version!=='ark-preparation.v2'||!held.hostBinding?.jobPath)return false;
+    const pin=pinDeliveryFile(held.hostBinding.jobPath,'job',held.hostBinding.jobSha256);
+    const job=parseJsonNoDuplicates(decodeUtf8(pin.bytes,'job'),'job');
+    return job.schema_version==='ark-human-video-job.v7'&&!Object.hasOwn(job,'retry');
+  }
+  async function convertOriginalUnsent(scope,held,revision,intent,check,retryPolicyUpgrade=false) {
     check();
     if(durableStore.status(scope,held.durableJobId).revision!==revision)throw new ArkBridgeError('DURABLE_STATE_CONFLICT','原任务状态已变化',409);
-    const rows=ledger.db.prepare('SELECT sd_id,task_id,sd_send_fact,sd_phase,poll_lease_token,sd_request_intent FROM ark_submissions WHERE job_id=?').all(held.input.taskId);
-    if(rows.some(r=>r.sd_id!==held.durableJobId||r.task_id!==null||r.sd_send_fact!=='NOT_SENT'||r.sd_request_intent!==null||
-      !['QUEUED','NEEDS_CONFIRMATION'].includes(r.sd_phase)||r.poll_lease_token!==null))throw new ArkBridgeError('CREATE_ALREADY_DISPATCHED','原请求不能再次提交',409);
+    const rows=ledger.db.prepare('SELECT sd_id,task_id,sd_send_fact,sd_phase,poll_lease_token,sd_request_intent,sd_dispatches,sd_first_intent,sd_dispatch_token,sd_journal FROM ark_submissions WHERE job_id=?').all(held.input.taskId);
+    if(rows.some(r=>{
+      if(retryPolicyUpgrade){
+        let journal;try{journal=JSON.parse(r.sd_journal??'[]');}catch{return true;}
+        if(r.sd_dispatches!==0||r.sd_first_intent!==null||r.sd_dispatch_token!==null||
+          !Array.isArray(journal)||journal.some(e=>e?.code==='CREATE_DISPATCH_INTENT'))return true;
+      }
+      return r.sd_id!==held.durableJobId||r.task_id!==null||r.sd_send_fact!=='NOT_SENT'||(!retryPolicyUpgrade&&r.sd_request_intent!==null)||
+        !['QUEUED','NEEDS_CONFIRMATION'].includes(r.sd_phase)||r.poll_lease_token!==null;
+    }))throw new ArkBridgeError('CREATE_ALREADY_DISPATCHED','原请求不能再次提交',409);
     const enrolled=rows.length?durableStore.get(scope,held.durableJobId):null;
     const descriptorPin=pinDeliveryFile(held.input.descriptorPath,'preparation',held.input.descriptorSha256);
     const descriptor=parseJsonNoDuplicates(decodeUtf8(descriptorPin.bytes,'preparation'),'preparation');
@@ -2243,22 +2265,26 @@ export async function createArkExecutor({
     const dir=oldPin?dirname(oldPin.actual):resolve(workspace,descriptor.freeze_dir);
     if(old?.job_id!==held.input.taskId||old.version!==held.hostBinding.version||canonicalDigest(old.preparation)!==held.input.preparationSha256)
       throw new ArkBridgeError('PREPARATION_BINDING_DRIFT','旧输入不属于原任务',409);
+    if(retryPolicyUpgrade&&(held.input.snapshot.schema_version!=='ark-preparation.v2'||old.schema_version!=='ark-human-video-job.v7'||Object.hasOwn(old,'retry')))
+      throw new ArkBridgeError('RETRY_POLICY','仅未发送且缺少旧策略的 v7 请求可重新确认',409);
     const prompt=pinDeliveryFile(resolve(dir,old.prompt.path),'prompt',old.prompt.sha256);
     const dialogue=old.locked_dialogue?pinDeliveryFile(resolve(dir,old.locked_dialogue.path),'dialogue',old.locked_dialogue.sha256):null;
     const pins=[descriptorPin,oldPin,prompt,dialogue].filter(Boolean);
     const current=()=>{check();for(const pin of pins)pin.check();};current();
     const provider=await providerForJob(old,current);current();
-    const adapted=adaptUnsubmittedJobV7({job:old,prompt:decodeUtf8(prompt.bytes,'prompt'),lockedDialogueBytes:dialogue?.bytes,
-      ownerId:scope.ownerKey,providerBinding:provider});
+    const adapted=retryPolicyUpgrade?{job:{...old,retry:{...SINGLE_SUBMISSION_RETRY},preparation:{...old.preparation}}}:
+      adaptUnsubmittedJobV7({job:old,prompt:decodeUtf8(prompt.bytes,'prompt'),lockedDialogueBytes:dialogue?.bytes,
+        ownerId:scope.ownerKey,providerBinding:provider});
     const job=adapted.job;
-    job.prompt.path='prompt.v7.txt';job.locked_dialogue.path='locked-dialogue.v7.json';
+    if(!retryPolicyUpgrade){job.prompt.path='prompt.v7.txt';job.locked_dialogue.path='locked-dialogue.v7.json';}
     job.preparation.input_sha256=canonicalDigest(preparationInputV7(job));
     const output=resolve(dir,old.output_dir),originalJobDigest=canonicalDigest(old);
     let outputClaim=null;
     try{const pin=pinDeliveryFile(resolve(output,'ark-output-claim.json'),'output claim');
       outputClaim=parseJsonNoDuplicates(decodeUtf8(pin.bytes,'output claim'),'output claim');pins.push(pin);
     }catch(error){if(lstatSync(resolve(output,'ark-output-claim.json'),{throwIfNoEntry:false}))throw error;}
-    if(outputClaim&&!originalClaimMatches(outputClaim,{jobId:old.job_id,jobDigest:originalJobDigest,approvalId:enrolled?.approvalId??outputClaim.approval_id,outputDir:relativePosix(workspace,output)}))
+    if(outputClaim&&!originalClaimMatches(outputClaim,{requestId:retryPolicyUpgrade?(enrolled?.requestId??'request-'+held.durableJobId):null,
+      jobId:old.job_id,jobDigest:originalJobDigest,approvalId:enrolled?.approvalId??outputClaim.approval_id,outputDir:relativePosix(workspace,output)}))
       throw new ArkBridgeError('OUTPUT_CLAIM_DRIFT','旧输出不属于原请求',409);
     const files=[];
     const save=async(name,bytes,json=false)=>{
@@ -2267,12 +2293,12 @@ export async function createArkExecutor({
       current();const pin=pinDeliveryFile(path,name,fileDigest(bytes));pins.push(pin);
       const binding={path:relativePosix(workspace,path),sha256:pin.sha256,json};files.push(binding);return binding;
     };
-    await save(job.prompt.path,Buffer.from(adapted.prompt));await save(job.locked_dialogue.path,adapted.lockedDialogueBytes,true);
-    const jobFile=await save('job.v7.json',Buffer.from(JSON.stringify(job,null,2)+'\n'),true);
-    const nextDescriptor={schema_version:'ark-generation-preparation.v3',session_id:held.input.sessionId,job,job_path:jobFile.path,
-      freeze_dir:relativePosix(workspace,dir),files:files.slice(0,2),source_inputs:descriptor.source_inputs??{},
+    if(!retryPolicyUpgrade){await save(job.prompt.path,Buffer.from(adapted.prompt));await save(job.locked_dialogue.path,adapted.lockedDialogueBytes,true);}
+    const jobFile=await save(retryPolicyUpgrade?'job.retry-policy.v7.json':'job.v7.json',Buffer.from(JSON.stringify(job,null,2)+'\n'),true);
+    const nextDescriptor={...(retryPolicyUpgrade?descriptor:{}),schema_version:'ark-generation-preparation.v3',session_id:held.input.sessionId,job,job_path:jobFile.path,
+      freeze_dir:relativePosix(workspace,dir),files:retryPolicyUpgrade?descriptor.files:files.slice(0,2),source_inputs:descriptor.source_inputs??{},
       ...(descriptor.generation_digest?{generation_digest:descriptor.generation_digest}:{})};
-    const next=await save('preparation.v3.json',Buffer.from(JSON.stringify(nextDescriptor,null,2)+'\n'),true);
+    const next=await save(retryPolicyUpgrade?'preparation.retry-policy.v3.json':'preparation.v3.json',Buffer.from(JSON.stringify(nextDescriptor,null,2)+'\n'),true);
     const {approvalPath,approvalSha256,...source}=held.hostBinding;
     const hostBinding={...source,jobPath:jobFile.path,jobSha256:jobFile.sha256};
     const {sourceRoot,...binding}=hostBinding;
@@ -2281,7 +2307,7 @@ export async function createArkExecutor({
         job_digest:canonicalDigest(job),output_dir:enrolled.outputDir},'ark-output-claim.json',current);
     }
     const result=durableStore.convertUnsent(scope,held.durableJobId,revision,{descriptorPath:next.path,descriptorSha256:next.sha256,
-      preparationSha256:canonicalDigest(job.preparation),snapshot:job.preparation,hostBinding,binding,jobDigest:canonicalDigest(job),originalJobDigest,outputClaim,intent},current);
+      preparationSha256:canonicalDigest(job.preparation),snapshot:job.preparation,hostBinding,binding,jobDigest:canonicalDigest(job),originalJobDigest,outputClaim,intent,retryPolicyUpgrade},current);
     return result;
   }
   async function submitOriginal(input,{signal,assertCurrent:callerCurrent=()=>{},readTaskIntent}={}) {
@@ -2301,7 +2327,10 @@ export async function createArkExecutor({
     // Repeated generation is a read; explicit cancellation still stops queued or collecting work.
     // R69 (C §4.2): an unsent legacy original is shown as CANCELLED / LEGACY_JOB_NOT_SENT; a generate request still converts it.
     const shownPhase=currentStatus.code==='LEGACY_JOB_NOT_SENT'&&currentStatus.taskIdKnown===false?'NEEDS_CONFIRMATION':currentStatus.phase;
-    if(!(legacy?['READY','PREPARING','QUEUED','NEEDS_CONFIRMATION']:['READY','WAITING_FOR_PAYMENT']).includes(shownPhase))return {...locator,status:currentStatus};
+    const retryPolicyUpgrade=['READY','WAITING_FOR_PAYMENT','QUEUED','NEEDS_CONFIRMATION'].includes(shownPhase)&&needsRetryPolicyUpgrade(held);
+    const allowedPhases=legacy?['READY','PREPARING','QUEUED','NEEDS_CONFIRMATION']:
+      retryPolicyUpgrade?['READY','WAITING_FOR_PAYMENT','QUEUED','NEEDS_CONFIRMATION']:['READY','WAITING_FOR_PAYMENT'];
+    if(shownPhase!=='SUBMISSION_UNCERTAIN'&&!allowedPhases.includes(shownPhase))return {...locator,status:currentStatus};
     if(!held?.hostBinding||!legacy&&held.input.step!=='PREPARED_OFFLINE')throw new ArkBridgeError('PREPARATION_BINDING_DRIFT','原准备尚未完成',409);
     let source=held.hostBinding;
     if(typeof readTaskIntent!=='function')throw new ArkBridgeError('TASK_CONTEXT_REQUIRED','缺少实际用户任务来源',409);
@@ -2314,7 +2343,7 @@ export async function createArkExecutor({
         throw new ArkBridgeError('TASK_SOURCE_CHANGED','TASK_SOURCE_CHANGED: 原准备与当前实际用户请求不一致',409);
       const intentCheck=()=>{check();sourcePin.check();const live=readTaskIntent();if(live?.mode!=='generate'||canonicalDigest(live)!==canonicalDigest(intent))throw new ArkBridgeError('TASK_INTENT_CHANGED','生成指示已变化',409);};
       let revision=input.expectedRevision,converted=null;
-      if(legacy){converted=await convertOriginalUnsent(scope,held,revision,intent,intentCheck);held=converted.preparation;source=held.hostBinding;
+      if(legacy||retryPolicyUpgrade){converted=await convertOriginalUnsent(scope,held,revision,intent,intentCheck,retryPolicyUpgrade);held=converted.preparation;source=held.hostBinding;
         revision=durableStore.status(scope,input.durableJobId).revision;}
       const jobPin=pinDeliveryFile(source.jobPath,'job',source.jobSha256);
       let ready;
@@ -2342,6 +2371,8 @@ export async function createArkExecutor({
         reservationId:source.reservationId,operationId:source.operationId,jobPath:source.jobPath,jobSha256:source.jobSha256};
       if(!converted?.submission)durableStore.enqueue(scope,{durableJobId:input.durableJobId,requestId,requestKey:'intent-'+input.durableJobId,jobId:ready.job.job_id,jobDigest,
         outputDir,binding,preparationId:held.input.preparationId,intent},current);
+      if(currentStatus.phase==='SUBMISSION_UNCERTAIN'||currentStatus.submission?.originalCheck?.verdict==='NOT_ACCEPTED')
+        durableStore.retryUnknown(scope,input.durableJobId,current);
       queuedDurableJobs.set(input.durableJobId,scope);pendingDispatches.set(input.durableJobId,true);
       await dispatchOriginal(input.durableJobId);
       return {...locator,status:durableStore.status(scope,input.durableJobId)};

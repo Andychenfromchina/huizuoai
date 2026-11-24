@@ -1,0 +1,28 @@
+{
+  "schema": "huizuo-golden-workspace-binding-fixture.v1",
+  "class": "interrupted-delete-leftover-row",
+  "synthetic": true,
+  "byteOrigin": "real-write-path with one selected delete failure and one selected global-write failure",
+  "description": "Workspace created healthy, then delete interrupted by a selected failure of the record deletion with the order rollback (global write #5: bootstrap, create pending, create final, delete pending marker, then the failing rollback) also failing — the durable state keeps pendingMutation delete plus the leftover row and an order already missing the id.",
+  "workspaceDirs": [
+    "workspaces/alpha"
+  ],
+  "sessions": [],
+  "sandboxRootAtGeneration": "/private/var/folders/gf/pwsdn9l145b66dkjd8tqw2s00000gn/T/golden-wsb-gen-FPmBti",
+  "unitText": "{\n  \"unit\": {\n    \"name\": \"workspace\",\n    \"version\": 2\n  },\n  \"global\": {\n    \"initialized\": true,\n    \"workspaceIds\": [],\n    \"archivedSessionIds\": [],\n    \"pinnedSessionIds\": [],\n    \"pendingMutation\": {\n      \"operation\": \"delete\",\n      \"workspaceId\": \"a56bc118-d2ec-44a4-9850-128143356243\"\n    }\n  },\n  \"tables\": {\n    \"workspaces\": {\n      \"a56bc118-d2ec-44a4-9850-128143356243\": {\n        \"path\": \"/private/var/folders/gf/pwsdn9l145b66dkjd8tqw2s00000gn/T/golden-wsb-gen-FPmBti/workspaces/alpha\",\n        \"title\": \"Alpha\",\n        \"sessionIds\": [],\n        \"createdAt\": \"2026-11-06T18:39:38.079Z\",\n        \"updatedAt\": \"2026-11-06T18:39:38.079Z\"\n      }\n    }\n  }\n}\n",
+  "expect": {
+    "boot": "ok",
+    "order": [],
+    "archived": [],
+    "pinned": [],
+    "recoveredState": {
+      "initialized": true,
+      "workspaceIds": [],
+      "archivedSessionIds": [],
+      "pinnedSessionIds": []
+    },
+    "removedLeftoverRows": [
+      "a56bc118-d2ec-44a4-9850-128143356243"
+    ]
+  }
+}

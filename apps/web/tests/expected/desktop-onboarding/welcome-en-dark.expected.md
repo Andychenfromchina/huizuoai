@@ -1,0 +1,6 @@
+- region "Welcome to Huizuo Harness":
+  - heading "Welcome to Huizuo Harness" [level=1]:
+    - text: Welcome to
+    - emphasis: Huizuo Harness
+  - paragraph: Huizuo Harness works in a local folder and uses tools to read and write files on your computer. It can help you research and organize information, create documents and spreadsheets, write code, troubleshoot issues, and more.
+  - button "Get started"

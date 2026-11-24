@@ -1,0 +1,74 @@
+{
+  "schema": "huizuo-golden-task-record-fixture.v1",
+  "class": "failed",
+  "synthetic": true,
+  "description": "Produce pipeline NEEDS_ATTENTION with a non-retryable RENDER_FAILED journal entry; recovery is NEEDS_PERSON and the member summary keeps the failure as pending manual handling.",
+  "handle": "a100000000000004",
+  "record": {
+    "schema": "huizuo-task-record.v1",
+    "session": "a100000000000004",
+    "updatedAt": "2025-10-20T22:40:00.000Z",
+    "identity": {
+      "sessionId": "golden-session-failed",
+      "taskId": "golden-task-4"
+    },
+    "versions": [],
+    "publish": {},
+    "ark": {},
+    "delivery": null,
+    "lastOutputRoot": null,
+    "receipts": [],
+    "writes": [],
+    "pipelines": {
+      "produce-1": {
+        "id": "produce-1",
+        "kind": "produce",
+        "status": "NEEDS_ATTENTION",
+        "stage": "render",
+        "createdAt": "2025-10-20T22:40:01.000Z",
+        "updatedAt": "2025-10-20T22:40:06.000Z",
+        "steps": [
+          {
+            "stage": "render",
+            "name": "video_settings_render",
+            "state": "FAILED",
+            "at": "2025-10-20T22:40:02.000Z",
+            "end": "2025-10-20T22:40:05.000Z",
+            "callId": "call-1",
+            "operationId": "golden-op-4",
+            "code": "RENDER_FAILED"
+          }
+        ],
+        "data": {
+          "lastError": {
+            "code": "RENDER_FAILED",
+            "message": "golden synthetic render failure",
+            "retryable": false
+          }
+        }
+      }
+    }
+  },
+  "expect": {
+    "stepOutcomes": {
+      "pipelineId": "produce-1",
+      "resumeAction": "NEEDS_PERSON",
+      "resumeFrom": "render",
+      "steps": {
+        "asr": "NOT_REQUESTED",
+        "cutPlan": "NOT_REQUESTED",
+        "render": "FAILED",
+        "subtitles": "NOT_STARTED",
+        "cover": "NOT_REQUESTED",
+        "card": "NOT_STARTED"
+      }
+    },
+    "report": {
+      "status": "FAILED",
+      "itemState": "FAILED"
+    },
+    "summaryIncludes": [
+      "本地制作待处理：produce-1@render RENDER_FAILED"
+    ]
+  }
+}

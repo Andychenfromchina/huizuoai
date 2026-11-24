@@ -66,7 +66,7 @@ export function createSessionOwner(options) {
   let revision = 0, display = Object.freeze({ ...emptyDisplay('unavailable'), schemaVersion: 1, revision,
     notificationVersion: 1, identityScope: identityScope() });
   const reads = new Set();
-  let listProxyRequests, listDirectRequests, recoverOriginalUsage, usageReceipts;
+  let listProxyRequests, listDirectRequests, listMembershipRequests, recoverOriginalUsage, usageReceipts;
   let billingFlight, expiredIdentity, authenticationRecovery;
   const operationNonce = randomUUID(), definiteFailures = new WeakSet();
   let operationSerial = 0, operationSlot, legacyInFlight = false;
@@ -723,7 +723,25 @@ export function createSessionOwner(options) {
         }
         const token = tokenFrom({ kind: 'grant', payload: { origin, accessToken: passwordLogin ? login.accessToken : login.token } });
         if (entry) entry.loginStage = 'identity';
-        const data = await verify(token, ticket, service, login.user?.id, entry);
+        // The password request has answered and nothing is committed locally. A transport interruption of the
+        // identity read is repeated with the same token, never the password request. An identity read that still
+        // cannot answer means this password login did not happen here: a definite failure the form can retry from,
+        // not an unknown outcome.
+        let data;
+        for (let attempt = 1; data === undefined; attempt++) {
+          try { data = await verify(token, ticket, service, login.user?.id, entry); }
+          catch (error) {
+            reportLoginFailure(entry, error);
+            const api = getApiDiagnostic?.(error);
+            if (api?.operation !== 'verify_session' || !passwordLogin) throw error;
+            active(ticket, service);
+            checkLoginOperation(entry);
+            if (api.kind !== 'transport' || attempt === 3) throw knownFailure('MEMBERSHIP_PASSWORD_LOGIN_UNAVAILABLE');
+            await new Promise(resolve => setTimeout(resolve, 250 * attempt));
+            active(ticket, service);
+            checkLoginOperation(entry);
+          }
+        }
         checkLoginOperation(entry);
         if (data.user.phone !== phone) throw failure('MEMBERSHIP_LOGIN_DENIED');
         if (savedAccount && data.user.id !== savedAccount.memberId) throw failure('MEMBERSHIP_SESSION_CHANGED');
@@ -972,19 +990,21 @@ export function createSessionOwner(options) {
         eventId: receipt.eventId, chargedCny: receipt.chargedCny }) });
   }
   async function linkedRequests(query, memberId, signal, unchanged) {
-    if (!listProxyRequests && !listDirectRequests) throw failure('MEMBERSHIP_READ_FAILED');
-    const direct = !!listDirectRequests;
-    const source = direct ? client.resolveDirectSession() : client.resolveProxySession();
-    if (direct && (source.memberId !== memberId || source.accessToken !== current()?.accessToken
-      || source.platformBaseUrl !== origin || source.generation !== undefined && source.generation !== generation)) {
+    if (!listProxyRequests && !listDirectRequests && !listMembershipRequests) throw failure('MEMBERSHIP_READ_FAILED');
+    const source = client.resolveDirectSession();
+    if (source.memberId !== memberId || source.accessToken !== current()?.accessToken
+      || source.platformBaseUrl !== origin || source.generation !== undefined && source.generation !== generation) {
       throw failure('MEMBERSHIP_READ_SESSION_CHANGED');
     }
-    const records = await (direct ? listDirectRequests({ signal }) : listProxyRequests());
+    const records = listMembershipRequests ? await listMembershipRequests({ signal })
+      : await (listDirectRequests ? listDirectRequests({ signal }) : listProxyRequests());
     unchanged();
     if (!Array.isArray(records)) throw failure('MEMBERSHIP_READ_CONTRACT_INVALID');
     const result = [];
     const ids = new Set();
     for (const state of records) {
+      const direct = listMembershipRequests ? state?.usageAuthority === 'client_reported' : !!listDirectRequests;
+      const proxy = state?.usageAuthority === 'server_proxy';
       const native = state?.nativeContext, main = native?.mainTurn, compaction = native?.auxiliaryCompaction,
         review = native?.auxiliaryAutoReview, search = native?.auxiliaryWebSearch, parentTool = native?.parentOneShotTool,
         parent = parentTool?.parentTurn;
@@ -1005,10 +1025,9 @@ export function createSessionOwner(options) {
         || (direct ? state.usageAuthority !== 'client_reported' || state.provider !== 'deepseek'
           || state.endpoint !== client.directKeyEndpoint
           || state.proxyBaseUrl !== undefined || state.proxyContractVersion !== undefined || state.proxyResult !== undefined
-          : state.proxyBaseUrl !== source.proxyBaseUrl
-            || state.usageAuthority !== 'server_proxy' || state.proxyContractVersion !== 'chat-text-v1')
+          : !proxy || state.proxyBaseUrl !== `${origin}/v1/harness/proxy`
+            || state.usageAuthority !== 'server_proxy' || !['chat-text-v1', 'messages-v1'].includes(state.proxyContractVersion))
         || [main, compaction, review, search].filter(value => value !== undefined).length !== 1
-        || searchMatches && !direct
         || native.sessionId !== (parentMatches ? main?.sessionId : query.sessionId)
         || native.purpose !== (compactionMatches ? 'compaction' : undefined)
         || !Number.isSafeInteger(turn.turn) || turn.turn < 1
@@ -1132,13 +1151,18 @@ export function createSessionOwner(options) {
     billingStateChanged,
     /** Connect only the existing runtime's read-only request listing at trusted startup. */
     bindProxyRequests(list) {
-      if (closed || listProxyRequests || listDirectRequests || typeof list !== 'function') throw failure('MEMBERSHIP_REQUEST_READER_INVALID');
+      if (closed || listProxyRequests || listDirectRequests || listMembershipRequests || typeof list !== 'function') throw failure('MEMBERSHIP_REQUEST_READER_INVALID');
       listProxyRequests = list;
     },
     /** Bind the SDK's client_reported list explicitly; never fall back to proxy on a read error. */
     bindDirectRequests(list) {
-      if (closed || listProxyRequests || listDirectRequests || typeof list !== 'function') throw failure('MEMBERSHIP_REQUEST_READER_INVALID');
+      if (closed || listProxyRequests || listDirectRequests || listMembershipRequests || typeof list !== 'function') throw failure('MEMBERSHIP_REQUEST_READER_INVALID');
       listDirectRequests = list;
+    },
+    /** Bind the Host's private request store for per-member server-authoritative routing. */
+    bindMembershipRequests(list) {
+      if (closed || listProxyRequests || listDirectRequests || listMembershipRequests || typeof list !== 'function') throw failure('MEMBERSHIP_REQUEST_READER_INVALID');
+      listMembershipRequests = list;
     },
     /** Bind only the runtime's existing SDK client. Receipt bodies never enter display or request lists. */
     bindUsageReceipts(binding) {
@@ -1190,7 +1214,7 @@ export function createSessionOwner(options) {
       return readMember(expectedMemberId, expectedRevision, undefined, async (_reader, signal, unchanged) => {
         const query = turnQuery(input);
         return { query, attempts: await linkedRequests(query, expectedMemberId, signal, unchanged),
-          coverage: listDirectRequests ? 'known_main_compaction_auto_review_one_shot_and_web_search_requests_only'
+          coverage: listDirectRequests || listMembershipRequests ? 'known_main_compaction_auto_review_one_shot_and_web_search_requests_only'
             : 'known_main_compaction_auto_review_and_one_shot_requests_only', totalCny: null };
       });
     },
@@ -1236,6 +1260,18 @@ export function createSessionOwner(options) {
         Object.freeze({ id, maskedPhone: `${phone.slice(0, 3)}****${phone.slice(-4)}`, lastUsedAt, needsPassword,
           current: display.status === 'authenticated' && memberId === session?.memberId })),
       priorLogoutRecoveryAvailable: priorLogoutRecoveryAvailable() }); },
+    /** Explicit login-UI read only. Never publish full phone numbers in display notifications. */
+    getSavedLoginChoices(expectedMemberId, expectedScope) {
+      check(expectedMemberId);
+      if (typeof expectedScope !== 'string' || expectedScope !== operationScope()
+        || writing || legacyInFlight || ['pending', 'unknown'].includes(operationSlot?.state)
+        || !['signed_out', 'authenticated', 'error'].includes(display.status)) {
+        throw failure('MEMBERSHIP_SESSION_CHANGED');
+      }
+      return loginAccounts(observedRecord).map(({ id, memberId, phone, lastUsedAt, needsPassword }) =>
+        Object.freeze({ id, phone, lastUsedAt, needsPassword,
+          current: display.status === 'authenticated' && memberId === session?.memberId }));
+    },
     getOperation,
     cancelOperation,
     ledgerPage(filters, cursor, expectedMemberId, expectedRevision) {
@@ -1381,7 +1417,7 @@ export function createSessionOwner(options) {
     },
     /** Called after the plugin tree; no credential service writes are legal here. */
     async dispose() {
-      if (!closed) { closed = true; listProxyRequests = undefined; listDirectRequests = undefined; recoverOriginalUsage = undefined; usageReceipts = undefined; revocationController?.abort(); invalidate('unavailable'); credentials = undefined; observedRecord = undefined; }
+      if (!closed) { closed = true; listProxyRequests = undefined; listDirectRequests = undefined; listMembershipRequests = undefined; recoverOriginalUsage = undefined; usageReceipts = undefined; revocationController?.abort(); invalidate('unavailable'); credentials = undefined; observedRecord = undefined; }
       await queue;
     },
   });

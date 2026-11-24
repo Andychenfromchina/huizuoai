@@ -19,7 +19,7 @@
 | saveDefault | `{"action":"saveDefault","ownerEpoch":"<read.ownerEpoch>","ref":{"draftId":"<draft.draftId>","version":1},"expectedRevision":"<draft.baseRevision>"}` | 仅已明确长期保存时使用；不以新读取摘要覆盖旧基线 |
 | applyTask | `{"action":"applyTask","ownerEpoch":"<read.ownerEpoch>","ref":{"draftId":"<draft.draftId>","version":1},"task":{"sessionId":"<currentTask.sessionId>","taskId":"<currentTask.taskId>"}}` | 应用到同一任务，不回改旧产物 |
 | readPreparation | `{"action":"readPreparation","ownerEpoch":"<read.ownerEpoch>","task":{"sessionId":"<original.sessionId>","taskId":"<original.taskId>"},"operationId":"<original.operationId>"}` | 只读原操作，null 不允许覆盖原记录 |
-| retryPreparation | `{"action":"retryPreparation","ownerEpoch":"<read.ownerEpoch>","task":{"sessionId":"<original.sessionId>","taskId":"<original.taskId>"},"operationId":"<original.operationId>","expectedAttemptId":"<queried.attemptId>"}` | 仅真实状态允许且已有对应授权；UNKNOWN 不重试 |
+| retryPreparation | `{"action":"retryPreparation","ownerEpoch":"<read.ownerEpoch>","task":{"sessionId":"<original.sessionId>","taskId":"<original.taskId>"},"operationId":"<original.operationId>","expectedAttemptId":"<queried.attemptId>"}` | 真实状态允许且已有对应授权时执行；UNKNOWN 保留原记录并允许再次调用，结果单独核验 |
 | cancelPreparation | `{"action":"cancelPreparation","ownerEpoch":"<read.ownerEpoch>","task":{"sessionId":"<original.sessionId>","taskId":"<original.taskId>"},"operationId":"<original.operationId>","expectedAttemptId":"<queried.attemptId>"}` | 按用户停止请求操作；保留原结果，取消请求不等于完成 |
 | artifact | `{"action":"artifact","ownerEpoch":"<read.ownerEpoch>","previewId":"<preview.previewId>","artifactPath":"<preview.artifact.path>"}` | 只读该预览实际返回的相对路径 |
 | render | `{"action":"render","ownerEpoch":"<read.ownerEpoch>","task":{"sessionId":"<currentTask.sessionId>","taskId":"<currentTask.taskId>"},"targets":[{"kind":"subtitle","ratio":"9:16"}],"content":{},"source":{"sourceId":"<authorized.sourceId>"}}` | 使用独立 video_settings_render；仅本任务真实授权素材。省略 operationId 沿 Host 的真实调用身份，不从示例造标识 |
@@ -52,7 +52,7 @@
 ## Host 原始回执附件
 
 <!-- BEGIN ED14 HOST RENDER RESULT ATTACHMENT -->
-以下配套合同已获源码采用；实际运行版本与本次业务结果仍须按当前 Host 回执核验，安装或静态校验不代表普通视频卡验收通过。公开调用仍为 delivery_result({inputPath})，没有新增 RPC、request 包装、owner、reportArtifacts 或权限参数。inputPath 取当前真实报告输入文件的规范路径：工作区内使用会话相对路径，工作区外保留规范绝对路径，并由 Host 复核作品、目录授权及路径保护；报告须含真实 task_id、显式版本 Vn（V[1-9][0-9]*，不猜最新版本）及与该版匹配的 final video 工件。
+以下配套合同已获源码采用；实际运行版本与本次业务结果仍须按当前 Host 回执核验，安装或静态校验不代表普通视频卡验收通过。`delivery_result({inputPath})` 是 Host 内部交付入口，不是员工公开调用；没有新增公开 RPC、request 包装、owner、reportArtifacts 或权限参数。内部 inputPath 取当前真实报告输入文件的规范路径：工作区内使用会话相对路径，工作区外保留规范绝对路径，并由 Host 复核作品、目录授权及路径保护；报告须含真实 task_id、显式版本 Vn（V[1-9][0-9]*，不猜最新版本）及与该版匹配的 final video 工件。手工补充原卡没有公开入口时保留原卡、证据与缺口，不直接调用该内部工具。
 
 现有 captureReadAuthority.forReport 在 Host 内部核对同一账号 owner、当前 owner epoch、会话和 cwd、获准作品版本、COMPLETED 状态及报告成片 path/SHA，并复核原 request、snapshot、render-result 和工件绑定；不按最新目录选文件。它内部返回 reportArtifacts[{label:"渲染结果凭据",kind:"data",path,sha256}]：path 取原完成回执 output_root 与固定 rendererResult.path=render-result.json 的已校验位置，sha256 取该回执 rendererResult.sha256。员工不推算该路径，不在公开调用中传内部 authority，也不手填凭据、授权或伪造 QC。
 
@@ -96,7 +96,7 @@ editing/content-qc.json 使用 baishang-video-content-qc.v1，技术结构对应
 
 制作会保留实际使用的素材、配乐、草稿和对应授权。修改无关素材或另一份草稿不应取消当前制作；所用素材、草稿、上传回执、账号或会话授权撤销后，当前执行拒绝提交，重新授权也不能使旧操作自动恢复。
 
-正式成片须由 Host 确认同一任务版本的工件、保存完成回执并复核当前读取权限，才能作为可播放作品交付。文件存在、预览成功或局部 QC 通过都不能代替完成状态。启动恢复仅核验原操作和原授权；上传回执在重启后已不存在时拒绝恢复，不补造回执、不重新 ASR 或重投旧 UNKNOWN。工作目录和未证明停止的写入者继续保留，不因作品工件确认而清理。
+正式成片须由 Host 确认同一任务版本的工件、保存完成回执并复核当前读取权限，才能作为可播放作品交付。文件存在、预览成功或局部 QC 通过都不能代替完成状态。启动恢复先核验原操作和原授权；上传回执在重启后已不存在时拒绝补造回执，UNKNOWN 保留原记录并允许按原参数再次调用，实际结果单独核验。工作目录和未证明停止的写入者继续保留，不因作品工件确认而清理。
 
 ## 作品卡公开动作
 
@@ -127,11 +127,11 @@ editing/content-qc.json 使用 baishang-video-content-qc.v1，技术结构对应
 | EDIT_HDR_SOURCE_UNSUPPORTED | 完整 HLG/PQ BT.2020 可转换为 SDR BT.709；缺少必要 HDR 元数据时拒绝并保留原片，不得仅改色彩标签冒充转换。 |
 | EDIT_DISK_SPACE_LOW | 报告空间不足；仅采用真实返回的所需/可用值。不要删原片、ASR、缓存、账本、工作文件或未知 tmp。 |
 | RENDER_TIMEOUT / ASR_TIMEOUT | 超时不证明进程已停止或费用为零；保留阶段、原操作与 writer 证据，先走已授权的状态核验。 |
-| WRITE_UNCERTAIN / RENDER_COMMIT_UNKNOWN / ASR_ADOPTION_COMMIT_UNKNOWN / ASR_PREPARATION_UNKNOWN | 结果或提交状态未知，禁止重发、换操作编号、重识别或直接 repair；保留原文件与记录。 |
+| WRITE_UNCERTAIN / RENDER_COMMIT_UNKNOWN / ASR_ADOPTION_COMMIT_UNKNOWN / ASR_PREPARATION_UNKNOWN | 结果或提交状态未知，保留原文件与记录；允许按原参数再次调用，Host 追加新尝试并单独核验。 |
 | ASR_ATTEMPT_CHANGED / ASR_RETRY_NOT_ALLOWED | 读取原 operationId 的状态，仅使用返回的 attemptId；不得自行提升 canRetry。 |
 | 未知错误码 | 显示中性失败说明并保留原码与阶段，不能把任意 worker 文本或凭据作为主提示，不默认重试。 |
 
-readPreparation 返回 attemptId、status、stage、recovery、canRetry；automaticRetry=false 与 retryable=false 保持。仅有明确重试授权、最新状态为 FAILED、Host 确认原进程已结束且 canRetry=true 才能提交 retryPreparation。reprocessRaw 只重处理原 raw；retryInference 才可能重新识别。UNKNOWN、未确认停止的 writer、已取消或已采用记录不能由后续授权升级成重试；没有当前授权不发起供应商查询。参数纠正不得改变费用/结果未知操作的安全边界。
+readPreparation 返回 attemptId、status、stage、recovery、canRetry，按实际执行状态续接。用户已经要求修复或继续原任务时，无需再发固定重试口令；最新状态为 FAILED、Host 确认原进程已结束且 canRetry=true 后，使用原 operationId 和当前 attemptId 提交 retryPreparation。reprocessRaw 只重处理原 raw；retryInference 才可能重新识别。UNKNOWN 或 writer 尚未确认停止时先核对原操作结果，随后允许再次调用并单独核验；已取消或已采用记录保留，用户明确重做时沿现有后继版本入口执行。canRetry 表示原尝试是否可重试，不是新的用户许可。
 
 - EDIT_INGEST_LEGACY_RETRY_UNSUPPORTED：原操作缺少当前剪辑准备绑定，无法安全重试；请保留原记录并联系维护。
 - INVALID_RENDER_EXECUTION：本次制作执行结果无法校验，请保留原操作和阶段产物，不要重复制作。

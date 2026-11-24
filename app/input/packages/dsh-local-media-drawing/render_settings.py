@@ -18,6 +18,7 @@ from types import SimpleNamespace
 from PIL import Image
 import render_subtitle_png
 from render_ingest import POLICY
+from media_resource_paths import COVER_SCRIPT_PATH
 
 ROOT = Path(__file__).resolve().parent
 SUBTITLE_RATIOS = ("21:9", "16:9", "4:3", "1:1", "3:4", "9:16")
@@ -278,7 +279,7 @@ def _legacy_editing_scratch(root, commands):
 
 def validate_request(request):
     fields(request, ("schemaVersion", "mode", "snapshot", "source", "content", "outputRoot", "runtime",
-                    "editing", "clip", "subtitleRevision", "subtitleDisplay", "requestSha256", "execution"), "request")
+                    "editing", "clip", "subtitleRevision", "subtitleDisplay", "lockedDialogue", "requestSha256", "execution"), "request")
     if request.get("schemaVersion") != 1 or request.get("mode") not in ("preview", "final"):
         raise ValueError("INVALID_RENDER_REQUEST")
     snapshot = request.get("snapshot")
@@ -293,7 +294,7 @@ def validate_request(request):
         for key in ("sha256", "defaultsRevision"):
             if not isinstance(snapshot.get(key), str) or not re.fullmatch(r"[a-f0-9]{64}", snapshot[key]):
                 raise ValueError("FORMAL_SNAPSHOT_REQUIRED: " + key)
-    fields(request["content"], ("title", "subtitle", "subtitleText", "subtitleCues", "transcripts", "wav", "editedCover", "platformCopy"), "content")
+    fields(request["content"], ("title", "subtitle", "subtitleText", "subtitleCues", "subtitleProvenance", "transcripts", "wav", "editedCover", "platformCopy"), "content")
     fields(request["source"], ("path", "sha256", "bytes", "kind", "frameSeconds"), "source")
     if request["source"].get("kind") not in ("video", "image"):
         raise ValueError("INVALID_SOURCE_KIND")
@@ -493,7 +494,7 @@ def render(request_path):
         if target["kind"] != "cover" or "editedCover" in content:
             continue
         if cover_wrapper is None:
-            cover_wrapper = runpy.run_path(str(ROOT / "video-ip-cover-packaging/scripts/render_default_covers.py"), run_name="bound_cover")
+            cover_wrapper = runpy.run_path(str(COVER_SCRIPT_PATH), run_name="bound_cover")
         style = snapshot["styles"]["covers"][target["platform"]][target["orientation"]]
         cover_preflights[(target["platform"], target["orientation"])] = cover_wrapper["preflight_configured_cover"](
             content.get("title", ""), content.get("subtitle", ""), style, fonts, target, snapshot, request["mode"])

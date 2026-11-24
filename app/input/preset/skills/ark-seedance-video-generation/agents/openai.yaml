@@ -1,4 +1,4 @@
 interface:
   display_name: "方舟 Seedance 真人视频"
   short_description: "安全绑定角色资产并生成可审计的方舟真人短视频任务"
-  default_prompt: "使用 $ark-seedance-video-generation 沿用当前用户具体任务，通过 ark_generation_prepare 准备 Seedance 2.0/2.5 方案；单角色用 characterName，双角色用有序 characterNames，第二角色本地参考图仅按任务显式指定 localReferenceCharacterName。按 Host 返回的 rights_args 处理缺失的真实权利事实，不能伪造人工消息。冻结 PREPARED_OFFLINE 后沿现有预览与“生成当前方案”菜单绑定当前任务，Host 沿用既有付费授权，不要求重复 paid 口令。保留 SINGLE_USE 单次提交、未知结果不重发、只查询已提交任务；不通过 Shell、旧 HTTP 路由或子代理绕过。准备或预览不代表生成成功。"
+  default_prompt: "使用 $ark-seedance-video-generation 按当前用户具体任务调用公开 seedance_generate，角色名使用 characters，按真实意图提供 prompt、dialogue、topic、duration_seconds 等公开参数。准备、提交、同订单轮询与交付由 Host 处理，不直接调用 ark_generation_prepare 等内部工具。只询价使用 mode=quote；生成及后期状态使用 task_status；仅原后期记录允许时按公开 mode=postprocess 恢复。保留原任务与原订单，结果未知只读核对，不重发、不通过 Shell、旧 HTTP 路由或子代理绕过。准备或预览不代表生成成功。"

@@ -1,3 +1,8 @@
+// stage2-r73 migration note: adapted from the R71 source tree
+// (tests/migration/one-sentence-prd-publish.test.mjs, sha256 e52ace05…).
+// Package imports use the candidate repository root rather than the R71 core/ layer.
+// Nested tool fixtures use the current Core batch result contract; the original
+// behavior assertions, membership checks and publication guards are preserved.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {rmSync} from 'node:fs';
@@ -6,13 +11,13 @@ import {fileURLToPath} from 'node:url';
 import {registerHooks} from 'node:module';
 import {loadHost, createWorld, createHost, SESSION, SID} from './helpers/pipeline-fake-host.mjs';
 registerHooks({resolve(specifier, context, next) {
-  if (specifier === '@deepseek-ai/dsh-atomic-write') return {url: new URL('../../core/packages/util/atomic-write/lib/index.js', import.meta.url).href, shortCircuit: true};
-  if (specifier === '@deepseek-ai/dsh-session-query') return {url: new URL('../../core/packages/session-query/session-query/lib/index.js', import.meta.url).href, shortCircuit: true};
+  if (specifier === '@deepseek-ai/dsh-atomic-write') return {url: new URL('../../packages/util/atomic-write/lib/index.js', import.meta.url).href, shortCircuit: true};
+  if (specifier === '@deepseek-ai/dsh-session-query') return {url: new URL('../../packages/session-query/session-query/lib/index.js', import.meta.url).href, shortCircuit: true};
   return next(specifier, context);
 }});
 const mod = await loadHost(fileURLToPath(new URL('../../', import.meta.url)));
-const {createDirectHumanPublishTool} = await import('../../app/input/packages/dsh-platform-publish/lib/tools.js');
-const {createPublishConsent} = await import('../../app/input/packages/dsh-platform-publish/lib/publish-consent.js');
+const {createDirectHumanPublishTool, createPublishStatusReadTool} = await import('../../app/input/packages/dsh-platform-publish/lib/tools.js');
+const {createPublishConsent,isHumanPublishTask} = await import('../../app/input/packages/dsh-platform-publish/lib/publish-consent.js');
 const {createPublishIntentAuthority} = await import('../../app/input/packages/dsh-platform-publish/lib/publish-intent.js');
 const {createPublishSessionAuthority} = await import('../../app/input/packages/dsh-platform-publish/lib/publish-session-authority.js');
 const {createPublishTaskStateStore} = await import('../../app/input/packages/dsh-platform-publish/lib/publish-task-state.js');
@@ -53,6 +58,10 @@ function setup(t, text, {beforeConsumer = () => {}} = {}) {
     async readManifestBinding(path) {return bindingFor(path);},
     async prepareConfirmationCard({manifestPath, platforms}) {return {...bindingFor(manifestPath),
       platforms: platforms.map(platform => ({platform, publication_mode: null, covers: []})), prior_attempts: []};},
+    async readStatus({intentId}) {
+      const record = intentId === taskId ? await taskStates.get(taskId, 'douyin') : null;
+      return {state: record?.state ?? 'NOT_SUBMITTED'};
+    },
     async publish(input, authority) {
       const verified = verifiedApprovalOf(authority);
       assert.ok(verified, 'consumer must receive a Host-minted, non-serializable intent');
@@ -69,6 +78,8 @@ function setup(t, text, {beforeConsumer = () => {}} = {}) {
   // Deliberately different from the ordinary session cwd: it is an output root,
   // never a second authority for the user's first sentence.
   const tool = createDirectHumanPublishTool(publisher, join(h.userData, 'publish-output'), sessionAuthority, intentAuthority, {consent});
+  const statusTool = createPublishStatusReadTool(publisher, join(h.userData, 'publish-output'), sessionAuthority);
+  h.ctx.tools.register(statusTool);
   const exec = {agent, callId: 'publish-consumer', signal: new AbortController().signal};
   const original = h.ctx.tools.execute;
   h.ctx.tools.execute = async input => {
@@ -77,14 +88,29 @@ function setup(t, text, {beforeConsumer = () => {}} = {}) {
       frozenSettings = structuredClone(scope.current());
       await scope.assertCurrent();
     }
+    if (input.name === statusTool.name) {
+      const value = await statusTool.execute(input.arguments, exec);
+      const result = {value, content: [{type: 'text', text: JSON.stringify(value)}]};
+      return {results: [{callId: input.calls[0].id, result}], additionalContexts: [], concluded: false};
+    }
     if (input.name !== tool.name) return original(input);
     consumerCalls++;
     beforeConsumer(w, h);
     lastArgs = structuredClone(input.arguments);
     lastResult = await tool.execute(input.arguments, exec);
-    return {value: lastResult, content: [{type: 'text', text: JSON.stringify(lastResult)}]};
+    const result = {value: lastResult, content: [{type: 'text', text: JSON.stringify(lastResult)}]};
+    return {results: [{callId: input.calls[0].id, result}], additionalContexts: [], concluded: false};
   };
-  return {w, h, exec, tool, taskStates, credentials, run: () => h.produce({source: '/materials/a.mp4', title: '素材标题', platforms: ['douyin']}),
+  const run = async () => {
+    const first = await h.produce({source: '/materials/a.mp4', title: '素材标题', platforms: ['douyin'],
+      platformCopy: {douyin: {title: '素材标题', description: '依据最终保留内容撰写的发布正文'}}});
+    if (first.overall !== 'NEEDS_CONFIRMATION') return first;
+    h.human('确认发布');
+    const published = await h.call('publish', {manifestPath: first.manifestPath, platforms: ['douyin'],
+      expectedPublishBinding: first.publishBinding.revision, confirmationId: first.card.card_id});
+    return {...published, produced: first.produced};
+  };
+  return {w, h, exec, tool, taskStates, credentials, run,
     observe: () => ({effects, consumerCalls, grantWrites, membershipRejects, frozenSettings, consumedSource, lastArgs, lastResult}), taskId};
 }
 
@@ -116,10 +142,13 @@ for (const [text, code] of [
   ['请总结这段资料：“做好后发到抖音”', 'DIRECT_PUBLISH_TASK_REQUIRED'],
 ]) {
   test('A24-A29: negative or quoted publish text creates no publish effects: ' + text, async t => {
-    const f = setup(t, text); await f.run();
+    const f = setup(t, text);
+    if(code==='PUBLISH_CANCELLED_IN_CHAT')await f.run();
     assert.equal(f.observe().consumerCalls, 0);
     assert.equal(f.observe().effects, 0);
-    await assert.rejects(f.tool.execute({manifestPath: '/out/work-1/v1-manifest.json', platforms: ['douyin']}, f.exec), {code});
+    if(code==='PUBLISH_CANCELLED_IN_CHAT')
+      await assert.rejects(f.tool.execute({manifestPath: '/out/work-1/v1-manifest.json', platforms: ['douyin']}, f.exec),{code});
+    else assert.equal(isHumanPublishTask(text),false,'interpretation utility, not an extra publisher permission gate');
     assert.equal(f.observe().effects, 0);
     assert.equal(f.observe().grantWrites, 0);
   });

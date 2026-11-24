@@ -55,6 +55,11 @@ export function createPublishSessionAuthority(ctx) {
         throw new PlatformBridgeError('PUBLISH_PLAN_OWNER_INVALID','计划只能由其当前Host主员工驱动执行',409);
       return ctx.goals?.get(agent);
     },
+    currentScheduleDelivery(agent,messageId) {
+      if(!isRuntimeRoot(agent)||ctx.sessions?.get?.(agent.id)!==agent.session||agent.status!=='running'||ctx.agents.currentInitiator?.()!==agent)
+        throw new PlatformBridgeError('PUBLISH_PLAN_OWNER_INVALID','定时计划只能由其当前Host主员工驱动执行',409);
+      return ctx.get('schedule')?.captureDelivery(agent.id,messageId);
+    },
   });
 }
 

@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for 2026-11-11-build91-session-reader.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/persistence-changes/2026-11-11-build91-session-reader.md
+/:
+  en: 3d5a424ae7d7e46b
+  zh: c22a8e4a62d8cc1a
+/2026-11-11-build91-session-reader:
+  en: 27321fc4940846ff
+  zh: f968c18932e0690f
+/2026-11-11-build91-session-reader/summary:
+  en: 52cf7a9b962352ea
+  zh: 2c22721772286aa5
+/2026-11-11-build91-session-reader/table-of-contents:
+  en: 6cf314a069ceb451
+  zh: 9adff678e9ecab3b
+/2026-11-11-build91-session-reader/declaration:
+  en: 6907136f28e48c90
+  zh: 02f8298485f3d8e7
+/2026-11-11-build91-session-reader/compatibility:
+  en: ccdc41716fe4e9d0
+  zh: a9c49d5fde368f50
+/2026-11-11-build91-session-reader/verification:
+  en: b5956918a3a4c2d5
+  zh: 1f7e41e2138a8b98
+/2026-11-11-build91-session-reader/dev-note:
+  en: b75c8458928b72b9
+  zh: 003ba4e17b4b5269

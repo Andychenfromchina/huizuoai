@@ -10,13 +10,13 @@ const turn = () => new Promise(resolve => setImmediate(resolve));
 const line = value => Buffer.from(JSON.stringify(value) + '\n');
 const ALLOWED = /^(reason|stage|completed|sinceLastMs|op|id|elapsedMs|requestWrittenMs|nativeReplyMs|queued|timerLagMs)=[a-z0-9-]+$/;
 
-function rig({ holdNativeWrite = false, holdHostWrite = false } = {}) {
+function rig({ holdNativeWrite = false, holdHostWrite = false, reopen } = {}) {
   const toHost = [], toNative = [], reports = [], hostWrites = [];
   let clock = 1000;
   const host = new Duplex({ read() {}, write(chunk, _encoding, done) { toHost.push(String(chunk)); if (!holdHostWrite) done(); else hostWrites.push(done); } });
   const nativeInput = new Readable({ read() {} });
   const nativeOutput = new Writable({ write(chunk, _encoding, done) { toNative.push(String(chunk)); if (!holdNativeWrite) done(); } });
-  const relay = relayNativeMembershipChannel({ host, nativeInput, nativeOutput, onUnavailable: details => reports.push(details), now: () => clock });
+  const relay = relayNativeMembershipChannel({ host, nativeInput, nativeOutput, reopen, onUnavailable: details => reports.push(details), now: () => clock });
   return { host, nativeInput, nativeOutput, relay, toHost, toNative, reports, hostWrites, advance: ms => { clock += ms; } };
 }
 function assertSafe(details, ...secrets) {
@@ -59,6 +59,19 @@ test('deadline before the Host write callback: stage host-write', async () => {
     assert.equal(r.reports.length, 1);
     assert.match(r.reports[0], /stage=host-write .*op=read id=3 .*nativeReplyMs=25 /);
     assertSafe(r.reports[0], 'SECRET-REPLY');
+  } finally { mock.timers.reset(); }
+});
+
+test('PLAN operation diagnostics retain the dedicated class and omit owner and intent', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const r = rig(), memberId = 'private-plan-owner', intentId = 'a'.repeat(32), keySha256 = 'b'.repeat(64);
+    r.host.push(line({ id: 8, request: { op: 'publish-plan', action: 'status',
+      accountOwner: { platformOrigin: 'https://bot8.ssslemon.com', memberId }, intentId, keySha256 } })); await turn();
+    assert.equal(r.toNative.length, 1);
+    r.advance(60000); mock.timers.tick(60000); await turn();
+    assert.match(r.reports[0], /op=publish-plan id=8 /);
+    assertSafe(r.reports[0], memberId, intentId, keySha256);
   } finally { mock.timers.reset(); }
 });
 
@@ -121,8 +134,9 @@ test('original relay protocol forwards exact bytes or closes once in eleven scen
 });
 
 test('source and normal main consumer log only the fixed diagnostic vocabulary',async t=>{
- const require=createRequire(new URL('../../core/packages/client/ui-settings-video/package.json',import.meta.url)),ts=require('typescript');
- for(const path of ['core/apps/desktop/src/host-process.ts','core/apps/desktop/lib/main.js'])await t.test(path,()=>{
+ // Test-only parser: pinned offline TypeScript 6.0.3 bytes, never a product runtime.
+ const require=createRequire(import.meta.url),ts=require('typescript');
+ for(const path of ['apps/desktop/src/host-process.ts','apps/desktop/lib/main.js'])await t.test(path,()=>{
   const source=readFileSync(new URL('../../'+path,import.meta.url),'utf8'),tree=ts.createSourceFile(path,source,ts.ScriptTarget.Latest,true);let method;
   const walk=node=>{if(ts.isMethodDeclaration(node)&&node.name?.getText(tree)==='membershipUnavailable')method=node;ts.forEachChild(node,walk);};walk(tree);assert.ok(method);
   const code=ts.transpileModule('export class Consumer {'+method.getText(tree)+'}',{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
@@ -130,6 +144,31 @@ test('source and normal main consumer log only the fixed diagnostic vocabulary',
   const base='desktop membership: secure storage channel was lost',valid='reason=deadline stage=native-reply completed=0 sinceLastMs=- op=cas id=7 elapsedMs=60000 requestWrittenMs=0 nativeReplyMs=- queued=0 timerLagMs=0';
   const run=details=>{const c=new exports.Consumer(),effects=[];c.fail=e=>effects.push(e.message);c.child={kill:s=>effects.push(s)};c.membershipRelay={close:()=>effects.push('close')};c.native={stdin:{end:()=>effects.push('end')}};c.membershipUnavailable(details);assert.deepEqual(effects.slice(1),['SIGTERM','close','end']);return effects[0];};
   assert.equal(run(valid),base+' ('+valid+')');assert.equal(run('reason=host stage=idle completed=1 sinceLastMs=0'),base+' (reason=host stage=idle completed=1 sinceLastMs=0)');
+  if(path.endsWith('.ts')){const plan=valid.replace('op=cas','op=publish-plan');assert.equal(run(plan),base+' ('+plan+')');assert.equal(run(plan+' intentId='+ 'a'.repeat(32)),base);}
   for(const invalid of [undefined,'','secret=YWJj',valid+' key=SECRET',valid+' reason=host',valid.replace('op=cas','op=SECRET'),valid.replace('reason=deadline','reason=SECRET'),valid.replace('stage=native-reply','stage=SECRET'),valid.replace('id=7','id=0'),valid.replace('id=7','id=9007199254740992'),valid.replace('queued=0','queued=2'),valid.replace('elapsedMs=60000','elapsedMs=-'),valid.replace('elapsedMs=60000','elapsedMs=00012'),valid.replace('elapsedMs=60000','elapsedMs=secret'),valid.replace(' timerLagMs=0',''),valid.replace('reason=deadline','reason=host'),valid+'\nSECRET','x'.repeat(401)])assert.equal(run(invalid),base,'invalid diagnostic must be entirely omitted');
  });
+});
+
+test('loss of the signed helper leaves the original Host alive and routes its next read to a new helper', async () => {
+  const restored = new Readable({ read() {} });
+  const sent = [];
+  const output = new Writable({ write(chunk, _, done) { sent.push(JSON.parse(String(chunk))); done(); } });
+  let opened = 0;
+  const r = rig({ reopen: async () => { opened++; return { nativeInput: restored, nativeOutput: output }; } });
+  try {
+    r.host.push(line({ id: 1, request: { op: 'cas', expectedBase64: null, nextBase64: 'abc' } }));
+    await turn();
+    r.nativeInput.push(null);
+    await turn();
+    assert.equal(r.host.destroyed, false);
+    assert.deepEqual(r.toHost.map(JSON.parse), [{ id: 1, error: 'MEMBERSHIP_NATIVE_CHANNEL_UNAVAILABLE' }]);
+    assert.equal(opened, 0);
+    r.host.push(line({ id: 2, request: { op: 'read' } }));
+    await turn();
+    assert.equal(opened, 1);
+    assert.deepEqual(sent, [{ event: 'membership-store', id: 2, request: { op: 'read' } }]);
+    restored.push(line({ id: 2, reply: { exitCode: 0, stdout: 'original-record' } }));
+    await turn();
+    assert.equal(JSON.parse(r.toHost[1]).reply.stdout, 'original-record');
+  } finally { r.relay.close(); }
 });

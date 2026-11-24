@@ -4,7 +4,7 @@ import { createHmac, randomBytes as nodeRandomBytes, timingSafeEqual } from 'nod
 import { constants as fsConstants } from 'node:fs';
 import { chmod, lstat, mkdir, open, readFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
-import { PlatformBridgeError, canonicalDigest, isRecord } from './contracts.js';
+import { PlatformBridgeError, bytesDigest, canonicalDigest, isRecord } from './contracts.js';
 import { getPlatformRegistration } from './platform-registry.js';
 
 export const PUBLISH_INTENT_SCHEMA = 'publish-intent.v2';
@@ -87,10 +87,11 @@ function idOf(value, label) {
  */
 export function createPublishIntentAuthority({
   hostStateRoot, clock = Date.now, intentTtlMs = DEFAULT_INTENT_TTL_MS, cardTtlMs = DEFAULT_CARD_TTL_MS,
-  randomBytes = nodeRandomBytes, secretProvider = null,
+  randomBytes = nodeRandomBytes, secretProvider = null, planRevocations = null,
 } = {}) {
   if (typeof hostStateRoot !== 'string' || !hostStateRoot) throw new TypeError('publish intent authority requires hostStateRoot');
   if (secretProvider !== null && typeof secretProvider !== 'function') throw new TypeError('secretProvider must be a function');
+  if (planRevocations !== null && (typeof planRevocations.has !== 'function' || typeof planRevocations.revoke !== 'function')) throw new TypeError('planRevocations must supply has and revoke');
   const root = join(hostStateRoot, 'publish-intent');
   const dirs = { cards: join(root, 'cards'), intents: join(root, 'intents'), decisions: join(root, 'decisions'), plans: join(root, 'plans'),
     revocations: join(root, 'revocations'), clickAccounts: join(root, 'click-accounts') };
@@ -120,20 +121,20 @@ export function createPublishIntentAuthority({
   }
 
   async function key() {
-    if (secret) return secret;
+    if (secret && !secretProvider) return secret;
     const bytes = secretProvider ? Buffer.from(await secretProvider()) : randomBytes(32);
     if (bytes.length !== 32) refuse('PUBLISH_INTENT_SECRET_UNSAFE', 'Host发布确认密钥不可用', 500);
-    secret = bytes;
-    return secret;
+    if (!secretProvider) secret = bytes;
+    return bytes;
   }
 
   async function sign(payload) {
     return createHmac('sha256', await key()).update(JSON.stringify(canonicalForm(payload))).digest('hex');
   }
 
-  async function signatureValid(payload, signature) {
+  async function signatureValid(payload, signature, keyBytes) {
     if (typeof signature !== 'string' || !/^[0-9a-f]{64}$/u.test(signature)) return false;
-    const expected = Buffer.from(await sign(payload), 'hex');
+    const expected = Buffer.from(keyBytes ? createHmac('sha256', keyBytes).update(JSON.stringify(canonicalForm(payload))).digest('hex') : await sign(payload), 'hex');
     return timingSafeEqual(expected, Buffer.from(signature, 'hex'));
   }
 
@@ -318,9 +319,12 @@ export function createPublishIntentAuthority({
   async function loadIntent(intentId) {
     if (revoked.has(intentId)) refuse(PUBLISH_CANCELLED_IN_CHAT, CANCELLED_IN_CHAT_MESSAGE, 409);
     const stored = intents.get(idOf(intentId, '发布确认'));
-    if (!stored?.intent || !await signatureValid(stored.intent, stored.signature))
+    const keyBytes = await key();
+    if (!stored?.intent || !await signatureValid(stored.intent, stored.signature, keyBytes))
       refuse('PUBLISH_INTENT_INVALID', '发布确认无效或被改动；请让员工重新生成确认卡', 409);
     if (stored.intent.schema_version !== PUBLISH_INTENT_SCHEMA) refuse('PUBLISH_INTENT_INVALID', '发布确认版本无效', 409);
+    if (stored.intent.scope.kind === 'PLAN' && planRevocations && await planRevocations.has(stored.intent.intent_id, bytesDigest(keyBytes)))
+      refuse(PUBLISH_CANCELLED_IN_CHAT, CANCELLED_IN_CHAT_MESSAGE, 409);
     return stored.intent;
   }
 
@@ -351,7 +355,7 @@ export function createPublishIntentAuthority({
     resolvedIntentSha256 = null, platforms, taskRef = null, plan = null }) {
     const intent = await intentForCard(cardId);
     if (intent.session_id !== sessionId) refuse('PUBLISH_INTENT_SESSION_MISMATCH', '发布确认属于其他会话', 409);
-    if (intent.manifest_path !== manifestPath || intent.manifest_sha256 !== manifestSha256 || intent.content_sha256 !== contentSha256)
+    if (intent.manifest_sha256 !== manifestSha256 || intent.content_sha256 !== contentSha256)
       refuse('PUBLISH_INTENT_CONTENT_CHANGED', '确认后作品清单、视频、文案或封面已变化；请让员工重新生成确认卡', 409);
     if ((intent.resolved_intent_sha256 ?? null) !== (resolvedIntentSha256 ?? null))
       refuse('PUBLISH_INTENT_CONTENT_CHANGED', '删除事实或重发选择与确认卡不一致；请让员工重新生成确认卡', 409);
@@ -445,18 +449,24 @@ export function createPublishIntentAuthority({
   /** A saved plan's approval, valid while the objective is unchanged. */
   async function planIntent({ sessionId, plan }) {
     if (!plan || typeof plan.goal_id !== 'string' || typeof plan.objective_sha256 !== 'string') return null;
-    const key = planKey(sessionId, plan);
-    let id = plans.get(key);
+    const lookupKey = planKey(sessionId, plan);
+    let id = plans.get(lookupKey);
     if (!id && secretProvider) {
       // With a persistent key, a plan approval survives a Host restart if its signature still verifies.
       try {
         const { readdir } = await import('node:fs/promises');
-        for (const name of (await readdir(dirs.plans)).filter(n => n.startsWith(`${key}-`)).sort().reverse()) {
+        for (const name of (await readdir(dirs.plans)).filter(n => n.startsWith(`${lookupKey}-`)).sort().reverse()) {
           const stored = await readJson(join(dirs.plans, name));
           // Revoked (a typed cancel) or unreadable revocation state: never reload. Fail closed.
           const revocation = await readJson(join(dirs.revocations, `${stored?.intent?.intent_id}.json`)).then(value => value, () => 'unreadable');
-          if (!stored?.intent || revocation !== null) continue;
-          if (stored?.intent && await signatureValid(stored.intent, stored.signature)) { intents.set(stored.intent.intent_id, stored); id = stored.intent.intent_id; plans.set(key, id); break; }
+          if (!stored?.intent || stored.intent.scope?.kind !== 'PLAN' || stored.intent.session_id !== sessionId
+            || stored.intent.scope.plan?.goal_id !== plan.goal_id || stored.intent.scope.plan?.objective_sha256 !== plan.objective_sha256
+            || revocation !== null) continue;
+          const keyBytes = await key();
+          if (stored?.intent && await signatureValid(stored.intent, stored.signature, keyBytes)
+            && (!planRevocations || !await planRevocations.has(stored.intent.intent_id, bytesDigest(keyBytes)))) {
+            intents.set(stored.intent.intent_id, stored); id = stored.intent.intent_id; plans.set(lookupKey, id); break;
+          }
         }
       } catch { /* no saved approvals */ }
     }
@@ -473,14 +483,22 @@ export function createPublishIntentAuthority({
    * and, for a plan, every later run. A new card is needed to publish again.
    */
   async function revokeInChat({ intentId, messageId = null }) {
-    const intent = intents.get(idOf(intentId, '发布确认'))?.intent;
-    if (!intent || revoked.has(intentId)) return { status: 'ALREADY_REVOKED', intent_id: intentId };
+    const stored = intents.get(idOf(intentId, '发布确认')), intent = stored?.intent;
+    const durablePlan = intent?.scope.kind === 'PLAN' && planRevocations;
+    if (!intent || (revoked.has(intentId) && (!durablePlan || revoked.get(intentId).confirmed))) return { status: 'ALREADY_REVOKED', intent_id: intentId };
+    const keyBytes = durablePlan ? await key() : null;
+    if (durablePlan && !await signatureValid(intent, stored.signature, keyBytes)) refuse('PUBLISH_INTENT_INVALID', '发布确认无效或被改动；请让员工重新生成确认卡', 409);
     const value = { intent_id: intentId, card_id: intent.card_id, revoked_at: new Date(clock()).toISOString(), message_id: messageId };
     revoked.set(intentId, value);
     const prior = decisions.get(intent.card_id);
     decisions.set(intent.card_id, { ...prior, decision: 'CANCELLED', cancelled_via: 'chat', cancelled_at: value.revoked_at, message_id: messageId });
     if (intent.scope.kind === 'PLAN') plans.delete(planKey(intent.session_id, intent.scope.plan));
     conversations.set(intent.session_id, (conversations.get(intent.session_id) ?? []).filter(id => id !== intentId));
+    if (durablePlan) {
+      // An unconfirmed native write keeps this Host blocked, but is never reported as durable revocation.
+      await planRevocations.revoke(intentId, bytesDigest(keyBytes));
+      value.confirmed = true;
+    }
     await audit(dirs.revocations, `${intentId}.json`, value);
     return { status: 'REVOKED', intent_id: intentId, card_id: intent.card_id };
   }
@@ -558,13 +576,35 @@ export function createPublishIntentAuthority({
     return boundAccounts(intent);
   }
 
+  // Historical account facts only. A new exact-content card still authorizes
+  // execution; reading this signed record never restores an old intent to memory.
+  async function assertHistoricalAccount({currentIntentId,originalIntentId,platform,sessionId,packageId,manifestSha256,videoSha256}) {
+    const invalid=()=>refuse('PUBLISH_INTENT_ACCOUNT_UNVERIFIED','原页与新确认的实际账号未形成一致证据；保留原页',409);
+    if(platform!=='wechat_channels'||!/^[a-f0-9]{32}$/.test(originalIntentId??''))invalid();
+    const current=await loadIntent(currentIntentId);
+    if(current.scope.kind!=='TASK'||expired(current.expires_at)||current.session_id!==sessionId||
+      current.package_id!==packageId||current.video_sha256!==videoSha256||!current.platforms.includes(platform))invalid();
+    const path=join(dirs.intents,originalIntentId+'.json'),info=await lstat(path).catch(()=>null);
+    if(!info?.isFile()||info.isSymbolicLink()||info.size>1048576)invalid();
+    const stored=JSON.parse(await readFile(path,'utf8')),old=stored?.intent;
+    if(!old||!await signatureValid(old,stored.signature)||old.schema_version!==PUBLISH_INTENT_SCHEMA||
+      old.intent_id!==originalIntentId||old.session_id!==sessionId||old.package_id!==packageId||
+      old.manifest_sha256!==manifestSha256||old.video_sha256!==videoSha256||!old.platforms?.includes(platform))invalid();
+    await loadClickAccounts(old.intent_id);await loadClickAccounts(current.intent_id);
+    const a=boundAccounts(old)[platform],b=boundAccounts(current)[platform];
+    if(!a?.name||!a.id||!b?.name||!b.id||a.name!==b.name||a.id!==b.id)invalid();
+    await loadIntent(currentIntentId);
+    if(!await signatureValid(old,stored.signature))invalid();
+    return {original_intent_sha256:canonicalDigest(old),account:{name:a.name,id:a.id}};
+  }
+
   /** Create a PLAN card directly at plan creation (Host goal service hook). */
   async function createPlanCard({ sessionId, origin, plan, facts }) {
     return createCard({ sessionId, origin, scope: { kind: 'PLAN', plan }, request: { platforms: facts.platforms.map(item => item.platform) }, facts });
   }
 
   return Object.freeze({ createCard, createPlanCard, confirm, cancel, revokeInChat, status, cardFor, verify, verifyPlan, conversationIntent, hasConversationApproval, bindTask, recordTaskIds, intentForCard, planIntent, loadCard,
-    boundAccounts, bindClickAccounts });
+    boundAccounts, bindClickAccounts, assertHistoricalAccount });
 }
 
 // Must match tools.js repostApproval(): every cleanup fact and repost selection is bound.

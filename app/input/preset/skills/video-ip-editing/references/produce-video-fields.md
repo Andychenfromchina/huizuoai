@@ -9,7 +9,7 @@
 - `source`：string。原素材绝对路径（改版时用原素材）。
 - `sourceFolder`：string（minLength=1，maxLength=1024）。本地素材目录下的文件夹名（如用户说的日期文件夹）；Host在其中找素材，同名MP4与LRF取MP4原片；按人设剪辑时多个素材一并按人设选段，否则多个素材时请用户指定。不能与source同时使用。
 - `roles`：array<string（minLength=1，maxLength=128）>（minItems=1，maxItems=8）。按这些已保存角色的人设选段剪辑（角色真实名称或别名）；Host只读角色人设，不需要生成配置或凭据。
-- `title`：string。依据本片实际主题拟定的封面主标题/作品标题，不用“视频”等通用占位；用户指定文案优先。最多4096个Unicode字符，仅允许LF换行。
+- `title`：string。依据实际主题拟定的封面短主标题，默认不超过6个字（标点不计）；完整主题放副标题或平台文案，不将作品描述或生成规格直接作为封面主标题。用户明确指定的原文优先，沿用保存的字体、描边和排版；实际排版未通过时报告具体原因并按授权修正文案，不悄截断明确原文或静默更换样式。最多4096个Unicode字符，仅允许LF换行。
 - `coverSubtitle`：string（minLength=1，maxLength=4096）。本片封面副标题，与主标题互补；不是视频字幕。按Unicode字符计数，仅允许LF换行。沿用冻结的封面样式，不改全局设置。
 - `coverFrameSeconds`：number（minimum=0）。已实际查看的选帧：普通制作按原素材秒数，拼接按组合源秒数，纯封面修订按已有成片秒数；`0` 为首帧。剪辑映射被删或歧义帧会拒绝；坐标有效不等于人物适配或视觉质量通过。
 - `platforms`：array<"douyin" | "wechat_channels" | "kuaishou">。只填用户明确说过的平台；没说就不要填。
@@ -17,7 +17,7 @@
 - `covers`：array<object>。要出的封面；空数组明确关闭，省略默认每个发布平台一张竖版（无平台时抖音竖版）。
   - `covers[].platform`（必填）："douyin" | "wechat_channels" | "kuaishou"。
   - `covers[].orientation`（必填）："vertical" | "horizontal"。
-- `coverOnly`：boolean。只做封面，不剪辑、不出字幕。
+- `coverOnly`：boolean。只做封面，不剪辑、不出字幕。已生成并完成后期的作品也通过此入口修订封面，沿用原成片、原副标题和未指定更改的样式，保留旧版；仅改主标题时传 `coverOnly:true`、`title` 和可选 `redoOfVersion`，省略 `source`、`covers`、`coverSubtitle` 和 `coverFrameSeconds`，不重新提交视频生成。
 - `selectionGoal`：string（minLength=1，maxLength=4096）。按内容选段目标（如保留重点剪至给定时长）；先返回selection含带时间转写，主模型阅读全部分页后用selectionPlan续接。
 - `selectionPlan`：object。
   - `selectionPlan.attemptId`（必填）：string（minLength=1，maxLength=64）。
@@ -42,8 +42,8 @@
       - `selectionPlan.dialogue.corrections[].evidence`（必填）：object。
         - `selectionPlan.dialogue.corrections[].evidence.kind`（必填）："AUDIO_REVIEW" | "USER_CONFIRMED" | "CONTEXT_ONLY"。
         - `selectionPlan.dialogue.corrections[].evidence.note`（必填）：string（minLength=1，maxLength=1024）。
-        - `selectionPlan.dialogue.corrections[].evidence.context`：CONTEXT_ONLY 的语义分类：COMMON_WORD | PROTECTED_ENTITY | AMOUNT | UNCERTAIN。仅对上下文明确支持的普通词使用 CONTEXT_ONLY，并标 evidence.context=COMMON_WORD；等长汉字1—4字、改1—2字、不改否定词、不引入或替换为数字、全计划不超过8项时才应用。人名、地名、品牌等专名标 PROTECTED_ENTITY，金额标 AMOUNT，不确定标 UNCERTAIN；这些及未分类项只保留审计，不改原文。标注是模型判断，不是自动专名识别或听音证据；原词与时码不变。
-    - `selectionPlan.dialogue.sentences`（必填）：array<object>（minItems=1，maxItems=20000）。
+        - `selectionPlan.dialogue.corrections[].evidence.context`：CONTEXT_ONLY 的语义分类：COMMON_WORD | PROTECTED_ENTITY | AMOUNT | UNCERTAIN。按上下文或任务材料明确给定的用词校正，普通词标 CONTEXT_ONLY/COMMON_WORD，人名、地名、品牌标 CONTEXT_ONLY/PROTECTED_ENTITY，并在 note 写明依据。两类均应用等长汉字1—4字、改1—2字的校正，全计划最多1000项；原词与时码保留。金额、否定词和不确定词保留原文。文档依据保持 CONTEXT_ONLY，不写成听辨或用户确认。
+    - `selectionPlan.dialogue.sentences`（必填）：array<object>（minItems=1，maxItems=20000）。先完成纠错和语义分句，再一次性烧录字幕与封面；每句按纠错后的显示文字不超过当前字幕容量，能在完整语义簇、停顿或标点处结束，不在连接词或词组中间结束。停顿只作为断句偏好，不能制造孤字字幕；同一错别字横跨相邻索引时逐字改齐，并检查同词的全部出现位置。
       - `selectionPlan.dialogue.sentences[].firstWordIndex`（必填）：integer（minimum=0，maximum=19999）。
       - `selectionPlan.dialogue.sentences[].lastWordIndex`（必填）：integer（minimum=0，maximum=19999）。
 - `selectionPage`：object。读取原选段准备的转写下一页；只传本字段。

@@ -11,7 +11,7 @@ for(const text of withdrawals)test('R4-01 actual publisher stops unsubmitted Dou
  const f=publishFixture(t,'发布到抖音和快手',{platforms:['douyin','kuaishou'],onUpload:async({input,host})=>{
   if(input.platform==='douyin'){host.human(text);event=host.ctx.sessions.get(f.exec.agent.id).snapshotEvents().at(-1);}
  }});
- const result=await f.direct();
+ const result=await f.confirmed();
  assert.equal(event.data.role,'user');assert.equal(isDirectHumanSource(event.data.source),true);assert.equal(publishEventText(event),text);
  assert.equal(count(f,'upload','douyin'),1);assert.equal(count(f,'submit','douyin'),0,JSON.stringify(result));
  assert.equal(count(f,'upload','kuaishou'),1,JSON.stringify(result));assert.equal(count(f,'submit','kuaishou'),1);
@@ -31,13 +31,13 @@ for(const [name,text,dy,ks] of [
   if(name==='member changed')world.memberChanged=true;
   else {host.human(text);if(name==='data')f.exec.agent.session.snapshotEvents().at(-1).data.source={kind:'data'};}
  }});
- await f.direct().catch(()=>{});
+ await f.confirmed().catch(()=>{});
  assert.equal(count(f,'submit','douyin'),dy);assert.equal(count(f,'submit','kuaishou'),ks);
 });
 
 test('R4-01 withdrawal after possible submit preserves UNKNOWN and never resubmits it',async t=>{
  const f=publishFixture(t,'发布到抖音和快手',{platforms:['douyin','kuaishou'],unknown:['douyin']});
- const first=await f.direct();assert.equal(count(f,'submit','douyin'),1);
+ const first=await f.confirmed();assert.equal(count(f,'submit','douyin'),1);
  const before=await f.publisher.taskStates.list(first.intent_id);
  assert.ok(before.some(x=>x.platform==='douyin'&&x.state==='UNKNOWN_AFTER_SUBMIT'));
  f.host.human(withdrawals[0]);await f.direct({taskIntentId:first.intent_id}).catch(()=>{});

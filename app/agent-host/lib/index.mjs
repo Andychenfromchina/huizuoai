@@ -1,3 +1,7 @@
+// stage2-r69 migration note: adapted from the R71 source tree
+// (app/agent-host/lib/index.mjs, sha256 4590a7ab…, P0 overlay per R71-P0-SOURCE-MANIFEST).
+// Official packages move from core/packages/ to packages/; current-Core lifecycle and
+// model-selection adaptations are recorded by the owning Build 91 repair evidence.
 // baishang-agent-host — chat C's Host-boundary plugin for the new-media employee.
 //
 // Mounted inside the preset (scoped to the employee agent). It changes no other owner's package.
@@ -6,22 +10,21 @@
 //          shorten results over 2,000 characters, full receipt to a file (result-shaper.mjs);
 //          a per-turn "current task" runtime context; Host values in identity-field error hints.
 //   AG-05  tools/execute + tools/result + agent/turn-stopping: local, content-free telemetry (telemetry.mjs).
-//   AG-08  tools/pre-execute: block a 4th identical failure and calls past the 60-step budget, with one
-//          relayed Chinese message per stop (loop-guard.mjs); stops go to telemetry.
+//   AG-08  tools/pre-execute: record failures and enforce only a durable user stop;
+//          UNKNOWN, repeated failures and idle time do not block another model call.
 //   AG-01  intent-level Host pipelines produce_video / seedance_generate / publish / task_status (pipelines.mjs).
-//   AG-07  the employee's catalog is cut to `catalog` (explicit employee entries; fixed child allowlists) at system-prompt/assemble; the step tools stay
-//          registered for the pipelines and are refused when the model calls them directly (Host-only guard).
-//   AG-09  agent/request: reasoning effort per model step (max after a human message or a failed tool, fixed by D4;
-//          low after tool results).
+//   AG-07  the model selects every registered tool and skill; Host executes the call
+//          and returns the actual result without a second intent or tool whitelist.
+//   AG-09  agent/pre-step: reasoning effort finalized before Core prepares each model request (max after a
+//          human message or failed tool, low after successful tools, explicit user choices preserved).
 //   C11-4  system-prompt/assemble: the model receives compact tool views (tool-views.mjs); full schemas stay registered.
 // Telemetry and result shaping are advisory. Trusted task admission and cancellation fail closed.
 import { mkdirSync, writeFileSync, appendFileSync, readFileSync } from 'node:fs';
 import { join, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
-import { scopeTarget } from '../../../core/packages/core/scope/lib/index.js';
+import { scopeTarget } from '../../../packages/core/scope/lib/index.js';
 import { execFileSync } from 'node:child_process';
-import { assembledModelSelection } from '../../../core/packages/core/agent/lib/index.js';
 import { normalizeToolResult, localExecutionFailure, ERROR_SHAPE_VERSION } from './tool-errors.mjs';
 import { createTelemetry, sessionHandle } from './telemetry.mjs';
 import { shapeResultText, RESULT_LIMIT } from './result-shaper.mjs';
@@ -31,49 +34,27 @@ import { taskExecutionFor, sha256 as settingsHash } from './task-settings.mjs';
 import { createArkSessionAuthority, readArkTaskSource } from '../../input/packages/dsh-ark-generation/lib/tools.js';
 import { registerPipelines, PIPELINE_TOOLS } from './pipelines.mjs';
 import { modelToolView } from './tool-views.mjs';
-import { authorize as authorizeMediaScope } from '../../input/packages/dsh-reference-media-analysis/lib/scope.js';
 import { registerArtifacts } from './artifacts.mjs';
 import { createSameTaskJournal } from './same-task.mjs';
 import { registerDiagnosticsExport } from './diagnostics-export.mjs';
 
-/** Employee intent tools and the six fixed roles; low-level business writes stay Host-only. */
-export const EMPLOYEE_CATALOG = Object.freeze(['produce_video', 'seedance_generate', 'publish', 'task_status', 'video_settings',
-  'local_materials_memory', 'glob', 'read', 'read_image', 'ask_user_question', 'skill', 'research_agent', 'employee_artifact', 'media_evidence', 'architecture_audit',
+/** Employee intent, local production, media and read tools visible to the model. */
+export const EMPLOYEE_CATALOG = Object.freeze(['produce_video', 'seedance_generate', 'publish', 'task_status', 'video_settings', 'video_settings_render', 'video_cards',
+  'delivery_result', 'baishang_local_exec', 'baishang_media_prepare', 'baishang_media_export',
+  'baishang_reference_media_wrapper', 'baishang_prompt_director_wrapper', 'baishang_av_qc_wrapper',
+  'ark_generation_character_status', 'ark_generation_status', 'platform_publish_status_read',
+  'schedule_create', 'schedule_list', 'schedule_view', 'schedule_edit',
+  'local_materials_memory', 'glob', 'grep', 'read', 'read_image', 'web_search', 'web_fetch', 'ask_user_question', 'skill',
+  'todo_write', 'get_goal', 'create_goal', 'update_goal', 'exit_plan_mode', 'baishang_maintenance_handoff',
+  'research_agent', 'employee_artifact', 'media_evidence', 'architecture_audit',
   'fact_check_agent', 'platform_copy_agent', 'reference_analysis_agent', 'prompt_director_agent', 'av_qc_agent',
   'browser_list_tabs', 'browser_follow_tab', 'browser_snapshot', 'browser_get_text', 'browser_wait',
   'browser_click', 'browser_type', 'browser_press', 'browser_scroll', 'browser_navigate', 'browser_open_tab',
   'browser_close_tab', 'browser_back', 'browser_forward', 'browser_reload']);
-const CHILD_TOOLS = new Set(['web_search', 'baishang_reference_media_wrapper', 'baishang_prompt_director_wrapper', 'baishang_av_qc_wrapper']);
-const isChild = agent => agent?.session?.header?.origin === 'subagent'
-  && agent.session.header.delegationDepth === 1 && typeof agent.session.header.parentSession === 'string'
-  && agent.session.header.parentSession !== agent.session.header.id;
 const isMain = agent => !!agent?.session?.header && agent.session.header.origin === undefined
   && agent?.session?.header?.parentSession === undefined
   && (agent?.session?.header?.delegationDepth === undefined || agent.session.header.delegationDepth === 0);
-// J: a session-controller fork copies parentSession without a delegation origin (depth absent live, 0 persisted).
-// Only the live registry proves a top-level root (a delegated child never is), and only a direct human message in the
-// fork's own log proves a user continued it; copied ancestor history opens nothing. Such a fork regains the ordinary
-// catalog; paid generation stays main-only, and one-time execution and task control still check the main session.
-const FORK_EXCLUDED = new Set(['seedance_generate']), DIRECT_HUMAN_KEYS = ['kind', 'rpcId', 'clientTimeZone'];
-const isUserFork = (agents, agent) => {
-  const session = agent?.session, header = session?.header;
-  if (!header || header.origin !== undefined || (header.delegationDepth !== undefined && header.delegationDepth !== 0)
-    || typeof header.parentSession !== 'string' || !header.parentSession || header.parentSession === header.id
-    || agent.id !== header.id || session.id !== header.id || typeof session.isOwnSeq !== 'function') return false;
-  try {
-    if (agents?.get?.(agent.id) !== agent || !agents.roots().includes(agent)) return false;
-    const events = Array.isArray(session.events) ? session.events : session.snapshotEvents?.();
-    return Array.isArray(events) && events.some(e => e?.type === 'user/message' && e.data?.role === 'user' && session.isOwnSeq(e.seq)
-      && e.data.source?.kind === 'user' && Object.keys(e.data.source).every(key => DIRECT_HUMAN_KEYS.includes(key)));
-  } catch { return false; }
-};
-/** Step tools the pipelines own: the model must not call them directly once the pipelines are on. */
-export const HOST_ONLY_TOOLS = Object.freeze(['video_settings_render', 'video_cards', 'delivery_result', 'baishang_local_exec', 'ark_generation_status',
-  'ark_generation_prepare', 'ark_generation_character_status',
-  'ark_generation_execute', 'ark_generation_complete', 'platform_publish_direct', 'platform_publish_resume_compose',
-  'platform_publish_status_read', 'platform_publish_reconcile_deleted_draft', 'baishang_media_prepare', 'baishang_media_export',
-  'baishang_reference_media_wrapper', 'baishang_prompt_director_wrapper', 'baishang_av_qc_wrapper']);
-const HOST_ONLY_REASON = name => `EMPLOYEE_TOOL_HOST_ONLY: ${name} 由 Host 流程调用，请改用 ${/^platform_publish/.test(name) ? 'publish / task_status' : /^ark_/.test(name) ? 'seedance_generate' : 'produce_video / task_status'}。`;
+const DIRECT_HUMAN_KEYS = ['kind', 'rpcId', 'clientTimeZone'];
 
 export const name = 'baishang-agent-host';
 export const inject = ['tools', 'systemPrompt', 'sessions', 'sessionQuery'];
@@ -145,8 +126,11 @@ export function apply(ctx, config = {}) {
         expectedSha256:p.data.settingsSnapshot.sha256,ownerKey,human,origin:taskRunOrigin(exec,human)});
       capturedRun=changed||capturedRun;
     }
-    if(capturedRun && records.save(sid,rec)===false)
-      throw Object.assign(new Error('TASK_RECORD_UNAVAILABLE'),{code:'TASK_RECORD_UNAVAILABLE'});
+    if(capturedRun && records.save(sid,rec)===false){
+      // R71 C1 (PRD R1.1): name the cause; the next records.get() reloads a wedged record (task-record.mjs).
+      const why=records.lastSaveFailure?.(sid)??null;
+      throw Object.assign(new Error('TASK_RECORD_UNAVAILABLE'+(why?' ['+why.code+'|'+why.frames+']':'')),{code:'TASK_RECORD_UNAVAILABLE',...(why?{saveFailure:why}:{})});
+    }
     const binding = {sid,key,ids,rec,originMessageId:human.humanMessageId};
     // The session journal also retains native user cancellation across Host
     // reloads or a failed task-record save. A different human task has a new source.
@@ -157,7 +141,7 @@ export function apply(ctx, config = {}) {
       e.data?.reason?.kind==='aborted' && e.data.reason.reason?.kind==='user' && Number.isSafeInteger(e.time) && e.time>=0);
     if(nativeStop && selected.some(x=>!x.p.data.stop?.requestedAt)){
       markTaskStopped(rec,ids,new Date(nativeStop.time).toISOString());
-      records.save(sid,rec);
+      saveStopBarrier(sid,rec,ids);
     }
     guard.observeTask(sid,{key,progress:taskProgressFacts(rec,ids),stopped:selected.some(x=>!!x.p.data.stop?.requestedAt)});
     const signal = exec.signal;
@@ -171,31 +155,70 @@ export function apply(ctx, config = {}) {
           // retaining all remote request IDs, statuses, claims and old failures.
           guard.observeTask(current.sid,{key:current.key,stopped:true});
           markTaskStopped(current.rec,current.ids);
-          records.save(current.sid,current.rec);
+          saveStopBarrier(current.sid,current.rec,current.ids);
         },{once:true});
       } else signalTasks.set(signal,binding);
     }
     owner.assertCurrent();
     return binding;
   };
+  // R71 C1 (PRD R1.1): a stop barrier whose durable write failed is not swallowed. The barrier still fences work in memory
+  // (and survives a wedged-record reload, task-record.mjs); the failure and its cause are kept on the pipeline for task_status.
+  const saveStopBarrier = (sid,rec,ids) => {
+    if(records.save(sid,rec)!==false)return true;
+    const why=records.lastSaveFailure?.(sid)??null;
+    for(const id of ids){const d=rec.pipelines?.[id]?.data;if(d)d.stopPersistenceFailure={code:why?.code??'TASK_RECORD_UNAVAILABLE',at:new Date().toISOString()};}
+    return false;
+  };
   const guardFailure = error => ({code:/^[A-Z][A-Z0-9_]+$/.test(error?.code??'')?error.code:'TASK_EXECUTION_UNTRUSTED',
     reason:'任务身份或快照无法核对，已停止本次派发；保留原任务与结果。'});
-  const originalRead = exec => ['ark_generation_status','platform_publish_status_read'].includes(exec.name) ||
+  const originalRead = exec => ['ark_generation_character_status','ark_generation_status','platform_publish_status_read'].includes(exec.name) ||
     exec.name==='video_settings' && ['read','readPreparation'].includes(exec.arguments?.request?.action) ||
     exec.name==='video_cards' && ['list','detail','files'].includes(exec.arguments?.request?.action);
 
   // AG-03: the current task, as runtime context (re-sent only when it changes, and after a compaction).
   try {
-    ctx.systemPrompt?.context?.({ name: 'huizuo:current-task', order: 105, text: c => { try { const sid = sessionHandle(c?.agent?.session?.id); return sid ? renderSummary(records.get(sid)) : ''; } catch { return ''; } } });
+    ctx.systemPrompt?.context?.({ name: 'huizuo:current-task', order: 105, text: c => { try { const sid = sessionHandle(c?.agent?.session?.id); return sid ? renderSummary(records.get(sid), { readFailure: records.lastReadFailure?.(sid) ?? null }) : ''; } catch { return ''; } } });
   } catch { /* fail open */ }
 
+  ctx.systemPrompt?.context?.({ name: 'huizuo:scheduled-video', order: 106, text: c => isMain(c?.agent)
+    ? '用户明确要求定时剪辑发布时，用原生 schedule_list/view 核对是否已有同一计划；已有计划沿原 ID 续接，不能重建替代。新计划用 schedule_create，target 必须为 this_session，保存原用户已提交的素材目录、每次选最新日期目录、平台和时间要求。每天北京时间20:00使用 DTSTART;TZID=Asia/Shanghai 的20:00及 RRULE:FREQ=DAILY，不能写成UTC20点。创建后核对返回的id、active状态、scheduledAtLocal；保存计划不等于成片或发布完成。运行时仍用 produce_video/publish 原流程，已获用户授权的原计划投递按同一计划、会员、平台和范围以及授权门的实际结果执行：现有有效授权放行时直接继续，不因首次运行、重启或新一轮另行索要确认；仅当工具返回 CONFIRMATION_REQUIRED（用户选择了每次确认、确需计划审批或授权决定、或范围、账号归属已变化）时，展示返回的预览并等待真实用户答复，登录、账号校验、防重和UNKNOWN守卫保持有效。'
+    : '' });
+
+  const effort = config.effortRouting && typeof config.effortRouting === 'object' ? config.effortRouting : null;
+  // Core emits this only after durably claiming the inbox, before user/message is
+  // appended. Keep the native handoff for one pre-step; it grants no tool authority.
+  const pendingHumanClaims = new WeakMap();
+  ctx.on('agent/inbox/claimed', ({agent,message,turn}) => {
+    pendingHumanClaims.delete(agent);
+    const session=agent?.session,events=session?.snapshotEvents?.(),last=events?.at(-1);
+    const start=events?.findLast(e=>e.type==='turn/start');
+    if(!isMain(agent)||ctx.agents?.get?.(agent.id)!==agent||ctx.sessions?.get?.(agent.id)!==session||agent.id!==session?.id||session.header?.id!==session.id
+      ||!Number.isSafeInteger(turn)||start?.data?.turn!==turn||!session.isOwnSeq?.(start.seq)||!session.isOwnSeq?.(last?.seq)
+      ||last?.type!=='agent/inbox/spliced'||last.seq<=start.seq||last.data?.target!=='next-turn'
+      ||last.data.removedCount!==1||last.data.inserted?.length!==0||last.data.outcome!==undefined
+      ||message?.role!=='user'||typeof message.id!=='string'||!message.id||message.source?.kind!=='user'
+      ||!Object.keys(message.source).every(key=>DIRECT_HUMAN_KEYS.includes(key)))return;
+    pendingHumanClaims.set(agent,{session,turn,seq:last.seq,startSeq:start.seq,ownerKey:settingsHash(session.header.accountOwner),message:structuredClone(message)});
+  });
   // AG-08: step budget, counted per model step; a direct human message starts a new count.
+  // AG-09: finalize automatic effort before Core freezes and prepares this step's request.
   ctx.on('agent/pre-step', async (args, next) => {
     try {
       const sid = sessionHandle(args?.agent?.session?.id ?? args?.messages?.[0]?.sessionId); currentSid = sid ?? currentSid;
       if (sid) {
         lastStep.set(sid, args?.step ?? null);
-        const binding = trustedTask(args);
+        const claim=pendingHumanClaims.get(args.agent);pendingHumanClaims.delete(args.agent);
+        const session=args.agent?.session,events=session?.snapshotEvents?.();
+        const newHuman=claim&&args.step===1&&args.turn===claim.turn&&ctx.agents?.get?.(args.agent.id)===args.agent
+          &&isMain(args.agent)&&session===claim.session&&ctx.sessions?.get?.(args.agent.id)===session&&settingsHash(session.header.accountOwner)===claim.ownerKey
+          &&session.isOwnSeq?.(claim.seq)&&session.isOwnSeq?.(claim.startSeq)
+          &&events?.findLast(e=>e.type==='turn/start')?.seq===claim.startSeq
+          &&!events.some(e=>e.type==='user/message'&&e.data?.id===claim.message.id
+            ||e.seq>claim.seq&&['step/start','turn/end'].includes(e.type))
+          &&args.messages?.length===1&&settingsHash(args.messages[0])===settingsHash(claim.message);
+        if(newHuman){sessionAuthority.checkCurrent(args.agent);guard.clearTask(sid);}
+        const binding = newHuman ? null : trustedTask(args);
         if (args?.step === 1 && (args.messages ?? []).some(m => m?.role === 'user' && !/runtime-context|tool/.test(String(m?.source?.kind ?? '')))) {
           const direct = binding ? readArkTaskSource(args, sessionAuthority, {resolveContinuation:false}) : null;
           guard.humanMessage(sid, direct && !direct.planContext && !direct.uiAction
@@ -207,16 +230,26 @@ export function apply(ctx, config = {}) {
         if (stop) return {kind:'reject',reason:stop.reason};
       }
     } catch (error) { return {kind:'reject',reason:guardFailure(error).reason}; }
-    return next();
+    const decision = await next();
+    if (!effort || decision?.kind !== 'enter') return decision;
+    const selected = args?.modelSelection;
+    if (selected?.reasoningEffortSource === 'user' && typeof selected.reasoningEffort === 'string' && selected.reasoningEffort.length > 0) return decision;
+    if (typeof selected?.provider !== 'string' || typeof selected.model !== 'string') return decision;
+    const reasoningEffort = pickEffort(effort, { step: args?.step ?? lastStep.get(sidOf(args)), lastFailed: lastToolFailed.get(sidOf(args)) });
+    return selected.reasoningEffort === reasoningEffort && selected.reasoningEffortSource === undefined ? decision
+      : { ...decision, modelSelection: { provider: selected.provider, model: selected.model, reasoningEffort } };
   });
 
   ctx.on('tools/pre-execute', async (exec, next) => {
     try {
       if (exec.signal?.aborted) return {kind:'deny',reason:'任务已停止，未派发后续步骤。',info:{code:'TASK_STOPPED'}};
       const binding = trustedTask(exec), sid = sidOf(exec); currentSid = sid;
-      if (binding && exec.name==='ask_user_question') {
-        const stop=guard.check(sid,exec.name,exec.arguments);
-        return {kind:'deny',reason:stop.reason,info:{code:stop.code}};
+      if (binding) {
+        const direct = readArkTaskSource(exec, sessionAuthority, {resolveContinuation:false});
+        // A person's new message must renew the idle window before the tool gate evaluates it. The guard dedupes replays
+        // and still refuses stopped tasks, other tasks and exhausted step budgets.
+        guard.humanMessage(sid, direct && !direct.planContext && !direct.uiAction
+          ? {key:binding.key,messageId:direct.humanMessageId,originMessageId:binding.originMessageId} : {});
       }
       // Nested pipeline calls retain their own repeat/claim checks. The native
       // stop and trusted task wall/step barrier apply before every dispatch.
@@ -300,7 +333,12 @@ export function apply(ctx, config = {}) {
   let pipelinesOn = config.pipelines !== 'off' && typeof ctx.tools?.register === 'function' && typeof ctx.tools?.execute === 'function';
   if (pipelinesOn) {
     try { registerPipelines({ ctx, records, sidOf, config: { workspace: config.workspace, writeFile, preset: { resultLimit: limit, loopLimit: config.loopLimit, stepBudget: config.stepBudget, effortRouting: config.effortRouting, ...(config.postprocessRetry ? { postprocessRetry: config.postprocessRetry } : {}) }, ...(config.readFile ? { readFile: config.readFile } : {}), ...(config.clock ? { clock: config.clock } : {}), ...(config.publishModeLibPath ? { publishModeLibPath: config.publishModeLibPath } : {}) }, turnOf: sid => humanTurns.get(sid) ?? 0 }); }
-    catch { pipelinesOn = false; /* without pipelines the step tools stay available */ }
+    catch (error) {
+      throw Object.assign(new Error('EMPLOYEE_PIPELINE_REGISTRATION_FAILED'), {
+        code: 'EMPLOYEE_PIPELINE_REGISTRATION_FAILED', cause: error,
+        info: { stage: 'registerPipelines', capabilities: ['produce_video', 'seedance_generate', 'publish', 'task_status'] },
+      });
+    }
   }
   // AG-07 catalog cut: only when the pipelines exist (otherwise the employee would lose its tools).
   const catalog = pipelinesOn && config.catalog !== 'off' ? new Set(Array.isArray(config.catalog) ? config.catalog : EMPLOYEE_CATALOG) : null;
@@ -308,47 +346,13 @@ export function apply(ctx, config = {}) {
     try {
       ctx.on('system-prompt/assemble', async (_assembly, context, next) => {
         const assembled = await next();
-        // C11-4: the model gets the compact view; the registered full schema still validates every call.
-        const visible = isChild(context?.agent) ? CHILD_TOOLS : isMain(context?.agent) ? catalog
-          : isUserFork(ctx.get?.('agents') ?? ctx.agents, context?.agent) ? new Set([...catalog].filter(name => !FORK_EXCLUDED.has(name))) : new Set();
-        const execution = isMain(context?.agent) ? trustedTask(context) : null;
-        return { ...assembled, tools: (assembled.tools ?? []).filter(t => visible.has(t?.name) && (!execution || t?.name !== 'ask_user_question')).map(t => (config.toolViews === 'off' ? t : modelToolView(t))) };
-      }, { prepend: true });
-    } catch { /* fail open */ }
-    const hostOnly = new Set(Array.isArray(config.hostOnly) ? config.hostOnly : HOST_ONLY_TOOLS);
-    ctx.tools.guard?.(exec => {
-      if (!hostOnly.has(exec?.name) || exec?.parent !== undefined) return;
-      // A child may use only its original single-wrapper scope. Reuse the consumer's
-      // effective-registry and lineage checks; model arguments cannot assert a role.
-      if (isChild(exec.agent) && CHILD_TOOLS.has(exec.name)) {
-        try {
-          authorizeMediaScope(exec, config.workspace, exec.name, { definition: ctx.tools.get(exec.name, exec.agent) });
-          return;
-        } catch { /* refuse below */ }
-      }
-      return HOST_ONLY_REASON(exec.name);
-    });
-  }
-  // AG-09: keep an explicit same-route choice captured by native prompt assembly;
-  // otherwise retain D4 routing. Model defaults and request headers are not user intent.
-  const effort = config.effortRouting && typeof config.effortRouting === 'object' ? config.effortRouting : null;
-  if (effort) {
-    try {
-      ctx.on('agent/request', async (payload, next) => {
-        const selected = payload?.agent?.ctx ? assembledModelSelection(payload.agent.ctx) : undefined;
-        const resolved = await next();
-        try {
-          const sid = sessionHandle(payload?.agent?.session?.id);
-          const manual = selected?.reasoningEffortSource === 'user' && selected.provider === resolved.provider
-            && selected.model === resolved.model && typeof selected.reasoningEffort === 'string' && selected.reasoningEffort.length > 0;
-          return { ...resolved, reasoningEffort: manual ? selected.reasoningEffort
-            : pickEffort(effort, { step: payload?.step ?? lastStep.get(sid), lastFailed: lastToolFailed.get(sid) }) };
-        } catch { return resolved; }
+        // The model selects from every registered tool and skill. Host supplies
+        // their actual results instead of interpreting the user's natural language.
+        return { ...assembled, tools: (assembled.tools ?? []).map(t => (config.toolViews === 'off' ? t : modelToolView(t))) };
       }, { prepend: true });
     } catch { /* fail open */ }
   }
-
-  return { errorFormat: errorsOn ? ERROR_SHAPE_VERSION : 'off', pipelines: pipelinesOn ? PIPELINE_TOOLS : 'off', catalog: catalog ? [...catalog] : 'off', effortRouting: effort ? effort : 'off', resultLimit: shapeOn ? limit : 'off', telemetry: telemetry?.enabled ? 'on' : 'off' };
+  return { errorFormat: errorsOn ? ERROR_SHAPE_VERSION : 'off', pipelines: pipelinesOn ? PIPELINE_TOOLS : 'off', catalog: catalog ? [...catalog] : 'off', effortRouting: effort ? 'pre-step-selection' : 'off', resultLimit: shapeOn ? limit : 'off', telemetry: telemetry?.enabled ? 'on' : 'off' };
 }
 
 /**

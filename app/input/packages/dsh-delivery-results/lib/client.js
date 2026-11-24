@@ -637,7 +637,7 @@ var DeliveryProduction = (() => {
     return marked.length === 1 && isSingleFinalArtifact(marked[0]) && productionSha(sourceSha256) && marked[0].parentSha256 === sourceSha256 && marked[0].sha256 !== sourceSha256 && artifacts.filter((a) => ["video", "master"].includes(a?.kind)).length === 1 && artifacts.filter((a) => a?.kind === "receipt" && a.role === "editing").length === 1 && new Set(artifacts.map((a) => a?.path)).size === artifacts.length;
   }
   function validRenderBinding(render, record) {
-    if (!productionObject(render) || !productionText(render.session_id) || !productionSha(render.request_sha256) || !Number.isSafeInteger(render.version) || render.version < 1 || !(render.redo_of_version === null || Number.isSafeInteger(render.redo_of_version) && render.redo_of_version > 0 && render.redo_of_version < render.version) || !productionObject(render.snapshot) || !productionText(render.snapshot.id) || !productionText(render.snapshot.path, 1024) || !productionSha(render.snapshot.sha256) || !productionSha(render.snapshot.file_sha256) || !productionObject(render.manifest) || !productionText(render.manifest.path, 1024) || !productionSha(render.manifest.sha256) || !Array.isArray(render.artifacts) || !render.artifacts.length || render.artifacts.length > 24 || new Set(render.artifacts.map((a) => a?.path)).size !== render.artifacts.length || !validArtifactGraph(render.artifacts, render.source_sha256)) return false;
+    if (!productionObject(render) || !productionText(render.session_id) || !productionSha(render.request_sha256) || !Number.isSafeInteger(render.version) || render.version < 1 || !(render.redo_of_version === null || Number.isSafeInteger(render.redo_of_version) && render.redo_of_version > 0 && render.redo_of_version < render.version) || !productionObject(render.snapshot) || !productionText(render.snapshot.id) || !productionText(render.snapshot.path, 1024) || !productionSha(render.snapshot.sha256) || !productionSha(render.snapshot.file_sha256) || !productionObject(render.manifest) || !productionText(render.manifest.path, 1024) || !productionSha(render.manifest.sha256) || !Array.isArray(render.artifacts) || !render.artifacts.length || new Set(render.artifacts.map((a) => a?.path)).size !== render.artifacts.length || !validArtifactGraph(render.artifacts, render.source_sha256)) return false;
     return render.artifacts.every((a) => productionObject(a) && ["video", "master", "cover", "preview", "audio", "transcript", "subtitle", "receipt"].includes(a.kind) && productionText(a.path, 1024) && productionSha(a.sha256) && (["video", "master", "cover", "preview"].includes(a.kind) ? Number.isSafeInteger(a.width) && a.width > 0 && Number.isSafeInteger(a.height) && a.height > 0 : Number.isSafeInteger(a.bytes) && a.bytes >= 0) && record.files.some((f) => f.path === a.path && f.sha256 === a.sha256 && f.kind === (a.kind === "cover" ? "image" : a.kind)) && (a.kind !== "cover" || /^[a-z][a-z0-9_]{0,63}$/u.test(a.platform ?? "") && ["vertical", "horizontal"].includes(a.orientation)) && (a.kind !== "preview" || productionSha(a.parentSha256) && (["before-editing", "before-editing-video"].includes(a.role) ? productionSha(render.source_sha256) && a.parentSha256 === render.source_sha256 : ["after-editing", "after-editing-video"].includes(a.role) ? render.artifacts.some((p) => (p.kind === "master" && p.role === "edited-master" || isSingleFinalArtifact(p)) && p.sha256 === a.parentSha256) : a.role === "clean-cover-frame" ? productionSha(render.source_sha256) && a.parentSha256 === render.source_sha256 && /\.png$/iu.test(a.path) && render.artifacts.some(isSingleFinalArtifact) && render.artifacts.some((p) => p.kind === "cover") : render.artifacts.some((p) => ["video", "cover"].includes(p.kind) && p.sha256 === a.parentSha256))) && (a.kind !== "video" || a.role !== "final-video" || isSingleFinalArtifact(a) || render.artifacts.some((p) => p.kind === "master" && p.role === "edited-master" && p.sha256 === a.parentSha256)));
   }
   function validProductionRecord(record) {
@@ -649,7 +649,7 @@ var DeliveryProduction = (() => {
     const p = record.production;
     if (!productionObject(p) || !productionText(p.tool) || !productionText(p.call_id) || !productionText(p.observed_at, 64) || !Number.isFinite(Date.parse(p.observed_at)) || !(p.error_code === null || productionText(p.error_code, 160)) || !Array.isArray(p.checks) || p.checks.length > 24 || p.checks.some((c) => !productionObject(c) || !productionText(c.name, 80) || !states.has(c.status) || (!productionEvidence(c.evidence) || ["PASS", "FAIL", "AVAILABLE"].includes(c.status) && c.evidence === null))) return false;
     if (!(p.specs === null || productionObject(p.specs) && Number.isFinite(p.specs.duration) && p.specs.duration > 0 && Number.isSafeInteger(p.specs.width) && p.specs.width > 0 && Number.isSafeInteger(p.specs.height) && p.specs.height > 0 && productionText(p.specs.video_codec, 64))) return false;
-    if (!Array.isArray(record.files) || record.files.length > 24 || record.files.some((f) => !productionObject(f) || !["label", "path", "name", "kind", "mime", "icon", "token"].every((k) => productionText(f[k], 1024)) || !productionSha(f.sha256) || !Number.isSafeInteger(f.size) || f.size < 0 || !Number.isSafeInteger(f.mtimeMs) || f.mtimeMs < 0)) return false;
+    if (!Array.isArray(record.files) || record.files.some((f) => !productionObject(f) || !["label", "path", "name", "kind", "mime", "icon", "token"].every((k) => productionText(f[k], 1024)) || !productionSha(f.sha256) || !Number.isSafeInteger(f.size) || f.size < 0 || !Number.isSafeInteger(f.mtimeMs) || f.mtimeMs < 0)) return false;
     if (!(p.video_sha256 === null || productionSha(p.video_sha256) && record.files.some((f) => f.kind === "video" && f.sha256 === p.video_sha256))) return false;
     if (p.render !== void 0 && (!validRenderBinding(p.render, record) || p.video_sha256 !== (p.render.artifacts.find((a) => a.kind === "video")?.sha256 ?? null))) return false;
     if (record.status === "PRODUCED_LOCAL_ASSETS" && (!p.render || !p.render.artifacts.some((a) => a.kind === "cover") || !record.files.length || p.video_sha256 !== null || record.files.some((f) => f.kind === "video"))) return false;
@@ -735,7 +735,7 @@ const productionEvidence = value => value === null || (productionObject(value) &
       completedAt: "版本完成时间", notCompleted: "尚未完成", availableVersion: "最新完成版本", noAvailableVersion: "尚无已完成版本",
       selectWork: "选择作品查看详情", memberUnavailable: "请登录后查看当前会员的视频卡片。",
       detailFailed: "视频卡片详情读取失败", filesUnavailable: "本版本暂无可用文件", previewUnavailable: "本版本暂无可播放成片",
-      openDetail: "打开完整视频卡片", unknownSection: "本记录尚未提供此项证据", recordTitle: "视频作品",
+      openDetail: "打开完整视频卡片", openDetailFailed: "完整视频卡片打开失败", unknownSection: "本记录尚未提供此项证据", recordTitle: "视频作品",
       word: "字幕词", sourceAudio: "校对母版", wordEdits: "字幕修正", noWords: "没有可用的原始逐词时间轴",
       aiEdit: "回到原对话用 AI 修改", resumeGeneration: "继续原任务收集", readPublication: "核验原发布状态",
       repair: "从原母版重新制作", reviseSubtitle: "保存字幕修正并重新制作", actionRunning: "正在执行所选操作…",
@@ -788,7 +788,7 @@ const productionEvidence = value => value === null || (productionObject(value) &
       completedAt: "Version completed", notCompleted: "Not completed", availableVersion: "Latest completed version", noAvailableVersion: "No completed version yet",
       selectWork: "Select a work to view details", memberUnavailable: "Sign in to view this member's video cards.",
       detailFailed: "Video card details could not be loaded", filesUnavailable: "No files are available for this version", previewUnavailable: "No playable video is available for this version",
-      openDetail: "Open full video card", unknownSection: "This record has no evidence for this section", recordTitle: "Video work",
+      openDetail: "Open full video card", openDetailFailed: "The full video card could not be opened", unknownSection: "This record has no evidence for this section", recordTitle: "Video work",
       word: "Word", sourceAudio: "Proofreading master", wordEdits: "Subtitle corrections", noWords: "No original word timeline is available",
       aiEdit: "Edit with AI in the original conversation", resumeGeneration: "Resume collection of the original task", readPublication: "Check original publication",
       repair: "Rebuild from original master", reviseSubtitle: "Save corrections and rebuild", actionRunning: "Performing the selected action…",
@@ -839,6 +839,8 @@ const productionEvidence = value => value === null || (productionObject(value) &
     Object.assign(en, { requestScope: 'Requested scope', requestOnly: 'Recorded request only; actual rebuilt artifacts, impact and verification are not established.', requestedAction: 'Requested action', requestOperation: 'Operation record', requestedTargets: 'Requested targets', requestedDrafts: 'Requested draft versions', requestedWords: 'Requested word changes', originalWordNumber: 'Original word number', notRecorded: 'Not recorded', requestScopeUnknown: 'Requested scope unknown: incomplete or unrecognized record', vertical: 'Vertical', horizontal: 'Horizontal' });
     Object.assign(zh, { historyPaused:'历史记录加载进度暂未推进，已暂停自动读取。可手动重新读取；当前搜索仍不完整。', metadataSlow:'读取较慢，其他区域仍可操作；本次等待最多5秒。', historyLimited:'旧会话记录较多，当前搜索尚不完整。可重新加载全部记录，耗时可能较长。',loadedDialogue:'已加载台词',loadMoreDialogue:'加载更多台词',historyIndexing:'正在补充旧会话记录，当前搜索尚不完整：', coverReadUnavailable:'封面读取不可用', loadingSection:'正在加载当前区域…', lastSevenDays: '最近7天', today: '今天', allDates: '不限日期', workColumn: '作品', statusColumn: '状态', createdColumn: '创建时间（本地）', versionsColumn: '版本', coverColumn: '封面', workCoverMissing: '本版本封面不可用', selectedState: '当前查看版本', latestState: '最新版本', specs: '视频规格', styles: '样式', subtitleStyle: '字幕', coverStyle: '封面', editingStyle: '剪辑', localTextPreview: '本地文字预览（未重新渲染）', subtitleDiff: '字幕修改前后', beforeText: '修改前', afterText: '修改后', changedWords: '修改词数', affectedInterval: '对应原时间轴', revisionImpact: '字幕返修可能重新编码主片；实际提交产物与完成时检查以本版本结果为准。', repairHistory: '已记录返修版本', suggestedAction: '可用操作与限制', preservedVersion: '仍可查看的已完成版本', currentChecks: '当前版本已记录检查', verificationUnknown: '修复验证范围尚未提供', roleThumbnail: '作品封面', recordedStyles: '已记录样式', NOT_REQUESTED: '未要求发布', NOT_SUBMITTED: '尚未提交', SUBMITTED: '已提交，待公开核验', UNDER_REVIEW: '审核中', PUBLISHED_VERIFIED: '已发布并核验', REJECTED: '未通过', UNKNOWN: '未知', VERIFICATION_BLOCKED: '核验受阻' });
     Object.assign(en, { historyPaused:'History loading has not advanced, so automatic reads are paused. Reload manually; search is still incomplete.', metadataSlow:'This read is taking longer. Other areas remain usable; this wait ends after 5 seconds.', historyLimited:'Historical records exceed the incremental cache. Reload all records to complete search; this may take longer.',loadedDialogue:'Loaded dialogue',loadMoreDialogue:'Load more dialogue',historyIndexing:'Loading historical records; search is not yet complete:', coverReadUnavailable:'Cover read unavailable', loadingSection:'Loading this section…', lastSevenDays: 'Last 7 days', today: 'Today', allDates: 'All dates', workColumn: 'Work', statusColumn: 'Status', createdColumn: 'Created (local)', versionsColumn: 'Versions', coverColumn: 'Cover', workCoverMissing: 'Cover unavailable for this version', selectedState: 'Selected version', latestState: 'Latest version', specs: 'Video specifications', styles: 'Styles', subtitleStyle: 'Subtitles', coverStyle: 'Covers', editingStyle: 'Editing', localTextPreview: 'Local text preview (not re-rendered)', subtitleDiff: 'Subtitle changes', beforeText: 'Before', afterText: 'After', changedWords: 'Changed words', affectedInterval: 'Original timeline interval', revisionImpact: 'Subtitle revision may re-encode the master. Refer to this version’s committed artifacts and completion checks.', repairHistory: 'Recorded repair versions', suggestedAction: 'Available actions and limits', preservedVersion: 'Completed version still available', currentChecks: 'Recorded checks for this version', verificationUnknown: 'Repair verification scope unavailable', roleThumbnail: 'Work cover', recordedStyles: 'Recorded styles', NOT_REQUESTED: 'Not requested', NOT_SUBMITTED: 'Not submitted', SUBMITTED: 'Submitted; public verification pending', UNDER_REVIEW: 'Under review', PUBLISHED_VERIFIED: 'Published and verified', REJECTED: 'Rejected', UNKNOWN: 'Unknown', VERIFICATION_BLOCKED: 'Verification blocked' });
+    Object.assign(zh, { historyContinue: '继续恢复历史', historyComplete: '历史记录已恢复', historyFailed: '历史记录恢复失败，已恢复内容仍可使用；请手动重试。', lastReadSuccess: '最近成功读取：', historyRecovered: '上次历史恢复失败已恢复：', historyFailureFormat: '格式', historyFailurePermission: '权限', historyFailureOwner: '归属', historyFailureMissing: '缺件', historyFailureRuntime: '运行时' });
+    Object.assign(en, { historyContinue: 'Resume history recovery', historyComplete: 'History recovered', historyFailed: 'History recovery failed. Recovered content remains available; retry manually.', lastReadSuccess: 'Last successful read: ', historyRecovered: 'The previous history failure has recovered: ', historyFailureFormat: 'format', historyFailurePermission: 'permission', historyFailureOwner: 'owner', historyFailureMissing: 'missing', historyFailureRuntime: 'runtime' });
     Object.assign(zh, { workMusic: '背景音乐', chooseWorkMusic: '选择本地音乐', removeWorkMusic: '移除音乐', workMusicSet: '已设置音乐', workMusicNone: '无', workMusicVolume: '音乐音量', applyWorkMusic: '应用音乐并重新制作', continueWorkMusic: '继续原请求', workMusicScope: '只修改当前作品版本，原成品保留。', workMusicUnavailable: '当前版本暂不能修改音乐，请检查源会话、剪辑快照及返修状态。', workMusicPreparing: '正在提交音乐修改…', workMusicFailed: '音乐修改未提交，请检查后重试。', workMusicUncertain: '提交结果未确认。继续时沿用原请求，不重新上传。', workMusicInvalidFile: '请选择非空的本地音频文件。' });
     Object.assign(en, { workMusic: 'Background music', chooseWorkMusic: 'Choose local music', removeWorkMusic: 'Remove music', workMusicSet: 'Music selected', workMusicNone: 'None', workMusicVolume: 'Music volume', applyWorkMusic: 'Apply music and remake', continueWorkMusic: 'Continue original request', workMusicScope: 'Only this work version changes; the original output is retained.', workMusicUnavailable: 'Music editing is unavailable. Check the source session, editing snapshot and repair status.', workMusicPreparing: 'Submitting music changes…', workMusicFailed: 'Music changes were not submitted. Check and retry.', workMusicUncertain: 'Submission result is unconfirmed. Continuing reuses the original request without uploading again.', workMusicInvalidFile: 'Choose a nonempty local audio file.' });
     Object.assign(zh, { workMusicDiscard: '当前视频的音乐修改尚未应用，放弃修改并继续？', workMusicLeaveBlocked: '音乐操作尚未完成或结果未确认，请留在当前作品处理原请求。' });
@@ -1694,6 +1696,7 @@ const productionEvidence = value => value === null || (productionObject(value) &
     // D1-VC (chat D): publication states stay distinct. A missing or unrecognized
     // value is shown as unknown, never as a raw code or blank that could read as a pass.
     function publicationStatusText(value, t) {
+      value = ({ SUBMITTED_PRESENT: 'SUBMITTED', SUBMITTED_PROCESSING: 'SUBMITTED', SUBMITTED_UNDER_REVIEW: 'UNDER_REVIEW', PLATFORM_REJECTED: 'REJECTED' })[value] ?? value;
       if (publication.has(value)) return t(value);
       return t('UNKNOWN') + (typeof value === 'string' && value.trim() ? ' (' + value.slice(0, 64) + ')' : '');
     }
@@ -2003,9 +2006,9 @@ const productionEvidence = value => value === null || (productionObject(value) &
     const PLAYBACK_TEXT={UNAVAILABLE:'无法打开 QuickTime Player',UNSUPPORTED:'QuickTime无法播放此视频格式',OPENING:'正在打开 QuickTime Player…',SLOW:'正在核验本版本视频并等待 QuickTime Player…',UNKNOWN:'打开结果待确认，点击核对原操作',PLAYING:'已在 QuickTime Player 播放',OPENED_NOT_PLAYING:'视频已打开，尚未确认播放',OPEN_REQUESTED_NO_AUTOMATION:'已请求打开，但未获自动播放权限；可在QuickTime手动播放，或前往系统设置→隐私与安全性→自动化',NOT_OPEN:'未发现原目标文档，可选择重新播放此版本'};
     function CoverPlayback({work,playWork,t}){
       const version=work.currentVersion,key=work.workId+':'+version;
-      const [state,setState]=React.useState(null),[message,setMessage]=React.useState(null);
+      const [state,setState]=React.useState(null),[message,setMessage]=React.useState(null),[lastSuccessfulRead,setLastSuccessfulRead]=React.useState(null);
       const operation=React.useRef(null),lifetime=React.useRef(null),receipt=React.useRef(null),queries=React.useRef(0);
-      React.useEffect(()=>{const controller=new AbortController();lifetime.current=controller;receipt.current=null;queries.current=0;setState(null);setMessage(null);
+      React.useEffect(()=>{const controller=new AbortController();lifetime.current=controller;receipt.current=null;queries.current=0;setState(null);setMessage(null);setLastSuccessfulRead(null);
         return()=>{controller.abort();operation.current=null;};},[key]);
       const start=async(event,reconcile=false,newPlayback=false)=>{
         event?.preventDefault();event?.stopPropagation();
@@ -2021,21 +2024,17 @@ const productionEvidence = value => value === null || (productionObject(value) &
         // is only feedback. Keep a separate overall bound and cancel on leaving.
         const waiting=setTimeout(()=>{if(operation.current===id){setState('UNKNOWN');controller.abort();}},60000);
         try{const value=await playWork({workId:work.workId,version,operationId:receipt.current,status,newPlayback},controller.signal);
-          if(!controller.signal.aborted&&operation.current===id){receipt.current=value.operationId??receipt.current;setState(value.state);setMessage(value.state==='OPENED_NOT_PLAYING'&&Number.isFinite(value.duration)&&value.duration>0&&value.currentTime>=value.duration-.05
+          if(!controller.signal.aborted&&operation.current===id){receipt.current=value.operationId??receipt.current;setState(value.state);setLastSuccessfulRead(new Date().toISOString());setMessage(value.state==='OPENED_NOT_PLAYING'&&Number.isFinite(value.duration)&&value.duration>0&&value.currentTime>=value.duration-.05
             ?'视频已打开，当前位于片尾；尚未核验完整播放或画质。':null);}}
         catch(error){if(!controller.signal.aborted&&operation.current===id){setState('UNKNOWN');setMessage('打开结果尚未确认，点击核对原操作。');}}
         finally{parent.signal.removeEventListener('abort',cancel);clearTimeout(slow);clearTimeout(waiting);if(operation.current===id)operation.current=null;}
       };
-      React.useEffect(()=>{
-        if(state!=='UNKNOWN'||queries.current>=3)return;
-        const timer=setTimeout(()=>{queries.current++;void start(undefined,true);},2000);
-        return()=>clearTimeout(timer);
-      },[state,key]);
       const label=workTitle(work,t)+' · V'+version+' · 用 QuickTime Player 播放此版本';
       return h('span',{className:'bsdr-cover-playback'},h('button',{type:'button',className:'bsdr-cover-button',onClick:start,
         disabled:!validWorkVersion(version),'aria-label':label,title:label,'aria-busy':['OPENING','SLOW'].includes(state)},
         h(WorkThumbnail,{work,t}),h('span',{className:'bsdr-play-mark','aria-hidden':true},'▶')),
         state?h('span',{className:'bsdr-play-feedback',role:'status'},message??PLAYBACK_TEXT[state]??PLAYBACK_TEXT.UNKNOWN):null,
+        lastSuccessfulRead?h('small',null,t('lastReadSuccess')+' '+readableTime(lastSuccessfulRead,t)):null,
         ['PLAYING','OPENED_NOT_PLAYING','NOT_OPEN'].includes(state)?h('button',{type:'button',onClick:event=>start(event,false,true)},'重新播放此版本'):null);
     }
     function WorkSummary({ work, t }) {
@@ -2077,7 +2076,7 @@ const productionEvidence = value => value === null || (productionObject(value) &
           work ? h('p', null, workState(work.versions.find(item => item.version === version)?.status, t)) : null,
           slow ? h('p',{role:'status'},t('metadataSlow')+' ('+slow+')') : null,
           error ? h('div', { role: 'alert' }, t('detailFailed') + ': ' + error, h('button',{type:'button',onClick:()=>setRetry(value=>value+1)},t('retryRead'))) : null),
-        h('button', { type: 'button', onClick: () => openList(workId, version) }, t('openDetail')));
+        h('button', { type: 'button', onClick: () => { if (!openList(workId, version)) setError(t('openDetailFailed')); } }, t('openDetail')));
     }
     function ConversationLegacyCard({ matched, sessionId, openLegacy, t, useMemberAccess }) {
       const access = useMemberAccess(value => value);
@@ -2095,7 +2094,7 @@ const productionEvidence = value => value === null || (productionObject(value) &
       request: { query: '', status: '', from: '', to: '' }, cursor: null, history: [], sort: 'newest' });
     function createVideoCardViewStore() {
       return defineStore({ init: () => ({ selection: null, selectionRevision: 0, revision: 0,
-        list: emptyVideoList(), scroll: { top: 0, left: 0 } }), actions: {
+        list: emptyVideoList(), scroll: { top: 0, left: 0 }, navigationError: null, tabBindings: {} }), actions: {
         select: (draft, selection) => { draft.selection = selection; draft.selectionRevision += 1; },
         version: (draft, value) => {
           if (draft.selection?.kind === 'work' && draft.selection.workId === value.workId) draft.selection.version = value.version;
@@ -2106,29 +2105,43 @@ const productionEvidence = value => value === null || (productionObject(value) &
         },
         list: (draft, patch) => { Object.assign(draft.list, patch); },
         scroll: (draft, value) => { draft.scroll = value; },
+        navigationError: (draft, value) => { draft.navigationError = value; },
+        bindTab: (draft, tab, selection) => { draft.tabBindings[tab.id + ':' + tab.kind + ':' + tab.contentId] = selection; },
         clear: draft => { draft.selection = null; draft.selectionRevision += 1; draft.revision += 1;
-          draft.list = emptyVideoList(); draft.scroll = { top: 0, left: 0 }; },
+          draft.list = emptyVideoList(); draft.scroll = { top: 0, left: 0 }; draft.navigationError = null; draft.tabBindings = {}; },
       } });
     }
 
     function VideoCardPanel(props) {
       const access = props.useMemberAccess(value => value);
-      const selection = props.useStore(value => value.selection);
+      const storedSelection = props.useStore(value => value.selection);
+      const bindings = props.useStore(value => value.tabBindings);
       const revision = props.useStore(value => value.selectionRevision);
+      const { tab } = props.useTabInfo();
+      const bindingKey = tab.id + ':' + tab.kind + ':' + tab.contentId;
+      const selection = tab.navigation.params ?? storedSelection ?? bindings[bindingKey];
       const leave = React.useRef(() => true);
       const registerCardGuard = React.useCallback(guard => {
         leave.current = guard;
         return () => { if (leave.current === guard) leave.current = () => true; };
       }, []);
       React.useLayoutEffect(() => props.registerLeaveGuard(() => leave.current()), [props.registerLeaveGuard, access.generation]);
+      React.useEffect(() => {
+        if (selection) props.actions.bindTab({ id: tab.id, kind: tab.kind, contentId: tab.contentId }, selection);
+      }, [props.actions, tab.id, tab.kind, tab.contentId, selection]);
       if (!access.allowed) return h('p', { role: 'status' }, props.t('memberUnavailable'));
-      if (!selection) return null;
+      if (!selection) return h('p', { role: 'status' }, props.t('selectWork'));
       return h('section', { className: 'bsdr-right-pane', 'aria-label': props.t('videoCards') },
         selection.kind === 'work' ? h(WorkCard, { ...props, key: access.generation + ':' + revision,
           leaveMusic: leave, workId: selection.workId, initialVersion: selection.version,
           onVersionChange: (workId, version) => props.actions.version({ workId, version }),
           onChanged: (workId, version) => props.actions.changed({ workId, version }) })
         : h(LegacyCardPanel, { ...props, key: access.generation + ':' + revision, selection, registerCardGuard }));
+    }
+
+    function VideoCardTabTitle(props) {
+      const selection = props.useStore(value => value.selection);
+      return selection?.kind === 'work' ? selection.workId : props.t('videoCards');
     }
     function LegacyCardPanel({ selection, retainLegacy, SessionProvider, renderSlot, registerCardGuard, t }) {
       const [reference, setReference] = React.useState(null);
@@ -2255,6 +2268,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
       const { filters, request, cursor, history, sort } = useStore(value => value.list);
       const selected = useStore(value => value.selection);
       const revision = useStore(value => value.revision);
+      const navigationError = useStore(value => value.navigationError);
       const savedScroll = useStore(value => value.scroll);
       const scroll = React.useRef(savedScroll), scroller = React.useRef(null);
       scroll.current = savedScroll;
@@ -2268,8 +2282,9 @@ function createOriginalRecoveryPanel({ React, readError }) {
       const [error, setError] = React.useState(null);
       const [retry, setRetry] = React.useState(0);
       const historyProgress=React.useRef(null),[historyPaused,setHistoryPaused]=React.useState(false);
-      const reloadHistory=()=>{historyProgress.current=null;setHistoryPaused(false);setRetry(value=>value+1);};
-      React.useEffect(()=>{historyProgress.current=null;setHistoryPaused(false);},[request,cursor,revision,sort]);
+      const [lastSuccessfulRead,setLastSuccessfulRead]=React.useState(null);
+      // Continue from the Host's retained projection. Filters and pagination never reset it.
+      const resumeHistory=()=>{setHistoryPaused(false);setRetry(value=>value+1);};
       React.useEffect(() => {
         const controller = new AbortController();
         setLoading(true); setError(null); setSlow(null);
@@ -2285,17 +2300,13 @@ function createOriginalRecoveryPanel({ React, readError }) {
               setHistoryPaused(historyProgress.current!==null&&result.history.indexedSessions<=historyProgress.current);
               historyProgress.current=result.history.indexedSessions;
             }else{historyProgress.current=null;setHistoryPaused(false);}
+            setLastSuccessfulRead(new Date().toISOString());
             setPage({ items: result.items, nextCursor: result.nextCursor, history:result.history });
           })
           .catch(reason => { if (!controller.signal.aborted) setError(presentWorkError(reason)); })
           .finally(() => { if (!controller.signal.aborted) {setLoading(false);setSlow(null);} });
         return () => controller.abort();
       }, [request, cursor, revision, retry, readWorks,sort]);
-      React.useEffect(()=>{
-        if(loading||error||historyPaused||page.history?.state!=='indexing')return;
-        const timer=setTimeout(()=>setRetry(value=>value+1),500);
-        return()=>clearTimeout(timer);
-      },[loading,error,page.history,historyPaused]);
       React.useLayoutEffect(() => {
         if (!loading && scroller.current) {
           scroller.current.scrollTop = scroll.current.top;
@@ -2317,9 +2328,17 @@ function createOriginalRecoveryPanel({ React, readError }) {
       };
       return h('section', { className: 'bsdr-library', 'aria-busy': loading },
         h(OriginalRecoveryPanel,{readWorks,openList}),
-        page.history?.state==='indexing'?h('p',{role:'status'},t('historyIndexing')+' '+page.history.indexedSessions+' / '+page.history.totalSessions):null,
-        historyPaused?h('div',{role:'status'},t('historyPaused'),h('button',{type:'button',disabled:loading,onClick:reloadHistory},t('reload'))):null,
-        page.history?.state==='limited'?h('div',{role:'status'},t('historyLimited'),h('button',{type:'button',disabled:loading,onClick:reloadHistory},t('reload'))):null,
+        page.history?.state==='indexing'?h('div',{role:'status'},t('historyIndexing')+' '+page.history.indexedSessions+' / '+page.history.totalSessions,
+          h('button',{type:'button',disabled:loading,onClick:resumeHistory},t('historyContinue'))):null,
+        historyPaused?h('div',{role:'status'},t('historyPaused'),h('button',{type:'button',disabled:loading,onClick:resumeHistory},t('historyContinue'))):null,
+        page.history?.state==='limited'?h('div',{role:'status'},t('historyLimited')):null,
+        page.history?.state==='complete'?h('p',{role:'status'},page.history.failure?.recovered
+          ? t('historyRecovered')+' '+page.history.failure.code : t('historyComplete')+' '+page.history.indexedSessions+' / '+page.history.totalSessions):null,
+        page.history?.state==='failed'?h('div',{role:'alert'},t('historyFailed')+(page.history.failure
+          ? ' · '+t('historyFailure'+({format:'Format',permission:'Permission',owner:'Owner',missing:'Missing',runtime:'Runtime'}[page.history.failure.category]??'Runtime'))+' · '+page.history.failure.code : '')):null,
+        h('div',{className:'bsdr-library-readback'},
+          lastSuccessfulRead?h('small',null,t('lastReadSuccess')+' '+readableTime(lastSuccessfulRead,t)):null,
+          h('button',{type:'button',disabled:loading,onClick:resumeHistory},t('reload'))),
         h('form', { className: 'bsdr-filter', onSubmit: event => {
           event.preventDefault();
           applyFilters();
@@ -2356,8 +2375,8 @@ function createOriginalRecoveryPanel({ React, readError }) {
           h('label', null, h('span', { className: 'bsdr-sr-only' }, t('pageSort')), h('select', { value: sort, onChange: event => changePage({ sort: event.target.value,cursor:null,history:[] }), 'aria-label': t('pageSort') },
             h('option', { value: 'newest' }, t('newestFirst')), h('option', { value: 'oldest' }, t('oldestFirst')))),
           invalidDates ? h('p', { className: 'bsdr-date-error', id: dateErrorId, role: 'alert' }, t('invalidDateFilter')) : null),
-        error ? h('div', { role: 'alert' }, t('listFailed') + ': ' + error,
-          h('button', { type: 'button', onClick: () => { changePage({ cursor: null, history: [] }); setRetry(v => v + 1); } }, t('reload'))) : null,
+        navigationError ? h('div', { role: 'alert' }, t('openDetailFailed') + ' (' + navigationError + ')') : null,
+        error ? h('div', { role: 'alert' }, t('listFailed') + ': ' + error) : null,
         loading ? h('p', { role: 'status' }, slow?t('metadataSlow')+' ('+slow+')':t('loadingWorks')) : null,
         !loading && !error && page.items.length === 0 ? h('p', { role: 'status' }, t('emptyWorks')) : null,
         h('div', { className: 'bsdr-list-pane' }, h('div', { className: 'bsdr-table-scroll', ref: scroller,
@@ -2749,7 +2768,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
       const finite = (v, min, max) => Number.isFinite(v) && v >= min && v <= max;
       const shape = (v, required, optional = []) => productionObject(v) && required.every(k => Object.hasOwn(v, k))
         && Object.keys(v).every(k => required.includes(k) || optional.includes(k));
-      const outcome = shape(value, ['artifacts','verification','measurements','warnings','retainedRecords','advice'], ['partialMedia','asr']) ? value : null;
+      const outcome = shape(value, ['artifacts','verification','measurements','warnings','retainedRecords','advice'], ['partialMedia','asr','subtitleNotice']) ? value : null;
       const roles = ['video','master','cover','subtitle','transcript','audio','receipt','other'];
       const validPath = v => text(v) && !v.startsWith('/') && !v.includes('\\') && v.split('/').every(p => p && p !== '.' && p !== '..');
       const artifacts = Array.isArray(outcome?.artifacts) && outcome.artifacts.length <= 48 && outcome.artifacts.every(a =>
@@ -2819,6 +2838,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
         && finite(d.requestedMinSeconds,.05,Number.MAX_SAFE_INTEGER) && finite(d.requestedMaxSeconds,d.requestedMinSeconds,Number.MAX_SAFE_INTEGER) && finite(d.frameDurationSeconds,1/480,4);
       return h('section', { 'aria-label': t('actualOutcome') },
         h('h5', null, t('actualOutcome')),
+        text(outcome?.subtitleNotice) ? h('p', null, outcome.subtitleNotice) : null,
         h('p', { role: 'status' }, t(verified ? 'completionVerified' : unknownKey)), h('p', null, t('completionScope')),
         !verified && ['FACTS_NOT_RECORDED','FACTS_INVALID','RESULT_NOT_COMPLETED'].includes(v?.reason) ? h('p', null, t(v.reason)) : null,
         verified ? h('ul', null, checks.map(code => h('li', { key: code }, t(code)))) : null,
@@ -2960,7 +2980,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
       };
       const available=work.sourceSessionAvailable&&work.progress.actions.some(a=>a.action==='repair'&&a.enabled)&&typeof openWorkCover==='function';
       return h('section',{className:'bsdr-cover-editor','aria-busy':busy},h('h4',null,'编辑本作品封面'),
-        !selected?(work.coverEditorSources??[]).map(source=>h('button',{key:canonical(source.target),type:'button',disabled:disabled||busy||!available,onClick:()=>void start(source)},formatPlatform(source.target.platform)+' · '+(source.target.orientation==='vertical'?'竖版':'横版'))):null,
+        !selected?(work.coverEditorSources??[]).map(source=>h('button',{key:canonical(source.target),type:'button',disabled:disabled||busy||!available,onClick:()=>void start(source)},(PUBLISH_PLATFORM_NAMES[source.target.platform]??source.target.platform)+' · '+(source.target.orientation==='vertical'?'竖版':'横版'))):null,
         selected?h(React.Fragment,null,h('iframe',{ref:frame,title:'本作品封面编辑器',src:'/api/baishang/delivery-results/editor/index.html',
           sandbox:'allow-scripts allow-same-origin allow-downloads',style:{width:'100%',height:'620px',border:0},onLoad:()=>void loaded()}),
           h('button',{type:'button',disabled:!ready||busy,onClick:()=>void save()},uncertain?'核对原保存操作':'保存为新封面版本'),
@@ -3176,6 +3196,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
     }
     function GenerationWorkProgress({ initial, workId, version, ownerEpoch, readWorks, actions, onStateChange }) {
       const [generation, setGeneration] = React.useState(initial), [error, setError] = React.useState(null), [stopping, setStopping] = React.useState(false);
+      const [lastSuccessfulRead,setLastSuccessfulRead]=React.useState(null);
       const current = React.useRef(initial), pending = React.useRef(null);
       const stopped = React.useRef(false), actionOperation = React.useRef(null);
       const lifetime = React.useRef(null);
@@ -3223,7 +3244,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
           // Replace the complete view even at the same revision; never merge a previous card.
           current.current = generationQuoteView(next.quoteCard).state === 'CURRENT'
             ? { status: next.status, quoteCard: next.quoteCard } : { status: next.status };
-          setGeneration(current.current); setError(null);
+          setGeneration(current.current); setError(null); setLastSuccessfulRead(new Date().toISOString());
           if(stateChanged)onStateChange?.();
         } catch {
           if (!signal.aborted) { clearUnconfirmed(); setError('当前进度暂未确认，请查询原任务。'); }
@@ -3231,12 +3252,9 @@ function createOriginalRecoveryPanel({ React, readError }) {
       };
       React.useEffect(() => {
         const control = new AbortController(); lifetime.current = control;
-        // Local read-only status refresh is separate from provider polling in the Host.
-        const timer = setInterval(() => {
-          if(['DELIVERED','FAILED','CANCELLED','COLLECTION_STOPPED','COLLECTION_DEADLINE_REACHED','QC_FAILED'].includes(current.current?.status?.phase)){clearInterval(timer);return;}
-          void refresh();
-        }, 5000);
-        return () => { control.abort(); actionOperation.current?.abort(); clearInterval(timer); };
+        // One initial read; later reads require the explicit original-task query.
+        void refresh();
+        return () => { control.abort(); actionOperation.current?.abort(); };
       }, [workId, version, ownerEpoch, readWorks, actions]);
       React.useEffect(() => {
         const signal = actions?.signal;
@@ -3323,6 +3341,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
           !status.taskIdKnown && ['PREPARING', 'READY', 'QUEUED'].includes(status.phase)
             ? '取消未提交任务' : '停止本地收集') : null,
         h('button', { type: 'button', onClick: () => { void refresh(); } }, '查询原任务'),
+        lastSuccessfulRead ? h('small', null, '最近成功读取：' + readableTime(lastSuccessfulRead, key => zh[key] ?? key)) : null,
         error ? h('p', { role: 'status' }, error) : null);
     }
 
@@ -3617,10 +3636,10 @@ function createOriginalRecoveryPanel({ React, readError }) {
         if (!ref || ref.turn !== state.turn || state.runs.some(row => row.runId === ref.runId) || state.runs.length >= 16) return state;
         return { ...state, runs: [...state.runs, { runId: ref.runId, seq: ref.seq }] };
       },
-      buildViewNode: context => !context.state || context.state.ended ? null : {
+      buildViewNode: context => !context.state ? null : {
         key: context.key, kind: 'run-report-live', id: context.id, target: 'chat',
         anchorSeq: context.state.seq + 0.1, location: context.start?.location ?? { kind: 'unresolved' },
-        visibility: 'visible', data: { turn: context.state.turn },
+        visibility: context.state.ended ? 'hidden' : 'visible', data: { turn: context.state.turn },
       },
       buildLocationData: ({ state }, scope) => scope === 'turn'
         ? { kind: 'turn', turn: state.turn, key: RUN_REPORT_KEY, value: { turn: state.turn, runs: state.runs } } : null,
@@ -4175,7 +4194,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
       const localLeaveMusic = React.useRef(() => true);
       const musicGuard = leaveMusic ?? localLeaveMusic;
       const [version, setVersion] = React.useState(initialVersion);
-      const [work, setWork] = React.useState(null);
+      const [work, setWork] = React.useState(null), [lastSuccessfulRead,setLastSuccessfulRead]=React.useState(null);
       usePagePerformance('video-detail',work);
       const [ownerEpoch, setOwnerEpoch] = React.useState(null);
       const [files, setFiles] = React.useState([]);
@@ -4218,7 +4237,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
         deliveryOperation.current?.abort(); deliveryOperation.current = null;
         fileOperation.current?.abort(); fileOperation.current = null;
         setWork(current=>current?.workId===workId&&(version===undefined||current.selectedVersion===version)?current:null);
-        setOwnerEpoch(null); setMusicBusy(false); setMusicPending(false); setFiles([]); setError(null); setSlow(null);
+        setOwnerEpoch(null); setMusicBusy(false); setMusicPending(false); setFiles([]); setError(null); setSlow(null); setLastSuccessfulRead(null);
         generationFiles.current = false;
         setDelivery(null); setFileBusy(false); setFileMessage(null);
         readWorks({ action: "detail", projection:'basic', workId, ...(version === undefined ? {} : { version }) }, controller.signal, undefined, false, setSlow)
@@ -4227,7 +4246,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
             setSlow(null);
             if (result.action !== "detail" || result.work?.workId !== workId ||
               (version !== undefined && result.work.selectedVersion !== version)) throw new Error("WORK_IDENTITY_CHANGED");
-            setWork(result.work); setOwnerEpoch(result.localMediaOwnerEpoch ?? result.ownerEpoch);
+            setWork(result.work); setOwnerEpoch(result.localMediaOwnerEpoch ?? result.ownerEpoch); setLastSuccessfulRead(new Date().toISOString());
             generationFiles.current = result.ownerEpoch === result.ownerKey;
             if (!validWorkVersion(result.work.selectedVersion)) return;
             const key = workId + ':' + result.work.selectedVersion;
@@ -4454,6 +4473,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
           validWorkVersion(work.availableVersion) ? t("availableVersion") + ": V" + work.availableVersion
             : !validWorkVersion(work.currentVersion) && !validWorkVersion(work.selectedVersion)
               ? t("availableVersion") + ": " + t("unknown") : t("noAvailableVersion")),
+        lastSuccessfulRead ? h("p", { className: "bsdr-work-meta" }, t('lastReadSuccess') + ' ' + readableTime(lastSuccessfulRead, t)) : null,
         h(SourceConversationLink, { workId: work.workId, version: work.selectedVersion, readSourceConversation, returnSource, t })),
         h("div", { className: "bsdr-tabs", "aria-label": t("version") }, work.versions.map((item, index) =>
           h("button", { key: item.version ?? 'unknown-' + index, type: "button", "aria-pressed": item.version === work.selectedVersion,
@@ -4646,7 +4666,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
         actionMessage ? h("p", { role: actionMessage.error ? "alert" : "status" }, actionMessage.text) : null);
     }
 
-    const inject = ["slots", "locale", "uiConversation", "remote", "remote.videoSettings", "remote.commands", "uiWorkspace", "fileUpload", "layout", "sidebarRight", "sessions"];
+    const inject = ["slots", "locale", "uiConversation", "remote", "remote.videoSettings", "remote.commands", "uiWorkspace", "fileUpload", "layout", "sidebarRight", "sidebarRightTabs", "sessions"];
     // BEGIN PB-01 PUBLISH CONFIRM CARD
     // Publishing previews are read-only. Native human dialogue is the only
     // confirmation path; this renderer never creates or revokes authorization.
@@ -4726,7 +4746,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
     // R9A C3: pointers only (task id, platform). Whether the platform is really stopped, the
     // words to show and the actions come from the Host, never from conversation text.
     function publishSupportStops(value) {
-      const task = value?.publish_task;
+      const task = value?.schema_version === PUBLISH_TASK_SCHEMA ? value : value?.publish_task;
       if (!object(task) || task.schema_version !== PUBLISH_TASK_SCHEMA || !object(task.platforms)) return [];
       // The task whose stop holds this platform: a prior task marked needs_support first (a second task is
       // held by it), else this answer's task. The Host also resolves a held task to the stopped record.
@@ -5182,6 +5202,14 @@ function createOriginalRecoveryPanel({ React, readError }) {
         for(const value of [result,result.work,result.items])if(value&&typeof value==='object')responseTraces.set(value,traceId);
         return result;
       };
+      const readFailureCode = error => {
+        const carrierCodes = ['gateway/bad-request', 'gateway/cancelled', 'gateway/internal'];
+        for (const value of [error?.code, error?.message]) {
+          if (typeof value !== 'string') continue;
+          if (carrierCodes.includes(value) || rejectionCode(value) !== null) return value;
+        }
+        return 'UNKNOWN';
+      };
       const readWorks = (request,signal,expectedEpoch,knownGeneration=false,onSlow) => {
         signal?.throwIfAborted();
         const access=ctx.uiWorkspace.directoryAccess.getSnapshot();
@@ -5199,7 +5227,13 @@ function createOriginalRecoveryPanel({ React, readError }) {
           void job.promise.finally(()=>{
             captured.settled=true;if(sharedReads.get(key)===captured)sharedReads.delete(key);
             console.info('[HUIZUO_VIDEO_UI]',JSON.stringify({schemaVersion:1,correlationId:traceId,event:controller.signal.aborted||signal?.aborted?'page-read-cancelled':'page-read-settled',elapsedMs:performance.now()-started}));
-          }).catch(()=>{});
+          }).catch(error=>{
+            if(captured.firstFailure!==undefined)return;
+            captured.firstFailure=error;
+            // Preserve the first diagnostic without message text, stacks, request data or secrets.
+            console.error('[HUIZUO_VIDEO_UI]',JSON.stringify({schemaVersion:1,correlationId:traceId,event:'read-subscriber-failed',channel:'videoSettings.works',action:request.action,
+              code:readFailureCode(error),firstFailure:true,automaticRetry:false,elapsedMs:performance.now()-started}));
+          });
         }
         if(!shared)return job.promise;
         job.users++; const current=job;
@@ -5414,27 +5448,48 @@ function createOriginalRecoveryPanel({ React, readError }) {
           return readWorks(request, signal, selected.ownerEpoch);
         } };
       };
-      // Share only navigation/list UI state; business records stay in their Host/Session owners.
+      // Share only navigation/list UI state; root and Session mounts require distinct handles.
       const handle = createVideoCardViewStore();
       const view = handle.create();
       const viewStore = { ...handle, create: () => view };
-      const panelKey = 'video-card';
+      const tabStore = createVideoCardViewStore();
+      const panelKey = 'videoCard';
+      const videoCardTabId = '@baishang-ai/dsh-delivery-results/video-card';
       const openSelection = selection => {
-        if (!ctx.uiWorkspace.directoryAccess.getSnapshot().allowed) return false;
-        const current = view.getSnapshot().selection;
-        const same = canonical(current) === canonical(selection);
-        if (same && ctx.sidebarRight.activePanel() === panelKey)
-          return ctx.sidebarRight.openPanel(panelKey, { title: ctx.locale.bind(NS)('videoCards') });
-        if (!beginNavigation()) return false;
-        if (!ctx.sidebarRight.openPanel(panelKey, { title: ctx.locale.bind(NS)('videoCards') })) return false;
-        view.actions.select(selection);
-        return true;
+        const fail = (code, error) => {
+          view.actions.navigationError(code);
+          if (error) console.error('[HUIZUO_VIDEO_UI]', JSON.stringify({ schemaVersion: 1, event: 'open-detail-failed', code, message: error instanceof Error ? error.message : String(error) }));
+          return false;
+        };
+        const access = ctx.uiWorkspace.directoryAccess.getSnapshot();
+        if (!access.allowed) return fail('MEMBER_REQUIRED');
+        const navigationSelection = { ...selection, ownerKey: access.ownerKey, generation: access.generation };
+        const active = ctx.sidebarRight.active();
+        if (canonical(view.getSnapshot().selection) === canonical(navigationSelection) && active?.kind === panelKey) {
+          ctx.sidebarRight.focus(active.id);
+          view.actions.navigationError(null);
+          return true;
+        }
+        if (!beginNavigation()) return fail('NAVIGATION_REJECTED');
+        try {
+          if (!ctx.layout.selectPanel(null)) return fail('NAVIGATION_REJECTED');
+          ctx.sidebarRight.openTab(panelKey, { params: navigationSelection });
+          view.actions.select(navigationSelection);
+          view.actions.navigationError(null);
+          return true;
+        } catch (error) {
+          return fail(ctx.sidebarRight.mounted.getSnapshot() === undefined ? 'SESSION_REQUIRED' : 'OPEN_DETAIL_FAILED', error);
+        }
       };
       const openList = (workId, version) => productionText(workId) && (version === undefined || validWorkVersion(version))
         ? openSelection({ kind: 'work', workId, ...(version === undefined ? {} : { version }) }) : false;
       const openLegacy = target => productionText(target?.sessionId) && Number.isSafeInteger(target.turn) && target.turn >= 0
         && Number.isSafeInteger(target.closingSeq) && target.closingSeq >= 0 && Number.isSafeInteger(target.recordSeq) && target.recordSeq >= 0
         && (target.taskId === null || productionText(target.taskId)) ? openSelection({ kind: 'legacy', ...target }) : false;
+      ctx.effect(() => ctx.sidebarRightTabs.register({
+        id: videoCardTabId, kind: panelKey, priority: 'builtin',
+        title: () => ctx.locale.bind(NS)('videoCards'),
+      }), 'video card tab type');
       // D7-VC (D7-2, D7-4): settings pages and the readiness panel open the 视频卡片 by section id 'video-card'
       // (optionally one work). Navigation only; nothing is read or changed until the card itself reads.
       ctx.effect(() => ctx.on?.('settings/open-section', (id, target, onAccepted) => {
@@ -5451,7 +5506,9 @@ function createOriginalRecoveryPanel({ React, readError }) {
           return !next.allowed || next.generation !== owner.generation || next.ownerKey !== owner.ownerKey || leaving || guard();
         };
         const main = ctx.layout.registerNavigationGuard(check);
-        const right = mainOnly ? () => {} : ctx.sidebarRight.registerPanelGuard(panelKey, check);
+        const right = mainOnly ? () => {} : ctx.sidebarRight.registerCloseHandler(panelKey, () => {
+          if (!check()) throw new Error('VIDEO_CARD_LEAVE_REJECTED');
+        });
         return () => { right(); main(); };
       };
       const beginNavigation = () => ctx.uiWorkspace.directoryAccess.getSnapshot().allowed ? ctx.layout.beginNavigation() : null;
@@ -5576,6 +5633,11 @@ function createOriginalRecoveryPanel({ React, readError }) {
         retainLegacy: (sessionId, signal) => ctx.sessions.retain(sessionId, { source: 'videoCard', signal }),
         returnWorkspace: () => ctx.layout.selectPanel(null),
         hooks: { memberAccess: ctx.uiWorkspace.directoryAccess } });
+      const closeVideoCardTabs = () => {
+        for (const tab of ctx.sidebarRight.openTabs.getSnapshot()) {
+          if (tab.kind === panelKey) ctx.sidebarRight.closeIn(tab.sessionId, tab.tabId);
+        }
+      };
       ctx.effect(() => {
         let access = ctx.uiWorkspace.directoryAccess.getSnapshot();
         const off = ctx.uiWorkspace.directoryAccess.subscribe(() => {
@@ -5584,18 +5646,21 @@ function createOriginalRecoveryPanel({ React, readError }) {
           const mediaChanged = changed || next.generation !== access.generation;
           access = next;
           if (mediaChanged) { invalidateWorks('MEMBER_CHANGED'); pendingOperations.clear(); asrRetryObservations.clear(); }
-          if (changed) { runReportRequests.clear(); invalidateGeneration('MEMBER_CHANGED'); ctx.sidebarRight.closePanel(panelKey); view.actions.clear(); }
+          if (changed) { runReportRequests.clear(); invalidateGeneration('MEMBER_CHANGED'); closeVideoCardTabs(); view.actions.clear(); }
         });
-        return () => { off(); leaving = true; ctx.sidebarRight.closePanel(panelKey); view.actions.clear(); pendingOperations.clear(); asrRetryObservations.clear(); };
+        return () => { off(); leaving = true; closeVideoCardTabs(); view.actions.clear(); pendingOperations.clear(); asrRetryObservations.clear(); };
       }, "video cards member selection");
       ctx.slots.inject("main", () => ctx.slots.register({
         name: "main", key: "video-cards", locale: NS,
         store: viewStore, inject: injected,
       }, VideoCardsPage));
-      ctx.slots.inject('rightbar.panel', () => ctx.slots.register({
-        name: 'rightbar.panel', key: panelKey, locale: NS, store: viewStore, inject: injected,
+      ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
+        name: 'sidebar.right.pane.tab', key: videoCardTabId, locale: NS, store: tabStore, inject: injected,
         children: { 'video.card.legacy': { kind: 'single', scope: 'session' } },
       }, VideoCardPanel));
+      ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register({
+        name: 'sidebar.right.pane.tab.title', key: videoCardTabId, locale: NS, store: tabStore,
+      }, VideoCardTabTitle));
       ctx.slots.inject('video.card.legacy', () => ctx.slots.register({
         name: 'video.card.legacy', locale: NS,
       }, LegacySessionCard));

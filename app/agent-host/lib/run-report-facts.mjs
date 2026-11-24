@@ -7,8 +7,9 @@
  * `p.data.preparationAdaptations`, and the size fits in `p.data.planAdaptations`). It never reads a provider, never
  * computes an amount and never writes the record.
  *
- * Member text comes only from chat A's catalog: a step's reason is reasonFor(code) and an adaptation's `why` is
- * adaptationWhy(reasons); internal codes never reach the report.
+ * Member text comes only from chat A's catalog. UNKNOWN uses the existing outcome reason before code-family
+ * classification, so an unresolved step only offers an original-result query, never regeneration. The saved
+ * reasonCode stays untouched. An adaptation's `why` is adaptationWhy(reasons); internal codes never reach the report.
  */
 import { buildRunReport, RUN_REPORT_SCHEMA, POST_PLATFORMS } from './run-report.mjs';
 import { reasonFor, adaptationWhy } from './member-reasons.mjs';
@@ -127,7 +128,8 @@ export function runReportFacts(rec, run, { revision = 1, log } = {}) {
     }
     let reason = null;
     if (['FAILED', 'SKIPPED', 'STOPPED', 'UNKNOWN'].includes(state)) {
-      const code = typeof item.reasonCode === 'string' && item.reasonCode ? item.reasonCode : DEFAULT_CODE[state];
+      const code = state === 'UNKNOWN' ? DEFAULT_CODE.UNKNOWN
+        : typeof item.reasonCode === 'string' && item.reasonCode ? item.reasonCode : DEFAULT_CODE[state];
       const r = reasonFor(code, { ...(log ? { log } : {}), requestRef: typeof item.originalRequestId === 'string' ? item.originalRequestId : undefined });
       reason = { ...r };
     }

@@ -1,0 +1,17 @@
+{
+  "schema": "huizuo-golden-user-patch-fixture.v1",
+  "class": "corrupt-profile-layer-refused",
+  "synthetic": true,
+  "byteOrigin": "real-write-path (initProfile), then cordis.patch.yml replaced by a YAML mapping (documented synthetic corruption of the profile user layer)",
+  "description": "The profile's own cordis.patch.yml is present but is a YAML mapping, not a loader patch list. A full loadProfile fails loud (`must be a top-level YAML array of loader patch entries`); a bundles-only load (`userLayer: false`, the recovery-diagnostic and dump path) succeeds with an empty user layer so a broken user file cannot take down bundle inspection; and the patch loader itself never silently skips the invalid file. The medium is never rewritten by any of the three reads.",
+  "profileName": "desktop",
+  "files": {
+    "cordis.patch.yml": "id: not-a-list\n",
+    "package.json": "{\n  \"name\": \"dsh-profile-desktop\",\n  \"private\": true,\n  \"dependencies\": {},\n  \"dsh\": {\n    \"profile\": {\n      \"bundles\": [\n        \"@deepseek-ai/dsh-base\",\n        \"@deepseek-ai/dsh-web-app\"\n      ]\n    }\n  }\n}\n",
+    "pnpm-workspace.yaml": "packages:\n  - .\n\nnodeLinker: hoisted\nautoInstallPeers: false\n"
+  },
+  "modes": {},
+  "expect": {
+    "profileCorrupt": "must be a top-level YAML array of loader patch entries"
+  }
+}

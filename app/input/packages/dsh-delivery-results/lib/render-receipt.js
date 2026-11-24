@@ -206,7 +206,7 @@ export async function readRenderReceipt(cwd, sessionId, taskId, receipt, pathPol
   requireValid(hash(canonical(requestBody))===receipt.request_sha256);
   requireValid(root===canonicalDeliveryPath(snapshot.outputDirectory??join(cwd,'media-output')));
   if(scoped)checkRun();else createHostRuns(root,{userSelectedRoot:snapshot.outputDirectory!==undefined}).assertOwned(run,{finished:true});
-  requireValid(Array.isArray(receipt.artifacts) && receipt.artifacts.length > 0 && receipt.artifacts.length <= 24 &&
+  requireValid(Array.isArray(receipt.artifacts) && receipt.artifacts.length > 0 &&
     same(manifest.artifacts, receipt.artifacts) && object(manifest.platforms));
   requireValid(validArtifactGraph(receipt.artifacts,request.source.sha256));
   let commands;

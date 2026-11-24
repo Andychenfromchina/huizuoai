@@ -1,0 +1,18 @@
+{
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": false,
+    "declaration": false,
+    "declarationMap": false,
+    "incremental": false,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "rootDir": "..",
+    "paths": {}
+  },
+  "include": [
+    "../src/index.ts",
+    "../src/source-event-types.ts",
+    "v4-to-v5.types.ts"
+  ]
+}

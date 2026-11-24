@@ -19,12 +19,14 @@ export function createRemoteHostApi(gateway, connection) {
 class RemoteHostApi {
     gateway;
     fetchHandler;
+    peer;
     extensionSessions = new ExtensionSessionRegistry();
     /** Last known session/follow tip per Session; drives session/page throughSeq. */
     historyCursors = new Map();
     activeEvents;
     constructor(gateway, connection) {
         this.gateway = gateway;
+        this.peer = connection.browserPeer;
         this.fetchHandler = connection.createSharedFetchHandler('/api');
     }
     async call(call) {
@@ -48,6 +50,7 @@ class RemoteHostApi {
                 namespace: target.namespace,
                 method: target.method,
                 args: target.args,
+                peer: this.peer,
                 signal: call.signal,
             });
             // Only claim ownership after a successful create/prompt. A failed prompt
@@ -66,7 +69,7 @@ class RemoteHostApi {
         }
     }
     async *events(signal) {
-        const generation = new EventGeneration(this.gateway, this.sendRemoteEventResult.bind(this), this.extensionSessions, this.noteHistoryCursor.bind(this), signal);
+        const generation = new EventGeneration(this.gateway, this.sendRemoteEventResult.bind(this), this.extensionSessions, this.noteHistoryCursor.bind(this), this.peer, signal);
         const previous = this.activeEvents;
         this.activeEvents = generation;
         await previous?.dispose();
@@ -113,12 +116,13 @@ class RemoteHostApi {
                             ...(maxMessages === undefined ? {} : { maxMessages }),
                         },
                     },
+                    peer: this.peer,
                     signal: call.signal,
                 });
                 return { ok: true, value: historyPageValue(page) };
             }
             const snapshot = this.activeEvents === undefined
-                ? await oneShotSessionSnapshot(this.gateway, sessionId, call.signal, maxMessages)
+                ? await oneShotSessionSnapshot(this.gateway, sessionId, this.peer, call.signal, maxMessages)
                 : await this.activeEvents.openSessionHistory(sessionId, call.signal, maxMessages);
             this.noteHistoryCursor(sessionId, snapshot.cursor);
             return { ok: true, value: historyValue(snapshot) };
@@ -136,7 +140,7 @@ class RemoteHostApi {
         if (cached !== undefined)
             return cached;
         const snapshot = this.activeEvents === undefined
-            ? await oneShotSessionSnapshot(this.gateway, sessionId, signal)
+            ? await oneShotSessionSnapshot(this.gateway, sessionId, this.peer, signal)
             : await this.activeEvents.openSessionHistory(sessionId, signal);
         this.noteHistoryCursor(sessionId, snapshot.cursor);
         const throughSeq = this.historyCursors.get(sessionId);
@@ -158,7 +162,7 @@ class RemoteHostApi {
         try {
             const controller = new AbortController();
             const signal = AbortSignal.any([call.signal, controller.signal]);
-            const source = await this.gateway.wireStream.open('workspace/follow', { args: {} }, emptyBridgeUplink(), undefined, signal);
+            const source = await this.gateway.wireStream.open('workspace/follow', { args: {} }, emptyBridgeUplink(), this.peer, signal);
             const iterator = source[Symbol.asyncIterator]();
             try {
                 const first = await iterator.next();
@@ -197,7 +201,7 @@ class RemoteHostApi {
             }),
             signal,
         });
-        const response = await this.fetchHandler.fetch(request);
+        const response = await this.fetchHandler.fetch(request, this.peer);
         if (!response.ok) {
             throw new Error(`$events/result transport failed with HTTP ${String(response.status)}: ${await response.text()}`);
         }
@@ -225,6 +229,7 @@ class EventGeneration {
     onHistoryCursor;
     lifetime = new AbortController();
     signal;
+    peer;
     queue = new AsyncEventQueue();
     tasks = new Set();
     pendingQuestions = new Map();
@@ -233,11 +238,12 @@ class EventGeneration {
     followedSessionId;
     followRevision = 0;
     disposed = false;
-    constructor(gateway, sendResult, extensionSessions, onHistoryCursor, outerSignal) {
+    constructor(gateway, sendResult, extensionSessions, onHistoryCursor, peer, outerSignal) {
         this.gateway = gateway;
         this.sendResult = sendResult;
         this.extensionSessions = extensionSessions;
         this.onHistoryCursor = onHistoryCursor;
+        this.peer = peer;
         this.signal = AbortSignal.any([outerSignal, this.lifetime.signal]);
     }
     start() {
@@ -294,7 +300,7 @@ class EventGeneration {
                         ...(maxMessages === undefined ? {} : { maxMessages }),
                     },
                 },
-            }, emptyBridgeUplink(), undefined, signal);
+            }, emptyBridgeUplink(), this.peer, signal);
             const iterator = source[Symbol.asyncIterator]();
             const first = await iterator.next();
             if (first.done || !isSessionSnapshot(first.value)) {
@@ -364,7 +370,7 @@ class EventGeneration {
     }
     async pumpRemoteEvents() {
         try {
-            const source = await this.gateway.wireStream.open('$events', { args: {} }, emptyBridgeUplink(), undefined, this.signal);
+            const source = await this.gateway.wireStream.open('$events', { args: {} }, emptyBridgeUplink(), this.peer, this.signal);
             let ready = false;
             for await (const value of source) {
                 if (!ready) {
@@ -557,7 +563,7 @@ function invokeTarget(call) {
             };
     }
 }
-async function oneShotSessionSnapshot(gateway, sessionId, outerSignal, maxMessages) {
+async function oneShotSessionSnapshot(gateway, sessionId, peer, outerSignal, maxMessages) {
     const controller = new AbortController();
     const signal = AbortSignal.any([outerSignal, controller.signal]);
     const source = await gateway.wireStream.open('session/follow', {
@@ -567,7 +573,7 @@ async function oneShotSessionSnapshot(gateway, sessionId, outerSignal, maxMessag
                 ...(maxMessages === undefined ? {} : { maxMessages }),
             },
         },
-    }, emptyBridgeUplink(), undefined, signal);
+    }, emptyBridgeUplink(), peer, signal);
     const iterator = source[Symbol.asyncIterator]();
     try {
         const first = await iterator.next();

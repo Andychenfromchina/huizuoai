@@ -86,6 +86,7 @@ function updatePublication(platforms, platform, result, evidence, sourceSha) {
   if (!/^[a-z][a-z0-9_]{0,63}$/u.test(platform)) return;
   const at=platforms.findIndex(p=>p.platform===platform), old=platforms[at];
   const status=publicationStatus(result);
+  if (status === 'UNKNOWN' && old?.submitted && old.video_sha256 === sourceSha) return;
   const item={platform,selected:true,status,evidence,
     submitted:old?.submitted===true||['SUBMITTED','UNDER_REVIEW','PUBLISHED_VERIFIED'].includes(status),
     video_sha256:/^[a-f0-9]{64}$/u.test(sourceSha??'')?sourceSha:old?.video_sha256??null,
@@ -94,7 +95,7 @@ function updatePublication(platforms, platform, result, evidence, sourceSha) {
 }
 
 export function createAutomaticDelivery(registry, {readGoal=()=>null, inspectVideo=probe, now=()=>Date.now(),
-  pathPolicy, captureAuthority, resolveWorkResult, observeToolResult, linkPresentation=async(_session,record)=>record, flush}={}) {
+  pathPolicy, captureAuthority, resolveWorkResult, observeToolResult, linkPresentation=async(_session,record)=>record, onCardDelivered, flush}={}) {
   const tails=new WeakMap(), pending=new Set(), hostChildren=new WeakMap(), settledHostParents=new WeakSet();
   let closing=false;
   async function produce(exec, result, context) {
@@ -102,7 +103,8 @@ export function createAutomaticDelivery(registry, {readGoal=()=>null, inspectVid
     let cwd=context.work?.cwd??context.cwd;
     const action=exec.arguments?.request?.action;
     authority.check();
-    const published=PUBLISH.has(exec.name), settingsRender=context.hostRender===true||exec.name==='video_settings_render'||exec.name==='video_cards'&&['repair','reviseSubtitle'].includes(action);
+    const recovered=exec.name==='host_delivery_repair';
+    const published=PUBLISH.has(exec.name), settingsRender=recovered||context.hostRender===true||exec.name==='video_settings_render'||exec.name==='video_cards'&&['repair','reviseSubtitle'].includes(action);
     // Unbound commands keep their tool results without creating a formal work card.
     if((LOCAL.has(exec.name)||settingsRender||exec.name==='video_cards')&&!context.work)return;
     const controlledFailure=result.isError===true||value?.ok===false;
@@ -155,13 +157,19 @@ export function createAutomaticDelivery(registry, {readGoal=()=>null, inspectVid
     if (settingsRender && !controlledFailure) {
       try {
         const lastVersion=Math.max(0,...related.map(r=>r.production.render?.version??0));
-        if (Number.isSafeInteger(value?.version) && value.version<=lastVersion) {
+        if (!recovered && Number.isSafeInteger(value?.version) && value.version<=lastVersion) {
           if(typeof flush!=='function')throw Error('DURABILITY_UNAVAILABLE');
           await flush(session);authority.check();return;
         } // Late/replayed results cannot replace a newer card.
         render=await readRenderReceipt(cwd,context.work?.task.sessionId??session.header.id,task,value,pathPolicy,context.work?.access??context.fileAccess);
         declared.push(...render.declared);
-      } catch { invalidRender=true;problems.push('DELIVERY_RENDER_NOT_VERIFIED'); }
+      } catch {
+        invalidRender=true;problems.push('DELIVERY_RENDER_NOT_VERIFIED');
+        // Recovery may still prove the video even when a requested cover or subtitle is unreadable.
+        // Keep only those individually verified files in a PARTIAL/FAILED card; never infer a complete render.
+        if(recovered&&typeof value?.output_root==='string'&&Array.isArray(value.artifacts))
+          declared.push(...value.artifacts.map(item=>({...item,path:isAbsolute(item.path)?item.path:join(value.output_root,item.path)})));
+      }
     }
     if (exec.name==='baishang_local_exec' && value) {
       try {for (const path of await runFiles(cwd,value)) declared.push({path});}
@@ -214,7 +222,7 @@ export function createAutomaticDelivery(registry, {readGoal=()=>null, inspectVid
         try {const file=await verifiedFile(cwd,item,pathPolicy);if(at<0)files.push(file);else files[at]=file;}
         catch {if(at>=0)files.splice(at,1);problems.push('DELIVERY_FILE_UNAVAILABLE');}
       }
-      return files.slice(-24);
+      return files;
     }
     let retained=await verifyFiles([...(render?[]:previous?.files??[]),...declared]);
     if(render && retained.length!==render.declared.length) {
@@ -318,6 +326,8 @@ export function createAutomaticDelivery(registry, {readGoal=()=>null, inspectVid
     session.append('deliverables/presented',{kind:PRODUCTION_META,turn,callId:exec.callId,record});
     await flush(session);
     authority.check();
+    if(onCardDelivered)await onCardDelivered(session,record,exec);
+    return record;
   }
   function enqueue(exec,result,session,call,start,hostCheck) {
     const goal=readGoal(exec.agent);
@@ -415,6 +425,39 @@ export function createAutomaticDelivery(registry, {readGoal=()=>null, inspectVid
     children.set(exec.parent,{...previous,pin,callPin:digest(call),recovery:recoveryRender(exec),exec:{...exec,arguments:structuredClone(exec.arguments)},result:{...result,value:structuredClone(result.value)}});
   }
   return {
+    // R71: a previously committed render receipt can restore its missing native card without a model turn or render.
+    // The turn comes from the actual original journal, never from the newest conversation or an inferred task.
+    async presentRecovered(session,completion) {
+      if(closing)throw Error('DELIVERY_SERVICE_CLOSED');
+      const pendingWork=(tails.get(session)??Promise.resolve()).catch(()=>{}).then(async()=>{
+        const {work,receipt,eventId,signal}=completion;
+        if(!work?.work_ref||receipt?.schema_version!=='baishang-video-settings-render.v1'||typeof eventId!=='string'
+          ||work.task.sessionId!==session.id||receipt.work_id!==work.work_ref.workId||receipt.version!==work.work_ref.version)
+          throw Error('DELIVERY_RECOVERY_BINDING_INVALID');
+        if(await completion.alreadyDelivered?.())return;
+        const own=events(session).filter(event=>session.isOwnSeq(event.seq));
+        const calls=own.filter(event=>event.type==='tool/call');
+        const operationId=receipt.operation_id;
+        let call=calls.find(event=>['video_settings_render','video_cards'].includes(event.data?.name)
+          &&(event.data.callId===operationId||event.data.arguments?.request?.operationId===operationId));
+        if(!call&&/:host:[1-9][0-9]*$/u.test(operationId)) {
+          const parentId=operationId.replace(/:host:[1-9][0-9]*$/u,'');
+          call=calls.find(event=>event.data?.name==='produce_video'&&event.data.callId===parentId);
+        }
+        if(!Number.isSafeInteger(call?.data?.turn))throw Error('DELIVERY_RECOVERY_SOURCE_MISSING');
+        const authority=captureAuthority(session.id);
+        const assertCurrent=async()=>{signal?.throwIfAborted();authority.check();await work.access.assertCurrent();authority.check();};
+        await assertCurrent();
+        const exec={name:'host_delivery_repair',callId:eventId,arguments:{}};
+        const presented=await produce(exec,{value:structuredClone(receipt),isError:false},{session,cwd:work.cwd,taskId:work.task.taskId,
+          turn:call.data.turn,callSeq:call.seq,authority,work,hostRender:true,assertCurrent});
+        await assertCurrent();
+        return presented??null;
+      });
+      tails.set(session,pendingWork);pending.add(pendingWork);
+      pendingWork.finally(()=>pending.delete(pendingWork)).catch(()=>{});
+      return pendingWork;
+    },
     async replayGeneration(session,completion) {
       if(closing)throw Error('DELIVERY_SERVICE_CLOSED');
       if(completion.work?.task?.sessionId!==session.id||typeof completion.assertCurrent!=='function')
@@ -460,9 +503,10 @@ export function createAutomaticDelivery(registry, {readGoal=()=>null, inspectVid
           arguments:request?{request}:{}};
         const authority=captureAuthority(session.id);
         const result={value,...(completion.error?{isError:true,error:{info:{code:completion.error.code}}}:{})};
-        await produce(exec,result,{session,cwd:work.cwd,taskId:work.task.taskId,turn:call.data.turn,callSeq:source.seq,
+        const presented=await produce(exec,result,{session,cwd:work.cwd,taskId:work.task.taskId,turn:call.data.turn,callSeq:source.seq,
           authority,work,hostGeneration:!request,hostRender:Boolean(request),assertCurrent:completion.assertCurrent});
         await completion.assertCurrent();
+        return presented??null;
       });
       tails.set(session,pendingWork);pending.add(pendingWork);
       pendingWork.finally(()=>pending.delete(pendingWork)).catch(()=>{});

@@ -86,34 +86,55 @@ function publicationReadAccess(value,work,version,ownerKey,receipt,verifiedIdent
   const r=value.confirmation.result,root=r.outputRoot.path;
   const files=new Map(r.files.map(f=>[join(root,f.path),f]));
   files.set(value.manifest.path,{...value.manifest,capability:'delivery'});
+  const current=(path,pin)=>verifiedIdentities.get(path)??pin;
   const check=()=>{
-    for(const parent of r.outputRoot.parents)physical(parent.path,parent.identity,true,true);
-    physical(root,r.outputRoot.identity,true,true);
-    physical(join(root,'tmp'),r.tmp,true);physical(join(root,'.writer-control'),r.control,true);physical(join(root,'.writer-control/writer.lock'),r.lock);
-    for(const d of r.directories)physical(join(root,d.path),d.identity,true);
-    for(const p of [...value.confirmation.records,value.confirmation.proof,value.manifest])physical(p.path,p.identity);
+    for(const parent of r.outputRoot.parents)physical(parent.path,current(parent.path,parent.identity),true,true);
+    physical(root,current(root,r.outputRoot.identity),true,true);
+    physical(join(root,'tmp'),current(join(root,'tmp'),r.tmp),true);physical(join(root,'.writer-control'),current(join(root,'.writer-control'),r.control),true);physical(join(root,'.writer-control/writer.lock'),current(join(root,'.writer-control/writer.lock'),r.lock));
+    for(const d of r.directories)physical(join(root,d.path),current(join(root,d.path),d.identity),true);
+    for(const p of [...value.confirmation.records,value.confirmation.proof,value.manifest])physical(p.path,current(p.path,p.identity));
   };
-  const assertFile=(path,sha256,capability='delivery')=>{
-    check();const pin=files.get(path);need(pin&&(pin.sha256===sha256||sha256===undefined&&capability==='evidence')&&(capability==='evidence'||pin.capability==='delivery'));
+  const fileIdentity=(path,sha256,capability)=>{
+    const pin=files.get(path);need(pin&&(pin.sha256===sha256||sha256===undefined&&capability==='evidence')&&(capability==='evidence'||pin.capability==='delivery'));
     const identity=verifiedIdentities.get(path)??pin.identity;
     physical(path,identity);return {...pin,path,identity};
   };
-  return {check,assertFile,files};
+  const assertFile=(path,sha256,capability='delivery')=>{check();return fileIdentity(path,sha256,capability);};
+  // A synchronous batch checks every leaf between fresh shared authority pins.
+  const assertFiles=(allFiles=true)=>{
+    check();
+    for(const [path,pin] of files)if(allFiles||pin.capability!=='delivery')fileIdentity(path,pin.sha256,'evidence');
+    check();
+  };
+  return {check,assertFile,assertFiles,files};
 }
 
 export async function verifyPublicationFiles(value,work,version,ownerKey,check,receipt=version.receipt){
-  const verifiedIdentities=new Map(),access=publicationReadAccess(value,work,version,ownerKey,receipt,verifiedIdentities);await check();access.check();
-  for(const pin of [...value.confirmation.records,value.confirmation.proof,...access.files.values()]){
-    const path=isAbsolute(pin.path)?pin.path:join(receipt.output_root,pin.path);
-    let identity=pin.identity;
-    if(pin.capability==='delivery'&&!isAbsolute(pin.path)){
-      // ctime also records metadata operations. Only a declared delivery leaf
-      // may obtain a current read identity, after this full byte verification.
-      // Authority records, manifests and evidence keep their frozen identity.
-      need(realpathSync(path)===path);const info=lstatSync(path,{bigint:true}),observed=publicationFileIdentity(info);
-      need(info.isFile()&&info.nlink===1n&&isDeepStrictEqual({...observed,ctimeNs:pin.identity.ctimeNs},pin.identity));
-      identity=observed;
-    }
+  const verifiedIdentities=new Map(),access=publicationReadAccess(value,work,version,ownerKey,receipt,verifiedIdentities);
+  const r=value.confirmation.result,root=r.outputRoot.path,devices=new Map(),currentDevices=new Map();
+  // Device numbers can change across boots. These candidate pins stay private
+  // until every original file hash and its live authority have been verified.
+  const capture=(path,expected,directory=false,delivery=false)=>{
+    need(realpathSync(path)===path);const info=lstatSync(path,{bigint:true});
+    need(directory?info.isDirectory():info.isFile()&&info.nlink===1n);
+    const observed=directory?directoryIdentity(info):publicationFileIdentity(info);
+    need(isDeepStrictEqual({...observed,dev:expected.dev,...(delivery?{ctimeNs:expected.ctimeNs}:{})},expected));
+    need((!devices.has(expected.dev)||devices.get(expected.dev)===observed.dev)&&
+      (!currentDevices.has(observed.dev)||currentDevices.get(observed.dev)===expected.dev));
+    devices.set(expected.dev,observed.dev);currentDevices.set(observed.dev,expected.dev);
+    if(verifiedIdentities.has(path))need(isDeepStrictEqual(verifiedIdentities.get(path),observed));
+    verifiedIdentities.set(path,observed);
+  };
+  await check();
+  for(const p of r.outputRoot.parents)capture(p.path,p.identity,true);
+  capture(root,r.outputRoot.identity,true);capture(join(root,'tmp'),r.tmp,true);capture(join(root,'.writer-control'),r.control,true);
+  capture(join(root,'.writer-control/writer.lock'),r.lock);
+  for(const d of r.directories)capture(join(root,d.path),d.identity,true);
+  const pins=[...value.confirmation.records,value.confirmation.proof,...access.files.values()];
+  for(const pin of pins)capture(isAbsolute(pin.path)?pin.path:join(root,pin.path),pin.identity,false,pin.capability==='delivery'&&!isAbsolute(pin.path));
+  access.assertFiles();
+  for(const pin of pins){
+    const path=isAbsolute(pin.path)?pin.path:join(receipt.output_root,pin.path),identity=verifiedIdentities.get(path);
     physical(path,identity);
     const fd=await open(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);try{
       const first=await fd.stat({bigint:true});need(isDeepStrictEqual(publicationFileIdentity(first),identity));
@@ -122,11 +143,9 @@ export async function verifyPublicationFiles(value,work,version,ownerKey,check,r
       need(offset===pin.bytes&&hash.digest('hex')===pin.sha256&&isDeepStrictEqual(publicationFileIdentity(await fd.stat({bigint:true})),identity));physical(path,identity);
       if(pin===value.confirmation.proof){const bytes=await fd.readFile({encoding:'utf8'});need(digest(JSON.parse(bytes))===digest(value.confirmation.result));}
     }finally{await fd.close();}await check();
-    if(identity!==pin.identity)verifiedIdentities.set(path,identity);
   }
-  // All file bytes and their before/after identities were checked above. Recheck
-  // the shared root and writer proof once at completion, not for every PCM/PNG chunk.
-  await check();access.check();return access;
+  // Nothing escapes before the final shared authority and every leaf are fresh.
+  await check();access.assertFiles();return access;
 }
 
 // Host-only final write; a pre-existing uncertain file is never overwritten or adopted.

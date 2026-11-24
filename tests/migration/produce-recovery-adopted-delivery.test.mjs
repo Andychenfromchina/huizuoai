@@ -2,8 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {join} from 'node:path';
 import {registerHooks} from 'node:module';
+import {fileURLToPath} from 'node:url';
 registerHooks({resolve(s,c,next){if(s==='@baishang-ai/dsh-media-runtime-darwin-arm64')return {url:new URL('../../app/input/packages/dsh-media-runtime-darwin-arm64/index.mjs',import.meta.url).href,shortCircuit:true};return next(s,c);}});
 import {receiptFixture} from './clean-frame-render-receipt.test.mjs';
+const {loadHost,createWorld,createHost,OWNER}=await import('./helpers/pipeline-fake-host.mjs');
+const mod=await loadHost(fileURLToPath(new URL('../../',import.meta.url)));
 const {createAutomaticDelivery}=await import('../../app/input/packages/dsh-delivery-results/lib/auto-delivery.js');
 const {createDeliveryRegistry}=await import('../../app/input/packages/dsh-delivery-results/lib/registry.js');
 const {VideoWorkStore,digest}=await import('../../app/input/packages/dsh-delivery-results/lib/work-store.js');
@@ -29,9 +32,7 @@ async function fixture(t){
  return {...f,session,history,parent,child,automatic,options,store,ownerKey,service,check,revoke:()=>{revoked=true;},flushes:()=>flushes,
   result:()=>({value:structuredClone(f.receipt),isError:false}),parentResult:{value:{status:'DONE'},isError:false},cards:()=>history.filter(e=>e.type==='deliverables/presented')};
 }
-const {loadHost,createWorld,createHost,OWNER}=await import('./helpers/pipeline-fake-host.mjs');
 const {rm}=await import('node:fs/promises');
-const mod=await loadHost(new URL('../../',import.meta.url).pathname);
 async function recovered(t,mode='valid'){
  const f=await fixture(t),world=createWorld({task:{sessionId:'session',taskId:'task'}});
  // Use the existing Host on this receipt session; no renderer or provider runs.
@@ -59,9 +60,9 @@ async function recovered(t,mode='valid'){
    await f.store.update(f.ownerKey,f.check,s=>{s.works.work.versions[0].operationId=r.operationId;s.works.work.versions[0].receipt=structuredClone(f.receipt);
     s.operations[digest(r.operationId)]={workId:'work',version:1,digest:'a'.repeat(64)};});
    result=ok({ok:true,action:'retryPreparation',render:structuredClone(f.receipt)});
-  }else result=await execute(input);
+  }else result=(await execute(input)).results[0].result;
   const observed=mode==='wrong-failure-task'&&input.name==='video_settings_render'?{...input,arguments:{request:{...r,task:{...r.task,taskId:'other'}}}}:input;
-  await f.automatic.observe(observed,result);return result;
+  await f.automatic.observe(observed,result);return {results:[{result}]};
  };
  const result=await host.ctx.tools.get('produce_video').execute({source:join(f.cwd,'source.mp4'),subtitles:false,covers:[]},f.parent);
  assert.equal(result.status,'DONE',JSON.stringify(result));assert.equal(renders,1);assert.equal(retries,1);
@@ -96,4 +97,47 @@ test('P2-3 recovery requires the exact adopted identity and settled failure befo
 test('P2-3 self-review pending failure cannot discharge another task',async t=>{
  const {f,result,ok}=await recovered(t,'wrong-failure-task');
  await f.automatic.observe(f.parent,ok(result));assert.equal(f.cards().length,0);
+});
+
+
+test('B93 complete three-platform delivery retains all 26 verified artifacts after publication needs attention',async t=>{
+ const f=await fixture(t);
+ const {readFile}=await import('node:fs/promises');
+ const manifest=JSON.parse(await readFile(join(f.run,f.receipt.manifest_path)));
+ const png=await readFile(join(f.run,'cover.png'));
+ // The real Test3 render has 26 artifacts: six directional covers and their previews,
+ // the final video, and its subtitle/audio/render/publication evidence.
+ for(const platform of ['douyin','wechat_channels','kuaishou'])for(const orientation of ['vertical','horizontal']){
+  const role=orientation==='vertical'?'portrait_3_4':'landscape_4_3';
+  let cover=f.receipt.artifacts.find(a=>a.kind==='cover'&&a.platform===platform&&a.orientation===orientation);
+  if(!cover){cover={kind:'cover',platform,orientation,width:1,height:1,...await f.put(`${platform}-${orientation}.png`,png)};
+   f.receipt.artifacts.push(cover);}
+  manifest.platforms[platform]??={covers:{}};
+  manifest.platforms[platform].covers[role]={path:cover.path,sha256:cover.sha256,orientation,snapshot_sha256:f.receipt.snapshot.sha256};
+  f.receipt.artifacts.push({kind:'preview',width:1,height:1,parentSha256:cover.sha256,...await f.put(`${platform}-${orientation}-preview.png`,png)});
+ }
+ for(let i=0;f.receipt.artifacts.length<26;i++)f.receipt.artifacts.push({kind:'receipt',role:'evidence',...await f.put(`evidence-${i}.json`,{index:i})});
+ manifest.artifacts=f.receipt.artifacts;
+ const pin=await f.put(f.receipt.manifest_path,manifest);f.receipt.manifest_sha256=pin.sha256;f.receipt.work_id='work';
+ await f.store.update(f.ownerKey,f.check,s=>{s.works.work.versions[0].receipt=structuredClone(f.receipt);});
+ const adopted={task:{sessionId:'session',taskId:'task'},workId:'work',version:1,operationId:f.receipt.operation_id,
+  requestSha256:f.receipt.request_sha256,manifestSha256:f.receipt.manifest_sha256};
+ await f.automatic.observe(f.child,f.result());
+ await f.automatic.observe(f.parent,{isError:false,value:{overall:'PUBLISH_FAILED',produced:{version:1,adoptedOutput:adopted}}});
+ assert.equal(f.cards().length,1);
+ const record=f.cards()[0].data.record;
+ assert.equal(record.status,'PRODUCED_LOCAL');assert.equal(record.production.error_code,null);
+ assert.equal(record.files.length,26);assert.equal(record.production.render.artifacts.length,26);
+ const client=await readFile(new URL('../../app/input/packages/dsh-delivery-results/lib/client.js',import.meta.url),'utf8');
+ const {runInNewContext}=await import('node:vm');
+ const consumer=runInNewContext(client.slice(client.indexOf('var DeliveryProduction ='),client.indexOf('// END GENERATED SHARED PRODUCTION RECORD'))+';DeliveryProduction');
+ assert.equal(consumer.validProductionRecord(record),true);
+ assert.equal(consumer.productionRecordFromEvent(f.cards()[0]).work_ref.workId,'work');
+ const wrongHash=structuredClone(record);wrongHash.files[0].sha256='f'.repeat(64);
+ assert.equal(consumer.validProductionRecord(wrongHash),false);
+ assert.equal(record.production.render.artifacts.filter(a=>a.kind==='cover').length,6);
+ assert.deepEqual(record.files.map(f=>f.sha256).sort(),f.receipt.artifacts.map(a=>a.sha256).sort());
+ assert.equal((await f.store.read(f.ownerKey,f.check)).works.work.versions[0].record.status,'PRODUCED_LOCAL');
+ await f.automatic.observe(f.parent,{isError:false,value:{overall:'PUBLISH_FAILED',produced:{version:1,adoptedOutput:adopted}}});
+ assert.equal(f.cards().length,1);
 });

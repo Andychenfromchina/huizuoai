@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readFileSync, realpathSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import vm from 'node:vm';
@@ -27,7 +27,7 @@ from PIL import Image,ImageDraw
 from font_resources import verified_font, default_fonts
 font_ref=next(r for r in default_fonts() if r['fontId']=='classic-cover-subtitle')
 font=verified_font(font_ref['path'],font_ref['sha256'],font_ref['faceIndex'],font_ref['family'],font_ref['style'],32,text='视频AI，。')
-cover=runpy.run_path(str(media/'video-ip-cover-packaging/assets/render_covers.py'))
+cover=runpy.run_path(str(media.parent.parent/'preset/skills/video-ip-cover-packaging/assets/render_covers.py'))
 cover['_configured_layout'].__globals__['load_font']=lambda size,**kwargs:font.font_variant(size=size)
 draw=ImageDraw.Draw(Image.new('L',(1,1)))
 style={'canvas':{'width':1080,'height':1440},'safeInset':.1,'textMaxWidth':.97,'overflow':'warn','titleAnchor':'classic-reference',
@@ -116,6 +116,28 @@ assert e.details['alignedRanges']==[[9/fps,11/fps]]
 assert e.details['requestedRanges']==[{'startSeconds':.3,'endSeconds':.4}]
 assert e.details['coordinateSystem']=='SOURCE_WAV_ABSOLUTE_SECONDS' and e.details['sourceSha256']=='a'*64 and e.details['wavSha256']=='e'*64
 `],
+ ['real selection accepts IEEE word-edge roundoff without dropping words or accepting an interior cut',String.raw`
+f=json.loads((root/'tests/migration/fixtures/selection-boundary-20261114.json').read_text())
+code=(media/'render_editing.py').read_text();start=code.index('    clip = None\n',code.index('def prepare_edit('));end=code.index('    by_index = dict(zip(word_indices, mapped_words))',start)
+import textwrap
+original=copy.deepcopy(f['words']);fps=30000/1001
+r=request();r['snapshot']['targets']=[];r['content']['wav']={'sha256':f['originalError']['details']['wavSha256']}
+def select(ranges):
+ scope={**editing.__dict__,'request':r,'words':copy.deepcopy(original),'original_words':copy.deepcopy(original),'word_indices':list(range(len(original))),
+  'settings':{'selection':{'mode':'keep-words','ranges':ranges},'pace':'natural','pause':'preserve','targetDuration':{'mode':'source'}},
+  'fps':fps,'fps_ratio':Fraction(30000,1001),'count':1791,'duration':1791/fps,'speed':1,'output_fps':fps,'analysis':array('h',[1])*int(60*editing.RATE),'auto_editor':None}
+ exec(textwrap.dedent(code[start:end]),scope)
+ return scope
+for name in ['originalPlan','correctedPlan']:
+ scope=select(copy.deepcopy(f[name]['ranges']))
+ assert 105 in scope['word_indices'] and 137 in scope['word_indices']
+ assert [original[i] for i in scope['word_indices']]==scope['original_words']
+ assert f['words']==original
+for delta in [1e-9,0.001,0.02]:
+ bad=copy.deepcopy(f['originalPlan']['ranges']);bad[-1]['startSeconds']=original[105]['start']+delta
+ error=rejected(lambda:select(bad),'EDIT_WORD_CROSSES_CUT')
+ assert error.details['conflictWordIndex']==105
+`],
  ['final geometry blocks warn overflow while preview retains measured warnings',String.raw`
 s=copy.deepcopy(style);s['title'].update(sizeMode='manual',fontSizePx=432);s['subtitle']['enabled']=False
 before=copy.deepcopy(s)
@@ -135,10 +157,10 @@ for w,h,text in [(1080,1440,'九字标题测试示例呀'),(1440,1080,'十五字
  assert s['title']['fontSizePx']==128 and s['title']['sizeMode']=='classic-fit'
 `],
  ['same pinned preflight rejects a stale renderer hash and never substitutes fonts',String.raw`
-wrapper=runpy.run_path(str(media/'video-ip-cover-packaging/scripts/render_default_covers.py'))
+wrapper=runpy.run_path(str(media.parent.parent/'preset/skills/video-ip-cover-packaging/scripts/render_default_covers.py'))
 fn=wrapper['preflight_configured_cover'];g=fn.__globals__
-profile_path=media/'video-ip-cover-packaging/references/default-cover-style.json';g['PROFILE_PATH']=profile_path
-renderer_path=media/'video-ip-cover-packaging/assets/render_covers.py'
+profile_path=media.parent.parent/'preset/skills/video-ip-cover-packaging/references/default-cover-style.json';g['PROFILE_PATH']=profile_path
+renderer_path=media.parent.parent/'preset/skills/video-ip-cover-packaging/assets/render_covers.py'
 profile={'renderer':{'path':str(renderer_path),'sha256':'0'*64}}
 original=Path.read_bytes
 def reader(p): return json.dumps(profile).encode() if p==profile_path else original(p)
@@ -226,7 +248,7 @@ else for(const [name,body] of cases) test(name,()=>{
 });
 
 function factsHarness() {
- const code=readFileSync(resolve(process.env.R67_CANONICAL_ROOT || source,'core/packages/settings/video-settings/src/engine.ts'),'utf8');
+ const code=readFileSync(resolve(process.env.R67_CANONICAL_ROOT || source,'packages/settings/video-settings/src/engine.ts'),'utf8');
  const method=code.slice(code.indexOf('  private async verifySubtitleFacts('),code.indexOf('  private async mediaFailure('));
  const helpers=code.includes('export function validateCoverIntent(')?code.slice(code.indexOf('export function validateCoverIntent('),code.indexOf('/** Keep only named measurements')):'';
  const script=stripTypeScriptTypes(helpers.replaceAll('export function','function')+'\nclass Check {\n'+method+'\n}\nglobalThis.check=new Check()');
@@ -262,7 +284,7 @@ if(!process.argv.includes('--list')) test('cover facts preserve text font size c
 });
 
 function asrHarness(change) {
- const code=readFileSync(resolve(process.env.R67_CANONICAL_ROOT || source,'core/packages/settings/video-settings/src/engine.ts'),'utf8');
+ const code=readFileSync(resolve(process.env.R67_CANONICAL_ROOT || source,'packages/settings/video-settings/src/engine.ts'),'utf8');
  const method=code.slice(code.indexOf('  private async checkAsrSelection('),code.indexOf('  private async asrMigrationRequired('));
  const runtime={ffmpeg:'fixture'},asrRuntime={runtimeManifest:{sha256:'r'},worker:{sha256:'w'},producer:{sha256:'p'}};
  const session={id:'s',cwd:'/work',accountOwner:{name:'fixture'},currentTask:null};
@@ -311,7 +333,7 @@ if(!process.argv.includes('--list')) test('ASR historical verification and failu
 });
 
 if(!process.argv.includes('--list')) test('both dialogue compiler callers bind the same selection ranges',()=>{
- const code=readFileSync(resolve(process.env.R67_CANONICAL_ROOT || source,'core/packages/settings/video-settings/src/engine.ts'),'utf8');
+ const code=readFileSync(resolve(process.env.R67_CANONICAL_ROOT || source,'packages/settings/video-settings/src/engine.ts'),'utf8');
  const first=code.split('\n').find(line=>line.includes('if(plan.dialogue)compileDialoguePlan'));
  const second=code.split('\n').find(line=>line.includes('const replacements=compileDialoguePlan(retry.selectionPlan.dialogue'));
  const ranges=[{startSeconds:.3,endSeconds:.4}],dialogue={coverage:'selected-ranges'},plan={ranges,dialogue};
@@ -321,7 +343,7 @@ if(!process.argv.includes('--list')) test('both dialogue compiler callers bind t
 });
 
 if(!process.argv.includes('--list')) test('engine word-cut refusal exposes the same bounded source-clock details',()=>{
- const code=readFileSync(resolve(process.env.R67_CANONICAL_ROOT || source,'core/packages/settings/video-settings/src/engine.ts'),'utf8');
+ const code=readFileSync(resolve(process.env.R67_CANONICAL_ROOT || source,'packages/settings/video-settings/src/engine.ts'),'utf8');
  const start=code.indexOf('    const clip=record.selection.selected.content.subtitleCues?.length?');
  const end=code.indexOf('    const duration=ranges.reduce',start);
  assert.ok(start>=0&&end>start,'The current source-clock refusal block must be exercised');
@@ -338,10 +360,10 @@ if(!process.argv.includes('--list')) test('engine word-cut refusal exposes the s
  });
 });
 
-if(!process.argv.includes('--list')) test('T5 shared compiler agrees on original-index selected coverage',t=>{
- const shared=readFileSync(resolve(source,'core/packages/settings/video-settings/src/dialogue.ts'),'utf8');
+if(!process.argv.includes('--list')) test('T5 shared compiler agrees on original-index selected coverage',async t=>{
+ const shared=readFileSync(resolve(source,'packages/settings/video-settings/src/dialogue.ts'),'utf8');
  t.diagnostic('sharedDialogueSha256='+createHash('sha256').update(shared).digest('hex'));
- const scope={};vm.createContext(scope);vm.runInContext(stripTypeScriptTypes(shared.replace(/export (?=function |const )/g,'')),scope);
+ const scope=await import('../../packages/settings/video-settings/src/dialogue.ts');
  const context={task:{sessionId:'s',taskId:'t'},operationId:'op',sourceSha256:'a',wavSha256:'b'},words=[.1,.3,1.1,1.3].map((start,i)=>({text:String(i),startSeconds:start,endSeconds:start+.1}));
  const plan={...context,coordinateSystem:'SOURCE_WAV_ABSOLUTE_SECONDS',corrections:[],sentences:[{firstWordIndex:0,lastWordIndex:3}]};
  assert.equal(scope.compileDialoguePlan(plan,context,words).length,0);
@@ -360,9 +382,9 @@ if(!process.argv.includes('--list')) test('T5 shared compiler agrees on original
 const FONT_COMPAT_ID='noto-sans-cjk-sc-bold';
 // Match fontCompatibilityRead's explicit assembled-root choice, independently of catalog output.
 const FONT_COMPAT_ROOT=realpathSync(process.env.HUIZUO_FONT_CATALOG_RESOURCE_ROOT
- || resolve(source,'app/input/packages/dsh-local-media-drawing'));
+ || resolve(source,'app/input/preset/skills/video-ip-cover-packaging'));
 const FONT_COMPAT_PIN={
- path:resolve(FONT_COMPAT_ROOT,'video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Bold.otf'),
+ path:resolve(FONT_COMPAT_ROOT,'assets/fonts/NotoSansCJKsc-Bold.otf'),
  sha256:'b5f0d1a190a7f9b43c310a8850630af12553df32c4c050543f9059732d9b4c0a',
  faceIndex:0,family:'Noto Sans CJK SC',style:'Bold',
 };
@@ -374,15 +396,15 @@ sys.dont_write_bytecode=True
 root=Path(sys.argv[1])
 sys.path.insert(0,str(root/'app/input/packages/dsh-local-media-drawing'))
 import font_resources as fonts
-# Source checkouts omit archived font assets. Use an explicitly supplied assembled
-# resource root only when its original profile bytes match the source exactly.
+# An optional assembled skill root must retain the exact default profile bytes.
 import os
 resource_root=os.environ.get("HUIZUO_FONT_CATALOG_RESOURCE_ROOT")
 if resource_root:
- source_profile=fonts.ROOT/"video-ip-cover-packaging/references/default-cover-style.json"
+ source_profile=fonts.MANIFEST_PATH.read_bytes()
  resource_root=Path(resource_root).resolve(strict=True)
- assert (resource_root/"video-ip-cover-packaging/references/default-cover-style.json").read_bytes()==source_profile.read_bytes(), "FONT_FIXTURE_PROFILE_CHANGED"
- fonts.ROOT=resource_root
+ assert (resource_root/"references/default-cover-style.json").read_bytes()==source_profile, "FONT_FIXTURE_PROFILE_CHANGED"
+ fonts.MEDIA_ROOT=resource_root
+ fonts.MANIFEST_PATH=fonts.media_resource('references/portable-dependencies.json')
 # Fault input only: actual default_fonts/catalog/verified_font remain in use.
 original_bindings=fonts.declared_fonts
 fault=json.loads(sys.argv[2])
@@ -405,7 +427,7 @@ function requireOriginalClassicFont(catalog) {
 }
 async function fontCompatibilityEngine(t) {
  const {pathToFileURL}=await import('node:url');
- const base=resolve(process.env.R67_CANONICAL_ROOT || source,'core/packages/settings/video-settings/lib/types');
+ const base=resolve(process.env.R67_CANONICAL_ROOT || source,'packages/settings/video-settings/lib/types');
  const {VideoSettingsEngine}=await import(pathToFileURL(resolve(base,'engine.js')));
  const {createDefaultStyles}=await import(pathToFileURL(resolve(base,'style.js')));
  const engine=new VideoSettingsEngine({root:source});
@@ -558,7 +580,7 @@ if(!process.argv.includes('--list')) test('T4 font compatibility never guesses u
 });
 
 const ciFontPin = {
-  fontId: 'ci-r67-t4', path: resolve(source,'app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Medium.otf'),
+  fontId: 'ci-r67-t4', path: resolve(source,'app/input/preset/skills/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Medium.otf'),
   sha256: 'ca094f6b0001fb048ca39ddd797a0cdb0179e1e55c6561e111c49c3e6a61d7b7',
   faceIndex: 0, family: 'Noto Sans CJK SC', style: 'Medium',
 };
@@ -566,9 +588,11 @@ function ciFontCoverageProbe({ ref = {}, text = '视频AI，。', request, mode 
   const input = request ?? { fonts: [{ ...ciFontPin, ...ref }], text };
   const script = String.raw`
 import sys,json,copy,errno,importlib.util
+from pathlib import Path
 from contextlib import nullcontext
 from unittest.mock import patch
 sys.dont_write_bytecode=True
+sys.path.insert(0,str(Path(sys.argv[1]).resolve().parent))
 spec=importlib.util.spec_from_file_location("font_resources",sys.argv[1])
 fonts=importlib.util.module_from_spec(spec);spec.loader.exec_module(fonts)
 request=json.loads(sys.argv[2]);before=copy.deepcopy(request);mode=sys.argv[3]
@@ -690,7 +714,7 @@ test('T4 CI font coverage diagnostics do not leak between batch entries or repla
 // Owner 2026-10-24 replaces OS tuple admission with package bytes/face/OFL.
 // The original OS-policy tests and failed-run records remain in the prior candidate.
 test('T4 bundled declarations reject missing duplicate malformed and external bindings',()=>bundledFontProbe(String.raw`
-manifest=media/'video-ip-cover-packaging/references/portable-dependencies.json'
+manifest=media.parent.parent/'preset/skills/video-ip-cover-packaging/references/portable-dependencies.json'
 doc=json.loads(manifest.read_text());original=Path.read_text
 mutations=[lambda d:d['dependencies'].append(copy.deepcopy(next(x for x in d['dependencies'] if x['id']=='video_subtitle_font'))),
  lambda d:d.update(dependencies=[x for x in d['dependencies'] if x['id']!='video_subtitle_font'])]
@@ -725,7 +749,7 @@ assert frozen['path']=='/frozen/original-font.otf' and frozen['sha256']=='a'*64
 `));
 test('T4 bundled preflight retains renderer Pillow all fonts and license failure gates',()=>bundledFontProbe(String.raw`
 import contextlib,io,runpy
-checker=media/'video-ip-cover-packaging/scripts/check_portable_dependencies.py'
+checker=media.parent.parent/'preset/skills/video-ip-cover-packaging/scripts/check_portable_dependencies.py'
 def check():
  out=io.StringIO()
  with contextlib.redirect_stdout(out):
@@ -788,7 +812,7 @@ def actual_cue_call(module,function,variables):
  call=next(x for x in ast.walk(fn) if isinstance(x,ast.Assign) and isinstance(x.value,ast.Call)
   and isinstance(x.value.func,ast.Name) and x.value.func.id=='timeline_cues'
   and isinstance(x.targets[0],ast.Tuple) and any(isinstance(t,ast.Name) and t.id=='cues' for t in x.targets[0].elts))
- scope={**module.__dict__,**variables};exec(compile(ast.Module(body=[call],type_ignores=[]),str(file),'exec'),scope)
+ scope={**module.__dict__,'authored_cues':None,'timeline_source_indices':variables.get('word_indices',[]),**variables};exec(compile(ast.Module(body=[call],type_ignores=[]),str(file),'exec'),scope)
  return scope['cues'],scope.get('cue_warnings',scope.get('warnings'))
 `;
 function displayPython(body){
@@ -1035,6 +1059,7 @@ import importlib.util,sys,json,hashlib,copy
 from pathlib import Path
 from unittest.mock import patch
 root=Path(sys.argv[1]);media=root/'app/input/packages/dsh-local-media-drawing'
+sys.path.insert(0,str(media))
 spec=importlib.util.spec_from_file_location('fonts_under_test',media/'font_resources.py')
 fonts=importlib.util.module_from_spec(spec);spec.loader.exec_module(fonts)
 `;
@@ -1050,8 +1075,8 @@ sub=next(r for r in refs if r['fontId']=='classic-subtitle')
 assert (sub['family'],sub['style'],sub['faceIndex'])==('Noto Sans CJK SC','Bold',0),sub
 `));
 test('T4 bundled fonts refuse valid font bytes without their bound OFL file',()=>bundledFontProbe(String.raw`
-p=media/'video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Bold.otf'
-license_path=media/'video-ip-cover-packaging/assets/fonts/LICENSE-NotoSansCJK-OFL-1.1.txt'
+p=media.parent.parent/'preset/skills/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Bold.otf'
+license_path=media.parent.parent/'preset/skills/video-ip-cover-packaging/assets/fonts/LICENSE-NotoSansCJK-OFL-1.1.txt'
 original=Path.read_bytes
 seen=[]
 def no_license(self,*args,**kwargs):
@@ -1070,19 +1095,25 @@ const bundledLayoutSetup=String.raw`
 import os, tempfile, math
 sys.path[:0]=[str(media),str(Path(os.environ.get('R67_CANONICAL_ROOT',root))/'app/input/packages/dsh-local-media-drawing')]
 import render_subtitle_png as subtitle
-p=media/'video-ip-cover-packaging/scripts/render_default_covers.py'
+p=media.parent.parent/'preset/skills/video-ip-cover-packaging/scripts/render_default_covers.py'
 spec=importlib.util.spec_from_file_location('cover_wrapper',p);wrapper=importlib.util.module_from_spec(spec);spec.loader.exec_module(wrapper)
 refs=fonts.default_fonts()
 t={'fontId':'classic-cover-title','sizeMode':'classic-fit','fontSizePx':128,'color':'#FFFFFF','stroke':{'enabled':True,'color':'#121212','widthPx':5},'align':'center','x':.5,'y':.44,'maxLines':1,'lineSpacingPx':0}
 s={**copy.deepcopy(t),'fontId':'classic-cover-subtitle','fontSizePx':64,'color':'#F2C650','stroke':{'enabled':True,'color':'#121212','widthPx':3},'enabled':True,'positionMode':'after-title','gapEm':1.25,'y':.6}
 style={'title':t,'subtitle':s,'titleAnchor':'classic-reference','textMaxWidth':.97,'safeInset':0,'overflow':'warn'}
 `;
-test('T4 bundled layout preserves real 1.25em gap and fits explicit long title lines',()=>bundledFontProbe(bundledLayoutSetup+String.raw`
+test('T4 bundled layout preserves configured 1.25em line-origin spacing and fits explicit long title lines',()=>bundledFontProbe(bundledLayoutSetup+String.raw`
 for text in ['视频AI，。','智能同事如何协作2026\n中文数字123，。！？Aa']:
  renderer,*_=wrapper.configured_renderer(text,'先完成一个真实任务',style,refs)
- layouts=renderer.measure_configured(text,'先完成一个真实任务',1080,1440,style,True)
+ layouts=renderer.measure_configured(text,'先完成一个真实任务',1080,1440,style,False)
  title,sub=[a for a,s in layouts]
- assert sub['bounds'][1]-title['bounds'][3]>=math.ceil(title['fontSize']*1.25),(title['bounds'],sub['bounds'])
+ if '\n' in text:
+  assert title['fontSize']<sub['fontSize']
+  try:renderer.measure_configured(text,'先完成一个真实任务',1080,1440,style,True)
+  except ValueError as exc:assert str(exc)=='COVER_TEXT_QUALITY_FAILED' and exc.details['failures'][0]['code']=='COVER_TITLE_HIERARCHY_INVERTED'
+  else:raise AssertionError('inverted automatic hierarchy was accepted for final output')
+ else:assert [a['records'] for a,s in renderer.measure_configured(text,'先完成一个真实任务',1080,1440,style,True)]==[a['records'] for a,s in layouts]
+ assert sub['records'][0]['drawXY'][1]-title['lastDrawY']==math.floor(title['fontSize']*1.25),(title['records'],sub['records'])
  assert '\n'.join(r['text'] for r in title['records'])==text
  assert all(0<=a['bounds'][0]<a['bounds'][2]<=1080 and 0<=a['bounds'][1]<a['bounds'][3]<=1440 for a,s in layouts)
 `));
@@ -1099,7 +1130,12 @@ with tempfile.TemporaryDirectory() as tmp:
 test('T4 bundled layout long title lines keep outlined ink separate',()=>bundledFontProbe(bundledLayoutSetup+String.raw`
 text='智能同事如何协作2026\n中文数字123，。！？Aa'
 renderer,*_=wrapper.configured_renderer(text,'先完成一个真实任务',style,refs)
-lines=renderer.measure_configured(text,'先完成一个真实任务',1080,1440,style,True)[0][0]['records']
+layouts=renderer.measure_configured(text,'先完成一个真实任务',1080,1440,style,False)
+assert layouts[0][0]['fontSize']<layouts[1][0]['fontSize']
+try:renderer.measure_configured(text,'先完成一个真实任务',1080,1440,style,True)
+except ValueError as exc:assert str(exc)=='COVER_TEXT_QUALITY_FAILED' and exc.details['failures'][0]['code']=='COVER_TITLE_HIERARCHY_INVERTED'
+else:raise AssertionError('inverted automatic hierarchy was accepted for final output')
+lines=layouts[0][0]['records']
 assert len(lines)==2 and lines[1]['visibleBbox'][1]>=lines[0]['visibleBbox'][3],lines
 `));
 
@@ -1107,15 +1143,15 @@ test('T4 bundled declarations reject a font directory symlink outside the packag
 import tempfile
 with tempfile.TemporaryDirectory() as tmp:
  base=Path(tmp)/'video-ip-cover-packaging';(base/'references').mkdir(parents=True);(base/'assets').mkdir()
- (base/'references/portable-dependencies.json').write_bytes((media/'video-ip-cover-packaging/references/portable-dependencies.json').read_bytes())
- (base/'assets/fonts').symlink_to(media/'video-ip-cover-packaging/assets/fonts',target_is_directory=True)
- with patch.object(fonts,'ROOT',Path(tmp)):
+ (base/'references/portable-dependencies.json').write_bytes((media.parent.parent/'preset/skills/video-ip-cover-packaging/references/portable-dependencies.json').read_bytes())
+ (base/'assets/fonts').symlink_to(media.parent.parent/'preset/skills/video-ip-cover-packaging/assets/fonts',target_is_directory=True)
+ with patch.object(fonts,'MEDIA_ROOT',base),patch.object(fonts,'MANIFEST_PATH',base/'references/portable-dependencies.json'),patch.dict(fonts.media_resource.__globals__,{'MEDIA_ROOT':base}):
   try:fonts.default_fonts()
   except ValueError as e:assert str(e).startswith('FONT_UNAVAILABLE'),e
   else:raise AssertionError('external font directory symlink admitted')
 `));
 test('T4 bundled declarations report malformed dependency entries as FONT_UNAVAILABLE',()=>bundledFontProbe(String.raw`
-manifest=media/'video-ip-cover-packaging/references/portable-dependencies.json';original=Path.read_text
+manifest=media.parent.parent/'preset/skills/video-ip-cover-packaging/references/portable-dependencies.json';original=Path.read_text
 for deps in [None,{},[None],[42],['not-a-dependency']]:
  with patch.object(Path,'read_text',lambda p,*a,**kw:json.dumps({'dependencies':deps}) if p==manifest else original(p,*a,**kw)):
   try:fonts.default_fonts()
@@ -1129,12 +1165,14 @@ test('T4 bundled catalog wrapper rejects external paths before stat and preserve
  const content=readFileSync(file,'utf8');
  const code=content.slice(content.indexOf('export async function getVideoSettingsFontCatalog('),content.indexOf('/** Running architecture')).replace('export async function','async function');
  const ROOT=resolve(source,'app/input/packages/dsh-local-media-drawing');
- const manifest=JSON.parse(readFileSync(resolve(ROOT,'video-ip-cover-packaging/references/portable-dependencies.json')));
- const declared=manifest.dependencies.filter(r=>['title_font','subtitle_font','video_subtitle_font'].includes(r.id)).map(r=>resolve(ROOT,'video-ip-cover-packaging',r.installed_path));
+ const {MEDIA_MANIFEST_PATH,MEDIA_FONT_ROOT,mediaResource,assertMediaPhysicalFile}=await import(pathToFileURL(resolve(ROOT,'media-resources.mjs')).href);
+ const manifest=JSON.parse(readFileSync(MEDIA_MANIFEST_PATH,'utf8'));
+ const declared=manifest.dependencies.filter(r=>['title_font','subtitle_font','video_subtitle_font'].includes(r.id)).map(r=>resolve(MEDIA_FONT_ROOT,path.basename(r.installed_path)));
  const calls={reads:[],real:[],stamps:[],child:[],verify:0};let changed=false,link=false;
- const scope={ROOT,path,os:await import('node:os'),JSON,Set,Map,structuredClone,limits:{},fontCatalogs:new Map(),recordPerformance(){},
-  fs:{async readFile(p){calls.reads.push(p);assert.equal(p,resolve(ROOT,'video-ip-cover-packaging/references/portable-dependencies.json'));return JSON.stringify(manifest)},
+ const scope={ROOT,path,MEDIA_MANIFEST_PATH,MEDIA_FONT_ROOT,mediaResource,assertMediaPhysicalFile,os:await import('node:os'),JSON,Set,Map,structuredClone,limits:{},fontCatalogs:new Map(),recordPerformance(){},
+  fs:{async readFile(p){calls.reads.push(p);assert.equal(p,MEDIA_MANIFEST_PATH);return JSON.stringify(manifest)},
       async realpath(p){calls.real.push(p);assert.ok(declared.includes(p));return link?'/outside/font.otf':p}},
+  assertMediaPhysicalFile:async filename=>{const actual=await scope.fs.realpath(filename);if(actual!==filename)fail('FONT_UNAVAILABLE')},
   sharedResourceRead:async(k,signal,load)=>{signal?.throwIfAborted();return load(signal||new AbortController().signal)},
   resourceStamp:async roots=>{calls.stamps.push(roots);return changed&&calls.stamps.length>1?'changed':'same'},
   python:async()=>({path:'/declared/python'}),verify:async()=>{calls.verify++},
@@ -1211,20 +1249,20 @@ with patch.object(renderer,'_ink_bbox',timed_ink_bbox):
 stage('complete')
 `,true));
 
-// Independent pixel oracle: the pre-optimization measurement with the unchanged
-// original draw_outlined alias, using the exact verified bundled font bytes.
+// Independent pixel oracle: native Pillow stroke alpha using the exact verified
+// bundled font bytes, without calling the renderer's drawing implementation.
 const outlinedInkPixelReference=String.raw`
 from PIL import Image, ImageDraw
 
 def reference_ink_bbox(text, font, radius):
- box=font.getbbox(text)
- padding=radius+4
+ box=font.getbbox(text,stroke_width=radius)
+ padding=4
  width,height=max(1,box[2]-box[0]+padding*2),max(1,box[3]-box[1]+padding*2)
  if width*height>16777216 or max(width,height)>32768:
   raise ValueError('TEXT_MASK_RESOURCE_LIMIT')
  mask=Image.new('L',(width,height),0)
  offset=(padding-box[0],padding-box[1])
- renderer._draw_ink_outlined(ImageDraw.Draw(mask),offset,text,font,255,255,radius)
+ ImageDraw.Draw(mask).text(offset,text,font=font,fill=255,stroke_width=radius,stroke_fill=255)
  visible=mask.getbbox()
  if visible is None:
   return None
@@ -1281,9 +1319,22 @@ with tempfile.TemporaryDirectory() as tmp:
  for index,text in enumerate(['视频AI，。','智能同事如何协作2026\n中文数字123，。！？Aa']):
   renderer,*_=wrapper.configured_renderer(text,'先完成一个真实任务',settings,refs)
   expected_path=tmp/('original-'+str(index)+'.png');actual_path=tmp/('candidate-'+str(index)+'.png')
+  if index==1:
+   # Keep the exact long-text pixel comparison in preview, and require both
+   # ink implementations to reject its inverted hierarchy before final output.
+   errors=[]
+   for label,fn in [('original',reference_ink_bbox),('candidate',renderer._ink_bbox)]:
+    out=tmp/(label+'-inverted-must-not-exist.png')
+    with patch.object(renderer,'_ink_bbox',fn):
+     try:renderer.render_configured(frame,text,'先完成一个真实任务',out,1080,1440,settings,True)
+     except ValueError as exc:errors.append((str(exc),exc.details))
+     else:raise AssertionError('inverted automatic hierarchy was accepted for final output')
+    assert not out.exists(),out
+   assert errors[0]==errors[1] and errors[0][0]=='COVER_TEXT_QUALITY_FAILED'
+   assert errors[0][1]['failures'][0]['code']=='COVER_TITLE_HIERARCHY_INVERTED'
   with patch.object(renderer,'_ink_bbox',reference_ink_bbox):
-   expected=renderer.render_configured(frame,text,'先完成一个真实任务',expected_path,1080,1440,settings,True)
-  actual=renderer.render_configured(frame,text,'先完成一个真实任务',actual_path,1080,1440,settings,True)
+   expected=renderer.render_configured(frame,text,'先完成一个真实任务',expected_path,1080,1440,settings,index==0)
+  actual=renderer.render_configured(frame,text,'先完成一个真实任务',actual_path,1080,1440,settings,index==0)
   assert actual==expected,(expected,actual)
   with Image.open(expected_path) as original,Image.open(actual_path) as candidate:
    assert original.size==candidate.size==(1080,1440)
@@ -1291,9 +1342,10 @@ with tempfile.TemporaryDirectory() as tmp:
    assert candidate_pixels==original_pixels,('final pixels changed',index)
   title_lines=[r['text'] for r in actual['text'] if r['role']=='title']
   assert '\n'.join(title_lines)==text,title_lines
-  title_box,sub_box=[r['visibleBbox'] for r in actual['roles']]
+  title_draw_y=[r['drawXY'][1] for r in actual['text'] if r['role']=='title'][-1]
+  sub_draw_y=next(r['drawXY'][1] for r in actual['text'] if r['role']=='subtitle')
   title_size=next(r['fontSize'] for r in actual['text'] if r['role']=='title')
-  assert sub_box[1]-title_box[3]>=math.ceil(title_size*1.25),actual
+  assert sub_draw_y-title_draw_y==math.floor(title_size*1.25),actual
   print('T4_INK_RENDER_REFERENCE '+json.dumps({'case':index,'measurementsEqual':True,
    'pixelsEqual':True,'rgbaSha256':hashlib.sha256(candidate_pixels).hexdigest()}),file=sys.stderr,flush=True)
  # Place real outlined glyphs across a valid canvas edge; both implementations
@@ -1312,3 +1364,40 @@ with tempfile.TemporaryDirectory() as tmp:
  assert errors[0]==errors[1] and errors[0].startswith('TEXT_OVERFLOW: title'),errors
  print('T4_INK_EDGE_REFERENCE '+json.dumps({'error':errors[0],'noOutputs':True}),file=sys.stderr,flush=True)
 `,true));
+
+// Original Build93 V4: corrected names in authored sentence timings must retain saved line capacity.
+test('T4 task3 authored correction follows saved twelve-character single-line layout',()=>displayPython(String.raw`
+import tempfile
+from font_resources import default_fonts
+f=json.loads((repo/'tests/migration/fixtures/task3-authored-subtitles.json').read_text())
+words=f['words'];before=copy.deepcopy(words);style=f['style'];plan=transcript(words);plan['source']['samples']=16*16000
+plan['segments']=[{'words':[w]} for w in words]
+units=[{'text':w['word']} for w in words]
+cues,_=actual_cue_call(editing,'prepare_edit',{'cue_plan':plan,'style':style,'word_indices':[0,1,2],
+ 'display_units':units,'authored_cues':[{'text':w['word'],'start':w['start'],'end':w['end']} for w in words]})
+assert len(cues)>3,cues
+assert [c['text'] for c in cues]==['大陈，真要按下去？','这是我们最后的机会了','三年前，','我们就已经没有退路了','按']
+assert ''.join(c['text'] for c in cues)==''.join(w['word'] for w in words)
+assert ''.join(c['display']['text'] for c in cues)==''.join(w['word'] for w in words)
+assert all(len(c['display']['text'])<=12 for c in cues),cues
+for i,w in enumerate(words):
+ parts=[c for c in cues if c['display']['sourceIndices']==[i]]
+ assert parts[0]['start']==w['start'] and parts[-1]['end']==w['end']
+ assert all(a['end']==b['start'] for a,b in zip(parts,parts[1:])),parts
+ assert ''.join(c['text'] for c in parts)==w['word']
+assert words==before
+refs=default_fonts()
+with tempfile.TemporaryDirectory(prefix='task3-subtitle-pixels-') as tmp:
+ seq=subtitle.png_sequence(cues,720,1280,Path(tmp),style,refs,24,15.083333,display=True)
+ for c,m in zip(cues,seq['measurements']):
+  assert len(m['lines'])==1 and len(m['lines'][0])<=12,m
+  assert m['lines'][0]==c['display']['text'] and m['fontSizePx']==60,m
+  assert m['strokeWidthPx']==10 and m['lineSpacingPx']==0,m
+  assert abs((m['bbox'][0]+m['bbox'][2])/2-360)<=.5,m
+  assert abs((m['bbox'][1]+m['bbox'][3])/2-1024)<=.5,m
+  assert 'SUBTITLE_LINE_CAPACITY_OVERFLOW' not in m['warnings'],m
+  with Image.open(c['png']) as pixels:assert list(pixels.getbbox())==m['bbox']
+# Existing ASR words and their real timing remain indivisible; no synthetic ASR words are created.
+raw,_=subtitle.timeline_cues([plan],style,display_units=units,source_indices=[0,1,2])
+assert [c['text'] for c in raw]==[w['word'] for w in words] and plan['words']==before
+`));

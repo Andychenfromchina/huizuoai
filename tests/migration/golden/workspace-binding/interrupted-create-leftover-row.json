@@ -1,0 +1,28 @@
+{
+  "schema": "huizuo-golden-workspace-binding-fixture.v1",
+  "class": "interrupted-create-leftover-row",
+  "synthetic": true,
+  "byteOrigin": "real-write-path with one selected global-write failure and one selected delete failure",
+  "description": "Workspace create interrupted by a selected failure of the final registry-order write (global write #3: startup bootstrap, pending marker, then the failing order write), with the record rollback delete also failing — the durable state keeps pendingMutation create plus the leftover row, exactly the recoverable state the registry spec suite pins.",
+  "workspaceDirs": [
+    "workspaces/alpha"
+  ],
+  "sessions": [],
+  "sandboxRootAtGeneration": "/private/var/folders/gf/pwsdn9l145b66dkjd8tqw2s00000gn/T/golden-wsb-gen-QNwc8q",
+  "unitText": "{\n  \"unit\": {\n    \"name\": \"workspace\",\n    \"version\": 2\n  },\n  \"global\": {\n    \"initialized\": true,\n    \"workspaceIds\": [],\n    \"archivedSessionIds\": [],\n    \"pinnedSessionIds\": [],\n    \"pendingMutation\": {\n      \"operation\": \"create\",\n      \"workspaceId\": \"e8096156-4c92-4694-b46d-399887683262\"\n    }\n  },\n  \"tables\": {\n    \"workspaces\": {\n      \"e8096156-4c92-4694-b46d-399887683262\": {\n        \"path\": \"/private/var/folders/gf/pwsdn9l145b66dkjd8tqw2s00000gn/T/golden-wsb-gen-QNwc8q/workspaces/alpha\",\n        \"title\": \"Alpha\",\n        \"sessionIds\": [],\n        \"createdAt\": \"2026-11-06T18:39:38.052Z\",\n        \"updatedAt\": \"2026-11-06T18:39:38.052Z\"\n      }\n    }\n  }\n}\n",
+  "expect": {
+    "boot": "ok",
+    "order": [],
+    "archived": [],
+    "pinned": [],
+    "recoveredState": {
+      "initialized": true,
+      "workspaceIds": [],
+      "archivedSessionIds": [],
+      "pinnedSessionIds": []
+    },
+    "removedLeftoverRows": [
+      "e8096156-4c92-4694-b46d-399887683262"
+    ]
+  }
+}

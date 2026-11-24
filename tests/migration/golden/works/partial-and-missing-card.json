@@ -1,0 +1,276 @@
+{
+  "schema": "huizuo-golden-work-fixture.v1",
+  "class": "partial-and-missing-card",
+  "synthetic": true,
+  "description": "Two rendered works: one with no delivery card (missing) and one whose card lists only the video while cover and subtitles are declared (partial). A missing card never reads as delivered; a retained partial card is a valid projection record yet never reads as complete.",
+  "ownerKey": "7ff0daf83bdad6b0e66484bd924c1ec3040b072cab88a313987ca993f9899797",
+  "ledger": {
+    "days": {},
+    "events": {},
+    "operations": {},
+    "ownerKey": "7ff0daf83bdad6b0e66484bd924c1ec3040b072cab88a313987ca993f9899797",
+    "revision": 1,
+    "schemaVersion": 1,
+    "works": {
+      "golden-work-missing": {
+        "cwd": "/golden/cwd",
+        "displayId": "GOLDEN-9003",
+        "grants": {
+          "session": {
+            "enabled": true,
+            "revision": 1
+          }
+        },
+        "task": {
+          "sessionId": "golden-session-works",
+          "taskId": "golden-task-works"
+        },
+        "versions": [
+          {
+            "artifacts": [
+              {
+                "bytes": 2000,
+                "height": 1920,
+                "kind": "video",
+                "parentSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "path": "/golden/out/final.mp4",
+                "renderGraphVersion": 1,
+                "role": "final-video",
+                "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "width": 1080
+              },
+              {
+                "bytes": 1000,
+                "height": 1440,
+                "kind": "cover",
+                "orientation": "vertical",
+                "path": "/golden/out/cover.png",
+                "platform": "douyin",
+                "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "width": 1080
+              }
+            ],
+            "kind": "make",
+            "operationId": "golden-op-missing",
+            "receipt": {
+              "artifacts": [
+                {
+                  "bytes": 2000,
+                  "height": 1920,
+                  "kind": "video",
+                  "parentSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "path": "/golden/out/final.mp4",
+                  "renderGraphVersion": 1,
+                  "role": "final-video",
+                  "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "width": 1080
+                },
+                {
+                  "bytes": 1000,
+                  "height": 1440,
+                  "kind": "cover",
+                  "orientation": "vertical",
+                  "path": "/golden/out/cover.png",
+                  "platform": "douyin",
+                  "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "width": 1080
+                }
+              ],
+              "manifest_path": "/golden/out/manifest.json",
+              "manifest_sha256": "6666666666666666666666666666666666666666666666666666666666666666",
+              "operation_id": "golden-op-missing",
+              "output_root": "/golden/out",
+              "redo_of_version": null,
+              "request_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "schema_version": "baishang-video-settings-render.v1",
+              "session_id": "golden-session-works",
+              "task_id": "golden-task-works",
+              "version": 1
+            },
+            "requestDigest": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "reservationId": "golden-res-m1",
+            "status": "COMPLETED",
+            "version": 1
+          }
+        ],
+        "workId": "golden-work-missing"
+      },
+      "golden-work-partial": {
+        "cwd": "/golden/cwd",
+        "displayId": "GOLDEN-9004",
+        "grants": {
+          "session": {
+            "enabled": true,
+            "revision": 1
+          }
+        },
+        "task": {
+          "sessionId": "golden-session-works",
+          "taskId": "golden-task-works"
+        },
+        "versions": [
+          {
+            "artifacts": [
+              {
+                "bytes": 2000,
+                "height": 1920,
+                "kind": "video",
+                "parentSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "path": "/golden/out/final.mp4",
+                "renderGraphVersion": 1,
+                "role": "final-video",
+                "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "width": 1080
+              },
+              {
+                "bytes": 1000,
+                "height": 1440,
+                "kind": "cover",
+                "orientation": "vertical",
+                "path": "/golden/out/cover.png",
+                "platform": "douyin",
+                "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "width": 1080
+              },
+              {
+                "bytes": 200,
+                "kind": "subtitle",
+                "path": "/golden/out/final.srt",
+                "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+              }
+            ],
+            "kind": "make",
+            "operationId": "golden-op-partial",
+            "receipt": {
+              "artifacts": [
+                {
+                  "bytes": 2000,
+                  "height": 1920,
+                  "kind": "video",
+                  "parentSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "path": "/golden/out/final.mp4",
+                  "renderGraphVersion": 1,
+                  "role": "final-video",
+                  "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "width": 1080
+                },
+                {
+                  "bytes": 1000,
+                  "height": 1440,
+                  "kind": "cover",
+                  "orientation": "vertical",
+                  "path": "/golden/out/cover.png",
+                  "platform": "douyin",
+                  "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "width": 1080
+                },
+                {
+                  "bytes": 200,
+                  "kind": "subtitle",
+                  "path": "/golden/out/final.srt",
+                  "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+                }
+              ],
+              "manifest_path": "/golden/out/manifest.json",
+              "manifest_sha256": "6666666666666666666666666666666666666666666666666666666666666666",
+              "operation_id": "golden-op-partial",
+              "output_root": "/golden/out",
+              "redo_of_version": null,
+              "request_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "schema_version": "baishang-video-settings-render.v1",
+              "session_id": "golden-session-works",
+              "task_id": "golden-task-works",
+              "version": 1
+            },
+            "record": {
+              "files": [
+                {
+                  "icon": "video",
+                  "kind": "video",
+                  "label": "成片",
+                  "mime": "video/mp4",
+                  "mtimeMs": 1761000000000,
+                  "name": "final.mp4",
+                  "path": "/golden/out/final.mp4",
+                  "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "size": 2000,
+                  "token": "golden-token"
+                }
+              ],
+              "headline": "视频已产出。",
+              "platforms": [
+                {
+                  "account": "golden-account",
+                  "detail": "本报告不包含发布动作。",
+                  "name": "抖音",
+                  "observed_at": "未核验",
+                  "status": "未要求发布"
+                }
+              ],
+              "schema_version": "baishang-delivery-tool-payload.v1",
+              "source_input_path": "/golden/source.mp4",
+              "source_input_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "status": "PRODUCED_LOCAL",
+              "summary": "本地视频文件已验证可交付；质检、字幕、封面和发布状态分别列出。",
+              "task_id": "golden-task-works",
+              "work_ref": {
+                "displayId": "GOLDEN-9004",
+                "operationId": "golden-op-partial",
+                "version": 1,
+                "workId": "golden-work-partial"
+              }
+            },
+            "requestDigest": "1111111111111111111111111111111111111111111111111111111111111111",
+            "reservationId": "golden-res-p1",
+            "status": "COMPLETED",
+            "version": 1
+          }
+        ],
+        "workId": "golden-work-partial"
+      }
+    }
+  },
+  "expect": {
+    "revision": 1,
+    "works": {
+      "golden-work-missing": {
+        "versions": [
+          [
+            1,
+            "COMPLETED"
+          ]
+        ],
+        "card": {
+          "declaredKinds": [
+            "video",
+            "cover"
+          ],
+          "hasRecord": false,
+          "missing": [],
+          "complete": false
+        }
+      },
+      "golden-work-partial": {
+        "versions": [
+          [
+            1,
+            "COMPLETED"
+          ]
+        ],
+        "card": {
+          "declaredKinds": [
+            "video",
+            "cover",
+            "subtitle"
+          ],
+          "hasRecord": true,
+          "missing": [
+            "cover",
+            "subtitles"
+          ],
+          "complete": false
+        }
+      }
+    }
+  }
+}

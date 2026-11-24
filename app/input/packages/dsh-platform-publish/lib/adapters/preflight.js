@@ -12,7 +12,7 @@ export const PREFLIGHT_SCHEMA = 'huizuo-platform-preflight.v1';
 export const PREFLIGHT_PAGES = Object.freeze({
   douyin: Object.freeze({ origin: 'https://creator.douyin.com', url: 'https://creator.douyin.com/creator-micro/home', loginUrl: 'https://creator.douyin.com/creator-micro/home' }),
   kuaishou: Object.freeze({ origin: 'https://cp.kuaishou.com', url: 'https://cp.kuaishou.com/article/manage/video', loginUrl: 'https://cp.kuaishou.com/article/manage/video' }),
-  wechat_channels: Object.freeze({ origin: 'https://channels.weixin.qq.com', url: 'https://channels.weixin.qq.com/platform', loginUrl: 'https://channels.weixin.qq.com/platform' }),
+  wechat_channels: Object.freeze({ origin: 'https://channels.weixin.qq.com', url: 'https://channels.weixin.qq.com/platform', loginUrl: 'https://channels.weixin.qq.com/login.html' }),
 });
 
 // In-page read (bound with the selector map's `preflight` step).

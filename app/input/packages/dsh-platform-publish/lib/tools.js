@@ -1,4 +1,7 @@
-import { isHumanPublishTask } from './publish-consent.js';
+import { platformsNamedByUser, publishConsentDecision } from './publish-consent.js';
+export { platformsNamedByUser };
+import { readScheduledTaskSource } from '../../dsh-delivery-results/lib/schedule-task-source.js';
+import { publishTaskRootId } from './publish-task-dialogue-authority.js';
 import { isDirectHumanSource } from './publish-task-dialogue-authority.js';
 import { isAbsolute, resolve } from "node:path";
 import { PLATFORMS, getPlatformRegistration } from './platform-registry.js';
@@ -142,7 +145,9 @@ export function currentTurnDirectHumanPublishAuthorization(exec,sessionAuthority
   const scope=request.platforms??null;
   if(scope!==null&&(!Array.isArray(scope)||!scope.length||new Set(scope).size!==scope.length||scope.some(p=>!getPlatformRegistration(p))))
     throw new PlatformBridgeError('DIRECT_PUBLISH_INPUT_INVALID','平台集合必须非空、无重复且适配器已登记',400);
-  const plan=resolveGoalPublishAuthority(exec,events,start,sessionAuthority,isDirectHumanSource);
+  const scheduled=readScheduledTaskSource(exec,sessionAuthority,isDirectHumanSource,
+    text=>['APPROVE','APPROVE_AND_REMEMBER'].includes(publishConsentDecision(text)));
+  const plan=scheduled?null:resolveGoalPublishAuthority(exec,events,start,sessionAuthority,isDirectHumanSource);
   const withResolvedIntent=(authority,human)=>{
     const resolvedIntent=resolvePublishCleanupIntent(events,isDirectHumanSource,human,request);
     const facts=resolvedIntent.cleanup_facts;
@@ -153,6 +158,16 @@ export function currentTurnDirectHumanPublishAuthorization(exec,sessionAuthority
       cleanup_facts:facts.filter(f=>f.kind==='DRAFT_ABSENT'),question_answers:facts.filter(f=>f.question).map(f=>({...f.question,reported_at:f.reported_at}))};
     return {...authority,resolvedIntent};
   };
+  if(scheduled) {
+    const {origin,planContext,assertActivePlan}=scheduled;
+    const authority={humanMessageId:origin.event.data.id,turn:origin.turn,authorizationText:origin.text,
+      authorizationTextDigest:bytesDigest(Buffer.from(origin.text,'utf8')),
+      capturedAt:capturedAtFromDirectHumanEvent(origin.event,'DIRECT_PUBLISH_AUTH_EVENT_TIME_REQUIRED','定时计划来源'),
+      requestedPlatforms:scope??[],useDefaultPlatforms:scope===null,planContext,assertActivePlan};
+    if(Object.hasOwn(request,'taskIntentId')&&request.taskIntentId!==publishTaskRootId(authority))
+      throw new PlatformBridgeError('DIRECT_PUBLISH_TASK_SOURCE_UNBOUND','原任务ID与本次定时投递不一致',409);
+    return withResolvedIntent(authority,origin.event);
+  }
   if(plan) {
     const {origin,planContext,assertActivePlan}=plan;
     if(Object.hasOwn(request,'taskIntentId')&&request.taskIntentId!==bytesDigest(Buffer.from(JSON.stringify([
@@ -177,8 +192,9 @@ export function currentTurnDirectHumanPublishAuthorization(exec,sessionAuthority
       throw new PlatformBridgeError('PUBLISH_INTENT_ORIGIN_UNBOUND','确认卡的来源消息不在本会话中',409);
   } else human=events.slice(start+1).findLast(isHuman);
   if(!human)throw new PlatformBridgeError('DIRECT_PUBLISH_AUTH_SESSION_REQUIRED','未取得当前人工来源或有效Host计划轮次',409);
-  const dialogue=resolvePublishTaskDialogue(events,events.indexOf(human),isDirectHumanSource,request);
+  const dialogue=resolvePublishTaskDialogue(events,events.indexOf(human),isDirectHumanSource,request,exec.agent.session);
   assertBranchHasLocalPublishTask(exec,dialogue);
+  if(dialogue?.sourceHuman){human=dialogue.sourceHuman;humanTurn=dialogue.sourceTurn;}
   const humanText=Array.isArray(human.data.content)?human.data.content.filter(p=>p?.type==='text'&&typeof p.text==='string').map(p=>p.text).join('\n'):'';
   const authorizationText=dialogue?.authorizationText??normalizeHumanCommandText(humanText);
   if(typeof human.data.id!=='string'||!human.data.id)throw new PlatformBridgeError('DIRECT_PUBLISH_AUTH_MESSAGE_ID_REQUIRED','真实来源缺少消息ID',409);
@@ -239,8 +255,7 @@ async function followUpAfterError(followups, publisher, exec, rootIntentId, mani
 }
 
 function taskRootId(authority) {
-  return bytesDigest(Buffer.from(JSON.stringify(['baishang-direct-human-publish-intent.v1',
-    authority.humanMessageId, authority.turn, authority.authorizationText]), 'utf8'));
+  return publishTaskRootId(authority);
 }
 
 function confirmationRequired(card) {
@@ -277,6 +292,9 @@ function repostApproval(resolved) {
 
 // The plan card shows the objective the user approves (each run's work is chosen by it).
 function planObjectiveText(exec, sessionAuthority) {
+  const scheduled=readScheduledTaskSource(exec,sessionAuthority,isDirectHumanSource,
+    text=>['APPROVE','APPROVE_AND_REMEMBER'].includes(publishConsentDecision(text)));
+  if(scheduled)return scheduled.objective;
   try { const goal = sessionAuthority?.currentGoal?.(exec.agent); return typeof goal?.objective === 'string' ? goal.objective : null; }
   catch { return null; }
 }
@@ -421,28 +439,6 @@ async function assertCardAccounts(intent, checked, platforms, intentAuthority = 
   }
 }
 
-// P-1 (round 4, review): which platforms start ticked on a card is the Host's
-// reading of the user's own message, never the employee's argument alone. It is
-// deliberately narrow: a platform starts ticked only when the user asked to publish
-// there (「发到抖音和快手」「发布这条视频到抖音」「快手也发」) or said every platform
-// (「三个平台」). A message with a negation or an exclusion ticks nothing. A miss
-// only means the user ticks it; a wrong tick is what this must avoid.
-const PLATFORM_WORDS = Object.freeze([['wechat_channels', '微信视频号|视频号|wechat[ _]?channels'], ['douyin', '抖音|douyin'], ['kuaishou', '快手|kuaishou']]);
-const NAMES = PLATFORM_WORDS.map(([, words]) => words).join('|');
-const NAME_LIST = `(?:${NAMES})(?:\\s*[、,，和与及跟/]\\s*(?:${NAMES}))*`;
-const PUBLISH_THEN_NAMES = new RegExp(`(?:发布|发|上传|投)(?:[^，。！？,.!?、；;\\n]{0,8}?(?:到|去|在|上))?\\s*(${NAME_LIST})`, 'giu');
-const NAMES_THEN_PUBLISH = new RegExp(`(${NAME_LIST})\\s*(?:都|也|再|上)?\\s*(?:发布|发|上传)`, 'giu');
-const EVERY_PLATFORM = /(?:全部|所有|三个|3个|每个|各个)平台|(?<![安完健齐])全平台/u;
-const NOT_THERE = /不要|不用|不发|别发|先别|除了|其他|其它|以外|之外|除去|排除/u;
-export function platformsNamedByUser(text, offered) {
-  if (typeof text !== 'string' || !Array.isArray(offered) || NOT_THERE.test(text)) return [];
-  if (EVERY_PLATFORM.test(text)) return [...offered];
-  const named = new Set();
-  for (const pattern of [PUBLISH_THEN_NAMES, NAMES_THEN_PUBLISH]) for (const match of text.matchAll(pattern))
-    for (const [platform, words] of PLATFORM_WORDS) if (new RegExp(words, 'iu').test(match[1])) named.add(platform);
-  return offered.filter(platform => named.has(platform));
-}
-
 function annotatePreflight(facts, checked) {
   if (checked?.passed) for (const item of facts.platforms) {
     const seen = checked.passed.platforms[item.platform];
@@ -474,6 +470,7 @@ async function workSubmissions({ taskStates, publisher, manifestPath, platforms,
   const blocked = [];
   const MAY = ['SUBMIT_CLICKED', 'SUBMITTED', 'VERIFIED', 'UNKNOWN_AFTER_SUBMIT'];
   // A continuation's own task, by its id (its record may name an earlier work version, or none).
+  if(ownTask&&list.includes('kuaishou'))await publisher.recoverBeforeFileSupport?.({manifestPath,taskId:ownTask,platform:'kuaishou'});
   const own = ownTask && typeof taskStates.list === 'function' ? await taskStates.list(ownTask).catch(() => []) : [];
   for (const platform of list) {
     // A possible submit, or a stop after the same error twice (owner, 14 Oct 08:24). A repost
@@ -652,11 +649,15 @@ async function gatePublishIntent({ intentAuthority, publisher, exec, sessionAuth
   const binding = await publisher.readManifestBinding(args.manifestPath, intent.content_platforms ?? intent.platforms);
   const runPlatforms = platforms ?? intent.platforms;
   const cleanup = cleanupForCard(authority);
+  // A plan approval names no task. The one task it may continue is the task this same verified occurrence started:
+  // the child's durable root is this occurrence's own task root. Every other child keeps the exact task mismatch.
+  const planChild = intent.scope.kind === 'PLAN' && kind === 'resume' && taskRef
+    && await publisher.taskRootOf?.(taskRef)?.catch(() => null) === taskRootId(authority);
   const { firstUse } = await intentAuthority.verify({ cardId: args.confirmationId, sessionId,
     manifestPath: binding.manifest_path, manifestSha256: binding.manifest_sha256, contentSha256: binding.content_sha256,
     visibility: selectedVisibility(binding, runPlatforms.filter(p => intent.platforms.includes(p))),
     resolvedIntentSha256: repostApproval(cleanup) ? canonicalDigest(repostApproval(cleanup)) : null,
-    platforms: runPlatforms, taskRef: taskRef ?? null, plan: planOf(authority) });
+    platforms: runPlatforms, taskRef: planChild ? null : taskRef ?? null, plan: planOf(authority) });
   if (branchResume && firstUse) branchTaskRequired();
   // PB-09: a platform of this work that another task may already have submitted
   // (since this card was made) is read only. Checked after verify (only a valid
@@ -680,9 +681,7 @@ async function gatePublishIntent({ intentAuthority, publisher, exec, sessionAuth
 
 function dialogueConfirmation(card, remembered) {
   return { status: 'CONFIRMATION_REQUIRED', confirmationId: card.card_id,
-    message: '请在对话中确认是否发布这份作品。可直接说“发布”或用自己的话确认。' +
-      '本次确认仅用于当前任务。可明确说“确认发布，记住发布授权”，允许本对话内相同平台、账号和可见范围的后续发布；新会话、重启或新增平台仍须先确认。' +
-      (remembered?.enabled ? '已保存你的记住授权偏好；它不会代替本次首次确认。' : '') +
+    message: (card.scope.kind==='PLAN' ? '请确认这项计划及下列平台账号。确认后，本次及后续未变更的计划运行会在相同平台、账号和可见范围内发布；可以撤销发布授权或暂停计划。' : '请确认下列作品、平台账号及可见范围。此处需要核对实际变更，或遵循你设置的每次确认；可以用自己的话答复。') +
       '说“撤销发布授权”或“以后每次确认”可撤销；“取消”只取消当前任务。',
     // Cover paths belong to the Host binding, never the dialogue preview.
     preview: { platforms: card.platforms, items: card.items.map(item => ({ ...item,
@@ -697,22 +696,38 @@ async function gateConversationPublishIntent({ intentAuthority, publisher, exec,
   const sessionId = sessionIdOf(exec);
   const requestKey = canonicalDigest(['publish-login-resume.v1', kind, args.manifestPath ?? null, platforms ?? null,
     args.planApproval === true, taskRef ?? null, Object.hasOwn(args, 'confirmationId') ? args.confirmationId : null]);
-  let pending = consent.pendingCard(exec, member, args);
-  if (args.confirmationId && !pending) throw new PlatformBridgeError('PUBLISH_CARD_SESSION_MISMATCH', '发布确认不属于当前用户的待发布作品', 409);
+  let pending;
+  try { pending = consent.pendingCard(exec, member, args); }
+  catch (error) { if (error.code !== 'PUBLISH_CARD_NOT_FOUND') throw error; }
+  if (args.confirmationId && pending === null) throw new PlatformBridgeError('PUBLISH_CARD_SESSION_MISMATCH', '发布确认不属于当前用户的待发布作品', 409);
+  const originalTaskOrigin = !pending && taskRef && typeof publisher.taskOrigin === 'function' ? await publisher.taskOrigin(taskRef) : null;
   const request = { platforms, ...(Object.hasOwn(args, 'intentResolution') ? { intentResolution: args.intentResolution } : {}),
     ...(taskRef && kind === 'direct' ? { taskIntentId: taskRef } : {}),
-    ...(pending ? { originHumanMessageId: pending.card.origin.human_message_id, originTurn: pending.card.origin.turn } : {}) };
+    ...(pending ? { originHumanMessageId: pending.card.origin.human_message_id, originTurn: pending.card.origin.turn }
+      : originalTaskOrigin ? { originHumanMessageId: originalTaskOrigin.human_message_id, originTurn: originalTaskOrigin.turn } : {}) };
   let authority;
   try { authority = currentTurnDirectHumanPublishAuthorization(exec, sessionAuthority, request); }
   catch (error) {
     // Existing tasks retain their own native source through login/continuation turns.
-    const origin = taskRef && typeof publisher.taskOrigin === 'function' ? await publisher.taskOrigin(taskRef) : null;
+    const origin = originalTaskOrigin ?? (taskRef && typeof publisher.taskOrigin === 'function' ? await publisher.taskOrigin(taskRef) : null);
     const waited = !origin ? loginWatcher?.originFor?.(sessionId, requestKey) : null;
     if ((!origin && !waited) || error.code !== 'DIRECT_PUBLISH_AUTH_SESSION_REQUIRED') throw error;
     authority = currentTurnDirectHumanPublishAuthorization(exec, sessionAuthority, { ...request,
       originHumanMessageId: origin ? origin.human_message_id : waited.humanMessageId, originTurn: origin ? origin.turn : waited.turn });
   }
+  // A historical scheduled root named with a cleanup fact is continued under the human who made this request (the
+  // deletion and the instruction to publish again), not under the plan's creator that the task records name. The card
+  // created below keeps that origin and its later confirmation reads it back from the card, so neither the confirming
+  // message nor a nominated older fact can stand in for it. The publisher still proves root, child, work and fact.
+  if (!pending && originalTaskOrigin && authority.dialogueContext?.scheduled_task_root_id !== undefined && cleanupForCard(authority)) {
+    const { originHumanMessageId: _recordedId, originTurn: _recordedTurn, ...initiating } = request;
+    authority = currentTurnDirectHumanPublishAuthorization(exec, sessionAuthority, initiating);
+  }
   consent.assertTaskActive(exec, authority.humanMessageId);
+  // A new saved occurrence uses the existing scoped plan grant. The same
+  // occurrence (or an explicitly named card) still verifies the exact preview.
+  if (pending?.confirmed && !args.confirmationId && authority.planContext?.kind === 'schedule'
+    && pending.scheduleExecution && pending.scheduleExecution !== authority.planContext.execution_id) pending = null;
   if (pending?.confirmed && !args.confirmationId) {
     const cleanup = repostApproval(cleanupForCard(authority));
     const changedCleanup = (pending.card.cleanup?.resolved_intent_sha256 ?? null) !== (cleanup ? canonicalDigest(cleanup) : null);
@@ -723,8 +738,6 @@ async function gateConversationPublishIntent({ intentAuthority, publisher, exec,
     // through the unchanged scope/content gate and cannot approve these changes.
     if (changedOperation || changedCleanup) pending = null;
   }
-  if (!authority.planContext && !taskRef && !pending && !isHumanPublishTask(authority.authorizationText))
-    throw new PlatformBridgeError('DIRECT_PUBLISH_TASK_REQUIRED', '需要当前用户的真实发布任务；记住的授权不会自行创建发布任务', 409);
   const prior = kind === 'direct' && args.planApproval !== true
     ? await workSubmissions({ taskStates, publisher, manifestPath: args.manifestPath, platforms, authority, exceptTask: taskRef ?? null, ownTask: taskRef ?? taskRootId(authority) }) : null;
   if (prior?.blocked.length) {
@@ -736,13 +749,18 @@ async function gateConversationPublishIntent({ intentAuthority, publisher, exec,
   if (pending && modeChange && args.confirmationId) throw new PlatformBridgeError('PUBLICATION_MODE_MISMATCH',
     '发布模式与已展示作品不符；请重新展示作品并由用户确认', 409);
   if (pending && modeChange) pending = null; // Changed choice gets a fresh native preview, never inherited approval.
-  if (pending && !pending.confirmed) return withPrior({ card: dialogueConfirmation(pending.card, remembered) });
-  if (pending?.confirmed) {
+  if (pending) {
     const checked = await preflightGate({ preflight, loginWatcher, exec, platforms: platforms ?? pending.card.platforms,
       resumeHint: '继续已在对话中确认的发布', origin: { humanMessageId: authority.humanMessageId, turn: authority.turn }, request: requestKey, allowPartial:kind==='direct' });
     if (checked?.blocked) return withPrior(checked);
     checkedAccounts = checked;
     member.assertCurrent();
+    if (pending.confirmed && !args.confirmationId &&
+      (await publisher.readManifestBinding(args.manifestPath)).manifest_sha256 !== pending.card.manifest_sha256) {
+      await assertCardAccounts(await intentAuthority.intentForCard(pending.card.card_id), checked,
+        platforms ?? pending.card.platforms, intentAuthority);
+      pending = null;
+    }
   }
   if (!pending) {
     const plan = authority.planContext ? { goal_id: authority.planContext.id, objective_sha256: authority.planContext.objective_sha256 } : null;
@@ -750,27 +768,13 @@ async function gateConversationPublishIntent({ intentAuthority, publisher, exec,
     if (created && (plan || taskRef || cleanupForCard(authority))) throw new PlatformBridgeError('PUBLISH_PLAN_CARD_NOT_AVAILABLE', '仅当前用户新建的计划可请求计划授权', 409);
     const approvedPlan = plan && remembered?.plans?.find(p => p.session_id === sessionId && p.goal_id === plan.goal_id && p.objective_sha256 === plan.objective_sha256);
     if (approvedPlan && modeChange) throw new PlatformBridgeError('PUBLICATION_MODE_MISMATCH', '计划发布模式变更需重新确认计划', 409);
-    if (plan && !approvedPlan) throw new PlatformBridgeError('PUBLISH_PLAN_CONFIRMATION_REQUIRED', '这个计划尚未由用户在对话中确认，请先确认计划', 409);
     const runPlatforms = platforms ?? (await publisher.readManifestBinding(args.manifestPath, 'manifest')).platforms;
-    const checked = await preflightGate({ preflight, loginWatcher, exec, platforms: runPlatforms, resumeHint: '继续当前对话发布任务',
+    const checked = checkedAccounts ?? await preflightGate({ preflight, loginWatcher, exec, platforms: runPlatforms, resumeHint: '继续当前对话发布任务',
       origin: { humanMessageId: authority.humanMessageId, turn: authority.turn }, request: requestKey, autoResume: !plan, allowPartial:kind==='direct' });
     if (checked?.blocked) return withPrior(checked);
     checkedAccounts = checked;
     member.assertCurrent();
     exec.signal?.throwIfAborted();
-    // Reuse an actual scoped confirmation, never turn a saved preference or
-    // the initial task sentence into a fabricated ONCE click on a new card.
-    if (!modeChange && !cleanupForCard(authority) && (approvedPlan ||
-      remembered?.enabled && intentAuthority.hasConversationApproval?.(sessionId))) {
-      const result = await gatePublishIntent({ intentAuthority, publisher, exec, sessionAuthority,
-        args, platforms: runPlatforms, taskRef, kind, preflight: null, loginWatcher: null, taskStates });
-      if (result.card?.card) {
-        consent.rememberPending(exec, member, result.card.card);
-        return withPrior({ card: dialogueConfirmation(result.card.card, remembered) });
-      }
-      if (!result.authority) return withPrior(result);
-      return protect(result, result.intent);
-    }
     const written = await modeChange?.();
     try {
     member.assertCurrent(); exec.signal?.throwIfAborted();
@@ -787,9 +791,21 @@ async function gateConversationPublishIntent({ intentAuthority, publisher, exec,
         : { kind: 'TASK', taskRef: taskRef ?? null, acceptVisiblePreview: kind === 'resume' },
       request: { platforms: runPlatforms }, facts, resolvedIntent: cleanupForCard(authority) });
     member.assertCurrent();
-    consent.rememberPending(exec, member, card);
-    return withPrior({ card: dialogueConfirmation(card, remembered) });
+    pending = consent.rememberPending(exec, member, card,
+      authority.planContext?.kind === 'schedule' ? authority.planContext.execution_id : null);
     } catch (error) { await written?.restore?.().catch(() => {}); throw error; }
+  }
+  if (!pending.confirmed) {
+    if (remembered?.ask_each_time || modeChange || cleanupForCard(authority) || args.planApproval === true)
+      return withPrior({ card: dialogueConfirmation(pending.card, remembered) });
+    // The resolved native human task is already the instruction to publish.
+    // Keep the existing content/account binding without requiring a second reply.
+    member.assertCurrent(); exec.signal?.throwIfAborted();
+    await intentAuthority.confirm({ cardId: pending.card.card_id, sessionId, platforms: pending.card.platforms,
+      approval: 'ONCE', clickingUser: { id: member.accountOwner.memberId, channel: 'native-user-message' } });
+    pending.confirmed = true;
+    pending.confirmationSeq = pending.afterSeq;
+    pending.revision = remembered?.revision ?? null;
   }
   const intent = await intentAuthority.intentForCard(pending.card.card_id);
   // Reuse the existing scope/content/cleanup/plan/idempotency gate with a freshly
@@ -880,7 +896,7 @@ export function createDirectHumanPublishTool(publisher, workspaceRoot, sessionAu
   const taskStates = publisher.taskStates ?? null;
   return {
     name: DIRECT_HUMAN_PUBLISH_TOOL,
-    description: "Publish only the work the current human asked to publish. First call returns a work preview and asks for natural confirmation in chat. On a native human reply such as 发布 or 确认发布, call again with the same work (confirmationId is optional, only a locator). No Publish button is required. Ordinary confirmation authorizes only this task. Explicit remembering saves a preference and may authorize subsequent work within this same confirmed conversation scope. A new session, restart or newly added platform still requires its first visible confirmation card; saved preference is never approval by itself. It never creates tasks itself. 取消 cancels this task; 撤销发布授权 or 以后每次确认 revokes the remembered setting. Respect scope, visible preview, existing taskIntentId, read-only UNKNOWN recovery and single-submit idempotency.",
+    description: "Publish only the work the current human asked to publish. A clear native human publishing request proceeds with its existing work and platform scope; first use, a new session or restart does not require a second instruction. When actual scope/content changes need clarification or the user chose confirmation each time, show the work preview and accept a natural reply (confirmationId only locates that preview). No fixed phrase or Publish button is required. Saved preferences do not create tasks themselves. 取消 cancels this task; 撤销发布授权 or 以后每次确认 revokes the remembered setting. Respect scope, visible preview, existing taskIntentId, read-only UNKNOWN recovery and single-submit idempotency.",
     parameters: {
       type: "object",
       additionalProperties: false,
@@ -970,6 +986,16 @@ export function createDirectHumanPublishTool(publisher, workspaceRoot, sessionAu
             ...(r.needs_support ? { needs_support: true, error_code: r.needs_support.code } : {}) })), publish_task: view };
       }
       const authority = bindContinuationScope(gate.authority, { acceptVisiblePreview: gate.acceptVisiblePreview ?? gate.intent.scope?.accept_visible_preview === true });
+      const approval=verifiedApprovalOf(authority);
+      const publicationAccounts=Object.fromEntries(Object.entries(intentAuthority.boundAccounts(gate.intent)??{}).filter(([platform,account])=>account?.name&&(platform==='kuaishou'||account.id)).map(([platform,account])=>[platform,{
+        schema_version:'baishang-confirmed-publication-account.v1',confirmation_intent_id:gate.intent.intent_id,
+        confirmation_intent_sha256:canonicalDigest(gate.intent),session_id:sessionIdOf(exec),platform,
+        package_id:gate.intent.package_id,manifest_sha256:gate.intent.manifest_sha256,source_video_sha256:gate.intent.video_sha256,
+        account:{name:account.name,id:account.id},
+      }]));
+      if(approval)brandVerifiedAuthority(authority,{...approval,publicationAccounts});
+      if(approval?.content&&typeof intentAuthority.assertHistoricalAccount==='function')brandVerifiedAuthority(authority,{...approval,publicationAccounts,
+        assertHistoricalAccount:binding=>intentAuthority.assertHistoricalAccount({...binding,currentIntentId:approval.intent_id})});
       const input = { manifestPath: args.manifestPath, platforms: gate.runPlatforms ?? platforms ?? gate.platforms ?? gate.intent.platforms,
         ...publisherInput(args, ['publicationModes']) };
       let result;
@@ -1027,7 +1053,7 @@ export function createDirectHumanResumeComposeTool(publisher, workspaceRoot, ses
   const flagKeys = ['retireFailedUpload','coverAction','priorResumeId','rebindCover','repairCoverTab','confirmUploadedCover','finishCover','preservePortrait','confirmVisibleCovers','finalizeAppliedCover'];
   return {
     name: DIRECT_HUMAN_RESUME_COMPOSE_TOOL,
-    description: "Resume the exact original Host-owned page of an existing user publishing task without reuploading video. Authorization is confirmed in chat for this task. Explicit remembering is limited by the original conversation scope; a new session or restart still requires its first visible confirmation card. If confirmation is required, show the returned preview, wait for a real human reply and repeat the same arguments. confirmationId is only a locator, never permission. Preserve original source/page identity and the single submit transaction; never replay submitted or uncertain writes. Existing cover and recovery flags keep their meanings.",
+    description: "Resume the exact original Host-owned page of an existing user publishing task without reuploading video. Authority comes from the original task: the binding gate checks the same occurrence, member, platform and scope, and when valid existing authority admits the task it continues directly; first use, a new session or a restart does not by itself require another confirmation. Ask only when the gate returns CONFIRMATION_REQUIRED (the user chose confirmation each time, a plan approval or consent decision is genuinely required, or the owner or scope changed): then show the returned preview, wait for a real human reply and repeat the same arguments. confirmationId is only a locator, never permission. Preserve original source/page identity and the single submit transaction; never replay submitted or uncertain writes. Existing cover and recovery flags keep their meanings.",
     parameters: {
       type: "object",
       additionalProperties: false,
@@ -1081,21 +1107,52 @@ export function createDirectHumanResumeComposeTool(publisher, workspaceRoot, ses
         records: { [rest.platform]: await storedRow() }, card: gate.card.card ?? { ...gate.card.preview, card_id: gate.card.confirmationId }, manifestPath: rest.manifestPath }) };
       // The publisher's resume contract takes exactly these authority fields.
       const full = gate.authority;
-      const authority = brandVerifiedAuthority(bindContinuationScope({ humanMessageId: full.humanMessageId, turn: full.turn,
+      // A readback fact from this verified card, not a future execution grant.
+      const account = intentAuthority.boundAccounts(gate.intent)?.[rest.platform];
+      const resumeAccount = account?.name && (account.id || rest.platform==='kuaishou'&&account.id===null) ? {
+        schema_version:'baishang-confirmed-resume-account.v1',
+        confirmation_intent_id:gate.intent.intent_id,confirmation_intent_sha256:canonicalDigest(gate.intent),
+        session_id:sessionIdOf(exec),intent_id:rest.intentId,platform:rest.platform,
+        package_id:gate.intent.package_id,manifest_sha256:gate.intent.manifest_sha256,source_video_sha256:gate.intent.video_sha256,
+        account:{name:account.name,id:account.id},
+      } : null;
+      let authority = brandVerifiedAuthority(bindContinuationScope({ humanMessageId: full.humanMessageId, turn: full.turn,
         authorizationText: full.authorizationText, capturedAt: full.capturedAt,
         ...(full.planContext ? { planContext: full.planContext, assertActivePlan: full.assertActivePlan } : {}) },
       { acceptVisiblePreview: gate.acceptVisiblePreview ?? gate.intent.scope?.accept_visible_preview === true }),
       // Resume continues the task's own sealed snapshot; its content was checked when the task started.
-      { ...verifiedApprovalOf(full), content: null });
+      { ...verifiedApprovalOf(full), content: null, resumeAccount });
+      // A failed copy-revision TASK may already be FILE_SELECTED. Keep its
+      // explicit copy revision on the original TASK proof/child path, not the
+      // same-manifest generic cover continuation.
+      const copyRevision=rest.platform==='wechat_channels' && gate.binding?.copyRevision===true;
+      if(copyRevision) {
+        if(Object.keys(rest).length!==3 || typeof publisher.runTask!=='function' || typeof intentAuthority.assertHistoricalAccount!=='function')
+          throw new PlatformBridgeError('DIRECT_PUBLISH_RESUME_BINDING_INVALID','文案修订续接必须沿原TASK和新确认卡',409);
+        const root=await publisher.taskRootOf(rest.intentId);
+        if(!/^[0-9a-f]{64}$/.test(root??''))throw new PlatformBridgeError('DIRECT_PUBLISH_TASK_SOURCE_UNBOUND','原续接任务缺少持久根绑定',409);
+        const original=currentTurnDirectHumanPublishAuthorization(exec,sessionAuthority,{platforms:[rest.platform],taskIntentId:root});
+        const approval=verifiedApprovalOf(full);
+        authority=brandVerifiedAuthority(bindContinuationScope(original,{acceptVisiblePreview:gate.acceptVisiblePreview}),{
+          ...approval,assertHistoricalAccount:binding=>intentAuthority.assertHistoricalAccount({...binding,currentIntentId:approval.intent_id})});
+      }
       let resumed;
       try {
-        resumed = await publisher.resumeCompose(publisherInput(rest, ['manifestPath','platform','intentId',...flagKeys]), authority, { signal: exec.signal });
+        resumed = copyRevision
+          ? await publisher.runTask({manifestPath:rest.manifestPath,platforms:[rest.platform]},authority,{signal:exec.signal})
+          : await publisher.resumeCompose(publisherInput(rest, ['manifestPath','platform','intentId',...flagKeys]), authority, { signal: exec.signal });
       } catch (error) {
         await followUpAfterError(followups, publisher, exec, rest.intentId, rest.manifestPath);
         throw error;
       }
       await followups?.scheduleFromResult(resumed, { sessionId: sessionIdOf(exec), manifestPath: rest.manifestPath }).catch(() => {});
       if (!resumed || typeof resumed !== 'object') return resumed;
+      if(copyRevision) {
+        await intentAuthority.recordTaskIds(gate.intent.intent_id,[...collectTaskIds(resumed)]);
+        if(publisher.taskStates)await absorbPlatformResult(publisher.taskStates,resumed.intent_id,rest.platform,resumed.results?.[rest.platform]).catch(()=>null);
+        return {...resumed,publish_task:publishTaskResult({taskId:resumed.intent_id,platforms:[rest.platform],
+          records:{[rest.platform]:await publisher.taskStates?.get(resumed.intent_id,rest.platform)},results:resumed.results,manifestPath:rest.manifestPath})};
+      }
       const resultRow = isRecord(resumed.result) ? { ...resumed.result, ...(resumed.final_publication_verified === true ? { final_publication_verified: true } : {}) } : resumed;
       if (publisher.taskStates) await absorbPlatformResult(publisher.taskStates, await taskOf(), rest.platform, resultRow).catch(() => null);
       return { ...resumed, publish_task: publishTaskResult({ taskId: await taskOf(), platforms: [rest.platform],
@@ -1161,9 +1218,14 @@ export function createPublishStatusReadTool(publisher, workspaceRoot,sessionAuth
       // and records list-read observations for the REMOVED rule (R8A B3).
       let rows = [];
       if (publisher.taskStates) {
+        const visible = read.inspection?.management_visible_evidence;
+        const result = { ...read, final_publication_verified: read.final_publication_verified === true || read.status === 'PUBLISHED_VERIFIED'
+          && read.inspection?.final_publication_verified === true,
+          management_status: visible?.management_status ?? read.management_status,
+          management_visible_evidence: visible ?? read.management_visible_evidence };
         if (Object.hasOwn(args, 'intentId') && typeof publisher.taskRootOf === 'function') {
           const taskId = await publisher.taskRootOf(args.intentId);
-          await absorbPlatformResult(publisher.taskStates, taskId, args.platform, read).catch(() => null);
+          await absorbPlatformResult(publisher.taskStates, taskId, args.platform, result).catch(() => null);
           const row = await publisher.taskStates.get(taskId, args.platform).catch(() => null);
           if (row) rows = [row];
         } else if (typeof publisher.readManifestBinding === 'function' && typeof publisher.taskStates.recordsForWork === 'function') {
@@ -1174,10 +1236,6 @@ export function createPublishStatusReadTool(publisher, workspaceRoot,sessionAuth
           // Bind it to the same manifest/video before advancing any original work record.
           if (binding && read?.platform === args.platform && read.package_id === binding.package_id
             && read.manifest_sha256 === binding.manifest_sha256 && read.source_video_sha256 === work.video_sha256) {
-            const visible = read.inspection?.management_visible_evidence;
-            const result = { ...read, final_publication_verified: read.status === 'PUBLISHED_VERIFIED'
-              && read.inspection?.final_publication_verified === true,
-              management_status: visible?.management_status, management_visible_evidence: visible };
             rows = await Promise.all(rows.map(async row =>
               await absorbPlatformResult(publisher.taskStates, row.task_id, args.platform, result).catch(() => null) ?? row));
           }

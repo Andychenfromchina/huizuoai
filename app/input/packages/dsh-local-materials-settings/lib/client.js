@@ -16,6 +16,7 @@ window.__ModuleLoader__.load({
         currentMatches: "当前已保存设置与草稿一致；目录可用性未验证。", storedRoot: "核对时的已保存目录：",
         refused: "设置服务未接受本次修改。", mismatch: "保存返回后，当前设置与本次修改不一致。", transport: "未收到完整保存回执，不能确认本次结果。",
         reload: "重新加载", reloading: "加载中…", reloadFailed: "重新加载失败，草稿已保留。",
+        readFailed: "读取设置失败，本次未发起保存；草稿已保留。",
         discard: "放弃草稿并重新加载", discardQuestion: "放弃当前草稿并重新加载已保存的设置？", leaveQuestion: "本地素材设置尚未保存，确定离开？", cancel: "继续编辑"
       },
       en: {
@@ -28,6 +29,7 @@ window.__ModuleLoader__.load({
         currentMatches: "The current saved setting matches your draft; folder availability is unverified.", storedRoot: "Saved folder at last check: ",
         refused: "The settings service did not accept this change.", mismatch: "The current setting did not match this change after saving.", transport: "A complete save receipt was not received; this result is unknown.",
         reload: "Reload", reloading: "Loading…", reloadFailed: "Reload failed. Your draft is preserved.",
+        readFailed: "The setting could not be read. No save was sent; your draft is preserved.",
         discard: "Discard draft and reload", discardQuestion: "Discard this draft and reload the saved setting?", leaveQuestion: "Local material settings have unsaved changes. Leave this page?", cancel: "Keep editing"
       }
     };
@@ -69,6 +71,7 @@ window.__ModuleLoader__.load({
       const operation = React.useRef(null);
       const writeUncertain = React.useRef(false);
       const mounted = React.useRef(false);
+      const readAttempt = React.useRef(0);
       const leaveGuard = React.useRef(() => true);
       React.useEffect(() => registerLeaveGuard?.(() => leaveGuard.current()), [registerLeaveGuard]);
       React.useEffect(() => {
@@ -77,8 +80,19 @@ window.__ModuleLoader__.load({
       }, []);
       React.useEffect(() => {
         // The shared form can predate settings readiness; read once when first shown.
-        // The mirror owns read errors; subsequent failures keep the manual reload path.
-        if (read().status !== "ready") void refresh().catch(() => {});
+        // Catch synchronous service errors too, so the renderer does not retire this slot.
+        const attempt = ++readAttempt.current;
+        let active = true;
+        void (async () => {
+          try {
+            if (read().status !== "ready") await refresh();
+          } catch {
+            if (active && mounted.current && attempt === readAttempt.current) {
+              setEdit((old) => ({ ...old, phase: "reloadFailed" }));
+            }
+          }
+        })();
+        return () => { active = false; };
       }, []);
       React.useEffect(() => {
         if (snapshot.status !== "ready" || operation.current) return;
@@ -100,9 +114,17 @@ window.__ModuleLoader__.load({
       const isActive = (request) => mounted.current && operation.current === request;
 
       const save = async () => {
-        const live = read();
-        if (!mounted.current || operation.current || live.status !== "ready" || !live.writable || edit.revision === undefined || !dirty) return;
+        if (!mounted.current || operation.current) return;
         if (writeUncertain.current) return;
+        ++readAttempt.current;
+        let live;
+        try {
+          live = read();
+        } catch {
+          setEdit((old) => ({ ...old, phase: "readFailed", confirm: false }));
+          return;
+        }
+        if (live.status !== "ready" || !live.writable || edit.revision === undefined || !dirty) return;
         const candidate = edit.value;
         if (!validLocalMaterialsInput(candidate)) {
           setEdit((old) => ({ ...old, phase: "invalid", confirm: false }));
@@ -144,6 +166,7 @@ window.__ModuleLoader__.load({
         }
         const request = {};
         operation.current = request;
+        ++readAttempt.current;
         setEdit((old) => ({ ...old, phase: "reloading", confirm: false }));
         try {
           await refresh();
@@ -172,9 +195,9 @@ window.__ModuleLoader__.load({
           if (isActive(request)) operation.current = null;
         }
       };
-      let status = unavailable ? "unavailable" : readonly ? "readonly" : edit.phase;
-      const error = ["invalid", "failed", "reloadFailed"].includes(status);
-      if (!["unavailable", "readonly", "invalid", "failed", "reloadFailed", "saved", "checked", "currentMatches"].includes(status)) status = dirty ? "dirty" : null;
+      const error = ["invalid", "failed", "reloadFailed", "readFailed"].includes(edit.phase);
+      let status = error ? edit.phase : unavailable ? "unavailable" : readonly ? "readonly" : edit.phase;
+      if (!["unavailable", "readonly", "invalid", "failed", "reloadFailed", "readFailed", "saved", "checked", "currentMatches"].includes(status)) status = dirty ? "dirty" : null;
       return React.createElement("div", { style: rowStyle },
         React.createElement("div", { style: contentStyle },
           React.createElement("label", { style: titleStyle }, t("title"),
@@ -197,7 +220,7 @@ window.__ModuleLoader__.load({
             edit.confirm ? React.createElement("div", { role: "group", "aria-label": t("discardQuestion"), style: actionsStyle },
               React.createElement("button", { type: "button", disabled: busy, style: buttonStyle, onClick: () => void reload(true) }, t("discard")),
               React.createElement("button", { type: "button", disabled: busy, style: buttonStyle, onClick: () => setEdit((old) => ({ ...old, confirm: false })) }, t("cancel"))) : null,
-            (writeUncertain.current || ["failed", "reloadFailed", "checked"].includes(edit.phase))
+            (writeUncertain.current || ["failed", "reloadFailed", "readFailed", "checked"].includes(edit.phase))
               ? React.createElement("button", { type: "button", disabled: busy, style: buttonStyle, onClick: () => void reload(false, true) }, t("check")) : null,
             React.createElement("button", { type: "button", disabled: busy, style: buttonStyle, onClick: () => void reload() }, t(edit.phase === "reloading" ? "reloading" : "reload")),
             React.createElement("button", { type: "button", disabled, style: buttonStyle, onClick: () => void save() }, t(edit.phase === "saving" ? "saving" : "save")))));
@@ -214,7 +237,7 @@ window.__ModuleLoader__.load({
         locale: LOCAL_MATERIALS_LOCALE, inject: () => ({
           hooks: { localMaterials: settings },
           read: () => settings.getSnapshot(),
-          mutate: (operations, revision) => settings.mutate(operations, revision),
+          mutate: (operations, revision) => settings.mutate(operations, revision, { rejectUncertain: true }),
           readMirror: () => mirror.getSnapshot(),
           refresh: () => ctx.configForms.refresh(),
           registerLeaveGuard: (guard) => {

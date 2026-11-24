@@ -1,0 +1,22 @@
+{
+  "schema": "huizuo-golden-unknown-fields-fixture.v1",
+  "class": "settings-corrupt-falls-back-never-rewrites",
+  "synthetic": true,
+  "byteOrigin": "real-write-path default bytes, then one documented truncation mid-document (synthetic corruption of an otherwise healthy document)",
+  "description": "A settings document that is not valid JSON. The real reader falls back to the defaults, emits exactly one console.warn naming the settings path with the stable fallback phrase, and never rewrites or re-modes the medium — the corrupt bytes survive verbatim for the user to repair.",
+  "layout": "desktop-settings",
+  "files": {
+    "desktop/settings.json": "{\n  \"updates\": {\n    \"allowTestAuthPopupWindow\": false"
+  },
+  "modes": {
+    "desktop/settings.json": "600"
+  },
+  "expect": {
+    "settings": {
+      "updates": {
+        "allowTestAuthPopupWindow": false
+      }
+    },
+    "warn": 1
+  }
+}

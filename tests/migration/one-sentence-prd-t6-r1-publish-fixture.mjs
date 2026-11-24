@@ -11,10 +11,10 @@ const {createPublishSessionAuthority}=await platform('publish-session-authority.
 const {getPlatformRegistration}=await platform('platform-registry.js');
 const {bytesDigest}=await platform('contracts.js');
 
-export function publishFixture(t,text,{platforms=['douyin'],loggedIn={},onUpload=async()=>{},unknown=[]}={}) {
+export function publishFixture(t,text,{platforms=['douyin'],loggedIn={},accounts={},onUpload=async()=>{},unknown=[]}={}) {
   const assets=realpathSync(mkdtempSync(join(tmpdir(),'one-sentence-prd-t6-r1-publish-')));
   const world=createWorld(),host=createHost(mod,world,{text,workspace:assets});
-  const session=host.ctx.sessions.get(SESSION),agent={id:SESSION,session},counts={confirm:0,upload:[],submit:[],login:[],preflight:[],grant:0};
+  const session=host.ctx.sessions.get(SESSION),agent={id:SESSION,session},counts={confirm:0,upload:[],submit:[],login:[],preflight:[],read:[],grant:0};
   host.ctx.agents={get:id=>id===SESSION?agent:undefined,roots:()=>[agent]};host.ctx.effect=fn=>fn();
   const member=()=>({accountOwner:{...session.header.accountOwner},assertCurrent(){if(world.memberChanged)throw Object.assign(Error('MEMBER_CHANGED'),{code:'MEMBER_CHANGED'});}});
   host.services.set('membershipSession',{captureBusinessSession:member});
@@ -25,16 +25,16 @@ export function publishFixture(t,text,{platforms=['douyin'],loggedIn={},onUpload
   const consent=createPublishConsent({ctx:host.ctx,sessionAuthority,intentAuthority});
   // Only browser/CDP/remote site operations below are fixtures. The complete
   // publisher, consent, preflight, lifecycle and file-backed ledgers are real.
-  const adapter={platforms:['douyin','kuaishou'],
+  const adapter={platforms:['douyin','kuaishou','wechat_channels'],
     async preflight({platform,origin}) {counts.preflight.push(platform);return {loggedIn:loggedIn[platform]!==false,canPublish:true,
-      accountName:'fixture-user',evidence:{url:origin,checkedAt:new Date().toISOString()}};},
+      accountName:accounts[platform]??'fixture-user',evidence:{url:origin,checkedAt:new Date().toISOString()}};},
     async openLoginPage({platform}) {counts.login.push(platform);return {opened:true};},
     async upload(input) {
       counts.upload.push({platform:input.platform,intentId:input.intentId});
       await onUpload({input,host,world,counts});
       const lifecycle=input.composePageLifecycle;
       await lifecycle.recordOwned({target_id:'fixture-'+input.platform,origin:input.origin,
-        path:input.platform==='douyin'?'/creator-micro/content/upload':'/article/publish/video'});
+        path:input.platform==='douyin'?'/creator-micro/content/upload':input.platform==='wechat_channels'?'/platform/post/create':'/article/publish/video'});
       await lifecycle.recordFileBound({video_file_binding_sha256:input.sealedAssets.video.sha256});
       await lifecycle.recordPrepared({fixture:true,platform:input.platform});
       return {uploadRef:'fixture-upload-'+input.platform};
@@ -51,6 +51,19 @@ export function publishFixture(t,text,{platforms=['douyin'],loggedIn={},onUpload
         submission_correlation:{submitted_at:now,baseline_match_count:0,baseline_negative_proof:true,timestamp_matches_submission:true}}};
     },
   };
+  adapter.inspectUncertainUpload=async({platform,candidate})=>{
+    counts.read.push({platform,assetSha256:candidate?.assetSha256});
+    const attempted=counts.upload.some(row=>row.platform===platform)||counts.submit.some(row=>row.platform===platform);
+    return attempted?{decision:'UNRESOLVED',recovery_state:'UNRESOLVED',remote_effect:'UNKNOWN',evidence:{complete:false,session_verified:true,operator_verified:true,management_matching_rows:0}}
+      :{decision:'NO_VISIBLE_REMOTE_RESULT',recovery_state:'NO_VISIBLE_REMOTE_RESULT',remote_effect:'PROVEN_ABSENT',evidence:{complete:true,session_verified:true,operator_verified:true,identity_check_mode:'SKIPPED_BY_DEFAULT',management_matching_rows:0}};
+  };
+  adapter.readCreator=async({platform})=>{
+    counts.read.push({platform});
+    if(counts.upload.some(row=>row.platform===platform))throw Error('INERT_SITE_PREVIOUS_WRITE_NOT_PROVEN_ABSENT');
+    return {sessionVerified:true,operatorVerified:true,duplicateFound:false,evidence:{
+      management_row_count:0,list_root_verified:true,rows_truncated:false,management_proof_samples:2,
+      management_negative_proof:'EXPLICIT_EMPTY_STABLE',result_set_complete:true,filter_query_bound:true,total_result_count:0}};
+  };
   const preflight=createPublishPreflight({adapter,fetchImpl:async()=>({ok:true,json:async()=>({webSocketDebuggerUrl:'ws://127.0.0.1/fixture'})})});
   const publisher=createDirectHumanPublisher({workspaceRoot:assets,hostStateRoot:host.userData,adapter});
   const tool=createDirectHumanPublishTool(publisher,assets,sessionAuthority,intentAuthority,{consent,preflight});
@@ -64,15 +77,22 @@ export function publishFixture(t,text,{platforms=['douyin'],loggedIn={},onUpload
     covers:{portrait_3_4:cover,landscape_4_3:cover},platforms:Object.fromEntries(platforms.map(p=>[p,{copy}]))}));
   const execute=host.ctx.tools.execute;
   host.ctx.tools.execute=async input=>{
-    if(input.name===tool.name) {const value=await tool.execute(input.arguments,exec);return {value,content:[{type:'text',text:JSON.stringify(value)}]};}
-    const value=await execute(input);
-    if(input.name==='video_settings_render'&&value.value?.schema_version==='baishang-video-settings-render.v1') {
-      value.value.output_root=work;value.content=[{type:'text',text:JSON.stringify(value.value)}];
+    if(input.name===tool.name) {const value=await tool.execute(input.arguments,exec),result={value,content:[{type:'text',text:JSON.stringify(value)}]};
+      return {results:[{callId:input.calls[0].id,result}],additionalContexts:[],concluded:false};}
+    const result=await execute(input),settled=result.results[0].result;
+    if(input.name==='video_settings_render'&&settled.value?.schema_version==='baishang-video-settings-render.v1') {
+      settled.value.output_root=work;settled.content=[{type:'text',text:JSON.stringify(settled.value)}];
     }
-    return value;
+    return result;
   };
   t.after(async()=>{await publisher.close();rmSync(host.userData,{recursive:true,force:true});rmSync(assets,{recursive:true,force:true});});
-  return {host,world,counts,publisher,tool,exec,consent,grants,loggedIn,manifestPath,
-    direct:args=>tool.execute({manifestPath,platforms,...args},exec),
-    produce:args=>host.produce({source:'/materials/a.mp4',title:'素材标题',platforms,...args})};
+  const direct=args=>tool.execute({manifestPath,platforms,...args},exec);
+  const confirmed=async(args={})=>{
+    const shown=await direct(args);
+    if(shown.status!=='CONFIRMATION_REQUIRED')return shown;
+    host.human('确认发布');
+    return direct({...args,confirmationId:shown.confirmationId});
+  };
+  return {host,world,counts,publisher,tool,exec,consent,grants,loggedIn,manifestPath,direct,confirmed,assets,preflight,sessionAuthority,
+    produce:args=>host.produce({source:'/materials/a.mp4',title:'素材标题',platforms,platformCopy:Object.fromEntries(platforms.map(p=>[p,{title:'契约回归',description:'测试夹具正文',...(p==='douyin'?{lead:'同一作品'}:{})}])),...args})};
 }

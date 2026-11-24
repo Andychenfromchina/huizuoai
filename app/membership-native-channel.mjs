@@ -1,6 +1,7 @@
 /** Private launch-pipe transport. Possessing a stream does not authenticate a Host. */
 import { TextDecoder } from 'node:util';
 import { credentialRequestFields } from './credential-os-store.mjs';
+import { publishPlanRequestFields } from './publish-plan-os-store.mjs';
 
 const MAX_FRAME = 196608;
 const DEADLINE_MS = 60000;
@@ -9,7 +10,7 @@ const fields = (value, names) => value !== null && typeof value === 'object' && 
   && Object.keys(value).sort().join(',') === [...names].sort().join(',');
 const identifier = value => Number.isSafeInteger(value) && value > 0;
 const base64Field = value => typeof value === 'string' && value.length <= 43692;
-const requestFields = value => credentialRequestFields(value) || (fields(value, ['op']) && value.op === 'read')
+const requestFields = value => credentialRequestFields(value) || publishPlanRequestFields(value) || (fields(value, ['op']) && value.op === 'read')
   || (fields(value, ['op', 'expectedBase64', 'nextBase64']) && value.op === 'cas'
     && (value.expectedBase64 === null || base64Field(value.expectedBase64)) && base64Field(value.nextBase64));
 const requestFrame = value => fields(value, ['id', 'request']) && identifier(value.id) && requestFields(value.request);
@@ -71,17 +72,19 @@ export function createNativeMembershipExchange(channel) {
   const close = () => {
     if (closed) return;
     closed = true; detach();
-    if (pending) { clearTimeout(pending.timer); pending.reject(unavailable()); pending = undefined; }
+    if (pending) { pending.reject(unavailable()); pending = undefined; }
     channel.destroy();
   };
   const settle = () => {
     if (closed || !pending?.written || pending.reply === undefined) return;
-    const current = pending; pending = undefined; clearTimeout(current.timer);
-    current.resolve(current.reply);
+    const current = pending; pending = undefined;
+    if (current.reply === null) current.reject(unavailable());
+    else current.resolve(current.reply);
   };
   detach = receiveFrames(channel, frame => {
-    if (!replyFrame(frame) || !pending || frame.id !== pending.id || pending.reply !== undefined) { close(); return; }
-    pending.reply = frame.reply; settle();
+    const unavailableReply = fields(frame, ['id', 'error']) && frame.error === 'MEMBERSHIP_NATIVE_CHANNEL_UNAVAILABLE';
+    if ((!replyFrame(frame) && !unavailableReply) || !pending || frame.id !== pending.id || pending.reply !== undefined) { close(); return; }
+    pending.reply = unavailableReply ? null : frame.reply; settle();
   }, close);
   if (closed) detach();
   return Object.freeze({
@@ -90,8 +93,8 @@ export function createNativeMembershipExchange(channel) {
       if (sequence === Number.MAX_SAFE_INTEGER) { close(); return Promise.reject(unavailable()); }
       const id = ++sequence;
       return new Promise((resolve, reject) => {
-        const timer = setTimeout(close, DEADLINE_MS); timer.unref();
-        pending = { id, resolve, reject, timer, written: false, reply: undefined };
+        // The relay owns the exchange deadline, including the helper's write acknowledgement.
+        pending = { id, resolve, reject, written: false, reply: undefined };
         writeFrame(channel, { id, request }, close, () => {
           if (!closed && pending?.id === id) { pending.written = true; settle(); }
         });
@@ -107,21 +110,28 @@ export function createNativeMembershipExchange(channel) {
  * @param {import('node:stream').Duplex} streams.host Child-owned duplex pipe.
  * @param {import('node:stream').Readable} streams.nativeInput Native parent's reply pipe.
  * @param {import('node:stream').Writable} streams.nativeOutput Existing native control-event pipe.
- * @param {(details: string) => void} streams.onUnavailable Stop this actual Host on channel loss. `details` names only
+ * @param {(details: string) => void} streams.onUnavailable Report terminal loss of the Host channel. `details` names only
  *   the loss reason, the unfinished stage, the operation class and monotonic timings; never frame content.
+ * @param {() => Promise<{nativeInput: import('node:stream').Readable, nativeOutput: import('node:stream').Writable}>} [streams.reopen] Reopen the same signed helper for the next request.
  * @param {() => number} [streams.now] Monotonic clock in milliseconds (tests only).
  * @returns {{close: () => void}} Explicit close revokes without reporting a new failure.
  */
-export function relayNativeMembershipChannel({ host, nativeInput, nativeOutput, onUnavailable, now = () => performance.now() }) {
+export function relayNativeMembershipChannel({ host, nativeInput, nativeOutput, reopen, onUnavailable, now = () => performance.now() }) {
   let closed = false, pending, lastId = 0, timer, completed = 0, lastSettledAt;
   let detachHost = () => {}, detachNative = () => {};
+  function releaseNative() {
+    if (!nativeOutput) return;
+    detachNative();
+    nativeOutput.off('finish', lostOutput); nativeOutput.off('close', lostOutput);
+    const out = nativeOutput;
+    out.off('error', lostOutput);
+    if (!out.closed) out.on('error', () => {});
+    nativeOutput = undefined; nativeInput = undefined;
+  }
   const close = () => {
     if (closed) return;
     closed = true; pending = undefined; clearTimeout(timer);
-    detachHost(); detachNative(); host.destroy();
-    nativeOutput.off('finish', lostOutput); nativeOutput.off('close', lostOutput);
-    if (nativeOutput.closed) nativeOutput.off('error', lostOutput);
-    else nativeOutput.once('close', () => nativeOutput.off('error', lostOutput));
+    detachHost(); releaseNative(); host.destroy();
   };
   // Which of the four relay stages was unfinished. A 60 s deadline covers all of them.
   const stage = current => !current ? 'idle' : !current.requestWritten ? 'request-write'
@@ -142,18 +152,36 @@ export function relayNativeMembershipChannel({ host, nativeInput, nativeOutput, 
   function lost(reason = 'protocol') {
     if (closed) return;
     const report = details(reason);
+    if (reopen && !['host', 'protocol-host'].includes(reason) && !(reason === 'deadline' && pending?.writing)) {
+      console.warn('desktop membership: secure storage helper disconnected', report);
+      releaseNative();
+      if (pending && !pending.writing) {
+        pending.requestWritten = true;
+        reply({ id: pending.id, error: 'MEMBERSHIP_NATIVE_CHANNEL_UNAVAILABLE' });
+      }
+      return;
+    }
     close();
     try { onUnavailable(report); } catch { /* The instance is already revoked; never expose callback details. */ }
   }
   const lostHost = () => lost('host'), lostNative = () => lost('native-input'), lostOutput = () => lost('native-output');
-  // Only the operation class leaves this module: read, cas or credential. Never values, keys or replies.
-  const opClass = request => request?.op === 'read' || request?.op === 'cas' ? request.op : 'credential';
-  function forward(frame) {
+  // Only the fixed operation class leaves this module. Never owners, keys, intent IDs or replies.
+  const opClass = request => request?.op === 'read' || request?.op === 'cas' || request?.op === 'publish-plan' ? request.op : 'credential';
+  async function forward(frame) {
     pending = { id: frame.id, op: opClass(frame.request), startedAt: now(), requestWrittenAt: undefined, replyAt: undefined,
       writing: false, requestWritten: false, replyWritten: false, next: undefined };
     timer = setTimeout(() => lost('deadline'), DEADLINE_MS); timer.unref();
-    writeFrame(nativeOutput, { event: 'membership-store', ...frame }, lostOutput, () => {
-      if (!closed) { pending.requestWritten = true; pending.requestWrittenAt = now(); settleRelay(); }
+    if (!nativeOutput) {
+      const replacement = await reopen().catch(() => undefined);
+      if (closed || pending?.id !== frame.id || pending.writing) return;
+      if (!replacement) { lost('native-input'); return; }
+      ({ nativeInput, nativeOutput } = replacement);
+      bindNative();
+      if (!nativeOutput) return;
+    }
+    const out = nativeOutput;
+    writeFrame(out, { event: 'membership-store', ...frame }, () => { if (nativeOutput === out) lostOutput(); }, () => {
+      if (!closed && nativeOutput === out && pending?.id === frame.id) { pending.requestWritten = true; pending.requestWrittenAt = now(); settleRelay(); }
     });
   }
   function settleRelay() {
@@ -162,7 +190,6 @@ export function relayNativeMembershipChannel({ host, nativeInput, nativeOutput, 
     completed++; lastSettledAt = now();
     if (next) forward(next);
   }
-  nativeOutput.on('error', lostOutput); nativeOutput.on('finish', lostOutput); nativeOutput.on('close', lostOutput);
   detachHost = receiveFrames(host, frame => {
     if (!requestFrame(frame) || frame.id <= lastId || (pending && (!pending.writing || pending.next))) { lost('protocol-host'); return; }
     lastId = frame.id;
@@ -171,17 +198,24 @@ export function relayNativeMembershipChannel({ host, nativeInput, nativeOutput, 
     if (pending) pending.next = frame;
     else forward(frame);
   }, lostHost);
-  if (!closed) {
-    detachNative = receiveFrames(nativeInput, frame => {
-      if (!replyFrame(frame) || !pending || pending.writing || frame.id !== pending.id) { lost('protocol-native'); return; }
-      pending.writing = true; pending.replyAt = now();
-      writeFrame(host, frame, lostHost, () => {
-        if (closed) return;
-        pending.replyWritten = true; settleRelay();
-      });
-    }, lostNative);
+  function reply(frame) {
+    pending.writing = true; pending.replyAt = now();
+    writeFrame(host, frame, lostHost, () => {
+      if (closed || pending?.id !== frame.id) return;
+      pending.replyWritten = true; settleRelay();
+    });
   }
-  if (nativeOutput.destroyed || nativeOutput.writableEnded) lostOutput();
+  function bindNative() {
+    nativeOutput.on('error', lostOutput); nativeOutput.on('finish', lostOutput); nativeOutput.on('close', lostOutput);
+    const input = nativeInput;
+    detachNative = receiveFrames(input, frame => {
+      if (!replyFrame(frame) || !pending || pending.writing || frame.id !== pending.id) { lost('protocol-native'); return; }
+      reply(frame);
+    }, () => { if (input === nativeInput) lostNative(); });
+    if (input !== nativeInput) detachNative();
+    else if (nativeOutput.destroyed || nativeOutput.writableEnded) lostOutput();
+  }
+  if (!closed) bindNative();
   if (closed) { detachHost(); detachNative(); }
   return Object.freeze({ close });
 }

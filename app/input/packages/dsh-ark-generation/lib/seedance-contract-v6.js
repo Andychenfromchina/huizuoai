@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { SINGLE_SUBMISSION_RETRY, isSingleSubmissionRetry } from './seedance-queue.mjs';
 import { readFileSync } from 'node:fs';
 import { canonicalDigest, parseJsonNoDuplicates, validateLocalReferenceImage, containsPositiveSubtitleIntent,
   FORBIDDEN_POSITIVE_SUBTITLE_PHRASES, REQUIRED_TEXT_FREE_PROMPT_MARKERS, TEXT_FREE_PROMPT_TAIL, VIDEO_GENERATION_POLICY_SHA256 } from './executor.js';
@@ -83,8 +84,9 @@ export function assertCurrentPreparation(preparation, current) {
   return canonicalDigest(preparation);
 }
 // v6 is historical read compatibility. New dispatch must use v7 in the original ledger.
-export function validateJobV6(job,{catalog}={}) {
-  if(job?.schema_version===JOB_V7)return validateJobV7(job,{catalog});
+export function validateJobV6(job,{catalog,forDispatch=false}={}) {
+  if(job?.schema_version===JOB_V7)return validateJobV7(job,{catalog,forDispatch});
+  if(forDispatch)contractError('LEGACY_PREPARATION_RECONCILIATION_REQUIRED','schema_version');
   if(job?.schema_version!==JOB_V6||job.provider!=='volcengine-ark')contractError('INVALID_JOB','job');
   safeId(job.job_id,'job_id');
   if(typeof job.version!=='string'||!/^V[1-9][0-9]*$/.test(job.version))contractError('INVALID_JOB','version');
@@ -251,8 +253,9 @@ export function generationPostprocessSpec(job, lines=[], {durationSeconds=job.se
   const subtitleCues=subtitle==='REQUESTED'&&timed?lines.map(line=>({text:line.expected_text,start:line.start_ms/1000,end:line.end_ms/1000})):undefined;
   const ratio=job.settings.ratio,cover=job.cover??{};
   const targets=[...(subtitle==='REQUESTED'?[{kind:'subtitle',...(['16:9','9:16','1:1','4:3','3:4','21:9'].includes(ratio)?{ratio}:{})}]:[]),
-    ...(presentation.localCover?(followup?['horizontal','vertical']:['vertical']).map(orientation=>({kind:'cover',platform:'douyin',orientation})):[])];
-  const needsCoverAnalysis=presentation.localCover&&(cover.subtitle===undefined||cover.frameSeconds===undefined);
+    ...(presentation.localCover?(followup?['horizontal','vertical'].map(orientation=>({platform:'douyin',orientation})):cover.targets??[{platform:'douyin',orientation:'vertical'}])
+      .map(target=>({kind:'cover',...target})):[])];
+  const needsCoverAnalysis=presentation.localCover&&(cover.title===undefined||cover.subtitle===undefined||cover.frameSeconds===undefined);
   if(needsCoverAnalysis)targets.unshift({kind:'editing'});
   // A copy-only delivery uses the existing render/writer path with its source retained.
   if(job.platformCopy!==undefined&&!targets.length)targets.push({kind:'editing'});
@@ -275,13 +278,19 @@ export function preparationInputV7(job) {
   }
   if(job.cover!==undefined){
     const c=job.cover;
-    if(!c||typeof c!=='object'||Array.isArray(c)||Object.keys(c).some(k=>!['title','subtitle','frameSeconds'].includes(k)))contractError('INVALID_COVER','cover');
+    if(!c||typeof c!=='object'||Array.isArray(c)||Object.keys(c).some(k=>!['title','subtitle','frameSeconds','targets'].includes(k)))contractError('INVALID_COVER','cover');
+    // Frozen from the verified human request by preparation; the model tool schema has no such field.
+    if(c.targets!==undefined&&(!Array.isArray(c.targets)||!c.targets.length||c.targets.some(t=>!t||typeof t!=='object'||Object.keys(t).join()!=='platform,orientation'
+      ||!['douyin','wechat_channels','kuaishou'].includes(t.platform)||!['vertical','horizontal'].includes(t.orientation))
+      ||new Set(c.targets.map(t=>t.platform+'/'+t.orientation)).size!==c.targets.length))contractError('INVALID_COVER','cover.targets');
     for(const key of ['title','subtitle'])if(c[key]!==undefined&&(typeof c[key]!=='string'||!c[key].trim()||c[key].length>10000||/[\u0000-\u001f\u007f]/u.test(c[key])))contractError('INVALID_COVER','cover.'+key);
     if(c.frameSeconds!==undefined&&(!Number.isFinite(c.frameSeconds)||c.frameSeconds<0))contractError('INVALID_COVER','cover.frameSeconds');
   }
   return {topic:job.topic??'',prompt:job.prompt,locked_dialogue:job.locked_dialogue??null,output_dir:job.output_dir,
     presentation:job.presentation??{},references:job.references??[],...(job.cover===undefined?{}:{cover:job.cover}),
     ...(job.platformCopy===undefined?{}:{platformCopy:job.platformCopy}),
+    // Preserve pre-policy historical identities; new preparation binds the actual policy bytes.
+    ...(job.retry===undefined?{}:{retry:job.retry}),
     // R69 (chat E §2.4): the frozen fitting is part of the identity; a legacy job has no key and keeps its digest.
     ...(job.media_fit===undefined?{}:{media_fit:job.media_fit}),
     // R69 (chat C §3.2): the plan's prompt, cover and presentation fits are part of the identity too.
@@ -316,7 +325,9 @@ export function validateCharactersV7(characters) {
   }
   return characters;
 }
-function validateJobV7(job,{catalog}={}) {
+function validateJobV7(job,{catalog,forDispatch=false}={}) {
+  // Existing jobs stay readable/collectable; every new Create requires the frozen single-attempt policy.
+  if((forDispatch||job.retry!==undefined)&&!isSingleSubmissionRetry(job.retry))contractError('RETRY_POLICY','retry');
   safeId(job.job_id,'job_id');
   if(typeof job.version!=='string'||!/^V[1-9][0-9]*$/.test(job.version)||job.provider!=='volcengine-ark')contractError('INVALID_JOB','job');
   if(typeof job.output_dir!=='string'||!job.output_dir||job.output_dir.includes('\0'))contractError('INVALID_PATH','output_dir');
@@ -508,6 +519,7 @@ export function adaptUnsubmittedJobV7({job,prompt,lockedDialogueBytes,ownerId,ch
   if(prompt.endsWith('\n\n'+TEXT_FREE_PROMPT_TAIL+'\n'))prompt=prompt.slice(0,-('\n\n'+TEXT_FREE_PROMPT_TAIL+'\n').length);
   const converted={schema_version:JOB_V7,job_id:job.job_id,version:job.version,topic:job.topic??'',provider:'volcengine-ark',
     provider_binding:structuredClone(providerBinding),settings:structuredClone(job.settings),characters:structuredClone(characters??[]),
+    retry:{...SINGLE_SUBMISSION_RETRY},
     output_dir:job.output_dir,presentation:resolvePresentation(presentation),references:structuredClone(job.references??[]),
     prompt:{...job.prompt,sha256:createHash('sha256').update(prompt).digest('hex')}};
   const dialogue=compileNaturalDialogue(lockedDialogueBytes?parseJsonNoDuplicates(lockedDialogueBytes.toString('utf8'),'legacy.dialogue'):null,converted);
@@ -517,5 +529,5 @@ export function adaptUnsubmittedJobV7({job,prompt,lockedDialogueBytes,ownerId,ch
     input_sha256:canonicalDigest(preparationInputV7(converted)),spec_sha256:canonicalDigest(converted.settings),characters_sha256:canonicalDigest(converted.characters),
     provider_sha256:canonicalDigest(converted.provider_binding),created_at:job.preparation?.created_at??new Date().toISOString()};
   if(job.cost)converted.cost=structuredClone(job.cost);
-  validateJobV7(converted);return {job:converted,prompt,lockedDialogueBytes:dialogueBytes};
+  validateJobV7(converted,{forDispatch:true});return {job:converted,prompt,lockedDialogueBytes:dialogueBytes};
 }

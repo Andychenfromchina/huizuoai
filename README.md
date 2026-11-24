@@ -1,69 +1,77 @@
-# 汇作AI · Huizuo
+# DeepSeek Harness
 
-Private repository: **Andychenfromchina/huizuo**. The existing repository and
-initial commit are retained; the owner chose this name instead of `huizuo-app`.
+English | [中文](README.zh.md)
 
-## Migration status (20 Oct 2026)
+DeepSeek Harness (`dsh`) is an open-source agent harness developed by [DeepSeek AI](https://deepseek.com).
 
-This branch contains a **b84 code seed**, not a completed release or a validated
-source rebuild. It does not include unaccepted build 85/86 work.
+It is built on an **everything-is-a-plugin** architecture and powered by [Cordis](https://github.com/cordiverse/cordis), whose design is described in [_A Programming Paradigm for Spatiotemporal Composability_](https://arxiv.org/abs/2608.25512).
 
-The later R63 installation is now confirmed separately. Its frozen package
-selection still does not contain a complete source rebuild: the v4 source-map /
-v5 host-session conflict remains. See the [current gap summary](MIGRATION.md)
-before treating an installed b85 App as the missing compiler inputs.
+Documentation: [https://deepseek-harness.github.io/deepseek-harness/](https://deepseek-harness.github.io/deepseek-harness/)
 
-- `app/`: shipped b84 application/agent/plugin code, including authored JavaScript.
-- `core/`: shipped b84 Harness packages, available canonical source, notices and
-  lockfile. Some packages still contain runtime JS without complete source.
-- `profile-templates/`: frozen b84 templates; generated pin extraction is pending.
-- `tools/`: repository checks and the existing B mock-gate harness.
-- `tests/B/`: B harness self-tests; `tests/migration/`: export safety checks.
-- `artifacts.lock.json`: five private runtime archives with archive/tree SHA256,
-  byte sizes and GitHub asset IDs; the full assembler mapping is still incomplete.
-- `provenance/`: per-file baseline hashes, without local absolute source paths.
+## Developer preview
 
-The fixed b84 Resources tree was independently read and hashed:
-`22f2b86b039010dd1e277b247d4a254746537b4542427dee61e1d82a4b342077`.
-This is not the Git tree ID and does not mean the exported source can rebuild it.
+DeepSeek Harness is in _developer preview_ and iterating rapidly. **THERE WILL BE COMPATIBILITY-BREAKING CHANGES.**
+
+Review the [safety notice](SAFETY.md) before running the project.
+
+## Run
+
+### Run from `npm`
+
+Install `Node.js`, then run:
 
 ```sh
-# No dependency installation or credentials needed for these checks (Node 24).
-npm test
-npm run scan:secrets
-npm run scan
-# Read-only verification of an existing fixed b84 Resources directory:
-bash tools/build.sh --verify-b84 /path/to/Resources
+npx @deepseek-ai/dsh web
 ```
 
-The developer-home scan is now clean, with behavior tests for migrated runtime
-paths. 3,346 additional source/build inputs have recorded provenance; source-map
-content is not assumed to match every later cumulative runtime patch.
-The five pinned archives have been restored into a fresh directory and every
-archive and extracted tree digest verified. This is **input restoration**, not an
-application build or release acceptance.
-The restoration tool also rejects composed symbolic-link escapes and cycles;
-the five pinned archives' 602 existing links pass that read-only check.
+The command starts the Web UI at `http://127.0.0.1:3080` by default and opens it in the default browser for a local launch. An SSH launch only prints the host URL because the SSH client or editor owns the local forwarded address. Pass `--no-open` to run the server without opening a browser. See [Web UI guide](docs/user/guide/index.md).
 
-The release build now reports exact missing inputs in `build/preflight.json` and
-exits nonzero before compilation until canonical source, generators and resource
-assembly are closed. It does not replace missing inputs with the signed b84 App,
-silently rebuild stale TS over runtime fixes, or waive checks to make CI green.
+### Run from source
+
+To run from a repository checkout:
 
 ```sh
-# Restore already-downloaded private inputs; destination must not exist.
-# Set these to your explicit cache and a NEW destination, not a production App.
-python3 -B tools/restore_artifacts.py --cache "$HUIZUO_ARTIFACT_CACHE" \
-  --output "$HUIZUO_NEW_RESOURCES"
-# Actual full-build entry; currently blocked by the reported missing inputs.
-npm run build
+git clone https://github.com/deepseek-ai/deepseek-harness.git
+cd deepseek-harness
+pnpm install
+pnpm run build
+pnpm dsh web
 ```
 
-See [MIGRATION.md](MIGRATION.md) for the remaining PRD work and acceptance bounds.
+`pnpm run build` prepares the repository artifacts. `pnpm dsh web` uses those built artifacts without rebuilding.
 
-Runtime inputs are hosted in the private
-[runtime-b84-20261019 prerelease](https://github.com/Andychenfromchina/huizuo/releases/tag/runtime-b84-20261019).
-GitHub authentication is required to download them. This tag is **not** an
-application RC or installer and does not authorize installation. Verify the
-archive SHA against the lockfile; the tree hash alone excludes file modes and
-does not prove a complete, executable application.
+## Community and support
+
+- Submit feedback or bug reports through [GitHub Discussions](https://github.com/deepseek-ai/deepseek-harness/discussions).
+- Add the [`dsh-plugin`](https://github.com/topics/dsh-plugin) topic to your plugin repository for discoverability.
+- Join <a href="https://discord.gg/4MrtZUhpxg">DeepSeek Harness Discord community</a>.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Development
+
+Start with the [development guide](docs/development.md) and [architecture documentation](docs/architecture.md).
+
+`pnpm run dev:web` builds, serves, and rebuilds client bundles on source edits in one terminal, and `make help` lists the matching Make targets for Web and Desktop; the guide's application commands section owns the full table.
+
+For agents, follow [AGENTS.md](AGENTS.md).
+
+## Citation
+
+```bibtex
+@misc{deepseek-harness2026,
+  title={DeepSeek Harness: Everything is a Plugin},
+  author={DeepSeek-AI},
+  year={2026},
+  publisher={GitHub},
+  howpublished={\url{https://github.com/deepseek-ai/deepseek-harness}},
+}
+```
+
+## License
+
+[MIT](LICENSE)
+
+Third-party dependencies and their licenses are disclosed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -1,9 +1,15 @@
+// stage2-r68 migration note: adapted from the R71 source tree
+// (tests/migration/character-resources/character-wiring.test.mjs, sha256 3d431bc5…).
+// The only change is the three official-package build locations the first test imports:
+// the R71 tree keeps them under core/vendor/ and core/packages/, the candidate keeps them
+// at vendor/ and packages/ (no core/ layer), same lib/index.js leaves. All assertions and
+// fixture flows are byte-identical to the R71 test.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile,writeFile,mkdtemp,rm,mkdir,realpath} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {pathToFileURL} from 'node:url';
+import {pathToFileURL,fileURLToPath} from 'node:url';
 import {createHash,randomUUID} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
@@ -14,9 +20,9 @@ const {apply} = await import(new URL('index.js', fixtureSource.lib));
 const {createGenerationPlanBindings} = await import(new URL('plan.js', fixtureSource.lib));
 const base=canonicalRoot.replace(/\/$/, '');
 const {legacyProviderBinding}=await import(pathToFileURL(base+'/app/input/packages/dsh-ark-generation/lib/executor.js'));
-const {Context}=await import(pathToFileURL(base+'/core/vendor/cordis/lib/index.js'));
-const {default:Native,pickNativeDirectory}=await import(pathToFileURL(base+'/core/packages/host/directory-picker-native/lib/index.js'));
-const auto=await import(pathToFileURL(base+'/core/packages/host/directory-picker-auto/lib/index.js'));
+const {Context}=await import(pathToFileURL(base+'/vendor/cordis/lib/index.js'));
+const {default:Native,pickNativeDirectory}=await import(pathToFileURL(base+'/packages/host/directory-picker-native/lib/index.js'));
+const auto=await import(pathToFileURL(base+'/packages/host/directory-picker-auto/lib/index.js'));
 const root=fixtureSource.assets;
 const bytes=await readFile(new URL('catalog.json',root)),catalog=JSON.parse(bytes),revision=createHash('sha256').update(bytes).digest('hex');
 const owner={platformOrigin:'https://fixture.invalid',memberId:'test-only'},auth={accountOwner:owner,assertCurrent(){}};
@@ -50,7 +56,7 @@ test('production character plugin saves new400 and legacy200 references; new pro
    // member store namespaces by owner; get exact storage leaf from this test's directory.
    async function locate(at){for(const e of await memberPath(at,{withFileTypes:true})){const p=join(at,e.name);if(e.isDirectory()){const got=await locate(p);if(got)return got;}else if(e.name.endsWith('.json')&&e.name!== 'new.json'&&e.name!=='legacy.json'&&!e.name.endsWith('-input.json')){try{const d=JSON.parse(await readFile(p));if(d.characters?.[0]?.name==='测试角色')return p;}catch{}}}}
    const stored=await locate(scope);assert(stored);await writeFile(fixture,JSON.stringify({path:stored,owner}));
-   const child=await promisify(execFile)(process.execPath,['--import',new URL('./runtime-resolution.mjs',import.meta.url).pathname,new URL('./character-readback.mjs',import.meta.url).pathname,fixture],{env:{...process.env,HUIZUO_CHARACTER_FIXTURE_ROOT:fixtureSource.root}});
+   const child=await promisify(execFile)(process.execPath,['--import',fileURLToPath(new URL('./runtime-resolution.mjs',import.meta.url)),fileURLToPath(new URL('./character-readback.mjs',import.meta.url)),fixture],{env:{...process.env,HUIZUO_CHARACTER_FIXTURE_ROOT:fixtureSource.root}});
    const after=JSON.parse(child.stdout);assert.equal(after.binding.personAssetId,avatar.assetId);assert.equal(after.binding.voiceAssetId,voice.assetId);assert.equal(after.read.config.characters[0].builtinAssets.catalogVersion,selection.catalogVersion);
    const model='doubao-seedance-2-0-260128',binding=legacyProviderBinding(model),profile={id:'legacy-ark',name:'Fixture',revision:'legacy',model,credentialRef:'ARK_API_KEY',credential:{configured:true}};
    services.set('arkProviderConfigs',{read:async()=>({providers:[profile],defaultConfigId:'legacy-ark'}),resolveBinding:async()=>binding,describeBinding:async()=>({configured:true})});

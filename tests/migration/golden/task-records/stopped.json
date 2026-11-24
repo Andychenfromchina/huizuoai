@@ -1,0 +1,73 @@
+{
+  "schema": "huizuo-golden-task-record-fixture.v1",
+  "class": "stopped",
+  "synthetic": true,
+  "description": "Produce pipeline stopped by the member through the real markTaskStopped: the stop barrier (requestedAt/localBarrierAt, remoteAccepted false) survives save and reload; recovery is STOPPED — a stop never wakes.",
+  "handle": "a100000000000003",
+  "record": {
+    "schema": "huizuo-task-record.v1",
+    "session": "a100000000000003",
+    "updatedAt": "2025-10-20T22:40:00.000Z",
+    "identity": {
+      "sessionId": "golden-session-stopped",
+      "taskId": "golden-task-3"
+    },
+    "versions": [],
+    "publish": {},
+    "ark": {},
+    "delivery": null,
+    "lastOutputRoot": null,
+    "receipts": [],
+    "writes": [],
+    "pipelines": {
+      "produce-1": {
+        "id": "produce-1",
+        "kind": "produce",
+        "status": "STOPPED",
+        "createdAt": "2025-10-20T22:40:01.000Z",
+        "updatedAt": "2025-10-20T22:40:04.000Z",
+        "steps": [
+          {
+            "stage": "hash",
+            "name": "baishang_local_exec",
+            "state": "DONE",
+            "at": "2025-10-20T22:40:01.500Z",
+            "end": "2025-10-20T22:40:02.000Z",
+            "callId": "call-1"
+          }
+        ],
+        "data": {
+          "stop": {
+            "requestedAt": "2025-10-20T22:40:05.000Z",
+            "localBarrierAt": "2025-10-20T22:40:05.000Z",
+            "remoteAccepted": false
+          }
+        }
+      }
+    }
+  },
+  "expect": {
+    "stepOutcomes": {
+      "pipelineId": "produce-1",
+      "resumeAction": "STOPPED",
+      "resumeFrom": "render",
+      "steps": {
+        "asr": "NOT_REQUESTED",
+        "cutPlan": "NOT_REQUESTED",
+        "render": "NOT_STARTED",
+        "subtitles": "NOT_STARTED",
+        "cover": "NOT_REQUESTED",
+        "card": "NOT_STARTED"
+      }
+    },
+    "stopBarrier": {
+      "requestedAt": "2025-10-20T22:40:05.000Z",
+      "localBarrierAt": "2025-10-20T22:40:05.000Z",
+      "remoteAccepted": false
+    },
+    "report": {
+      "status": "STOPPED",
+      "itemState": "STOPPED"
+    }
+  }
+}

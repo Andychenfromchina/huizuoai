@@ -1,10 +1,11 @@
 /** Actual startup factory; imports the same SDK view as the existing native consumer. */
-import { MembershipClient, getMembershipApiDiagnostic } from '../core/packages/harness-membership/dist/index.js';
+import { MembershipClient, getMembershipApiDiagnostic } from '../packages/harness-membership/dist/index.js';
 import { createSessionOwner, LOGIN_DIAGNOSTIC_STAGES, LOGIN_DIAGNOSTIC_CODES } from './session-owner.mjs';
 import { createMembershipOSStore } from './membership-os-store.mjs';
 import { createNativeMembershipExchange } from './membership-native-channel.mjs';
 import { createCredentialOSStore, serializeNativeExchange } from './credential-os-store.mjs';
-import { writeFileAtomic } from '../core/packages/util/atomic-write/lib/index.js';
+import { createPublishPlanOSStore } from './publish-plan-os-store.mjs';
+import { writeFileAtomic } from '../packages/util/atomic-write/lib/index.js';
 import { lstat, realpath, mkdir, mkdtemp, link, unlink, rmdir, open } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
@@ -293,43 +294,18 @@ export function createNativeSessionOwner(hostCtx, options, nativeChannel) {
     throw Object.assign(new Error('MEMBERSHIP_LOCAL_ACCEPTANCE_MODE_INVALID'), { code: 'MEMBERSHIP_LOCAL_ACCEPTANCE_MODE_INVALID' });
   }
   const { platformBaseUrl, callMode = 'platform_proxy' } = options;
-  // Never attach the ordinary credentials service for a direct release selection.
-  // This endpoint is held by the launch caller, never selected by profile config.
-  // Its possession does not prove native authentication or OS-store readiness.
-  if (callMode === 'direct_key') {
-    if (!nativeChannel && localAcceptanceMode !== 'strict-local') throw new Error('MEMBERSHIP_OS_STORE_NOT_WIRED');
-    return createDirectSessionOwner(hostCtx, platformBaseUrl, nativeChannel, localAcceptanceMode, options.dshHome);
-  }
-  if (callMode !== 'platform_proxy') throw new Error('MEMBERSHIP_CALL_MODE_REQUIRED');
-  let owner;
-  const client = new MembershipClient({ platformBaseUrl, callMode: 'platform_proxy',
-    getAccessToken: () => owner?.getSession()?.accessToken, getSession: () => owner?.getSession() });
-  owner = createSessionOwner({ platformBaseUrl, client, localAcceptanceMode, onDisplayChanged(revision, notification) {
-    const event = 'membership-session/display-updated';
-    for (const listener of hostCtx.events.dispatch('emit', [event])) {
-      try {
-        Promise.resolve(listener(notification ?? { revision })).catch(() => hostCtx.logger.warn('Membership display observer failed.'));
-      } catch { hostCtx.logger.warn('Membership display observer failed.'); }
-    }
-  } });
-  hostCtx.plugin({ name: 'membership-session', apply(ctx) {
-    ctx.provide('membershipSession', owner);
-    if (localAcceptanceMode === 'strict-local') return;
-    ctx.inject(['credentials'], scope => {
-      const service = scope.credentials;
-      scope.on('credentials/record-updated', key => owner.recordUpdated(key));
-      scope.effect(() => () => owner.detach(service));
-      void owner.attach(service).catch(() => { scope.logger.warn('Membership identity restore failed; account remains unavailable.'); });
-    });
-  } });
-  return owner;
+  // Both delivery modes use the same native member identity store. The model Host
+  // chooses direct or proxy only after reading the server-authoritative key origin.
+  if (!['direct_key', 'platform_proxy'].includes(callMode)) throw new Error('MEMBERSHIP_CALL_MODE_REQUIRED');
+  if (!nativeChannel && localAcceptanceMode !== 'strict-local') throw new Error('MEMBERSHIP_OS_STORE_NOT_WIRED');
+  return createDirectSessionOwner(hostCtx, platformBaseUrl, nativeChannel, localAcceptanceMode, options.dshHome, options.apiFetch);
 }
 
 /** Bind the original identity owner to one launch endpoint; no global credentials provider. */
-async function createDirectSessionOwner(hostCtx, platformBaseUrl, channel, localAcceptanceMode, selectedHome) {
+async function createDirectSessionOwner(hostCtx, platformBaseUrl, channel, localAcceptanceMode, selectedHome, apiFetch) {
   const strictLocal = localAcceptanceMode === 'strict-local';
   if (strictLocal) channel = undefined;
-  let owner, store, transport, sharedExchange, credentialStore, inner, fiber, closed = false;
+  let owner, store, transport, sharedExchange, credentialStore, publishPlanStore, inner, fiber, closed = false;
   const finished = Promise.withResolvers();
   // A transport event has no Promise consumer. The explicit disposer still returns the outcome.
   void finished.promise.catch(() => {});
@@ -339,6 +315,7 @@ async function createDirectSessionOwner(hostCtx, platformBaseUrl, channel, local
       const ownerDone = inner?.dispose(); // Invalidates identity before yielding.
       const storeDone = store?.dispose(); // Rejects queued new persistence work.
       credentialStore?.dispose();
+      publishPlanStore?.dispose();
       const exchangeDone = sharedExchange?.dispose();
       transport?.close();
       channel?.destroy();
@@ -358,6 +335,7 @@ async function createDirectSessionOwner(hostCtx, platformBaseUrl, channel, local
   try {
     const logger = hostCtx.logger;
     const client = new MembershipClient({ platformBaseUrl, callMode: 'direct_key', directKeyProtocol: 'messages',
+      fetch: apiFetch,
       getAccessToken: () => owner?.getSession()?.accessToken, getSession: () => owner?.getSession(),
       getSessionGeneration: () => owner.getSessionGeneration() });
     inner = createSessionOwner({ platformBaseUrl, client, localAcceptanceMode,
@@ -380,6 +358,7 @@ async function createDirectSessionOwner(hostCtx, platformBaseUrl, channel, local
         onRecordUpdated: (key, mutationIdentity) => owner.recordUpdated(key, mutationIdentity) });
       if (channel.destroyed || channel.readableEnded) throw new Error('MEMBERSHIP_NATIVE_CHANNEL_UNAVAILABLE');
       credentialStore = createCredentialOSStore(hostCtx, sharedExchange.exchange);
+      publishPlanStore = createPublishPlanOSStore(hostCtx, sharedExchange.exchange);
       // Capability loss leaves the new service unavailable; no fallback or login-store reuse.
       // Do not hold pre-Include startup on the native probe; the service stays unavailable until it succeeds.
       void credentialStore.initialize().catch(() => { logger.warn('Provider secure storage is unavailable.'); });
@@ -393,6 +372,10 @@ async function createDirectSessionOwner(hostCtx, platformBaseUrl, channel, local
       if (credentialStore) {
         ctx.provide('credentialSecureStorage', credentialStore.service);
         ctx.effect(() => () => credentialStore.dispose());
+      }
+      if (publishPlanStore) {
+        ctx.provide('publishPlanSecrets', publishPlanStore.service);
+        ctx.effect(() => () => publishPlanStore.dispose());
       }
       // Failed restore leaves the original owner unavailable; it never falls back to YAML.
       if (!strictLocal) void owner.attach(store).catch(() => { logger.warn('Membership identity restore failed; account remains unavailable.'); });

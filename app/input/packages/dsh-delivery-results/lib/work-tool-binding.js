@@ -6,6 +6,8 @@ import {validateProviderBinding} from '../../dsh-ark-generation/lib/provider-con
 import {createDeliveryFileAccess,canonicalDeliveryPath,deliveryLocator} from './files.js';
 import {digest,fail,HASH,object} from './work-store.js';
 import {createHostRuns} from '../../../guard/lib/host-runs.js';
+import {inheritedCoverVideo} from './cover-revision.js';
+import {HOST_MANIFEST_PREFIX,encodeHostManifestReference,contentWithoutModes} from '../../dsh-platform-publish/lib/host-manifest.js';
 
 const safeId=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9._-]{2,127}$/.test(value)&&value!=='UNKNOWN';
 
@@ -173,7 +175,8 @@ export async function harvestGenerationResult({work,version,exec,value,check,pat
 // It never grants ordinary reports, manifests or token downloads private access.
 function publicationReceiptPath(root,folder,id) {
   if(typeof root!=='string'||!isAbsolute(root)||resolve(root)!==root||root==='/'||/[\u0000-\u001f\u007f]/u.test(root))fail('PUBLICATION_RECEIPT_ROOT_INVALID');
-  if(!['publish-task-results','direct-human-receipts'].includes(folder)||!HASH.test(id??''))fail('PUBLICATION_BINDING_CHANGED');
+  if(folder==='status-read-receipts'?typeof id!=='string'||!/^\d{4}-[0-9T-]+Z-[a-f0-9-]{36}$/u.test(id)
+    :!['publish-task-results','direct-human-receipts','direct-human-resume-receipts'].includes(folder)||!HASH.test(id??''))fail('PUBLICATION_BINDING_CHANGED');
   return resolve(root,folder,id+'.json');
 }
 async function readPublicationReceipt(root,folder,id,check) {
@@ -210,16 +213,35 @@ async function readPublicationReceipt(root,folder,id,check) {
 
 // Exact attempt files only; the task result supplies child IDs. Never enumerate
 // receipt folders or infer an account/version from the newest publication.
+function publicationAccount(platform) {
+  return object(platform)&&!Object.hasOwn(platform,'account')?'current_session':platform?.account;
+}
+
 export async function harvestPublicationResults({works,value,check,pathPolicy,publishReceiptRoot}) {
-  let root,attempts;
+  if(/^baishang-(douyin|kuaishou)-bound-status-read\.v1$/u.test(value?.schema_version??'')&&value.publication_resume) {
+    const ref=value.publication_resume,stored=value.receipt;
+    if(!HASH.test(ref.id??'')||!HASH.test(ref.sha256??'')||stored?.persisted!==true||!HASH.test(stored.sha256??'')||
+      value.external_writes_performed!==false||value.upload_attempted!==false||value.submit_attempted!==false||
+      value.binding_state?.state!=='TERMINAL'||value.binding_state.submit_attempt_count!==1)fail('PUBLICATION_BINDING_CHANGED');
+    const statusId=basename(stored.path??'','.json');
+    if(stored.path!==publicationReceiptPath(publishReceiptRoot,'status-read-receipts',statusId))fail('PUBLICATION_BINDING_CHANGED');
+    const status=await readPublicationReceipt(publishReceiptRoot,'status-read-receipts',statusId,check);
+    if(status.sha256!==stored.sha256||['schema_version','intent_id','platform','package_id','manifest_sha256','source_video_sha256','publication_resume','binding_state'].some(k=>digest(status.value[k])!==digest(value[k])))fail('PUBLICATION_BINDING_CHANGED');
+    const resumed=await readPublicationReceipt(publishReceiptRoot,'direct-human-resume-receipts',ref.id,check);
+    if(resumed.sha256!==ref.sha256||['intent_id','platform','package_id','manifest_sha256','source_video_sha256'].some(k=>resumed.value[k]!==value[k]))fail('PUBLICATION_BINDING_CHANGED');
+    return harvestPublicationResults({works,check,pathPolicy,publishReceiptRoot,value:{...resumed.value,receipt_persisted:true,
+      receipt:{path:publicationReceiptPath(publishReceiptRoot,'direct-human-resume-receipts',ref.id),sha256:ref.sha256}}});
+  }
+  let root,attempts,taskManifest,originalRoot=value?.intent_id;
   if(value?.schema_version==='baishang-publish-task-result.v1'&&HASH.test(value.intent_id??'')&&
     isAbsolute(value.task_result_path??'')&&basename(value.task_result_path)===value.intent_id+'.json'&&
     basename(dirname(value.task_result_path))==='publish-task-results') {
     root=publishReceiptRoot;
     if(value.task_result_path!==publicationReceiptPath(root,'publish-task-results',value.intent_id))fail('PUBLICATION_BINDING_CHANGED');
     const actual=await readPublicationReceipt(root,'publish-task-results',value.intent_id,check);
-    const {task_result_path,...expected}=value;
+    const {task_result_path,publish_task,...expected}=value;
     if(digest(actual.value)!==digest(expected))fail('PUBLICATION_BINDING_CHANGED');
+    taskManifest=actual.value;
     attempts=Object.entries(value.child_intents??{}).map(([platform,child])=>({platform,intentId:child.intent_id}));
   } else if(value?.schema_version==='baishang-direct-human-publish-receipt.v3'&&value.receipt_persisted===true&&
     HASH.test(value.intent_id??'')&&HASH.test(value.receipt?.sha256??'')&&isAbsolute(value.receipt?.path??'')&&
@@ -227,6 +249,18 @@ export async function harvestPublicationResults({works,value,check,pathPolicy,pu
     root=publishReceiptRoot;
     if(value.receipt.path!==publicationReceiptPath(root,'direct-human-receipts',value.intent_id))fail('PUBLICATION_BINDING_CHANGED');
     attempts=(value.requested_platforms??[]).map(platform=>({platform,intentId:value.intent_id,sha256:value.receipt.sha256}));
+  } else if(value?.schema_version==='baishang-direct-human-compose-resume-receipt.v1'&&value.receipt_persisted===true&&
+    HASH.test(value.resume_id??'')&&HASH.test(value.intent_id??'')&&HASH.test(value.receipt?.sha256??'')) {
+    root=publishReceiptRoot;
+    if(value.receipt.path!==publicationReceiptPath(root,'direct-human-resume-receipts',value.resume_id))fail('PUBLICATION_BINDING_CHANGED');
+    const resumed=await readPublicationReceipt(root,'direct-human-resume-receipts',value.resume_id,check);
+    const {receipt_persisted,receipt,publish_task,...expected}=value;
+    if(resumed.sha256!==receipt.sha256||digest(resumed.value)!==digest(expected))fail('PUBLICATION_BINDING_CHANGED');
+    if(value.submit_attempted!==true||value.result?.submit_attempted!==true||value.upload_attempted!==false||
+      value.video_file_selection_attempted!==false||value.automatic_external_retry_performed!==false||value.maximum_submit_transactions!==1||
+      !['SUBMITTED','SUBMITTED_PROCESSING','PLATFORM_REJECTED'].includes(value.result?.status))return [];
+    originalRoot=value.task_child?.root_id??value.intent_id;
+    attempts=[{platform:value.platform,intentId:value.intent_id,resume:{id:value.resume_id,sha256:resumed.sha256},resumed:resumed.value}];
   } else return [];
   const found=[];
   for(const attempt of attempts) {
@@ -239,45 +273,110 @@ export async function harvestPublicationResults({works,value,check,pathPolicy,pu
     if(r.schema_version!=='baishang-direct-human-publish-receipt.v3'||r.intent_id!==attempt.intentId||
       !r.requested_platforms?.includes(attempt.platform)||!HASH.test(r.manifest_sha256??'')||!HASH.test(r.source_video_sha256??''))continue;
     const rootIntentId=r.task_child?.root_id??r.intent_id;
-    if(rootIntentId!==value.intent_id||r.task_child&&(r.task_child.intent_id!==attempt.intentId||r.task_child.platform!==attempt.platform))continue;
+    if(rootIntentId!==originalRoot||r.task_child&&(r.task_child.intent_id!==attempt.intentId||r.task_child.platform!==attempt.platform))continue;
+    // A task root retains older platform children across copy revisions.
+    // Observe only children belonging to the current persisted task manifest.
+    if(taskManifest&&['package_id','source_video_sha256','manifest_path','manifest_sha256'].some(key=>r[key]!==taskManifest[key]))continue;
+    if(taskManifest&&r.execution_kind==='BOUND_COPY_REVISION'&&taskManifest.results?.[attempt.platform]?.receipt){
+      const row=taskManifest.results[attempt.platform],ref=row.receipt,id=basename(ref.path??'','.json');
+      if(ref.persisted!==true||!HASH.test(ref.sha256??'')||ref.path!==publicationReceiptPath(root,'direct-human-resume-receipts',id))fail('PUBLICATION_BINDING_CHANGED');
+      const latest=await readPublicationReceipt(root,'direct-human-resume-receipts',id,check),resume=latest.value;
+      const {new_confirmation_intent_id:oldApproval,...anchor}=r.copy_revision??{};
+      const {new_confirmation_intent_id:approval,...current}=resume.copy_revision??{};
+      if(latest.sha256!==ref.sha256||resume.schema_version!=='baishang-direct-human-compose-resume-receipt.v1'||resume.resume_id!==id||
+        !/^[0-9a-f]{32}$/u.test(approval??'')||digest(anchor)!==digest(current)||
+        (resume.original_receipt_sha256!==undefined&&resume.original_receipt_sha256!==r.copy_revision.original_receipt_sha256)||
+        resume.intent_id!==r.copy_revision?.intent_id||row.intent_id!==resume.intent_id||resume.platform!==attempt.platform||
+        ['package_id','manifest_path','manifest_sha256','source_video_sha256'].some(k=>resume[k]!==r[k])||
+        digest(resume.task_child)!==r.copy_revision.original_child_sha256||resume.upload_attempted!==false||
+        resume.video_file_selection_attempted!==false||resume.automatic_external_retry_performed!==false||
+        ['status','phase','code','submit_attempted'].some(k=>row[k]!==resume.result?.[k]))fail('PUBLICATION_BINDING_CHANGED');
+      attempt.resume={id,sha256:latest.sha256};attempt.resumed=resume;attempt.copyRevision=true;
+    }
+    if(attempt.resumed&&!attempt.copyRevision&&(attempt.resumed.original_receipt_sha256!==receipt.sha256||
+      digest(attempt.resumed.task_child??null)!==digest(r.task_child??null)||
+      ['package_id','manifest_path','manifest_sha256','source_video_sha256'].some(k=>attempt.resumed[k]!==r[k])))fail('PUBLICATION_BINDING_CHANGED');
     for(const work of works) {
-      const versions=work.versions.filter(v=>v.artifacts.some(f=>f.kind==='video'&&f.sha256===r.source_video_sha256));
+      const versions=work.versions.filter(v=>v.artifacts.some(f=>f.kind==='video'&&f.sha256===r.source_video_sha256)
+        ||v.status==='COMPLETED'&&inheritedCoverVideo(work,v)?.artifact.sha256===r.source_video_sha256);
       if(!versions.length)continue;
-      const manifest=await readPinnedJson(work.cwd,r.manifest_path,check,pathPolicy),m=manifest.value;
+      let manifest;
+      if(r.manifest_path?.startsWith(HOST_MANIFEST_PREFIX)) {
+        // Reconstruct only owned, completed render references. Never decode a
+        // caller's opaque reference into a path or borrow another work's root.
+        const matches=[];
+        for(const version of versions) {
+          const saved=version.receipt;
+          if(version.status!=='COMPLETED'||saved?.schema_version!=='baishang-video-settings-render.v1'||
+            saved.work_id!==work.workId||saved.task_id!==work.task.taskId||saved.session_id!==work.task.sessionId||
+            saved.version!==version.version||saved.operation_id!==version.operationId||!HASH.test(saved.manifest_sha256??'')||
+            !isAbsolute(saved.output_root??'')||typeof saved.manifest_path!=='string'||basename(saved.manifest_path)!==saved.manifest_path)continue;
+          for(const name of [saved.manifest_path,saved.manifest_path.replace(/\.json$/i,'')+'.modes-'+r.manifest_sha256.slice(0,12)+'.json']) {
+            if(encodeHostManifestReference([work.task.sessionId,work.task.taskId,work.workId,version.version,name,r.manifest_sha256])!==r.manifest_path)continue;
+            const original=await readPinnedJson(work.cwd,deliveryLocator(work.cwd,resolve(saved.output_root,saved.manifest_path)),check,pathPolicy);
+            if(original.sha256!==saved.manifest_sha256)fail('PUBLICATION_BINDING_CHANGED');
+            const current=name===saved.manifest_path?original:await readPinnedJson(work.cwd,deliveryLocator(work.cwd,resolve(saved.output_root,name)),check,pathPolicy);
+            if(current.sha256!==r.manifest_sha256||digest(contentWithoutModes(original.value))!==digest(contentWithoutModes(current.value)))fail('PUBLICATION_BINDING_CHANGED');
+            matches.push(current);
+          }
+        }
+        if(matches.length!==1)continue;
+        manifest=matches[0];
+      } else manifest=await readPinnedJson(work.cwd,r.manifest_path,check,pathPolicy);
+      const m=manifest.value;
       if(manifest.sha256!==r.manifest_sha256||m.package_id!==r.package_id||m.task_id!==work.task.taskId)continue;
-      const version=versions.find(v=>v.version===m.version),account=m.platforms?.[attempt.platform]?.account;
+      const version=versions.find(v=>v.version===m.version),account=publicationAccount(m.platforms?.[attempt.platform]);
       if(!version||typeof account!=='string'||!account||account.length>300||/[\u0000-\u001f\u007f]/.test(account))continue;
+      if(inheritedCoverVideo(work,version)&&(m.work_id!==work.workId||m.session_id!==work.task.sessionId||m.redo_of_version!==version.baseVersion))continue;
       const binding={workId:work.workId,taskId:work.task.taskId,rootIntentId,intentId:attempt.intentId,platform:attempt.platform,account,
         version:version.version,packageId:r.package_id,manifestSha256:r.manifest_sha256,videoSha256:r.source_video_sha256,originalReceiptSha256:receipt.sha256};
+      // A TASK aggregate retains immutable initial children after their resume.
+      // Replaying that older observation must not remove the observed resume or regress its status.
+      if(taskManifest&&!attempt.resumed&&version.publicationPreviews?.some(reference=>reference.resume&&
+        digest(reference.binding)===digest(binding)&&reference.manifestPath===manifest.path))continue;
       found.push({workId:work.workId,version:version.version,operationId:version.operationId,requestDigest:version.requestDigest,
-        payload:{publicationBinding:binding,publicationPreview:{manifestPath:manifest.path},platform:attempt.platform,accountId:account,artifactSha256:r.source_video_sha256,
-          status:typeof r.results?.[attempt.platform]?.status==='string'?r.results[attempt.platform].status:'UNKNOWN'}});
+        payload:{publicationBinding:binding,publicationPreview:{manifestPath:manifest.path,...(attempt.resume?{resume:attempt.resume}:{})},platform:attempt.platform,accountId:account,artifactSha256:r.source_video_sha256,
+          status:attempt.resumed?.result.status??(typeof r.results?.[attempt.platform]?.status==='string'?r.results[attempt.platform].status:'UNKNOWN')}});
     }
   }
   return found;
 }
 
 // Read the exact package selected by an observed publication. Never scan for a
-// newer manifest, borrow another version's media, or call a publisher.
+// newer manifest, borrow media outside the recorded cover lineage, or call a publisher.
 export async function readPublicationPreview({work,version,reference,check,pathPolicy}) {
   const {resolveDeliveryFile,sha256File} = createDeliveryFileAccess(pathPolicy);
+  const inherited=version.status==='COMPLETED'?inheritedCoverVideo(work,version):null;
   const binding=reference.binding;
   if(binding?.workId!==work.workId||binding.taskId!==work.task.taskId||binding.version!==version.version||
-    !version.artifacts.some(file=>file.kind==='video'&&file.sha256===binding.videoSha256))fail('PUBLICATION_BINDING_CHANGED');
+    !version.artifacts.some(file=>file.kind==='video'&&file.sha256===binding.videoSha256)
+      &&inherited?.artifact.sha256!==binding.videoSha256)fail('PUBLICATION_BINDING_CHANGED');
   const manifest=await readPinnedJson(work.cwd,reference.manifestPath,check,pathPolicy),m=manifest.value;
   if(manifest.sha256!==binding.manifestSha256||m.package_id!==binding.packageId||m.task_id!==work.task.taskId||
-    m.version!==version.version||m.platforms?.[binding.platform]?.account!==binding.account)fail('PUBLICATION_BINDING_CHANGED');
+    m.version!==version.version||publicationAccount(m.platforms?.[binding.platform])!==binding.account)fail('PUBLICATION_BINDING_CHANGED');
   const platform=m.platforms[binding.platform],missing=[];
   async function asset(declaration,kind,role) {
     if(!object(declaration)||typeof declaration.path!=='string'||!HASH.test(declaration.sha256??'')) {missing.push(role);return null;}
-    const path=deliveryLocator(work.cwd,resolve(work.cwd,dirname(manifest.path),canonicalDeliveryPath(declaration.path)));
+    let path;
+    if(kind==='video'&&declaration===m.video&&inherited){
+      // Cover revisions reuse the ledger's exact master; other declarations
+      // remain confined to their existing canonical artifact paths.
+      if(m.schema_version!=='baishang-video-settings-manifest.v1'||m.work_id!==work.workId||m.session_id!==work.task.sessionId||
+        m.redo_of_version!==version.baseVersion||declaration.sha256!==inherited.artifact.sha256||
+        isAbsolute(declaration.path)||posix.normalize(declaration.path)!==declaration.path)fail('PUBLICATION_BINDING_CHANGED');
+      path=deliveryLocator(work.cwd,resolve(work.cwd,dirname(manifest.path),declaration.path));
+      if(path!==deliveryLocator(work.cwd,resolve(work.cwd,inherited.artifact.path)))fail('PUBLICATION_ARTIFACT_MISMATCH');
+    }else path=deliveryLocator(work.cwd,resolve(work.cwd,dirname(manifest.path),canonicalDeliveryPath(declaration.path)));
     const file=await resolveDeliveryFile(work.cwd,path,kind,role);check();
     const sha256=await sha256File(file.realPath);check();
     if(sha256!==declaration.sha256)fail('PUBLICATION_PREVIEW_CHANGED');
     if((kind==='video'&&!file.mime.startsWith('video/'))||(kind==='image'&&!file.mime.startsWith('image/')))fail('PUBLICATION_PREVIEW_INVALID');
     return {...file,sha256};
   }
-  const video=await asset(m.video??m.final_video,'video','video');
+  const renderedVideos=m.schema_version==='baishang-video-settings-manifest.v1'&&Array.isArray(m.artifacts)
+    ?m.artifacts.filter(item=>item?.kind==='video'):[];
+  const renderedVideo=renderedVideos.find(item=>item.role==='final-video')??(renderedVideos.length===1?renderedVideos[0]:null);
+  const video=await asset(m.video??m.final_video??renderedVideo,'video','video');
   if(!video||video.sha256!==binding.videoSha256)fail('PUBLICATION_ARTIFACT_MISMATCH');
   const portraitCover=await asset(platform.covers?.portrait_3_4??m.covers?.portrait_3_4,'image','portraitCover');
   // No portrait-as-landscape substitution: the preview describes real outputs.

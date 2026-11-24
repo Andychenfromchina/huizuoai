@@ -16,6 +16,19 @@ export const Config = z.object({
     .default(DEFAULT_LOCAL_MATERIALS_ROOT).volatile(),
 });
 
+// Cordis initial/update config and SettingsForms use the standard-schema entry.
+// Schemastery's shared default treats null as absent; this setting only defaults
+// on omission. Keep the original schema and its volatile/reflection metadata.
+const standard = Config['~standard'];
+Object.defineProperty(Config, '~standard', { value: {
+  ...standard,
+  validate(input) {
+    if (input && Object.hasOwn(input, 'defaultRoot') && input.defaultRoot === null)
+      return { issues: [{ message: '本地素材目录不能为空；省略时才使用 Downloads。', path: ['defaultRoot'] }] };
+    return standard.validate(input);
+  },
+} });
+
 export function apply(ctx, config) {
   let revision = 0;
   let closed = false;

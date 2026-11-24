@@ -1,0 +1,9 @@
+{
+  "schema": "huizuo-ui-display-authorization.v1",
+  "basis": "DIRECT_USER_REQUEST",
+  "assetId": "user-portrait-female",
+  "sourceSha256": "f7b89f98f992816c33b58613ef63b7fa75f6d7567f5323c7942b6077adf56853",
+  "quote": "附图可以作为在UI中需要内置用到展示人物形象",
+  "scope": "BUNDLED_CLIENT_STYLE_PREVIEW",
+  "boundary": "Records user authorization to use this supplied image in UI. Does not certify identity, authorship, third-party copyright clearance, Ark library provenance or permission for paid generation/publication. Candidate only; final release integration remains separate."
+}

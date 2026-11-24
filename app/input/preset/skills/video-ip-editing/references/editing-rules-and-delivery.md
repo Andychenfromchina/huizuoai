@@ -31,7 +31,7 @@
 
 ## 同任务自动交付
 
-正式制作沿用真实任务及 Host 已预留的作品/版本/操作绑定，由 Host 校验结果后登记；不能仅凭 session、标题、taskId 或文件存在建立正式卡。baishang_local_exec、baishang_media_prepare、baishang_media_export 的可选 taskId 仅供显示归组，不提供身份、预留或制作授权；未绑定的准备结果保留为工具诊断。失败保留有效产物和原失败状态，后续用 delivery_result 补充实际 QC、字幕、封面、文案及平台证据；不等未运行步骤全部完成才记录已确认阶段，也不把已有产物升级为整体完成。换版不继承旧版 PASS。
+正式制作沿用真实任务及 Host 已预留的作品/版本/操作绑定，由 Host 校验结果后登记；不能仅凭 session、标题、taskId 或文件存在建立正式卡。baishang_local_exec、baishang_media_prepare、baishang_media_export 的可选 taskId 仅供显示归组，不提供身份、预留或制作授权；未绑定的准备结果保留为工具诊断。失败保留有效产物和原失败状态，正式流水线回执由 Host 自动交付监听器处理；手工补充实际 QC、字幕、封面、文案及平台证据到原卡没有公开入口时保留证据与缺口，不直接调用内部 `delivery_result`。不等未运行步骤全部完成才记录已确认阶段，也不把已有产物升级为整体完成。换版不继承旧版 PASS。
 
 本地配乐使用 `produce_video({source:视频路径,backgroundMusic:{path:音乐绝对路径,volume:0.3},...})`。Host 完成哈希及会话绑定，再应用本次配乐；用户无需寻找内部 sourceId。音量可在 0～2 明确覆盖；不同时传 `editing.audio.music`。
 

@@ -1,0 +1,33 @@
+{
+  "schema": "huizuo-golden-profile-fixture.v1",
+  "class": "version-exemption-pinned",
+  "synthetic": true,
+  "byteOrigin": "real-write-path",
+  "description": "Profile initialized by the real initProfile, then a real setProfileVersionExemption grant of @baishang/deepseek-connector@1.2.0 on the current runtime (acceptRisk acknowledged). Pins: compatibility.json exact bytes (2-space JSON + trailing newline) at mode 0600, re-granting the same pair is a byte-preserving no-op, revoking an unlisted historical version is a byte-preserving no-op, and revoking the granted version empties the file to exactly \"{}\\n\".",
+  "profileName": "desktop",
+  "files": {
+    "compatibility.json": "{\n  \"@baishang/deepseek-connector@1.2.0\": [\n    \"0.2.2-rc.1\"\n  ]\n}\n",
+    "cordis.patch.yml": "# Your patch layer for this dsh profile, applied after every bundle layer:\n# a top-level YAML array of loader patch entries (id-targeted config\n# overrides, disables, and insert lists; `!!js` expressions allowed).\n[]\n",
+    "package.json": "{\n  \"name\": \"dsh-profile-desktop\",\n  \"private\": true,\n  \"dependencies\": {},\n  \"dsh\": {\n    \"profile\": {\n      \"bundles\": [\n        \"@deepseek-ai/dsh-base\",\n        \"@deepseek-ai/dsh-web-app\"\n      ]\n    }\n  }\n}\n",
+    "pnpm-workspace.yaml": "packages:\n  - .\n\nnodeLinker: hoisted\nautoInstallPeers: false\n"
+  },
+  "modes": {
+    "compatibility.json": "600"
+  },
+  "expect": {
+    "load": "ok",
+    "writeOnLoad": "none",
+    "skippedBundles": [
+      "@deepseek-ai/dsh-base",
+      "@deepseek-ai/dsh-web-app"
+    ],
+    "skipReasonPattern": "cannot resolve profile bundle",
+    "exemptions": {
+      "@baishang/deepseek-connector@1.2.0": [
+        "0.2.2-rc.1"
+      ]
+    },
+    "compatibilityMode": "600",
+    "revokeCurrentLeaves": "{}\n"
+  }
+}

@@ -1,10 +1,17 @@
+// stage2-r79 migration note: adapted from the R71 source tree
+// (tests/migration/cover-composition-clock.test.mjs, sha256 0c11e11a0b99d86a14b65653ce24fa56d3d4b6a712a9e2f4998a1e005eeecf66).
+// The only executable change is the video-settings engine path:
+// core/packages/settings/video-settings/src/engine.ts (R71 layout) ->
+// packages/settings/video-settings/src/engine.ts (candidate layout).
+// Assertions and all other bytes are unchanged.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
 import {spawnSync} from 'node:child_process';
 import vm from 'node:vm';
-const root=new URL('../../',import.meta.url).pathname.replace(/\/$/,'');
-const source=readFileSync(root+'/core/packages/settings/video-settings/src/engine.ts','utf8');
+import {fileURLToPath} from 'node:url';
+const root=fileURLToPath(new URL('../../',import.meta.url)).replace(/\/$/,'');
+const source=readFileSync(root+'/packages/settings/video-settings/src/engine.ts','utf8');
 const start=source.indexOf('    if (request.sourcePlan && !selected.composition) {');
 const end=source.indexOf('    await checkIngestAccess()',start);
 assert.ok(start>0&&end>start);

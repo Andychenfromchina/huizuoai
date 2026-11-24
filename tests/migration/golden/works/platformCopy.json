@@ -1,0 +1,120 @@
+{
+  "schema": "huizuo-golden-work-fixture.v1",
+  "class": "platformCopy",
+  "synthetic": true,
+  "description": "Speech selection plan carrying three-platform copy: the storage whitelist accepts platformCopy (the R71 contract fix), recovery keeps it byte-exact and selectedRenderInputs projects it into the render content; an unsupported platform key is refused.",
+  "ownerKey": "7ff0daf83bdad6b0e66484bd924c1ec3040b072cab88a313987ca993f9899797",
+  "ledger": {
+    "days": {},
+    "events": {},
+    "operations": {},
+    "ownerKey": "7ff0daf83bdad6b0e66484bd924c1ec3040b072cab88a313987ca993f9899797",
+    "preparations": {
+      "c9ee4213d25c19b11b2e2d17ed0147e7c613efc37b63c43c0624b033ad0c4c9b": {
+        "attempts": [
+          {
+            "attemptId": "golden-attempt-1",
+            "errorCode": null,
+            "hostAdopted": false,
+            "result": {
+              "content": {
+                "format": "golden-transcript",
+                "text": "黄金第一句。黄金第二句。"
+              },
+              "emptyResult": false,
+              "processSettled": true,
+              "status": "TRANSCRIBED_NOT_QC"
+            },
+            "stage": "ADOPTED",
+            "startedAt": "2025-10-20T22:40:01.000Z",
+            "status": "TRANSCRIBED_NOT_QC",
+            "updatedAt": "2025-10-20T22:40:02.000Z"
+          }
+        ],
+        "cancelled": false,
+        "createdAt": "2025-10-20T22:40:00.000Z",
+        "currentAttemptId": "golden-attempt-1",
+        "cwd": "/golden/cwd",
+        "intentDigest": "0f1155b80d08585d0c8e46e53a1a9fa1dbe9fde5a95e86e1a4b373020fcf0d74",
+        "operationId": "golden-op-platform-copy",
+        "ownerKey": "7ff0daf83bdad6b0e66484bd924c1ec3040b072cab88a313987ca993f9899797",
+        "render": null,
+        "selection": {
+          "cwd": "/golden/cwd",
+          "request": {
+            "operationId": "golden-op-platform-copy",
+            "selectionGoal": "黄金合成选段目标",
+            "task": {
+              "sessionId": "golden-session-works",
+              "taskId": "golden-task-works"
+            }
+          },
+          "selected": {
+            "content": {},
+            "editing": {},
+            "ingest": {
+              "clock": {
+                "durationSeconds": 10,
+                "frameCount": 250,
+                "frameRate": {
+                  "denominator": 1,
+                  "numerator": 25
+                },
+                "id": "golden-clock"
+              },
+              "workingSource": {
+                "kind": "video",
+                "path": "/golden/source.mp4",
+                "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            },
+            "source": {
+              "kind": "video",
+              "path": "/golden/source.mp4",
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "styles": {
+              "editing": {}
+            }
+          }
+        },
+        "selectionPlan": {
+          "attemptId": "golden-attempt-1",
+          "platformCopy": {
+            "douyin": "黄金合成抖音文案",
+            "kuaishou": "黄金合成快手文案",
+            "wechat_channels": "黄金合成视频号文案"
+          },
+          "ranges": [
+            {
+              "endSeconds": 10,
+              "startSeconds": 0
+            }
+          ],
+          "reason": "黄金合成选段",
+          "transcriptSha256": "6224cf2eaf5dd1a092216cff5cca7d8cf6ec1924cda13973888d35778120413c"
+        },
+        "task": {
+          "sessionId": "golden-session-works",
+          "taskId": "golden-task-works"
+        },
+        "updatedAt": "2025-10-20T22:40:03.000Z"
+      }
+    },
+    "revision": 1,
+    "schemaVersion": 1,
+    "works": {}
+  },
+  "expect": {
+    "revision": 1,
+    "preparations": {
+      "c9ee4213d25c19b11b2e2d17ed0147e7c613efc37b63c43c0624b033ad0c4c9b": {
+        "platformCopy": {
+          "douyin": "黄金合成抖音文案",
+          "wechat_channels": "黄金合成视频号文案",
+          "kuaishou": "黄金合成快手文案"
+        }
+      }
+    }
+  }
+}

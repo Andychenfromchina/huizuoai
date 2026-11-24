@@ -1,3 +1,8 @@
+// stage2-r74 migration note: adapted from the R71 source tree
+// (tests/migration/one-sentence-prd-r4-r1-generation.test.mjs, sha256 5a6e30af…).
+// The only changes are the 2 core/packages→packages locations: the R71 tree keeps
+// them under core/, the candidate keeps them at the repository root (no core/ layer).
+// All assertions, fixtures and imports are otherwise byte-identical to the R71 test.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,rmSync} from 'node:fs';
@@ -6,8 +11,8 @@ import {createHash} from 'node:crypto';
 import {mod,SESSION,OWNER} from './one-sentence-prd-t6-r1-modules.mjs';
 import {readinessFixture} from './one-sentence-prd-r4-r1-readiness-fixture.mjs';
 import {appBindings} from './one-sentence-prd-r4-r1-app-fixture.mjs';
-const {VideoSettingsEngine}=await import('../../core/packages/settings/video-settings/src/engine.ts');
-const {createDefaultStyles,classicStyle}=await import('../../core/packages/settings/video-settings/src/style.ts');
+const {VideoSettingsEngine}=await import('../../packages/settings/video-settings/src/engine.ts');
+const {createDefaultStyles,classicStyle}=await import('../../packages/settings/video-settings/src/style.ts');
 const cover={title:'既定标题',subtitle:'既定副标题',frameSeconds:1};
 const lines=[{expected_text:'现有锁定台词',start_ms:0,end_ms:1000}];
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');

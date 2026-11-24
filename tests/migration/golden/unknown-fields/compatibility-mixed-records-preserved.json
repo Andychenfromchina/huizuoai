@@ -1,0 +1,26 @@
+{
+  "schema": "huizuo-golden-unknown-fields-fixture.v1",
+  "class": "compatibility-mixed-records-preserved",
+  "synthetic": true,
+  "byteOrigin": "real-write-path grant bytes (setProfileVersionExemption), then one documented user edit appending a record with a non-exact package key and a record whose value is not a version list, simulating a hand-edited or newer-generation compatibility file",
+  "description": "A compatibility file mixing one valid exemption with two records the reader cannot accept. The real reader still applies the valid record — unlike an unparsable file, which authorizes nothing (golden profile, corrupt-compatibility-refused) — warns once per rejected record in document order, marks the file not rewritable, and both a grant and a revocation refuse to discard user content: the medium and its 0600 mode survive verbatim.",
+  "layout": "profile-compatibility",
+  "files": {
+    "compatibility.json": "{\n  \"@baishang/deepseek-connector@1.2.0\": [\n    \"0.2.2-rc.1\"\n  ],\n  \"@baishang/deepseek-connector\": [\n    \"0.2.2-rc.1\"\n  ],\n  \"baishang-connector@1.2.0\": \"0.2.2-rc.1\"\n}\n"
+  },
+  "modes": {
+    "compatibility.json": "600"
+  },
+  "expect": {
+    "exemptions": {
+      "@baishang/deepseek-connector@1.2.0": [
+        "0.2.2-rc.1"
+      ]
+    },
+    "warningPatterns": [
+      "is not an exact package-name@version key; the record is ignored",
+      "must contain a list of exact DSH versions; the record is ignored"
+    ],
+    "rewritable": false
+  }
+}

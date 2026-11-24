@@ -113,12 +113,18 @@ export function retainedMediaTimeline(input, seconds) {
     speechRanges:selection?.mode==='keep-words'?selection.ranges.map(r=>[r.startSeconds,r.endSeconds]):ranges.map(([a,b])=>[a/fps,b/fps])};
 }
 export function subtitleCueUpperBound(input, words, seconds) {
-  if(!input.snapshot.targets.some(t=>t.kind==='subtitle'))return 0;
+  const target=input.snapshot.targets.find(t=>t.kind==='subtitle');
+  if(!target)return 0;
   const ranges=retainedMediaTimeline(input,seconds).speechRanges;
-  return words.reduce((n,w)=>{
+  const authored=!!input.content?.subtitleCues?.length;
+  const style=authored?(target.ratio&&target.ratio!=='9:16'?input.snapshot.styles.subtitleRatios[target.ratio]:input.snapshot.styles.subtitle):undefined;
+  return words.reduce((n,w,index)=>{
     if(!Number.isFinite(w?.start)||!Number.isFinite(w?.end)||w.start<0||w.end<=w.start)fail('INVALID_TRANSCRIPT');
+    // Authored sentences paginate by saved capacity; ASR words stay indivisible.
+    const pages=authored&&!Object.hasOwn(w,'layers')?Math.max(1,Math.ceil(Math.max([...w.text].length,
+      [...(input.subtitleDisplay?.units[index]?.text??w.text)].length)/(style.maxCharsPerLine*style.maxLines))):1;
     // Count crossing words conservatively; the worker still rejects cut words.
-    return n+Number(ranges.some(([a,b])=>w.start<b&&w.end>a));
+    return n+pages*Number(ranges.some(([a,b])=>w.start<b&&w.end>a));
   },0);
 }
 export function estimateMediaDisk(input,{sourceKind,sourceSha256,width,height,durationSeconds,sourceBytes,transcriptBytes,cueUpperBound,sampleRate=48000,channels=2}) {

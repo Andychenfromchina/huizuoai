@@ -1,0 +1,51 @@
+{
+  "schema": "huizuo-golden-plugin-state-fixture.v1",
+  "class": "deselected-bundle-dependency-retained",
+  "synthetic": true,
+  "byteOrigin": "real-write-path",
+  "description": "The durable state after a bundle layer is disabled while the package stays installed: `dsh.profile.bundles` no longer lists `@acme/dsh-extra` but `dependencies` still records the exact-save `1.4.2`. Both manifest writes go through the real plugin-manager saveManifest (the deselection filter is selectBundle's documented transformation applied by hand, same offline boundary as the sibling fixture). Pins: the deselected bundle is never resolution-attempted at load (it appears in neither layers nor skippedBundles), the dependency record survives verbatim, the management read of the declared-but-uninstalled package fails with the resolution diagnostic (bundleManifest throws `cannot resolve profile bundle` — the data source of the not-bundle/not-removable gates), and a clean load performs no writes.",
+  "profileName": "desktop",
+  "files": {
+    "cordis.patch.yml": "# Your patch layer for this dsh profile, applied after every bundle layer:\n# a top-level YAML array of loader patch entries (id-targeted config\n# overrides, disables, and insert lists; `!!js` expressions allowed).\n[]\n",
+    "package.json": "{\n  \"name\": \"dsh-profile-desktop\",\n  \"private\": true,\n  \"dependencies\": {\n    \"@acme/dsh-extra\": \"1.4.2\"\n  },\n  \"dsh\": {\n    \"profile\": {\n      \"bundles\": [\n        \"@deepseek-ai/dsh-base\",\n        \"@deepseek-ai/dsh-web-app\"\n      ]\n    }\n  }\n}\n",
+    "pnpm-workspace.yaml": "packages:\n  - .\n\nnodeLinker: hoisted\nautoInstallPeers: false\n"
+  },
+  "modes": {
+    "package.json": "600"
+  },
+  "expect": {
+    "load": "ok",
+    "writeOnLoad": "none",
+    "layers": [],
+    "skippedBundles": [
+      "@deepseek-ai/dsh-base",
+      "@deepseek-ai/dsh-web-app"
+    ],
+    "skipReasonIncludes": {
+      "@deepseek-ai/dsh-base": [
+        "cannot resolve profile bundle"
+      ],
+      "@deepseek-ai/dsh-web-app": [
+        "cannot resolve profile bundle"
+      ]
+    },
+    "manifest": {
+      "bundles": [
+        "@deepseek-ai/dsh-base",
+        "@deepseek-ai/dsh-web-app"
+      ],
+      "dependencies": {
+        "@acme/dsh-extra": "1.4.2"
+      }
+    },
+    "patchParses": [],
+    "compose": {
+      "warnings": [],
+      "entries": []
+    },
+    "bundleManifestThrows": {
+      "name": "@acme/dsh-extra",
+      "includes": "cannot resolve profile bundle"
+    }
+  }
+}

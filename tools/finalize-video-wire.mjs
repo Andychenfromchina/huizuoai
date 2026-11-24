@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, lstatSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
+import { appendR71VideoWire } from './r71-video-wire.mjs';
 
 const sha = value => createHash('sha256').update(value).digest('hex');
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -12,9 +13,13 @@ if (delta.schemaVersion !== 1 || JSON.stringify(Object.keys(delta.files)) !== JS
 if (delta.finalBodySha256 !== '8b13592477183a3cf6a906926e0db4589ce26a61c9892c4e51fefdde8132ca85') throw new Error('unreviewed cumulative video wire contract');
 const marker = "import { z } from 'zod'\n";
 const outputs = names.map(name => {
-  const path = resolve(root, 'core/packages/settings/video-settings/lib', name);
+  const path = resolve(root, 'packages/settings/video-settings/lib', name);
   if (!lstatSync(path).isFile()) throw new Error('video wire output is not a regular file');
-  const generated = readFileSync(path, 'utf8');
+  // The cumulative delta is reviewed against this exact source baseline. R71 is an additive post-delta
+  // contract, not a reason to rewrite the historical patch ranges or drop the R71 request/result codecs.
+  const baseline = resolve(root, 'provenance/r71-wire-base', name);
+  if (!lstatSync(baseline).isFile() || lstatSync(baseline).isSymbolicLink()) throw new Error('R71 video wire baseline is not a regular file');
+  const generated = readFileSync(baseline, 'utf8');
   if (generated.split(marker).length !== 2) throw new Error('video wire import marker changed');
   const start = generated.indexOf(marker) + marker.length;
   const end = /^export /m.exec(generated)?.index;
@@ -31,9 +36,10 @@ const outputs = names.map(name => {
   }
   patched += body.slice(cursor);
   if (sha(patched) !== delta.finalBodySha256) throw new Error('video wire final digest mismatch');
-  return { path, name, contents: generated.slice(0, start) + patched + generated.slice(end) };
+  const r71Body = appendR71VideoWire(patched);
+  return { path, name, contents: generated.slice(0, start) + r71Body + generated.slice(end), bodySha256: sha(r71Body) };
 });
 // Verify both faces before replacing either; unknown generator output stays blocked.
 for (const row of outputs) writeFileSync(row.path, row.contents);
-console.log(JSON.stringify({ status: 'FINALIZED_CUMULATIVE_VIDEO_WIRE', bodySha256: delta.finalBodySha256,
-  outputs: outputs.map(row => ({ name: row.name, sha256: sha(row.contents) })) }));
+console.log(JSON.stringify({ status: 'FINALIZED_CUMULATIVE_VIDEO_WIRE', previousBodySha256: delta.finalBodySha256,
+  bodySha256: outputs[0].bodySha256, outputs: outputs.map(row => ({ name: row.name, sha256: sha(row.contents) })) }));

@@ -1,0 +1,27 @@
+{
+  "schema": "huizuo-golden-profile-fixture.v1",
+  "class": "corrupt-compatibility-refused",
+  "synthetic": true,
+  "byteOrigin": "real-write-path, then compatibility.json truncated mid-document (documented synthetic corruption of an otherwise healthy grant file)",
+  "description": "A profile whose compatibility.json is not valid JSON. Recovery must authorize nothing, report exactly one warning naming the parse failure, mark the file not rewritable, and refuse any grant that would discard the unreadable content — while the profile itself still loads and the corrupt bytes are never rewritten.",
+  "profileName": "desktop",
+  "files": {
+    "compatibility.json": "{\n  \"@baishang/deepseek-connector@1.2.0\": [\n    \"0.2.2-rc.1\"\n  ",
+    "cordis.patch.yml": "# Your patch layer for this dsh profile, applied after every bundle layer:\n# a top-level YAML array of loader patch entries (id-targeted config\n# overrides, disables, and insert lists; `!!js` expressions allowed).\n[]\n",
+    "package.json": "{\n  \"name\": \"dsh-profile-desktop\",\n  \"private\": true,\n  \"dependencies\": {},\n  \"dsh\": {\n    \"profile\": {\n      \"bundles\": [\n        \"@deepseek-ai/dsh-base\",\n        \"@deepseek-ai/dsh-web-app\"\n      ]\n    }\n  }\n}\n",
+    "pnpm-workspace.yaml": "packages:\n  - .\n\nnodeLinker: hoisted\nautoInstallPeers: false\n"
+  },
+  "modes": {
+    "compatibility.json": "600"
+  },
+  "expect": {
+    "load": "ok",
+    "writeOnLoad": "none",
+    "skippedBundles": [
+      "@deepseek-ai/dsh-base",
+      "@deepseek-ai/dsh-web-app"
+    ],
+    "skipReasonPattern": "cannot resolve profile bundle",
+    "compatibilityUnreadable": "is not valid JSON"
+  }
+}

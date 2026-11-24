@@ -1,0 +1,8 @@
+{
+  "schema_version": "baishang-video-production-policy-lock.v1",
+  "policy_path": "config/contracts/video-generation-policy.v1.json",
+  "policy_sha256": "6220cbbf4f901b573379e9e6a70758bee6a096830bab79da9fe02154d8b5f349",
+  "policy_schema_version": "baishang-video-production-policy.v1",
+  "policy_id": "baishang-text-free-master",
+  "policy_version": "1.0.0"
+}

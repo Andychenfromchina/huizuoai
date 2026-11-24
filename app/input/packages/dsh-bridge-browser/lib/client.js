@@ -22,15 +22,6 @@ window.__ModuleLoader__.load({
         'extension.openFailed': '扩展文件已准备，但安装指引未能完整打开，请重试',
         'extension.chromeMissingOpenFailed': '未找到 Chrome，安装指引也未完整打开；请安装 Chrome 后重试',
         'extension.note': '安装和连接状态以实际结果为准',
-        'runtimeIdentity.title': '当前版本',
-        'runtimeIdentity.buildNumber': '产品版本',
-        'runtimeIdentity.buildId': '完整构建 ID',
-        'runtimeIdentity.missing': '未记录',
-        'runtimeIdentity.loading': '正在读取…',
-        'runtimeIdentity.unsupported': '当前桌面版本不支持读取版本信息。',
-        'runtimeIdentity.incomplete': '信息不完整，缺失字段已标注。',
-        'runtimeIdentity.mismatch': '版本元数据不一致，无法确认产品版本。',
-        'runtimeIdentity.unavailable': '版本信息暂时无法读取。',
         'bridgeAddress.title': '浏览器桥地址',
         'bridgeAddress.help': '复制到本机 Chrome 扩展的「桥地址」设置',
         'bridgeAddress.copy': '复制',
@@ -54,15 +45,6 @@ window.__ModuleLoader__.load({
         'extension.openFailed': 'Files are ready, but the complete setup guide could not be opened. Try again.',
         'extension.chromeMissingOpenFailed': 'Chrome was not found and the setup guide could not be fully opened. Install Chrome and try again.',
         'extension.note': 'Installation and connectivity require separate verification.',
-        'runtimeIdentity.title': 'Current version',
-        'runtimeIdentity.buildNumber': 'Product version',
-        'runtimeIdentity.buildId': 'Full build ID',
-        'runtimeIdentity.missing': 'Not recorded',
-        'runtimeIdentity.loading': 'Reading…',
-        'runtimeIdentity.unsupported': 'This desktop version does not support reading version information.',
-        'runtimeIdentity.incomplete': 'Version information is incomplete; missing fields are marked.',
-        'runtimeIdentity.mismatch': 'Version metadata does not match; the product version cannot be confirmed.',
-        'runtimeIdentity.unavailable': 'Version information is unavailable.',
         'bridgeAddress.title': 'Browser bridge address',
         'bridgeAddress.help': 'Copy into the local Chrome extension’s Bridge address setting.',
         'bridgeAddress.copy': 'Copy',
@@ -103,16 +85,14 @@ window.__ModuleLoader__.load({
         '.dshBridgeAddressValue{flex:1;min-width:0;margin:0;padding:8px 12px;border-radius:8px;background:var(--dsw-alias-bg-module-platform);color:var(--dsw-alias-label-primary);font:400 13px/20px ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;user-select:all;-webkit-user-select:all;overflow-x:auto;white-space:nowrap}',
         '.dshExtensionAction{flex:none;max-width:100%;font-size:13px;line-height:20px}',
         '.dshExtensionFeedback{min-height:20px;margin:8px 0 0;font-size:13px;line-height:20px;overflow-wrap:anywhere}',
-        '.dshRuntimeIdentityValue{display:block;min-width:0;margin:4px 0 12px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;font:400 13px/20px ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace}',
         '@media(max-width:600px){.dshExtensionInstall{align-items:flex-start;flex-direction:column}}',
       ].join('')
       document.head.append(style)
       return () => style.remove()
     }
 
-    function BrowserExtensionPage({ t, readAddress, readIdentity, installExtension, copyAddress }) {
+    function BrowserExtensionPage({ t, readAddress, installExtension, copyAddress }) {
       const [read, setRead] = React.useState({ status: 'loading', address: '' })
-      const [identity, setIdentity] = React.useState({ status: 'loading', value: null })
       const [attempt, setAttempt] = React.useState(0)
       const [copy, setCopy] = React.useState('idle')
       const [setup, setSetup] = React.useState('idle')
@@ -120,16 +100,6 @@ window.__ModuleLoader__.load({
       const installLocked = React.useRef(false)
       const copyLocked = React.useRef(false)
       const addressNode = React.useRef(null)
-      React.useEffect(() => {
-        let active = true
-        setIdentity({ status: readIdentity ? 'loading' : 'unsupported', value: null })
-        if (readIdentity) Promise.resolve().then(() => readIdentity()).then(value => {
-          if (active) setIdentity({ status: 'ready', value })
-        }).catch(() => {
-          if (active) setIdentity({ status: 'unavailable', value: null })
-        })
-        return () => { active = false }
-      }, [readIdentity])
       React.useEffect(() => {
         alive.current = true
         return () => { alive.current = false }
@@ -187,14 +157,6 @@ window.__ModuleLoader__.load({
 
       return React.createElement('section', { className: 'dshExtensionPage', 'aria-label': t('extension.title') },
         React.createElement('h2', null, t('extension.title')),
-        React.createElement('section', { className: 'dshExtensionSection', 'aria-label': t('runtimeIdentity.title') },
-          React.createElement('h3', null, t('runtimeIdentity.title')),
-          ...['buildNumber', 'buildId'].map(field => React.createElement('div', { key: field },
-            React.createElement('div', null, t(`runtimeIdentity.${field}`)),
-            React.createElement('code', { className: 'dshRuntimeIdentityValue', 'data-runtime-identity': field, tabIndex: 0 },
-              identity.value?.[field] ?? t('runtimeIdentity.missing')))),
-          identity.value?.status !== 'recorded' && React.createElement('p', { className: 'dshExtensionFeedback', role: 'status' },
-            t(`runtimeIdentity.${identity.status === 'ready' ? identity.value.status : identity.status}`))),
         React.createElement('section', { className: 'dshExtensionSection', 'aria-label': t('extension.installTitle') },
           React.createElement('h3', null, t('extension.installTitle')),
           React.createElement('div', { className: 'dshExtensionInstall' },
@@ -227,19 +189,6 @@ window.__ModuleLoader__.load({
       ctx.effect(() => ctx.locale.register(LOCALE_NS, dictionaries), 'bridge-browser: settings dictionaries')
       const t = ctx.locale.bind(LOCALE_NS)
       const desktop = globalThis.dshDesktop
-      const readIdentity = desktop?.protocolVersion === 1 && typeof desktop.runtimeIdentity?.read === 'function'
-        ? async () => {
-          const value = await desktop.runtimeIdentity.read()
-          const number = typeof value?.buildNumber === 'string' && /^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/u.test(value.buildNumber)
-          const id = typeof value?.buildId === 'string' && /^[A-Za-z0-9][A-Za-z0-9._+-]{0,511}$/u.test(value.buildId)
-          if (!value || Object.keys(value).length !== 3
-            || !['recorded', 'incomplete', 'unavailable', 'mismatch'].includes(value.status)
-            || value.buildNumber !== null && !number || value.buildId !== null && !id
-            || value.status === 'recorded' && (!number || !id)
-            || value.status !== 'recorded' && value.buildNumber !== null
-            || value.status === 'mismatch' && !id) throw new Error('RUNTIME_IDENTITY_INVALID_RESULT')
-          return { status: value.status, buildNumber: value.buildNumber, buildId: value.buildId }
-        } : undefined
       const installExtension = desktop?.protocolVersion === 1 && typeof desktop.extensionSetup?.install === 'function'
         ? async () => {
           const result = await desktop.extensionSetup.install()
@@ -252,7 +201,7 @@ window.__ModuleLoader__.load({
       ctx.slots.inject('settings.section', () => ctx.slots.register({
         name: 'settings.section', id: 'browser-extension', order: 60, locale: LOCALE_NS,
         label: () => t('extension.title'),
-        inject: () => ({ readAddress, readIdentity, installExtension, copyAddress: text => navigator.clipboard.writeText(text) }),
+        inject: () => ({ readAddress, installExtension, copyAddress: text => navigator.clipboard.writeText(text) }),
       }, BrowserExtensionPage))
     }
     return { apply, inject }

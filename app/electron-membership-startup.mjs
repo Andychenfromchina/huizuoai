@@ -5,6 +5,7 @@ import { readMembershipSelection } from './membership-selection.mjs';
 import { createMembershipStartup } from './membership-startup.mjs';
 import { createNativeSessionOwner } from './membership-session.mjs';
 import { installGenerationBootEntry } from './seedance-generation-host.mjs';
+import { createMacOSPlatformFetch } from '../packages/util/http-proxy/lib/index.js';
 
 /** Release input is public configuration; the credential channel is always inherited FD 4. */
 export function createElectronMembershipStartup(resourcesRoot, dshHome, workspaceRoot, { localAcceptanceMode, controlledAcceptance } = {}) {
@@ -18,7 +19,7 @@ export function createElectronMembershipStartup(resourcesRoot, dshHome, workspac
     }
   }
   const selection = readMembershipSelection(resourcesRoot, dshHome, workspaceRoot);
-  if (selection.mode !== 'direct_key') throw new Error('MEMBERSHIP_MESSAGES_DIRECT_KEY_REQUIRED');
+  if (!['direct_key', 'platform_proxy'].includes(selection.mode)) throw new Error('MEMBERSHIP_CALL_MODE_REQUIRED');
   let claimed = false, preparedHost;
   const prepareHost = async hostCtx => {
     if (claimed) throw new Error('MEMBERSHIP_NATIVE_CHANNEL_ALREADY_CLAIMED');
@@ -29,9 +30,12 @@ export function createElectronMembershipStartup(resourcesRoot, dshHome, workspac
       channel.on('error', onError);
       channel.once('close', () => channel.off('error', onError));
     }
-    let generation;
+    let generation, platformTransport;
     try {
-      const prepare = createMembershipStartup(selection, (ctx, options) => createNativeSessionOwner(ctx, options, channel), { localAcceptanceMode });
+      platformTransport = localAcceptanceMode === 'strict-local' ? undefined : await createMacOSPlatformFetch(
+        selection.platformBaseUrl, hostCtx.get('launchEnvironment'), code => hostCtx.logger.warn(code));
+      const prepare = createMembershipStartup(selection, (ctx, options) => createNativeSessionOwner(ctx, options, channel),
+        { localAcceptanceMode, apiFetch: platformTransport?.fetch });
       const prepared = await prepare(hostCtx);
       try { generation = installGenerationBootEntry(hostCtx, { resourcesRoot, dshHome, workspaceRoot }); }
       catch (error) { await prepared.dispose(); throw error; }
@@ -42,14 +46,16 @@ export function createElectronMembershipStartup(resourcesRoot, dshHome, workspac
         activateRootAcceptanceOnce: fixedIntent => prepared.activateRootAcceptanceOnce(fixedIntent),
         dispose() {
           return disposing ??= (async () => {
-            try { generation.close();await prepared.dispose(); }
-            finally { channel?.destroy(); }
+            try {
+              try { generation.close(); } finally { await prepared.dispose(); }
+            }
+            finally { channel?.destroy(); await platformTransport?.dispose(); }
           })();
         },
       };
     } catch (error) {
-      generation?.close();
-      channel?.destroy();
+      try { generation?.close(); }
+      finally { channel?.destroy(); await platformTransport?.dispose(); }
       throw error;
     }
   };

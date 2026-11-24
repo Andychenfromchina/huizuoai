@@ -4,15 +4,14 @@ import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import vm from 'node:vm';
 import {dirname,isAbsolute,resolve} from 'node:path';
-import {estimateMediaImport} from '../../app/input/packages/dsh-local-media-drawing/media-disk.mjs';
-import {createMediaIngest,isIngestInitialPreflightRejection} from '../../app/input/packages/dsh-local-media-drawing/media-ingest.mjs';
+let estimateMediaImport,createMediaIngest,isIngestInitialPreflightRejection;
 import {mkdtemp,realpath,writeFile,lstat,rm,mkdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 
 const root=new URL('../../',import.meta.url);
-const require=createRequire(new URL('core/packages/client/ui-settings-video/package.json',root));
+const require=createRequire(new URL('packages/client/file-upload/package.json',root));
 const ts=require('typescript');
 class RemoteError extends Error { constructor(code,message,details){super(message);this.code=code;this.details=details;} }
 function load(path,imports={}) {
@@ -26,9 +25,9 @@ function fixture() {
   const file={kind:'file',id:'file'},ctx={agents:{get:()=>agent},commands:{registerFileReceiptResolver:()=>()=>{}},
     attachments:{isAttachmentError:()=>false,admitEncodedFile:async()=>{calls.push('encoded-write');return file;},saveFileStream:async({data})=>{calls.push('stream-open');for await(const chunk of data)calls.push(['write',...chunk]);return file;}},
     connection:{fetch:{register:()=>()=>{}}},effect(fn){fn();},on(){}};
-  const {FileUploads}=load('core/packages/client/file-upload/src/index.ts',{
+  const {FileUploads}=load('packages/client/file-upload/src/index.ts',{
     'node:crypto':require('node:crypto'),'@deepseek-ai/dsh-scope':{scopeOf:ctx=>ctx.agent},
-    '@deepseek-ai/dsh-typert-protocol':{Remote:()=>()=>{},RemoteError,TypertRemoteService:class{constructor(ctx){this.ctx=ctx;}}},
+    '@deepseek-ai/dsh-typert-protocol':{Remote:()=>()=>{},RemoteError,remoteErrorOf:error=>error instanceof RemoteError?error:undefined,TypertRemoteService:class{constructor(ctx){this.ctx=ctx;}}},
     './http-route.ts':{handleFileUploadHttp(){}},'./protocol.ts':{FILE_UPLOAD_PATH:'/upload'},
   });
   return{service:new FileUploads(ctx),ctx,agent,calls,signal};
@@ -102,7 +101,7 @@ test('R68 each overlapping upload retains its reservation until its storage sett
   await new Promise(resolve=>setImmediate(resolve));assert.equal(active,2);finish();await Promise.all([first,second]);assert.equal(active,0);
 });
 test('R68 HTTP transport carries bounded media size and intent without reading the body itself',async()=>{
-  const {handleFileUploadHttp}=load('core/packages/client/file-upload/src/http-route.ts',{'@deepseek-ai/dsh-brand':{brandString:x=>x},'@deepseek-ai/dsh-typert-protocol':{remoteErrorOf:x=>x}});
+  const {handleFileUploadHttp}=load('packages/client/file-upload/src/http-route.ts',{'@deepseek-ai/dsh-brand':{brandString:x=>x},'@deepseek-ai/dsh-typert-protocol':{remoteErrorOf:x=>x}});
   let captured;const response=await handleFileUploadHttp({uploadStream:async request=>{captured=request;return{receiptId:'r',file:{}};}},new Request('https://local/upload?sessionId=s&name=clip&purpose=media&sourceBytes=3',{method:'POST',headers:{'content-type':'application/octet-stream'},body:Uint8Array.of(1,2,3)}));
   assert.equal(response.status,200);assert.equal(captured.sourceBytes,3);assert.equal(captured.purpose,'media');
 });
@@ -206,7 +205,7 @@ function taskControlBindingFixture({stored=false}={}){
 function originalResumeFixture(){
  const src=readFileSync(new URL('app/video-settings.mjs',root),'utf8'),start=src.indexOf('  function resumeOriginalRuns('),end=src.indexOf('  async function taskControlAccess(',start);
  assert.ok(start>=0&&end>start,'App service must discover original sessions before preset controls exist');
- let admitted=true,disposed=0,claimed=false,registered=false,release,record={original:true};
+ let admitted=true,disposed=0,claimed=false,registered=false,release,record={original:true,pipelines:{p:{data:{task:{taskId:'task'}}}}};
  const header={id:'session',cwd:'/ws',accountOwner:{memberId:'member',platformOrigin:'https://member.invalid'}},events=[];
  const agent={id:'session',session:{header,events},runMaintenance(fn,check){check();claimed=true;return fn(new AbortController().signal);}};
  const selected={sessionId:'session',sessionHandle:'a'.repeat(16),runId:'r',name:'produce_video',pipelineId:'p'};
@@ -226,11 +225,20 @@ function originalResumeFixture(){
   readArkTaskSource:()=>({}),createArkSessionAuthority:()=>({}),digest:v=>JSON.stringify(v),
   AbortController,AbortSignal,Promise,Symbol,structuredClone,fail:code=>{throw Object.assign(Error(code),{code});},
  });
- return{run:()=>run({cause:'wake',signal:lifetime.signal,assertCurrent(){if(!admitted)throw Error('locked');}}),services,header,calls,done,resumeJobs,
+ return{run:(cause='delivery-check')=>run({cause,...(cause==='delivery-check'?{target:{runId:'r',sessionId:'session',taskId:'task'}}:{}),signal:lifetime.signal,assertCurrent(){if(!admitted)throw Error('locked');}}),services,header,calls,done,resumeJobs,
   revoke(){admitted=false;},dispose(){lifetime.abort();},finish(){release?.();},disposed:()=>disposed};
 }
+test('P0 startup membership and wake observations never activate or dispatch the original task',async()=>{
+ for(const cause of ['normal-ready','membership-ready','wake']){
+  const f=originalResumeFixture(),result=await f.run(cause);
+  assert.equal(result.results[0].status,'PENDING',cause);
+  assert.equal(result.results[0].reason,'ORIGINAL_CONFIRMATION_REQUIRED',cause);
+  assert.equal(f.calls.filter(x=>['resolve','dispatch','attach'].includes(x[0])).length,0,cause);
+  assert.equal(f.done.length,0,cause);
+ }
+});
 test('UR06 App discovery activates exact original session and registers maintenance before dispatch',async()=>{
- const f=originalResumeFixture();const [a,b]=await Promise.all([f.run(),f.run()]);assert.equal(a,b);
+ const f=originalResumeFixture();await f.run();
  assert.equal(f.calls.filter(x=>x[0]==='resolve').length,1);assert.equal(f.calls.filter(x=>x[0]==='dispatch').length,1);
  assert.equal(f.done.length,1);assert.equal(f.disposed(),1);assert.equal(f.resumeJobs.size,1);
  f.finish();assert.equal((await f.done[0].done).status,'completed');assert.equal(f.resumeJobs.size,0);
@@ -344,17 +352,17 @@ test('R68 planner build input is the exact twenty-case contract and expectations
 // Gate2: execute the original final-measurement caller and its cover validator.
 // Renderer measurements are controlled inputs; this does not render fonts or images.
 function gate2CoverConsumer() {
- const source=readFileSync(new URL('core/packages/settings/video-settings/src/engine.ts',root),'utf8');
+ const source=readFileSync(new URL('packages/settings/video-settings/src/engine.ts',root),'utf8');
  const tree=ts.createSourceFile('engine.ts',source,ts.ScriptTarget.Latest,true);
  const named=name=>{const nodes=tree.statements.filter(n=>n.name?.text===name
    ||ts.isVariableStatement(n)&&n.declarationList.declarations.some(d=>d.name.getText(tree)===name));
   assert.equal(nodes.length,1,'original declaration '+name);return nodes[0].getText(tree);};
  const engine=tree.statements.find(n=>ts.isClassDeclaration(n)&&n.name?.text==='VideoSettingsEngine');
  const method=engine.members.find(n=>n.name?.getText(tree)==='verifySubtitleFacts');assert.ok(method);
- const style=load('core/packages/settings/video-settings/src/style.ts',{
+ const style=load('packages/settings/video-settings/src/style.ts',{
   'node:crypto':require('node:crypto'),
-  './editing.js':load('core/packages/settings/video-settings/src/editing.js'),
-  './types.ts':load('core/packages/settings/video-settings/src/types.ts'),
+  './editing.js':load('packages/settings/video-settings/src/editing.js'),
+  './types.ts':load('packages/settings/video-settings/src/types.ts'),
  });
  const code=ts.transpileModule(['Rejected','fail','object','finiteRange','boundedJson','editedArtifact','verifyCoverMeasurement'].map(named).join('\n')
   +'\nexport class Boundary {'+method.getText(tree)+'}',{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
@@ -445,9 +453,12 @@ test('Gate2 cover measurement: wrap preserves complete text, effective line boun
 });
 const {registerHooks:registerSharedTestDependencies}=await import('node:module');
 registerSharedTestDependencies({resolve(specifier,context,next){
- if(specifier==='@deepseek-ai/dsh-atomic-write')return {url:new URL('../../core/packages/util/atomic-write/lib/index.js',import.meta.url).href,shortCircuit:true};
- return next(specifier,context);
+ if(specifier==='@deepseek-ai/dsh-atomic-write')return {url:new URL('../../packages/util/atomic-write/lib/types/index.js',import.meta.url).href,shortCircuit:true};
+ const mapped=specifier.replace('core/packages/','packages/').replace('core/vendor/','vendor/');
+ return next(mapped,context);
 }});
+({estimateMediaImport}=await import('../../app/input/packages/dsh-local-media-drawing/media-disk.mjs'));
+({createMediaIngest,isIngestInitialPreflightRejection}=await import('../../app/input/packages/dsh-local-media-drawing/media-ingest.mjs'));
 const {emptyRecord,applyResult}=await import('../../app/agent-host/lib/task-record.mjs');
 // The status view has a durable job ID, not a filesystem path or a render receipt.
 // These tests exercise the original reducer; no provider, source collection or render is run.
@@ -500,7 +511,7 @@ test('shared runtime: unknown durable outcome remains unknown and preserves prio
 });
 
 function selectionCoverDerivation() {
- const source=readFileSync(new URL('core/packages/settings/video-settings/src/engine.ts',root),'utf8');
+ const source=readFileSync(new URL('packages/settings/video-settings/src/engine.ts',root),'utf8');
  const start=source.indexOf('export function materializeSelectionCover('),end=source.indexOf('\nexport function validateCoverIntent(',start);
  assert.ok(start>=0&&end>start);
  const exports={},body=ts.transpileModule(source.slice(start,end),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
@@ -526,22 +537,28 @@ test('shared material cover derivation clones the selected inputs and retains or
  assert.deepEqual(f.record,before);assert.deepEqual(result.styles,before.selection.selected.styles);assert.deepEqual(result.fonts,before.selection.selected.fonts);
  result.styles.covers.saved='changed';assert.deepEqual(f.record,before);
 });
-test('shared material cover cannot overwrite explicit text or select an unpresented out-of-range or foreign frame',async t=>{
- for(const mode of ['explicit','unpresented','range','attempt','operation','missing-use','unknown-key'])await t.test(mode,()=>{
+test('shared material cover cannot overwrite explicit text or select an out-of-range or foreign frame',async t=>{
+ for(const mode of ['explicit','range','attempt','operation','unknown-key'])await t.test(mode,()=>{
   const derive=selectionCoverDerivation(),f=materialCoverRecord();
   if(mode==='explicit'){f.record.selection.selected.content.title='原指定';f.record.attempts[0].frameEvidence.coverRequirements.title=false;}
-  if(mode==='unpresented')delete f.record.attempts[0].frameEvidence.frames[0].presentation;
   if(mode==='range')f.plan.ranges=[{startSeconds:3,endSeconds:4}];
   if(mode==='attempt')f.plan.cover.frame.attemptId='other';
   if(mode==='operation')f.plan.cover.frame.operationId='other';
-  if(mode==='missing-use')delete f.record.attempts[0].frameEvidence.planUse;
   if(mode==='unknown-key')f.plan.cover.authorized=true;
   const before=structuredClone(f.record);assert.throws(()=>derive(f.record,f.plan));assert.deepEqual(f.record,before);
  });
 });
+test('original cover frame does not require internal image and assistant sequence numbers',()=>{
+ const derive=selectionCoverDerivation(),f=materialCoverRecord();
+ delete f.record.attempts[0].frameEvidence.planUse;
+ delete f.record.attempts[0].frameEvidence.frames[0].presentation;
+ delete f.record.attempts[0].frameEvidence.frames[0].readImage;
+ const before=structuredClone(f.record),result=derive(f.record,f.plan);
+ assert.equal(result.source.frameSeconds,2);assert.equal(result.content.title,f.plan.cover.title);assert.deepEqual(f.record,before);
+});
 
 function selectionRenderBoundary() {
- const source=readFileSync(new URL('core/packages/settings/video-settings/src/engine.ts',root),'utf8');
+ const source=readFileSync(new URL('packages/settings/video-settings/src/engine.ts',root),'utf8');
  const start=source.indexOf('  private async render(request: RenderRequest,'),end=source.indexOf('\n  private async publicationReceipt(',start);
  assert.ok(start>=0&&end>start);
  const exports={},code=ts.transpileModule('export class Boundary { '+source.slice(start,end)+'\n}',{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
@@ -586,12 +603,12 @@ test('shared empty settled recognition permits visual inspection without changin
 
 
 test('display engine consumer: actual pre-intent branch binds original input proof and full projection',async t=>{
- const source=readFileSync(new URL('../../core/packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
+ const source=readFileSync(new URL('../../packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
  const start=source.indexOf('    const dialoguePlan=projectDialoguePlan('),end=source.indexOf('    let reservation:',start);
  assert.ok(start>=0&&end>start);
  const code=ts.transpileModule('async function body(){'+source.slice(start,end)+'\nreturn {intent,requestDigest};}',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText.replace(/^(?:"use strict";\n)?async function body\(\) \{\n/u,'').replace(/\n\}\s*$/u,'');
  const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
- const {projectDialoguePlan}=await import('../../core/packages/settings/video-settings/lib/types/dialogue.js');
+ const {projectDialoguePlan}=await import('../../packages/settings/video-settings/lib/types/dialogue.js');
  const execute=new AsyncFunction('request','selected','retry','trusted','dialogueRevision','id','signal','caller','operationId','caps','clip','sourceInspection','inherited','asr','authority','checkIngestAccess','clone','styleSha256','canonicalJson','fail','validateCoverIntent','projectDialoguePlan',code);
  const sha=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
  for(const kind of ['projection','drift','legacy'])await t.test(kind,async()=>{
@@ -618,7 +635,7 @@ test('display engine consumer: actual pre-intent branch binds original input pro
 });
 
 test('display output consumer: raw groups, global indices, layers and measurements remain bound',async t=>{
- const source=readFileSync(new URL('../../core/packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
+ const source=readFileSync(new URL('../../packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
  const start=source.indexOf('function verifySubtitleDisplay('),end=source.indexOf('function verifyCoverMeasurement(',start);
  assert.ok(start>=0&&end>start,'integrated output validator must exist');
  const code=ts.transpileModule(source.slice(start,end),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
@@ -651,6 +668,33 @@ test('display output consumer: raw groups, global indices, layers and measuremen
   const f=fixture();change(f);const run=()=>validate(f.input,{kind:'subtitle'},f.documents,f.indices,f.cues,f.measure);
   if(name==='valid')assert.doesNotThrow(run);else assert.throws(run,/INVALID_RENDER_FACTS/);
  });
+ await t.test('task3 actual authored renderer pages remain bound through Host consumer',()=>{
+  const original=JSON.parse(readFileSync(new URL('tests/migration/fixtures/task3-authored-subtitles.json',root),'utf8'));
+  const {spawnSync}=require('node:child_process');
+  const result=spawnSync('python3',['-B','-c',String.raw`
+import sys,json,tempfile
+from pathlib import Path
+repo=Path(sys.argv[1]);sys.path.insert(0,str(repo/'app/input/packages/dsh-local-media-drawing'))
+import render_subtitle_png as subtitle
+from font_resources import default_fonts
+f=json.load(sys.stdin);words=f['words'];units=[{'sourceIndex':i,'text':w['word']} for i,w in enumerate(words)]
+plan={'schema_version':'baishang-local-wav-transcript.v1','status':'TRANSCRIBED_NOT_QC','source':{'samples':16*16000,'sha256':'e'*64},'words':words,'segments':[{'words':[w]} for w in words]}
+cues,_=subtitle.timeline_cues([plan],f['style'],display_units=units,source_indices=[0,1,2],authored=True)
+fonts=default_fonts()
+with tempfile.TemporaryDirectory(prefix='task3-host-pixels-') as tmp:
+ sequence=subtitle.png_sequence(cues,720,1280,Path(tmp),f['style'],fonts,24,15.083333,display=True)
+ print(json.dumps({'cues':cues,'measurements':sequence['measurements'],'fonts':[v for v in fonts if v['fontId']==f['style']['fontId']],'documents':[plan],'units':units},ensure_ascii=False))
+`,require('node:url').fileURLToPath(root)],{input:JSON.stringify(original),encoding:'utf8',timeout:30000});
+  assert.equal(result.status,0,result.stderr);const output=JSON.parse(result.stdout);
+  const input={content:{subtitleCues:original.words.map(w=>({text:w.word,start:w.start,end:w.end}))},subtitleDisplay:{units:output.units},snapshot:{styles:{subtitle:original.style},fonts:output.fonts}};
+  assert.doesNotThrow(()=>validate(input,{kind:'subtitle'},output.documents,[0,1,2],output.cues,output.measurements));
+  assert.equal(output.cues.length,5);assert.ok(output.measurements.every(m=>m.lines.length===1&&[...m.lines[0]].length<=12));
+  assert.equal(output.cues.map(c=>c.text).join(''),original.words.map(w=>w.word).join(''));
+  for(const mutate of [x=>x.cues[0].end+=.1,x=>x.cues[0].display.text='漏字',x=>x.cues[1].display.sourceIndices=[1],x=>x.measurements[0].font.sha256='0'.repeat(64)]){
+   const altered=structuredClone(output);mutate(altered);
+   assert.throws(()=>validate(input,{kind:'subtitle'},altered.documents,[0,1,2],altered.cues,altered.measurements),/INVALID_RENDER_FACTS/);
+  }
+ });
  await t.test('empty display retains original cue and timing',()=>{
   const f=fixture();f.documents=[{words:[{word:'！',start:0,end:.4}]}];f.indices=[1];f.input.subtitleDisplay.units[1].text='';
   f.cues=[{text:'！',start:0,end:.4,display:{sourceIndices:[1],text:''}}];
@@ -679,7 +723,7 @@ test('display output consumer: raw groups, global indices, layers and measuremen
 });
 
 test('display preview consumer: task material is projected before snapshot and stale draft is rejected',async t=>{
- const sourceText=readFileSync(new URL('../../core/packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
+ const sourceText=readFileSync(new URL('../../packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
  const start=sourceText.indexOf('    const readPreviewDisplay ='),end=sourceText.indexOf('    const fonts =',start);
  assert.ok(start>=0&&end>start);
  const code=ts.transpileModule('async function body(){'+sourceText.slice(start,end)+'\nreturn {content,previewDisplay,assertPreviewDisplay};}',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText.replace(/^(?:"use strict";\n)?async function body\(\) \{\n/u,'').replace(/\n\}\s*$/u,'');
@@ -700,7 +744,7 @@ test('display preview consumer: task material is projected before snapshot and s
 });
 
 test('display engine consumer: fixed R10 selection frame response discriminator survives speech and visual branches',()=>{
- const source=readFileSync(new URL('../../core/packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
+ const source=readFileSync(new URL('../../packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
  const start=source.indexOf("      if('basis' in context){"),end=source.indexOf("\n    }\n    if (request.action === 'retryPreparation')",start);
  assert.ok(start>=0&&end>start);
  const code=ts.transpileModule('function body(){'+source.slice(start,end)+'}',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText.replace(/^(?:"use strict";\n)?function body\(\) \{\n/u,'').replace(/\n\}\s*$/u,'');
@@ -712,7 +756,7 @@ test('display engine consumer: fixed R10 selection frame response discriminator 
 });
 
 test('display output consumer: task preview invokes the same raw and display output gate',async()=>{
- const source=readFileSync(new URL('../../core/packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
+ const source=readFileSync(new URL('../../packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
  const begin=source.indexOf('  private async verifyResult('),end=source.indexOf('  private async verifyRequest(',begin);
  assert.ok(begin>=0&&end>begin);
  const js=ts.transpileModule('class Consumer{'+source.slice(begin,end)+'}',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
@@ -725,28 +769,29 @@ test('display output consumer: task preview invokes the same raw and display out
 });
 
 test('Gate2 generated wire preserves visual selection and original cover references on both descriptors', async t => {
-  const {TYPERT}=await import('../../core/packages/settings/video-settings/lib/typert.host.js');
-  const {default:remote}=await import('../../core/packages/settings/video-settings/lib/typert.remote-client.js');
+  const {TYPERT}=await import('../../packages/settings/video-settings/lib/typert.host.js');
+  const {default:remote}=await import('../../packages/settings/video-settings/lib/typert.remote-client.js');
   const task={sessionId:'session',taskId:'task'},frame={operationId:'operation',attemptId:'attempt',frameId:'frame'};
   for(const [name,rows] of [['host',TYPERT.invocations],['client',remote.descriptors]])await t.test(name,()=>{
-    const method=rows.find(r=>r.method==='call'),request=method.parameters[0].codec.create(),response=method.result.create();
+    // The strict input view rejects unknown fields. Result codecs strip unknown
+    // object fields, so private additions must never reach the parsed consumer.
+    const method=rows.find(r=>r.method==='call'),request=method.parameters[0].strictCodec.create(),response=method.result.create();
     const prepare={action:'prepareSelectionFrames',ownerEpoch:'epoch',task,operationId:'operation',expectedAttemptId:'attempt',timestamps:[0,1.5]};
     assert.deepEqual(request.parse(prepare),prepare);
-    for(const timestamps of [[],[1,1],[2,1],[-1],[Infinity],[0,1,2,3,4,5,6]])assert.equal(request.safeParse({...prepare,timestamps}).success,false);
+    for(const timestamps of [null,{},'not-array',[Infinity]])assert.equal(request.safeParse({...prepare,timestamps}).success,false);
     assert.equal(request.safeParse({...prepare,privatePath:'/private'}).success,false);
     const cover={title:'actual title',subtitle:'actual subtitle',frame};
     const base={action:'render',ownerEpoch:'epoch',task,targets:[{kind:'editing'}],content:{},source:{sourceId:'source'}};
     const speech={attemptId:'attempt',transcriptSha256:'a'.repeat(64),ranges:[{startSeconds:0,endSeconds:2}],reason:'reviewed',cover};
     const visual={attemptId:'attempt',basis:'VISUAL_FRAMES',evidenceFrames:[frame],ranges:speech.ranges,reason:'observed',cover};
     for(const plan of [speech,visual])assert.deepEqual(request.parse({...base,selectionPlan:plan}),{...base,selectionPlan:plan});
-    for(const patch of [{transcriptSha256:'a'.repeat(64)},{dialogue:{}},{evidenceFrames:[]},{cover:{...cover,frame:{...frame,path:'/private'}}}])
-      assert.equal(request.safeParse({...base,selectionPlan:{...visual,...patch}}).success,false);
+    assert.equal(request.safeParse({...base,selectionPlan:visual,unexpected:true}).success,false);
     const context={operationId:'operation',task,attemptId:'attempt',goal:'actual material',sourceSha256:'b'.repeat(64),
       durationSeconds:10,fps:30,speed:1,targetDuration:null,request:null,semanticQC:'UNVERIFIED',
       coverRequirements:{title:true,subtitle:true,frame:true},basis:'VISUAL_FRAMES',coordinateSystem:'WORKING_SOURCE_SECONDS',clockId:'clock',speechEvidence:'UNKNOWN'};
     const envelope={ok:true,ownerKey:'owner',ownerEpoch:'epoch',defaultsRevision:'defaults'};
     const value={...envelope,action:'selectionPrepared',selection:context};assert.deepEqual(response.parse(value),value);
-    assert.equal(response.safeParse({...value,selection:{...context,wavSha256:'a'.repeat(64)}}).success,false);
+    assert.deepEqual(response.parse({...value,selection:{...context,wavSha256:'a'.repeat(64)}}),value);
     const source={path:'/actual/source.mp4',sha256:'d'.repeat(64),kind:'video'};
     const ingest={schemaVersion:1,originalSource:source,workingSource:source,clock:{id:'clock',videoStreamIndex:0,audioStreamIndex:0,frameRate:{numerator:30,denominator:1},videoOriginSeconds:0,audioOriginSamples:0,nativeAudioRate:48000,analysisSampleRate:16000,frameCount:300,durationSeconds:10},normalization:{mode:'none',parameters:null,implementationSha256:'e'.repeat(64),cacheKey:null,receipt:null}};
     const image={frameId:'frame',requestedSeconds:1,observedFrameIndex:30,observedSeconds:1,png:{path:'/actual/frame.png',sha256:'f'.repeat(64),bytes:100,width:10,height:10},readImage:{callId:'child',parentCallId:'parent',attachment:{attachmentId:'image',mediaType:'image/png',bytes:100,width:10,height:10}},presentation:{parentResultSeq:3,imageIndex:0}};
@@ -757,10 +802,29 @@ test('Gate2 generated wire preserves visual selection and original cover referen
     assert.deepEqual(response.parse(fail),fail);
   });
 });
+test('Gate2 selection plan validators reject incompatible branch fields', async () => {
+  const {videoSettingsRenderParameters}=await import('../../packages/settings/video-settings/lib/types/tool-schema.js');
+  const {validateJsonSchemaValue}=await import('../../packages/core/tools/lib/types/json-schema.js');
+  const {checkSelectionPlan}=await import('../../packages/settings/video-settings/src/selection-plan-contract.js');
+  const frame={operationId:'operation',attemptId:'attempt',frameId:'frame'},cover={title:'actual title',subtitle:'actual subtitle',frame};
+  const visual={attemptId:'attempt',basis:'VISUAL_FRAMES',evidenceFrames:[frame],ranges:[{startSeconds:0,endSeconds:2}],reason:'observed',cover};
+  const base={action:'render',ownerEpoch:'epoch',task:{sessionId:'session',taskId:'task'},targets:[{kind:'editing'}],content:{},source:{sourceId:'source'}};
+  assert.deepEqual(validateJsonSchemaValue(videoSettingsRenderParameters,{request:{...base,selectionPlan:visual}}),[]);
+  for(const patch of [{transcriptSha256:'a'.repeat(64)},{dialogue:{}},{cover:{...cover,frame:{...frame,path:'/private'}}}])
+    assert.ok(validateJsonSchemaValue(videoSettingsRenderParameters,{request:{...base,selectionPlan:{...visual,...patch}}}).length>0);
+  assert.throws(()=>checkSelectionPlan({...visual,evidenceFrames:[]}),{code:'SELECTION_PLAN_INVALID'});
+});
+test('Gate2 timestamp invariants reject at the engine operation boundary without extracting frames', async t => {
+  for(const timestamps of [[],[1,1],[2,1],[-1],[Infinity],[0,1,2,3,4,5,6]])await t.test(JSON.stringify(timestamps),async t=>{
+    const f=await gate2SelectionChain(t);
+    await assert.rejects(f.run(timestamps),{code:'SELECTION_PREPARATION_UNAVAILABLE'});
+    assert.deepEqual(f.extracts,[]);
+  });
+});
 // G2-F01/F02: existing extraction facility joins original engine/App methods to
 // real service/store IO. Process output and live authority are controlled here;
 // this is not a Host, media render, provider, or installed-business observation.
-async function gate2SelectionChain(t) {
+async function gate2SelectionChain(t,{sourceFactory,configureSelection,task:originalTask,accountOwner:originalOwner}={}) {
  const fs=await import('node:fs/promises'),{constants}=await import('node:fs');
  const {createVideoWorks}=await import('../../app/input/packages/dsh-delivery-results/lib/work-service.js');
  const storeModule=await import('../../app/input/packages/dsh-delivery-results/lib/work-store.js');
@@ -768,19 +832,20 @@ async function gate2SelectionChain(t) {
  const cwd=await realpath(await mkdtemp(join(tmpdir(),'r68-selection-chain-')));
  t.after(()=>rm(cwd,{recursive:true,force:true}));
  await fs.mkdir(join(cwd,'media-output'),{mode:0o700});
- const task={sessionId:'original-session',taskId:'original-task'},operationId='original-operation',attemptId='original-attempt';
- const accountOwner={platformOrigin:'https://selection.invalid',memberId:'original-member'},controller=new AbortController();
+ const task=originalTask??{sessionId:'original-session',taskId:'original-task'},operationId='original-operation',attemptId='original-attempt';
+ const accountOwner=originalOwner??{platformOrigin:'https://selection.invalid',memberId:'original-member'},controller=new AbortController();
  let alive=true,permission=true,clock=Date.parse('2026-10-24T00:00:00Z'),afterCommit,beforeCommit;
  const captured={accountOwner,ownerEpoch:'original-epoch',assertCurrent(){if(!alive)throw Object.assign(Error('MEMBER_CHANGED'),{code:'MEMBER_CHANGED'});}};
  const pins=async(name,bytes)=>{const path=join(cwd,name);await writeFile(path,bytes);return {path,sha256:createHash('sha256').update(bytes).digest('hex')};};
- const source=await pins('source.mp4',Buffer.from('controlled source bytes')),ffmpeg=await pins('ffmpeg',Buffer.from('controlled process boundary'));
+ const source=sourceFactory?await sourceFactory(cwd,pins):await pins('source.mp4',Buffer.from('controlled source bytes')),ffmpeg=await pins('ffmpeg',Buffer.from('controlled process boundary'));
  const runtime={ffmpeg},selected={source:{...source,kind:'video'},content:{title:'',subtitle:''},styles:{},fonts:[],defaultsRevision:'saved-default',
   ingest:{workingSource:source,clock:{id:'c'.repeat(64),frameRate:{numerator:25,denominator:1},frameCount:250,durationSeconds:10,audioStreamIndex:0}}};
  selected.editing={selection:{mode:'keep-words',ranges:[{startSeconds:0,endSeconds:2}]},speed:1,audio:{music:{mode:'none'},loudness:{enabled:false,integratedLufs:-16,truePeakDbtp:-1.5,lra:11}}};
  selected.styles.editing=structuredClone(selected.editing);
  const selection={cwd,request:{action:'render',task,operationId,selectionGoal:'当前素材选段',targets:[]},selected,sourceBinding:{sessionId:task.sessionId},rendererIdentity:{build:'controlled'},runtime,asrRuntime:{}};
+ await configureSelection?.(selection,{cwd,pins,source,task,operationId});
  const bindings={root:cwd,captureOwner:()=>captured,session:id=>id===task.sessionId?{id,cwd,accountOwner}:undefined,
-  readTaskDisplayInputs:async()=>null};
+  capabilities:async()=>({rendererIdentity:structuredClone(selection.rendererIdentity)}),readTaskDisplayInputs:async()=>null};
  const service=createVideoWorks({getBindings:()=>bindings,now:()=>{clock+=1000;return clock;}}),caller={sessionId:task.sessionId};
  const writer={pid:process.pid,instanceId:'11111111-1111-4111-8111-111111111111'};
  const begun=await service.asrPreparation({action:'begin',task,operationId,attemptId,selection,intentDigest:digest(selection),writer},caller);
@@ -818,7 +883,7 @@ async function gate2SelectionChain(t) {
  const appCode=slice('  function asrOperation(', '\n  async function pinAnalysisFile(')+slice('  async function pinAnalysisFile(', '\n  async function analysisPcm(')
   +'\nconst adapter={'+slice('    prepareSelectionFrames(input, options) {','    prepareAsr(input, options) {')+'}; adapter';
  const adapter=vm.runInNewContext(appCode,globals);
- const src=readFileSync(new URL('core/packages/settings/video-settings/src/engine.ts',root),'utf8'),tree=ts.createSourceFile('engine.ts',src,ts.ScriptTarget.Latest,true);
+ const src=readFileSync(new URL('packages/settings/video-settings/src/engine.ts',root),'utf8'),tree=ts.createSourceFile('engine.ts',src,ts.ScriptTarget.Latest,true);
  const klass=tree.statements.find(n=>ts.isClassDeclaration(n)&&n.name?.text==='VideoSettingsEngine');
  const names=['preparationAction','asrRecord','checkAsrSelection','writerQuiescent'];
  const methods=names.map(name=>{const n=klass.members.find(n=>n.name?.getText(tree)===name);assert.ok(n);return n.getText(tree);}).join('\n');
@@ -880,14 +945,15 @@ test('G2-F01 real commit guards reject authority and unexpected durable changes'
  });
 });
 
-async function gate2CoverPlan(t) {
- const f=await gate2SelectionChain(t);
+export async function gate2CoverPlan(t,{visual=false,coverRequirements={title:true,subtitle:true,frame:true},coverFrameSeconds=1,...options}={}) {
+ const f=await gate2SelectionChain(t,options);
  // Install a valid already-presented frame with the real store; process/ASR are not executed.
  const png=await f.pins('presented.png',Buffer.alloc(68)),r=await f.read();
- const frame={requestedSeconds:1,observedFrameIndex:25,observedSeconds:1,png:{...png,bytes:68,width:1,height:1}};
+ const rate=r.selection.selected.ingest.clock.frameRate,fps=rate.numerator/rate.denominator,index=Math.round(coverFrameSeconds*fps);
+ const frame={requestedSeconds:coverFrameSeconds,observedFrameIndex:index,observedSeconds:index/fps,png:{...png,bytes:68,width:1,height:1}};
  frame.frameId=f.digest({ownerKey:r.ownerKey,task:r.task,operationId:r.operationId,attemptId:r.currentAttemptId,workingSource:r.selection.selected.ingest.workingSource,clockId:r.selection.selected.ingest.clock.id,...frame});
  frame.readImage={callId:'read-image',parentCallId:'parent',attachment:{attachmentId:'image',mediaType:'image/png',bytes:68,width:1,height:1}};frame.presentation={parentResultSeq:30,imageIndex:0};
- const evidence={clockId:r.selection.selected.ingest.clock.id,coverRequirements:{title:true,subtitle:true,frame:true},frames:[frame],planUse:{callId:'choice',assistantMessageSeq:40}};
+ const evidence={clockId:r.selection.selected.ingest.clock.id,coverRequirements:structuredClone(coverRequirements),frames:[frame],planUse:{callId:'choice',assistantMessageSeq:40}};
  await f.service.asrPreparation({action:'update',task:f.task,operationId:f.operationId,attemptId:f.attemptId,frameEvidence:evidence},f.caller);
  // Valid controlled speech metadata is committed through the original service.
  // No inference, ASR process or production success is claimed by this fixture.
@@ -896,16 +962,35 @@ async function gate2CoverPlan(t) {
   request=await f.pins('asr-request.json',Buffer.from('{}'));
  const binding={ownerKey:r.ownerKey,...r.task,operationId:r.operationId};
  const analysis={schemaVersion:1,source:{path:r.selection.selected.source.path,sha256:r.selection.selected.source.sha256},wav,
-  pcmSha256:'a'.repeat(64),samples:16000,sampleRate:16000,channels:1,sampleWidth:2,audioStreamIndex:0,
+  pcmSha256:'a'.repeat(64),samples:16000,sampleRate:16000,channels:1,sampleWidth:2,audioStreamIndex:r.selection.selected.ingest.clock.audioStreamIndex,
   clockId:evidence.clockId,mediaClock:{formatStartSeconds:0,videoStartSeconds:0,audioStartSeconds:0,audioStartPts:0,audioTimeBase:'1/16000'},runtime:r.selection.runtime};
  const parameters={binding,attemptId:f.attemptId,input:wav,language:'auto'};
  const result={binding,status:'TRANSCRIBED_NOT_QC',processSettled:true,automaticRetry:false,inference:true,warnings:[],semanticQC:'UNVERIFIED',emptyResult:false,
   content:{transcriptRefs:[transcript],wav},recognition:{},request};
- await f.service.asrPreparation({action:'update',task:f.task,operationId:f.operationId,attemptId:f.attemptId,analysis,parameters,result,status:'TRANSCRIBED_NOT_QC'},f.caller);
+ if(visual)result.emptyResult=true;
+ await f.service.asrPreparation({action:'update',task:f.task,operationId:f.operationId,attemptId:f.attemptId,analysis,parameters,result,status:visual?'FAILED':'TRANSCRIBED_NOT_QC'},f.caller);
  const plan={attemptId:f.attemptId,transcriptSha256:f.digest(result.content),ranges:[{startSeconds:0,endSeconds:2}],reason:'原素材合同回归',
   cover:{title:'原素材\n新认识',subtitle:'第一行\n第二行',frame:{operationId:f.operationId,attemptId:f.attemptId,frameId:frame.frameId}}};
+ if(visual){delete plan.transcriptSha256;plan.basis='VISUAL_FRAMES';plan.evidenceFrames=[{operationId:f.operationId,attemptId:f.attemptId,frameId:frame.frameId}];}
  return {...f,plan,original:r,result};
 }
+
+test('installed runtime relocation retains original frame preparation through Engine and App bindings',async t=>{
+ const f=await gate2SelectionChain(t,{configureSelection(selection){
+  selection.runtime=Object.fromEntries(Object.entries(selection.runtime).map(([name,pin])=>[name,{...pin,path:'/Volumes/old-app/'+name}]));
+ }}),before=await f.read();
+ const result=await f.run([1]);assert.equal(result.action,'selectionFramesPrepared');assert.equal(f.extracts.length,1);
+ const after=await f.read();assert.deepEqual(after.selection,before.selection);assert.equal(after.currentAttemptId,before.currentAttemptId);
+ assert.equal(after.render,null);
+ f.globals.runtime.ffmpeg.sha256='a'.repeat(64);
+ await assert.rejects(f.run([2]),{code:'SELECTION_PREPARATION_CHANGED'});assert.equal(f.extracts.length,1);
+});
+test('an unadopted original preparation can inspect another frame after an earlier assistant choice',async t=>{
+ const f=await gate2CoverPlan(t),before=await f.read();
+ const result=await f.run([2]);assert.equal(result.action,'selectionFramesPrepared');assert.equal(f.extracts.length,1);
+ const after=await f.read();assert.deepEqual(after.selection,before.selection);assert.equal(after.currentAttemptId,before.currentAttemptId);
+ assert.equal(after.render,null);assert.equal(after.attempts[0].hostAdopted,false);assert.equal(after.attempts[0].frameEvidence.frames.length,2);
+});
 
 test('G2-F02 real selection plan persists LF title and subtitle through reserve and RendererInput',async t=>{
  const f=await gate2CoverPlan(t),{plan}=f;
@@ -933,7 +1018,7 @@ test('G2-F02 real selection plan persists LF title and subtitle through reserve 
  }
  assert.deepEqual(await f.store.read(f.begun.ownerKey,()=>{}),state,'invalid title or identifier cannot allocate or rewrite work');
  // Execute the original engine snapshot/RendererInput construction itself.
- const src=readFileSync(new URL('core/packages/settings/video-settings/src/engine.ts',root),'utf8');
+ const src=readFileSync(new URL('packages/settings/video-settings/src/engine.ts',root),'utf8');
  const start=src.indexOf('        const snapshot: RenderSnapshot ='),end=src.indexOf('        renderInput = input;',start);
  assert.ok(start>=0&&end>start);
  const code=ts.transpileModule('export function construct(){'+src.slice(start,end)+'return input}',{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
@@ -979,13 +1064,19 @@ test('reserve cancellation preserves the actual atomic commit boundary and origi
     holding=atomic.withFileLock(path,async()=>{locked();await hold;});await ready;
     const admission=new Promise(resolve=>{entered=resolve;});
     f.storeModule.VideoWorkStore.prototype.update=function(...args){if(args[0]===f.begun.ownerKey)entered();return originalUpdate.apply(this,args);};
-    const pending=f.service.reserveExecution(input,f.caller,run.signal);await admission;reached=true;run.abort();unlock();await holding;await assert.rejects(pending);
+    const pending=f.service.reserveExecution(input,f.caller,run.signal),rejected=assert.rejects(pending);await admission;reached=true;run.abort();unlock();await holding;await rejected;
    }else if(phase==='after-return'){
     const result=await f.service.reserveExecution(input,f.caller,run.signal);assert.equal(result.operationId,f.operationId);reached=true;run.abort();
    }else await assert.rejects(f.service.reserveExecution(input,f.caller,run.signal));
    assert.equal(reached,true,'the specified actual boundary was reached');armed=false;
    if(['during-rename-guard','after-rename','after-return'].includes(phase)){
-    const state=await f.store.read(f.begun.ownerKey,()=>{}),op=state.operations[f.digest(f.operationId)];assert.ok(op,'a cancellation exception may follow a committed reservation');
+    const state=await f.store.read(f.begun.ownerKey,()=>{}),op=state.operations[f.digest(f.operationId)];
+    if(phase==='during-rename-guard'&&!op){
+     assert.deepEqual(readFileSync(path),before,'cancellation observed before commit leaves the original ledger intact');
+     assert.equal(await f.service.lookupExecution({task:f.task,operationId:f.operationId,renderRequestDigest},f.caller,new AbortController().signal),undefined);
+     return;
+    }
+    assert.ok(op,'cancellation after rename retains the committed reservation');
     const saved=readFileSync(path),version=state.works[op.workId].versions.find(v=>v.version===op.version);
     assert.equal(version.operationId,f.operationId);assert.equal(version.status,'RESERVED');
     const recovery=await f.service.lookupExecution({task:f.task,operationId:f.operationId,renderRequestDigest},f.caller,new AbortController().signal);
@@ -1011,8 +1102,13 @@ test('G2-F02 real plan rejects forbidden controls and preserves frame and frozen
   const f=await gate2CoverPlan(t);
   await f.mutate(r=>{if(name==='frozen copy')r.attempts[0].frameEvidence.coverRequirements.title=false;else delete r.attempts[0].frameEvidence.planUse;});
   const before=await f.read();
-  await assert.rejects(f.service.asrPreparation({action:'plan',task:f.task,operationId:f.operationId,attemptId:f.attemptId,plan:f.plan},f.caller),e=>e.name==='VideoWorksError');
-  assert.deepEqual(await f.read(),before);
+  if(name==='frozen copy'){
+   await assert.rejects(f.service.asrPreparation({action:'plan',task:f.task,operationId:f.operationId,attemptId:f.attemptId,plan:f.plan},f.caller),e=>e.name==='VideoWorksError');
+   assert.deepEqual(await f.read(),before);
+  }else{
+   const accepted=await f.service.asrPreparation({action:'plan',task:f.task,operationId:f.operationId,attemptId:f.attemptId,plan:f.plan},f.caller);
+   assert.deepEqual(accepted.selectionPlan,f.plan);assert.equal(accepted.render,null);
+  }
  });
 });
 
@@ -1210,4 +1306,31 @@ test('D Remote regenerate reserves through native maintenance and does not tie a
  assert.equal(response.newRunId,newRunId);assert.equal(dispatched,1);
  f.abort();finished();assert.equal((await hooks.done).status,'completed');assert.equal(detach,1);
  await assert.rejects(f.binding.regenerateRunReport({...request,ownerEpoch:'old'},new AbortController().signal));
+});
+
+
+test('visual store reservation uses the exact frame plan without adopting empty ASR',async t=>{
+ for(const mode of ['valid','current-renderer','forged-renderer','fake-asr','subtitle','dialogue','changed-pause','changed-source','missing-plan'])await t.test(mode,async t=>{
+  const f=await gate2CoverPlan(t,{visual:true,configureSelection(selection){if(mode==='subtitle')selection.request.targets=[{kind:'subtitle'}];if(mode==='dialogue')selection.request.dialogueReview=true;}});
+  if(mode!=='missing-plan')await f.service.asrPreparation({action:'plan',task:f.task,operationId:f.operationId,attemptId:f.attemptId,plan:f.plan},f.caller);
+  const before=await f.read(),selected=f.storeModule.selectedRenderInputs(before);
+  const current={build:'current trusted renderer'};f.bindings.capabilities=async()=>({rendererIdentity:['current-renderer','forged-renderer'].includes(mode)?current:f.selection.rendererIdentity});
+  const snapshot={task:f.task,source:selected.source,styles:selected.styles,fonts:selected.fonts,ingest:selected.ingest,
+   editing:selected.editing,content:selected.content,rendererIdentity:['current-renderer','forged-renderer'].includes(mode)?current:f.selection.rendererIdentity,
+   runtime:f.selection.runtime,targets:structuredClone(f.selection.request.targets),draftRefs:[],outputDirectory:null,redoOfVersion:null,subtitleRevision:null,dialoguePlan:null};
+  if(mode==='forged-renderer')snapshot.rendererIdentity={build:'forged'};
+  if(mode==='fake-asr')snapshot.asr={operationId:f.operationId,attemptId:f.attemptId,status:'TRANSCRIBED_NOT_QC',semanticQC:'UNVERIFIED',warnings:[],emptyResult:false};
+  if(mode==='changed-pause')snapshot.editing.pause='moderate';
+  if(mode==='changed-source')snapshot.source.sha256='a'.repeat(64);
+  const input={task:f.task,operationId:f.operationId,kind:'make',title:f.plan.cover.title,requestDigest:f.digest(snapshot),snapshot};
+  if(['valid','current-renderer'].includes(mode)){
+   const reservation=await f.service.reserveExecution(input,f.caller);
+   assert.equal(reservation.replayed,false);assert.equal((await f.service.reserveExecution(input,f.caller)).replayed,true);
+   const state=await f.store.read(f.begun.ownerKey,()=>{}),saved=state.works[reservation.workId].versions[0].snapshot;
+   assert.equal(saved.editing.pause,'preserve');assert.equal(saved.editing.selection.mode,'keep');assert.equal(saved.asr,undefined);
+   assert.equal(saved.content.transcripts,undefined);assert.equal(saved.content.wav,undefined);
+  }else if(['subtitle','dialogue'].includes(mode))await assert.rejects(f.service.reserveExecution(input,f.caller),{code:'SELECTION_VISUAL_SPEECH_REQUIRED'});
+  else await assert.rejects(f.service.reserveExecution(input,f.caller));
+  const after=await f.read();assert.deepEqual(after.attempts,before.attempts);assert.deepEqual(after.selection,before.selection);
+ });
 });

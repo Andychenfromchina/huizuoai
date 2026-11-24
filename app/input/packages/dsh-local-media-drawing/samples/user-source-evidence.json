@@ -1,0 +1,125 @@
+{
+  "schema": "huizuo-user-supplied-style-example.v2",
+  "origin": "USER_PROVIDED",
+  "assetId": "user-portrait-female",
+  "attachment": "codex-clipboard-65e39bf8-cb7d-4212-935c-05f96cd1ae6e.png",
+  "sha256": "f7b89f98f992816c33b58613ef63b7fa75f6d7567f5323c7942b6077adf56853",
+  "bytes": 1164929,
+  "purpose": "User supplied this image for built-in UI person display. It is not represented as an Ark public-library asset, a selected role or a generated video.",
+  "derivation": {
+    "presentation": "STATIC_STILL_WITH_SILENCE",
+    "composition": "CENTERED_CONTAIN",
+    "background": "#d0d3d8",
+    "sourceUnchanged": true,
+    "crop": false,
+    "stretch": false,
+    "seconds": 2,
+    "decodedAudioSilent": true,
+    "videos": [
+      {
+        "ratio": "21x9",
+        "width": 1260,
+        "height": 540,
+        "containedWidth": 402,
+        "containedHeight": 536,
+        "centerOffset": {
+          "x": 429,
+          "y": 2
+        },
+        "video": {
+          "path": "samples/user-portrait-static-21x9.mp4",
+          "bytes": 14478,
+          "sha256": "fee9ac260957aa4bb16d7608a34a20bbb7063ce40fd562175af3cf172b4d213e"
+        }
+      },
+      {
+        "ratio": "16x9",
+        "width": 960,
+        "height": 540,
+        "containedWidth": 402,
+        "containedHeight": 536,
+        "centerOffset": {
+          "x": 279,
+          "y": 2
+        },
+        "video": {
+          "path": "samples/user-portrait-static-16x9.mp4",
+          "bytes": 12200,
+          "sha256": "5ae39b0bfa41f1e4b0bbf59d452b2a84bd142e0b295e65063a459c07ffdd2dae"
+        }
+      },
+      {
+        "ratio": "4x3",
+        "width": 720,
+        "height": 540,
+        "containedWidth": 402,
+        "containedHeight": 536,
+        "centerOffset": {
+          "x": 159,
+          "y": 2
+        },
+        "video": {
+          "path": "samples/user-portrait-static-4x3.mp4",
+          "bytes": 11999,
+          "sha256": "5b17f399389a3b9d6db64ba14ac0dc715e3075e50451d827aa6bb29ecf54b245"
+        }
+      },
+      {
+        "ratio": "1x1",
+        "width": 640,
+        "height": 640,
+        "containedWidth": 480,
+        "containedHeight": 640,
+        "centerOffset": {
+          "x": 80,
+          "y": 0
+        },
+        "video": {
+          "path": "samples/user-portrait-static-1x1.mp4",
+          "bytes": 13968,
+          "sha256": "9ae8dd954dd9780739ec68a979ff11234eeb28ba16b904343e3606e62dfbaea2"
+        }
+      },
+      {
+        "ratio": "3x4",
+        "width": 540,
+        "height": 720,
+        "containedWidth": 540,
+        "containedHeight": 720,
+        "centerOffset": {
+          "x": 0,
+          "y": 0
+        },
+        "video": {
+          "path": "samples/user-portrait-static-3x4.mp4",
+          "bytes": 14715,
+          "sha256": "2ef671a4c4f2587208d09a9946591cb0099e5b062964500360d9bdcf07b7fa96"
+        }
+      },
+      {
+        "ratio": "9x16",
+        "width": 540,
+        "height": 960,
+        "containedWidth": 540,
+        "containedHeight": 720,
+        "centerOffset": {
+          "x": 0,
+          "y": 120
+        },
+        "video": {
+          "path": "samples/user-portrait-static-9x16.mp4",
+          "bytes": 16696,
+          "sha256": "93a1383b1a808bca0fd65d180bdcb54b961e1689da84fd2baf5c5d3409aedaba"
+        }
+      }
+    ]
+  },
+  "evidence": {
+    "derivationReceiptSha256": "db815400525742e68ddf1203ac72d064464f8801324651f66d5509ae2a2708ad",
+    "derivationReceiptBytes": 123019,
+    "priorSourceEvidenceSha256": "04999ead24cfcefffa0ac75d98e94ef784e5e7088217676cf014d3656931ef1c",
+    "priorSourceEvidenceBytes": 737,
+    "reviewEvidence": "T4 handoff evidence/derivation.json (review-only, not bundled)",
+    "boundary": "Local media preparation, no Host/UI integration. Encoded H264 colors may differ slightly from exact pre-encode canvas RGB. Author/identity/third-party rights are not certified by the recorded UI-use instruction."
+  }
+}

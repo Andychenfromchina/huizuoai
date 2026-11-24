@@ -15,16 +15,18 @@ import { readPreparationFile } from './input/packages/dsh-ark-generation/lib/pre
 import { resolvePresentation, generationPostprocessSpec } from './input/packages/dsh-ark-generation/lib/seedance-contract-v6.js';
 import { symbols } from '@deepseek-ai/cordis';
 import { createUserMessage } from '@deepseek-ai/dsh-llm';
-import { readMediaReadiness, getVideoSettingsCapabilities, getVideoSettingsFontCatalog, checkVideoFontCoverage, renderVideoSettings, renderRequestSha256, runVideoSettingsProcess, requiresVideoExecution, prepareVideoSettings } from './input/packages/dsh-local-media-drawing/video-settings.mjs';
+import { readMediaReadiness, prewarmMediaReadiness, getVideoSettingsCapabilities, getVideoSettingsFontCatalog, checkVideoFontCoverage, renderVideoSettings, renderRequestSha256, runVideoSettingsProcess, requiresVideoExecution, prepareVideoSettings } from './input/packages/dsh-local-media-drawing/video-settings.mjs';
 import { createLocalAsrAdapter } from './input/preset/skills/video-ip-editing/scripts/asr-adapter.mjs';
 import { DELIVERY_PROJECTION_KEY, validDeliveryProjectionRecord, deliveryProjectionRecordFromEvent } from './input/packages/dsh-delivery-results/lib/projection.js';
 import { createHostRuns } from './input/guard/lib/host-runs.js';
 import { fileProtection, selectedOutputRoot, assertUserPath } from './input/guard/lib/policy.js';
 import { createGenerationPlanBindings } from './input/packages/dsh-character-settings/lib/plan.js';
 import { selectOriginalRun } from './agent-host/lib/pipelines.mjs';
+import { continuationIntent } from './agent-host/lib/same-task.mjs';
 import { sessionHandle } from './agent-host/lib/telemetry.mjs';
 import { readArkTaskSource, createArkSessionAuthority } from './input/packages/dsh-ark-generation/lib/tools.js';
-import { taskExecutionFor } from './agent-host/lib/task-settings.mjs';
+import { taskQuestionAnswers, taskQuestionText } from './input/packages/dsh-delivery-results/lib/task-question-source.js';
+import { taskExecutionFor, taskSettingsAccessor } from './agent-host/lib/task-settings.mjs';
 import { subtitleDisplayProjection, displayTextWithoutPunctuation } from './input/packages/dsh-delivery-results/lib/work-store.js';
 import { simplifiedDisplayText, simplifiedDisplayTexts } from './input/packages/dsh-delivery-results/lib/simplified-display.js';
 
@@ -174,11 +176,13 @@ export async function readGenerationReadiness(ctx, { captured, signal, assertCur
       const totalCount = catalog.config.characters.length;
       const readyCount = binding ? catalog.config.characters.filter(role => role.readiness ? role.readiness.local?.state === 'ready'
         : role.videoReady === true && role.arkProviderConfigId === binding.configId && role.arkProviderCredentialRef === binding.credentialRef).length : 0;
-      result.roles = { ...(!totalCount || readyCount ? ready() : blocked('ROLE_ASSETS_INCOMPLETE')), readyCount, totalCount };
+      result.roles = { ...(!totalCount || readyCount ? ready() : !binding
+        ? unknown('PROVIDER_BINDING_UNAVAILABLE') : blocked('ROLE_ASSETS_INCOMPLETE')), readyCount, totalCount };
       if (selectedRoles) result.roles.selected = selectedRoles.map(name => {
         let role; try { role = matchCharacterSelector(catalog.config.characters, name); } catch { return {subject:name,...blocked('ROLE_NOT_FOUND')}; }
-        const usable = binding && (role.readiness ? role.readiness.local?.state === 'ready'
-          : role.videoReady === true && role.arkProviderConfigId === binding.configId && role.arkProviderCredentialRef === binding.credentialRef);
+        if (!binding) return {subject:name,...unknown('PROVIDER_BINDING_UNAVAILABLE')};
+        const usable = role.readiness ? role.readiness.local?.state === 'ready'
+          : role.videoReady === true && role.arkProviderConfigId === binding.configId && role.arkProviderCredentialRef === binding.credentialRef;
         return {subject:name,...(usable ? ready() : blocked('ROLE_ASSETS_INCOMPLETE'))};
       });
     } catch { check(); result.roles = { ...blocked('ROLE_SERVICE_UNAVAILABLE'), readyCount: 0, totalCount: 0 }; }
@@ -224,6 +228,7 @@ export function apply(ctx, config) {
   const runtime = Object.freeze(Object.fromEntries(Object.entries(config.runtime).map(([key, value]) => [key, Object.freeze({ ...value })])));
   const asrRuntime = config.asr === undefined ? undefined
     : Object.freeze(Object.fromEntries(Object.entries(config.asr).map(([key, value]) => [key, Object.freeze({ ...value })])));
+  if (asrRuntime) void prewarmMediaReadiness({ asrRuntime, runtime }).catch(() => {});
   const roots = new Map(), runs = new Map(), writers = new Set(), controller = new AbortController();
   const ingestBinding = config.ingest === undefined ? undefined : validateIngestBinding(config.ingest);
   if (ingestBinding && ['ffmpeg','ffprobe'].some(key=>ingestBinding.runtime[key].path!==runtime[key].path||ingestBinding.runtime[key].sha256!==runtime[key].sha256)) fail('VIDEO_SETTINGS_CONFIG_INVALID');
@@ -487,8 +492,9 @@ export function apply(ctx, config) {
     const failureOnly = !tracked && options.failureOnly === true;
     captured.assertCurrent();
     if (typeof assertCurrent !== 'function' || caller && caller.sessionId !== task.sessionId
-      || mediaOnly && !sameIdentity(selection.runtime,runtime)
-      || !mediaOnly && !failureOnly && (!sameIdentity(tracked ? processing?.runtime ?? selection.asrRuntime : selection.asrRuntime.runtimeManifest,tracked ? asrRuntime : asrRuntime.runtimeManifest) || !sameIdentity(selection.runtime,runtime))
+      || mediaOnly && !sameIdentity(Object.entries(selection.runtime).map(([role,pin])=>[role,pin?.sha256??null]).sort(),Object.entries(runtime).map(([role,pin])=>[role,pin?.sha256??null]).sort())
+      || !mediaOnly && !failureOnly && ((tracked ? !sameIdentity(Object.entries(processing?.runtime ?? selection.asrRuntime).map(([role,pin])=>[role,pin?.sha256??null]).sort(),Object.entries(asrRuntime).map(([role,pin])=>[role,pin?.sha256??null]).sort()) : selection.asrRuntime.runtimeManifest.sha256!==asrRuntime.runtimeManifest.sha256)
+        || !sameIdentity(Object.entries(selection.runtime).map(([role,pin])=>[role,pin?.sha256??null]).sort(),Object.entries(runtime).map(([role,pin])=>[role,pin?.sha256??null]).sort()))
       || !sameIdentity(selection.request.task,task) || selection.request.operationId !== operationId) fail('ASR_PREPARATION_BINDING_CHANGED');
     const owned = subject(task.sessionId, captured), session = owned.session, agent = ctx.agents.get(task.sessionId);
     const service = ctx.get('videoWorks'), registrations = ['videoWorks', 'sessions', 'agents'].map(name => [name, ctx.reflect._getImpl(name)]);
@@ -784,10 +790,14 @@ export function apply(ctx, config) {
   }
 
   function resumeOriginalRuns(options) {
-    if(resumeFlight)return resumeFlight;
+    const target=options?.target;
+    if(target&&(!['runId','sessionId','taskId'].every(key=>typeof target[key]==='string'&&target[key].length>0&&target[key].length<=512)
+      ||Object.keys(target).sort().join(',')!=='runId,sessionId,taskId'||options.cause!=='delivery-check'))fail('ORIGINAL_RESUME_ADMISSION_REQUIRED');
+    if(options?.cause==='delivery-check'&&!target)fail('ORIGINAL_RESUME_ADMISSION_REQUIRED');
+    if(resumeFlight)return target?{status:'PENDING',reason:'PIPELINE_BUSY'}:resumeFlight;
     const operation=async()=>{
       if(!config.userData)return {status:'PENDING',reason:'ORIGINAL_JOURNAL_UNAVAILABLE'};
-      if(!['normal-ready','membership-ready','wake'].includes(options?.cause)||typeof options.assertCurrent!=='function')fail('ORIGINAL_RESUME_ADMISSION_REQUIRED');
+      if(!['normal-ready','membership-ready','wake','delivery-check'].includes(options?.cause)||typeof options.assertCurrent!=='function')fail('ORIGINAL_RESUME_ADMISSION_REQUIRED');
       const captured=captureOwner(),epoch=sourceRegistration,services=Object.fromEntries(
         ['workspaceRegistry','sessionQuery','sessionController','jobs','goals'].map(name=>[name,ctx.get(name)]));
       const {workspaceRegistry:registry,sessionQuery:query,sessionController:activation,jobs,goals}=services;
@@ -801,7 +811,7 @@ export function apply(ctx, config) {
           fail('SOURCE_SERVICE_CHANGED');
         if(methods.some((method,i)=>method!==methodOwners[i][methodNames[i]]))fail('SOURCE_SERVICE_CHANGED');
       };
-      check();const results=[],ids=[...new Set(registry.list().flatMap(w=>w.sessionIds??[]))];
+      check();const results=[],ids=target?[target.sessionId]:[...new Set(registry.list().flatMap(w=>w.sessionIds??[]))];
       for(const id of ids){
         check();if(resumeJobs.has(id)||registry.archivedSessionIds?.includes(id))continue;
         let observation;
@@ -827,6 +837,16 @@ export function apply(ctx, config) {
           const human=readArkTaskSource({agent:{session:observation}},createArkSessionAuthority(ctx,cwd));identity();
           const selected=selectOriginalRun(record,{header,human,sessionHandle:handle,ownerKey:digest(captured.accountOwner)});
           if(!selected)continue;
+          // Lifecycle observations may inspect the durable journal, but they are
+          // not a new human instruction. Only the exact delivery-check target
+          // can cross into Agent activation and original-tool execution.
+          if(options.cause!=='delivery-check'){
+            results.push({sessionId:id,runId:selected.runId,status:'PENDING',reason:'ORIGINAL_CONFIRMATION_REQUIRED'});continue;
+          }
+          const originalTaskId=record.pipelines?.[selected.pipelineId]?.data?.task?.taskId??record.pipelines?.[selected.pipelineId]?.data?.taskId??null;
+          if(target&&(selected.runId!==target.runId||originalTaskId!==target.taskId)) {
+            results.push({sessionId:id,runId:selected.runId,status:'PENDING',reason:'ORIGINAL_TASK_CHANGED'});continue;
+          }
           const found=await activation.resolveAgent(id);identity();
           if(found.error)throw found.error;
           const agent=found.agent;
@@ -933,6 +953,10 @@ export function apply(ctx, config) {
     }catch(error){dispose();throw error;}
   }
 
+  // original post-process operation (its -recovery-1 successor shares it) -> the dialogue pin prepareGenerationPostprocess
+  // issued, with the live delivery and work leases it was derived from. An entry ends with the render it authorised or
+  // with its leases; the next preparation issues a new one from the durable job. Never filled from a request.
+  const generationDialogues = new Map();
   const bindings = Object.freeze({
     root: config.root,
     runtime,
@@ -1055,6 +1079,34 @@ export function apply(ctx, config) {
       const result=access.selected.control.stop(target);access.check();
       await options.assertCurrent();access.check();return result;
     },
+    async deliveryTaskControl(method, request, options = {}) {
+      if(!['resolveOriginalTask','readOriginalOrder','requestContinue'].includes(method))fail('TASK_CONTROL_UNAVAILABLE');
+      const captured=captureOwner();
+      if(request?.accountKey!==digest(captured.accountOwner))fail('TASK_NOT_OWNED');
+      const controlOptions={signal:options.signal,assertCurrent:async()=>{captured.assertCurrent();await options.assertCurrent?.();}};
+      let selected;
+      for(const control of [...taskControls]) {
+        if(typeof control[method]!=='function')continue;
+        const value=await control[method](request,controlOptions);
+        if(value===null||value===undefined)continue;
+        if(selected)fail('DELIVERY_TASK_BINDING_AMBIGUOUS');
+        selected=value;
+      }
+      captured.assertCurrent();
+      return selected??null;
+    },
+    async markCardDelivered(request) {
+      const captured=captureOwner();
+      if(request?.accountKey!==digest(captured.accountOwner))fail('TASK_NOT_OWNED');
+      let delivered=0;
+      for(const control of [...taskControls]) {
+        if(typeof control.markCardDelivered!=='function')continue;
+        if(await control.markCardDelivered(request))delivered++;
+      }
+      captured.assertCurrent();
+      if(delivered!==1)fail('TASK_CARD_BINDING_UNAVAILABLE');
+      return true;
+    },
     assertContentReadPath(path, options) {
       if (closed) fail('MEMBER_CHANGED');
       if (!outputPolicy) fail('SOURCE_NOT_AUTHORIZED');
@@ -1083,15 +1135,19 @@ export function apply(ctx, config) {
           fail('SELECTION_FRAME_REQUEST_INVALID');
         const read=async()=>{
           const record=await checked(bindings.asrPreparation({action:'read',task,operationId},captured,caller,signal));
-          if(!record||record.cancelled||record.render||record.currentAttemptId!==attemptId
-            ||record.attempts.at(-1)?.attemptId!==attemptId||!sameIdentity(record.selection,selection))
-            fail('SELECTION_PREPARATION_CHANGED');
+          // One refusal as before; `field` only names the guard.
+          const changed=field=>{throw Object.assign(error('SELECTION_PREPARATION_CHANGED'),{field});};
+          if(!record)changed('selection.frames.host.recordMissing');
+          if(record.cancelled)changed('selection.frames.host.cancelled');
+          if(record.render)changed('selection.frames.host.rendered');
+          if(record.currentAttemptId!==attemptId)changed('selection.frames.host.currentAttempt');
+          if(record.attempts.at(-1)?.attemptId!==attemptId)changed('selection.frames.host.lastAttempt');
+          if(!sameIdentity(record.selection,selection))changed('selection.frames.host.selection');
           return record;
         };
         let record=await read(),evidence=record.attempts.at(-1).frameEvidence;
         const existing=evidence?.frames??[],needed=timestamps.filter(time=>!existing.some(frame=>frame.requestedSeconds===time));
-        // A completed plan cannot acquire additional evidence after the choice.
-        if(existing.length+needed.length>6||needed.length&&evidence?.planUse)fail('SELECTION_FRAME_REQUEST_INVALID');
+        if(existing.length+needed.length>6)fail('SELECTION_FRAME_REQUEST_INVALID');
         const requestedIndexes=timestamps.map(time=>Math.ceil(time*fps-1e-8));
         if(requestedIndexes.some(index=>index<0||index>=clock.frameCount)||new Set(requestedIndexes).size!==requestedIndexes.length
           ||needed.some(time=>existing.some(frame=>frame.observedFrameIndex===Math.ceil(time*fps-1e-8))))
@@ -1273,7 +1329,9 @@ export function apply(ctx, config) {
       if (!attempt || saved.ownerKey !== digest(options.captured.accountOwner) || saved.cwd !== saved.selection.cwd) fail('ASR_PREPARATION_BINDING_CHANGED');
       return asrOperation({ task: saved.task, operationId: saved.operationId, attemptId: attempt.attemptId, selection: saved.selection }, options, async scope => {
         // Historical producer/worker pins bind receipts, while only the current runtime is executable.
-        for (const ref of [saved.selection.selected.source, ...(options.failureOnly ? [] : [...Object.values(saved.selection.runtime), saved.selection.asrRuntime.runtimeManifest])]) await pinAnalysisFile(ref, scope);
+        for (const ref of [saved.selection.selected.source, ...(options.failureOnly ? [] : [
+          ...Object.entries(saved.selection.runtime).map(([role,pin])=>({...pin,path:runtime[role].path})),
+          {...saved.selection.asrRuntime.runtimeManifest,path:asrRuntime.runtimeManifest.path}])]) await pinAnalysisFile(ref, scope);
         if (!attempt.parameters) return recoverAnalysis(scope, attempt.analysisRun);
         const expected = { ownerKey: digest(scope.captured.accountOwner), sessionId: saved.task.sessionId, taskId: saved.task.taskId, operationId: saved.operationId };
         if (saved.ownerKey !== expected.ownerKey || attempt.parameters.attemptId !== attempt.attemptId
@@ -1289,7 +1347,7 @@ export function apply(ctx, config) {
         const adapter = createLocalAsrAdapter({ ...asrRuntime, runsRoot: join(saved.selection.cwd, 'media-output', 'asr-preparations'),
           assertCurrent: async binding => { if (!sameIdentity(binding,expected)) fail('ASR_PREPARATION_BINDING_CHANGED'); await scope.check(); } });
         return scope.checked(adapter.recover(attempt.parameters, { historicalRuntime: attempt.processing?.runtime ?? saved.selection.asrRuntime,
-          expectedRequest: attempt.result?.request, failureOnly: options.failureOnly === true, ...(attempt.processing ? { parent: attempt.processing.parent } : {}) }));
+          expectedRequest: attempt.result?.request, expectedResult: attempt.result, failureOnly: options.failureOnly === true, ...(attempt.processing ? { parent: attempt.processing.parent } : {}) }));
       }, false);
     },
     async cancelAsr(input, captured) {
@@ -1347,7 +1405,8 @@ export function apply(ctx, config) {
           const source = request.source, working = request.ingest?.workingSource;
           if (typeof verifyIngest !== 'function' || !working || source.kind !== working.kind
             || source.path !== working.path || source.sha256 !== working.sha256) fail('DISPLAY_INPUT_SOURCE_CHANGED');
-          await verifyIngest.call(bindings, request.ingest, { signal: options.signal, assertCurrent: () => scope.check(), assertTick: quick });
+          await verifyIngest.call(bindings, request.ingest, { signal: options.signal, assertCurrent: () => scope.check(), assertTick: quick,
+            ...(options.historicalProducer ? { historicalProducer: options.historicalProducer } : {}) });
         } else await allowPath.call(bindings, ref.path);
         await scope.check();
         return pinAnalysisFile(ref, scope);
@@ -1489,7 +1548,14 @@ export function apply(ctx, config) {
             const layers = unit.layers.map(layer => ({ trackId: layer.trackId, text: project(subtitleVerbatim === undefined ? simplifiedDisplayText(layer.text) : layer.text) }));
             return { text: layers.map(layer => layer.text).join('\n'), layers };
           }
-          return { text: project(simplified?.[index] ?? unit.text) };
+          let text = simplified?.[index] ?? unit.text;
+          if (simplified && refs.length) {
+            // ASR can attach a separator to either token next to a Han character.
+            // Keep separators between Latin words and keep the original timed unit.
+            if (/^ +\p{Script=Han}/u.test(text) || /\p{Script=Han} *$/u.test(semantic[index - 1]?.text ?? '')) text = text.replace(/^ +/u, '');
+            if (/\p{Script=Han} +$/u.test(text) || /^ *\p{Script=Han}/u.test(semantic[index + 1]?.text ?? '')) text = text.replace(/ +$/u, '');
+          }
+          return { text: project(text) };
         });
         const display = semantic.length ? subtitleDisplayProjection({
           mode: request.mode, snapshot: { ownerKey: digest(captured.accountOwner),
@@ -1526,8 +1592,7 @@ export function apply(ctx, config) {
         if(closed||owned.session.header.cwd!==cwd||scope.current!==current||current.call(scope)!==snapshot
           ||scope.assertCurrent!==assertScope||globalThis[key]!==global||(scope!==global&&ctx.get('taskSettings')!==scope)||bindings.readDisplayHumanSource!==reader)fail('TASK_SETTINGS_DRIFT');
         if(scope.task!==readTask||(typeof readTask==='function'?readTask.call(scope):snapshot?.task)!==boundTask)fail('TASK_SETTINGS_DRIFT');
-        if(!snapshot||snapshot.task?.sessionId!==requested.sessionId||boundTask?.sessionId!==requested.sessionId||boundTask?.taskId!==requested.taskId
-          ||(snapshot.task.taskId===null?!['seedance_generate','produce_video'].includes(snapshot.capturedBy):snapshot.task.taskId!==requested.taskId))fail('TASK_EXECUTION_UNTRUSTED');
+        if(!snapshot||snapshot.task?.sessionId!==requested.sessionId||boundTask?.sessionId!==requested.sessionId)fail('TASK_EXECUTION_UNTRUSTED');
       };
       const check=()=>{
         quickCheck();
@@ -1585,10 +1650,82 @@ export function apply(ctx, config) {
           check();if(workspaces.length!==1||typeof workspaces[0].id!=='string')fail('SOURCE_WORKSPACE_UNAVAILABLE');
         };
         identity();authority=createArkSessionAuthority(ctx,request.cwd);
+        const live=frozen?ctx.agents?.get(request.sessionId):undefined,liveSession=live?.session;
+        const historicalHuman=()=>{
+          if(!live||frozen?.capturedBy!=='produce_video'||!Number.isFinite(Date.parse(frozen.capturedAt)))return;
+          const events=observation.events,own=e=>Number.isSafeInteger(e.seq)&&e.seq>=observation.inheritedEventCount&&liveSession.isOwnSeq?.(e.seq);
+          const isHuman=e=>e?.type==='user/message'&&e.data?.role==='user'&&e.data.source?.kind==='user'
+            &&Object.keys(e.data.source).every(k=>['kind','rpcId','clientTimeZone'].includes(k));
+          const text=e=>(e.data.content??[]).filter(b=>b.type==='text'&&typeof b.text==='string').map(b=>b.text).join('\n').replace(/\r\n?/gu,'\n').trim();
+          const current=(liveSession.snapshotEvents?.()??liveSession.events)?.findLast(isHuman),latest=events.findLast(isHuman);
+          if(!current||!own(current)||!sameIdentity(current,latest)||!/\boperationId\b/u.test(text(current))
+            ||!/\battemptId\b/u.test(text(current))||!authority.isTaskContinuation(live,text(current)))return;
+          // Only the verified frozen task supplies the cutoff and expected hash.
+          // Rebuild display text from its original native records, not today's plan.
+          const history=events.filter(e=>own(e)&&Number.isFinite(e.time)&&e.time<=Date.parse(frozen.capturedAt));
+          const humans=history.filter(isHuman),matches=humans.filter(e=>e.data.id===request.humanMessageId);
+          if(matches.length!==1)fail('DISPLAY_HUMAN_SOURCE_CHANGED');
+          const human=matches[0],turn=history.findLast(e=>e.seq<=human.seq&&e.type==='turn/start')?.data?.turn;
+          if(!Number.isSafeInteger(turn))fail('DISPLAY_HUMAN_SOURCE_CHANGED');
+          const answers=taskQuestionAnswers(liveSession,history,human,turn),base=taskQuestionText(text(human),answers),calls=new Map(),rows=[],seen=new Set();
+          for(const event of history){
+            const message=event.data?.message;
+            if(event.type==='assistant/message'&&message?.role==='assistant'&&message.source?.kind==='model')for(const call of message.content??[]){
+              if(call.type!=='tool-call'||!['schedule_create','schedule_edit'].includes(call.name))continue;
+              if(typeof call.id!=='string'||!call.id||calls.has(call.id))fail('DISPLAY_HUMAN_SOURCE_CHANGED');
+              let input;try{input=JSON.parse(call.arguments);}catch{fail('DISPLAY_HUMAN_SOURCE_CHANGED');}
+              calls.set(call.id,{event,name:call.name,input});
+            }
+            if(event.type!=='tool/result'||!calls.has(message?.toolCallId))continue;
+            const call=calls.get(message.toolCallId);
+            if(message.role!=='tool'||message.isError!==false||message.source?.kind!=='tool'||message.source.callId!==message.toolCallId
+              ||seen.has(message.toolCallId)||event.seq<=call.event.seq||event.data.turn!==call.event.data.turn||event.data.step!==call.event.data.step
+              ||message.content?.length!==1||message.content[0].type!=='text')fail('DISPLAY_HUMAN_SOURCE_CHANGED');
+            let output;try{output=JSON.parse(message.content[0].text);}catch{fail('DISPLAY_HUMAN_SOURCE_CHANGED');}
+            seen.add(message.toolCallId);rows.push({...call,result:event,output});
+          }
+          const creates=rows.filter(row=>{
+            if(row.name!=='schedule_create')return false;
+            let origin=humans.findLast(e=>e.seq<row.event.seq);
+            while(origin&&continuationIntent(text(origin)))origin=humans.findLast(e=>e.seq<origin.seq);
+            return origin?.data.id===human.data.id&&row.input.target==='this_session'&&row.input.prompt===row.output?.prompt&&row.output.kind==='rrule'
+              &&row.output.target?.kind==='session'&&row.output.target.sessionId===request.sessionId&&row.output.status==='active';
+          });
+          if(creates.length!==1)fail('DISPLAY_HUMAN_SOURCE_CHANGED');
+          let state=creates[0].output,previous=creates[0].result.seq;const edits=new Map();
+          for(const row of rows.filter(row=>row.name==='schedule_edit'&&row.input.id===state.id)){
+            const editor=humans.findLast(e=>e.seq<row.event.seq),editTurn=history.findLast(e=>e.seq<=editor?.seq&&e.type==='turn/start')?.data?.turn;
+            if(!editor||editTurn!==row.event.data.turn||row.event.seq<=previous||row.input.action!=='update'
+              ||row.output?.id!==state.id||row.output.kind!=='rrule'||row.output.target?.kind!=='session'||row.output.target.sessionId!==request.sessionId
+              ||!['active','paused'].includes(row.output.status)||!(Date.parse(row.output.updatedAt)>Date.parse(state.updatedAt))
+              ||['title','prompt'].some(k=>row.output[k]!== (row.input[k]??state[k]))
+              ||row.input.rrule!==undefined&&row.output.rrule!==row.input.rrule)fail('DISPLAY_HUMAN_SOURCE_CHANGED');
+            edits.set(editor.data.id,taskQuestionText(text(editor),taskQuestionAnswers(liveSession,history.filter(e=>e.seq<row.event.seq),editor,editTurn)));
+            state=row.output;previous=row.result.seq;
+          }
+          const requirements=base+(edits.size?'\n已确认的计划修改（后文覆盖同项旧要求）：\n'+[...edits.values()].join('\n'):'');
+          const contentSha256=digest({source:human.data.source,content:human.data.content,...(answers.length?{questionAnswers:answers}:{}),
+            ...(requirements!==base?{scheduleRequirements:requirements}:{})});
+          if(contentSha256!==request.contentSha256)fail('DISPLAY_HUMAN_SOURCE_CHANGED');
+          identity();return {humanMessageId:human.data.id,sessionId:request.sessionId,contentSha256,turn,capturedAt:new Date(human.time).toISOString(),rawText:text(human),
+            ...(answers.length?{questionAnswers:structuredClone(answers)}:{}),requirements:{humanMessageId:human.data.id,contentSha256,text:requirements}};
+        };
         const read=()=>{
           identity();
           let session=observation;
           if(frozen){
+            // A scheduled human includes verified answers and native plan edits.
+            // Keep the real registered agent so the existing reader can prove its
+            // delivery; truncating at the original user would erase that proof.
+            if(live){
+              if(ctx.agents.get(request.sessionId)!==live||ctx.sessions?.get(request.sessionId)!==liveSession
+                ||live.session!==liveSession||liveSession.header.id!==header.id||liveSession.header.cwd!==request.cwd)fail('DISPLAY_HUMAN_SOURCE_CHANGED');
+              const historical=historicalHuman();if(historical)return historical;
+              const active=readArkTaskSource({agent:live,signal:options.signal},authority);
+              active.assertActivePlan?.();identity();
+              if(active.sessionId===request.sessionId&&active.humanMessageId===request.humanMessageId&&active.contentSha256===request.contentSha256)
+                return structuredClone({...active});
+            }
             // Only display projection may read the frozen task's original user event.
             // Live intent and followup authorization still read the current user.
             const events=observation.events,matches=Array.isArray(events)?events.filter(e=>e.type==='user/message'&&e.data?.id===request.humanMessageId):[];
@@ -1750,7 +1887,7 @@ export function apply(ctx, config) {
       const durable = ctx.get('arkGenerationDurable');
       const postprocess=bound.status==='COMPLETED'&&bound.record?.status==='PRODUCTION_FAILED'&&
         bound.record.production?.tool==='host_generation_delivery'&&(!bound.postprocessRecovery||
-          bound.postprocessRecovery.state==='RUNNING'&&!bound.postprocessRecovery.selection)&&
+          (bound.postprocessRecovery.state==='RUNNING'||bound.postprocessRecovery.state==='FAILED'&&bound.postprocessRecovery.code==='SELECTION_PREPARATION_CHANGED')&&!bound.postprocessRecovery.selection)&&
         typeof ctx.get('videoWorks')?.resumeGenerationPostprocess==='function'&&typeof bound.preparationBinding?.durableJobId==='string';
       const resume = postprocess || (bound.status !== 'COMPLETED' || !bound.record) && typeof durable?.readOriginal === 'function' && typeof durable?.resumeOriginal === 'function' &&
         (typeof bound.preparationBinding?.durableJobId === 'string' || typeof durable.adoptLegacyOriginal === 'function' &&
@@ -1764,7 +1901,8 @@ export function apply(ctx, config) {
       return [{ action: 'resumeGeneration', enabled: resume, reason: resume ? null : 'ORIGINAL_GENERATION_BINDING_UNAVAILABLE' },
         { action: 'readPublication', enabled: publish, reason: publish ? null : 'ORIGINAL_PUBLICATION_BINDING_UNAVAILABLE' },
         { action: 'reviseSubtitle', enabled: local, reason: local ? null : 'LOCAL_RENDER_BINDING_UNAVAILABLE' },
-        { action: 'repair', enabled: local, reason: local ? null : 'LOCAL_RENDER_BINDING_UNAVAILABLE' }];
+        { action: 'repair', enabled: local || bound.status==='FAILED'&&!receipt&&typeof ctx.get('videoSettings')?.repairWork==='function'&&!!writerControl,
+          reason: local || bound.status==='FAILED'&&!receipt&&!!writerControl ? null : 'LOCAL_RENDER_BINDING_UNAVAILABLE' }];
     },
     async executeWorkAction(request, bound, { captured, caller, signal, assertCurrent }) {
       if (request?.workId !== bound?.reservation?.workId || request?.version !== bound?.reservation?.version) fail('WORK_BINDING_MISMATCH');
@@ -1860,11 +1998,16 @@ export function apply(ctx, config) {
         };
         const scopedCheck=async()=>{
           current();await check();current();
-          current();
         };
         return scope.run(async()=>{
           await scopedCheck();
-          const result=await repair.call(adapter,request,bound,caller,{signal:operationSignal,assertCurrent:scopedCheck});
+          const result=await repair.call(adapter,request,bound,caller,{signal:operationSignal,assertCurrent:scopedCheck,
+            ...(!bound.receipt&&bound.status==='FAILED'?{assertFailedWriter:async input=>{
+              await scopedCheck();if(!writerControl||input.snapshot.operationId!==bound.reservation.operationId)fail('EXECUTION_BINDING_UNAVAILABLE');
+              const ownerKey=digest(captured.accountOwner),recordRoot=join(config.root,'members',ownerKey,'writer-records');
+              await writerControl.assertFailedSettings({recordRoot,ownerKey,operationId:bound.reservation.operationId,runRoot:input.outputRoot,check:scopedCheck,signal:operationSignal});
+              await scopedCheck();
+            }}:{})});
           await scopedCheck();return result;
         },scopedCheck);
       }
@@ -1888,6 +2031,24 @@ export function apply(ctx, config) {
       catch(error){if(signal?.aborted||controller.signal.aborted)throw error;fail('POSTPROCESS_SOURCE_CHANGED');}
       check();
       return {path:pin.path,sha256:pin.sha256};
+    },
+    /**
+     * The dialogue pin is not a caller field. It is accepted only as issued below for this owner, task, source and
+     * frozen file while that delivery and work binding are still current; a tool call must also be running inside the
+     * Host generation pipeline of the same session. Copied request fields alone are not authority.
+     * Returns the release for this entry; it never removes a newer issue or another operation.
+     */
+    async assertGenerationDialogue(request, caller) {
+      const operation=String(request.operationId).replace(/-recovery-1$/u,''),captured=captureGenerationOwner(),issued=generationDialogues.get(operation);
+      const release=()=>{if(generationDialogues.get(operation)===issued)generationDialogues.delete(operation);};
+      const key=Symbol.for('huizuo.task-settings.scope.v1'),global=globalThis[key];
+      const pipeline=(global?.schema==='huizuo-task-settings.v1'?global:ctx.get('taskSettings'))?.current?.()?.task;
+      captured.assertCurrent();
+      if(issued?.sha256!==digest({ownerKey:digest(captured.accountOwner),task:request.task,
+          source:{path:request.source?.path,sha256:request.source?.sha256},lockedDialogue:request.lockedDialogue})
+        ||caller?.tool&&(pipeline?.sessionId!==request.task.sessionId||!String(pipeline.pipelineId).startsWith('seedance:')))fail('INVALID_REQUEST');
+      await issued.assertCurrent().catch(error=>{release();throw error;});captured.assertCurrent();
+      return release;
     },
     async prepareGenerationPostprocess(durableJobId, { sessionId, signal, humanSource }) {
       const captured=captureGenerationOwner(), works=ctx.get('videoWorks'), resume=ctx.get('arkGenerationResume');
@@ -1927,8 +2088,8 @@ export function apply(ctx, config) {
       if(dialogue&&dialogue.sha256!==job.locked_dialogue.sha256)fail('SOURCE_CHANGED');
       const {presentation,subtitle,subtitleCues,timed,targets,needsCoverAnalysis}=generationPostprocessSpec(job,dialogue?.value?.lines??[],
         {durationSeconds:delivery.receipt.value.qc.duration_seconds,followup:!!followup});
-      const cover=job.cover??{},title=cover.title??job.topic;
-      if(presentation.localCover&&(typeof title!=='string'||!title.trim()))fail('COVER_TITLE_REQUIRED');
+      const cover=job.cover??{},title=cover.title;
+      if(presentation.localCover&&title!==undefined&&(typeof title!=='string'||!title.trim()))fail('COVER_TITLE_REQUIRED');
       const source={path:resolve(outputPolicy.workspace,video.path),sha256:video.sha256,...(cover.frameSeconds===undefined?{}:{frameSeconds:cover.frameSeconds})};
       await delivery.assertFiles([{path:video.path,sha256:video.sha256,kind:'video'}]);check();
       await bound.authority.assertCurrent();check();
@@ -1936,17 +2097,23 @@ export function apply(ctx, config) {
       const baseOperation='generation-postprocess-'+digest([durableJobId,record.jobDigest]);
       const operationId=bound.postprocessRecovery?.selection?.operationId??(baseOperation+(bound.postprocessRecovery?'-recovery-1':''));
       if(![baseOperation,baseOperation+'-recovery-1'].includes(operationId))fail('GENERATION_POSTPROCESS_UNAVAILABLE');
+      const lockedDialogue=dialogue&&subtitle==='REQUESTED'&&targets.length?{path:dialogue.sourcePath,sha256:dialogue.sha256}:undefined;
+      if(lockedDialogue)generationDialogues.set(baseOperation,{sha256:digest({ownerKey:record.ownerKey,task:bound.task,source:{path:source.path,sha256:source.sha256},lockedDialogue}),
+        async assertCurrent(){await delivery.assertCurrent();await bound.authority.assertCurrent();}});
       return {status:targets.length?'PENDING':'NOT_REQUESTED',presentation,subtitle,subtitleSource:subtitle==='REQUESTED'?(timed?'AUTHORED_TIMING_NOT_ASR':'LOCAL_ASR'):null,sourceVideo:source.path,
         ...(followup?{humanSource:structuredClone(followup)}:{}),
         workId:b.workId,sourceVersion:version,...(bound.postprocessRecovery?.state==='WAITING_SELECTION'
+          ||bound.postprocessRecovery?.state==='FAILED'&&['SELECTION_VISUAL_RENDER_UNAVAILABLE','SELECTION_PREPARATION_UNAVAILABLE','INVALID_RENDER_FACTS'].includes(bound.postprocessRecovery.code)
+            &&bound.postprocessRecovery.resultVersion===null&&hash(bound.postprocessRecovery.selection?.planDigest)&&!bound.postprocessRecovery.rejectedSelection
           ||bound.postprocessRecovery?.state==='FAILED'&&bound.postprocessRecovery.code==='AUTHORED_SELECTION_MUST_PRESERVE_SOURCE'
             &&bound.postprocessRecovery.selection&&!bound.postprocessRecovery.rejectedSelection
           ||bound.postprocessRecovery?.state==='FAILED'&&['INVALID_RENDER_FACTS','INVALID_STYLE','TASK_EXECUTION_UNTRUSTED','SOURCE_SERVICE_CHANGED','VIDEO_SETTINGS_FAILED'].includes(bound.postprocessRecovery.code)
             &&bound.postprocessRecovery.selection?.planDigest&&bound.postprocessRecovery.rejectedSelection?.code==='AUTHORED_SELECTION_MUST_PRESERVE_SOURCE'?{waitingSelection:true}:{}),
         ...(targets.length?{request:{action:'render',ownerEpoch:owner.ownerEpoch,task:bound.task,
           operationId,targets,source,
+          ...(lockedDialogue?{lockedDialogue}:{}),
           ...(job.platformCopy!==undefined&&!presentation.localCover&&subtitle!=='REQUESTED'?{sourceCopy:true}:{}),
-          ...(needsCoverAnalysis?{selectionGoal:'阅读当前生成素材的全部转写并查看真实画面，保留完整原片和已有台词时码；只补齐缺少的封面文案与选帧，保留明确指定内容，不把创作台词当作实际语音识别或听辨证据。',
+          ...(needsCoverAnalysis?{selectionGoal:'阅读当前生成素材的全部转写并查看真实画面，保留完整原片和已有台词时码；只补齐缺少的封面文案与选帧。缺少主标题时按本片内容拟定适配已保存封面模板的短主标题（通常不超过6字），不要照抄作品主题或生成规格；保留明确指定内容和原样式。排版质量不通过时按具体问题修订文案，不自行改样式或截断明确原文；不把创作台词当作实际语音识别或听辨证据。',
             clip:{startSeconds:0,endSeconds:delivery.receipt.value.qc.duration_seconds}}:{}),
           content:{...(title?{title}:{}),...(cover.subtitle===undefined?{}:{subtitle:cover.subtitle}),...(subtitle==='REQUESTED'&&subtitleCues?{subtitleCues}:{}),...(job.platformCopy===undefined?{}:{platformCopy:structuredClone(job.platformCopy)})}}}:{})};
     },
@@ -2289,13 +2456,15 @@ export function apply(ctx, config) {
               if(!run||typeof assertCurrent!=='function'||!/^[a-f0-9]{64}$/.test(requestDigest??''))fail('ARTIFACT_PUBLICATION_REQUIRED');
               run.publicationStarted=true;
               const check=async()=>{remainingTimeoutMs();await assertCurrent();remainingTimeoutMs();};
+              // Per MiB: owner, cancellation, the render deadline and the task snapshot. Full authority stays at each file boundary.
+              const checkTaskSnapshot=taskSnapshotPin(ctx),tick=async()=>{remainingTimeoutMs();checkTaskSnapshot();};
               const snapshot=request.snapshot,publicationBinding={ownerKey:snapshot.ownerKey,workId:snapshot.workId,sessionId:snapshot.sessionId,taskId:snapshot.taskId,
                 version:snapshot.version,operationId:snapshot.operationId,reservationId:snapshot.reservationId,requestDigest,
                 snapshotId:snapshot.id,snapshotSha256:snapshot.sha256,requestSha256:request.requestSha256};
               await check();if(digest(await outputParents(input.outputRoot,check))!==digest(run.outputParents))fail('OUTPUT_UNAVAILABLE');
-              const files=await collectArtifactFiles(input.outputRoot,result,check);
+              const files=await collectArtifactFiles(input.outputRoot,result,check,tick);
               const confirmation=await writerControl.confirmArtifacts(recordId,{recordRoot:join(config.root,'members',digest(budget.captured.accountOwner),'writer-records'),
-                ownerKey:snapshot.ownerKey,signal:AbortSignal.any([signal,controller.signal]),check,remaining:remainingTimeoutMs,budgetMs:budget.budgetMs,publicationBinding,files,outputParents:run.outputParents});
+                ownerKey:snapshot.ownerKey,signal:AbortSignal.any([signal,controller.signal]),check,tick,remaining:remainingTimeoutMs,budgetMs:budget.budgetMs,publicationBinding,files,outputParents:run.outputParents});
               await check();run.confirmation=confirmation;run.publicationBinding=publicationBinding;
             }},signal: AbortSignal.any([signal, controller.signal]),
           ...(remainingTimeoutMs ? { remainingTimeoutMs, preparation: budget.preparation } : {}),
@@ -2380,7 +2549,45 @@ export function apply(ctx, config) {
       };
       const decode=bytes=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
       const read=async name=>decode(await readBytes(join(recordPath,name)));
-      const request=await read('artifacts-request.json'),b=request.publicationBinding;
+      let request;
+      const recordNames=await readdir(recordPath);
+      if(recordNames.includes('artifacts-request.json'))request=await read('artifacts-request.json');
+      else {
+        // A successful original worker may time out before its first artifact confirmation.
+        // Reuse those bytes and that reservation; a dispatched/uncertain confirmation is never restarted.
+        const prepared=await read('prepared.json'),writer=prepared.binding;
+        if(!writer||writer.ownerKey!==ownerKey||writer.operationId!==reservation.operationId||writer.worker?.kind!=='settings'
+          ||typeof writer.runRoot!=='string'||writer.worker.request?.path!==join(writer.runRoot,'render-request.json'))fail('ARTIFACT_PUBLICATION_INVALID');
+        const outputRoot=writer.runRoot,controlPath=join(outputRoot,'.writer-control');
+        if(recordNames.some(name=>name.startsWith('artifacts-')||name.startsWith('manifest-'))
+          ||(await readdir(controlPath)).some(name=>name.startsWith('artifacts-')||name==='unknown.json')
+          ||(await readdir(outputRoot)).includes('manifest.json'))fail('ARTIFACT_PUBLICATION_INVALID');
+        if(decode(await readBytes(join(controlPath,'state.json'))).phase!=='TERMINAL')fail('ARTIFACT_PUBLICATION_INVALID');
+        const workerBytes=await readBytes(writer.worker.request.path),input=decode(await readBytes(join(outputRoot,'host-request.json')));
+        const {requestSha256,...workerInput}=decode(workerBytes),snapshot=input.snapshot;
+        if(workerBytes.length!==writer.worker.request.bytes||createHash('sha256').update(workerBytes).digest('hex')!==writer.worker.request.sha256
+          ||digest(workerInput)!==digest(input)||input.mode!=='final'||input.outputRoot!==outputRoot||!snapshot
+          ||snapshot.ownerKey!==ownerKey||snapshot.workId!==reservation.workId||snapshot.version!==reservation.version
+          ||snapshot.reservationId!==reservation.reservationId||snapshot.operationId!==reservation.operationId
+          ||snapshot.sessionId!==task.sessionId||snapshot.taskId!==task.taskId
+          ||dirname(outputRoot)!==(snapshot.outputDirectory??join(cwd,'media-output'))||renderRequestSha256(input)!==requestSha256)fail('ARTIFACT_PUBLICATION_INVALID');
+        const sourceService=ctx.get('videoSettings');
+        if(typeof sourceService?.assertReportSource!=='function')fail('ARTIFACT_PUBLICATION_INVALID');
+        await sourceService.assertReportSource(input,undefined,{signal:AbortSignal.any([signal,controller.signal]),assertCurrent:check});
+        if(serviceIdentity(ctx.get('videoSettings'))!==serviceIdentity(sourceService))fail('SOURCE_SERVICE_CHANGED');
+        const raw=decode(await readBytes(join(outputRoot,'render-result.json'))),files=await collectArtifactFiles(outputRoot,raw,check,tick);
+        const publicationBinding={ownerKey,workId:reservation.workId,sessionId:task.sessionId,taskId:task.taskId,version:reservation.version,
+          operationId:reservation.operationId,reservationId:reservation.reservationId,requestDigest,snapshotId:snapshot.id,snapshotSha256:snapshot.sha256,requestSha256};
+        const budget=prepared.workerExecution;
+        if(!Number.isSafeInteger(budget?.budgetMs)||budget.budgetMs<1||budget.budgetMs>2700000
+          ||!Number.isSafeInteger(budget.remainingTimeoutMs)||budget.remainingTimeoutMs<1||budget.remainingTimeoutMs>budget.budgetMs)fail('ARTIFACT_PUBLICATION_INVALID');
+        const deadline=performance.now()+budget.remainingTimeoutMs;
+        const remaining=()=>{const value=Math.floor(deadline-performance.now());if(value<=0)fail('RENDER_TIMEOUT');return value;};
+        await writerControl.confirmArtifacts(recordId,{recordRoot,ownerKey,signal:AbortSignal.any([signal,controller.signal]),check,tick,
+          publicationBinding,files,outputParents:await outputParents(outputRoot,check),budgetMs:budget.budgetMs,remaining});
+        await check();request=await read('artifacts-request.json');
+      }
+      const b=request.publicationBinding;
       if(!b||b.ownerKey!==ownerKey||b.workId!==reservation.workId||b.version!==reservation.version||b.reservationId!==reservation.reservationId||
         b.operationId!==reservation.operationId||b.requestDigest!==requestDigest||b.sessionId!==task.sessionId||b.taskId!==task.taskId)fail('ARTIFACT_PUBLICATION_INVALID');
       const options={recordRoot,ownerKey,signal:AbortSignal.any([signal,controller.signal]),check,tick,publicationBinding:b,files:request.files,outputParents:request.outputParents};

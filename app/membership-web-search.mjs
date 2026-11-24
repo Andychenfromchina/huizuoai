@@ -7,6 +7,7 @@ import * as Search from '@deepseek-ai/dsh-web-search-deepseek';
 import { WebError } from '@deepseek-ai/dsh-web';
 import * as Membership from '@horizon/harness-membership';
 import { createMembershipResolver, mapMessagesUsage, MembershipApiError, MEMBERSHIP_DEEPSEEK_MESSAGES_ENDPOINT } from '@horizon/harness-membership';
+import { assertNativeSearchSupportsOrigin, createProxyNativeSearchTransport, readMembershipSearchOrigin } from './membership-search-route.mjs';
 
 const unavailable = code => new WebError('会员联网搜索未完成：' + code + '。本次不能声称已取得搜索结果。', code);
 const ownSeq = value => Number.isSafeInteger(value) && value >= 0;
@@ -14,7 +15,7 @@ const counter = value => Number.isSafeInteger(value) && value >= 0 && value <= 1
 
 /** Host options share the existing SDK/store owner; no provider credential is accepted. */
 export function createMembershipWebSearchPlugin(options) {
-  const { client, getSession, getSessionGeneration } = options ?? {};
+  const { client, proxyClient, getSession, getSessionGeneration } = options ?? {};
   if (!client || typeof getSession !== 'function' || typeof getSessionGeneration !== 'function') {
     throw unavailable('MEMBERSHIP_SEARCH_HOST_REQUIRED');
   }
@@ -131,11 +132,13 @@ export function createMembershipWebSearchPlugin(options) {
         scope.exec.signal.throwIfAborted();
         return scope;
       }
-      const provider = new Search.DeepSeekSearchProvider(() => ({
+      const resolveOptions = () => ({
         baseURL: MEMBERSHIP_DEEPSEEK_MESSAGES_ENDPOINT.slice(0, -'/messages'.length),
         model: config.model.get(), apiVersion: Search.DEEPSEEK_DEFAULT_API_VERSION,
         maxTokens: config.maxTokens.get(), maxUses: config.maxUses.get(),
-      }), async (request, signal) => {
+      });
+      let provider;
+      const directProvider = new Search.DeepSeekSearchProvider(resolveOptions, async (request, signal) => {
         const scope = scopeForSearch();
         const assertRegistration = ctx.web.captureSearchRegistration(provider);
         let checkProvider = () => {};
@@ -144,6 +147,10 @@ export function createMembershipWebSearchPlugin(options) {
         const combinedSignal = signal === undefined ? scope.exec.signal : AbortSignal.any([scope.exec.signal, signal]);
         let call, sent = false, usageDurable = false;
         try {
+          assertCurrent(); combinedSignal.throwIfAborted();
+          // A trusted mode read selects the route before any direct Key resolution.
+          const deliveryOrigin = await readMembershipSearchOrigin(client, scope.member, combinedSignal);
+          assertNativeSearchSupportsOrigin(deliveryOrigin, unavailable);
           assertCurrent(); combinedSignal.throwIfAborted();
           const nativeContext = { sessionId: scope.session.id, auxiliaryWebSearch: scope.auxiliaryWebSearch };
           if (options.providerAdmission) {
@@ -206,6 +213,60 @@ export function createMembershipWebSearchPlugin(options) {
             }
           }
         }
+      });
+      const proxyProvider = new Search.DeepSeekSearchProvider(resolveOptions, async (request, signal) => {
+        const scope = scopeForSearch();
+        const assertRegistration = ctx.web.captureSearchRegistration(provider);
+        const combinedSignal = signal === undefined ? scope.exec.signal : AbortSignal.any([scope.exec.signal, signal]);
+        const nativeContext = { sessionId: scope.session.id, auxiliaryWebSearch: scope.auxiliaryWebSearch };
+        let checkProvider = () => {};
+        const assertCurrent = () => { scope.assertCurrent(); assertRegistration(); checkProvider(); };
+        try {
+          assertCurrent(); combinedSignal.throwIfAborted();
+          if (await readMembershipSearchOrigin(client, scope.member, combinedSignal) !== 'platform_proxy') {
+            throw unavailable('MEMBERSHIP_MODEL_ORIGIN_CHANGED');
+          }
+          assertCurrent(); combinedSignal.throwIfAborted();
+          if (options.providerAdmission) {
+            checkProvider = await options.providerAdmission.reserve(nativeContext, combinedSignal);
+            assertCurrent(); combinedSignal.throwIfAborted();
+          }
+          if (typeof Membership.normalizeMembershipNativeContext !== 'function'
+            || !isDeepStrictEqual(Membership.normalizeMembershipNativeContext(nativeContext), nativeContext)) {
+            throw unavailable('MEMBERSHIP_SEARCH_CONTEXT_UNSUPPORTED');
+          }
+          return await createProxyNativeSearchTransport({ proxyClient,
+            getNativeContext: () => { assertCurrent(); return nativeContext; }, assertCurrent,
+            recordRequest: recorded => scope.session.append('web/deepseek-search-llm-request', recorded),
+            unavailable,
+          })(request, combinedSignal);
+        } catch (error) {
+          if (error instanceof WebError) throw error;
+          if (error instanceof MembershipApiError) throw unavailable(error.code);
+          if (combinedSignal.aborted) throw unavailable('WEB_ABORTED');
+          throw unavailable('MEMBERSHIP_SEARCH_FAILED');
+        }
+      });
+      provider = Object.freeze({
+        id: directProvider.id,
+        available: () => directProvider.available() || Boolean(proxyClient),
+        async search(request, signal) {
+          const scope = scopeForSearch();
+          const combinedSignal = signal === undefined ? scope.exec.signal : AbortSignal.any([scope.exec.signal, signal]);
+          try {
+            const origin = await readMembershipSearchOrigin(client, scope.member, combinedSignal);
+            scope.assertCurrent(); combinedSignal.throwIfAborted();
+            if (options.requirePlatformProxy && origin !== 'platform_proxy') throw unavailable('MEMBERSHIP_CALL_MODE_MISMATCH');
+            return origin === 'platform_proxy'
+              ? proxyProvider.search(request, combinedSignal)
+              : directProvider.search(request, combinedSignal);
+          } catch (error) {
+            if (error instanceof WebError) throw error;
+            if (error instanceof MembershipApiError) throw unavailable(error.code);
+            if (combinedSignal.aborted) throw unavailable('WEB_ABORTED');
+            throw unavailable('MEMBERSHIP_SEARCH_FAILED');
+          }
+        },
       });
       ctx.web.registerSearchProvider(provider);
       ctx.web.registerSearchAdmission(() => {

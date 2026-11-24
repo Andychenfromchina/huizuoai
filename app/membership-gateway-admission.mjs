@@ -26,6 +26,7 @@ const publicEvents = new Set([
 ]);
 const operationEvents = new Set(['plugin-manager/install-log', 'plugin-manager/install-state']);
 const sessionEvents = new Set([
+  'api-session/added', 'api-session/removed', 'api-session/status', 'api-session/error', 'api-session/activity',
   'runReport/updated', 'agent-preset/selected', 'goal/activation-changed', 'approval/request', 'user-questions/request',
   'cordis/request-run', 'cordis/request-run-resolved', 'cordis/dynamic-package',
   'cordis/dynamic-retract', 'cordis/inspect-query', 'cordis/inspect-query-resolved',

@@ -1,0 +1,74 @@
+{
+  "schema": "huizuo-golden-plugin-state-fixture.v1",
+  "class": "exemption-gated-bundle-load",
+  "synthetic": true,
+  "byteOrigin": "real-write-path (initProfile + saveManifest declaration-set write + setProfileVersionExemption grant); the node_modules/@acme/dsh-legacy package is a synthetic fixture bundle (no real package exists), authored to the dsh.bundle contract and read back only through the real resolution and compatibility paths",
+  "description": "A selected, installed third-party bundle whose `engines.dsh: 0.1.0` the runtime 0.2.2-rc.1 does not satisfy, with the exact-version exemption `@acme/dsh-legacy@1.0.0` → `0.2.2-rc.1` granted in compatibility.json (real grant, mode 0600). Pins: with the grant the real load resolves the bundle and composes its inserted row (the only offline-resolvable layer in the batch); revoking the exemption through the real writer leaves exactly `{}\\n` and the next load skips the bundle with the incompatibility diagnostic (`not active`, requirements `{\"engines.dsh\":\"0.1.0\"}`); re-granting restores the recorded compatibility bytes and the layer, and the full cycle restores the recorded medium byte-for-byte. The enablement layer stays the untouched template throughout.",
+  "profileName": "desktop",
+  "files": {
+    "compatibility.json": "{\n  \"@acme/dsh-legacy@1.0.0\": [\n    \"0.2.2-rc.1\"\n  ]\n}\n",
+    "cordis.patch.yml": "# Your patch layer for this dsh profile, applied after every bundle layer:\n# a top-level YAML array of loader patch entries (id-targeted config\n# overrides, disables, and insert lists; `!!js` expressions allowed).\n[]\n",
+    "node_modules/@acme/dsh-legacy/cordis.patch.yml": "- insert:\n    - id: legacy-row\n      name: '@acme/dsh-legacy'\n",
+    "node_modules/@acme/dsh-legacy/package.json": "{\n  \"name\": \"@acme/dsh-legacy\",\n  \"version\": \"1.0.0\",\n  \"description\": \"Synthetic third-party bundle for the golden plugin-state fixtures.\",\n  \"engines\": {\n    \"dsh\": \"0.1.0\"\n  },\n  \"dsh\": {\n    \"bundle\": {\n      \"patch\": \"./cordis.patch.yml\"\n    }\n  }\n}\n",
+    "package.json": "{\n  \"name\": \"dsh-profile-desktop\",\n  \"private\": true,\n  \"dependencies\": {\n    \"@acme/dsh-legacy\": \"1.0.0\"\n  },\n  \"dsh\": {\n    \"profile\": {\n      \"bundles\": [\n        \"@deepseek-ai/dsh-base\",\n        \"@deepseek-ai/dsh-web-app\",\n        \"@acme/dsh-legacy\"\n      ]\n    }\n  }\n}\n",
+    "pnpm-workspace.yaml": "packages:\n  - .\n\nnodeLinker: hoisted\nautoInstallPeers: false\n"
+  },
+  "modes": {
+    "compatibility.json": "600",
+    "package.json": "600"
+  },
+  "expect": {
+    "load": "ok",
+    "writeOnLoad": "none",
+    "layers": [
+      "@acme/dsh-legacy"
+    ],
+    "skippedBundles": [
+      "@deepseek-ai/dsh-base",
+      "@deepseek-ai/dsh-web-app"
+    ],
+    "skipReasonIncludes": {
+      "@deepseek-ai/dsh-base": [
+        "cannot resolve profile bundle"
+      ],
+      "@deepseek-ai/dsh-web-app": [
+        "cannot resolve profile bundle"
+      ]
+    },
+    "manifest": {
+      "bundles": [
+        "@deepseek-ai/dsh-base",
+        "@deepseek-ai/dsh-web-app",
+        "@acme/dsh-legacy"
+      ],
+      "dependencies": {
+        "@acme/dsh-legacy": "1.0.0"
+      }
+    },
+    "patchParses": [],
+    "compose": {
+      "warnings": [],
+      "entries": [
+        {
+          "id": "legacy-row",
+          "name": "@acme/dsh-legacy"
+        }
+      ]
+    },
+    "exemptions": {
+      "@acme/dsh-legacy@1.0.0": [
+        "0.2.2-rc.1"
+      ]
+    },
+    "exemptionGate": {
+      "key": "@acme/dsh-legacy@1.0.0",
+      "deniedBundle": "@acme/dsh-legacy",
+      "revokedReasonIncludes": [
+        "is incompatible with dsh 0.2.2-rc.1",
+        "{\"engines.dsh\":\"0.1.0\"}",
+        "Exact-version exemption: not active."
+      ],
+      "revokeLeaves": "{}\n"
+    }
+  }
+}

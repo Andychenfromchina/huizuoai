@@ -9,16 +9,42 @@ const identity=value=>value?.[symbols.original]??value;
 const fail=code=>{throw Object.assign(new Error(code),{code});};
 const item=(id,state,code,page='video-settings',subject)=>({id,state,code,page,...(subject?{subject}:{})});
 const codeOf=(value,fallback)=>/^[A-Z][A-Z0-9_]{2,63}$/.test(value??'')?value:fallback;
+// R71 / PRD R1.3 + R8 (chat B): the readiness budget stays 10 s (F05). A check that fails or runs out of time carries
+// where its time went: the stage it was in, when each stage began, and how many caller checks each stage made. This is
+// a diagnostic for logs and the diagnostics bundle only; it is never member text and never part of a route answer.
+export const READINESS_BUDGET_MS=10000,READINESS_DIAGNOSTIC_SCHEMA='huizuo-readiness-diagnostic.v1';
+const MAX_FAILURES=8;
+function stageClock(){
+  const t0=performance.now(),rows=[],at=()=>Math.round(performance.now()-t0);
+  return {
+    enter(stage){rows.push({stage,atMs:at(),checks:0});},
+    // A caller check inside a stage (mediaReadiness calls it while it works): proof the stage was still moving.
+    tick(){const row=rows.at(-1);if(row){row.checks++;row.lastCheckMs=at();}},
+    diagnostic(error,request,required){
+      const code=codeOf(error?.code,error?.name==='TimeoutError'?'READINESS_TIMEOUT':error?.name==='AbortError'?'READINESS_ABORTED':'READINESS_FAILED');
+      return {schema:READINESS_DIAGNOSTIC_SCHEMA,code,elapsedMs:at(),budgetMs:READINESS_BUDGET_MS,stage:rows.at(-1)?.stage??'start',
+        stages:rows.map(row=>({...row})),pipeline:request?.pipeline??null,
+        requirements:required?{fontIds:required.fontIds.length,asr:required.asr,autoEditor:required.autoEditor}:null};
+    },
+  };
+}
+// The compact form older diagnostics (HF4) printed: `fonts@0,media@548`.
+export const stagesText=diagnostic=>(diagnostic?.stages??[]).map(row=>row.stage+'@'+row.atMs).join(',').slice(0,240);
 
 export function mountReadiness(ctx,bindings,{root}={}){
-  const store=createLastResults(root),lifetime=new AbortController();
+  const store=createLastResults(root),lifetime=new AbortController(),failures=new Map();
+  const logger=(()=>{try{return ctx.logger;}catch{return undefined;}})();
+  const noteFailure=(owner,diagnostic)=>{
+    try{const key=ownerKey(owner),list=[...(failures.get(key)??[]),{...diagnostic,at:new Date().toISOString()}].slice(-MAX_FAILURES);failures.set(key,list);}catch{}
+    try{logger?.warn?.('readiness check failed: %s after %dms in %s (%s)',diagnostic.code,diagnostic.elapsedMs,diagnostic.stage,stagesText(diagnostic));}catch{}
+  };
   const names=['videoSettingsBindings','videoSettings','membershipSession','characterSettings','arkProviderConfigs','arkGenerationSettings','sessions','attachments','baishangLocalMaterials'];
   let epoch=0,closed=false;
   ctx.on('internal/service',name=>{if(names.includes(name))epoch++;});
   ctx.effect(()=>()=>{closed=true;epoch++;lifetime.abort();});
   const capture=options=>{
     options={...options};
-    const signal=AbortSignal.any([lifetime.signal,AbortSignal.timeout(10000),...(options.signal?[options.signal]:[])]);
+    const signal=AbortSignal.any([lifetime.signal,AbortSignal.timeout(READINESS_BUDGET_MS),...(options.signal?[options.signal]:[])]);
     const services=Object.fromEntries(names.map(name=>[name,ctx.get(name)])),registration=epoch;
     const methods=Object.values(services).filter(Boolean).flatMap(service=>['call','read','readDirectory','readReadiness','resolveActiveSelection','captureBusinessSession','captureGenerationOwner','mediaReadiness','generationReadiness','get'].map(name=>[identity(service),name,identity(service)[name]]));
     const captured=bindings.captureGenerationOwner();
@@ -47,9 +73,12 @@ export function mountReadiness(ctx,bindings,{root}={}){
     if(required!==undefined&&(!required||Object.keys(required).some(key=>!['fontIds','asr','autoEditor'].includes(key))
       ||!Array.isArray(required.fontIds)||required.fontIds.length>128||required.fontIds.some(id=>typeof id!=='string'||!id||id.length>256)
       ||typeof required.asr!=='boolean'||typeof required.autoEditor!=='boolean'))fail('READINESS_INVALID');
-    const {signal,check,wait,captured}=capture(options);
+    const clock=stageClock();let owner;
+    try{
+    const {signal,check,wait,captured}=capture(options);owner=captured.accountOwner;
+    const ticked=()=>{clock.tick();check();};
     check();const services=Object.fromEntries(names.map(name=>[name,ctx.get(name)])),items=[];let settings;
-    try{settings=await wait(()=>services.videoSettings?.call?.({action:'read',projection:'fonts',...(options.sessionId?{sessionId:options.sessionId}:{})},signal));}
+    clock.enter('fonts');try{settings=await wait(()=>services.videoSettings?.call?.({action:'read',projection:'fonts',...(options.sessionId?{sessionId:options.sessionId}:{})},signal));}
     catch{check();}
     if(settings?.ok!==true){
       items.push(item('fonts','unknown','FONTS_UNCHECKED'),item('materials_folder','unknown','MATERIALS_UNCHECKED'));
@@ -65,8 +94,8 @@ export function mountReadiness(ctx,bindings,{root}={}){
       const fonts=settings.fonts,available=new Set((fonts??[]).filter(x=>x.available!==false).map(x=>x.fontId));
       items.push(required&&!wanted.size?item('fonts','ready','FONTS_NOT_REQUIRED'):!Array.isArray(fonts)?item('fonts','unknown','FONTS_UNCHECKED'):[...wanted].some(id=>!available.has(id))?item('fonts','blocked','FONT_UNAVAILABLE'):
         !required&&!fonts.some(x=>x.available!==false&&x.chineseRecommended===true)?item('fonts','blocked','FONT_NO_CHINESE'):item('fonts','ready','FONTS_AVAILABLE'));
-      let media;
-      try{media=await wait(()=>bindings.mediaReadiness(captured,{signal,assertCurrent:check,cwd:services.sessions?.get(options.sessionId)?.header?.cwd,...(required?{requirements:required}:{}),directories:{
+      clock.enter('media');let media;
+      try{media=await wait(()=>bindings.mediaReadiness(captured,{signal,assertCurrent:ticked,cwd:services.sessions?.get(options.sessionId)?.header?.cwd,...(required?{requirements:required}:{}),directories:{
         materials:options.materialsDirectory??services.baishangLocalMaterials?.get?.('baishang-local-materials')?.root??null,
         output:options.outputDirectory??null}}));}catch{check();}
       for(const [needed,id,row] of [[required?.asr,'asr',media?.dependencies],[required?.autoEditor,'auto_editor',media?.autoEditor]])if(needed)
@@ -77,7 +106,7 @@ export function mountReadiness(ctx,bindings,{root}={}){
         items.push(item(id,row?.state==='READY'?'ready':row?'blocked':'unknown',codeOf(row?.code,row?.state==='READY'?'DIRECTORY_READY':'MEDIA_DIRECTORY_UNAVAILABLE')));
       }
     }
-    let generation;
+    clock.enter('generation');let generation;
     try{generation=await wait(()=>bindings.generationReadiness(captured,{signal,roles:request.pipeline==='generation'?(request.roles??[]):[]}));}catch{check();}
     const ffmpeg=generation?.ffmpeg;
     items.push(item('renderer',ffmpeg?.state==='ready'?'ready':ffmpeg?.state==='blocked'?'blocked':'unknown',codeOf(ffmpeg?.code,ffmpeg?.state==='ready'?'RENDERER_READY':'FFMPEG_UNAVAILABLE')));
@@ -85,23 +114,34 @@ export function mountReadiness(ctx,bindings,{root}={}){
       const value=generation?.[key];items.push(item(key,value?.state==='ready'?'ready':value?.state==='blocked'?'blocked':'unknown',codeOf(value?.code,value?.state==='ready'?'GENERATION_READY':'GENERATION_UNCHECKED'),'models'));
     }
     if(request.roles?.length){
-      let characters;
+      clock.enter('roles');let characters;
       try{const directory=await wait(()=>services.characterSettings?.readDirectory?.(captured));characters=directory?.config?.characters;}catch{check();}
       for(const name of request.roles){
         let role;try{if(Array.isArray(characters))role=matchCharacterSelector(characters,name);}catch{check();}
         items.push(item('role_persona',role?'ready':Array.isArray(characters)?'blocked':'unknown',role?'ROLE_READY':Array.isArray(characters)?'ROLE_NOT_FOUND':'ROLE_SERVICE_UNAVAILABLE','characters',name));
         if(request.pipeline==='generation'){
           const selected=generation?.roles?.selected?.find(value=>value.subject===name);
-          items.push(item('role_avatar_voice',selected?.state??'unknown',codeOf(selected?.code,selected?.state==='ready'?'ROLE_READY':'ROLE_SERVICE_UNAVAILABLE'),'characters',name));
+          items.push(item('role_avatar_voice',selected?.state??'unknown',codeOf(selected?.code,selected?.state==='ready'?'ROLE_READY':'ROLE_SERVICE_UNAVAILABLE'),selected?.code==='PROVIDER_BINDING_UNAVAILABLE'?'models':'characters',name));
         }
       }
     }
-    check();const result={schema_version:'huizuo-readiness.v1',pipeline:request.pipeline,checked_at:new Date().toISOString(),state:items.some(x=>x.state==='blocked')?'blocked':items.some(x=>x.state==='unknown')?'unknown':'ready',items};
+    clock.enter('result');check();const result={schema_version:'huizuo-readiness.v1',pipeline:request.pipeline,checked_at:new Date().toISOString(),state:items.some(x=>x.state==='blocked')?'blocked':items.some(x=>x.state==='unknown')?'unknown':'ready',items};
     store.remember(captured.accountOwner,request,result,check);check();return result;
+    }catch(error){
+      // The same error is rethrown (F05: a timeout is still the TimeoutError); the diagnostic rides on it, not enumerable.
+      const diagnostic=clock.diagnostic(error,request,required);
+      if(owner)noteFailure(owner,diagnostic);
+      try{if(error&&typeof error==='object'){Object.defineProperty(error,'readinessDiagnostic',{value:diagnostic,configurable:true});
+        Object.defineProperty(error,'readinessStages',{value:stagesText(diagnostic),configurable:true});}}catch{}
+      throw error;
+    }
   },async last(request,options={}){
     request=parseRequest(request);
     const {check,captured}=capture(options),result=store.last(captured.accountOwner,request,check);
-    check();return result?{...result,cached:true,found:true}:{schema_version:'huizuo-readiness.v1',pipeline:request.pipeline,cached:true,found:false};
+    // Diagnostics only (the diagnostics bundle reads last()): this account's recent failed checks, newest last. The
+    // route never returns them (it answers only the saved result's own fields).
+    const recent=structuredClone(failures.get(ownerKey(captured.accountOwner))??[]),diagnostics=recent.length?{recentFailures:recent}:{};
+    check();return result?{...result,cached:true,found:true,...diagnostics}:{schema_version:'huizuo-readiness.v1',pipeline:request.pipeline,cached:true,found:false,...diagnostics};
   }});
   ctx.provide('baishangReadiness',service);
   ctx.inject(['webServer'],web=>{
@@ -218,7 +258,7 @@ function readinessRoute(operation,lifetime,pin){
     if(req.method!=='POST')return deny(405,'METHOD_NOT_ALLOWED');
     if(req.headers.origin!=='http://'+host||String(req.headers['sec-fetch-site']??'').toLowerCase()==='cross-site')return deny(403,'SAME_ORIGIN_REQUIRED');
     if(typeof req.headers['content-type']!=='string'||!/^application\/json(?:\s*;\s*charset=utf-8)?\s*$/i.test(req.headers['content-type']))return deny(415,'CONTENT_TYPE');
-    const controller=new AbortController(),signal=AbortSignal.any([controller.signal,lifetime,AbortSignal.timeout(10000)]);
+    const controller=new AbortController(),signal=AbortSignal.any([controller.signal,lifetime,AbortSignal.timeout(READINESS_BUDGET_MS)]);
     const abort=()=>controller.abort(),requestClose=()=>{if(!req.complete&&!req.readableEnded)abort();},responseClose=()=>{if(!res.writableEnded)abort();};
     const stopBody=()=>{if(!req.readableEnded)req.destroy?.();};
     req.on('aborted',abort);req.on('close',requestClose);res.on('close',responseClose);signal.addEventListener('abort',stopBody,{once:true});

@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "source": "DIRECT_HUMAN_USER_MESSAGE",
+  "threadId": "01a08bae-1104-79b1-89e6-675c5dea9270",
+  "userMessageId": "01a1101d-4da2-7fe1-b29a-fec7c48850dd",
+  "quote": "创作角色需内置200个人像以及音频，方舟已授权分发",
+  "scope": "本机客户端内置浏览、试听及分发；仅本票现有200个人像、80个音频及80张同卡配图。",
+  "counts": {
+    "avatars": 200,
+    "audio": 80,
+    "audioImages": 80,
+    "mediaFiles": 360
+  },
+  "adoptedFor": "r417",
+  "sourceManifests": [
+    {
+      "path": "ark-avatar-thumbnails-manifest.json",
+      "bytes": 367816,
+      "sha256": "940e0e892c7acb04272ca9bd537824da86e64941ca69ea2114c294b1f395192f"
+    },
+    {
+      "path": "ark-audio-library-80-manifest.json",
+      "bytes": 168466,
+      "sha256": "7ed2596512fced015abc77e32dae6f2af52a9f42c5809683cb12c4a98dbea7a6"
+    },
+    {
+      "path": "public-avatar-ids-20261005/public-avatar-catalog.json",
+      "bytes": 7067319,
+      "sha256": "0b22581d01b6a0360297bab3b1929976000549ea4bbab89f59e68a370fd62821"
+    }
+  ],
+  "historicalSourceAuthorizationRecordsUnchanged": true,
+  "currentAuthorizationSupersedesHistoricalNotClearedForThisScope": true,
+  "downloads": false,
+  "uploads": false,
+  "paidCalls": false
+}

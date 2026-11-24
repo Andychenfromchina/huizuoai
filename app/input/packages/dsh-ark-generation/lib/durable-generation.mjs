@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 // C-9 (chat C): the one Seedance state machine: transitions, journal, capacity predicate, queue diagnosis.
 import { assertTransition, transitionTriggerSql, isTransition, journalAppend, journalEntry, OCCUPIES_SQL, DISPATCHABLE_SQL,
-  COLLECTION_DEADLINE_MS, lifecycleView, preparationState, queueDiagnosis, sameVerdict } from './seedance-queue.mjs';
+  COLLECTION_DEADLINE_MS, lifecycleView, preparationState, queueDiagnosis, sameVerdict, isSingleSubmissionRetry } from './seedance-queue.mjs';
 
 const LEASE_MS = 90_000;
 const HEX = /^[a-f0-9]{64}$/;
@@ -189,7 +189,12 @@ function requestIntent(value) {
   if(source?.planId!==undefined)keys.push('planId','planRevision');
   if(source?.requirementsSha256!==undefined)keys.push('requirementsSha256');
   closed(source,keys);id(source.sessionId,'sessionId');id(source.humanMessageId,'humanMessageId');digest(source.contentSha256,'contentSha256');
-  if(source.planId!==undefined){id(source.planId,'planId');integer(source.planRevision,'planRevision',1);}
+  // Each plan kind keeps its own revision identity: a schedule plan (schedule:<task id>) the SHA-256 of its saved
+  // definition, a goal plan its positive integer revision.
+  if(source.planId!==undefined){
+    id(source.planId,'planId');
+    if(source.planId.startsWith('schedule:'))digest(source.planRevision,'planRevision');else integer(source.planRevision,'planRevision',1);
+  }
   if(source.requirementsSha256!==undefined)digest(source.requirementsSha256,'requirementsSha256');
   return JSON.stringify({mode:'generate',source:Object.fromEntries(keys.map(k=>[k,source[k]]))});
 }
@@ -288,7 +293,7 @@ function submissionView(r) {
   const tasksCreated = r.task_id !== null ? 1 : complete && attempts.every(a => ['NOT_ACCEPTED_PROVEN', 'REJECTED'].includes(a.outcome)) ? 0 : null;
   return { submission: { schemaVersion: 1, requestId: r.approval_id, attemptCount: count, attempts: shown, originalCheck: check, tasksCreated } };
 }
-export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
+export function createDurableGenerationStore(ledger, { now = Date.now, readRetryPolicy } = {}) {
   const db = ledger?.db;
   if (!db?.prepare || !db?.exec) fail('DURABLE_LEDGER_REQUIRED');
   const timestamp = () => integer(now(), 'clock');
@@ -311,9 +316,9 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
       sd_request_id: 'TEXT', sd_correlation: 'TEXT', sd_provider_outcome: "TEXT NOT NULL DEFAULT 'UNKNOWN'", sd_request_evidence:'TEXT',
       sd_preparation_id:'TEXT',sd_admission:'TEXT',sd_request_intent:'TEXT',sd_dispatch_token:'TEXT',sd_legacy_source:'TEXT',sd_media:'TEXT',sd_usage:'TEXT',sd_usage_cost:'TEXT',sd_resume_phase:'TEXT',sd_source_root:'TEXT',
       sd_journal:'TEXT',sd_queue:'TEXT', // C-9: transition journal; last queue diagnosis (additive, nullable)
-      // R69 / UR-02 (C §5.4): automatic resubmits after a proven "not accepted" (0–2), the last original-check verdict,
+      // Historical automatic-resubmit count (retained, never incremented by the single-submission policy), the last original-check verdict,
       // and the exact number of POSTs of this request (the journal keeps only its last 64 entries).
-      sd_resubmits:'INTEGER NOT NULL DEFAULT 0',sd_original_check:'TEXT',sd_dispatches:'INTEGER NOT NULL DEFAULT 0'
+      sd_resubmits:'INTEGER NOT NULL DEFAULT 0',sd_original_check:'TEXT',sd_dispatches:'INTEGER NOT NULL DEFAULT 0',sd_unknown_retry:'INTEGER NOT NULL DEFAULT 0'
     };
     for (const [name, type] of Object.entries(columns)) {
       if (!existing.has(name)) db.exec('ALTER TABLE ark_submissions ADD COLUMN ' + name + ' ' + type);
@@ -342,8 +347,16 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
         NEW.approval_id IS NOT OLD.approval_id OR NEW.nonce IS NOT OLD.nonce OR
         NEW.output_dir IS NOT OLD.output_dir OR
         ((NEW.job_digest IS NOT OLD.job_digest OR NEW.sd_binding IS NOT OLD.sd_binding) AND NOT
-          (OLD.sd_request_intent IS NULL AND OLD.sd_send_fact='NOT_SENT' AND OLD.task_id IS NULL AND
-           OLD.sd_phase IN ('QUEUED','NEEDS_CONFIRMATION') AND OLD.poll_lease_token IS NULL AND NEW.sd_request_intent IS NOT NULL)) OR
+          (OLD.sd_send_fact='NOT_SENT' AND OLD.task_id IS NULL AND
+           OLD.sd_phase IN ('QUEUED','NEEDS_CONFIRMATION') AND OLD.poll_lease_token IS NULL AND NEW.sd_request_intent IS NOT NULL AND
+           (OLD.sd_request_intent IS NULL OR
+             (NEW.sd_request_intent IS OLD.sd_request_intent AND OLD.sd_legacy_source IS NULL AND
+              OLD.sd_dispatches=0 AND OLD.sd_first_intent IS NULL AND OLD.sd_dispatch_token IS NULL AND
+              json_valid(coalesce(OLD.sd_journal,'[]')) AND json_type(coalesce(OLD.sd_journal,'[]'))='array' AND NOT EXISTS
+                (SELECT 1 FROM json_each(coalesce(OLD.sd_journal,'[]')) WHERE json_extract(value,'$.code')='CREATE_DISPATCH_INTENT') AND
+              coalesce(json_extract(NEW.sd_legacy_source,'$.retryPolicyUpgrade'),0)=1 AND
+              json_extract(NEW.sd_legacy_source,'$.jobDigest') IS OLD.job_digest AND
+              NEW.outcome_code='ORIGINAL_UNSENT_REQUEST_CONVERTED')))) OR
         NEW.sd_preparation_id IS NOT OLD.sd_preparation_id OR NEW.sd_admission IS NOT OLD.sd_admission OR
         (OLD.task_id IS NOT NULL AND NEW.task_id IS NOT OLD.task_id))
       BEGIN SELECT RAISE(ABORT,'ARK_DURABLE_WRITER_REQUIRED'); END;
@@ -499,6 +512,12 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
     });
   }
 
+  function dispatchRetry(r) {
+    const value=typeof readRetryPolicy==='function'?readRetryPolicy(view(r)):null;
+    if(!isSingleSubmissionRetry(value))fail('RETRY_POLICY','retry');
+    return value;
+  }
+
   const store = {
     enqueue(scope, input, verifyAdmission) {
       // R69 / UR-12 (C §1): a paid request is only the member's task intent. The approval-era form (approval id, nonce,
@@ -621,7 +640,7 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
         sd_phase:deadline === null ? 'COLLECTION_STOPPED' : deadline <= timestamp() ? 'COLLECTION_DEADLINE_REACHED' : 'SUBMISSION_UNCERTAIN'};
       // R69 (UR-12, UR-16; C §4.2): an approval-era row that was never sent waits for no confirmation. It is shown as
       // CANCELLED / LEGACY_JOB_NOT_SENT (never sent, nothing charged); a new generate request still converts it.
-      const legacyUnsent = !legacy && r.sd_phase === 'NEEDS_CONFIRMATION' && r.sd_send_fact === 'NOT_SENT' && r.task_id === null;
+      const legacyUnsent = !legacy && r.sd_request_intent === null && r.sd_phase === 'NEEDS_CONFIRMATION' && r.sd_send_fact === 'NOT_SENT' && r.task_id === null;
       if (legacyUnsent) r = {...r, sd_phase:'CANCELLED'};
       const queuePosition = r.sd_phase === 'QUEUED' ? db.prepare("SELECT count(*) AS n FROM ark_submissions WHERE sd_owner=? AND sd_provider=? AND sd_scope=? AND sd_account=? AND sd_phase='QUEUED' AND rowid<=?").get(...scopeArgs(scope),scope.accountKey,r.queue_order).n : null;
       const history=legacyHistory(r);
@@ -661,6 +680,17 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
         if (dispatch) {
           synchronousCheck(checkPolicy);
           if (r.sd_phase!=='QUEUED' || r.sd_send_fact!=='NOT_SENT'||r.task_id!==null||r.sd_provider_outcome!=='UNKNOWN'||r.sd_next_at>timestamp()) return null;
+          let retry;
+          try{retry=dispatchRetry(r);}catch(error){
+            // An unreadable/malformed frozen job waits for explicit repair; it cannot block later valid queue entries.
+            change(r,{sd_phase:'NEEDS_CONFIRMATION',sd_error:safeError({code:error?.code??'RETRY_POLICY',field:'retry',retryable:false}),...releaseValues()});
+            return null;
+          }
+          // Old persisted auto-requeues are held before they can acquire another Create lease.
+          if((r.sd_dispatches??0)>=retry.max_paid_submissions&&r.sd_unknown_retry!==1){
+            change(r,{sd_phase:'NEEDS_CONFIRMATION',sd_error:safeError({code:'PAID_RESUBMIT_LIMIT',field:'submission',retryable:false}),...releaseValues()});
+            return null;
+          }
           // C-9 SD-11: FIFO per member among the jobs the dispatcher can actually send. A job waiting for its retry time,
           // or an old approval row this dispatcher never sends, keeps its place but never blocks the jobs behind it.
           const oldest=db.prepare(`SELECT sd_id FROM ark_submissions WHERE sd_owner=:owner AND sd_provider=:provider AND sd_scope=:scope AND sd_account=:account AND ${DISPATCHABLE_SQL} ORDER BY rowid LIMIT 1`)
@@ -733,11 +763,12 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
       return scopedWrite(scope,()=>{
         const r=current(scope,token);
         if(r.sd_phase!=='SUBMITTING'||r.sd_send_fact!=='NOT_SENT')fail('CREATE_ALREADY_DISPATCHED');
+        if((r.sd_dispatches??0)>=dispatchRetry(r).max_paid_submissions&&r.sd_unknown_retry!==1)fail('CREATE_ALREADY_DISPATCHED');
         if(r.sd_request_intent===null&&(r.sd_admission===null||JSON.parse(r.sd_admission).expiresAtMs<=timestamp()))fail('PAID_APPROVAL_EXPIRED');
         synchronousCheck(assertFreshAdmission,view(r));
         const start=r.sd_first_intent??timestamp();
         // C-9: the 24 h absolute collection deadline starts at this send intent (then COLLECTION_DEADLINE_REACHED / UNKNOWN).
-        // Not from an earlier intent that was proven not sent: a re-send must never start with a deadline already past.
+        // An unsent preparation has no collection deadline; this one allowed send establishes it.
         change(r,{sd_send_fact:'DISPATCH_INTENT',sd_dispatch_token:token.token,sd_first_intent:start,sd_deadline:timestamp()+COLLECTION_DEADLINE_MS,outcome_code:'CREATE_DISPATCH_INTENT',
           sd_dispatches:(r.sd_dispatches??0)+1,
           sd_request_evidence:requestEvidence===null?null:JSON.stringify(requestEvidence)});
@@ -761,7 +792,7 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
         const requestId=typeof result?.requestId==='string'&&ID.test(result.requestId)?result.requestId:null;
         // Keep exact structural parameter paths with the same request; never raw messages or URLs.
         const parameter=typeof result?.providerField==='string'&&/^content(?:\[(?:0|[1-9][0-9]?)\]|\.(?:0|[1-9][0-9]?))(?:\.(?:image|video|audio)_url(?:\.url)?)?$/.test(result.providerField)?result.providerField:null;
-        change(r,{state,task_id:outcome.taskId,sd_phase:stopped&&!rejected?(notSent?'CANCELLED':'COLLECTION_STOPPED'):accepted?'GENERATING':notSent?(r.sd_request_intent?'QUEUED':'NEEDS_CONFIRMATION'):state,
+        change(r,{state,task_id:outcome.taskId,sd_phase:stopped&&!rejected?(notSent?'CANCELLED':'COLLECTION_STOPPED'):accepted?'GENERATING':notSent?'NEEDS_CONFIRMATION':state,
           sd_resume_phase:stopped?(accepted?'GENERATING':'SUBMISSION_UNCERTAIN'):r.sd_resume_phase,
           sd_send_fact:outcome.kind,sd_next_at:timestamp(),sd_remote_done:rejected?1:0,sd_request_id:requestId,...(notSent?{sd_deadline:null}:{}),
           sd_provider_outcome:rejected?'REJECTED':'UNKNOWN',
@@ -792,12 +823,24 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
         change(r,{sd_next_at:timestamp()+collectionDelay(r.sd_attempt),sd_attempt:r.sd_attempt+1,sd_error:safeError(error)});
       });
     },
+    retryUnknown(scope, jobId, assertFreshAdmission) {
+      if(typeof assertFreshAdmission!=='function')fail('DURABLE_AUTHORITY_REQUIRED');
+      return scopedWrite(scope,()=>{
+        const r=row(scope,jobId);
+        if(!['SUBMISSION_UNCERTAIN','NEEDS_CONFIRMATION'].includes(r.sd_phase)||r.task_id!==null
+          ||r.sd_phase==='NEEDS_CONFIRMATION'&&r.sd_original_check===null)fail('DURABLE_STATE_CONFLICT');
+        synchronousCheck(assertFreshAdmission,view(r));
+        change(r,{state:'QUEUED',sd_phase:'QUEUED',sd_send_fact:'NOT_SENT',sd_unknown_retry:1,sd_next_at:timestamp(),...releaseValues()});
+        return view(row(scope,jobId));
+      });
+    },
     confirmUnsent(scope, jobId, assertFreshAdmission) {
       if(typeof assertFreshAdmission!=='function')fail('DURABLE_AUTHORITY_REQUIRED');
       store.get(scope,jobId); // Commit the scoped quarantine even when confirmation is refused.
       return scopedWrite(scope,()=>{
         const r=row(scope,jobId);synchronousCheck(assertFreshAdmission,view(r));
         if(legacyCreate(r)||r.sd_phase!=='NEEDS_CONFIRMATION'||r.sd_send_fact!=='NOT_SENT'||r.task_id!==null||r.sd_provider_outcome!=='UNKNOWN')fail('CREATE_ALREADY_DISPATCHED');
+        if((r.sd_dispatches??0)>=dispatchRetry(r).max_paid_submissions)fail('CREATE_ALREADY_DISPATCHED');
         change(r,{state:'QUEUED',sd_phase:'QUEUED'});return view(row(scope,jobId));
       });
     },
@@ -817,9 +860,7 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
         return view(row(scope,token.jobId));
       });
     },
-    // R69 / UR-02 (C §5.4): a bounded proof that Ark created nothing for this attempt (§5.3 rule 6). The same request goes
-    // back to the queue once more (same request ID, job digest, seed and output claim; the dispatcher sends the same
-    // body); after two automatic resubmits it ends FAILED / PAID_RESUBMIT_LIMIT. A legacy row is never moved.
+    // Non-acceptance and every later attempt stay recorded; automatic POST retry remains off.
     provenNotAccepted(scope, token, result) {
       return scopedWrite(scope,()=>{
         const r=current(scope,token);
@@ -829,15 +870,9 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
         if(result?.verdict!=='NOT_ACCEPTED'||result.reason!=='EMPTY_WINDOW'||evidence?.attempt!==resubmits+1
           ||!Array.isArray(evidence.emptyReads)||evidence.emptyReads.length<2)fail('ORIGINAL_CHECK_UNPROVEN');
         const check=originalCheckRecord(result,timestamp());
-        if(resubmits>=2){
-          change(r,{state:'FAILED',sd_phase:'FAILED',sd_send_fact:'NOT_SENT',sd_original_check:check,http_status:null,
-            sd_error:safeError({code:'PAID_RESUBMIT_LIMIT',field:'submission',retryable:false}),outcome_code:'PAID_RESUBMIT_LIMIT',...releaseValues()});
-        }else{
-          // The 429/5xx facts of the earlier attempt stay in the journal and the check record, not on the row, so the
-          // requeued request is not mistaken for an R64 rate-limit row.
-          change(r,{state:'QUEUED',sd_phase:'QUEUED',sd_send_fact:'NOT_SENT',sd_next_at:timestamp(),sd_deadline:null,http_status:null,
-            sd_resubmits:resubmits+1,sd_original_check:check,sd_error:null,outcome_code:'ORIGINAL_CHECKED_NOT_ACCEPTED',...releaseValues()});
-        }
+        change(r,{state:'QUEUED',sd_phase:'NEEDS_CONFIRMATION',sd_send_fact:'NOT_SENT',sd_next_at:timestamp(),sd_deadline:null,http_status:null,
+          sd_original_check:check,sd_error:safeError({code:'PAID_RESUBMIT_LIMIT',field:'submission',retryable:true}),
+          outcome_code:'ORIGINAL_CHECKED_NOT_ACCEPTED',...releaseValues()});
         return view(row(scope,token.jobId));
       });
     },
@@ -1042,29 +1077,39 @@ export function createDurableGenerationStore(ledger, { now = Date.now } = {}) {
       });
     },
     convertUnsent(scope,jobId,expectedRevision,input,verify) {
-      closed(input,['descriptorPath','descriptorSha256','preparationSha256','snapshot','hostBinding','binding','jobDigest','originalJobDigest','outputClaim','intent']);
+      input={retryPolicyUpgrade:false,...input};
+      closed(input,['descriptorPath','descriptorSha256','preparationSha256','snapshot','hostBinding','binding','jobDigest','originalJobDigest','outputClaim','intent','retryPolicyUpgrade']);
+      if(input.retryPolicyUpgrade!==undefined&&typeof input.retryPolicyUpgrade!=='boolean')fail('DURABLE_INPUT_INVALID');
       relative(input.descriptorPath,'descriptorPath');digest(input.descriptorSha256,'descriptorSha256');
       digest(input.preparationSha256,'preparationSha256');digest(input.jobDigest,'jobDigest');digest(input.originalJobDigest,'originalJobDigest');
       const snapshot=preparationSnapshot(input.snapshot),binding=bindings(input.binding),intent=requestIntent(input.intent);
       return scopedWrite(scope,()=>{
         const status=store.status(scope,jobId);if(status.revision!==expectedRevision)fail('DURABLE_STATE_CONFLICT');
         const prior=store.preparationSource(scope,{durableJobId:jobId}),p=prior?.input;
-        if(!p||p.snapshot.schema_version!=='ark-preparation.v1'||p.step==='CANCELLED'||input.snapshot.schema_version!=='ark-preparation.v2'||
+        const retryPolicyUpgrade=input.retryPolicyUpgrade===true;
+        if(!p||p.snapshot.schema_version!==(retryPolicyUpgrade?'ark-preparation.v2':'ark-preparation.v1')||p.step==='CANCELLED'||input.snapshot.schema_version!=='ark-preparation.v2'||
           input.snapshot.job_id!==p.taskId||input.snapshot.job_version!==p.snapshot.job_version||input.snapshot.owner_id!==scope.ownerKey||
           input.snapshot.provider_sha256!==scope.providerKey)fail('PREPARATION_BINDING_DRIFT');
+        if(retryPolicyUpgrade&&(p.step!=='PREPARED_OFFLINE'||preparationSnapshot({...p.snapshot,input_sha256:input.snapshot.input_sha256})!==snapshot))fail('PREPARATION_BINDING_DRIFT');
         const original=prior.hostBinding;
         if(!original||['workId','version','taskId','sessionId','reservationId','operationId'].some(k=>input.hostBinding[k]!==original[k]||input.binding[k]!==original[k]))fail('PREPARATION_BINDING_DRIFT');
         const enrolled=db.prepare('SELECT * FROM ark_submissions WHERE sd_id=?').get(jobId);
         if(enrolled){
           const r=row(scope,jobId);
           if(legacyCreate(r))fail('CREATE_ALREADY_DISPATCHED');
-          if(r.job_digest!==input.originalJobDigest||r.task_id!==null||r.sd_send_fact!=='NOT_SENT'||r.sd_request_intent!==null||
+          if(r.job_digest!==input.originalJobDigest||r.task_id!==null||r.sd_send_fact!=='NOT_SENT'||!retryPolicyUpgrade&&r.sd_request_intent!==null||
             !['QUEUED','NEEDS_CONFIRMATION'].includes(r.sd_phase)||r.poll_lease_token!==null)fail('CREATE_ALREADY_DISPATCHED');
+          if(retryPolicyUpgrade){
+            let journal;try{journal=JSON.parse(r.sd_journal??'[]');}catch{fail('CREATE_ALREADY_DISPATCHED');}
+            if(r.sd_dispatches!==0||r.sd_first_intent!==null||r.sd_dispatch_token!==null||r.sd_legacy_source!==null||
+              !Array.isArray(journal)||journal.some(e=>e?.code==='CREATE_DISPATCH_INTENT'))fail('CREATE_ALREADY_DISPATCHED');
+            if(r.sd_request_intent===null||requestIntent(JSON.parse(r.sd_request_intent))!==intent)fail('PREPARATION_BINDING_DRIFT');
+          }
         }else if(db.prepare('SELECT 1 FROM ark_submissions WHERE job_id=?').get(p.taskId))fail('CREATE_ALREADY_DISPATCHED');
         synchronousCheck(verify,prior,enrolled?view(enrolled):null);
-        const history={preparation:prior,jobDigest:input.originalJobDigest,approvalId:enrolled?.approval_id??input.outputClaim?.approval_id??null,claim:input.outputClaim??null,
+        const history={preparation:prior,jobDigest:input.originalJobDigest,approvalId:enrolled?.approval_id??input.outputClaim?.approval_id??null,claim:input.outputClaim??null,retryPolicyUpgrade,
           binding:enrolled?.sd_binding?JSON.parse(enrolled.sd_binding):null};
-        if(enrolled)change(enrolled,{job_digest:input.jobDigest,sd_binding:binding,sd_request_intent:intent,sd_legacy_source:JSON.stringify(history),
+        if(enrolled)change(enrolled,{job_digest:input.jobDigest,sd_binding:binding,sd_request_intent:retryPolicyUpgrade?enrolled.sd_request_intent:intent,sd_legacy_source:JSON.stringify(history),
           sd_phase:'QUEUED',state:'QUEUED',sd_next_at:timestamp(),sd_error:null,outcome_code:'ORIGINAL_UNSENT_REQUEST_CONVERTED'});
         db.prepare("UPDATE ark_preparations SET descriptor_path=?,descriptor_sha256=?,input_sha256=?,roles_sha256=?,policy_sha256='',catalog_sha256='',rights_sha256=NULL,step='PREPARED_OFFLINE',snapshot=?,snapshot_sha256=?,host_binding=?,legacy_source=?,revision=revision+1,updated_at=? WHERE preparation_id=?")
           .run(input.descriptorPath,input.descriptorSha256,input.snapshot.input_sha256,input.snapshot.characters_sha256,snapshot,input.preparationSha256,
@@ -1191,7 +1236,7 @@ export function createDurableCollector({ store, captureScope, captureOwnerScope,
         if(!reconcile){store.defer(scope,token,{code:'RECONCILIATION_UNAVAILABLE',field:'submission',retryable:false});await publish(scope,job.durableJobId,abort.signal);return;}
         const result=await reconcile(job,control);check();
         if(result?.limitation)store.defer(scope,token,result.limitation,60_000);
-        // R69 / UR-02 (C §5.4): the original check's verdict decides; only a proven absence requeues the same request.
+        // Preserve the original-check verdict; proven absence remains terminal and never requeues a paid Create.
         else if(result?.verdict==='NOT_ACCEPTED')store.provenNotAccepted(scope,token,result);
         else if(result?.verdict==='PENDING'||result?.verdict==='UNKNOWN')store.originalChecked(scope,token,result);
         else store.reconcile(scope,token,result?.matches,result?.verifyCorrelation,result?.verdict?result:null);

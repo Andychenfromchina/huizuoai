@@ -1,4 +1,4 @@
-import { assertPublishCopyFields, readStructuredPublishCopy } from '../publish-copy.js';
+import { wechatShortTitle, assertPublishCopyFields, readStructuredPublishCopy } from '../publish-copy.js';
 import { WX, WX_DIALOG, WX_LIST_BODY, WX_ROW, WX_PUBLISH_CANDIDATES, WX_DIALOG_BUTTONS, WECHAT_SELECTORS, noteWechat,
   WX_DESCRIPTION_FIELD, WX_COVER_EDIT_BUTTON, WX_COVER_EDIT_BUTTON_WRAP, WX_COVER_PREVIEW_SOURCES, WX_VERTICAL_COVER_WRAP,
   WX_VERTICAL_COVER_IMAGE, WX_VERTICAL_CROP_PREVIEW, WX_UPLOAD_REGIONS, WX_AIGC_CONTROLS, WX_MARK_TAG_DISPLAY, WX_MARK_TAG_PLACEHOLDER,
@@ -28,6 +28,10 @@ const LIST_URL = `${WECHAT_CHANNELS_ORIGIN}/platform/post/list`;
 const CREATE_URL = `${WECHAT_CHANNELS_ORIGIN}/platform/post/create`;
 const LIST_FRAME_URL = "/micro/content/post/list";
 const CREATE_FRAME_URL = "/micro/content/post/create";
+const SHORT_TITLE_INPUTS = [
+  'input[placeholder="概括视频主要内容，字数建议6-16个字符"]',
+  'input[placeholder="填写短标题有机会获得更多流量"]'
+];
 const HEX64 = /^[0-9a-f]{64}$/;
 const PLACEHOLDER_ACCOUNT = /^(?:UNKNOWN|UNVERIFIED|PENDING|TBD|待核验|未核验|须[^，。]*核验)$/i;
 const LOGIN_MARKER = /(微信扫码登录|请使用微信扫码|登录后使用|重新登录)/;
@@ -1082,11 +1086,19 @@ function failWithDiagnostic(code, message, receiptDiagnostic, outcome = "DEFINIT
   throw error;
 }
 
-function operationError(error, fallbackCode, outcome) {
+function operationError(error, fallbackCode, outcome, executionStage = null) {
   const code = typeof error?.code === "string" && SAFE_OPERATION_CODE.test(error.code)
     ? error.code
     : fallbackCode;
   const wrapped = new AdapterOperationError(String(error?.message || error), { code, outcome });
+  if (code === 'WECHAT_UPLOAD_CALL_UNCERTAIN' && executionStage !== null) {
+    const location = typeof error?.stack === 'string' ? error.stack.match(/[/\\](wechat-channels|cdp-session)\.js:(\d{1,5}):(\d{1,5})(?:\)|\s|$)/) : null;
+    const located = location && Number(location[2]) > 0 && Number(location[3]) > 0;
+    wrapped.receiptDiagnostic = {schema_version:'wechat-compose-execution-diagnostic.v1',stage:executionStage,
+      error_class:['Error','TypeError','ReferenceError','SyntaxError','RangeError','TimeoutError','AbortError'].includes(error?.name)?error.name:'OTHER',
+      source_file:located?location[1]+'.js':null,source_line:located?Number(location[2]):null,source_column:located?Number(location[3]):null};
+  }
+
   if (code === 'WECHAT_DEFAULT_CONTEXT_EVALUATION_FAILED' && error?.receiptDiagnostic?.schema_version === 'wechat-expression-diagnostic.v1') wrapped.receiptDiagnostic = error.receiptDiagnostic;
   if (code === 'WECHAT_CREATE_SNAPSHOT_FAILED' && typeof error?.safeSnapshotErrorExcerpt === 'string') wrapped.safeSnapshotErrorExcerpt = error.safeSnapshotErrorExcerpt;
   if (['wechat-schedule-diagnostic.v1', 'wechat-mark-tag-diagnostic.v1'].includes(error?.receiptDiagnostic?.schema_version)) wrapped.receiptDiagnostic = error.receiptDiagnostic;
@@ -1251,24 +1263,28 @@ function stableWechatRowIdentity(row) {
   return key && !/^row-\d+$/.test(key) && !/^https?:\/\//i.test(key) ? key : null;
 }
 
-function managementTimestampMatchesSubmission(value, submittedAt, observedAt) {
-  if (!Number.isFinite(submittedAt) || !Number.isFinite(observedAt)) return false;
+function wechatManagementTimestamp(value, observedAt) {
+  if (!Number.isFinite(observedAt)) return null;
   const chinaDay = new Date(observedAt + 8 * 60 * 60_000).toISOString().slice(0, 10);
-  let timestamp = null;
-  if (value === "刚刚") timestamp = observedAt;
+  if (value === "刚刚") return observedAt;
   const relative = /^(\d{1,3})(秒|分钟|小时)前$/u.exec(value);
-  if (relative) timestamp = observedAt - Number(relative[1]) *
-    ({ 秒: 1_000, 分钟: 60_000, 小时: 3_600_000 }[relative[2]]);
+  if (relative) return observedAt - Number(relative[1]) * ({ 秒: 1_000, 分钟: 60_000, 小时: 3_600_000 }[relative[2]]);
   const today = /^今天\s+(\d{1,2}):(\d{2})(?::(\d{2}))?$/u.exec(value);
-  if (today) timestamp = Date.parse(`${chinaDay}T${today[1].padStart(2,"0")}:${today[2]}:${today[3] ?? "00"}+08:00`);
+  if (today) return Date.parse(`${chinaDay}T${today[1].padStart(2,"0")}:${today[2]}:${today[3] ?? "00"}+08:00`);
   const absolute = /^(\d{4})(?:[-/.]|年)(\d{1,2})(?:[-/.]|月)(\d{1,2})日?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?$/u.exec(value);
-  if (absolute) timestamp = Date.parse(`${absolute[1]}-${absolute[2].padStart(2,"0")}-${absolute[3].padStart(2,"0")}T${absolute[4].padStart(2,"0")}:${absolute[5]}:${absolute[6] ?? "00"}+08:00`);
+  if (absolute) return Date.parse(`${absolute[1]}-${absolute[2].padStart(2,"0")}-${absolute[3].padStart(2,"0")}T${absolute[4].padStart(2,"0")}:${absolute[5]}:${absolute[6] ?? "00"}+08:00`);
+  return null;
+}
+
+function managementTimestampMatchesSubmission(value, submittedAt, observedAt) {
+  if (!Number.isFinite(submittedAt)) return false;
+  const timestamp = wechatManagementTimestamp(value, observedAt);
   // Minute-resolution creator timestamps may precede the click within that
   // minute. Old dates, day-only labels and future rows cannot bind this submit.
   return Number.isFinite(timestamp) && timestamp >= submittedAt - 120_000 && timestamp <= observedAt + 60_000;
 }
 
-function visibleWechatManagementEvidence(list, input, observedAt, submittedAt = null, baselineComplete = false) {
+export function visibleWechatManagementEvidence(list, input, observedAt, submittedAt = null, baselineComplete = false) {
   if (list?.matches?.length !== 1 || list.inspectionComplete !== true || list.listRootVerified !== true ||
       list.rowsScopedToList !== true || list.rowsTruncated !== false || list.rawVisibleRowCount !== list.rowCount ||
       list.loginBlocked === true || list.operatorBlocked === true || list.loadingOrErrorVisible === true) return null;
@@ -1277,7 +1293,7 @@ function visibleWechatManagementEvidence(list, input, observedAt, submittedAt = 
     row.status === 'UNDER_REVIEW' && row.publishedAtCandidateCount === 0 && !row.publishedAtText;
   if (row.thumbnailPresent !== true || (!processing && row.publishedAtEvidenceValid !== true) ||
       !["PUBLISHED", "UNDER_REVIEW", "REJECTED", "UNKNOWN"].includes(row.status)) return null;
-  const timestampMatches = submittedAt !== null &&
+  const timestampMatches = input.candidate?.statusRead === true ? Number.isFinite(row.matchEvidence?.timestamp) : submittedAt !== null &&
     managementTimestampMatchesSubmission(row.publishedAtText, submittedAt, observedAt);
   if (submittedAt !== null && !processing && !timestampMatches) return null;
   return {
@@ -1297,8 +1313,8 @@ function visibleWechatManagementEvidence(list, input, observedAt, submittedAt = 
     observed_at: new Date(observedAt).toISOString(),
     page_url: LIST_URL,
     match_count: 1,
-    source: submittedAt === null ? "STATUS_READ" : "POST_SUBMIT",
-    submission_correlation: submittedAt === null ? null : {
+    source: input.candidate?.statusRead === true ? "STATUS_READ" : submittedAt === null ? "STATUS_READ" : "POST_SUBMIT",
+    submission_correlation: submittedAt === null || input.candidate?.statusRead === true ? null : {
       submitted_at: new Date(submittedAt).toISOString(), baseline_match_count: 0,
       baseline_negative_proof: true, timestamp_matches_submission: !processing,
       ...(processing ? { click_confirmed:true, baseline_inspection_complete:true, post_submit_inspection_complete:true } : {})
@@ -1344,22 +1360,35 @@ function finalWechatManagementEnvelope(row, managementStatus) {
   return { managementRowIdentity, managementRow, managementEvidence };
 }
 
-function matchingRows(rows, workMatch) {
+export function matchingRows(rows, workMatch) {
   if (!workMatch || typeof workMatch.text !== "string") return [];
   const needle = normalizeText(workMatch.text);
   if (!needle) return [];
-  return normalizeManagementRows(rows).filter((row) => row.text.includes(needle));
+  if (!Number.isFinite(workMatch.submittedAt)) return normalizeManagementRows(rows).filter((row) => row.text.includes(needle));
+  const prefix = normalizeText(workMatch.titlePrefix ?? [...workMatch.text].slice(0, 12).join(''));
+  if (!prefix || !Number.isFinite(workMatch.observedAt)) return [];
+  const lower = workMatch.submittedAt - 30 * 60_000;
+  const upper = workMatch.submittedAt + 30 * 60_000;
+  const matches = [];
+  for (const row of normalizeManagementRows(rows)) {
+    const timestamp = wechatManagementTimestamp(row.publishedAtText, workMatch.observedAt);
+    if (Number.isFinite(timestamp) && timestamp < lower) break;
+    if (!Number.isFinite(timestamp) || timestamp > upper || !row.text.startsWith(prefix)) continue;
+    row.matchEvidence = { timestamp, titlePrefix: prefix, timeDifferenceSeconds: Math.abs(timestamp - workMatch.submittedAt) / 1000 };
+    matches.push(row);
+  }
+  return matches;
 }
 
-export function parseWechatCopy(raw) {
+export function parseWechatCopy(raw, { validatePublication = true } = {}) {
   let value = String(raw ?? "").replace(/^\uFEFF/, "").trim();
   if (!value) fail("WECHAT_COPY_EMPTY", "视频号文案为空");
-  const structured = readStructuredPublishCopy("wechat_channels", value);
+  const structured = readStructuredPublishCopy("wechat_channels", value, { validatePublication });
   const title = normalizeText(structured?.title ?? value.match(/(?:^|\n)\s*(?:标题|短标题)\s*[:：]\s*([^\n]+)/)?.[1]);
   const description = normalizeText(structured?.description ?? value.match(/(?:^|\n)\s*(?:描述|正文)\s*[:：]\s*([\s\S]+)$/)?.[1]);
   if (!title || !description) fail("WECHAT_COPY_FIELDS_MISSING", "视频号文案必须显式包含标题和描述");
-  assertPublishCopyFields({ title, description });
-  return { shortTitle: title, description };
+  assertPublishCopyFields({ title, description }, validatePublication ? 'wechat_channels' : undefined);
+  return { shortTitle: validatePublication ? wechatShortTitle(title) : title, description };
 }
 
 async function verifySealedAsset(asset, label, { readText = false } = {}) {
@@ -3108,7 +3137,7 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
         ...(input.diagnosticRead===true ? {
           // Round 5 (B3): the one matched row's text, for the canary's copy read-back (diagnostic read only; never a proof).
           management_row_text: list.matches.length === 1 ? String(list.matches[0].text ?? "").slice(0, 1200) : null,
-          management_visible_evidence: visibleWechatManagementEvidence(list, input, timing.now()),
+          management_visible_evidence: visibleWechatManagementEvidence(list, input, timing.now(), Number.isFinite(input.candidate?.submittedAt) ? input.candidate.submittedAt : null),
           management_row_identity: list.matches.length === 1 && stableWechatRowIdentity(list.matches[0])
             ? `key:${stableWechatRowIdentity(list.matches[0])}` : null,
           management_row_samples:(list.rows??[]).slice(0,5).map(row=>({
@@ -3116,6 +3145,12 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
             text_truncated:row.text.length>500,digest:row.digest,status:row.status,
             published_at_text:row.publishedAtEvidenceValid===true?row.publishedAtText:null,
             thumbnail_present:row.thumbnailPresent===true,
+          })),
+          management_match_samples:(list.matches??[]).slice(0,5).map(row=>({
+            row_identity:stableWechatRowIdentity(row),text:row.text.slice(0,500),
+            text_truncated:row.text.length>500,digest:row.digest,status:row.status,
+            published_at_text:row.publishedAtEvidenceValid===true?row.publishedAtText:null,
+            thumbnail_present:row.thumbnailPresent===true,match_evidence:row.matchEvidence??null,
           })),
           management_screenshot_evidence:list.managementScreenshot??null,
           management_target_controls:list.targetControls??null,
@@ -3145,7 +3180,7 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
     const isOwnedContinuation = continuationKey === ownedContinuationKey && Boolean(input.resumeOwnedBinding);
     const continuationOperationKey = isOwnedContinuation ? JSON.stringify([
       input.idempotencyKey, input.resumeOwnedBinding.state?.state,
-      input.selectFirstCoverInOpenDialog === true ? 'FIRST_COVER' : input.finalizeAppliedCover === true ? 'APPLIED' : input.finishExistingCover === true
+      input.copyRevision ? 'COPY_REVISION' : input.selectFirstCoverInOpenDialog === true ? 'FIRST_COVER' : input.finalizeAppliedCover === true ? 'APPLIED' : input.finishExistingCover === true
         ? (input.confirmExistingCoverOnly === true ? 'CONFIRM' : 'FINISH') : input.coverContinuationVerified === true ? 'COVER' : 'FIELDS'
     ]) : null;
     // Retain the original upload claim. A Host-bound continuation has no video
@@ -3177,6 +3212,14 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
     const firstCover=resumingOwned && input.selectFirstCoverInOpenDialog===true;
     if(firstCover && (typeof input.beforeBoundComposeMutation!=='function' || finishExisting || finalizeApplied || input.coverContinuationVerified===true))
       fail('WECHAT_COMPOSE_BINDING_INVALID','首次选图需要独立的持久消费边界');
+    const copyRevision=resumingOwned && input.copyRevision;
+    let copyFieldsComplete=false;
+    if(copyRevision && (typeof input.beforeBoundComposeMutation!=='function' || firstCover || finishExisting || finalizeApplied || input.coverContinuationVerified===true ||
+      copyRevision.proof?.schema_version!=='baishang-bound-copy-revision.v1' || copyRevision.proof.platform!==WECHAT_CHANNELS_PLATFORM ||
+      copyRevision.proof.intent_id!==input.intentId || copyRevision.proof.source_video_sha256!==sealed.video.sha256 ||
+      copyRevision.proof.original_revision!==1 || copyRevision.proof.original_video_binding_sha256!==input.resumeOwnedBinding.state.video_file_binding_sha256 ||
+      typeof copyRevision.oldFields?.shortTitle!=='string' || typeof copyRevision.oldFields?.description!=='string'))
+      fail('WECHAT_COMPOSE_BINDING_INVALID','文案修订必须绑定原字段、视频及一次持久变更边界');
     const coverOnly=resumingOwned && (firstCover || input.coverContinuationVerified===true || finishExisting || finalizeApplied);
     let created;
     if (resumingOwned) {
@@ -3184,9 +3227,9 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
       assertExactFrozenPlainObject(binding,COMPOSE_PAGE_RESUME_BINDING_KEYS,'原页继续绑定');
       assertExactFrozenPlainObject(binding.owner,COMPOSE_PAGE_RESUME_OWNER_KEYS,'原页继续owner');
       assertExactFrozenPlainObject(binding.state,COMPOSE_PAGE_RESUME_STATE_KEYS,'原页继续state');
-      if (firstCover && binding.state.revision!==1) fail('WECHAT_COMPOSE_BINDING_INVALID','首次封面仅允许原FILE_BOUND revision1');
-      if (binding.state.state!==(coverOnly?'FILE_BOUND':'OWNED') || binding.state.submit_attempt_count!==0 ||
-          (coverOnly ? (directHumanExecution ? !HEX64.test(binding.state.video_file_binding_sha256??'')
+      if ((firstCover||copyRevision) && binding.state.revision!==1) fail('WECHAT_COMPOSE_BINDING_INVALID','首次封面仅允许原FILE_BOUND revision1');
+      if (binding.state.state!==((coverOnly||copyRevision)?'FILE_BOUND':'OWNED') || binding.state.submit_attempt_count!==0 ||
+          ((coverOnly||copyRevision) ? (directHumanExecution ? !HEX64.test(binding.state.video_file_binding_sha256??'')
             : binding.state.video_file_binding_sha256!==previewBindingDigest(sealed.video)) : binding.state.video_file_binding_sha256!==null) ||
           binding.owner.intent_id!==input.intentId || binding.owner.package_id!==input.packageId ||
           binding.owner.source_video_sha256!==sealed.video.sha256 || binding.owner.platform!==WECHAT_CHANNELS_PLATFORM ||
@@ -3197,7 +3240,11 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
           adopted.origin!==binding.owner.origin || adopted.path!==binding.owner.path) fail('WECHAT_RESUME_TARGET_INVALID','原页继续target未精确采用');
       const frame=await defaultFrame(session,adopted.page,{urlIncludes:CREATE_FRAME_URL,purpose:'wechat-owned-continue'});
       const snapshot=await evaluateFrame(session,adopted.page,frame,'wechat.create.snapshot',WECHAT_CREATE_SNAPSHOT_EXPRESSION);
-      if(coverOnly) assertFields(snapshot,sealed.fields);
+      if(copyRevision) {
+        copyFieldsComplete=normalizeText(snapshot?.shortTitle)===sealed.fields.shortTitle && normalizeText(snapshot?.description)===sealed.fields.description;
+        assertFields(snapshot,copyFieldsComplete?sealed.fields:copyRevision.oldFields);
+      }
+      else if(coverOnly) assertFields(snapshot,sealed.fields);
       // A previous crop/final click can have succeeded despite a later proof
       // failure. Observe the existing page; do not reopen an applied cover.
       if(finishExisting && directHumanExecution && snapshot?.coverDialogOpen===false && snapshot?.coverApplied===true &&
@@ -3205,7 +3252,7 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
         if(!input.sourceCrop) fail('WECHAT_COVER_PERSISTED_PROOF_REQUIRED','封面弹窗已关闭但无原任务持久裁剪证据，禁止把默认预览当封面');
         finishExisting=false;finalizeApplied=true;
       }
-      if((!coverOnly && (snapshot?.description!=='' || snapshot?.shortTitle!=='')) || snapshot?.coverDialogOpen!==(finishExisting||firstCover) ||
+      if((!coverOnly && !copyRevision && (snapshot?.description!=='' || snapshot?.shortTitle!=='')) || snapshot?.coverDialogOpen!==(finishExisting||firstCover) ||
           snapshot?.uploadReady!==true || snapshot?.coverEditReady!==true || snapshot?.loginBlocked===true || snapshot?.operatorBlocked===true) {
         fail('WECHAT_RESUME_STATE_DRIFT','原页已有字段/封面操作或视频未就绪，禁止覆盖');
       }
@@ -3222,6 +3269,7 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
     }
 
     let effectStarted = resumingOwned;
+    let executionStage = 'VIDEO_BINDING';
     let composePageDescriptor = resumingOwned ? {target_id:input.resumeOwnedBinding.owner.target_id,origin:WECHAT_CHANNELS_ORIGIN,path:'/platform/post/create'} : null;
     const beginUploadMutation = async () => {
       const describeActionPage = sessionMethod(session, ["describeActionPage"], "describeActionPage");
@@ -3255,7 +3303,7 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
         if (!videoBinding.verified) fail('WECHAT_VIDEO_BINDING_UNVERIFIED','原绑定页没有唯一就绪视频预览或视频绑定未通过','UNCERTAIN');
         // Current byte proof strengthens this step; it does not replace the
         // original persisted FileList digest with a different preview digest.
-        if(firstCover)videoBinding={...videoBinding,current_preview_bytes_verified:true,
+        if(firstCover||copyRevision)videoBinding={...videoBinding,current_preview_bytes_verified:true,
           source_preview_binding_sha256:videoBinding.digest,digest:input.resumeOwnedBinding.state.video_file_binding_sha256};
       } else {
       try {
@@ -3277,6 +3325,7 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
         videoPreviewBound = true;
       }
       }
+      executionStage = 'VIDEO_READY';
       let snapshot = await poll(
         () => evaluateFrame(session, created.page, created.frame, "wechat.create.snapshot", WECHAT_CREATE_SNAPSHOT_EXPRESSION),
         (value) => value?.uploadReady === true && value?.coverEditReady === true,
@@ -3299,7 +3348,15 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
         if(!finishExisting && !finalizeApplied)usedContinuations.add(continuationOperationKey);
       }
 
-      if(!coverOnly) {
+      executionStage = 'FIELDS';
+      if(copyRevision) {
+        const current=await evaluateFrame(session,created.page,created.frame,'wechat.create.snapshot',WECHAT_CREATE_SNAPSHOT_EXPRESSION);
+        assertFields(current,copyFieldsComplete?sealed.fields:copyRevision.oldFields);
+        if(current.coverDialogOpen!==false || current.uploadReady!==true || current.coverEditReady!==true)
+          fail('WECHAT_RESUME_STATE_DRIFT','文案修改前原页已变化');
+        if(!copyFieldsComplete)await input.beforeBoundComposeMutation({stage:'copy_revision',proof_scope:'ORIGINAL_FIELDS_SOURCE_BYTES_MATCHED'});
+      }
+      if(!coverOnly && !copyFieldsComplete) {
       let textBinding = await typeText(session, created.page, created.frame, {
         selectorCandidates: wechatLookupParts(WX_DESCRIPTION_FIELD), // Round 5 (B5): from the map
         text: sealed.fields.description,
@@ -3307,10 +3364,7 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
       }, timing);
       created.frame = textBinding.frame;
       textBinding = await typeText(session, created.page, created.frame, {
-        selectorCandidates: [
-          'input[placeholder="概括视频主要内容，字数建议6-16个字符"]',
-          'input[placeholder="填写短标题有机会获得更多流量"]'
-        ], text: sealed.fields.shortTitle, kind: "short-title"
+        selectorCandidates: SHORT_TITLE_INPUTS, text: sealed.fields.shortTitle, kind: "short-title"
       }, timing);
       created.frame = textBinding.frame;
       }
@@ -3328,6 +3382,7 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
       // input) until one exact preview source remains unchanged for a bounded
       // three-sample window. Missing, multiple, unreadable, or drifting
       // candidates are not a usable baseline.
+      executionStage = 'COVER_BASELINE';
       const baselineCoverPreview = await waitForStableCoverPreviewDigest(
         session,
         created.page,
@@ -3347,6 +3402,7 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
       assertFields(snapshot, sealed.fields);
       const initialOuterCoverPreviewDigest = baselineCoverPreview.digest;
 
+      executionStage = 'COVER_FINALIZATION';
       let coverBinding,selectedCoverPreviewDigest;
       let currentCropPixelVerified=false,freshCropProof=null;
       if(finalizeApplied) {
@@ -3367,6 +3423,7 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
         selectedCoverPreviewDigest=digestText(JSON.stringify([normalizeText(proof.previewSrc)]));
       } else {
       if(!firstCover) {
+      executionStage = 'COVER_EDIT';
       await clickText(session, created.page, created.frame, "编辑", {
         assertActive: input.assertActive,
         onBeforeMutation: input.assertActive,
@@ -3380,6 +3437,7 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
         { clock: timing, timeoutMs: timing.coverTimeoutMs, code: "WECHAT_COVER_DIALOG_UNCERTAIN", message: "未进入真实封面上传对话框" }
       );
       }
+      executionStage = 'COVER_FILE_SELECTION';
       const beforeCoverCandidates = await evaluateFrame(
         session, created.page, created.frame, "wechat.cover.candidates-before-upload",
         WECHAT_SELECT_UPLOADED_COVER_EXPRESSION, { select: false }
@@ -3396,7 +3454,7 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
         path: sealed.portraitCover.path,
         kind: "cover",
         expectedAsset: sealed.portraitCover,
-        onBeforeMutation:firstCover?async()=>{
+        onBeforeMutation:(firstCover||copyRevision||input.coverContinuationVerified===true)?async()=>{
           const current=await evaluateFrame(session,created.page,created.frame,'wechat.create.snapshot',WECHAT_CREATE_SNAPSHOT_EXPRESSION);
           assertFields(current,sealed.fields);
           const empty=await evaluateFrame(session,created.page,created.frame,'wechat.cover.empty-upload',WECHAT_EMPTY_COVER_UPLOAD_EXPRESSION);
@@ -3409,6 +3467,7 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
           await input.beforeBoundComposeMutation({stage:'cover_select',proof_scope:'OPEN_EMPTY_COVER_DIALOG',source_cover_sha256:sealed.portraitCover.sha256});
         }:null
       });
+      executionStage = 'COVER_FINALIZATION';
       coverBinding = sealedTransportFileBinding(coverSelection, sealed.portraitCover, "image");
       if (!coverBinding.verified) {
         fail("WECHAT_COVER_BINDING_UNVERIFIED", "视频号封面选择后未能从命令前标记的唯一FileList精确绑定Host密封封面字节", "UNCERTAIN");
@@ -3622,7 +3681,7 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
         account: accountClaimKey,
         uploadRef,
         verification_policy: pendingDraft.currentVideoVerificationPolicy,
-        current_preview_bytes_verified: firstCover?true:pendingDraft.currentVideoVerificationPolicy==='BOUND_VISIBLE_PREVIEW'?false:null,
+        current_preview_bytes_verified: (firstCover||copyRevision)?true:pendingDraft.currentVideoVerificationPolicy==='BOUND_VISIBLE_PREVIEW'?false:null,
         video_file_count: 1,
         cover_file_count: 1,
         real_typing_verified: true,
@@ -3648,14 +3707,14 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
         await sessionMethod(session, ["retainActionPage"], "retainActionPage")(created.page);
       }
       if (error instanceof AdapterOperationError && error.outcome === "UNCERTAIN") throw error;
-      throw operationError(error, "WECHAT_UPLOAD_CALL_UNCERTAIN", "UNCERTAIN");
+      throw operationError(error, "WECHAT_UPLOAD_CALL_UNCERTAIN", "UNCERTAIN", executionStage);
     }
     } finally {
       inFlightUploads.delete(input.idempotencyKey);
     }
   }
 
-  async function inspectPendingCompose(draft, purpose, { bindPublishControl = false } = {}) {
+  async function inspectPendingCompose(draft, purpose, { bindPublishControl = false, preparedTitleRevision } = {}) {
     const getOrigin = sessionMethod(session, ["origin", "getOrigin"], "origin");
     const observedOrigin = await getOrigin({ page: draft.page });
     if (observedOrigin !== WECHAT_CHANNELS_ORIGIN) {
@@ -3675,13 +3734,26 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
     }
     const frame = await defaultFrame(session, draft.page, { urlIncludes: CREATE_FRAME_URL, purpose });
     const snapshot = await evaluateFrame(session, draft.page, frame, "wechat.create.snapshot", WECHAT_CREATE_SNAPSHOT_EXPRESSION);
-    assertFields(snapshot, draft.fields);
+    const observedTitle=normalizeText(snapshot?.shortTitle);
+    let pendingTitleWrite=false;
+    if (preparedTitleRevision) {
+      const oldTitle=preparedTitleRevision.oldFields.shortTitle;
+      if (observedTitle===oldTitle) {
+        pendingTitleWrite=observedTitle!==draft.fields.shortTitle;
+      } else if (observedTitle && wechatShortTitle(observedTitle)===observedTitle &&
+          wechatShortTitle(oldTitle)!==oldTitle) {
+        // An operator has already repaired this field on the exact owned page.
+        // Keep the visible value; every later readback checks it again.
+        draft.fields={...draft.fields,shortTitle:observedTitle};
+      }
+    }
+    assertFields(snapshot, pendingTitleWrite?preparedTitleRevision.oldFields:draft.fields);
     if (snapshot?.loginBlocked === true || snapshot?.operatorBlocked === true ||
         snapshot?.uploadReady !== true || snapshot?.coverApplied !== true ||
         (draft.aigcDisclosureRequired && snapshot?.aigcDisclosureApplied !== true) ||
         snapshot?.publishButton?.exists !== true ||
         snapshot.publishButton.candidateCount !== 1 ||
-        snapshot.publishButton.disabled === true) {
+        (!pendingTitleWrite && snapshot.publishButton.disabled === true)) {
       fail("WECHAT_SUBMIT_NOT_READY", "视频号原compose页会话、权限、成片、封面、AIGC披露或发表按钮未就绪");
     }
     const videoBinding = draft.currentVideoVerificationPolicy==='BOUND_VISIBLE_PREVIEW'
@@ -3706,7 +3778,7 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
         fail("WECHAT_SCHEDULE_DRIFT", `视频号定时发表已漂移（回读「${schedule.value ?? ""}」，应为「${draft.scheduleText}」）`);
       }
     }
-    if (!bindPublishControl) return { frame, snapshot, publishControlBinding: null };
+    if (!bindPublishControl) return { frame, snapshot, pendingTitleWrite, publishControlBinding: null };
     if (typeof session.resolveUniqueTextClickable !== "function" || typeof session.clickResolvedControl !== "function") {
       fail("WECHAT_SUBMIT_CONTROL_UNRESOLVABLE", "Host transport缺少视频号严格发表控件解析契约");
     }
@@ -3729,10 +3801,13 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
     const sealed = await loadSealedPackage(input);
     if (sealed.scheduleText !== null) fail("WECHAT_SCHEDULE_RESUME_UNSUPPORTED", "视频号定时发表不支持原页恢复；请重新准备");
     const accountClaimKey = claimedAccount(input);
+    const revision=input.preparedTitleRevision;
+    if (revision && revision.oldFields.description!==sealed.fields.description)
+      fail("WECHAT_RESUME_STATE_DRIFT","原页正文与短标题修订不一致");
     const state = assertWechatResumeState(input.resumeState, {
-      input,
+      input:revision?{...input,packageDigest:revision.oldPackageDigest,plan:{...input.plan,work_match:revision.oldWorkMatch}}:input,
       account: accountClaimKey,
-      sealed
+      sealed:revision?{...sealed,fields:revision.oldFields,copy:{...sealed.copy,sha256:revision.oldCopySha256}}:sealed
     });
     assertComposePageBinding(input.composePageBinding, {
       input,
@@ -3793,8 +3868,6 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
           boundSelfDraftIdentity: state.bound_self_draft_identity
         }
       };
-      const compose = await inspectPendingCompose(draft, "wechat-resume-compose-readonly");
-      draft.frame = compose.frame;
 
       const creatorInput = {
         ...input,
@@ -3819,6 +3892,17 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
             matches[0].status !== "DRAFT"))) {
         fail("WECHAT_RESUME_DRAFT_BINDING_DRIFT", "视频号恢复时管理页草稿不再精确绑定原upload");
       }
+      if (revision) await revision.assertCurrent();
+      const compose=await inspectPendingCompose(draft,"wechat-resume-compose-readonly",{preparedTitleRevision:revision});
+      draft.frame=compose.frame;
+      if (compose.pendingTitleWrite) {
+        const binding=await typeText(session,draft.page,draft.frame,{
+          selectorCandidates:SHORT_TITLE_INPUTS,
+          text:draft.fields.shortTitle,kind:"short-title"
+        },timing);
+        draft.frame=binding.frame;
+        await inspectPendingCompose(draft,"wechat-resume-short-title-readback");
+      }
       pending.set(state.upload_ref, draft);
       return {
         accepted: true,
@@ -3826,6 +3910,7 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
         account: accountClaimKey,
         uploadRef: state.upload_ref,
         resumed: true,
+        ...(revision?{short_title_readback:draft.fields.shortTitle}:{}),
         verification_policy: draft.currentVideoVerificationPolicy,
         current_preview_bytes_verified: draft.currentVideoVerificationPolicy==='BOUND_VISIBLE_PREVIEW'?false:null,
         custom_cover_bound: true,
@@ -4158,6 +4243,9 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
     }
     const publishControl = typeof session.resolveUniqueTextClickable==='function'
       ? await session.resolveUniqueTextClickable({page:resolved.page,frame,text:'发表',selectorCandidates:wechatPublishCandidates(),inspectOnly:true}) : null;
+    const coverControl = typeof session.resolveUniqueTextClickable==='function'
+      ? await session.resolveUniqueTextClickable({page:resolved.page,frame,text:'编辑',
+        selectorCandidates:[...wechatLookupParts(WX_COVER_EDIT_BUTTON),...wechatLookupParts(WX_COVER_EDIT_BUTTON_WRAP)],inspectOnly:true}) : null;
     const file = await evaluateFrame(session,resolved.page,frame,'wechat.file.binding',WECHAT_FILE_BINDING_EXPRESSION,{mediaKind:'video'});
     const preview = await evaluateFrame(session,resolved.page,frame,'wechat.video.preview',WECHAT_VIDEO_PREVIEW_EXPRESSION,
       {expectedSize:input.sourceVideo.byteSize,expectedSha256:input.sourceVideo.sha256});
@@ -4182,7 +4270,7 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
         coverScreenshot=await session.screenshotEvidence(resolved.page,'wechat-bound-applied-cover');
       }catch{}
     }
-    return {bound_page_verified:true,publish_control_observation:publishControl?.readOnly===true?publishControl.observation:null,microapp_mounted:snapshot?.microappNotMounted !== true,
+    return {bound_page_verified:true,cover_control_observation:coverControl?.readOnly===true?{...coverControl.observation,action_key:'compose.cover_edit_button',selector_keys:['cover_edit_button','cover_edit_button_wrap']}:null,publish_control_observation:publishControl?.readOnly===true?publishControl.observation:null,microapp_mounted:snapshot?.microappNotMounted !== true,
       upload_ready:snapshot?.uploadReady === true,cover_edit_ready:snapshot?.coverEditReady === true,
       selected_video_file_count:Number.isSafeInteger(file?.selectedFileCount)?file.selectedFileCount:null,
       video_sha256_matched:file?.observedSha256 === input.sourceVideo.sha256 && file?.observedSize === input.sourceVideo.byteSize,
@@ -4208,7 +4296,7 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
 
   async function completeBoundCompose(input) {
     assertPublicationModeImplemented(WECHAT_CHANNELS_PLATFORM, input?.plan);
-    if(input?.composePageBinding?.state?.state!=='OWNED' && !(input?.composePageBinding?.state?.state==='FILE_BOUND' && (input.selectFirstCoverInOpenDialog===true || input.coverContinuationVerified===true || input.finishExistingCover===true || input.finalizeAppliedCover===true))) fail('WECHAT_COMPOSE_BINDING_INVALID','只允许有Host证据的未准备原页继续');
+    if(input?.composePageBinding?.state?.state!=='OWNED' && !(input?.composePageBinding?.state?.state==='FILE_BOUND' && (input.copyRevision || input.selectFirstCoverInOpenDialog===true || input.coverContinuationVerified===true || input.finishExistingCover===true || input.finalizeAppliedCover===true))) fail('WECHAT_COMPOSE_BINDING_INVALID','只允许有Host证据的未准备原页继续');
     return upload({...input,resumeOwnedBinding:input.composePageBinding},ownedContinuationKey);
   }
   // PB-08: read-only login / account / permission check of an open page.

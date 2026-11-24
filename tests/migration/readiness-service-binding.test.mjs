@@ -1,23 +1,29 @@
+// stage2-r72 migration note: adapted from the R71 source tree
+// (tests/migration/readiness-service-binding.test.mjs, sha256 155540dc…).
+// The only change is the five core/packages/ locations: the R71 tree keeps
+// them under core/packages/, the candidate keeps them at packages/ (no core/ layer).
+// All assertions, fixtures and imports are byte-identical to the R71 test.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire,registerHooks,stripTypeScriptTypes} from 'node:module';
 import {mkdtemp,mkdir,writeFile,rm,realpath} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {pathToFileURL} from 'node:url';
+import {pathToFileURL,fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {loadHost,createWorld,createHost,SESSION,OWNER} from './helpers/pipeline-fake-host.mjs';
-const root=new URL('../../',import.meta.url),req=createRequire(new URL('core/packages/core/tools/package.json',root));
+const root=new URL('../../',import.meta.url),req=createRequire(new URL('packages/core/tools/package.json',root));
 registerHooks({resolve(s,c,n){
- const aliases={'@deepseek-ai/dsh-atomic-write':'core/packages/util/atomic-write/lib/index.js','@deepseek-ai/dsh-tools':'core/packages/core/tools/lib/types/json-schema.js'};
+ const aliases={'@deepseek-ai/dsh-atomic-write':'packages/util/atomic-write/lib/index.js','@deepseek-ai/dsh-tools':'packages/core/tools/lib/types/json-schema.js'};
  if(aliases[s])return {url:new URL(aliases[s],root).href,shortCircuit:true};
- if(s==='./types.js'&&c.parentURL?.endsWith('/video-settings/src/tool-schema.js'))return {url:new URL('core/packages/settings/video-settings/src/types.ts',root).href,shortCircuit:true};
+ if(s==='./types.js'&&c.parentURL?.endsWith('/video-settings/src/tool-schema.js'))return {url:new URL('packages/settings/video-settings/src/types.ts',root).href,shortCircuit:true};
  try{return n(s,c);}catch(error){if(s.startsWith('@')||s==='js-yaml')return {url:pathToFileURL(req.resolve(s)).href,shortCircuit:true};throw error;}
 },load(u,c,n){const r=n(u,c);if(u.includes('/video-settings/src/')&&u.endsWith('.ts'))return {format:'module',source:stripTypeScriptTypes(Buffer.from(r.source).toString(),{mode:'transform'}),shortCircuit:true};return r;}});
 const {Context}=await import(req.resolve('@deepseek-ai/cordis'));
+// Install the existing source-layout resolver before importing App bindings.
+const mod=await loadHost(fileURLToPath(new URL('../../',import.meta.url)));
 const binding=await import('../../app/video-settings.mjs');
-const {VideoSettingsEngine}=await import('../../core/packages/settings/video-settings/src/engine.ts');
-const mod=await loadHost(new URL('../../',import.meta.url).pathname);
+const {VideoSettingsEngine}=await import('../../packages/settings/video-settings/src/engine.ts');
 const defer=()=>{let resolve;return {promise:new Promise(r=>resolve=r),resolve};};
 async function fixture(t,{directory,ingest}={}){
  const dir=directory??await realpath(await mkdtemp(join(tmpdir(),'readiness-binding-'))),ctx=new Context();let epoch=0,accountOwner=OWNER;
@@ -37,7 +43,7 @@ async function fixture(t,{directory,ingest}={}){
 }
 test('fixed signed media profile loads the ordinary video-settings service with the complete ingest closure',async t=>{
  const yaml=req('js-yaml');
- const profile=yaml.load((await readFile(new URL('profile-templates/profile-cordis.patch.yml',root),'utf8')).replaceAll('{{appResources}}','/fixed-source-resources'));
+ const profile=yaml.load((await readFile(new URL('apps/desktop/resources/profile-templates/profile-cordis.patch.yml',root),'utf8')).replaceAll('{{appResources}}','/fixed-source-resources'));
  const rows=profile.flatMap(op=>op.insert??[]).filter(p=>p.id==='baishang-video-settings-bindings');
  assert.equal(rows.length,1);
  const {validateIngestBinding}=await import('../../app/input/packages/dsh-local-media-drawing/ingest-closure.mjs');
@@ -81,6 +87,42 @@ test('F05 missing settings remains unknown and only requested roles are evaluate
  f.ctx.provide('arkProviderConfigs',{read:async()=>({defaultConfigId:'provider',providers:[{id:'provider',revision:'r',model:'fixture',credential:{configured:true}}]}),resolveActiveSelection:async()=>({configId:'provider',credentialRef:'ref'})});
  r=await f.check({pipeline:'generation',roles:['选择角色']});const selected=r.items.filter(x=>x.id.startsWith('role_'));assert.equal(selected.length,2);assert.ok(selected.every(x=>x.subject==='选择角色'&&x.state==='ready'));
  r=await f.check({pipeline:'generation',roles:['无关角色']});assert.equal(r.items.find(x=>x.id==='role_avatar_voice').state,'blocked');
+});
+
+test('generation readiness does not report existing role assets missing when provider binding is unavailable',async t=>{
+ for(const mode of ['credential-missing','credential-unknown','binding-failed'])await t.test(mode,async t=>{
+  const f=await fixture(t),roles=[
+   {id:'dachen',name:'大陈',personConfigured:true,arkHumanVoiceConfigured:true,videoReady:true,arkProviderConfigId:'provider',arkProviderCredentialRef:'ref'},
+   {id:'sophie',name:'苏菲',personConfigured:true,arkHumanVoiceConfigured:true,videoReady:false,readiness:{filled:{state:'complete',reasons:[]},local:{state:'blocked',reasons:['CREDENTIAL_NOT_CONFIGURED']}}}
+  ];
+  f.ctx.provide('characterSettings',{readDirectory:async()=>({config:{characters:roles}}),read:async()=>({config:{characters:roles}})});
+  let resolves=0;
+  f.ctx.provide('arkProviderConfigs',{
+   read:async()=>({defaultConfigId:'provider',providers:[{id:'provider',revision:'r',model:'fixture',credential:{configured:mode==='binding-failed'?true:mode==='credential-missing'?false:null}}]}),
+   resolveActiveSelection:async()=>{resolves++;throw Object.assign(Error('binding unavailable'),{code:'PROVIDER_BINDING_UNAVAILABLE'});}
+  });
+  const r=await f.check({pipeline:'generation',roles:['大陈','苏菲','不存在']}),found=r.items.filter(x=>x.id==='role_avatar_voice'&&x.subject!=='不存在');
+  assert.equal(found.length,2);
+  assert.ok(found.every(x=>x.state==='unknown'&&x.code==='PROVIDER_BINDING_UNAVAILABLE'&&x.page==='models'));
+  assert.ok(!r.items.some(x=>x.code==='ROLE_ASSETS_INCOMPLETE'));
+  assert.equal(r.items.find(x=>x.id==='role_avatar_voice'&&x.subject==='不存在').code,'ROLE_NOT_FOUND');
+  assert.notEqual(r.state,'ready');
+  assert.equal(resolves,mode==='binding-failed'?1:0);
+  if(mode==='credential-missing')assert.equal(r.items.find(x=>x.id==='credential').code,'CREDENTIAL_NOT_CONFIGURED');
+ });
+});
+
+test('generation readiness retains asset and credential ownership gates after binding resolves',async t=>{
+ const f=await fixture(t),roles=[
+  {id:'good',name:'当前角色',videoReady:true,arkProviderConfigId:'provider',arkProviderCredentialRef:'ref'},
+  {id:'wrong',name:'旧绑定',videoReady:true,arkProviderConfigId:'provider',arkProviderCredentialRef:'old-ref'},
+  {id:'missing',name:'缺素材',videoReady:false,arkProviderConfigId:'provider',arkProviderCredentialRef:'ref'}
+ ];
+ f.ctx.provide('characterSettings',{readDirectory:async()=>({config:{characters:roles}}),read:async()=>({config:{characters:roles}})});
+ f.ctx.provide('arkProviderConfigs',{read:async()=>({defaultConfigId:'provider',providers:[{id:'provider',revision:'r',model:'fixture',credential:{configured:true}}]}),resolveActiveSelection:async()=>({configId:'provider',credentialRef:'ref'})});
+ const r=await f.check({pipeline:'generation',roles:roles.map(x=>x.name)}),items=r.items.filter(x=>x.id==='role_avatar_voice');
+ assert.equal(items.find(x=>x.subject==='当前角色').state,'ready');
+ for(const subject of ['旧绑定','缺素材'])assert.equal(items.find(x=>x.subject===subject).code,'ROLE_ASSETS_INCOMPLETE');
 });
 
 test('PRD selected available font needs no recommendation label; missing required settings blocks',async t=>{

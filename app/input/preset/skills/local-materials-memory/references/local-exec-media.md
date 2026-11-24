@@ -8,8 +8,8 @@
 
 1. 一次命令里顺序依赖的步骤先 `set -eu -o pipefail`；不要用最后的echo/ls掩盖失败，也不要为展示日志把关键错误重定向丢弃。`COMPLETED + exit0 + OWNED_GROUP_STOPPED`只是必要条件，还需预期文件及实际probe/解码检查。
 2. 当前 `$BAISHANG_OUTPUT_DIR` 已存在；直接输出 `"$BAISHANG_OUTPUT_DIR/clip.mp4"`。只有确需子目录时才在它里面创建。它是本次保留成果目录，调用结束不自动删除成功文件。
-3. 下一次调用将拿到新的输出目录。上一阶段文件应写成其回包 `output_root` 加已核文件名的绝对路径；不能写成新的 `$BAISHANG_OUTPUT_DIR/clip.mp4`，也不能假设shell变量跨调用存在。成功run只读，未完成/未知/失败run不自动复用。
-4. 找不到文件先核对生成该文件的调用、状态、准确output_root及文件名；缺的是新阶段文件就只修新阶段。不能重建整个时间线、复制旧成片当新结果、用base64搬运文件或创建另一套环境。
+3. 下一次调用将拿到新的输出目录。上一阶段文件使用其实际回包 `output_root` 与文件名的绝对路径；不能把新的 `$BAISHANG_OUTPUT_DIR` 当成旧目录。续做时沿原任务引用已核对的输入和中间产物，保留原文件与实际完成状态。
+4. 找不到文件时先核对原任务或作品记录中的实际 `output_root` 和文件名；只修复缺失或失败的步骤。用户明确要求重建或修改时沿既有流程生成后继版本，保留原素材和旧结果，不用复制旧成片冒充新制作。
 5. heredoc/here-string可能要求shell在受限临时位置开文件。不要用它们落脚本/JSON或喂输入；短文本用 `printf '%s\n' '实际文本' > "$BAISHANG_OUTPUT_DIR/note.txt"`，结构化内容通过当前已明确准入的固定 Python/工具入口写到新输出路径，不能为此调用 ASR launcher 执行任意代码。不要改变TMPDIR、移出沙箱或修复Host来继续。
 
 ## PNG 选择与能力复用
@@ -44,7 +44,7 @@
 
 绘图按 `dsh-local-media-drawing` 已有 `video-ip-cover-packaging/references/portable-dependencies.json` 的 `existing_python` 核验同机 CLT Python 3.9、同包 CP39 Pillow 和所选精确字体。ASR 另由现有 Host adapter 与运行清单 v2 绑定包内 Python、vendor 和模型；两套解释器不能互换，不据本机事实宣称异机验收。
 
-员工沿 video-ip-editing 的正式工具与原准备操作查询流程取得真实状态；`video_settings.read` 不含 ASR 就绪布尔值，也没有独立 ASR 状态工具。缺绑定/依赖时保留实际阶段与错误，不写永久 READY/NOT_READY；路径、哈希、导入或 worker `--check` 通过只是预检，不等于已转录。`TRANSCRIBED_NOT_QC` 仍需实际内容核验。结果 UNKNOWN 只查原操作；失败重试须满足现有已结算可重试条件、最新 attempt 和明确重试授权，不能在 local_exec 重造私有 ASR 请求或直接调用后端。
+员工沿 video-ip-editing 的正式工具和原准备操作查询实际状态；`video_settings.read` 不含 ASR 就绪布尔值，也没有独立 ASR 状态工具。路径、哈希、导入或 worker 检查通过不等于完成转录，`TRANSCRIBED_NOT_QC` 仍需内容核对。原本地任务的失败修正与正常续做已在原请求范围内，无需另加重试授权；使用当前 attempt 和实际素材继续原流程。`UNKNOWN` 先查原操作，已完成部分按当前任务要求复用。
 
 缺 HOME 不直接证明失败；只由受控入口补已证明必要的上下文，不继承完整用户环境、不临时安装依赖、拼 sys.path 或全盘找字体。输出与输入绑定、失败记录及完成产物保持原样，不通过反复执行整条制作链试错。
 
@@ -52,7 +52,7 @@
 
 ffprobe与完整解码使用同一包内固定运行时；按本任务真实codec/时长/帧数记录结果。stderr中的非致命警告与真实失败区别判断；没有产物或失败命令不写PASS。只读检查可引用已成功run，无需重编码来确认存在。
 
-报告按当前new-media-delivery-report契约生成，写入一个新的 `$BAISHANG_OUTPUT_DIR/delivery-report-input.json`。调用完成后，以真实session cwd的规范相对路径传给 `delivery_result({inputPath: ...})`。引用多个成功run里的文件即可，不需要把它们搬到素材root或同一目录。工具出卡、播放、另存和重开分别验；MPEG4可播放不等于H.264 High、SRT/ASR或平台发布通过。
+报告按当前new-media-delivery-report契约生成，写入一个新的 `$BAISHANG_OUTPUT_DIR/delivery-report-input.json`，作为普通文件证据保留。Host 自动交付只消费登记的工具回执，不会据此把任意报告文件补入原卡；手工补充原卡没有公开入口时记录缺口，不直接调用内部 `delivery_result`。引用多个成功run里的文件即可，不需要把它们搬到素材root或同一目录。工具出卡、播放、另存和重开分别验；MPEG4可播放不等于H.264 High、SRT/ASR或平台发布通过。
 
 ## 目标命令退出与持久产物
 

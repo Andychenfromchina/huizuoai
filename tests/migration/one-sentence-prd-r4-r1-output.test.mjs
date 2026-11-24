@@ -28,21 +28,21 @@ async function fixture(t,{outside=true,explicit=false,beforePublish=async()=>{}}
  const mounted=await mountFixture(f,f.publisherRoot),execute=f.host.ctx.tools.execute,outputs=[];
  const outputDirectory=explicit?join(f.workspace,'explicit-output'):undefined;
  f.host.ctx.tools.execute=async input=>{
-  const result=await execute(input);
-  if(input.name==='video_settings_render'&&result.value?.schema_version==='baishang-video-settings-render.v1'){
+  const result=await execute(input),settled=result.results[0].result;
+  if(input.name==='video_settings_render'&&settled.value?.schema_version==='baishang-video-settings-render.v1'){
    // Native media bytes remain the existing inert renderer fixture. Allocation,
    // path policy, owned run, atomic publication and downstream publisher are real.
    const outputRoot=await producer.allocateRun(f.workspace,input.arguments.request.outputDirectory),put=(name,body)=>{const file=join(outputRoot,name);writeFileSync(file,body);return {path:name,sha256:sha(body)};};
    const video=put('video.mp4','inert media fixture'),cover=put('cover.png','inert cover fixture'),copy=put('copy.json',JSON.stringify({title:'契约回归',lead:'同一作品',description:'测试夹具正文'}));
-   const manifest={package_id:result.value.task_id,work_id:result.value.work_id,version:result.value.version,operation_id:result.value.operation_id,
-    session_id:input.arguments.request.task.sessionId,task_id:result.value.task_id,video,covers:{portrait_3_4:cover,landscape_4_3:cover},platforms:{douyin:{copy}}};
+   const manifest={package_id:settled.value.task_id,work_id:settled.value.work_id,version:settled.value.version,operation_id:settled.value.operation_id,
+    session_id:input.arguments.request.task.sessionId,task_id:settled.value.task_id,video,covers:{portrait_3_4:cover,landscape_4_3:cover},platforms:{douyin:{copy}}};
    const bytes=JSON.stringify(manifest),file=await writePublicationManifest(join(outputRoot,'manifest.json'),bytes,async()=>{});
-   result.value={...result.value,session_id:session.id,reservation_id:'fixture-original-reservation',output_root:outputRoot,manifest_path:'manifest.json',manifest_sha256:sha(bytes),
+   settled.value={...settled.value,session_id:session.id,reservation_id:'fixture-original-reservation',output_root:outputRoot,manifest_path:'manifest.json',manifest_sha256:sha(bytes),
     artifacts:[{kind:'video',role:'final',...video},{kind:'cover',...cover},{kind:'publish-manifest',path:'manifest.json',sha256:sha(bytes)}]};
-   result.content=[{type:'text',text:JSON.stringify(result.value)}];outputs.push({outputRoot,manifest:structuredClone(manifest),receipt:structuredClone(result.value),file});
+   settled.content=[{type:'text',text:JSON.stringify(settled.value)}];outputs.push({outputRoot,manifest:structuredClone(manifest),receipt:structuredClone(settled.value),file});
    // Seed the existing test's completed render at the media boundary. The
    // durable store, work reader, grant checks and path policy remain real.
-   const receipt=structuredClone(result.value);
+   const receipt=structuredClone(settled.value);
    await store.update(ownerKey,check,state=>{state.works[receipt.work_id]={workId:receipt.work_id,displayId:'fixture-display',
     task:structuredClone(input.arguments.request.task),cwd:f.workspace,grants:{[session.id]:{enabled:true,revision:1}},
     versions:[{version:receipt.version,kind:'make',status:'COMPLETED',operationId:receipt.operation_id,
@@ -52,7 +52,14 @@ async function fixture(t,{outside=true,explicit=false,beforePublish=async()=>{}}
   return result;
  };
  t.after(async()=>{for(const dispose of disposers)await dispose();});
- return {...mounted,producer,store,ownerKey,check,outputs,outputDirectory,run:()=>f.produce(outputDirectory?{outputDirectory}:{})};
+ return {...mounted,producer,store,ownerKey,check,outputs,outputDirectory,run:async()=>{
+  const first=await f.produce(outputDirectory?{outputDirectory}:{});
+  if(first.overall!=='NEEDS_CONFIRMATION')return first;
+  f.host.human('确认发布');
+  const published=await f.host.call('publish',{manifestPath:first.manifestPath,platforms:['douyin'],
+   expectedPublishBinding:first.publishBinding.revision,confirmationId:first.card.card_id});
+  return {...published,produced:first.produced};
+ }};
 }
 
 for(const options of [{outside:false},{outside:true},{outside:true,explicit:true}])test('R4-05 ordinary producer allocation and Host publish: '+JSON.stringify(options),async t=>{

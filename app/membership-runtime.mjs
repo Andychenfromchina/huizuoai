@@ -7,8 +7,11 @@ import { createAutoRetryStep } from './membership-auto-retry.mjs';
 import { getMembershipApiDiagnostic } from '@horizon/harness-membership';
 import { createMembershipWebSearchPlugin } from './membership-web-search.mjs';
 import { createMembershipOneQuestion } from './membership-one-question.mjs';
+import { proxyRequestMatchesFailure, recoverProxyUsageForMember } from './membership-search-route.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { observeMembershipPhase } from '@horizon/harness-membership';
+
+const AUTOMATIC_PROXY_RECOVERY_TIMEOUT_MS = 10_000;
 
 /** Select the fixed Messages membership route before normal profile Include. */
 export function createDesktopDeepSeekEntry(options) {
@@ -16,7 +19,7 @@ export function createDesktopDeepSeekEntry(options) {
     throw new Error('MEMBERSHIP_LOCAL_ACCEPTANCE_MODE_INVALID');
   }
   const localAcceptanceMode = options?.localAcceptanceMode;
-  if (options?.mode !== 'direct_key') throw new Error('MEMBERSHIP_MESSAGES_DIRECT_KEY_REQUIRED');
+  if (!['direct_key', 'platform_proxy'].includes(options?.mode)) throw new Error('MEMBERSHIP_CALL_MODE_REQUIRED');
   if (typeof options.getSession !== 'function' || typeof options.getSessionGeneration !== 'function') {
     throw new Error('MEMBERSHIP_SESSION_PRODUCER_NOT_WIRED');
   }
@@ -26,15 +29,15 @@ export function createDesktopDeepSeekEntry(options) {
     beginStream: captured => acceptance?.beginStream(captured),
     fail: captured => acceptance?.fail(captured),
     rejectAuxiliary: captured => acceptance?.rejectAuxiliary(captured),
-  }, async (captured, payload, step, decision) => {
-    // R69 UR-14: record each failed attempt and the automatic decision; never ask the member.
-    if (localAcceptanceMode === 'strict-local') return;
-    const outcome = decision ?? step.outcome();
-    captured.session.append('request/recovery', { sessionId: captured.session.id, turn: payload.turn, step: payload.step,
-      requestId: step.requestId, automatic: true, action: outcome?.action ?? 'stop', ...(outcome?.reason ? { reason: outcome.reason } : {}),
-      ...(outcome?.closed?.length ? { closed: outcome.closed } : {}) });
+  }, (captured, payload, event) => {
+    if (localAcceptanceMode === 'strict-local' || event.phase !== 'request_recovery') return;
+    captured.session.append('request/recovery', {
+      sessionId: captured.session.id, turn: payload.turn, step: payload.step,
+      requestId: event.requestId, ...(event.billingAttemptId ? { billingAttemptId: event.billingAttemptId } : {}),
+      membershipPhases: [event],
+    });
   }, Object.freeze({ createStep: () => createAutoRetryStep({ client: host.client,
-    getDiagnostic: getMembershipApiDiagnostic }) }));
+    getDiagnostic: getMembershipApiDiagnostic }) }), new URL(options.platformBaseUrl).origin);
   const snapshots = new AsyncLocalStorage();
   const getSession = () => {
     const current = mainTurns.getSession(), captured = snapshots.getStore();
@@ -45,6 +48,7 @@ export function createDesktopDeepSeekEntry(options) {
   };
   const host = createMembershipHost({
     platformBaseUrl: options.platformBaseUrl,
+    apiFetch: options.apiFetch,
     dshHome: options.dshHome,
     workspaceRoot: options.workspaceRoot,
     messagesAttributionContractVersion: options.messagesAttributionContractVersion,
@@ -53,7 +57,10 @@ export function createDesktopDeepSeekEntry(options) {
     billingPolicyVersion: 'actual-charge-no-hold-v1',
     onBillingStateChanged: options.onBillingStateChanged,
   });
-  acceptance = createMembershipOneQuestion(options, host.oneQuestionAllowance, mainTurns.getProviderSubject);
+  acceptance = createMembershipOneQuestion(options, host.oneQuestionAllowance, mainTurns.getProviderSubject, async () => {
+    const state = await host.client.accountState();
+    return state.key.origin === 'platform_proxy' ? 'platform_proxy:messages' : 'direct_key:messages';
+  });
   let recovery;
   async function withUsageReceiptSession(operation) {
     if (localAcceptanceMode === 'strict-local') throw new Error('MEMBERSHIP_LOCAL_ACCEPTANCE_RESTRICTED');
@@ -71,13 +78,14 @@ export function createDesktopDeepSeekEntry(options) {
     });
   }
   return Object.freeze({
-    status: 'MEMBERSHIP_DIRECT_MESSAGES_WIRED',
+    status: 'MEMBERSHIP_MESSAGES_WIRED',
     ready: acceptance?.ready,
     assertControlledReady(ctx) { acceptance?.assertInstalled(ctx); },
     activateRootAcceptanceOnce: acceptance.activateRootAcceptanceOnce,
     directory: host.directory,
-    searchPlugin: createMembershipWebSearchPlugin({ client: host.client, getSession,
+    searchPlugin: createMembershipWebSearchPlugin({ client: host.client, proxyClient: host.proxyClient, getSession,
       getSessionGeneration: options.getSessionGeneration,
+      requirePlatformProxy: options.mode === 'platform_proxy',
       providerAdmission: acceptance?.providerAdmission,
     }),
     plugin: Object.freeze({
@@ -102,6 +110,24 @@ export function createDesktopDeepSeekEntry(options) {
             return Object.freeze({ assertCurrent, async read(failure, signal) {
               assertCurrent(); signal.throwIfAborted();
               return snapshots.run(Object.freeze({ session:owner, generation }), async () => {
+                const account = await host.client.accountState({ session: owner, signal });
+                assertCurrent(); signal.throwIfAborted();
+                if (account.key.origin === 'platform_proxy') {
+                  const original = await host.requestStore.load(failure.requestId);
+                  assertCurrent(); signal.throwIfAborted();
+                  if (!proxyRequestMatchesFailure(original, failure, owner.memberId, session.id)) {
+                    throw new Error('TERMINAL_RETRY_ORIGINAL_NOT_RECOVERABLE');
+                  }
+                  const state = await host.proxyClient.recover(failure.requestId, { signal });
+                  assertCurrent(); signal.throwIfAborted();
+                  if (state.requestId !== failure.requestId) throw new Error('TERMINAL_RETRY_ORIGINAL_NOT_RECOVERABLE');
+                  const after = await host.requestStore.load(failure.requestId);
+                  assertCurrent(); signal.throwIfAborted();
+                  if (!proxyRequestMatchesFailure(after, failure, owner.memberId, session.id)) {
+                    throw new Error('TERMINAL_RETRY_ORIGINAL_CHANGED');
+                  }
+                  return Object.freeze({ authorizationStatus: state.status, settlementStatus: state.settlementStatus });
+                }
                 const original = await host.client.readDirectRequest(failure.requestId, {signal});
                 assertCurrent(); signal.throwIfAborted();
                 const native = original.nativeContext;
@@ -136,6 +162,8 @@ export function createDesktopDeepSeekEntry(options) {
           discoverModels: provider => Promise.resolve(connection().models.map(model => Native.catalogModelInfo(provider, model))),
         }, nativeOptions => createMembershipDeepSeekAdapter(nativeOptions, {
           client: host.client,
+          proxyClient: host.proxyClient,
+          requirePlatformProxy: options.mode === 'platform_proxy',
           providerAdmission: acceptance?.providerAdmission,
           getMainTurn: mainTurns.getMainTurn,
           getAuxiliaryCompaction: mainTurns.getAuxiliaryCompaction,
@@ -149,6 +177,12 @@ export function createDesktopDeepSeekEntry(options) {
       },
     }),
     listDirectRequests(options) { return host.client.listDirectRequests(options); },
+    listProxyRequests() { return host.proxyClient.listRequests(); },
+    async listMembershipRequests() {
+      const owner = host.client.resolveDirectSession();
+      return (await host.requestStore.list()).filter(item => item.memberId === owner.memberId
+        && ['client_reported', 'server_proxy'].includes(item.usageAuthority));
+    },
     readUsageReceipt(requestId) {
       return withUsageReceiptSession(() => host.client.readUsageReceipt(requestId));
     },
@@ -173,6 +207,12 @@ export function createDesktopDeepSeekEntry(options) {
       }
       if (!recovery) {
         const promise = snapshots.run(Object.freeze({ session, generation }), async () => {
+          const signal = AbortSignal.timeout(AUTOMATIC_PROXY_RECOVERY_TIMEOUT_MS);
+          const results = await recoverProxyUsageForMember({ client: host.client, proxyClient: host.proxyClient,
+            memberId: session.memberId, signal, assertCurrent });
+          if (results !== undefined) {
+            return Object.freeze({ mode: 'platform_proxy', requests: Object.freeze(results) });
+          }
           host.client.resolveDirectSession();
           return host.client.flushUsageOutbox();
         }).finally(() => { recovery = undefined; });

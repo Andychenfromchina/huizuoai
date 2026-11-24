@@ -1,19 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {registerHooks,stripTypeScriptTypes} from 'node:module';
-import {mkdtempSync,rmSync,realpathSync,mkdirSync,writeFileSync,readFileSync} from 'node:fs';
+import {mkdtempSync,rmSync,realpathSync,mkdirSync,writeFileSync,readFileSync,cpSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,dirname} from 'node:path';
-import {pathToFileURL} from 'node:url';
+import {fileURLToPath,pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 const root=pathToFileURL(process.cwd()+'/');
 registerHooks({
  resolve(specifier,context,next){
-  const aliases={'@deepseek-ai/dsh-atomic-write':'core/packages/util/atomic-write/lib/index.js',
-   '@deepseek-ai/dsh-tools':'core/packages/core/tools/lib/types/json-schema.js'};
+  const aliases={'@deepseek-ai/dsh-atomic-write':'packages/util/atomic-write/lib/index.js',
+   '@deepseek-ai/dsh-tools':'packages/core/tools/lib/types/json-schema.js'};
   if(aliases[specifier])return {url:new URL(aliases[specifier],root).href,shortCircuit:true};
   if(specifier==='./types.js'&&context.parentURL?.endsWith('/video-settings/src/tool-schema.js'))
-   return {url:new URL('core/packages/settings/video-settings/src/types.ts',root).href,shortCircuit:true};
+   return {url:new URL('packages/settings/video-settings/src/types.ts',root).href,shortCircuit:true};
   return next(specifier,context);
  },
  load(url,context,next){
@@ -23,8 +23,8 @@ registerHooks({
   return value;
  }
 });
-const {VideoSettingsEngine}=await import(new URL('core/packages/settings/video-settings/src/engine.ts',root));
-const {styleSha256}=await import(new URL('core/packages/settings/video-settings/src/style.ts',root));
+const {VideoSettingsEngine,materializeSelectionCover}=await import(new URL('packages/settings/video-settings/src/engine.ts',root));
+const {styleSha256}=await import(new URL('packages/settings/video-settings/src/style.ts',root));
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 function fixture(t){
  const cwd=realpathSync(mkdtempSync(join(tmpdir(),'r68-t4-recovery-')));
@@ -116,6 +116,82 @@ function manifestRecoveryFixture(t){
   .recover({binding,attemptId,input},{historicalRuntime:historical,expectedRequest:requestRef,failureOnly:true})};
  return{recover,current,historical,receipt,runRoot,requestRef,failure};
 }
+
+function historicalEmptyFixture(t){
+ const f=manifestRecoveryFixture(t),request=JSON.parse(readFileSync(f.requestRef.path,'utf8')),attemptId=f.receipt.attemptId;
+ f.historical.runtimeManifest={...f.current.runtimeManifest};request.runtimeSha256=f.historical.runtimeManifest.sha256;
+ const bytes=JSON.stringify(request,null,2)+'\n';writeFileSync(f.requestRef.path,bytes);
+ f.requestRef={path:f.requestRef.path,sha256:digest(bytes),bytes:Buffer.byteLength(bytes)};
+ Object.assign(f.receipt,{requestSha256:f.requestRef.sha256,exitCode:0,stderr:''});
+ f.receipt.args[f.receipt.args.indexOf('--runtime-manifest-sha256')+1]=f.historical.runtimeManifest.sha256;
+ f.receipt.args[f.receipt.args.indexOf('--request-sha256')+1]=f.requestRef.sha256;
+ const save=(name,value)=>{const path=join(f.runRoot,name),bytes=JSON.stringify(value)+'\n';writeFileSync(path,bytes);return{path,sha256:digest(bytes),bytes:Buffer.byteLength(bytes)};};
+ const rawResult=save('raw-asr.json',{text:'',segments:[]});
+ const recognition={status:'EMPTY',word_count:0};
+ const transcript={schema_version:'baishang-local-wav-transcript.v1',status:'TRANSCRIBED_NOT_QC',source:request.input,
+  words:[],asr_result:recognition,timeline:{coordinate_system:'SOURCE_WAV_ABSOLUTE_SECONDS',warnings:[]}};
+ const transcriptRef=save('transcript.json',transcript),manifest=JSON.parse(readFileSync(f.current.runtimeManifest.path,'utf8'));
+ const result={schemaVersion:1,status:'TRANSCRIBED_NOT_QC',inference:true,requestSha256:f.requestRef.sha256,
+  runtimeSha256:f.historical.runtimeManifest.sha256,entrySha256:f.historical.producer.sha256,binding:request.binding,input:request.input,
+  model:{...manifest.model,path:join(dirname(f.current.runtimeManifest.path),manifest.model.path)},
+  transcript:transcriptRef,rawResult,words:0,recognition};
+ const expectedResult={status:'TRANSCRIBED_NOT_QC',processSettled:true,emptyResult:true,binding:request.binding,request:f.requestRef,
+  content:{transcriptRefs:[{path:transcriptRef.path,sha256:transcriptRef.sha256}],wav:{path:request.input.path,sha256:request.input.sha256}},recognition};
+ const recover=async()=>{save('asr-result.json',result);save('process.json',f.receipt);
+  return createLocalAsrAdapter({...f.current,runsRoot:dirname(dirname(f.runRoot)),assertCurrent:async()=>{}})
+   .recover({binding:request.binding,attemptId,input:request.input},
+    {historicalRuntime:f.historical,expectedRequest:f.requestRef,expectedResult:f.expectedResult,failureOnly:true});};
+ return Object.assign(f,{request,result,transcript,expectedResult,save,recover});
+}
+
+test('historical renderer change reuses the bound settled empty ASR result without another process',async t=>{
+ const f=historicalEmptyFixture(t),before=readFileSync(f.requestRef.path,'utf8'),result=await f.recover();
+ assert.equal(result.status,'TRANSCRIBED_NOT_QC');assert.equal(result.emptyResult,true);assert.equal(result.processSettled,true);
+ assert.equal(result.automaticRetry,false);assert.deepEqual(result.content,f.expectedResult.content);
+ assert.equal(readFileSync(f.requestRef.path,'utf8'),before);
+});
+for(const mode of ['completed','historical-empty','normalization-parent'])test('installed runtime relocation reads '+mode+' after the old bundle is removed',async t=>{
+ const f=historicalEmptyFixture(t),old=dirname(f.current.runtimeManifest.path),installed=join(old,'installed');mkdirSync(installed);
+ for(const name of ['python','vendor','scripts','model.bin','manifest.json']){
+  cpSync(join(old,name),join(installed,name),{recursive:true});rmSync(join(old,name),{recursive:true});
+ }
+ for(const pin of Object.values(f.current))pin.path=join(installed,pin.path.slice(old.length+1));
+ if(mode==='normalization-parent'){
+  f.receipt.exitCode=1;f.save('asr-failure.json',{...f.failure,requestSha256:f.requestRef.sha256,code:'ASR_WORD_TIMESTAMPS_MISSING'});
+ }else f.save('asr-result.json',f.result);
+ f.save('process.json',f.receipt);
+ const before=readFileSync(f.requestRef.path),adapter=createLocalAsrAdapter({...f.current,runsRoot:dirname(dirname(f.runRoot)),assertCurrent:async()=>{}});
+ const read=()=>adapter.recover({binding:f.request.binding,attemptId:f.receipt.attemptId,input:f.request.input},
+  {historicalRuntime:f.historical,expectedRequest:f.requestRef,expectedResult:f.expectedResult,failureOnly:mode==='historical-empty'});
+ const result=await read();assert.equal(result.processSettled,true);
+ if(mode==='normalization-parent'){
+  assert.equal(result.status,'FAILED');assert.equal(result.code,'ASR_WORD_TIMESTAMPS_MISSING');
+  assert.equal(result.reprocess?.attemptId,f.receipt.attemptId);assert.deepEqual(result.reprocess?.rawResult,f.result.rawResult);
+ }else{assert.equal(result.status,'TRANSCRIBED_NOT_QC');assert.deepEqual(result.content,f.expectedResult.content);}
+ assert.deepEqual(readFileSync(f.requestRef.path),before);
+ writeFileSync(f.current.runtimeManifest.path,'changed manifest');
+ await assert.rejects(read,{code:'ASR_RESOURCE_CHANGED'});
+});
+
+for(const [name,change,code] of [
+ ['changed raw bytes',f=>writeFileSync(f.result.rawResult.path,'changed'),'ASR_RESOURCE_CHANGED'],
+ ['rebound transcript',f=>{f.result.transcript=f.save('transcript.json',{...f.transcript,other:true});},'ASR_HISTORICAL_RESULT_CHANGED'],
+ ['changed result binding',f=>{f.result.binding={...f.result.binding,taskId:'other'};},'ASR_RESULT_BINDING_MISMATCH'],
+ ['changed process binding',f=>{f.receipt.attemptId='other';},'ASR_PROCESS_BINDING_MISMATCH'],
+ ['changed historical worker bytes',f=>writeFileSync(f.historical.worker.path,'changed'),'ASR_RESOURCE_CHANGED'],
+])test('historical empty ASR recovery rejects '+name,async t=>{
+ const f=historicalEmptyFixture(t);change(f);await assert.rejects(()=>f.recover(),{code});
+});
+
+for(const [name,change] of [
+ ['missing original result',f=>{f.expectedResult=undefined;}],
+ ['unconfirmed process exit',f=>{f.receipt.exitCode=null;}],
+ ['wrong process executable',f=>{f.receipt.executable='/unrelated/python';}],
+ ['nonempty historical success',f=>{f.transcript.words=[{word:'speech'}];f.transcript.asr_result={status:'RECOGNIZED',word_count:1};
+  f.result.transcript=f.save('transcript.json',f.transcript);f.result.words=1;f.result.recognition=f.transcript.asr_result;f.expectedResult.emptyResult=false;}],
+])test('historical empty ASR recovery does not adopt '+name,async t=>{
+ const f=historicalEmptyFixture(t);change(f);const result=await f.recover();assert.equal(result.status,'UNKNOWN');assert.equal(result.automaticRetry,false);
+});
 test('receipt-only recovery confirms the original pre-inference manifest failure',async t=>{
  const f=manifestRecoveryFixture(t),before=readFileSync(f.requestRef.path);const result=await f.recover();
  assert.equal(result.status,'FAILED');assert.equal(result.code,'ASR_RESOURCE_CHANGED');assert.equal(result.processSettled,true);
@@ -201,7 +277,7 @@ for encoder,codec,formal_count in [('hevc_videotoolbox','hevc',1),('copy','hevc'
   assert encoding['previewVideoEncodeCount']==(2 if codec=='hevc' else 1)
   assert encoding['previewRemuxCount']==(0 if pcm or codec=='hevc' else 1)
 `;
- const run=spawnSync('python3',['-I','-B','-c',script,new URL('app/input/packages/dsh-local-media-drawing/render_editing.py',root).pathname],{encoding:'utf8'});
+ const run=spawnSync('python3',['-I','-B','-c',script,fileURLToPath(new URL('app/input/packages/dsh-local-media-drawing/render_editing.py',root))],{encoding:'utf8'});
  assert.equal(run.status,0,run.stderr||run.stdout);
 });
 
@@ -247,6 +323,30 @@ test('readPreparation issues visual context for the same verified quiescent atte
  for(const key of ['transcriptSha256','wavSha256','words','offset','nextOffset','totalWords'])assert.equal(Object.hasOwn(value.selection,key),false);
  assert.equal(value.preparation.hostAdopted,false);assert.equal(f.recoverCalls(),1);assert.equal(value.preparation.recovery.action,'retryInference');assert.equal(f.renderCalls.length,0);
  assert.ok(f.ingestChecks()>0);assert.deepEqual(f.record,before);
+});
+for(const basis of ['speech','visual'])test('installed runtime relocation keeps the original '+basis+' preparation readable',async t=>{
+ const f=visualContextFixture(t);
+ f.engine.bindings.assertContentReadPath=path=>assert.ok(path.startsWith(f.record.cwd+'/'));
+ if(basis==='speech'){
+  const wav={path:join(f.record.cwd,'settled.wav'),sha256:digest('settled wav')};writeFileSync(wav.path,'settled wav');
+  const bytes=JSON.stringify({schema_version:'baishang-local-wav-transcript.v1',status:'TRANSCRIBED_NOT_QC',source:{sha256:wav.sha256,samples:160000},words:[{word:'原片',start:1,end:2}]});
+  const transcript={path:join(f.record.cwd,'settled.json'),sha256:digest(bytes)};writeFileSync(transcript.path,bytes);
+  Object.assign(f.record.attempts[0],{status:'TRANSCRIBED_NOT_QC',result:{...f.record.attempts[0].result,status:'TRANSCRIBED_NOT_QC',emptyResult:false,content:{transcriptRefs:[transcript],wav}}});
+  f.setObservation(f.record.attempts[0].result);
+ }
+ // The old bundle is absent; its executable bytes, source, transcript and operation are unchanged.
+ f.record.selection.runtime=Object.fromEntries(Object.entries(f.record.selection.runtime).map(([name,pin])=>[name,{...pin,path:'/Volumes/old-app/'+name}]));
+ f.record.selection.asrRuntime=Object.fromEntries(Object.entries(f.record.selection.asrRuntime).map(([name,pin])=>[name,{...pin,path:'/Volumes/old-app/'+name}]));
+ f.record.selection.selected.fonts=[{fontId:'classic-cover-title',path:'/Volumes/old-app/title.otf',sha256:digest('old font'),faceIndex:0,family:'Saved',style:'Black'}];
+ f.record.intentDigest=styleSha256(f.record.selection);
+ const before=structuredClone(f.record),result=await f.read();
+ assert.equal(result.selection.operationId,before.operationId);assert.equal(result.selection.attemptId,before.currentAttemptId);
+ assert.equal(basis==='speech'?result.selection.words[0].text:result.selection.basis,basis==='speech'?'原片':'VISUAL_FRAMES');
+ assert.deepEqual(f.record,before);assert.equal(f.renderCalls.length,0);assert.ok(f.recoverCalls()>0);
+ if(basis==='speech'){
+  f.engine.bindings.asrRuntime={...f.engine.bindings.asrRuntime,worker:{...f.engine.bindings.asrRuntime.worker,sha256:'a'.repeat(64)}};
+  await assert.rejects(f.read(),{code:'ASR_RUNTIME_CHANGED'});
+ }
 });
 test('visual context cannot manufacture pagination or cross cancelled, active, changed-source or changed-attempt fences',async t=>{
  for(const kind of ['page','cancelled','active','source','attempt','ingest'])await t.test(kind,async t=>{
@@ -343,17 +443,17 @@ test('I2 an old UNKNOWN stays a query and is never re-run; the visual fallback s
 // ingest access check; original source, frozen-input identity and unauthorized range edits still reject.
 // Its own fixture is block-scoped; it shares this file's source hooks, engine and digest.
 {
-const {createDefaultStyles,getStyle,setStyle}=await import(new URL('core/packages/settings/video-settings/src/style.ts',root));
+const {createDefaultStyles,getStyle,setStyle}=await import(new URL('packages/settings/video-settings/src/style.ts',root));
 const REACHED=Object.assign(Error('REACHED_INGEST_VERIFY'),{code:'REACHED_INGEST_VERIFY'});
 async function fixture(t,{sourceId=false}={}){
  const cwd=realpathSync(mkdtempSync(join(tmpdir(),'i1-plan-')));t.after(()=>rmSync(cwd,{recursive:true,force:true}));
  const accountOwner={platformOrigin:'https://r68.invalid',memberId:'member'},ownerKey=styleSha256(accountOwner);
  const task={sessionId:'session',taskId:'task'},operationId='selection-operation',ref=p=>{writeFileSync(join(cwd,p),p);return {path:join(cwd,p),sha256:digest(p)};};
- const original={kind:'video',...ref('original.mp4')},working={kind:'video',...ref('working.mov')},transcript=ref('words.json'),wav=ref('speech.wav');
+ const original={kind:'video',...ref('original.mp4')},working={kind:'video',...ref('working.mov')},transcript=ref('words.json'),wav=ref('speech.wav'),font={...ref('subtitle.otf'),fontId:'classic-subtitle',faceIndex:0,family:'Saved',style:'Regular'};
  const captured={accountOwner,generation:'g',ownerEpoch:'epoch',assertCurrent(){}};let verified=0;
  const engine=new VideoSettingsEngine({root:join(cwd,'store'),captureOwner:()=>captured,
   session:id=>id===task.sessionId?{id,cwd,accountOwner,currentTask:task}:undefined,assertContentReadPath(){},
-  capabilities:async()=>({rendererIdentity:{build:'fixture'},fonts:[],samples:[]}),lookupExecution:async()=>undefined,
+  capabilities:async()=>({rendererIdentity:{build:'fixture'},fonts:[font],samples:[]}),lookupExecution:async()=>undefined,
   reserveExecution:async()=>{throw Error('unexpected reserve');},ingestExecution:async()=>{throw Error('unexpected ingest');},
   verifyIngest:async(_ingest,control)=>{await control.assertCurrent();verified++;throw REACHED;}});
  t.after(()=>engine.close());
@@ -429,4 +529,204 @@ test('B-I2 an active writer with a settled TRANSCRIBED_NOT_QC attempt exposes no
  // Control: once the operation is gone, the same settled transcription takes the existing transcribed selection path.
  f.engine.asrOperations.clear();
  await assert.rejects(f.read(),{code:'TEST_SELECTION_EVIDENCE'});assert.equal(evidence,1);
+});
+
+
+test('settled empty speech stays a failed speech result while its original visual preparation remains readable',async t=>{
+ const f=visualContextFixture(t),source=f.record.selection.selected.source;
+ f.engine.bindings.assertContentReadPath=path=>assert.equal(path,source.path);
+ const empty={...f.record.attempts[0].result,status:'TRANSCRIBED_NOT_QC',processSettled:true,emptyResult:true,semanticQC:'UNVERIFIED',warnings:[],content:{transcriptRefs:[{path:source.path,sha256:source.sha256}],wav:{path:source.path,sha256:source.sha256}}};
+ f.record.attempts[0].result=structuredClone(empty);f.record.attempts[0].errorCode='ASR_EMPTY_RESULT';f.setObservation(empty);
+ const before=structuredClone(f.record);let adopted=0;const original=f.engine.bindings.asrPreparation;
+ f.engine.bindings.asrPreparation=async(...args)=>{if(args[0].action==='adopt')adopted++;return original(...args);};
+ const result=await f.read();assert.equal(result.preparation.status,'FAILED');assert.equal(result.preparation.processSettled,true);
+ assert.equal(result.preparation.speechEvidence,'EMPTY_TRANSCRIPTION_UNEXPLAINED');assert.equal(result.selection.basis,'VISUAL_FRAMES');
+ assert.equal(result.selection.attemptId,f.record.currentAttemptId);assert.equal(adopted,0);assert.equal(f.renderCalls.length,0);assert.deepEqual(f.record,before);
+});
+
+
+test('saved preparation passes its own producer to existing ingest verification',async t=>{
+ const f=visualContextFixture(t);let checked=0;
+ f.engine.bindings.verifyIngest=async(ingest,control)=>{checked++;assert.deepEqual(ingest,f.record.selection.selected.ingest);
+  assert.deepEqual(control.historicalProducer,{rendererIdentity:f.record.selection.rendererIdentity,runtime:f.record.selection.runtime});await control.assertCurrent();};
+ await f.engine.checkAsrSelection(f.record.selection,f.id,undefined,f.controller.signal,true);assert.equal(checked,1);
+});
+
+
+test('frozen cover rejection identifies the field and permits preserving the original title',()=>{
+ const record={operationId:'original',currentAttemptId:'attempt',selection:{selected:{source:{kind:'video'},content:{title:'原任务标题'}}},
+  attempts:[{attemptId:'attempt',frameEvidence:{planUse:{assistantMessageSeq:10},coverRequirements:{title:false,subtitle:true,frame:true},frames:[]}}]};
+ const before=structuredClone(record),plan={attemptId:'attempt',cover:{title:'替换标题'}};
+ assert.throws(()=>materializeSelectionCover(record,plan),error=>error.code==='SELECTION_COVER_INVALID'
+  &&error.field==='selectionPlan.cover.title'&&error.execution?.state==='NOT_STARTED'&&/省略/.test(error.hint));
+ assert.equal(materializeSelectionCover(record,{...plan,cover:{title:'原任务标题'}}).content.title,'原任务标题');
+ assert.equal(materializeSelectionCover(record,{...plan,cover:{subtitle:'已观察的画面'}}).content.title,'原任务标题');
+ assert.throws(()=>materializeSelectionCover(record,{...plan,cover:{title:''}}),{code:'SELECTION_COVER_INVALID'});
+ assert.deepEqual(record,before);
+});
+
+test('visual preparation survives a verifier update through original producer verification without rewriting evidence',async t=>{
+ const f=visualContextFixture(t),before=structuredClone(f.record);let verified=0;
+ f.engine.bindings.capabilities=async()=>({rendererIdentity:{build:'new-validator'}});
+ f.engine.bindings.verifyIngest=async(_ingest,control)=>{await control.assertCurrent();verified++;
+  assert.deepEqual(control.historicalProducer,{rendererIdentity:f.record.selection.rendererIdentity,runtime:f.record.selection.runtime});};
+ const value=await f.read();assert.equal(value.selection.basis,'VISUAL_FRAMES');assert.ok(verified>0);assert.deepEqual(f.record,before);
+ f.engine.bindings.verifyIngest=async()=>{throw Object.assign(Error('changed producer'),{code:'EDIT_INGEST_CONTRACT_INVALID'});};
+ await assert.rejects(f.read(),{code:'EDIT_INGEST_CONTRACT_INVALID'});assert.deepEqual(f.record,before);assert.equal(f.renderCalls.length,0);
+});
+
+
+test('writer exit observes ESRCH across native error realms and never accepts EPERM or a live PID',async t=>{
+ const {default:vm}=await import('node:vm');
+ for(const mode of ['native-absent','foreign-absent','native-denied','foreign-denied','alive'])await t.test(mode,t=>{
+  const f=fixture(t);f.record.attempts[0].writer={pid:process.pid+100000,instanceId:'previous-host'};
+  Object.assign(f.record.attempts[0].result,{status:'TRANSCRIBED_NOT_QC',emptyResult:true,processSettled:true});
+  const kill=process.kill,code=mode.endsWith('absent')?'ESRCH':'EPERM';
+  const error=mode.startsWith('foreign')?vm.runInNewContext(`Object.assign(new Error('native process status'),{code:'${code}'})`):Object.assign(new Error('native process status'),{code});
+  process.kill=(pid,signal)=>{assert.equal(pid,f.record.attempts[0].writer.pid);assert.equal(signal,0);if(mode==='alive')return true;throw error;};
+  try {assert.equal(f.engine.writerQuiescent(f.record,f.id),mode.endsWith('absent'));}
+  finally {process.kill=kill;}
+ });
+});
+
+test('final render verification retains the original ingest producer through beforeFreeze and evidence checks',async t=>{
+ for(const mode of ['original','relocated','no-record','wrong-task','wrong-operation','wrong-owner','wrong-workspace','runtime-drift','ingest-drift','source-drift','producer-drift-during-check','revoked'])await t.test(mode,async t=>{
+  const f=fixture(t),source=f.record.selection.selected.source,originalRenderer=structuredClone(f.record.selection.rendererIdentity),currentRenderer={build:'current-executor'};
+  const ingest={originalSource:structuredClone(source),workingSource:structuredClone(source),normalization:{implementationSha256:'a'.repeat(64)},clock:{durationSeconds:10}};
+  f.record.selection.selected.ingest=structuredClone(ingest);
+  const input={schemaVersion:1,mode:'final',source,content:{},runtime:structuredClone(f.engine.bindings.runtime),snapshot:{
+   sessionId:f.record.task.sessionId,taskId:f.record.task.taskId,operationId:f.record.operationId,ingest:structuredClone(ingest),rendererIdentity:currentRenderer,fonts:[],styles:{},targets:[]}};
+  const before=structuredClone(input);let verified=0;
+  f.engine.bindings.capabilities=async()=>({rendererIdentity:currentRenderer,fonts:[],samples:[]});
+  f.engine.bindings.verifyIngest=async(value,control)=>{
+   assert.deepEqual(value,ingest);verified++;
+   assert.deepEqual(control.historicalProducer,mode==='no-record'?undefined:{rendererIdentity:originalRenderer,runtime:f.record.selection.runtime});
+   if(mode==='producer-drift-during-check')f.record.selection.rendererIdentity={build:'forged-later'};
+   await control.assertCurrent();
+  };
+  if(mode==='relocated')f.record.selection.runtime=Object.fromEntries(Object.entries(input.runtime).map(([role,pin])=>[role,{...pin,path:'/Volumes/old-app/'+role}]));
+  if(mode==='no-record')f.engine.bindings.asrPreparation=async()=>null;
+  if(mode==='wrong-task')f.record.task={...f.record.task,taskId:'different'};
+  if(mode==='wrong-operation')f.record.operationId='different';
+  if(mode==='wrong-owner')f.record.ownerKey='other-owner';
+  if(mode==='wrong-workspace')f.record.cwd+='/other';
+  if(mode==='runtime-drift')f.record.selection.runtime={...input.runtime,ffmpeg:{...input.runtime.ffmpeg,sha256:'f'.repeat(64)}};
+  if(mode==='ingest-drift')f.record.selection.selected.ingest.normalization.implementationSha256='b'.repeat(64);
+  if(mode==='source-drift')writeFileSync(source.path,'changed source');
+  if(mode==='revoked')f.revoke();
+  const run=()=>f.engine.verifyInput(input,f.id,undefined,async()=>{f.id.check();},f.controller.signal);
+  if(['original','relocated','no-record'].includes(mode)){await run();await run();assert.equal(verified,2);}
+  else await assert.rejects(run());
+  assert.deepEqual(input,before,'the current executor snapshot and original ingest stay unchanged');
+ });
+});
+
+
+test('visual plan completion retains failed empty speech and commits only the original frame plan',async t=>{
+ for(const mode of ['valid','subtitle','dialogue','changed-request','changed-attempt','duration','missing-commit'])await t.test(mode,async t=>{
+  const f=visualContextFixture(t),r=f.record;
+  r.selection.request.targets=[{kind:'editing'}];
+  if(mode==='subtitle')r.selection.request.targets.push({kind:'subtitle'});
+  if(mode==='dialogue')r.selection.request.dialogueReview=true;
+  r.selection.selected.editing.pause='moderate';r.selection.selected.editing.targetDuration=mode==='duration'?{mode:'range',minSeconds:8,maxSeconds:10}:{mode:'source'};
+  r.intentDigest=styleSha256(r.selection);
+  const plan={basis:'VISUAL_FRAMES',attemptId:r.currentAttemptId,ranges:[{startSeconds:1,endSeconds:3}],reason:'Only the original visual frames',
+   evidenceFrames:[{operationId:r.operationId,attemptId:r.currentAttemptId,frameId:'f'.repeat(64)}]};
+  const request={...structuredClone(r.selection.request),ownerEpoch:'epoch',selectionPlan:plan};
+  if(mode==='changed-request')request.content={title:'foreign'};
+  if(mode==='changed-attempt')plan.attemptId='foreign';
+  let writes=0;const before=structuredClone(r.attempts);
+  f.engine.bindings.asrPreparation=async input=>{if(input.action==='plan'){writes++;assert.deepEqual(input.plan,plan);if(mode==='missing-commit')return null;r.selectionPlan=structuredClone(plan);}else assert.equal(input.action,'read');return structuredClone(r);};
+  const run=()=>f.engine.completeSelection(request,r,f.id,undefined,f.controller.signal);
+  if(mode==='valid'){const complete=await run();assert.deepEqual(complete.selectionPlan,plan);assert.equal(writes,1);}
+  else await assert.rejects(run());
+  assert.deepEqual(r.attempts,before);assert.equal(f.recoverCalls(),0);assert.equal(f.renderCalls.length,0);
+  assert.equal(r.selection.selected.editing.pause,'moderate');
+ });
+});
+
+test('visual plan render lifecycle owns only its registered activity through the renderer boundary',async t=>{
+ for(const mode of ['valid','parallel','full-source-clock','partial-source-clock','foreign','removed','aborted','active-before','live-writer','revoked'])await t.test(mode,async t=>{
+  const f=visualContextFixture(t),r=f.record;
+  delete f.engine.render; // Real render wrapper, renderInternal and completeSelection, without spies on these methods.
+  const {createDefaultStyles,getStyle,setStyle}=await import(new URL('packages/settings/video-settings/src/style.ts',root));
+  const defaults=createDefaultStyles();
+  r.selection.selected.styles=setStyle(defaults,{kind:'editing'},getStyle(defaults,{kind:'editing'}));
+  r.selection.selected.editing=structuredClone(r.selection.selected.styles.editing);
+  r.selection.selected.defaultsRevision=styleSha256(r.selection.selected.styles);
+  r.selection.request={action:'render',task:r.task,operationId:r.operationId,targets:[{kind:'editing'}],
+   source:{path:r.selection.selected.source.path,sha256:r.selection.selected.source.sha256},content:{},selectionGoal:'保留原静音画面'};
+  r.intentDigest=styleSha256(r.selection);
+  r.attempts[0].result={...r.attempts[0].result,status:'TRANSCRIBED_NOT_QC',emptyResult:true,processSettled:true};
+  const plan={basis:'VISUAL_FRAMES',attemptId:r.currentAttemptId,ranges:[{startSeconds:1,endSeconds:3}],reason:'Only the original visual frames',
+   evidenceFrames:[{operationId:r.operationId,attemptId:r.currentAttemptId,frameId:'f'.repeat(64)}]};
+  if(mode.endsWith('source-clock')){
+   const actual=JSON.parse(readFileSync(new URL('./fixtures/visual-full-source-clock-20261114.json',import.meta.url),'utf8'));
+   r.selection.selected.ingest=structuredClone(actual.ingest);
+   const ingest=r.selection.selected.ingest;
+   ingest.originalSource=structuredClone(r.selection.selected.source);ingest.workingSource=structuredClone(r.selection.selected.source);
+   ingest.normalization.receipt.sourceSha256=ingest.originalSource.sha256;ingest.normalization.receipt.workingSha256=ingest.workingSource.sha256;
+   r.selection.request.clip=structuredClone(actual.clip);plan.ranges=structuredClone(actual.ranges);
+   if(mode==='partial-source-clock'){r.selection.request.clip.endSeconds=10;plan.ranges[0].endSeconds=9;}
+   r.intentDigest=styleSha256(r.selection);
+  }
+  const request={...structuredClone(r.selection.request),ownerEpoch:'epoch',selectionPlan:plan};
+  const key=f.engine.asrKey(f.id,r.task,r.operationId),foreign={controller:new AbortController(),operation:Promise.resolve({})};
+  if(mode==='active-before')f.engine.asrOperations.set(key,foreign);
+  if(mode==='live-writer')r.attempts[0].writer.instanceId='other-live-writer';
+  const original=structuredClone(r.attempts);let plans=0,reservations=0,renders=0,checked=false;
+  f.engine.bindings.asrPreparation=async input=>{
+   if(input.action==='plan'){plans++;r.selectionPlan=structuredClone(input.plan);}
+   else assert.equal(input.action,'read');
+   return structuredClone(r);
+  };
+  f.engine.bindings.capabilities=async()=>({rendererIdentity:r.selection.rendererIdentity,fonts:[],samples:[]});
+  f.engine.bindings.lookupExecution=async()=>undefined;
+  f.engine.bindings.taskHistory=async()=>({exists:false});
+  f.engine.bindings.readTaskDisplayInputs=async(_request,_captured,options)=>{await options.assertCurrent();return null;};
+  const verify=f.engine.bindings.verifyIngest;
+  f.engine.bindings.verifyIngest=async(ingest,control)=>{
+   if(!checked){
+    checked=true;const current=f.engine.asrOperations.get(key);assert.ok(current);
+    if(mode==='foreign')f.engine.asrOperations.set(key,foreign);
+    if(mode==='removed')f.engine.asrOperations.delete(key);
+    if(mode==='aborted')current.controller.abort();
+    if(mode==='revoked')f.revoke();
+    if(mode==='parallel'){
+     await assert.rejects(f.engine.render(request,f.id,{sessionId:r.task.sessionId},f.controller.signal),{code:'SELECTION_PREPARATION_UNAVAILABLE'});
+     const read=await f.read();assert.equal(read.selection,undefined);assert.equal(f.engine.asrOperations.get(key),current);
+    }
+   }
+   return verify(ingest,control);
+  };
+  const reached=Object.assign(Error('controlled renderer port exit'),{code:'TEST_RENDERER_REACHED'});
+  f.engine.bindings.reserveExecution=async input=>{
+   reservations++;assert.ok(f.engine.asrOperations.has(key));
+   assert.equal(input.snapshot.editing.pause,'preserve');assert.equal(input.snapshot.editing.selection.mode,'keep');
+   assert.equal(input.snapshot.asr,undefined);
+   if(mode.endsWith('source-clock')){
+    const end=mode==='full-source-clock'?362/24:9;
+    assert.deepEqual(input.snapshot.editing.selection.ranges,[{startSeconds:0,endSeconds:end}]);
+    assert.deepEqual(input.snapshot.clip,{startSeconds:0,endSeconds:mode==='full-source-clock'?362/24:10});
+   }
+   return {operationId:r.operationId,reservationId:'reservation',workId:'work',displayId:'display',version:1};
+  };
+  f.engine.bindings.ingestExecution=async()=>{};
+  f.engine.bindings.allocateRun=async()=>{const path=join(r.cwd,'renderer-run');mkdirSync(path,{recursive:true});return path;};
+  f.engine.bindings.prepareExecution=async()=>{};
+  f.engine.bindings.releaseExecution=async()=>{};
+  f.engine.bindings.requestSha256=input=>styleSha256(input);
+  f.engine.bindings.render=async(input,control)=>{
+   renders++;assert.equal(input.editing.pause,'preserve');assert.equal(input.editing.selection.mode,'keep');
+   assert.equal(input.content.transcripts,undefined);assert.ok(f.engine.asrOperations.has(key));
+   await control.beforeFreeze();await control.freeze();throw reached;
+  };
+  const run=()=>f.engine.render(request,f.id,{sessionId:r.task.sessionId},f.controller.signal);
+  if(['valid','parallel','full-source-clock','partial-source-clock'].includes(mode)){
+   await assert.rejects(run(),error=>error===reached);assert.equal(plans,1);assert.equal(reservations,1);assert.equal(renders,1);
+  }else{await assert.rejects(run());assert.equal(plans,0);assert.equal(reservations,0);assert.equal(renders,0);}
+  if(['foreign','active-before'].includes(mode)){assert.equal(f.engine.asrOperations.get(key),foreign);f.engine.asrOperations.delete(key);}
+  else assert.equal(f.engine.asrOperations.has(key),false);
+  assert.deepEqual(r.attempts,original);assert.equal(f.recoverCalls(),0);assert.equal(r.selection.selected.editing.pause,'moderate');
+ });
 });

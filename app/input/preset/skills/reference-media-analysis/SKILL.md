@@ -5,7 +5,7 @@ description: 分析用户提供的本地 MP4/MOV 参考素材，生成实测元�
 
 # 本地参考媒体分析
 
-主员工先调用 local_materials_memory 获取当前目录，再用 baishang_media_prepare 登记该目录内 media_path（相对路径）与 media_sha256。可同时登记 transcript_path/transcript_sha256 与 capability_path/capability_sha256。不猜旧路径，不把凭据、账号或授权原话作为输入。
+主员工先调用 local_materials_memory 获取当前默认查找目录，再用 baishang_media_prepare 登记 media_path 与 media_sha256；media_path 为实际会话 cwd 相对的规范路径或已明确的绝对路径，不把相对路径默认为素材 root 相对。默认目录缺省为用户 Downloads，它不是读取围栏；仍须核实际权限、文件身份和 SHA。可同时登记 transcript_path/transcript_sha256 与 capability_path/capability_sha256。不猜旧路径，不把凭据、账号或授权原话作为输入。
 
 现有人工转录导入使用 transcript-import.v1：来源 USER_LOCAL_IMPORT_NOT_ASR、同源 media_sha256、递增不重叠 start/end/text。能力文件使用 model-capability-attestation.v1：模型 ID、操作员确认、证据引用与 SHA、时长上限和画幅列表；这只是来源声明，不能视作供应商实时验证。
 
@@ -23,7 +23,7 @@ ASR launcher 输出的 baishang-local-wav-transcript.v1 / TRANSCRIBED_NOT_QC 与
 
 ## 已审本地 ASR 导入接口
 
-沿现有主员工 baishang_media_prepare 的材料路径模式传 media_path（当前素材根内相对路径）及 media_sha256，另加以下三项，必须齐全：
+沿现有主员工 baishang_media_prepare 的材料路径模式传 media_path（会话 cwd 相对规范路径或明确绝对路径）及 media_sha256，另加以下三项，必须齐全：
 
 - asr_transcript_path：同 workspace/media-output/run-* 中最终转录 JSON 的规范绝对路径。
 - asr_transcript_sha256：该 JSON 的真实 SHA256。

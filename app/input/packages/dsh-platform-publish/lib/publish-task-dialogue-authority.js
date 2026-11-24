@@ -1,9 +1,18 @@
+import { taskQuestionAnswers, taskQuestionText } from '../../dsh-delivery-results/lib/task-question-source.js';
 import {bytesDigest, normalizeHumanCommandText, PlatformBridgeError, isRecord} from './contracts.js';
 import {getPlatformRegistration} from './platform-registry.js';
 
 const digest=text=>bytesDigest(Buffer.from(text,'utf8'));
 export const publishEventText=event=>normalizeHumanCommandText((Array.isArray(event?.data?.content)?event.data.content:[])
   .filter(p=>p?.type==='text'&&typeof p.text==='string').map(p=>p.text).join('\n'));
+
+// The same occurrence retains its root across native redelivery; a later day
+// is a separate run of the approved definition. Other task identities stay byte-identical.
+export function publishTaskRootId(authority) {
+  const key=['baishang-direct-human-publish-intent.v1',authority.humanMessageId,authority.turn,authority.authorizationText];
+  if(authority.planContext?.kind==='schedule')key.push(authority.planContext.id,authority.planContext.execution_id);
+  return digest(JSON.stringify(key));
+}
 
 // The employee selects meaning and references. Only native session events can
 // supply source text, time, turn and question answers; never model arguments.
@@ -73,21 +82,22 @@ export function resolvePublishCleanupIntent(events,isDirectHumanSource,currentHu
 
 // The root employee resolves meaning. Host code binds its execution to actual
 // user events and existing native task calls, never to a word/phrase classifier.
-export function resolvePublishTaskDialogue(events,currentIndex,isDirectHumanSource,{platforms,taskIntentId}={}) {
+export function resolvePublishTaskDialogue(events,currentIndex,isDirectHumanSource,{platforms,taskIntentId}={},session) {
   const current=events[currentIndex];
   if(current?.type!=='user/message'||current.data?.role!=='user'||!isDirectHumanSource(current.data?.source))return null;
   const hasTask=taskIntentId!==undefined;
   const unbound=()=>{throw new PlatformBridgeError('DIRECT_PUBLISH_TASK_SOURCE_UNBOUND','原任务ID必须对应本会话实际人工来源，并由发布器核实持久作品绑定',409);};
   if(hasTask&&(typeof taskIntentId!=='string'||!/^[a-f0-9]{64}$/.test(taskIntentId)))unbound();
-  let turn=null,lastHuman=null;
+  let turn=null,lastHuman=null,previousHuman=null;
+  const taskText = (event, turn) => taskQuestionText(publishEventText(event), taskQuestionAnswers(session, events, event, turn));
   const matches=[];
   for(let i=0;i<=currentIndex;i++) {
     const event=events[i],data=event?.data;
     if(event?.type==='turn/start')turn=data?.turn;
     if(event?.type==='user/message'&&data?.role==='user'&&isDirectHumanSource(data.source)) {
-      lastHuman={event,turn};
+      previousHuman=lastHuman;lastHuman={event,turn};
       if(hasTask&&typeof data.id==='string'&&data.id&&Number.isSafeInteger(turn)&&turn>=0&&
-          digest(JSON.stringify(['baishang-direct-human-publish-intent.v1',data.id,turn,publishEventText(event)]))===taskIntentId)
+          digest(JSON.stringify(['baishang-direct-human-publish-intent.v1',data.id,turn,taskText(event,turn)]))===taskIntentId)
         matches.push(lastHuman);
     }
   }
@@ -95,12 +105,32 @@ export function resolvePublishTaskDialogue(events,currentIndex,isDirectHumanSour
   // A pathname and an attempted tool call prove neither task creation nor a
   // continuation. New work uses the actual current human. Continuations name
   // the returned task root; the publisher validates its durable source next.
+  // A scheduled occurrence's root also hashes its schedule, its execution and the plan edits approved before it ran,
+  // so no message of this session reproduces it. Name it for the publisher, which admits only its own durable record
+  // of a schedule run in this same session. The current human stays the source of this request; no plan authority,
+  // and no explicit_task_root_id, is conferred here.
+  if(hasTask&&matches.length===0) {
+    const text=taskText(lastHuman.event,lastHuman.turn);
+    if(!text||typeof lastHuman.event.data.id!=='string'||typeof session?.header?.id!=='string'||!session.header.id)unbound();
+    return {authorizationText:text,requestedPlatforms:platforms??[],useDefaultPlatforms:platforms==null,
+      dialogueContext:{schema_version:'publish-task-dialogue-authority.v1',inherited:true,
+        origin_human_message_id:lastHuman.event.data.id,origin_turn:lastHuman.turn,origin_authorization_text:text,
+        origin_text_sha256:digest(text),current_human_message_id:current.data.id,
+        scheduled_task_root_id:taskIntentId,session_id:session.header.id,
+        question_answers:[],cleanup_facts:[]}};
+  }
   if(hasTask&&matches.length!==1)unbound();
-  const origin=hasTask?matches[0]:lastHuman;
-  const text=publishEventText(origin.event);
+  // A short continuation of a submitted form retains that adjacent native
+  // request as the first publish source. It still requires the preview card;
+  // unrelated history and unpaired/model-provided answers cannot supply it.
+  const continuedForm=!hasTask && /^继续[。！!\s]*$/u.test(publishEventText(current))
+    && previousHuman && taskQuestionAnswers(session,events,previousHuman.event,previousHuman.turn).length>0;
+  const origin=hasTask?matches[0]:continuedForm?previousHuman:lastHuman;
+  const text=taskText(origin.event,origin.turn);
   if(!text||typeof origin.event.data.id!=='string')return null;
   return {authorizationText:text,requestedPlatforms:platforms??[],useDefaultPlatforms:platforms==null,
-    ...(origin.event!==current?{dialogueContext:{schema_version:'publish-task-dialogue-authority.v1',inherited:true,
+    ...(continuedForm?{sourceHuman:origin.event,sourceTurn:origin.turn}:{}),
+    ...(origin.event!==current&&!continuedForm?{dialogueContext:{schema_version:'publish-task-dialogue-authority.v1',inherited:true,
       origin_human_message_id:origin.event.data.id,origin_turn:origin.turn,origin_authorization_text:text,
       origin_text_sha256:digest(text),current_human_message_id:current.data.id,
       explicit_task_root_id:taskIntentId,

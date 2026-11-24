@@ -1,0 +1,77 @@
+{
+  "schema_version": "ark-official-doc-index.v2",
+  "captured_at": "2026-10-14T19:55:52.000Z",
+  "authority": "SIGNED_BUNDLE_ONLY",
+  "workspace_copy": "INFORMATIONAL",
+  "sources": [
+    {
+      "url": "https://docs.volcengine.com/docs/ark/create-video-generation-task-api?lang=zh",
+      "purpose": "capabilities, pixels, duration, reference inputs and task response",
+      "observed": "2026-10-15",
+      "facts": [
+        "reference generation adaptive chooses from listed ratios; first-frame/edit/extend are different modes and not supported by this catalog consumer",
+        "v2.5 4..30 seconds, v2.0 4..15; adaptive -1",
+        "v2.5 supports up to 10 audio references, v2.0 up to 3; not evidence of voice identity or synchronization",
+        "safety_identifier identifies a fixed end user, not per-request correlation"
+      ],
+      "verification": "PUBLIC_DOCUMENT_ONLY"
+    },
+    {
+      "url": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
+      "purpose": "current official reference rates and estimation",
+      "observed": "2026-10-15",
+      "facts": [
+        "rates are encoded by model, resolution and input-video presence in catalog",
+        "formula uses output pixels/fps and total input-video plus output duration",
+        "with-video minimum-token data is linked separately; table content not accessible through this run",
+        "catalog 24-hour quote-validity is a local conservative product policy, not a supplier guarantee",
+        "actual usage, supplier invoice and member debit remain separate"
+      ],
+      "verification": "PUBLIC_DOCUMENT_ONLY"
+    },
+    {
+      "url": "https://bytedance.larkoffice.com/wiki/FXaYwxzJ5i5Zdik32ipcWzt7nxd?table=tblheIYDXXwYM43b&view=vew2CR2JYM",
+      "purpose": "official pricing page-linked minimum-token table",
+      "observed": "2026-10-15",
+      "verification": "NOT_READ_TOOL_UNAVAILABLE"
+    },
+    {
+      "url": "https://docs.volcengine.com/docs/ark/list-video-generation-tasks-api?lang=zh",
+      "purpose": "reconcile unknown submission",
+      "observed": "2026-10-15",
+      "facts": [
+        "list filters model/endpoint/status/task ID and paginates; retains recent seven days",
+        "observed response lacks original prompt digest or trustworthy per-request correlation",
+        "unique similar result and no result cannot adopt an ID, prove non-creation or authorize repost",
+        "429/5xx/post-send timeout/2xx without ID do not imply no creation"
+      ],
+      "verification": "PUBLIC_DOCUMENT_ONLY"
+    },
+    {
+      "url": "https://docs.volcengine.com/docs/ark/seedance-2-5-prompt-guide?lang=en",
+      "purpose": "separate visual/voice reference mapping",
+      "observed": "2026-10-15",
+      "facts": [
+        "guide maps ordered image/audio references to separate subjects",
+        "separate voice references must propagate through actual payload, receipt and QC",
+        "no real provider listening/identity/sync test performed"
+      ],
+      "verification": "PUBLIC_DOCUMENT_ONLY"
+    }
+  ],
+  "provider_reconciliation": {
+    "original_task_id_from_ledger": "COLLECT_ONLY",
+    "exact_request_association": "REQUIRES_PROVIDER_PROOF",
+    "unique_similar": "UNKNOWN",
+    "no_match": "UNKNOWN",
+    "automatic_create_retry": false
+  },
+  "acceptance": {
+    "supplier_contract": "DOCUMENTED",
+    "minimum_video_tokens": "NOT_VERIFIED",
+    "actual_voices": "NOT_RUN",
+    "paid_generation": "NOT_RUN",
+    "model_recovery_rate": "NOT_RUN",
+    "billing": "NOT_RUN"
+  }
+}

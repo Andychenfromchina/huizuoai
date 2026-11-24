@@ -1,1 +1,0 @@
-{"version":3,"file":"typert.remote-client.d.ts","names":["catalog","delete","history","list","update"],"sources":["../src/index.ts"],"sourcesContent":[null],"mappings":";;;;;;;;;IA+SQA,O;IAuCAC,M;IArBAC,O;IAhCAC,I;IAgFAC,M;;;IAlEAJ,kB;IAuCAC,iB;IArBAC,kB;IAhCAC,e;IAgFAC,iB","ignoreList":[]}

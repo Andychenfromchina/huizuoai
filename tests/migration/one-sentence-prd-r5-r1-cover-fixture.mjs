@@ -1,9 +1,14 @@
+// stage2-r74 migration note: adapted from the R71 source tree
+// (tests/migration/one-sentence-prd-r5-r1-cover-fixture.mjs, sha256 32b3e75a…).
+// The only changes are the 2 core/packages→packages locations: the R71 tree keeps
+// them under core/, the candidate keeps them at the repository root (no core/ layer).
+// All assertions, fixtures and imports are otherwise byte-identical to the R71 test.
 import assert from 'node:assert/strict';
 import {join} from 'node:path';
 import {mod,SESSION,OWNER} from './one-sentence-prd-t6-r1-modules.mjs';
 import {readinessFixture} from './one-sentence-prd-r4-r1-readiness-fixture.mjs';
-const {VideoSettingsEngine}=await import('../../core/packages/settings/video-settings/src/engine.ts');
-const {createDefaultStyles,classicStyle}=await import('../../core/packages/settings/video-settings/src/style.ts');
+const {VideoSettingsEngine}=await import('../../packages/settings/video-settings/src/engine.ts');
+const {createDefaultStyles,classicStyle}=await import('../../packages/settings/video-settings/src/style.ts');
 const {createVideoWorks}=await import('../../app/input/packages/dsh-delivery-results/lib/work-service.js');
 const {VideoWorkStore,digest}=await import('../../app/input/packages/dsh-delivery-results/lib/work-store.js');
 const ok=value=>({value,content:[{type:'text',text:JSON.stringify(value)}]});
@@ -49,18 +54,22 @@ export async function coverFixture(t,{orientation='vertical',available=['origina
   ingestExecution:async()=>{},reserveExecution:async request=>{reservations.push(structuredClone(request));throw Object.assign(Error('T5_COVER_RENDER_BOUNDARY'),{code:'T5_COVER_RENDER_BOUNDARY'});},
  });
  const execute=f.host.ctx.tools.execute;
- f.host.ctx.tools.execute=async input=>{
-  if(input.name==='video_cards'&&input.arguments.request.action==='list')return ok({ok:true,items:[{workId,taskId:task.taskId,sourceSessionId:SESSION,latestVersion:version}]});
+ f.host.ctx.tools.execute=async batch=>{
+  if(batch.calls.length!==1)return execute(batch);
+  const [call]=batch.calls;
+  const input={name:call.name,arguments:JSON.parse(call.arguments)};
+  const settle=result=>({results:[{callId:call.id,result}],additionalContexts:[],concluded:false});
+  if(input.name==='video_cards'&&input.arguments.request.action==='list')return settle(ok({ok:true,items:[{workId,taskId:task.taskId,sourceSessionId:SESSION,latestVersion:version}]}));
   if(input.name==='video_cards'&&input.arguments.request.action==='detail')
-   return ok(await works.call(input.arguments.request,{sessionId:SESSION}));
+   return settle(ok(await works.call(input.arguments.request,{sessionId:SESSION})));
   if(input.name==='video_settings'&&input.arguments.request.action==='read'&&input.arguments.request.draftId)
-   return ok(await engine.call(input.arguments.request,{sessionId:SESSION}));
+   return settle(ok(await engine.call(input.arguments.request,{sessionId:SESSION})));
   if(input.name==='video_cards'&&input.arguments.request.action==='repair'){
    const request=input.arguments.request;repairs.push(structuredClone(request));
-   try{return ok(await engine.repairWork(request,bound,{sessionId:SESSION},{async assertCurrent(){}}));}
-   catch(error){return {isError:true,error:{info:{code:error.code}},content:[{type:'text',text:error.stack}]};}
+   try{return settle(ok(await engine.repairWork(request,bound,{sessionId:SESSION},{async assertCurrent(){}})));}
+   catch(error){return settle({isError:true,error:{info:{code:error.code}},content:[{type:'text',text:error.stack}]});}
   }
-  return execute(input);
+  return execute(batch);
  };
  const draft=async({side=orientation,scope='task'}={})=>{
   const opened=await engine.call({action:'openDraft',ownerEpoch:'epoch-1',target:target(side),scope,

@@ -1,0 +1,148 @@
+{
+  "schema": "huizuo-golden-work-fixture.v1",
+  "class": "version",
+  "synthetic": true,
+  "description": "One work with two completed versions (redo lineage via receipt.redo_of_version): recovery keeps both versions in order with their operations/events index entries; a no-op update never bumps the revision; another member key never reads these bytes.",
+  "ownerKey": "7ff0daf83bdad6b0e66484bd924c1ec3040b072cab88a313987ca993f9899797",
+  "ledger": {
+    "days": {
+      "20251021": 1
+    },
+    "events": {
+      "a16000b5b79a79eef3731fa717d9ad84f23d25bfd1a9b230e6ef940243f40715": {
+        "digest": "3333333333333333333333333333333333333333333333333333333333333333",
+        "version": 2,
+        "workId": "golden-work-version"
+      }
+    },
+    "operations": {
+      "2c85de38fef1d9e3e344e106f3f2285aee4252337d8e20a33a774e77d480725f": {
+        "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+        "version": 1,
+        "workId": "golden-work-version"
+      },
+      "a4ed362084d030a26a5825b0f21b5fa44ee039d5b759450e6d8770420a93a4d8": {
+        "digest": "2222222222222222222222222222222222222222222222222222222222222222",
+        "version": 2,
+        "workId": "golden-work-version"
+      }
+    },
+    "ownerKey": "7ff0daf83bdad6b0e66484bd924c1ec3040b072cab88a313987ca993f9899797",
+    "revision": 1,
+    "schemaVersion": 1,
+    "works": {
+      "golden-work-version": {
+        "cwd": "/golden/cwd",
+        "displayId": "GOLDEN-9001",
+        "grants": {
+          "session": {
+            "enabled": true,
+            "revision": 1
+          }
+        },
+        "task": {
+          "sessionId": "golden-session-works",
+          "taskId": "golden-task-works"
+        },
+        "versions": [
+          {
+            "artifacts": [
+              {
+                "bytes": 2000,
+                "height": 1920,
+                "kind": "video",
+                "parentSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "path": "/golden/out/v1.mp4",
+                "renderGraphVersion": 1,
+                "role": "final-video",
+                "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "width": 1080
+              }
+            ],
+            "kind": "make",
+            "operationId": "golden-op-version-1",
+            "requestDigest": "1111111111111111111111111111111111111111111111111111111111111111",
+            "reservationId": "golden-res-1",
+            "status": "COMPLETED",
+            "version": 1
+          },
+          {
+            "artifacts": [
+              {
+                "bytes": 2000,
+                "height": 1920,
+                "kind": "video",
+                "parentSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "path": "/golden/out/v2.mp4",
+                "renderGraphVersion": 1,
+                "role": "final-video",
+                "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "width": 1080
+              }
+            ],
+            "kind": "make",
+            "operationId": "golden-op-version-2",
+            "receipt": {
+              "artifacts": [
+                {
+                  "bytes": 2000,
+                  "height": 1920,
+                  "kind": "video",
+                  "parentSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "path": "/golden/out/v2.mp4",
+                  "renderGraphVersion": 1,
+                  "role": "final-video",
+                  "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "width": 1080
+                }
+              ],
+              "manifest_path": "/golden/out/v2-manifest.json",
+              "manifest_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "operation_id": "golden-op-version-2",
+              "output_root": "/golden/out",
+              "redo_of_version": 1,
+              "request_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+              "schema_version": "baishang-video-settings-render.v1",
+              "session_id": "golden-session-works",
+              "task_id": "golden-task-works",
+              "version": 2
+            },
+            "requestDigest": "2222222222222222222222222222222222222222222222222222222222222222",
+            "reservationId": "golden-res-2",
+            "status": "COMPLETED",
+            "version": 2
+          }
+        ],
+        "workId": "golden-work-version"
+      }
+    }
+  },
+  "expect": {
+    "revision": 1,
+    "works": {
+      "golden-work-version": {
+        "versions": [
+          [
+            1,
+            "COMPLETED"
+          ],
+          [
+            2,
+            "COMPLETED"
+          ]
+        ]
+      }
+    },
+    "operations": {
+      "2c85de38fef1d9e3e344e106f3f2285aee4252337d8e20a33a774e77d480725f": {
+        "workId": "golden-work-version",
+        "version": 1
+      },
+      "a4ed362084d030a26a5825b0f21b5fa44ee039d5b759450e6d8770420a93a4d8": {
+        "workId": "golden-work-version",
+        "version": 2
+      }
+    },
+    "redoOfVersion": 1
+  }
+}

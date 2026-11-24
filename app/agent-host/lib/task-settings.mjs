@@ -341,8 +341,8 @@ export function createTaskSettingsScope({ records } = {}) {
 }
 
 /** Effective producer defaults, shared with the early dependency check. */
-// Build90 (port of claude-b89-hf12, B11): 抖音 takes a vertical and a horizontal cover and a rendered work has no
-// portrait-as-landscape substitute for it, so a default edit that posts to 抖音 renders both.
+// Ordinary edits produce both orientations for all three platforms. An explicit subset
+// and the previous version's targets remain authoritative for their respective requests.
 export function effectiveEditRequest(args={}, previousCovers) {
   const sourceCopy=args.editing?.outputEncoding?.codec==='source-copy';
   const subtitles=args.subtitles??(sourceCopy?false:args.trim?Boolean(args.subtitleOnly||args.subtitleCues||args.subtitleTracks||args.subtitleFile):true);
@@ -352,8 +352,8 @@ export function effectiveEditRequest(args={}, previousCovers) {
   let editing=args.trim&&args.editing===undefined?{pause:'preserve',audio:{loudness:{enabled:false}}}
     :(!subtitles||authoredCues)&&args.editing?.pause===undefined?{...args.editing,pause:'preserve'}:args.editing;
   if(sourceCopy)editing={...editing,pause:editing?.pause??'preserve',color:editing?.color??{mode:'original'},audio:{originalEnabled:true,originalVolume:1,music:{mode:'none'},...editing?.audio,loudness:{enabled:false,integratedLufs:-16,truePeakDbtp:-1.5,lra:11,...editing?.audio?.loudness}}};
-  const covers=args.covers??(args.subtitleOnly||(sourceCopy||args.trim)&&!args.platforms?.length?[]:
-    args.platforms?.length?args.platforms.flatMap(platform=>platform==='douyin'?[{platform,orientation:'vertical'},{platform,orientation:'horizontal'}]:[{platform,orientation:'vertical'}]):previousCovers??[{platform:'douyin',orientation:'vertical'},{platform:'douyin',orientation:'horizontal'}]);
+  const defaultCovers=['douyin','wechat_channels','kuaishou'].flatMap(platform=>['vertical','horizontal'].map(orientation=>({platform,orientation})));
+  const covers=args.covers??(args.subtitleOnly||(sourceCopy||args.trim)&&!args.platforms?.length?[]:previousCovers??defaultCovers);
   return {sourceCopy,subtitles,editing,covers};
 }
 /** Execution still validates every frozen renderer input and dependency. */

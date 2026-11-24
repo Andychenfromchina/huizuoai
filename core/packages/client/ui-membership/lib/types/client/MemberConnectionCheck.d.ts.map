@@ -1,1 +1,0 @@
-{"version":3,"file":"MemberConnectionCheck.d.ts","sourceRoot":"","sources":["../../../src/client/MemberConnectionCheck.tsx"],"names":[],"mappings":"AACA,OAAO,KAAK,EAAE,kBAAkB,EAAE,MAAM,iBAAiB,CAAA;AAEzD,KAAK,KAAK,GAAG,IAAI,CAAC,kBAAkB,EAAE,eAAe,GAAG,eAAe,GAAG,GAAG,CAAC,CAAA;AAI9E,qFAAqF;AACrF,wBAAgB,qBAAqB,CAAC,EAAE,aAAa,EAAE,aAAa,EAAE,CAAC,EAAE,EAAE,KAAK,+BAkD/E"}

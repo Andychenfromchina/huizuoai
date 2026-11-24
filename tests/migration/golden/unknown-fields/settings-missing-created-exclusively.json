@@ -1,0 +1,21 @@
+{
+  "schema": "huizuo-golden-unknown-fields-fixture.v1",
+  "class": "settings-missing-created-exclusively",
+  "synthetic": true,
+  "byteOrigin": "real-write-path (the creation branch produced the recorded expectation bytes)",
+  "description": "No settings document exists. The real readDesktopSettings creates desktop/settings.json exclusively (flag wx, mode 0600, under a 0700 desktop directory), returns the defaults, and warns nothing; a second read is a pure read that performs no writes. Pins: exact created bytes (2-space JSON + trailing newline), created file mode 0600, created directory mode 0700, zero warnings, second-read no-op.",
+  "layout": "desktop-settings",
+  "files": {},
+  "modes": {},
+  "expect": {
+    "settings": {
+      "updates": {
+        "allowTestAuthPopupWindow": false
+      }
+    },
+    "createdBytes": "{\n  \"updates\": {\n    \"allowTestAuthPopupWindow\": false\n  }\n}\n",
+    "createdMode": "600",
+    "createdDirMode": "700",
+    "warn": 0
+  }
+}

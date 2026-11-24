@@ -1,0 +1,22 @@
+{
+  "schema": "huizuo-golden-unknown-fields-fixture.v1",
+  "class": "settings-known-value-honored",
+  "synthetic": true,
+  "byteOrigin": "real-write-path default bytes, then one documented user edit setting updates.allowTestAuthPopupWindow to true (the product has no settings write-back path, so non-default bytes are always user-authored)",
+  "description": "A user-authored settings document with the one known field set to its non-default value. The real reader honors it, warns nothing, and never rewrites or re-modes the medium: bytes and mode are identical after two reads.",
+  "layout": "desktop-settings",
+  "files": {
+    "desktop/settings.json": "{\n  \"updates\": {\n    \"allowTestAuthPopupWindow\": true\n  }\n}\n"
+  },
+  "modes": {
+    "desktop/settings.json": "600"
+  },
+  "expect": {
+    "settings": {
+      "updates": {
+        "allowTestAuthPopupWindow": true
+      }
+    },
+    "warn": 0
+  }
+}

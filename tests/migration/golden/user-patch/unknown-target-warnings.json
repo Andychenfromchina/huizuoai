@@ -1,0 +1,32 @@
+{
+  "schema": "huizuo-golden-user-patch-fixture.v1",
+  "class": "unknown-target-warnings",
+  "synthetic": true,
+  "byteOrigin": "synthetic user-authored bytes (hand-written patch entries; no product writer authors overrides toward rows the composition does not carry)",
+  "description": "A user patch layer referencing rows the composition does not carry: an override for an absent id, a non-insert patch without an id, a name-mismatched override, an insert into an absent group, and an insert into a non-group row. Each is a loud per-entry Loader warning with the exact diagnostic (cordis-plugin-include applyEntryPatches), never a throw and never a silent misapplication — one overlay shared across surfaces does not have to match every tree — while the valid sibling override still applies. File-level invalidity (the corrupt-* fixtures) is the fail-loud complement of this row-level warn-and-skip contract. Pins: the five exact warnings in order, the composed tree, and the medium never being rewritten.",
+  "profileName": "desktop",
+  "files": {
+    "cordis.patch.yml": "# Ghost rows, name mismatches, and bad inserts warn loudly per entry; valid siblings still apply.\n- id: ghost-row\n  config:\n    value: 1\n- config:\n    value: 2\n- id: real-row\n  name: '@other/wrong-name'\n  disabled: true\n- id: ghost-group\n  insert:\n    - id: child\n      name: '@acme/child'\n- id: real-row\n  insert:\n    - id: orphan\n      name: '@acme/orphan'\n- id: real-row\n  config:\n    value: 3\n",
+    "package.json": "{\n  \"name\": \"dsh-profile-desktop\",\n  \"private\": true,\n  \"dependencies\": {},\n  \"dsh\": {\n    \"profile\": {\n      \"bundles\": [\n        \"@deepseek-ai/dsh-base\",\n        \"@deepseek-ai/dsh-web-app\"\n      ]\n    }\n  }\n}\n",
+    "pnpm-workspace.yaml": "packages:\n  - .\n\nnodeLinker: hoisted\nautoInstallPeers: false\n"
+  },
+  "modes": {},
+  "expect": {
+    "unknownTargetWarnings": [
+      "patch: entry \"ghost-row\" not found",
+      "patch: id is required for non-insert patches",
+      "patch: name mismatch for \"real-row\" (expected \"@deepseek-ai/dsh-agent-loop\", got \"@other/wrong-name\"), skipping",
+      "patch insert: entry \"ghost-group\" not found",
+      "patch insert: entry \"real-row\" is not a group"
+    ],
+    "unknownTargetComposed": [
+      {
+        "id": "real-row",
+        "name": "@deepseek-ai/dsh-agent-loop",
+        "config": {
+          "value": 3
+        }
+      }
+    ]
+  }
+}

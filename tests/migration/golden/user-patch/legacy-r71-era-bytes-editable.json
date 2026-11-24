@@ -1,0 +1,31 @@
+{
+  "schema": "huizuo-golden-user-patch-fixture.v1",
+  "class": "legacy-r71-era-bytes-editable",
+  "synthetic": true,
+  "byteOrigin": "synthetic user-authored bytes in the earlier product generation's writer style (block-style overrides, a redundant explicit `disabled: false`, one `!!js` config row), then one real writePluginEnabled edit (documented simulation of a profile carried forward from an R71-era installation)",
+  "description": "A profile patch layer as an earlier product generation could have left it: block style, a redundant explicit `disabled: false` override, and a telemetry row whose endpoint is a `!!js` expression. The current reader must parse it (expression nodes preserved), and the current writer must edit the enablement override in place without disturbing the header comment or the `!!js` row. Pins: the exact disabled-state and re-enabled bytes, and the parsed patch list with the expression node intact.",
+  "profileName": "desktop",
+  "files": {
+    "cordis.patch.yml": "# User patch layer, written by an earlier product generation.\n- id: agent-loop\n  disabled: true\n- id: session-telemetry-otel\n  config:\n    endpoint: !!js process.env.DSH_TELEMETRY_ENDPOINT\n",
+    "package.json": "{\n  \"name\": \"dsh-profile-desktop\",\n  \"private\": true,\n  \"dependencies\": {},\n  \"dsh\": {\n    \"profile\": {\n      \"bundles\": [\n        \"@deepseek-ai/dsh-base\",\n        \"@deepseek-ai/dsh-web-app\"\n      ]\n    }\n  }\n}\n",
+    "pnpm-workspace.yaml": "packages:\n  - .\n\nnodeLinker: hoisted\nautoInstallPeers: false\n"
+  },
+  "modes": {},
+  "expect": {
+    "legacyParsed": [
+      {
+        "id": "agent-loop",
+        "disabled": true
+      },
+      {
+        "id": "session-telemetry-otel",
+        "config": {
+          "endpoint": {
+            "__jsExpr": "process.env.DSH_TELEMETRY_ENDPOINT"
+          }
+        }
+      }
+    ],
+    "legacyEnableBytes": "# User patch layer, written by an earlier product generation.\n- id: agent-loop\n  disabled: false\n- id: session-telemetry-otel\n  config:\n    endpoint: !!js process.env.DSH_TELEMETRY_ENDPOINT\n"
+  }
+}

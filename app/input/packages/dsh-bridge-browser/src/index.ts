@@ -44,7 +44,6 @@ import { purgeSessionFiles, SessionPurgeError, type SessionPurgeDeps } from './s
 import { resolveToken } from './token.ts'
 import {
   createRemoteHostApi,
-  emptyBridgeUplink,
   type HostConnectionLike,
   type TypertGatewayLike,
 } from './remote-host-api.ts'
@@ -167,7 +166,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   }
   if (connection == null || typeof connection.createSharedFetchHandler !== 'function') throw new Error('bridge-browser: dsh connection service is required')
   const tokenRes = await resolveToken(resolved.token)
-  await ensureRemoteEventSource(ctx, gateway)
+  // The product profile owns api-remotes; never probe with an absent Peer or
+  // register a second event source after an unrelated startup failure.
   mountBridge(ctx, resolved, tokenRes, createRemoteHostApi(gateway, connection))
 }
 
@@ -304,32 +304,4 @@ function hasRemoteWireStream(gateway: GatewayCandidate): gateway is TypertGatewa
     && gateway.wireStream != null
     && typeof gateway.wireStream.open === 'function'
     && typeof gateway.wireStream.failure === 'function'
-}
-
-/**
- * Packaged-profile compatibility fallback.
- *
- * A profile may list api-remotes but leave its `$events` source
- * unregistered. Remove this function, its call above, and the direct
- * dsh-api-remotes dependency once the profile reliably owns registration.
- */
-async function ensureRemoteEventSource(ctx: Context, gateway: TypertGatewayLike): Promise<void> {
-  const controller = new AbortController()
-  let iterator: AsyncIterator<unknown> | undefined
-  try {
-    const source = await gateway.wireStream.open('$events', { args: {} }, emptyBridgeUplink(), undefined, controller.signal)
-    iterator = source[Symbol.asyncIterator]()
-    const first = await iterator.next()
-    if (!first.done && isRecord(first.value) && first.value.type === 'ready') return
-    throw new TypeError('dsh $events stream did not begin with a ready frame')
-  } catch (error: unknown) {
-    const failure = gateway.wireStream.failure(error)
-    if (failure.code !== 'gateway/service-unavailable') throw error
-  } finally {
-    controller.abort(new Error('dsh $events readiness probe completed'))
-    await iterator?.return?.()
-  }
-
-  const remoteAssembly = await import('@deepseek-ai/dsh-api-remotes')
-  remoteAssembly.apply(ctx)
 }

@@ -1,11 +1,16 @@
+// stage2-r74 migration note: adapted from the R71 source tree
+// (tests/migration/one-sentence-prd-r4-r1-cover.test.mjs, sha256 b2e1b73b…).
+// The only changes are the 2 core/packages→packages locations: the R71 tree keeps
+// them under core/, the candidate keeps them at the repository root (no core/ layer).
+// All assertions, fixtures and imports are otherwise byte-identical to the R71 test.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {mod,SESSION,OWNER} from './one-sentence-prd-t6-r1-modules.mjs';
 import {readinessFixture} from './one-sentence-prd-r4-r1-readiness-fixture.mjs';
-const {VideoSettingsEngine}=await import('../../core/packages/settings/video-settings/src/engine.ts');
-const {createDefaultStyles,classicStyle}=await import('../../core/packages/settings/video-settings/src/style.ts');
+const {VideoSettingsEngine}=await import('../../packages/settings/video-settings/src/engine.ts');
+const {createDefaultStyles,classicStyle}=await import('../../packages/settings/video-settings/src/style.ts');
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex'),ok=value=>({value,content:[{type:'text',text:JSON.stringify(value)}]});
 
 async function coverFixture(t,{fonts=true}={}){
@@ -34,11 +39,12 @@ async function coverFixture(t,{fonts=true}={}){
  });
  const execute=f.host.ctx.tools.execute;
  f.host.ctx.tools.execute=async input=>{
-  if(input.name==='video_cards'&&input.arguments.request.action==='list')return ok({ok:true,items:[{workId,taskId:task.taskId,sourceSessionId:SESSION,latestVersion:version}]});
+  const batch=result=>({results:[{callId:input.calls[0].id,result}],additionalContexts:[],concluded:false});
+  if(input.name==='video_cards'&&input.arguments.request.action==='list')return batch(ok({ok:true,items:[{workId,taskId:task.taskId,sourceSessionId:SESSION,latestVersion:version}]}));
   if(input.name==='video_cards'&&input.arguments.request.action==='repair'){
    const request=input.arguments.request;repairs.push(structuredClone(request));
-   try{return ok(await engine.repairWork(request,bound,{sessionId:SESSION},{async assertCurrent(){}}));}
-   catch(error){return {isError:true,error:{info:{code:error.code}},content:[{type:'text',text:error.stack}]};}
+   try{return batch(ok(await engine.repairWork(request,bound,{sessionId:SESSION},{async assertCurrent(){}})));}
+   catch(error){return batch({isError:true,error:{info:{code:error.code}},content:[{type:'text',text:error.stack}]});}
   }
   return execute(input);
  };

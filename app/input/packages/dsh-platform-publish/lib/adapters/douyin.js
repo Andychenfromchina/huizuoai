@@ -26,7 +26,7 @@ export const ADAPTER_STEP_HOOK = ADAPTER_STEP_SCHEMA;
 const PLATFORM = "douyin";
 const ORIGIN = "https://creator.douyin.com";
 const HOME_URL = `${ORIGIN}/creator-micro/home`;
-const MANAGE_URL = `${ORIGIN}/creator-micro/content/manage?enter_from=publish`;
+const MANAGE_URL = `${ORIGIN}/creator-micro/content/manage?enter_from=publish_page`;
 const UPLOAD_URL = `${ORIGIN}/creator-micro/content/upload`;
 const UPLOAD_PATH = "/creator-micro/content/upload";
 const COMPOSE_PATH = "/creator-micro/content/post/video";
@@ -389,11 +389,24 @@ function containsStableId(text, id) {
 
 // This conservative field contract needs a native label/value association.
 // Plain body text (even an exact label line) cannot establish account identity.
-function readAccountManagementIdentityField({ homeUrl, loginPattern }) {
-  if (location.href !== homeUrl) return '';
+function readAccountManagementIdentityField({ homeUrl, loginPattern, expectedId }) {
+  const checks = { body_present:Boolean(document.body) };
+  let labelStructure, bodyLabelCount;
+  const fail = reason => ({ id: '', diagnostic: { reason, checks, document_ready_state:document.readyState,
+    ...(bodyLabelCount === undefined ? {} : {body_label_count:bodyLabelCount}), ...(labelStructure ? {label_structure:labelStructure} : {}) } });
+  checks.home_url_matches = location.href === homeUrl;
+  if (!checks.home_url_matches) return fail('HOME_URL_MISMATCH');
   const text = document.body?.innerText;
-  if (typeof text !== 'string' || text.length > 20_000 ||
-      new RegExp(loginPattern).test(text) || (text.match(/抖音号/g) ?? []).length !== 1) return '';
+  checks.body_text_available = typeof text === 'string';
+  if (!checks.body_text_available) return fail('BODY_TEXT_UNAVAILABLE');
+  checks.body_within_limit = text.length <= 20_000;
+  if (!checks.body_within_limit) return fail('BODY_LIMIT_EXCEEDED');
+  checks.body_text_empty = text.trim().length === 0;
+  checks.login_marker = new RegExp(loginPattern).test(text);
+  if (checks.login_marker) return fail('LOGIN_MARKER_PRESENT');
+  const bodyLabels = (text.match(/抖音号/g) ?? []).length;
+  bodyLabelCount = bodyLabels > 1 ? '2+' : String(bodyLabels);
+  checks.body_label_unique = bodyLabels === 1;
   const visible = (node) => {
     if (![...node.getClientRects()].some(rect => rect.width > 0 && rect.height > 0)) return false;
     for (let element = node; element; element = element.parentElement) {
@@ -405,12 +418,56 @@ function readAccountManagementIdentityField({ homeUrl, loginPattern }) {
   };
   const labels = [...document.querySelectorAll('dl > dt')].filter((node) =>
     visible(node) && /^抖音号\s*[:：]?$/.test(node.innerText.trim()));
-  if (labels.length !== 1) return '';
+  if (checks.body_label_unique) checks.visible_label_unique = labels.length === 1;
+  if (!checks.body_label_unique || !checks.visible_label_unique) {
+    // Same DOM observation only: distinguish missing native association from hidden labels.
+    // Counts/tags are diagnostic facts, never a replacement account-identity proof.
+    const nodes = document.body.querySelectorAll('*'), scanned = [...nodes].slice(0, 2000);
+    const candidates = scanned.filter(node => [...node.childNodes].some(child =>
+      child.nodeType === 3 && (child.nodeValue ?? '').includes('抖音号')));
+    const directText = node => [...node.childNodes].filter(child => child.nodeType === 3).map(child => child.nodeValue ?? '').join('').trim();
+    const inlineField = /^抖音号\s*[:：]\s*([A-Za-z0-9][A-Za-z0-9._-]{2,127})$/;
+    const inline = candidates.filter(node => node.tagName === 'DIV' && visible(node) &&
+      inlineField.test(directText(node)) && node.innerText.trim() === directText(node));
+    // Only a complete label and stable ID in the same visible native cell.
+    // Adjacent DIVs, prose, hidden descendants and body text cannot supply it.
+    if (nodes.length <= 2000 && labels.length === 0 && inline.length === 1) {
+      const id = inlineField.exec(directText(inline[0]))[1];
+      Object.assign(checks, {visible_label_unique:true, value_visible:true, value_association_valid:true,
+        id_format_valid:true, id_matches:id === expectedId});
+      return {id, diagnostic:{reason:checks.id_matches ? 'IDENTITY_FIELD_READ' : 'ID_MISMATCH', checks}};
+    }
+    const tag = node => node ? (['DL','DT','DD','DIV','SPAN','LABEL','P','LI','UL','SECTION','BODY','TD','TH','A','STRONG','B'].includes(node.tagName) ? node.tagName : 'OTHER') : null;
+    labelStructure = {
+      scan_complete:nodes.length <= 2000, scanned_nodes:scanned.length,
+      strict_dt_nodes:Math.min(2000, document.querySelectorAll('dl > dt').length),
+      strict_visible_labels:Math.min(2000, labels.length), label_nodes:candidates.length,
+      candidates:candidates.slice(0, 8).map(node => ({
+        tag:tag(node), parent_tag:tag(node.parentElement), ancestor_tag:tag(node.parentElement?.parentElement),
+        exact_label:typeof node.innerText === 'string' && /^抖音号\s*[:：]?$/.test(node.innerText.trim()),
+        matches_dt_selector:node.matches('dl > dt'), visible:visible(node),
+        next_tag:tag(node.nextElementSibling), next_is_dd:node.nextElementSibling?.tagName === 'DD',
+        next_visible:node.nextElementSibling ? visible(node.nextElementSibling) : null,
+        direct_inline_format:inlineField.test(directText(node)),
+        whole_cell_inline_format:typeof node.innerText === 'string' && inlineField.test(node.innerText.trim()),
+        direct_matches_cell:typeof node.innerText === 'string' && node.innerText.trim() === directText(node),
+        direct_id_matches:inlineField.exec(directText(node))?.[1] === expectedId
+      }))
+    };
+    return fail(checks.body_label_unique ? 'VISIBLE_LABEL_NOT_UNIQUE' : 'BODY_LABEL_NOT_UNIQUE');
+  }
   const value = labels[0].nextElementSibling;
-  if (!value || value.tagName !== 'DD' || !visible(value) ||
-      (value.nextElementSibling && value.nextElementSibling.tagName !== 'DT')) return '';
+  checks.value_is_dd = Boolean(value && value.tagName === 'DD');
+  if (!checks.value_is_dd) return fail('VALUE_NOT_DD');
+  checks.value_visible = visible(value);
+  if (!checks.value_visible) return fail('VALUE_NOT_VISIBLE');
+  checks.value_association_valid = !value.nextElementSibling || value.nextElementSibling.tagName === 'DT';
+  if (!checks.value_association_valid) return fail('VALUE_ASSOCIATION_INVALID');
   const id = value.innerText.trim();
-  return /^[A-Za-z0-9][A-Za-z0-9._-]{2,127}$/.test(id) ? id : '';
+  checks.id_format_valid = /^[A-Za-z0-9][A-Za-z0-9._-]{2,127}$/.test(id);
+  if (!checks.id_format_valid) return fail('ID_FORMAT_INVALID');
+  checks.id_matches = id === expectedId;
+  return { id, diagnostic: { reason: checks.id_matches ? 'IDENTITY_FIELD_READ' : 'ID_MISMATCH', checks } };
 }
 
 function clockNow(clock) {
@@ -557,6 +614,7 @@ function classifyManagementStatus(row) {
   if (/^(?:审核未通过|发布失败|已下架|违规)$/.test(status)) return "REJECTED";
   if (/^(?:已发布|已发表|发布成功)$/.test(status)) return "PUBLISHED";
   if (/^(?:审核中|处理中|待审核|原创审核中)$/.test(status)) return "UNDER_REVIEW";
+  if (status === "流量减少") return "UNKNOWN";
   if (/^(?:草稿|未发布)$/.test(status)) return "NOT_SUBMITTED";
   return "SUBMITTED_UNCONFIRMED";
 }
@@ -605,7 +663,7 @@ function visibleManagementEvidence(row, workMatch, nowMs, source, submissionCorr
     submissionCorrelation.baseline_inspection_complete === true && submissionCorrelation.post_submit_inspection_complete === true;
   if (!matchesWork(row, workMatch) || row?.thumbnailPresent !== true ||
       (!processing && !validPublishedAtText(row?.publishedAtText)) ||
-      !["PUBLISHED", "UNDER_REVIEW", "REJECTED"].includes(managementStatus)) return null;
+      !["PUBLISHED", "UNDER_REVIEW", "REJECTED", "UNKNOWN"].includes(managementStatus)) return null;
   const rowText = [row.title, row.description, row.statusText, row.publishedAtText].filter(Boolean).join(" ");
   return {
     schema_version: "baishang-visible-management-evidence.v1",
@@ -2781,7 +2839,9 @@ function locateDouyinVerticalCoverCardInPage({scroll=false,mark=null}={}) {
   const owner=labels[0].closest(cardCss);
   if(!owner||!visible(owner)||owner.querySelectorAll(tipCss).length!==1||owner.querySelectorAll('img').length!==1)return null;
   const image=owner.querySelector('img');if(!visible(image))return null;
-  if(scroll)image.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+  // A narrow window leaves the compose row scrolled sideways with the portrait card under the clipped left edge;
+  // 'nearest' keeps it there. Centre it in its own scroll container; the hit check below still decides.
+  if(scroll)image.scrollIntoView({block:'center',inline:'center',behavior:'instant'});
   const r=image.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2,hit=document.elementFromPoint(x,y);
   if(!hit||!owner.contains(hit)||hit===labels[0]||labels[0].contains(hit))return null;
   if(mark)owner.setAttribute('data-baishang-cover-card',mark);
@@ -3705,6 +3765,7 @@ export function createDouyinDriver({ session, clock = Date.now, postSubmitTimeou
     let homeText = cachedIdentity?.homeText ?? "";
     let observedId = cachedIdentity?.observedId ?? "";
     let idMatch = cachedIdentity?.idMatch ?? false;
+    let accountIdentityObservation = null;
 
     if (identityCheckPerformed && !cachedIdentity) {
       const home = await pageProvider(HOME_URL, "home");
@@ -3722,11 +3783,18 @@ export function createDouyinDriver({ session, clock = Date.now, postSubmitTimeou
       );
       checkAccountManagementActive();
       if (input.inspectAccountManagement === true) {
-        observedId = typeof readSession.evaluate === 'function'
+        const identity = typeof readSession.evaluate === 'function'
           ? await readSession.evaluate(home, readAccountManagementIdentityField,
-            {homeUrl: HOME_URL, loginPattern: LOGIN_MARKERS.source}) : '';
-        idMatch = observedId !== '' && observedId === expected.id &&
-          await readSession.currentUrl(home) === HOME_URL;
+            {homeUrl: HOME_URL, loginPattern: LOGIN_MARKERS.source, expectedId: expected.id}) : null;
+        observedId = typeof identity?.id === 'string' ? identity.id : '';
+        accountIdentityObservation = identity?.diagnostic ?? {reason:'EVALUATE_UNAVAILABLE', checks:{}};
+        const sameId = observedId !== '' && observedId === expected.id;
+        const currentHomeUrlMatches = sameId ? await readSession.currentUrl(home) === HOME_URL : null;
+        idMatch = sameId && currentHomeUrlMatches === true;
+        if (currentHomeUrlMatches !== null) accountIdentityObservation.checks.current_home_url_matches = currentHomeUrlMatches;
+        accountIdentityObservation.checks.visible_login_marker = LOGIN_MARKERS.test(homeText);
+        if (sameId && !currentHomeUrlMatches) accountIdentityObservation.reason = 'HOME_URL_CHANGED';
+        else if (accountIdentityObservation.checks.visible_login_marker && idMatch) accountIdentityObservation.reason = 'LOGIN_MARKER_VISIBLE';
       } else {
         const identity = typeof readSession.accountIdentity === "function" ? await readSession.accountIdentity(home) : null;
         observedId = normalize(identity?.id, 200);
@@ -3735,7 +3803,9 @@ export function createDouyinDriver({ session, clock = Date.now, postSubmitTimeou
       onIdentityRead?.({ homeText, observedId, idMatch });
       checkAccountManagementActive();
       if (input.inspectAccountManagement === true && (!idMatch || LOGIN_MARKERS.test(homeText))) {
-        throw notApplied('DOUYIN_ACCOUNT_MANAGEMENT_IDENTITY_UNVERIFIED', '目标账号未核实，管理页读取保持未知');
+        const error = notApplied('DOUYIN_ACCOUNT_MANAGEMENT_IDENTITY_UNVERIFIED', '目标账号未核实，管理页读取保持未知');
+        error.accountIdentityObservation = accountIdentityObservation;
+        throw error;
       }
     }
 
@@ -3754,6 +3824,16 @@ export function createDouyinDriver({ session, clock = Date.now, postSubmitTimeou
       remaining(45_000)
     );
     checkAccountManagementActive();
+    let managementSnapshot = null;
+    if (recoveryInspection || input.inspectAccountManagement === true) {
+      // An original submitted work may be older than today. Use its visible
+      // match immediately; search this same verified page only when it is absent.
+      managementSnapshot = await waitForManagementInspection(readSession, manage,
+        row => matchesWork(row, input.candidate.workMatch), {timeoutMs: remaining(managementTimeoutMs)});
+      recoveryInspection = !managementSnapshot.loginBlocked &&
+        !managementSnapshot.operatorBlocked && !managementSnapshot.errorVisible &&
+        !managementSnapshot.rows.some(row => matchesWork(row, input.candidate.workMatch));
+    }
     let filterFailure = null;
     if (recoveryInspection) {
       if (typeof readSession.prepareDouyinManagementFilter !== "function") {
@@ -3787,12 +3867,11 @@ export function createDouyinDriver({ session, clock = Date.now, postSubmitTimeou
         filterFailure = error;
       }
     }
-    let managementSnapshot = null;
     const duplicateNow = clockNow(clock);
     const matchingRowPredicate = recoveryInspection
       ? (row) => matchesWork(row, input.candidate.workMatch)
       : (row) => sameDayOrStrongerMatch(row, input.candidate.workMatch, duplicateNow);
-    managementSnapshot = await waitForManagementInspection(readSession, manage, matchingRowPredicate, {
+    if (!managementSnapshot || recoveryInspection) managementSnapshot = await waitForManagementInspection(readSession, manage, matchingRowPredicate, {
       recoveryInspection,
       expectedNeedle: recoveryInspection ? searchQuery : null,
       timeoutMs: remaining(managementTimeoutMs),
@@ -4086,6 +4165,7 @@ export function createDouyinDriver({ session, clock = Date.now, postSubmitTimeou
       ...(typeof error?.managementFilterReason==='string'?{filter_reason:error.managementFilterReason}:{}),
       ...(Array.isArray(error?.managementFilterObservations)?{filter_observations:error.managementFilterObservations}:{}),
       ...(error?.managementReadObservation?{management_read_observation:error.managementReadObservation}:{}),
+      ...(error?.accountIdentityObservation?{account_identity:error.accountIdentityObservation}:{}),
       source_locations:[...new Set(String(error?.stack??'').match(/(?:cdp-session|douyin)\.js:\d+:\d+/g)??[])].slice(0,6)});
     let canonicalSurface = null;
     let canonicalSurfaceOutcome = "NOT_OBSERVED";
@@ -4195,7 +4275,7 @@ export function createDouyinDriver({ session, clock = Date.now, postSubmitTimeou
         if (accountManagementOnly) input.signal?.throwIfAborted();
         observedPageUrls.push(url);
         return page;
-      }, { recoveryInspection: true, ...(accountReadBudget ? {
+      }, { recoveryInspection: !accountManagementOnly, ...(accountReadBudget ? {
         deadline: accountReadDeadline, readSession: accountReadBudget.readSession
       } : {}) });
       current = accountReadBudget ? await accountReadBudget.run(readCreator) : await readCreator();
@@ -4755,6 +4835,8 @@ export function createDouyinDriver({ session, clock = Date.now, postSubmitTimeou
         const b=input.resumeOwnedBinding,o=b?.owner,s=b?.state;
         const ownedPreview=input.acceptOwnedVisiblePreview===true&&HEX64.test(input.humanPreviewAcceptanceDigest??'')&&
           s?.state==='OWNED'&&s?.revision===0&&s?.video_file_binding_sha256===null;
+        if(input.selectInitialDouyinCovers===true&&!ownedPreview)
+          throw notApplied('DOUYIN_COMPOSE_BINDING_INVALID','首次目标双封面只能续接已确认的原OWNED视频预览');
         if(b?.schema_version!==COMPOSE_PAGE_BINDING_SCHEMA||o?.intent_id!==input.intentId||o?.package_id!==input.packageId||
           o?.source_video_sha256!==sealed.video.sha256||o?.platform!==PLATFORM||o?.origin!==ORIGIN||![UPLOAD_PATH,COMPOSE_PATH].includes(o?.path)||
           o?.upload_idempotency_key!==input.idempotencyKey||!SAFE_TARGET_ID.test(o?.target_id??'')||
@@ -4909,13 +4991,24 @@ export function createDouyinDriver({ session, clock = Date.now, postSubmitTimeou
       currentOperationPageBound = activePageOwned ||
         (!ownedPageSupported && Number(openedUploadPage?.competingCreatePages ?? 0) === 0);
       await requirePageOrigin(session, page);
-      const initialUploadSurface = await waitForUploadSurfaceInspection(
-        session,
-        page,
-        input.plan.work_match.text,
-        UPLOAD_URL,
-        { currentOperationPage: currentOperationPageBound }
-      );
+      const inspectionArgs = [session, page, input.plan.work_match.text, UPLOAD_URL, { currentOperationPage: currentOperationPageBound }];
+      let initialUploadSurface = await waitForUploadSurfaceInspection(...inspectionArgs);
+      if (currentOperationPageBound && !hostInternalRecoveryAttempt &&
+          initialUploadSurface.surface?.old_draft_prompt && !initialUploadSurface.surface.login_blocked &&
+          new URL(await requirePageOrigin(session, page)).pathname === UPLOAD_PATH) {
+        const abandon = await selectors.locator(page, "upload", "draft_abandon");
+        if (abandon.count === 1) {
+          await abandon.locator.click();
+          initialUploadSurface = await waitForUploadSurfaceInspection(...inspectionArgs);
+          const confirmation = page.locator('[role="dialog"], [role="alertdialog"], [aria-modal="true"], .semi-modal-content, .ant-modal-content')
+            .filter({ hasText: /(?:确认|确定)放弃|是否放弃(?:[？?]|此次|本次|上次|当前|编辑|草稿)|放弃后.{0,18}(?:无法恢复|不会保存)/u })
+            .getByText(/^(?:确定放弃|确认放弃|放弃|确定|确认)$/u).filter({ visible: true });
+          if (await confirmation.count() === 1) {
+            await confirmation.click();
+            initialUploadSurface = await waitForUploadSurfaceInspection(...inspectionArgs);
+          }
+        }
+      }
       if (initialUploadSurface.outcome !== "CLEAN_EMPTY_STABLE" ||
           initialUploadSurface.surface?.video_file_inputs !== 1) {
         throw uploadSurfacePreflightFailure(initialUploadSurface, activePageOwned);
@@ -5058,6 +5151,11 @@ export function createDouyinDriver({ session, clock = Date.now, postSubmitTimeou
         if(input.repairDouyinCoverEntry===true&&(!retainTitle||!retainCaption))throw notApplied('DOUYIN_COVER_REPAIR_COPY_DRIFT','封面入口修复不得重填已存在文案');
         const proof=await retainedVideoBinding(page,sealed.video,videoBinding.digest,{allowPreview:videoBinding.scope==='SAME_ORIGIN_BLOB',allowBrowser:videoBinding.scope==='BROWSER_CURRENT_SOURCE_BYTES',allowTranscode:videoBinding.scope==='TRANSCODE_FULL_TIMELINE_AV',humanPreviewAcceptanceDigest:videoBinding.acceptedPreviewProof?.acceptance_sha256??null,expectedAcceptedPreviewDigest:videoBinding.acceptedPreviewProof?.preview_sha256??null});
         if(!proof.verified||proof.digest!==videoBinding.digest)throw uncertain('DOUYIN_COMPOSE_VIDEO_BINDING_UNVERIFIED','首字段前视频字节漂移');
+        if(input.humanPreviewAcceptanceDigest&&!partialCovers&&!input.selectInitialDouyinCovers)
+          throw uncertain('DOUYIN_COMPOSE_EXISTING_EDITS_BLOCKED','视频预览验收不授权保留来源未证明的封面；需原封面动作证明');
+        if(input.selectInitialDouyinCovers===true &&
+            await page.evaluate(douyinCoverRegionsGone,{requireHeight:false})!==true)
+          throw uncertain('DOUYIN_COMPOSE_EXISTING_EDITS_BLOCKED','原页封面窗口未确认，禁止填写文案或首次选图');
         if(!partialCovers)await input.beforeBoundComposeMutation();
       }
       SEL.note("compose", "title_input", TITLE_LOOKUP);SEL.note("compose", "caption_editor", CAPTION_LOOKUP);
@@ -5085,17 +5183,14 @@ export function createDouyinDriver({ session, clock = Date.now, postSubmitTimeou
       }
       await ensureCaptionBinding(session, page, approvedCopy.caption);
       uncertainStage = "COVER_BASELINE";
-      if(resumingBound&&input.humanPreviewAcceptanceDigest&&!partialCovers) {
-        const text=normalize(await session.visibleText(page),20000);
-        if(coverQualityAcceptable(text)) {
-          partialCovers=await retainAppliedDouyinCovers(session,page,{acceptanceDigest:input.humanPreviewAcceptanceDigest});
-        }
-      }
       const initialCoverPreviewBinding = partialCovers?.initialCoverPreviewBinding??await waitForStableDouyinCoverPreviewBaseline(session, page);
 
       uncertainStage = "VERTICAL_COVER";
       let portraitCoverBinding=partialCovers?.portraitCoverBinding,landscapeCoverBinding=partialCovers?.landscapeCoverBinding;
       if(!partialCovers) {
+      if(input.selectInitialDouyinCovers===true &&
+          await page.evaluate(douyinCoverRegionsGone,{requireHeight:false})!==true)
+        throw uncertain('DOUYIN_COMPOSE_EXISTING_EDITS_BLOCKED','首次封面选图前存在未确认的封面窗口；保留原页核查');
       composeMutationAttempted=true;
       if(input.repairDouyinCoverEntry===true||(typeof page.evaluate==='function'&&typeof page.mouse?.click==='function'))await openDouyinVerticalCoverCard(page);
       else await clickOnce(session, page, "竖封面3:4", { exact: false });

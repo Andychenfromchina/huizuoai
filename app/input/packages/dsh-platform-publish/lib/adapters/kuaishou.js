@@ -479,9 +479,9 @@ function decodedCoverBindingDigest(asset) {
     proof_scope:'EXACT_DECODED_UPLOAD_PIXELS',size:asset.byteSize,sha256:asset.sha256}));
 }
 
-function visibleCoverBindingDigest(asset, previewDigest) {
+function visibleCoverBindingDigest(asset, previewDigest, scope='OPERATOR_ACCEPTED_VISIBLE_COVER_PREVIEW') {
   return digestText(JSON.stringify({schema_version:'kuaishou-visible-cover-binding.v1',origin:ORIGIN,path:PUBLISH_PATH,
-    proof_scope:'OPERATOR_ACCEPTED_VISIBLE_COVER_PREVIEW',expected_asset_sha256:asset.sha256,
+    proof_scope:scope,expected_asset_sha256:asset.sha256,
     preview_sha256:previewDigest,byte_identity_verified:false}));
 }
 
@@ -522,7 +522,7 @@ function makeKuaishouResumeState({ descriptor, uploadRef, input, account, assets
     fail("KUAISHOU_RESUME_STATE_INVALID", "快手恢复状态缺少精确操作页target绑定");
   }
   const state = {
-    schema_version: videoBindingScope==='VISIBLE_READY_PREVIEW'?'kuaishou-compose-resume-state.v6':coverBindingScope==='OPERATOR_ACCEPTED_VISIBLE_COVER_PREVIEW'?'kuaishou-compose-resume-state.v5':coverBindingScope==='EXACT_DECODED_UPLOAD_PIXELS'?'kuaishou-compose-resume-state.v4':'kuaishou-compose-resume-state.v3',
+    schema_version: videoBindingScope==='VISIBLE_READY_PREVIEW'?'kuaishou-compose-resume-state.v6':['OPERATOR_ACCEPTED_VISIBLE_COVER_PREVIEW','ORIGINAL_APPLIED_VISIBLE_COVER_PREVIEW'].includes(coverBindingScope)?'kuaishou-compose-resume-state.v5':coverBindingScope==='EXACT_DECODED_UPLOAD_PIXELS'?'kuaishou-compose-resume-state.v4':'kuaishou-compose-resume-state.v3',
     video_binding_scope: videoBindingScope,
     cover_binding_scope: coverBindingScope,
     platform: "kuaishou",
@@ -569,16 +569,16 @@ function makeKuaishouResumeState({ descriptor, uploadRef, input, account, assets
 
 function assertKuaishouResumeState(state, { input, account, assets }) {
   const visibleVideo=state?.schema_version==='kuaishou-compose-resume-state.v6';
-  const visibleCover=state?.schema_version==='kuaishou-compose-resume-state.v5'||visibleVideo&&state.cover_binding_scope==='OPERATOR_ACCEPTED_VISIBLE_COVER_PREVIEW';
+  const visibleCover=state?.schema_version==='kuaishou-compose-resume-state.v5'||visibleVideo&&['OPERATOR_ACCEPTED_VISIBLE_COVER_PREVIEW','ORIGINAL_APPLIED_VISIBLE_COVER_PREVIEW'].includes(state.cover_binding_scope);
   const decodedCover=state?.schema_version==='kuaishou-compose-resume-state.v4'||visibleVideo&&state.cover_binding_scope==='EXACT_DECODED_UPLOAD_PIXELS';
   const eventCover=visibleVideo||visibleCover||decodedCover||state?.schema_version==='kuaishou-compose-resume-state.v3';
   const legacyBlob=state?.schema_version==='kuaishou-compose-resume-state.v2';
   const blob=(eventCover||legacyBlob)&&state.video_binding_scope==='SAME_ORIGIN_BLOB';
   assertExactPlainObject(state, eventCover?[...KUAISHOU_RESUME_STATE_KEYS,'video_binding_scope','cover_binding_scope']:legacyBlob?[...KUAISHOU_RESUME_STATE_KEYS,'video_binding_scope']:KUAISHOU_RESUME_STATE_KEYS, "KUAISHOU_RESUME_STATE_INVALID", "恢复状态");
-  if ((visibleVideo?(state.video_binding_scope!=='VISIBLE_READY_PREVIEW'||state.direct_human_execution!==true||
-      !['OPERATOR_ACCEPTED_VISIBLE_COVER_PREVIEW','EXACT_DECODED_UPLOAD_PIXELS','EXACT_NODE_TRUSTED_SELECTION_EVENT'].includes(state.cover_binding_scope)||
+  if ((visibleCover&&!['OPERATOR_ACCEPTED_VISIBLE_COVER_PREVIEW','ORIGINAL_APPLIED_VISIBLE_COVER_PREVIEW'].includes(state.cover_binding_scope)) || (visibleVideo?(state.video_binding_scope!=='VISIBLE_READY_PREVIEW'||state.direct_human_execution!==true||
+      !['OPERATOR_ACCEPTED_VISIBLE_COVER_PREVIEW','ORIGINAL_APPLIED_VISIBLE_COVER_PREVIEW','EXACT_DECODED_UPLOAD_PIXELS','EXACT_NODE_TRUSTED_SELECTION_EVENT'].includes(state.cover_binding_scope)||
       !knownVideoBinding(assets.video,state.video_file_binding_sha256)):
-      eventCover?(!['FILE_LIST','SAME_ORIGIN_BLOB'].includes(state.video_binding_scope)||state.cover_binding_scope!==(visibleCover?'OPERATOR_ACCEPTED_VISIBLE_COVER_PREVIEW':decodedCover?'EXACT_DECODED_UPLOAD_PIXELS':'EXACT_NODE_TRUSTED_SELECTION_EVENT')):
+      eventCover?(!['FILE_LIST','SAME_ORIGIN_BLOB'].includes(state.video_binding_scope)||state.cover_binding_scope!==(visibleCover?state.cover_binding_scope:decodedCover?'EXACT_DECODED_UPLOAD_PIXELS':'EXACT_NODE_TRUSTED_SELECTION_EVENT')):
       legacyBlob?state.video_binding_scope!=='SAME_ORIGIN_BLOB':state.schema_version !== KUAISHOU_RESUME_STATE_SCHEMA) || state.platform !== "kuaishou" ||
       !SAFE_RESUME_ID.test(state.intent_id ?? "") || !SAFE_PACKAGE_ID.test(state.package_id ?? "") ||
       !SAFE_RESUME_ID.test(state.upload_idempotency_key ?? "") ||
@@ -614,7 +614,7 @@ function assertKuaishouResumeState(state, { input, account, assets }) {
     caption_sha256: digestText(assets.copy.caption),
     work_match_sha256: resumeWorkMatchDigest(input.plan.work_match),
     video_file_binding_sha256: visibleVideo?state.video_file_binding_sha256:blob?blobBindingDigest(assets.video):expectedFileBindingDigest(assets.video, "video"),
-    cover_file_binding_sha256: visibleCover?visibleCoverBindingDigest(assets.portrait,state.cover_preview_sha256):decodedCover?decodedCoverBindingDigest(assets.portrait):eventCover?imageSelectionBindingDigest(assets.portrait):expectedFileBindingDigest(assets.portrait, "image")
+    cover_file_binding_sha256: visibleCover?visibleCoverBindingDigest(assets.portrait,state.cover_preview_sha256,state.cover_binding_scope):decodedCover?decodedCoverBindingDigest(assets.portrait):eventCover?imageSelectionBindingDigest(assets.portrait):expectedFileBindingDigest(assets.portrait, "image")
   };
   for (const [key, value] of Object.entries(exact)) {
     if (state[key] !== value) fail("KUAISHOU_RESUME_STATE_DRIFT", `快手恢复状态${key}与当前密封输入不一致`);
@@ -697,14 +697,15 @@ function publishedAtEvidence(row, text) {
   const declaredCandidates = Array.isArray(row?.publishedAtTexts)
     ? row.publishedAtTexts.map((value) => clean(value)).filter(Boolean)
     : (clean(row?.publishedAtText) ? [clean(row.publishedAtText)] : []);
-  const candidates = textCandidates.length > 0 ? textCandidates : declaredCandidates;
   const declaredCount = Number.isInteger(row?.publishedAtCandidateCount) && row.publishedAtCandidateCount >= 0
     ? row.publishedAtCandidateCount
     : null;
+  // The management reader isolates publication time from caption text.
+  const candidates = declaredCount !== null ? declaredCandidates : textCandidates;
   const candidateCount = declaredCount ?? candidates.length;
   const publishedAtText = candidateCount === 1 && candidates.length === 1 ? candidates[0] : "";
   const declarationsAgree = declaredCandidates.length === 0 ||
-    (declaredCandidates.length === 1 && declaredCandidates[0] === publishedAtText);
+    (declaredCandidates.length === 1 && declaredCandidates[0] === publishedAtText && clean(text).includes(publishedAtText));
   return {
     publishedAtText,
     candidateCount,
@@ -789,7 +790,7 @@ function finalKuaishouManagementEnvelope(row, managementStatus) {
 
 function classifyManagementState(row) {
   const text = clean(row?.statusEvidencePresent === true
-    ? (row.statusSource === "PUBLISH_TIME_ADJACENT_LABEL" ? row.statusText : "")
+    ? (["PUBLISH_TIME_ADJACENT_LABEL", "ROW_STATUS_ELEMENT"].includes(row.statusSource) ? row.statusText : "")
     : row?.text);
   if (/(?:审核未通过|未通过|发布失败|已驳回|已下架|违规)/.test(text)) return "REJECTED";
   if (/(?:已发布|发布成功)/.test(text)) return "PUBLISHED";
@@ -798,7 +799,7 @@ function classifyManagementState(row) {
   return "UNKNOWN";
 }
 
-function managementTimeMatchesSubmission(text, submittedAt, observedAt) {
+export function managementTimeMatchesSubmission(text, submittedAt, observedAt, submittedBy = observedAt) {
   if (!Number.isFinite(submittedAt) || !Number.isFinite(observedAt) || observedAt < submittedAt) return false;
   let start;
   let width = 60_000;
@@ -830,7 +831,7 @@ function managementTimeMatchesSubmission(text, submittedAt, observedAt) {
       start = Date.parse(`${date}T${time[1].padStart(2, "0")}:${time[2]}:${time[3] ?? "00"}+08:00`);
     }
   }
-  return Number.isFinite(start) && start <= observedAt && start + width > submittedAt;
+  return Number.isFinite(start) && start <= submittedBy && start + width > submittedAt;
 }
 
 function visibleManagementEvidence(inspection, needle, observedAt, submission = null) {
@@ -838,38 +839,42 @@ function visibleManagementEvidence(inspection, needle, observedAt, submission = 
   if (matches.length !== 1 || inspection.readinessKnown !== true || inspection.listRootVerified !== true ||
       inspection.rowsScopedToList !== true || inspection.loadingOrErrorVisible || inspection.loginBlocked) return null;
   const row = matches[0];
-  // A caption may contain words such as “已发布”. Only the transport's visible
-  // state label adjacent to the unique publication timestamp is authoritative.
+  // The dedicated status element also represents review before a date exists.
+  // Caption words never substitute for the platform's status label.
   const status = classifyManagementState({ text: row.statusText });
-  if (row.statusSource !== "PUBLISH_TIME_ADJACENT_LABEL" || !row.text.includes(clean(needle)) ||
-      row.thumbnailPresent !== true || row.publishedAtEvidenceValid !== true ||
+  const processing = row.statusSource === "ROW_STATUS_ELEMENT" && status === "UNDER_REVIEW" &&
+    row.publishedAtCandidateCount === 0 && !row.publishedAtText;
+  if (!["PUBLISH_TIME_ADJACENT_LABEL", "ROW_STATUS_ELEMENT"].includes(row.statusSource) || !row.text.includes(clean(needle)) ||
+      row.thumbnailPresent !== true || (!processing && row.publishedAtEvidenceValid !== true) ||
       !["PUBLISHED", "UNDER_REVIEW", "REJECTED"].includes(status)) return null;
   let correlation = null;
   if (submission !== null) {
     const baseline = submission.baseline;
-    if (baseline.matches?.length !== 0 || baseline.resultSetComplete !== true || baseline.rowsTruncated ||
+    if (baseline.matches?.length !== 0 || (!processing && baseline.resultSetComplete !== true) || baseline.rowsTruncated ||
         baseline.rawVisibleRowCount !== baseline.rows.length ||
         !["EXPLICIT_EMPTY_STABLE", "NON_TARGET_ROWS_STABLE"].includes(baseline.negativeProof) ||
-        !managementTimeMatchesSubmission(row.publishedAtText, submission.submittedAt, observedAt)) return null;
+        (processing ? (!Number.isFinite(submission.submittedAt) || observedAt < submission.submittedAt || observedAt - submission.submittedAt > 120_000)
+          : !managementTimeMatchesSubmission(row.publishedAtText, submission.submittedAt, observedAt))) return null;
     correlation = {
       submitted_at: new Date(submission.submittedAt).toISOString(),
       baseline_match_count: 0,
       baseline_negative_proof: true,
-      timestamp_matches_submission: true
+      timestamp_matches_submission: !processing,
+      ...(processing ? { click_confirmed:true, baseline_inspection_complete:true, post_submit_inspection_complete:true } : {})
     };
   }
   return {
     schema_version: "baishang-visible-management-evidence.v1",
     platform: "kuaishou",
-    proof_scope: "VISIBLE_MANAGEMENT_ROW",
+    proof_scope: processing ? "SUBMITTED_PROCESSING_ROW" : "VISIBLE_MANAGEMENT_ROW",
     row_identity: null,
     management_status: status,
     work_match_text: needle,
     row_text: row.text,
     row_text_sha256: digestText(row.text),
     thumbnail_present: true,
-    published_at_text: row.publishedAtText,
-    published_at_candidate_count: 1,
+    published_at_text: processing ? null : row.publishedAtText,
+    published_at_candidate_count: processing ? 0 : 1,
     observed_at: new Date(observedAt).toISOString(),
     page_url: MANAGE_URL,
     match_count: 1,
@@ -930,6 +935,7 @@ async function readManagementSnapshot(page, session, needle, budget = null) {
     rowsTruncated: wrapper?.rows_truncated === true,
     resultSetComplete:wrapper?.resultSetComplete===true,
     filterQueryBound:wrapper?.filter_query_bound===true,
+    fullListScopeVerified:wrapper?.full_list_scope_verified===true,
     totalResultCount:Number.isInteger(wrapper?.total_result_count)?wrapper.total_result_count:null,
     listRootVerified: wrapper?.listRootVerified === true,
     rowsScopedToList: wrapper?.rowsScopedToList === true,
@@ -983,10 +989,15 @@ function listReadRecord(complete, method, itemsSeen, matches, reason = null) {
   });
 }
 
-function attachListRead(error, value) {
+function attachListRead(error, value, snapshot = null) {
   try {
     if (error && typeof error === "object" && Object.isExtensible(error) && !Object.hasOwn(error, "list_read")) {
       Object.defineProperty(error, "list_read", { value, enumerable: false, writable: false, configurable: false });
+      if(snapshot)Object.defineProperty(error,'managementReadObservation',{value:{
+        ...Object.fromEntries(['readinessKnown', 'listRootVerified', 'rowsScopedToList', 'emptyScopedToList', 'rowDomMounted', 'emptyStateVisible', 'loginBlocked', 'loadingOrErrorVisible', 'loadingVisible', 'errorVisible', 'operatorBlocked', 'listReady', 'resultSetComplete', 'filterQueryBound', 'rowsTruncated'].map(k=>[k,typeof snapshot[k]==='boolean'?snapshot[k]:null])),
+        ...Object.fromEntries(['rawVisibleRowCount', 'totalResultCount', 'sampleCount', 'stableNegativeSamples', 'stableSpanMs'].map(k=>[k,Number.isSafeInteger(snapshot[k])&&snapshot[k]>=0?snapshot[k]:null])),
+        rowCount:Array.isArray(snapshot.rows)?snapshot.rows.length:null
+      },enumerable:false,writable:false,configurable:false});
     }
   } catch {}
   return error;
@@ -1003,7 +1014,7 @@ function readFailureReason(error) {
 
 // Complete only from the reader's own complete census: the platform's
 // 共N个作品 total equals the scoped direct rows (resultSetComplete; with a
-// search, also bound to the query and every row containing it), nothing
+// search, also bound to the query), nothing
 // truncated, and a stable explicit-empty / non-target result. The list covers
 // the platform's 365-day 全部作品 scope. A latched match is complete only with
 // that same census and exactly one match.
@@ -1011,12 +1022,10 @@ function kuaishouListRead(snapshot, { method = "FULL_LIST", matches = 0 } = {}) 
   const rows = Array.isArray(snapshot?.rows) ? snapshot.rows : [];
   const itemsSeen = rows.length;
   const incomplete = (reason) => listReadRecord(false, method, itemsSeen, matches, reason);
-  // Review fix (round 9): only the search path verifies the list's scope (全部作品 tab, no
-  // date range). The unfiltered census does not, so it is never complete.
-  // Live smoke (14 Oct, dev-r10a finding 1, on Douyin): a platform search can miss a private or
-  // just-posted work, so a search that finds nothing is never complete either (not proven for
-  // Kuaishou's search; kept conservative until a live check shows private posts in its results).
-  const done = () => (method === "SEARCH" && matches > 0 ? listReadRecord(true, method, itemsSeen, matches) : incomplete("SCOPE_UNVERIFIED"));
+  // Search absence does not prove a work is absent. Only an unfiltered
+  // all-status/date-unrestricted census, or a positive search match, is complete.
+  const done = () => (method === "FULL_LIST" && snapshot?.fullListScopeVerified === true || method === "SEARCH" && matches > 0
+    ? listReadRecord(true, method, itemsSeen, matches) : incomplete("SCOPE_UNVERIFIED"));
   if (!snapshot) return incomplete("READ_FAILED");
   if (snapshot.loginBlocked === true) return incomplete("LOGIN_PROMPT");
   if (snapshot.operatorBlocked === true) return incomplete("BLOCKED_UI");
@@ -1039,7 +1048,7 @@ function kuaishouListRead(snapshot, { method = "FULL_LIST", matches = 0 } = {}) 
   }
 }
 
-async function waitForStableManagementInspection(page, session, needle, clock, budget = null, listReadMethod = "FULL_LIST") {
+async function waitForStableManagementInspection(page, session, needle, clock, budget = null, listReadMethod = "FULL_LIST", requireCompleteAbsence = true) {
   const timeoutMs = Math.min(20_000, budget?.remaining() ?? 20_000);
   const intervalMs = 1_000;
   const minimumStableSamples = 3;
@@ -1052,7 +1061,7 @@ async function waitForStableManagementInspection(page, session, needle, clock, b
 
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     latest = await readManagementSnapshot(page, session, needle, budget);
-    const matches = latest.rows.filter((row) => row.text.includes(needle));
+    const matches = latest.rows.filter((row) => row.text.includes(clean(needle)));
     if (latest.loginBlocked) {
       try { fail("KUAISHOU_MANAGEMENT_LIST_READ_UNCERTAIN", "快手作品管理列表登录状态不确定", "UNCERTAIN"); }
       catch (error) { throw attachListRead(error, kuaishouListRead(latest, { method: listReadMethod, matches: matches.length })); }
@@ -1065,7 +1074,8 @@ async function waitForStableManagementInspection(page, session, needle, clock, b
     }
 
     let negativeSignature = null;
-    const completeRowCensus = latest.resultSetComplete===true && latest.rowsTruncated === false && latest.rawVisibleRowCount === latest.rows.length;
+    const completeRowCensus = (!requireCompleteAbsence || latest.resultSetComplete===true) && latest.rowsTruncated === false && latest.rawVisibleRowCount === latest.rows.length &&
+      (listReadMethod!=="FULL_LIST"||latest.fullListScopeVerified===true);
     if (latest.readinessKnown && completeRowCensus && latest.listReady && latest.listRootVerified && latest.emptyScopedToList &&
         !latest.loadingOrErrorVisible && latest.emptyStateVisible && !latest.rowDomMounted && latest.rows.length === 0) {
       negativeSignature = "explicit-empty";
@@ -1112,8 +1122,9 @@ async function waitForStableManagementInspection(page, session, needle, clock, b
     );
   } catch (error) {
     throw attachListRead(error, kuaishouListRead(latest && { ...latest, negativeProof: null }, {
-      method: listReadMethod, matches: latest ? latest.rows.filter((row) => row.text.includes(needle)).length : 0
-    }));
+      method: listReadMethod, matches: latest ? latest.rows.filter((row) => row.text.includes(clean(needle))).length : 0
+    }), latest && {...latest,sampleCount:maxAttempts,stableNegativeSamples,
+      stableSpanMs:stableNegativeStartedAt===null?0:Math.max(0,Math.floor(observationNow(clock)-stableNegativeStartedAt))});
   }
 }
 
@@ -1523,7 +1534,7 @@ export function createKuaishouDriver({ session, clock = () => Date.now(), postSu
   }
 
   async function inspectManagementOnIndependentPage(expected, needle, purpose, {
-    checkIdentity = true, diagnosticRead = false, inspectionPage = null, budget = null
+    checkIdentity = true, diagnosticRead = false, inspectionPage = null, budget = null, requireCompleteAbsence = true
   } = {}) {
     if (typeof session.newInspectionPage !== "function" || typeof session.closeInspectionPage !== "function") {
       fail("KUAISHOU_INSPECTION_CAPABILITY_MISSING", "快手提交前后重验需要Host独立只读检查页能力");
@@ -1555,7 +1566,7 @@ export function createKuaishouDriver({ session, clock = () => Date.now(), postSu
         await session.pause(1500);
         managementViews.push(await captureManagementDiagnostic(page,needle,'BEFORE_FILTER'));
       }
-      let initialMatch=null;
+      let initialInspection=null;
       if(accessVerified&&typeof session.prepareKuaishouManagementFilter==='function') {
         // A positive row on the unfiltered list is absorbing. Searching can
         // hide an existing post (punctuation/tokenization); zero search rows
@@ -1567,13 +1578,15 @@ export function createKuaishouDriver({ session, clock = () => Date.now(), postSu
             catch(error) { throw attachListRead(error,listReadRecord(false,'FULL_LIST',initial.rows.length,0,'LOGIN_PROMPT')); }
           }
           if(initial.readinessKnown&&initial.listRootVerified&&initial.rowsScopedToList&&!initial.loadingOrErrorVisible) {
-            const matches=initial.rows.filter(row=>row.text.includes(needle));
-            if(matches.length>0)initialMatch={...initial,matches,negativeProof:'MATCH_LATCHED',sampleCount:attempt+1,stableSpanMs:0};
+            const matches=initial.rows.filter(row=>row.text.includes(clean(needle)));
+            if(matches.length>0)initialInspection={...initial,matches,negativeProof:'MATCH_LATCHED',sampleCount:attempt+1,stableSpanMs:0};
+            else if(initial.fullListScopeVerified&&initial.resultSetComplete&&!initial.rowsTruncated&&initial.rawVisibleRowCount===initial.rows.length)
+              initialInspection=await waitForStableManagementInspection(page,session,needle,clock,budget,'FULL_LIST',requireCompleteAbsence);
             break;
           }
           if(attempt<8)await session.pause(Math.min(250,budget?.remaining()??250));
         }
-        if(!initialMatch) {
+        if(!initialInspection) {
           budget?.remaining();
           filterApplied=true;
           await session.prepareKuaishouManagementFilter(page,needle);
@@ -1581,8 +1594,8 @@ export function createKuaishouDriver({ session, clock = () => Date.now(), postSu
         }
       }
       const listReadMethod = filterApplied ? "SEARCH" : "FULL_LIST";
-      const inspection = initialMatch??(accessVerified
-        ? await waitForStableManagementInspection(page, session, needle, clock, budget, listReadMethod)
+      const inspection = initialInspection??(accessVerified
+        ? await waitForStableManagementInspection(page, session, needle, clock, budget, listReadMethod, requireCompleteAbsence)
         : { matches: [], rows: [], negativeProof: null });
       // Round 9 (B1): whether "not found" here means "not there".
       const listRead = accessVerified
@@ -1591,7 +1604,11 @@ export function createKuaishouDriver({ session, clock = () => Date.now(), postSu
           : identity.sessionVerified !== true ? "LOGIN_PROMPT"
           : identity.operatorBlocked === true ? "BLOCKED_UI"
           : identity.operatorVerified !== true ? "AMBIGUOUS_PAGE" : "ACCOUNT_UNVERIFIED");
-      if(accessVerified&&diagnosticRead)managementViews.push(await captureManagementDiagnostic(page,needle,initialMatch?'AFTER_INITIAL_MATCH':'AFTER_FILTER'));
+      if(requireCompleteAbsence&&accessVerified&&inspection.matches.length===0&&listRead.complete!==true) {
+        try { fail('KUAISHOU_MANAGEMENT_LIST_READ_UNCERTAIN','快手查询尚不能证明完整未筛选列表中无目标作品','UNCERTAIN'); }
+        catch(error) { throw attachListRead(error,listRead,inspection); }
+      }
+      if(accessVerified&&diagnosticRead)managementViews.push(await captureManagementDiagnostic(page,needle,initialInspection?(initialInspection.matches.length?'AFTER_INITIAL_MATCH':'AFTER_FULL_LIST'):'AFTER_FILTER'));
       let managementControls=null;
       if(accessVerified && budget === null) {
         try {managementControls=await page.evaluate(css=>{
@@ -1616,7 +1633,7 @@ export function createKuaishouDriver({ session, clock = () => Date.now(), postSu
         inspection,
         managementControls,
         managementViews,
-        managementReadStrategy:initialMatch?'INITIAL_MATCH_LATCHED':'FILTERED_OR_LEGACY',
+        managementReadStrategy:initialInspection?(initialInspection.matches.length?'INITIAL_MATCH_LATCHED':'FULL_LIST_CENSUS_STABLE'):'FILTERED_OR_LEGACY',
         listRead,
         accountVerified: identity.accountVerified === true,
         sessionVerified: managementPathVerified && identity.sessionVerified === true,
@@ -2001,8 +2018,12 @@ export function createKuaishouDriver({ session, clock = () => Date.now(), postSu
       let dedupeRead;
       try {
         dedupeRead = await inspectManagementOnIndependentPage(
-          expected,input.plan.work_match.text,"kuaishou-upload-dedupe",{checkIdentity});
+          expected,input.plan.work_match.text,"kuaishou-upload-dedupe",{checkIdentity,requireCompleteAbsence:false});
+        // A fresh claimed upload uses the existing stable duplicate check below.
+        // Original-page preparation uses the same stable row check; status reads
+        // still cannot infer full absence from a partial list.
       } catch(error) {
+        if(dedupeRead?.listRead)attachListRead(error,dedupeRead.listRead);
         // This exact call precedes action-page creation, owner persistence and
         // every file command. A bound continuation has different history.
         if(!resuming && error?.code==='KUAISHOU_MANAGEMENT_LIST_READ_UNCERTAIN') {
@@ -2168,8 +2189,8 @@ export function createKuaishouDriver({ session, clock = () => Date.now(), postSu
           afterCover=await coverPreviewSnapshot(page);
           if(coverPreviewDigest(beforeCover)!==coverPreviewDigest(afterCover)||await visibleCoverDialog(page))
             fail('KUAISHOU_COMPOSE_COVER_DRIFT','已接受封面预览在继续前发生变化');
-          coverBindingScope='OPERATOR_ACCEPTED_VISIBLE_COVER_PREVIEW';
-          coverBinding={verified:true,digest:visibleCoverBindingDigest(assets.portrait,coverPreviewDigest(afterCover))};
+          coverBindingScope='ORIGINAL_APPLIED_VISIBLE_COVER_PREVIEW';
+          coverBinding={verified:true,digest:visibleCoverBindingDigest(assets.portrait,coverPreviewDigest(afterCover),coverBindingScope)};
         } else {
         if (!coverOnly&&await visibleCoverDialog(page)) fail("KUAISHOU_COVER_DIALOG_PREEXISTING", "快手封面对话框在点击入口前已存在，禁止沿用不明对话框");
         let coverOpened = coverOnly;
@@ -2293,7 +2314,7 @@ export function createKuaishouDriver({ session, clock = () => Date.now(), postSu
           expected,
           input.plan.work_match.text,
           "kuaishou-upload-draft-binding",
-          { checkIdentity }
+          { checkIdentity, requireCompleteAbsence:false }
         );
         if ((checkIdentity && !draftBindingInspection.accountVerified) || !draftBindingInspection.sessionVerified ||
             !draftBindingInspection.operatorVerified) {
@@ -2472,7 +2493,7 @@ export function createKuaishouDriver({ session, clock = () => Date.now(), postSu
           expected,
           draft.workMatch.text,
           "kuaishou-resume-management-readonly",
-          { checkIdentity }
+          { checkIdentity, requireCompleteAbsence:false }
         );
         if ((checkIdentity && !management.accountVerified) ||
             !management.sessionVerified || !management.operatorVerified) {
@@ -2494,7 +2515,8 @@ export function createKuaishouDriver({ session, clock = () => Date.now(), postSu
           uploadRef: resumeState.upload_ref,
           resumed: true,
           custom_cover_bound: true,
-          custom_cover_default_preview_replaced: true,
+          custom_cover_default_preview_replaced: !['OPERATOR_ACCEPTED_VISIBLE_COVER_PREVIEW','ORIGINAL_APPLIED_VISIBLE_COVER_PREVIEW'].includes(resumeState.cover_binding_scope),
+          cover_preview_scope: resumeState.cover_binding_scope,
           custom_cover_preview_digest: resumeState.cover_preview_sha256,
           resumeState
         };
@@ -2520,7 +2542,7 @@ export function createKuaishouDriver({ session, clock = () => Date.now(), postSu
         state.packageDigest!==input.packageDigest||state.account!==input.plan.account||state.identityCheckMode!==mode||
         state.accountClaimKey!==mutationAccountClaim(input,mode)||state.directHumanExecution!==(input.directHumanExecution===true)||state.aigcDisclosure!==input.plan?.aigc_disclosure)
         fail('KUAISHOU_DRAFT_BINDING_MISSING','提交预检未绑定本进程已验收草稿');
-      const management=await inspectManagementOnIndependentPage(expected,state.workMatch.text,'kuaishou-submit-preflight',{checkIdentity});
+      const management=await inspectManagementOnIndependentPage(expected,state.workMatch.text,'kuaishou-submit-preflight',{checkIdentity,requireCompleteAbsence:false});
       if((checkIdentity&&!management.accountVerified)||!management.sessionVerified||!management.operatorVerified)
         fail('KUAISHOU_SUBMIT_CREATOR_RECHECK_UNVERIFIED','快手提交预检的会话或运营权限未核验');
       const rows=management.inspection.matches??[],bound=state.draftBinding?.boundSelfDraftIdentity??null;
@@ -2566,7 +2588,7 @@ export function createKuaishouDriver({ session, clock = () => Date.now(), postSu
           expected,
           state.workMatch.text,
           "kuaishou-submit-precheck",
-          { checkIdentity }
+          { checkIdentity, requireCompleteAbsence:false }
         );
         if ((checkIdentity && !preSubmit.accountVerified) || !preSubmit.sessionVerified || !preSubmit.operatorVerified) {
           fail(
@@ -2736,7 +2758,7 @@ export function createKuaishouDriver({ session, clock = () => Date.now(), postSu
                 const isTrackedDraftTransition = baselineRows.length === 1 && candidateIdentity === baselineRows[0].identity &&
                   baselineRows[0].state === "DRAFT";
                 const transitionAccepted = boundSelfDraftIdentity !== null ? isTrackedDraftTransition : isNewRow;
-                const visible = candidateIdentity === null ? visibleManagementEvidence(
+                const visible = candidateIdentity === null || !candidate.publishedAtEvidenceValid ? visibleManagementEvidence(
                   postSubmit.inspection, state.workMatch.text, observationNow(clock), { baseline: preSubmit.inspection, submittedAt }
                 ) : null;
                 if ((terminalState && transitionAccepted) || visible !== null) {
@@ -2781,6 +2803,7 @@ export function createKuaishouDriver({ session, clock = () => Date.now(), postSu
           submissionRef: shortRef("kuaishou-work", `${input.packageDigest}:${row.rowKey}:${row.text}`),
           platformState,
           managementStatus: platformState,
+          managementThumbnailPresent: row.thumbnailPresent,
           ...(finalManagement === null ? { visibleManagementEvidence: visibleEvidence } : {
             managementRowDigest: finalManagement.managementRow.digest,
             ...finalManagement

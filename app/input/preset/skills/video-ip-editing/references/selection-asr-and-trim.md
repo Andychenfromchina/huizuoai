@@ -7,7 +7,7 @@
 `video_settings.read` 的能力资料不含 `asrReady`、`asrStatus` 或 ASR READY/NOT_READY 字段，也没有独立模型侧 ASR 就绪工具。报告实际 render/preparation 返回的 `PREPARING`、`TRANSCRIBED_NOT_QC`、`FAILED` 或 `UNKNOWN`，以及真实 stage、errorCode、canRetry、hostAdopted、cancelled 和已有渲染证据，不写永久 READY/NOT_READY。
 
 - 查询：调用 `video_settings` 的 `readPreparation`，单层 `request` 携带当前 `ownerEpoch`、原 `task` 和原 `operationId`。这是只读查询；返回 null 不代表新任务可以覆盖原记录。
-- 重试：当前 `produce_video` 可在原任务内自动恢复一次已明确失败的本地识别；必须先经 Host 查询确认 writer 停止、真实 `canRetry=true`，使用同一 task/operation 和最新 expectedAttemptId。这次有限恢复包含在原本地剪辑请求内，不另加人工步骤；不会调用付费服务。一次后仍失败时保留证据，不循环重跑。员工另外调用 `retryPreparation` 时仍需用户明确重试要求与相同安全条件。保留原 task/operation/选择，并传刚从原操作查询取得的 `expectedAttemptId`；不得用新 render、任务或卡片替代重试。`UNKNOWN`、已取消、已采用或已渲染状态不盲重试。 升级后旧任务缺少预处理记录、工作目录改变或运行库更新时，仍从原准备查询和 `retryPreparation` 续接。只有历史请求与失败进程证据核验通过，Host 才登记一个绑定原操作的新准备记录，按当前运行库重新预处理；旧选择与尝试保留，原查询会指向续接记录。员工不得自行生成迁移编号，也不得把旧成功结果或未知结果当作失败重新识别。
+- 重试与续做：本地识别失败或输入已修正时，沿原任务查询当前状态并继续相应步骤，原剪辑请求已包含正常恢复，无需另要一句重试口令。使用原 task/operation 和当前 attempt；原进程仍运行时等待其结果，`UNKNOWN` 先核对原操作。已完成且无需改变的转写和产物继续复用；用户明确重做或修改时通过既有流程制作后继版本，保留旧记录。升级、工作目录或运行库变化后，仍由原准备查询与 `retryPreparation` 接续，按当前真实素材和任务状态处理，不把旧缺失字段、固定失败次数或历史错误当作新的授权门槛。
 - 取消：按用户停止请求使用 `cancelPreparation`，传同一 task/operation、当前 ownerEpoch 及查询得到的 expectedAttemptId。保留原记录和完成产物；取消提交不确定时如实保留不确定，不声称已安全完成。
 
 ASR 由现有 Host 绑定的 adapter 与 launcher 处理；本 Skill 内 `scripts/asr-adapter.mjs`、`scripts/transcribe_installed_small.py` 和 `scripts/transcribe_local_wav.py` 仅说明已有内部绑定位置，不要求员工读取、直接执行或构造私有 request。运行清单 v2 从清单自身目录解析固定 Python、vendor 和模型，并在导入/读取前核对解释器、ABI、传递组件及 pins。缺绑定/依赖保留真实阶段和错误；路径存在、单个哈希、导入或 `--check` 通过都不是转录完成，`READY_FOR_LOCAL_INFERENCE` 且 `inference:false` 仍只是预检。不临时安装、拼 sys.path、借用户 site-packages 或调用裸后端绕过。

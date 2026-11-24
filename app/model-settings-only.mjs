@@ -33,6 +33,7 @@ export function installDeepSeekBootEntry(hostCtx, selection) {
     assertControlledReady: selected.assertControlledReady,
     activateRootAcceptanceOnce: selected.activateRootAcceptanceOnce,
     listDirectRequests: selected.listDirectRequests,
+    listMembershipRequests: selected.listMembershipRequests,
     readUsageReceipt: selected.readUsageReceipt,
     replayFinalizedUsage: selected.replayFinalizedUsage,
     recoverUsage: selected.recoverUsage,

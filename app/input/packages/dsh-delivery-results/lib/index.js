@@ -39,7 +39,11 @@ export async function deliverGeneratedWork(ctx,works,automatic,completion) {
   try {
     if(typeof bindings?.prepareGenerationPostprocess!=='function')
       throw new DeliveryResultError('GENERATION_POSTPROCESS_UNAVAILABLE','本地后期入口暂不可用',409);
-    const plan=completion.selectionRequest?{request:completion.selectionRequest}:await bindings.prepareGenerationPostprocess(completion.durableJobId,{sessionId:task.sessionId,signal:completion.signal});
+    // A stored selection request keeps its dialogue pin; the binding re-derives that pin from the original durable job
+    // before the engine will accept it, also after a restart.
+    const prepared=completion.selectionRequest&&!completion.selectionRequest.lockedDialogue?null
+      :await bindings.prepareGenerationPostprocess(completion.durableJobId,{sessionId:task.sessionId,signal:completion.signal});
+    const plan=completion.selectionRequest?{request:completion.selectionRequest}:prepared;
     if(completion.retryPostprocess===true&&!completion.selectionRequest) {
       if(!plan.request)throw new DeliveryResultError('GENERATION_POSTPROCESS_UNAVAILABLE','原请求没有可恢复的字幕封面计划',409);
       if(!plan.request.operationId.endsWith('-recovery-1'))plan.request={...plan.request,operationId:plan.request.operationId+'-recovery-1'};
@@ -108,6 +112,15 @@ export function apply(ctx, config = {}) {
   const works=createVideoWorks({getBindings:()=>ctx.get('videoSettingsBindings'),sessionQuery:()=>ctx.get('sessionQuery'),sessionQueryRegistration:()=>ctx.reflect._getImpl('sessionQuery'),registry,workspaceRoot:config.workspaceRoot,publishReceiptRoot:config.publishReceiptRoot,pathPolicy,
     sessionInstance:id=>ctx.get('sessions')?.get(id),
     getPostprocessService:()=>originalPostprocess,
+    async recoverCardPresentation(request) {
+      const session=ctx.get('sessions')?.get(request.sessionId);
+      if(!session)throw new DeliveryResultError('SOURCE_SESSION_NOT_LOADED','原会话尚未打开，暂时只保留恢复记录。',409);
+      const value=request.receipt??request.generation;
+      const work=await works.resolveToolResult(request.workId,request.version,undefined,value);
+      if(request.generation)return automatic.presentGeneration(session,{work,value,durableJobId:request.durableJobId,
+        originalOperationId:request.operationId,assertCurrent:async()=>{request.signal?.throwIfAborted();await work.access.assertCurrent();}});
+      return automatic.presentRecovered(session,{...request,work});
+    },
     onGenerationDelivered:completion=>deliverGeneratedWork(ctx,works,automatic,completion),
     getGenerationService:()=>ctx.get('arkGenerationDurable'),
     getGenerationServiceRegistration:()=>ctx.reflect._getImpl('arkGenerationDurable'),
@@ -150,9 +163,11 @@ export function apply(ctx, config = {}) {
     captureAuthority:(sessionId)=>works.captureReadAuthority({sessionId}),
     observeToolResult:(session,exec,value)=>works.observeToolResult(session,exec,value),
     linkPresentation:(session,record,exec,value)=>works.linkPresentation(session,record,exec,value),
+    onCardDelivered:(session,record)=>works.notifyCardDelivered({taskId:record.task_id,workId:record.work_ref.workId,version:record.work_ref.version}),
     flush:async session=>{if(!await ctx.get('sessions')?.flush(session))throw new DeliveryResultError('DURABILITY_UNAVAILABLE','会话持久化尚不可用',503);}
   });
   ctx.on('tools/result', (exec, result) => automatic.observe(exec, result));
+  ctx.on('internal/service',name=>{if(name==='membershipSession')void works.sweepDeliveryChecks().catch(()=>{});});
   const validateDeliveryInput = createValidatorRunner(config,{pathPolicy});
   let prepareDeliveryInput;
   try { prepareDeliveryInput = createDeliveryPreparationRunner(config, validateDeliveryInput); }
@@ -184,7 +199,7 @@ export function apply(ctx, config = {}) {
       handler: createDownloadHandler(registry)
     });
     return async () => {
-      works.close();
+      await works.close();
       await automatic.close();
       disposeEditor?.();
       disposeAction?.();

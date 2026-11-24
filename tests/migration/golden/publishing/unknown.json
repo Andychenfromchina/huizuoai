@@ -1,0 +1,213 @@
+{
+  "schema": "huizuo-golden-publishing-fixture.v1",
+  "class": "unknown",
+  "synthetic": true,
+  "description": "Process death mid-SUBMIT reconciled by a fresh Host process: douyin SUBMITTED, wechat_channels SUBMIT_UNCERTAIN, kuaishou NOT_ATTEMPTED_PARTIAL_STOP; run PARTIAL_UNCERTAIN with PROCESS_INTERRUPTED_RECONCILE_REQUIRED. Uncertain state is read-only and never auto-replayed.",
+  "ledgerSchemaVersion": "10",
+  "ledgerFile": "unknown.ledger.sqlite",
+  "ledgerSha256": "a85e38d3c6c2f15874f10f9585c8347e5a76a9a6f1cc5a9c29b0da54399aeef3",
+  "approvalId": "golden-approval-unknown",
+  "packageId": "golden-package-unknown",
+  "expect": {
+    "run": {
+      "approval_id": "golden-approval-unknown",
+      "approval_record_digest": "aeb6ba94176bf89d907889a16633212330ab606dd8c03777f26b4e2885b70d76",
+      "approval_envelope_digest": "e8801a9a326477ffc2fe5352dc37ab6a839939d3ee3c1be00946d3fdc8f1739c",
+      "authorization_id": "golden-authorization-unknown",
+      "nonce": "golden-nonce-unknown-0123456789abcdef0123456789",
+      "job_id": "golden-job-unknown",
+      "job_digest": "4e7958ad5366afe44e77283bf9a5eeea2437373d03f94b84bbd747a0db56f4f6",
+      "package_id": "golden-package-unknown",
+      "package_digest": "8ccba856ca1d863d98fd2f0b898b8251b315a73cc6dcad1b7f4e72b122733231",
+      "output_dir": "golden/output/unknown",
+      "session_call_id": "golden-call-unknown",
+      "session_root_call_id": "golden-root-call",
+      "approval_channel": "offline-test-only",
+      "state": "PARTIAL_UNCERTAIN",
+      "current_platform": null,
+      "outcome_code": "PROCESS_INTERRUPTED_RECONCILE_REQUIRED",
+      "lease_owner": "golden-host",
+      "lease_epoch": 3,
+      "created_at": "2025-10-20T22:40:00.600Z",
+      "updated_at": "2025-10-20T22:51:40.001Z"
+    },
+    "actions": [
+      {
+        "approval_id": "golden-approval-unknown",
+        "platform": "douyin",
+        "upload_attempts": 1,
+        "submit_attempts": 1,
+        "state": "SUBMITTED",
+        "upload_ref": "golden-upload-unknown-douyin",
+        "submission_ref": "golden-submission-unknown-douyin",
+        "management_status": "PUBLISHED",
+        "management_evidence_summary": {
+          "schema_version": "baishang-platform-management-evidence-summary.v1",
+          "platform": "douyin",
+          "status": "PUBLISHED",
+          "row_digest": "343b7edc1e6ef420de08286c4c544c6312314a860bac68f9977598f7783f3637",
+          "status_text": "夹具管理页状态:douyin:PUBLISHED",
+          "adapter_evidence_digest": "1320423ddf98b89824fb1e210f5959db19387958125ee8b0a6c492f2f4e29508"
+        },
+        "final_publication_verified": false,
+        "outcome_code": "SUBMIT_MANAGEMENT_PUBLISHED",
+        "updated_at": "2025-10-20T22:40:00.613Z"
+      },
+      {
+        "approval_id": "golden-approval-unknown",
+        "platform": "wechat_channels",
+        "upload_attempts": 1,
+        "submit_attempts": 1,
+        "state": "SUBMIT_UNCERTAIN",
+        "upload_ref": "golden-upload-unknown-wechat_channels",
+        "submission_ref": null,
+        "management_status": null,
+        "management_evidence_summary": null,
+        "final_publication_verified": false,
+        "outcome_code": "PROCESS_INTERRUPTED_RECONCILE_REQUIRED",
+        "updated_at": "2025-10-20T22:51:40.001Z"
+      },
+      {
+        "approval_id": "golden-approval-unknown",
+        "platform": "kuaishou",
+        "upload_attempts": 0,
+        "submit_attempts": 0,
+        "state": "NOT_ATTEMPTED_PARTIAL_STOP",
+        "upload_ref": null,
+        "submission_ref": null,
+        "management_status": null,
+        "management_evidence_summary": null,
+        "final_publication_verified": false,
+        "outcome_code": "STOP_REMAINING",
+        "updated_at": "2025-10-20T22:51:40.001Z"
+      }
+    ],
+    "claims": [
+      {
+        "platform": "douyin",
+        "account": "golden-douyin-account",
+        "asset_sha256": "1ac791c6fb5a992c8853047d67087e0e766de0867fb3d48dc6a8a6a1e3dd209b",
+        "approval_id": "golden-approval-unknown",
+        "package_id": "golden-package-unknown",
+        "claimed_at": "2025-10-20T22:40:00.600Z"
+      },
+      {
+        "platform": "wechat_channels",
+        "account": "golden-wechat_channels-account",
+        "asset_sha256": "20966b260b178100aa6ae2f0abdf10bb73a118f4289869b77dc3a14b92c725d1",
+        "approval_id": "golden-approval-unknown",
+        "package_id": "golden-package-unknown",
+        "claimed_at": "2025-10-20T22:40:00.600Z"
+      },
+      {
+        "platform": "kuaishou",
+        "account": "golden-kuaishou-account",
+        "asset_sha256": "1b6942995587d84fd7ee66614d328b35fb9af60392f21cd81e713edb60a30394",
+        "approval_id": "golden-approval-unknown",
+        "package_id": "golden-package-unknown",
+        "claimed_at": "2025-10-20T22:40:00.600Z"
+      }
+    ],
+    "events": [
+      {
+        "event_id": 1,
+        "approval_id": "golden-approval-unknown",
+        "event_type": "AUTHORIZATION_CONSUMED",
+        "platform": null,
+        "phase": null,
+        "outcome_code": null,
+        "recorded_at": "2025-10-20T22:40:00.600Z"
+      },
+      {
+        "event_id": 2,
+        "approval_id": "golden-approval-unknown",
+        "event_type": "EXTERNAL_OPERATION_STARTED",
+        "platform": "douyin",
+        "phase": "UPLOAD",
+        "outcome_code": null,
+        "recorded_at": "2025-10-20T22:40:00.610Z"
+      },
+      {
+        "event_id": 3,
+        "approval_id": "golden-approval-unknown",
+        "event_type": "EXTERNAL_OPERATION_ACCEPTED",
+        "platform": "douyin",
+        "phase": "UPLOAD",
+        "outcome_code": "UPLOAD_ACCEPTED",
+        "recorded_at": "2025-10-20T22:40:00.611Z"
+      },
+      {
+        "event_id": 4,
+        "approval_id": "golden-approval-unknown",
+        "event_type": "EXTERNAL_OPERATION_STARTED",
+        "platform": "douyin",
+        "phase": "SUBMIT",
+        "outcome_code": null,
+        "recorded_at": "2025-10-20T22:40:00.612Z"
+      },
+      {
+        "event_id": 5,
+        "approval_id": "golden-approval-unknown",
+        "event_type": "EXTERNAL_OPERATION_ACCEPTED",
+        "platform": "douyin",
+        "phase": "SUBMIT",
+        "outcome_code": "SUBMIT_MANAGEMENT_PUBLISHED",
+        "recorded_at": "2025-10-20T22:40:00.613Z"
+      },
+      {
+        "event_id": 6,
+        "approval_id": "golden-approval-unknown",
+        "event_type": "EXTERNAL_OPERATION_STARTED",
+        "platform": "wechat_channels",
+        "phase": "UPLOAD",
+        "outcome_code": null,
+        "recorded_at": "2025-10-20T22:40:00.650Z"
+      },
+      {
+        "event_id": 7,
+        "approval_id": "golden-approval-unknown",
+        "event_type": "EXTERNAL_OPERATION_ACCEPTED",
+        "platform": "wechat_channels",
+        "phase": "UPLOAD",
+        "outcome_code": "UPLOAD_ACCEPTED",
+        "recorded_at": "2025-10-20T22:40:00.651Z"
+      },
+      {
+        "event_id": 8,
+        "approval_id": "golden-approval-unknown",
+        "event_type": "EXTERNAL_OPERATION_STARTED",
+        "platform": "wechat_channels",
+        "phase": "SUBMIT",
+        "outcome_code": null,
+        "recorded_at": "2025-10-20T22:40:00.652Z"
+      },
+      {
+        "event_id": 9,
+        "approval_id": "golden-approval-unknown",
+        "event_type": "RECOVERY_LEASE_ACQUIRED",
+        "platform": null,
+        "phase": null,
+        "outcome_code": null,
+        "recorded_at": "2025-10-20T22:51:40.000Z"
+      },
+      {
+        "event_id": 10,
+        "approval_id": "golden-approval-unknown",
+        "event_type": "INTERRUPTED_OPERATION_RECONCILED_UNCERTAIN",
+        "platform": "wechat_channels",
+        "phase": "SUBMIT",
+        "outcome_code": "PROCESS_INTERRUPTED_RECONCILE_REQUIRED",
+        "recorded_at": "2025-10-20T22:51:40.001Z"
+      },
+      {
+        "event_id": 11,
+        "approval_id": "golden-approval-unknown",
+        "event_type": "RECOVERY_RECONCILIATION_COMPLETED",
+        "platform": null,
+        "phase": null,
+        "outcome_code": "PROCESS_INTERRUPTED_RECONCILE_REQUIRED",
+        "recorded_at": "2025-10-20T22:51:40.001Z"
+      }
+    ]
+  }
+}

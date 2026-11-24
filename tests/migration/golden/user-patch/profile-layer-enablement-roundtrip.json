@@ -1,0 +1,27 @@
+{
+  "schema": "huizuo-golden-user-patch-fixture.v1",
+  "class": "profile-layer-enablement-roundtrip",
+  "synthetic": true,
+  "byteOrigin": "real-write-path",
+  "description": "Profile `desktop` initialized by the real initProfile (shipped empty patch template at mode 0644), then the real plugin-manager writePluginEnabled cycle: disable agent-loop (writeFileAtomic rewrite at mode 0600, template header comment preserved), a redundant disable that returns false and writes nothing, and a re-enable that keeps an explicit `disabled: false` override (the offline bundle layers cannot resolve, so the redundancy-pruning \"implied\" check sees no row and keeps the explicit switch — the deterministic offline behavior of the real writer). Pins: exact final bytes and 0600 mode, the recorded disabled-state bytes, no-op idempotence, and the full round trip through the real writer.",
+  "profileName": "desktop",
+  "files": {
+    "cordis.patch.yml": "# Your patch layer for this dsh profile, applied after every bundle layer:\n# a top-level YAML array of loader patch entries (id-targeted config\n# overrides, disables, and insert lists; `!!js` expressions allowed).\n[ { id: agent-loop, disabled: false } ]\n",
+    "package.json": "{\n  \"name\": \"dsh-profile-desktop\",\n  \"private\": true,\n  \"dependencies\": {},\n  \"dsh\": {\n    \"profile\": {\n      \"bundles\": [\n        \"@deepseek-ai/dsh-base\",\n        \"@deepseek-ai/dsh-web-app\"\n      ]\n    }\n  }\n}\n",
+    "pnpm-workspace.yaml": "packages:\n  - .\n\nnodeLinker: hoisted\nautoInstallPeers: false\n"
+  },
+  "modes": {
+    "cordis.patch.yml": "600"
+  },
+  "expect": {
+    "profilePatches": [
+      {
+        "id": "agent-loop",
+        "disabled": false
+      }
+    ],
+    "writerRoundTrip": {
+      "disabledBytes": "# Your patch layer for this dsh profile, applied after every bundle layer:\n# a top-level YAML array of loader patch entries (id-targeted config\n# overrides, disables, and insert lists; `!!js` expressions allowed).\n[ { id: agent-loop, disabled: true } ]\n"
+    }
+  }
+}

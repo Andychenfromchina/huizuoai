@@ -1,0 +1,116 @@
+{
+  "schema": "huizuo-golden-publishing-fixture.v1",
+  "class": "three-platform-intent",
+  "synthetic": true,
+  "description": "Confirmed three-platform publish intent at rest: authorization consumed, one asset claim per platform, three PENDING actions, zero external attempts. An intent is never a submission.",
+  "ledgerSchemaVersion": "10",
+  "ledgerFile": "three-platform-intent.ledger.sqlite",
+  "ledgerSha256": "48add46cc2e5d4aaee5d8768717e9d1e7cf9f32f0e2d59a2011b31642590b45b",
+  "approvalId": "golden-approval-three-platform-intent",
+  "packageId": "golden-package-three-platform-intent",
+  "expect": {
+    "run": {
+      "approval_id": "golden-approval-three-platform-intent",
+      "approval_record_digest": "99af34557f05d735d4d1a863cd1c5523a39ba86c684bbb513f05a3f694986b7f",
+      "approval_envelope_digest": "e2d04245c11f265a82f2f1178295e42123b7c5604ef2b873c7637d3a0c7d8684",
+      "authorization_id": "golden-authorization-three-platform-intent",
+      "nonce": "golden-nonce-three-platform-intent-0123456789abcdef0123456789",
+      "job_id": "golden-job-three-platform-intent",
+      "job_digest": "9e3d6de80d5df47aedf8ef5c3a87281cd986785d6bff17879c37414c03a32e3e",
+      "package_id": "golden-package-three-platform-intent",
+      "package_digest": "9cd50bb0284c962a1011521318d7b16f5d1fc1cb458001f38717067a61bd899f",
+      "output_dir": "golden/output/three-platform-intent",
+      "session_call_id": "golden-call-three-platform-intent",
+      "session_root_call_id": "golden-root-call",
+      "approval_channel": "offline-test-only",
+      "state": "CONSUMED",
+      "current_platform": null,
+      "outcome_code": null,
+      "lease_owner": "golden-host",
+      "lease_epoch": 2,
+      "created_at": "2025-10-20T22:40:00.600Z",
+      "updated_at": "2025-10-20T22:40:00.600Z"
+    },
+    "actions": [
+      {
+        "approval_id": "golden-approval-three-platform-intent",
+        "platform": "douyin",
+        "upload_attempts": 0,
+        "submit_attempts": 0,
+        "state": "PENDING",
+        "upload_ref": null,
+        "submission_ref": null,
+        "management_status": null,
+        "management_evidence_summary": null,
+        "final_publication_verified": false,
+        "outcome_code": null,
+        "updated_at": "2025-10-20T22:40:00.600Z"
+      },
+      {
+        "approval_id": "golden-approval-three-platform-intent",
+        "platform": "wechat_channels",
+        "upload_attempts": 0,
+        "submit_attempts": 0,
+        "state": "PENDING",
+        "upload_ref": null,
+        "submission_ref": null,
+        "management_status": null,
+        "management_evidence_summary": null,
+        "final_publication_verified": false,
+        "outcome_code": null,
+        "updated_at": "2025-10-20T22:40:00.600Z"
+      },
+      {
+        "approval_id": "golden-approval-three-platform-intent",
+        "platform": "kuaishou",
+        "upload_attempts": 0,
+        "submit_attempts": 0,
+        "state": "PENDING",
+        "upload_ref": null,
+        "submission_ref": null,
+        "management_status": null,
+        "management_evidence_summary": null,
+        "final_publication_verified": false,
+        "outcome_code": null,
+        "updated_at": "2025-10-20T22:40:00.600Z"
+      }
+    ],
+    "claims": [
+      {
+        "platform": "douyin",
+        "account": "golden-douyin-account",
+        "asset_sha256": "62ab3b0dce64c2adc0c5ce63f5bb981e0977c5dbbfc611921ca5ad335425dbb3",
+        "approval_id": "golden-approval-three-platform-intent",
+        "package_id": "golden-package-three-platform-intent",
+        "claimed_at": "2025-10-20T22:40:00.600Z"
+      },
+      {
+        "platform": "wechat_channels",
+        "account": "golden-wechat_channels-account",
+        "asset_sha256": "a9c96ab0f4d3e773ffd056073b67b8b5afe7db3d44616e15ed29c596c93d71ef",
+        "approval_id": "golden-approval-three-platform-intent",
+        "package_id": "golden-package-three-platform-intent",
+        "claimed_at": "2025-10-20T22:40:00.600Z"
+      },
+      {
+        "platform": "kuaishou",
+        "account": "golden-kuaishou-account",
+        "asset_sha256": "af82f8660bbe2c91045b7db57f9dd651df047f5adc3ba2a1057099a8ae9d0a1f",
+        "approval_id": "golden-approval-three-platform-intent",
+        "package_id": "golden-package-three-platform-intent",
+        "claimed_at": "2025-10-20T22:40:00.600Z"
+      }
+    ],
+    "events": [
+      {
+        "event_id": 1,
+        "approval_id": "golden-approval-three-platform-intent",
+        "event_type": "AUTHORIZATION_CONSUMED",
+        "platform": null,
+        "phase": null,
+        "outcome_code": null,
+        "recorded_at": "2025-10-20T22:40:00.600Z"
+      }
+    ]
+  }
+}
